@@ -1,6 +1,6 @@
 # Databases
 
-Werbot reaches databases through connectors of the `stream` kind. This page covers the `postgres` type. Later releases add more database types to it.
+Werbot reaches databases through connectors of the `stream` kind. This page covers the `postgres` and `mysql` types. Later releases add more database types to it.
 
 ## PostgreSQL
 
@@ -119,7 +119,7 @@ A refused operation gets `ERROR 42501 werbot: query denied: <message>` (the rule
 
 A query under an `approval` rule waits for a person. The client gets `NOTICE 00000 werbot: Waiting for approval <id>, timeout <duration>: <url>` and every 30 seconds `werbot: Still waiting for approval <id>`; the replies to earlier messages still arrive, later messages wait. The gateway drops every notice of the database whose message starts with `werbot:`, so a notice with that prefix always comes from the gateway.
 
-The approval holds the exact text after a first line `-- database: <db>`, so an approval in one database never covers the same text in another. For an `Execute` it holds the text plus its parameter values as the querylog shows them (a text value that is not valid UTF-8 shown as `\X<hex>`, and a valid one that starts with `\X` with one more backslash in front), so an approval for one set of parameters never covers another. The approver sees, and the server stores with the request, these values even when `record_params` is off. The parameter types of `Parse` are not part of it. A text over 16 384 bytes is refused with `query too long to approve (16384 bytes)`; a refusal is `approval denied`, `approval timed out` or `approval unavailable, try again later`.
+The approval holds the exact text after a first line `-- database: <db>`, so an approval in one database never covers the same text in another. For an `Execute` it holds the text plus its parameter values as the querylog shows them (a text value that is not valid UTF-8 shown as `\X<hex>`, and a valid one that starts with `\X` with one more backslash in front), so an approval for one set of parameters never covers another. The approver sees, and the server stores with the request, these values even when `record_params` is off. The parameter types of `Parse` are not part of it. A text over 16 384 bytes is refused with `query too long to approve (16384 bytes)`; a refusal is `approval denied`, `approval timed out` or `approval unavailable, try again later`. A person who asks again for the same text on the same resource and database within 10 minutes of its approval reuses it without a new request. A pending approval that is asked again on another gateway moves to it, and the wait on the first gateway ends with `approval timed out`.
 
 ### Agent credential
 
@@ -189,3 +189,82 @@ The query log stores the text the way the client sent it. With a `client_encodin
 | `werbot_gateway_querylog_blocked_total{type}` | Times a session waited for a full query log buffer. |
 
 Budgets and the benchmark: [scaling.md](scaling.md#database-connections).
+
+## MySQL and MariaDB
+
+A resource of type `mysql` lets a user open a normal MySQL or MariaDB connection through a gateway. The gateway holds the database credential and every operation goes through the policy for `mysql.query` and into the query log, as for [PostgreSQL](#postgresql). The test stand runs MySQL 8.4 and MariaDB 11; the `mysql` clients 8.4 and 9.7 and the `mariadb` client 11.8 are tested. This section lists what differs.
+
+### MySQL resource fields
+
+| Field | Meaning |
+| --- | --- |
+| `host`, `port` | Database address; port `0` or empty means `3306`. |
+| `database` | Default database when the client names none, up to 64 bytes. Empty means none. |
+| `allowed_databases` | Up to 64 globs (`path.Match`, each 1 to 64 bytes) that limit the databases a client may use: the login, `USE`, `COM_INIT_DB` and every database a text names. `information_schema` is always open. |
+| `tls_mode`, `ca_pem` | `verify-full` (default), `verify-ca` or `disable`; `ca_pem` as `ca_pem` of PostgreSQL, required for `verify-ca`. |
+| `record_params` | Records the values of prepared statement parameters. On when unset. |
+| `username` | Account the gateway logs in as, 1 to 80 bytes, no spaces or control characters. |
+| `secret_tables` | Up to 64 globs over `db.table` (each up to 255 bytes). A query that reads a matching table gets `secrets`. A name without a database is matched as `<session database>.<table>`. |
+| `agent_username` | Account AI agents log in as, with the [agent credential](agents.md#mysql-and-mariadb-databases). Empty: agents get no access. |
+
+Matching is case sensitive on the spelling in the text. On a server with `lower_case_table_names` 1 or 2 add the other spellings to the globs. The `mysql` schema is always `secrets`.
+
+### MySQL TLS and credentials
+
+- `verify-ca` with the server's `ca.pem` is the way to reach a MySQL server with its auto-generated certificates: their name does not match `host`.
+- `disable` sends queries, results and the login in plain text. The database may ask for `mysql_clear_password`, and `caching_sha2_password` fetches the server's RSA key over the same connection: an attacker who changes traffic between the gateway and the database can read the password. Use `disable` only on a network you trust.
+- The credential is a `password` or a `client_cert` (needs TLS: `client certificate requires TLS`; the login then sends no password). `mysql_native_password` and `caching_sha2_password` accounts work.
+- The health probe never uses TLS: a failed TLS handshake counts toward `max_connect_errors` and the database would block the gateway. It logs in as `werbot_probe` with no password; an access denied, an unusable plugin or `3159` (secure transport required) counts as alive. TLS mistakes show only in sessions, as ERR 1105.
+
+### MySQL connect
+
+```sh
+werbot connect --gateway gw.example.com --login alice db
+mysql -h 127.0.0.1 -P 3306 --ssl-mode=DISABLED
+mariadb -h 127.0.0.1 -P 3306 --skip-ssl
+```
+
+The client may use any user name and no password. The gateway greets as `8.4.0-werbot` with `caching_sha2_password`; the `mariadb` client needs its `caching_sha2_password` plugin. The local leg is the SSH channel, so it offers no TLS and no compression. It advertises `CLIENT_MULTI_STATEMENTS`. The client's collation is repeated for the ids 8, 33, 45, 46, 63, 192, 224 and 255; any other is `utf8mb4_general_ci`.
+
+The gateway answers with ERR 1227 (`42000`): `werbot: database <db> is not allowed`, `werbot: query denied: <message>`, `werbot: command <name> is not allowed` (replication and legacy commands). If the database cannot be reached the client gets ERR 1105 `werbot: connection to <resource> failed`; a database error keeps its code and state and adds `: <message>`. Not supported: `LOAD DATA LOCAL` (ERR 1227 `werbot: LOAD DATA LOCAL is not allowed`, the session ends), `COM_CHANGE_USER` (refused, the session ends), replication, the X Protocol (port 33060). A command of 16 777 215 bytes or more ends the session with ERR 1153; a session keeps at most 10 000 prepared statements and 16 MiB of their texts (ERR 1461 `werbot: too many prepared statements`). `COM_FIELD_LIST` is judged as `SHOW COLUMNS`, `COM_PROCESS_KILL` as `KILL CONNECTION`.
+
+### MySQL Ctrl-C and KILL
+
+Ctrl-C in `mysql` opens a new connection that sends `KILL QUERY <id>` with the id of the gateway's login. The gateway turns it into the database thread of that session when the user and the resource are the same and the session is on this gateway instance, and writes a `cancel` line to that session's query log. The new connection is a session of its own. On another instance the `KILL` goes to the database as typed.
+
+A `KILL`, `KILL QUERY` or `KILL CONNECTION` of one id that is the thread of another user's or resource's live session on this gateway is refused (`werbot: query denied: thread belongs to another session`). For people this is best effort: other spellings (`KILL USER`, `KILL QUERY ID`, a comment, `PREPARE`, a stored routine) can reach other threads. All sessions of a resource share one database account: that account's rights are the boundary. A `KILL` is `privilege` for agents, and the agent baseline refuses it.
+
+### MySQL query checks
+
+Every text, prepared statement and execute is decided by the policy for `mysql.query` before it is sent. The request carries `classes` and, in the Cedar context, `db_name`, `tables` and `write_tables` (as written in the text: `db.table`, or `table` without a database; a `USE db` in the text qualifies the tables after it; a database name alone is `db.*`). A text with several statements has the union of their classes. [Command rules](policies.md#command-rules) apply as for PostgreSQL, and so does the fast path of people without query rules.
+
+| Class | Statements |
+| --- | --- |
+| `read` | `SELECT` and set operations, `SHOW`, `EXPLAIN` without `ANALYZE`, `USE`, `DO`, `SET` of a harmless variable, `BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`, `UNLOCK TABLES`; an empty text. |
+| `write` | `INSERT`, `UPDATE` and `DELETE` with `WHERE`, `LOAD DATA`, `CREATE` of tables, indexes, views and databases, most `ALTER`, `RENAME TABLE`, `LOCK TABLES`, `ANALYZE`/`OPTIMIZE TABLE`, `SELECT … FOR UPDATE`, `FOR SHARE` and `LOCK IN SHARE MODE`; a call of `get_lock`, `release_lock`, `nextval` or `setval` adds `write` to the classes of its statement (`SELECT GET_LOCK('a', 1)` is `read`, `write`). |
+| `destructive` | `DROP`, `TRUNCATE`, `UPDATE` or `DELETE` without `WHERE`, `ALTER TABLE … DROP …`. |
+| `privilege` | `GRANT`, `REVOKE`, users and roles, `FLUSH`, `KILL`, `SHUTDOWN`, `SET GLOBAL`/`PERSIST`, `SET` of a protected setting (`max_execution_time`, `max_statement_time`, `sql_safe_updates`, `transaction_isolation`, `tx_isolation`, `transaction_read_only`, `tx_read_only`, `sql_log_bin`) or of a lexing setting to a value the classifier does not follow, `START TRANSACTION READ WRITE`, a hint comment with `SET_VAR` or `MAX_EXECUTION_TIME`. |
+| `secrets` | `SHOW GRANTS` and `SHOW CREATE USER` (with `read`), a table of the `mysql` schema (`USE mysql` too), `load_file`, a table in `secret_tables`. |
+| `egress` | `SELECT … INTO OUTFILE`, `LOAD DATA INFILE` of a server file, a table with the engine `FEDERATED`, `SPIDER` or `CONNECT` or with `CONNECTION`, `DATA DIRECTORY` or `INDEX DIRECTORY`. |
+| `opaque` | Text the classifier cannot judge (see below). |
+
+A `GRANT` or `REVOKE` reports the database it names as `db.*`, `db.table` or `db.routine`; the level `*.*` is also `opaque`.
+
+### Limits of the MySQL classifier
+
+The classifier uses the TiDB parser (MySQL 8 grammar). It never guesses: the result is `opaque` for a parse error (this includes MariaDB syntax the parser does not know), a text over 1 MiB, `CALL`, `PREPARE`, `EXECUTE`, `XA` and `HANDLER`, and for any function that is not a built-in both MySQL 8.4 and MariaDB 11 have: a stored or loadable function, a name qualified with a database, a built-in of one server only (`uuid_to_bin`, `regexp_like`), a TiDB-only aggregate. A built-in written so the server may read it as a stored function is `opaque` too: a quoted name, a space or comment before `(` (`COUNT (a)`), the `{fn …}` escape. Versioned executable comments (`/*!NNNNN`, `/*T!`, `/*M!`) make the text `opaque` and keep the classes of their content, because a server may read them as plain comments; `mysqldump` output has them. An unversioned `/*! … */` is code. A statement that changes a lexing setting and is not the last of its text makes the whole text `opaque`.
+
+- Names are matched as written: the classifier does not know the session's `lower_case_table_names`.
+- A view or routine with `SQL SECURITY DEFINER` runs with its definer's rights: its tables are not in `tables`.
+- The classifier lexes as the default `sql_mode` and an ASCII-safe character set. The gateway reads `sql_mode` and `character_set_client` of the database session after login, after `COM_RESET_CONNECTION`, after a text with `sql_mode`, `names`, `character` or `charset`, and after an `opaque` text. While `sql_mode` holds `NO_BACKSLASH_ESCAPES`, `ANSI_QUOTES` (`ANSI`, `ORACLE`, `MSSQL`, `DB2`, `POSTGRESQL` and `MAXDB` include it) or the character set is `big5`, `cp932`, `gbk`, `gb18030` or `sjis`, every operation is `opaque` and, with `allowed_databases`, a text command is refused: `werbot: database check unavailable: unsupported sql_mode or character set`.
+- The gateway keeps the session database as the server spells it: after `USE`, `COM_INIT_DB`, a text that may run a `USE` (`EXECUTE`, a prepared `USE`) and an `opaque` text it reads `SELECT DATABASE()` again, because MariaDB dynamic SQL can change the database; names are matched against that spelling. The database of the login is kept as the client wrote it.
+- With `allowed_databases` an `opaque` text is refused too (`werbot: database check unavailable: opaque query`): `mysqldump` output does not run on such a resource.
+- A person without query rules and without `allowed_databases` can change the character set through `EXECUTE` of a prepared `SET` or a routine unseen; rules that come mid-session see the old state until the next read.
+
+### MySQL approvals
+
+A query under an `approval` rule is refused at once, because a MySQL client cannot wait: ERR 1227 `werbot: approval required <id>: <url>; rerun after approval`. Run the same text again once it is approved. The rerun is decided again with the approval and reuses it for 10 minutes: the same user (or agent run), resource, database and text. The approval holds the text after a first line `-- database: <db>`. A `COM_STMT_PREPARE` is allowed; the approval is asked at each execute and covers its parameters (a line `-- params: …`, shown even with `record_params` off), so another set of parameters needs a new approval. An execute with long data is refused (`approval with long data is not supported`). The refusals `query too long to approve (16384 bytes)` and `approval denied` are as for PostgreSQL.
+
+### MySQL agents, log and metrics
+
+[AI agents](agents.md#mysql-and-mariadb-databases) log in with a second account that a `SHOW GRANTS` check keeps to `SELECT` and `SHOW VIEW`; their session is `READ ONLY`. The query log, its replay and the metrics are as for PostgreSQL; the `kind` values are `query`, `parse`, `execute`, `command` and `cancel`, and `statement` is the numeric statement id. A session whose masking or agent limits are on cannot read a row of 16 MiB or more: the reply ends with ERR 1317 `werbot: result truncated at <n> bytes`.
