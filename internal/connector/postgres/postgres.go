@@ -2,10 +2,8 @@
 package postgres
 
 import (
-	"crypto/x509"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 
 	"google.golang.org/protobuf/proto"
@@ -30,9 +28,7 @@ const (
 // Limits of a *postgresv1.Config: PostgreSQL identifiers are at most 63
 // bytes (NAMEDATALEN - 1).
 const (
-	maxName      = 63
-	maxAllowed   = 64
-	maxCAPEMSize = 65536
+	maxName = 63
 )
 
 func init() {
@@ -72,8 +68,8 @@ func Validate(m proto.Message) error {
 	if err := validateTarget(c); err != nil {
 		return err
 	}
-	if err := validateAllowed(c.GetAllowedDatabases()); err != nil {
-		return err
+	if !connector.ValidDatabaseGlobs(c.GetAllowedDatabases(), maxName) {
+		return errors.New("postgres: invalid allowed_databases")
 	}
 	if err := validateTLS(c); err != nil {
 		return err
@@ -111,20 +107,6 @@ func validateTarget(c *postgresv1.Config) error {
 	return nil
 }
 
-// validateAllowed checks the database globs: at most 64, each 1–63 bytes
-// and a valid path.Match pattern.
-func validateAllowed(globs []string) error {
-	if len(globs) > maxAllowed {
-		return errors.New("postgres: invalid allowed_databases")
-	}
-	for _, g := range globs {
-		if _, err := path.Match(g, ""); g == "" || len(g) > maxName || err != nil {
-			return errors.New("postgres: invalid allowed_databases")
-		}
-	}
-	return nil
-}
-
 // validateQuery checks secret_tables (sqlclass.ValidGlobs) and
 // agent_username: empty, or a login of 1–63 bytes.
 func validateQuery(c *postgresv1.Config) error {
@@ -146,8 +128,7 @@ func validateTLS(c *postgresv1.Config) error {
 	if c.GetSslmode() == "" {
 		c.Sslmode = sslVerifyFull
 	}
-	if pem := c.GetCaPem(); len(pem) > maxCAPEMSize || (pem != "" && !x509.NewCertPool().AppendCertsFromPEM([]byte(pem))) ||
-		(pem == "" && c.GetSslmode() == sslVerifyCA) {
+	if !connector.ValidCAPEM(c.GetCaPem(), c.GetSslmode() == sslVerifyCA) {
 		return errors.New("postgres: invalid ca_pem")
 	}
 	return nil
