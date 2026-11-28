@@ -188,12 +188,14 @@ func TestDialHonoursProxy(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		down, _, err := http.NewResponseController(w).Hijack()
+		down, brw, err := http.NewResponseController(w).Hijack()
 		if err != nil {
 			_ = up.Close()
 			return
 		}
-		go func() { _, _ = io.Copy(up, down); _ = up.Close() }()
+		// brw may already hold the first bytes of the TLS handshake: Hijack
+		// sends the 200 before it stops the server's background read.
+		go func() { _, _ = io.Copy(up, brw); _ = up.Close() }()
 		_, _ = io.Copy(down, up)
 		_ = down.Close()
 	}))
