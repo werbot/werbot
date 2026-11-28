@@ -62,6 +62,7 @@ var ProtectedParams = []string{
 	"standard_conforming_strings", "client_encoding", "backslash_quote",
 	// mysql
 	"max_execution_time", "sql_safe_updates", "transaction_isolation",
+	"tx_read_only", "tx_isolation", "max_statement_time", "sql_log_bin",
 }
 
 // parsers is filled by Register from package init functions only, so reads

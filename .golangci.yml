@@ -402,6 +402,10 @@ linters:
             - { pkg: github.com/wasilibs/go-pgquery, desc: the PostgreSQL parser lives only in internal/platform/sqlclass/pg }
             - { pkg: github.com/tetratelabs/wazero, desc: the PostgreSQL parser lives only in internal/platform/sqlclass/pg }
             - { pkg: github.com/pganalyze/pg_query_go/v6, desc: the PostgreSQL parser lives only in internal/platform/sqlclass/pg }
+        tidb-parser-only:
+          files: ["**/*.go", "!**/internal/platform/sqlclass/mysql/**"]
+          deny:
+            - { pkg: github.com/pingcap/tidb/pkg/parser, desc: the MySQL parser lives only in internal/platform/sqlclass/mysql }
         cedar-exp-policy-only:
           files: ["**/*.go", "!**/internal/policy/custom.go", "!**/*_test.go"]
           deny:

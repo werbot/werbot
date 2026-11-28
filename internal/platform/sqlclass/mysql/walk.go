@@ -1,0 +1,221 @@
+package mysql
+
+import (
+	"strings"
+
+	"github.com/pingcap/tidb/pkg/parser/ast"
+
+	"github.com/werbot/werbot/internal/platform/sqlclass"
+)
+
+// systemSchema holds the accounts, grants and replication credentials.
+const systemSchema = "mysql"
+
+// refs walks whole statement trees (an ast.Visitor) for what the statement
+// type alone does not show: the tables read and written, and the classes of
+// function calls, row locks and file exports.
+type refs struct {
+	src            string // the text, for the checks of hints and internal function names
+	lower          string // src in lower case, filled on first use
+	tables, writes []string
+	classes        set
+	ctes           []string // CTE names in scope
+	scopes         []scope  // statements that opened a CTE scope
+	dry            bool     // inside EXPLAIN without ANALYZE: no table is written
+}
+
+// scope remembers the CTE names in scope before node opened its WITH.
+type scope struct {
+	node ast.Node
+	n    int
+}
+
+// Enter implements ast.Visitor.
+func (r *refs) Enter(n ast.Node) (ast.Node, bool) {
+	switch n := n.(type) {
+	case *ast.WithClause:
+		r.with(n)
+		return n, true
+	case *ast.TableName:
+		r.table(n)
+	case *ast.FuncCallExpr:
+		r.call(n)
+	case *ast.AggregateFuncExpr:
+		r.aggregate(n.F, n.OriginTextPosition())
+	case *ast.WindowFuncExpr:
+		r.aggregate(n.Name, n.OriginTextPosition())
+	case *ast.SelectStmt:
+		r.selectStmt(n)
+	default:
+		r.open(n, withOf(n))
+	}
+	return n, false
+}
+
+// Leave implements ast.Visitor: it closes the CTE scope node opened.
+func (r *refs) Leave(n ast.Node) (ast.Node, bool) {
+	if k := len(r.scopes) - 1; k >= 0 && r.scopes[k].node == n {
+		r.ctes = r.ctes[:r.scopes[k].n]
+		r.scopes = r.scopes[:k]
+	}
+	return n, true
+}
+
+// withOf returns the WITH clause of the statements other than SELECT that
+// can open one.
+func withOf(n ast.Node) *ast.WithClause {
+	switch n := n.(type) {
+	case *ast.UpdateStmt:
+		return n.With
+	case *ast.DeleteStmt:
+		return n.With
+	case *ast.SetOprStmt:
+		return n.With
+	case *ast.SetOprSelectList:
+		return n.With
+	}
+	return nil
+}
+
+// open starts the CTE scope of a statement with a WITH clause.
+func (r *refs) open(n ast.Node, w *ast.WithClause) {
+	if w != nil {
+		r.scopes = append(r.scopes, scope{n, len(r.ctes)})
+	}
+}
+
+// with walks the CTE queries: a CTE sees the CTEs before it, a recursive
+// WITH sees all of them; the statement body sees all of them.
+func (r *refs) with(w *ast.WithClause) {
+	base := len(r.ctes)
+	names := make([]string, len(w.CTEs))
+	for i, c := range w.CTEs {
+		names[i] = c.Name.O
+	}
+	for i, c := range w.CTEs {
+		visible := names[:i]
+		if w.IsRecursive {
+			visible = names
+		}
+		r.ctes = append(r.ctes[:base], visible...)
+		if c.Query != nil {
+			c.Query.Accept(r)
+		}
+	}
+	r.ctes = append(r.ctes[:base], names...)
+}
+
+func (r *refs) isCTE(t *ast.TableName) bool {
+	if t.Schema.O != "" {
+		return false
+	}
+	for _, c := range r.ctes {
+		if c == t.Name.O {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *refs) table(t *ast.TableName) {
+	if !r.isCTE(t) {
+		r.tables = append(r.tables, r.name(t.Schema.O, t.Name.O))
+	}
+}
+
+// write records a write target; inside EXPLAIN without ANALYZE it is only read.
+func (r *refs) write(t *ast.TableName) {
+	if t == nil || r.isCTE(t) {
+		return
+	}
+	name := r.name(t.Schema.O, t.Name.O)
+	if r.dry {
+		r.tables = append(r.tables, name)
+		return
+	}
+	r.writes = append(r.writes, name)
+}
+
+// writeDB records a database as the write target "<db>.*".
+func (r *refs) writeDB(db string) {
+	if db != "" && !r.dry {
+		r.writes = append(r.writes, r.name(db, "*"))
+	}
+}
+
+// name joins schema and table; a table of the system schema is secrets.
+func (r *refs) name(schema, table string) string {
+	if schema == "" {
+		return table
+	}
+	if strings.EqualFold(schema, systemSchema) {
+		r.classes = sqlclass.Merge(r.classes, cSecrets)
+	}
+	return schema + "." + table
+}
+
+// selectStmt: row locks write the tables of FROM; INTO OUTFILE and DUMPFILE
+// write a server file.
+func (r *refs) selectStmt(s *ast.SelectStmt) {
+	r.open(s, s.With)
+	if locks(s) {
+		r.classes = sqlclass.Merge(r.classes, cWrite)
+		if s.From != nil {
+			r.joinTargets(s.From.TableRefs, s.With)
+		}
+	}
+	if o := s.SelectIntoOpt; o != nil && o.Tp != ast.SelectIntoVars {
+		r.classes = sqlclass.Merge(r.classes, cEgress)
+	}
+}
+
+func locks(s *ast.SelectStmt) bool {
+	return s.LockInfo != nil && s.LockInfo.LockType != ast.SelectLockNone
+}
+
+// joinTargets records the base tables of a join tree as write targets;
+// derived tables and names of w are not targets.
+func (r *refs) joinTargets(n ast.ResultSetNode, w *ast.WithClause) {
+	switch n := n.(type) {
+	case *ast.Join:
+		r.joinTargets(n.Left, w)
+		if n.Right != nil {
+			r.joinTargets(n.Right, w)
+		}
+	case *ast.TableSource:
+		r.joinTargets(n.Source, w)
+	case *ast.TableName:
+		if !withNames(w, n) {
+			r.write(n)
+		}
+	}
+}
+
+func withNames(w *ast.WithClause, t *ast.TableName) bool {
+	if w == nil || t.Schema.O != "" {
+		return false
+	}
+	for _, c := range w.CTEs {
+		if c.Name.O == t.Name.O {
+			return true
+		}
+	}
+	return false
+}
+
+// hinted reports an optimizer hint comment naming MAX_EXECUTION_TIME or
+// SET_VAR: they change protected settings for one statement. The text is
+// searched, not the tree: the parser drops a hint comment it cannot parse,
+// the server may still apply its hints.
+func (r *refs) hinted() bool {
+	return strings.Contains(r.src, "/*+") &&
+		(strings.Contains(r.lowerSrc(), "set_var") || strings.Contains(r.lowerSrc(), "max_execution_time"))
+}
+
+// lowerSrc returns the text in lower case, computed once.
+func (r *refs) lowerSrc() string {
+	if r.lower == "" {
+		r.lower = strings.ToLower(r.src)
+	}
+	return r.lower
+}
