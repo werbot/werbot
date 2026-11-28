@@ -54,6 +54,7 @@ var commandNames = map[byte]string{
 
 // command handles the client command p.
 func (c *session) command(ctx context.Context, p []byte) error {
+	c.cmd = p[0]
 	if h := commands[p[0]]; h != nil {
 		return h(c, ctx, p)
 	}
@@ -88,9 +89,15 @@ func (c *session) passThrough(_ context.Context, p []byte) error {
 
 // query runs the text of a COM_QUERY.
 func (c *session) query(ctx context.Context, p []byte) error {
-	text := string(p[1:])
+	text, refusal, cancel := c.killText(string(p[1:]))
+	if text != string(p[1:]) {
+		p = append([]byte{mysql.COM_QUERY}, text...)
+	}
 	op := dbproxy.Op{Kind: "query", Text: text, DB: c.dbName}
-	sc, refusal := c.databases(text, true)
+	var sc textScan
+	if refusal == "" {
+		sc, refusal = c.databases(text, true)
+	}
 	if refusal != "" {
 		return c.refuse(c.entry("query", op, dbproxy.Verdict{}, time.Now()), refusal)
 	}
@@ -98,6 +105,7 @@ func (c *session) query(ctx context.Context, p []byte) error {
 	if err != nil || !v.Allow {
 		return err
 	}
+	cancel()
 	if err := c.mayRelex(lexes(text) || sc.opaque, v); err != nil {
 		return err
 	}

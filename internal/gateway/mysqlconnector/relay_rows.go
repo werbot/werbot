@@ -34,6 +34,7 @@ func (r *relayer) row(n int, seq byte, first []byte) error {
 		if n < maxPayload {
 			return r.hooked(n, seq, first)
 		}
+		_, _ = r.hook(nil, r.binary, r.info.Types) // the hook learns of the cut
 		if err := r.stop("werbot: result truncated at " + strconv.FormatInt(r.info.Bytes, 10) + " bytes"); err != nil {
 			return err
 		}

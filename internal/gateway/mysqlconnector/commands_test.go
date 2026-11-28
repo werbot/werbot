@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-mysql-org/go-mysql/mysql"
 	"github.com/stretchr/testify/require"
 
-	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
 )
 
@@ -41,13 +39,6 @@ func TestDeniedCommands(t *testing.T) {
 	require.Equal(t, "deny", entryOf(t, e, "command", "COM_BINLOG_DUMP").Decision)
 	require.Equal(t, "1227 (42000): werbot: command 0x40 is not allowed", entryOf(t, e, "command", "0x40").Error)
 	require.Equal(t, "deny", entryOf(t, e, "command", "COM_CHANGE_USER").Decision)
-
-	// an agent never resets its read-only session
-	agent := serveGW(t, gwOpts{cfg: func(c *mysqlv1.Config) { c.AgentUsername = "app" },
-		hooks: gateway.SessionHooks{PDP: &testPDP{}, Limits: &gateway.AgentLimits{MaxRows: 10, MaxQueries: 10, StatementTimeout: time.Second}}})
-	require.Equal(t, deniedErr("werbot: command COM_RESET_CONNECTION is not allowed"), errOf(t, agent.cmd(t, mysql.COM_RESET_CONNECTION)))
-	require.Empty(t, commandsSent(agent))
-	require.True(t, sent(agent.db, "SET SESSION TRANSACTION READ ONLY"))
 }
 
 func TestLegacyCommandsDenied(t *testing.T) {

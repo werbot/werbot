@@ -21,14 +21,16 @@ const (
 // stmt is a live prepared statement: its text, the database it was
 // prepared in (it runs there whatever the session database is now), its
 // parameter count, the parameter types last bound, the parameters sent
-// as long data since the last execute and whether its text may change the
-// lexing settings.
+// as long data since the last execute, whether its text may change the
+// lexing settings and, in a session with a row hook, the column types of
+// its last execute's result set (its cursor's rows carry none).
 type stmt struct {
 	text, db string
 	params   int
 	types    []byte
 	long     []bool
 	lexes    bool
+	cols     []byte
 }
 
 // stmtName is the Guard's name of statement id.
@@ -128,6 +130,9 @@ func (c *session) execute(ctx context.Context, p []byte) error {
 	}
 	st.types = types
 	clear(st.long) // the database drops long data at an execute
+	if c.lim != nil {
+		st.cols = c.lim.types
+	}
 	return c.mayRelex(st.lexes, v)
 }
 
@@ -188,6 +193,9 @@ func (c *session) fetch(_ context.Context, p []byte) error {
 	id, st := c.stmtOf(p)
 	if st == nil {
 		return c.unknown("command", id)
+	}
+	if c.lim != nil {
+		c.lim.types = st.cols
 	}
 	_, err := c.forward(p, respRows, true)
 	return err

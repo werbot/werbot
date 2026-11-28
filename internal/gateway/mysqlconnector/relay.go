@@ -36,7 +36,8 @@ type respInfo struct {
 // rowHook sees each row of a reply before the client does: p is the row
 // payload (valid only during the call; a row longer than one packet never
 // reaches the hook: relay cuts the reply at the bytes sent with ERR 1317
-// "werbot: result truncated at <n> bytes"), types the column types of its
+// "werbot: result truncated at <n> bytes" and tells the hook of that cut
+// with p nil, its result ignored), types the column types of its
 // result set (nil for a COM_STMT_FETCH: the hook knows them
 // from the execute's respInfo.Types). It returns the row to send (p itself
 // to send it unchanged; nil is malformed) or stop: the row and every later

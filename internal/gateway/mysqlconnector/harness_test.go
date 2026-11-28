@@ -2,6 +2,7 @@ package mysqlconnector
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"io"
@@ -92,7 +93,10 @@ type gwOpts struct {
 	db       mysqltest.Options
 	cfg      func(*mysqlv1.Config) // edits the resource config (database "app")
 	hooks    gateway.SessionHooks
-	clientDB string // the database of the client's handshake
+	clientDB string        // the database of the client's handshake
+	on       *mysqltest.DB // the database to serve (nil: a new one of db)
+	user     uuid.UUID     // the session's user
+	resource uuid.UUID     // the resource's id (zero: a new one)
 }
 
 // gw is one session Connector serves over a pipe: cli is a go-mysql client
@@ -110,7 +114,10 @@ type gw struct {
 
 func serveGW(t *testing.T, o gwOpts) *gw {
 	t.Helper()
-	g := &gw{db: startDB(t, o.db), rec: &memRecording{}, done: make(chan error, 1)}
+	g := &gw{db: o.on, rec: &memRecording{}, done: make(chan error, 1)}
+	if g.db == nil {
+		g.db = startDB(t, o.db)
+	}
 	cfg := configOf(t, g.db)
 	cfg.Database = "app"
 	if o.cfg != nil {
@@ -119,7 +126,8 @@ func serveGW(t *testing.T, o gwOpts) *gw {
 	srvEnd, cliEnd := net.Pipe()
 	g.raw = cliEnd
 	s := testSession()
-	s.Resource = gateway.Resource{ID: uuid.New(), Name: "mysql-test", Type: "mysql", Config: marshal(t, cfg)}
+	s.User.ID = o.user
+	s.Resource = gateway.Resource{ID: cmp.Or(o.resource, uuid.New()), Name: "mysql-test", Type: "mysql", Config: marshal(t, cfg)}
 	s.Stream, s.Recording = srvEnd, g.rec
 	ctx, cancel := context.WithCancel(gateway.WithHooks(t.Context(), o.hooks))
 	g.stop = cancel

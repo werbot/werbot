@@ -29,12 +29,19 @@ type session struct {
 	cr     *bufio.Reader // the client
 	cw     *bufio.Writer
 	db     *dbSide
-	dbName string // the session's current database
-	unsafe bool   // the database lexes texts unlike the classifier (Ruling G1)
+	acct   dbLogin // the login of db
+	gwID   uint32  // the id of the client's handshake, once registered for KILL
+	dbName string  // the session's current database
+	status uint16  // server status of the last OK or EOF of a reply
+	unsafe bool    // the database lexes texts unlike the classifier (Ruling G1)
+	cmd    byte    // the client command being served (0 during the login)
 	stmts  map[uint32]*stmt
 	kept   int // bytes of the texts of stmts
-	t0     time.Time
-	buf    []byte
+	lim    *limiter
+	// killing is closed when the kill of the last cut reply is done
+	killing chan struct{}
+	t0      time.Time
+	buf     []byte
 }
 
 func newSession(s *gateway.Session, cfg *mysqlv1.Config, h gateway.SessionHooks, g *dbproxy.Guard) *session {
@@ -47,6 +54,8 @@ func newSession(s *gateway.Session, cfg *mysqlv1.Config, h gateway.SessionHooks,
 // at COM_QUIT or when the client leaves (nil), or with the error that ended
 // the session.
 func (c *session) loop(ctx context.Context) error {
+	c.lim = newLimiter(c.h, func() { c.startKill(ctx, c.acct, c.db.GetConnectionID()) })
+	defer c.joinKill()
 	for {
 		_, p, err := readPacket(c.cr, c.buf)
 		switch {
@@ -64,7 +73,9 @@ func (c *session) loop(ctx context.Context) error {
 			_ = c.send(p) // the database ends its side
 			return nil
 		}
-		if err := c.command(ctx, p); err != nil {
+		err = c.command(ctx, p)
+		c.joinKill()
+		if err != nil {
 			return err
 		}
 		if c.buf = p[:0]; cap(p) > keepBuf {
@@ -74,14 +85,12 @@ func (c *session) loop(ctx context.Context) error {
 }
 
 // check asks the Guard about op, opaque while the session lexes texts
-// unlike the classifier.
+// unlike the classifier; an obligation goes to approve.
 func (c *session) check(ctx context.Context, op *dbproxy.Op) (dbproxy.Verdict, error) {
 	op.Opaque = op.Opaque || c.unsafe
 	v, err := c.g.Check(ctx, *op)
 	if err == nil && !v.Allow && len(v.Obligations) > 0 {
-		// ponytail: retry approvals are not wired into the loop yet; an
-		// operation that needs one is refused.
-		v = dbproxy.Refused(v, "approval unavailable, try again later")
+		v = c.approve(ctx, *op, v)
 	}
 	return v, err
 }
@@ -103,39 +112,67 @@ func (c *session) refuse(e dbproxy.Entry, msg string) error {
 }
 
 func (c *session) refuseCode(e dbproxy.Entry, code uint16, msg string) error {
-	e.Decision, e.Error = "deny", errText(code, "42000", msg)
+	e.Decision = "deny"
+	return c.errReply(e, code, "42000", msg)
+}
+
+// errReply answers the client's command with the gateway's ERR and logs e
+// with it.
+func (c *session) errReply(e dbproxy.Entry, code uint16, state, msg string) error {
+	e.Error = errText(code, state, msg)
 	c.g.Log(e)
-	if err := writeErr(c.cw, 1, code, "42000", msg); err != nil {
+	if err := writeErr(c.cw, 1, code, state, msg); err != nil {
 		return err
 	}
 	return c.cw.Flush()
 }
 
-// deniedText is the client's text of an operation the Guard denied.
-func deniedText(v dbproxy.Verdict) string { return "werbot: query denied: " + v.Message }
+// deniedText is the client's text of an operation the Guard denied; a
+// pending approval's retry message goes as it is (Ruling C6).
+func deniedText(v dbproxy.Verdict) string {
+	if v.ApprovalID != "" {
+		return v.Message
+	}
+	return "werbot: query denied: " + v.Message
+}
 
 // errText is an ERR as the querylog shows it.
 func errText(code uint16, state, msg string) string {
 	return strconv.Itoa(int(code)) + " (" + state + "): " + msg
 }
 
-// send writes the client's command p to the database: a command starts its
-// own sequence.
-func (c *session) send(p []byte) error {
-	if err := writePacket(c.db.w, 0, p); err != nil {
+// send writes the client's command p to the database.
+func (c *session) send(p []byte) error { return c.db.send(p) }
+
+// send writes the command p: a command starts its own sequence.
+func (d *dbSide) send(p []byte) error {
+	if err := writePacket(d.w, 0, p); err != nil {
 		return err
 	}
-	return c.db.w.Flush()
+	return d.w.Flush()
 }
 
-// forward sends p and relays the database's reply of kind. A LOAD DATA
-// LOCAL request is not relayed: the client reads ERR 1227 instead and the
-// session ends.
+// forward sends p to the database and relays its reply of kind, following
+// the session's server status.
 func (c *session) forward(p []byte, kind respKind, binary bool) (respInfo, error) {
-	if err := c.send(p); err != nil {
+	info, err := c.relayFrom(c.db, p, kind, binary, c.lim)
+	if err == nil && info.ErrCode == 0 && (kind == respResult || kind == respSingle) {
+		c.status = info.Status
+	}
+	if c.lim != nil && kind == respResult {
+		c.lim.types = info.Types
+	}
+	return info, err
+}
+
+// relayFrom sends p to d and relays its reply of kind through the
+// limiter l and the session's masking. A LOAD DATA LOCAL request is not
+// relayed: the client reads ERR 1227 instead and the session ends.
+func (c *session) relayFrom(d *dbSide, p []byte, kind respKind, binary bool, l *limiter) (respInfo, error) {
+	if err := d.send(p); err != nil {
 		return respInfo{}, err
 	}
-	info, err := relay(c.cw, c.db.r, kind, binary, nil, nil)
+	info, err := relay(c.cw, d.r, kind, binary, l.reply(), c.h.Mask)
 	if errors.Is(err, errLocalInfile) {
 		_ = writeErr(c.cw, info.LastSeq+1, mysql.ER_SPECIFIC_ACCESS_DENIED_ERROR, "42000", err.Error())
 		_ = c.cw.Flush()
@@ -167,6 +204,9 @@ func (c *session) run(ctx context.Context, kind string, op dbproxy.Op, p []byte,
 	e := c.entry(kind, op, v, start)
 	if !v.Allow {
 		return v, c.refuse(e, deniedText(v))
+	}
+	if v.ApprovalID != "" && c.h.Limits != nil {
+		return v, c.agentWrite(ctx, p, op, v, e, start)
 	}
 	info, err := c.forward(p, rk, binary)
 	c.logReply(e, info, err, start)

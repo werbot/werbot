@@ -52,8 +52,15 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	defer g.Close()
 	c := newSession(s, cfg, h, g)
 	defer c.closeDB()
+	defer c.unregister()
 	_, err = accept(ctx, s, cfg.GetDatabase(), func(db string) error { return c.handshakeDB(ctx, db) },
-		func(sc *server.Conn, db string) error { return c.login(ctx, sc.Capability(), sc.Charset(), db) })
+		func(sc *server.Conn, db string) error {
+			err := c.login(ctx, sc.Capability(), sc.Charset(), db)
+			if err == nil { // before the client reads OK: its Ctrl-C finds the session
+				c.register(sc.ConnectionID())
+			}
+			return err
+		})
 	if err == nil {
 		stop := context.AfterFunc(ctx, func() { _ = s.Stream.Close(); c.closeDB() })
 		defer stop()
@@ -93,7 +100,8 @@ func (c *session) login(ctx context.Context, caps uint32, collation uint8, db st
 	}
 	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
-	cl, err := dialDB(ctx, c.s.Dial, c.cfg, dbLogin{User: user, DB: db, Secret: c.s.Secret, Caps: caps, Collation: collation})
+	c.acct = dbLogin{User: user, DB: db, Secret: c.s.Secret, Caps: caps, Collation: collation}
+	cl, err := dialDB(ctx, c.s.Dial, c.cfg, c.acct)
 	if err != nil {
 		return err
 	}
@@ -115,6 +123,6 @@ func (c *session) login(ctx context.Context, caps uint32, collation uint8, db st
 // network connection itself: safe while the loop reads or writes it.
 func (c *session) closeDB() {
 	if c.db != nil {
-		_ = c.db.Conn.Conn.Conn.Close()
+		c.db.close()
 	}
 }

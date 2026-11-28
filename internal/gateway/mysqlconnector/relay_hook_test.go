@@ -20,13 +20,21 @@ func TestRelayLargeRowHooked(t *testing.T) {
 	large := append(append([]byte{0xfe}, mysql.Uint64ToBytes(uint64(len(cell)))...), cell...)
 	head := join(pkt(1, []byte{1}), pkt(2, colDef("a", mysql.MYSQL_TYPE_LONG_BLOB)), pkt(3, eofPacket(autocommit)), pkt(4, small))
 	src := join(head, pkt(5, large[:maxPayload]), pkt(6, large[maxPayload:]), pkt(7, small), pkt(8, eofPacket(autocommit)))
+	cuts := 0
 	hook := func(p []byte, b bool, ts []byte) ([]byte, string) {
 		if p == nil {
+			cuts++
+			return nil, ""
+		}
+		if bytes.Contains(p, []byte("s3cr3t")) {
 			t.Error("the hook got a row it cannot see")
 		}
 		return maskingHook(p, b, ts)
 	}
 	got, info, left, err := relayBytes(src, respResult, false, hook, nil)
+	if cuts != 1 {
+		t.Fatalf("the hook learned of %d cuts, want 1", cuts)
+	}
 	want := respInfo{Rows: 1, Bytes: int64(len(small)), Status: autocommit, Columns: 1, LastSeq: 5, Truncated: true,
 		Types: []byte{mysql.MYSQL_TYPE_LONG_BLOB}}
 	if err != nil || left != 0 || !reflect.DeepEqual(info, want) {
