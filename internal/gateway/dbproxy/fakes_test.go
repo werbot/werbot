@@ -109,8 +109,10 @@ type env struct {
 	denials  []gateway.ApprovalInput
 	approve  func(ctx context.Context, in gateway.ApprovalInput, notify func(id, url string, timeout time.Duration) error) error
 	approved []gateway.ApprovalInput
+	approver gateway.Approver // retry mode; nil: none
 	limits   *gateway.AgentLimits
 	secrets  []string
+	qualify  bool
 	typ      string
 }
 
@@ -120,7 +122,7 @@ func newEnv(profile gateway.QueryProfile) *env {
 }
 
 func (e *env) hooks() gateway.SessionHooks {
-	return gateway.SessionHooks{PDP: e.pdp, Limits: e.limits,
+	return gateway.SessionHooks{PDP: e.pdp, Limits: e.limits, Approver: e.approver,
 		RecordDenial: func(in gateway.ApprovalInput) { e.denials = append(e.denials, in) },
 		Approve: func(ctx context.Context, in gateway.ApprovalInput, notify func(id, url string, timeout time.Duration) error) error {
 			e.approved = append(e.approved, in)
@@ -131,7 +133,8 @@ func (e *env) hooks() gateway.SessionHooks {
 func (e *env) guard(t *testing.T) *dbproxy.Guard {
 	t.Helper()
 	g := dbproxy.NewGuard(&gateway.Session{Recording: e.sink}, e.hooks(),
-		dbproxy.GuardConfig{Type: e.typ, Dialect: e.dialect, Options: sqlclass.Options{SecretTables: e.secrets}, Metrics: e.reg})
+		dbproxy.GuardConfig{Type: e.typ, Dialect: e.dialect, Options: sqlclass.Options{SecretTables: e.secrets},
+			QualifyTables: e.qualify, Metrics: e.reg})
 	t.Cleanup(g.Close)
 	return g
 }

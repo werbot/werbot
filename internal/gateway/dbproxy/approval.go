@@ -43,13 +43,9 @@ func ApprovalText(op Op) string {
 // that drains or a client that leaves is the error. An approved statement
 // covers its executes with the same parameters.
 func (g *Guard) Approve(ctx context.Context, op Op, v Verdict, notify func(id, url string, timeout time.Duration) error) (Verdict, error) {
-	text := ApprovalText(op)
-	if len(text) > maxApprovalText || cutParams(op.Params) {
-		return Refused(v, "query too long to approve (16384 bytes)"), nil
-	}
-	st, ok := g.approvable(op)
-	if !ok {
-		return Refused(v, denyMessage("", v.Classes)), nil
+	text, st, deny := g.approvalOf(op, v)
+	if deny != "" {
+		return Refused(v, deny), nil
 	}
 	err := g.h.Approve(ctx, gateway.ApprovalInput{Command: text, Classes: v.Classes, Reasons: v.PolicyIDs},
 		func(id, url string, timeout time.Duration) error {
@@ -68,6 +64,21 @@ func (g *Guard) Approve(ctx context.Context, op Op, v Verdict, notify func(id, u
 		return v, err
 	}
 	return g.approved(op, st, text, v), nil
+}
+
+// approvalOf is the text the approvers of op read and the statement the
+// approval covers; deny is the message of an op no approval may cover: a text
+// the approvers cannot be shown whole, or a statement Check did not see.
+func (g *Guard) approvalOf(op Op, v Verdict) (text string, st *statement, deny string) {
+	text = ApprovalText(op)
+	if len(text) > maxApprovalText || cutParams(op.Params) {
+		return "", nil, "query too long to approve (16384 bytes)"
+	}
+	st, ok := g.approvable(op)
+	if !ok {
+		return "", nil, denyMessage("", v.Classes)
+	}
+	return text, st, ""
 }
 
 // cutParams reports parameters LogParams cut: their display is not the whole

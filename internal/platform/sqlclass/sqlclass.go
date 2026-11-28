@@ -119,20 +119,19 @@ func MarkSecrets(r Result, globs []string) Result {
 	if len(globs) == 0 || slices.Contains(r.Classes, shellclass.Secrets) {
 		return r
 	}
-	if matchAny(r.Tables, globs) || matchAny(r.WriteTables, globs) {
+	secret := func(t string) bool { return SecretTable(t, globs) }
+	if slices.ContainsFunc(r.Tables, secret) || slices.ContainsFunc(r.WriteTables, secret) {
 		r.Classes = Merge(r.Classes, []shellclass.Class{shellclass.Secrets})
 	}
 	return r
 }
 
-// matchAny reports whether a table matches a glob; bad globs never match
-// (ValidGlobs rejects them on save).
-func matchAny(tables, globs []string) bool {
-	for _, t := range tables {
-		for _, g := range globs {
-			if ok, _ := path.Match(g, t); ok {
-				return true
-			}
+// SecretTable reports whether table matches one of the secret table globs
+// (path.Match); a bad glob never matches (ValidGlobs rejects it on save).
+func SecretTable(table string, globs []string) bool {
+	for _, g := range globs {
+		if ok, _ := path.Match(g, table); ok {
+			return true
 		}
 	}
 	return false

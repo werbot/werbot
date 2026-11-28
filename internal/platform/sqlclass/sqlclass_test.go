@@ -152,6 +152,19 @@ func TestMarkSecrets(t *testing.T) {
 	}
 }
 
+// SecretTable is the one secret table matcher (MarkSecrets and the gateway's
+// Guard): path.Match over the whole name, a bad glob never matches.
+func TestSecretTable(t *testing.T) {
+	for table, want := range map[string]bool{"billing.cards": true, "app.cards": false, "billing": false} {
+		if got := SecretTable(table, []string{"[", "billing.*"}); got != want {
+			t.Fatalf("%s: got %v, want %v", table, got, want)
+		}
+	}
+	if SecretTable("[", []string{"["}) {
+		t.Fatal("a bad glob matched")
+	}
+}
+
 func TestMerge(t *testing.T) {
 	got := Merge([]shellclass.Class{shellclass.Write, shellclass.Read}, []shellclass.Class{shellclass.Read, shellclass.Destructive})
 	want := []shellclass.Class{shellclass.Destructive, shellclass.Read, shellclass.Write}

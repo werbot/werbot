@@ -562,11 +562,28 @@ func (q *Queries) NotifyApprovalDecided(ctx context.Context, payload string) err
 	return err
 }
 
+const resourceType = `-- name: ResourceType :one
+SELECT type FROM resource WHERE org_id = $1 AND id = $2
+`
+
+type ResourceTypeParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// The type of a resource of the organization.
+func (q *Queries) ResourceType(ctx context.Context, arg ResourceTypeParams) (string, error) {
+	row := q.db.QueryRow(ctx, resourceType, arg.OrgID, arg.ID)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
+}
+
 const reuseCommandApproval = `-- name: ReuseCommandApproval :one
 UPDATE approval a SET gateway_instance_id = $1::uuid
 WHERE a.org_id = $2::uuid AND a.id = (
     SELECT p.id FROM approval p
-    WHERE p.org_id = $2::uuid AND p.kind = 'command' AND p.agent_run_id = $3::uuid
+    WHERE p.org_id = $2::uuid AND p.kind = 'command' AND p.agent_run_id IS NOT DISTINCT FROM $3::uuid
       AND p.requester_user_id = $4::uuid AND p.resource_id = $5::uuid
       AND p.command_sha256 = $6::bytea
       AND ((p.status = 'pending' AND p.expires_at > now())
@@ -580,15 +597,16 @@ RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_
 type ReuseCommandApprovalParams struct {
 	GatewayInstanceID uuid.UUID
 	OrgID             uuid.UUID
-	AgentRunID        uuid.UUID
+	AgentRunID        *uuid.UUID
 	RequesterUserID   uuid.UUID
 	ResourceID        uuid.UUID
 	CommandSha256     []byte
 	ReuseSecs         float64
 }
 
-// An agent run's latest approval of the same command on the same resource,
-// pending or approved within reuse_secs, moved to the asking instance.
+// The latest approval of the same command on the same resource by the same
+// requester and agent run (none: a person), pending or approved within
+// reuse_secs, moved to the asking instance.
 func (q *Queries) ReuseCommandApproval(ctx context.Context, arg ReuseCommandApprovalParams) (Approval, error) {
 	row := q.db.QueryRow(ctx, reuseCommandApproval,
 		arg.GatewayInstanceID,

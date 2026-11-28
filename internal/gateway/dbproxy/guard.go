@@ -15,13 +15,16 @@ const logBuffer = 1024
 
 // GuardConfig configures a Guard; Type labels its metrics and names its
 // action ("<type>.query"). Dialect classifies the texts, Options.SecretTables
-// mark secrets; Broken reports the dialect's broken parser latch (nil: none).
+// mark secrets; QualifyTables matches a table without a schema against them
+// as "<Op.DB>.<table>" (MySQL, where the database is the schema); Broken
+// reports the dialect's broken parser latch (nil: none).
 type GuardConfig struct {
-	Type    string
-	Dialect Dialect
-	Options sqlclass.Options
-	Broken  func() bool
-	Metrics *metrics.Registry // the session's registry; nil means a private one
+	Type          string
+	Dialect       Dialect
+	Options       sqlclass.Options
+	QualifyTables bool
+	Broken        func() bool
+	Metrics       *metrics.Registry // the session's registry; nil means a private one
 }
 
 // Guard checks one session's database operations and writes their querylog
@@ -33,6 +36,8 @@ type Guard struct {
 	action       string
 	dialect      Dialect
 	secretTables []string
+	qualify      bool
+	names        qualifiedNames // of QualifyTables
 	classes      *classCache
 	brokenFn     func() bool
 
@@ -59,7 +64,7 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 	}
 	g := &Guard{
 		h: h, action: cfg.Type + ".query", dialect: cfg.Dialect, secretTables: cfg.Options.SecretTables,
-		classes: classCacheOf(cfg.Type), brokenFn: cfg.Broken,
+		qualify: cfg.QualifyTables, classes: classCacheOf(cfg.Type), brokenFn: cfg.Broken,
 		overhead: reg.Histogram("werbot_gateway_query_overhead_seconds",
 			"Time the gateway spends checking one database operation.", OverheadBuckets, "type", cfg.Type),
 		blocked: reg.Counter("werbot_gateway_querylog_blocked_total",
@@ -94,6 +99,24 @@ func (g *Guard) Check(_ context.Context, op Op) (Verdict, error) {
 	v := g.check(op, t0)
 	g.overhead.Observe(time.Since(t0).Seconds())
 	return v, nil
+}
+
+// Classify is the classification of text through the shared class cache
+// (a transient result is not cached), without the session's secret tables.
+// Like Check, it runs on the connector's goroutine.
+func (g *Guard) Classify(text string) sqlclass.Result {
+	return g.cached(text, g.sum(text)).res
+}
+
+// Name names the statement of the last Parse with an empty name: a protocol
+// whose database numbers a statement only in its reply (MySQL's PREPARE_OK)
+// checks the Parse unnamed, then names it. Without an unnamed statement it
+// does nothing.
+func (g *Guard) Name(statement string) {
+	if st, ok := g.stmts[""]; ok {
+		delete(g.stmts, "")
+		g.stmts[statement] = st
+	}
 }
 
 // Log queues e for the querylog. A full buffer blocks the caller rather than

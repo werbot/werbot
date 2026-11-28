@@ -22,7 +22,7 @@ func agentRunOf(t *testing.T, pool *pgxpool.Pool, f dbtest.Fixture, sponsor uuid
 // An agent's command approval is reused for the same run, resource and
 // command while it is pending or approved within AgentApprovalReuse; the
 // reused one moves to the asking instance. Anything else gets a new approval,
-// and a person's request never reuses one.
+// and a person's command on an exec resource never reuses one.
 func TestCommandApprovalReuse(t *testing.T) {
 	svc, pool, f, q, _ := newTestService(t)
 	run := agentRunOf(t, pool, f, f.MemberID, "a1")
@@ -84,7 +84,7 @@ func TestCommandApprovalReuse(t *testing.T) {
 	require.NoError(t, err)
 	h2, err := svc.RequestCommandApproval(bg, human)
 	require.NoError(t, err)
-	assert.NotEqual(t, h1.ID, h2.ID, "a person's request never reuses")
+	assert.NotEqual(t, h1.ID, h2.ID, "a person's command on an exec resource never reuses")
 }
 
 // An agent token sees as requestable only the resources of policies whose

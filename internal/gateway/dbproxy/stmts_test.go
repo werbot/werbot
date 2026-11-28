@@ -53,3 +53,27 @@ func TestForgottenStatementUnknown(t *testing.T) {
 	assert.Equal(t, []string{"write"}, check(t, g, dbproxy.Op{Kind: "execute", Text: "update t set a = $1", Statement: "s1", DB: "app"}).Classes,
 		"a forgotten name takes the next Parse")
 }
+
+// A protocol that numbers a statement only in the reply to its Parse (MySQL)
+// checks the Parse unnamed and names it: its executes are checked by the
+// parsed text. A failed Parse, forgotten, names nothing; an unknown name is
+// opaque.
+func TestGuardNameStatement(t *testing.T) {
+	e := newEnv(rules)
+	e.dialect.res["update t set a = ?"] = result(cWrite, []string{"t"}, []string{"t"})
+	g := e.guard(t)
+	check(t, g, dbproxy.Op{Kind: "parse", Text: "update t set a = ?", DB: "app"})
+	g.Name("7")
+	assert.Equal(t, []string{"write"}, check(t, g, dbproxy.Op{Kind: "execute", Text: "update t set a = ?", Statement: "7", DB: "app"}).Classes)
+	assert.Equal(t, []string{"opaque"}, check(t, g, dbproxy.Op{Kind: "execute", Text: "update t set a = ?", DB: "app"}).Classes,
+		"the unnamed statement took the name")
+
+	check(t, g, dbproxy.Op{Kind: "parse", Text: "select 1", DB: "app"})
+	g.Forget("") // the database refused the prepare
+	g.Name("8")
+	for _, id := range []string{"8", "4294967295"} {
+		assert.Equal(t, []string{"opaque"}, check(t, g, dbproxy.Op{Kind: "execute", Text: "select 1", Statement: id, DB: "app"}).Classes, id)
+	}
+	assert.Equal(t, []string{"write"}, check(t, g, dbproxy.Op{Kind: "execute", Text: "update t set a = ?", Statement: "7", DB: "app"}).Classes,
+		"naming nothing keeps the named statements")
+}

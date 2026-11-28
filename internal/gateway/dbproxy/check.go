@@ -122,9 +122,9 @@ func (g *Guard) operation(op Op, parsed *statement) (c *classified, granted bool
 	}
 	switch op.Kind {
 	case "query", "request":
-		return g.classify(op.Text, g.sha(op)), false
+		return g.classify(op.Text, g.sha(op), op.DB), false
 	case "parse":
-		return parsed.remember(g.classify(op.Text, parsed.sha)), false
+		return parsed.remember(g.classify(op.Text, parsed.sha, op.DB)), false
 	case "execute":
 		st := g.stmts[op.Statement]
 		if st == nil {
@@ -144,7 +144,7 @@ func (g *Guard) executed(st *statement, op Op) *classified {
 	if g.sum(op.Text) != st.sha {
 		return opaque
 	}
-	return st.remember(g.classify(op.Text, st.sha))
+	return st.remember(g.classify(op.Text, st.sha, op.DB))
 }
 
 // remember keeps a deterministic classification of st and returns c.

@@ -3,9 +3,11 @@ package dbproxy
 import (
 	"container/list"
 	"crypto/sha256"
+	"slices"
 	"strings"
 	"sync"
 
+	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
@@ -103,27 +105,73 @@ func classCacheOf(typ string) *classCache {
 	return c
 }
 
-// classify is the classification of text (SHA-256 sha) with the session's
-// secret tables: from the shared cache, else from the dialect, cached unless
-// transient. Secret tables are marked after the cache, which is shared.
-func (g *Guard) classify(text string, sha [32]byte) *classified {
-	c := g.classes.get(sha)
-	if c != nil {
-		g.hits.Inc()
-	} else {
-		c = newClassified(g.dialect.Classify(text, sqlclass.Options{}))
-		if !c.res.Transient {
-			g.classes.put(sha, c)
-		}
-		g.noteBroken()
-	}
-	if len(g.secretTables) == 0 {
+// classify is the classification of text (SHA-256 sha) run in database db
+// with the session's secret tables. Secret tables are marked after the
+// cache, which is shared.
+func (g *Guard) classify(text string, sha [32]byte, db string) *classified {
+	c := g.cached(text, sha)
+	if len(g.secretTables) == 0 || slices.Contains(c.res.Classes, shellclass.Secrets) ||
+		(!g.secret(c.tables, db) && !g.secret(c.writes, db)) {
 		return c
 	}
-	if r := sqlclass.MarkSecrets(c.res, g.secretTables); len(r.Classes) != len(c.res.Classes) {
-		return newClassified(r)
+	r := c.res
+	r.Classes = sqlclass.Merge(r.Classes, []shellclass.Class{shellclass.Secrets})
+	return newClassified(r)
+}
+
+// cached is the classification of text (SHA-256 sha): from the shared
+// cache, else from the dialect, cached unless transient.
+func (g *Guard) cached(text string, sha [32]byte) *classified {
+	if c := g.classes.get(sha); c != nil {
+		g.hits.Inc()
+		return c
 	}
+	c := newClassified(g.dialect.Classify(text, sqlclass.Options{}))
+	if !c.res.Transient {
+		g.classes.put(sha, c)
+	}
+	g.noteBroken()
 	return c
+}
+
+// secret reports whether one of tables matches a secret table glob; with
+// QualifyTables a table without a schema is matched as "<db>.<table>".
+func (g *Guard) secret(tables []string, db string) bool {
+	for _, t := range tables {
+		if g.qualify && db != "" && !strings.Contains(t, ".") {
+			t = g.names.name(db, t)
+		}
+		if sqlclass.SecretTable(t, g.secretTables) {
+			return true
+		}
+	}
+	return false
+}
+
+// maxQualifiedNames bounds the qualified names one Guard keeps.
+const maxQualifiedNames = 256
+
+// qualifiedNames keeps the "<db>.<table>" names QualifyTables built, so a
+// repeated table is not built again and Check does not allocate. Check and
+// the querylog writer share it.
+type qualifiedNames struct {
+	mu sync.Mutex
+	m  map[[2]string]string
+}
+
+func (q *qualifiedNames) name(db, table string) string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	k := [2]string{db, table}
+	if n, ok := q.m[k]; ok {
+		return n
+	}
+	if q.m == nil || len(q.m) >= maxQualifiedNames {
+		q.m = map[[2]string]string{} // ponytail: dropped whole past the bound; an LRU if sessions touch more tables
+	}
+	n := db + "." + table
+	q.m[k] = n
+	return n
 }
 
 // noteBroken sets the parser gauge from the dialect's broken latch.
@@ -144,6 +192,6 @@ func (g *Guard) logClasses(e *Entry) {
 	if e.Classes != nil || g.dialect == nil || e.Text == "" || (e.Kind != "query" && e.Kind != "execute" && e.Kind != "request") {
 		return
 	}
-	c := g.classify(e.Text, sha256.Sum256([]byte(e.Text)))
+	c := g.classify(e.Text, sha256.Sum256([]byte(e.Text)), e.DB)
 	e.Classes, e.Tables = c.classes, c.tables
 }
