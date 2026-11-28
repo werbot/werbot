@@ -101,7 +101,7 @@ func validateTarget(c *postgresv1.Config) error {
 	if c.GetDatabase() == "" {
 		c.Database = DefaultDatabase
 	}
-	if u := c.GetUsername(); u == "" || len(u) > maxName || !connector.ValidLogin(u) {
+	if u := c.GetUsername(); u == "" || len(u) > maxName || !connector.ValidLogin(u, connector.MaxLogin) {
 		return errors.New("postgres: invalid username")
 	}
 	return nil
@@ -113,7 +113,7 @@ func validateQuery(c *postgresv1.Config) error {
 	if sqlclass.ValidGlobs(c.GetSecretTables()) != nil {
 		return errors.New("postgres: invalid secret_tables")
 	}
-	if u := c.GetAgentUsername(); u != "" && (len(u) > maxName || !connector.ValidLogin(u)) {
+	if u := c.GetAgentUsername(); u != "" && (len(u) > maxName || !connector.ValidLogin(u, connector.MaxLogin)) {
 		return errors.New("postgres: invalid agent_username")
 	}
 	return nil

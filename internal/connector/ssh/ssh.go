@@ -52,7 +52,7 @@ func Validate(m proto.Message) error {
 	if c.Port > 65535 {
 		return errors.New("ssh: invalid port")
 	}
-	if c.Login == "" || !connector.ValidLogin(c.Login) {
+	if c.Login == "" || !connector.ValidLogin(c.Login, connector.MaxLogin) {
 		return errors.New("ssh: invalid login")
 	}
 	return nil

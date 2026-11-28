@@ -21,9 +21,12 @@ func ValidHost(h string) bool {
 	return true
 }
 
-// ValidLogin reports whether l is a login of at most 64 bytes without spaces or control characters.
-func ValidLogin(l string) bool {
-	return len(l) <= 64 && !strings.Contains(l, " ") && !strings.ContainsFunc(l, unicode.IsControl)
+// MaxLogin is the default login length cap in bytes.
+const MaxLogin = 64
+
+// ValidLogin reports whether l is a login of at most limit bytes without spaces or control characters.
+func ValidLogin(l string, limit int) bool {
+	return len(l) <= limit && !strings.Contains(l, " ") && !strings.ContainsFunc(l, unicode.IsControl)
 }
 
 // CheckPorts converts wire ranges and validates them with ValidatePorts.

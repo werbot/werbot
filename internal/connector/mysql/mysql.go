@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
-	"unicode"
 
 	"google.golang.org/protobuf/proto"
 
@@ -110,7 +108,7 @@ func validateTarget(c *mysqlv1.Config) error {
 
 // validUser reports whether u is 1–80 bytes without spaces or control characters.
 func validUser(u string) bool {
-	return u != "" && len(u) <= maxUser && !strings.Contains(u, " ") && !strings.ContainsFunc(u, unicode.IsControl)
+	return u != "" && connector.ValidLogin(u, maxUser)
 }
 
 // validateTLS checks tls_mode and ca_pem (required by verify-ca) and sets

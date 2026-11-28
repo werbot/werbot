@@ -34,9 +34,11 @@ func TestCheckPorts(t *testing.T) {
 }
 
 func TestValidLogin(t *testing.T) {
-	assert.True(t, ValidLogin(""))
-	assert.True(t, ValidLogin("admin"))
+	assert.True(t, ValidLogin("", MaxLogin))
+	assert.True(t, ValidLogin("admin", MaxLogin))
 	for _, l := range []string{"a b", strings.Repeat("a", 65), "admin\r\n", "a\x00", "a\tb"} {
-		assert.False(t, ValidLogin(l), l)
+		assert.False(t, ValidLogin(l, MaxLogin), l)
 	}
+	assert.True(t, ValidLogin(strings.Repeat("a", 80), 80))
+	assert.False(t, ValidLogin(strings.Repeat("a", 81), 80))
 }
