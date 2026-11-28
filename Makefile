@@ -120,10 +120,11 @@ fuzz:
 	  go test -run '^$$' -fuzz "^$$fn$$" -fuzztime $(FUZZTIME) $$pkg || exit 1; done
 
 # Hot-path budgets (TestHotPath* of each package) against the test database
-# on localhost:27432 (make dev-db); run alone, other load skews them.
+# on localhost:27432 (make dev-db); run alone, other load skews them, so the
+# packages run one at a time (-p 1).
 HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/
 bench-hot:
-	HOT_BUDGET=1 go test -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
+	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
 
 # docs site (site/): Starlight pages synced from docs/; SITE_REF is the git ref the links to repo files point at
 SITE_REF ?= main
