@@ -22,6 +22,7 @@ type refs struct {
 	ctes           []string // CTE names in scope
 	scopes         []scope  // statements that opened a CTE scope
 	dry            bool     // inside EXPLAIN without ANALYZE: no table is written
+	db             string   // the database of a USE earlier in the text
 }
 
 // scope remembers the CTE names in scope before node opened its WITH.
@@ -143,8 +144,12 @@ func (r *refs) writeDB(db string) {
 	}
 }
 
-// name joins schema and table; a table of the system schema is secrets.
+// name joins schema and table; a table without a schema after a USE of
+// the text is in that database. A table of the system schema is secrets.
 func (r *refs) name(schema, table string) string {
+	if schema == "" {
+		schema = r.db
+	}
 	if schema == "" {
 		return table
 	}

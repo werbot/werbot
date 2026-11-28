@@ -157,7 +157,23 @@ privilege | - | - | SET @@persist.sort_buffer_size = 1
 privilege | - | - | START TRANSACTION READ WRITE
 privilege | - | - | KILL QUERY 5
 privilege | - | - | FLUSH PRIVILEGES
-privilege | - | - | GRANT SELECT ON *.* TO u
+# GRANT and REVOKE name the objects of their level; *.* names every database
+opaque, privilege | - | - | GRANT SELECT ON *.* TO u
+opaque, privilege | - | - | REVOKE ALL PRIVILEGES ON *.* FROM u
+privilege | prod.* | - | GRANT SELECT ON prod.* TO u
+privilege | prod.t | - | GRANT SELECT ON prod.t TO u
+privilege | t | - | GRANT SELECT ON t TO u
+privilege | * | - | GRANT SELECT ON * TO u
+privilege | prod.p | - | GRANT EXECUTE ON PROCEDURE prod.p TO u
+privilege | prod.f | - | GRANT EXECUTE ON FUNCTION prod.f TO u
+privilege | prod.* | - | REVOKE SELECT ON prod.* FROM u
+privilege, secrets | mysql.* | - | GRANT SELECT ON mysql.* TO u
+privilege | - | - | GRANT r1 TO u
+# a USE qualifies the tables of the statements after it in its text
+read | app2.*, app2.secrets | - | USE app2; SELECT * FROM secrets
+read, write | app2.*, app2.t | app2.t | USE app2; INSERT INTO t VALUES (1)
+read | app2.*, app2.u, t | - | SELECT * FROM t; USE app2; SELECT * FROM u
+read, secrets | mysql.*, mysql.user | - | USE mysql; SELECT * FROM user
 privilege | - | - | CREATE USER u IDENTIFIED BY 'x'
 privilege | - | - | SET ROLE ALL
 privilege | - | - | SHUTDOWN

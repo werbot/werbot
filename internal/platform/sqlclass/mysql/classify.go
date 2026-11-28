@@ -22,7 +22,7 @@ func (r *refs) statement(s ast.StmtNode) set {
 		*ast.CreateUserStmt, *ast.AlterUserStmt, *ast.DropUserStmt, *ast.RenameUserStmt, *ast.SetPwdStmt,
 		*ast.SetRoleStmt, *ast.SetDefaultRoleStmt, *ast.FlushStmt, *ast.KillStmt, *ast.ShutdownStmt,
 		*ast.RestartStmt, *ast.AlterInstanceStmt, *ast.BinlogStmt:
-		return cPrivilege
+		return r.privileged(s)
 	case *ast.SelectStmt:
 		if locks(s) {
 			return cWrite
@@ -36,6 +36,7 @@ func (r *refs) statement(s ast.StmtNode) set {
 		return r.explain(s)
 	case *ast.UseStmt:
 		r.tables = append(r.tables, r.name(s.DBName, "*"))
+		r.db = s.DBName // the statements after it run there
 		return cRead
 	case *ast.SetStmt:
 		return setClasses(s)
