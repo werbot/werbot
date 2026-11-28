@@ -204,7 +204,9 @@ func TestTLSFor(t *testing.T) {
 	plain := startDB(t, mysqltest.Options{}) // verify-full toward a database without TLS
 	_, err = dialTest(t, s, &mysqlv1.Config{Host: cfg.Host, Port: configOf(t, plain).Port}, dbLogin{})
 	require.Error(t, err)
-	require.Equal(t, 0, len(plain.Logins()))
+	for _, l := range plain.Logins() { // go-mysql's server may record the aborted handshake, without a user
+		require.Empty(t, l.User, "no handshake response without TLS")
+	}
 
 	before := db.Conns()
 	cert := gateway.Secret{Kind: string(connector.CredentialClientCert), Value: []byte("PEM")}
