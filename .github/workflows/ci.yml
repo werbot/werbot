@@ -13,9 +13,9 @@ jobs:
   go:
     runs-on: ubuntu-latest
     env:
-      # ./cmd/werbot for linux/amd64 without the web build: 96 976 304 bytes
-      # after the PostgreSQL parser (go-pgquery, +8.8 MB), plus 2 MiB of headroom
-      MAX_BINARY_BYTES: 99073456
+      # ./cmd/werbot for linux/amd64 without the web build: 101 484 905 bytes
+      # after the MySQL client of db_query (go-mysql, +3.7 MB), plus 2 MiB of headroom
+      MAX_BINARY_BYTES: 103582057
     services:
       postgres:
         image: postgres:18-alpine
