@@ -249,3 +249,19 @@ func TestCompilePolicyReadonlyFields(t *testing.T) {
 	require.Equal(t, "pending", r.AgentReadonly)
 	require.EqualValues(t, 42, r.ConfigVersion)
 }
+
+// ReadonlyResult: a failure is error without the credential, findings are
+// has_write with the first five, none is ok.
+func TestReadonlyResultMapping(t *testing.T) {
+	agent := Secret{Value: []byte("agent-pw-5d1c")}
+	status, detail := ReadonlyResult([]string{"x"}, errors.New("login failed for agent-pw-5d1c"), agent)
+	require.Equal(t, ReadonlyError, status)
+	if strings.Contains(detail, "agent-pw-5d1c") {
+		t.Fatal("the detail carries the credential")
+	}
+	status, detail = ReadonlyResult([]string{"a", "b", "c", "d", "e", "f"}, nil, agent)
+	require.Equal(t, ReadonlyHasWrite, status)
+	require.Equal(t, "a; b; c; d; e", detail)
+	status, detail = ReadonlyResult(nil, nil, agent)
+	require.Equal(t, [2]string{ReadonlyOK, ""}, [2]string{status, detail})
+}

@@ -113,3 +113,26 @@ func TestWritePacket(t *testing.T) {
 		t.Fatalf("got % x", out.Bytes())
 	}
 }
+
+func TestLenenc(t *testing.T) {
+	for _, c := range []struct {
+		b  []byte
+		v  uint64
+		w  int
+		ok bool
+	}{
+		{nil, 0, 0, false},
+		{[]byte{0xfb}, 0, 0, false}, // NULL
+		{[]byte{0xff, 1, 2}, 0, 0, false},
+		{[]byte{250, 9}, 250, 1, true},
+		{[]byte{0xfc, 0x01, 0x02}, 0x0201, 3, true},
+		{[]byte{0xfc, 0x01}, 0, 0, false},
+		{[]byte{0xfd, 1, 2, 3}, 0x030201, 4, true},
+		{[]byte{0xfe, 1, 0, 0, 0, 0, 0, 0, 1}, 1<<56 | 1, 9, true},
+		{[]byte{0xfe, 1, 0, 0, 0, 0, 0, 0}, 0, 0, false},
+	} {
+		if v, w, ok := lenenc(c.b); ok != c.ok || ok && (v != c.v || w != c.w) {
+			t.Errorf("lenenc(%x) = %d, %d, %v", c.b, v, w, ok)
+		}
+	}
+}

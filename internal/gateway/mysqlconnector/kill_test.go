@@ -1,7 +1,11 @@
 package mysqlconnector
 
 import (
+	"context"
+	"net"
+	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -151,4 +155,32 @@ func TestKillCancelLoggedOnlyWhenAllowed(t *testing.T) {
 	for _, e := range p.a.entries(t) {
 		require.NotEqual(t, "cancel", e.Kind, "a refused KILL cancels nothing")
 	}
+}
+
+// The KILL QUERY of a cut reply ends before the gateway's own follow-up
+// reads on the session's thread (a text with a lexing word is followed by
+// the lexing read), and the client reads ERR 1317 before the kill ends.
+func TestKillJoinedBeforeFollowUpQuery(t *testing.T) {
+	release := make(chan struct{})
+	var dials atomic.Int32
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if dials.Add(1) > 1 { // the kill's connection waits until the client read the cut reply
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return tcpDial(ctx, network, addr)
+	}
+	g, _, _ := agentGW(t, agentOpts{db: mysqltest.Options{Rows: 5, RowWidth: 3}, dial: dial,
+		limits: gateway.AgentLimits{MaxRows: 1, MaxResultBytes: 1 << 20, StatementTimeout: 30 * time.Second, MaxQueries: 100}})
+	const text = "SELECT c FROM user_names" // "names": the lexing state is read after it
+	_, err := g.cli.Execute(text)
+	require.Equal(t, uint16(1317), unwrapMy(t, err).Code, "the client reads the cut reply while the kill waits")
+	close(release)
+	require.NoError(t, g.cli.Ping())
+	q := g.db.Queries()
+	i := slices.Index(q, text)
+	require.Equal(t, []string{text, "KILL QUERY " + threadOf(t, g.db, 0), lexingQuery}, q[i:], "the kill lands before the lexing read")
 }

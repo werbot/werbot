@@ -55,6 +55,7 @@ type agentOpts struct {
 	mask   func([]byte) []byte
 	rule   func(gateway.AccessRequest) gateway.Decision
 	status string // of the approvals; "" approved
+	dial   func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 func agentGW(t *testing.T, o agentOpts) (*gw, *approver, *writeCreds) {
@@ -67,7 +68,7 @@ func agentGW(t *testing.T, o agentOpts) (*gw, *approver, *writeCreds) {
 	if o.rule == nil {
 		o.rule = askWrites
 	}
-	g := serveGW(t, gwOpts{db: o.db, cfg: func(c *mysqlv1.Config) {
+	g := serveGW(t, gwOpts{db: o.db, dial: o.dial, cfg: func(c *mysqlv1.Config) {
 		c.AgentUsername = "app"
 		if o.cfg != nil {
 			o.cfg(c)

@@ -45,10 +45,14 @@ func (r *refs) statement(s ast.StmtNode) set {
 }
 
 // show: SHOW CREATE USER and SHOW GRANTS (MariaDB prints password hashes)
-// are secrets; the database and the procedure shown are tables.
+// are secrets; the database and the procedure shown are tables. The table
+// of SHOW … FROM t FROM db is db.t.
 func (r *refs) show(s *ast.ShowStmt) set {
 	if s.DBName != "" {
 		r.tables = append(r.tables, r.name(s.DBName, "*"))
+		if s.Table != nil && s.Table.Schema.O == "" {
+			s.Table.Schema = ast.NewCIStr(s.DBName)
+		}
 	}
 	if t := s.Procedure; t != nil {
 		r.tables = append(r.tables, r.name(t.Schema.O, t.Name.O))

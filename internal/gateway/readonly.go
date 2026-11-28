@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +30,22 @@ const (
 	readonlyParallel  = 2                // concurrent checks, beside the probeParallel probes
 	maxReadonlyDetail = 512              // max_bytes of ResourceHealth.agent_readonly_detail
 )
+
+// MaxReadonlyFindings is how many findings a has_write detail lists.
+const MaxReadonlyFindings = 5
+
+// ReadonlyResult is the CheckReadonly answer of a check that found findings
+// or failed with err: error with err's text without the agent credential,
+// has_write with the first MaxReadonlyFindings findings, else ok.
+func ReadonlyResult(findings []string, err error, agent Secret) (status, detail string) {
+	switch {
+	case err != nil:
+		return ReadonlyError, agent.Redact(err.Error())
+	case len(findings) > 0:
+		return ReadonlyHasWrite, strings.Join(findings[:min(len(findings), MaxReadonlyFindings)], "; ")
+	}
+	return ReadonlyOK, ""
+}
 
 // ReadonlyChecker is an optional Connector interface of database types: the
 // health prober calls CheckReadonly with the agent_readonly credential (agent;

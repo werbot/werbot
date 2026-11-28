@@ -13,9 +13,6 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 )
 
-// maxReadonlyFindings bounds the findings in a has_write detail.
-const maxReadonlyFindings = 5
-
 // readPrivs are the only privileges an agent_readonly account may hold.
 var readPrivs = []string{"SELECT", "SHOW VIEW", "USAGE"}
 
@@ -31,13 +28,7 @@ func (Connector) CheckReadonly(ctx context.Context, r gateway.Resource, _, agent
 	dial func(ctx context.Context, network, address string) (net.Conn, error),
 ) (status, detail string) {
 	findings, err := checkReadonly(ctx, r, agent, dial)
-	switch {
-	case err != nil:
-		return gateway.ReadonlyError, agent.Redact(err.Error())
-	case len(findings) > 0:
-		return gateway.ReadonlyHasWrite, strings.Join(findings[:min(len(findings), maxReadonlyFindings)], "; ")
-	}
-	return gateway.ReadonlyOK, ""
+	return gateway.ReadonlyResult(findings, err, agent)
 }
 
 func checkReadonly(ctx context.Context, r gateway.Resource, agent gateway.Secret, dial client.Dialer) (_ []string, err error) {

@@ -97,6 +97,7 @@ type gwOpts struct {
 	on       *mysqltest.DB // the database to serve (nil: a new one of db)
 	user     uuid.UUID     // the session's user
 	resource uuid.UUID     // the resource's id (zero: a new one)
+	dial     client.Dialer // the session's dialer (nil: tcp)
 }
 
 // gw is one session Connector serves over a pipe: cli is a go-mysql client
@@ -127,6 +128,9 @@ func serveGW(t *testing.T, o gwOpts) *gw {
 	g.raw = cliEnd
 	s := testSession()
 	s.User.ID = o.user
+	if o.dial != nil {
+		s.Dial = o.dial
+	}
 	s.Resource = gateway.Resource{ID: cmp.Or(o.resource, uuid.New()), Name: "mysql-test", Type: "mysql", Config: marshal(t, cfg)}
 	s.Stream, s.Recording = srvEnd, g.rec
 	ctx, cancel := context.WithCancel(gateway.WithHooks(t.Context(), o.hooks))

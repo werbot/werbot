@@ -53,3 +53,15 @@ func TestAgentLongRowKilled(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, sent(g.db, "KILL QUERY "+threadOf(t, g.db, 0)), "a row relay cuts kills the statement too")
 }
+
+// An agent's write of more than one statement is refused before an
+// approval: the approved write runs without MULTI_STATEMENTS.
+func TestAgentApprovedWriteMultiStatementRefused(t *testing.T) {
+	g, a, w := agentGW(t, agentOpts{})
+	_, err := g.cli.Execute("DELETE FROM t; DELETE FROM u")
+	require.Equal(t, deniedErr("werbot: query denied: approved writes run one statement at a time"), unwrapMy(t, err))
+	require.Empty(t, a.commands(), "no ticket for a write that cannot run")
+	require.Empty(t, w.calls())
+	_, err = g.cli.Execute("DELETE FROM t")
+	require.NoError(t, err, "one statement is approved")
+}

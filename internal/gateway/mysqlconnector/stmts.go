@@ -64,8 +64,9 @@ func (c *session) prepare(ctx context.Context, p []byte) error {
 	text := string(p[1:])
 	op := dbproxy.Op{Kind: "parse", Text: text, DB: c.dbName}
 	if !c.roomFor(text) {
-		return c.refuseCode(c.entry("parse", op, dbproxy.Verdict{}, start), mysql.ER_MAX_PREPARED_STMT_COUNT_REACHED,
-			"werbot: too many prepared statements")
+		e := c.entry("parse", op, dbproxy.Verdict{}, start)
+		e.Decision = "deny"
+		return c.errReply(e, mysql.ER_MAX_PREPARED_STMT_COUNT_REACHED, "42000", "werbot: too many prepared statements")
 	}
 	sc, refusal := c.databases(text)
 	if refusal != "" {
@@ -154,7 +155,7 @@ func (c *session) longData(_ context.Context, p []byte) error {
 		}
 		st.long[i] = true
 	}
-	return c.send(p)
+	return c.db.send(p)
 }
 
 // closeStmt relays COM_STMT_CLOSE of a known statement and forgets it; the
@@ -168,7 +169,7 @@ func (c *session) closeStmt(_ context.Context, p []byte) error {
 		return nil
 	}
 	c.drop(id)
-	return c.send(p)
+	return c.db.send(p)
 }
 
 // resetStmt relays COM_STMT_RESET: the statement's long data is dropped.

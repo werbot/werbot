@@ -16,8 +16,12 @@ var (
 	// unsafeModes change how quotes and backslashes are lexed (directly or
 	// as combination modes holding ANSI_QUOTES).
 	unsafeModes = []string{"NO_BACKSLASH_ESCAPES", "ANSI_QUOTES", "ANSI", "ORACLE", "MSSQL", "DB2", "POSTGRESQL", "MAXDB"}
-	// safeCharsets never hold the byte 0x5C (backslash) inside a multibyte character.
+	// safeCharsets never hold the byte 0x5C (backslash) inside a multibyte
+	// character: a SET to one of them is read.
 	safeCharsets = []string{"utf8mb4", "utf8mb3", "utf8", "latin1", "ascii", "binary"}
+	// unsafeCharsets can hold the byte 0x5C inside a multibyte character: a
+	// session in one of them lexes texts unlike the parser.
+	unsafeCharsets = []string{"big5", "cp932", "gbk", "gb18030", "sjis"}
 )
 
 // setClasses: a global, persisted or instance setting, a protected setting or
@@ -65,14 +69,20 @@ func safeLexing(v *ast.VariableAssignment) bool {
 		return false
 	}
 	if strings.EqualFold(v.Name, "sql_mode") {
-		return !UnsafeSQLMode(val)
+		return !unsafeSQLMode(val)
 	}
 	return slices.ContainsFunc(safeCharsets, func(c string) bool { return strings.EqualFold(c, val) })
 }
 
-// UnsafeSQLMode reports a sql_mode (a comma list, any case) holding a mode
+// UnsafeLexing reports a session state the parser does not lex alike: a
+// sql_mode holding an unsafe mode or a character_set_client in unsafeCharsets.
+func UnsafeLexing(mode, charset string) bool {
+	return unsafeSQLMode(mode) || slices.ContainsFunc(unsafeCharsets, func(c string) bool { return strings.EqualFold(c, charset) })
+}
+
+// unsafeSQLMode reports a sql_mode (a comma list, any case) holding a mode
 // the parser does not lex alike.
-func UnsafeSQLMode(mode string) bool {
+func unsafeSQLMode(mode string) bool {
 	return slices.ContainsFunc(strings.Split(mode, ","), func(m string) bool {
 		return slices.ContainsFunc(unsafeModes, func(u string) bool { return strings.EqualFold(u, strings.TrimSpace(m)) })
 	})

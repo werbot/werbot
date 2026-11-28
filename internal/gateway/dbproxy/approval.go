@@ -41,7 +41,7 @@ func ApprovalText(op Op) string {
 // rule that came meanwhile may still deny. A denied or expired approval, or
 // a text the approvers cannot be shown whole, denies with its message; a gateway
 // that drains or a client that leaves is the error. An approved statement
-// covers its executes with the same parameters.
+// covers its executes with the same parameters for approvalReuse.
 func (g *Guard) Approve(ctx context.Context, op Op, v Verdict, notify func(id, url string, timeout time.Duration) error) (Verdict, error) {
 	text, st, deny := g.approvalOf(op, v)
 	if deny != "" {
@@ -106,7 +106,7 @@ func (g *Guard) approved(op Op, st *statement, text string, v Verdict) Verdict {
 		return Refused(v, denyMessage(d.Message, v.Classes))
 	}
 	if st != nil {
-		st.approved, st.hasApproval = sha256.Sum256([]byte(text)), true
+		st.approved, st.approvedAt = sha256.Sum256([]byte(text)), time.Now()
 	}
 	v.Allow, v.Obligations, v.Message, v.PolicyIDs = true, nil, "", d.Reasons
 	return v

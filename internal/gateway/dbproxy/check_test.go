@@ -259,6 +259,6 @@ func TestOpaqueOpIsOpaque(t *testing.T) {
 		v := check(t, g, op)
 		assert.Equal(t, []string{"opaque"}, v.Classes, "%s of a text the session lexes unlike the parser", op.Kind)
 	}
-	assert.Equal(t, []string{"read"}, check(t, g, dbproxy.Op{Kind: "execute", Text: "select 1", Statement: "s1"}).Classes,
-		"the opaque parse left no classification behind")
+	assert.Equal(t, []string{"opaque"}, check(t, g, dbproxy.Op{Kind: "execute", Text: "select 1", Statement: "s1"}).Classes,
+		"the opaque parse keeps its statement opaque")
 }

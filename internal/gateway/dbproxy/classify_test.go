@@ -88,3 +88,21 @@ func TestGuardClassifyCached(t *testing.T) {
 	g.Classify("select 2")
 	assert.Equal(t, int64(3), e.dialect.calls.Load(), "a transient result is not cached")
 }
+
+// With QualifyTables a reported name is matched both as it is and as
+// <database>.<name>: a table of the session database whose name holds a dot
+// is reported as "a.b", like table b of database a.
+func TestSecretTablesDottedNameInSessionDatabase(t *testing.T) {
+	e := newEnv(rules)
+	e.dialect.res["select * from `a.b`"] = result(cRead, []string{"a.b"}, nil)
+	e.dialect.res["select * from x.y"] = result(cRead, []string{"x.y"}, nil)
+	e.secrets, e.qualify = []string{"prod.*", "x.y"}, true
+	g := e.guard(t)
+	op := dbproxy.Op{Kind: "query", Text: "select * from `a.b`", DB: "prod"}
+	assert.Equal(t, []string{"read", "secrets"}, check(t, g, op).Classes, "prod.a.b")
+	assert.Equal(t, []string{"read", "secrets"}, check(t, g, dbproxy.Op{Kind: "query", Text: "select * from x.y", DB: "app"}).Classes, "as reported")
+	other := dbproxy.Op{Kind: "query", Text: "select * from `a.b`", DB: "app"}
+	assert.Equal(t, []string{"read"}, check(t, g, other).Classes)
+	ctx := t.Context()
+	assert.Zero(t, testing.AllocsPerRun(1000, func() { _, _ = g.Check(ctx, other) }), "a repeated dotted name qualified without allocating")
+}

@@ -105,14 +105,19 @@ func (c *session) query(ctx context.Context, p []byte) error {
 	if err != nil || !v.Allow {
 		return err
 	}
-	cancel()
+	if cancel != nil {
+		cancel()
+	}
 	return c.follow(lexes(text) || sc.opaque, sc.use, v)
 }
 
 // follow reads again what an operation v allowed may have changed of the
 // session: the lexing state (see mayRelex), and the database after a text
-// that may change it (use) or one the classifier did not understand.
+// that may change it (use) or one the classifier did not understand. The
+// KILL QUERY of a cut reply ends first: it must not land on these reads
+// (Ruling G4); the client already read the cut reply.
 func (c *session) follow(words, use bool, v dbproxy.Verdict) error {
+	c.joinKill()
 	if err := c.mayRelex(words, v); err != nil {
 		return err
 	}

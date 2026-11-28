@@ -24,6 +24,9 @@ read | db.p | - | SHOW CREATE PROCEDURE db.p
 read, secrets | mysql.p | - | SHOW CREATE PROCEDURE mysql.p
 opaque | - | - | SHOW CREATE FUNCTION db.f
 read | other.* | - | SHOW TABLES FROM other
+read | db.*, db.t | - | SHOW COLUMNS FROM t FROM db
+read | db.t | - | SHOW INDEX FROM t IN db
+read | t | - | SHOW COLUMNS FROM t
 read | - | - | DO 1
 read | - | - | BEGIN
 read | - | - | START TRANSACTION READ ONLY

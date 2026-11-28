@@ -181,3 +181,26 @@ func TestNoAllowedDatabasesNoSyncClassify(t *testing.T) {
 	require.Equal(t, []string{"read"}, entryOf(t, e, "query", text).Classes, "the querylog classifies later")
 	require.Equal(t, int32(1), calls.Load())
 }
+
+// A database that refuses SELECT DATABASE() (an XA transaction in the IDLE
+// or PREPARED state refuses every other statement) leaves the session
+// database unknown and the session alive; allowed_databases then refuses
+// texts until a read succeeds.
+func TestDatabaseReadRefusedKeepsSession(t *testing.T) {
+	xa := map[string]*mysql.MyError{"SELECT DATABASE()": {Code: mysql.ER_XAER_RMFAIL, State: "XAE07", Message: "XAER_RMFAIL"}}
+	pdp := &testPDP{}
+	g := serveGW(t, gwOpts{db: mysqltest.Options{Errors: xa}, hooks: gateway.SessionHooks{PDP: pdp}})
+	_, err := g.cli.Execute("XA END 'x'")
+	require.NoError(t, err)
+	require.Equal(t, []string{"opaque"}, pdp.last(t).Classes, "an opaque text: the session reads its database after it")
+	_, err = g.cli.Execute("SELECT 1")
+	require.NoError(t, err, "the session goes on")
+	require.Equal(t, 1, count(g.db, "SELECT DATABASE()"))
+
+	g = serveGW(t, gwOpts{db: mysqltest.Options{Errors: xa}, cfg: allowing("app*")})
+	_, err = g.cli.Execute("USE app2")
+	require.NoError(t, err)
+	_, err = g.cli.Execute("SELECT 1")
+	require.Equal(t, deniedErr("werbot: database check unavailable: session database unknown"), unwrapMy(t, err))
+	require.False(t, sent(g.db, "SELECT 1"))
+}

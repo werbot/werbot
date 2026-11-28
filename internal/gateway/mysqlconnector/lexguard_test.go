@@ -6,6 +6,7 @@ import (
 	"github.com/go-mysql-org/go-mysql/mysql"
 	"github.com/stretchr/testify/require"
 
+	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
@@ -67,4 +68,47 @@ func TestLexingSetRereadsState(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, g.cli.Ping())
 	require.Equal(t, 2, count(g.db, lexingQuery))
+}
+
+// A statement prepared while the session lexed unsafely stays opaque at
+// every execute, also once the session lexes safely again: the database
+// prepared its text under the unsafe lexing.
+func TestStatementPreparedUnderUnsafeLexingStaysOpaque(t *testing.T) {
+	pdp := &testPDP{textDependent: true}
+	g := serveGW(t, gwOpts{db: mysqltest.Options{SQLMode: "NO_BACKSLASH_ESCAPES"}, hooks: gateway.SessionHooks{PDP: pdp}})
+	st, err := g.cli.Prepare("SELECT c FROM t")
+	require.NoError(t, err)
+	_, err = g.cli.Execute("SET sql_mode = 'STRICT_TRANS_TABLES'")
+	require.NoError(t, err)
+	_, err = g.cli.Execute("SELECT c FROM t")
+	require.NoError(t, err)
+	require.Equal(t, []string{"read"}, pdp.last(t).Classes, "the session lexes safely again")
+	for range 2 {
+		_, err = st.Execute()
+		require.NoError(t, err)
+		require.Equal(t, []string{"opaque"}, pdp.last(t).Classes, "prepared under the unsafe lexing")
+	}
+}
+
+// The login reads the session's database with the lexing state: names match
+// the database's spelling of it, not the client's (lower_case_table_names).
+func TestLoginDatabaseServerSpelling(t *testing.T) {
+	pdp := &testPDP{textDependent: true}
+	g := serveGW(t, gwOpts{clientDB: "PROD", hooks: gateway.SessionHooks{PDP: pdp},
+		db:  mysqltest.Options{Results: map[string]*mysql.Result{lexingQuery: lexingRow(t, "prod")}},
+		cfg: func(c *mysqlv1.Config) { c.SecretTables = []string{"prod.t"} }})
+	_, err := g.cli.Execute("SELECT c FROM t")
+	require.NoError(t, err)
+	require.Equal(t, "prod", pdp.last(t).DBName)
+	require.Equal(t, []string{"read", "secrets"}, pdp.last(t).Classes, "t is prod.t")
+	require.Equal(t, 1, count(g.db, lexingQuery), "no extra round trip")
+	require.Zero(t, count(g.db, "SELECT DATABASE()"))
+}
+
+// lexingRow is a lexing read's answer with a safe state and database db.
+func lexingRow(t *testing.T, db string) *mysql.Result {
+	t.Helper()
+	rs, err := mysql.BuildSimpleTextResultset([]string{"sql_mode", "charset", "db"}, [][]any{{"STRICT_TRANS_TABLES", "utf8mb4", db}})
+	require.NoError(t, err)
+	return mysql.NewResult(rs)
 }

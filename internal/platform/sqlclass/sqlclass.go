@@ -149,6 +149,15 @@ func Merge(a, b []shellclass.Class) []shellclass.Class {
 	return slices.Compact(out)
 }
 
+// SortedUnique sorts s in place and drops its duplicates; empty is nil.
+func SortedUnique(s []string) []string {
+	if len(s) == 0 {
+		return nil
+	}
+	slices.Sort(s)
+	return slices.Compact(s)
+}
+
 // ValidGlobs checks secret table globs: at most 64, each at most 255
 // characters and a valid path.Match pattern.
 func ValidGlobs(globs []string) error {

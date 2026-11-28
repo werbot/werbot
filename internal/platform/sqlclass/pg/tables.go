@@ -229,16 +229,11 @@ func (r *refs) drop(m protoreflect.Message) {
 // result adds the function classes and the table rules to the statement
 // classes; it sorts the table lists.
 func (r *refs) result(classes set, statements int) sqlclass.Result {
-	out := sqlclass.Result{Classes: plus(classes, r.funcs), Tables: sorted(r.tables), WriteTables: sorted(r.writes), Statements: statements}
+	out := sqlclass.Result{Classes: plus(classes, r.funcs), Tables: sqlclass.SortedUnique(r.tables), WriteTables: sqlclass.SortedUnique(r.writes), Statements: statements}
 	if slices.Contains(out.WriteTables, settingsTable) {
 		out.Classes = sqlclass.Merge(out.Classes, set{shellclass.Privilege})
 	}
 	return sqlclass.MarkSecrets(out, builtinSecrets)
-}
-
-func sorted(s []string) []string {
-	slices.Sort(s)
-	return slices.Compact(s)
 }
 
 // relName is "schema.table"; without a schema a pg_* name is in pg_catalog,

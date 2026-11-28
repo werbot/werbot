@@ -103,25 +103,13 @@ func writeHeader(w *bufio.Writer, n int, seq byte) error {
 // lenenc is the length-encoded integer at the start of b and its width;
 // false when b holds none (NULL 0xfb, the invalid 0xff, too few bytes).
 func lenenc(b []byte) (v uint64, w int, ok bool) {
-	if len(b) == 0 {
+	if len(b) == 0 || b[0] == 0xff {
 		return 0, 0, false
 	}
-	switch b[0] {
-	case 0xfb, 0xff:
-		return 0, 0, false
-	case 0xfc:
-		w = 3
-	case 0xfd:
-		w = 4
-	case 0xfe:
-		w = 9
-	default:
-		return uint64(b[0]), 1, true
-	}
-	if len(b) < w {
-		return 0, 0, false
-	}
-	return mysql.FixedLengthInt(b[1:w]), w, true
+	var head [9]byte // go-mysql reads the width the first byte names without a bounds check
+	copy(head[:], b)
+	v, null, w := mysql.LengthEncodedInt(head[:])
+	return v, w, !null && w <= len(b)
 }
 
 // lenencBytes splits the length-encoded string at the start of b from the

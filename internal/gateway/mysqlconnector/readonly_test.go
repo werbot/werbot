@@ -130,7 +130,7 @@ func TestCheckReadonly(t *testing.T) {
 	}
 	status, detail = checkRO(t, roDB(t, mysqltest.Options{}, "GRANT "+strings.Join(privs, ", ")+" ON `app`.* TO `ro`@`%`"))
 	require.Equal(t, gateway.ReadonlyHasWrite, status)
-	require.Len(t, strings.Split(detail, "; "), maxReadonlyFindings)
+	require.Len(t, strings.Split(detail, "; "), gateway.MaxReadonlyFindings)
 	require.LessOrEqual(t, len(detail), 512)
 
 	status, detail = checkRO(t, roDB(t, mysqltest.Options{}, "GRANT DELETE ON *.* TO `ro`@`%` IDENTIFIED BY PASSWORD '"+hash+"'"))

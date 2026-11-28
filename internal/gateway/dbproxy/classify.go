@@ -134,14 +134,14 @@ func (g *Guard) cached(text string, sha [32]byte) *classified {
 	return c
 }
 
-// secret reports whether one of tables matches a secret table glob; with
-// QualifyTables a table without a schema is matched as "<db>.<table>".
+// secret reports whether one of tables matches a secret table glob. With
+// QualifyTables a table is matched both as reported and as "<db>.<table>":
+// a reported name joins schema and table with a dot, so a dotted name may
+// be a table of db whose name holds a dot.
 func (g *Guard) secret(tables []string, db string) bool {
 	for _, t := range tables {
-		if g.qualify && db != "" && !strings.Contains(t, ".") {
-			t = g.names.name(db, t)
-		}
-		if sqlclass.SecretTable(t, g.secretTables) {
+		if sqlclass.SecretTable(t, g.secretTables) ||
+			(g.qualify && db != "" && sqlclass.SecretTable(g.names.name(db, t), g.secretTables)) {
 			return true
 		}
 	}

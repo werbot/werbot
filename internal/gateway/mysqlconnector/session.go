@@ -32,12 +32,15 @@ type session struct {
 	acct   dbLogin // the login of db
 	gwID   uint32  // the id of the client's handshake, once registered for KILL
 	dbName string  // the session's current database
-	status uint16  // server status of the last OK or EOF of a reply
-	unsafe bool    // the database lexes texts unlike the classifier (Ruling G1)
-	cmd    byte    // the client command being served (0 during the login)
-	stmts  map[uint32]*stmt
-	kept   int // bytes of the texts of stmts
-	lim    *limiter
+	// dbUnknown: the database refused to tell the session's database
+	// (SELECT DATABASE() in an XA transaction); dbName is the last one read
+	dbUnknown bool
+	status    uint16 // server status of the last OK or EOF of a reply
+	unsafe    bool   // the database lexes texts unlike the classifier (Ruling G1)
+	cmd       byte   // the client command being served (0 during the login)
+	stmts     map[uint32]*stmt
+	kept      int // bytes of the texts of stmts
+	lim       *limiter
 	// killing is closed when the kill of the last cut reply is done
 	killing chan struct{}
 	t0      time.Time
@@ -70,7 +73,7 @@ func (c *session) loop(ctx context.Context) error {
 		case len(p) == 0:
 			return errMalformed
 		case p[0] == mysql.COM_QUIT:
-			_ = c.send(p) // the database ends its side
+			_ = c.db.send(p) // the database ends its side
 			return nil
 		}
 		err = c.command(ctx, p)
@@ -108,12 +111,8 @@ func (c *session) entry(kind string, op dbproxy.Op, v dbproxy.Verdict, start tim
 // refuse answers the client's command with the gateway's ERR 1227 42000
 // msg and logs e as denied; the session goes on.
 func (c *session) refuse(e dbproxy.Entry, msg string) error {
-	return c.refuseCode(e, mysql.ER_SPECIFIC_ACCESS_DENIED_ERROR, msg)
-}
-
-func (c *session) refuseCode(e dbproxy.Entry, code uint16, msg string) error {
 	e.Decision = "deny"
-	return c.errReply(e, code, "42000", msg)
+	return c.errReply(e, mysql.ER_SPECIFIC_ACCESS_DENIED_ERROR, "42000", msg)
 }
 
 // errReply answers the client's command with the gateway's ERR and logs e
@@ -140,9 +139,6 @@ func deniedText(v dbproxy.Verdict) string {
 func errText(code uint16, state, msg string) string {
 	return strconv.Itoa(int(code)) + " (" + state + "): " + msg
 }
-
-// send writes the client's command p to the database.
-func (c *session) send(p []byte) error { return c.db.send(p) }
 
 // send writes the command p: a command starts its own sequence.
 func (d *dbSide) send(p []byte) error {
@@ -213,11 +209,14 @@ func (c *session) run(ctx context.Context, kind string, op dbproxy.Op, p []byte,
 	return v, err
 }
 
-// relex reads the session's lexing state again. A state the database
-// refuses to show keeps the session unsafe.
+// relex reads the session's lexing state again, and its database (Ruling
+// G21). A state the database refuses to show keeps the session unsafe.
 func (c *session) relex() error {
-	unsafe, err := c.db.lexingUnsafe()
+	unsafe, db, err := c.db.lexing()
 	c.unsafe = unsafe
+	if err == nil {
+		c.dbName, c.dbUnknown = db, false
+	}
 	if _, ok := errors.AsType[*mysql.MyError](err); ok {
 		return nil
 	}
@@ -225,13 +224,19 @@ func (c *session) relex() error {
 }
 
 // refreshDB reads the session's database from the database itself: its
-// spelling is the one names match (Ruling G21).
+// spelling is the one names match (Ruling G21). A database that refuses
+// the read leaves it unknown: allowed_databases refuses texts until a read
+// succeeds.
 func (c *session) refreshDB() error {
 	row, err := c.db.row("SELECT DATABASE()")
+	if _, ok := errors.AsType[*mysql.MyError](err); ok {
+		c.dbUnknown = true
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	c.dbName = ""
+	c.dbName, c.dbUnknown = "", false
 	if len(row) > 0 {
 		c.dbName = row[0]
 	}

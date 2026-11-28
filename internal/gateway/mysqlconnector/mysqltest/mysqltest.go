@@ -26,7 +26,8 @@ type Options struct {
 	// RowWidth bytes.
 	Rows, RowWidth int
 	// SQLMode and Charset answer the gateway's lexing read ("" is
-	// STRICT_TRANS_TABLES and utf8mb4).
+	// STRICT_TRANS_TABLES and utf8mb4); SET sql_mode = '<mode>' changes
+	// the mode of its connection.
 	SQLMode, Charset string
 	// Caps are server capabilities added to go-mysql's own
 	// (server.SetCapability: CLIENT_LOCAL_FILES and the result flags).
@@ -143,7 +144,7 @@ func (d *DB) serve(nc net.Conn) {
 		delete(d.open, nc)
 		d.mu.Unlock()
 	}()
-	h := &handler{d: d}
+	h := &handler{d: d, mode: cmp.Or(d.o.SQLMode, "STRICT_TRANS_TABLES")}
 	bc := newBufConn(nc)
 	c, err := d.srv.NewCustomizedConn(bc, &auth{d: d, h: h}, h)
 	if err != nil {
@@ -209,6 +210,7 @@ type handler struct {
 	d    *DB
 	conn *server.Conn
 	db   string
+	mode string // the sql_mode of the lexing read
 }
 
 func (h *handler) UseDB(db string) error {
@@ -230,14 +232,13 @@ func (h *handler) HandleQuery(q string) (*mysql.Result, error) {
 	upper := strings.ToUpper(strings.TrimSpace(q))
 	switch {
 	case strings.Contains(upper, "@@SESSION.SQL_MODE"):
-		return result([]string{"@@SESSION.sql_mode", "@@SESSION.character_set_client"},
-			[]any{cmp.Or(h.d.o.SQLMode, "STRICT_TRANS_TABLES"), cmp.Or(h.d.o.Charset, "utf8mb4")}), nil
+		return result([]string{"@@SESSION.sql_mode", "@@SESSION.character_set_client", "DATABASE()"},
+			[]any{h.mode, cmp.Or(h.d.o.Charset, "utf8mb4"), h.database()}), nil
 	case upper == "SELECT DATABASE()":
-		var db any
-		if h.db != "" {
-			db = h.db
-		}
-		return result([]string{"DATABASE()"}, []any{db}), nil
+		return result([]string{"DATABASE()"}, []any{h.database()}), nil
+	case strings.HasPrefix(upper, "SET SQL_MODE"):
+		_, v, _ := strings.Cut(q, "'")
+		h.mode = strings.TrimSuffix(v, "'")
 	case strings.HasPrefix(upper, "USE "):
 		h.db = strings.Trim(strings.TrimSpace(q[4:]), "`")
 	case strings.HasPrefix(upper, "LOAD DATA"):
@@ -247,6 +248,14 @@ func (h *handler) HandleQuery(q string) (*mysql.Result, error) {
 		return h.rows(false), nil
 	}
 	return nil, nil
+}
+
+// database is the connection's database, nil (NULL) without one.
+func (h *handler) database() any {
+	if h.db == "" {
+		return nil
+	}
+	return h.db
 }
 
 // rows is the SELECT answer of Options.

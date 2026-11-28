@@ -21,22 +21,37 @@ var onlyApproval = []string{gateway.ObligationApproval}
 // No approval covers an execute with long data (its value is not shown) or
 // an agent's operation that cannot run as an approved write: one that is
 // not the text of a COM_QUERY (a prepared statement, the USE of
-// COM_INIT_DB or the login, the SHOW COLUMNS of COM_FIELD_LIST), or one
-// inside the agent's transaction (Ruling T7-b).
+// COM_INIT_DB or the login, the SHOW COLUMNS of COM_FIELD_LIST), one of
+// more statements than one (the write runs without MULTI_STATEMENTS), or
+// one inside the agent's transaction (Ruling T7-b).
 func (c *session) approve(ctx context.Context, op dbproxy.Op, v dbproxy.Verdict) dbproxy.Verdict {
-	agent := c.h.Limits != nil
 	switch {
 	case op.Kind == "parse" && slices.Equal(v.Obligations, onlyApproval):
 		v.Allow, v.Obligations, v.Message = true, nil, ""
 		return v
 	case op.Kind == "execute" && c.hasLongData(op.Statement):
 		return dbproxy.Refused(v, "approval with long data is not supported")
-	case agent && (op.Kind != "query" || c.cmd != mysql.COM_QUERY):
-		return dbproxy.Refused(v, "approved writes require a text query")
-	case agent && c.status&mysql.SERVER_STATUS_IN_TRANS != 0:
-		return dbproxy.Refused(v, "approved writes run outside a transaction")
+	}
+	if why := c.agentRefusal(op); why != "" {
+		return dbproxy.Refused(v, why)
 	}
 	return c.g.RetryApproval(ctx, op, v)
+}
+
+// agentRefusal is why op of an agent cannot run as an approved write; ""
+// when it can, or for a person.
+func (c *session) agentRefusal(op dbproxy.Op) string {
+	switch {
+	case c.h.Limits == nil:
+		return ""
+	case op.Kind != "query" || c.cmd != mysql.COM_QUERY:
+		return "approved writes require a text query"
+	case c.g.Classify(op.Text).Statements != 1:
+		return "approved writes run one statement at a time"
+	case c.status&mysql.SERVER_STATUS_IN_TRANS != 0:
+		return "approved writes run outside a transaction"
+	}
+	return ""
 }
 
 // hasLongData reports whether the statement the Guard names name holds

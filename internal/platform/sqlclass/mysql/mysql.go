@@ -96,19 +96,11 @@ var (
 
 // result sorts the collected tables; every write table is also a table.
 func (r *refs) result(classes set, n int) sqlclass.Result {
-	tables := sortedUnique(slices.Concat(r.tables, r.writes))
+	tables := sqlclass.SortedUnique(slices.Concat(r.tables, r.writes))
 	return sqlclass.Result{
 		Classes:     sqlclass.Merge(classes, r.classes),
 		Tables:      tables,
-		WriteTables: sortedUnique(r.writes),
+		WriteTables: sqlclass.SortedUnique(r.writes),
 		Statements:  n,
 	}
-}
-
-func sortedUnique(s []string) []string {
-	if len(s) == 0 {
-		return nil
-	}
-	slices.Sort(s)
-	return slices.Compact(s)
 }

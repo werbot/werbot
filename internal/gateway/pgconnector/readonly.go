@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"slices"
-	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -20,7 +19,6 @@ import (
 const (
 	maxCheckedRoles     = 32 // roles the credential is a member of
 	maxCheckedDatabases = 32
-	maxReadonlyFindings = 5
 )
 
 // roleAttrs are the pg_roles flags that let a role write or manage roles,
@@ -43,13 +41,7 @@ func (Connector) CheckReadonly(ctx context.Context, r gateway.Resource, _, agent
 	dial func(ctx context.Context, network, address string) (net.Conn, error),
 ) (status, detail string) {
 	findings, err := checkReadonly(ctx, r, agent, dial)
-	switch {
-	case err != nil:
-		return gateway.ReadonlyError, agent.Redact(err.Error())
-	case len(findings) > 0:
-		return gateway.ReadonlyHasWrite, strings.Join(findings[:min(len(findings), maxReadonlyFindings)], "; ")
-	}
-	return gateway.ReadonlyOK, ""
+	return gateway.ReadonlyResult(findings, err, agent)
 }
 
 func checkReadonly(ctx context.Context, r gateway.Resource, agent gateway.Secret, dial pgconn.DialFunc) ([]string, error) {
@@ -66,7 +58,7 @@ func checkReadonly(ctx context.Context, r gateway.Resource, agent gateway.Secret
 	}
 	findings, dbs, err := clusterFindings(results, cfg.GetAllowedDatabases())
 	for _, db := range dbs {
-		if err != nil || len(findings) >= maxReadonlyFindings {
+		if err != nil || len(findings) >= gateway.MaxReadonlyFindings {
 			break
 		}
 		var rs []*pgconn.Result

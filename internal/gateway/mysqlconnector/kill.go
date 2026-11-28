@@ -80,24 +80,22 @@ func parseKill(text string) (id uint32, mod string, ok bool) {
 // id of the gateway's handshake, not by the database thread: a KILL of the
 // handshake id of a live session of the same user and resource names that
 // session's thread; cancel logs it in that session once the KILL is
-// allowed. A KILL of the thread of another user's or resource's live
-// session is refused; any other id goes as typed (Ruling R5).
+// allowed (nil: nothing to log). A KILL of the thread of another user's or
+// resource's live session is refused; any other id goes as typed (Ruling R5).
 func (c *session) killText(text string) (out, refusal string, cancel func()) {
 	id, mod, ok := parseKill(text)
 	if !ok {
-		return text, "", noCancel
+		return text, "", nil
 	}
 	t, translated, foreign := c.lookupKill(id)
 	switch {
 	case translated:
 		return "KILL" + mod + " " + strconv.FormatUint(uint64(t.thread), 10), "", func() { t.cancel(text) }
 	case foreign:
-		return text, threadOfOther, noCancel
+		return text, threadOfOther, nil
 	}
-	return text, "", noCancel
+	return text, "", nil
 }
-
-func noCancel() {}
 
 // lookupKill looks id up: the session of handshake id of the same user and
 // resource (translated), else whether id is the database thread only of

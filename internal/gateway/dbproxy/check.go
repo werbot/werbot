@@ -14,6 +14,9 @@ const (
 	decisionCacheSize = 1024
 	decisionTTL       = 60 * time.Second // time-bound rules (hour, weekday, mfa_age) are seen within it
 	maxStatements     = 10000            // the connector keeps at most as many live statements
+	// approvalReuse is how long an approval of a statement covers its
+	// executes: as long as the access store reuses one (access.AgentApprovalReuse).
+	approvalReuse = 10 * time.Minute
 )
 
 // state is what Check and Approve keep for one session.
@@ -34,10 +37,11 @@ type cachedDecision struct {
 }
 
 // statement is a prepared statement: the SHA-256 of its text, its
-// classification once known and the SHA-256 of its last approved text.
+// classification once known, and the SHA-256 of its last approved text with
+// the time of that approval.
 type statement struct {
 	sha, approved [32]byte
-	hasApproval   bool
+	approvedAt    time.Time
 	c             *classified
 }
 
@@ -68,7 +72,7 @@ func (g *Guard) check(op Op, now time.Time) Verdict {
 	if g.h.Limits == nil && !g.profile.Rules {
 		return Verdict{Allow: true}
 	}
-	c, granted := g.operation(op, st)
+	c, granted := g.operation(op, st, now)
 	return g.verdict(op.Text, c, g.decide(op.DB, op.Text, c, granted, now))
 }
 
@@ -92,11 +96,16 @@ func (g *Guard) refresh() {
 // parsed keeps a new prepared statement. A Parse to a non-empty name it
 // keeps never replaces it: the database refuses that Parse (42P05) and keeps
 // the first statement; its text is judged on a statement of its own. The
-// unnamed statement is replaced, as the database does.
+// unnamed statement is replaced, as the database does. An Opaque Parse (the
+// session lexes texts unlike the classifier) keeps its statement opaque at
+// every execute: the database prepared the text under that lexing.
 // ponytail: past maxStatements an arbitrary statement is forgotten (its
 // executes become opaque); the connector bounds the live ones.
 func (g *Guard) parsed(op Op) *statement {
 	st := &statement{sha: g.sha(op)}
+	if op.Opaque {
+		st.c = opaque
+	}
 	if _, ok := g.stmts[op.Statement]; ok && op.Statement != "" {
 		return st
 	} else if !ok && len(g.stmts) >= maxStatements {
@@ -115,8 +124,8 @@ func (g *Guard) parsed(op Op) *statement {
 func (g *Guard) Forget(name string) { delete(g.stmts, name) }
 
 // operation classifies op; granted reports an execute whose parameters an
-// approval of its statement covers. An Opaque op is [opaque], never granted.
-func (g *Guard) operation(op Op, parsed *statement) (c *classified, granted bool) {
+// approval of its statement covers at now. An Opaque op is [opaque], never granted.
+func (g *Guard) operation(op Op, parsed *statement, now time.Time) (c *classified, granted bool) {
 	if op.Opaque {
 		return opaque, false
 	}
@@ -130,9 +139,15 @@ func (g *Guard) operation(op Op, parsed *statement) (c *classified, granted bool
 		if st == nil {
 			return opaque, false
 		}
-		return g.executed(st, op), st.hasApproval && st.approved == sha256.Sum256([]byte(ApprovalText(op)))
+		return g.executed(st, op), st.covers(op, now)
 	}
 	return opaque, false // a function call, or a kind that carries no text to classify
+}
+
+// covers reports an approval of st, granted less than approvalReuse before
+// now, of exactly the text and parameters of op.
+func (st *statement) covers(op Op, now time.Time) bool {
+	return now.Sub(st.approvedAt) < approvalReuse && st.approved == sha256.Sum256([]byte(ApprovalText(op)))
 }
 
 // executed is the classification of an execute of st: its text must be the

@@ -20,6 +20,7 @@ import (
 const (
 	errUnsafeLexing = "werbot: database check unavailable: unsupported sql_mode or character set" // Ruling O1
 	errOpaqueText   = "werbot: database check unavailable: opaque query"
+	errUnknownDB    = "werbot: database check unavailable: session database unknown"
 )
 
 // quoteIdent is s as a backticked identifier (Ruling G20).
@@ -77,12 +78,16 @@ func (c *session) databases(text string) (textScan, string) {
 	if len(allowed) == 0 && !mayUse {
 		return textScan{}, ""
 	}
-	if c.unsafe && len(allowed) > 0 {
+	switch {
+	case len(allowed) == 0:
+	case c.unsafe:
 		return textScan{}, errUnsafeLexing
+	case c.dbUnknown:
+		return textScan{}, errUnknownDB
 	}
 	res := c.g.Classify(text)
 	sc := textScan{opaque: slices.Contains(res.Classes, shellclass.Opaque)}
-	sc.use = mayUse && (c.unsafe || sc.opaque || slices.ContainsFunc(res.Tables, isSchema))
+	sc.use = mayUse && (c.unsafe || sc.opaque || slices.ContainsFunc(res.Tables, func(t string) bool { return strings.HasSuffix(t, ".*") })) // "<db>.*": USE, SHOW TABLES FROM
 	return sc, c.allowedText(res, sc.opaque, allowed)
 }
 
@@ -101,10 +106,6 @@ func (c *session) allowedText(res sqlclass.Result, opaque bool, allowed []string
 	}
 	return ""
 }
-
-// isSchema reports a table that names a whole database ("<db>.*": USE,
-// SHOW TABLES FROM).
-func isSchema(table string) bool { return strings.HasSuffix(table, ".*") }
 
 // allowedDB reports whether allowed_databases (empty admits any) admit
 // every database the tables of res name; db is the first one they do not.
