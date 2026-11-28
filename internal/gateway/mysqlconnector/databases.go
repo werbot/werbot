@@ -61,14 +61,19 @@ type textScan struct {
 	opaque bool // the classifier did not understand the text
 }
 
+// useWords are the words a text that changes the session database holds,
+// in any case: USE itself, or EXECUTE of dynamic SQL, where MariaDB runs a
+// USE the classifier cannot see (Ruling T10-c).
+var useWords = []string{"use", "execute"}
+
 // databases checks the databases a text names against allowed_databases
-// and tells whether a text the database runs (mayUse) can change the
-// session database. It classifies only when allowed_databases is set or
-// the text holds "use" in any case: a USE cannot be spelled without it. It
-// returns the client text of a refusal.
-func (c *session) databases(text string, mayUse bool) (textScan, string) {
+// and tells whether running the text can change the session database. It
+// classifies only when allowed_databases is set or the text holds a
+// useWords word: a USE cannot be spelled without one. It returns the
+// client text of a refusal.
+func (c *session) databases(text string) (textScan, string) {
 	allowed := c.cfg.GetAllowedDatabases()
-	mayUse = mayUse && containsFold(text, "use")
+	mayUse := slices.ContainsFunc(useWords, func(w string) bool { return containsFold(text, w) })
 	if len(allowed) == 0 && !mayUse {
 		return textScan{}, ""
 	}

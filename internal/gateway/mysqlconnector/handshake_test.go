@@ -106,6 +106,21 @@ func TestHandshakeFastAuth(t *testing.T) {
 	require.False(t, bytes.Contains(l.read, fastAuthOK), "an empty password gets OK at once")
 }
 
+func TestGreetingMultiStatements(t *testing.T) {
+	l := pipeLogin(t, testSession(), "", "", "", allow, noConnect)
+	require.NoError(t, l.cliErr)
+	_, caps, plugin := greeting(t, l.read)
+	require.NotZero(t, caps&mysql.CLIENT_MULTI_STATEMENTS, "the greeting advertises multi statements (Ruling T10-a)")
+	require.Equal(t, mysql.AUTH_CACHING_SHA2_PASSWORD, plugin, "nothing else of the greeting moves")
+	require.Zero(t, l.srvConn.Capability()&mysql.CLIENT_MULTI_STATEMENTS, "go-mysql's client did not ask for it")
+
+	for _, p := range [][]byte{{1, 0, 0, 0, mysql.OK_HEADER}, {5, 0, 0, 0, 10, 'v', 'e', 'r'}} {
+		before := bytes.Clone(p)
+		multiStatements(p)
+		require.Equal(t, before, p, "another packet or a short greeting stays as it is")
+	}
+}
+
 func TestHandshakeNativeClientSwitched(t *testing.T) {
 	srvEnd, cliEnd := net.Pipe()
 	t.Cleanup(func() { _ = srvEnd.Close(); _ = cliEnd.Close() })

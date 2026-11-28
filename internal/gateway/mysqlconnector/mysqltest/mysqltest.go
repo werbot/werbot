@@ -144,13 +144,16 @@ func (d *DB) serve(nc net.Conn) {
 		d.mu.Unlock()
 	}()
 	h := &handler{d: d}
-	c, err := d.srv.NewCustomizedConn(nc, &auth{d: d, h: h}, h)
+	bc := newBufConn(nc)
+	c, err := d.srv.NewCustomizedConn(bc, &auth{d: d, h: h}, h)
 	if err != nil {
+		_ = bc.flush() // the ERR of a failed login
 		return
 	}
 	h.conn = c
 	for !c.Closed() {
-		if c.HandleCommand() != nil {
+		err := c.HandleCommand()
+		if bc.flush() != nil || err != nil {
 			return
 		}
 	}
@@ -228,35 +231,31 @@ func (h *handler) HandleQuery(q string) (*mysql.Result, error) {
 	switch {
 	case strings.Contains(upper, "@@SESSION.SQL_MODE"):
 		return result([]string{"@@SESSION.sql_mode", "@@SESSION.character_set_client"},
-			[]any{cmp.Or(h.d.o.SQLMode, "STRICT_TRANS_TABLES"), cmp.Or(h.d.o.Charset, "utf8mb4")})
+			[]any{cmp.Or(h.d.o.SQLMode, "STRICT_TRANS_TABLES"), cmp.Or(h.d.o.Charset, "utf8mb4")}), nil
 	case upper == "SELECT DATABASE()":
 		var db any
 		if h.db != "" {
 			db = h.db
 		}
-		return result([]string{"DATABASE()"}, []any{db})
+		return result([]string{"DATABASE()"}, []any{db}), nil
 	case strings.HasPrefix(upper, "USE "):
 		h.db = strings.Trim(strings.TrimSpace(q[4:]), "`")
 	case strings.HasPrefix(upper, "LOAD DATA"):
 		// a LOAD DATA LOCAL request (0xFB) for any LOAD DATA, as a hostile server may send it
 		_ = h.conn.WritePacket(append([]byte{0, 0, 0, 0, mysql.LocalInFile_HEADER}, "/etc/passwd"...))
 	case strings.HasPrefix(upper, "SELECT"):
-		return h.rows(false)
+		return h.rows(false), nil
 	}
 	return nil, nil
 }
 
 // rows is the SELECT answer of Options.
-func (h *handler) rows(binary bool) (*mysql.Result, error) {
+func (h *handler) rows(binary bool) *mysql.Result {
 	values := make([][]any, h.d.o.Rows)
 	for i := range values {
 		values[i] = []any{strings.Repeat("x", h.d.o.RowWidth)}
 	}
-	rs, err := mysql.BuildSimpleResultset([]string{"c"}, values, binary)
-	if err != nil {
-		return nil, err
-	}
-	return mysql.NewResult(rs), nil
+	return build([]string{"c"}, values, binary)
 }
 
 func (h *handler) HandleFieldList(string, string) ([]*mysql.Field, error) {
@@ -274,7 +273,7 @@ func (h *handler) HandleStmtPrepare(q string) (params, columns int, _ any, _ err
 func (h *handler) HandleStmtExecute(_ any, q string, _ []any) (*mysql.Result, error) {
 	h.d.log("EXECUTE " + q)
 	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(q)), "SELECT") {
-		return h.rows(true)
+		return h.rows(true), nil
 	}
 	return nil, nil
 }
@@ -286,10 +285,4 @@ func (h *handler) HandleOtherCommand(cmd byte, _ []byte) error {
 	return nil
 }
 
-func result(names []string, row []any) (*mysql.Result, error) {
-	rs, err := mysql.BuildSimpleTextResultset(names, [][]any{row})
-	if err != nil {
-		return nil, err
-	}
-	return mysql.NewResult(rs), nil
-}
+func result(names []string, row []any) *mysql.Result { return build(names, [][]any{row}, false) }

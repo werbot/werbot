@@ -23,19 +23,19 @@ var aliveCodes = []uint16{mysql.ER_ACCESS_DENIED_ERROR, mysql.ER_ACCESS_DENIED_N
 var errLoginPanic = errors.New("mysql: malformed answer from the database")
 
 // Probe checks that the database of r answers a login: it dials through
-// dial, starts TLS as tls_mode says (without a client certificate) and
-// completes a handshake as werbot_probe with an empty password; a login or
-// an alive code means alive. It never sends the resource's user or a
-// credential, and never ends a handshake early while TLS succeeds: MySQL
+// dial and completes a plaintext handshake as werbot_probe with an empty
+// password; a login or an alive code (3159, secure transport required,
+// among them) means alive. It never sends the resource's user or a
+// credential, so it needs no TLS, and never ends a handshake early: MySQL
 // counts those toward max_connect_errors and then blocks the gateway's
-// host. A TLS failure (no TLS on the database, a certificate that does not
-// verify) does end it early and counts.
+// host, as a TLS failure would (Ruling T10-b).
 func (Connector) Probe(ctx context.Context, r gateway.Resource, dial func(ctx context.Context, network, address string) (net.Conn, error)) (err error) {
 	defer recoverLogin(&err)
 	cfg, err := resourceConfig(r)
 	if err != nil {
 		return err
 	}
+	cfg.TlsMode = "disable"
 	c, err := dialDB(ctx, dial, cfg, dbLogin{User: probeUser})
 	if err == nil {
 		_ = c.Close()

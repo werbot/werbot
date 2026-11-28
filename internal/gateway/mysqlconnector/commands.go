@@ -96,7 +96,7 @@ func (c *session) query(ctx context.Context, p []byte) error {
 	op := dbproxy.Op{Kind: "query", Text: text, DB: c.dbName}
 	var sc textScan
 	if refusal == "" {
-		sc, refusal = c.databases(text, true)
+		sc, refusal = c.databases(text)
 	}
 	if refusal != "" {
 		return c.refuse(c.entry("query", op, dbproxy.Verdict{}, time.Now()), refusal)
@@ -106,10 +106,17 @@ func (c *session) query(ctx context.Context, p []byte) error {
 		return err
 	}
 	cancel()
-	if err := c.mayRelex(lexes(text) || sc.opaque, v); err != nil {
+	return c.follow(lexes(text) || sc.opaque, sc.use, v)
+}
+
+// follow reads again what an operation v allowed may have changed of the
+// session: the lexing state (see mayRelex), and the database after a text
+// that may change it (use) or one the classifier did not understand.
+func (c *session) follow(words, use bool, v dbproxy.Verdict) error {
+	if err := c.mayRelex(words, v); err != nil {
 		return err
 	}
-	if sc.use {
+	if use || opaque(v) {
 		return c.refreshDB()
 	}
 	return nil
@@ -128,11 +135,14 @@ func lexes(text string) bool {
 // text may have changed it: one with a lexing word (words), or one the
 // classifier did not understand (an EXECUTE of a SQL prepared SET, a CALL).
 func (c *session) mayRelex(words bool, v dbproxy.Verdict) error {
-	if words || (!c.unsafe && slices.Contains(v.Classes, string(shellclass.Opaque))) {
+	if words || (!c.unsafe && opaque(v)) {
 		return c.relex()
 	}
 	return nil
 }
+
+// opaque reports a verdict on a text the classifier did not understand.
+func opaque(v dbproxy.Verdict) bool { return slices.Contains(v.Classes, string(shellclass.Opaque)) }
 
 // processKill runs COM_PROCESS_KILL as the text it means; the database gets
 // that text.

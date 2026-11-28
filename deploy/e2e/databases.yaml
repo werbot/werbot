@@ -1,6 +1,8 @@
 # Databases stand for the connector tests (make e2e-databases, CI job
-# databases): PostgreSQL 18 with TLS on 127.0.0.1:15432. Test only:
-# postgres/password, the TLS material databases/gencerts.sh writes to
+# databases): PostgreSQL 18 with TLS on 127.0.0.1:15432, MySQL 8.4 on
+# 127.0.0.1:13306 and MariaDB 11 on 127.0.0.1:13307, both with TLS. Test
+# only: postgres/password, root/password, the accounts of
+# databases/init-*.sql, the TLS material databases/gencerts.sh writes to
 # databases/tls before every start.
 name: werbot-databases
 
@@ -37,3 +39,71 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # the server pair is copied like postgres's, owned by mysql with the key at
+  # 0600; local_infile is on so that only the gateway refuses LOAD DATA LOCAL.
+  # The image's my.cnf turns the host cache and name resolution off, which no
+  # command-line option undoes: the entrypoint drops both lines, so handshake
+  # errors count toward max_connect_errors (TestProbeDoesNotBlockHost).
+  mysql:
+    image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: app
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - ./databases/tls:/tls:ro
+      - ./databases/init-mysql.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        sed -i '/^host-cache-size=0/d; /^skip-name-resolve/d' /etc/my.cnf &&
+        mkdir -p /certs && cp /tls/ca.pem /tls/server.pem /tls/server-key.pem /certs/ &&
+        chown mysql:mysql /certs/* && chmod 0600 /certs/server-key.pem &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - mysqld
+      - --ssl-ca=/certs/ca.pem
+      - --ssl-cert=/certs/server.pem
+      - --ssl-key=/certs/server-key.pem
+      - --mysql-native-password=ON
+      - --local-infile=ON
+    # over TCP: during the init a temporary server answers on the socket only
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  mariadb:
+    image: mariadb:11.8.8@sha256:24e76fcec8c003a0362d0dd53f4806e7e79458d7fdeaf47437760e19496f5a9c
+    environment:
+      MARIADB_ROOT_PASSWORD: password
+      MARIADB_DATABASE: app
+    ports:
+      - "127.0.0.1:13307:3306"
+    volumes:
+      - ./databases/tls:/tls:ro
+      - ./databases/init-mariadb.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /certs && cp /tls/ca.pem /tls/server.pem /tls/server-key.pem /certs/ &&
+        chown mysql:mysql /certs/* && chmod 0600 /certs/server-key.pem &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - mariadbd
+      - --ssl-ca=/certs/ca.pem
+      - --ssl-cert=/certs/server.pem
+      - --ssl-key=/certs/server-key.pem
+      - --local-infile=ON
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 3s
+      retries: 60

@@ -22,15 +22,16 @@ const (
 // prepared in (it runs there whatever the session database is now), its
 // parameter count, the parameter types last bound, the parameters sent
 // as long data since the last execute, whether its text may change the
-// lexing settings and, in a session with a row hook, the column types of
-// its last execute's result set (its cursor's rows carry none).
+// lexing settings or the session database (MariaDB prepares USE) and, in a
+// session with a row hook, the column types of its last execute's result
+// set (its cursor's rows carry none).
 type stmt struct {
-	text, db string
-	params   int
-	types    []byte
-	long     []bool
-	lexes    bool
-	cols     []byte
+	text, db   string
+	params     int
+	types      []byte
+	long       []bool
+	lexes, use bool
+	cols       []byte
 }
 
 // stmtName is the Guard's name of statement id.
@@ -66,7 +67,8 @@ func (c *session) prepare(ctx context.Context, p []byte) error {
 		return c.refuseCode(c.entry("parse", op, dbproxy.Verdict{}, start), mysql.ER_MAX_PREPARED_STMT_COUNT_REACHED,
 			"werbot: too many prepared statements")
 	}
-	if _, refusal := c.databases(text, false); refusal != "" {
+	sc, refusal := c.databases(text)
+	if refusal != "" {
 		return c.refuse(c.entry("parse", op, dbproxy.Verdict{}, start), refusal)
 	}
 	v, err := c.check(ctx, &op)
@@ -81,7 +83,7 @@ func (c *session) prepare(ctx context.Context, p []byte) error {
 	info, err := c.forward(p, respPrepare, false)
 	if err == nil && info.ErrCode == 0 {
 		e.Statement = stmtName(info.StmtID)
-		c.keep(info.StmtID, &stmt{text: text, db: op.DB, params: int(info.Params), lexes: lexes(text)})
+		c.keep(info.StmtID, &stmt{text: text, db: op.DB, params: int(info.Params), lexes: lexes(text), use: sc.use})
 		c.g.Name(e.Statement)
 	} else {
 		c.g.Forget("")
@@ -133,7 +135,7 @@ func (c *session) execute(ctx context.Context, p []byte) error {
 	if c.lim != nil {
 		st.cols = c.lim.types
 	}
-	return c.mayRelex(st.lexes, v)
+	return c.follow(st.lexes, st.use, v)
 }
 
 // longData relays the long data of a parameter of a known statement; the

@@ -1,6 +1,7 @@
 package mysqlconnector
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -120,7 +121,7 @@ func accept(ctx context.Context, s *gateway.Session, defaultDB string, check fun
 		}
 		return nil
 	}
-	c, err := srv().NewCustomizedConn(streamConn{s.Stream}, anyUser{onAuth}, useDB{check: checked, db: &db})
+	c, err := srv().NewCustomizedConn(&greetingConn{streamConn: streamConn{s.Stream}}, anyUser{onAuth}, useDB{check: checked, db: &db})
 	stop()
 	if err != nil {
 		return nil, loginError(ctx, err, checkErr, connectErr)
@@ -140,4 +141,39 @@ func loginError(ctx context.Context, err, checkErr, connectErr error) error {
 		return fmt.Errorf("mysql: handshake: %w", ctx.Err())
 	}
 	return fmt.Errorf("mysql: handshake: %w", err)
+}
+
+// greetingConn advertises CLIENT_MULTI_STATEMENTS in the handshake packet,
+// the first go-mysql writes on the stream: go-mysql's server cannot set the
+// flag, and clients such as go-sql-driver send it only when the server has
+// it. The gateway relays texts as they are; mirrorCaps passes the client's
+// own flag on to the database.
+type greetingConn struct {
+	streamConn
+	sent bool
+}
+
+func (g *greetingConn) Write(p []byte) (int, error) {
+	if !g.sent {
+		g.sent = true
+		multiStatements(p)
+	}
+	return g.streamConn.Write(p)
+}
+
+// multiStatements sets CLIENT_MULTI_STATEMENTS in the upper capability
+// bytes of p, a handshake v10 packet with its header; any other p stays
+// as it is.
+func multiStatements(p []byte) {
+	if len(p) < 5 || p[4] != 10 {
+		return
+	}
+	v := bytes.IndexByte(p[5:], 0)
+	if v < 0 {
+		return
+	}
+	// version, NUL, connection id, scramble part 1, filler, caps, charset, status
+	if i := 5 + v + 1 + 4 + 8 + 1 + 2 + 1 + 2; i < len(p) {
+		p[i] |= byte(mysql.CLIENT_MULTI_STATEMENTS >> 16)
+	}
 }

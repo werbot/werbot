@@ -9,9 +9,7 @@ import (
 )
 
 func TestFakeDatabase(t *testing.T) {
-	grants, err := mysql.BuildSimpleTextResultset([]string{"Grants"}, [][]any{{"GRANT USAGE ON *.* TO `a`@`%`"}})
-	require.NoError(t, err)
-	db := Start(t, Options{User: "a", Password: "p", Rows: 2, RowWidth: 3, Results: map[string]*mysql.Result{"SHOW GRANTS": mysql.NewResult(grants)}})
+	db := Start(t, Options{User: "a", Password: "p", Rows: 2, RowWidth: 3, Results: map[string]*mysql.Result{"SHOW GRANTS": Column("Grants", "GRANT USAGE ON *.* TO `a`@`%`")}})
 	c, err := client.Connect(db.Addr, "a", "p", "app")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = c.Close() })

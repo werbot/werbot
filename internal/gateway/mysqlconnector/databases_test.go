@@ -58,13 +58,11 @@ func TestInitDBUpdatesDBName(t *testing.T) {
 }
 
 func TestInitDBRefreshesDatabase(t *testing.T) {
-	rs, err := mysql.BuildSimpleTextResultset([]string{"DATABASE()"}, [][]any{{"canon"}})
-	require.NoError(t, err)
 	pdp := &testPDP{}
-	g := serveGW(t, gwOpts{db: mysqltest.Options{Results: map[string]*mysql.Result{"SELECT DATABASE()": mysql.NewResult(rs)}},
+	g := serveGW(t, gwOpts{db: mysqltest.Options{Results: map[string]*mysql.Result{"SELECT DATABASE()": mysqltest.Column("DATABASE()", "canon")}},
 		hooks: gateway.SessionHooks{PDP: pdp}})
 	require.NoError(t, g.cli.UseDB("Canon"))
-	_, err = g.cli.Execute("SELECT 1")
+	_, err := g.cli.Execute("SELECT 1")
 	require.NoError(t, err)
 	require.Equal(t, "canon", pdp.last(t).DBName, "the database's name, not the client's spelling (Ruling G21)")
 }

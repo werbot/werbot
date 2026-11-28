@@ -51,12 +51,16 @@ e2e-sso:
 
 DATABASES = docker compose -f deploy/e2e/databases.yaml
 
-# connector tests against the databases stand (needs a free port 15432); the
-# stand is always removed at the end
+# connector tests against the databases stand (needs free ports 15432, 13306
+# and 13307; the mysql client matrix runs docker run); a stand left up keeps
+# its old certificates, so it goes first; it is always removed at the end
 e2e-databases:
+	$(DATABASES) down -v
 	sh deploy/e2e/databases/gencerts.sh
 	$(DATABASES) up -d --wait || { $(DATABASES) down -v; exit 1; }
 	WERBOT_TEST_POSTGRES=127.0.0.1:15432 go test -count=1 -run Real -v ./internal/gateway/pgconnector/; rc=$$?; \
+	WERBOT_TEST_MYSQL=127.0.0.1:13306 WERBOT_TEST_MARIADB=127.0.0.1:13307 WERBOT_TEST_MYSQL_CLIENTS=1 \
+		go test -count=1 -v ./internal/gateway/mysqlconnector/ || rc=1; \
 	$(DATABASES) down -v; exit $$rc
 
 CLUSTER_PROJECT ?= werbot-cluster

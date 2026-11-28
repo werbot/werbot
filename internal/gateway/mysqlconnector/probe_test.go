@@ -80,7 +80,7 @@ func TestProbeErrors(t *testing.T) {
 	require.ErrorIs(t, probe(t, closed, panicky), errLoginPanic)
 }
 
-func TestProbeUsesDialAndTLS(t *testing.T) {
+func TestProbeUsesDialWithoutTLS(t *testing.T) {
 	db, ca := tlsDB(t)
 	var nets, addrs []string
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -92,16 +92,17 @@ func TestProbeUsesDialAndTLS(t *testing.T) {
 	require.NoError(t, probe(t, cfg, dial))
 	require.Equal(t, []string{"tcp"}, nets)
 	require.Equal(t, []string{db.Addr}, addrs)
-	require.NotZero(t, db.Logins()[0].Caps&mysql.CLIENT_SSL, "TLS per tls_mode")
 
-	cfg.TlsMode, cfg.CaPem = "verify-full", "" // the system roots do not know the server
-	require.Error(t, probe(t, cfg, dial))
-
+	cfg.TlsMode, cfg.CaPem = "verify-full", "" // the system roots do not know the server: no matter
+	require.NoError(t, probe(t, cfg, dial))
 	plain := startDB(t, mysqltest.Options{})
 	cfg = configOf(t, plain)
 	cfg.TlsMode = "verify-full"
-	require.Error(t, probe(t, cfg, dial), "a database without TLS fails verify-full")
-	for _, l := range plain.Logins() { // go-mysql's server may record the aborted handshake, without a user
-		require.Empty(t, l.User, "no handshake response without TLS")
+	require.NoError(t, probe(t, cfg, dial), "a database without TLS answers the probe")
+	for _, l := range append(db.Logins(), plain.Logins()...) {
+		require.Zero(t, l.Caps&mysql.CLIENT_SSL, "the probe never starts TLS (Ruling T10-b)")
+		require.Equal(t, probeUser, l.User, "every probe completes its handshake")
+		require.True(t, l.EmptyAuth)
 	}
+	require.Len(t, db.Logins(), 2)
 }
