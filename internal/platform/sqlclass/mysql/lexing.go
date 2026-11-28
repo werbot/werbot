@@ -65,11 +65,17 @@ func safeLexing(v *ast.VariableAssignment) bool {
 		return false
 	}
 	if strings.EqualFold(v.Name, "sql_mode") {
-		return !slices.ContainsFunc(strings.Split(val, ","), func(m string) bool {
-			return slices.ContainsFunc(unsafeModes, func(u string) bool { return strings.EqualFold(u, strings.TrimSpace(m)) })
-		})
+		return !UnsafeSQLMode(val)
 	}
 	return slices.ContainsFunc(safeCharsets, func(c string) bool { return strings.EqualFold(c, val) })
+}
+
+// UnsafeSQLMode reports a sql_mode (a comma list, any case) holding a mode
+// the parser does not lex alike.
+func UnsafeSQLMode(mode string) bool {
+	return slices.ContainsFunc(strings.Split(mode, ","), func(m string) bool {
+		return slices.ContainsFunc(unsafeModes, func(u string) bool { return strings.EqualFold(u, strings.TrimSpace(m)) })
+	})
 }
 
 // literal returns a string constant or a bare identifier; DEFAULT, numbers,

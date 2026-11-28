@@ -24,6 +24,7 @@ type respInfo struct {
 	Rows, Bytes     int64  // rows the client got and their payload bytes as sent
 	Status          uint16 // server status of the last OK or EOF
 	ErrCode         uint16 // the database's ERR as it sent it
+	ErrState        string
 	ErrMsg          string
 	StmtID          uint32 // of a PREPARE_OK
 	Params, Columns uint16 // of a PREPARE_OK; Columns also of the last result set
@@ -177,7 +178,7 @@ func (r *relayer) dbErr(n int, seq byte, first []byte) error {
 	if !ok {
 		return errMalformed
 	}
-	r.info.ErrCode, r.info.ErrMsg = code, string(msg)
+	r.info.ErrCode, r.info.ErrState, r.info.ErrMsg = code, string(state), string(msg)
 	text := r.info.ErrMsg
 	if len(text) >= 7 && strings.EqualFold(text[:7], "werbot:") {
 		text = "database: " + text
