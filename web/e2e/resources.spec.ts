@@ -238,7 +238,7 @@ test('mysql resource shows the connect hints', async ({ page }) => {
 	await openNew(page, 'mysql', en.resources_category_databases);
 	await page.getByLabel(en.resources_name).fill('e2e-mysql');
 	await page.getByLabel(en.resources_ssh_host).fill('db.invalid');
-	await page.getByLabel(en.resources_postgres_username).fill('svc');
+	await page.getByLabel(en.resources_postgres_username, { exact: true }).fill('svc');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
 	await expect(page.locator('code', { hasText: 'mysql -h 127.0.0.1 -P 3306 --ssl-mode=DISABLED' })).toBeVisible();

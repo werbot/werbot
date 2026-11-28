@@ -173,7 +173,7 @@ Each agent has limits; a run takes them when it starts, so a change applies to n
 | `max_rows` | 1000 | 1 to 100000 rows per query result |
 | `max_result_bytes` | 1 MiB | 1 KiB to 64 MiB of row data per query result |
 | `statement_timeout` | 30s | 1s to 10m, whole seconds, per statement |
-| `max_queries` | 1000 | 1 to 100000 queries per database session |
+| `max_queries` | 1000 | 1 to 100000 queries per database session; on MySQL or MariaDB each rerun of a pending `db_query` (every 5 seconds) counts as a query |
 
 The four database limits apply to every database session of the agent ([databases.md](databases.md#agent-sessions)); set them on **AI agents**, **Limits**. An action is a session the gateway opens. Past a limit the gateway refuses the command with `Agent limit exceeded` before it connects to the resource; that refusal is not a denial. A run also records at most 1000 tool calls, each with arguments up to 16 KiB.
 
