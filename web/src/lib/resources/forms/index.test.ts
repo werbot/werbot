@@ -3,15 +3,18 @@ import { expect, test } from 'vitest';
 import { ConfigSchema as SshConfigSchema } from '#lib/gen/werbot/connector/ssh/v1/ssh_pb.js';
 import { ConfigSchema as UdpConfigSchema } from '#lib/gen/werbot/connector/udp/v1/udp_pb.js';
 import { ConfigSchema as PostgresConfigSchema } from '#lib/gen/werbot/connector/postgres/v1/postgres_pb.js';
+import { ConfigSchema as MysqlConfigSchema } from '#lib/gen/werbot/connector/mysql/v1/mysql_pb.js';
 import { ConfigSchema as TcpConfigSchema } from '#lib/gen/werbot/connector/tcp/v1/tcp_pb.js';
-import { configForms, configFormFor, sshConfigValue, postgresConfigValue, tcpConfigValue, telnetConfigValue, udpConfigValue } from './index';
+import { configForms, configFormFor, sshConfigValue, postgresConfigValue, mysqlConfigValue, tcpConfigValue, telnetConfigValue, udpConfigValue } from './index';
 import { parsePorts } from './ports';
 import SshConfigForm from './SshConfigForm.svelte';
+import MysqlConfigForm from './MysqlConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 
-test('ssh, telnet, tcp, udp and postgres have dedicated forms, unknown types fall back to JSON', () => {
-	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres']);
+test('ssh, telnet, tcp, udp, postgres and mysql have dedicated forms, unknown types fall back to JSON', () => {
+	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql']);
 	expect(configFormFor('ssh')).toBe(SshConfigForm);
+	expect(configFormFor('mysql')).toBe(MysqlConfigForm);
 	expect(configFormFor('echo')).toBe(JsonConfigForm);
 });
 
@@ -91,4 +94,32 @@ test('postgres verify-ca keeps its ca_pem', () => {
 
 test('postgres empty port means the default', () => {
 	expect(anyUnpack(postgresConfigValue({ ...pg, port: '' }).config!, PostgresConfigSchema)!.port).toBe(0);
+});
+
+const my = { host: 'db', port: '', database: 'app', allowedDatabases: 'app, reports_* ,', tlsMode: 'verify-full', caPem: '', recordParams: true, username: 'svc', secretTables: ' app.t ,', agentUsername: 'ro' };
+
+test('mysql value keeps the default port 0, splits lists and packs the tls mode', () => {
+	const { config } = mysqlConfigValue(my);
+	expect(config?.typeUrl).toBe('type.googleapis.com/werbot.connector.mysql.v1.Config');
+	expect(anyUnpack(config!, MysqlConfigSchema)).toMatchObject({
+		host: 'db',
+		port: 0,
+		database: 'app',
+		allowedDatabases: ['app', 'reports_*'],
+		tlsMode: 'verify-full',
+		secretTables: ['app.t'],
+		username: 'svc',
+		agentUsername: 'ro',
+		recordParams: true
+	});
+});
+
+test('mysql record params false stays explicit and verify-ca keeps its ca_pem', () => {
+	expect(anyUnpack(mysqlConfigValue({ ...my, recordParams: false }).config!, MysqlConfigSchema)!.recordParams).toBe(false);
+	const caPem = '-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----';
+	expect(anyUnpack(mysqlConfigValue({ ...my, tlsMode: 'verify-ca', caPem }).config!, MysqlConfigSchema)).toMatchObject({ tlsMode: 'verify-ca', caPem });
+});
+
+test.each([{ port: '70000' }, { port: '1.5' }, { tlsMode: 'require' }, { tlsMode: 'prefer' }, { tlsMode: 'verify-ca' }])('mysql %j is rejected', (o) => {
+	expect(() => mysqlConfigValue({ ...my, ...o })).toThrow();
 });

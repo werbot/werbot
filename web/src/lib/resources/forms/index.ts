@@ -6,12 +6,14 @@ import { ConfigSchema as TelnetConfigSchema } from '#lib/gen/werbot/connector/te
 import { ConfigSchema as TcpConfigSchema } from '#lib/gen/werbot/connector/tcp/v1/tcp_pb.js';
 import { ConfigSchema as UdpConfigSchema } from '#lib/gen/werbot/connector/udp/v1/udp_pb.js';
 import { ConfigSchema as PostgresConfigSchema } from '#lib/gen/werbot/connector/postgres/v1/postgres_pb.js';
+import { ConfigSchema as MysqlConfigSchema } from '#lib/gen/werbot/connector/mysql/v1/mysql_pb.js';
 import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 import SshConfigForm from './SshConfigForm.svelte';
 import TelnetConfigForm from './TelnetConfigForm.svelte';
 import TcpConfigForm from './TcpConfigForm.svelte';
 import UdpConfigForm from './UdpConfigForm.svelte';
 import PostgresConfigForm from './PostgresConfigForm.svelte';
+import MysqlConfigForm from './MysqlConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 import { parsePorts } from './ports';
 import { splitList } from '#lib/resources/agentCredential.js';
@@ -24,7 +26,8 @@ export const configForms: Record<string, Component<ConfigFormProps>> = {
 	telnet: TelnetConfigForm,
 	tcp: TcpConfigForm,
 	udp: UdpConfigForm,
-	postgres: PostgresConfigForm
+	postgres: PostgresConfigForm,
+	mysql: MysqlConfigForm
 };
 
 export function configFormFor(type: string): Component<ConfigFormProps> {
@@ -74,12 +77,17 @@ export type PostgresFields = {
 	agentUsername: string;
 };
 
-// Throws when the server would refuse the port, sslmode or a verify-ca without ca_pem; the form treats that as an invalid value.
-export function postgresConfigValue(v: PostgresFields): ConfigValue {
+// Throws when the server would refuse the port, the TLS mode or a verify-ca without ca_pem; the forms treat that as an invalid value.
+function checkDb(v: { port: string; caPem: string }, mode: string) {
 	const port = v.port ? Number(v.port) : 0;
 	if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('port out of range');
-	if (!sslmodes.includes(v.sslmode)) throw new Error('unknown sslmode');
-	if (v.sslmode === 'verify-ca' && !v.caPem.trim()) throw new Error('verify-ca needs ca_pem');
+	if (!sslmodes.includes(mode)) throw new Error('unknown tls mode');
+	if (mode === 'verify-ca' && !v.caPem.trim()) throw new Error('verify-ca needs ca_pem');
+	return port;
+}
+
+export function postgresConfigValue(v: PostgresFields): ConfigValue {
+	const port = checkDb(v, v.sslmode);
 	const [allowedDatabases, secretTables] = [splitList(v.allowedDatabases), splitList(v.secretTables)];
 	const { host, database, sslmode, caPem, recordParams, username, agentUsername } = v;
 	return {
@@ -88,4 +96,14 @@ export function postgresConfigValue(v: PostgresFields): ConfigValue {
 			create(PostgresConfigSchema, { host, port, database, allowedDatabases, sslmode, caPem, recordParams, username, secretTables, agentUsername })
 		)
 	};
+}
+
+export type MysqlFields = Omit<PostgresFields, 'sslmode'> & { tlsMode: string };
+
+// An empty port stays 0, the server default 3306; tls_mode shares the sslmodes values.
+export function mysqlConfigValue(v: MysqlFields): ConfigValue {
+	const port = checkDb(v, v.tlsMode);
+	const [allowedDatabases, secretTables] = [splitList(v.allowedDatabases), splitList(v.secretTables)];
+	const { host, database, tlsMode, caPem, recordParams, username, agentUsername } = v;
+	return { config: anyPack(MysqlConfigSchema, create(MysqlConfigSchema, { host, port, database, allowedDatabases, tlsMode, caPem, recordParams, username, secretTables, agentUsername })) };
 }

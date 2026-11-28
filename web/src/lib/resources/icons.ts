@@ -20,6 +20,7 @@ const typeIcons: Record<string, IconName> = {
 	tcp: 'link',
 	telnet: 'editor/code',
 	postgres: 'storage',
+	mysql: 'storage',
 	udp: 'link_alt'
 };
 
