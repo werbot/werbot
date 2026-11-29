@@ -343,6 +343,11 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/relay, desc: clientauth knows only the server API and the profile on disk }
         mcpserver:
           files: ["**/internal/mcpserver/*.go", "**/internal/mcpserver/**/*.go"]
+          list-mode: lax # the allow list below wins over the internal/connector deny; unlisted packages pass
+          allow:
+            - github.com/werbot/werbot/internal/connector/redis # db_query speaks the protocols with the codecs only
+            - github.com/werbot/werbot/internal/connector/mongodb
+            - github.com/werbot/werbot/internal/connector/elasticsearch
           deny:
             - { pkg: github.com/werbot/werbot/internal/app, desc: the MCP server knows only the client packages and the server API }
             - { pkg: github.com/werbot/werbot/internal/platform/db, desc: the MCP server knows only the client packages and the server API }
@@ -406,6 +411,13 @@ linters:
           files: ["**/*.go", "!**/internal/platform/sqlclass/mysql/**"]
           deny:
             - { pkg: github.com/pingcap/tidb/pkg/parser, desc: the MySQL parser lives only in internal/platform/sqlclass/mysql }
+        nosql-test-clients-only:
+          files: ["**/*.go", "!**/*_test.go"]
+          deny:
+            - { pkg: github.com/redis/go-redis/v9, desc: the Redis client is a test-only dependency }
+            - { pkg: github.com/elastic/go-elasticsearch/v9, desc: the Elasticsearch client is a test-only dependency }
+            - { pkg: go.mongodb.org/mongo-driver/v2/mongo, desc: the MongoDB driver is a test-only dependency; product code uses only bson }
+            - { pkg: go.mongodb.org/mongo-driver/v2/x/mongo, desc: the MongoDB driver is a test-only dependency; product code uses only bson }
         cedar-exp-policy-only:
           files: ["**/*.go", "!**/internal/policy/custom.go", "!**/*_test.go"]
           deny:

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"regexp"
 	"strings"
 	"time"
 
@@ -15,30 +14,15 @@ import (
 
 func init() { Register("mysql", openMySQL) }
 
-var (
-	// retryRefusal is the gateway's ERR 1227 for a query that needs an
-	// approval; the gateway rewrites database errors with its werbot: prefix.
-	retryRefusal = regexp.MustCompile(`^werbot: approval required (\S+): (\S+); rerun after approval$`)
-	// truncatedRefusal starts the gateway's ERR 1317 when it cut a result.
-	truncatedRefusal = "werbot: result truncated at "
-)
+// truncatedRefusal starts the gateway's ERR 1317 when it cut a result; the
+// gateway's ERR 1227 is a refusal (refused), and it rewrites database
+// errors with its werbot: prefix.
+const truncatedRefusal = "werbot: result truncated at "
 
 // mysqlSession is a warm MySQL session through the gateway.
 type mysqlSession struct {
 	c  *client.Conn
 	nc *sentConn
-}
-
-// sentConn notes whether a query wrote any byte to the stream.
-type sentConn struct {
-	net.Conn
-	sent bool
-}
-
-func (s *sentConn) Write(b []byte) (int, error) {
-	n, err := s.Conn.Write(b)
-	s.sent = s.sent || n > 0
-	return n, err
 }
 
 // openMySQL logs in to the gateway as werbot without a password and with the
@@ -98,10 +82,7 @@ func (m *mysqlSession) outcome(res Result, err error) (Result, error) {
 	case !ok:
 		return Result{}, err
 	case myErr.Code == mysql.ER_SPECIFIC_ACCESS_DENIED_ERROR:
-		if r := retryRefusal.FindStringSubmatch(myErr.Message); r != nil {
-			return Result{Status: StatusPending, ApprovalID: r[1], ApprovalURL: r[2], Message: pendingMessage}, nil
-		}
-		return Result{Status: StatusDenied, Message: myErr.Message}, nil
+		return refused(myErr.Message), nil
 	case myErr.Code == mysql.ER_QUERY_INTERRUPTED && strings.HasPrefix(myErr.Message, truncatedRefusal):
 		res.Truncated = true
 		return res, nil

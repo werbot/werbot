@@ -234,3 +234,22 @@ func BenchmarkClassifyMongo(b *testing.B) {
 		Classifier{}.Classify(text, sqlclass.Options{})
 	}
 }
+
+// ParseText takes exactly one valid UTF-8 JSON document: the classifier
+// and db_query build the same command from one text.
+func TestParseText(t *testing.T) {
+	raw, err := ParseText(`{"find":"u","$db":"app","n":{"$numberLong":"7"}}`)
+	assert.NoError(t, err)
+	assert.Equal(t, "u", raw.Lookup("find").StringValue())
+	assert.Equal(t, int64(7), raw.Lookup("n").Int64())
+	for text, want := range map[string]error{
+		`{"ping":1} {"drop":"u"}`: errOneDocument,
+		`{"ping":1`:               errOneDocument,
+		"{\"a\":\"\xff\"}":        errUTF8,
+	} {
+		_, err := ParseText(text)
+		assert.ErrorIs(t, err, want, text)
+	}
+	_, err = ParseText(`{"x":{"$oid":1}}`)
+	assert.ErrorContains(t, err, "mongodb: ")
+}

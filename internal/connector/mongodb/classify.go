@@ -2,6 +2,8 @@ package mongodb
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -12,6 +14,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
+
+// errOneDocument is a command text that is not exactly one JSON document.
+var errOneDocument = errors.New("mongodb: command text must be one JSON document")
 
 // Dialect is the sqlclass dialect of MongoDB command texts (CommandText).
 const Dialect sqlclass.Dialect = TypeName
@@ -31,10 +36,11 @@ type Classifier struct{}
 // collections system.users and system.roles are secrets. Secret table globs
 // are applied by sqlclass.Classify.
 func (Classifier) Classify(text string, _ sqlclass.Options) sqlclass.Result {
-	doc, ok := parseText(text)
-	if !ok {
+	raw, err := ParseText(text)
+	if err != nil {
 		return sqlclass.Opaque()
 	}
+	doc := bsoncore.Document(raw)
 	c := classification{db: stringField(doc, "$db")}
 	if !c.command(doc, false) {
 		return sqlclass.Opaque()
@@ -45,19 +51,22 @@ func (Classifier) Classify(text string, _ sqlclass.Options) sqlclass.Result {
 	return c.result()
 }
 
-// parseText reads text as one Extended JSON document. The ExtJSON parser
-// ignores bytes after the document and replaces invalid UTF-8, so both are
-// checked first.
-func parseText(text string) (bsoncore.Document, bool) {
+// ParseText reads text as exactly one Extended JSON document, the way the
+// classifier reads a command text: the ExtJSON parser ignores bytes after
+// the document and replaces invalid UTF-8, so both are checked first.
+func ParseText(text string) (bson.Raw, error) {
 	b := []byte(text)
-	if !utf8.Valid(b) || !json.Valid(b) {
-		return nil, false
+	switch {
+	case !utf8.Valid(b):
+		return nil, errUTF8
+	case !json.Valid(b):
+		return nil, errOneDocument
 	}
 	var raw bson.Raw
-	if bson.UnmarshalExtJSON(b, false, &raw) != nil {
-		return nil, false
+	if err := bson.UnmarshalExtJSON(b, false, &raw); err != nil {
+		return nil, fmt.Errorf("mongodb: %w", err)
 	}
-	return bsoncore.Document(raw), true
+	return raw, nil
 }
 
 // classification collects the classes and tables of one command.

@@ -22,7 +22,7 @@ type DBQueryInput struct {
 	Resource   string `json:"resource" jsonschema:"the resource name from list_resources"`
 	Query      string `json:"query" jsonschema:"one statement in the language of the resource"`
 	ApprovalID string `json:"approval_id,omitempty" jsonschema:"the approval of an earlier pending_approval answer, for the transcript only"`
-	MaxRows    int    `json:"max_rows,omitempty" jsonschema:"keep at most this many rows, up to 100000; 0: only the agent's limit"`
+	MaxRows    int    `json:"max_rows,omitempty" jsonschema:"keep at most this many rows, up to 100000; 0: the agent's limit (1000 for redis, mongodb, elasticsearch)"`
 }
 
 func (in DBQueryInput) validate() error {
