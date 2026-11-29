@@ -74,6 +74,7 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 		}
 		return err
 	}
+	up.readAhead()
 	c.up = up
 	defer up.close()
 	defer context.AfterFunc(ctx, up.close)()

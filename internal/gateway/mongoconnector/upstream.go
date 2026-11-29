@@ -46,7 +46,8 @@ type upstream struct {
 	hello bson.Raw // the database's hello reply
 	reqID int32    // the last request id of the gateway's own commands
 	wbuf  []byte
-	stop  func() bool // unregisters the login's cancel
+	stop  func() bool        // unregisters the login's cancel
+	ra    *dbproxy.ReadAhead // of the session's replies; nil: none
 }
 
 // dialUpstream connects to the writable primary of cfg through dial over
@@ -213,8 +214,18 @@ func (up *upstream) command(doc bsoncore.Document) (bson.Raw, error) {
 	return m.Body, nil
 }
 
+// readAhead reads the session's replies through a goroutine that reads the
+// connection ahead (dbproxy.ReadAhead); close ends it.
+func (up *upstream) readAhead() {
+	up.ra = dbproxy.NewReadAhead(up.r)
+	up.r = bufio.NewReaderSize(up.ra, bufSize)
+}
+
 // close closes the connection; safe while another goroutine reads or writes it.
 func (up *upstream) close() {
 	up.stop()
 	_ = up.conn.Close()
+	if up.ra != nil {
+		_ = up.ra.Close()
+	}
 }

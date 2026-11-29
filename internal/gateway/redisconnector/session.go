@@ -53,7 +53,7 @@ type session struct {
 func newSession(s *gateway.Session, cfg *redisv1.Config, h gateway.SessionHooks, g *dbproxy.Guard, db *dbConn) *session {
 	c := &session{s: s, cfg: cfg, h: h, g: g, db: db, dbNum: "0", t0: time.Now(),
 		cr: newReader(bufio.NewReaderSize(s.Stream, bufSize)), q: newQueue(bufio.NewWriterSize(s.Stream, bufSize))}
-	c.rep = &replies{q: c.q, src: db.r, lim: limitOf(h), resp3: &c.resp3, log: g.Log, secret: s.Secret,
+	c.rep = &replies{q: c.q, src: db.readAhead(), lim: limitOf(h), resp3: &c.resp3, log: g.Log, secret: s.Secret,
 		drop: bufio.NewWriterSize(io.Discard, headSize)}
 	return c
 }

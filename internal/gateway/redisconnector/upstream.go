@@ -38,6 +38,7 @@ type dbConn struct {
 	nc net.Conn
 	r  *bufio.Reader
 	w  *bufio.Writer
+	ra *dbproxy.ReadAhead // of the session's replies; nil: none
 }
 
 // dialDB logs in to the database of cfg through dial (the session's
@@ -121,5 +122,17 @@ func (d *dbConn) send(p []byte) error {
 	return d.w.Flush()
 }
 
+// readAhead is a reader of the replies that reads the connection ahead on
+// its own goroutine (dbproxy.ReadAhead); close ends it.
+func (d *dbConn) readAhead() *bufio.Reader {
+	d.ra = dbproxy.NewReadAhead(d.r)
+	return bufio.NewReaderSize(d.ra, bufSize)
+}
+
 // close closes the connection; safe while another goroutine uses it.
-func (d *dbConn) close() { _ = d.nc.Close() }
+func (d *dbConn) close() {
+	_ = d.nc.Close()
+	if d.ra != nil {
+		_ = d.ra.Close()
+	}
+}
