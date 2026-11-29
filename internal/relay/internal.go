@@ -2,7 +2,10 @@ package relay
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 
@@ -26,17 +29,36 @@ func (r *Relay) Exec(ctx context.Context, p principal.Principal, resource, comma
 }
 
 // Stream opens target on resource for the agent run of p as a byte stream:
-// window sizes are dropped, Close ends the stream with "closed" and the
-// gateway's end reads as io.EOF. ctx bounds the setup only, like Exec.
+// window sizes are dropped, Close ends the stream with "closed". The
+// gateway's end reads as io.EOF when it closed "closed", else as the
+// CloseError of its reason (a refused stream reads "denied"). ctx bounds the
+// setup only, like Exec.
 func (r *Relay) Stream(ctx context.Context, p principal.Principal, resource, target string) (net.Conn, error) {
 	pipe, err := r.internal(ctx, p, InternalTicket{Mode: "stream", Resource: resource, Target: target})
 	if err != nil {
 		return nil, err
 	}
 	local, remote := net.Pipe()
-	go pipeToConn(pipe, remote)
+	c := &streamConn{Conn: local}
+	go pipeToConn(pipe, remote, &c.end)
 	go connToPipe(remote, pipe)
-	return local, nil
+	return c, nil
+}
+
+// streamConn is a Stream; its end reads as the gateway's close reason.
+type streamConn struct {
+	net.Conn
+	end atomic.Pointer[CloseError] // set before the far end closes, unless the reason is "closed"
+}
+
+func (c *streamConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if errors.Is(err, io.EOF) {
+		if e := c.end.Load(); e != nil {
+			return n, *e
+		}
+	}
+	return n, err
 }
 
 func (r *Relay) internal(ctx context.Context, p principal.Principal, in InternalTicket) (Pipe, error) {
@@ -46,12 +68,15 @@ func (r *Relay) internal(ctx context.Context, p principal.Principal, in Internal
 }
 
 // pipeToConn copies the data of p to c until p ends, then closes c; a
-// failed write closes p.
-func pipeToConn(p Pipe, c net.Conn) {
+// close reason other than "closed" goes to end first. A failed write closes p.
+func pipeToConn(p Pipe, c net.Conn, end *atomic.Pointer[CloseError]) {
 	defer func() { _ = c.Close() }()
 	for {
 		d, cols, _, err := p.Read()
 		if err != nil {
+			if r := reasonOf(err); r != ReasonClosed {
+				end.Store(&CloseError{Reason: r})
+			}
 			return
 		}
 		if cols > 0 {

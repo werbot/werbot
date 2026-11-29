@@ -159,13 +159,13 @@ func openStream(ctx context.Context, client *ssh.Client, resource string) (net.C
 	case err != nil:
 		return nil, err
 	case refused != "":
-		return nil, refusal(refused)
+		return nil, Refusal(refused)
 	case len(info.Ports) == 0:
 		return nil, fmt.Errorf("resource %s has no ports", resource)
 	}
 	ch, reqs, err := client.OpenChannel("direct-tcpip", connectcli.OpenData(resource, uint32(info.Ports[0].Port), nil))
 	if oe, ok := errors.AsType[*ssh.OpenChannelError](err); ok {
-		return nil, refusal(oe.Message)
+		return nil, Refusal(oe.Message)
 	}
 	if err != nil {
 		return nil, err

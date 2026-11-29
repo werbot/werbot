@@ -168,6 +168,28 @@ func TestRelayStreamOutlivesSetupCtx(t *testing.T) {
 	drained(t, b)
 }
 
+// A gateway that ends a stream with another reason than "closed" (a refused
+// stream, a connector failure) gives the caller that CloseError, not io.EOF.
+func TestStreamCloseReason(t *testing.T) {
+	for _, reason := range []string{ReasonDenied, ReasonError} {
+		c, _ := spied(t, 1, nil)
+		b := c.rs[0]
+		g := startGateway(t, c, b)
+		conn, err := b.Stream(context.Background(), agent, "pg1", "")
+		require.NoError(t, err)
+		gw := peer(t, g)
+		require.NoError(t, gw.Close(reason))
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(wait)))
+		_, err = conn.Read(make([]byte, 1))
+		var ce CloseError
+		require.ErrorAs(t, err, &ce, reason)
+		assert.Equal(t, reason, ce.Reason)
+		require.NoError(t, conn.Close())
+		require.NoError(t, take(t, g.results))
+		drained(t, b)
+	}
+}
+
 // A gateway that never opens the stream fails Exec and Stream with
 // ErrAwaitTimeout and frees the slot.
 func TestRelayExecAwaitTimeout(t *testing.T) {

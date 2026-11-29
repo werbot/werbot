@@ -47,7 +47,7 @@ func (s *server) dbQuery(ctx context.Context, in DBQueryInput) (dbquery.Result, 
 		return dbquery.Result{}, "", err
 	}
 	res, err := s.warm.Query(ctx, run, r.GetType(), dbquery.Query{Resource: r.GetName(), Text: in.Query, MaxRows: in.MaxRows, ApprovalID: in.ApprovalID})
-	if text, ok := errors.AsType[refusal](err); ok && gatewayRefusals[string(text)] == dbquery.StatusDenied {
+	if text, ok := errors.AsType[Refusal](err); ok && gatewayRefusals[string(text)] == dbquery.StatusDenied {
 		return dbquery.Result{Status: dbquery.StatusDenied, Message: string(text)}, dbquery.StatusDenied, nil
 	}
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *server) dbQuery(ctx context.Context, in DBQueryInput) (dbquery.Result, 
 	return res, res.Status, nil
 }
 
-// refusal is the gateway's text for a resource or stream it refused.
-type refusal string
+// Refusal is the gateway's text for a resource or stream it refused.
+type Refusal string
 
-func (r refusal) Error() string { return string(r) }
+func (r Refusal) Error() string { return string(r) }
