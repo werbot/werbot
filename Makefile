@@ -61,6 +61,7 @@ e2e-databases:
 	WERBOT_TEST_POSTGRES=127.0.0.1:15432 go test -count=1 -run Real -v ./internal/gateway/pgconnector/; rc=$$?; \
 	WERBOT_TEST_MYSQL=127.0.0.1:13306 WERBOT_TEST_MARIADB=127.0.0.1:13307 WERBOT_TEST_MYSQL_CLIENTS=1 \
 		go test -count=1 -v ./internal/gateway/mysqlconnector/ || rc=1; \
+	WERBOT_TEST_MONGO=127.0.0.1:27018 WERBOT_TEST_NOSQL_CLIENTS=1 go test -count=1 -v ./internal/gateway/mongoconnector/ || rc=1; \
 	$(DATABASES) down -v; exit $$rc
 
 CLUSTER_PROJECT ?= werbot-cluster
@@ -122,7 +123,7 @@ fuzz:
 # Hot-path budgets (TestHotPath* of each package) against the test database
 # on localhost:27432 (make dev-db); run alone, other load skews them, so the
 # packages run one at a time (-p 1).
-HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/
+HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/mongoconnector/
 bench-hot:
 	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
 

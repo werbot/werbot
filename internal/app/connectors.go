@@ -10,6 +10,7 @@ import (
 	_ "github.com/werbot/werbot/internal/connector/tcp"           // registers the tcp resource type
 	_ "github.com/werbot/werbot/internal/connector/telnet"        // registers the telnet resource type
 	_ "github.com/werbot/werbot/internal/connector/udp"           // registers the udp resource type
+	_ "github.com/werbot/werbot/internal/gateway/mongoconnector"  // registers the mongodb gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/mysqlconnector"  // registers the mysql gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/pgconnector"     // registers the postgres gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/sshconnector"    // registers the ssh gateway connector
