@@ -14,6 +14,8 @@ type Store interface {
 	GetAgentByName(ctx context.Context, arg dbq.GetAgentByNameParams) (dbq.Agent, error)
 	AgentGate(ctx context.Context, arg dbq.AgentGateParams) (dbq.AgentGateRow, error)
 	InsertRun(ctx context.Context, arg dbq.InsertRunParams) (dbq.AgentRun, error)
+	SessionRun(ctx context.Context, arg dbq.SessionRunParams) (dbq.SessionRunRow, error)
+	LockSession(ctx context.Context, arg dbq.LockSessionParams) (uuid.UUID, error)
 	RunGate(ctx context.Context, arg dbq.RunGateParams) (dbq.RunGateRow, error)
 	LockRun(ctx context.Context, arg dbq.LockRunParams) (dbq.AgentRun, error)
 	EndRun(ctx context.Context, arg dbq.EndRunParams) error

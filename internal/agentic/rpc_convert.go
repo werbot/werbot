@@ -28,8 +28,8 @@ func limitsFromProto(l *werbotv1.AgentLimits) Limits {
 		StatementTimeout: l.GetStatementTimeout().AsDuration(), MaxQueries: int(l.GetMaxQueries())}
 }
 
-// limitsToProto converts l; Limits.Validate bounds every field to int32.
-func limitsToProto(l Limits) *werbotv1.AgentLimits {
+// LimitsProto converts l; Limits.Validate bounds every field to int32.
+func LimitsProto(l Limits) *werbotv1.AgentLimits {
 	return &werbotv1.AgentLimits{MaxActions: int32(l.MaxActions), MaxDuration: durationpb.New(l.MaxDuration), //nolint:gosec // Limits.Validate bounds them
 		MaxConcurrent: int32(l.MaxConcurrent), MaxRows: int32(l.MaxRows), MaxResultBytes: l.MaxResultBytes, //nolint:gosec // Limits.Validate bounds them
 		StatementTimeout: durationpb.New(l.StatementTimeout), MaxQueries: int32(l.MaxQueries)} //nolint:gosec // Limits.Validate bounds it
@@ -37,7 +37,7 @@ func limitsToProto(l Limits) *werbotv1.AgentLimits {
 
 func agentToProto(v AgentView) *werbotv1.Agent {
 	return &werbotv1.Agent{Id: v.ID.String(), Name: v.Name, SponsorUserId: v.SponsorID.String(), SponsorLogin: v.SponsorLogin,
-		Kind: v.Kind, Status: v.Status, CreatedAt: timestamppb.New(v.CreatedAt), Limits: limitsToProto(v.Limits),
+		Kind: v.Kind, Status: v.Status, CreatedAt: timestamppb.New(v.CreatedAt), Limits: LimitsProto(v.Limits),
 		ActiveRuns: int32(v.ActiveRuns)} //nolint:gosec // live runs of one agent
 }
 
@@ -65,7 +65,7 @@ func timelineToProto(tl Timeline) (*werbotv1.GetRunResponse, error) {
 			EndReason: s.EndReason, OutputSha256: s.OutputSha256, StartedAt: timestamppb.New(s.StartedAt), EndedAt: timestamp(s.EndedAt)})
 	}
 	for _, a := range tl.Approvals {
-		out.Approvals = append(out.Approvals, &werbotv1.RunApproval{Id: a.ID.String(), ResourceName: a.ResourceName,
+		out.Approvals = append(out.Approvals, &werbotv1.RunApproval{Id: a.ID.String(), Kind: a.Kind, ResourceName: a.ResourceName,
 			Command: a.Command, Classes: a.Classes, Status: a.Status, DecidedByLogin: a.DecidedByLogin,
 			CreatedAt: timestamppb.New(a.CreatedAt), DecidedAt: timestamp(a.DecidedAt)})
 	}

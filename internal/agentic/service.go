@@ -78,32 +78,9 @@ func (s *Service) StartRun(ctx context.Context, a Agent, client, reason string) 
 		return Run{}, err
 	}
 	var out Run
-	err := s.tx(ctx, a.OrgID, a.SponsorID, func(st Store, tx pgx.Tx) error {
-		g, err := st.AgentGate(ctx, dbq.AgentGateParams{OrgID: a.OrgID, AgentID: a.ID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errAgentNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := gate(g.Status, g.Locked); err != nil {
-			return err
-		}
-		l, err := parseLimits(g.Limits)
-		if err != nil {
-			return fmt.Errorf("agentic: limits of agent %s: %w", a.ID, err)
-		}
-		l = l.WithDefaults()
-		maxActions, maxConcurrent := int32(l.MaxActions), int32(l.MaxConcurrent) //nolint:gosec // parseLimits bounds them: <= 10000, <= 32
-		row, err := st.InsertRun(ctx, dbq.InsertRunParams{OrgID: a.OrgID, AgentID: a.ID, SponsorUserID: g.SponsorUserID,
-			Client: client, Reason: reason, MaxActions: maxActions, MaxConcurrent: maxConcurrent,
-			MaxDurationSecs: l.MaxDuration.Seconds()})
-		if err != nil {
-			return err
-		}
-		out = toRun(row)
-		return audit(ctx, tx, a.OrgID, "user", &g.SponsorUserID, "agent.run.start", "agent_run", out.ID,
-			map[string]any{"agent_id": a.ID, "client": client, "reason": reason})
+	err := s.tx(ctx, a.OrgID, a.SponsorID, func(st Store, tx pgx.Tx) (err error) {
+		out, err = startRun(ctx, st, tx, a.OrgID, a.ID, client, reason, nil)
+		return err
 	})
 	return out, err
 }
@@ -145,6 +122,11 @@ func (s *Service) CheckRun(ctx context.Context, orgID, runID uuid.UUID) (Run, er
 	case err != nil:
 		return Run{}, err
 	}
+	return checkGate(g)
+}
+
+// checkGate returns the run of g when it may act (see CheckRun).
+func checkGate(g dbq.RunGateRow) (Run, error) {
 	if err := gate(g.AgentStatus, g.Locked); err != nil {
 		return Run{}, err
 	}

@@ -122,3 +122,17 @@ func TestListRunsRPC(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, admin.Msg.GetRuns(), 5, "an admin lists every run")
 }
+
+func TestTimelinePlanApproval(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
+	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
+	for _, kind := range []string{"command", "plan"} {
+		exec(t, pool, `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, command, classes, status, expires_at)
+			VALUES ($1, $2, $3, $4, $5, 'x', '{}', 'pending', now() + interval '5 minutes')`, f.OrgID, kind, f.MemberID, run, f.ResourceID)
+	}
+	res, err := agentic.NewHandler(svc).GetRun(as(f, f.MemberID), req(&werbotv1.GetRunRequest{Id: run.String()}))
+	require.NoError(t, err)
+	require.Len(t, res.Msg.GetApprovals(), 2)
+	assert.ElementsMatch(t, []string{"command", "plan"}, []string{res.Msg.GetApprovals()[0].GetKind(), res.Msg.GetApprovals()[1].GetKind()})
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
@@ -94,4 +95,28 @@ func TestToolCalls(t *testing.T) {
 	end(t, pool, otherRun, "1 minute")
 	_, err = svc.RecordToolCall(bg, agentPrincipal(f, agent, otherRun), agentic.ToolCallInput{Tool: "ssh_exec"})
 	require.ErrorIs(t, err, agentic.ErrRunNotActive, "ended run")
+}
+
+func TestToolCallSource(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
+	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
+	p := agentPrincipal(f, agent, run)
+	source := func(id uuid.UUID) (s string) {
+		require.NoError(t, pool.QueryRow(bg, "SELECT source FROM agent_tool_call WHERE id = $1", id).Scan(&s))
+		return s
+	}
+
+	id, err := svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "ssh_exec", Source: "server"})
+	require.NoError(t, err)
+	assert.Equal(t, "server", source(id))
+	id, err = svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "ssh_exec"})
+	require.NoError(t, err)
+	assert.Equal(t, "client", source(id), "empty is client")
+	_, err = svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "ssh_exec", Source: "x"})
+	assert.ErrorIs(t, err, apperr.ErrInvalidArgument)
+
+	res, err := agentic.NewHandler(svc).RecordToolCall(principal.With(bg, p), req(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec"}))
+	require.NoError(t, err)
+	assert.Equal(t, "client", source(uuid.MustParse(res.Msg.GetId())), "RPC is always client")
 }

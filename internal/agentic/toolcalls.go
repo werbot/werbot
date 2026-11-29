@@ -26,6 +26,7 @@ var (
 	toolRe        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	traceparentRe = regexp.MustCompile(`^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$`)
 	toolStatuses  = []string{"ok", "error", "pending_approval", "denied"}
+	toolSources   = []string{"client", "server"}
 )
 
 var (
@@ -39,6 +40,9 @@ type ToolCallInput struct {
 	Tool        string
 	Arguments   map[string]any
 	Traceparent string // W3C trace context; anything else is stored empty
+	// Source is "client" (reported by a client; "" means client) or "server"
+	// (recorded in process by the remote MCP endpoint). RPC never sets it.
+	Source string
 }
 
 // RecordToolCall stores a running tool call of p's run; p must be an agent
@@ -53,6 +57,12 @@ func (s *Service) RecordToolCall(ctx context.Context, p principal.Principal, in 
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if in.Source == "" {
+		in.Source = "client"
+	}
+	if !slices.Contains(toolSources, in.Source) {
+		return uuid.Nil, fmt.Errorf("tool call source must be one of %v: %w", toolSources, apperr.ErrInvalidArgument)
+	}
 	if !traceparentRe.MatchString(in.Traceparent) {
 		in.Traceparent = ""
 	}
@@ -62,7 +72,7 @@ func (s *Service) RecordToolCall(ctx context.Context, p principal.Principal, in 
 			return err
 		}
 		id, err = st.InsertToolCall(ctx, dbq.InsertToolCallParams{OrgID: p.OrgID, RunID: *p.RunID, Tool: in.Tool,
-			Arguments: args, Traceparent: in.Traceparent})
+			Arguments: args, Traceparent: in.Traceparent, Source: in.Source})
 		return err
 	})
 	return id, err
