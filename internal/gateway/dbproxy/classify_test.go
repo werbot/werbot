@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
@@ -105,4 +107,28 @@ func TestSecretTablesDottedNameInSessionDatabase(t *testing.T) {
 	assert.Equal(t, []string{"read"}, check(t, g, other).Classes)
 	ctx := t.Context()
 	assert.Zero(t, testing.AllocsPerRun(1000, func() { _, _ = g.Check(ctx, other) }), "a repeated dotted name qualified without allocating")
+}
+
+// The querylog writer classifies fast-path command lines too, by Full when
+// the connector set it (a text cut for the journal would not parse): the
+// line keeps Text and never carries Full (C20).
+func TestLogClassesCommand(t *testing.T) {
+	e := newEnv(gateway.QueryProfile{})
+	full := `{"find": "users", "filter": {"a": 1}}`
+	e.dialect.res[full] = result(cWrite, []string{"app.users"}, nil)
+	e.dialect.res[`{"find": "u…`] = sqlclass.Opaque()
+	e.dialect.res["FLUSHALL"] = result([]shellclass.Class{shellclass.Destructive}, nil, nil)
+	g := e.guard(t)
+	g.Log(dbproxy.Entry{Kind: "command", Text: `{"find": "u…`, Full: full, Decision: "allow"})
+	g.Log(dbproxy.Entry{Kind: "command", Text: "FLUSHALL", Decision: "allow"})
+	g.Log(dbproxy.Entry{Kind: "command", Text: "SET k v", Classes: []string{"write"}, Full: "GET k"})
+	g.Close()
+	require.Len(t, e.sink.entries, 3)
+	first := e.sink.entries[0]
+	assert.Equal(t, []string{"write"}, first.Classes, "classified by Full")
+	assert.Equal(t, []string{"app.users"}, first.Tables)
+	assert.Equal(t, `{"find": "u…`, first.Text, "the written text stays Text")
+	assert.NotContains(t, marshal(t, first), `"filter"`, "Full is never written")
+	assert.Equal(t, []string{"destructive"}, e.sink.entries[1].Classes, "classified by Text without Full")
+	assert.Equal(t, []string{"write"}, e.sink.entries[2].Classes, "classes set by Check stay")
 }

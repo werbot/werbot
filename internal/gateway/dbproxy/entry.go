@@ -20,6 +20,9 @@ type Entry struct {
 	PolicyIDs                 []string
 	Rows, Bytes, DurationUS   int64
 	Error                     string
+	// Full is the operation text the writer classifies when Classes is
+	// empty and Text is a cut of it; never written.
+	Full string
 }
 
 // line is the querylog JSON of an Entry, keys in format order.

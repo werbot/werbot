@@ -3,7 +3,6 @@ package mysqlconnector
 import (
 	"context"
 	"net"
-	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -16,6 +15,7 @@ import (
 
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
 
@@ -204,15 +204,6 @@ func connectTime(tb testing.TB, addr string, gw bool) time.Duration {
 	return d
 }
 
-// pct is the q-th percentile of ds.
-// ponytail: copy of pgconnector's pct (Ruling G19); extract a shared test
-// helper when stage 20 needs a third copy.
-func pct(ds []time.Duration, q int) time.Duration {
-	s := slices.Clone(ds)
-	slices.Sort(s)
-	return s[(len(s)*q)/100]
-}
-
 func micros(d time.Duration) float64 { return float64(d.Nanoseconds()) / 1e3 }
 
 // BenchmarkMySQLPassthrough runs each operation directly and through the
@@ -238,8 +229,8 @@ func latency(b *testing.B, o opPair) {
 		d = append(d, timed(b, o[0]))
 		v = append(v, timed(b, o[1]))
 	}
-	b.ReportMetric(micros(pct(v, 50)-pct(d, 50)), "added-p50-us")
-	b.ReportMetric(micros(pct(v, 99)-pct(d, 99)), "added-p99-us")
+	b.ReportMetric(micros(hotpath.Pct(v, 50)-hotpath.Pct(d, 50)), "added-p50-us")
+	b.ReportMetric(micros(hotpath.Pct(v, 99)-hotpath.Pct(d, 99)), "added-p99-us")
 }
 
 // BenchmarkMySQLResultStream reads streamRows rows of streamRowBytes
@@ -272,5 +263,5 @@ func BenchmarkMySQLConnect(b *testing.B) {
 		d = append(d, connectTime(b, db.Addr, false))
 		v = append(v, connectTime(b, gw, true))
 	}
-	b.ReportMetric(float64((pct(v, 99)-pct(d, 99)).Microseconds())/1000, "added-p99-ms")
+	b.ReportMetric(float64((hotpath.Pct(v, 99)-hotpath.Pct(d, 99)).Microseconds())/1000, "added-p99-ms")
 }

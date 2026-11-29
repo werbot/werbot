@@ -187,11 +187,18 @@ func (g *Guard) noteBroken() {
 }
 
 // logClasses fills the classes and tables of a querylog entry of the fast
-// path, which Check did not classify.
+// path, which Check did not classify: from Full when set, else from Text.
 func (g *Guard) logClasses(e *Entry) {
-	if e.Classes != nil || g.dialect == nil || e.Text == "" || (e.Kind != "query" && e.Kind != "execute" && e.Kind != "request") {
+	text := e.Full
+	if text == "" {
+		text = e.Text
+	}
+	if e.Classes != nil || g.dialect == nil || text == "" || !slices.Contains(loggedKinds, e.Kind) {
 		return
 	}
-	c := g.classify(e.Text, sha256.Sum256([]byte(e.Text)), e.DB)
+	c := g.classify(text, sha256.Sum256([]byte(text)), e.DB)
 	e.Classes, e.Tables = c.classes, c.tables
 }
+
+// loggedKinds are the querylog kinds the writer classifies.
+var loggedKinds = []string{"query", "execute", "request", "command"}

@@ -24,6 +24,7 @@ import (
 	postgresv1 "github.com/werbot/werbot/gen/werbot/connector/postgres/v1"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 )
 
 func TestConnectSCRAM(t *testing.T) {
@@ -235,7 +236,7 @@ func BenchmarkPostgresConnect(b *testing.B) {
 		d = append(d, connectTime(b, direct))
 		v = append(v, connectTime(b, p.connectURL(cfg.GetDatabase())))
 	}
-	added := pct(v, 99) - pct(d, 99)
+	added := hotpath.Pct(v, 99) - hotpath.Pct(d, 99)
 	b.ReportMetric(float64(added.Microseconds())/1000, "added-p99-ms")
 }
 

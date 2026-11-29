@@ -3,7 +3,6 @@ package pgconnector
 import (
 	"context"
 	"net"
-	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -12,19 +11,13 @@ import (
 
 	postgresv1 "github.com/werbot/werbot/gen/werbot/connector/postgres/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 )
 
 // directURL connects to the test database itself, with the resource credential.
 func directURL(cfg *postgresv1.Config, secret gateway.Secret) string {
 	return "postgres://" + cfg.GetUsername() + ":" + string(secret.Value) + "@" +
 		net.JoinHostPort(cfg.GetHost(), strconv.Itoa(int(cfg.GetPort()))) + "/" + cfg.GetDatabase() + "?sslmode=disable"
-}
-
-// pct is the q-th percentile of ds.
-func pct(ds []time.Duration, q int) time.Duration {
-	s := slices.Clone(ds)
-	slices.Sort(s)
-	return s[(len(s)*q)/100]
 }
 
 // BenchmarkPostgresPassthrough runs the same operation directly and through
@@ -104,7 +97,7 @@ func latency(b *testing.B, conns [2]*pgconn.PgConn, op func(*pgconn.PgConn) erro
 		d = append(d, timed(b, conns[0], op))
 		v = append(v, timed(b, conns[1], op))
 	}
-	p50, p99 := pct(v, 50)-pct(d, 50), pct(v, 99)-pct(d, 99)
+	p50, p99 := hotpath.Pct(v, 50)-hotpath.Pct(d, 50), hotpath.Pct(v, 99)-hotpath.Pct(d, 99)
 	b.ReportMetric(float64(p50.Microseconds())/1000, "added-p50-ms")
 	b.ReportMetric(float64(p99.Microseconds())/1000, "added-p99-ms")
 }
