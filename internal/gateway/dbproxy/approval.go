@@ -72,7 +72,7 @@ func (g *Guard) Approve(ctx context.Context, op Op, v Verdict, notify func(id, u
 func (g *Guard) approvalOf(op Op, v Verdict) (text string, st *statement, deny string) {
 	text = ApprovalText(op)
 	if len(text) > maxApprovalText || cutParams(op.Params) {
-		return "", nil, "query too long to approve (16384 bytes)"
+		return "", nil, TooLongToApprove
 	}
 	st, ok := g.approvable(op)
 	if !ok {

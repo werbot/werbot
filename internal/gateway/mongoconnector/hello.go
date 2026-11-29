@@ -5,6 +5,8 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/x/bsonx/bsoncore"
+
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
 // helloLimits are the fields of the database's hello the client's hello
@@ -51,5 +53,5 @@ var saslRefused = errorReply(18, "AuthenticationFailed",
 	"authentication is handled by werbot; remove credentials from the connection string")
 
 func hostUnreachable(resource string) bson.Raw {
-	return errorReply(6, "HostUnreachable", "werbot: connection to "+resource+" failed")
+	return errorReply(6, "HostUnreachable", dbproxy.ConnectionFailed(resource))
 }

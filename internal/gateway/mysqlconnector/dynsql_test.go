@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
 
@@ -38,11 +39,11 @@ func TestDynamicSQLRefreshesDatabase(t *testing.T) {
 	require.NoError(t, g.cli.Ping())
 	require.Equal(t, 3, count(g.db, "SELECT DATABASE()"), "other texts cost no round trip")
 
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g = serveGW(t, gwOpts{db: movedDB(), hooks: gateway.SessionHooks{PDP: pdp}})
 	_, err = g.cli.Execute("CALL p()") // opaque, without a database word
 	require.NoError(t, err)
 	_, err = g.cli.Execute("SELECT 1")
 	require.NoError(t, err)
-	require.Equal(t, "moved", pdp.last(t).DBName, "the querylog and Op.DB follow the database")
+	require.Equal(t, "moved", pdp.Last(t).DBName, "the querylog and Op.DB follow the database")
 }

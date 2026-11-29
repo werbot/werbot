@@ -110,7 +110,7 @@ func connect(ctx context.Context, pc *pgconn.Config) (*pgconn.HijackedConn, *pgc
 // names the resource, never its address or credential.
 func connectFailed(w io.Writer, s *gateway.Session, err error) error {
 	e := &pgproto3.ErrorResponse{Severity: "FATAL", SeverityUnlocalized: "FATAL", Code: "08006",
-		Message: "werbot: connection to " + s.Resource.Name + " failed"}
+		Message: dbproxy.ConnectionFailed(s.Resource.Name)}
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok {
 		e.Severity, e.SeverityUnlocalized, e.Code = pe.Severity, pe.SeverityUnlocalized, pe.Code
 		e.Message += ": " + s.Secret.Redact(pe.Message)

@@ -74,7 +74,7 @@ A client may pipeline. The replies come back in the order of the commands: the r
 
 In `MULTI` every command is checked. A command that is denied turns the `EXEC` into `DISCARD` and the client gets `-EXECABORT Transaction discarded because of previous errors.`; the denied command itself is answered at once. `SUBSCRIBE`, `PSUBSCRIBE`, `SSUBSCRIBE` and `MONITOR` switch the session to pass-through: the replies and push frames (RESP3) go to the client as they come.
 
-A denied command gets `-ERR werbot: query denied: <message>` (the rule's message, or `not allowed (<classes>)`) and the session goes on. Database errors that start with `werbot:` are shown as `-ERR database: …`, so a text with the prefix `werbot:` always comes from the gateway.
+A denied command gets `-ERR werbot: query denied: <message>` (the rule's message, or `not allowed (<classes>)`) and the session goes on. Database errors that start with `werbot:` are shown as `<CODE> database: …` (the error code of the database is kept, for example `-WRONGTYPE database: werbot: …`), so a text with the prefix `werbot:` always comes from the gateway.
 
 ## Approvals
 

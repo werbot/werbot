@@ -57,7 +57,7 @@ func (c *session) run(ctx context.Context, args [][]byte, sl slot) (sent bool, e
 	sl.e = c.entry(args, v, sl.start)
 	switch {
 	case !v.Allow:
-		return false, c.refuse(sl.e, deniedText(v))
+		return false, c.refuse(sl.e, dbproxy.DeniedText(v))
 	case v.ApprovalID != "" && c.h.Limits != nil:
 		return false, c.agentWrite(ctx, args, op, v, sl.e)
 	}

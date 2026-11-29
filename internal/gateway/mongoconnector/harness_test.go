@@ -18,6 +18,7 @@ import (
 	mongodbv1 "github.com/werbot/werbot/gen/werbot/connector/mongodb/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mongoconnector/mongotest"
 )
@@ -54,57 +55,9 @@ func configOf(t testing.TB, db *mongotest.DB) *mongodbv1.Config {
 	return &mongodbv1.Config{Host: host, Port: uint32(p), TlsMode: "disable", Username: "app", AgentUsername: "agent"} //nolint:gosec // a listener port
 }
 
-// memRecording keeps the querylog lines of a session.
-type memRecording struct {
-	mu      sync.Mutex
-	entries []dbproxy.Entry
-}
-
-func (*memRecording) Output([]byte)               {}
-func (*memRecording) Input([]byte)                {}
-func (*memRecording) Resize(int, int)             {}
-func (*memRecording) Marker(string)               {}
-func (*memRecording) Close(context.Context) error { return nil }
-
-func (m *memRecording) Event(v any) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.entries = append(m.entries, v.(dbproxy.Entry))
-	return nil
-}
-
-func (m *memRecording) all() []dbproxy.Entry {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Clone(m.entries)
-}
-
-// testPDP decides with rule (nil allows) and records every request.
-type testPDP struct {
-	mu   sync.Mutex
-	rule func(gateway.AccessRequest) gateway.Decision
-	reqs []gateway.AccessRequest
-}
-
-func (p *testPDP) Decide(r gateway.AccessRequest) gateway.Decision {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.reqs = append(p.reqs, r)
-	if p.rule == nil {
-		return gateway.Decision{Allow: true, Reasons: []string{"binding:b"}}
-	}
-	return p.rule(r)
-}
-
-func (*testPDP) Version() string { return "v1" }
-
-func (*testPDP) QueryProfile(gateway.AccessRequest) gateway.QueryProfile {
-	return gateway.QueryProfile{Rules: true, TextDependent: true}
-}
-
 // denyClasses denies every operation of one of classes and allows the rest.
-func denyClasses(classes ...string) *testPDP {
-	return &testPDP{rule: func(r gateway.AccessRequest) gateway.Decision {
+func denyClasses(classes ...string) *connectortest.PDP {
+	return &connectortest.PDP{TextDependent: true, Rule: func(r gateway.AccessRequest) gateway.Decision {
 		for _, c := range r.Classes {
 			if slices.Contains(classes, c) {
 				return gateway.Decision{Reasons: []string{"rule:r"}}
@@ -127,7 +80,7 @@ type gwOpts struct {
 // gw serves each connection to addr as one session of Connector.
 type gw struct {
 	addr string
-	rec  *memRecording
+	rec  *connectortest.MemRecording
 	errs chan error
 }
 
@@ -152,7 +105,7 @@ func listenGW(t *testing.T, o gwOpts) *gw {
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	g := &gw{addr: ln.Addr().String(), rec: &memRecording{}, errs: make(chan error, 64)}
+	g := &gw{addr: ln.Addr().String(), rec: &connectortest.MemRecording{}, errs: make(chan error, 64)}
 	res := gateway.Resource{ID: uuid.New(), Name: "docs", Type: "mongodb", Config: raw}
 	ctx, cancel := context.WithCancel(gateway.WithHooks(context.Background(), o.hooks))
 	var wg sync.WaitGroup
@@ -195,7 +148,7 @@ func (g *gw) serveErr(t *testing.T) error {
 }
 
 // entries are the querylog lines of the sessions that ended.
-func (g *gw) entries() []dbproxy.Entry { return g.rec.all() }
+func (g *gw) entries() []dbproxy.Entry { return g.rec.Entries() }
 
 // closeAndEntries closes nc, waits for its session and returns the querylog.
 func (g *gw) closeAndEntries(t *testing.T, nc net.Conn) []dbproxy.Entry {

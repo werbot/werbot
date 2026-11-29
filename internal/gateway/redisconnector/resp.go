@@ -7,22 +7,15 @@ import (
 	"bufio"
 	"errors"
 	"strconv"
+
+	connredis "github.com/werbot/werbot/internal/connector/redis"
 )
 
-// Reply bounds of copyReply.
-const (
-	maxDepth  = 128       // nested aggregates and attributes
-	maxLine   = 64 << 10  // a line with its type byte, without CRLF
-	maxBulk   = 512 << 20 // Redis proto-max-bulk-len default
-	maxMasked = 48 << 20  // a masked value of a session without a result limit
-)
+// maxMasked bounds a masked value of a session without a result limit;
+// connredis.MaxDepth, MaxLine and MaxBulk bound every reply.
+const maxMasked = 48 << 20
 
-var (
-	errStreamedRESP3 = errors.New("redis: streamed RESP3 types are not supported")
-	errReply         = errors.New("redis: malformed reply")
-	errDepth         = errors.New("redis: reply nesting exceeds 128")
-	errLine          = errors.New("redis: reply line exceeds 65536 bytes")
-)
+var errStreamedRESP3 = errors.New("redis: streamed RESP3 types are not supported")
 
 // replyLimit bounds and masks the replies of one session. max is the
 // agent's max_result_bytes (0: no limit) and used the bytes of the current
@@ -123,7 +116,7 @@ func (c *copier) value(depth int) (byte, error) {
 func (c *copier) elem(line []byte, depth int) error {
 	h := header{line: line, typ: line[0], kind: kinds[line[0]]}
 	if h.kind == 0 {
-		return errReply
+		return connredis.ErrReply
 	}
 	if h.kind != kindLine {
 		var err error
@@ -166,7 +159,7 @@ func (c *copier) replaces(h header, cost int64) bool {
 func (c *copier) replace(h header, depth int) error {
 	c.over = true
 	if h.typ == '>' && depth == 0 {
-		c.writeString(">1\r\n")
+		c.write(append(c.dst.AvailableBuffer(), ">1\r\n"...))
 	}
 	if h.typ != '|' {
 		c.placeholder(h.kind)
@@ -179,19 +172,19 @@ func (c *copier) replace(h header, depth int) error {
 
 // placeholder writes the limit's error the first time, then a null.
 func (c *copier) placeholder(k kind) {
+	b := c.dst.AvailableBuffer() // appended in place: no allocation
 	switch {
 	case !c.told:
 		c.told = true
-		c.writeString("-ERR werbot: result exceeds ")
-		c.writeString(strconv.FormatInt(c.lim.bound(), 10))
-		c.writeString(" bytes\r\n")
+		b = append(strconv.AppendInt(append(b, "-ERR werbot: result exceeds "...), c.lim.bound(), 10), " bytes\r\n"...)
 	case c.lim.resp3:
-		c.writeString("_\r\n")
+		b = append(b, "_\r\n"...)
 	case k >= kindArray:
-		c.writeString("*-1\r\n")
+		b = append(b, "*-1\r\n"...)
 	default:
-		c.writeString("$-1\r\n")
+		b = append(b, "$-1\r\n"...)
 	}
+	c.write(b)
 }
 
 func (c *copier) body(h header, depth int) error {
@@ -241,8 +234,8 @@ func (c *copier) bulk(h header) error {
 }
 
 func (c *copier) aggregate(h header, depth int) error {
-	if depth > maxDepth {
-		return errDepth
+	if depth > connredis.MaxDepth {
+		return connredis.ErrDepth
 	}
 	c.writeLine(h.line)
 	per := 1

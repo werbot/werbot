@@ -20,6 +20,7 @@ import (
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
@@ -73,7 +74,7 @@ func agentGW(t *testing.T, o agentOpts) (*gw, *approver, *writeCreds) {
 		if o.cfg != nil {
 			o.cfg(c)
 		}
-	}, hooks: gateway.SessionHooks{PDP: &testPDP{rule: o.rule, textDependent: true}, Approver: a,
+	}, hooks: gateway.SessionHooks{PDP: &connectortest.PDP{Rule: o.rule, TextDependent: true}, Approver: a,
 		WriteCredential: w.credential, Limits: &lim, Mask: o.mask}})
 	return g, a, w
 }
@@ -170,13 +171,13 @@ func TestAgentResetConnectionDenied(t *testing.T) {
 }
 
 func TestAgentHintTimeoutDenied(t *testing.T) {
-	pdp := &testPDP{rule: noWrites}
+	pdp := &connectortest.PDP{Rule: noWrites}
 	g := serveGW(t, gwOpts{cfg: func(c *mysqlv1.Config) { c.AgentUsername = "app" }, hooks: gateway.SessionHooks{PDP: pdp,
 		Limits: &gateway.AgentLimits{MaxRows: 10, MaxResultBytes: 1 << 20, MaxQueries: 10, StatementTimeout: time.Second}}})
 	const text = "SELECT /*+ MAX_EXECUTION_TIME(0) */ 1"
 	_, err := g.cli.Execute(text)
 	require.Equal(t, deniedErr("werbot: query denied: no writes"), unwrapMy(t, err))
-	require.Contains(t, pdp.last(t).Classes, "privilege", "a hint that lifts the timeout is privilege")
+	require.Contains(t, pdp.Last(t).Classes, "privilege", "a hint that lifts the timeout is privilege")
 	require.False(t, sent(g.db, text))
 }
 

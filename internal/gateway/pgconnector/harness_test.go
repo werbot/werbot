@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,6 +21,7 @@ import (
 	postgresv1 "github.com/werbot/werbot/gen/werbot/connector/postgres/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
@@ -51,36 +51,11 @@ func realPG(t testing.TB) (*postgresv1.Config, gateway.Secret) {
 	return cfg, passwordSecret(pc.Password)
 }
 
-// memRecording keeps the querylog lines of a session.
-type memRecording struct {
-	mu     sync.Mutex
-	events []any
-}
-
-func (*memRecording) Output([]byte)               {}
-func (*memRecording) Input([]byte)                {}
-func (*memRecording) Resize(int, int)             {}
-func (*memRecording) Marker(string)               {}
-func (*memRecording) Close(context.Context) error { return nil }
-
-func (m *memRecording) Event(v any) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.events = append(m.events, v)
-	return nil
-}
-
-func (m *memRecording) len() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.events)
-}
-
 // proxy serves postgres sessions of one resource the way the pipeline does:
 // PreSession on the peeked stream, then Serve on the replayed one.
 type proxy struct {
 	addr      string
-	rec       *memRecording
+	rec       *connectortest.MemRecording
 	recording gateway.RecordingSink // what Serve records to; rec unless a test sets it
 	dials     atomic.Int32
 	serves    atomic.Int32
@@ -94,7 +69,7 @@ func serveProxy(ctx context.Context, t testing.TB, res gateway.Resource, secret 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = ln.Close() })
-	p := &proxy{addr: ln.Addr().String(), rec: &memRecording{}, errs: make(chan error, 64)}
+	p := &proxy{addr: ln.Addr().String(), rec: &connectortest.MemRecording{}, errs: make(chan error, 64)}
 	p.recording = p.rec
 	for _, o := range opts {
 		o(p)

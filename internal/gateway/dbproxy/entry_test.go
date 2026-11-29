@@ -61,3 +61,26 @@ func TestLogParamsTruncate(t *testing.T) {
 	assert.Equal(t, []string{p1, "…[truncated]"}, dbproxy.LogParams([]string{p1, p2}))
 	assert.Equal(t, []string{"…[truncated]"}, dbproxy.LogParams([]string{p1 + p2}))
 }
+
+// TestJournalEntry: a command or request line keeps a text up to 4096
+// bytes as it is; a longer one is cut with "…", and kept whole in Full
+// only up to sqlclass.MaxText.
+func TestJournalEntry(t *testing.T) {
+	v := dbproxy.Verdict{Classes: []string{"read"}, Tables: []string{"t"}, PolicyIDs: []string{"p"}}
+	e := dbproxy.JournalEntry("command", dbproxy.Op{Text: "short", DB: "app"}, v, time.Second)
+	assert.Equal(t, dbproxy.Entry{T: time.Second, Kind: "command", Text: "short", DB: "app", Classes: v.Classes,
+		Tables: v.Tables, Decision: "allow", PolicyIDs: v.PolicyIDs}, e)
+
+	long := strings.Repeat("é", 3000) // 6000 bytes: the cut keeps whole runes
+	e = dbproxy.JournalEntry("request", dbproxy.Op{Text: long}, dbproxy.Verdict{}, 0)
+	assert.True(t, utf8.ValidString(e.Text))
+	assert.Len(t, e.Text, 4096+len("…"))
+	assert.Equal(t, long, e.Full)
+	e = dbproxy.JournalEntry("request", dbproxy.Op{Text: long}, v, 0)
+	assert.Empty(t, e.Full, "classes known: the whole text is not kept")
+
+	huge := strings.Repeat("x", 1<<20+1)
+	e = dbproxy.JournalEntry("request", dbproxy.Op{Text: huge}, dbproxy.Verdict{}, 0)
+	assert.Len(t, e.Text, 4096+len("…"))
+	assert.Empty(t, e.Full, "a text past sqlclass.MaxText is not kept")
+}

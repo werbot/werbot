@@ -126,15 +126,6 @@ func (c *session) errReply(e dbproxy.Entry, code uint16, state, msg string) erro
 	return c.cw.Flush()
 }
 
-// deniedText is the client's text of an operation the Guard denied; a
-// pending approval's retry message goes as it is (Ruling C6).
-func deniedText(v dbproxy.Verdict) string {
-	if v.ApprovalID != "" {
-		return v.Message
-	}
-	return "werbot: query denied: " + v.Message
-}
-
 // errText is an ERR as the querylog shows it.
 func errText(code uint16, state, msg string) string {
 	return strconv.Itoa(int(code)) + " (" + state + "): " + msg
@@ -199,7 +190,7 @@ func (c *session) run(ctx context.Context, kind string, op dbproxy.Op, p []byte,
 	}
 	e := c.entry(kind, op, v, start)
 	if !v.Allow {
-		return v, c.refuse(e, deniedText(v))
+		return v, c.refuse(e, dbproxy.DeniedText(v))
 	}
 	if v.ApprovalID != "" && c.h.Limits != nil {
 		return v, c.agentWrite(ctx, p, op, v, e, start)

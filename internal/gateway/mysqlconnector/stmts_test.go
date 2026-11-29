@@ -11,17 +11,18 @@ import (
 
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
 
 const prepared = "SELECT * FROM t WHERE id = ?"
 
 func TestPreparedStatement(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{db: mysqltest.Options{Rows: 1, RowWidth: 2}, hooks: gateway.SessionHooks{PDP: pdp}})
 	st, err := g.cli.Prepare(prepared)
 	require.NoError(t, err)
-	require.Equal(t, prepared, pdp.last(t).Command)
+	require.Equal(t, prepared, pdp.Last(t).Command)
 	require.NoError(t, g.cli.UseDB("app2"))
 	for i := 1; i <= 3; i++ {
 		r, err := st.Execute(i)

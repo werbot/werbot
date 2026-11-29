@@ -10,13 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 )
 
 // toggled is a session whose PDP denies every operation while deny is set.
 func toggled(t *testing.T) (*gw, *atomic.Bool) {
 	t.Helper()
 	deny := &atomic.Bool{}
-	pdp := &testPDP{textDependent: true, rule: func(gateway.AccessRequest) gateway.Decision {
+	pdp := &connectortest.PDP{TextDependent: true, Rule: func(gateway.AccessRequest) gateway.Decision {
 		return gateway.Decision{Allow: !deny.Load(), Message: "off"}
 	}}
 	return serveGW(t, gwOpts{hooks: gateway.SessionHooks{PDP: pdp}}), deny

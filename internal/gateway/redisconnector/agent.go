@@ -6,12 +6,10 @@ import (
 	"log/slog"
 	"time"
 
+	connredis "github.com/werbot/werbot/internal/connector/redis"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
-
-// notApproved refuses an approved write whose credential is not released.
-const notApproved = "werbot: query denied: write not approved"
 
 // agentWrite runs the approved command args of an agent (op its operation)
 // as an approved write (Rulings G2, O2): once every reply due before it is
@@ -22,11 +20,11 @@ const notApproved = "werbot: query denied: write not approved"
 // connection never sees the write.
 func (c *session) agentWrite(ctx context.Context, args [][]byte, op dbproxy.Op, v dbproxy.Verdict, e dbproxy.Entry) error {
 	if c.h.WriteCredential == nil {
-		return c.refuse(e, notApproved)
+		return c.refuse(e, dbproxy.NotApproved)
 	}
 	secret, err := c.h.WriteCredential(ctx, v.ApprovalID, sha256.Sum256([]byte(dbproxy.ApprovalText(op))))
 	if err != nil {
-		return c.refuse(e, notApproved)
+		return c.refuse(e, dbproxy.NotApproved)
 	}
 	if _, err := c.settle(); err != nil {
 		return err
@@ -36,7 +34,7 @@ func (c *session) agentWrite(ctx context.Context, args [][]byte, op dbproxy.Op, 
 	if err != nil {
 		slog.Warn("redis: approved write: connection failed", "resource", c.s.Resource.Name,
 			"error", secret.Redact(c.s.Secret.Redact(err.Error())))
-		e.Error = connectFailed(c.s)
+		e.Error = dbproxy.ConnectionFailed(c.s.Resource.Name)
 		c.g.Log(e)
 		return c.reply(errorReply(e.Error))
 	}
@@ -52,7 +50,7 @@ func (c *session) agentWrite(ctx context.Context, args [][]byte, op dbproxy.Op, 
 // a limit of its own with the session's bounds; errText is the database's
 // error, without the credentials.
 func (c *session) sideReply(side *dbConn, args [][]byte, secret gateway.Secret) (n int64, errText string, err error) {
-	if err := side.send(appendCommand(nil, args)); err != nil {
+	if err := side.send(connredis.AppendCommand(nil, args)); err != nil {
 		return 0, "", err
 	}
 	b, err := side.r.Peek(1)

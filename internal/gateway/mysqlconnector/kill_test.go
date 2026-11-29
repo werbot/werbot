@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
 
@@ -149,7 +150,7 @@ func TestKillQueryEndedThread(t *testing.T) {
 
 func TestKillCancelLoggedOnlyWhenAllowed(t *testing.T) {
 	p := newKillPair(t)
-	b := serveGW(t, gwOpts{on: p.a.db, user: p.u, resource: p.r, hooks: gateway.SessionHooks{PDP: &testPDP{rule: denyKill}}})
+	b := serveGW(t, gwOpts{on: p.a.db, user: p.u, resource: p.r, hooks: gateway.SessionHooks{PDP: &connectortest.PDP{Rule: denyKill}}})
 	_, err := b.cli.Execute("KILL QUERY " + p.gwID)
 	require.Equal(t, deniedErr("werbot: query denied: no"), unwrapMy(t, err))
 	for _, e := range p.a.entries(t) {

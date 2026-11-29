@@ -47,7 +47,9 @@ func (Connector) DialsTarget() {}
 
 // Serve answers the HTTP requests of the session's stream until the client
 // closes it: each one is checked, then proxied to the database with the
-// session's credential. A cancel of ctx is not an error.
+// session's credential. A session that cannot start answers the first
+// request with the gateway's 502, then ends. A cancel of ctx is not an
+// error.
 func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	if s.Stream == nil {
 		return errors.New("elasticsearch: remote forwards are not supported")
@@ -56,18 +58,35 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	h := gateway.HooksFrom(ctx)
 	c, err := newSession(s, h)
 	if err != nil {
+		_ = serve(ctx, s.Stream, unstarted(s.Resource.Name), errorLog())
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	defer c.tr.CloseIdleConnections()
 	c.g = dbproxy.NewGuard(s, h, dbproxy.GuardConfig{Type: connes.TypeName, Dialect: dbproxy.SQLDialect(connes.Dialect),
 		Options: sqlclass.Options{SecretTables: c.cfg.GetSecretTables()}, Metrics: s.Metrics})
 	defer c.g.Close()
-	err = c.serve(ctx)
+	err = serve(ctx, s.Stream, c, c.errLog)
 	if ctx.Err() != nil {
 		return nil
 	}
 	return err
 }
+
+// unstarted answers the first request of a session that could not start
+// with the gateway's 502 naming the resource, as Redis and MongoDB answer
+// theirs, and closes the connection.
+func unstarted(resource string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Connection", "close")
+		unreachable(w, resource)
+	})
+}
+
+// errorLog is the log of a session's HTTP server and proxy, to slog.
+func errorLog() *log.Logger { return slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug) }
 
 // session is one served stream.
 type session struct {
@@ -89,7 +108,7 @@ func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &session{s: s, cfg: cfg, h: h, t0: time.Now(), errLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug)}
+	c := &session{s: s, cfg: cfg, h: h, t0: time.Now(), errLog: errorLog()}
 	if c.auth, err = c.login(); err != nil {
 		return nil, err
 	}

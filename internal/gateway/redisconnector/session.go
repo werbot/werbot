@@ -13,6 +13,7 @@ import (
 	"time"
 
 	redisv1 "github.com/werbot/werbot/gen/werbot/connector/redis/v1"
+	connredis "github.com/werbot/werbot/internal/connector/redis"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
@@ -165,7 +166,7 @@ func (c *session) settle() ([]byte, error) {
 // send writes args to the database as their canonical RESP (Ruling G4) and
 // queues sl for the reply; once frames pass through, it logs sl's line.
 func (c *session) send(args [][]byte, sl slot) error {
-	c.out = appendCommand(c.out[:0], args)
+	c.out = connredis.AppendCommand(c.out[:0], args)
 	_, err := c.db.w.Write(c.out)
 	if cap(c.out) > keepBuf {
 		c.out = nil

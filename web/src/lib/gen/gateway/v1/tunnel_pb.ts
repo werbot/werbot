@@ -957,7 +957,7 @@ export type GetProbeCredentialRequest = Message<"gateway.v1.GetProbeCredentialRe
   resourceId: string;
 
   /**
-   * only agent_readonly is served
+   * agent_readonly, and primary for the types with ReadonlyPrimary
    *
    * @generated from field: string slot = 2;
    */

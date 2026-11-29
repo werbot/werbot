@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	connredis "github.com/werbot/werbot/internal/connector/redis"
 )
 
 // copyString copies one reply of src through copyReply and returns what
@@ -85,24 +87,24 @@ func TestCopyReplyStreamedRejected(t *testing.T) {
 
 func TestCopyReplyDepthLimit(t *testing.T) {
 	nested := func(d int) string { return strings.Repeat("*1\r\n", d) + ":1\r\n" }
-	passThrough(t, nested(maxDepth), false)
-	_, _, _, err := copyString(nested(maxDepth+1), nil)
-	assert.ErrorIs(t, err, errDepth)
-	_, _, _, err = copyString(strings.Repeat("%1\r\n", maxDepth+1)+":1\r\n:1\r\n", nil)
-	assert.ErrorIs(t, err, errDepth, "maps nest as arrays do")
-	_, _, _, err = copyString(strings.Repeat("|1\r\n", maxDepth+1)+":1\r\n:1\r\n", nil)
-	assert.ErrorIs(t, err, errDepth, "and so do attributes")
+	passThrough(t, nested(connredis.MaxDepth), false)
+	_, _, _, err := copyString(nested(connredis.MaxDepth+1), nil)
+	assert.ErrorIs(t, err, connredis.ErrDepth)
+	_, _, _, err = copyString(strings.Repeat("%1\r\n", connredis.MaxDepth+1)+":1\r\n:1\r\n", nil)
+	assert.ErrorIs(t, err, connredis.ErrDepth, "maps nest as arrays do")
+	_, _, _, err = copyString(strings.Repeat("|1\r\n", connredis.MaxDepth+1)+":1\r\n:1\r\n", nil)
+	assert.ErrorIs(t, err, connredis.ErrDepth, "and so do attributes")
 }
 
 func TestCopyReplyLineLimit(t *testing.T) {
-	long := "+" + strings.Repeat("a", maxLine-1)
+	long := "+" + strings.Repeat("a", connredis.MaxLine-1)
 	passThrough(t, long+"\r\n", false)
 	_, _, _, err := copyString(long+"a", nil)
-	assert.ErrorIs(t, err, errLine, "a line of 64 KiB + 1 without CRLF")
+	assert.ErrorIs(t, err, connredis.ErrLine, "a line of 64 KiB + 1 without CRLF")
 	_, _, _, err = copyString(long+"a\r\n", nil)
-	assert.ErrorIs(t, err, errLine)
+	assert.ErrorIs(t, err, connredis.ErrLine)
 	_, _, _, err = copyString("!70000\r\n"+strings.Repeat("e", 70000)+"\r\n", nil)
-	assert.ErrorIs(t, err, errLine, "a blob error is read whole: it is bounded as a line")
+	assert.ErrorIs(t, err, connredis.ErrLine, "a blob error is read whole: it is bounded as a line")
 }
 
 func TestCopyReplyMalformed(t *testing.T) {

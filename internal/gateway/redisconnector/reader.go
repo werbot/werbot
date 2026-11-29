@@ -84,7 +84,7 @@ func (rd *reader) array() ([][]byte, error) {
 	rd.data, rd.ends = rd.data[:0], rd.ends[:0]
 	for range n {
 		if err := rd.bulk(); err != nil {
-			return nil, unexpected(err)
+			return nil, connredis.Unexpected(err)
 		}
 	}
 	return rd.split(), nil
@@ -143,7 +143,7 @@ func (rd *reader) header(what string) ([]byte, error) {
 	case errors.Is(err, bufio.ErrBufferFull):
 		return nil, protocolError(what)
 	case err != nil:
-		return nil, unexpected(err)
+		return nil, connredis.Unexpected(err)
 	}
 	body, ok := bytes.CutSuffix(line, crlf)
 	if !ok || len(body) == 0 {
@@ -171,7 +171,7 @@ func (rd *reader) inline() ([][]byte, error) {
 	case errors.Is(err, bufio.ErrBufferFull):
 		return nil, protocolError("too big inline request")
 	case err != nil:
-		return nil, unexpected(err)
+		return nil, connredis.Unexpected(err)
 	}
 	line = bytes.TrimSuffix(line[:len(line)-1], []byte{'\r'})
 	args, err := connredis.SplitArgs(string(line))

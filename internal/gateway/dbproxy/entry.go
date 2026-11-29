@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 // Truncated ends a cut text and replaces the parameters past the bound.
@@ -60,6 +61,29 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 		l.SQL = e.Text
 	}
 	return json.Marshal(l)
+}
+
+// maxJournalText bounds the text of a command or request querylog line
+// (Ruling C20); journalCut ends a cut one.
+const (
+	maxJournalText = 4096
+	journalCut     = "…"
+)
+
+// JournalEntry is the querylog line of op of kind as v decided it, t after
+// the session start: the text cut to 4096 bytes with "…", and on the fast
+// path (no classes yet) a cut text up to sqlclass.MaxText kept whole in Full
+// for its classes.
+func JournalEntry(kind string, op Op, v Verdict, t time.Duration) Entry {
+	e := Entry{T: t, Kind: kind, Text: op.Text, DB: op.DB, Classes: v.Classes, Tables: v.Tables,
+		Decision: "allow", PolicyIDs: v.PolicyIDs}
+	if len(op.Text) > maxJournalText {
+		e.Text = gateway.TruncateUTF8(op.Text, maxJournalText) + journalCut
+		if v.Classes == nil && len(op.Text) <= sqlclass.MaxText {
+			e.Full = op.Text
+		}
+	}
+	return e
 }
 
 // LogText is s cut to MaxLogText bytes on a UTF-8 boundary plus "…[truncated]"

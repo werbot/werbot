@@ -79,7 +79,7 @@ func (c *session) prepare(ctx context.Context, p []byte) error {
 	e := c.entry("parse", op, v, start)
 	if !v.Allow {
 		c.g.Forget("")
-		return c.refuse(e, deniedText(v))
+		return c.refuse(e, dbproxy.DeniedText(v))
 	}
 	info, err := c.forward(p, respPrepare, false)
 	if err == nil && info.ErrCode == 0 {

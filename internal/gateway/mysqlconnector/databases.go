@@ -39,7 +39,7 @@ func (c *session) use(ctx context.Context, db string) (dbproxy.Op, dbproxy.Verdi
 	if err != nil || v.Allow {
 		return op, v, "", err
 	}
-	return op, v, deniedText(v), nil
+	return op, v, dbproxy.DeniedText(v), nil
 }
 
 // handshakeDB decides the database the client's login names (or the

@@ -98,11 +98,7 @@ func TestESThroughPipeline(t *testing.T) {
 // SSH connection of its own.
 func (s *stack) esClient(t *testing.T, target string) *http.Client {
 	t.Helper()
-	resource, _, err := net.SplitHostPort(target)
-	require.NoError(t, err)
-	c, _, err := s.dial(s.gwSSH, "alice+"+resource, s.key)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = c.Close() })
+	c := s.resourceSSH(t, target)
 	return &http.Client{Transport: &http.Transport{
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return c.Dial("tcp", target) },
 	}}

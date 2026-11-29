@@ -2,7 +2,7 @@ package esconnector
 
 import (
 	"bytes"
-	"encoding/json"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -12,19 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/werbot/werbot/internal/gateway"
+	connes "github.com/werbot/werbot/internal/connector/elasticsearch"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 // maxBody is the longest request body the gateway reads (and buffers).
 const maxBody = 48 << 20
-
-// maxLogText bounds the text of a querylog line; maxLogSuffix ends a cut one.
-const (
-	maxLogText   = 4096
-	maxLogSuffix = "…"
-)
 
 // clientHeaders are the request headers the database never gets: those a
 // client logs in or changes user with (the database gets only the
@@ -34,13 +28,9 @@ const (
 var clientHeaders = []string{"Authorization", "Proxy-Authorization", "Es-Security-Runas-User", "Es-Secondary-Authorization",
 	"Idempotency-Key", "X-Idempotency-Key"}
 
-// werbotHeader marks the gateway's own answers (Ruling G9).
-const werbotHeader = "X-Werbot-Response"
-
 const (
 	msgUpgrade  = "werbot: protocol upgrade is not allowed"
 	msgTooLarge = "werbot: request body exceeds 50331648 bytes"
-	notApproved = "werbot: query denied: write not approved"
 )
 
 // opaqueClasses are the querylog classes of a request the classifier is
@@ -50,29 +40,27 @@ var opaqueClasses = []string{"opaque"}
 // ServeHTTP checks one request and proxies it once allowed: a browser
 // request, an upgrade or CONNECT, or a body past maxBody are refused before anything
 // else; the Guard then decides the request's operation (an approval in
-// retry mode). The querylog gets every decided request.
+// retry mode). The querylog gets every request.
 func (c *session) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if refused(w, r) {
+	if status, msg := refusal(r); msg != "" {
+		c.reject(w, status, msg)
 		return
 	}
-	body, ok := readBody(w, r)
+	body, ok := c.readBody(w, r)
 	if !ok {
 		return
 	}
 	start := time.Now()
-	op := operation(r, body)
-	v, _ := c.g.Check(r.Context(), op) // never an error
-	if !v.Allow && len(v.Obligations) > 0 {
-		v = c.g.RetryApproval(r.Context(), op, v)
-	}
+	op, sealed := operation(r, body)
+	v := c.decide(r.Context(), op, sealed)
 	x := &exchange{c: c, e: c.entry(op, v, start), start: start}
 	switch {
 	case !v.Allow:
-		x.refuse(w, deniedText(v))
+		x.refuse(w, dbproxy.DeniedText(v))
 	case v.ApprovalID != "" && c.h.Limits != nil:
 		auth, ok := c.writeAuth(r.Context(), op, v)
 		if !ok {
-			x.refuse(w, notApproved)
+			x.refuse(w, dbproxy.NotApproved)
 			return
 		}
 		x.proxy(w, r, body, auth)
@@ -81,61 +69,63 @@ func (c *session) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// refused answers a browser request or a foreign Host (403), an upgrade or
-// CONNECT (400): no database operation.
-func refused(w http.ResponseWriter, r *http.Request) bool {
+// decide is the Guard's verdict on op, an approval in retry mode. No
+// approval covers a sealed op (opaque or masked whole): its text is not the
+// request (MongoDB and Redis parity).
+func (c *session) decide(ctx context.Context, op dbproxy.Op, sealed bool) dbproxy.Verdict {
+	v, _ := c.g.Check(ctx, op) // never an error
+	switch {
+	case v.Allow || len(v.Obligations) == 0:
+		return v
+	case sealed:
+		return dbproxy.Refused(v, dbproxy.NotAllowed(v.Classes))
+	}
+	return c.g.RetryApproval(ctx, op, v)
+}
+
+// refusal is the status and text of a request refused before the Guard: a
+// browser request or a foreign Host (403), an upgrade or CONNECT (400); ""
+// for none.
+func refusal(r *http.Request) (int, string) {
 	if err := dbproxy.CheckLocalHTTP(r); err != nil {
-		answer(w, http.StatusForbidden, denyJSON(http.StatusForbidden, err.Error()))
-		return true
+		return http.StatusForbidden, err.Error()
 	}
 	if _, ok := r.Header["Upgrade"]; ok || r.Method == http.MethodConnect {
-		answer(w, http.StatusBadRequest, denyJSON(http.StatusBadRequest, msgUpgrade))
-		return true
+		return http.StatusBadRequest, msgUpgrade
 	}
-	return false
+	return 0, ""
+}
+
+// reject answers a request refused before the Guard with status and msg
+// and logs it denied: no database operation, no text.
+func (c *session) reject(w http.ResponseWriter, status int, msg string) {
+	deny(w, status, msg)
+	c.g.Log(dbproxy.Entry{T: time.Since(c.t0), Kind: "request", Decision: "deny", Error: dbproxy.LogText(msg)})
 }
 
 // readBody reads the whole body of r, up to maxBody; past it the client
 // gets 413. A failed read answers nothing: the connection is gone.
-func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+func (c *session) readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	if r.ContentLength > maxBody {
-		answer(w, http.StatusRequestEntityTooLarge, denyJSON(http.StatusRequestEntityTooLarge, msgTooLarge))
+		c.reject(w, http.StatusRequestEntityTooLarge, msgTooLarge)
 		return nil, false
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if _, over := errors.AsType[*http.MaxBytesError](err); over {
-		answer(w, http.StatusRequestEntityTooLarge, denyJSON(http.StatusRequestEntityTooLarge, msgTooLarge))
+		c.reject(w, http.StatusRequestEntityTooLarge, msgTooLarge)
 	}
 	return body, err == nil
 }
 
 // entry is the querylog line of op as v decided it, started at start. On
-// the fast path (no classes) Full is the text the writer classifies, but
-// for an opaque op or a text past sqlclass.MaxText (the buffer would pin
-// it), which is [opaque].
+// the fast path (no classes) an opaque op or a text past sqlclass.MaxText
+// (the buffer would pin it) is [opaque].
 func (c *session) entry(op dbproxy.Op, v dbproxy.Verdict, start time.Time) dbproxy.Entry {
-	e := dbproxy.Entry{T: start.Sub(c.t0), Kind: "request", Text: op.Text, Classes: v.Classes, Tables: v.Tables,
-		Decision: "allow", PolicyIDs: v.PolicyIDs}
-	if len(e.Text) > maxLogText {
-		e.Text = gateway.TruncateUTF8(e.Text, maxLogText) + maxLogSuffix
-	}
-	switch {
-	case e.Classes != nil:
-	case op.Opaque || len(op.Text) > sqlclass.MaxText:
-		e.Classes = opaqueClasses
-	default:
-		e.Full = op.Text
+	e := dbproxy.JournalEntry("request", op, v, start.Sub(c.t0))
+	if e.Classes == nil && (op.Opaque || len(op.Text) > sqlclass.MaxText) {
+		e.Classes, e.Full = opaqueClasses, ""
 	}
 	return e
-}
-
-// deniedText is the client's text of a request the Guard denied; a pending
-// approval's retry message goes as it is (Ruling C7).
-func deniedText(v dbproxy.Verdict) string {
-	if v.ApprovalID != "" {
-		return v.Message
-	}
-	return "werbot: query denied: " + v.Message
 }
 
 // exchange is one allowed or refused request: its querylog line, written
@@ -154,7 +144,7 @@ type exchange struct {
 func (x *exchange) refuse(w http.ResponseWriter, reason string) {
 	x.e.Decision = "deny"
 	x.status = http.StatusForbidden
-	answer(w, http.StatusForbidden, denyJSON(http.StatusForbidden, reason))
+	deny(w, http.StatusForbidden, reason)
 	x.log(0, "")
 }
 
@@ -166,8 +156,23 @@ func (x *exchange) proxy(w http.ResponseWriter, r *http.Request, body []byte, au
 	x.body, x.auth = body, auth
 	x.c.cur = x
 	defer func() { x.c.cur = nil }() // also when the proxy aborts a cut reply (http.ErrAbortHandler)
-	x.c.rp.ServeHTTP(w, r)
+	x.c.rp.ServeHTTP(unmarked1xx{w}, r)
 }
+
+// unmarked1xx is the client's ResponseWriter of a proxied request: an
+// informational (1xx) reply of the database, whose headers the proxy copies
+// before ModifyResponse runs, loses the gateway's mark (Ruling G9).
+type unmarked1xx struct{ http.ResponseWriter }
+
+func (w unmarked1xx) WriteHeader(code int) {
+	if code < http.StatusOK {
+		w.Header().Del(connes.MarkHeader)
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap is the client's ResponseWriter, for http.ResponseController.
+func (w unmarked1xx) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // newProxy is the ReverseProxy of c: its hooks act on the current exchange.
 func (c *session) newProxy() *httputil.ReverseProxy {
@@ -221,18 +226,15 @@ func (c *session) rewrite(pr *httputil.ProxyRequest, body []byte, auth string) {
 func (x *exchange) failed(w http.ResponseWriter, r *http.Request, err error) {
 	if le, ok := errors.AsType[limitError](err); ok {
 		x.status = http.StatusForbidden
-		answer(w, http.StatusForbidden, denyJSON(http.StatusForbidden, le.Error()))
+		deny(w, http.StatusForbidden, le.Error())
 		x.log(0, le.Error())
 		return
 	}
 	if r.Context().Err() == nil {
 		slog.Warn("elasticsearch: request failed", "resource", x.c.s.Resource.Name, "error", x.c.s.Secret.Redact(err.Error()))
 	}
-	msg := "werbot: connection to " + x.c.s.Resource.Name + " failed"
 	x.status = http.StatusBadGateway
-	b, _ := json.Marshal(errorBody{Error: errorDetail{Type: "werbot_exception", Reason: msg}, Status: http.StatusBadGateway})
-	answer(w, http.StatusBadGateway, b)
-	x.log(0, msg)
+	x.log(0, unreachable(w, x.c.s.Resource.Name))
 }
 
 // log writes the request's querylog line once: its reply's size and the
@@ -250,40 +252,4 @@ func (x *exchange) log(n int64, errText string) {
 		x.e.Error = "http " + strconv.Itoa(x.status)
 	}
 	x.c.g.Log(x.e)
-}
-
-// errorBody is the JSON of an Elasticsearch error.
-type errorBody struct {
-	Error  errorDetail `json:"error"`
-	Status int         `json:"status"`
-}
-
-type errorDetail struct {
-	RootCause []errorCause `json:"root_cause,omitempty"`
-	Type      string       `json:"type"`
-	Reason    string       `json:"reason"`
-}
-
-type errorCause struct {
-	Type   string `json:"type"`
-	Reason string `json:"reason"`
-}
-
-// denyJSON is the body of a refusal as Elasticsearch writes a
-// security_exception.
-func denyJSON(status int, reason string) []byte {
-	cause := errorCause{Type: "security_exception", Reason: reason}
-	b, _ := json.Marshal(errorBody{Error: errorDetail{RootCause: []errorCause{cause}, Type: cause.Type, Reason: reason}, Status: status})
-	return b
-}
-
-// answer writes one of the gateway's own answers: JSON, marked as
-// Elasticsearch's for clients that check, and as the gateway's (Rulings G9, G16).
-func answer(w http.ResponseWriter, status int, body []byte) {
-	h := w.Header()
-	h.Set("Content-Type", "application/json")
-	h.Set("X-Elastic-Product", "Elasticsearch")
-	h.Set(werbotHeader, "1")
-	w.WriteHeader(status)
-	_, _ = w.Write(body) //nolint:gosec // the gateway's JSON answer, served as application/json
 }

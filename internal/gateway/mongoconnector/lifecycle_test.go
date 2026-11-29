@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/mongoconnector/mongotest"
 )
 
@@ -52,14 +53,14 @@ func TestConnectorLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	base := runtime.NumGoroutine()
 	srv, cli := net.Pipe()
-	rec := &memRecording{}
+	rec := &connectortest.MemRecording{}
 	s := &gateway.Session{Resource: gateway.Resource{Name: "docs", Type: "mongodb", Config: raw}, Secret: passwordSecret(marker),
 		Dial: tcpDial, Stream: srv, Recording: rec}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- Connector{}.Serve(ctx, s) }()
 	okReply(t, run(t, cli, 1, bson.D{{Key: "ping", Value: 1}, {Key: "$db", Value: "app"}}))
-	require.Eventually(t, func() bool { return len(rec.all()) == 1 }, 2*time.Second, 10*time.Millisecond, "Recording.Event gets the command line")
+	require.Eventually(t, func() bool { return len(rec.Entries()) == 1 }, 2*time.Second, 10*time.Millisecond, "Recording.Event gets the command line")
 
 	t0 := time.Now()
 	cancel()

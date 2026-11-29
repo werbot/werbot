@@ -12,6 +12,7 @@ import (
 
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
@@ -31,16 +32,16 @@ func count(db *mysqltest.DB, q string) int {
 }
 
 func TestInitDBUpdatesDBName(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{cfg: allowing("app*"), hooks: gateway.SessionHooks{PDP: pdp}})
 	require.NoError(t, g.cli.UseDB("app2"))
-	use := pdp.last(t)
+	use := pdp.Last(t)
 	require.Equal(t, "USE `app2`", use.Command)
 	require.Equal(t, "app", use.DBName)
 	require.Equal(t, []string{"read"}, use.Classes, "a database change is a read (Ruling C7)")
 	_, err := g.cli.Execute("SELECT 1")
 	require.NoError(t, err)
-	require.Equal(t, "app2", pdp.last(t).DBName)
+	require.Equal(t, "app2", pdp.Last(t).DBName)
 	require.True(t, sent(g.db, "INIT_DB app2"))
 	require.True(t, sent(g.db, "SELECT DATABASE()"))
 
@@ -49,7 +50,7 @@ func TestInitDBUpdatesDBName(t *testing.T) {
 	require.False(t, sent(g.db, "INIT_DB prod"), "refused before the database")
 	_, err = g.cli.Execute("SELECT 2")
 	require.NoError(t, err)
-	require.Equal(t, "app2", pdp.last(t).DBName, "the database is unchanged")
+	require.Equal(t, "app2", pdp.Last(t).DBName, "the database is unchanged")
 
 	e := g.entries(t)
 	require.Equal(t, "allow", entryOf(t, e, "command", "USE `app2`").Decision)
@@ -58,30 +59,30 @@ func TestInitDBUpdatesDBName(t *testing.T) {
 }
 
 func TestInitDBRefreshesDatabase(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{db: mysqltest.Options{Results: map[string]*mysql.Result{"SELECT DATABASE()": mysqltest.Column("DATABASE()", "canon")}},
 		hooks: gateway.SessionHooks{PDP: pdp}})
 	require.NoError(t, g.cli.UseDB("Canon"))
 	_, err := g.cli.Execute("SELECT 1")
 	require.NoError(t, err)
-	require.Equal(t, "canon", pdp.last(t).DBName, "the database's name, not the client's spelling (Ruling G21)")
+	require.Equal(t, "canon", pdp.Last(t).DBName, "the database's name, not the client's spelling (Ruling G21)")
 }
 
 func TestInitDBNameEscaped(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{hooks: gateway.SessionHooks{PDP: pdp}})
 	require.NoError(t, g.cli.UseDB("a`b"))
-	require.Equal(t, "USE `a``b`", pdp.last(t).Command)
+	require.Equal(t, "USE `a``b`", pdp.Last(t).Command)
 }
 
 func TestUseStatementUpdatesDBName(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{cfg: allowing("app*"), hooks: gateway.SessionHooks{PDP: pdp}})
 	_, err := g.cli.Execute("USE app2")
 	require.NoError(t, err)
 	_, err = g.cli.Execute("SELECT 1")
 	require.NoError(t, err)
-	require.Equal(t, "app2", pdp.last(t).DBName)
+	require.Equal(t, "app2", pdp.Last(t).DBName)
 	require.True(t, sent(g.db, "SELECT DATABASE()"))
 	_, err = g.cli.Execute("/* c */ USE prod")
 	require.Equal(t, deniedErr("werbot: database prod is not allowed"), unwrapMy(t, err))
@@ -94,7 +95,7 @@ func TestUseStatementUpdatesDBName(t *testing.T) {
 	require.NoError(t, err)
 	_, err = g.cli.Execute("SELECT * FROM users")
 	require.NoError(t, err)
-	require.Equal(t, "app3", pdp.last(t).DBName)
+	require.Equal(t, "app3", pdp.Last(t).DBName)
 	require.Equal(t, 1, count(g.db, "SELECT DATABASE()"))
 }
 
@@ -188,11 +189,11 @@ func TestNoAllowedDatabasesNoSyncClassify(t *testing.T) {
 // texts until a read succeeds.
 func TestDatabaseReadRefusedKeepsSession(t *testing.T) {
 	xa := map[string]*mysql.MyError{"SELECT DATABASE()": {Code: mysql.ER_XAER_RMFAIL, State: "XAE07", Message: "XAER_RMFAIL"}}
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{db: mysqltest.Options{Errors: xa}, hooks: gateway.SessionHooks{PDP: pdp}})
 	_, err := g.cli.Execute("XA END 'x'")
 	require.NoError(t, err)
-	require.Equal(t, []string{"opaque"}, pdp.last(t).Classes, "an opaque text: the session reads its database after it")
+	require.Equal(t, []string{"opaque"}, pdp.Last(t).Classes, "an opaque text: the session reads its database after it")
 	_, err = g.cli.Execute("SELECT 1")
 	require.NoError(t, err, "the session goes on")
 	require.Equal(t, 1, count(g.db, "SELECT DATABASE()"))

@@ -8,14 +8,8 @@ import (
 	"time"
 
 	"github.com/werbot/werbot/internal/connector/mongodb"
-	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
-	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
-
-// maxJournal is the longest command text of a querylog line; a longer one
-// is cut and ends with "…".
-const maxJournal = 4096
 
 // loop reads the client's messages one at a time, each validated whole,
 // and answers each before it reads the next. It ends when the client
@@ -110,32 +104,14 @@ func (c *session) decide(ctx context.Context, op dbproxy.Op, m mongodb.Message, 
 		v = c.approve(ctx, op, m, v, textErr)
 	}
 	if !v.Allow {
-		return v, deniedText(v)
+		return v, dbproxy.DeniedText(v)
 	}
 	return v, ""
 }
 
-// deniedText is the client's text of an operation the Guard denied; a
-// pending approval's retry message goes as it is (Ruling C4).
-func deniedText(v dbproxy.Verdict) string {
-	if v.ApprovalID != "" {
-		return v.Message
-	}
-	return "werbot: query denied: " + v.Message
-}
-
-// entry is the querylog line of op as v decided it, started at start: the
-// text cut to maxJournal, the whole text kept for the classes of the fast path.
+// entry is the querylog line of op as v decided it, started at start.
 func (c *session) entry(op dbproxy.Op, v dbproxy.Verdict, start time.Time) dbproxy.Entry {
-	e := dbproxy.Entry{T: start.Sub(c.t0), Kind: "command", Text: op.Text, DB: op.DB,
-		Classes: v.Classes, Tables: v.Tables, Decision: "allow", PolicyIDs: v.PolicyIDs}
-	if len(op.Text) > maxJournal {
-		e.Text = gateway.TruncateUTF8(op.Text, maxJournal) + "…"
-		if len(op.Text) <= sqlclass.MaxText {
-			e.Full = op.Text
-		}
-	}
-	return e
+	return dbproxy.JournalEntry("command", op, v, start.Sub(c.t0))
 }
 
 // refuse answers m with Unauthorized msg (no reply under moreToCome) and

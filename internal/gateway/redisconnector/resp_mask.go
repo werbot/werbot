@@ -3,13 +3,15 @@ package redisconnector
 import (
 	"bytes"
 	"strconv"
+
+	connredis "github.com/werbot/werbot/internal/connector/redis"
 )
 
 // buffered reads the value h whole, rewrites or masks it and writes it
 // with its new length.
 func (c *copier) buffered(h header) error {
 	var buf bytes.Buffer
-	buf.Grow(int(min(h.n, maxLine)))
+	buf.Grow(int(min(h.n, connredis.MaxLine)))
 	if err := c.copyN(h.n, &buf); err != nil {
 		return err
 	}
@@ -21,8 +23,7 @@ func (c *copier) buffered(h header) error {
 		p = rewrite(p)
 	}
 	p = c.masked(p)
-	c.writeByte(h.typ) // h.line is gone: the payload was read after it
-	c.writeString(strconv.Itoa(len(p)))
+	c.write(strconv.AppendInt(append(c.dst.AvailableBuffer(), h.typ), int64(len(p)), 10)) // h.line is gone: the payload was read after it
 	c.write(crlf)
 	c.write(p)
 	c.write(crlf)

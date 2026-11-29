@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tidwall/redcon"
-
 	redisv1 "github.com/werbot/werbot/gen/werbot/connector/redis/v1"
 	connredis "github.com/werbot/werbot/internal/connector/redis"
 	"github.com/werbot/werbot/internal/gateway"
@@ -85,13 +83,13 @@ func (d *dbConn) login(l login) error {
 		if l.user != "" {
 			auth = [][]byte{[]byte("AUTH"), []byte(l.user), l.secret.Value}
 		}
-		out, steps = appendCommand(out, auth), append(steps, errAuth)
+		out, steps = connredis.AppendCommand(out, auth), append(steps, errAuth)
 	}
 	if l.db != "" && l.db != "0" {
-		out, steps = appendCommand(out, [][]byte{[]byte("SELECT"), []byte(l.db)}), append(steps, errors.New("redis: SELECT "+l.db+" failed"))
+		out, steps = connredis.AppendCommand(out, [][]byte{[]byte("SELECT"), []byte(l.db)}), append(steps, errors.New("redis: SELECT "+l.db+" failed"))
 	}
 	if l.resp3 {
-		out, steps = appendCommand(out, [][]byte{[]byte("HELLO"), []byte("3")}), append(steps, errors.New("redis: HELLO 3 failed"))
+		out, steps = connredis.AppendCommand(out, [][]byte{[]byte("HELLO"), []byte("3")}), append(steps, errors.New("redis: HELLO 3 failed"))
 	}
 	if err := d.send(out); err != nil {
 		return err
@@ -125,13 +123,3 @@ func (d *dbConn) send(p []byte) error {
 
 // close closes the connection; safe while another goroutine uses it.
 func (d *dbConn) close() { _ = d.nc.Close() }
-
-// appendCommand appends the canonical RESP of args to dst: an array of
-// bulk strings (Ruling G4).
-func appendCommand(dst []byte, args [][]byte) []byte {
-	dst = redcon.AppendArray(dst, len(args))
-	for _, a := range args {
-		dst = redcon.AppendBulk(dst, a)
-	}
-	return dst
-}

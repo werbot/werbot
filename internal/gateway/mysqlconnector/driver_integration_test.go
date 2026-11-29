@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 )
 
 // driverDB is a go-sql-driver pool on cfg: prepared statements on the
@@ -110,7 +111,7 @@ func TestDriverPreparedAndMulti(t *testing.T) {
 			require.Equal(t, want, got)
 
 			// the text is checked whole: a denied statement refuses all of it
-			denying := throughGW(t, d, gateway.SessionHooks{PDP: &testPDP{rule: noDestructive}}, nil)
+			denying := throughGW(t, d, gateway.SessionHooks{PDP: &connectortest.PDP{Rule: noDestructive}}, nil)
 			_, err = denying.Exec("SELECT 1; DROP TABLE t")
 			me, ok := errors.AsType[*driver.MySQLError](err)
 			require.True(t, ok, err)

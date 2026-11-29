@@ -19,6 +19,7 @@ import (
 	elasticsearchv1 "github.com/werbot/werbot/gen/werbot/connector/elasticsearch/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
@@ -45,7 +46,7 @@ type gwOpts struct {
 // gw is one session Connector serves over a pipe; hc reaches it over that
 // one connection only.
 type gw struct {
-	rec  *memRecording
+	rec  *connectortest.MemRecording
 	hc   *http.Client
 	cli  net.Conn
 	done chan error
@@ -68,7 +69,7 @@ func resourceOf(t testing.TB, url string, edit func(*elasticsearchv1.Config)) ga
 func serveGW(t *testing.T, es *fakeES, o gwOpts) *gw {
 	t.Helper()
 	srvEnd, cliEnd := net.Pipe()
-	g := &gw{rec: &memRecording{}, cli: cliEnd, done: make(chan error, 1)}
+	g := &gw{rec: &connectortest.MemRecording{}, cli: cliEnd, done: make(chan error, 1)}
 	s := &gateway.Session{Resource: resourceOf(t, es.URL, o.cfg), Secret: passwordSecret(marker), Dial: tcpDial,
 		Stream: srvEnd, Recording: g.rec}
 	if o.secret != nil {
@@ -174,7 +175,7 @@ func (g *gw) entries(t *testing.T) []dbproxy.Entry {
 	g.hc.CloseIdleConnections()
 	_ = g.cli.Close()
 	_ = g.ended(t)
-	return g.rec.all()
+	return g.rec.Entries()
 }
 
 // listenGW serves Connector sessions of a resource of url (edited by edit)

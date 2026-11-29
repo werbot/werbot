@@ -20,73 +20,10 @@ import (
 
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
-
-// memRecording keeps the querylog lines of a session.
-type memRecording struct {
-	mu      sync.Mutex
-	entries []dbproxy.Entry
-}
-
-func (*memRecording) Output([]byte)               {}
-func (*memRecording) Input([]byte)                {}
-func (*memRecording) Resize(int, int)             {}
-func (*memRecording) Marker(string)               {}
-func (*memRecording) Close(context.Context) error { return nil }
-
-func (m *memRecording) Event(v any) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.entries = append(m.entries, v.(dbproxy.Entry))
-	return nil
-}
-
-func (m *memRecording) all() []dbproxy.Entry {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Clone(m.entries)
-}
-
-// testPDP decides with rule (nil allows) and records every request;
-// textDependent turns the Guard's decision cache off.
-type testPDP struct {
-	mu            sync.Mutex
-	rule          func(gateway.AccessRequest) gateway.Decision
-	reqs          []gateway.AccessRequest
-	textDependent bool
-}
-
-func (p *testPDP) Decide(r gateway.AccessRequest) gateway.Decision {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.reqs = append(p.reqs, r)
-	if p.rule == nil {
-		return gateway.Decision{Allow: true, Reasons: []string{"binding:b"}}
-	}
-	return p.rule(r)
-}
-
-func (*testPDP) Version() string { return "v1" }
-
-func (p *testPDP) QueryProfile(gateway.AccessRequest) gateway.QueryProfile {
-	return gateway.QueryProfile{Rules: true, TextDependent: p.textDependent}
-}
-
-func (p *testPDP) requests() []gateway.AccessRequest {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return slices.Clone(p.reqs)
-}
-
-// last is the last request the PDP decided.
-func (p *testPDP) last(t *testing.T) gateway.AccessRequest {
-	t.Helper()
-	r := p.requests()
-	require.NotEmpty(t, r)
-	return r[len(r)-1]
-}
 
 // gwOpts configure one served session.
 type gwOpts struct {
@@ -104,7 +41,7 @@ type gwOpts struct {
 // logged in through it, raw the client's end of the stream.
 type gw struct {
 	db   *mysqltest.DB
-	rec  *memRecording
+	rec  *connectortest.MemRecording
 	cli  *client.Conn
 	raw  net.Conn
 	done chan error
@@ -115,7 +52,7 @@ type gw struct {
 
 func serveGW(t *testing.T, o gwOpts) *gw {
 	t.Helper()
-	g := &gw{db: o.on, rec: &memRecording{}, done: make(chan error, 1)}
+	g := &gw{db: o.on, rec: &connectortest.MemRecording{}, done: make(chan error, 1)}
 	if g.db == nil {
 		g.db = startDB(t, o.db)
 	}
@@ -197,7 +134,7 @@ func (g *gw) entries(t *testing.T) []dbproxy.Entry {
 	t.Helper()
 	_ = g.cli.Close()
 	_ = g.wait()
-	return g.rec.all()
+	return g.rec.Entries()
 }
 
 // errOf is the ERR packet p.

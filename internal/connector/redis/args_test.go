@@ -91,3 +91,10 @@ func TestSplitArgsRedisCLI(t *testing.T) {
 		assert.Error(t, err, in)
 	}
 }
+
+// TestAppendCommand: args go as one RESP array of bulk strings, empty and
+// binary ones included (Ruling G4).
+func TestAppendCommand(t *testing.T) {
+	got := AppendCommand([]byte("x"), [][]byte{[]byte("SET"), {}, []byte("a\r\nb")})
+	assert.Equal(t, "x*3\r\n$3\r\nSET\r\n$0\r\n\r\n$4\r\na\r\nb\r\n", string(got))
+}

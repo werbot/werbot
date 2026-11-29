@@ -15,6 +15,7 @@ import (
 	mongodbv1 "github.com/werbot/werbot/gen/werbot/connector/mongodb/v1"
 	"github.com/werbot/werbot/internal/connector/mongodb"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/mongoconnector/mongotest"
 )
 
@@ -197,7 +198,7 @@ func TestMongoMoreToComeForwarded(t *testing.T) {
 
 func TestMongoJournal(t *testing.T) {
 	db := startDB(t, mongotest.Options{})
-	g := listenGW(t, gwOpts{db: db, hooks: gateway.SessionHooks{PDP: &testPDP{}}})
+	g := listenGW(t, gwOpts{db: db, hooks: gateway.SessionHooks{PDP: &connectortest.PDP{TextDependent: true}}})
 	nc := g.conn(t)
 	okReply(t, run(t, nc, 1, bson.D{{Key: "find", Value: "users"}, {Key: "filter", Value: bson.D{{Key: "age", Value: bson.D{{Key: "$gt", Value: 30}}}}},
 		{Key: "lsid", Value: bson.D{{Key: "id", Value: bson.Binary{Subtype: 4, Data: make([]byte, 16)}}}}, {Key: "$db", Value: "app"}}))
@@ -213,7 +214,8 @@ func TestMongoJournal(t *testing.T) {
 	count := entryOf(t, es, "count")
 	require.Len(t, count.Text, 4096+len("…"))
 	require.True(t, strings.HasSuffix(count.Text, "…"))
-	require.Contains(t, count.Full, long, "the whole text is kept for the fast path's classes")
+	require.Empty(t, count.Full, "classes known at the check: the whole text is not kept")
+	require.Equal(t, []string{"read"}, count.Classes)
 	user := entryOf(t, es, "createUser")
 	require.Contains(t, user.Text, `"pwd":"[masked]"`)
 	for _, e := range es {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -20,51 +19,9 @@ import (
 	redisv1 "github.com/werbot/werbot/gen/werbot/connector/redis/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
-
-// memRecording keeps the querylog lines of the sessions of a gateway.
-type memRecording struct {
-	mu      sync.Mutex
-	entries []dbproxy.Entry
-}
-
-func (*memRecording) Output([]byte)               {}
-func (*memRecording) Input([]byte)                {}
-func (*memRecording) Resize(int, int)             {}
-func (*memRecording) Marker(string)               {}
-func (*memRecording) Close(context.Context) error { return nil }
-
-func (m *memRecording) Event(v any) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.entries = append(m.entries, v.(dbproxy.Entry))
-	return nil
-}
-
-func (m *memRecording) all() []dbproxy.Entry {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Clone(m.entries)
-}
-
-// testPDP decides with rule (nil allows) for a profile with query rules.
-type testPDP struct {
-	rule func(gateway.AccessRequest) gateway.Decision
-}
-
-func (p testPDP) Decide(r gateway.AccessRequest) gateway.Decision {
-	if p.rule == nil {
-		return gateway.Decision{Allow: true, Reasons: []string{"binding:b"}}
-	}
-	return p.rule(r)
-}
-
-func (testPDP) Version() string { return "v1" }
-
-func (testPDP) QueryProfile(gateway.AccessRequest) gateway.QueryProfile {
-	return gateway.QueryProfile{Rules: true, TextDependent: true}
-}
 
 // gwOpts configure the sessions of a gateway.
 type gwOpts struct {
@@ -77,7 +34,7 @@ type gwOpts struct {
 // gw serves Connector sessions of one resource on a loopback listener.
 type gw struct {
 	addr string
-	rec  *memRecording
+	rec  *connectortest.MemRecording
 	errs chan error // the result of each Serve
 }
 
@@ -106,7 +63,7 @@ func configOf(t testing.TB, addr string, edit func(*redisv1.Config)) []byte {
 // startGW serves sessions of a resource on the database at addr.
 func startGW(t testing.TB, addr string, o gwOpts) *gw {
 	t.Helper()
-	g := &gw{rec: &memRecording{}, errs: make(chan error, 64)}
+	g := &gw{rec: &connectortest.MemRecording{}, errs: make(chan error, 64)}
 	res := gateway.Resource{ID: uuid.New(), Name: "cache", Type: "redis", Config: configOf(t, addr, o.cfg)}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

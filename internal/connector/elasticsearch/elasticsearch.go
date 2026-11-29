@@ -20,6 +20,10 @@ const TypeName = "elasticsearch"
 // DefaultPort is the port of a url without one.
 const DefaultPort = 9200
 
+// MarkHeader marks the gateway's own answers; the gateway removes it from
+// the database's (Ruling G9).
+const MarkHeader = "X-Werbot-Response"
+
 const (
 	maxURL  = 2048
 	maxName = 256

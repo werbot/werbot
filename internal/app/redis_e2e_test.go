@@ -38,11 +38,11 @@ func TestRedisThroughPipeline(t *testing.T) {
 	target := "rd:" + strconv.Itoa(int(port))
 	denied := "-ERR werbot: query denied: " + denySQLMessage + "\r\n"
 	require.Eventually(t, func() bool { // the rule reaches the gateway with a snapshot
-		nc := s.redisConnect(t, target)
+		nc := s.connect(t, target)
 		return redisDo(t, nc, bufio.NewReader(nc), "FLUSHALL") == denied
 	}, settle, 200*time.Millisecond)
 
-	nc := s.redisConnect(t, target)
+	nc := s.connect(t, target)
 	r := bufio.NewReader(nc)
 	assert.Equal(t, denied, redisDo(t, nc, r, "FLUSHALL"))
 	assert.Equal(t, "+PONG\r\n", redisDo(t, nc, r, "PING"))
@@ -108,21 +108,6 @@ func (f *redisFake) commands() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.cmds)
-}
-
-// redisConnect opens target (<resource>:<port>) through the gateway over a
-// direct-tcpip channel of an SSH connection of alice's own.
-func (s *stack) redisConnect(t *testing.T, target string) net.Conn {
-	t.Helper()
-	resource, _, err := net.SplitHostPort(target)
-	require.NoError(t, err)
-	c, _, err := s.dial(s.gwSSH, "alice+"+resource, s.key)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = c.Close() })
-	nc, err := c.Dial("tcp", target)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = nc.Close() })
-	return nc
 }
 
 // redisDo sends the command args on nc and reads its one-line reply.

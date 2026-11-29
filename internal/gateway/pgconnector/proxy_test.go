@@ -22,13 +22,7 @@ import (
 func (p *proxy) entries(t testing.TB) []dbproxy.Entry {
 	t.Helper()
 	require.NoError(t, p.serveErr(t))
-	p.rec.mu.Lock()
-	defer p.rec.mu.Unlock()
-	out := make([]dbproxy.Entry, 0, len(p.rec.events))
-	for _, e := range p.rec.events {
-		out = append(out, e.(dbproxy.Entry))
-	}
-	return out
+	return p.rec.Entries()
 }
 
 // pgSession is a pgconn session through a new proxy of cfg.

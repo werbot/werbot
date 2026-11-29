@@ -42,3 +42,17 @@ func TestValidLogin(t *testing.T) {
 	assert.True(t, ValidLogin(strings.Repeat("a", 80), 80))
 	assert.False(t, ValidLogin(strings.Repeat("a", 81), 80))
 }
+
+// TestValidTarget: the host and port of a database config; port 0 takes the
+// default and HostPortEndpoint serves it.
+func TestValidTarget(t *testing.T) {
+	port := uint32(0)
+	require.NoError(t, ValidTarget("db", "db.internal", &port, 5432))
+	assert.Equal(t, uint32(5432), port)
+	port = 65536
+	require.EqualError(t, ValidTarget("db", "db.internal", &port, 5432), "db: invalid port")
+	port = 1
+	require.EqualError(t, ValidTarget("db", "a b", &port, 5432), "db: invalid host")
+	assert.Equal(t, Endpoint{Host: "h", Ports: []PortRange{{Port: 5432}}}, HostPortEndpoint("h", 0, 5432))
+	assert.Equal(t, Endpoint{Host: "h", Ports: []PortRange{{Port: 6000}}}, HostPortEndpoint("h", 6000, 5432))
+}

@@ -15,9 +15,6 @@ import (
 // first argument are cut to dbproxy.MaxLogText.
 const maxValue = 256
 
-// tooLong refuses the approval of a text no approver can read whole.
-const tooLong = "query too long to approve (16384 bytes)"
-
 // outsideTx refuses an agent's approved write the session cannot run alone.
 const outsideTx = "approved writes run outside a transaction"
 
@@ -44,7 +41,7 @@ func opOf(args [][]byte, db string) dbproxy.Op {
 func (c *session) approve(ctx context.Context, args [][]byte, op dbproxy.Op, v dbproxy.Verdict) dbproxy.Verdict {
 	switch {
 	case op.Opaque:
-		return dbproxy.Refused(v, tooLong)
+		return dbproxy.Refused(v, dbproxy.TooLongToApprove)
 	case c.h.Limits != nil && (c.multi || c.pass):
 		return dbproxy.Refused(v, outsideTx)
 	case c.h.Limits != nil && len(args[0]) <= maxStateName && sessionState[string(upper(nil, args[0]))]:
@@ -65,15 +62,6 @@ var sessionState = map[string]bool{"SELECT": true, "HELLO": true, "MULTI": true,
 	"ASKING": true, "QUIT": true}
 
 const maxStateName = len("PUNSUBSCRIBE")
-
-// deniedText is the client's text of an operation the Guard denied; a
-// pending approval's retry message goes as it is.
-func deniedText(v dbproxy.Verdict) string {
-	if v.ApprovalID != "" {
-		return v.Message
-	}
-	return "werbot: query denied: " + v.Message
-}
 
 // entry is the querylog line of the command args as v decided it, started at start.
 func (c *session) entry(args [][]byte, v dbproxy.Verdict, start time.Time) dbproxy.Entry {

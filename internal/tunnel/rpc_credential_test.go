@@ -71,46 +71,62 @@ func TestGetWriteCredential(t *testing.T) {
 	}
 }
 
-// GetProbeCredential serves the agent_readonly and the primary slot (Ruling
-// G1; Credentials refuses primary for types without ReadonlyPrimary): an
-// unknown slot is InvalidArgument (request validation) without a lookup; the
-// lookup gets the slot and the snapshot's configuration version (Ruling
-// C16); the answer carries the check version.
+// sameProbe reports whether c is the probe lookup of caller g for resource at
+// configuration version 9 and slot.
+func sameProbe(c credCall, g Gateway, resource uuid.UUID, slot string) bool {
+	return sameCaller(c.g, g) && c.id == resource && c.config == 9 && c.slot == slot
+}
+
+// probeCall calls GetProbeCredential for resource, slot and configuration
+// version 9.
+func probeCall(g *gw, resource uuid.UUID, slot string) (*gatewayv1.GetProbeCredentialResponse, error) {
+	res, err := g.client.GetProbeCredential(ctx, connect.NewRequest(&gatewayv1.GetProbeCredentialRequest{ResourceId: resource.String(), Slot: slot, ConfigVersion: 9}))
+	if err != nil {
+		return nil, err
+	}
+	return res.Msg, nil
+}
+
+// GetProbeCredential serves the agent_readonly slot: an unknown slot is
+// InvalidArgument (request validation) without a lookup; the lookup gets the
+// slot and the snapshot's configuration version (Ruling C16); the answer
+// carries the check version.
 func TestGetProbeCredentialSlot(t *testing.T) {
 	_, c, g := credBench(t)
 	resource := uuid.New()
-	call := func(slot string) (*gatewayv1.GetProbeCredentialResponse, error) {
-		res, err := g.client.GetProbeCredential(ctx, connect.NewRequest(&gatewayv1.GetProbeCredentialRequest{ResourceId: resource.String(), Slot: slot, ConfigVersion: 9}))
-		if err != nil {
-			return nil, err
-		}
-		return res.Msg, nil
-	}
 	for _, slot := range []string{"Primary", "x", ""} {
-		_, err := call(slot)
+		_, err := probeCall(g, resource, slot)
 		wantCode(t, err, connect.CodeInvalidArgument, "")
 	}
 	if len(c.probes) != 0 {
 		t.Fatal("an unknown slot was looked up")
 	}
-	res, err := call("agent_readonly")
+	res, err := probeCall(g, resource, "agent_readonly")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.GetVersion() != 42 || !bytes.Equal(res.GetCredential().GetValue(), []byte("pw-marker")) {
 		t.Fatal("credential or version not returned")
 	}
-	if len(c.probes) != 1 || !sameCaller(c.probes[0].g, g.Gateway) || c.probes[0].id != resource || c.probes[0].config != 9 || c.probes[0].slot != "agent_readonly" {
+	if len(c.probes) != 1 || !sameProbe(c.probes[0], g.Gateway, resource, "agent_readonly") {
 		t.Fatalf("probe lookup called with %+v", c.probes)
 	}
-	if _, err := call("primary"); err != nil || len(c.probes) != 2 || c.probes[1].slot != "primary" {
+}
+
+// GetProbeCredential serves the primary slot too (Ruling G1; Credentials
+// refuses it for types without ReadonlyPrimary); lookup errors map to their
+// Connect codes.
+func TestGetProbeCredentialPrimaryAndErrors(t *testing.T) {
+	_, c, g := credBench(t)
+	resource := uuid.New()
+	if _, err := probeCall(g, resource, "primary"); err != nil || len(c.probes) != 1 || c.probes[0].slot != "primary" {
 		t.Fatalf("the primary slot was not looked up: %v", err)
 	}
 	c.err = fmt.Errorf("slot: %w", apperr.ErrInvalidArgument)
-	_, err = call("primary")
+	_, err := probeCall(g, resource, "primary")
 	wantCode(t, err, connect.CodeInvalidArgument, "")
 	c.err = fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
-	_, err = call("agent_readonly")
+	_, err = probeCall(g, resource, "agent_readonly")
 	wantCode(t, err, connect.CodeNotFound, "")
 }
 

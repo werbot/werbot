@@ -1850,7 +1850,7 @@ func (x *GetWriteCredentialResponse) GetCredential() *Credential {
 type GetProbeCredentialRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	// only agent_readonly is served
+	// agent_readonly, and primary for the types with ReadonlyPrimary
 	Slot string `protobuf:"bytes,2,opt,name=slot,proto3" json:"slot,omitempty"`
 	// Resource.config_version of the snapshot the check reads its configuration
 	// from; the server refuses the call when the resource changed since

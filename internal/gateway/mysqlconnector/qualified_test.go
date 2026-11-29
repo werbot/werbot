@@ -7,15 +7,16 @@ import (
 
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 )
 
 func TestUseInTextQualifiesLaterTables(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{cfg: func(c *mysqlv1.Config) { c.SecretTables = []string{"app2.secrets"} },
 		hooks: gateway.SessionHooks{PDP: pdp}})
 	_, err := g.cli.Execute("USE app2; SELECT * FROM secrets")
 	require.NoError(t, err)
-	req := pdp.last(t)
+	req := pdp.Last(t)
 	require.Equal(t, []string{"read", "secrets"}, req.Classes, "the table after the USE is app2.secrets")
 	require.Equal(t, []string{"app2.*", "app2.secrets"}, req.Tables)
 }

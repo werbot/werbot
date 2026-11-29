@@ -47,11 +47,7 @@ func init() {
 // Endpoint is the database host and port of a *mongodbv1.Config.
 func Endpoint(m proto.Message) connector.Endpoint {
 	c := m.(*mongodbv1.Config)
-	port := uint16(c.GetPort()) //nolint:gosec // Validate caps the port at 65535
-	if port == 0 {
-		port = DefaultPort
-	}
-	return connector.Endpoint{Host: c.GetHost(), Ports: []connector.PortRange{{Port: port}}}
+	return connector.HostPortEndpoint(c.GetHost(), c.GetPort(), DefaultPort)
 }
 
 // Validate checks a *mongodbv1.Config and sets its defaults: port 27017,
@@ -79,14 +75,8 @@ func Validate(m proto.Message) error {
 // validateTarget checks host, port, auth_db and user names and sets the
 // defaults. An empty username stands for a certificate-only login.
 func validateTarget(c *mongodbv1.Config) error {
-	if !connector.ValidHost(c.GetHost()) {
-		return errors.New("mongodb: invalid host")
-	}
-	if c.GetPort() > 65535 {
-		return errors.New("mongodb: invalid port")
-	}
-	if c.GetPort() == 0 {
-		c.Port = DefaultPort
+	if err := connector.ValidTarget(TypeName, c.GetHost(), &c.Port, DefaultPort); err != nil {
+		return err
 	}
 	if !connector.ValidLogin(c.GetReplicaSet(), maxName) || !connector.ValidLogin(c.GetAuthDb(), maxName) {
 		return errors.New("mongodb: invalid replica_set or auth_db")

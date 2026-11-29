@@ -78,7 +78,7 @@ func commands(t *testing.T, data []byte) {
 		if err != nil || !slices.EqualFunc(back, args, bytes.Equal) {
 			t.Fatalf("args %q came back as %q (%v)", args, back, err)
 		}
-		again, err := newReader(bufio.NewReader(bytes.NewReader(appendCommand(nil, args)))).next()
+		again, err := newReader(bufio.NewReader(bytes.NewReader(redis.AppendCommand(nil, args)))).next()
 		if err != nil || !slices.EqualFunc(again, args, bytes.Equal) {
 			t.Fatalf("args %q forwarded as %q (%v)", args, again, err)
 		}

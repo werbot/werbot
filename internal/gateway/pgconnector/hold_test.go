@@ -19,6 +19,7 @@ import (
 
 	postgresv1 "github.com/werbot/werbot/gen/werbot/connector/postgres/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
@@ -97,7 +98,7 @@ func TestHoldStillWaitingNotice(t *testing.T) {
 		rec.delay = 0
 		rec.gate = make(chan struct{})
 		go func() { time.Sleep(70 * time.Second); close(rec.gate) }()
-		g := dbproxy.NewGuard(&gateway.Session{Recording: &memRecording{}}, h, dbproxy.GuardConfig{Type: "postgres", Dialect: dialect{}})
+		g := dbproxy.NewGuard(&gateway.Session{Recording: &connectortest.MemRecording{}}, h, dbproxy.GuardConfig{Type: "postgres", Dialect: dialect{}})
 		defer g.Close()
 		c := &clientSide{ctx: t.Context(), g: g, out: &clientWriter{w: bufio.NewWriter(&out)}}
 		v, err := c.approve(dbproxy.Op{Kind: "query", Text: "update t set a = 1"},

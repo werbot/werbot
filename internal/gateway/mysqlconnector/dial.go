@@ -115,7 +115,7 @@ func collation(id uint8) client.Option {
 // state and adds its message without the credential. Dial and TLS errors
 // add nothing: Serve returns them for the gateway log.
 func connectFailed(s *gateway.Session, err error) *mysql.MyError {
-	e := &mysql.MyError{Code: mysql.ER_UNKNOWN_ERROR, State: "HY000", Message: "werbot: connection to " + s.Resource.Name + " failed"}
+	e := &mysql.MyError{Code: mysql.ER_UNKNOWN_ERROR, State: "HY000", Message: dbproxy.ConnectionFailed(s.Resource.Name)}
 	if me, ok := errors.AsType[*mysql.MyError](err); ok {
 		e.Code, e.State = me.Code, cmp.Or(me.State, e.State)
 		e.Message += ": " + s.Secret.Redact(me.Message)

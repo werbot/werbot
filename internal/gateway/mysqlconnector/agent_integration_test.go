@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
@@ -64,7 +65,7 @@ func TestAgentReadonlyChecks(t *testing.T) {
 
 func TestAgentSessionReadOnly(t *testing.T) {
 	eachStand(t, func(t *testing.T, d standDB) {
-		c, err := agentStand(t, d, &testPDP{}).connect(t)
+		c, err := agentStand(t, d, &connectortest.PDP{}).connect(t)
 		require.NoError(t, err)
 		require.Equal(t, "werbot_ro@%", value(t, c, "SELECT CURRENT_USER()"))
 		require.Equal(t, "1", value(t, c, "SELECT @@transaction_read_only"))
@@ -88,7 +89,7 @@ func TestAgentWriteBlockedByGrantsWhenClassifierLies(t *testing.T) {
 	sqlDialect = lyingDialect{}
 	t.Cleanup(func() { sqlDialect = old })
 	eachStand(t, func(t *testing.T, d standDB) {
-		c, err := agentStand(t, d, &testPDP{}).connect(t)
+		c, err := agentStand(t, d, &connectortest.PDP{}).connect(t)
 		require.NoError(t, err)
 		_, err = c.Execute("INSERT INTO t VALUES (50, 'agent')")
 		me := unwrapMy(t, err)
@@ -111,23 +112,23 @@ func denyOpaque(r gateway.AccessRequest) gateway.Decision {
 // query rules gets opaque (Ruling G1).
 func TestMySQLNoBackslashEscapesSession(t *testing.T) {
 	eachStand(t, func(t *testing.T, d standDB) {
-		person := &testPDP{}
+		person := &connectortest.PDP{}
 		g := listenGW(t, d.config(t, "werbot"), passwordSecret(standPassword), gateway.SessionHooks{PDP: person})
 		c, err := g.connect(t)
 		require.NoError(t, err)
 		require.Equal(t, "1", value(t, c, "SELECT 1"))
-		require.Equal(t, []string{"read"}, person.last(t).Classes)
+		require.Equal(t, []string{"read"}, person.Last(t).Classes)
 		_, err = c.Execute("SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES'")
 		require.NoError(t, err)
 		require.Equal(t, "1", value(t, c, "SELECT 1"))
-		require.Equal(t, []string{"opaque"}, person.last(t).Classes, "the session's own SET")
+		require.Equal(t, []string{"opaque"}, person.Last(t).Classes, "the session's own SET")
 
 		root := d.root(t)
 		mode := value(t, root, "SELECT @@GLOBAL.sql_mode")
 		_, err = root.Execute("SET GLOBAL sql_mode = 'NO_BACKSLASH_ESCAPES'")
 		require.NoError(t, err)
 		t.Cleanup(func() { _, _ = d.root(t).Execute("SET GLOBAL sql_mode = '" + mode + "'") })
-		c, err = agentStand(t, d, &testPDP{rule: denyOpaque}).connect(t)
+		c, err = agentStand(t, d, &connectortest.PDP{Rule: denyOpaque}).connect(t)
 		require.NoError(t, err)
 		_, err = c.Execute("SELECT 1")
 		me := unwrapMy(t, err)
@@ -136,6 +137,6 @@ func TestMySQLNoBackslashEscapesSession(t *testing.T) {
 		c, err = g.connect(t)
 		require.NoError(t, err)
 		require.Equal(t, "1", value(t, c, "SELECT 1"))
-		require.Equal(t, []string{"opaque"}, person.last(t).Classes, "the server's global mode")
+		require.Equal(t, []string{"opaque"}, person.Last(t).Classes, "the server's global mode")
 	})
 }

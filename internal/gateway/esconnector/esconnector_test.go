@@ -15,6 +15,7 @@ import (
 	elasticsearchv1 "github.com/werbot/werbot/gen/werbot/connector/elasticsearch/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
 // TestESClientAuthHeadersStripped: the client's login and run-as headers
@@ -37,7 +38,8 @@ func TestESClientAuthHeadersStripped(t *testing.T) {
 }
 
 // TestESAPIKeyAuth: an api_key credential logs in as ApiKey; a password
-// without a username is a Serve error that names no secret.
+// without a username is a Serve error that names no secret, after the
+// client got the gateway's 502.
 func TestESAPIKeyAuth(t *testing.T) {
 	es := startES(t, nil)
 	key := gateway.Secret{Kind: string(connector.CredentialAPIKey), Value: []byte("k1")}
@@ -46,6 +48,7 @@ func TestESAPIKeyAuth(t *testing.T) {
 	assert.Equal(t, "ApiKey k1", es.requests()[0].Header.Get("Authorization"))
 
 	g = serveGW(t, es, gwOpts{cfg: func(c *elasticsearchv1.Config) { c.Username = "" }})
+	unstartedAnswer(t, g.do(t, "GET", "/", ""))
 	err := g.ended(t)
 	require.EqualError(t, err, "elasticsearch: username is required for password credentials")
 }
@@ -56,6 +59,7 @@ func TestESAgentNeedsUsername(t *testing.T) {
 	es := startES(t, nil)
 	agent := gateway.SessionHooks{Limits: &gateway.AgentLimits{MaxResultBytes: 1 << 20, MaxQueries: 100}}
 	g := serveGW(t, es, gwOpts{hooks: agent})
+	unstartedAnswer(t, g.do(t, "GET", "/", ""))
 	require.EqualError(t, g.ended(t), "elasticsearch: agent_username is not set")
 	assert.Empty(t, es.requests())
 
@@ -79,7 +83,7 @@ func TestESEmptySecretNoLogin(t *testing.T) {
 }
 
 // TestESDenied403: a denied request, a browser request and a foreign Host
-// get the gateway's 403; the database never sees them.
+// get the gateway's 403 and a deny line; the database never sees them.
 func TestESDenied403(t *testing.T) {
 	es := startES(t, nil)
 	g := serveGW(t, es, gwOpts{hooks: gateway.SessionHooks{PDP: denyClass("destructive")}})
@@ -89,10 +93,13 @@ func TestESDenied403(t *testing.T) {
 	assert.Empty(t, es.requests())
 	require.Equal(t, http.StatusOK, g.do(t, "GET", "/logs/_search", "").Status)
 	lines := g.entries(t)
-	require.Len(t, lines, 2, "browser and Host refusals are not querylog lines")
+	require.Len(t, lines, 4)
 	assert.Equal(t, "deny", lines[0].Decision)
 	assert.Equal(t, "DELETE /logs", lines[0].Text)
-	assert.Equal(t, "allow", lines[1].Decision)
+	for i, msg := range []string{"werbot: browser requests are not allowed", "werbot: host example.com is not allowed"} {
+		assert.Equal(t, dbproxy.Entry{T: lines[i+1].T, Kind: "request", Decision: "deny", Error: msg}, lines[i+1], "a refusal before the Guard is a deny line without text")
+	}
+	assert.Equal(t, "allow", lines[3].Decision)
 }
 
 // TestESUpgradeRefused: a request with Upgrade, and CONNECT, get 400

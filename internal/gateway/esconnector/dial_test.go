@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	elasticsearchv1 "github.com/werbot/werbot/gen/werbot/connector/elasticsearch/v1"
 	"github.com/werbot/werbot/internal/gateway"
 )
@@ -78,7 +79,7 @@ func TestConnectorLifecycle(t *testing.T) {
 
 	g := serveGW(t, es, gwOpts{})
 	require.Equal(t, http.StatusUnauthorized, g.do(t, "GET", "/", "").Status)
-	require.Eventually(t, func() bool { return len(g.rec.all()) == 1 }, 2*time.Second, 10*time.Millisecond, "Recording.Event gets the line")
+	require.Eventually(t, func() bool { return len(g.rec.Entries()) == 1 }, 2*time.Second, 10*time.Millisecond, "Recording.Event gets the line")
 	t0 := time.Now()
 	g.stop()
 	require.NoError(t, g.ended(t), "a cancel is not an error")

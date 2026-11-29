@@ -29,11 +29,11 @@ curl http://127.0.0.1:9200/_cat/indices
 
 The local port is guarded against web pages: a request with an `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode` header is answered 403 `werbot: browser requests are not allowed`, and a request whose `Host` is not `localhost`, an IP address or a name under `.werbot` is answered 403 `werbot: host <name> is not allowed`. The names of `werbot connect --vnet` ([vnet.md](vnet.md)) are accepted. `Upgrade` and `CONNECT` are refused with 400 `werbot: protocol upgrade is not allowed`.
 
-If the database cannot be reached the client gets 502 `werbot: connection to <resource> failed`.
+If the database cannot be reached, or the session cannot start (for example a resource without `agent_username` in an agent session), the client gets 502 `werbot: connection to <resource> failed`; for a session that cannot start the answer carries `Connection: close` and the session ends.
 
 ## Query checks
 
-Every request is decided by the policy for `elasticsearch.query`. The text is `METHOD /path?query`, a newline and the body, as the database gets it (the path decoded segment by segment). The request carries `classes` and, in the Cedar context, `tables` (index names) and `write_tables`. [Command rules](policies.md#command-rules) apply with the same classes.
+Every request is decided by the policy for `elasticsearch.query`. The text is `METHOD /path?query`, a newline and the body, as the database gets it (the path as the client sent it, escapes kept; the classifier decodes it segment by segment). The request carries `classes` and, in the Cedar context, `tables` (index names) and `write_tables`. [Command rules](policies.md#command-rules) apply with the same classes.
 
 | Class | Requests |
 | --- | --- |
@@ -57,7 +57,7 @@ The result is `opaque` for: a script anywhere in a body (a `script` key or a key
 
 `opaque` is a class of its own: a rule on `write` or `destructive` does not match it. List `opaque` in the rule to cover it. Agents are refused `opaque`.
 
-The bodies of `_security` requests (and of a path the classifier cannot read) are shown compactly with every `password` and `password_hash` value as `[masked]` in the query log and in approvals.
+The bodies of `_security` requests (and of a path the classifier cannot read) are shown compactly with every `password` and `password_hash` value as `[masked]` in the query log and in approvals. A request whose body the gateway cannot read (a body that is not JSON or NDJSON, or one with a `Content-Encoding`), or a `_security` body that is masked whole, is never approved: a rule that asks for an approval denies it with `not allowed (<classes>)`. A `_security` body masked whole keeps the classes of its path (`privilege`) next to `opaque`.
 
 ## Denials and approvals
 
@@ -89,4 +89,4 @@ An agent session sends the agent credential. The agent baseline allows `read`; t
 
 ## Query log
 
-An `elasticsearch` session is recorded as a query log as in [databases.md](databases.md#query-log). A line has `kind` `request`, the text (cut to 4096 bytes with `…`), `bytes` of the reply and, for a refusal, `error` such as `http 403`.
+An `elasticsearch` session is recorded as a query log as in [databases.md](databases.md#query-log). A line has `kind` `request`, the text (cut to 4096 bytes with `…`), `bytes` of the reply and, for a refusal, `error` such as `http 403`. The refusals of the local port (browser headers, a foreign `Host`, `Upgrade` and `CONNECT`, a body over the limit) are lines with decision `deny`, the refusal as `error` and no text.

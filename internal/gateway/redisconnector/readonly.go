@@ -26,13 +26,13 @@ var (
 // GETUSER, then logs in as agent_username with agent. The rules must start
 // with -@all and add only +@read and commands of class read, without
 // selectors, and the user must be on. Findings are has_write with the first
-// five; any failure is error; no credential reaches detail.
+// five; any failure is error. detail never holds agent; the gateway's
+// check redacts primary from it too.
 func (Connector) CheckReadonly(ctx context.Context, r gateway.Resource, primary, agent gateway.Secret,
 	dial func(ctx context.Context, network, address string) (net.Conn, error),
 ) (status, detail string) {
 	findings, err := checkReadonly(ctx, r, primary, agent, dial)
-	status, detail = gateway.ReadonlyResult(findings, err, agent)
-	return status, primary.Redact(detail)
+	return gateway.ReadonlyResult(findings, err, agent)
 }
 
 func checkReadonly(ctx context.Context, r gateway.Resource, primary, agent gateway.Secret,
@@ -75,7 +75,7 @@ func aclFindings(ctx context.Context, dial func(ctx context.Context, network, ad
 	defer db.close()
 	defer context.AfterFunc(ctx, db.close)()
 	user := cfg.GetAgentUsername()
-	if err := db.send(appendCommand(nil, [][]byte{[]byte("ACL"), []byte("GETUSER"), []byte(user)})); err != nil {
+	if err := db.send(connredis.AppendCommand(nil, [][]byte{[]byte("ACL"), []byte("GETUSER"), []byte(user)})); err != nil {
 		return nil, err
 	}
 	reply, err := connredis.ReadReply(db.r)

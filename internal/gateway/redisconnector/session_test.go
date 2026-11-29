@@ -11,12 +11,13 @@ import (
 
 	redisv1 "github.com/werbot/werbot/gen/werbot/connector/redis/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
 // denyDestructive denies destructive operations with message.
 func denyDestructive(message string) gateway.SessionHooks {
-	return gateway.SessionHooks{PDP: testPDP{rule: func(r gateway.AccessRequest) gateway.Decision {
+	return gateway.SessionHooks{PDP: &connectortest.PDP{TextDependent: true, Rule: func(r gateway.AccessRequest) gateway.Decision {
 		if slices.Contains(r.Classes, "destructive") {
 			return gateway.Decision{Message: message, Reasons: []string{"command:c"}}
 		}
@@ -101,7 +102,7 @@ func TestRedisPipelineDenialOrder(t *testing.T) {
 	}
 	require.NoError(t, c.close(t, g))
 	require.NotContains(t, f.texts(), "FLUSHALL")
-	e := entryOf(t, g.rec.all(), "FLUSHALL")
+	e := entryOf(t, g.rec.Entries(), "FLUSHALL")
 	assert.Equal(t, "deny", e.Decision)
 	assert.Equal(t, []string{"destructive"}, e.Classes)
 }
@@ -127,7 +128,7 @@ func TestRedisMultiDeniedAborts(t *testing.T) {
 // in the new database; inside MULTI the gateway refuses it.
 func TestRedisSelectBarrier(t *testing.T) {
 	f := startFake(t)
-	hooks := gateway.SessionHooks{PDP: testPDP{rule: func(r gateway.AccessRequest) gateway.Decision {
+	hooks := gateway.SessionHooks{PDP: &connectortest.PDP{TextDependent: true, Rule: func(r gateway.AccessRequest) gateway.Decision {
 		if r.DBName == "1" && slices.Contains(r.Classes, "write") {
 			return gateway.Decision{Message: "read only in 1"}
 		}
@@ -148,7 +149,7 @@ func TestRedisSelectBarrier(t *testing.T) {
 	require.NoError(t, c.close(t, g))
 	assert.NotContains(t, f.texts(), "SET a 1")
 	assert.NotContains(t, f.texts(), "SELECT 2")
-	assert.Equal(t, "0", entryOf(t, g.rec.all(), "SET c 1").DB)
+	assert.Equal(t, "0", entryOf(t, g.rec.Entries(), "SET c 1").DB)
 }
 
 // TestRedisCanonicalForwarding: the database gets the canonical RESP of
@@ -184,7 +185,7 @@ func TestRedisRequestTooLarge(t *testing.T) {
 	c.eof(t)
 	require.ErrorIs(t, g.ended(t), errTooLarge)
 	assert.Equal(t, []string{"AUTH app " + appPass, "PING"}, f.texts(), "the database never gets the command")
-	assert.True(t, slices.ContainsFunc(g.rec.all(), func(e dbproxy.Entry) bool {
+	assert.True(t, slices.ContainsFunc(g.rec.Entries(), func(e dbproxy.Entry) bool {
 		return e.Error == "werbot: request exceeds 50331648 bytes" && e.Decision == "deny"
 	}), "the cut command is a querylog line with its error")
 }
@@ -218,7 +219,7 @@ func TestRedisRESP2SubscribeDenialCloses(t *testing.T) {
 	c.send(t, enc("FLUSHALL"))
 	c.eof(t)
 	require.NoError(t, g.ended(t))
-	assert.Equal(t, "deny", entryOf(t, g.rec.all(), "FLUSHALL").Decision)
+	assert.Equal(t, "deny", entryOf(t, g.rec.Entries(), "FLUSHALL").Decision)
 	assert.NotContains(t, f.texts(), "FLUSHALL")
 }
 
@@ -237,7 +238,7 @@ func TestRedisRESP3SubscribeJournal(t *testing.T) {
 	start := time.Now()
 	require.NoError(t, c.close(t, g))
 	assert.Less(t, time.Since(start), time.Second, "no drain wait for the subscribe")
-	e := entryOf(t, g.rec.all(), "SUBSCRIBE news")
+	e := entryOf(t, g.rec.Entries(), "SUBSCRIBE news")
 	assert.Zero(t, e.Bytes)
 	assert.Empty(t, e.Error)
 }
@@ -281,7 +282,7 @@ func TestRedisAgentNeedsUsername(t *testing.T) {
 
 func texts(g *gw) []string {
 	var out []string
-	for _, e := range g.rec.all() {
+	for _, e := range g.rec.Entries() {
 		out = append(out, e.Text)
 	}
 	return out

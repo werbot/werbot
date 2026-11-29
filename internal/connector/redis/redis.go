@@ -39,11 +39,7 @@ func init() {
 // Endpoint is the database host and port of a *redisv1.Config.
 func Endpoint(m proto.Message) connector.Endpoint {
 	c := m.(*redisv1.Config)
-	port := uint16(c.GetPort()) //nolint:gosec // Validate caps the port at 65535
-	if port == 0 {
-		port = DefaultPort
-	}
-	return connector.Endpoint{Host: c.GetHost(), Ports: []connector.PortRange{{Port: port}}}
+	return connector.HostPortEndpoint(c.GetHost(), c.GetPort(), DefaultPort)
 }
 
 // Validate checks a *redisv1.Config and sets its defaults: port 6379,
@@ -68,14 +64,8 @@ func Validate(m proto.Message) error {
 // validateTarget checks host, port and user names and sets the default port.
 // An empty username stands for the default Redis user.
 func validateTarget(c *redisv1.Config) error {
-	if !connector.ValidHost(c.GetHost()) {
-		return errors.New("redis: invalid host")
-	}
-	if c.GetPort() > 65535 {
-		return errors.New("redis: invalid port")
-	}
-	if c.GetPort() == 0 {
-		c.Port = DefaultPort
+	if err := connector.ValidTarget(TypeName, c.GetHost(), &c.Port, DefaultPort); err != nil {
+		return err
 	}
 	if !connector.ValidLogin(c.GetUsername(), maxUser) {
 		return errors.New("redis: invalid username")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"sync"
@@ -17,23 +18,23 @@ const (
 	maxHeaderBytes    = 1 << 20
 )
 
-// serve runs an HTTP/1 server on the session's stream until the client
-// closes it or ctx ends, then waits for the request in flight.
-func (c *session) serve(ctx context.Context) error {
-	ln := newStreamListener(c.s.Stream)
+// serve runs an HTTP/1 server of h on stream until the client closes it
+// or ctx ends, then waits for the request in flight.
+func serve(ctx context.Context, stream io.ReadWriteCloser, h http.Handler, errLog *log.Logger) error {
+	ln := newStreamListener(stream)
 	var http1 http.Protocols
 	http1.SetHTTP1(true)
 	srv := &http.Server{
-		Handler: c, ReadHeaderTimeout: readHeaderTimeout, MaxHeaderBytes: maxHeaderBytes, Protocols: &http1,
+		Handler: h, ReadHeaderTimeout: readHeaderTimeout, MaxHeaderBytes: maxHeaderBytes, Protocols: &http1,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 		ConnState: func(_ net.Conn, st http.ConnState) {
 			if st == http.StateClosed || st == http.StateHijacked {
 				ln.end()
 			}
 		},
-		ErrorLog: c.errLog,
+		ErrorLog: errLog,
 	}
-	stop := context.AfterFunc(ctx, func() { _ = srv.Close(); _ = c.s.Stream.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = srv.Close(); _ = stream.Close() })
 	defer stop()
 	err := srv.Serve(ln)
 	_ = srv.Close()

@@ -15,6 +15,7 @@ import (
 	redisv1 "github.com/werbot/werbot/gen/werbot/connector/redis/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 )
 
 const approvalURL = "https://werbot.test/requests?id=a1"
@@ -52,14 +53,14 @@ func askWrites(r gateway.AccessRequest) gateway.Decision {
 
 // agentHooks are an agent's hooks: rule (nil allows), max_result_bytes 1024.
 func agentHooks(rule func(gateway.AccessRequest) gateway.Decision) gateway.SessionHooks {
-	return gateway.SessionHooks{PDP: testPDP{rule: rule},
+	return gateway.SessionHooks{PDP: &connectortest.PDP{TextDependent: true, Rule: rule},
 		Limits: &gateway.AgentLimits{MaxRows: 1000, MaxResultBytes: 1024, MaxQueries: 1 << 20}}
 }
 
 func TestRedisApprovalRerun(t *testing.T) {
 	f := startFake(t)
 	a := &approver{status: "pending"}
-	g := startGW(t, f.addr, gwOpts{hooks: gateway.SessionHooks{PDP: testPDP{rule: askWrites}, Approver: a}})
+	g := startGW(t, f.addr, gwOpts{hooks: gateway.SessionHooks{PDP: &connectortest.PDP{TextDependent: true, Rule: askWrites}, Approver: a}})
 	c := g.client(t)
 	require.Equal(t, pendingReply, c.do(t, "SET", "k", "v"), "the retry message goes as it is")
 	require.False(t, f.saw("SET"), "a pending write never reaches the database")
@@ -76,7 +77,7 @@ func TestRedisLargeArgsOpaque(t *testing.T) {
 	var classes []string
 	var mu sync.Mutex
 	a := &approver{status: "approved"}
-	g := startGW(t, f.addr, gwOpts{hooks: gateway.SessionHooks{Approver: a, PDP: testPDP{rule: func(r gateway.AccessRequest) gateway.Decision {
+	g := startGW(t, f.addr, gwOpts{hooks: gateway.SessionHooks{Approver: a, PDP: &connectortest.PDP{TextDependent: true, Rule: func(r gateway.AccessRequest) gateway.Decision {
 		mu.Lock()
 		classes = r.Classes
 		mu.Unlock()
@@ -88,7 +89,7 @@ func TestRedisLargeArgsOpaque(t *testing.T) {
 	require.NoError(t, c.close(t, g))
 	assert.Equal(t, []string{"opaque"}, classes)
 	assert.Empty(t, a.asked, "the approvers are never asked")
-	e := entryOf(t, g.rec.all(), "SET k "+strings.Repeat("v", 256)+"…")
+	e := entryOf(t, g.rec.Entries(), "SET k "+strings.Repeat("v", 256)+"…")
 	assert.Equal(t, "deny", e.Decision)
 }
 
@@ -101,7 +102,7 @@ func TestRedisJournal(t *testing.T) {
 	c.do(t, "SET", "user:1", value)
 	c.do(t, "SET", "user:2", "a b"+value)
 	require.NoError(t, c.close(t, g))
-	es := g.rec.all()
+	es := g.rec.Entries()
 	entryOf(t, es, "AUTH [masked] [masked]")
 	e := entryOf(t, es, "SET user:1 "+value[:256]+"…")
 	assert.Equal(t, "command", e.Kind)
@@ -115,7 +116,7 @@ func TestRedisJournal(t *testing.T) {
 	c = g.client(t)
 	c.do(t, "SET", "user:1", value)
 	require.NoError(t, c.close(t, g))
-	entryOf(t, g.rec.all(), "SET user:1")
+	entryOf(t, g.rec.Entries(), "SET user:1")
 }
 
 func TestRedisAgentResultLimit(t *testing.T) {
@@ -194,7 +195,7 @@ func TestRedisAgentApprovedWrite(t *testing.T) {
 	require.Len(t, side, 3)
 	assert.Equal(t, []string{"SELECT", "3"}, side[1].args)
 	assert.Equal(t, fakeCmd{conn: 2, user: "app", raw: enc("SET", "k", "v"), args: []string{"SET", "k", "v"}}, side[2])
-	e := entryOf(t, g.rec.all(), "SET k v")
+	e := entryOf(t, g.rec.Entries(), "SET k v")
 	assert.Equal(t, "3", e.DB)
 	assert.Equal(t, int64(5), e.Bytes)
 }
@@ -232,5 +233,5 @@ func TestRedisAgentApprovedWriteError(t *testing.T) {
 	c := g.client(t)
 	require.Equal(t, "-ERR unknown command 'DEL'\r\n", c.do(t, "DEL", "k"))
 	require.NoError(t, c.close(t, g))
-	assert.Equal(t, "ERR unknown command 'DEL'", entryOf(t, g.rec.all(), "DEL k").Error)
+	assert.Equal(t, "ERR unknown command 'DEL'", entryOf(t, g.rec.Entries(), "DEL k").Error)
 }

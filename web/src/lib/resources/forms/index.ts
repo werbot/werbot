@@ -142,7 +142,7 @@ export type MongoFields = {
 	tlsMode: string;
 	caPem: string;
 	authDb: string;
-	/** comma separated path.Match globs; empty allows any database except admin */
+	/** comma separated path.Match globs; empty allows every database, admin included */
 	allowedDatabases: string;
 	/** comma separated db.collection globs whose reads are class secrets */
 	secretTables: string;

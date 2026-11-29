@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 )
 
 func TestConnectorRegistered(t *testing.T) {
@@ -58,7 +59,7 @@ func TestConnectorLifecycle(t *testing.T) {
 	before := runtime.NumGoroutine()
 	ctx, cancel := context.WithCancel(t.Context())
 	srv, cli := net.Pipe()
-	rec := &memRecording{}
+	rec := &connectortest.MemRecording{}
 	s := &gateway.Session{Resource: gateway.Resource{Name: "cache", Type: "redis", Config: configOf(t, f.addr, nil)},
 		Stream: srv, Recording: rec, Dial: tcpDial, Secret: gateway.Secret{Kind: "password", Value: []byte(appPass)}}
 	done := make(chan error, 1)
@@ -73,7 +74,7 @@ func TestConnectorLifecycle(t *testing.T) {
 		t.Fatal("Serve did not end within a second of the cancel")
 	}
 	_ = cli.Close()
-	require.NotEmpty(t, rec.all(), "the querylog got the session's lines")
+	require.NotEmpty(t, rec.Entries(), "the querylog got the session's lines")
 	require.Eventually(t, func() bool { return runtime.NumGoroutine() <= before+2 }, 2*time.Second, 10*time.Millisecond,
 		"the session's goroutines end")
 

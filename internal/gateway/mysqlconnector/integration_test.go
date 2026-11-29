@@ -24,6 +24,7 @@ import (
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 )
 
 // The databases stand (deploy/e2e/databases.yaml): the password of every
@@ -137,7 +138,7 @@ func value(t *testing.T, c *client.Conn, query string) string {
 // loopback listener: every accepted connection is a Connector session.
 type gwServer struct {
 	addr string
-	rec  *memRecording
+	rec  *connectortest.MemRecording
 	errs chan error // what each Serve returned
 }
 
@@ -145,7 +146,7 @@ func listenGW(t *testing.T, cfg *mysqlv1.Config, secret gateway.Secret, hooks ga
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	g := &gwServer{addr: ln.Addr().String(), rec: &memRecording{}, errs: make(chan error, 64)}
+	g := &gwServer{addr: ln.Addr().String(), rec: &connectortest.MemRecording{}, errs: make(chan error, 64)}
 	res := gateway.Resource{ID: uuid.New(), Name: "mysql-stand", Type: "mysql", Config: marshal(t, cfg)}
 	user := gateway.User{ID: uuid.New()}
 	ctx, cancel := context.WithCancel(gateway.WithHooks(context.Background(), hooks))
@@ -197,7 +198,7 @@ func TestConnectorLifecycle(t *testing.T) {
 	base := runtime.NumGoroutine()
 
 	srvEnd, cliEnd := net.Pipe()
-	rec := &memRecording{}
+	rec := &connectortest.MemRecording{}
 	s := &gateway.Session{Resource: gateway.Resource{ID: uuid.New(), Name: "mysql-stand", Type: "mysql", Config: marshal(t, d.config(t, "werbot"))},
 		Secret: passwordSecret(standPassword), Dial: tcpDial, Stream: srvEnd, Recording: rec}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -207,8 +208,8 @@ func TestConnectorLifecycle(t *testing.T) {
 		func(context.Context, string, string) (net.Conn, error) { return cliEnd, nil })
 	require.NoError(t, err)
 	require.Equal(t, "werbot@%", value(t, c, "SELECT CURRENT_USER()"))
-	require.Eventually(t, func() bool { return len(rec.all()) == 1 }, 2*time.Second, 10*time.Millisecond, "Recording.Event gets the query line")
-	require.Equal(t, "SELECT CURRENT_USER()", rec.all()[0].Text)
+	require.Eventually(t, func() bool { return len(rec.Entries()) == 1 }, 2*time.Second, 10*time.Millisecond, "Recording.Event gets the query line")
+	require.Equal(t, "SELECT CURRENT_USER()", rec.Entries()[0].Text)
 
 	t0 := time.Now()
 	cancel()

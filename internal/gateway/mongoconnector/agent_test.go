@@ -14,6 +14,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector/mongodb"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mongoconnector/mongotest"
 )
@@ -66,7 +67,7 @@ const insertText = `{"insert":"t","documents":1,"$db":"app"}`
 func TestMongoApprovalRerun(t *testing.T) {
 	db := startDB(t, mongotest.Options{})
 	a := &approver{status: "pending"}
-	g := listenGW(t, gwOpts{db: db, hooks: gateway.SessionHooks{PDP: &testPDP{rule: askWrites}, Approver: a}})
+	g := listenGW(t, gwOpts{db: db, hooks: gateway.SessionHooks{PDP: &connectortest.PDP{TextDependent: true, Rule: askWrites}, Approver: a}})
 	nc := g.conn(t)
 	require.Equal(t, pendingText, errmsg(t, run(t, nc, 1, insert), 13), "the retry message as is")
 	require.Empty(t, db.Commands())
@@ -106,7 +107,7 @@ var agentLimits = gateway.AgentLimits{MaxResultBytes: 1 << 20, MaxQueries: 100}
 // agentHooks are the hooks of an agent session with limits that asks for
 // approvals of writes.
 func agentHooks(a *approver, w *writer, limits gateway.AgentLimits, mask func([]byte) []byte) gateway.SessionHooks {
-	return gateway.SessionHooks{PDP: &testPDP{rule: askWrites}, Approver: a, WriteCredential: w.credential, Limits: &limits, Mask: mask}
+	return gateway.SessionHooks{PDP: &connectortest.PDP{TextDependent: true, Rule: askWrites}, Approver: a, WriteCredential: w.credential, Limits: &limits, Mask: mask}
 }
 
 // writeSecret is the primary password an approval releases; only the side
@@ -140,7 +141,7 @@ func TestMongoAgentApprovedWrite(t *testing.T) {
 
 func TestMongoAgentWriteNotReleased(t *testing.T) {
 	db := startDB(t, mongotest.Options{})
-	g := listenGW(t, gwOpts{db: db, hooks: gateway.SessionHooks{PDP: &testPDP{rule: askWrites}, Approver: &approver{status: "approved"},
+	g := listenGW(t, gwOpts{db: db, hooks: gateway.SessionHooks{PDP: &connectortest.PDP{TextDependent: true, Rule: askWrites}, Approver: &approver{status: "approved"},
 		Limits: &agentLimits}})
 	require.Equal(t, "werbot: query denied: write not approved", errmsg(t, run(t, g.conn(t), 1, insert), 13))
 	require.Empty(t, db.Commands())
@@ -243,7 +244,7 @@ func TestMongoExhaust(t *testing.T) {
 func TestMongoOpaqueNotApprovable(t *testing.T) {
 	db := startDB(t, mongotest.Options{})
 	a := &approver{status: "approved"}
-	ask := &testPDP{rule: func(r gateway.AccessRequest) gateway.Decision {
+	ask := &connectortest.PDP{TextDependent: true, Rule: func(r gateway.AccessRequest) gateway.Decision {
 		if r.ApprovalGranted {
 			return gateway.Decision{Allow: true}
 		}

@@ -23,7 +23,7 @@ import (
 
 	postgresv1 "github.com/werbot/werbot/gen/werbot/connector/postgres/v1"
 	"github.com/werbot/werbot/internal/gateway"
-	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 )
 
@@ -184,10 +184,8 @@ func TestConnectorLifecycle(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the database got no cancel request")
 	}
-	require.Eventually(t, func() bool { return p.rec.len() == 1 }, 2*time.Second, 10*time.Millisecond)
-	p.rec.mu.Lock()
-	assert.Equal(t, "cancel", p.rec.events[0].(dbproxy.Entry).Kind, "Recording.Event gets the cancel line")
-	p.rec.mu.Unlock()
+	require.Eventually(t, func() bool { return p.rec.Len() == 1 }, 2*time.Second, 10*time.Millisecond)
+	assert.Equal(t, "cancel", p.rec.Entries()[0].Kind, "Recording.Event gets the cancel line")
 
 	t0 := time.Now()
 	cancel()
@@ -219,7 +217,7 @@ func TestConnectorLifecycle(t *testing.T) {
 		defer sc.Close()
 		var d net.Dialer
 		s := &gateway.Session{ID: uuid.New(), Kind: gateway.KindStream, Resource: res, Secret: passwordSecret(marker),
-			Stream: &panicStream{Conn: sc}, Dial: d.DialContext, Recording: &memRecording{}}
+			Stream: &panicStream{Conn: sc}, Dial: d.DialContext, Recording: &connectortest.MemRecording{}}
 		assert.Panics(t, func() { _ = Connector{}.Serve(t.Context(), s) }, "a relay panic re-panics on Serve")
 	})
 }

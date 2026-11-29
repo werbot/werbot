@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	connes "github.com/werbot/werbot/internal/connector/elasticsearch"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
@@ -42,7 +43,7 @@ func (c *session) bound() int64 {
 // cut at the bound). A reply to HEAD has no body to bound or mask. Its
 // querylog line is written when its body closes.
 func (x *exchange) response(res *http.Response) error {
-	res.Header.Del(werbotHeader)
+	res.Header.Del(connes.MarkHeader)
 	x.status = res.StatusCode
 	limit := x.c.bound()
 	head := res.Request.Method == http.MethodHead

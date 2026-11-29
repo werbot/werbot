@@ -13,6 +13,7 @@ import (
 
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
@@ -27,7 +28,7 @@ func TestMaskedCursorFetch(t *testing.T) {
 		pkt(1, binRow), pkt(2, eofPacket(mysql.SERVER_STATUS_LAST_ROW_SEND)))
 	var out bytes.Buffer
 	s := testSession()
-	s.Recording = &memRecording{}
+	s.Recording = &connectortest.MemRecording{}
 	h := gateway.SessionHooks{Mask: maskSecret}
 	g := dbproxy.NewGuard(s, h, dbproxy.GuardConfig{Type: "mysql", Dialect: sqlDialect})
 	defer g.Close()

@@ -48,15 +48,15 @@ func TestReadReply(t *testing.T) {
 }
 
 func TestReadReplyBounds(t *testing.T) {
-	_, err := readReplyString(strings.Repeat("*1\r\n", maxDepth) + ":1\r\n")
+	_, err := readReplyString(strings.Repeat("*1\r\n", MaxDepth) + ":1\r\n")
 	require.NoError(t, err, "depth 128")
-	_, err = readReplyString(strings.Repeat("*1\r\n", maxDepth+1) + ":1\r\n")
-	require.ErrorIs(t, err, errDepth, "depth 129")
+	_, err = readReplyString(strings.Repeat("*1\r\n", MaxDepth+1) + ":1\r\n")
+	require.ErrorIs(t, err, ErrDepth, "depth 129")
 
-	_, err = readReplyString("+" + strings.Repeat("x", maxLine-1) + "\r\n")
+	_, err = readReplyString("+" + strings.Repeat("x", MaxLine-1) + "\r\n")
 	require.NoError(t, err, "line of 64 KiB")
-	_, err = readReplyString("+" + strings.Repeat("x", maxLine) + "\r\n")
-	require.ErrorIs(t, err, errLine)
+	_, err = readReplyString("+" + strings.Repeat("x", MaxLine) + "\r\n")
+	require.ErrorIs(t, err, ErrLine)
 
 	// A declared length or count is never allocated up front: the reader
 	// fails on the missing bytes without taking 100 MiB.

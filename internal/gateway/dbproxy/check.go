@@ -3,7 +3,6 @@ package dbproxy
 import (
 	"crypto/sha256"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/werbot/werbot/internal/gateway"
@@ -235,7 +234,7 @@ func denyMessage(message string, classes []string) string {
 	if message != "" {
 		return message
 	}
-	return "not allowed (" + strings.Join(classes, ", ") + ")"
+	return NotAllowed(classes)
 }
 
 func (g *Guard) denied(text string, classes, reasons []string) {

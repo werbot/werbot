@@ -93,9 +93,6 @@ func (l *limiter) masked(p []byte, binary bool, types []byte) []byte {
 	return out
 }
 
-// notApproved refuses an approved write whose credential is not released.
-const notApproved = "werbot: query denied: write not approved"
-
 // agentWrite runs the approved text op of an agent, the client's COM_QUERY
 // p (approve refuses every other command), as an approved write (Ruling G6): on a connection of its own as the
 // resource's username with the credential the approval releases for
@@ -105,11 +102,11 @@ const notApproved = "werbot: query denied: write not approved"
 // its querylog line. The session's own connection never sees the write.
 func (c *session) agentWrite(ctx context.Context, p []byte, op dbproxy.Op, v dbproxy.Verdict, e dbproxy.Entry, start time.Time) error {
 	if c.h.WriteCredential == nil {
-		return c.refuse(e, notApproved)
+		return c.refuse(e, dbproxy.NotApproved)
 	}
 	secret, err := c.h.WriteCredential(ctx, v.ApprovalID, sha256.Sum256([]byte(dbproxy.ApprovalText(op))))
 	if err != nil {
-		return c.refuse(e, notApproved)
+		return c.refuse(e, dbproxy.NotApproved)
 	}
 	l := c.acct
 	l.User, l.DB, l.Secret, l.Caps = c.cfg.GetUsername(), op.DB, secret, l.Caps&^mysql.CLIENT_MULTI_STATEMENTS

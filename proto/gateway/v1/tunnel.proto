@@ -285,7 +285,7 @@ message GetWriteCredentialResponse {
 
 message GetProbeCredentialRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
-  // only agent_readonly is served
+  // agent_readonly, and primary for the types with ReadonlyPrimary
   string slot = 2 [(buf.validate.field).string = {in: ["primary", "agent_readonly"]}];
   // Resource.config_version of the snapshot the check reads its configuration
   // from; the server refuses the call when the resource changed since

@@ -12,6 +12,7 @@ import (
 
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
@@ -138,7 +139,7 @@ func TestDynamicSQLChangesDatabase(t *testing.T) {
 // dynamic SQL or a prepared USE is checked in the database it is in.
 func followsUse(t *testing.T, d standDB) {
 	t.Helper()
-	pdp := &testPDP{textDependent: true} // no decision cache: every operation reaches the PDP
+	pdp := &connectortest.PDP{TextDependent: true} // no decision cache: every operation reaches the PDP
 	c, err := listenGW(t, d.config(t, "werbot"), passwordSecret(standPassword), gateway.SessionHooks{PDP: pdp}).connect(t)
 	require.NoError(t, err)
 	moves := map[string]func() error{
@@ -164,6 +165,6 @@ func followsUse(t *testing.T, d standDB) {
 		require.NoError(t, c.UseDB("app"))
 		require.NoError(t, move(), name)
 		require.Equal(t, "information_schema", value(t, c, "SELECT DATABASE()"), name)
-		require.Equal(t, "information_schema", pdp.last(t).DBName, "%s: Op.DB follows the database", name)
+		require.Equal(t, "information_schema", pdp.Last(t).DBName, "%s: Op.DB follows the database", name)
 	}
 }

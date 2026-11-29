@@ -19,10 +19,6 @@ func init() { Register("elasticsearch", openElasticsearch) }
 // and dropped.
 const maxESReply = 1 << 20
 
-// esMark marks the gateway's own answers; it removes the header from the
-// database's (Ruling G9).
-const esMark = "X-Werbot-Response"
-
 // esConn is a warm HTTP/1.1 connection through the gateway; the gateway
 // adds the login.
 type esConn struct{ *stream }
@@ -83,7 +79,7 @@ func (c *esConn) run(req *http.Request, limit int) (Result, error) {
 		_, err = io.Copy(io.Discard, resp.Body)
 	}
 	switch {
-	case errors.Is(err, io.ErrUnexpectedEOF) && resp.StatusCode < http.StatusMultipleChoices && resp.Header.Get(esMark) == "":
+	case errors.Is(err, io.ErrUnexpectedEOF) && resp.StatusCode < http.StatusMultipleChoices && resp.Header.Get(elasticsearch.MarkHeader) == "":
 		_ = c.nc.Close()
 		return Result{Status: StatusOK, Columns: []string{"response"}, Rows: [][]any{{string(body[:min(len(body), maxESReply)])}}, RowCount: 1, Truncated: true}, nil
 	case err != nil:
@@ -116,7 +112,7 @@ func (c *esConn) final(req *http.Request) (*http.Response, error) {
 // the body as text.
 func esResult(resp *http.Response, body []byte, limit int) (Result, error) {
 	switch {
-	case resp.Header.Get(esMark) == "1":
+	case resp.Header.Get(elasticsearch.MarkHeader) == "1":
 		return refused(esReason(body)), nil
 	case resp.StatusCode >= http.StatusBadRequest:
 		if reason := esReason(body); reason != "" {

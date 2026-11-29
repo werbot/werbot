@@ -68,7 +68,7 @@ func (c *redisConn) Query(ctx context.Context, q Query) (Result, error) {
 	if err != nil {
 		return Result{}, sqlError{err}
 	}
-	cmd, limit := appendCommand(nil, args), rowLimit(q.MaxRows)
+	cmd, limit := redis.AppendCommand(nil, args), rowLimit(q.MaxRows)
 	return pollApproval(ctx, func(ctx context.Context) (Result, error) {
 		return c.exchange(ctx, func() (Result, error) {
 			if _, err := c.nc.Write(cmd); err != nil {
@@ -81,16 +81,6 @@ func (c *redisConn) Query(ctx context.Context, q Query) (Result, error) {
 			return redisResult(v, limit)
 		})
 	})
-}
-
-// appendCommand appends args as a RESP array of bulk strings.
-func appendCommand(dst []byte, args [][]byte) []byte {
-	dst = strconv.AppendInt(append(dst, '*'), int64(len(args)), 10)
-	for _, a := range args {
-		dst = strconv.AppendInt(append(dst, "\r\n$"...), int64(len(a)), 10)
-		dst = append(append(dst, "\r\n"...), a...)
-	}
-	return append(dst, "\r\n"...)
 }
 
 // redisResult is the result of reply v: one row per element of an array,

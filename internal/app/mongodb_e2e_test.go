@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"net"
 	"slices"
 	"strconv"
 	"testing"
@@ -35,12 +34,12 @@ func TestMongoThroughPipeline(t *testing.T) {
 	target := "mg:" + strconv.Itoa(int(port))
 	drop := bson.D{{Key: "drop", Value: "t"}, {Key: "$db", Value: "app"}}
 	require.Eventually(t, func() bool { // the rule reaches the gateway with a snapshot
-		r, err := mongotest.Command(s.mongoConnect(t, target), 1, drop)
+		r, err := mongotest.Command(s.connect(t, target), 1, drop)
 		msg, _ := r.Lookup("errmsg").StringValueOK()
 		return err == nil && msg == "werbot: query denied: "+denySQLMessage
 	}, settle, 200*time.Millisecond)
 
-	nc := s.mongoConnect(t, target)
+	nc := s.connect(t, target)
 	r, err := mongotest.Command(nc, 1, drop)
 	require.NoError(t, err)
 	code, _ := r.Lookup("code").AsInt64OK()
@@ -67,19 +66,4 @@ func TestMongoThroughPipeline(t *testing.T) {
 	if leaked != 0 {
 		t.Fatal("the resource password reached the audit log")
 	}
-}
-
-// mongoConnect opens target (<resource>:<port>) through the gateway over a
-// direct-tcpip channel of an SSH connection of alice's own.
-func (s *stack) mongoConnect(t *testing.T, target string) net.Conn {
-	t.Helper()
-	resource, _, err := net.SplitHostPort(target)
-	require.NoError(t, err)
-	c, _, err := s.dial(s.gwSSH, "alice+"+resource, s.key)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = c.Close() })
-	nc, err := c.Dial("tcp", target)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = nc.Close() })
-	return nc
 }

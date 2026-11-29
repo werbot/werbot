@@ -49,7 +49,7 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	h := gateway.HooksFrom(ctx)
 	db, err := connect(ctx, s, cfg, h)
 	if err != nil {
-		_, _ = io.WriteString(s.Stream, "-ERR "+connectFailed(s)+"\r\n")
+		_, _ = io.WriteString(s.Stream, "-ERR "+dbproxy.ConnectionFailed(s.Resource.Name)+"\r\n")
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -86,10 +86,4 @@ func resourceConfig(r gateway.Resource) (*redisv1.Config, error) {
 		return nil, err
 	}
 	return &cfg, nil
-}
-
-// connectFailed is the client's text of a failed login to the database: it
-// names the resource only, never an address, a TLS detail or a credential.
-func connectFailed(s *gateway.Session) string {
-	return "werbot: connection to " + s.Resource.Name + " failed"
 }

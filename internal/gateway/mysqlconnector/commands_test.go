@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 )
 
 // commandsSent are the commands the database's handler saw other than texts.
@@ -35,7 +36,7 @@ func TestDeniedCommands(t *testing.T) {
 	require.Equal(t, deniedErr("werbot: command COM_CHANGE_USER is not allowed"), errOf(t, g.cmd(t, mysql.COM_CHANGE_USER, 'x', 0)))
 	require.ErrorIs(t, g.ended(t), gateway.ErrDenied, "COM_CHANGE_USER ends the session")
 	require.Empty(t, commandsSent(g))
-	e := g.rec.all()
+	e := g.rec.Entries()
 	require.Equal(t, "deny", entryOf(t, e, "command", "COM_BINLOG_DUMP").Decision)
 	require.Equal(t, "1227 (42000): werbot: command 0x40 is not allowed", entryOf(t, e, "command", "0x40").Error)
 	require.Equal(t, "deny", entryOf(t, e, "command", "COM_CHANGE_USER").Decision)
@@ -61,20 +62,20 @@ func denyKill(r gateway.AccessRequest) gateway.Decision {
 }
 
 func TestFieldListAndKillChecked(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{hooks: gateway.SessionHooks{PDP: pdp}})
 	fields, err := g.cli.FieldList("t", "")
 	require.NoError(t, err)
 	require.Len(t, fields, 1)
-	require.Equal(t, "SHOW COLUMNS FROM `t`", pdp.last(t).Command)
+	require.Equal(t, "SHOW COLUMNS FROM `t`", pdp.Last(t).Command)
 	require.Equal(t, mysql.OK_HEADER, g.cmd(t, append([]byte{mysql.COM_PROCESS_KILL}, le32(5)...)...)[0])
-	require.Equal(t, "KILL CONNECTION 5", pdp.last(t).Command)
+	require.Equal(t, "KILL CONNECTION 5", pdp.Last(t).Command)
 	require.True(t, sent(g.db, "KILL CONNECTION 5"), "the database gets the kill as a text")
 	e := g.entries(t)
 	require.Equal(t, "allow", entryOf(t, e, "command", "SHOW COLUMNS FROM `t`").Decision)
 	require.Equal(t, "allow", entryOf(t, e, "query", "KILL CONNECTION 5").Decision)
 
-	pdp = &testPDP{rule: denyKill}
+	pdp = &connectortest.PDP{Rule: denyKill}
 	g = serveGW(t, gwOpts{hooks: gateway.SessionHooks{PDP: pdp}})
 	_, err = g.cli.FieldList("secret", "")
 	require.Equal(t, deniedErr("werbot: query denied: no"), unwrapMy(t, err))
@@ -83,11 +84,11 @@ func TestFieldListAndKillChecked(t *testing.T) {
 }
 
 func TestFieldListNameEscaped(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{hooks: gateway.SessionHooks{PDP: pdp}})
 	_, err := g.cli.FieldList("t`x", "")
 	require.NoError(t, err)
-	require.Equal(t, "SHOW COLUMNS FROM `t``x`", pdp.last(t).Command)
+	require.Equal(t, "SHOW COLUMNS FROM `t``x`", pdp.Last(t).Command)
 }
 
 func TestPassThroughCommands(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 
 	mysqlv1 "github.com/werbot/werbot/gen/werbot/connector/mysql/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
@@ -53,7 +54,7 @@ func askWrites(r gateway.AccessRequest) gateway.Decision {
 func approvalGW(t *testing.T, status string, cfg func(*mysqlv1.Config)) (*gw, *approver) {
 	t.Helper()
 	a := &approver{status: status}
-	return serveGW(t, gwOpts{cfg: cfg, hooks: gateway.SessionHooks{PDP: &testPDP{rule: askWrites, textDependent: true}, Approver: a}}), a
+	return serveGW(t, gwOpts{cfg: cfg, hooks: gateway.SessionHooks{PDP: &connectortest.PDP{Rule: askWrites, TextDependent: true}, Approver: a}}), a
 }
 
 const pendingText = "werbot: approval required a1: " + approvalURL + "; rerun after approval"
@@ -78,7 +79,7 @@ func TestRerunApprovalApproved(t *testing.T) {
 }
 
 func TestRerunApprovalDeniedAgain(t *testing.T) {
-	pdp := &testPDP{rule: func(r gateway.AccessRequest) gateway.Decision {
+	pdp := &connectortest.PDP{Rule: func(r gateway.AccessRequest) gateway.Decision {
 		switch {
 		case !strings.HasPrefix(r.Command, "DELETE"):
 			return gateway.Decision{Allow: true}

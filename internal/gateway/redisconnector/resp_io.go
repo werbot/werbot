@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+
+	connredis "github.com/werbot/werbot/internal/connector/redis"
 )
 
 // length is the declared length or count of an element of type typ.
@@ -14,7 +16,7 @@ func length(typ byte, b []byte) (int64, error) {
 	}
 	n, ok := parseInt(b)
 	if !ok || (n == -1 && typ != '$' && typ != '*') {
-		return 0, errReply
+		return 0, connredis.ErrReply
 	}
 	return n, bounded(typ, n)
 }
@@ -22,10 +24,10 @@ func length(typ byte, b []byte) (int64, error) {
 // bounded checks the declared length n of a value of type typ.
 func bounded(typ byte, n int64) error {
 	switch {
-	case typ == '!' && n > maxLine:
-		return errLine // a blob error is read whole
-	case kinds[typ] == kindBulk && n > maxBulk:
-		return errReply
+	case typ == '!' && n > connredis.MaxLine:
+		return connredis.ErrLine // a blob error is read whole
+	case kinds[typ] == kindBulk && n > connredis.MaxBulk:
+		return connredis.ErrReply
 	}
 	return nil
 }
@@ -55,33 +57,21 @@ func parseInt(b []byte) (int64, bool) {
 func (c *copier) line() ([]byte, error) {
 	line, err := c.src.ReadSlice('\n')
 	if errors.Is(err, bufio.ErrBufferFull) {
-		line, err = longLine(c.src, line)
+		line, err = connredis.ReadLongLine(c.src, line)
 	}
 	c.n += int64(len(line))
 	body := bytes.TrimSuffix(line, crlf)
 	switch {
-	case len(line) > maxLine+2 || (err != nil && len(line) > maxLine):
-		return nil, errLine
+	case len(line) > connredis.MaxLine+2 || (err != nil && len(line) > connredis.MaxLine):
+		return nil, connredis.ErrLine
 	case errors.Is(err, io.EOF) && c.n == 0:
 		return nil, io.EOF
 	case err != nil:
-		return nil, unexpected(err)
+		return nil, connredis.Unexpected(err)
 	case len(body) == len(line) || len(body) == 0:
-		return nil, errReply
+		return nil, connredis.ErrReply
 	}
 	return body, nil
-}
-
-// longLine reads the rest of a line longer than r's buffer, up to just
-// past the line bound.
-func longLine(r *bufio.Reader, head []byte) ([]byte, error) {
-	line, err := bytes.Clone(head), bufio.ErrBufferFull
-	for errors.Is(err, bufio.ErrBufferFull) && len(line) <= maxLine+2 {
-		var more []byte
-		more, err = r.ReadSlice('\n')
-		line = append(line, more...)
-	}
-	return line, err
 }
 
 // copyN moves n payload bytes from src to dst, or to buf when it is set;
@@ -93,7 +83,7 @@ func (c *copier) copyN(n int64, buf *bytes.Buffer) error {
 		}
 		if c.src.Buffered() == 0 {
 			if _, err := c.src.Peek(1); err != nil {
-				return unexpected(err)
+				return connredis.Unexpected(err)
 			}
 		}
 		k := int(min(n, int64(c.src.Buffered())))
@@ -114,10 +104,10 @@ func (c *copier) copyN(n int64, buf *bytes.Buffer) error {
 func (c *copier) crlf() error {
 	p, err := c.src.Peek(2)
 	if err != nil {
-		return unexpected(err)
+		return connredis.Unexpected(err)
 	}
 	if p[0] != '\r' || p[1] != '\n' {
-		return errReply
+		return connredis.ErrReply
 	}
 	_, _ = c.src.Discard(2)
 	c.n += 2
@@ -134,26 +124,4 @@ func (c *copier) write(p []byte) {
 		return
 	}
 	_, c.werr = c.dst.Write(p)
-}
-
-func (c *copier) writeByte(b byte) {
-	if c.quiet || c.werr != nil {
-		return
-	}
-	c.werr = c.dst.WriteByte(b)
-}
-
-func (c *copier) writeString(s string) {
-	if c.quiet || c.werr != nil {
-		return
-	}
-	_, c.werr = c.dst.WriteString(s)
-}
-
-// unexpected turns io.EOF inside a reply into io.ErrUnexpectedEOF.
-func unexpected(err error) error {
-	if errors.Is(err, io.EOF) {
-		return io.ErrUnexpectedEOF
-	}
-	return err
 }

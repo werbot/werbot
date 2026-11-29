@@ -11,17 +11,18 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mysqlconnector/mysqltest"
 )
 
 func TestQueryAllowed(t *testing.T) {
-	pdp := &testPDP{}
+	pdp := &connectortest.PDP{}
 	g := serveGW(t, gwOpts{db: mysqltest.Options{Rows: 1, RowWidth: 3}, hooks: gateway.SessionHooks{PDP: pdp}})
 	r, err := g.cli.Execute("SELECT 1")
 	require.NoError(t, err)
 	require.Equal(t, 1, r.RowNumber())
-	req := pdp.last(t)
+	req := pdp.Last(t)
 	require.Equal(t, "mysql.query", req.Action)
 	require.Equal(t, "SELECT 1", req.Command)
 	require.Equal(t, "app", req.DBName)
@@ -49,7 +50,7 @@ func noWrites(r gateway.AccessRequest) gateway.Decision {
 }
 
 func TestQueryDeniedERR1227(t *testing.T) {
-	pdp := &testPDP{rule: noWrites}
+	pdp := &connectortest.PDP{Rule: noWrites}
 	g := serveGW(t, gwOpts{db: mysqltest.Options{Rows: 1}, hooks: gateway.SessionHooks{PDP: pdp}})
 	_, err := g.cli.Execute("INSERT INTO t VALUES (1)")
 	require.Equal(t, deniedErr("werbot: query denied: no writes"), unwrapMy(t, err))
@@ -67,7 +68,7 @@ func TestQueryDeniedERR1227(t *testing.T) {
 }
 
 func TestApprovalObligationRefused(t *testing.T) {
-	pdp := &testPDP{rule: func(r gateway.AccessRequest) gateway.Decision {
+	pdp := &connectortest.PDP{Rule: func(r gateway.AccessRequest) gateway.Decision {
 		if strings.HasPrefix(r.Command, "DELETE") {
 			return gateway.Decision{Obligations: []string{gateway.ObligationApproval}}
 		}
@@ -129,7 +130,7 @@ func TestLocalInfileNeverRelayed(t *testing.T) {
 	require.Equal(t, deniedErr("werbot: LOAD DATA LOCAL is not allowed"), unwrapMy(t, err),
 		"the client reads the refusal, never the database's file request")
 	require.ErrorIs(t, g.ended(t), errLocalInfile)
-	e := g.rec.all()
+	e := g.rec.Entries()
 	require.Len(t, e, 1)
 	require.Equal(t, "werbot: LOAD DATA LOCAL is not allowed", e[0].Error)
 }

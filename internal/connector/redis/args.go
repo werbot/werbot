@@ -3,6 +3,8 @@ package redis
 import (
 	"errors"
 	"strings"
+
+	"github.com/tidwall/redcon"
 )
 
 var errText = errors.New("redis: invalid command text (unbalanced quotes or NUL byte)")
@@ -193,4 +195,14 @@ func scanSingle(s string, i int, dst []byte) ([]byte, int, error) {
 		}
 	}
 	return nil, 0, errText
+}
+
+// AppendCommand appends the canonical RESP of args to dst: an array of
+// bulk strings (Ruling G4).
+func AppendCommand(dst []byte, args [][]byte) []byte {
+	dst = redcon.AppendArray(dst, len(args))
+	for _, a := range args {
+		dst = redcon.AppendBulk(dst, a)
+	}
+	return dst
 }

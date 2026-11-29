@@ -18,13 +18,14 @@ import (
 
 	elasticsearchv1 "github.com/werbot/werbot/gen/werbot/connector/elasticsearch/v1"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 )
 
 // agentUser sets the resource's agent_username.
 func agentUser(c *elasticsearchv1.Config) { c.AgentUsername = "ro" }
 
 func agentHooks(maxBytes int64) gateway.SessionHooks {
-	return gateway.SessionHooks{PDP: &testPDP{}, Limits: &gateway.AgentLimits{MaxResultBytes: maxBytes, MaxQueries: 100}}
+	return gateway.SessionHooks{PDP: &connectortest.PDP{}, Limits: &gateway.AgentLimits{MaxResultBytes: maxBytes, MaxQueries: 100}}
 }
 
 // TestESAgentResultLimit: a reply whose Content-Length passes the agent's
