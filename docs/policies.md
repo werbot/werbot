@@ -95,7 +95,7 @@ Rules reach the gateways with the next policy snapshot (within about 2 seconds).
 
 ## Queries
 
-Database resources decide each query as the action `<type>.query` (`postgres.query`, `mysql.query`) with SQL classes and the context keys `db_name`, `tables` and `write_tables`. Command rules cover queries with the same classes; a query the classifier cannot parse is only `opaque`. Classes, approvals of queries and the agent credential: [databases.md](databases.md#query-checks); MySQL and MariaDB: [databases.md](databases.md#mysql-query-checks).
+Database resources decide each query as the action `<type>.query` (`postgres.query`, `mysql.query`) with SQL classes and the context keys `db_name`, `tables` and `write_tables`. Command rules cover queries with the same classes; a query the classifier cannot parse is only `opaque`. Classes, approvals of queries and the agent credential: [databases.md](databases.md#query-checks); MySQL and MariaDB: [databases.md](databases.md#mysql-query-checks). The `redis.query`, `mongodb.query` and `elasticsearch.query` actions decide commands and requests with the classes of [redis.md](redis.md#query-checks), [mongodb.md](mongodb.md#query-checks) and [elasticsearch.md](elasticsearch.md#query-checks).
 
 ## Folders
 

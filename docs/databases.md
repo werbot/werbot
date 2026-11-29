@@ -1,6 +1,6 @@
 # Databases
 
-Werbot reaches databases through connectors of the `stream` kind. This page covers the `postgres` and `mysql` types. Later releases add more database types to it.
+Werbot reaches databases through connectors of the `stream` kind. This page covers the `postgres` and `mysql` types. The `redis`, `mongodb` and `elasticsearch` types have pages of their own ([redis.md](redis.md), [mongodb.md](mongodb.md), [elasticsearch.md](elasticsearch.md)); they share the query log, the approvals by rerun, the [agent credential](#agent-credential) statuses and the metrics described here.
 
 ## PostgreSQL
 

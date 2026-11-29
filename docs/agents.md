@@ -48,13 +48,13 @@ The MCP Registry entry ([`server.json`](../server.json), name `io.github.werbot/
 | --- | --- | --- |
 | `list_resources` | none | Resources with `name`, `type`, `kinds`, `labels`, `allowed_classes`, `approval_classes`, `requestable`. A resource the sponsor cannot reach is never listed. |
 | `ssh_exec` | `resource`, `command`, `timeout` (seconds, 1 to 600, default 60), `approval_id` (for the transcript only) | `status` (`ok`, `denied`, `error`, `pending_approval`), `exit_code`, `stdout`, `stderr`, `truncated`, `approval_id`, `approval_url`, `message` |
-| `db_query` | `resource`, `query` (one statement), `max_rows` (0 to 100000; 0: only the agent's limit), `approval_id` (for the transcript only) | `status` (`ok`, `denied`, `pending_approval`), `columns`, `rows` (each value text or `null`), `row_count`, `truncated`, `approval_id`, `approval_url`, `message` |
+| `db_query` | `resource`, `query` (one statement), `max_rows` (0 to 100000; 0: the agent's limit, 1000 on Redis, MongoDB and Elasticsearch), `approval_id` (for the transcript only) | `status` (`ok`, `denied`, `pending_approval`), `columns`, `rows` (each value text or `null`), `row_count`, `truncated`, `approval_id`, `approval_url`, `message` |
 | `request_access` | `resource`, `duration` (Go duration, empty: the organization default), `reason` | `request_id`, `status`, `url` |
 | `run_status` | none | Status, actions used and left, expiry and the approvals the run waits for |
 
 `ssh_exec` runs one command without a terminal through the resource's gateway, with the run certificate and the gateway host key from `list_resources` (no trust on first use). A relative path starts at the login's home directory. Output is stdout and stderr together, at most 64 KiB; the rest is dropped and `truncated` is set. A command that waits for an approval longer than 50 seconds returns `pending_approval` with the link; call `ssh_exec` again with the same resource and command once it is approved. A refusal of the gateway is `denied` with its message (`Command denied: …`, `Access denied`); `Agent limit exceeded`, `Agent run is not active`, `Gateway is not ready, try again later`, `Gateway is busy, try again later` and a target the gateway could not reach (`Connection to <resource> failed`, `Login to <resource> failed`, `SSH host key mismatch for <resource>`) are `error`: the command did not run. A command the gateway ends (a lock, a revoke, the idle timeout or the max duration) has no exit code and is `error` with `the session ended without an exit status`.
 
-`db_query` runs one statement on a database resource ([databases.md](databases.md#agent-sessions)) through a warm session: the first call opens it, later calls of the run reuse it, and it closes with the run. The gateway logs in to the database with the agent credential; the agent never sees a credential. Only a database whose agent credential is verified (`ok`) is listed and reachable: any other is `resource <name> not found`. A refused query is `denied` with the gateway's message (`werbot: query denied: …`); an error of the database is a tool error and the session stays open. A query that waits for an approval longer than 50 seconds returns `pending_approval` (only the gateway's notice `werbot: Waiting for approval …` starts that wait); call `db_query` again with the same resource and query once it is approved. A MySQL or MariaDB gateway sends no such notice: it refuses the text at once, and `db_query` runs it again every 5 seconds for up to 50 seconds before it returns `pending_approval`. An approved write runs as one statement outside a transaction, with the resource's primary credential. For 10 minutes after the approval the same text with the same parameters in the same database runs again without a new approval. The tool is marked destructive (`destructiveHint`): its text can change data where a rule allows it.
+`db_query` runs one statement on a database resource ([databases.md](databases.md#agent-sessions)) through a warm session: the first call opens it, later calls of the run reuse it, and it closes with the run. The gateway logs in to the database with the agent credential; the agent never sees a credential. Only a database whose agent credential is verified (`ok`) is listed and reachable: any other is `resource <name> not found`. A refused query is `denied` with the gateway's message (`werbot: query denied: …`); an error of the database is a tool error and the session stays open. A query that waits for an approval longer than 50 seconds returns `pending_approval` (only the gateway's notice `werbot: Waiting for approval …` starts that wait); call `db_query` again with the same resource and query once it is approved. A MySQL, MariaDB, Redis, MongoDB or Elasticsearch gateway sends no such notice: it refuses the text at once, and `db_query` runs it again every 5 seconds for up to 50 seconds before it returns `pending_approval`. An approved write runs as one statement outside a transaction, with the resource's primary credential. For 10 minutes after the approval the same text with the same parameters in the same database runs again without a new approval. The tool is marked destructive (`destructiveHint`): its text can change data where a rule allows it.
 
 A warm session is an open session of the run: each database the run queries holds one `max_concurrent` slot (default 4) until the run ends, so four warm databases leave no slot for `ssh_exec`.
 
@@ -173,7 +173,7 @@ Each agent has limits; a run takes them when it starts, so a change applies to n
 | `max_rows` | 1000 | 1 to 100000 rows per query result |
 | `max_result_bytes` | 1 MiB | 1 KiB to 64 MiB of row data per query result |
 | `statement_timeout` | 30s | 1s to 10m, whole seconds, per statement |
-| `max_queries` | 1000 | 1 to 100000 queries per database session; on MySQL or MariaDB each rerun of a pending `db_query` (every 5 seconds) counts as a query |
+| `max_queries` | 1000 | 1 to 100000 queries per database session; on MySQL, MariaDB, Redis, MongoDB or Elasticsearch each rerun of a pending `db_query` (every 5 seconds) counts as a query |
 
 The four database limits apply to every database session of the agent ([databases.md](databases.md#agent-sessions)); set them on **AI agents**, **Limits**. An action is a session the gateway opens. Past a limit the gateway refuses the command with `Agent limit exceeded` before it connects to the resource; that refusal is not a denial. A run also records at most 1000 tool calls, each with arguments up to 16 KiB.
 
@@ -234,10 +234,38 @@ The check does not look at views and routines that run with their definer's righ
 - The limits of [Limits](#limits) are counted per reply: each `COM_STMT_FETCH` of a cursor gets the full `max_rows` and `max_result_bytes`, so an agent can page past `max_rows`; `max_queries` (`query limit <n> reached`) and the statement timeout still bound it. A reply past a limit ends after the rows within it with ERR 1317 (`70100`) `werbot: result truncated at <n> rows` (or `bytes`), and the gateway sends `KILL QUERY` on a second connection before the next command; `db_query` shows `truncated`.
 - An approved `write` runs as one text statement (`COM_QUERY`) outside a transaction, on a connection of its own as `username` with the primary credential: a prepared statement, `COM_INIT_DB` and a statement inside a transaction are refused before an approval is asked (`approved writes require a text query`, `approved writes run outside a transaction`).
 
+## Redis, MongoDB and Elasticsearch databases
+
+Agents reach a `redis` ([redis.md](redis.md)), `mongodb` ([mongodb.md](mongodb.md)) or `elasticsearch` ([elasticsearch.md](elasticsearch.md)) resource with the second credential (slot `agent_readonly`); the gateway checks that its rights are read only, with the statuses of [databases.md](databases.md#agent-credential). Create the account on the database:
+
+```
+# Redis: the primary user of the resource also needs +acl|getuser for the check
+ACL SETUSER agent on >… ~* -@all +@read +ping
+
+// MongoDB: the role read on a database other than $external, or readAnyDatabase in admin; any other role is a finding
+db.getSiblingDB("admin").createUser({ user: "agent", pwd: "…", roles: [{ role: "read", db: "app" }] })
+
+# Elasticsearch: a role with read, and an API key or a user with it
+POST /_security/role/werbot_agent
+{ "indices": [{ "names": ["*"], "privileges": ["read"] }] }
+POST /_security/api_key
+{ "name": "werbot-agent", "role_descriptors": { "read": { "indices": [{ "names": ["*"], "privileges": ["read"] }] } } }
+```
+
+The query of `db_query` is one request in the language of the type, and its rows are:
+
+| Type | `query` | Rows |
+| --- | --- | --- |
+| `redis` | One command in `redis-cli` form, for example `GET key`. Commands that leave more than one reply (`SUBSCRIBE`, `MONITOR`, `HELLO`, `RESET`, `QUIT`, `CLIENT REPLY`, `REPLCONF`, `SYNC`, `PSYNC`, `SCRIPT DEBUG`) are refused. | Column `value`: one row per element of an array reply, else one row. |
+| `mongodb` | One command as relaxed Extended JSON with a string `$db`, for example `{"find": "orders", "filter": {}, "$db": "app"}`. | Column `document`: the first batch of a cursor (an open cursor is killed and `truncated` is set), else column `result` with the reply. |
+| `elasticsearch` | `METHOD /path?query`, then a space or a newline and the body. | Columns `_index`, `_id`, `_source` for the hits of a search, else column `response` with the body, kept up to 1 MiB (`truncated`). |
+
+For these three types the gateway applies `max_queries` and `max_result_bytes`, not `max_rows` or `statement_timeout`: `db_query` keeps at most `max_rows` rows itself (1000 when unset). The limits are counted per reply: each `SCAN` or `getMore` page or scroll step gets the full `max_result_bytes`, so an agent can page past it; `max_queries` bounds the session. Past `max_result_bytes` the reply is cut (Redis: the element that crosses it becomes `ERR werbot: result exceeds <n> bytes`; MongoDB: the frame becomes `Unauthorized`; Elasticsearch: 403, or the chunked reply is cut). An approved `write` runs as one command on a connection of its own with the primary credential, outside `MULTI` and transactions.
+
 ## Honest limits
 
 - The shared profile mode does not isolate the agent from its sponsor ([Profile modes](#profile-modes)).
 - A run token sent to `/oauth/revoke` ends the CLI session it was exchanged from: in the shared mode that is the sponsor's login. An agent can only cut access this way, never gain it.
 - The tool call record comes from the client; the sessions, approvals and denials come from the gateway.
 - MCP is served over stdio only, a run lasts at most 1 hour, and there is no `propose_plan` tool.
-- `db_query` speaks PostgreSQL, MySQL and MariaDB; the guarantee that an agent cannot write is the rights of the agent credential (and, on MySQL, the read-only session), not the query classifier.
+- `db_query` speaks PostgreSQL, MySQL, MariaDB, Redis, MongoDB and Elasticsearch; the guarantee that an agent cannot write is the rights of the agent credential (and, on MySQL, the read-only session), not the query classifier.
