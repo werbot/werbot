@@ -36,9 +36,11 @@ var (
 	errAgentTicket    = fmt.Errorf("agents may not open browser streams: %w", apperr.ErrPermissionDenied)
 )
 
-// StreamTicket is a single-use permit for one browser stream through one
-// gateway instance: mode "observe" watches SessionID, mode "web" opens a
-// terminal on ResourceID.
+// StreamTicket is a single-use permit for one stream through one gateway
+// instance: mode "observe" watches SessionID, mode "web" opens a terminal on
+// ResourceID; modes "exec" (Command) and "stream" (Target, "" for the
+// resource's own endpoint) run for the agent run AgentRunID, with its tool
+// call ToolCallID when set.
 type StreamTicket struct {
 	// InstanceID is the gateway instance the ticket is addressed to;
 	// TargetServerID the server replica holding the browser's WebSocket.
@@ -50,6 +52,8 @@ type StreamTicket struct {
 	ClientIP                                      netip.Addr // the browser's address; zero when unknown
 	UserSessionID                                 *uuid.UUID // the browser's cookie session: the MFA binding web:<id>
 	ExpiresAt                                     time.Time
+	Command, Target                               string
+	AgentRunID, ToolCallID                        *uuid.UUID
 }
 
 // CreateObserveTicket issues an observe ticket for the live terminal session
@@ -105,23 +109,34 @@ func (s *Service) CreateTerminalTicket(ctx context.Context, p principal.Principa
 	}
 	arg := dbq.InsertStreamTicketParams{Mode: "web", Cols: int32(cols), Rows: int32(rows), TargetServerID: target}
 	var tk StreamTicket
-	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) (err error) {
 		st := newStore(tx)
-		t, err := st.TerminalTarget(ctx, dbq.TerminalTargetParams{OrgID: p.OrgID, Name: resource})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
-		}
-		if err != nil {
+		if err = resourceTarget(ctx, st, p.OrgID, resource, &arg); err != nil {
 			return err
 		}
-		if t.InstanceID == uuid.Nil {
-			return fmt.Errorf("no online gateway serves the resource: %w", apperr.ErrUnavailable)
-		}
-		arg.ResourceID, arg.GatewayInstanceID = &t.ResourceID, t.InstanceID
 		tk, err = insertTicket(ctx, st, p, arg)
 		return err
 	})
 	return tk, ticketErr("terminal ticket", err)
+}
+
+// resourceTarget sets on arg the resource named resource of orgID and a
+// random online instance of its pool serving its type. An unknown resource
+// is apperr.ErrNotFound, one without a pool or an online instance
+// apperr.ErrUnavailable.
+func resourceTarget(ctx context.Context, st Store, orgID uuid.UUID, resource string, arg *dbq.InsertStreamTicketParams) error {
+	t, err := st.TerminalTarget(ctx, dbq.TerminalTargetParams{OrgID: orgID, Name: resource})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	if t.InstanceID == uuid.Nil {
+		return fmt.Errorf("no online gateway serves the resource: %w", apperr.ErrUnavailable)
+	}
+	arg.ResourceID, arg.GatewayInstanceID = &t.ResourceID, t.InstanceID
+	return nil
 }
 
 // insertTicket stores arg as a ticket of p from the request's client address
@@ -193,9 +208,15 @@ func (s *Service) GCStreamTickets(ctx context.Context) (n int64, err error) {
 func ticketOf(t dbq.StreamTicket) StreamTicket {
 	tk := StreamTicket{ID: t.ID, OrgID: t.OrgID, UserID: t.UserID, InstanceID: t.GatewayInstanceID, TargetServerID: t.TargetServerID,
 		Mode: t.Mode, SessionID: t.SessionID, ResourceID: t.ResourceID, Cols: int(t.Cols), Rows: int(t.Rows), UserSessionID: t.UserSessionID,
-		ExpiresAt: t.ExpiresAt}
+		ExpiresAt: t.ExpiresAt, AgentRunID: t.AgentRunID, ToolCallID: t.ToolCallID}
 	if t.ClientIp != nil {
 		tk.ClientIP = *t.ClientIp
+	}
+	if t.Command != nil {
+		tk.Command = *t.Command
+	}
+	if t.Target != nil {
+		tk.Target = *t.Target
 	}
 	return tk
 }

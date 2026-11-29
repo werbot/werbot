@@ -63,12 +63,12 @@ func errorCode(err error, terminal bool) (websocket.StatusCode, string) {
 // request whose Origin is not the origin of Config.WebURL (403), without a
 // principal (401) or of an agent (403) before the upgrade.
 func (r *Relay) WebSocketHandler() http.Handler {
-	want := origin(r.cfg.WebURL)
+	want := Origin(r.cfg.WebURL)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/terminal", r.serveTerminal)
 	mux.HandleFunc("GET /api/sessions/{id}/live", r.serveLive)
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if want == "" || origin(req.Header.Get("Origin")) != want {
+		if want == "" || Origin(req.Header.Get("Origin")) != want {
 			r.reject("origin")
 			http.Error(w, "origin not allowed", http.StatusForbidden)
 			return
@@ -86,9 +86,10 @@ func (r *Relay) WebSocketHandler() http.Handler {
 	})
 }
 
-// origin is scheme://host[:port] of an http(s) URL in lower case without
-// the scheme's default port; "" for anything else.
-func origin(s string) string {
+// Origin is scheme://host[:port] of an http(s) URL in lower case without
+// the scheme's default port; "" for anything else. Compare two origins by
+// their Origin, never as given.
+func Origin(s string) string {
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return ""

@@ -52,6 +52,11 @@ func (a ticketsAdapter) CreateTerminal(ctx context.Context, p principal.Principa
 	return t.ID, t.InstanceID, err
 }
 
+func (a ticketsAdapter) CreateInternal(ctx context.Context, p principal.Principal, in relay.InternalTicket, target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	t, err := a.s.CreateInternalTicket(ctx, p, session.InternalTicket(in), target)
+	return t.ID, t.InstanceID, err
+}
+
 func (a ticketsAdapter) Consume(ctx context.Context, ticketID uuid.UUID) (relay.Ticket, error) {
 	t, err := a.s.ConsumeStreamTicket(ctx, ticketID)
 	return relay.Ticket{ID: t.ID, OrgID: t.OrgID, UserID: t.UserID, InstanceID: t.InstanceID, TargetServerID: t.TargetServerID,

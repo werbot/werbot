@@ -46,7 +46,7 @@ type User struct {
 	ID      uuid.UUID
 	Login   string
 	TeamIDs []uuid.UUID
-	Agent   *AgentRef // set for an agent certificate; the user is its sponsor
+	Agent   *AgentRef // set for an agent certificate or an agent run's ticket; the user is its sponsor
 }
 
 // Secret is a revealed resource credential.

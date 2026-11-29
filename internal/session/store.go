@@ -35,6 +35,7 @@ type Store interface {
 	ObservableSession(ctx context.Context, arg dbq.ObservableSessionParams) (uuid.UUID, error)
 	TerminalTarget(ctx context.Context, arg dbq.TerminalTargetParams) (dbq.TerminalTargetRow, error)
 	InsertStreamTicket(ctx context.Context, arg dbq.InsertStreamTicketParams) (dbq.StreamTicket, error)
+	LiveAgentRun(ctx context.Context, arg dbq.LiveAgentRunParams) (bool, error)
 	ConsumeStreamTicket(ctx context.Context, id uuid.UUID) (dbq.StreamTicket, error)
 	LookupStreamTicket(ctx context.Context, arg dbq.LookupStreamTicketParams) (dbq.LookupStreamTicketRow, error)
 	DeleteExpiredStreamTickets(ctx context.Context, afterSecs float64) (int64, error)

@@ -47,7 +47,7 @@ func (m *memCA) Insert(_ context.Context, s tlsca.StoredCA) error {
 	return nil
 }
 
-func newCA(t *testing.T) *tlsca.CA {
+func newCA(t testing.TB) *tlsca.CA {
 	t.Helper()
 	box, err := secretbox.New(make([]byte, 32), nil)
 	require.NoError(t, err)
@@ -56,7 +56,7 @@ func newCA(t *testing.T) *tlsca.CA {
 	return ca
 }
 
-func freeAddr(t *testing.T) string {
+func freeAddr(t testing.TB) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func freeAddr(t *testing.T) string {
 }
 
 // newRelay builds a relay on a free loopback port with a 50ms heartbeat.
-func newRelay(t *testing.T, pool *pgxpool.Pool, ca *tlsca.CA) *Relay {
+func newRelay(t testing.TB, pool *pgxpool.Pool, ca *tlsca.CA) *Relay {
 	t.Helper()
 	addr := freeAddr(t)
 	r := New(pool, ca, nil, Config{InstanceID: uuid.New(), InternalAddr: addr, InternalURL: "https://" + addr, Version: "v-test"},
@@ -76,7 +76,7 @@ func newRelay(t *testing.T, pool *pgxpool.Pool, ca *tlsca.CA) *Relay {
 }
 
 // start runs r until the test ends and waits for its first registration.
-func start(t *testing.T, r *Relay) (stop func() error) {
+func start(t testing.TB, r *Relay) (stop func() error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
