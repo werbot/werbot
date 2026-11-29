@@ -6,7 +6,6 @@ package redisconnector
 import (
 	"bufio"
 	"errors"
-	"io"
 	"strconv"
 
 	connredis "github.com/werbot/werbot/internal/connector/redis"
@@ -65,24 +64,16 @@ type header struct {
 	n    int64
 }
 
-// rawPair is the client stream and the database connection behind a
-// copier's dst and src.
-type rawPair struct {
-	w io.Writer
-	r io.Reader
-}
-
 // copier copies one reply.
 type copier struct {
 	dst   *bufio.Writer
 	src   *bufio.Reader
 	lim   *replyLimit
-	raw   *rawPair // nil: every byte goes through dst and src
-	n     int64    // bytes read from src
-	over  bool     // the limit was passed: every later element is replaced
-	told  bool     // the limit's error took its element's place
-	quiet bool     // consuming a replaced element: nothing is written
-	werr  error    // the first write error
+	n     int64 // bytes read from src
+	over  bool  // the limit was passed: every later element is replaced
+	told  bool  // the limit's error took its element's place
+	quiet bool  // consuming a replaced element: nothing is written
+	werr  error // the first write error
 }
 
 // copyReply copies one complete reply from src to dst: the attributes
@@ -95,16 +86,10 @@ type copier struct {
 // in front. io.EOF means no reply started; a reply cut short is
 // io.ErrUnexpectedEOF.
 func copyReply(dst *bufio.Writer, src *bufio.Reader, lim *replyLimit) (push bool, n int64, err error) {
-	return (&copier{dst: dst, src: src, lim: lim}).reply()
-}
-
-// reply copies one complete reply as copyReply does; with c.raw a large
-// bulk value it writes as it came moves from c.raw.r to c.raw.w directly
-// (splice(2) between TCP connections on Linux).
-func (c *copier) reply() (push bool, n int64, err error) {
-	if c.lim != nil {
-		c.lim.used = 0
+	if lim != nil {
+		lim.used = 0
 	}
+	c := copier{dst: dst, src: src, lim: lim}
 	typ, err := c.value(0)
 	if err == nil {
 		err = c.werr
