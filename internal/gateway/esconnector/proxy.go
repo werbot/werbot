@@ -187,8 +187,17 @@ func (c *session) newProxy() *httputil.ReverseProxy {
 	}
 }
 
+// copyBuf is the size of a reply copy buffer. Each buffer the proxy reads
+// it writes as one write to the client, re-chunked for a chunked reply
+// (three syscalls: the chunk header and the first bytes of the 4 KiB server
+// buffer, the rest, the trailing CRLF on the flush), so the buffer sets the
+// syscalls per byte of a large reply: 32 KiB made the relay a third of the
+// direct throughput (hot-path stream budget). A buffer is lent only while a
+// reply copies.
+const copyBuf = 1 << 20
+
 // copyPool keeps the reply copy buffers of all sessions' proxies.
-var copyPool = sync.Pool{New: func() any { b := make([]byte, 32<<10); return &b }}
+var copyPool = sync.Pool{New: func() any { b := make([]byte, copyBuf); return &b }}
 
 // copyBuffers lends the proxy a copy buffer from copyPool.
 type copyBuffers struct{}
