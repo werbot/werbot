@@ -176,6 +176,10 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: password
+      # glibc owns rseq, so tcmalloc uses per-thread caches: mongod 8.0 refuses
+      # to start on Linux 6.19–7.0.13 kernels otherwise (SERVER-121912), as on
+      # the GitHub runners
+      GLIBC_TUNABLES: glibc.pthread.rseq=1
     ports:
       - "127.0.0.1:27018:27017"
     volumes:
