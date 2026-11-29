@@ -80,7 +80,7 @@ func (RequestScope) EnumDescriptor() ([]byte, []int) {
 type AccessRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Kind            string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // "access" | "command"
+	Kind            string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // "access" | "command" | "plan"
 	RequesterUserId string                 `protobuf:"bytes,3,opt,name=requester_user_id,json=requesterUserId,proto3" json:"requester_user_id,omitempty"`
 	RequesterLogin  string                 `protobuf:"bytes,4,opt,name=requester_login,json=requesterLogin,proto3" json:"requester_login,omitempty"`
 	ResourceId      string                 `protobuf:"bytes,5,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"` // empty for a label selector request
@@ -100,6 +100,7 @@ type AccessRequest struct {
 	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	Url             string                 `protobuf:"bytes,20,opt,name=url,proto3" json:"url,omitempty"`
 	CanDecide       bool                   `protobuf:"varint,21,opt,name=can_decide,json=canDecide,proto3" json:"can_decide,omitempty"` // the caller may approve or deny it now
+	Steps           []*PlanStep            `protobuf:"bytes,22,rep,name=steps,proto3" json:"steps,omitempty"`                           // plan approvals only
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -279,6 +280,13 @@ func (x *AccessRequest) GetCanDecide() bool {
 		return x.CanDecide
 	}
 	return false
+}
+
+func (x *AccessRequest) GetSteps() []*PlanStep {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
 }
 
 // Grant is time-limited access of a user to one resource.
@@ -1298,7 +1306,7 @@ var File_werbot_v1_access_request_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
-	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd8\x06\n" +
+	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x83\a\n" +
 	"\rAccessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12*\n" +
@@ -1328,7 +1336,8 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"created_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x10\n" +
 	"\x03url\x18\x14 \x01(\tR\x03url\x12\x1d\n" +
 	"\n" +
-	"can_decide\x18\x15 \x01(\bR\tcanDecide\x1a@\n" +
+	"can_decide\x18\x15 \x01(\bR\tcanDecide\x12)\n" +
+	"\x05steps\x18\x16 \x03(\v2\x13.werbot.v1.PlanStepR\x05steps\x1a@\n" +
 	"\x12LabelSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xca\x03\n" +
@@ -1471,6 +1480,7 @@ var file_werbot_v1_access_request_proto_goTypes = []any{
 	nil,                              // 22: werbot.v1.CreateRequestRequest.LabelSelectorEntry
 	(*durationpb.Duration)(nil),      // 23: google.protobuf.Duration
 	(*timestamppb.Timestamp)(nil),    // 24: google.protobuf.Timestamp
+	(*PlanStep)(nil),                 // 25: werbot.v1.PlanStep
 }
 var file_werbot_v1_access_request_proto_depIdxs = []int32{
 	21, // 0: werbot.v1.AccessRequest.label_selector:type_name -> werbot.v1.AccessRequest.LabelSelectorEntry
@@ -1478,41 +1488,42 @@ var file_werbot_v1_access_request_proto_depIdxs = []int32{
 	24, // 2: werbot.v1.AccessRequest.decided_at:type_name -> google.protobuf.Timestamp
 	24, // 3: werbot.v1.AccessRequest.expires_at:type_name -> google.protobuf.Timestamp
 	24, // 4: werbot.v1.AccessRequest.created_at:type_name -> google.protobuf.Timestamp
-	24, // 5: werbot.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 6: werbot.v1.Grant.revoked_at:type_name -> google.protobuf.Timestamp
-	24, // 7: werbot.v1.Grant.created_at:type_name -> google.protobuf.Timestamp
-	22, // 8: werbot.v1.CreateRequestRequest.label_selector:type_name -> werbot.v1.CreateRequestRequest.LabelSelectorEntry
-	23, // 9: werbot.v1.CreateRequestRequest.duration:type_name -> google.protobuf.Duration
-	1,  // 10: werbot.v1.CreateRequestResponse.request:type_name -> werbot.v1.AccessRequest
-	0,  // 11: werbot.v1.ListRequestsRequest.scope:type_name -> werbot.v1.RequestScope
-	1,  // 12: werbot.v1.ListRequestsResponse.requests:type_name -> werbot.v1.AccessRequest
-	1,  // 13: werbot.v1.GetRequestResponse.request:type_name -> werbot.v1.AccessRequest
-	1,  // 14: werbot.v1.ApproveResponse.request:type_name -> werbot.v1.AccessRequest
-	1,  // 15: werbot.v1.DenyResponse.request:type_name -> werbot.v1.AccessRequest
-	2,  // 16: werbot.v1.ListGrantsResponse.grants:type_name -> werbot.v1.Grant
-	3,  // 17: werbot.v1.AccessRequestService.CreateRequest:input_type -> werbot.v1.CreateRequestRequest
-	5,  // 18: werbot.v1.AccessRequestService.ListRequests:input_type -> werbot.v1.ListRequestsRequest
-	7,  // 19: werbot.v1.AccessRequestService.GetRequest:input_type -> werbot.v1.GetRequestRequest
-	9,  // 20: werbot.v1.AccessRequestService.Approve:input_type -> werbot.v1.ApproveRequest
-	11, // 21: werbot.v1.AccessRequestService.Deny:input_type -> werbot.v1.DenyRequest
-	13, // 22: werbot.v1.AccessRequestService.Cancel:input_type -> werbot.v1.CancelRequest
-	15, // 23: werbot.v1.AccessRequestService.ListGrants:input_type -> werbot.v1.ListGrantsRequest
-	17, // 24: werbot.v1.AccessRequestService.RevokeGrant:input_type -> werbot.v1.RevokeGrantRequest
-	19, // 25: werbot.v1.AccessRequestService.ReviewBreakGlass:input_type -> werbot.v1.ReviewBreakGlassRequest
-	4,  // 26: werbot.v1.AccessRequestService.CreateRequest:output_type -> werbot.v1.CreateRequestResponse
-	6,  // 27: werbot.v1.AccessRequestService.ListRequests:output_type -> werbot.v1.ListRequestsResponse
-	8,  // 28: werbot.v1.AccessRequestService.GetRequest:output_type -> werbot.v1.GetRequestResponse
-	10, // 29: werbot.v1.AccessRequestService.Approve:output_type -> werbot.v1.ApproveResponse
-	12, // 30: werbot.v1.AccessRequestService.Deny:output_type -> werbot.v1.DenyResponse
-	14, // 31: werbot.v1.AccessRequestService.Cancel:output_type -> werbot.v1.CancelResponse
-	16, // 32: werbot.v1.AccessRequestService.ListGrants:output_type -> werbot.v1.ListGrantsResponse
-	18, // 33: werbot.v1.AccessRequestService.RevokeGrant:output_type -> werbot.v1.RevokeGrantResponse
-	20, // 34: werbot.v1.AccessRequestService.ReviewBreakGlass:output_type -> werbot.v1.ReviewBreakGlassResponse
-	26, // [26:35] is the sub-list for method output_type
-	17, // [17:26] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	25, // 5: werbot.v1.AccessRequest.steps:type_name -> werbot.v1.PlanStep
+	24, // 6: werbot.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
+	24, // 7: werbot.v1.Grant.revoked_at:type_name -> google.protobuf.Timestamp
+	24, // 8: werbot.v1.Grant.created_at:type_name -> google.protobuf.Timestamp
+	22, // 9: werbot.v1.CreateRequestRequest.label_selector:type_name -> werbot.v1.CreateRequestRequest.LabelSelectorEntry
+	23, // 10: werbot.v1.CreateRequestRequest.duration:type_name -> google.protobuf.Duration
+	1,  // 11: werbot.v1.CreateRequestResponse.request:type_name -> werbot.v1.AccessRequest
+	0,  // 12: werbot.v1.ListRequestsRequest.scope:type_name -> werbot.v1.RequestScope
+	1,  // 13: werbot.v1.ListRequestsResponse.requests:type_name -> werbot.v1.AccessRequest
+	1,  // 14: werbot.v1.GetRequestResponse.request:type_name -> werbot.v1.AccessRequest
+	1,  // 15: werbot.v1.ApproveResponse.request:type_name -> werbot.v1.AccessRequest
+	1,  // 16: werbot.v1.DenyResponse.request:type_name -> werbot.v1.AccessRequest
+	2,  // 17: werbot.v1.ListGrantsResponse.grants:type_name -> werbot.v1.Grant
+	3,  // 18: werbot.v1.AccessRequestService.CreateRequest:input_type -> werbot.v1.CreateRequestRequest
+	5,  // 19: werbot.v1.AccessRequestService.ListRequests:input_type -> werbot.v1.ListRequestsRequest
+	7,  // 20: werbot.v1.AccessRequestService.GetRequest:input_type -> werbot.v1.GetRequestRequest
+	9,  // 21: werbot.v1.AccessRequestService.Approve:input_type -> werbot.v1.ApproveRequest
+	11, // 22: werbot.v1.AccessRequestService.Deny:input_type -> werbot.v1.DenyRequest
+	13, // 23: werbot.v1.AccessRequestService.Cancel:input_type -> werbot.v1.CancelRequest
+	15, // 24: werbot.v1.AccessRequestService.ListGrants:input_type -> werbot.v1.ListGrantsRequest
+	17, // 25: werbot.v1.AccessRequestService.RevokeGrant:input_type -> werbot.v1.RevokeGrantRequest
+	19, // 26: werbot.v1.AccessRequestService.ReviewBreakGlass:input_type -> werbot.v1.ReviewBreakGlassRequest
+	4,  // 27: werbot.v1.AccessRequestService.CreateRequest:output_type -> werbot.v1.CreateRequestResponse
+	6,  // 28: werbot.v1.AccessRequestService.ListRequests:output_type -> werbot.v1.ListRequestsResponse
+	8,  // 29: werbot.v1.AccessRequestService.GetRequest:output_type -> werbot.v1.GetRequestResponse
+	10, // 30: werbot.v1.AccessRequestService.Approve:output_type -> werbot.v1.ApproveResponse
+	12, // 31: werbot.v1.AccessRequestService.Deny:output_type -> werbot.v1.DenyResponse
+	14, // 32: werbot.v1.AccessRequestService.Cancel:output_type -> werbot.v1.CancelResponse
+	16, // 33: werbot.v1.AccessRequestService.ListGrants:output_type -> werbot.v1.ListGrantsResponse
+	18, // 34: werbot.v1.AccessRequestService.RevokeGrant:output_type -> werbot.v1.RevokeGrantResponse
+	20, // 35: werbot.v1.AccessRequestService.ReviewBreakGlass:output_type -> werbot.v1.ReviewBreakGlassResponse
+	27, // [27:36] is the sub-list for method output_type
+	18, // [18:27] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_access_request_proto_init() }
@@ -1520,6 +1531,7 @@ func file_werbot_v1_access_request_proto_init() {
 	if File_werbot_v1_access_request_proto != nil {
 		return
 	}
+	file_werbot_v1_agent_proto_init()
 	file_werbot_v1_access_request_proto_msgTypes[14].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

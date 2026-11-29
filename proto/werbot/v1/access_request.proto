@@ -2,6 +2,7 @@ syntax = "proto3";
 package werbot.v1;
 
 import "buf/validate/validate.proto";
+import "werbot/v1/agent.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -34,7 +35,7 @@ enum RequestScope {
 // AccessRequest is an access request or a command approval.
 message AccessRequest {
   string id = 1;
-  string kind = 2; // "access" | "command"
+  string kind = 2; // "access" | "command" | "plan"
   string requester_user_id = 3;
   string requester_login = 4;
   string resource_id = 5; // empty for a label selector request
@@ -54,6 +55,7 @@ message AccessRequest {
   google.protobuf.Timestamp created_at = 19;
   string url = 20;
   bool can_decide = 21; // the caller may approve or deny it now
+  repeated PlanStep steps = 22; // plan approvals only
 }
 
 // Grant is time-limited access of a user to one resource.

@@ -56,7 +56,8 @@ message Terminate {
 }
 
 // WebTicket is the stream ticket AuthenticateUser resolved: mode "web" opens
-// a terminal on resource, "observe" watches session_id; client_ip is the browser's.
+// a terminal on resource, "observe" watches session_id, "exec" runs command
+// and "stream" opens target for an agent run; client_ip is the browser's.
 message WebTicket {
   string mode = 1;
   string resource = 2;
@@ -64,4 +65,19 @@ message WebTicket {
   int32 cols = 4;
   int32 rows = 5;
   string client_ip = 6;
+  // Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe.
+  string kind = 7;
+  string agent_run_id = 8;
+  string command = 9;
+  string target = 10;
+  string tool_call_id = 11;
+}
+
+// ExecFrame is one frame of an exec stream: output chunks, then the exit code.
+message ExecFrame {
+  oneof frame {
+    bytes stdout = 1;
+    bytes stderr = 2;
+    int32 exit_code = 3;
+  }
 }

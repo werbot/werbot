@@ -66,6 +66,7 @@ type AgentRun struct {
 	StartedAt     time.Time
 	EndedAt       *time.Time
 	EndReason     *string
+	CliSessionID  *uuid.UUID
 }
 
 type AgentToolCall struct {
@@ -78,6 +79,7 @@ type AgentToolCall struct {
 	Status      string
 	StartedAt   time.Time
 	EndedAt     *time.Time
+	Source      string
 }
 
 type Approval struct {
@@ -102,6 +104,17 @@ type Approval struct {
 	ExpiresAt         time.Time
 	GatewayInstanceID *uuid.UUID
 	CreatedAt         time.Time
+}
+
+type ApprovalPlanStep struct {
+	ApprovalID uuid.UUID
+	Idx        int32
+	OrgID      uuid.UUID
+	ResourceID uuid.UUID
+	Text       string
+	Sha256     []byte
+	Classes    []string
+	Decision   string
 }
 
 type ApprovalPolicy struct {
@@ -347,6 +360,17 @@ type OauthAuthRequest struct {
 	CodeHash       []byte
 	ExpiresAt      time.Time
 	CreatedAt      time.Time
+	Resource       *string
+	ClientKind     string
+	AgentID        *uuid.UUID
+}
+
+type OauthClientMetadatum struct {
+	ClientID  string
+	Document  []byte
+	FetchedAt time.Time
+	ExpiresAt time.Time
+	Error     *string
 }
 
 type OauthDeviceCode struct {
@@ -386,17 +410,18 @@ type OneTimeToken struct {
 }
 
 type OrgSetting struct {
-	OrgID              uuid.UUID
-	CliSessionTtl      pgtype.Interval
-	CliSessionMax      pgtype.Interval
-	UpdatedAt          time.Time
-	GrantDefaultTtl    pgtype.Interval
-	GrantMaxTtl        pgtype.Interval
-	RequestPendingTtl  pgtype.Interval
-	CommandApprovalTtl pgtype.Interval
-	LockMode           string
-	MaskOutput         string
-	RequireMfa         string
+	OrgID                   uuid.UUID
+	CliSessionTtl           pgtype.Interval
+	CliSessionMax           pgtype.Interval
+	UpdatedAt               time.Time
+	GrantDefaultTtl         pgtype.Interval
+	GrantMaxTtl             pgtype.Interval
+	RequestPendingTtl       pgtype.Interval
+	CommandApprovalTtl      pgtype.Interval
+	LockMode                string
+	MaskOutput              string
+	RequireMfa              string
+	McpAllowedClientDomains []string
 }
 
 type OrgSshCa struct {
@@ -590,6 +615,10 @@ type StreamTicket struct {
 	UsedAt            *time.Time
 	CreatedAt         time.Time
 	UserSessionID     *uuid.UUID
+	AgentRunID        *uuid.UUID
+	Command           *string
+	Target            *string
+	ToolCallID        *uuid.UUID
 }
 
 type Team struct {

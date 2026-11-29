@@ -2,6 +2,7 @@ syntax = "proto3";
 package werbot.v1;
 
 import "buf/validate/validate.proto";
+import "werbot/v1/agent.proto";
 
 // Consent to a CLI sign-in: the loopback authorization request and the device
 // code. Cookie sessions only: a CLI token never approves another CLI.
@@ -25,6 +26,13 @@ message GetAuthRequestResponse {
   string client_hostname = 2;
   string client_ip = 3;
   repeated string scopes = 4;
+  // From the client metadata document; empty for the CLI.
+  string client_name = 5;
+  string client_uri = 6;
+  // The agent consent creates for a metadata-document client; empty for the CLI.
+  string agent_name = 7;
+  // Limits of that agent; unset for the CLI.
+  AgentLimits limits = 8;
 }
 
 message ApproveAuthRequestRequest {

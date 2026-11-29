@@ -189,6 +189,17 @@ func AgentRun(t testing.TB, pool *pgxpool.Pool, orgID, agentID uuid.UUID, maxAct
 		orgID, agentID, maxActions, maxConcurrent)
 }
 
+// MCPSession inserts a live MCP client session of userID bound to agentID: a
+// cli_session of a metadata-document client, not an agent profile.
+func (f Fixture) MCPSession(t testing.TB, pool *pgxpool.Pool, userID, agentID uuid.UUID) uuid.UUID {
+	t.Helper()
+	return insertID(t, pool,
+		`INSERT INTO cli_session (org_id, user_id, client_id, hostname, refresh_hash, expires_at, absolute_expires_at, agent_id)
+		 VALUES ($1, $2, 'https://client.example/cimd.json', 'Test Client', $3, now() + interval '1 day', now() + interval '30 days', $4)
+		 RETURNING id`,
+		f.OrgID, userID, []byte(uuid.NewString()), agentID)
+}
+
 // TOTP stores a confirmed TOTP factor of userID and returns its secret: 20
 // random bytes in unpadded base32, as otpauth URLs carry it. The table holds
 // that string sealed by box.

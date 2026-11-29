@@ -25,6 +25,8 @@ service AgentService {
   rpc RecordToolCall(RecordToolCallRequest) returns (RecordToolCallResponse);
   // Agent run tokens only.
   rpc FinishToolCall(FinishToolCallRequest) returns (FinishToolCallResponse);
+  // Agent run tokens only: one approval for a list of steps.
+  rpc ProposePlan(ProposePlanRequest) returns (ProposePlanResponse);
 }
 
 // AgentLimits bound each run of an agent; 0 or unset means the default.
@@ -116,6 +118,7 @@ message RunApproval {
   string decided_by_login = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp decided_at = 8;
+  string kind = 9; // "command" | "plan"
 }
 
 message RunDenial {
@@ -214,3 +217,31 @@ message FinishToolCallRequest {
   }];
 }
 message FinishToolCallResponse {}
+
+// PlanStep is one step of a plan: a command or a database query on a resource.
+// classes and decision are set in responses only.
+message PlanStep {
+  string resource = 1 [(buf.validate.field).string = {min_len: 1, max_len: 255}];
+  string text = 2 [(buf.validate.field).string = {min_bytes: 1, max_bytes: 65536}];
+  repeated string classes = 3;
+  string decision = 4; // "allow" | "approval" | "deny"
+}
+
+// ProposePlanRequest asks one approval for 1 to 50 steps (text sum up to
+// 262144 bytes, checked in code); ttl unset: 1h, otherwise 1m to 1h.
+message ProposePlanRequest {
+  string reason = 1 [(buf.validate.field).string.max_len = 1024];
+  repeated PlanStep steps = 2 [(buf.validate.field).repeated = {min_items: 1, max_items: 50}];
+  google.protobuf.Duration ttl = 3 [(buf.validate.field).cel = {
+    id: "propose_plan.ttl"
+    message: "ttl must be 1m to 1h"
+    expression: "this >= duration('60s') && this <= duration('3600s')"
+  }];
+}
+
+// ProposePlanResponse: approval_id and url are empty when no step needs approval.
+message ProposePlanResponse {
+  string approval_id = 1;
+  repeated PlanStep steps = 2;
+  string url = 3;
+}

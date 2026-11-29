@@ -356,7 +356,7 @@ const insertRun = `-- name: InsertRun :one
 INSERT INTO agent_run (org_id, agent_id, sponsor_user_id, client, reason, status, max_actions, max_concurrent, expires_at)
 VALUES ($1, $2, $3, $4, $5, 'running', $6, $7,
     now() + make_interval(secs => $8::float8))
-RETURNING id, org_id, agent_id, sponsor_user_id, client, reason, status, actions, denials_in_row, max_actions, max_concurrent, expires_at, started_at, ended_at, end_reason
+RETURNING id, org_id, agent_id, sponsor_user_id, client, reason, status, actions, denials_in_row, max_actions, max_concurrent, expires_at, started_at, ended_at, end_reason, cli_session_id
 `
 
 type InsertRunParams struct {
@@ -398,6 +398,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (AgentRun,
 		&i.StartedAt,
 		&i.EndedAt,
 		&i.EndReason,
+		&i.CliSessionID,
 	)
 	return i, err
 }
@@ -488,7 +489,7 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ListA
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT r.id, r.org_id, r.agent_id, r.sponsor_user_id, r.client, r.reason, r.status, r.actions, r.denials_in_row, r.max_actions, r.max_concurrent, r.expires_at, r.started_at, r.ended_at, r.end_reason, a.name AS agent_name
+SELECT r.id, r.org_id, r.agent_id, r.sponsor_user_id, r.client, r.reason, r.status, r.actions, r.denials_in_row, r.max_actions, r.max_concurrent, r.expires_at, r.started_at, r.ended_at, r.end_reason, r.cli_session_id, a.name AS agent_name
 FROM agent_run r
 JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
 WHERE r.org_id = $1
@@ -550,6 +551,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 			&i.AgentRun.StartedAt,
 			&i.AgentRun.EndedAt,
 			&i.AgentRun.EndReason,
+			&i.AgentRun.CliSessionID,
 			&i.AgentName,
 		); err != nil {
 			return nil, err
@@ -589,7 +591,7 @@ func (q *Queries) LockAgent(ctx context.Context, arg LockAgentParams) (Agent, er
 }
 
 const lockRun = `-- name: LockRun :one
-SELECT id, org_id, agent_id, sponsor_user_id, client, reason, status, actions, denials_in_row, max_actions, max_concurrent, expires_at, started_at, ended_at, end_reason FROM agent_run WHERE org_id = $1 AND id = $2 FOR UPDATE
+SELECT id, org_id, agent_id, sponsor_user_id, client, reason, status, actions, denials_in_row, max_actions, max_concurrent, expires_at, started_at, ended_at, end_reason, cli_session_id FROM agent_run WHERE org_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockRunParams struct {
@@ -616,6 +618,7 @@ func (q *Queries) LockRun(ctx context.Context, arg LockRunParams) (AgentRun, err
 		&i.StartedAt,
 		&i.EndedAt,
 		&i.EndReason,
+		&i.CliSessionID,
 	)
 	return i, err
 }
@@ -787,7 +790,7 @@ func (q *Queries) RunDenials(ctx context.Context, arg RunDenialsParams) ([]RunDe
 }
 
 const runGate = `-- name: RunGate :one
-SELECT r.id, r.org_id, r.agent_id, r.sponsor_user_id, r.client, r.reason, r.status, r.actions, r.denials_in_row, r.max_actions, r.max_concurrent, r.expires_at, r.started_at, r.ended_at, r.end_reason, a.status AS agent_status, a.limits AS agent_limits,
+SELECT r.id, r.org_id, r.agent_id, r.sponsor_user_id, r.client, r.reason, r.status, r.actions, r.denials_in_row, r.max_actions, r.max_concurrent, r.expires_at, r.started_at, r.ended_at, r.end_reason, r.cli_session_id, a.status AS agent_status, a.limits AS agent_limits,
     (r.status = 'running' AND r.expires_at > now())::bool AS active,
     agent_locked(r.org_id, a.id, a.sponsor_user_id, r.id)::bool AS locked
 FROM agent_run r
@@ -830,6 +833,7 @@ func (q *Queries) RunGate(ctx context.Context, arg RunGateParams) (RunGateRow, e
 		&i.AgentRun.StartedAt,
 		&i.AgentRun.EndedAt,
 		&i.AgentRun.EndReason,
+		&i.AgentRun.CliSessionID,
 		&i.AgentStatus,
 		&i.AgentLimits,
 		&i.Active,

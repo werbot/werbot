@@ -43,9 +43,11 @@ type OrgSettings struct {
 	// Whose session output is masked: "agents" (default), "all" or "none".
 	MaskOutput string `protobuf:"bytes,8,opt,name=mask_output,json=maskOutput,proto3" json:"mask_output,omitempty"`
 	// Who must use a second factor: "off" (default), "admins" (owners and admins) or "all".
-	RequireMfa    string `protobuf:"bytes,9,opt,name=require_mfa,json=requireMfa,proto3" json:"require_mfa,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RequireMfa string `protobuf:"bytes,9,opt,name=require_mfa,json=requireMfa,proto3" json:"require_mfa,omitempty"`
+	// Domains of remote MCP clients the organization allows; empty: any public client.
+	McpAllowedClientDomains []string `protobuf:"bytes,10,rep,name=mcp_allowed_client_domains,json=mcpAllowedClientDomains,proto3" json:"mcp_allowed_client_domains,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *OrgSettings) Reset() {
@@ -139,6 +141,13 @@ func (x *OrgSettings) GetRequireMfa() string {
 		return x.RequireMfa
 	}
 	return ""
+}
+
+func (x *OrgSettings) GetMcpAllowedClientDomains() []string {
+	if x != nil {
+		return x.McpAllowedClientDomains
+	}
+	return nil
 }
 
 type GetSettingsRequest struct {
@@ -322,7 +331,7 @@ var File_werbot_v1_settings_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x18werbot/v1/settings.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\"\xd6\x05\n" +
+	"\x18werbot/v1/settings.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\"\xa4\x06\n" +
 	"\vOrgSettings\x12U\n" +
 	"\x0fcli_session_ttl\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x12\xbaH\x0f\xaa\x01\f\"\x05\b\x80\x9a\x9e\x012\x03\b\x90\x1cR\rcliSessionTtl\x12V\n" +
 	"\x0fcli_session_max\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\x13\xbaH\x10\xaa\x01\r\"\x05\b\x80\xce\xda\x032\x04\b\x80\xa3\x05R\rcliSessionMax\x12U\n" +
@@ -336,7 +345,9 @@ const file_werbot_v1_settings_proto_rawDesc = "" +
 	"\vmask_output\x18\b \x01(\tB\x1b\xbaH\x18\xd8\x01\x01r\x13R\x06agentsR\x03allR\x04noneR\n" +
 	"maskOutput\x12;\n" +
 	"\vrequire_mfa\x18\t \x01(\tB\x1a\xbaH\x17\xd8\x01\x01r\x12R\x03offR\x06adminsR\x03allR\n" +
-	"requireMfa\"\x14\n" +
+	"requireMfa\x12L\n" +
+	"\x1amcp_allowed_client_domains\x18\n" +
+	" \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\x18\xfd\x01R\x17mcpAllowedClientDomains\"\x14\n" +
 	"\x12GetSettingsRequest\"I\n" +
 	"\x13GetSettingsResponse\x122\n" +
 	"\bsettings\x18\x01 \x01(\v2\x16.werbot.v1.OrgSettingsR\bsettings\"\x98\x01\n" +
