@@ -29,14 +29,15 @@ func (c *tunnelClient) GetWriteCredential(ctx context.Context, sessionID uuid.UU
 	return Secret{Kind: cred.GetKind(), Value: cred.GetValue()}, nil
 }
 
-// GetProbeCredential reveals the agent_readonly credential of resourceID for
-// its read-only check, with the check version. configVersion is the
-// resource's in the snapshot the check reads; the server refuses another.
-func (c *tunnelClient) GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64) (Secret, int64, error) {
+// GetProbeCredential reveals the slot credential (agent_readonly, or primary
+// for a type with connector.Type ReadonlyPrimary) of resourceID for its
+// read-only check, with the check version. configVersion is the resource's
+// in the snapshot the check reads; the server refuses another.
+func (c *tunnelClient) GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
 	resp, err := c.conn.Load().rpc.GetProbeCredential(ctx, connect.NewRequest(&gatewayv1.GetProbeCredentialRequest{
-		ResourceId: resourceID.String(), Slot: "agent_readonly", ConfigVersion: configVersion,
+		ResourceId: resourceID.String(), Slot: slot, ConfigVersion: configVersion,
 	}))
 	if err != nil {
 		return Secret{}, 0, err

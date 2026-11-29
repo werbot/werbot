@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
@@ -22,6 +23,12 @@ const (
 	ReadonlyOK       = "ok"
 	ReadonlyHasWrite = "has_write"
 	ReadonlyError    = "error"
+)
+
+// The credential slots GetProbeCredential reveals for a check.
+const (
+	slotAgentReadonly = "agent_readonly"
+	slotPrimary       = "primary" // only for a type with connector.Type ReadonlyPrimary
 )
 
 const (
@@ -48,8 +55,9 @@ func ReadonlyResult(findings []string, err error, agent Secret) (status, detail 
 }
 
 // ReadonlyChecker is an optional Connector interface of database types: the
-// health prober calls CheckReadonly with the agent_readonly credential (agent;
-// primary is empty until a type needs it) and the pipeline's guarded dialer.
+// health prober calls CheckReadonly with the agent_readonly credential
+// (agent), the primary credential for a type with connector.Type
+// ReadonlyPrimary (else empty) and the pipeline's guarded dialer.
 // status is ok only when the credential can write nothing it can reach,
 // has_write with up to five findings in detail, else error; detail holds no
 // credential.
@@ -70,7 +78,7 @@ type readonlyCheck struct {
 // instance probes, in the background, at most readonlyParallel at a time, and
 // keeps each result until the heartbeat takes it.
 type readonlyChecks struct {
-	cred   func(ctx context.Context, resourceID uuid.UUID, configVersion int64) (Secret, int64, error)
+	cred   func(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
 	dial   func(ctx context.Context, network, address string) (net.Conn, error)
 	counts map[string]*metrics.Counter
 	sem    chan struct{}
@@ -81,7 +89,7 @@ type readonlyChecks struct {
 	results map[uuid.UUID]readonlyCheck // the checks the heartbeat has not taken
 }
 
-func newReadonlyChecks(cred func(context.Context, uuid.UUID, int64) (Secret, int64, error),
+func newReadonlyChecks(cred func(context.Context, uuid.UUID, int64, string) (Secret, int64, error),
 	dial func(context.Context, string, string) (net.Conn, error), reg *metrics.Registry,
 ) *readonlyChecks {
 	const help = "Checks of agent_readonly credentials by result."
@@ -139,7 +147,7 @@ func (c *readonlyChecks) run(ctx context.Context, r Resource, rc ReadonlyChecker
 	defer func() { <-c.sem }()
 	cctx, cancel := context.WithTimeout(ctx, readonlyTimeout)
 	defer cancel()
-	agent, version, err := c.cred(cctx, r.ID, r.ConfigVersion)
+	agent, version, err := c.cred(cctx, r.ID, r.ConfigVersion, slotAgentReadonly)
 	if err != nil {
 		slog.WarnContext(ctx, "gateway: agent_readonly check skipped", "resource_id", r.ID, "error", err)
 		return
@@ -147,14 +155,31 @@ func (c *readonlyChecks) run(ctx context.Context, r Resource, rc ReadonlyChecker
 	if c.checked(r.ID, version) {
 		return
 	}
-	status, detail := rc.CheckReadonly(cctx, r, Secret{}, agent, c.dial)
+	status, detail := c.check(cctx, r, rc, agent)
 	if ctx.Err() != nil {
 		return
 	}
 	if status != ReadonlyOK && status != ReadonlyHasWrite { // any other answer fails closed
 		status = ReadonlyError
 	}
-	c.record(r.ID, readonlyCheck{status: status, detail: TruncateUTF8(agent.Redact(detail), maxReadonlyDetail), version: version, at: time.Now()})
+	c.record(r.ID, readonlyCheck{status: status, detail: TruncateUTF8(detail, maxReadonlyDetail), version: version, at: time.Now()})
+}
+
+// check runs rc with agent and, for a type whose check reads it
+// (ReadonlyPrimary), the primary credential of the same configuration; a
+// primary the server does not give is error without a check. detail holds
+// neither credential.
+func (c *readonlyChecks) check(ctx context.Context, r Resource, rc ReadonlyChecker, agent Secret) (status, detail string) {
+	var primary Secret
+	if t, _ := connector.Lookup(r.Type); t.ReadonlyPrimary {
+		var err error
+		if primary, _, err = c.cred(ctx, r.ID, r.ConfigVersion, slotPrimary); err != nil {
+			slog.WarnContext(ctx, "gateway: agent_readonly check without primary credential", "resource_id", r.ID, "error", err)
+			return ReadonlyError, "primary credential unavailable"
+		}
+	}
+	status, detail = rc.CheckReadonly(ctx, r, primary, agent, c.dial)
+	return status, primary.Redact(agent.Redact(detail))
 }
 
 // checked reports whether version of resource id was checked within

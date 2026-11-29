@@ -8,10 +8,6 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
-// slotAgentReadonly is the only slot GetProbeCredential serves: the
-// read-only check needs nothing else (Ruling C15).
-const slotAgentReadonly = "agent_readonly"
-
 // GetWriteCredential returns the primary credential for one approved write of
 // an open agent session of the caller; the server checks the binding.
 func (h *Handler) GetWriteCredential(ctx context.Context, req *connect.Request[gatewayv1.GetWriteCredentialRequest]) (*connect.Response[gatewayv1.GetWriteCredentialResponse], error) {
@@ -34,8 +30,9 @@ func (h *Handler) GetWriteCredential(ctx context.Context, req *connect.Request[g
 	return connect.NewResponse(&gatewayv1.GetWriteCredentialResponse{Credential: credentialOf(sec)}), nil
 }
 
-// GetProbeCredential returns the agent_readonly credential of a resource of
-// the caller's pool with its check version; no audit, as a heartbeat.
+// GetProbeCredential returns the agent_readonly credential (or the primary
+// one of a type with connector.Type ReadonlyPrimary) of a resource of the
+// caller's pool with its check version; no audit, as a heartbeat.
 func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[gatewayv1.GetProbeCredentialRequest]) (*connect.Response[gatewayv1.GetProbeCredentialResponse], error) {
 	g, err := caller(ctx)
 	if err != nil {
@@ -45,10 +42,9 @@ func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[g
 	if err != nil {
 		return nil, err
 	}
-	if req.Msg.GetSlot() != slotAgentReadonly {
-		return nil, invalid("slot")
-	}
-	sec, version, err := h.d.Credentials.ProbeCredential(ctx, g, resourceID, req.Msg.GetConfigVersion())
+	// the request validation allows only these two slots; Credentials refuses
+	// primary for a type without ReadonlyPrimary (Ruling G1)
+	sec, version, err := h.d.Credentials.ProbeCredential(ctx, g, resourceID, req.Msg.GetConfigVersion(), req.Msg.GetSlot())
 	if err != nil {
 		return nil, h.fail(ctx, "probe credential", err)
 	}

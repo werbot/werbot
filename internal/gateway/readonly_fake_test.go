@@ -16,14 +16,17 @@ import (
 
 func init() {
 	// "rocheck": a database type whose connector checks agent_readonly
-	// credentials through roFake; the config string is the endpoint host
-	connector.Register(connector.Type{Name: "rocheck", NewConfig: func() proto.Message { return &wrapperspb.StringValue{} },
-		Validate: func(proto.Message) error { return nil }, Actions: []string{"rocheck.connect", "rocheck.query"},
-		Kinds: []connector.Kind{connector.KindStream},
-		Endpoint: func(cfg proto.Message) connector.Endpoint {
-			return connector.Endpoint{Host: cfg.(*wrapperspb.StringValue).GetValue(), Ports: []connector.PortRange{{Port: 5432}}}
-		}})
-	RegisterConnector(roConn{funcConn{typ: "rocheck", kinds: []Kind{KindStream}}})
+	// credentials through roFake; the config string is the endpoint host.
+	// "rocheckp" is the same with ReadonlyPrimary.
+	for _, typ := range []string{"rocheck", "rocheckp"} {
+		connector.Register(connector.Type{Name: typ, NewConfig: func() proto.Message { return &wrapperspb.StringValue{} },
+			Validate: func(proto.Message) error { return nil }, Actions: []string{typ + ".connect", typ + ".query"},
+			Kinds: []connector.Kind{connector.KindStream}, ReadonlyPrimary: typ == "rocheckp",
+			Endpoint: func(cfg proto.Message) connector.Endpoint {
+				return connector.Endpoint{Host: cfg.(*wrapperspb.StringValue).GetValue(), Ports: []connector.PortRange{{Port: 5432}}}
+			}})
+		RegisterConnector(roConn{funcConn{typ: typ, kinds: []Kind{KindStream}}})
+	}
 }
 
 // roConn is the "rocheck" connector: CheckReadonly answers through ro.
@@ -91,24 +94,31 @@ func (f *roFake) maxRunning() int {
 }
 
 // probeCreds is the GetProbeCredential of a test: it answers secret and
-// version, or err, and records the calls.
+// version, or err, for the agent_readonly slot, primary or primaryErr for the
+// primary slot, and records the calls.
 type probeCreds struct {
-	mu      sync.Mutex
-	secret  Secret
-	version int64
-	err     error
-	calls   []credAsk
+	mu         sync.Mutex
+	secret     Secret
+	version    int64
+	err        error
+	primary    Secret
+	primaryErr error
+	calls      []credAsk
 }
 
 type credAsk struct {
 	id     uuid.UUID
 	config int64
+	slot   string
 }
 
-func (c *probeCreds) get(_ context.Context, id uuid.UUID, config int64) (Secret, int64, error) {
+func (c *probeCreds) get(_ context.Context, id uuid.UUID, config int64, slot string) (Secret, int64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.calls = append(c.calls, credAsk{id, config})
+	c.calls = append(c.calls, credAsk{id, config, slot})
+	if slot == "primary" {
+		return c.primary, c.version, c.primaryErr
+	}
 	return c.secret, c.version, c.err
 }
 

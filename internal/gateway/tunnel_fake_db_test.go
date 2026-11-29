@@ -47,7 +47,7 @@ func (f *writeTunnel) GetProbeCredential(_ context.Context, r *connect.Request[g
 }
 
 // GetProbeCredential of the plain fake: a server without it.
-func (*fakeControl) GetProbeCredential(context.Context, uuid.UUID, int64) (Secret, int64, error) {
+func (*fakeControl) GetProbeCredential(context.Context, uuid.UUID, int64, string) (Secret, int64, error) {
 	return Secret{}, 0, connect.NewError(connect.CodeUnimplemented, nil)
 }
 
@@ -73,28 +73,31 @@ func TestGetWriteCredentialCall(t *testing.T) {
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 }
 
-// GetProbeCredential asks for the agent_readonly slot with the snapshot's
+// GetProbeCredential asks for the given slot with the snapshot's
 // configuration version; an answer without a credential value is an error,
 // never an empty secret.
 func TestGetProbeCredentialCall(t *testing.T) {
 	f := &writeTunnel{cred: &gatewayv1.Credential{Kind: "password", Value: []byte("pw")}}
 	c := newWriteTunnel(t, f)
 	id := uuid.New()
-	sec, version, err := c.GetProbeCredential(t.Context(), id, 42)
+	sec, version, err := c.GetProbeCredential(t.Context(), id, 42, "agent_readonly")
 	require.NoError(t, err)
 	if sec.Kind != "password" || !bytes.Equal(sec.Value, []byte("pw")) {
 		t.Fatal("the probe credential was not returned")
 	}
 	assert.EqualValues(t, 9, version)
 	assert.True(t, proto.Equal(&gatewayv1.GetProbeCredentialRequest{ResourceId: id.String(), Slot: "agent_readonly", ConfigVersion: 42}, f.probe))
+	_, _, err = c.GetProbeCredential(t.Context(), id, 42, "primary")
+	require.NoError(t, err)
+	assert.True(t, proto.Equal(&gatewayv1.GetProbeCredentialRequest{ResourceId: id.String(), Slot: "primary", ConfigVersion: 42}, f.probe))
 
 	for _, cred := range []*gatewayv1.Credential{nil, {Kind: "password"}} {
 		f.cred = cred
-		_, _, err = c.GetProbeCredential(t.Context(), id, 42)
+		_, _, err = c.GetProbeCredential(t.Context(), id, 42, "agent_readonly")
 		require.Error(t, err, "an answer without a credential")
 	}
 	f.err = connect.NewError(connect.CodeFailedPrecondition, errors.New("resource changed since the snapshot"))
-	_, _, err = c.GetProbeCredential(t.Context(), id, 42)
+	_, _, err = c.GetProbeCredential(t.Context(), id, 42, "agent_readonly")
 	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 }
 

@@ -217,7 +217,7 @@ func TestGetProbeCredential(t *testing.T) {
 		return v
 	}
 	old := config(pg)
-	sec, version, err := s.d.Credentials.ProbeCredential(ctx, gw, pg, old)
+	sec, version, err := s.d.Credentials.ProbeCredential(ctx, gw, pg, old, credential.SlotAgentReadonly)
 	require.NoError(t, err)
 	if !bytes.Equal(sec.Value, agentPW) {
 		t.Fatal("the probe did not get the agent_readonly credential")
@@ -228,9 +228,9 @@ func TestGetProbeCredential(t *testing.T) {
 	assert.Equal(t, max(cred.UnixMicro(), res.UnixMicro()), version)
 
 	s.exec(t, "UPDATE resource SET updated_at = now() + interval '1 minute' WHERE id = $1", pg)
-	_, _, err = s.d.Credentials.ProbeCredential(ctx, gw, pg, old)
+	_, _, err = s.d.Credentials.ProbeCredential(ctx, gw, pg, old, credential.SlotAgentReadonly)
 	require.ErrorIs(t, err, apperr.ErrFailedPrecondition, "a check of the configuration before the change")
-	_, moved, err := s.d.Credentials.ProbeCredential(ctx, gw, pg, config(pg))
+	_, moved, err := s.d.Credentials.ProbeCredential(ctx, gw, pg, config(pg), credential.SlotAgentReadonly)
 	require.NoError(t, err)
 	assert.Greater(t, moved, version, "a configuration change moves the version")
 
@@ -243,11 +243,11 @@ func TestGetProbeCredential(t *testing.T) {
 		"another organization":      {tunnel.Gateway{ID: s.f.GatewayID, InstanceID: s.f.InstanceID, OrgID: uuid.New()}, pg},
 		"only a primary credential": {gw, s.f.ResourceID},
 	} {
-		_, _, err := s.d.Credentials.ProbeCredential(ctx, c.gw, c.id, config(c.id))
+		_, _, err := s.d.Credentials.ProbeCredential(ctx, c.gw, c.id, config(c.id), credential.SlotAgentReadonly)
 		require.ErrorIs(t, err, apperr.ErrNotFound, name)
 	}
 	s.readonlyStatus(t, pg, "none")
-	_, _, err = s.d.Credentials.ProbeCredential(ctx, gw, pg, config(pg))
+	_, _, err = s.d.Credentials.ProbeCredential(ctx, gw, pg, config(pg), credential.SlotAgentReadonly)
 	require.ErrorIs(t, err, apperr.ErrNotFound, "status none")
 }
 

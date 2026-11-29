@@ -71,10 +71,11 @@ func TestGetWriteCredential(t *testing.T) {
 	}
 }
 
-// GetProbeCredential serves only the agent_readonly slot (Ruling C15): the
-// primary slot and an unknown one are InvalidArgument without a lookup; the
-// lookup gets the snapshot's configuration version (Ruling C16); the answer
-// carries the check version.
+// GetProbeCredential serves the agent_readonly and the primary slot (Ruling
+// G1; Credentials refuses primary for types without ReadonlyPrimary): an
+// unknown slot is InvalidArgument (request validation) without a lookup; the
+// lookup gets the slot and the snapshot's configuration version (Ruling
+// C16); the answer carries the check version.
 func TestGetProbeCredentialSlot(t *testing.T) {
 	_, c, g := credBench(t)
 	resource := uuid.New()
@@ -85,12 +86,12 @@ func TestGetProbeCredentialSlot(t *testing.T) {
 		}
 		return res.Msg, nil
 	}
-	for _, slot := range []string{"primary", "x", ""} {
+	for _, slot := range []string{"Primary", "x", ""} {
 		_, err := call(slot)
 		wantCode(t, err, connect.CodeInvalidArgument, "")
 	}
 	if len(c.probes) != 0 {
-		t.Fatal("a slot other than agent_readonly was looked up")
+		t.Fatal("an unknown slot was looked up")
 	}
 	res, err := call("agent_readonly")
 	if err != nil {
@@ -99,9 +100,15 @@ func TestGetProbeCredentialSlot(t *testing.T) {
 	if res.GetVersion() != 42 || !bytes.Equal(res.GetCredential().GetValue(), []byte("pw-marker")) {
 		t.Fatal("credential or version not returned")
 	}
-	if len(c.probes) != 1 || !sameCaller(c.probes[0].g, g.Gateway) || c.probes[0].id != resource || c.probes[0].config != 9 {
+	if len(c.probes) != 1 || !sameCaller(c.probes[0].g, g.Gateway) || c.probes[0].id != resource || c.probes[0].config != 9 || c.probes[0].slot != "agent_readonly" {
 		t.Fatalf("probe lookup called with %+v", c.probes)
 	}
+	if _, err := call("primary"); err != nil || len(c.probes) != 2 || c.probes[1].slot != "primary" {
+		t.Fatalf("the primary slot was not looked up: %v", err)
+	}
+	c.err = fmt.Errorf("slot: %w", apperr.ErrInvalidArgument)
+	_, err = call("primary")
+	wantCode(t, err, connect.CodeInvalidArgument, "")
 	c.err = fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	_, err = call("agent_readonly")
 	wantCode(t, err, connect.CodeNotFound, "")

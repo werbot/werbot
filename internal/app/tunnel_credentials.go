@@ -122,18 +122,17 @@ func coversWrite(a access.Approval, instance, run, resource uuid.UUID, opSHA256 
 // is reports whether p is set to id.
 func is(p *uuid.UUID, id uuid.UUID) bool { return p != nil && *p == id }
 
-// ProbeCredential is the agent_readonly credential of a resource of gw's pool
-// whose check status is not none, with the check version: the later of the
-// credential's and the resource's updated_at, in microseconds. A missing
-// credential is NotFound, never an empty secret; no audit (as a heartbeat).
+// ProbeCredential is the slot credential of a resource of gw's pool whose
+// check status is not none, with the check version: the later of the
+// credential's and the resource's updated_at, in microseconds. slot is
+// agent_readonly, or primary for a type whose check reads it
+// (connector.Type ReadonlyPrimary, Ruling G1); primary of any other type is
+// InvalidArgument, never revealed. A missing credential is NotFound, never
+// an empty secret; no audit (as a heartbeat, owner answer O1).
 // configVersion is the resource's updated_at in the caller's snapshot: a
 // resource changed since is FailedPrecondition, so a check of an older
 // configuration never gets the current version.
-func (c tunnelCredentials) ProbeCredential(ctx context.Context, gw tunnel.Gateway, resourceID uuid.UUID, configVersion int64) (tunnel.Secret, int64, error) {
-	sec, err := c.c.Reveal(ctx, gw.OrgID, resourceID, credential.SlotAgentReadonly)
-	if err != nil {
-		return tunnel.Secret{}, 0, err
-	}
+func (c tunnelCredentials) ProbeCredential(ctx context.Context, gw tunnel.Gateway, resourceID uuid.UUID, configVersion int64, slot string) (tunnel.Secret, int64, error) {
 	r, err := c.inv.Get(ctx, gw.OrgID, resourceID)
 	if err != nil {
 		return tunnel.Secret{}, 0, err
@@ -141,8 +140,15 @@ func (c tunnelCredentials) ProbeCredential(ctx context.Context, gw tunnel.Gatewa
 	if r.GatewayID == nil || *r.GatewayID != gw.ID || r.AgentReadonlyStatus == "none" {
 		return tunnel.Secret{}, 0, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	}
+	if t, _ := connector.Lookup(r.Type); slot != credential.SlotAgentReadonly && (slot != credential.SlotPrimary || !t.ReadonlyPrimary) {
+		return tunnel.Secret{}, 0, fmt.Errorf("slot: %w", apperr.ErrInvalidArgument)
+	}
 	if r.UpdatedAt.UnixMicro() != configVersion {
 		return tunnel.Secret{}, 0, fmt.Errorf("resource changed since the snapshot: %w", apperr.ErrFailedPrecondition)
+	}
+	sec, err := c.c.Reveal(ctx, gw.OrgID, resourceID, slot)
+	if err != nil {
+		return tunnel.Secret{}, 0, err
 	}
 	return tunnel.Secret{Kind: string(sec.Kind), Value: sec.Value}, max(sec.Version, r.UpdatedAt.UnixMicro()), nil
 }

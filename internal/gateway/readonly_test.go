@@ -67,7 +67,7 @@ func TestProbeChecksPendingImmediately(t *testing.T) {
 		f := useRO(t, nil)
 		e := newROEnv(rores(1, "pending", 77))
 		e.pass(t.Context())
-		require.Equal(t, []credAsk{{uid(1), 77}}, e.creds.asked(), "the snapshot's configuration version goes with the request")
+		require.Equal(t, []credAsk{{uid(1), 77, "agent_readonly"}}, e.creds.asked(), "the snapshot's configuration version goes with the request")
 		calls := f.calls()
 		require.Len(t, calls, 1)
 		require.True(t, calls[0].dial)
@@ -235,7 +235,7 @@ func TestReadonlyUsesGuardedDial(t *testing.T) {
 	t.Cleanup(p.stopNow)
 	_, err := p.health.readonly.dial(t.Context(), "tcp", "127.0.0.1:5432")
 	require.ErrorContains(t, err, ErrTargetNotAllowed.Error())
-	_, _, err = p.health.readonly.cred(t.Context(), uid(1), 1)
+	_, _, err = p.health.readonly.cred(t.Context(), uid(1), 1, "agent_readonly")
 	require.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err))
 }
 
