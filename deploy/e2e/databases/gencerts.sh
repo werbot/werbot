@@ -30,3 +30,7 @@ printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSig
   "extendedKeyUsage=clientAuth" > "$tmp/client.ext"
 openssl x509 -req -in "$tmp/client.csr" -CA ca.pem -CAkey "$tmp/ca-key.pem" -CAcreateserial \
   -CAserial "$tmp/ca.srl" -sha256 -days 3650 -extfile "$tmp/client.ext" -out client.pem
+
+# the MongoDB replica-set keyFile (stand service mongo); the container copies
+# it with mongodb as the owner and mode 0400
+openssl rand -base64 756 > mongo-keyfile

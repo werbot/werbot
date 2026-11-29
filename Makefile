@@ -51,8 +51,8 @@ e2e-sso:
 
 DATABASES = docker compose -f deploy/e2e/databases.yaml
 
-# connector tests against the databases stand (needs free ports 15432, 13306
-# and 13307; the mysql client matrix runs docker run); a stand left up keeps
+# connector tests against the databases stand (needs free ports 15432, 13306,
+# 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run); a stand left up keeps
 # its old certificates, so it goes first; it is always removed at the end
 e2e-databases:
 	$(DATABASES) down -v

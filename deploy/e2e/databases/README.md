@@ -2,7 +2,9 @@
 
 `make e2e-databases` runs `gencerts.sh` before it starts the stand
 (`deploy/e2e/databases.yaml`): PostgreSQL 18 on `127.0.0.1:15432`, MySQL 8.4 on
-`127.0.0.1:13306` and MariaDB 11 on `127.0.0.1:13307`, all with TLS.
+`127.0.0.1:13306` and MariaDB 11 on `127.0.0.1:13307`, all with TLS, plus Redis 8
+(`127.0.0.1:6380`, TLS `6381`), MongoDB 8 (`127.0.0.1:27018`, one-node replica
+set `rs0`) and Elasticsearch 9 (`http://127.0.0.1:9201`).
 
 ## TLS material
 
@@ -31,6 +33,25 @@ written to disk outside a temporary directory.
 
 `root` has the password `password`. The MySQL entrypoint turns the image's host
 cache back on, so that handshake errors count toward `max_connect_errors`.
+
+## Redis, MongoDB and Elasticsearch accounts
+
+All test-only; `gencerts.sh` also writes `tls/mongo-keyfile` (the replica-set
+keyFile, new on every run).
+
+| Service | Account | Password | Rights |
+|---|---|---|---|
+| Redis | `app` | `werbot-stand-pw` | `~* &* +@all` |
+| Redis | `agent` | `werbot-stand-pw` | `~* &* -@all +@read +ping` |
+| Redis | `default` | - | off |
+| MongoDB | `root` | `password` | root, created by the image |
+| MongoDB | `app` | `werbot-stand-pw` | `root` on `admin` |
+| MongoDB | `agent` | `werbot-stand-pw` | `readAnyDatabase` on `admin` |
+| Elasticsearch | `elastic` | `password` | superuser |
+
+Redis TLS (`6381`) uses the stand pair and asks for no client certificate.
+Elasticsearch speaks plain HTTP; the integration-test helper creates its users,
+roles and API keys with the `elastic` password.
 
 ## Client matrix
 
