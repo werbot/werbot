@@ -22,9 +22,9 @@ const maxBody = 48 << 20
 
 // clientHeaders are the request headers the database never gets: those a
 // client logs in or changes user with (the database gets only the
-// session's or write credential's login), and the idempotency keys that
-// make http.Transport resend a request on a failed reused connection
-// (Ruling T9-c: a write runs once).
+// session's or write credential's login), and the idempotency keys a
+// transport takes as leave to resend a request (Ruling T9-c: a write runs
+// once; the session's upstream sends no request twice).
 var clientHeaders = []string{"Authorization", "Proxy-Authorization", "Es-Security-Runas-User", "Es-Secondary-Authorization",
 	"Idempotency-Key", "X-Idempotency-Key"}
 
@@ -178,7 +178,7 @@ func (w unmarked1xx) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (c *session) newProxy() *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite:        func(pr *httputil.ProxyRequest) { c.rewrite(pr, c.cur.body, c.cur.auth) },
-		Transport:      c.tr,
+		Transport:      c.up,
 		FlushInterval:  -1,
 		ModifyResponse: func(res *http.Response) error { return c.cur.response(res) },
 		ErrorHandler:   func(w http.ResponseWriter, r *http.Request, err error) { c.cur.failed(w, r, err) },

@@ -72,7 +72,7 @@ func checkReadonly(ctx context.Context, r gateway.Resource, agent gateway.Secret
 	if err != nil {
 		return nil, err
 	}
-	defer c.tr.CloseIdleConnections()
+	defer c.up.close()
 	var who struct {
 		APIKey struct {
 			ID string `json:"id"`
@@ -136,7 +136,7 @@ func (c *session) security(ctx context.Context, path string, v any) error {
 	if c.auth != "" {
 		req.Header.Set("Authorization", c.auth)
 	}
-	hc := &http.Client{Transport: c.tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	hc := &http.Client{Transport: c.up, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := hc.Do(req)
 	if err != nil { // its text names the address and the TLS or dial detail
 		return errConnect

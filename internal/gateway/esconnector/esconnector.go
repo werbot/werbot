@@ -6,6 +6,7 @@ package esconnector
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -64,7 +65,7 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 		}
 		return err
 	}
-	defer c.tr.CloseIdleConnections()
+	defer c.up.close()
 	c.g = dbproxy.NewGuard(s, h, dbproxy.GuardConfig{Type: connes.TypeName, Dialect: dbproxy.SQLDialect(connes.Dialect),
 		Options: sqlclass.Options{SecretTables: c.cfg.GetSecretTables()}, Metrics: s.Metrics})
 	defer c.g.Close()
@@ -94,9 +95,9 @@ type session struct {
 	cfg    *elasticsearchv1.Config
 	h      gateway.SessionHooks
 	g      *dbproxy.Guard
-	tr     *http.Transport
-	target *url.URL // scheme and host:port of the database
-	auth   string   // the session's Authorization; "" sends none
+	up     *upstream // the one connection to the database
+	target *url.URL  // scheme and host:port of the database
+	auth   string    // the session's Authorization; "" sends none
 	t0     time.Time
 	errLog *log.Logger // of the HTTP server and the proxy, to slog
 	rp     *httputil.ReverseProxy
@@ -115,22 +116,32 @@ func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
 	u, _ := connes.ParseURL(cfg.GetUrl()) // Validate parsed it
 	ep := connes.Endpoint(cfg)
 	c.target = &url.URL{Scheme: u.Scheme, Host: net.JoinHostPort(ep.Host, strconv.Itoa(int(ep.Ports[0].Port)))}
-	c.tr = &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			ctx, cancel := context.WithTimeout(ctx, dialTimeout)
-			defer cancel()
-			return s.Dial(ctx, "tcp", c.target.Host)
-		},
-		Proxy: nil, TLSHandshakeTimeout: dialTimeout, ForceAttemptHTTP2: false, MaxIdleConnsPerHost: 4,
-		IdleConnTimeout: 90 * time.Second, DisableCompression: true,
-	}
+	var tc *tls.Config
 	if u.Scheme == "https" {
-		if c.tr.TLSClientConfig, err = dbproxy.ClientTLS("verify-full", cfg.GetCaPem(), ep.Host, nil); err != nil {
+		if tc, err = dbproxy.ClientTLS("verify-full", cfg.GetCaPem(), ep.Host, nil); err != nil {
 			return nil, err
 		}
 	}
+	c.up = &upstream{dial: func(ctx context.Context) (net.Conn, error) { return dialDB(ctx, s.Dial, c.target.Host, tc) }}
 	c.rp = c.newProxy()
 	return c, nil
+}
+
+// dialDB dials the database at addr through dial, with TLS of tc unless
+// nil, within dialTimeout.
+func dialDB(ctx context.Context, dial func(ctx context.Context, network, address string) (net.Conn, error), addr string, tc *tls.Config) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	nc, err := dial(ctx, "tcp", addr)
+	if err != nil || tc == nil {
+		return nc, err
+	}
+	conn := tls.Client(nc, tc)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		_ = nc.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 // resourceConfig is the validated config of an elasticsearch resource.
