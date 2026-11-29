@@ -60,6 +60,7 @@ func TestNewServerToolsAndAnnotations(t *testing.T) {
 		"db_query":       {destructive: new(true)},
 		"request_access": {destructive: new(false)},
 		"run_status":     {readOnly: true},
+		"propose_plan":   {destructive: new(false)},
 	}, got)
 }
 

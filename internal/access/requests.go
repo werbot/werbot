@@ -63,10 +63,10 @@ func insert(ctx context.Context, st Store, a Approval, status string, ttl time.D
 	arg := dbq.CreateApprovalParams{OrgID: a.OrgID, Kind: string(a.Kind), RequesterUserID: a.RequesterID, AgentRunID: a.AgentRunID,
 		ResourceID: a.ResourceID, CommandSha256: a.CommandSHA256, Classes: a.Classes, Reason: a.Reason, PolicyID: a.PolicyID,
 		BreakGlass: a.BreakGlass, Status: status, ExpiresSecs: ttl.Seconds(), GatewayInstanceID: a.InstanceID}
-	if a.Kind == KindAccess {
-		arg.DurationSecs = new(a.Duration.Seconds())
-	} else {
+	if a.Kind == KindCommand {
 		arg.Command = &a.Command
+	} else {
+		arg.DurationSecs = new(a.Duration.Seconds())
 	}
 	if len(a.Selector) > 0 {
 		var err error

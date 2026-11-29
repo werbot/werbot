@@ -21,7 +21,8 @@ import (
 
 // Config configures a Service.
 type Config struct {
-	WebURL string // base of links in emails: <WebURL>/requests?id=<id>
+	WebURL string        // base of links in emails: <WebURL>/requests?id=<id>
+	Plans  PlanEvaluator // nil: ProposePlan is unavailable
 }
 
 // EmailQueue queues an email inside the caller's transaction.

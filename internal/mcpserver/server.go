@@ -70,6 +70,7 @@ func newServer(b Backend, opts ServerOptions, cache *resourceCache) *server {
 		s.pendingAfter = dbquery.PendingAfter
 	}
 	s.addTools()
+	s.addPlanTool()
 	return s
 }
 

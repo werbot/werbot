@@ -41,15 +41,26 @@ type RequestFilter struct {
 	Page, PageSize int
 }
 
-// views converts rows and keeps those keep accepts. Only a pending request before its deadline can be decided.
-func views(e evaluator, rows []dbq.ListApprovalsRow, user uuid.UUID, keep func(RequestView) bool) ([]RequestView, error) {
-	var out []RequestView
-	now := time.Now()
-	for _, r := range rows {
+// views converts rows, with the steps of plans, and keeps those keep accepts.
+// Only a pending request before its deadline can be decided.
+func views(ctx context.Context, st Store, e evaluator, orgID uuid.UUID, rows []dbq.ListApprovalsRow, user uuid.UUID,
+	keep func(RequestView) bool) ([]RequestView, error) {
+	as := make([]Approval, len(rows))
+	ptrs := make([]*Approval, len(rows))
+	for i, r := range rows {
 		a, err := toApproval(r.Approval)
 		if err != nil {
 			return nil, err
 		}
+		as[i], ptrs[i] = a, &as[i]
+	}
+	if err := attachSteps(ctx, st, orgID, ptrs); err != nil {
+		return nil, err
+	}
+	var out []RequestView
+	now := time.Now()
+	for i, r := range rows {
+		a := as[i]
 		v := RequestView{Approval: a, RequesterLogin: r.RequesterLogin, ResourceName: r.ResourceName,
 			CanDecide: a.Status == StatusPending && a.ExpiresAt.After(now) && e.canDecide(a, user)}
 		if keep(v) {
@@ -72,7 +83,7 @@ func (s *Service) GetRequest(ctx context.Context, p principal.Principal, id uuid
 		if err != nil {
 			return err
 		}
-		out, err = views(e, rows, p.UserID, func(v RequestView) bool { return e.visible(v.Approval, p.UserID) })
+		out, err = views(ctx, st, e, p.OrgID, rows, p.UserID, func(v RequestView) bool { return e.visible(v.Approval, p.UserID) })
 		return err
 	})
 	if err != nil {
@@ -122,7 +133,7 @@ func (s *Service) ListRequests(ctx context.Context, p principal.Principal, f Req
 		if err != nil {
 			return err
 		}
-		out, err = views(e, rows, p.UserID, func(v RequestView) bool { return f.Scope != ScopeToApprove || v.CanDecide })
+		out, err = views(ctx, st, e, p.OrgID, rows, p.UserID, func(v RequestView) bool { return f.Scope != ScopeToApprove || v.CanDecide })
 		return err
 	})
 	if err != nil {

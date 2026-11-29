@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -231,4 +232,22 @@ func TestAgentLimitsRPCDB(t *testing.T) {
 	_, err = h.UpdateAgent(other, req(&werbotv1.UpdateAgentRequest{Id: id, Limits: &werbotv1.AgentLimits{MaxRows: 1}}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "another sponsor's agent")
 	assert.Equal(t, int32(50), limits().GetMaxRows(), "refused updates change nothing")
+}
+
+// TestProposePlanAgentProcedure: a run token proposes a plan only while its
+// run is active (CheckRun); an ended or paused run is FailedPrecondition, a
+// person's token is not restricted.
+func TestProposePlanAgentProcedure(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
+	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
+	ctx := principal.With(bg, agentPrincipal(f, agent, run))
+	require.NoError(t, callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure))
+	require.NoError(t, callThrough(as(f, f.MemberID), svc, werbotv1connect.AgentServiceProposePlanProcedure))
+
+	_, err := pool.Exec(bg, "UPDATE agent_run SET status = 'paused' WHERE id = $1", run)
+	require.NoError(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure)), "paused")
+	end(t, pool, run, "1 second")
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure)), "ended")
 }

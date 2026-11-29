@@ -22,6 +22,8 @@ import (
 // to the audit log. Asking again for a command reuses its approval
 // (reuseCommand): an agent run on any resource, a person only on a resource
 // whose type runs queries, whose client reruns the query once approved.
+// An agent run's command that a step of an approved plan of the run covers
+// (matchPlan) is approved by the plan and stores nothing.
 func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApprovalInput) (Approval, error) {
 	if in.Command == "" {
 		return Approval{}, invalid("command is required")
@@ -34,6 +36,10 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 	a := Approval{OrgID: in.OrgID, RequesterID: in.UserID, Kind: KindCommand, AgentRunID: in.AgentRunID, ResourceID: &in.ResourceID,
 		InstanceID: &in.InstanceID, Command: in.Command, CommandSHA256: sum[:], Classes: in.Classes}
 	err = s.tx(ctx, in.OrgID, in.UserID, func(st Store, tx pgx.Tx) error {
+		if plan, ok, err := matchPlan(ctx, st, a); err != nil || ok {
+			a = plan
+			return err
+		}
 		reused, ok, err := reuseCommand(ctx, st, a)
 		if err != nil || ok {
 			a = reused
@@ -82,12 +88,17 @@ func queryResource(ctx context.Context, st Store, a Approval) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return runsQueries(typ), nil
+}
+
+// runsQueries reports whether resource type typ runs queries; an unknown type runs none.
+func runsQueries(typ string) bool {
 	t, ok := connector.Lookup(typ)
 	if !ok {
-		return false, nil
+		return false
 	}
 	_, ok = t.QueryAction()
-	return ok, nil
+	return ok
 }
 
 // createCommand stores a as a new pending command approval of a member on a

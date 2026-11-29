@@ -34,10 +34,15 @@ SELECT * FROM approval WHERE id = @id AND org_id = @org_id;
 
 -- name: DecideApproval :one
 -- Only a pending approval before its deadline changes: one of concurrent decisions wins.
--- grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it.
+-- grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it;
+-- for an approved plan it is the plan's duration, never past the end of its agent run (none: now).
 UPDATE approval SET status = @status, decided_by = @decided_by, decided_at = now(), comment = @comment,
-    expires_at = COALESCE(now() + make_interval(secs => sqlc.narg(grant_secs)::float8), expires_at)
-WHERE id = @id AND org_id = @org_id AND status = 'pending' AND expires_at > now()
+    expires_at = CASE
+        WHEN sqlc.narg(grant_secs)::float8 IS NULL THEN expires_at
+        WHEN kind = 'plan' THEN LEAST(now() + make_interval(secs => sqlc.narg(grant_secs)::float8),
+            COALESCE((SELECT r.expires_at FROM agent_run r WHERE r.id = approval.agent_run_id AND r.org_id = approval.org_id), now()))
+        ELSE now() + make_interval(secs => sqlc.narg(grant_secs)::float8) END
+WHERE approval.id = @id AND approval.org_id = @org_id AND approval.status = 'pending' AND approval.expires_at > now()
 RETURNING *;
 
 -- name: GetApprovalState :one

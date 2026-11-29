@@ -69,7 +69,7 @@ func TestAgentTokenProcedureAllowList(t *testing.T) {
 	for proc := range agentic.AgentProcedures {
 		assert.NoError(t, callThrough(ctx, svc, proc), proc)
 	}
-	assert.Len(t, agentic.AgentProcedures, 10)
+	assert.Len(t, agentic.AgentProcedures, 11)
 
 	end(t, pool, run, "1 second")
 	for _, proc := range []string{werbotv1connect.CertServiceIssueUserCertProcedure, werbotv1connect.ResourceServiceListAccessibleResourcesProcedure,

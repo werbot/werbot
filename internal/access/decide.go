@@ -48,12 +48,15 @@ func (s *Service) decideTx(ctx context.Context, st Store, tx pgx.Tx, p principal
 		if a.Duration, err = approvedDuration(a, e, set); err != nil {
 			return Approval{}, err
 		}
+	}
+	if approve && a.Kind != KindCommand { // a plan lasts its duration, never past its run (DecideApproval)
 		arg.GrantSecs = new(a.Duration.Seconds())
 	}
 	out, err := decide(ctx, st, arg)
 	if err != nil {
 		return Approval{}, err
 	}
+	out.Steps = a.Steps
 	if err := audit(ctx, tx, p.OrgID, p.UserID, action, "approval", id, map[string]any{"kind": a.Kind, "comment": comment}); err != nil {
 		return Approval{}, err
 	}
@@ -70,6 +73,9 @@ func loadDecidable(ctx context.Context, st Store, p principal.Principal, id uuid
 		return Approval{}, evaluator{}, nil, err
 	}
 	a, err := toApproval(row)
+	if err == nil {
+		err = attachSteps(ctx, st, p.OrgID, []*Approval{&a})
+	}
 	if err != nil {
 		return Approval{}, evaluator{}, nil, err
 	}
@@ -124,9 +130,13 @@ func approvedDuration(a Approval, e evaluator, set Settings) (time.Duration, err
 	return grantDuration(a.Duration, t, set.GrantMaxTTL, set.GrantDefaultTTL, false)
 }
 
-// announce tells the outcome of a decision: NOTIFY for a command, grants and mail for an access request.
+// announce tells the outcome of a decision: NOTIFY for a command, grants and
+// mail for an access request; a plan needs neither (step match reads it).
 func (s *Service) announce(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a, out Approval, ts []target, approve bool, comment string) error {
-	if a.Kind == KindCommand {
+	switch a.Kind {
+	case KindPlan:
+		return nil
+	case KindCommand:
 		if out.InstanceID == nil {
 			return nil
 		}

@@ -54,11 +54,12 @@ type RequestClient interface {
 	ListRequests(context.Context, *connect.Request[werbotv1.ListRequestsRequest]) (*connect.Response[werbotv1.ListRequestsResponse], error)
 }
 
-// AgentClient records the tool calls of the run and reads the run.
+// AgentClient records the tool calls of the run, reads the run and proposes its plans.
 type AgentClient interface {
 	RecordToolCall(context.Context, *connect.Request[werbotv1.RecordToolCallRequest]) (*connect.Response[werbotv1.RecordToolCallResponse], error)
 	FinishToolCall(context.Context, *connect.Request[werbotv1.FinishToolCallRequest]) (*connect.Response[werbotv1.FinishToolCallResponse], error)
 	GetRun(context.Context, *connect.Request[werbotv1.GetRunRequest]) (*connect.Response[werbotv1.GetRunResponse], error)
+	ProposePlan(context.Context, *connect.Request[werbotv1.ProposePlanRequest]) (*connect.Response[werbotv1.ProposePlanResponse], error)
 }
 
 type (

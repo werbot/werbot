@@ -170,8 +170,12 @@ func (q *Queries) CreateGrants(ctx context.Context, arg CreateGrantsParams) ([]C
 
 const decideApproval = `-- name: DecideApproval :one
 UPDATE approval SET status = $1, decided_by = $2, decided_at = now(), comment = $3,
-    expires_at = COALESCE(now() + make_interval(secs => $4::float8), expires_at)
-WHERE id = $5 AND org_id = $6 AND status = 'pending' AND expires_at > now()
+    expires_at = CASE
+        WHEN $4::float8 IS NULL THEN expires_at
+        WHEN kind = 'plan' THEN LEAST(now() + make_interval(secs => $4::float8),
+            COALESCE((SELECT r.expires_at FROM agent_run r WHERE r.id = approval.agent_run_id AND r.org_id = approval.org_id), now()))
+        ELSE now() + make_interval(secs => $4::float8) END
+WHERE approval.id = $5 AND approval.org_id = $6 AND approval.status = 'pending' AND approval.expires_at > now()
 RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at
 `
 
@@ -185,7 +189,8 @@ type DecideApprovalParams struct {
 }
 
 // Only a pending approval before its deadline changes: one of concurrent decisions wins.
-// grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it.
+// grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it;
+// for an approved plan it is the plan's duration, never past the end of its agent run (none: now).
 func (q *Queries) DecideApproval(ctx context.Context, arg DecideApprovalParams) (Approval, error) {
 	row := q.db.QueryRow(ctx, decideApproval,
 		arg.Status,

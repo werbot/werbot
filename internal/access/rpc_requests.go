@@ -211,8 +211,11 @@ func (h *RequestHandler) requestToProto(v RequestView) *werbotv1.AccessRequest {
 		Command: v.Command, Classes: v.Classes, Reason: v.Reason, PolicyId: idString(v.PolicyID), BreakGlass: v.BreakGlass,
 		Status: v.Status, DecidedBy: idString(v.DecidedBy), DecidedAt: timestamp(v.DecidedAt), Comment: v.Comment,
 		ExpiresAt: timestamp(&v.ExpiresAt), CreatedAt: timestamp(&v.CreatedAt), Url: h.svc.RequestURL(v.ID), CanDecide: v.CanDecide}
-	if v.Kind == KindAccess {
+	if v.Kind != KindCommand {
 		out.Duration = durationpb.New(v.Duration)
+	}
+	if v.Kind == KindPlan {
+		out.Steps = stepsToProto(v.Steps)
 	}
 	return out
 }
