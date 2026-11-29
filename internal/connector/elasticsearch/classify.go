@@ -84,6 +84,16 @@ func (Classifier) Classify(text string, _ sqlclass.Options) sqlclass.Result {
 	return a.result()
 }
 
+// API is the API a request URI calls as Classify reads its path: the
+// first segment after the index expression (_bulk, _security, …; "" for
+// an index or the root). ok is false for a path Classify cannot read,
+// which is [opaque]. The query is not read.
+func API(requestURI string) (api string, ok bool) {
+	p, _, _ := strings.Cut(requestURI, "?")
+	t, ok := parseTarget(p)
+	return t.seg(0), ok
+}
+
 // target is the path and query of a request.
 type target struct {
 	index  []string // the names of the index expression of the path; nil without one

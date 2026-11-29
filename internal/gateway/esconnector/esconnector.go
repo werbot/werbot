@@ -1,0 +1,164 @@
+// Package esconnector serves "elasticsearch" sessions: an http.Server on
+// the session's stream checks every request with the query Guard and proxies
+// the allowed ones to the database with the session's credential, streaming
+// the replies back.
+package esconnector
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	elasticsearchv1 "github.com/werbot/werbot/gen/werbot/connector/elasticsearch/v1"
+	"github.com/werbot/werbot/internal/connector"
+	connes "github.com/werbot/werbot/internal/connector/elasticsearch"
+	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/platform/sqlclass"
+)
+
+func init() { gateway.RegisterConnector(Connector{}) }
+
+// dialTimeout bounds a dial to the database and its TLS handshake.
+const dialTimeout = 10 * time.Second
+
+// Connector serves "elasticsearch" sessions.
+type Connector struct{}
+
+// Type is "elasticsearch".
+func (Connector) Type() string { return connes.TypeName }
+
+// Kinds is stream only.
+func (Connector) Kinds() []gateway.Kind { return []gateway.Kind{gateway.KindStream} }
+
+// DialsTarget marks the connector as dialing through Session.Dial.
+func (Connector) DialsTarget() {}
+
+// Serve answers the HTTP requests of the session's stream until the client
+// closes it: each one is checked, then proxied to the database with the
+// session's credential. A cancel of ctx is not an error.
+func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
+	if s.Stream == nil {
+		return errors.New("elasticsearch: remote forwards are not supported")
+	}
+	defer s.Stream.Close()
+	h := gateway.HooksFrom(ctx)
+	c, err := newSession(s, h)
+	if err != nil {
+		return err
+	}
+	defer c.tr.CloseIdleConnections()
+	c.g = dbproxy.NewGuard(s, h, dbproxy.GuardConfig{Type: connes.TypeName, Dialect: dbproxy.SQLDialect(connes.Dialect),
+		Options: sqlclass.Options{SecretTables: c.cfg.GetSecretTables()}, Metrics: s.Metrics})
+	defer c.g.Close()
+	err = c.serve(ctx)
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+// session is one served stream.
+type session struct {
+	s      *gateway.Session
+	cfg    *elasticsearchv1.Config
+	h      gateway.SessionHooks
+	g      *dbproxy.Guard
+	tr     *http.Transport
+	target *url.URL // scheme and host:port of the database
+	auth   string   // the session's Authorization; "" sends none
+	t0     time.Time
+	errLog *log.Logger // of the HTTP server and the proxy, to slog
+	rp     *httputil.ReverseProxy
+	cur    *exchange // the request the server serves; one at a time
+}
+
+func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
+	cfg, err := resourceConfig(s.Resource)
+	if err != nil {
+		return nil, err
+	}
+	c := &session{s: s, cfg: cfg, h: h, t0: time.Now(), errLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug)}
+	if c.auth, err = c.login(); err != nil {
+		return nil, err
+	}
+	u, _ := connes.ParseURL(cfg.GetUrl()) // Validate parsed it
+	ep := connes.Endpoint(cfg)
+	c.target = &url.URL{Scheme: u.Scheme, Host: net.JoinHostPort(ep.Host, strconv.Itoa(int(ep.Ports[0].Port)))}
+	c.tr = &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+			defer cancel()
+			return s.Dial(ctx, "tcp", c.target.Host)
+		},
+		Proxy: nil, TLSHandshakeTimeout: dialTimeout, ForceAttemptHTTP2: false, MaxIdleConnsPerHost: 4,
+		IdleConnTimeout: 90 * time.Second, DisableCompression: true,
+	}
+	if u.Scheme == "https" {
+		if c.tr.TLSClientConfig, err = dbproxy.ClientTLS("verify-full", cfg.GetCaPem(), ep.Host, nil); err != nil {
+			return nil, err
+		}
+	}
+	c.rp = c.newProxy()
+	return c, nil
+}
+
+// resourceConfig is the validated config of an elasticsearch resource.
+func resourceConfig(r gateway.Resource) (*elasticsearchv1.Config, error) {
+	var cfg elasticsearchv1.Config
+	if err := protojson.Unmarshal(r.Config, &cfg); err != nil {
+		return nil, fmt.Errorf("elasticsearch: resource config: %w", err)
+	}
+	if err := connes.Validate(&cfg); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
+var (
+	errNoAgentUsername = errors.New("elasticsearch: agent_username is not set")
+	errNoUsername      = errors.New("elasticsearch: username is required for password credentials")
+)
+
+// login is the session's Authorization: a person's as the resource's
+// username, an agent's (limits set) password as its agent_username (Ruling
+// G20); an API key names its own user.
+func (c *session) login() (string, error) {
+	user := c.cfg.GetUsername()
+	if c.h.Limits != nil && connector.CredentialKind(c.s.Secret.Kind) == connector.CredentialPassword {
+		if user = c.cfg.GetAgentUsername(); user == "" {
+			return "", errNoAgentUsername
+		}
+	}
+	return authHeader(user, c.s.Secret)
+}
+
+// authHeader is the Authorization of a credential: Basic of user and a
+// password, ApiKey of an API key, none for an empty secret (the database
+// decides).
+func authHeader(user string, sec gateway.Secret) (string, error) {
+	if len(sec.Value) == 0 {
+		return "", nil
+	}
+	switch connector.CredentialKind(sec.Kind) {
+	case connector.CredentialPassword:
+		if user == "" {
+			return "", errNoUsername
+		}
+		return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+string(sec.Value))), nil
+	case connector.CredentialAPIKey:
+		return "ApiKey " + string(sec.Value), nil
+	}
+	return "", fmt.Errorf("elasticsearch: unsupported credential kind %q", sec.Kind)
+}

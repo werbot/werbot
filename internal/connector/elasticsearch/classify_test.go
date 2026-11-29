@@ -229,3 +229,21 @@ func BenchmarkClassifyES(b *testing.B) {
 		c.Classify(text, sqlclass.Options{})
 	}
 }
+
+// TestAPI: the API of a request URI is the one Classify reads, whatever
+// the query; an unreadable path is not ok.
+func TestAPI(t *testing.T) {
+	for uri, want := range map[string]string{
+		"/_bulk": "_bulk", "/logs/_bulk?refresh=true": "_bulk", "/_all/_bulk": "_bulk", "/a,b/_bulk": "_bulk",
+		"/_security/user/bob?a=%zz": "_security", "/%5Fsecurity/user/bob": "_security", "/logs-*/_search": "_search",
+		"/logs": "", "/": "", "/logs/_doc/1": "_doc",
+	} {
+		api, ok := API(uri)
+		assert.True(t, ok, uri)
+		assert.Equal(t, want, api, uri)
+	}
+	for _, uri := range []string{"/_security//user", "/_security/%2F/x", "/./_bulk", "/%zz"} {
+		_, ok := API(uri)
+		assert.False(t, ok, uri)
+	}
+}
