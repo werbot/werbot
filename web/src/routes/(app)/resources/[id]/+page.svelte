@@ -65,6 +65,9 @@
 			out.push(launchHint('mariadb -h {host} -P {port} --skip-ssl', '127.0.0.1', 3306));
 		}
 		if (resource?.type === 'postgres') out.push(launchHint('psql "postgres://{host}:{port}/<db>?sslmode=disable"', '127.0.0.1', 5432));
+		if (resource?.type === 'redis') out.push(launchHint('redis-cli -p {port}', '127.0.0.1', 6379));
+		if (resource?.type === 'mongodb') out.push(launchHint('mongosh "mongodb://{host}:{port}/?directConnection=true"', '127.0.0.1', 27017));
+		if (resource?.type === 'elasticsearch') out.push(launchHint('curl http://{host}:{port}/_cat/indices', '127.0.0.1', 9200));
 		return out;
 	});
 

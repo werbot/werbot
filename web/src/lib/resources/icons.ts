@@ -21,6 +21,9 @@ const typeIcons: Record<string, IconName> = {
 	telnet: 'editor/code',
 	postgres: 'storage',
 	mysql: 'storage',
+	redis: 'storage',
+	mongodb: 'storage',
+	elasticsearch: 'storage',
 	udp: 'link_alt'
 };
 

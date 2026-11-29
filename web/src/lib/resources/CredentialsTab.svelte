@@ -12,8 +12,8 @@
 
 	let { resource = $bindable(), type }: { resource: Resource; type?: ResourceType } = $props();
 
-	const labels: Record<string, () => string> = { password: m.cred_kind_password, private_key: m.cred_kind_private_key, client_cert: m.cred_kind_client_cert };
-	const setLabels: Record<string, () => string> = { password: m.cred_set_password, private_key: m.cred_set_private_key, client_cert: m.cred_set_client_cert };
+	const labels: Record<string, () => string> = { password: m.cred_kind_password, private_key: m.cred_kind_private_key, client_cert: m.cred_kind_client_cert, api_key: m.cred_kind_api_key };
+	const setLabels: Record<string, () => string> = { password: m.cred_set_password, private_key: m.cred_set_private_key, client_cert: m.cred_set_client_cert, api_key: m.cred_set_api_key };
 	const label = (kind: string) => (labels[kind] ?? (() => kind))();
 
 	let picked = $state('');
@@ -101,7 +101,7 @@
 	</div>
 </form>
 {#if type && hasQuery([type], type.name)}
-	<AgentCredential {resource} run={change} />
+	<AgentCredential {resource} {type} run={change} />
 {/if}
 
 <style>

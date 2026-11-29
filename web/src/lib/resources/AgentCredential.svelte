@@ -1,31 +1,32 @@
 <script lang="ts">
 	import { Badge, Banner, Button, FilledField } from '#lib/ui/index.js';
 	import { resources } from '#lib/api.js';
-	import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
+	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { AGENT_SLOT, agentStatus } from './agentCredential.js';
+	import FilledSelect from '#lib/FilledSelect.svelte';
+	import { AGENT_SLOT, agentKinds, agentRole, agentStatus } from './agentCredential.js';
 
 	interface Props {
 		resource: Resource;
+		type: ResourceType;
 		/** runs a credential change, reloads the resource; false when it failed (already toasted) */
 		run: (action: () => Promise<unknown>) => Promise<boolean>;
 	}
 
-	let { resource, run }: Props = $props();
+	let { resource, type, run }: Props = $props();
 
 	let value = $state('');
 	const status = $derived(agentStatus(resource.agentReadonlyStatus));
 
-	// the example of docs/databases.md: a login role that can only read
-	const roleSQL = `CREATE ROLE werbot_agent LOGIN PASSWORD '…';
-GRANT CONNECT ON DATABASE app TO werbot_agent;
-GRANT USAGE ON SCHEMA public TO werbot_agent;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO werbot_agent;`;
+	const kinds = $derived(agentKinds(type.credentialKinds));
+	let picked = $state('');
+	const kind = $derived(picked || kinds[0] || 'password');
+	const kindText = (k: string) => (k === 'api_key' ? m.cred_kind_api_key() : m.cred_kind_password());
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		const bytes = new TextEncoder().encode(value);
-		if (await run(() => resources.setCredential({ resourceId: resource.id, kind: 'password', value: bytes, slot: AGENT_SLOT }))) value = '';
+		if (await run(() => resources.setCredential({ resourceId: resource.id, kind, value: bytes, slot: AGENT_SLOT }))) value = '';
 	}
 </script>
 
@@ -37,10 +38,18 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO werbot_agent;`;
 	</p>
 	<Banner tone="info">
 		<span>{m.resources_agent_readonly_hint()}</span>
-		<pre>{roleSQL}</pre>
+		<pre>{agentRole(type.name)}</pre>
 	</Banner>
 	<form onsubmit={save}>
-		<FilledField type="password" label={m.cred_kind_password()} bind:value autocomplete="new-password" required />
+		{#if kinds.length > 1}
+			<FilledSelect
+				label={m.cred_kind()}
+				options={kinds.map((k) => ({ value: k, label: kindText(k) }))}
+				value={kind}
+				onchange={(v) => (picked = v)}
+			/>
+		{/if}
+		<FilledField type="password" label={kindText(kind)} bind:value autocomplete="new-password" required />
 		<div class="wb-actions">
 			<Button size={40} type="submit" variant="solid">{m.cred_save()}</Button>
 			<Button

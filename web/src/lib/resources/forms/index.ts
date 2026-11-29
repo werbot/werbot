@@ -7,6 +7,9 @@ import { ConfigSchema as TcpConfigSchema } from '#lib/gen/werbot/connector/tcp/v
 import { ConfigSchema as UdpConfigSchema } from '#lib/gen/werbot/connector/udp/v1/udp_pb.js';
 import { ConfigSchema as PostgresConfigSchema } from '#lib/gen/werbot/connector/postgres/v1/postgres_pb.js';
 import { ConfigSchema as MysqlConfigSchema } from '#lib/gen/werbot/connector/mysql/v1/mysql_pb.js';
+import { ConfigSchema as RedisConfigSchema } from '#lib/gen/werbot/connector/redis/v1/redis_pb.js';
+import { ConfigSchema as MongodbConfigSchema } from '#lib/gen/werbot/connector/mongodb/v1/mongodb_pb.js';
+import { ConfigSchema as ElasticsearchConfigSchema } from '#lib/gen/werbot/connector/elasticsearch/v1/elasticsearch_pb.js';
 import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 import SshConfigForm from './SshConfigForm.svelte';
 import TelnetConfigForm from './TelnetConfigForm.svelte';
@@ -14,6 +17,9 @@ import TcpConfigForm from './TcpConfigForm.svelte';
 import UdpConfigForm from './UdpConfigForm.svelte';
 import PostgresConfigForm from './PostgresConfigForm.svelte';
 import MysqlConfigForm from './MysqlConfigForm.svelte';
+import RedisConfigForm from './RedisConfigForm.svelte';
+import MongoConfigForm from './MongoConfigForm.svelte';
+import ElasticsearchConfigForm from './ElasticsearchConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 import { parsePorts } from './ports';
 import { splitList } from '#lib/resources/agentCredential.js';
@@ -27,7 +33,10 @@ export const configForms: Record<string, Component<ConfigFormProps>> = {
 	tcp: TcpConfigForm,
 	udp: UdpConfigForm,
 	postgres: PostgresConfigForm,
-	mysql: MysqlConfigForm
+	mysql: MysqlConfigForm,
+	redis: RedisConfigForm,
+	mongodb: MongoConfigForm,
+	elasticsearch: ElasticsearchConfigForm
 };
 
 export function configFormFor(type: string): Component<ConfigFormProps> {
@@ -106,4 +115,59 @@ export function mysqlConfigValue(v: MysqlFields): ConfigValue {
 	const [allowedDatabases, secretTables] = [splitList(v.allowedDatabases), splitList(v.secretTables)];
 	const { host, database, tlsMode, caPem, recordParams, username, agentUsername } = v;
 	return { config: anyPack(MysqlConfigSchema, create(MysqlConfigSchema, { host, port, database, allowedDatabases, tlsMode, caPem, recordParams, username, secretTables, agentUsername })) };
+}
+
+export type RedisFields = {
+	host: string;
+	port: string;
+	tlsMode: string;
+	caPem: string;
+	username: string;
+	agentUsername: string;
+	recordValues: boolean;
+};
+
+// Throws on an empty host; an empty port stays 0, the server default 6379.
+export function redisConfigValue(v: RedisFields): ConfigValue {
+	if (!v.host.trim()) throw new Error('host required');
+	const port = checkDb(v, v.tlsMode);
+	const { host, tlsMode, caPem, username, agentUsername, recordValues } = v;
+	return { config: anyPack(RedisConfigSchema, create(RedisConfigSchema, { host, port, tlsMode, caPem, username, agentUsername, recordValues })) };
+}
+
+export type MongoFields = {
+	host: string;
+	port: string;
+	replicaSet: string;
+	tlsMode: string;
+	caPem: string;
+	authDb: string;
+	/** comma separated path.Match globs; empty allows any database except admin */
+	allowedDatabases: string;
+	/** comma separated db.collection globs whose reads are class secrets */
+	secretTables: string;
+	username: string;
+	agentUsername: string;
+};
+
+// Throws on an empty host or a secret table glob without the "db.collection" dot; an empty port stays 0, the server default 27017.
+export function mongoConfigValue(v: MongoFields): ConfigValue {
+	if (!v.host.trim()) throw new Error('host required');
+	const port = checkDb(v, v.tlsMode);
+	const [allowedDatabases, secretTables] = [splitList(v.allowedDatabases), splitList(v.secretTables)];
+	if (secretTables.some((t) => !t.includes('.'))) throw new Error('secret tables are db.collection');
+	const { host, replicaSet, tlsMode, caPem, authDb, username, agentUsername } = v;
+	return { config: anyPack(MongodbConfigSchema, create(MongodbConfigSchema, { host, port, replicaSet, tlsMode, caPem, authDb, allowedDatabases, secretTables, username, agentUsername })) };
+}
+
+export type ElasticsearchFields = { url: string; caPem: string; secretTables: string; username: string; agentUsername: string };
+
+// Throws unless the url is what the server's ParseURL takes: http(s), a host, a port above 0, no userinfo, query or fragment, no spaces, a path of "" or "/" as written.
+export function elasticsearchConfigValue(v: ElasticsearchFields): ConfigValue {
+	const u = new URL(v.url);
+	const path = v.url.replace(/^https?:\/\/[^/?#]*/i, '');
+	if (v.url !== v.url.trim() || !/^https?:$/.test(u.protocol) || u.username || u.password || u.port === '0' || u.search || u.hash || (path !== '' && path !== '/')) throw new Error('invalid url');
+	const secretTables = splitList(v.secretTables);
+	const { url, caPem, username, agentUsername } = v;
+	return { config: anyPack(ElasticsearchConfigSchema, create(ElasticsearchConfigSchema, { url, caPem, secretTables, username, agentUsername })) };
 }

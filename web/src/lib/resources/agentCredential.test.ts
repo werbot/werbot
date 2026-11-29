@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { agentStatus, hasQuery, splitList } from './agentCredential';
+import { agentKinds, agentRole, agentStatus, hasQuery, splitList } from './agentCredential';
 
 const types = [
 	{ name: 'postgres', actions: ['postgres.connect', 'postgres.query'] },
@@ -26,4 +26,16 @@ test('agent statuses map to badge tones', () => {
 test('lists split on commas and drop empty items', () => {
 	expect(splitList(' public.secrets ,, *.tokens ,')).toEqual(['public.secrets', '*.tokens']);
 	expect(splitList('')).toEqual([]);
+});
+
+test('an agent slot takes a password or an api key only', () => {
+	expect(agentKinds(['password', 'api_key'])).toEqual(['password', 'api_key']);
+	expect(agentKinds(['password', 'client_cert'])).toEqual(['password']);
+});
+
+test('each database type shows its own read-only example', () => {
+	expect(agentRole('redis')).toContain('ACL SETUSER');
+	expect(agentRole('mongodb')).toContain('"read"');
+	expect(agentRole('elasticsearch')).toContain('_security/role');
+	expect(agentRole('postgres')).toContain('CREATE ROLE');
 });

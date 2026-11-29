@@ -185,8 +185,10 @@
 	"geoip_attribution": "IP Geolocation by DB-IP",
 	"cred_kind": "Credential kind",
 	"cred_kind_password": "Password",
+	"cred_kind_api_key": "API key",
 	"cred_kind_private_key": "Private key",
 	"cred_set_password": "Password is set",
+	"cred_set_api_key": "API key is set",
 	"cred_set_private_key": "Private key is set",
 	"cred_not_set": "Not set",
 	"cred_save": "Save credential",
@@ -897,5 +899,12 @@
 	"querylog_invalid": "{count} lines of the log could not be read and are not shown.",
 	"querylog_params": "Parameters",
 	"querylog_tables": "Tables",
-	"sessions_queries": "Queries"
+	"sessions_queries": "Queries",
+	"resources_redis_username_hint": "Empty is the default user. The user needs +acl|getuser so the gateway can check the agent user.",
+	"resources_redis_record_values": "Record command argument values",
+	"resources_mongodb_auth_db": "Authentication database",
+	"resources_mongodb_replica_set": "Replica set (optional)",
+	"resources_mongodb_secret_tables_hint": "Queries that read these collections are class secrets. Comma separated db.collection globs, for example app.tokens, *.secrets",
+	"resources_elasticsearch_url": "URL",
+	"resources_elasticsearch_secret_tables_hint": "Requests that read these indices are class secrets. Comma separated globs, for example audit-*, users"
 }

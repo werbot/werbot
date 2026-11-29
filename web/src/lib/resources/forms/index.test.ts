@@ -5,14 +5,17 @@ import { ConfigSchema as UdpConfigSchema } from '#lib/gen/werbot/connector/udp/v
 import { ConfigSchema as PostgresConfigSchema } from '#lib/gen/werbot/connector/postgres/v1/postgres_pb.js';
 import { ConfigSchema as MysqlConfigSchema } from '#lib/gen/werbot/connector/mysql/v1/mysql_pb.js';
 import { ConfigSchema as TcpConfigSchema } from '#lib/gen/werbot/connector/tcp/v1/tcp_pb.js';
-import { configForms, configFormFor, sshConfigValue, postgresConfigValue, mysqlConfigValue, tcpConfigValue, telnetConfigValue, udpConfigValue } from './index';
+import { ConfigSchema as RedisConfigSchema } from '#lib/gen/werbot/connector/redis/v1/redis_pb.js';
+import { ConfigSchema as MongodbConfigSchema } from '#lib/gen/werbot/connector/mongodb/v1/mongodb_pb.js';
+import { ConfigSchema as ElasticsearchConfigSchema } from '#lib/gen/werbot/connector/elasticsearch/v1/elasticsearch_pb.js';
+import { configForms, configFormFor, redisConfigValue, mongoConfigValue, elasticsearchConfigValue, sshConfigValue, postgresConfigValue, mysqlConfigValue, tcpConfigValue, telnetConfigValue, udpConfigValue } from './index';
 import { parsePorts } from './ports';
 import SshConfigForm from './SshConfigForm.svelte';
 import MysqlConfigForm from './MysqlConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 
-test('ssh, telnet, tcp, udp, postgres and mysql have dedicated forms, unknown types fall back to JSON', () => {
-	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql']);
+test('ssh, telnet, tcp, udp, postgres, mysql, redis, mongodb and elasticsearch have dedicated forms, unknown types fall back to JSON', () => {
+	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql', 'redis', 'mongodb', 'elasticsearch']);
 	expect(configFormFor('ssh')).toBe(SshConfigForm);
 	expect(configFormFor('mysql')).toBe(MysqlConfigForm);
 	expect(configFormFor('echo')).toBe(JsonConfigForm);
@@ -122,4 +125,42 @@ test('mysql record params false stays explicit and verify-ca keeps its ca_pem', 
 
 test.each([{ port: '70000' }, { port: '1.5' }, { tlsMode: 'require' }, { tlsMode: 'prefer' }, { tlsMode: 'verify-ca' }])('mysql %j is rejected', (o) => {
 	expect(() => mysqlConfigValue({ ...my, ...o })).toThrow();
+});
+
+const rd = { host: 'r', port: '6379', tlsMode: 'disable', caPem: '', username: '', agentUsername: '', recordValues: true };
+
+test('redis value packs the tls mode and record values', () => {
+	const { config } = redisConfigValue(rd);
+	expect(config?.typeUrl).toBe('type.googleapis.com/werbot.connector.redis.v1.Config');
+	expect(anyUnpack(config!, RedisConfigSchema)).toMatchObject({ host: 'r', port: 6379, tlsMode: 'disable', recordValues: true });
+	expect(anyUnpack(redisConfigValue({ ...rd, port: '', recordValues: false }).config!, RedisConfigSchema)).toMatchObject({ port: 0, recordValues: false });
+});
+
+test.each([{ host: '' }, { host: '  ' }, { port: '70000' }, { tlsMode: 'require' }, { tlsMode: 'verify-ca' }])('redis %j is rejected', (o) => {
+	expect(() => redisConfigValue({ ...rd, ...o })).toThrow();
+});
+
+const mg = { host: 'm', port: '', replicaSet: '', tlsMode: 'verify-full', caPem: '', authDb: '', allowedDatabases: 'app, reports_* ,', secretTables: ' app.tokens ,', username: 'svc', agentUsername: 'ro' };
+
+test('mongodb value splits lists and keeps the default port 0', () => {
+	const { config } = mongoConfigValue(mg);
+	expect(config?.typeUrl).toBe('type.googleapis.com/werbot.connector.mongodb.v1.Config');
+	expect(anyUnpack(config!, MongodbConfigSchema)).toMatchObject({ host: 'm', port: 0, allowedDatabases: ['app', 'reports_*'], secretTables: ['app.tokens'], username: 'svc', agentUsername: 'ro' });
+});
+
+test.each([{ host: '' }, { secretTables: 'users' }, { secretTables: 'a.b, users' }, { tlsMode: 'require' }, { port: '1.5' }])('mongodb %j is rejected', (o) => {
+	expect(() => mongoConfigValue({ ...mg, ...o })).toThrow();
+});
+
+const es = { url: 'https://es.internal:9200', caPem: '', secretTables: ' audit-* ,', username: '', agentUsername: '' };
+
+test('elasticsearch value packs the url and splits secret tables', () => {
+	const { config } = elasticsearchConfigValue(es);
+	expect(config?.typeUrl).toBe('type.googleapis.com/werbot.connector.elasticsearch.v1.Config');
+	expect(anyUnpack(config!, ElasticsearchConfigSchema)).toMatchObject({ url: 'https://es.internal:9200', secretTables: ['audit-*'] });
+	expect(() => elasticsearchConfigValue({ ...es, url: 'http://es' })).not.toThrow();
+});
+
+test.each(['', 'ftp://x', 'es', 'https://u:p@es', 'https://es/path', 'https://es/?a=1', 'https://es/#x', 'https://es?', ' https://es', 'https://es ', 'https://es:0', 'https://es/.', 'https://es//', 'https://es/a/..', 'http://'])('elasticsearch url %j is rejected', (url) => {
+	expect(() => elasticsearchConfigValue({ ...es, url })).toThrow();
 });
