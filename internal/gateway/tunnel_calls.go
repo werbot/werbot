@@ -36,7 +36,7 @@ func (Secret) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
 // AuthenticateUser resolves the user of an SSH key fingerprint, of a
 // verified certificate, with the agent run of an agent certificate, or of a
-// web terminal's stream ticket.
+// stream ticket, with the ticket and the agent run of an exec or stream one.
 func (c *tunnelClient) AuthenticateUser(ctx context.Context, id Identity, ip netip.Addr) (User, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
@@ -48,8 +48,8 @@ func (c *tunnelClient) AuthenticateUser(ctx context.Context, id Identity, ip net
 	if err != nil {
 		return User{}, err
 	}
-	if id.Method == "web-ticket" && resp.Msg.GetWeb().GetMode() != "web" { // an observe ticket opens no terminal
-		return User{}, ErrDenied
+	if id.Method == "web-ticket" {
+		return ticketUser(u, resp.Msg)
 	}
 	return withAgent(u, id.Cert, resp.Msg.GetAgent())
 }
@@ -86,10 +86,55 @@ func withAgent(u User, cert *sshca.Identity, a *gatewayv1.AgentInfo) (User, erro
 		a.GetSponsorUserId() != u.ID.String():
 		return User{}, errAgentMismatch
 	}
-	l := a.GetLimits()
-	u.Agent = &Agent{ID: *cert.AgentID, RunID: *cert.RunID, AuthAt: time.Now(), Limits: AgentLimits{
+	u.Agent = newAgent(*cert.AgentID, *cert.RunID, a.GetLimits())
+	return u, nil
+}
+
+// newAgent is agent id in run, authenticated now, with the run's limits l.
+func newAgent(id, run uuid.UUID, l *gatewayv1.AgentLimits) *Agent {
+	return &Agent{ID: id, RunID: run, AuthAt: time.Now(), Limits: AgentLimits{
 		MaxRows: int(l.GetMaxRows()), MaxResultBytes: l.GetMaxResultBytes(),
 		StatementTimeout: time.Duration(l.GetStatementTimeoutMs()) * time.Millisecond, MaxQueries: int(l.GetMaxQueries())}}
+}
+
+// errTicketAgent is an AuthenticateUser answer whose agent run does not
+// match its stream ticket: the user is refused, never taken as a person.
+var errTicketAgent = errors.New("authenticate user: agent does not match the stream ticket")
+
+// ticketAgent is u with the agent run a of the answer for the stream ticket
+// web: an exec or stream ticket needs the agent of exactly its run, sponsored
+// by u; a terminal or observe ticket is a person's, never an agent's.
+func ticketAgent(u User, web *gatewayv1.WebTicket, a *gatewayv1.AgentInfo) (User, error) {
+	switch web.GetMode() {
+	case "web", "observe":
+		if a == nil {
+			return u, nil
+		}
+	case "exec", "stream":
+		if a != nil && a.GetRunId() == web.GetAgentRunId() && a.GetSponsorUserId() == u.ID.String() {
+			id, ierr := uuid.Parse(a.GetAgentId())
+			run, rerr := uuid.Parse(a.GetRunId())
+			if ierr == nil && rerr == nil {
+				u.Agent = newAgent(id, run, a.GetLimits())
+				return u, nil
+			}
+		}
+	}
+	return User{}, errTicketAgent
+}
+
+// ticketUser is u of a web identity's answer m, with its agent run and its
+// stream ticket, which Open checks the request against.
+func ticketUser(u User, m *gatewayv1.AuthenticateUserResponse) (User, error) {
+	u, err := ticketAgent(u, m.GetWeb(), m.GetAgent())
+	if err != nil {
+		return User{}, err
+	}
+	wt, err := webTicketOf(m.GetWeb())
+	if err != nil {
+		return User{}, err
+	}
+	u.Ticket = &wt
 	return u, nil
 }
 

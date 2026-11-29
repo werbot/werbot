@@ -23,7 +23,8 @@ type User struct {
 	Login   string
 	TeamIDs []uuid.UUID
 	Country string
-	Agent   *Agent // the agent run the user sponsors on this request; nil: the user
+	Agent   *Agent     // the agent run the user sponsors on this request; nil: the user
+	Ticket  *WebTicket // the stream ticket a web identity was found by; nil: none
 	// MFAAgeSeconds and MFAMethod are the user's last second factor for the
 	// identity it was found by (AccessRequest fields of the same name).
 	MFAAgeSeconds int64

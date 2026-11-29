@@ -31,8 +31,9 @@ type webControl interface {
 	OpenStream(ctx context.Context, ticket uuid.UUID) (relayStream, error)
 }
 
-// webFront is the browser entry: for every stream ticket the server announces
-// it opens the stream and serves a web terminal or a live view on it.
+// webFront is the browser and internal entry: for every stream ticket the
+// server announces it opens the stream and serves a web terminal, a live
+// view, or an agent run's exec or stream on it.
 type webFront struct {
 	ctl   webControl
 	opens chan uuid.UUID
@@ -120,9 +121,11 @@ func (f *webFront) open(ctx context.Context, p *Pipeline, ticket uuid.UUID) {
 	}
 	switch wt.Mode {
 	case "web":
-		serveTerminal(ctx, p, st, OpenRequest{Front: "web", Transport: "internal", Kind: KindTerminal,
-			Identity: Identity{Method: "web-ticket", Value: ticket.String()}, Handshake: &Handshake{User: u, At: at},
-			Resource: wt.Resource, ClientIP: wt.ClientIP, Window: wt.Window})
+		serveTerminal(ctx, p, st, webRequest(ticket, u, at, wt, KindTerminal))
+	case "exec":
+		serveExec(ctx, p, st, webRequest(ticket, u, at, wt, KindExec))
+	case "stream":
+		serveStream(ctx, p, st, webRequest(ticket, u, at, wt, KindStream))
 	case "observe":
 		watch(ctx, p, st, wt.SessionID)
 	default:

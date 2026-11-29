@@ -201,7 +201,7 @@ func newWebEnv(t *testing.T, maxSessions int) *webEnv {
 }
 
 // serveWeb runs a web front on e until the test ends.
-func serveWeb(t *testing.T, e *pipeEnv) *webEnv {
+func serveWeb(t testing.TB, e *pipeEnv) *webEnv {
 	t.Helper()
 	ctl := &fakeWebControl{user: e.f.user, tickets: map[uuid.UUID]WebTicket{}, opened: make(chan *fakeStream, 64)}
 	w := &webEnv{pipeEnv: e, ctl: ctl, wf: newWebFront(ctl, e.p.log)}
@@ -216,7 +216,7 @@ var browserIP = netip.MustParseAddr("203.0.113.7")
 
 // terminalTicket is a web ticket for resource from the browser at browserIP.
 func terminalTicket(resource string) WebTicket {
-	return WebTicket{Mode: "web", Resource: resource, Window: Window{120, 40}, ClientIP: browserIP}
+	return WebTicket{Mode: "web", Kind: KindTerminal, Resource: resource, Window: Window{120, 40}, ClientIP: browserIP}
 }
 
 // add holds wt under a new ticket id.

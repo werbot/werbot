@@ -68,7 +68,7 @@ when { ["` + strings.Join(blockedRuns, `", "`) + `"].contains(context.run_id) };
 type testAgent struct{ id, sponsor, status string }
 
 // withAgents adds the entities of agents to s, as the server compile does.
-func withAgents(t *testing.T, s *gatewayv1.Snapshot, m ids, agents ...testAgent) {
+func withAgents(t testing.TB, s *gatewayv1.Snapshot, m ids, agents ...testAgent) {
 	t.Helper()
 	ents := cedar.EntityMap{}
 	require.NoError(t, json.Unmarshal(s.GetEntitiesJson(), &ents))

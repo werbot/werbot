@@ -229,7 +229,7 @@ const pipePolicies = `
 permit (principal == Werbot::User::"u1", action, resource);
 forbid (principal, action, resource == Werbot::Resource::"rdenied");`
 
-func newPipeEnv(t *testing.T, maxSessions int) *pipeEnv {
+func newPipeEnv(t testing.TB, maxSessions int) *pipeEnv {
 	t.Helper()
 	m := newIDs("u1", "rfake", "rblocker", "rpanicky", "rstream", "rnope", "rdenied")
 	pol := compileTest(t, m, pipePolicies, nil,

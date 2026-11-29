@@ -164,6 +164,9 @@ func (p *Pipeline) reject(err error) error {
 // an approval wait that is the recheck's: the session runs on its user and resource.
 func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessRequest, error) {
 	pol, req, host, err := p.decide(ctx, r)
+	if err == nil {
+		err = webTicketMatches(req.User, r, req.Resource)
+	}
 	if err != nil {
 		return nil, req, err
 	}

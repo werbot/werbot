@@ -21,26 +21,34 @@ func serveTerminal(ctx context.Context, p *Pipeline, st relayStream, r OpenReque
 	defer cancel(nil)
 	go term.pump(cancel)
 	defer term.Close()
-	s, err := p.Open(sctx, r)
+	s, c, err := openWeb(sctx, p, r)
 	if err != nil {
 		say(term, openText(err, r.Resource, r.Kind, p.ctl.Policy()))
 		_ = st.Close(streamCloseReason(err))
 		return
 	}
-	c, ok := LookupConnector(s.Resource.Type)
-	if !ok { // Open found it; registrations are never removed
-		p.abort(s)
-		say(term, openText(ErrUnsupportedType, r.Resource, r.Kind, p.ctl.Policy()))
-		_ = st.Close("denied")
-		return
-	}
 	s.Terminal = &Terminal{ReadWriter: term, Term: "xterm-256color", Window: r.Window, Resize: term.resize, SetExitStatus: func(int) {}}
-	if err := p.Run(sctx, s, c); err != nil && (errors.Is(err, errConnectorPanic) || !s.cut && sctx.Err() == nil) {
+	if err := p.Run(sctx, s, c); connectorFailed(sctx, s, err) {
 		say(term, runText(err, r.Resource))
 		_ = st.Close("error")
 		return
 	}
 	_ = st.Close("closed")
+}
+
+// connectorFailed reports whether Run of s under ctx ended with err because
+// its connector failed or panicked, not because the session was cut or left.
+func connectorFailed(ctx context.Context, s *Session, err error) bool {
+	return err != nil && (errors.Is(err, errConnectorPanic) || !s.cut && ctx.Err() == nil)
+}
+
+// endCauseOf is the cancel cause of a stream that ended with Read error err:
+// none for a close by the other side, causeLost for a broken stream.
+func endCauseOf(err error) error {
+	if _, closed := errors.AsType[streamCloseError](err); closed {
+		return nil
+	}
+	return causeLost
 }
 
 // webTerminal is the terminal of a web session: output goes to the stream,
@@ -75,11 +83,7 @@ func (t *webTerminal) pump(cancel context.CancelCauseFunc) {
 		switch {
 		case err != nil:
 			_ = t.inW.Close() // the connector reads EOF
-			if _, closed := errors.AsType[streamCloseError](err); closed {
-				cancel(nil)
-			} else {
-				cancel(causeLost)
-			}
+			cancel(endCauseOf(err))
 			return
 		case cols > 0:
 			select { // only the latest window waits for the connector

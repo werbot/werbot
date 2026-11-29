@@ -28,7 +28,7 @@ func (a tunnelAuthControl) AuthenticateUser(ctx context.Context, id Identity, ip
 func TestWebTicketObserveModeDenied(t *testing.T) {
 	e := newPipeEnv(t, 10)
 	f := &webTunnel{answer: &gatewayv1.AuthenticateUserResponse{UserId: e.f.user.ID.String(), Login: "alice",
-		Web: &gatewayv1.WebTicket{Mode: "observe", SessionId: uuid.NewString(), ClientIp: browserIP.String()}}}
+		Web: &gatewayv1.WebTicket{Mode: "observe", Resource: "fake", SessionId: uuid.NewString(), ClientIp: browserIP.String()}}}
 	e.p.ctl = tunnelAuthControl{fakeControl: e.f, c: newWebTunnel(t, f)}
 	ticket := uuid.New()
 	stale := &Handshake{User: e.f.user, At: time.Now().Add(-time.Minute)} // the ticket is looked up again
@@ -42,7 +42,7 @@ func TestWebTicketObserveModeDenied(t *testing.T) {
 	require.Len(t, f.auths, 1)
 	assert.Equal(t, ticket.String(), f.auths[0].GetWebTicket(), "a web identity is looked up by its ticket")
 	assert.Equal(t, browserIP.String(), f.auths[0].GetClientIp())
-	f.answer.Web.Mode = "web"
+	f.answer.Web.Mode, f.answer.Web.Kind = "web", "terminal"
 	f.mu.Unlock()
 
 	s, err := e.p.Open(t.Context(), r)

@@ -58,7 +58,7 @@ func (m ids) expand(text string) string {
 type res struct{ id, name, typ string }
 
 // compileTest compiles testSnapshot.
-func compileTest(t *testing.T, m ids, policies string, blocklist []string, rs ...res) *Policy {
+func compileTest(t testing.TB, m ids, policies string, blocklist []string, rs ...res) *Policy {
 	t.Helper()
 	p, err := CompilePolicy(testSnapshot(t, m, policies, blocklist, rs...))
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func compileTest(t *testing.T, m ids, policies string, blocklist []string, rs ..
 }
 
 // testSnapshot builds a snapshot the way the server does: cedar text plus the resource entities.
-func testSnapshot(t *testing.T, m ids, policies string, blocklist []string, rs ...res) *gatewayv1.Snapshot {
+func testSnapshot(t testing.TB, m ids, policies string, blocklist []string, rs ...res) *gatewayv1.Snapshot {
 	t.Helper()
 	ents := cedar.EntityMap{}
 	s := &gatewayv1.Snapshot{CedarPolicies: m.expand(policies), Blocklist: blocklist, Version: "v1"}
