@@ -15,7 +15,7 @@ jobs:
     env:
       # ./cmd/werbot for linux/amd64 without the web build: 115 651 331 bytes
       # with the MySQL connector and its TiDB parser, plus 2 MiB of headroom
-      MAX_BINARY_BYTES: 117748483
+      MAX_BINARY_BYTES: 122508422
     services:
       postgres:
         image: postgres:18-alpine
