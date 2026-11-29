@@ -82,6 +82,9 @@ func (c *copier) copyN(n int64, buf *bytes.Buffer) error {
 			return c.werr
 		}
 		if c.src.Buffered() == 0 {
+			if c.direct(n, buf) {
+				return c.splice(n)
+			}
 			if _, err := c.src.Peek(1); err != nil {
 				return connredis.Unexpected(err)
 			}
@@ -96,6 +99,27 @@ func (c *copier) copyN(n int64, buf *bytes.Buffer) error {
 		_, _ = c.src.Discard(k)
 		c.n += int64(k)
 		n -= int64(k)
+	}
+	return nil
+}
+
+// direct reports whether the n payload bytes still unread go from the
+// database to the client without the buffers: they are written as they
+// came and pass bufSize.
+func (c *copier) direct(n int64, buf *bytes.Buffer) bool {
+	return c.raw != nil && buf == nil && !c.quiet && n >= bufSize
+}
+
+// splice sends what dst holds, then moves n payload bytes from c.raw.r to
+// c.raw.w; src holds none of them.
+func (c *copier) splice(n int64) error {
+	if c.werr = c.dst.Flush(); c.werr != nil {
+		return c.werr
+	}
+	m, err := io.CopyN(c.raw.w, c.raw.r, n)
+	c.n += m
+	if err != nil {
+		return connredis.Unexpected(err)
 	}
 	return nil
 }

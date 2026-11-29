@@ -30,6 +30,7 @@ type replies struct {
 	secret gateway.Secret // removed from the database errors logged
 	pass   bool
 	drop   *bufio.Writer // where swapped replies go
+	raw    *rawPair      // the client stream and database connection behind q.cw and src
 }
 
 // run sends frames until the database side ends; the error is the one
@@ -41,7 +42,7 @@ func (r *replies) run() error {
 			return err
 		}
 		if r.pass || first == '>' {
-			if _, err := r.copy(r.q.cw); err != nil {
+			if _, err := r.copy(r.q.cw, r.raw); err != nil {
 				return err
 			}
 			continue
@@ -101,13 +102,13 @@ func (r *replies) answer(sl slot, first byte) error {
 	var err error
 	switch {
 	case sl.swap != nil:
-		if e.Bytes, err = r.copy(r.drop); err == nil {
+		if e.Bytes, err = r.copy(r.drop, nil); err == nil {
 			err = r.write(sl.swap)
 		}
 	case sl.barrier:
 		e.Bytes, head, err = r.copyHead()
 	default:
-		e.Bytes, err = r.copy(r.q.cw)
+		e.Bytes, err = r.copy(r.q.cw, r.raw)
 	}
 	if err != nil {
 		return err
@@ -118,14 +119,15 @@ func (r *replies) answer(sl slot, first byte) error {
 	return r.q.done(head)
 }
 
-// copy copies the next frame to w through the session's limit.
-func (r *replies) copy(w *bufio.Writer) (int64, error) {
+// copy copies the next frame to w through the session's limit; raw is
+// what stands behind w and src (nil: none).
+func (r *replies) copy(w *bufio.Writer, raw *rawPair) (int64, error) {
 	r.q.wmu.Lock()
 	defer r.q.wmu.Unlock()
 	if r.lim != nil {
 		r.lim.resp3 = r.resp3.Load()
 	}
-	_, n, err := copyReply(w, r.src, r.lim)
+	_, n, err := (&copier{dst: w, src: r.src, lim: r.lim, raw: raw}).reply()
 	return n, err
 }
 
