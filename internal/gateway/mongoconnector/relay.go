@@ -2,6 +2,7 @@ package mongoconnector
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -62,12 +63,27 @@ func (c *session) frame(up *upstream, id int32, lim *budget) (copied, error) {
 	r := copied{n: n, id: i32(h[4:]), more: le.Uint32(h[16:])&mongodb.MoreToCome != 0}
 	if lim == nil && c.h.Mask == nil {
 		_, _ = c.cw.Write(h[:]) // a bufio.Writer error repeats at the copy or the flush
-		if _, err := io.CopyN(c.cw, up.r, n-msgHead); err != nil {
-			return r, err
-		}
-		return r, c.cw.Flush()
+		return r, c.pass(up, n-msgHead)
 	}
 	return c.bounded(up, h, r, lim)
+}
+
+// pass sends the next n bytes of up to the client as they came: those up.r
+// holds through cw, then, cw flushed, the rest straight from the read-ahead
+// buffers to the stream (no copy through up.r and cw); up.r reads on after
+// them.
+func (c *session) pass(up *upstream, n int64) error {
+	k := min(int64(up.r.Buffered()), n)
+	_, _ = io.CopyN(c.cw, up.r, k) // buffered: no read
+	if up.ra == nil {              // a side connection reads directly
+		_, err := io.CopyN(c.cw, up.r, n-k)
+		return cmp.Or(err, c.cw.Flush())
+	}
+	if err := c.cw.Flush(); err != nil || k == n {
+		return err
+	}
+	_, err := up.ra.CopyN(c.s.Stream, n-k)
+	return err
 }
 
 // bounded reads a frame whole, validated (Ruling G10), masks its strings

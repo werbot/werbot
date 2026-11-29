@@ -97,3 +97,55 @@ func TestReadAheadBoundedAndCancelled(t *testing.T) {
 		require.NoError(t, err, "bytes read before Close are still read")
 	})
 }
+
+// shortWriter takes at most n bytes, then fails.
+type shortWriter struct {
+	bytes.Buffer
+	n int
+}
+
+func (w *shortWriter) Write(p []byte) (int, error) {
+	if len(p) > w.n {
+		k, _ := w.Buffer.Write(p[:w.n])
+		w.n = 0
+		return k, io.ErrShortWrite
+	}
+	w.n -= len(p)
+	return w.Buffer.Write(p)
+}
+
+func TestReadAheadCopyN(t *testing.T) {
+	data := make([]byte, 2*ReadAheadBuffers*ReadAheadSize+77)
+	for i := range data {
+		data[i] = byte(i * 7 / 3)
+	}
+	r := NewReadAhead(iotest.HalfReader(bytes.NewReader(data)))
+	defer r.Close()
+	head := make([]byte, 10)
+	_, err := io.ReadFull(r, head)
+	require.NoError(t, err)
+	var out bytes.Buffer
+	n := int64(ReadAheadBuffers*ReadAheadSize + 5) // across buffers, ending inside one
+	m, err := r.CopyN(&out, n)
+	require.NoError(t, err)
+	require.Equal(t, n, m)
+	require.True(t, bytes.Equal(data[10:10+n], out.Bytes()), "exactly n bytes, in order")
+	rest, err := readAll(r)
+	require.ErrorIs(t, err, io.EOF)
+	require.True(t, bytes.Equal(data[10+n:], rest), "what follows the n bytes is read next")
+
+	m, err = r.CopyN(&out, 1)
+	require.ErrorIs(t, err, io.EOF, "src ended before the n bytes")
+	require.Zero(t, m)
+
+	r2 := NewReadAhead(bytes.NewReader(data))
+	defer r2.Close()
+	w := &shortWriter{n: 100}
+	m, err = r2.CopyN(w, 1000)
+	require.ErrorIs(t, err, io.ErrShortWrite)
+	require.Equal(t, int64(100), m)
+	next := make([]byte, 5)
+	_, err = io.ReadFull(r2, next)
+	require.NoError(t, err)
+	require.Equal(t, data[100:105], next, "a failed write keeps the position after what was written")
+}

@@ -73,18 +73,47 @@ func (r *ReadAhead) fill(src io.Reader) {
 // Read reads what src returned in order; after Close it is net.ErrClosed
 // once the bytes already read are gone.
 func (r *ReadAhead) Read(p []byte) (int, error) {
+	if err := r.ready(); err != nil {
+		return 0, err
+	}
+	n := copy(p, r.cur.b[r.off:])
+	r.off += n
+	return n, nil
+}
+
+// CopyN writes the next n bytes to w straight from the buffers, no further:
+// what follows stays to be read. Bytes src ended before are io.EOF, as
+// io.CopyN has it.
+func (r *ReadAhead) CopyN(w io.Writer, n int64) (int64, error) {
+	var sent int64
+	for sent < n {
+		if err := r.ready(); err != nil {
+			return sent, err
+		}
+		p := r.cur.b[r.off:]
+		p = p[:min(int64(len(p)), n-sent)]
+		k, err := w.Write(p)
+		r.off += k
+		sent += int64(k)
+		if err != nil {
+			return sent, err
+		}
+	}
+	return sent, nil
+}
+
+// ready makes the current chunk hold a byte to read, or is src's error.
+func (r *ReadAhead) ready() error {
 	for r.off == len(r.cur.b) {
 		if r.cur.err != nil {
-			return 0, r.cur.err
+			return r.cur.err
 		}
 		if r.cur.b != nil {
 			r.free <- r.cur.b[:cap(r.cur.b)] // never blocks: free holds every buffer
 		}
 		r.cur, r.off = r.next(), 0
 	}
-	n := copy(p, r.cur.b[r.off:])
-	r.off += n
-	return n, nil
+	return nil
 }
 
 // next is the next chunk, read data before a Close.

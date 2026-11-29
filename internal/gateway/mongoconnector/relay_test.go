@@ -4,13 +4,16 @@ import (
 	"bufio"
 	"bytes"
 	"slices"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/werbot/werbot/internal/connector/mongodb"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
 // relaySession is a session whose client is out and whose database sends frames.
@@ -54,4 +57,35 @@ func TestMaskedMsgSequences(t *testing.T) {
 		t.Fatal("a sequence document reaches the client unmasked")
 	}
 	require.Equal(t, `{"v": "[masked]","a": ["[masked]",{"$numberInt":"1"}]}`, got.Seqs[0].Docs[1].String())
+}
+
+// bufStream is a client stream into a buffer.
+type bufStream struct{ *bytes.Buffer }
+
+func (bufStream) Close() error { return nil }
+
+func TestFramePassesThroughReadAhead(t *testing.T) {
+	doc := mustMarshal(bson.D{{Key: "v", Value: marker + strings.Repeat("x", 3*dbproxy.ReadAheadSize)}})
+	first := mongodb.AppendMsg(nil, 1, 7, mongodb.MoreToCome, doc) // an exhaust stream: the next frame answers 1
+	small := mongodb.AppendMsg(nil, 2, 1, 0, mustMarshal(bson.D{{Key: "ok", Value: 1.0}}))
+	frames := slices.Concat(first, small)
+	for _, h := range []gateway.SessionHooks{{}, {Mask: maskMarker}} {
+		out := &bytes.Buffer{}
+		c := &session{h: h, s: &gateway.Session{Stream: bufStream{out}}, cw: bufio.NewWriterSize(out, bufSize)}
+		up := &upstream{r: bufio.NewReaderSize(iotest.HalfReader(bytes.NewReader(frames)), bufSize)} // reads end inside cw
+		up.readAhead()
+		r, err := c.frame(up, 7, nil)
+		require.NoError(t, err)
+		require.Equal(t, [2]any{int32(1), true}, [2]any{r.id, r.more})
+		r2, err := c.frame(up, r.id, nil) // read from where the first frame ended
+		require.NoError(t, err)
+		require.Equal(t, copied{n: int64(len(small)), id: 2}, r2)
+		if h.Mask == nil {
+			require.Equal(t, int64(len(first)), r.n)
+			require.True(t, bytes.Equal(frames, out.Bytes()), "frames arrive as they came")
+		} else {
+			require.False(t, bytes.Contains(out.Bytes(), []byte(marker)), "a masked session keeps the bounded path")
+		}
+		_ = up.ra.Close()
+	}
 }
