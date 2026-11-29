@@ -187,13 +187,15 @@ func (q *Queries) CreateAgentProfile(ctx context.Context, arg CreateAgentProfile
 
 const createAuthRequest = `-- name: CreateAuthRequest :one
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + interval '10 minutes')
 RETURNING id
 `
 
 type CreateAuthRequestParams struct {
 	ClientID       string
+	ClientKind     string
+	Resource       *string
 	RedirectUri    string
 	CodeChallenge  string
 	Scopes         []string
@@ -206,6 +208,8 @@ type CreateAuthRequestParams struct {
 func (q *Queries) CreateAuthRequest(ctx context.Context, arg CreateAuthRequestParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createAuthRequest,
 		arg.ClientID,
+		arg.ClientKind,
+		arg.Resource,
 		arg.RedirectUri,
 		arg.CodeChallenge,
 		arg.Scopes,
@@ -315,14 +319,30 @@ func (q *Queries) DenyDeviceCode(ctx context.Context, userCode string) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const gCClientMetadata = `-- name: GCClientMetadata :execrows
+DELETE FROM oauth_client_metadata WHERE expires_at < now() - interval '1 day'
+`
+
+func (q *Queries) GCClientMetadata(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, gCClientMetadata)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAuthRequest = `-- name: GetAuthRequest :one
-SELECT id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE id = $1
 `
 
 type GetAuthRequestRow struct {
 	ID            uuid.UUID
+	ClientID      string
+	ClientKind    string
+	Resource      *string
+	AgentID       *uuid.UUID
 	RedirectUri   string
 	CodeChallenge string
 	Scopes        []string
@@ -338,6 +358,10 @@ func (q *Queries) GetAuthRequest(ctx context.Context, id uuid.UUID) (GetAuthRequ
 	var i GetAuthRequestRow
 	err := row.Scan(
 		&i.ID,
+		&i.ClientID,
+		&i.ClientKind,
+		&i.Resource,
+		&i.AgentID,
 		&i.RedirectUri,
 		&i.CodeChallenge,
 		&i.Scopes,
@@ -350,13 +374,17 @@ func (q *Queries) GetAuthRequest(ctx context.Context, id uuid.UUID) (GetAuthRequ
 }
 
 const getAuthRequestByCode = `-- name: GetAuthRequestByCode :one
-SELECT id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE code_hash = $1 AND expires_at > now()
 `
 
 type GetAuthRequestByCodeRow struct {
 	ID            uuid.UUID
+	ClientID      string
+	ClientKind    string
+	Resource      *string
+	AgentID       *uuid.UUID
 	RedirectUri   string
 	CodeChallenge string
 	Scopes        []string
@@ -371,6 +399,10 @@ func (q *Queries) GetAuthRequestByCode(ctx context.Context, codeHash []byte) (Ge
 	var i GetAuthRequestByCodeRow
 	err := row.Scan(
 		&i.ID,
+		&i.ClientID,
+		&i.ClientKind,
+		&i.Resource,
+		&i.AgentID,
 		&i.RedirectUri,
 		&i.CodeChallenge,
 		&i.Scopes,
@@ -401,6 +433,19 @@ func (q *Queries) GetCLISessionByRefresh(ctx context.Context, arg GetCLISessionB
 	var i GetCLISessionByRefreshRow
 	err := row.Scan(&i.ID, &i.UserID)
 	return i, err
+}
+
+const getClientMetadata = `-- name: GetClientMetadata :one
+SELECT document FROM oauth_client_metadata
+WHERE client_id = $1 AND document IS NOT NULL AND expires_at > now()
+`
+
+// A cached client metadata document; a failed fetch (document NULL) is never served.
+func (q *Queries) GetClientMetadata(ctx context.Context, clientID string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getClientMetadata, clientID)
+	var document []byte
+	err := row.Scan(&document)
+	return document, err
 }
 
 const getLiveCLISession = `-- name: GetLiveCLISession :one
@@ -817,4 +862,30 @@ func (q *Queries) SaveAuthCode(ctx context.Context, arg SaveAuthCodeParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const saveClientMetadata = `-- name: SaveClientMetadata :exec
+INSERT INTO oauth_client_metadata (client_id, document, fetched_at, expires_at, error)
+VALUES ($1, $2::jsonb, now(), now() + make_interval(secs => $3::float8), $4::text)
+ON CONFLICT (client_id) DO UPDATE SET document = excluded.document, fetched_at = excluded.fetched_at,
+    expires_at = excluded.expires_at, error = excluded.error
+`
+
+type SaveClientMetadataParams struct {
+	ClientID string
+	Document []byte
+	TtlSecs  float64
+	Error    *string
+}
+
+// A fetched document for ttl_secs, or a failed fetch (document NULL, error)
+// with ttl_secs 0: recorded, already expired.
+func (q *Queries) SaveClientMetadata(ctx context.Context, arg SaveClientMetadataParams) error {
+	_, err := q.db.Exec(ctx, saveClientMetadata,
+		arg.ClientID,
+		arg.Document,
+		arg.TtlSecs,
+		arg.Error,
+	)
+	return err
 }

@@ -9,18 +9,18 @@ ON CONFLICT (id) DO NOTHING;
 -- name: CreateAuthRequest :one
 -- Also drops requests that ended over an hour ago (no cleanup job).
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
-VALUES (@client_id, @redirect_uri, @code_challenge, @scopes, @state, @client_hostname, @client_ip, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
+VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @client_hostname, @client_ip, now() + interval '10 minutes')
 RETURNING id;
 
 -- name: GetAuthRequest :one
 -- No expiry filter: op needs redirect_uri to report an ended request.
-SELECT id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE id = @id;
 
 -- name: GetAuthRequestByCode :one
-SELECT id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE code_hash = @code_hash AND expires_at > now();
 
@@ -181,3 +181,19 @@ RETURNING agent_id;
 UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
 WHERE org_id = @org_id AND agent_id = @agent_id::uuid AND revoked_at IS NULL
 RETURNING id;
+
+-- name: GetClientMetadata :one
+-- A cached client metadata document; a failed fetch (document NULL) is never served.
+SELECT document FROM oauth_client_metadata
+WHERE client_id = @client_id AND document IS NOT NULL AND expires_at > now();
+
+-- name: SaveClientMetadata :exec
+-- A fetched document for ttl_secs, or a failed fetch (document NULL, error)
+-- with ttl_secs 0: recorded, already expired.
+INSERT INTO oauth_client_metadata (client_id, document, fetched_at, expires_at, error)
+VALUES (@client_id, sqlc.narg(document)::jsonb, now(), now() + make_interval(secs => @ttl_secs::float8), sqlc.narg(error)::text)
+ON CONFLICT (client_id) DO UPDATE SET document = excluded.document, fetched_at = excluded.fetched_at,
+    expires_at = excluded.expires_at, error = excluded.error;
+
+-- name: GCClientMetadata :execrows
+DELETE FROM oauth_client_metadata WHERE expires_at < now() - interval '1 day';

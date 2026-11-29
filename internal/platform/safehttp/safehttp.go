@@ -1,0 +1,87 @@
+// Package safehttp is the HTTP client for URLs that outside parties name
+// (client metadata documents, upstream MCP servers): it never connects to a
+// special-purpose address (RFC 6890), never uses a proxy from the
+// environment and never follows a redirect.
+package safehttp
+
+import (
+	"crypto/tls"
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"slices"
+	"syscall"
+	"time"
+)
+
+// NewClient returns a client whose dialer refuses SpecialAddr on the address
+// it actually connects to (after DNS, so a name that resolves differently
+// between calls is checked each time), with no proxy (the check would see
+// the proxy's address instead), TLS 1.2 or later, and redirects returned to
+// the caller as is. timeout bounds the dial, the handshake and the whole
+// request.
+func NewClient(timeout time.Duration) *http.Client {
+	d := &net.Dialer{Timeout: timeout, Control: refuse}
+	return &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			Proxy:               nil,
+			DialContext:         d.DialContext,
+			TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
+			TLSHandshakeTimeout: timeout,
+			ForceAttemptHTTP2:   true,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+// refuse is the net.Dialer.Control: address is the IP and port about to be
+// dialed; an unparsable or special address is refused.
+func refuse(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return fmt.Errorf("address %q is not an IP address: %w", address, err)
+	}
+	if ip := ap.Addr().Unmap().WithZone(""); SpecialAddr(ip) {
+		return fmt.Errorf("address %s is not allowed", ip)
+	}
+	return nil
+}
+
+// special is every special-purpose block (RFC 6890 and its updates) that
+// the netip predicates below do not cover.
+var special = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+}
+
+var specialKinds = []func(netip.Addr) bool{
+	netip.Addr.IsUnspecified, netip.Addr.IsLoopback, netip.Addr.IsPrivate,
+	netip.Addr.IsLinkLocalUnicast, netip.Addr.IsLinkLocalMulticast,
+	netip.Addr.IsInterfaceLocalMulticast, netip.Addr.IsMulticast,
+}
+
+// SpecialAddr reports whether a (IPv4-mapped addresses unmapped first) is
+// not a public unicast address: unspecified, loopback, private, link-local,
+// multicast or one of the special blocks. An invalid address is special.
+func SpecialAddr(a netip.Addr) bool {
+	if !a.IsValid() {
+		return true
+	}
+	a = a.Unmap().WithZone("")
+	return slices.ContainsFunc(specialKinds, func(is func(netip.Addr) bool) bool { return is(a) }) ||
+		slices.ContainsFunc(special, func(p netip.Prefix) bool { return p.Contains(a) })
+}

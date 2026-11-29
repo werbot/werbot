@@ -41,10 +41,16 @@ func (*storage) CreateAccessToken(ctx context.Context, request op.TokenRequest) 
 }
 
 // CreateAccessAndRefreshTokens implements op.Storage. The access token id
-// (jti) is the cli_session id.
+// (jti) is the cli_session id. The resource of a code exchange is the stored
+// one; a refresh may omit it (RFC 8707 §2.2) but never names another. A
+// refused resource leaves the code and the refresh token unused.
 func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.TokenRequest, current string) (string, string, time.Time, error) {
+	sent := requestInfo(ctx).resources
 	switch req := request.(type) {
 	case *authRequest:
+		if !resourceOK(sent, req.resource(), false) {
+			return "", "", time.Time{}, errInvalidTarget()
+		}
 		// Of concurrent exchanges of one code exactly one deletes the row.
 		return s.openSession(ctx, "loopback", func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
 			return q.ConsumeAuthRequest(ctx, dbq.ConsumeAuthRequestParams{ID: req.ID, CodeHash: req.codeHash})
@@ -52,6 +58,9 @@ func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 	case *op.DeviceAuthorizationState:
 		return s.exchangeDevice(ctx)
 	case *refreshRequest:
+		if !resourceOK(sent, s.refreshResource(req.ClientID), true) {
+			return "", "", time.Time{}, errInvalidTarget()
+		}
 		return s.rotate(ctx, req, current)
 	default:
 		return "", "", time.Time{}, errNoFlow
