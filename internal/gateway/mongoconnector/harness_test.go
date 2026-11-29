@@ -2,6 +2,7 @@ package mongoconnector
 
 import (
 	"context"
+	"io"
 	"net"
 	"slices"
 	"strconv"
@@ -116,7 +117,8 @@ func listenGW(t *testing.T, o gwOpts) *gw {
 				return
 			}
 			wg.Go(func() {
-				s := &gateway.Session{Resource: res, Secret: secret, Dial: dial, Stream: nc, Recording: g.rec}
+				// the client stream as the pipeline hands it (countStream): no ReadFrom, WriteTo or deadlines
+				s := &gateway.Session{Resource: res, Secret: secret, Dial: dial, Stream: struct{ io.ReadWriteCloser }{nc}, Recording: g.rec}
 				g.errs <- Connector{}.Serve(ctx, s)
 			})
 		}

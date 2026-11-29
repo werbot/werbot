@@ -53,7 +53,8 @@ DATABASES = docker compose -f deploy/e2e/databases.yaml
 
 # connector tests against the databases stand (needs free ports 15432, 13306,
 # 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run); a stand left up keeps
-# its old certificates, so it goes first; a failed start prints the stand logs; it is always removed at the end
+# its old certificates, so it goes first; a failed start prints the stand logs; the redis, mongo and
+# elasticsearch stream budgets (HOT_BUDGET=1, Linux only) run against it last; it is always removed at the end
 e2e-databases:
 	$(DATABASES) down -v
 	sh deploy/e2e/databases/gencerts.sh
@@ -65,6 +66,9 @@ e2e-databases:
 		go test -count=1 -v ./internal/gateway/redisconnector/ ./internal/connector/redis/ || rc=1; \
 	WERBOT_TEST_MONGO=127.0.0.1:27018 WERBOT_TEST_NOSQL_CLIENTS=1 go test -count=1 -v ./internal/gateway/mongoconnector/ || rc=1; \
 	WERBOT_TEST_ES=http://127.0.0.1:9201 WERBOT_TEST_NOSQL_CLIENTS=1 go test -count=1 -v ./internal/gateway/esconnector/ || rc=1; \
+	HOT_BUDGET=1 WERBOT_TEST_REDIS=127.0.0.1:6380 WERBOT_TEST_MONGO=127.0.0.1:27018 WERBOT_TEST_ES=http://127.0.0.1:9201 \
+		go test -p 1 -count=1 -run '^TestHotPath(Redis|Mongo|ES)$$/^stream$$' -v \
+		./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ || rc=1; \
 	$(DATABASES) down -v; exit $$rc
 
 CLUSTER_PROJECT ?= werbot-cluster

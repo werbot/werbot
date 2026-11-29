@@ -2,6 +2,7 @@ package mysqlconnector
 
 import (
 	"context"
+	"io"
 	"net"
 	"strconv"
 	"sync"
@@ -94,7 +95,8 @@ func benchGateway(tb testing.TB, db *mysqltest.DB, hooks gateway.SessionHooks) s
 			}
 			wg.Go(func() {
 				s := testSession()
-				s.Resource, s.Stream, s.Recording = res, nc, gateway.NopRecording(uuid.Nil, 0, 0, "")
+				// the client stream as the pipeline hands it (countStream): no ReadFrom, WriteTo or deadlines
+				s.Resource, s.Stream, s.Recording = res, struct{ io.ReadWriteCloser }{nc}, gateway.NopRecording(uuid.Nil, 0, 0, "")
 				_ = Connector{}.Serve(ctx, s)
 			})
 		}

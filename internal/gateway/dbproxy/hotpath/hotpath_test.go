@@ -36,3 +36,8 @@ type recorder struct {
 }
 
 func (r *recorder) Errorf(string, ...any) { r.failed = true }
+
+func TestStand(t *testing.T) {
+	t.Setenv("WERBOT_HOTPATH_STAND", "127.0.0.1:1")
+	assert.Equal(t, "127.0.0.1:1", hotpath.Stand(t, "WERBOT_HOTPATH_STAND"))
+}

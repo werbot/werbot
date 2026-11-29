@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,8 +29,9 @@ const (
 )
 
 // TestHotPathRedis measures, against the fake database on loopback (Ruling
-// G19), what the gateway adds to a direct session: each scenario
-// interleaves direct and gateway operations and passes when one of
+// G19), what the gateway adds to a direct session; the stream scenario
+// runs against the stand's Redis (Ruling CB1, make e2e-databases). Each
+// scenario interleaves direct and gateway operations and passes when one of
 // hotpath.Attempts attempts meets its budget. It runs only with
 // HOT_BUDGET=1 (make bench-hot) and alone: other tests would share its CPU.
 func TestHotPathRedis(t *testing.T) {
@@ -55,8 +57,14 @@ func TestHotPathRedis(t *testing.T) {
 		if runtime.GOOS != "linux" {
 			t.Skip("the stream budget is measured on Linux only, as in stage 17: elsewhere a loopback relay is bound by syscalls")
 		}
-		gw := startGW(t, f.addr, gwOpts{}).addr
-		hotpath.BestOf(t, func() (bool, string) { return streamAttempt(t, cmdOps(benchPair(t, f, gw, "app"), 1, stream)) })
+		addr := hotpath.Stand(t, "WERBOT_TEST_REDIS")
+		gw := startGW(t, addr, gwOpts{secret: standPassword}).addr
+		c := standPair(t, addr, gw)
+		if c[0].do([]byte(enc("SET", "stream", strings.Repeat("s", streamBytes))), 1) != nil {
+			t.Fatal("SET stream failed")
+		}
+		t.Cleanup(func() { _ = c[0].do([]byte(enc("DEL", "stream")), 1) })
+		hotpath.BestOf(t, func() (bool, string) { return streamAttempt(t, cmdOps(standPair(t, addr, gw), 1, stream)) })
 	})
 	t.Run("connect", func(t *testing.T) {
 		gw := startGW(t, f.addr, gwOpts{}).addr

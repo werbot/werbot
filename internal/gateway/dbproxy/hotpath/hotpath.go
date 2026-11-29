@@ -4,6 +4,7 @@
 package hotpath
 
 import (
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -35,4 +36,16 @@ func Pct(ds []time.Duration, q int) time.Duration {
 	s := slices.Clone(ds)
 	slices.Sort(s)
 	return s[(len(s)*q)/100]
+}
+
+// Stand is the address of the stand's database that env names (make
+// e2e-databases); without it the test skips. A stream budget runs against
+// the real database: a fake serving at memory speed would test the fake.
+func Stand(t testing.TB, env string) string {
+	t.Helper()
+	addr := os.Getenv(env)
+	if addr == "" {
+		t.Skip("the stream budget runs against the stand database: " + env + " is not set (make e2e-databases)")
+	}
+	return addr
 }

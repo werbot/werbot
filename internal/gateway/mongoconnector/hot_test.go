@@ -4,9 +4,13 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	mongodbv1 "github.com/werbot/werbot/gen/werbot/connector/mongodb/v1"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 )
@@ -28,8 +32,9 @@ const (
 )
 
 // TestHotPathMongo measures, against the fake database on loopback (Ruling
-// G19), what the gateway adds to a direct session: each scenario
-// interleaves direct and gateway operations and passes when one of
+// G19), what the gateway adds to a direct session; the stream scenario
+// runs against the stand's MongoDB (Ruling CB1, make e2e-databases). Each
+// scenario interleaves direct and gateway operations and passes when one of
 // hotpath.Attempts attempts meets its budget. It runs only with
 // HOT_BUDGET=1 (make bench-hot) and alone: other tests would share its CPU.
 func TestHotPathMongo(t *testing.T) {
@@ -45,9 +50,18 @@ func TestHotPathMongo(t *testing.T) {
 		if runtime.GOOS != "linux" {
 			t.Skip("the stream budget is measured on Linux only, as in stage 17: elsewhere a loopback relay is bound by syscalls")
 		}
-		sdb := benchDB(t, streamBytes, nil)
-		gw := benchGateway(t, sdb, gateway.SessionHooks{}, gateway.Secret{})
-		hotpath.BestOf(t, func() (bool, string) { return streamAttempt(t, findOps(t, sdb.Addr, gw, repeatDoc)) }) // new connections each attempt
+		hotpath.Stand(t, "WERBOT_TEST_MONGO")
+		cfg, gw := standConfig(t), standGW(t, standPassword, gateway.SessionHooks{}).addr
+		w := standWire(t, cfg)
+		doc := bson.D{{Key: "_id", Value: 1}, {Key: "v", Value: strings.Repeat("x", streamBytes-64<<10)}} // one batch under 16 MiB
+		if w.do(mustMarshal(bson.D{{Key: "insert", Value: "stream"}, {Key: "documents", Value: bson.A{doc}}, {Key: "$db", Value: standDB}})) != nil {
+			t.Fatal("insert failed")
+		}
+		t.Cleanup(func() { _ = w.do(mustMarshal(bson.D{{Key: "dropDatabase", Value: 1}, {Key: "$db", Value: standDB}})) })
+		hotpath.BestOf(t, func() (bool, string) { // new connections each attempt
+			direct, via := standWire(t, cfg), dialWire(t, gw)
+			return streamAttempt(t, opPair{func() error { return direct.do(standFind) }, func() error { return via.do(standFind) }})
+		})
 	})
 	t.Run("connect", func(t *testing.T) {
 		cdb := benchDB(t, 1, map[string]string{"app": marker})
@@ -99,4 +113,21 @@ func streamAttempt(t *testing.T, o opPair) (bool, string) {
 	mb := float64(streamBytes) / 1e6
 	return ratio >= budgetStream, fmt.Sprintf("ratio %.3f (budget %.2f; direct %.0f MB/s, gateway %.0f MB/s)",
 		ratio, budgetStream, mb/md.Seconds(), mb/mv.Seconds())
+}
+
+// standDB is the database of the stream scenario on the stand.
+const standDB = "werbot_hot"
+
+// standFind reads the stream document of standDB in one batch.
+var standFind = mustMarshal(bson.D{{Key: "find", Value: "stream"}, {Key: "singleBatch", Value: true}, {Key: "$db", Value: standDB}})
+
+// standWire is a connection to the stand of cfg logged in as app.
+func standWire(t *testing.T, cfg *mongodbv1.Config) *wire {
+	t.Helper()
+	up, err := dialUpstream(t.Context(), tcpDial, cfg, "app", passwordSecret(standPassword))
+	if err != nil {
+		t.Fatal("login failed")
+	}
+	t.Cleanup(up.close)
+	return &wire{nc: up.conn, r: up.r}
 }

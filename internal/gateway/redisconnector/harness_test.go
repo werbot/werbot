@@ -82,7 +82,8 @@ func startGW(t testing.TB, addr string, o gwOpts) *gw {
 			if err != nil {
 				return
 			}
-			s := &gateway.Session{ID: uuid.New(), Resource: res, Stream: nc, Recording: g.rec, Dial: tcpDial,
+			// the client stream as the pipeline hands it (countStream): no ReadFrom, WriteTo or deadlines
+			s := &gateway.Session{ID: uuid.New(), Resource: res, Stream: struct{ io.ReadWriteCloser }{nc}, Recording: g.rec, Dial: tcpDial,
 				Secret: gateway.Secret{Kind: string(connector.CredentialPassword), Value: []byte(secret)}}
 			if o.dial != nil {
 				s.Dial = o.dial

@@ -195,7 +195,8 @@ func listenGW(tb testing.TB, url string, edit func(*elasticsearchv1.Config), sec
 				return
 			}
 			wg.Go(func() {
-				s := &gateway.Session{Resource: res, Secret: secret, Dial: tcpDial, Stream: nc,
+				// the client stream as the pipeline hands it (countStream): no ReadFrom, WriteTo or deadlines
+				s := &gateway.Session{Resource: res, Secret: secret, Dial: tcpDial, Stream: struct{ io.ReadWriteCloser }{nc},
 					Recording: gateway.NopRecording(uuid.Nil, 0, 0, "")}
 				_ = Connector{}.Serve(ctx, s)
 			})
