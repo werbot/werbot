@@ -165,6 +165,21 @@ func TestSecretTable(t *testing.T) {
 	}
 }
 
+// TestSecretTableStar: the table "*" (all tables, Ruling C16) is secret
+// whenever a secret table glob is set, also through MarkSecrets.
+func TestSecretTableStar(t *testing.T) {
+	if !SecretTable("*", []string{"x"}) || !SecretTable("*", []string{"["}) {
+		t.Fatal("* with globs is not secret")
+	}
+	if SecretTable("*", nil) || SecretTable("*", []string{}) {
+		t.Fatal("* without globs is secret")
+	}
+	r := MarkSecrets(Result{Classes: []shellclass.Class{shellclass.Read}, Tables: []string{"*"}}, []string{"secret-*"})
+	if !slices.Contains(r.Classes, shellclass.Secrets) {
+		t.Fatalf("got %v, want secrets", r.Classes)
+	}
+}
+
 func TestMerge(t *testing.T) {
 	got := Merge([]shellclass.Class{shellclass.Write, shellclass.Read}, []shellclass.Class{shellclass.Read, shellclass.Destructive})
 	want := []shellclass.Class{shellclass.Destructive, shellclass.Read, shellclass.Write}

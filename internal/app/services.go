@@ -53,19 +53,22 @@ func (p policyResources) PolicyResources(ctx context.Context, orgID uuid.UUID) (
 	for i, r := range rs {
 		out[i] = policy.SnapshotResource{ID: r.ID, Name: r.Name, Type: r.Type, Labels: r.Labels, Host: endpointHost(r),
 			AgentReadonly: r.AgentReadonlyStatus == "ok"}
-		if c, ok := r.Config.(queryConfig); ok {
-			out[i].Database, out[i].SecretTables = c.GetDatabase(), c.GetSecretTables()
+		if c, ok := r.Config.(databaseConfig); ok {
+			out[i].Database = c.GetDatabase()
+		}
+		if c, ok := r.Config.(secretTablesConfig); ok {
+			out[i].SecretTables = c.GetSecretTables()
 		}
 	}
 	return out, nil
 }
 
-// queryConfig is the config of a type with a query action: its default
-// database and secret table globs.
-type queryConfig interface {
-	GetDatabase() string
-	GetSecretTables() []string
-}
+// databaseConfig is the config of a type with a default database.
+type databaseConfig interface{ GetDatabase() string }
+
+// secretTablesConfig is the config of a type with secret table globs; a
+// type may have them without a database (mongodb, elasticsearch).
+type secretTablesConfig interface{ GetSecretTables() []string }
 
 // endpointHost is the host of the endpoint of r; "" when its type has none
 // or its config is not decoded.

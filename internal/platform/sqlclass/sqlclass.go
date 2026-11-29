@@ -128,7 +128,11 @@ func MarkSecrets(r Result, globs []string) Result {
 
 // SecretTable reports whether table matches one of the secret table globs
 // (path.Match); a bad glob never matches (ValidGlobs rejects it on save).
+// The table "*" stands for all tables: secret whenever globs is not empty.
 func SecretTable(table string, globs []string) bool {
+	if table == "*" {
+		return len(globs) > 0
+	}
 	for _, g := range globs {
 		if ok, _ := path.Match(g, table); ok {
 			return true
