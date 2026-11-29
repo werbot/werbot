@@ -243,3 +243,28 @@ func TestCredentialPrimarySlot(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT count(*) FROM credential").Scan(&n))
 	assert.Equal(t, 1, n, "Clear removes only the primary slot")
 }
+
+func TestCredentialAPIKey(t *testing.T) {
+	e := setup(t)
+	svc := credential.New(e.pool, box(t, key(1)))
+	good := bytes.Repeat([]byte("k"), 60)
+	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialAPIKey, good))
+	got, err := svc.Reveal(e.ctx, e.org, e.res, credential.SlotPrimary)
+	require.NoError(t, err)
+	assert.Equal(t, connector.CredentialAPIKey, got.Kind)
+	assert.True(t, bytes.Equal(good, got.Value), "the stored key round-trips")
+	kinds, err := svc.Kinds(e.ctx, e.org, []uuid.UUID{e.res}, credential.SlotPrimary)
+	require.NoError(t, err)
+	assert.Equal(t, connector.CredentialAPIKey, kinds[e.res])
+
+	for name, v := range map[string][]byte{
+		"too long": bytes.Repeat([]byte("k"), 4097), "space": []byte("a b"), "control": []byte("a\x01b"),
+		"non-ascii": []byte("a\xc3\xa9"), "del": []byte("a\x7f"),
+	} {
+		err := svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialAPIKey, v)
+		require.ErrorIs(t, err, apperr.ErrInvalidArgument, name)
+		assert.Contains(t, err.Error(), "api key must be 1 to 4096 printable characters without spaces", name)
+	}
+	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialAPIKey, bytes.Repeat([]byte("k"), 4096)))
+	require.ErrorIs(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialAPIKey, nil), apperr.ErrInvalidArgument)
+}

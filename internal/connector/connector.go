@@ -33,6 +33,7 @@ const (
 	CredentialPassword   CredentialKind = "password"
 	CredentialPrivateKey CredentialKind = "private_key"
 	CredentialClientCert CredentialKind = "client_cert" // PEM certificate and key in one value
+	CredentialAPIKey     CredentialKind = "api_key"     // printable ASCII token, sent as an Authorization header
 )
 
 // Recording formats of a type: asciicast for terminals, querylog (NDJSON, one
@@ -71,6 +72,9 @@ type Type struct {
 	Recorded     []Kind                           // ⊆ Kinds: kinds whose sessions are recorded
 	RecordFormat string                           // RecordAsciicast (default) or RecordQuerylog
 	Endpoint     func(cfg proto.Message) Endpoint // required when Kinds has stream or datagram
+	// ReadonlyPrimary: the agent_readonly check of the type also reads the
+	// primary credential.
+	ReadonlyPrimary bool
 }
 
 var (

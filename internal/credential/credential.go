@@ -5,6 +5,7 @@ package credential
 import (
 	"crypto/tls"
 	"fmt"
+	"slices"
 
 	"golang.org/x/crypto/ssh"
 
@@ -15,6 +16,7 @@ import (
 const (
 	maxPassword   = 1024
 	maxPrivateKey = 16384
+	maxAPIKey     = 4096
 	// MaxClientCert bounds a PEM certificate and key in one value.
 	MaxClientCert = 16384
 )
@@ -43,32 +45,48 @@ func checkSlot(slot string) error {
 	return nil
 }
 
+// checks holds the validation of each credential kind; the errors never echo the value.
+var checks = map[connector.CredentialKind]func([]byte) error{
+	connector.CredentialPassword: func(v []byte) error {
+		if len(v) > maxPassword {
+			return invalid("password is longer than 1024 bytes")
+		}
+		return nil
+	},
+	connector.CredentialPrivateKey: func(v []byte) error {
+		if len(v) > maxPrivateKey {
+			return invalid("private key is longer than 16384 bytes")
+		}
+		if _, err := ssh.ParseRawPrivateKey(v); err != nil {
+			return invalid("private key is not a valid unencrypted key")
+		}
+		return nil
+	},
+	connector.CredentialClientCert: func(v []byte) error {
+		if len(v) > MaxClientCert {
+			return invalid("client certificate is longer than 16384 bytes")
+		}
+		if _, err := tls.X509KeyPair(v, v); err != nil {
+			return invalid("client certificate is not a valid certificate and key")
+		}
+		return nil
+	},
+	connector.CredentialAPIKey: func(v []byte) error {
+		if len(v) > maxAPIKey || slices.ContainsFunc(v, func(b byte) bool { return b < 0x21 || b > 0x7E }) {
+			return invalid("api key must be 1 to 4096 printable characters without spaces")
+		}
+		return nil
+	},
+}
+
 // validate checks value against kind without ever echoing it.
 func validate(kind connector.CredentialKind, value []byte) error {
 	if len(value) == 0 {
 		return invalid("credential value is empty")
 	}
-	switch kind {
-	case connector.CredentialPassword:
-		if len(value) > maxPassword {
-			return invalid("password is longer than 1024 bytes")
-		}
-	case connector.CredentialPrivateKey:
-		if len(value) > maxPrivateKey {
-			return invalid("private key is longer than 16384 bytes")
-		}
-		if _, err := ssh.ParseRawPrivateKey(value); err != nil {
-			return invalid("private key is not a valid unencrypted key")
-		}
-	case connector.CredentialClientCert:
-		if len(value) > MaxClientCert {
-			return invalid("client certificate is longer than 16384 bytes")
-		}
-		if _, err := tls.X509KeyPair(value, value); err != nil {
-			return invalid("client certificate is not a valid certificate and key")
-		}
-	default:
+	check, ok := checks[kind]
+	if !ok {
 		return invalid("unknown credential kind")
 	}
-	return nil
+	return check(value)
 }

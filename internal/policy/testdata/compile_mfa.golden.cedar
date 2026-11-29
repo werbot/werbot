@@ -40,15 +40,15 @@ forbid (principal is Werbot::Agent, action in [Werbot::Action::"sftpy.sftp"], re
 forbid (principal is Werbot::Agent, action in [Werbot::Action::"ssh.remote_forward"], resource);
 
 @id("agent:baseline:db_connect")
-permit (principal is Werbot::Agent, action in [Werbot::Action::"mysql.connect", Werbot::Action::"postgres.connect"], resource)
+permit (principal is Werbot::Agent, action in [Werbot::Action::"elasticsearch.connect", Werbot::Action::"mongodb.connect", Werbot::Action::"mysql.connect", Werbot::Action::"postgres.connect", Werbot::Action::"redis.connect"], resource)
 when { (context.kind == "stream" || context.kind == "") && resource has agent_readonly && resource.agent_readonly };
 
 @id("agent:baseline:db_read")
-permit (principal is Werbot::Agent, action in [Werbot::Action::"mysql.query", Werbot::Action::"postgres.query"], resource)
+permit (principal is Werbot::Agent, action in [Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query"], resource)
 when { ["read"].containsAll(context.classes) };
 
 @id("agent:baseline:db_readonly")
-forbid (principal is Werbot::Agent, action in [Werbot::Action::"mysql.connect", Werbot::Action::"postgres.connect", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query"], resource)
+forbid (principal is Werbot::Agent, action in [Werbot::Action::"elasticsearch.connect", Werbot::Action::"mongodb.connect", Werbot::Action::"mysql.connect", Werbot::Action::"postgres.connect", Werbot::Action::"redis.connect", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query"], resource)
 unless { resource has agent_readonly && resource.agent_readonly };
 
 @id("agent:baseline:frozen")

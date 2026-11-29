@@ -55,3 +55,25 @@ func testCAPEM(t *testing.T) string {
 	require.NoError(t, err)
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
+
+func TestValidTLSMode(t *testing.T) {
+	ca := testCAPEM(t)
+	mode := func(s string) *string { return &s }
+	for name, tc := range map[string]struct {
+		mode, ca, want string
+		ok             bool
+	}{
+		"empty becomes verify-full": {"", "", "verify-full", true},
+		"verify-full with ca":       {"verify-full", ca, "verify-full", true},
+		"verify-ca with ca":         {"verify-ca", ca, "verify-ca", true},
+		"verify-ca without ca":      {"verify-ca", "", "verify-ca", false},
+		"disable":                   {"disable", "", "disable", true},
+		"require":                   {"require", "", "require", false},
+		"tls":                       {"tls", "", "tls", false},
+		"junk ca":                   {"verify-full", "x", "verify-full", false},
+	} {
+		m := mode(tc.mode)
+		assert.Equal(t, tc.ok, ValidTLSMode(m, tc.ca), name)
+		assert.Equal(t, tc.want, *m, name)
+	}
+}

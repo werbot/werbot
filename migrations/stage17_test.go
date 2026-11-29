@@ -85,7 +85,7 @@ func TestMigrations17CredentialSlot(t *testing.T) {
 	pgCode(t, insert("other", "password"), "23514")
 	_, err = pool.Exec(ctx, "UPDATE credential SET kind = 'client_cert' WHERE slot = 'agent_readonly'")
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "UPDATE credential SET kind = 'api_key' WHERE slot = 'primary'")
+	_, err = pool.Exec(ctx, "UPDATE credential SET kind = 'bogus' WHERE slot = 'primary'")
 	pgCode(t, err, "23514")
 
 	sqlDB := stdlib.OpenDBFromPool(pool)
