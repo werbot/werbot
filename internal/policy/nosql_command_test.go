@@ -6,8 +6,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
 // TestTestCommandMongoRedisES: TestCommand classifies the texts of redis,
@@ -29,11 +27,6 @@ func TestTestCommandMongoRedisES(t *testing.T) {
 		{"mongodb", `{"find":"tok","$db":"app"}`, []string{"app.tok*"}, []string{"read", "secrets"}},
 	} {
 		t.Run(c.typ+" "+c.text, func(t *testing.T) {
-			// ponytail: the redis (Task 2) and mongodb (Task 4) dialects land after
-			// Task 5; drop this skip once both are registered.
-			if sqlclass.Classify(sqlclass.Dialect(c.typ), c.text, sqlclass.Options{}).Transient {
-				t.Skipf("dialect %s is not registered yet", c.typ)
-			}
 			r := e.resource(t, e.org)
 			res := &e.res[e.org][len(e.res[e.org])-1]
 			res.Type, res.SecretTables = c.typ, c.secrets
