@@ -3,11 +3,8 @@ package redisconnector
 import (
 	"bufio"
 	"bytes"
-	"regexp"
 	"slices"
 	"testing"
-
-	"github.com/tidwall/redcon"
 
 	"github.com/werbot/werbot/internal/connector/redis"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
@@ -16,8 +13,9 @@ import (
 // FuzzRESP feeds arbitrary bytes to every RESP reader of the connector:
 // copyReply reads no more than it got and, without a limit, sends exactly
 // what it read unless a database error was re-prefixed; with a limit it
-// still sends one well-formed reply. Every command redcon parses keeps its
-// args through FormatArgs and SplitArgs, and the classifier and ReadReply
+// still sends one well-formed reply. Every command the client reader
+// parses keeps its args through FormatArgs and SplitArgs and through the
+// canonical RESP the database gets, and the classifier and ReadReply
 // never panic.
 func FuzzRESP(f *testing.F) {
 	for _, s := range []string{
@@ -31,22 +29,10 @@ func FuzzRESP(f *testing.F) {
 		copyAll(t, data, nil)
 		copyAll(t, data, &replyLimit{max: 32, resp3: true})
 		copyAll(t, data, &replyLimit{resp3: true, mask: func(p []byte) []byte { return p }})
-		if len(data) <= maxFuzzRedcon && !hugeLength.Match(data) {
-			commands(t, data)
-		}
+		commands(t, data)
 		_, _ = redis.ReadReply(bufio.NewReader(bytes.NewReader(data)))
 	})
 }
-
-// FuzzRESP skips inputs redcon cannot parse in bounded time or without a
-// panic until the session bounds client input before redcon (Ruling T7-a):
-// its inline split copies the rest of the line per argument (quadratic in
-// the line); it loops once per declared array element even past the bytes
-// it has (a count of 10^18, signed or not, never returns); a bulk length
-// near the int maximum overflows its index and panics.
-const maxFuzzRedcon = 4 << 10 // input bytes
-
-var hugeLength = regexp.MustCompile(`[*$][+-]?\d{5,}`)
 
 // copyAll copies the replies of data until the first error. Without a
 // limit (an identity mask at most) every reply arrives as it was sent.
@@ -79,18 +65,22 @@ func checkSent(t *testing.T, in, sent []byte, exact bool) {
 	}
 }
 
-// commands checks every command redcon parses from data.
+// commands checks every command the client reader parses from data.
 func commands(t *testing.T, data []byte) {
-	rd := redcon.NewReader(bytes.NewReader(data))
+	rd := newReader(bufio.NewReaderSize(bytes.NewReader(data), bufSize))
 	for {
-		cmd, err := rd.ReadCommand()
+		args, err := rd.next()
 		if err != nil {
 			return
 		}
-		text := redis.FormatArgs(cmd.Args)
-		args, err := redis.SplitArgs(text)
-		if err != nil || !slices.EqualFunc(args, cmd.Args, bytes.Equal) {
-			t.Fatalf("args %q came back as %q (%v)", cmd.Args, args, err)
+		text := redis.FormatArgs(args)
+		back, err := redis.SplitArgs(text)
+		if err != nil || !slices.EqualFunc(back, args, bytes.Equal) {
+			t.Fatalf("args %q came back as %q (%v)", args, back, err)
+		}
+		again, err := newReader(bufio.NewReader(bytes.NewReader(appendCommand(nil, args)))).next()
+		if err != nil || !slices.EqualFunc(again, args, bytes.Equal) {
+			t.Fatalf("args %q forwarded as %q (%v)", args, again, err)
 		}
 		_ = redis.Classifier{}.Classify(text, sqlclass.Options{})
 	}

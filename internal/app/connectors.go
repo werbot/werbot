@@ -14,6 +14,7 @@ import (
 	_ "github.com/werbot/werbot/internal/gateway/mongoconnector"  // registers the mongodb gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/mysqlconnector"  // registers the mysql gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/pgconnector"     // registers the postgres gateway connector
+	_ "github.com/werbot/werbot/internal/gateway/redisconnector"  // registers the redis gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/sshconnector"    // registers the ssh gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/tcpconnector"    // registers the tcp gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/telnetconnector" // registers the telnet gateway connector
