@@ -13,13 +13,18 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/op"
 )
 
-// Provider is the authorization server: discovery, JWKS and the /oauth/ endpoints.
+// Provider is the authorization server: discovery, JWKS and the /oauth/
+// endpoints. mcpResource and clients are set only while URL clients are
+// served; agents creates their agents at consent.
 type Provider struct {
-	handler  http.Handler
-	pool     *pgxpool.Pool
-	users    Users
-	webURL   string
-	verifier *op.AccessTokenVerifier
+	handler     http.Handler
+	pool        *pgxpool.Pool
+	users       Users
+	agents      Agents
+	clients     ClientResolver
+	webURL      string
+	mcpResource string
+	verifier    *op.AccessTokenVerifier
 }
 
 // New builds the provider. Every endpoint lives under /oauth/; op's login
@@ -74,7 +79,7 @@ func New(pool *pgxpool.Pool, key *SigningKey, users Users, agents Agents, cfg Co
 	mux.HandleFunc("/.well-known/oauth-authorization-server", meta)
 	return &Provider{
 		handler: withReqInfo(clients, withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux))),
-		pool:    pool, users: users, webURL: cfg.WebURL,
+		pool:    pool, users: users, agents: agents, clients: clients, webURL: cfg.WebURL, mcpResource: st.mcpResource,
 		verifier: op.NewAccessTokenVerifier(cfg.Issuer, publicKey{key}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),
 	}, nil
 }

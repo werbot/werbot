@@ -32,11 +32,13 @@ WHERE id = @id AND user_id IS NOT NULL AND expires_at > now();
 DELETE FROM oauth_auth_request WHERE id = @id;
 
 -- name: GetPendingAuthRequest :one
-SELECT client_id, client_hostname, client_ip, scopes FROM oauth_auth_request
+-- client_hostname of a URL client is its client_name (CreateAuthRequest).
+SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri FROM oauth_auth_request
 WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: ApproveAuthRequest :execrows
-UPDATE oauth_auth_request SET user_id = @user_id, org_id = @org_id
+-- agent_id: the agent a URL client acts as; NULL for werbot-cli.
+UPDATE oauth_auth_request SET user_id = @user_id, org_id = @org_id, agent_id = sqlc.narg(agent_id)::uuid
 WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: DenyAuthRequest :execrows
@@ -48,12 +50,13 @@ WHERE id = @id AND user_id IS NULL AND expires_at > now();
 -- Of concurrent exchanges of one code exactly one deletes the row.
 DELETE FROM oauth_auth_request
 WHERE id = @id AND code_hash = @code_hash AND user_id IS NOT NULL AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip;
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, agent_id;
 
 -- name: CreateCLISession :one
 -- Lifetimes come from the organization's settings; no row, no session.
-INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, expires_at, absolute_expires_at)
-SELECT s.org_id, @user_id, @client_id, @hostname, @ip, @refresh_hash, now() + s.cli_session_ttl, now() + s.cli_session_max
+-- agent_id: an MCP client session.
+INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, expires_at, absolute_expires_at)
+SELECT s.org_id, @user_id, @client_id, @hostname, @ip, @refresh_hash, sqlc.narg(agent_id)::uuid, now() + s.cli_session_ttl, now() + s.cli_session_max
 FROM org_setting s WHERE s.org_id = @org_id
 RETURNING id;
 
@@ -79,7 +82,7 @@ RETURNING d.id, d.status, d.scopes, d.user_id, d.org_id, d.expires_at, (d.expire
 -- Same columns as ConsumeAuthRequest.
 UPDATE oauth_device_code SET status = 'used'
 WHERE id = @id AND status = 'approved' AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip;
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id;
 
 -- name: GetPendingDeviceCode :one
 SELECT client_id, client_hostname, client_ip, scopes FROM oauth_device_code
@@ -95,7 +98,8 @@ WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: GetLiveCLISession :one
 -- The session of a refresh token, if live under the current settings.
--- agent_id: an agent profile.
+-- agent_id with client_id werbot-cli: an agent profile; with a URL
+-- client_id: an MCP client session.
 SELECT c.id, c.org_id, c.user_id, c.client_id, c.agent_id FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
 WHERE c.refresh_hash = @refresh_hash AND c.revoked_at IS NULL AND c.expires_at > now()
@@ -123,13 +127,14 @@ WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL
 RETURNING org_id;
 
 -- name: LiveCLISessionMember :one
--- A token exchange subject: its cli_session is live and its user a member;
--- an agent profile also names its agent.
+-- A token exchange subject: its werbot-cli session is live and its user a
+-- member; an agent profile also names its agent. An MCP client session is
+-- never a subject.
 SELECT c.id, c.agent_id, a.name AS agent_name FROM cli_session c
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
 LEFT JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
-WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND c.revoked_at IS NULL
-  AND c.expires_at > now() AND c.absolute_expires_at > now();
+WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND c.client_id = 'werbot-cli'
+  AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now();
 
 -- name: LockProfileAgent :one
 -- An agent profile is created under the agent's row lock: its sponsor and
@@ -146,8 +151,8 @@ FOR UPDATE OF a;
 -- here and ListAgentProfiles; a live_cli_session view would hold it once.
 SELECT count(*) FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
-WHERE c.org_id = @org_id AND c.agent_id = @agent_id::uuid AND c.revoked_at IS NULL AND c.expires_at > now()
-  AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now();
+WHERE c.org_id = @org_id AND c.agent_id = @agent_id::uuid AND c.client_id = 'werbot-cli' AND c.revoked_at IS NULL
+  AND c.expires_at > now() AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now();
 
 -- name: CreateAgentProfile :one
 -- Idle past cli_session_ttl or older than ttl, the profile ends.
@@ -164,7 +169,7 @@ SELECT c.id, a.id AS agent_id, a.name AS agent_name, c.user_id, c.hostname, c.cr
 FROM cli_session c
 JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
 JOIN org_setting s ON s.org_id = c.org_id
-WHERE c.org_id = @org_id AND c.revoked_at IS NULL AND c.expires_at > now()
+WHERE c.org_id = @org_id AND c.client_id = 'werbot-cli' AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now()
   AND (sqlc.narg(sponsor_user_id)::uuid IS NULL OR c.user_id = sqlc.narg(sponsor_user_id))
   AND (sqlc.narg(agent_id)::uuid IS NULL OR c.agent_id = sqlc.narg(agent_id))
@@ -173,11 +178,12 @@ ORDER BY c.created_at DESC;
 -- name: RevokeAgentProfile :one
 -- A manager revokes any profile of the organization, others only their own.
 UPDATE cli_session SET revoked_at = now(), revoke_reason = 'revoked'
-WHERE id = @id AND org_id = @org_id AND agent_id IS NOT NULL AND revoked_at IS NULL
+WHERE id = @id AND org_id = @org_id AND agent_id IS NOT NULL AND client_id = 'werbot-cli' AND revoked_at IS NULL
   AND (@manager::bool OR user_id = @user_id)
 RETURNING agent_id;
 
 -- name: RevokeProfilesOfAgent :many
+-- Every session of the agent, its MCP client sessions included.
 UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
 WHERE org_id = @org_id AND agent_id = @agent_id::uuid AND revoked_at IS NULL
 RETURNING id;

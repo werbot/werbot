@@ -9,17 +9,23 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// ClientInfo is what the consent page shows about a pending sign-in.
+// ClientInfo is what the consent page shows about a pending sign-in. A URL
+// client also has its document's name and URI and the agent consent
+// creates (name, limits); its Hostname is the host of its redirect_uri.
 type ClientInfo struct {
 	ClientID, Hostname string
 	IP                 netip.Addr
 	Scopes             []string
+
+	ClientName, ClientURI, AgentName string
+	Limits                           *werbotv1.AgentLimits
 }
 
 var errNoRequest = fmt.Errorf("auth request: %w", apperr.ErrNotFound)
@@ -38,13 +44,34 @@ func (p *Provider) GetAuthRequest(ctx context.Context, pr principal.Principal, i
 	if err := requireCookie(pr); err != nil {
 		return ClientInfo{}, err
 	}
-	return p.pending(ctx, errNoRequest, func(q *dbq.Queries) (dbq.GetPendingAuthRequestRow, error) {
+	r, err := p.pendingRequest(ctx, id)
+	switch {
+	case err != nil:
+		return ClientInfo{}, err
+	case r.ClientKind == ClientKindCIMD:
+		return p.describeCIMD(ctx, pr, r)
+	}
+	return clientInfo(r), nil
+}
+
+// pendingRequest reads the pending request id.
+func (p *Provider) pendingRequest(ctx context.Context, id uuid.UUID) (dbq.GetPendingAuthRequestRow, error) {
+	return p.pendingRow(ctx, errNoRequest, func(q *dbq.Queries) (dbq.GetPendingAuthRequestRow, error) {
 		return q.GetPendingAuthRequest(ctx, id)
 	})
 }
 
 // pending reads a pending sign-in for the consent page; no row is notFound.
 func (p *Provider) pending(ctx context.Context, notFound error, get func(*dbq.Queries) (dbq.GetPendingAuthRequestRow, error)) (ClientInfo, error) {
+	r, err := p.pendingRow(ctx, notFound, get)
+	if err != nil {
+		return ClientInfo{}, err
+	}
+	return clientInfo(r), nil
+}
+
+// pendingRow runs get; no row is notFound.
+func (p *Provider) pendingRow(ctx context.Context, notFound error, get func(*dbq.Queries) (dbq.GetPendingAuthRequestRow, error)) (dbq.GetPendingAuthRequestRow, error) {
 	var r dbq.GetPendingAuthRequestRow
 	err := dbx.System(ctx, p.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		var err error
@@ -52,26 +79,36 @@ func (p *Provider) pending(ctx context.Context, notFound error, get func(*dbq.Qu
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ClientInfo{}, notFound
+		return r, notFound
 	}
-	if err != nil {
-		return ClientInfo{}, err
-	}
+	return r, err
+}
+
+// clientInfo is what the consent page shows of a pending row as stored.
+func clientInfo(r dbq.GetPendingAuthRequestRow) ClientInfo {
 	info := ClientInfo{ClientID: r.ClientID, Hostname: r.ClientHostname, Scopes: r.Scopes}
 	if r.ClientIp != nil {
 		info.IP = *r.ClientIp
 	}
-	return info, nil
+	return info
 }
 
 // ApproveAuthRequest binds the pending request id to the caller and returns
-// the URL that hands the CLI its code (op's callback, through WebURL).
+// the URL that hands the CLI its code (op's callback, through WebURL). A URL
+// client's consent also binds the agent it acts as (approveCIMD).
 func (p *Provider) ApproveAuthRequest(ctx context.Context, pr principal.Principal, id uuid.UUID) (string, error) {
 	if err := requireCookie(pr); err != nil {
 		return "", err
 	}
 	if _, err := p.users.Membership(ctx, pr.OrgID, pr.UserID); err != nil {
 		return "", err
+	}
+	r, err := p.pendingRequest(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if r.ClientKind == ClientKindCIMD {
+		return p.approveCIMD(ctx, pr, id, r)
 	}
 	return p.decide(ctx, id, func(q *dbq.Queries) (int64, error) {
 		return q.ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID})
@@ -92,7 +129,12 @@ func (p *Provider) decide(ctx context.Context, id uuid.UUID, update func(*dbq.Qu
 	if err := p.update(ctx, errNoRequest, update); err != nil {
 		return "", err
 	}
-	return p.webURL + "/oauth/authorize/callback?id=" + id.String(), nil
+	return p.callbackURL(id), nil
+}
+
+// callbackURL hands the client of request id its code or error.
+func (p *Provider) callbackURL(id uuid.UUID) string {
+	return p.webURL + "/oauth/authorize/callback?id=" + id.String()
 }
 
 // update runs a consent update; no row changed is notFound.

@@ -113,7 +113,7 @@ func (p *Provider) LookupDeviceCode(ctx context.Context, pr principal.Principal,
 	}
 	return p.pending(ctx, errNoDevice, func(q *dbq.Queries) (dbq.GetPendingAuthRequestRow, error) {
 		r, err := q.GetPendingDeviceCode(ctx, code)
-		return dbq.GetPendingAuthRequestRow(r), err
+		return dbq.GetPendingAuthRequestRow{ClientID: r.ClientID, ClientHostname: r.ClientHostname, ClientIp: r.ClientIp, Scopes: r.Scopes}, err
 	})
 }
 

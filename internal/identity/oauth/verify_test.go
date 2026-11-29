@@ -174,3 +174,28 @@ func TestVerifyAgentClaims(t *testing.T) {
 		assert.ErrorIs(t, err, apperr.ErrUnauthenticated, name)
 	}
 }
+
+// TestBearerRejectsMCPAudience: the Bearer middleware verifies with
+// VerifyAccessToken, so a URL client's MCP token fails it (401) while
+// werbot-cli tokens and stage-12 agent tokens pass as before; those two in
+// turn fail VerifyMCPAccessToken.
+func TestBearerRejectsMCPAudience(t *testing.T) {
+	s := newCIMDStand(t)
+	ctx := context.Background()
+	_, err := s.p.VerifyAccessToken(ctx, s.mcpTokens(t).AccessToken)
+	assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "an MCP token on the API")
+
+	cli := sponsorToken(t, s.stand, s.fx.MemberID)
+	c, err := s.p.VerifyAccessToken(ctx, cli)
+	require.NoError(t, err, "a werbot-cli token")
+	assert.Nil(t, c.AgentID)
+	_, err = s.p.VerifyMCPAccessToken(ctx, cli)
+	assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "a werbot-cli token on /mcp")
+	res := postToken(t, s.stand, exchangeForm(cli), "")
+	require.Equal(t, http.StatusOK, res.Status, res.Description)
+	c, err = s.p.VerifyAccessToken(ctx, res.AccessToken)
+	require.NoError(t, err, "a stage-12 agent token")
+	assert.NotNil(t, c.RunID)
+	_, err = s.p.VerifyMCPAccessToken(ctx, res.AccessToken)
+	assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "a stage-12 agent token on /mcp")
+}

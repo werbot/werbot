@@ -24,7 +24,8 @@ type Options struct {
 }
 
 // AgentName is flag when set; else client in lower case with every byte
-// outside [a-z0-9_-] replaced by "-", cut to 63; empty: "agent".
+// outside [a-z0-9_-] replaced by "-", leading "-" and "_" trimmed (an agent
+// name starts with a letter or digit), cut to 63; empty: "agent".
 func AgentName(flag, client string) string {
 	if flag != "" {
 		return flag
@@ -35,5 +36,6 @@ func AgentName(flag, client string) string {
 		}
 		return '-'
 	}, strings.ToLower(client))
+	name = strings.TrimLeft(name, "-_")
 	return cmp.Or(name[:min(len(name), 63)], "agent")
 }

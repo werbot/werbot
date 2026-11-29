@@ -151,6 +151,11 @@ func TestAgentName(t *testing.T) {
 		{"ops", "x", "ops"},
 		{"", "Cursor/1.2 (beta)", "cursor-1-2--beta-"},
 		{"", strings.Repeat("a", 100), strings.Repeat("a", 63)},
+		{"", " X", "x"},
+		{"", "[Cursor]", "cursor-"},
+		{"", "Курсор", "agent"},
+		{"", "_-_ok", "ok"},
+		{"", "-" + strings.Repeat("b", 70), strings.Repeat("b", 63)},
 	} {
 		assert.Equal(t, tc.want, AgentName(tc.flag, tc.client), "%q %q", tc.flag, tc.client)
 	}

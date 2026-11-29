@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
@@ -24,10 +25,12 @@ var (
 	errRefreshReuse   = errors.New("refresh token reused: cli_session revoked")
 )
 
-// refreshRequest is a live cli_session found by its refresh token.
+// refreshRequest is a live cli_session found by its refresh token;
+// mcpResource is the audience of a URL client's tokens.
 type refreshRequest struct {
 	dbq.GetLiveCLISessionRow
-	scopes []string
+	scopes      []string
+	mcpResource string
 }
 
 var _ op.RefreshTokenRequest = (*refreshRequest)(nil)
@@ -39,12 +42,34 @@ func (r *refreshRequest) GetScopes() []string          { return r.scopes }
 func (r *refreshRequest) GetSubject() string           { return r.UserID.String() }
 func (r *refreshRequest) SetCurrentScopes(sc []string) { r.scopes = sc }
 
-// GetAudience: an agent profile's access token is for the exchange only.
+// GetAudience: a URL client's access token is for the MCP resource; an
+// agent profile's (werbot-cli with an agent) for the exchange only; any
+// other for the API. Keyed on the client: an MCP session has an agent too.
 func (r *refreshRequest) GetAudience() []string {
-	if r.AgentID != nil {
+	switch {
+	case r.ClientID != ClientCLI:
+		return []string{r.mcpResource}
+	case r.AgentID != nil:
 		return []string{AudienceAgentExchange}
 	}
 	return []string{Audience}
+}
+
+// mcpAgent is the agent of a URL client's session; nil for werbot-cli.
+func (r *refreshRequest) mcpAgent() *uuid.UUID {
+	if r.ClientID == ClientCLI {
+		return nil
+	}
+	return r.AgentID
+}
+
+// refreshScopes are the scopes of a refreshed token: those of an MCP client
+// for a URL client, of the CLI otherwise.
+func refreshScopes(clientID string) []string {
+	if clientID == ClientCLI {
+		return []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}
+	}
+	return []string{ScopeMCP, oidc.ScopeOfflineAccess}
 }
 
 // TokenRequestByRefreshToken implements op.Storage: the session of a live
@@ -63,7 +88,7 @@ func (s *storage) TokenRequestByRefreshToken(ctx context.Context, token string) 
 		q := dbq.New(tx)
 		row, err := q.GetLiveCLISession(ctx, hash)
 		if err == nil {
-			req = &refreshRequest{GetLiveCLISessionRow: row, scopes: []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}}
+			req = &refreshRequest{GetLiveCLISessionRow: row, scopes: refreshScopes(row.ClientID), mcpResource: s.mcpResource}
 			return nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {

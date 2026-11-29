@@ -205,6 +205,11 @@ func TestCIMDTokenWithoutDocument(t *testing.T) {
 	r := s.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tr.RefreshToken}})
 	require.Equal(t, http.StatusOK, r.Status, r.Error)
 	assert.EqualValues(t, 1, s.doc.hits.Load())
+
+	_, challenge := pkce()
+	status, loc := location(t, s.authorizeURL(challenge, nil))
+	assert.Equal(t, http.StatusBadRequest, status, "a new authorize needs the document")
+	assert.Empty(t, loc.String())
 }
 
 // TestCIMDClientGrants: a URL client has the code and refresh grants only.

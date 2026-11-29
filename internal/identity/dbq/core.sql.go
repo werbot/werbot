@@ -407,20 +407,21 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
-       lock_mode, mask_output, require_mfa
+       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains
 FROM org_setting WHERE org_id = $1
 `
 
 type GetOrgSettingsRow struct {
-	CliSessionTtlSecs      int64
-	CliSessionMaxSecs      int64
-	GrantDefaultTtlSecs    int64
-	GrantMaxTtlSecs        int64
-	RequestPendingTtlSecs  int64
-	CommandApprovalTtlSecs int64
-	LockMode               string
-	MaskOutput             string
-	RequireMfa             string
+	CliSessionTtlSecs       int64
+	CliSessionMaxSecs       int64
+	GrantDefaultTtlSecs     int64
+	GrantMaxTtlSecs         int64
+	RequestPendingTtlSecs   int64
+	CommandApprovalTtlSecs  int64
+	LockMode                string
+	MaskOutput              string
+	RequireMfa              string
+	McpAllowedClientDomains []string
 }
 
 func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSettingsRow, error) {
@@ -436,6 +437,7 @@ func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSe
 		&i.LockMode,
 		&i.MaskOutput,
 		&i.RequireMfa,
+		&i.McpAllowedClientDomains,
 	)
 	return i, err
 }
@@ -621,7 +623,7 @@ func (q *Queries) IsMemberEmail(ctx context.Context, arg IsMemberEmailParams) (b
 const listCLISessions = `-- name: ListCLISessions :many
 SELECT id, user_id, client_id, hostname, ip, created_at, last_used_at, expires_at, absolute_expires_at
 FROM cli_session
-WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL AND agent_id IS NULL
+WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL AND (agent_id IS NULL OR client_id <> 'werbot-cli')
   AND expires_at > now() AND absolute_expires_at > now()
 ORDER BY created_at DESC
 `
@@ -643,6 +645,7 @@ type ListCLISessionsRow struct {
 	AbsoluteExpiresAt time.Time
 }
 
+// Agent profiles are listed with their agent; MCP client sessions here.
 func (q *Queries) ListCLISessions(ctx context.Context, arg ListCLISessionsParams) ([]ListCLISessionsRow, error) {
 	rows, err := q.db.Query(ctx, listCLISessions, arg.OrgID, arg.UserID)
 	if err != nil {
@@ -914,20 +917,21 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
-       lock_mode, mask_output, require_mfa
+       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains
 FROM org_setting WHERE org_id = $1 FOR UPDATE
 `
 
 type LockOrgSettingsRow struct {
-	CliSessionTtlSecs      int64
-	CliSessionMaxSecs      int64
-	GrantDefaultTtlSecs    int64
-	GrantMaxTtlSecs        int64
-	RequestPendingTtlSecs  int64
-	CommandApprovalTtlSecs int64
-	LockMode               string
-	MaskOutput             string
-	RequireMfa             string
+	CliSessionTtlSecs       int64
+	CliSessionMaxSecs       int64
+	GrantDefaultTtlSecs     int64
+	GrantMaxTtlSecs         int64
+	RequestPendingTtlSecs   int64
+	CommandApprovalTtlSecs  int64
+	LockMode                string
+	MaskOutput              string
+	RequireMfa              string
+	McpAllowedClientDomains []string
 }
 
 func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrgSettingsRow, error) {
@@ -943,6 +947,7 @@ func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrg
 		&i.LockMode,
 		&i.MaskOutput,
 		&i.RequireMfa,
+		&i.McpAllowedClientDomains,
 	)
 	return i, err
 }
@@ -1245,21 +1250,23 @@ UPDATE org_setting SET
     lock_mode = $7,
     mask_output = $8,
     require_mfa = $9,
+    mcp_allowed_client_domains = coalesce($10::text[], '{}'),
     updated_at = now()
-WHERE org_id = $10
+WHERE org_id = $11
 `
 
 type UpdateOrgSettingsParams struct {
-	CliSessionTtlSecs      float64
-	CliSessionMaxSecs      float64
-	GrantDefaultTtlSecs    float64
-	GrantMaxTtlSecs        float64
-	RequestPendingTtlSecs  float64
-	CommandApprovalTtlSecs float64
-	LockMode               string
-	MaskOutput             string
-	RequireMfa             string
-	OrgID                  uuid.UUID
+	CliSessionTtlSecs       float64
+	CliSessionMaxSecs       float64
+	GrantDefaultTtlSecs     float64
+	GrantMaxTtlSecs         float64
+	RequestPendingTtlSecs   float64
+	CommandApprovalTtlSecs  float64
+	LockMode                string
+	MaskOutput              string
+	RequireMfa              string
+	McpAllowedClientDomains []string
+	OrgID                   uuid.UUID
 }
 
 func (q *Queries) UpdateOrgSettings(ctx context.Context, arg UpdateOrgSettingsParams) error {
@@ -1273,6 +1280,7 @@ func (q *Queries) UpdateOrgSettings(ctx context.Context, arg UpdateOrgSettingsPa
 		arg.LockMode,
 		arg.MaskOutput,
 		arg.RequireMfa,
+		arg.McpAllowedClientDomains,
 		arg.OrgID,
 	)
 	return err

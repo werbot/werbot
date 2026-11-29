@@ -84,7 +84,7 @@ func (s *storage) openSession(ctx context.Context, flow string, consume func(*db
 		}
 		id, err = q.CreateCLISession(ctx, dbq.CreateCLISessionParams{
 			OrgID: *row.OrgID, UserID: *row.UserID, ClientID: row.ClientID, Hostname: row.ClientHostname,
-			Ip: row.ClientIp, RefreshHash: hash,
+			Ip: row.ClientIp, RefreshHash: hash, AgentID: row.AgentID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("organization %s has no settings", *row.OrgID)
@@ -109,22 +109,21 @@ func (s *storage) openSession(ctx context.Context, flow string, consume func(*db
 }
 
 // GetPrivateClaimsFromRequest implements op.CanGetPrivateClaimsFromRequest:
-// the access token names its organization. ID tokens never get it.
+// the access token names its organization and, for a URL client, its agent
+// (tokenClaims). ID tokens never get them.
 func (*storage) GetPrivateClaimsFromRequest(ctx context.Context, request op.TokenRequest, _ []string) (map[string]any, error) {
-	var org uuid.UUID
 	switch req := request.(type) {
 	case *authRequest:
-		org = req.orgID()
+		return tokenClaims(req.orgID(), req.mcpAgent(), req.GetScopes()), nil
 	case *op.DeviceAuthorizationState:
 		d := requestInfo(ctx).device
 		if d == nil {
 			return nil, errNoFlow
 		}
-		org = d.orgID
+		return tokenClaims(d.orgID, nil, nil), nil
 	case *refreshRequest:
-		org = req.OrgID
+		return tokenClaims(req.OrgID, req.mcpAgent(), req.GetScopes()), nil
 	default:
 		return nil, errNoFlow
 	}
-	return map[string]any{claimOrg: org.String()}, nil
 }

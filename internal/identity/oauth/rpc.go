@@ -43,7 +43,8 @@ func (h *ConsentHandler) GetAuthRequest(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	res := &werbotv1.GetAuthRequestResponse{ClientId: info.ClientID, ClientHostname: info.Hostname, Scopes: info.Scopes}
+	res := &werbotv1.GetAuthRequestResponse{ClientId: info.ClientID, ClientHostname: info.Hostname, Scopes: info.Scopes,
+		ClientName: info.ClientName, ClientUri: info.ClientURI, AgentName: info.AgentName, Limits: info.Limits}
 	if info.IP.IsValid() {
 		res.ClientIp = info.IP.String()
 	}

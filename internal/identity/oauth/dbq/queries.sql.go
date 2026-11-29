@@ -14,18 +14,25 @@ import (
 )
 
 const approveAuthRequest = `-- name: ApproveAuthRequest :execrows
-UPDATE oauth_auth_request SET user_id = $1, org_id = $2
-WHERE id = $3 AND user_id IS NULL AND expires_at > now()
+UPDATE oauth_auth_request SET user_id = $1, org_id = $2, agent_id = $3::uuid
+WHERE id = $4 AND user_id IS NULL AND expires_at > now()
 `
 
 type ApproveAuthRequestParams struct {
-	UserID *uuid.UUID
-	OrgID  *uuid.UUID
-	ID     uuid.UUID
+	UserID  *uuid.UUID
+	OrgID   *uuid.UUID
+	AgentID *uuid.UUID
+	ID      uuid.UUID
 }
 
+// agent_id: the agent a URL client acts as; NULL for werbot-cli.
 func (q *Queries) ApproveAuthRequest(ctx context.Context, arg ApproveAuthRequestParams) (int64, error) {
-	result, err := q.db.Exec(ctx, approveAuthRequest, arg.UserID, arg.OrgID, arg.ID)
+	result, err := q.db.Exec(ctx, approveAuthRequest,
+		arg.UserID,
+		arg.OrgID,
+		arg.AgentID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -54,7 +61,7 @@ func (q *Queries) ApproveDeviceCode(ctx context.Context, arg ApproveDeviceCodePa
 const consumeAuthRequest = `-- name: ConsumeAuthRequest :one
 DELETE FROM oauth_auth_request
 WHERE id = $1 AND code_hash = $2 AND user_id IS NOT NULL AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, agent_id
 `
 
 type ConsumeAuthRequestParams struct {
@@ -68,6 +75,7 @@ type ConsumeAuthRequestRow struct {
 	ClientID       string
 	ClientHostname string
 	ClientIp       *netip.Addr
+	AgentID        *uuid.UUID
 }
 
 // Of concurrent exchanges of one code exactly one deletes the row.
@@ -80,6 +88,7 @@ func (q *Queries) ConsumeAuthRequest(ctx context.Context, arg ConsumeAuthRequest
 		&i.ClientID,
 		&i.ClientHostname,
 		&i.ClientIp,
+		&i.AgentID,
 	)
 	return i, err
 }
@@ -87,7 +96,7 @@ func (q *Queries) ConsumeAuthRequest(ctx context.Context, arg ConsumeAuthRequest
 const consumeDeviceCode = `-- name: ConsumeDeviceCode :one
 UPDATE oauth_device_code SET status = 'used'
 WHERE id = $1 AND status = 'approved' AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id
 `
 
 type ConsumeDeviceCodeRow struct {
@@ -96,6 +105,7 @@ type ConsumeDeviceCodeRow struct {
 	ClientID       string
 	ClientHostname string
 	ClientIp       *netip.Addr
+	AgentID        *uuid.UUID
 }
 
 // Of concurrent polls of one approved code exactly one marks it used.
@@ -109,6 +119,7 @@ func (q *Queries) ConsumeDeviceCode(ctx context.Context, id uuid.UUID) (ConsumeD
 		&i.ClientID,
 		&i.ClientHostname,
 		&i.ClientIp,
+		&i.AgentID,
 	)
 	return i, err
 }
@@ -116,8 +127,8 @@ func (q *Queries) ConsumeDeviceCode(ctx context.Context, id uuid.UUID) (ConsumeD
 const countAgentProfiles = `-- name: CountAgentProfiles :one
 SELECT count(*) FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
-WHERE c.org_id = $1 AND c.agent_id = $2::uuid AND c.revoked_at IS NULL AND c.expires_at > now()
-  AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now()
+WHERE c.org_id = $1 AND c.agent_id = $2::uuid AND c.client_id = 'werbot-cli' AND c.revoked_at IS NULL
+  AND c.expires_at > now() AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now()
 `
 
 type CountAgentProfilesParams struct {
@@ -223,9 +234,9 @@ func (q *Queries) CreateAuthRequest(ctx context.Context, arg CreateAuthRequestPa
 }
 
 const createCLISession = `-- name: CreateCLISession :one
-INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, expires_at, absolute_expires_at)
-SELECT s.org_id, $1, $2, $3, $4, $5, now() + s.cli_session_ttl, now() + s.cli_session_max
-FROM org_setting s WHERE s.org_id = $6
+INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, expires_at, absolute_expires_at)
+SELECT s.org_id, $1, $2, $3, $4, $5, $6::uuid, now() + s.cli_session_ttl, now() + s.cli_session_max
+FROM org_setting s WHERE s.org_id = $7
 RETURNING id
 `
 
@@ -235,10 +246,12 @@ type CreateCLISessionParams struct {
 	Hostname    string
 	Ip          *netip.Addr
 	RefreshHash []byte
+	AgentID     *uuid.UUID
 	OrgID       uuid.UUID
 }
 
 // Lifetimes come from the organization's settings; no row, no session.
+// agent_id: an MCP client session.
 func (q *Queries) CreateCLISession(ctx context.Context, arg CreateCLISessionParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createCLISession,
 		arg.UserID,
@@ -246,6 +259,7 @@ func (q *Queries) CreateCLISession(ctx context.Context, arg CreateCLISessionPara
 		arg.Hostname,
 		arg.Ip,
 		arg.RefreshHash,
+		arg.AgentID,
 		arg.OrgID,
 	)
 	var id uuid.UUID
@@ -464,7 +478,8 @@ type GetLiveCLISessionRow struct {
 }
 
 // The session of a refresh token, if live under the current settings.
-// agent_id: an agent profile.
+// agent_id with client_id werbot-cli: an agent profile; with a URL
+// client_id: an MCP client session.
 func (q *Queries) GetLiveCLISession(ctx context.Context, refreshHash []byte) (GetLiveCLISessionRow, error) {
 	row := q.db.QueryRow(ctx, getLiveCLISession, refreshHash)
 	var i GetLiveCLISessionRow
@@ -479,7 +494,7 @@ func (q *Queries) GetLiveCLISession(ctx context.Context, refreshHash []byte) (Ge
 }
 
 const getPendingAuthRequest = `-- name: GetPendingAuthRequest :one
-SELECT client_id, client_hostname, client_ip, scopes FROM oauth_auth_request
+SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri FROM oauth_auth_request
 WHERE id = $1 AND user_id IS NULL AND expires_at > now()
 `
 
@@ -488,8 +503,11 @@ type GetPendingAuthRequestRow struct {
 	ClientHostname string
 	ClientIp       *netip.Addr
 	Scopes         []string
+	ClientKind     string
+	RedirectUri    string
 }
 
+// client_hostname of a URL client is its client_name (CreateAuthRequest).
 func (q *Queries) GetPendingAuthRequest(ctx context.Context, id uuid.UUID) (GetPendingAuthRequestRow, error) {
 	row := q.db.QueryRow(ctx, getPendingAuthRequest, id)
 	var i GetPendingAuthRequestRow
@@ -498,6 +516,8 @@ func (q *Queries) GetPendingAuthRequest(ctx context.Context, id uuid.UUID) (GetP
 		&i.ClientHostname,
 		&i.ClientIp,
 		&i.Scopes,
+		&i.ClientKind,
+		&i.RedirectUri,
 	)
 	return i, err
 }
@@ -564,7 +584,7 @@ SELECT c.id, a.id AS agent_id, a.name AS agent_name, c.user_id, c.hostname, c.cr
 FROM cli_session c
 JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
 JOIN org_setting s ON s.org_id = c.org_id
-WHERE c.org_id = $1 AND c.revoked_at IS NULL AND c.expires_at > now()
+WHERE c.org_id = $1 AND c.client_id = 'werbot-cli' AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now()
   AND ($2::uuid IS NULL OR c.user_id = $2)
   AND ($3::uuid IS NULL OR c.agent_id = $3)
@@ -624,8 +644,8 @@ const liveCLISessionMember = `-- name: LiveCLISessionMember :one
 SELECT c.id, c.agent_id, a.name AS agent_name FROM cli_session c
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
 LEFT JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
-WHERE c.id = $1 AND c.org_id = $2 AND c.user_id = $3 AND c.revoked_at IS NULL
-  AND c.expires_at > now() AND c.absolute_expires_at > now()
+WHERE c.id = $1 AND c.org_id = $2 AND c.user_id = $3 AND c.client_id = 'werbot-cli'
+  AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now()
 `
 
 type LiveCLISessionMemberParams struct {
@@ -640,8 +660,9 @@ type LiveCLISessionMemberRow struct {
 	AgentName *string
 }
 
-// A token exchange subject: its cli_session is live and its user a member;
-// an agent profile also names its agent.
+// A token exchange subject: its werbot-cli session is live and its user a
+// member; an agent profile also names its agent. An MCP client session is
+// never a subject.
 func (q *Queries) LiveCLISessionMember(ctx context.Context, arg LiveCLISessionMemberParams) (LiveCLISessionMemberRow, error) {
 	row := q.db.QueryRow(ctx, liveCLISessionMember, arg.ID, arg.OrgID, arg.UserID)
 	var i LiveCLISessionMemberRow
@@ -748,7 +769,7 @@ func (q *Queries) PollDeviceCode(ctx context.Context, arg PollDeviceCodeParams) 
 
 const revokeAgentProfile = `-- name: RevokeAgentProfile :one
 UPDATE cli_session SET revoked_at = now(), revoke_reason = 'revoked'
-WHERE id = $1 AND org_id = $2 AND agent_id IS NOT NULL AND revoked_at IS NULL
+WHERE id = $1 AND org_id = $2 AND agent_id IS NOT NULL AND client_id = 'werbot-cli' AND revoked_at IS NULL
   AND ($3::bool OR user_id = $4)
 RETURNING agent_id
 `
@@ -785,6 +806,7 @@ type RevokeProfilesOfAgentParams struct {
 	AgentID uuid.UUID
 }
 
+// Every session of the agent, its MCP client sessions included.
 func (q *Queries) RevokeProfilesOfAgent(ctx context.Context, arg RevokeProfilesOfAgentParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, revokeProfilesOfAgent, arg.Reason, arg.OrgID, arg.AgentID)
 	if err != nil {

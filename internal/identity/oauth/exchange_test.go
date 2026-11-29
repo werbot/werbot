@@ -14,17 +14,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/identity/oauth"
 )
 
 // fakeAgents is oauth.Agents: it records each call and starts a run that
-// ends expires after the call, or fails with err.
+// ends expires after the call, or fails with err. EnsureAgent and
+// PreviewAgent (consent_cimd_test.go) record theirs in ensured and previewed.
 type fakeAgents struct {
-	mu             sync.Mutex
-	calls          []startCall
-	agentID, runID uuid.UUID
-	expires        time.Duration
-	err            error
+	mu                 sync.Mutex
+	calls              []startCall
+	agentID, runID     uuid.UUID
+	expires            time.Duration
+	err                error
+	ensured, previewed []startCall
+	limits             *werbotv1.AgentLimits
 }
 
 type startCall struct {

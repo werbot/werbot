@@ -152,3 +152,30 @@ func TestListCLISessionsHidesAgentProfiles(t *testing.T) {
 	require.NoError(t, s.pool.QueryRow(ctx, "SELECT coalesce(revoke_reason, '') FROM cli_session WHERE id = $1", profile).Scan(&reason))
 	assert.Equal(t, "password_reset", reason)
 }
+
+// TestMCPSessionListed: an MCP client session (an agent's, of a URL client)
+// is in its user's CLI sessions list under the client name, and
+// RevokeCLISession ends it.
+func TestMCPSessionListed(t *testing.T) {
+	s := newCLIStand(t)
+	ctx := context.Background()
+	org := seedOrg(t, s.pool, "Acme")
+	alice := seedUser(t, s.pool, org, "alice", principal.RoleMember)
+	pa := s.asBearer(t, s.cliLogin(t, org, alice).AccessToken, principal.RoleMember)
+	mcp := dbtest.Fixture{OrgID: org}.MCPSession(t, s.pool, alice, dbtest.Agent(t, s.pool, org, alice, "test-client"))
+
+	list, err := s.svc.ListCLISessions(ctx, pa, nil)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []uuid.UUID{pa.CLISessionID, mcp}, sessionIDs(list))
+	for _, c := range list {
+		if c.ID == mcp {
+			assert.Equal(t, "Test Client", c.Hostname, "hostname is the client name")
+			assert.Equal(t, "https://client.example/cimd.json", c.ClientID)
+		}
+	}
+
+	require.NoError(t, s.svc.RevokeCLISession(ctx, pa, mcp, "revoked"))
+	list, err = s.svc.ListCLISessions(ctx, pa, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{pa.CLISessionID}, sessionIDs(list))
+}

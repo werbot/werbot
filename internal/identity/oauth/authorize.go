@@ -68,6 +68,14 @@ func (a *authRequest) GetSubject() string {
 	return a.UserID.String()
 }
 
+// mcpAgent is the agent of a URL client's approved request; nil for werbot-cli.
+func (a *authRequest) mcpAgent() *uuid.UUID {
+	if a.ClientKind != ClientKindCIMD {
+		return nil
+	}
+	return a.AgentID
+}
+
 // orgID is the organization the request was approved in.
 func (a *authRequest) orgID() uuid.UUID {
 	if a.OrgID == nil {
@@ -95,11 +103,15 @@ func (s *storage) CreateAuthRequest(ctx context.Context, req *oidc.AuthRequest, 
 	if err := s.checkClientRequest(ri, req, a); err != nil {
 		return nil, err
 	}
+	hostname := ri.hostname
+	if a.ClientKind == ClientKindCIMD {
+		hostname = cleanHostname(ri.cimd.ClientName) // the cli_session's hostname
+	}
 	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		var err error
 		a.ID, err = dbq.New(tx).CreateAuthRequest(ctx, dbq.CreateAuthRequestParams{
 			ClientID: a.ClientID, ClientKind: a.ClientKind, Resource: a.Resource, RedirectUri: req.RedirectURI,
-			CodeChallenge: req.CodeChallenge, Scopes: a.Scopes, State: req.State, ClientHostname: ri.hostname, ClientIp: ri.ipPtr(),
+			CodeChallenge: req.CodeChallenge, Scopes: a.Scopes, State: req.State, ClientHostname: hostname, ClientIp: ri.ipPtr(),
 		})
 		return err
 	})

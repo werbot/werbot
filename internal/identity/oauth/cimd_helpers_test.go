@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
@@ -94,19 +96,32 @@ func readMetadataRow(t *testing.T, pool *pgxpool.Pool, clientID string) metadata
 }
 
 // cimdStand is a provider that serves CIMD clients from doc, with
-// MCPResource <issuer>/mcp.
+// MCPResource <issuer>/mcp; consent creates the member's agent claude-code
+// through agents.
 type cimdStand struct {
 	stand
 	doc      *docServer
 	resource string
+	agents   *fakeAgents
 }
 
 func newCIMDStand(t *testing.T) cimdStand {
+	t.Helper()
+	return newCIMDStandWith(t, nil)
+}
+
+// newCIMDStandWith is newCIMDStand whose organizations list the client
+// domains of allowed (nil: none).
+func newCIMDStandWith(t *testing.T, allowed func(context.Context, uuid.UUID) ([]string, error)) cimdStand {
 	t.Helper()
 	pool, _ := dbtest.New(t)
 	key, err := oauth.LoadSigningKey(context.Background(), pool, testBox(t))
 	require.NoError(t, err)
 	doc := cimdServer(t, validDoc, nil)
-	p, srv := serveWith(t, pool, key, nil, "", doc.resolver(pool))
-	return cimdStand{stand: stand{p: p, key: key, pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}, doc: doc, resource: srv.URL + "/mcp"}
+	agents := newAgents(time.Hour)
+	agents.limits = &werbotv1.AgentLimits{MaxActions: 7, MaxConcurrent: 2}
+	p, srv := serveWith(t, pool, key, agents, "", oauth.NewCIMDResolver(pool, doc.testHTTPClient(), allowed))
+	fx := dbtest.Seed(t, pool)
+	agents.agentID = dbtest.Agent(t, pool, fx.OrgID, fx.MemberID, "claude-code")
+	return cimdStand{stand: stand{p: p, key: key, pool: pool, srv: srv, fx: fx}, doc: doc, resource: srv.URL + "/mcp", agents: agents}
 }
