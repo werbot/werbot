@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"regexp"
 	"sync"
 	"time"
-
-	"golang.org/x/crypto/ssh"
 )
 
 // approvalNotice is what the gateway writes to stderr before it waits for
@@ -82,16 +81,32 @@ func (c *capture) awaiting() bool {
 	return c.noticeEnd > 0 && !c.approved && c.stdout.Len() == 0 && c.stderr.Len() == c.noticeEnd
 }
 
-// wait returns the outcome once done reports the end of the session; after
+// exit is how a command ended: its code, else the error of Wait.
+type exit struct {
+	code int
+	err  error
+}
+
+// collect reads both streams of res at once to EOF, then waits for its exit.
+func (c *capture) collect(res ExecResult) exit {
+	var wg sync.WaitGroup
+	wg.Go(func() { _, _ = io.Copy(sink{c, &c.stdout}, res.Stdout) })
+	wg.Go(func() { _, _ = io.Copy(sink{c, &c.stderr}, res.Stderr) })
+	wg.Wait()
+	code, err := res.Wait()
+	return exit{code, err}
+}
+
+// wait returns the outcome once done reports the end of the command; after
 // pendingAfter of waiting for an approval, or at the deadline while it
 // still waits, it answers pending_approval.
-func (c *capture) wait(ctx context.Context, done <-chan error, timeout time.Duration) ExecOutput {
+func (c *capture) wait(ctx context.Context, done <-chan exit, timeout, pendingAfter time.Duration) ExecOutput {
 	notice := c.notice
 	var pending <-chan time.Time
 	for {
 		select {
-		case err := <-done:
-			return c.result(err)
+		case e := <-done:
+			return c.result(e)
 		case <-notice:
 			notice, pending = nil, time.After(pendingAfter)
 		case <-pending:
@@ -118,28 +133,17 @@ func (c *capture) pendingOutput() ExecOutput {
 		Message: "waiting for an approval; call ssh_exec again with the same resource and command once it is approved"}
 }
 
-// result is the outcome of a session that ended with err from Wait.
-func (c *capture) result(err error) ExecOutput {
+// result is the outcome of a command that ended with e.
+func (c *capture) result(e exit) ExecOutput {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := ExecOutput{Stdout: c.stdout.String(), Stderr: c.stderr.String(), Truncated: c.truncated,
 		ApprovalID: c.approvalID, ApprovalURL: c.approvalURL}
-	code, ok := exitCode(err)
-	if !ok {
+	if e.err != nil {
 		out.Status, out.Message = "error", "the session ended without an exit status"
 		return out
 	}
-	out.ExitCode = &code
-	out.Status, out.Message = gatewayStatus(out.Stdout+out.Stderr[c.noticeEnd:], code, c.resource)
+	out.ExitCode = &e.code
+	out.Status, out.Message = gatewayStatus(out.Stdout+out.Stderr[c.noticeEnd:], e.code, c.resource)
 	return out
-}
-
-func exitCode(err error) (int, bool) {
-	if err == nil {
-		return 0, true
-	}
-	if e, ok := errors.AsType[*ssh.ExitError](err); ok {
-		return e.ExitStatus(), true
-	}
-	return 0, false
 }

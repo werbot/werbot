@@ -19,13 +19,16 @@ import (
 	"github.com/werbot/werbot/internal/connectcli"
 )
 
+// testPendingAfter is how long the tests wait for an approval.
+const testPendingAfter = 100 * time.Millisecond
+
 // execSetup is an agent run with one resource "srv" behind a fake gateway.
 func execSetup(t *testing.T, handle func(*fakeGateway, gliderssh.Session)) (*fakeAPI, *fakeGateway, *mcp.ClientSession) {
 	t.Helper()
 	a := newFakeAPI(t)
 	g := newFakeGateway(t, a.ca.PublicKey(), handle)
 	a.resources = []*werbotv1.AccessibleResource{g.resource()}
-	return a, g, startRun(t, Options{Profile: a.profile()}).sdk(t)
+	return a, g, startRun(t, Options{Profile: a.profile(), pendingAfter: testPendingAfter}).sdk(t)
 }
 
 func finishes(a *fakeAPI) []finished {
@@ -114,9 +117,6 @@ func TestSSHExecConnectFailure(t *testing.T) {
 }
 
 func TestSSHExecPendingApproval(t *testing.T) {
-	prev := pendingAfter
-	pendingAfter = 100 * time.Millisecond
-	t.Cleanup(func() { pendingAfter = prev })
 	a, g, cs := execSetup(t, func(g *fakeGateway, s gliderssh.Session) {
 		_, _ = io.WriteString(s.Stderr(), "Waiting for approval a1, timeout 5m\r\nhttps://werbot.test/requests?id=a1\r\n")
 		g.silent(s)
@@ -137,12 +137,9 @@ func TestSSHExecPendingApproval(t *testing.T) {
 }
 
 // After the gateway's "Approved" line the call waits for the command, even
-// one that prints nothing past pendingAfter: it runs once and its own exit
+// one that prints nothing past testPendingAfter: it runs once and its own exit
 // code or refusal is the result.
 func TestSSHExecApprovedSilentCommand(t *testing.T) {
-	prev := pendingAfter
-	pendingAfter = 100 * time.Millisecond
-	t.Cleanup(func() { pendingAfter = prev })
 	const notice = "Waiting for approval a1, timeout 5m\r\nhttps://werbot.test/requests?id=a1\r\n"
 	for _, tc := range []struct {
 		name, after string
@@ -157,7 +154,7 @@ func TestSSHExecApprovedSilentCommand(t *testing.T) {
 				_, _ = io.WriteString(s.Stderr(), notice)
 				time.Sleep(50 * time.Millisecond)
 				_, _ = io.WriteString(s.Stderr(), "Approved\r\n")
-				time.Sleep(3 * pendingAfter) // the approved command prints nothing for a while
+				time.Sleep(3 * testPendingAfter) // the approved command prints nothing for a while
 				_, _ = io.WriteString(s.Stderr(), tc.after)
 				_ = s.Exit(tc.code)
 			})
