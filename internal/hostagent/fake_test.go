@@ -185,6 +185,7 @@ func newAgent(t *testing.T) *agent {
 	signer, err := ssh.NewSignerFromKey(priv)
 	require.NoError(t, err)
 	writeTest(t, filepath.Join(root, HostKeyPath+".pub"), authorized(signer.PublicKey())+" root@web1\n", 0o644)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "run/systemd/system"), 0o755)) //nolint:gosec // systemd runs as PID 1
 
 	hosts := &fakeHosts{ca: newSigner(t), hostID: uuid.New(), targets: []string{authorized(newSigner(t).PublicKey())}}
 	mux := http.NewServeMux()

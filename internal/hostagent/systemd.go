@@ -3,11 +3,14 @@ package hostagent
 import (
 	"context"
 	"fmt"
+	"os"
 )
 
 const (
 	serviceFile = UnitDir + "/werbot-host-renew.service"
 	timerFile   = UnitDir + "/werbot-host-renew.timer"
+	// systemdRunDir exists only while systemd is PID 1.
+	systemdRunDir = "/run/systemd/system"
 )
 
 // serviceUnit is the oneshot unit that runs werbot host renew.
@@ -25,9 +28,11 @@ func timerUnit() string {
 }
 
 // installTimer installs and starts the daily renewal timer; without
-// systemd it prints how to renew instead.
+// systemd running it prints how to renew instead. systemd runs when
+// /run/systemd/system exists, the sd_booted(3) test: an installed systemctl
+// is not enough (containers ship systemd without running it as PID 1).
 func installTimer(ctx context.Context, env Env) error {
-	if _, err := env.run(ctx, "systemctl", "--version"); err != nil {
+	if fi, err := os.Stat(env.path(systemdRunDir)); err != nil || !fi.IsDir() {
 		fmt.Fprintln(env.out(), `systemd not found; run "werbot host renew" daily`)
 		return nil
 	}

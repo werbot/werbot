@@ -54,7 +54,7 @@ func TestEnrollWritesFiles(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), a.mode(t, Dir+"/host.json"))
 
 	assert.Equal(t, IncludeLine+"\n"+origConfig, a.file(t, DefaultSSHDConfig))
-	assert.Equal(t, []string{sshdCheck, sshdDump, "hostname -f", sshdCheck, reloadSSHD, "systemctl --version",
+	assert.Equal(t, []string{sshdCheck, sshdDump, "hostname -f", sshdCheck, reloadSSHD,
 		"systemctl daemon-reload", "systemctl enable --now werbot-host-renew.timer"}, a.run.calls)
 	assert.Contains(t, a.out.String(), a.hosts.hostID.String())
 }
