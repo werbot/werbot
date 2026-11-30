@@ -128,7 +128,9 @@ jobs:
           POSTGRES_PASSWORD: password
         ports:
           - 27432:5432
+        # data on tmpfs: the budgets measure the code, not the runner's disk flush
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U postgres"
           --health-interval 2s
           --health-timeout 3s
