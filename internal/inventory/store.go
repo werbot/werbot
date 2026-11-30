@@ -22,6 +22,17 @@ type Store interface {
 	GetHostKeyFingerprint(ctx context.Context, arg dbq.GetHostKeyFingerprintParams) (string, error)
 	DeleteHostKey(ctx context.Context, arg dbq.DeleteHostKeyParams) (int64, error)
 	NotifyHostKeyChanged(ctx context.Context, orgID uuid.UUID) error
+	DeleteMCPUpstreamTokens(ctx context.Context, arg dbq.DeleteMCPUpstreamTokensParams) error
+
+	LockReportedResource(ctx context.Context, arg dbq.LockReportedResourceParams) (string, error)
+	ResourceToolPins(ctx context.Context, arg dbq.ResourceToolPinsParams) ([]dbq.ResourceToolPinsRow, error)
+	InsertToolPin(ctx context.Context, arg dbq.InsertToolPinParams) error
+	BlockChangedToolPin(ctx context.Context, arg dbq.BlockChangedToolPinParams) error
+	ListToolPins(ctx context.Context, arg dbq.ListToolPinsParams) ([]dbq.McpToolPin, error)
+	GetToolPinForUpdate(ctx context.Context, arg dbq.GetToolPinForUpdateParams) (dbq.McpToolPin, error)
+	DecideToolPin(ctx context.Context, arg dbq.DecideToolPinParams) (dbq.McpToolPin, error)
+	PoolToolPins(ctx context.Context, arg dbq.PoolToolPinsParams) ([]dbq.PoolToolPinsRow, error)
+	ApprovedToolPins(ctx context.Context, orgID uuid.UUID) ([]dbq.McpToolPin, error)
 
 	ListResourcePresets(ctx context.Context, orgID uuid.UUID) ([]dbq.ResourcePreset, error)
 	GetResourcePreset(ctx context.Context, arg dbq.GetResourcePresetParams) (dbq.ResourcePreset, error)

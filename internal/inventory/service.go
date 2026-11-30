@@ -9,8 +9,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
 
+	mcpv1 "github.com/werbot/werbot/gen/werbot/connector/mcp/v1"
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/connector/mcp"
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
@@ -158,15 +161,9 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 		if err != nil {
 			return err
 		}
-		var cfg []byte
-		if in.Config != nil {
-			t, ok := connector.Lookup(cur.Type)
-			if !ok {
-				return invalid("resource type %q is no longer registered", cur.Type)
-			}
-			if cfg, err = validateConfig(t, in.Config); err != nil {
-				return err
-			}
+		cfg, err := updatedConfig(ctx, st, orgID, cur, in.Config)
+		if err != nil {
+			return err
 		}
 		gw, err := pickGateway(ctx, st, orgID, in.GatewayID)
 		if err != nil {
@@ -186,6 +183,34 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 		return audit(ctx, tx, orgID, "resource.update", in.ID, map[string]any{"name": in.Name})
 	})
 	return res, notFound(err)
+}
+
+// updatedConfig validates cfg for the type of cur; nil keeps the stored
+// config. An oauth mcp resource whose url, auth_mode or oauth_client_id
+// changes loses its members' upstream tokens: they belong to the old
+// authorization server and client.
+func updatedConfig(ctx context.Context, st Store, orgID uuid.UUID, cur Resource, cfg proto.Message) ([]byte, error) {
+	if cfg == nil {
+		return nil, nil
+	}
+	t, ok := connector.Lookup(cur.Type)
+	if !ok {
+		return nil, invalid("resource type %q is no longer registered", cur.Type)
+	}
+	raw, err := validateConfig(t, cfg)
+	if err != nil || !upstreamChanged(cur.Config, cfg) {
+		return raw, err
+	}
+	return raw, st.DeleteMCPUpstreamTokens(ctx, dbq.DeleteMCPUpstreamTokensParams{ResourceID: cur.ID, OrgID: orgID})
+}
+
+// upstreamChanged reports whether old is an oauth mcp config whose url,
+// auth_mode or oauth_client_id next changes.
+func upstreamChanged(old, next proto.Message) bool {
+	o, ok := old.(*mcpv1.Config)
+	n, _ := next.(*mcpv1.Config)
+	return ok && o.GetAuthMode() == mcp.AuthOAuth &&
+		(n.GetUrl() != o.GetUrl() || n.GetAuthMode() != o.GetAuthMode() || n.GetOauthClientId() != o.GetOauthClientId())
 }
 
 // Delete removes a resource with everything that hangs on it.

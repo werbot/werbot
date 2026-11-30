@@ -47,6 +47,8 @@ type control interface {
 	RequestApproval(ctx context.Context, r approvalRequest) (approvalTicket, error)
 	GetWriteCredential(ctx context.Context, sessionID uuid.UUID, approvalID string, opSHA [32]byte) (Secret, error)
 	GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
+	ReportMCPTools(ctx context.Context, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error)
+	RefreshCredential(ctx context.Context, sessionID uuid.UUID) (Secret, error)
 	GetApproval(ctx context.Context, id string) (status string, err error)
 	SubscribeApproval(id string) (decided <-chan struct{}, unsubscribe func())
 	Policy() *Policy

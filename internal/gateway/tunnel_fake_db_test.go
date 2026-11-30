@@ -102,7 +102,7 @@ func TestGetProbeCredentialCall(t *testing.T) {
 }
 
 // newWriteTunnel serves f and returns a tunnel client of it.
-func newWriteTunnel(t *testing.T, f *writeTunnel) *tunnelClient {
+func newWriteTunnel(t *testing.T, f gatewayv1connect.TunnelServiceHandler) *tunnelClient {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.Handle(gatewayv1connect.NewTunnelServiceHandler(f))

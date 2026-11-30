@@ -284,3 +284,8 @@ RETURNING id, org_id, name, base_type, display_name, icon, default_ports, catego
 
 -- name: DeleteResourcePreset :execrows
 DELETE FROM resource_preset WHERE id = @id AND org_id = @org_id;
+
+-- name: DeleteMCPUpstreamTokens :exec
+-- The members' tokens of an oauth mcp resource whose server or client
+-- changed: they belong to the old issuer and client.
+DELETE FROM mcp_upstream_token WHERE resource_id = @resource_id AND org_id = @org_id;

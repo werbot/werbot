@@ -58,6 +58,8 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.ResourceServiceSetCredentialProcedure,
 		werbotv1connect.ResourceServiceClearCredentialProcedure,
 		werbotv1connect.ResourceServiceClearHostKeyProcedure,
+		werbotv1connect.MCPToolServiceApprovePinProcedure,
+		werbotv1connect.MCPToolServiceBlockPinProcedure,
 		werbotv1connect.SettingsServiceUpdateSettingsProcedure,
 		werbotv1connect.IdentityProviderServiceCreateIdentityProviderProcedure,
 		werbotv1connect.IdentityProviderServiceUpdateIdentityProviderProcedure,

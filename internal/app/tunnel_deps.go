@@ -38,6 +38,7 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		Agents:      tunnelAgents{s.Agents},
 		Relay:       bridger{s.Relay},
 		MFA:         tunnelMFA{s.Identity},
+		MCPTools:    tunnelMCPTools{s.Inventory},
 		Country:     s.Policy.Country,
 		Metrics:     reg,
 		Logger:      logger,
@@ -245,5 +246,6 @@ func (t tunnelSnapshots) Pool(ctx context.Context, org *gatewayv1.Snapshot, orgI
 		}
 		out.Resources = append(out.Resources, res)
 	}
-	return out, nil
+	out.McpToolPins, err = poolToolPins(ctx, t.s.Inventory, orgID, gatewayID)
+	return out, err
 }

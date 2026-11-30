@@ -56,6 +56,15 @@ type SessionHooks struct {
 	// Mask masks the session credential and credential-shaped text in a
 	// value sent to the client; nil when the output is not masked.
 	Mask func(p []byte) []byte
+	// RefreshCredential gets a new upstream credential of the session (mcp
+	// oauth or assertion); the caller replaces its secret.
+	RefreshCredential func(ctx context.Context) (Secret, error)
+	// ReportMCPTools reports the tools of the session's mcp resource and
+	// returns their pins.
+	ReportMCPTools func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error)
+	// MCPToolPin is the pin of a tool of the session's resource in the
+	// snapshot current at the call; false: none.
+	MCPToolPin func(tool string) (MCPToolPin, bool)
 }
 
 type hooksKey struct{}
@@ -83,6 +92,11 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 		WriteCredential: func(ctx context.Context, approvalID string, opSHA [32]byte) (Secret, error) {
 			return p.ctl.GetWriteCredential(ctx, s.ID, approvalID, opSHA)
 		},
+		RefreshCredential: func(ctx context.Context) (Secret, error) { return p.ctl.RefreshCredential(ctx, s.ID) },
+		ReportMCPTools: func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error) {
+			return p.ctl.ReportMCPTools(ctx, s.Resource.ID, tools)
+		},
+		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits

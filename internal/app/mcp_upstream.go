@@ -21,13 +21,15 @@ import (
 // metadata document at WERBOT_PUBLIC_URL/oauth/mcp-client (beside the
 // authorization server's /oauth/), the redirect URI at
 // WERBOT_WEB_URL/api/mcp-upstream/callback (cookie session, as every route
-// of mux runs inside identity.Middleware) and MCPUpstreamService.
+// of mux runs inside identity.Middleware), MCPUpstreamService and
+// MCPToolService (tool pins).
 func mountMCPProxy(mux *http.ServeMux, cfg config.Config, s *services, opts ...connect.HandlerOption) {
 	u := credential.NewUpstream(s.Credential, mcpUpstreams{s.Inventory}, s.Policy,
 		credential.UpstreamConfig{PublicURL: cfg.PublicURL, WebURL: cfg.WebURL})
 	mux.Handle("GET /oauth/mcp-client", u.ClientMetadataHandler())
 	mux.Handle("GET /api/mcp-upstream/callback", u.CallbackHandler())
 	mux.Handle(werbotv1connect.NewMCPUpstreamServiceHandler(credential.NewMCPUpstreamHandler(u), opts...))
+	mux.Handle(werbotv1connect.NewMCPToolServiceHandler(inventory.NewMCPToolHandler(s.Inventory), opts...))
 }
 
 // mcpUpstreams is the inventory as credential.MCPResources.

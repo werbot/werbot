@@ -27,7 +27,7 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: internal/inventory/queries.sql
+    queries: internal/inventory/queries
     gen:
       go:
         package: dbq

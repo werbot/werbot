@@ -96,16 +96,17 @@ type Policy struct {
 	policies    *cedar.PolicySet
 	entities    cedar.EntityMap
 	blocklist   []netip.Prefix
-	resources   []Resource                // by Name
-	members     map[uuid.UUID][]uuid.UUID // org members and their teams; empty: the server sends none
-	userCAs     [][]byte                  // wire form of the organization's user CA keys; empty: no certificate
-	expirations []int64                   // unix seconds of grant and lock expiries, ascending
-	lockMode    string                    // "": best_effort
-	notes       map[cedar.PolicyID]note   // @message and @obligation of the policies that have one
-	classifier  *shellclass.Classifier    // built-in classes and the snapshot's class rules
-	pathRules   []shellclass.PathRule     // the snapshot's path rules, by ID
-	paths       shellclass.PathSet        // pathRules compiled
-	maskOutput  string                    // "": an older server, agents
+	resources   []Resource                          // by Name
+	members     map[uuid.UUID][]uuid.UUID           // org members and their teams; empty: the server sends none
+	userCAs     [][]byte                            // wire form of the organization's user CA keys; empty: no certificate
+	expirations []int64                             // unix seconds of grant and lock expiries, ascending
+	lockMode    string                              // "": best_effort
+	notes       map[cedar.PolicyID]note             // @message and @obligation of the policies that have one
+	classifier  *shellclass.Classifier              // built-in classes and the snapshot's class rules
+	pathRules   []shellclass.PathRule               // the snapshot's path rules, by ID
+	paths       shellclass.PathSet                  // pathRules compiled
+	maskOutput  string                              // "": an older server, agents
+	mcpPins     map[uuid.UUID]map[string]MCPToolPin // tool pins by resource and tool
 }
 
 // CompilePolicy parses a snapshot; any malformed part is an error.
@@ -129,23 +130,14 @@ func CompilePolicy(s *gatewayv1.Snapshot) (*Policy, error) {
 		return nil, err
 	}
 	p.paths = shellclass.CompilePaths(p.pathRules)
-	for _, r := range s.GetResources() {
-		id, err := uuid.Parse(r.GetId())
-		if err != nil {
-			return nil, fmt.Errorf("snapshot resource %q: invalid id", r.GetName())
-		}
-		p.resources = append(p.resources, Resource{ID: id, Name: r.GetName(), Type: r.GetType(), Config: r.GetConfigJson(),
-			IdleTimeout: max(r.GetIdleTimeout().AsDuration(), 0), MaxDuration: max(r.GetMaxDuration().AsDuration(), 0),
-			HostKeySHA256: r.GetHostKeySha256(), AgentReadonly: r.GetAgentReadonlyStatus(), ConfigVersion: r.GetConfigVersion()})
+	if p.resources, err = compileResources(s.GetResources()); err != nil {
+		return nil, err
+	}
+	if p.mcpPins, err = compileMCPToolPins(s.GetMcpToolPins()); err != nil {
+		return nil, err
 	}
 	if p.members, p.userCAs, err = compileSubjects(s); err != nil {
 		return nil, err
-	}
-	slices.SortFunc(p.resources, func(a, b Resource) int { return cmp.Compare(a.Name, b.Name) })
-	for i := 1; i < len(p.resources); i++ {
-		if p.resources[i].Name == p.resources[i-1].Name {
-			return nil, fmt.Errorf("snapshot resource %q: duplicate name", p.resources[i].Name)
-		}
 	}
 	return p, nil
 }
