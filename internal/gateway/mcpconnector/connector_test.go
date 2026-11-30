@@ -44,6 +44,10 @@ func TestConnectorLifecycle(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("Serve did not return within 1s of the cancel")
 	}
+	es := h.rec.Entries()
+	require.Len(t, es, 1, "the tools/call reached Recording.Event")
+	require.Equal(t, "tool_call", es[0].Kind)
+	require.Equal(t, "echo", es[0].Text)
 	_ = user.Close()
 	for deadline := time.Now().Add(2 * time.Second); runtime.NumGoroutine() > base && time.Now().Before(deadline); {
 		time.Sleep(10 * time.Millisecond)

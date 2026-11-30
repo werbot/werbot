@@ -230,7 +230,7 @@ func checkHeaders(h http.Header, m Message) *RPCError {
 	if m.Method != "tools/call" {
 		return nil
 	}
-	name, _ := toolName(m.Params)
+	name, _, _ := callParams(m.Params)
 	if !headerMatches(h, "Mcp-Name", name, modern) {
 		return errMismatch
 	}
@@ -247,12 +247,18 @@ func headerMatches(h http.Header, key, want string, required bool) bool {
 	return len(v) == 1 && v[0] == want
 }
 
-// toolName is params.name of a tools/call, read by its exact key.
-func toolName(params json.RawMessage) (string, bool) {
+// callParams are params.name ("" when it is not a string) and
+// params.arguments of a tools/call, each read by its exact key; ambiguous
+// reports a key equal to "name" or "arguments" only under case folding,
+// which an upstream decoding keys case-insensitively would read instead.
+func callParams(params json.RawMessage) (name string, args json.RawMessage, ambiguous bool) {
 	var p map[string]json.RawMessage
-	var name string
-	if json.Unmarshal(params, &p) != nil || json.Unmarshal(p["name"], &name) != nil {
-		return "", false
+	_ = json.Unmarshal(params, &p)
+	_ = json.Unmarshal(p["name"], &name)
+	for k := range p {
+		if k != "name" && k != "arguments" && (strings.EqualFold(k, "name") || strings.EqualFold(k, "arguments")) {
+			ambiguous = true
+		}
 	}
-	return name, true
+	return name, p["arguments"], ambiguous
 }

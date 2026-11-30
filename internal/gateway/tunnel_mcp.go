@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -14,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/connector/mcp"
 )
 
 // Bounds of one ReportMCPTools request: the server's request rules and,
@@ -23,8 +23,6 @@ const (
 	maxReportBytes = 3 << 20
 	maxToolText    = 64 << 10
 )
-
-var toolNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
 
 // ReportMCPTools reports the tools of mcp resource resourceID and returns
 // their pins. A tool the server would refuse (name, text bounds, a schema
@@ -95,7 +93,7 @@ func reportBatches(tools []MCPTool) [][]*gatewayv1.MCPTool {
 // input schema that is a JSON object.
 func reportable(t MCPTool) bool {
 	var schema map[string]json.RawMessage
-	return toolNameRe.MatchString(t.Name) && len(t.Description) <= maxToolText && len(t.InputSchema) <= maxToolText &&
+	return mcp.ValidToolName(t.Name) && len(t.Description) <= maxToolText && len(t.InputSchema) <= maxToolText &&
 		utf8.ValidString(t.Description) && utf8.Valid(t.InputSchema) &&
 		!strings.Contains(t.Description, "\x00") && !bytes.Contains(t.InputSchema, []byte(`\u0000`)) &&
 		json.Unmarshal(t.InputSchema, &schema) == nil && schema != nil

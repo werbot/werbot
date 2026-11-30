@@ -21,6 +21,7 @@ import (
 	mcpv1 "github.com/werbot/werbot/gen/werbot/connector/mcp/v1"
 	connmcp "github.com/werbot/werbot/internal/connector/mcp"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/httpstream"
 )
 
@@ -52,7 +53,8 @@ func (*Connector) Kinds() []gateway.Kind { return []gateway.Kind{gateway.KindStr
 func (*Connector) DialsTarget() {}
 
 // Serve answers the HTTP requests of the session's stream until the client
-// closes it or ctx ends (both nil).
+// closes it or ctx ends (both nil). Its Guard decides each tools/call
+// (mcp.call) and writes the querylog.
 func (*Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	if s.Stream == nil {
 		return errors.New("mcp: remote forwards are not supported")
@@ -63,6 +65,8 @@ func (*Connector) Serve(ctx context.Context, s *gateway.Session) error {
 		return err
 	}
 	defer c.client.CloseIdleConnections()
+	c.g = dbproxy.NewGuard(s, c.h, dbproxy.GuardConfig{Type: connmcp.TypeName, Action: callAction, Metrics: s.Metrics})
+	defer c.g.Close()
 	return httpstream.Serve(ctx, s.Stream, &http.Server{Handler: c, ReadHeaderTimeout: readHeaderTimeout,
 		MaxHeaderBytes: maxHeaderBytes, ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug)})
 }
@@ -73,13 +77,19 @@ const (
 	maxHeaderBytes    = 64 << 10
 )
 
-// session is one served stream.
+// session is one served stream. Its HTTP server serves one request at a
+// time, so the handlers share the catalog and the Guard without locks.
 type session struct {
 	h      gateway.SessionHooks
+	cfg    *mcpv1.Config
 	url    string
 	client *http.Client
 	secret gateway.Secret // the current credential; refreshed on a 401
 	cred   http.Header    // the headers that carry secret
+	g      *dbproxy.Guard
+	tools  map[string]tool // the catalog: the tools of the upstream's lists by name
+	lists  int             // the gateway's own tools/list requests
+	t0     time.Time
 }
 
 func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
@@ -91,7 +101,7 @@ func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &session{h: h, url: cfg.GetUrl(), client: client}
+	c := &session{h: h, cfg: cfg, url: cfg.GetUrl(), client: client, tools: map[string]tool{}, t0: time.Now()}
 	if err := c.setSecret(s.Secret); err != nil {
 		return nil, err
 	}
@@ -120,7 +130,7 @@ func (c *session) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !loopbackOrigin(r.Header):
 		http.Error(w, "origin not allowed", http.StatusForbidden)
 	case r.Method == http.MethodGet || r.Method == http.MethodDelete:
-		c.forward(w, r, nil, nil)
+		_, _ = c.forward(w, r, nil, nil)
 	case r.Method == http.MethodPost:
 		c.post(w, r)
 	default:
@@ -153,8 +163,31 @@ func (c *session) post(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, http.StatusBadRequest, m.ID, rerr)
 		return
 	}
-	c.forward(w, r, body, &m)
+	c.dispatch(w, r, body, &m)
 }
+
+// dispatch serves a checked message: a tools/call through the Guard, a
+// tools/list filtered by the catalog (once the session checks operations),
+// anything else forwarded. Every request, not a notification or a
+// response, gets a querylog line.
+func (c *session) dispatch(w http.ResponseWriter, r *http.Request, body []byte, m *Message) {
+	switch {
+	case m.Method == "" || m.Notification:
+		_, _ = c.forward(w, r, body, m)
+	case m.Method == "tools/call":
+		c.call(w, r, body, m)
+	case m.Method == "tools/list" && c.checked():
+		c.logRequest(m.Method)
+		c.list(w, r, body, m)
+	default:
+		c.logRequest(m.Method)
+		_, _ = c.forward(w, r, body, m)
+	}
+}
+
+// checked reports whether the session checks its operations: zero hooks
+// (no PDP) check none, as the Guard does.
+func (c *session) checked() bool { return c.h.PDP != nil }
 
 // loopbackOrigin reports whether the request has no Origin or one whose
 // host is 127.0.0.1, localhost or [::1].
@@ -190,21 +223,23 @@ func writeRPCError(w http.ResponseWriter, status int, id json.RawMessage, err *R
 	}{"2.0", idOrNull(id), rpcErr{err.Code, err.Message}})
 }
 
-// writeToolError answers a tools/call with a tool result that is an error.
-func writeToolError(w http.ResponseWriter, id json.RawMessage, text string) {
+// writeToolError answers a tools/call with a tool result that is an error,
+// with meta as its _meta when not nil.
+func writeToolError(w http.ResponseWriter, id json.RawMessage, text string, meta map[string]string) {
 	type content struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	}
 	type result struct {
-		Content []content `json:"content"`
-		IsError bool      `json:"isError"`
+		Content []content         `json:"content"`
+		IsError bool              `json:"isError"`
+		Meta    map[string]string `json:"_meta,omitempty"`
 	}
 	writeJSON(w, http.StatusOK, struct {
 		JSONRPC string          `json:"jsonrpc"`
 		ID      json.RawMessage `json:"id"`
 		Result  result          `json:"result"`
-	}{"2.0", idOrNull(id), result{[]content{{"text", text}}, true}})
+	}{"2.0", idOrNull(id), result{[]content{{"text", text}}, true, meta}})
 }
 
 func idOrNull(id json.RawMessage) json.RawMessage {

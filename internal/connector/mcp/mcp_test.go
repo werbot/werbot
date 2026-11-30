@@ -154,6 +154,15 @@ func TestToolVisible(t *testing.T) {
 	assert.False(t, ToolVisible(false, nil, []string{"error:"}))
 }
 
+func TestValidToolName(t *testing.T) {
+	for _, ok := range []string{"get_issue", "a.b-C_9", strings.Repeat("a", 128)} {
+		assert.True(t, ValidToolName(ok), ok)
+	}
+	for _, bad := range []string{"", "a b", "a/b", "ä", "a\x00", strings.Repeat("a", 129)} {
+		assert.False(t, ValidToolName(bad), bad)
+	}
+}
+
 func TestProxyToolName(t *testing.T) {
 	n, ok := ProxyToolName("jira", "get_issue")
 	assert.True(t, ok)

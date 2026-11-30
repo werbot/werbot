@@ -20,6 +20,8 @@ import (
 	mcpv1 "github.com/werbot/werbot/gen/werbot/connector/mcp/v1"
 	"github.com/werbot/werbot/internal/connector/mcp/mcptest"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
+	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
 // Protocol versions the tests speak.
@@ -34,10 +36,12 @@ const endpoint = "http://127.0.0.1:10443/mcp"
 // harness serves mcp sessions of one resource: every connection a client
 // dials is a new session on a net.Pipe, served by Serve until the test ends.
 type harness struct {
-	t      *testing.T
+	t      testing.TB
 	cfg    *mcpv1.Config
 	secret gateway.Secret
 	hooks  gateway.SessionHooks
+	rec    *connectortest.MemRecording // the querylog of every session
+	reg    *metrics.Registry           // the metrics of every session
 	dials  atomic.Int32
 	ctx    context.Context
 	wg     sync.WaitGroup
@@ -45,9 +49,9 @@ type harness struct {
 	errs   []error // non-nil Serve errors
 }
 
-func newHarness(t *testing.T, url, caPEM string) *harness {
+func newHarness(t testing.TB, url, caPEM string) *harness {
 	ctx, cancel := context.WithCancel(t.Context())
-	h := &harness{t: t, cfg: &mcpv1.Config{Url: url, CaPem: caPEM}, ctx: ctx}
+	h := &harness{t: t, cfg: &mcpv1.Config{Url: url, CaPem: caPEM}, ctx: ctx, rec: &connectortest.MemRecording{}, reg: metrics.NewRegistry()}
 	t.Cleanup(func() { cancel(); h.wg.Wait() })
 	return h
 }
@@ -63,7 +67,7 @@ func (h *harness) session(stream net.Conn) *gateway.Session {
 	return &gateway.Session{
 		ID: uuid.New(), Kind: gateway.KindStream, Front: "test", User: gateway.User{ID: uuid.New(), Login: "alice"},
 		Resource: gateway.Resource{ID: uuid.New(), Name: "issues", Type: "mcp", Config: raw},
-		Secret:   h.secret, Stream: stream, Target: "127.0.0.1:10443",
+		Secret:   h.secret, Stream: stream, Target: "127.0.0.1:10443", Recording: h.rec, Metrics: h.reg,
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 			h.dials.Add(1)
 			var d net.Dialer

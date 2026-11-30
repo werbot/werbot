@@ -29,6 +29,7 @@ const paramHeaderPrefix = "Mcp-Param-"
 
 var (
 	errOtherHost   = errors.New("redirect to another host is not allowed")
+	errRejected    = errors.New("werbot: upstream rejected credentials")
 	errUnavailable = &RPCError{jsonrpc.CodeInternalError, "werbot: upstream unavailable"}
 )
 
@@ -99,11 +100,12 @@ func unavailable(err error) error {
 }
 
 // forward sends the client request r (body is the message m of a POST, nil
-// otherwise) to the upstream and streams the answer back. A failed exchange
-// answers a tools/call with a tool error and anything else with 502; a 401
-// after a refreshed credential answers a tools/call with
+// otherwise) to the upstream and streams the answer back; n is the size of
+// the body the client got from the upstream, err the failed exchange. A
+// failed exchange answers a tools/call with a tool error and anything else
+// with 502; a 401 after a refreshed credential answers a tools/call with
 // "werbot: upstream rejected credentials".
-func (c *session) forward(w http.ResponseWriter, r *http.Request, body []byte, m *Message) {
+func (c *session) forward(w http.ResponseWriter, r *http.Request, body []byte, m *Message) (n int64, err error) {
 	call := m != nil && m.Method == "tools/call" && !m.Notification
 	res, err := c.send(r, body)
 	if err != nil {
@@ -112,18 +114,18 @@ func (c *session) forward(w http.ResponseWriter, r *http.Request, body []byte, m
 			id = m.ID
 		}
 		if call {
-			writeToolError(w, id, err.Error())
-			return
+			writeToolError(w, id, err.Error(), nil)
+			return 0, err
 		}
 		writeRPCError(w, http.StatusBadGateway, id, errUnavailable)
-		return
+		return 0, err
 	}
 	defer res.Body.Close()
 	if call && res.StatusCode == http.StatusUnauthorized && c.refreshable() {
-		writeToolError(w, m.ID, "werbot: upstream rejected credentials")
-		return
+		writeToolError(w, m.ID, errRejected.Error(), nil)
+		return 0, errRejected
 	}
-	copyResponse(w, res)
+	return copyResponse(w, res), nil
 }
 
 // send sends r once; a 401 to a bearer token or an assertion refreshes the
@@ -192,26 +194,33 @@ func (c *session) do(r *http.Request, body []byte) (*http.Response, error) {
 
 // copyResponse sends res to the client: its status, the allowed headers and
 // its body as it arrives, flushed after every read so each server-sent event
-// reaches the client at once.
-func copyResponse(w http.ResponseWriter, res *http.Response) {
+// reaches the client at once. It returns the size of the body sent.
+func copyResponse(w http.ResponseWriter, res *http.Response) int64 {
+	writeHeader(w, res)
+	rc := http.NewResponseController(w)
+	buf := make([]byte, 32<<10)
+	var sent int64
+	for {
+		n, err := res.Body.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return sent
+			}
+			sent += int64(n)
+			_ = rc.Flush()
+		}
+		if err != nil {
+			return sent
+		}
+	}
+}
+
+// writeHeader sends the status and the allowed headers of res.
+func writeHeader(w http.ResponseWriter, res *http.Response) {
 	for _, k := range responseHeaders {
 		if v, ok := res.Header[k]; ok {
 			w.Header()[k] = v
 		}
 	}
 	w.WriteHeader(res.StatusCode)
-	rc := http.NewResponseController(w)
-	buf := make([]byte, 32<<10)
-	for {
-		n, err := res.Body.Read(buf)
-		if n > 0 {
-			if _, werr := w.Write(buf[:n]); werr != nil {
-				return
-			}
-			_ = rc.Flush()
-		}
-		if err != nil {
-			return
-		}
-	}
 }

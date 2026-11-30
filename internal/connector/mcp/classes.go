@@ -16,6 +16,10 @@ const maxProxyName = 128
 // toolNameRe is a tool name a pin and a proxy tool accept.
 var toolNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
 
+// ValidToolName reports whether a pin and a proxy tool accept the tool
+// name: 1–128 of [A-Za-z0-9_.-].
+func ValidToolName(name string) bool { return toolNameRe.MatchString(name) }
+
 // Classes returns the classes of tool: those of the first tool_classes rule
 // whose pattern matches it (path.Match), else read when the config trusts
 // annotations and the server hints read-only, else opaque; ascending, unique.
@@ -52,7 +56,7 @@ func evalError(reason string) bool {
 // 1–128 of [A-Za-z0-9_.-] or the name exceeds 128 characters.
 func ProxyToolName(resource, tool string) (string, bool) {
 	name := resource + "__" + tool
-	if !toolNameRe.MatchString(tool) || len(name) > maxProxyName {
+	if !ValidToolName(tool) || len(name) > maxProxyName {
 		return "", false
 	}
 	return name, true

@@ -54,6 +54,12 @@ func canonical(raw json.RawMessage) ([]byte, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, errors.New("mcp: trailing data after the JSON value")
 	}
+	return encodeJSON(v)
+}
+
+// encodeJSON is v as JSON: object keys sorted, no insignificant whitespace,
+// json.Number as its text and strings without HTML escaping.
+func encodeJSON(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
