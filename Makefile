@@ -63,10 +63,15 @@ CLUSTER_LOG = test/cluster/compose.log
 CLUSTER_LOGS = $(CLUSTER) logs --no-color --timestamps
 
 # the harness (test/cluster) brings the stand up; on failure the logs go to
-# test/cluster/compose.log; the stand is always removed at the end
+# test/cluster/compose.log; the stand is always removed at the end;
+# CLUSTER_SHARD=i/n runs only the tests of shard i of n (see scripts/shard.sh;
+# the tests are listed from the sources, as go test -list starts the stand)
+CLUSTER_SHARD ?=
 e2e-cluster:
 	docker build -f deploy/Dockerfile -t werbot:cluster .
-	COMPOSE_PROJECT_NAME=$(CLUSTER_PROJECT) go test -tags cluster -count=1 -timeout 50m -v ./test/cluster/... ; rc=$$?; \
+	run=$$(grep -h '^func Test[A-Za-z0-9_]*(t \*testing.T)' test/cluster/*.go | sed 's/^func \(Test[A-Za-z0-9_]*\).*/\1/' | sort | sh scripts/shard.sh $(CLUSTER_SHARD) | paste -sd'|' -); \
+	if [ -n "$(CLUSTER_SHARD)" ]; then [ -n "$$run" ] || { echo "no cluster tests in shard $(CLUSTER_SHARD)"; exit 1; }; run="^($$run)\$$"; else run=; fi; \
+	COMPOSE_PROJECT_NAME=$(CLUSTER_PROJECT) go test -tags cluster -count=1 -timeout 50m -v $${run:+-run "$$run"} ./test/cluster/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(CLUSTER_LOGS) > $(CLUSTER_LOG); \
 	$(CLUSTER) down -v --remove-orphans; exit $$rc
 
@@ -107,10 +112,12 @@ load:
 	done; exit $$rc
 
 # Short fuzz runs of the parser targets; a crasher is written under testdata/fuzz and committed.
+# FUZZ_SHARD=i/n runs only the targets of shard i of n (see scripts/shard.sh).
 FUZZTIME ?= 30s
+FUZZ_SHARD ?=
 FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame ./internal/gateway/pgconnector:FuzzPGMessage ./internal/platform/sqlclass/pg:FuzzSQLClass ./internal/platform/sqlclass/mysql:FuzzSQLClass ./internal/gateway/mysqlconnector:FuzzMySQLPacket ./internal/connector/mongodb:FuzzOPMSG ./internal/gateway/redisconnector:FuzzRESP ./internal/identity/oauth:FuzzCIMD ./internal/mcpremote:FuzzMCPJSONRPC
 fuzz:
-	@for t in $(FUZZ_TARGETS); do pkg=$${t%%:*}; fn=$${t##*:}; echo "== $$fn"; \
+	@for t in $$(printf '%s\n' $(FUZZ_TARGETS) | sh scripts/shard.sh $(FUZZ_SHARD)); do pkg=$${t%%:*}; fn=$${t##*:}; echo "== $$fn"; \
 	  go test -run '^$$' -fuzz "^$$fn$$" -fuzztime $(FUZZTIME) $$pkg || exit 1; done
 
 # Hot-path budgets (TestHotPath* of each package) against the test database
