@@ -124,7 +124,10 @@ func TestRequestValidationAgentService(t *testing.T) {
 
 	valid(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec", Traceparent: strings.Repeat("0", 55)}, "a traceparent of 55 bytes")
 	invalid(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec", Traceparent: strings.Repeat("0", 56)}, "a traceparent of 56 bytes")
-	invalid(&werbotv1.RecordToolCallRequest{Tool: "SSH"}, "an upper-case tool")
+	valid(&werbotv1.RecordToolCallRequest{Tool: "my-jira__get.Issue"}, "a proxy tool name")
+	valid(&werbotv1.RecordToolCallRequest{Tool: strings.Repeat("t", 128)}, "a tool of 128")
+	invalid(&werbotv1.RecordToolCallRequest{Tool: strings.Repeat("t", 129)}, "a tool of 129")
+	invalid(&werbotv1.RecordToolCallRequest{Tool: "ssh exec"}, "a tool with a space")
 	valid(&werbotv1.FinishToolCallRequest{Id: id, Status: "pending_approval"}, "pending_approval")
 	invalid(&werbotv1.FinishToolCallRequest{Id: id, Status: "running"}, "status running")
 }
