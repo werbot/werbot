@@ -28,7 +28,7 @@ func (g *Gateways) hostKeyLine(ciphertext []byte, keyID string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(gossh.MarshalAuthorizedKey(signer.PublicKey()))), nil
+	return authorizedLine(signer.PublicKey()), nil
 }
 
 // PoolEndpoints returns every pool of the organization by id, without

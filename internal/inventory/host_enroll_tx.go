@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"strings"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,9 +19,10 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
-// enroll is the locking transaction of Enroll. Lock order: token row, then
-// the organization's host lock, then the host row. No CA or other pool use
-// happens here (Ruling T5-b).
+// enroll is the locking transaction of Enroll. Lock order: token row, the
+// organization's host lock, its org_ca rows, then the host row. No CA or
+// other pool use happens here (Ruling T5-b); the CA state the certificate
+// was signed in is checked against the locked rows (Ruling T4-a).
 func (h *Hosts) enroll(ctx context.Context, st Store, tx pgx.Tx, e *enrollment) error {
 	tok, err := st.LockHostJoinToken(ctx, hostTokenHash(e.in.Token))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -32,6 +33,9 @@ func (h *Hosts) enroll(ctx context.Context, st Store, tx pgx.Tx, e *enrollment) 
 	}
 	e.tok = tok
 	if err := st.LockOrgHosts(ctx, tok.OrgID); err != nil {
+		return err
+	}
+	if err := checkCAs(ctx, st, tok.OrgID, e.cert, e.out.TargetCAKeys, e.out.HostCAKeys); err != nil {
 		return err
 	}
 	if err := relockHost(ctx, st, e); err != nil {
@@ -46,13 +50,17 @@ func (h *Hosts) enroll(ctx context.Context, st Store, tx pgx.Tx, e *enrollment) 
 	if err := h.register(ctx, st, tx, e); err != nil {
 		return err
 	}
-	client := ""
-	if e.in.IP.IsValid() {
-		client = e.in.IP.String()
-	}
 	return actor{kind: "system", ip: e.in.IP}.audit(ctx, tx, e.tok.OrgID, "host.enroll", "ssh_host", e.out.HostID, map[string]any{
 		"host_id": e.out.HostID.String(), "token_id": e.tok.ID.String(), "fingerprint": e.fingerprint,
-		"hostname": e.in.Hostname, "client_ip": client, "new": e.isNew})
+		"hostname": e.in.Hostname, "client_ip": clientIPText(e.in.IP), "new": e.isNew})
+}
+
+// clientIPText is ip as text, or "" when unknown.
+func clientIPText(ip netip.Addr) string {
+	if !ip.IsValid() {
+		return ""
+	}
+	return ip.String()
 }
 
 // relockHost locks the host of the key and refuses the enrollment when the
@@ -100,7 +108,7 @@ func (h *Hosts) saveHost(ctx context.Context, st Store, e *enrollment) error {
 			Principals: in.Principals, CertExpiresAt: certExpiry(c), CaGeneration: int32(e.gen)}) //nolint:gosec // small generation
 	}
 	id, err := st.InsertSSHHost(ctx, dbq.InsertSSHHostParams{OrgID: org, Hostname: in.Hostname, Principals: in.Principals,
-		HostKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(in.HostKey))), HostKeyFingerprint: e.fingerprint,
+		HostKey: authorizedLine(in.HostKey), HostKeyFingerprint: e.fingerprint,
 		CertSerial: int64(e.serial), CertExpiresAt: certExpiry(c), CaGeneration: int32(e.gen), JoinTokenID: &e.tok.ID}) //nolint:gosec // 63-bit serial, small generation
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errConcurrentEnroll

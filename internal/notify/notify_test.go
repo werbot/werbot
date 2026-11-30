@@ -122,6 +122,18 @@ func TestRenderAgentAlert(t *testing.T) {
 	assert.NotContains(t, subj, "\n")
 }
 
+func TestRenderHostCertExpiring(t *testing.T) {
+	subj, html, err := Render("host_cert_expiring", map[string]string{"url": "https://w.example/hosts",
+		"hosts": "web-1, <db>", "expires_at": "2026-12-07T10:00:00Z"})
+	require.NoError(t, err)
+	assert.Equal(t, "Werbot: SSH host certificates expire soon", subj)
+	for _, b := range []string{`href="https://w.example/hosts"`, "web-1, &lt;db&gt;", "2026-12-07T10:00:00Z", "werbot host renew"} {
+		assert.Contains(t, html, b)
+	}
+	_, _, err = Render("host_cert_expiring", map[string]string{"url": "u", "hosts": "h"})
+	assert.Error(t, err, "every field is required")
+}
+
 func TestRenderUnknownTemplate(t *testing.T) {
 	_, _, err := Render("nope", nil)
 	assert.ErrorContains(t, err, "unknown template")

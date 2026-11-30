@@ -8,3 +8,9 @@ func SetHostSerials(h *Hosts, serials ...uint64) {
 		return s
 	}
 }
+
+// HostExpirySchedule and HostExpiryJobOpts are those of the host_cert.expiry job.
+var (
+	HostExpirySchedule = hostExpirySchedule
+	HostExpiryJobOpts  = hostExpiryJobOpts
+)

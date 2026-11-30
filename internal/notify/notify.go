@@ -21,9 +21,10 @@ type Mailer interface {
 }
 
 // SendEmailArgs is the send_email job. Template is "invite", "password_reset",
-// "account_deletion", "access_request", "access_decision", "break_glass" or
-// "agent_alert"; SealedData is the secretbox-sealed JSON of the template data,
-// so links with one-time tokens never sit in river_job in clear.
+// "account_deletion", "access_request", "access_decision", "break_glass",
+// "agent_alert" or "host_cert_expiring"; SealedData is the secretbox-sealed
+// JSON of the template data, so links with one-time tokens never sit in
+// river_job in clear.
 type SendEmailArgs struct {
 	To         string `json:"to"`
 	Template   string `json:"template"`
@@ -54,6 +55,7 @@ var subjects = map[string]func(d map[string]string) string{
 	"agent_alert": func(d map[string]string) string {
 		return "Werbot: agent " + d["agent"] + " attempted " + d["classes"] + " on " + d["resource"]
 	},
+	"host_cert_expiring": func(map[string]string) string { return "Werbot: SSH host certificates expire soon" },
 }
 
 var templates = func() map[string]*template.Template {

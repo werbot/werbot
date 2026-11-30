@@ -84,4 +84,18 @@ type Store interface {
 	InsertSSHHost(ctx context.Context, arg dbq.InsertSSHHostParams) (uuid.UUID, error)
 	UpdateEnrolledSSHHost(ctx context.Context, arg dbq.UpdateEnrolledSSHHostParams) error
 	SetSSHHostResource(ctx context.Context, arg dbq.SetSSHHostResourceParams) error
+
+	GetSSHHostForRenew(ctx context.Context, id uuid.UUID) (dbq.GetSSHHostForRenewRow, error)
+	LockSSHHostForRenew(ctx context.Context, arg dbq.LockSSHHostForRenewParams) (dbq.LockSSHHostForRenewRow, error)
+	DeleteExpiredRenewNonces(ctx context.Context, hostID uuid.UUID) error
+	InsertRenewNonce(ctx context.Context, arg dbq.InsertRenewNonceParams) error
+	ConsumeRenewNonce(ctx context.Context, arg dbq.ConsumeRenewNonceParams) (int64, error)
+	RenewSSHHost(ctx context.Context, arg dbq.RenewSSHHostParams) error
+	RevokeSSHHost(ctx context.Context, arg dbq.RevokeSSHHostParams) (dbq.RevokeSSHHostRow, error)
+	ListSSHHosts(ctx context.Context, orgID uuid.UUID) ([]dbq.ListSSHHostsRow, error)
+	RevokedSSHHostSerials(ctx context.Context, orgID uuid.UUID) ([]int64, error)
+	LockExpiringSSHHosts(ctx context.Context, windowSeconds float64) ([]dbq.LockExpiringSSHHostsRow, error)
+	OrgManagerEmails(ctx context.Context, orgID uuid.UUID) ([]string, error)
+	MarkSSHHostsNoticed(ctx context.Context, ids []uuid.UUID) error
+	LockOrgCAs(ctx context.Context, orgID uuid.UUID) ([]dbq.LockOrgCAsRow, error)
 }
