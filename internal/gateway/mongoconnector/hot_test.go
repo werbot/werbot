@@ -2,13 +2,16 @@ package mongoconnector
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"google.golang.org/protobuf/proto"
 
 	mongodbv1 "github.com/werbot/werbot/gen/werbot/connector/mongodb/v1"
 	"github.com/werbot/werbot/internal/gateway"
@@ -21,19 +24,22 @@ const (
 	budgetP50     = 100 * time.Microsecond // repeat, repeat-agent: added p50
 	budgetP99     = 500 * time.Microsecond // repeat, repeat-agent: added p99
 	budgetNewP99  = 2 * time.Millisecond   // new command: added p99
-	budgetStream  = 0.9                    // stream: gateway throughput ≥ 0.9 × direct
+	budgetStream  = 0.9                    // stream: gateway throughput ≥ 0.9 × a minimal relay in the same run (hotpath.Relay)
 	budgetConnect = 30 * time.Millisecond  // connect: added p99
 
 	hotWarmup   = 200
 	hotSamples  = 5000
 	hotConnects = 200
-	// An attempt compares the median of 5 interleaved stream reads each way.
+	// An attempt compares the median of 5 interleaved stream reads each way
+	// (direct, reference relay, gateway).
 	hotStreamSamples = 5
 )
 
 // TestHotPathMongo measures, against the fake database on loopback (Ruling
 // G19), what the gateway adds to a direct session; the stream scenario
-// runs against the stand's MongoDB (Ruling CB1, make e2e-databases). Each
+// runs against the stand's MongoDB (Ruling CB1, make e2e-databases) and
+// compares the gateway with a minimal relay to it (hotpath.Relay, owner
+// decision O7), logging direct too. Each
 // scenario interleaves direct and gateway operations and passes when one of
 // hotpath.Attempts attempts meets its budget. It runs only with
 // HOT_BUDGET=1 (make bench-hot) and alone: other tests would share its CPU.
@@ -52,6 +58,7 @@ func TestHotPathMongo(t *testing.T) {
 		}
 		hotpath.Stand(t, "WERBOT_TEST_MONGO")
 		cfg, gw := standConfig(t), standGW(t, standPassword, gateway.SessionHooks{}).addr
+		ref := relayConfig(t, cfg)
 		w := standWire(t, cfg)
 		doc := bson.D{{Key: "_id", Value: 1}, {Key: "v", Value: strings.Repeat("x", streamBytes-64<<10)}} // one batch under 16 MiB
 		if w.do(mustMarshal(bson.D{{Key: "insert", Value: "stream"}, {Key: "documents", Value: bson.A{doc}}, {Key: "$db", Value: standDB}})) != nil {
@@ -59,8 +66,7 @@ func TestHotPathMongo(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = w.do(mustMarshal(bson.D{{Key: "dropDatabase", Value: 1}, {Key: "$db", Value: standDB}})) })
 		hotpath.BestOf(t, func() (bool, string) { // new connections each attempt
-			direct, via := standWire(t, cfg), dialWire(t, gw)
-			return streamAttempt(t, opPair{func() error { return direct.do(standFind) }, func() error { return via.do(standFind) }})
+			return hotpath.Stream(t, streamBytes, hotStreamSamples, budgetStream, standWire(t, cfg).find, standWire(t, ref).find, dialWire(t, gw).find)
 		})
 	})
 	t.Run("connect", func(t *testing.T) {
@@ -98,28 +104,25 @@ func latencyBudget(t *testing.T, o opPair, p50Budget, p99Budget time.Duration) {
 	})
 }
 
-// streamAttempt reads hotStreamSamples batches each way, interleaved, after
-// one warm-up each, and compares the median durations.
-func streamAttempt(t *testing.T, o opPair) (bool, string) {
-	timed(t, o[0])
-	timed(t, o[1])
-	var d, v []time.Duration
-	for range hotStreamSamples {
-		d = append(d, timed(t, o[0]))
-		v = append(v, timed(t, o[1]))
-	}
-	md, mv := hotpath.Pct(d, 50), hotpath.Pct(v, 50)
-	ratio := md.Seconds() / mv.Seconds()
-	mb := float64(streamBytes) / 1e6
-	return ratio >= budgetStream, fmt.Sprintf("ratio %.3f (budget %.2f; direct %.0f MB/s, gateway %.0f MB/s)",
-		ratio, budgetStream, mb/md.Seconds(), mb/mv.Seconds())
-}
-
 // standDB is the database of the stream scenario on the stand.
 const standDB = "werbot_hot"
 
 // standFind reads the stream document of standDB in one batch.
 var standFind = mustMarshal(bson.D{{Key: "find", Value: "stream"}, {Key: "singleBatch", Value: true}, {Key: "$db", Value: standDB}})
+
+// find reads the stream document of standDB on w.
+func (w *wire) find() error { return w.do(standFind) }
+
+// relayConfig is cfg with a reference relay (hotpath.Relay) to its database
+// as the address.
+func relayConfig(t *testing.T, cfg *mongodbv1.Config) *mongodbv1.Config {
+	t.Helper()
+	host, port, _ := net.SplitHostPort(hotpath.Relay(t, net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port)))))
+	p, _ := strconv.Atoi(port)
+	r := proto.CloneOf(cfg)
+	r.Host, r.Port = host, uint32(p) //nolint:gosec // a listener port
+	return r
+}
 
 // standWire is a connection to the stand of cfg logged in as app.
 func standWire(t *testing.T, cfg *mongodbv1.Config) *wire {

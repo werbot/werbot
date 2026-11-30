@@ -17,20 +17,23 @@ const (
 	budgetP50     = 100 * time.Microsecond // repeat, repeat-agent: added p50
 	budgetP99     = 500 * time.Microsecond // repeat, repeat-agent, pipelined per command: added p99
 	budgetNewP99  = 2 * time.Millisecond   // new text: added p99
-	budgetStream  = 0.9                    // stream: gateway throughput ≥ 0.9 × direct
+	budgetStream  = 0.9                    // stream: gateway throughput ≥ 0.9 × a minimal relay in the same run (hotpath.Relay)
 	budgetConnect = 30 * time.Millisecond  // connect: added p99
 
 	hotWarmup   = 200
 	hotSamples  = 5000
 	hotBatches  = 500
 	hotConnects = 200
-	// An attempt compares the median of 5 interleaved stream reads each way.
+	// An attempt compares the median of 5 interleaved stream reads each way
+	// (direct, reference relay, gateway).
 	hotStreamSamples = 5
 )
 
 // TestHotPathRedis measures, against the fake database on loopback (Ruling
 // G19), what the gateway adds to a direct session; the stream scenario
-// runs against the stand's Redis (Ruling CB1, make e2e-databases). Each
+// runs against the stand's Redis (Ruling CB1, make e2e-databases) and
+// compares the gateway with a minimal relay to it (hotpath.Relay, owner
+// decision O7), logging direct too. Each
 // scenario interleaves direct and gateway operations and passes when one of
 // hotpath.Attempts attempts meets its budget. It runs only with
 // HOT_BUDGET=1 (make bench-hot) and alone: other tests would share its CPU.
@@ -59,12 +62,16 @@ func TestHotPathRedis(t *testing.T) {
 		}
 		addr := hotpath.Stand(t, "WERBOT_TEST_REDIS")
 		gw := startGW(t, addr, gwOpts{secret: standPassword}).addr
+		ref := hotpath.Relay(t, addr)
 		c := standPair(t, addr, gw)
 		if c[0].do([]byte(enc("SET", "stream", strings.Repeat("s", streamBytes))), 1) != nil {
 			t.Fatal("SET stream failed")
 		}
 		t.Cleanup(func() { _ = c[0].do([]byte(enc("DEL", "stream")), 1) })
-		hotpath.BestOf(t, func() (bool, string) { return streamAttempt(t, cmdOps(standPair(t, addr, gw), 1, stream)) })
+		hotpath.BestOf(t, func() (bool, string) {
+			c := standPair(t, addr, gw)
+			return hotpath.Stream(t, streamBytes, hotStreamSamples, budgetStream, get(c[0]), get(standConn(t, ref)), get(c[1]))
+		})
 	})
 	t.Run("connect", func(t *testing.T) {
 		gw := startGW(t, f.addr, gwOpts{}).addr
@@ -102,19 +109,5 @@ func latencyBudget(t *testing.T, o opPair, samples, n int, p50Budget, p99Budget 
 	})
 }
 
-// streamAttempt reads the stream value hotStreamSamples times each way,
-// interleaved, after one warm-up each, and compares the median durations.
-func streamAttempt(t *testing.T, o opPair) (bool, string) {
-	timed(t, o[0])
-	timed(t, o[1])
-	var d, v []time.Duration
-	for range hotStreamSamples {
-		d = append(d, timed(t, o[0]))
-		v = append(v, timed(t, o[1]))
-	}
-	md, mv := hotpath.Pct(d, 50), hotpath.Pct(v, 50)
-	ratio := md.Seconds() / mv.Seconds()
-	mb := float64(streamBytes) / 1e6
-	return ratio >= budgetStream, fmt.Sprintf("ratio %.3f (budget %.2f; direct %.0f MB/s, gateway %.0f MB/s)",
-		ratio, budgetStream, mb/md.Seconds(), mb/mv.Seconds())
-}
+// get reads the stream value on c.
+func get(c *benchConn) func() error { return func() error { return c.do(streamCmd, 1) } }

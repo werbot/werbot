@@ -103,11 +103,17 @@ func benchPair(tb testing.TB, f *fakeDB, gw, user string) [2]*benchConn {
 // standPair is a connection to the stand's database at addr as app and one
 // through the gateway at gw, in that order.
 func standPair(tb testing.TB, addr, gw string) [2]*benchConn {
+	return [2]*benchConn{standConn(tb, addr), dialBench(tb, gw, "")}
+}
+
+// standConn is a connection to the stand's database at addr (or a relay to
+// it) logged in as app.
+func standConn(tb testing.TB, addr string) *benchConn {
 	c := dialBench(tb, addr, "")
 	if err := c.do([]byte(enc("AUTH", "app", standPassword)), 1); err != nil {
 		tb.Fatal("login failed")
 	}
-	return [2]*benchConn{c, dialBench(tb, gw, "")}
+	return c
 }
 
 // opPair is one operation on the direct connection [0] and the same
