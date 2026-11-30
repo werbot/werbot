@@ -52,8 +52,9 @@ func (h host) Subscribe(channel string, fn func(context.Context, string)) {
 // serveOpts are what Run hands serve besides the config: the tunnel CA, the
 // recording signer and the OAuth signing key from bootstrap, the secret box it
 // was opened with and, for --with-gateway, the environment of the embedded
-// gateway. CIMDClient fetches client ID metadata documents (nil:
-// safehttp.NewClient(oauth.CIMDFetchTimeout); tests trust a local server).
+// gateway. CIMDClient fetches client ID metadata documents and makes the
+// upstream OAuth calls of mcp resources (nil: safehttp clients; tests trust
+// local servers).
 type serveOpts struct {
 	CA          *tlsca.CA
 	Signer      *session.Signer
@@ -115,7 +116,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	if err != nil {
 		return err
 	}
-	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, opts), key: o.OAuthKey, issuer: cfg.PublicURL}
+	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), key: o.OAuthKey, issuer: cfg.PublicURL}
 	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
 	defer func() { _ = mcp.Close() }()
 	mux.Handle("/.well-known/oauth-protected-resource", resourceMeta)

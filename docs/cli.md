@@ -136,7 +136,7 @@ werbot agents profile list [<agent>]
 werbot agents profile revoke <id>
 ```
 
-- `werbot mcp` starts a run of the agent on the first tool call and ends it when stdin closes. `--agent` defaults to the MCP client name. It exits `0` at the end of stdin and `1` when no profile can be loaded; a refused token exchange is a tool error, not an exit.
+- `werbot mcp` starts a run of the agent on the first `tools/list` or tool call and ends it when stdin closes. `--agent` defaults to the MCP client name. It exits `0` at the end of stdin and `1` when no profile can be loaded; a refused token exchange is a tool error, not an exit.
 - `werbot agent run` exits with the exit code of `<cmd>`, and `1` with the message when the run cannot start. `--agent` defaults to the command name; `--resource` (repeatable) limits the setup to those resources and opens local ports for `tcp` and `udp` ones.
 - `werbot agents profile create` writes an agent profile into `--dir` (missing or empty, `0700`): another OS user or a container runs `WERBOT_HOME=<dir> werbot mcp`. It creates the agent if you have none of that name. `--ttl` is `1h` to `90d` (default: the organization's `cli_session_max`); `--label` defaults to the host name. `list` prints `ID AGENT LABEL CREATED LAST USED EXPIRES`; `revoke` takes an id from it.
 

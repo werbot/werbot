@@ -64,7 +64,7 @@ unless { resource has agent_readonly && resource.agent_readonly };
 
 @id("agent:baseline:mcp_connect")
 permit (principal is Werbot::Agent, action in [Werbot::Action::"mcp.connect"], resource)
-when { context.kind == "stream" };
+when { context.kind == "stream" || context.kind == "" };
 
 @id("agent:baseline:mcp_read")
 permit (principal is Werbot::Agent, action in [Werbot::Action::"mcp.call"], resource)

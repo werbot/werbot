@@ -193,6 +193,8 @@ AI agents ([agents.md](agents.md)) go through the same rules, in two passes: the
 | `agent:baseline:db_connect` | Agents open a database only when its agent credential is verified. |
 | `agent:baseline:db_read` | Agents run queries of exactly the `read` class. |
 | `agent:baseline:db_readonly` | Without a verified agent credential agents are denied the database, even under a custom `permit`. |
+| `agent:baseline:mcp_connect` | Agents open `mcp` sessions ([mcp-proxy.md](mcp-proxy.md#agents)). |
+| `agent:baseline:mcp_read` | Agents call tools of exactly the `read` class. |
 
 A command rule that names agents with `approval` appears as `command:<id>:agent`.
 
@@ -203,9 +205,9 @@ Owners and admins can write their own [Cedar](https://www.cedarpolicy.com) polic
 What a policy can use:
 
 - `principal`: `Werbot::User`, a member of `Werbot::Team` entities, or `Werbot::Agent` with `sponsor` (its `Werbot::User`) and `status` ([agents.md](agents.md#custom-cedar-for-agents)).
-- `action`: `Werbot::Action::"<type>.connect"`, `Werbot::Action::"<type>.exec"` and `Werbot::Action::"<type>.shell"` (for `ssh`: `ssh.connect`, `ssh.exec`, `ssh.shell`).
+- `action`: `Werbot::Action::"<type>.connect"`, `Werbot::Action::"<type>.exec"` and `Werbot::Action::"<type>.shell"` (for `ssh`: `ssh.connect`, `ssh.exec`, `ssh.shell`); a tool call of an `mcp` resource is `mcp.call` ([mcp-proxy.md](mcp-proxy.md#policies)).
 - `resource`: `Werbot::Resource` with `name`, `type` and its labels as tags (`resource.hasTag("env") && resource.getTag("env") == "prod"`).
-- `context`: `ip`, `country`, `weekday`, `hour` (UTC), `now`, `ip_blocked`, `port`, `cli_session_id`, for commands `command` (the command text), `classes` (a set of strings), `paths` (the normalized paths, a set of strings), `path_hits` and `path_outside` (ids of the folder rules a path hit or fell outside), and `approval_granted`; for a shell `console` (true while the console checks the line); `kind` (`exec`, `terminal`, `stream`, `datagram`) and `run_id` (the agent run, empty for people).
+- `context`: `ip`, `country`, `weekday`, `hour` (UTC), `now`, `ip_blocked`, `port`, `cli_session_id`, for commands `command` (the command text), `classes` (a set of strings), `paths` (the normalized paths, a set of strings), `path_hits` and `path_outside` (ids of the folder rules a path hit or fell outside), and `approval_granted`; for a tool call `tool` (its name) and `args` (its arguments, read only under `has`: [mcp-proxy.md](mcp-proxy.md#arguments)); for a shell `console` (true while the console checks the line); `kind` (`exec`, `terminal`, `stream`, `datagram`) and `run_id` (the agent run, empty for people).
 
 Annotations:
 

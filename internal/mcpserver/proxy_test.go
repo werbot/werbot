@@ -160,6 +160,23 @@ func TestProxyCallCanceledKeepsSession(t *testing.T) {
 	assert.Equal(t, []mcp.Content{&mcp.TextContent{Text: "echo: after"}}, res.Content)
 }
 
+// A session the gateway refuses to open is a tool error with its refusal
+// text, not a JSON-RPC error; it finishes denied when the policy refused it
+// (as db_query), else error.
+func TestProxyCallRefusedSession(t *testing.T) {
+	for text, status := range map[Refusal]string{"Access denied": "denied", "mcp upstream not connected": "error"} {
+		a := &fakeAPI{}
+		a.proxyTools = jiraTools("echo")
+		b := refusingBackend{newFakeBackend(a, nil), text}
+		w := NewWarmPool(b.Dial, WarmIdle)
+		t.Cleanup(func() { _ = w.Close() })
+		cs := connectServer(t, b, ServerOptions{Warm: w, BeforeCall: withRun(uuid.New())})
+		res := callTool(t, cs, "jira__echo", map[string]any{"text": "hi"})
+		assert.Equal(t, string(text), errText(t, res))
+		assert.Equal(t, status, finishes(a)[0].status, text)
+	}
+}
+
 // A proxy call runs BeforeCall first: its refusal is the tool error and
 // nothing is listed, recorded or dialed; a list without a run shows the
 // server's tools alone.

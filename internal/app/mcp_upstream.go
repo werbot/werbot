@@ -23,10 +23,11 @@ import (
 // WERBOT_WEB_URL/api/mcp-upstream/callback (cookie session, as every route
 // of mux runs inside identity.Middleware), MCPUpstreamService and
 // MCPToolService (tool pins). It returns the upstream OAuth client, which
-// also issues the access tokens of mcp sessions (mcpCreds).
-func mountMCPProxy(mux *http.ServeMux, cfg config.Config, s *services, opts ...connect.HandlerOption) *credential.Upstream {
+// also issues the access tokens of mcp sessions (mcpCreds). hc makes its
+// HTTP calls (nil: safehttp).
+func mountMCPProxy(mux *http.ServeMux, cfg config.Config, s *services, hc *http.Client, opts ...connect.HandlerOption) *credential.Upstream {
 	u := credential.NewUpstream(s.Credential, mcpUpstreams{s.Inventory}, s.Policy,
-		credential.UpstreamConfig{PublicURL: cfg.PublicURL, WebURL: cfg.WebURL})
+		credential.UpstreamConfig{PublicURL: cfg.PublicURL, WebURL: cfg.WebURL, HTTPClient: hc})
 	mux.Handle("GET /oauth/mcp-client", u.ClientMetadataHandler())
 	mux.Handle("GET /api/mcp-upstream/callback", u.CallbackHandler())
 	mux.Handle(werbotv1connect.NewMCPUpstreamServiceHandler(credential.NewMCPUpstreamHandler(u), opts...))

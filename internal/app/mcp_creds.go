@@ -24,9 +24,10 @@ import (
 // assertionTTL is the lifetime of an X-Werbot-Assertion.
 const assertionTTL = 900 * time.Second
 
-// The refusals werbot connect shows: the member has no upstream token, the
-// session's credential has no newer version, this server issues no member
-// credentials (mcpCreds not set).
+// Refusals of the mcp credential RPCs: the member has no upstream token (the
+// gateway refuses the session with this text, which werbot connect and an
+// agent's tool error show), the session's credential has no newer version,
+// this server issues no member credentials (mcpCreds not set).
 var (
 	errUpstreamNotConnected = connect.NewError(connect.CodeFailedPrecondition, errors.New("mcp upstream not connected"))
 	errNotRefreshable       = connect.NewError(connect.CodeFailedPrecondition, errors.New("credential cannot be refreshed"))

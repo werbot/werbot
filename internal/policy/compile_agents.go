@@ -33,8 +33,9 @@ func agentEntities(entities cedar.EntityMap, agents []SnapshotAgent) {
 // db_query makes to learn the port:
 // agentReadonly guards the attribute with has, so a resource entity without
 // it never turns the forbid into an evaluation error that cedar skips. A type
-// with a call action (mcp) opens its stream to agents and its tool calls of
-// exactly the read class (mcp_connect, mcp_read). Every
+// with a call action (mcp) opens its stream (and the resource info check the
+// proxy tools make) to agents and its tool calls of exactly the read class
+// (mcp_connect, mcp_read). Every
 // policy but blocked_runs is written even without agents, since an agent may
 // act before the snapshot lists it.
 func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uuid.UUID) {
@@ -64,7 +65,7 @@ func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uui
 	baseline(b, "db_read", "permit", agentActions(query), `when { ["read"].containsAll(context.classes) }`, len(query) > 0)
 	baseline(b, "db_readonly", "forbid", agentActions(slices.Concat(db, query)), "unless { "+agentReadonly+" }", len(db)+len(query) > 0)
 	mcp, call := callConnects(types), callActions(types)
-	baseline(b, "mcp_connect", "permit", agentActions(mcp), `when { context.kind == "stream" }`, len(mcp) > 0)
+	baseline(b, "mcp_connect", "permit", agentActions(mcp), `when { context.kind == "stream" || context.kind == "" }`, len(mcp) > 0)
 	baseline(b, "mcp_read", "permit", agentActions(call), `when { ["read"].containsAll(context.classes) }`, len(call) > 0)
 	baseline(b, "frozen", "forbid", anyAgent, `when { principal.status == "frozen" }`, true)
 	baseline(b, "blocked_runs", "forbid", "principal, action, resource",

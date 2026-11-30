@@ -81,6 +81,7 @@ type Connector interface {
 | `redis` | L3 | `stream` | query log (`querylog`) | Direct Redis client connection (RESP2 and RESP3) through `werbot connect`; one server, no Cluster or Sentinel. See [redis.md](redis.md). |
 | `mongodb` | L3 | `stream` | query log (`querylog`) | Direct MongoDB driver or `mongosh` connection through `werbot connect`; the gateway logs in and shows a standalone server. See [mongodb.md](mongodb.md). |
 | `elasticsearch` | L3 | `stream` | query log (`querylog`) | HTTP requests to Elasticsearch through a local port of `werbot connect`; the gateway adds the credential. See [elasticsearch.md](elasticsearch.md). |
+| `mcp` | L3 | `stream` | query log (`querylog`) | An MCP server over Streamable HTTP through a local port of `werbot connect` or the agent's `<resource>__<tool>` tools; the gateway adds the credential, decides each tool call (`mcp.call`) and pins the tools. See [mcp-proxy.md](mcp-proxy.md). |
 | `udp` | L1 | `datagram` | none | Request-response protocols only: DNS, SNMP, syslog, NTP, RADIUS. RTP and VoIP do not fit: UDP rides over TCP. `flow_idle` (default `2m`), up to 32 flows per session, 8192 bytes per datagram. |
 
 `Endpoint` sets the host and ports a `stream` or `datagram` session may reach (and the TCP health check); `Recorded` sets the kinds whose payload is recorded as asciicast. The health check is a TCP connect from two instances of the pool; `udp` has none.

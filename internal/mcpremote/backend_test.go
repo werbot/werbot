@@ -18,6 +18,7 @@ import (
 
 	"github.com/werbot/werbot/internal/mcpserver"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/relay"
 )
 
 const wait = 5 * time.Second
@@ -183,5 +184,19 @@ func TestToolCancelOnDisconnect(t *testing.T) {
 			}
 			require.Eventually(t, func() bool { return len(p.closeReasons()) == 1 }, wait, 10*time.Millisecond, "the exec stream is closed")
 		})
+	}
+}
+
+// A stream the gateway ends "denied" or "not_connected" reads as its
+// refusal text; another end stays the close error.
+func TestRemoteBackendRefusals(t *testing.T) {
+	for reason, want := range map[string]error{"denied": mcpserver.Refusal("Access denied"),
+		"not_connected": mcpserver.Refusal("mcp upstream not connected"), "error": relay.CloseError{Reason: "error"}} {
+		d := newFakeDialer(nil)
+		d.refuse = reason
+		c, err := remoteBackend{d: d}.Dial(agentCtx(), "jira")
+		require.NoError(t, err)
+		_, err = c.Read(make([]byte, 1))
+		assert.Equal(t, want, err, reason)
 	}
 }

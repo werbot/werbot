@@ -10,7 +10,7 @@ werbot connect --gateway gw.example.com --login alice pg
 psql -h 127.0.0.1 -p 5432
 ```
 
-It opens a local port per resource on `127.0.0.1` and prints `<resource> → 127.0.0.1:<port> (tcp|udp)`.
+It opens a local port per resource on `127.0.0.1` and prints `<resource> → 127.0.0.1:<port> (tcp|udp)`; for an `mcp` resource also `MCP: http://127.0.0.1:<port>/mcp`, the URL for the MCP client ([mcp-proxy.md](mcp-proxy.md#people)).
 
 Variables and flags `WERBOT_CONNECT_GATEWAY` (`--gateway`, required, `host[:port]`, port defaults to `2222`, or a `ws://`/`wss://` URL: see [WebSocket](#websocket)) and `WERBOT_CONNECT_LOGIN` (`--login`, required): see [configuration.md](configuration.md#client-werbot-connect-werbot-login).
 

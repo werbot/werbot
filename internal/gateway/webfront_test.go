@@ -216,7 +216,7 @@ func TestStreamCloseReason(t *testing.T) {
 		{ErrUnsupportedKind, "denied"}, {ErrApprovalDenied, "denied"}, {ErrApprovalTimeout, "denied"}, {ErrShellDenied, "denied"},
 		{&CommandDeniedError{Err: ErrApprovalDenied}, "denied"}, {controlErr(io.EOF), "denied"},
 		{ErrBusy, "limit"}, {ErrSpoolMax, "limit"},
-		{ErrNotReady, "error"}, {ErrLoginFailed, "error"},
+		{ErrNotReady, "error"}, {ErrLoginFailed, "error"}, {ErrUpstreamNotConnected, "not_connected"},
 	} {
 		assert.Equal(t, tc.want, streamCloseReason(tc.err), "%v", tc.err)
 	}

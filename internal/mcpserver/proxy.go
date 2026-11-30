@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -161,7 +162,7 @@ func (s *server) callUpstream(ctx context.Context, t proxyTarget, args json.RawM
 	}
 	cs, release, err := s.warm.Session(ctx, run, t.resource, s.openProxy(t.resource))
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, openError(err)
 	}
 	p := &mcp.CallToolParams{Name: t.tool}
 	if len(args) > 0 {
@@ -175,6 +176,17 @@ func (s *server) callUpstream(ctx context.Context, t proxyTarget, args json.RawM
 	return res, inTool, err
 }
 
+// openError is the cause of a tool error for a session that did not open:
+// the gateway's refusal text, else the error without its chain, so a
+// JSON-RPC error of the failed initialize never passes as the upstream's
+// answer to the call.
+func openError(err error) error {
+	if r, ok := errors.AsType[Refusal](err); ok {
+		return r
+	}
+	return fmt.Errorf("werbot: upstream session: %v", err) //nolint:errorlint // the chain is dropped on purpose
+}
+
 // openProxy opens an MCP client session to resource over one gateway stream
 // at a time (Backend.Dial); the stream closes with the session.
 func (s *server) openProxy(resource string) func(context.Context) (*mcp.ClientSession, error) {
@@ -182,7 +194,7 @@ func (s *server) openProxy(resource string) func(context.Context) (*mcp.ClientSe
 		tr := &http.Transport{MaxConnsPerHost: 1, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return s.b.Dial(ctx, resource)
 		}}
-		cs, err := mcp.NewClient(&mcp.Implementation{Name: "werbot", Version: version.Version}, nil).Connect(ctx,
+		cs, err := mcp.NewClient(&mcp.Implementation{Name: "werbot", Version: version.Version}, nil).Connect(sdkless{ctx},
 			&mcp.StreamableClientTransport{Endpoint: "http://" + resource + "/mcp", HTTPClient: &http.Client{Transport: tr},
 				DisableStandaloneSSE: true, MaxRetries: -1}, nil)
 		if err != nil {
@@ -194,11 +206,30 @@ func (s *server) openProxy(resource string) func(context.Context) (*mcp.ClientSe
 	}
 }
 
-// proxyStatus is the FinishToolCall status of an upstream answer: the
-// gateway's approval and denial texts, any other error, else ok.
+// sdkless hides the go-sdk's own values of a call's ctx from the upstream
+// session it opens: on remote /mcp the request ctx carries the protocol
+// version the agent negotiated, and the go-sdk client would send it as the
+// Mcp-Protocol-Version of its initialize, which a stateful upstream refuses.
+type sdkless struct{ context.Context }
+
+var sdkPkg = reflect.TypeFor[mcp.Implementation]().PkgPath()
+
+func (c sdkless) Value(key any) any {
+	if t := reflect.TypeOf(key); t != nil && t.PkgPath() == sdkPkg {
+		return nil
+	}
+	return c.Context.Value(key)
+}
+
+// proxyStatus is the FinishToolCall status of an upstream answer: a session
+// the gateway refused by policy and its approval and denial texts are
+// denied (as db_query), any other error is error, else ok.
 func proxyStatus(res *mcp.CallToolResult, err error) string {
 	switch {
 	case err != nil:
+		if r, ok := errors.AsType[Refusal](err); ok && gatewayRefusals[string(r)] == "denied" {
+			return "denied"
+		}
 		return "error"
 	case !res.IsError:
 		return "ok"

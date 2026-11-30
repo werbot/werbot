@@ -93,3 +93,13 @@ func (b proxyBackend) Dial(ctx context.Context, resource string) (net.Conn, erro
 	b.mu.Unlock()
 	return b.up.dial(ctx)
 }
+
+// refusingBackend is a fakeBackend whose gateway refuses every stream with text.
+type refusingBackend struct {
+	*fakeBackend
+	text Refusal
+}
+
+func (b refusingBackend) Dial(context.Context, string) (net.Conn, error) {
+	return nil, b.text
+}

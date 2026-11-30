@@ -118,8 +118,10 @@ func TestAgentConnectMCPNotDatabase(t *testing.T) {
 	assert.True(t, d.Allow, "%v", d.Reasons)
 	assert.Contains(t, d.Reasons, "agent:baseline:mcp_connect")
 	assert.NotContains(t, d.Reasons, "agent:baseline:db_readonly")
+	connect.Kind = ""
+	assert.True(t, authorize(t, mcpSnap(nil), connect).Allow, "the resource info check of the proxy tools")
 	connect.Kind = "terminal"
-	assert.False(t, authorize(t, mcpSnap(nil), connect).Allow, "only a stream")
+	assert.False(t, authorize(t, mcpSnap(nil), connect).Allow, "only a stream or the resource info check")
 	for _, line := range strings.Split(baselineText(), "\n") {
 		if strings.Contains(line, "Werbot::Agent, action in [") && strings.Contains(line, `"postgres.connect"`) {
 			assert.NotContains(t, line, `"mcp.connect"`, "db_connect and db_readonly leave mcp out")

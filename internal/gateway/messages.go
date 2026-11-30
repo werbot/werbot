@@ -50,6 +50,8 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 		return fmt.Sprintf("Resource %s does not support %s sessions", resource, kind)
 	case errors.Is(err, ErrShellDenied):
 		return "Interactive shell is not allowed on " + resource
+	case errors.Is(err, ErrUpstreamNotConnected):
+		return ErrUpstreamNotConnected.Error()
 	}
 	return cmp.Or(agentRunText(err), mfaText(err), CommandErrorText(err))
 }

@@ -31,7 +31,7 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
 
 Set the SSH address of the pool (Gateways page, pool details; `localhost:2222` for the quick start above), add a resource and bind it to yourself. Then run `werbot login --server http://localhost:8080` on your computer and continue with [docs/cli.md](docs/cli.md).
 
-AI agents (Claude Code, Codex, Cursor) connect through `werbot mcp`: they run commands and SQL queries (`db_query`, through a verified read-only database credential) as a run of your account, under a read-only baseline, with no SSH key or password of their own ([docs/agents.md](docs/agents.md)). MCP clients can also connect by URL to `<WERBOT_PUBLIC_URL>/mcp` with OAuth, and an agent can ask for one approval of all its steps with `propose_plan` ([docs/mcp-remote.md](docs/mcp-remote.md)).
+AI agents (Claude Code, Codex, Cursor) connect through `werbot mcp`: they run commands and SQL queries (`db_query`, through a verified read-only database credential) as a run of your account, under a read-only baseline, with no SSH key or password of their own ([docs/agents.md](docs/agents.md)). MCP clients can also connect by URL to `<WERBOT_PUBLIC_URL>/mcp` with OAuth, and an agent can ask for one approval of all its steps with `propose_plan` ([docs/mcp-remote.md](docs/mcp-remote.md)). An `mcp` resource puts an MCP server (Jira, GitHub, an internal tool server) behind the gateway: people reach it with `werbot connect`, agents see its approved tools as `<resource>__<tool>`, and every tool call is checked, pinned and logged ([docs/mcp-proxy.md](docs/mcp-proxy.md)).
 
 ## Other ways to install
 
@@ -70,6 +70,7 @@ Releases and images are signed with cosign (keyless) and ship SBOMs. Commands: [
 - [mfa.md](docs/mfa.md): TOTP, passkeys and recovery codes, `require_mfa`, MFA rules for SSH and the web terminal, fresh MFA for admin actions, rate limits.
 - [agents.md](docs/agents.md): AI agents: `werbot mcp` (`ssh_exec`, `db_query`), `werbot agent run`, sponsors, runs, the baseline, limits, the kill switch, agent profiles.
 - [mcp-remote.md](docs/mcp-remote.md): the remote MCP endpoint `<WERBOT_PUBLIC_URL>/mcp`: client setup, consent, CIMD and OAuth standards, limits and responses, `propose_plan`, reverse proxy settings.
+- [mcp-proxy.md](docs/mcp-proxy.md): the `mcp` resource type: upstream credentials (headers, OAuth per member, Werbot assertion), `werbot connect` for people, `<resource>__<tool>` for agents, `mcp.call` policies on tools and arguments, tool pins, the query log.
 - [migrate-from-boundary.md](docs/migrate-from-boundary.md): how HashiCorp Boundary objects map to Werbot, what you move by hand.
 
 The same pages are on the documentation site: https://docs.werbot.com. A demo stack is in [`deploy/demo/`](deploy/demo/). The MCP Registry entry is [`server.json`](server.json).

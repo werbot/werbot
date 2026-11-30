@@ -50,7 +50,8 @@ func toolCallOf(env []string) uuid.UUID {
 }
 
 // startErr maps a StartSession error: the server refusing an agent's run is
-// ErrAgentLimit or ErrAgentRunNotActive; anything else is controlErr.
+// ErrAgentLimit or ErrAgentRunNotActive, an mcp session without the user's
+// upstream token ErrUpstreamNotConnected; anything else is controlErr.
 func startErr(err error) error {
 	if ce, ok := errors.AsType[*connect.Error](err); ok && ce.Code() == connect.CodeFailedPrecondition {
 		switch ce.Message() {
@@ -58,6 +59,8 @@ func startErr(err error) error {
 			return ErrAgentLimit
 		case ErrAgentRunNotActive.Error():
 			return ErrAgentRunNotActive
+		case ErrUpstreamNotConnected.Error():
+			return ErrUpstreamNotConnected
 		}
 	}
 	return controlErr(err)

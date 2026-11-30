@@ -107,6 +107,7 @@ var gatewayRefusals = map[string]string{
 	"Agent run is not active":               "error",
 	"Gateway is not ready, try again later": "error",
 	"Gateway is busy, try again later":      "error",
+	"mcp upstream not connected":            "error",
 }
 
 // connectFailures are the gateway's texts for a connector that could not

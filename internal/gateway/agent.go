@@ -19,6 +19,11 @@ var (
 	ErrAgentRunNotActive = errors.New("agent run is not active")
 )
 
+// ErrUpstreamNotConnected is the server refusing an mcp session whose user
+// (an agent's sponsor) has not connected the upstream account: the user
+// reads its text, and it is no policy denial.
+var ErrUpstreamNotConnected = errors.New("mcp upstream not connected")
+
 // agentRunText is the user text of a refusal of an agent's run; "" for any other error.
 func agentRunText(err error) string {
 	switch {

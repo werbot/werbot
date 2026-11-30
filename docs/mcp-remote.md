@@ -20,7 +20,7 @@ The authorization page shows the client name, the host it returns to and the age
 
 If the request expires or is decided elsewhere at the same moment, consent may leave the agent created without a session. The agent is harmless and appears on **AI agents**.
 
-The first tool call of a client session starts an agent run; later calls use it. A run ends like any other run ([agents.md](agents.md#model)): at `max_duration`, by a person, or by a lock; the next call of the same client session then starts a new run. A run paused after denials stays paused until a person resumes it ([agents.md](agents.md#pause-after-denials)).
+The first `tools/list` or tool call of a client session starts an agent run (or finds the one it started); later calls use it. A run ends like any other run ([agents.md](agents.md#model)): at `max_duration`, by a person, or by a lock; the next call of the same client session then starts a new run. A run paused after denials stays paused until a person resumes it ([agents.md](agents.md#pause-after-denials)).
 
 ### Allowed clients
 

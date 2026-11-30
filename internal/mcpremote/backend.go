@@ -49,13 +49,17 @@ func (b remoteBackend) Dial(ctx context.Context, resource string) (net.Conn, err
 	return refusingConn{c}, nil
 }
 
-// refusingConn reads the "denied" end of a stream as the gateway's refusal.
+// refusingConn reads the "denied" and "not_connected" ends of a stream as
+// the gateway's refusal texts.
 type refusingConn struct{ net.Conn }
+
+// refusals are the texts of the stream ends refusingConn reads as refusals.
+var refusals = map[string]mcpserver.Refusal{relay.ReasonDenied: "Access denied", relay.ReasonNotConnected: "mcp upstream not connected"}
 
 func (c refusingConn) Read(b []byte) (int, error) {
 	n, err := c.Conn.Read(b)
-	if ce, ok := errors.AsType[relay.CloseError](err); ok && ce.Reason == relay.ReasonDenied {
-		return n, mcpserver.Refusal("Access denied")
+	if ce, ok := errors.AsType[relay.CloseError](err); ok && refusals[ce.Reason] != "" {
+		return n, refusals[ce.Reason]
 	}
 	return n, err
 }

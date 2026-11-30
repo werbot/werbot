@@ -15,7 +15,7 @@ export default defineConfig({
           label: 'Access',
           items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'mfa' }, { slug: 'sso' }, { slug: 'cli' }],
         },
-        { label: 'Agents', items: [{ slug: 'agents' }, { slug: 'mcp-remote' }] },
+        { label: 'Agents', items: [{ slug: 'agents' }, { slug: 'mcp-remote' }, { slug: 'mcp-proxy' }] },
         {
           label: 'Sessions',
           items: [{ slug: 'web-terminal' }, { slug: 'connect' }, { slug: 'databases' }, { slug: 'redis' }, { slug: 'mongodb' }, { slug: 'elasticsearch' }, { slug: 'vnet' }, { slug: 'connectors' }],

@@ -8,7 +8,7 @@ Werbot lets an AI agent (Claude Code, Codex, Cursor or any MCP client) run comma
 | --- | --- |
 | Agent | A named identity of one sponsor (`claude`, `codex`), unique per sponsor. Kind `interactive`: it acts while a person works with it. Status `active` or `frozen`. |
 | Sponsor | The member the agent acts for. An agent reaches only resources its sponsor reaches, and every decision is the sponsor's decision **and** the agent's decision. |
-| Run | One session of an agent, from the first tool call to the end of the client: `running`, `paused` or `ended`. It has its own token (1 hour), its own SSH key in memory and its own limits. |
+| Run | One session of an agent, from the first `tools/list` or tool call to the end of the client: `running`, `paused` or `ended`. It has its own token (1 hour), its own SSH key in memory and its own limits. |
 | Tool call | One MCP call of the agent (`ssh_exec`, …), recorded with its arguments masked by key. |
 
 A run starts when the CLI exchanges the sponsor's token for a run token (RFC 8693 token exchange, scope `agent:<name>`). The exchange creates the agent on first use. A run ends when the client exits (`client_exit`), when a person ends it (`ended_by_user`) or when it expires (`expired`, checked every minute).
@@ -33,7 +33,7 @@ Owners and admins see every agent and run on **AI agents**; a member sees their 
 - Codex (`~/.codex/config.toml`): `[mcp_servers.werbot]` with `command = "werbot"` and `args = ["mcp", "--agent", "codex"]`.
 - Cursor (`.cursor/mcp.json` or `~/.cursor/mcp.json`): the JSON above.
 
-`--agent` names the agent; without it the agent is named after the MCP client (`claude-code`: lower case, other characters as `-`; `unknown` when the client sends no name). `--reason` is shown to approvers. stdout carries only JSON-RPC; logs go to stderr. The run starts on the first tool call and ends when the client closes stdin. A failed token exchange is a tool error, not an exit.
+`--agent` names the agent; without it the agent is named after the MCP client (`claude-code`: lower case, other characters as `-`; `unknown` when the client sends no name). `--reason` is shown to approvers. stdout carries only JSON-RPC; logs go to stderr. The run starts on the first `tools/list` or tool call and ends when the client closes stdin. A failed token exchange is a tool error, not an exit.
 
 ### MCP Registry (Docker)
 
@@ -52,6 +52,7 @@ The MCP Registry entry ([`server.json`](../server.json), name `io.github.werbot/
 | `request_access` | `resource`, `duration` (Go duration, empty: the organization default), `reason` | `request_id`, `status`, `url` |
 | `run_status` | none | Status, actions used and left, expiry and the approvals the run waits for |
 | `propose_plan` | `reason`, `steps` (`resource` and one of `command` or `query`), `ttl` | `status` (`pending_approval`, `not_required`), `approval_id`, `url`, `steps` with their `decision`. Rules in [mcp-remote.md](mcp-remote.md#propose_plan) |
+| `<resource>__<tool>` | The upstream tool's arguments | The upstream tool's result: the approved tools of the `mcp` resources the agent may reach (`AgentService.ListProxyTools`), [mcp-proxy.md](mcp-proxy.md#agents) |
 
 `ssh_exec` runs one command without a terminal through the resource's gateway, with the run certificate and the gateway host key from `list_resources` (no trust on first use). A relative path starts at the login's home directory. Output is stdout and stderr together, at most 64 KiB; the rest is dropped and `truncated` is set. A command that waits for an approval longer than 50 seconds returns `pending_approval` with the link; call `ssh_exec` again with the same resource and command once it is approved. A refusal of the gateway is `denied` with its message (`Command denied: …`, `Access denied`); `Agent limit exceeded`, `Agent run is not active`, `Gateway is not ready, try again later`, `Gateway is busy, try again later` and a target the gateway could not reach (`Connection to <resource> failed`, `Login to <resource> failed`, `SSH host key mismatch for <resource>`) are `error`: the command did not run. A command the gateway ends (a lock, a revoke, the idle timeout or the max duration) has no exit code and is `error` with `the session ended without an exit status`.
 
@@ -131,6 +132,8 @@ Every agent gets built-in policies (`agent:baseline:<name>` in the decision reas
 | `db_connect` | An agent opens a database only when its [agent credential](databases.md#agent-credential) is verified. |
 | `db_read` | A query whose classes are exactly `read` runs. |
 | `db_readonly` | Without a verified agent credential the database is denied, even under a custom `permit`. |
+| `mcp_connect` | An agent opens `mcp` sessions ([mcp-proxy.md](mcp-proxy.md#agents)). |
+| `mcp_read` | A tool call whose classes are exactly `read` runs. |
 | `frozen` | A frozen agent is denied everything. |
 | `blocked_runs` | A paused or locked run is denied everything. |
 

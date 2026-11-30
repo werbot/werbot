@@ -189,6 +189,8 @@ func streamCloseReason(err error) string {
 		return "denied"
 	case errors.Is(err, ErrMFARequired):
 		return "mfa_required"
+	case errors.Is(err, ErrUpstreamNotConnected):
+		return "not_connected"
 	}
 	return "error"
 }
