@@ -27,12 +27,18 @@ func timerUnit() string {
 		"[Install]\nWantedBy=timers.target\n"
 }
 
+// booted reports whether systemd runs as PID 1, the sd_booted(3) test:
+// /run/systemd/system exists. An installed systemctl is not enough
+// (containers ship systemd without running it).
+func booted(env Env) bool {
+	fi, err := os.Stat(env.path(systemdRunDir))
+	return err == nil && fi.IsDir()
+}
+
 // installTimer installs and starts the daily renewal timer; without
-// systemd running it prints how to renew instead. systemd runs when
-// /run/systemd/system exists, the sd_booted(3) test: an installed systemctl
-// is not enough (containers ship systemd without running it as PID 1).
+// systemd running it prints how to renew instead.
 func installTimer(ctx context.Context, env Env) error {
-	if fi, err := os.Stat(env.path(systemdRunDir)); err != nil || !fi.IsDir() {
+	if !booted(env) {
 		fmt.Fprintln(env.out(), `systemd not found; run "werbot host renew" daily`)
 		return nil
 	}

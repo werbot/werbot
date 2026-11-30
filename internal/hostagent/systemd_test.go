@@ -1,6 +1,7 @@
 package hostagent
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -37,14 +38,33 @@ func TestEnrollNoRestartNoSystemd(t *testing.T) {
 
 	// systemctl is installed (Debian 13 openssh-server pulls in systemd),
 	// but systemd is not PID 1, as in a container.
+	// Without --no-restart sshd is not reloaded either (Ruling T9-b).
 	a = newAgent(t)
 	require.NoError(t, os.RemoveAll(filepath.Join(a.root, "run/systemd/system")))
-	a.run.then("systemctl daemon-reload", reply{out: "System has not been booted with systemd as init system (PID 1). Can't operate.", err: errExit})
+	notBooted := reply{out: "System has not been booted with systemd as init system (PID 1). Can't operate.", err: errExit}
+	for _, c := range []string{reloadSSHD, "systemctl reload ssh", "systemctl daemon-reload"} {
+		a.run.then(c, notBooted, notBooted)
+	}
 	require.NoError(t, a.enroll(t, EnrollOptions{}))
-	assert.NotContains(t, a.run.calls, "systemctl daemon-reload")
+	assertNoSystemctl(t, a)
+	assert.Contains(t, a.out.String(), "reload sshd to apply")
 	assert.Contains(t, a.out.String(), `systemd not found; run "werbot host renew" daily`)
 	assert.Empty(t, a.file(t, UnitDir+"/werbot-host-renew.service"))
 	assert.Empty(t, a.file(t, UnitDir+"/werbot-host-renew.timer"))
+
+	a.run.calls = nil
+	a.out.Reset()
+	require.NoError(t, Renew(context.Background(), a.env))
+	assertNoSystemctl(t, a)
+	assert.Contains(t, a.out.String(), "reload sshd to apply")
+	assert.Equal(t, []string{sshdCheck}, a.run.calls)
+}
+
+func assertNoSystemctl(t *testing.T, a *agent) {
+	t.Helper()
+	for _, c := range a.run.calls {
+		assert.NotContains(t, c, "systemctl", "systemd is not booted")
+	}
 }
 
 func TestEnrollReloadFallback(t *testing.T) {

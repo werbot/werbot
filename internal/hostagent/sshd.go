@@ -123,8 +123,9 @@ func hasInclude(cfg string) bool {
 }
 
 // reload makes sshd read the new files: systemctl reload, never restart.
+// With --no-restart or without systemd running it prints a hint instead.
 func reload(ctx context.Context, env Env, noRestart bool) error {
-	if noRestart {
+	if noRestart || !booted(env) {
 		fmt.Fprintln(env.out(), "reload sshd to apply")
 		return nil
 	}
