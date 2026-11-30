@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-cluster e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -85,6 +85,17 @@ redteam-go:
 	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 45m -v ./test/redteam/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(REDTEAM) logs --no-color --timestamps > test/redteam/compose.log; \
 	$(REDTEAM) down -v --remove-orphans; exit $$rc
+
+SSHD = docker compose -p werbot-sshd -f test/cluster/docker-compose.yaml
+
+# OpenSSH 8, 9 and 10 targets (test/sshd) on the cluster stand under their own
+# project; on failure the stand logs go to test/cluster/compose.log; the stand
+# is always removed at the end (the sshd containers remove themselves)
+e2e-sshd:
+	docker build -f deploy/Dockerfile -t werbot:cluster .
+	COMPOSE_PROJECT_NAME=werbot-sshd go test -tags sshd -count=1 -timeout 25m -v -run TestSSHD ./test/sshd/... ; rc=$$?; \
+	[ $$rc -eq 0 ] || $(SSHD) logs --no-color --timestamps > $(CLUSTER_LOG); \
+	$(SSHD) down -v --remove-orphans; exit $$rc
 
 # red-team browser scenario (web/redteam): the Keycloak stand and the built server on
 # :18080 (needs make dev-db and a free port 18080); the Keycloak stand is always removed

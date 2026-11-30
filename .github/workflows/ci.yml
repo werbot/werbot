@@ -291,6 +291,28 @@ jobs:
           path: test/cluster/compose.log
           if-no-files-found: ignore
 
+  # OpenSSH 8, 9 and 10 (ubuntu:22.04, debian:12-slim, debian:13-slim) on the
+  # cluster stand: werbot host enroll, target and host certificates, rotation
+  e2e-sshd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # one run per ref: a newer push cancels the sshd run it supersedes
+    concurrency:
+      group: e2e-sshd-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make e2e-sshd
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-sshd-logs
+          path: test/cluster/compose.log
+          if-no-files-found: ignore
+
   # red-team scenarios (owner decision O3: every PR), the Go scenarios on the
   # cluster stand and the browser SSO scenario on separate runners; make
   # redteam-go and redteam-sso bring their stand up and remove it; the dev DB
