@@ -167,6 +167,7 @@ type Deps struct {
 	MFA         MFA                 // nil: the MFA challenge RPCs are unimplemented, no MFA age is sent
 	MCPTools    MCPTools            // nil: ReportMCPTools is unimplemented
 	Refresh     CredentialRefresher // nil: RefreshCredential is unimplemented
+	TargetCerts TargetCerts         // nil: SignTargetCert is unimplemented
 	Country     func(netip.Addr) string
 	Metrics     *metrics.Registry // nil: a private registry
 	Logger      *slog.Logger      // nil: slog.Default()

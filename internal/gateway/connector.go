@@ -128,6 +128,13 @@ type Session struct {
 	Datagram Datagrams                          // KindDatagram
 	Target   string                             // KindStream, KindDatagram: the requested host:port
 	PinKey   func(alg string, key []byte) error // pins the target host key through the server unless the snapshot pins it; mismatch is ErrHostKeyMismatch
+	// SignCert has the server sign publicKey, the ssh wire form of this
+	// session's own key, for login and returns the certificate in wire form;
+	// the private key never leaves the gateway.
+	SignCert func(ctx context.Context, login string, publicKey []byte) ([]byte, error)
+	// CheckHostCert checks the host key (wire form) a target offers at addr
+	// against the current snapshot's host CAs; a refusal is ErrHostKeyMismatch.
+	CheckHostCert func(addr string, key []byte) error
 	// Command is what the connector runs (KindExec, KindTerminal with a command):
 	// the command the PDP decided, or the request's when the type runs none.
 	// The console sets it to the last line it ran.

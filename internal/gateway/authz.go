@@ -99,6 +99,8 @@ type Policy struct {
 	resources   []Resource                          // by Name
 	members     map[uuid.UUID][]uuid.UUID           // org members and their teams; empty: the server sends none
 	userCAs     [][]byte                            // wire form of the organization's user CA keys; empty: no certificate
+	hostCAs     [][]byte                            // wire form of the organization's host CA keys; empty: no host certificate
+	hostRevoked map[uint64]struct{}                 // certificate serials of revoked hosts
 	expirations []int64                             // unix seconds of grant and lock expiries, ascending
 	lockMode    string                              // "": best_effort
 	notes       map[cedar.PolicyID]note             // @message and @obligation of the policies that have one
@@ -137,6 +139,9 @@ func CompilePolicy(s *gatewayv1.Snapshot) (*Policy, error) {
 		return nil, err
 	}
 	if p.members, p.userCAs, err = compileSubjects(s); err != nil {
+		return nil, err
+	}
+	if p.hostCAs, p.hostRevoked, err = compileHostTrust(s); err != nil {
 		return nil, err
 	}
 	return p, nil

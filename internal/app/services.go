@@ -114,6 +114,7 @@ type services struct {
 	Box        *secretbox.Box
 	CA         *tlsca.CA
 	Gateways   *inventory.Gateways
+	Hosts      *inventory.Hosts
 	Sessions   *session.Service
 	Recordings *session.Recordings
 	Audit      *audit.Service
@@ -174,6 +175,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.Identity = identity.New(pool, emailQueue{s, box}, identity.Config{
 		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg,
 	})
+	s.Hosts = inventory.NewHosts(pool, s.Inventory, s.Identity, s.Credential, emailQueue{s, box}, cfg.WebURL)
 	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	if s.Jobs, err = jobs.NewClient(pool, workers, periodic, logger); err != nil {

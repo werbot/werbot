@@ -42,6 +42,7 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		MFA:         tunnelMFA{s.Identity},
 		MCPTools:    tunnelMCPTools{s.Inventory},
 		Refresh:     creds,
+		TargetCerts: s.Identity,
 		Country:     s.Policy.Country,
 		Metrics:     reg,
 		Logger:      logger,
@@ -142,7 +143,7 @@ func (s tunnelSessions) Deny(ctx context.Context, orgID uuid.UUID, ds []tunnel.D
 }
 
 // tunnelSnapshots builds a pool's snapshot: the organization's compiled
-// policy with its expiries and lock mode, its members with their teams, the blocklist and the user CA keys (Org), then the
+// policy with its expiries and lock mode, its members with their teams, the blocklist and the SSH trust (Org), then the
 // pool's resources by name (Pool), sorted, so equal data gives an equal version.
 type tunnelSnapshots struct {
 	s      *services
@@ -194,8 +195,7 @@ func (t tunnelSnapshots) Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.S
 		out.Blocklist = append(out.Blocklist, p.String())
 	}
 	slices.Sort(out.Blocklist)
-	// Creates the CA on the first build, so the first snapshot already trusts it.
-	if out.UserCaKeys, err = t.s.Identity.UserCAPublicKeys(ctx, orgID); err != nil {
+	if err := t.sshTrust(ctx, orgID, out); err != nil {
 		return nil, err
 	}
 	return out, nil
