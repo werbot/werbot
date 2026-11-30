@@ -100,7 +100,7 @@
 					<td>
 						<CellLead icon="front_hand">
 							<button class="row-name" onclick={() => show(r.id)}>
-								{#if r.resourceId}{r.resourceName}{:else}<LabelChips labels={r.labelSelector} />{/if}
+								{#if r.kind === 'plan'}{m.requests_kind_plan()}{:else if r.resourceId}{r.resourceName}{:else}<LabelChips labels={r.labelSelector} />{/if}
 							</button>
 							{#snippet sub()}{r.reason}{/snippet}
 						</CellLead>

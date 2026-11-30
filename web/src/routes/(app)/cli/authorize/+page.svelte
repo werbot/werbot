@@ -15,13 +15,16 @@
 	const id = page.url.searchParams.get('id') ?? '';
 	let client = $state<GetAuthRequestResponse>();
 	let expired = $state(!id);
+	// the organization does not list the MCP client's domain
+	let blocked = $state(false);
 	let failed = $state(false);
 	let busy = $state(false);
 
 	// NotFound: the request expired, was answered, or the id is not a request
 	function fail(e: unknown) {
-		const code = ConnectError.from(e).code;
-		if (code === Code.NotFound || code === Code.InvalidArgument) expired = true;
+		const err = ConnectError.from(e);
+		if (err.code === Code.NotFound || err.code === Code.InvalidArgument) expired = true;
+		else if (err.code === Code.PermissionDenied && err.rawMessage.includes('client domain is not allowed')) blocked = true;
 		else failToast(e);
 	}
 
@@ -31,7 +34,7 @@
 			client = await oauthConsent.getAuthRequest({ id });
 		} catch (e) {
 			fail(e);
-			failed = !expired;
+			failed = !expired && !blocked;
 		}
 	}
 
@@ -52,10 +55,13 @@
 	});
 </script>
 
-<PageHeader title={m.cli_authorize_title()} />
+<!-- only an MCP client names an agent or meets the domain list -->
+<PageHeader title={client?.agentName || blocked ? m.cli_authorize_agent_title() : m.cli_authorize_title()} />
 <PageBody width={680}>
 	{#if expired}
 		<Banner tone="info">{m.cli_authorize_expired()}</Banner>
+	{:else if blocked}
+		<Banner tone="info">{m.cli_authorize_domain_blocked()}</Banner>
 	{:else if failed}
 		<LoadFailed onretry={load} />
 	{:else if !client}

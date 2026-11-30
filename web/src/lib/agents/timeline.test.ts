@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { describe, expect, it } from 'vitest';
 import { GetRunResponseSchema, type GetRunResponse } from '#lib/gen/werbot/v1/agent_pb.js';
+import { m } from '#lib/paraglide/messages.js';
 import { buildTimeline, filterTimeline } from './timeline.js';
 
 const at = (s: number) => timestampFromDate(new Date(Date.UTC(2026, 10, 23, 10, 0, s)));
@@ -22,6 +23,11 @@ describe('timeline', () => {
 			['session', 's1'],
 			['approval', 'a1']
 		]);
+	});
+
+	it('names a plan approval by its kind', () => {
+		const r = create(GetRunResponseSchema, { approvals: [{ id: 'p1', kind: 'plan', status: 'pending', createdAt: at(1) }] });
+		expect(buildTimeline(r)[0].title).toBe(m.requests_kind_plan());
 	});
 
 	it('orders equal times by kind', () => {
