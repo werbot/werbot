@@ -240,3 +240,12 @@ func TestConnectSigner(t *testing.T) {
 	assert.GreaterOrEqual(t, calls.Load(), int64(2), "a redial asks the signer again")
 	assert.NoError(t, r.stop(t))
 }
+
+// An mcp resource prints its local MCP endpoint (443 → 10443).
+func TestConnectPrintsMCPHint(t *testing.T) {
+	_, cfg := testSetup(t, &sshdgram.ResourceInfo{Type: "mcp", Kinds: []string{"stream"}, Ports: []sshdgram.Port{{Port: 443}}}, "jira")
+	r := startRun(t, cfg)
+	r.ready(t, "jira", 10443, "tcp")
+	require.Eventually(t, func() bool { return strings.Contains(r.stdout.String(), "MCP: http://127.0.0.1:10443/mcp\n") },
+		5*time.Second, 5*time.Millisecond, "stdout %q", r.stdout.String())
+}

@@ -2240,9 +2240,9 @@ const file_werbot_v1_agent_proto_rawDesc = "" +
 	"\x0eEndRunResponse\",\n" +
 	"\x10ResumeRunRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x13\n" +
-	"\x11ResumeRunResponse\"\xac\x01\n" +
-	"\x15RecordToolCallRequest\x121\n" +
-	"\x04tool\x18\x01 \x01(\tB\x1d\xbaH\x1ar\x182\x16^[a-z][a-z0-9_]{0,63}$R\x04tool\x125\n" +
+	"\x11ResumeRunResponse\"\xad\x01\n" +
+	"\x15RecordToolCallRequest\x122\n" +
+	"\x04tool\x18\x01 \x01(\tB\x1e\xbaH\x1br\x192\x17^[A-Za-z0-9_.-]{1,128}$R\x04tool\x125\n" +
 	"\targuments\x18\x02 \x01(\v2\x17.google.protobuf.StructR\targuments\x12)\n" +
 	"\vtraceparent\x18\x03 \x01(\tB\a\xbaH\x04r\x02(7R\vtraceparent\"(\n" +
 	"\x16RecordToolCallResponse\x12\x0e\n" +

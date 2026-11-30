@@ -60,9 +60,9 @@ func newSSHBackend(opts Options) *sshBackend {
 
 func (b *sshBackend) API() AgentAPI { return b.api }
 
-// ensureRun is BeforeCall: it starts the run on the first call, the client
-// name from the request; a failed exchange is tried again on the next call.
-func (b *sshBackend) ensureRun(ctx context.Context, req *mcp.CallToolRequest) (context.Context, error) {
+// ensureRun is BeforeCall: it starts the run on the first call or list, the
+// client name from the request; a failed exchange is tried again next time.
+func (b *sshBackend) ensureRun(ctx context.Context, req RunRequest) (context.Context, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if run := b.run.Load(); run != nil {

@@ -18,8 +18,9 @@ func TestRunStartsLazily(t *testing.T) {
 		a := newFakeAPI(t)
 		h := startRun(t, Options{Profile: a.profile()})
 		h.initialize(t)
-		require.NotNil(t, h.raw(t, 2, "tools/list", map[string]any{})["result"])
 		assert.Empty(t, a.forms(), "initialize starts no run")
+		require.NotNil(t, h.raw(t, 2, "tools/list", map[string]any{})["result"])
+		require.Len(t, a.forms(), 1, "tools/list starts the run for the proxy tools (Owner O1)")
 
 		res := h.raw(t, 3, "tools/call", map[string]any{"name": "list_resources", "arguments": map[string]any{}})
 		require.NotNil(t, res["result"], "%v", res)

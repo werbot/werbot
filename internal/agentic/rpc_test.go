@@ -31,7 +31,7 @@ func req[T any](m *T) *connect.Request[T] { return connect.NewRequest(m) }
 // manage any; limits are checked; changes are audited.
 func TestAgentRPCRoles(t *testing.T) {
 	svc, pool, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	member, admin := as(f, f.MemberID), as(f, f.AdminID)
 
 	created, err := h.CreateAgent(member, req(&werbotv1.CreateAgentRequest{Name: "claude",
@@ -99,7 +99,7 @@ func TestDeleteAgentCascades(t *testing.T) {
 	session := f.StartSession(t, pool, f.MemberID)
 	exec(t, pool, "UPDATE session SET agent_run_id = $2 WHERE id = $1", session, run)
 
-	_, err = agentic.NewHandler(svc).DeleteAgent(as(f, f.MemberID), req(&werbotv1.DeleteAgentRequest{Id: agent.String()}))
+	_, err = agentic.NewHandler(svc, nil).DeleteAgent(as(f, f.MemberID), req(&werbotv1.DeleteAgentRequest{Id: agent.String()}))
 	require.NoError(t, err)
 	var runs, calls int
 	var linked *uuid.UUID
@@ -119,7 +119,7 @@ func TestDeleteAgentCascades(t *testing.T) {
 // sponsor's run.
 func TestEndResumeRunRPC(t *testing.T) {
 	svc, pool, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	byUser, byAgent, paused := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4),
 		dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4), dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
@@ -145,7 +145,7 @@ func TestEndResumeRunRPC(t *testing.T) {
 // never another run of its sponsor; it never manages agents or lists runs.
 func TestAgentTokenScopedToRun(t *testing.T) {
 	svc, pool, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.AdminID, "claude")
 	own, sibling := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4), dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	p := f.Principal(f.AdminID) // an admin's agent: the role never widens a run token
@@ -175,7 +175,7 @@ func TestAgentTokenScopedToRun(t *testing.T) {
 // token; arguments above 16 KiB of JSON are refused.
 func TestToolCallRPCRequiresAgentToken(t *testing.T) {
 	svc, pool, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 
@@ -204,7 +204,7 @@ func TestToolCallRPCRequiresAgentToken(t *testing.T) {
 // member never changes another sponsor's agent.
 func TestAgentLimitsRPCDB(t *testing.T) {
 	svc, _, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	member, other := as(f, f.MemberID), as(f, f.OtherMemberID)
 	created, err := h.CreateAgent(member, req(&werbotv1.CreateAgentRequest{Name: "claude"}))
 	require.NoError(t, err)

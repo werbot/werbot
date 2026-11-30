@@ -29,7 +29,7 @@ type agentHandler struct {
 var _ werbotv1connect.AgentServiceHandler = agentHandler{}
 
 func newAgentHandler(s *services) agentHandler {
-	return agentHandler{agentic.NewHandler(s.Agents), access.NewPlanHandler(s.Access)}
+	return agentHandler{agentic.NewHandler(s.Agents, proxyTools{s.Inventory, s.Policy}), access.NewPlanHandler(s.Access)}
 }
 
 // resourceHandler is ResourceService, of the RPC path and of the remote MCP
@@ -125,4 +125,8 @@ func (r remoteAgents) GetRun(ctx context.Context, req *connect.Request[werbotv1.
 
 func (r remoteAgents) ProposePlan(ctx context.Context, req *connect.Request[werbotv1.ProposePlanRequest]) (*connect.Response[werbotv1.ProposePlanResponse], error) {
 	return inProcess(ctx, r.logger, werbotv1connect.AgentServiceProposePlanProcedure, req, r.h.ProposePlan)
+}
+
+func (r remoteAgents) ListProxyTools(ctx context.Context, req *connect.Request[werbotv1.ListProxyToolsRequest]) (*connect.Response[werbotv1.ListProxyToolsResponse], error) {
+	return inProcess(ctx, r.logger, werbotv1connect.AgentServiceListProxyToolsProcedure, req, r.h.ListProxyTools)
 }

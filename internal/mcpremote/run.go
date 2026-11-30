@@ -6,7 +6,6 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/werbot/werbot/internal/mcpserver"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -35,8 +34,8 @@ func withToken(ctx context.Context, t Token) context.Context {
 // call ends when its HTTP request does: the go-sdk propagates a client's
 // disconnect only from 2026-07-28 on, and net/http cancels the request ctx
 // when ServeHTTP returns, so the cancel always runs.
-func beforeCall(runs Runs, logger *slog.Logger) func(context.Context, *mcp.CallToolRequest) (context.Context, error) {
-	return func(ctx context.Context, req *mcp.CallToolRequest) (context.Context, error) {
+func beforeCall(runs Runs, logger *slog.Logger) func(context.Context, mcpserver.RunRequest) (context.Context, error) {
+	return func(ctx context.Context, req mcpserver.RunRequest) (context.Context, error) {
 		r, ok := ctx.Value(requestKey{}).(request)
 		if !ok {
 			return nil, errNoToken

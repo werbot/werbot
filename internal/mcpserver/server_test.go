@@ -12,7 +12,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -67,7 +66,7 @@ func TestNewServerToolsAndAnnotations(t *testing.T) {
 func TestBeforeCallGatesTools(t *testing.T) {
 	a := srvAPI(t)
 	b := newFakeBackend(a, func() ExecResult { return doneExec("", "", 0) })
-	cs := connectServer(t, b, ServerOptions{BeforeCall: func(ctx context.Context, _ *mcp.CallToolRequest) (context.Context, error) {
+	cs := connectServer(t, b, ServerOptions{BeforeCall: func(ctx context.Context, _ RunRequest) (context.Context, error) {
 		return WithRun(ctx, uuid.New()), errors.New("agent run is paused")
 	}})
 	for name, args := range map[string]map[string]any{
@@ -197,7 +196,7 @@ func TestResourceCachePerRun(t *testing.T) {
 	}
 	var current atomic.Pointer[uuid.UUID]
 	current.Store(&runA)
-	cs := connectServer(t, b, ServerOptions{BeforeCall: func(ctx context.Context, _ *mcp.CallToolRequest) (context.Context, error) {
+	cs := connectServer(t, b, ServerOptions{BeforeCall: func(ctx context.Context, _ RunRequest) (context.Context, error) {
 		return WithRun(ctx, *current.Load()), nil
 	}})
 	names := func() []string {
@@ -228,7 +227,7 @@ func TestDBQueryUsesWarmPool(t *testing.T) {
 	b := newFakeBackend(a, nil)
 	runs := []uuid.UUID{uuid.New(), uuid.New()}
 	var current int
-	cs := connectServer(t, b, ServerOptions{BeforeCall: func(ctx context.Context, _ *mcp.CallToolRequest) (context.Context, error) {
+	cs := connectServer(t, b, ServerOptions{BeforeCall: func(ctx context.Context, _ RunRequest) (context.Context, error) {
 		return WithRun(ctx, runs[current]), nil
 	}})
 	query := func() string {

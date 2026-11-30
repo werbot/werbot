@@ -24,7 +24,7 @@ const (
 )
 
 var (
-	toolRe        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+	toolRe        = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
 	traceparentRe = regexp.MustCompile(`^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$`)
 	toolStatuses  = []string{"ok", "error", "pending_approval", "denied"}
 	toolSources   = []string{"client", "server"}

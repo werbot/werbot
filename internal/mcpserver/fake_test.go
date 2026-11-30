@@ -54,6 +54,8 @@ type fakeAPI struct {
 	finishes    []finished
 	created     []*werbotv1.CreateRequestRequest
 	ended       []string
+	proxyTools  []*werbotv1.ProxyTool // ListProxyTools answers them
+	proxyLists  int
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {

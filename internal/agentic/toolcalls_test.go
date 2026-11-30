@@ -81,9 +81,9 @@ func TestToolCalls(t *testing.T) {
 	assert.Equal(t, "running", toolCallOf(t, pool, id).Status)
 
 	for name, in := range map[string]agentic.ToolCallInput{
-		"tool with capitals":  {Tool: "SSH"},
+		"tool with a space":   {Tool: "ssh exec"},
 		"empty tool":          {Tool: ""},
-		"tool of 65":          {Tool: "a" + strings.Repeat("b", 64)},
+		"tool of 129":         {Tool: strings.Repeat("b", 129)},
 		"arguments of 17 KiB": {Tool: "ssh_exec", Arguments: map[string]any{"command": strings.Repeat("x", 17<<10)}},
 	} {
 		_, err := svc.RecordToolCall(bg, p, in)
@@ -98,6 +98,23 @@ func TestToolCalls(t *testing.T) {
 	end(t, pool, otherRun, "1 minute")
 	_, err = svc.RecordToolCall(bg, agentPrincipal(f, agent, otherRun), agentic.ToolCallInput{Tool: "ssh_exec"})
 	require.ErrorIs(t, err, agentic.ErrRunNotActive, "ended run")
+}
+
+// A proxy tool name "<resource>__<tool>" is recorded: resources carry "-",
+// upstream tools capitals and ".", and a name has up to 128 characters.
+func TestToolCallProxyNames(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
+	p := agentPrincipal(f, agent, dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4))
+	for _, tool := range []string{"my-jira__getIssue", "jira__search.v2", "jira__" + strings.Repeat("x", 122)} {
+		id, err := svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: tool})
+		require.NoError(t, err, tool)
+		assert.Equal(t, tool, toolCallOf(t, pool, id).Tool)
+	}
+	for _, tool := range []string{"jira__" + strings.Repeat("x", 123), "jira__get issue"} {
+		_, err := svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: tool})
+		assert.ErrorIs(t, err, apperr.ErrInvalidArgument, tool)
+	}
 }
 
 func TestToolCallSource(t *testing.T) {
@@ -119,7 +136,7 @@ func TestToolCallSource(t *testing.T) {
 	_, err = svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "ssh_exec", Source: "x"})
 	assert.ErrorIs(t, err, apperr.ErrInvalidArgument)
 
-	res, err := agentic.NewHandler(svc).RecordToolCall(principal.With(bg, p), req(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec"}))
+	res, err := agentic.NewHandler(svc, nil).RecordToolCall(principal.With(bg, p), req(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec"}))
 	require.NoError(t, err)
 	assert.Equal(t, "client", source(uuid.MustParse(res.Msg.GetId())), "RPC is always client")
 }

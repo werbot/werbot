@@ -136,6 +136,9 @@ func setup(ctx context.Context, c *ssh.Client, sp Spec, stdout, stderr io.Writer
 		proto = "udp"
 	}
 	_, _ = fmt.Fprintf(stdout, "%s → 127.0.0.1:%d (%s)\n", sp.Resource, local, proto)
+	if info.Type == "mcp" {
+		_, _ = fmt.Fprintf(stdout, "MCP: http://127.0.0.1:%d/mcp\n", local)
+	}
 	return &binding{target: uint32(target), ln: ln, pc: pc, stderr: stderr}, nil
 }
 

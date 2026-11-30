@@ -12,9 +12,9 @@ import (
 )
 
 // AgentProcedures are the only procedures a run token may call: a
-// certificate, its resources, access requests and plans of its run, its tool
-// calls and its own run. An agent never approves, unlocks, changes limits or
-// resumes.
+// certificate, its resources and proxy tools, access requests and plans of
+// its run, its tool calls and its own run. An agent never approves, unlocks,
+// changes limits or resumes.
 var AgentProcedures = map[string]bool{
 	werbotv1connect.CertServiceIssueUserCertProcedure:               true,
 	werbotv1connect.ResourceServiceListAccessibleResourcesProcedure: true,
@@ -27,6 +27,7 @@ var AgentProcedures = map[string]bool{
 	werbotv1connect.AgentServiceGetRunProcedure:                     true,
 	werbotv1connect.AgentServiceEndRunProcedure:                     true,
 	werbotv1connect.AgentServiceProposePlanProcedure:                true,
+	werbotv1connect.AgentServiceListProxyToolsProcedure:             true,
 }
 
 // activeRunProcedures act for the run: they also need it active (CheckRun).
@@ -36,6 +37,7 @@ var activeRunProcedures = map[string]bool{
 	werbotv1connect.AccessRequestServiceCreateRequestProcedure:      true,
 	werbotv1connect.AgentServiceRecordToolCallProcedure:             true,
 	werbotv1connect.AgentServiceProposePlanProcedure:                true,
+	werbotv1connect.AgentServiceListProxyToolsProcedure:             true,
 }
 
 var errNotForAgents = errors.New("not allowed for agent tokens")

@@ -20,9 +20,10 @@ import (
 
 // ServerOptions configure NewServer.
 type ServerOptions struct {
-	// BeforeCall runs first on every tools/call; the ctx it returns carries
-	// WithRun. An error is the tool error and runs nothing else.
-	BeforeCall func(ctx context.Context, req *mcp.CallToolRequest) (context.Context, error)
+	// BeforeCall runs first on every tools/call and tools/list; the ctx it
+	// returns carries WithRun. On a call an error is the tool error and runs
+	// nothing else; a list without a run lists no proxy tools.
+	BeforeCall func(ctx context.Context, req RunRequest) (context.Context, error)
 	Warm       *WarmPool          // nil: NewWarmPool(b.Dial, WarmIdle)
 	Overhead   *metrics.Histogram // nil: not measured; else the seconds a call spends outside its tool
 	Logger     *slog.Logger       // nil: slog.Default()
@@ -38,6 +39,11 @@ const endTimeout = 10 * time.Second
 
 var errNoRun = errors.New("agent run is not started")
 
+// RunRequest is a request that runs BeforeCall: a tools/call or a tools/list.
+type RunRequest interface {
+	ClientInfo() *mcp.Implementation
+}
+
 // server holds the tools of one transport. Per-call state lives in ctx
 // (WithRun, WithToolCall) and in the per-run caches.
 type server struct {
@@ -48,6 +54,7 @@ type server struct {
 	log          *slog.Logger
 	warm         *WarmPool
 	cache        *resourceCache
+	proxy        *runCache[proxyList]
 	pendingAfter time.Duration
 }
 
@@ -59,7 +66,8 @@ func NewServer(b Backend, opts ServerOptions) *mcp.Server {
 // newServer shares cache with b (stdio resolves resources through it too).
 func newServer(b Backend, opts ServerOptions, cache *resourceCache) *server {
 	s := &server{mcp: mcp.NewServer(&mcp.Implementation{Name: "werbot", Version: version.Version}, nil),
-		b: b, api: b.API(), opts: opts, log: opts.Logger, warm: opts.Warm, cache: cache, pendingAfter: opts.pendingAfter}
+		b: b, api: b.API(), opts: opts, log: opts.Logger, warm: opts.Warm, cache: cache, pendingAfter: opts.pendingAfter,
+		proxy: newRunCache[proxyList](ProxyToolsTTL)}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -71,12 +79,13 @@ func newServer(b Backend, opts ServerOptions, cache *resourceCache) *server {
 	}
 	s.addTools()
 	s.addPlanTool()
+	s.mcp.AddReceivingMiddleware(s.proxyTools)
 	return s
 }
 
 // ClientName is the client of req: its clientInfo (initialize, else _meta)
 // name, else "unknown".
-func ClientName(req *mcp.CallToolRequest) string {
+func ClientName(req RunRequest) string {
 	if ci := req.ClientInfo(); ci != nil && ci.Name != "" {
 		return ci.Name
 	}
@@ -122,11 +131,9 @@ func addTool[In, Out any](s *server, t *mcp.Tool, h toolFunc[In, Out]) {
 
 // begin runs BeforeCall and records the call; ctx carries the call.
 func (s *server) begin(ctx context.Context, req *mcp.CallToolRequest) (context.Context, uuid.UUID, error) {
-	if s.opts.BeforeCall != nil {
-		var err error
-		if ctx, err = s.opts.BeforeCall(ctx, req); err != nil {
-			return nil, uuid.Nil, err
-		}
+	ctx, err := s.beforeCall(ctx, req)
+	if err != nil {
+		return nil, uuid.Nil, err
 	}
 	id, err := s.record(ctx, req.Params)
 	if err != nil {
@@ -135,11 +142,19 @@ func (s *server) begin(ctx context.Context, req *mcp.CallToolRequest) (context.C
 	return WithToolCall(ctx, id), id, nil
 }
 
+// beforeCall runs BeforeCall when set.
+func (s *server) beforeCall(ctx context.Context, req RunRequest) (context.Context, error) {
+	if s.opts.BeforeCall == nil {
+		return ctx, nil
+	}
+	return s.opts.BeforeCall(ctx, req)
+}
+
 // record reports the call with its arguments masked by key and the
 // traceparent from _meta.
 func (s *server) record(ctx context.Context, p *mcp.CallToolParamsRaw) (uuid.UUID, error) {
 	var args map[string]any
-	_ = json.Unmarshal(p.Arguments, &args) // the SDK checked them against the input schema
+	_ = json.Unmarshal(p.Arguments, &args) // the SDK checked them against the input schema; a proxy tool's upstream checks them
 	st, err := structpb.NewStruct(maskArguments(args))
 	if err != nil {
 		return uuid.Nil, err

@@ -78,8 +78,8 @@ func connectServer(t *testing.T, b Backend, opts ServerOptions) *mcp.ClientSessi
 }
 
 // withRun is a BeforeCall that puts run into ctx.
-func withRun(run uuid.UUID) func(context.Context, *mcp.CallToolRequest) (context.Context, error) {
-	return func(ctx context.Context, _ *mcp.CallToolRequest) (context.Context, error) {
+func withRun(run uuid.UUID) func(context.Context, RunRequest) (context.Context, error) {
+	return func(ctx context.Context, _ RunRequest) (context.Context, error) {
 		return WithRun(ctx, run), nil
 	}
 }

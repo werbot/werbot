@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,20 +174,27 @@ func TestSDKStatelessContext(t *testing.T) {
 	assert.Equal(t, s.token.UserID, ps[0].UserID)
 }
 
-// server/discover and tools/list start no run; a tools/call starts it once,
-// with the client of _meta clientInfo, and the tool runs as the agent of
-// the token in that run.
+// server/discover starts no run; tools/list (for the proxy tools, Owner O1)
+// and tools/call find or start it, with the client of _meta clientInfo, and
+// list and tool run as the agent of the token in that run.
 func TestToolsCallStartsRun(t *testing.T) {
 	s := newStand(t, nil)
 	cs := s.client(t, "")
+	assert.Empty(t, s.runs.seen())
 	_, err := cs.ListTools(context.Background(), nil)
 	require.NoError(t, err)
-	assert.Empty(t, s.runs.seen())
+	assert.Equal(t, []string{"claude-code"}, s.runs.seen())
+	s.api.mu.Lock()
+	lists := slices.Clone(s.api.proxies)
+	s.api.mu.Unlock()
+	require.Len(t, lists, 1)
+	require.NotNil(t, lists[0].RunID)
+	assert.Equal(t, s.runs.run.RunID, *lists[0].RunID)
 
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "run_status", Arguments: map[string]any{}})
 	require.NoError(t, err)
 	require.False(t, res.IsError, "%v", res.Content)
-	assert.Equal(t, []string{"claude-code"}, s.runs.seen())
+	assert.Equal(t, []string{"claude-code", "claude-code"}, s.runs.seen())
 	p := s.api.principals()[0]
 	require.NotNil(t, p.RunID)
 	require.NotNil(t, p.AgentID)

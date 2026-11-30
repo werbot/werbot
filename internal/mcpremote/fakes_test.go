@@ -215,11 +215,13 @@ func (p *testPipe) closeReasons() []string {
 }
 
 // fakeAPI is the in-process server API: two resources, recorded tool
-// calls with a fixed id and the principal of the last GetRun.
+// calls with a fixed id, the principal of the last GetRun and of each
+// ListProxyTools, which answers no tools.
 type fakeAPI struct {
-	callID uuid.UUID
-	mu     sync.Mutex
-	getRun []principal.Principal
+	callID  uuid.UUID
+	mu      sync.Mutex
+	getRun  []principal.Principal
+	proxies []principal.Principal
 }
 
 func (a *fakeAPI) ListAccessibleResources(context.Context, *connect.Request[werbotv1.ListAccessibleResourcesRequest]) (*connect.Response[werbotv1.ListAccessibleResourcesResponse], error) {
@@ -255,6 +257,14 @@ func (a *fakeAPI) GetRun(ctx context.Context, req *connect.Request[werbotv1.GetR
 
 func (a *fakeAPI) ProposePlan(context.Context, *connect.Request[werbotv1.ProposePlanRequest]) (*connect.Response[werbotv1.ProposePlanResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, nil)
+}
+
+func (a *fakeAPI) ListProxyTools(ctx context.Context, _ *connect.Request[werbotv1.ListProxyToolsRequest]) (*connect.Response[werbotv1.ListProxyToolsResponse], error) {
+	p, _ := principal.From(ctx)
+	a.mu.Lock()
+	a.proxies = append(a.proxies, p)
+	a.mu.Unlock()
+	return connect.NewResponse(&werbotv1.ListProxyToolsResponse{}), nil
 }
 
 func (a *fakeAPI) principals() []principal.Principal {

@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -36,51 +34,22 @@ func (s *server) addTools() {
 
 // resourceCache holds the resource list of each run for ResourceCacheTTL.
 type resourceCache struct {
-	mu   sync.Mutex
-	runs map[uuid.UUID]cachedResources
-}
-
-type cachedResources struct {
-	at   time.Time
-	list []*werbotv1.AccessibleResource
+	*runCache[[]*werbotv1.AccessibleResource]
 }
 
 func newResourceCache() *resourceCache {
-	return &resourceCache{runs: map[uuid.UUID]cachedResources{}}
+	return &resourceCache{newRunCache[[]*werbotv1.AccessibleResource](ResourceCacheTTL)}
 }
 
-// list is the resource list of the run of ctx; fresh skips the cache. The
-// lock is not held while the API answers: runs do not wait for each other.
+// list is the resource list of the run of ctx; fresh skips the cache.
 func (c *resourceCache) list(ctx context.Context, api ResourceLister, fresh bool) ([]*werbotv1.AccessibleResource, error) {
-	run, err := mustRun(ctx)
-	if err != nil {
-		return nil, err
-	}
-	c.mu.Lock()
-	e, ok := c.runs[run]
-	c.mu.Unlock()
-	if !fresh && ok && time.Since(e.at) < ResourceCacheTTL {
-		return e.list, nil
-	}
-	res, err := api.ListAccessibleResources(ctx, connect.NewRequest(&werbotv1.ListAccessibleResourcesRequest{}))
-	if err != nil {
-		return nil, err
-	}
-	c.store(run, res.Msg.GetResources())
-	return res.Msg.GetResources(), nil
-}
-
-// store keeps list for run and drops the lists that expired.
-// ponytail: O(runs) sweep per store; a heap when a replica holds many runs at once.
-func (c *resourceCache) store(run uuid.UUID, list []*werbotv1.AccessibleResource) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for id, e := range c.runs {
-		if time.Since(e.at) >= ResourceCacheTTL {
-			delete(c.runs, id)
+	return c.get(ctx, fresh, func(ctx context.Context) ([]*werbotv1.AccessibleResource, error) {
+		res, err := api.ListAccessibleResources(ctx, connect.NewRequest(&werbotv1.ListAccessibleResourcesRequest{}))
+		if err != nil {
+			return nil, err
 		}
-	}
-	c.runs[run] = cachedResources{at: time.Now(), list: list}
+		return res.Msg.GetResources(), nil
+	})
 }
 
 // find looks name up in the cache, asking again on a miss; nil: unknown.

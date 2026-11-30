@@ -1,7 +1,9 @@
 // Package mcpserver holds the MCP tools of an agent run over a Backend
-// (NewServer) and werbot mcp: the server on stdio that acts as one agent run
-// of the logged-in sponsor. The run starts on the first tools/call and ends
-// when stdin closes. stdout carries only JSON-RPC; logs go to slog.
+// (NewServer), with the approved tools of mcp resources as proxy tools
+// "<resource>__<tool>", and werbot mcp: the server on stdio that acts as one
+// agent run of the logged-in sponsor. The run starts on the first tools/call
+// or tools/list and ends when stdin closes. stdout carries only JSON-RPC;
+// logs go to slog.
 package mcpserver
 
 import (

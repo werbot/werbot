@@ -205,7 +205,7 @@ message ResumeRunRequest {
 message ResumeRunResponse {}
 
 message RecordToolCallRequest {
-  string tool = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9_]{0,63}$"];
+  string tool = 1 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_.-]{1,128}$"];
   google.protobuf.Struct arguments = 2; // at most 16 KiB as JSON, checked by the server
   string traceparent = 3 [(buf.validate.field).string.max_bytes = 55];
 }
