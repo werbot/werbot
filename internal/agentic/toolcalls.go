@@ -138,7 +138,7 @@ func (s *Service) FinishToolCall(ctx context.Context, p principal.Principal, id 
 // run's (ErrNotFound) or already finished (ErrFailedPrecondition).
 func (s *Service) unfinished(ctx context.Context, p principal.Principal, id uuid.UUID) error {
 	err := dbx.ReadInOrg(s.pool, p.OrgID, p.UserID, func(rd *dbx.Read) error {
-		_, err := newStore(rd).LockToolCall(ctx, dbq.LockToolCallParams{OrgID: p.OrgID, RunID: *p.RunID, ID: id})
+		_, err := newStore(rd).ToolCallStatus(ctx, dbq.ToolCallStatusParams{OrgID: p.OrgID, RunID: *p.RunID, ID: id})
 		return err
 	})
 	switch {

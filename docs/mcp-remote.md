@@ -16,7 +16,7 @@ On the first request the client gets `401`, reads the protected resource metadat
 The authorization page shows the client name, the host it returns to and the agent it will act as. After you approve, Werbot:
 
 - creates an agent named after the client (the same name rules as `werbot mcp`) for you, or reuses yours of that name, with the default [limits](agents.md#limits);
-- opens a client session bound to that agent. It appears in your CLI sessions (Profile, CLI sessions, [cli.md](cli.md#cli-sessions)); you can revoke it there, and an owner or admin can lock it ([jit.md](jit.md#revoking-a-cli-session)); it is not an [agent profile](agents.md#isolated-an-agent-profile).
+- opens a client session bound to that agent. It appears in your CLI sessions (Profile, CLI sessions, [cli.md](cli.md#cli-sessions)); you can revoke it there; to stop it at once, lock or freeze the agent or pause or end its run ([agents.md](agents.md#kill-switch)). A `cli_session` lock does not stop it: that lock matches SSH certificates only; it is not an [agent profile](agents.md#isolated-an-agent-profile).
 
 If the request expires or is decided elsewhere at the same moment, consent may leave the agent created without a session. The agent is harmless and appears on **AI agents**.
 
@@ -40,18 +40,18 @@ A URL client is a public client: it gets an authorization code and a refresh tok
 
 ### Client metadata fetch
 
-Werbot fetches the document at consent time, only from the authorization endpoint:
+Werbot fetches the document on `/oauth/authorize` (and, on a cache miss, when the consent page loads):
 
 - The URL must be `https`, with a path, and without user info, query, fragment or dot segments.
 - The request goes straight from the server to the internet (it never uses `HTTP_PROXY`), takes at most 5 seconds, follows no redirects, accepts `200` only and reads at most 16 KiB. Private, loopback and link-local addresses are refused on the address actually dialed.
 - A document with a client secret, with no `redirect_uris` (1 to 10) or with a `token_endpoint_auth_method` other than `none` is refused, and so is a `redirect_uri` the document does not list. A valid document is cached for 5 minutes to 24 hours; errors are never cached.
 - One client IP triggers at most 30 fetches a minute.
 
-The server therefore needs direct outbound HTTPS access. A server that can reach the internet only through an HTTP proxy cannot fetch client documents, and URL clients fail at consent with an invalid client error.
+The server therefore needs direct outbound HTTPS access. A server that can reach the internet only through an HTTP proxy cannot fetch client documents, and URL clients fail on the authorization page with `400 invalid client_id or redirect_uri`.
 
 ## Tools
 
-The endpoint serves the tools of `werbot mcp`: `list_resources`, `ssh_exec`, `db_query`, `request_access`, `run_status` ([agents.md](agents.md#tools)) and `propose_plan` (below). Differences from stdio:
+The endpoint serves the tools of `werbot mcp`: `list_resources`, `ssh_exec`, `db_query`, `request_access`, `run_status` and `propose_plan` ([agents.md](agents.md#tools); `propose_plan` is also served over stdio, rules [below](#propose_plan)). Differences from stdio:
 
 - `ssh_exec` and `db_query` go through the gateway like any other session, over the server's internal entry. The gateway decides every command and query; a resource is never reached by the server itself.
 - Tool calls are recorded with `source` `server` (stdio and `agent run` report `client`). Arguments are masked by key as before.
@@ -113,7 +113,8 @@ Any replica can serve any request. The hash on the `Authorization` header sends 
 ## Diagnostics
 
 - `401` after login: the token audience is not `<WERBOT_PUBLIC_URL>/mcp`. Check that the URL in the client equals `WERBOT_PUBLIC_URL` plus `/mcp`.
-- Consent fails with an invalid client error: the server cannot fetch the client's document (no direct outbound HTTPS, or the host is private), or the host is not in `mcp_allowed_client_domains`.
+- `400 invalid client_id or redirect_uri` on the authorization page: the server cannot fetch the client's document (no direct outbound HTTPS, or the host is private) or the document is invalid.
+- The consent page says the organization does not allow the client: the client's domain is not in `mcp_allowed_client_domains`.
 - `agent run is paused` or `agent run is not active`: the run is paused or ended. See the run timeline on **AI agents**. A locked agent answers `agent is locked`.
 - `429`: the client session sent more than 600 requests in a minute. Wait for `Retry-After`.
 - Long calls end early or arrive late: the proxy's read timeout is too short or buffering is on.

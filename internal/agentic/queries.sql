@@ -121,10 +121,9 @@ SELECT @org_id::uuid, @run_id::uuid, @tool::text, @arguments::jsonb, @traceparen
 WHERE (SELECT count(*) FROM agent_tool_call WHERE org_id = @org_id::uuid AND run_id = @run_id::uuid) < @max_calls::bigint
 RETURNING id;
 
--- name: LockToolCall :one
+-- name: ToolCallStatus :one
 SELECT status FROM agent_tool_call
-WHERE org_id = @org_id AND run_id = @run_id AND id = @id
-FOR UPDATE;
+WHERE org_id = @org_id AND run_id = @run_id AND id = @id;
 
 -- name: FinishToolCall :one
 -- Ends a running tool call of the run; no row when the call is not the run's

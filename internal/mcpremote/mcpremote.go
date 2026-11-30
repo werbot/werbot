@@ -40,7 +40,6 @@ const (
 // Config is the endpoint's configuration.
 type Config struct {
 	PublicURL, WebURL string // the server's and the web UI's base URLs
-	RatePerMinute     int    // requests per minute and client session; 0: 600
 	// Allow reports whether key may make another request of limit per window
 	// (a rate counter over the pool; the server uses rate.AllowAsync); an
 	// error refuses the request. Required.

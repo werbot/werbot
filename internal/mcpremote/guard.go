@@ -26,14 +26,10 @@ type guard struct {
 }
 
 func newGuard(cfg Config, v TokenVerifier, sdk http.Handler) *guard {
-	rate := cfg.RatePerMinute
-	if rate == 0 {
-		rate = defaultRate
-	}
 	return &guard{v: v, sdk: sdk, resource: Resource(cfg.PublicURL), prm: `resource_metadata="` + resourceMetadataURL(cfg.PublicURL) + `"`,
 		origins: []string{relay.Origin(cfg.WebURL), relay.Origin(cfg.PublicURL)},
 		allow: func(r *http.Request, key string) (bool, error) {
-			return cfg.Allow(r.Context(), key, rate, time.Minute)
+			return cfg.Allow(r.Context(), key, defaultRate, time.Minute)
 		}}
 }
 

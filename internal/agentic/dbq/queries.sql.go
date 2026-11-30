@@ -651,25 +651,6 @@ func (q *Queries) LockSession(ctx context.Context, arg LockSessionParams) (uuid.
 	return agent_id, err
 }
 
-const lockToolCall = `-- name: LockToolCall :one
-SELECT status FROM agent_tool_call
-WHERE org_id = $1 AND run_id = $2 AND id = $3
-FOR UPDATE
-`
-
-type LockToolCallParams struct {
-	OrgID uuid.UUID
-	RunID uuid.UUID
-	ID    uuid.UUID
-}
-
-func (q *Queries) LockToolCall(ctx context.Context, arg LockToolCallParams) (string, error) {
-	row := q.db.QueryRow(ctx, lockToolCall, arg.OrgID, arg.RunID, arg.ID)
-	var status string
-	err := row.Scan(&status)
-	return status, err
-}
-
 const openRunSessions = `-- name: OpenRunSessions :one
 SELECT count(*) FROM session WHERE org_id = $1 AND agent_run_id = $2 AND ended_at IS NULL
 `
@@ -1119,6 +1100,24 @@ func (q *Queries) ToolCallGate(ctx context.Context, arg ToolCallGateParams) (boo
 	var active bool
 	err := row.Scan(&active)
 	return active, err
+}
+
+const toolCallStatus = `-- name: ToolCallStatus :one
+SELECT status FROM agent_tool_call
+WHERE org_id = $1 AND run_id = $2 AND id = $3
+`
+
+type ToolCallStatusParams struct {
+	OrgID uuid.UUID
+	RunID uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) ToolCallStatus(ctx context.Context, arg ToolCallStatusParams) (string, error) {
+	row := q.db.QueryRow(ctx, toolCallStatus, arg.OrgID, arg.RunID, arg.ID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const updateAgent = `-- name: UpdateAgent :exec
