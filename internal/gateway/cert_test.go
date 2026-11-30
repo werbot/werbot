@@ -89,25 +89,29 @@ func TestCertRejected(t *testing.T) {
 	other := newKey(t)
 	var refused []string
 	for name, c := range map[string]struct {
-		ca   gossh.Signer
-		edit func(*gossh.Certificate)
+		ca    gossh.Signer
+		edit  func(*gossh.Certificate)
+		after func(*gossh.Certificate) // edits the signed certificate: x/crypto refuses to sign it
 	}{
-		"CA of another organization": {other, nil},
-		"principal of another login": {e.ca, func(c *gossh.Certificate) { c.ValidPrincipals = []string{"bob"} }},
-		"no principal":               {e.ca, func(c *gossh.Certificate) { c.ValidPrincipals = nil }},
-		"two principals":             {e.ca, func(c *gossh.Certificate) { c.ValidPrincipals = []string{"alice", "bob"} }},
-		"expired": {e.ca, func(c *gossh.Certificate) {
+		"CA of another organization": {ca: other},
+		"principal of another login": {ca: e.ca, edit: func(c *gossh.Certificate) { c.ValidPrincipals = []string{"bob"} }},
+		"no principal":               {ca: e.ca, after: func(c *gossh.Certificate) { c.ValidPrincipals = nil }},
+		"two principals":             {ca: e.ca, edit: func(c *gossh.Certificate) { c.ValidPrincipals = []string{"alice", "bob"} }},
+		"expired": {ca: e.ca, edit: func(c *gossh.Certificate) {
 			c.ValidBefore = uint64(e.clk.now().Add(-time.Second).Unix()) //nolint:gosec // test time
 		}},
-		"not yet valid": {e.ca, func(c *gossh.Certificate) {
+		"not yet valid": {ca: e.ca, edit: func(c *gossh.Certificate) {
 			c.ValidAfter = uint64(e.clk.now().Add(2 * time.Minute).Unix()) //nolint:gosec // test time
 		}},
-		"host certificate":      {e.ca, func(c *gossh.Certificate) { c.CertType = gossh.HostCert }},
-		"no session extension":  {e.ca, func(c *gossh.Certificate) { delete(c.Extensions, sshca.ExtSession) }},
-		"force-command":         {e.ca, func(c *gossh.Certificate) { c.CriticalOptions = map[string]string{"force-command": "id"} }},
-		"source-address option": {e.ca, func(c *gossh.Certificate) { c.CriticalOptions = map[string]string{"source-address": "0.0.0.0/0"} }},
+		"host certificate":      {ca: e.ca, edit: func(c *gossh.Certificate) { c.CertType = gossh.HostCert }},
+		"no session extension":  {ca: e.ca, edit: func(c *gossh.Certificate) { delete(c.Extensions, sshca.ExtSession) }},
+		"force-command":         {ca: e.ca, edit: func(c *gossh.Certificate) { c.CriticalOptions = map[string]string{"force-command": "id"} }},
+		"source-address option": {ca: e.ca, edit: func(c *gossh.Certificate) { c.CriticalOptions = map[string]string{"source-address": "0.0.0.0/0"} }},
 	} {
 		s, cert := e.cert(t, c.ca, c.edit)
+		if c.after != nil {
+			c.after(cert) // s presents the edited certificate
+		}
 		e.accept(cert) // the server would know it: only the gateway's check refuses
 		_, err := e.dial("alice+db", s)
 		require.ErrorContains(t, err, "unable to authenticate", name)

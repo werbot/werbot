@@ -68,10 +68,7 @@ func Sign(ca ssh.Signer, pub ssh.PublicKey, id Identity, now time.Time, ttl time
 		ValidBefore:     uint64(now.Add(ttl).Unix()),        //nolint:gosec // unix time after 1970
 		Permissions:     ssh.Permissions{Extensions: ext},
 	}
-	if err := cert.SignCert(rand.Reader, ca); err != nil {
-		return nil, fmt.Errorf("sshca: sign: %w", err)
-	}
-	return cert, nil
+	return sign(ca, cert)
 }
 
 // Parse reads the identity from a user certificate. It does not verify the

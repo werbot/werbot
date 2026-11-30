@@ -146,20 +146,28 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
-func TestOpenSSHReadsCert(t *testing.T) {
+// keygenList returns OpenSSH's "ssh-keygen -L" listing of cert; it skips the
+// test without ssh-keygen in PATH.
+func keygenList(t *testing.T, cert *ssh.Certificate) string {
+	t.Helper()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("ssh-keygen not in PATH")
 	}
 	path := filepath.Join(t.TempDir(), "id-cert.pub")
-	if err := os.WriteFile(path, ssh.MarshalAuthorizedKey(signTest(t, testIdentity())), 0o600); err != nil {
+	if err := os.WriteFile(path, ssh.MarshalAuthorizedKey(cert), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err := exec.Command("ssh-keygen", "-L", "-f", path).CombinedOutput() //nolint:gosec // fixed binary, path from t.TempDir
 	if err != nil {
 		t.Fatalf("ssh-keygen: %v\n%s", err, out)
 	}
+	return string(out)
+}
+
+func TestOpenSSHReadsCert(t *testing.T) {
+	out := keygenList(t, signTest(t, testIdentity()))
 	for _, want := range []string{ExtOrg, "Type: ssh-ed25519-cert-v01@openssh.com user certificate"} {
-		if !strings.Contains(string(out), want) {
+		if !strings.Contains(out, want) {
 			t.Fatalf("ssh-keygen output lacks %q:\n%s", want, out)
 		}
 	}
