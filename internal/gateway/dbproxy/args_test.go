@@ -93,6 +93,28 @@ func TestArgsToCedarRejects(t *testing.T) {
 	assert.ErrorContains(t, err, "arguments are nested too deeply", "arrays count toward the depth")
 }
 
+// TestArgsToCedarText converts escaped and spaced names and strings: the
+// value of each, never its JSON text.
+func TestArgsToCedarText(t *testing.T) {
+	r, err := dbproxy.ArgsToCedar(json.RawMessage(` { "e\u0073c" : "a\"b\\c\u00e9" , "ws" :  "x y" , "n" : 12 , "f" : 1.50 } `))
+	require.NoError(t, err)
+	want := cedar.NewRecord(cedar.RecordMap{
+		"esc": cedar.String(`a"b\cé`), "ws": cedar.String("x y"), "n": cedar.Long(12), "f": cedar.String("1.50"),
+	})
+	assert.True(t, want.Equal(r), "got %s", r)
+}
+
+// TestArgsToCedarReuse converts after a failed and a larger conversion: the
+// pooled reader leaks no member of an earlier object into a later one.
+func TestArgsToCedarReuse(t *testing.T) {
+	_, err := dbproxy.ArgsToCedar(json.RawMessage(`{"a":{"x":1,"y":2},"b":[1,2,3],"c":{"k":1,"k":2}}`))
+	require.Error(t, err)
+	r, err := dbproxy.ArgsToCedar(json.RawMessage(`{"a":{"z":3},"b":[4]}`))
+	require.NoError(t, err)
+	want := cedar.NewRecord(cedar.RecordMap{"a": cedar.NewRecord(cedar.RecordMap{"z": cedar.Long(3)}), "b": cedar.NewSet(cedar.Long(4))})
+	assert.True(t, want.Equal(r), "got %s", r)
+}
+
 // nested is depth objects nested in one another.
 func nested(depth int) string {
 	return strings.Repeat(`{"a":`, depth-1) + `{}` + strings.Repeat(`}`, depth-1)

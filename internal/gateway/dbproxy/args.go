@@ -8,6 +8,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/cedar-policy/cedar-go"
 )
@@ -20,6 +21,26 @@ var (
 	errArgsDepth  = errors.New("arguments are nested too deeply")
 	errArgsObject = errors.New("arguments must be a JSON object")
 )
+
+// argsReader converts one arguments object. src is the object read once:
+// its strings without escapes and its numbers are substrings of it. Per
+// depth it keeps the map of the object and the values of the array being
+// read: NewRecord and NewSet copy them, so the next conversion reuses them.
+// A cleared map keeps the capacity of the most members it held (peaks), and
+// NewRecord clones it whole: a map that held more than maxReusedMembers or
+// twice the members of this object is dropped. readers pools it.
+type argsReader struct {
+	d     *jsontext.Decoder
+	src   string
+	maps  [MaxArgsDepth + 1]cedar.RecordMap
+	peaks [MaxArgsDepth + 1]int
+	sets  [MaxArgsDepth + 1][]cedar.Value
+}
+
+// maxReusedMembers is the most members of an object map argsReader reuses.
+const maxReusedMembers = 64
+
+var readers = sync.Pool{New: func() any { return &argsReader{d: jsontext.NewDecoder(new(bytes.Buffer))} }}
 
 // ArgsToCedar converts the arguments of a tool call to the Cedar record of
 // context.args: an object is a Record, an array a Set, a number whose value
@@ -34,7 +55,17 @@ func ArgsToCedar(raw json.RawMessage) (cedar.Record, error) {
 	if len(raw) == 0 {
 		return cedar.Record{}, nil
 	}
-	d := jsontext.NewDecoder(bytes.NewReader(raw))
+	a := readers.Get().(*argsReader)
+	defer readers.Put(a)
+	return a.convert(raw)
+}
+
+// convert converts raw, which is not empty, as ArgsToCedar.
+func (a *argsReader) convert(raw json.RawMessage) (cedar.Record, error) {
+	d := a.d
+	d.Reset(bytes.NewBuffer(raw)) // parses raw in place: offsets index src
+	a.src = string(raw)
+	defer func() { a.src = "" }()
 	var r cedar.Record
 	switch d.PeekKind() {
 	case 'n':
@@ -42,7 +73,7 @@ func ArgsToCedar(raw json.RawMessage) (cedar.Record, error) {
 			return cedar.Record{}, err
 		}
 	case '{':
-		v, err := argsValue(d, 1)
+		v, err := a.value(1)
 		if err != nil {
 			return cedar.Record{}, err
 		}
@@ -56,30 +87,66 @@ func ArgsToCedar(raw json.RawMessage) (cedar.Record, error) {
 	return r, nil
 }
 
-// argsValue reads the next value of d, at depth, as a Cedar value.
-func argsValue(d *jsontext.Decoder, depth int) (cedar.Value, error) {
-	tok, err := d.ReadToken()
-	if err != nil {
-		return nil, err
-	}
-	switch tok.Kind() {
+// value reads the next value, at depth, as a Cedar value.
+func (a *argsReader) value(depth int) (cedar.Value, error) {
+	switch k := a.d.PeekKind(); k {
+	case '"', '0':
+		return a.scalar(k == '0')
 	case '{', '[':
 		if depth > MaxArgsDepth {
 			return nil, errArgsDepth
 		}
-		if tok.Kind() == '{' {
-			return argsObject(d, depth)
+		if _, err := a.d.ReadToken(); err != nil {
+			return nil, err
 		}
-		return argsArray(d, depth)
-	case '0':
-		if n, ok := integral(tok.String()); ok {
-			return cedar.Long(n), nil
+		if k == '{' {
+			return a.object(depth)
 		}
-	case 't', 'f':
-		return cedar.Boolean(tok.Kind() == 't'), nil
+		return a.array(depth)
 	}
-	// a string's value; the text of any other number, or null
-	return cedar.String(tok.String()), nil
+	tok, err := a.d.ReadToken()
+	if err != nil {
+		return nil, err
+	}
+	if k := tok.Kind(); k == 't' || k == 'f' {
+		return cedar.Boolean(k == 't'), nil
+	}
+	return cedar.String("null"), nil
+}
+
+// scalar reads the next string, as a String of its value, or number, as a
+// Long when integral and else a String of its text.
+func (a *argsReader) scalar(number bool) (cedar.Value, error) {
+	s, err := a.text()
+	if err != nil {
+		return nil, err
+	}
+	if !number {
+		return cedar.String(s), nil
+	}
+	if n, ok := integral(s); ok {
+		return cedar.Long(n), nil
+	}
+	return cedar.String(s), nil
+}
+
+// text reads the next string, as its value, or number, as its text: a
+// substring of src unless the string has escapes.
+func (a *argsReader) text() (string, error) {
+	v, err := a.d.ReadValue()
+	if err != nil {
+		return "", err
+	}
+	end := int(a.d.InputOffset())
+	start := end - len(v)
+	switch {
+	case v[0] != '"':
+		return a.src[start:end], nil
+	case bytes.IndexByte(v, '\\') < 0:
+		return a.src[start+1 : end-1], nil
+	}
+	b, err := jsontext.AppendUnquote(nil, v)
+	return string(b), err
 }
 
 // maxLongDigits is the most decimal digits of an int64.
@@ -90,8 +157,9 @@ const maxLongDigits = 19
 // never through a float. An exponent past maxLongDigits is out of range
 // before any digit is built.
 func integral(num string) (int64, bool) {
-	if n, err := strconv.ParseInt(num, 10, 64); err == nil {
-		return n, true
+	if !strings.ContainsAny(num, ".eE") {
+		n, err := strconv.ParseInt(num, 10, 64)
+		return n, err == nil
 	}
 	exp := 0
 	if i := strings.IndexAny(num, "eE"); i >= 0 {
@@ -119,38 +187,48 @@ func integral(num string) (int64, bool) {
 	return n, err == nil
 }
 
-// argsObject reads the members of an object whose '{' is read, at depth.
-func argsObject(d *jsontext.Decoder, depth int) (cedar.Value, error) {
-	m := cedar.RecordMap{}
-	for d.PeekKind() != '}' {
-		tok, err := d.ReadToken()
-		if err != nil {
-			return nil, err
-		}
-		name := cedar.String(tok.String()) // before the next read voids tok
-		v, err := argsValue(d, depth+1)
-		if err != nil {
-			return nil, err
-		}
-		m[name] = v
+// object reads the members of an object whose '{' is read, at depth.
+func (a *argsReader) object(depth int) (cedar.Value, error) {
+	m := a.maps[depth]
+	if m == nil {
+		m = cedar.RecordMap{}
+		a.maps[depth] = m
 	}
-	if _, err := d.ReadToken(); err != nil {
+	clear(m) // members of an earlier object, or of a failed conversion
+	for a.d.PeekKind() != '}' {
+		name, err := a.text()
+		if err != nil {
+			return nil, err
+		}
+		v, err := a.value(depth + 1)
+		if err != nil {
+			return nil, err
+		}
+		m[cedar.String(name)] = v
+	}
+	if n := len(m); n > maxReusedMembers || 2*n < a.peaks[depth] {
+		a.maps[depth], a.peaks[depth] = nil, 0
+	} else {
+		a.peaks[depth] = max(a.peaks[depth], n)
+	}
+	if _, err := a.d.ReadToken(); err != nil {
 		return nil, err
 	}
 	return cedar.NewRecord(m), nil
 }
 
-// argsArray reads the elements of an array whose '[' is read, at depth.
-func argsArray(d *jsontext.Decoder, depth int) (cedar.Value, error) {
-	var vs []cedar.Value
-	for d.PeekKind() != ']' {
-		v, err := argsValue(d, depth+1)
+// array reads the elements of an array whose '[' is read, at depth.
+func (a *argsReader) array(depth int) (cedar.Value, error) {
+	vs := a.sets[depth][:0]
+	for a.d.PeekKind() != ']' {
+		v, err := a.value(depth + 1)
 		if err != nil {
 			return nil, err
 		}
 		vs = append(vs, v)
 	}
-	if _, err := d.ReadToken(); err != nil {
+	a.sets[depth] = vs
+	if _, err := a.d.ReadToken(); err != nil {
 		return nil, err
 	}
 	return cedar.NewSet(vs...), nil
