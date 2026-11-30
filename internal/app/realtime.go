@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -73,7 +75,8 @@ func (b bridger) Bridge(ctx context.Context, gw tunnel.Gateway, ticketID uuid.UU
 
 // ByWebTicket resolves an unexpired stream ticket of orgID addressed to
 // instanceID, spent or not (the gateway authenticates it before the relay
-// spends it), to its member with teams. A member whose login now names
+// spends it), to its member with teams; an exec or stream ticket of an agent
+// run also to the run's agent (ticketRun). A member whose login now names
 // another user is apperr.ErrNotFound.
 func (u tunnelUsers) ByWebTicket(ctx context.Context, orgID, instanceID, ticketID uuid.UUID) (tunnel.User, tunnel.WebTicket, error) {
 	t, err := u.sessions.LookupStreamTicket(ctx, orgID, instanceID, ticketID)
@@ -87,6 +90,27 @@ func (u tunnelUsers) ByWebTicket(ctx context.Context, orgID, instanceID, ticketI
 	if usr.ID != t.UserID {
 		return tunnel.User{}, tunnel.WebTicket{}, fmt.Errorf("stream ticket user changed: %w", apperr.ErrNotFound)
 	}
+	if t.AgentRunID != nil {
+		if usr.Agent, err = u.ticketRun(ctx, t); err != nil {
+			return tunnel.User{}, tunnel.WebTicket{}, err
+		}
+	}
 	return usr, tunnel.WebTicket{Mode: t.Mode, Resource: t.ResourceName, SessionID: t.SessionID,
-		Cols: t.Cols, Rows: t.Rows, ClientIP: t.ClientIP, UserSessionID: t.UserSessionID}, nil
+		Cols: t.Cols, Rows: t.Rows, ClientIP: t.ClientIP, UserSessionID: t.UserSessionID,
+		Command: t.Command, Target: t.Target, AgentRunID: t.AgentRunID, ToolCallID: t.ToolCallID}, nil
+}
+
+// ticketRun is the agent run of ticket t while it may act (agentic.CheckRun)
+// and is sponsored by the ticket's user; any other run is apperr.ErrNotFound.
+func (u tunnelUsers) ticketRun(ctx context.Context, t session.StreamTicket) (*tunnel.AgentRef, error) {
+	run, err := u.agents.CheckRun(ctx, t.OrgID, *t.AgentRunID)
+	switch {
+	case errors.Is(err, agentic.ErrRunNotActive), errors.Is(err, apperr.ErrPermissionDenied), errors.Is(err, apperr.ErrNotFound):
+		return nil, fmt.Errorf("stream ticket run: %w", apperr.ErrNotFound)
+	case err != nil:
+		return nil, err
+	case run.SponsorID != t.UserID:
+		return nil, fmt.Errorf("stream ticket run of another sponsor: %w", apperr.ErrNotFound)
+	}
+	return agentRef(run), nil
 }

@@ -191,22 +191,6 @@ func (q *Queries) CountAction(ctx context.Context, arg CountActionParams) error 
 	return err
 }
 
-const countToolCalls = `-- name: CountToolCalls :one
-SELECT count(*) FROM agent_tool_call WHERE org_id = $1 AND run_id = $2
-`
-
-type CountToolCallsParams struct {
-	OrgID uuid.UUID
-	RunID uuid.UUID
-}
-
-func (q *Queries) CountToolCalls(ctx context.Context, arg CountToolCallsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countToolCalls, arg.OrgID, arg.RunID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteAgent = `-- name: DeleteAgent :exec
 DELETE FROM agent WHERE org_id = $1 AND id = $2
 `
@@ -269,20 +253,32 @@ func (q *Queries) ExpireRuns(ctx context.Context) ([]ExpireRunsRow, error) {
 	return items, nil
 }
 
-const finishToolCall = `-- name: FinishToolCall :exec
+const finishToolCall = `-- name: FinishToolCall :one
 UPDATE agent_tool_call SET status = $1, ended_at = now()
-WHERE org_id = $2 AND id = $3
+WHERE org_id = $2 AND run_id = $3 AND id = $4 AND status = 'running'
+RETURNING id
 `
 
 type FinishToolCallParams struct {
 	Status string
 	OrgID  uuid.UUID
+	RunID  uuid.UUID
 	ID     uuid.UUID
 }
 
-func (q *Queries) FinishToolCall(ctx context.Context, arg FinishToolCallParams) error {
-	_, err := q.db.Exec(ctx, finishToolCall, arg.Status, arg.OrgID, arg.ID)
-	return err
+// Ends a running tool call of the run; no row when the call is not the run's
+// or not running (re-checked on the latest row version, so two finishes
+// serialize and the second gets no row).
+func (q *Queries) FinishToolCall(ctx context.Context, arg FinishToolCallParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, finishToolCall,
+		arg.Status,
+		arg.OrgID,
+		arg.RunID,
+		arg.ID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getAgentByName = `-- name: GetAgentByName :one
@@ -408,7 +404,8 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (AgentRun,
 
 const insertToolCall = `-- name: InsertToolCall :one
 INSERT INTO agent_tool_call (org_id, run_id, tool, arguments, traceparent, source, status)
-VALUES ($1, $2, $3, $4, $5, $6, 'running')
+SELECT $1::uuid, $2::uuid, $3::text, $4::jsonb, $5::text, $6::text, 'running'
+WHERE (SELECT count(*) FROM agent_tool_call WHERE org_id = $1::uuid AND run_id = $2::uuid) < $7::bigint
 RETURNING id
 `
 
@@ -419,8 +416,12 @@ type InsertToolCallParams struct {
 	Arguments   []byte
 	Traceparent string
 	Source      string
+	MaxCalls    int64
 }
 
+// A running tool call while the run has fewer than max_calls; no row at the
+// limit. A statement after ToolCallGate: its snapshot sees the calls
+// committed while the gate waited for the run lock.
 func (q *Queries) InsertToolCall(ctx context.Context, arg InsertToolCallParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, insertToolCall,
 		arg.OrgID,
@@ -429,6 +430,7 @@ func (q *Queries) InsertToolCall(ctx context.Context, arg InsertToolCallParams) 
 		arg.Arguments,
 		arg.Traceparent,
 		arg.Source,
+		arg.MaxCalls,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -985,12 +987,14 @@ const sessionRun = `-- name: SessionRun :one
 SELECT r.id, r.org_id, r.agent_id, r.sponsor_user_id, r.client, r.reason, r.status, r.actions, r.denials_in_row, r.max_actions, r.max_concurrent, r.expires_at, r.started_at, r.ended_at, r.end_reason, r.cli_session_id, a.status AS agent_status, a.limits AS agent_limits,
     (r.status = 'running' AND r.expires_at > now())::bool AS live,
     (r.status = 'paused' AND r.expires_at > now())::bool AS paused,
-    agent_locked(r.org_id, a.id, a.sponsor_user_id, r.id)::bool AS locked
+    agent_locked(r.org_id, a.id, a.sponsor_user_id, r.id)::bool AS locked,
+    coalesce(m.role, '')::text AS sponsor_role
 FROM cli_session c
 JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
     SELECT id FROM agent_run WHERE org_id = c.org_id AND cli_session_id = c.id
     ORDER BY started_at DESC, id DESC LIMIT 1)
 JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
+LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id
 WHERE c.org_id = $1 AND c.id = $2 AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.agent_id IS NOT NULL AND c.client_id <> 'werbot-cli'
 `
@@ -1007,11 +1011,13 @@ type SessionRunRow struct {
 	Live        bool
 	Paused      bool
 	Locked      bool
+	SponsorRole string
 }
 
 // The latest run of a live MCP client session of an agent (not revoked, not
 // expired) with its agent's state as RunGate gives it; live: running and not
-// expired, paused: paused and not expired. No row: no usable session or no run.
+// expired, paused: paused and not expired; sponsor_role: the run sponsor's
+// role, ” when no longer a member. No row: no usable session or no run.
 func (q *Queries) SessionRun(ctx context.Context, arg SessionRunParams) (SessionRunRow, error) {
 	row := q.db.QueryRow(ctx, sessionRun, arg.OrgID, arg.ID)
 	var i SessionRunRow
@@ -1037,6 +1043,7 @@ func (q *Queries) SessionRun(ctx context.Context, arg SessionRunParams) (Session
 		&i.Live,
 		&i.Paused,
 		&i.Locked,
+		&i.SponsorRole,
 	)
 	return i, err
 }
@@ -1105,7 +1112,8 @@ type ToolCallGateParams struct {
 }
 
 // The run of a new tool call, locked: concurrent calls of one run queue here,
-// so the call count after it is exact. active: running and not expired.
+// so the call count of InsertToolCall after it is exact. active: running and
+// not expired.
 func (q *Queries) ToolCallGate(ctx context.Context, arg ToolCallGateParams) (bool, error) {
 	row := q.db.QueryRow(ctx, toolCallGate, arg.OrgID, arg.ID)
 	var active bool

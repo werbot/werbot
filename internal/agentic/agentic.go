@@ -68,6 +68,9 @@ type Run struct {
 	ExpiresAt, StartedAt          time.Time
 	EndedAt                       *time.Time
 	EndReason                     string // "client_exit" | "ended_by_user" | "expired"; "" while not ended
+	// SponsorRole is the sponsor's role in the organization as RunForSession
+	// read it with a live run; "" when not read (or no longer a member).
+	SponsorRole string
 }
 
 // SnapshotAgent is an agent as the policy snapshot needs it.

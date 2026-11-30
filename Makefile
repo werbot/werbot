@@ -130,7 +130,7 @@ fuzz:
 # Hot-path budgets (TestHotPath* of each package) against the test database
 # on localhost:27432 (make dev-db); run alone, other load skews them, so the
 # packages run one at a time (-p 1).
-HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/
+HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/app/
 bench-hot:
 	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
 

@@ -1,7 +1,10 @@
 package agentic_test
 
 import (
+	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -119,4 +122,73 @@ func TestToolCallSource(t *testing.T) {
 	res, err := agentic.NewHandler(svc).RecordToolCall(principal.With(bg, p), req(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec"}))
 	require.NoError(t, err)
 	assert.Equal(t, "client", source(uuid.MustParse(res.Msg.GetId())), "RPC is always client")
+}
+
+// Concurrent calls of a run one below MaxToolCallsPerRun: exactly one is
+// recorded (the gate's lock and the insert's count after it).
+func TestToolCallLimitConcurrent(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
+	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
+	p := agentPrincipal(f, agent, run)
+	exec(t, pool, `INSERT INTO agent_tool_call (org_id, run_id, tool, status)
+		SELECT $1, $2, 'ssh_exec', 'ok' FROM generate_series(1, $3::int - 1)`, f.OrgID, run, agentic.MaxToolCallsPerRun)
+
+	var ok, limited atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_, err := svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "ssh_exec"})
+			switch {
+			case err == nil:
+				ok.Add(1)
+			case errors.Is(err, agentic.ErrLimitExceeded):
+				limited.Add(1)
+			default:
+				assert.NoError(t, err)
+			}
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, int32(1), ok.Load())
+	assert.Equal(t, int32(7), limited.Load())
+	var n int
+	require.NoError(t, pool.QueryRow(bg, "SELECT count(*) FROM agent_tool_call WHERE run_id = $1", run).Scan(&n))
+	assert.Equal(t, agentic.MaxToolCallsPerRun, n)
+}
+
+// Two concurrent finishes of one call: one ends it, the other is
+// ErrFailedPrecondition; the first status stays.
+func TestFinishToolCallConcurrent(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
+	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
+	p := agentPrincipal(f, agent, run)
+	for range 5 {
+		id, err := svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "ssh_exec"})
+		require.NoError(t, err)
+		errs := make(chan error, 2)
+		var wg sync.WaitGroup
+		for _, status := range []string{"ok", "error"} {
+			wg.Go(func() { errs <- svc.FinishToolCall(bg, p, id, status) })
+		}
+		wg.Wait()
+		close(errs)
+		var done, refused int
+		for err := range errs {
+			switch {
+			case err == nil:
+				done++
+			case errors.Is(err, apperr.ErrFailedPrecondition):
+				refused++
+			default:
+				assert.NoError(t, err)
+			}
+		}
+		assert.Equal(t, 1, done)
+		assert.Equal(t, 1, refused)
+		got := toolCallOf(t, pool, id)
+		assert.True(t, got.Ended)
+		assert.Contains(t, []string{"ok", "error"}, got.Status)
+	}
 }

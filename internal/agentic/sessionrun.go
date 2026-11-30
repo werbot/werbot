@@ -44,9 +44,9 @@ func (s *Service) RunForSession(ctx context.Context, orgID, cliSessionID uuid.UU
 	return s.CheckRun(ctx, orgID, runID)
 }
 
-// latestSessionRun is the fast path: one read of the session's latest run and
-// its gate. ok is false when a new run is needed or the session is not usable
-// (the slow path tells which).
+// latestSessionRun is the fast path: one read of the session's latest run,
+// its gate and its sponsor's role. ok is false when a new run is needed or
+// the session is not usable (the slow path tells which).
 func (s *Service) latestSessionRun(ctx context.Context, orgID, cliSessionID uuid.UUID) (run Run, ok bool, err error) {
 	var row dbq.SessionRunRow
 	err = dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
@@ -65,6 +65,7 @@ func (s *Service) latestSessionRun(ctx context.Context, orgID, cliSessionID uuid
 	}
 	run, err = checkGate(dbq.RunGateRow{AgentRun: row.AgentRun, AgentStatus: row.AgentStatus,
 		AgentLimits: row.AgentLimits, Active: true, Locked: row.Locked})
+	run.SponsorRole = row.SponsorRole
 	return run, err == nil, err
 }
 

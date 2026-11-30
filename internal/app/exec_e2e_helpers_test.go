@@ -75,11 +75,13 @@ func (s *stack) aliceHTTP(t *testing.T) *http.Client {
 	return hc
 }
 
-// commandRule creates a command rule for every user on srv.
+// commandRule creates a command rule for every user on srv, named after its
+// effect, first class and srv, so one test may create the same rule on two
+// resources.
 func (s *stack) commandRule(t *testing.T, srv uuid.UUID, effect, message string, classes ...string) {
 	t.Helper()
 	_, err := s.api.pol.CreateCommandRule(context.Background(), connect.NewRequest(&werbotv1.CreateCommandRuleRequest{
-		Name: effect + "-" + classes[0], Effect: effect, Message: message, Classes: classes,
+		Name: effect + "-" + classes[0] + "-" + srv.String(), Effect: effect, Message: message, Classes: classes,
 		Subjects: &werbotv1.Subjects{AllUsers: true}, ResourceSelector: &werbotv1.ResourceSelector{ResourceIds: []string{srv.String()}}}))
 	require.NoError(t, err)
 }
@@ -88,14 +90,15 @@ const denyMessage = "Destructive commands are blocked"
 
 // denyDestructive creates a deny rule with denyMessage for destructive commands
 // on srv and waits until the gateway refuses one. A snapshot holds every rule,
-// so the rules created before it have reached the gateway too.
+// so the rules created before it have reached the gateway too; it may come
+// later than the debounce after a failed refresh (settle).
 func (s *stack) denyDestructive(t *testing.T, srv uuid.UUID) {
 	t.Helper()
 	s.commandRule(t, srv, "deny", denyMessage, "destructive")
 	require.Eventually(t, func() bool {
 		_, stderr, code := s.execSplit(t, "rm -rf /")
 		return stderr == "Command denied: "+denyMessage+"\r\n" && code == 1
-	}, 5*time.Second, 100*time.Millisecond)
+	}, settle, 100*time.Millisecond)
 }
 
 // approvalStack is a stack with resource srv, where "hostname" is a write

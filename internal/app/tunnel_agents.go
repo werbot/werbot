@@ -26,8 +26,13 @@ func agentOf(ctx context.Context, agents *agentic.Service, orgID, sponsor uuid.U
 	if run.AgentID != *id.AgentID || run.SponsorID != sponsor {
 		return nil, fmt.Errorf("agent certificate of another run: %w", apperr.ErrUnauthenticated)
 	}
+	return agentRef(run), nil
+}
+
+// agentRef is run as the tunnel names it: its agent, id and database limits.
+func agentRef(run agentic.Run) *tunnel.AgentRef {
 	return &tunnel.AgentRef{AgentID: run.AgentID, RunID: run.ID, Limits: tunnel.AgentLimits{MaxRows: run.MaxRows,
-		MaxResultBytes: run.MaxResultBytes, StatementTimeout: run.StatementTimeout, MaxQueries: run.MaxQueries}}, nil
+		MaxResultBytes: run.MaxResultBytes, StatementTimeout: run.StatementTimeout, MaxQueries: run.MaxQueries}}
 }
 
 // actionGuard counts an action of the agent run of st in its start

@@ -52,6 +52,31 @@ func TestRunForSessionStartsOnce(t *testing.T) {
 	assert.Equal(t, 1, runCount(t, pool, session))
 }
 
+// The live run's read carries its sponsor's current role; a sponsor who
+// left the organization takes the agent and its sessions along (FK cascade):
+// the next call is ErrUnauthenticated and starts no run.
+func TestRunForSessionSponsorRole(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	_, session := mcpSession(t, pool, f)
+	run, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
+	require.NoError(t, err)
+	assert.Empty(t, run.SponsorRole, "a new run is not read with its sponsor")
+
+	live, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
+	require.NoError(t, err)
+	assert.Equal(t, run.ID, live.ID)
+	assert.Equal(t, "member", live.SponsorRole)
+	exec(t, pool, "UPDATE membership SET role = 'admin' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	live, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
+	require.NoError(t, err)
+	assert.Equal(t, "admin", live.SponsorRole, "read at every call")
+
+	exec(t, pool, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	_, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
+	require.ErrorIs(t, err, apperr.ErrUnauthenticated)
+	assert.Zero(t, runCount(t, pool, session))
+}
+
 func TestRunForSessionConcurrent(t *testing.T) {
 	pool, url := dbtest.New(t)
 	f := dbtest.Seed(t, pool)

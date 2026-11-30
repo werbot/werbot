@@ -31,10 +31,9 @@ type Store interface {
 	AlertNames(ctx context.Context, arg dbq.AlertNamesParams) (dbq.AlertNamesRow, error)
 	AlertRecipients(ctx context.Context, arg dbq.AlertRecipientsParams) ([]string, error)
 	ToolCallGate(ctx context.Context, arg dbq.ToolCallGateParams) (bool, error)
-	CountToolCalls(ctx context.Context, arg dbq.CountToolCallsParams) (int64, error)
 	InsertToolCall(ctx context.Context, arg dbq.InsertToolCallParams) (uuid.UUID, error)
 	LockToolCall(ctx context.Context, arg dbq.LockToolCallParams) (string, error)
-	FinishToolCall(ctx context.Context, arg dbq.FinishToolCallParams) error
+	FinishToolCall(ctx context.Context, arg dbq.FinishToolCallParams) (uuid.UUID, error)
 	ListAgents(ctx context.Context, arg dbq.ListAgentsParams) ([]dbq.ListAgentsRow, error)
 	LockAgent(ctx context.Context, arg dbq.LockAgentParams) (dbq.Agent, error)
 	UpdateAgent(ctx context.Context, arg dbq.UpdateAgentParams) error

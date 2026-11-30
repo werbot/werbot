@@ -89,7 +89,9 @@ func (c tunnelCredentials) agentReadonly(ctx context.Context, orgID, resourceID 
 // WriteCredential is the primary credential for one write of an open agent
 // session of gw's instance: the approval must be an approved command of the
 // session's run and resource, sent through this instance, for the same SHA-256,
-// decided within access.AgentApprovalReuse. Every mismatch is "write not approved".
+// decided within access.AgentApprovalReuse, or an approved plan of the run
+// with a step that covers the write (writeCovered). Every mismatch is "write
+// not approved".
 func (c tunnelCredentials) WriteCredential(ctx context.Context, gw tunnel.Gateway, sessionID, approvalID uuid.UUID, opSHA256 []byte) (tunnel.Secret, error) {
 	run, resource, err := c.sessions.OpenAgentSession(ctx, gw.OrgID, gw.InstanceID, sessionID)
 	if errors.Is(err, apperr.ErrNotFound) {
@@ -105,10 +107,24 @@ func (c tunnelCredentials) WriteCredential(ctx context.Context, gw tunnel.Gatewa
 	if err != nil {
 		return tunnel.Secret{}, err
 	}
-	if !coversWrite(a, gw.InstanceID, run, resource, opSHA256) {
+	ok, err := c.writeCovered(ctx, gw, a, run, resource, opSHA256)
+	if err != nil {
+		return tunnel.Secret{}, err
+	}
+	if !ok {
 		return tunnel.Secret{}, errWriteNotApproved
 	}
 	return c.primary(ctx, gw.OrgID, resource)
+}
+
+// writeCovered reports whether a allows the write opSHA256 of run on
+// resource: a plan through access.PlanCovers (its step, unexpired), any
+// other kind through coversWrite (an approved command of gw's instance).
+func (c tunnelCredentials) writeCovered(ctx context.Context, gw tunnel.Gateway, a access.Approval, run, resource uuid.UUID, opSHA256 []byte) (bool, error) {
+	if a.Kind == access.KindPlan {
+		return c.acc.PlanCovers(ctx, gw.OrgID, a.ID, run, resource, opSHA256)
+	}
+	return coversWrite(a, gw.InstanceID, run, resource, opSHA256), nil
 }
 
 // coversWrite reports whether a allows the write opSHA256 of run on resource
