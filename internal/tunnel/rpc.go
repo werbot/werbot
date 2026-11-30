@@ -125,7 +125,7 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
-	secret, err := h.d.Credentials.Reveal(ctx, g.OrgID, s.ResourceID, typ, s.AgentRunID != nil)
+	secret, err := h.d.Credentials.Reveal(ctx, s, typ)
 	if err != nil {
 		return nil, h.fail(ctx, "reveal credential", err)
 	}

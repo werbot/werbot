@@ -122,6 +122,7 @@ type services struct {
 	OIDC       oidclogin.Config
 	Logger     *slog.Logger // replay errors; nil is slog.Default()
 	Jobs       *river.Client[pgx.Tx]
+	MCP        mcpCreds // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
 }
 
 // newServices wires the services and this replica's relay (not started),

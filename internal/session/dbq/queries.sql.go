@@ -748,6 +748,43 @@ func (q *Queries) OpenAgentSession(ctx context.Context, arg OpenAgentSessionPara
 	return i, err
 }
 
+const openSession = `-- name: OpenSession :one
+SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip,
+       coalesce(gateway_instance_id = $1::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
+FROM session
+WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL
+`
+
+type OpenSessionParams struct {
+	InstanceID uuid.UUID
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+}
+
+type OpenSessionRow struct {
+	UserID      uuid.UUID
+	ResourceID  uuid.UUID
+	AgentRunID  *uuid.UUID
+	ClientIp    netip.Addr
+	OwnInstance bool
+	Ended       bool
+}
+
+// A session of the organization with whether instance_id serves it and has ended.
+func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenSessionRow, error) {
+	row := q.db.QueryRow(ctx, openSession, arg.InstanceID, arg.ID, arg.OrgID)
+	var i OpenSessionRow
+	err := row.Scan(
+		&i.UserID,
+		&i.ResourceID,
+		&i.AgentRunID,
+		&i.ClientIp,
+		&i.OwnInstance,
+		&i.Ended,
+	)
+	return i, err
+}
+
 const pendingTerminations = `-- name: PendingTerminations :one
 SELECT coalesce(array_agg(id ORDER BY id), '{}')::uuid[] AS ids
 FROM session

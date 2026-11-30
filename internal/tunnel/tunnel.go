@@ -94,10 +94,12 @@ type Resources interface {
 
 // Credentials reveals resource secrets.
 type Credentials interface {
-	// Reveal gets the resource type from the server's own resource row; an
-	// agent's session of a type with a query action gets the verified
-	// agent_readonly credential, any other session the primary one.
-	Reveal(ctx context.Context, orgID, resourceID uuid.UUID, resourceType string, agent bool) (Secret, error)
+	// Reveal is the credential of session s, which StartSession is about to
+	// record; resourceType comes from the server's own resource row. An
+	// agent's session (s.AgentRunID set) of a type with a query action gets
+	// the verified agent_readonly credential, an mcp session the upstream
+	// credential of its user, any other session the primary one.
+	Reveal(ctx context.Context, s SessionStart, resourceType string) (Secret, error)
 	// WriteCredential is the primary credential for one write of an open agent
 	// session of gw, approved for the statement whose SHA-256 is opSHA256.
 	WriteCredential(ctx context.Context, gw Gateway, sessionID, approvalID uuid.UUID, opSHA256 []byte) (Secret, error)
@@ -159,11 +161,12 @@ type Deps struct {
 	Recordings  RecordingIngest
 	Health      Health
 	Pools       Pools
-	Approvals   Approvals // nil: no approval decisions are sent
-	Agents      Agents    // nil: RecordDenial is unimplemented
-	Relay       Bridger   // nil: Stream is unimplemented
-	MFA         MFA       // nil: the MFA challenge RPCs are unimplemented, no MFA age is sent
-	MCPTools    MCPTools  // nil: ReportMCPTools is unimplemented
+	Approvals   Approvals           // nil: no approval decisions are sent
+	Agents      Agents              // nil: RecordDenial is unimplemented
+	Relay       Bridger             // nil: Stream is unimplemented
+	MFA         MFA                 // nil: the MFA challenge RPCs are unimplemented, no MFA age is sent
+	MCPTools    MCPTools            // nil: ReportMCPTools is unimplemented
+	Refresh     CredentialRefresher // nil: RefreshCredential is unimplemented
 	Country     func(netip.Addr) string
 	Metrics     *metrics.Registry // nil: a private registry
 	Logger      *slog.Logger      // nil: slog.Default()

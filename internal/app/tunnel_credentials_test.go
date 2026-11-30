@@ -63,7 +63,7 @@ func TestStartSessionAgentSlot(t *testing.T) {
 	ctx := context.Background()
 	pg := s.pg(t)
 	reveal := func(id uuid.UUID, typ string, agent bool) (tunnel.Secret, error) {
-		return s.d.Credentials.Reveal(ctx, s.f.OrgID, id, typ, agent)
+		return s.d.Credentials.Reveal(ctx, tunnel.SessionStart{OrgID: s.f.OrgID, ResourceID: id, AgentRunID: runIf(agent)}, typ)
 	}
 
 	for _, status := range []string{"pending", "has_write", "error", "none"} {

@@ -11,10 +11,14 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/access"
+	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/connector/mcp"
 	"github.com/werbot/werbot/internal/credential"
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/tunnel"
 )
@@ -24,16 +28,22 @@ import (
 var (
 	errAgentNotVerified = connect.NewError(connect.CodeFailedPrecondition, errors.New("agent credential not verified"))
 	errWriteNotApproved = connect.NewError(connect.CodePermissionDenied, errors.New("write not approved"))
+	errNotServed        = connect.NewError(connect.CodePermissionDenied, errors.New("credential not served to gateways"))
 )
 
 // tunnelCredentials reveals credentials to gateways: the primary one for a
 // session, the verified agent_readonly one for an agent in a database, the
-// primary one for an approved agent write, the agent_readonly one for its check.
+// upstream one of the member for an mcp session (mcp_creds.go), the primary
+// one for an approved agent write, the agent_readonly one for its check.
 type tunnelCredentials struct {
 	c        *credential.Service
 	inv      *inventory.Service
 	sessions *session.Service
 	acc      *access.Service
+	ids      *identity.Service
+	agents   *agentic.Service
+	pol      *policy.Service
+	mcp      mcpCreds
 }
 
 // Reveal returns an empty secret for a resource without a primary credential
@@ -41,25 +51,32 @@ type tunnelCredentials struct {
 // needs one. A registered type that accepts no credential kind can have none
 // stored (SetCredential checks the kind, the type never changes): no lookup.
 // An agent's session of a type with a query action gets only the verified
-// agent_readonly credential.
-func (c tunnelCredentials) Reveal(ctx context.Context, orgID, resourceID uuid.UUID, resourceType string, agent bool) (tunnel.Secret, error) {
+// agent_readonly credential; an mcp session the upstream one of its member.
+func (c tunnelCredentials) Reveal(ctx context.Context, s tunnel.SessionStart, resourceType string) (tunnel.Secret, error) {
 	t, ok := connector.Lookup(resourceType)
 	if ok && len(t.Credentials) == 0 {
 		return tunnel.Secret{}, nil
 	}
-	if _, query := t.QueryAction(); ok && agent && query {
-		return c.agentReadonly(ctx, orgID, resourceID)
+	if resourceType == mcp.TypeName {
+		return c.mcpStart(ctx, s)
 	}
-	return c.primary(ctx, orgID, resourceID)
+	if _, query := t.QueryAction(); ok && s.AgentRunID != nil && query {
+		return c.agentReadonly(ctx, s.OrgID, s.ResourceID)
+	}
+	return c.primary(ctx, s.OrgID, s.ResourceID)
 }
 
+// primary is the primary credential; none is the empty secret. An
+// oauth_client_secret never goes to a gateway, on any path.
 func (c tunnelCredentials) primary(ctx context.Context, orgID, resourceID uuid.UUID) (tunnel.Secret, error) {
 	sec, err := c.c.Reveal(ctx, orgID, resourceID, credential.SlotPrimary)
-	if errors.Is(err, apperr.ErrNotFound) {
+	switch {
+	case errors.Is(err, apperr.ErrNotFound):
 		return tunnel.Secret{}, nil
-	}
-	if err != nil {
+	case err != nil:
 		return tunnel.Secret{}, err
+	case sec.Kind == connector.CredentialOAuthClientSecret:
+		return tunnel.Secret{}, errNotServed
 	}
 	return tunnel.Secret{Kind: string(sec.Kind), Value: sec.Value}, nil
 }

@@ -141,7 +141,7 @@ func TestStartSessionRevealsAgentSlot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(c.reveals) != 2 || !c.reveals[0].agent || c.reveals[1].agent || c.reveals[0].typ != "postgres" {
+	if len(c.reveals) != 2 || c.reveals[0].start.AgentRunID == nil || c.reveals[1].start.AgentRunID != nil || c.reveals[0].typ != "postgres" {
 		t.Fatalf("reveals %+v, want agent then person", c.reveals)
 	}
 }

@@ -115,7 +115,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	if err != nil {
 		return err
 	}
-	mountMCPProxy(mux, cfg, s, opts)
+	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, opts), key: o.OAuthKey, issuer: cfg.PublicURL}
 	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
 	defer func() { _ = mcp.Close() }()
 	mux.Handle("/.well-known/oauth-protected-resource", resourceMeta)

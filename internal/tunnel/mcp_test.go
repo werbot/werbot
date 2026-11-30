@@ -3,9 +3,11 @@ package tunnel
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -107,7 +109,8 @@ func TestReportMCPToolsRPCLimits(t *testing.T) {
 	}
 }
 
-// Without the pin store the RPC is unimplemented; RefreshCredential is until stage 22 task 5.
+// Without the pin store ReportMCPTools is unimplemented, without the
+// refresher RefreshCredential.
 func TestReportMCPToolsUnimplemented(t *testing.T) {
 	b := newBenchTLS(t, nil, nil)
 	g := b.instance(t, b.org, uuid.New())
@@ -115,4 +118,90 @@ func TestReportMCPToolsUnimplemented(t *testing.T) {
 	wantCode(t, err, connect.CodeUnimplemented, "")
 	_, err = g.client.RefreshCredential(ctx, connect.NewRequest(&gatewayv1.RefreshCredentialRequest{SessionId: uuid.NewString()}))
 	wantCode(t, err, connect.CodeUnimplemented, "")
+}
+
+// Reveal gets the whole session StartSession records: the caller's
+// organization and instance, the user and, for an agent, its run.
+func TestRevealCarriesSession(t *testing.T) {
+	b, c, g := credBench(t)
+	b.f.with(func(f *fake) { f.owned, f.ownedType = true, "mcp" })
+	user, resource, run := uuid.New(), uuid.New(), uuid.New()
+	for _, r := range []string{run.String(), ""} {
+		_, err := g.client.StartSession(ctx, connect.NewRequest(&gatewayv1.StartSessionRequest{UserId: user.String(),
+			ResourceId: resource.String(), ClientIp: "10.1.2.3", Kind: "stream", Target: "mcp.example:443", AgentRunId: r}))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(c.reveals) != 2 || c.reveals[0].typ != "mcp" {
+		t.Fatalf("reveals %+v", c.reveals)
+	}
+	a, p := c.reveals[0].start, c.reveals[1].start
+	if a.OrgID != g.OrgID || a.InstanceID != g.InstanceID || a.UserID != user || a.ResourceID != resource ||
+		a.AgentRunID == nil || *a.AgentRunID != run {
+		t.Fatalf("agent session %+v", a)
+	}
+	if p.UserID != user || p.AgentRunID != nil {
+		t.Fatalf("person session %+v", p)
+	}
+}
+
+// refreshFake answers RefreshCredential with sec, exp and err and records the calls.
+type refreshFake struct {
+	mu    sync.Mutex
+	sec   Secret
+	exp   time.Time
+	err   error
+	calls []credCall
+}
+
+func (r *refreshFake) RefreshCredential(_ context.Context, g Gateway, sessionID uuid.UUID) (Secret, time.Time, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, credCall{g: g, id: sessionID})
+	return r.sec, r.exp, r.err
+}
+
+func refreshCall(g *gw, session string) (*gatewayv1.RefreshCredentialResponse, error) {
+	res, err := g.client.RefreshCredential(ctx, connect.NewRequest(&gatewayv1.RefreshCredentialRequest{SessionId: session}))
+	if err != nil {
+		return nil, err
+	}
+	return res.Msg, nil
+}
+
+// RefreshCredential asks the refresher with the caller from the certificate
+// and answers the new credential and its expiry; a refusal keeps its code
+// and message; an invalid id is InvalidArgument before any call.
+func TestRefreshCredentialRPC(t *testing.T) {
+	exp := time.Now().Add(time.Hour).Truncate(time.Second)
+	r := &refreshFake{sec: Secret{Kind: "bearer", Value: []byte("token-marker")}, exp: exp}
+	b := newBenchTLS(t, nil, nil, func(d *Deps) { d.Refresh = r })
+	g := b.instance(t, b.org, uuid.New())
+	session := uuid.New()
+	res, err := refreshCall(g, session.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.GetCredential().GetKind() != "bearer" || !bytes.Equal(res.GetCredential().GetValue(), []byte("token-marker")) {
+		t.Fatal("credential not returned")
+	}
+	if !res.GetExpiresAt().AsTime().Equal(exp) {
+		t.Fatalf("expires_at %v, want %v", res.GetExpiresAt().AsTime(), exp)
+	}
+	if len(r.calls) != 1 || !sameCaller(r.calls[0].g, g.Gateway) || r.calls[0].id != session {
+		t.Fatalf("calls %+v", r.calls)
+	}
+
+	r.err = connect.NewError(connect.CodeFailedPrecondition, errors.New("credential cannot be refreshed"))
+	_, err = refreshCall(g, session.String())
+	wantCode(t, err, connect.CodeFailedPrecondition, "credential cannot be refreshed")
+	r.err = apperr.ErrPermissionDenied
+	_, err = refreshCall(g, session.String())
+	wantCode(t, err, connect.CodePermissionDenied, "")
+	_, err = refreshCall(g, "x")
+	wantCode(t, err, connect.CodeInvalidArgument, "")
+	if len(r.calls) != 3 {
+		t.Fatalf("an invalid id reached the refresher: %d calls", len(r.calls))
+	}
 }

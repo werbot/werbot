@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
@@ -17,6 +19,14 @@ type MCPTools interface {
 	// of pool gatewayID in orgID (else apperr.ErrPermissionDenied), and
 	// returns the pins of the reported tools.
 	ReportMCPTools(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID, tools []*gatewayv1.MCPTool) ([]*gatewayv1.MCPToolPin, error)
+}
+
+// CredentialRefresher renews the upstream credential of an open mcp session.
+type CredentialRefresher interface {
+	// RefreshCredential returns a new credential of session sessionID, which
+	// must be an open session of gw's instance (else apperr.ErrPermissionDenied
+	// or apperr.ErrFailedPrecondition), and when it expires.
+	RefreshCredential(ctx context.Context, gw Gateway, sessionID uuid.UUID) (Secret, time.Time, error)
 }
 
 // ReportMCPTools pins the tools an mcp resource of the caller's pool lists:
@@ -50,4 +60,30 @@ func (h *Handler) ReportMCPTools(ctx context.Context, req *connect.Request[gatew
 func jsonObject(s string) bool {
 	var m map[string]json.RawMessage
 	return json.Unmarshal([]byte(s), &m) == nil && m != nil
+}
+
+// RefreshCredential returns a new upstream credential (an OAuth access token
+// or an assertion) of an open mcp session of the caller's instance; the
+// refresher checks the session.
+func (h *Handler) RefreshCredential(ctx context.Context, req *connect.Request[gatewayv1.RefreshCredentialRequest]) (*connect.Response[gatewayv1.RefreshCredentialResponse], error) {
+	g, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if h.d.Refresh == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("credential refresh is not served"))
+	}
+	sessionID, err := parseID(req.Msg.GetSessionId(), "session_id")
+	if err != nil {
+		return nil, err
+	}
+	sec, exp, err := h.d.Refresh.RefreshCredential(ctx, g, sessionID)
+	if err != nil {
+		return nil, h.fail(ctx, "refresh credential", err)
+	}
+	res := &gatewayv1.RefreshCredentialResponse{Credential: credentialOf(sec)}
+	if !exp.IsZero() {
+		res.ExpiresAt = timestamppb.New(exp)
+	}
+	return connect.NewResponse(res), nil
 }

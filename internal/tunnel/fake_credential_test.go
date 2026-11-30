@@ -23,12 +23,12 @@ func (f *fake) ProbeCredential(context.Context, Gateway, uuid.UUID, int64, strin
 // credCall is one Reveal, WriteCredential or ProbeCredential call.
 type credCall struct {
 	g            Gateway
-	agent        bool
 	id, approval uuid.UUID // the session or resource id; the approval of a write
 	sha          []byte
 	typ          string
-	config       int64  // the snapshot's configuration version of a probe
-	slot         string // the slot of a probe
+	config       int64        // the snapshot's configuration version of a probe
+	slot         string       // the slot of a probe
+	start        SessionStart // the session of a Reveal
 }
 
 // credFake answers the credential calls with secret, version and err and records them.
@@ -43,10 +43,10 @@ type credFake struct {
 	probes  []credCall
 }
 
-func (c *credFake) Reveal(_ context.Context, _, resourceID uuid.UUID, resourceType string, agent bool) (Secret, error) {
+func (c *credFake) Reveal(_ context.Context, s SessionStart, resourceType string) (Secret, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.reveals = append(c.reveals, credCall{agent: agent, id: resourceID, typ: resourceType})
+	c.reveals = append(c.reveals, credCall{id: s.ResourceID, typ: resourceType, start: s})
 	return c.secret, c.err
 }
 

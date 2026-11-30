@@ -17,6 +17,7 @@ type Store interface {
 	SessionOfInstanceExists(ctx context.Context, arg dbq.SessionOfInstanceExistsParams) (bool, error)
 	SessionInOrg(ctx context.Context, arg dbq.SessionInOrgParams) (bool, error)
 	OpenAgentSession(ctx context.Context, arg dbq.OpenAgentSessionParams) (dbq.OpenAgentSessionRow, error)
+	OpenSession(ctx context.Context, arg dbq.OpenSessionParams) (dbq.OpenSessionRow, error)
 	EndMissingSessions(ctx context.Context, arg dbq.EndMissingSessionsParams) ([]dbq.EndMissingSessionsRow, error)
 	EndLostSessions(ctx context.Context, lostAfterSecs float64) ([]dbq.EndLostSessionsRow, error)
 	GetSigningKey(ctx context.Context) (dbq.GetSigningKeyRow, error)
