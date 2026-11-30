@@ -84,7 +84,7 @@ func (c Connector) dial(ctx context.Context, s *gateway.Session) (*gossh.Client,
 		port = 22
 	}
 	addr := net.JoinHostPort(cfg.GetHost(), strconv.FormatUint(uint64(port), 10))
-	ccfg, err := clientConfig(cfg.GetLogin(), s.Secret, s.PinKey, c.DialTimeout)
+	ccfg, err := clientConfig(ctx, s, &cfg, c.DialTimeout)
 	if err != nil {
 		return nil, nil, err
 	}

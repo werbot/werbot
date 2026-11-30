@@ -10,14 +10,20 @@ import (
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
+	sshv1 "github.com/werbot/werbot/gen/werbot/connector/ssh/v1"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 )
 
 func acceptKey(string, []byte) error { return nil }
 
+// rootConfig is the client config of a TOFU session as root with sec.
+func rootConfig(t *testing.T, sec gateway.Secret) (*gossh.ClientConfig, error) {
+	return clientConfig(t.Context(), &gateway.Session{Secret: sec, PinKey: acceptKey}, &sshv1.Config{Login: "root"}, time.Second)
+}
+
 func TestClientConfigPassword(t *testing.T) {
-	cfg, err := clientConfig("root", gateway.Secret{Kind: "password", Value: []byte("pw")}, acceptKey, time.Second)
+	cfg, err := rootConfig(t, gateway.Secret{Kind: "password", Value: []byte("pw")})
 	require.NoError(t, err)
 	require.Equal(t, "root", cfg.User)
 	require.Len(t, cfg.Auth, 1)
@@ -37,7 +43,7 @@ func TestClientConfigPrivateKey(t *testing.T) {
 	sshPub, err := gossh.NewPublicKey(pub)
 	require.NoError(t, err)
 
-	cfg, err := clientConfig("root", gateway.Secret{Kind: "private_key", Value: pem.EncodeToMemory(block)}, acceptKey, time.Second)
+	cfg, err := rootConfig(t, gateway.Secret{Kind: "private_key", Value: pem.EncodeToMemory(block)})
 	require.NoError(t, err)
 	require.Len(t, cfg.Auth, 1)
 
@@ -49,17 +55,17 @@ func TestClientConfigPrivateKey(t *testing.T) {
 }
 
 func TestClientConfigInvalidKey(t *testing.T) {
-	_, err := clientConfig("root", gateway.Secret{Kind: "private_key", Value: []byte("garbage")}, acceptKey, time.Second)
+	_, err := rootConfig(t, gateway.Secret{Kind: "private_key", Value: []byte("garbage")})
 	require.ErrorContains(t, err, "parse private key")
 	require.NotContains(t, err.Error(), "garbage")
 }
 
 func TestClientConfigUnsupportedKind(t *testing.T) {
-	_, err := clientConfig("root", gateway.Secret{Kind: "token", Value: []byte("t")}, acceptKey, time.Second)
+	_, err := rootConfig(t, gateway.Secret{Kind: "token", Value: []byte("t")})
 	require.ErrorContains(t, err, `credential kind "token" is not supported`)
 }
 
 func TestClientConfigEmptySecret(t *testing.T) {
-	_, err := clientConfig("root", gateway.Secret{Kind: "password"}, acceptKey, time.Second)
+	_, err := rootConfig(t, gateway.Secret{Kind: "password"})
 	require.ErrorContains(t, err, "empty credential")
 }

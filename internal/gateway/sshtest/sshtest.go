@@ -24,9 +24,11 @@ import (
 type Target struct {
 	Addr, EchoAddr, Password string // EchoAddr is a TCP echo reachable through direct-tcpip
 	HostKey                  gossh.PublicKey
-	Events                   chan string           // "pty:<term> <cols>x<rows>", "win:<cols>x<rows>", "signal:<name>", "closed"
-	exec                     func(ssh.Session) int // runs a command instead of run; set by an Option
-	noRemoteForward          bool                  // refuses tcpip-forward; set by NoRemoteForward
+	Events                   chan string             // "pty:<term> <cols>x<rows>", "win:<cols>x<rows>", "signal:<name>", "closed"
+	Certs                    chan *gossh.Certificate // user certificates a CA target accepted (StartCATarget)
+	exec                     func(ssh.Session) int   // runs a command instead of run; set by an Option
+	noRemoteForward          bool                    // refuses tcpip-forward; set by NoRemoteForward
+	ca                       *caTrust                // the CA target's trust; nil for StartTarget
 }
 
 // Option changes how a target runs commands or forwards.
@@ -56,6 +58,21 @@ func StartTarget(t testing.TB, password string, authorized gossh.PublicKey, opts
 	for _, o := range opts {
 		o(tg)
 	}
+	srv := tg.server(signer)
+	if password != "" {
+		srv.PasswordHandler = func(_ ssh.Context, p string) bool {
+			return subtle.ConstantTimeCompare([]byte(p), []byte(password)) == 1
+		}
+	}
+	if authorized != nil {
+		srv.PublicKeyHandler = func(_ ssh.Context, k ssh.PublicKey) bool { return ssh.KeysEqual(k, authorized) }
+	}
+	tg.start(t, srv)
+	return tg
+}
+
+// server is the target's SSH server with the host key signer, before authentication.
+func (tg *Target) server(signer gossh.Signer) *ssh.Server {
 	srv := &ssh.Server{
 		Handler:                     tg.handle,
 		HostSigners:                 []ssh.Signer{signer},
@@ -65,15 +82,12 @@ func StartTarget(t testing.TB, password string, authorized gossh.PublicKey, opts
 	fwd := &ssh.ForwardedTCPHandler{}
 	srv.RequestHandlers = map[string]ssh.RequestHandler{"tcpip-forward": fwd.HandleSSHRequest, "cancel-tcpip-forward": fwd.HandleSSHRequest}
 	srv.ReversePortForwardingCallback = func(ssh.Context, string, uint32) bool { return !tg.noRemoteForward }
-	if password != "" {
-		srv.PasswordHandler = func(_ ssh.Context, p string) bool {
-			return subtle.ConstantTimeCompare([]byte(p), []byte(password)) == 1
-		}
-	}
-	if authorized != nil {
-		srv.PublicKeyHandler = func(_ ssh.Context, k ssh.PublicKey) bool { return ssh.KeysEqual(k, authorized) }
-	}
+	return srv
+}
 
+// start serves srv and the echo until the test cleanup.
+func (tg *Target) start(t testing.TB, srv *ssh.Server) {
+	t.Helper()
 	ln := listen(t)
 	tg.Addr = ln.Addr().String()
 	go func() { _ = srv.Serve(ln) }()
@@ -83,7 +97,6 @@ func StartTarget(t testing.TB, password string, authorized gossh.PublicKey, opts
 	tg.EchoAddr = echo.Addr().String()
 	go serveEcho(echo)
 	t.Cleanup(func() { _ = echo.Close() })
-	return tg
 }
 
 func listen(t testing.TB) net.Listener {

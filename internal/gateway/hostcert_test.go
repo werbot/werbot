@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
+	"net"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/gateway/sshtest"
 )
 
 // hostCert is a host certificate of a new key signed by ca, valid around now.
@@ -124,6 +126,39 @@ func TestPipelineSessionClosures(t *testing.T) {
 	require.ErrorIs(t, s.CheckHostCert("10.0.0.5:22", []byte("garbage")), ErrHostKeyMismatch)
 	e.f.setPolicy(nil)
 	require.ErrorIs(t, s.CheckHostCert("10.0.0.5:22", cert.Marshal()), ErrNotReady)
+}
+
+// A session's CheckHostCert decides a real handshake at host:port: a target
+// offering a host certificate of the snapshot's host CA passes, a bare host
+// key fails with ErrHostCertRequired.
+func TestSessionCheckHostCertHandshake(t *testing.T) {
+	e := newPipeEnv(t, 10)
+	s := e.open(t, "fake", KindExec)
+	hostCA, userCA, hostKey, userKey := newKey(t), newKey(t), newKey(t), newKey(t)
+	e.f.setPolicy(hostTrust(t, nil, hostCA))
+	now := time.Now()
+	sign := func(ca, key gossh.Signer, typ uint32, principal string) *gossh.Certificate {
+		c := &gossh.Certificate{Key: key.PublicKey(), CertType: typ, Serial: 7, ValidPrincipals: []string{principal},
+			ValidAfter: uint64(now.Add(-time.Minute).Unix()), ValidBefore: uint64(now.Add(time.Hour).Unix())} //nolint:gosec // times after 1970
+		require.NoError(t, c.SignCert(rand.Reader, ca))
+		return c
+	}
+	userSigner, err := gossh.NewCertSigner(sign(userCA, userKey, gossh.UserCert, "u"), userKey)
+	require.NoError(t, err)
+	dial := func(addr string) error {
+		c, err := gossh.Dial("tcp", addr, &gossh.ClientConfig{User: "u", Auth: []gossh.AuthMethod{gossh.PublicKeys(userSigner)}, Timeout: 5 * time.Second,
+			HostKeyCallback: func(a string, _ net.Addr, k gossh.PublicKey) error { return s.CheckHostCert(a, k.Marshal()) }})
+		if err == nil {
+			_ = c.Close()
+		}
+		return err
+	}
+
+	tg := sshtest.StartCATarget(t, hostKey, sign(hostCA, hostKey, gossh.HostCert, "127.0.0.1"), []gossh.PublicKey{userCA.PublicKey()})
+	require.NoError(t, dial(tg.Addr))
+	err = dial(sshtest.StartTarget(t, "", nil).Addr)
+	require.ErrorIs(t, err, ErrHostKeyMismatch)
+	require.ErrorIs(t, err, ErrHostCertRequired)
 }
 
 // The client sends the session id, the login and the public key as given,
