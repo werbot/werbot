@@ -22,8 +22,8 @@ var errBadState = errors.New("invalid or expired authorization state")
 // upstreamState is the authorization request a callback completes. It is
 // sealed into the state parameter, never stored, so any replica opens it.
 // Besides the request it carries the requested scope, whether the
-// authorization server sends iss (RFC 9207) and the client authentication
-// of the code exchange.
+// authorization server sends iss (RFC 9207), the client authentication of
+// the code exchange and the resource config the authorization started with.
 type upstreamState struct {
 	Org           uuid.UUID `json:"org"`
 	User          uuid.UUID `json:"user"`
@@ -36,6 +36,16 @@ type upstreamState struct {
 	Scope         string    `json:"scope,omitempty"`
 	Iss           bool      `json:"iss,omitempty"`
 	Auth          string    `json:"auth,omitempty"`
+	URL           string    `json:"url"`
+	AuthMode      string    `json:"auth_mode"`
+	ConfClientID  string    `json:"conf_client_id,omitempty"` // the resource's oauth_client_id
+}
+
+// sameResource reports whether res still has the url, auth mode and
+// oauth_client_id the authorization started with: tokens of a changed
+// resource are never stored (its tokens were reset by the change).
+func (st upstreamState) sameResource(res MCPUpstream) bool {
+	return st.URL == res.URL && st.AuthMode == res.AuthMode && st.ConfClientID == res.ClientID
 }
 
 // sealState returns base64url(keyID) "." base64url(sealed JSON of st).

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/agentic/dbq"
+	"github.com/werbot/werbot/internal/connector/mcp"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -24,7 +25,6 @@ const (
 )
 
 var (
-	toolRe        = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
 	traceparentRe = regexp.MustCompile(`^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$`)
 	toolStatuses  = []string{"ok", "error", "pending_approval", "denied"}
 	toolSources   = []string{"client", "server"}
@@ -84,8 +84,8 @@ func (s *Service) RecordToolCall(ctx context.Context, p principal.Principal, in 
 
 // toolArguments checks the tool name and returns the arguments as JSON.
 func toolArguments(in ToolCallInput) ([]byte, error) {
-	if !toolRe.MatchString(in.Tool) {
-		return nil, fmt.Errorf("tool must match %s: %w", toolRe, apperr.ErrInvalidArgument)
+	if !mcp.ValidToolName(in.Tool) {
+		return nil, fmt.Errorf("tool must be 1-128 of [A-Za-z0-9_.-]: %w", apperr.ErrInvalidArgument)
 	}
 	if in.Arguments == nil {
 		return []byte("{}"), nil

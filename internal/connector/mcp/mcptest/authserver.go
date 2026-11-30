@@ -20,7 +20,6 @@ import (
 type AuthConfig struct {
 	PRM          bool     // serve protected resource metadata at <url>/.well-known/oauth-protected-resource/mcp
 	PRMResource  string   // its resource ("" → ResourceURL)
-	AuthServers  []string // its authorization_servers (nil → [URL])
 	Scopes       []string // its scopes_supported
 	NoMetadata   bool     // authorization server metadata answers 404
 	Redirect     bool     // authorization server metadata answers 302 to a valid copy
@@ -157,14 +156,11 @@ func (a *AuthServer) prm(w http.ResponseWriter, _ *http.Request) {
 		http.NotFound(w, nil)
 		return
 	}
-	res, servers := c.PRMResource, c.AuthServers
+	res := c.PRMResource
 	if res == "" {
 		res = a.ResourceURL()
 	}
-	if servers == nil {
-		servers = []string{a.URL}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"resource": res, "authorization_servers": servers, "scopes_supported": c.Scopes})
+	writeJSON(w, http.StatusOK, map[string]any{"resource": res, "authorization_servers": []string{a.URL}, "scopes_supported": c.Scopes})
 }
 
 func (a *AuthServer) metadata(w http.ResponseWriter, r *http.Request) {

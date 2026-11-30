@@ -2,24 +2,24 @@ package mcpconnector
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/mask"
+	"github.com/werbot/werbot/internal/platform/argmask"
 )
-
-// secretKey matches argument names whose values the querylog never shows.
-var secretKey = regexp.MustCompile(`(?i)password|secret|token|key`)
 
 // argsCut ends logged arguments cut to MaxLoggedArgs.
 const argsCut = "…"
 
-// logRequest writes the querylog line of a request other than tools/call.
+// logRequest writes the querylog line of a request other than tools/call;
+// like logCall, it drops the whole copy of a long method (never classified).
 func (c *session) logRequest(method string) {
-	c.g.Log(dbproxy.JournalEntry("request", dbproxy.Op{Text: method}, dbproxy.Verdict{}, time.Since(c.t0)))
+	e := dbproxy.JournalEntry("request", dbproxy.Op{Text: method}, dbproxy.Verdict{}, time.Since(c.t0))
+	e.Full = ""
+	c.g.Log(e)
 }
 
 // logCall writes the querylog line of tools/call op as v decided it,
@@ -47,7 +47,7 @@ func (c *session) logCall(op dbproxy.Op, v dbproxy.Verdict, start time.Time, n i
 }
 
 // loggedArgs is the canonical arguments canon as the querylog shows them:
-// the value of every key secretKey matches, at any depth, "[masked]", the
+// the value of every secret-named key (argmask.Keys) "[masked]", the
 // session's credential values masked, cut to MaxLoggedArgs bytes.
 func (c *session) loggedArgs(canon string) string {
 	dec := json.NewDecoder(strings.NewReader(canon))
@@ -56,7 +56,8 @@ func (c *session) loggedArgs(canon string) string {
 	if dec.Decode(&v) != nil {
 		return ""
 	}
-	b, err := encodeJSON(maskKeys(v))
+	argmask.Keys(v)
+	b, err := encodeJSON(v)
 	if err != nil {
 		return ""
 	}
@@ -65,26 +66,6 @@ func (c *session) loggedArgs(canon string) string {
 		out = gateway.TruncateUTF8(out, MaxLoggedArgs-len(argsCut)) + argsCut
 	}
 	return out
-}
-
-// maskKeys is v with the value of every object key secretKey matches
-// replaced by "[masked]"; v is changed in place.
-func maskKeys(v any) any {
-	switch v := v.(type) {
-	case map[string]any:
-		for k, e := range v {
-			if secretKey.MatchString(k) {
-				v[k] = "[masked]"
-			} else {
-				v[k] = maskKeys(e)
-			}
-		}
-	case []any:
-		for i, e := range v {
-			v[i] = maskKeys(e)
-		}
-	}
-	return v
 }
 
 // secretValues are the values of the session's credential and of the one

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -17,8 +16,8 @@ import (
 // maxHeaderPairs bounds the pairs of a headers credential.
 const maxHeaderPairs = 32
 
-// headerNameRe is an HTTP token (RFC 9110) of at most 128 bytes.
-var headerNameRe = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,128}$")
+// maxHeaderName bounds the bytes of a header name.
+const maxHeaderName = 128
 
 // Header names (lowercase) and prefixes a headers credential may not set:
 // the gateway owns the transport, the MCP protocol and its own headers.
@@ -84,7 +83,7 @@ func headerPairs(v []byte) ([][2]string, error) {
 
 // checkHeader validates one pair; lower is name in lowercase.
 func checkHeader(name, lower, value string) error {
-	if !headerNameRe.MatchString(name) {
+	if !httpguts.ValidHeaderFieldName(name) || len(name) > maxHeaderName { // an HTTP token (RFC 9110)
 		return invalid("a header name is not a token of 1 to 128 characters")
 	}
 	if slices.Contains(reservedHeaders, lower) || slices.ContainsFunc(reservedHeaderPrefixes, func(p string) bool { return strings.HasPrefix(lower, p) }) {

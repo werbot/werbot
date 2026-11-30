@@ -89,8 +89,9 @@ func (u *Upstream) Connect(ctx context.Context, p principal.Principal, resourceI
 	}
 	verifier, challenge := pkce()
 	st := upstreamState{Org: p.OrgID, User: p.UserID, Resource: res.ID, Verifier: verifier, ClientID: clientID,
-		Issuer: asm.Issuer, TokenEndpoint: asm.TokenEndpoint, Exp: time.Now().Add(UpstreamStateTTL).Unix(),
-		Scope: scopeOf(res, prm), Iss: asm.AuthorizationResponseIssParameterSupported, Auth: method}
+		Issuer: asm.Issuer, TokenEndpoint: asm.TokenEndpoint, Exp: time.Now().Add(upstreamStateTTL).Unix(),
+		Scope: scopeOf(res, prm), Iss: asm.AuthorizationResponseIssParameterSupported, Auth: method,
+		URL: res.URL, AuthMode: res.AuthMode, ConfClientID: res.ClientID}
 	state, err := sealState(u.s.box, st)
 	if err != nil {
 		return "", err

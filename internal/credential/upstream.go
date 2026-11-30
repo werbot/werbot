@@ -23,12 +23,11 @@ import (
 	"github.com/werbot/werbot/internal/platform/safehttp"
 )
 
-// Timing of upstream OAuth: how long an authorization may take, how early
-// a token is refreshed and the bound of every call to the upstream.
+// Timing of upstream OAuth: how long an authorization may take and the
+// bound of every call to the upstream.
 const (
-	UpstreamStateTTL    = 10 * time.Minute
-	UpstreamRefreshSkew = time.Minute
-	UpstreamHTTPTimeout = 10 * time.Second
+	upstreamStateTTL    = 10 * time.Minute
+	upstreamHTTPTimeout = 10 * time.Second
 )
 
 // Paths of the client metadata document and of the redirect URI.
@@ -43,7 +42,7 @@ var ErrUpstreamNotConnected = fmt.Errorf("mcp upstream not connected: %w", apper
 
 // UpstreamConfig is where Werbot is reached: the client metadata document
 // lives at PublicURL, the redirect URI at WebURL. HTTPClient is for tests
-// only; nil is safehttp.NewClient(UpstreamHTTPTimeout).
+// only; nil is safehttp.NewClient(upstreamHTTPTimeout).
 type UpstreamConfig struct {
 	PublicURL, WebURL string
 	HTTPClient        *http.Client
@@ -90,7 +89,7 @@ type Upstream struct {
 // NewUpstream returns the upstream OAuth client of s. Its HTTP client never
 // follows a redirect, whatever cfg.HTTPClient says.
 func NewUpstream(s *Service, res MCPResources, acc Accessible, cfg UpstreamConfig) *Upstream {
-	c := safehttp.NewClient(UpstreamHTTPTimeout)
+	c := safehttp.NewClient(upstreamHTTPTimeout)
 	if cfg.HTTPClient != nil {
 		cp := *cfg.HTTPClient
 		cp.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

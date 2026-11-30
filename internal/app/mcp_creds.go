@@ -42,16 +42,6 @@ type mcpCreds struct {
 	issuer string
 }
 
-// mcpStart is the upstream credential of the new mcp session s.
-func (c tunnelCredentials) mcpStart(ctx context.Context, s tunnel.SessionStart) (tunnel.Secret, error) {
-	res, err := c.inv.Get(ctx, s.OrgID, s.ResourceID)
-	if err != nil {
-		return tunnel.Secret{}, err
-	}
-	sec, _, err := c.mcpSecret(ctx, s, res, false)
-	return sec, err
-}
-
 // RefreshCredential implements tunnel.CredentialRefresher: a forced new
 // credential of open session sessionID of gw's instance whose resource, still
 // in gw's pool, is an mcp resource with auth_mode oauth or assertion.

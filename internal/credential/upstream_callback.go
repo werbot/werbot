@@ -61,8 +61,8 @@ func (u *Upstream) back(w http.ResponseWriter, r *http.Request, key, value strin
 }
 
 // complete exchanges code for the state's tokens, once p may still connect
-// to the resource, and stores them with the audit event in one
-// transaction; it returns the resource name.
+// to the resource and its config is the one Connect used, and stores them
+// with the audit event in one transaction; it returns the resource name.
 func (u *Upstream) complete(ctx context.Context, p principal.Principal, st upstreamState, code string) (string, error) {
 	if code == "" {
 		return "", precondition("authorization response has no code")
@@ -70,6 +70,9 @@ func (u *Upstream) complete(ctx context.Context, p principal.Principal, st upstr
 	res, err := u.target(ctx, p, st.Resource) // access may have ended since Connect
 	if err != nil {
 		return "", err
+	}
+	if !st.sameResource(res) {
+		return "", precondition("mcp resource changed during authorization")
 	}
 	tc := tokenClient{endpoint: st.TokenEndpoint, id: st.ClientID, method: st.Auth}
 	if tc.secret, err = u.secret(ctx, st.Org, res, st.ClientID); err != nil {

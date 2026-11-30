@@ -20,8 +20,8 @@ import (
 )
 
 // refreshTxTimeout bounds the refresh transaction: the lock wait and the
-// token request (UpstreamHTTPTimeout).
-const refreshTxTimeout = UpstreamHTTPTimeout + 5*time.Second
+// token request (upstreamHTTPTimeout).
+const refreshTxTimeout = upstreamHTTPTimeout + 5*time.Second
 
 // errReplan means the row got another issuer or client between the read
 // and the lock (a reconnect): the refresh is planned again.
@@ -43,14 +43,14 @@ type refreshPlan struct {
 }
 
 // AccessToken returns the member's access token for the resource. A token
-// valid for more than UpstreamRefreshSkew is read without a lock. Otherwise,
-// or when force asks (unless another call refreshed it in the last 30s),
-// the resource, the stored issuer's metadata and the client secret are read
-// first; only the token request runs under the row lock, which serialises
-// refreshes across replicas and holds no other pool connection. A refresh
-// goes only to the stored issuer; a refused grant deletes the row; a failed
-// refresh keeps a still-valid token unless forced. No row or no refresh
-// token is ErrUpstreamNotConnected.
+// valid for more than 60 seconds (the refresh skew, `fresh` in queries.sql)
+// is read without a lock. Otherwise, or when force asks (unless another
+// call refreshed it in the last 30s), the resource, the stored issuer's
+// metadata and the client secret are read first; only the token request
+// runs under the row lock, which serialises refreshes across replicas and
+// holds no other pool connection. A refresh goes only to the stored issuer;
+// a refused grant deletes the row; a failed refresh keeps a still-valid
+// token unless forced. No row or no refresh token is ErrUpstreamNotConnected.
 func (u *Upstream) AccessToken(ctx context.Context, orgID, userID, resourceID uuid.UUID, force bool) (string, time.Time, error) {
 	key := dbq.GetUpstreamTokenParams{OrgID: orgID, UserID: userID, ResourceID: resourceID}
 	var row dbq.GetUpstreamTokenRow

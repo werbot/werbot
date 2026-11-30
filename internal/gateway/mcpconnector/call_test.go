@@ -174,3 +174,13 @@ func TestArgsInvalid(t *testing.T) {
 	}
 	require.Empty(t, up.Hits(), "a call with invalid arguments reached the upstream")
 }
+
+// TestRequestLogDropsFull: the querylog line of a request whose method is
+// over the journal cut keeps no whole copy of it.
+func TestRequestLogDropsFull(t *testing.T) {
+	h, _, _ := policyHarness(t, mcptest.Options{Stateless: true}, permitAll)
+	h.post(`{"jsonrpc":"2.0","id":3,"method":"`+strings.Repeat("m", 5000)+`"}`, nil) // the upstream refuses it; the line is written first
+	es := h.entries(1)
+	require.Equal(t, "request", es[0].Kind)
+	require.Empty(t, es[0].Full)
+}

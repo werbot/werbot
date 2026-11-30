@@ -14,6 +14,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/mcpserver/dbquery"
+	"github.com/werbot/werbot/internal/platform/argmask"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/version"
 )
@@ -155,7 +156,8 @@ func (s *server) beforeCall(ctx context.Context, req RunRequest) (context.Contex
 func (s *server) record(ctx context.Context, p *mcp.CallToolParamsRaw) (uuid.UUID, error) {
 	var args map[string]any
 	_ = json.Unmarshal(p.Arguments, &args) // the SDK checked them against the input schema; a proxy tool's upstream checks them
-	st, err := structpb.NewStruct(maskArguments(args))
+	argmask.Keys(args)
+	st, err := structpb.NewStruct(args)
 	if err != nil {
 		return uuid.Nil, err
 	}

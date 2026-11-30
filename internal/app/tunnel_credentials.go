@@ -58,7 +58,12 @@ func (c tunnelCredentials) Reveal(ctx context.Context, s tunnel.SessionStart, re
 		return tunnel.Secret{}, nil
 	}
 	if resourceType == mcp.TypeName {
-		return c.mcpStart(ctx, s)
+		res, err := c.inv.Get(ctx, s.OrgID, s.ResourceID)
+		if err != nil {
+			return tunnel.Secret{}, err
+		}
+		sec, _, err := c.mcpSecret(ctx, s, res, false)
+		return sec, err
 	}
 	if _, query := t.QueryAction(); ok && s.AgentRunID != nil && query {
 		return c.agentReadonly(ctx, s.OrgID, s.ResourceID)

@@ -249,6 +249,10 @@ func (t tunnelSnapshots) Pool(ctx context.Context, org *gatewayv1.Snapshot, orgI
 		}
 		out.Resources = append(out.Resources, res)
 	}
-	out.McpToolPins, err = poolToolPins(ctx, t.s.Inventory, orgID, gatewayID)
-	return out, err
+	pins, err := t.s.Inventory.SnapshotToolPins(ctx, orgID, gatewayID)
+	if err != nil {
+		return nil, err
+	}
+	out.McpToolPins = wirePins(pins)
+	return out, nil
 }

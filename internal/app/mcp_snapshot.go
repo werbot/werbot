@@ -10,16 +10,6 @@ import (
 	"github.com/werbot/werbot/internal/inventory"
 )
 
-// poolToolPins are the tool pins of the mcp resources pool gatewayID serves,
-// by resource and tool, for its snapshot.
-func poolToolPins(ctx context.Context, inv *inventory.Service, orgID, gatewayID uuid.UUID) ([]*gatewayv1.MCPToolPin, error) {
-	pins, err := inv.SnapshotToolPins(ctx, orgID, gatewayID)
-	if err != nil {
-		return nil, err
-	}
-	return wirePins(pins), nil
-}
-
 func wirePins(pins []inventory.ToolPin) []*gatewayv1.MCPToolPin {
 	out := make([]*gatewayv1.MCPToolPin, len(pins))
 	for i, p := range pins {

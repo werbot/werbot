@@ -90,21 +90,16 @@ func maskItem(item any, secrets [][]byte) any {
 		switch {
 		case k == payload:
 		case k == "resource" && isObj:
-			maskExcept(res, "blob", secrets)
+			for rk, rv := range res {
+				if rk != "blob" {
+					res[rk] = maskValue(rv, secrets)
+				}
+			}
 		default:
 			obj[k] = maskValue(v, secrets)
 		}
 	}
 	return obj
-}
-
-// maskExcept masks every string of obj but the value of key.
-func maskExcept(obj map[string]any, key string, secrets [][]byte) {
-	for k, v := range obj {
-		if k != key {
-			obj[k] = maskValue(v, secrets)
-		}
-	}
 }
 
 // maskValue is v with every string in it masked: the secrets and

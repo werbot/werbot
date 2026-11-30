@@ -19,7 +19,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
-// TestCallbackRejectsExpiredState: a state opens until UpstreamStateTTL has
+// TestCallbackRejectsExpiredState: a state opens until upstreamStateTTL has
 // passed; after it the callback answers 400 before any exchange.
 func TestCallbackRejectsExpiredState(t *testing.T) {
 	b, err := secretbox.New(bytes.Repeat([]byte{3}, 32), nil)
@@ -27,7 +27,7 @@ func TestCallbackRejectsExpiredState(t *testing.T) {
 	p := principal.Principal{UserID: uuid.New(), OrgID: uuid.New(), SessionID: uuid.New()}
 	u := &Upstream{s: &Service{box: b}, res: noResources{}, cfg: UpstreamConfig{WebURL: "https://app.werbot.test"}}
 	synctest.Test(t, func(t *testing.T) {
-		raw, err := sealState(b, upstreamState{Org: p.OrgID, User: p.UserID, Exp: time.Now().Add(UpstreamStateTTL).Unix()})
+		raw, err := sealState(b, upstreamState{Org: p.OrgID, User: p.UserID, Exp: time.Now().Add(upstreamStateTTL).Unix()})
 		require.NoError(t, err)
 		time.Sleep(9 * time.Minute)
 		_, err = openState(b, raw, p)

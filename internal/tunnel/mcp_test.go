@@ -137,13 +137,18 @@ func TestRevealCarriesSession(t *testing.T) {
 		t.Fatalf("reveals %+v", c.reveals)
 	}
 	a, p := c.reveals[0].start, c.reveals[1].start
-	if a.OrgID != g.OrgID || a.InstanceID != g.InstanceID || a.UserID != user || a.ResourceID != resource ||
-		a.AgentRunID == nil || *a.AgentRunID != run {
+	if !carries(a, g, user, resource) || a.AgentRunID == nil || *a.AgentRunID != run {
 		t.Fatalf("agent session %+v", a)
 	}
 	if p.UserID != user || p.AgentRunID != nil {
 		t.Fatalf("person session %+v", p)
 	}
+}
+
+// carries reports whether s is a session of g's organization and instance
+// for user and resource.
+func carries(s SessionStart, g *gw, user, resource uuid.UUID) bool {
+	return s.OrgID == g.OrgID && s.InstanceID == g.InstanceID && s.UserID == user && s.ResourceID == resource
 }
 
 // refreshFake answers RefreshCredential with sec, exp and err and records the calls.

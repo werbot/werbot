@@ -131,6 +131,38 @@ func TestCallbackRechecksAccess(t *testing.T) {
 	}
 }
 
+// TestCallbackRefusesChangedResource: a callback whose resource changed
+// its url or oauth_client_id since Connect stores no token and writes no
+// connect audit event, although the code is valid.
+func TestCallbackRefusesChangedResource(t *testing.T) {
+	for name, change := range map[string]func(*credential.MCPUpstream){
+		"url":             func(r *credential.MCPUpstream) { r.URL += "/v2" },
+		"oauth_client_id": func(r *credential.MCPUpstream) { r.ClientID = "werbot-app" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := upSetup(t)
+			e.as.Set(func(c *mcptest.AuthConfig) { c.CIMD = true })
+			u, err := e.up.Connect(e.ctx(e.user), e.user, e.jira)
+			require.NoError(t, err)
+			q := e.authorize(t, u)
+			r := e.res[e.jira]
+			change(&r)
+			e.res[e.jira] = r
+			w := e.callback(&e.user, q)
+			assert.Equal(t, http.StatusSeeOther, w.Code)
+			assert.Equal(t, webURL+"/?mcp_error=server_error", w.Header().Get("Location"))
+			assert.Zero(t, e.rows(t))
+			assert.Empty(t, e.tokenRequests(), "no code is exchanged")
+			_, _, err = e.up.AccessToken(context.Background(), e.org, e.user.UserID, e.jira, false)
+			require.ErrorIs(t, err, credential.ErrUpstreamNotConnected)
+			var n int
+			require.NoError(t, e.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'mcp_upstream.connect'
+				AND data->>'resource_id' = $1`, e.jira.String()).Scan(&n))
+			assert.Zero(t, n)
+		})
+	}
+}
+
 // TestAccessTokenReplansOnReconnect: a refresh planned for a client the row
 // no longer has is planned again with the stored one, never sent as is.
 func TestAccessTokenReplansOnReconnect(t *testing.T) {

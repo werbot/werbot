@@ -225,17 +225,19 @@ func (c sdkless) Value(key any) any {
 // the gateway refused by policy and its approval and denial texts are
 // denied (as db_query), any other error is error, else ok.
 func proxyStatus(res *mcp.CallToolResult, err error) string {
-	switch {
-	case err != nil:
+	if err != nil {
 		if r, ok := errors.AsType[Refusal](err); ok && gatewayRefusals[string(r)] == "denied" {
 			return "denied"
 		}
 		return "error"
-	case !res.IsError:
+	}
+	if !res.IsError {
 		return "ok"
-	case strings.HasPrefix(firstText(res), "werbot: approval required"):
+	}
+	switch txt := firstText(res); {
+	case strings.HasPrefix(txt, "werbot: approval required"):
 		return "pending_approval"
-	case strings.HasPrefix(firstText(res), "werbot: tool call denied"):
+	case strings.HasPrefix(txt, "werbot: tool call denied"):
 		return "denied"
 	}
 	return "error"
