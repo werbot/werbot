@@ -31,7 +31,7 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
 
 Set the SSH address of the pool (Gateways page, pool details; `localhost:2222` for the quick start above), add a resource and bind it to yourself. Then run `werbot login --server http://localhost:8080` on your computer and continue with [docs/cli.md](docs/cli.md).
 
-AI agents (Claude Code, Codex, Cursor) connect through `werbot mcp`: they run commands and SQL queries (`db_query`, through a verified read-only database credential) as a run of your account, under a read-only baseline, with no SSH key or password of their own ([docs/agents.md](docs/agents.md)).
+AI agents (Claude Code, Codex, Cursor) connect through `werbot mcp`: they run commands and SQL queries (`db_query`, through a verified read-only database credential) as a run of your account, under a read-only baseline, with no SSH key or password of their own ([docs/agents.md](docs/agents.md)). MCP clients can also connect by URL to `<WERBOT_PUBLIC_URL>/mcp` with OAuth, and an agent can ask for one approval of all its steps with `propose_plan` ([docs/mcp-remote.md](docs/mcp-remote.md)).
 
 ## Other ways to install
 
@@ -69,6 +69,7 @@ Releases and images are signed with cosign (keyless) and ship SBOMs. Commands: [
 - [sso.md](docs/sso.md): single sign-on with OpenID Connect: IdP setup, claims mapping, provisioning and linking, the hourly check, IdP outages.
 - [mfa.md](docs/mfa.md): TOTP, passkeys and recovery codes, `require_mfa`, MFA rules for SSH and the web terminal, fresh MFA for admin actions, rate limits.
 - [agents.md](docs/agents.md): AI agents: `werbot mcp` (`ssh_exec`, `db_query`), `werbot agent run`, sponsors, runs, the baseline, limits, the kill switch, agent profiles.
+- [mcp-remote.md](docs/mcp-remote.md): the remote MCP endpoint `<WERBOT_PUBLIC_URL>/mcp`: client setup, consent, CIMD and OAuth standards, limits and responses, `propose_plan`, reverse proxy settings.
 - [migrate-from-boundary.md](docs/migrate-from-boundary.md): how HashiCorp Boundary objects map to Werbot, what you move by hand.
 
 The same pages are on the documentation site: https://docs.werbot.com. A demo stack is in [`deploy/demo/`](deploy/demo/). The MCP Registry entry is [`server.json`](server.json).
@@ -118,7 +119,7 @@ Commands: `./bin/werbot <server|gateway|web|login|logout|status|ls|ssh|ssh-confi
 - `login`, `logout`, `status`, `ls`, `ssh`, `ssh-config` sign the CLI in with a browser or device flow, keep a profile and a short-lived SSH certificate in `WERBOT_HOME`, and open sessions with the system `ssh` ([docs/cli.md](docs/cli.md)); `connect` uses the profile when there is one. `proxy` connects stdin and stdout to a gateway (over SSH or its WebSocket URL) for an OpenSSH `ProxyCommand`.
 - `mcp`, `agent run`, `agents` run an AI agent as a run of your account (MCP on stdio, or a program with `ssh` set up) and manage your agents and agent profiles ([docs/agents.md](docs/agents.md)).
 - `migrate` runs migrations (schema and River job queue) and exits.
-- `web` serves the UI and proxies the API to a separate `server`.
+- `web` serves the UI and proxies the API and `/mcp` to a separate `server`.
 - `version` prints the build version.
 - `healthcheck` probes `GET http://<WERBOT_HTTP_ADDR>/healthz` of a local server for 3s (empty or unspecified host becomes `127.0.0.1`) and exits 0 on `200`, 1 otherwise; it reads no other config, so it works without `WERBOT_DATABASE_URL`.
 

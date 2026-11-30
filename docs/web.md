@@ -3,7 +3,7 @@
 ## Topologies
 
 - **All-in-one (default).** `werbot server` serves the UI itself on `WERBOT_HTTP_ADDR`, next to the API.
-- **Separate web.** `werbot web` runs on its own host and domain. It serves the UI and proxies the paths `/werbot.v1.` (the Connect API), `/api/` (recording replay), `/oauth/` and `/.well-known/` (the CLI's OAuth authorization server) to the server, so the browser sees one origin and no CORS is needed. The server's `Set-Cookie` passes unchanged and becomes a cookie of the web domain.
+- **Separate web.** `werbot web` runs on its own host and domain. It serves the UI and proxies the paths `/werbot.v1.` (the Connect API), `/api/` (recording replay), `/oauth/` and `/.well-known/` (the CLI's OAuth authorization server) and exactly `/mcp` (the remote MCP endpoint, [mcp-remote.md](mcp-remote.md)) to the server, so the browser sees one origin and no CORS is needed. The server's `Set-Cookie` passes unchanged and becomes a cookie of the web domain.
 
 `werbot web` keeps no state, never connects to PostgreSQL and does not get `WERBOT_SECRET_KEY` or `WERBOT_DATABASE_URL`. Run as many replicas as you need behind an L7 load balancer.
 
@@ -21,7 +21,7 @@
 WERBOT_WEB_API_URL=http://werbot-server.internal:8080 werbot web
 ```
 
-Terminate TLS on the load balancer or ingress in front of web. Web removes incoming `X-Forwarded-*` headers and sends the server exactly one `X-Forwarded-For` with the client IP it trusts. A proxied request waits up to 5 s for the connection and 30 s for the response headers; a very large recording replay can hit the 30 s limit (`503`).
+Terminate TLS on the load balancer or ingress in front of web. Web removes incoming `X-Forwarded-*` headers and sends the server exactly one `X-Forwarded-For` with the client IP it trusts. A proxied request waits up to 5 s for the connection and 30 s for the response headers; a very large recording replay can hit the 30 s limit (`503`). A long `/mcp` tool call that sends no headers early hits it too: MCP clients should use `WERBOT_PUBLIC_URL/mcp` of the server directly.
 
 `/healthz` and `/readyz` serve the load balancer. On SIGTERM `/readyz` answers 503 and web stops within 10 s. Kubernetes probes: [scaling.md](scaling.md#kubernetes).
 

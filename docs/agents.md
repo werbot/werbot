@@ -1,6 +1,6 @@
 # AI agents
 
-Werbot lets an AI agent (Claude Code, Codex, Cursor or any MCP client) run commands on your resources without its own SSH key or password. The agent acts for a person, its **sponsor**, and can never do more than the sponsor may. On top of that it gets a read-only baseline, limits per run and a kill switch. This guide covers the model, `werbot mcp`, `werbot agent run`, the profile modes, policies for agents, limits, locks and the run timeline.
+Werbot lets an AI agent (Claude Code, Codex, Cursor or any MCP client) run commands on your resources without its own SSH key or password. The agent acts for a person, its **sponsor**, and can never do more than the sponsor may. On top of that it gets a read-only baseline, limits per run and a kill switch. This guide covers the model, `werbot mcp` (a remote endpoint: [mcp-remote.md](mcp-remote.md)), `werbot agent run`, the profile modes, policies for agents, limits, locks and the run timeline.
 
 ## Model
 
@@ -51,6 +51,7 @@ The MCP Registry entry ([`server.json`](../server.json), name `io.github.werbot/
 | `db_query` | `resource`, `query` (one statement), `max_rows` (0 to 100000; 0: the agent's limit, 1000 on Redis, MongoDB and Elasticsearch), `approval_id` (for the transcript only) | `status` (`ok`, `denied`, `pending_approval`), `columns`, `rows` (each value text or `null`), `row_count`, `truncated`, `approval_id`, `approval_url`, `message` |
 | `request_access` | `resource`, `duration` (Go duration, empty: the organization default), `reason` | `request_id`, `status`, `url` |
 | `run_status` | none | Status, actions used and left, expiry and the approvals the run waits for |
+| `propose_plan` | `reason`, `steps` (`resource` and one of `command` or `query`), `ttl` | `status` (`pending_approval`, `not_required`), `approval_id`, `url`, `steps` with their `decision`. Remote endpoint only ([mcp-remote.md](mcp-remote.md#propose_plan)) |
 
 `ssh_exec` runs one command without a terminal through the resource's gateway, with the run certificate and the gateway host key from `list_resources` (no trust on first use). A relative path starts at the login's home directory. Output is stdout and stderr together, at most 64 KiB; the rest is dropped and `truncated` is set. A command that waits for an approval longer than 50 seconds returns `pending_approval` with the link; call `ssh_exec` again with the same resource and command once it is approved. A refusal of the gateway is `denied` with its message (`Command denied: …`, `Access denied`); `Agent limit exceeded`, `Agent run is not active`, `Gateway is not ready, try again later`, `Gateway is busy, try again later` and a target the gateway could not reach (`Connection to <resource> failed`, `Login to <resource> failed`, `SSH host key mismatch for <resource>`) are `error`: the command did not run. A command the gateway ends (a lock, a revoke, the idle timeout or the max duration) has no exit code and is `error` with `the session ended without an exit status`.
 
@@ -110,6 +111,8 @@ In an MCP config set `"env": {"WERBOT_HOME": "/srv/agent-claude/.werbot"}` next 
 - At most 5 live profiles per agent.
 - A profile is revoked by `werbot agents profile revoke <id>`, on **AI agents**, **Profiles**, by freezing or deleting the agent, when the sponsor leaves the organization and when the sponsor's password changes. A revoked profile starts no run, and the live run tokens and certificates of its runs stop at the next request or connection.
 - `werbot status` and `werbot logout` work with an agent profile; other commands refuse it.
+
+`werbot mcp` and the remote endpoint ([mcp-remote.md](mcp-remote.md)) serve the same tools through one implementation. Each tool call is recorded with a `source`: `client` for calls over stdio and `agent run`, `server` for calls over `/mcp`.
 
 ## What an agent may do
 
@@ -267,5 +270,5 @@ For these three types the gateway applies `max_queries` and `max_result_bytes`, 
 - The shared profile mode does not isolate the agent from its sponsor ([Profile modes](#profile-modes)).
 - A run token sent to `/oauth/revoke` ends the CLI session it was exchanged from: in the shared mode that is the sponsor's login. An agent can only cut access this way, never gain it.
 - The tool call record comes from the client; the sessions, approvals and denials come from the gateway.
-- MCP is served over stdio only, a run lasts at most 1 hour, and there is no `propose_plan` tool.
+- A run lasts at most 1 hour. MCP is served over stdio by `werbot mcp` and over HTTPS by the server ([mcp-remote.md](mcp-remote.md)); `propose_plan` exists on the remote endpoint only.
 - `db_query` speaks PostgreSQL, MySQL, MariaDB, Redis, MongoDB and Elasticsearch; the guarantee that an agent cannot write is the rights of the agent credential (and, on MySQL, the read-only session), not the query classifier.
