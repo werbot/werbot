@@ -1,0 +1,222 @@
+// Package mcpconnector serves "mcp" sessions: an HTTP/1.1 server on the
+// session's stream reads each MCP Streamable HTTP request of the client
+// strictly and proxies it to the resource's upstream server with the
+// session's credential, streaming the answers back.
+package mcpconnector
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"net/url"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	mcpv1 "github.com/werbot/werbot/gen/werbot/connector/mcp/v1"
+	connmcp "github.com/werbot/werbot/internal/connector/mcp"
+	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/httpstream"
+)
+
+// Bounds of an mcp session.
+const (
+	MaxRequestBody  = 4 << 20      // a client request body; more is 413
+	MaxListBody     = 4 << 20      // a tools/list answer the gateway reads
+	AgentReadMax    = 8 << 20      // a tools/call answer read for an agent
+	AgentResultMax  = 64 << 10     // a tools/call result sent to an agent
+	MaxLoggedArgs   = 4 << 10      // the arguments of a querylog line
+	HeaderCheckFrom = "2026-07-28" // the protocol version that must send Mcp-Method and Mcp-Name
+)
+
+func init() { gateway.RegisterConnector(New()) }
+
+// Connector serves "mcp" sessions.
+type Connector struct{}
+
+// New is the mcp connector.
+func New() *Connector { return &Connector{} }
+
+// Type is "mcp".
+func (*Connector) Type() string { return connmcp.TypeName }
+
+// Kinds is stream only.
+func (*Connector) Kinds() []gateway.Kind { return []gateway.Kind{gateway.KindStream} }
+
+// DialsTarget marks the connector as dialing through Session.Dial.
+func (*Connector) DialsTarget() {}
+
+// Serve answers the HTTP requests of the session's stream until the client
+// closes it or ctx ends (both nil).
+func (*Connector) Serve(ctx context.Context, s *gateway.Session) error {
+	if s.Stream == nil {
+		return errors.New("mcp: remote forwards are not supported")
+	}
+	defer s.Stream.Close()
+	c, err := newSession(s, gateway.HooksFrom(ctx))
+	if err != nil {
+		return err
+	}
+	defer c.client.CloseIdleConnections()
+	return httpstream.Serve(ctx, s.Stream, &http.Server{Handler: c, ReadHeaderTimeout: readHeaderTimeout,
+		MaxHeaderBytes: maxHeaderBytes, ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug)})
+}
+
+// Bounds of the HTTP server of one session.
+const (
+	readHeaderTimeout = 10 * time.Second
+	maxHeaderBytes    = 64 << 10
+)
+
+// session is one served stream.
+type session struct {
+	h      gateway.SessionHooks
+	url    string
+	client *http.Client
+	secret gateway.Secret // the current credential; refreshed on a 401
+	cred   http.Header    // the headers that carry secret
+}
+
+func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
+	cfg, err := resourceConfig(s.Resource)
+	if err != nil {
+		return nil, err
+	}
+	client, err := newClient(s.Dial, cfg)
+	if err != nil {
+		return nil, err
+	}
+	c := &session{h: h, url: cfg.GetUrl(), client: client}
+	if err := c.setSecret(s.Secret); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// resourceConfig is the validated config of an mcp resource.
+func resourceConfig(r gateway.Resource) (*mcpv1.Config, error) {
+	var cfg mcpv1.Config
+	if err := protojson.Unmarshal(r.Config, &cfg); err != nil {
+		return nil, fmt.Errorf("mcp: resource config: %w", err)
+	}
+	if err := connmcp.Validate(&cfg); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
+// ServeHTTP serves one client request: only /mcp, only from a loopback
+// Origin (or none); GET and DELETE go to the upstream as they are, a POST
+// after its checks.
+func (c *session) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.URL.Path != "/mcp":
+		http.NotFound(w, r)
+	case !loopbackOrigin(r.Header):
+		http.Error(w, "origin not allowed", http.StatusForbidden)
+	case r.Method == http.MethodGet || r.Method == http.MethodDelete:
+		c.forward(w, r, nil, nil)
+	case r.Method == http.MethodPost:
+		c.post(w, r)
+	default:
+		w.Header().Set("Allow", "GET, POST, DELETE")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// post checks a POST (Content-Type 415, size 413, the message and its
+// headers 400) and forwards it; the upstream never gets a refused one.
+func (c *session) post(w http.ResponseWriter, r *http.Request) {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, MaxRequestBody+1))
+	if err != nil {
+		return
+	}
+	if len(body) > MaxRequestBody {
+		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	m, err := ParseMessage(body)
+	if rerr, ok := errors.AsType[*RPCError](err); ok {
+		writeRPCError(w, http.StatusBadRequest, nil, rerr)
+		return
+	}
+	if rerr := checkHeaders(r.Header, m); rerr != nil {
+		writeRPCError(w, http.StatusBadRequest, m.ID, rerr)
+		return
+	}
+	c.forward(w, r, body, &m)
+}
+
+// loopbackOrigin reports whether the request has no Origin or one whose
+// host is 127.0.0.1, localhost or [::1].
+func loopbackOrigin(h http.Header) bool {
+	v, ok := h["Origin"]
+	if !ok {
+		return true
+	}
+	if len(v) != 1 {
+		return false
+	}
+	u, err := url.Parse(v[0])
+	if err != nil {
+		return false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "localhost", "::1":
+		return true
+	}
+	return false
+}
+
+// writeRPCError answers status with err for the request id (null when none).
+func writeRPCError(w http.ResponseWriter, status int, id json.RawMessage, err *RPCError) {
+	type rpcErr struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	}
+	writeJSON(w, status, struct {
+		JSONRPC string          `json:"jsonrpc"`
+		ID      json.RawMessage `json:"id"`
+		Error   rpcErr          `json:"error"`
+	}{"2.0", idOrNull(id), rpcErr{err.Code, err.Message}})
+}
+
+// writeToolError answers a tools/call with a tool result that is an error.
+func writeToolError(w http.ResponseWriter, id json.RawMessage, text string) {
+	type content struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	type result struct {
+		Content []content `json:"content"`
+		IsError bool      `json:"isError"`
+	}
+	writeJSON(w, http.StatusOK, struct {
+		JSONRPC string          `json:"jsonrpc"`
+		ID      json.RawMessage `json:"id"`
+		Result  result          `json:"result"`
+	}{"2.0", idOrNull(id), result{[]content{{"text", text}}, true}})
+}
+
+func idOrNull(id json.RawMessage) json.RawMessage {
+	if len(id) == 0 {
+		return json.RawMessage("null")
+	}
+	return id
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	body, _ := json.Marshal(v)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}

@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"log/slog"
 	"net"
@@ -26,6 +27,7 @@ import (
 	connes "github.com/werbot/werbot/internal/connector/elasticsearch"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/gateway/httpstream"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
@@ -88,6 +90,19 @@ func unstarted(resource string) http.Handler {
 
 // errorLog is the log of a session's HTTP server and proxy, to slog.
 func errorLog() *log.Logger { return slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug) }
+
+// Bounds of the HTTP server of one session.
+const (
+	readHeaderTimeout = 30 * time.Second
+	maxHeaderBytes    = 1 << 20
+)
+
+// serve runs an HTTP/1 server of h on stream until the client closes it
+// or ctx ends, then waits for the request in flight.
+func serve(ctx context.Context, stream io.ReadWriteCloser, h http.Handler, errLog *log.Logger) error {
+	return httpstream.Serve(ctx, stream, &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout,
+		MaxHeaderBytes: maxHeaderBytes, ErrorLog: errLog})
+}
 
 // session is one served stream.
 type session struct {
