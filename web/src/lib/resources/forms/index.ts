@@ -10,6 +10,7 @@ import { ConfigSchema as MysqlConfigSchema } from '#lib/gen/werbot/connector/mys
 import { ConfigSchema as RedisConfigSchema } from '#lib/gen/werbot/connector/redis/v1/redis_pb.js';
 import { ConfigSchema as MongodbConfigSchema } from '#lib/gen/werbot/connector/mongodb/v1/mongodb_pb.js';
 import { ConfigSchema as ElasticsearchConfigSchema } from '#lib/gen/werbot/connector/elasticsearch/v1/elasticsearch_pb.js';
+import { ConfigSchema as McpConfigSchema, type ToolClassRule } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
 import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 import SshConfigForm from './SshConfigForm.svelte';
 import TelnetConfigForm from './TelnetConfigForm.svelte';
@@ -20,9 +21,11 @@ import MysqlConfigForm from './MysqlConfigForm.svelte';
 import RedisConfigForm from './RedisConfigForm.svelte';
 import MongoConfigForm from './MongoConfigForm.svelte';
 import ElasticsearchConfigForm from './ElasticsearchConfigForm.svelte';
+import McpConfigForm from './McpConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 import { parsePorts } from './ports';
 import { splitList } from '#lib/resources/agentCredential.js';
+import { CLASSES } from '#lib/policies/classes.js';
 
 export type ConfigValue = { config?: Any; configJson?: string };
 export type ConfigFormProps = { type: ResourceType; initial?: Resource; onchange: (v: ConfigValue) => void };
@@ -36,7 +39,8 @@ export const configForms: Record<string, Component<ConfigFormProps>> = {
 	mysql: MysqlConfigForm,
 	redis: RedisConfigForm,
 	mongodb: MongoConfigForm,
-	elasticsearch: ElasticsearchConfigForm
+	elasticsearch: ElasticsearchConfigForm,
+	mcp: McpConfigForm
 };
 
 export function configFormFor(type: string): Component<ConfigFormProps> {
@@ -170,4 +174,62 @@ export function elasticsearchConfigValue(v: ElasticsearchFields): ConfigValue {
 	const secretTables = splitList(v.secretTables);
 	const { url, caPem, username, agentUsername } = v;
 	return { config: anyPack(ElasticsearchConfigSchema, create(ElasticsearchConfigSchema, { url, caPem, secretTables, username, agentUsername })) };
+}
+
+export const mcpAuthModes = ['none', 'headers', 'oauth', 'assertion'];
+
+export type McpFields = {
+	url: string;
+	authMode: string;
+	oauthClientId: string;
+	/** comma separated */
+	oauthScopes: string;
+	/** one rule per line: "<glob>: <class>, <class>" */
+	toolClasses: string;
+	trustAnnotations: boolean;
+	assertionAudience: string;
+	caPem: string;
+};
+
+/** The text of tool_classes rules, one "<glob>: <classes>" line each. */
+export const toolClassesText = (rules: ToolClassRule[]): string => rules.map((r) => `${r.pattern}: ${r.classes.join(', ')}`).join('\n');
+
+// Throws on a line without a glob or with a class the server does not know.
+function parseToolClasses(text: string) {
+	return text
+		.split('\n')
+		.filter((l) => l.trim())
+		.map((line) => {
+			const i = line.lastIndexOf(':');
+			const [pattern, classes] = [line.slice(0, i).trim(), splitList(line.slice(i + 1))];
+			if (i < 0 || !pattern || !classes.length || classes.some((c) => !(CLASSES as readonly string[]).includes(c))) throw new Error('invalid tool class rule');
+			return { pattern, classes };
+		});
+}
+
+// Throws on a url that is not https; the oauth and assertion fields are sent only in their mode, as the server requires.
+export function mcpConfigValue(v: McpFields): ConfigValue {
+	if (new URL(v.url).protocol !== 'https:' || !mcpAuthModes.includes(v.authMode)) throw new Error('invalid url or auth mode');
+	const oauth = v.authMode === 'oauth';
+	return {
+		config: anyPack(
+			McpConfigSchema,
+			create(McpConfigSchema, {
+				url: v.url,
+				authMode: v.authMode,
+				oauthClientId: oauth ? v.oauthClientId.trim() : '',
+				oauthScopes: oauth ? splitList(v.oauthScopes) : [],
+				toolClasses: parseToolClasses(v.toolClasses),
+				trustAnnotations: v.trustAnnotations,
+				assertionAudience: v.authMode === 'assertion' ? v.assertionAudience.trim() : '',
+				caPem: v.caPem
+			})
+		)
+	};
+}
+
+/** The port werbot connect listens on for a stored (valid) mcp url: its port (443 without one), +10000 below 1024 (connectcli.DefaultLocalPort). */
+export function mcpLocalPort(url: string): number {
+	const port = Number(new URL(url).port) || 443;
+	return port < 1024 ? port + 10000 : port;
 }

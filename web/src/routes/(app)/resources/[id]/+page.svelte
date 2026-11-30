@@ -10,6 +10,8 @@
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { ConfigSchema as SshConfigSchema } from '#lib/gen/werbot/connector/ssh/v1/ssh_pb.js';
+	import { ConfigSchema as McpConfigSchema } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
+	import { mcpLocalPort } from '#lib/resources/forms/index.js';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import HealthDot from '#lib/resources/HealthDot.svelte';
@@ -33,7 +35,9 @@
 		{ value: 'credentials', label: m.resources_tab_credentials() },
 		{ value: 'rules', label: m.resources_tab_rules() },
 		{ value: 'access', label: m.resources_tab_access() },
-		{ value: 'host_key', label: m.resources_tab_host_key() }
+		{ value: 'host_key', label: m.resources_tab_host_key() },
+		// the tools of an mcp resource have their own page
+		...(resource?.type === 'mcp' ? [{ value: 'tools', label: m.mcp_tools_title() }] : [])
 	]);
 
 	const preset = $derived(resource?.presetId ? types.find((t) => t.presetId === resource?.presetId) : undefined);
@@ -68,6 +72,7 @@
 		if (resource?.type === 'redis') out.push(launchHint('redis-cli -p {port}', '127.0.0.1', 6379));
 		if (resource?.type === 'mongodb') out.push(launchHint('mongosh "mongodb://{host}:{port}/?directConnection=true"', '127.0.0.1', 27017));
 		if (resource?.type === 'elasticsearch') out.push(launchHint('curl http://{host}:{port}/_cat/indices', '127.0.0.1', 9200));
+		if (resource?.config && anyIs(resource.config, McpConfigSchema)) out.push(m.resources_mcp_hint({ port: mcpLocalPort(anyUnpack(resource.config, McpConfigSchema)!.url) }));
 		return out;
 	});
 
@@ -98,7 +103,7 @@
 		{/if}
 	{/snippet}
 	{#snippet tabs()}
-		<Tabs options={tabOptions} bind:value={tab} />
+		<Tabs options={tabOptions} bind:value={tab} onchange={(v) => v === 'tools' && goto(`/resources/${resource!.id}/mcp-tools`)} />
 	{/snippet}
 </PageHeader>
 <PageBody width={960}>
@@ -125,7 +130,7 @@
 					<CredentialsTab bind:resource type={types.find((t) => t.name === resource?.type)} />
 				{:else if tab === 'access'}
 					<AccessTab {resource} />
-				{:else}
+				{:else if tab === 'host_key'}
 					<HostKeyTab bind:resource />
 				{/if}
 			</div>

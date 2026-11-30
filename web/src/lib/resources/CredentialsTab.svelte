@@ -12,8 +12,22 @@
 
 	let { resource = $bindable(), type }: { resource: Resource; type?: ResourceType } = $props();
 
-	const labels: Record<string, () => string> = { password: m.cred_kind_password, private_key: m.cred_kind_private_key, client_cert: m.cred_kind_client_cert, api_key: m.cred_kind_api_key };
-	const setLabels: Record<string, () => string> = { password: m.cred_set_password, private_key: m.cred_set_private_key, client_cert: m.cred_set_client_cert, api_key: m.cred_set_api_key };
+	const labels: Record<string, () => string> = {
+		password: m.cred_kind_password,
+		private_key: m.cred_kind_private_key,
+		client_cert: m.cred_kind_client_cert,
+		api_key: m.cred_kind_api_key,
+		headers: m.cred_kind_headers,
+		oauth_client_secret: m.cred_kind_oauth_client_secret
+	};
+	const setLabels: Record<string, () => string> = {
+		password: m.cred_set_password,
+		private_key: m.cred_set_private_key,
+		client_cert: m.cred_set_client_cert,
+		api_key: m.cred_set_api_key,
+		headers: m.cred_set_headers,
+		oauth_client_secret: m.cred_set_oauth_client_secret
+	};
 	const label = (kind: string) => (labels[kind] ?? (() => kind))();
 
 	let picked = $state('');
@@ -84,6 +98,9 @@
 	{#if kind === 'private_key' || kind === 'client_cert'}
 		<KeyFileDrop hint={kind === 'client_cert' ? m.cred_client_cert_hint() : m.cred_drop_hint()} {fileName} error={fileError} onfile={readKeyFile} onclear={clearFile} />
 		<Textarea label={label(kind)} bind:value rows={8} autocomplete="off" spellcheck="false" required />
+	{:else if kind === 'headers'}
+		<!-- a JSON object of header names and values; the server checks names and refuses reserved ones -->
+		<Textarea label={label(kind)} bind:value rows={4} autocomplete="off" spellcheck="false" placeholder={'{"X-Api-Key": "…"}'} required />
 	{:else}
 		<FilledField type="password" label={label(kind)} bind:value autocomplete="new-password" required />
 	{/if}

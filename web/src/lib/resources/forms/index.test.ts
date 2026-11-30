@@ -8,14 +8,15 @@ import { ConfigSchema as TcpConfigSchema } from '#lib/gen/werbot/connector/tcp/v
 import { ConfigSchema as RedisConfigSchema } from '#lib/gen/werbot/connector/redis/v1/redis_pb.js';
 import { ConfigSchema as MongodbConfigSchema } from '#lib/gen/werbot/connector/mongodb/v1/mongodb_pb.js';
 import { ConfigSchema as ElasticsearchConfigSchema } from '#lib/gen/werbot/connector/elasticsearch/v1/elasticsearch_pb.js';
-import { configForms, configFormFor, redisConfigValue, mongoConfigValue, elasticsearchConfigValue, sshConfigValue, postgresConfigValue, mysqlConfigValue, tcpConfigValue, telnetConfigValue, udpConfigValue } from './index';
+import { ConfigSchema as McpConfigSchema } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
+import { configForms, configFormFor, mcpConfigValue, mcpLocalPort, toolClassesText, redisConfigValue, mongoConfigValue, elasticsearchConfigValue, sshConfigValue, postgresConfigValue, mysqlConfigValue, tcpConfigValue, telnetConfigValue, udpConfigValue } from './index';
 import { parsePorts } from './ports';
 import SshConfigForm from './SshConfigForm.svelte';
 import MysqlConfigForm from './MysqlConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 
-test('ssh, telnet, tcp, udp, postgres, mysql, redis, mongodb and elasticsearch have dedicated forms, unknown types fall back to JSON', () => {
-	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql', 'redis', 'mongodb', 'elasticsearch']);
+test('ssh, telnet, tcp, udp, postgres, mysql, redis, mongodb, elasticsearch and mcp have dedicated forms, unknown types fall back to JSON', () => {
+	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql', 'redis', 'mongodb', 'elasticsearch', 'mcp']);
 	expect(configFormFor('ssh')).toBe(SshConfigForm);
 	expect(configFormFor('mysql')).toBe(MysqlConfigForm);
 	expect(configFormFor('echo')).toBe(JsonConfigForm);
@@ -163,4 +164,30 @@ test('elasticsearch value packs the url and splits secret tables', () => {
 
 test.each(['', 'ftp://x', 'es', 'https://u:p@es', 'https://es/path', 'https://es/?a=1', 'https://es/#x', 'https://es?', ' https://es', 'https://es ', 'https://es:0', 'https://es/.', 'https://es//', 'https://es/a/..', 'http://'])('elasticsearch url %j is rejected', (url) => {
 	expect(() => elasticsearchConfigValue({ ...es, url })).toThrow();
+});
+
+const mcp = { url: 'https://mcp.internal/mcp', authMode: 'oauth', oauthClientId: ' werbot ', oauthScopes: 'read, write', toolClasses: 'delete_*: destructive, write\n\nget_*: read', trustAnnotations: true, assertionAudience: 'aud', caPem: '' };
+
+test('mcp value packs the url, the oauth fields of oauth mode and the tool class lines', () => {
+	const { config } = mcpConfigValue(mcp);
+	expect(config?.typeUrl).toBe('type.googleapis.com/werbot.connector.mcp.v1.Config');
+	const c = anyUnpack(config!, McpConfigSchema)!;
+	expect(c).toMatchObject({ url: 'https://mcp.internal/mcp', authMode: 'oauth', oauthClientId: 'werbot', oauthScopes: ['read', 'write'], trustAnnotations: true, assertionAudience: '' });
+	expect(c.toolClasses.map((r) => [r.pattern, r.classes])).toEqual([['delete_*', ['destructive', 'write']], ['get_*', ['read']]]);
+	expect(toolClassesText(c.toolClasses)).toBe('delete_*: destructive, write\nget_*: read');
+});
+
+test('mcp value drops the oauth fields outside oauth mode and keeps the audience of assertion mode', () => {
+	const c = anyUnpack(mcpConfigValue({ ...mcp, authMode: 'assertion' }).config!, McpConfigSchema)!;
+	expect(c).toMatchObject({ oauthClientId: '', oauthScopes: [], assertionAudience: 'aud' });
+});
+
+test.each([{ url: 'http://mcp' }, { url: 'mcp' }, { authMode: 'basic' }, { toolClasses: 'get_*' }, { toolClasses: ': read' }, { toolClasses: 'get_*: reading' }, { toolClasses: 'get_*:' }])('mcp %j is rejected', (o) => {
+	expect(() => mcpConfigValue({ ...mcp, ...o })).toThrow();
+});
+
+test('mcp local port follows werbot connect', () => {
+	expect(mcpLocalPort('https://mcp.internal/mcp')).toBe(10443);
+	expect(mcpLocalPort('https://mcp.internal:8443/mcp')).toBe(8443);
+	expect(mcpLocalPort('https://mcp.internal:80/mcp')).toBe(10080);
 });

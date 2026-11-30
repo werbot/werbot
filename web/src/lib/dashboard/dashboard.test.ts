@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Gateway, GatewayInstance } from '#lib/gen/werbot/v1/gateway_pb.js';
 import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
-import { ACTIVE_PAGE, activeLabel, onlineCount, unhealthy } from './dashboard';
+import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, unhealthy } from './dashboard';
 
 const res = (name: string, error?: string) => ({ name, health: error === undefined ? undefined : { error } }) as Resource;
 const pool = (online: boolean) => ({ online }) as Gateway;
@@ -23,4 +23,13 @@ test('online count counts online pools and instances', () => {
 	expect(onlineCount([pool(true), pool(false), pool(true)])).toEqual({ online: 2, total: 3 });
 	expect(onlineCount([instance(false), instance(true)])).toEqual({ online: 1, total: 2 });
 	expect(onlineCount([])).toEqual({ online: 0, total: 0 });
+});
+
+test('the mcp callback notice keeps only plain names and error codes', () => {
+	const q = (s: string) => mcpCallback(new URLSearchParams(s));
+	expect(q('')).toEqual({ connected: '', error: '' });
+	expect(q('mcp_connected=jira-prod')).toEqual({ connected: 'jira-prod', error: '' });
+	expect(q('mcp_connected=%3Cb%3EJira')).toEqual({ connected: '', error: '' });
+	expect(q('mcp_error=access_denied')).toEqual({ connected: '', error: 'access_denied' });
+	expect(q('mcp_error=no%20way')).toEqual({ connected: '', error: 'server_error' });
 });
