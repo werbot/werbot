@@ -7,9 +7,43 @@ package dbq
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const finishOrgCARotation = `-- name: FinishOrgCARotation :one
+UPDATE org_ca SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id, public_key = next_public_key,
+    next_ciphertext = NULL, next_key_id = NULL, next_public_key = NULL, rotation_state = 'standby', rotation_started_at = NULL
+WHERE org_id = $1 AND purpose = $2 AND rotation_state = 'rotating'
+RETURNING org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at
+`
+
+type FinishOrgCARotationParams struct {
+	OrgID   uuid.UUID
+	Purpose string
+}
+
+// The next key becomes the current one; the old key is dropped.
+func (q *Queries) FinishOrgCARotation(ctx context.Context, arg FinishOrgCARotationParams) (OrgCa, error) {
+	row := q.db.QueryRow(ctx, finishOrgCARotation, arg.OrgID, arg.Purpose)
+	var i OrgCa
+	err := row.Scan(
+		&i.OrgID,
+		&i.Purpose,
+		&i.Generation,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicKey,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicKey,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
 
 const getHostCAKeys = `-- name: GetHostCAKeys :one
 SELECT public_key, next_public_key FROM org_ca WHERE org_id = $1 AND purpose = 'host'
@@ -65,6 +99,25 @@ func (q *Queries) GetOrgCA(ctx context.Context, arg GetOrgCAParams) (GetOrgCARow
 	return i, err
 }
 
+const hostsPendingRotation = `-- name: HostsPendingRotation :one
+SELECT count(*) FROM ssh_host
+WHERE org_id = $1 AND revoked_at IS NULL AND cert_expires_at > now() AND last_renewed_at < $2
+`
+
+type HostsPendingRotationParams struct {
+	OrgID     uuid.UUID
+	StartedAt time.Time
+}
+
+// Non-revoked, unexpired hosts not renewed since the rotation started: a host
+// renewed after it holds both target keys and a next-generation certificate.
+func (q *Queries) HostsPendingRotation(ctx context.Context, arg HostsPendingRotationParams) (int64, error) {
+	row := q.db.QueryRow(ctx, hostsPendingRotation, arg.OrgID, arg.StartedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const insertOrgCA = `-- name: InsertOrgCA :exec
 INSERT INTO org_ca (org_id, purpose, ciphertext, key_id, public_key)
 VALUES ($1, $2, $3, $4, $5)
@@ -89,6 +142,116 @@ func (q *Queries) InsertOrgCA(ctx context.Context, arg InsertOrgCAParams) error 
 		arg.PublicKey,
 	)
 	return err
+}
+
+const listOrgCAs = `-- name: ListOrgCAs :many
+SELECT org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at FROM org_ca WHERE org_id = $1 ORDER BY purpose = 'host'
+`
+
+// Target first, then host.
+func (q *Queries) ListOrgCAs(ctx context.Context, orgID uuid.UUID) ([]OrgCa, error) {
+	rows, err := q.db.Query(ctx, listOrgCAs, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrgCa
+	for rows.Next() {
+		var i OrgCa
+		if err := rows.Scan(
+			&i.OrgID,
+			&i.Purpose,
+			&i.Generation,
+			&i.Ciphertext,
+			&i.KeyID,
+			&i.PublicKey,
+			&i.NextCiphertext,
+			&i.NextKeyID,
+			&i.NextPublicKey,
+			&i.RotationState,
+			&i.RotationStartedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockOrgCA = `-- name: LockOrgCA :one
+SELECT org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at FROM org_ca WHERE org_id = $1 AND purpose = $2 FOR UPDATE
+`
+
+type LockOrgCAParams struct {
+	OrgID   uuid.UUID
+	Purpose string
+}
+
+func (q *Queries) LockOrgCA(ctx context.Context, arg LockOrgCAParams) (OrgCa, error) {
+	row := q.db.QueryRow(ctx, lockOrgCA, arg.OrgID, arg.Purpose)
+	var i OrgCa
+	err := row.Scan(
+		&i.OrgID,
+		&i.Purpose,
+		&i.Generation,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicKey,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicKey,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const startOrgCARotation = `-- name: StartOrgCARotation :one
+UPDATE org_ca SET next_ciphertext = $1, next_key_id = $2::text, next_public_key = $3::text,
+    rotation_state = 'rotating', rotation_started_at = clock_timestamp()
+WHERE org_id = $4 AND purpose = $5
+RETURNING org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at
+`
+
+type StartOrgCARotationParams struct {
+	NextCiphertext []byte
+	NextKeyID      string
+	NextPublicKey  string
+	OrgID          uuid.UUID
+	Purpose        string
+}
+
+// clock_timestamp(), not now(): the rotation starts once the row lock is held,
+// so a renewal committed while Start waited for it stays pending.
+func (q *Queries) StartOrgCARotation(ctx context.Context, arg StartOrgCARotationParams) (OrgCa, error) {
+	row := q.db.QueryRow(ctx, startOrgCARotation,
+		arg.NextCiphertext,
+		arg.NextKeyID,
+		arg.NextPublicKey,
+		arg.OrgID,
+		arg.Purpose,
+	)
+	var i OrgCa
+	err := row.Scan(
+		&i.OrgID,
+		&i.Purpose,
+		&i.Generation,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicKey,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicKey,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const targetCertSession = `-- name: TargetCertSession :one

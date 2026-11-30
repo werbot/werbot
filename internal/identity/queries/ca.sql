@@ -23,3 +23,31 @@ JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 LEFT JOIN credential c ON c.resource_id = r.id AND c.org_id = r.org_id AND c.slot = 'primary'
 LEFT JOIN org_ca ca ON ca.org_id = s.org_id AND ca.purpose = 'target'
 WHERE s.id = @id AND s.org_id = @org_id AND s.gateway_instance_id = @instance_id::uuid AND s.ended_at IS NULL;
+
+-- name: ListOrgCAs :many
+-- Target first, then host.
+SELECT * FROM org_ca WHERE org_id = @org_id ORDER BY purpose = 'host';
+
+-- name: LockOrgCA :one
+SELECT * FROM org_ca WHERE org_id = @org_id AND purpose = @purpose FOR UPDATE;
+
+-- name: StartOrgCARotation :one
+-- clock_timestamp(), not now(): the rotation starts once the row lock is held,
+-- so a renewal committed while Start waited for it stays pending.
+UPDATE org_ca SET next_ciphertext = @next_ciphertext, next_key_id = @next_key_id::text, next_public_key = @next_public_key::text,
+    rotation_state = 'rotating', rotation_started_at = clock_timestamp()
+WHERE org_id = @org_id AND purpose = @purpose
+RETURNING *;
+
+-- name: FinishOrgCARotation :one
+-- The next key becomes the current one; the old key is dropped.
+UPDATE org_ca SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id, public_key = next_public_key,
+    next_ciphertext = NULL, next_key_id = NULL, next_public_key = NULL, rotation_state = 'standby', rotation_started_at = NULL
+WHERE org_id = @org_id AND purpose = @purpose AND rotation_state = 'rotating'
+RETURNING *;
+
+-- name: HostsPendingRotation :one
+-- Non-revoked, unexpired hosts not renewed since the rotation started: a host
+-- renewed after it holds both target keys and a next-generation certificate.
+SELECT count(*) FROM ssh_host
+WHERE org_id = @org_id AND revoked_at IS NULL AND cert_expires_at > now() AND last_renewed_at < @started_at;

@@ -5,9 +5,10 @@ import "github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 // freshMFAProcedures are the admin actions identity.RequireFreshMFA guards
 // (contract §3.6, owner decision O4): access decisions, approval policies,
 // locks, policy changes, bindings, gateways, membership, team membership,
-// resource credentials, mcp tool pin decisions, settings and identity
-// providers. A break-glass access request and the factor changes of
-// MFAService are gated by the interceptor itself.
+// resource credentials, mcp tool pin decisions, settings, identity
+// providers, CA rotations, host revocations and host join tokens. A
+// break-glass access request and the factor changes of MFAService are gated
+// by the interceptor itself.
 func freshMFAProcedures() map[string]bool {
 	return map[string]bool{
 		werbotv1connect.AccessRequestServiceApproveProcedure:                   true,
@@ -55,5 +56,10 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.IdentityProviderServiceCreateIdentityProviderProcedure: true,
 		werbotv1connect.IdentityProviderServiceUpdateIdentityProviderProcedure: true,
 		werbotv1connect.IdentityProviderServiceDeleteIdentityProviderProcedure: true,
+		werbotv1connect.CAServiceStartRotationProcedure:                        true,
+		werbotv1connect.CAServiceFinishRotationProcedure:                       true,
+		werbotv1connect.HostServiceRevokeHostProcedure:                         true,
+		werbotv1connect.HostServiceCreateJoinTokenProcedure:                    true,
+		werbotv1connect.HostServiceRevokeJoinTokenProcedure:                    true,
 	}
 }
