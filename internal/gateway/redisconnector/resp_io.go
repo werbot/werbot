@@ -82,6 +82,9 @@ func (c *copier) copyN(n int64, buf *bytes.Buffer) error {
 			return c.werr
 		}
 		if c.src.Buffered() == 0 {
+			if buf == nil && !c.quiet && c.raw != nil && n >= bufSize {
+				return c.copyRaw(n)
+			}
 			if _, err := c.src.Peek(1); err != nil {
 				return connredis.Unexpected(err)
 			}
@@ -98,6 +101,36 @@ func (c *copier) copyN(n int64, buf *bytes.Buffer) error {
 		n -= int64(k)
 	}
 	return nil
+}
+
+// copyRaw sends the next n bytes, none of them buffered in src, from the
+// read-ahead buffers without a copy through src (rawWriter). src reads on
+// after them.
+func (c *copier) copyRaw(n int64) error {
+	k, err := c.ra.CopyN(rawWriter{dst: c.dst, raw: c.raw}, n)
+	c.n += k
+	if err != nil {
+		return connredis.Unexpected(err)
+	}
+	return nil
+}
+
+// rawWriter writes a chunk of at least half of dst's buffer straight to
+// raw, dst flushed first, and a smaller one through dst, so the small reads
+// of a slow database still leave together.
+type rawWriter struct {
+	dst *bufio.Writer
+	raw io.Writer
+}
+
+func (w rawWriter) Write(p []byte) (int, error) {
+	if len(p) < w.dst.Size()/2 {
+		return w.dst.Write(p)
+	}
+	if err := w.dst.Flush(); err != nil {
+		return 0, err
+	}
+	return w.raw.Write(p)
 }
 
 // crlf consumes the CRLF that ends a bulk value.

@@ -30,6 +30,10 @@ type replies struct {
 	secret gateway.Secret // removed from the database errors logged
 	pass   bool
 	drop   *bufio.Writer // where swapped replies go
+	// ra is what src reads (nil: none) and raw the client stream under
+	// q.cw: large bulk values go from one to the other (copier.copyRaw).
+	ra  *dbproxy.ReadAhead
+	raw io.Writer
 }
 
 // run sends frames until the database side ends; the error is the one
@@ -125,7 +129,11 @@ func (r *replies) copy(w *bufio.Writer) (int64, error) {
 	if r.lim != nil {
 		r.lim.resp3 = r.resp3.Load()
 	}
-	_, n, err := copyReply(w, r.src, r.lim)
+	c := copier{dst: w, src: r.src, lim: r.lim}
+	if w == r.q.cw && r.ra != nil {
+		c.ra, c.raw = r.ra, r.raw
+	}
+	_, n, err := c.reply()
 	return n, err
 }
 

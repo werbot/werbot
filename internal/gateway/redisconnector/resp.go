@@ -6,9 +6,11 @@ package redisconnector
 import (
 	"bufio"
 	"errors"
+	"io"
 	"strconv"
 
 	connredis "github.com/werbot/werbot/internal/connector/redis"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
 // maxMasked bounds a masked value of a session without a result limit;
@@ -74,6 +76,11 @@ type copier struct {
 	told  bool  // the limit's error took its element's place
 	quiet bool  // consuming a replaced element: nothing is written
 	werr  error // the first write error
+	// With ra, the read-ahead src reads, and raw, the writer under dst: a
+	// plain bulk value's bytes src has not buffered go from ra straight to
+	// raw (copyRaw).
+	ra  *dbproxy.ReadAhead
+	raw io.Writer
 }
 
 // copyReply copies one complete reply from src to dst: the attributes
@@ -86,10 +93,14 @@ type copier struct {
 // in front. io.EOF means no reply started; a reply cut short is
 // io.ErrUnexpectedEOF.
 func copyReply(dst *bufio.Writer, src *bufio.Reader, lim *replyLimit) (push bool, n int64, err error) {
-	if lim != nil {
-		lim.used = 0
+	return copier{dst: dst, src: src, lim: lim}.reply()
+}
+
+// reply copies one complete reply as copyReply does.
+func (c copier) reply() (push bool, n int64, err error) {
+	if c.lim != nil {
+		c.lim.used = 0
 	}
-	c := copier{dst: dst, src: src, lim: lim}
 	typ, err := c.value(0)
 	if err == nil {
 		err = c.werr
