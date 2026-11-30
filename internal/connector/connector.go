@@ -38,6 +38,9 @@ const (
 	CredentialHeaders CredentialKind = "headers"
 	// CredentialOAuthClientSecret is the secret of a registered OAuth client; it never leaves the server (mcp).
 	CredentialOAuthClientSecret CredentialKind = "oauth_client_secret" //nolint:gosec // a kind name, not a secret
+	// CredentialSSHCA stores no value: the gateway signs in with a session key
+	// and a short-lived certificate of the organization's target CA (ssh).
+	CredentialSSHCA CredentialKind = "ssh_ca"
 )
 
 // Recording formats of a type: asciicast for terminals, querylog (NDJSON, one

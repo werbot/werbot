@@ -3,6 +3,7 @@ package gateway.v1;
 
 import "buf/validate/validate.proto";
 import "gateway/v1/tunnel_agent.proto";
+import "gateway/v1/tunnel_ca.proto";
 import "gateway/v1/tunnel_mcp.proto";
 import "gateway/v1/tunnel_mfa.proto";
 import "gateway/v1/tunnel_stream.proto";
@@ -42,6 +43,9 @@ service TunnelService {
   // RefreshCredential returns a new upstream credential of an open mcp
   // session of the caller (oauth and assertion modes).
   rpc RefreshCredential(RefreshCredentialRequest) returns (RefreshCredentialResponse);
+  // SignTargetCert signs a short-lived user certificate for the session key
+  // of an open ssh_ca session of the caller.
+  rpc SignTargetCert(SignTargetCertRequest) returns (SignTargetCertResponse);
 }
 
 message ConnectRequest {
@@ -163,6 +167,11 @@ message Snapshot {
   string mask_output = 9;
   // the organization's command class overrides, ascending pattern
   repeated ClassRule class_rules = 10;
+  // the organization's host CA keys (authorized_keys): the current key, and
+  // the next one while rotating
+  repeated string host_ca_keys = 11;
+  // serials of revoked hosts whose certificates have not expired, ascending
+  repeated uint64 revoked_host_serials = 12;
   // tool pins of the mcp resources of the caller's pool, by (resource_id, tool)
   repeated MCPToolPin mcp_tool_pins = 14;
   // the organization's path rules by ascending id; only in a compiled snapshot

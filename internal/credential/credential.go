@@ -87,8 +87,15 @@ var checks = map[connector.CredentialKind]func([]byte) error{
 	},
 }
 
-// validate checks value against kind without ever echoing it.
+// validate checks value against kind without ever echoing it. ssh_ca takes
+// no value; every other kind needs one.
 func validate(kind connector.CredentialKind, value []byte) error {
+	if kind == connector.CredentialSSHCA {
+		if len(value) != 0 {
+			return invalid("ssh_ca takes no value")
+		}
+		return nil
+	}
 	if len(value) == 0 {
 		return invalid("credential value is empty")
 	}

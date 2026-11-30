@@ -1,0 +1,19 @@
+syntax = "proto3";
+package gateway.v1;
+
+import "buf/validate/validate.proto";
+
+// SignTargetCertRequest asks for a target certificate of the session key;
+// the private key stays on the gateway.
+message SignTargetCertRequest {
+  string session_id = 1 [(buf.validate.field).string.uuid = true];
+  // the target login: the resource login, or its agent_login for agents
+  string login = 2 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  // ssh wire format of the session public key
+  bytes public_key = 3 [(buf.validate.field).bytes = {min_len: 1, max_len: 1024}];
+}
+
+// SignTargetCertResponse holds the certificate in ssh wire format.
+message SignTargetCertResponse {
+  bytes certificate = 1;
+}

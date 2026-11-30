@@ -1384,11 +1384,12 @@ func (*DeleteResourceResponse) Descriptor() ([]byte, []int) {
 }
 
 type SetCredentialRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Value         []byte                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
-	Slot          string                 `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"` // "": primary, or agent_readonly (types with a query action); else unknown credential slot
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	// empty only for kinds without a value (ssh_ca); the server checks the kind
+	Value         []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	Slot          string `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"` // "": primary, or agent_readonly (types with a query action); else unknown credential slot
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1793,12 +1794,12 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\bresource\x18\x01 \x01(\v2\x13.werbot.v1.ResourceR\bresource\"1\n" +
 	"\x15DeleteResourceRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x18\n" +
-	"\x16DeleteResourceResponse\"\x97\x01\n" +
+	"\x16DeleteResourceResponse\"\x95\x01\n" +
 	"\x14SetCredentialRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x1d\n" +
-	"\x04kind\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18 R\x04kind\x12!\n" +
-	"\x05value\x18\x03 \x01(\fB\v\xbaH\bz\x06\x10\x01\x18\x80\x80\x04R\x05value\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18 R\x04kind\x12\x1f\n" +
+	"\x05value\x18\x03 \x01(\fB\t\xbaH\x06z\x04\x18\x80\x80\x04R\x05value\x12\x12\n" +
 	"\x04slot\x18\x04 \x01(\tR\x04slot\"\x17\n" +
 	"\x15SetCredentialResponse\"W\n" +
 	"\x16ClearCredentialRequest\x12)\n" +

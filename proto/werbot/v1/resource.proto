@@ -177,7 +177,8 @@ message DeleteResourceResponse {}
 message SetCredentialRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   string kind = 2 [(buf.validate.field).string = {min_len: 1, max_len: 32}];
-  bytes value = 3 [(buf.validate.field).bytes = {min_len: 1, max_len: 65536}];
+  // empty only for kinds without a value (ssh_ca); the server checks the kind
+  bytes value = 3 [(buf.validate.field).bytes = {max_len: 65536}];
   string slot = 4; // "": primary, or agent_readonly (types with a query action); else unknown credential slot
 }
 message SetCredentialResponse {}

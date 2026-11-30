@@ -126,6 +126,17 @@ func (f Fixture) StartSession(t testing.TB, pool *pgxpool.Pool, userID uuid.UUID
 		f.OrgID, userID, f.ResourceID, f.GatewayID, f.InstanceID)
 }
 
+// SSHHost inserts an enrolled host of OrgID with certificate serial serial,
+// generation 1, a random host key fingerprint and the given renewal and
+// expiry times.
+func (f Fixture) SSHHost(t testing.TB, pool *pgxpool.Pool, serial int64, renewedAt, expiresAt time.Time) uuid.UUID {
+	t.Helper()
+	return insertID(t, pool,
+		`INSERT INTO ssh_host (org_id, hostname, principals, host_key, host_key_fingerprint, cert_serial, cert_expires_at, ca_generation, last_renewed_at)
+		 VALUES ($1, 'test', '{127.0.0.1}', 'ssh-ed25519 test', 'SHA256:' || $2::text, $3, $4, 1, $5) RETURNING id`,
+		f.OrgID, uuid.NewString(), serial, expiresAt, renewedAt)
+}
+
 // OnlineInstance marks instanceID seen now, serving the given connector types.
 func (f Fixture) OnlineInstance(t testing.TB, pool *pgxpool.Pool, instanceID uuid.UUID, connectors ...string) {
 	t.Helper()

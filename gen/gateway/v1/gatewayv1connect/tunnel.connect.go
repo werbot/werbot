@@ -88,6 +88,9 @@ const (
 	// TunnelServiceRefreshCredentialProcedure is the fully-qualified name of the TunnelService's
 	// RefreshCredential RPC.
 	TunnelServiceRefreshCredentialProcedure = "/gateway.v1.TunnelService/RefreshCredential"
+	// TunnelServiceSignTargetCertProcedure is the fully-qualified name of the TunnelService's
+	// SignTargetCert RPC.
+	TunnelServiceSignTargetCertProcedure = "/gateway.v1.TunnelService/SignTargetCert"
 )
 
 // TunnelServiceClient is a client for the gateway.v1.TunnelService service.
@@ -122,6 +125,9 @@ type TunnelServiceClient interface {
 	// RefreshCredential returns a new upstream credential of an open mcp
 	// session of the caller (oauth and assertion modes).
 	RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error)
+	// SignTargetCert signs a short-lived user certificate for the session key
+	// of an open ssh_ca session of the caller.
+	SignTargetCert(context.Context, *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error)
 }
 
 // NewTunnelServiceClient constructs a client for the gateway.v1.TunnelService service. By default,
@@ -249,6 +255,12 @@ func NewTunnelServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(tunnelServiceMethods.ByName("RefreshCredential")),
 			connect.WithClientOptions(opts...),
 		),
+		signTargetCert: connect.NewClient[v1.SignTargetCertRequest, v1.SignTargetCertResponse](
+			httpClient,
+			baseURL+TunnelServiceSignTargetCertProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("SignTargetCert")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -273,6 +285,7 @@ type tunnelServiceClient struct {
 	getProbeCredential   *connect.Client[v1.GetProbeCredentialRequest, v1.GetProbeCredentialResponse]
 	reportMCPTools       *connect.Client[v1.ReportMCPToolsRequest, v1.ReportMCPToolsResponse]
 	refreshCredential    *connect.Client[v1.RefreshCredentialRequest, v1.RefreshCredentialResponse]
+	signTargetCert       *connect.Client[v1.SignTargetCertRequest, v1.SignTargetCertResponse]
 }
 
 // Connect calls gateway.v1.TunnelService.Connect.
@@ -370,6 +383,11 @@ func (c *tunnelServiceClient) RefreshCredential(ctx context.Context, req *connec
 	return c.refreshCredential.CallUnary(ctx, req)
 }
 
+// SignTargetCert calls gateway.v1.TunnelService.SignTargetCert.
+func (c *tunnelServiceClient) SignTargetCert(ctx context.Context, req *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error) {
+	return c.signTargetCert.CallUnary(ctx, req)
+}
+
 // TunnelServiceHandler is an implementation of the gateway.v1.TunnelService service.
 type TunnelServiceHandler interface {
 	// Connect carries heartbeats up and policy snapshots down.
@@ -402,6 +420,9 @@ type TunnelServiceHandler interface {
 	// RefreshCredential returns a new upstream credential of an open mcp
 	// session of the caller (oauth and assertion modes).
 	RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error)
+	// SignTargetCert signs a short-lived user certificate for the session key
+	// of an open ssh_ca session of the caller.
+	SignTargetCert(context.Context, *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error)
 }
 
 // NewTunnelServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -525,6 +546,12 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(tunnelServiceMethods.ByName("RefreshCredential")),
 		connect.WithHandlerOptions(opts...),
 	)
+	tunnelServiceSignTargetCertHandler := connect.NewUnaryHandler(
+		TunnelServiceSignTargetCertProcedure,
+		svc.SignTargetCert,
+		connect.WithSchema(tunnelServiceMethods.ByName("SignTargetCert")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gateway.v1.TunnelService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TunnelServiceConnectProcedure:
@@ -565,6 +592,8 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 			tunnelServiceReportMCPToolsHandler.ServeHTTP(w, r)
 		case TunnelServiceRefreshCredentialProcedure:
 			tunnelServiceRefreshCredentialHandler.ServeHTTP(w, r)
+		case TunnelServiceSignTargetCertProcedure:
+			tunnelServiceSignTargetCertHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -648,4 +677,8 @@ func (UnimplementedTunnelServiceHandler) ReportMCPTools(context.Context, *connec
 
 func (UnimplementedTunnelServiceHandler) RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.RefreshCredential is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) SignTargetCert(context.Context, *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.SignTargetCert is not implemented"))
 }

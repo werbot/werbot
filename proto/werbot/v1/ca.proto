@@ -1,0 +1,55 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+// CAService shows and rotates the organization's target and host SSH CAs;
+// owners and admins only. Private keys never leave the server.
+service CAService {
+  rpc ListCAs(ListCAsRequest) returns (ListCAsResponse);
+  rpc StartRotation(StartRotationRequest) returns (StartRotationResponse);
+  rpc FinishRotation(FinishRotationRequest) returns (FinishRotationResponse);
+}
+
+// OrgCA is one CA of the organization.
+message OrgCA {
+  // "target" | "host"
+  string purpose = 1;
+  int32 generation = 2;
+  // authorized_keys line
+  string public_key = 3;
+  // authorized_keys line of the next key; set only while rotating
+  string next_public_key = 4;
+  // "standby" | "rotating"
+  string rotation_state = 5;
+  // non-revoked, unexpired hosts not renewed since the rotation started; 0 in standby
+  int32 hosts_pending = 6;
+  google.protobuf.Timestamp rotation_started_at = 7;
+}
+
+message ListCAsRequest {}
+message ListCAsResponse {
+  // target first, then host
+  repeated OrgCA cas = 1;
+}
+
+message StartRotationRequest {
+  string purpose = 1 [(buf.validate.field).string = {
+    in: ["target", "host"]
+  }];
+}
+message StartRotationResponse {
+  OrgCA ca = 1;
+}
+
+message FinishRotationRequest {
+  string purpose = 1 [(buf.validate.field).string = {
+    in: ["target", "host"]
+  }];
+  // finish while hosts are still pending
+  bool force = 2;
+}
+message FinishRotationResponse {
+  OrgCA ca = 1;
+}
