@@ -1,0 +1,30 @@
+syntax = "proto3";
+package werbot.connector.mcp.v1;
+
+// Config is an MCP server reached over Streamable HTTP through the gateway.
+message Config {
+  // https URL of the MCP endpoint: host required, no userinfo or fragment, ≤ 2048 bytes
+  string url = 1;
+  // "" → none | headers | oauth | assertion
+  string auth_mode = 2;
+  // oauth only: a client id registered at the authorization server (≤ 255
+  // bytes); empty: the Werbot client metadata document, else dynamic registration
+  string oauth_client_id = 3;
+  // oauth only: scopes to request (≤ 32)
+  repeated string oauth_scopes = 4;
+  // classes of tools by name; the first matching rule wins (≤ 100)
+  repeated ToolClassRule tool_classes = 5;
+  // a readOnlyHint of the server makes a tool read, and annotations join the pin hash
+  bool trust_annotations = 6;
+  // assertion only: aud of X-Werbot-Assertion; "": the current url (mcp.Audience)
+  string assertion_audience = 7;
+  // PEM CA certificates that verify the server (≤ 16384 bytes); empty: system roots
+  string ca_pem = 8;
+}
+
+// ToolClassRule gives the tools matching pattern (path.Match, 1–128 bytes)
+// 1 to 7 command classes.
+message ToolClassRule {
+  string pattern = 1;
+  repeated string classes = 2;
+}

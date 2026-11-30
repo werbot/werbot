@@ -61,6 +61,9 @@ const (
 	// AgentServiceProposePlanProcedure is the fully-qualified name of the AgentService's ProposePlan
 	// RPC.
 	AgentServiceProposePlanProcedure = "/werbot.v1.AgentService/ProposePlan"
+	// AgentServiceListProxyToolsProcedure is the fully-qualified name of the AgentService's
+	// ListProxyTools RPC.
+	AgentServiceListProxyToolsProcedure = "/werbot.v1.AgentService/ListProxyTools"
 )
 
 // AgentServiceClient is a client for the werbot.v1.AgentService service.
@@ -82,6 +85,9 @@ type AgentServiceClient interface {
 	FinishToolCall(context.Context, *connect.Request[v1.FinishToolCallRequest]) (*connect.Response[v1.FinishToolCallResponse], error)
 	// Agent run tokens only: one approval for a list of steps.
 	ProposePlan(context.Context, *connect.Request[v1.ProposePlanRequest]) (*connect.Response[v1.ProposePlanResponse], error)
+	// Agent run tokens only: the tools of mcp resources the agent may call or
+	// ask approval for, as the proxy tools of the Werbot MCP server.
+	ListProxyTools(context.Context, *connect.Request[v1.ListProxyToolsRequest]) (*connect.Response[v1.ListProxyToolsResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the werbot.v1.AgentService service. By default, it
@@ -161,6 +167,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("ProposePlan")),
 			connect.WithClientOptions(opts...),
 		),
+		listProxyTools: connect.NewClient[v1.ListProxyToolsRequest, v1.ListProxyToolsResponse](
+			httpClient,
+			baseURL+AgentServiceListProxyToolsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ListProxyTools")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -177,6 +189,7 @@ type agentServiceClient struct {
 	recordToolCall *connect.Client[v1.RecordToolCallRequest, v1.RecordToolCallResponse]
 	finishToolCall *connect.Client[v1.FinishToolCallRequest, v1.FinishToolCallResponse]
 	proposePlan    *connect.Client[v1.ProposePlanRequest, v1.ProposePlanResponse]
+	listProxyTools *connect.Client[v1.ListProxyToolsRequest, v1.ListProxyToolsResponse]
 }
 
 // ListAgents calls werbot.v1.AgentService.ListAgents.
@@ -234,6 +247,11 @@ func (c *agentServiceClient) ProposePlan(ctx context.Context, req *connect.Reque
 	return c.proposePlan.CallUnary(ctx, req)
 }
 
+// ListProxyTools calls werbot.v1.AgentService.ListProxyTools.
+func (c *agentServiceClient) ListProxyTools(ctx context.Context, req *connect.Request[v1.ListProxyToolsRequest]) (*connect.Response[v1.ListProxyToolsResponse], error) {
+	return c.listProxyTools.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the werbot.v1.AgentService service.
 type AgentServiceHandler interface {
 	ListAgents(context.Context, *connect.Request[v1.ListAgentsRequest]) (*connect.Response[v1.ListAgentsResponse], error)
@@ -253,6 +271,9 @@ type AgentServiceHandler interface {
 	FinishToolCall(context.Context, *connect.Request[v1.FinishToolCallRequest]) (*connect.Response[v1.FinishToolCallResponse], error)
 	// Agent run tokens only: one approval for a list of steps.
 	ProposePlan(context.Context, *connect.Request[v1.ProposePlanRequest]) (*connect.Response[v1.ProposePlanResponse], error)
+	// Agent run tokens only: the tools of mcp resources the agent may call or
+	// ask approval for, as the proxy tools of the Werbot MCP server.
+	ListProxyTools(context.Context, *connect.Request[v1.ListProxyToolsRequest]) (*connect.Response[v1.ListProxyToolsResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -328,6 +349,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("ProposePlan")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceListProxyToolsHandler := connect.NewUnaryHandler(
+		AgentServiceListProxyToolsProcedure,
+		svc.ListProxyTools,
+		connect.WithSchema(agentServiceMethods.ByName("ListProxyTools")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceListAgentsProcedure:
@@ -352,6 +379,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceFinishToolCallHandler.ServeHTTP(w, r)
 		case AgentServiceProposePlanProcedure:
 			agentServiceProposePlanHandler.ServeHTTP(w, r)
+		case AgentServiceListProxyToolsProcedure:
+			agentServiceListProxyToolsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -403,4 +432,8 @@ func (UnimplementedAgentServiceHandler) FinishToolCall(context.Context, *connect
 
 func (UnimplementedAgentServiceHandler) ProposePlan(context.Context, *connect.Request[v1.ProposePlanRequest]) (*connect.Response[v1.ProposePlanResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AgentService.ProposePlan is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ListProxyTools(context.Context, *connect.Request[v1.ListProxyToolsRequest]) (*connect.Response[v1.ListProxyToolsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AgentService.ListProxyTools is not implemented"))
 }

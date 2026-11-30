@@ -55,6 +55,7 @@ func TestSetCredentialSlotRPC(t *testing.T) {
 	invalid(set(ssh, "agent_readonly", "password"), "resource type has no agent credential slot")
 	invalid(clearSlot(ssh, "agent_readonly"), "resource type has no agent credential slot")
 	invalid(set(pg, "agent_readonly", "private_key"), `credential kind "private_key" is not accepted by type "postgres"`)
+	invalid(set(ssh, "", "oauth_client_secret"), `credential kind "oauth_client_secret" is not accepted by type "ssh"`)
 	assert.Empty(t, creds.m, "a refused request stores nothing")
 
 	require.NoError(t, set(pg, "", "password"))

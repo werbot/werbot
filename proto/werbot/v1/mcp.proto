@@ -1,0 +1,95 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+// MCPToolService manages the tool pins of mcp resources: a tool seen for the
+// first time is approved, a changed one is blocked until an admin decides.
+// Owner and admin only; ApprovePin and BlockPin need a fresh MFA.
+service MCPToolService {
+  rpc ListPins(ListPinsRequest) returns (ListPinsResponse);
+  // Approves the version of the tool the admin saw: a stored hash other than
+  // hash is FailedPrecondition "tool changed since it was shown".
+  rpc ApprovePin(ApprovePinRequest) returns (ApprovePinResponse);
+  rpc BlockPin(BlockPinRequest) returns (BlockPinResponse);
+}
+
+// MCPUpstreamService connects the caller to the authorization server of an
+// mcp resource in oauth mode; any member, own tokens only.
+service MCPUpstreamService {
+  // Returns the URL that starts the authorization at the upstream server.
+  rpc Connect(ConnectRequest) returns (ConnectResponse);
+  // Deletes the caller's tokens of the resource.
+  rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
+  // Lists the oauth mcp resources the caller may use with the connection state.
+  rpc ListConnections(ListConnectionsRequest) returns (ListConnectionsResponse);
+}
+
+message MCPToolPin {
+  string tool = 1;
+  // "approved" | "blocked"
+  string status = 2;
+  string description = 3;
+  string input_schema_json = 4;
+  // hex SHA-256 of the pinned version
+  string hash = 5;
+  bool read_only_hint = 6;
+  google.protobuf.Timestamp first_seen_at = 7;
+  // unset: never changed
+  google.protobuf.Timestamp changed_at = 8;
+  // unset: no admin decided
+  string decided_by = 9;
+  google.protobuf.Timestamp decided_at = 10;
+}
+
+message ListPinsRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ListPinsResponse {
+  repeated MCPToolPin pins = 1;
+}
+
+message ApprovePinRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string tool = 2 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_.-]{1,128}$"];
+  // MCPToolPin.hash the admin saw
+  string hash = 3 [(buf.validate.field).string.pattern = "^[0-9a-f]{64}$"];
+}
+message ApprovePinResponse {
+  MCPToolPin pin = 1;
+}
+
+message BlockPinRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string tool = 2 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_.-]{1,128}$"];
+}
+message BlockPinResponse {
+  MCPToolPin pin = 1;
+}
+
+message MCPConnection {
+  string resource_id = 1;
+  string resource_name = 2;
+  bool connected = 3;
+  // when the access token expires; unset when not connected
+  google.protobuf.Timestamp expires_at = 4;
+  repeated string scopes = 5;
+}
+
+message ConnectRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ConnectResponse {
+  string authorize_url = 1;
+}
+
+message DisconnectRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message DisconnectResponse {}
+
+message ListConnectionsRequest {}
+message ListConnectionsResponse {
+  repeated MCPConnection connections = 1;
+}

@@ -3,6 +3,7 @@ package gateway.v1;
 
 import "buf/validate/validate.proto";
 import "gateway/v1/tunnel_agent.proto";
+import "gateway/v1/tunnel_mcp.proto";
 import "gateway/v1/tunnel_mfa.proto";
 import "gateway/v1/tunnel_stream.proto";
 import "google/protobuf/duration.proto";
@@ -35,6 +36,12 @@ service TunnelService {
   // GetProbeCredential returns the agent_readonly credential of a resource of
   // the caller's pool for its read-only check, with the check version.
   rpc GetProbeCredential(GetProbeCredentialRequest) returns (GetProbeCredentialResponse);
+  // ReportMCPTools pins the tools of an mcp resource of the caller's pool and
+  // returns their pins.
+  rpc ReportMCPTools(ReportMCPToolsRequest) returns (ReportMCPToolsResponse);
+  // RefreshCredential returns a new upstream credential of an open mcp
+  // session of the caller (oauth and assertion modes).
+  rpc RefreshCredential(RefreshCredentialRequest) returns (RefreshCredentialResponse);
 }
 
 message ConnectRequest {
@@ -156,6 +163,8 @@ message Snapshot {
   string mask_output = 9;
   // the organization's command class overrides, ascending pattern
   repeated ClassRule class_rules = 10;
+  // tool pins of the mcp resources of the caller's pool, by (resource_id, tool)
+  repeated MCPToolPin mcp_tool_pins = 14;
   // the organization's path rules by ascending id; only in a compiled snapshot
   repeated PathRule path_rules = 17;
   // the organization's user CA keys (authorized_keys); empty: no certificate is accepted
@@ -296,6 +305,17 @@ message GetProbeCredentialResponse {
   Credential credential = 1;
   // greatest(credential.updated_at, resource.updated_at) in microseconds
   int64 version = 2;
+}
+
+message RefreshCredentialRequest {
+  string session_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+// RefreshCredentialResponse: kind "bearer" or "assertion".
+message RefreshCredentialResponse {
+  Credential credential = 1;
+  // when the credential expires
+  google.protobuf.Timestamp expires_at = 2;
 }
 
 message EndSessionRequest {

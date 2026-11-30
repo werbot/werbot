@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	maxPassword   = 1024
-	maxPrivateKey = 16384
-	maxAPIKey     = 4096
+	maxPassword     = 1024
+	maxPrivateKey   = 16384
+	maxAPIKey       = 4096
+	maxClientSecret = 1024
 	// MaxClientCert bounds a PEM certificate and key in one value.
 	MaxClientCert = 16384
 )
@@ -74,6 +75,13 @@ var checks = map[connector.CredentialKind]func([]byte) error{
 	connector.CredentialAPIKey: func(v []byte) error {
 		if len(v) > maxAPIKey || slices.ContainsFunc(v, func(b byte) bool { return b < 0x21 || b > 0x7E }) {
 			return invalid("api key must be 1 to 4096 printable characters without spaces")
+		}
+		return nil
+	},
+	connector.CredentialHeaders: checkHeaders,
+	connector.CredentialOAuthClientSecret: func(v []byte) error {
+		if len(v) > maxClientSecret || slices.ContainsFunc(v, func(b byte) bool { return b < 0x20 || b > 0x7E }) {
+			return invalid("oauth client secret must be 1 to 1024 printable characters")
 		}
 		return nil
 	},

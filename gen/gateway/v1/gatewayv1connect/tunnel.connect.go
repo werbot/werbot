@@ -82,6 +82,12 @@ const (
 	// TunnelServiceGetProbeCredentialProcedure is the fully-qualified name of the TunnelService's
 	// GetProbeCredential RPC.
 	TunnelServiceGetProbeCredentialProcedure = "/gateway.v1.TunnelService/GetProbeCredential"
+	// TunnelServiceReportMCPToolsProcedure is the fully-qualified name of the TunnelService's
+	// ReportMCPTools RPC.
+	TunnelServiceReportMCPToolsProcedure = "/gateway.v1.TunnelService/ReportMCPTools"
+	// TunnelServiceRefreshCredentialProcedure is the fully-qualified name of the TunnelService's
+	// RefreshCredential RPC.
+	TunnelServiceRefreshCredentialProcedure = "/gateway.v1.TunnelService/RefreshCredential"
 )
 
 // TunnelServiceClient is a client for the gateway.v1.TunnelService service.
@@ -110,6 +116,12 @@ type TunnelServiceClient interface {
 	// GetProbeCredential returns the agent_readonly credential of a resource of
 	// the caller's pool for its read-only check, with the check version.
 	GetProbeCredential(context.Context, *connect.Request[v1.GetProbeCredentialRequest]) (*connect.Response[v1.GetProbeCredentialResponse], error)
+	// ReportMCPTools pins the tools of an mcp resource of the caller's pool and
+	// returns their pins.
+	ReportMCPTools(context.Context, *connect.Request[v1.ReportMCPToolsRequest]) (*connect.Response[v1.ReportMCPToolsResponse], error)
+	// RefreshCredential returns a new upstream credential of an open mcp
+	// session of the caller (oauth and assertion modes).
+	RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error)
 }
 
 // NewTunnelServiceClient constructs a client for the gateway.v1.TunnelService service. By default,
@@ -225,6 +237,18 @@ func NewTunnelServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(tunnelServiceMethods.ByName("GetProbeCredential")),
 			connect.WithClientOptions(opts...),
 		),
+		reportMCPTools: connect.NewClient[v1.ReportMCPToolsRequest, v1.ReportMCPToolsResponse](
+			httpClient,
+			baseURL+TunnelServiceReportMCPToolsProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("ReportMCPTools")),
+			connect.WithClientOptions(opts...),
+		),
+		refreshCredential: connect.NewClient[v1.RefreshCredentialRequest, v1.RefreshCredentialResponse](
+			httpClient,
+			baseURL+TunnelServiceRefreshCredentialProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("RefreshCredential")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -247,6 +271,8 @@ type tunnelServiceClient struct {
 	getMFAChallenge      *connect.Client[v1.GetMFAChallengeRequest, v1.GetMFAChallengeResponse]
 	getWriteCredential   *connect.Client[v1.GetWriteCredentialRequest, v1.GetWriteCredentialResponse]
 	getProbeCredential   *connect.Client[v1.GetProbeCredentialRequest, v1.GetProbeCredentialResponse]
+	reportMCPTools       *connect.Client[v1.ReportMCPToolsRequest, v1.ReportMCPToolsResponse]
+	refreshCredential    *connect.Client[v1.RefreshCredentialRequest, v1.RefreshCredentialResponse]
 }
 
 // Connect calls gateway.v1.TunnelService.Connect.
@@ -334,6 +360,16 @@ func (c *tunnelServiceClient) GetProbeCredential(ctx context.Context, req *conne
 	return c.getProbeCredential.CallUnary(ctx, req)
 }
 
+// ReportMCPTools calls gateway.v1.TunnelService.ReportMCPTools.
+func (c *tunnelServiceClient) ReportMCPTools(ctx context.Context, req *connect.Request[v1.ReportMCPToolsRequest]) (*connect.Response[v1.ReportMCPToolsResponse], error) {
+	return c.reportMCPTools.CallUnary(ctx, req)
+}
+
+// RefreshCredential calls gateway.v1.TunnelService.RefreshCredential.
+func (c *tunnelServiceClient) RefreshCredential(ctx context.Context, req *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error) {
+	return c.refreshCredential.CallUnary(ctx, req)
+}
+
 // TunnelServiceHandler is an implementation of the gateway.v1.TunnelService service.
 type TunnelServiceHandler interface {
 	// Connect carries heartbeats up and policy snapshots down.
@@ -360,6 +396,12 @@ type TunnelServiceHandler interface {
 	// GetProbeCredential returns the agent_readonly credential of a resource of
 	// the caller's pool for its read-only check, with the check version.
 	GetProbeCredential(context.Context, *connect.Request[v1.GetProbeCredentialRequest]) (*connect.Response[v1.GetProbeCredentialResponse], error)
+	// ReportMCPTools pins the tools of an mcp resource of the caller's pool and
+	// returns their pins.
+	ReportMCPTools(context.Context, *connect.Request[v1.ReportMCPToolsRequest]) (*connect.Response[v1.ReportMCPToolsResponse], error)
+	// RefreshCredential returns a new upstream credential of an open mcp
+	// session of the caller (oauth and assertion modes).
+	RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error)
 }
 
 // NewTunnelServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -471,6 +513,18 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(tunnelServiceMethods.ByName("GetProbeCredential")),
 		connect.WithHandlerOptions(opts...),
 	)
+	tunnelServiceReportMCPToolsHandler := connect.NewUnaryHandler(
+		TunnelServiceReportMCPToolsProcedure,
+		svc.ReportMCPTools,
+		connect.WithSchema(tunnelServiceMethods.ByName("ReportMCPTools")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceRefreshCredentialHandler := connect.NewUnaryHandler(
+		TunnelServiceRefreshCredentialProcedure,
+		svc.RefreshCredential,
+		connect.WithSchema(tunnelServiceMethods.ByName("RefreshCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gateway.v1.TunnelService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TunnelServiceConnectProcedure:
@@ -507,6 +561,10 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 			tunnelServiceGetWriteCredentialHandler.ServeHTTP(w, r)
 		case TunnelServiceGetProbeCredentialProcedure:
 			tunnelServiceGetProbeCredentialHandler.ServeHTTP(w, r)
+		case TunnelServiceReportMCPToolsProcedure:
+			tunnelServiceReportMCPToolsHandler.ServeHTTP(w, r)
+		case TunnelServiceRefreshCredentialProcedure:
+			tunnelServiceRefreshCredentialHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -582,4 +640,12 @@ func (UnimplementedTunnelServiceHandler) GetWriteCredential(context.Context, *co
 
 func (UnimplementedTunnelServiceHandler) GetProbeCredential(context.Context, *connect.Request[v1.GetProbeCredentialRequest]) (*connect.Response[v1.GetProbeCredentialResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.GetProbeCredential is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) ReportMCPTools(context.Context, *connect.Request[v1.ReportMCPToolsRequest]) (*connect.Response[v1.ReportMCPToolsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.ReportMCPTools is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.RefreshCredential is not implemented"))
 }

@@ -27,6 +27,9 @@ service AgentService {
   rpc FinishToolCall(FinishToolCallRequest) returns (FinishToolCallResponse);
   // Agent run tokens only: one approval for a list of steps.
   rpc ProposePlan(ProposePlanRequest) returns (ProposePlanResponse);
+  // Agent run tokens only: the tools of mcp resources the agent may call or
+  // ask approval for, as the proxy tools of the Werbot MCP server.
+  rpc ListProxyTools(ListProxyToolsRequest) returns (ListProxyToolsResponse);
 }
 
 // AgentLimits bound each run of an agent; 0 or unset means the default.
@@ -244,4 +247,23 @@ message ProposePlanResponse {
   string approval_id = 1;
   repeated PlanStep steps = 2;
   string url = 3;
+}
+
+message ListProxyToolsRequest {}
+// ListProxyToolsResponse lists the approved tools by resource, then name.
+message ListProxyToolsResponse {
+  repeated ProxyTool tools = 1;
+}
+
+// ProxyTool is an approved tool pin of an mcp resource.
+message ProxyTool {
+  // resource name
+  string resource = 1;
+  // tool name at the upstream server
+  string name = 2;
+  string description = 3;
+  string input_schema_json = 4;
+  repeated string classes = 5;
+  // the call needs an approval: not allowed, with the approval obligation
+  bool requires_approval = 6;
 }

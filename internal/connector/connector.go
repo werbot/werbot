@@ -34,6 +34,10 @@ const (
 	CredentialPrivateKey CredentialKind = "private_key"
 	CredentialClientCert CredentialKind = "client_cert" // PEM certificate and key in one value
 	CredentialAPIKey     CredentialKind = "api_key"     // printable ASCII token, sent as an Authorization header
+	// CredentialHeaders is a JSON object of HTTP header names and values sent upstream (mcp).
+	CredentialHeaders CredentialKind = "headers"
+	// CredentialOAuthClientSecret is the secret of a registered OAuth client; it never leaves the server (mcp).
+	CredentialOAuthClientSecret CredentialKind = "oauth_client_secret" //nolint:gosec // a kind name, not a secret
 )
 
 // Recording formats of a type: asciicast for terminals, querylog (NDJSON, one
@@ -204,6 +208,15 @@ func (t Type) ShellAction() (string, bool) {
 // ("<name>.query"); "" and false when t has none.
 func (t Type) QueryAction() (string, bool) {
 	if a := t.Name + ".query"; slices.Contains(t.Actions, a) {
+		return a, true
+	}
+	return "", false
+}
+
+// CallAction returns the action of t that calls one tool ("<name>.call");
+// "" and false when t has none.
+func (t Type) CallAction() (string, bool) {
+	if a := t.Name + ".call"; slices.Contains(t.Actions, a) {
 		return a, true
 	}
 	return "", false

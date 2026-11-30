@@ -2,6 +2,7 @@ package app
 
 import (
 	_ "github.com/werbot/werbot/internal/connector/elasticsearch" // registers the elasticsearch resource type
+	_ "github.com/werbot/werbot/internal/connector/mcp"           // registers the mcp resource type
 	_ "github.com/werbot/werbot/internal/connector/mongodb"       // registers the mongodb resource type
 	_ "github.com/werbot/werbot/internal/connector/mysql"         // registers the mysql resource type
 	_ "github.com/werbot/werbot/internal/connector/postgres"      // registers the postgres resource type

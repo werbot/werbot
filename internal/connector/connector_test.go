@@ -119,6 +119,17 @@ func TestQueryAction(t *testing.T) {
 	assert.Equal(t, "x.query", a)
 }
 
+func TestCallAction(t *testing.T) {
+	ty := valid("x")
+	a, ok := ty.CallAction()
+	assert.False(t, ok, "no call action")
+	assert.Empty(t, a)
+	ty.Actions = []string{"x.connect", "x.call"}
+	a, ok = ty.CallAction()
+	assert.True(t, ok)
+	assert.Equal(t, "x.call", a)
+}
+
 func TestRegisterRequiresShellForTerminal(t *testing.T) {
 	t.Cleanup(func() { registry = nil })
 	x := valid("x")
