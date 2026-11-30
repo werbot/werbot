@@ -69,6 +69,10 @@ type Store interface {
 	RevokeUserCLISessions(ctx context.Context, arg dbq.RevokeUserCLISessionsParams) error
 	GetUserCA(ctx context.Context, orgID uuid.UUID) (dbq.GetUserCARow, error)
 	InsertUserCA(ctx context.Context, arg dbq.InsertUserCAParams) error
+	GetOrgCA(ctx context.Context, arg dbq.GetOrgCAParams) (dbq.GetOrgCARow, error)
+	InsertOrgCA(ctx context.Context, arg dbq.InsertOrgCAParams) error
+	GetHostCAKeys(ctx context.Context, orgID uuid.UUID) (dbq.GetHostCAKeysRow, error)
+	TargetCertSession(ctx context.Context, arg dbq.TargetCertSessionParams) (dbq.TargetCertSessionRow, error)
 	LookupCertUser(ctx context.Context, arg dbq.LookupCertUserParams) (dbq.LookupCertUserRow, error)
 	DeleteOldMFAChallenges(ctx context.Context, olderSecs float64) (int64, error)
 	DeleteOldMFAVerifications(ctx context.Context, olderSecs float64) (int64, error)

@@ -262,6 +262,26 @@ type GeoipDb struct {
 	UpdatedAt time.Time
 }
 
+type HostJoinToken struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	Name      string
+	TokenHash []byte
+	Labels    []byte
+	Uses      int32
+	MaxUses   *int32
+	ExpiresAt *time.Time
+	RevokedAt *time.Time
+	CreatedBy *uuid.UUID
+	CreatedAt time.Time
+}
+
+type HostRenewNonce struct {
+	HostID    uuid.UUID
+	Nonce     []byte
+	ExpiresAt time.Time
+}
+
 type IdpOidc struct {
 	ID                     uuid.UUID
 	OrgID                  uuid.UUID
@@ -437,6 +457,21 @@ type OneTimeToken struct {
 	ExpiresAt time.Time
 	UsedAt    *time.Time
 	CreatedAt time.Time
+}
+
+type OrgCa struct {
+	OrgID             uuid.UUID
+	Purpose           string
+	Generation        int32
+	Ciphertext        []byte
+	KeyID             string
+	PublicKey         string
+	NextCiphertext    []byte
+	NextKeyID         *string
+	NextPublicKey     *string
+	RotationState     string
+	RotationStartedAt *time.Time
+	CreatedAt         time.Time
 }
 
 type OrgSetting struct {
@@ -627,6 +662,24 @@ type SigningKey struct {
 	Ciphertext []byte
 	KeyID      string
 	PublicKey  []byte
+}
+
+type SshHost struct {
+	ID                 uuid.UUID
+	OrgID              uuid.UUID
+	Hostname           string
+	Principals         []string
+	HostKey            string
+	HostKeyFingerprint string
+	CertSerial         int64
+	CertExpiresAt      time.Time
+	CaGeneration       int32
+	LastRenewedAt      time.Time
+	ResourceID         *uuid.UUID
+	JoinTokenID        *uuid.UUID
+	RevokedAt          *time.Time
+	EnrolledAt         time.Time
+	ExpiryNoticeFor    *time.Time
 }
 
 type StreamTicket struct {

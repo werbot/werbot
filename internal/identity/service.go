@@ -25,7 +25,7 @@ type Service struct {
 	pool        *pgxpool.Pool
 	emails      EmailQueue
 	cfg         Config
-	cas         sync.Map // org id → ssh.Signer: a user CA never changes
+	cas         sync.Map // ssh.Signer by user CA org id (uuid.UUID; never changes) or org_ca public_key (string)
 	certsIssued *metrics.Counter
 	wa          *webauthn.WebAuthn // nil: passkeys are off (no domain name in WebURL)
 }

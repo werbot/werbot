@@ -2,8 +2,6 @@ package identity
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -43,14 +41,7 @@ func (s *Service) UserCA(ctx context.Context, orgID uuid.UUID) (ssh.Signer, erro
 	if err != nil {
 		return nil, fmt.Errorf("user CA: %w", err)
 	}
-	seed, err := s.cfg.Box.Open(row.Ciphertext, row.KeyID)
-	if err != nil {
-		return nil, fmt.Errorf("user CA: %w", err)
-	}
-	if len(seed) != ed25519.SeedSize {
-		return nil, errors.New("user CA: stored key is not an ed25519 seed")
-	}
-	ca, err := ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(seed))
+	ca, err := s.openCAKey(row.Ciphertext, row.KeyID)
 	if err != nil {
 		return nil, fmt.Errorf("user CA: %w", err)
 	}
@@ -59,19 +50,11 @@ func (s *Service) UserCA(ctx context.Context, orgID uuid.UUID) (ssh.Signer, erro
 }
 
 func (s *Service) createUserCA(ctx context.Context, st Store, orgID uuid.UUID) error {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	ct, keyID, pub, err := s.sealNewCAKey()
 	if err != nil {
 		return err
 	}
-	sshPub, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		return err
-	}
-	ct, keyID, err := s.cfg.Box.Seal(priv.Seed())
-	if err != nil {
-		return err
-	}
-	return st.InsertUserCA(ctx, dbq.InsertUserCAParams{OrgID: orgID, Ciphertext: ct, KeyID: keyID, PublicKey: authorizedKey(sshPub)})
+	return st.InsertUserCA(ctx, dbq.InsertUserCAParams{OrgID: orgID, Ciphertext: ct, KeyID: keyID, PublicKey: pub})
 }
 
 // authorizedKey is k in authorized_keys format without the trailing newline.
