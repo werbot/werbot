@@ -8,6 +8,16 @@ In `v0.x` an upgrade needs a full stop: every server replica and every gateway i
 
 ## Release notes
 
+### SSH CA for targets
+
+This release adds certificates between the gateway and SSH targets: the `ssh_ca` credential, `host_cert_required` and `werbot host enroll` ([ssh-ca.md](ssh-ca.md)). Check these changes before you upgrade:
+
+- **TOFU resources no longer negotiate host certificates.** A resource without `host_cert_required` now asks only for plain host keys. If its pinned key is a certificate type (`*-cert-v01@openssh.com` under Resources, Host key), the next connection fails with `SSH host key mismatch for <resource>`. Clear the host key of such a resource once (Resources, Host key, Clear); the next connection pins the plain key. There is no data migration.
+- **No DSA host keys.** `golang.org/x/crypto` v0.59.0 dropped `ssh-dss` from the default host key algorithms, so a target that offers only a DSA host key no longer connects. Give it an ed25519 or ECDSA host key.
+- **Migrations.** `00380` to `00382` add the organization target and host CAs, host join tokens, enrolled hosts and renewal nonces, and the `ssh_ca` credential kind. They run at server start as usual; the CAs are created on first use.
+- **Gateways.** Upgrade standalone gateways first: older ones cannot serve `ssh_ca` resources, and the server refuses sessions on `host_cert_required` resources through them with `gateway does not support host certificates; upgrade it`.
+- **Dependency.** `golang.org/x/crypto` v0.59.0 (and `golang.org/x/term` v0.48.0). No new environment variable.
+
 ### PostgreSQL connector
 
 This release adds the `postgres` resource type ([databases.md](databases.md)). Check these changes before you upgrade:

@@ -13,7 +13,7 @@ export default defineConfig({
         { label: 'Start', items: [{ slug: 'install' }, { slug: 'configuration' }, { slug: 'upgrading' }] },
         {
           label: 'Access',
-          items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'mfa' }, { slug: 'sso' }, { slug: 'cli' }],
+          items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'ssh-ca' }, { slug: 'mfa' }, { slug: 'sso' }, { slug: 'cli' }],
         },
         { label: 'Agents', items: [{ slug: 'agents' }, { slug: 'mcp-remote' }, { slug: 'mcp-proxy' }] },
         {

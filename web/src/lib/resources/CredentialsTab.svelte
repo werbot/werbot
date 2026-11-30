@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import AgentCredential from './AgentCredential.svelte';
 	import { hasQuery } from './agentCredential.js';
+	import TargetCaHint from '#lib/hosts/TargetCaHint.svelte';
 
 	let { resource = $bindable(), type }: { resource: Resource; type?: ResourceType } = $props();
 
@@ -18,7 +19,8 @@
 		client_cert: m.cred_kind_client_cert,
 		api_key: m.cred_kind_api_key,
 		headers: m.cred_kind_headers,
-		oauth_client_secret: m.cred_kind_oauth_client_secret
+		oauth_client_secret: m.cred_kind_oauth_client_secret,
+		ssh_ca: m.cred_kind_ssh_ca
 	};
 	const setLabels: Record<string, () => string> = {
 		password: m.cred_set_password,
@@ -26,7 +28,8 @@
 		client_cert: m.cred_set_client_cert,
 		api_key: m.cred_set_api_key,
 		headers: m.cred_set_headers,
-		oauth_client_secret: m.cred_set_oauth_client_secret
+		oauth_client_secret: m.cred_set_oauth_client_secret,
+		ssh_ca: m.cred_set_ssh_ca
 	};
 	const label = (kind: string) => (labels[kind] ?? (() => kind))();
 
@@ -78,7 +81,9 @@
 
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
-		return run(() => resources.setCredential({ resourceId: resource.id, kind, value: new TextEncoder().encode(value) }));
+		// ssh_ca stores no value: the request carries an empty one
+		const bytes = kind === 'ssh_ca' ? new Uint8Array() : new TextEncoder().encode(value);
+		return run(() => resources.setCredential({ resourceId: resource.id, kind, value: bytes }));
 	};
 </script>
 
@@ -98,6 +103,8 @@
 	{#if kind === 'private_key' || kind === 'client_cert'}
 		<KeyFileDrop hint={kind === 'client_cert' ? m.cred_client_cert_hint() : m.cred_drop_hint()} {fileName} error={fileError} onfile={readKeyFile} onclear={clearFile} />
 		<Textarea label={label(kind)} bind:value rows={8} autocomplete="off" spellcheck="false" required />
+	{:else if kind === 'ssh_ca'}
+		<TargetCaHint />
 	{:else if kind === 'headers'}
 		<!-- a JSON object of header names and values; the server checks names and refuses reserved ones -->
 		<Textarea label={label(kind)} bind:value rows={4} autocomplete="off" spellcheck="false" placeholder={'{"X-Api-Key": "…"}'} required />

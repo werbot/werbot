@@ -94,8 +94,8 @@ test('pool with two instances, join token and revocation', async ({ page, baseUR
 	await openNew(page);
 	await expect(poolSelect).toBeVisible();
 	await page.getByLabel(en.resources_name).fill('e2e-pool-res');
-	await page.getByLabel(en.resources_ssh_host).fill('10.0.0.5');
-	await page.getByLabel(en.resources_ssh_login).fill('root');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.5');
+	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
 	await pickPool('e2e-pool');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);

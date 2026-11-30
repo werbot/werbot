@@ -34,7 +34,7 @@ test('preset becomes a type, its resource shows the launch hint, a used preset s
 	await openNew(page, 'PostgreSQL over TCP', en.resources_category_databases);
 	await expect(page.getByLabel(en.resources_ports, { exact: true })).toHaveValue('5432');
 	await page.getByLabel(en.resources_name).fill('pg');
-	await page.getByLabel(en.resources_ssh_host).fill('db.internal');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('db.internal');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
 	await expect(page.getByText('Preset: PostgreSQL over TCP')).toBeVisible();

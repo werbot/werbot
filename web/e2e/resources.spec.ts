@@ -12,14 +12,15 @@ const secret = 'e2e-secret-value';
 test.afterEach(async ({ page }) => {
 	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-ssh-r');
 	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-sched');
+	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-ssh-ca');
 });
 
 test('resource, credential, rule, binding and access check', async ({ page }) => {
 	await loginAsOwner(page);
 	await openNew(page);
 	await page.getByLabel(en.resources_name).fill('e2e-ssh');
-	await page.getByLabel(en.resources_ssh_host).fill('10.0.0.5');
-	await page.getByLabel(en.resources_ssh_login).fill('root');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.5');
+	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
 
@@ -64,8 +65,8 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await loginAsOwner(page);
 	await openNew(page);
 	await page.getByLabel(en.resources_name).fill('e2e-sched');
-	await page.getByLabel(en.resources_ssh_host).fill('10.0.0.8');
-	await page.getByLabel(en.resources_ssh_login).fill('root');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.8');
+	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
 	const resourceId = page.url().split('/').pop();
@@ -133,8 +134,8 @@ test('open resource by keyboard', async ({ page }) => {
 	await loginAsOwner(page);
 	await openNew(page);
 	await page.getByLabel(en.resources_name).fill('e2e-kbd');
-	await page.getByLabel(en.resources_ssh_host).fill('10.0.0.7');
-	await page.getByLabel(en.resources_ssh_login).fill('root');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.7');
+	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
 	const id = page.url().split('/').pop();
@@ -148,8 +149,8 @@ test('ssh remote forwarding toggle is saved', async ({ page }) => {
 	await loginAsOwner(page);
 	await openNew(page);
 	await page.getByLabel(en.resources_name).fill('e2e-ssh-r');
-	await page.getByLabel(en.resources_ssh_host).fill('10.0.0.8');
-	await page.getByLabel(en.resources_ssh_login).fill('root');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.8');
+	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
 	const toggle = page.getByRole('switch', { name: en.resources_ssh_remote_forwarding });
 	await expect(toggle).not.toBeChecked();
 	await toggle.locator('xpath=ancestor::label').click();
@@ -163,11 +164,39 @@ test('ssh remote forwarding toggle is saved', async ({ page }) => {
 	await expect(page).toHaveURL(/\/resources$/);
 });
 
+test('ssh resource with a host certificate, an agent login and the ssh_ca credential', async ({ page }) => {
+	await loginAsOwner(page);
+	await openNew(page);
+	await page.getByLabel(en.resources_name).fill('e2e-ssh-ca');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.9');
+	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
+	await page.getByLabel(en.resources_ssh_agent_login).fill('agent');
+	const toggle = page.getByRole('switch', { name: en.resources_ssh_host_cert_required });
+	await toggle.locator('xpath=ancestor::label').click();
+	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
+	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
+	await page.reload();
+	await expect(toggle).toBeChecked();
+	await expect(page.getByLabel(en.resources_ssh_agent_login)).toHaveValue('agent');
+
+	await page.getByRole('tab', { name: en.resources_tab_credentials }).click();
+	await choose(page.getByLabel(en.cred_kind, { exact: true }), en.cred_kind_ssh_ca);
+	await expect(page.locator('form input[type=password], form textarea')).toHaveCount(0); // no value field
+	await expect(page.getByText(en.resources_ssh_ca_hint)).toBeVisible();
+	await expect(page.locator('code').filter({ hasText: /^ssh-ed25519 / })).toBeVisible(); // the target CA key
+	await page.getByRole('button', { name: en.cred_save }).click();
+	await expect(page.getByText(en.cred_set_ssh_ca)).toBeVisible();
+	await shot(page, 'sdd/stage23-ssh-ca/screens/resource-ssh-ca.png');
+	// through the full API path ssh_ca refuses any value
+	const id = page.url().split('/').pop();
+	await expect(rpc(page, 'werbot.v1.ResourceService/SetCredential', { resourceId: id, kind: 'ssh_ca', value: btoa('x') })).rejects.toThrow(/ssh_ca takes no value/);
+});
+
 test('tcp resource with ports, port binding, hints and health', async ({ page }) => {
 	await loginAsOwner(page);
 	await openNew(page, 'tcp');
 	await page.getByLabel(en.resources_name).fill('e2e-tcp');
-	await page.getByLabel(en.resources_ssh_host).fill('10.0.0.6');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.6');
 	await page.getByLabel(en.resources_ports, { exact: true }).fill('0');
 	await expect(page.getByText(en.resources_ports_invalid)).toBeVisible();
 	await expect(page.getByRole('button', { name: en.resources_save, exact: true })).toBeDisabled();
@@ -194,8 +223,8 @@ test.describe('pool list load on the resource form', () => {
 
 	async function fillValid(page: Page) {
 		await page.getByLabel(en.resources_name).fill('e2e-pool-load');
-		await page.getByLabel(en.resources_ssh_host).fill('10.0.0.5');
-		await page.getByLabel(en.resources_ssh_login).fill('root');
+		await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.5');
+		await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
 	}
 
 	test.beforeEach(async ({ page }) => {
@@ -237,7 +266,7 @@ test('mysql resource shows the connect hints', async ({ page }) => {
 	await loginAsOwner(page);
 	await openNew(page, 'mysql', en.resources_category_databases);
 	await page.getByLabel(en.resources_name).fill('e2e-mysql');
-	await page.getByLabel(en.resources_ssh_host).fill('db.invalid');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('db.invalid');
 	await page.getByLabel(en.resources_postgres_username, { exact: true }).fill('svc');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);

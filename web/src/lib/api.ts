@@ -24,6 +24,8 @@ import { LockService } from '#lib/gen/werbot/v1/lock_pb.js';
 import { IdentityProviderService } from '#lib/gen/werbot/v1/identity_provider_pb.js';
 import { MFAChallengeService, MFAService } from '#lib/gen/werbot/v1/mfa_pb.js';
 import { MCPToolService, MCPUpstreamService } from '#lib/gen/werbot/v1/mcp_pb.js';
+import { HostService } from '#lib/gen/werbot/v1/host_pb.js';
+import { CAService } from '#lib/gen/werbot/v1/ca_pb.js';
 import { stepUpInterceptor } from '#lib/stepup.svelte.js';
 
 // Same origin in all-in-one mode and behind `werbot web`.
@@ -58,3 +60,5 @@ export const mfaChallenges: Client<typeof MFAChallengeService> = createClient(MF
 export const identityProviders: Client<typeof IdentityProviderService> = createClient(IdentityProviderService, transport);
 export const mcpTools: Client<typeof MCPToolService> = createClient(MCPToolService, transport);
 export const mcpUpstream: Client<typeof MCPUpstreamService> = createClient(MCPUpstreamService, transport);
+export const hosts: Client<typeof HostService> = createClient(HostService, transport);
+export const cas: Client<typeof CAService> = createClient(CAService, transport);

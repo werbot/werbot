@@ -34,7 +34,8 @@ export function navSections(manager: boolean): NavSection[] {
 			? [
 					{ href: '/resources', label: m.nav_resources, icon: 'desktop' as const, group: infra },
 					{ href: '/resources/presets', label: m.nav_presets, icon: 'storage' as const, group: infra },
-					{ href: '/gateways', label: m.nav_gateways, icon: 'hub' as const, group: infra }
+					{ href: '/gateways', label: m.nav_gateways, icon: 'hub' as const, group: infra },
+					{ href: '/hosts', label: m.nav_hosts, icon: 'security' as const, group: infra }
 				]
 			: []),
 		{ href: '/sessions', label: m.nav_sessions, icon: 'history', group: activity },
@@ -61,6 +62,7 @@ export function navSections(manager: boolean): NavSection[] {
 						{ href: '/members', label: m.nav_members, icon: 'people', group: m.nav_group_people },
 						{ href: '/teams', label: m.nav_teams, icon: 'workspace', group: m.nav_group_people },
 						{ href: '/settings/sso', label: m.nav_sso, icon: 'key', group: m.nav_group_security },
+						{ href: '/settings/ca', label: m.ca_title, icon: 'locker', group: m.nav_group_security },
 						{ href: '/audit', label: m.nav_audit, icon: 'report_detailed', group: m.nav_group_security },
 						{ href: '/settings', label: m.nav_settings, icon: 'gear', group: m.nav_group_general }
 					])

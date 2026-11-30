@@ -34,6 +34,12 @@ test('ssh value carries remote forwarding', () => {
 	expect(c!.portForwarding).toBe(false);
 });
 
+test('ssh value carries the host certificate requirement and the agent login', () => {
+	const c = anyUnpack(sshConfigValue({ host: 'h', port: 22, login: 'root', portForwarding: false, remoteForwarding: false, hostCertRequired: true, agentLogin: 'agent' }).config!, SshConfigSchema);
+	expect(c!.hostCertRequired).toBe(true);
+	expect(c!.agentLogin).toBe('agent');
+});
+
 test('telnet value is packed with its type url', () => {
 	expect(telnetConfigValue({ host: 'h', port: 23, login: '' }).config?.typeUrl).toBe(
 		'type.googleapis.com/werbot.connector.telnet.v1.Config'

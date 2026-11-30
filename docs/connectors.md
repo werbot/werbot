@@ -21,7 +21,7 @@ type Connector interface {
 }
 ```
 
-`Session` carries the fields of its kind: `Terminal`, `Exec`, `Stream` or `Datagram` (a `Datagrams` with `Recv`, `Send` and `Close`), plus `Target`, `PinKey`, `Recording`, `Resource`, `Secret` and `Dial`. `Dial` connects to the target; on the embedded gateway it refuses local addresses. A connector that reaches its target through `Dial` (`telnet`, `tcp`, `udp`) also implements `TargetDialer` (`DialsTarget()`), so the pipeline checks the host before it starts the session.
+`Session` carries the fields of its kind: `Terminal`, `Exec`, `Stream` or `Datagram` (a `Datagrams` with `Recv`, `Send` and `Close`), plus `Target`, `PinKey`, `SignCert`, `CheckHostCert`, `Recording`, `Resource`, `Secret` and `Dial`. `Dial` connects to the target; on the embedded gateway it refuses local addresses. A connector that reaches its target through `Dial` (`telnet`, `tcp`, `udp`) also implements `TargetDialer` (`DialsTarget()`), so the pipeline checks the host before it starts the session.
 
 ## What the pipeline does
 
@@ -42,7 +42,7 @@ type Connector interface {
 - Start nothing before the first `Serve` (0 goroutines, 0 listeners).
 - Return from `Serve` when `ctx` is canceled.
 - Write output and input to `Recording.Output` and `Recording.Input`.
-- Verify the target host key through `PinKey` (TOFU through the server).
+- Verify the target host key through `PinKey` (TOFU through the server), or through `CheckHostCert` where the resource requires a host certificate.
 - Take copy buffers from the shared `sync.Pool`.
 
 ## Adding a connector
@@ -73,7 +73,7 @@ type Connector interface {
 
 | Type | Level | Kinds | Recorded | Notes |
 | --- | --- | --- | --- | --- |
-| `ssh` | L2 | `terminal`, `exec`, `stream` | `terminal`, `exec` | `port_forwarding` is off by default; `stream` is `ssh -L`. `remote_forwarding` is off by default; with it, `ssh -R` is a `stream` (see below). |
+| `ssh` | L2 | `terminal`, `exec`, `stream` | `terminal`, `exec` | `port_forwarding` is off by default; `stream` is `ssh -L`. `remote_forwarding` is off by default; with it, `ssh -R` is a `stream` (see below). Credentials `password`, `private_key` or `ssh_ca` ([SSH certificates](#ssh-certificates)). |
 | `telnet` | L2 | `terminal`, `stream` | `terminal`, `stream` | Auto-login and recording. The gateway to target leg is plain text: run the gateway next to the equipment. |
 | `tcp` | L1 | `stream` | none | Several ports, RBAC per port; only bytes are counted. |
 | `postgres` | L3 | `stream` | query log (`querylog`) | Direct PostgreSQL client connection through `werbot connect`; the gateway holds the credential and logs every operation. See [databases.md](databases.md). |
@@ -96,6 +96,16 @@ A resource of type `ssh` with `remote_forwarding` on accepts remote forwards on 
 - End: `cancel-tcpip-forward` or closing the connection ends the session as `closed`. When the gateway ends it (`access_revoked`, `terminated`, `idle_timeout`, `max_duration`, a target failure), it closes the whole SSH connection, its other channels included, so the client learns that the forward is gone.
 - Idle timeout: a forward without traffic idles out like any `stream`. Raise the resource `idle_timeout` (up to 24 h) for long-lived forwards.
 - Run `ssh -R` as a separate `ssh` with `-N -o ExitOnForwardFailure=yes`: a refused forward then fails the command, and a gateway-ended forward does not take other sessions with it.
+
+## SSH certificates
+
+The `ssh` type has two fields and one credential kind for certificates ([ssh-ca.md](ssh-ca.md)):
+
+- `host_cert_required` (`ssh.Config` field 6): the target must present a host certificate of the organization's host CA whose principals include the resource host; a bare host key is refused with `SSH host key mismatch for <resource>`, and nothing is pinned.
+- `agent_login` (field 7): the target login of AI agent sessions when the credential is `ssh_ca`; empty means `login`. It is checked like `login`.
+- `ssh_ca` credential: stores no value. For each session the connector makes an ed25519 key pair, has the server sign the public key through `Session.SignCert` (a 5-minute certificate for the one login) and signs in with it; the private key stays in the gateway's memory.
+
+Resources without `host_cert_required` use trust on first use and offer no certificate host key algorithms, so a target that also has a host certificate keeps presenting the plain key pinned before.
 
 ## Presets
 

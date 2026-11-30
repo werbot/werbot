@@ -6,11 +6,11 @@ import { openNew } from './support/resources';
 import { removeNamed } from './support/rpc';
 
 const nosql = [
-	{ type: 'redis', name: 'e2e-redis', fill: (p: Page) => p.getByLabel(en.resources_ssh_host).fill('cache.invalid'), hint: 'redis-cli -p 6379' },
+	{ type: 'redis', name: 'e2e-redis', fill: (p: Page) => p.getByLabel(en.resources_ssh_host, { exact: true }).fill('cache.invalid'), hint: 'redis-cli -p 6379' },
 	{
 		type: 'mongodb',
 		name: 'e2e-mongodb',
-		fill: (p: Page) => p.getByLabel(en.resources_ssh_host).fill('docs.invalid'),
+		fill: (p: Page) => p.getByLabel(en.resources_ssh_host, { exact: true }).fill('docs.invalid'),
 		hint: 'mongosh "mongodb://127.0.0.1:27017/?directConnection=true"'
 	},
 	{
@@ -59,7 +59,7 @@ test('redis form refuses an empty host and a verify-ca without a CA', async ({ p
 	await page.getByLabel(en.resources_name).fill('e2e-redis');
 	const save = page.getByRole('button', { name: en.resources_save, exact: true });
 	await expect(save).toBeDisabled();
-	await page.getByLabel(en.resources_ssh_host).fill('cache.invalid');
+	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('cache.invalid');
 	await expect(save).toBeEnabled();
 	await choose(page.getByLabel(en.resources_postgres_sslmode, { exact: true }), en.resources_postgres_ssl_verify_ca);
 	await expect(save).toBeDisabled();

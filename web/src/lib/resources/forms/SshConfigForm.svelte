@@ -15,8 +15,10 @@
 	let login = $state(current?.login ?? '');
 	let portForwarding = $state(current?.portForwarding ?? false);
 	let remoteForwarding = $state(current?.remoteForwarding ?? false);
+	let hostCertRequired = $state(current?.hostCertRequired ?? false);
+	let agentLogin = $state(current?.agentLogin ?? '');
 
-	$effect(() => onchange(sshConfigValue({ host, port: Number(port) || 0, login, portForwarding, remoteForwarding })));
+	$effect(() => onchange(sshConfigValue({ host, port: Number(port) || 0, login, portForwarding, remoteForwarding, hostCertRequired, agentLogin })));
 </script>
 
 <FieldRow>
@@ -28,6 +30,12 @@
 	<div class="toggles">
 		<Toggle bind:checked={portForwarding}>{m.resources_ssh_port_forwarding()}</Toggle>
 		<Toggle bind:checked={remoteForwarding}>{m.resources_ssh_remote_forwarding()}</Toggle>
+	</div>
+</FieldRow>
+<FieldRow even>
+	<FilledField label={m.resources_ssh_agent_login()} bind:value={agentLogin} />
+	<div class="toggles">
+		<Toggle bind:checked={hostCertRequired}>{m.resources_ssh_host_cert_required()}</Toggle>
 	</div>
 </FieldRow>
 
