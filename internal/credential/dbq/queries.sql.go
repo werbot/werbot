@@ -30,6 +30,24 @@ func (q *Queries) DeleteCredential(ctx context.Context, arg DeleteCredentialPara
 	return result.RowsAffected(), nil
 }
 
+const deleteUpstreamToken = `-- name: DeleteUpstreamToken :execrows
+DELETE FROM mcp_upstream_token WHERE org_id = $1 AND user_id = $2 AND resource_id = $3
+`
+
+type DeleteUpstreamTokenParams struct {
+	OrgID      uuid.UUID
+	UserID     uuid.UUID
+	ResourceID uuid.UUID
+}
+
+func (q *Queries) DeleteUpstreamToken(ctx context.Context, arg DeleteUpstreamTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUpstreamToken, arg.OrgID, arg.UserID, arg.ResourceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getCredential = `-- name: GetCredential :one
 SELECT kind, ciphertext, key_id, updated_at FROM credential WHERE resource_id = $1 AND org_id = $2 AND slot = $3
 `
@@ -55,6 +73,55 @@ func (q *Queries) GetCredential(ctx context.Context, arg GetCredentialParams) (G
 		&i.Ciphertext,
 		&i.KeyID,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUpstreamToken = `-- name: GetUpstreamToken :one
+SELECT client_id, issuer, access_ciphertext, refresh_ciphertext, key_id, expires_at, scopes,
+    (expires_at > now() + interval '60 seconds')::bool AS fresh,
+    (updated_at > now() - interval '30 seconds')::bool AS recent,
+    (expires_at > now())::bool AS valid
+FROM mcp_upstream_token
+WHERE org_id = $1 AND user_id = $2 AND resource_id = $3
+`
+
+type GetUpstreamTokenParams struct {
+	OrgID      uuid.UUID
+	UserID     uuid.UUID
+	ResourceID uuid.UUID
+}
+
+type GetUpstreamTokenRow struct {
+	ClientID          string
+	Issuer            string
+	AccessCiphertext  []byte
+	RefreshCiphertext []byte
+	KeyID             string
+	ExpiresAt         time.Time
+	Scopes            []string
+	Fresh             bool
+	Recent            bool
+	Valid             bool
+}
+
+// A token read without the row lock: fresh is valid for over 60s more,
+// recent was written in the last 30s, valid has not expired (all on the
+// database clock).
+func (q *Queries) GetUpstreamToken(ctx context.Context, arg GetUpstreamTokenParams) (GetUpstreamTokenRow, error) {
+	row := q.db.QueryRow(ctx, getUpstreamToken, arg.OrgID, arg.UserID, arg.ResourceID)
+	var i GetUpstreamTokenRow
+	err := row.Scan(
+		&i.ClientID,
+		&i.Issuer,
+		&i.AccessCiphertext,
+		&i.RefreshCiphertext,
+		&i.KeyID,
+		&i.ExpiresAt,
+		&i.Scopes,
+		&i.Fresh,
+		&i.Recent,
+		&i.Valid,
 	)
 	return i, err
 }
@@ -92,6 +159,89 @@ func (q *Queries) ListCredentialKinds(ctx context.Context, arg ListCredentialKin
 		return nil, err
 	}
 	return items, nil
+}
+
+const listUpstreamTokens = `-- name: ListUpstreamTokens :many
+SELECT resource_id, expires_at, scopes FROM mcp_upstream_token WHERE org_id = $1 AND user_id = $2
+`
+
+type ListUpstreamTokensParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+type ListUpstreamTokensRow struct {
+	ResourceID uuid.UUID
+	ExpiresAt  time.Time
+	Scopes     []string
+}
+
+func (q *Queries) ListUpstreamTokens(ctx context.Context, arg ListUpstreamTokensParams) ([]ListUpstreamTokensRow, error) {
+	rows, err := q.db.Query(ctx, listUpstreamTokens, arg.OrgID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUpstreamTokensRow
+	for rows.Next() {
+		var i ListUpstreamTokensRow
+		if err := rows.Scan(&i.ResourceID, &i.ExpiresAt, &i.Scopes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockUpstreamToken = `-- name: LockUpstreamToken :one
+SELECT client_id, issuer, access_ciphertext, refresh_ciphertext, key_id, expires_at, scopes,
+    (expires_at > now() + interval '60 seconds')::bool AS fresh,
+    (updated_at > now() - interval '30 seconds')::bool AS recent,
+    (expires_at > now())::bool AS valid
+FROM mcp_upstream_token
+WHERE org_id = $1 AND user_id = $2 AND resource_id = $3
+FOR UPDATE
+`
+
+type LockUpstreamTokenParams struct {
+	OrgID      uuid.UUID
+	UserID     uuid.UUID
+	ResourceID uuid.UUID
+}
+
+type LockUpstreamTokenRow struct {
+	ClientID          string
+	Issuer            string
+	AccessCiphertext  []byte
+	RefreshCiphertext []byte
+	KeyID             string
+	ExpiresAt         time.Time
+	Scopes            []string
+	Fresh             bool
+	Recent            bool
+	Valid             bool
+}
+
+// GetUpstreamToken under the row lock: serialises refreshes of one token.
+func (q *Queries) LockUpstreamToken(ctx context.Context, arg LockUpstreamTokenParams) (LockUpstreamTokenRow, error) {
+	row := q.db.QueryRow(ctx, lockUpstreamToken, arg.OrgID, arg.UserID, arg.ResourceID)
+	var i LockUpstreamTokenRow
+	err := row.Scan(
+		&i.ClientID,
+		&i.Issuer,
+		&i.AccessCiphertext,
+		&i.RefreshCiphertext,
+		&i.KeyID,
+		&i.ExpiresAt,
+		&i.Scopes,
+		&i.Fresh,
+		&i.Recent,
+		&i.Valid,
+	)
+	return i, err
 }
 
 const setAgentReadonlyStatus = `-- name: SetAgentReadonlyStatus :exec
@@ -143,4 +293,50 @@ func (q *Queries) UpsertCredential(ctx context.Context, arg UpsertCredentialPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertUpstreamToken = `-- name: UpsertUpstreamToken :one
+INSERT INTO mcp_upstream_token (org_id, user_id, resource_id, client_id, issuer, access_ciphertext, refresh_ciphertext, key_id, expires_at, scopes)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    now() + make_interval(secs => $9::bigint), $10)
+ON CONFLICT (user_id, resource_id) DO UPDATE
+SET client_id = EXCLUDED.client_id, issuer = EXCLUDED.issuer, access_ciphertext = EXCLUDED.access_ciphertext,
+    refresh_ciphertext = EXCLUDED.refresh_ciphertext, key_id = EXCLUDED.key_id, expires_at = EXCLUDED.expires_at,
+    scopes = EXCLUDED.scopes, updated_at = now()
+WHERE mcp_upstream_token.org_id = EXCLUDED.org_id
+RETURNING expires_at
+`
+
+type UpsertUpstreamTokenParams struct {
+	OrgID             uuid.UUID
+	UserID            uuid.UUID
+	ResourceID        uuid.UUID
+	ClientID          string
+	Issuer            string
+	AccessCiphertext  []byte
+	RefreshCiphertext []byte
+	KeyID             string
+	ExpiresIn         int64
+	Scopes            []string
+}
+
+// The tokens of a member at the authorization server of an mcp resource;
+// expires_at is counted on the database clock. The DO UPDATE only touches a
+// row of the same organization.
+func (q *Queries) UpsertUpstreamToken(ctx context.Context, arg UpsertUpstreamTokenParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, upsertUpstreamToken,
+		arg.OrgID,
+		arg.UserID,
+		arg.ResourceID,
+		arg.ClientID,
+		arg.Issuer,
+		arg.AccessCiphertext,
+		arg.RefreshCiphertext,
+		arg.KeyID,
+		arg.ExpiresIn,
+		arg.Scopes,
+	)
+	var expires_at time.Time
+	err := row.Scan(&expires_at)
+	return expires_at, err
 }

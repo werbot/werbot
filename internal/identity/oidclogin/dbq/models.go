@@ -295,6 +295,36 @@ type Lock struct {
 	CreatedAt  time.Time
 }
 
+type McpToolPin struct {
+	OrgID        uuid.UUID
+	ResourceID   uuid.UUID
+	Tool         string
+	Hash         []byte
+	Description  string
+	InputSchema  []byte
+	ReadOnlyHint bool
+	Status       string
+	FirstSeenAt  time.Time
+	ChangedAt    *time.Time
+	DecidedBy    *uuid.UUID
+	DecidedAt    *time.Time
+}
+
+type McpUpstreamToken struct {
+	OrgID             uuid.UUID
+	UserID            uuid.UUID
+	ResourceID        uuid.UUID
+	ClientID          string
+	Issuer            string
+	AccessCiphertext  []byte
+	RefreshCiphertext []byte
+	KeyID             string
+	ExpiresAt         time.Time
+	Scopes            []string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
 type Membership struct {
 	OrgID     uuid.UUID
 	UserID    uuid.UUID
