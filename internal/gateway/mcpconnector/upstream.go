@@ -125,7 +125,7 @@ func (c *session) forward(w http.ResponseWriter, r *http.Request, body []byte, m
 		writeToolError(w, m.ID, errRejected.Error(), nil)
 		return 0, errRejected
 	}
-	return copyResponse(w, res), nil
+	return c.relay(w, r, res, m)
 }
 
 // send sends r once; a 401 to a bearer token or an assertion refreshes the
@@ -151,13 +151,14 @@ func (c *session) refreshable() bool {
 	return (c.secret.Kind == "bearer" || c.secret.Kind == "assertion") && c.h.RefreshCredential != nil
 }
 
-// setSecret makes sec the session's credential.
+// setSecret makes sec the session's credential; the one it replaces stays
+// masked until the next refresh (Ruling G4).
 func (c *session) setSecret(sec gateway.Secret) error {
 	h, err := credentialHeaders(sec)
 	if err != nil {
 		return err
 	}
-	c.secret, c.cred = sec, h
+	c.prev, c.secret, c.cred = c.secret, sec, h
 	return nil
 }
 

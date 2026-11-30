@@ -40,6 +40,7 @@ type harness struct {
 	cfg    *mcpv1.Config
 	secret gateway.Secret
 	hooks  gateway.SessionHooks
+	agent  bool                        // sessions of an agent run
 	rec    *connectortest.MemRecording // the querylog of every session
 	reg    *metrics.Registry           // the metrics of every session
 	dials  atomic.Int32
@@ -64,8 +65,12 @@ func upstreamHarness(t *testing.T, opts mcptest.Options) (*harness, *mcptest.Ups
 func (h *harness) session(stream net.Conn) *gateway.Session {
 	raw, err := protojson.Marshal(h.cfg)
 	require.NoError(h.t, err)
+	user := gateway.User{ID: uuid.New(), Login: "alice"}
+	if h.agent {
+		user.Agent = &gateway.Agent{ID: uuid.New(), RunID: uuid.New()}
+	}
 	return &gateway.Session{
-		ID: uuid.New(), Kind: gateway.KindStream, Front: "test", User: gateway.User{ID: uuid.New(), Login: "alice"},
+		ID: uuid.New(), Kind: gateway.KindStream, Front: "test", User: user,
 		Resource: gateway.Resource{ID: uuid.New(), Name: "issues", Type: "mcp", Config: raw},
 		Secret:   h.secret, Stream: stream, Target: "127.0.0.1:10443", Recording: h.rec, Metrics: h.reg,
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -98,8 +103,11 @@ func (h *harness) client() *http.Client {
 }
 
 // connect is a go-sdk client session through the gateway.
-func (h *harness) connect(version string) *mcp.ClientSession {
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(h.ctx,
+func (h *harness) connect(version string) *mcp.ClientSession { return h.connectWith(version, nil) }
+
+// connectWith is connect with the client options opts.
+func (h *harness) connectWith(version string, opts *mcp.ClientOptions) *mcp.ClientSession {
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, opts).Connect(h.ctx,
 		&mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: h.client(), MaxRetries: -1, DisableStandaloneSSE: true},
 		&mcp.ClientSessionOptions{ProtocolVersion: version})
 	require.NoError(h.t, err)

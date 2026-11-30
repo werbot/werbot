@@ -129,10 +129,11 @@ func (c *session) visible(name string) bool {
 }
 
 // list forwards a tools/list request and answers it as the upstream did,
-// without the tools the session may not see. A 2xx answer that holds no
-// list answer to the request the gateway can read is refused (502) and
-// empties the catalog, so no tool of an unread list stays callable; any
-// other status goes to the client as it is.
+// without the tools the session may not see (an agent: the list answer
+// alone, listBody). A 2xx answer that holds no list answer to the request
+// the gateway can read is refused (502) and empties the catalog, so no tool
+// of an unread list stays callable; any other status goes to the client as
+// it is (relay).
 func (c *session) list(w http.ResponseWriter, r *http.Request, body []byte, m *Message) {
 	res, err := c.send(r, body)
 	if err != nil {
@@ -141,10 +142,10 @@ func (c *session) list(w http.ResponseWriter, r *http.Request, body []byte, m *M
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode > 299 {
-		copyResponse(w, res)
+		_, _ = c.relay(w, r, res, m)
 		return
 	}
-	raw, rerr := readList(res.Body)
+	raw, rerr := c.listBody(r, res, m.ID)
 	if rerr == nil {
 		raw, _, rerr = answer(res.Header.Get("Content-Type"), raw, m.ID, func(a listAnswer) []json.RawMessage { return c.filter(r.Context(), a) })
 	}

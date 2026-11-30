@@ -147,22 +147,35 @@ func (c *session) fetchList(r *http.Request, cursor string) (listAnswer, bool) {
 		msg.Params = &params{cursor}
 	}
 	body, _ := json.Marshal(msg) // always marshals
-	req := r.Clone(r.Context())
-	req.Header = http.Header{"Content-Type": {"application/json"}, "Mcp-Method": {"tools/list"}}
-	for _, k := range []string{"Accept", "Mcp-Protocol-Version", "Mcp-Session-Id"} {
-		if v, ok := r.Header[k]; ok {
-			req.Header[k] = v
-		}
-	}
+	req := ownRequest(r)
+	req.Header.Set("Mcp-Method", "tools/list")
 	res, err := c.send(req, body)
 	if err != nil {
 		return listAnswer{}, false
 	}
 	defer res.Body.Close()
-	raw, rerr := readList(res.Body)
-	if rerr != nil || res.StatusCode < 200 || res.StatusCode > 299 {
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return listAnswer{}, false
+	}
+	raw, rerr := c.listBody(req, res, id) // an agent's: upstream requests refused
+	if rerr != nil {
 		return listAnswer{}, false
 	}
 	_, a, rerr := answer(res.Header.Get("Content-Type"), raw, id, nil)
 	return a, rerr == nil
+}
+
+// ownRequest is a POST of the gateway itself on the upstream session of the
+// client request r: a JSON body, r's Accept, protocol version and session
+// id, no other client header.
+func ownRequest(r *http.Request) *http.Request {
+	req := r.Clone(r.Context())
+	req.Method = http.MethodPost
+	req.Header = http.Header{"Content-Type": {"application/json"}}
+	for _, k := range []string{"Accept", "Mcp-Protocol-Version", "Mcp-Session-Id"} {
+		if v, ok := r.Header[k]; ok {
+			req.Header[k] = v
+		}
+	}
+	return req
 }

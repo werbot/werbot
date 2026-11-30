@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/gateway/mask"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
@@ -151,12 +153,38 @@ type Session struct {
 	cut     bool         // the gateway ended it (sweeper, lock, cancel, drain), set by Run
 }
 
-// Redact removes the credential value from text bound for the log.
+// Redact removes the credential values from text bound for the log, the
+// longest first. A header value shorter than mask.MinSecretLen stays, as in
+// mask (it is rarely a secret and would hide ordinary text); every other
+// credential is redacted at any length.
 func (s Secret) Redact(text string) string {
-	if len(s.Value) == 0 {
-		return text
+	for _, v := range s.Values() {
+		if s.Kind != "headers" || len(v) >= mask.MinSecretLen {
+			text = strings.ReplaceAll(text, string(v), "[redacted]")
+		}
 	}
-	return strings.ReplaceAll(text, string(s.Value), "[redacted]")
+	return text
+}
+
+// Values are the values of the credential that must never be shown,
+// longest first: each header value of a headers credential (a JSON object
+// of strings), else the whole value; none when it is empty.
+func (s Secret) Values() [][]byte {
+	var pairs map[string]string
+	if s.Kind == "headers" && json.Unmarshal(s.Value, &pairs) == nil {
+		out := make([][]byte, 0, len(pairs))
+		for _, v := range pairs {
+			if v != "" {
+				out = append(out, []byte(v))
+			}
+		}
+		slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
+		return out
+	}
+	if len(s.Value) == 0 {
+		return nil
+	}
+	return [][]byte{s.Value}
 }
 
 // Window is a terminal size.

@@ -87,14 +87,8 @@ func maskKeys(v any) any {
 	return v
 }
 
-// secretValues are the session's credential as stored and as each header
-// value that carries it.
+// secretValues are the values of the session's credential and of the one
+// a refresh replaced (Ruling G4).
 func (c *session) secretValues() [][]byte {
-	out := [][]byte{c.secret.Value}
-	for _, vs := range c.cred {
-		for _, v := range vs {
-			out = append(out, []byte(v))
-		}
-	}
-	return out
+	return append(c.secret.Values(), c.prev.Values()...)
 }

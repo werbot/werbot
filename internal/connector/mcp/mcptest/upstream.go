@@ -22,9 +22,9 @@ type Options struct {
 
 // Hit is one request an Upstream received.
 type Hit struct {
-	Method, Path string
-	Header       http.Header
-	Body         []byte
+	Method string
+	Header http.Header
+	Body   []byte
 }
 
 // Upstream is an MCP server (go-sdk, Streamable HTTP at /mcp) with the
@@ -72,10 +72,13 @@ func NewUpstream(t *testing.T, opts Options) *Upstream {
 
 // SetTool adds t, or replaces the tool of its name, answering its arguments.
 func (u *Upstream) SetTool(t *mcp.Tool) {
-	u.server.AddTool(t, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	u.Handle(t, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return text(string(req.Params.Arguments))(ctx, req)
 	})
 }
+
+// Handle adds t, or replaces the tool of its name, answering with h.
+func (u *Upstream) Handle(t *mcp.Tool, h mcp.ToolHandler) { u.server.AddTool(t, h) }
 
 // Down drops every request without an answer until Up.
 func (u *Upstream) Down() { u.set(func() { u.down = true }) }
@@ -106,7 +109,7 @@ func (u *Upstream) record(next http.Handler) http.Handler {
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		u.mu.Lock()
-		u.hits = append(u.hits, Hit{Method: r.Method, Path: r.URL.Path, Header: r.Header.Clone(), Body: body})
+		u.hits = append(u.hits, Hit{Method: r.Method, Header: r.Header.Clone(), Body: body})
 		down, fail := u.down, u.fail > 0
 		if fail {
 			u.fail--

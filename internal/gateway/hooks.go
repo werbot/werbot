@@ -102,7 +102,7 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 		h.Limits = &a.Limits
 	}
 	if maskEnabled(p.ctl.Policy().MaskOutput(), s.User.Agent != nil) {
-		secrets := [][]byte{s.Secret.Value}
+		secrets := s.Secret.Values()
 		h.Mask = func(b []byte) []byte { return mask.Bytes(b, secrets, true) }
 	}
 	return h

@@ -85,7 +85,9 @@ type session struct {
 	url    string
 	client *http.Client
 	secret gateway.Secret // the current credential; refreshed on a 401
+	prev   gateway.Secret // the credential the last refresh replaced; still masked (Ruling G4)
 	cred   http.Header    // the headers that carry secret
+	agent  bool           // an agent run's session: agent.go restricts it
 	g      *dbproxy.Guard
 	tools  map[string]tool // the catalog: the tools of the upstream's lists by name
 	lists  int             // the gateway's own tools/list requests
@@ -101,7 +103,8 @@ func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &session{h: h, cfg: cfg, url: cfg.GetUrl(), client: client, tools: map[string]tool{}, t0: time.Now()}
+	c := &session{h: h, cfg: cfg, url: cfg.GetUrl(), client: client, tools: map[string]tool{}, t0: time.Now(),
+		agent: s.User.Agent != nil}
 	if err := c.setSecret(s.Secret); err != nil {
 		return nil, err
 	}
@@ -121,14 +124,17 @@ func resourceConfig(r gateway.Resource) (*mcpv1.Config, error) {
 }
 
 // ServeHTTP serves one client request: only /mcp, only from a loopback
-// Origin (or none); GET and DELETE go to the upstream as they are, a POST
-// after its checks.
+// Origin (or none); GET (never an agent's) and DELETE go to the upstream as
+// they are, a POST after its checks.
 func (c *session) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path != "/mcp":
 		http.NotFound(w, r)
 	case !loopbackOrigin(r.Header):
 		http.Error(w, "origin not allowed", http.StatusForbidden)
+	case r.Method == http.MethodGet && c.agent:
+		w.Header().Set("Allow", "POST, DELETE")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	case r.Method == http.MethodGet || r.Method == http.MethodDelete:
 		_, _ = c.forward(w, r, nil, nil)
 	case r.Method == http.MethodPost:
@@ -163,7 +169,9 @@ func (c *session) post(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, http.StatusBadRequest, m.ID, rerr)
 		return
 	}
-	c.dispatch(w, r, body, &m)
+	if body, ok := c.admit(w, body, &m); ok {
+		c.dispatch(w, r, body, &m)
+	}
 }
 
 // dispatch serves a checked message: a tools/call through the Guard, a
@@ -212,20 +220,31 @@ func loopbackOrigin(h http.Header) bool {
 
 // writeRPCError answers status with err for the request id (null when none).
 func writeRPCError(w http.ResponseWriter, status int, id json.RawMessage, err *RPCError) {
+	writeJSON(w, status, rpcError(id, err))
+}
+
+// rpcError is the JSON-RPC error response err to id (null when none).
+func rpcError(id json.RawMessage, err *RPCError) any {
 	type rpcErr struct {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
 	}
-	writeJSON(w, status, struct {
+	return struct {
 		JSONRPC string          `json:"jsonrpc"`
 		ID      json.RawMessage `json:"id"`
 		Error   rpcErr          `json:"error"`
-	}{"2.0", idOrNull(id), rpcErr{err.Code, err.Message}})
+	}{"2.0", idOrNull(id), rpcErr{err.Code, err.Message}}
 }
 
 // writeToolError answers a tools/call with a tool result that is an error,
 // with meta as its _meta when not nil.
 func writeToolError(w http.ResponseWriter, id json.RawMessage, text string, meta map[string]string) {
+	writeJSON(w, http.StatusOK, toolError(id, text, meta))
+}
+
+// toolError is the response to the tools/call id with a tool result that
+// is the error text, with meta as its _meta when not nil.
+func toolError(id json.RawMessage, text string, meta map[string]string) any {
 	type content struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
@@ -235,11 +254,11 @@ func writeToolError(w http.ResponseWriter, id json.RawMessage, text string, meta
 		IsError bool              `json:"isError"`
 		Meta    map[string]string `json:"_meta,omitempty"`
 	}
-	writeJSON(w, http.StatusOK, struct {
+	return struct {
 		JSONRPC string          `json:"jsonrpc"`
 		ID      json.RawMessage `json:"id"`
 		Result  result          `json:"result"`
-	}{"2.0", idOrNull(id), result{[]content{{"text", text}}, true, meta}})
+	}{"2.0", idOrNull(id), result{[]content{{"text", text}}, true, meta}}
 }
 
 func idOrNull(id json.RawMessage) json.RawMessage {
