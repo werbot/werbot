@@ -107,7 +107,16 @@ func setLabels(ctx context.Context, st Store, orgID, id uuid.UUID, labels map[st
 }
 
 // Create adds a resource of a registered type; Config is validated by the type.
-func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (Resource, error) {
+func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (res Resource, err error) {
+	err = s.tx(ctx, orgID, func(st Store, tx pgx.Tx) (err error) {
+		res, err = s.createResource(ctx, st, tx, orgID, in)
+		return err
+	})
+	return res, notFound(err)
+}
+
+// createResource is Create in tx; the caller maps the error with notFound.
+func (s *Service) createResource(ctx context.Context, st Store, tx pgx.Tx, orgID uuid.UUID, in CreateInput) (Resource, error) {
 	t, ok := connector.Lookup(in.Type)
 	if !ok {
 		return Resource{}, invalid("unknown resource type %q", in.Type)
@@ -123,27 +132,24 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 	if err != nil {
 		return Resource{}, err
 	}
-	var res Resource
-	err = s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
-		gw, err := pickGateway(ctx, st, orgID, in.GatewayID)
-		if err != nil {
-			return err
-		}
-		id, err := st.CreateResource(ctx, dbq.CreateResourceParams{
-			OrgID: orgID, Name: in.Name, Type: t.Name, Category: string(t.Category), GatewayID: gw, Config: cfg, PresetID: in.PresetID,
-			IdleSecs: idleSecs, MaxSecs: maxSecs})
-		if err != nil {
-			return err
-		}
-		if err := setLabels(ctx, st, orgID, id, in.Labels); err != nil {
-			return err
-		}
-		if res, err = s.get(ctx, st, orgID, id); err != nil {
-			return err
-		}
-		return audit(ctx, tx, orgID, "resource.create", id, map[string]any{"name": in.Name, "type": t.Name})
-	})
-	return res, notFound(err)
+	gw, err := pickGateway(ctx, st, orgID, in.GatewayID)
+	if err != nil {
+		return Resource{}, err
+	}
+	id, err := st.CreateResource(ctx, dbq.CreateResourceParams{
+		OrgID: orgID, Name: in.Name, Type: t.Name, Category: string(t.Category), GatewayID: gw, Config: cfg, PresetID: in.PresetID,
+		IdleSecs: idleSecs, MaxSecs: maxSecs})
+	if err != nil {
+		return Resource{}, err
+	}
+	if err := setLabels(ctx, st, orgID, id, in.Labels); err != nil {
+		return Resource{}, err
+	}
+	res, err := s.get(ctx, st, orgID, id)
+	if err != nil {
+		return Resource{}, err
+	}
+	return res, audit(ctx, tx, orgID, "resource.create", id, map[string]any{"name": in.Name, "type": t.Name})
 }
 
 // Update replaces name, gateway, timeouts and labels; a non-nil Config replaces the config.

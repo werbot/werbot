@@ -349,8 +349,11 @@ type HostServiceEnrollRequest struct {
 	Hostname   string                 `protobuf:"bytes,2,opt,name=hostname,proto3" json:"hostname,omitempty"`
 	Principals []string               `protobuf:"bytes,3,rep,name=principals,proto3" json:"principals,omitempty"`
 	// authorized_keys lines; exactly one ssh-ed25519 key
-	HostKeys      []string      `protobuf:"bytes,4,rep,name=host_keys,json=hostKeys,proto3" json:"host_keys,omitempty"`
-	Register      *HostRegister `protobuf:"bytes,5,opt,name=register,proto3" json:"register,omitempty"`
+	HostKeys []string      `protobuf:"bytes,4,rep,name=host_keys,json=hostKeys,proto3" json:"host_keys,omitempty"`
+	Register *HostRegister `protobuf:"bytes,5,opt,name=register,proto3" json:"register,omitempty"`
+	// ssh wire signature of the enroll payload by the host key: proof that
+	// the caller holds the private key of host_keys[0]
+	Signature     []byte `protobuf:"bytes,6,opt,name=signature,proto3" json:"signature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -416,6 +419,13 @@ func (x *HostServiceEnrollRequest) GetHostKeys() []string {
 func (x *HostServiceEnrollRequest) GetRegister() *HostRegister {
 	if x != nil {
 		return x.Register
+	}
+	return nil
+}
+
+func (x *HostServiceEnrollRequest) GetSignature() []byte {
+	if x != nil {
+		return x.Signature
 	}
 	return nil
 }
@@ -1217,7 +1227,7 @@ const file_werbot_v1_host_proto_rawDesc = "" +
 	"\apool_id\x18\x04 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06poolId\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x80\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xaa\x02\n" +
 	"\x18HostServiceEnrollRequest\x12 \n" +
 	"\x05token\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\x05token\x12&\n" +
@@ -1227,7 +1237,9 @@ const file_werbot_v1_host_proto_rawDesc = "" +
 	"principals\x18\x03 \x03(\tB\x13\xbaH\x10\x92\x01\r\b\x01\x10 \"\ar\x05\x10\x01\x18\xfd\x01R\n" +
 	"principals\x120\n" +
 	"\thost_keys\x18\x04 \x03(\tB\x13\xbaH\x10\x92\x01\r\b\x01\x10\x01\"\ar\x05\x10\x01\x18\x80\bR\bhostKeys\x123\n" +
-	"\bregister\x18\x05 \x01(\v2\x17.werbot.v1.HostRegisterR\bregister\"\xca\x01\n" +
+	"\bregister\x18\x05 \x01(\v2\x17.werbot.v1.HostRegisterR\bregister\x12(\n" +
+	"\tsignature\x18\x06 \x01(\fB\n" +
+	"\xbaH\az\x05\x10\x01\x18\x80\bR\tsignature\"\xca\x01\n" +
 	"\x19HostServiceEnrollResponse\x12\x17\n" +
 	"\ahost_id\x18\x01 \x01(\tR\x06hostId\x12+\n" +
 	"\x11host_certificates\x18\x02 \x03(\tR\x10hostCertificates\x12$\n" +

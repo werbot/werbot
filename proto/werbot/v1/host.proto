@@ -79,6 +79,9 @@ message HostServiceEnrollRequest {
     items: {string: {min_len: 1, max_len: 1024}}
   }];
   HostRegister register = 5;
+  // ssh wire signature of the enroll payload by the host key: proof that
+  // the caller holds the private key of host_keys[0]
+  bytes signature = 6 [(buf.validate.field).bytes = {min_len: 1, max_len: 1024}];
 }
 message HostServiceEnrollResponse {
   string host_id = 1;

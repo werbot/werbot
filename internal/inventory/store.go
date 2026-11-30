@@ -69,4 +69,19 @@ type Store interface {
 	RevokeJoinToken(ctx context.Context, arg dbq.RevokeJoinTokenParams) (dbq.RevokeJoinTokenRow, error)
 	SpendJoinToken(ctx context.Context, tokenHash []byte) (dbq.SpendJoinTokenRow, error)
 	DeleteExpiredJoinTokens(ctx context.Context) (int64, error)
+
+	CreateHostJoinToken(ctx context.Context, arg dbq.CreateHostJoinTokenParams) (dbq.CreateHostJoinTokenRow, error)
+	ListHostJoinTokens(ctx context.Context, orgID uuid.UUID) ([]dbq.ListHostJoinTokensRow, error)
+	RevokeHostJoinToken(ctx context.Context, arg dbq.RevokeHostJoinTokenParams) (bool, error)
+	FindHostJoinToken(ctx context.Context, tokenHash []byte) (dbq.FindHostJoinTokenRow, error)
+	LockHostJoinToken(ctx context.Context, tokenHash []byte) (dbq.LockHostJoinTokenRow, error)
+	SpendHostJoinToken(ctx context.Context, arg dbq.SpendHostJoinTokenParams) error
+	LockOrgHosts(ctx context.Context, orgID uuid.UUID) error
+	FindSSHHostByKey(ctx context.Context, arg dbq.FindSSHHostByKeyParams) (dbq.FindSSHHostByKeyRow, error)
+	LockSSHHostByKey(ctx context.Context, arg dbq.LockSSHHostByKeyParams) (dbq.LockSSHHostByKeyRow, error)
+	SSHHostSerialTaken(ctx context.Context, arg dbq.SSHHostSerialTakenParams) (bool, error)
+	HostPrincipalOwner(ctx context.Context, arg dbq.HostPrincipalOwnerParams) (dbq.HostPrincipalOwnerRow, error)
+	InsertSSHHost(ctx context.Context, arg dbq.InsertSSHHostParams) (uuid.UUID, error)
+	UpdateEnrolledSSHHost(ctx context.Context, arg dbq.UpdateEnrolledSSHHostParams) error
+	SetSSHHostResource(ctx context.Context, arg dbq.SetSSHHostResourceParams) error
 }
