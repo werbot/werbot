@@ -25,20 +25,19 @@ var errBadState = errors.New("invalid or expired authorization state")
 // authorization server sends iss (RFC 9207), the client authentication of
 // the code exchange and the resource config the authorization started with.
 type upstreamState struct {
-	Org           uuid.UUID `json:"org"`
-	User          uuid.UUID `json:"user"`
-	Resource      uuid.UUID `json:"resource"`
-	Verifier      string    `json:"verifier"`
-	ClientID      string    `json:"client_id"`
-	Issuer        string    `json:"issuer"`
-	TokenEndpoint string    `json:"token_endpoint"`
-	Exp           int64     `json:"exp"`
-	Scope         string    `json:"scope,omitempty"`
-	Iss           bool      `json:"iss,omitempty"`
-	Auth          string    `json:"auth,omitempty"`
-	URL           string    `json:"url"`
-	AuthMode      string    `json:"auth_mode"`
-	ConfClientID  string    `json:"conf_client_id,omitempty"` // the resource's oauth_client_id
+	Org          uuid.UUID `json:"org"`
+	User         uuid.UUID `json:"user"`
+	Resource     uuid.UUID `json:"resource"`
+	Verifier     string    `json:"verifier"`
+	ClientID     string    `json:"client_id"`
+	Issuer       string    `json:"issuer"`
+	Exp          int64     `json:"exp"`
+	Scope        string    `json:"scope,omitempty"`
+	Iss          bool      `json:"iss,omitempty"`
+	Auth         string    `json:"auth,omitempty"`
+	URL          string    `json:"url"`
+	AuthMode     string    `json:"auth_mode"`
+	ConfClientID string    `json:"conf_client_id,omitempty"` // the resource's oauth_client_id
 }
 
 // sameResource reports whether res still has the url, auth mode and

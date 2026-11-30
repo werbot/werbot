@@ -72,11 +72,7 @@ func (u *Upstream) Connect(ctx context.Context, p principal.Principal, resourceI
 	if err != nil {
 		return "", err
 	}
-	prm, err := u.resourceMetadata(ctx, res.URL)
-	if err != nil {
-		return "", err
-	}
-	asm, err := u.authServer(ctx, issuerOf(res.URL, prm))
+	prm, asm, err := u.discover(ctx, res.URL)
 	if err != nil {
 		return "", err
 	}
@@ -89,7 +85,7 @@ func (u *Upstream) Connect(ctx context.Context, p principal.Principal, resourceI
 	}
 	verifier, challenge := pkce()
 	st := upstreamState{Org: p.OrgID, User: p.UserID, Resource: res.ID, Verifier: verifier, ClientID: clientID,
-		Issuer: asm.Issuer, TokenEndpoint: asm.TokenEndpoint, Exp: time.Now().Add(upstreamStateTTL).Unix(),
+		Issuer: asm.Issuer, Exp: time.Now().Add(upstreamStateTTL).Unix(),
 		Scope: scopeOf(res, prm), Iss: asm.AuthorizationResponseIssParameterSupported, Auth: method,
 		URL: res.URL, AuthMode: res.AuthMode, ConfClientID: res.ClientID}
 	state, err := sealState(u.s.box, st)
@@ -99,6 +95,17 @@ func (u *Upstream) Connect(ctx context.Context, p principal.Principal, resourceI
 	return authorizeURL(asm.AuthorizationEndpoint, url.Values{"response_type": {"code"}, "client_id": {clientID},
 		"redirect_uri": {u.redirectURI()}, "scope": {st.Scope}, "state": {state}, "code_challenge": {challenge},
 		"code_challenge_method": {"S256"}, "resource": {res.URL}})
+}
+
+// discover fetches the protected resource metadata of resource and the
+// metadata of its authorization server.
+func (u *Upstream) discover(ctx context.Context, resource string) (*oauthex.ProtectedResourceMetadata, *oauthex.AuthServerMeta, error) {
+	prm, err := u.resourceMetadata(ctx, resource)
+	if err != nil {
+		return nil, nil, err
+	}
+	asm, err := u.authServer(ctx, issuerOf(resource, prm))
+	return prm, asm, err
 }
 
 // authorizeURL adds q to the authorization endpoint, dropping an empty scope.

@@ -188,3 +188,37 @@ func TestAccessTokenIssuerPinned(t *testing.T) {
 	assert.Len(t, e.tokenRequests(), 1, "no token request goes to a changed issuer")
 	assert.Equal(t, 1, e.rows(t))
 }
+
+// TestCallbackRediscoversTokenEndpoint: the callback reads the resource's
+// authorization server metadata again and sends the code only to the
+// token endpoint of the issuer the authorization started at.
+func TestCallbackRediscoversTokenEndpoint(t *testing.T) {
+	e := upSetup(t)
+	e.as.Set(func(c *mcptest.AuthConfig) { c.CIMD = true })
+	e.connect(t)
+	assert.Equal(t, 2, e.as.Paths()["/.well-known/oauth-authorization-server"], "Connect and the callback read the metadata")
+
+	other := mcptest.NewAuthServer(t)
+	for name, change := range map[string]func(*mcptest.AuthConfig){
+		// authServer: no metadata.
+		"metadata gone": func(c *mcptest.AuthConfig) { c.NoMetadata = true },
+		// authServer: go-sdk refuses metadata whose issuer is not the URL asked.
+		"metadata of another issuer": func(c *mcptest.AuthConfig) { c.Issuer = "https://other.example" },
+		// complete: valid metadata of another issuer than the state's.
+		"issuer changed": func(c *mcptest.AuthConfig) { c.PRMServer = other.URL },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := upSetup(t)
+			e.as.Set(func(c *mcptest.AuthConfig) { c.CIMD = true })
+			u, err := e.up.Connect(e.ctx(e.user), e.user, e.jira)
+			require.NoError(t, err)
+			q := e.authorize(t, u)
+			e.as.Set(change)
+			w := e.callback(&e.user, q)
+			assert.Equal(t, webURL+"/?mcp_error=server_error", w.Header().Get("Location"))
+			assert.Zero(t, e.rows(t))
+			assert.Empty(t, e.tokenRequests(), "no code is exchanged")
+			assert.Zero(t, other.Paths()["/token"], "no code goes to another authorization server")
+		})
+	}
+}

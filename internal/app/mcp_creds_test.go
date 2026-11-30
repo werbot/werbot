@@ -51,6 +51,7 @@ func newMCPStage(t *testing.T) mcpStage {
 	key, err := oauth.LoadSigningKey(context.Background(), s.pool, s.d.Box)
 	require.NoError(t, err)
 	as := mcptest.NewAuthServer(t)
+	as.Set(func(c *mcptest.AuthConfig) { c.RedirectURIs = []string{testIssuer + "/api/mcp-upstream/callback"} })
 	up := credential.NewUpstream(s.d.Credential, mcpUpstreams{s.d.Inventory}, everyResource{s.pool},
 		credential.UpstreamConfig{PublicURL: testIssuer, WebURL: testIssuer, HTTPClient: as.Client()})
 	s.d.MCP = mcpCreds{up: up, key: key, issuer: testIssuer}

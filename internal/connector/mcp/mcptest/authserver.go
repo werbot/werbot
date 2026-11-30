@@ -3,10 +3,12 @@
 package mcptest
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,6 +22,7 @@ import (
 type AuthConfig struct {
 	PRM          bool     // serve protected resource metadata at <url>/.well-known/oauth-protected-resource/mcp
 	PRMResource  string   // its resource ("" → ResourceURL)
+	PRMServer    string   // its authorization server ("" → URL)
 	Scopes       []string // its scopes_supported
 	NoMetadata   bool     // authorization server metadata answers 404
 	Redirect     bool     // authorization server metadata answers 302 to a valid copy
@@ -37,6 +40,7 @@ type AuthConfig struct {
 	TokenDown    bool     // the token endpoint answers 503
 	OnToken      func()   // runs after a token answer is written, before it is sent
 	ExpiresIn    int      // token lifetime in seconds (0 → 3600)
+	RedirectURIs []string // the redirect URIs of clients not registered dynamically (oauth_client_id, CIMD)
 	TokenDelay   time.Duration
 }
 
@@ -61,6 +65,7 @@ type AuthServer struct {
 	cfg       AuthConfig
 	log       []Request
 	codes     map[string]grant
+	clients   map[string][]string // redirect URIs by client_id of dynamically registered clients
 	refresh   map[string]grant
 	inflight  int
 	maxTokens int
@@ -68,7 +73,7 @@ type AuthServer struct {
 
 // NewAuthServer starts an AuthServer with PRM on; it closes with t.
 func NewAuthServer(t testing.TB) *AuthServer {
-	a := &AuthServer{cfg: AuthConfig{PRM: true}, codes: map[string]grant{}, refresh: map[string]grant{}}
+	a := &AuthServer{cfg: AuthConfig{PRM: true}, codes: map[string]grant{}, clients: map[string][]string{}, refresh: map[string]grant{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", a.prm)
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", a.metadata)
@@ -126,6 +131,7 @@ func (a *AuthServer) record(next http.Handler) http.Handler {
 		req := Request{Method: r.Method, Path: r.URL.Path, Authorization: r.Header.Get("Authorization")}
 		if strings.HasSuffix(r.URL.Path, "/register") {
 			req.Body = readAll(r)
+			r.Body = io.NopCloser(bytes.NewReader(req.Body))
 		} else if r.ParseForm() == nil {
 			req.Form = r.Form
 		}
@@ -160,7 +166,11 @@ func (a *AuthServer) prm(w http.ResponseWriter, _ *http.Request) {
 	if res == "" {
 		res = a.ResourceURL()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"resource": res, "authorization_servers": []string{a.URL}, "scopes_supported": c.Scopes})
+	as := c.PRMServer
+	if as == "" {
+		as = a.URL
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"resource": res, "authorization_servers": []string{as}, "scopes_supported": c.Scopes})
 }
 
 func (a *AuthServer) metadata(w http.ResponseWriter, r *http.Request) {
@@ -191,37 +201,30 @@ func (a *AuthServer) metadata(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, m)
 }
 
-func (a *AuthServer) register(w http.ResponseWriter, r *http.Request) {
-	c := a.config()
-	switch {
-	case c.RegRedirect && r.URL.Path == "/register":
-		http.Redirect(w, r, "/copy/register", http.StatusTemporaryRedirect)
-	case c.DCRStatus != 0:
-		http.Error(w, BodyMarker, c.DCRStatus)
-	case c.DCRSecret:
-		writeJSON(w, http.StatusCreated, map[string]any{"client_id": random("dcr-"), "client_secret": random("sec-"), "redirect_uris": []string{}})
-	default:
-		writeJSON(w, http.StatusCreated, map[string]any{"client_id": random("dcr-"), "redirect_uris": []string{}})
-	}
-}
-
-// authorize approves at once and redirects with a code.
+// authorize approves at once and redirects with a code to the redirect
+// URI, which must be one registered for the client; another one is
+// refused without a redirect (RFC 6749 §4.1.2.1).
 func (a *AuthServer) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	if q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") == "" {
+	if q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" {
 		http.Error(w, "bad authorization request", http.StatusBadRequest)
+		return
+	}
+	redirect, ok := a.registered(q.Get("client_id"), q.Get("redirect_uri"))
+	if !ok {
+		http.Error(w, "redirect_uri is not registered for the client", http.StatusBadRequest)
 		return
 	}
 	code := random("code-")
 	a.mu.Lock()
-	a.codes[code] = grant{q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"), q.Get("resource"), q.Get("scope")}
+	a.codes[code] = grant{q.Get("client_id"), redirect, q.Get("code_challenge"), q.Get("resource"), q.Get("scope")}
 	iss := a.cfg.IssParam
 	a.mu.Unlock()
 	back := url.Values{"code": {code}, "state": {q.Get("state")}}
 	if iss {
 		back.Set("iss", a.URL)
 	}
-	http.Redirect(w, r, q.Get("redirect_uri")+"?"+back.Encode(), http.StatusFound) //nolint:gosec // a test server answers the client's redirect_uri
+	http.Redirect(w, r, redirect+"?"+back.Encode(), http.StatusFound)
 }
 
 // token answers authorization_code (PKCE checked) and refresh_token grants.

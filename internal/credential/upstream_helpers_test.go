@@ -83,6 +83,7 @@ func upSetup(t *testing.T) *upEnv {
 	e.jira = dbtest.Resource(t, pool, org, "jira", nil)
 	e.res = fakeResources{e.jira: {ID: e.jira, Name: "jira", URL: e.as.ResourceURL(), AuthMode: "oauth", Scopes: []string{"read", "write"}}}
 	e.up = e.upstream(publicURL, e.as.Client())
+	e.as.Set(func(c *mcptest.AuthConfig) { c.RedirectURIs = []string{webURL + "/api/mcp-upstream/callback"} }) // registered for werbot-app and the CIMD client
 	return e
 }
 
