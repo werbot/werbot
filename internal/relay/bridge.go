@@ -99,16 +99,19 @@ func (l *pair) Close(reason string) error {
 	return nil
 }
 
-// pump copies src to dst until src ends, then closes the pair with src's
-// close reason (ReasonError without one). A failed dst closes the pair with
-// ReasonError at once; src is still read to its end, so the close frame
-// reaches it before the stream is torn down.
+// pump copies src to dst until src ends, then closes dst with src's close
+// reason (ReasonError without one); src stays open until the other pump
+// closes it. So the gateway stream ends only after the browser replica's
+// side did: a gateway resets its call once it reads the close, which would
+// cut the frames still on their way there, the ticket among them. A failed
+// dst closes the pair with ReasonError at once; src is still read to its
+// end, so the close frame reaches it before the stream is torn down.
 func pump(src, dst Pipe, l *pair) {
 	failed := false
 	for {
 		d, cols, rows, err := src.Read()
 		if err != nil {
-			_ = l.Close(reasonOf(err))
+			_ = dst.Close(reasonOf(err))
 			return
 		}
 		switch {
