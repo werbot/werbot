@@ -21,8 +21,12 @@ const maxApprovalText = 16384
 // covers (op_sha256 is its SHA-256): a line with the database (quoted when
 // it holds a control character), the text, and for an execute with
 // parameters a line with them as the querylog shows them. An approval in one
-// database, or of one set of parameters, never covers another.
+// database, or of one set of parameters, never covers another. A tool call's
+// is the tool and its canonical arguments (Params[0]): "<tool> <json>".
 func ApprovalText(op Op) string {
+	if op.Kind == "tool_call" {
+		return toolApprovalText(op)
+	}
 	db := op.DB
 	if strings.ContainsFunc(db, unicode.IsControl) {
 		db = strconv.Quote(db)
@@ -33,6 +37,15 @@ func ApprovalText(op Op) string {
 	}
 	params, _ := json.Marshal(LogParams(op.Params)) // a []string always marshals
 	return text + "\n-- params: " + string(params)
+}
+
+// toolApprovalText is "<tool> <canonical arguments>" of a tool call; the
+// tool alone without arguments.
+func toolApprovalText(op Op) string {
+	if len(op.Params) == 0 {
+		return op.Text
+	}
+	return op.Text + " " + op.Params[0]
 }
 
 // Approve asks for the approval v obliges op to and waits for it: notify
@@ -99,7 +112,7 @@ func (g *Guard) approvable(op Op) (*statement, bool) {
 // approved decides op again with its approval granted and, once allowed,
 // remembers the approved text of its statement.
 func (g *Guard) approved(op Op, st *statement, text string, v Verdict) Verdict {
-	d := g.h.PDP.Decide(g.request(op.DB, op.Text, v.Classes, v.Tables, v.WriteTables, true))
+	d := g.h.PDP.Decide(g.request(op, v.Classes, v.Tables, v.WriteTables, true))
 	if !d.Allow {
 		g.denied(op.Text, v.Classes, d.Reasons)
 		v.PolicyIDs = d.Reasons

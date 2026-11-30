@@ -14,12 +14,13 @@ import (
 const logBuffer = 1024
 
 // GuardConfig configures a Guard; Type labels its metrics and names its
-// action ("<type>.query"). Dialect classifies the texts, Options.SecretTables
+// action, Action when set ("<type>.query" otherwise). Dialect classifies the
+// texts (nil for tool calls, which carry their classes), Options.SecretTables
 // mark secrets; QualifyTables matches a table without a schema against them
 // as "<Op.DB>.<table>" (MySQL, where the database is the schema); Broken
 // reports the dialect's broken parser latch (nil: none).
 type GuardConfig struct {
-	Type          string
+	Type, Action  string
 	Dialect       Dialect
 	Options       sqlclass.Options
 	QualifyTables bool
@@ -62,8 +63,12 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 	if reg == nil {
 		reg = metrics.NewRegistry()
 	}
+	action := cfg.Action
+	if action == "" {
+		action = cfg.Type + ".query"
+	}
 	g := &Guard{
-		h: h, action: cfg.Type + ".query", dialect: cfg.Dialect, secretTables: cfg.Options.SecretTables,
+		h: h, action: action, dialect: cfg.Dialect, secretTables: cfg.Options.SecretTables,
 		qualify: cfg.QualifyTables, classes: classCacheOf(cfg.Type), brokenFn: cfg.Broken,
 		overhead: reg.Histogram("werbot_gateway_query_overhead_seconds",
 			"Time the gateway spends checking one database operation.", OverheadBuckets, "type", cfg.Type),

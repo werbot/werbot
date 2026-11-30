@@ -239,6 +239,8 @@ func (p *Policy) evaluate(r AccessRequest, agent *cedar.Entity) (cedar.Decision,
 			"db_name":          cedar.String(r.DBName),
 			"tables":           stringSet(r.Tables),
 			"write_tables":     stringSet(r.WriteTables),
+			"tool":             cedar.String(r.Tool),
+			"args":             r.Args,
 		}),
 	}
 	return cedar.Authorize(p.policies, getter, req)

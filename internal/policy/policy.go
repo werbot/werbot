@@ -142,6 +142,9 @@ type Request struct {
 	// any other request leaves them empty.
 	DBName              string
 	Tables, WriteTables []string
+	// Tool and Args describe a tool call (mcp.call); others leave them empty.
+	Tool string
+	Args cedar.Record
 }
 
 // Decision lists the ids of the policies that decided it; "error:<id>" marks
@@ -275,6 +278,8 @@ func (ps *PolicySet) evaluate(r Request, p cedar.EntityUID) (cedar.Decision, ced
 			"db_name":          cedar.String(r.DBName),
 			"tables":           stringSet(r.Tables),
 			"write_tables":     stringSet(r.WriteTables),
+			"tool":             cedar.String(r.Tool),
+			"args":             r.Args,
 		}),
 	}
 	return cedar.Authorize(ps.policies, entityGetter{ps.entities, user}, req)

@@ -69,6 +69,14 @@ when { ["read"].containsAll(context.classes) };
 forbid (principal is Werbot::Agent, action in [Werbot::Action::"elasticsearch.connect", Werbot::Action::"mongodb.connect", Werbot::Action::"mysql.connect", Werbot::Action::"postgres.connect", Werbot::Action::"redis.connect", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query"], resource)
 unless { resource has agent_readonly && resource.agent_readonly };
 
+@id("agent:baseline:mcp_connect")
+permit (principal is Werbot::Agent, action in [Werbot::Action::"mcp.connect"], resource)
+when { context.kind == "stream" };
+
+@id("agent:baseline:mcp_read")
+permit (principal is Werbot::Agent, action in [Werbot::Action::"mcp.call"], resource)
+when { ["read"].containsAll(context.classes) };
+
 @id("agent:baseline:frozen")
 forbid (principal is Werbot::Agent, action, resource)
 when { principal.status == "frozen" };

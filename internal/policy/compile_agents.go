@@ -32,7 +32,9 @@ func agentEntities(entities cedar.EntityMap, agents []SnapshotAgent) {
 // connect is a stream, or the resource info check (empty kind, no channel)
 // db_query makes to learn the port:
 // agentReadonly guards the attribute with has, so a resource entity without
-// it never turns the forbid into an evaluation error that cedar skips. Every
+// it never turns the forbid into an evaluation error that cedar skips. A type
+// with a call action (mcp) opens its stream to agents and its tool calls of
+// exactly the read class (mcp_connect, mcp_read). Every
 // policy but blocked_runs is written even without agents, since an agent may
 // act before the snapshot lists it.
 func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uuid.UUID) {
@@ -61,6 +63,9 @@ func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uui
 	baseline(b, "db_connect", "permit", agentActions(db), `when { (context.kind == "stream" || context.kind == "") && `+agentReadonly+" }", len(db) > 0)
 	baseline(b, "db_read", "permit", agentActions(query), `when { ["read"].containsAll(context.classes) }`, len(query) > 0)
 	baseline(b, "db_readonly", "forbid", agentActions(slices.Concat(db, query)), "unless { "+agentReadonly+" }", len(db)+len(query) > 0)
+	mcp, call := callConnects(types), callActions(types)
+	baseline(b, "mcp_connect", "permit", agentActions(mcp), `when { context.kind == "stream" }`, len(mcp) > 0)
+	baseline(b, "mcp_read", "permit", agentActions(call), `when { ["read"].containsAll(context.classes) }`, len(call) > 0)
 	baseline(b, "frozen", "forbid", anyAgent, `when { principal.status == "frozen" }`, true)
 	baseline(b, "blocked_runs", "forbid", "principal, action, resource",
 		"when { ["+strings.Join(cedarStrings(rpcid.Strings(blockedRuns)), ", ")+"].contains(context.run_id) }", len(blockedRuns) > 0)
@@ -75,14 +80,28 @@ func agentActions(actions []string) string {
 func actionRef(a string) string { return fmt.Sprintf("Werbot::Action::%q", a) }
 
 // databaseConnects are the references of "<name>.connect" of the types
-// recorded as querylog or with a query action: agents connect to them only
-// with a verified agent_readonly credential.
+// with a query action or the databases recorded as querylog: agents connect
+// to them only with a verified agent_readonly credential. An mcp resource,
+// recorded as querylog too, is no database.
 func databaseConnects(types []connector.Type) []string {
 	var out []string
 	for _, t := range types {
 		_, query := t.QueryAction()
-		if c := t.Name + ".connect"; (query || t.RecordFormat == connector.RecordQuerylog) && slices.Contains(t.Actions, c) {
+		db := t.RecordFormat == connector.RecordQuerylog && t.Category == connector.CategoryDatabases
+		if c := t.Name + ".connect"; (query || db) && slices.Contains(t.Actions, c) {
 			out = append(out, actionRef(c))
+		}
+	}
+	return out
+}
+
+// callConnects are the references of "<name>.connect" of the types with a
+// call action.
+func callConnects(types []connector.Type) []string {
+	var out []string
+	for _, t := range types {
+		if _, call := t.CallAction(); call && slices.Contains(t.Actions, t.Name+".connect") {
+			out = append(out, actionRef(t.Name+".connect"))
 		}
 	}
 	return out

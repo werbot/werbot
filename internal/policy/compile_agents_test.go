@@ -156,8 +156,8 @@ func TestCompiledAgentPoliciesTypecheck(t *testing.T) {
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
 	// two bindings, two command forbids, two agent permits, a path rule,
-	// four locks, blocklist, eleven baseline policies
-	require.Len(t, list, 23)
+	// four locks, blocklist, thirteen baseline policies
+	require.Len(t, list, 25)
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*xast.Policy)(p.AST())), i)
 	}

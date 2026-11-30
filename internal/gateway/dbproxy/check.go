@@ -72,7 +72,7 @@ func (g *Guard) check(op Op, now time.Time) Verdict {
 		return Verdict{Allow: true}
 	}
 	c, granted := g.operation(op, st, now)
-	return g.verdict(op.Text, c, g.decide(op.DB, op.Text, c, granted, now))
+	return g.verdict(op.Text, c, g.decide(op, c, granted, now))
 }
 
 // overLimit counts an agent's query, execute and request and reports one past MaxQueries.
@@ -123,7 +123,8 @@ func (g *Guard) parsed(op Op) *statement {
 func (g *Guard) Forget(name string) { delete(g.stmts, name) }
 
 // operation classifies op; granted reports an execute whose parameters an
-// approval of its statement covers at now. An Opaque op is [opaque], never granted.
+// approval of its statement covers at now. An Opaque op is [opaque], never
+// granted; a tool call has the classes the connector gave it.
 func (g *Guard) operation(op Op, parsed *statement, now time.Time) (c *classified, granted bool) {
 	if op.Opaque {
 		return opaque, false
@@ -139,6 +140,8 @@ func (g *Guard) operation(op Op, parsed *statement, now time.Time) (c *classifie
 			return opaque, false
 		}
 		return g.executed(st, op), st.covers(op, now)
+	case "tool_call":
+		return toolClassified(op.Classes), false
 	}
 	return opaque, false // a function call, or a kind that carries no text to classify
 }
@@ -193,13 +196,13 @@ func (g *Guard) sum(s string) [32]byte {
 // decide asks the PDP about the operation, through the decision cache unless
 // the snapshot has custom Cedar, the classes are transient or an approval is
 // granted.
-func (g *Guard) decide(db, text string, c *classified, granted bool, now time.Time) gateway.Decision {
+func (g *Guard) decide(op Op, c *classified, granted bool, now time.Time) gateway.Decision {
 	cached := !granted && !g.profile.TextDependent && !c.res.Transient
-	k := decisionKey{c.key, db}
+	k := decisionKey{c.key, op.DB}
 	if e, ok := g.decisions[k]; cached && ok && now.Sub(e.at) < decisionTTL {
 		return e.d
 	}
-	d := g.h.PDP.Decide(g.request(db, text, c.classes, c.tables, c.writes, granted))
+	d := g.h.PDP.Decide(g.request(op, c.classes, c.tables, c.writes, granted))
 	if cached {
 		if len(g.decisions) >= decisionCacheSize {
 			clear(g.decisions) // ponytail: map instead of an LRU; an LRU if misses show
@@ -209,9 +212,15 @@ func (g *Guard) decide(db, text string, c *classified, granted bool, now time.Ti
 	return d
 }
 
-func (g *Guard) request(db, text string, classes, tables, writes []string, granted bool) gateway.AccessRequest {
-	return gateway.AccessRequest{Action: g.action, Kind: gateway.KindStream, Command: text, Classes: classes,
-		Tables: tables, WriteTables: writes, DBName: db, ApprovalGranted: granted}
+// request is the access request of op with classes and tables; a tool call
+// carries its tool and arguments.
+func (g *Guard) request(op Op, classes, tables, writes []string, granted bool) gateway.AccessRequest {
+	r := gateway.AccessRequest{Action: g.action, Kind: gateway.KindStream, Command: op.Text, Classes: classes,
+		Tables: tables, WriteTables: writes, DBName: op.DB, ApprovalGranted: granted}
+	if op.Kind == "tool_call" {
+		r.Tool, r.Args = op.Text, op.Args
+	}
+	return r
 }
 
 // verdict is the Verdict of decision d of an operation with text and c; a

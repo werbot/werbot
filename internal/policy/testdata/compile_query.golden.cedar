@@ -8,21 +8,21 @@ when { [Werbot::Resource::"019a0000-0000-7000-8000-000000000003"].contains(resou
 
 @id("command:019a0000-0000-7000-8000-0000000000c1")
 @message("No drops")
-forbid (principal, action in [Werbot::Action::"ssh.exec", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query"], resource)
+forbid (principal, action in [Werbot::Action::"ssh.exec", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query", Werbot::Action::"mcp.call"], resource)
 when { (principal in [Werbot::User::"019a0000-0000-7000-8000-000000000001"] || (principal is Werbot::Agent && principal.sponsor in [Werbot::User::"019a0000-0000-7000-8000-000000000001"])) && [Werbot::Resource::"019a0000-0000-7000-8000-0000000000f1"].contains(resource) && context.classes.containsAny(["destructive"]) };
 
 @id("command:019a0000-0000-7000-8000-0000000000c2")
 @obligation("approval")
-forbid (principal, action in [Werbot::Action::"ssh.exec", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query"], resource)
+forbid (principal, action in [Werbot::Action::"ssh.exec", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query", Werbot::Action::"mcp.call"], resource)
 when { (principal in [Werbot::User::"019a0000-0000-7000-8000-000000000001"] || principal is Werbot::Agent) && [Werbot::Resource::"019a0000-0000-7000-8000-0000000000f1"].contains(resource) && context.classes.containsAny(["write"]) }
 unless { context.approval_granted };
 
 @id("command:019a0000-0000-7000-8000-0000000000c2:agent")
-permit (principal is Werbot::Agent, action in [Werbot::Action::"ssh.exec", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query"], resource)
+permit (principal is Werbot::Agent, action in [Werbot::Action::"ssh.exec", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query", Werbot::Action::"mcp.call"], resource)
 when { principal is Werbot::Agent && [Werbot::Resource::"019a0000-0000-7000-8000-0000000000f1"].contains(resource) && ["write"].containsAll(context.classes) };
 
 @id("command:019a0000-0000-7000-8000-0000000000c3")
-permit (principal is Werbot::Agent, action in [Werbot::Action::"ssh.exec", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query"], resource)
+permit (principal is Werbot::Agent, action in [Werbot::Action::"ssh.exec", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query", Werbot::Action::"mcp.call"], resource)
 when { principal is Werbot::Agent && [Werbot::Resource::"019a0000-0000-7000-8000-0000000000f1"].contains(resource) && ["write"].containsAll(context.classes) };
 
 @id("blocklist")
@@ -61,6 +61,14 @@ when { ["read"].containsAll(context.classes) };
 @id("agent:baseline:db_readonly")
 forbid (principal is Werbot::Agent, action in [Werbot::Action::"elasticsearch.connect", Werbot::Action::"mongodb.connect", Werbot::Action::"mysql.connect", Werbot::Action::"postgres.connect", Werbot::Action::"redis.connect", Werbot::Action::"elasticsearch.query", Werbot::Action::"mongodb.query", Werbot::Action::"mysql.query", Werbot::Action::"postgres.query", Werbot::Action::"redis.query"], resource)
 unless { resource has agent_readonly && resource.agent_readonly };
+
+@id("agent:baseline:mcp_connect")
+permit (principal is Werbot::Agent, action in [Werbot::Action::"mcp.connect"], resource)
+when { context.kind == "stream" };
+
+@id("agent:baseline:mcp_read")
+permit (principal is Werbot::Agent, action in [Werbot::Action::"mcp.call"], resource)
+when { ["read"].containsAll(context.classes) };
 
 @id("agent:baseline:frozen")
 forbid (principal is Werbot::Agent, action, resource)

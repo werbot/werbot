@@ -85,6 +85,9 @@ type AccessRequest struct {
 	// any other request leaves them empty.
 	DBName              string
 	Tables, WriteTables []string
+	// Tool and Args describe a tool call (mcp.call); others leave them empty.
+	Tool string
+	Args cedar.Record
 }
 
 // Policy is a compiled snapshot: the local policy decision point.

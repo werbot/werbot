@@ -48,6 +48,16 @@ func newClassified(r sqlclass.Result) *classified {
 // opaque is the deterministic fail-closed classification.
 var opaque = newClassified(sqlclass.Opaque())
 
+// toolClassified is the classification of a tool call: the classes the
+// connector gave the tool of its resource, never a shared cache's (one tool
+// name may be classified differently on two resources); none is [opaque].
+func toolClassified(classes []string) *classified {
+	if len(classes) == 0 {
+		return opaque
+	}
+	return &classified{classes: classes, key: strings.Join(classes, ",") + "\x00\x00"}
+}
+
 // classCache is an LRU of classifications by the SHA-256 of the text, shared
 // by the sessions of one type. Transient results never enter it.
 type classCache struct {
@@ -120,8 +130,12 @@ func (g *Guard) classify(text string, sha [32]byte, db string) *classified {
 }
 
 // cached is the classification of text (SHA-256 sha): from the shared
-// cache, else from the dialect, cached unless transient.
+// cache, else from the dialect, cached unless transient. A Guard without a
+// dialect (tool calls) has no texts to classify: opaque.
 func (g *Guard) cached(text string, sha [32]byte) *classified {
+	if g.dialect == nil {
+		return opaque
+	}
 	if c := g.classes.get(sha); c != nil {
 		g.hits.Inc()
 		return c

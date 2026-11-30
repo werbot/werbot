@@ -123,7 +123,7 @@ func (s sessionPDP) QueryProfile(r AccessRequest) QueryProfile {
 func (s sessionPDP) with(r AccessRequest) AccessRequest {
 	b := s.base
 	b.Action, b.Command, b.Classes, b.ApprovalGranted = r.Action, r.Command, r.Classes, r.ApprovalGranted
-	b.DBName, b.Tables, b.WriteTables = r.DBName, r.Tables, r.WriteTables
+	b.DBName, b.Tables, b.WriteTables, b.Tool, b.Args = r.DBName, r.Tables, r.WriteTables, r.Tool, r.Args
 	return b
 }
 

@@ -23,10 +23,23 @@ func queryActions(types []connector.Type) []string {
 	return out
 }
 
+// callActions are the references of the call actions of types, by type name.
+func callActions(types []connector.Type) []string {
+	var out []string
+	for _, t := range types {
+		if a, ok := t.CallAction(); ok {
+			out = append(out, actionRef(a))
+		}
+	}
+	return out
+}
+
 // operationActions are the actions that run one operation, which command
-// rules cover: the exec actions, then the query actions of the registered types.
+// rules cover: the exec actions, then the query and the call actions of the
+// registered types.
 func operationActions() []string {
-	return slices.Concat(execActions(), queryActions(connector.Types()))
+	types := connector.Types()
+	return slices.Concat(execActions(), queryActions(types), callActions(types))
 }
 
 // operationAction is the action of t that runs one operation and the kind of
