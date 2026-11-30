@@ -49,27 +49,13 @@ e2e-sso:
 	go test -race -count=1 -run Keycloak -v ./internal/app/ -args -keycloak=http://127.0.0.1:18180; rc=$$?; \
 	$(KEYCLOAK) down -v; exit $$rc
 
-DATABASES = docker compose -f deploy/e2e/databases.yaml
-
 # connector tests against the databases stand (needs free ports 15432, 13306,
-# 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run); a stand left up keeps
-# its old certificates, so it goes first; a failed start prints the stand logs; the redis, mongo and
-# elasticsearch stream budgets (HOT_BUDGET=1, Linux only) run against it last; it is always removed at the end
+# 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run);
+# DB picks the databases (postgres mysql redis mongo es, default all) and only
+# their services start; see deploy/e2e/databases/test.sh
+DB ?=
 e2e-databases:
-	$(DATABASES) down -v
-	sh deploy/e2e/databases/gencerts.sh
-	$(DATABASES) up -d --wait || { $(DATABASES) logs --no-color --tail 40; $(DATABASES) down -v; exit 1; }
-	WERBOT_TEST_POSTGRES=127.0.0.1:15432 go test -count=1 -run Real -v ./internal/gateway/pgconnector/; rc=$$?; \
-	WERBOT_TEST_MYSQL=127.0.0.1:13306 WERBOT_TEST_MARIADB=127.0.0.1:13307 WERBOT_TEST_MYSQL_CLIENTS=1 \
-		go test -count=1 -v ./internal/gateway/mysqlconnector/ || rc=1; \
-	WERBOT_TEST_REDIS=127.0.0.1:6380 WERBOT_TEST_REDIS_TLS=127.0.0.1:6381 WERBOT_TEST_NOSQL_CLIENTS=1 \
-		go test -count=1 -v ./internal/gateway/redisconnector/ ./internal/connector/redis/ || rc=1; \
-	WERBOT_TEST_MONGO=127.0.0.1:27018 WERBOT_TEST_NOSQL_CLIENTS=1 go test -count=1 -v ./internal/gateway/mongoconnector/ || rc=1; \
-	WERBOT_TEST_ES=http://127.0.0.1:9201 WERBOT_TEST_NOSQL_CLIENTS=1 go test -count=1 -v ./internal/gateway/esconnector/ || rc=1; \
-	HOT_BUDGET=1 WERBOT_TEST_REDIS=127.0.0.1:6380 WERBOT_TEST_MONGO=127.0.0.1:27018 WERBOT_TEST_ES=http://127.0.0.1:9201 \
-		go test -p 1 -count=1 -run '^TestHotPath(Redis|Mongo|ES)$$/^stream$$' -v \
-		./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ || rc=1; \
-	$(DATABASES) down -v; exit $$rc
+	sh deploy/e2e/databases/test.sh $(DB)
 
 CLUSTER_PROJECT ?= werbot-cluster
 CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml

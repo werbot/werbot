@@ -142,17 +142,23 @@ jobs:
           go-version-file: go.mod
       - run: make bench-hot
 
-  # connector tests against the databases stand; make e2e-databases brings it
-  # up and down, the last step removes it after a cancelled run
+  # connector tests against the databases stand, one runner per database so
+  # only its stand services run next to its tests; make e2e-databases brings
+  # them up and down, the last step removes them after a cancelled run
   databases:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [postgres, mysql, redis, mongo, es]
+    name: databases (${{ matrix.db }})
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make e2e-databases
+      - run: make e2e-databases DB=${{ matrix.db }}
       - if: always()
         run: docker compose -f deploy/e2e/databases.yaml down -v
 
