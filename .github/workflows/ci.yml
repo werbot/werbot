@@ -124,8 +124,9 @@ jobs:
         run: psql --version || (sudo apt-get update && sudo apt-get install -y postgresql-client)
       # SFTP proxy tests run OpenSSH sftp-server; sshtest.SFTPServer fails without it when CI=true
       - run: test -x /usr/lib/openssh/sftp-server || (sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-sftp-server)
+      # internal/app runs ~530 s on CI runners, close to go test's default 10 min
       - if: matrix.part == 'app'
-        run: go test -count=1 -skip '^TestExecDecisionP99$' ./internal/app/
+        run: go test -count=1 -timeout 20m -skip '^TestExecDecisionP99$' ./internal/app/
       - if: matrix.part == 'rest'
         run: go list ./... | grep -v '/internal/app$' | xargs go test -count=1 -skip '^TestExecDecisionP99$'
       # The latency budget runs alone: the other packages' tests would share its CPU.
