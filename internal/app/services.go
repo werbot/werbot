@@ -18,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/audit"
+	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
@@ -31,6 +32,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
+	"github.com/werbot/werbot/internal/platform/version"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/internal/session"
@@ -118,6 +120,7 @@ type services struct {
 	Sessions   *session.Service
 	Recordings *session.Recordings
 	Audit      *audit.Service
+	Sinks      *audit.Sinks
 	Relay      *relay.Relay
 	IdPs       *oidclogin.Store //nolint:revive // name fixed by contract
 	OIDC       oidclogin.Config
@@ -143,7 +146,10 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	}
 	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
-		Recordings: session.NewRecordings(pool, store, kind, signer, nil), Audit: audit.New(audit.NewPostgres(pool)), Logger: logger}
+		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger}
+	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
+	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
+	s.Sinks = audit.NewSinks(pool, box, formats)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s}})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles})
 	// teams reads s.Identity, which is set below, before any request is served.
@@ -179,14 +185,17 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
 	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
+	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
+		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger}, cfg.AuditRetention, store)...)
 	if s.Jobs, err = jobs.NewClient(pool, workers, periodic, logger); err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
-// emailQueue is notify's queue on s.Jobs for identity, which is built
-// before the River client: the client takes identity's idp.recheck worker.
+// emailQueue is notify's queue on s.Jobs for identity and the audit export,
+// which are built before the River client: the client takes identity's
+// idp.recheck worker.
 type emailQueue struct {
 	s   *services
 	box *secretbox.Box
@@ -205,7 +214,7 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 }
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
-// PolicyService, SessionService, AuditService, AgentService, IdentityProviderService, CAService, HostService
+// PolicyService, SessionService, AuditService, AuditSinkService, AgentService, IdentityProviderService, CAService, HostService
 // (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
@@ -217,6 +226,7 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewPolicyServiceHandler(policy.NewHandler(s.Policy), opts...))
 	mux.Handle(werbotv1connect.NewSessionServiceHandler(session.NewSessionHandler(s.Sessions, s.Recordings), opts...))
 	mux.Handle(werbotv1connect.NewAuditServiceHandler(audit.NewHandler(s.Audit), opts...))
+	mux.Handle(werbotv1connect.NewAuditSinkServiceHandler(audit.NewSinkHandler(s.Sinks), opts...))
 	mux.Handle(werbotv1connect.NewAgentServiceHandler(newAgentHandler(s), opts...))
 	mux.Handle(werbotv1connect.NewIdentityProviderServiceHandler(oidclogin.NewIdentityProviderHandler(s.IdPs, s.OIDC), opts...))
 	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))

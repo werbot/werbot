@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -48,6 +48,18 @@ e2e-sso:
 	$(KEYCLOAK) up -d --wait || { $(KEYCLOAK) down -v; exit 1; }
 	go test -race -count=1 -run Keycloak -v ./internal/app/ -args -keycloak=http://127.0.0.1:18180; rc=$$?; \
 	$(KEYCLOAK) down -v; exit $$rc
+
+AUDIT_STAND = docker compose -p werbot-audit-export -f deploy/e2e/audit-export.yaml
+
+# audit export e2e against the OTel Collector and rsyslog stand (needs make
+# dev-db and free ports 14318, 16514, 26514); the stand is always removed at
+# the end, its logs printed on failure
+e2e-audit:
+	sh deploy/e2e/audit-export/gencerts.sh
+	$(AUDIT_STAND) up -d --build --wait || { $(AUDIT_STAND) logs --no-color; $(AUDIT_STAND) down -v; exit 1; }
+	go test -race -count=1 -run '^TestAuditExport' -v ./internal/app/ -args -audit-export=$(CURDIR)/deploy/e2e/audit-export; rc=$$?; \
+	[ $$rc -eq 0 ] || $(AUDIT_STAND) logs --no-color; \
+	$(AUDIT_STAND) down -v; exit $$rc
 
 # connector tests against the databases stand (needs free ports 15432, 13306,
 # 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run);

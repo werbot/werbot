@@ -70,6 +70,10 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.HostServiceRevokeHostProcedure,
 		werbotv1connect.HostServiceCreateJoinTokenProcedure,
 		werbotv1connect.HostServiceRevokeJoinTokenProcedure,
+		werbotv1connect.AuditSinkServiceCreateProcedure,
+		werbotv1connect.AuditSinkServiceUpdateProcedure,
+		werbotv1connect.AuditSinkServiceDeleteProcedure,
+		werbotv1connect.AuditSinkServiceResetProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -119,6 +123,12 @@ func TestFreshMFAProceduresCA(t *testing.T) {
 // lists and the public Enroll, BeginRenew and Renew do not.
 func TestFreshMFAProceduresHost(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_host_proto.Services().ByName("HostService"), "RevokeHost", "CreateJoinToken", "RevokeJoinToken")
+}
+
+// Changing, deleting or resetting an audit sink needs a fresh MFA; listing
+// and testing one do not.
+func TestFreshMFAProceduresAuditSink(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_audit_proto.Services().ByName("AuditSinkService"), "Create", "Update", "Delete", "Reset")
 }
 
 func assertDenied(t *testing.T, err error, text, name string) {

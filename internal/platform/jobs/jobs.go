@@ -28,6 +28,18 @@ const (
 	QueueExport = "export"
 )
 
+// RescueStuckJobsAfter is how long a job may stay running before River
+// retries it: the job of a replica that crashed. Every worker's Timeout
+// stays below it, so a live job is never run twice; a unique job (one
+// audit.export per sink) is blocked at most this long.
+const RescueStuckJobsAfter = 10 * time.Minute
+
+// SoftStopTimeout is how long Stop waits for running jobs before it cancels
+// them (River then makes them available again). A replica that stops never
+// leaves a job running, which would block a unique job (audit.export of a
+// sink) until RescueStuckJobsAfter; it stays below serve's 10 s River stop.
+const SoftStopTimeout = 5 * time.Second
+
 // queues is the only place for MaxWorkers.
 var queues = map[string]river.QueueConfig{
 	QueueDefault:     {MaxWorkers: 10},
@@ -69,5 +81,7 @@ func NewClient(pool *pgxpool.Pool, workers *river.Workers, periodic []*river.Per
 		Logger:       logger,
 		// Sealed e-mails and other done jobs go after 1h, not the 24h default.
 		CompletedJobRetentionPeriod: time.Hour,
+		RescueStuckJobsAfter:        RescueStuckJobsAfter,
+		SoftStopTimeout:             SoftStopTimeout,
 	})
 }

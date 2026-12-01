@@ -53,6 +53,12 @@ func (w *retentionWorker) Work(ctx context.Context, _ *river.Job[RetentionArgs])
 	return w.r.Run(ctx, time.Now())
 }
 
+// Timeout covers several DETACH … CONCURRENTLY waits (each up to the pool's
+// 30 s statement timeout) and lock retries; it stays below
+// jobs.RescueStuckJobsAfter. An interrupted run is finished by River's retry
+// or the next daily run (Ruling G6).
+func (w *retentionWorker) Timeout(*river.Job[RetentionArgs]) time.Duration { return 9 * time.Minute }
+
 // RegisterJobs adds the audit.partitions and audit.retention workers and
 // returns their daily periodic jobs for jobs.NewClient; audit.partitions also
 // runs at start. retention is config.AuditRetention (0 keeps everything).
