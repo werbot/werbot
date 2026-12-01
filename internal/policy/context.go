@@ -45,3 +45,17 @@ func (ps *PolicySet) typeHasAction(id uuid.UUID, action string) bool {
 	t, ok := connector.Lookup(string(typ))
 	return ok && slices.Contains(t.Actions, action)
 }
+
+// entityGetter adds the request user to the compiled entities without copying them.
+type entityGetter struct {
+	entities cedar.EntityMap
+	user     cedar.Entity
+}
+
+func (g entityGetter) Get(uid cedar.EntityUID) (cedar.Entity, bool) {
+	if uid == g.user.UID {
+		return g.user, true
+	}
+	e, ok := g.entities[uid]
+	return e, ok
+}

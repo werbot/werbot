@@ -130,6 +130,18 @@ func TestCallAction(t *testing.T) {
 	assert.Equal(t, "x.call", a)
 }
 
+func TestSFTPAction(t *testing.T) {
+	assert.Equal(t, "internal:sftp", SFTPCommand)
+	ty := valid("x")
+	a, ok := ty.SFTPAction()
+	assert.False(t, ok, "no sftp action")
+	assert.Empty(t, a)
+	ty.Actions = []string{"x.connect", "x.exec", "x.sftp"}
+	a, ok = ty.SFTPAction()
+	assert.True(t, ok)
+	assert.Equal(t, "x.sftp", a)
+}
+
 func TestRegisterRequiresShellForTerminal(t *testing.T) {
 	t.Cleanup(func() { registry = nil })
 	x := valid("x")

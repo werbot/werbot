@@ -241,6 +241,7 @@ func (p *Policy) evaluate(r AccessRequest, agent *cedar.Entity) (cedar.Decision,
 			"write_tables":     stringSet(r.WriteTables),
 			"tool":             cedar.String(r.Tool),
 			"args":             r.Args,
+			"sftp_op":          cedar.String(r.SFTPOp),
 		}),
 	}
 	return cedar.Authorize(p.policies, getter, req)

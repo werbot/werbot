@@ -145,6 +145,8 @@ type Request struct {
 	// Tool and Args describe a tool call (mcp.call); others leave them empty.
 	Tool string
 	Args cedar.Record
+	// SFTPOp is the operation of an sftp action (context.sftp_op); "" otherwise.
+	SFTPOp string
 }
 
 // Decision lists the ids of the policies that decided it; "error:<id>" marks
@@ -280,21 +282,8 @@ func (ps *PolicySet) evaluate(r Request, p cedar.EntityUID) (cedar.Decision, ced
 			"write_tables":     stringSet(r.WriteTables),
 			"tool":             cedar.String(r.Tool),
 			"args":             r.Args,
+			"sftp_op":          cedar.String(r.SFTPOp),
 		}),
 	}
 	return cedar.Authorize(ps.policies, entityGetter{ps.entities, user}, req)
-}
-
-// entityGetter adds the request user to the compiled entities without copying them.
-type entityGetter struct {
-	entities cedar.EntityMap
-	user     cedar.Entity
-}
-
-func (g entityGetter) Get(uid cedar.EntityUID) (cedar.Entity, bool) {
-	if uid == g.user.UID {
-		return g.user, true
-	}
-	e, ok := g.entities[uid]
-	return e, ok
 }

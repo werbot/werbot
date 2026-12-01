@@ -88,6 +88,8 @@ type AccessRequest struct {
 	// Tool and Args describe a tool call (mcp.call); others leave them empty.
 	Tool string
 	Args cedar.Record
+	// SFTPOp is the operation of an sftp action (context.sftp_op); "" otherwise.
+	SFTPOp string
 }
 
 // Policy is a compiled snapshot: the local policy decision point.

@@ -207,6 +207,19 @@ func (t Type) ShellAction() (string, bool) {
 	return "", false
 }
 
+// SFTPCommand is the session command of an SFTP subsystem session; its
+// action is the type's SFTPAction.
+const SFTPCommand = "internal:sftp"
+
+// SFTPAction returns the action of t that runs one SFTP operation
+// ("<name>.sftp"); "" and false when t has none.
+func (t Type) SFTPAction() (string, bool) {
+	if a := t.Name + ".sftp"; slices.Contains(t.Actions, a) {
+		return a, true
+	}
+	return "", false
+}
+
 // QueryAction returns the action of t that runs one database query
 // ("<name>.query"); "" and false when t has none.
 func (t Type) QueryAction() (string, bool) {

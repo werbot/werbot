@@ -140,3 +140,17 @@ func TestSchemaHasPathContext(t *testing.T) {
 	}
 	assert.Equal(t, resolved.BoolType{}, ctx["console"].Type)
 }
+
+// TestSchemaSFTPOp checks the ssh.sftp action and context.sftp_op on every
+// action (contract §3.7b).
+func TestSchemaSFTPOp(t *testing.T) {
+	var s schema.Schema
+	require.NoError(t, s.UnmarshalCedar([]byte(policy.Schema())))
+	res, err := s.Resolve()
+	require.NoError(t, err)
+	for _, action := range []string{"ssh.sftp", "ssh.exec", "ssh.connect"} {
+		a, ok := res.Actions[cedar.NewEntityUID("Werbot::Action", cedar.String(action))]
+		require.True(t, ok, action)
+		assert.Equal(t, resolved.StringType{}, a.AppliesTo.Context["sftp_op"].Type, action)
+	}
+}

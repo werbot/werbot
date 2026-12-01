@@ -39,16 +39,13 @@ func agentEntities(entities cedar.EntityMap, agents []SnapshotAgent) {
 // policy but blocked_runs is written even without agents, since an agent may
 // act before the snapshot lists it.
 func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uuid.UUID) {
-	var connect, exec, sftp, rf []string
+	var connect, exec, rf []string
 	for _, t := range types {
 		if a, ok := t.ExecAction(); ok {
 			exec = append(exec, actionRef(a))
 			if c := t.Name + ".connect"; slices.Contains(t.Actions, c) {
 				connect = append(connect, actionRef(c))
 			}
-		}
-		if a := t.Name + ".sftp"; slices.Contains(t.Actions, a) {
-			sftp = append(sftp, actionRef(a))
 		}
 		if a := t.Name + ".remote_forward"; slices.Contains(t.Actions, a) {
 			rf = append(rf, actionRef(a))
@@ -58,6 +55,7 @@ func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uui
 	baseline(b, "read", "permit", agentActions(exec), `when { ["read"].containsAll(context.classes) }`, len(exec) > 0)
 	baseline(b, "dangerous", "forbid", anyAgent, `when { context.classes.containsAny(["destructive", "secrets", "egress"]) }`, true)
 	baseline(b, "terminal", "forbid", anyAgent, `when { context.kind == "terminal" }`, true)
+	sftp := sftpActions(types)
 	baseline(b, "sftp", "forbid", agentActions(sftp), "", len(sftp) > 0)
 	baseline(b, "remote_forward", "forbid", agentActions(rf), "", len(rf) > 0)
 	db, query := databaseConnects(types), queryActions(types)

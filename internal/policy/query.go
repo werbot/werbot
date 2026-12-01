@@ -34,12 +34,23 @@ func callActions(types []connector.Type) []string {
 	return out
 }
 
+// sftpActions are the references of the sftp actions of types, by type name.
+func sftpActions(types []connector.Type) []string {
+	var out []string
+	for _, t := range types {
+		if a, ok := t.SFTPAction(); ok {
+			out = append(out, actionRef(a))
+		}
+	}
+	return out
+}
+
 // operationActions are the actions that run one operation, which command
-// rules cover: the exec actions, then the query and the call actions of the
-// registered types.
+// rules cover: the exec actions, then the query, the call and the sftp
+// actions of the registered types.
 func operationActions() []string {
 	types := connector.Types()
-	return slices.Concat(execActions(), queryActions(types), callActions(types))
+	return slices.Concat(execActions(), queryActions(types), callActions(types), sftpActions(types))
 }
 
 // operationAction is the action of t that runs one operation and the kind of

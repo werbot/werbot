@@ -73,9 +73,9 @@ func selects(sel Selector, r SnapshotResource) bool {
 
 // writeCommandRules emits one forbid per deny or approval rule of people or
 // agents, sorted by ID, and the agent permit of each allow and approval rule
-// (writeAgentPermit), both on the exec and query actions: bindings already
-// allow people exec and query. Rules without subjects, without resources or
-// without exec or query types emit nothing.
+// (writeAgentPermit), both on the operation actions (operationActions):
+// bindings already allow people every action. Rules without subjects,
+// without resources or without operation types emit nothing.
 func writeCommandRules(b *strings.Builder, rules []SnapshotCommandRule) error {
 	actions := operationActions()
 	for _, r := range slices.SortedFunc(slices.Values(rules), func(x, y SnapshotCommandRule) int { return compareIDs(x.ID, y.ID) }) {

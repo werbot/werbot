@@ -18,8 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 )
 
-// sftpy is a type with an sftp action, which no registered type declares
-// before stage 23b.
+// sftpy is a second type with an sftp action, next to ssh since stage 23b.
 func init() {
 	connector.Register(connector.Type{Name: "sftpy", NewConfig: func() proto.Message { return &emptypb.Empty{} },
 		Validate: func(proto.Message) error { return nil }, Actions: []string{"sftpy.connect", "sftpy.sftp"},
@@ -137,10 +136,8 @@ func TestAgentBaselineSFTP(t *testing.T) {
 	assert.True(t, authorize(t, s, human).Allow, "the sponsor keeps the type's actions")
 
 	assert.Equal(t, 1, strings.Count(compileText(t, s), `@id("agent:baseline:sftp")`))
-	ssh, ok := connector.Lookup("ssh")
-	require.True(t, ok)
 	var b strings.Builder
-	writeBaseline(&b, []connector.Type{ssh}, nil)
+	writeBaseline(&b, []connector.Type{{Name: "plain", Actions: []string{"plain.connect", "plain.exec"}}}, nil)
 	assert.NotContains(t, b.String(), "agent:baseline:sftp", "no type declares sftp")
 	assert.Contains(t, b.String(), `@id("agent:baseline:read")`)
 }

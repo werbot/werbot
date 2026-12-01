@@ -19,7 +19,7 @@ func TestSSHRegistered(t *testing.T) {
 	ty, ok := connector.Lookup("ssh")
 	require.True(t, ok)
 	assert.Equal(t, connector.CategoryServers, ty.Category)
-	assert.Equal(t, []string{"ssh.connect", "ssh.exec", "ssh.shell", "ssh.remote_forward"}, ty.Actions, "connect first: CheckAccess uses Actions[0]")
+	assert.Equal(t, []string{"ssh.connect", "ssh.exec", "ssh.shell", "ssh.remote_forward", "ssh.sftp"}, ty.Actions, "connect first: CheckAccess uses Actions[0]")
 	a, ok := ty.ExecAction()
 	assert.True(t, ok)
 	assert.Equal(t, "ssh.exec", a)
@@ -28,6 +28,20 @@ func TestSSHRegistered(t *testing.T) {
 	assert.Equal(t, "ssh.shell", a)
 	assert.Equal(t, "L2", ty.Level)
 	assert.Equal(t, []connector.Kind{connector.KindTerminal, connector.KindExec, connector.KindStream}, ty.Kinds)
+}
+
+// Contract §3.7b: ssh declares ssh.sftp; telnet has no file transfer.
+func TestSSHTypeActionsSFTP(t *testing.T) {
+	ty, ok := connector.Lookup("ssh")
+	require.True(t, ok)
+	a, ok := ty.SFTPAction()
+	assert.True(t, ok)
+	assert.Equal(t, "ssh.sftp", a)
+	tel, ok := connector.Lookup("telnet")
+	require.True(t, ok)
+	assert.NotContains(t, tel.Actions, "telnet.sftp")
+	_, ok = tel.SFTPAction()
+	assert.False(t, ok, "telnet has no sftp action")
 }
 
 func TestSSHValidate(t *testing.T) {
