@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/platform/hashchain"
 )
@@ -54,13 +56,9 @@ type event struct {
 	} `json:"unmapped"`
 }
 
-// Map maps e to OCSF; version is the Werbot version. A non-nil chain adds
-// the record_integrity attestation and moves to e.
-func Map(e export.Event, chain *export.Chain, version string) (export.Record, error) {
-	n, err := export.ParseNative(e)
-	if err != nil {
-		return export.Record{}, err
-	}
+// Map maps n to OCSF; version is the Werbot version. A non-nil chain adds
+// the record_integrity attestation and moves to n.
+func Map(n export.Native, chain *export.Chain, version string) (export.Record, error) {
 	m := classify(&n)
 	ev := newEvent(&n, m, version)
 	m.fill(&ev, &n)
@@ -70,14 +68,14 @@ func Map(e export.Event, chain *export.Chain, version string) (export.Record, er
 	}
 	body, err := json.Marshal(&ev)
 	if err != nil {
-		return export.Record{}, fmt.Errorf("ocsf: encode event %s: %w", e.ID, err)
+		return export.Record{}, fmt.Errorf("ocsf: encode event %s: %w", n.ID, err)
 	}
 	if chain != nil {
-		if body, err = attest(body, e, chain); err != nil {
+		if body, err = attest(body, n.ID, chain); err != nil {
 			return export.Record{}, err
 		}
 	}
-	return export.Record{ID: e.ID, Time: e.Time, Name: m.name, Severity: ev.SeverityID, Body: body}, nil
+	return export.Record{ID: n.ID, Time: n.Time, Name: m.name, Severity: ev.SeverityID, Body: body}, nil
 }
 
 // attestation is one record_integrity attestation of the sink's hash chain.
@@ -103,8 +101,8 @@ type prevEvent struct {
 const attestationKey = `,"attestation_list":`
 
 // attest appends attestation_list to body, the hash of body chained to the
-// previous event (genesis before the first), and moves chain to e.
-func attest(body []byte, e export.Event, chain *export.Chain) ([]byte, error) {
+// previous event (genesis before the first), and moves chain to event id.
+func attest(body []byte, id uuid.UUID, chain *export.Chain) ([]byte, error) {
 	prev := chain.Prev
 	if len(prev) == 0 {
 		prev = hashchain.Genesis()
@@ -116,14 +114,14 @@ func attest(body []byte, e export.Event, chain *export.Chain) ([]byte, error) {
 	}
 	list, err := json.Marshal([]attestation{a})
 	if err != nil {
-		return nil, fmt.Errorf("ocsf: encode attestation of %s: %w", e.ID, err)
+		return nil, fmt.Errorf("ocsf: encode attestation of %s: %w", id, err)
 	}
 	out := bytes.NewBuffer(make([]byte, 0, len(body)+len(attestationKey)+len(list)))
 	out.Write(body[:len(body)-1])
 	out.WriteString(attestationKey)
 	out.Write(list)
 	out.WriteByte('}')
-	chain.Prev, chain.PrevID = h, e.ID
+	chain.Prev, chain.PrevID = h, id
 	return out.Bytes(), nil
 }
 

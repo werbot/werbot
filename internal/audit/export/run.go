@@ -1,7 +1,6 @@
 package export
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -33,11 +32,15 @@ type Deps struct {
 	WebURL  string
 	Metrics *metrics.Registry
 	Logger  *slog.Logger
-
-	BatchSize     int           // events per read; 0 → 500
-	MaxBatchBytes int           // bodies per delivery; 0 → 1 MiB
-	RunBudget     time.Duration // one Run; 0 → 60 s
 }
+
+// Limits of one Run: events per read, bodies per delivery, and the time
+// after which Run leaves the rest to the next one.
+const (
+	batchSize     = 500
+	maxBatchBytes = 1 << 20
+	runBudget     = time.Minute
+)
 
 // step is what follows one batch.
 type step int
@@ -50,12 +53,10 @@ const (
 
 // Run delivers the undelivered events of one sink, the audit stream first,
 // then the queries stream, each batch in its own transaction, until both are
-// done or RunBudget is spent. A sink another Run is delivering is left to it
+// done or runBudget is spent. A sink another Run is delivering is left to it
 // (nil). An error keeps the cursor and chain where they were.
 func Run(ctx context.Context, d Deps, orgID, sinkID uuid.UUID) error {
-	d.BatchSize = cmp.Or(d.BatchSize, 500)
-	d.MaxBatchBytes = cmp.Or(d.MaxBatchBytes, 1<<20)
-	deadline := time.Now().Add(cmp.Or(d.RunBudget, time.Minute))
+	deadline := time.Now().Add(runBudget)
 	for _, s := range []Stream{StreamAudit, StreamQueries} {
 		for {
 			st, err := runOnce(ctx, d, orgID, sinkID, s)
@@ -124,7 +125,7 @@ func readsQueries(categories []string) bool {
 // database error, which rolls the transaction back.
 func exportBatch(ctx context.Context, d Deps, tx pgx.Tx, org uuid.UUID, row dbq.GetSinkForExportRow, s Stream) (st step, failed, err error) {
 	q := dbq.New(tx)
-	b, err := Read(ctx, tx, org, s, cursorOf(row, s), d.BatchSize)
+	b, err := Read(ctx, tx, org, s, cursorOf(row, s), batchSize)
 	if err != nil {
 		return stepStop, nil, err
 	}
@@ -135,7 +136,7 @@ func exportBatch(ctx context.Context, d Deps, tx pgx.Tx, org uuid.UUID, row dbq.
 	}
 	switch {
 	case failed == nil:
-		return out.next(b, d.BatchSize), nil, saveDelivered(ctx, q, org, row, s, out)
+		return out.next(b), nil, saveDelivered(ctx, q, org, row, s, out)
 	case errors.Is(failed, ErrGone):
 		return stepStop, nil, disableGone(ctx, d, tx, org, row.ID)
 	}
@@ -169,14 +170,8 @@ func saveDelivered(ctx context.Context, q *dbq.Queries, org uuid.UUID, row dbq.G
 	if out.chain.PrevID != uuid.Nil {
 		chainID = &out.chain.PrevID
 	}
-	var err error
-	if s == StreamQueries {
-		err = q.SinkDeliveredQueries(ctx, dbq.SinkDeliveredQueriesParams{CursorXid: out.to.XID, CursorID: out.to.ID,
-			ChainHash: out.chain.Prev, ChainEventID: chainID, ID: row.ID, OrgID: org})
-	} else {
-		err = q.SinkDeliveredAudit(ctx, dbq.SinkDeliveredAuditParams{CursorXid: out.to.XID, CursorID: out.to.ID,
-			ChainHash: out.chain.Prev, ChainEventID: chainID, ID: row.ID, OrgID: org})
-	}
+	err := q.SinkDelivered(ctx, dbq.SinkDeliveredParams{Stream: string(s), CursorXid: out.to.XID, CursorID: out.to.ID,
+		ChainHash: out.chain.Prev, ChainEventID: chainID, ID: row.ID, OrgID: org})
 	if err != nil || s != lastStream(row.Categories) {
 		return err
 	}

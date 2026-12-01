@@ -103,7 +103,7 @@ func TestOCSFChain(t *testing.T) {
 	prev, prevID := make([]byte, 32), uuid.Nil
 	for i, n := range []export.Native{auditNative("auth.login"), agentDeny("egress"), queryNative("query", "postgres", "SELECT 1")} {
 		n.ID = uuid.New()
-		r, err := Map(eventOf(t, n), chain, "1.0.0")
+		r, err := Map(n, chain, "1.0.0")
 		require.NoError(t, err)
 		require.True(t, json.Valid(r.Body))
 		body, a := attested(t, r.Body)
@@ -144,7 +144,7 @@ func TestOCSFGolden(t *testing.T) {
 		// A fresh chain per golden: adding or reordering a case changes no other file.
 		chain := &export.Chain{UID: "01900000-0000-7000-8000-00000000ffff", Prev: bytes.Repeat([]byte{0x11}, 32),
 			PrevID: uuid.MustParse("01900000-0000-7000-8000-0000000000ff")}
-		r, err := Map(eventOf(t, c.n), chain, "1.0.0")
+		r, err := Map(c.n, chain, "1.0.0")
 		require.NoError(t, err)
 		got, name := string(r.Body)+"\n", c.name+".json"
 		if *update {
@@ -162,11 +162,10 @@ func TestOCSFGolden(t *testing.T) {
 func BenchmarkOCSFMap(b *testing.B) {
 	n := agentDeny("write")
 	n.Data["policy_ids"] = []any{"p1"}
-	e := eventOf(b, n)
 	chain := &export.Chain{UID: "sink"}
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := Map(e, chain, "1.0.0"); err != nil {
+		if _, err := Map(n, chain, "1.0.0"); err != nil {
 			b.Fatal(err)
 		}
 	}

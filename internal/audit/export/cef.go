@@ -20,12 +20,8 @@ var (
 // FormatCEF formats events as ArcSight CEF for syslog sinks; version is the
 // Werbot version of the header.
 func FormatCEF(version string) Format {
-	return func(e Event, _ *Chain) (Record, error) {
-		n, err := ParseNative(e)
-		if err != nil {
-			return Record{}, err
-		}
-		name, sev := nameOf(n), SeverityOf(n)
+	return func(n Native, _ *Chain) (Record, error) {
+		name, sev := NameOf(n), SeverityOf(n)
 		var b strings.Builder
 		b.WriteString("CEF:0|Werbot|Werbot|")
 		for _, h := range []string{version, name, name} {
@@ -39,7 +35,7 @@ func FormatCEF(version string) Format {
 			return Record{}, err
 		}
 		writeCEFExtension(&b, n, msg)
-		return Record{ID: e.ID, Time: e.Time, Name: name, Severity: sev, Body: []byte(b.String())}, nil
+		return Record{ID: n.ID, Time: n.Time, Name: name, Severity: sev, Body: []byte(b.String())}, nil
 	}
 }
 

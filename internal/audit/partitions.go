@@ -59,6 +59,6 @@ SELECT werbot_month_partitions('query_event', now(), now() + interval '3 months'
 }
 
 func isLockTimeout(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == lockNotAvailable
+	pe, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pe.Code == lockNotAvailable
 }

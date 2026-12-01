@@ -107,13 +107,13 @@ SELECT id, kind, format, categories, config, secret_ciphertext, key_id, enabled,
 FROM audit_sink
 WHERE id = @id AND org_id = @org_id;
 
--- name: SinkDeliveredAudit :exec
-UPDATE audit_sink SET cursor_xid = @cursor_xid::xid8, cursor_id = @cursor_id::uuid,
-    chain_hash = @chain_hash, chain_event_id = @chain_event_id
-WHERE id = @id AND org_id = @org_id;
-
--- name: SinkDeliveredQueries :exec
-UPDATE audit_sink SET query_cursor_xid = @cursor_xid::xid8, query_cursor_id = @cursor_id::uuid,
+-- name: SinkDelivered :exec
+-- Moves the cursor of @stream ('audit' or 'queries') and the chain.
+UPDATE audit_sink SET
+    cursor_xid = CASE WHEN @stream::text = 'queries' THEN cursor_xid ELSE @cursor_xid::xid8 END,
+    cursor_id = CASE WHEN @stream::text = 'queries' THEN cursor_id ELSE @cursor_id::uuid END,
+    query_cursor_xid = CASE WHEN @stream::text = 'queries' THEN @cursor_xid::xid8 ELSE query_cursor_xid END,
+    query_cursor_id = CASE WHEN @stream::text = 'queries' THEN @cursor_id::uuid ELSE query_cursor_id END,
     chain_hash = @chain_hash, chain_event_id = @chain_event_id
 WHERE id = @id AND org_id = @org_id;
 

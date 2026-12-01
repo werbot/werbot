@@ -11,14 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testEvent is the Event Read would return for n.
-func testEvent(t testing.TB, n Native) Event {
-	t.Helper()
-	e, err := eventOf(n)
-	require.NoError(t, err)
-	return e
-}
-
 func testNative(action string) Native {
 	user := uuid.MustParse("01900000-0000-7000-8000-000000000001")
 	return Native{
@@ -33,18 +25,19 @@ func testNative(action string) Native {
 func TestFormatNative(t *testing.T) {
 	n := testNative("session.deny")
 	n.Data = map[string]any{"reason": "denied"}
-	e := testEvent(t, n)
-	r, err := FormatNative(e, &Chain{UID: "sink"})
+	r, err := FormatNative(n, &Chain{UID: "sink"})
 	require.NoError(t, err)
-	assert.Equal(t, []byte(e.Raw), r.Body)
+	raw, err := json.Marshal(n)
+	require.NoError(t, err)
+	assert.Equal(t, raw, r.Body)
 	assert.Equal(t, "session.deny", r.Name)
 	assert.Equal(t, SeverityOf(n), r.Severity)
 	assert.Equal(t, 3, r.Severity)
-	assert.Equal(t, e.ID, r.ID)
-	assert.Equal(t, e.Time, r.Time)
+	assert.Equal(t, n.ID, r.ID)
+	assert.Equal(t, n.Time, r.Time)
 
 	long := testNative(strings.Repeat("é", 40))
-	r, err = FormatNative(testEvent(t, long), nil)
+	r, err = FormatNative(long, nil)
 	require.NoError(t, err)
 	assert.Equal(t, strings.Repeat("é", 16), r.Name, "cut to 32 bytes on a rune boundary")
 }
@@ -62,11 +55,10 @@ func TestFormatQueryNames(t *testing.T) {
 		n := testNative("query." + c.kind)
 		n.Target.ResourceType = c.resourceType
 		n.Query = &NativeQuery{Kind: c.kind, Text: "x"}
-		e := testEvent(t, n)
-		r, err := FormatNative(e, nil)
+		r, err := FormatNative(n, nil)
 		require.NoError(t, err)
 		assert.Equal(t, c.want, r.Name, c.kind)
-		r, err = FormatCEF("1.0.0")(e, nil)
+		r, err = FormatCEF("1.0.0")(n, nil)
 		require.NoError(t, err)
 		assert.Equal(t, c.want, r.Name, c.kind)
 		assert.True(t, strings.HasPrefix(string(r.Body), "CEF:0|Werbot|Werbot|1.0.0|"+c.want+"|"+c.want+"|"), string(r.Body))
@@ -126,7 +118,7 @@ func TestFormatCEF(t *testing.T) {
 	run := uuid.MustParse("01900000-0000-7000-8000-0000000000cc")
 	n.Actor.AgentRunID, n.Actor.Agent = &run, "claude"
 	n.Data = map[string]any{"reason": "a=b\nc"}
-	r, err := cef(testEvent(t, n), nil)
+	r, err := cef(n, nil)
 	require.NoError(t, err)
 	s := string(r.Body)
 	assert.True(t, strings.HasPrefix(s, "CEF:0|Werbot|Werbot|1.0.0|session.deny|session.deny|7|"), s)
@@ -144,7 +136,7 @@ func TestFormatCEF(t *testing.T) {
 	n.Actor = NativeActor{Kind: "system"}
 	n.Target, n.IP = NativeTarget{}, ""
 	n.Data = nil
-	r, err = cef(testEvent(t, n), nil)
+	r, err = cef(n, nil)
 	require.NoError(t, err)
 	s = string(r.Body)
 	assert.True(t, strings.HasPrefix(s, `CEF:0|Werbot|Werbot|1.0.0|x\|y\\z|x\|y\\z|3|rt=`), s)
@@ -154,7 +146,7 @@ func TestFormatCEF(t *testing.T) {
 
 	n = testNative("query.query")
 	n.Query = &NativeQuery{Kind: "query", Text: "SELECT 1\r\nWHERE a=b \\ " + strings.Repeat("я", 1100), Decision: "allow"}
-	r, err = cef(testEvent(t, n), nil)
+	r, err = cef(n, nil)
 	require.NoError(t, err)
 	s = string(r.Body)
 	assert.NotContains(t, s, "\n")
@@ -174,7 +166,7 @@ func unescapeCEF(s string) string {
 func TestFormatCEFMsgIsData(t *testing.T) {
 	n := testNative("member.invite")
 	n.Data = map[string]any{"email": "bob@example.com", "n": json.Number("12345678901234567890")}
-	r, err := FormatCEF("dev")(testEvent(t, n), nil)
+	r, err := FormatCEF("dev")(n, nil)
 	require.NoError(t, err)
 	_, msg, _ := strings.Cut(string(r.Body), " msg=")
 	assert.JSONEq(t, `{"email":"bob@example.com","n":12345678901234567890}`, unescapeCEF(msg))

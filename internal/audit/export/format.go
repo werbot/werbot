@@ -1,7 +1,6 @@
 package export
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -20,26 +19,15 @@ type Chain struct {
 }
 
 // Format turns one event into the record a sink delivers; it may move chain.
-type Format func(e Event, chain *Chain) (Record, error)
+type Format func(n Native, chain *Chain) (Record, error)
 
 // FormatNative delivers the Native JSON as is.
-func FormatNative(e Event, _ *Chain) (Record, error) {
-	n, err := ParseNative(e)
+func FormatNative(n Native, _ *Chain) (Record, error) {
+	body, err := json.Marshal(n)
 	if err != nil {
-		return Record{}, err
+		return Record{}, fmt.Errorf("export: encode event %s: %w", n.ID, err)
 	}
-	return Record{ID: e.ID, Time: e.Time, Name: nameOf(n), Severity: SeverityOf(n), Body: e.Raw}, nil
-}
-
-// ParseNative decodes the Native of e; numbers of data stay exact.
-func ParseNative(e Event) (Native, error) {
-	var n Native
-	d := json.NewDecoder(bytes.NewReader(e.Raw))
-	d.UseNumber()
-	if err := d.Decode(&n); err != nil {
-		return Native{}, fmt.Errorf("export: decode event %s: %w", e.ID, err)
-	}
-	return n, nil
+	return Record{ID: n.ID, Time: n.Time, Name: NameOf(n), Severity: SeverityOf(n), Body: body}, nil
 }
 
 // OCSF severity_id values.
@@ -87,20 +75,26 @@ func DecisionOf(n Native) string {
 	return ""
 }
 
-// nameOf is the syslog MSGID and OTLP EventName of the native and CEF
+// OCSF class names of query events; ocsf names its classes with them.
+const (
+	ClassAPIActivity       = "api_activity"
+	ClassDatastoreActivity = "datastore_activity"
+	ClassFileHosting       = "file_hosting"
+)
+
+// NameOf is the syslog MSGID and OTLP EventName of the native and CEF
 // formats: the action, or for a query event the OCSF class name of its kind
-// (Ruling T5-b), at most 32 bytes. The ocsf class table agrees
-// (TestOCSFQueryNamesMatchExport).
-func nameOf(n Native) string {
+// (Ruling T5-b), at most 32 bytes. ocsf maps a query event to this class.
+func NameOf(n Native) string {
 	switch {
 	case n.Query == nil:
 		return cut(n.Action, 32)
 	case n.Query.Kind == "file":
-		return "file_hosting"
+		return ClassFileHosting
 	case n.Query.Kind == "tool_call", n.Target.ResourceType == "mcp":
-		return "api_activity"
+		return ClassAPIActivity
 	}
-	return "datastore_activity"
+	return ClassDatastoreActivity
 }
 
 // cut is s cut to at most n bytes on a rune boundary.

@@ -159,7 +159,7 @@ func writeQueryCommitted(t *testing.T, e *runEnv) (id uuid.UUID) {
 }
 
 // TestRunCutsAtMaxBytes: a batch stops before the event that would pass
-// MaxBatchBytes; one larger event goes alone; the cursor never skips one.
+// maxBatchBytes; one larger event goes alone; the cursor never skips one.
 func TestRunCutsAtMaxBytes(t *testing.T) {
 	e := newRunEnv(t)
 	h := newHook(t)

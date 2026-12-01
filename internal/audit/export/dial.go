@@ -25,7 +25,7 @@ var (
 // newDialer is the one dialer of every sink kind; Control sees the address
 // after DNS, so a name resolving to a refused address is refused too.
 func newDialer() *net.Dialer {
-	return &net.Dialer{Timeout: deliveryTimeout, Control: refuseSpecial}
+	return &net.Dialer{Timeout: DeliveryTimeout, Control: refuseSpecial}
 }
 
 // refuseSpecial is the net.Dialer.Control: address is the IP and port about
@@ -81,12 +81,11 @@ func tlsConfig(caPEM string) (*tls.Config, error) {
 // connections would outlive it).
 func newHTTPClient(tc *tls.Config) *http.Client {
 	return &http.Client{
-		Timeout: deliveryTimeout,
 		Transport: &http.Transport{
 			Proxy:               nil,
 			DialContext:         newDialer().DialContext,
 			TLSClientConfig:     tc,
-			TLSHandshakeTimeout: deliveryTimeout,
+			TLSHandshakeTimeout: DeliveryTimeout,
 			DisableKeepAlives:   true,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

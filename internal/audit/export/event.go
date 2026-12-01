@@ -1,26 +1,14 @@
 package export
 
 import (
-	"encoding/json"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-// Event is one audit or query event as Read returns it; Raw is its Native
-// JSON, XID the xid of its transaction.
-type Event struct {
-	ID, OrgID        uuid.UUID
-	XID              uint64
-	Category, Action string
-	TargetID         string
-	Time             time.Time
-	Raw              json.RawMessage
-}
-
-// Native is the format-independent event: the native format delivers it as
-// is, OCSF and CEF map it.
+// Native is the format-independent event as Read returns it: the native
+// format delivers it as is, OCSF and CEF map it.
 type Native struct {
 	ID          uuid.UUID      `json:"id"`
 	OrgID       uuid.UUID      `json:"org_id"`
@@ -88,7 +76,7 @@ type Cursor struct {
 // Batch is one Read; NextXID and NextID are the position of its last event,
 // or the cursor read from when it is empty.
 type Batch struct {
-	Events  []Event
+	Events  []Native
 	NextXID uint64
 	NextID  uuid.UUID
 }

@@ -2,8 +2,6 @@ package audit
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,30 +32,21 @@ func (s *Sinks) Test(ctx context.Context, p principal.Principal, id uuid.UUID) (
 }
 
 // deliverTest opens the stored sink row outside any transaction and
-// delivers one audit.test event of p in the sink's format.
+// delivers one audit.test event of p in the sink's format, within the
+// delivery timeout.
 func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, row dbq.GetSinkForExportRow) error {
-	cfg, err := export.StoredConfig(s.box, row)
+	sink, format, err := export.OpenRow(s.box, s.formats, row)
 	if err != nil {
 		return err
-	}
-	sink, err := export.Open(cfg)
-	if err != nil {
-		return err
-	}
-	format := s.formats[row.Format]
-	if format == nil {
-		return fmt.Errorf("unknown sink format %q", row.Format)
 	}
 	n := export.Native{ID: uuid.Must(uuid.NewV7()), OrgID: p.OrgID, Category: "audit", Action: "audit.test",
 		Time: time.Now().UTC(), Actor: export.NativeActor{Kind: "user", UserID: &p.UserID}}
-	raw, err := json.Marshal(n)
-	if err != nil {
-		return err
-	}
 	chain := export.ChainOf(row)
-	r, err := format(export.Event{ID: n.ID, OrgID: n.OrgID, Category: n.Category, Action: n.Action, Time: n.Time, Raw: raw}, &chain)
+	r, err := format(n, &chain)
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(ctx, export.DeliveryTimeout)
+	defer cancel()
 	return sink.Deliver(ctx, []export.Record{r})
 }

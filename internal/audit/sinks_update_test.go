@@ -2,6 +2,12 @@ package audit_test
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,9 +49,7 @@ func TestUpdateSinkRotatesSecret(t *testing.T) {
 	sigs := strings.Fields(d.header.Get("webhook-signature"))
 	require.Len(t, sigs, 2, "current and previous signatures")
 	for i, secret := range []string{fresh, old} {
-		want, err := export.SignWebhook(secret, d.header.Get("webhook-id"), ts, d.body)
-		require.NoError(t, err)
-		assert.Equal(t, want, sigs[i])
+		assert.Equal(t, signature(t, secret, d.header.Get("webhook-id"), ts, d.body), sigs[i])
 	}
 
 	_, err = e.sinks.Update(t.Context(), e.admin(), s, "")
@@ -63,6 +67,17 @@ func TestUpdateSinkRotatesSecret(t *testing.T) {
 	s.Kind = "webhook"
 	_, err = e.sinks.Update(t.Context(), e.b.Principal(e.b.AdminID), s, "")
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+}
+
+// signature is the Standard Webhooks signature of body by secret.
+func signature(t *testing.T, secret, id string, ts int64, body []byte) string {
+	t.Helper()
+	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
+	require.NoError(t, err)
+	mac := hmac.New(sha256.New, key)
+	fmt.Fprintf(mac, "%s.%d.", id, ts)
+	mac.Write(body)
+	return "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
 // TestUpdateSinkURLNeedsSecret (Ruling G4): a new url of an OTLP sink with
@@ -217,4 +232,33 @@ func TestStoredSecretUnreadable(t *testing.T) {
 	failure, err := e.sinks.Test(t.Context(), e.admin(), s.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "sink secret cannot be opened", failure)
+}
+
+// TestSinkTestTimeout: Test against a receiver that accepts and never
+// answers gives up after DeliveryTimeout with the context error.
+func TestSinkTestTimeout(t *testing.T) {
+	e := newSinkEnv(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { _, _ = io.Copy(io.Discard, c); _ = c.Close() }() // never answers
+		}
+	}()
+	s, _ := e.create(t, webhook("silent", "http://"+ln.Addr().String()), "")
+
+	ctx, cancel := context.WithTimeout(t.Context(), export.DeliveryTimeout+5*time.Second) // ends a call without the bound
+	defer cancel()
+	start := time.Now()
+	failure, err := e.sinks.Test(ctx, e.admin(), s.ID)
+	d := time.Since(start)
+	require.NoError(t, err)
+	assert.Contains(t, failure, "context deadline exceeded")
+	assert.GreaterOrEqual(t, d, export.DeliveryTimeout)
+	assert.Less(t, d, export.DeliveryTimeout+2*time.Second, "Test is bounded by DeliveryTimeout")
 }

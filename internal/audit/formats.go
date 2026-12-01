@@ -9,8 +9,8 @@ import (
 // events carry.
 func Formats(version string) map[string]export.Format {
 	return map[string]export.Format{
-		"ocsf": func(e export.Event, chain *export.Chain) (export.Record, error) {
-			return ocsf.Map(e, chain, version)
+		"ocsf": func(n export.Native, chain *export.Chain) (export.Record, error) {
+			return ocsf.Map(n, chain, version)
 		},
 		"native": export.FormatNative,
 		"cef":    export.FormatCEF(version),

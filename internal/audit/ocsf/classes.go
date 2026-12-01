@@ -27,9 +27,9 @@ var (
 	networkActivity   = class{4001, "network_activity", fillNetwork}
 	sshActivity       = class{4007, "ssh_activity", fillNetwork}
 	tunnelActivity    = class{4014, "tunnel_activity", fillTunnel}
-	apiActivity       = class{6003, "api_activity", fillAPI}
-	datastoreActivity = class{6005, "datastore_activity", fillDatastore}
-	fileHosting       = class{6006, "file_hosting", fillFile}
+	apiActivity       = class{6003, export.ClassAPIActivity, fillAPI}
+	datastoreActivity = class{6005, export.ClassDatastoreActivity, fillDatastore}
+	fileHosting       = class{6006, export.ClassFileHosting, fillFile}
 )
 
 // mapping is the class and activity_id of one event.
@@ -135,15 +135,15 @@ func sessionMapping(n *export.Native, i int) mapping {
 	return mapping{networkActivity, [...]int{1, 2, 3}[i]}
 }
 
-// queryMapping maps a query event: SFTP file operations, MCP tool calls,
-// else datastore queries. export's nameOf names the same classes.
+// queryMapping maps a query event to the class export.NameOf names: SFTP
+// file operations, MCP tool calls, else datastore queries.
 func queryMapping(n *export.Native) mapping {
 	q := n.Query
-	switch {
-	case q.Kind == "file":
+	switch export.NameOf(*n) {
+	case export.ClassFileHosting:
 		op, _, _ := strings.Cut(q.Text, " ")
 		return mapping{fileHosting, fileActivity(op, q.Classes)}
-	case q.Kind == "tool_call", n.Target.ResourceType == "mcp":
+	case export.ClassAPIActivity:
 		return mapping{apiActivity, toolActivity(q.Classes)}
 	}
 	return mapping{datastoreActivity, 4}

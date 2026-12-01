@@ -803,13 +803,18 @@ func (q *Queries) ResetSink(ctx context.Context, arg ResetSinkParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
-const sinkDeliveredAudit = `-- name: SinkDeliveredAudit :exec
-UPDATE audit_sink SET cursor_xid = $1::xid8, cursor_id = $2::uuid,
-    chain_hash = $3, chain_event_id = $4
-WHERE id = $5 AND org_id = $6
+const sinkDelivered = `-- name: SinkDelivered :exec
+UPDATE audit_sink SET
+    cursor_xid = CASE WHEN $1::text = 'queries' THEN cursor_xid ELSE $2::xid8 END,
+    cursor_id = CASE WHEN $1::text = 'queries' THEN cursor_id ELSE $3::uuid END,
+    query_cursor_xid = CASE WHEN $1::text = 'queries' THEN $2::xid8 ELSE query_cursor_xid END,
+    query_cursor_id = CASE WHEN $1::text = 'queries' THEN $3::uuid ELSE query_cursor_id END,
+    chain_hash = $4, chain_event_id = $5
+WHERE id = $6 AND org_id = $7
 `
 
-type SinkDeliveredAuditParams struct {
+type SinkDeliveredParams struct {
+	Stream       string
 	CursorXid    uint64
 	CursorID     uuid.UUID
 	ChainHash    []byte
@@ -818,35 +823,10 @@ type SinkDeliveredAuditParams struct {
 	OrgID        uuid.UUID
 }
 
-func (q *Queries) SinkDeliveredAudit(ctx context.Context, arg SinkDeliveredAuditParams) error {
-	_, err := q.db.Exec(ctx, sinkDeliveredAudit,
-		arg.CursorXid,
-		arg.CursorID,
-		arg.ChainHash,
-		arg.ChainEventID,
-		arg.ID,
-		arg.OrgID,
-	)
-	return err
-}
-
-const sinkDeliveredQueries = `-- name: SinkDeliveredQueries :exec
-UPDATE audit_sink SET query_cursor_xid = $1::xid8, query_cursor_id = $2::uuid,
-    chain_hash = $3, chain_event_id = $4
-WHERE id = $5 AND org_id = $6
-`
-
-type SinkDeliveredQueriesParams struct {
-	CursorXid    uint64
-	CursorID     uuid.UUID
-	ChainHash    []byte
-	ChainEventID *uuid.UUID
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-}
-
-func (q *Queries) SinkDeliveredQueries(ctx context.Context, arg SinkDeliveredQueriesParams) error {
-	_, err := q.db.Exec(ctx, sinkDeliveredQueries,
+// Moves the cursor of @stream ('audit' or 'queries') and the chain.
+func (q *Queries) SinkDelivered(ctx context.Context, arg SinkDeliveredParams) error {
+	_, err := q.db.Exec(ctx, sinkDelivered,
+		arg.Stream,
 		arg.CursorXid,
 		arg.CursorID,
 		arg.ChainHash,

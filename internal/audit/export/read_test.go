@@ -93,7 +93,7 @@ func readPages(t *testing.T, pool *pgxpool.Pool, org uuid.UUID, s Stream, limit 
 	return nil
 }
 
-func ids(es []Event) []uuid.UUID {
+func ids(es []Native) []uuid.UUID {
 	out := make([]uuid.UUID, len(es))
 	for i, e := range es {
 		out[i] = e.ID
@@ -225,9 +225,8 @@ func TestReadOrgIsolation(t *testing.T) {
 
 	got := readWant(t, pool, a.OrgID, StreamAudit, 2)
 	require.Equal(t, []uuid.UUID{mine, terminate}, ids(got.Events))
-	for _, e := range got.Events {
-		n := native(t, e)
-		assert.Equal(t, a.OrgID, e.OrgID)
+	for _, n := range got.Events {
+		assert.Equal(t, a.OrgID, n.OrgID)
 		assert.Empty(t, n.Target.Name, "resource of org B")
 		assert.Empty(t, n.Target.ResourceType, "resource of org B")
 		assert.Empty(t, n.SessionKind, "session of org B")

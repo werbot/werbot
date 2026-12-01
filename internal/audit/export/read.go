@@ -3,7 +3,6 @@ package export
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 
@@ -34,26 +33,11 @@ func Read(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, s Stream, from Cursor
 	if err != nil {
 		return Batch{}, fmt.Errorf("export: read %s: %w", s, err)
 	}
-	b := Batch{Events: make([]Event, len(ns)), NextXID: last.XID, NextID: last.ID}
-	for i, n := range ns {
-		if b.Events[i], err = eventOf(n); err != nil {
-			return Batch{}, err
-		}
-	}
-	return b, nil
+	return Batch{Events: ns, NextXID: last.XID, NextID: last.ID}, nil
 }
 
 // lim is limit as the int4 of LIMIT.
 func lim(limit int) int32 { return int32(min(limit, math.MaxInt32)) } //nolint:gosec // capped above
-
-// eventOf encodes n as the Event that carries it.
-func eventOf(n Native) (Event, error) {
-	raw, err := json.Marshal(n)
-	if err != nil {
-		return Event{}, fmt.Errorf("export: encode event %s: %w", n.ID, err)
-	}
-	return Event{ID: n.ID, OrgID: n.OrgID, XID: n.XID, Category: n.Category, Action: n.Action, TargetID: n.Target.ID, Time: n.Time, Raw: raw}, nil
-}
 
 // readQueries reads query events; their session, user, resource and agent
 // come from joins of the same statement.

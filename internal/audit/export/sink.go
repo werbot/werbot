@@ -41,8 +41,10 @@ type SinkConfig struct {
 	Secret Secret
 }
 
-// deliveryTimeout bounds one Deliver: dial, handshake, request or frames.
-const deliveryTimeout = 15 * time.Second
+// DeliveryTimeout bounds one Deliver: dial, handshake, request or frames.
+// The callers of Deliver set it on ctx; the dialer and the TLS handshake
+// carry it too.
+const DeliveryTimeout = 15 * time.Second
 
 // ErrGone is a 410 answer: the receiver asks never to be called again.
 var ErrGone = errors.New("sink gone: 410")

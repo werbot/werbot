@@ -2,7 +2,6 @@ package ocsf
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -129,18 +128,10 @@ func classCases() []classCase {
 	}
 }
 
-// eventOf is the export event carrying n.
-func eventOf(t testing.TB, n export.Native) export.Event {
-	t.Helper()
-	raw, err := json.Marshal(n)
-	require.NoError(t, err)
-	return export.Event{ID: n.ID, OrgID: n.OrgID, Category: n.Category, Action: n.Action, Time: n.Time, Raw: raw}
-}
-
 // mapped is Map of n without a chain, decoded.
 func mapped(t *testing.T, n export.Native) (export.Record, map[string]any) {
 	t.Helper()
-	r, err := Map(eventOf(t, n), nil, "1.0.0")
+	r, err := Map(n, nil, "1.0.0")
 	require.NoError(t, err)
 	var m map[string]any
 	require.NoError(t, json.Unmarshal(r.Body, &m))
@@ -162,21 +153,4 @@ func TestOCSFClassTable(t *testing.T) {
 	assert.Equal(t, "/srv/a", m["file"].(map[string]any)["path"])
 	_, m = mapped(t, queryNative("file", "ssh", `remove "a [= b"`))
 	assert.Equal(t, "a [= b", m["file"].(map[string]any)["path"], "the gateway quotes a path holding \" [= \"")
-}
-
-// TestOCSFQueryNamesMatchExport: native and CEF name a query event by the
-// class Map gives it (Ruling T5-b).
-func TestOCSFQueryNamesMatchExport(t *testing.T) {
-	for _, c := range classCases() {
-		if c.n.Query == nil {
-			continue
-		}
-		e := eventOf(t, c.n)
-		want, err := Map(e, nil, "")
-		require.NoError(t, err)
-		got, err := export.FormatNative(e, nil)
-		require.NoError(t, err)
-		assert.Equal(t, want.Name, got.Name, c.name)
-		assert.False(t, strings.HasPrefix(got.Name, "query."), c.name)
-	}
 }

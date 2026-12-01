@@ -22,21 +22,14 @@ type batchOut struct {
 }
 
 // prepare opens the sink and formats the events of b it takes,
-// until the bodies would pass MaxBatchBytes (at least one record). The
+// until the bodies would pass maxBatchBytes (at least one record). The
 // chain moves only with a record that goes into the batch.
 func prepare(d Deps, row dbq.GetSinkForExportRow, b Batch) (batchOut, error) {
-	cfg, err := StoredConfig(d.Box, row)
+	sink, format, err := OpenRow(d.Box, d.Formats, row)
 	if err != nil {
 		return batchOut{}, err
 	}
-	out := batchOut{chain: ChainOf(row), used: len(b.Events)}
-	format := d.Formats[row.Format]
-	if format == nil {
-		return batchOut{}, fmt.Errorf("unknown sink format %q", row.Format)
-	}
-	if out.sink, err = Open(cfg); err != nil {
-		return batchOut{}, err
-	}
+	out := batchOut{sink: sink, chain: ChainOf(row), used: len(b.Events)}
 	size := 0
 	for i, e := range b.Events {
 		if !takes(row, e) {
@@ -47,7 +40,7 @@ func prepare(d Deps, row dbq.GetSinkForExportRow, b Batch) (batchOut, error) {
 		if err != nil {
 			return batchOut{}, err
 		}
-		if len(out.records) > 0 && size+len(r.Body) > d.MaxBatchBytes {
+		if len(out.records) > 0 && size+len(r.Body) > maxBatchBytes {
 			out.used = i
 			break
 		}
@@ -57,14 +50,28 @@ func prepare(d Deps, row dbq.GetSinkForExportRow, b Batch) (batchOut, error) {
 	return out, nil
 }
 
-// takes reports whether the sink delivers e: an event of its categories, or
+// takes reports whether the sink delivers n: an event of its categories, or
 // an export.gap addressed to it whatever its categories. Another sink's gap
 // is that sink's own and is skipped (Ruling F-I1).
-func takes(row dbq.GetSinkForExportRow, e Event) bool {
-	if e.Action == "export.gap" {
-		return e.TargetID == row.ID.String()
+func takes(row dbq.GetSinkForExportRow, n Native) bool {
+	if n.Action == "export.gap" {
+		return n.Target.ID == row.ID.String()
 	}
-	return slices.Contains(row.Categories, e.Category)
+	return slices.Contains(row.Categories, n.Category)
+}
+
+// OpenRow opens the stored sink row and looks up its format in formats.
+func OpenRow(box *secretbox.Box, formats map[string]Format, row dbq.GetSinkForExportRow) (Sink, Format, error) {
+	cfg, err := StoredConfig(box, row)
+	if err != nil {
+		return nil, nil, err
+	}
+	format := formats[row.Format]
+	if format == nil {
+		return nil, nil, fmt.Errorf("unknown sink format %q", row.Format)
+	}
+	sink, err := Open(cfg)
+	return sink, format, err
 }
 
 // StoredConfig opens the stored config and sealed secret of row for Open;
@@ -102,13 +109,13 @@ func (o batchOut) deliver(ctx context.Context) error {
 	if len(o.records) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, deliveryTimeout)
+	ctx, cancel := context.WithTimeout(ctx, DeliveryTimeout)
 	defer cancel()
 	return o.sink.Deliver(ctx, o.records)
 }
 
 // next is stepMore while the stream may hold more: a full read or a cut.
-func (o batchOut) next(b Batch, batchSize int) step {
+func (o batchOut) next(b Batch) step {
 	if len(b.Events) == batchSize || o.used < len(b.Events) {
 		return stepMore
 	}

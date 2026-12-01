@@ -61,7 +61,7 @@ func receiver(t *testing.T, status int, extra http.Header) (*httptest.Server, <-
 	return srv, ch
 }
 
-// verifySig checks one "v1,<base64>" signature independently of SignWebhook.
+// verifySig checks one "v1,<base64>" signature independently of sign.
 func verifySig(t *testing.T, secret, id, ts string, body []byte, sig string) bool {
 	t.Helper()
 	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
@@ -84,9 +84,12 @@ func openWebhookTo(t *testing.T, url string, secret Secret) Sink {
 }
 
 func TestWebhookSignatureVector(t *testing.T) {
-	got, err := SignWebhook("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "msg_p5jXN8AQM9LWM0D4loKWxJek", 1614265330, []byte(`{"test": 2432232314}`))
-	if err != nil || got != "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=" {
-		t.Fatalf("SignWebhook = %q, %v", got, err)
+	key, err := webhookKey("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sign(key, "msg_p5jXN8AQM9LWM0D4loKWxJek", 1614265330, []byte(`{"test": 2432232314}`)); got != "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=" {
+		t.Fatalf("sign = %q", got)
 	}
 	for _, bad := range []string{
 		"whsec_" + base64.StdEncoding.EncodeToString(make([]byte, 16)),
@@ -94,16 +97,16 @@ func TestWebhookSignatureVector(t *testing.T) {
 		base64.StdEncoding.EncodeToString(make([]byte, 32)),
 		"whsec_not*base64",
 	} {
-		_, err := SignWebhook(bad, "id", 1, nil)
+		_, err := webhookKey(bad)
 		if err == nil {
-			t.Fatalf("SignWebhook(%q) accepted a bad secret", bad)
+			t.Fatalf("webhookKey(%q) accepted a bad secret", bad)
 		}
 		if strings.Contains(err.Error(), bad) {
-			t.Fatal("SignWebhook error holds the secret")
+			t.Fatal("webhookKey error holds the secret")
 		}
 	}
 	s := NewWebhookSecret()
-	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, "whsec_"))
+	key, err = base64.StdEncoding.DecodeString(strings.TrimPrefix(s, "whsec_"))
 	if !strings.HasPrefix(s, "whsec_") || err != nil || len(key) != 32 || s == NewWebhookSecret() {
 		t.Fatalf("NewWebhookSecret = %q", s)
 	}
@@ -168,6 +171,8 @@ func TestWebhookStatuses(t *testing.T) {
 	}
 }
 
+// TestWebhookTimeout: a batch delivery gives up on a silent receiver after
+// DeliveryTimeout.
 func TestWebhookTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := openWebhookTo(t, "http://127.0.0.1:1/", Secret{Current: NewWebhookSecret()})
@@ -177,7 +182,7 @@ func TestWebhookTimeout(t *testing.T) {
 			return c, nil
 		}
 		start := time.Now()
-		if err := s.Deliver(t.Context(), recs(1)); err == nil {
+		if err := (batchOut{sink: s, records: recs(1)}).deliver(t.Context()); err == nil {
 			t.Fatal("Deliver to a silent receiver returned nil")
 		}
 		if d := time.Since(start); d != 15*time.Second {

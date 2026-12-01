@@ -29,15 +29,15 @@ import (
 // chainFormat stands in for OCSF (an import cycle keeps ocsf out of these
 // tests): it chains the event ids, so checkChain can recompute the chain,
 // and carries the event so bodies keep its size.
-func chainFormat(e Event, chain *Chain) (Record, error) {
+func chainFormat(n Native, chain *Chain) (Record, error) {
 	prev := chain.Prev
 	if len(prev) == 0 {
 		prev = hashchain.Genesis()
 	}
-	h := hashchain.Next(prev, e.ID[:])
-	chain.Prev, chain.PrevID = h, e.ID
-	body, err := json.Marshal(map[string]any{"id": e.ID, "h": hex.EncodeToString(h), "event": e.Raw})
-	return Record{ID: e.ID, Time: e.Time, Name: "chain", Severity: 1, Body: body}, err
+	h := hashchain.Next(prev, n.ID[:])
+	chain.Prev, chain.PrevID = h, n.ID
+	body, err := json.Marshal(map[string]any{"id": n.ID, "h": hex.EncodeToString(h), "event": n})
+	return Record{ID: n.ID, Time: n.Time, Name: "chain", Severity: 1, Body: body}, err
 }
 
 // checkChain checks that bodies of chainFormat chain each event once, in

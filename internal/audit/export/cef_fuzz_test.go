@@ -23,13 +23,11 @@ func FuzzCEFEscape(f *testing.F) {
 			n := testNative(action)
 			n.Actor.Login, n.Actor.Agent, n.Query = login, agent, q
 			n.Data = map[string]any{text: agent}
-			e := testEvent(t, n)
-			r, err := FormatCEF(agent)(e, nil)
+			r, err := FormatCEF(agent)(n, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			p, _ := ParseNative(e) // JSON replaced invalid UTF-8 of the action
-			checkCEF(t, string(r.Body), []string{"CEF:0", "Werbot", "Werbot", agent, nameOf(p), nameOf(p)})
+			checkCEF(t, string(r.Body), []string{"CEF:0", "Werbot", "Werbot", agent, NameOf(n), NameOf(n)})
 		}
 	})
 }

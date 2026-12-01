@@ -78,16 +78,6 @@ func (w *webhook) Deliver(ctx context.Context, batch []Record) error {
 	return send(w.client, req, "webhook")
 }
 
-// SignWebhook returns the Standard Webhooks signature "v1,<base64 of
-// HMAC-SHA256(key, id.ts.body)>" for secret "whsec_<base64 of 24–64 bytes>".
-func SignWebhook(secret, id string, ts int64, body []byte) (string, error) {
-	key, err := webhookKey(secret)
-	if err != nil {
-		return "", err
-	}
-	return sign(key, id, ts, body), nil
-}
-
 // NewWebhookSecret returns a new "whsec_" secret of 32 random bytes.
 func NewWebhookSecret() string {
 	b := make([]byte, 32)
@@ -95,6 +85,7 @@ func NewWebhookSecret() string {
 	return "whsec_" + base64.StdEncoding.EncodeToString(b)
 }
 
+// webhookKey is the signing key of secret "whsec_<base64 of 24–64 bytes>".
 func webhookKey(secret string) ([]byte, error) {
 	enc, ok := strings.CutPrefix(secret, "whsec_")
 	key, err := base64.StdEncoding.DecodeString(enc)
@@ -104,6 +95,8 @@ func webhookKey(secret string) ([]byte, error) {
 	return key, nil
 }
 
+// sign returns the Standard Webhooks signature "v1,<base64 of
+// HMAC-SHA256(key, id.ts.body)>".
 func sign(key []byte, id string, ts int64, body []byte) string {
 	mac := hmac.New(sha256.New, key)
 	fmt.Fprintf(mac, "%s.%d.", id, ts)

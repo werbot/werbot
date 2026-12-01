@@ -71,7 +71,7 @@ func TestRunQueriesFailingAlerts(t *testing.T) {
 // is skipped.
 func TestRunFormatErrorStops(t *testing.T) {
 	e := newRunEnv(t)
-	e.deps.Formats["ocsf"] = func(ev Event, c *Chain) (Record, error) {
+	e.deps.Formats["ocsf"] = func(ev Native, c *Chain) (Record, error) {
 		if ev.Action == "member.remove" {
 			return Record{}, errors.New("cannot format member.remove")
 		}
@@ -98,7 +98,7 @@ func TestRunFormatErrorStops(t *testing.T) {
 // is recorded on the sink with a fixed text, so the sink still alerts.
 func TestRunPanicRecorded(t *testing.T) {
 	e := newRunEnv(t)
-	e.deps.Formats["native"] = func(Event, *Chain) (Record, error) { panic("format bug") }
+	e.deps.Formats["native"] = func(Native, *Chain) (Record, error) { panic("format bug") }
 	h := newHook(t)
 	sink := e.webhookSink(t, h, "native")
 	before := e.state(t, sink)

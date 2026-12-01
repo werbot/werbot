@@ -12,7 +12,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // syslogSink writes RFC 5424 messages framed per RFC 5425 (octet counting)
@@ -81,13 +80,11 @@ func syslogTLS(caPEM, clientPEM, host string) (*tls.Config, error) {
 }
 
 func (s *syslogSink) Deliver(ctx context.Context, batch []Record) error {
-	ctx, cancel := context.WithTimeout(ctx, deliveryTimeout)
-	defer cancel()
 	conn, err := s.dial(ctx)
 	if err != nil {
 		return fmt.Errorf("syslog: %w", err)
 	}
-	// ctx (the 15 s bound or the caller's cancel) ends a write or read that
+	// ctx (the caller's 15 s bound or cancel) ends a write or read that
 	// a stalled receiver holds: closing the conn unblocks both.
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
@@ -132,14 +129,7 @@ func (s *syslogSink) dial(ctx context.Context) (net.Conn, error) {
 func frame(r Record, hostname string, maxOctets int) []byte {
 	head := fmt.Sprintf("<%d>1 %s %s werbot - %s - ", 13*8+syslogSeverity(r.Severity),
 		r.Time.UTC().Format("2006-01-02T15:04:05.000000Z07:00"), hostname, printable(r.Name, 32))
-	msg := r.Body
-	if room := maxOctets - len(head) - len(strconv.Itoa(maxOctets)) - 1; len(msg) > room {
-		room = max(room, 0)
-		for room > 0 && !utf8.RuneStart(msg[room]) {
-			room--
-		}
-		msg = msg[:room]
-	}
+	msg := cut(string(r.Body), max(maxOctets-len(head)-len(strconv.Itoa(maxOctets))-1, 0))
 	out := strconv.AppendInt(nil, int64(len(head)+len(msg)), 10)
 	out = append(out, ' ')
 	out = append(out, head...)

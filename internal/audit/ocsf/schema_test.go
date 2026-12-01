@@ -202,7 +202,7 @@ func TestOCSFRequiredBySchema(t *testing.T) {
 	require.Len(t, s.classes, 13, "every class of the table is in testdata/schema")
 	for _, chain := range []*export.Chain{nil, {UID: "sink"}} {
 		for _, c := range classCases() {
-			r, err := Map(eventOf(t, c.n), chain, "1.0.0")
+			r, err := Map(c.n, chain, "1.0.0")
 			require.NoError(t, err)
 			var m map[string]any
 			require.NoError(t, json.Unmarshal(r.Body, &m))

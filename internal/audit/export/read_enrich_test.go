@@ -1,7 +1,6 @@
 package export
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/netip"
 	"testing"
@@ -14,19 +13,6 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
-
-// native decodes e.Raw and checks it against the fields of e.
-func native(t *testing.T, e Event) Native {
-	t.Helper()
-	var n Native
-	require.NoError(t, json.Unmarshal(e.Raw, &n))
-	assert.Equal(t, e.ID, n.ID)
-	assert.Equal(t, e.OrgID, n.OrgID)
-	assert.Equal(t, e.Category, n.Category)
-	assert.Equal(t, e.Action, n.Action)
-	assert.True(t, e.Time.Equal(n.Time))
-	return n
-}
 
 // agentSession starts a session of the fixture's owner on ResourceID for a run of agent "claude".
 func agentSession(t *testing.T, pool *pgxpool.Pool, f dbtest.Fixture) (session, run uuid.UUID) {
@@ -66,10 +52,7 @@ func TestReadEnrichment(t *testing.T) {
 	commitEvent(t, pool, &f.OrgID, auditlog.Event{ActorUserID: &f.OwnerID, ActorKind: "user", Action: "member.invite"})
 
 	b := readWant(t, pool, f.OrgID, StreamAudit, 5)
-	ns := make([]Native, 5)
-	for i, e := range b.Events {
-		ns[i] = native(t, e)
-	}
+	ns := b.Events
 
 	start := ns[0]
 	assert.Equal(t, "sessions", start.Category)
@@ -81,7 +64,7 @@ func TestReadEnrichment(t *testing.T) {
 	assert.NotEmpty(t, start.Actor.Login)
 	assert.NotEmpty(t, start.Actor.Email)
 	assert.Empty(t, start.Actor.Agent)
-	assert.True(t, bytes.Contains(b.Events[0].Raw, []byte(`"bytes":1152921504606846976`)), "data numbers are kept exactly")
+	assert.Equal(t, json.Number("1152921504606846976"), start.Data["bytes"], "data numbers are kept exactly")
 
 	deny := ns[1]
 	assert.Equal(t, NativeTarget{Type: "resource", ID: "web", Name: "web", ResourceType: "ssh"}, deny.Target)
@@ -115,7 +98,7 @@ func TestReadQueries(t *testing.T) {
 	require.Equal(t, []uuid.UUID{q, tool, named}, ids(b.Events))
 	assert.Equal(t, named, b.NextID)
 
-	n := native(t, b.Events[0])
+	n := b.Events[0]
 	assert.Equal(t, "queries", n.Category)
 	assert.Equal(t, "query.query", n.Action)
 	assert.Equal(t, NativeActor{Kind: "user", UserID: &f.OwnerID, Login: n.Actor.Login, Email: n.Actor.Email,
@@ -131,8 +114,8 @@ func TestReadQueries(t *testing.T) {
 	assert.Equal(t, NativeQuery{T: n.Query.T, Kind: "query", Text: "SELECT 1", Classes: []string{"read"}, Tables: []string{"users"},
 		Decision: "allow", Rows: 3, DurationUS: 42, DBName: "web"}, *n.Query, "db_name falls back to the resource name")
 
-	assert.Equal(t, "tool_calls", native(t, b.Events[1]).Category)
-	assert.Equal(t, "app", native(t, b.Events[2]).Query.DBName)
+	assert.Equal(t, "tool_calls", b.Events[1].Category)
+	assert.Equal(t, "app", b.Events[2].Query.DBName)
 }
 
 // TestReadQueriesOrgIsolation (G9): a query event of org A whose session_id
@@ -146,7 +129,7 @@ func TestReadQueriesOrgIsolation(t *testing.T) {
 
 	got := readWant(t, pool, a.OrgID, StreamQueries, 1)
 	require.Equal(t, []uuid.UUID{mine}, ids(got.Events))
-	n := native(t, got.Events[0])
+	n := got.Events[0]
 	assert.Equal(t, NativeActor{Kind: "gateway"}, n.Actor)
 	assert.Equal(t, NativeTarget{Type: "resource"}, n.Target)
 	assert.Empty(t, n.SessionKind)

@@ -78,7 +78,7 @@ func (w *exportWorker) NextRetry(job *river.Job[ExportArgs]) time.Time {
 	return time.Now().Add(Backoff(job.Attempt))
 }
 
-// Timeout covers RunBudget (60 s) plus one delivery (15 s).
+// Timeout covers runBudget (60 s) plus one delivery (15 s).
 func (w *exportWorker) Timeout(*river.Job[ExportArgs]) time.Duration { return 2 * time.Minute }
 
 type scheduleWorker struct {

@@ -54,7 +54,7 @@ func BenchmarkExportWebhook(b *testing.B) {
 		b.Fatal(err)
 	}
 	deps := export.Deps{Pool: pool, Box: box, Logger: slog.New(slog.DiscardHandler), Formats: map[string]export.Format{
-		"ocsf": func(e export.Event, c *export.Chain) (export.Record, error) { return ocsf.Map(e, c, "bench") },
+		"ocsf": func(n export.Native, c *export.Chain) (export.Record, error) { return ocsf.Map(n, c, "bench") },
 	}}
 
 	for b.Loop() {
