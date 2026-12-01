@@ -194,3 +194,5 @@ func TestQueueIdP(t *testing.T) {
 	case <-time.After(time.Second):
 	}
 }
+
+func TestExportQueueRunsJobs(t *testing.T) { assertQueueRunsJobs(t, jobs.QueueExport) }

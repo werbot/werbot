@@ -24,6 +24,8 @@ const (
 	QueueMaintenance = "maintenance"
 	// QueueIdP runs idp.recheck; a slow identity provider cannot occupy other queues' workers.
 	QueueIdP = "idp" //nolint:revive // name fixed by contract §1.2 (stage 14)
+	// QueueExport runs audit.export and querylog.ingest; a slow sink cannot occupy other queues' workers.
+	QueueExport = "export"
 )
 
 // queues is the only place for MaxWorkers.
@@ -33,6 +35,7 @@ var queues = map[string]river.QueueConfig{
 	QueueFeeds:       {MaxWorkers: 1},
 	QueueMaintenance: {MaxWorkers: 2},
 	QueueIdP:         {MaxWorkers: 2},
+	QueueExport:      {MaxWorkers: 4},
 }
 
 // Migrate applies the River schema. Call it only from bootstrap under

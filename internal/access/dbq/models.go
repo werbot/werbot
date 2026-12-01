@@ -147,6 +147,31 @@ type AuditEvent struct {
 	Xid         uint64
 }
 
+type AuditSink struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	Name             string
+	Kind             string
+	Format           string
+	Categories       []string
+	Config           []byte
+	SecretCiphertext []byte
+	KeyID            *string
+	Enabled          bool
+	CursorXid        uint64
+	CursorID         uuid.UUID
+	QueryCursorXid   uint64
+	QueryCursorID    uuid.UUID
+	LastSuccessAt    *time.Time
+	LastError        *string
+	FailingSince     *time.Time
+	AlertedAt        *time.Time
+	ChainHash        []byte
+	ChainEventID     *uuid.UUID
+	CreatedBy        *uuid.UUID
+	CreatedAt        time.Time
+}
+
 type CaKey struct {
 	ID         int16
 	Ciphertext []byte
@@ -488,6 +513,7 @@ type OrgSetting struct {
 	MaskOutput              string
 	RequireMfa              string
 	McpAllowedClientDomains []string
+	RecordingRetention      pgtype.Interval
 }
 
 type OrgSshCa struct {
@@ -516,6 +542,24 @@ type PathRule struct {
 	Message          string
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
+}
+
+type QueryEvent struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	SessionID  uuid.UUID
+	T          time.Time
+	Kind       string
+	Text       string
+	Db         string
+	Classes    []string
+	Tables     []string
+	Decision   string
+	Rows       int64
+	DurationUs int64
+	Error      string
+	Xid        uint64
+	CreatedAt  time.Time
 }
 
 type RateLimit struct {

@@ -26,11 +26,11 @@ var headAuditIndexes = map[string]string{
 		" WHERE ((action = 'session.deny'::text) AND (data ? 'agent_run_id'::text))",
 }
 
-// auditIndexes returns the definitions of the indexes on the audit_event table itself, by name.
-func auditIndexes(t *testing.T, pool *pgxpool.Pool) map[string]string {
+// tableIndexes returns the definitions of the indexes on the table itself (not its partitions), by name.
+func tableIndexes(t *testing.T, pool *pgxpool.Pool, table string) map[string]string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `SELECT indexname, replace(indexdef, ' ON ONLY ', ' ON ') FROM pg_indexes
-		WHERE schemaname = 'public' AND tablename = 'audit_event'`)
+		WHERE schemaname = 'public' AND tablename = $1`, table)
 	require.NoError(t, err)
 	defer rows.Close()
 	out := map[string]string{}
@@ -43,11 +43,11 @@ func auditIndexes(t *testing.T, pool *pgxpool.Pool) map[string]string {
 	return out
 }
 
-// auditPartitions returns the partition names of audit_event in order.
-func auditPartitions(t *testing.T, pool *pgxpool.Pool) (names []string) {
+// partitions returns the partition names of parent in order.
+func partitions(t *testing.T, pool *pgxpool.Pool, parent string) (names []string) {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-		WHERE i.inhparent = 'audit_event'::regclass ORDER BY 1`)
+		WHERE i.inhparent = to_regclass($1) ORDER BY 1`, parent)
 	require.NoError(t, err)
 	defer rows.Close()
 	for rows.Next() {
@@ -59,12 +59,12 @@ func auditPartitions(t *testing.T, pool *pgxpool.Pool) (names []string) {
 	return names
 }
 
-// monthNames returns audit_event_YYYYMM for each UTC month from the month of from through months after the current one.
-func monthNames(from time.Time, months int) (names []string) {
+// monthNames returns <parent>_YYYYMM for each UTC month from the month of from through months after the current one.
+func monthNames(parent string, from time.Time, months int) (names []string) {
 	from, now := from.UTC(), time.Now().UTC()
 	last := time.Date(now.Year(), now.Month()+time.Month(months), 1, 0, 0, 0, 0, time.UTC)
 	for m := time.Date(from.Year(), from.Month(), 1, 0, 0, 0, 0, time.UTC); !m.After(last); m = m.AddDate(0, 1, 0) {
-		names = append(names, "audit_event_"+m.Format("200601"))
+		names = append(names, parent+"_"+m.Format("200601"))
 	}
 	return names
 }
@@ -84,9 +84,9 @@ func assertAuditMatchesSnapshot(t *testing.T, pool *pgxpool.Pool, rows int) {
 	assert.Zero(t, count22(t, pool, "SELECT count(*) FROM (SELECT * FROM audit_snap EXCEPT SELECT "+auditColumns+" FROM audit_event) d"))
 }
 
-func relkind(t *testing.T, pool *pgxpool.Pool) (k string) {
+func relkind(t *testing.T, pool *pgxpool.Pool, table string) (k string) {
 	t.Helper()
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT relkind::text FROM pg_class WHERE oid = 'audit_event'::regclass").Scan(&k))
+	require.NoError(t, pool.QueryRow(context.Background(), "SELECT relkind::text FROM pg_class WHERE oid = to_regclass($1)", table).Scan(&k))
 	return k
 }
 
@@ -113,11 +113,11 @@ func TestAuditEventPartitionMigration(t *testing.T) {
 	require.NoError(t, err)
 	assertAuditMatchesSnapshot(t, pool, 1000)
 	assert.Equal(t, 1, count22(t, pool, "SELECT count(DISTINCT xid) FROM audit_event"), "every copied row has the migration's xid")
-	assert.Equal(t, "p", relkind(t, pool))
-	assert.Equal(t, monthNames(first, 3), auditPartitions(t, pool))
+	assert.Equal(t, "p", relkind(t, pool, "audit_event"))
+	assert.Equal(t, monthNames("audit_event", first, 3), partitions(t, pool, "audit_event"))
 	assert.Zero(t, count22(t, pool, "SELECT count(*) FROM pg_class WHERE relname LIKE '%legacy%'"))
 
-	idx := auditIndexes(t, pool)
+	idx := tableIndexes(t, pool, "audit_event")
 	assert.Len(t, idx, 4)
 	assert.Equal(t, headAuditIndexes["audit_event_org_created_idx"], idx["audit_event_org_created_idx"])
 	assert.Equal(t, headAuditIndexes["audit_event_agent_run_idx"], idx["audit_event_agent_run_idx"])
@@ -135,7 +135,7 @@ func TestAuditEventPartitionMigrationEmpty(t *testing.T) {
 	require.Zero(t, count22(t, pool, "SELECT count(*) FROM audit_event"))
 	_, err = pr.UpTo(ctx, 400)
 	require.NoError(t, err)
-	assert.Equal(t, monthNames(time.Now(), 3), auditPartitions(t, pool))
+	assert.Equal(t, monthNames("audit_event", time.Now(), 3), partitions(t, pool, "audit_event"))
 }
 
 // TestAuditEventPartitionDown: Down restores the plain 00002 table with its
@@ -152,16 +152,16 @@ func TestAuditEventPartitionDown(t *testing.T) {
 
 	_, err = pr.DownTo(ctx, 399)
 	require.NoError(t, err)
-	assert.Equal(t, "r", relkind(t, pool))
+	assert.Equal(t, "r", relkind(t, pool, "audit_event"))
 	assertAuditMatchesSnapshot(t, pool, 5)
-	assert.Equal(t, headAuditIndexes, auditIndexes(t, pool))
+	assert.Equal(t, headAuditIndexes, tableIndexes(t, pool, "audit_event"))
 	assert.Zero(t, count22(t, pool, "SELECT count(*) FROM pg_proc WHERE proname = 'werbot_month_partitions'"))
 
 	_, err = pr.DownTo(ctx, 162)
 	require.NoError(t, err)
 	_, err = pr.Up(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, "p", relkind(t, pool))
+	assert.Equal(t, "p", relkind(t, pool, "audit_event"))
 	assertAuditMatchesSnapshot(t, pool, 5)
 }
 
