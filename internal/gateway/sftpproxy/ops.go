@@ -35,11 +35,15 @@ type Op struct {
 	// through a final link, of the entry before them, named with a final
 	// "/" (Ruling T5-b); Text shows them in brackets (Ruling T5-d).
 	followed []int
+	// raw marks Paths as the client's raw paths (or handles) of an op the
+	// gateway refused itself; Text quotes every one (Ruling T5-a).
+	raw bool
 }
 
 // Text is the op's log and approval text: "<Name> <path>[ -> <path2>]",
 // just Name without paths. A path repeated next to itself (OPEN for read and
-// write) appears once; a path holding " -> " is quoted (Ruling T4-d). A
+// write) appears once; a path holding " -> " or " [= ", or starting with
+// '"', is quoted, so it never reads as two paths or a quoted one (Ruling T4-d). A
 // followed path stays with its entry: "<entry>/ [= <path>]" (Ruling T5-d);
 // a path after it is always shown, equal or not.
 func (o Op) Text() string {
@@ -61,15 +65,21 @@ func (o Op) Text() string {
 		if slices.Contains(o.followed, i+1) {
 			text += "/"
 		}
-		if strings.Contains(text, " -> ") {
-			text = strconv.Quote(text)
-		}
-		b.WriteString(text)
+		b.WriteString(o.logPath(text))
 		if followed {
 			b.WriteByte(']')
 		}
 	}
 	return b.String()
+}
+
+// logPath is p as Text writes it: quoted when it is a raw path, holds " -> "
+// or " [= ", or starts with '"', so it never reads as two paths or a quoted one.
+func (o Op) logPath(p string) string {
+	if o.raw || strings.Contains(p, " -> ") || strings.Contains(p, " [= ") || strings.HasPrefix(p, `"`) {
+		return strconv.Quote(p)
+	}
+	return p
 }
 
 // pathSpec is one path an op touches, before resolution at the target: the

@@ -218,6 +218,13 @@ func TestOpText(t *testing.T) {
 		{Op{Name: "remove", Paths: []shellclass.PathRef{ref("/a -> /b", accWrite)}}, `remove "/a -> /b"`},
 		{Op{Name: "rename", Paths: []shellclass.PathRef{ref("/x", accWrite), ref("/a -> /b", accWrite)}}, `rename /x -> "/a -> /b"`},
 		{Op{Name: "stat", Paths: []shellclass.PathRef{ref("/a b->c", accRead)}}, "stat /a b->c"},
+		// So is a path holding " [= " or starting with '"': neither reads as a
+		// bracket or a quoted path.
+		{Op{Name: "remove", Paths: []shellclass.PathRef{ref("a [= b", accWrite)}}, `remove "a [= b"`},
+		{Op{Name: "remove", Paths: []shellclass.PathRef{ref(`"q" -x`, accWrite)}}, `remove "\"q\" -x"`},
+		// Ruling T5-a: the client's raw paths of a refused op are quoted once.
+		{Op{Name: "stat", Paths: []shellclass.PathRef{ref("rel", accRead)}, raw: true}, `stat "rel"`},
+		{Op{Name: "rename", Paths: []shellclass.PathRef{ref("a -> b", accWrite), ref("c", accWrite)}, raw: true}, `rename "a -> b" -> "c"`},
 		// Ruling T5-d: the target's reading of an entry named with a final "/"
 		// follows it in brackets, never as its own hop; brackets quote as T4-d.
 		{Op{Name: "posix-rename@openssh.com", Paths: []shellclass.PathRef{ref("/h/a/link", accWrite), ref("/srv/dir", accWrite), ref("/h/b", accWrite)}, followed: []int{1}},

@@ -9,10 +9,10 @@ import (
 
 // QuerylogSample is one querylog chunk of a query, an execute, a tool call
 // and a file operation (stage 23b), as the gateway writes them.
-const QuerylogSample = `{"t":1.5,"kind":"query","sql":"SELECT * FROM users","db":"app","params":["1"],"classes":["read"],"tables":["users"],"decision":"allow","rows":3,"duration_us":120}
-{"t":2,"kind":"execute","sql":"DELETE FROM users WHERE id = $1","statement":"s1","classes":["write"],"tables":["users"],"decision":"deny","policy_ids":["p1"],"error":"denied by policy"}
-{"t":2.25,"kind":"tool_call","command":"query {\"sql\":\"SELECT 1\"}","decision":"allow","duration_us":900}
-{"t":3,"kind":"file","command":"open /srv/a","bytes":2048,"sha256":"ab12"}
+const QuerylogSample = `{"t":1.5,"kind":"query","decision":"allow","classes":["read"],"rows":3,"duration_us":120,"sql":"SELECT * FROM users","db":"app","tables":["users"],"params":["1"]}
+{"t":2,"kind":"execute","decision":"deny","classes":["write"],"sql":"DELETE FROM users WHERE id = $1","error":"denied by policy","tables":["users"],"statement":"s1","policy_ids":["p1"]}
+{"t":2.25,"kind":"tool_call","decision":"allow","duration_us":900,"command":"query {\"sql\":\"SELECT 1\"}"}
+{"t":3,"kind":"file","bytes":2048,"sha256":"ab12","command":"open /srv/a"}
 `
 
 // parseQuerylogChunk never panics; every row is storable as Postgres text:
@@ -57,5 +57,30 @@ func TestParseQuerylogTruncatedError(t *testing.T) {
 		if rows[i].Error != want {
 			t.Errorf("row %d error %q, want %q", i, rows[i].Error, want)
 		}
+	}
+}
+
+// A number cut at the end of a head is left out, never stored as its
+// leading digits; the row is marked truncated.
+func TestParseQuerylogCutNumber(t *testing.T) {
+	rows, _ := parseQuerylogChunk([]byte(`{"t":1,"kind":"q","sql":"a","duration_us":7,"rows":123`), time.Now())
+	if len(rows) != 1 || rows[0].Rows != 0 || rows[0].DurationUs != 7 || rows[0].Error != lineTruncated {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+// The head of a gateway line padded past maxQuerylogLine (json.Marshal
+// escapes '<' six-fold) keeps the classes and decision the gateway writes
+// before the text (Ruling T4-e).
+func TestParseQuerylogPaddedHead(t *testing.T) {
+	pad := `"` + strings.Repeat(`\u003c`, 64<<10) + `"`
+	line := `{"t":2,"kind":"execute","decision":"deny","classes":["drop","secrets"],"sql":` + pad + `,"db":"app","tables":["users"],"params":[` +
+		pad + `],"statement":` + pad + `}`
+	if len(line) <= maxQuerylogLine {
+		t.Fatalf("line of %d bytes", len(line))
+	}
+	rows, _ := parseQuerylogChunk([]byte(line[:maxQuerylogLine]), time.Now())
+	if len(rows) != 1 || rows[0].Decision != "deny" || strings.Join(rows[0].Classes, ",") != "drop,secrets" || rows[0].Error != lineTruncated {
+		t.Fatalf("rows %+v", rows)
 	}
 }

@@ -2,7 +2,6 @@ package sftpproxy
 
 import (
 	"path"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -110,12 +109,13 @@ func (p *proxy) entryAndTarget(raw string) ([]string, error) {
 	return []string{entry, target}, nil
 }
 
-// rawRefs are the client's raw paths (or handles) of specs, quoted, for
-// the deny line of an op the gateway could not resolve (Ruling T5-a).
+// rawRefs are the client's raw paths (or handles) of specs, for the deny
+// line of an op the gateway could not resolve (Ruling T5-a); Text quotes
+// them (Op.raw).
 func rawRefs(specs []pathSpec) []shellclass.PathRef {
 	refs := make([]shellclass.PathRef, 0, len(specs))
 	for _, s := range specs {
-		refs = append(refs, shellclass.PathRef{Path: strconv.Quote(s.raw + s.handle), Access: s.access})
+		refs = append(refs, shellclass.PathRef{Path: s.raw + s.handle, Access: s.access})
 	}
 	return refs
 }

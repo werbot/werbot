@@ -160,6 +160,8 @@ func TestOCSFClassTable(t *testing.T) {
 	assert.Equal(t, map[string]any{"new_path": "/c/d"}, m["unmapped"].(map[string]any)["werbot"].(map[string]any)["data"])
 	_, m = mapped(t, queryNative("file", "ssh", "open /srv/a [= /data/a]", "write"))
 	assert.Equal(t, "/srv/a", m["file"].(map[string]any)["path"])
+	_, m = mapped(t, queryNative("file", "ssh", `remove "a [= b"`))
+	assert.Equal(t, "a [= b", m["file"].(map[string]any)["path"], "the gateway quotes a path holding \" [= \"")
 }
 
 // TestOCSFQueryNamesMatchExport: native and CEF name a query event by the

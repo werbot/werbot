@@ -85,7 +85,8 @@ func fillFile(ev *event, n *export.Native) {
 }
 
 // firstPath splits the operation text s after its first path: a quoted path
-// (one holding " -> "), else everything before " -> " or " [= ".
+// (the gateway quotes one holding " -> " or " [= ", or starting with '"'),
+// else everything before " -> " or " [= ".
 func firstPath(s string) (p, rest string) {
 	if q, err := strconv.QuotedPrefix(s); err == nil {
 		p, _ = strconv.Unquote(q)

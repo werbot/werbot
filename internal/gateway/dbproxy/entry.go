@@ -27,33 +27,39 @@ type Entry struct {
 	Full string
 }
 
-// line is the querylog JSON of an Entry, keys in format order.
+// line is the querylog JSON of an Entry, keys in format order. t and kind
+// open every line (the server finds line starts by `{"t":`); the small fields
+// follow, so a server that keeps only the head of an oversized line still
+// stores its classes and decision; then the text and db, the error (database
+// text, unbounded), and last the fields the server does not keep whole or at
+// all (Ruling T4-e).
 type line struct {
 	T          float64  `json:"t"`
 	Kind       string   `json:"kind"`
-	SQL        string   `json:"sql,omitempty"`
-	Command    string   `json:"command,omitempty"`
-	DB         string   `json:"db,omitempty"`
-	Params     []string `json:"params,omitempty"`
-	Statement  string   `json:"statement,omitempty"`
-	Classes    []string `json:"classes,omitempty"`
-	Tables     []string `json:"tables,omitempty"`
 	Decision   string   `json:"decision,omitempty"`
-	PolicyIDs  []string `json:"policy_ids,omitempty"`
+	Classes    []string `json:"classes,omitempty"`
 	Rows       int64    `json:"rows,omitempty"`
 	Bytes      int64    `json:"bytes,omitempty"`
 	DurationUS int64    `json:"duration_us,omitempty"`
-	Error      string   `json:"error,omitempty"`
 	SHA256     string   `json:"sha256,omitempty"`
+	SQL        string   `json:"sql,omitempty"`
+	Command    string   `json:"command,omitempty"`
+	DB         string   `json:"db,omitempty"`
+	Error      string   `json:"error,omitempty"`
+	Tables     []string `json:"tables,omitempty"`
+	Params     []string `json:"params,omitempty"`
+	Statement  string   `json:"statement,omitempty"`
+	PolicyIDs  []string `json:"policy_ids,omitempty"`
 }
 
 // MarshalJSON writes the querylog line: t in seconds to the microsecond, the
 // text under "command" for command, request, tool_call and file, else under
-// "sql"; empty fields other than t and kind are left out.
+// "sql"; the statement name cut by LogText; empty fields other than t and
+// kind are left out.
 func (e Entry) MarshalJSON() ([]byte, error) {
 	l := line{
 		T: float64(e.T.Round(time.Microsecond).Microseconds()) / 1e6, Kind: e.Kind, DB: e.DB, Params: e.Params,
-		Statement: e.Statement, Classes: e.Classes, Tables: e.Tables, Decision: e.Decision, PolicyIDs: e.PolicyIDs,
+		Statement: LogText(e.Statement), Classes: e.Classes, Tables: e.Tables, Decision: e.Decision, PolicyIDs: e.PolicyIDs,
 		Rows: e.Rows, Bytes: e.Bytes, DurationUS: e.DurationUS, Error: e.Error, SHA256: e.SHA256,
 	}
 	switch e.Kind {

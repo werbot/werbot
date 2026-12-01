@@ -245,7 +245,7 @@ func (p *proxy) check(ctx context.Context, c *call, r request, op Op, specs []pa
 	if errors.As(err, &rf) && rf != errNoParent {
 		logged := op // a client path failing pathOK is not logged
 		if rf != errUnsafePath {
-			logged.Paths = rawRefs(specs)
+			logged.Paths, logged.raw = rawRefs(specs), true
 		}
 		p.g.Log(p.denied(&checked{op: logged}, c.at, rf.msg))
 	}

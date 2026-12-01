@@ -51,7 +51,7 @@ Each checked request has an SFTP operation name (`sftp_op`), risk classes and th
 - An unknown extension keeps its name in `sftp_op` when it is 1 to 64 printable ASCII characters without spaces and not the name of a request type (such as `remove`), else `extended`. A command rule on `opaque` (the preset `opaque` → `approval`, or a `deny`) covers it.
 - `setstat` that sets the setuid or setgid bit is `write`, not `privilege`. Keep such changes away with host permissions.
 
-The text of an operation (log, approvals, `context.command`) is `<sftp_op> <path>`, with a second path after ` -> `: `rename /srv/app/a -> /srv/app/b`, `symlink <link> -> <target>`, `copy-data <source> -> <destination>`. A path that holds ` -> ` is quoted. A path given with a final `/` that the target follows to another place is shown as `<entry>/ [= <resolved path>]`, and both paths are decided.
+The text of an operation (log, approvals, `context.command`) is `<sftp_op> <path>`, with a second path after ` -> `: `rename /srv/app/a -> /srv/app/b`, `symlink <link> -> <target>`, `copy-data <source> -> <destination>`. A path that holds ` -> ` or ` [= `, or starts with `"`, is quoted. A path given with a final `/` that the target follows to another place is shown as `<entry>/ [= <resolved path>]`, and both paths are decided.
 
 ## Paths
 
@@ -108,8 +108,8 @@ https://werbot.example.com/requests?id=0199f0c2-…
 An SFTP session is recorded as a query log (`recording.format` `querylog`), not as a terminal recording, whatever the resource records otherwise. File content is never written, and output masking does not apply. Replay, integrity check and the web UI table work as for databases ([databases.md](databases.md#query-log)); the table shows the operation, paths, bytes, the first 12 digits of `sha256` (the whole value in its tooltip and copy button) and the decision.
 
 ```json
-{"t":0.041,"kind":"file","command":"open /home/deploy/releases/app.tar.gz","classes":["write"],"decision":"allow","policy_ids":["binding:0199f0c2-…"],"bytes":5242880,"duration_us":210345,"sha256":"9f86d081884c7d65…"}
-{"t":0.262,"kind":"file","command":"remove /home/deploy/releases/old.tar.gz","classes":["destructive"],"decision":"deny","policy_ids":["command:0199f0c3-…"],"duration_us":1890,"error":"no deletes"}
+{"t":0.041,"kind":"file","decision":"allow","classes":["write"],"bytes":5242880,"duration_us":210345,"sha256":"9f86d081884c7d65…","command":"open /home/deploy/releases/app.tar.gz","policy_ids":["binding:0199f0c2-…"]}
+{"t":0.262,"kind":"file","decision":"deny","classes":["destructive"],"duration_us":1890,"command":"remove /home/deploy/releases/old.tar.gz","error":"no deletes","policy_ids":["command:0199f0c3-…"]}
 ```
 
 | Key | Meaning |

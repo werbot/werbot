@@ -34,10 +34,12 @@ const MaxQueryText = 4096
 // pg statement name is unbounded, and json.Marshal escapes some bytes
 // six-fold. Past the cap the rest of the line is read and discarded; its row
 // comes from the fields that decode before the cut, so no line is dropped
-// for its size (Ruling T4-d). In the gateway's key order (dbproxy line) t,
-// kind, sql or command and db come first; params and statement precede
-// classes and tables, and decision, rows, duration_us and error follow them,
-// so a cut row can lack those and is marked with lineTruncated (Ruling T4-e).
+// for its size (Ruling T4-d). In the gateway's key order (dbproxy line) t
+// and kind come first, then decision, classes, rows, bytes, duration_us and
+// sha256, then sql or command, db, error and tables, then params, statement
+// and policy_ids. Text, params and statement are capped at 64 KiB each, so a
+// cut row keeps its classes and decision; it can lack its error and tables
+// and is marked with lineTruncated (Ruling T4-e).
 const maxQuerylogLine = 1 << 20
 
 // lineTruncated marks in query_event.error a row built from a cut line.
@@ -209,8 +211,9 @@ var maxLineSeconds = time.Duration(math.MaxInt64).Seconds()
 
 // decodeLine decodes the fields of line in order until the first one that
 // does not decode: all of a whole line, the leading ones of a head cut at
-// maxQuerylogLine (a cut value is left out). whole reports that every field
-// decoded up to the closing brace.
+// maxQuerylogLine (a cut value is left out). A value that ends the input is
+// cut: a whole line closes with '}', and a number cut at the end still
+// decodes. whole reports that every field decoded up to the closing brace.
 func decodeLine(line []byte) (l querylogLine, whole bool) {
 	fields := map[string]any{"t": &l.T, "kind": &l.Kind, "sql": &l.SQL, "command": &l.Command, "db": &l.DB,
 		"classes": &l.Classes, "tables": &l.Tables, "decision": &l.Decision, "rows": &l.Rows,
@@ -221,11 +224,11 @@ func decodeLine(line []byte) (l querylogLine, whole bool) {
 	}
 	for d.More() {
 		key, err := d.Token()
-		dst, ok := fields[fmt.Sprint(key)]
-		if !ok {
-			dst = new(json.RawMessage)
+		var v json.RawMessage
+		if err != nil || d.Decode(&v) != nil || d.InputOffset() >= int64(len(line)) {
+			return l, false
 		}
-		if err != nil || d.Decode(dst) != nil {
+		if dst, ok := fields[fmt.Sprint(key)]; ok && json.Unmarshal(v, dst) != nil {
 			return l, false
 		}
 	}
