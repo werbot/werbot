@@ -92,6 +92,10 @@ func TestParseRequestMalformed(t *testing.T) {
 		{"extended without a name", packet{typeExtended, 1, nil}},
 		{"known extension with trailing bytes", packet{typeExtended, 1, ext("posix-rename@openssh.com", str("a"), str("b"), []byte{0})}},
 		{"known extension cut", packet{typeExtended, 1, ext("copy-data", str("h1"), u64(0))}},
+		// Ruling T4-b: an extension name never holds NUL or a control byte.
+		{"extension name with NUL", packet{typeExtended, 1, ext("posix-rename@openssh.com\x00x", str("a"), str("b"))}},
+		{"extension name with a control byte", packet{typeExtended, 1, ext("foo\x01@example.com")}},
+		{"extension name with DEL", packet{typeExtended, 1, ext("foo\x7f")}},
 	}
 	for _, c := range cases {
 		if _, err := parseRequest(c.p); !errors.Is(err, ErrMalformed) {

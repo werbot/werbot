@@ -8,7 +8,8 @@ import (
 
 // FuzzPacket: raw bytes read as packets never panic and never hold more than
 // MaxPacket; every packet goes through both parsers and the version check;
-// a request that parses writes, reads and parses back to the same fields.
+// a request that parses writes, reads and parses back to the same fields,
+// and describe maps it without a panic.
 func FuzzPacket(f *testing.F) {
 	for _, c := range requestCases {
 		f.Add(encode(f, c.p))
@@ -35,6 +36,7 @@ func FuzzPacket(f *testing.F) {
 			_ = checkVersion(p)
 			if req, err := parseRequest(p); err == nil {
 				reparse(t, p, req)
+				_, _, _, _ = describe(req) // Ruling T4-c: never panics on a parsed request
 			}
 		}
 	})

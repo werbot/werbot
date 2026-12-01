@@ -1,6 +1,9 @@
 package sftpproxy
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"slices"
+)
 
 // request is the part of a client request the gateway reads: paths in wire
 // order (SYMLINK: target, then link, as OpenSSH sends them), handles, and the
@@ -54,14 +57,19 @@ var extensionFields = map[string]string{
 }
 
 // parseRequest reads a client request (types 3–20 and EXTENDED only, Ruling
-// G13). A string past the body, bytes after the last field or any other type
-// is ErrMalformed; an unknown extension keeps only its name.
+// G13). A string past the body, bytes after the last field, any other type or
+// an extension name with NUL or a control byte (Ruling T4-b) is
+// ErrMalformed; an unknown extension keeps only its name.
 func parseRequest(p packet) (request, error) {
 	r := request{typ: p.typ}
 	d := decoder{b: p.body}
 	layout, ok := requestFields[p.typ]
 	if p.typ == typeExtended {
-		r.ext = string(d.bytes())
+		name := d.bytes()
+		if slices.ContainsFunc(name, func(c byte) bool { return c < ' ' || c == 0x7f }) {
+			return request{}, ErrMalformed // NUL or a control byte (Ruling T4-b)
+		}
+		r.ext = string(name)
 		if layout, ok = extensionFields[r.ext]; !ok && !d.bad {
 			return r, nil
 		}

@@ -1,0 +1,206 @@
+package sftpproxy
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/werbot/werbot/internal/platform/shellclass"
+)
+
+// OPEN pflags of draft-ietf-secsh-filexfer-02.
+const (
+	pflagRead   = 0x1
+	pflagWrite  = 0x2
+	pflagAppend = 0x4
+	pflagCreat  = 0x8
+	pflagTrunc  = 0x10
+	pflagExcl   = 0x20
+)
+
+// maxExtensionName bounds an unknown extension's name in sftp_op; a longer
+// or unprintable name is "extended".
+const maxExtensionName = 64
+
+// Op is one checked SFTP operation as the guard sees it.
+type Op struct {
+	Name    string               // context.sftp_op
+	Paths   []shellclass.PathRef // resolved at the target, absolute, in text order
+	Classes []shellclass.Class   // ascending, at least one
+	Home    string               // the login's home (REALPATH "." at start), for "~" in rules
+}
+
+// Text is the op's log and approval text: "<Name> <path>[ -> <path2>]",
+// just Name without paths. A path repeated next to itself (OPEN for read and
+// write) appears once; a path holding " -> " is quoted (Ruling T4-d).
+func (o Op) Text() string {
+	var b strings.Builder
+	b.WriteString(o.Name)
+	for i, p := range o.Paths {
+		switch {
+		case i == 0:
+			b.WriteByte(' ')
+		case p.Path == o.Paths[i-1].Path:
+			continue
+		default:
+			b.WriteString(" -> ")
+		}
+		if strings.Contains(p.Path, " -> ") {
+			b.WriteString(strconv.Quote(p.Path))
+		} else {
+			b.WriteString(p.Path)
+		}
+	}
+	return b.String()
+}
+
+// pathSpec is one path an op touches, before resolution at the target: the
+// client's raw path or a handle, the access the op needs, whether the path
+// follows a final symlink (otherwise parent + name), and whether it is a
+// symlink target (relative to the link's directory).
+type pathSpec struct {
+	raw, handle string
+	access      shellclass.Access
+	follow      bool
+	linkTarget  bool
+}
+
+// opRule is a checked op of fixed shape: its classes and the access of each
+// path (or, with handles, each handle) in wire order. A rule with fewer
+// accesses than the request has paths leaves the rest unchecked
+// (REALPATH, expand-path: names, not file access). follow applies to the
+// first path only (a hardlink's new path is parent + name).
+type opRule struct {
+	classes []shellclass.Class
+	access  []shellclass.Access
+	follow  bool
+	handles bool
+}
+
+var (
+	classRead        = []shellclass.Class{shellclass.Read}
+	classWrite       = []shellclass.Class{shellclass.Write}
+	classDestructive = []shellclass.Class{shellclass.Destructive}
+	classOpaque      = []shellclass.Class{shellclass.Opaque}
+	accessRead       = []shellclass.Access{shellclass.AccessRead}
+	accessWrite      = []shellclass.Access{shellclass.AccessWrite}
+	accessWrite2     = []shellclass.Access{shellclass.AccessWrite, shellclass.AccessWrite}
+)
+
+// typeNames are the sftp_op names of the request types.
+var typeNames = map[byte]string{
+	typeOpen: "open", typeClose: "close", typeRead: "read", typeWrite: "write",
+	typeLstat: "lstat", typeFstat: "fstat", typeSetstat: "setstat", typeFsetstat: "fsetstat",
+	typeOpendir: "opendir", typeReaddir: "readdir", typeRemove: "remove", typeMkdir: "mkdir",
+	typeRmdir: "rmdir", typeRealpath: "realpath", typeStat: "stat", typeRename: "rename",
+	typeReadlink: "readlink", typeSymlink: "symlink",
+}
+
+// typeOps are the checked request types other than OPEN and SYMLINK.
+var typeOps = map[byte]opRule{
+	typeOpendir:  {classes: classRead, access: accessRead, follow: true},
+	typeStat:     {classes: classRead, access: accessRead, follow: true},
+	typeLstat:    {classes: classRead, access: accessRead},
+	typeReadlink: {classes: classRead, access: accessRead},
+	typeRealpath: {classes: classRead},
+	typeSetstat:  {classes: classWrite, access: accessWrite, follow: true},
+	typeMkdir:    {classes: classWrite, access: accessWrite},
+	typeRemove:   {classes: classDestructive, access: accessWrite},
+	typeRmdir:    {classes: classDestructive, access: accessWrite},
+	typeRename:   {classes: classWrite, access: accessWrite2},
+	typeFsetstat: {classes: classWrite, access: accessWrite, handles: true},
+}
+
+// extOps are the extensions extensionFields parses; the name is the sftp_op.
+var extOps = map[string]opRule{
+	"posix-rename@openssh.com":       {classes: classWrite, access: accessWrite2},
+	"hardlink@openssh.com":           {classes: classWrite, access: accessWrite2, follow: true}, // Ruling T4-a
+	"statvfs@openssh.com":            {classes: classRead, access: accessRead, follow: true},
+	"lsetstat@openssh.com":           {classes: classWrite, access: accessWrite},
+	"fsync@openssh.com":              {classes: classWrite, access: accessWrite, handles: true},
+	"fstatvfs@openssh.com":           {classes: classRead, access: accessRead, handles: true},
+	"expand-path@openssh.com":        {classes: classRead},
+	"limits@openssh.com":             {classes: classRead},
+	"home-directory":                 {classes: classRead},
+	"users-groups-by-id@openssh.com": {classes: classRead},
+	"copy-data": {
+		classes: []shellclass.Class{shellclass.Read, shellclass.Write},
+		access:  []shellclass.Access{shellclass.AccessRead, shellclass.AccessWrite},
+		handles: true,
+	},
+}
+
+// describe maps a parsed request to its sftp_op name, classes and the paths
+// to resolve and check. checked false (READ, WRITE, READDIR, FSTAT, CLOSE)
+// means the request goes to the target without a decision. An unknown
+// extension, or a type without a rule, is opaque with no paths.
+func describe(r request) (string, []shellclass.Class, []pathSpec, bool) {
+	switch r.typ {
+	case typeRead, typeWrite, typeReaddir, typeFstat, typeClose:
+		return "", nil, nil, false
+	case typeOpen:
+		classes, specs := openSpecs(r.paths[0], r.pflags)
+		return typeNames[r.typ], classes, specs, true
+	case typeSymlink: // OpenSSH sends the target first, then the link
+		return typeNames[r.typ], classWrite, []pathSpec{
+			{raw: r.paths[1], access: shellclass.AccessWrite},
+			{raw: r.paths[0], access: shellclass.AccessRead, follow: true, linkTarget: true},
+		}, true
+	}
+	name := typeNames[r.typ]
+	rule, ok := typeOps[r.typ]
+	if r.typ == typeExtended {
+		name = r.ext
+		rule, ok = extOps[name]
+	}
+	if !ok {
+		return extensionName(name), classOpaque, nil, true
+	}
+	return name, rule.classes, rule.specs(r), true
+}
+
+// specs lists the request's paths (or handles) with the rule's access.
+func (o opRule) specs(r request) []pathSpec {
+	var specs []pathSpec
+	for i, a := range o.access {
+		if o.handles {
+			specs = append(specs, pathSpec{handle: r.handles[i], access: a})
+		} else {
+			specs = append(specs, pathSpec{raw: r.paths[i], access: a, follow: o.follow && i == 0})
+		}
+	}
+	return specs
+}
+
+// openSpecs classifies an OPEN by its pflags: any flag but READ and EXCL
+// (WRITE, APPEND, CREAT, TRUNC, or one v3 does not define) is a write; READ,
+// or no write flag (the target then opens read-only), is a read.
+func openSpecs(path string, pflags uint32) ([]shellclass.Class, []pathSpec) {
+	write := pflags&^(pflagRead|pflagExcl) != 0
+	var classes []shellclass.Class
+	var specs []pathSpec
+	if pflags&pflagRead != 0 || !write {
+		classes = append(classes, shellclass.Read)
+		specs = append(specs, pathSpec{raw: path, access: shellclass.AccessRead, follow: true})
+	}
+	if write {
+		classes = append(classes, shellclass.Write)
+		specs = append(specs, pathSpec{raw: path, access: shellclass.AccessWrite, follow: true})
+	}
+	return classes, specs
+}
+
+// extensionName is the sftp_op of an unknown extension: its name when it is
+// 1–64 bytes of printable US-ASCII without spaces (RFC 4251 §6) and no
+// request type's name, else "extended".
+func extensionName(n string) string {
+	bad := func(c rune) bool { return c <= ' ' || c > '~' }
+	if n == "" || len(n) > maxExtensionName || strings.ContainsFunc(n, bad) {
+		return "extended"
+	}
+	for _, v := range typeNames {
+		if v == n {
+			return "extended"
+		}
+	}
+	return n
+}
