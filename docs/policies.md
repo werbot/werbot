@@ -6,9 +6,10 @@ Werbot can decide each command a user runs through a gateway, not only whether t
 
 ## What is checked
 
-A binding (or a grant) lets a user open a resource; on an `ssh` resource it allows the actions `ssh.connect`, `ssh.exec` and `ssh.shell`. The command check runs on top of it, for every session that carries a command:
+A binding (or a grant) lets a user open a resource; on an `ssh` resource it allows the actions `ssh.connect`, `ssh.exec`, `ssh.shell` and `ssh.sftp`. The command check runs on top of it, for every session that carries a command:
 
 - `ssh user+resource@gateway <command>` (an exec, with or without `-t`) is checked before it starts, with its classes and the paths it names ([Folders](#folders)).
+- An SFTP session (`sftp`, `scp`) is checked per file operation as the action `ssh.sftp`, with its classes and the paths the target resolves ([sftp.md](sftp.md)).
 - An interactive shell (`ssh user+resource@gateway` without a command) is decided as the action `<type>.shell`. Without a terminal rule it opens the target's shell, and commands typed into it are not checked one by one. A terminal rule turns it into the [command console](#command-console), where every line is checked, or refuses it.
 - `ssh -t user+resource@gateway <command>` is a terminal with a command: it runs only where a plain shell would open. Under a terminal rule it is refused with `Interactive shell is not allowed on <resource>`; an exec without `-t` is not affected.
 - The decision runs on the gateway, from the policy snapshot it already holds; the server is asked only for approvals.
@@ -205,9 +206,9 @@ Owners and admins can write their own [Cedar](https://www.cedarpolicy.com) polic
 What a policy can use:
 
 - `principal`: `Werbot::User`, a member of `Werbot::Team` entities, or `Werbot::Agent` with `sponsor` (its `Werbot::User`) and `status` ([agents.md](agents.md#custom-cedar-for-agents)).
-- `action`: `Werbot::Action::"<type>.connect"`, `Werbot::Action::"<type>.exec"` and `Werbot::Action::"<type>.shell"` (for `ssh`: `ssh.connect`, `ssh.exec`, `ssh.shell`); a tool call of an `mcp` resource is `mcp.call` ([mcp-proxy.md](mcp-proxy.md#policies)).
+- `action`: `Werbot::Action::"<type>.connect"`, `Werbot::Action::"<type>.exec"` and `Werbot::Action::"<type>.shell"` (for `ssh`: `ssh.connect`, `ssh.exec`, `ssh.shell`; each SFTP operation is `ssh.sftp`); a tool call of an `mcp` resource is `mcp.call` ([mcp-proxy.md](mcp-proxy.md#policies)).
 - `resource`: `Werbot::Resource` with `name`, `type` and its labels as tags (`resource.hasTag("env") && resource.getTag("env") == "prod"`).
-- `context`: `ip`, `country`, `weekday`, `hour` (UTC), `now`, `ip_blocked`, `port`, `cli_session_id`, for commands `command` (the command text), `classes` (a set of strings), `paths` (the normalized paths, a set of strings), `path_hits` and `path_outside` (ids of the folder rules a path hit or fell outside), and `approval_granted`; for a tool call `tool` (its name) and `args` (its arguments, read only under `has`: [mcp-proxy.md](mcp-proxy.md#arguments)); for a shell `console` (true while the console checks the line); `kind` (`exec`, `terminal`, `stream`, `datagram`) and `run_id` (the agent run, empty for people).
+- `context`: `ip`, `country`, `weekday`, `hour` (UTC), `now`, `ip_blocked`, `port`, `cli_session_id`, for commands `command` (the command text), `classes` (a set of strings), `paths` (the normalized paths, a set of strings), `path_hits` and `path_outside` (ids of the folder rules a path hit or fell outside), and `approval_granted`; for a tool call `tool` (its name) and `args` (its arguments, read only under `has`: [mcp-proxy.md](mcp-proxy.md#arguments)); for a shell `console` (true while the console checks the line); for an SFTP operation `sftp_op` (its name, `""` otherwise; [sftp.md](sftp.md#rules-and-custom-cedar)); `kind` (`exec`, `terminal`, `stream`, `datagram`) and `run_id` (the agent run, empty for people).
 
 Annotations:
 

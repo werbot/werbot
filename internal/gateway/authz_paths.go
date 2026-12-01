@@ -36,6 +36,8 @@ func (p *Policy) pathSet(home string) shellclass.PathSet {
 // home: hits are the deny and approval rules hit, outside the only rules
 // not covering a ref. unresolved (an op the gateway cannot place) puts every
 // only rule outside. No snapshot: no rules.
+// ponytail: compiles the path rules on every call when home is set (each
+// checked SFTP op); cache the compiled set per home if profiles show it.
 func (p *Policy) PathEval(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string) {
 	return p.pathSet(home).Eval(refs, unresolved)
 }

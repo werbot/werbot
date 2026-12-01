@@ -127,7 +127,7 @@ Every agent gets built-in policies (`agent:baseline:<name>` in the decision reas
 | `read` | A command whose classes are exactly `read` runs. |
 | `dangerous` | `destructive`, `secrets` and `egress` are denied, even under an `allow` rule. |
 | `terminal` | No shell, no PTY and no command console. |
-| `sftp` | No file transfer. |
+| `sftp` | No file transfer: `ssh.sftp` is denied, even under a custom `permit` ([sftp.md](sftp.md#agents)). |
 | `remote_forward` | No remote port forwarding (`ssh -R`), even under a custom `permit`. |
 | `db_connect` | An agent opens a database only when its [agent credential](databases.md#agent-credential) is verified. |
 | `db_read` | A query whose classes are exactly `read` runs. |

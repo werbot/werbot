@@ -61,6 +61,7 @@ Releases and images are signed with cosign (keyless) and ship SBOMs. Commands: [
 - [ssh-hardening.md](docs/ssh-hardening.md): host permissions under the Werbot rules: accounts per access level, ACLs, SFTP-only accounts, narrow `sudo`.
 - [ssh-ca.md](docs/ssh-ca.md): certificates between the gateway and SSH targets: the `ssh_ca` credential, `host_cert_required`, `werbot host enroll`, renewal, CA rotation, host revocation.
 - [connect.md](docs/connect.md): the `werbot connect` client, also over WebSocket.
+- [sftp.md](docs/sftp.md): SFTP and SCP through the gateway: each file operation checked by command rules, folder rules and custom Cedar on the paths the target resolves, approvals, the `file` query log with `sha256`, limits.
 - [databases.md](docs/databases.md): the `postgres` and `mysql` (MySQL and MariaDB) resource types (the Redis, MongoDB and Elasticsearch types follow below): fields, TLS to the database, credentials, `werbot connect` and `psql`, cancel, limits, SQL query checks and approvals, the agent credential and agent sessions, the query log and its replay.
 - [redis.md](docs/redis.md): the `redis` resource type: fields, TLS, `werbot connect` and `redis-cli`, command classes and their limits, pipelines and `MULTI`, approvals, the agent credential (`ACL`), the query log.
 - [mongodb.md](docs/mongodb.md): the `mongodb` resource type: fields, SCRAM and X.509 login, the standalone `hello` (no transactions or retryable writes), `allowed_databases`, command classes and their limits, approvals, the agent credential (role `read`), the query log.

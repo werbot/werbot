@@ -40,6 +40,8 @@ Match User files
 
 The chroot folder and every folder above it must be owned by `root` and not writable by group or others; give the account a writable folder inside it.
 
+Through the gateway each SFTP operation is checked against the Werbot rules on the paths the target resolves ([sftp.md](sftp.md)). Those checks cannot stop another process on the host from swapping a symlink between the check and the operation: the chroot and the permissions are the boundary.
+
 ## Narrow sudo
 
 Prefer separate accounts to `sudo`. Where `sudo` is needed, allow exact commands with full paths and fixed arguments:

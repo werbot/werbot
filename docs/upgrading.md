@@ -8,6 +8,16 @@ In `v0.x` an upgrade needs a full stop: every server replica and every gateway i
 
 ## Release notes
 
+### SFTP and SCP
+
+This release serves SFTP and SCP through the gateway and checks every file operation ([sftp.md](sftp.md)). Check these changes before you upgrade:
+
+- **New action for everyone.** `ssh` resources gain the action `ssh.sftp`, and bindings and grants allow it: every user with access to an `ssh` resource can transfer files through the gateway. Restrict it with command rules, folder rules or a custom `forbid` on `ssh.sftp` before you upgrade the gateways. Agents never get it (`agent:baseline:sftp`).
+- **Order.** SFTP works only when the server and every gateway run this release. Upgrade the server first, as usual ([Upgrade a cluster](#upgrade-a-cluster)): a gateway of this release on an older server refuses SFTP with `Resource <resource> does not support sftp sessions` and logs `sftp: the server's policy does not know ssh.sftp; upgrade the server`. A gateway of an earlier release has no `sftp` subsystem: clients read `subsystem request failed`. Upgrade every gateway before you rely on SFTP.
+- **Custom Cedar.** The context key `sftp_op` is new. A gateway of an earlier release does not set it, so a custom policy that reads `context.sftp_op` fails to evaluate there, and the error denies every request the policy applies to. Add such policies only after every gateway is upgraded.
+- **`internal:sftp` is reserved.** An exec of the literal command `internal:sftp` is now refused. Through a gateway of an earlier release it still runs, and the new server records it as a query log: its replay shows no terminal output, while the recording chunks and the hash chain are kept. Upgrade the gateways to close this.
+- **No migrations and no new environment variable.** Targets need an SFTP server for the login (OpenSSH: `Subsystem sftp`).
+
 ### SSH CA for targets
 
 This release adds certificates between the gateway and SSH targets: the `ssh_ca` credential, `host_cert_required` and `werbot host enroll` ([ssh-ca.md](ssh-ca.md)). Check these changes before you upgrade:

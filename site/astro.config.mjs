@@ -18,7 +18,7 @@ export default defineConfig({
         { label: 'Agents', items: [{ slug: 'agents' }, { slug: 'mcp-remote' }, { slug: 'mcp-proxy' }] },
         {
           label: 'Sessions',
-          items: [{ slug: 'web-terminal' }, { slug: 'connect' }, { slug: 'databases' }, { slug: 'redis' }, { slug: 'mongodb' }, { slug: 'elasticsearch' }, { slug: 'vnet' }, { slug: 'connectors' }],
+          items: [{ slug: 'web-terminal' }, { slug: 'connect' }, { slug: 'sftp' }, { slug: 'databases' }, { slug: 'redis' }, { slug: 'mongodb' }, { slug: 'elasticsearch' }, { slug: 'vnet' }, { slug: 'connectors' }],
         },
         {
           label: 'Operations',
