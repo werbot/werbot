@@ -76,6 +76,7 @@ func TestStreamTargetResourceName(t *testing.T) {
 func requireEcho(t *testing.T, user net.Conn, served <-chan error) {
 	t.Helper()
 	require.NoError(t, user.SetDeadline(time.Now().Add(waitFor)))
+	defer func() { _ = user.SetDeadline(time.Time{}) }() // an armed net.Pipe timer starts a goroutine when it fires
 	_, err := io.WriteString(user, "ping")
 	require.NoError(t, err)
 	got := make([]byte, 4)

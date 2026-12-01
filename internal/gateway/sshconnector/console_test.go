@@ -25,8 +25,8 @@ func TestServeConsoleEndToEnd(t *testing.T) {
 	tg, _ := consoleTarget(t)
 	s := consoleSession(t, tg)
 	user, out, code, served := startConsole(t.Context(), t, s)
-	waitScreen(t, out, consolePrompt)
-	typeLine(t, user, out, "cat app/a.txt", "file text\r\n")
+	waitPrompt(t, out)
+	typeLine(t, user, out, "cat app/a.txt", "file text\r\n"+consolePrompt)
 	typeLine(t, user, out, "cd app", "alice@target:~/app$ ")
 	typeLine(t, user, out, "exit", "")
 	require.NoError(t, wait(t, served))
@@ -40,7 +40,7 @@ func TestServeConsoleEndToEnd(t *testing.T) {
 func TestConsoleCwdGoneDoesNotRun(t *testing.T) {
 	tg, home := consoleTarget(t)
 	user, out, _, _ := startConsole(t.Context(), t, consoleSession(t, tg))
-	waitScreen(t, out, consolePrompt)
+	waitPrompt(t, out)
 	typeLine(t, user, out, "cd app", "alice@target:~/app$ ")
 	require.NoError(t, os.RemoveAll(filepath.Join(home, "app")))
 	typeLine(t, user, out, "touch marker", "[1] alice@target:~/app$ ")
@@ -51,7 +51,7 @@ func TestConsoleCwdGoneDoesNotRun(t *testing.T) {
 func TestConsoleExecNoPTYStdinClosed(t *testing.T) {
 	tg, _ := consoleTarget(t)
 	user, out, _, served := startConsole(t.Context(), t, consoleSession(t, tg))
-	waitScreen(t, out, consolePrompt)
+	waitPrompt(t, out)
 	_, err := io.WriteString(user, "cat\r")
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return strings.Count(out.String(), consolePrompt) == 2 }, waitFor, 10*time.Millisecond,
@@ -69,7 +69,7 @@ func TestConsoleExecNoPTYStdinClosed(t *testing.T) {
 func TestConsoleInterruptSignals(t *testing.T) {
 	tg, _ := consoleTarget(t)
 	user, out, _, _ := startConsole(t.Context(), t, consoleSession(t, tg))
-	waitScreen(t, out, consolePrompt)
+	waitPrompt(t, out)
 	typeLine(t, user, out, "echo started; sleep 30", "started\r\n")
 	_, err := user.Write([]byte{0x03})
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestConsoleInterruptSignals(t *testing.T) {
 func TestConsoleSecondCtrlCClosesChannel(t *testing.T) {
 	tg, _ := consoleTarget(t)
 	user, out, _, _ := startConsole(t.Context(), t, consoleSession(t, tg))
-	waitScreen(t, out, consolePrompt)
+	waitPrompt(t, out)
 	typeLine(t, user, out, "trap '' INT; echo started; sleep 3", "started\r\n")
 	_, err := user.Write([]byte{0x03})
 	require.NoError(t, err)
@@ -96,7 +96,7 @@ func TestServeConsoleCancel(t *testing.T) {
 	tg, _ := consoleTarget(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	user, out, _, served := startConsole(ctx, t, consoleSession(t, tg))
-	waitScreen(t, out, consolePrompt)
+	waitPrompt(t, out)
 	typeLine(t, user, out, "echo started; sleep 3", "started\r\n")
 	cancel()
 	select {
@@ -114,7 +114,7 @@ func TestServeConsoleHostKeyPinned(t *testing.T) {
 	var key []byte
 	s.PinKey = func(a string, k []byte) error { alg, key = a, k; return nil }
 	user, out, _, served := startConsole(t.Context(), t, s)
-	waitScreen(t, out, consolePrompt)
+	waitPrompt(t, out)
 	typeLine(t, user, out, "exit", "")
 	require.NoError(t, wait(t, served))
 	require.Equal(t, "ssh-ed25519", alg)
@@ -157,19 +157,26 @@ func startConsole(ctx context.Context, t *testing.T, s *gateway.Session) (net.Co
 	return user, out, code, served
 }
 
-// typeLine types line and Enter, then waits until the screen shows want.
+// typeLine types line and Enter, then waits until the screen shows want
+// after the line. The console drops a line typed before its prompt, so the
+// want of a command that ends holds the prompt after its output; a command
+// still running wants only its output.
 func typeLine(t *testing.T, user net.Conn, out *lockedBuffer, line, want string) {
 	t.Helper()
+	from := len(out.String())
 	require.NoError(t, user.SetWriteDeadline(time.Now().Add(waitFor)))
+	defer func() { _ = user.SetWriteDeadline(time.Time{}) }() // an armed net.Pipe timer starts a goroutine when it fires
 	_, err := io.WriteString(user, line+"\r")
 	require.NoError(t, err)
-	waitScreen(t, out, want)
+	require.Eventually(t, func() bool { return strings.Contains(out.String()[from:], want) }, waitFor, 10*time.Millisecond,
+		"the screen has no %q after %q: %q", want, line, out.String()[from:])
 }
 
-func waitScreen(t *testing.T, out *lockedBuffer, want string) {
+// waitPrompt waits until the screen shows the console's first prompt.
+func waitPrompt(t *testing.T, out *lockedBuffer) {
 	t.Helper()
-	require.Eventually(t, func() bool { return strings.Contains(out.String(), want) }, waitFor, 10*time.Millisecond,
-		"the screen has no %q", want)
+	require.Eventually(t, func() bool { return strings.Contains(out.String(), consolePrompt) }, waitFor, 10*time.Millisecond,
+		"the screen has no %q", consolePrompt)
 }
 
 // drainEvents is the target events seen so far.
