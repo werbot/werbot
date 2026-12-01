@@ -437,6 +437,10 @@ linters:
           files: ["**/*.go", "!**/internal/session/recstore/**"]
           deny:
             - { pkg: github.com/aws/aws-sdk-go-v2, desc: S3 access goes through internal/session/recstore }
+        otlp-proto-audit-only:
+          files: ["**/*.go", "!**/internal/audit/export/**"]
+          deny:
+            - { pkg: go.opentelemetry.io/proto/otlp, desc: OTLP log export lives only in internal/audit/export }
         wireguard-vnet-only:
           files: ["**/*.go", "!**/internal/vnet/**"]
           deny:
