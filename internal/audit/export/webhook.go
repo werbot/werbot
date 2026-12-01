@@ -99,7 +99,7 @@ func webhookKey(secret string) ([]byte, error) {
 	enc, ok := strings.CutPrefix(secret, "whsec_")
 	key, err := base64.StdEncoding.DecodeString(enc)
 	if !ok || err != nil || len(key) < 24 || len(key) > 64 {
-		return nil, errSecret
+		return nil, ErrSecret
 	}
 	return key, nil
 }

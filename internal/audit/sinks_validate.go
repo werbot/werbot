@@ -2,7 +2,6 @@ package audit
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"time"
@@ -10,12 +9,6 @@ import (
 	"github.com/werbot/werbot/internal/audit/dbq"
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/platform/apperr"
-)
-
-// Fixed texts: errors never hold a secret or a stored value (Ruling G10).
-var (
-	errStoredSecret = errors.New("sink secret cannot be opened")
-	errStoredConfig = errors.New("sink config cannot be opened")
 )
 
 // maxHeaders bounds the JSON headers of an OTLP sink.
@@ -77,13 +70,13 @@ func (s *Sinks) updatedSecret(cur dbq.GetSinkForExportRow, in Sink, fresh *expor
 	if cur.Kind != in.Kind {
 		return nil, invalid("sink kind cannot change")
 	}
-	stored, err := s.open(cur.SecretCiphertext, cur.KeyID)
+	old, err := export.StoredConfig(s.box, cur)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", err, apperr.ErrFailedPrecondition)
 	}
-	var old export.Config
-	if json.Unmarshal(cur.Config, &old) != nil {
-		return nil, fmt.Errorf("%w: %w", errStoredConfig, apperr.ErrFailedPrecondition)
+	var stored *export.Secret
+	if cur.SecretCiphertext != nil {
+		stored = &old.Secret
 	}
 	sec := stored
 	switch {
@@ -92,7 +85,7 @@ func (s *Sinks) updatedSecret(cur dbq.GetSinkForExportRow, in Sink, fresh *expor
 		if stored != nil && stored.Current != "" { // webhook rotation
 			sec.Previous, sec.PreviousUntil = stored.Current, time.Now().Add(24*time.Hour)
 		}
-	case stored != nil && in.Kind == "otlp" && old.URL != in.Config.URL:
+	case stored != nil && in.Kind == "otlp" && old.Config.URL != in.Config.URL:
 		return nil, invalid("changing the url needs the headers again")
 	}
 	return sec, validate(in, sec)
@@ -112,20 +105,4 @@ func (s *Sinks) seal(sec *export.Secret) ([]byte, *string, error) {
 		return nil, nil, err
 	}
 	return ct, &keyID, nil
-}
-
-// open is the stored secret; nil for none.
-func (s *Sinks) open(ct []byte, keyID *string) (*export.Secret, error) {
-	if ct == nil {
-		return nil, nil //nolint:nilnil // no secret
-	}
-	if keyID == nil {
-		return nil, errStoredSecret
-	}
-	plain, err := s.box.Open(ct, *keyID)
-	var sec export.Secret
-	if err != nil || json.Unmarshal(plain, &sec) != nil {
-		return nil, errStoredSecret
-	}
-	return &sec, nil
 }

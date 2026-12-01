@@ -13,24 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const auditEventXid = `-- name: AuditEventXid :one
-SELECT xid FROM audit_event WHERE org_id = $1::uuid AND id = $2 AND created_at = $3
-`
-
-type AuditEventXidParams struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	CreatedAt time.Time
-}
-
-// The xid of a read event, for a cursor cut inside a batch.
-func (q *Queries) AuditEventXid(ctx context.Context, arg AuditEventXidParams) (uint64, error) {
-	row := q.db.QueryRow(ctx, auditEventXid, arg.OrgID, arg.ID, arg.CreatedAt)
-	var xid uint64
-	err := row.Scan(&xid)
-	return xid, err
-}
-
 const createSink = `-- name: CreateSink :one
 INSERT INTO audit_sink (org_id, name, kind, format, categories, config, secret_ciphertext, key_id, enabled, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -613,23 +595,6 @@ func (q *Queries) MarkFailingSinksAlerted(ctx context.Context) ([]MarkFailingSin
 	return items, nil
 }
 
-const queryEventXid = `-- name: QueryEventXid :one
-SELECT xid FROM query_event WHERE org_id = $1 AND id = $2 AND created_at = $3
-`
-
-type QueryEventXidParams struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	CreatedAt time.Time
-}
-
-func (q *Queries) QueryEventXid(ctx context.Context, arg QueryEventXidParams) (uint64, error) {
-	row := q.db.QueryRow(ctx, queryEventXid, arg.OrgID, arg.ID, arg.CreatedAt)
-	var xid uint64
-	err := row.Scan(&xid)
-	return xid, err
-}
-
 const readAuditEvents = `-- name: ReadAuditEvents :many
 
 SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, coalesce(u.email, '')::text AS actor_email,
@@ -915,7 +880,7 @@ func (q *Queries) SinkExists(ctx context.Context, arg SinkExistsParams) (bool, e
 
 const sinkFailed = `-- name: SinkFailed :exec
 UPDATE audit_sink SET last_error = left($1::text, 1024), failing_since = coalesce(failing_since, now())
-WHERE id = $2 AND org_id = $3
+WHERE id = $2 AND org_id = $3 AND enabled
 `
 
 type SinkFailedParams struct {

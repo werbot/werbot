@@ -81,7 +81,7 @@ func runOnce(ctx context.Context, d Deps, org, sinkID uuid.UUID, s Stream) (st s
 		switch {
 		case err != nil || !ok:
 			return err
-		case !subscribed(row.Categories, s):
+		case s == StreamQueries && !readsQueries(row.Categories):
 			st = stepNext
 			return nil
 		}
@@ -109,17 +109,14 @@ func lockedSink(ctx context.Context, q *dbq.Queries, org, sinkID uuid.UUID) (dbq
 	return row, err == nil && row.Enabled, err
 }
 
-// streamCategories are the sink categories each stream carries.
-var streamCategories = map[Stream][]string{StreamAudit: {"audit", "sessions"}, StreamQueries: {"queries", "tool_calls"}}
+// queryCategories are the sink categories the queries stream carries. Every
+// sink reads the audit stream: it carries the sink's own export.gap
+// (Ruling F-I1).
+var queryCategories = []string{"queries", "tool_calls"}
 
-// subscribed reports whether a sink of categories reads stream s.
-func subscribed(categories []string, s Stream) bool {
-	for _, c := range streamCategories[s] {
-		if slices.Contains(categories, c) {
-			return true
-		}
-	}
-	return false
+// readsQueries reports whether a sink of categories reads the queries stream.
+func readsQueries(categories []string) bool {
+	return slices.ContainsFunc(queryCategories, func(c string) bool { return slices.Contains(categories, c) })
 }
 
 // exportBatch reads, delivers and records one batch. failed is the sink's
@@ -133,9 +130,7 @@ func exportBatch(ctx context.Context, d Deps, tx pgx.Tx, org uuid.UUID, row dbq.
 	}
 	out, failed := prepare(d, row, b)
 	if failed == nil {
-		if out.to, err = cutCursor(ctx, q, org, s, b, out.used); err != nil {
-			return stepStop, nil, err
-		}
+		out.to = cutCursor(b, out.used)
 		failed = out.deliver(ctx)
 	}
 	switch {
@@ -157,19 +152,12 @@ func cursorOf(row dbq.GetSinkForExportRow, s Stream) Cursor {
 
 // cutCursor is the position after the first used events of b: the end of
 // b, or for a batch cut by size the last event before the cut.
-func cutCursor(ctx context.Context, q *dbq.Queries, org uuid.UUID, s Stream, b Batch, used int) (Cursor, error) {
+func cutCursor(b Batch, used int) Cursor {
 	if used == len(b.Events) {
-		return Cursor{XID: b.NextXID, ID: b.NextID}, nil
+		return Cursor{XID: b.NextXID, ID: b.NextID}
 	}
 	e := b.Events[used-1]
-	var xid uint64
-	var err error
-	if s == StreamQueries {
-		xid, err = q.QueryEventXid(ctx, dbq.QueryEventXidParams{OrgID: org, ID: e.ID, CreatedAt: e.Time})
-	} else {
-		xid, err = q.AuditEventXid(ctx, dbq.AuditEventXidParams{OrgID: org, ID: e.ID, CreatedAt: e.Time})
-	}
-	return Cursor{XID: xid, ID: e.ID}, err
+	return Cursor{XID: e.XID, ID: e.ID}
 }
 
 // saveDelivered moves the cursor of s and the chain past out. Only a batch
@@ -197,7 +185,7 @@ func saveDelivered(ctx context.Context, q *dbq.Queries, org uuid.UUID, row dbq.G
 
 // lastStream is the last stream Run reads for a sink of categories.
 func lastStream(categories []string) Stream {
-	if subscribed(categories, StreamQueries) {
+	if readsQueries(categories) {
 		return StreamQueries
 	}
 	return StreamAudit

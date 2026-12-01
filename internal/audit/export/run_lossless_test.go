@@ -108,7 +108,8 @@ func TestRunCrashRedelivers(t *testing.T) {
 }
 
 // TestRunCategoriesFilter: events outside the categories are passed by the
-// cursor, never delivered; a stream no category needs is not read.
+// cursor, never delivered; the queries stream is not read without its
+// categories.
 func TestRunCategoriesFilter(t *testing.T) {
 	e := newRunEnv(t)
 	h := newHook(t)
@@ -124,11 +125,28 @@ func TestRunCategoriesFilter(t *testing.T) {
 	assert.Equal(t, []uuid.UUID{s1, s2}, h.all())
 
 	q := writeQueryCommitted(t, e)
-	before := e.state(t, queries)
 	require.NoError(t, e.runUntil(t, queries, func(error) bool { return e.state(t, queries).QueryCursorID == q }))
-	after := e.state(t, queries)
-	assert.Equal(t, before.CursorXID, after.CursorXID, "the audit stream is not read")
-	assert.Equal(t, before.CursorID, after.CursorID, "the audit stream is not read")
+	require.NoError(t, Run(t.Context(), e.deps, e.org, sessions))
+	assert.Equal(t, uuid.Nil, e.state(t, sessions).QueryCursorID, "the queries stream is not read")
+}
+
+// TestRunDeliversOwnGap: a sink gets the export.gap addressed to it whatever
+// its categories, and never another sink's gap or other audit events
+// (Ruling F-I1).
+func TestRunDeliversOwnGap(t *testing.T) {
+	e := newRunEnv(t)
+	h, ha := newHook(t), newHook(t)
+	queries := e.webhookSink(t, h, "native", "queries")
+	audit := e.webhookSink(t, ha, "native", "audit")
+	gap := func(sink uuid.UUID) auditlog.Event {
+		return auditlog.Event{Action: "export.gap", TargetType: "audit_sink", TargetID: sink.String()}
+	}
+	ids := e.events(t, gap(queries), auditlog.Event{Action: "member.invite"}, gap(audit))
+
+	require.NoError(t, e.runUntil(t, queries, func(error) bool { return e.state(t, queries).CursorID == ids[2] }))
+	assert.Equal(t, ids[:1], h.all(), "its own gap only")
+	require.NoError(t, e.runUntil(t, audit, func(error) bool { return e.state(t, audit).CursorID == ids[2] }))
+	assert.Equal(t, ids[1:], ha.all(), "another sink's gap is not delivered")
 }
 
 func writeQueryCommitted(t *testing.T, e *runEnv) (id uuid.UUID) {

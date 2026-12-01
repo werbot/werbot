@@ -16,7 +16,7 @@ Werbot sends its audit log, session events and the query log of database, SFTP a
 
 | Category | Events |
 | --- | --- |
-| `audit` | Every audit event except `session.*` and `recording.*`. |
+| `audit` | Every audit event except `session.*` and `recording.*`. `export.gap` goes only to the sink it names, with any categories (see [Retention](#retention)). |
 | `sessions` | `session.*` and `recording.*` audit events. |
 | `queries` | Query log lines (SQL, Redis, MongoDB, Elasticsearch, SFTP `file`), except tool calls. |
 | `tool_calls` | MCP tool calls (`kind = tool_call`). |
@@ -69,7 +69,7 @@ The chain spans both streams of a sink. After a [Reset](#reset) it goes on from 
 ## Delivery guarantees
 
 - **At least once.** The export never drops an event (only [retention](#retention) can, and then writes `export.gap`): a batch is read, delivered, and only then the cursor moves, in the same transaction. A timeout, an error or a restart sends the batch again, so deduplicate by `metadata.uid` (OCSF) or `id` (native, CEF `externalId`, OTLP attribute `werbot.event.id`). A webhook retry of the same batch keeps its `webhook-id`.
-- **Order per sink.** Events go out in the order their transactions committed (`xid`, then `id`), never out of order within a stream. Query events are ordered by the transaction that ingested their recording chunk, minutes after the query ran. Their `time` is when the line was ingested; the query ran at `query.t` (`native`).
+- **Order per sink.** Events go out in transaction id order (`xid`, then `id`), never out of order within a stream; an earlier transaction that commits later is delivered first, never skipped. Query events are ordered by the transaction that ingested their recording chunk, minutes after the query ran. Their `time` is when the line was ingested; the query ran at `query.t` (`native`).
 - **Two streams.** Audit and session events form one stream, query log lines the other; each has its own cursor. A run of one sink delivers the audit stream first, then the queries stream, for at most 60 seconds. While the audit stream has a large backlog, query events wait for the next runs (a delay only).
 - **One executor per sink.** Every 5 seconds the `audit.export.schedule` job queues an `audit.export` job per enabled sink; an advisory lock lets only one replica deliver a sink at a time.
 - **Long transactions delay export.** A batch reads only events below the oldest write transaction still running on the PostgreSQL cluster, so no later commit can slip in behind the cursor. Any long-running write transaction, in any database of the cluster, holds export back until it ends. Set `idle_in_transaction_session_timeout` (for example `5min`) on the cluster so a forgotten session cannot stall it.
@@ -160,7 +160,7 @@ Werbot writes APP-NAME `werbot`, facility 13 (log audit) and severity informatio
 ## Retention
 
 - `WERBOT_AUDIT_RETENTION` ([configuration.md](configuration.md#server-werbot-server-werbot-migrate)) keeps audit and query events for at least `720h`, or forever when empty. Events are stored in monthly tables (UTC) and the daily `audit.retention` job drops a whole month once it is older than the retention.
-- A month is dropped even when a sink has not delivered all of it. Then Werbot writes one `export.gap` audit event per sink and stream with `{sink_id, stream, from, to, count}` (`count` is an upper bound; disabled sinks count too). It is exported like any audit event (OCSF 2004 Detection Finding), so the SIEM sees what it missed.
+- A month is dropped even when a sink has not delivered all of it. Then Werbot writes one `export.gap` audit event per sink and stream with `{sink_id, stream, from, to, count}` (`count` is an upper bound; disabled sinks count too). It goes only to the sink it names, whatever that sink's categories (OCSF 2004 Detection Finding), so each SIEM sees what it missed.
 - [Reset](#reset) to a time older than the retention replays only the events still kept; the dropped months produce no new `export.gap`.
 - The monthly tables are created at server start and by the daily `audit.partitions` job, from the current month through three months ahead. Without the table of the current month an audited change fails and rolls back instead of losing its audit event.
 - Session recordings have their own retention per organization: **Settings → Session recordings** (`recording_retention`), in days; empty keeps them forever. The daily `recording.retention` job deletes the recordings of sessions that ended earlier, in the storage and in the database, and writes one `recording.retention` audit event `{count, before}` per organization.

@@ -112,10 +112,8 @@ func (r *Retention) drop(ctx context.Context, parent, name string) error {
 			if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '"+organizationLockTimeout+"'"); err != nil {
 				return err
 			}
-			for _, s := range sinks {
-				if err := writeGap(ctx, tx, name, stream, s); err != nil {
-					return err
-				}
+			if err := writeGaps(ctx, tx, name, stream, sinks); err != nil {
+				return err
 			}
 			_, err := tx.Exec(ctx, "DROP TABLE "+pgx.Identifier{name}.Sanitize())
 			return err
@@ -173,17 +171,31 @@ type gap struct {
 	from, to time.Time
 }
 
-// writeGap writes export.gap for sink s when table holds events of its
-// categories after its cursor of stream.
-func writeGap(ctx context.Context, tx pgx.Tx, table string, stream export.Stream, s dbq.ListSinkCursorsRow) error {
-	g, err := countUndelivered(ctx, tx, table, stream, s)
-	if err != nil || g.count == 0 {
-		return err
+// writeGaps writes export.gap for every sink when table holds events of its
+// categories after its cursor of stream. Every sink is counted before the
+// first write: the write assigns the transaction an xid, which would hold
+// back the export of every sink while the remaining scans run.
+func writeGaps(ctx context.Context, tx pgx.Tx, table string, stream export.Stream, sinks []dbq.ListSinkCursorsRow) error {
+	gaps := make([]gap, len(sinks))
+	for i, s := range sinks {
+		var err error
+		if gaps[i], err = countUndelivered(ctx, tx, table, stream, s); err != nil {
+			return err
+		}
 	}
-	return auditlog.Write(ctx, tx, auditlog.Event{
-		OrgID: &s.OrgID, ActorKind: "system", Action: "export.gap", TargetType: "audit_sink", TargetID: s.ID.String(),
-		Data: map[string]any{"sink_id": s.ID, "stream": stream, "from": g.from, "to": g.to, "count": g.count},
-	})
+	for i, s := range sinks {
+		g := gaps[i]
+		if g.count == 0 {
+			continue
+		}
+		if err := auditlog.Write(ctx, tx, auditlog.Event{
+			OrgID: &s.OrgID, ActorKind: "system", Action: "export.gap", TargetType: "audit_sink", TargetID: s.ID.String(),
+			Data: map[string]any{"sink_id": s.ID, "stream": stream, "from": g.from, "to": g.to, "count": g.count},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // countUndelivered counts the events of s's organization in table after its

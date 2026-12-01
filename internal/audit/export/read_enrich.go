@@ -40,7 +40,7 @@ func readAudit(ctx context.Context, q *dbq.Queries, orgID uuid.UUID, from Cursor
 // session is data.session_id or a session target.
 func auditNative(orgID uuid.UUID, r dbq.ReadAuditEventsRow) (Native, error) {
 	n := Native{
-		ID: r.ID, OrgID: orgID, Category: CategoryOf(StreamAudit, r.Action), Action: r.Action, Time: r.CreatedAt.UTC(),
+		ID: r.ID, OrgID: orgID, XID: r.Xid, Category: CategoryOf(StreamAudit, r.Action), Action: r.Action, Time: r.CreatedAt.UTC(),
 		Actor:  NativeActor{Kind: r.ActorKind, UserID: r.ActorUserID, Login: r.ActorLogin, Email: r.ActorEmail},
 		Target: NativeTarget{Type: r.TargetType, ID: r.TargetID},
 	}

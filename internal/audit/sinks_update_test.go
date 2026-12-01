@@ -202,3 +202,19 @@ func TestForeignSinkTakesNoLock(t *testing.T) {
 	_, err = e.sinks.Reset(ctx, other, s.ID, time.Now())
 	require.ErrorIs(t, err, apperr.ErrNotFound, "reset must not wait for the lock")
 }
+
+// TestStoredSecretUnreadable: a stored secret that cannot be opened fails
+// Update (precondition) and Test with the fixed text, never the input.
+func TestStoredSecretUnreadable(t *testing.T) {
+	e := newSinkEnv(t)
+	s, _ := e.create(t, webhook("hook", "https://h.example.com"), "")
+	_, err := e.pool.Exec(t.Context(), "UPDATE audit_sink SET secret_ciphertext = '\\x00' WHERE id = $1", s.ID)
+	require.NoError(t, err)
+
+	_, err = e.sinks.Update(t.Context(), e.admin(), s, "")
+	require.ErrorIs(t, err, apperr.ErrFailedPrecondition)
+	require.ErrorIs(t, err, export.ErrSecret)
+	failure, err := e.sinks.Test(t.Context(), e.admin(), s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "sink secret cannot be opened", failure)
+}

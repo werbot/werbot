@@ -113,3 +113,16 @@ func TestRunPanicRecorded(t *testing.T) {
 	assert.NotNil(t, s.FailingSince)
 	assert.Contains(t, e.logs.String(), "format bug", "the panic is logged for the operator")
 }
+
+// TestRecordFailureSkipsDisabled: a failure recorded after the sink was
+// disabled leaves it as it is: no error and no failing episode to alert on.
+func TestRecordFailureSkipsDisabled(t *testing.T) {
+	e := newRunEnv(t)
+	sink := e.webhookSink(t, newHook(t), "native")
+	e.exec(t, "UPDATE audit_sink SET enabled = false WHERE id = $1", sink)
+
+	recordFailure(t.Context(), e.deps, e.org, sink, errors.New("boom"))
+	s := e.state(t, sink)
+	assert.Nil(t, s.LastError)
+	assert.Nil(t, s.FailingSince)
+}

@@ -211,7 +211,7 @@ func listSinks(ctx context.Context, q *dbq.Queries, org uuid.UUID, id *uuid.UUID
 			out[i].LastError = *r.LastError
 		}
 		if json.Unmarshal(r.Config, &out[i].Config) != nil {
-			return nil, errStoredConfig
+			return nil, export.ErrConfig
 		}
 	}
 	return out, nil

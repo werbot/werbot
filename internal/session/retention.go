@@ -49,7 +49,8 @@ func (w *recordingRetentionWorker) Work(ctx context.Context, _ *river.Job[Record
 // returns how many. Page by page (Ruling T9-d), the store objects go first,
 // then the page's rows with one recording.retention audit event in a short
 // transaction, so a canceled pass keeps the pages it finished. A store error
-// keeps that recording's row and fails the pass, so the job is retried.
+// keeps that recording's row, ends that organization's turn and fails the
+// pass, so the job is retried; the other organizations still go.
 func ApplyRecordingRetention(ctx context.Context, pool *pgxpool.Pool, store RecordingStore) (int, error) {
 	var orgs []dbq.RecordingRetentionOrgsRow
 	if err := dbx.System(ctx, pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
@@ -59,6 +60,7 @@ func ApplyRecordingRetention(ctx context.Context, pool *pgxpool.Pool, store Reco
 		return 0, fmt.Errorf("recording retention: %w", err)
 	}
 	total := 0
+	var errs error
 	for _, o := range orgs {
 		for more := true; more; {
 			var n int
@@ -66,11 +68,12 @@ func ApplyRecordingRetention(ctx context.Context, pool *pgxpool.Pool, store Reco
 			n, more, err = expirePage(ctx, pool, store, o)
 			total += n
 			if err != nil {
-				return total, fmt.Errorf("recording retention: org %s: %w", o.OrgID, err)
+				errs = errors.Join(errs, fmt.Errorf("recording retention: org %s: %w", o.OrgID, err))
+				break
 			}
 		}
 	}
-	return total, nil
+	return total, errs
 }
 
 // expirePage deletes one page of the organization's expired recordings and

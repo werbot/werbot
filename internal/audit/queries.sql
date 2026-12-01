@@ -107,13 +107,6 @@ SELECT id, kind, format, categories, config, secret_ciphertext, key_id, enabled,
 FROM audit_sink
 WHERE id = @id AND org_id = @org_id;
 
--- name: AuditEventXid :one
--- The xid of a read event, for a cursor cut inside a batch.
-SELECT xid FROM audit_event WHERE org_id = @org_id::uuid AND id = @id AND created_at = @created_at;
-
--- name: QueryEventXid :one
-SELECT xid FROM query_event WHERE org_id = @org_id AND id = @id AND created_at = @created_at;
-
 -- name: SinkDeliveredAudit :exec
 UPDATE audit_sink SET cursor_xid = @cursor_xid::xid8, cursor_id = @cursor_id::uuid,
     chain_hash = @chain_hash, chain_event_id = @chain_event_id
@@ -131,7 +124,7 @@ WHERE id = @id AND org_id = @org_id;
 
 -- name: SinkFailed :exec
 UPDATE audit_sink SET last_error = left(@last_error::text, 1024), failing_since = coalesce(failing_since, now())
-WHERE id = @id AND org_id = @org_id;
+WHERE id = @id AND org_id = @org_id AND enabled;
 
 -- name: DisableGoneSink :exec
 -- A re-enabled sink starts a new failing episode.

@@ -100,6 +100,42 @@ func TestRecordingRetentionStoreError(t *testing.T) {
 	assert.True(t, e.kept(t, e.f.OrgID, e.sid))
 }
 
+// failFirstOrg fails every Delete of the first organization it is asked for.
+type failFirstOrg struct {
+	session.RecordingStore
+	org uuid.UUID
+}
+
+func (s *failFirstOrg) Delete(ctx context.Context, org, sess uuid.UUID, chunks int) error {
+	if s.org == uuid.Nil {
+		s.org = org
+	}
+	if org == s.org {
+		return errors.New("store down")
+	}
+	return s.RecordingStore.Delete(ctx, org, sess, chunks)
+}
+
+// TestRecordingRetentionOrgErrorContinues: a store error of one
+// organization fails the pass but does not stop the others.
+func TestRecordingRetentionOrgErrorContinues(t *testing.T) {
+	e := newRecEnv(t)
+	b := dbtest.Seed(t, e.pool)
+	sids := map[uuid.UUID]uuid.UUID{}
+	for _, f := range []dbtest.Fixture{e.f, b} {
+		e.exec(t, "UPDATE org_setting SET recording_retention = '1 day' WHERE org_id = $1", f.OrgID)
+		sids[f.OrgID] = e.recorded(t, f, "2 days")
+	}
+	store := &failFirstOrg{RecordingStore: e.store}
+
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store)
+	require.ErrorContains(t, err, "store down")
+	assert.Equal(t, 1, n)
+	for org, sid := range sids {
+		assert.Equal(t, org == store.org, e.kept(t, org, sid), "only the failing organization keeps its recording")
+	}
+}
+
 // TestRegisterRecordingJobs: recording.retention is a periodic job in the maintenance queue.
 func TestRegisterRecordingJobs(t *testing.T) {
 	pool, _ := dbtest.New(t)

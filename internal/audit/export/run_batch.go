@@ -3,7 +3,6 @@ package export
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -11,11 +10,8 @@ import (
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
-// errConfig is the fixed text of a stored config that does not parse.
-var errConfig = errors.New("sink config cannot be opened")
-
 // batchOut is one batch ready to deliver: the records of the events the
-// sink's categories take, the chain after the last of them, and how many
+// sink takes, the chain after the last of them, and how many
 // read events the cursor passes (to).
 type batchOut struct {
 	sink    Sink
@@ -25,18 +21,15 @@ type batchOut struct {
 	to      Cursor
 }
 
-// prepare opens the sink and formats the events of b its categories take,
+// prepare opens the sink and formats the events of b it takes,
 // until the bodies would pass MaxBatchBytes (at least one record). The
 // chain moves only with a record that goes into the batch.
 func prepare(d Deps, row dbq.GetSinkForExportRow, b Batch) (batchOut, error) {
-	cfg, err := sinkConfig(d.Box, row)
+	cfg, err := StoredConfig(d.Box, row)
 	if err != nil {
 		return batchOut{}, err
 	}
-	out := batchOut{chain: Chain{UID: row.ID.String(), Prev: row.ChainHash}, used: len(b.Events)}
-	if row.ChainEventID != nil {
-		out.chain.PrevID = *row.ChainEventID
-	}
+	out := batchOut{chain: ChainOf(row), used: len(b.Events)}
 	format := d.Formats[row.Format]
 	if format == nil {
 		return batchOut{}, fmt.Errorf("unknown sink format %q", row.Format)
@@ -46,7 +39,7 @@ func prepare(d Deps, row dbq.GetSinkForExportRow, b Batch) (batchOut, error) {
 	}
 	size := 0
 	for i, e := range b.Events {
-		if !slices.Contains(row.Categories, e.Category) {
+		if !takes(row, e) {
 			continue
 		}
 		chain := out.chain
@@ -64,24 +57,43 @@ func prepare(d Deps, row dbq.GetSinkForExportRow, b Batch) (batchOut, error) {
 	return out, nil
 }
 
-// sinkConfig opens the stored config and sealed secret of row; a failure
-// is a fixed text, never the input.
-func sinkConfig(box *secretbox.Box, row dbq.GetSinkForExportRow) (SinkConfig, error) {
+// takes reports whether the sink delivers e: an event of its categories, or
+// an export.gap addressed to it whatever its categories. Another sink's gap
+// is that sink's own and is skipped (Ruling F-I1).
+func takes(row dbq.GetSinkForExportRow, e Event) bool {
+	if e.Action == "export.gap" {
+		return e.TargetID == row.ID.String()
+	}
+	return slices.Contains(row.Categories, e.Category)
+}
+
+// StoredConfig opens the stored config and sealed secret of row for Open;
+// a failure is ErrConfig or ErrSecret, never the input.
+func StoredConfig(box *secretbox.Box, row dbq.GetSinkForExportRow) (SinkConfig, error) {
 	cfg := SinkConfig{Kind: row.Kind}
 	if json.Unmarshal(row.Config, &cfg.Config) != nil {
-		return SinkConfig{}, errConfig
+		return SinkConfig{}, ErrConfig
 	}
 	if row.SecretCiphertext == nil {
 		return cfg, nil
 	}
 	if row.KeyID == nil {
-		return SinkConfig{}, errSecret
+		return SinkConfig{}, ErrSecret
 	}
 	plain, err := box.Open(row.SecretCiphertext, *row.KeyID)
 	if err != nil || json.Unmarshal(plain, &cfg.Secret) != nil {
-		return SinkConfig{}, errSecret
+		return SinkConfig{}, ErrSecret
 	}
 	return cfg, nil
+}
+
+// ChainOf is the stored OCSF chain of row, where its next event continues.
+func ChainOf(row dbq.GetSinkForExportRow) Chain {
+	c := Chain{UID: row.ID.String(), Prev: row.ChainHash}
+	if row.ChainEventID != nil {
+		c.PrevID = *row.ChainEventID
+	}
+	return c
 }
 
 // deliver sends the records, if any, within the delivery timeout: the run

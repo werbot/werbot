@@ -36,16 +36,9 @@ func (s *Sinks) Test(ctx context.Context, p principal.Principal, id uuid.UUID) (
 // deliverTest opens the stored sink row outside any transaction and
 // delivers one audit.test event of p in the sink's format.
 func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, row dbq.GetSinkForExportRow) error {
-	cfg := export.SinkConfig{Kind: row.Kind}
-	if json.Unmarshal(row.Config, &cfg.Config) != nil {
-		return errStoredConfig
-	}
-	sec, err := s.open(row.SecretCiphertext, row.KeyID)
+	cfg, err := export.StoredConfig(s.box, row)
 	if err != nil {
 		return err
-	}
-	if sec != nil {
-		cfg.Secret = *sec
 	}
 	sink, err := export.Open(cfg)
 	if err != nil {
@@ -61,10 +54,7 @@ func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, row dbq.
 	if err != nil {
 		return err
 	}
-	chain := export.Chain{UID: row.ID.String(), Prev: row.ChainHash}
-	if row.ChainEventID != nil {
-		chain.PrevID = *row.ChainEventID
-	}
+	chain := export.ChainOf(row)
 	r, err := format(export.Event{ID: n.ID, OrgID: n.OrgID, Category: n.Category, Action: n.Action, Time: n.Time, Raw: raw}, &chain)
 	if err != nil {
 		return err

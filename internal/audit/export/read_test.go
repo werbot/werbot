@@ -174,11 +174,12 @@ func TestReadReverseCommitOrder(t *testing.T) {
 			assert.Empty(t, b.Events, "B committed, but A with the earlier xid is still open")
 			assert.Equal(t, Cursor{}, Cursor{XID: b.NextXID, ID: b.NextID})
 
-			e1, _ := write(txA)
+			e1, xid1 := write(txA)
 			require.Less(t, e2.String(), e1.String(), "e1 has the larger id")
 			require.NoError(t, txA.Commit(ctx))
 			b = readWant(t, pool, org, s, 2)
 			assert.Equal(t, []uuid.UUID{e1, e2}, ids(b.Events))
+			assert.Equal(t, []uint64{xid1, xid2}, []uint64{b.Events[0].XID, b.Events[1].XID}, "each event carries its xid")
 			assert.Equal(t, Cursor{XID: xid2, ID: e2}, Cursor{XID: b.NextXID, ID: b.NextID})
 			assert.Equal(t, []uuid.UUID{e1, e2}, readPages(t, pool, org, s, 1), "one at a time")
 		})

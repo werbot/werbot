@@ -52,7 +52,7 @@ func eventOf(n Native) (Event, error) {
 	if err != nil {
 		return Event{}, fmt.Errorf("export: encode event %s: %w", n.ID, err)
 	}
-	return Event{ID: n.ID, OrgID: n.OrgID, Category: n.Category, Action: n.Action, Time: n.Time, Raw: raw}, nil
+	return Event{ID: n.ID, OrgID: n.OrgID, XID: n.XID, Category: n.Category, Action: n.Action, TargetID: n.Target.ID, Time: n.Time, Raw: raw}, nil
 }
 
 // readQueries reads query events; their session, user, resource and agent
@@ -76,7 +76,7 @@ func readQueries(ctx context.Context, q *dbq.Queries, orgID uuid.UUID, from Curs
 // user, or the gateway that wrote the querylog when the session is unknown.
 func queryNative(orgID uuid.UUID, r dbq.ReadQueryEventsRow) Native {
 	n := Native{
-		ID: r.ID, OrgID: orgID, Category: CategoryOf(StreamQueries, r.Kind), Action: "query." + r.Kind, Time: r.CreatedAt.UTC(),
+		ID: r.ID, OrgID: orgID, XID: r.Xid, Category: CategoryOf(StreamQueries, r.Kind), Action: "query." + r.Kind, Time: r.CreatedAt.UTC(),
 		Actor:     NativeActor{Kind: "gateway"},
 		Target:    NativeTarget{Type: "resource", Name: r.ResourceName, ResourceType: r.ResourceType},
 		SessionID: &r.SessionID, SessionKind: r.SessionKind,

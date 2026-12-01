@@ -8,10 +8,13 @@ import (
 	"github.com/google/uuid"
 )
 
-// Event is one audit or query event as Read returns it; Raw is its Native JSON.
+// Event is one audit or query event as Read returns it; Raw is its Native
+// JSON, XID the xid of its transaction.
 type Event struct {
 	ID, OrgID        uuid.UUID
+	XID              uint64
 	Category, Action string
+	TargetID         string
 	Time             time.Time
 	Raw              json.RawMessage
 }
@@ -21,6 +24,7 @@ type Event struct {
 type Native struct {
 	ID          uuid.UUID      `json:"id"`
 	OrgID       uuid.UUID      `json:"org_id"`
+	XID         uint64         `json:"-"` // the xid of its transaction, for the cursor
 	Category    string         `json:"category"`
 	Action      string         `json:"action"` // query events: "query.<kind>"
 	Time        time.Time      `json:"time"`   // when the row was written

@@ -52,9 +52,11 @@ type RetryAfterError struct{ After time.Duration }
 
 func (e *RetryAfterError) Error() string { return fmt.Sprintf("sink asked to retry after %s", e.After) }
 
-// Fixed texts for secrets that do not parse: errors never hold the input.
+// Fixed texts for configs and secrets that do not parse: errors never hold
+// the input (Ruling G10).
 var (
-	errSecret     = errors.New("sink secret cannot be opened")
+	ErrConfig     = errors.New("sink config cannot be opened")
+	ErrSecret     = errors.New("sink secret cannot be opened")
 	errClientCert = errors.New("client certificate is invalid")
 	errHeaders    = errors.New("headers are invalid")
 )

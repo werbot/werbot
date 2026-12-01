@@ -2,12 +2,14 @@ package audit_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -130,10 +132,18 @@ func TestRetentionResumesDetach(t *testing.T) {
 	e.queryAt(t, a, "query", jan10)
 
 	reader := e.holdParent(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-	defer cancel()
-	_, err := e.pool.Exec(ctx, "ALTER TABLE audit_event DETACH PARTITION audit_event_202001 CONCURRENTLY")
-	require.Error(t, err, "the detach waits for the reader and is canceled")
+	// The server ends the wait (lock_timeout), as Retention.detach does: a
+	// client-side cancel reaches the server asynchronously, after the reader
+	// may have ended and let the detach finish.
+	cfg := e.pool.Config().ConnConfig.Copy()
+	cfg.RuntimeParams["lock_timeout"] = "500ms"
+	conn, err := pgx.ConnectConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	defer conn.Close(context.Background())
+	_, err = conn.Exec(t.Context(), "ALTER TABLE audit_event DETACH PARTITION audit_event_202001 CONCURRENTLY")
+	pe, ok := errors.AsType[*pgconn.PgError](err)
+	require.True(t, ok, "the detach waits for the reader and times out: %v", err)
+	require.Equal(t, "55P03", pe.Code)
 	require.NoError(t, reader.Rollback(t.Context()))
 	var pending bool
 	require.NoError(t, e.pool.QueryRow(t.Context(),
