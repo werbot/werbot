@@ -4,7 +4,7 @@
 ARG BASE
 FROM ${BASE}
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssh-server openssh-client \
+    && apt-get install -y --no-install-recommends openssh-server openssh-sftp-server openssh-client \
     && rm -rf /var/lib/apt/lists/* \
     && ssh-keygen -A \
     && useradd -m -s /bin/sh alice \

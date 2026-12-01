@@ -69,6 +69,7 @@ func TestSSHD(t *testing.T) {
 			step(t, "preflight_conflict", func(t *testing.T) { h.preflightConflict(t, tg) })
 			step(t, "enroll", func(t *testing.T) { h.enroll(t, tg) })
 			step(t, "connect", func(t *testing.T) { h.connect(t, tg) })
+			h.sftpSteps(t, tg, v.name)
 			step(t, "idempotent", func(t *testing.T) { h.idempotent(t, tg) })
 			step(t, "user_cert_denied", func(t *testing.T) { h.userCertDenied(t, tg) })
 			step(t, "principal_mismatch", func(t *testing.T) { h.principalMismatch(t, tg) })
