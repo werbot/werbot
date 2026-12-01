@@ -2,8 +2,10 @@ package session
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/platform/jobs"
@@ -72,4 +74,12 @@ func RegisterJobs(workers *river.Workers, s *Service, started time.Time) []*rive
 			func() (river.JobArgs, *river.InsertOpts) { return StreamTicketGCArgs{}, nil },
 			&river.PeriodicJobOpts{ID: "stream_ticket.gc"}),
 	}
+}
+
+// RegisterRecordingJobs adds the querylog.ingest worker and returns the
+// recording periodic jobs for jobs.NewClient. It takes the store, not
+// Recordings: Recordings needs the River client, which needs these workers.
+func RegisterRecordingJobs(workers *river.Workers, pool *pgxpool.Pool, store RecordingStore, logger *slog.Logger) []*river.PeriodicJob {
+	river.AddWorker(workers, NewQuerylogWorker(pool, store, logger))
+	return nil
 }

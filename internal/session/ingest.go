@@ -27,11 +27,13 @@ type Recordings struct {
 	store  RecordingStore
 	kind   string // recording.store: "fs" | "s3"
 	signer *Signer
+	jobs   JobInserter // nil: querylog chunks are not ingested into query_event
 }
 
-// NewRecordings returns Recordings writing chunks to store of kind storeKind.
-func NewRecordings(pool *pgxpool.Pool, store RecordingStore, storeKind string, signer *Signer) *Recordings {
-	return &Recordings{pool: pool, store: store, kind: storeKind, signer: signer}
+// NewRecordings returns Recordings writing chunks to store of kind storeKind;
+// jobs enqueues querylog.ingest for each accepted querylog chunk, nil none.
+func NewRecordings(pool *pgxpool.Pool, store RecordingStore, storeKind string, signer *Signer, jobs JobInserter) *Recordings {
+	return &Recordings{pool: pool, store: store, kind: storeKind, signer: signer, jobs: jobs}
 }
 
 // Begin opens the recording of a session whose resource type records its kind
@@ -110,9 +112,23 @@ func (r *Recordings) IngestChunk(ctx context.Context, orgID, instanceID, session
 		if err := r.store.Put(ctx, orgID, sessionID, seq, gz); err != nil {
 			return fmt.Errorf("recording store: %w: %w", apperr.ErrUnavailable, err)
 		}
-		return st.AppendRecordingChunk(ctx, dbq.AppendRecordingChunkParams{
+		return r.appendChunk(ctx, tx, st, rec.Format, seq, dbq.AppendRecordingChunkParams{
 			Size: int64(len(gz)), LastHash: hash, SessionID: sessionID, OrgID: orgID})
 	})
+}
+
+// appendChunk counts chunk seq on the recording row and, for a querylog
+// recording, enqueues its querylog.ingest in the same transaction: a chunk is
+// accepted if and only if its job exists.
+func (r *Recordings) appendChunk(ctx context.Context, tx pgx.Tx, st Store, format string, seq int, arg dbq.AppendRecordingChunkParams) error {
+	if err := st.AppendRecordingChunk(ctx, arg); err != nil {
+		return err
+	}
+	if r.jobs == nil || format != connector.RecordQuerylog {
+		return nil
+	}
+	_, err := r.jobs.InsertTx(ctx, tx, QuerylogIngestArgs{Org: arg.OrgID, SessionID: arg.SessionID, Chunk: seq}, nil)
+	return err
 }
 
 // FinishRecording checks the gateway's totals against the ingested chain,

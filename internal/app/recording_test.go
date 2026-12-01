@@ -123,7 +123,7 @@ func newOutageRig(t *testing.T) *outageRig {
 	require.NoError(t, err)
 	g := &outageRig{pool: pool, f: f, sid: f.StartSession(t, pool, f.MemberID),
 		store: &flakyStore{RecordingStore: recstore.NewFS(t.TempDir())}, sessions: session.New(pool)}
-	g.rec = session.NewRecordings(pool, g.store, "fs", signer)
+	g.rec = session.NewRecordings(pool, g.store, "fs", signer, nil)
 	g.up = &ingestUploader{rec: g.rec, sessions: g.sessions, orgID: f.OrgID, instanceID: f.InstanceID}
 	sp, err := recorder.OpenSpool(t.TempDir(), g.up,
 		recorder.SpoolOptions{RetryMin: 10 * time.Millisecond, RetryMax: 50 * time.Millisecond}, slog.New(slog.DiscardHandler))

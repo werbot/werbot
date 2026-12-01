@@ -114,6 +114,11 @@ func (*Read) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
 // Query is not supported: a Read runs one QueryRow.
 func (*Read) Query(context.Context, string, ...any) (pgx.Rows, error) { return nil, errOneQueryRow }
 
+// CopyFrom is not supported: a Read runs one QueryRow.
+func (*Read) CopyFrom(context.Context, pgx.Identifier, []string, pgx.CopyFromSource) (int64, error) {
+	return 0, errOneQueryRow
+}
+
 // finish reads what is left of the batch (COMMIT), rolls back a transaction a
 // failed statement left open and returns the connection. It runs once.
 func (r *Read) finish() error {

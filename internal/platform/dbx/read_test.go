@@ -122,6 +122,8 @@ func TestReadInOrgOneStatement(t *testing.T) {
 	require.Error(t, err)
 	_, err = (&dbx.Read{}).Exec(ctx, "SELECT 1")
 	assert.True(t, err != nil && !errors.Is(err, pgx.ErrNoRows))
+	_, err = (&dbx.Read{}).CopyFrom(ctx, pgx.Identifier{"t"}, []string{"c"}, pgx.CopyFromRows(nil))
+	assert.True(t, err != nil && !errors.Is(err, pgx.ErrNoRows))
 }
 
 // WriteInOrgAsync and SystemAsync run their statement in the one batch with

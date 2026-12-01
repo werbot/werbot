@@ -314,6 +314,21 @@ func (q *Queries) GetSigningKey(ctx context.Context) (GetSigningKeyRow, error) {
 	return i, err
 }
 
+type InsertQueryEventsParams struct {
+	OrgID      uuid.UUID
+	SessionID  uuid.UUID
+	T          time.Time
+	Kind       string
+	Text       string
+	Db         string
+	Classes    []string
+	Tables     []string
+	Decision   string
+	Rows       int64
+	DurationUs int64
+	Error      string
+}
+
 const insertSigningKey = `-- name: InsertSigningKey :exec
 INSERT INTO signing_key (id, ciphertext, key_id, public_key)
 VALUES (1, $1, $2, $3)
@@ -557,7 +572,7 @@ func (q *Queries) LiveAgentRun(ctx context.Context, arg LiveAgentRunParams) (boo
 }
 
 const lockRecording = `-- name: LockRecording :one
-SELECT chunks, bytes, last_hash, final_hash
+SELECT chunks, bytes, last_hash, final_hash, format
 FROM recording
 WHERE session_id = $1 AND org_id = $2
 FOR UPDATE
@@ -573,6 +588,7 @@ type LockRecordingRow struct {
 	Bytes     int64
 	LastHash  []byte
 	FinalHash []byte
+	Format    string
 }
 
 // The row lock orders concurrent ingest of one session across server replicas.
@@ -584,6 +600,7 @@ func (q *Queries) LockRecording(ctx context.Context, arg LockRecordingParams) (L
 		&i.Bytes,
 		&i.LastHash,
 		&i.FinalHash,
+		&i.Format,
 	)
 	return i, err
 }
@@ -803,6 +820,39 @@ func (q *Queries) PendingTerminations(ctx context.Context, arg PendingTerminatio
 	var ids []uuid.UUID
 	err := row.Scan(&ids)
 	return ids, err
+}
+
+const querylogRecording = `-- name: QuerylogRecording :one
+SELECT r.chunks, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.session_id = $1 AND r.org_id = $2
+`
+
+type QuerylogRecordingParams struct {
+	SessionID uuid.UUID
+	OrgID     uuid.UUID
+}
+
+type QuerylogRecordingRow struct {
+	Chunks    int32
+	FinalHash []byte
+	StartedAt time.Time
+	Abandoned bool
+}
+
+// The chunks of a querylog.ingest job's recording and its session's start.
+// abandoned: the session ended 24 h ago, so a chunk still missing never comes.
+func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingParams) (QuerylogRecordingRow, error) {
+	row := q.db.QueryRow(ctx, querylogRecording, arg.SessionID, arg.OrgID)
+	var i QuerylogRecordingRow
+	err := row.Scan(
+		&i.Chunks,
+		&i.FinalHash,
+		&i.StartedAt,
+		&i.Abandoned,
+	)
+	return i, err
 }
 
 const requestTerminate = `-- name: RequestTerminate :exec

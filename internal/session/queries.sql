@@ -79,7 +79,7 @@ WHERE s.id = @id AND s.org_id = @org_id;
 
 -- name: LockRecording :one
 -- The row lock orders concurrent ingest of one session across server replicas.
-SELECT chunks, bytes, last_hash, final_hash
+SELECT chunks, bytes, last_hash, final_hash, format
 FROM recording
 WHERE session_id = @session_id AND org_id = @org_id
 FOR UPDATE;
@@ -202,3 +202,15 @@ SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id,
        coalesce(gateway_instance_id = @instance_id::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
 FROM session
 WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS NOT NULL;
+
+-- name: QuerylogRecording :one
+-- The chunks of a querylog.ingest job's recording and its session's start.
+-- abandoned: the session ended 24 h ago, so a chunk still missing never comes.
+SELECT r.chunks, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.session_id = @session_id AND r.org_id = @org_id;
+
+-- name: InsertQueryEvents :copyfrom
+INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us, error)
+VALUES (@org_id, @session_id, @t, @kind, @text, @db, @classes, @tables, @decision, @rows, @duration_us, @error);
