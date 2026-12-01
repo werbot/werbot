@@ -218,6 +218,14 @@ func TestOpText(t *testing.T) {
 		{Op{Name: "remove", Paths: []shellclass.PathRef{ref("/a -> /b", accWrite)}}, `remove "/a -> /b"`},
 		{Op{Name: "rename", Paths: []shellclass.PathRef{ref("/x", accWrite), ref("/a -> /b", accWrite)}}, `rename /x -> "/a -> /b"`},
 		{Op{Name: "stat", Paths: []shellclass.PathRef{ref("/a b->c", accRead)}}, "stat /a b->c"},
+		// Ruling T5-d: the target's reading of an entry named with a final "/"
+		// follows it in brackets, never as its own hop; brackets quote as T4-d.
+		{Op{Name: "posix-rename@openssh.com", Paths: []shellclass.PathRef{ref("/h/a/link", accWrite), ref("/srv/dir", accWrite), ref("/h/b", accWrite)}, followed: []int{1}},
+			"posix-rename@openssh.com /h/a/link/ [= /srv/dir] -> /h/b"},
+		{Op{Name: "lstat", Paths: []shellclass.PathRef{ref("/h/l", accRead), ref("/x -> y", accRead)}, followed: []int{1}}, `lstat /h/l/ [= "/x -> y"]`},
+		// A destination equal to the bracketed path is still shown.
+		{Op{Name: "posix-rename@openssh.com", Paths: []shellclass.PathRef{ref("/h/in/l", accWrite), ref("/o/sub", accWrite), ref("/o/sub", accWrite)}, followed: []int{1}},
+			"posix-rename@openssh.com /h/in/l/ [= /o/sub] -> /o/sub"},
 	}
 	for _, c := range cases {
 		if got := c.op.Text(); got != c.want {

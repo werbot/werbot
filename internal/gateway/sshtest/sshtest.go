@@ -28,6 +28,7 @@ type Target struct {
 	Certs                    chan *gossh.Certificate // user certificates a CA target accepted (StartCATarget)
 	exec                     func(ssh.Session) int   // runs a command instead of run; set by an Option
 	noRemoteForward          bool                    // refuses tcpip-forward; set by NoRemoteForward
+	sftp                     ssh.SubsystemHandler    // serves the sftp subsystem; set by SFTP
 	ca                       *caTrust                // the CA target's trust; nil for StartTarget
 }
 
@@ -82,6 +83,9 @@ func (tg *Target) server(signer gossh.Signer) *ssh.Server {
 	fwd := &ssh.ForwardedTCPHandler{}
 	srv.RequestHandlers = map[string]ssh.RequestHandler{"tcpip-forward": fwd.HandleSSHRequest, "cancel-tcpip-forward": fwd.HandleSSHRequest}
 	srv.ReversePortForwardingCallback = func(ssh.Context, string, uint32) bool { return !tg.noRemoteForward }
+	if tg.sftp != nil {
+		srv.SubsystemHandlers = map[string]ssh.SubsystemHandler{"sftp": tg.sftp}
+	}
 	return srv
 }
 

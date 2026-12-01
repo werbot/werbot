@@ -1,6 +1,7 @@
 package sftpproxy
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,27 +28,42 @@ type Op struct {
 	Paths   []shellclass.PathRef // resolved at the target, absolute, in text order
 	Classes []shellclass.Class   // ascending, at least one
 	Home    string               // the login's home (REALPATH "." at start), for "~" in rules
+	// followed are the indexes of Paths that are the target's reading,
+	// through a final link, of the entry before them, named with a final
+	// "/" (Ruling T5-b); Text shows them in brackets (Ruling T5-d).
+	followed []int
 }
 
 // Text is the op's log and approval text: "<Name> <path>[ -> <path2>]",
 // just Name without paths. A path repeated next to itself (OPEN for read and
-// write) appears once; a path holding " -> " is quoted (Ruling T4-d).
+// write) appears once; a path holding " -> " is quoted (Ruling T4-d). A
+// followed path stays with its entry: "<entry>/ [= <path>]" (Ruling T5-d);
+// a path after it is always shown, equal or not.
 func (o Op) Text() string {
 	var b strings.Builder
 	b.WriteString(o.Name)
 	for i, p := range o.Paths {
+		followed := slices.Contains(o.followed, i)
 		switch {
 		case i == 0:
 			b.WriteByte(' ')
-		case p.Path == o.Paths[i-1].Path:
+		case followed:
+			b.WriteString(" [= ")
+		case p.Path == o.Paths[i-1].Path && !slices.Contains(o.followed, i-1):
 			continue
 		default:
 			b.WriteString(" -> ")
 		}
-		if strings.Contains(p.Path, " -> ") {
-			b.WriteString(strconv.Quote(p.Path))
-		} else {
-			b.WriteString(p.Path)
+		text := p.Path
+		if slices.Contains(o.followed, i+1) {
+			text += "/"
+		}
+		if strings.Contains(text, " -> ") {
+			text = strconv.Quote(text)
+		}
+		b.WriteString(text)
+		if followed {
+			b.WriteByte(']')
 		}
 	}
 	return b.String()
