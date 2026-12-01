@@ -13,6 +13,127 @@ import (
 	"github.com/google/uuid"
 )
 
+const enrichResources = `-- name: EnrichResources :many
+SELECT id, name, type FROM resource
+WHERE org_id = $1::uuid AND (id = ANY($2::uuid[]) OR name = ANY($3::text[]))
+`
+
+type EnrichResourcesParams struct {
+	OrgID uuid.UUID
+	Ids   []uuid.UUID
+	Names []string
+}
+
+type EnrichResourcesRow struct {
+	ID   uuid.UUID
+	Name string
+	Type string
+}
+
+// session.deny names the resource; other events carry its id.
+func (q *Queries) EnrichResources(ctx context.Context, arg EnrichResourcesParams) ([]EnrichResourcesRow, error) {
+	rows, err := q.db.Query(ctx, enrichResources, arg.OrgID, arg.Ids, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EnrichResourcesRow
+	for rows.Next() {
+		var i EnrichResourcesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Type); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const enrichRuns = `-- name: EnrichRuns :many
+SELECT ar.id, a.name
+FROM agent_run ar
+JOIN agent a ON a.id = ar.agent_id AND a.org_id = ar.org_id
+WHERE ar.org_id = $1::uuid AND ar.id = ANY($2::uuid[])
+`
+
+type EnrichRunsParams struct {
+	OrgID uuid.UUID
+	Ids   []uuid.UUID
+}
+
+type EnrichRunsRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) EnrichRuns(ctx context.Context, arg EnrichRunsParams) ([]EnrichRunsRow, error) {
+	rows, err := q.db.Query(ctx, enrichRuns, arg.OrgID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EnrichRunsRow
+	for rows.Next() {
+		var i EnrichRunsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const enrichSessions = `-- name: EnrichSessions :many
+SELECT s.id, s.kind, s.agent_run_id, coalesce(r.name, '')::text AS resource_name, coalesce(r.type, '')::text AS resource_type
+FROM session s
+LEFT JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
+WHERE s.org_id = $1::uuid AND s.id = ANY($2::uuid[])
+`
+
+type EnrichSessionsParams struct {
+	OrgID uuid.UUID
+	Ids   []uuid.UUID
+}
+
+type EnrichSessionsRow struct {
+	ID           uuid.UUID
+	Kind         string
+	AgentRunID   *uuid.UUID
+	ResourceName string
+	ResourceType string
+}
+
+func (q *Queries) EnrichSessions(ctx context.Context, arg EnrichSessionsParams) ([]EnrichSessionsRow, error) {
+	rows, err := q.db.Query(ctx, enrichSessions, arg.OrgID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EnrichSessionsRow
+	for rows.Next() {
+		var i EnrichSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.AgentRunID,
+			&i.ResourceName,
+			&i.ResourceType,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAuditEvents = `-- name: ListAuditEvents :many
 SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, e.actor_kind, e.action,
        e.target_type, e.target_id, e.ip, e.data, e.created_at
@@ -88,6 +209,187 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 			&i.Ip,
 			&i.Data,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readAuditEvents = `-- name: ReadAuditEvents :many
+
+SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, coalesce(u.email, '')::text AS actor_email,
+       e.actor_kind, e.action, e.target_type, e.target_id, e.ip, e.data, e.created_at, e.xid
+FROM audit_event e
+LEFT JOIN users u ON u.id = e.actor_user_id
+WHERE e.org_id = $1::uuid
+  AND (e.xid, e.id) > ($2::xid8, $3::uuid)
+  AND e.xid < pg_snapshot_xmin(pg_current_snapshot())
+ORDER BY e.xid, e.id
+LIMIT $4::int
+`
+
+type ReadAuditEventsParams struct {
+	OrgID     uuid.UUID
+	CursorXid uint64
+	CursorID  uuid.UUID
+	Lim       int32
+}
+
+type ReadAuditEventsRow struct {
+	ID          uuid.UUID
+	ActorUserID *uuid.UUID
+	ActorLogin  string
+	ActorEmail  string
+	ActorKind   string
+	Action      string
+	TargetType  string
+	TargetID    string
+	Ip          *netip.Addr
+	Data        []byte
+	CreatedAt   time.Time
+	Xid         uint64
+}
+
+// Export (internal/audit/export.Read). A stream is read after the cursor in
+// (xid, id) order and only below the oldest running transaction: a later
+// commit of an earlier xid is never skipped. The bound is part of the
+// statement's own snapshot. Every join carries org_id.
+func (q *Queries) ReadAuditEvents(ctx context.Context, arg ReadAuditEventsParams) ([]ReadAuditEventsRow, error) {
+	rows, err := q.db.Query(ctx, readAuditEvents,
+		arg.OrgID,
+		arg.CursorXid,
+		arg.CursorID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadAuditEventsRow
+	for rows.Next() {
+		var i ReadAuditEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorUserID,
+			&i.ActorLogin,
+			&i.ActorEmail,
+			&i.ActorKind,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Ip,
+			&i.Data,
+			&i.CreatedAt,
+			&i.Xid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readQueryEvents = `-- name: ReadQueryEvents :many
+SELECT q.id, q.session_id, q.t, q.kind, q.text, q.db, q.classes, q.tables, q.decision, q.rows, q.duration_us, q.error,
+       q.created_at, q.xid, s.user_id, coalesce(u.login, '')::text AS user_login, coalesce(u.email, '')::text AS user_email,
+       s.client_ip, coalesce(s.kind, '')::text AS session_kind, s.agent_run_id, s.resource_id,
+       coalesce(r.name, '')::text AS resource_name, coalesce(r.type, '')::text AS resource_type,
+       coalesce(a.name, '')::text AS agent_name
+FROM query_event q
+LEFT JOIN session s ON s.id = q.session_id AND s.org_id = q.org_id
+LEFT JOIN users u ON u.id = s.user_id
+LEFT JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
+LEFT JOIN agent_run ar ON ar.id = s.agent_run_id AND ar.org_id = s.org_id
+LEFT JOIN agent a ON a.id = ar.agent_id AND a.org_id = ar.org_id
+WHERE q.org_id = $1::uuid
+  AND (q.xid, q.id) > ($2::xid8, $3::uuid)
+  AND q.xid < pg_snapshot_xmin(pg_current_snapshot())
+ORDER BY q.xid, q.id
+LIMIT $4::int
+`
+
+type ReadQueryEventsParams struct {
+	OrgID     uuid.UUID
+	CursorXid uint64
+	CursorID  uuid.UUID
+	Lim       int32
+}
+
+type ReadQueryEventsRow struct {
+	ID           uuid.UUID
+	SessionID    uuid.UUID
+	T            time.Time
+	Kind         string
+	Text         string
+	Db           string
+	Classes      []string
+	Tables       []string
+	Decision     string
+	Rows         int64
+	DurationUs   int64
+	Error        string
+	CreatedAt    time.Time
+	Xid          uint64
+	UserID       *uuid.UUID
+	UserLogin    string
+	UserEmail    string
+	ClientIp     *netip.Addr
+	SessionKind  string
+	AgentRunID   *uuid.UUID
+	ResourceID   *uuid.UUID
+	ResourceName string
+	ResourceType string
+	AgentName    string
+}
+
+// The session user is the actor (the sponsor of an agent run).
+func (q *Queries) ReadQueryEvents(ctx context.Context, arg ReadQueryEventsParams) ([]ReadQueryEventsRow, error) {
+	rows, err := q.db.Query(ctx, readQueryEvents,
+		arg.OrgID,
+		arg.CursorXid,
+		arg.CursorID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadQueryEventsRow
+	for rows.Next() {
+		var i ReadQueryEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.T,
+			&i.Kind,
+			&i.Text,
+			&i.Db,
+			&i.Classes,
+			&i.Tables,
+			&i.Decision,
+			&i.Rows,
+			&i.DurationUs,
+			&i.Error,
+			&i.CreatedAt,
+			&i.Xid,
+			&i.UserID,
+			&i.UserLogin,
+			&i.UserEmail,
+			&i.ClientIp,
+			&i.SessionKind,
+			&i.AgentRunID,
+			&i.ResourceID,
+			&i.ResourceName,
+			&i.ResourceType,
+			&i.AgentName,
 		); err != nil {
 			return nil, err
 		}
