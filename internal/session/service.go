@@ -26,7 +26,9 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // break_glass under an active break-glass grant of the user and front "web"
 // for a web session. The gateway
 // names the user, which the server does not trust: a user who is not a member
-// of the organization is apperr.ErrNotFound and gets no session. p.Guard, when
+// of the organization is apperr.ErrNotFound and gets no session. An ssh
+// resource that requires host certificates starts only on an instance that
+// reported HostCertCapability (else ErrHostCertUnsupported). p.Guard, when
 // set, runs in the same transaction before the insert.
 func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 	if err := p.defaults(); err != nil {
@@ -42,7 +44,7 @@ func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 		id, err = insertSession(ctx, tx, p)
 		return err
 	})
-	if errors.Is(err, errNotMember) {
+	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) {
 		return uuid.Nil, err
 	}
 	if err != nil {
@@ -96,6 +98,7 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 
 // startData is the session.start audit data of p: its kind, target and transport, front
 // "web" for a web session, the database asked for and break_glass under an active break-glass grant.
+// Its query also refuses an instance that does not check the resource's host certificates.
 func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, error) {
 	data := map[string]any{"kind": p.Kind, "target": p.Target, "transport": p.Transport}
 	if p.Front == "web" {
@@ -104,19 +107,19 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, error) 
 	if p.DBName != "" {
 		data["db_name"] = p.DBName
 	}
-	var breakGlass bool
-	if err := tx.QueryRow(ctx, activeBreakGlass, p.OrgID, p.UserID, p.ResourceID).Scan(&breakGlass); err != nil {
+	var breakGlass, noHostCert bool
+	err := tx.QueryRow(ctx, startChecks, p.OrgID, p.UserID, p.ResourceID, p.InstanceID, HostCertCapability).Scan(&breakGlass, &noHostCert)
+	if err != nil {
 		return nil, err
+	}
+	if noHostCert {
+		return nil, ErrHostCertUnsupported
 	}
 	if breakGlass {
 		data["break_glass"] = true
 	}
 	return data, nil
 }
-
-// activeBreakGlass tells whether the user holds an active break-glass grant to the resource.
-const activeBreakGlass = `SELECT EXISTS (SELECT 1 FROM access_grant WHERE org_id = $1 AND user_id = $2 AND resource_id = $3
-	AND break_glass AND revoked_at IS NULL AND expires_at > now())`
 
 // startSession inserts the session, only for a member of the organization (no
 // row otherwise), with the tool call only when it is one of the session's run,

@@ -13,6 +13,11 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
+// HostCertCapability is reported with the connector types: this gateway
+// checks host certificates, so the server starts sessions of ssh resources
+// with host_cert_required on it (Ruling T12-a).
+const HostCertCapability = "ssh-hostcert"
+
 // ErrHostCertRequired is a bare host key from a target that must present a
 // host certificate; checkHostCert wraps it in ErrHostKeyMismatch.
 var ErrHostCertRequired = errors.New("expected a host certificate")

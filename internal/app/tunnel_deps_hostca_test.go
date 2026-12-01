@@ -14,11 +14,13 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
+	"github.com/werbot/werbot/internal/session"
 )
 
 // enrollHost enrolls a new host key into p's organization with a new join token.
@@ -110,4 +112,9 @@ func TestTunnelDepsTargetCerts(t *testing.T) {
 	s := newStage4(t, slog.New(slog.DiscardHandler))
 	d := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	assert.Same(t, s.d.Identity, d.TargetCerts)
+}
+
+// The gateway reports the capability the server's session start asks for.
+func TestHostCertCapabilityMatches(t *testing.T) {
+	assert.Equal(t, session.HostCertCapability, gateway.HostCertCapability)
 }

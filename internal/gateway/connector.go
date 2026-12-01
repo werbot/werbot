@@ -101,14 +101,16 @@ func LookupConnector(typ string) (Connector, bool) {
 	return c, ok
 }
 
-// connectors lists the registered types in ascending order, for Enroll and heartbeats.
+// connectors lists the registered types and HostCertCapability in ascending
+// order, for Enroll and heartbeats.
 func connectors() []string {
 	connMu.RLock()
 	defer connMu.RUnlock()
-	out := make([]string, 0, len(connRegs))
+	out := make([]string, 0, len(connRegs)+1)
 	for t := range connRegs {
 		out = append(out, t)
 	}
+	out = append(out, HostCertCapability)
 	slices.Sort(out)
 	return out
 }

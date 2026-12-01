@@ -190,3 +190,11 @@ func TestGatewaySignTargetCertRPC(t *testing.T) {
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	assert.EqualValues(t, 1, f.calls.Load(), "no retry")
 }
+
+// Enroll and every heartbeat report HostCertCapability with the connector
+// types: the server starts host_cert_required sessions only on such an instance.
+func TestReportsHostCertCapability(t *testing.T) {
+	assert.Contains(t, connectors(), "ssh-hostcert")
+	e := newPipeEnv(t, 10)
+	assert.Contains(t, e.p.heartbeat().GetConnectors(), HostCertCapability)
+}

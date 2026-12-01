@@ -1,0 +1,5 @@
+// Capabilities a gateway reports among its connectors; they are not resource types.
+const capabilities = new Set(['ssh-hostcert']);
+
+/** The resource types among a gateway's reported connectors. */
+export const connectorTypes = (connectors: string[]): string[] => connectors.filter((c) => !capabilities.has(c));

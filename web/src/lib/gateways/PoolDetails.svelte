@@ -8,6 +8,7 @@
 	import type { Gateway, GatewayInstance, JoinToken } from '#lib/gen/werbot/v1/gateway_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import InstancesTable from './InstancesTable.svelte';
+	import { connectorTypes } from './connectors.js';
 	import TokenDialog from './TokenDialog.svelte';
 	import TokensTable from './TokensTable.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -80,7 +81,7 @@
 			<Badge tone={pool.online ? 'accent' : 'ghost'}>{pool.online ? m.gateways_online() : m.gateways_offline()}</Badge>
 		</PropertyRow>
 		<PropertyRow label={m.gateways_col_connectors()}>
-			{#each pool.connectors as c (c)}<Chip>{c}</Chip>{:else}—{/each}
+			{#each connectorTypes(pool.connectors) as c (c)}<Chip>{c}</Chip>{:else}—{/each}
 		</PropertyRow>
 		<PropertyRow label={m.gateways_host_key()}>
 			<code class="host-key">{pool.hostKey}</code>

@@ -131,6 +131,9 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	}
 	id, err := h.d.Sessions.Start(ctx, s)
 	if err != nil {
+		if errors.Is(err, apperr.ErrFailedPrecondition) { // e.g. an old gateway on host_cert_required: its user sees only a denial
+			h.log.WarnContext(ctx, "tunnel: start session refused", "instance_id", g.InstanceID, "resource_id", s.ResourceID, "error", err)
+		}
 		return nil, h.fail(ctx, "start session", err)
 	}
 	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {

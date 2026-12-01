@@ -56,7 +56,7 @@ With `host_cert_required` on an `ssh` resource the gateway accepts only a host c
 
 A bare host key is refused and nothing is pinned; the user sees `SSH host key mismatch for <resource>`. A host certificate has the enrolled principals, the key ID `SHA256:<fingerprint>` of the host key, a validity of 30 days and a serial the host keeps across renewals.
 
-Only gateways of this release or newer check host certificates. The server refuses to start a session on a `host_cert_required` resource through a gateway instance that does not report this capability: `gateway does not support host certificates; upgrade it`. Upgrade every gateway before you turn the field on.
+Only gateways of this release or newer check host certificates. The server refuses to start a session on a `host_cert_required` resource through a gateway instance that does not report this capability: `gateway does not support host certificates; upgrade it`. Users of an older gateway see access denied; the server log names the cause (`tunnel: start session refused`, `internal/tunnel/rpc.go:135`). Upgrade every gateway before you turn the field on.
 
 Without `host_cert_required` the resource uses trust on first use: the gateway offers no certificate algorithms (`internal/gateway/sshconnector/clientconfig.go:23`) and pins the plain host key, so a host that also has a certificate keeps the key pinned before.
 
