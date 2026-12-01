@@ -8,6 +8,15 @@ In `v0.x` an upgrade needs a full stop: every server replica and every gateway i
 
 ## Release notes
 
+### Audit export
+
+This release adds audit export to SIEMs ([audit-export.md](audit-export.md)). Check these changes before you upgrade:
+
+- **Migrations.** `00400` moves `audit_event` into monthly tables and copies the beta rows; `00401` adds `query_event`, `00402` adds `audit_sink` and `org_setting.recording_retention`. `00400` holds an `ACCESS EXCLUSIVE` lock on `audit_event` while it copies, so every audited write waits until it commits. Stop every server replica before the upgrade, as always.
+- **Upgrade all server replicas together.** Recording chunks accepted by an older replica queue no query log ingest, so their query lines are never exported (the recording keeps them).
+- **New settings.** `WERBOT_AUDIT_RETENTION` ([configuration.md](configuration.md#server-werbot-server-werbot-migrate)) and the organization setting `recording_retention`. Both keep everything by default.
+- **Connections.** The new `export` queue adds 4 workers per replica; see the connection budget in [scaling.md](scaling.md#postgresql).
+
 ### SFTP and SCP
 
 This release serves SFTP and SCP through the gateway and checks every file operation ([sftp.md](sftp.md)). Check these changes before you upgrade:

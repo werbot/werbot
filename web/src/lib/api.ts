@@ -12,7 +12,7 @@ import { AccessService } from '#lib/gen/werbot/v1/access_pb.js';
 import { PolicyService } from '#lib/gen/werbot/v1/policy_pb.js';
 import { GatewayService } from '#lib/gen/werbot/v1/gateway_pb.js';
 import { SessionService } from '#lib/gen/werbot/v1/session_pb.js';
-import { AuditService } from '#lib/gen/werbot/v1/audit_pb.js';
+import { AuditService, AuditSinkService } from '#lib/gen/werbot/v1/audit_pb.js';
 import { SettingsService } from '#lib/gen/werbot/v1/settings_pb.js';
 import { OAuthConsentService } from '#lib/gen/werbot/v1/oauth_pb.js';
 import { CLISessionService } from '#lib/gen/werbot/v1/cli_session_pb.js';
@@ -47,6 +47,7 @@ export const policy: Client<typeof PolicyService> = createClient(PolicyService, 
 export const gateways: Client<typeof GatewayService> = createClient(GatewayService, transport);
 export const sessions: Client<typeof SessionService> = createClient(SessionService, transport);
 export const audit: Client<typeof AuditService> = createClient(AuditService, transport);
+export const auditSinks: Client<typeof AuditSinkService> = createClient(AuditSinkService, transport);
 export const settings: Client<typeof SettingsService> = createClient(SettingsService, transport);
 export const oauthConsent: Client<typeof OAuthConsentService> = createClient(OAuthConsentService, transport);
 export const cliSessions: Client<typeof CLISessionService> = createClient(CLISessionService, transport);

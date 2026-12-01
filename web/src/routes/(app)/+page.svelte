@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Banner, toast } from '#lib/ui/index.js';
-	import { audit, gateways, mcpUpstream, resources, sessions, sshKeys } from '#lib/api.js';
+	import { audit, auditSinks, gateways, mcpUpstream, resources, sessions, sshKeys } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import type { AuditEvent } from '#lib/gen/werbot/v1/audit_pb.js';
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
@@ -14,6 +14,8 @@
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { serverInfo } from '#lib/version.js';
+	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
+	import { failingNames } from '#lib/auditsinks/sink.js';
 	import DashCounters from '#lib/dashboard/DashCounters.svelte';
 	import EventsCard from '#lib/dashboard/EventsCard.svelte';
 	import HealthCard from '#lib/dashboard/HealthCard.svelte';
@@ -54,6 +56,8 @@
 	const loadMcp = () => load(() => mcpUpstream.listConnections({}).then((r) => r.connections), (s) => (mcp = s));
 
 	let mcpError = $state('');
+	// audit export sinks failing for over an hour (owners and admins)
+	let failingSinks = $state<string[]>([]);
 
 	onMount(() => {
 		// the upstream authorization callback comes back with ?mcp_connected= or ?mcp_error=: read once, then dropped so a reload or bookmark does not repeat it
@@ -76,6 +80,7 @@
 			load(() => resources.listResources({}).then((r) => r.resources), (s) => (res = s));
 			load(() => gateways.listGateways({}).then((r) => r.gateways), (s) => (pools = s));
 			load(() => audit.listEvents({ pageSize: 5 }).then((r) => r.events), (s) => (events = s));
+			auditSinks.list({}).then((r) => (failingSinks = failingNames(r.sinks)), failToast);
 		} else {
 			load(() => sshKeys.listSSHKeys({}).then((r) => r.keys), (s) => (keys = s));
 		}
@@ -106,6 +111,7 @@
 </header>
 
 {#if mcpError}<div class="banner"><Banner tone="alert">{m.mcp_connect_error({ error: mcpError })}</Banner></div>{/if}
+{#if failingSinks.length}<div class="banner"><FailingBanner names={failingSinks} /></div>{/if}
 
 <div class="grid">
 	<SessionsCard {recent} />

@@ -63,6 +63,7 @@ export function navSections(manager: boolean): NavSection[] {
 						{ href: '/teams', label: m.nav_teams, icon: 'workspace', group: m.nav_group_people },
 						{ href: '/settings/sso', label: m.nav_sso, icon: 'key', group: m.nav_group_security },
 						{ href: '/settings/ca', label: m.ca_title, icon: 'locker', group: m.nav_group_security },
+						{ href: '/settings/audit-export', label: m.audit_export_title, icon: 'output', group: m.nav_group_security },
 						{ href: '/audit', label: m.nav_audit, icon: 'report_detailed', group: m.nav_group_security },
 						{ href: '/settings', label: m.nav_settings, icon: 'gear', group: m.nav_group_general }
 					])

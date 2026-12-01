@@ -54,6 +54,7 @@ Releases and images are signed with cosign (keyless) and ship SBOMs. Commands: [
 - [security.md](docs/security.md): reporting, release verification, threat model, join tokens, CLI sessions and user certificates.
 - [scaling.md](docs/scaling.md): replicas, load balancing, PostgreSQL, Kubernetes, metrics, cluster example.
 - [failure-modes.md](docs/failure-modes.md): what happens when a part fails.
+- [audit-export.md](docs/audit-export.md): audit export to a SIEM: webhook, syslog over TLS and OTLP sinks, OCSF 1.9.0, CEF and native formats, delivery guarantees, record integrity, retention, `export.gap`, Reset, failing sinks.
 - [connectors.md](docs/connectors.md): adding a target type.
 - [cli.md](docs/cli.md): `werbot login`, profiles, certificates, `ssh`, `ssh-config`, `proxy`, access requests.
 - [jit.md](docs/jit.md): just-in-time access: requests, approval policies, break-glass, grants, locks, lock mode.

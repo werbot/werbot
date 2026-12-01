@@ -25,3 +25,19 @@ export function formatDuration(d?: Duration): string {
 	});
 	return out.join('') || '0s';
 }
+
+const DAY = 86400;
+
+/** Whole days ("30") → Duration; empty → 0s (keep forever); anything else, 0 included → null. */
+export function parseDays(s: string): Duration | null {
+	const text = s.trim();
+	if (!text) return durationFromMs(0);
+	const n = /^\d+$/.test(text) ? Number(text) : 0;
+	return n >= 1 && Number.isSafeInteger(n * DAY) ? durationFromMs(n * DAY * 1000) : null;
+}
+
+/** Duration → days ("30", "1.5" for a span set through the API); unset or 0 → "". */
+export function formatDays(d?: Duration): string {
+	const seconds = Number(d?.seconds ?? 0);
+	return seconds ? String(+(seconds / DAY).toFixed(2)) : '';
+}

@@ -89,6 +89,16 @@ Folder rules and the command console read the command text, so they do not repla
 - **Command text at rest.** The command of a session is stored with the session, and a refused command in its `session.deny` audit event, a refused console line in its `session.command_denied` audit event (first 1024 bytes); owners and admins see both.
 - **Custom `permit`.** A custom Cedar `permit` allows what it matches without a binding, so it can widen access. A `permit` without `principal is Werbot::User` applies to AI agents too.
 
+## Audit export
+
+Sinks: [audit-export.md](audit-export.md).
+
+- **Secrets.** Webhook secrets, syslog client keys and OTLP headers are encrypted with `WERBOT_SECRET_KEY`. Answers carry only `has_secret`; a generated webhook secret is shown once. Secrets never go into audit events, errors, logs, emails or the job queue.
+- **No credentials in the URL.** A sink url with a user or password is refused: put a token into the OTLP headers or sign with the webhook secret.
+- **Transport.** TLS 1.2 or later; `ca_pem` pins the receiver's CA. Plain `http://` and syslog without TLS only to a loopback host. Syslog takes a client certificate for mTLS. No proxy from the environment, no redirects.
+- **Server-side requests.** The server dials the sink address an owner or admin enters. Unspecified, link-local (including cloud metadata `169.254.169.254`) and multicast addresses are refused after DNS; loopback and private addresses are allowed for local collectors and LAN SIEMs. **Send test** shows the receiver's error, so an owner or admin can learn whether an address on the server's network answers.
+- **Integrity.** The `ocsf` format chains each event of a sink with SHA-256 (`record_integrity`); a receiver can detect a removed or changed event ([audit-export.md](audit-export.md#record-integrity)).
+
 ## AI agents
 
 Agents act for a sponsor with a run token (1 hour) and an SSH key held in memory; their access is the sponsor's access cut down to a read-only baseline ([agents.md](agents.md)). In the shared profile mode `werbot mcp` and `werbot agent run` run the agent as the sponsor's OS user, so the agent can read the sponsor's `WERBOT_HOME` (refresh token, key, certificate) and act as the sponsor; a different `HOME` under the same OS user does not prevent it. Run untrusted agents as another OS user or in a container with an agent profile (`werbot agents profile create <agent> --dir <path>`, then `WERBOT_HOME=<path> werbot mcp`): its credential only starts runs of that one agent, so a leaked profile gives agent access, never the sponsor's, and revoking it stops its runs at the next request.

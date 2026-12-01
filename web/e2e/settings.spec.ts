@@ -71,3 +71,26 @@ test('pool SSH address persists; the host key is shown', async ({ page }) => {
 	await page.getByRole('dialog', { name: en.gateways_delete, exact: true }).getByRole('button', { name: en.gateways_delete }).click();
 	await expect(drawer).toHaveCount(0);
 });
+
+test('recording retention setting', async ({ page }) => {
+	await loginAsOwner(page);
+	await page.goto('/settings');
+	const days = page.getByLabel(en.settings_recording_retention);
+	const save = page.getByRole('button', { name: en.settings_save }).last();
+	await days.fill('0');
+	await save.click();
+	await expect(page.getByText(en.settings_recording_retention_invalid)).toBeVisible();
+	await days.fill('30');
+	await save.click();
+	await expect(page.getByText(en.settings_saved)).toBeVisible();
+	await page.reload();
+	await expect(days).toHaveValue('30');
+
+	await days.fill('');
+	await expect(page.getByText(en.settings_recording_retention_forever)).toBeVisible();
+	await save.click();
+	await expect(page.getByText(en.settings_saved).last()).toBeVisible();
+	await page.reload();
+	await expect(days).toHaveValue('');
+	await expect(page.getByText(en.settings_recording_retention_forever)).toBeVisible();
+});
