@@ -2,8 +2,6 @@ package identity
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"time"
@@ -53,9 +51,7 @@ func (s *Service) SignTargetCert(ctx context.Context, orgID, instanceID, session
 	if err != nil {
 		return nil, err
 	}
-	var serial [8]byte
-	_, _ = rand.Read(serial[:]) // crypto/rand.Read never returns an error
-	return sshca.SignTarget(ca, pub, login, "werbot:"+sessionID.String(), binary.BigEndian.Uint64(serial[:]),
+	return sshca.SignTarget(ca, pub, login, "werbot:"+sessionID.String(), sshca.RandomSerial(),
 		sshca.TargetOptions{PortForwarding: cfg.PortForwarding || cfg.RemoteForwarding}, time.Now())
 }
 

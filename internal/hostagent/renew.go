@@ -41,7 +41,7 @@ func Renew(ctx context.Context, env Env) error {
 		return err
 	}
 	st.HostCAKeys = res.GetHostCaKeys()
-	files, err := hostFiles(st, keyLine(signer.PublicKey()), res.GetHostCertificates(), res.GetTargetCaKeys())
+	files, err := hostFiles(st, sshca.AuthorizedKey(signer.PublicKey()), res.GetHostCertificates(), res.GetTargetCaKeys())
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func renew(ctx context.Context, env Env, st State, signer ssh.Signer) (*werbotv1
 		return nil, fmt.Errorf("sign renewal: %w", err)
 	}
 	res, err := c.Renew(ctx, connect.NewRequest(&werbotv1.HostServiceRenewRequest{
-		HostId: st.HostID, Nonce: nonce, Signature: ssh.Marshal(sig), HostKey: keyLine(signer.PublicKey()),
+		HostId: st.HostID, Nonce: nonce, Signature: ssh.Marshal(sig), HostKey: sshca.AuthorizedKey(signer.PublicKey()),
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("renew: %w", err)
@@ -140,7 +140,7 @@ func hostFiles(st State, hostKey string, certs, targets []string) ([]file, error
 	if err != nil || !ok || cert.CertType != ssh.HostCert {
 		return nil, errors.New("the server returned an invalid host certificate")
 	}
-	if keyLine(cert.Key) != hostKey {
+	if sshca.AuthorizedKey(cert.Key) != hostKey {
 		return nil, errors.New("the server returned a certificate for another key")
 	}
 	ca, err := caKeys(targets)
@@ -153,7 +153,7 @@ func hostFiles(st State, hostKey string, certs, targets []string) ([]file, error
 	}
 	return []file{
 		{targetCAFile, []byte(ca), 0o644},
-		{certFile, []byte(keyLine(cert) + "\n"), 0o644},
+		{certFile, []byte(sshca.AuthorizedKey(cert) + "\n"), 0o644},
 		{stateFile, append(state, '\n'), 0o600},
 	}, nil
 }
@@ -170,7 +170,7 @@ func caKeys(targets []string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("the server returned an invalid target CA key: %w", err)
 		}
-		b.WriteString(keyLine(k) + "\n")
+		b.WriteString(sshca.AuthorizedKey(k) + "\n")
 	}
 	return b.String(), nil
 }
@@ -198,6 +198,3 @@ func parseKey(s string) (ssh.PublicKey, error) {
 	}
 	return key, nil
 }
-
-// keyLine is the authorized_keys line of k without a comment.
-func keyLine(k ssh.PublicKey) string { return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k))) }

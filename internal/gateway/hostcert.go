@@ -36,19 +36,6 @@ func compileHostTrust(s *gatewayv1.Snapshot) ([][]byte, map[uint64]struct{}, err
 	return cas, revoked, nil
 }
 
-// IsHostCA reports whether key is a host CA key of the snapshot's
-// organization: the current one, and the next one while rotating.
-func (p *Policy) IsHostCA(key gossh.PublicKey) bool {
-	return hasKey(p.hostCAs, key)
-}
-
-// HostSerialRevoked reports whether serial is the certificate serial of a
-// revoked host; a host keeps its serial, so every certificate it held fails.
-func (p *Policy) HostSerialRevoked(serial uint64) bool {
-	_, ok := p.hostRevoked[serial]
-	return ok
-}
-
 // checkHostCert verifies the host key a target offers at addr (host:port):
 // a host certificate of the organization's host CA, the address host one of
 // its principals, not revoked and inside its validity window at now. Any
@@ -59,8 +46,9 @@ func checkHostCert(p *Policy, addr string, key gossh.PublicKey, now time.Time) e
 		return ErrNotReady
 	}
 	c := &gossh.CertChecker{
-		IsHostAuthority: func(a gossh.PublicKey, _ string) bool { return p.IsHostCA(a) },
-		IsRevoked:       func(c *gossh.Certificate) bool { return p.HostSerialRevoked(c.Serial) },
+		IsHostAuthority: func(a gossh.PublicKey, _ string) bool { return hasKey(p.hostCAs, a) },
+		// A host keeps its serial, so every certificate it held fails.
+		IsRevoked:       func(c *gossh.Certificate) bool { _, ok := p.hostRevoked[c.Serial]; return ok },
 		HostKeyFallback: func(string, net.Addr, gossh.PublicKey) error { return ErrHostCertRequired },
 		Clock:           func() time.Time { return now },
 	}

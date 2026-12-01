@@ -20,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
 // Host join tokens. Their TTL takes JoinTokenTTLDefault and the bounds
@@ -71,7 +72,7 @@ type Hosts struct {
 
 // NewHosts creates Hosts; emails and webURL serve the certificate expiry notice.
 func NewHosts(pool *pgxpool.Pool, inv *Service, ca HostCA, creds Credentials, emails EmailQueue, webURL string) *Hosts {
-	return &Hosts{pool: pool, inv: inv, ca: ca, creds: creds, emails: emails, webURL: webURL, serial: randomHostSerial}
+	return &Hosts{pool: pool, inv: inv, ca: ca, creds: creds, emails: emails, webURL: webURL, serial: sshca.RandomSerial}
 }
 
 // admin runs fn in p's organization; only owners and admins pass.

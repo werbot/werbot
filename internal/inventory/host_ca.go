@@ -10,19 +10,12 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
 // errCARotated: a CA rotation started or finished between signing and the
 // transaction; the signed certificate is discarded and the client retries.
 var errCARotated = fmt.Errorf("CA rotation changed; retry: %w", apperr.ErrUnavailable)
-
-// caKeyLines is the current key and, while rotating, the next one.
-func caKeyLines(pub string, next *string) []string {
-	if next == nil {
-		return []string{pub}
-	}
-	return []string{pub, *next}
-}
 
 // checkCAs share-locks the organization's CAs and refuses a certificate or
 // CA keys that no longer match them: the host CA signs with its next key
@@ -35,7 +28,7 @@ func checkCAs(ctx context.Context, st Store, orgID uuid.UUID, cert *ssh.Certific
 	}
 	keys := map[string][]string{}
 	for _, r := range rows {
-		keys[r.Purpose] = caKeyLines(r.PublicKey, r.NextPublicKey)
+		keys[r.Purpose] = sshca.KeyLines(r.PublicKey, r.NextPublicKey)
 	}
 	h := keys["host"]
 	if len(h) == 0 || !slices.Equal(keys["target"], target) || !slices.Equal(h, host) {

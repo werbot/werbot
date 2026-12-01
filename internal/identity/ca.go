@@ -66,7 +66,7 @@ func (s *Service) sealNewCAKey() (ct []byte, keyID, pub string, err error) {
 	if ct, keyID, err = s.cfg.Box.Seal(priv.Seed()); err != nil {
 		return nil, "", "", err
 	}
-	return ct, keyID, authorizedKey(sshPub), nil
+	return ct, keyID, sshca.AuthorizedKey(sshPub), nil
 }
 
 // caSigner opens the sealed seed of the CA key pub. Signers are cached by
@@ -79,7 +79,7 @@ func (s *Service) caSigner(ct []byte, keyID, pub string) (ssh.Signer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("org CA: %w", err)
 	}
-	if authorizedKey(ca.PublicKey()) != pub {
+	if sshca.AuthorizedKey(ca.PublicKey()) != pub {
 		return nil, errors.New("org CA: stored key does not match its public key")
 	}
 	got, _ := s.cas.LoadOrStore(pub, ca)
@@ -98,14 +98,6 @@ func (s *Service) openCAKey(ct []byte, keyID string) (ssh.Signer, error) {
 	return ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(seed))
 }
 
-// caKeys is the current key and, while rotating, the next one.
-func caKeys(pub string, next *string) []string {
-	if next == nil {
-		return []string{pub}
-	}
-	return []string{pub, *next}
-}
-
 // CAKeys returns the organization's target and host CA keys in
 // authorized_keys format (current, plus next while rotating), creating both
 // CAs on first use. A renewing host trusts every target key it gets.
@@ -118,7 +110,7 @@ func (s *Service) CAKeys(ctx context.Context, orgID uuid.UUID) (target, host []s
 	if err != nil {
 		return nil, nil, err
 	}
-	return caKeys(t.PublicKey, t.NextPublicKey), caKeys(h.PublicKey, h.NextPublicKey), nil
+	return sshca.KeyLines(t.PublicKey, t.NextPublicKey), sshca.KeyLines(h.PublicKey, h.NextPublicKey), nil
 }
 
 // HostCAPublicKeys returns the host CA keys the gateway snapshot trusts
@@ -136,7 +128,7 @@ func (s *Service) HostCAPublicKeys(ctx context.Context, orgID uuid.UUID) ([]stri
 	if err != nil {
 		return nil, fmt.Errorf("host CA: %w", err)
 	}
-	return caKeys(row.PublicKey, row.NextPublicKey), nil
+	return sshca.KeyLines(row.PublicKey, row.NextPublicKey), nil
 }
 
 // SignHostCert signs the host key pub for principals with serial and returns

@@ -43,13 +43,16 @@ func hostTrust(t *testing.T, serials []uint64, cas ...gossh.Signer) *Policy {
 func TestCompilePolicyHostCA(t *testing.T) {
 	ca, other := newKey(t), newKey(t)
 	p := hostTrust(t, []uint64{7, 9}, ca)
-	assert.True(t, p.IsHostCA(ca.PublicKey()))
-	assert.False(t, p.IsHostCA(other.PublicKey()), "a key the snapshot does not list")
-	assert.True(t, p.HostSerialRevoked(7))
-	assert.False(t, p.HostSerialRevoked(8))
+	now := time.Now()
+	check := func(p *Policy, ca gossh.Signer, serial uint64) error {
+		return checkHostCert(p, "10.0.0.5:22", hostCert(t, ca, gossh.HostCert, serial, now, "10.0.0.5"), now)
+	}
+	require.NoError(t, check(p, ca, 8))
+	require.Error(t, check(p, other, 8), "a key the snapshot does not list")
+	require.Error(t, check(p, ca, 7), "revoked serial")
+	require.Error(t, check(p, ca, 9), "revoked serial")
 
-	empty := hostTrust(t, nil)
-	assert.False(t, empty.IsHostCA(ca.PublicKey()), "no host CA: no host certificate passes")
+	require.Error(t, check(hostTrust(t, nil), ca, 8), "no host CA: no host certificate passes")
 
 	_, err := CompilePolicy(&gatewayv1.Snapshot{HostCaKeys: []string{authorizedLine(ca.PublicKey()), "ssh-ed25519 garbage"}})
 	require.Error(t, err)

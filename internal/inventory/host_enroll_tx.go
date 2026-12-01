@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
 // enroll is the locking transaction of Enroll. Lock order: token row, the
@@ -108,7 +109,7 @@ func (h *Hosts) saveHost(ctx context.Context, st Store, e *enrollment) error {
 			Principals: in.Principals, CertExpiresAt: certExpiry(c), CaGeneration: int32(e.gen)}) //nolint:gosec // small generation
 	}
 	id, err := st.InsertSSHHost(ctx, dbq.InsertSSHHostParams{OrgID: org, Hostname: in.Hostname, Principals: in.Principals,
-		HostKey: authorizedLine(in.HostKey), HostKeyFingerprint: e.fingerprint,
+		HostKey: sshca.AuthorizedKey(in.HostKey), HostKeyFingerprint: e.fingerprint,
 		CertSerial: int64(e.serial), CertExpiresAt: certExpiry(c), CaGeneration: int32(e.gen), JoinTokenID: &e.tok.ID}) //nolint:gosec // 63-bit serial, small generation
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errConcurrentEnroll

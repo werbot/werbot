@@ -154,7 +154,7 @@ func enrollRequest(ctx context.Context, env Env, token string, o EnrollOptions) 
 	if err != nil {
 		return nil, "", fmt.Errorf("sign enrollment: %w", err)
 	}
-	hostKey := keyLine(signer.PublicKey())
+	hostKey := sshca.AuthorizedKey(signer.PublicKey())
 	req := &werbotv1.HostServiceEnrollRequest{Token: token, Hostname: hostname, HostKeys: []string{hostKey},
 		Principals: names, Signature: ssh.Marshal(sig)}
 	if r := o.Register; r != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -45,8 +46,6 @@ func Sign(ca ssh.Signer, pub ssh.PublicKey, id Identity, now time.Time, ttl time
 	if (id.AgentID == nil) != (id.RunID == nil) {
 		return nil, errAgentPair
 	}
-	var serial [8]byte
-	_, _ = rand.Read(serial[:]) // crypto/rand.Read never returns an error
 	ext := map[string]string{
 		"permit-pty":             "",
 		"permit-port-forwarding": "",
@@ -60,7 +59,7 @@ func Sign(ca ssh.Signer, pub ssh.PublicKey, id Identity, now time.Time, ttl time
 	}
 	cert := &ssh.Certificate{
 		Key:             pub,
-		Serial:          binary.BigEndian.Uint64(serial[:]),
+		Serial:          RandomSerial(),
 		CertType:        ssh.UserCert,
 		KeyId:           id.UserID.String(),
 		ValidPrincipals: []string{id.Login},
@@ -119,4 +118,29 @@ func parseAgent(ext map[string]string) (agent, run *uuid.UUID, err error) {
 		return nil, nil, errAgentPair
 	}
 	return agent, run, nil
+}
+
+// RandomSerial draws a certificate serial: 63 random bits, never 0, so it
+// fits a signed bigint column.
+func RandomSerial() uint64 {
+	var b [8]byte
+	for {
+		_, _ = rand.Read(b[:]) // crypto/rand.Read never returns an error
+		if s := binary.BigEndian.Uint64(b[:]) >> 1; s != 0 {
+			return s
+		}
+	}
+}
+
+// AuthorizedKey is k in authorized_keys format without the trailing newline.
+func AuthorizedKey(k ssh.PublicKey) string {
+	return strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(k)), "\n")
+}
+
+// KeyLines is a CA's current key and, while rotating, its next one.
+func KeyLines(pub string, next *string) []string {
+	if next == nil {
+		return []string{pub}
+	}
+	return []string{pub, *next}
 }

@@ -12,6 +12,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
 // IssueUserCert signs the caller's ed25519 key with the organization's user CA.
@@ -29,7 +30,7 @@ func (h *Handler) IssueUserCert(ctx context.Context, req *connect.Request[werbot
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.IssueUserCertResponse{
-		Certificate: authorizedKey(cert),
+		Certificate: sshca.AuthorizedKey(cert),
 		ValidBefore: timestamppb.New(time.Unix(int64(cert.ValidBefore), 0)), //nolint:gosec // set by sshca.Sign from a unix time
 	}), nil
 }

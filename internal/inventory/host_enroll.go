@@ -2,8 +2,6 @@ package inventory
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -60,17 +58,6 @@ type HostEnrollment struct {
 	Certificate              *ssh.Certificate
 	TargetCAKeys, HostCAKeys []string
 	ResourceID               *uuid.UUID
-}
-
-// randomHostSerial draws a certificate serial: 63 random bits, never 0.
-func randomHostSerial() uint64 {
-	var b [8]byte
-	for {
-		_, _ = rand.Read(b[:]) // crypto/rand.Read never returns an error
-		if s := binary.BigEndian.Uint64(b[:]) >> 1; s != 0 {
-			return s
-		}
-	}
 }
 
 func validPrincipal(p string) bool {

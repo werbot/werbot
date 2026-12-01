@@ -3,7 +3,6 @@ package inventory
 import (
 	"bytes"
 	"context"
-	"strings"
 
 	"connectrpc.com/connect"
 	"golang.org/x/crypto/ssh"
@@ -14,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
 // HostRPC serves HostService. Enroll, BeginRenew and Renew are public: the
@@ -38,10 +38,6 @@ func parseHostKey(line string) (ssh.PublicKey, error) {
 		return nil, invalid("host key must be one authorized_keys line")
 	}
 	return key, nil
-}
-
-func authorizedLine(k ssh.PublicKey) string {
-	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k)))
 }
 
 func enrollInput(ctx context.Context, m *werbotv1.HostServiceEnrollRequest) (EnrollInput, error) {
@@ -74,7 +70,7 @@ func (r *HostRPC) Enroll(ctx context.Context, req *connect.Request[werbotv1.Host
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	res := &werbotv1.HostServiceEnrollResponse{HostId: en.HostID.String(), HostCertificates: []string{authorizedLine(en.Certificate)},
+	res := &werbotv1.HostServiceEnrollResponse{HostId: en.HostID.String(), HostCertificates: []string{sshca.AuthorizedKey(en.Certificate)},
 		TargetCaKeys: en.TargetCAKeys, HostCaKeys: en.HostCAKeys}
 	if en.ResourceID != nil {
 		res.ResourceId = en.ResourceID.String()
@@ -110,7 +106,7 @@ func (r *HostRPC) Renew(ctx context.Context, req *connect.Request[werbotv1.HostS
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.HostServiceRenewResponse{HostCertificates: []string{authorizedLine(rn.Certificate)},
+	return connect.NewResponse(&werbotv1.HostServiceRenewResponse{HostCertificates: []string{sshca.AuthorizedKey(rn.Certificate)},
 		TargetCaKeys: rn.TargetCAKeys, HostCaKeys: rn.HostCAKeys}), nil
 }
 

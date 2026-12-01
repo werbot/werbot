@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,11 +56,6 @@ func (s *Service) createUserCA(ctx context.Context, st Store, orgID uuid.UUID) e
 	return st.InsertUserCA(ctx, dbq.InsertUserCAParams{OrgID: orgID, Ciphertext: ct, KeyID: keyID, PublicKey: pub})
 }
 
-// authorizedKey is k in authorized_keys format without the trailing newline.
-func authorizedKey(k ssh.PublicKey) string {
-	return strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(k)), "\n")
-}
-
 // UserCAPublicKeys returns the organization's user CA keys for the gateway
 // snapshot, creating the CA on first use: the first snapshot already carries it.
 func (s *Service) UserCAPublicKeys(ctx context.Context, orgID uuid.UUID) ([]string, error) {
@@ -69,7 +63,7 @@ func (s *Service) UserCAPublicKeys(ctx context.Context, orgID uuid.UUID) ([]stri
 	if err != nil {
 		return nil, err
 	}
-	return []string{authorizedKey(ca.PublicKey())}, nil
+	return []string{sshca.AuthorizedKey(ca.PublicKey())}, nil
 }
 
 // IssueUserCert signs pub, an ed25519 key, for the CLI session of p for
