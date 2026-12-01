@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { expect, test } from 'vitest';
 import { OrgCASchema } from '#lib/gen/werbot/v1/ca_pb.js';
-import { certExpiresSoon, enrollCommand, joinTokenRequest, labelsValid, rotationNeedsForce } from './hosts';
+import { certExpiresSoon, enrollCommand, joinTokenRequest, labelsValid, rotationNeedsForce, targetCaKeys } from './hosts';
 
 const DAY = 86_400_000;
 const now = new Date('2026-11-30T12:00:00Z');
@@ -42,4 +42,12 @@ test('join token request never sends a zero duration', () => {
 	const d = joinTokenRequest({ name: 'ci', labels: '', hours: '48', maxUses: '5' });
 	expect(Number(d.expiresIn?.seconds)).toBe(48 * 3600);
 	expect(d.maxUses).toBe(5);
+});
+
+test('target CA hint adds the next key only while the target CA rotates', () => {
+	const ca = (purpose: string, rotationState: string, nextPublicKey = '') =>
+		create(OrgCASchema, { purpose, rotationState, publicKey: `${purpose}-cur`, nextPublicKey });
+	expect(targetCaKeys([ca('host', 'rotating', 'host-next'), ca('target', 'standby')])).toEqual({ current: 'target-cur', next: '' });
+	expect(targetCaKeys([ca('target', 'rotating', 'target-next')])).toEqual({ current: 'target-cur', next: 'target-next' });
+	expect(targetCaKeys([ca('host', 'rotating', 'host-next')])).toEqual({ current: '', next: '' });
 });

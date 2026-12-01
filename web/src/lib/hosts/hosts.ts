@@ -24,6 +24,12 @@ export function rotationNeedsForce(ca: OrgCA, now: Date): boolean {
 	return now.getTime() < timestampDate(ca.rotationStartedAt).getTime() + ROTATION_GRACE;
 }
 
+/** The target CA keys a manually set up target trusts: the next key only while the target CA rotates (Finish drops the current one). */
+export function targetCaKeys(cas: OrgCA[]): { current: string; next: string } {
+	const ca = cas.find((c) => c.purpose === 'target');
+	return { current: ca?.publicKey ?? '', next: ca?.rotationState === 'rotating' ? ca.nextPublicKey : '' };
+}
+
 /** Every comma-separated label pair has a key and "=": parseLabelFilter would drop the others silently. */
 export function labelsValid(text: string): boolean {
 	return text.split(',').every((pair) => !pair.trim() || (pair.includes('=') && !!pair.split('=')[0].trim()));

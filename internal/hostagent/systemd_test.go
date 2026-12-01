@@ -78,6 +78,10 @@ func TestEnrollReloadFallback(t *testing.T) {
 	a.run.then("systemctl reload ssh", reply{out: "Unit ssh.service not found.", err: errExit})
 	require.EqualError(t, a.enroll(t, EnrollOptions{}), "reload sshd: Unit ssh.service not found.")
 	assert.Equal(t, IncludeLine+"\n"+origConfig, a.file(t, DefaultSSHDConfig), "the valid config stays")
+	// A socket-activated sshd (R6) still gets the renewal timer.
+	assert.Equal(t, serviceUnit("/usr/bin/werbot"), a.file(t, UnitDir+"/werbot-host-renew.service"))
+	assert.Equal(t, timerUnit(), a.file(t, UnitDir+"/werbot-host-renew.timer"))
+	assert.Contains(t, a.run.calls, "systemctl enable --now werbot-host-renew.timer")
 	for _, c := range a.run.calls {
 		assert.NotContains(t, c, "restart")
 	}

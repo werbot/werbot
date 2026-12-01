@@ -1031,6 +1031,7 @@
 	"resources_ssh_host_cert_required": "Require a host certificate",
 	"resources_ssh_agent_login": "Agent login (ssh_ca)",
 	"resources_ssh_ca_hint": "No value is stored: the gateway signs in with a 5-minute certificate of the target CA. The target must trust this key (TrustedUserCAKeys); werbot host enroll sets that up.",
+	"resources_ssh_ca_next_hint": "The target CA is rotating: trust the next key too, or the target refuses sessions after Finish rotation.",
 	"cred_kind_ssh_ca": "SSH certificate (target CA)",
 	"cred_set_ssh_ca": "SSH certificate is set"
 }

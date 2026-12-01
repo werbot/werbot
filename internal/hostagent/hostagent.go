@@ -123,11 +123,14 @@ func Enroll(ctx context.Context, env Env, o EnrollOptions) error {
 	if err := install(ctx, env, cfg, append(files, file{confFile, []byte(sshdConf), 0o644}), true); err != nil {
 		return err
 	}
-	if err := reload(ctx, env, o.NoRestart); err != nil {
-		return err
-	}
+	// The files stay when the reload fails: sshd -t accepted them (R6).
+	reloadErr := reload(ctx, env, o.NoRestart)
 	fmt.Fprintf(env.out(), "Enrolled host %s\n", st.HostID)
-	return installTimer(ctx, env)
+	// A failed reload must not skip the timer, or nothing renews the certificate.
+	if err := installTimer(ctx, env); err != nil {
+		return errors.Join(reloadErr, err)
+	}
+	return reloadErr
 }
 
 // enrollRequest builds the Enroll request from the host key and names.

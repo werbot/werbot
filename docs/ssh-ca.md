@@ -40,7 +40,7 @@ The target must trust the target CA. `werbot host enroll` sets this up; on other
 | Valid | from 1 minute before signing to 5 minutes after (`internal/platform/sshca/target.go:16`) |
 | Extensions | `permit-pty`; `permit-port-forwarding` only when `port_forwarding` or `remote_forwarding` is on |
 | Critical options | none; `source-address` is not set |
-| Serial | 64 random bits |
+| Serial | 63 random bits, never 0 |
 
 sshd logs the key ID, so `ID werbot:<session_id>` in the target's auth log leads to the session in Sessions.
 
@@ -81,6 +81,7 @@ What the command does, in this order:
 4. Signs the request with the host key, which proves the host holds it, and calls the server. The server allows 30 enrollments per minute per client IP, answers `invalid join token` for an unknown, revoked, expired or used-up token, and refuses a principal another active host holds: `principal <p> belongs to host <hostname>; revoke it first`.
 5. Writes the files below, puts `Include /etc/ssh/werbot/sshd_werbot.conf` as the first line of `sshd_config` (once), and runs `sshd -t`. On failure every file is restored byte for byte and the command fails with `sshd -t failed, changes rolled back: <out>`. Nothing is written when the server refuses.
 6. Reloads sshd with `systemctl reload sshd`, then `ssh`; it never restarts sshd. With `--no-restart`, or without a running systemd, it prints `reload sshd to apply` instead.
+   `--no-restart` is kept in `host.json`, so the timer does not reload sshd after a renewal either: reload sshd after each renewal, or enroll without the flag.
 7. Installs and starts the daily renewal timer. Without a running systemd it prints `systemd not found; run "werbot host renew" daily`.
 
 | File | Mode | Content |
@@ -136,11 +137,11 @@ When systemd is not running (no `/run/systemd/system`, for example in a containe
 
 ### Socket-activated sshd
 
-On Ubuntu 22.10 and newer sshd may run from `ssh.socket` with `ssh.service` inactive. Then `systemctl reload` fails and the command reports `reload sshd: <out>`; the written files are valid, and each new connection starts sshd with them.
+On Ubuntu 22.10 and newer sshd may run from `ssh.socket` with `ssh.service` inactive. Then `systemctl reload` fails: `werbot host enroll` still installs and starts the renewal timer, then exits non-zero with `reload sshd: <out>`. The host is enrolled and the written files stay (they passed `sshd -t`); each new connection starts sshd with them. The daily renewal on such a host also exits non-zero with `reload sshd: <out>` while `ssh.service` is inactive; the new certificate is written and the next connection uses it.
 
 ## Renewal
 
-The timer runs `werbot host renew` daily. It asks the server for a nonce (32 bytes, valid 60 s, 10 per minute per host), signs it with the host key and gets a new certificate with the same principals and serial, plus the current target CA keys. It rewrites the certificate, `target_ca.pub` and `host.json`, runs `sshd -t` and reloads sshd. A server error changes nothing on disk.
+The timer runs `werbot host renew` daily. It asks the server for a nonce (32 bytes, valid 60 s, 10 per minute per host), signs it with the host key and gets a new certificate with the same principals and serial, plus the current target CA keys. It rewrites the certificate, `target_ca.pub` and `host.json`, runs `sshd -t` and reloads sshd (not on a host enrolled with `--no-restart`: reload sshd yourself after each renewal). A server error changes nothing on disk.
 
 Errors: `host revoked`, `host key changed; run werbot host enroll` (the host key was replaced), `invalid renewal` (spent or expired nonce, bad signature) and `CA rotation changed; retry` (a rotation started meanwhile: run it again).
 
