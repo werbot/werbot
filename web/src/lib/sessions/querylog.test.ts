@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { distinct, filterQueryLog, parseQueryLog, queryLogPage, verifiedBanner, type QueryLogEntry } from './querylog';
+import { decisionTone, distinct, fileColumns, filterQueryLog, parseQueryLog, queryLogPage, verifiedBanner, type QueryLogEntry } from './querylog';
 
 const e = (o: Partial<QueryLogEntry>): QueryLogEntry => ({ t: 0, kind: 'query', ...o });
 
@@ -41,4 +41,22 @@ test('verifiedBanner maps the header to a banner tone', () => {
 test('distinct lists sorted non-empty values', () => {
 	expect(distinct([e({ kind: 'b' }), e({ kind: 'a' }), e({ kind: 'b', decision: 'allow' })], 'kind')).toEqual(['a', 'b']);
 	expect(distinct([e({}), e({ decision: 'allow' })], 'decision')).toEqual(['allow']);
+});
+
+test('fileColumns splits a file line into op, paths, bytes and a sha256 prefix', () => {
+	const sha256 = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+	expect(fileColumns(e({ kind: 'file', command: 'rename /a -> /b', bytes: 5, sha256, decision: 'allow' }))).toEqual({
+		op: 'rename',
+		paths: '/a -> /b',
+		bytes: '5',
+		sha256: '0123456789ab'
+	});
+	expect(fileColumns(e({ kind: 'file', command: 'realpath' }))).toEqual({ op: 'realpath', paths: '', bytes: '', sha256: '' });
+});
+
+test('decisionTone colors allow, approval and deny', () => {
+	expect(decisionTone('allow')).toBe('accent');
+	expect(decisionTone('approval')).toBe('upcoming');
+	expect(decisionTone('deny')).toBe('alert');
+	expect(decisionTone(undefined)).toBe('ghost');
 });

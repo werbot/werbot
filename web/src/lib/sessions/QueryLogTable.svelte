@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Banner, Button, FilledField, Skeleton, Table, Toggle } from '#lib/ui/index.js';
+	import { Badge, Banner, Button, FilledField, Skeleton, Table, Toggle, toast } from '#lib/ui/index.js';
 	import { failToast } from '#lib/errors.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FieldRow from '#lib/FieldRow.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
+		decisionTone,
 		distinct,
 		entryText,
+		fileColumns,
 		filterQueryLog,
 		parseQueryLog,
 		queryLogPage,
@@ -32,6 +34,8 @@
 	let shown = $state(QUERYLOG_PAGE);
 	let open = $state<number>();
 
+	// an SFTP session logs file operations: their own columns
+	const files = $derived(entries.some((e) => e.kind === 'file'));
 	const filtered = $derived(filterQueryLog(entries, { kind, decision, text, errorsOnly }));
 	const page = $derived(queryLogPage(filtered, shown));
 	const choices = (key: 'kind' | 'decision') => [{ value: '', label: m.querylog_filter_all() }, ...distinct(entries, key).map((v) => ({ value: v, label: v }))];
@@ -55,6 +59,15 @@
 
 	onMount(load);
 
+	async function copy(value: string) {
+		try {
+			await navigator.clipboard.writeText(value);
+			toast({ tone: 'success', text: m.ca_copied() });
+		} catch {
+			failToast(m.host_tokens_copy_failed());
+		}
+	}
+
 	// a changed filter starts again from the first page
 	function refilter(set: () => void) {
 		set();
@@ -62,6 +75,10 @@
 		open = undefined;
 	}
 </script>
+
+{#snippet clamp(i: number, text: string)}
+	<button type="button" class={['sql', open !== i && 'sql--clamp']} aria-expanded={open === i} onclick={() => (open = open === i ? undefined : i)}>{text}</button>
+{/snippet}
 
 {#if failed}
 	<LoadFailed onretry={load} />
@@ -87,10 +104,17 @@
 			<Table>
 				{#snippet header()}
 					<th>{m.querylog_col_time()}</th>
-					<th>{m.querylog_col_kind()}</th>
-					<th>{m.querylog_col_text()}</th>
-					<th>{m.querylog_col_db()}</th>
-					<th>{m.querylog_col_rows()}</th>
+					{#if files}
+						<th>{m.querylog_op()}</th>
+						<th>{m.querylog_paths()}</th>
+						<th>{m.querylog_bytes()}</th>
+						<th>{m.querylog_sha256()}</th>
+					{:else}
+						<th>{m.querylog_col_kind()}</th>
+						<th>{m.querylog_col_text()}</th>
+						<th>{m.querylog_col_db()}</th>
+						<th>{m.querylog_col_rows()}</th>
+					{/if}
 					<th>{m.querylog_col_ms()}</th>
 					<th>{m.querylog_col_decision()}</th>
 					<th>{m.querylog_col_error()}</th>
@@ -98,19 +122,34 @@
 				{#each page.visible as e, i (i)}
 					<tr>
 						<td>{e.t.toFixed(3)}</td>
-						<td>{e.kind}</td>
-						<td class="text">
-							<button type="button" class={['sql', open !== i && 'sql--clamp']} aria-expanded={open === i} onclick={() => (open = open === i ? undefined : i)}>{entryText(e)}</button>
-							{#if open === i}
-								{#if e.statement}<div class="more"><code>{e.statement}</code></div>{/if}
-								{#if e.params?.length}<div class="more">{m.querylog_params()}: <code>{e.params.join(', ')}</code></div>{/if}
-								{#if e.tables?.length}<div class="more">{m.querylog_tables()}: <code>{e.tables.join(', ')}</code></div>{/if}
-							{/if}
-						</td>
-						<td>{e.db ?? ''}</td>
-						<td>{e.rows ?? ''}</td>
+						{#if files}
+							{@const f = fileColumns(e)}
+							<td>{f.op}</td>
+							<td class="text">{@render clamp(i, f.paths)}</td>
+							<td>{f.bytes}</td>
+							<td class="sha">
+								{#if e.sha256}
+									<code title={e.sha256}>{f.sha256}</code>
+									<Button scheme="g" variant="ghost" size={28} icon="content_copy" aria-label={m.ca_copy()} onclick={() => copy(e.sha256!)} />
+								{/if}
+							</td>
+						{:else}
+							<td>{e.kind}</td>
+							<td class="text">
+								{@render clamp(i, entryText(e))}
+								{#if open === i}
+									{#if e.statement}<div class="more"><code>{e.statement}</code></div>{/if}
+									{#if e.params?.length}<div class="more">{m.querylog_params()}: <code>{e.params.join(', ')}</code></div>{/if}
+									{#if e.tables?.length}<div class="more">{m.querylog_tables()}: <code>{e.tables.join(', ')}</code></div>{/if}
+								{/if}
+							</td>
+							<td>{e.db ?? ''}</td>
+							<td>{e.rows ?? ''}</td>
+						{/if}
 						<td>{e.duration_us === undefined ? '' : (e.duration_us / 1000).toFixed(2)}</td>
-						<td>{e.decision ?? ''}</td>
+						<td>
+							{#if files && e.decision}<Badge tone={decisionTone(e.decision)}>{e.decision}</Badge>{:else}{e.decision ?? ''}{/if}
+						</td>
 						<td class="err">{e.error ?? ''}</td>
 					</tr>
 				{/each}
@@ -136,6 +175,15 @@
 	.text {
 		min-width: 160px;
 		max-width: 320px;
+	}
+
+	.sha {
+		white-space: nowrap;
+	}
+
+	.sha code {
+		font-family: var(--miso-font-mono);
+		font-size: 12px;
 	}
 
 	.err {

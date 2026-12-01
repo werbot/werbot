@@ -64,6 +64,7 @@
 		if (kinds.includes('terminal') || kinds.includes('exec')) out.push(m.resources_connect_hint_terminal(args));
 		if (stream) out.push(m.resources_connect_hint_stream(args));
 		if (stream || kinds.includes('datagram')) out.push(m.resources_connect_hint_connect(args));
+		if (resource?.type === 'ssh') out.push(m.resources_connect_hint_sftp(args), m.resources_connect_hint_scp(args));
 		if (resource?.type === 'mysql') {
 			out.push(launchHint('mysql -h {host} -P {port} --ssl-mode=DISABLED', '127.0.0.1', 3306));
 			out.push(launchHint('mariadb -h {host} -P {port} --skip-ssl', '127.0.0.1', 3306));

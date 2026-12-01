@@ -99,7 +99,7 @@ test('pool with two instances, join token and revocation', async ({ page, baseUR
 	await pickPool('e2e-pool');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
-	await expect(page.locator('code', { hasText: '+e2e-pool-res@' })).toBeVisible();
+	await expect(page.locator('code', { hasText: /^ssh \S+\+e2e-pool-res@/ })).toBeVisible(); // the sftp and scp hints name it too
 
 	await pickPool('e2e-pool-2');
 	// wait for the answer: the "Saved" toast of the create may still be visible

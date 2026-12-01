@@ -1,6 +1,6 @@
-import type { BannerTone } from '#lib/ui/index.js';
+import type { BadgeTone, BannerTone } from '#lib/ui/index.js';
 
-/** One `.querylog` line (see docs/databases.md); the text is `sql`, or `command` for command, request and tool_call kinds. */
+/** One `.querylog` line (see docs/databases.md, docs/sftp.md); the text is `sql`, or `command` for command, request, tool_call and file kinds. */
 export type QueryLogEntry = {
 	t: number;
 	kind: string;
@@ -17,6 +17,7 @@ export type QueryLogEntry = {
 	bytes?: number;
 	duration_us?: number;
 	error?: string;
+	sha256?: string;
 };
 
 export type QueryLogFilter = { kind?: string; decision?: string; text?: string; errorsOnly?: boolean };
@@ -42,6 +43,27 @@ export function parseQueryLog(text: string): { entries: QueryLogEntry[]; invalid
 }
 
 export const entryText = (e: QueryLogEntry) => e.sql ?? e.command ?? '';
+
+/** The columns of a file line: the op (first word of its command), its paths (the rest), bytes and the first 12 hex digits of sha256; absent values are empty. */
+export function fileColumns(e: QueryLogEntry): { op: string; paths: string; bytes: string; sha256: string } {
+	const text = entryText(e);
+	const at = text.indexOf(' ');
+	return {
+		op: at < 0 ? text : text.slice(0, at),
+		paths: at < 0 ? '' : text.slice(at + 1),
+		bytes: String(e.bytes ?? ''),
+		sha256: e.sha256?.slice(0, 12) ?? ''
+	};
+}
+
+const decisionTones = new Map<string, BadgeTone>([
+	['allow', 'accent'],
+	['approval', 'upcoming'],
+	['deny', 'alert']
+]);
+
+/** The badge tone of a decision; an unknown or absent one is ghost. */
+export const decisionTone = (d?: string): BadgeTone => decisionTones.get(d ?? '') ?? 'ghost';
 
 /** Keeps entries matching every set filter; the text matches the sql or command without case. */
 export function filterQueryLog(entries: QueryLogEntry[], f: QueryLogFilter): QueryLogEntry[] {

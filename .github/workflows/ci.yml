@@ -223,6 +223,8 @@ jobs:
         with:
           bun-version: 1.3.x
       - run: make build
+      # the sessions spec drives sftp through the e2e SSH target, which runs OpenSSH sftp-server
+      - run: test -x /usr/lib/openssh/sftp-server || (sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-sftp-server)
       - run: cd web && bunx playwright install --with-deps chromium && bunx playwright test
       - if: failure()
         uses: actions/upload-artifact@v7

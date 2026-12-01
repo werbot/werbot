@@ -1,5 +1,6 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -78,4 +79,79 @@ test('ssh session is listed, replayed and audited', async ({ page }) => {
 	await expect(page.getByText('session.end').first()).toBeVisible();
 	await page.getByText('session.start').first().click();
 	await expect(page.getByRole('dialog').getByText(resource.id)).toBeVisible();
+});
+
+test('sftp session shows file operations', async ({ page }) => {
+	test.setTimeout(90_000);
+	await loginAsOwner(page);
+	const keys = mkdtempSync(join(tmpdir(), 'werbot-e2e-'));
+	let ruleId = '';
+	try {
+		execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'id')]);
+		await rpc(page, 'werbot.v1.SSHKeyService/AddSSHKey', { name: 'e2e-sftp', publicKey: readFileSync(join(keys, 'id.pub'), 'utf8') });
+		const { gateways } = await rpc(page, 'werbot.v1.GatewayService/ListGateways', {});
+		const local = gateways.find((g: { name: string }) => g.name === 'local');
+		expect(local).toBeTruthy();
+		const { resource } = await rpc(page, 'werbot.v1.ResourceService/CreateResource', {
+			name: 'e2e-sftp',
+			type: 'ssh',
+			gatewayId: local.id,
+			config: { '@type': 'type.googleapis.com/werbot.connector.ssh.v1.Config', host: '127.0.0.1', port: 2022, login: 'e2e' }
+		});
+		await rpc(page, 'werbot.v1.ResourceService/SetCredential', { resourceId: resource.id, kind: 'password', value: btoa('e2e-secret') });
+		const { user } = await rpc(page, 'werbot.v1.AuthService/GetSession', {});
+		await rpc(page, 'werbot.v1.AccessService/CreateBinding', { subjectType: 'user', subjectId: user.id, resourceId: resource.id });
+		// a deletion is destructive: the rule refuses the sftp rm
+		const created = await rpc(page, 'werbot.v1.PolicyService/CreateCommandRule', {
+			name: 'e2e-sftp-no-delete',
+			effect: 'deny',
+			subjects: { allUsers: true },
+			resourceSelector: { resourceIds: [resource.id] },
+			classes: ['destructive'],
+			message: 'no deletes'
+		});
+		ruleId = created.rule.id;
+
+		await page.goto(`/resources/${resource.id}`);
+		await expect(page.getByText(`sftp ${user.login}+e2e-sftp@<gateway-host>`)).toBeVisible();
+
+		const content = 'werbot sftp e2e\n';
+		writeFileSync(join(keys, 'up.txt'), content);
+		writeFileSync(join(keys, 'batch'), `put ${join(keys, 'up.txt')} up.txt\n-rm up.txt\n`);
+		// the gateway sees the new resource and rule after its snapshot debounce; "-rm" goes on after the refusal
+		let stderr = '';
+		const sftp = () => {
+			const r = spawnSync(
+				'sftp',
+				['-F', '/dev/null', '-i', join(keys, 'id'), '-P', '2222', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+					'-o', 'ConnectTimeout=3', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+					'-b', join(keys, 'batch'), `${user.login}+e2e-sftp@127.0.0.1`],
+				{ encoding: 'utf8', timeout: 5_000 }
+			);
+			stderr = r.stderr ?? '';
+			return r.status === 0 && stderr.includes('Permission denied');
+		};
+		await expect.poll(sftp, { timeout: 15_000 }).toBe(true);
+
+		await page.goto('/sessions');
+		await page.getByRole('link', { name: 'e2e-sftp' }).first().click();
+		await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+		const logURL = `/api/recordings/${page.url().split('/').pop()}.querylog`;
+		await expect
+			.poll(async () => (await page.request.get(logURL)).headers()['x-werbot-recording-verified'], { timeout: 20_000 })
+			.toBe('true');
+		await page.reload();
+		await expect(page.getByRole('columnheader', { name: en.querylog_sha256 })).toBeVisible();
+		const sha = createHash('sha256').update(content).digest('hex');
+		const put = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'open', exact: true }) }).filter({ hasText: '/up.txt' });
+		await expect(put.getByTitle(sha)).toHaveText(sha.slice(0, 12));
+		await expect(put.getByText('allow', { exact: true })).toBeVisible();
+		const rm = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'remove', exact: true }) });
+		await expect(rm.getByText('deny', { exact: true })).toBeVisible();
+		await expect(rm.getByText('no deletes')).toBeVisible();
+	} finally {
+		// later specs share the database: no rule refusing their deletions
+		if (ruleId) await rpc(page, 'werbot.v1.PolicyService/DeleteCommandRule', { id: ruleId });
+		rmSync(keys, { recursive: true, force: true });
+	}
 });
