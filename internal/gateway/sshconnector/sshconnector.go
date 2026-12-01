@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	sshv1 "github.com/werbot/werbot/gen/werbot/connector/ssh/v1"
+	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
 )
 
@@ -47,6 +48,9 @@ func (c Connector) Serve(ctx context.Context, s *gateway.Session) error {
 }
 
 func (c Connector) serve(ctx context.Context, s *gateway.Session) error {
+	if s.Kind == gateway.KindExec && s.Exec.Command == connector.SFTPCommand {
+		return c.serveSFTP(ctx, s)
+	}
 	client, closeClient, err := c.dial(ctx, s)
 	if err != nil {
 		return err

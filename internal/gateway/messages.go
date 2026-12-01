@@ -56,8 +56,17 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	return cmp.Or(agentRunText(err), mfaText(err), CommandErrorText(err))
 }
 
+// ClientError is a connector error whose fixed text the user reads as it
+// is; it never carries detail of the target.
+type ClientError string
+
+func (e ClientError) Error() string { return string(e) }
+
 // runText is the user text for a connector error.
 func runText(err error, resource string) string {
+	if ce := ClientError(""); errors.As(err, &ce) {
+		return string(ce)
+	}
 	if errors.Is(err, ErrLoginFailed) {
 		return "Login to " + resource + " failed"
 	}

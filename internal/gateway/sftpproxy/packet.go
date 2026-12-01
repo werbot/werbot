@@ -21,11 +21,13 @@ const (
 )
 
 // Errors that end the session: a packet over MaxPacket, a packet that does
-// not parse, and more than MaxInFlight client requests awaiting a reply.
+// not parse, more than MaxInFlight client requests awaiting a reply, and a
+// target VERSION other than 3 (its text then ends with the version).
 var (
-	ErrPacketTooLarge  = errors.New("sftp: packet too large")
-	ErrMalformed       = errors.New("sftp: malformed packet")
-	ErrTooManyRequests = errors.New("sftp: too many requests in flight")
+	ErrPacketTooLarge     = errors.New("sftp: packet too large")
+	ErrMalformed          = errors.New("sftp: malformed packet")
+	ErrTooManyRequests    = errors.New("sftp: too many requests in flight")
+	ErrUnsupportedVersion = errors.New("sftp: unsupported protocol version")
 )
 
 // Packet types of draft-ietf-secsh-filexfer-02.
@@ -196,7 +198,7 @@ func checkVersion(p packet) error {
 		return err
 	}
 	if v != ProtocolVersion {
-		return fmt.Errorf("sftp: unsupported protocol version %d", v)
+		return fmt.Errorf("%w %d", ErrUnsupportedVersion, v)
 	}
 	return nil
 }

@@ -139,6 +139,9 @@ func TestCheckVersion(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
+	if err := checkVersion(packet{typ: typeVersion, body: u32(4)}); !errors.Is(err, ErrUnsupportedVersion) {
+		t.Errorf("version 4: %v is not ErrUnsupportedVersion", err)
+	}
 }
 
 func errText(err error) string {

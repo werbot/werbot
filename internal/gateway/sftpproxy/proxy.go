@@ -30,11 +30,15 @@ const (
 	fxFailure          = 4
 )
 
+// Errors that end the session: the login's home cannot be resolved, or
+// fails shellclass.SafeHome (Ruling G7).
 var (
-	errNoHome     = errors.New("sftp: cannot resolve home directory")
-	errUnsafeHome = errors.New("sftp: unsupported home directory")
-	errClosed     = errors.New("sftp: session closed")
+	ErrNoHome     = errors.New("sftp: cannot resolve home directory")
+	ErrUnsafeHome = errors.New("sftp: unsupported home directory")
 )
+
+// errClosed ends an own request once the session is closed.
+var errClosed = errors.New("sftp: session closed")
 
 // proxy is the state of one session. The client reader checks requests one
 // at a time and is the only writer to the target; the target reader
@@ -171,9 +175,9 @@ func (p *proxy) findHome() error {
 	case err != nil:
 		return err
 	case code != fxOK:
-		return errNoHome
+		return ErrNoHome
 	case !shellclass.SafeHome(home):
-		return errUnsafeHome
+		return ErrUnsafeHome
 	}
 	p.home = home
 	return nil

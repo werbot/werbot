@@ -132,7 +132,7 @@ func (p *Pipeline) wait(ctx context.Context, t approvalTicket, notice io.Writer)
 	if notice == nil {
 		return p.awaitApproval(ctx, t)
 	}
-	_, _ = fmt.Fprintf(notice, "Waiting for approval %s, timeout %s\r\n%s\r\n", t.ID, FormatWait(t.ExpiresAt.Sub(p.now())), t.URL)
+	_ = WaitNotice(notice, t.ID, t.URL, t.ExpiresAt.Sub(p.now()))
 	err := p.awaitApproval(ctx, t)
 	if err == nil {
 		_, _ = io.WriteString(notice, "Approved\r\n")
@@ -179,6 +179,13 @@ func (p *Pipeline) approvalStatus(ctx context.Context, id string) string {
 		p.log.Warn("approval: status read failed, still waiting", "approval_id", id, "error", err)
 	}
 	return status
+}
+
+// WaitNotice tells the user on w that approval id is awaited for d and
+// where to approve it.
+func WaitNotice(w io.Writer, id, url string, d time.Duration) error {
+	_, err := fmt.Fprintf(w, "Waiting for approval %s, timeout %s\r\n%s\r\n", id, FormatWait(d), url)
+	return err
 }
 
 // FormatWait is d to the second: whole minutes as "5m", else seconds as "90s".
