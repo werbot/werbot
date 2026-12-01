@@ -10,6 +10,8 @@ const (
 	// TooLongToApprove refuses the approval of a text no approver can be
 	// shown whole.
 	TooLongToApprove = "query too long to approve (16384 bytes)"
+	// ApprovalUnavailable denies an op whose approval could not be requested.
+	ApprovalUnavailable = "approval unavailable, try again later"
 )
 
 // DeniedText is the client's text of an operation the Guard denied; a

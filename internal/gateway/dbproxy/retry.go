@@ -6,9 +6,6 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 )
 
-// unavailable denies an op whose approval could not be requested.
-const unavailable = "approval unavailable, try again later"
-
 // RetryMessage tells a client that cannot wait for an approval (retry mode)
 // where to approve the operation and to run it again once approved.
 func RetryMessage(id, url string) string {
@@ -32,11 +29,11 @@ func (g *Guard) RetryApproval(ctx context.Context, op Op, v Verdict) Verdict {
 		return Refused(v, deny)
 	}
 	if g.h.Approver == nil {
-		return Refused(v, unavailable)
+		return Refused(v, ApprovalUnavailable)
 	}
 	t, err := g.h.Approver.RequestApproval(ctx, text, v.Classes, v.PolicyIDs)
 	if err != nil {
-		return Refused(v, unavailable)
+		return Refused(v, ApprovalUnavailable)
 	}
 	if t.Status == "approved" {
 		if v = g.approved(op, st, text, v); v.Allow {

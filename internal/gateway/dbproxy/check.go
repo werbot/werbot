@@ -68,7 +68,7 @@ func (g *Guard) check(op Op, now time.Time) Verdict {
 	if op.Kind == "parse" {
 		st = g.parsed(op)
 	}
-	if g.h.Limits == nil && !g.profile.Rules {
+	if g.h.Limits == nil && !g.profile.Rules && op.Kind != "file" { // a path rule may deny a file op
 		return Verdict{Allow: true}
 	}
 	c, granted := g.operation(op, st, now)
@@ -124,7 +124,7 @@ func (g *Guard) Forget(name string) { delete(g.stmts, name) }
 
 // operation classifies op; granted reports an execute whose parameters an
 // approval of its statement covers at now. An Opaque op is [opaque], never
-// granted; a tool call has the classes the connector gave it.
+// granted; a tool call and a file op have the classes the connector gave it.
 func (g *Guard) operation(op Op, parsed *statement, now time.Time) (c *classified, granted bool) {
 	if op.Opaque {
 		return opaque, false
@@ -140,7 +140,7 @@ func (g *Guard) operation(op Op, parsed *statement, now time.Time) (c *classifie
 			return opaque, false
 		}
 		return g.executed(st, op), st.covers(op, now)
-	case "tool_call":
+	case "tool_call", "file":
 		return toolClassified(op.Classes), false
 	}
 	return opaque, false // a function call, or a kind that carries no text to classify
@@ -194,10 +194,12 @@ func (g *Guard) sum(s string) [32]byte {
 }
 
 // decide asks the PDP about the operation, through the decision cache unless
-// the snapshot has custom Cedar, the classes are transient or an approval is
-// granted.
+// the snapshot has custom Cedar, the classes are transient, an approval is
+// granted or the op is a file op (its decision depends on its paths).
+// ponytail: a file op is decided every time; a cache keyed by classes, path
+// hits, path outside and sftp_op if profiles show the load.
 func (g *Guard) decide(op Op, c *classified, granted bool, now time.Time) gateway.Decision {
-	cached := !granted && !g.profile.TextDependent && !c.res.Transient
+	cached := !granted && op.Kind != "file" && !g.profile.TextDependent && !c.res.Transient
 	k := decisionKey{c.key, op.DB}
 	if e, ok := g.decisions[k]; cached && ok && now.Sub(e.at) < decisionTTL {
 		return e.d
@@ -213,10 +215,11 @@ func (g *Guard) decide(op Op, c *classified, granted bool, now time.Time) gatewa
 }
 
 // request is the access request of op with classes and tables; a tool call
-// carries its tool and arguments.
+// carries its tool and arguments, a file op its operation and paths.
 func (g *Guard) request(op Op, classes, tables, writes []string, granted bool) gateway.AccessRequest {
 	r := gateway.AccessRequest{Action: g.action, Kind: gateway.KindStream, Command: op.Text, Classes: classes,
-		Tables: tables, WriteTables: writes, DBName: op.DB, ApprovalGranted: granted}
+		Tables: tables, WriteTables: writes, DBName: op.DB, ApprovalGranted: granted,
+		SFTPOp: op.SFTPOp, Paths: op.Paths, PathHits: op.PathHits, PathOutside: op.PathOutside}
 	if op.Kind == "tool_call" {
 		r.Tool, r.Args = op.Text, op.Args
 	}

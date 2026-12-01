@@ -22,10 +22,14 @@ const maxApprovalText = 16384
 // it holds a control character), the text, and for an execute with
 // parameters a line with them as the querylog shows them. An approval in one
 // database, or of one set of parameters, never covers another. A tool call's
-// is the tool and its canonical arguments (Params[0]): "<tool> <json>".
+// is the tool and its canonical arguments (Params[0]): "<tool> <json>"; a
+// file op's is its text with the resolved paths.
 func ApprovalText(op Op) string {
-	if op.Kind == "tool_call" {
+	switch op.Kind {
+	case "tool_call":
 		return toolApprovalText(op)
+	case "file":
+		return op.Text
 	}
 	db := op.DB
 	if strings.ContainsFunc(db, unicode.IsControl) {

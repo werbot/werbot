@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -17,6 +18,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
@@ -59,6 +61,60 @@ func TestHooksFromContext(t *testing.T) {
 	assert.Equal(t, limits, *h.Limits)
 	require.NotNil(t, h.Mask, "an agent's output is masked")
 	assert.Equal(t, "pw=[masked]", string(h.Mask([]byte("pw=s3cret-value"))))
+}
+
+// Ruling T2: PathEval reads the snapshot current at each call, so a new path
+// rule applies to the next operation of a running session.
+func TestHooksPathEvalFollowsSnapshot(t *testing.T) {
+	m := ids{}
+	e := pathsPipeEnv(t, m, pathsPolicies)
+	s, err := e.p.Open(t.Context(), e.cmdReq("x", KindExec, "ls"))
+	require.NoError(t, err)
+	h := runHooks(t, e, s)
+	require.NotNil(t, h.PathEval)
+	etc := []shellclass.PathRef{{Path: "/etc/x", Access: shellclass.AccessRead}}
+	hits, outside := h.PathEval(etc, "/home/a", false)
+	assert.Nil(t, hits)
+	assert.Nil(t, outside)
+
+	rule, text := pathRule(e.m, "p3", "deny", "", "/etc/**")
+	e.f.setPolicy(pathsPolicy(t, e.m, "v2", pathsPolicies+text, rule))
+	hits, _ = h.PathEval(etc, "/home/a", false)
+	assert.Equal(t, []string{e.m["p3"].String()}, hits, "the new snapshot's rule applies at once")
+}
+
+// Ruling G1: the session PDP passes an operation's paths, path rule hits and
+// sftp_op to the policy; each one alone decides the deny it should.
+func TestSessionPDPCopiesPathFields(t *testing.T) {
+	m := newIDs("u1")
+	deny, denyText := pathRule(m, "p1", "deny", "", "/etc/**")
+	only, onlyText := pathRule(m, "p2", "only", "", "/srv/**")
+	custom := `
+@id("custom:paths") forbid (principal, action, resource) when { context.paths.contains("/srv/secret") };
+@id("custom:op") forbid (principal, action, resource) when { context.sftp_op == "remove" };
+`
+	p := pathsPolicy(t, m, "v1", pathsPolicies+denyText+onlyText+custom, deny, only)
+	r, ok := p.Resource("x")
+	require.True(t, ok)
+	pdp := sessionPDP{policy: func() *Policy { return p },
+		base: AccessRequest{User: User{ID: m["u1"]}, Resource: r, IP: netip.MustParseAddr("10.1.2.3"), Kind: KindExec}}
+	op := AccessRequest{Action: "execy.exec", Command: "open /srv/a", Classes: []string{"read"}}
+	require.True(t, pdp.Decide(op).Allow, "no path field: allowed")
+	for _, tc := range []struct {
+		reason string
+		set    func(r *AccessRequest)
+	}{
+		{"custom:paths", func(r *AccessRequest) { r.Paths = []string{"/srv/secret"} }},
+		{"path:" + m["p1"].String(), func(r *AccessRequest) { r.PathHits = []string{m["p1"].String()} }},
+		{"path:" + m["p2"].String(), func(r *AccessRequest) { r.PathOutside = []string{m["p2"].String()} }},
+		{"custom:op", func(r *AccessRequest) { r.SFTPOp = "remove" }},
+	} {
+		r := op
+		tc.set(&r)
+		d := pdp.Decide(r)
+		assert.False(t, d.Allow, tc.reason)
+		assert.Equal(t, []string{tc.reason}, d.Reasons, tc.reason)
+	}
 }
 
 func TestHooksApproveQuery(t *testing.T) {

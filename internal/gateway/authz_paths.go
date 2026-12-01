@@ -32,6 +32,14 @@ func (p *Policy) pathSet(home string) shellclass.PathSet {
 	return shellclass.CompilePaths(shellclass.ExpandHome(p.pathRules, home))
 }
 
+// PathEval matches refs against the path rules of p with "~" resolved from
+// home: hits are the deny and approval rules hit, outside the only rules
+// not covering a ref. unresolved (an op the gateway cannot place) puts every
+// only rule outside. No snapshot: no rules.
+func (p *Policy) PathEval(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string) {
+	return p.pathSet(home).Eval(refs, unresolved)
+}
+
 // MaskOutput is whose exec output the gateway masks: "agents", "all" or
 // "none"; an older server sends none, which means "agents".
 func (p *Policy) MaskOutput() string {

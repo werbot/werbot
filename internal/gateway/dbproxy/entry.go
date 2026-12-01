@@ -21,6 +21,7 @@ type Entry struct {
 	PolicyIDs                 []string
 	Rows, Bytes, DurationUS   int64
 	Error                     string
+	SHA256                    string // hex; of a whole file transfer
 	// Full is the operation text the writer classifies when Classes is
 	// empty and Text is a cut of it; never written.
 	Full string
@@ -43,19 +44,20 @@ type line struct {
 	Bytes      int64    `json:"bytes,omitempty"`
 	DurationUS int64    `json:"duration_us,omitempty"`
 	Error      string   `json:"error,omitempty"`
+	SHA256     string   `json:"sha256,omitempty"`
 }
 
 // MarshalJSON writes the querylog line: t in seconds to the microsecond, the
-// text under "command" for command, request and tool_call, else under "sql";
-// empty fields other than t and kind are left out.
+// text under "command" for command, request, tool_call and file, else under
+// "sql"; empty fields other than t and kind are left out.
 func (e Entry) MarshalJSON() ([]byte, error) {
 	l := line{
 		T: float64(e.T.Round(time.Microsecond).Microseconds()) / 1e6, Kind: e.Kind, DB: e.DB, Params: e.Params,
 		Statement: e.Statement, Classes: e.Classes, Tables: e.Tables, Decision: e.Decision, PolicyIDs: e.PolicyIDs,
-		Rows: e.Rows, Bytes: e.Bytes, DurationUS: e.DurationUS, Error: e.Error,
+		Rows: e.Rows, Bytes: e.Bytes, DurationUS: e.DurationUS, Error: e.Error, SHA256: e.SHA256,
 	}
 	switch e.Kind {
-	case "command", "request", "tool_call":
+	case "command", "request", "tool_call", "file":
 		l.Command = e.Text
 	default:
 		l.SQL = e.Text

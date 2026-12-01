@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/gateway/mask"
+	"github.com/werbot/werbot/internal/platform/shellclass"
 )
 
 // AgentLimits bound the database work of one agent session (agent.limits).
@@ -62,6 +63,11 @@ type SessionHooks struct {
 	// ReportMCPTools reports the tools of the session's mcp resource and
 	// returns their pins.
 	ReportMCPTools func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error)
+	// PathEval evaluates the paths of an operation on the path rules of the
+	// snapshot current at the call, "~" resolved from home: the deny and
+	// approval rules hit and the only rules outside. unresolved marks an
+	// operation the gateway cannot place: outside every only rule.
+	PathEval func(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string)
 	// MCPToolPin is the pin of a tool of the session's resource in the
 	// snapshot current at the call; false: none.
 	MCPToolPin func(tool string) (MCPToolPin, bool)
@@ -97,6 +103,9 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 			return p.ctl.ReportMCPTools(ctx, s.Resource.ID, tools)
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
+		PathEval: func(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string) {
+			return p.ctl.Policy().PathEval(refs, home, unresolved)
+		},
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits
@@ -138,6 +147,7 @@ func (s sessionPDP) with(r AccessRequest) AccessRequest {
 	b := s.base
 	b.Action, b.Command, b.Classes, b.ApprovalGranted = r.Action, r.Command, r.Classes, r.ApprovalGranted
 	b.DBName, b.Tables, b.WriteTables, b.Tool, b.Args = r.DBName, r.Tables, r.WriteTables, r.Tool, r.Args
+	b.Paths, b.PathHits, b.PathOutside, b.SFTPOp = r.Paths, r.PathHits, r.PathOutside, r.SFTPOp
 	return b
 }
 

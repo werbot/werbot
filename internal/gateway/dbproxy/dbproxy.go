@@ -16,16 +16,22 @@ import "github.com/cedar-policy/cedar-go"
 // is [opaque]. A tool_call carries the tool name as Text, the classes the
 // connector computed for the tool of its resource (none: [opaque]), its
 // arguments as context.args (ArgsToCedar) and their canonical JSON as
-// Params[0], which the approval text shows.
+// Params[0], which the approval text shows. A file op (SFTP) carries the
+// classes the connector computed (none: [opaque]), its operation name as
+// context.sftp_op and its resolved paths with the path rules they hit or
+// fall outside of.
 type Op struct {
-	Kind            string // query, parse, execute, command, request, tool_call, cancel
+	Kind            string // query, parse, execute, command, request, tool_call, file, cancel
 	Text, Statement string // SQL or command text; prepared statement name
 	DB              string
 	Params          []string
 	SHA256          [32]byte
 	Opaque          bool
-	Classes         []string // of a tool_call
+	Classes         []string // of a tool_call or a file op
 	Args            cedar.Record
+	// SFTPOp, Paths, PathHits and PathOutside describe a file op.
+	SFTPOp                       string
+	Paths, PathHits, PathOutside []string
 }
 
 // Verdict is the Guard's answer to an Op. A deny that an approval would lift

@@ -39,6 +39,17 @@ func TestEntryJSON(t *testing.T) {
 	assert.Equal(t, `{"t":0,"kind":"cancel"}`, marshal(t, dbproxy.Entry{Kind: "cancel"}), "empty fields are omitted")
 }
 
+// A file line writes its text under "command" and sha256 after error; an
+// empty sha256 is left out.
+func TestEntryFileJSON(t *testing.T) {
+	sum := strings.Repeat("ab", 32)
+	e := dbproxy.Entry{T: 1500 * time.Millisecond, Kind: "file", Text: "open /srv/a", Classes: []string{"write"},
+		Decision: "allow", Bytes: 5, Error: "handle not closed", SHA256: sum}
+	assert.Equal(t, `{"t":1.5,"kind":"file","command":"open /srv/a","classes":["write"],"decision":"allow","bytes":5,"error":"handle not closed","sha256":"`+sum+`"}`, marshal(t, e))
+	e.Error, e.SHA256 = "", ""
+	assert.Equal(t, `{"t":1.5,"kind":"file","command":"open /srv/a","classes":["write"],"decision":"allow","bytes":5}`, marshal(t, e))
+}
+
 func TestLogTextTruncate(t *testing.T) {
 	assert.Equal(t, "select 1", dbproxy.LogText("select 1"))
 	exact := strings.Repeat("x", dbproxy.MaxLogText)

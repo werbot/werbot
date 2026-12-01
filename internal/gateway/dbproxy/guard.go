@@ -96,7 +96,8 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 
 // Check judges op and measures the overhead. Without a PDP it allows; a
 // person whose policy has no rule for the operations takes the fast path
-// (allowed, classified later for the querylog only). It does not request an
+// (allowed, classified later for the querylog only), except for file
+// operations, which always reach the PDP. It does not request an
 // approval: a Verdict with Obligations ["approval"] goes to Approve. A
 // repeated text or prepared execute does not allocate.
 func (g *Guard) Check(_ context.Context, op Op) (Verdict, error) {
