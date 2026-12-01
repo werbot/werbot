@@ -159,3 +159,48 @@ FROM membership m
 JOIN users u ON u.id = m.user_id
 WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin')
 ORDER BY u.email;
+
+-- Sink API (AuditSinkService, Sinks). Update and Reset check the sink's org
+-- with SinkExists, then take LockSink, before any write: they wait for a
+-- running export without holding an xid (Ruling G11), and a caller of
+-- another org never touches the lock.
+
+-- name: SinkExists :one
+SELECT EXISTS (SELECT 1 FROM audit_sink WHERE id = @id AND org_id = @org_id) AS found;
+
+-- name: ListSinks :many
+SELECT id, name, kind, format, categories, config, (secret_ciphertext IS NOT NULL)::bool AS has_secret, enabled,
+       last_success_at, last_error, failing_since,
+       extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds, created_at
+FROM audit_sink
+WHERE org_id = @org_id AND (sqlc.narg(id)::uuid IS NULL OR id = sqlc.narg(id))
+ORDER BY name;
+
+-- name: CreateSink :one
+-- The cursors keep their defaults: the current snapshot (Ruling G8).
+INSERT INTO audit_sink (org_id, name, kind, format, categories, config, secret_ciphertext, key_id, enabled, created_by)
+VALUES (@org_id, @name, @kind, @format, @categories, @config, @secret_ciphertext, @key_id, @enabled, @created_by)
+RETURNING id;
+
+-- name: UpdateSink :exec
+-- Re-enabling a sink starts a new failing episode: the old one never alerts.
+UPDATE audit_sink SET name = @name, format = @format, categories = @categories, config = @config,
+    secret_ciphertext = @secret_ciphertext, key_id = @key_id, enabled = @enabled::bool,
+    failing_since = CASE WHEN enabled OR NOT @enabled::bool THEN failing_since END,
+    alerted_at = CASE WHEN enabled OR NOT @enabled::bool THEN alerted_at END
+WHERE id = @id AND org_id = @org_id;
+
+-- name: DeleteSink :one
+DELETE FROM audit_sink WHERE id = @id AND org_id = @org_id RETURNING name;
+
+-- name: ResetSink :execrows
+-- Each cursor goes to the first event written at or after from, never past
+-- the current snapshot; the nil uuid takes every event of that xid.
+UPDATE audit_sink s SET
+    cursor_xid = least((SELECT min(e.xid) FROM audit_event e WHERE e.org_id = @org_id::uuid AND e.created_at >= @from_ts::timestamptz),
+                       pg_snapshot_xmin(pg_current_snapshot())),
+    cursor_id = '00000000-0000-0000-0000-000000000000',
+    query_cursor_xid = least((SELECT min(q.xid) FROM query_event q WHERE q.org_id = @org_id::uuid AND q.created_at >= @from_ts::timestamptz),
+                             pg_snapshot_xmin(pg_current_snapshot())),
+    query_cursor_id = '00000000-0000-0000-0000-000000000000'
+WHERE s.id = @id AND s.org_id = @org_id::uuid;

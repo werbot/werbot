@@ -47,3 +47,120 @@ message GetEventRequest {
 message GetEventResponse {
   AuditEvent event = 1;
 }
+
+// AuditSinkService manages the organization's audit export sinks (owner and
+// admin only). Secrets are write-only: answers carry has_secret, never the
+// secret, except the webhook secret Create generates, returned once.
+service AuditSinkService {
+  rpc List(AuditSinkServiceListRequest) returns (AuditSinkServiceListResponse);
+  rpc Create(AuditSinkServiceCreateRequest) returns (AuditSinkServiceCreateResponse);
+  rpc Update(AuditSinkServiceUpdateRequest) returns (AuditSinkServiceUpdateResponse);
+  rpc Delete(AuditSinkServiceDeleteRequest) returns (AuditSinkServiceDeleteResponse);
+  // Test delivers one audit.test event now; a failed delivery is a result,
+  // not an error. The cursor and the journal do not change.
+  rpc Test(AuditSinkServiceTestRequest) returns (AuditSinkServiceTestResponse);
+  // Reset moves the cursors back to the first event written at or after
+  // from, or to now for a later from; events may be delivered twice.
+  rpc Reset(AuditSinkServiceResetRequest) returns (AuditSinkServiceResetResponse);
+}
+
+// AuditSink is one export destination. id, has_secret, last_success_at,
+// last_error, failing_since, lag_seconds and created_at are output only;
+// kind never changes after Create.
+message AuditSink {
+  string id = 1 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
+  string name = 2 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,62}$"];
+  string kind = 3 [(buf.validate.field).string = {
+    in: ["webhook", "syslog", "otlp"]
+  }];
+  string format = 4 [(buf.validate.field).string = {
+    in: ["ocsf", "native", "cef"]
+  }];
+  repeated string categories = 5 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 4
+    unique: true
+    items: {
+      string: {
+        in: ["audit", "sessions", "queries", "tool_calls"]
+      }
+    }
+  }];
+  AuditSinkConfig config = 6 [(buf.validate.field).required = true];
+  // A sink is exported only while enabled; Create and Update store the value
+  // sent, so a request without it stores a disabled sink.
+  bool enabled = 7;
+  bool has_secret = 8;
+  google.protobuf.Timestamp last_success_at = 9;
+  string last_error = 10;
+  google.protobuf.Timestamp failing_since = 11;
+  // seconds since the last success, else since creation
+  int64 lag_seconds = 12;
+  google.protobuf.Timestamp created_at = 13;
+}
+
+// AuditSinkConfig: url for webhook and otlp; address (host[:port], port
+// 6514 by default), tls and max_octets for syslog; ca_pem pins the server CA.
+message AuditSinkConfig {
+  string url = 1 [(buf.validate.field).string.max_len = 2048];
+  string address = 2 [(buf.validate.field).string.max_len = 255];
+  bool tls = 3;
+  string ca_pem = 4 [(buf.validate.field).string.max_len = 16384];
+  // 0 is 8192
+  int32 max_octets = 5 [
+    (buf.validate.field).int32 = {
+      gte: 2048
+      lte: 65536
+    },
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+}
+
+message AuditSinkServiceListRequest {}
+message AuditSinkServiceListResponse {
+  repeated AuditSink sinks = 1;
+}
+
+// secret: webhook "whsec_<base64 of 24-64 bytes>" (empty: generated),
+// syslog the PEM client certificate and key, otlp a JSON object of headers.
+message AuditSinkServiceCreateRequest {
+  AuditSink sink = 1 [(buf.validate.field).required = true];
+  string secret = 2 [(buf.validate.field).string.max_len = 16384];
+}
+message AuditSinkServiceCreateResponse {
+  AuditSink sink = 1;
+  // the generated webhook secret, shown once; empty otherwise
+  string secret = 2;
+}
+
+// An empty secret keeps the stored one; a new webhook secret keeps the
+// previous one valid for 24 hours. A new url of an otlp sink with headers
+// needs the headers again.
+message AuditSinkServiceUpdateRequest {
+  AuditSink sink = 1 [(buf.validate.field).required = true];
+  string secret = 2 [(buf.validate.field).string.max_len = 16384];
+}
+message AuditSinkServiceUpdateResponse {
+  AuditSink sink = 1;
+}
+
+message AuditSinkServiceDeleteRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message AuditSinkServiceDeleteResponse {}
+
+message AuditSinkServiceTestRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message AuditSinkServiceTestResponse {
+  bool delivered = 1;
+  string error = 2;
+}
+
+message AuditSinkServiceResetRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  google.protobuf.Timestamp from = 2 [(buf.validate.field).required = true];
+}
+message AuditSinkServiceResetResponse {
+  AuditSink sink = 1;
+}

@@ -382,6 +382,789 @@ func (x *GetEventResponse) GetEvent() *AuditEvent {
 	return nil
 }
 
+// AuditSink is one export destination. id, has_secret, last_success_at,
+// last_error, failing_since, lag_seconds and created_at are output only;
+// kind never changes after Create.
+type AuditSink struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name       string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Kind       string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Format     string                 `protobuf:"bytes,4,opt,name=format,proto3" json:"format,omitempty"`
+	Categories []string               `protobuf:"bytes,5,rep,name=categories,proto3" json:"categories,omitempty"`
+	Config     *AuditSinkConfig       `protobuf:"bytes,6,opt,name=config,proto3" json:"config,omitempty"`
+	// A sink is exported only while enabled; Create and Update store the value
+	// sent, so a request without it stores a disabled sink.
+	Enabled       bool                   `protobuf:"varint,7,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	HasSecret     bool                   `protobuf:"varint,8,opt,name=has_secret,json=hasSecret,proto3" json:"has_secret,omitempty"`
+	LastSuccessAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=last_success_at,json=lastSuccessAt,proto3" json:"last_success_at,omitempty"`
+	LastError     string                 `protobuf:"bytes,10,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	FailingSince  *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=failing_since,json=failingSince,proto3" json:"failing_since,omitempty"`
+	// seconds since the last success, else since creation
+	LagSeconds    int64                  `protobuf:"varint,12,opt,name=lag_seconds,json=lagSeconds,proto3" json:"lag_seconds,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSink) Reset() {
+	*x = AuditSink{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSink) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSink) ProtoMessage() {}
+
+func (x *AuditSink) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSink.ProtoReflect.Descriptor instead.
+func (*AuditSink) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AuditSink) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AuditSink) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AuditSink) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *AuditSink) GetFormat() string {
+	if x != nil {
+		return x.Format
+	}
+	return ""
+}
+
+func (x *AuditSink) GetCategories() []string {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+func (x *AuditSink) GetConfig() *AuditSinkConfig {
+	if x != nil {
+		return x.Config
+	}
+	return nil
+}
+
+func (x *AuditSink) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *AuditSink) GetHasSecret() bool {
+	if x != nil {
+		return x.HasSecret
+	}
+	return false
+}
+
+func (x *AuditSink) GetLastSuccessAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSuccessAt
+	}
+	return nil
+}
+
+func (x *AuditSink) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+func (x *AuditSink) GetFailingSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FailingSince
+	}
+	return nil
+}
+
+func (x *AuditSink) GetLagSeconds() int64 {
+	if x != nil {
+		return x.LagSeconds
+	}
+	return 0
+}
+
+func (x *AuditSink) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+// AuditSinkConfig: url for webhook and otlp; address (host[:port], port
+// 6514 by default), tls and max_octets for syslog; ca_pem pins the server CA.
+type AuditSinkConfig struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Url     string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	Address string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	Tls     bool                   `protobuf:"varint,3,opt,name=tls,proto3" json:"tls,omitempty"`
+	CaPem   string                 `protobuf:"bytes,4,opt,name=ca_pem,json=caPem,proto3" json:"ca_pem,omitempty"`
+	// 0 is 8192
+	MaxOctets     int32 `protobuf:"varint,5,opt,name=max_octets,json=maxOctets,proto3" json:"max_octets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkConfig) Reset() {
+	*x = AuditSinkConfig{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkConfig) ProtoMessage() {}
+
+func (x *AuditSinkConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkConfig.ProtoReflect.Descriptor instead.
+func (*AuditSinkConfig) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AuditSinkConfig) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *AuditSinkConfig) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *AuditSinkConfig) GetTls() bool {
+	if x != nil {
+		return x.Tls
+	}
+	return false
+}
+
+func (x *AuditSinkConfig) GetCaPem() string {
+	if x != nil {
+		return x.CaPem
+	}
+	return ""
+}
+
+func (x *AuditSinkConfig) GetMaxOctets() int32 {
+	if x != nil {
+		return x.MaxOctets
+	}
+	return 0
+}
+
+type AuditSinkServiceListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceListRequest) Reset() {
+	*x = AuditSinkServiceListRequest{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceListRequest) ProtoMessage() {}
+
+func (x *AuditSinkServiceListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceListRequest.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceListRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{7}
+}
+
+type AuditSinkServiceListResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sinks         []*AuditSink           `protobuf:"bytes,1,rep,name=sinks,proto3" json:"sinks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceListResponse) Reset() {
+	*x = AuditSinkServiceListResponse{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceListResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceListResponse) ProtoMessage() {}
+
+func (x *AuditSinkServiceListResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceListResponse.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceListResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *AuditSinkServiceListResponse) GetSinks() []*AuditSink {
+	if x != nil {
+		return x.Sinks
+	}
+	return nil
+}
+
+// secret: webhook "whsec_<base64 of 24-64 bytes>" (empty: generated),
+// syslog the PEM client certificate and key, otlp a JSON object of headers.
+type AuditSinkServiceCreateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sink          *AuditSink             `protobuf:"bytes,1,opt,name=sink,proto3" json:"sink,omitempty"`
+	Secret        string                 `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceCreateRequest) Reset() {
+	*x = AuditSinkServiceCreateRequest{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceCreateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceCreateRequest) ProtoMessage() {}
+
+func (x *AuditSinkServiceCreateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceCreateRequest.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceCreateRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AuditSinkServiceCreateRequest) GetSink() *AuditSink {
+	if x != nil {
+		return x.Sink
+	}
+	return nil
+}
+
+func (x *AuditSinkServiceCreateRequest) GetSecret() string {
+	if x != nil {
+		return x.Secret
+	}
+	return ""
+}
+
+type AuditSinkServiceCreateResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Sink  *AuditSink             `protobuf:"bytes,1,opt,name=sink,proto3" json:"sink,omitempty"`
+	// the generated webhook secret, shown once; empty otherwise
+	Secret        string `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceCreateResponse) Reset() {
+	*x = AuditSinkServiceCreateResponse{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceCreateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceCreateResponse) ProtoMessage() {}
+
+func (x *AuditSinkServiceCreateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceCreateResponse.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceCreateResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AuditSinkServiceCreateResponse) GetSink() *AuditSink {
+	if x != nil {
+		return x.Sink
+	}
+	return nil
+}
+
+func (x *AuditSinkServiceCreateResponse) GetSecret() string {
+	if x != nil {
+		return x.Secret
+	}
+	return ""
+}
+
+// An empty secret keeps the stored one; a new webhook secret keeps the
+// previous one valid for 24 hours. A new url of an otlp sink with headers
+// needs the headers again.
+type AuditSinkServiceUpdateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sink          *AuditSink             `protobuf:"bytes,1,opt,name=sink,proto3" json:"sink,omitempty"`
+	Secret        string                 `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceUpdateRequest) Reset() {
+	*x = AuditSinkServiceUpdateRequest{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceUpdateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceUpdateRequest) ProtoMessage() {}
+
+func (x *AuditSinkServiceUpdateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceUpdateRequest.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceUpdateRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *AuditSinkServiceUpdateRequest) GetSink() *AuditSink {
+	if x != nil {
+		return x.Sink
+	}
+	return nil
+}
+
+func (x *AuditSinkServiceUpdateRequest) GetSecret() string {
+	if x != nil {
+		return x.Secret
+	}
+	return ""
+}
+
+type AuditSinkServiceUpdateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sink          *AuditSink             `protobuf:"bytes,1,opt,name=sink,proto3" json:"sink,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceUpdateResponse) Reset() {
+	*x = AuditSinkServiceUpdateResponse{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceUpdateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceUpdateResponse) ProtoMessage() {}
+
+func (x *AuditSinkServiceUpdateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceUpdateResponse.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceUpdateResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *AuditSinkServiceUpdateResponse) GetSink() *AuditSink {
+	if x != nil {
+		return x.Sink
+	}
+	return nil
+}
+
+type AuditSinkServiceDeleteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceDeleteRequest) Reset() {
+	*x = AuditSinkServiceDeleteRequest{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceDeleteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceDeleteRequest) ProtoMessage() {}
+
+func (x *AuditSinkServiceDeleteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceDeleteRequest.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceDeleteRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *AuditSinkServiceDeleteRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type AuditSinkServiceDeleteResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceDeleteResponse) Reset() {
+	*x = AuditSinkServiceDeleteResponse{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceDeleteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceDeleteResponse) ProtoMessage() {}
+
+func (x *AuditSinkServiceDeleteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceDeleteResponse.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceDeleteResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{14}
+}
+
+type AuditSinkServiceTestRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceTestRequest) Reset() {
+	*x = AuditSinkServiceTestRequest{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceTestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceTestRequest) ProtoMessage() {}
+
+func (x *AuditSinkServiceTestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceTestRequest.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceTestRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *AuditSinkServiceTestRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type AuditSinkServiceTestResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Delivered     bool                   `protobuf:"varint,1,opt,name=delivered,proto3" json:"delivered,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceTestResponse) Reset() {
+	*x = AuditSinkServiceTestResponse{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceTestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceTestResponse) ProtoMessage() {}
+
+func (x *AuditSinkServiceTestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceTestResponse.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceTestResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *AuditSinkServiceTestResponse) GetDelivered() bool {
+	if x != nil {
+		return x.Delivered
+	}
+	return false
+}
+
+func (x *AuditSinkServiceTestResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type AuditSinkServiceResetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	From          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceResetRequest) Reset() {
+	*x = AuditSinkServiceResetRequest{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceResetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceResetRequest) ProtoMessage() {}
+
+func (x *AuditSinkServiceResetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceResetRequest.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceResetRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *AuditSinkServiceResetRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AuditSinkServiceResetRequest) GetFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+type AuditSinkServiceResetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sink          *AuditSink             `protobuf:"bytes,1,opt,name=sink,proto3" json:"sink,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceResetResponse) Reset() {
+	*x = AuditSinkServiceResetResponse{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceResetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceResetResponse) ProtoMessage() {}
+
+func (x *AuditSinkServiceResetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceResetResponse.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceResetResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *AuditSinkServiceResetResponse) GetSink() *AuditSink {
+	if x != nil {
+		return x.Sink
+	}
+	return nil
+}
+
 var File_werbot_v1_audit_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_audit_proto_rawDesc = "" +
@@ -420,11 +1203,74 @@ const file_werbot_v1_audit_proto_rawDesc = "" +
 	"\x0fGetEventRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"?\n" +
 	"\x10GetEventResponse\x12+\n" +
-	"\x05event\x18\x01 \x01(\v2\x15.werbot.v1.AuditEventR\x05event2\x9e\x01\n" +
+	"\x05event\x18\x01 \x01(\v2\x15.werbot.v1.AuditEventR\x05event\"\x8f\x05\n" +
+	"\tAuditSink\x12\x1b\n" +
+	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x124\n" +
+	"\x04name\x18\x02 \x01(\tB \xbaH\x1dr\x1b2\x19^[a-z0-9][a-z0-9-]{0,62}$R\x04name\x120\n" +
+	"\x04kind\x18\x03 \x01(\tB\x1c\xbaH\x19r\x17R\awebhookR\x06syslogR\x04otlpR\x04kind\x120\n" +
+	"\x06format\x18\x04 \x01(\tB\x18\xbaH\x15r\x13R\x04ocsfR\x06nativeR\x03cefR\x06format\x12V\n" +
+	"\n" +
+	"categories\x18\x05 \x03(\tB6\xbaH3\x92\x010\b\x01\x10\x04\x18\x01\"(r&R\x05auditR\bsessionsR\aqueriesR\n" +
+	"tool_callsR\n" +
+	"categories\x12:\n" +
+	"\x06config\x18\x06 \x01(\v2\x1a.werbot.v1.AuditSinkConfigB\x06\xbaH\x03\xc8\x01\x01R\x06config\x12\x18\n" +
+	"\aenabled\x18\a \x01(\bR\aenabled\x12\x1d\n" +
+	"\n" +
+	"has_secret\x18\b \x01(\bR\thasSecret\x12B\n" +
+	"\x0flast_success_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\rlastSuccessAt\x12\x1d\n" +
+	"\n" +
+	"last_error\x18\n" +
+	" \x01(\tR\tlastError\x12?\n" +
+	"\rfailing_since\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\ffailingSince\x12\x1f\n" +
+	"\vlag_seconds\x18\f \x01(\x03R\n" +
+	"lagSeconds\x129\n" +
+	"\n" +
+	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xb5\x01\n" +
+	"\x0fAuditSinkConfig\x12\x1a\n" +
+	"\x03url\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x03url\x12\"\n" +
+	"\aaddress\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xff\x01R\aaddress\x12\x10\n" +
+	"\x03tls\x18\x03 \x01(\bR\x03tls\x12 \n" +
+	"\x06ca_pem\x18\x04 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x01R\x05caPem\x12.\n" +
+	"\n" +
+	"max_octets\x18\x05 \x01(\x05B\x0f\xbaH\f\xd8\x01\x01\x1a\a\x18\x80\x80\x04(\x80\x10R\tmaxOctets\"\x1d\n" +
+	"\x1bAuditSinkServiceListRequest\"J\n" +
+	"\x1cAuditSinkServiceListResponse\x12*\n" +
+	"\x05sinks\x18\x01 \x03(\v2\x14.werbot.v1.AuditSinkR\x05sinks\"t\n" +
+	"\x1dAuditSinkServiceCreateRequest\x120\n" +
+	"\x04sink\x18\x01 \x01(\v2\x14.werbot.v1.AuditSinkB\x06\xbaH\x03\xc8\x01\x01R\x04sink\x12!\n" +
+	"\x06secret\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x01R\x06secret\"b\n" +
+	"\x1eAuditSinkServiceCreateResponse\x12(\n" +
+	"\x04sink\x18\x01 \x01(\v2\x14.werbot.v1.AuditSinkR\x04sink\x12\x16\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\"t\n" +
+	"\x1dAuditSinkServiceUpdateRequest\x120\n" +
+	"\x04sink\x18\x01 \x01(\v2\x14.werbot.v1.AuditSinkB\x06\xbaH\x03\xc8\x01\x01R\x04sink\x12!\n" +
+	"\x06secret\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x01R\x06secret\"J\n" +
+	"\x1eAuditSinkServiceUpdateResponse\x12(\n" +
+	"\x04sink\x18\x01 \x01(\v2\x14.werbot.v1.AuditSinkR\x04sink\"9\n" +
+	"\x1dAuditSinkServiceDeleteRequest\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\" \n" +
+	"\x1eAuditSinkServiceDeleteResponse\"7\n" +
+	"\x1bAuditSinkServiceTestRequest\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"R\n" +
+	"\x1cAuditSinkServiceTestResponse\x12\x1c\n" +
+	"\tdelivered\x18\x01 \x01(\bR\tdelivered\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"p\n" +
+	"\x1cAuditSinkServiceResetRequest\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x126\n" +
+	"\x04from\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x04from\"I\n" +
+	"\x1dAuditSinkServiceResetResponse\x12(\n" +
+	"\x04sink\x18\x01 \x01(\v2\x14.werbot.v1.AuditSinkR\x04sink2\x9e\x01\n" +
 	"\fAuditService\x12I\n" +
 	"\n" +
 	"ListEvents\x12\x1c.werbot.v1.ListEventsRequest\x1a\x1d.werbot.v1.ListEventsResponse\x12C\n" +
-	"\bGetEvent\x12\x1a.werbot.v1.GetEventRequest\x1a\x1b.werbot.v1.GetEventResponseB\x91\x01\n" +
+	"\bGetEvent\x12\x1a.werbot.v1.GetEventRequest\x1a\x1b.werbot.v1.GetEventResponse2\xbd\x04\n" +
+	"\x10AuditSinkService\x12W\n" +
+	"\x04List\x12&.werbot.v1.AuditSinkServiceListRequest\x1a'.werbot.v1.AuditSinkServiceListResponse\x12]\n" +
+	"\x06Create\x12(.werbot.v1.AuditSinkServiceCreateRequest\x1a).werbot.v1.AuditSinkServiceCreateResponse\x12]\n" +
+	"\x06Update\x12(.werbot.v1.AuditSinkServiceUpdateRequest\x1a).werbot.v1.AuditSinkServiceUpdateResponse\x12]\n" +
+	"\x06Delete\x12(.werbot.v1.AuditSinkServiceDeleteRequest\x1a).werbot.v1.AuditSinkServiceDeleteResponse\x12W\n" +
+	"\x04Test\x12&.werbot.v1.AuditSinkServiceTestRequest\x1a'.werbot.v1.AuditSinkServiceTestResponse\x12Z\n" +
+	"\x05Reset\x12'.werbot.v1.AuditSinkServiceResetRequest\x1a(.werbot.v1.AuditSinkServiceResetResponseB\x91\x01\n" +
 	"\rcom.werbot.v1B\n" +
 	"AuditProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
@@ -441,32 +1287,69 @@ func file_werbot_v1_audit_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_audit_proto_rawDescData
 }
 
-var file_werbot_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_werbot_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_werbot_v1_audit_proto_goTypes = []any{
-	(*AuditEvent)(nil),            // 0: werbot.v1.AuditEvent
-	(*ListEventsRequest)(nil),     // 1: werbot.v1.ListEventsRequest
-	(*ListEventsResponse)(nil),    // 2: werbot.v1.ListEventsResponse
-	(*GetEventRequest)(nil),       // 3: werbot.v1.GetEventRequest
-	(*GetEventResponse)(nil),      // 4: werbot.v1.GetEventResponse
-	(*structpb.Struct)(nil),       // 5: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
+	(*AuditEvent)(nil),                     // 0: werbot.v1.AuditEvent
+	(*ListEventsRequest)(nil),              // 1: werbot.v1.ListEventsRequest
+	(*ListEventsResponse)(nil),             // 2: werbot.v1.ListEventsResponse
+	(*GetEventRequest)(nil),                // 3: werbot.v1.GetEventRequest
+	(*GetEventResponse)(nil),               // 4: werbot.v1.GetEventResponse
+	(*AuditSink)(nil),                      // 5: werbot.v1.AuditSink
+	(*AuditSinkConfig)(nil),                // 6: werbot.v1.AuditSinkConfig
+	(*AuditSinkServiceListRequest)(nil),    // 7: werbot.v1.AuditSinkServiceListRequest
+	(*AuditSinkServiceListResponse)(nil),   // 8: werbot.v1.AuditSinkServiceListResponse
+	(*AuditSinkServiceCreateRequest)(nil),  // 9: werbot.v1.AuditSinkServiceCreateRequest
+	(*AuditSinkServiceCreateResponse)(nil), // 10: werbot.v1.AuditSinkServiceCreateResponse
+	(*AuditSinkServiceUpdateRequest)(nil),  // 11: werbot.v1.AuditSinkServiceUpdateRequest
+	(*AuditSinkServiceUpdateResponse)(nil), // 12: werbot.v1.AuditSinkServiceUpdateResponse
+	(*AuditSinkServiceDeleteRequest)(nil),  // 13: werbot.v1.AuditSinkServiceDeleteRequest
+	(*AuditSinkServiceDeleteResponse)(nil), // 14: werbot.v1.AuditSinkServiceDeleteResponse
+	(*AuditSinkServiceTestRequest)(nil),    // 15: werbot.v1.AuditSinkServiceTestRequest
+	(*AuditSinkServiceTestResponse)(nil),   // 16: werbot.v1.AuditSinkServiceTestResponse
+	(*AuditSinkServiceResetRequest)(nil),   // 17: werbot.v1.AuditSinkServiceResetRequest
+	(*AuditSinkServiceResetResponse)(nil),  // 18: werbot.v1.AuditSinkServiceResetResponse
+	(*structpb.Struct)(nil),                // 19: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),          // 20: google.protobuf.Timestamp
 }
 var file_werbot_v1_audit_proto_depIdxs = []int32{
-	5, // 0: werbot.v1.AuditEvent.data:type_name -> google.protobuf.Struct
-	6, // 1: werbot.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
-	6, // 2: werbot.v1.ListEventsRequest.from:type_name -> google.protobuf.Timestamp
-	6, // 3: werbot.v1.ListEventsRequest.to:type_name -> google.protobuf.Timestamp
-	0, // 4: werbot.v1.ListEventsResponse.events:type_name -> werbot.v1.AuditEvent
-	0, // 5: werbot.v1.GetEventResponse.event:type_name -> werbot.v1.AuditEvent
-	1, // 6: werbot.v1.AuditService.ListEvents:input_type -> werbot.v1.ListEventsRequest
-	3, // 7: werbot.v1.AuditService.GetEvent:input_type -> werbot.v1.GetEventRequest
-	2, // 8: werbot.v1.AuditService.ListEvents:output_type -> werbot.v1.ListEventsResponse
-	4, // 9: werbot.v1.AuditService.GetEvent:output_type -> werbot.v1.GetEventResponse
-	8, // [8:10] is the sub-list for method output_type
-	6, // [6:8] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	19, // 0: werbot.v1.AuditEvent.data:type_name -> google.protobuf.Struct
+	20, // 1: werbot.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
+	20, // 2: werbot.v1.ListEventsRequest.from:type_name -> google.protobuf.Timestamp
+	20, // 3: werbot.v1.ListEventsRequest.to:type_name -> google.protobuf.Timestamp
+	0,  // 4: werbot.v1.ListEventsResponse.events:type_name -> werbot.v1.AuditEvent
+	0,  // 5: werbot.v1.GetEventResponse.event:type_name -> werbot.v1.AuditEvent
+	6,  // 6: werbot.v1.AuditSink.config:type_name -> werbot.v1.AuditSinkConfig
+	20, // 7: werbot.v1.AuditSink.last_success_at:type_name -> google.protobuf.Timestamp
+	20, // 8: werbot.v1.AuditSink.failing_since:type_name -> google.protobuf.Timestamp
+	20, // 9: werbot.v1.AuditSink.created_at:type_name -> google.protobuf.Timestamp
+	5,  // 10: werbot.v1.AuditSinkServiceListResponse.sinks:type_name -> werbot.v1.AuditSink
+	5,  // 11: werbot.v1.AuditSinkServiceCreateRequest.sink:type_name -> werbot.v1.AuditSink
+	5,  // 12: werbot.v1.AuditSinkServiceCreateResponse.sink:type_name -> werbot.v1.AuditSink
+	5,  // 13: werbot.v1.AuditSinkServiceUpdateRequest.sink:type_name -> werbot.v1.AuditSink
+	5,  // 14: werbot.v1.AuditSinkServiceUpdateResponse.sink:type_name -> werbot.v1.AuditSink
+	20, // 15: werbot.v1.AuditSinkServiceResetRequest.from:type_name -> google.protobuf.Timestamp
+	5,  // 16: werbot.v1.AuditSinkServiceResetResponse.sink:type_name -> werbot.v1.AuditSink
+	1,  // 17: werbot.v1.AuditService.ListEvents:input_type -> werbot.v1.ListEventsRequest
+	3,  // 18: werbot.v1.AuditService.GetEvent:input_type -> werbot.v1.GetEventRequest
+	7,  // 19: werbot.v1.AuditSinkService.List:input_type -> werbot.v1.AuditSinkServiceListRequest
+	9,  // 20: werbot.v1.AuditSinkService.Create:input_type -> werbot.v1.AuditSinkServiceCreateRequest
+	11, // 21: werbot.v1.AuditSinkService.Update:input_type -> werbot.v1.AuditSinkServiceUpdateRequest
+	13, // 22: werbot.v1.AuditSinkService.Delete:input_type -> werbot.v1.AuditSinkServiceDeleteRequest
+	15, // 23: werbot.v1.AuditSinkService.Test:input_type -> werbot.v1.AuditSinkServiceTestRequest
+	17, // 24: werbot.v1.AuditSinkService.Reset:input_type -> werbot.v1.AuditSinkServiceResetRequest
+	2,  // 25: werbot.v1.AuditService.ListEvents:output_type -> werbot.v1.ListEventsResponse
+	4,  // 26: werbot.v1.AuditService.GetEvent:output_type -> werbot.v1.GetEventResponse
+	8,  // 27: werbot.v1.AuditSinkService.List:output_type -> werbot.v1.AuditSinkServiceListResponse
+	10, // 28: werbot.v1.AuditSinkService.Create:output_type -> werbot.v1.AuditSinkServiceCreateResponse
+	12, // 29: werbot.v1.AuditSinkService.Update:output_type -> werbot.v1.AuditSinkServiceUpdateResponse
+	14, // 30: werbot.v1.AuditSinkService.Delete:output_type -> werbot.v1.AuditSinkServiceDeleteResponse
+	16, // 31: werbot.v1.AuditSinkService.Test:output_type -> werbot.v1.AuditSinkServiceTestResponse
+	18, // 32: werbot.v1.AuditSinkService.Reset:output_type -> werbot.v1.AuditSinkServiceResetResponse
+	25, // [25:33] is the sub-list for method output_type
+	17, // [17:25] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_audit_proto_init() }
@@ -480,9 +1363,9 @@ func file_werbot_v1_audit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_audit_proto_rawDesc), len(file_werbot_v1_audit_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   19,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_werbot_v1_audit_proto_goTypes,
 		DependencyIndexes: file_werbot_v1_audit_proto_depIdxs,
