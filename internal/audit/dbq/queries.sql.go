@@ -13,6 +13,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const auditEventXid = `-- name: AuditEventXid :one
+SELECT xid FROM audit_event WHERE org_id = $1::uuid AND id = $2 AND created_at = $3
+`
+
+type AuditEventXidParams struct {
+	OrgID     uuid.UUID
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+// The xid of a read event, for a cursor cut inside a batch.
+func (q *Queries) AuditEventXid(ctx context.Context, arg AuditEventXidParams) (uint64, error) {
+	row := q.db.QueryRow(ctx, auditEventXid, arg.OrgID, arg.ID, arg.CreatedAt)
+	var xid uint64
+	err := row.Scan(&xid)
+	return xid, err
+}
+
 const detachPending = `-- name: DetachPending :many
 SELECT inhdetachpending AS pending FROM pg_catalog.pg_inherits WHERE inhrelid = to_regclass($1::text)
 `
@@ -37,6 +55,22 @@ func (q *Queries) DetachPending(ctx context.Context, name string) ([]bool, error
 		return nil, err
 	}
 	return items, nil
+}
+
+const disableGoneSink = `-- name: DisableGoneSink :exec
+UPDATE audit_sink SET enabled = false, last_error = 'gone (410)', failing_since = NULL, alerted_at = NULL
+WHERE id = $1 AND org_id = $2
+`
+
+type DisableGoneSinkParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// A re-enabled sink starts a new failing episode.
+func (q *Queries) DisableGoneSink(ctx context.Context, arg DisableGoneSinkParams) error {
+	_, err := q.db.Exec(ctx, disableGoneSink, arg.ID, arg.OrgID)
+	return err
 }
 
 const enrichResources = `-- name: EnrichResources :many
@@ -160,6 +194,57 @@ func (q *Queries) EnrichSessions(ctx context.Context, arg EnrichSessionsParams) 
 	return items, nil
 }
 
+const getSinkForExport = `-- name: GetSinkForExport :one
+SELECT id, kind, format, categories, config, secret_ciphertext, key_id, enabled,
+       cursor_xid, cursor_id, query_cursor_xid, query_cursor_id, chain_hash, chain_event_id
+FROM audit_sink
+WHERE id = $1 AND org_id = $2
+`
+
+type GetSinkForExportParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+type GetSinkForExportRow struct {
+	ID               uuid.UUID
+	Kind             string
+	Format           string
+	Categories       []string
+	Config           []byte
+	SecretCiphertext []byte
+	KeyID            *string
+	Enabled          bool
+	CursorXid        uint64
+	CursorID         uuid.UUID
+	QueryCursorXid   uint64
+	QueryCursorID    uuid.UUID
+	ChainHash        []byte
+	ChainEventID     *uuid.UUID
+}
+
+func (q *Queries) GetSinkForExport(ctx context.Context, arg GetSinkForExportParams) (GetSinkForExportRow, error) {
+	row := q.db.QueryRow(ctx, getSinkForExport, arg.ID, arg.OrgID)
+	var i GetSinkForExportRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Format,
+		&i.Categories,
+		&i.Config,
+		&i.SecretCiphertext,
+		&i.KeyID,
+		&i.Enabled,
+		&i.CursorXid,
+		&i.CursorID,
+		&i.QueryCursorXid,
+		&i.QueryCursorID,
+		&i.ChainHash,
+		&i.ChainEventID,
+	)
+	return i, err
+}
+
 const listAuditEvents = `-- name: ListAuditEvents :many
 SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, e.actor_kind, e.action,
        e.target_type, e.target_id, e.ip, e.data, e.created_at
@@ -246,6 +331,42 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 	return items, nil
 }
 
+const listEnabledSinks = `-- name: ListEnabledSinks :many
+
+SELECT id, org_id, extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds
+FROM audit_sink
+WHERE enabled
+ORDER BY id
+`
+
+type ListEnabledSinksRow struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	LagSeconds int64
+}
+
+// Export schedule (audit.export.schedule). A system job over every
+// organization's sinks.
+func (q *Queries) ListEnabledSinks(ctx context.Context) ([]ListEnabledSinksRow, error) {
+	rows, err := q.db.Query(ctx, listEnabledSinks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnabledSinksRow
+	for rows.Next() {
+		var i ListEnabledSinksRow
+		if err := rows.Scan(&i.ID, &i.OrgID, &i.LagSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMonthTables = `-- name: ListMonthTables :many
 SELECT relname::text AS name
 FROM pg_catalog.pg_class
@@ -322,6 +443,73 @@ func (q *Queries) ListSinkCursors(ctx context.Context) ([]ListSinkCursorsRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockSink = `-- name: LockSink :exec
+SELECT pg_advisory_xact_lock(1464156738, hashtext($1::uuid::text))
+`
+
+func (q *Queries) LockSink(ctx context.Context, sinkID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockSink, sinkID)
+	return err
+}
+
+const markFailingSinksAlerted = `-- name: MarkFailingSinksAlerted :many
+UPDATE audit_sink SET alerted_at = now()
+WHERE enabled AND failing_since < now() - interval '1 hour' AND alerted_at IS NULL
+RETURNING id, org_id, name, failing_since, coalesce(last_error, '')::text AS last_error
+`
+
+type MarkFailingSinksAlertedRow struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	Name         string
+	FailingSince *time.Time
+	LastError    string
+}
+
+// One alert per failing episode: a success clears alerted_at.
+func (q *Queries) MarkFailingSinksAlerted(ctx context.Context) ([]MarkFailingSinksAlertedRow, error) {
+	rows, err := q.db.Query(ctx, markFailingSinksAlerted)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarkFailingSinksAlertedRow
+	for rows.Next() {
+		var i MarkFailingSinksAlertedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Name,
+			&i.FailingSince,
+			&i.LastError,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const queryEventXid = `-- name: QueryEventXid :one
+SELECT xid FROM query_event WHERE org_id = $1 AND id = $2 AND created_at = $3
+`
+
+type QueryEventXidParams struct {
+	OrgID     uuid.UUID
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+func (q *Queries) QueryEventXid(ctx context.Context, arg QueryEventXidParams) (uint64, error) {
+	row := q.db.QueryRow(ctx, queryEventXid, arg.OrgID, arg.ID, arg.CreatedAt)
+	var xid uint64
+	err := row.Scan(&xid)
+	return xid, err
 }
 
 const readAuditEvents = `-- name: ReadAuditEvents :many
@@ -503,4 +691,134 @@ func (q *Queries) ReadQueryEvents(ctx context.Context, arg ReadQueryEventsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const sinkDeliveredAudit = `-- name: SinkDeliveredAudit :exec
+UPDATE audit_sink SET cursor_xid = $1::xid8, cursor_id = $2::uuid,
+    chain_hash = $3, chain_event_id = $4
+WHERE id = $5 AND org_id = $6
+`
+
+type SinkDeliveredAuditParams struct {
+	CursorXid    uint64
+	CursorID     uuid.UUID
+	ChainHash    []byte
+	ChainEventID *uuid.UUID
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+}
+
+func (q *Queries) SinkDeliveredAudit(ctx context.Context, arg SinkDeliveredAuditParams) error {
+	_, err := q.db.Exec(ctx, sinkDeliveredAudit,
+		arg.CursorXid,
+		arg.CursorID,
+		arg.ChainHash,
+		arg.ChainEventID,
+		arg.ID,
+		arg.OrgID,
+	)
+	return err
+}
+
+const sinkDeliveredQueries = `-- name: SinkDeliveredQueries :exec
+UPDATE audit_sink SET query_cursor_xid = $1::xid8, query_cursor_id = $2::uuid,
+    chain_hash = $3, chain_event_id = $4
+WHERE id = $5 AND org_id = $6
+`
+
+type SinkDeliveredQueriesParams struct {
+	CursorXid    uint64
+	CursorID     uuid.UUID
+	ChainHash    []byte
+	ChainEventID *uuid.UUID
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+}
+
+func (q *Queries) SinkDeliveredQueries(ctx context.Context, arg SinkDeliveredQueriesParams) error {
+	_, err := q.db.Exec(ctx, sinkDeliveredQueries,
+		arg.CursorXid,
+		arg.CursorID,
+		arg.ChainHash,
+		arg.ChainEventID,
+		arg.ID,
+		arg.OrgID,
+	)
+	return err
+}
+
+const sinkFailed = `-- name: SinkFailed :exec
+UPDATE audit_sink SET last_error = left($1::text, 1024), failing_since = coalesce(failing_since, now())
+WHERE id = $2 AND org_id = $3
+`
+
+type SinkFailedParams struct {
+	LastError string
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+}
+
+func (q *Queries) SinkFailed(ctx context.Context, arg SinkFailedParams) error {
+	_, err := q.db.Exec(ctx, sinkFailed, arg.LastError, arg.ID, arg.OrgID)
+	return err
+}
+
+const sinkHealthy = `-- name: SinkHealthy :exec
+UPDATE audit_sink SET last_success_at = now(), last_error = NULL, failing_since = NULL, alerted_at = NULL
+WHERE id = $1 AND org_id = $2
+`
+
+type SinkHealthyParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// Only after the sink's last stream delivered in a Run: every stream works.
+func (q *Queries) SinkHealthy(ctx context.Context, arg SinkHealthyParams) error {
+	_, err := q.db.Exec(ctx, sinkHealthy, arg.ID, arg.OrgID)
+	return err
+}
+
+const sinkManagerEmails = `-- name: SinkManagerEmails :many
+SELECT DISTINCT u.email
+FROM membership m
+JOIN users u ON u.id = m.user_id
+WHERE m.org_id = $1 AND m.role IN ('owner', 'admin')
+ORDER BY u.email
+`
+
+func (q *Queries) SinkManagerEmails(ctx context.Context, orgID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, sinkManagerEmails, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tryLockSink = `-- name: TryLockSink :one
+
+SELECT pg_try_advisory_xact_lock(1464156738, hashtext($1::uuid::text)) AS locked
+`
+
+// Export run (internal/audit/export.Run). The run transaction locks and reads
+// without an xid and writes only after Deliver, so it never holds back
+// pg_snapshot_xmin for other sinks while it waits on a receiver.
+// One executor per sink; Update and Reset take LockSink on the same key.
+func (q *Queries) TryLockSink(ctx context.Context, sinkID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, tryLockSink, sinkID)
+	var locked bool
+	err := row.Scan(&locked)
+	return locked, err
 }

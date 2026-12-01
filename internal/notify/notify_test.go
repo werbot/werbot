@@ -236,3 +236,18 @@ func TestSMTPMessage(t *testing.T) {
 		assert.Contains(t, buf.String(), s)
 	}
 }
+
+func TestRenderAuditSinkFailing(t *testing.T) {
+	subj, html, err := Render("audit_sink_failing", map[string]string{"url": "https://w.example/settings/audit-export",
+		"sink": "siem-<1>", "since": "2026-12-01T10:00:00Z", "error": "webhook: status 500 <script>"})
+	require.NoError(t, err)
+	assert.Equal(t, "Audit export is failing: siem-<1>", subj)
+	for _, b := range []string{`href="https://w.example/settings/audit-export"`, "siem-&lt;1&gt;", "2026-12-01T10:00:00Z",
+		"webhook: status 500 &lt;script&gt;"} {
+		assert.Contains(t, html, b)
+	}
+	assert.NotContains(t, html, "<script>", "the error is escaped")
+	subj, _, err = Render("audit_sink_failing", map[string]string{"url": "u", "sink": "a\r\nBcc: x", "since": "s", "error": "e"})
+	require.NoError(t, err)
+	assert.NotContains(t, subj, "\n")
+}

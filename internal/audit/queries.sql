@@ -89,3 +89,73 @@ ORDER BY relname;
 -- No row: the table is detached; false: attached; true: an interrupted
 -- DETACH … CONCURRENTLY is pending.
 SELECT inhdetachpending AS pending FROM pg_catalog.pg_inherits WHERE inhrelid = to_regclass(@name::text);
+
+-- Export run (internal/audit/export.Run). The run transaction locks and reads
+-- without an xid and writes only after Deliver, so it never holds back
+-- pg_snapshot_xmin for other sinks while it waits on a receiver.
+
+-- name: TryLockSink :one
+-- One executor per sink; Update and Reset take LockSink on the same key.
+SELECT pg_try_advisory_xact_lock(1464156738, hashtext(sqlc.arg(sink_id)::uuid::text)) AS locked;
+
+-- name: LockSink :exec
+SELECT pg_advisory_xact_lock(1464156738, hashtext(sqlc.arg(sink_id)::uuid::text));
+
+-- name: GetSinkForExport :one
+SELECT id, kind, format, categories, config, secret_ciphertext, key_id, enabled,
+       cursor_xid, cursor_id, query_cursor_xid, query_cursor_id, chain_hash, chain_event_id
+FROM audit_sink
+WHERE id = @id AND org_id = @org_id;
+
+-- name: AuditEventXid :one
+-- The xid of a read event, for a cursor cut inside a batch.
+SELECT xid FROM audit_event WHERE org_id = @org_id::uuid AND id = @id AND created_at = @created_at;
+
+-- name: QueryEventXid :one
+SELECT xid FROM query_event WHERE org_id = @org_id AND id = @id AND created_at = @created_at;
+
+-- name: SinkDeliveredAudit :exec
+UPDATE audit_sink SET cursor_xid = @cursor_xid::xid8, cursor_id = @cursor_id::uuid,
+    chain_hash = @chain_hash, chain_event_id = @chain_event_id
+WHERE id = @id AND org_id = @org_id;
+
+-- name: SinkDeliveredQueries :exec
+UPDATE audit_sink SET query_cursor_xid = @cursor_xid::xid8, query_cursor_id = @cursor_id::uuid,
+    chain_hash = @chain_hash, chain_event_id = @chain_event_id
+WHERE id = @id AND org_id = @org_id;
+
+-- name: SinkHealthy :exec
+-- Only after the sink's last stream delivered in a Run: every stream works.
+UPDATE audit_sink SET last_success_at = now(), last_error = NULL, failing_since = NULL, alerted_at = NULL
+WHERE id = @id AND org_id = @org_id;
+
+-- name: SinkFailed :exec
+UPDATE audit_sink SET last_error = left(@last_error::text, 1024), failing_since = coalesce(failing_since, now())
+WHERE id = @id AND org_id = @org_id;
+
+-- name: DisableGoneSink :exec
+-- A re-enabled sink starts a new failing episode.
+UPDATE audit_sink SET enabled = false, last_error = 'gone (410)', failing_since = NULL, alerted_at = NULL
+WHERE id = @id AND org_id = @org_id;
+
+-- Export schedule (audit.export.schedule). A system job over every
+-- organization's sinks.
+
+-- name: ListEnabledSinks :many
+SELECT id, org_id, extract(epoch FROM now() - coalesce(last_success_at, created_at))::bigint AS lag_seconds
+FROM audit_sink
+WHERE enabled
+ORDER BY id;
+
+-- name: MarkFailingSinksAlerted :many
+-- One alert per failing episode: a success clears alerted_at.
+UPDATE audit_sink SET alerted_at = now()
+WHERE enabled AND failing_since < now() - interval '1 hour' AND alerted_at IS NULL
+RETURNING id, org_id, name, failing_since, coalesce(last_error, '')::text AS last_error;
+
+-- name: SinkManagerEmails :many
+SELECT DISTINCT u.email
+FROM membership m
+JOIN users u ON u.id = m.user_id
+WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin')
+ORDER BY u.email;
