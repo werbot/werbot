@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -247,5 +248,17 @@ func TestLoadInternal(t *testing.T) {
 	for _, v := range []string{"8444", ":0", ":65536", ":x"} {
 		_, err = config.Load(base(map[string]string{"WERBOT_INTERNAL_ADDR": v}))
 		assert.ErrorContains(t, err, "WERBOT_INTERNAL_ADDR", v)
+	}
+}
+
+func TestLoadAuditRetention(t *testing.T) {
+	for v, want := range map[string]time.Duration{"": 0, "720h": 720 * time.Hour, "8760h": 8760 * time.Hour} {
+		c, err := config.Load(base(map[string]string{"WERBOT_AUDIT_RETENTION": v}))
+		require.NoError(t, err, v)
+		assert.Equal(t, want, c.AuditRetention, v)
+	}
+	for _, v := range []string{"24h", "719h59m", "-720h", "abc", "30d"} {
+		_, err := config.Load(base(map[string]string{"WERBOT_AUDIT_RETENTION": v}))
+		assert.EqualError(t, err, "WERBOT_AUDIT_RETENTION: must be empty or at least 720h", v)
 	}
 }

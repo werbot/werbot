@@ -407,7 +407,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
-       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains
+       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
 FROM org_setting WHERE org_id = $1
 `
 
@@ -422,6 +423,7 @@ type GetOrgSettingsRow struct {
 	MaskOutput              string
 	RequireMfa              string
 	McpAllowedClientDomains []string
+	RecordingRetentionSecs  int64
 }
 
 func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSettingsRow, error) {
@@ -438,6 +440,7 @@ func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSe
 		&i.MaskOutput,
 		&i.RequireMfa,
 		&i.McpAllowedClientDomains,
+		&i.RecordingRetentionSecs,
 	)
 	return i, err
 }
@@ -917,7 +920,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
-       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains
+       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
 FROM org_setting WHERE org_id = $1 FOR UPDATE
 `
 
@@ -932,6 +936,7 @@ type LockOrgSettingsRow struct {
 	MaskOutput              string
 	RequireMfa              string
 	McpAllowedClientDomains []string
+	RecordingRetentionSecs  int64
 }
 
 func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrgSettingsRow, error) {
@@ -948,6 +953,7 @@ func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrg
 		&i.MaskOutput,
 		&i.RequireMfa,
 		&i.McpAllowedClientDomains,
+		&i.RecordingRetentionSecs,
 	)
 	return i, err
 }
@@ -1251,8 +1257,9 @@ UPDATE org_setting SET
     mask_output = $8,
     require_mfa = $9,
     mcp_allowed_client_domains = coalesce($10::text[], '{}'),
+    recording_retention = make_interval(secs => nullif($11::float8, 0)),
     updated_at = now()
-WHERE org_id = $11
+WHERE org_id = $12
 `
 
 type UpdateOrgSettingsParams struct {
@@ -1266,6 +1273,7 @@ type UpdateOrgSettingsParams struct {
 	MaskOutput              string
 	RequireMfa              string
 	McpAllowedClientDomains []string
+	RecordingRetentionSecs  float64
 	OrgID                   uuid.UUID
 }
 
@@ -1281,6 +1289,7 @@ func (q *Queries) UpdateOrgSettings(ctx context.Context, arg UpdateOrgSettingsPa
 		arg.MaskOutput,
 		arg.RequireMfa,
 		arg.McpAllowedClientDomains,
+		arg.RecordingRetentionSecs,
 		arg.OrgID,
 	)
 	return err

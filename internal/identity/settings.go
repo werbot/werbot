@@ -42,6 +42,9 @@ type OrgSettings struct {
 	// MCPAllowedClientDomains are the hosts (and their subdomains) of the
 	// remote MCP clients the organization accepts; empty: any.
 	MCPAllowedClientDomains []string
+	// RecordingRetention is how long session recordings are kept; 0 (NULL)
+	// keeps them forever, otherwise at least 24h.
+	RecordingRetention time.Duration
 }
 
 func settingsFromRow(r dbq.GetOrgSettingsRow) OrgSettings {
@@ -49,7 +52,7 @@ func settingsFromRow(r dbq.GetOrgSettingsRow) OrgSettings {
 	return OrgSettings{CLISessionTTL: sec(r.CliSessionTtlSecs), CLISessionMax: sec(r.CliSessionMaxSecs),
 		GrantDefaultTTL: sec(r.GrantDefaultTtlSecs), GrantMaxTTL: sec(r.GrantMaxTtlSecs),
 		RequestPendingTTL: sec(r.RequestPendingTtlSecs), CommandApprovalTTL: sec(r.CommandApprovalTtlSecs), LockMode: r.LockMode, MaskOutput: r.MaskOutput,
-		RequireMFA: r.RequireMfa, MCPAllowedClientDomains: r.McpAllowedClientDomains}
+		RequireMFA: r.RequireMfa, MCPAllowedClientDomains: r.McpAllowedClientDomains, RecordingRetention: sec(r.RecordingRetentionSecs)}
 }
 
 // Settings returns the settings of orgID without a subject, for adapters in
@@ -92,6 +95,7 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 			RequestPendingTtlSecs: out.RequestPendingTTL.Seconds(), CommandApprovalTtlSecs: out.CommandApprovalTTL.Seconds(),
 			LockMode: out.LockMode, MaskOutput: out.MaskOutput, RequireMfa: out.RequireMFA,
 			McpAllowedClientDomains: out.MCPAllowedClientDomains,
+			RecordingRetentionSecs:  out.RecordingRetention.Seconds(),
 		})
 		if err != nil {
 			return err
@@ -133,8 +137,8 @@ func applySettingsMask(cur, in OrgSettings, paths []string) (OrgSettings, error)
 	return cur, nil
 }
 
-// applyMode copies the enum or list field named by path and reports whether
-// path is one.
+// applyMode copies the enum, list or retention field named by path and
+// reports whether path is one.
 func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 	switch path {
 	case "lock_mode":
@@ -145,6 +149,8 @@ func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 		cur.RequireMFA = in.RequireMFA
 	case "mcp_allowed_client_domains":
 		cur.MCPAllowedClientDomains = in.MCPAllowedClientDomains
+	case "recording_retention":
+		cur.RecordingRetention = in.RecordingRetention
 	default:
 		return false
 	}
@@ -181,6 +187,8 @@ func validateModes(o OrgSettings) error {
 		return fmt.Errorf("mask_output must be agents, all or none: %w", apperr.ErrInvalidArgument)
 	case !slices.Contains(requireMFAModes, o.RequireMFA):
 		return fmt.Errorf("require_mfa must be off, admins or all: %w", apperr.ErrInvalidArgument)
+	case o.RecordingRetention != 0 && o.RecordingRetention < 24*time.Hour:
+		return fmt.Errorf("recording_retention must be empty or at least 24h: %w", apperr.ErrInvalidArgument)
 	}
 	return validateClientDomains(o.MCPAllowedClientDomains)
 }

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // SMTP is the outgoing mail configuration; an empty Host selects the log mailer.
@@ -64,6 +65,10 @@ type Config struct {
 
 	InternalAddr string // WERBOT_INTERNAL_ADDR, default ":8444": replica-to-replica mTLS listener
 	InternalURL  string // WERBOT_INTERNAL_URL: https address other replicas dial; empty -> https://<hostname>:<port>
+
+	// AuditRetention (WERBOT_AUDIT_RETENTION): how long audit and query events are
+	// kept; 0 keeps them forever, otherwise at least 720h.
+	AuditRetention time.Duration
 }
 
 // Vars lists every environment variable Load reads, in contract order.
@@ -76,7 +81,7 @@ func Vars() []string {
 		"WERBOT_LOCAL_POOL_ALLOW_LOOPBACK",
 		"WERBOT_RECORDINGS_S3_ENDPOINT", "WERBOT_RECORDINGS_S3_BUCKET", "WERBOT_RECORDINGS_S3_REGION",
 		"WERBOT_RECORDINGS_S3_ACCESS_KEY", "WERBOT_RECORDINGS_S3_SECRET_KEY", "WERBOT_GEOIP_URL",
-		"WERBOT_INTERNAL_ADDR", "WERBOT_INTERNAL_URL",
+		"WERBOT_INTERNAL_ADDR", "WERBOT_INTERNAL_URL", "WERBOT_AUDIT_RETENTION",
 	}
 }
 
@@ -145,7 +150,9 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.InternalAddr, c.InternalURL, err = loadInternal(getenv)
-	if err = errors.Join(checkGeoIPURL(c.GeoIPURL), err); err != nil {
+	var retentionErr error
+	c.AuditRetention, retentionErr = auditRetention(getenv("WERBOT_AUDIT_RETENTION"))
+	if err = errors.Join(checkGeoIPURL(c.GeoIPURL), err, retentionErr); err != nil {
 		return Config{}, err
 	}
 	return c, nil

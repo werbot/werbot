@@ -70,6 +70,10 @@ message OrgSettings {
       string: {max_len: 253}
     }
   }];
+  // How long session recordings are kept; unset or 0: forever, otherwise at least 24h.
+  google.protobuf.Duration recording_retention = 11 [(buf.validate.field).duration = {
+    gte: {}
+  }];
 }
 
 message GetSettingsRequest {}

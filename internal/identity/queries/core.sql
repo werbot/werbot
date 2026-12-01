@@ -218,7 +218,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
-       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains
+       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
 FROM org_setting WHERE org_id = @org_id;
 
 -- name: LockOrgSettings :one
@@ -228,7 +229,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
-       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains
+       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
 FROM org_setting WHERE org_id = @org_id FOR UPDATE;
 
 -- name: UpdateOrgSettings :exec
@@ -243,6 +245,7 @@ UPDATE org_setting SET
     mask_output = @mask_output,
     require_mfa = @require_mfa,
     mcp_allowed_client_domains = coalesce(@mcp_allowed_client_domains::text[], '{}'),
+    recording_retention = make_interval(secs => nullif(@recording_retention_secs::float8, 0)),
     updated_at = now()
 WHERE org_id = @org_id;
 

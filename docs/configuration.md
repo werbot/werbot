@@ -34,6 +34,7 @@ Variables that are `required` make the process refuse to start when they are emp
 | `WERBOT_INTERNAL_URL` | `https://<hostname>:<WERBOT_INTERNAL_ADDR port>` | `https://` address other replicas use to reach this one; its host is in the listener certificate. Set it when the OS hostname does not resolve from the other replicas. |
 | `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK` | `false` | See [Embedded gateway](#embedded-gateway). |
 | `WERBOT_GEOIP_URL` | `https://download.db-ip.com/free/dbip-country-lite-%s.mmdb.gz` | Country database for country rules; see [GeoIP database](#geoip-database). |
+| `WERBOT_AUDIT_RETENTION` | empty (keep forever) | How long audit events and query events are kept: a Go duration of at least `720h`, for example `8760h`; any other value fails the start. Data is dropped in whole calendar months (UTC), also when an audit export sink has not delivered it yet. |
 
 ### Embedded gateway
 
