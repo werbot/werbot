@@ -5,11 +5,55 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
+# one run per pull request (or branch): a newer push cancels the run it supersedes
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # A draft pull request runs the cheap jobs (go-checks, go-tests, windows, web)
+  # and only those heavy jobs that failed or were cancelled in the previous
+  # completed run of its branch. A push to main and a ready pull request run
+  # everything; marking a draft "Ready for review" starts the full run. When the
+  # previous run cannot be read, the run is full.
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+      failed: ${{ steps.plan.outputs.failed }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          failed='[]'
+          if [ "$FULL" != true ]; then
+            # the check runs of the previous run's commit, not its jobs endpoint:
+            # that one times out (HTTP 502) on some runs; filter=latest keeps the
+            # last attempt of each job, so a job re-run green no longer counts
+            if sha=$(gh run list -R "$GITHUB_REPOSITORY" -w ci -b "$HEAD_REF" -s completed -L 1 --json headSha -q '.[0].headSha // empty'); then
+              if [ -n "$sha" ]; then
+                failed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?filter=latest&per_page=100" |
+                  jq -c '[.check_runs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name | sub(" \\(.*"; "")] | unique') || { FULL=true; failed='[]'; }
+              fi
+            else
+              FULL=true
+            fi
+          fi
+          echo "previous run failures: $failed, full run: $FULL"
+          echo "full=$FULL" >> "$GITHUB_OUTPUT"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+
   # every non-test check of the Go tree; the tests run in go-tests
   go-checks:
     runs-on: ubuntu-latest
@@ -129,6 +173,8 @@ jobs:
 
   # the fuzz targets over 4 runners; make fuzz FUZZ_SHARD=i/4 picks its share
   fuzz:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'fuzz')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -152,12 +198,10 @@ jobs:
   # hot-path budgets of the database connectors (owner decision O1: blocking
   # on every PR; each scenario passes on the best of 3 attempts)
   bench:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'bench')
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # one run per ref: a newer push cancels the run it supersedes
-    concurrency:
-      group: bench-${{ github.ref }}
-      cancel-in-progress: true
     services:
       postgres:
         image: postgres:18-alpine
@@ -183,6 +227,8 @@ jobs:
   # only its stand services run next to its tests; make e2e-databases brings
   # them up and down, the last step removes them after a cancelled run
   databases:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'databases')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -200,6 +246,8 @@ jobs:
         run: docker compose -f deploy/e2e/databases.yaml down -v
 
   e2e:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'e2e')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -235,6 +283,8 @@ jobs:
             web/e2e/.server.log
 
   e2e-network:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'e2e-network')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -246,6 +296,8 @@ jobs:
   # SSO against Keycloak (owner decision O5: every PR); make e2e-sso brings
   # the stand up and down, the last step removes it after a cancelled run
   e2e-sso:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'e2e-sso')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -271,6 +323,8 @@ jobs:
   # the cluster tests over 3 runners, each with its own stand; make e2e-cluster
   # CLUSTER_SHARD=i/3 picks its share
   e2e-cluster:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'e2e-cluster')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -278,10 +332,6 @@ jobs:
       matrix:
         shard: [1/3, 2/3, 3/3]
     name: e2e-cluster (${{ matrix.shard }})
-    # one run per ref and shard: a newer push cancels the cluster run it supersedes
-    concurrency:
-      group: e2e-cluster-${{ matrix.shard }}-${{ github.ref }}
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -298,12 +348,10 @@ jobs:
   # OpenSSH 8, 9 and 10 (ubuntu:22.04, debian:12-slim, debian:13-slim) on the
   # cluster stand: werbot host enroll, target and host certificates, rotation
   e2e-sshd:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'e2e-sshd')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # one run per ref: a newer push cancels the sshd run it supersedes
-    concurrency:
-      group: e2e-sshd-${{ github.ref }}
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -322,6 +370,8 @@ jobs:
   # redteam-go and redteam-sso bring their stand up and remove it; the dev DB
   # serves the Playwright step of sso
   redteam:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'redteam')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -329,10 +379,6 @@ jobs:
       matrix:
         target: [go, sso]
     name: redteam (${{ matrix.target }})
-    # one run per ref and target: a newer push cancels the red-team run it supersedes
-    concurrency:
-      group: redteam-${{ matrix.target }}-${{ github.ref }}
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -360,6 +406,8 @@ jobs:
           if-no-files-found: ignore
 
   release-snapshot:
+    needs: plan
+    if: needs.plan.outputs.full == 'true' || contains(fromJSON(needs.plan.outputs.failed), 'release-snapshot')
     runs-on: ubuntu-latest
     permissions:
       contents: read
