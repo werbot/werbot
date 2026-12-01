@@ -3,10 +3,10 @@
 package ocsf
 
 import (
-	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -116,13 +116,9 @@ func attest(body []byte, id uuid.UUID, chain *export.Chain) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ocsf: encode attestation of %s: %w", id, err)
 	}
-	out := bytes.NewBuffer(make([]byte, 0, len(body)+len(attestationKey)+len(list)))
-	out.Write(body[:len(body)-1])
-	out.WriteString(attestationKey)
-	out.Write(list)
-	out.WriteByte('}')
+	out := slices.Concat(body[:len(body)-1], []byte(attestationKey), list, []byte{'}'})
 	chain.Prev, chain.PrevID = h, id
-	return out.Bytes(), nil
+	return out, nil
 }
 
 // fingerprintOf is the hex SHA-256 fingerprint of hash h.
