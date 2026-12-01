@@ -56,14 +56,11 @@ export function fileColumns(e: QueryLogEntry): { op: string; paths: string; byte
 	};
 }
 
-const decisionTones = new Map<string, BadgeTone>([
-	['allow', 'accent'],
-	['approval', 'upcoming'],
-	['deny', 'alert']
-]);
+const decisionTones: Record<string, BadgeTone> = { allow: 'accent', approval: 'upcoming', deny: 'alert' };
 
 /** The badge tone of a decision; an unknown or absent one is ghost. */
-export const decisionTone = (d?: string): BadgeTone => decisionTones.get(d ?? '') ?? 'ghost';
+export const decisionTone = (d?: string): BadgeTone =>
+	d && Object.hasOwn(decisionTones, d) ? decisionTones[d] : 'ghost';
 
 /** Keeps entries matching every set filter; the text matches the sql or command without case. */
 export function filterQueryLog(entries: QueryLogEntry[], f: QueryLogFilter): QueryLogEntry[] {

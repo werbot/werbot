@@ -87,7 +87,8 @@ func ShellQuote(s string) string {
 // SFTP operation is decided on its own (Ruling G2).
 func (p *Policy) withCommand(req AccessRequest, in commandInput) AccessRequest {
 	req.Command = in.Text
-	if req.Action == req.Resource.Type+".sftp" {
+	typ, _ := connector.Lookup(req.Resource.Type)
+	if sftp, ok := typ.SFTPAction(); ok && req.Action == sftp {
 		return req
 	}
 	ep, _, _ := req.Resource.Endpoint() // an invalid config leaves no host: every remote host is egress

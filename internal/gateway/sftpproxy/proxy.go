@@ -19,6 +19,8 @@ type Guard interface {
 	Check(ctx context.Context, op Op) (dbproxy.Verdict, error)
 	// Log writes one querylog line.
 	Log(e dbproxy.Entry)
+	// Version is the version of the current snapshot (recheck).
+	Version() string
 }
 
 // STATUS codes of draft-ietf-secsh-filexfer-02.
@@ -78,12 +80,13 @@ type call struct {
 	op       *checked // nil when not checked
 }
 
-// checked is an allowed op and its verdict; fresh marks an OPEN that
-// truncates or creates exclusively, shared one that writes a file another
-// handle has open.
+// checked is an allowed op, its verdict and the snapshot version read
+// before its decision; fresh marks an OPEN that truncates or creates
+// exclusively, shared one that writes a file another handle has open.
 type checked struct {
 	op            Op
 	v             dbproxy.Verdict
+	version       string
 	fresh, shared bool
 }
 
@@ -209,15 +212,14 @@ func (p *proxy) fromClient(ctx context.Context) error {
 }
 
 // request forwards r, a client request with id id in frame, after its
-// check; a refused one is answered by the gateway.
+// checks (handles, op); a refused one is answered by the gateway.
 func (p *proxy) request(ctx context.Context, id uint32, frame []byte, r request) error {
 	c := &call{clientID: id, typ: r.typ, at: time.Now()}
 	name, classes, specs, isChecked := describe(r)
-	if !isChecked {
-		p.track(c, r)
-		return p.forward(c, frame)
+	err := p.recheck(ctx, r)
+	if err == nil && isChecked {
+		err = p.check(ctx, c, r, Op{Name: name, Classes: classes, Home: p.home}, specs)
 	}
-	err := p.check(ctx, c, r, Op{Name: name, Classes: classes, Home: p.home}, specs)
 	var rf *refusal
 	if errors.As(err, &rf) {
 		p.wmu.Lock()
@@ -226,6 +228,9 @@ func (p *proxy) request(ctx context.Context, id uint32, frame []byte, r request)
 	}
 	if err != nil {
 		return err
+	}
+	if !isChecked {
+		p.track(c, r)
 	}
 	return p.forward(c, frame)
 }
@@ -247,11 +252,12 @@ func (p *proxy) check(ctx context.Context, c *call, r request, op Op, specs []pa
 	if err != nil {
 		return err
 	}
+	version := p.g.Version() // before the decision: a newer one rechecks a handle
 	v, err := p.g.Check(ctx, op)
 	if err != nil {
 		return err
 	}
-	ck := &checked{op: op, v: v, fresh: r.typ == typeOpen && fresh(r.pflags)}
+	ck := &checked{op: op, v: v, version: version, fresh: r.typ == typeOpen && fresh(r.pflags)}
 	if !v.Allow {
 		p.g.Log(p.denied(ck, c.at, v.Message))
 		return &refusal{fxPermissionDenied, v.Message}

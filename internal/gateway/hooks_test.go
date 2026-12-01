@@ -63,24 +63,30 @@ func TestHooksFromContext(t *testing.T) {
 	assert.Equal(t, "pw=[masked]", string(h.Mask([]byte("pw=s3cret-value"))))
 }
 
-// Ruling T2: PathEval reads the snapshot current at each call, so a new path
-// rule applies to the next operation of a running session.
-func TestHooksPathEvalFollowsSnapshot(t *testing.T) {
+// Ruling T2: Snapshot takes the snapshot current at each call, so a new path
+// rule applies to the next operation of a running session; a taken snapshot
+// keeps its rules and its decisions, so one operation reads one snapshot.
+func TestHooksSnapshotFollowsSnapshot(t *testing.T) {
 	m := ids{}
 	e := pathsPipeEnv(t, m, pathsPolicies)
 	s, err := e.p.Open(t.Context(), e.cmdReq("x", KindExec, "ls"))
 	require.NoError(t, err)
 	h := runHooks(t, e, s)
-	require.NotNil(t, h.PathEval)
+	require.NotNil(t, h.Snapshot)
 	etc := []shellclass.PathRef{{Path: "/etc/x", Access: shellclass.AccessRead}}
-	hits, outside := h.PathEval(etc, "/home/a", false)
+	old := h.Snapshot()
+	hits, outside := old.PathEval(etc, "/home/a", false)
 	assert.Nil(t, hits)
 	assert.Nil(t, outside)
 
 	rule, text := pathRule(e.m, "p3", "deny", "", "/etc/**")
 	e.f.setPolicy(pathsPolicy(t, e.m, "v2", pathsPolicies+text, rule))
-	hits, _ = h.PathEval(etc, "/home/a", false)
+	hits, _ = h.Snapshot().PathEval(etc, "/home/a", false)
 	assert.Equal(t, []string{e.m["p3"].String()}, hits, "the new snapshot's rule applies at once")
+	hits, _ = old.PathEval(etc, "/home/a", false)
+	assert.Nil(t, hits, "a taken snapshot keeps its path rules")
+	assert.NotEqual(t, "v2", old.Version(), "a taken snapshot keeps its version")
+	assert.Equal(t, "v2", h.Snapshot().Version())
 }
 
 // Ruling G1: the session PDP passes an operation's paths, path rule hits and

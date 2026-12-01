@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/werbot/werbot/internal/gateway/sftpproxy/sftptest"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 )
@@ -25,44 +27,37 @@ func start(t *testing.T) (*sftptest.Client, string) {
 	return c, home
 }
 
-func must(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // TestClient runs every request of the client against OpenSSH sftp-server.
 func TestClient(t *testing.T) {
 	c, home := start(t)
 	data := bytes.Repeat([]byte("0123456789"), 5000)
-	must(t, c.Put("a.txt", data, 4096))
+	require.NoError(t, c.Put("a.txt", data, 4096))
 	got, err := c.Get("a.txt", 3000)
-	must(t, err)
+	require.NoError(t, err)
 	if !bytes.Equal(got, data) {
 		t.Fatal("Get returned other bytes than Put wrote")
 	}
 	h, err := c.Open("a.txt", sftptest.FlagRead)
-	must(t, err)
+	require.NoError(t, err)
 	if _, err := c.ReadAt(h, uint64(len(data)), 10); !errors.Is(err, io.EOF) {
 		t.Fatalf("ReadAt past the end: %v, want io.EOF", err)
 	}
-	must(t, c.Chmod(h, 0o600))
-	must(t, c.Close(h))
+	require.NoError(t, c.Chmod(h, 0o600))
+	require.NoError(t, c.Close(h))
 	if fi, _ := os.Stat(filepath.Join(home, "a.txt")); fi.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v after Chmod", fi.Mode())
 	}
 
-	must(t, c.Mkdir("d"))
-	must(t, c.Rename("a.txt", "d/b.txt"))
-	must(t, c.Symlink("d/b.txt", "l"))
-	must(t, c.Hardlink("d/b.txt", "d/c.txt"))
-	must(t, c.Stat("l"))
-	must(t, c.Lstat("l"))
+	require.NoError(t, c.Mkdir("d"))
+	require.NoError(t, c.Rename("a.txt", "d/b.txt"))
+	require.NoError(t, c.Symlink("d/b.txt", "l"))
+	require.NoError(t, c.Hardlink("d/b.txt", "d/c.txt"))
+	require.NoError(t, c.Stat("l"))
+	require.NoError(t, c.Lstat("l"))
 	if dst, _ := os.Readlink(filepath.Join(home, "l")); dst != "d/b.txt" {
 		t.Fatalf("link points at %q", dst)
 	}
-	must(t, c.Remove("d/c.txt"))
+	require.NoError(t, c.Remove("d/c.txt"))
 
 	var se *sftptest.StatusError
 	if err := c.Stat("nope"); !errors.As(err, &se) || se.Code != 2 {

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/sftpproxy/sftptest"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
@@ -25,12 +27,12 @@ func TestProxyPassthrough(t *testing.T) {
 	s := startProxy(t, &fakeGuard{}, newHome(t))
 	data := make([]byte, 100<<10)
 	_, _ = rand.Read(data)
-	must(t, s.c.Put("a.txt", data, 32<<10))
+	require.NoError(t, s.c.Put("a.txt", data, 32<<10))
 	if disk, _ := os.ReadFile(filepath.Join(s.home, "a.txt")); !bytes.Equal(disk, data) {
 		t.Fatal("the target's file differs from the bytes sent")
 	}
 	got, err := s.c.Get("a.txt", 32<<10)
-	must(t, err)
+	require.NoError(t, err)
 	if !bytes.Equal(got, data) {
 		t.Fatal("Get returned other bytes")
 	}
@@ -52,13 +54,13 @@ func TestProxyPassthrough(t *testing.T) {
 func TestProxyHomeDetection(t *testing.T) {
 	s := startProxy(t, &fakeGuard{}, newHome(t))
 	write(t, filepath.Join(s.home, "x"), nil)
-	must(t, s.c.Stat("x"))
+	require.NoError(t, s.c.Stat("x"))
 	if ops := s.g.checked(); len(ops) != 1 || ops[0].Home != s.home {
 		t.Fatalf("ops %+v, want Home %q", ops, s.home)
 	}
 
 	home := filepath.Join(newHome(t), "a*b")
-	must(t, os.Mkdir(home, 0o750))
+	require.NoError(t, os.Mkdir(home, 0o750))
 	s = startProxy(t, &fakeGuard{}, home)
 	if err := s.wait(t); err == nil || err.Error() != "sftp: unsupported home directory" {
 		t.Fatalf("Proxy: %v, want sftp: unsupported home directory", err)
@@ -100,15 +102,15 @@ func TestProxyDeniedNotForwarded(t *testing.T) {
 	g := &fakeGuard{decide: denyIf(func(op Op) bool { return op.Name != "stat" }, "uploads only")}
 	s := startProxy(t, g, newHome(t))
 	write(t, filepath.Join(s.home, "keep.txt"), []byte("keep"))
-	status(t, s.c.Put("b.txt", []byte("x"), 1), 3, "uploads only")
+	require.Equal(t, &sftptest.StatusError{Code: 3, Msg: "uploads only"}, s.c.Put("b.txt", []byte("x"), 1))
 	if _, err := os.Stat(filepath.Join(s.home, "b.txt")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("a denied open created the file")
 	}
-	status(t, s.c.Remove("keep.txt"), 3, "uploads only")
+	require.Equal(t, &sftptest.StatusError{Code: 3, Msg: "uploads only"}, s.c.Remove("keep.txt"))
 	if data, _ := os.ReadFile(filepath.Join(s.home, "keep.txt")); string(data) != "keep" {
 		t.Fatal("a denied remove reached the target")
 	}
-	must(t, s.c.Stat("keep.txt")) // the session goes on
+	require.NoError(t, s.c.Stat("keep.txt")) // the session goes on
 }
 
 // TestProxyLogsDenied: a denial is a decision deny line with the verdict's
@@ -116,8 +118,8 @@ func TestProxyDeniedNotForwarded(t *testing.T) {
 func TestProxyLogsDenied(t *testing.T) {
 	g := &fakeGuard{decide: denyIf(func(Op) bool { return true }, "uploads only")}
 	s := startProxy(t, g, newHome(t))
-	status(t, s.c.Put("b.txt", []byte("x"), 1), 3, "uploads only")
-	must(t, s.end(t))
+	require.Equal(t, &sftptest.StatusError{Code: 3, Msg: "uploads only"}, s.c.Put("b.txt", []byte("x"), 1))
+	require.NoError(t, s.end(t))
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if len(g.entries) != 1 {
@@ -153,9 +155,9 @@ func TestProxyCancel(t *testing.T) {
 	s := run(t, &fakeGuard{}, srv, home)
 	s.open(t)
 	h, err := s.c.Open("big", sftptest.FlagRead)
-	must(t, err)
+	require.NoError(t, err)
 	_, err = s.c.ReadAt(h, 0, 32<<10)
-	must(t, err)
+	require.NoError(t, err)
 	t0 := time.Now()
 	s.cancel()
 	if err := s.wait(t); !errors.Is(err, context.Canceled) || time.Since(t0) > time.Second {

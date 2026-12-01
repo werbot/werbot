@@ -29,33 +29,6 @@ type response struct {
 	names  []string
 }
 
-// Field layouts of the requests: p path, h handle, f pflags, o uint64
-// offset, l uint32 length, d data, a attributes, O skipped uint64,
-// s skipped string.
-var requestFields = map[byte]string{
-	typeOpen: "pfa", typeClose: "h", typeRead: "hol", typeWrite: "hod",
-	typeLstat: "p", typeFstat: "h", typeSetstat: "pa", typeFsetstat: "ha",
-	typeOpendir: "p", typeReaddir: "h", typeRemove: "p", typeMkdir: "pa",
-	typeRmdir: "p", typeRealpath: "p", typeStat: "p", typeRename: "pp",
-	typeReadlink: "p", typeSymlink: "pp",
-}
-
-// extensionFields are the layouts of the OpenSSH extensions the gateway
-// knows (OpenSSH PROTOCOL); any other extension is read by name only.
-var extensionFields = map[string]string{
-	"posix-rename@openssh.com":       "pp",
-	"hardlink@openssh.com":           "pp",
-	"statvfs@openssh.com":            "p",
-	"expand-path@openssh.com":        "p",
-	"lsetstat@openssh.com":           "pa",
-	"fstatvfs@openssh.com":           "h",
-	"fsync@openssh.com":              "h",
-	"copy-data":                      "hOOhO",
-	"limits@openssh.com":             "",
-	"home-directory":                 "s",
-	"users-groups-by-id@openssh.com": "ss",
-}
-
 // parseRequest reads a client request (types 3–20 and EXTENDED only, Ruling
 // G13). A string past the body, bytes after the last field, any other type or
 // an extension name with NUL or a control byte (Ruling T4-b) is
@@ -63,21 +36,21 @@ var extensionFields = map[string]string{
 func parseRequest(p packet) (request, error) {
 	r := request{typ: p.typ}
 	d := decoder{b: p.body}
-	layout, ok := requestFields[p.typ]
+	def, ok := typeDefs[p.typ]
 	if p.typ == typeExtended {
 		name := d.bytes()
 		if slices.ContainsFunc(name, func(c byte) bool { return c < ' ' || c == 0x7f }) {
 			return request{}, ErrMalformed // NUL or a control byte (Ruling T4-b)
 		}
 		r.ext = string(name)
-		if layout, ok = extensionFields[r.ext]; !ok && !d.bad {
+		if def, ok = extDefs[r.ext]; !ok && !d.bad {
 			return r, nil
 		}
 	}
 	if !ok {
 		return request{}, ErrMalformed
 	}
-	for _, f := range []byte(layout) {
+	for _, f := range []byte(def.layout) {
 		d.field(f, &r)
 	}
 	if err := d.end(); err != nil {

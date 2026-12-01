@@ -15,6 +15,7 @@ import (
 
 // handle is an open handle: the allowed OPEN or OPENDIR, and its transfer
 // so far. sum hashes the bytes from offset 0 while they stay sequential.
+// revoked is the message of a recheck that denied the open.
 type handle struct {
 	*checked
 	at                         time.Time
@@ -22,6 +23,7 @@ type handle struct {
 	next                       uint64
 	bytes                      int64
 	reads, writes, broken, eof bool
+	revoked                    string
 }
 
 // fresh reports OPEN pflags that leave the file empty before the writes:
@@ -158,13 +160,17 @@ func (p *proxy) read(c *call, typ byte, r response) {
 	}
 }
 
-// closeHandle drops handle hs after its CLOSE and returns its open's line.
+// closeHandle drops handle hs after its CLOSE and returns its open's line;
+// a revoked handle's line carries the revocation as its error.
 func (p *proxy) closeHandle(hs, fail string) *dbproxy.Entry {
 	h := p.handles[hs]
 	if h == nil {
 		return nil
 	}
 	delete(p.handles, hs)
+	if fail == "" {
+		fail = h.revoked
+	}
 	e := p.entry(h.checked, h.at, fail)
 	e.Bytes = h.bytes
 	if fail == "" {

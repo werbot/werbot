@@ -135,7 +135,7 @@ func (p *Pipeline) wait(ctx context.Context, t approvalTicket, notice io.Writer)
 	_ = WaitNotice(notice, t.ID, t.URL, t.ExpiresAt.Sub(p.now()))
 	err := p.awaitApproval(ctx, t)
 	if err == nil {
-		_, _ = io.WriteString(notice, "Approved\r\n")
+		_, _ = io.WriteString(notice, ApprovedNotice)
 	}
 	return err
 }
@@ -180,6 +180,9 @@ func (p *Pipeline) approvalStatus(ctx context.Context, id string) string {
 	}
 	return status
 }
+
+// ApprovedNotice tells the user an approval they waited for was granted.
+const ApprovedNotice = "Approved\r\n"
 
 // WaitNotice tells the user on w that approval id is awaited for d and
 // where to approve it.

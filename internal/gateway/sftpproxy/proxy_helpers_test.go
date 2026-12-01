@@ -13,18 +13,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/sftpproxy/sftptest"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 )
 
 // fakeGuard records the ops it is asked about and the lines it logs;
-// decide nil allows with policy "p1".
+// decide nil allows with policy "p1". Version is version.
 type fakeGuard struct {
 	mu      sync.Mutex
 	ops     []Op
 	entries []dbproxy.Entry
 	decide  func(context.Context, Op) (dbproxy.Verdict, error)
+	version string
 }
 
 func (g *fakeGuard) Check(ctx context.Context, op Op) (dbproxy.Verdict, error) {
@@ -42,6 +45,19 @@ func (g *fakeGuard) Log(e dbproxy.Entry) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.entries = append(g.entries, e)
+}
+
+func (g *fakeGuard) Version() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.version
+}
+
+// publish makes version the snapshot's, deciding with decide from then on.
+func (g *fakeGuard) publish(version string, decide func(context.Context, Op) (dbproxy.Verdict, error)) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.version, g.decide = version, decide
 }
 
 func (g *fakeGuard) checked() []Op {
@@ -161,26 +177,10 @@ func (s *session) end(t *testing.T) error {
 	return s.wait(t)
 }
 
-// status fails the test unless err is STATUS code with msg ("" any).
-func status(t *testing.T, err error, code uint32, msg string) {
-	t.Helper()
-	se, ok := err.(*sftptest.StatusError)
-	if !ok || se.Code != code || msg != "" && se.Msg != msg {
-		t.Fatalf("got %v, want status %d %q", err, code, msg)
-	}
-}
-
-func must(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 func write(t *testing.T, p string, data []byte) {
 	t.Helper()
-	must(t, os.MkdirAll(filepath.Dir(p), 0o750))
-	must(t, os.WriteFile(p, data, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o750))
+	require.NoError(t, os.WriteFile(p, data, 0o600))
 }
 
 // fakeTarget is an in-process target: VERSION version to INIT, then the

@@ -34,7 +34,7 @@ func TestSFTPOnlyRuleDeniesWriteOutside(t *testing.T) {
 	requireMissing(t, filepath.Join(e.home, "x"))
 	require.NoError(t, e.c.Put("upload/x", []byte("x"), 1024))
 	require.NoError(t, e.end())
-	lines := e.rec.lines()
+	lines := recLines(e.rec)
 	require.True(t, hasLine(lines, "open "+filepath.Join(e.home, "x")+" [write] deny [path:"+rule.GetId()+"] err=uploads only"), "%q", lines)
 }
 
@@ -114,7 +114,7 @@ func TestSFTPUnknownExtensionOnlyRule(t *testing.T) {
 	e.start(e.hooks())
 	requireDenied(t, e.c.Extended("x-unknown@example.com"), "uploads only")
 	require.NoError(t, e.end())
-	require.True(t, hasLine(e.rec.lines(), "x-unknown@example.com [opaque] deny [path:"+rule.GetId()+"]"), "%q", e.rec.lines())
+	require.True(t, hasLine(recLines(e.rec), "x-unknown@example.com [opaque] deny [path:"+rule.GetId()+"]"), "%q", recLines(e.rec))
 
 	e = newSFTPEnv(t, "")
 	e.start(e.hooks())

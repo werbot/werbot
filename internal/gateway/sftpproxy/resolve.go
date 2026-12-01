@@ -201,7 +201,7 @@ func splitRaw(raw string) (dir, base string) {
 // realpath asks the target for the canonical form of at: the name, or the
 // STATUS code of a refusal. Any other reply is ErrMalformed.
 func (p *proxy) realpath(at string) (string, uint32, error) {
-	rp, err := p.ownCall(func(id uint32) packet { return realpathPacket(id, at) })
+	rp, err := p.ownCall(typeRealpath, at)
 	switch {
 	case err != nil:
 		return "", 0, err
@@ -216,7 +216,7 @@ func (p *proxy) realpath(at string) (string, uint32, error) {
 // lstat asks the target whether at exists, without following a link: OK
 // or the STATUS code. Any other reply is ErrMalformed.
 func (p *proxy) lstat(at string) (uint32, error) {
-	rp, err := p.ownCall(func(id uint32) packet { return lstatPacket(id, at) })
+	rp, err := p.ownCall(typeLstat, at)
 	switch {
 	case err != nil:
 		return 0, err

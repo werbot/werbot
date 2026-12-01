@@ -28,6 +28,9 @@ type Op struct {
 	Paths   []shellclass.PathRef // resolved at the target, absolute, in text order
 	Classes []shellclass.Class   // ascending, at least one
 	Home    string               // the login's home (REALPATH "." at start), for "~" in rules
+	// Recheck marks the OPEN or OPENDIR of an open handle decided again
+	// after a snapshot change: the guard asks for no approval.
+	Recheck bool
 	// followed are the indexes of Paths that are the target's reading,
 	// through a final link, of the entry before them, named with a final
 	// "/" (Ruling T5-b); Text shows them in brackets (Ruling T5-d).
@@ -102,47 +105,54 @@ var (
 	accessWrite2     = []shellclass.Access{shellclass.AccessWrite, shellclass.AccessWrite}
 )
 
-// typeNames are the sftp_op names of the request types.
-var typeNames = map[byte]string{
-	typeOpen: "open", typeClose: "close", typeRead: "read", typeWrite: "write",
-	typeLstat: "lstat", typeFstat: "fstat", typeSetstat: "setstat", typeFsetstat: "fsetstat",
-	typeOpendir: "opendir", typeReaddir: "readdir", typeRemove: "remove", typeMkdir: "mkdir",
-	typeRmdir: "rmdir", typeRealpath: "realpath", typeStat: "stat", typeRename: "rename",
-	typeReadlink: "readlink", typeSymlink: "symlink",
+// opDef is a request type or extension the gateway knows: its sftp_op name
+// (types only; an extension is its own name), the field layout of its
+// request and, for a checked one, its rule. Field layouts: p path, h handle,
+// f pflags, o uint64 offset, l uint32 length, d data, a attributes, O skipped
+// uint64, s skipped string. An op without a rule (OPEN, SYMLINK, the
+// unchecked ones) is described by describe itself.
+type opDef struct {
+	name, layout string
+	rule         opRule
 }
 
-// typeOps are the checked request types other than OPEN and SYMLINK.
-var typeOps = map[byte]opRule{
-	typeOpendir:  {classes: classRead, access: accessRead, follow: true},
-	typeStat:     {classes: classRead, access: accessRead, follow: true},
-	typeLstat:    {classes: classRead, access: accessRead},
-	typeReadlink: {classes: classRead, access: accessRead},
-	typeRealpath: {classes: classRead},
-	typeSetstat:  {classes: classWrite, access: accessWrite, follow: true},
-	typeMkdir:    {classes: classWrite, access: accessWrite},
-	typeRemove:   {classes: classDestructive, access: accessWrite},
-	typeRmdir:    {classes: classDestructive, access: accessWrite},
-	typeRename:   {classes: classWrite, access: accessWrite2},
-	typeFsetstat: {classes: classWrite, access: accessWrite, handles: true},
+// typeDefs are the request types (types 3–20, Ruling G13).
+var typeDefs = map[byte]opDef{
+	typeOpen: {name: "open", layout: "pfa"}, typeClose: {name: "close", layout: "h"},
+	typeRead: {name: "read", layout: "hol"}, typeWrite: {name: "write", layout: "hod"},
+	typeFstat: {name: "fstat", layout: "h"}, typeReaddir: {name: "readdir", layout: "h"},
+	typeSymlink:  {name: "symlink", layout: "pp"},
+	typeOpendir:  {name: "opendir", layout: "p", rule: opRule{classes: classRead, access: accessRead, follow: true}},
+	typeStat:     {name: "stat", layout: "p", rule: opRule{classes: classRead, access: accessRead, follow: true}},
+	typeLstat:    {name: "lstat", layout: "p", rule: opRule{classes: classRead, access: accessRead}},
+	typeReadlink: {name: "readlink", layout: "p", rule: opRule{classes: classRead, access: accessRead}},
+	typeRealpath: {name: "realpath", layout: "p", rule: opRule{classes: classRead}},
+	typeSetstat:  {name: "setstat", layout: "pa", rule: opRule{classes: classWrite, access: accessWrite, follow: true}},
+	typeMkdir:    {name: "mkdir", layout: "pa", rule: opRule{classes: classWrite, access: accessWrite}},
+	typeRemove:   {name: "remove", layout: "p", rule: opRule{classes: classDestructive, access: accessWrite}},
+	typeRmdir:    {name: "rmdir", layout: "p", rule: opRule{classes: classDestructive, access: accessWrite}},
+	typeRename:   {name: "rename", layout: "pp", rule: opRule{classes: classWrite, access: accessWrite2}},
+	typeFsetstat: {name: "fsetstat", layout: "ha", rule: opRule{classes: classWrite, access: accessWrite, handles: true}},
 }
 
-// extOps are the extensions extensionFields parses; the name is the sftp_op.
-var extOps = map[string]opRule{
-	"posix-rename@openssh.com":       {classes: classWrite, access: accessWrite2},
-	"hardlink@openssh.com":           {classes: classWrite, access: accessWrite2, follow: true}, // Ruling T4-a
-	"statvfs@openssh.com":            {classes: classRead, access: accessRead, follow: true},
-	"lsetstat@openssh.com":           {classes: classWrite, access: accessWrite},
-	"fsync@openssh.com":              {classes: classWrite, access: accessWrite, handles: true},
-	"fstatvfs@openssh.com":           {classes: classRead, access: accessRead, handles: true},
-	"expand-path@openssh.com":        {classes: classRead},
-	"limits@openssh.com":             {classes: classRead},
-	"home-directory":                 {classes: classRead},
-	"users-groups-by-id@openssh.com": {classes: classRead},
-	"copy-data": {
+// extDefs are the OpenSSH extensions the gateway knows (OpenSSH PROTOCOL);
+// any other extension is read by name only and is opaque.
+var extDefs = map[string]opDef{
+	"posix-rename@openssh.com":       {layout: "pp", rule: opRule{classes: classWrite, access: accessWrite2}},
+	"hardlink@openssh.com":           {layout: "pp", rule: opRule{classes: classWrite, access: accessWrite2, follow: true}}, // Ruling T4-a
+	"statvfs@openssh.com":            {layout: "p", rule: opRule{classes: classRead, access: accessRead, follow: true}},
+	"lsetstat@openssh.com":           {layout: "pa", rule: opRule{classes: classWrite, access: accessWrite}},
+	"fsync@openssh.com":              {layout: "h", rule: opRule{classes: classWrite, access: accessWrite, handles: true}},
+	"fstatvfs@openssh.com":           {layout: "h", rule: opRule{classes: classRead, access: accessRead, handles: true}},
+	"expand-path@openssh.com":        {layout: "p", rule: opRule{classes: classRead}},
+	"limits@openssh.com":             {rule: opRule{classes: classRead}},
+	"home-directory":                 {layout: "s", rule: opRule{classes: classRead}},
+	"users-groups-by-id@openssh.com": {layout: "ss", rule: opRule{classes: classRead}},
+	"copy-data": {layout: "hOOhO", rule: opRule{
 		classes: []shellclass.Class{shellclass.Read, shellclass.Write},
 		access:  []shellclass.Access{shellclass.AccessRead, shellclass.AccessWrite},
 		handles: true,
-	},
+	}},
 }
 
 // describe maps a parsed request to its sftp_op name, classes and the paths
@@ -155,23 +165,22 @@ func describe(r request) (string, []shellclass.Class, []pathSpec, bool) {
 		return "", nil, nil, false
 	case typeOpen:
 		classes, specs := openSpecs(r.paths[0], r.pflags)
-		return typeNames[r.typ], classes, specs, true
+		return typeDefs[r.typ].name, classes, specs, true
 	case typeSymlink: // OpenSSH sends the target first, then the link
-		return typeNames[r.typ], classWrite, []pathSpec{
+		return typeDefs[r.typ].name, classWrite, []pathSpec{
 			{raw: r.paths[1], access: shellclass.AccessWrite},
 			{raw: r.paths[0], access: shellclass.AccessRead, follow: true, linkTarget: true},
 		}, true
 	}
-	name := typeNames[r.typ]
-	rule, ok := typeOps[r.typ]
+	def := typeDefs[r.typ]
 	if r.typ == typeExtended {
-		name = r.ext
-		rule, ok = extOps[name]
+		def = extDefs[r.ext]
+		def.name = r.ext
 	}
-	if !ok {
-		return extensionName(name), classOpaque, nil, true
+	if def.rule.classes == nil {
+		return extensionName(def.name), classOpaque, nil, true
 	}
-	return name, rule.classes, rule.specs(r), true
+	return def.name, def.rule.classes, def.rule.specs(r), true
 }
 
 // specs lists the request's paths (or handles) with the rule's access.
@@ -213,8 +222,8 @@ func extensionName(n string) string {
 	if n == "" || len(n) > maxExtensionName || strings.ContainsFunc(n, bad) {
 		return "extended"
 	}
-	for _, v := range typeNames {
-		if v == n {
+	for _, d := range typeDefs {
+		if d.name == n {
 			return "extended"
 		}
 	}

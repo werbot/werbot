@@ -59,4 +59,5 @@ test('decisionTone colors allow, approval and deny', () => {
 	expect(decisionTone('approval')).toBe('upcoming');
 	expect(decisionTone('deny')).toBe('alert');
 	expect(decisionTone(undefined)).toBe('ghost');
+	expect(decisionTone('constructor')).toBe('ghost');
 });

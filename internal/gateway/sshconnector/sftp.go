@@ -10,6 +10,7 @@ import (
 
 	gossh "golang.org/x/crypto/ssh"
 
+	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/sftpproxy"
@@ -31,12 +32,12 @@ const pathRulesChanged = "path rules changed during the approval; retry"
 
 // serveSFTP relays the SFTP session s to the target's sftp subsystem
 // through sftpproxy, each checked op decided by the session's policy.
-// Without a PDP, a PathEval or a snapshot it refuses before it connects.
+// Without a PDP, a Snapshot hook or a snapshot it refuses before it connects.
 // The stream is neither recorded nor masked: the querylog gets kind file
 // lines.
 func (c Connector) serveSFTP(ctx context.Context, s *gateway.Session) error {
 	h := gateway.HooksFrom(ctx)
-	if h.PDP == nil || h.PathEval == nil || h.PDP.Version() == "" {
+	if h.PDP == nil || h.Snapshot == nil || h.PDP.Version() == "" {
 		return errNoPolicy
 	}
 	client, closeClient, err := c.dial(ctx, s)
@@ -49,9 +50,9 @@ func (c Connector) serveSFTP(ctx context.Context, s *gateway.Session) error {
 		return err
 	}
 	defer sess.Close()
-	g := dbproxy.NewGuard(s, h, dbproxy.GuardConfig{Type: "ssh", Action: "ssh.sftp", Metrics: s.Metrics})
+	g := c.newSFTPGuard(s, h)
 	defer g.Close()
-	if err := sftpproxy.Proxy(ctx, clientStream(s.Exec), target, sftpGuard{g, h, s.Exec.Stderr}); err != nil {
+	if err := sftpproxy.Proxy(ctx, clientStream(s.Exec), target, g); err != nil {
 		return sessionError(err)
 	}
 	// x/crypto keeps the exit status of a subsystem to itself (Session.Wait
@@ -136,28 +137,60 @@ func clientStream(e *gateway.Exec) io.ReadWriteCloser {
 
 // sftpGuard decides the checked SFTP ops of a session as file ops of
 // *dbproxy.Guard (which also writes the querylog), with the path rules of
-// the current snapshot; an approval wait is told on notice (stderr).
+// the snapshot pin holds; an approval wait is told on notice (stderr).
 type sftpGuard struct {
 	*dbproxy.Guard
-	hooks  gateway.SessionHooks
+	pin    *pinned
+	pdp    gateway.PDP // the session's PDP on the current snapshot
 	notice io.Writer
 }
 
-// Check decides op. An op the gateway cannot place (opaque) is outside
-// every only rule (Ruling G4). An approval is waited for; denied, timed out
-// or unavailable, the op is refused with its stage 18 text; allowed after a
-// wait, notice reads "Approved". Once approved, paths hitting other path
-// rules than before the wait refuse it (Ruling G9). An error (the client left, the gateway drains) ends the session.
+// newSFTPGuard is the guard of session s with hooks h: a dbproxy.Guard on
+// the type's sftp action that decides on the snapshot pin holds. The end of
+// an approval wait releases it: the decision after the wait reads the
+// snapshot current then.
+func (c Connector) newSFTPGuard(s *gateway.Session, h gateway.SessionHooks) sftpGuard {
+	pin := &pinned{take: h.Snapshot}
+	typ, _ := connector.Lookup(c.Type())
+	action, _ := typ.SFTPAction() // Open admitted the session on it (sftpCheck)
+	ph := h
+	ph.PDP = pin
+	ph.Approve = func(ctx context.Context, in gateway.ApprovalInput, notify func(id, url string, timeout time.Duration) error) error {
+		defer pin.release()
+		return h.Approve(ctx, in, notify)
+	}
+	g := dbproxy.NewGuard(s, ph, dbproxy.GuardConfig{Type: c.Type(), Action: action, Metrics: s.Metrics})
+	return sftpGuard{g, pin, h.PDP, s.Exec.Stderr}
+}
+
+// Version is the version of the current snapshot.
+func (g sftpGuard) Version() string { return g.pdp.Version() }
+
+// Check decides op: its paths and its decision read the snapshot current at
+// the op (Ruling F1). An op the gateway cannot place (opaque) is outside
+// every only rule (Ruling G4). A deny an approval would lift is waited for,
+// except on a recheck, which gets it as it is. An error (the client left,
+// the gateway drains) ends the session.
 func (g sftpGuard) Check(ctx context.Context, op sftpproxy.Op) (dbproxy.Verdict, error) {
+	g.pin.release()
 	unresolved := slices.Contains(op.Classes, shellclass.Opaque)
-	hits, outside := g.hooks.PathEval(op.Paths, op.Home, unresolved)
+	hits, outside := g.pin.snap().PathEval(op.Paths, op.Home, unresolved)
 	dop := fileOp(op, hits, outside)
 	v, err := g.Guard.Check(ctx, dop)
-	if err != nil || v.Allow || !slices.Equal(v.Obligations, []string{gateway.ObligationApproval}) {
+	if err != nil || v.Allow || op.Recheck || !slices.Equal(v.Obligations, []string{gateway.ObligationApproval}) {
 		return v, err
 	}
+	return g.approve(ctx, op, dop, v, unresolved)
+}
+
+// approve waits for the approval v obliges op (dop) to; denied, timed out or
+// unavailable, the op is refused with its stage 18 text; allowed after a
+// wait, notice reads "Approved". The decision after the approval and the
+// paths checked again read the snapshot current after it: paths hitting
+// other path rules than before refuse the op (Ruling G9).
+func (g sftpGuard) approve(ctx context.Context, op sftpproxy.Op, dop dbproxy.Op, v dbproxy.Verdict, unresolved bool) (dbproxy.Verdict, error) {
 	waited := false // Approve notifies only of a real wait
-	v, err = g.Approve(ctx, dop, v, func(id, url string, d time.Duration) error {
+	v, err := g.Approve(ctx, dop, v, func(id, url string, d time.Duration) error {
 		waited = true
 		return gateway.WaitNotice(g.notice, id, url, d)
 	})
@@ -168,9 +201,9 @@ func (g sftpGuard) Check(ctx context.Context, op sftpproxy.Op) (dbproxy.Verdict,
 		return v, err
 	}
 	if waited { // as an exec says once approved (Ruling T7-b)
-		_, _ = io.WriteString(g.notice, "Approved\r\n")
+		_, _ = io.WriteString(g.notice, gateway.ApprovedNotice)
 	}
-	if h, o := g.hooks.PathEval(op.Paths, op.Home, unresolved); !slices.Equal(h, hits) || !slices.Equal(o, outside) {
+	if h, o := g.pin.snap().PathEval(op.Paths, op.Home, unresolved); !slices.Equal(h, dop.PathHits) || !slices.Equal(o, dop.PathOutside) {
 		return dbproxy.Refused(v, pathRulesChanged), nil
 	}
 	return v, nil

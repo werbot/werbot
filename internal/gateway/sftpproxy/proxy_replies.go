@@ -6,14 +6,14 @@ import (
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
-// ownCall sends the gateway's own request, built for its id, and waits for
+// ownCall sends the gateway's own one-path request of type typ and waits for
 // the target's reply.
-func (p *proxy) ownCall(build func(id uint32) packet) (reply, error) {
+func (p *proxy) ownCall(typ byte, path string) (reply, error) {
 	p.mu.Lock()
 	id := p.newID()
 	p.pending[id] = &call{own: true}
 	p.mu.Unlock()
-	if err := writePacket(p.target, build(id)); err != nil {
+	if err := writePacket(p.target, packet{typ: typ, id: id, body: appendString(nil, path)}); err != nil {
 		return reply{}, err
 	}
 	select {

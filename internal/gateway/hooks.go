@@ -63,14 +63,22 @@ type SessionHooks struct {
 	// ReportMCPTools reports the tools of the session's mcp resource and
 	// returns their pins.
 	ReportMCPTools func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error)
-	// PathEval evaluates the paths of an operation on the path rules of the
-	// snapshot current at the call, "~" resolved from home: the deny and
-	// approval rules hit and the only rules outside. unresolved marks an
-	// operation the gateway cannot place: outside every only rule.
-	PathEval func(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string)
+	// Snapshot is the session's PDP and path evaluation on the snapshot
+	// current at the call: one decision that needs both reads one snapshot.
+	Snapshot func() SessionSnapshot
 	// MCPToolPin is the pin of a tool of the session's resource in the
 	// snapshot current at the call; false: none.
 	MCPToolPin func(tool string) (MCPToolPin, bool)
+}
+
+// SessionSnapshot decides the session's operations on one snapshot and
+// evaluates their paths on its path rules.
+type SessionSnapshot interface {
+	PDP
+	// PathEval evaluates the paths of an operation, "~" resolved from home:
+	// the deny and approval rules hit and the only rules outside. unresolved
+	// marks an operation the gateway cannot place: outside every only rule.
+	PathEval(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string)
 }
 
 type hooksKey struct{}
@@ -88,8 +96,13 @@ func HooksFrom(ctx context.Context) SessionHooks {
 
 // hooks are the session hooks of s, bound to the request Open decided.
 func (p *Pipeline) hooks(s *Session) SessionHooks {
+	base := connectOf(p.active.request(s.ID))
 	h := SessionHooks{
-		PDP: sessionPDP{policy: p.ctl.Policy, base: connectOf(p.active.request(s.ID))},
+		PDP: sessionPDP{policy: p.ctl.Policy, base: base},
+		Snapshot: func() SessionSnapshot {
+			pol := p.ctl.Policy()
+			return sessionPDP{policy: func() *Policy { return pol }, base: base}
+		},
 		Approve: func(ctx context.Context, in ApprovalInput, notify func(id, url string, timeout time.Duration) error) error {
 			return p.approveQuery(ctx, s, in, notify)
 		},
@@ -103,9 +116,6 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 			return p.ctl.ReportMCPTools(ctx, s.Resource.ID, tools)
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
-		PathEval: func(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string) {
-			return p.ctl.Policy().PathEval(refs, home, unresolved)
-		},
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits
@@ -140,6 +150,10 @@ func (s sessionPDP) Version() string { return s.policy().Version() }
 
 func (s sessionPDP) QueryProfile(r AccessRequest) QueryProfile {
 	return s.policy().QueryProfile(s.with(r))
+}
+
+func (s sessionPDP) PathEval(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string) {
+	return s.policy().PathEval(refs, home, unresolved)
 }
 
 // with is the base request with the operation fields of r.

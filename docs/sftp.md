@@ -47,7 +47,7 @@ Each checked request has an SFTP operation name (`sftp_op`), risk classes and th
 | `realpath`, `expand-path@openssh.com`, `home-directory`, `limits@openssh.com`, `users-groups-by-id@openssh.com` | `read` | None |
 | Any other extension | `opaque` | None; outside every `only` folder rule |
 
-- `read`, `write`, `readdir`, `fstat` and `close` are not decided: they use a handle that an allowed `open` or `opendir` returned. A decided operation on a handle the gateway does not know gets `invalid handle`.
+- `read`, `write`, `readdir`, `fstat` and `close` are not decided on their own: they use a handle that an allowed `open` or `opendir` returned. After a policy change, the next request on an open handle decides its `open` or `opendir` again on the same paths. A deny refuses that request and every later one on the handle with the rule's message, and logs the `open` as `deny`; `close` still closes the handle at the target, and the `open`'s close line carries the rule's message as its error. A rule that asks for an approval does not stop an open handle, as it does not stop a running command. A decided operation on a handle the gateway does not know gets `invalid handle`.
 - An unknown extension keeps its name in `sftp_op` when it is 1 to 64 printable ASCII characters without spaces and not the name of a request type (such as `remove`), else `extended`. A command rule on `opaque` (the preset `opaque` → `approval`, or a `deny`) covers it.
 - `setstat` that sets the setuid or setgid bit is `write`, not `privilege`. Keep such changes away with host permissions.
 
@@ -60,7 +60,7 @@ The gateway decides on the path the target resolves, never on the text the clien
 - A followed path is the target's `REALPATH` of it; for a missing file, the parent's `REALPATH` plus the name. An entry is the parent's `REALPATH` plus the last name, so a final symlink is checked as the link itself. `.`, `..`, `//` and symlinks in folders resolve as the target resolves them.
 - `~` in a folder rule is the login's home: the folder `sftp-server` starts in, read once with `REALPATH "."` when the session starts. So `~/app/**` and its absolute spelling (`/home/deploy/app/**`) match the same paths, unlike in an exec ([policies.md](policies.md#the-home-directory)). Under `ChrootDirectory` the paths are those inside the chroot.
 - A path the gateway cannot resolve, an entry whose last name is `.` or `..`, or a link the target cannot follow is refused with `path cannot be resolved`. A missing parent folder gets `No such file` from the gateway; nothing is decided or logged.
-- Each decided request costs one to four extra `REALPATH` or `LSTAT` round trips to the target per path (none for handle operations and operations without paths) plus one policy decision on the gateway. Their replies never reach the client.
+- Each decided request costs one to four extra `REALPATH` or `LSTAT` round trips to the target per path (none for handle operations and operations without paths) plus one policy decision on the gateway. A request on a handle costs one decision only after a policy change. Their replies never reach the client.
 - `realpath`, `expand-path@openssh.com` and `home-directory` are not checked against folder rules. A user can learn whether a path outside the allowed folders exists, but cannot list or read it.
 
 Folder rules then work as for commands ([policies.md](policies.md#folders)): an `only` rule refuses a path of a matching access outside its globs, a `deny` rule a path inside them, and an `approval` rule asks first. The client reads `Permission denied`.

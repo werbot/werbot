@@ -41,7 +41,7 @@ func TestSFTPServeRoundTrip(t *testing.T) {
 
 	sum := sha256.Sum256(data)
 	var opens []string
-	for _, en := range e.rec.events {
+	for _, en := range e.rec.mem.Entries() {
 		require.Equal(t, "file", en.Kind)
 		if en.Text == "open "+filepath.Join(e.home, "f") {
 			opens = append(opens, strings.Join(en.Classes, ",")+" "+en.SHA256)
@@ -87,14 +87,14 @@ func TestSFTPServeTargetWithoutSubsystem(t *testing.T) {
 	}
 }
 
-// TestSFTPServeNoHooks: without a PDP, a PathEval or a snapshot the
+// TestSFTPServeNoHooks: without a PDP, a Snapshot hook or a snapshot the
 // session is refused before the target is reached: no subsystem opens.
 func TestSFTPServeNoHooks(t *testing.T) {
 	e := newSFTPEnv(t, "")
-	noPDP, noPathEval, noSnapshot := e.hooks(), e.hooks(), e.hooks()
-	noPDP.PDP, noPathEval.PathEval = nil, nil
-	noSnapshot.PDP = envPDP{&sftpEnv{s: e.s}} // a nil policy: no snapshot
-	for name, h := range map[string]gateway.SessionHooks{"no PDP": noPDP, "no PathEval": noPathEval, "no snapshot": noSnapshot} {
+	noPDP, noSnapshotHook, noSnapshot := e.hooks(), e.hooks(), e.hooks()
+	noPDP.PDP, noSnapshotHook.Snapshot = nil, nil
+	noSnapshot.PDP = e.pinned(nil) // a nil policy: no snapshot
+	for name, h := range map[string]gateway.SessionHooks{"no PDP": noPDP, "no Snapshot hook": noSnapshotHook, "no snapshot": noSnapshot} {
 		t.Run(name, func(t *testing.T) {
 			dialed := false
 			e.s.PinKey = func(string, []byte) error { dialed = true; return nil }
@@ -185,7 +185,7 @@ func TestSFTPServeApprovalWait(t *testing.T) {
 	}
 	require.NoError(t, e.end())
 	require.Equal(t, 1, strings.Count(e.notice.String(), "Approved\r\n"), "a refused approval said Approved")
-	lines := e.rec.lines()
+	lines := recLines(e.rec)
 	require.True(t, hasLine(lines, "remove "+f+" [destructive] approval [binding:b]"), "%q", lines)
 	for _, msg := range []string{"approval denied", "approval timed out", dbproxy.ApprovalUnavailable} {
 		require.Contains(t, lines, "remove "+f+" [destructive] deny [command:c1] err="+msg)
@@ -214,7 +214,7 @@ func TestSFTPApprovalPathRulesChanged(t *testing.T) {
 			_, err := os.Stat(f)
 			require.NoError(t, err, "the target got the remove")
 			require.NoError(t, e.end())
-			require.True(t, hasLine(e.rec.lines(), "remove "+f+" [destructive] deny"), "%q", e.rec.lines())
+			require.True(t, hasLine(recLines(e.rec), "remove "+f+" [destructive] deny"), "%q", recLines(e.rec))
 			require.Empty(t, e.notice.String(), "an approval without a wait wrote a notice")
 		})
 	}

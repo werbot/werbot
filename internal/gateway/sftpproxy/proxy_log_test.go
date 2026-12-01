@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/werbot/werbot/internal/gateway/sftpproxy/sftptest"
 )
 
@@ -33,9 +35,9 @@ func TestProxyLogsUnclosedHandles(t *testing.T) {
 	g := &fakeGuard{}
 	s := startProxy(t, g, newHome(t))
 	h, err := s.c.Open("u", sftptest.FlagWrite|sftptest.FlagCreat|sftptest.FlagTrunc)
-	must(t, err)
-	must(t, s.c.WriteAt(h, 0, make([]byte, 100)))
-	must(t, s.end(t))
+	require.NoError(t, err)
+	require.NoError(t, s.c.WriteAt(h, 0, make([]byte, 100)))
+	require.NoError(t, s.end(t))
 	sameLog(t, g, "open "+s.home+"/u [write] allow bytes=100 sha= err=handle not closed")
 }
 
@@ -46,17 +48,17 @@ func TestProxyOwnRequestsHidden(t *testing.T) {
 	g := &fakeGuard{}
 	s := startProxy(t, g, newHome(t))
 	write(t, filepath.Join(s.home, "x"), nil)
-	must(t, os.Symlink(filepath.Join(s.home, "nodir", "y"), filepath.Join(s.home, "dl")))
+	require.NoError(t, os.Symlink(filepath.Join(s.home, "nodir", "y"), filepath.Join(s.home, "dl")))
 	for _, id := range []uint32{0, 1, 0xFFFFFFFF, 1} {
 		for _, p := range []string{"x", "nodir/y", "dl"} { // one, two and three own requests
 			typ, body, err := s.c.Raw(cat([]byte{typeStat}, u32(id), str(p)))
-			must(t, err)
+			require.NoError(t, err)
 			if !bytes.Equal(body[:4], u32(id)) || typ != typeAttrs && typ != typeStatus {
 				t.Fatalf("reply %d to id %d carries id %x", typ, id, body[:4])
 			}
 		}
 	}
-	must(t, s.cli.SetReadDeadline(time.Now().Add(200*time.Millisecond)))
+	require.NoError(t, s.cli.SetReadDeadline(time.Now().Add(200*time.Millisecond)))
 	var ne net.Error
 	if _, err := s.cli.Read(make([]byte, 1)); !errors.As(err, &ne) || !ne.Timeout() {
 		t.Fatalf("an extra packet reached the client: %v", err)
@@ -133,22 +135,22 @@ func TestProxyMaxHandles(t *testing.T) {
 	var first string
 	for i := range MaxHandles {
 		h, err := s.c.Open("f", sftptest.FlagRead)
-		must(t, err)
+		require.NoError(t, err)
 		if i == 0 {
 			first = h
 		}
 	}
 	_, err := s.c.Open("f", sftptest.FlagRead)
-	status(t, err, 4, "too many open handles")
+	require.Equal(t, &sftptest.StatusError{Code: 4, Msg: "too many open handles"}, err)
 	if n := len(g.checked()); n != MaxHandles {
 		t.Fatalf("%d decisions, want %d", n, MaxHandles)
 	}
 	if g.lines(refusedLine(`open "f"`, "[read]", "too many open handles")) != 1 {
 		t.Fatal("no deny line for the open past MaxHandles")
 	}
-	must(t, s.c.Close(first))
+	require.NoError(t, s.c.Close(first))
 	_, err = s.c.Open("f", sftptest.FlagRead)
-	must(t, err)
+	require.NoError(t, err)
 }
 
 // frame prefixes p with its length.

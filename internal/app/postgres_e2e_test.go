@@ -181,15 +181,20 @@ func endedSession(t *testing.T, s *stack, resource uuid.UUID) uuid.UUID {
 
 // querylogLine is what the test reads of a querylog line.
 type querylogLine struct {
-	Kind     string   `json:"kind"`
-	SQL      string   `json:"sql"`
-	Classes  []string `json:"classes"`
-	Decision string   `json:"decision"`
+	Kind      string   `json:"kind"`
+	SQL       string   `json:"sql"`
+	Command   string   `json:"command"`
+	Classes   []string `json:"classes"`
+	Bytes     int64    `json:"bytes"`
+	SHA256    string   `json:"sha256"`
+	Decision  string   `json:"decision"`
+	PolicyIDs []string `json:"policy_ids"`
+	Error     string   `json:"error"`
 }
 
-// querylog waits up to 20s for the verified querylog of session sid; the
-// resource password is not in it.
-func (s *stack) querylog(t *testing.T, hc *http.Client, sid uuid.UUID, secret string) []querylogLine {
+// querylog waits up to 20s for the verified querylog of session sid; none of
+// secrets is in it.
+func (s *stack) querylog(t *testing.T, hc *http.Client, sid uuid.UUID, secrets ...string) []querylogLine {
 	t.Helper()
 	var body []byte
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -204,8 +209,10 @@ func (s *stack) querylog(t *testing.T, hc *http.Client, sid uuid.UUID, secret st
 		assert.Equal(c, "application/x-ndjson", res.Header.Get("Content-Type"))
 		assert.Equal(c, "true", res.Header.Get("X-Werbot-Recording-Verified"))
 	}, 20*time.Second, 200*time.Millisecond)
-	if bytes.Contains(body, []byte(secret)) {
-		t.Fatal("the resource password reached the querylog")
+	for _, secret := range secrets {
+		if bytes.Contains(body, []byte(secret)) {
+			t.Fatal("a secret reached the querylog")
+		}
 	}
 	var lines []querylogLine
 	sc := bufio.NewScanner(bytes.NewReader(body))

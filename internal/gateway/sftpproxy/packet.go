@@ -172,16 +172,6 @@ func statusPacket(id, code uint32, msg string) packet {
 	return packet{typ: typeStatus, id: id, body: appendString(appendString(body, msg), "en")}
 }
 
-// realpathPacket is the gateway's own REALPATH request.
-func realpathPacket(id uint32, path string) packet {
-	return packet{typ: typeRealpath, id: id, body: appendString(nil, path)}
-}
-
-// lstatPacket is the gateway's own LSTAT request.
-func lstatPacket(id uint32, path string) packet {
-	return packet{typ: typeLstat, id: id, body: appendString(nil, path)}
-}
-
 // checkVersion checks the target's VERSION packet: well formed, with
 // protocol version 3.
 func checkVersion(p packet) error {

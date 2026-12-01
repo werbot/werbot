@@ -6,11 +6,16 @@ import (
 	"github.com/gliderlabs/ssh"
 
 	"github.com/werbot/werbot/internal/connector"
+	connssh "github.com/werbot/werbot/internal/connector/ssh"
 )
 
-// sftpAction is the action the SSH front asks for an sftp subsystem; Open
-// refuses it on a resource type without it.
-const sftpAction = "ssh.sftp"
+// sftpAction is the action the SSH front asks for an sftp subsystem: the
+// sftp action of the ssh type. Open refuses it on a resource type without it.
+func sftpAction() string {
+	typ, _ := connector.Lookup(connssh.TypeName)
+	a, _ := typ.SFTPAction()
+	return a
+}
 
 // sftp serves the sftp subsystem as an exec of connector.SFTPCommand on
 // ssh.sftp. gliderlabs accepted the request before the handler runs, so a
@@ -31,7 +36,7 @@ func (h *sshHandler) serveSFTP(s ssh.Session) int {
 		return 1
 	}
 	r := h.request(sctx, resource, KindExec, Window{}, "")
-	r.Command, r.Action, r.Notice, r.ToolCall = connector.SFTPCommand, sftpAction, notice, toolCallOf(s.Environ())
+	r.Command, r.Action, r.Notice, r.ToolCall = connector.SFTPCommand, sftpAction(), notice, toolCallOf(s.Environ())
 	r.MFA.Prompt, r.MFA.Notice = noticePrompt(notice), true
 	defer session(sctx)() // from Open on: the idle limit never closes a wait for an approval
 	stop := keepalive(sctx, h.keepalive)

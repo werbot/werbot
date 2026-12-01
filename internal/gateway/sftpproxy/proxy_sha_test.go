@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/werbot/werbot/internal/gateway/sftpproxy/sftptest"
 )
 
@@ -19,22 +21,22 @@ func TestProxySHA256OnlySequential(t *testing.T) {
 	s := startProxy(t, g, newHome(t))
 	chunk := bytes.Repeat([]byte("w"), 10<<10)
 	h, err := s.c.Open("w", sftptest.FlagWrite|sftptest.FlagCreat|sftptest.FlagTrunc)
-	must(t, err)
-	must(t, s.c.WriteAt(h, 0, chunk))
-	must(t, s.c.WriteAt(h, 20<<10, chunk))
-	must(t, s.c.Close(h))
+	require.NoError(t, err)
+	require.NoError(t, s.c.WriteAt(h, 0, chunk))
+	require.NoError(t, s.c.WriteAt(h, 20<<10, chunk))
+	require.NoError(t, s.c.Close(h))
 
 	write(t, filepath.Join(s.home, "r"), bytes.Repeat([]byte("r"), 30<<10))
 	h, err = s.c.Open("r", sftptest.FlagRead)
-	must(t, err)
+	require.NoError(t, err)
 	for _, off := range []uint64{10 << 10, 0, 20 << 10} {
 		_, err := s.c.ReadAt(h, off, 10<<10)
-		must(t, err)
+		require.NoError(t, err)
 	}
 	if _, err := s.c.ReadAt(h, 30<<10, 10<<10); !errors.Is(err, io.EOF) {
 		t.Fatalf("read at the end: %v", err)
 	}
-	must(t, s.c.Close(h))
+	require.NoError(t, s.c.Close(h))
 	sameLog(t, g,
 		"open "+s.home+"/w [write] allow bytes=20480 sha= err=",
 		"open "+s.home+"/r [read] allow bytes=30720 sha= err=",
@@ -51,21 +53,21 @@ func TestProxySHA256RequiresEOF(t *testing.T) {
 	write(t, filepath.Join(s.home, "f"), data)
 	for _, n := range []uint32{1 << 10, 10 << 10} {
 		h, err := s.c.Open("f", sftptest.FlagRead)
-		must(t, err)
+		require.NoError(t, err)
 		_, err = s.c.ReadAt(h, 0, n)
-		must(t, err)
-		must(t, s.c.Close(h))
+		require.NoError(t, err)
+		require.NoError(t, s.c.Close(h))
 	}
 	h, err := s.c.Open("f", sftptest.FlagRead) // EOF answered past the bytes read
-	must(t, err)
+	require.NoError(t, err)
 	_, err = s.c.ReadAt(h, 0, 1<<10)
-	must(t, err)
+	require.NoError(t, err)
 	if _, err := s.c.ReadAt(h, 20<<10, 1<<10); !errors.Is(err, io.EOF) {
 		t.Fatalf("read past the end: %v", err)
 	}
-	must(t, s.c.Close(h))
+	require.NoError(t, s.c.Close(h))
 	_, err = s.c.Get("f", 4<<10)
-	must(t, err)
+	require.NoError(t, err)
 	sameLog(t, g,
 		"open "+s.home+"/f [read] allow bytes=1024 sha= err=",
 		"open "+s.home+"/f [read] allow bytes=10240 sha= err=",
@@ -91,9 +93,9 @@ func TestProxySHA256WriteNeedsTrunc(t *testing.T) {
 		{"old", sftptest.FlagWrite | sftptest.FlagTrunc},
 	} {
 		h, err := s.c.Open(c.name, c.pflags)
-		must(t, err)
-		must(t, s.c.WriteAt(h, 0, data))
-		must(t, s.c.Close(h))
+		require.NoError(t, err)
+		require.NoError(t, s.c.WriteAt(h, 0, data))
+		require.NoError(t, s.c.Close(h))
 	}
 	sameLog(t, g,
 		"open "+s.home+"/old [write] allow bytes=9 sha= err=",
@@ -117,10 +119,10 @@ func TestProxySHA256FailedWrite(t *testing.T) {
 	s := run(t, g, target, "/home/u")
 	s.open(t)
 	h, err := s.c.Open("f", sftptest.FlagWrite|sftptest.FlagCreat|sftptest.FlagTrunc)
-	must(t, err)
-	status(t, s.c.WriteAt(h, 0, []byte("aaa")), 4, "Failure")
-	must(t, s.c.WriteAt(h, 3, []byte("bbb")))
-	must(t, s.c.Close(h))
+	require.NoError(t, err)
+	require.Equal(t, &sftptest.StatusError{Code: 4, Msg: "Failure"}, s.c.WriteAt(h, 0, []byte("aaa")))
+	require.NoError(t, s.c.WriteAt(h, 3, []byte("bbb")))
+	require.NoError(t, s.c.Close(h))
 	sameLog(t, g, "open /home/u/f [write] allow bytes=3 sha= err=")
 }
 
@@ -135,32 +137,34 @@ func TestProxySHA256BrokenByOtherWrites(t *testing.T) {
 	cases := map[string]func(h string){
 		"copy-data": func(h string) {
 			src, err := s.c.Open("src", sftptest.FlagRead)
-			must(t, err)
-			must(t, s.c.Extended("copy-data", src, uint64(0), uint64(0), h, uint64(4)))
-			must(t, s.c.Close(src))
+			require.NoError(t, err)
+			require.NoError(t, s.c.Extended("copy-data", src, uint64(0), uint64(0), h, uint64(4)))
+			require.NoError(t, s.c.Close(src))
 		},
-		"fsetstat":     func(h string) { must(t, s.c.Chmod(h, 0o600)) },
-		"setstat":      func(string) { raw(t, s, cat([]byte{typeSetstat}, u32(1), str("setstat"), u32(0))) },
-		"lsetstat":     func(string) { must(t, s.c.Extended("lsetstat@openssh.com", "lsetstat", noAttrs)) },
-		"rename":       func(string) { must(t, s.c.Rename("rename", "renamed")) },
-		"posix-rename": func(string) { must(t, s.c.Extended("posix-rename@openssh.com", "posix-rename", "posix-renamed")) },
-		"remove":       func(string) { must(t, s.c.Remove("remove")) },
-		"hardlink":     func(string) { must(t, s.c.Hardlink("hardlink", "hardlink2")) },
+		"fsetstat": func(h string) { require.NoError(t, s.c.Chmod(h, 0o600)) },
+		"setstat":  func(string) { raw(t, s, cat([]byte{typeSetstat}, u32(1), str("setstat"), u32(0))) },
+		"lsetstat": func(string) { require.NoError(t, s.c.Extended("lsetstat@openssh.com", "lsetstat", noAttrs)) },
+		"rename":   func(string) { require.NoError(t, s.c.Rename("rename", "renamed")) },
+		"posix-rename": func(string) {
+			require.NoError(t, s.c.Extended("posix-rename@openssh.com", "posix-rename", "posix-renamed"))
+		},
+		"remove":   func(string) { require.NoError(t, s.c.Remove("remove")) },
+		"hardlink": func(string) { require.NoError(t, s.c.Hardlink("hardlink", "hardlink2")) },
 		"open": func(string) {
 			h2, err := s.c.Open("open", sftptest.FlagWrite|sftptest.FlagTrunc) // both handles broken
-			must(t, err)
-			must(t, s.c.WriteAt(h2, 0, data))
-			must(t, s.c.Close(h2))
+			require.NoError(t, err)
+			require.NoError(t, s.c.WriteAt(h2, 0, data))
+			require.NoError(t, s.c.Close(h2))
 		},
-		"fsync": func(h string) { must(t, s.c.Extended("fsync@openssh.com", h)) },
-		"stat":  func(string) { must(t, s.c.Stat("stat")) },
+		"fsync": func(h string) { require.NoError(t, s.c.Extended("fsync@openssh.com", h)) },
+		"stat":  func(string) { require.NoError(t, s.c.Stat("stat")) },
 	}
 	for name, change := range cases {
 		h, err := s.c.Open(name, sftptest.FlagWrite|sftptest.FlagCreat|sftptest.FlagTrunc)
-		must(t, err)
-		must(t, s.c.WriteAt(h, 0, data))
+		require.NoError(t, err)
+		require.NoError(t, s.c.WriteAt(h, 0, data))
 		change(h)
-		must(t, s.c.Close(h))
+		require.NoError(t, s.c.Close(h))
 	}
 	n := 0
 	for _, l := range g.logged() {

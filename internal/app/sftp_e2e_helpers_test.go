@@ -3,14 +3,11 @@
 package app
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -215,52 +212,15 @@ func (e sftpEnv) sftpSessions(t *testing.T, n int) []uuid.UUID {
 	return ids
 }
 
-// fileLine is what the test reads of a querylog line of an SFTP session.
-type fileLine struct {
-	Kind      string   `json:"kind"`
-	Command   string   `json:"command"`
-	Classes   []string `json:"classes"`
-	Bytes     int64    `json:"bytes"`
-	SHA256    string   `json:"sha256"`
-	Decision  string   `json:"decision"`
-	PolicyIDs []string `json:"policy_ids"`
-	Error     string   `json:"error"`
-}
-
 // fileLog waits up to 20s for the verified querylog of SFTP session sid;
 // neither the resource password nor any of secrets is in it.
-func (e sftpEnv) fileLog(t *testing.T, sid uuid.UUID, secrets ...string) []fileLine {
+func (e sftpEnv) fileLog(t *testing.T, sid uuid.UUID, secrets ...string) []querylogLine {
 	t.Helper()
-	hc := e.aliceHTTP(t)
-	var body []byte
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, e.url+"/api/recordings/"+sid.String()+".querylog", nil)
-		require.NoError(c, err)
-		res, err := hc.Do(req)
-		require.NoError(c, err)
-		defer res.Body.Close() //nolint:errcheck // test client
-		body, err = io.ReadAll(res.Body)
-		require.NoError(c, err)
-		require.Equal(c, http.StatusOK, res.StatusCode)
-		assert.Equal(c, "true", res.Header.Get("X-Werbot-Recording-Verified"))
-	}, 20*time.Second, 200*time.Millisecond)
-	for _, secret := range append(secrets, e.target.Password) {
-		if bytes.Contains(body, []byte(secret)) {
-			t.Fatal("a secret reached the querylog")
-		}
-	}
-	var lines []fileLine
-	sc := bufio.NewScanner(bytes.NewReader(body))
-	for sc.Scan() {
-		var l fileLine
-		require.NoError(t, json.Unmarshal(sc.Bytes(), &l), "a querylog line is JSON")
-		lines = append(lines, l)
-	}
-	return lines
+	return e.querylog(t, e.aliceHTTP(t), sid, append(secrets, e.target.Password)...)
 }
 
 // lineOf is the first querylog line whose command is cmd.
-func lineOf(t *testing.T, lines []fileLine, cmd string) fileLine {
+func lineOf(t *testing.T, lines []querylogLine, cmd string) querylogLine {
 	t.Helper()
 	for _, l := range lines {
 		if l.Command == cmd {
@@ -268,5 +228,5 @@ func lineOf(t *testing.T, lines []fileLine, cmd string) fileLine {
 		}
 	}
 	t.Fatalf("no querylog line %q in %+v", cmd, lines)
-	return fileLine{}
+	return querylogLine{}
 }

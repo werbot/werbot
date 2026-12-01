@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,7 +22,7 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway"
-	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/sftpproxy/sftptest"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
 	"github.com/werbot/werbot/internal/platform/shellclass"
@@ -81,13 +82,11 @@ func (e *sftpEnv) start(h gateway.SessionHooks) {
 	e.c = c
 }
 
-// hooks are the session hooks of the env: its PDP, PathEval and Approve.
+// hooks are the session hooks of the env: its PDP, Snapshot and Approve.
 func (e *sftpEnv) hooks() gateway.SessionHooks {
 	return gateway.SessionHooks{
-		PDP: envPDP{e},
-		PathEval: func(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string) {
-			return e.current().PathEval(refs, home, unresolved)
-		},
+		PDP:      envPDP{e, e.current},
+		Snapshot: func() gateway.SessionSnapshot { return e.pinned(e.current()) },
 		Approve: func(ctx context.Context, in gateway.ApprovalInput, notify func(id, url string, timeout time.Duration) error) error {
 			e.mu.Lock()
 			approve := e.approve
@@ -127,9 +126,18 @@ func (e *sftpEnv) current() *gateway.Policy {
 	return e.policy
 }
 
-// envPDP decides like the pipeline's session PDP: the session's user,
-// resource and kind with the operation fields of a request.
-type envPDP struct{ e *sftpEnv }
+// pinned is the env's PDP on snapshot pol.
+func (e *sftpEnv) pinned(pol *gateway.Policy) envPDP {
+	return envPDP{e, func() *gateway.Policy { return pol }}
+}
+
+// envPDP decides like the pipeline's session PDP on the snapshot policy
+// returns: the session's user, resource and kind with the operation fields
+// of a request.
+type envPDP struct {
+	e      *sftpEnv
+	policy func() *gateway.Policy
+}
 
 func (p envPDP) with(r gateway.AccessRequest) gateway.AccessRequest {
 	b := gateway.AccessRequest{User: p.e.s.User, Resource: p.e.s.Resource, IP: netip.MustParseAddr("127.0.0.1"), Kind: gateway.KindExec}
@@ -139,11 +147,14 @@ func (p envPDP) with(r gateway.AccessRequest) gateway.AccessRequest {
 }
 
 func (p envPDP) Decide(r gateway.AccessRequest) gateway.Decision {
-	return p.e.current().Decide(p.with(r))
+	return p.policy().Decide(p.with(r))
 }
-func (p envPDP) Version() string { return p.e.current().Version() }
+func (p envPDP) Version() string { return p.policy().Version() }
 func (p envPDP) QueryProfile(r gateway.AccessRequest) gateway.QueryProfile {
-	return p.e.current().QueryProfile(p.with(r))
+	return p.policy().QueryProfile(p.with(r))
+}
+func (p envPDP) PathEval(refs []shellclass.PathRef, home string, unresolved bool) (hits, outside []string) {
+	return p.policy().PathEval(refs, home, unresolved)
 }
 
 // pathRule is a snapshot path rule on writes and its forbid on ssh.sftp as
@@ -168,26 +179,18 @@ when { context.classes.containsAny(["destructive"]) }
 unless { context.approval_granted };
 `
 
-// eventRec is a recording that keeps the querylog lines.
+// eventRec is a recording that keeps the stream (recSink) and the querylog lines.
 type eventRec struct {
 	recSink
-	mu     sync.Mutex
-	events []dbproxy.Entry
+	mem connectortest.MemRecording
 }
 
-func (r *eventRec) Event(e any) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.events = append(r.events, e.(dbproxy.Entry))
-	return nil
-}
+func (r *eventRec) Event(e any) error { return r.mem.Event(e) }
 
-// lines are the querylog lines as "<text> <classes> <decision> <policy ids> err=<error>".
-func (r *eventRec) lines() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	out := make([]string, 0, len(r.events))
-	for _, e := range r.events {
+// recLines are the querylog lines of rec as "<text> <classes> <decision> <policy ids> err=<error>".
+func recLines(rec *eventRec) []string {
+	var out []string
+	for _, e := range rec.mem.Entries() {
 		out = append(out, fmt.Sprintf("%s %v %s %v err=%s", e.Text, e.Classes, e.Decision, e.PolicyIDs, e.Error))
 	}
 	return out
@@ -201,12 +204,7 @@ func requireDenied(t *testing.T, err error, msg string) {
 
 // hasLine reports whether a line starts with prefix.
 func hasLine(lines []string, prefix string) bool {
-	for _, l := range lines {
-		if strings.HasPrefix(l, prefix) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, prefix) })
 }
 
 // statusCode is the STATUS code of err; 0 when err is no STATUS.

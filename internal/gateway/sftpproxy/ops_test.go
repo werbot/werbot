@@ -233,13 +233,3 @@ func TestOpText(t *testing.T) {
 		}
 	}
 }
-
-// Every extension rule is one the parser reads with its fields: a rule for a
-// name parsed as unknown would index paths the request does not hold.
-func TestDescribeExtensionsParsed(t *testing.T) {
-	for name := range extOps {
-		if _, ok := extensionFields[name]; !ok {
-			t.Errorf("%s: rule without a parser layout", name)
-		}
-	}
-}

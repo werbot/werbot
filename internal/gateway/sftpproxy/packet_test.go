@@ -159,7 +159,10 @@ func TestOwnPackets(t *testing.T) {
 	for _, c := range []struct {
 		p   packet
 		typ byte
-	}{{realpathPacket(8, "."), typeRealpath}, {lstatPacket(9, "/home/a/x"), typeLstat}} {
+	}{
+		{packet{typ: typeRealpath, id: 8, body: appendString(nil, ".")}, typeRealpath},
+		{packet{typ: typeLstat, id: 9, body: appendString(nil, "/home/a/x")}, typeLstat},
+	} {
 		r, err := parseRequest(c.p)
 		if err != nil || c.p.typ != c.typ || r.typ != c.typ || len(r.paths) != 1 {
 			t.Fatalf("own request %+v = %+v, %v", c.p, r, err)
