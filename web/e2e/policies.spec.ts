@@ -80,7 +80,7 @@ test('command rule, override, test box, custom policy and output masking', async
 		// output masking persists
 		await page.goto('/settings');
 		await choose(page.getByLabel(en.settings_mask_output), en.settings_mask_output_all);
-		await page.getByRole('button', { name: en.settings_save }).last().click();
+		await page.locator('form').filter({ has: page.getByLabel(en.settings_mask_output) }).getByRole('button', { name: en.settings_save }).click();
 		await expect(page.getByText(en.settings_saved)).toBeVisible();
 		await page.reload();
 		await expect(page.getByLabel(en.settings_mask_output)).toHaveText(en.settings_mask_output_all);
