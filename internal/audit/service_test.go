@@ -38,6 +38,9 @@ func (e env) write(t *testing.T, f dbtest.Fixture, actor *uuid.UUID, action, tar
 		return auditlog.Write(t.Context(), tx, auditlog.Event{OrgID: &f.OrgID, ActorUserID: actor, ActorKind: "user",
 			Action: action, TargetType: targetType, TargetID: targetID, Data: map[string]any{"k": "v"}})
 	}))
+	// audit_event is partitioned by month: created may fall in a month without a partition yet.
+	_, err := e.pool.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', $1, $1)", created)
+	require.NoError(t, err)
 	var id uuid.UUID
 	require.NoError(t, e.pool.QueryRow(t.Context(),
 		"UPDATE audit_event SET created_at = $1 WHERE id = (SELECT id FROM audit_event WHERE org_id = $2 ORDER BY id DESC LIMIT 1) RETURNING id",

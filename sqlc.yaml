@@ -25,6 +25,13 @@ sql:
             go_type:
               type: time.Time
               pointer: true
+          - db_type: xid8
+            go_type: uint64
+          - db_type: xid8
+            nullable: true
+            go_type:
+              type: uint64
+              pointer: true
   - engine: postgresql
     schema: migrations
     queries: internal/inventory/queries

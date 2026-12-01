@@ -144,6 +144,7 @@ type AuditEvent struct {
 	Ip          *netip.Addr
 	Data        []byte
 	CreatedAt   time.Time
+	Xid         uint64
 }
 
 type CaKey struct {
