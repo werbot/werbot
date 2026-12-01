@@ -1,6 +1,7 @@
 package recstore_test
 
 import (
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ type fakeS3 struct {
 	objects map[string][]byte
 	log     []string
 	encs    []string
+	deletes []int // keys per DeleteObjects request
 }
 
 func newFakeS3(t *testing.T, bucket string) *fakeS3 {
@@ -58,6 +60,31 @@ func newFakeS3(t *testing.T, bucket string) *fakeS3 {
 		}
 		_, _ = w.Write(body)
 	})
+	mux.HandleFunc("POST /{bucket}", func(w http.ResponseWriter, r *http.Request) {
+		if noBucket(w, r) {
+			return
+		}
+		if !r.URL.Query().Has("delete") {
+			w.WriteHeader(http.StatusNotImplemented)
+			return
+		}
+		var req struct {
+			Objects []struct{ Key string } `xml:"Object"`
+		}
+		if err := xml.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		f.mu.Lock()
+		for _, o := range req.Objects {
+			delete(f.objects, r.PathValue("bucket")+"/"+o.Key)
+		}
+		f.deletes = append(f.deletes, len(req.Objects))
+		f.record(r)
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = fmt.Fprint(w, `<DeleteResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"></DeleteResult>`)
+	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
 	return f
@@ -73,6 +100,12 @@ func (f *fakeS3) requests() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.log...)
+}
+
+func (f *fakeS3) deleteSizes() []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]int(nil), f.deletes...)
 }
 
 func (f *fakeS3) sawAWSChunked() bool {

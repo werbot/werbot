@@ -214,3 +214,24 @@ WHERE r.session_id = @session_id AND r.org_id = @org_id;
 -- name: InsertQueryEvents :copyfrom
 INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us, error)
 VALUES (@org_id, @session_id, @t, @kind, @text, @db, @classes, @tables, @decision, @rows, @duration_us, @error);
+
+-- Recording retention (recording.retention). A system job over every
+-- organization with recording_retention set.
+
+-- name: RecordingRetentionOrgs :many
+SELECT org_id, (now() - recording_retention)::timestamptz AS before
+FROM org_setting
+WHERE recording_retention IS NOT NULL;
+
+-- name: ExpiredRecordings :many
+-- The oldest recordings of sessions that ended before @before; each page's
+-- rows are deleted before the next page is read.
+SELECT r.session_id, r.chunks
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.org_id = @org_id AND s.ended_at < @before::timestamptz
+ORDER BY s.ended_at, s.id
+LIMIT @lim::int;
+
+-- name: DeleteRecordings :execrows
+DELETE FROM recording WHERE org_id = @org_id AND session_id = ANY(@session_ids::uuid[]);

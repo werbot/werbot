@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 
@@ -96,4 +97,24 @@ func (f *FS) Get(_ context.Context, orgID, sessionID uuid.UUID, seq int) (io.Rea
 		return nil, fmt.Errorf("recording chunk %s: %w", key, err)
 	}
 	return file, nil
+}
+
+// Delete removes the session directory <org>/<session> through the root.
+func (f *FS) Delete(_ context.Context, orgID, sessionID uuid.UUID, _ int) error {
+	if err := checkKey(orgID, sessionID, 0); err != nil {
+		return err
+	}
+	r, err := os.OpenRoot(f.root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("recordings dir: %w", err)
+	}
+	defer r.Close()
+	dir := path.Dir(Key(orgID, sessionID, 0))
+	if err = r.RemoveAll(dir); err != nil {
+		return fmt.Errorf("recording %s: %w", dir, err)
+	}
+	return nil
 }

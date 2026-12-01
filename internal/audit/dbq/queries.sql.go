@@ -13,6 +13,32 @@ import (
 	"github.com/google/uuid"
 )
 
+const detachPending = `-- name: DetachPending :many
+SELECT inhdetachpending AS pending FROM pg_catalog.pg_inherits WHERE inhrelid = to_regclass($1::text)
+`
+
+// No row: the table is detached; false: attached; true: an interrupted
+// DETACH … CONCURRENTLY is pending.
+func (q *Queries) DetachPending(ctx context.Context, name string) ([]bool, error) {
+	rows, err := q.db.Query(ctx, detachPending, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []bool
+	for rows.Next() {
+		var pending bool
+		if err := rows.Scan(&pending); err != nil {
+			return nil, err
+		}
+		items = append(items, pending)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const enrichResources = `-- name: EnrichResources :many
 SELECT id, name, type FROM resource
 WHERE org_id = $1::uuid AND (id = ANY($2::uuid[]) OR name = ANY($3::text[]))
@@ -209,6 +235,84 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 			&i.Ip,
 			&i.Data,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMonthTables = `-- name: ListMonthTables :many
+SELECT relname::text AS name
+FROM pg_catalog.pg_class
+WHERE relkind = 'r' AND pg_table_is_visible(oid)
+  AND relname ~ '^(audit_event|query_event)_[0-9]{6}$'
+ORDER BY relname
+`
+
+// The monthly tables of audit_event and query_event: partitions, and
+// detached tables an interrupted run did not drop.
+func (q *Queries) ListMonthTables(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listMonthTables)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSinkCursors = `-- name: ListSinkCursors :many
+
+SELECT id, org_id, categories, cursor_xid, cursor_id, query_cursor_xid, query_cursor_id
+FROM audit_sink
+ORDER BY id
+`
+
+type ListSinkCursorsRow struct {
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	Categories     []string
+	CursorXid      uint64
+	CursorID       uuid.UUID
+	QueryCursorXid uint64
+	QueryCursorID  uuid.UUID
+}
+
+// Retention (audit.retention, Retention.Run). A system job: it reads the
+// sinks of every organization.
+// Every sink, disabled ones included: each is told of the events it lost.
+func (q *Queries) ListSinkCursors(ctx context.Context) ([]ListSinkCursorsRow, error) {
+	rows, err := q.db.Query(ctx, listSinkCursors)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSinkCursorsRow
+	for rows.Next() {
+		var i ListSinkCursorsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Categories,
+			&i.CursorXid,
+			&i.CursorID,
+			&i.QueryCursorXid,
+			&i.QueryCursorID,
 		); err != nil {
 			return nil, err
 		}

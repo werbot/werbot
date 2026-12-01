@@ -105,6 +105,23 @@ func (q *Queries) DeleteExpiredStreamTickets(ctx context.Context, afterSecs floa
 	return result.RowsAffected(), nil
 }
 
+const deleteRecordings = `-- name: DeleteRecordings :execrows
+DELETE FROM recording WHERE org_id = $1 AND session_id = ANY($2::uuid[])
+`
+
+type DeleteRecordingsParams struct {
+	OrgID      uuid.UUID
+	SessionIds []uuid.UUID
+}
+
+func (q *Queries) DeleteRecordings(ctx context.Context, arg DeleteRecordingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRecordings, arg.OrgID, arg.SessionIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const endLostSessions = `-- name: EndLostSessions :many
 UPDATE session s
 SET ended_at = now(), end_reason = 'gateway_lost'
@@ -240,6 +257,48 @@ func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (*uuid.U
 	var resource_id *uuid.UUID
 	err := row.Scan(&resource_id)
 	return resource_id, err
+}
+
+const expiredRecordings = `-- name: ExpiredRecordings :many
+SELECT r.session_id, r.chunks
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.org_id = $1 AND s.ended_at < $2::timestamptz
+ORDER BY s.ended_at, s.id
+LIMIT $3::int
+`
+
+type ExpiredRecordingsParams struct {
+	OrgID  uuid.UUID
+	Before time.Time
+	Lim    int32
+}
+
+type ExpiredRecordingsRow struct {
+	SessionID uuid.UUID
+	Chunks    int32
+}
+
+// The oldest recordings of sessions that ended before @before; each page's
+// rows are deleted before the next page is read.
+func (q *Queries) ExpiredRecordings(ctx context.Context, arg ExpiredRecordingsParams) ([]ExpiredRecordingsRow, error) {
+	rows, err := q.db.Query(ctx, expiredRecordings, arg.OrgID, arg.Before, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExpiredRecordingsRow
+	for rows.Next() {
+		var i ExpiredRecordingsRow
+		if err := rows.Scan(&i.SessionID, &i.Chunks); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const finishRecording = `-- name: FinishRecording :exec
@@ -853,6 +912,40 @@ func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingPa
 		&i.Abandoned,
 	)
 	return i, err
+}
+
+const recordingRetentionOrgs = `-- name: RecordingRetentionOrgs :many
+
+SELECT org_id, (now() - recording_retention)::timestamptz AS before
+FROM org_setting
+WHERE recording_retention IS NOT NULL
+`
+
+type RecordingRetentionOrgsRow struct {
+	OrgID  uuid.UUID
+	Before time.Time
+}
+
+// Recording retention (recording.retention). A system job over every
+// organization with recording_retention set.
+func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]RecordingRetentionOrgsRow, error) {
+	rows, err := q.db.Query(ctx, recordingRetentionOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecordingRetentionOrgsRow
+	for rows.Next() {
+		var i RecordingRetentionOrgsRow
+		if err := rows.Scan(&i.OrgID, &i.Before); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const requestTerminate = `-- name: RequestTerminate :exec

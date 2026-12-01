@@ -109,6 +109,7 @@ func TestS3Real(t *testing.T) {
 	})
 	require.NoError(t, err)
 	runSuite(t, s)
+	checkDelete(t, s)
 }
 
 func TestOpenDefaultsToFS(t *testing.T) {
@@ -119,4 +120,51 @@ func TestOpenDefaultsToFS(t *testing.T) {
 	org, sess := uuid.New(), uuid.New()
 	require.NoError(t, s.Put(t.Context(), org, sess, 0, []byte("x")))
 	assert.FileExists(t, filepath.Join(dir, "recordings", recstore.Key(org, sess, 0)))
+}
+
+// checkDelete puts 3 chunks of a session and one of another, deletes the
+// first session: its chunks are gone, the other stays, a repeat is nil.
+func checkDelete(t *testing.T, s session.RecordingStore) {
+	t.Helper()
+	ctx := t.Context()
+	org, sess, other := uuid.New(), uuid.New(), uuid.New()
+	for seq := range 3 {
+		require.NoError(t, s.Put(ctx, org, sess, seq, []byte("x")))
+	}
+	require.NoError(t, s.Put(ctx, org, other, 0, []byte("y")))
+	require.NoError(t, s.Delete(ctx, org, sess, 3))
+	for seq := range 3 {
+		_, err := s.Get(ctx, org, sess, seq)
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	}
+	assert.Equal(t, "y", read(t, s, org, other, 0))
+	require.NoError(t, s.Delete(ctx, org, sess, 3), "nothing left to delete")
+	require.Error(t, s.Delete(ctx, uuid.Nil, sess, 3))
+}
+
+func TestStoreDelete(t *testing.T) {
+	t.Run("fs", func(t *testing.T) {
+		root := t.TempDir()
+		s := recstore.NewFS(root)
+		checkDelete(t, s)
+		require.NoError(t, recstore.NewFS(filepath.Join(root, "missing")).Delete(t.Context(), uuid.New(), uuid.New(), 1))
+	})
+	t.Run("s3", func(t *testing.T) {
+		f := newFakeS3(t, "werbot-test")
+		s, err := recstore.NewS3(t.Context(), config.RecordingsS3{
+			Endpoint: f.URL, Bucket: "werbot-test", Region: "us-east-1", AccessKey: "ak", SecretKey: "sk",
+		})
+		require.NoError(t, err)
+		checkDelete(t, s)
+
+		// 1500 chunks (plus the one a rolled-back ingest may have left) take two requests of at most 1000 keys.
+		org, sess := uuid.New(), uuid.New()
+		require.NoError(t, s.Put(t.Context(), org, sess, 1500, []byte("z")))
+		before := len(f.requests())
+		require.NoError(t, s.Delete(t.Context(), org, sess, 1500))
+		assert.Equal(t, []string{"POST /werbot-test", "POST /werbot-test"}, f.requests()[before:])
+		assert.Equal(t, []int{1000, 501}, f.deleteSizes()[len(f.deleteSizes())-2:])
+		_, err = s.Get(t.Context(), org, sess, 1500)
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	})
 }

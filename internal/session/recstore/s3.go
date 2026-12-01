@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -17,6 +18,9 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/config"
 )
+
+// deleteBatch is the most keys of one DeleteObjects request.
+const deleteBatch = 1000
 
 // S3 stores chunks in an S3-compatible bucket.
 type S3 struct {
@@ -85,4 +89,31 @@ func (s *S3) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int) (io.R
 		return nil, fmt.Errorf("recording chunk %s: %w", key, err)
 	}
 	return out.Body, nil
+}
+
+// Delete removes chunks 0 … chunks of the session in DeleteObjects requests of
+// up to 1000 keys. Chunk number chunks is included: an ingest whose
+// transaction rolled back after its Put may have left it.
+func (s *S3) Delete(ctx context.Context, orgID, sessionID uuid.UUID, chunks int) error {
+	if err := checkKey(orgID, sessionID, 0); err != nil {
+		return err
+	}
+	keys := make([]types.ObjectIdentifier, chunks+1)
+	for seq := range keys {
+		keys[seq].Key = aws.String(Key(orgID, sessionID, seq))
+	}
+	for batch := range slices.Chunk(keys, deleteBatch) {
+		out, err := s.client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
+			Bucket: aws.String(s.bucket),
+			Delete: &types.Delete{Objects: batch, Quiet: aws.Bool(true)},
+		})
+		if err != nil {
+			return fmt.Errorf("recording %s/%s: %w", orgID, sessionID, err)
+		}
+		if len(out.Errors) > 0 {
+			e := out.Errors[0]
+			return fmt.Errorf("recording chunk %s: delete: %s", aws.ToString(e.Key), aws.ToString(e.Code))
+		}
+	}
+	return nil
 }

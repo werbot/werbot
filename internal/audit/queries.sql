@@ -66,3 +66,26 @@ SELECT ar.id, a.name
 FROM agent_run ar
 JOIN agent a ON a.id = ar.agent_id AND a.org_id = ar.org_id
 WHERE ar.org_id = @org_id::uuid AND ar.id = ANY(@ids::uuid[]);
+
+-- Retention (audit.retention, Retention.Run). A system job: it reads the
+-- sinks of every organization.
+
+-- name: ListSinkCursors :many
+-- Every sink, disabled ones included: each is told of the events it lost.
+SELECT id, org_id, categories, cursor_xid, cursor_id, query_cursor_xid, query_cursor_id
+FROM audit_sink
+ORDER BY id;
+
+-- name: ListMonthTables :many
+-- The monthly tables of audit_event and query_event: partitions, and
+-- detached tables an interrupted run did not drop.
+SELECT relname::text AS name
+FROM pg_catalog.pg_class
+WHERE relkind = 'r' AND pg_table_is_visible(oid)
+  AND relname ~ '^(audit_event|query_event)_[0-9]{6}$'
+ORDER BY relname;
+
+-- name: DetachPending :many
+-- No row: the table is detached; false: attached; true: an interrupted
+-- DETACH … CONCURRENTLY is pending.
+SELECT inhdetachpending AS pending FROM pg_catalog.pg_inherits WHERE inhrelid = to_regclass(@name::text);
