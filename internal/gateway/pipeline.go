@@ -174,6 +174,9 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		return nil, req, err
 	}
 	typ, _ := connector.Lookup(req.Resource.Type)
+	if err := p.sftpCheck(pol, r, typ); err != nil {
+		return nil, req, err
+	}
 	recorded := typ.Records(r.Kind)
 	if err := p.servable(ctx, r.Kind, req.Resource, host, recorded); err != nil {
 		return nil, req, err
@@ -196,7 +199,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	if err != nil {
 		return nil, req, startErr(err)
 	}
-	rec := p.recording(id, r, recorded, typ.RecordFormat)
+	rec := p.recording(id, r, recorded, recordFormat(r, typ))
 	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), started: time.Now(), rec: rec}
 	t.idle, t.max = limits(res, p.cfg)
 	p.active.add(id, t) // reported in heartbeats from now on, so the server keeps the session

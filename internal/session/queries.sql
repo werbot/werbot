@@ -72,7 +72,7 @@ VALUES (@session_id, @org_id, @store, @format)
 ON CONFLICT DO NOTHING;
 
 -- name: SessionResourceType :one
-SELECT s.kind, r.type
+SELECT s.kind, s.command, r.type
 FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 WHERE s.id = @id AND s.org_id = @org_id;

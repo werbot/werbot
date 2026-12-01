@@ -890,7 +890,7 @@ func (q *Queries) SessionOfInstanceExists(ctx context.Context, arg SessionOfInst
 }
 
 const sessionResourceType = `-- name: SessionResourceType :one
-SELECT s.kind, r.type
+SELECT s.kind, s.command, r.type
 FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 WHERE s.id = $1 AND s.org_id = $2
@@ -902,14 +902,15 @@ type SessionResourceTypeParams struct {
 }
 
 type SessionResourceTypeRow struct {
-	Kind string
-	Type string
+	Kind    string
+	Command *string
+	Type    string
 }
 
 func (q *Queries) SessionResourceType(ctx context.Context, arg SessionResourceTypeParams) (SessionResourceTypeRow, error) {
 	row := q.db.QueryRow(ctx, sessionResourceType, arg.ID, arg.OrgID)
 	var i SessionResourceTypeRow
-	err := row.Scan(&i.Kind, &i.Type)
+	err := row.Scan(&i.Kind, &i.Command, &i.Type)
 	return i, err
 }
 

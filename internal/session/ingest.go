@@ -35,9 +35,10 @@ func NewRecordings(pool *pgxpool.Pool, store RecordingStore, storeKind string, s
 }
 
 // Begin opens the recording of a session whose resource type records its kind
-// as querylog, so the recording has its format before the first chunk; a
-// repeat is a no-op. Other recordings are asciicast, opened by IngestChunk. A
-// session outside orgID or without its resource is apperr.ErrNotFound.
+// as querylog, or of an SFTP session, so the recording has its format before
+// the first chunk; a repeat is a no-op. Other recordings are asciicast, opened
+// by IngestChunk. A session outside orgID or without its resource is
+// apperr.ErrNotFound.
 func (r *Recordings) Begin(ctx context.Context, orgID, sessionID uuid.UUID) error {
 	return dbx.InOrg(ctx, r.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		st := newStore(tx)
@@ -48,13 +49,28 @@ func (r *Recordings) Begin(ctx context.Context, orgID, sessionID uuid.UUID) erro
 		if err != nil {
 			return err
 		}
-		t, ok := connector.Lookup(s.Type)
-		if !ok || t.RecordFormat != connector.RecordQuerylog || !t.Records(connector.Kind(s.Kind)) {
+		if !logsQueries(s) {
 			return nil
 		}
 		return st.CreateRecording(ctx, dbq.CreateRecordingParams{SessionID: sessionID, OrgID: orgID, Store: r.kind,
 			Format: connector.RecordQuerylog})
 	})
+}
+
+// logsQueries reports whether session s is recorded as querylog: its type
+// records its kind, as querylog or, for an SFTP session (an exec of
+// connector.SFTPCommand on a type with an sftp action), as the gateway logs
+// its operations (Ruling G16).
+func logsQueries(s dbq.SessionResourceTypeRow) bool {
+	t, ok := connector.Lookup(s.Type)
+	if !ok || !t.Records(connector.Kind(s.Kind)) {
+		return false
+	}
+	if t.RecordFormat == connector.RecordQuerylog {
+		return true
+	}
+	_, sftp := t.SFTPAction()
+	return sftp && s.Kind == string(connector.KindExec) && s.Command != nil && *s.Command == connector.SFTPCommand
 }
 
 // IngestChunk stores chunk seq of a session served by instanceID. A seq that

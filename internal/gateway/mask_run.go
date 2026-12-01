@@ -1,6 +1,9 @@
 package gateway
 
-import "github.com/werbot/werbot/internal/gateway/mask"
+import (
+	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/gateway/mask"
+)
 
 // maskEnabled reports whether exec output is masked under the org setting
 // mask_output for a session of an agent or a human: "all" masks everyone,
@@ -17,12 +20,13 @@ func maskEnabled(mode string, agent bool) bool {
 }
 
 // maskExec masks the session credential and credential-shaped text in the
-// output of an exec when the org masks it; a terminal is never masked. The
+// output of an exec when the org masks it; a terminal is never masked, nor an
+// SFTP session, whose output is the protocol and never text. The
 // returned func writes the held tails and must run before the exit status is
 // sent. The recording keeps the original: connectors record apart from
 // Exec.Stdout and Exec.Stderr.
 func maskExec(s *Session, pol *Policy) (flush func()) {
-	if s.Exec == nil || !maskEnabled(pol.MaskOutput(), s.User.Agent != nil) {
+	if s.Exec == nil || s.Command == connector.SFTPCommand || !maskEnabled(pol.MaskOutput(), s.User.Agent != nil) {
 		return func() {}
 	}
 	secrets := [][]byte{s.Secret.Value}

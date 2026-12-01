@@ -28,4 +28,7 @@ type OpenRequest struct {
 	// Accept accepts the KindStream channel before StartSession, for a connector
 	// with PreSession; nil: the front accepts it after Open.
 	Accept func() (io.ReadWriteCloser, error)
+	// Action is the action the session runs: "" the one of its kind; the
+	// type's SFTPAction only for an exec of connector.SFTPCommand (sftpCheck).
+	Action string
 }

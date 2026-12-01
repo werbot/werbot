@@ -42,11 +42,15 @@ func (e *CommandDeniedError) Error() string {
 
 func (e *CommandDeniedError) Unwrap() error { return e.Err }
 
-// withExecAction sets the exec action of typ on req when r runs a command: an
-// exec, or a terminal with a command. A type without one runs no commands, and
-// req stays a connect request.
+// withExecAction sets the action of r on req, which sftpCheck admitted, or
+// else the exec action of typ when r runs a command: an exec, or a terminal
+// with a command. A type without one runs no commands, and req stays a
+// connect request.
 func withExecAction(req AccessRequest, r OpenRequest, typ connector.Type) AccessRequest {
-	if r.Kind == KindExec || (r.Kind == KindTerminal && r.Command != "") {
+	switch {
+	case r.Action != "":
+		req.Action = r.Action
+	case r.Kind == KindExec || (r.Kind == KindTerminal && r.Command != ""):
 		req.Action, _ = typ.ExecAction()
 	}
 	return req
@@ -78,14 +82,19 @@ func ShellQuote(s string) string {
 
 // withCommand returns req with the command of in analysed on p: its classes
 // and paths, and the path rules they hit or leave. The command is classified
-// with the snapshot class rules and the host of the resource.
+// with the snapshot class rules and the host of the resource. An sftp action
+// only names its command: connector.SFTPCommand is no shell command, and each
+// SFTP operation is decided on its own (Ruling G2).
 func (p *Policy) withCommand(req AccessRequest, in commandInput) AccessRequest {
+	req.Command = in.Text
+	if req.Action == req.Resource.Type+".sftp" {
+		return req
+	}
 	ep, _, _ := req.Resource.Endpoint() // an invalid config leaves no host: every remote host is egress
 	a := p.Analyze(in.Text, ep.Host, in.Cwd)
 	if in.Home != "" {
 		a = a.WithHome(in.Home)
 	}
-	req.Command = in.Text
 	req.Classes, req.Paths = a.Strings()
 	req.PathHits, req.PathOutside = p.pathSet(in.Home).Eval(a.Paths, a.Unresolved)
 	return req
@@ -137,7 +146,7 @@ func (p *Pipeline) recheckApproved(req AccessRequest, in commandInput) (*Policy,
 // connectOf is the connect request of a session's request.
 func connectOf(req AccessRequest) AccessRequest {
 	req.Action, req.Command, req.Classes, req.ApprovalGranted, req.Console = "", "", nil, false, false
-	req.Paths, req.PathHits, req.PathOutside = nil, nil, nil
+	req.Paths, req.PathHits, req.PathOutside, req.SFTPOp = nil, nil, nil, ""
 	return req
 }
 

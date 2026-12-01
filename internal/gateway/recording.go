@@ -20,7 +20,8 @@ type RecordingSink interface {
 }
 
 // RecordingFactory builds a sink per session; cols/rows are 0 for exec and
-// stream; format is the resource type's RecordFormat.
+// stream; format is the session's (recordFormat): querylog for an SFTP
+// session, else the resource type's RecordFormat.
 type RecordingFactory func(sessionID uuid.UUID, cols, rows int, format string) RecordingSink
 
 type nopSink struct{}
@@ -49,9 +50,12 @@ func (q *queryCounter) Event(v any) error {
 	return err
 }
 
-// withQueries is r plus the accepted lines of a querylog recording rec; r
-// stays as it is when rec counted none.
+// withQueries is r plus the accepted lines of a querylog recording rec, also
+// under an exec's outcomeSink; r stays as it is when rec counted none.
 func withQueries(r *recorder.SessionResult, rec RecordingSink) *recorder.SessionResult {
+	if o, ok := rec.(outcomeSink); ok {
+		rec = o.RecordingSink
+	}
 	q, ok := rec.(*queryCounter)
 	if !ok {
 		return r
