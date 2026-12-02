@@ -33,6 +33,7 @@ var fakeQueries = map[string]sqlclass.Result{
 	"SELECT 1":                    {Classes: []shellclass.Class{shellclass.Read}, Statements: 1},
 	"SELECT * FROM billing.cards": {Classes: []shellclass.Class{shellclass.Read}, Tables: []string{"billing.cards"}, Statements: 1},
 	"DROP TABLE t":                {Classes: []shellclass.Class{shellclass.Destructive}, WriteTables: []string{"public.t"}, Statements: 1},
+	"UPDATE t SET a = 1":          {Transient: true}, // the parser is warming up or busy
 }
 
 var dbResID = uuid.MustParse("019a0000-0000-7000-8000-0000000000f1")

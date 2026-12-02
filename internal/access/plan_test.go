@@ -65,6 +65,16 @@ func TestPlanMailCapped(t *testing.T) {
 	assert.NotContains(t, got, "�")
 }
 
+// TestProposePlanStepUnavailable: a step the evaluator cannot decide yet
+// fails the plan retryably: no approval, no mail, never not_required.
+func TestProposePlanStepUnavailable(t *testing.T) {
+	e := newPlanEnv(t)
+	_, err := e.svc.ProposePlan(bg, e.p, access.PlanInput{Reason: "deploy", Steps: planSteps("web", "systemctl restart nginx", "web", "transient")})
+	require.ErrorIs(t, err, apperr.ErrUnavailable)
+	assert.Zero(t, approvals(t, e.pool))
+	assert.Empty(t, e.q.Sent())
+}
+
 // TestProposePlanNothingToApprove: with no step that needs an approval no
 // approval is stored; the steps come back with their decisions.
 func TestProposePlanNothingToApprove(t *testing.T) {

@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 type planAgents struct {
 	*fakeAPI
 	res *werbotv1.ProposePlanResponse
+	err error
 
 	mu  sync.Mutex
 	got []*werbotv1.ProposePlanRequest
@@ -29,6 +31,9 @@ func (p *planAgents) ProposePlan(_ context.Context, req *connect.Request[werbotv
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.got = append(p.got, req.Msg)
+	if p.err != nil {
+		return nil, p.err
+	}
 	return connect.NewResponse(p.res), nil
 }
 
@@ -96,4 +101,15 @@ func TestProposePlanToolNeedsRun(t *testing.T) {
 	assert.Equal(t, errNoRun.Error(), errText(t, callTool(t, cs, "propose_plan", map[string]any{"reason": "x",
 		"steps": []map[string]any{{"resource": "srv", "command": "ls"}}})))
 	assert.Empty(t, p.requests())
+}
+
+// A plan the server cannot decide yet (its query classifier warming up) is
+// a retryable tool error, never a not_required answer.
+func TestProposePlanToolUnavailable(t *testing.T) {
+	p := &planAgents{fakeAPI: srvAPI(t), err: connect.NewError(connect.CodeUnavailable,
+		errors.New("query classifier is warming up or busy, try again later: unavailable"))}
+	cs := connectServer(t, planBackend(p), ServerOptions{BeforeCall: withRun(uuid.New())})
+	res := callTool(t, cs, "propose_plan", map[string]any{"reason": "x", "steps": []map[string]any{{"resource": "db", "query": "UPDATE t SET a = 1"}}})
+	assert.Equal(t, "unavailable: query classifier is warming up or busy, try again later: unavailable", errText(t, res))
+	assert.Nil(t, res.StructuredContent, "no plan answer")
 }

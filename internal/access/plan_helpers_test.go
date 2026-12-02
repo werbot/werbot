@@ -31,6 +31,8 @@ func (f *fakePlans) EvaluateStep(_ context.Context, _ principal.Principal, resou
 		return access.StepEval{Text: canonical(text), Classes: []string{"write"}, Decision: access.DecisionApproval}, nil
 	}
 	switch text {
+	case "transient":
+		return access.StepEval{}, fmt.Errorf("query classifier is warming up or busy, try again later: %w", apperr.ErrUnavailable)
 	case "ls":
 		return access.StepEval{Text: text, Classes: []string{"read"}, Decision: access.DecisionAllow}, nil
 	case "rm -rf /":

@@ -60,7 +60,22 @@ func (e planEvaluator) EvaluateStep(ctx context.Context, p principal.Principal, 
 	if err != nil {
 		return access.StepEval{}, err
 	}
-	return access.StepEval{Text: approval, Classes: res.Classes, Decision: stepDecision(res.Decision)}, nil
+	return stepEval(approval, res)
+}
+
+// errClassifierNotReady fails a plan whose query step the server's SQL
+// parser could not classify yet: it warms up on the first query after a
+// start, and a busy parser answers the same. The agent proposes it again.
+var errClassifierNotReady = fmt.Errorf("query classifier is warming up or busy, try again later: %w", apperr.ErrUnavailable)
+
+// stepEval is the step of approval text decided by res. A transient
+// classification decides nothing: as a deny it would answer not_required
+// for a write that needs an approval.
+func stepEval(text string, res policy.CommandResult) (access.StepEval, error) {
+	if res.Transient {
+		return access.StepEval{}, errClassifierNotReady
+	}
+	return access.StepEval{Text: text, Classes: res.Classes, Decision: stepDecision(res.Decision)}, nil
 }
 
 // stepDecision is d as a plan step decision: a decision that obliges an

@@ -68,6 +68,24 @@ func TestTestCommandSQL(t *testing.T) {
 	assert.ErrorContains(t, err, "resource type has no exec or query action")
 }
 
+// A query the parser could not classify yet (warming up, busy) is a
+// transient result: its [opaque] and decision say nothing about the text.
+func TestTestCommandSQLTransient(t *testing.T) {
+	e, a1 := agentSetup(t)
+	r := e.dbResource(t, e.org, true)
+	e.bind(e.org, e.owner, r)
+	got, err := e.svc.TestCommandAgent(e.ctx, e.org, a1, r, "UPDATE t SET a = 1", "", ip10, time.Time{})
+	require.NoError(t, err)
+	assert.True(t, got.Transient)
+	assert.Equal(t, []string{"opaque"}, got.Classes)
+	got, err = e.svc.TestCommandAgent(e.ctx, e.org, a1, r, "SELECT 1", "", ip10, time.Time{})
+	require.NoError(t, err)
+	assert.False(t, got.Transient)
+	got, err = e.svc.TestCommandAgent(e.ctx, e.org, a1, r, "VACUUM t", "", ip10, time.Time{})
+	require.NoError(t, err)
+	assert.False(t, got.Transient, "a text the parser does not classify is a deterministic [opaque]")
+}
+
 func TestTestCommandSQLDatabaseName(t *testing.T) {
 	e := setup(t)
 	r := e.dbResource(t, e.org, false)

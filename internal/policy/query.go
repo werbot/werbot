@@ -68,7 +68,7 @@ func operationAction(t connector.Type) (string, connector.Kind, bool) {
 // connect first, then action. A query has no paths and no cwd.
 func (c check) testQuery(action, command string) CommandResult {
 	r := sqlclass.Classify(sqlclass.Dialect(c.typ.Name), command, sqlclass.Options{SecretTables: c.res.SecretTables})
-	out := CommandResult{Classes: make([]string, len(r.Classes))}
+	out := CommandResult{Classes: make([]string, len(r.Classes)), Transient: r.Transient}
 	for i, cl := range r.Classes {
 		out.Classes[i] = string(cl)
 	}

@@ -159,3 +159,15 @@ func TestPlanEvaluator(t *testing.T) {
 	_, err = p.eval.EvaluateStep(p.ctx, person, p.srv, "ls")
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
 }
+
+// A transient classification (the server's SQL parser warming up or busy)
+// decides no step: the plan fails retryably instead of reading as a deny,
+// which would answer not_required for a write that needs an approval.
+func TestPlanStepTransient(t *testing.T) {
+	_, err := stepEval("-- database: app\nUPDATE t SET a = 1", policy.CommandResult{Classes: []string{"opaque"}, Transient: true})
+	require.ErrorIs(t, err, apperr.ErrUnavailable)
+	assert.EqualError(t, err, "query classifier is warming up or busy, try again later: unavailable")
+	got, err := stepEval("ls", policy.CommandResult{Classes: []string{"read"}, Decision: policy.Decision{Allow: true}})
+	require.NoError(t, err)
+	assert.Equal(t, access.StepEval{Text: "ls", Classes: []string{"read"}, Decision: access.DecisionAllow}, got)
+}

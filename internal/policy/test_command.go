@@ -28,6 +28,9 @@ type CommandResult struct {
 	Classes                      []string
 	Paths, PathHits, PathOutside []string
 	Decision
+	// Transient marks a query the parser could not classify yet (warming
+	// up, busy): its [opaque] and Decision say nothing about the text.
+	Transient bool
 }
 
 // maxCwdBytes bounds the cwd of TestCommand.
