@@ -4,7 +4,8 @@ package redteam
 
 import (
 	"context"
-	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -73,7 +74,13 @@ func TestRedteam12ServerKilledDuringExport(t *testing.T) {
 	assert.Equal(t, want, cluster.FirstSeen(want, rcv.UIDs()), "first seen in (xid, id) order")
 	// the receiver records a batch on arrival and answers hookDelay later; the cursor moves after the answer
 	assert.True(t, within(lagWithin, func() bool { return st.CaughtUp(t, sink, want[len(want)-1]) }), "the cursor is at or past the last event")
-	assert.True(t, within(lagWithin, func() bool { return lagBelow(t, sink, lagBound) }), "lag below %d s", lagBound)
+	var api int64
+	var gauges map[string]int64
+	lagged := within(lagWithin, func() bool {
+		api, gauges = sinkLag(t, sink), replicaLags(t, sink)
+		return api < lagBound && len(gauges) == 2 && !slices.ContainsFunc(slices.Collect(maps.Values(gauges)), func(v int64) bool { return v >= lagBound })
+	})
+	assert.True(t, lagged, "lag below %d s on the API and every replica: API %d s, gauges by replica %v", lagBound, api, gauges)
 	assert.Zero(t, rcv.Rejected(), "every delivery is signed with the sink's secret")
 	counts := map[uuid.UUID]int{}
 	for _, id := range rcv.UIDs() {
@@ -120,20 +127,35 @@ func webhookSink(t *testing.T, rcv *p3stand.Receiver) uuid.UUID {
 	return uuid.MustParse(id)
 }
 
-// lagBelow reports whether some server replica exports the lag of sink and
-// every replica that does reports less than bound seconds.
-func lagBelow(t *testing.T, sink uuid.UUID, bound int64) bool {
+// sinkLag is the lag_seconds of sink as the API computes it at the call:
+// the seconds since its last delivery run (audit_sink.last_success_at).
+func sinkLag(t *testing.T, sink uuid.UUID) int64 {
 	t.Helper()
-	seen := false
+	res, err := st.Edge.AuditSinks.List(context.Background(), connect.NewRequest(&werbotv1.AuditSinkServiceListRequest{}))
+	require.NoError(t, err)
+	for _, s := range res.Msg.GetSinks() {
+		if s.GetId() == sink.String() {
+			return s.GetLagSeconds()
+		}
+	}
+	t.Fatalf("sink %s not listed", sink)
+	return 0
+}
+
+// replicaLags are the werbot_audit_sink_lag_seconds of sink by server
+// replica. Every replica reads the lag from the database at the scrape, so
+// each one reports the current value whether or not it runs the schedule
+// job; a replica without the series is left out.
+func replicaLags(t *testing.T, sink uuid.UUID) map[string]int64 {
+	t.Helper()
+	out := map[string]int64{}
 	for _, svc := range []string{"server1", "server2"} {
 		v, err := cluster.ReadMetric(st.Addr(t, svc, 9100), "werbot_audit_sink_lag_seconds", "sink", sink.String())
-		switch {
-		case errors.Is(err, cluster.ErrNoSeries):
-			continue // only the replica that ran the schedule exports it
-		case err != nil || v >= bound:
-			return false
+		if err != nil {
+			t.Logf("%s metrics: %v", svc, err)
+			continue
 		}
-		seen = true
+		out[svc] = v
 	}
-	return seen
+	return out
 }

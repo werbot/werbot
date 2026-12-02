@@ -173,7 +173,7 @@ Werbot writes APP-NAME `werbot`, facility 13 (log audit) and severity informatio
 
 - A failing sink keeps its events queued; nothing is lost unless [retention](#retention) drops a month the sink has not delivered, which writes `export.gap`. The sink shows its last error and the time it started failing.
 - After one hour of failure each owner and admin gets one email `Audit export is failing: <sink>`, and the dashboard and the audit export page show a banner. A success ends the episode. "Failing" also means "has not caught up": the episode ends only when the sink delivers a batch of its last stream (queries when it has the `queries` or `tool_calls` category), so a catch-up that takes more than an hour after a short failure keeps the old episode and its alert.
-- Metric `werbot_audit_sink_lag_seconds{sink}` ([scaling.md](scaling.md#metrics)): seconds since the sink's last successful run, else since it was created. The schedule job sets it for the enabled sinks every 5 seconds on the replica that runs it: aggregate with `max by (sink)`. A deleted or disabled sink keeps its last value on a replica until that replica restarts.
+- Metric `werbot_audit_sink_lag_seconds{sink}` ([scaling.md](scaling.md#metrics)): seconds since the sink's last successful run, else since it was created. Every replica reads it from the database at each scrape, so all replicas report the same current value for the enabled sinks; a deleted or disabled sink has no series. When that read fails (5-second limit) the scrape has no series of this metric.
 
 ## Upgrading from the beta
 

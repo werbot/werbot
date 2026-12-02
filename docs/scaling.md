@@ -142,7 +142,7 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |
 | `werbot_user_certs_issued_total` | server | SSH user certificates issued to `werbot` CLI sessions. |
-| `werbot_audit_sink_lag_seconds{sink}` | server | Seconds since the audit export sink last delivered, else since it was created (gauge; set by the replica that runs the schedule, aggregate with `max by (sink)`; a deleted or disabled sink keeps its last value until restart). |
+| `werbot_audit_sink_lag_seconds{sink}` | server | Seconds since the audit export sink last delivered, else since it was created (gauge; every replica reads it from the database at each scrape, enabled sinks only). |
 | `werbot_mcp_tool_overhead_seconds` | server | Time of a remote MCP tool call outside the tool itself (histogram). |
 | `werbot_gateway_query_overhead_seconds{type}` | gateway | Time the gateway adds to one checked operation: a database query, an `mcp` tool call, an SFTP operation (histogram; `type` is the resource type). |
 | `werbot_gateway_sessions_active` | gateway | Sessions holding a `WERBOT_GATEWAY_MAX_SESSIONS` slot (gauge). |

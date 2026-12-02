@@ -38,7 +38,7 @@ func (ExportArgs) InsertOpts() river.InsertOpts {
 }
 
 // ScheduleArgs is the audit.export.schedule job: it enqueues every enabled
-// sink, alerts on failing ones and sets the lag metric.
+// sink and alerts on failing ones.
 type ScheduleArgs struct{}
 
 // Kind implements river.JobArgs.
@@ -90,9 +90,9 @@ func (w *scheduleWorker) Work(ctx context.Context, _ *river.Job[ScheduleArgs]) e
 	return schedule(ctx, w.deps, river.ClientFromContext[pgx.Tx](ctx))
 }
 
-// schedule enqueues an export job for every enabled sink, sets its lag
-// gauge and alerts on sinks failing for over an hour, in one system
-// transaction over every organization.
+// schedule enqueues an export job for every enabled sink and alerts on
+// sinks failing for over an hour, in one system transaction over every
+// organization.
 func schedule(ctx context.Context, d Deps, client *river.Client[pgx.Tx]) error {
 	return dbx.System(ctx, d.Pool, dbx.ReasonFanout, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
@@ -103,8 +103,6 @@ func schedule(ctx context.Context, d Deps, client *river.Client[pgx.Tx]) error {
 		params := make([]river.InsertManyParams, len(sinks))
 		for i, s := range sinks {
 			params[i] = river.InsertManyParams{Args: ExportArgs{Org: s.OrgID, SinkID: s.ID}}
-			d.Metrics.Gauge("werbot_audit_sink_lag_seconds", "Seconds since the audit sink last completed a delivery run.",
-				"sink", s.ID.String()).Set(s.LagSeconds)
 		}
 		if len(params) > 0 {
 			if _, err := client.InsertManyTx(ctx, tx, params); err != nil {
@@ -116,9 +114,10 @@ func schedule(ctx context.Context, d Deps, client *river.Client[pgx.Tx]) error {
 }
 
 // RegisterJobs adds the audit.export and audit.export.schedule workers and
-// returns the schedule's periodic job (every 5 s, also at start) for
-// jobs.NewClient.
+// the sink lag metric, and returns the schedule's periodic job (every 5 s,
+// also at start) for jobs.NewClient.
 func RegisterJobs(workers *river.Workers, deps Deps) []*river.PeriodicJob {
+	registerLagMetric(deps)
 	river.AddWorker(workers, &exportWorker{deps: deps})
 	river.AddWorker(workers, &scheduleWorker{deps: deps})
 	return []*river.PeriodicJob{
