@@ -182,13 +182,7 @@ func (t tunnelSnapshots) Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.S
 	if err != nil {
 		return nil, err
 	}
-	for _, m := range members { // sorted by user id, teams sorted
-		pm := &gatewayv1.Member{UserId: m.UserID.String(), TeamIds: make([]string, len(m.TeamIDs))}
-		for i, id := range m.TeamIDs {
-			pm.TeamIds[i] = id.String()
-		}
-		out.Members = append(out.Members, pm)
-	}
+	out.Members = snapshotMembers(members)
 	bl, err := t.s.Policy.Blocklist(ctx)
 	if err != nil {
 		return nil, err
@@ -201,6 +195,20 @@ func (t tunnelSnapshots) Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.S
 		return nil, err
 	}
 	return out, nil
+}
+
+// snapshotMembers are ms for the snapshot, in their order: by user id, with
+// sorted teams.
+func snapshotMembers(ms []identity.OrgMember) []*gatewayv1.Member {
+	var out []*gatewayv1.Member
+	for _, m := range ms {
+		pm := &gatewayv1.Member{UserId: m.UserID.String(), TeamIds: make([]string, len(m.TeamIDs))}
+		for i, id := range m.TeamIDs {
+			pm.TeamIds[i] = id.String()
+		}
+		out = append(out, pm)
+	}
+	return out
 }
 
 // classRules are rs by pattern in byte order, not the database collation, so
