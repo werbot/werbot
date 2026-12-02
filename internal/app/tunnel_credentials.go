@@ -83,7 +83,7 @@ func (c tunnelCredentials) primary(ctx context.Context, orgID, resourceID uuid.U
 	case sec.Kind == connector.CredentialOAuthClientSecret:
 		return tunnel.Secret{}, errNotServed
 	}
-	return tunnel.Secret{Kind: string(sec.Kind), Value: sec.Value}, nil
+	return tunnelSecret(sec), nil
 }
 
 // agentReadonly is the agent_readonly credential while its check is ok. It
@@ -105,7 +105,7 @@ func (c tunnelCredentials) agentReadonly(ctx context.Context, orgID, resourceID 
 	if r.AgentReadonlyStatus != "ok" {
 		return tunnel.Secret{}, errAgentNotVerified
 	}
-	return tunnel.Secret{Kind: string(sec.Kind), Value: sec.Value}, nil
+	return tunnelSecret(sec), nil
 }
 
 // WriteCredential is the primary credential for one write of an open agent
@@ -157,6 +157,12 @@ func coversWrite(a access.Approval, instance, run, resource uuid.UUID, opSHA256 
 		is(a.InstanceID, instance) && is(a.AgentRunID, run) && is(a.ResourceID, resource) && bytes.Equal(a.CommandSHA256, opSHA256)
 }
 
+// tunnelSecret is sec as a gateway gets it: a value, or a vault:// reference
+// the gateway resolves.
+func tunnelSecret(sec credential.Secret) tunnel.Secret {
+	return tunnel.Secret{Kind: string(sec.Kind), Value: sec.Value, Ref: sec.Ref}
+}
+
 // is reports whether p is set to id.
 func is(p *uuid.UUID, id uuid.UUID) bool { return p != nil && *p == id }
 
@@ -188,5 +194,5 @@ func (c tunnelCredentials) ProbeCredential(ctx context.Context, gw tunnel.Gatewa
 	if err != nil {
 		return tunnel.Secret{}, 0, err
 	}
-	return tunnel.Secret{Kind: string(sec.Kind), Value: sec.Value}, max(sec.Version, r.UpdatedAt.UnixMicro()), nil
+	return tunnelSecret(sec), max(sec.Version, r.UpdatedAt.UnixMicro()), nil
 }

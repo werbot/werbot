@@ -42,9 +42,18 @@ type Start struct {
 type Result struct {
 	Command        string
 	Classes, Paths []string
-	ExitCode       *int32 // nil is NULL
-	OutputSHA256   []byte // 32 bytes; nil is NULL
-	Queries        int64  // never lowers the stored count
+	ExitCode       *int32        // nil is NULL
+	OutputSHA256   []byte        // 32 bytes; nil is NULL
+	Queries        int64         // never lowers the stored count
+	SecretFetches  []SecretFetch // audited as secret.fetch, in the first close only
+}
+
+// SecretFetch is one credential reference a session resolved; Error is ""
+// for a fetched value, else the refusal text. It never holds the value.
+type SecretFetch struct {
+	Store, Mount, Path string
+	Version            int32
+	Error              string
 }
 
 // Counters are a session's traffic totals since it began.

@@ -6,6 +6,7 @@ import "gateway/v1/tunnel_agent.proto";
 import "gateway/v1/tunnel_ca.proto";
 import "gateway/v1/tunnel_mcp.proto";
 import "gateway/v1/tunnel_mfa.proto";
+import "gateway/v1/tunnel_secrets.proto";
 import "gateway/v1/tunnel_stream.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
@@ -46,6 +47,8 @@ service TunnelService {
   // SignTargetCert signs a short-lived user certificate for the session key
   // of an open ssh_ca session of the caller.
   rpc SignTargetCert(SignTargetCertRequest) returns (SignTargetCertResponse);
+  rpc GetSecretStoreAuth(GetSecretStoreAuthRequest) returns (GetSecretStoreAuthResponse);
+  rpc IssueWorkloadJWT(IssueWorkloadJWTRequest) returns (IssueWorkloadJWTResponse);
 }
 
 message ConnectRequest {
@@ -178,6 +181,7 @@ message Snapshot {
   repeated PathRule path_rules = 17;
   // the organization's user CA keys (authorized_keys); empty: no certificate is accepted
   repeated string user_ca_keys = 18;
+  repeated SecretStore secret_stores = 13;
 }
 
 // ClassRule gives the commands matching pattern the classes.
@@ -288,6 +292,7 @@ message StartSessionResponse {
 message Credential {
   string kind = 1;
   bytes value = 2;
+  string ref = 3;
 }
 
 message GetWriteCredentialRequest {
@@ -348,6 +353,7 @@ message EndSessionRequest {
   repeated string paths = 10 [(buf.validate.field).repeated = {max_items: 256, items: {string: {max_bytes: 1024}}}];
   // querylog recording: the lines the gateway accepted
   int64 queries = 7 [(buf.validate.field).int64.gte = 0];
+  repeated SecretFetch secret_fetches = 6 [(buf.validate.field).repeated.max_items = 64];
 }
 
 message EndSessionResponse {}

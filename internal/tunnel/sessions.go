@@ -31,6 +31,7 @@ type SessionResult struct {
 	ExitCode       *int32
 	OutputSHA256   []byte
 	Queries        int64
+	SecretFetches  []SecretFetch // the credential references the session resolved
 }
 
 // Counters are a session's traffic totals since it began; up is client to target.

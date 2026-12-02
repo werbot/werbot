@@ -52,5 +52,5 @@ func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[g
 }
 
 func credentialOf(s Secret) *gatewayv1.Credential {
-	return &gatewayv1.Credential{Kind: s.Kind, Value: s.Value}
+	return &gatewayv1.Credential{Kind: s.Kind, Value: s.Value, Ref: s.Ref}
 }

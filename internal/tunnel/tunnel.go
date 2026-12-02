@@ -53,6 +53,7 @@ type User struct {
 type Secret struct {
 	Kind  string
 	Value []byte
+	Ref   string // a vault:// reference the gateway resolves; Value is then empty
 }
 
 // ResourceHealth is one probe result of a resource.
@@ -152,25 +153,26 @@ type RecordingIngest interface {
 
 // Deps are the domain adapters the handler calls.
 type Deps struct {
-	Gateways    Gateways
-	Users       Users
-	Resources   Resources
-	Credentials Credentials
-	Snapshots   Snapshots
-	Sessions    Sessions
-	Recordings  RecordingIngest
-	Health      Health
-	Pools       Pools
-	Approvals   Approvals           // nil: no approval decisions are sent
-	Agents      Agents              // nil: RecordDenial is unimplemented
-	Relay       Bridger             // nil: Stream is unimplemented
-	MFA         MFA                 // nil: the MFA challenge RPCs are unimplemented, no MFA age is sent
-	MCPTools    MCPTools            // nil: ReportMCPTools is unimplemented
-	Refresh     CredentialRefresher // nil: RefreshCredential is unimplemented
-	TargetCerts TargetCerts         // nil: SignTargetCert is unimplemented
-	Country     func(netip.Addr) string
-	Metrics     *metrics.Registry // nil: a private registry
-	Logger      *slog.Logger      // nil: slog.Default()
+	Gateways     Gateways
+	Users        Users
+	Resources    Resources
+	Credentials  Credentials
+	Snapshots    Snapshots
+	Sessions     Sessions
+	Recordings   RecordingIngest
+	Health       Health
+	Pools        Pools
+	Approvals    Approvals           // nil: no approval decisions are sent
+	Agents       Agents              // nil: RecordDenial is unimplemented
+	Relay        Bridger             // nil: Stream is unimplemented
+	MFA          MFA                 // nil: the MFA challenge RPCs are unimplemented, no MFA age is sent
+	MCPTools     MCPTools            // nil: ReportMCPTools is unimplemented
+	Refresh      CredentialRefresher // nil: RefreshCredential is unimplemented
+	TargetCerts  TargetCerts         // nil: SignTargetCert is unimplemented
+	SecretStores SecretStores        // nil: GetSecretStoreAuth and IssueWorkloadJWT are unimplemented
+	Country      func(netip.Addr) string
+	Metrics      *metrics.Registry // nil: a private registry
+	Logger       *slog.Logger      // nil: slog.Default()
 }
 
 // Handler implements gatewayv1connect.TunnelServiceHandler.

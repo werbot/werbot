@@ -209,13 +209,14 @@ func (h *Handler) EndSession(ctx context.Context, req *connect.Request[gatewayv1
 	return connect.NewResponse(&gatewayv1.EndSessionResponse{}), nil
 }
 
-// resultOf is the result of m; nil without a command, an exit code, an output hash and queries.
+// resultOf is the result of m; nil without a command, an exit code, an
+// output hash, queries and secret fetches.
 func resultOf(m *gatewayv1.EndSessionRequest) *SessionResult {
-	if m.GetCommand() == "" && m.ExitCode == nil && len(m.GetOutputSha256()) == 0 && m.GetQueries() == 0 {
+	if m.GetCommand() == "" && m.ExitCode == nil && len(m.GetOutputSha256()) == 0 && m.GetQueries() == 0 && len(m.GetSecretFetches()) == 0 {
 		return nil
 	}
 	return &SessionResult{Command: m.GetCommand(), Classes: m.GetClasses(), Paths: m.GetPaths(),
-		ExitCode: m.ExitCode, OutputSHA256: m.GetOutputSha256(), Queries: m.GetQueries()}
+		ExitCode: m.ExitCode, OutputSHA256: m.GetOutputSha256(), Queries: m.GetQueries(), SecretFetches: secretFetchesOf(m.GetSecretFetches())}
 }
 
 // PinHostKey records the target host key seen on first connect.

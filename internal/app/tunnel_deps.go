@@ -27,25 +27,26 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 	creds := tunnelCredentials{c: s.Credential, inv: s.Inventory, sessions: s.Sessions, acc: s.Access, ids: s.Identity, agents: s.Agents,
 		pol: s.Policy, mcp: s.MCP}
 	return tunnel.Deps{
-		Gateways:    tunnelGateways{s.Gateways},
-		Users:       tunnelUsers{s.Identity, s.Agents, s.Sessions},
-		Resources:   tunnelResources{s.Inventory},
-		Credentials: creds,
-		Snapshots:   tunnelSnapshots{s: s, logger: logger},
-		Sessions:    tunnelSessions{s.Sessions, s.Agents},
-		Recordings:  s.Recordings,
-		Health:      tunnelResources{s.Inventory},
-		Pools:       tunnelGateways{s.Gateways},
-		Approvals:   tunnelApprovals{s.Access},
-		Agents:      tunnelAgents{s.Agents},
-		Relay:       bridger{s.Relay},
-		MFA:         tunnelMFA{s.Identity},
-		MCPTools:    tunnelMCPTools{s.Inventory},
-		Refresh:     creds,
-		TargetCerts: s.Identity,
-		Country:     s.Policy.Country,
-		Metrics:     reg,
-		Logger:      logger,
+		Gateways:     tunnelGateways{s.Gateways},
+		Users:        tunnelUsers{s.Identity, s.Agents, s.Sessions},
+		Resources:    tunnelResources{s.Inventory},
+		Credentials:  creds,
+		Snapshots:    tunnelSnapshots{s: s, logger: logger},
+		Sessions:     tunnelSessions{s.Sessions, s.Agents},
+		Recordings:   s.Recordings,
+		Health:       tunnelResources{s.Inventory},
+		Pools:        tunnelGateways{s.Gateways},
+		Approvals:    tunnelApprovals{s.Access},
+		Agents:       tunnelAgents{s.Agents},
+		Relay:        bridger{s.Relay},
+		MFA:          tunnelMFA{s.Identity},
+		MCPTools:     tunnelMCPTools{s.Inventory},
+		Refresh:      creds,
+		TargetCerts:  s.Identity,
+		SecretStores: tunnelSecretStores{s.Credential, s.MCP},
+		Country:      s.Policy.Country,
+		Metrics:      reg,
+		Logger:       logger,
 	}
 }
 
@@ -123,7 +124,20 @@ func (s tunnelSessions) Start(ctx context.Context, st tunnel.SessionStart) (uuid
 }
 
 func (s tunnelSessions) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *tunnel.Counters, r *tunnel.SessionResult) error {
-	return s.Service.End(ctx, orgID, instanceID, id, reason, (*session.Counters)(c), (*session.Result)(r))
+	return s.Service.End(ctx, orgID, instanceID, id, reason, (*session.Counters)(c), sessionResult(r))
+}
+
+// sessionResult is r as session's; nil stays nil.
+func sessionResult(r *tunnel.SessionResult) *session.Result {
+	if r == nil {
+		return nil
+	}
+	out := &session.Result{Command: r.Command, Classes: r.Classes, Paths: r.Paths, ExitCode: r.ExitCode,
+		OutputSHA256: r.OutputSHA256, Queries: r.Queries}
+	for _, f := range r.SecretFetches {
+		out.SecretFetches = append(out.SecretFetches, session.SecretFetch(f))
+	}
+	return out
 }
 
 func (s tunnelSessions) UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUID, cs []tunnel.Counters) error {
@@ -144,7 +158,8 @@ func (s tunnelSessions) Deny(ctx context.Context, orgID uuid.UUID, ds []tunnel.D
 
 // tunnelSnapshots builds a pool's snapshot: the organization's compiled
 // policy with its expiries and lock mode, its members with their teams, the blocklist and the SSH trust (Org), then the
-// pool's resources by name (Pool), sorted, so equal data gives an equal version.
+// pool's resources and secret stores by name (Pool), sorted, so equal data
+// gives an equal version.
 type tunnelSnapshots struct {
 	s      *services
 	logger *slog.Logger
@@ -254,5 +269,8 @@ func (t tunnelSnapshots) Pool(ctx context.Context, org *gatewayv1.Snapshot, orgI
 		return nil, err
 	}
 	out.McpToolPins = wirePins(pins)
+	if out.SecretStores, err = poolSecretStores(ctx, t.s.Credential, orgID, gatewayID); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
