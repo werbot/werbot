@@ -47,6 +47,8 @@ func TestReceiverChecksSignature(t *testing.T) {
 
 	require.NoError(t, webhookSink(t, srv.URL+"/hook", secret).Deliver(ctx, records(a, b)))
 	assert.Equal(t, []uuid.UUID{a, b}, r.UIDs())
+	assert.Equal(t, []uuid.UUID{b}, r.UIDsFrom(1), "only the uids from the index on")
+	assert.Empty(t, r.UIDsFrom(3), "an index past the end")
 	assert.Zero(t, r.Rejected())
 
 	err := webhookSink(t, srv.URL+"/hook", export.NewWebhookSecret()).Deliver(ctx, records(uuid.New()))

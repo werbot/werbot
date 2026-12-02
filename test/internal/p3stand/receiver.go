@@ -73,10 +73,14 @@ func (r *Receiver) SetSecret(whsec string) {
 }
 
 // UIDs are the metadata.uid of the recorded events in arrival order, with repeats.
-func (r *Receiver) UIDs() []uuid.UUID {
+func (r *Receiver) UIDs() []uuid.UUID { return r.UIDsFrom(0) }
+
+// UIDsFrom are UIDs from index i on, copied without the earlier ones: a
+// poller of many deliveries reads only what arrived since its last look.
+func (r *Receiver) UIDsFrom(i int) []uuid.UUID {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]uuid.UUID(nil), r.uids...)
+	return append([]uuid.UUID(nil), r.uids[min(i, len(r.uids)):]...)
 }
 
 // Rejected is the number of requests refused for their signature.

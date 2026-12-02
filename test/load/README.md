@@ -1,13 +1,13 @@
 # Load tests
 
-Manual, not part of CI. Criteria: design doc 10 §8.3 (L1–L5) and §10.1 (budgets).
+Manual, not part of CI. Criteria: design doc 10 §8.3 (L1–L5) and §10.1 (budgets); L6: design doc 13 §14 and §4.1 (hot-path budgets).
 
 ## Run
 
 Linux host, Docker with Compose v2, Go 1.27.4, `ulimit -n 65536`.
-`make load` runs L1–L5, each on a fresh stand (`test/cluster/docker-compose.yaml`), removed after the test.
+`make load` runs L1–L6, each on a fresh stand (`test/cluster/docker-compose.yaml`), removed after the test.
 One test: `make load LOAD_TESTS=L2`. Smaller run: `LOAD_ARGS='-load.sessions=100 -load.duration=1m'`.
-Flags (defaults are the design-doc profile): `-load.sessions=5000`, `-load.rate=100` (new SSH sessions per second), `-load.duration=10m` (L1/L3), `-load.idle=5m` (L4 hold), `-load.tcp=500`, `-load.udp=100` (L1 mix), `-load.instances=200`, `-load.resources=10000` (L2), `-load.agent-runs=20`, `-load.agent-rate=1000` (ssh_exec calls per minute in total), `-load.agent-duration=10m` (at most 1h), `-load.relays=500`, `-load.relay-hold=2m` (L5).
+Flags (defaults are the design-doc profile): `-load.sessions=5000`, `-load.rate=100` (new SSH sessions per second), `-load.duration=10m` (L1/L3), `-load.idle=5m` (L4 hold), `-load.tcp=500`, `-load.udp=100` (L1 mix), `-load.instances=200`, `-load.resources=10000` (L2), `-load.agent-runs=20`, `-load.agent-rate=1000` (ssh_exec calls per minute in total), `-load.agent-duration=10m` (at most 1h), `-load.relays=500`, `-load.relay-hold=2m` (L5), `-load.l6-samples=5000`, `-load.l6-sessions=50`, `-load.l6-events=600000` (L6).
 The SSH target and the echo targets run in the test process and listen on the Docker bridge address, so allow traffic from the Docker networks to the host. The harness dials nginx on its bridge IP (`10.231.0.10`), not the docker-proxy port.
 Every criterion prints a `RESULT | <load> | <metric> | <criterion> | <result> | PASS/FAIL` line.
 
@@ -111,6 +111,38 @@ The cost grows with the number of bindings, so at 10 000 bindings the 5 ms p99 b
 | agent (two passes), 100-path command | 0.91 ms | 1.4 ms | 4.2 ms | 10.1–11.4 ms |
 
 Owner decision O1: the gate stays at 1 000 bindings. Splitting the policies per resource is phase 3. [docs/scaling.md](../../docs/scaling.md#resources) lists it as a known limit.
+
+## L6: phase-3 budgets
+
+`make load LOAD_TESTS=L6`. One stand with the phase-3 targets (`test/targets/phase3.yaml`, `SetupPhase3`), four subtests; each sets up what it needs, so any one runs alone (`go test -tags load -run 'TestL6/<name>'`).
+The database targets have fixed addresses on the stand's public network (`10.231.0.51`–`.53`): the direct baseline, so Linux only.
+Smaller run: `LOAD_ARGS='-load.l6-samples=1000 -load.l6-sessions=10 -load.l6-events=100000'`.
+
+| Load | Metric | Criterion |
+|---|---|---|
+| L6 | prod-db, prod-mysql: repeated and prepared added p50 / p99 | ≤ 0.1 / 0.5 ms |
+| L6 | prod-redis: repeated `GET` added p50 / p99 | ≤ 0.1 / 0.5 ms |
+| L6 | prod-db, prod-mysql: new text added p99 | ≤ 2 ms |
+| L6 | stream (Werbot / direct) | ≥ 90 % |
+| L6 | connect added p99 (each database) | ≤ 30 ms |
+| L6 | OpenBao kv get p99 (precondition) | ≤ 20 ms, else `VaultConnect` skips |
+| L6 | vault-db connect added p99 (over direct) | ≤ 30 ms |
+| L6 | remote db_query added p99 (warm run, nginx affinity) | ≤ 10 ms |
+| L6 | export rate (one sink) | ≥ 2000 events/s |
+| L6 | background operations failed | 0 |
+| L6 | RSS gw1 / gw2 | ≤ budget + 700 MiB (parser) |
+| L6 | RSS server1 / server2 | ≤ budget |
+
+- `DatabaseOverhead`: alice's session goes through gw1's SSH entry (nginx `:2201`, a `direct-tcpip` channel per session, as `werbot connect`); the direct session goes from the same host to the target's public address as the primary account. Alice gets a query rule on the three databases (`l6-query-rule`, deny `destructive`) and the test waits until gw1 refuses a destructive statement, so no operation takes the fast path and a new text is fully parsed. Cleanup deletes the rule; the other subtests run without it. `-load.l6-sessions` background sessions per database (each its own SSH connection to gw1) run a repeated operation 20 times a second during the whole subtest. Rows: repeated `SELECT 1` / `GET order:1`, prepared `SELECT $1` / `SELECT ?`, a new text `SELECT <n>` never sent before, the stream (100 000 rows of 1 KiB; a 64 MiB Redis value), the connect.
+- Method, as `make bench-hot`: direct and Werbot operations interleaved, 200 warm-up pairs, then `-load.l6-samples` measured pairs (200 for connects); added = Werbot's percentile − direct's (nearest rank); best of three attempts (`hotpath.Attempts`; the first within budget), and every result row names its attempt (`attempt k of 3`). A stream attempt compares the median of 5 interleaved reads after one warm-up. A failed or refused operation fails the test: it is never a fast sample.
+- `VaultConnect`: 200 kv gets of the vault-db secret from the harness (published port), p99 ≤ 20 ms, else the subtest skips (a slow OpenBao is the stand, not Werbot). A skip is not a pass: rerun until the precondition holds and the row passes before the tag. Then connects to vault-db through gw1 (password from OpenBao; the test checks it logs in as `vault_app`) against direct connects to the same target as `vault_app`: the added p99 is over the database's own handshake (13 §4.1).
+- `RemoteDBQueryWarm`: a remote MCP client (MCP token of the stand's CIMD client) calls `db_query` `SELECT 1` on prod-db through nginx, where `/mcp` is hashed by `Authorization` to one replica (`test/cluster/nginx.conf`), against the same query on a direct session. Every call must answer `ok`. A run takes at most 1 000 tool calls, so the test starts a new run every 900 calls and warms its session with 50 unmeasured calls.
+- `ExportThroughput`: `-load.l6-events` audit events (`resource.update`) are inserted by SQL, 1 000 a transaction, behind a disabled OCSF webhook sink; the sink is enabled and the receiver of the test process (TLS, stand CA) answers at once. Every event must arrive; the rate is the events over the time from the first to the last delivery seen (polled every 100 ms, reading only the deliveries since the last poll, plus one poll: a lower bound).
+- RSS as in "How it is measured"; the gateway budget adds the 700 MiB ceiling of the SQL parser (docs/scaling.md, preflight 26: C28). A miss of a budget goes to the owner stage with a profile; the thresholds are not raised.
+
+### L6 stand and results
+
+Pending: the owner's Linux host runs it before the `v1.0.0` tag (owner decision O2); the rows go here.
 
 ## Stand
 
