@@ -87,10 +87,13 @@ type l6DB struct {
 	connect            func(ctx context.Context, dial dialer, user, pass string) error
 	seed               func(ctx context.Context, dial dialer, user, pass string) error // stores the stream value directly; nil: none
 	streamBytes        float64                                                         // payload bytes of the stream operation
-	// relay: the stream row is held to a minimal relay in the same run
-	// (hotpath.Relay), not to direct: docs/scaling.md, owner decision O7
-	// (redis, mongodb); preflight 26: Ruling L6-a.
-	relay bool
+	// tcpHost, when set, holds the stream row to a "tcp" resource of the
+	// pool to this host (the database resource's host) in the same run, not
+	// to direct (tcpRef; owner decisions 2026-12-02, after O7 and preflight
+	// 26: Ruling L6-a). Redis: no relay without Werbot's SSH transport
+	// carries what it does. MySQL: the database is the bound and runs slower
+	// beside the transport's load on the shared stand host, in both rows.
+	tcpHost string
 }
 
 // texts numbers the new texts of this process: each is sent once.
@@ -108,9 +111,9 @@ const (
 )
 
 var l6DBs = []l6DB{
-	{"prod-db", "5432", "10.231.0.51", "alice", openPG, connectPG, nil, 100_000 * 1024, false},
-	{"prod-mysql", "3306", "10.231.0.52", "alice", openMySQL, connectMySQL, nil, 100_000 * 1024, false},
-	{"prod-redis", "6379", "10.231.0.53", "", openRedis, connectRedis, seedRedisStream, redisStream, true}, // no AUTH, as a client of werbot connect
+	{"prod-db", "5432", "10.231.0.51", "alice", openPG, connectPG, nil, 100_000 * 1024, ""},
+	{"prod-mysql", "3306", "10.231.0.52", "alice", openMySQL, connectMySQL, nil, 100_000 * 1024, "mysqltarget"},
+	{"prod-redis", "6379", "10.231.0.53", "", openRedis, connectRedis, seedRedisStream, redisStream, "redistarget"}, // no AUTH, as a client of werbot connect
 }
 
 func dialPG(ctx context.Context, dial dialer, user, pass string) (*pgconn.PgConn, error) {

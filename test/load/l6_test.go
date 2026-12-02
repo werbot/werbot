@@ -17,7 +17,7 @@ const (
 	repeatP50   = 100 * time.Microsecond // repeated text or prepared statement, added p50
 	repeatP99   = 500 * time.Microsecond // repeated text or prepared statement, added p99
 	newTextP99  = 2 * time.Millisecond   // a text never sent before (full parse), added p99
-	streamShare = 0.9                    // stream: gateway bytes/s ≥ 0.9 × direct
+	streamShare = 0.9                    // stream: gateway bytes/s ≥ 0.9 × the reference (direct, or a tcp resource: l6DB.tcpHost)
 	connectP99  = 30 * time.Millisecond  // connect, added p99 over the database handshake
 	vaultP99    = 20 * time.Millisecond  // precondition: OpenBao answers a kv get within it (p99)
 	remoteP99   = 10 * time.Millisecond  // remote MCP tool repeated in one run, added p99 over execution

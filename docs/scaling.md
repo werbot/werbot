@@ -62,7 +62,7 @@ Budgets of the L6 load test ([test/load/README.md](../test/load/README.md)); a l
 | --- | --- |
 | Database query, repeated text or prepared statement | p50 ≤ 0.1 ms, p99 ≤ 0.5 ms |
 | Database query, new text (full parse) | p99 ≤ 2 ms |
-| Result stream | No buffering; throughput ≥ 90% of a direct connection |
+| Result stream | No buffering; throughput ≥ 90% of a direct connection (PostgreSQL), of a `tcp` resource to the same database through the same gateway (MySQL, Redis) |
 | Database connection | p99 ≤ 30 ms over the database's own handshake; with a `vault://` credential, Vault's answer ≤ 20 ms p99 |
 | Tool call through `/mcp`, repeated in the same run | p99 ≤ 10 ms over the tool's own execution, with the hash above |
 | Audit export | ≥ 2 000 events per second per sink |

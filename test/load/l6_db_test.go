@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,8 +20,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	tcpv1 "github.com/werbot/werbot/gen/werbot/connector/tcp/v1"
+	connectorv1 "github.com/werbot/werbot/gen/werbot/connector/v1"
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
-	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 	"github.com/werbot/werbot/test/cluster"
 )
 
@@ -100,13 +102,14 @@ func dbRows(t *testing.T, db l6DB) {
 }
 
 // streamRow reports Werbot's stream throughput against its reference:
-// direct, or a minimal relay to the target in the same run (db.relay).
-// Every row prints direct, the relay when used, and Werbot in MB/s.
+// direct, or a "tcp" resource to the same target in the same run
+// (db.tcpHost, tcpRef). Every row prints direct, tcp when used, and Werbot
+// in MB/s.
 func streamRow(t *testing.T, db l6DB, d, v *l6Conn) {
 	names, ops := []string{"direct"}, []func() time.Duration{timed(t, db.resource+" stream direct", d.stream)}
-	if db.relay {
-		r := openL6(t, db, direct(hotpath.Relay(t, net.JoinHostPort(db.ip, db.port))), "app", cluster.DBMarker)
-		names, ops = append(names, "relay"), append(ops, timed(t, db.resource+" stream relay", r.stream))
+	if db.tcpHost != "" {
+		r := tcpRef(t, db)
+		names, ops = append(names, "tcp"), append(ops, timed(t, db.resource+" stream through a tcp resource", r.stream))
 	}
 	names, ops = append(names, "Werbot"), append(ops, timed(t, db.resource+" stream through Werbot", v.stream))
 	med, k := throughput(t, ops...)
@@ -117,6 +120,30 @@ func streamRow(t *testing.T, db l6DB, d, v *l6Conn) {
 	sh := refShare(med)
 	report(t, "L6", fmt.Sprintf("%s stream (Werbot / %s)", db.resource, names[len(names)-2]), fmt.Sprintf("≥ %.0f %%", 100*streamShare),
 		fmt.Sprintf("%.1f %% (%s), %s", 100*sh, strings.Join(rates, ", "), attemptOf(k)), sh >= streamShare)
+}
+
+// tcpRef opens a session of db through a "tcp" resource of the pool to
+// db.tcpHost at db.port, reached as the stream row's Werbot session is
+// (nginx :2201, gw1, a direct-tcpip channel), with the primary account: the
+// tcp connector copies each way, so Werbot / tcp is what the database
+// connector adds over the SSH transport. It waits for the resource to reach
+// gw1; Cleanup closes the session and deletes the resource.
+func tcpRef(t *testing.T, db l6DB) *l6Conn {
+	t.Helper()
+	name := db.resource + "-tcp"
+	port, err := strconv.ParseUint(db.port, 10, 16)
+	require.NoError(t, err)
+	st.AddPortResource(t, name, &tcpv1.Config{Host: db.tcpHost, Ports: []*connectorv1.PortRange{{Port: uint32(port)}}})
+	dial := through(st.Dial(t, nginxAddr(2201), "alice+"+name), net.JoinHostPort(name, db.port))
+	var c atomic.Pointer[l6Conn] // Eventually runs the condition in its own goroutine
+	opened := func() bool {
+		r, err := db.open(t.Context(), dial, "app", cluster.DBMarker)
+		c.Store(r)
+		return err == nil
+	}
+	require.Eventually(t, opened, cluster.BindingPropagation, 100*time.Millisecond, "%s reaches gw1", name)
+	t.Cleanup(c.Load().close)
+	return c.Load()
 }
 
 // connectRow reports the added connect p99 of proxied over direct, l6Connects of each per attempt.
