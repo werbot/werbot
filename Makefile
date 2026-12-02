@@ -63,13 +63,15 @@ e2e-audit:
 
 VAULT_STAND = docker compose -p werbot-vault -f deploy/e2e/vault.yaml
 
-# Vault provider tests against the OpenBao 2.7 and Vault 2.2 stand (needs free
-# ports 18200, 18201; the stand calls back to the tests through
+# Vault provider tests against the OpenBao 2.7 and Vault 2.2 stand, then the
+# in-process e2e against OpenBao (needs free ports 18200, 18201 and the test
+# database on 27432; the stand calls back to the tests through
 # host.docker.internal); the stand is always removed at the end, its logs
 # printed on failure
 e2e-vault:
 	$(VAULT_STAND) up -d --wait || { $(VAULT_STAND) logs --no-color; $(VAULT_STAND) down -v; exit 1; }
 	go test -race -count=1 -run Integration -v ./internal/gateway/secrets/vault/ -args -openbao=http://127.0.0.1:18200 -vault=http://127.0.0.1:18201; rc=$$?; \
+	go test -race -count=1 -run '^TestE2EVault' -v ./internal/app/ -args -openbao=http://127.0.0.1:18200 || rc=1; \
 	[ $$rc -eq 0 ] || $(VAULT_STAND) logs --no-color; \
 	$(VAULT_STAND) down -v; exit $$rc
 

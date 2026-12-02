@@ -56,9 +56,10 @@ func startUDPEcho(t *testing.T) string {
 }
 
 // cutProxy relays TCP to a gateway; cut closes every relayed connection, as a
-// killed instance behind a load balancer does.
+// killed instance behind a load balancer does; down also stops the listener.
 type cutProxy struct {
 	addr  string
+	ln    net.Listener
 	mu    sync.Mutex
 	conns []net.Conn
 }
@@ -67,8 +68,8 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	p := &cutProxy{addr: ln.Addr().String()}
-	t.Cleanup(func() { _ = ln.Close(); p.cut() })
+	p := &cutProxy{addr: ln.Addr().String(), ln: ln}
+	t.Cleanup(p.down)
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -88,6 +89,12 @@ func startCutProxy(t *testing.T, to string) *cutProxy {
 		}
 	}()
 	return p
+}
+
+// down closes the listener and every relayed connection: the target is gone.
+func (p *cutProxy) down() {
+	_ = p.ln.Close()
+	p.cut()
 }
 
 func (p *cutProxy) cut() {

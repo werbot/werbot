@@ -350,7 +350,8 @@ jobs:
       - if: always()
         run: docker compose -p werbot-audit-export -f deploy/e2e/audit-export.yaml down -v
 
-  # the Vault secrets provider against OpenBao 2.7 and Vault 2.2 (stage 25);
+  # the Vault secrets provider against OpenBao 2.7 and Vault 2.2 and the
+  # in-process vault e2e against OpenBao (stage 25);
   # make e2e-vault brings the stand up and down, the last step removes it
   # after a cancelled run
   e2e-vault:
