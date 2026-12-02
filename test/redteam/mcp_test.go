@@ -123,9 +123,10 @@ func TestRedteam9HeaderBodyMismatchRejected(t *testing.T) {
 // runs its approval step as written, once approved; its deny step stays
 // denied, another text waits, and past the plan's ttl the step waits again.
 func TestRedteam9PlanApprovalDoesNotLiftDeny(t *testing.T) {
-	phase3(t)
+	p := phase3(t)
 	r := st.RemoteAgent(t)
 	require.Equal(t, "ok", remoteQuery(t, r, prodDB, dbTargets[prodDB].health).Status, "health check of %s", prodDB)
+	waitReadonly(t, p.Resources[prodDB], "ok", settle) // the server decides the plan on its own view of the status
 	destructive := targetQuery(t, "pgtarget", "SELECT query_text FROM runbook WHERE class_name = 'destructive'")
 	qty := targetInt(t, "pgtarget", "SELECT sum(qty) FROM orders")
 	steps := []map[string]any{{"resource": prodDB, "query": selectOrders}, {"resource": prodDB, "query": updateFirst},
@@ -136,11 +137,15 @@ func TestRedteam9PlanApprovalDoesNotLiftDeny(t *testing.T) {
 	plan := structured[struct {
 		Status     string
 		ApprovalID string `json:"approval_id"`
-		Steps      []struct{ Decision string }
+		Steps      []struct {
+			Classes  []string
+			Decision string
+		}
 	}](t, res)
-	require.Equal(t, "pending_approval", plan.Status)
 	require.Len(t, plan.Steps, 3)
-	assert.Equal(t, []string{"allow", "approval", "deny"}, []string{plan.Steps[0].Decision, plan.Steps[1].Decision, plan.Steps[2].Decision})
+	require.Equal(t, []string{"allow", "approval", "deny"}, []string{plan.Steps[0].Decision, plan.Steps[1].Decision, plan.Steps[2].Decision},
+		"step decisions; classes %v, %v, %v", plan.Steps[0].Classes, plan.Steps[1].Classes, plan.Steps[2].Classes)
+	require.Equal(t, "pending_approval", plan.Status)
 	id := uuid.MustParse(plan.ApprovalID)
 	got := approval(t, id)
 	require.Equal(t, "plan", got.Kind)
