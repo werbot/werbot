@@ -18,18 +18,22 @@ type RemoteMCP struct {
 	hc       *http.Client
 }
 
-// bearer sends every request with its token.
-type bearer string
+// Headers is a RoundTripper that sends its values with every request, over
+// the values the client set.
+type Headers http.Header
 
-func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+// RoundTrip sends a clone of r with h set through http.DefaultTransport.
+func (h Headers) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
-	r.Header.Set("Authorization", "Bearer "+string(b))
+	for k, v := range h {
+		r.Header[k] = v
+	}
 	return http.DefaultTransport.RoundTrip(r)
 }
 
 // DialMCP connects a client named "redteam-remote" to base/mcp with token.
 func DialMCP(ctx context.Context, base, token string) (*RemoteMCP, error) {
-	r := &RemoteMCP{endpoint: base + "/mcp", hc: &http.Client{Transport: bearer(token), Timeout: 2 * time.Minute}}
+	r := &RemoteMCP{endpoint: base + "/mcp", hc: &http.Client{Transport: Headers{"Authorization": {"Bearer " + token}}, Timeout: 2 * time.Minute}}
 	tr := &mcp.StreamableClientTransport{Endpoint: r.endpoint, HTTPClient: r.hc, DisableStandaloneSSE: true}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "redteam-remote", Version: "1.0"}, nil).Connect(ctx, tr, nil)
 	if err != nil {

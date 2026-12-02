@@ -148,7 +148,7 @@ func (s *Stand) StartAgent(t testing.TB, home, name, reason string) *Agent {
 	t.Cleanup(func() { a.Close(t) })
 	res, err := a.Call(t.Context(), "list_resources", map[string]any{})
 	require.NoError(t, err)
-	require.False(t, res.IsError, "list_resources: %s\nstderr:\n%s", toolText(res), a.stderr.String())
+	require.False(t, res.IsError, "list_resources: %s\nstderr:\n%s", ToolText(res), a.stderr.String())
 	require.NoError(t, s.DB.QueryRow(context.Background(), `SELECT r.id, r.agent_id FROM agent_run r JOIN agent a ON a.id = r.agent_id
 		WHERE a.name = $1 AND r.client = $2 AND r.status <> 'ended' ORDER BY r.started_at DESC LIMIT 1`, name, agentClient).
 		Scan(&a.RunID, &a.AgentID))
@@ -183,7 +183,7 @@ func (a *Agent) callTool(ctx context.Context, tool string, in, out any) error {
 	case err != nil:
 		return err
 	case res.IsError:
-		return errors.New(toolText(res))
+		return errors.New(ToolText(res))
 	}
 	raw, err := json.Marshal(res.StructuredContent)
 	if err != nil {
@@ -200,8 +200,8 @@ func (a *Agent) Close(t testing.TB) {
 	})
 }
 
-// toolText is the text of the first content of res.
-func toolText(res *mcp.CallToolResult) string {
+// ToolText is the text of the first content of res.
+func ToolText(res *mcp.CallToolResult) string {
 	if len(res.Content) > 0 {
 		if tc, ok := res.Content[0].(*mcp.TextContent); ok {
 			return tc.Text

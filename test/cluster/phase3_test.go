@@ -159,7 +159,7 @@ func remoteCall[T any](t *testing.T, r *p3stand.RemoteMCP, tool string, args map
 	t.Helper()
 	res, err := r.Call(t.Context(), tool, args)
 	require.NoError(t, err, tool)
-	require.False(t, res.IsError, "%s is a tool error: %s", tool, toolText(res))
+	require.False(t, res.IsError, "%s is a tool error: %s", tool, ToolText(res))
 	var out T
 	raw, err := json.Marshal(res.StructuredContent)
 	require.NoError(t, err)

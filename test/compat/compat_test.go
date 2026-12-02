@@ -197,17 +197,17 @@ func TestCompatApprovalAndTerminate(t *testing.T) {
 		WHERE s.command = $1 AND gi.hostname = 'gw1'`, writeCommand).Scan(&ran))
 	assert.Equal(t, 1, ran, "the approved command ran in one session on gw1")
 
-	sh := openShell(t, via(t, "gw2", "alice+"+target))
-	sh.mark(t, "terminate")
+	sh := cluster.OpenShell(t, via(t, "gw2", "alice+"+target))
+	sh.Mark(t, "terminate")
 	id := st.OpenSessionOn(t, "gw2")
 	_, err = st.Edge.Sessions.TerminateSession(ctx, connect.NewRequest(&werbotv1.TerminateSessionRequest{Id: id.String(), Reason: "compat"}))
 	require.NoError(t, err)
 	select {
-	case <-sh.done:
+	case <-sh.Done():
 	case <-time.After(terminateMax):
-		t.Fatalf("shell still open %s after terminate; output:\n%s", terminateMax, sh.String())
+		t.Fatalf("shell still open %s after terminate; output:\n%s", terminateMax, sh.Output())
 	}
-	assert.Contains(t, sh.String(), "Session closed: terminated")
+	assert.Contains(t, sh.Output(), "Session closed: terminated")
 	st.WaitEnded(t, id, "terminated", reportWait)
 }
 

@@ -10,7 +10,6 @@ package compat
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"io"
 	"strings"
@@ -157,55 +156,6 @@ func within(d time.Duration, cond func() bool) bool {
 		if time.Now().After(end) {
 			return false
 		}
-	}
-}
-
-// shell is an interactive session on an xterm PTY whose output the test reads.
-type shell struct {
-	in   io.Writer
-	mu   sync.Mutex
-	out  bytes.Buffer
-	done chan struct{} // closed when the session ends
-}
-
-// openShell starts a login shell on c; the session closes with the test.
-func openShell(t *testing.T, c *gossh.Client) *shell {
-	t.Helper()
-	sess, err := c.NewSession()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = sess.Close() })
-	require.NoError(t, sess.RequestPty("xterm", 24, 80, gossh.TerminalModes{gossh.ECHO: 1}))
-	sh := &shell{done: make(chan struct{})}
-	sh.in, err = sess.StdinPipe()
-	require.NoError(t, err)
-	sess.Stdout, sess.Stderr = sh, sh
-	require.NoError(t, sess.Shell())
-	go func() {
-		_ = sess.Wait()
-		close(sh.done)
-	}()
-	return sh
-}
-
-func (sh *shell) Write(p []byte) (int, error) {
-	sh.mu.Lock()
-	defer sh.mu.Unlock()
-	return sh.out.Write(p)
-}
-
-func (sh *shell) String() string {
-	sh.mu.Lock()
-	defer sh.mu.Unlock()
-	return sh.out.String()
-}
-
-// mark prints "mark:<word>" through the shell and waits 5 s for the command output.
-func (sh *shell) mark(t *testing.T, word string) {
-	t.Helper()
-	_, err := io.WriteString(sh.in, "printf 'mark:%s\\n' "+word+"\r")
-	require.NoError(t, err)
-	if !within(5*time.Second, func() bool { return strings.Contains(sh.String(), "mark:"+word+"\r") }) {
-		t.Fatalf("mark %q not printed; output:\n%s", word, sh.String())
 	}
 }
 

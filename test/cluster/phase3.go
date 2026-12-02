@@ -11,7 +11,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
@@ -184,6 +183,3 @@ func (s *Stand) RemoteAgent(t testing.TB) *p3stand.RemoteMCP {
 	t.Cleanup(func() { _ = r.Close() })
 	return r
 }
-
-// ToolText is the text of the first content of res.
-func ToolText(res *mcp.CallToolResult) string { return toolText(res) }

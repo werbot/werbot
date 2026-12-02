@@ -53,7 +53,6 @@ type API struct {
 	SecretStores werbotv1connect.SecretStoreServiceClient
 	AuditSinks   werbotv1connect.AuditSinkServiceClient
 	MCPTools     werbotv1connect.MCPToolServiceClient
-	Certs        werbotv1connect.CertServiceClient
 	Audit        werbotv1connect.AuditServiceClient
 }
 
@@ -98,7 +97,6 @@ func (*Stand) NewAPI(baseURL, cookie string) API {
 		SecretStores: werbotv1connect.NewSecretStoreServiceClient(hc, baseURL),
 		AuditSinks:   werbotv1connect.NewAuditSinkServiceClient(hc, baseURL),
 		MCPTools:     werbotv1connect.NewMCPToolServiceClient(hc, baseURL),
-		Certs:        werbotv1connect.NewCertServiceClient(hc, baseURL),
 		Audit:        werbotv1connect.NewAuditServiceClient(hc, baseURL),
 	}
 }

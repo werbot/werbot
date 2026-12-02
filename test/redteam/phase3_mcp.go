@@ -65,22 +65,11 @@ func personMCP(t *testing.T, header http.Header) *mcp.ClientSession {
 	require.NoError(t, ln.Close())
 	c := st.StartConnect(t, "alice", port+":"+jira)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "redteam-person", Version: "1.0"}, nil).Connect(t.Context(),
-		&mcp.StreamableClientTransport{Endpoint: "http://" + c.Ports[jira] + "/mcp", HTTPClient: &http.Client{Transport: headers(header)},
+		&mcp.StreamableClientTransport{Endpoint: "http://" + c.Ports[jira] + "/mcp", HTTPClient: &http.Client{Transport: p3stand.Headers(header)},
 			DisableStandaloneSSE: true}, nil)
 	require.NoError(t, err, "MCP client on the werbot connect port")
 	t.Cleanup(func() { _ = cs.Close() })
 	return cs
-}
-
-// headers sends its values with every request, over the values the client set.
-type headers http.Header
-
-func (h headers) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	for k, v := range h {
-		r.Header[k] = v
-	}
-	return http.DefaultTransport.RoundTrip(r)
 }
 
 // requireToolHealthy polls jira__get_issue for r until it answers, for
