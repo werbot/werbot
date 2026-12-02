@@ -181,7 +181,7 @@ func TestParityTableReferencesRealTests(t *testing.T) {
 // names a repository file and, with an anchor, one of its headings.
 func TestMaintainerDocsLinksResolve(t *testing.T) {
 	r := repo(t)
-	for _, page := range []string{"docs/maintainers/parity.md", "docs/maintainers/beta-release.md"} {
+	for _, page := range []string{"docs/maintainers/parity.md", "docs/maintainers/beta-release.md", "docs/maintainers/release-v1.md"} {
 		b, err := fs.ReadFile(r.FS(), page)
 		if err != nil {
 			t.Fatal(err)

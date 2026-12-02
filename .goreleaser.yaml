@@ -39,7 +39,7 @@ signs:
 
 dockers_v2:
   - images: [ghcr.io/werbot/werbot]
-    tags: ["v{{ .Version }}"]
+    tags: ["v{{ .Version }}", "{{ if not .Prerelease }}latest{{ end }}"] # latest: releases without a suffix only (owner decision); an empty tag is skipped
     dockerfile: deploy/Dockerfile.release
     platforms: [linux/amd64, linux/arm64]
     labels:
@@ -83,7 +83,7 @@ changelog:
 
 release:
   name_template: "{{ .Tag }}"
-  prerelease: "true"
+  prerelease: auto # a tag with a suffix (v1.0.0-rc.1) is a pre-release, v1.0.0 is not
   footer: |
-    **Pre-1.0:** breaking changes are possible. Read [upgrading](https://github.com/werbot/werbot/blob/{{ .Tag }}/docs/upgrading.md) and back up first.
+    **Upgrading:** read [upgrading](https://github.com/werbot/werbot/blob/{{ .Tag }}/docs/upgrading.md) and back up first.
     **Verify this release:** [docs/security.md](https://github.com/werbot/werbot/blob/{{ .Tag }}/docs/security.md#verifying-releases).
