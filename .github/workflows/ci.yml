@@ -15,6 +15,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # a push that only touches docs (docs/, site/, *.md) skips the heavy jobs;
+  # go-checks, go-tests (the docs tests live there) and web always run. An
+  # unknown range (new PR, force-push, first push) runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after || github.sha }}
+        run: |
+          code=true
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BEFORE" "$AFTER")
+            if [ -n "$files" ] && ! grep -qvE '^(docs|site)/|\.md$' <<<"$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   # every non-test check of the Go tree; the tests run in go-tests
   go-checks:
     runs-on: ubuntu-latest
@@ -107,6 +132,8 @@ jobs:
           grep -q -- '--- PASS: TestDropPrivilegesKeepsOwnership' "$RUNNER_TEMP/vnet.out"
 
   windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -136,6 +163,8 @@ jobs:
 
   # the fuzz targets over 4 runners; make fuzz FUZZ_SHARD=i/4 picks its share
   fuzz:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -159,6 +188,8 @@ jobs:
   # hot-path budgets of the database connectors (owner decision O1: blocking
   # on every PR; each scenario passes on the best of 3 attempts)
   bench:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -186,6 +217,8 @@ jobs:
   # only its stand services run next to its tests; make e2e-databases brings
   # them up and down, the last step removes them after a cancelled run
   databases:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -203,6 +236,8 @@ jobs:
         run: docker compose -f deploy/e2e/databases.yaml down -v
 
   e2e:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -238,6 +273,8 @@ jobs:
             web/e2e/.server.log
 
   e2e-network:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -249,6 +286,8 @@ jobs:
   # SSO against Keycloak (owner decision O5: every PR); make e2e-sso brings
   # the stand up and down, the last step removes it after a cancelled run
   e2e-sso:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -275,6 +314,8 @@ jobs:
   # (spec D §1); make e2e-audit brings the stand up and down, the last step
   # removes it after a cancelled run
   e2e-audit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -303,6 +344,8 @@ jobs:
   # make e2e-vault brings the stand up and down, the last step removes it
   # after a cancelled run
   e2e-vault:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -329,6 +372,8 @@ jobs:
   # the cluster tests over 3 runners, each with its own stand; make e2e-cluster
   # CLUSTER_SHARD=i/3 picks its share
   e2e-cluster:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -352,6 +397,8 @@ jobs:
   # OpenSSH 8, 9 and 10 (ubuntu:22.04, debian:12-slim, debian:13-slim) on the
   # cluster stand: werbot host enroll, target and host certificates, rotation
   e2e-sshd:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -372,6 +419,8 @@ jobs:
   # redteam-go and redteam-sso bring their stand up and remove it; the dev DB
   # serves the Playwright step of sso
   redteam:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -406,6 +455,8 @@ jobs:
           if-no-files-found: ignore
 
   release-snapshot:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
