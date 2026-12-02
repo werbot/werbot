@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -156,6 +156,13 @@ FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/s
 fuzz:
 	@for t in $$(printf '%s\n' $(FUZZ_TARGETS) | sh scripts/shard.sh $(FUZZ_SHARD)); do pkg=$${t%%:*}; fn=$${t##*:}; echo "== $$fn"; \
 	  go test -run '^$$' -fuzz "^$$fn$$" -fuzztime $(FUZZTIME) $$pkg || exit 1; done
+
+# Known vulnerabilities (govulncheck) and dependency licences (go-licenses).
+LICENSES = Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,MIT,MPL-2.0,Unlicense
+# github.com/segmentio/asm v1.2.1: MIT-0 (MIT No Attribution), not recognised by go-licenses
+deps:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+	go run github.com/google/go-licenses/v2@v2.0.1 check ./... --allowed_licenses=$(LICENSES) --ignore github.com/werbot/werbot --ignore github.com/segmentio/asm
 
 # Hot-path budgets (TestHotPath* of each package) against the test database
 # on localhost:27432 (make dev-db); run alone, other load skews them, so the

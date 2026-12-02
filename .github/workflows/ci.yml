@@ -72,7 +72,17 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
-      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  # known vulnerabilities and dependency licences (make deps)
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make deps
 
   # the Go tests on two runners: internal/app alone takes about 430 s, the
   # other packages (rest) together about as long, with the extra test steps
