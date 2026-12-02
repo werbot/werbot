@@ -226,10 +226,11 @@ type Credential struct {
 	ResourceID uuid.UUID
 	Kind       string
 	Ciphertext []byte
-	KeyID      string
+	KeyID      *string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 	Slot       string
+	Ref        *string
 }
 
 type CustomPolicy struct {
@@ -660,6 +661,24 @@ type ResourceSchedule struct {
 	OrgID      uuid.UUID
 	Weekday    int16
 	Hour       int16
+}
+
+type SecretStore struct {
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	Name                 string
+	Kind                 string
+	Address              string
+	Namespace            string
+	CaPem                string
+	KvMounts             []byte
+	AuthMethod           string
+	AuthConfig           []byte
+	AuthSecretCiphertext []byte
+	KeyID                *string
+	PoolIds              []uuid.UUID
+	CreatedBy            *uuid.UUID
+	CreatedAt            time.Time
 }
 
 type ServerInstance struct {

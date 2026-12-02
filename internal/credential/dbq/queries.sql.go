@@ -61,7 +61,7 @@ type GetCredentialParams struct {
 type GetCredentialRow struct {
 	Kind       string
 	Ciphertext []byte
-	KeyID      string
+	KeyID      *string
 	UpdatedAt  time.Time
 }
 
@@ -275,7 +275,7 @@ type UpsertCredentialParams struct {
 	ResourceID uuid.UUID
 	Kind       string
 	Ciphertext []byte
-	KeyID      string
+	KeyID      *string
 	Slot       string
 }
 

@@ -77,7 +77,7 @@ func (s *Service) Set(ctx context.Context, orgID, resourceID uuid.UUID, slot str
 	}
 	return notFound(s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
 		n, err := st.UpsertCredential(ctx, dbq.UpsertCredentialParams{
-			OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Ciphertext: sealed, KeyID: keyID, Slot: slot})
+			OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Ciphertext: sealed, KeyID: &keyID, Slot: slot})
 		if err != nil {
 			return err
 		}
@@ -147,7 +147,10 @@ func (s *Service) Reveal(ctx context.Context, orgID, resourceID uuid.UUID, slot 
 	if err != nil {
 		return Secret{}, notFound(err)
 	}
-	value, err := s.box.Open(row.Ciphertext, row.KeyID)
+	if row.Ciphertext == nil || row.KeyID == nil {
+		return Secret{}, notFound(pgx.ErrNoRows)
+	}
+	value, err := s.box.Open(row.Ciphertext, *row.KeyID)
 	if err != nil {
 		return Secret{}, fmt.Errorf("credential: open: %w", err)
 	}
