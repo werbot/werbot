@@ -8,6 +8,15 @@ In `v0.x` an upgrade needs a full stop: every server replica and every gateway i
 
 ## Release notes
 
+### Vault and OpenBao
+
+This release reads resource credentials from Vault and OpenBao through `vault://` references ([vault.md](vault.md)). Check these changes before you upgrade:
+
+- **Upgrade every gateway before you set references.** A gateway of an earlier release gets the reference with an empty value: its connector logs in with an empty credential. The target refuses it unless it accepts an empty password or key, which gives no more than anonymous access. Set references only after every instance of the pool runs this release.
+- **Migrations.** `00420` adds `secret_store`; `00421` adds `credential.ref` and lets a credential hold a reference instead of a sealed value. They run at server start as usual.
+- **Network.** Gateways connect to the store addresses; a store with the `jwt` login fetches `<WERBOT_PUBLIC_URL>/oauth/keys` ([gateway.md](gateway.md#firewall)). The gateway reads no `VAULT_*`, `BAO_*` or proxy variable for the store.
+- **Dependency.** `github.com/openbao/openbao/api/v2` v2.7.1 (MPL-2.0). No new environment variable.
+
 ### Audit export
 
 This release adds audit export to SIEMs ([audit-export.md](audit-export.md)). Check these changes before you upgrade:

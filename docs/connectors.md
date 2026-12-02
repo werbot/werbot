@@ -28,7 +28,7 @@ type Connector interface {
 - Enforces `WERBOT_GATEWAY_MAX_SESSIONS` and `WERBOT_GATEWAY_SPOOL_MAX`.
 - Authenticates the user and checks the policy `<type>.connect`.
 - Checks that the kind is in `Kinds()`.
-- Fetches the credential through the server for one session.
+- Fetches the credential through the server for one session. When the credential is a `vault://` reference, the pipeline reads the value from the secret store first and refuses the session if it cannot ([vault.md](vault.md#credential-references)); the connector gets the value in `Session.Secret` either way.
 - Records the session.
 - Recovers panics: the session ends with `internal_error`, neighbours live.
 - Cancels `ctx` on terminate and drain.

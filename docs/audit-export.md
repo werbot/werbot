@@ -52,7 +52,7 @@ The syslog `MSGID`, the CEF name and the OTLP `EventName` are the OCSF class nam
 | 4001 Network Activity | `session.start`/`end`/`terminate` of `telnet`, `tcp`, `udp` and other resources |
 | 4007 SSH Activity | sessions of `ssh` resources |
 | 4014 Tunnel Activity | `ssh -L` stream sessions |
-| 6003 API Activity | sessions of `mcp` resources, MCP tool calls, any other action |
+| 6003 API Activity | sessions of `mcp` resources, MCP tool calls, `secret.fetch` (activity 99 Other, `api.operation` `secret.fetch`), any other action |
 | 6005 Datastore Activity | sessions and queries of `postgres`, `mysql`, `redis`, `mongodb`, `elasticsearch` |
 | 6006 File Hosting Activity | SFTP and SCP file operations |
 

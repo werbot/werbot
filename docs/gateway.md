@@ -8,6 +8,7 @@ A gateway is the bastion users connect to. This guide covers pools, enrollment, 
 - Each gateway instance holds one outbound mTLS connection (the tunnel) to the server. The server never connects to a gateway and needs no route to the resource network.
 - A gateway in the UI is a **pool**. A resource belongs to exactly one pool. Every `werbot gateway` process is an **instance** of a pool, and all instances of a pool share one SSH host key.
 - The gateway gets credentials per session from the server and does not cache them. Without the server, new sessions are refused with `Gateway is not ready, try again later` and that SSH connection closes after 30 s; running sessions continue.
+- A credential can be a `vault://` reference instead of a value: the gateway then reads the value itself from the organization's Vault or OpenBao, once per session. Each instance holds its own store token in memory and renews it; it does not log in per session ([vault.md](vault.md)).
 - `werbot server --with-gateway` runs an instance of the system pool `local` inside the server process ([Embedded gateway](#embedded-gateway)).
 
 ## Firewall
@@ -18,6 +19,8 @@ A gateway is the bastion users connect to. This guide covers pools, enrollment, 
 | Gateway | Server or web | `--server` / `WERBOT_GATEWAY_SERVER_URL` (HTTPS) | Enrollment. The start command in the UI passes the UI address: the server, or the `werbot web` domain, which proxies enrollment to the server. |
 | Gateway | Server | TCP `8443` (`WERBOT_GATEWAY_ADDR`) | Tunnel, mTLS. TCP passthrough only: a proxy must not terminate TLS, and the external port must equal the port of `WERBOT_GATEWAY_ADDR`. |
 | Gateway | Resources | Their SSH, Telnet, TCP or UDP ports | Sessions and health checks. |
+| Gateway | Secret stores (Vault, OpenBao) | Port of the store `address` | Credential references and store health checks ([vault.md](vault.md#network-and-tls)). |
+| Secret store with the `jwt` login | Server | Port of `WERBOT_PUBLIC_URL` | The JWKS `<WERBOT_PUBLIC_URL>/oauth/keys` ([vault.md](vault.md#jwt)). |
 | Monitoring | Gateway | Port of `WERBOT_GATEWAY_HTTP_ADDR`, when set | `/readyz` and `/metrics`. Never open it to users. |
 
 The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADDR`. The tunnel address is `https://<host of WERBOT_PUBLIC_URL>:<port of WERBOT_GATEWAY_ADDR>`, so `WERBOT_PUBLIC_URL` of the server must be a name or IP the gateway host reaches, not `localhost`.
