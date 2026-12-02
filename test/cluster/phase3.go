@@ -81,6 +81,13 @@ func (s *Stand) setupPhase3(ctx context.Context) (*Phase3, error) {
 		return nil, err
 	}
 	s.EnablePhase3()
+	// Built by the first up, the sshd image labels its containers with the
+	// digest the build reports; every later up (Healthy) reads the local
+	// image's digest, which differs, and recreates them, losing the host
+	// enrollment (docker/compose#13636). Built before, every up reads the same.
+	if _, err := s.Compose(ctx, "build", "hosttarget", "hosttarget2"); err != nil {
+		return nil, err
+	}
 	if _, err := s.Compose(ctx, append([]string{"up", "-d", "--wait"}, p3Services...)...); err != nil {
 		return nil, err
 	}

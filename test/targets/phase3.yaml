@@ -14,7 +14,8 @@ x-sshd: &sshd # sshd as PID 1 (test/sshd), no passwords, no keys: logins need th
   build: { context: ../sshd, args: { BASE: "debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0" } }
   image: werbot-p3-sshd:test
   # absolute path: sshd re-executes itself from argv[0] on SIGHUP (werbot host enroll --no-restart, then HUP)
-  command: ["/usr/sbin/sshd", "-D", "-e", "-o", "PasswordAuthentication=no"]
+  # PerSourcePenalties=no: the tests probe a refused host in a loop; OpenSSH 10 would drop the gateway's connections
+  command: ["/usr/sbin/sshd", "-D", "-e", "-o", "PasswordAuthentication=no", "-o", "PerSourcePenalties=no"]
   environment: { SSL_CERT_FILE: /certs/ca.pem } # werbot host enroll/renew trust https://apitls
   volumes: ["./.bin/werbot-linux:/usr/bin/werbot:ro", "./.bin/certs:/certs:ro"]
   networks: [private]
