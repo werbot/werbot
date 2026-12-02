@@ -12,6 +12,8 @@ linters:
           deny:
             - pkg: github.com/werbot/werbot/internal
               desc: sdk is a public contract and must not import internal packages
+            - pkg: github.com/werbot/werbot/gen
+              desc: sdk is a public contract and must not import generated packages
         platform:
           files: ["**/internal/platform/**/*.go"]
           deny:
@@ -437,6 +439,10 @@ linters:
           files: ["**/*.go", "!**/internal/session/recstore/**"]
           deny:
             - { pkg: github.com/aws/aws-sdk-go-v2, desc: S3 access goes through internal/session/recstore }
+        openbao-secrets-only:
+          files: ["**/*.go", "!**/internal/gateway/secrets/vault/**"]
+          deny:
+            - { pkg: github.com/openbao/openbao/api/v2, desc: Vault and OpenBao access goes through internal/gateway/secrets/vault }
         otlp-proto-audit-only:
           files: ["**/*.go", "!**/internal/audit/export/**"]
           deny:
