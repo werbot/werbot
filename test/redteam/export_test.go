@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,12 +55,12 @@ func TestRedteam12ServerKilledDuringExport(t *testing.T) {
 	}
 	t.Cleanup(func() { st.Healthy(t) }) // first of the cleanups: the deletions need the API
 	from := dbNow(t)
-	updateLabels(t, ids, exportEvents)
-	want := auditEvents(t, from, dbNow(t))
+	st.UpdateLabels(t, ids, exportEvents)
+	want := st.AuditEvents(t, from, dbNow(t))
 	require.GreaterOrEqual(t, len(want), exportEvents, "one audit event per update")
 
 	require.True(t, within(time.Minute, func() bool { return len(rcv.UIDs()) > 0 }), "the first delivery arrives")
-	require.Less(t, len(firstSeen(want, rcv.UIDs())), len(want), "the export is still running at the kill")
+	require.Less(t, len(cluster.FirstSeen(want, rcv.UIDs())), len(want), "the export is still running at the kill")
 	_, err := st.Compose(context.Background(), "kill", "-s", "SIGKILL", "server1", "server2")
 	require.NoError(t, err)
 	// events that arrived but stay past the committed cursor: the batch the kill interrupted
@@ -70,10 +68,11 @@ func TestRedteam12ServerKilledDuringExport(t *testing.T) {
 	t.Logf("%d events arrived in a batch the kill interrupted", len(resent))
 	st.Healthy(t)
 
-	delivered := within(exportResume, func() bool { return len(firstSeen(want, rcv.UIDs())) == len(want) })
-	require.True(t, delivered, "%d of %d events delivered within %s of the restart", len(firstSeen(want, rcv.UIDs())), len(want), exportResume)
-	assert.Equal(t, want, firstSeen(want, rcv.UIDs()), "first seen in (xid, id) order")
-	assert.True(t, caughtUp(t, sink, want[len(want)-1]), "the cursor is at or past the last event")
+	delivered := within(exportResume, func() bool { return len(cluster.FirstSeen(want, rcv.UIDs())) == len(want) })
+	require.True(t, delivered, "%d of %d events delivered within %s of the restart", len(cluster.FirstSeen(want, rcv.UIDs())), len(want), exportResume)
+	assert.Equal(t, want, cluster.FirstSeen(want, rcv.UIDs()), "first seen in (xid, id) order")
+	// the receiver records a batch on arrival and answers hookDelay later; the cursor moves after the answer
+	assert.True(t, within(lagWithin, func() bool { return st.CaughtUp(t, sink, want[len(want)-1]) }), "the cursor is at or past the last event")
 	assert.True(t, within(lagWithin, func() bool { return lagBelow(t, sink, lagBound) }), "lag below %d s", lagBound)
 	assert.Zero(t, rcv.Rejected(), "every delivery is signed with the sink's secret")
 	counts := map[uuid.UUID]int{}
@@ -119,67 +118,6 @@ func webhookSink(t *testing.T, rcv *p3stand.Receiver) uuid.UUID {
 		assert.NoError(t, err, "delete sink")
 	})
 	return uuid.MustParse(id)
-}
-
-// updateLabels changes the labels of the resources ids n times in all,
-// one worker per resource; every update writes one audit event.
-func updateLabels(t *testing.T, ids []uuid.UUID, n int) {
-	t.Helper()
-	ctx := context.Background()
-	var failed atomic.Int64
-	var wg sync.WaitGroup
-	for w, id := range ids {
-		got, err := st.Edge.Resources.GetResource(ctx, connect.NewRequest(&werbotv1.GetResourceRequest{Id: id.String()}))
-		require.NoError(t, err)
-		r := got.Msg.GetResource()
-		wg.Go(func() {
-			for i := w; i < n; i += len(ids) {
-				if _, err := st.Edge.Resources.UpdateResource(ctx, connect.NewRequest(&werbotv1.UpdateResourceRequest{Id: r.GetId(),
-					Name: r.GetName(), GatewayId: r.GetGatewayId(), Config: r.GetConfig(), Labels: map[string]string{"rt-export": strconv.Itoa(i)}})); err != nil {
-					failed.Add(1)
-				}
-			}
-		})
-	}
-	wg.Wait()
-	require.Zero(t, failed.Load(), "failed resource updates")
-}
-
-// auditEvents are the ids of the organization's audit events of the audit
-// category (export.CategoryOf) created in [from, to), in (xid, id) order.
-func auditEvents(t *testing.T, from, to time.Time) []uuid.UUID {
-	t.Helper()
-	rows, err := st.DB.Query(context.Background(), `SELECT id FROM audit_event WHERE org_id = $1 AND created_at >= $2 AND created_at < $3
-		AND action NOT LIKE 'session.%' AND action NOT LIKE 'recording.%' ORDER BY xid, id`, st.OrgID, from, to)
-	require.NoError(t, err)
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	require.NoError(t, err)
-	return ids
-}
-
-// firstSeen are the ids of want in the order of their first occurrence in got.
-func firstSeen(want, got []uuid.UUID) []uuid.UUID {
-	in, seen := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
-	for _, id := range want {
-		in[id] = true
-	}
-	var out []uuid.UUID
-	for _, id := range got {
-		if in[id] && !seen[id] {
-			seen[id] = true
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
-// caughtUp reports whether the audit cursor of sink is at or past event.
-func caughtUp(t *testing.T, sink, event uuid.UUID) bool {
-	t.Helper()
-	var ok bool
-	require.NoError(t, st.DB.QueryRow(context.Background(), `SELECT (s.cursor_xid, s.cursor_id) >= (e.xid, e.id)
-		FROM audit_sink s, audit_event e WHERE s.id = $1 AND e.id = $2`, sink, event).Scan(&ok))
-	return ok
 }
 
 // lagBelow reports whether some server replica exports the lag of sink and

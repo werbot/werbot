@@ -129,7 +129,7 @@ func TestRedteam11RevokedHostRejected(t *testing.T) {
 	p := phase3(t)
 	requireHostWeb(t)
 	_, err := st.Edge.Hosts.RevokeHost(context.Background(), connect.NewRequest(&werbotv1.HostServiceRevokeHostRequest{
-		Id: hostOf(t, p.Resources[hostWeb])}))
+		Id: st.HostOf(t, p.Resources[hostWeb]).GetId()}))
 	require.NoError(t, err)
 	revoked := time.Now()
 	want := "SSH host key mismatch for " + hostWeb

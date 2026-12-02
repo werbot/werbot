@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
@@ -99,20 +98,6 @@ func targetCA(t *testing.T) string {
 		}
 	}
 	t.Fatal("no target CA")
-	return ""
-}
-
-// hostOf is the id of the live host registered as resource.
-func hostOf(t *testing.T, resource uuid.UUID) string {
-	t.Helper()
-	res, err := st.Edge.Hosts.ListHosts(context.Background(), connect.NewRequest(&werbotv1.HostServiceListHostsRequest{}))
-	require.NoError(t, err)
-	for _, h := range res.Msg.GetHosts() {
-		if h.GetResourceId() == resource.String() && h.GetRevokedAt() == nil {
-			return h.GetId()
-		}
-	}
-	t.Fatalf("no live host registered as %s", resource)
 	return ""
 }
 

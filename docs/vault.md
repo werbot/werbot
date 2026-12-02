@@ -178,7 +178,7 @@ bao token create -policy=werbot-read -period=24h -orphan -field=token
 
 ## Refusals
 
-A reference that does not resolve refuses the new session. The session has started on the server, so it ends with `error` (no `session.deny`), and the user reads the text where other refusals appear: the terminal or command output, the web terminal, or the refused channel of `ssh -L` and `werbot connect`.
+A reference that does not resolve refuses the new session. The session has started on the server, so it ends with `error` (no `session.deny`), and the user reads the text where other refusals appear: the terminal or command output, the web terminal, or the refused channel of `ssh -L` and `werbot connect`. A database resource (for example `postgres`) accepts the channel before the fetch and then closes it, so its client sees a closed connection; the reason is in the session's `error` and in `secret.fetch`.
 
 | Text | Causes |
 | --- | --- |
