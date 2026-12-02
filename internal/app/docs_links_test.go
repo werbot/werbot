@@ -30,6 +30,10 @@ var stableAnchors = map[string][]string{
 	"web-terminal.md":          {"live-view"},
 	"migrate-from-boundary.md": {"mapping"},
 	"api-stability.md":         {"stable-surface", "deprecation", "version-skew", "not-covered"},
+	"security.md":              {"threat-model", "supported-versions", "local-port"},
+	"failure-modes.md":         {"failure-matrix"},
+	"scaling.md":               {"mcp-affinity"},
+	"upgrading.md":             {"backup", "upgrade-a-cluster", "downgrade"},
 }
 
 var (

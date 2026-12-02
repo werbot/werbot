@@ -4,7 +4,7 @@ Werbot is an open-source access gateway that authorizes every command from peopl
 
 ## Status
 
-Pre-release (v0.x): breaking changes are possible, see [docs/upgrading.md](docs/upgrading.md).
+Stable (1.x): the public API stays compatible within `1.x` ([docs/api-stability.md](docs/api-stability.md)); security fixes go to the current and the previous minor release ([docs/security.md](docs/security.md#supported-versions)). Upgrades: [docs/upgrading.md](docs/upgrading.md).
 
 ## Quick start (5 minutes)
 
@@ -31,7 +31,29 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
 
 Set the SSH address of the pool (Gateways page, pool details; `localhost:2222` for the quick start above), add a resource and bind it to yourself. Then run `werbot login --server http://localhost:8080` on your computer and continue with [docs/cli.md](docs/cli.md).
 
-AI agents (Claude Code, Codex, Cursor) connect through `werbot mcp`: they run commands and SQL queries (`db_query`, through a verified read-only database credential) as a run of your account, under a read-only baseline, with no SSH key or password of their own ([docs/agents.md](docs/agents.md)). MCP clients can also connect by URL to `<WERBOT_PUBLIC_URL>/mcp` with OAuth, and an agent can ask for one approval of all its steps with `propose_plan` ([docs/mcp-remote.md](docs/mcp-remote.md)). An `mcp` resource puts an MCP server (Jira, GitHub, an internal tool server) behind the gateway: people reach it with `werbot connect`, agents see its approved tools as `<resource>__<tool>`, and every tool call is checked, pinned and logged ([docs/mcp-proxy.md](docs/mcp-proxy.md)).
+AI agents (Claude Code, Codex, Cursor) connect through `werbot mcp`: they run commands and SQL queries (`db_query`, through a verified read-only database credential) as a run of your account, under a read-only baseline, with no SSH key or password of their own ([docs/agents.md](docs/agents.md)).
+
+## Features
+
+### Databases
+
+`postgres`, `mysql` (MySQL and MariaDB), `redis`, `mongodb` and `elasticsearch` resources: people use their own clients through `werbot connect`, and the gateway decides every query by its classes under the policy (command rules, approvals) and writes it to a query log with replay. AI agents log in only with a separate read-only credential (`agent_readonly`) whose rights the gateway verifies ([docs/databases.md](docs/databases.md)).
+
+### MCP
+
+MCP clients connect by URL to `<WERBOT_PUBLIC_URL>/mcp` with OAuth, and an agent can ask for one approval of all its steps with `propose_plan` ([docs/mcp-remote.md](docs/mcp-remote.md)). An `mcp` resource puts an MCP server (Jira, GitHub, an internal tool server) behind the gateway: people reach it with `werbot connect`, agents see its approved tools as `<resource>__<tool>`, and every tool call is checked, pinned and logged ([docs/mcp-proxy.md](docs/mcp-proxy.md)).
+
+### Hosts without passwords
+
+With the `ssh_ca` credential the gateway logs in to an SSH target with a certificate for one session: one principal, valid for 5 minutes, signed by a target CA separate from the user CA. `werbot host enroll` gives a host a host certificate, and resources with `host_cert_required` accept only that instead of trusting a key on first use ([docs/ssh-ca.md](docs/ssh-ca.md)).
+
+### Audit export
+
+Audit, session and query events go to a SIEM through webhook, syslog over TLS or OTLP sinks, in OCSF 1.9.0, CEF or native format, at least once and in order ([docs/audit-export.md](docs/audit-export.md)).
+
+### Vault
+
+A resource credential can be a `vault://` reference to HashiCorp Vault or OpenBao. The gateway reads the value when a session opens and keeps it only in that session's memory ([docs/vault.md](docs/vault.md)).
 
 ## Other ways to install
 
@@ -50,10 +72,10 @@ Releases and images are signed with cosign (keyless) and ship SBOMs. Commands: [
 - [gateway.md](docs/gateway.md): pools, join tokens, instances, SSH address, firewall, connections.
 - [web.md](docs/web.md): the web UI on its own host (`werbot web`).
 - [configuration.md](docs/configuration.md): every environment variable.
-- [upgrading.md](docs/upgrading.md): pre-1.0 policy, backup, upgrade order.
+- [upgrading.md](docs/upgrading.md): versioning (1.x), backup, upgrade from the beta, upgrade order, gateways N-1, downgrade.
 - [api-stability.md](docs/api-stability.md): the stable API surface of 1.x, deprecation, version skew between server and gateways, what is not covered.
-- [security.md](docs/security.md): reporting, release verification, threat model, join tokens, CLI sessions and user certificates.
-- [scaling.md](docs/scaling.md): replicas, load balancing, PostgreSQL, Kubernetes, metrics, cluster example.
+- [security.md](docs/security.md): reporting, supported versions, release verification, threat model (databases, MCP, target CA, export, Vault), local ports, join tokens, CLI sessions and user certificates.
+- [scaling.md](docs/scaling.md): replicas, load balancing, MCP affinity and latency budgets, PostgreSQL, Kubernetes, metrics, cluster example.
 - [failure-modes.md](docs/failure-modes.md): what happens when a part fails.
 - [audit-export.md](docs/audit-export.md): audit export to a SIEM: webhook, syslog over TLS and OTLP sinks, OCSF 1.9.0, CEF and native formats, delivery guarantees, record integrity, retention, `export.gap`, Reset, failing sinks.
 - [vault.md](docs/vault.md): Vault and OpenBao secret stores: `vault://` credential references, the `jwt`, `kubernetes`, `approle` and `token` logins, KV v1 and v2, namespaces, refusals, health, the `secret.fetch` audit.

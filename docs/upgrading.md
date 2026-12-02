@@ -7,7 +7,7 @@ Werbot follows semantic versioning from `v1.0.0`:
 - A `1.x` release keeps the public API compatible. An incompatible change of `werbot.v1` comes only in a new package `werbot.v2`, after the old part was deprecated for two minor releases ([api-stability.md](api-stability.md)).
 - The server applies its database migrations at start ([Migrations](#migrations)); there is no manual step.
 - A gateway runs the server's version N or the previous minor release N-1 ([Version skew](api-stability.md#version-skew)). Upgrade the servers first, then the gateways one instance at a time.
-- Security fixes go to the current and the previous minor release. `0.x` releases are not supported ([security.md](security.md)).
+- Security fixes go to the current and the previous minor release. `0.x` releases are not supported ([security.md](security.md#supported-versions)).
 
 ## Release notes
 

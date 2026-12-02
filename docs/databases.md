@@ -117,7 +117,7 @@ A refused operation gets `ERROR 42501 werbot: query denied: <message>` (the rule
 
 ### Approvals
 
-A query under an `approval` rule waits for a person. The client gets `NOTICE 00000 werbot: Waiting for approval <id>, timeout <duration>: <url>` and every 30 seconds `werbot: Still waiting for approval <id>`; the replies to earlier messages still arrive, later messages wait. The gateway drops every notice of the database whose message starts with `werbot:`, so a notice with that prefix always comes from the gateway.
+A query under an `approval` rule waits for a person. The client gets a `NoticeResponse` `NOTICE 00000 werbot: Waiting for approval <id>, timeout <duration>: <url>` and every 30 seconds `werbot: Still waiting for approval <id>`; the replies to earlier messages still arrive, later messages wait. The gateway drops every notice of the database whose message starts with `werbot:`, so a notice with that prefix always comes from the gateway.
 
 The approval holds the exact text after a first line `-- database: <db>`, so an approval in one database never covers the same text in another. For an `Execute` it holds the text plus its parameter values as the querylog shows them (a text value that is not valid UTF-8 shown as `\X<hex>`, and a valid one that starts with `\X` with one more backslash in front), so an approval for one set of parameters never covers another. The approver sees, and the server stores with the request, these values even when `record_params` is off. The parameter types of `Parse` are not part of it. A text over 16 384 bytes is refused with `query too long to approve (16384 bytes)`; a refusal is `approval denied`, `approval timed out` or `approval unavailable, try again later`. A person who asks again for the same text on the same resource and database within 10 minutes of its approval reuses it without a new request. An approval of a prepared statement lasts 10 minutes too: a statement approved once and executed for longer needs a new approval after that, and the connection waits for it. A statement prepared while the session was classified `opaque` stays `opaque` at every execute. A pending approval that is asked again on another gateway moves to it, and the wait on the first gateway ends with `approval timed out`.
 
@@ -273,3 +273,8 @@ A query under an `approval` rule is refused at once, because a MySQL client cann
 ### MySQL agents, log and metrics
 
 [AI agents](agents.md#mysql-and-mariadb-databases) log in with a second account that a `SHOW GRANTS` check keeps to `SELECT` and `SHOW VIEW`; their session is `READ ONLY`. An agent's write of more than one statement in one text is refused before any approval is asked: `approved writes run one statement at a time`; so is a text the classifier cannot parse. The query log, its replay and the metrics are as for PostgreSQL; the `kind` values are `query`, `parse`, `execute`, `command` and `cancel`, and `statement` is the numeric statement id. A session whose masking or agent limits are on cannot read a row of 16 MiB or more: the reply ends with ERR 1317 `werbot: result truncated at <n> bytes`.
+
+## Not in scope
+
+- A web SQL console: people use their own clients through `werbot connect`, so every query is decided at the gateway.
+- Redis Cluster and Redis Sentinel, Microsoft SQL Server, Oracle, ClickHouse and Snowflake. They are not supported as database types; how a target type is added: [connectors.md](connectors.md).

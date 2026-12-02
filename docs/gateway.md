@@ -156,7 +156,7 @@ Each session counts bytes and datagrams both ways (`up` is client to target). Ev
 
 Every 5 s the gateway ends sessions without traffic for their idle timeout (`idle_timeout`) or older than their maximum duration (`max_duration`); a terminal first prints `Session closed: idle timeout` or `Session closed: max duration reached`. On each new policy snapshot and every 60 s it re-evaluates every running session against bindings, resources and their targets, network, country and schedule rules, the IP blocklist, and organization and team membership. It ends refused sessions with `access_revoked` and applies changed resource timeouts.
 
-Refused connections (`denied`, `target_not_allowed`, `unsupported_type`, `unsupported_kind`, `busy`, `spool_full`, `approval_denied` and `approval_timeout` for a command whose approval was refused or not decided in time, and `auth_failed` once per SSH connection that offered only refused keys) go to the server with the next heartbeat and become `session.deny` audit events; the target of a refused command is the command (its first 1024 bytes). A refused console line becomes `session.command_denied` on its session ([policies.md](policies.md#command-console)). `not_ready` is not reported. Per-heartbeat limits: [security.md](security.md#threat-model-summary).
+Refused connections (`denied`, `target_not_allowed`, `unsupported_type`, `unsupported_kind`, `busy`, `spool_full`, `approval_denied` and `approval_timeout` for a command whose approval was refused or not decided in time, and `auth_failed` once per SSH connection that offered only refused keys) go to the server with the next heartbeat and become `session.deny` audit events; the target of a refused command is the command (its first 1024 bytes). A refused console line becomes `session.command_denied` on its session ([policies.md](policies.md#command-console)). `not_ready` is not reported. Per-heartbeat limits: [security.md](security.md#threat-model).
 
 ## Lock mode and clock
 
@@ -191,4 +191,4 @@ Recorded: `ssh` terminal and exec sessions, `telnet` terminal and stream session
 
 ## Upgrading
 
-A gateway runs the same version as the server. In `v0.x` stop the gateways before the server upgrade and start them after it: [upgrading.md](upgrading.md#upgrade-a-cluster).
+A gateway runs the server's version N or the previous minor release N-1 ([Version skew](api-stability.md#version-skew)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time: [upgrading.md](upgrading.md#upgrade-a-cluster).

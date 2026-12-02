@@ -94,7 +94,7 @@ The tools of `werbot mcp` and of the remote endpoint: `list_resources`, `ssh_exe
 - `werbot web` runs the same version as the server.
 - A client of `werbot.v1` from an older `1.x` release (the `werbot` CLI, scripts, MCP clients) works with a newer server.
 
-Security fixes go to the current and the previous minor release. `0.x` releases are not supported from `v1.0.0` on. Supported versions and how to report a vulnerability: [security.md](security.md).
+Security fixes go to the current and the previous minor release. `0.x` releases are not supported from `v1.0.0` on. Supported versions and how to report a vulnerability: [security.md](security.md#supported-versions).
 
 ## Not covered
 

@@ -118,4 +118,4 @@ A preset is a resource type without code: a name on top of the `tcp` or `udp` co
 
 ## Heavy and third-party connectors
 
-A heavy connector (for example `guacd` for RDP) or a third-party one implements the same `Connector` through an adapter to an external process (go-plugin or a sidecar), passes the same `connectortest.Run` and runs only on specialised pools, so other pools do not pay for it. There is no adapter in `v0.x`: it comes with the first heavy connector.
+A heavy connector (for example `guacd` for RDP) or a third-party one implements the same `Connector` through an adapter to an external process (go-plugin or a sidecar), passes the same `connectortest.Run` and runs only on specialised pools, so other pools do not pay for it. Werbot has no such adapter yet: it comes with the first heavy connector.

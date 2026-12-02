@@ -16,7 +16,7 @@ All state lives in PostgreSQL:
 - One-time start-up work runs under an advisory lock.
 - The River leader schedules periodic jobs and any replica runs them.
 
-Redis and NATS are not needed. The default all-in-one mode (`werbot server`, one address for API and UI) is the single-replica case of the same design. There is no Helm chart in `v0.x`. A one-host example is in [Cluster example](#cluster-example).
+Redis and NATS are not needed. The default all-in-one mode (`werbot server`, one address for API and UI) is the single-replica case of the same design. There is no Helm chart. A one-host example is in [Cluster example](#cluster-example).
 
 ## Load balancing
 
@@ -50,7 +50,26 @@ When a browser lands on replica A and the gateway holds its tunnel on replica C,
 - Each replica holds at most 1000 streams (browser WebSockets plus bridges for other replicas). A browser whose own replica is full gets close code `4008`; when only the replica bridging the stream is full, the browser waits and gets `1011` (`error`) after 10 s.
 - PostgreSQL connections do not change: the signals use the existing `LISTEN` connection.
 
-The balancer also needs enough file descriptors for the sessions it relays (the example sets `worker_rlimit_nofile 65536` and `ulimits: { nofile: 65536 }`). Werbot v0.1.x has no per-IP limit for unauthenticated SSH connections: limit connections per source IP on the balancer or firewall ([security.md](security.md)).
+### MCP affinity
+
+Any replica serves the remote MCP endpoint `/mcp` ([mcp-remote.md](mcp-remote.md)). A replica keeps the warm `db_query` sessions of a run in its memory, so hash `/mcp` on the `Authorization` header: one client then stays on one replica and reuses them.
+
+nginx: `hash $http_authorization consistent;` in the `upstream` block of the replicas. The full block, timeouts and what happens when the token changes: [mcp-remote.md](mcp-remote.md#behind-a-reverse-proxy).
+
+Budgets of the L6 load test ([test/load/README.md](../test/load/README.md)); a latency budget is what Werbot adds to a direct connection:
+
+| Operation | Budget |
+| --- | --- |
+| Database query, repeated text or prepared statement | p50 ≤ 0.1 ms, p99 ≤ 0.5 ms |
+| Database query, new text (full parse) | p99 ≤ 2 ms |
+| Result stream | No buffering; throughput ≥ 90% of a direct connection |
+| Database connection | p99 ≤ 30 ms over the database's own handshake; with a `vault://` credential, Vault's answer ≤ 20 ms p99 |
+| Tool call through `/mcp`, repeated in the same run | p99 ≤ 10 ms over the tool's own execution, with the hash above |
+| Audit export | ≥ 2 000 events per second per sink |
+
+Watch `werbot_gateway_query_overhead_seconds{type}`, `werbot_mcp_tool_overhead_seconds` and `werbot_audit_sink_lag_seconds{sink}` ([Metrics](#metrics)).
+
+The balancer also needs enough file descriptors for the sessions it relays (the example sets `worker_rlimit_nofile 65536` and `ulimits: { nofile: 65536 }`). Werbot has no per-IP limit for unauthenticated SSH connections: limit connections per source IP on the balancer or firewall ([security.md](security.md)).
 
 ## PostgreSQL
 
@@ -108,7 +127,7 @@ A pool is a name in the UI and the `gateway_id` of a resource; its processes are
 
 ## Metrics
 
-Prometheus text format, no histograms. The listeners are not published outside:
+Prometheus text format. The listeners are not published outside:
 
 - server: `WERBOT_METRICS_ADDR` serves `/metrics` (empty: disabled);
 - gateway: `WERBOT_GATEWAY_HTTP_ADDR` serves `/readyz` and `/metrics`; the embedded gateway (`--with-gateway`) writes into the server registry;
@@ -124,6 +143,8 @@ Prometheus text format, no histograms. The listeners are not published outside:
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |
 | `werbot_user_certs_issued_total` | server | SSH user certificates issued to `werbot` CLI sessions. |
 | `werbot_audit_sink_lag_seconds{sink}` | server | Seconds since the audit export sink last delivered, else since it was created (gauge; set by the replica that runs the schedule, aggregate with `max by (sink)`; a deleted or disabled sink keeps its last value until restart). |
+| `werbot_mcp_tool_overhead_seconds` | server | Time of a remote MCP tool call outside the tool itself (histogram). |
+| `werbot_gateway_query_overhead_seconds{type}` | gateway | Time the gateway adds to one checked operation: a database query, an `mcp` tool call, an SFTP operation (histogram; `type` is the resource type). |
 | `werbot_gateway_sessions_active` | gateway | Sessions holding a `WERBOT_GATEWAY_MAX_SESSIONS` slot (gauge). |
 | `werbot_gateway_sessions_rejected_total{reason}` | gateway | Refused new sessions; `reason` is `busy`, `spool_full` or `not_ready`. |
 | `werbot_gateway_observer_drops_total` | gateway | Live view events an observer lost because it fell behind. |
@@ -139,7 +160,7 @@ Prometheus text format, no histograms. The listeners are not published outside:
 
 ## Upgrades
 
-In `v0.x` upgrade only with all replicas and instances stopped. Order: [upgrading.md](upgrading.md#upgrade-a-cluster).
+Server replicas run the same version N: stop every replica, then start the new version. A gateway runs N or the previous minor release N-1 ([Version skew](api-stability.md#version-skew)), so upgrade the servers first, then the gateways one instance at a time. Order: [upgrading.md](upgrading.md#upgrade-a-cluster).
 
 ## Cluster example
 

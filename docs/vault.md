@@ -209,6 +209,10 @@ Reads without a `secret.fetch` event:
 
 An `agent_readonly` credential can be a reference. Its check reads the value when the resource is pending or its last check is 10 minutes old. A value changed in the store is checked again only then, while agent sessions already use it. A failed read skips the check: the status stays and the next probe pass retries.
 
+## Enterprise
+
+Cloud secret managers (AWS Secrets Manager, Google Secret Manager, Azure Key Vault), CyberArk, Delinea and dynamic credentials (the Vault database secrets engine, leases) are Enterprise features.
+
 ## Upgrading
 
 Upgrade every gateway before you set references: [upgrading.md](upgrading.md#vault-and-openbao).

@@ -2,7 +2,11 @@
 
 ## Reporting a vulnerability
 
-Report privately through GitHub private vulnerability reporting (https://github.com/werbot/werbot/security/advisories/new) or by email to `security@werbot.com`. Do not open public issues for vulnerabilities. Fixes ship for the latest `v0.x` release.
+Report privately through GitHub private vulnerability reporting (https://github.com/werbot/werbot/security/advisories/new) or by email to `security@werbot.com`. Do not open public issues for vulnerabilities. Which releases get fixes: [Supported versions](#supported-versions).
+
+## Supported versions
+
+Werbot follows semantic versioning from `v1.0.0` ([upgrading.md](upgrading.md#versioning-1x)). Security fixes go to the current minor release and the previous one: with `1.4.x` current, `1.4.x` and `1.3.x` get them. The `0.x` releases (the public beta) are not supported from `v1.0.0` on; upgrade them as in [upgrading.md](upgrading.md#upgrade-from-the-beta).
 
 ## Verifying releases
 
@@ -13,27 +17,27 @@ Download `checksums.txt`, `checksums.txt.sigstore.json` and the archive for your
 ```sh
 cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/werbot/werbot/\.github/workflows/release\.yml@refs/tags/v0\.' \
+  --certificate-identity-regexp '^https://github\.com/werbot/werbot/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
 cosign verify \
-  --certificate-identity-regexp '^https://github\.com/werbot/werbot/\.github/workflows/release\.yml@refs/tags/v0\.' \
+  --certificate-identity-regexp '^https://github\.com/werbot/werbot/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/werbot/werbot:v0.1.1
+  ghcr.io/werbot/werbot:v1.0.0
 ```
 
-Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signature is stored in the new bundle format, and cosign 2.x prints `no signatures found` for it. To pin one release exactly, replace the regexp by `--certificate-identity https://github.com/werbot/werbot/.github/workflows/release.yml@refs/tags/v0.1.1`.
+Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signature is stored in the new bundle format, and cosign 2.x prints `no signatures found` for it. To pin one release exactly, replace the regexp by `--certificate-identity https://github.com/werbot/werbot/.github/workflows/release.yml@refs/tags/v1.0.0`.
 
 ## SBOM
 
 Each archive has an SPDX SBOM in the release assets: `*.tar.gz.sbom.json` and `*.zip.sbom.json`. The image SBOM:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/werbot/werbot:v0.1.1 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.0.0 --format '{{ json .SBOM }}'
 ```
 
-## Threat model (summary)
+## Threat model
 
 - User traffic goes straight to a gateway. Its SSH port is the only thing open on the resource network.
 - The server never connects to a gateway. Each gateway instance holds one outbound mTLS connection to the server.
@@ -41,9 +45,29 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot:v0.1.1 --format '{{ json 
 - Recordings are protected by a hash chain and a manifest signed by the server.
 - Secrets are encrypted with `WERBOT_SECRET_KEY` (AES-256-GCM). Only the server holds the key.
 - Do not publish `/metrics` (`WERBOT_METRICS_ADDR`, `WERBOT_GATEWAY_HTTP_ADDR`) to the outside.
-- A compromised server is outside the v0 threat model.
+- A compromised server is outside the threat model.
 - A compromised gateway can flood the audit log with denials. Each instance reports at most 100 denials per 15s heartbeat, so it adds at most 100 `session.deny` and `session.command_denied` rows per 15s; the rest only count in `werbot_gateway_denials_dropped_total`.
-- v0.1.x has no per-IP limit on pre-auth SSH connections. Limit connections per source IP on the load balancer or firewall in front of the gateway SSH port.
+- The gateway has no per-IP limit on pre-auth SSH connections. Limit connections per source IP on the load balancer or firewall in front of the gateway SSH port.
+
+### Databases, MCP, targets and secrets
+
+- **Agents on databases.** The read-only guarantee for an AI agent is only the rights of its `agent_readonly` credential. A gateway checks those rights when the credential is set and every 10 minutes, and only status `ok` lets agents in ([databases.md](databases.md#agent-credential)). The query classifier is a second layer: it decides what an agent may try, not what the database lets it do. A text the classifier cannot judge is `opaque`; the agent baseline denies it unless a command rule for agents allows it or asks for an approval.
+- **Remote MCP: client documents (CIMD).** The server fetches an MCP client's metadata document from its `client_id` URL. It refuses a URL that is not `https`, a private, loopback or link-local address (checked on the address dialed), redirects, answers over 16 KiB and fetches over 5 s, so a client URL cannot make the server reach private, loopback or link-local addresses ([mcp-remote.md](mcp-remote.md#client-metadata-fetch)).
+- **Remote MCP: token audience.** An MCP access token is valid only for the resource `<WERBOT_PUBLIC_URL>/mcp`. A token for the API or for another resource is refused at `/mcp`, and an MCP token never works on the API ([mcp-remote.md](mcp-remote.md#standards)).
+- **Plans.** An approved `propose_plan` covers only its `approval` steps, as written. A plan never lifts a `deny` ([mcp-remote.md](mcp-remote.md#propose_plan)).
+- **MCP proxy: changed tools.** The gateway pins each upstream tool by the SHA-256 of its description and input schema. A new tool is trusted on first use (pinned `approved`); a tool whose hash changes is blocked and hidden until an owner or admin approves the new version, and a tool without an approved pin is never called ([mcp-proxy.md](mcp-proxy.md#tool-pins)).
+- **MCP proxy: client tokens.** The client's own headers, its token included, never reach the upstream. The gateway forwards a fixed list of protocol headers and adds the credential of the session ([mcp-proxy.md](mcp-proxy.md#credentials)).
+- **Target CA.** The CA that signs the gateway's logins to SSH targets is separate from the user CA: a certificate a person gets for the gateway never logs in to a target. A target certificate is for one session key, has exactly one principal (the login) and is valid for 5 minutes after signing. The CA private keys never leave the server ([ssh-ca.md](ssh-ca.md#two-cas)).
+- **Audit export.** Delivery is at least once: a retry can send an event again, so a receiver deduplicates by the event id. The export never drops an event; only retention (which writes `export.gap`) or an audited Reset skips events. Syslog has no delivery acknowledgement: a batch counts as delivered once it is written and the receiver closes the connection without an error ([audit-export.md](audit-export.md#delivery-guarantees)).
+- **Vault and OpenBao.** The server stores only the `vault://` reference and never sees the value. A gateway reads the value for each session and keeps it in that session's memory only: it is never cached, written to disk, logged, audited, recorded or put in the query log ([vault.md](vault.md#how-it-works)).
+
+## Local port
+
+`werbot connect` listens on `127.0.0.1` only, but every local process and every local user of the computer can connect to its ports, as with `ssh -L`. Such a connection acts with your access: your login, your bindings and grants, your approvals. `werbot connect --vnet` exposes the resource addresses to every local process in the same way, containers that the host NATs included ([vnet.md](vnet.md#security)).
+
+- Run `werbot connect` only on a computer that you do not share, and stop it when you are done.
+- The local port of an `elasticsearch` resource refuses every request with an `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode` header, so a browser page cannot use it ([elasticsearch.md](elasticsearch.md#connect)).
+- The local port of an `mcp` resource accepts a request without `Origin` or with an `Origin` whose host is `127.0.0.1`, `localhost` or `[::1]`, on any port. A page from another site cannot use it, but a page served from this computer (a local development server, for example) can ([mcp-proxy.md](mcp-proxy.md#people)).
 
 ## Gateway join tokens
 
