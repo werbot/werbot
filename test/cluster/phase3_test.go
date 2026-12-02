@@ -39,6 +39,10 @@ const (
 	// the 5 refusals in a row that pause a run (contract §3.4).
 	readyTries = 4
 	readyEvery = 3 * time.Second
+	// parserWarm bounds the lazy warm-up of a server's SQL parser
+	// (libpg_query in WebAssembly, docs/scaling.md): the compile and the
+	// instance pool take seconds; until then every text is opaque.
+	parserWarm = time.Minute
 )
 
 // TestScenario21RemoteMCPAcrossReplicas (13 §14 multi-node 21): through
@@ -95,23 +99,28 @@ func TestScenario21RemoteMCPAcrossReplicas(t *testing.T) {
 // command approval.
 func TestScenario24PlanApprovalAcrossReplicas(t *testing.T) {
 	st.Healthy(t)
-	st.SetupPhase3(t)
+	p := st.SetupPhase3(t)
 	ctx := context.Background()
 	tok := st.MCPToken(t) // one client session: one run on both replicas
 	a, b := remoteOn(t, st.A, tok), remoteOn(t, st.B, tok)
 	requireAgentReady(t, a)
-	requireAgentReady(t, b) // the other gateway's snapshot may lag
+	requireAgentReady(t, b)                               // the other gateway's snapshot may lag
+	warmParser(t, st.A, p.Resources[prodDB], updateFirst) // server1 decides the plan
 	qty := sumQty(t, a)
 	steps := []map[string]any{{"resource": prodDB, "query": updateFirst}, {"resource": prodDB, "query": updateSecond}}
 	plan := remoteCall[struct {
 		Status     string
 		ApprovalID string `json:"approval_id"`
-		Steps      []struct{ Decision string }
+		Steps      []struct {
+			Classes  []string
+			Decision string
+		}
 	}](t, a, "propose_plan", map[string]any{"reason": "cluster plan", "ttl": planTTL.String(), "steps": steps})
-	require.Equal(t, "pending_approval", plan.Status)
 	require.Len(t, plan.Steps, 2)
-	assert.Equal(t, "approval", plan.Steps[0].Decision)
-	assert.Equal(t, "approval", plan.Steps[1].Decision)
+	for i, s := range plan.Steps {
+		require.Equal(t, "approval", s.Decision, "step %d, classes %v", i, s.Classes)
+	}
+	require.Equal(t, "pending_approval", plan.Status)
 	var kind string
 	var run uuid.UUID
 	require.NoError(t, st.DB.QueryRow(ctx, "SELECT kind, agent_run_id FROM approval WHERE id = $1", plan.ApprovalID).Scan(&kind, &run))
@@ -176,6 +185,27 @@ func requireAgentReady(t *testing.T, r *p3stand.RemoteMCP) {
 		time.Sleep(readyEvery)
 	}
 	t.Fatalf("health check of %s: %s %s", prodDB, last.Status, last.Message)
+}
+
+// warmParser waits until the SQL parser of the replica behind api calls
+// text on resource a write. A server warms libpg_query on its first SQL
+// classification and calls every text opaque until it is ready
+// (docs/scaling.md), so a plan proposed on a cold or restarted replica
+// denies its writes instead of asking an approval for them.
+func warmParser(t *testing.T, api API, resource uuid.UUID, text string) {
+	t.Helper()
+	req := &werbotv1.TestCommandRequest{Subject: &werbotv1.TestCommandRequest_UserId{UserId: st.AliceID.String()},
+		ResourceId: resource.String(), Command: text}
+	require.NoError(t, poll(t.Context(), parserWarm, func(ctx context.Context) error {
+		res, err := api.Policy.TestCommand(ctx, connect.NewRequest(req))
+		if err != nil {
+			return err
+		}
+		if c := res.Msg.GetClasses(); !slices.Equal(c, []string{"write"}) {
+			return fmt.Errorf("classes %v", c)
+		}
+		return nil
+	}), "SQL parser of %s", api.BaseURL)
 }
 
 // sumQty is the sum of the order quantities of prod-db, read as r.
