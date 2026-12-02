@@ -1,0 +1,35 @@
+# Secret stores stand for the Vault provider tests (make e2e-vault, CI job
+# e2e-vault): OpenBao 2.7 on 127.0.0.1:18200 and Vault 2.2 on
+# 127.0.0.1:18201, both in dev mode (in memory, unsealed) with the root token
+# root. The tests configure KV, policies and the auth methods themselves; the
+# jwt and kubernetes methods call back to fakes the tests run on the host
+# (host.docker.internal). Test only.
+name: werbot-vault
+
+services:
+  openbao:
+    image: quay.io/openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f
+    command: ["server", "-dev", "-dev-root-token-id=root", "-dev-listen-address=0.0.0.0:8200"]
+    ports:
+      - "127.0.0.1:18200:8200"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "bao", "status", "-address=http://127.0.0.1:8200"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  vault:
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+    command: ["server", "-dev", "-dev-root-token-id=root", "-dev-listen-address=0.0.0.0:8200"]
+    cap_add: [IPC_LOCK]
+    ports:
+      - "127.0.0.1:18201:8200"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

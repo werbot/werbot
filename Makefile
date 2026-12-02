@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -60,6 +60,18 @@ e2e-audit:
 	go test -race -count=1 -run '^TestAuditExport' -v ./internal/app/ -args -audit-export=$(CURDIR)/deploy/e2e/audit-export; rc=$$?; \
 	[ $$rc -eq 0 ] || $(AUDIT_STAND) logs --no-color; \
 	$(AUDIT_STAND) down -v; exit $$rc
+
+VAULT_STAND = docker compose -p werbot-vault -f deploy/e2e/vault.yaml
+
+# Vault provider tests against the OpenBao 2.7 and Vault 2.2 stand (needs free
+# ports 18200, 18201; the stand calls back to the tests through
+# host.docker.internal); the stand is always removed at the end, its logs
+# printed on failure
+e2e-vault:
+	$(VAULT_STAND) up -d --wait || { $(VAULT_STAND) logs --no-color; $(VAULT_STAND) down -v; exit 1; }
+	go test -race -count=1 -run Integration -v ./internal/gateway/secrets/vault/ -args -openbao=http://127.0.0.1:18200 -vault=http://127.0.0.1:18201; rc=$$?; \
+	[ $$rc -eq 0 ] || $(VAULT_STAND) logs --no-color; \
+	$(VAULT_STAND) down -v; exit $$rc
 
 # connector tests against the databases stand (needs free ports 15432, 13306,
 # 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run);
