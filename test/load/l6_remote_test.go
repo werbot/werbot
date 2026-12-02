@@ -23,9 +23,13 @@ import (
 const (
 	// baoToken is the dev-mode root token of openbao (-dev-root-token-id in test/targets/phase3.yaml).
 	baoToken = "root"
-	// remoteRunCalls are the tool calls one remote run makes here: below
-	// agentic.MaxToolCallsPerRun and the default max_queries (1000 each).
-	remoteRunCalls = 900
+	// remoteRunCalls are the tool calls one remote run (one MCP token, one
+	// client session) makes here. /mcp counts every POST of a client
+	// session, initialize and notifications/initialized included, against
+	// 600 a minute (mcpremote defaultRate, fixed windows): 2 + 590 stay
+	// within it in any window, and below agentic.MaxToolCallsPerRun and the
+	// default max_queries (1000 each).
+	remoteRunCalls = 590
 	remoteWarm     = 50 // calls that warm a new run's prod-db session, not measured
 )
 

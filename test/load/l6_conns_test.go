@@ -178,10 +178,13 @@ func openMySQL(ctx context.Context, dial dialer, user, pass string) (*l6Conn, er
 	}, nil
 }
 
-// redisClient is a client of one connection without retries (a failure is never hidden).
+// redisClient is a client of one connection without retries (a failure is
+// never hidden) and without socket deadlines (-2): an SSH channel refuses
+// them, and the direct client skips them too, so both sides do the same work.
 func redisClient(dial dialer, user, pass string) *redis.Client {
 	return redis.NewClient(&redis.Options{Addr: "target:6379", Username: user, Password: pass, Protocol: 2, DisableIdentity: true,
-		PoolSize: 1, MaxRetries: -1, Dialer: func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) }})
+		PoolSize: 1, MaxRetries: -1, ReadTimeout: -2, WriteTimeout: -2,
+		Dialer: func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) }})
 }
 
 func connectRedis(ctx context.Context, dial dialer, user, pass string) error {

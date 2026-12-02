@@ -3,6 +3,12 @@
 package load
 
 import (
+	"bufio"
+	"context"
+	"errors"
+	"net"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,4 +130,55 @@ func TestDeliveries(t *testing.T) {
 	assert.Equal(t, t0.Add(3*time.Second), d.last)
 	// 3 events over 2 s plus one poll interval: a lower bound of the real rate
 	assert.InDelta(t, 3/(2*time.Second+exportPoll).Seconds(), d.rate(), 1e-9)
+}
+
+// noDeadline is a connection without deadlines, as an SSH channel
+// (direct-tcpip) of golang.org/x/crypto/ssh.
+type noDeadline struct{ net.Conn }
+
+var errNoDeadline = errors.New("deadline not supported")
+
+func (noDeadline) SetDeadline(time.Time) error      { return errNoDeadline }
+func (noDeadline) SetReadDeadline(time.Time) error  { return errNoDeadline }
+func (noDeadline) SetWriteDeadline(time.Time) error { return errNoDeadline }
+
+// TestRedisClientWithoutDeadlines: the L6 Redis client works over a
+// connection that refuses deadlines, as the session through the gateway.
+func TestRedisClientWithoutDeadlines(t *testing.T) {
+	srv, cli := net.Pipe()
+	t.Cleanup(func() { _ = srv.Close() })
+	go serveRESP(srv)
+	err := connectRedis(t.Context(), func(context.Context) (net.Conn, error) { return noDeadline{cli}, nil }, "", "")
+	assert.NoError(t, err)
+}
+
+// serveRESP answers PING with PONG and any other command with an error
+// (HELLO: the client falls back to RESP2), until c closes.
+func serveRESP(c net.Conn) {
+	r := bufio.NewReader(c)
+	for {
+		head, err := r.ReadString('\n')
+		if err != nil || len(head) < 2 {
+			return
+		}
+		n, _ := strconv.Atoi(strings.TrimSpace(head[1:]))
+		var cmd string
+		for i := range n {
+			_, _ = r.ReadString('\n') // $<len>
+			arg, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			if i == 0 {
+				cmd = strings.ToUpper(strings.TrimSpace(arg))
+			}
+		}
+		reply := "-ERR unknown command\r\n"
+		if cmd == "PING" {
+			reply = "+PONG\r\n"
+		}
+		if _, err := c.Write([]byte(reply)); err != nil {
+			return
+		}
+	}
 }
