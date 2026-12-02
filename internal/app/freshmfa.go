@@ -6,9 +6,9 @@ import "github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 // (contract §3.6, owner decision O4): access decisions, approval policies,
 // locks, policy changes, bindings, gateways, membership, team membership,
 // resource credentials, mcp tool pin decisions, settings, identity
-// providers, CA rotations, host revocations, host join tokens and audit
-// sink changes. A break-glass access request and the factor changes of
-// MFAService are gated by the interceptor itself.
+// providers, CA rotations, host revocations, host join tokens, audit sink
+// changes and secret store changes. A break-glass access request and the
+// factor changes of MFAService are gated by the interceptor itself.
 func freshMFAProcedures() map[string]bool {
 	return map[string]bool{
 		werbotv1connect.AccessRequestServiceApproveProcedure:                   true,
@@ -65,5 +65,8 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.AuditSinkServiceUpdateProcedure:                        true,
 		werbotv1connect.AuditSinkServiceDeleteProcedure:                        true,
 		werbotv1connect.AuditSinkServiceResetProcedure:                         true,
+		werbotv1connect.SecretStoreServiceCreateSecretStoreProcedure:           true,
+		werbotv1connect.SecretStoreServiceUpdateSecretStoreProcedure:           true,
+		werbotv1connect.SecretStoreServiceDeleteSecretStoreProcedure:           true,
 	}
 }

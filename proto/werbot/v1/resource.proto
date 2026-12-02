@@ -79,6 +79,10 @@ message Resource {
   string agent_credential_kind = 17;
   string agent_readonly_status = 18;
   string agent_readonly_detail = 19;
+  // The vault:// reference stored instead of a value in the primary and
+  // agent_readonly slots ("" for a value or none); never a resolved secret.
+  string credential_ref = 20;
+  string agent_credential_ref = 21;
 }
 
 message ListResourceTypesRequest {}
@@ -174,12 +178,22 @@ message DeleteResourceRequest {
 }
 message DeleteResourceResponse {}
 
+// value and ref are never both set; both empty is valid only for kinds
+// without a value (ssh_ca), the server checks the kind.
 message SetCredentialRequest {
+  option (buf.validate.message).cel = {
+    id: "set_credential.value_or_ref"
+    message: "value and ref are mutually exclusive"
+    expression: "!(size(this.value) > 0 && size(this.ref) > 0)"
+  };
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   string kind = 2 [(buf.validate.field).string = {min_len: 1, max_len: 32}];
-  // empty only for kinds without a value (ssh_ca); the server checks the kind
+  // empty only for kinds without a value (ssh_ca) or with a ref
   bytes value = 3 [(buf.validate.field).bytes = {max_len: 65536}];
   string slot = 4; // "": primary, or agent_readonly (types with a query action); else unknown credential slot
+  // vault://<store>/<mount>/<path>#<key>[?version=N] instead of a value;
+  // refused for ssh_ca and oauth_client_secret
+  string ref = 5 [(buf.validate.field).string.max_len = 1024];
 }
 message SetCredentialResponse {}
 

@@ -214,8 +214,8 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 }
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
-// PolicyService, SessionService, AuditService, AuditSinkService, AgentService, IdentityProviderService, CAService, HostService
-// (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC login routes on mux.
+// PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
+// CAService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
 	mux.Handle(werbotv1connect.NewResourcePresetServiceHandler(inventory.NewPresetHandler(s.Inventory), opts...))
@@ -227,6 +227,7 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewSessionServiceHandler(session.NewSessionHandler(s.Sessions, s.Recordings), opts...))
 	mux.Handle(werbotv1connect.NewAuditServiceHandler(audit.NewHandler(s.Audit), opts...))
 	mux.Handle(werbotv1connect.NewAuditSinkServiceHandler(audit.NewSinkHandler(s.Sinks), opts...))
+	mux.Handle(werbotv1connect.NewSecretStoreServiceHandler(credential.NewSecretStoreHandler(s.Credential), opts...))
 	mux.Handle(werbotv1connect.NewAgentServiceHandler(newAgentHandler(s), opts...))
 	mux.Handle(werbotv1connect.NewIdentityProviderServiceHandler(oidclogin.NewIdentityProviderHandler(s.IdPs, s.OIDC), opts...))
 	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))

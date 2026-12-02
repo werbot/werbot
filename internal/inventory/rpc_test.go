@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -34,21 +35,46 @@ type credKey struct {
 	slot string
 }
 
-// fakeCreds keeps credentials in memory per slot.
+// fakeCreds keeps credentials in memory per slot: the kind, and the ref of
+// a slot set by SetRef.
 type fakeCreds struct {
-	m map[credKey]connector.CredentialKind
+	m    map[credKey]connector.CredentialKind
+	refs map[credKey]string
 }
 
-func newFakeCreds() fakeCreds { return fakeCreds{map[credKey]connector.CredentialKind{}} }
+func newFakeCreds() fakeCreds {
+	return fakeCreds{map[credKey]connector.CredentialKind{}, map[credKey]string{}}
+}
 
 func (f fakeCreds) Set(_ context.Context, _, id uuid.UUID, slot string, k connector.CredentialKind, _ []byte) error {
 	f.m[credKey{id, slot}] = k
+	delete(f.refs, credKey{id, slot})
+	return nil
+}
+
+func (f fakeCreds) SetRef(_ context.Context, _, id uuid.UUID, slot string, k connector.CredentialKind, ref string) error {
+	f.m[credKey{id, slot}] = k
+	f.refs[credKey{id, slot}] = ref
 	return nil
 }
 
 func (f fakeCreds) Clear(_ context.Context, _, id uuid.UUID, slot string) error {
 	delete(f.m, credKey{id, slot})
+	delete(f.refs, credKey{id, slot})
 	return nil
+}
+
+func (f fakeCreds) Refs(_ context.Context, _ uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]map[string]string, error) {
+	out := map[uuid.UUID]map[string]string{}
+	for k, ref := range f.refs {
+		if slices.Contains(ids, k.id) {
+			if out[k.id] == nil {
+				out[k.id] = map[string]string{}
+			}
+			out[k.id][k.slot] = ref
+		}
+	}
+	return out, nil
 }
 
 func (f fakeCreds) Kinds(_ context.Context, _ uuid.UUID, ids []uuid.UUID, slot string) (map[uuid.UUID]connector.CredentialKind, error) {

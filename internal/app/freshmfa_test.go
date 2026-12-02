@@ -74,6 +74,9 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.AuditSinkServiceUpdateProcedure,
 		werbotv1connect.AuditSinkServiceDeleteProcedure,
 		werbotv1connect.AuditSinkServiceResetProcedure,
+		werbotv1connect.SecretStoreServiceCreateSecretStoreProcedure,
+		werbotv1connect.SecretStoreServiceUpdateSecretStoreProcedure,
+		werbotv1connect.SecretStoreServiceDeleteSecretStoreProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -129,6 +132,13 @@ func TestFreshMFAProceduresHost(t *testing.T) {
 // and testing one do not.
 func TestFreshMFAProceduresAuditSink(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_audit_proto.Services().ByName("AuditSinkService"), "Create", "Update", "Delete", "Reset")
+}
+
+// Creating, updating or deleting a secret store needs a fresh MFA; listing
+// the stores does not (Ruling C25).
+func TestFreshMFAProceduresSecretStore(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_secret_store_proto.Services().ByName("SecretStoreService"),
+		"CreateSecretStore", "UpdateSecretStore", "DeleteSecretStore")
 }
 
 func assertDenied(t *testing.T, err error, text, name string) {

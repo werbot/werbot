@@ -19,10 +19,14 @@ const (
 )
 
 // Credentials is the write-only credential store; *credential.Service satisfies it.
+// A slot holds a sealed value or a vault:// ref; Refs returns the refs per
+// resource and slot, never a value.
 type Credentials interface {
 	Set(ctx context.Context, orgID, resourceID uuid.UUID, slot string, kind connector.CredentialKind, value []byte) error
+	SetRef(ctx context.Context, orgID, resourceID uuid.UUID, slot string, kind connector.CredentialKind, ref string) error
 	Clear(ctx context.Context, orgID, resourceID uuid.UUID, slot string) error
 	Kinds(ctx context.Context, orgID uuid.UUID, resourceIDs []uuid.UUID, slot string) (map[uuid.UUID]connector.CredentialKind, error)
+	Refs(ctx context.Context, orgID uuid.UUID, resourceIDs []uuid.UUID) (map[uuid.UUID]map[string]string, error)
 }
 
 // credentialSlot maps "" to the primary slot; agent_readonly exists only for
@@ -56,7 +60,8 @@ func (h *Handler) credentialTarget(ctx context.Context, org uuid.UUID, resourceI
 	return r, t, slot, err
 }
 
-// SetCredential stores a credential in a slot; its kind must be accepted by the resource type.
+// SetCredential stores a credential in a slot, a value or a vault:// ref
+// (never both: a request rule); its kind must be accepted by the resource type.
 func (h *Handler) SetCredential(ctx context.Context, req *connect.Request[werbotv1.SetCredentialRequest]) (*connect.Response[werbotv1.SetCredentialResponse], error) {
 	org, err := admin(ctx)
 	if err != nil {
@@ -70,7 +75,12 @@ func (h *Handler) SetCredential(ctx context.Context, req *connect.Request[werbot
 	if !slices.Contains(t.Credentials, kind) {
 		return nil, apperr.ToConnect(invalid("credential kind %q is not accepted by type %q", kind, r.Type))
 	}
-	if err := h.creds.Set(ctx, org, r.ID, slot, kind, req.Msg.GetValue()); err != nil {
+	if ref := req.Msg.GetRef(); ref != "" {
+		err = h.creds.SetRef(ctx, org, r.ID, slot, kind, ref)
+	} else {
+		err = h.creds.Set(ctx, org, r.ID, slot, kind, req.Msg.GetValue())
+	}
+	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.SetCredentialResponse{}), nil

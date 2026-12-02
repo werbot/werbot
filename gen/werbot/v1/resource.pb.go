@@ -364,8 +364,12 @@ type Resource struct {
 	AgentCredentialKind string `protobuf:"bytes,17,opt,name=agent_credential_kind,json=agentCredentialKind,proto3" json:"agent_credential_kind,omitempty"`
 	AgentReadonlyStatus string `protobuf:"bytes,18,opt,name=agent_readonly_status,json=agentReadonlyStatus,proto3" json:"agent_readonly_status,omitempty"`
 	AgentReadonlyDetail string `protobuf:"bytes,19,opt,name=agent_readonly_detail,json=agentReadonlyDetail,proto3" json:"agent_readonly_detail,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The vault:// reference stored instead of a value in the primary and
+	// agent_readonly slots ("" for a value or none); never a resolved secret.
+	CredentialRef      string `protobuf:"bytes,20,opt,name=credential_ref,json=credentialRef,proto3" json:"credential_ref,omitempty"`
+	AgentCredentialRef string `protobuf:"bytes,21,opt,name=agent_credential_ref,json=agentCredentialRef,proto3" json:"agent_credential_ref,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Resource) Reset() {
@@ -527,6 +531,20 @@ func (x *Resource) GetAgentReadonlyStatus() string {
 func (x *Resource) GetAgentReadonlyDetail() string {
 	if x != nil {
 		return x.AgentReadonlyDetail
+	}
+	return ""
+}
+
+func (x *Resource) GetCredentialRef() string {
+	if x != nil {
+		return x.CredentialRef
+	}
+	return ""
+}
+
+func (x *Resource) GetAgentCredentialRef() string {
+	if x != nil {
+		return x.AgentCredentialRef
 	}
 	return ""
 }
@@ -1383,13 +1401,18 @@ func (*DeleteResourceResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_resource_proto_rawDescGZIP(), []int{18}
 }
 
+// value and ref are never both set; both empty is valid only for kinds
+// without a value (ssh_ca), the server checks the kind.
 type SetCredentialRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	// empty only for kinds without a value (ssh_ca); the server checks the kind
-	Value         []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
-	Slot          string `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"` // "": primary, or agent_readonly (types with a query action); else unknown credential slot
+	// empty only for kinds without a value (ssh_ca) or with a ref
+	Value []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	Slot  string `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"` // "": primary, or agent_readonly (types with a query action); else unknown credential slot
+	// vault://<store>/<mount>/<path>#<key>[?version=N] instead of a value;
+	// refused for ssh_ca and oauth_client_secret
+	Ref           string `protobuf:"bytes,5,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1448,6 +1471,13 @@ func (x *SetCredentialRequest) GetValue() []byte {
 func (x *SetCredentialRequest) GetSlot() string {
 	if x != nil {
 		return x.Slot
+	}
+	return ""
+}
+
+func (x *SetCredentialRequest) GetRef() string {
+	if x != nil {
+		return x.Ref
 	}
 	return ""
 }
@@ -1691,7 +1721,7 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSTATE_UNKNOWN\x10\x01\x12\x11\n" +
 	"\rSTATE_HEALTHY\x10\x02\x12\x13\n" +
-	"\x0fSTATE_UNHEALTHY\x10\x03\"\xf6\x06\n" +
+	"\x0fSTATE_UNHEALTHY\x10\x03\"\xcf\a\n" +
 	"\bResource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -1716,7 +1746,9 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\tpreset_id\x18\x10 \x01(\tR\bpresetId\x122\n" +
 	"\x15agent_credential_kind\x18\x11 \x01(\tR\x13agentCredentialKind\x122\n" +
 	"\x15agent_readonly_status\x18\x12 \x01(\tR\x13agentReadonlyStatus\x122\n" +
-	"\x15agent_readonly_detail\x18\x13 \x01(\tR\x13agentReadonlyDetail\x1a9\n" +
+	"\x15agent_readonly_detail\x18\x13 \x01(\tR\x13agentReadonlyDetail\x12%\n" +
+	"\x0ecredential_ref\x18\x14 \x01(\tR\rcredentialRef\x120\n" +
+	"\x14agent_credential_ref\x18\x15 \x01(\tR\x12agentCredentialRef\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1a\n" +
@@ -1794,13 +1826,15 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\bresource\x18\x01 \x01(\v2\x13.werbot.v1.ResourceR\bresource\"1\n" +
 	"\x15DeleteResourceRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x18\n" +
-	"\x16DeleteResourceResponse\"\x95\x01\n" +
+	"\x16DeleteResourceResponse\"\xaa\x02\n" +
 	"\x14SetCredentialRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x1d\n" +
 	"\x04kind\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18 R\x04kind\x12\x1f\n" +
 	"\x05value\x18\x03 \x01(\fB\t\xbaH\x06z\x04\x18\x80\x80\x04R\x05value\x12\x12\n" +
-	"\x04slot\x18\x04 \x01(\tR\x04slot\"\x17\n" +
+	"\x04slot\x18\x04 \x01(\tR\x04slot\x12\x1a\n" +
+	"\x03ref\x18\x05 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x03ref:w\xbaHt\x1ar\n" +
+	"\x1bset_credential.value_or_ref\x12$value and ref are mutually exclusive\x1a-!(size(this.value) > 0 && size(this.ref) > 0)\"\x17\n" +
 	"\x15SetCredentialResponse\"W\n" +
 	"\x16ClearCredentialRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +

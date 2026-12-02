@@ -100,11 +100,12 @@ func timeouts(idle, maxDur *durationpb.Duration) (*time.Duration, *time.Duration
 }
 
 // resourceToProto never carries a credential value, only the kinds of the
-// primary and agent_readonly slots ("" for none).
-func resourceToProto(r Resource, kind, agentKind connector.CredentialKind) (*werbotv1.Resource, error) {
+// primary and agent_readonly slots ("" for none) and their refs per slot.
+func resourceToProto(r Resource, kind, agentKind connector.CredentialKind, refs map[string]string) (*werbotv1.Resource, error) {
 	out := &werbotv1.Resource{
 		Id: r.ID.String(), Name: r.Name, Type: r.Type, Category: string(r.Category), Labels: r.Labels,
 		CredentialKind: string(kind), AgentCredentialKind: string(agentKind),
+		CredentialRef: refs[slotPrimary], AgentCredentialRef: refs[slotAgentReadonly],
 		AgentReadonlyStatus: r.AgentReadonlyStatus, AgentReadonlyDetail: r.AgentReadonlyDetail,
 		CreatedAt: timestamppb.New(r.CreatedAt), UpdatedAt: timestamppb.New(r.UpdatedAt),
 	}
