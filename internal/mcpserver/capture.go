@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"sync"
 	"time"
+
+	"github.com/werbot/werbot/internal/mcpserver/dbquery"
 )
 
 // approvalNotice is what the gateway writes to stderr before it waits for
@@ -117,7 +119,7 @@ func (c *capture) wait(ctx context.Context, done <-chan exit, timeout, pendingAf
 		case e := <-done:
 			return c.result(e)
 		case <-notice:
-			notice, unanswered = nil, time.After(2*pendingAfter)
+			notice, unanswered = nil, time.After(dbquery.UnansweredAfter(pendingAfter))
 		case <-unanswered:
 			if c.awaiting() {
 				return c.waitError("no answer from the gateway")

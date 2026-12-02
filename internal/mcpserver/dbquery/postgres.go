@@ -67,7 +67,7 @@ type wait struct {
 // gateway's answer after its notice: the gateway refuses it with the retry
 // text by PendingAfter, or runs it once approved before then, within the
 // agent's statement_timeout (30 s by default).
-func holdLimit() time.Duration { return 2 * pendingAfter }
+func holdLimit() time.Duration { return UnansweredAfter(pendingAfter) }
 
 func openPostgres(ctx context.Context, conn net.Conn) (Conn, error) {
 	cfg, err := pgconn.ParseConfig(pgSettings)

@@ -26,6 +26,11 @@ const PendingAfter = 50 * time.Second
 // pendingAfter is PendingAfter; tests shrink it.
 var pendingAfter = PendingAfter
 
+// UnansweredAfter is how long a client waits for the gateway's answer after
+// its approval notice, when the gateway answers by pending: no answer by then
+// ends the wait as an error that the operation may have run.
+func UnansweredAfter(pending time.Duration) time.Duration { return 2 * pending }
+
 // Query is one db_query call: Text runs on Resource; MaxRows above 0 keeps
 // only that many rows; ApprovalID is for the transcript only.
 type Query struct {

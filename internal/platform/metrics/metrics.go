@@ -59,11 +59,11 @@ func labelString(labels []string) string {
 	}
 	var b strings.Builder
 	b.WriteByte('{')
-	for i := 1; i < len(labels); i += 2 {
-		if i > 1 {
+	for i := 0; i < len(labels); i += 2 {
+		if i > 0 {
 			b.WriteByte(',')
 		}
-		fmt.Fprintf(&b, `%s="%s"`, labels[i-1], escaper.Replace(labels[i]))
+		fmt.Fprintf(&b, `%s="%s"`, labels[i], escaper.Replace(labels[i+1])) //nolint:gosec // even length checked above
 	}
 	b.WriteByte('}')
 	return b.String()

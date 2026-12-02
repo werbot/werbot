@@ -131,7 +131,7 @@ Agents act for a sponsor with a run token (1 hour) and an SSH key held in memory
 
 - **Attribution.** The CA signs each agent certificate with the extensions `werbot-agent@werbot.com` and `werbot-run@werbot.com` (agent id and run id, both or neither). The gateway reads them from the certificate, so a client cannot claim to be another agent or run.
 - **Rights.** An agent has the sponsor's rights cut down to the agent's own rights, on top of the read-only baseline ([agents.md](agents.md#what-an-agent-may-do)).
-- **Fail closed.** A command that needs an approval and gets no answer before `command_approval_ttl` is denied with `Approval timed out`. A timeout is never an approval.
+- **Fail closed.** A command that needs an approval and gets no answer before `command_approval_ttl` is denied with `Approval timed out`. An agent's command (or PostgreSQL query) waits at most 50 seconds: the gateway then refuses it with `Approval required <id>: <url>; rerun after approval` (`werbot: approval required …` on PostgreSQL), the request stays pending, and the held command never runs. A timeout is never an approval.
 - **Masking.** Output masking hides secrets from an agent and from the screen. It is no defence against a malicious insider: the recording keeps the original ([policies.md](policies.md#output-masking)).
 - **Kill switch.** A lock stops an agent, a run, all agents of a user or all agents of the organization ([agents.md](agents.md#kill-switch)).
 

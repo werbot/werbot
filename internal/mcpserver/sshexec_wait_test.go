@@ -46,8 +46,8 @@ func TestSSHExecUnansweredWaitIsError(t *testing.T) {
 		want    ExecOutput
 	}{
 		{"call timeout", 0, true, DefaultTimeout, ExecOutput{Status: "error", Message: "timed out after 1m0s" + mayHaveRun, ApprovalID: "a1", ApprovalURL: url}},
-		{"no answer", 600, true, 2 * dbquery.PendingAfter, ExecOutput{Status: "error", Message: "no answer from the gateway" + mayHaveRun, ApprovalID: "a1", ApprovalURL: url}},
-		{"unknown approval", 600, false, 2 * dbquery.PendingAfter, ExecOutput{Status: "error", Message: "no answer from the gateway" + mayHaveRun}},
+		{"no answer", 600, true, dbquery.UnansweredAfter(dbquery.PendingAfter), ExecOutput{Status: "error", Message: "no answer from the gateway" + mayHaveRun, ApprovalID: "a1", ApprovalURL: url}},
+		{"unknown approval", 600, false, dbquery.UnansweredAfter(dbquery.PendingAfter), ExecOutput{Status: "error", Message: "no answer from the gateway" + mayHaveRun}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := srvAPI(t)

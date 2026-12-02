@@ -22,10 +22,12 @@ func (s *server) addTools() {
 		Description: "List the resources this agent may use, with the command classes allowed and those that need an approval."}, s.listResources)
 	addTool(s, &mcp.Tool{Name: "ssh_exec", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)},
 		Description: "Run one command on a resource over SSH, without a terminal. Output is capped at 64 KiB. " +
-			"A command that needs an approval returns pending_approval: call again with the same resource and command once it is approved."}, s.sshExec)
+			"A command that needs an approval returns pending_approval: call again with the same resource and command once it is approved. " +
+			"The gateway holds such a command for at most 50 seconds, so give it a timeout over 50 seconds: a wait that ends sooner is an error that the command may have run, not pending_approval."}, s.sshExec)
 	addTool(s, &mcp.Tool{Name: "db_query", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)},
 		Description: "Run one statement on a database resource and return its rows, each value as text or null. " +
-			"A statement that needs an approval returns pending_approval: call again with the same resource and query once it is approved."}, s.dbQuery)
+			"A statement that needs an approval returns pending_approval: call again with the same resource and query once it is approved. " +
+			"An approval wait ends within 50 seconds; a wait that ends without the gateway's answer is an error that the statement may have run, not pending_approval."}, s.dbQuery)
 	addTool(s, &mcp.Tool{Name: "request_access", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false)},
 		Description: "Ask for access to a resource for a time (Go duration such as 2h; empty: the organization default)."}, s.requestAccess)
 	addTool(s, &mcp.Tool{Name: "run_status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
