@@ -32,7 +32,34 @@ Every criterion prints a `RESULT | <load> | <metric> | <criterion> | <result> | 
 
 ### L5 stand and results
 
-Default profile (20 runs at 1 000 calls a minute for 10 minutes, 500 relayed terminals held 2 minutes). All rows PASS, exit code 0.
+Release-gate run of 2026-12-02, one `make load` with L6 ([L6 stand and results](#l6-stand-and-results)): default profile (20 runs at 1 000 calls a minute for 10 minutes, 500 relayed terminals held 2 minutes). All rows PASS, exit code 0.
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-02 (run 22:34–22:52 UTC, L5 and L6) |
+| Werbot commit | beb88fa2 |
+| Host | 8 vCPU AMD EPYC-Milan (KVM, 4 cores × 2 threads), 30 GiB RAM, 225 GB disk; nothing else runs on it |
+| OS, kernel | Ubuntu 26.04.1 LTS, 7.0.0-44-generic |
+| Docker, Compose, Go | 29.10.1, 5.8.1, 1.27.4 |
+| Command | `ulimit -n 65536; make load LOAD_TESTS='L5 L6'` |
+
+| Load | Metric | Criterion | Result | Pass |
+|---|---|---|---|---|
+| L5 | agent ssh_exec errors | 0 | 0 of 10000 | PASS |
+| L5 | agent ssh_exec answered | 10000 | 10000 | PASS |
+| L5 | agent sessions recorded | = calls | 10000 of 10000 | PASS |
+| L5 | agent ssh_exec rate | reference | 1000/min over 20 runs | PASS |
+| L5 | agent ssh_exec p99 | reference | 54ms | PASS |
+| L5 | RSS gw1 / gw2 (AgentExec) | ≤ budget | max 81.2 / 80.7 MB, budget 200 MB; 0 of 120 samples over | PASS |
+| L5 | RSS server1 / server2 (AgentExec) | ≤ budget | max 193.7 / 113.6 MB, budget 300.1 MB; 0 of 120 samples over | PASS |
+| L5 | terminals broken during the hold | 0 | 0 | PASS |
+| L5 | werbot_relay_streams server2 / server1 | 500 / 500 | 500 / 500 | PASS |
+| L5 | werbot_relay_rejected_total{reason="limit"} | 0 | 0 | PASS |
+| L5 | RSS gw1 (Relays) | ≤ budget | max 236.9 MB, budget 328.0 MB at 500 active; 0 of 32 samples over | PASS |
+| L5 | RSS server1 (Relays) | ≤ budget | max 299.7 MB, budget 332.1 MB at 501 active; 0 of 32 samples over | PASS |
+| L5 | RSS server2 (Relays) | ≤ budget | max 142.8 MB, budget 332.0 MB at 500 active; 0 of 32 samples over | PASS |
+
+Run 11 of 2026-11-25 ([L5 run history](#l5-run-history)), default profile. All rows PASS, exit code 0.
 
 | Field | Value |
 |---|---|
@@ -147,7 +174,36 @@ Smaller run: `LOAD_ARGS='-load.l6-samples=1000 -load.l6-sessions=10 -load.l6-eve
 
 ### L6 stand and results
 
-Trial run on the owner's Linux host (owner decision O2) with a reduced profile. The full-profile run before the `v1.0.0` tag is a step of the release checklist ([release-v1.md](../../docs/maintainers/release-v1.md)).
+Release-gate run of 2026-12-02 ([release-v1.md](../../docs/maintainers/release-v1.md) step 4.1), one `make load` with L5: host, commit and command in [L5 stand and results](#l5-stand-and-results). Default profile (`-load.l6-samples=5000`, `-load.l6-sessions=50`, `-load.l6-events=600000`). All rows PASS on attempt 1 of 3, no skip, exit code 0.
+
+| Load | Metric | Criterion | Result | Pass |
+|---|---|---|---|---|
+| L6 | prod-db repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.082 / 0.136 ms | PASS |
+| L6 | prod-db prepared added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.084 / 0.151 ms | PASS |
+| L6 | prod-db new text added p99 | ≤ 2 ms | 0.234 ms | PASS |
+| L6 | prod-db stream (Werbot / direct) | ≥ 90 % | 113.5 % (direct 430, Werbot 488 MB/s) | PASS |
+| L6 | prod-db connect added p99 | ≤ 30 ms | 8.870 ms | PASS |
+| L6 | prod-mysql repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.070 / 0.141 ms | PASS |
+| L6 | prod-mysql prepared added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.071 / 0.148 ms | PASS |
+| L6 | prod-mysql new text added p99 | ≤ 2 ms | 0.166 ms | PASS |
+| L6 | prod-mysql stream (Werbot / tcp) | ≥ 90 % | 100.9 % (direct 247, tcp 223, Werbot 225 MB/s) | PASS |
+| L6 | prod-mysql connect added p99 | ≤ 30 ms | 8.302 ms | PASS |
+| L6 | prod-redis repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.096 / 0.348 ms | PASS |
+| L6 | prod-redis stream (Werbot / tcp) | ≥ 90 % | 107.2 % (direct 2421, tcp 579, Werbot 621 MB/s) | PASS |
+| L6 | prod-redis connect added p99 | ≤ 30 ms | 7.745 ms | PASS |
+| L6 | background operations failed (50 sessions × 3 at 20/s) | 0 | 0 of 108983 | PASS |
+| L6 | RSS gw1 / gw2 | ≤ budget | max 386.8 / 332.3 MB, budget 972.4 / 934.0 MB; 0 of 7 samples over | PASS |
+| L6 | RSS server1 / server2 (DatabaseOverhead) | ≤ budget | max 195.3 / 99.2 MB, budget 300.1 MB; 0 of 7 samples over | PASS |
+| L6 | OpenBao kv get p99 (precondition) | ≤ 20 ms | 0.961 ms | PASS |
+| L6 | vault-db connect added p99 (over direct) | ≤ 30 ms | 10.638 ms | PASS |
+| L6 | remote db_query added p99 (warm run, nginx affinity) | ≤ 10 ms | 5.601 ms | PASS |
+| L6 | export: events delivered | 600000 | 600000 of 600000 | PASS |
+| L6 | export rate (one sink) | ≥ 2000 events/s | 9019 events/s | PASS |
+| L6 | RSS server1 / server2 (ExportThroughput) | ≤ budget | max 112.9 / 108.8 MB, budget 300.6 / 300.5 MB; 0 of 14 samples over | PASS |
+
+The first full-profile run of the day, on 05cb09de with the same host and command, failed two stream rows held to the old references: prod-mysql 89.3 % of direct (attempt 3 of 3) and prod-redis 45.2 % of a relay without SSH; every other L5 and L6 row passed. The profiles under "Stream baselines" above led to the tcp references (owner decisions 2026-12-02); the thresholds are unchanged.
+
+Trial run on the owner's Linux host (owner decision O2) with a reduced profile, before the stream references changed:
 
 | Field | Value |
 |---|---|
@@ -181,7 +237,7 @@ Trial run on the owner's Linux host (owner decision O2) with a reduced profile. 
 | L6 | remote db_query added p99 (warm run) | ≤ 10 ms | 6.435 ms | PASS |
 | L6 | export rate (one sink), 100 000 events | ≥ 2000 events/s | 9537 events/s, all delivered | PASS |
 
-The two prod-redis misses are open (O7), thresholds unchanged. A profile of gw1 (stage 26) puts them on the SSH entry, not the redis connector: one SSH session moves about 650 MB/s (write syscalls and AES-GCM per packet of at most 32 KiB), and a plain `tcp` resource through the same entry reaches the same share. The mysql stream row sits at the edge of run-to-run noise (87–101 % across runs).
+The two prod-redis misses of this trial were closed by the release-gate run above (the stream row now held to a tcp resource; the repeated row passed), thresholds unchanged. A profile of gw1 (stage 26) puts them on the SSH entry, not the redis connector: one SSH session moves about 650 MB/s (write syscalls and AES-GCM per packet of at most 32 KiB), and a plain `tcp` resource through the same entry reaches the same share. The mysql stream row sits at the edge of run-to-run noise (87–101 % across runs).
 
 ## Stand
 
