@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 	"github.com/werbot/werbot/test/cluster"
 )
 
@@ -60,10 +61,13 @@ func l6DatabaseOverhead(t *testing.T) {
 }
 
 // dbRows measures one database: a direct session and one through gw1.
+// The latency and connect rows go straight to gw1's SSH entry (dialGW1);
+// the stream row goes through nginx (:2201) as werbot connect does.
 func dbRows(t *testing.T, db l6DB) {
 	ctx := t.Context()
 	directDial := direct(net.JoinHostPort(db.ip, db.port))
-	gwDial := through(st.Dial(t, nginxAddr(2201), "alice+"+db.resource), net.JoinHostPort(db.resource, db.port))
+	target := net.JoinHostPort(db.resource, db.port)
+	gwDial := through(dialGW1(t, "alice+"+db.resource), target)
 	if db.seed != nil {
 		require.NoError(t, db.seed(ctx, directDial, "app", cluster.DBMarker), "store the %s stream value", db.resource)
 	}
@@ -89,13 +93,30 @@ func dbRows(t *testing.T, db l6DB) {
 		result += ", " + attemptOf(k)
 		report(t, "L6", name+" added p50 / p99", criterion, result, (r.max50 == 0 || p50 <= r.max50) && p99 <= r.max99)
 	}
-	sd, sv, k := throughput(t, timed(t, db.resource+" stream direct", d.stream), timed(t, db.resource+" stream through Werbot", v.stream))
-	sh := share([2]time.Duration{sd, sv})
-	report(t, "L6", db.resource+" stream (Werbot / direct)", fmt.Sprintf("≥ %.0f %%", 100*streamShare),
-		fmt.Sprintf("%.1f %% (median read %s direct, %s through Werbot), %s", 100*sh, sd, sv, attemptOf(k)), sh >= streamShare)
+	streamRow(t, db, d, openL6(t, db, through(st.Dial(t, nginxAddr(2201), "alice+"+db.resource), target), db.user, ""))
 	connectRow(t, db.resource+" connect added p99", connectP99,
 		func(ctx context.Context) error { return db.connect(ctx, directDial, "app", cluster.DBMarker) },
 		func(ctx context.Context) error { return db.connect(ctx, gwDial, db.user, "") })
+}
+
+// streamRow reports Werbot's stream throughput against its reference:
+// direct, or a minimal relay to the target in the same run (db.relay).
+// Every row prints direct, the relay when used, and Werbot in MB/s.
+func streamRow(t *testing.T, db l6DB, d, v *l6Conn) {
+	names, ops := []string{"direct"}, []func() time.Duration{timed(t, db.resource+" stream direct", d.stream)}
+	if db.relay {
+		r := openL6(t, db, direct(hotpath.Relay(t, net.JoinHostPort(db.ip, db.port))), "app", cluster.DBMarker)
+		names, ops = append(names, "relay"), append(ops, timed(t, db.resource+" stream relay", r.stream))
+	}
+	names, ops = append(names, "Werbot"), append(ops, timed(t, db.resource+" stream through Werbot", v.stream))
+	med, k := throughput(t, ops...)
+	rates := make([]string, len(med))
+	for i, m := range med {
+		rates[i] = fmt.Sprintf("%s %.0f MB/s", names[i], db.streamBytes/1e6/m.Seconds())
+	}
+	sh := refShare(med)
+	report(t, "L6", fmt.Sprintf("%s stream (Werbot / %s)", db.resource, names[len(names)-2]), fmt.Sprintf("≥ %.0f %%", 100*streamShare),
+		fmt.Sprintf("%.1f %% (%s), %s", 100*sh, strings.Join(rates, ", "), attemptOf(k)), sh >= streamShare)
 }
 
 // connectRow reports the added connect p99 of proxied over direct, l6Connects of each per attempt.

@@ -100,17 +100,27 @@ func TestThroughput(t *testing.T) {
 	calls := 0
 	direct := func() time.Duration { return 100 * time.Millisecond }
 	slow := func() time.Duration { calls++; return 125 * time.Millisecond } // 80 % of direct
-	d, v, k := throughput(t, direct, slow)
+	med, k := throughput(t, direct, slow)
 	assert.Equal(t, 1, k, "all equal: the first is the best")
-	assert.Equal(t, 100*time.Millisecond, d)
-	assert.Equal(t, 125*time.Millisecond, v)
+	assert.Equal(t, []time.Duration{100 * time.Millisecond, 125 * time.Millisecond}, med)
 	assert.Equal(t, hotpath.Attempts*(l6StreamSamples+1), calls, "every attempt: one warm-up and the samples")
 	calls = 0
 	fast := func() time.Duration { calls++; return 105 * time.Millisecond }
-	_, v, k = throughput(t, direct, fast)
+	med, k = throughput(t, direct, fast)
 	assert.Equal(t, 1, k)
-	assert.Equal(t, 105*time.Millisecond, v)
+	assert.Equal(t, 105*time.Millisecond, med[1])
 	assert.Equal(t, l6StreamSamples+1, calls, "the first attempt passes")
+
+	// with a relay, Werbot is held to the relay, not to direct (O7)
+	calls = 0
+	fast = func() time.Duration { return 50 * time.Millisecond }
+	relay := func() time.Duration { return 200 * time.Millisecond }
+	gw := func() time.Duration { calls++; return 210 * time.Millisecond } // 95 % of the relay, 24 % of direct
+	med, k = throughput(t, fast, relay, gw)
+	assert.Equal(t, 1, k)
+	assert.Equal(t, []time.Duration{50 * time.Millisecond, 200 * time.Millisecond, 210 * time.Millisecond}, med)
+	assert.Equal(t, l6StreamSamples+1, calls, "within the relay budget at the first attempt")
+	assert.InDelta(t, 200.0/210, refShare(med), 1e-9)
 }
 
 func TestDeliveries(t *testing.T) {
@@ -181,4 +191,10 @@ func serveRESP(c net.Conn) {
 			return
 		}
 	}
+}
+
+func TestProxyLine(t *testing.T) {
+	l := &net.TCPAddr{IP: net.IPv4(10, 231, 0, 1), Port: 40000}
+	r := &net.TCPAddr{IP: net.IPv4(10, 231, 0, 21), Port: 2222}
+	assert.Equal(t, "PROXY TCP4 10.231.0.1 10.231.0.21 40000 2222\r\n", proxyLine(l, r), "the harness's own address, as nginx would send it")
 }

@@ -38,7 +38,7 @@ var selectOne = map[string]any{"resource": "prod-db", "query": "SELECT 1"}
 
 // l6VaultConnect: with OpenBao answering a kv get within vaultP99 (else the
 // stand is too slow and the test skips: a skip is not a pass), a connect to
-// vault-db through gw1 (password fetched from OpenBao) adds at most
+// vault-db straight to gw1's SSH entry (password fetched from OpenBao) adds at most
 // connectP99 over the database's own handshake: a direct connect to the
 // same target as the same role vault_app.
 func l6VaultConnect(t *testing.T) {
@@ -59,7 +59,7 @@ func l6VaultConnect(t *testing.T) {
 	}
 	pg := l6DBs[0] // vault-db is the PostgreSQL target as vault_app
 	target := direct(net.JoinHostPort(pg.ip, pg.port))
-	vault := through(st.Dial(t, nginxAddr(2201), "alice+vault-db"), "vault-db:5432")
+	vault := through(dialGW1(t, "alice+vault-db"), "vault-db:5432")
 	requireVaultApp(t, vault)
 	connectRow(t, "vault-db connect added p99 (over direct)", connectP99,
 		func(ctx context.Context) error { return connectPG(ctx, target, "vault_app", cluster.VaultMarker) },

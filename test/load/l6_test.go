@@ -89,25 +89,38 @@ func interleave(direct, proxied func() time.Duration, warm, n int) (d, v []time.
 	return d, v
 }
 
-// throughput reads the stream l6StreamSamples times each way, interleaved,
-// after one warm-up each, and returns the median durations of the first of
-// hotpath.Attempts attempts with proxied at least streamShare of direct's
-// rate, else of the attempt closest to it, and that attempt's number. Both
-// read the same bytes.
-func throughput(t testing.TB, direct, proxied func() time.Duration) (d, v time.Duration, attempt int) {
+// throughput reads the stream of each op (direct, the optional relay, then
+// Werbot; all read the same bytes) l6StreamSamples times, interleaved, after
+// one warm-up each. It returns the median durations of the first of
+// hotpath.Attempts attempts where Werbot reaches streamShare of the
+// reference, the op before it, else of the attempt closest to it, and that
+// attempt's number.
+func throughput(t testing.TB, ops ...func() time.Duration) (medians []time.Duration, attempt int) {
 	t.Helper()
-	r, k := bestOf(func() [2]time.Duration {
-		d, v := interleave(direct, proxied, 1, l6StreamSamples)
-		r := [2]time.Duration{p50(d), p50(v)}
-		t.Logf("stream median direct %v, Werbot %v (%.1f %%)", r[0], r[1], 100*share(r))
-		return r
-	}, func(r [2]time.Duration) bool { return share(r) >= streamShare },
-		func(r [2]time.Duration) float64 { return -share(r) })
-	return r[0], r[1], k
+	return bestOf(func() []time.Duration {
+		ds := make([][]time.Duration, len(ops))
+		for i := range l6StreamSamples + 1 {
+			for j, op := range ops {
+				if d := op(); i > 0 { // the first is the warm-up
+					ds[j] = append(ds[j], d)
+				}
+			}
+		}
+		med := make([]time.Duration, len(ops))
+		for j := range ds {
+			med[j] = p50(ds[j])
+		}
+		t.Logf("stream medians %v (Werbot %.1f %% of the reference)", med, 100*refShare(med))
+		return med
+	}, func(med []time.Duration) bool { return refShare(med) >= streamShare },
+		func(med []time.Duration) float64 { return -refShare(med) })
 }
 
-// share is proxied's rate over direct's for the same bytes: direct / proxied time.
-func share(r [2]time.Duration) float64 { return r[0].Seconds() / r[1].Seconds() }
+// refShare is Werbot's rate (the last median) over the reference's (the one
+// before it) for the same bytes.
+func refShare(med []time.Duration) float64 {
+	return med[len(med)-2].Seconds() / med[len(med)-1].Seconds()
+}
 
 // bestOf makes up to hotpath.Attempts attempts and returns the first that
 // passes, else the one with the lowest score, with its number (from 1).

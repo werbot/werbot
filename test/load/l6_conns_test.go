@@ -6,14 +6,18 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"testing"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/redis/go-redis/v9"
+	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -34,6 +38,37 @@ func through(c *gossh.Client, target string) dialer {
 	return func(ctx context.Context) (net.Conn, error) { return c.DialContext(ctx, "tcp", target) }
 }
 
+// gw1SSH is gw1's SSH entry on the stand's public network
+// (test/cluster/docker-compose.yaml). The latency and connect rows dial it
+// straight, without nginx: the nginx hop is covered by the cluster
+// scenarios (owner decision 2026-12-02).
+const gw1SSH = "10.231.0.21:2222"
+
+// dialGW1 connects to gw1's SSH entry as user with alice's key, pinned to
+// the pool host key. The gateway takes the PROXY protocol on its entry, so
+// the connection starts with the header nginx would send, naming this
+// host. Cleanup closes the client.
+func dialGW1(t *testing.T, user string) *gossh.Client {
+	t.Helper()
+	c, err := net.DialTimeout("tcp", gw1SSH, 10*time.Second)
+	require.NoError(t, err, "dial gw1")
+	_, err = c.Write([]byte(proxyLine(c.LocalAddr(), c.RemoteAddr())))
+	require.NoError(t, err, "PROXY header to gw1")
+	cfg := &gossh.ClientConfig{User: user, Auth: []gossh.AuthMethod{gossh.PublicKeys(st.Key)},
+		HostKeyCallback: gossh.FixedHostKey(st.HostKey), Timeout: 10 * time.Second}
+	cc, chans, reqs, err := gossh.NewClientConn(c, gw1SSH, cfg)
+	require.NoError(t, err, "SSH to gw1 as %s", user)
+	client := gossh.NewClient(cc, chans, reqs)
+	t.Cleanup(func() { _ = client.Close() })
+	return client
+}
+
+// proxyLine is the PROXY protocol v1 header of a TCP4 connection from l to r.
+func proxyLine(l, r net.Addr) string {
+	la, ra := l.(*net.TCPAddr), r.(*net.TCPAddr)
+	return fmt.Sprintf("PROXY TCP4 %s %s %d %d\r\n", la.IP, ra.IP, la.Port, ra.Port)
+}
+
 // l6Conn is one database session: its operations, nil where the protocol
 // has no such row.
 type l6Conn struct {
@@ -51,6 +86,11 @@ type l6DB struct {
 	open               func(ctx context.Context, dial dialer, user, pass string) (*l6Conn, error)
 	connect            func(ctx context.Context, dial dialer, user, pass string) error
 	seed               func(ctx context.Context, dial dialer, user, pass string) error // stores the stream value directly; nil: none
+	streamBytes        float64                                                         // payload bytes of the stream operation
+	// relay: the stream row is held to a minimal relay in the same run
+	// (hotpath.Relay), not to direct: docs/scaling.md, owner decision O7
+	// (redis, mongodb); preflight 26: Ruling L6-a.
+	relay bool
 }
 
 // texts numbers the new texts of this process: each is sent once.
@@ -68,9 +108,9 @@ const (
 )
 
 var l6DBs = []l6DB{
-	{"prod-db", "5432", "10.231.0.51", "alice", openPG, connectPG, nil},
-	{"prod-mysql", "3306", "10.231.0.52", "alice", openMySQL, connectMySQL, nil},
-	{"prod-redis", "6379", "10.231.0.53", "", openRedis, connectRedis, seedRedisStream}, // no AUTH, as a client of werbot connect
+	{"prod-db", "5432", "10.231.0.51", "alice", openPG, connectPG, nil, 100_000 * 1024, false},
+	{"prod-mysql", "3306", "10.231.0.52", "alice", openMySQL, connectMySQL, nil, 100_000 * 1024, false},
+	{"prod-redis", "6379", "10.231.0.53", "", openRedis, connectRedis, seedRedisStream, redisStream, true}, // no AUTH, as a client of werbot connect
 }
 
 func dialPG(ctx context.Context, dial dialer, user, pass string) (*pgconn.PgConn, error) {
