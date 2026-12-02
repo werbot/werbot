@@ -290,6 +290,14 @@ func instanceClient(t *testing.T, dataDir string) gatewayv1connect.TunnelService
 	return c
 }
 
+// count runs a count(*) query.
+func (s *stack) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	var n int
+	require.NoError(t, s.pool.QueryRow(context.Background(), query, args...).Scan(&n))
+	return n
+}
+
 // services are newServices on the stack's database with the server's secret key and CA.
 func (s *stack) services(t *testing.T) *services {
 	t.Helper()

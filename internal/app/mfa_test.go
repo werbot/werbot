@@ -193,6 +193,14 @@ func enrollTOTP(t *testing.T, c mfaClients) string {
 	return enr.Msg.GetSecret()
 }
 
+// stepUp passes a fresh second factor in the session c with a TOTP code.
+func stepUp(t *testing.T, c mfaClients, code string) {
+	t.Helper()
+	_, err := c.auth.CompleteStepUp(context.Background(), connect.NewRequest(&werbotv1.CompleteStepUpRequest{
+		Proof: &werbotv1.CompleteStepUpRequest_TotpCode{TotpCode: code}}))
+	require.NoError(t, err)
+}
+
 // totpAt is the TOTP code of secret at now+d. Codes taken at increasing d
 // belong to increasing steps, so each is accepted once.
 func totpAt(t *testing.T, secret string, d time.Duration) string {
