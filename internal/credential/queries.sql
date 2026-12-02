@@ -1,19 +1,32 @@
 -- name: UpsertCredential :execrows
--- The DO UPDATE only touches a row of the same organization.
-INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, slot)
-VALUES (@org_id, @resource_id, @kind, @ciphertext, @key_id, @slot)
+-- The DO UPDATE only touches a row of the same organization. A row holds a
+-- sealed value or a ref: writing one clears the other.
+INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, ref, slot)
+VALUES (@org_id, @resource_id, @kind, @ciphertext, @key_id, @ref, @slot)
 ON CONFLICT (resource_id, slot) DO UPDATE
-SET kind = EXCLUDED.kind, ciphertext = EXCLUDED.ciphertext, key_id = EXCLUDED.key_id, updated_at = now()
+SET kind = EXCLUDED.kind, ciphertext = EXCLUDED.ciphertext, key_id = EXCLUDED.key_id, ref = EXCLUDED.ref, updated_at = now()
 WHERE credential.org_id = EXCLUDED.org_id;
 
 -- name: DeleteCredential :execrows
 DELETE FROM credential WHERE resource_id = @resource_id AND org_id = @org_id AND slot = @slot;
 
 -- name: GetCredential :one
-SELECT kind, ciphertext, key_id, updated_at FROM credential WHERE resource_id = @resource_id AND org_id = @org_id AND slot = @slot;
+SELECT kind, ciphertext, key_id, ref, updated_at FROM credential WHERE resource_id = @resource_id AND org_id = @org_id AND slot = @slot;
 
 -- name: ListCredentialKinds :many
 SELECT resource_id, kind FROM credential WHERE org_id = @org_id AND slot = @slot AND resource_id = ANY(@resource_ids::uuid[]);
+
+-- name: ListCredentialRefs :many
+SELECT resource_id, slot, ref::text AS ref FROM credential
+WHERE org_id = @org_id AND ref IS NOT NULL AND resource_id = ANY(@resource_ids::uuid[]);
+
+-- name: GetResourcePool :one
+SELECT gateway_id FROM resource WHERE id = @resource_id AND org_id = @org_id;
+
+-- name: ShareRefStore :one
+-- The store a new ref names. FOR SHARE: a concurrent DeleteSecretStore
+-- either waits and then sees the ref, or deletes first and this finds no row.
+SELECT kv_mounts, pool_ids FROM secret_store WHERE org_id = @org_id AND name = @name FOR SHARE;
 
 -- name: SetAgentReadonlyStatus :exec
 -- The verification state of the agent_readonly slot; resource.updated_at is
@@ -61,3 +74,58 @@ DELETE FROM mcp_upstream_token WHERE org_id = @org_id AND user_id = @user_id AND
 
 -- name: ListUpstreamTokens :many
 SELECT resource_id, expires_at, scopes FROM mcp_upstream_token WHERE org_id = @org_id AND user_id = @user_id;
+
+-- Secret stores (stage 25): SecretStoreService and the gateway tunnel. Every
+-- query filters by org_id; a store name matches ^[a-z0-9-]{1,63}$, so it
+-- holds no LIKE wildcard.
+
+-- name: ListSecretStores :many
+-- The sealed auth secret stays in the table: only its presence is read.
+SELECT id, name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config, pool_ids,
+    (auth_secret_ciphertext IS NOT NULL)::bool AS has_auth_secret, created_at
+FROM secret_store
+WHERE org_id = @org_id AND (sqlc.narg(id)::uuid IS NULL OR id = sqlc.narg(id))
+ORDER BY name;
+
+-- name: CountOrgPools :one
+SELECT count(*) FROM gateway WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
+
+-- name: CreateSecretStore :one
+INSERT INTO secret_store (org_id, name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config,
+    auth_secret_ciphertext, key_id, pool_ids, created_by)
+VALUES (@org_id, @name, 'vault', @address, @namespace, @ca_pem, @kv_mounts, @auth_method, @auth_config,
+    @auth_secret_ciphertext, @key_id, @pool_ids, @created_by)
+RETURNING id;
+
+-- name: LockSecretStore :one
+-- Update and Delete hold the row: a concurrent SetRef of the store waits.
+SELECT name, kind, address, ca_pem, auth_method, auth_secret_ciphertext, key_id FROM secret_store
+WHERE id = @id AND org_id = @org_id FOR UPDATE;
+
+-- name: UpdateSecretStore :exec
+UPDATE secret_store SET address = @address, namespace = @namespace, ca_pem = @ca_pem, kv_mounts = @kv_mounts,
+    auth_method = @auth_method, auth_config = @auth_config, auth_secret_ciphertext = @auth_secret_ciphertext,
+    key_id = @key_id, pool_ids = @pool_ids
+WHERE id = @id AND org_id = @org_id;
+
+-- name: SecretStoreInUse :one
+SELECT EXISTS (SELECT 1 FROM credential WHERE org_id = @org_id AND ref LIKE 'vault://' || @name::text || '/%');
+
+-- name: DeleteSecretStore :exec
+DELETE FROM secret_store WHERE id = @id AND org_id = @org_id;
+
+-- name: ListPoolSecretStores :many
+-- The stores offered to a pool, each with the resources of that pool holding
+-- a ref to it, ascending.
+SELECT s.id, s.name, s.kind, s.address, s.namespace, s.ca_pem, s.kv_mounts, s.auth_method, s.auth_config, coalesce((
+        SELECT array_agg(DISTINCT c.resource_id ORDER BY c.resource_id)
+        FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
+        WHERE c.org_id = s.org_id AND r.gateway_id = @pool_id::uuid AND c.ref LIKE 'vault://' || s.name || '/%'
+    ), '{}')::uuid[] AS resource_ids
+FROM secret_store s
+WHERE s.org_id = @org_id AND @pool_id::uuid = ANY(s.pool_ids)
+ORDER BY s.name;
+
+-- name: GetPoolSecretStore :one
+SELECT auth_method, auth_config, auth_secret_ciphertext, key_id FROM secret_store
+WHERE id = @id AND org_id = @org_id AND @pool_id::uuid = ANY(pool_ids);

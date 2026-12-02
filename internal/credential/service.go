@@ -34,11 +34,15 @@ func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(Store, pgx.Tx
 	return dbx.InOrg(ctx, s.pool, orgID, p.UserID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
 
-// audit records action; data holds ids, slot and kind only, never the secret.
-func audit(ctx context.Context, tx pgx.Tx, orgID, resourceID uuid.UUID, action, slot string, kind connector.CredentialKind) error {
+// audit records action; data holds ids, slot, kind and a ref (not a
+// secret), never the value.
+func audit(ctx context.Context, tx pgx.Tx, orgID, resourceID uuid.UUID, action, slot string, kind connector.CredentialKind, ref *string) error {
 	e := auditlog.Event{OrgID: &orgID, ActorKind: "system", Action: action, TargetType: "resource",
 		TargetID: resourceID.String(), IP: clientip.From(ctx),
 		Data: map[string]any{"resource_id": resourceID.String(), "slot": slot, "kind": string(kind)}}
+	if ref != nil {
+		e.Data["ref"] = *ref
+	}
 	if p, ok := principal.From(ctx); ok {
 		e.ActorUserID, e.ActorKind = &p.UserID, "user"
 	}
@@ -75,19 +79,31 @@ func (s *Service) Set(ctx context.Context, orgID, resourceID uuid.UUID, slot str
 	if err != nil {
 		return fmt.Errorf("credential: seal: %w", err)
 	}
-	return notFound(s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
-		n, err := st.UpsertCredential(ctx, dbq.UpsertCredentialParams{
-			OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Ciphertext: sealed, KeyID: &keyID, Slot: slot})
+	return s.write(ctx, dbq.UpsertCredentialParams{
+		OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Ciphertext: sealed, KeyID: &keyID, Slot: slot}, nil)
+}
+
+// write stores arg (a sealed value or a ref; the other is cleared), marks the
+// agent_readonly slot pending and audits credential.set in one transaction;
+// check runs first in it.
+func (s *Service) write(ctx context.Context, arg dbq.UpsertCredentialParams, check func(Store) error) error {
+	return notFound(s.tx(ctx, arg.OrgID, func(st Store, tx pgx.Tx) error {
+		if check != nil {
+			if err := check(st); err != nil {
+				return err
+			}
+		}
+		n, err := st.UpsertCredential(ctx, arg)
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return pgx.ErrNoRows
 		}
-		if err := markAgentReadonly(ctx, st, orgID, resourceID, slot, "pending"); err != nil {
+		if err := markAgentReadonly(ctx, st, arg.OrgID, arg.ResourceID, arg.Slot, "pending"); err != nil {
 			return err
 		}
-		return audit(ctx, tx, orgID, resourceID, "credential.set", slot, kind)
+		return audit(ctx, tx, arg.OrgID, arg.ResourceID, "credential.set", arg.Slot, connector.CredentialKind(arg.Kind), arg.Ref)
 	}))
 }
 
@@ -112,7 +128,7 @@ func (s *Service) Clear(ctx context.Context, orgID, resourceID uuid.UUID, slot s
 		if err := markAgentReadonly(ctx, st, orgID, resourceID, slot, "none"); err != nil {
 			return err
 		}
-		return audit(ctx, tx, orgID, resourceID, "credential.clear", slot, connector.CredentialKind(cur.Kind))
+		return audit(ctx, tx, orgID, resourceID, "credential.clear", slot, connector.CredentialKind(cur.Kind), nil)
 	})
 }
 
@@ -133,7 +149,8 @@ func (s *Service) Kinds(ctx context.Context, orgID uuid.UUID, resourceIDs []uuid
 	return out, err
 }
 
-// Reveal decrypts the credential in slot. Only the gateway paths may call it.
+// Reveal decrypts the credential in slot, or returns its ref unresolved.
+// Only the gateway paths may call it.
 func (s *Service) Reveal(ctx context.Context, orgID, resourceID uuid.UUID, slot string) (Secret, error) {
 	if err := checkSlot(slot); err != nil {
 		return Secret{}, err
@@ -147,7 +164,10 @@ func (s *Service) Reveal(ctx context.Context, orgID, resourceID uuid.UUID, slot 
 	if err != nil {
 		return Secret{}, notFound(err)
 	}
-	if row.Ciphertext == nil || row.KeyID == nil {
+	if row.Ref != nil {
+		return Secret{Kind: connector.CredentialKind(row.Kind), Ref: *row.Ref, Version: row.UpdatedAt.UnixMicro()}, nil
+	}
+	if row.KeyID == nil { // ssh_ca may hold neither a value nor a ref
 		return Secret{}, notFound(pgx.ErrNoRows)
 	}
 	value, err := s.box.Open(row.Ciphertext, *row.KeyID)

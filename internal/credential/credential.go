@@ -29,10 +29,12 @@ const (
 	SlotAgentReadonly = "agent_readonly"
 )
 
-// Secret is a decrypted credential.
+// Secret is a decrypted credential: a value, or a vault:// reference the
+// gateway resolves per session (Value nil).
 type Secret struct {
 	Kind    connector.CredentialKind
 	Value   []byte
+	Ref     string
 	Version int64 // credential.updated_at in microseconds
 }
 

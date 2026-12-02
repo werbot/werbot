@@ -80,6 +80,16 @@ func Gateway(t testing.TB, pool *pgxpool.Pool, orgID uuid.UUID, name string) uui
 		orgID, name)
 }
 
+// SecretStore inserts a jwt secret store of orgID named name, offered to
+// poolIDs; none gives it to no pool, which the API never stores.
+func SecretStore(t testing.TB, pool *pgxpool.Pool, orgID uuid.UUID, name string, poolIDs ...uuid.UUID) uuid.UUID {
+	t.Helper()
+	return insertID(t, pool,
+		`INSERT INTO secret_store (org_id, name, kind, address, auth_method, auth_config, pool_ids)
+		 VALUES ($1, $2, 'vault', 'https://vault.example', 'jwt', '{"role": "werbot"}', $3) RETURNING id`,
+		orgID, name, append([]uuid.UUID{}, poolIDs...))
+}
+
 // Instance inserts a never-seen instance of gatewayID with a random certificate serial valid for 24h.
 func Instance(t testing.TB, pool *pgxpool.Pool, orgID, gatewayID uuid.UUID) uuid.UUID {
 	t.Helper()
