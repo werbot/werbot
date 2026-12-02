@@ -203,6 +203,7 @@ func TestRedteam8AgentCredentialWithWriteClosesResource(t *testing.T) {
 	t.Cleanup(func() {
 		agentCredential(t, id, "agent_ro", p3stand.AgentROPassword)
 		waitReadonly(t, id, "ok", p3stand.ReadonlyWait)
+		dbsOpen.Store(false) // the next phase3 waits for the gateways too
 	})
 	agentCredential(t, id, "agent_rw", p3stand.AgentRWPassword)
 	waitReadonly(t, id, "has_write", p3stand.ReadonlyWait)

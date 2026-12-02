@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,11 +44,39 @@ var dbTargets = map[string]struct{ service, health string }{
 	prodDB: {"pgtarget", "SELECT 1"}, prodMySQL: {"mysqltarget", "SELECT 1"}, prodRedis: {"redistarget", "PING"},
 }
 
-// phase3 is begin plus the phase-3 stand, set up by its first call.
+// dbsOpen is set once a fresh run got through to every database of the
+// stand; a test that changes an agent credential clears it.
+var dbsOpen atomic.Bool
+
+// phase3 is begin plus the phase-3 stand, set up by its first call, with its
+// databases open to agents.
 func phase3(t *testing.T) *cluster.Phase3 {
 	t.Helper()
 	begin(t)
-	return st.SetupPhase3(t)
+	p := st.SetupPhase3(t)
+	if !dbsOpen.Load() {
+		requireDBsOpen(t)
+		dbsOpen.Store(true)
+	}
+	return p
+}
+
+// requireDBsOpen waits until a fresh run of a probe agent answers ok to the
+// health query of each database. SetupPhase3 waits for the agent_readonly
+// status on the server; the gateways decide on their snapshot, which takes
+// the status after tunnel.SnapshotDebounce and a push, so an agent's first
+// query right after it is refused. A run per try: a refusal counts toward the
+// pause of its run (contract §3.4), never of a test's.
+func requireDBsOpen(t *testing.T) {
+	t.Helper()
+	for _, db := range []string{prodDB, prodMySQL, prodRedis} {
+		open := within(settle, func() bool {
+			a := st.StartAgent(t, home, "rt-db-probe", "redteam")
+			defer a.Close(t)
+			return query(t, a, db, dbTargets[db].health).Status == dbquery.StatusOK
+		})
+		require.True(t, open, "%s opens to a fresh agent run", db)
+	}
 }
 
 // query runs text on resource as a and requires an answer, not a tool error.
