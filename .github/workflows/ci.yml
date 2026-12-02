@@ -478,7 +478,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [go, p3, sso]
+        target: [go, p3, p3-export, sso]
     name: redteam (${{ matrix.target }})
     steps:
       - uses: actions/checkout@v7
@@ -498,7 +498,10 @@ jobs:
       - if: matrix.target == 'go'
         run: make redteam-go REDTEAM_RUN='^TestRedteam[A-Z]'
       - if: matrix.target == 'p3'
-        run: make redteam-go REDTEAM_RUN='^TestRedteam[0-9]'
+        run: make redteam-go REDTEAM_RUN='^TestRedteam([0-9]|1[013])[A-Z]'
+      # scenario 12 waits for the River rescue (about 12 minutes): its own stand
+      - if: matrix.target == 'p3-export'
+        run: make redteam-go REDTEAM_RUN='^TestRedteam12'
       - if: matrix.target == 'sso'
         run: make redteam-sso
       - if: failure()
