@@ -10,7 +10,7 @@ export default defineConfig({
       customCss: ['./src/styles/custom.css'],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/werbot/werbot' }],
       sidebar: [
-        { label: 'Start', items: [{ slug: 'install' }, { slug: 'configuration' }, { slug: 'upgrading' }] },
+        { label: 'Start', items: [{ slug: 'install' }, { slug: 'configuration' }, { slug: 'upgrading' }, { slug: 'api-stability' }] },
         {
           label: 'Access',
           items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'ssh-ca' }, { slug: 'mfa' }, { slug: 'sso' }, { slug: 'cli' }],

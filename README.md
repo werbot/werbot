@@ -51,6 +51,7 @@ Releases and images are signed with cosign (keyless) and ship SBOMs. Commands: [
 - [web.md](docs/web.md): the web UI on its own host (`werbot web`).
 - [configuration.md](docs/configuration.md): every environment variable.
 - [upgrading.md](docs/upgrading.md): pre-1.0 policy, backup, upgrade order.
+- [api-stability.md](docs/api-stability.md): the stable API surface of 1.x, deprecation, version skew between server and gateways, what is not covered.
 - [security.md](docs/security.md): reporting, release verification, threat model, join tokens, CLI sessions and user certificates.
 - [scaling.md](docs/scaling.md): replicas, load balancing, PostgreSQL, Kubernetes, metrics, cluster example.
 - [failure-modes.md](docs/failure-modes.md): what happens when a part fails.

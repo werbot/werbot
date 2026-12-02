@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -21,6 +21,11 @@ proto:
 
 sqlc:
 	go tool -modfile=tools/go.mod sqlc generate
+
+# buf breaking against the last v1.* tag reachable from HEAD; before the first one, against origin/main.
+API_BASE ?= $(shell git describe --tags --abbrev=0 --match 'v1.*' 2>/dev/null)
+api-breaking:
+	go tool -modfile=tools/go.mod buf breaking --against '.git#$(if $(API_BASE),tag=$(API_BASE),branch=origin/main)'
 
 web:
 	cd web && bun install --frozen-lockfile && VITE_WERBOT_VERSION=$(VERSION) bun run build
