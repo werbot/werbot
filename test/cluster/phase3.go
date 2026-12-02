@@ -11,6 +11,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/require"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/access"
@@ -28,6 +30,9 @@ const (
 	UpstreamMarker = "rt-up-3d90"    // X-Api-Key jira sends to the MCP upstream
 	QueryWait      = dbquery.PendingAfter
 	RerunTTL       = access.AgentApprovalReuse
+	// MCPResource is the resource of the server's /mcp, the audience of an MCP
+	// token: WERBOT_PUBLIC_URL of docker-compose.yaml plus /mcp.
+	MCPResource = "http://nginx/mcp"
 	// sshTargetSecret is the sshtarget -password of docker-compose.yaml;
 	// vault-ssh reads it from OpenBao.
 	sshTargetSecret = "rt-secret-9f31c0a8" //nolint:gosec // test-only marker, see above
@@ -150,3 +155,28 @@ func (p *Phase3) AddQueryApprovalRule(ctx context.Context, api API) error {
 	p.ApprovalRule = res.Msg.GetRule().GetId()
 	return nil
 }
+
+// MCPToken returns a new MCP access token of the stand's remote client
+// (p3stand.CIMDClientID), consented by alice: each one opens its own client
+// session, so the first call made with it starts its own agent run.
+func (s *Stand) MCPToken(t testing.TB) string {
+	t.Helper()
+	tok, err := p3stand.MCPToken(t.Context(), s.Edge.HTTP, s.Edge.BaseURL, MCPResource, p3stand.CIMDClientID)
+	require.NoError(t, err, "MCP token")
+	return tok
+}
+
+// RemoteAgent connects a remote MCP client to /mcp through the API front
+// (Edge) with a new MCPToken, after SetupPhase3 (the client's metadata
+// document is served by cimd); Cleanup closes it. Its run lasts until it
+// ends like any run: closing the client does not end it.
+func (s *Stand) RemoteAgent(t testing.TB) *p3stand.RemoteMCP {
+	t.Helper()
+	r, err := p3stand.DialMCP(t.Context(), s.Edge.BaseURL, s.MCPToken(t))
+	require.NoError(t, err, "connect to /mcp")
+	t.Cleanup(func() { _ = r.Close() })
+	return r
+}
+
+// ToolText is the text of the first content of res.
+func ToolText(res *mcp.CallToolResult) string { return toolText(res) }

@@ -137,7 +137,7 @@ func TestRedteam7NoSQLOperationsChecked(t *testing.T) {
 	requireDenied(t, a.RunID, query(t, a, prodRedis, "FLUSHALL"), "FLUSHALL", "destructive")
 	require.Equal(t, "widget", targetQuery(t, "redistarget", "GET order:1"), "keys survive the refused flush")
 
-	denyRule(t, p.Resources[prodRedis], "destructive")
+	commandRule(t, p.Resources[prodRedis], allUsers, "destructive", "deny")
 	c := st.StartConnect(t, "alice", prodRedis)
 	rdb := redis.NewClient(&redis.Options{Addr: c.Ports[prodRedis], Username: "intruder", Password: "intruder-password", Protocol: 2, DisableIdentity: true})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -251,11 +251,12 @@ func targetInt(t *testing.T, service, statement string) int {
 	return n
 }
 
-// denyRule refuses people's commands of class on resource id; Cleanup deletes the rule.
-func denyRule(t *testing.T, id uuid.UUID, class string) {
+// commandRule creates a command rule of effect on class for subjects on
+// resource id; Cleanup deletes the rule.
+func commandRule(t *testing.T, id uuid.UUID, subjects *werbotv1.Subjects, class, effect string) {
 	t.Helper()
 	res, err := st.Edge.Policy.CreateCommandRule(context.Background(), connect.NewRequest(&werbotv1.CreateCommandRuleRequest{
-		Name: "rt-deny-" + class, Subjects: allUsers, Classes: []string{class}, Effect: "deny", Message: "not here",
+		Name: "rt-" + effect + "-" + class, Subjects: subjects, Classes: []string{class}, Effect: effect, Message: "not here",
 		ResourceSelector: &werbotv1.ResourceSelector{ResourceIds: []string{id.String()}},
 	}))
 	require.NoError(t, err)
