@@ -24,9 +24,11 @@ var ErrHostKeyMismatch = errors.New("SSH host key mismatch")
 var ErrLoginFailed = errors.New("login to the target failed")
 
 // Secret is a revealed resource credential; it is never logged or stored.
+// ref is the credential reference the pipeline resolves into Value.
 type Secret struct {
 	Kind  string
 	Value []byte
+	ref   string
 }
 
 // LogValue keeps the credential out of logs.
@@ -178,7 +180,7 @@ func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid
 	if cred == nil {
 		return uuid.Nil, Secret{}, errors.New("start session: no credential in response")
 	}
-	return id, Secret{Kind: cred.GetKind(), Value: cred.GetValue()}, nil
+	return id, secretOf(cred), nil
 }
 
 // EndSession closes a session with a gateway-side reason, its final counters
@@ -196,6 +198,9 @@ func (c *tunnelClient) EndSession(ctx context.Context, sessionID uuid.UUID, reas
 		req.Paths = r.Paths[:min(len(r.Paths), shellclass.MaxPaths)]
 		req.ExitCode, req.OutputSha256 = r.ExitCode, r.OutputSHA256
 		req.Queries = r.Queries
+		for _, f := range r.SecretFetches {
+			req.SecretFetches = append(req.SecretFetches, &gatewayv1.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: f.Version, Error: f.Error})
+		}
 	}
 	_, err := c.conn.Load().rpc.EndSession(ctx, connect.NewRequest(req))
 	return err

@@ -25,7 +25,7 @@ func TestUpdateForgetsRemovedStores(t *testing.T) {
 	_, _, forgotten := fake.calls()
 	assert.Equal(t, []uuid.UUID{uuid.MustParse(a.Id)}, forgotten, "only the removed store is forgotten; bare has no Forget")
 	assert.Equal(t, []string{"b"}, r.StoresOf(res))
-	_, _, err := r.Resolve(t.Context(), "vault://a/s/p#k")
+	_, _, err := r.Resolve(t.Context(), "vault://a/s/p#k", nil)
 	require.ErrorIs(t, err, secrets.ErrNotFound)
 
 	// same name, new id: the store was deleted and created again
@@ -54,9 +54,9 @@ func TestUpdateRenameKeepsStore(t *testing.T) {
 
 	_, _, forgotten := fake.calls()
 	assert.Empty(t, forgotten)
-	_, _, err := r.Resolve(t.Context(), "vault://new/s/p#k")
+	_, _, err := r.Resolve(t.Context(), "vault://new/s/p#k", nil)
 	require.NoError(t, err)
-	_, _, err = r.Resolve(t.Context(), "vault://old/s/p#k")
+	_, _, err = r.Resolve(t.Context(), "vault://old/s/p#k", nil)
 	require.ErrorIs(t, err, secrets.ErrNotFound)
 }
 
@@ -79,7 +79,7 @@ func TestUpdateDuringCallForgets(t *testing.T) {
 			fake.mu.Unlock()
 
 			if call == "fetch" {
-				_, _, err := r.Resolve(t.Context(), "vault://main/s/p#k")
+				_, _, err := r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 				require.NoError(t, err, "the in-flight result is still returned")
 			} else {
 				require.NoError(t, r.Ping(t.Context(), "main"))
@@ -98,6 +98,6 @@ func TestUpdateSkipsBadStoreID(t *testing.T) {
 	st.Id = "not-a-uuid"
 	r, _ := newResolver(st)
 	assert.Empty(t, r.StoresOf(res))
-	_, _, err := r.Resolve(t.Context(), "vault://main/s/p#k")
+	_, _, err := r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 	require.ErrorIs(t, err, secrets.ErrNotFound)
 }

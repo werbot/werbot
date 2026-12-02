@@ -33,7 +33,7 @@ func TestResolve(t *testing.T) {
 	st := snapshotStore("main", "fake")
 	r, _ := newResolver(st)
 
-	v, f, err := r.Resolve(t.Context(), "vault://main/secret/app/db#password?version=3")
+	v, f, err := r.Resolve(t.Context(), "vault://main/secret/app/db#password?version=3", nil)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("s3cret"), v)
 	assert.Equal(t, Fetch{Store: "main", Mount: "secret", Path: "app/db", Version: 3}, f)
@@ -52,12 +52,12 @@ func TestResolveUnknownStore(t *testing.T) {
 	fake.serve("s3cret", nil, nil)
 	r, _ := newResolver(snapshotStore("main", "fake"))
 
-	v, f, err := r.Resolve(t.Context(), "vault://nope/s/p#k")
+	v, f, err := r.Resolve(t.Context(), "vault://nope/s/p#k", nil)
 	require.ErrorIs(t, err, secrets.ErrNotFound)
 	assert.Nil(t, v)
 	assert.Equal(t, Fetch{Store: "nope", Mount: "s", Path: "p", Error: "credential reference not found"}, f)
 
-	v, f, err = r.Resolve(t.Context(), "junk")
+	v, f, err = r.Resolve(t.Context(), "junk", nil)
 	require.ErrorIs(t, err, secrets.ErrNotFound)
 	assert.Nil(t, v)
 	assert.Equal(t, Fetch{Error: "credential reference not found"}, f)
@@ -70,7 +70,7 @@ func TestResolveUnknownKind(t *testing.T) {
 	fake.serve("s3cret", nil, nil)
 	r, _ := newResolver(snapshotStore("main", "nope"))
 
-	v, f, err := r.Resolve(t.Context(), "vault://main/s/p#k")
+	v, f, err := r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 	require.ErrorIs(t, err, secrets.ErrUnavailable)
 	assert.Nil(t, v)
 	assert.Equal(t, "credential store unavailable", f.Error)
@@ -85,7 +85,7 @@ func TestResolveValueTooLarge(t *testing.T) {
 	}{{"at cap", 65536, true}, {"over cap", 65537, false}, {"empty", 0, false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake.serve(strings.Repeat("v", tc.size), nil, nil)
-			v, f, err := r.Resolve(t.Context(), "vault://main/s/p#k")
+			v, f, err := r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 			if tc.ok {
 				require.NoError(t, err)
 				assert.Len(t, v, tc.size)
@@ -111,7 +111,7 @@ func TestResolveErrorMapping(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake.serve("s3cret", tc.err, nil)
-			v, f, err := r.Resolve(t.Context(), "vault://main/s/p#k")
+			v, f, err := r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 			require.ErrorIs(t, err, tc.want)
 			assert.Nil(t, v)
 			assert.Equal(t, tc.want.Error(), f.Error)
@@ -125,14 +125,14 @@ func TestResolveErrorMapping(t *testing.T) {
 func TestResolveNeverCachesValue(t *testing.T) {
 	r, _ := newResolver(snapshotStore("main", "fake"))
 	fake.serve("first", nil, nil)
-	v, _, err := r.Resolve(t.Context(), "vault://main/s/p#k")
+	v, _, err := r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("first"), v)
 
 	fake.mu.Lock()
 	fake.value = []byte("second")
 	fake.mu.Unlock()
-	v, _, err = r.Resolve(t.Context(), "vault://main/s/p#k")
+	v, _, err = r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("second"), v)
 
@@ -147,7 +147,7 @@ func TestResolverAuthDialer(t *testing.T) {
 	fake.serve("s3cret", nil, nil)
 	r, _ := newResolver(snapshotStore("main", "fake"))
 	for range 2 {
-		_, _, err := r.Resolve(t.Context(), "vault://main/s/p#k")
+		_, _, err := r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 		require.NoError(t, err)
 	}
 	require.NoError(t, r.Ping(t.Context(), "main"))
@@ -199,16 +199,36 @@ func TestPing(t *testing.T) {
 func TestFetchMetrics(t *testing.T) {
 	r, reg := newResolver(snapshotStore("main", "fake"))
 	fake.serve("s3cret", nil, nil)
-	_, _, err := r.Resolve(t.Context(), "vault://main/s/p#k")
+	_, _, err := r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 	require.NoError(t, err)
 	fake.serve("", fmt.Errorf("%w: vault read status 503", secrets.ErrUnavailable), nil)
-	_, _, err = r.Resolve(t.Context(), "vault://main/s/p#k")
+	_, _, err = r.Resolve(t.Context(), "vault://main/s/p#k", nil)
 	require.Error(t, err)
-	_, _, err = r.Resolve(t.Context(), "vault://nope/s/p#k")
+	_, _, err = r.Resolve(t.Context(), "vault://nope/s/p#k", nil)
 	require.Error(t, err)
 
 	out := scrape(t, reg)
 	for _, res := range []string{"ok", "unavailable", "not_found"} {
 		assert.Contains(t, out, `werbot_gateway_secret_fetches_total{result="`+res+`"} 1`)
 	}
+}
+
+// A value the caller's check refuses is a missing reference, counted as
+// not_found; the check's error text is never passed on.
+func TestResolveCheck(t *testing.T) {
+	r, reg := newResolver(snapshotStore("main", "fake"))
+	fake.serve("s3cret", nil, nil)
+	refuse := func([]byte) error { return errors.New("check-detail") }
+	v, f, err := r.Resolve(t.Context(), "vault://main/s/p#k", refuse)
+	require.ErrorIs(t, err, secrets.ErrNotFound)
+	assert.NotContains(t, err.Error(), "check-detail")
+	assert.Nil(t, v)
+	assert.Equal(t, Fetch{Store: "main", Mount: "s", Path: "p", Error: "credential reference not found"}, f)
+	out := scrape(t, reg)
+	assert.Contains(t, out, `werbot_gateway_secret_fetches_total{result="not_found"} 1`)
+	assert.Contains(t, out, `werbot_gateway_secret_fetches_total{result="ok"} 0`)
+
+	v, _, err = r.Resolve(t.Context(), "vault://main/s/p#k", func([]byte) error { return nil })
+	require.NoError(t, err)
+	assert.Equal(t, []byte("s3cret"), v)
 }

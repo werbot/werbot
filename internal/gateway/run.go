@@ -96,6 +96,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 	p = newPipeline(tc, cfg, logger)
 	p.spool = sp
 	tc.onTerminate = func(id uuid.UUID) { p.active.Terminate(id, "terminated") } // a gateway cut: no exit status
+	tc.onSnapshot = p.snapshotApplied
 	startWebFront(tc, p, logger)
 	spoolCtx, stopSpool := context.WithCancel(context.WithoutCancel(ctx))
 	spoolDone := make(chan struct{})

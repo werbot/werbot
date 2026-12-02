@@ -158,8 +158,9 @@ type Session struct {
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
 
-	outcome *execOutcome // an exec's exit status and output hash, kept by Run
-	cut     bool         // the gateway ended it (sweeper, lock, cancel, drain), set by Run
+	outcome *execOutcome   // an exec's exit status and output hash, kept by Run
+	fetches sessionFetches // the credential references Open and the write credential resolved
+	cut     bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
 }
 
 // Redact removes the credential values from text bound for the log, the

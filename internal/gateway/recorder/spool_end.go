@@ -12,14 +12,27 @@ import (
 
 // SessionResult is what a session ran: a console's last checked command, its
 // classes and paths; an exec's exit status (nil: none) and the SHA-256 of its
-// recorded output; a querylog session's accepted lines.
+// recorded output; a querylog session's accepted lines; the credential
+// references it resolved.
 type SessionResult struct {
-	Command      string   `json:"command"`
-	Classes      []string `json:"classes,omitempty"`
-	Paths        []string `json:"paths,omitempty"`
-	ExitCode     *int32   `json:"exit_code,omitempty"`
-	OutputSHA256 []byte   `json:"output_sha256,omitempty"`
-	Queries      int64    `json:"queries,omitempty"`
+	Command       string        `json:"command"`
+	Classes       []string      `json:"classes,omitempty"`
+	Paths         []string      `json:"paths,omitempty"`
+	ExitCode      *int32        `json:"exit_code,omitempty"`
+	OutputSHA256  []byte        `json:"output_sha256,omitempty"`
+	Queries       int64         `json:"queries,omitempty"`
+	SecretFetches []SecretFetch `json:"secret_fetches,omitempty"`
+}
+
+// SecretFetch is one credential reference a session resolved, for the
+// secret.fetch audit: where it points and the refusal text ("" when the
+// value was fetched). It never holds the value.
+type SecretFetch struct {
+	Store   string `json:"store"`
+	Mount   string `json:"mount"`
+	Path    string `json:"path"`
+	Version int32  `json:"version,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 // sessionEnd is an EndSession waiting in the spool.

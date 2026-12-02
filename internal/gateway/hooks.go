@@ -109,7 +109,11 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 		Approver:     sessionApprover{p: p, s: s},
 		RecordDenial: p.recordDenial(s),
 		WriteCredential: func(ctx context.Context, approvalID string, opSHA [32]byte) (Secret, error) {
-			return p.ctl.GetWriteCredential(ctx, s.ID, approvalID, opSHA)
+			sec, err := p.ctl.GetWriteCredential(ctx, s.ID, approvalID, opSHA)
+			if err != nil {
+				return Secret{}, err
+			}
+			return p.resolve(ctx, s, sec) // fetched again for this write, never cached
 		},
 		RefreshCredential: func(ctx context.Context) (Secret, error) { return p.ctl.RefreshCredential(ctx, s.ID) },
 		ReportMCPTools: func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error) {

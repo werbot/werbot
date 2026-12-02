@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	sdksecrets "github.com/werbot/werbot/sdk/secrets"
 )
 
 const usageText = "Use ssh <login>+<resource>@<host> to run commands or forward ports"
@@ -53,7 +55,18 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	case errors.Is(err, ErrUpstreamNotConnected):
 		return ErrUpstreamNotConnected.Error()
 	}
-	return cmp.Or(agentRunText(err), mfaText(err), CommandErrorText(err))
+	return cmp.Or(secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
+}
+
+// secretText is the user text of a credential reference that did not
+// resolve; "" for any other error.
+func secretText(err error) string {
+	for _, e := range []error{sdksecrets.ErrUnavailable, sdksecrets.ErrNotFound} {
+		if errors.Is(err, e) {
+			return e.Error()
+		}
+	}
+	return ""
 }
 
 // ClientError is a connector error whose fixed text the user reads as it

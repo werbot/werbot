@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/gateway/secrets"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
@@ -65,7 +66,8 @@ type prober struct {
 	dial   func(ctx context.Context, addr string) error
 	// probeDial is the guarded dialer a type's Prober gets; the pipeline sets it.
 	probeDial func(ctx context.Context, network, address string) (net.Conn, error)
-	readonly  *readonlyChecks // checks of agent_readonly credentials; the pipeline sets it
+	readonly  *readonlyChecks   // checks of agent_readonly credentials; the pipeline sets it
+	stores    *secrets.Resolver // the secret stores the resources use; the pipeline sets it
 	ok        *metrics.Counter
 	fail      *metrics.Counter
 
@@ -132,7 +134,7 @@ func proberOf(typ string) Prober {
 }
 
 // pass checks the resources of the snapshot this instance is a prober of, at most
-// probeParallel at a time, and queues every result.
+// probeParallel at a time, then the secret stores they use, and queues every result.
 // It reports false when there is no snapshot yet.
 func (h *prober) pass(ctx context.Context, self uuid.UUID, pool []uuid.UUID) bool {
 	pol := h.policy()
@@ -166,6 +168,7 @@ func (h *prober) pass(ctx context.Context, self uuid.UUID, pool []uuid.UUID) boo
 		})
 	}
 	wg.Wait()
+	h.storeHealth(ctx, mine, results)
 	if ctx.Err() == nil { // a canceled pass reports nothing
 		h.record(mine, results)
 	}

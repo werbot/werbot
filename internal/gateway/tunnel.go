@@ -60,6 +60,7 @@ type tunnelClient struct {
 	// must not block. nil: the command is ignored
 	onOpenStream func(ticketID uuid.UUID)
 	onTerminate  func(sessionID uuid.UUID)
+	onSnapshot   func(s *gatewayv1.Snapshot) // a snapshot that compiled, before its Policy is stored
 
 	mu           sync.Mutex
 	cancelStream context.CancelCauseFunc // the current stream

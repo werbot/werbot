@@ -124,6 +124,9 @@ func (c *tunnelClient) apply(s *gatewayv1.Snapshot) bool {
 		c.log.Error("tunnel: snapshot does not compile, not ready until one does", "version", s.GetVersion(), "error", err)
 		return false
 	}
+	if c.onSnapshot != nil { // its secret stores, before sessions can open on p
+		c.onSnapshot(s)
+	}
 	c.policy.Store(p)
 	startWarmups(p)
 	select {

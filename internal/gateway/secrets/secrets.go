@@ -81,6 +81,7 @@ func New(ctl Control, dial func(ctx context.Context, network, addr string) (net.
 // Update replaces the stores with those of a snapshot. A store that left the
 // snapshot (by id: a rename keeps the token) is forgotten by its provider
 // (token and client dropped). A store whose id does not parse is left out.
+// Call it from a single goroutine (the tunnel's snapshot apply path).
 func (r *Resolver) Update(snap []*gatewayv1.SecretStore) {
 	stores := make(map[string]secrets.Store, len(snap))
 	ids := make(map[uuid.UUID]struct{}, len(snap))
@@ -148,11 +149,12 @@ func storeOf(s *gatewayv1.SecretStore) (secrets.Store, error) {
 	}, nil
 }
 
-// Resolve reads the value ref points at; the provider bounds the time. The
-// error wraps secrets.ErrUnavailable or secrets.ErrNotFound. Fetch describes
-// the attempt for the audit, also on error.
-func (r *Resolver) Resolve(ctx context.Context, ref string) ([]byte, Fetch, error) {
-	v, f, err := r.resolve(ctx, ref)
+// Resolve reads the value ref points at; the provider bounds the time. A
+// value check refuses (nil: none) is not found; the check's error text is
+// never passed on. The error wraps secrets.ErrUnavailable or
+// secrets.ErrNotFound. Fetch describes the attempt for the audit, also on error.
+func (r *Resolver) Resolve(ctx context.Context, ref string, check func([]byte) error) ([]byte, Fetch, error) {
+	v, f, err := r.resolve(ctx, ref, check)
 	switch {
 	case err == nil:
 		r.ok.Inc()
@@ -170,7 +172,7 @@ func (r *Resolver) Resolve(ctx context.Context, ref string) ([]byte, Fetch, erro
 	return nil, f, err
 }
 
-func (r *Resolver) resolve(ctx context.Context, s string) ([]byte, Fetch, error) {
+func (r *Resolver) resolve(ctx context.Context, s string, check func([]byte) error) ([]byte, Fetch, error) {
 	ref, err := secrets.ParseRef(s)
 	if err != nil {
 		return nil, Fetch{}, err
@@ -188,6 +190,10 @@ func (r *Resolver) resolve(ctx context.Context, s string) ([]byte, Fetch, error)
 	if len(v) == 0 || len(v) > maxValue {
 		clear(v)
 		return nil, f, fmt.Errorf("%w: value is empty or over %d bytes", secrets.ErrNotFound, maxValue)
+	}
+	if check != nil && check(v) != nil {
+		clear(v)
+		return nil, f, fmt.Errorf("%w: value refused by its check", secrets.ErrNotFound)
 	}
 	return v, f, nil
 }

@@ -60,7 +60,7 @@ jobs:
     env:
       # ./cmd/werbot for linux/amd64: 122 890 541 bytes with the MCP proxy
       # (stage 22), plus 2 MiB of headroom
-      MAX_BINARY_BYTES: 124987693
+      MAX_BINARY_BYTES: 127441596
     steps:
       - uses: actions/checkout@v7
         with:

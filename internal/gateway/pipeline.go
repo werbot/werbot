@@ -16,6 +16,7 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway/recorder"
+	"github.com/werbot/werbot/internal/gateway/secrets"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
@@ -49,6 +50,7 @@ type control interface {
 	GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
 	ReportMCPTools(ctx context.Context, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error)
 	RefreshCredential(ctx context.Context, sessionID uuid.UUID) (Secret, error)
+	secrets.Control // login material of the secret stores
 	SignTargetCert(ctx context.Context, sessionID uuid.UUID, login string, publicKey []byte) ([]byte, error)
 	GetApproval(ctx context.Context, id string) (status string, err error)
 	SubscribeApproval(id string) (decided <-chan struct{}, unsubscribe func())
@@ -87,6 +89,7 @@ type Pipeline struct {
 	beats                             atomic.Uint64 // heartbeats built
 	guard                             localGuard
 	health                            *prober
+	resolver                          *secrets.Resolver // credential references of the snapshot's secret stores
 	dial                              func(ctx context.Context, network, address string) (net.Conn, error)
 	now                               func() time.Time
 	dropped                           *metrics.Counter // live view events observers lost: they fell behind
@@ -127,40 +130,11 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 		dropped:      reg.Counter("werbot_gateway_observer_drops_total", "Live view events an observer lost: it fell behind."),
 	}
 	p.dial = p.guard.dialer()
+	p.resolver = secrets.New(ctl, p.dial, reg)
 	p.health = newProber(ctl.Policy, tcpProbe(p.dial), reg)
-	p.health.probeDial = p.dial
-	p.health.readonly = newReadonlyChecks(ctl.GetProbeCredential, p.dial, reg)
+	p.health.probeDial, p.health.stores = p.dial, p.resolver
+	p.health.readonly = newReadonlyChecks(p.probeCredential, p.dial, reg)
 	return p
-}
-
-// Open checks the request in contract order and starts the session on the server.
-// Any error frees the slot and, unless it is ErrNotReady, is reported as a denial
-// (p.deny). A spool at SpoolMax, or one that cannot write, refuses the kinds the
-// resource type records: recording is mandatory for them.
-func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
-	if err := p.active.reserve(p.cfg.MaxSessions); err != nil {
-		p.deny(ctx, r, AccessRequest{}, err)
-		return nil, p.reject(err)
-	}
-	s, req, err := p.open(ctx, r)
-	if err != nil {
-		p.active.release()
-		p.deny(ctx, r, req, err)
-		return nil, p.reject(err)
-	}
-	return s, nil
-}
-
-func (p *Pipeline) reject(err error) error {
-	switch {
-	case errors.Is(err, ErrBusy):
-		p.busy.Inc()
-	case errors.Is(err, ErrNotReady):
-		p.notReady.Inc()
-	case errors.Is(err, ErrSpoolMax):
-		p.spoolFull.Inc()
-	}
-	return err
 }
 
 // open returns the request it decided, also with an error, for the denial. After
@@ -272,7 +246,7 @@ func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
 	if c := p.active.countersOf(s.ID); c != nil {
 		final = countersProto(s.ID, c.load())
 	}
-	if err := p.spool.End(s.ID, reason, final, s.result()); err != nil {
+	if err := p.spool.End(s.ID, reason, final, withFetches(s.result(), s)); err != nil {
 		p.log.Error("session: end not spooled; the server closes it as lost", "session_id", s.ID, "reason", reason, "error", err)
 	}
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

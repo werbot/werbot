@@ -26,13 +26,13 @@ func (c *tunnelClient) GetWriteCredential(ctx context.Context, sessionID uuid.UU
 	if cred == nil {
 		return Secret{}, errors.New("get write credential: no credential in response")
 	}
-	return Secret{Kind: cred.GetKind(), Value: cred.GetValue()}, nil
+	return secretOf(cred), nil
 }
 
 // GetProbeCredential reveals the slot credential (agent_readonly, or primary
-// for a type with connector.Type ReadonlyPrimary) of resourceID for its
-// read-only check, with the check version. configVersion is the resource's
-// in the snapshot the check reads; the server refuses another.
+// for a type with connector.Type ReadonlyPrimary) of resourceID, or its
+// reference, for its read-only check, with the check version. configVersion
+// is the resource's in the snapshot the check reads; the server refuses another.
 func (c *tunnelClient) GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
@@ -43,8 +43,8 @@ func (c *tunnelClient) GetProbeCredential(ctx context.Context, resourceID uuid.U
 		return Secret{}, 0, err
 	}
 	cred := resp.Msg.GetCredential()
-	if len(cred.GetValue()) == 0 {
+	if len(cred.GetValue()) == 0 && cred.GetRef() == "" {
 		return Secret{}, 0, errors.New("get probe credential: no credential in response")
 	}
-	return Secret{Kind: cred.GetKind(), Value: cred.GetValue()}, resp.Msg.GetVersion(), nil
+	return secretOf(cred), resp.Msg.GetVersion(), nil
 }
