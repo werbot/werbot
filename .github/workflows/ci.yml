@@ -58,8 +58,9 @@ jobs:
   go-checks:
     runs-on: ubuntu-latest
     env:
-      # ./cmd/werbot for linux/amd64: 122 890 541 bytes with the MCP proxy
-      # (stage 22), plus 2 MiB of headroom
+      # ./cmd/werbot for linux/amd64, built CI-style: 125 344 444 bytes with the
+      # openbao client (stage 25 T8; 125 345 080 at the stage end), plus 2 MiB
+      # of headroom
       MAX_BINARY_BYTES: 127441596
     steps:
       - uses: actions/checkout@v7

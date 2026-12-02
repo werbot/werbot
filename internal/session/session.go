@@ -49,8 +49,10 @@ type Result struct {
 }
 
 // SecretFetch is one credential reference a session resolved; Error is ""
-// for a fetched value, else the refusal text. It never holds the value.
-type SecretFetch struct {
+// for a fetched value, else the refusal text. It never holds the value. Like
+// tunnel.SecretFetch it aliases an unnamed struct, so a tunnel.SessionResult
+// converts to a Result.
+type SecretFetch = struct {
 	Store, Mount, Path string
 	Version            int32
 	Error              string

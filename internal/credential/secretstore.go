@@ -66,7 +66,7 @@ func (s *Service) ListSecretStores(ctx context.Context, p principal.Principal) (
 // CreateSecretStore stores in as a new store of the organization of p; the
 // auth secret is sealed (secret_store.create).
 func (s *Service) CreateSecretStore(ctx context.Context, p principal.Principal, in SecretStoreInput) (SecretStore, error) {
-	if !storeNameRe.MatchString(in.Name) {
+	if !secrets.ValidStoreName(in.Name) {
 		return SecretStore{}, invalid("secret store name must match ^[a-z0-9-]{1,63}$")
 	}
 	if needsSecret(in.AuthMethod) && in.AuthSecret == "" {

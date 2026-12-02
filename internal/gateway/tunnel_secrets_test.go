@@ -18,6 +18,7 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/gen/gateway/v1/gatewayv1connect"
 	"github.com/werbot/werbot/internal/gateway/recorder"
+	"github.com/werbot/werbot/internal/gateway/secrets"
 	sdksecrets "github.com/werbot/werbot/sdk/secrets"
 )
 
@@ -116,16 +117,18 @@ func TestCredentialRefMapped(t *testing.T) {
 	require.Error(t, err, "neither value nor reference")
 }
 
-// EndSession sends the session's fetches.
+// EndSession sends the session's fetches, the version clamped to the wire type.
 func TestEndSessionSendsSecretFetches(t *testing.T) {
 	f := &secretTunnel{}
 	c := newWriteTunnel(t, f)
-	r := &recorder.SessionResult{SecretFetches: []recorder.SecretFetch{
+	r := &recorder.SessionResult{SecretFetches: []secrets.Fetch{
 		{Store: "main", Mount: "secret", Path: "app"}, {Store: "main", Mount: "kv", Path: "db", Version: 2, Error: "credential store unavailable"},
+		{Store: "main", Mount: "kv", Path: "big", Version: 1 << 40},
 	}}
 	require.NoError(t, c.EndSession(t.Context(), testSessionID, "error", nil, r))
 	require.True(t, proto.Equal(&gatewayv1.EndSessionRequest{SessionId: testSessionID.String(), Reason: "error", SecretFetches: []*gatewayv1.SecretFetch{
 		{Store: "main", Mount: "secret", Path: "app"}, {Store: "main", Mount: "kv", Path: "db", Version: 2, Error: "credential store unavailable"},
+		{Store: "main", Mount: "kv", Path: "big", Version: 1<<31 - 1},
 	}}, f.end), f.end.String())
 }
 

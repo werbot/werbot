@@ -178,6 +178,27 @@ func TestConfigChangeRelogin(t *testing.T) {
 	})
 }
 
+// Every field the client and token depend on makes a new entry; the name and
+// the KV mounts do not.
+func TestSameLogin(t *testing.T) {
+	st := jwtStore()
+	same := st
+	same.Name, same.KVMounts, same.AuthConfig = "renamed", map[string]int{"kv": 1}, map[string]string{"role": "gw"}
+	assert.True(t, sameLogin(st, same))
+	for name, change := range map[string]func(*secrets.Store){
+		"address":     func(s *secrets.Store) { s.Address = "http://vault2.test" },
+		"namespace":   func(s *secrets.Store) { s.Namespace = "team" },
+		"ca_pem":      func(s *secrets.Store) { s.CAPEM = "pem" },
+		"auth_method": func(s *secrets.Store) { s.AuthMethod = "kubernetes" },
+		"auth_config": func(s *secrets.Store) { s.AuthConfig = map[string]string{"role": "other"} },
+		"auth_key":    func(s *secrets.Store) { s.AuthConfig = map[string]string{"role": "gw", "mount": "jwt2"} },
+	} {
+		next := st
+		change(&next)
+		assert.False(t, sameLogin(st, next), name)
+	}
+}
+
 func TestForgetStopsWatcher(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()

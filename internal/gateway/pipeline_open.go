@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"math"
 	"slices"
 	"sync"
 
@@ -62,7 +61,7 @@ const maxFetches = 64
 // end.json and the secret.fetch audit: distinct, at most maxFetches.
 type sessionFetches struct {
 	mu   sync.Mutex
-	list []recorder.SecretFetch
+	list []secrets.Fetch
 }
 
 // add keeps f unless it repeats one, the list is full or f has no store (a
@@ -71,12 +70,10 @@ func (sf *sessionFetches) add(f secrets.Fetch) {
 	if f.Store == "" {
 		return
 	}
-	version := int32(min(f.Version, math.MaxInt32)) //nolint:gosec // clamped to the wire type
-	x := recorder.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: version, Error: f.Error}
 	sf.mu.Lock()
 	defer sf.mu.Unlock()
-	if len(sf.list) < maxFetches && !slices.Contains(sf.list, x) {
-		sf.list = append(sf.list, x)
+	if len(sf.list) < maxFetches && !slices.Contains(sf.list, f) {
+		sf.list = append(sf.list, f)
 	}
 }
 

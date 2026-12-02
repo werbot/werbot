@@ -18,10 +18,13 @@ var serviceAccountTokenPath = "/var/run/secrets/kubernetes.io/serviceaccount/tok
 // hostAuth is the secrets.Auth of this gateway: login material comes from the
 // server (workload JWT, stored secret_id or token) or from the pod (service
 // account token), and store addresses are dialled through the gateway's dialer.
-// It keeps no material: every Login asks again.
+// It keeps no material: every Login asks again. podToken allows the service
+// account token: a gateway that denies local targets (the embedded one) never
+// reads it, so the server's pod identity never goes to a store address.
 type hostAuth struct {
-	ctl  Control
-	dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	ctl      Control
+	dial     func(ctx context.Context, network, addr string) (net.Conn, error)
+	podToken bool
 }
 
 // Login returns the material of store.AuthMethod. Every failure is
@@ -41,6 +44,9 @@ func (a *hostAuth) Login(ctx context.Context, store secrets.Store) (string, time
 		}
 		return secret, 0, nil
 	case "kubernetes":
+		if !a.podToken {
+			return "", 0, loginFailed("service account token: local targets denied")
+		}
 		b, err := os.ReadFile(serviceAccountTokenPath)
 		if err != nil {
 			return "", 0, loginFailed("service account token")

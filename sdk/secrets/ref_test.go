@@ -121,3 +121,31 @@ func FuzzParseRef(f *testing.F) {
 		}
 	})
 }
+
+// The store rules the server and the gateway share.
+func TestStoreRules(t *testing.T) {
+	for _, ok := range []string{"main", "k8s-1", strings.Repeat("a", 63)} {
+		assert.True(t, ValidStoreName(ok), ok)
+	}
+	for _, bad := range []string{"", "Main", "a_b", strings.Repeat("a", 64)} {
+		assert.False(t, ValidStoreName(bad), bad)
+	}
+	for _, ok := range []string{"secret", "kv.v2_x-y", "...", strings.Repeat("m", 128)} {
+		assert.True(t, ValidMount(ok), ok)
+	}
+	for _, bad := range []string{"", ".", "..", "a/b", "a b", strings.Repeat("m", 129)} {
+		assert.False(t, ValidMount(bad), bad)
+	}
+	for _, ok := range []string{"", "team-a", "a/b.c/d_e", strings.Repeat("n", 64), strings.Repeat("n/", 127) + "nn"} {
+		assert.True(t, ValidNamespace(ok), ok)
+	}
+	for _, bad := range []string{"/a", "a/", "a//b", "a/../b", ".", "a b", strings.Repeat("n", 65), strings.Repeat("n/", 128) + "n"} {
+		assert.False(t, ValidNamespace(bad), bad)
+	}
+	for _, ok := range []string{"https://vault.example:8200", "http://10.0.0.1", "https://v.example/sub?x#y"} {
+		assert.True(t, ValidAddress(ok), ok)
+	}
+	for _, bad := range []string{"", "vault.example", "unix:///run/vault.sock", "ftp://v.example", "https://", "https://u:p@v.example", "https://u@v.example", "://x"} {
+		assert.False(t, ValidAddress(bad), bad)
+	}
+}

@@ -18,7 +18,7 @@ import (
 // concurrent cold fetches wait for one; mu guards the rest and is never
 // held across a request.
 type entry struct {
-	fp      [32]byte
+	store   secrets.Store // the config of client and token (sameLogin); holds no secret
 	client  *api.Client
 	gate    sync.Mutex
 	mu      sync.Mutex
@@ -66,7 +66,7 @@ func loginPath(store secrets.Store) (string, error) {
 	case "token":
 		return "", nil
 	case "jwt", "kubernetes", "approle":
-		if mount := cmp.Or(store.AuthConfig["mount"], store.AuthMethod); validMount(mount) {
+		if mount := cmp.Or(store.AuthConfig["mount"], store.AuthMethod); secrets.ValidMount(mount) {
 			return "auth/" + mount + "/login", nil
 		}
 	}

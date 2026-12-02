@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -58,9 +58,9 @@ func startVaultStack(t *testing.T) *vaultStack {
 		t.Skip("no -openbao: run make e2e-vault")
 	}
 	s, hc := startStackEnv(t, nil)
-	id := randomHex(t, 6)
+	id := strings.ToLower(rand.Text()[:12])
 	v := &vaultStack{stack: s, hc: hc, bao: *openbaoAddr, mount: "jwt-e2e-" + id, path: "e2e-" + id + "/target",
-		marker: "vault-e2e-" + randomHex(t, 16)}
+		marker: "vault-e2e-" + strings.ToLower(rand.Text())}
 	v.root(t, "sys/auth/"+v.mount, map[string]any{"type": "jwt"})
 	v.root(t, "auth/"+v.mount+"/config", map[string]any{"jwks_url": v.forwardJWKS(t) + "/oauth/keys", "bound_issuer": v.url})
 	v.root(t, "sys/policies/acl/werbot-e2e", map[string]any{"policy": `path "secret/data/e2e-*" { capabilities = ["read"] }`})
@@ -70,14 +70,6 @@ func startVaultStack(t *testing.T) *vaultStack {
 	})
 	v.root(t, "secret/data/"+v.path, map[string]any{"data": map[string]any{"password": v.marker}})
 	return v
-}
-
-func randomHex(t *testing.T, n int) string {
-	t.Helper()
-	b := make([]byte, n)
-	_, err := rand.Read(b)
-	require.NoError(t, err)
-	return hex.EncodeToString(b)
 }
 
 // root writes body to path of OpenBao as root; the answer must be a success.

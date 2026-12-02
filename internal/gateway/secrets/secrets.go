@@ -32,12 +32,14 @@ type Control interface {
 }
 
 // Fetch is one resolved reference, without the value, for the secret.fetch
-// audit (gatewayv1.SecretFetch). Error is "" for a fetched value, else the
-// refusal text. Store is "" only for a reference that does not parse.
+// audit (gatewayv1.SecretFetch) and end.json. Error is "" for a fetched value,
+// else the refusal text. Store is "" only for a reference that does not parse.
 type Fetch struct {
-	Store, Mount, Path string
-	Version            int
-	Error              string
+	Store   string `json:"store"`
+	Mount   string `json:"mount"`
+	Path    string `json:"path"`
+	Version int    `json:"version,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 // pinger and forgetter are the optional parts of a provider.
@@ -60,18 +62,16 @@ type Resolver struct {
 }
 
 // New returns a resolver without stores. Providers dial store addresses
-// through dial (the gateway's guarded dialer); reg nil means a private registry.
-func New(ctl Control, dial func(ctx context.Context, network, addr string) (net.Conn, error), reg *metrics.Registry) *Resolver {
+// through dial (the gateway's guarded dialer); podToken allows the kubernetes
+// method to read the pod's service account token.
+func New(ctl Control, dial func(ctx context.Context, network, addr string) (net.Conn, error), podToken bool, reg *metrics.Registry) *Resolver {
 	if dial == nil {
 		panic("secrets: nil dial")
-	}
-	if reg == nil {
-		reg = metrics.NewRegistry()
 	}
 	const help = "Credential reference fetches by result."
 	const name = "werbot_gateway_secret_fetches_total"
 	return &Resolver{
-		auth:    &hostAuth{ctl: ctl, dial: dial},
+		auth:    &hostAuth{ctl: ctl, dial: dial, podToken: podToken},
 		ok:      reg.Counter(name, help, "result", "ok"),
 		unavail: reg.Counter(name, help, "result", "unavailable"),
 		absent:  reg.Counter(name, help, "result", "not_found"),

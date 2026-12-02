@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/netip"
 	"time"
 
@@ -199,7 +200,8 @@ func (c *tunnelClient) EndSession(ctx context.Context, sessionID uuid.UUID, reas
 		req.ExitCode, req.OutputSha256 = r.ExitCode, r.OutputSHA256
 		req.Queries = r.Queries
 		for _, f := range r.SecretFetches {
-			req.SecretFetches = append(req.SecretFetches, &gatewayv1.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: f.Version, Error: f.Error})
+			version := int32(min(f.Version, math.MaxInt32)) //nolint:gosec // clamped to the wire type
+			req.SecretFetches = append(req.SecretFetches, &gatewayv1.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: version, Error: f.Error})
 		}
 	}
 	_, err := c.conn.Load().rpc.EndSession(ctx, connect.NewRequest(req))

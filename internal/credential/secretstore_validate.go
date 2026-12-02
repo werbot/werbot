@@ -5,8 +5,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
-	"net/url"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,24 +12,17 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/credential/dbq"
+	"github.com/werbot/werbot/sdk/secrets"
 )
 
 // Limits of a secret store (the API bounds them too).
 const (
 	maxAddress     = 2048
-	maxNamespace   = 256
 	maxCAPEM       = 65536
 	maxKVMounts    = 64
 	maxPools       = 64
 	maxAuthSecret  = 4096
 	maxConfigValue = 256
-)
-
-var (
-	storeNameRe = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
-	// mountRe is the mount rule of refs (sdk/secrets): one path segment.
-	mountRe     = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
-	namespaceRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 )
 
 // authKeys lists the auth_config keys of each login method; true marks a
@@ -116,9 +107,7 @@ func checkPools(ctx context.Context, st Store, org uuid.UUID, ids []uuid.UUID) e
 }
 
 func checkAddress(in SecretStoreInput) error {
-	u, err := url.Parse(in.Address)
-	if err != nil || len(in.Address) > maxAddress || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-		u.User != nil || strings.ContainsAny(in.Address, "?#") {
+	if !secrets.ValidAddress(in.Address) || len(in.Address) > maxAddress || strings.ContainsAny(in.Address, "?#") {
 		return invalid("address must be an http or https url without credentials, query or fragment, up to 2048 bytes")
 	}
 	return nil
@@ -126,16 +115,8 @@ func checkAddress(in SecretStoreInput) error {
 
 // checkNamespace allows "" (no namespace) or segments split by "/".
 func checkNamespace(in SecretStoreInput) error {
-	if in.Namespace == "" {
-		return nil
-	}
-	if len(in.Namespace) > maxNamespace {
-		return invalid("namespace is longer than 256 bytes")
-	}
-	for seg := range strings.SplitSeq(in.Namespace, "/") {
-		if !segment(namespaceRe, seg) {
-			return invalid("namespace segments must match ^[A-Za-z0-9._-]{1,64}$ and not be . or ..")
-		}
+	if !secrets.ValidNamespace(in.Namespace) {
+		return invalid("namespace must be up to 256 bytes of segments ^[A-Za-z0-9._-]{1,64}$ split by /, none . or ..")
 	}
 	return nil
 }
@@ -152,7 +133,7 @@ func checkKVMounts(in SecretStoreInput) error {
 		return invalid("kv_mounts holds more than 64 mounts")
 	}
 	for mount, version := range in.KVMounts {
-		if !segment(mountRe, mount) || (version != 1 && version != 2) {
+		if !secrets.ValidMount(mount) || (version != 1 && version != 2) {
 			return invalid("kv_mounts maps a one-segment mount to version 1 or 2")
 		}
 	}
@@ -184,7 +165,7 @@ func checkAuthConfig(in SecretStoreInput) error {
 // the others 1 to 256 bytes of UTF-8 without control characters.
 func configValue(k, v string) bool {
 	if k == "mount" {
-		return segment(mountRe, v)
+		return secrets.ValidMount(v)
 	}
 	return v != "" && len(v) <= maxConfigValue && utf8.ValidString(v) && !strings.ContainsFunc(v, unicode.IsControl)
 }
@@ -198,6 +179,3 @@ func checkAuthSecret(in SecretStoreInput) error {
 	}
 	return nil
 }
-
-// segment matches s against re, refusing . and .. (re allows dots).
-func segment(re *regexp.Regexp, s string) bool { return re.MatchString(s) && s != "." && s != ".." }

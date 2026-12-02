@@ -53,18 +53,12 @@ func secretNeverLogged(t *testing.T, method string) {
 	err := e.p.Run(t.Context(), s, funcConn{typ: "fake", kinds: []Kind{KindExec}, serve: func(context.Context, *Session) error {
 		return errors.New("target refused the login")
 	}})
-	if err == nil || leaks(err.Error()) {
-		t.Fatal("the Run error is missing or holds secret material")
-	}
+	requireCleanError(t, err, "Run")
 	store.set(func(f *storeFake) { f.err = sdksecrets.ErrUnavailable })
 	_, err = e.p.Open(t.Context(), e.req("fake", KindExec))
-	if err == nil || leaks(err.Error()) {
-		t.Fatal("the Open error is missing or holds secret material")
-	}
+	requireCleanError(t, err, "Open")
 	_, _, err = e.p.health.readonly.cred(t.Context(), s.Resource.ID, 1, slotAgentReadonly)
-	if err == nil || leaks(err.Error()) {
-		t.Fatal("the probe error is missing or holds secret material")
-	}
+	requireCleanError(t, err, "probe")
 	e.f.with(func(f *fakeControl) { f.upErr = errDown }) // keep later ends on disk
 	store.set(func(f *storeFake) { f.err = nil })
 	s = e.open(t, "fake", KindExec)
@@ -74,7 +68,21 @@ func secretNeverLogged(t *testing.T, method string) {
 	if leaks(e.log.String()) {
 		t.Fatal("the log holds secret material")
 	}
-	files := 0
+	require.Positive(t, spoolFilesClean(t, dir), "the end of the last session is on disk")
+}
+
+// requireCleanError fails when err is nil or holds secret material.
+func requireCleanError(t *testing.T, err error, what string) {
+	t.Helper()
+	if err == nil || leaks(err.Error()) {
+		t.Fatal("the " + what + " error is missing or holds secret material")
+	}
+}
+
+// spoolFilesClean fails when a file under dir holds secret material; it
+// returns the number of files read.
+func spoolFilesClean(t *testing.T, dir string) (files int) {
+	t.Helper()
 	require.NoError(t, filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -89,7 +97,7 @@ func secretNeverLogged(t *testing.T, method string) {
 		}
 		return nil
 	}))
-	require.Positive(t, files, "the end of the last session is on disk")
+	return files
 }
 
 // A connector error that echoes the resolved value is logged redacted.

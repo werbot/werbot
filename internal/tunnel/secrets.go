@@ -25,8 +25,9 @@ type SecretStores interface {
 }
 
 // SecretFetch is one credential reference a session resolved; Error is ""
-// for a fetched value, else the refusal text.
-type SecretFetch struct {
+// for a fetched value, else the refusal text. Like session.SecretFetch it
+// aliases an unnamed struct, so a SessionResult converts to session.Result.
+type SecretFetch = struct {
 	Store, Mount, Path string
 	Version            int32
 	Error              string

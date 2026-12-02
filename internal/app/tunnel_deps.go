@@ -124,20 +124,7 @@ func (s tunnelSessions) Start(ctx context.Context, st tunnel.SessionStart) (uuid
 }
 
 func (s tunnelSessions) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *tunnel.Counters, r *tunnel.SessionResult) error {
-	return s.Service.End(ctx, orgID, instanceID, id, reason, (*session.Counters)(c), sessionResult(r))
-}
-
-// sessionResult is r as session's; nil stays nil.
-func sessionResult(r *tunnel.SessionResult) *session.Result {
-	if r == nil {
-		return nil
-	}
-	out := &session.Result{Command: r.Command, Classes: r.Classes, Paths: r.Paths, ExitCode: r.ExitCode,
-		OutputSHA256: r.OutputSHA256, Queries: r.Queries}
-	for _, f := range r.SecretFetches {
-		out.SecretFetches = append(out.SecretFetches, session.SecretFetch(f))
-	}
-	return out
+	return s.Service.End(ctx, orgID, instanceID, id, reason, (*session.Counters)(c), (*session.Result)(r))
 }
 
 func (s tunnelSessions) UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUID, cs []tunnel.Counters) error {

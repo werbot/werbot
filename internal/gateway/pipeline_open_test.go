@@ -18,6 +18,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/gateway/recorder"
+	"github.com/werbot/werbot/internal/gateway/secrets"
 	sdksecrets "github.com/werbot/werbot/sdk/secrets"
 )
 
@@ -89,7 +90,7 @@ func TestOpenRefUnavailableAbortsSession(t *testing.T) {
 	require.ErrorIs(t, err, sdksecrets.ErrUnavailable)
 	end := e.onlyEnd(t)
 	require.Equal(t, "error", end.reason)
-	require.Equal(t, []recorder.SecretFetch{{Store: "main", Mount: "secret", Path: "app", Error: "credential store unavailable"}}, endResult(end.id).SecretFetches)
+	require.Equal(t, []secrets.Fetch{{Store: "main", Mount: "secret", Path: "app", Error: "credential store unavailable"}}, endResult(end.id).SecretFetches)
 	require.Zero(t, e.p.active.used(), "slot freed")
 	require.NotContains(t, e.log.String(), "slot released twice")
 	require.Empty(t, e.p.denials.take(), "a store failure is no denial")
@@ -105,7 +106,7 @@ func TestOpenRefNotFound(t *testing.T) {
 	_, err := e.p.Open(t.Context(), e.req("fake", KindExec))
 	require.ErrorIs(t, err, sdksecrets.ErrNotFound)
 	end := e.onlyEnd(t)
-	require.Equal(t, []recorder.SecretFetch{{Store: "other", Mount: "secret", Path: "app", Error: "credential reference not found"}}, endResult(end.id).SecretFetches)
+	require.Equal(t, []secrets.Fetch{{Store: "other", Mount: "secret", Path: "app", Error: "credential reference not found"}}, endResult(end.id).SecretFetches)
 	fetches, _ := store.counts()
 	require.Zero(t, fetches)
 	require.Contains(t, e.log.String(), "result=not_found")
@@ -190,7 +191,7 @@ func TestEndSessionCarriesSecretFetches(t *testing.T) {
 	}
 	e.f.with(func(f *fakeControl) { f.upErr = nil })
 	require.Equal(t, s.ID, e.onlyEnd(t).id)
-	require.Equal(t, []recorder.SecretFetch{{Store: "main", Mount: "secret", Path: "app"}}, endResult(s.ID).SecretFetches)
+	require.Equal(t, []secrets.Fetch{{Store: "main", Mount: "secret", Path: "app"}}, endResult(s.ID).SecretFetches)
 }
 
 // The approved write credential of a session with a reference is fetched
@@ -207,7 +208,7 @@ func TestWriteCredentialRefResolved(t *testing.T) {
 	fetches, _ := store.counts()
 	require.Equal(t, 2, fetches)
 	e.p.abort(s)
-	require.Equal(t, []recorder.SecretFetch{{Store: "main", Mount: "secret", Path: "app"}, {Store: "main", Mount: "secret", Path: "app-write", Version: 4}},
+	require.Equal(t, []secrets.Fetch{{Store: "main", Mount: "secret", Path: "app"}, {Store: "main", Mount: "secret", Path: "app-write", Version: 4}},
 		endResult(e.onlyEnd(t).id).SecretFetches)
 }
 
@@ -242,10 +243,6 @@ func TestSessionFetchesBounded(t *testing.T) {
 	require.Len(t, r.SecretFetches, maxFetches)
 	require.Equal(t, "p0", r.SecretFetches[0].Path)
 	require.Equal(t, fmt.Sprintf("p%d", maxFetches-1), r.SecretFetches[maxFetches-1].Path)
-
-	s = &Session{}
-	s.fetches.add(fetchOf("main", "a", 1<<40, ""))
-	require.EqualValues(t, int32(1<<31-1), withFetches(nil, s).SecretFetches[0].Version, "clamped to the wire type")
 }
 
 // The embedded gateway refuses a loopback store address when local targets
@@ -276,5 +273,21 @@ func TestVaultDialGuarded(t *testing.T) {
 		} else {
 			require.NoError(t, err, "the same address is dialled when local targets are allowed")
 		}
+	}
+}
+
+// The embedded gateway (local targets denied) refuses the kubernetes method
+// without reading the pod's token; a standalone gateway, or the embedded one
+// with the loopback opt-in, reads it.
+func TestVaultPodTokenGuarded(t *testing.T) {
+	for _, deny := range []bool{true, false} {
+		p := newPipeline(&fakeControl{connected: true}, Config{DenyLocalTargets: deny}, slog.New(slog.DiscardHandler))
+		t.Cleanup(p.stopNow)
+		st, _ := testStore(t, valueMarker)
+		st.AuthMethod = "kubernetes"
+		p.resolver.Update([]*gatewayv1.SecretStore{st})
+		_, err := p.resolve(t.Context(), nil, Secret{Kind: "password", ref: testRef})
+		refused := err != nil && strings.Contains(err.Error(), "local targets denied")
+		require.Equal(t, deny, refused, "deny %v", deny)
 	}
 }

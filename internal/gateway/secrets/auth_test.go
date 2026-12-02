@@ -48,7 +48,7 @@ func TestHostAuthMaterial(t *testing.T) {
 		serviceAccountTokenPath = path
 		t.Cleanup(func() { serviceAccountTokenPath = old })
 		ctl := &fakeControl{}
-		a := &hostAuth{ctl: ctl}
+		a := &hostAuth{ctl: ctl, podToken: true}
 
 		require.NoError(t, os.WriteFile(path, []byte("sa-token-1\n"), 0o600))
 		m, ttl, err := a.Login(t.Context(), store("kubernetes"))
@@ -67,6 +67,19 @@ func TestHostAuthMaterial(t *testing.T) {
 		require.NoError(t, os.Remove(path))
 		_, _, err = a.Login(t.Context(), store("kubernetes"))
 		require.ErrorIs(t, err, secrets.ErrUnavailable)
+	})
+
+	// A gateway that denies local targets (the embedded one) refuses the
+	// method before it reads the token: a readable token file would log in.
+	t.Run("kubernetes without pod token", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "token")
+		require.NoError(t, os.WriteFile(path, []byte("sa-token-1\n"), 0o600))
+		old := serviceAccountTokenPath
+		serviceAccountTokenPath = path
+		t.Cleanup(func() { serviceAccountTokenPath = old })
+		m, _, err := (&hostAuth{ctl: &fakeControl{}}).Login(t.Context(), store("kubernetes"))
+		require.ErrorIs(t, err, secrets.ErrUnavailable)
+		assert.Empty(t, m, "the token file is never read")
 	})
 
 	t.Run("failures", func(t *testing.T) {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"io"
 	"io/fs"
@@ -200,8 +201,9 @@ func TestE2EVaultSecretNotLeaked(t *testing.T) {
 	assert.Positive(t, scanFiles(t, dirs, v.marker), "a stored recording was scanned")
 }
 
-// scanFiles fails when a file under dirs holds marker or a JWT; it returns
-// the number of files read in a recordings directory.
+// scanFiles fails when a file under dirs holds marker or a JWT, searching a
+// gzip file (a stored recording) decompressed; it returns the number of files
+// read in a recordings directory.
 func scanFiles(t *testing.T, dirs []string, marker string) (recordings int) {
 	t.Helper()
 	for _, dir := range dirs {
@@ -210,6 +212,9 @@ func scanFiles(t *testing.T, dirs []string, marker string) (recordings int) {
 				return err
 			}
 			b, err := os.ReadFile(path) //nolint:gosec // test temp dir
+			if err == nil {
+				b, err = gunzipped(b)
+			}
 			if err != nil {
 				return err
 			}
@@ -223,4 +228,36 @@ func scanFiles(t *testing.T, dirs []string, marker string) (recordings int) {
 		}))
 	}
 	return recordings
+}
+
+// gunzipped is b decompressed, every member, when it is gzip (recording
+// chunks are), else b.
+func gunzipped(b []byte) ([]byte, error) {
+	if !bytes.HasPrefix(b, []byte{0x1f, 0x8b}) {
+		return b, nil
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(zr)
+}
+
+// The recording scan finds a marker in any gzip member of a stored
+// recording, and in a plain file.
+func TestScanFilesGunzips(t *testing.T) {
+	const marker = "scan-marker"
+	var rec bytes.Buffer
+	for _, chunk := range []string{"first chunk ", strings.Repeat("second chunk "+marker, 8)} {
+		zw := gzip.NewWriter(&rec)
+		_, err := zw.Write([]byte(chunk))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+	}
+	require.False(t, bytes.Contains(rec.Bytes(), []byte(marker)), "the raw chunks hide the marker")
+	for _, b := range [][]byte{rec.Bytes(), []byte("plain " + marker)} {
+		out, err := gunzipped(b)
+		require.NoError(t, err)
+		require.True(t, bytes.Contains(out, []byte(marker)))
+	}
 }

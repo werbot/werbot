@@ -75,6 +75,8 @@ bao policy write werbot-read werbot-read.hcl
 
 For a KV v1 mount `kv` grant `read` on `kv/werbot/*` and `sys/internal/ui/mounts/kv`. Keep the `default` policy on the tokens: it allows `auth/token/lookup-self`, which the [health check](#health) calls and the `token` method uses at login.
 
+Owners and admins of the organization set references and resource targets, so they can use every value the store's Vault role can read. Grant the role only Werbot's credential paths, as this policy does.
+
 ### jwt
 
 The server signs a short-lived workload JWT for the gateway instance; the store verifies it with the Werbot JWKS. Neither Werbot nor the gateway holds a static secret.
@@ -105,6 +107,8 @@ EOF
 ### kubernetes
 
 The gateway sends the service account token of its pod, read on every login from `/var/run/secrets/kubernetes.io/serviceaccount/token`. `auth_config`: `role` (required), `mount` (default `kubernetes`).
+
+The [embedded gateway](configuration.md#embedded-gateway) refuses this method with `credential store unavailable` and never reads the token, because it runs in the server's pod: an organization admin chooses the store address, and the server's identity must not go there. Only `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true` allows it; standalone gateways are not affected (`internal/gateway/secrets/auth.go`).
 
 ```sh
 bao auth enable kubernetes
@@ -166,6 +170,7 @@ bao token create -policy=werbot-read -period=24h -orphan -field=token
 
 - Gateways connect to the store `address` (firewall: [gateway.md](gateway.md#firewall)). With `jwt` the store connects to `<WERBOT_PUBLIC_URL>/oauth/keys`.
 - The gateway dials the store like a resource target: the [embedded gateway](configuration.md#embedded-gateway) refuses a store on its own host (loopback, link-local) unless `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true`.
+- For the same reason the embedded gateway refuses the [kubernetes](#kubernetes) method unless `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true`: it never sends the server pod's service account token.
 - The client reads no `VAULT_*` or `BAO_*` variable and no proxy variable (`HTTPS_PROXY`). A store reachable only through a proxy is not supported.
 - Redirects are never followed and requests are never retried. TLS 1.2 or later; `ca_pem`, else the system roots.
 - One read, with its login and mount lookup, has 5 seconds.

@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,17 +11,49 @@ import (
 )
 
 const (
-	scheme     = "vault://"
-	maxRef     = 1024
-	maxPath    = 512
-	maxKey     = 256
-	versionArg = "version="
+	scheme       = "vault://"
+	maxRef       = 1024
+	maxPath      = 512
+	maxKey       = 256
+	maxNamespace = 256
+	versionArg   = "version="
 )
 
 var (
-	storeRe = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
-	mountRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+	storeRe     = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
+	mountRe     = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+	namespaceRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 )
+
+// ValidStoreName reports a store name: ^[a-z0-9-]{1,63}$.
+func ValidStoreName(name string) bool { return storeRe.MatchString(name) }
+
+// ValidMount reports a mount: one path segment ^[A-Za-z0-9._-]{1,128}$, not . or ..
+func ValidMount(m string) bool { return mountRe.MatchString(m) && m != "." && m != ".." }
+
+// ValidNamespace reports "" (none) or at most 256 bytes of "/"-separated
+// segments ^[A-Za-z0-9._-]{1,64}$, none . or ..
+func ValidNamespace(ns string) bool {
+	if ns == "" {
+		return true
+	}
+	if len(ns) > maxNamespace {
+		return false
+	}
+	for seg := range strings.SplitSeq(ns, "/") {
+		if !namespaceRe.MatchString(seg) || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidAddress reports an http or https URL with a host and no userinfo; a
+// unix:// address would replace the dialer.
+func ValidAddress(addr string) bool {
+	u, err := url.Parse(addr)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
+}
 
 // Ref points at one key of a secret: vault://<store>/<mount>/<path>#<key>[?version=N].
 type Ref struct {
@@ -70,9 +103,9 @@ func (r Ref) String() string {
 
 func (r Ref) check() error {
 	switch {
-	case !storeRe.MatchString(r.Store):
+	case !ValidStoreName(r.Store):
 		return invalid("store")
-	case !mountRe.MatchString(r.Mount) || r.Mount == "." || r.Mount == "..":
+	case !ValidMount(r.Mount):
 		return invalid("mount")
 	case !validPath(r.Path):
 		return invalid("path")

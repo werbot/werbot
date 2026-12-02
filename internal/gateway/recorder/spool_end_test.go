@@ -13,6 +13,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/gateway/recorder"
+	"github.com/werbot/werbot/internal/gateway/secrets"
 )
 
 // resultUploader keeps the result of every delivered end.
@@ -43,7 +44,7 @@ func TestSpoolEndKeepsSecretFetches(t *testing.T) {
 	down.down.Store(true)
 	old := openSpool(t, dir, down, 0)
 	id := uuid.New()
-	fetches := []recorder.SecretFetch{
+	fetches := []secrets.Fetch{
 		{Store: "main", Mount: "secret", Path: "app"},
 		{Store: "main", Mount: "kv", Path: "db/admin", Version: 3, Error: "credential store unavailable"},
 	}

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"sync"
 	"time"
@@ -98,11 +99,10 @@ func (p *Provider) Forget(storeID uuid.UUID) {
 // entry returns the store's entry, replacing it when the store's address,
 // namespace, CA or login config changed.
 func (p *Provider) entry(store secrets.Store, auth secrets.Auth) (*entry, error) {
-	fp := fingerprint(store)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if e := p.entries[store.ID]; e != nil {
-		if e.fp == fp {
+		if sameLogin(e.store, store) {
 			return e, nil
 		}
 		e.close()
@@ -112,7 +112,8 @@ func (p *Provider) entry(store secrets.Store, auth secrets.Auth) (*entry, error)
 	if err != nil {
 		return nil, err
 	}
-	e := &entry{fp: fp, client: c, mounts: map[string]int{}}
+	e := &entry{store: store, client: c, mounts: map[string]int{}}
+	e.store.AuthConfig = maps.Clone(store.AuthConfig)
 	p.entries[store.ID] = e
 	return e, nil
 }
