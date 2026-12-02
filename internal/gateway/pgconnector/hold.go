@@ -2,6 +2,7 @@ package pgconnector
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"strings"
@@ -86,7 +87,7 @@ func (c *clientSide) hold(h *held, body []byte) error {
 	if err := c.w.Flush(); err != nil {
 		return err
 	}
-	v, err := c.approve(op, h.v)
+	v, err := c.approve(c.ctx, op, h.v)
 	switch {
 	case err != nil:
 		return err
@@ -101,15 +102,16 @@ func (c *clientSide) hold(h *held, body []byte) error {
 	return c.replay(frames)
 }
 
-// approve asks for the approval v obliges op to and waits for it, telling
-// the client the ticket and reminding it every stillWaitingEvery. An
-// unreachable server denies; a session that ends is the error.
-func (c *clientSide) approve(op dbproxy.Op, v dbproxy.Verdict) (dbproxy.Verdict, error) {
+// approve asks for the approval v obliges op to and waits for it until ctx
+// ends, telling the client the ticket and reminding it every
+// stillWaitingEvery. An unreachable server denies; a ctx that ends is the
+// error.
+func (c *clientSide) approve(ctx context.Context, op dbproxy.Op, v dbproxy.Verdict) (dbproxy.Verdict, error) {
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer close(stop)
-	v, err := c.g.Approve(c.ctx, op, v, func(id, url string, timeout time.Duration) error {
+	v, err := c.g.Approve(ctx, op, v, func(id, url string, timeout time.Duration) error {
 		if err := c.out.send(notice("NOTICE", "00000", "Waiting for approval "+id+", timeout "+gateway.FormatWait(timeout)+": "+url)); err != nil {
 			return err
 		}
@@ -155,7 +157,7 @@ func (c *clientSide) stillWaiting(id string, stop <-chan struct{}) {
 // the session drops the client's messages up to Sync, as the database does
 // after an error.
 func (c *clientSide) deny(kind byte, op dbproxy.Op, v dbproxy.Verdict) error {
-	msg := "werbot: query denied: " + v.Message
+	msg := deniedText(v)
 	it := c.newItem(kind, op)
 	e := &it.entry
 	e.Decision, e.Classes, e.Tables, e.PolicyIDs, e.Error = "deny", v.Classes, v.Tables, v.PolicyIDs, "42501: "+msg
@@ -168,6 +170,15 @@ func (c *clientSide) deny(kind byte, op dbproxy.Op, v dbproxy.Verdict) error {
 		c.parseRefused()
 	}
 	return c.answer(it)
+}
+
+// deniedText is the client's text of a refused operation; the retry text of
+// an agent's write held past agentHoldWait goes as it is (Ruling C4).
+func deniedText(v dbproxy.Verdict) string {
+	if v.ApprovalID != "" && v.Message == dbproxy.RetryMessage(v.ApprovalID, v.ApprovalURL) {
+		return v.Message
+	}
+	return "werbot: query denied: " + v.Message
 }
 
 // parseRefused marks the statement the last Parse stored as refused: the

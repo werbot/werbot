@@ -39,10 +39,19 @@ var (
 
 const pendingMessage = "waiting for an approval; call db_query again with the same resource and query once it is approved"
 
+var (
+	// errHoldUnanswered ends a query the gateway held past holdLimit without
+	// an answer; only the gateway's refusal is pending_approval.
+	errHoldUnanswered = errors.New("postgres: no answer from the gateway after the approval wait; the write may have run, check before running it again")
+	// errNoCancel refuses a second dial of a session's stream.
+	errNoCancel = errors.New("postgres: the session's stream takes no cancel request")
+)
+
 // pgConn is a warm PostgreSQL session through the gateway.
 type pgConn struct {
 	pg   *pgconn.PgConn
-	wait *wait // of the running query; nil between queries
+	nc   net.Conn // the gateway stream
+	wait *wait    // of the running query; nil between queries
 }
 
 // wait is the state the notices of one query set.
@@ -51,18 +60,30 @@ type wait struct {
 	truncated bool
 	id, url   string
 	timer     *time.Timer
-	fired     atomic.Bool // the approval wait passed pendingAfter: the query was cancelled
+	fired     atomic.Bool // the hold passed holdLimit unanswered: the query was cancelled
 }
+
+// holdLimit is how long a query held for an approval waits for the
+// gateway's answer after its notice: the gateway refuses it with the retry
+// text by PendingAfter, or runs it once approved before then, within the
+// agent's statement_timeout (30 s by default).
+func holdLimit() time.Duration { return 2 * pendingAfter }
 
 func openPostgres(ctx context.Context, conn net.Conn) (Conn, error) {
 	cfg, err := pgconn.ParseConfig(pgSettings)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: connection settings: %w", err)
 	}
-	c := &pgConn{}
+	c := &pgConn{nc: conn}
 	cfg.Database, cfg.User, cfg.Password, cfg.TLSConfig, cfg.RuntimeParams = "", "werbot", "", nil, map[string]string{}
 	cfg.Fallbacks, cfg.ValidateConnect, cfg.AfterConnect, cfg.AfterNetConnect, cfg.OAuthTokenProvider = nil, nil, nil, nil, nil
-	cfg.DialFunc = func(context.Context, string, string) (net.Conn, error) { return conn, nil }
+	var dialed atomic.Bool
+	cfg.DialFunc = func(context.Context, string, string) (net.Conn, error) { // a cancel request fails at once
+		if dialed.Swap(true) {
+			return nil, errNoCancel
+		}
+		return conn, nil
+	}
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { c.notice(n) }
 	if c.pg, err = pgconn.ConnectConfig(ctx, cfg); err != nil {
 		return nil, err
@@ -71,7 +92,7 @@ func openPostgres(ctx context.Context, conn net.Conn) (Conn, error) {
 }
 
 // notice reads the gateway's notices of the running query: truncation, and
-// the approval hold, which starts the pendingAfter timer.
+// the approval hold, which starts the holdLimit timer.
 func (c *pgConn) notice(n *pgconn.Notice) {
 	w := c.wait
 	if w == nil {
@@ -83,12 +104,12 @@ func (c *pgConn) notice(n *pgconn.Notice) {
 	}
 	if m := approvalNotice.FindStringSubmatch(n.Message); m != nil && w.timer == nil {
 		w.id, w.url = m[1], m[2]
-		w.timer = time.AfterFunc(pendingAfter, func() { w.fired.Store(true); w.cancel() })
+		w.timer = time.AfterFunc(holdLimit(), func() { w.fired.Store(true); w.cancel() })
 	}
 }
 
 // Query runs q.Text as one simple-protocol Query. A query held for an
-// approval longer than pendingAfter is cancelled, which ends the session.
+// approval longer than holdLimit is cancelled, which ends the session.
 func (c *pgConn) Query(ctx context.Context, q Query) (Result, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -105,8 +126,9 @@ func (c *pgConn) Query(ctx context.Context, q Query) (Result, error) {
 	return c.outcome(res, err, w)
 }
 
-// outcome sorts the end of a query: held past pendingAfter, denied, a
-// database error on a usable session, a stream that ended while idle.
+// outcome sorts the end of a query: held past holdLimit, refused (pending
+// or denied), a database error on a usable session, a stream that ended
+// while idle.
 func (c *pgConn) outcome(res Result, err error, w *wait) (Result, error) {
 	if err == nil {
 		return res, nil
@@ -114,15 +136,26 @@ func (c *pgConn) outcome(res Result, err error, w *wait) (Result, error) {
 	pgErr, isPg := errors.AsType[*pgconn.PgError](err)
 	switch {
 	case w.fired.Load():
-		return Result{Status: StatusPending, ApprovalID: w.id, ApprovalURL: w.url, Message: pendingMessage}, nil
+		return Result{}, errHoldUnanswered
 	case isPg && pgErr.Code == pgDenied:
-		return Result{Status: StatusDenied, Message: pgErr.Message}, nil
+		return w.refused(pgErr.Message), nil
 	case isPg && !c.pg.IsClosed():
 		return Result{}, sqlError{err}
 	case pgconn.SafeToRetry(err):
 		return Result{}, fmt.Errorf("%w: %w", errUnsent, err)
 	}
 	return Result{}, err
+}
+
+// refused is the Result of a refusal msg: pending_approval only for the
+// retry text of the approval the gateway's own notice named (a database can
+// raise that text, never the notice), else denied.
+func (w *wait) refused(msg string) Result {
+	res := refused(msg)
+	if res.Status == StatusPending && (res.ApprovalID != w.id || res.ApprovalURL != w.url) {
+		return Result{Status: StatusDenied, Message: msg}
+	}
+	return res
 }
 
 // readResults reads every result of mrr: the last set with columns, or the
@@ -169,9 +202,13 @@ func readSet(rr *pgconn.ResultReader, fields []pgconn.FieldDescription, maxRows 
 	return res
 }
 
-// Close ends the session with a Terminate, then closes the stream.
+// Close ends the session with a Terminate, then closes the stream: at once
+// too after a cancelled query, whose session pgconn closed already (it would
+// keep the stream up to 15 s).
 func (c *pgConn) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 	defer cancel()
-	return c.pg.Close(ctx)
+	err := c.pg.Close(ctx)
+	_ = c.nc.Close() // closed already after a Terminate
+	return err
 }

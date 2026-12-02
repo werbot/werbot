@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -176,5 +177,26 @@ func (c *clientSide) agentApproval(v dbproxy.Verdict, op dbproxy.Op, ok bool) (d
 	case !ok || sqlDialect.Classify(op.Text, sqlclass.Options{}).Statements != 1:
 		return dbproxy.Refused(v, "approved writes run one statement at a time"), nil
 	}
-	return c.approve(op, v)
+	return c.agentHold(op, v)
+}
+
+// agentHoldWait is how long an agent's write waits for its approval: db_query
+// answers pending_approval when the gateway refuses it then (PendingAfter).
+var agentHoldWait = 50 * time.Second
+
+// agentHold asks for the approval of an agent's write op and waits for it up
+// to agentHoldWait. One decision ends the hold: approved before then, op
+// runs; else it is refused with the retry text and dropped, so an agent told
+// to run it again once approved never finds it run by this hold.
+func (c *clientSide) agentHold(op dbproxy.Op, v dbproxy.Verdict) (dbproxy.Verdict, error) {
+	ctx, cancel := context.WithTimeout(c.ctx, agentHoldWait)
+	defer cancel()
+	v, err := c.approve(ctx, op, v)
+	switch {
+	case err == nil || ctx.Err() == nil || c.ctx.Err() != nil:
+		return v, err
+	case v.ApprovalID == "":
+		return dbproxy.Refused(v, dbproxy.ApprovalUnavailable), nil
+	}
+	return dbproxy.Refused(v, dbproxy.RetryMessage(v.ApprovalID, v.ApprovalURL)), nil
 }

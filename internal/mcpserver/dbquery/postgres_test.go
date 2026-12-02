@@ -2,6 +2,7 @@ package dbquery
 
 import (
 	"errors"
+	"io"
 	"strconv"
 	"testing"
 	"time"
@@ -110,35 +111,88 @@ func TestPostgresSQLErrorKeepsConn(t *testing.T) {
 	assert.Equal(t, 1, d.count())
 }
 
+// holdNotice is the gateway's notice before it holds a write for approval a1.
+var holdNotice = &pgproto3.NoticeResponse{Severity: "NOTICE", Code: "00000", Message: "werbot: Waiting for approval a1, timeout 5m: https://w/requests?id=a1"}
+
+// The gateway decides the end of a held write: its refusal with the retry
+// text of the approval it named is pending_approval.
 func TestPostgresPendingApproval(t *testing.T) {
-	prev := pendingAfter
-	pendingAfter = 100 * time.Millisecond
-	t.Cleanup(func() { pendingAfter = prev })
-	hold := make(chan struct{})
-	t.Cleanup(func() { close(hold) })
 	d := newFakeDialer(func(b *pgproto3.Backend, sql string) {
 		if sql == "SELECT 1" {
 			selectOne(b, sql)
 			return
 		}
-		b.Send(&pgproto3.NoticeResponse{Severity: "NOTICE", Code: "00000", Message: "werbot: Waiting for approval a1, timeout 5m: https://w/requests?id=a1"})
-		_ = b.Flush()
-		<-hold // the gateway holds the statement
+		b.Send(holdNotice)
+		b.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: retryText})
 	})
 	p := NewPool(d.dial)
-	start := time.Now()
 	res, err := query(t, p, "UPDATE t SET a = 1", 0)
 	require.NoError(t, err)
-	assert.Equal(t, StatusPending, res.Status)
-	assert.Equal(t, "a1", res.ApprovalID)
-	assert.Equal(t, "https://w/requests?id=a1", res.ApprovalURL)
-	assert.NotEmpty(t, res.Message)
-	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Equal(t, Result{Status: StatusPending, ApprovalID: "a1", ApprovalURL: "https://w/requests?id=a1", Message: pendingMessage}, res)
 
 	res, err = query(t, p, "SELECT 1", 0)
 	require.NoError(t, err)
 	assert.Equal(t, StatusOK, res.Status)
-	assert.Equal(t, 2, d.count(), "the held stream was closed: the next query opens a new one")
+	assert.Equal(t, 2, d.count(), "the stream of a pending query was closed: the next query opens a new one")
+}
+
+// Only the retry text of the approval the gateway's own notice named is
+// pending_approval: a database can raise that text, never the notice.
+func TestPostgresRetryTextNeedsHoldNotice(t *testing.T) {
+	for name, notice := range map[string]*pgproto3.NoticeResponse{
+		"no notice":      nil,
+		"other approval": {Severity: "NOTICE", Code: "00000", Message: "werbot: Waiting for approval a2, timeout 5m: https://w/requests?id=a2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newFakeDialer(func(b *pgproto3.Backend, _ string) {
+				if notice != nil {
+					b.Send(notice)
+				}
+				b.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: retryText})
+			})
+			res, err := query(t, NewPool(d.dial), "SELECT f()", 0)
+			require.NoError(t, err)
+			assert.Equal(t, Result{Status: StatusDenied, Message: retryText}, res)
+		})
+	}
+}
+
+// A gateway that leaves a held write unanswered past its wait ends the call
+// with an error, never pending_approval (only the gateway's refusal is), and
+// the held stream ends at once: the gateway then drops the write.
+func TestPostgresUnansweredHoldEndsStream(t *testing.T) {
+	prev := pendingAfter
+	pendingAfter = 100 * time.Millisecond
+	t.Cleanup(func() { pendingAfter = prev })
+	hold := make(chan struct{})
+	t.Cleanup(func() { close(hold) })
+	d := newFakeDialer(func(b *pgproto3.Backend, _ string) {
+		b.Send(holdNotice)
+		_ = b.Flush()
+		<-hold // the gateway holds the statement and reads nothing meanwhile
+	})
+	start := time.Now()
+	res, err := query(t, NewPool(d.dial), "UPDATE t SET a = 1", 0)
+	require.ErrorIs(t, err, errHoldUnanswered)
+	assert.Empty(t, res.Status)
+	assert.Less(t, time.Since(start), 5*time.Second)
+
+	end := d.end(0)
+	_ = end.SetReadDeadline(time.Now().Add(time.Second)) // ErrClosedPipe once the client end closed
+	_, err = io.Copy(io.Discard, end)                    // nil at EOF
+	assert.NoError(t, err, "the held stream ends with the call")
+}
+
+// The session dials its stream once: pgconn's cancel request after a
+// cancelled query fails at once instead of writing into the held stream.
+func TestPostgresCancelRequestNotDialed(t *testing.T) {
+	d := newFakeDialer(func(*pgproto3.Backend, string) {})
+	nc, err := d.dial(t.Context(), "db")
+	require.NoError(t, err)
+	c, err := openPostgres(t.Context(), nc)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Close() })
+	assert.ErrorIs(t, c.(*pgConn).pg.CancelRequest(t.Context()), errNoCancel)
 }
 
 // Only the gateway's own approval notice (with the werbot: prefix) starts the

@@ -101,7 +101,7 @@ func TestHoldStillWaitingNotice(t *testing.T) {
 		g := dbproxy.NewGuard(&gateway.Session{Recording: &connectortest.MemRecording{}}, h, dbproxy.GuardConfig{Type: "postgres", Dialect: dialect{}})
 		defer g.Close()
 		c := &clientSide{ctx: t.Context(), g: g, out: &clientWriter{w: bufio.NewWriter(&out)}}
-		v, err := c.approve(dbproxy.Op{Kind: "query", Text: "update t set a = 1"},
+		v, err := c.approve(t.Context(), dbproxy.Op{Kind: "query", Text: "update t set a = 1"},
 			dbproxy.Verdict{Obligations: []string{gateway.ObligationApproval}, Classes: []string{"write"}})
 		require.NoError(t, err)
 		assert.True(t, v.Allow)
