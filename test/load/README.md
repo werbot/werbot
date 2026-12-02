@@ -144,7 +144,41 @@ Smaller run: `LOAD_ARGS='-load.l6-samples=1000 -load.l6-sessions=10 -load.l6-eve
 
 ### L6 stand and results
 
-Pending: the owner's Linux host runs it before the `v1.0.0` tag (owner decision O2); the rows go here.
+Trial run on the owner's Linux host (owner decision O2) with a reduced profile. The full-profile run before the `v1.0.0` tag is a step of the release checklist ([release-v1.md](../../docs/maintainers/release-v1.md)).
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-02 |
+| Werbot commit | 0c6926ff |
+| Host | 8 vCPU, 30 GiB RAM, dedicated to the load stand |
+| OS | Ubuntu 26.04 |
+| Docker, Compose, Go | 29.10.1, 5.8.1, 1.27.4 |
+| Command | `make load LOAD_TESTS=L6 LOAD_ARGS='-load.l6-samples=1000 -load.l6-sessions=10 -load.l6-events=100000'` |
+
+| Load | Metric | Criterion | Result | Pass |
+|---|---|---|---|---|
+| L6 | prod-db repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.092 / 0.132 ms | PASS |
+| L6 | prod-db prepared added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.097 / 0.149 ms | PASS |
+| L6 | prod-db new text added p99 | ≤ 2 ms | 0.276 ms | PASS |
+| L6 | prod-db stream (Werbot / direct) | ≥ 90 % | 105.5 % (direct 424, Werbot 448 MB/s) | PASS |
+| L6 | prod-db connect added p99 | ≤ 30 ms | 8.276 ms | PASS |
+| L6 | prod-mysql repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.083 / 0.195 ms | PASS |
+| L6 | prod-mysql prepared added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.081 / 0.129 ms | PASS |
+| L6 | prod-mysql new text added p99 | ≤ 2 ms | 0.130 ms | PASS |
+| L6 | prod-mysql stream (Werbot / direct) | ≥ 90 % | 90.8 % (direct 286, Werbot 260 MB/s) | PASS |
+| L6 | prod-mysql connect added p99 | ≤ 30 ms | 9.306 ms | PASS |
+| L6 | prod-redis repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.112 / 0.235 ms | FAIL |
+| L6 | prod-redis stream (Werbot / relay) | ≥ 90 % | 64.7 % (direct 1453, relay 1020, Werbot 660 MB/s) | FAIL |
+| L6 | prod-redis connect added p99 | ≤ 30 ms | 10.616 ms | PASS |
+| L6 | background operations failed (10 sessions × 3) | 0 | 0 of 17218 | PASS |
+| L6 | RSS gw1 / gw2 | ≤ budget | max 348.3 / 333.0 MB, budget 941.7 / 934.0 MB | PASS |
+| L6 | RSS server1 / server2 | ≤ budget | max 201.6 / 104.0 MB, budget 300.1 MB | PASS |
+| L6 | OpenBao kv get p99 (precondition) | ≤ 20 ms | 0.940 ms | PASS |
+| L6 | vault-db connect added p99 (over direct) | ≤ 30 ms | 9.757 ms | PASS |
+| L6 | remote db_query added p99 (warm run) | ≤ 10 ms | 6.435 ms | PASS |
+| L6 | export rate (one sink), 100 000 events | ≥ 2000 events/s | 9537 events/s, all delivered | PASS |
+
+The two prod-redis misses are open (O7), thresholds unchanged. A profile of gw1 (stage 26) puts them on the SSH entry, not the redis connector: one SSH session moves about 650 MB/s (write syscalls and AES-GCM per packet of at most 32 KiB), and a plain `tcp` resource through the same entry reaches the same share. The mysql stream row sits at the edge of run-to-run noise (87–101 % across runs).
 
 ## Stand
 
