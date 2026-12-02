@@ -4,7 +4,7 @@ What happens to running and new sessions and to data when a part of Werbot fails
 
 ## Failure matrix
 
-Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-matrix).
+Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-matrix); the phase 3 rows: [phase 3 failure matrix](maintainers/parity.md#phase-3-failure-matrix).
 
 | Failure | Active sessions | New sessions | Data |
 | --- | --- | --- | --- |
