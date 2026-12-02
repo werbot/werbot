@@ -1,6 +1,9 @@
 # Cluster stand of stage 7a: two server replicas, two web replicas, two
 # gateways of one pool behind nginx, Postgres and SeaweedFS (S3 recordings).
 # Targets sit on an internal-only network that only the gateways join.
+# test/targets/phase3.yaml adds the phase-3 targets (profile p3); the
+# servers and gateways trust its CA (SSL_CERT_FILE, .bin/certs, written by
+# Up before any container starts) and the servers join cimdnet.
 # Run with `make e2e-cluster` (`make redteam`: project werbot-redteam); the Go
 # harness (stand.go) drives it.
 # Every secret below is a throwaway test-only value.
@@ -12,7 +15,9 @@ x-server: &server
   command: ["server"]
   stop_grace_period: 30s
   depends_on: { postgres: { condition: service_healthy }, seaweedfs: { condition: service_healthy } }
-  extra_hosts: ["raw.githubusercontent.com:127.0.0.1", "download.db-ip.com:127.0.0.1"] # hermetic: feeds fail, nothing gets blocked
+  # hermetic: feeds fail, nothing gets blocked; host.docker.internal: the webhook receiver of the tests (p3stand)
+  extra_hosts: ["raw.githubusercontent.com:127.0.0.1", "download.db-ip.com:127.0.0.1", "host.docker.internal:host-gateway"]
+  volumes: ["./.bin/certs:/certs:ro"]
   ports: ["127.0.0.1::9100"] # HTTP is not published: UI goes through web1/web2, A/B through nginx :8081/:8082
   environment:
     WERBOT_ENV: development
@@ -31,6 +36,7 @@ x-server: &server
     WERBOT_RECORDINGS_S3_ACCESS_KEY: werbot
     WERBOT_RECORDINGS_S3_SECRET_KEY: werbot-s3-secret
     WERBOT_INTERNAL_URL: ${SERVER_INTERNAL_URL:-} # empty: https://<hostname>:8444; stage 16 points server2 at a dead port
+    SSL_CERT_FILE: /certs/ca.pem # Go's roots: the stand CA only (client metadata documents, webhooks)
 
 x-web: &web
   image: werbot:cluster
@@ -60,10 +66,13 @@ x-gateway-env: &gateway-env
   WERBOT_GATEWAY_PROXY_PROTOCOL: "true"
   WERBOT_GATEWAY_HTTP_ADDR: ":9090"
   WERBOT_GATEWAY_IDLE_TIMEOUT: ${GW_IDLE_TIMEOUT:-5m}
+  SSL_CERT_FILE: /certs/ca.pem # Go's roots: the stand CA only
 
 networks:
   public: { ipam: { config: [{ subnet: 10.231.0.0/24 }] } }
   private: { internal: true, ipam: { config: [{ subnet: 10.231.1.0/24 }] } }
+  # client metadata documents (test/targets/phase3.yaml, cimd): a subnet outside every special-purpose range
+  cimdnet: { internal: true, ipam: { config: [{ subnet: 11.0.0.0/24 }] } }
 
 services:
   postgres:
@@ -99,8 +108,8 @@ services:
       retries: 2
     networks: [public]
 
-  server1: { <<: *server, hostname: server1, networks: { public: { ipv4_address: 10.231.0.11, aliases: [api] } } }
-  server2: { <<: *server, hostname: server2, networks: { public: { ipv4_address: 10.231.0.12, aliases: [api] } } }
+  server1: { <<: *server, hostname: server1, networks: { public: { ipv4_address: 10.231.0.11, aliases: [api] }, cimdnet: {} } }
+  server2: { <<: *server, hostname: server2, networks: { public: { ipv4_address: 10.231.0.12, aliases: [api] }, cimdnet: {} } }
   web1: { <<: *web, hostname: web1, networks: { public: { ipv4_address: 10.231.0.31 } } }
   web2: { <<: *web, hostname: web2, networks: { public: { ipv4_address: 10.231.0.32 } } }
 
@@ -114,7 +123,7 @@ services:
   gw1:
     <<: *gateway
     hostname: gw1
-    volumes: ["gw1-data:/home/nonroot"]
+    volumes: ["gw1-data:/home/nonroot", "./.bin/certs:/certs:ro"]
     environment:
       <<: *gateway-env
       WERBOT_GATEWAY_NAME: gw1
@@ -124,7 +133,7 @@ services:
   gw2:
     <<: *gateway
     hostname: gw2
-    volumes: ["gw2-data:/home/nonroot"]
+    volumes: ["gw2-data:/home/nonroot", "./.bin/certs:/certs:ro"]
     environment:
       <<: *gateway-env
       WERBOT_GATEWAY_NAME: gw2

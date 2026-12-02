@@ -478,7 +478,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [go, sso]
+        target: [go, p3, sso]
     name: redteam (${{ matrix.target }})
     steps:
       - uses: actions/checkout@v7
@@ -495,7 +495,12 @@ jobs:
       # e2e job does; make redteam-sso then finds Chromium installed
       - if: matrix.target == 'sso'
         run: cd web && bun install --frozen-lockfile && bunx playwright install --with-deps chromium
-      - run: make redteam-${{ matrix.target }}
+      - if: matrix.target == 'go'
+        run: make redteam-go REDTEAM_RUN='^TestRedteam[A-Z]'
+      - if: matrix.target == 'p3'
+        run: make redteam-go REDTEAM_RUN='^TestRedteam[0-9]'
+      - if: matrix.target == 'sso'
+        run: make redteam-sso
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

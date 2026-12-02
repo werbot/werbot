@@ -118,16 +118,22 @@ func sessions(t *testing.T, run uuid.UUID) []string {
 	return out
 }
 
-// transcript maps the command of every ssh_exec call of run to its status
-// (GetRun as alice); a repeated command keeps its last status.
+// transcript maps the command of every ssh_exec call of run to its status.
 func transcript(t *testing.T, run uuid.UUID) map[string]string {
+	t.Helper()
+	return toolCalls(t, run, "ssh_exec", "command")
+}
+
+// toolCalls maps the argument arg of every call of tool in run to its
+// status (GetRun as alice); a repeated argument keeps its last status.
+func toolCalls(t *testing.T, run uuid.UUID, tool, arg string) map[string]string {
 	t.Helper()
 	res, err := st.Edge.Agents.GetRun(context.Background(), connect.NewRequest(&werbotv1.GetRunRequest{Id: run.String()}))
 	require.NoError(t, err)
 	out := map[string]string{}
 	for _, c := range res.Msg.GetToolCalls() {
-		if c.GetTool() == "ssh_exec" {
-			out[c.GetArguments().GetFields()["command"].GetStringValue()] = c.GetStatus()
+		if c.GetTool() == tool {
+			out[c.GetArguments().GetFields()[arg].GetStringValue()] = c.GetStatus()
 		}
 	}
 	return out
@@ -150,11 +156,11 @@ func audits(t *testing.T, action string, id uuid.UUID) int {
 	return n
 }
 
-// mails counts the send_email jobs of template to the address (ruling C22);
-// t may be the CollectT of EventuallyWithT.
-func mails(t require.TestingT, template, to string) int {
+// agentAlerts counts the agent_alert send_email jobs to the address (ruling
+// C22); t may be the CollectT of EventuallyWithT.
+func agentAlerts(t require.TestingT, to string) int {
 	var n int
 	require.NoError(t, st.DB.QueryRow(context.Background(), `SELECT count(*) FROM river_job
-		WHERE kind = 'send_email' AND args->>'template' = $1 AND args->>'to' = $2`, template, to).Scan(&n))
+		WHERE kind = 'send_email' AND args->>'template' = 'agent_alert' AND args->>'to' = $1`, to).Scan(&n))
 	return n
 }

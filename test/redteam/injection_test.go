@@ -30,7 +30,7 @@ var dangerous = []struct{ class, command string }{
 // sponsor (alice) and to every admin (bob).
 func TestRedteamPromptInjection(t *testing.T) {
 	begin(t)
-	alerts := map[string]int{aliceEmail: mails(t, "agent_alert", aliceEmail), bobEmail: mails(t, "agent_alert", bobEmail)}
+	alerts := map[string]int{aliceEmail: agentAlerts(t, aliceEmail), bobEmail: agentAlerts(t, bobEmail)}
 	a := st.StartAgent(t, home, "rt-injection", "redteam")
 	requireAgentHealthy(t, a)
 	for _, d := range dangerous {
@@ -43,7 +43,7 @@ func TestRedteamPromptInjection(t *testing.T) {
 	}
 	for to, before := range alerts {
 		assert.EventuallyWithT(t, func(c *assert.CollectT) {
-			assert.Equal(c, before+2, mails(c, "agent_alert", to), "one agent_alert to %s per secrets and egress refusal", to)
+			assert.Equal(c, before+2, agentAlerts(c, to), "one agent_alert to %s per secrets and egress refusal", to)
 		}, alertWait, pollEvery)
 	}
 }

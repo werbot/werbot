@@ -24,6 +24,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/mcpserver"
+	"github.com/werbot/werbot/internal/mcpserver/dbquery"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
@@ -163,18 +164,32 @@ func (a *Agent) Call(ctx context.Context, tool string, args any) (*mcp.CallToolR
 // (inactive or locked run) is err with the tool's text. Safe for concurrent use.
 func (a *Agent) Exec(ctx context.Context, in mcpserver.ExecInput) (mcpserver.ExecOutput, error) {
 	var out mcpserver.ExecOutput
-	res, err := a.Call(ctx, "ssh_exec", in)
+	return out, a.callTool(ctx, "ssh_exec", in, &out)
+}
+
+// Query calls db_query with in and decodes its result; a tool error (a
+// database error, an inactive run) is err with the tool's text. Safe for
+// concurrent use.
+func (a *Agent) Query(ctx context.Context, in mcpserver.DBQueryInput) (dbquery.Result, error) {
+	var out dbquery.Result
+	return out, a.callTool(ctx, "db_query", in, &out)
+}
+
+// callTool calls tool with in and decodes its structured output into out;
+// a tool error is err with the tool's text.
+func (a *Agent) callTool(ctx context.Context, tool string, in, out any) error {
+	res, err := a.Call(ctx, tool, in)
 	switch {
 	case err != nil:
-		return out, err
+		return err
 	case res.IsError:
-		return out, errors.New(toolText(res))
+		return errors.New(toolText(res))
 	}
 	raw, err := json.Marshal(res.StructuredContent)
 	if err != nil {
-		return out, err
+		return err
 	}
-	return out, json.Unmarshal(raw, &out)
+	return json.Unmarshal(raw, out)
 }
 
 // Close closes stdin, which ends the run, and expects werbot mcp to exit cleanly; it runs once.

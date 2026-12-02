@@ -1,0 +1,8 @@
+{
+  "client_id": "https://cimd.werbot.test/client.json",
+  "client_name": "Redteam Client",
+  "redirect_uris": ["http://127.0.0.1:9/cb"],
+  "token_endpoint_auth_method": "none",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"]
+}

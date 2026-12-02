@@ -89,7 +89,7 @@ e2e-databases:
 	sh deploy/e2e/databases/test.sh $(DB)
 
 CLUSTER_PROJECT ?= werbot-cluster
-CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml
+CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
 CLUSTER_LOG = test/cluster/compose.log
 CLUSTER_LOGS = $(CLUSTER) logs --no-color --timestamps
 
@@ -108,7 +108,7 @@ e2e-cluster:
 
 # N-1 = the newest tag without a suffix (no rc)
 COMPAT_FROM ?= $(shell git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -1)
-COMPAT = docker compose -p werbot-compat -f test/cluster/docker-compose.yaml
+COMPAT = docker compose -p werbot-compat -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
 
 # the gateways of the previous minor release (COMPAT_FROM) against the server
 # built from this tree (test/compat) on the cluster stand under its own
@@ -134,18 +134,19 @@ e2e-upgrade:
 	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
 	$(UPGRADE) down -v --remove-orphans; exit $$rc
 
-REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml
+REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
+REDTEAM_RUN ?=
 
 # red-team scenarios (test/redteam) on the cluster stand under their own
 # project; on failure the logs go to test/redteam/compose.log; the stand is
 # always removed at the end
 redteam-go:
 	docker build -f deploy/Dockerfile -t werbot:cluster .
-	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 45m -v ./test/redteam/... ; rc=$$?; \
+	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 45m -v $(if $(REDTEAM_RUN),-run '$(REDTEAM_RUN)') ./test/redteam/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(REDTEAM) logs --no-color --timestamps > test/redteam/compose.log; \
 	$(REDTEAM) down -v --remove-orphans; exit $$rc
 
-SSHD = docker compose -p werbot-sshd -f test/cluster/docker-compose.yaml
+SSHD = docker compose -p werbot-sshd -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
 
 # OpenSSH 8, 9 and 10 targets (test/sshd) on the cluster stand under their own
 # project; on failure the stand logs go to test/cluster/compose.log; the stand
