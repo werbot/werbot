@@ -8,6 +8,8 @@
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import AgentCredential from './AgentCredential.svelte';
+	import CredentialRef from './CredentialRef.svelte';
+	import { refAllowed, refError } from './credentialRef.js';
 	import { hasQuery } from './agentCredential.js';
 	import TargetCaHint from '#lib/hosts/TargetCaHint.svelte';
 
@@ -36,12 +38,16 @@
 	let picked = $state('');
 	const kind = $derived(picked || type?.credentialKinds[0] || '');
 	let value = $state('');
+	let mode = $state('value');
+	let ref = $state('');
+	const byRef = $derived(refAllowed(kind) && mode === 'ref');
 	let fileName = $state('');
 	let fileValue = '';
 	let fileError = $state('');
 
-	// a credential change reloads the resource: its kinds and agent status
-	async function change(action: () => Promise<unknown>): Promise<boolean> {
+	// a credential change reloads the resource: its kinds and agent status;
+	// fail maps the error for the toast (a ref save names the store problem)
+	async function change(action: () => Promise<unknown>, fail: (e: unknown) => unknown = (e) => e): Promise<boolean> {
 		try {
 			await action();
 			const res = await resources.getResource({ id: resource.id });
@@ -49,13 +55,13 @@
 			toast({ tone: 'success', text: m.common_saved() });
 			return true;
 		} catch (e) {
-			failToast(e);
+			failToast(fail(e));
 			return false;
 		}
 	}
 
-	async function run(action: () => Promise<unknown>) {
-		if (await change(action)) value = fileName = fileValue = fileError = '';
+	async function run(action: () => Promise<unknown>, fail?: (e: unknown) => unknown) {
+		if (await change(action, fail)) value = ref = fileName = fileValue = fileError = '';
 	}
 
 	async function readKeyFile(file: File) {
@@ -81,6 +87,7 @@
 
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
+		if (byRef) return run(() => resources.setCredential({ resourceId: resource.id, kind, ref: ref.trim() }), refError);
 		// ssh_ca stores no value: the request carries an empty one
 		const bytes = kind === 'ssh_ca' ? new Uint8Array() : new TextEncoder().encode(value);
 		return run(() => resources.setCredential({ resourceId: resource.id, kind, value: bytes }));
@@ -100,17 +107,19 @@
 		value={kind}
 		onchange={(v) => ((picked = v), (fileError = ''))}
 	/>
-	{#if kind === 'private_key' || kind === 'client_cert'}
-		<KeyFileDrop hint={kind === 'client_cert' ? m.cred_client_cert_hint() : m.cred_drop_hint()} {fileName} error={fileError} onfile={readKeyFile} onclear={clearFile} />
-		<Textarea label={label(kind)} bind:value rows={8} autocomplete="off" spellcheck="false" required />
-	{:else if kind === 'ssh_ca'}
-		<TargetCaHint />
-	{:else if kind === 'headers'}
-		<!-- a JSON object of header names and values; the server checks names and refuses reserved ones -->
-		<Textarea label={label(kind)} bind:value rows={4} autocomplete="off" spellcheck="false" placeholder={'{"X-Api-Key": "…"}'} required />
-	{:else}
-		<FilledField type="password" label={label(kind)} bind:value autocomplete="new-password" required />
-	{/if}
+	<CredentialRef bind:mode bind:ref allowed={refAllowed(kind)} current={resource.credentialRef}>
+		{#if kind === 'private_key' || kind === 'client_cert'}
+			<KeyFileDrop hint={kind === 'client_cert' ? m.cred_client_cert_hint() : m.cred_drop_hint()} {fileName} error={fileError} onfile={readKeyFile} onclear={clearFile} />
+			<Textarea label={label(kind)} bind:value rows={8} autocomplete="off" spellcheck="false" required />
+		{:else if kind === 'ssh_ca'}
+			<TargetCaHint />
+		{:else if kind === 'headers'}
+			<!-- a JSON object of header names and values; the server checks names and refuses reserved ones -->
+			<Textarea label={label(kind)} bind:value rows={4} autocomplete="off" spellcheck="false" placeholder={'{"X-Api-Key": "…"}'} required />
+		{:else}
+			<FilledField type="password" label={label(kind)} bind:value autocomplete="new-password" required />
+		{/if}
+	</CredentialRef>
 	<div class="wb-actions">
 		<Button size={40} type="submit" variant="solid">{m.cred_save()}</Button>
 		<Button size={40}

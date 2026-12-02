@@ -14,7 +14,7 @@ test('member sections', () => {
 
 test('manager sections', () => {
 	expect(hrefs(byId(true, 'access'))).toEqual(['/resources', '/resources/presets', '/gateways', '/hosts', '/sessions', '/requests', '/agents', '/locks', '/policies/approvals', '/policies/commands', '/policies/paths', '/policies/terminal', '/policies/mfa', '/policies/custom']);
-	expect(hrefs(byId(true, 'organization'))).toEqual(['/members', '/teams', '/settings/sso', '/settings/ca', '/settings/audit-export', '/audit', '/settings']);
+	expect(hrefs(byId(true, 'organization'))).toEqual(['/members', '/teams', '/settings/sso', '/settings/ca', '/settings/audit-export', '/settings/secret-stores', '/audit', '/settings']);
 	expect(hrefs(byId(true, 'profile'))).toEqual(['/profile', '/profile/keys', '/profile/mfa', '/profile/cli-sessions']);
 });
 
@@ -45,6 +45,7 @@ test('nested paths', () => {
 	expect(itemFor(byId(true, 'organization'), '/settings/sso')?.href).toBe('/settings/sso');
 	expect(itemFor(byId(true, 'organization'), '/settings/ca')?.href).toBe('/settings/ca');
 	expect(itemFor(byId(true, 'organization'), '/settings/audit-export')?.href).toBe('/settings/audit-export');
+	expect(itemFor(byId(true, 'organization'), '/settings/secret-stores')?.href).toBe('/settings/secret-stores');
 	expect(itemFor(byId(true, 'access'), '/hosts/tokens')?.href).toBe('/hosts');
 	expect(itemFor(profile, '/profile/delete/tok')?.href).toBe('/profile');
 });

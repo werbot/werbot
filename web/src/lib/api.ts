@@ -26,6 +26,7 @@ import { MFAChallengeService, MFAService } from '#lib/gen/werbot/v1/mfa_pb.js';
 import { MCPToolService, MCPUpstreamService } from '#lib/gen/werbot/v1/mcp_pb.js';
 import { HostService } from '#lib/gen/werbot/v1/host_pb.js';
 import { CAService } from '#lib/gen/werbot/v1/ca_pb.js';
+import { SecretStoreService } from '#lib/gen/werbot/v1/secret_store_pb.js';
 import { stepUpInterceptor } from '#lib/stepup.svelte.js';
 
 // Same origin in all-in-one mode and behind `werbot web`.
@@ -63,3 +64,4 @@ export const mcpTools: Client<typeof MCPToolService> = createClient(MCPToolServi
 export const mcpUpstream: Client<typeof MCPUpstreamService> = createClient(MCPUpstreamService, transport);
 export const hosts: Client<typeof HostService> = createClient(HostService, transport);
 export const cas: Client<typeof CAService> = createClient(CAService, transport);
+export const secretStores: Client<typeof SecretStoreService> = createClient(SecretStoreService, transport);

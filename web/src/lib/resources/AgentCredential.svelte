@@ -5,17 +5,21 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { AGENT_SLOT, agentKinds, agentRole, agentStatus } from './agentCredential.js';
+	import CredentialRef from './CredentialRef.svelte';
+	import { refError } from './credentialRef.js';
 
 	interface Props {
 		resource: Resource;
 		type: ResourceType;
-		/** runs a credential change, reloads the resource; false when it failed (already toasted) */
-		run: (action: () => Promise<unknown>) => Promise<boolean>;
+		/** runs a credential change, reloads the resource; false when it failed (already toasted, through fail when given) */
+		run: (action: () => Promise<unknown>, fail?: (e: unknown) => unknown) => Promise<boolean>;
 	}
 
 	let { resource, type, run }: Props = $props();
 
 	let value = $state('');
+	let mode = $state('value');
+	let ref = $state('');
 	const status = $derived(agentStatus(resource.agentReadonlyStatus));
 
 	const kinds = $derived(agentKinds(type.credentialKinds));
@@ -25,8 +29,12 @@
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
-		const bytes = new TextEncoder().encode(value);
-		if (await run(() => resources.setCredential({ resourceId: resource.id, kind, value: bytes, slot: AGENT_SLOT }))) value = '';
+		// the agent kinds (password, api_key) may all be references
+		const done =
+			mode === 'ref'
+				? await run(() => resources.setCredential({ resourceId: resource.id, kind, ref: ref.trim(), slot: AGENT_SLOT }), refError)
+				: await run(() => resources.setCredential({ resourceId: resource.id, kind, value: new TextEncoder().encode(value), slot: AGENT_SLOT }));
+		if (done) value = ref = '';
 	}
 </script>
 
@@ -49,7 +57,9 @@
 				onchange={(v) => (picked = v)}
 			/>
 		{/if}
-		<FilledField type="password" label={kindText(kind)} bind:value autocomplete="new-password" required />
+		<CredentialRef bind:mode bind:ref allowed current={resource.agentCredentialRef}>
+			<FilledField type="password" label={kindText(kind)} bind:value autocomplete="new-password" required />
+		</CredentialRef>
 		<div class="wb-actions">
 			<Button size={40} type="submit" variant="solid">{m.cred_save()}</Button>
 			<Button
