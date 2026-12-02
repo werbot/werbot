@@ -94,7 +94,7 @@ Every operation that would reach the database (a simple `Query`, an `Execute` of
 
 The classes of a text with several statements are the union of all of them. Built-in functions of `pg_catalog` have classes of their own (`pg_read_file` is `secrets`, `pg_terminate_backend` is `privilege`, …); a call of any other function is `opaque`, and so is attribute notation `(expr).name`, which PostgreSQL may run as the call `name(expr)`. A two-part name `t.name` is judged a column (see the limits below).
 
-A person whose policy has no rule for queries on the resource takes the fast path: the operation goes to the database without waiting for the classifier, and its querylog line gets its classes afterwards. Classifications are kept in a cache of 4096 texts per type on each gateway, decisions in a cache of 1024 per session for 60 seconds; a new policy snapshot clears the decisions.
+A person whose policy has no rule for queries on the resource takes the fast path: the operation goes to the database without waiting for the classifier, and its querylog line gets its classes afterwards. Classifications are kept in a cache of 4096 texts per type on each gateway, decisions in a cache of 1024 per session for 60 seconds; a new policy snapshot clears the decisions. A custom Cedar policy that can apply to the session's query action (any action, or an action scope that names it) turns the decision cache and the fast path off for that session: each operation is decided with its text. A custom policy scoped only to other actions, such as `mcp.call`, changes neither.
 
 ### Limits of the classifier
 

@@ -194,8 +194,9 @@ func (g *Guard) sum(s string) [32]byte {
 }
 
 // decide asks the PDP about the operation, through the decision cache unless
-// the snapshot has custom Cedar, the classes are transient, an approval is
-// granted or the op is a file op (its decision depends on its paths).
+// the profile is text dependent (a custom policy may apply to the guard's
+// action), the classes are transient, an approval is granted or the op is a
+// file op (its decision depends on its paths).
 // ponytail: a file op is decided every time; a cache keyed by classes, path
 // hits, path outside and sftp_op if profiles show the load.
 func (g *Guard) decide(op Op, c *classified, granted bool, now time.Time) gateway.Decision {

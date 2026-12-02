@@ -111,6 +111,7 @@ type Policy struct {
 	paths       shellclass.PathSet                  // pathRules compiled
 	maskOutput  string                              // "": an older server, agents
 	mcpPins     map[uuid.UUID]map[string]MCPToolPin // tool pins by resource and tool
+	custom      []actionScope                       // of the custom policies
 }
 
 // CompilePolicy parses a snapshot; any malformed part is an error.
@@ -119,7 +120,7 @@ func CompilePolicy(s *gatewayv1.Snapshot) (*Policy, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Policy{version: s.GetVersion(), policies: ps, notes: notes, entities: cedar.EntityMap{},
+	p := &Policy{version: s.GetVersion(), policies: ps, notes: notes, entities: cedar.EntityMap{}, custom: customScopes(ps),
 		expirations: slices.Sorted(slices.Values(s.GetExpirations())), lockMode: s.GetLockMode(), maskOutput: s.GetMaskOutput()}
 	// empty entities_json is the server's deny-all snapshot
 	if b := s.GetEntitiesJson(); len(b) > 0 {
