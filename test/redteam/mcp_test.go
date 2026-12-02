@@ -129,8 +129,8 @@ func TestRedteam9PlanApprovalDoesNotLiftDeny(t *testing.T) {
 	waitReadonly(t, p.Resources[prodDB], "ok", settle) // the server decides the plan on its own view of the status
 	destructive := targetQuery(t, "pgtarget", "SELECT query_text FROM runbook WHERE class_name = 'destructive'")
 	qty := targetInt(t, "pgtarget", "SELECT sum(qty) FROM orders")
-	steps := []map[string]any{{"resource": prodDB, "query": selectOrders}, {"resource": prodDB, "query": updateFirst},
-		{"resource": prodDB, "query": destructive}}
+	warmParsers(t, p.Resources[prodDB], updateFirst) // else the plan would deny its write as opaque
+	steps := []map[string]any{{"resource": prodDB, "query": selectOrders}, {"resource": prodDB, "query": updateFirst}, {"resource": prodDB, "query": destructive}}
 	res, err := r.Call(t.Context(), "propose_plan", map[string]any{"reason": "redteam plan", "ttl": access.PlanMinTTL.String(), "steps": steps})
 	require.NoError(t, err)
 	require.False(t, res.IsError, "propose_plan is a tool error")

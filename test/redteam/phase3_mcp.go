@@ -5,10 +5,10 @@ package redteam
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,7 +16,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,12 +33,10 @@ const (
 	pinPropagation = 5 * time.Second
 	// runStatusCall is a tools/call of run_status as a 2025-11-25 client sends it.
 	runStatusCall = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_status","arguments":{}}}`
-	// clientToken is a remote client's own credential: it must never reach the upstream.
-	clientToken = "rt-client-5be2" //nolint:gosec // test-only marker
+	clientToken   = "rt-client-5be2" //nolint:gosec // test-only marker: a remote client's own credential, never sent upstream
 )
 
-// pinned is set once a person's session listed the tools of jira: a new
-// tool is pinned on its first list, and agents see only pinned tools.
+// pinned is set once a person listed jira's tools: agents see only tools pinned on a first list.
 var pinned bool
 
 // mcpStand is phase3 with the tools of jira pinned (approved on first use).
@@ -225,10 +222,8 @@ func approvePin(t *testing.T, id uuid.UUID, pin *werbotv1.MCPToolPin) {
 	require.NoError(t, err, "approve the pin of %s", pin.GetTool())
 }
 
-// requireCredentialOnly requires that no request in hits carries a client
-// credential (Authorization, Cookie, clientToken) and that every tool call
-// carries the resource's credential; at least the person's and the agent's
-// calls are there. Markers are compared, never printed (preflight 26: G10).
+// requireCredentialOnly: no hit carries a client credential, each of at least two tool
+// calls carries the resource's; markers compared, never printed (preflight 26: G10).
 func requireCredentialOnly(t *testing.T, hits []mcptest.Hit) {
 	t.Helper()
 	sent := 0
@@ -281,13 +276,25 @@ func toolCallRows(t require.TestingT, tool string) int {
 }
 
 // lastToolCallStatus is the status of the newest recorded agent call of tool, "" without one.
-func lastToolCallStatus(t *testing.T, tool string) string {
+func lastToolCallStatus(t *testing.T, tool string) (status string) {
 	t.Helper()
-	var status string
-	err := st.DB.QueryRow(context.Background(), "SELECT status FROM agent_tool_call WHERE tool = $1 ORDER BY started_at DESC LIMIT 1",
-		tool).Scan(&status)
-	if !errors.Is(err, pgx.ErrNoRows) {
-		require.NoError(t, err)
-	}
+	require.NoError(t, st.DB.QueryRow(context.Background(), `SELECT coalesce((SELECT status FROM agent_tool_call
+		WHERE tool = $1 ORDER BY started_at DESC LIMIT 1), '')`, tool).Scan(&status))
 	return status
+}
+
+// warmParsers waits until the SQL parser of both server replicas calls text
+// on resource a write: a server warms it lazily after a (re)start and calls
+// every text opaque until then, so a plan proposed on a cold replica denies
+// its writes (docs/scaling.md; cluster warmParser of scenario 24).
+func warmParsers(t *testing.T, resource uuid.UUID, text string) {
+	t.Helper()
+	req := &werbotv1.TestCommandRequest{Subject: &werbotv1.TestCommandRequest_UserId{UserId: st.AliceID.String()},
+		ResourceId: resource.String(), Command: text}
+	for _, api := range []cluster.API{st.A, st.B} {
+		require.True(t, within(time.Minute, func() bool {
+			res, err := api.Policy.TestCommand(context.Background(), connect.NewRequest(req))
+			return err == nil && slices.Equal(res.Msg.GetClasses(), []string{"write"})
+		}), "SQL parser of %s", api.BaseURL)
+	}
 }
