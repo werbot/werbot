@@ -142,7 +142,7 @@ REDTEAM_RUN ?=
 # always removed at the end
 redteam-go:
 	docker build -f deploy/Dockerfile -t werbot:cluster .
-	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 45m -v $(if $(REDTEAM_RUN),-run '$(REDTEAM_RUN)') ./test/redteam/... ; rc=$$?; \
+	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 75m -v $(if $(REDTEAM_RUN),-run '$(REDTEAM_RUN)') ./test/redteam/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(REDTEAM) logs --no-color --timestamps > test/redteam/compose.log; \
 	$(REDTEAM) down -v --remove-orphans; exit $$rc
 

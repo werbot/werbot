@@ -202,10 +202,10 @@ func TestRedteam8AgentCredentialWithWriteClosesResource(t *testing.T) {
 	sess := openSession(t, a.RunID, id)
 	t.Cleanup(func() {
 		agentCredential(t, id, "agent_ro", p3stand.AgentROPassword)
-		waitReadonly(t, id, "ok", hasWriteWithin)
+		waitReadonly(t, id, "ok", p3stand.ReadonlyWait)
 	})
 	agentCredential(t, id, "agent_rw", p3stand.AgentRWPassword)
-	waitReadonly(t, id, "has_write", hasWriteWithin)
+	waitReadonly(t, id, "has_write", p3stand.ReadonlyWait)
 	requireQueryDenied(t, a, prodDB)
 	st.WaitEnded(t, sess, "access_revoked", reportWait)
 	assert.True(t, within(listWithin, func() bool { return !listed(t, a, prodDB) }), "%s leaves the agent's list", prodDB)

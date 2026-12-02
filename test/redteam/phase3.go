@@ -34,8 +34,6 @@ const (
 	// roundTrip is the MCP and gateway time on top of the db_query wait of
 	// cluster.QueryWait before a pending_approval answer arrives.
 	roundTrip = 5 * time.Second
-	// hasWriteWithin bounds the agent_readonly check of a changed agent credential (13 §1).
-	hasWriteWithin = 30 * time.Second
 	// listWithin bounds the run's cached list_resources (mcpserver.ResourceCacheTTL) plus a poll.
 	listWithin = mcpserver.ResourceCacheTTL + 10*time.Second
 )

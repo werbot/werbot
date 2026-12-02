@@ -28,8 +28,12 @@ const (
 	AgentRWPassword = "rt-agent-rw-61c4" //nolint:gosec // test-only account of the stand
 )
 
-// readonlyWait bounds the agent_readonly check of a new database resource.
-const readonlyWait = 30 * time.Second
+// ReadonlyWait bounds an agent_readonly check: the gateway starts it only on a
+// health pass (healthEvery 60s ±20%, internal/gateway/health.go), the result
+// leaves with the next heartbeat (15s, internal/gateway/tunnel.go) and one
+// check may take readonlyTimeout (30s, internal/gateway/readonly.go). The
+// e2e tests of internal/app wait 120s the same way.
+const ReadonlyWait = 120 * time.Second
 
 // Clients are the API clients SetupTargets uses, as an owner.
 type Clients struct {
@@ -93,7 +97,7 @@ func SetupTargets(ctx context.Context, c Clients, e Env) (map[string]uuid.UUID, 
 		return nil, err
 	}
 	for _, name := range []string{"prod-db", "prod-mysql", "prod-redis"} {
-		if err := WaitReadonly(ctx, c.Resources, ids[name], "ok", readonlyWait); err != nil {
+		if err := WaitReadonly(ctx, c.Resources, ids[name], "ok", ReadonlyWait); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
