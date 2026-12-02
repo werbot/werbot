@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat e2e-upgrade
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -120,6 +120,19 @@ compat:
 	COMPOSE_PROJECT_NAME=werbot-compat GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) COMPAT_FROM=$(COMPAT_FROM) go test -tags compat -count=1 -timeout 30m -v ./test/compat/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) $(COMPAT) logs --no-color --timestamps > test/compat/compose.log; \
 	$(COMPAT) down -v --remove-orphans; exit $$rc
+
+UPGRADE_FROM ?= $(shell git tag --list 'v0.*' --sort=-v:refname | grep -v -- - | head -1)
+# compose needs the stand's required variables even for logs and down; the values do not matter there
+UPGRADE = WERBOT_VERSION=$(UPGRADE_FROM) GATEWAY_VERSION=$(UPGRADE_FROM) POSTGRES_PASSWORD=- WERBOT_SECRET_KEY=- docker compose -p werbot-upgrade -f deploy/docker-compose.yaml -f test/upgrade/docker-compose.override.yaml
+
+# beta -> release candidate with data (test/upgrade, docs/upgrading.md): the
+# candidate image is built from this tree; on failure the logs go to
+# test/upgrade/compose.log; the stand is always removed at the end
+e2e-upgrade:
+	docker build -f deploy/Dockerfile -t ghcr.io/werbot/werbot:candidate .
+	UPGRADE_FROM=$(UPGRADE_FROM) go test -tags upgrade -count=1 -timeout 30m -v ./test/upgrade/... ; rc=$$?; \
+	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
+	$(UPGRADE) down -v --remove-orphans; exit $$rc
 
 REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml
 
