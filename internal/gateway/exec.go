@@ -192,6 +192,9 @@ func CommandErrorText(err error) string {
 	if cd, ok := errors.AsType[*CommandDeniedError](err); ok {
 		return cd.Error()
 	}
+	if pe, ok := errors.AsType[*ApprovalPendingError](err); ok {
+		return pe.Error()
+	}
 	return "Access denied"
 }
 

@@ -17,6 +17,14 @@ var approvalNotice = regexp.MustCompile(`^Waiting for approval (\S+), timeout \S
 // approvedLine follows the notice once the approval comes: the command runs.
 var approvedLine = []byte("Approved\r\n")
 
+// retryRefusal is the gateway's refusal of an agent's command whose approval
+// did not come within its wait: the command never ran.
+var retryRefusal = regexp.MustCompile(`^Approval required (\S+): (\S+); rerun after approval\r\n$`)
+
+// mayHaveRun ends the message of a call that stopped waiting for an
+// approval the gateway had not decided: the gateway may still have run it.
+const mayHaveRun = " while waiting for an approval; the command may have run, check before running it again"
+
 // capture keeps stdout and stderr of one exec within MaxOutput together, in
 // the order they arrive; the rest is read and dropped.
 type capture struct {
@@ -97,41 +105,46 @@ func (c *capture) collect(res ExecResult) exit {
 	return exit{code, err}
 }
 
-// wait returns the outcome once done reports the end of the command; after
-// pendingAfter of waiting for an approval, or at the deadline while it
-// still waits, it answers pending_approval.
+// wait returns the outcome once done reports the end of the command. Only
+// the gateway's refusal of an approval wait is pending_approval: the gateway
+// answers by pendingAfter, so a wait still open at twice that, or at the
+// deadline, is an error that the command may have run.
 func (c *capture) wait(ctx context.Context, done <-chan exit, timeout, pendingAfter time.Duration) ExecOutput {
 	notice := c.notice
-	var pending <-chan time.Time
+	var unanswered <-chan time.Time
 	for {
 		select {
 		case e := <-done:
 			return c.result(e)
 		case <-notice:
-			notice, pending = nil, time.After(pendingAfter)
-		case <-pending:
+			notice, unanswered = nil, time.After(2*pendingAfter)
+		case <-unanswered:
 			if c.awaiting() {
-				return c.pendingOutput()
+				return c.waitError("no answer from the gateway")
 			}
-			pending = nil
+			unanswered = nil
 		case <-ctx.Done():
-			if c.awaiting() {
-				return c.pendingOutput()
-			}
+			out := ExecOutput{Status: "error", Message: "canceled"}
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return timedOut(timeout)
+				out = timedOut(timeout)
 			}
-			return ExecOutput{Status: "error", Message: "canceled"}
+			if c.awaiting() {
+				return c.waitError(out.Message)
+			}
+			return out
 		}
 	}
 }
 
-func (c *capture) pendingOutput() ExecOutput {
+// waitError is the error of a call that stopped waiting for the gateway's
+// decision on the approval of the notice; it keeps the approval's link.
+func (c *capture) waitError(msg string) ExecOutput {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return ExecOutput{Status: "pending_approval", ApprovalID: c.approvalID, ApprovalURL: c.approvalURL,
-		Message: "waiting for an approval; call ssh_exec again with the same resource and command once it is approved"}
+	return ExecOutput{Status: "error", Message: msg + mayHaveRun, ApprovalID: c.approvalID, ApprovalURL: c.approvalURL}
 }
+
+const pendingMessage = "waiting for an approval; call ssh_exec again with the same resource and command once it is approved"
 
 // result is the outcome of a command that ended with e.
 func (c *capture) result(e exit) ExecOutput {
@@ -143,7 +156,20 @@ func (c *capture) result(e exit) ExecOutput {
 		out.Status, out.Message = "error", "the session ended without an exit status"
 		return out
 	}
+	if c.refusedWait(out.Stdout+out.Stderr[c.noticeEnd:], e.code) {
+		return ExecOutput{Status: "pending_approval", ApprovalID: c.approvalID, ApprovalURL: c.approvalURL, Message: pendingMessage}
+	}
 	out.ExitCode = &e.code
 	out.Status, out.Message = gatewayStatus(out.Stdout+out.Stderr[c.noticeEnd:], e.code, c.resource)
 	return out
+}
+
+// refusedWait reports a refusal of the approval wait the notice opened
+// (exit 1, the rerun text of that approval as all output after the notice,
+// no Approved line): the command never ran. A command that needed no wait
+// owns stderr from its first byte and can forge both lines, so server.exec
+// confirms the approval with the server (confirmTicket).
+func (c *capture) refusedWait(output string, code int) bool {
+	m := retryRefusal.FindStringSubmatch(output)
+	return code == 1 && m != nil && c.noticeEnd > 0 && !c.approved && m[1] == c.approvalID && m[2] == c.approvalURL
 }

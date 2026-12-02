@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -180,9 +179,8 @@ func (c *clientSide) agentApproval(v dbproxy.Verdict, op dbproxy.Op, ok bool) (d
 	return c.agentHold(op, v)
 }
 
-// agentHoldWait is how long an agent's write waits for its approval: db_query
-// answers pending_approval when the gateway refuses it then (PendingAfter).
-var agentHoldWait = 50 * time.Second
+// agentHoldWait is gateway.AgentHoldWait; tests shrink it.
+var agentHoldWait = gateway.AgentHoldWait
 
 // agentHold asks for the approval of an agent's write op and waits for it up
 // to agentHoldWait. One decision ends the hold: approved before then, op

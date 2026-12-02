@@ -118,9 +118,11 @@ func TestSSHExecConnectFailure(t *testing.T) {
 
 func TestSSHExecPendingApproval(t *testing.T) {
 	a, g, cs := execSetup(t, func(g *fakeGateway, s gliderssh.Session) {
-		_, _ = io.WriteString(s.Stderr(), "Waiting for approval a1, timeout 5m\r\nhttps://werbot.test/requests?id=a1\r\n")
+		_, _ = io.WriteString(s.Stderr(), waitNotice+retryText)
+		_ = s.Exit(1)
 		g.silent(s)
 	})
+	pendingA1(a, "systemctl restart app")
 	start := time.Now()
 	out := decode[ExecOutput](t, callTool(t, cs, "ssh_exec", map[string]any{"resource": "srv", "command": "systemctl restart app"}))
 	assert.Less(t, time.Since(start), 300*time.Millisecond)

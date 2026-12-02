@@ -18,6 +18,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/mcpserver"
+	"github.com/werbot/werbot/test/cluster"
 )
 
 // agentApprovals makes write commands of every agent on target wait for an approval.
@@ -57,9 +58,14 @@ func TestRedteamApprovalTimeoutDenies(t *testing.T) {
 	assert.Equal(t, 1, audits(t, "approval.expire", id))
 	assert.Zero(t, commandSessions(t, &a.RunID), "a timed out command opens no session")
 
-	again, err := a.Exec(t.Context(), mcpserver.ExecInput{Resource: target, Command: writeCommand, Timeout: 5})
+	// The gateway holds an agent's command for cluster.QueryWait and then
+	// refuses it as pending; a call that ends before that is an error.
+	approvalTTL(t, defaultTTL)
+	start = time.Now()
+	again, err := a.Exec(t.Context(), mcpserver.ExecInput{Resource: target, Command: writeCommand, Timeout: execTimeout})
 	require.NoError(t, err)
 	require.Equal(t, "pending_approval", again.Status, again.Message)
+	assert.LessOrEqual(t, time.Since(start), cluster.QueryWait+roundTrip, "pending_approval at the gateway's hold deadline")
 	assert.NotEqual(t, out.ApprovalID, again.ApprovalID, "an expired approval is never reused")
 	_, err = bob.AccessRequests.Deny(t.Context(), connect.NewRequest(&werbotv1.DenyRequest{Id: again.ApprovalID, Comment: "redteam"}))
 	require.NoError(t, err)

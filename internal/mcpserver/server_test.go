@@ -134,16 +134,19 @@ func TestSSHExecOverExecResult(t *testing.T) {
 		assert.True(t, out.Truncated)
 	})
 	t.Run("pending", func(t *testing.T) {
-		a := srvAPI(t)
+		a := pendingA1(srvAPI(t), "x")
 		synctest.Test(t, func(t *testing.T) {
 			e := newLiveExec()
 			go func() {
-				_, _ = e.errW.Write([]byte("Waiting for approval a1, timeout 5m\r\nhttps://werbot.test/requests?id=a1\r\n"))
+				_, _ = e.errW.Write([]byte(waitNotice))
+				time.Sleep(dbquery.PendingAfter) // the gateway refuses at its hold deadline
+				_, _ = e.errW.Write([]byte(retryText))
+				e.exit(1)
 			}()
 			start := time.Now()
 			cs := connectServer(t, newFakeBackend(a, func() ExecResult { return e.res }), ServerOptions{BeforeCall: withRun(uuid.New())})
 			out := decode[ExecOutput](t, callTool(t, cs, "ssh_exec", map[string]any{"resource": "srv", "command": "x"}))
-			assert.Equal(t, dbquery.PendingAfter, time.Since(start), "pending_approval after PendingAfter")
+			assert.Equal(t, dbquery.PendingAfter, time.Since(start), "pending_approval on the gateway's refusal")
 			assert.Equal(t, ExecOutput{Status: "pending_approval", ApprovalID: "a1", ApprovalURL: "https://werbot.test/requests?id=a1",
 				Message: "waiting for an approval; call ssh_exec again with the same resource and command once it is approved"}, out)
 			assert.Equal(t, int32(1), e.closes.Load(), "Close exactly once")

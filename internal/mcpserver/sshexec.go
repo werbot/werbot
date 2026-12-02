@@ -7,6 +7,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"connectrpc.com/connect"
+
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 )
 
 // Bounds of ssh_exec.
@@ -88,10 +92,52 @@ func (s *server) exec(ctx context.Context, resource, command string, timeout tim
 		return ExecOutput{}, err
 	}
 	defer func() { _ = res.Close() }()
-	out := newCapture(resource)
+	c := newCapture(resource)
 	done := make(chan exit, 1)
-	go func() { done <- out.collect(res) }()
-	return out.wait(ctx, done, timeout, s.pendingAfter), nil
+	go func() { done <- c.collect(res) }()
+	out := c.wait(ctx, done, timeout, s.pendingAfter)
+	if out.Status == "pending_approval" || strings.HasSuffix(out.Message, mayHaveRun) { // the approval of a wait
+		out = s.confirmTicket(ctx, out, resource, command)
+	}
+	return out, nil
+}
+
+// confirmTicket checks the approval of a wait that out names against the
+// pending requests of the run: the target can forge the notice and the
+// rerun text, also of another request of the run. An unconfirmed
+// pending_approval is an error that the command may have run; a stopped
+// wait's error loses the unconfirmed link.
+func (s *server) confirmTicket(ctx context.Context, out ExecOutput, resource, command string) ExecOutput {
+	switch {
+	case s.pendingOfRun(ctx, out, resource, command):
+		return out
+	case out.Status == "pending_approval":
+		return ExecOutput{Status: "error", Message: "the approval refusal names no pending request of this run; the command may have run, check before running it again"}
+	}
+	out.ApprovalID, out.ApprovalURL = "", ""
+	return out
+}
+
+// confirmWait bounds the read of the run's pending requests, also after the
+// call's deadline.
+const confirmWait = 10 * time.Second
+
+// pendingOfRun reports whether the approval out names (id and link) is a
+// pending command request of the run for command on resource (an agent
+// token lists only those of its run; an exec approval holds the command as
+// sent); a failed read is not.
+func (s *server) pendingOfRun(ctx context.Context, out ExecOutput, resource, command string) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), confirmWait)
+	defer cancel()
+	// ponytail: one page of the newest 200 pending requests of the run
+	res, err := s.api.Requests.ListRequests(ctx, connect.NewRequest(&werbotv1.ListRequestsRequest{Status: "pending", PageSize: 200}))
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(res.Msg.GetRequests(), func(r *werbotv1.AccessRequest) bool {
+		return r.GetId() == out.ApprovalID && r.GetUrl() == out.ApprovalURL && r.GetKind() == "command" &&
+			r.GetResourceName() == resource && r.GetCommand() == command
+	})
 }
 
 func timedOut(timeout time.Duration) ExecOutput {

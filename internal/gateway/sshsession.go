@@ -143,7 +143,7 @@ func openOut(r OpenRequest, s ssh.Session, err error) io.Writer {
 // noticed reports whether the user reads the text of an Open error on Notice.
 func noticed(err error) bool {
 	_, denied := errors.AsType[*CommandDeniedError](err)
-	return denied || errors.Is(err, ErrApprovalTimeout) || errors.Is(err, ErrAgentLimit) || errors.Is(err, ErrAgentRunNotActive)
+	return denied || approvalPending(err) || errors.Is(err, ErrApprovalTimeout) || errors.Is(err, ErrAgentLimit) || errors.Is(err, ErrAgentRunNotActive)
 }
 
 // windowChanges relays the window changes after the initial one, which comes

@@ -14,7 +14,6 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/connectortest"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
-	"github.com/werbot/werbot/internal/mcpserver/dbquery"
 )
 
 // retryText is the refusal of an agent's write held past agentHoldWait.
@@ -25,12 +24,6 @@ func shortHold(t *testing.T, d time.Duration) {
 	prev := agentHoldWait
 	agentHoldWait = d
 	t.Cleanup(func() { agentHoldWait = prev })
-}
-
-// The gateway ends an agent's hold when db_query stops waiting for it: a
-// different value brings back two clocks deciding one write.
-func TestAgentHoldWaitIsQueryWait(t *testing.T) {
-	assert.Equal(t, dbquery.PendingAfter, agentHoldWait)
 }
 
 // One decision ends an agent's hold: an approval before agentHoldWait allows
