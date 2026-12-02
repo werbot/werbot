@@ -403,6 +403,28 @@ jobs:
           path: test/cluster/compose.log
           if-no-files-found: ignore
 
+  # the gateways of the previous minor release against the server of this
+  # tree (test/compat); fetch-depth 0: make compat picks COMPAT_FROM from the tags
+  compat:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make compat
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compat-logs
+          path: test/compat/compose.log
+          if-no-files-found: ignore
+
   # OpenSSH 8, 9 and 10 (ubuntu:22.04, debian:12-slim, debian:13-slim) on the
   # cluster stand: werbot host enroll, target and host certificates, rotation
   e2e-sshd:

@@ -44,7 +44,7 @@ x-web: &web
     WERBOT_METRICS_ADDR: ":9100"
 
 x-gateway: &gateway
-  image: werbot:cluster
+  image: ${GATEWAY_IMAGE:-werbot:cluster} # make compat: the release image of the previous minor (N-1)
   # plain http enrollment is allowed only on this private test network
   command: ["gateway", "--insecure-enroll"]
   stop_grace_period: 40s

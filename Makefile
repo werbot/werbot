@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -105,6 +105,21 @@ e2e-cluster:
 	COMPOSE_PROJECT_NAME=$(CLUSTER_PROJECT) go test -tags cluster -count=1 -timeout 50m -v $${run:+-run "$$run"} ./test/cluster/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(CLUSTER_LOGS) > $(CLUSTER_LOG); \
 	$(CLUSTER) down -v --remove-orphans; exit $$rc
+
+# N-1 = the newest tag without a suffix (no rc)
+COMPAT_FROM ?= $(shell git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -1)
+COMPAT = docker compose -p werbot-compat -f test/cluster/docker-compose.yaml
+
+# the gateways of the previous minor release (COMPAT_FROM) against the server
+# built from this tree (test/compat) on the cluster stand under its own
+# project; compose pulls ghcr.io/werbot/werbot:$(COMPAT_FROM) (a missing image
+# fails the run); on failure the logs go to test/compat/compose.log; the stand
+# is always removed at the end
+compat:
+	docker build -f deploy/Dockerfile -t werbot:cluster .
+	COMPOSE_PROJECT_NAME=werbot-compat GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) COMPAT_FROM=$(COMPAT_FROM) go test -tags compat -count=1 -timeout 30m -v ./test/compat/... ; rc=$$?; \
+	[ $$rc -eq 0 ] || GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) $(COMPAT) logs --no-color --timestamps > test/compat/compose.log; \
+	$(COMPAT) down -v --remove-orphans; exit $$rc
 
 REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml
 

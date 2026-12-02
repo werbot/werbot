@@ -15,5 +15,6 @@ web/e2e/.server.log
 /deploy/e2e/.bin/
 /test/cluster/compose.log
 /test/cluster/.bin/
+/test/compat/compose.log
 /test/redteam/compose.log
 /dist/
