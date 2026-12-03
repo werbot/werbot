@@ -25,13 +25,13 @@ import (
 
 // init makes the test binary the SSH_ASKPASS helper of
 // TestE2EOpenSSHClientMFA: ssh runs it with the prompt, as it runs werbot
-// for werbot ssh, and Run answers through the askpass branch.
+// for werbot ssh, and cli.Run answers through the askpass branch.
 func init() {
 	self, err := os.Executable()
 	if err != nil || !cli.IsAskpass(os.Args[1:], os.Getenv, self) {
 		return
 	}
-	if err := Run(context.Background(), os.Args[1:], os.Getenv, os.Stdout); err != nil {
+	if err := cli.Run(context.Background(), os.Args[1:], os.Getenv, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "askpass:", err)
 		os.Exit(1)
 	}

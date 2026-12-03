@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"regexp"
 	"testing"
@@ -64,4 +65,14 @@ func TestRunAskpass(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "unknown command")
 	assert.Empty(t, out)
+}
+
+func TestRunConnectUsage(t *testing.T) {
+	ctx := context.Background()
+	getenv := func(kv map[string]string) func(string) string { return func(k string) string { return kv[k] } }
+	err := Run(ctx, []string{"connect", "pg"}, noEnv, io.Discard)
+	assert.ErrorContains(t, err, "WERBOT_CONNECT_GATEWAY")
+	err = Run(ctx, []string{"connect"}, getenv(map[string]string{"WERBOT_CONNECT_GATEWAY": "gw", "WERBOT_CONNECT_LOGIN": "alice"}), io.Discard)
+	assert.ErrorContains(t, err, "usage: werbot connect [flags] [<local_port>:]<resource>[:<target_port>] ...")
+	assert.NoError(t, Run(ctx, []string{"connect", "-h"}, noEnv, io.Discard), "help is not an error")
 }

@@ -28,9 +28,6 @@ import (
 // A -help flag is not an error.
 func Run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	env := cli.Env{Getenv: getenv, Stdin: os.Stdin, Stdout: stdout, Stderr: os.Stderr, OpenBrowser: cli.OpenURL}
-	if self, err := os.Executable(); err == nil && cli.IsAskpass(args, getenv, self) {
-		return cli.RunAskpass(env, args[0]) // ssh runs werbot "<prompt>" for the MFA prompt of werbot ssh
-	}
 	root := NewRootCommand(env)
 	if args == nil {
 		args = []string{}
@@ -42,11 +39,11 @@ func Run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	return nil
 }
 
-// NewRootCommand builds the werbot command: the server roles and the client commands.
-// server, gateway and connect parse their own flags (DisableFlagParsing), so
+// NewRootCommand builds the werbot-server command with the server roles.
+// server and gateway parse their own flags (DisableFlagParsing), so
 // their single-dash flags and --help work as before.
 func NewRootCommand(env cli.Env) *cobra.Command {
-	root := &cobra.Command{Use: "werbot", SilenceUsage: true, SilenceErrors: true}
+	root := &cobra.Command{Use: "werbot-server", SilenceUsage: true, SilenceErrors: true}
 	root.SetOut(env.Stdout)
 	root.SetErr(env.Stderr)
 	root.AddCommand(
@@ -92,7 +89,7 @@ func NewRootCommand(env cli.Env) *cobra.Command {
 		&cobra.Command{
 			Use: "version", Short: "Print the version", Args: cobra.NoArgs,
 			RunE: func(*cobra.Command, []string) error {
-				_, err := fmt.Fprintf(env.Stdout, "werbot %s (commit %s, built %s)\n", version.Version, version.Commit, version.BuildDate)
+				_, err := fmt.Fprintln(env.Stdout, version.String())
 				return err
 			},
 		},
@@ -103,7 +100,6 @@ func NewRootCommand(env cli.Env) *cobra.Command {
 			},
 		},
 	)
-	root.AddCommand(cli.Commands(env)...)
 	return root
 }
 

@@ -13,6 +13,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/cli"
 	"github.com/werbot/werbot/internal/clientauth"
 	"github.com/werbot/werbot/internal/mcpserver"
 )
@@ -23,7 +24,7 @@ import (
 func agentProfileDir(t *testing.T, home string) *clientauth.Profile {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "agent")
-	require.NoError(t, Run(context.Background(), []string{"agents", "profile", "create", "e2e", "--dir", dir},
+	require.NoError(t, cli.Run(context.Background(), []string{"agents", "profile", "create", "e2e", "--dir", dir},
 		env(map[string]string{"WERBOT_HOME": home}), &bytes.Buffer{}))
 	p, err := clientauth.Current(dir, env(nil))
 	require.NoError(t, err)
@@ -58,7 +59,7 @@ func TestE2EAgentProfileIsolated(t *testing.T) {
 	list, err := profiles.ListAgentProfiles(ctx, connect.NewRequest(&werbotv1.ListAgentProfilesRequest{}))
 	require.NoError(t, err)
 	require.Len(t, list.Msg.GetProfiles(), 1)
-	require.NoError(t, Run(ctx, []string{"agents", "profile", "revoke", list.Msg.GetProfiles()[0].GetId()},
+	require.NoError(t, cli.Run(ctx, []string{"agents", "profile", "revoke", list.Msg.GetProfiles()[0].GetId()},
 		env(map[string]string{"WERBOT_HOME": home}), &bytes.Buffer{}))
 	assert.Contains(t, m.execError(t), "unauthenticated", "the live run token of a revoked profile")
 	assert.Contains(t, s.startMCP(t, mcpserver.Options{Profile: ap}).execError(t), "agent token exchange",
