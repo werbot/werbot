@@ -77,7 +77,7 @@ Release archives, the version has no `v`:
 | `werbot_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) | `werbot`, the client for people, CI and SSH hosts (`werbot host`) | `linux`, `darwin` (`amd64`, `arm64`), `windows` |
 | `werbot-server_<version>_<os>_<arch>.tar.gz` | `werbot-server`, the server, the gateway and the web UI | `linux`, `darwin` (`amd64`, `arm64`) |
 
-For example `werbot-server_1.0.0_linux_amd64.tar.gz`. On Windows only `werbot connect` is supported ([connect.md](connect.md)).
+For example `werbot-server_1.0.0_linux_amd64.tar.gz`. `werbot-server` is supported on Linux and macOS only; the `werbot` client runs on Linux, macOS and Windows. On Windows only `werbot connect` is supported ([connect.md](connect.md)).
 
 1. From the [releases page](https://github.com/werbot/werbot/releases) download the archive for your platform, `checksums.txt` and `checksums.txt.sigstore.json`.
 2. Verify them: [security.md](security.md#verifying-releases).

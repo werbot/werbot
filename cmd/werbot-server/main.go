@@ -1,4 +1,7 @@
+//go:build !windows
+
 // Command werbot-server runs the werbot server roles and migrations.
+// It runs on Linux and macOS only.
 package main
 
 import (
