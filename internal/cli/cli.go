@@ -1,4 +1,4 @@
-// Package cli holds the werbot client commands (connect, and the login family).
+// Package cli holds the werbot client: its root command and the commands (connect, and the login family).
 // It depends only on client-side packages, never on the server or its domains.
 package cli
 
