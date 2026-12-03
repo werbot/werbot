@@ -72,7 +72,7 @@ services:
       WERBOT_RECORDINGS_S3_BUCKET: werbot-recordings
       WERBOT_RECORDINGS_S3_ACCESS_KEY: ${WERBOT_RECORDINGS_S3_ACCESS_KEY:?set WERBOT_RECORDINGS_S3_ACCESS_KEY in .env (openssl rand -hex 12)}
       WERBOT_RECORDINGS_S3_SECRET_KEY: ${WERBOT_RECORDINGS_S3_SECRET_KEY:?set WERBOT_RECORDINGS_S3_SECRET_KEY in .env (openssl rand -hex 24)}
-    healthcheck: { test: ["CMD", "/werbot", "healthcheck"], interval: 10s, timeout: 5s, retries: 6, start_period: 30s }
+    healthcheck: { test: ["CMD", "/werbot-server", "healthcheck"], interval: 10s, timeout: 5s, retries: 6, start_period: 30s }
 
   web:
     image: *image

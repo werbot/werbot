@@ -4,8 +4,11 @@ VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 
+LDFLAGS := -X github.com/werbot/werbot/internal/platform/version.Version=$(VERSION) -X github.com/werbot/werbot/internal/platform/version.Commit=$(COMMIT) -X github.com/werbot/werbot/internal/platform/version.BuildDate=$(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+
 build: web
-	go build -ldflags "-X github.com/werbot/werbot/internal/platform/version.Version=$(VERSION) -X github.com/werbot/werbot/internal/platform/version.Commit=$(COMMIT) -X github.com/werbot/werbot/internal/platform/version.BuildDate=$(shell date -u +%Y-%m-%dT%H:%M:%SZ)" -o bin/werbot ./cmd/werbot
+	go build -ldflags "$(LDFLAGS)" -o bin/werbot ./cmd/werbot
+	go build -ldflags "$(LDFLAGS)" -o bin/werbot-server ./cmd/werbot-server
 
 test:
 	go test -count=1 ./...

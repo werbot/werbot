@@ -15,7 +15,7 @@ export default defineConfig({
 	],
 	webServer: [
 		{
-			command: '../bin/werbot server --with-gateway > e2e/.server.log 2>&1',
+			command: '../bin/werbot-server server --with-gateway > e2e/.server.log 2>&1',
 			url: 'http://127.0.0.1:18080/healthz',
 			reuseExistingServer: false,
 			timeout: 60_000,

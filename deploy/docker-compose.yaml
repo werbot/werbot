@@ -35,6 +35,6 @@ services:
       - "2222:2222" # SSH to the built-in gateway
       - "8443:8443" # mTLS tunnel for gateways on other hosts
     volumes: [werbot-data:/var/lib/werbot]
-    healthcheck: { test: ["CMD", "/werbot", "healthcheck"], interval: 10s, timeout: 5s, retries: 6, start_period: 30s }
+    healthcheck: { test: ["CMD", "/werbot-server", "healthcheck"], interval: 10s, timeout: 5s, retries: 6, start_period: 30s }
 
 volumes: { postgres-data: {}, werbot-data: {} }
