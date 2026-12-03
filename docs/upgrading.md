@@ -19,6 +19,7 @@ Werbot follows semantic versioning from `v1.0.0`:
 - **`werbot`** is now the client only: `login`, `logout`, `status`, `ls`, `ssh`, `ssh-config`, `connect`, `proxy`, `request`, `requests`, `approve`, `deny`, `agents`, `agent`, `mcp`, `host` and `version`. Client installs, `werbot host` and MCP setups keep working.
 - **Docker image.** `ghcr.io/werbot/werbot` runs `werbot-server` by default and also carries the `werbot` client at `/werbot` (used by the MCP Registry entry). `ENTRYPOINT` is `/werbot-server`, `CMD` is `server`, and the healthcheck is `/werbot-server healthcheck`.
 - **Change custom setups.** A compose file, Kubernetes manifest or systemd unit that runs `/werbot server`, `werbot server`, `werbot gateway`, `werbot web` or `/werbot healthcheck` must call `werbot-server` instead. Install `werbot-server` from the `werbot-server` archive ([install.md](install.md#binary)).
+- **Change the 1.0 compose files first.** The stock `deploy/docker-compose.yaml` and `deploy/docker-compose.cluster.yaml` from 1.0 run `/werbot healthcheck`. In the 1.1 image `/werbot` is the client, so the container turns unhealthy and `docker compose up -d --wait` fails. Download the compose files from the 1.1 tag, or change the healthcheck to `/werbot-server healthcheck`, before you switch `WERBOT_VERSION`.
 - **`werbot mcp` from the image.** The MCP Registry entry runs `werbot mcp` from the image with `--entrypoint /werbot` ([agents.md](agents.md#mcp-registry-docker)). Without that argument the image starts `werbot-server`.
 
 ### Vault and OpenBao
@@ -188,7 +189,7 @@ Not supported: an older server is not built for the newer schema. It may start o
 1. Stop the server, `werbot-server web` and every gateway upgraded since, so that only Postgres runs.
 2. Check that the backup reads, and keep a dump of the current database in case the restore goes wrong.
 3. Re-create the database (the newer release added tables that block a plain `pg_restore --clean`) and restore into it.
-4. Set the previous `WERBOT_VERSION` and start.
+4. Set the previous `WERBOT_VERSION` and start. When you go back to 1.0, restore the 1.0 compose files too: their healthcheck uses `/werbot`.
 
 ```sh
 docker compose stop werbot

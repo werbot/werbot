@@ -112,7 +112,8 @@ jobs:
           test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" = "$want"
           mkdir -p "$RUNNER_TEMP/rel" && cd "$RUNNER_TEMP/rel"
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
-            -p checksums.txt -p checksums.txt.sigstore.json -p "werbot_${TAG#v}_linux_amd64.tar.gz"
+            -p checksums.txt -p checksums.txt.sigstore.json -p "werbot_${TAG#v}_linux_amd64.tar.gz" \
+            -p "werbot-server_${TAG#v}_linux_amd64.tar.gz"
           cosign verify-blob \
             --bundle checksums.txt.sigstore.json \
             --certificate-identity-regexp '^https://github\.com/werbot/werbot/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
@@ -121,6 +122,8 @@ jobs:
           sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
           tar -xzf "werbot_${TAG#v}_linux_amd64.tar.gz" werbot
           ./werbot version | grep -F "werbot ${TAG#v} (commit "
+          tar -xzf "werbot-server_${TAG#v}_linux_amd64.tar.gz" werbot-server
+          ./werbot-server version | grep -F "werbot ${TAG#v} (commit "
       - name: Image is signed and runs
         run: |
           cosign verify \
