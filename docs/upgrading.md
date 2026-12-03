@@ -19,7 +19,7 @@ Werbot follows semantic versioning from `v1.0.0`:
 - **`werbot`** is now the client only: `login`, `logout`, `status`, `ls`, `ssh`, `ssh-config`, `connect`, `proxy`, `request`, `requests`, `approve`, `deny`, `agents`, `agent`, `mcp`, `host` and `version`. Client installs, `werbot host` and MCP setups keep working.
 - **Docker image.** `ghcr.io/werbot/werbot` runs `werbot-server` by default and also carries the `werbot` client at `/werbot` (used by the MCP Registry entry). `ENTRYPOINT` is `/werbot-server`, `CMD` is `server`, and the healthcheck is `/werbot-server healthcheck`.
 - **Change custom setups.** A compose file, Kubernetes manifest or systemd unit that runs `/werbot server`, `werbot server`, `werbot gateway`, `werbot web` or `/werbot healthcheck` must call `werbot-server` instead. Install `werbot-server` from the `werbot-server` archive ([install.md](install.md#binary)).
-- **`werbot mcp` from the image.** The image has no `werbot` client. Run `werbot mcp` from a client install ([agents.md](agents.md)).
+- **`werbot mcp` from the image.** The MCP Registry entry runs `werbot mcp` from the image with `--entrypoint /werbot` ([agents.md](agents.md#mcp-registry-docker)). Without that argument the image starts `werbot-server`.
 
 ### Vault and OpenBao
 
