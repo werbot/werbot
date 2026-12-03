@@ -11,7 +11,7 @@ Stable (1.x): the public API stays compatible within `1.x` ([docs/api-stability.
 You need Docker with Compose v2. Run in an empty directory:
 
 ```sh
-export WERBOT_VERSION=v0.1.1
+export WERBOT_VERSION=v1.0.0
 mkdir werbot && cd werbot
 curl -fsSLO https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/docker-compose.yaml
 curl -fsSL https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/.env.example -o .env
