@@ -59,7 +59,7 @@ The `config` of each resource type is a message of its connector package ([conne
 ### Configuration and CLI
 
 - The 51 `WERBOT_*` variables of [configuration.md](configuration.md): names, meaning and defaults.
-- The `werbot` commands and their flags ([cli.md](cli.md#commands), [connect.md](connect.md)).
+- The commands and flags of both binaries: `werbot` ([cli.md](cli.md#commands), [connect.md](connect.md)) and `werbot-server` (`server`, `gateway`, `web`, `migrate`, `healthcheck`, `version`; [configuration.md](configuration.md)).
 - `/etc/ssh/werbot/host.json` written by `werbot host enroll` and `werbot host renew` ([ssh-ca.md](ssh-ca.md#enroll-a-host)).
 
 ### HTTP
@@ -91,7 +91,7 @@ The tools of `werbot mcp` and of the remote endpoint: `list_resources`, `ssh_exe
 
 - Server replicas run the same version N. The upgrade order is in [upgrading.md](upgrading.md#upgrade-a-cluster).
 - A gateway runs N or N-1, the previous minor release of the server. A gateway newer than the server is not supported: upgrade the servers first.
-- `werbot web` runs the same version as the server.
+- `werbot-server web` runs the same version as the server.
 - A client of `werbot.v1` from an older `1.x` release (the `werbot` CLI, scripts, MCP clients) works with a newer server.
 
 Security fixes go to the current and the previous minor release. `0.x` releases are not supported from `v1.0.0` on. Supported versions and how to report a vulnerability: [security.md](security.md#supported-versions).
@@ -101,7 +101,7 @@ Security fixes go to the current and the previous minor release. `0.x` releases 
 These change in any release; the release notes list the changes.
 
 - `werbot.relay.v1`: the protocol between server replicas, served only on their internal mTLS listener.
-- The database schema. Use the API, not SQL; migrations run with `werbot migrate`.
+- The database schema. Use the API, not SQL; migrations run with `werbot-server migrate`.
 - Go packages under `internal/`.
 - Web UI routes and pages.
 - Metric names and labels ([scaling.md](scaling.md)).

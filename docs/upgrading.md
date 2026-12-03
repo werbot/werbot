@@ -11,6 +11,16 @@ Werbot follows semantic versioning from `v1.0.0`:
 
 ## Release notes
 
+### 1.0 → 1.1: client and server binaries
+
+`werbot` is split into two programs. Check these changes before you upgrade:
+
+- **`werbot-server`** runs `server`, `gateway`, `web`, `migrate`, `healthcheck` and `version`. Subcommands and flags are unchanged.
+- **`werbot`** is now the client only: `login`, `logout`, `status`, `ls`, `ssh`, `ssh-config`, `connect`, `proxy`, `request`, `requests`, `approve`, `deny`, `agents`, `agent`, `mcp`, `host` and `version`. Client installs, `werbot host` and MCP setups keep working.
+- **Docker image.** `ghcr.io/werbot/werbot` holds only `werbot-server`. `ENTRYPOINT` is `/werbot-server`, `CMD` is `server`, and the healthcheck is `/werbot-server healthcheck`.
+- **Change custom setups.** A compose file, Kubernetes manifest or systemd unit that runs `/werbot server`, `werbot server`, `werbot gateway`, `werbot web` or `/werbot healthcheck` must call `werbot-server` instead. Install `werbot-server` from the `werbot-server` archive ([install.md](install.md#binary)).
+- **`werbot mcp` from the image.** The image has no `werbot` client. Run `werbot mcp` from a client install ([agents.md](agents.md)).
+
 ### Vault and OpenBao
 
 This release reads resource credentials from Vault and OpenBao through `vault://` references ([vault.md](vault.md)). Check these changes before you upgrade:
@@ -26,7 +36,7 @@ This release adds audit export to SIEMs ([audit-export.md](audit-export.md)). Ch
 
 - **Migrations.** `00400` moves `audit_event` into monthly tables and copies the beta rows; `00401` adds `query_event`, `00402` adds `audit_sink` and `org_setting.recording_retention`. `00400` holds an `ACCESS EXCLUSIVE` lock on `audit_event` while it copies, so every audited write waits until it commits. Stop every server replica before the upgrade, as always. While `00400` runs, the database needs free disk space for a second copy of `audit_event` plus the WAL it writes.
 - **Upgrade all server replicas together.** Recording chunks accepted by an older replica queue no query log ingest, so their query lines are never exported (the recording keeps them).
-- **New settings.** `WERBOT_AUDIT_RETENTION` ([configuration.md](configuration.md#server-werbot-server-werbot-migrate)) and the organization setting `recording_retention`. Both keep everything by default.
+- **New settings.** `WERBOT_AUDIT_RETENTION` ([configuration.md](configuration.md#server-werbot-server-server-werbot-server-migrate)) and the organization setting `recording_retention`. Both keep everything by default.
 - **Connections.** The new `export` queue adds 4 workers per replica; see the connection budget in [scaling.md](scaling.md#postgresql).
 
 ### SFTP and SCP
@@ -62,7 +72,7 @@ This release adds the `postgres` resource type ([databases.md](databases.md)). C
 This release adds a web terminal, a live view and Terminate ([web-terminal.md](web-terminal.md)). Check these changes before you upgrade:
 
 - **New listener `:8444`.** Every server replica opens `WERBOT_INTERNAL_ADDR` (default `:8444`), an mTLS-only listener that replicas use to bridge browser streams. It accepts only client certificates of the internal CA. Keep it on the private network and open it between the replicas. With several replicas set `WERBOT_INTERNAL_ADDR` and `WERBOT_INTERNAL_URL` (an address the other replicas can reach); with one replica no setting is needed ([scaling.md](scaling.md#internal-listener)).
-- **Load balancer.** The balancer in front of the server or `werbot web` must pass WebSocket upgrades and keep idle connections at least 60 seconds ([scaling.md](scaling.md#websocket-streams)). Without it the web terminal and the live view do not connect; nothing else is affected.
+- **Load balancer.** The balancer in front of the server or `werbot-server web` must pass WebSocket upgrades and keep idle connections at least 60 seconds ([scaling.md](scaling.md#websocket-streams)). Without it the web terminal and the live view do not connect; nothing else is affected.
 - **UI origin.** The server accepts a WebSocket only from the origin of `WERBOT_WEB_URL` (it defaults to `WERBOT_PUBLIC_URL`). Set `WERBOT_WEB_URL` to the address users open in the browser ([web.md](web.md#websocket)).
 - **Gateways.** Upgrade standalone gateways after the server: older ones do not serve browser streams.
 - **Migrations.** `00180` to `00182` add the server replica registry, stream tickets, and the session columns for the entry (`front`) and terminate requests. They run at server start as usual.
@@ -131,7 +141,7 @@ docker run --rm -v werbot_werbot-data:/data -v "$PWD":/backup busybox \
 docker compose pull && docker compose up -d --wait
 ```
 
-1. Stop the server and `werbot web`, then make the [backup](#backup) of the database and the data volume (recordings) while only Postgres runs.
+1. Stop the server and `werbot-server web`, then make the [backup](#backup) of the database and the data volume (recordings) while only Postgres runs.
 2. Set the new `WERBOT_VERSION` and start. The server applies the migrations of every release since the beta at start; read the [release notes](#release-notes) for what they change.
 3. Standalone gateways of the beta keep running and reconnect to the new server (N-1). They serve what they served before; the new resource types and features of the release notes need upgraded gateways.
 4. Upgrade the gateways one instance at a time (see [Gateways](#gateways)).
@@ -140,12 +150,12 @@ Old passwords, recordings, audit events and credentials stay valid; every existi
 
 ## Upgrade a cluster
 
-Use this order for a setup with several server replicas, `werbot web` and standalone gateways:
+Use this order for a setup with several server replicas, `werbot-server web` and standalone gateways:
 
-1. Stop every server replica and `werbot web`. Replicas of different versions do not run together. Gateways keep running; they cannot open new sessions until a server is back.
+1. Stop every server replica and `werbot-server web`. Replicas of different versions do not run together. Gateways keep running; they cannot open new sessions until a server is back.
 2. Make a [backup](#backup).
 3. Start the new server version. One replica applies migrations under an advisory lock; the others wait.
-4. Start `werbot web` of the same version. A different version makes the UI show a version-mismatch banner.
+4. Start `werbot-server web` of the same version. A different version makes the UI show a version-mismatch banner.
 5. Upgrade the gateways one instance at a time: stop the instance, start the new version, and wait until it shows online under Gateways before the next one. Sessions on the stopped instance end, so plan a window per instance.
 
 For the example in `deploy/`, stop the server and web only (a plain `stop` with the `gateways` profile would stop the gateways and Postgres too, and the backup would fail):
@@ -165,17 +175,17 @@ Stop the servers first: `up -d` recreates containers one by one, so the old and 
 
 ## Upgrade the binary
 
-Replace the `werbot` file and restart the process. Verify the download first: [security.md](security.md#verifying-releases).
+Replace the `werbot-server` file and restart the process. Replace `werbot` on client machines. Verify the download first: [security.md](security.md#verifying-releases).
 
 ## Migrations
 
-`werbot server` applies migrations (schema and River job queue) at start, under an advisory lock, so replicas do not race. To run them by hand: `werbot migrate`.
+`werbot-server server` applies migrations (schema and River job queue) at start, under an advisory lock, so replicas do not race. To run them by hand: `werbot-server migrate`.
 
 ## Downgrade
 
 Not supported: an older server is not built for the newer schema. It may start on it and then fail or damage data. Restore the backup made before the upgrade instead:
 
-1. Stop the server, `werbot web` and every gateway upgraded since, so that only Postgres runs.
+1. Stop the server, `werbot-server web` and every gateway upgraded since, so that only Postgres runs.
 2. Check that the backup reads, and keep a dump of the current database in case the restore goes wrong.
 3. Re-create the database (the newer release added tables that block a plain `pg_restore --clean`) and restore into it.
 4. Set the previous `WERBOT_VERSION` and start.
@@ -196,8 +206,8 @@ Everything written after the backup is lost. Start the gateways with the previou
 
 ## Gateways
 
-A gateway runs the server's version or the previous minor release ([Version skew](api-stability.md#version-skew)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time (see [Upgrade a cluster](#upgrade-a-cluster)). An instance keeps its identity and pool host key in its data directory, so a new version needs no new join token. A standalone gateway offline for more than 24h needs a new join token ([configuration.md](configuration.md#gateway-werbot-gateway)).
+A gateway runs the server's version or the previous minor release ([Version skew](api-stability.md#version-skew)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time (see [Upgrade a cluster](#upgrade-a-cluster)). An instance keeps its identity and pool host key in its data directory, so a new version needs no new join token. A standalone gateway offline for more than 24h needs a new join token ([configuration.md](configuration.md#gateway-werbot-server-gateway)).
 
 ## Web
 
-`werbot web` runs the same version as the server and is upgraded with it (see [Upgrade a cluster](#upgrade-a-cluster)).
+`werbot-server web` runs the same version as the server and is upgraded with it (see [Upgrade a cluster](#upgrade-a-cluster)).

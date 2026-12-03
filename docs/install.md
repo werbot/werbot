@@ -1,6 +1,6 @@
 # Install
 
-Werbot ships as a Docker image (`ghcr.io/werbot/werbot`) and as release archives for Linux and macOS. The quickest way is Docker Compose on one host. Gateways on other hosts: [gateway.md](gateway.md). The web UI on its own host: [web.md](web.md).
+Werbot ships as a Docker image (`ghcr.io/werbot/werbot`) and as release archives. There are two programs: `werbot-server` (the server, in the Docker image and the `werbot-server` archives for Linux and macOS) and `werbot` (the client for people, CI and SSH hosts, in the `werbot` archives for Linux, macOS and Windows). The quickest way is Docker Compose on one host. Gateways on other hosts: [gateway.md](gateway.md). The web UI on its own host: [web.md](web.md).
 
 ## Docker Compose
 
@@ -24,7 +24,7 @@ On a remote server, read [Remote access](#remote-access) before the first login.
 What runs (project `werbot`):
 
 - `postgres`: `postgres:18-alpine`, data in the volume `werbot_postgres-data` (`/var/lib/postgresql`).
-- `werbot`: `werbot server --with-gateway` from `ghcr.io/werbot/werbot:${WERBOT_VERSION}`, state in the volume `werbot_werbot-data` (`/var/lib/werbot`). Docker checks it with `werbot healthcheck` (`GET /healthz`).
+- `werbot`: `werbot-server server --with-gateway` from `ghcr.io/werbot/werbot:${WERBOT_VERSION}`, state in the volume `werbot_werbot-data` (`/var/lib/werbot`). Docker checks it with `werbot-server healthcheck` (`GET /healthz`).
 
 | Port | Purpose |
 | --- | --- |
@@ -70,20 +70,34 @@ Leave port `8443` (gateway tunnel) out of the proxy: it is mTLS and needs a dire
 
 ## Binary
 
-Release archives: `werbot_<version>_<os>_<arch>.tar.gz` for `linux` and `darwin` (`amd64`, `arm64`); the version has no `v`, for example `werbot_1.0.0_linux_amd64.tar.gz`. Windows `.zip` archives are for the client: on Windows only `werbot connect` is supported ([connect.md](connect.md)).
+Release archives, the version has no `v`:
+
+| Archive | Program | Platforms |
+| --- | --- | --- |
+| `werbot_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) | `werbot`, the client for people, CI and SSH hosts (`werbot host`) | `linux`, `darwin` (`amd64`, `arm64`), `windows` |
+| `werbot-server_<version>_<os>_<arch>.tar.gz` | `werbot-server`, the server, the gateway and the web UI | `linux`, `darwin` (`amd64`, `arm64`) |
+
+For example `werbot-server_1.0.0_linux_amd64.tar.gz`. On Windows only `werbot connect` is supported ([connect.md](connect.md)).
 
 1. From the [releases page](https://github.com/werbot/werbot/releases) download the archive for your platform, `checksums.txt` and `checksums.txt.sigstore.json`.
 2. Verify them: [security.md](security.md#verifying-releases).
-3. Unpack and install:
+3. Unpack and install. Server:
+
+   ```sh
+   tar -xzf werbot-server_1.0.0_linux_amd64.tar.gz werbot-server
+   sudo install -m 0755 werbot-server /usr/local/bin/werbot-server
+   ```
+
+   Client:
 
    ```sh
    tar -xzf werbot_1.0.0_linux_amd64.tar.gz werbot
    sudo install -m 0755 werbot /usr/local/bin/werbot
    ```
 
-   On macOS the binary is not notarized; remove the quarantine flag first: `xattr -d com.apple.quarantine ./werbot`.
+   On macOS the binaries are not notarized; remove the quarantine flag first: `xattr -d com.apple.quarantine ./werbot-server ./werbot`.
 
-The server needs PostgreSQL 18 and three variables: `WERBOT_DATABASE_URL`, `WERBOT_SECRET_KEY` (`openssl rand -base64 32`) and `WERBOT_PUBLIC_URL`. Start it with `werbot server --with-gateway` (API, UI and a built-in gateway in one process) or `werbot server` (without the gateway). All variables: [configuration.md](configuration.md).
+The server needs PostgreSQL 18 and three variables: `WERBOT_DATABASE_URL`, `WERBOT_SECRET_KEY` (`openssl rand -base64 32`) and `WERBOT_PUBLIC_URL`. Start it with `werbot-server server --with-gateway` (API, UI and a built-in gateway in one process) or `werbot-server server` (without the gateway). All variables: [configuration.md](configuration.md).
 
 A systemd unit on Linux:
 
@@ -110,7 +124,7 @@ Wants=network-online.target
 User=werbot
 EnvironmentFile=/etc/werbot/werbot.env
 WorkingDirectory=/var/lib/werbot
-ExecStart=/usr/local/bin/werbot server --with-gateway
+ExecStart=/usr/local/bin/werbot-server server --with-gateway
 Restart=on-failure
 LimitNOFILE=65536
 TimeoutStopSec=70

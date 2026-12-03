@@ -2,10 +2,10 @@
 
 ## Topologies
 
-- **All-in-one (default).** `werbot server` serves the UI itself on `WERBOT_HTTP_ADDR`, next to the API.
-- **Separate web.** `werbot web` runs on its own host and domain. It serves the UI and proxies the paths `/werbot.v1.` (the Connect API), `/api/` (recording replay), `/oauth/` and `/.well-known/` (the CLI's OAuth authorization server) and exactly `/mcp` (the remote MCP endpoint, [mcp-remote.md](mcp-remote.md)) to the server, so the browser sees one origin and no CORS is needed. The server's `Set-Cookie` passes unchanged and becomes a cookie of the web domain.
+- **All-in-one (default).** `werbot-server server` serves the UI itself on `WERBOT_HTTP_ADDR`, next to the API.
+- **Separate web.** `werbot-server web` runs on its own host and domain. It serves the UI and proxies the paths `/werbot.v1.` (the Connect API), `/api/` (recording replay), `/oauth/` and `/.well-known/` (the CLI's OAuth authorization server) and exactly `/mcp` (the remote MCP endpoint, [mcp-remote.md](mcp-remote.md)) to the server, so the browser sees one origin and no CORS is needed. The server's `Set-Cookie` passes unchanged and becomes a cookie of the web domain.
 
-`werbot web` keeps no state, never connects to PostgreSQL and does not get `WERBOT_SECRET_KEY` or `WERBOT_DATABASE_URL`. Run as many replicas as you need behind an L7 load balancer.
+`werbot-server web` keeps no state, never connects to PostgreSQL and does not get `WERBOT_SECRET_KEY` or `WERBOT_DATABASE_URL`. Run as many replicas as you need behind an L7 load balancer.
 
 ## Configure web
 
@@ -18,7 +18,7 @@
 | `WERBOT_METRICS_ADDR` | empty (disabled) | Listen address for `/metrics`. |
 
 ```sh
-WERBOT_WEB_API_URL=http://werbot-server.internal:8080 werbot web
+WERBOT_WEB_API_URL=http://werbot-server.internal:8080 werbot-server web
 ```
 
 Terminate TLS on the load balancer or ingress in front of web. Web removes incoming `X-Forwarded-*` headers and sends the server exactly one `X-Forwarded-For` with the client IP it trusts. A proxied request waits up to 5 s for the connection and 30 s for the response headers; a very large recording replay can hit the 30 s limit (`503`). A long `/mcp` tool call that sends no headers early hits it too: MCP clients should use `WERBOT_PUBLIC_URL/mcp` of the server directly.
@@ -35,7 +35,7 @@ Terminate TLS on the load balancer or ingress in front of web. Web removes incom
 
 ## WebSocket
 
-The web terminal and the live view ([web-terminal.md](web-terminal.md)) use WebSockets on `/api/terminal` and `/api/sessions/<id>/live`. `werbot web` proxies them to the server with no setting. Check these in front of web:
+The web terminal and the live view ([web-terminal.md](web-terminal.md)) use WebSockets on `/api/terminal` and `/api/sessions/<id>/live`. `werbot-server web` proxies them to the server with no setting. Check these in front of web:
 
 - The load balancer passes `Upgrade` and `Connection` and keeps idle connections at least 60 seconds ([scaling.md](scaling.md#websocket-streams)).
 - The server accepts a WebSocket only when its `Origin` equals the origin of `WERBOT_WEB_URL`; any other `Origin` gets `403`. Serve the UI from that one origin. A UI reachable at several origins is not supported.

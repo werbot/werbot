@@ -1,10 +1,10 @@
 # Configuration
 
-Werbot is configured only through environment variables. Every `werbot gateway` variable also has a flag; flags override the environment, and `werbot gateway --help` lists them. `werbot connect` flags are described in [connect.md](connect.md).
+Werbot is configured only through environment variables. Every `werbot-server gateway` variable also has a flag; flags override the environment, and `werbot-server gateway --help` lists them. `werbot connect` flags are described in [connect.md](connect.md).
 
 Variables that are `required` make the process refuse to start when they are empty. The tables below list every variable the code reads.
 
-## Server (`werbot server`, `werbot migrate`)
+## Server (`werbot-server server`, `werbot-server migrate`)
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -38,13 +38,13 @@ Variables that are `required` make the process refuse to start when they are emp
 
 ### Embedded gateway
 
-`werbot server --with-gateway` runs a gateway instance in the server process (pool, enrollment and shutdown: [gateway.md](gateway.md#embedded-gateway)). It reads the `WERBOT_GATEWAY_*` variables of the [gateway table](#gateway-werbot-gateway) below and keeps its identity in `WERBOT_DATA_DIR/gateway` (or `WERBOT_GATEWAY_DATA_DIR`). It reaches its own server over loopback (`http://127.0.0.1:<WERBOT_HTTP_ADDR port>`, tunnel `https://127.0.0.1:<WERBOT_GATEWAY_ADDR port>`), so both addresses must accept connections on 127.0.0.1: leave the host empty (`:8080`) or use `0.0.0.0` or `127.0.0.1`, not a single non-loopback IP.
+`werbot-server server --with-gateway` runs a gateway instance in the server process (pool, enrollment and shutdown: [gateway.md](gateway.md#embedded-gateway)). It reads the `WERBOT_GATEWAY_*` variables of the [gateway table](#gateway-werbot-server-gateway) below and keeps its identity in `WERBOT_DATA_DIR/gateway` (or `WERBOT_GATEWAY_DATA_DIR`). It reaches its own server over loopback (`http://127.0.0.1:<WERBOT_HTTP_ADDR port>`, tunnel `https://127.0.0.1:<WERBOT_GATEWAY_ADDR port>`), so both addresses must accept connections on 127.0.0.1: leave the host empty (`:8080`) or use `0.0.0.0` or `127.0.0.1`, not a single non-loopback IP.
 
 Because it runs inside the server process, it refuses by default target addresses on the server's own host: loopback (`127.0.0.0/8`, `::1`), link-local including cloud metadata (`169.254.0.0/16`, `fe80::/10`), multicast (including interface-local `ff01::/16`), unspecified (`0.0.0.0`, `::`), and every address the host of `WERBOT_DATABASE_URL` resolves to. The check runs on the resolved address when a session opens (the user gets `Access denied`, audited as `target_not_allowed`) and again on every connect. It covers `telnet`, `tcp` and `udp` sessions and health probes, not `ssh` resources: they keep their own dial, so a loopback `ssh` resource connects while its health shows `unhealthy` with the refusal. Other addresses of the host and its LAN stay reachable: restrict them with resource endpoints and access bindings.
 
 `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true` turns the check off, which a same-host database or target needs. Standalone gateways are not affected. With `true` the embedded gateway may also send the server pod's Kubernetes service account token to a secret store that uses the [`kubernetes` method](vault.md#kubernetes). The embedded gateway enrolls again by itself when its certificate expires.
 
-## Gateway (`werbot gateway`)
+## Gateway (`werbot-server gateway`)
 
 An instance of a gateway pool. `WERBOT_LOG_LEVEL` and `WERBOT_LOG_FORMAT` apply to the gateway too.
 
@@ -78,7 +78,7 @@ The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADD
 - `WERBOT_GATEWAY_SPOOL_MAX` caps the recording spool. While the unsent spool is at the cap, new sessions of recorded kinds get `Gateway is busy, try again later` (every SSH terminal or exec session is recorded, so in practice all new SSH sessions); unrecorded ones (`tcp`, `udp`, `ssh -L`) still open and running sessions continue. The `WERBOT_GATEWAY_DATA_DIR` volume must hold the cap plus headroom. While the spool cannot write (disk full or not writable), new recorded sessions get the same answer and the same metric, and each running session ends with `recording_unavailable` at its next chunk flush (within about 10 s); a command that ends sooner can stay unrecorded.
 - The instance renews its 24h certificate after 16h; until the renewed certificate is first used, the previous one stays valid. A saved identity whose certificate has expired or no longer loads counts as not enrolled, and the next enrollment overwrites it. An instance whose certificate expires while running stops (`gateway certificate expired`). A standalone gateway offline for more than 24h needs a new join token in `WERBOT_GATEWAY_JOIN_TOKEN`; a spent token fails at start with `invalid join token`.
 
-## Web (`werbot web`)
+## Web (`werbot-server web`)
 
 No database access. Its four shared variables follow the same rules as on the server, with their own values for this process.
 
@@ -91,7 +91,7 @@ No database access. Its four shared variables follow the same rules as on the se
 | `WERBOT_LOG_FORMAT` | `json` | `json` or `text`. |
 | `WERBOT_METRICS_ADDR` | empty (disabled) | Listen address for `/metrics`. |
 
-`werbot web` does not read `WERBOT_DATABASE_URL` or `WERBOT_SECRET_KEY`. Details: [web.md](web.md).
+`werbot-server web` does not read `WERBOT_DATABASE_URL` or `WERBOT_SECRET_KEY`. Details: [web.md](web.md).
 
 ## Client (`werbot connect`, `werbot login`)
 
@@ -111,7 +111,7 @@ Other flags: `-i <key>` and `--known-hosts <path>`. Details: [connect.md](connec
 | `WERBOT_VERSION` | Image tag, for example `v1.0.0`. Required. |
 | `POSTGRES_PASSWORD` | Postgres password, URL-safe (`openssl rand -hex 24`); compose builds `WERBOT_DATABASE_URL` from it. Required. |
 
-The compose files pass the whole `.env` to the server (`env_file`), so any variable from the tables above that you add to `.env` reaches `werbot server`. `docker-compose.gateway.yaml` passes the whole `.env` to the gateway the same way. Gateway and web services of the cluster example get no `.env`: they never see `WERBOT_SECRET_KEY`, `POSTGRES_PASSWORD` or the S3 keys.
+The compose files pass the whole `.env` to the server (`env_file`), so any variable from the tables above that you add to `.env` reaches `werbot-server server`. `docker-compose.gateway.yaml` passes the whole `.env` to the gateway the same way. Gateway and web services of the cluster example get no `.env`: they never see `WERBOT_SECRET_KEY`, `POSTGRES_PASSWORD` or the S3 keys.
 
 ## Secret key
 
@@ -141,7 +141,7 @@ Without a trusted proxy the server sees the address of the proxy as the client I
 
 ## Separate web UI
 
-Run `werbot server` with `WERBOT_WEB_EMBEDDED=false`: it serves only the API, and `werbot web` serves the UI and proxies the API (`WERBOT_WEB_API_URL`). Set `WERBOT_WEB_URL` on the server to the UI address (links in emails; default `WERBOT_PUBLIC_URL`) and `WERBOT_TRUSTED_PROXIES` of the server to the subnet of `werbot web` (client IPs in sessions and audit). See [web.md](web.md).
+Run `werbot-server server` with `WERBOT_WEB_EMBEDDED=false`: it serves only the API, and `werbot-server web` serves the UI and proxies the API (`WERBOT_WEB_API_URL`). Set `WERBOT_WEB_URL` on the server to the UI address (links in emails; default `WERBOT_PUBLIC_URL`) and `WERBOT_TRUSTED_PROXIES` of the server to the subnet of `werbot-server web` (client IPs in sessions and audit). See [web.md](web.md).
 
 ## Email
 
@@ -169,7 +169,7 @@ An empty `WERBOT_METRICS_ADDR` (and `WERBOT_GATEWAY_HTTP_ADDR` for a gateway) le
 
 ## Deployment modes
 
-- All-in-one (default): `werbot server` serves the API and the UI on one address.
+- All-in-one (default): `werbot-server server` serves the API and the UI on one address.
 - Several server replicas: an L4 load balancer in front of the tunnel port; see [Behind a reverse proxy](#behind-a-reverse-proxy) and [scaling.md](scaling.md).
 - Separate UI: see [Separate web UI](#separate-web-ui).
 

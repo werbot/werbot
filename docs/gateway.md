@@ -1,22 +1,22 @@
 # Gateways
 
-A gateway is the bastion users connect to. This guide covers pools, enrollment, instances, the firewall, connections and limits. Variables and flags: [configuration.md](configuration.md#gateway-werbot-gateway).
+A gateway is the bastion users connect to. This guide covers pools, enrollment, instances, the firewall, connections and limits. Variables and flags: [configuration.md](configuration.md#gateway-werbot-server-gateway).
 
 ## How it works
 
 - Users connect by SSH straight to a gateway (port `2222`). The gateway opens the session to the resource.
 - Each gateway instance holds one outbound mTLS connection (the tunnel) to the server. The server never connects to a gateway and needs no route to the resource network.
-- A gateway in the UI is a **pool**. A resource belongs to exactly one pool. Every `werbot gateway` process is an **instance** of a pool, and all instances of a pool share one SSH host key.
+- A gateway in the UI is a **pool**. A resource belongs to exactly one pool. Every `werbot-server gateway` process is an **instance** of a pool, and all instances of a pool share one SSH host key.
 - The gateway gets credentials per session from the server and does not cache them. Without the server, new sessions are refused with `Gateway is not ready, try again later` and that SSH connection closes after 30 s; running sessions continue.
 - A credential can be a `vault://` reference instead of a value: the gateway then reads the value itself from the organization's Vault or OpenBao, once per session. Each instance holds its own store token in memory and renews it; it does not log in per session ([vault.md](vault.md)).
-- `werbot server --with-gateway` runs an instance of the system pool `local` inside the server process ([Embedded gateway](#embedded-gateway)).
+- `werbot-server server --with-gateway` runs an instance of the system pool `local` inside the server process ([Embedded gateway](#embedded-gateway)).
 
 ## Firewall
 
 | From | To | Port | Purpose |
 | --- | --- | --- | --- |
 | Users | Gateway | TCP `2222` (`WERBOT_GATEWAY_SSH_ADDR`) | SSH sessions. |
-| Gateway | Server or web | `--server` / `WERBOT_GATEWAY_SERVER_URL` (HTTPS) | Enrollment. The start command in the UI passes the UI address: the server, or the `werbot web` domain, which proxies enrollment to the server. |
+| Gateway | Server or web | `--server` / `WERBOT_GATEWAY_SERVER_URL` (HTTPS) | Enrollment. The start command in the UI passes the UI address: the server, or the `werbot-server web` domain, which proxies enrollment to the server. |
 | Gateway | Server | TCP `8443` (`WERBOT_GATEWAY_ADDR`) | Tunnel, mTLS. TCP passthrough only: a proxy must not terminate TLS, and the external port must equal the port of `WERBOT_GATEWAY_ADDR`. |
 | Gateway | Resources | Their SSH, Telnet, TCP or UDP ports | Sessions and health checks. |
 | Gateway | Secret stores (Vault, OpenBao) | Port of the store `address` | Credential references and store health checks ([vault.md](vault.md#network-and-tls)). |
@@ -32,7 +32,7 @@ The tunnel shares that host name with the UI, so the name must resolve straight 
 Owners and admins manage pools on the **Gateways** page.
 
 1. **Create the pool.** Click **Create pool** and enter a pool name. The first pool of an organization (a created one or the system pool `local`) is assigned to resources without a pool. With more than one pool, the resource form shows a pool select.
-2. **Create a join token.** In the pool click **Create join token** and set **Expires in** (hours, 1 to 8760, default 24) and **Max uses** (1 to 1000, default 10). The UI shows the token `wjt_…` once, inside the start command `WERBOT_GATEWAY_JOIN_TOKEN=<token> werbot gateway --server <UI address>`. It is not shown again.
+2. **Create a join token.** In the pool click **Create join token** and set **Expires in** (hours, 1 to 8760, default 24) and **Max uses** (1 to 1000, default 10). The UI shows the token `wjt_…` once, inside the start command `WERBOT_GATEWAY_JOIN_TOKEN=<token> werbot-server gateway --server <UI address>`. It is not shown again.
 3. **Start an instance on each host.** With Docker Compose:
 
    ```sh
@@ -48,7 +48,7 @@ Owners and admins manage pools on the **Gateways** page.
    docker compose -f docker-compose.gateway.yaml up -d
    ```
 
-   Or with the [binary](install.md#binary): `WERBOT_GATEWAY_JOIN_TOKEN=wjt_... werbot gateway --server https://werbot.example.com`. The flag `--join-token` also works, but it shows the token in `ps` output and shell history.
+   Or with the [binary](install.md#binary): `WERBOT_GATEWAY_JOIN_TOKEN=wjt_... werbot-server gateway --server https://werbot.example.com`. The flag `--join-token` also works, but it shows the token in `ps` output and shell history.
 4. **Check the pool.** The host appears as an instance with hostname, IP, version, enrollment time and certificate expiry. It is online while its last heartbeat (every 15 s) is less than 45 s old.
 
 One token enrolls new instances until it expires or reaches **Max uses**. Revoke it after the rollout (**Revoke**); the risks are in [security.md](security.md#gateway-join-tokens). A wrong, expired, revoked and exhausted token give the same refusal; the gateway then fails with `invalid join token`. After enrollment the instance no longer needs the token: delete the `WERBOT_GATEWAY_JOIN_TOKEN` line from `.env`.
@@ -180,14 +180,14 @@ Recorded: `ssh` terminal and exec sessions, `telnet` terminal and stream session
 ## Readiness, shutdown and limits
 
 - `WERBOT_GATEWAY_HTTP_ADDR` enables `/readyz` and `/metrics`. `/readyz` answers 200 while the tunnel is up with a policy snapshot, a session slot is free and no drain runs.
-- The compose files have no Docker healthcheck for gateways: the distroless image has no curl, and `werbot healthcheck` checks only a server. Balancers and Kubernetes read `/readyz`.
+- The compose files have no Docker healthcheck for gateways: the distroless image has no curl, and `werbot-server healthcheck` checks only a server. Balancers and Kubernetes read `/readyz`.
 - On SIGTERM the gateway stops accepting connections, and running sessions continue for `WERBOT_GATEWAY_DRAIN_TIMEOUT` (default `30s`); the rest end with `gateway_shutdown`. Hence `stop_grace_period: 40s` in compose.
 - Above `WERBOT_GATEWAY_MAX_SESSIONS` (default 10000) new sessions get `Gateway is busy, try again later`. The same answer comes while the unsent spool is at `WERBOT_GATEWAY_SPOOL_MAX` (default `1GiB`); that cap affects recorded sessions, and every SSH terminal or exec session is recorded. Details: [configuration.md](configuration.md#readiness-drain-and-limits).
 - Set `ulimit -n` to at least 4 × `WERBOT_GATEWAY_MAX_SESSIONS`; compose sets `nofile` to 65536.
 
 ## Embedded gateway
 
-`werbot server --with-gateway` joins the system pool `local` of the first organization (by creation time) with a system join token (max uses 1) per replica, so it needs no token from you. It waits for Setup, checking for an organization every 5 s. Before the instance is enrolled, database and enrollment errors are logged and retried: the wait doubles up to 5 minutes, with a new system token each time. A busy SSH port or a failure after enrollment stops the server. On shutdown the gateway drains its sessions before the server closes the tunnel, so allow `WERBOT_GATEWAY_DRAIN_TIMEOUT` plus about 40 s for the stop (compose: [install.md](install.md#docker-compose)). Its target restrictions: [configuration.md](configuration.md#embedded-gateway).
+`werbot-server server --with-gateway` joins the system pool `local` of the first organization (by creation time) with a system join token (max uses 1) per replica, so it needs no token from you. It waits for Setup, checking for an organization every 5 s. Before the instance is enrolled, database and enrollment errors are logged and retried: the wait doubles up to 5 minutes, with a new system token each time. A busy SSH port or a failure after enrollment stops the server. On shutdown the gateway drains its sessions before the server closes the tunnel, so allow `WERBOT_GATEWAY_DRAIN_TIMEOUT` plus about 40 s for the stop (compose: [install.md](install.md#docker-compose)). Its target restrictions: [configuration.md](configuration.md#embedded-gateway).
 
 ## Upgrading
 
