@@ -10,7 +10,7 @@ State at the start:
 - The image gets the tag `latest` only for a release without a suffix (`dockers_v2` in `.goreleaser.yaml`). A plain `v0.x.y` tag would get it too; `0.x` is not supported from `v1.0.0` on, so no new `0.x` release is planned (owner decision).
 - The order is: release candidate `v1.0.0-rc.1`, then `v1.0.0` on the same commit.
 
-Tools: `gh`, `git`, `docker` with Compose v2, `go`, `bun`, `cosign`, `mcp-publisher`.
+Tools: `gh`, `git`, `docker` with Compose v2, `go`, `bun`, `syft` (SBOM of `make release-snapshot`; CI pins v1.56.0), `cosign`, `mcp-publisher`.
 
 ## 1. Version bump on the PR
 
