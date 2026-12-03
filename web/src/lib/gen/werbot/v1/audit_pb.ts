@@ -13,7 +13,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/audit.proto.
  */
 export const file_werbot_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("ChV3ZXJib3QvdjEvYXVkaXQucHJvdG8SCXdlcmJvdC52MSLzAQoKQXVkaXRFdmVudBIKCgJpZBgBIAEoCRIVCg1hY3Rvcl91c2VyX2lkGAIgASgJEhMKC2FjdG9yX2xvZ2luGAMgASgJEhIKCmFjdG9yX2tpbmQYBCABKAkSDgoGYWN0aW9uGAUgASgJEhMKC3RhcmdldF90eXBlGAYgASgJEhEKCXRhcmdldF9pZBgHIAEoCRIKCgJpcBgIIAEoCRIlCgRkYXRhGAkgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKVAgoRTGlzdEV2ZW50c1JlcXVlc3QSFwoGYWN0aW9uGAEgASgJQge6SARyAhhAEiIKDWFjdG9yX3VzZXJfaWQYAiABKAlCC7pICNgBAXIDsAEBEhwKC3RhcmdldF90eXBlGAMgASgJQge6SARyAhhAEhsKCXRhcmdldF9pZBgEIAEoCUIIukgFcgMYgAESKAoEZnJvbRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoCdG8YBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKBHBhZ2UYByABKAVCDLpICRoHGICt4gQoABIaCglwYWdlX3NpemUYCCABKAVCB7pIBBoCKAAiTgoSTGlzdEV2ZW50c1Jlc3BvbnNlEiUKBmV2ZW50cxgBIAMoCzIVLndlcmJvdC52MS5BdWRpdEV2ZW50EhEKCW5leHRfcGFnZRgCIAEoBSInCg9HZXRFdmVudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjgKEEdldEV2ZW50UmVzcG9uc2USJAoFZXZlbnQYASABKAsyFS53ZXJib3QudjEuQXVkaXRFdmVudDKeAQoMQXVkaXRTZXJ2aWNlEkkKCkxpc3RFdmVudHMSHC53ZXJib3QudjEuTGlzdEV2ZW50c1JlcXVlc3QaHS53ZXJib3QudjEuTGlzdEV2ZW50c1Jlc3BvbnNlEkMKCEdldEV2ZW50Ehoud2VyYm90LnYxLkdldEV2ZW50UmVxdWVzdBobLndlcmJvdC52MS5HZXRFdmVudFJlc3BvbnNlQpEBCg1jb20ud2VyYm90LnYxQgpBdWRpdFByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChV3ZXJib3QvdjEvYXVkaXQucHJvdG8SCXdlcmJvdC52MSLzAQoKQXVkaXRFdmVudBIKCgJpZBgBIAEoCRIVCg1hY3Rvcl91c2VyX2lkGAIgASgJEhMKC2FjdG9yX2xvZ2luGAMgASgJEhIKCmFjdG9yX2tpbmQYBCABKAkSDgoGYWN0aW9uGAUgASgJEhMKC3RhcmdldF90eXBlGAYgASgJEhEKCXRhcmdldF9pZBgHIAEoCRIKCgJpcBgIIAEoCRIlCgRkYXRhGAkgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKVAgoRTGlzdEV2ZW50c1JlcXVlc3QSFwoGYWN0aW9uGAEgASgJQge6SARyAhhAEiIKDWFjdG9yX3VzZXJfaWQYAiABKAlCC7pICNgBAXIDsAEBEhwKC3RhcmdldF90eXBlGAMgASgJQge6SARyAhhAEhsKCXRhcmdldF9pZBgEIAEoCUIIukgFcgMYgAESKAoEZnJvbRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoCdG8YBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKBHBhZ2UYByABKAVCDLpICRoHGICt4gQoABIaCglwYWdlX3NpemUYCCABKAVCB7pIBBoCKAAiTgoSTGlzdEV2ZW50c1Jlc3BvbnNlEiUKBmV2ZW50cxgBIAMoCzIVLndlcmJvdC52MS5BdWRpdEV2ZW50EhEKCW5leHRfcGFnZRgCIAEoBSInCg9HZXRFdmVudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjgKEEdldEV2ZW50UmVzcG9uc2USJAoFZXZlbnQYASABKAsyFS53ZXJib3QudjEuQXVkaXRFdmVudCKQBAoJQXVkaXRTaW5rEhcKAmlkGAEgASgJQgu6SAjYAQFyA7ABARIuCgRuYW1lGAIgASgJQiC6SB1yGzIZXlthLXowLTldW2EtejAtOS1dezAsNjJ9JBIqCgRraW5kGAMgASgJQhy6SBlyF1IHd2ViaG9va1IGc3lzbG9nUgRvdGxwEigKBmZvcm1hdBgEIAEoCUIYukgVchNSBG9jc2ZSBm5hdGl2ZVIDY2VmEkoKCmNhdGVnb3JpZXMYBSADKAlCNrpIM5IBMAgBEAQYASIociZSBWF1ZGl0UghzZXNzaW9uc1IHcXVlcmllc1IKdG9vbF9jYWxscxIyCgZjb25maWcYBiABKAsyGi53ZXJib3QudjEuQXVkaXRTaW5rQ29uZmlnQga6SAPIAQESDwoHZW5hYmxlZBgHIAEoCBISCgpoYXNfc2VjcmV0GAggASgIEjMKD2xhc3Rfc3VjY2Vzc19hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKbGFzdF9lcnJvchgKIAEoCRIxCg1mYWlsaW5nX3NpbmNlGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtsYWdfc2Vjb25kcxgMIAEoAxIuCgpjcmVhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKQAQoPQXVkaXRTaW5rQ29uZmlnEhUKA3VybBgBIAEoCUIIukgFcgMYgBASGQoHYWRkcmVzcxgCIAEoCUIIukgFcgMY/wESCwoDdGxzGAMgASgIEhkKBmNhX3BlbRgEIAEoCUIJukgGcgQYgIABEiMKCm1heF9vY3RldHMYBSABKAVCD7pIDNgBARoHGICABCiAECIdChtBdWRpdFNpbmtTZXJ2aWNlTGlzdFJlcXVlc3QiQwocQXVkaXRTaW5rU2VydmljZUxpc3RSZXNwb25zZRIjCgVzaW5rcxgBIAMoCzIULndlcmJvdC52MS5BdWRpdFNpbmsiZgodQXVkaXRTaW5rU2VydmljZUNyZWF0ZVJlcXVlc3QSKgoEc2luaxgBIAEoCzIULndlcmJvdC52MS5BdWRpdFNpbmtCBrpIA8gBARIZCgZzZWNyZXQYAiABKAlCCbpIBnIEGICAASJUCh5BdWRpdFNpbmtTZXJ2aWNlQ3JlYXRlUmVzcG9uc2USIgoEc2luaxgBIAEoCzIULndlcmJvdC52MS5BdWRpdFNpbmsSDgoGc2VjcmV0GAIgASgJImYKHUF1ZGl0U2lua1NlcnZpY2VVcGRhdGVSZXF1ZXN0EioKBHNpbmsYASABKAsyFC53ZXJib3QudjEuQXVkaXRTaW5rQga6SAPIAQESGQoGc2VjcmV0GAIgASgJQgm6SAZyBBiAgAEiRAoeQXVkaXRTaW5rU2VydmljZVVwZGF0ZVJlc3BvbnNlEiIKBHNpbmsYASABKAsyFC53ZXJib3QudjEuQXVkaXRTaW5rIjUKHUF1ZGl0U2lua1NlcnZpY2VEZWxldGVSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIgCh5BdWRpdFNpbmtTZXJ2aWNlRGVsZXRlUmVzcG9uc2UiMwobQXVkaXRTaW5rU2VydmljZVRlc3RSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASJAChxBdWRpdFNpbmtTZXJ2aWNlVGVzdFJlc3BvbnNlEhEKCWRlbGl2ZXJlZBgBIAEoCBINCgVlcnJvchgCIAEoCSJmChxBdWRpdFNpbmtTZXJ2aWNlUmVzZXRSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARIwCgRmcm9tGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBIkMKHUF1ZGl0U2lua1NlcnZpY2VSZXNldFJlc3BvbnNlEiIKBHNpbmsYASABKAsyFC53ZXJib3QudjEuQXVkaXRTaW5rMp4BCgxBdWRpdFNlcnZpY2USSQoKTGlzdEV2ZW50cxIcLndlcmJvdC52MS5MaXN0RXZlbnRzUmVxdWVzdBodLndlcmJvdC52MS5MaXN0RXZlbnRzUmVzcG9uc2USQwoIR2V0RXZlbnQSGi53ZXJib3QudjEuR2V0RXZlbnRSZXF1ZXN0Ghsud2VyYm90LnYxLkdldEV2ZW50UmVzcG9uc2UyvQQKEEF1ZGl0U2lua1NlcnZpY2USVwoETGlzdBImLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlTGlzdFJlcXVlc3QaJy53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZUxpc3RSZXNwb25zZRJdCgZDcmVhdGUSKC53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZUNyZWF0ZVJlcXVlc3QaKS53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZUNyZWF0ZVJlc3BvbnNlEl0KBlVwZGF0ZRIoLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlVXBkYXRlUmVxdWVzdBopLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlVXBkYXRlUmVzcG9uc2USXQoGRGVsZXRlEigud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VEZWxldGVSZXF1ZXN0Gikud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VEZWxldGVSZXNwb25zZRJXCgRUZXN0EiYud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VUZXN0UmVxdWVzdBonLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlVGVzdFJlc3BvbnNlEloKBVJlc2V0Eicud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VSZXNldFJlcXVlc3QaKC53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZVJlc2V0UmVzcG9uc2VCkQEKDWNvbS53ZXJib3QudjFCCkF1ZGl0UHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * actor_user_id and ip are empty when the event has no user or address.
@@ -194,6 +194,364 @@ export const GetEventResponseSchema: GenMessage<GetEventResponse> = /*@__PURE__*
   messageDesc(file_werbot_v1_audit, 4);
 
 /**
+ * AuditSink is one export destination. id, has_secret, last_success_at,
+ * last_error, failing_since, lag_seconds and created_at are output only;
+ * kind never changes after Create.
+ *
+ * @generated from message werbot.v1.AuditSink
+ */
+export type AuditSink = Message<"werbot.v1.AuditSink"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string kind = 3;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string format = 4;
+   */
+  format: string;
+
+  /**
+   * @generated from field: repeated string categories = 5;
+   */
+  categories: string[];
+
+  /**
+   * @generated from field: werbot.v1.AuditSinkConfig config = 6;
+   */
+  config?: AuditSinkConfig | undefined;
+
+  /**
+   * A sink is exported only while enabled; Create and Update store the value
+   * sent, so a request without it stores a disabled sink.
+   *
+   * @generated from field: bool enabled = 7;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: bool has_secret = 8;
+   */
+  hasSecret: boolean;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_success_at = 9;
+   */
+  lastSuccessAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string last_error = 10;
+   */
+  lastError: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp failing_since = 11;
+   */
+  failingSince?: Timestamp | undefined;
+
+  /**
+   * seconds since the last success, else since creation
+   *
+   * @generated from field: int64 lag_seconds = 12;
+   */
+  lagSeconds: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 13;
+   */
+  createdAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSink.
+ * Use `create(AuditSinkSchema)` to create a new message.
+ */
+export const AuditSinkSchema: GenMessage<AuditSink> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 5);
+
+/**
+ * AuditSinkConfig: url for webhook and otlp; address (host[:port], port
+ * 6514 by default), tls and max_octets for syslog; ca_pem pins the server CA.
+ *
+ * @generated from message werbot.v1.AuditSinkConfig
+ */
+export type AuditSinkConfig = Message<"werbot.v1.AuditSinkConfig"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string address = 2;
+   */
+  address: string;
+
+  /**
+   * @generated from field: bool tls = 3;
+   */
+  tls: boolean;
+
+  /**
+   * @generated from field: string ca_pem = 4;
+   */
+  caPem: string;
+
+  /**
+   * 0 is 8192
+   *
+   * @generated from field: int32 max_octets = 5;
+   */
+  maxOctets: number;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkConfig.
+ * Use `create(AuditSinkConfigSchema)` to create a new message.
+ */
+export const AuditSinkConfigSchema: GenMessage<AuditSinkConfig> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 6);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceListRequest
+ */
+export type AuditSinkServiceListRequest = Message<"werbot.v1.AuditSinkServiceListRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceListRequest.
+ * Use `create(AuditSinkServiceListRequestSchema)` to create a new message.
+ */
+export const AuditSinkServiceListRequestSchema: GenMessage<AuditSinkServiceListRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 7);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceListResponse
+ */
+export type AuditSinkServiceListResponse = Message<"werbot.v1.AuditSinkServiceListResponse"> & {
+  /**
+   * @generated from field: repeated werbot.v1.AuditSink sinks = 1;
+   */
+  sinks: AuditSink[];
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceListResponse.
+ * Use `create(AuditSinkServiceListResponseSchema)` to create a new message.
+ */
+export const AuditSinkServiceListResponseSchema: GenMessage<AuditSinkServiceListResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 8);
+
+/**
+ * secret: webhook "whsec_<base64 of 24-64 bytes>" (empty: generated),
+ * syslog the PEM client certificate and key, otlp a JSON object of headers.
+ *
+ * @generated from message werbot.v1.AuditSinkServiceCreateRequest
+ */
+export type AuditSinkServiceCreateRequest = Message<"werbot.v1.AuditSinkServiceCreateRequest"> & {
+  /**
+   * @generated from field: werbot.v1.AuditSink sink = 1;
+   */
+  sink?: AuditSink | undefined;
+
+  /**
+   * @generated from field: string secret = 2;
+   */
+  secret: string;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceCreateRequest.
+ * Use `create(AuditSinkServiceCreateRequestSchema)` to create a new message.
+ */
+export const AuditSinkServiceCreateRequestSchema: GenMessage<AuditSinkServiceCreateRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 9);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceCreateResponse
+ */
+export type AuditSinkServiceCreateResponse = Message<"werbot.v1.AuditSinkServiceCreateResponse"> & {
+  /**
+   * @generated from field: werbot.v1.AuditSink sink = 1;
+   */
+  sink?: AuditSink | undefined;
+
+  /**
+   * the generated webhook secret, shown once; empty otherwise
+   *
+   * @generated from field: string secret = 2;
+   */
+  secret: string;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceCreateResponse.
+ * Use `create(AuditSinkServiceCreateResponseSchema)` to create a new message.
+ */
+export const AuditSinkServiceCreateResponseSchema: GenMessage<AuditSinkServiceCreateResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 10);
+
+/**
+ * An empty secret keeps the stored one; a new webhook secret keeps the
+ * previous one valid for 24 hours. A new url of an otlp sink with headers
+ * needs the headers again.
+ *
+ * @generated from message werbot.v1.AuditSinkServiceUpdateRequest
+ */
+export type AuditSinkServiceUpdateRequest = Message<"werbot.v1.AuditSinkServiceUpdateRequest"> & {
+  /**
+   * @generated from field: werbot.v1.AuditSink sink = 1;
+   */
+  sink?: AuditSink | undefined;
+
+  /**
+   * @generated from field: string secret = 2;
+   */
+  secret: string;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceUpdateRequest.
+ * Use `create(AuditSinkServiceUpdateRequestSchema)` to create a new message.
+ */
+export const AuditSinkServiceUpdateRequestSchema: GenMessage<AuditSinkServiceUpdateRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 11);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceUpdateResponse
+ */
+export type AuditSinkServiceUpdateResponse = Message<"werbot.v1.AuditSinkServiceUpdateResponse"> & {
+  /**
+   * @generated from field: werbot.v1.AuditSink sink = 1;
+   */
+  sink?: AuditSink | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceUpdateResponse.
+ * Use `create(AuditSinkServiceUpdateResponseSchema)` to create a new message.
+ */
+export const AuditSinkServiceUpdateResponseSchema: GenMessage<AuditSinkServiceUpdateResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 12);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceDeleteRequest
+ */
+export type AuditSinkServiceDeleteRequest = Message<"werbot.v1.AuditSinkServiceDeleteRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceDeleteRequest.
+ * Use `create(AuditSinkServiceDeleteRequestSchema)` to create a new message.
+ */
+export const AuditSinkServiceDeleteRequestSchema: GenMessage<AuditSinkServiceDeleteRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 13);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceDeleteResponse
+ */
+export type AuditSinkServiceDeleteResponse = Message<"werbot.v1.AuditSinkServiceDeleteResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceDeleteResponse.
+ * Use `create(AuditSinkServiceDeleteResponseSchema)` to create a new message.
+ */
+export const AuditSinkServiceDeleteResponseSchema: GenMessage<AuditSinkServiceDeleteResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 14);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceTestRequest
+ */
+export type AuditSinkServiceTestRequest = Message<"werbot.v1.AuditSinkServiceTestRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceTestRequest.
+ * Use `create(AuditSinkServiceTestRequestSchema)` to create a new message.
+ */
+export const AuditSinkServiceTestRequestSchema: GenMessage<AuditSinkServiceTestRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 15);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceTestResponse
+ */
+export type AuditSinkServiceTestResponse = Message<"werbot.v1.AuditSinkServiceTestResponse"> & {
+  /**
+   * @generated from field: bool delivered = 1;
+   */
+  delivered: boolean;
+
+  /**
+   * @generated from field: string error = 2;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceTestResponse.
+ * Use `create(AuditSinkServiceTestResponseSchema)` to create a new message.
+ */
+export const AuditSinkServiceTestResponseSchema: GenMessage<AuditSinkServiceTestResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 16);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceResetRequest
+ */
+export type AuditSinkServiceResetRequest = Message<"werbot.v1.AuditSinkServiceResetRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp from = 2;
+   */
+  from?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceResetRequest.
+ * Use `create(AuditSinkServiceResetRequestSchema)` to create a new message.
+ */
+export const AuditSinkServiceResetRequestSchema: GenMessage<AuditSinkServiceResetRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 17);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceResetResponse
+ */
+export type AuditSinkServiceResetResponse = Message<"werbot.v1.AuditSinkServiceResetResponse"> & {
+  /**
+   * @generated from field: werbot.v1.AuditSink sink = 1;
+   */
+  sink?: AuditSink | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceResetResponse.
+ * Use `create(AuditSinkServiceResetResponseSchema)` to create a new message.
+ */
+export const AuditSinkServiceResetResponseSchema: GenMessage<AuditSinkServiceResetResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 18);
+
+/**
  * AuditService is the read-only event journal of an organization (owner and admin only).
  *
  * @generated from service werbot.v1.AuditService
@@ -217,4 +575,69 @@ export const AuditService: GenService<{
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_audit, 0);
+
+/**
+ * AuditSinkService manages the organization's audit export sinks (owner and
+ * admin only). Secrets are write-only: answers carry has_secret, never the
+ * secret, except the webhook secret Create generates, returned once.
+ *
+ * @generated from service werbot.v1.AuditSinkService
+ */
+export const AuditSinkService: GenService<{
+  /**
+   * @generated from rpc werbot.v1.AuditSinkService.List
+   */
+  list: {
+    methodKind: "unary";
+    input: typeof AuditSinkServiceListRequestSchema;
+    output: typeof AuditSinkServiceListResponseSchema;
+  },
+  /**
+   * @generated from rpc werbot.v1.AuditSinkService.Create
+   */
+  create: {
+    methodKind: "unary";
+    input: typeof AuditSinkServiceCreateRequestSchema;
+    output: typeof AuditSinkServiceCreateResponseSchema;
+  },
+  /**
+   * @generated from rpc werbot.v1.AuditSinkService.Update
+   */
+  update: {
+    methodKind: "unary";
+    input: typeof AuditSinkServiceUpdateRequestSchema;
+    output: typeof AuditSinkServiceUpdateResponseSchema;
+  },
+  /**
+   * @generated from rpc werbot.v1.AuditSinkService.Delete
+   */
+  delete: {
+    methodKind: "unary";
+    input: typeof AuditSinkServiceDeleteRequestSchema;
+    output: typeof AuditSinkServiceDeleteResponseSchema;
+  },
+  /**
+   * Test delivers one audit.test event now; a failed delivery is a result,
+   * not an error. The cursor and the journal do not change.
+   *
+   * @generated from rpc werbot.v1.AuditSinkService.Test
+   */
+  test: {
+    methodKind: "unary";
+    input: typeof AuditSinkServiceTestRequestSchema;
+    output: typeof AuditSinkServiceTestResponseSchema;
+  },
+  /**
+   * Reset moves the cursors back to the first event written at or after
+   * from, or to now for a later from; events may be delivered twice.
+   *
+   * @generated from rpc werbot.v1.AuditSinkService.Reset
+   */
+  reset: {
+    methodKind: "unary";
+    input: typeof AuditSinkServiceResetRequestSchema;
+    output: typeof AuditSinkServiceResetResponseSchema;
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_werbot_v1_audit, 1);
 

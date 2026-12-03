@@ -2,9 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
-
-const dbURL =
-	process.env.WERBOT_E2E_DATABASE_URL ?? 'postgres://postgres:password@localhost:27432/werbot_e2e?sslmode=disable';
+import { dbURL } from './e2e/support/db';
 
 export default defineConfig({
 	testDir: 'e2e',

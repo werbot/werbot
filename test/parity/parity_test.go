@@ -14,8 +14,16 @@ var (
 	testName = regexp.MustCompile(`Test[A-Za-z0-9_]+`)
 	tsFile   = regexp.MustCompile(`web/[\w./-]+\.(?:spec|redteam)\.ts`)
 	mdLink   = regexp.MustCompile(`\]\(([^)\s]+)\)`)
+	testFunc = regexp.MustCompile(`(?m)^func (Test[A-Za-z0-9_]+)\(`)
 	nonSlug  = regexp.MustCompile(`[^a-z0-9 _-]`)
 )
+
+// notBuilt maps the Phase 3 parity rows that are not built in Community to
+// the docs link that says so.
+var notBuilt = map[int]string{
+	26: "](../vault.md#enterprise)",
+	27: "](../databases.md#not-in-scope)",
+}
 
 // rows returns the cells of each table row under the "## <section>" heading.
 func rows(t *testing.T, doc, section string) [][]string {
@@ -93,29 +101,50 @@ func slugs(t *testing.T, r *os.Root, page string) map[string]bool {
 	return out
 }
 
-func checkParityRows(t *testing.T, doc string) {
-	parity := rows(t, doc, "Parity")
-	if len(parity) != 25 {
-		t.Fatalf("parity table has %d rows, want 25", len(parity))
+// checkParityRows checks that section has want rows numbered 1..want,
+// each with a proof, and returns them.
+func checkParityRows(t *testing.T, doc, section string, want int) [][]string {
+	t.Helper()
+	parity := rows(t, doc, section)
+	if len(parity) != want {
+		t.Fatalf("%s table has %d rows, want %d", section, len(parity), want)
 	}
 	for i, r := range parity {
 		if n, err := strconv.Atoi(r[0]); err != nil || n != i+1 {
-			t.Errorf("parity row %d is numbered %q", i+1, r[0])
+			t.Errorf("%s row %d is numbered %q", section, i+1, r[0])
 		}
 		if len(r) != 3 || strings.TrimSpace(r[2]) == "" {
-			t.Errorf("parity row %d has no proof", i+1)
+			t.Errorf("%s row %d has no proof", section, i+1)
+		}
+	}
+	return parity
+}
+
+// checkPhase3Proofs: rows 26 and 27 link the page that says they are not
+// built in Community (notBuilt); every other row names a test.
+func checkPhase3Proofs(t *testing.T, parity [][]string) {
+	t.Helper()
+	for i, r := range parity {
+		proof := r[len(r)-1]
+		if link, ok := notBuilt[i+1]; ok {
+			if !strings.Contains(proof, link) {
+				t.Errorf("Phase 3 parity row %d does not link %s", i+1, link[2:len(link)-1])
+			}
+		} else if !testName.MatchString(proof) {
+			t.Errorf("Phase 3 parity row %d has no test", i+1)
 		}
 	}
 }
 
-func checkFailureRows(t *testing.T, doc string) {
-	failures := rows(t, doc, "Failure matrix")
-	if len(failures) != 9 {
-		t.Fatalf("failure matrix has %d rows, want 9", len(failures))
+func checkFailureRows(t *testing.T, doc, section string, want int) {
+	t.Helper()
+	failures := rows(t, doc, section)
+	if len(failures) != want {
+		t.Fatalf("%s has %d rows, want %d", section, len(failures), want)
 	}
 	for i, r := range failures {
 		if len(r) != 2 || !testName.MatchString(r[1]) && !tsFile.MatchString(r[1]) {
-			t.Errorf("failure row %d has no test", i+1)
+			t.Errorf("%s row %d has no test", section, i+1)
 		}
 	}
 }
@@ -127,12 +156,17 @@ func TestParityTableReferencesRealTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := string(b)
-	checkParityRows(t, doc)
-	checkFailureRows(t, doc)
+	checkParityRows(t, doc, "Parity", 25)
+	checkFailureRows(t, doc, "Failure matrix", 9)
+	checkPhase3Proofs(t, checkParityRows(t, doc, "Phase 3 parity", 27))
+	checkFailureRows(t, doc, "Phase 3 failure matrix", 11)
 
-	src := testSources(t, r)
+	declared := map[string]bool{}
+	for _, m := range testFunc.FindAllStringSubmatch(testSources(t, r), -1) {
+		declared[m[1]] = true
+	}
 	for _, name := range testName.FindAllString(doc, -1) {
-		if !strings.Contains(src, "func "+name+"(") {
+		if !declared[name] {
 			t.Errorf("test %s not found", name)
 		}
 	}
@@ -147,7 +181,7 @@ func TestParityTableReferencesRealTests(t *testing.T) {
 // names a repository file and, with an anchor, one of its headings.
 func TestMaintainerDocsLinksResolve(t *testing.T) {
 	r := repo(t)
-	for _, page := range []string{"docs/maintainers/parity.md", "docs/maintainers/beta-release.md"} {
+	for _, page := range []string{"docs/maintainers/parity.md", "docs/maintainers/beta-release.md", "docs/maintainers/release-v1.md"} {
 		b, err := fs.ReadFile(r.FS(), page)
 		if err != nil {
 			t.Fatal(err)

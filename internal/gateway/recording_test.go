@@ -29,7 +29,7 @@ func (f *fakeControl) FinishRecording(context.Context, recorder.Manifest) error 
 }
 
 // newTestSpool is a running spool in a temp dir with fast retries.
-func newTestSpool(t *testing.T, up recorder.Uploader) *recorder.Spool {
+func newTestSpool(t testing.TB, up recorder.Uploader) *recorder.Spool {
 	t.Helper()
 	sp, err := recorder.OpenSpool(t.TempDir(), up, recorder.SpoolOptions{RetryMin: 10 * time.Millisecond, RetryMax: 50 * time.Millisecond},
 		slog.New(slog.DiscardHandler))

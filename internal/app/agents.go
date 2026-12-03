@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -11,16 +12,23 @@ import (
 
 	"github.com/google/uuid"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/mcpserver"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/policy"
 )
 
-// errRunNotStarted is what the token endpoint tells the client of a failed
-// run start: the cause stays in the server log.
-var errRunNotStarted = errors.New("agent run not started")
+var (
+	// errRunNotStarted is what the token endpoint tells the client of a
+	// failed run start: the cause stays in the server log.
+	errRunNotStarted = errors.New("agent run not started")
+	// errConsentFrozen refuses consent to a frozen agent, as an agent
+	// profile is refused (oauth.CreateAgentProfile).
+	errConsentFrozen = fmt.Errorf("agent is frozen: %w", apperr.ErrFailedPrecondition)
+)
 
 // oauthAgents starts agent runs for the token exchange (oauth.Agents).
 type oauthAgents struct {
@@ -45,6 +53,30 @@ func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID,
 		return uuid.Nil, uuid.Nil, time.Time{}, errRunNotStarted
 	}
 	return agent.ID, run.ID, run.ExpiresAt, nil
+}
+
+// EnsureAgent returns the sponsor's agent of an MCP client at consent: one
+// per sponsor and client name (mcpserver.AgentName), created on first use.
+// A frozen agent gets no new client session.
+func (a oauthAgents) EnsureAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (uuid.UUID, error) {
+	agent, err := a.agents.EnsureAgent(ctx, orgID, userID, mcpserver.AgentName("", clientName))
+	switch {
+	case err != nil:
+		return uuid.Nil, err
+	case agent.Status != "active":
+		return uuid.Nil, errConsentFrozen
+	}
+	return agent.ID, nil
+}
+
+// PreviewAgent is the name and limits of that agent, created or not.
+func (a oauthAgents) PreviewAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (string, *werbotv1.AgentLimits, error) {
+	name := mcpserver.AgentName("", clientName)
+	limits, err := a.agents.PreviewAgent(ctx, orgID, userID, name)
+	if err != nil {
+		return "", nil, err
+	}
+	return name, agentic.LimitsProto(limits), nil
 }
 
 // policyAgents is the agents of agentic as a policy.AgentSource.

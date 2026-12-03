@@ -81,11 +81,11 @@ func target(subj string, resources []uuid.UUID) string {
 	return fmt.Sprintf("%s && [%s].contains(resource)", subj, strings.Join(entityRefs("Werbot::Resource", resources), ", "))
 }
 
-// writePathRules emits one forbid on the exec actions per path rule of people
-// or agents, sorted by ID; rules without subjects or resources emit nothing.
-// An invalid glob, access or effect fails the compile.
+// writePathRules emits one forbid on the exec and sftp actions per path rule
+// of people or agents, sorted by ID; rules without subjects or resources emit
+// nothing. An invalid glob, access or effect fails the compile.
 func writePathRules(b *strings.Builder, rules []SnapshotPathRule) error {
-	actions := execActions()
+	actions := slices.Concat(execActions(), sftpActions(connector.Types()))
 	for _, r := range slices.SortedFunc(slices.Values(rules), func(x, y SnapshotPathRule) int { return compareIDs(x.ID, y.ID) }) {
 		if err := r.validate(); err != nil {
 			return err

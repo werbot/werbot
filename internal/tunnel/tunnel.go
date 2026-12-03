@@ -46,13 +46,14 @@ type User struct {
 	ID      uuid.UUID
 	Login   string
 	TeamIDs []uuid.UUID
-	Agent   *AgentRef // set for an agent certificate; the user is its sponsor
+	Agent   *AgentRef // set for an agent certificate or an agent run's ticket; the user is its sponsor
 }
 
 // Secret is a revealed resource credential.
 type Secret struct {
 	Kind  string
 	Value []byte
+	Ref   string // a vault:// reference the gateway resolves; Value is then empty
 }
 
 // ResourceHealth is one probe result of a resource.
@@ -61,6 +62,12 @@ type ResourceHealth struct {
 	OK         bool
 	Error      string
 	CheckedAt  time.Time
+	// AgentReadonlyStatus is a check of the agent_readonly credential
+	// (empty: none) of check version AgentReadonlyVersion, with its findings;
+	// it ended at AgentReadonlyCheckedAt.
+	AgentReadonlyStatus, AgentReadonlyDetail string
+	AgentReadonlyVersion                     int64
+	AgentReadonlyCheckedAt                   time.Time
 }
 
 // Gateways authenticates instances by their verified client certificate.
@@ -88,8 +95,21 @@ type Resources interface {
 
 // Credentials reveals resource secrets.
 type Credentials interface {
-	// Reveal gets the resource type from the server's own resource row.
-	Reveal(ctx context.Context, orgID, resourceID uuid.UUID, resourceType string) (Secret, error)
+	// Reveal is the credential of session s, which StartSession is about to
+	// record; resourceType comes from the server's own resource row. An
+	// agent's session (s.AgentRunID set) of a type with a query action gets
+	// the verified agent_readonly credential, an mcp session the upstream
+	// credential of its user, any other session the primary one.
+	Reveal(ctx context.Context, s SessionStart, resourceType string) (Secret, error)
+	// WriteCredential is the primary credential for one write of an open agent
+	// session of gw, approved for the statement whose SHA-256 is opSHA256.
+	WriteCredential(ctx context.Context, gw Gateway, sessionID, approvalID uuid.UUID, opSHA256 []byte) (Secret, error)
+	// ProbeCredential is the slot credential (agent_readonly, or primary for
+	// a type with connector.Type ReadonlyPrimary, else InvalidArgument) of a
+	// resource of gw's pool and its check version; configVersion is the
+	// resource's configuration in gw's snapshot, which must still be the
+	// current one.
+	ProbeCredential(ctx context.Context, gw Gateway, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
 }
 
 // Snapshots builds the policy snapshot of a pool in two steps, so a refresh
@@ -122,31 +142,37 @@ type Pools interface {
 	OnlineInstances(ctx context.Context, gatewayID uuid.UUID) ([]uuid.UUID, error)
 }
 
-// RecordingIngest stores recording chunks and closes recordings of a session
-// served by instanceID; *session.Recordings implements it.
+// RecordingIngest begins, stores the chunks of and closes recordings of a
+// session served by instanceID; *session.Recordings implements it.
 type RecordingIngest interface {
+	// Begin opens the recording of a new session whose format is not asciicast.
+	Begin(ctx context.Context, orgID, sessionID uuid.UUID) error
 	IngestChunk(ctx context.Context, orgID, instanceID, sessionID uuid.UUID, seq int, hash, gz []byte) error
 	FinishRecording(ctx context.Context, orgID, instanceID, sessionID uuid.UUID, chunks int, bytes int64, finalHash []byte) error
 }
 
 // Deps are the domain adapters the handler calls.
 type Deps struct {
-	Gateways    Gateways
-	Users       Users
-	Resources   Resources
-	Credentials Credentials
-	Snapshots   Snapshots
-	Sessions    Sessions
-	Recordings  RecordingIngest
-	Health      Health
-	Pools       Pools
-	Approvals   Approvals // nil: no approval decisions are sent
-	Agents      Agents    // nil: RecordDenial is unimplemented
-	Relay       Bridger   // nil: Stream is unimplemented
-	MFA         MFA       // nil: the MFA challenge RPCs are unimplemented, no MFA age is sent
-	Country     func(netip.Addr) string
-	Metrics     *metrics.Registry // nil: a private registry
-	Logger      *slog.Logger      // nil: slog.Default()
+	Gateways     Gateways
+	Users        Users
+	Resources    Resources
+	Credentials  Credentials
+	Snapshots    Snapshots
+	Sessions     Sessions
+	Recordings   RecordingIngest
+	Health       Health
+	Pools        Pools
+	Approvals    Approvals           // nil: no approval decisions are sent
+	Agents       Agents              // nil: RecordDenial is unimplemented
+	Relay        Bridger             // nil: Stream is unimplemented
+	MFA          MFA                 // nil: the MFA challenge RPCs are unimplemented, no MFA age is sent
+	MCPTools     MCPTools            // nil: ReportMCPTools is unimplemented
+	Refresh      CredentialRefresher // nil: RefreshCredential is unimplemented
+	TargetCerts  TargetCerts         // nil: SignTargetCert is unimplemented
+	SecretStores SecretStores        // nil: GetSecretStoreAuth and IssueWorkloadJWT are unimplemented
+	Country      func(netip.Addr) string
+	Metrics      *metrics.Registry // nil: a private registry
+	Logger       *slog.Logger      // nil: slog.Default()
 }
 
 // Handler implements gatewayv1connect.TunnelServiceHandler.

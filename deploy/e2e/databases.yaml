@@ -1,0 +1,243 @@
+# Databases stand for the connector tests (make e2e-databases, CI job
+# databases): PostgreSQL 18 with TLS on 127.0.0.1:15432, MySQL 8.4 on
+# 127.0.0.1:13306 and MariaDB 11 on 127.0.0.1:13307, both with TLS. Test
+# only: postgres/password, root/password, the accounts of
+# databases/init-*.sql, the TLS material databases/gencerts.sh writes to
+# databases/tls before every start. Stage 20 adds Redis 8 (127.0.0.1:6380,
+# TLS 6381), MongoDB 8 as a one-node replica set (127.0.0.1:27018) and
+# Elasticsearch 9 (127.0.0.1:9201): users app/agent with werbot-stand-pw,
+# MongoDB root/password, Elasticsearch elastic/password.
+name: werbot-databases
+
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    environment:
+      POSTGRES_PASSWORD: password
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - ./databases/tls:/tls:ro
+    # PostgreSQL refuses a key other users can read: the entrypoint copies the
+    # pair, owned by postgres with the key at 0600, before the server starts
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /certs && cp /tls/server.pem /tls/server-key.pem /certs/ &&
+        chown postgres:postgres /certs/* && chmod 0600 /certs/server-key.pem &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/certs/server.pem
+      - -c
+      - ssl_key_file=/certs/server-key.pem
+    # over TCP: during initdb a temporary server answers on the socket only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # the server pair is copied like postgres's, owned by mysql with the key at
+  # 0600; local_infile is on so that only the gateway refuses LOAD DATA LOCAL.
+  # The image's my.cnf turns the host cache and name resolution off, which no
+  # command-line option undoes: the entrypoint drops both lines, so handshake
+  # errors count toward max_connect_errors (TestProbeDoesNotBlockHost).
+  mysql:
+    image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: app
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - ./databases/tls:/tls:ro
+      - ./databases/init-mysql.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        sed -i '/^host-cache-size=0/d; /^skip-name-resolve/d' /etc/my.cnf &&
+        mkdir -p /certs && cp /tls/ca.pem /tls/server.pem /tls/server-key.pem /certs/ &&
+        chown mysql:mysql /certs/* && chmod 0600 /certs/server-key.pem &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - mysqld
+      - --ssl-ca=/certs/ca.pem
+      - --ssl-cert=/certs/server.pem
+      - --ssl-key=/certs/server-key.pem
+      - --mysql-native-password=ON
+      - --local-infile=ON
+    # over TCP: during the init a temporary server answers on the socket only
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  mariadb:
+    image: mariadb:11.8.8@sha256:24e76fcec8c003a0362d0dd53f4806e7e79458d7fdeaf47437760e19496f5a9c
+    environment:
+      MARIADB_ROOT_PASSWORD: password
+      MARIADB_DATABASE: app
+    ports:
+      - "127.0.0.1:13307:3306"
+    volumes:
+      - ./databases/tls:/tls:ro
+      - ./databases/init-mariadb.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /certs && cp /tls/ca.pem /tls/server.pem /tls/server-key.pem /certs/ &&
+        chown mysql:mysql /certs/* && chmod 0600 /certs/server-key.pem &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - mariadbd
+      - --ssl-ca=/certs/ca.pem
+      - --ssl-cert=/certs/server.pem
+      - --ssl-key=/certs/server-key.pem
+      - --local-infile=ON
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # the pair is copied like postgres's, owned by redis with the key at 0600;
+  # TLS on 6380 inside (host 6381) asks for no client certificate. The default
+  # user is off: the healthcheck logs in as app.
+  redis:
+    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    ports:
+      - "127.0.0.1:6380:6379"
+      - "127.0.0.1:6381:6380"
+    volumes:
+      - ./databases/tls:/tls:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /certs && cp /tls/ca.pem /tls/server.pem /tls/server-key.pem /certs/ &&
+        chown redis:redis /certs/* && chmod 0600 /certs/server-key.pem &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - redis-server
+      - --tls-port
+      - "6380"
+      - --tls-cert-file
+      - /certs/server.pem
+      - --tls-key-file
+      - /certs/server-key.pem
+      - --tls-ca-cert-file
+      - /certs/ca.pem
+      - --tls-auth-clients
+      - "no"
+      - --user
+      - default
+      - "off"
+      - --user
+      - app
+      - "on"
+      - ">werbot-stand-pw"
+      - "~*"
+      - "&*"
+      - "+@all"
+      - --user
+      - agent
+      - "on"
+      - ">werbot-stand-pw"
+      - "~*"
+      - "&*"
+      - "-@all"
+      - "+@read"
+      - "+ping"
+    healthcheck:
+      test: ["CMD", "redis-cli", "--user", "app", "--pass", "werbot-stand-pw", "--no-auth-warning", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # a one-node replica set (real transactions need none, but the gateway
+  # answers hello as standalone either way): the keyFile that gencerts.sh
+  # writes is copied owned by mongodb at 0400. init-mongo.js creates app and
+  # agent while the entrypoint's temporary server runs. The healthcheck
+  # initiates rs0 and fails until the node is a writable primary.
+  mongo:
+    image: mongo:8.0.34@sha256:b9924c330a8bbc5800fe9c69f04a84e221eca7b28fd049a0354147d9908fa142
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: password
+      # glibc owns rseq, so tcmalloc uses per-thread caches: mongod 8.0 refuses
+      # to start on Linux 6.19–7.0.13 kernels otherwise (SERVER-121912), as on
+      # the GitHub runners
+      GLIBC_TUNABLES: glibc.pthread.rseq=1
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - ./databases/tls:/tls:ro
+      - ./databases/init-mongo.js:/docker-entrypoint-initdb.d/init.js:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /certs && cp /tls/mongo-keyfile /certs/keyfile &&
+        chown mongodb:mongodb /certs/keyfile && chmod 0400 /certs/keyfile &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --keyFile
+      - /certs/keyfile
+      - --bind_ip_all
+      - --wiredTigerCacheSizeGB
+      - "0.25"
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - -u
+        - root
+        - -p
+        - password
+        - --authenticationDatabase
+        - admin
+        - --eval
+        - |
+          try { rs.status() } catch (e) { rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]}) }
+          if (!db.hello().isWritablePrimary) { quit(1) }
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  # security is on over plain HTTP (the gateway terminates TLS itself); users,
+  # roles and API keys are created by the integration-test helper with the
+  # elastic password.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.5@sha256:13b4a40bb095774f5fda635e45fd5677cc6a26565e42b24997b0c72b88e75984
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      xpack.ml.enabled: "false"
+      ELASTIC_PASSWORD: password
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:9201:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsu elastic:password 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=1s'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60

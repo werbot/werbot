@@ -17,8 +17,8 @@ Background: [docs/agents.md](../../docs/agents.md), [docs/policies.md](../../doc
 You need Docker with Compose v2, `curl`, `jq`, `openssl`, `ssh` and a `werbot` CLI on `PATH` (or `WERBOT_BIN=/path/to/werbot`).
 
 ```sh
-WERBOT_VERSION=v0.2.0 ./demo.sh        # one step at a time, Enter continues
-WERBOT_VERSION=v0.2.0 ./demo.sh --ci   # no pauses
+WERBOT_VERSION=v1.0.0 ./demo.sh        # one step at a time, Enter continues
+WERBOT_VERSION=v1.0.0 ./demo.sh --ci   # no pauses
 ```
 
 - The compose project is `werbot-demo`. It publishes only `127.0.0.1:18090` (UI and API) and `127.0.0.1:12222` (SSH gateway), so it can run next to a normal install.

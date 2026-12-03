@@ -21,14 +21,14 @@ type Connector interface {
 }
 ```
 
-`Session` carries the fields of its kind: `Terminal`, `Exec`, `Stream` or `Datagram` (a `Datagrams` with `Recv`, `Send` and `Close`), plus `Target`, `PinKey`, `Recording`, `Resource`, `Secret` and `Dial`. `Dial` connects to the target; on the embedded gateway it refuses local addresses. A connector that reaches its target through `Dial` (`telnet`, `tcp`, `udp`) also implements `TargetDialer` (`DialsTarget()`), so the pipeline checks the host before it starts the session.
+`Session` carries the fields of its kind: `Terminal`, `Exec`, `Stream` or `Datagram` (a `Datagrams` with `Recv`, `Send` and `Close`), plus `Target`, `PinKey`, `SignCert`, `CheckHostCert`, `Recording`, `Resource`, `Secret` and `Dial`. `Dial` connects to the target; on the embedded gateway it refuses local addresses. A connector that reaches its target through `Dial` (`telnet`, `tcp`, `udp`) also implements `TargetDialer` (`DialsTarget()`), so the pipeline checks the host before it starts the session.
 
 ## What the pipeline does
 
 - Enforces `WERBOT_GATEWAY_MAX_SESSIONS` and `WERBOT_GATEWAY_SPOOL_MAX`.
 - Authenticates the user and checks the policy `<type>.connect`.
 - Checks that the kind is in `Kinds()`.
-- Fetches the credential through the server for one session.
+- Fetches the credential through the server for one session. When the credential is a `vault://` reference, the pipeline reads the value from the secret store first and refuses the session if it cannot ([vault.md](vault.md#credential-references)); the connector gets the value in `Session.Secret` either way.
 - Records the session.
 - Recovers panics: the session ends with `internal_error`, neighbours live.
 - Cancels `ctx` on terminate and drain.
@@ -42,7 +42,7 @@ type Connector interface {
 - Start nothing before the first `Serve` (0 goroutines, 0 listeners).
 - Return from `Serve` when `ctx` is canceled.
 - Write output and input to `Recording.Output` and `Recording.Input`.
-- Verify the target host key through `PinKey` (TOFU through the server).
+- Verify the target host key through `PinKey` (TOFU through the server), or through `CheckHostCert` where the resource requires a host certificate.
 - Take copy buffers from the shared `sync.Pool`.
 
 ## Adding a connector
@@ -73,9 +73,15 @@ type Connector interface {
 
 | Type | Level | Kinds | Recorded | Notes |
 | --- | --- | --- | --- | --- |
-| `ssh` | L2 | `terminal`, `exec`, `stream` | `terminal`, `exec` | `port_forwarding` is off by default; `stream` is `ssh -L`. `remote_forwarding` is off by default; with it, `ssh -R` is a `stream` (see below). |
+| `ssh` | L2 | `terminal`, `exec`, `stream` | `terminal`, `exec` | `port_forwarding` is off by default; `stream` is `ssh -L`. `remote_forwarding` is off by default; with it, `ssh -R` is a `stream` (see below). Credentials `password`, `private_key` or `ssh_ca` ([SSH certificates](#ssh-certificates)). |
 | `telnet` | L2 | `terminal`, `stream` | `terminal`, `stream` | Auto-login and recording. The gateway to target leg is plain text: run the gateway next to the equipment. |
 | `tcp` | L1 | `stream` | none | Several ports, RBAC per port; only bytes are counted. |
+| `postgres` | L3 | `stream` | query log (`querylog`) | Direct PostgreSQL client connection through `werbot connect`; the gateway holds the credential and logs every operation. See [databases.md](databases.md). |
+| `mysql` | L3 | `stream` | query log (`querylog`) | Direct MySQL and MariaDB client connection through `werbot connect`; the gateway holds the credential and logs every operation. See [databases.md](databases.md#mysql-and-mariadb). |
+| `redis` | L3 | `stream` | query log (`querylog`) | Direct Redis client connection (RESP2 and RESP3) through `werbot connect`; one server, no Cluster or Sentinel. See [redis.md](redis.md). |
+| `mongodb` | L3 | `stream` | query log (`querylog`) | Direct MongoDB driver or `mongosh` connection through `werbot connect`; the gateway logs in and shows a standalone server. See [mongodb.md](mongodb.md). |
+| `elasticsearch` | L3 | `stream` | query log (`querylog`) | HTTP requests to Elasticsearch through a local port of `werbot connect`; the gateway adds the credential. See [elasticsearch.md](elasticsearch.md). |
+| `mcp` | L3 | `stream` | query log (`querylog`) | An MCP server over Streamable HTTP through a local port of `werbot connect` or the agent's `<resource>__<tool>` tools; the gateway adds the credential, decides each tool call (`mcp.call`) and pins the tools. See [mcp-proxy.md](mcp-proxy.md). |
 | `udp` | L1 | `datagram` | none | Request-response protocols only: DNS, SNMP, syslog, NTP, RADIUS. RTP and VoIP do not fit: UDP rides over TCP. `flow_idle` (default `2m`), up to 32 flows per session, 8192 bytes per datagram. |
 
 `Endpoint` sets the host and ports a `stream` or `datagram` session may reach (and the TCP health check); `Recorded` sets the kinds whose payload is recorded as asciicast. The health check is a TCP connect from two instances of the pool; `udp` has none.
@@ -91,6 +97,16 @@ A resource of type `ssh` with `remote_forwarding` on accepts remote forwards on 
 - Idle timeout: a forward without traffic idles out like any `stream`. Raise the resource `idle_timeout` (up to 24 h) for long-lived forwards.
 - Run `ssh -R` as a separate `ssh` with `-N -o ExitOnForwardFailure=yes`: a refused forward then fails the command, and a gateway-ended forward does not take other sessions with it.
 
+## SSH certificates
+
+The `ssh` type has two fields and one credential kind for certificates ([ssh-ca.md](ssh-ca.md)):
+
+- `host_cert_required` (`ssh.Config` field 6): the target must present a host certificate of the organization's host CA whose principals include the resource host; a bare host key is refused with `SSH host key mismatch for <resource>`, and nothing is pinned.
+- `agent_login` (field 7): the target login of AI agent sessions when the credential is `ssh_ca`; empty means `login`. It is checked like `login`.
+- `ssh_ca` credential: stores no value. For each session the connector makes an ed25519 key pair, has the server sign the public key through `Session.SignCert` (a 5-minute certificate for the one login) and signs in with it; the private key stays in the gateway's memory.
+
+Resources without `host_cert_required` use trust on first use and offer no certificate host key algorithms, so a target that also has a host certificate keeps presenting the plain key pinned before.
+
 ## Presets
 
 A preset is a resource type without code: a name on top of the `tcp` or `udp` connector. Owners and admins manage presets in the web UI (Access, Presets) or through `ResourcePresetService`; every member sees them in the resource type list next to the built-in types.
@@ -102,4 +118,4 @@ A preset is a resource type without code: a name on top of the `tcp` or `udp` co
 
 ## Heavy and third-party connectors
 
-A heavy connector (for example `guacd` for RDP) or a third-party one implements the same `Connector` through an adapter to an external process (go-plugin or a sidecar), passes the same `connectortest.Run` and runs only on specialised pools, so other pools do not pay for it. There is no adapter in `v0.x`: it comes with the first heavy connector.
+A heavy connector (for example `guacd` for RDP) or a third-party one implements the same `Connector` through an adapter to an external process (go-plugin or a sidecar), passes the same `connectortest.Run` and runs only on specialised pools, so other pools do not pay for it. Werbot has no such adapter yet: it comes with the first heavy connector.

@@ -102,8 +102,12 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 	return combine(ms), true
 }
 
-// canDecide reports whether user may decide a under the current policies.
+// canDecide reports whether user may decide a under the current policies; a
+// plan only who may decide a command on the resource of every step.
 func (e evaluator) canDecide(a Approval, user uuid.UUID) bool {
+	if a.Kind == KindPlan {
+		return e.canDecidePlan(a, user)
+	}
 	who, ok := e.members[user]
 	t, matched := e.terms(a)
 	return ok && matched && canDecide(a, t, who.approver)

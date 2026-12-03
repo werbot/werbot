@@ -1,4 +1,4 @@
-//go:build cluster || load || redteam
+//go:build cluster || load || redteam || sshd || compat
 
 package cluster
 
@@ -47,6 +47,13 @@ type API struct {
 	Members          werbotv1connect.MemberServiceClient
 	Settings         werbotv1connect.SettingsServiceClient
 	OAuthConsent     werbotv1connect.OAuthConsentServiceClient
+
+	// phase 3 (stage 26)
+	Hosts        werbotv1connect.HostServiceClient
+	SecretStores werbotv1connect.SecretStoreServiceClient
+	AuditSinks   werbotv1connect.AuditSinkServiceClient
+	MCPTools     werbotv1connect.MCPToolServiceClient
+	Audit        werbotv1connect.AuditServiceClient
 }
 
 // NewAPI builds clients for baseURL; a non-empty cookie is sent as the session.
@@ -85,6 +92,12 @@ func (*Stand) NewAPI(baseURL, cookie string) API {
 		Members:          werbotv1connect.NewMemberServiceClient(hc, baseURL),
 		Settings:         werbotv1connect.NewSettingsServiceClient(hc, baseURL),
 		OAuthConsent:     werbotv1connect.NewOAuthConsentServiceClient(hc, baseURL),
+
+		Hosts:        werbotv1connect.NewHostServiceClient(hc, baseURL),
+		SecretStores: werbotv1connect.NewSecretStoreServiceClient(hc, baseURL),
+		AuditSinks:   werbotv1connect.NewAuditSinkServiceClient(hc, baseURL),
+		MCPTools:     werbotv1connect.NewMCPToolServiceClient(hc, baseURL),
+		Audit:        werbotv1connect.NewAuditServiceClient(hc, baseURL),
 	}
 }
 

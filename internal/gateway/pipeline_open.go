@@ -1,0 +1,157 @@
+package gateway
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sync"
+
+	"github.com/google/uuid"
+	gossh "golang.org/x/crypto/ssh"
+
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/gateway/recorder"
+	"github.com/werbot/werbot/internal/gateway/secrets"
+	sdksecrets "github.com/werbot/werbot/sdk/secrets"
+)
+
+// Open checks the request in contract order and starts the session on the server.
+// Any error frees the slot and, unless it is ErrNotReady, is reported as a denial
+// (p.deny). A spool at SpoolMax, or one that cannot write, refuses the kinds the
+// resource type records: recording is mandatory for them. A credential reference
+// that does not resolve ends the started session with "error" instead: the
+// error wraps secrets.ErrUnavailable or ErrNotFound.
+func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
+	if err := p.active.reserve(p.cfg.MaxSessions); err != nil {
+		p.deny(ctx, r, AccessRequest{}, err)
+		return nil, p.reject(err)
+	}
+	s, req, err := p.open(ctx, r)
+	if err != nil {
+		p.active.release()
+		p.deny(ctx, r, req, err)
+		return nil, p.reject(err)
+	}
+	if s.Secret, err = p.resolve(ctx, s, s.Secret); err != nil {
+		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
+		return nil, err
+	}
+	return s, nil
+}
+
+func (p *Pipeline) reject(err error) error {
+	switch {
+	case errors.Is(err, ErrBusy):
+		p.busy.Inc()
+	case errors.Is(err, ErrNotReady):
+		p.notReady.Inc()
+	case errors.Is(err, ErrSpoolMax):
+		p.spoolFull.Inc()
+	}
+	return err
+}
+
+// maxFetches bounds the distinct fetches a session reports (secret_fetches max_items).
+const maxFetches = 64
+
+// sessionFetches are the credential references a session resolved, for
+// end.json and the secret.fetch audit: distinct, at most maxFetches.
+type sessionFetches struct {
+	mu   sync.Mutex
+	list []secrets.Fetch
+}
+
+// add keeps f unless it repeats one, the list is full or f has no store (a
+// reference that does not parse: the audit could not name it, Ruling T7-b).
+func (sf *sessionFetches) add(f secrets.Fetch) {
+	if f.Store == "" {
+		return
+	}
+	sf.mu.Lock()
+	defer sf.mu.Unlock()
+	if len(sf.list) < maxFetches && !slices.Contains(sf.list, f) {
+		sf.list = append(sf.list, f)
+	}
+}
+
+// withFetches is r with the fetches of s; a result without anything else
+// is created for them. Without fetches r is returned as it is.
+func withFetches(r *recorder.SessionResult, s *Session) *recorder.SessionResult {
+	s.fetches.mu.Lock()
+	defer s.fetches.mu.Unlock()
+	if len(s.fetches.list) == 0 {
+		return r
+	}
+	if r == nil {
+		r = &recorder.SessionResult{}
+	}
+	r.SecretFetches = slices.Clone(s.fetches.list)
+	return r
+}
+
+// resolve returns sec with the value its reference points at; a secret
+// without a reference is returned as it is. The fetch of a session s joins
+// its fetches, and a failure is logged once without detail (Ruling G15);
+// nil s is a check without a session: neither audited nor logged here. A
+// value its kind's connectors cannot parse is a missing reference (Ruling T7-a).
+func (p *Pipeline) resolve(ctx context.Context, s *Session, sec Secret) (Secret, error) {
+	if sec.ref == "" {
+		return sec, nil
+	}
+	v, f, err := p.resolver.Resolve(ctx, sec.ref, func(v []byte) error { return usable(sec.Kind, v) })
+	if s != nil {
+		s.fetches.add(f)
+		if err != nil {
+			p.log.Warn("session: credential reference failed", "session_id", s.ID, "store", f.Store, "mount", f.Mount, "path", f.Path,
+				"result", fetchResult(err))
+		}
+	}
+	if err != nil {
+		return Secret{}, err
+	}
+	return Secret{Kind: sec.Kind, Value: v}, nil
+}
+
+// fetchResult is the result label of a failed fetch.
+func fetchResult(err error) string {
+	if errors.Is(err, sdksecrets.ErrNotFound) {
+		return "not_found"
+	}
+	return "unavailable"
+}
+
+// usable refuses a value of a kind the connectors parse (key, certificate,
+// headers) that does not parse; the resolver never passes the error on.
+func usable(kind string, v []byte) error {
+	var err error
+	switch connector.CredentialKind(kind) {
+	case connector.CredentialPrivateKey:
+		_, err = gossh.ParseRawPrivateKey(v)
+	case connector.CredentialClientCert:
+		_, err = tls.X509KeyPair(v, v)
+	case connector.CredentialHeaders:
+		var h map[string]string
+		if err = json.Unmarshal(v, &h); err == nil && len(h) == 0 {
+			err = errors.New("no headers")
+		}
+	}
+	return err
+}
+
+// probeCredential is GetProbeCredential with its reference resolved: a
+// failure is the check's error, never an empty credential (Ruling G11: no audit).
+func (p *Pipeline) probeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error) {
+	sec, version, err := p.ctl.GetProbeCredential(ctx, resourceID, configVersion, slot)
+	if err != nil {
+		return Secret{}, 0, err
+	}
+	sec, err = p.resolve(ctx, nil, sec)
+	return sec, version, err
+}
+
+// snapshotApplied gives the resolver the secret stores of a snapshot that
+// compiled; the tunnel calls it on its stream goroutine only.
+func (p *Pipeline) snapshotApplied(s *gatewayv1.Snapshot) { p.resolver.Update(s.GetSecretStores()) }

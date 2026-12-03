@@ -75,3 +75,9 @@ func TestRegisterJobs(t *testing.T) {
 	assert.Equal(t, jobs.QueueFeeds, BlocklistRefreshArgs{}.InsertOpts().Queue)
 	assert.Equal(t, jobs.QueueFeeds, GeoIPRefreshArgs{}.InsertOpts().Queue)
 }
+
+// The feed jobs with the server's config end before River could rescue them
+// as stuck and run them twice (Ruling T11-a2).
+func TestFeedJobTimeoutBelowRescue(t *testing.T) {
+	assert.Less(t, jobTimeout(DefaultJobsConfig()), jobs.RescueStuckJobsAfter)
+}

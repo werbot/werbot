@@ -18,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/audit"
+	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
@@ -31,6 +32,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
+	"github.com/werbot/werbot/internal/platform/version"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/internal/session"
@@ -51,10 +53,24 @@ func (p policyResources) PolicyResources(ctx context.Context, orgID uuid.UUID) (
 	}
 	out := make([]policy.SnapshotResource, len(rs))
 	for i, r := range rs {
-		out[i] = policy.SnapshotResource{ID: r.ID, Name: r.Name, Type: r.Type, Labels: r.Labels, Host: endpointHost(r)}
+		out[i] = policy.SnapshotResource{ID: r.ID, Name: r.Name, Type: r.Type, Labels: r.Labels, Host: endpointHost(r),
+			AgentReadonly: r.AgentReadonlyStatus == "ok"}
+		if c, ok := r.Config.(databaseConfig); ok {
+			out[i].Database = c.GetDatabase()
+		}
+		if c, ok := r.Config.(secretTablesConfig); ok {
+			out[i].SecretTables = c.GetSecretTables()
+		}
 	}
 	return out, nil
 }
+
+// databaseConfig is the config of a type with a default database.
+type databaseConfig interface{ GetDatabase() string }
+
+// secretTablesConfig is the config of a type with secret table globs; a
+// type may have them without a database (mongodb, elasticsearch).
+type secretTablesConfig interface{ GetSecretTables() []string }
 
 // endpointHost is the host of the endpoint of r; "" when its type has none
 // or its config is not decoded.
@@ -100,14 +116,17 @@ type services struct {
 	Box        *secretbox.Box
 	CA         *tlsca.CA
 	Gateways   *inventory.Gateways
+	Hosts      *inventory.Hosts
 	Sessions   *session.Service
 	Recordings *session.Recordings
 	Audit      *audit.Service
+	Sinks      *audit.Sinks
 	Relay      *relay.Relay
 	IdPs       *oidclogin.Store //nolint:revive // name fixed by contract
 	OIDC       oidclogin.Config
 	Logger     *slog.Logger // replay errors; nil is slog.Default()
 	Jobs       *river.Client[pgx.Tx]
+	MCP        mcpCreds // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
 }
 
 // newServices wires the services and this replica's relay (not started),
@@ -127,8 +146,11 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	}
 	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
-		Recordings: session.NewRecordings(pool, store, kind, signer), Audit: audit.New(audit.NewPostgres(pool)), Logger: logger}
-	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL})
+		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger}
+	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
+	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
+	s.Sinks = audit.NewSinks(pool, box, formats)
+	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s}})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles})
 	// teams reads s.Identity, which is set below, before any request is served.
 	s.Policy = policy.New(policy.Deps{Pool: pool, Resources: policyResources{s.Inventory}, Bindings: policyBindings{s.Access},
@@ -155,19 +177,25 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, relay.RegisterJobs(workers, s.Relay)...)
 	periodic = append(periodic, rate.RegisterJobs(workers, pool)...)
 	periodic = append(periodic, identity.RegisterMFAJobs(workers, pool)...)
+	periodic = append(periodic, oauth.RegisterJobs(workers, pool)...)
 	s.Identity = identity.New(pool, emailQueue{s, box}, identity.Config{
 		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg,
 	})
+	s.Hosts = inventory.NewHosts(pool, s.Inventory, s.Identity, s.Credential, emailQueue{s, box}, cfg.WebURL)
+	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
 	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
+	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
+		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger}, cfg.AuditRetention, store)...)
 	if s.Jobs, err = jobs.NewClient(pool, workers, periodic, logger); err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
-// emailQueue is notify's queue on s.Jobs for identity, which is built
-// before the River client: the client takes identity's idp.recheck worker.
+// emailQueue is notify's queue on s.Jobs for identity and the audit export,
+// which are built before the River client: the client takes identity's
+// idp.recheck worker.
 type emailQueue struct {
 	s   *services
 	box *secretbox.Box
@@ -186,11 +214,10 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 }
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
-// PolicyService, SessionService, AuditService, AgentService, IdentityProviderService, the recording
-// replay route and the OIDC login routes on mux.
+// PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
+// CAService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
-	mux.Handle(werbotv1connect.NewResourceServiceHandler(inventory.NewHandler(s.Inventory, s.Credential, accessibleResources{s.Policy},
-		s.Gateways, s.Access), opts...))
+	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
 	mux.Handle(werbotv1connect.NewResourcePresetServiceHandler(inventory.NewPresetHandler(s.Inventory), opts...))
 	mux.Handle(werbotv1connect.NewAccessServiceHandler(access.NewHandler(s.Access), opts...))
 	mux.Handle(werbotv1connect.NewApprovalPolicyServiceHandler(access.NewApprovalPolicyHandler(s.Access), opts...))
@@ -199,8 +226,12 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewPolicyServiceHandler(policy.NewHandler(s.Policy), opts...))
 	mux.Handle(werbotv1connect.NewSessionServiceHandler(session.NewSessionHandler(s.Sessions, s.Recordings), opts...))
 	mux.Handle(werbotv1connect.NewAuditServiceHandler(audit.NewHandler(s.Audit), opts...))
-	mux.Handle(werbotv1connect.NewAgentServiceHandler(agentic.NewHandler(s.Agents), opts...))
+	mux.Handle(werbotv1connect.NewAuditSinkServiceHandler(audit.NewSinkHandler(s.Sinks), opts...))
+	mux.Handle(werbotv1connect.NewSecretStoreServiceHandler(credential.NewSecretStoreHandler(s.Credential), opts...))
+	mux.Handle(werbotv1connect.NewAgentServiceHandler(newAgentHandler(s), opts...))
 	mux.Handle(werbotv1connect.NewIdentityProviderServiceHandler(oidclogin.NewIdentityProviderHandler(s.IdPs, s.OIDC), opts...))
+	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))
+	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
 	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))
 }

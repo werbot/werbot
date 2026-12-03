@@ -11,6 +11,7 @@
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import OnlineBar from '#lib/gateways/OnlineBar.svelte';
+	import { connectorTypes } from '#lib/gateways/connectors.js';
 	import PoolDetails from '#lib/gateways/PoolDetails.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
@@ -129,7 +130,7 @@
 						<CellLead icon="hub">
 							<button class="row-name" onclick={() => (open = pool.id)}>{pool.name}</button>
 							{#snippet sub()}
-								{#each pool.connectors as c (c)}<Label variant="soft" size={16}>{c}</Label>{:else}—{/each}
+								{#each connectorTypes(pool.connectors) as c (c)}<Label variant="soft" size={16}>{c}</Label>{:else}—{/each}
 							{/snippet}
 						</CellLead>
 					</td>

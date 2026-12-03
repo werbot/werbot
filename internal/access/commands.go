@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/access/dbq"
+	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
@@ -18,8 +19,11 @@ import (
 // RequestCommandApproval asks the approvers of a session's resource to allow
 // one command. It comes from the tunnel of gateway instance in.InstanceID,
 // without a principal. The command text goes to the approvers' email, never
-// to the audit log. An agent run asking again for a command reuses its
-// approval (reuseCommand); a person always gets a new one.
+// to the audit log. Asking again for a command reuses its approval
+// (reuseCommand): an agent run on any resource, a person only on a resource
+// whose type runs queries, whose client reruns the query once approved.
+// An agent run's command that a step of an approved plan of the run covers
+// (matchPlan) is approved by the plan and stores nothing.
 func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApprovalInput) (Approval, error) {
 	if in.Command == "" {
 		return Approval{}, invalid("command is required")
@@ -32,6 +36,10 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 	a := Approval{OrgID: in.OrgID, RequesterID: in.UserID, Kind: KindCommand, AgentRunID: in.AgentRunID, ResourceID: &in.ResourceID,
 		InstanceID: &in.InstanceID, Command: in.Command, CommandSHA256: sum[:], Classes: in.Classes}
 	err = s.tx(ctx, in.OrgID, in.UserID, func(st Store, tx pgx.Tx) error {
+		if plan, ok, err := matchPlan(ctx, st, a); err != nil || ok {
+			a = plan
+			return err
+		}
 		reused, ok, err := reuseCommand(ctx, st, a)
 		if err != nil || ok {
 			a = reused
@@ -46,16 +54,19 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 	return a, nil
 }
 
-// reuseCommand finds the approval an agent run already has for a: pending, or
-// approved within AgentApprovalReuse, of the same requester, resource and
-// command. The found one moves to a's instance, so its decision reaches the
-// asking gateway. ok is false for a person's command or when none is found.
+// reuseCommand finds the approval the requester (and agent run) already has
+// for a: pending, or approved within AgentApprovalReuse, of the same resource
+// and command. The found one moves to a's instance, so its decision reaches
+// the asking gateway. ok is false for a person's command on a resource whose
+// type runs no queries, or when none is found.
 func reuseCommand(ctx context.Context, st Store, a Approval) (_ Approval, ok bool, err error) {
 	if a.AgentRunID == nil {
-		return a, false, nil
+		if ok, err := queryResource(ctx, st, a); !ok || err != nil {
+			return a, false, err
+		}
 	}
 	row, err := st.ReuseCommandApproval(ctx, dbq.ReuseCommandApprovalParams{OrgID: a.OrgID, GatewayInstanceID: *a.InstanceID,
-		AgentRunID: *a.AgentRunID, RequesterUserID: a.RequesterID, ResourceID: *a.ResourceID, CommandSha256: a.CommandSHA256,
+		AgentRunID: a.AgentRunID, RequesterUserID: a.RequesterID, ResourceID: *a.ResourceID, CommandSha256: a.CommandSHA256,
 		ReuseSecs: AgentApprovalReuse.Seconds()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, false, nil
@@ -65,6 +76,29 @@ func reuseCommand(ctx context.Context, st Store, a Approval) (_ Approval, ok boo
 	}
 	out, err := toApproval(row)
 	return out, err == nil, err
+}
+
+// queryResource reports whether the resource of a has a type that runs
+// queries (connector.Type.QueryAction); an unknown resource or type has none.
+func queryResource(ctx context.Context, st Store, a Approval) (bool, error) {
+	typ, err := st.ResourceType(ctx, dbq.ResourceTypeParams{OrgID: a.OrgID, ID: *a.ResourceID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return runsQueries(typ), nil
+}
+
+// runsQueries reports whether resource type typ runs queries; an unknown type runs none.
+func runsQueries(typ string) bool {
+	t, ok := connector.Lookup(typ)
+	if !ok {
+		return false
+	}
+	_, ok = t.QueryAction()
+	return ok
 }
 
 // createCommand stores a as a new pending command approval of a member on a

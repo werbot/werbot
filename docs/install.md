@@ -7,7 +7,7 @@ Werbot ships as a Docker image (`ghcr.io/werbot/werbot`) and as release archives
 You need Docker with Compose v2. Run in an empty directory:
 
 ```sh
-export WERBOT_VERSION=v0.1.1
+export WERBOT_VERSION=v1.0.0
 mkdir werbot && cd werbot
 curl -fsSLO https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/docker-compose.yaml
 curl -fsSL https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/.env.example -o .env
@@ -36,7 +36,7 @@ What runs (project `werbot`):
 - Keep `.env` and a copy of `WERBOT_SECRET_KEY`: it decrypts stored credentials, and a backup is useless without it ([upgrading.md](upgrading.md#backup)).
 - The `werbot` service stops within `stop_grace_period: 70s`: the built-in gateway drains its sessions (`WERBOT_GATEWAY_DRAIN_TIMEOUT`, `30s`), then the server stops.
 - The image is public and needs no login. If `docker compose up` fails with `denied` from `ghcr.io`, Docker sends a stale stored login: run `docker logout ghcr.io` and retry.
-- Pin `WERBOT_VERSION` to a release tag; there is no `latest` tag before 1.0. Upgrades: [upgrading.md](upgrading.md#upgrade-with-docker-compose).
+- Pin `WERBOT_VERSION` to a release tag. Upgrades: [upgrading.md](upgrading.md#upgrade-with-docker-compose).
 - More settings (SMTP, trusted proxies, S3 for recordings) go into `.env`: [configuration.md](configuration.md).
 
 ## Remote access
@@ -70,14 +70,14 @@ Leave port `8443` (gateway tunnel) out of the proxy: it is mTLS and needs a dire
 
 ## Binary
 
-Release archives: `werbot_<version>_<os>_<arch>.tar.gz` for `linux` and `darwin` (`amd64`, `arm64`); the version has no `v`, for example `werbot_0.1.1_linux_amd64.tar.gz`. Windows `.zip` archives are for the client: on Windows only `werbot connect` is supported ([connect.md](connect.md)).
+Release archives: `werbot_<version>_<os>_<arch>.tar.gz` for `linux` and `darwin` (`amd64`, `arm64`); the version has no `v`, for example `werbot_1.0.0_linux_amd64.tar.gz`. Windows `.zip` archives are for the client: on Windows only `werbot connect` is supported ([connect.md](connect.md)).
 
 1. From the [releases page](https://github.com/werbot/werbot/releases) download the archive for your platform, `checksums.txt` and `checksums.txt.sigstore.json`.
 2. Verify them: [security.md](security.md#verifying-releases).
 3. Unpack and install:
 
    ```sh
-   tar -xzf werbot_0.1.1_linux_amd64.tar.gz werbot
+   tar -xzf werbot_1.0.0_linux_amd64.tar.gz werbot
    sudo install -m 0755 werbot /usr/local/bin/werbot
    ```
 

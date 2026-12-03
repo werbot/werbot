@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
@@ -26,11 +27,52 @@ type Recordings struct {
 	store  RecordingStore
 	kind   string // recording.store: "fs" | "s3"
 	signer *Signer
+	jobs   JobInserter // nil: querylog chunks are not ingested into query_event
 }
 
-// NewRecordings returns Recordings writing chunks to store of kind storeKind.
-func NewRecordings(pool *pgxpool.Pool, store RecordingStore, storeKind string, signer *Signer) *Recordings {
-	return &Recordings{pool: pool, store: store, kind: storeKind, signer: signer}
+// NewRecordings returns Recordings writing chunks to store of kind storeKind;
+// jobs enqueues querylog.ingest for each accepted querylog chunk, nil none.
+func NewRecordings(pool *pgxpool.Pool, store RecordingStore, storeKind string, signer *Signer, jobs JobInserter) *Recordings {
+	return &Recordings{pool: pool, store: store, kind: storeKind, signer: signer, jobs: jobs}
+}
+
+// Begin opens the recording of a session whose resource type records its kind
+// as querylog, or of an SFTP session, so the recording has its format before
+// the first chunk; a repeat is a no-op. Other recordings are asciicast, opened
+// by IngestChunk. A session outside orgID or without its resource is
+// apperr.ErrNotFound.
+func (r *Recordings) Begin(ctx context.Context, orgID, sessionID uuid.UUID) error {
+	return dbx.InOrg(ctx, r.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
+		st := newStore(tx)
+		s, err := st.SessionResourceType(ctx, dbq.SessionResourceTypeParams{ID: sessionID, OrgID: orgID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("session not found: %w", apperr.ErrNotFound)
+		}
+		if err != nil {
+			return err
+		}
+		if !logsQueries(s) {
+			return nil
+		}
+		return st.CreateRecording(ctx, dbq.CreateRecordingParams{SessionID: sessionID, OrgID: orgID, Store: r.kind,
+			Format: connector.RecordQuerylog})
+	})
+}
+
+// logsQueries reports whether session s is recorded as querylog: its type
+// records its kind, as querylog or, for an SFTP session (an exec of
+// connector.SFTPCommand on a type with an sftp action), as the gateway logs
+// its operations (Ruling G16).
+func logsQueries(s dbq.SessionResourceTypeRow) bool {
+	t, ok := connector.Lookup(s.Type)
+	if !ok || !t.Records(connector.Kind(s.Kind)) {
+		return false
+	}
+	if t.RecordFormat == connector.RecordQuerylog {
+		return true
+	}
+	_, sftp := t.SFTPAction()
+	return sftp && s.Kind == string(connector.KindExec) && s.Command != nil && *s.Command == connector.SFTPCommand
 }
 
 // IngestChunk stores chunk seq of a session served by instanceID. A seq that
@@ -42,7 +84,8 @@ func (r *Recordings) IngestChunk(ctx context.Context, orgID, instanceID, session
 		if err := checkInstance(ctx, st, orgID, instanceID, sessionID); err != nil {
 			return err
 		}
-		if err := st.CreateRecording(ctx, dbq.CreateRecordingParams{SessionID: sessionID, OrgID: orgID, Store: r.kind}); err != nil {
+		if err := st.CreateRecording(ctx, dbq.CreateRecordingParams{SessionID: sessionID, OrgID: orgID, Store: r.kind,
+			Format: connector.RecordAsciicast}); err != nil {
 			return err
 		}
 		rec, err := st.LockRecording(ctx, dbq.LockRecordingParams{SessionID: sessionID, OrgID: orgID})
@@ -69,9 +112,23 @@ func (r *Recordings) IngestChunk(ctx context.Context, orgID, instanceID, session
 		if err := r.store.Put(ctx, orgID, sessionID, seq, gz); err != nil {
 			return fmt.Errorf("recording store: %w: %w", apperr.ErrUnavailable, err)
 		}
-		return st.AppendRecordingChunk(ctx, dbq.AppendRecordingChunkParams{
+		return r.appendChunk(ctx, tx, st, rec.Format, seq, dbq.AppendRecordingChunkParams{
 			Size: int64(len(gz)), LastHash: hash, SessionID: sessionID, OrgID: orgID})
 	})
+}
+
+// appendChunk counts chunk seq on the recording row and, for a querylog
+// recording, enqueues its querylog.ingest in the same transaction: a chunk is
+// accepted if and only if its job exists.
+func (r *Recordings) appendChunk(ctx context.Context, tx pgx.Tx, st Store, format string, seq int, arg dbq.AppendRecordingChunkParams) error {
+	if err := st.AppendRecordingChunk(ctx, arg); err != nil {
+		return err
+	}
+	if r.jobs == nil || format != connector.RecordQuerylog {
+		return nil
+	}
+	_, err := r.jobs.InsertTx(ctx, tx, QuerylogIngestArgs{Org: arg.OrgID, SessionID: arg.SessionID, Chunk: seq}, nil)
+	return err
 }
 
 // FinishRecording checks the gateway's totals against the ingested chain,

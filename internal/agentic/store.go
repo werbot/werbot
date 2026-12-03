@@ -14,6 +14,8 @@ type Store interface {
 	GetAgentByName(ctx context.Context, arg dbq.GetAgentByNameParams) (dbq.Agent, error)
 	AgentGate(ctx context.Context, arg dbq.AgentGateParams) (dbq.AgentGateRow, error)
 	InsertRun(ctx context.Context, arg dbq.InsertRunParams) (dbq.AgentRun, error)
+	SessionRun(ctx context.Context, arg dbq.SessionRunParams) (dbq.SessionRunRow, error)
+	LockSession(ctx context.Context, arg dbq.LockSessionParams) (uuid.UUID, error)
 	RunGate(ctx context.Context, arg dbq.RunGateParams) (dbq.RunGateRow, error)
 	LockRun(ctx context.Context, arg dbq.LockRunParams) (dbq.AgentRun, error)
 	EndRun(ctx context.Context, arg dbq.EndRunParams) error
@@ -29,10 +31,9 @@ type Store interface {
 	AlertNames(ctx context.Context, arg dbq.AlertNamesParams) (dbq.AlertNamesRow, error)
 	AlertRecipients(ctx context.Context, arg dbq.AlertRecipientsParams) ([]string, error)
 	ToolCallGate(ctx context.Context, arg dbq.ToolCallGateParams) (bool, error)
-	CountToolCalls(ctx context.Context, arg dbq.CountToolCallsParams) (int64, error)
 	InsertToolCall(ctx context.Context, arg dbq.InsertToolCallParams) (uuid.UUID, error)
-	LockToolCall(ctx context.Context, arg dbq.LockToolCallParams) (string, error)
-	FinishToolCall(ctx context.Context, arg dbq.FinishToolCallParams) error
+	ToolCallStatus(ctx context.Context, arg dbq.ToolCallStatusParams) (string, error)
+	FinishToolCall(ctx context.Context, arg dbq.FinishToolCallParams) (uuid.UUID, error)
 	ListAgents(ctx context.Context, arg dbq.ListAgentsParams) ([]dbq.ListAgentsRow, error)
 	LockAgent(ctx context.Context, arg dbq.LockAgentParams) (dbq.Agent, error)
 	UpdateAgent(ctx context.Context, arg dbq.UpdateAgentParams) error

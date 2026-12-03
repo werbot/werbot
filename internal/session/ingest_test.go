@@ -93,7 +93,7 @@ func newRecEnv(t *testing.T) recEnv {
 	require.NoError(t, err)
 	store := &flakyStore{RecordingStore: recstore.NewFS(t.TempDir())}
 	return recEnv{pool: pool, f: f, signer: signer, store: store,
-		rec: session.NewRecordings(pool, store, "fs", signer), sid: f.StartSession(t, pool, f.MemberID)}
+		rec: session.NewRecordings(pool, store, "fs", signer, nil), sid: f.StartSession(t, pool, f.MemberID)}
 }
 
 func (e recEnv) ingest(t *testing.T, seq int, hash, gz []byte) error {
@@ -174,7 +174,7 @@ func TestIngestDuplicateSeq(t *testing.T) {
 
 func TestIngestConcurrentSameSeq(t *testing.T) {
 	e := newRecEnv(t)
-	recs := []*session.Recordings{e.rec, session.NewRecordings(e.pool, e.store, "fs", e.signer)}
+	recs := []*session.Recordings{e.rec, session.NewRecordings(e.pool, e.store, "fs", e.signer, nil)}
 	gz, hashes := makeChunks(t, 1)
 	for range 20 {
 		sid := e.f.StartSession(t, e.pool, e.f.MemberID)

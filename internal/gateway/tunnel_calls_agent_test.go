@@ -167,6 +167,9 @@ func TestStartErrMapping(t *testing.T) {
 	fp := func(text string) error { return connect.NewError(connect.CodeFailedPrecondition, errors.New(text)) }
 	assert.ErrorIs(t, startErr(fp("agent limit exceeded")), ErrAgentLimit)
 	assert.ErrorIs(t, startErr(fp("agent run is not active")), ErrAgentRunNotActive)
+	assert.ErrorIs(t, startErr(fp("mcp upstream not connected")), ErrUpstreamNotConnected)
+	assert.NotErrorIs(t, startErr(fp("mcp upstream not connected")), ErrDenied, "not a policy denial")
+	assert.Equal(t, "mcp upstream not connected", openText(ErrUpstreamNotConnected, "x", KindStream, nil))
 	assert.ErrorIs(t, startErr(fp("resource is locked")), ErrDenied)
 	assert.ErrorIs(t, startErr(connect.NewError(connect.CodeUnavailable, errors.New("down"))), ErrNotReady)
 }

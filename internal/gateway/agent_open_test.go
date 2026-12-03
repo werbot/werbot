@@ -38,13 +38,14 @@ func TestOpenAgentExec(t *testing.T) {
 		reasons: []string{"agent:baseline:dangerous", "command:a"}}, got[1])
 	assert.Empty(t, e.p.heartbeat().GetDenials(), "a recorded denial is not reported twice")
 
-	for text, want := range map[string]error{"agent limit exceeded": ErrAgentLimit, "agent run is not active": ErrAgentRunNotActive} {
+	for text, want := range map[string]error{"agent limit exceeded": ErrAgentLimit, "agent run is not active": ErrAgentRunNotActive,
+		"mcp upstream not connected": ErrUpstreamNotConnected} {
 		e.f.with(func(f *fakeControl) { f.startErr = connect.NewError(connect.CodeFailedPrecondition, errors.New(text)) })
 		_, err = e.p.Open(t.Context(), e.cmdReq("x", KindExec, "ls"))
 		require.ErrorIs(t, err, want)
 		assert.NotErrorIs(t, err, ErrDenied, "the run refused it, not the policy")
 	}
-	assert.Len(t, a.recorded(), 2, "a refusal of the run is no policy denial")
+	assert.Len(t, a.recorded(), 2, "a refusal of the run or of a missing upstream token is no policy denial")
 	e.f.with(func(f *fakeControl) {
 		f.startErr = connect.NewError(connect.CodeFailedPrecondition, errors.New("other"))
 	})

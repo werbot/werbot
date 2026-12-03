@@ -34,6 +34,7 @@ Variables that are `required` make the process refuse to start when they are emp
 | `WERBOT_INTERNAL_URL` | `https://<hostname>:<WERBOT_INTERNAL_ADDR port>` | `https://` address other replicas use to reach this one; its host is in the listener certificate. Set it when the OS hostname does not resolve from the other replicas. |
 | `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK` | `false` | See [Embedded gateway](#embedded-gateway). |
 | `WERBOT_GEOIP_URL` | `https://download.db-ip.com/free/dbip-country-lite-%s.mmdb.gz` | Country database for country rules; see [GeoIP database](#geoip-database). |
+| `WERBOT_AUDIT_RETENTION` | empty (keep forever) | How long audit events and query events are kept: a Go duration of at least `720h`, for example `8760h`; any other value fails the start. Data is dropped in whole calendar months (UTC), also when an audit export sink has not delivered it yet. |
 
 ### Embedded gateway
 
@@ -41,7 +42,7 @@ Variables that are `required` make the process refuse to start when they are emp
 
 Because it runs inside the server process, it refuses by default target addresses on the server's own host: loopback (`127.0.0.0/8`, `::1`), link-local including cloud metadata (`169.254.0.0/16`, `fe80::/10`), multicast (including interface-local `ff01::/16`), unspecified (`0.0.0.0`, `::`), and every address the host of `WERBOT_DATABASE_URL` resolves to. The check runs on the resolved address when a session opens (the user gets `Access denied`, audited as `target_not_allowed`) and again on every connect. It covers `telnet`, `tcp` and `udp` sessions and health probes, not `ssh` resources: they keep their own dial, so a loopback `ssh` resource connects while its health shows `unhealthy` with the refusal. Other addresses of the host and its LAN stay reachable: restrict them with resource endpoints and access bindings.
 
-`WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true` turns the check off, which a same-host database or target needs. Standalone gateways are not affected. The embedded gateway enrolls again by itself when its certificate expires.
+`WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true` turns the check off, which a same-host database or target needs. Standalone gateways are not affected. With `true` the embedded gateway may also send the server pod's Kubernetes service account token to a secret store that uses the [`kubernetes` method](vault.md#kubernetes). The embedded gateway enrolls again by itself when its certificate expires.
 
 ## Gateway (`werbot gateway`)
 
@@ -107,7 +108,7 @@ Other flags: `-i <key>` and `--known-hosts <path>`. Details: [connect.md](connec
 
 | Variable | Description |
 | --- | --- |
-| `WERBOT_VERSION` | Image tag, for example `v0.1.1`. Required. |
+| `WERBOT_VERSION` | Image tag, for example `v1.0.0`. Required. |
 | `POSTGRES_PASSWORD` | Postgres password, URL-safe (`openssl rand -hex 24`); compose builds `WERBOT_DATABASE_URL` from it. Required. |
 
 The compose files pass the whole `.env` to the server (`env_file`), so any variable from the tables above that you add to `.env` reaches `werbot server`. `docker-compose.gateway.yaml` passes the whole `.env` to the gateway the same way. Gateway and web services of the cluster example get no `.env`: they never see `WERBOT_SECRET_KEY`, `POSTGRES_PASSWORD` or the S3 keys.

@@ -472,15 +472,22 @@ func (x *Terminate) GetReason() string {
 }
 
 // WebTicket is the stream ticket AuthenticateUser resolved: mode "web" opens
-// a terminal on resource, "observe" watches session_id; client_ip is the browser's.
+// a terminal on resource, "observe" watches session_id, "exec" runs command
+// and "stream" opens target for an agent run; client_ip is the browser's.
 type WebTicket struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Mode          string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
-	Resource      string                 `protobuf:"bytes,2,opt,name=resource,proto3" json:"resource,omitempty"`
-	SessionId     string                 `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Cols          int32                  `protobuf:"varint,4,opt,name=cols,proto3" json:"cols,omitempty"`
-	Rows          int32                  `protobuf:"varint,5,opt,name=rows,proto3" json:"rows,omitempty"`
-	ClientIp      string                 `protobuf:"bytes,6,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Mode      string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
+	Resource  string                 `protobuf:"bytes,2,opt,name=resource,proto3" json:"resource,omitempty"`
+	SessionId string                 `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Cols      int32                  `protobuf:"varint,4,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows      int32                  `protobuf:"varint,5,opt,name=rows,proto3" json:"rows,omitempty"`
+	ClientIp  string                 `protobuf:"bytes,6,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
+	// Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe.
+	Kind          string `protobuf:"bytes,7,opt,name=kind,proto3" json:"kind,omitempty"`
+	AgentRunId    string `protobuf:"bytes,8,opt,name=agent_run_id,json=agentRunId,proto3" json:"agent_run_id,omitempty"`
+	Command       string `protobuf:"bytes,9,opt,name=command,proto3" json:"command,omitempty"`
+	Target        string `protobuf:"bytes,10,opt,name=target,proto3" json:"target,omitempty"`
+	ToolCallId    string `protobuf:"bytes,11,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -557,6 +564,140 @@ func (x *WebTicket) GetClientIp() string {
 	return ""
 }
 
+func (x *WebTicket) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *WebTicket) GetAgentRunId() string {
+	if x != nil {
+		return x.AgentRunId
+	}
+	return ""
+}
+
+func (x *WebTicket) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *WebTicket) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *WebTicket) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+// ExecFrame is one frame of an exec stream: output chunks, then the exit code.
+type ExecFrame struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*ExecFrame_Stdout
+	//	*ExecFrame_Stderr
+	//	*ExecFrame_ExitCode
+	Frame         isExecFrame_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExecFrame) Reset() {
+	*x = ExecFrame{}
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecFrame) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecFrame) ProtoMessage() {}
+
+func (x *ExecFrame) ProtoReflect() protoreflect.Message {
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecFrame.ProtoReflect.Descriptor instead.
+func (*ExecFrame) Descriptor() ([]byte, []int) {
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ExecFrame) GetFrame() isExecFrame_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *ExecFrame) GetStdout() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*ExecFrame_Stdout); ok {
+			return x.Stdout
+		}
+	}
+	return nil
+}
+
+func (x *ExecFrame) GetStderr() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*ExecFrame_Stderr); ok {
+			return x.Stderr
+		}
+	}
+	return nil
+}
+
+func (x *ExecFrame) GetExitCode() int32 {
+	if x != nil {
+		if x, ok := x.Frame.(*ExecFrame_ExitCode); ok {
+			return x.ExitCode
+		}
+	}
+	return 0
+}
+
+type isExecFrame_Frame interface {
+	isExecFrame_Frame()
+}
+
+type ExecFrame_Stdout struct {
+	Stdout []byte `protobuf:"bytes,1,opt,name=stdout,proto3,oneof"`
+}
+
+type ExecFrame_Stderr struct {
+	Stderr []byte `protobuf:"bytes,2,opt,name=stderr,proto3,oneof"`
+}
+
+type ExecFrame_ExitCode struct {
+	ExitCode int32 `protobuf:"varint,3,opt,name=exit_code,json=exitCode,proto3,oneof"`
+}
+
+func (*ExecFrame_Stdout) isExecFrame_Frame() {}
+
+func (*ExecFrame_Stderr) isExecFrame_Frame() {}
+
+func (*ExecFrame_ExitCode) isExecFrame_Frame() {}
+
 var File_gateway_v1_tunnel_stream_proto protoreflect.FileDescriptor
 
 const file_gateway_v1_tunnel_stream_proto_rawDesc = "" +
@@ -587,7 +728,7 @@ const file_gateway_v1_tunnel_stream_proto_rawDesc = "" +
 	"\tTerminate\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x9f\x01\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xa9\x02\n" +
 	"\tWebTicket\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12\x1a\n" +
 	"\bresource\x18\x02 \x01(\tR\bresource\x12\x1d\n" +
@@ -595,7 +736,20 @@ const file_gateway_v1_tunnel_stream_proto_rawDesc = "" +
 	"session_id\x18\x03 \x01(\tR\tsessionId\x12\x12\n" +
 	"\x04cols\x18\x04 \x01(\x05R\x04cols\x12\x12\n" +
 	"\x04rows\x18\x05 \x01(\x05R\x04rows\x12\x1b\n" +
-	"\tclient_ip\x18\x06 \x01(\tR\bclientIpB\x9f\x01\n" +
+	"\tclient_ip\x18\x06 \x01(\tR\bclientIp\x12\x12\n" +
+	"\x04kind\x18\a \x01(\tR\x04kind\x12 \n" +
+	"\fagent_run_id\x18\b \x01(\tR\n" +
+	"agentRunId\x12\x18\n" +
+	"\acommand\x18\t \x01(\tR\acommand\x12\x16\n" +
+	"\x06target\x18\n" +
+	" \x01(\tR\x06target\x12 \n" +
+	"\ftool_call_id\x18\v \x01(\tR\n" +
+	"toolCallId\"g\n" +
+	"\tExecFrame\x12\x18\n" +
+	"\x06stdout\x18\x01 \x01(\fH\x00R\x06stdout\x12\x18\n" +
+	"\x06stderr\x18\x02 \x01(\fH\x00R\x06stderr\x12\x1d\n" +
+	"\texit_code\x18\x03 \x01(\x05H\x00R\bexitCodeB\a\n" +
+	"\x05frameB\x9f\x01\n" +
 	"\x0ecom.gateway.v1B\x11TunnelStreamProtoP\x01Z1github.com/werbot/werbot/gen/gateway/v1;gatewayv1\xa2\x02\x03GXX\xaa\x02\n" +
 	"Gateway.V1\xca\x02\n" +
 	"Gateway\\V1\xe2\x02\x16Gateway\\V1\\GPBMetadata\xea\x02\vGateway::V1b\x06proto3"
@@ -612,7 +766,7 @@ func file_gateway_v1_tunnel_stream_proto_rawDescGZIP() []byte {
 	return file_gateway_v1_tunnel_stream_proto_rawDescData
 }
 
-var file_gateway_v1_tunnel_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_gateway_v1_tunnel_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_gateway_v1_tunnel_stream_proto_goTypes = []any{
 	(*StreamRequest)(nil),  // 0: gateway.v1.StreamRequest
 	(*StreamResponse)(nil), // 1: gateway.v1.StreamResponse
@@ -623,6 +777,7 @@ var file_gateway_v1_tunnel_stream_proto_goTypes = []any{
 	(*OpenStream)(nil),     // 6: gateway.v1.OpenStream
 	(*Terminate)(nil),      // 7: gateway.v1.Terminate
 	(*WebTicket)(nil),      // 8: gateway.v1.WebTicket
+	(*ExecFrame)(nil),      // 9: gateway.v1.ExecFrame
 }
 var file_gateway_v1_tunnel_stream_proto_depIdxs = []int32{
 	2, // 0: gateway.v1.StreamRequest.frame:type_name -> gateway.v1.StreamFrame
@@ -648,13 +803,18 @@ func file_gateway_v1_tunnel_stream_proto_init() {
 		(*StreamFrame_Resize)(nil),
 		(*StreamFrame_Close)(nil),
 	}
+	file_gateway_v1_tunnel_stream_proto_msgTypes[9].OneofWrappers = []any{
+		(*ExecFrame_Stdout)(nil),
+		(*ExecFrame_Stderr)(nil),
+		(*ExecFrame_ExitCode)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gateway_v1_tunnel_stream_proto_rawDesc), len(file_gateway_v1_tunnel_stream_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

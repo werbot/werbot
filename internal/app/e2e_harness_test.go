@@ -232,6 +232,26 @@ func (s *stack) dial(addr, user string, key gossh.Signer) (*gossh.Client, gossh.
 	return c, host, err
 }
 
+// resourceSSH is alice's SSH connection to target's resource via the gateway.
+func (s *stack) resourceSSH(t *testing.T, target string) *gossh.Client {
+	t.Helper()
+	resource, _, err := net.SplitHostPort(target)
+	require.NoError(t, err)
+	c, _, err := s.dial(s.gwSSH, "alice+"+resource, s.key)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
+// connect opens target (<resource>:<port>) over direct-tcpip of resourceSSH.
+func (s *stack) connect(t *testing.T, target string) net.Conn {
+	t.Helper()
+	nc, err := s.resourceSSH(t, target).Dial("tcp", target)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = nc.Close() })
+	return nc
+}
+
 // exec runs cmd as alice without a PTY (execKey).
 func (s *stack) exec(t *testing.T, addr, user, cmd string) (out string, code int) {
 	t.Helper()
@@ -268,6 +288,14 @@ func instanceClient(t *testing.T, dataDir string) gatewayv1connect.TunnelService
 	_, _, turl := instanceIdentity(t, dataDir)
 	c, _ := tunnelClient(t, turl, readData(t, dataDir, "ca.crt"), cert)
 	return c
+}
+
+// count runs a count(*) query.
+func (s *stack) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	var n int
+	require.NoError(t, s.pool.QueryRow(context.Background(), query, args...).Scan(&n))
+	return n
 }
 
 // services are newServices on the stack's database with the server's secret key and CA.

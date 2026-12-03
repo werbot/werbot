@@ -45,12 +45,23 @@ func testBox(t *testing.T) *secretbox.Box {
 // agents nil serves no token exchange.
 func serveProvider(t *testing.T, pool *pgxpool.Pool, key *oauth.SigningKey, agents oauth.Agents, issuer string) (*oauth.Provider, *httptest.Server) {
 	t.Helper()
+	return serveWith(t, pool, key, agents, issuer, nil)
+}
+
+// serveWith is serveProvider that also serves the URL clients of clients
+// (nil: werbot-cli only) for the resource <issuer>/mcp.
+func serveWith(t *testing.T, pool *pgxpool.Pool, key *oauth.SigningKey, agents oauth.Agents, issuer string, clients oauth.ClientResolver) (*oauth.Provider, *httptest.Server) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	if issuer == "" {
 		issuer = "http://" + ln.Addr().String()
 	}
-	p, err := oauth.New(pool, key, dbUsers{pool}, agents, oauth.Config{Issuer: issuer, WebURL: testWebURL})
+	cfg := oauth.Config{Issuer: issuer, WebURL: testWebURL}
+	if clients != nil {
+		cfg.MCPResource, cfg.Clients = issuer+"/mcp", clients
+	}
+	p, err := oauth.New(pool, key, dbUsers{pool}, agents, cfg)
 	require.NoError(t, err)
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: clientip.Middleware(nil)(p.Handler())}} //nolint:gosec // test server
 	srv.Start()

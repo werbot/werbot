@@ -115,7 +115,7 @@ func (p *Pipeline) approve(ctx context.Context, req AccessRequest, d Decision, t
 		p.log.Warn("approval: request refused", "user_id", req.User.ID, "resource_id", req.Resource.ID, "error", err)
 		return &CommandDeniedError{Err: ErrApprovalDenied}
 	}
-	if err := p.wait(ctx, t, notice); !errors.Is(err, ErrApprovalDenied) {
+	if err := p.wait(ctx, t, notice, req.User.runID() != uuid.Nil); !errors.Is(err, ErrApprovalDenied) {
 		return err
 	}
 	return &CommandDeniedError{Err: ErrApprovalDenied, Message: d.Message, Reasons: d.Reasons}
@@ -124,18 +124,55 @@ func (p *Pipeline) approve(ctx context.Context, req AccessRequest, d Decision, t
 // wait tells the user on notice where to look, waits for the decision on t
 // and, once approved, says so on notice: a client then knows the command
 // runs and is no longer waiting. An approval granted before (an agent
-// asking again) needs no wait and no notice.
-func (p *Pipeline) wait(ctx context.Context, t approvalTicket, notice io.Writer) error {
+// asking again) needs no wait and no notice. An agent's wait ends at
+// AgentHoldWait (hold).
+func (p *Pipeline) wait(ctx context.Context, t approvalTicket, notice io.Writer, agent bool) error {
 	if t.Status == "approved" {
 		return nil
 	}
-	if notice == nil {
+	if notice != nil {
+		_ = WaitNotice(notice, t.ID, t.URL, t.ExpiresAt.Sub(p.now()))
+	}
+	err := p.hold(ctx, t, agent)
+	if err == nil && notice != nil {
+		_, _ = io.WriteString(notice, ApprovedNotice)
+	}
+	return err
+}
+
+// AgentHoldWait is how long an agent's operation waits for its approval
+// (QueryWait): then the gateway refuses it with the rerun text, and ssh_exec
+// and db_query answer pending_approval (dbquery.PendingAfter).
+const AgentHoldWait = 50 * time.Second
+
+// ApprovalPendingError refuses an agent's command whose approval did not
+// come within AgentHoldWait: the command never runs from this wait; the
+// agent runs it again once approved, and the rerun reuses the approval.
+type ApprovalPendingError struct{ ID, URL string }
+
+func (e *ApprovalPendingError) Error() string {
+	return "Approval required " + e.ID + ": " + e.URL + "; rerun after approval"
+}
+
+// approvalPending reports an Open error that is an ApprovalPendingError.
+func approvalPending(err error) bool {
+	_, ok := errors.AsType[*ApprovalPendingError](err)
+	return ok
+}
+
+// hold waits for the decision on t; an agent's wait (agent) ends at
+// AgentHoldWait with ApprovalPendingError. One decision ends it: approved
+// before then, the command runs; a decision read in time keeps its outcome
+// (a denial stays a denial); else it is refused and never runs.
+func (p *Pipeline) hold(ctx context.Context, t approvalTicket, agent bool) error {
+	if !agent {
 		return p.awaitApproval(ctx, t)
 	}
-	_, _ = fmt.Fprintf(notice, "Waiting for approval %s, timeout %s\r\n%s\r\n", t.ID, formatWait(t.ExpiresAt.Sub(p.now())), t.URL)
-	err := p.awaitApproval(ctx, t)
-	if err == nil {
-		_, _ = io.WriteString(notice, "Approved\r\n")
+	hctx, cancel := context.WithTimeout(ctx, AgentHoldWait)
+	defer cancel()
+	err := p.awaitApproval(hctx, t)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return &ApprovalPendingError{ID: t.ID, URL: t.URL}
 	}
 	return err
 }
@@ -181,8 +218,18 @@ func (p *Pipeline) approvalStatus(ctx context.Context, id string) string {
 	return status
 }
 
-// formatWait is d to the second: whole minutes as "5m", else seconds as "90s".
-func formatWait(d time.Duration) string {
+// ApprovedNotice tells the user an approval they waited for was granted.
+const ApprovedNotice = "Approved\r\n"
+
+// WaitNotice tells the user on w that approval id is awaited for d and
+// where to approve it.
+func WaitNotice(w io.Writer, id, url string, d time.Duration) error {
+	_, err := fmt.Fprintf(w, "Waiting for approval %s, timeout %s\r\n%s\r\n", id, FormatWait(d), url)
+	return err
+}
+
+// FormatWait is d to the second: whole minutes as "5m", else seconds as "90s".
+func FormatWait(d time.Duration) string {
 	d = d.Round(time.Second)
 	if d%time.Minute == 0 {
 		return fmt.Sprintf("%dm", d/time.Minute)

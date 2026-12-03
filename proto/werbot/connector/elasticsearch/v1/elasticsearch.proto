@@ -1,0 +1,15 @@
+syntax = "proto3";
+package werbot.connector.elasticsearch.v1;
+
+message Config {
+  // http(s)://host[:port]; no userinfo, query or fragment; path empty or "/"
+  string url = 1;
+  // PEM CA certificates that verify an https server (≤ 65536 bytes)
+  string ca_pem = 2;
+  // globs of indices of class secrets
+  repeated string secret_tables = 3;
+  // Elasticsearch user of sessions
+  string username = 4;
+  // Elasticsearch user of agent sessions
+  string agent_username = 5;
+}

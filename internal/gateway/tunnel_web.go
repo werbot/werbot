@@ -21,13 +21,18 @@ const (
 )
 
 // WebTicket is a stream ticket the server resolved: Mode "web" opens a
-// terminal on Resource with Window, "observe" watches SessionID; ClientIP
-// is the browser's.
+// terminal on Resource with Window, "observe" watches SessionID; "exec" runs
+// Command and "stream" opens Target ("": the resource's default) for an
+// agent run, with its tool call ToolCall (uuid.Nil: none). Kind is the
+// pipeline kind the server gives the mode; ClientIP is the requester's.
 type WebTicket struct {
-	Mode, Resource string
-	SessionID      uuid.UUID
-	Window         Window
-	ClientIP       netip.Addr
+	Mode, Resource  string
+	Kind            Kind
+	SessionID       uuid.UUID
+	Window          Window
+	ClientIP        netip.Addr
+	Command, Target string
+	ToolCall        uuid.UUID
 }
 
 // relayStream is a browser stream through the server: Read returns data, or
@@ -55,7 +60,8 @@ func (c *tunnelClient) command(name, id string, hook func(uuid.UUID)) {
 
 // AuthenticateWebTicket resolves the user and the stream ticket of an
 // open_stream; the server reads the ticket, it does not spend it. An
-// unreachable server is ErrNotReady; an agent's answer is refused.
+// unreachable server is ErrNotReady; an agent's answer is refused unless
+// ticketAgent takes it.
 func (c *tunnelClient) AuthenticateWebTicket(ctx context.Context, ticket uuid.UUID) (User, WebTicket, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
@@ -67,7 +73,7 @@ func (c *tunnelClient) AuthenticateWebTicket(ctx context.Context, ticket uuid.UU
 	}
 	u, err := userOf(resp.Msg)
 	if err == nil {
-		u, err = withAgent(u, nil, resp.Msg.GetAgent())
+		u, err = ticketAgent(u, resp.Msg.GetWeb(), resp.Msg.GetAgent())
 	}
 	if err != nil {
 		return User{}, WebTicket{}, err
@@ -81,18 +87,28 @@ func webTicketOf(w *gatewayv1.WebTicket) (WebTicket, error) {
 	if w == nil {
 		return WebTicket{}, errors.New("authenticate web ticket: no ticket in response")
 	}
-	wt := WebTicket{Mode: w.GetMode(), Resource: w.GetResource(), Window: Window{Cols: int(w.GetCols()), Rows: int(w.GetRows())}}
+	wt := WebTicket{Mode: w.GetMode(), Resource: w.GetResource(), Kind: Kind(w.GetKind()), Window: Window{Cols: int(w.GetCols()), Rows: int(w.GetRows())},
+		Command: w.GetCommand(), Target: w.GetTarget()}
 	ip, err := netip.ParseAddr(w.GetClientIp())
 	if err != nil {
 		return WebTicket{}, errors.New("authenticate web ticket: invalid client_ip in response")
 	}
 	wt.ClientIP = ip.Unmap()
-	if s := w.GetSessionId(); s != "" {
-		if wt.SessionID, err = uuid.Parse(s); err != nil {
-			return WebTicket{}, errors.New("authenticate web ticket: invalid session_id in response")
-		}
+	if wt.SessionID, err = optionalUUID(w.GetSessionId()); err != nil {
+		return WebTicket{}, errors.New("authenticate web ticket: invalid session_id in response")
+	}
+	if wt.ToolCall, err = optionalUUID(w.GetToolCallId()); err != nil {
+		return WebTicket{}, errors.New("authenticate web ticket: invalid tool_call_id in response")
 	}
 	return wt, nil
+}
+
+// optionalUUID parses s; "" is uuid.Nil.
+func optionalUUID(s string) (uuid.UUID, error) {
+	if s == "" {
+		return uuid.Nil, nil
+	}
+	return uuid.Parse(s)
 }
 
 // OpenStream opens TunnelService.Stream for ticket: the server spends the

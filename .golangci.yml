@@ -1,6 +1,6 @@
 version: "2"
 run:
-  build-tags: [cluster, load, redteam] # test/ builds only with these tags
+  build-tags: [cluster, load, redteam, sshd, compat, upgrade] # test/ builds only with these tags
 linters:
   default: none
   enable: [bodyclose, depguard, gocritic, gosec, govet, ineffassign, misspell, nolintlint, revive, sqlclosecheck, staticcheck, unconvert, unparam, unused, whitespace]
@@ -12,6 +12,8 @@ linters:
           deny:
             - pkg: github.com/werbot/werbot/internal
               desc: sdk is a public contract and must not import internal packages
+            - pkg: github.com/werbot/werbot/gen
+              desc: sdk is a public contract and must not import generated packages
         platform:
           files: ["**/internal/platform/**/*.go"]
           deny:
@@ -246,6 +248,27 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/cli$, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/clientauth, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/mcpserver, desc: relay talks to domains through its own interfaces }
+        mcpremote:
+          files: ["**/internal/mcpremote/*.go", "**/internal/mcpremote/**/*.go"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/app, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/gateway, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/tunnel, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/webui, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/connector, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/identity, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/inventory, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/credential, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/policy, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/access, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/session, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/audit, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/notify, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/system, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/agentic, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/connectcli, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/cli$, desc: the remote MCP endpoint talks to domains through its own interfaces }
+            - { pkg: github.com/werbot/werbot/internal/clientauth, desc: the remote MCP endpoint talks to domains through its own interfaces }
         gateway:
           files: ["**/internal/gateway/*.go", "**/internal/gateway/**/*.go"]
           deny:
@@ -321,6 +344,26 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/system, desc: client commands know only client-side packages }
             - { pkg: github.com/werbot/werbot/internal/agentic, desc: client commands know only client-side packages }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: client commands know only client-side packages }
+        hostagent:
+          files: ["**/internal/hostagent/*.go", "**/internal/hostagent/**/*.go"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/app, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/platform/db, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/tunnel, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/gateway, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/webui, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/connector, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/identity, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/inventory, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/credential, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/policy, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/access, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/session, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/audit, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/notify, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/system, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/agentic, desc: the host agent knows only the server API and the host }
+            - { pkg: github.com/werbot/werbot/internal/relay, desc: the host agent knows only the server API and the host }
         clientauth:
           files: ["**/internal/clientauth/*.go", "**/internal/clientauth/**/*.go"]
           deny:
@@ -343,6 +386,11 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/relay, desc: clientauth knows only the server API and the profile on disk }
         mcpserver:
           files: ["**/internal/mcpserver/*.go", "**/internal/mcpserver/**/*.go"]
+          list-mode: lax # the allow list below wins over the internal/connector deny; unlisted packages pass
+          allow:
+            - github.com/werbot/werbot/internal/connector/redis # db_query speaks the protocols with the codecs only
+            - github.com/werbot/werbot/internal/connector/mongodb
+            - github.com/werbot/werbot/internal/connector/elasticsearch
           deny:
             - { pkg: github.com/werbot/werbot/internal/app, desc: the MCP server knows only the client packages and the server API }
             - { pkg: github.com/werbot/werbot/internal/platform/db, desc: the MCP server knows only the client packages and the server API }
@@ -391,11 +439,36 @@ linters:
           files: ["**/*.go", "!**/internal/session/recstore/**"]
           deny:
             - { pkg: github.com/aws/aws-sdk-go-v2, desc: S3 access goes through internal/session/recstore }
+        openbao-secrets-only:
+          files: ["**/*.go", "!**/internal/gateway/secrets/vault/**"]
+          deny:
+            - { pkg: github.com/openbao/openbao/api/v2, desc: Vault and OpenBao access goes through internal/gateway/secrets/vault }
+        otlp-proto-audit-only:
+          files: ["**/*.go", "!**/internal/audit/export/**"]
+          deny:
+            - { pkg: go.opentelemetry.io/proto/otlp, desc: OTLP log export lives only in internal/audit/export }
         wireguard-vnet-only:
           files: ["**/*.go", "!**/internal/vnet/**"]
           deny:
             - { pkg: golang.zx2c4.com/wireguard, desc: the TUN device and the userspace stack live only in internal/vnet }
             - { pkg: gvisor.dev/gvisor, desc: the TUN device and the userspace stack live only in internal/vnet }
+        pgquery-sqlclass-only:
+          files: ["**/*.go", "!**/internal/platform/sqlclass/pg/**"]
+          deny:
+            - { pkg: github.com/wasilibs/go-pgquery, desc: the PostgreSQL parser lives only in internal/platform/sqlclass/pg }
+            - { pkg: github.com/tetratelabs/wazero, desc: the PostgreSQL parser lives only in internal/platform/sqlclass/pg }
+            - { pkg: github.com/pganalyze/pg_query_go/v6, desc: the PostgreSQL parser lives only in internal/platform/sqlclass/pg }
+        tidb-parser-only:
+          files: ["**/*.go", "!**/internal/platform/sqlclass/mysql/**"]
+          deny:
+            - { pkg: github.com/pingcap/tidb/pkg/parser, desc: the MySQL parser lives only in internal/platform/sqlclass/mysql }
+        nosql-test-clients-only:
+          files: ["**/*.go", "!**/*_test.go"]
+          deny:
+            - { pkg: github.com/redis/go-redis/v9, desc: the Redis client is a test-only dependency }
+            - { pkg: github.com/elastic/go-elasticsearch/v9, desc: the Elasticsearch client is a test-only dependency }
+            - { pkg: go.mongodb.org/mongo-driver/v2/mongo, desc: the MongoDB driver is a test-only dependency; product code uses only bson }
+            - { pkg: go.mongodb.org/mongo-driver/v2/x/mongo, desc: the MongoDB driver is a test-only dependency; product code uses only bson }
         cedar-exp-policy-only:
           files: ["**/*.go", "!**/internal/policy/custom.go", "!**/*_test.go"]
           deny:

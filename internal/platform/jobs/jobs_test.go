@@ -194,3 +194,72 @@ func TestQueueIdP(t *testing.T) {
 	case <-time.After(time.Second):
 	}
 }
+
+func TestExportQueueRunsJobs(t *testing.T) { assertQueueRunsJobs(t, jobs.QueueExport) }
+
+// TestClientRescuesStuckJob: a job left running by a crashed replica for
+// longer than RescueStuckJobsAfter runs again, well before River's 1 h default.
+func TestClientRescuesStuckJob(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	ctx := context.Background()
+	ping := &pingWorker{done: make(chan string, 1)}
+	workers := river.NewWorkers()
+	river.AddWorker(workers, ping)
+	client, err := jobs.NewClient(pool, workers, nil, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	res, err := client.Insert(ctx, pingArgs{Msg: "stuck"}, nil)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE river_job SET state = 'running', attempt = 1, attempted_by = '{dead-replica}',
+		attempted_at = now() - $2::interval WHERE id = $1`, res.Job.ID, (jobs.RescueStuckJobsAfter + time.Minute).String())
+	require.NoError(t, err)
+	require.NoError(t, client.Start(ctx))
+	t.Cleanup(func() { _ = client.Stop(ctx) })
+	select {
+	case msg := <-ping.done:
+		assert.Equal(t, "stuck", msg)
+	case <-time.After(60 * time.Second):
+		t.Fatal("the stuck job was not rescued")
+	}
+}
+
+type waitArgs struct{}
+
+func (waitArgs) Kind() string { return "test_wait" }
+
+// waitWorker works until its job is cancelled, like a delivery to a stalled receiver.
+type waitWorker struct {
+	river.WorkerDefaults[waitArgs]
+	started chan struct{}
+}
+
+func (w *waitWorker) Work(ctx context.Context, _ *river.Job[waitArgs]) error {
+	w.started <- struct{}{}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// TestStopCancelsRunningJobs: Stop waits SoftStopTimeout for running jobs,
+// then cancels them; the job is put back to available, not left running for
+// the rescuer, and Stop returns (Ruling T11-c).
+func TestStopCancelsRunningJobs(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	ctx := context.Background()
+	w := &waitWorker{started: make(chan struct{}, 1)}
+	workers := river.NewWorkers()
+	river.AddWorker(workers, w)
+	client, err := jobs.NewClient(pool, workers, nil, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	require.NoError(t, client.Start(ctx))
+	res, err := client.Insert(ctx, waitArgs{}, nil)
+	require.NoError(t, err)
+	<-w.started
+
+	sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	require.NoError(t, client.Stop(sctx), "Stop returns once the job is cancelled")
+	assert.Less(t, time.Since(start), jobs.SoftStopTimeout+2*time.Second)
+	var state string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT state FROM river_job WHERE id = $1", res.Job.ID).Scan(&state))
+	assert.Equal(t, "available", state)
+}

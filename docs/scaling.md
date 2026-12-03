@@ -16,7 +16,7 @@ All state lives in PostgreSQL:
 - One-time start-up work runs under an advisory lock.
 - The River leader schedules periodic jobs and any replica runs them.
 
-Redis and NATS are not needed. The default all-in-one mode (`werbot server`, one address for API and UI) is the single-replica case of the same design. There is no Helm chart in `v0.x`. A one-host example is in [Cluster example](#cluster-example).
+Redis and NATS are not needed. The default all-in-one mode (`werbot server`, one address for API and UI) is the single-replica case of the same design. There is no Helm chart. A one-host example is in [Cluster example](#cluster-example).
 
 ## Load balancing
 
@@ -50,7 +50,26 @@ When a browser lands on replica A and the gateway holds its tunnel on replica C,
 - Each replica holds at most 1000 streams (browser WebSockets plus bridges for other replicas). A browser whose own replica is full gets close code `4008`; when only the replica bridging the stream is full, the browser waits and gets `1011` (`error`) after 10 s.
 - PostgreSQL connections do not change: the signals use the existing `LISTEN` connection.
 
-The balancer also needs enough file descriptors for the sessions it relays (the example sets `worker_rlimit_nofile 65536` and `ulimits: { nofile: 65536 }`). Werbot v0.1.x has no per-IP limit for unauthenticated SSH connections: limit connections per source IP on the balancer or firewall ([security.md](security.md)).
+### MCP affinity
+
+Any replica serves the remote MCP endpoint `/mcp` ([mcp-remote.md](mcp-remote.md)). A replica keeps the warm `db_query` sessions of a run in its memory, so hash `/mcp` on the `Authorization` header: one client then stays on one replica and reuses them.
+
+nginx: `hash $http_authorization consistent;` in the `upstream` block of the replicas. The full block, timeouts and what happens when the token changes: [mcp-remote.md](mcp-remote.md#behind-a-reverse-proxy).
+
+Budgets of the L6 load test ([test/load/README.md](../test/load/README.md)); a latency budget is what Werbot adds to a direct connection:
+
+| Operation | Budget |
+| --- | --- |
+| Database query, repeated text or prepared statement | p50 ≤ 0.1 ms, p99 ≤ 0.5 ms |
+| Database query, new text (full parse) | p99 ≤ 2 ms |
+| Result stream | No buffering; throughput ≥ 90% of a direct connection (PostgreSQL), of a `tcp` resource to the same database through the same gateway (MySQL, Redis) |
+| Database connection | p99 ≤ 30 ms over the database's own handshake; with a `vault://` credential, Vault's answer ≤ 20 ms p99 |
+| Tool call through `/mcp`, repeated in the same run | p99 ≤ 10 ms over the tool's own execution, with the hash above |
+| Audit export | ≥ 2 000 events per second per sink |
+
+Watch `werbot_gateway_query_overhead_seconds{type}`, `werbot_mcp_tool_overhead_seconds` and `werbot_audit_sink_lag_seconds{sink}` ([Metrics](#metrics)).
+
+The balancer also needs enough file descriptors for the sessions it relays (the example sets `worker_rlimit_nofile 65536` and `ulimits: { nofile: 65536 }`). Werbot has no per-IP limit for unauthenticated SSH connections: limit connections per source IP on the balancer or firewall ([security.md](security.md)).
 
 ## PostgreSQL
 
@@ -58,9 +77,21 @@ Connect directly, or through PgBouncer in **session mode** only: transaction and
 
 - Pool size per replica: `pool_max_conns` in `WERBOT_DATABASE_URL`.
 - Connection budget: `replicas × (pool_max_conns + 2) ≤ max_connections` (the 2 are the `LISTEN` connection and the start-up work). Example: 3 × (20 + 2) = 66 ≤ 100.
+- Audit export: the `export` queue runs 4 workers per replica (shared by the export of sinks and the query log ingest), and an export job holds one pool connection while it delivers (up to 15 s per batch). Count these 4 connections in `pool_max_conns` and set it to at least 10 per replica. Each sink has one executor across all replicas ([audit-export.md](audit-export.md#delivery-guarantees)).
+- Long write transactions anywhere on the PostgreSQL cluster delay audit export; set `idle_in_transaction_session_timeout` ([audit-export.md](audit-export.md#delivery-guarantees)).
 - `statement_timeout` defaults to `30s`; override it in the URL. An exhausted pool answers `Unavailable` instead of hanging. `jit` defaults to `off`.
 - High availability is the operator's job (Patroni, CloudNativePG). A failover needs no Werbot restart.
 - Read replicas are not used.
+
+## Database connections
+
+The `postgres` connector opens one database connection per session and keeps no pool between sessions. The proxy parses message headers only and copies `DataRow` and `CopyData` through. Budgets for a simple or prepared query added by the gateway (best of 3 runs, 5000 measured operations after 200 warm-up): p50 at most 100 µs, p99 at most 500 µs. A streamed result keeps at least 0.9 of the direct throughput. Connect adds at most 30 ms at p99. Check them on a database next to the gateway with `make bench-hot`. The metrics are in [databases.md](databases.md#metrics).
+
+Query checks ([databases.md](databases.md#query-checks)) keep the same budgets for a repeated text or a prepared execute; a new text adds at most 2 ms at p99. The SQL parser is libpg_query compiled to WebAssembly and costs memory: about 290 MiB of RSS once warmed up, and up to about 700 MiB after large queries (WebAssembly memory is never given back). It warms up lazily, in the background, when the policy snapshot first holds a resource of a type with queries; until it is ready every query is `opaque` (agents are refused, people with query rules get `opaque`). A gateway without database resources never loads it, and neither does a server until a `TestCommand` with SQL. Size the memory limit of database gateways for it, and set `GOMEMLIMIT` from that limit.
+
+The `redis`, `mongodb` and `elasticsearch` connectors keep the same budgets (a Redis pipeline adds at most 0.5 ms at p99 per command). Their streamed reply is measured against a real database, the stand of `make e2e-databases`. For `redis` and `mongodb` the streamed reply keeps at least 0.9 of the throughput of a minimal relay in the same run (a test-only relay that shares no gateway code: one plain copy per direction, no splice), not of the direct throughput: on a host whose CPU bounds the direct read, no relay hop that copies the reply reaches 0.9 of direct. The test logs direct, relay and gateway throughput. A `redis` or `mongodb` session reads its database replies ahead on a goroutine of its own into at most 4 buffers of 64 KiB (256 KiB per session), so a database read overlaps the write of the reply to the client. Their gateway memory per session is bounded by the largest request they buffer: a Redis command is at most 48 MiB (up to about 2 to 4 times that while it is read and copied), a MongoDB message at most 48 MiB (about twice that while a compressed one is inflated) and an Elasticsearch request body at most 48 MiB. A masked reply of a person is buffered too: a Redis value or an Elasticsearch reply up to 48 MiB. Size the memory limit of database gateways for several such sessions at once, see [redis.md](redis.md#limits), [mongodb.md](mongodb.md#frames-and-limits) and [elasticsearch.md](elasticsearch.md#limits).
+
+The `mysql` connector also opens one database connection per session and relays reply packets without assembling them. It keeps the same budgets for a person with query rules, an agent session and a prepared execute: p50 at most 100 µs and p99 at most 500 µs added; a new text adds at most 2 ms at p99; a streamed result keeps at least 0.9 of the direct throughput (Linux only); connect adds at most 30 ms at p99. On a development machine with the in-process test server the measured additions are about 50 to 70 µs at p50, 60 to 110 µs at p99 for a new text, and 0.4 to 0.8 ms at p99 for connect. The classifier adds p99 of about 90 µs for a corpus text. `make bench-hot` runs these checks too ([databases.md](databases.md#mysql-query-checks)).
 
 ## Session recordings
 
@@ -96,7 +127,7 @@ A pool is a name in the UI and the `gateway_id` of a resource; its processes are
 
 ## Metrics
 
-Prometheus text format, no histograms. The listeners are not published outside:
+Prometheus text format. The listeners are not published outside:
 
 - server: `WERBOT_METRICS_ADDR` serves `/metrics` (empty: disabled);
 - gateway: `WERBOT_GATEWAY_HTTP_ADDR` serves `/readyz` and `/metrics`; the embedded gateway (`--with-gateway`) writes into the server registry;
@@ -111,6 +142,9 @@ Prometheus text format, no histograms. The listeners are not published outside:
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |
 | `werbot_user_certs_issued_total` | server | SSH user certificates issued to `werbot` CLI sessions. |
+| `werbot_audit_sink_lag_seconds{sink}` | server | Seconds since the audit export sink last delivered, else since it was created (gauge; every replica reads it from the database at each scrape, enabled sinks only). |
+| `werbot_mcp_tool_overhead_seconds` | server | Time of a remote MCP tool call outside the tool itself (histogram). |
+| `werbot_gateway_query_overhead_seconds{type}` | gateway | Time the gateway adds to one checked operation: a database query, an `mcp` tool call, an SFTP operation (histogram; `type` is the resource type). |
 | `werbot_gateway_sessions_active` | gateway | Sessions holding a `WERBOT_GATEWAY_MAX_SESSIONS` slot (gauge). |
 | `werbot_gateway_sessions_rejected_total{reason}` | gateway | Refused new sessions; `reason` is `busy`, `spool_full` or `not_ready`. |
 | `werbot_gateway_observer_drops_total` | gateway | Live view events an observer lost because it fell behind. |
@@ -126,7 +160,7 @@ Prometheus text format, no histograms. The listeners are not published outside:
 
 ## Upgrades
 
-In `v0.x` upgrade only with all replicas and instances stopped. Order: [upgrading.md](upgrading.md#upgrade-a-cluster).
+Server replicas run the same version N: stop every replica, then start the new version. A gateway runs N or the previous minor release N-1 ([Version skew](api-stability.md#version-skew)), so upgrade the servers first, then the gateways one instance at a time. Order: [upgrading.md](upgrading.md#upgrade-a-cluster).
 
 ## Cluster example
 

@@ -1,6 +1,7 @@
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { GetRunResponse } from '#lib/gen/werbot/v1/agent_pb.js';
 import { reasonName } from '#lib/policies/reasons.js';
+import { m } from '#lib/paraglide/messages.js';
 
 export type TimelineKind = 'tool_call' | 'session' | 'approval' | 'denial';
 export type TimelineFilter = 'all' | 'denials' | 'approvals' | 'dangerous';
@@ -27,7 +28,10 @@ export function buildTimeline(r: GetRunResponse): TimelineItem[] {
 		...r.sessions.map(
 			(s): TimelineItem => ({ kind: 'session', at: when(s.startedAt), id: s.id, title: s.command || s.resourceName, status: s.endReason, classes: s.classes, sessionId: s.id })
 		),
-		...r.approvals.map((a): TimelineItem => ({ kind: 'approval', at: when(a.createdAt), id: a.id, title: a.command, status: a.status, classes: a.classes })),
+		// a plan approval has no command of its own: its kind names it
+		...r.approvals.map(
+			(a): TimelineItem => ({ kind: 'approval', at: when(a.createdAt), id: a.id, title: a.kind === 'plan' ? m.requests_kind_plan() : a.command, status: a.status, classes: a.classes })
+		),
 		// a denial has no id of its own: its position in the list names it
 		...r.denials.map((d, i): TimelineItem => ({ kind: 'denial', at: when(d.at), id: `denial:${i}`, title: d.command, status: d.reasons.map((x) => reasonName(x, noNames)).join(', '), classes: d.classes }))
 	];

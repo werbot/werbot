@@ -21,6 +21,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/shellclass"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/tunnel"
 )
@@ -211,4 +212,73 @@ func (p parity) decide(ctx context.Context, t *testing.T, name string, ip netip.
 	gw, _ = pol.Authorize(gateway.AccessRequest{User: gateway.User{ID: p.user, TeamIDs: teams, Country: country},
 		Resource: r, IP: ip, Time: when, Port: port, CLISessionID: cli})
 	return server, gw
+}
+
+// TestPolicyParitySFTP decides ssh.sftp operations on the server and on the
+// gateway from one snapshot: the binding, a command rule, an only path rule
+// on the resolved paths, a custom forbid on context.sftp_op and the agent
+// baseline agree on Allow, Reasons, Obligations and Message.
+func TestPolicyParitySFTP(t *testing.T) {
+	s := newStage4(t, slog.New(slog.DiscardHandler))
+	ctx, org, user := s.org(t, "owner")
+	p := agentParity{parity: parity{s: s, org: org, user: user, gw: dbtest.Gateway(t, s.pool, org, "gw"),
+		snaps: newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Snapshots}, agent: uuid.New(), run: uuid.New()}
+	p.srv = dbtest.Resource(t, s.pool, org, "srv", nil)
+	_, err := s.pool.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'ssh' WHERE id = $1", p.srv, p.gw)
+	require.NoError(t, err)
+	s.bind(ctx, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: user.String(), ResourceId: p.srv.String()})
+	people, onSrv := policy.Subjects{AllUsers: true}, []uuid.UUID{p.srv}
+	rules := func(sn *policy.Snapshot) {
+		sn.CommandRules = []policy.SnapshotCommandRule{{ID: uuid.New(), Subjects: people, ResourceIDs: onSrv,
+			Classes: []string{"destructive"}, Effect: "deny", Message: "no deletes"}}
+		sn.PathRules = []policy.SnapshotPathRule{{ID: uuid.New(), Subjects: people, ResourceIDs: onSrv,
+			Paths: []string{"/srv/**"}, Access: "write", Effect: "only"}, {ID: uuid.New(), Subjects: people, ResourceIDs: onSrv,
+			Paths: []string{"/srv/secret/**"}, Access: "any", Effect: "deny", Message: "no secrets"}}
+		sn.CustomPolicies = []policy.SnapshotCustomPolicy{{ID: uuid.New(),
+			Cedar: `forbid (principal, action == Werbot::Action::"ssh.sftp", resource) when { context.sftp_op == "rename" };`}}
+	}
+	cases := []struct {
+		name, op, class, path string
+		agent, allow, hit     bool
+	}{
+		{name: "read", op: "open", class: "read", path: "/etc/hosts", allow: true},
+		{name: "write inside", op: "mkdir", class: "write", path: "/srv/new", allow: true},
+		{name: "write outside", op: "mkdir", class: "write", path: "/etc/new"},
+		{name: "command rule", op: "remove", class: "destructive", path: "/srv/old"},
+		{name: "custom sftp_op", op: "rename", class: "write", path: "/srv/b"},
+		{name: "deny path hit", op: "open", class: "read", path: "/srv/secret/key", hit: true},
+		{name: "agent", op: "open", class: "read", path: "/srv/a", agent: true},
+	}
+	ps, pol, teams := p.compiledWith(ctx, t, rules)
+	r, ok := pol.Resource("srv")
+	require.True(t, ok)
+	ip := netip.MustParseAddr("10.1.2.3")
+	for _, tc := range cases {
+		access := shellclass.AccessRead
+		if tc.class != "read" {
+			access = shellclass.AccessWrite
+		}
+		hits, outside := shellclass.EvalPaths(pol.PathRules(), []shellclass.PathRef{{Path: tc.path, Access: access}}, false)
+		req := gateway.AccessRequest{User: gateway.User{ID: user, TeamIDs: teams}, Resource: r, IP: ip, Time: monday10,
+			Action: "ssh.sftp", Kind: gateway.KindExec, Command: tc.op + " " + tc.path, Classes: []string{tc.class}, SFTPOp: tc.op,
+			Paths: []string{tc.path}, PathHits: hits, PathOutside: outside}
+		sreq := policy.Request{UserID: user, TeamIDs: teams, ResourceID: r.ID, Action: "ssh.sftp", IP: ip, Time: monday10,
+			Kind: string(gateway.KindExec), Command: req.Command, Classes: req.Classes, SFTPOp: tc.op,
+			Paths: req.Paths, PathHits: hits, PathOutside: outside}
+		if tc.agent {
+			req.User.Agent = &gateway.Agent{ID: p.agent, RunID: p.run, AuthAt: monday10.Add(-time.Hour)}
+			sreq.AgentID, sreq.RunID = &p.agent, &p.run
+		}
+		server, gw := ps.Authorize(sreq), pol.Decide(req)
+		requireSame(t, server, gw, tc.name)
+		assert.Equal(t, tc.allow, server.Allow, "%s: %v", tc.name, server.Reasons)
+		if tc.agent {
+			assert.Contains(t, server.Reasons, "agent:baseline:sftp")
+		}
+		if tc.hit {
+			require.Len(t, hits, 1, tc.name)
+			assert.Equal(t, []string{"path:" + hits[0]}, server.Reasons, tc.name)
+			assert.Equal(t, "no secrets", server.Message, tc.name)
+		}
+	}
 }

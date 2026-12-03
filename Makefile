@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-cluster redteam redteam-go redteam-sso load fuzz site release-check release-snapshot
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat e2e-upgrade
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -21,6 +21,11 @@ proto:
 
 sqlc:
 	go tool -modfile=tools/go.mod sqlc generate
+
+# buf breaking against the last v1.* tag reachable from HEAD; before the first one, against origin/main.
+API_BASE ?= $(shell git describe --tags --abbrev=0 --match 'v1.*' 2>/dev/null)
+api-breaking:
+	go tool -modfile=tools/go.mod buf breaking --against '.git#$(if $(API_BASE),tag=$(API_BASE),branch=origin/main)'
 
 web:
 	cd web && bun install --frozen-lockfile && VITE_WERBOT_VERSION=$(VERSION) bun run build
@@ -49,29 +54,108 @@ e2e-sso:
 	go test -race -count=1 -run Keycloak -v ./internal/app/ -args -keycloak=http://127.0.0.1:18180; rc=$$?; \
 	$(KEYCLOAK) down -v; exit $$rc
 
+AUDIT_STAND = docker compose -p werbot-audit-export -f deploy/e2e/audit-export.yaml
+
+# audit export e2e against the OTel Collector and rsyslog stand (needs make
+# dev-db and free ports 14318, 16514, 26514); the stand is always removed at
+# the end, its logs printed on failure
+e2e-audit:
+	sh deploy/e2e/audit-export/gencerts.sh
+	$(AUDIT_STAND) up -d --build --wait || { $(AUDIT_STAND) logs --no-color; $(AUDIT_STAND) down -v; exit 1; }
+	go test -race -count=1 -run '^TestAuditExport' -v ./internal/app/ -args -audit-export=$(CURDIR)/deploy/e2e/audit-export; rc=$$?; \
+	[ $$rc -eq 0 ] || $(AUDIT_STAND) logs --no-color; \
+	$(AUDIT_STAND) down -v; exit $$rc
+
+VAULT_STAND = docker compose -p werbot-vault -f deploy/e2e/vault.yaml
+
+# Vault provider tests against the OpenBao 2.7 and Vault 2.2 stand, then the
+# in-process e2e against OpenBao (needs free ports 18200, 18201 and the test
+# database on 27432; the stand calls back to the tests through
+# host.docker.internal); the stand is always removed at the end, its logs
+# printed on failure
+e2e-vault:
+	$(VAULT_STAND) up -d --wait || { $(VAULT_STAND) logs --no-color; $(VAULT_STAND) down -v; exit 1; }
+	go test -race -count=1 -run Integration -v ./internal/gateway/secrets/vault/ -args -openbao=http://127.0.0.1:18200 -vault=http://127.0.0.1:18201; rc=$$?; \
+	go test -race -count=1 -run '^TestE2EVault' -v ./internal/app/ -args -openbao=http://127.0.0.1:18200 || rc=1; \
+	[ $$rc -eq 0 ] || $(VAULT_STAND) logs --no-color; \
+	$(VAULT_STAND) down -v; exit $$rc
+
+# connector tests against the databases stand (needs free ports 15432, 13306,
+# 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run);
+# DB picks the databases (postgres mysql redis mongo es, default all) and only
+# their services start; see deploy/e2e/databases/test.sh
+DB ?=
+e2e-databases:
+	sh deploy/e2e/databases/test.sh $(DB)
+
 CLUSTER_PROJECT ?= werbot-cluster
-CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml
+CLUSTER = docker compose -p $(CLUSTER_PROJECT) -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
 CLUSTER_LOG = test/cluster/compose.log
 CLUSTER_LOGS = $(CLUSTER) logs --no-color --timestamps
 
 # the harness (test/cluster) brings the stand up; on failure the logs go to
-# test/cluster/compose.log; the stand is always removed at the end
+# test/cluster/compose.log; the stand is always removed at the end;
+# CLUSTER_SHARD=i/n runs only the tests of shard i of n (see scripts/shard.sh;
+# the tests are listed from the sources, as go test -list starts the stand)
+CLUSTER_SHARD ?=
 e2e-cluster:
 	docker build -f deploy/Dockerfile -t werbot:cluster .
-	COMPOSE_PROJECT_NAME=$(CLUSTER_PROJECT) go test -tags cluster -count=1 -timeout 50m -v ./test/cluster/... ; rc=$$?; \
+	run=$$(grep -h '^func Test[A-Za-z0-9_]*(t \*testing.T)' test/cluster/*.go | sed 's/^func \(Test[A-Za-z0-9_]*\).*/\1/' | sort | sh scripts/shard.sh $(CLUSTER_SHARD) | paste -sd'|' -); \
+	if [ -n "$(CLUSTER_SHARD)" ]; then [ -n "$$run" ] || { echo "no cluster tests in shard $(CLUSTER_SHARD)"; exit 1; }; run="^($$run)\$$"; else run=; fi; \
+	COMPOSE_PROJECT_NAME=$(CLUSTER_PROJECT) go test -tags cluster -count=1 -timeout 50m -v $${run:+-run "$$run"} ./test/cluster/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(CLUSTER_LOGS) > $(CLUSTER_LOG); \
 	$(CLUSTER) down -v --remove-orphans; exit $$rc
 
-REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml
+# N-1 = the newest tag without a suffix (no rc)
+COMPAT_FROM ?= $(shell git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -1)
+COMPAT = docker compose -p werbot-compat -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
+
+# the gateways of the previous minor release (COMPAT_FROM) against the server
+# built from this tree (test/compat) on the cluster stand under its own
+# project; compose pulls ghcr.io/werbot/werbot:$(COMPAT_FROM) (a missing image
+# fails the run); on failure the logs go to test/compat/compose.log; the stand
+# is always removed at the end
+compat:
+	docker build -f deploy/Dockerfile -t werbot:cluster .
+	COMPOSE_PROJECT_NAME=werbot-compat GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) COMPAT_FROM=$(COMPAT_FROM) go test -tags compat -count=1 -timeout 30m -v ./test/compat/... ; rc=$$?; \
+	[ $$rc -eq 0 ] || GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) $(COMPAT) logs --no-color --timestamps > test/compat/compose.log; \
+	$(COMPAT) down -v --remove-orphans; exit $$rc
+
+UPGRADE_FROM ?= $(shell git tag --list 'v0.*' --sort=-v:refname | grep -v -- - | head -1)
+# compose needs the stand's required variables even for logs and down; the values do not matter there
+UPGRADE = WERBOT_VERSION=$(UPGRADE_FROM) GATEWAY_VERSION=$(UPGRADE_FROM) POSTGRES_PASSWORD=- WERBOT_SECRET_KEY=- docker compose -p werbot-upgrade -f deploy/docker-compose.yaml -f test/upgrade/docker-compose.override.yaml
+
+# beta -> release candidate with data (test/upgrade, docs/upgrading.md): the
+# candidate image is built from this tree; on failure the logs go to
+# test/upgrade/compose.log; the stand is always removed at the end
+e2e-upgrade:
+	docker build -f deploy/Dockerfile -t ghcr.io/werbot/werbot:candidate .
+	UPGRADE_FROM=$(UPGRADE_FROM) go test -tags upgrade -count=1 -timeout 30m -v ./test/upgrade/... ; rc=$$?; \
+	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
+	$(UPGRADE) down -v --remove-orphans; exit $$rc
+
+REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
+REDTEAM_RUN ?=
 
 # red-team scenarios (test/redteam) on the cluster stand under their own
 # project; on failure the logs go to test/redteam/compose.log; the stand is
 # always removed at the end
 redteam-go:
 	docker build -f deploy/Dockerfile -t werbot:cluster .
-	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 45m -v ./test/redteam/... ; rc=$$?; \
+	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 75m -v $(if $(REDTEAM_RUN),-run '$(REDTEAM_RUN)') ./test/redteam/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(REDTEAM) logs --no-color --timestamps > test/redteam/compose.log; \
 	$(REDTEAM) down -v --remove-orphans; exit $$rc
+
+SSHD = docker compose -p werbot-sshd -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
+
+# OpenSSH 8, 9 and 10 targets (test/sshd) on the cluster stand under their own
+# project; on failure the stand logs go to test/cluster/compose.log; the stand
+# is always removed at the end (the sshd containers remove themselves)
+e2e-sshd:
+	docker build -f deploy/Dockerfile -t werbot:cluster .
+	COMPOSE_PROJECT_NAME=werbot-sshd go test -tags sshd -count=1 -timeout 25m -v -run TestSSHD ./test/sshd/... ; rc=$$?; \
+	[ $$rc -eq 0 ] || $(SSHD) logs --no-color --timestamps > $(CLUSTER_LOG); \
+	$(SSHD) down -v --remove-orphans; exit $$rc
 
 # red-team browser scenario (web/redteam): the Keycloak stand and the built server on
 # :18080 (needs make dev-db and a free port 18080); the Keycloak stand is always removed
@@ -83,7 +167,7 @@ redteam-sso: build
 
 redteam: redteam-go redteam-sso
 
-LOAD_TESTS ?= L1 L2 L3 L4 L5
+LOAD_TESTS ?= L1 L2 L3 L4 L5 L6
 
 # manual load tests (test/load), Linux only: RSS and listeners come from /proc.
 # Each load test runs on a fresh stand, removed after it; the next one does not
@@ -99,11 +183,27 @@ load:
 	done; exit $$rc
 
 # Short fuzz runs of the parser targets; a crasher is written under testdata/fuzz and committed.
+# FUZZ_SHARD=i/n runs only the targets of shard i of n (see scripts/shard.sh).
 FUZZTIME ?= 30s
-FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame
+FUZZ_SHARD ?=
+FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame ./internal/gateway/pgconnector:FuzzPGMessage ./internal/platform/sqlclass/pg:FuzzSQLClass ./internal/platform/sqlclass/mysql:FuzzSQLClass ./internal/gateway/mysqlconnector:FuzzMySQLPacket ./internal/connector/mongodb:FuzzOPMSG ./internal/gateway/redisconnector:FuzzRESP ./internal/identity/oauth:FuzzCIMD ./internal/mcpremote:FuzzMCPJSONRPC ./internal/gateway/mcpconnector:FuzzMCPJSONRPC ./internal/gateway/sftpproxy:FuzzPacket ./internal/session:FuzzQuerylogChunk ./internal/audit/export:FuzzCEFEscape ./sdk/secrets:FuzzParseRef
 fuzz:
-	@for t in $(FUZZ_TARGETS); do pkg=$${t%%:*}; fn=$${t##*:}; echo "== $$fn"; \
+	@for t in $$(printf '%s\n' $(FUZZ_TARGETS) | sh scripts/shard.sh $(FUZZ_SHARD)); do pkg=$${t%%:*}; fn=$${t##*:}; echo "== $$fn"; \
 	  go test -run '^$$' -fuzz "^$$fn$$" -fuzztime $(FUZZTIME) $$pkg || exit 1; done
+
+# Known vulnerabilities (govulncheck) and dependency licences (go-licenses).
+LICENSES = Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,MIT,MPL-2.0,Unlicense
+# github.com/segmentio/asm v1.2.1: MIT-0 (MIT No Attribution), not recognised by go-licenses
+deps:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+	go run github.com/google/go-licenses/v2@v2.0.1 check ./... --allowed_licenses=$(LICENSES) --ignore github.com/werbot/werbot --ignore github.com/segmentio/asm
+
+# Hot-path budgets (TestHotPath* of each package) against the test database
+# on localhost:27432 (make dev-db); run alone, other load skews them, so the
+# packages run one at a time (-p 1).
+HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/
+bench-hot:
+	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
 
 # docs site (site/): Starlight pages synced from docs/; SITE_REF is the git ref the links to repo files point at
 SITE_REF ?= main

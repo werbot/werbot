@@ -43,9 +43,13 @@ type OrgSettings struct {
 	// Whose session output is masked: "agents" (default), "all" or "none".
 	MaskOutput string `protobuf:"bytes,8,opt,name=mask_output,json=maskOutput,proto3" json:"mask_output,omitempty"`
 	// Who must use a second factor: "off" (default), "admins" (owners and admins) or "all".
-	RequireMfa    string `protobuf:"bytes,9,opt,name=require_mfa,json=requireMfa,proto3" json:"require_mfa,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RequireMfa string `protobuf:"bytes,9,opt,name=require_mfa,json=requireMfa,proto3" json:"require_mfa,omitempty"`
+	// Domains of remote MCP clients the organization allows; empty: any public client.
+	McpAllowedClientDomains []string `protobuf:"bytes,10,rep,name=mcp_allowed_client_domains,json=mcpAllowedClientDomains,proto3" json:"mcp_allowed_client_domains,omitempty"`
+	// How long session recordings are kept; unset or 0: forever, otherwise at least 24h.
+	RecordingRetention *durationpb.Duration `protobuf:"bytes,11,opt,name=recording_retention,json=recordingRetention,proto3" json:"recording_retention,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *OrgSettings) Reset() {
@@ -139,6 +143,20 @@ func (x *OrgSettings) GetRequireMfa() string {
 		return x.RequireMfa
 	}
 	return ""
+}
+
+func (x *OrgSettings) GetMcpAllowedClientDomains() []string {
+	if x != nil {
+		return x.McpAllowedClientDomains
+	}
+	return nil
+}
+
+func (x *OrgSettings) GetRecordingRetention() *durationpb.Duration {
+	if x != nil {
+		return x.RecordingRetention
+	}
+	return nil
 }
 
 type GetSettingsRequest struct {
@@ -322,7 +340,7 @@ var File_werbot_v1_settings_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x18werbot/v1/settings.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\"\xd6\x05\n" +
+	"\x18werbot/v1/settings.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\"\xfa\x06\n" +
 	"\vOrgSettings\x12U\n" +
 	"\x0fcli_session_ttl\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x12\xbaH\x0f\xaa\x01\f\"\x05\b\x80\x9a\x9e\x012\x03\b\x90\x1cR\rcliSessionTtl\x12V\n" +
 	"\x0fcli_session_max\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\x13\xbaH\x10\xaa\x01\r\"\x05\b\x80\xce\xda\x032\x04\b\x80\xa3\x05R\rcliSessionMax\x12U\n" +
@@ -336,7 +354,10 @@ const file_werbot_v1_settings_proto_rawDesc = "" +
 	"\vmask_output\x18\b \x01(\tB\x1b\xbaH\x18\xd8\x01\x01r\x13R\x06agentsR\x03allR\x04noneR\n" +
 	"maskOutput\x12;\n" +
 	"\vrequire_mfa\x18\t \x01(\tB\x1a\xbaH\x17\xd8\x01\x01r\x12R\x03offR\x06adminsR\x03allR\n" +
-	"requireMfa\"\x14\n" +
+	"requireMfa\x12L\n" +
+	"\x1amcp_allowed_client_domains\x18\n" +
+	" \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\x18\xfd\x01R\x17mcpAllowedClientDomains\x12T\n" +
+	"\x13recording_retention\x18\v \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\x12recordingRetention\"\x14\n" +
 	"\x12GetSettingsRequest\"I\n" +
 	"\x13GetSettingsResponse\x122\n" +
 	"\bsettings\x18\x01 \x01(\v2\x16.werbot.v1.OrgSettingsR\bsettings\"\x98\x01\n" +
@@ -381,19 +402,20 @@ var file_werbot_v1_settings_proto_depIdxs = []int32{
 	5,  // 3: werbot.v1.OrgSettings.grant_max_ttl:type_name -> google.protobuf.Duration
 	5,  // 4: werbot.v1.OrgSettings.request_pending_ttl:type_name -> google.protobuf.Duration
 	5,  // 5: werbot.v1.OrgSettings.command_approval_ttl:type_name -> google.protobuf.Duration
-	0,  // 6: werbot.v1.GetSettingsResponse.settings:type_name -> werbot.v1.OrgSettings
-	0,  // 7: werbot.v1.UpdateSettingsRequest.settings:type_name -> werbot.v1.OrgSettings
-	6,  // 8: werbot.v1.UpdateSettingsRequest.update_mask:type_name -> google.protobuf.FieldMask
-	0,  // 9: werbot.v1.UpdateSettingsResponse.settings:type_name -> werbot.v1.OrgSettings
-	1,  // 10: werbot.v1.SettingsService.GetSettings:input_type -> werbot.v1.GetSettingsRequest
-	3,  // 11: werbot.v1.SettingsService.UpdateSettings:input_type -> werbot.v1.UpdateSettingsRequest
-	2,  // 12: werbot.v1.SettingsService.GetSettings:output_type -> werbot.v1.GetSettingsResponse
-	4,  // 13: werbot.v1.SettingsService.UpdateSettings:output_type -> werbot.v1.UpdateSettingsResponse
-	12, // [12:14] is the sub-list for method output_type
-	10, // [10:12] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	5,  // 6: werbot.v1.OrgSettings.recording_retention:type_name -> google.protobuf.Duration
+	0,  // 7: werbot.v1.GetSettingsResponse.settings:type_name -> werbot.v1.OrgSettings
+	0,  // 8: werbot.v1.UpdateSettingsRequest.settings:type_name -> werbot.v1.OrgSettings
+	6,  // 9: werbot.v1.UpdateSettingsRequest.update_mask:type_name -> google.protobuf.FieldMask
+	0,  // 10: werbot.v1.UpdateSettingsResponse.settings:type_name -> werbot.v1.OrgSettings
+	1,  // 11: werbot.v1.SettingsService.GetSettings:input_type -> werbot.v1.GetSettingsRequest
+	3,  // 12: werbot.v1.SettingsService.UpdateSettings:input_type -> werbot.v1.UpdateSettingsRequest
+	2,  // 13: werbot.v1.SettingsService.GetSettings:output_type -> werbot.v1.GetSettingsResponse
+	4,  // 14: werbot.v1.SettingsService.UpdateSettings:output_type -> werbot.v1.UpdateSettingsResponse
+	13, // [13:15] is the sub-list for method output_type
+	11, // [11:13] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_settings_proto_init() }

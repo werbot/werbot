@@ -163,7 +163,7 @@ func closed(t *testing.T, c *websocket.Conn) (websocket.StatusCode, string) {
 }
 
 // within runs f and fails the test when it does not return within wait.
-func within[T any](t *testing.T, f func() T) T {
+func within[T any](t testing.TB, f func() T) T {
 	t.Helper()
 	ch := make(chan T, 1)
 	go func() { ch <- f() }()
@@ -177,13 +177,13 @@ func within[T any](t *testing.T, f func() T) T {
 }
 
 // take is the next value of ch, within wait.
-func take[T any](t *testing.T, ch <-chan T) T {
+func take[T any](t testing.TB, ch <-chan T) T {
 	t.Helper()
 	return within(t, func() T { return <-ch })
 }
 
 // peer is the gateway end of the next bridged stream.
-func peer(t *testing.T, g *fakeGateway) *memPipe {
+func peer(t testing.TB, g *fakeGateway) *memPipe {
 	t.Helper()
 	return take(t, g.peers)
 }

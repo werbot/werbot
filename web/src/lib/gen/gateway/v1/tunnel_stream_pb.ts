@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file gateway/v1/tunnel_stream.proto.
  */
 export const file_gateway_v1_tunnel_stream: GenFile = /*@__PURE__*/
-  fileDesc("Ch5nYXRld2F5L3YxL3R1bm5lbF9zdHJlYW0ucHJvdG8SCmdhdGV3YXkudjEiNwoNU3RyZWFtUmVxdWVzdBImCgVmcmFtZRgBIAEoCzIXLmdhdGV3YXkudjEuU3RyZWFtRnJhbWUiOAoOU3RyZWFtUmVzcG9uc2USJgoFZnJhbWUYASABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUZyYW1lIp4BCgtTdHJlYW1GcmFtZRImCgRvcGVuGAEgASgLMhYuZ2F0ZXdheS52MS5TdHJlYW1PcGVuSAASDgoEZGF0YRgCIAEoDEgAEiQKBnJlc2l6ZRgDIAEoCzISLmdhdGV3YXkudjEuUmVzaXplSAASKAoFY2xvc2UYBCABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUNsb3NlSABCBwoFZnJhbWUiKQoKU3RyZWFtT3BlbhIbCgl0aWNrZXRfaWQYASABKAlCCLpIBXIDsAEBIiQKBlJlc2l6ZRIMCgRjb2xzGAEgASgFEgwKBHJvd3MYAiABKAUiJgoLU3RyZWFtQ2xvc2USFwoGcmVhc29uGAEgASgJQge6SARyAhggIisKCk9wZW5TdHJlYW0SEQoJdGlja2V0X2lkGAEgASgJSgQIAhADUgRtb2RlIi8KCVRlcm1pbmF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSJuCglXZWJUaWNrZXQSDAoEbW9kZRgBIAEoCRIQCghyZXNvdXJjZRgCIAEoCRISCgpzZXNzaW9uX2lkGAMgASgJEgwKBGNvbHMYBCABKAUSDAoEcm93cxgFIAEoBRIRCgljbGllbnRfaXAYBiABKAlCnwEKDmNvbS5nYXRld2F5LnYxQhFUdW5uZWxTdHJlYW1Qcm90b1ABWjFnaXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL2dhdGV3YXkvdjE7Z2F0ZXdheXYxogIDR1hYqgIKR2F0ZXdheS5WMcoCCkdhdGV3YXlcVjHiAhZHYXRld2F5XFYxXEdQQk1ldGFkYXRh6gILR2F0ZXdheTo6VjFiBnByb3RvMw", [file_buf_validate_validate]);
+  fileDesc("Ch5nYXRld2F5L3YxL3R1bm5lbF9zdHJlYW0ucHJvdG8SCmdhdGV3YXkudjEiNwoNU3RyZWFtUmVxdWVzdBImCgVmcmFtZRgBIAEoCzIXLmdhdGV3YXkudjEuU3RyZWFtRnJhbWUiOAoOU3RyZWFtUmVzcG9uc2USJgoFZnJhbWUYASABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUZyYW1lIp4BCgtTdHJlYW1GcmFtZRImCgRvcGVuGAEgASgLMhYuZ2F0ZXdheS52MS5TdHJlYW1PcGVuSAASDgoEZGF0YRgCIAEoDEgAEiQKBnJlc2l6ZRgDIAEoCzISLmdhdGV3YXkudjEuUmVzaXplSAASKAoFY2xvc2UYBCABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUNsb3NlSABCBwoFZnJhbWUiKQoKU3RyZWFtT3BlbhIbCgl0aWNrZXRfaWQYASABKAlCCLpIBXIDsAEBIiQKBlJlc2l6ZRIMCgRjb2xzGAEgASgFEgwKBHJvd3MYAiABKAUiJgoLU3RyZWFtQ2xvc2USFwoGcmVhc29uGAEgASgJQge6SARyAhggIisKCk9wZW5TdHJlYW0SEQoJdGlja2V0X2lkGAEgASgJSgQIAhADUgRtb2RlIi8KCVRlcm1pbmF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSLJAQoJV2ViVGlja2V0EgwKBG1vZGUYASABKAkSEAoIcmVzb3VyY2UYAiABKAkSEgoKc2Vzc2lvbl9pZBgDIAEoCRIMCgRjb2xzGAQgASgFEgwKBHJvd3MYBSABKAUSEQoJY2xpZW50X2lwGAYgASgJEgwKBGtpbmQYByABKAkSFAoMYWdlbnRfcnVuX2lkGAggASgJEg8KB2NvbW1hbmQYCSABKAkSDgoGdGFyZ2V0GAogASgJEhQKDHRvb2xfY2FsbF9pZBgLIAEoCSJNCglFeGVjRnJhbWUSEAoGc3Rkb3V0GAEgASgMSAASEAoGc3RkZXJyGAIgASgMSAASEwoJZXhpdF9jb2RlGAMgASgFSABCBwoFZnJhbWVCnwEKDmNvbS5nYXRld2F5LnYxQhFUdW5uZWxTdHJlYW1Qcm90b1ABWjFnaXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL2dhdGV3YXkvdjE7Z2F0ZXdheXYxogIDR1hYqgIKR2F0ZXdheS5WMcoCCkdhdGV3YXlcVjHiAhZHYXRld2F5XFYxXEdQQk1ldGFkYXRh6gILR2F0ZXdheTo6VjFiBnByb3RvMw", [file_buf_validate_validate]);
 
 /**
  * StreamRequest is a frame from the gateway on TunnelService.Stream; the
@@ -204,7 +204,8 @@ export const TerminateSchema: GenMessage<Terminate> = /*@__PURE__*/
 
 /**
  * WebTicket is the stream ticket AuthenticateUser resolved: mode "web" opens
- * a terminal on resource, "observe" watches session_id; client_ip is the browser's.
+ * a terminal on resource, "observe" watches session_id, "exec" runs command
+ * and "stream" opens target for an agent run; client_ip is the browser's.
  *
  * @generated from message gateway.v1.WebTicket
  */
@@ -238,6 +239,33 @@ export type WebTicket = Message<"gateway.v1.WebTicket"> & {
    * @generated from field: string client_ip = 6;
    */
   clientIp: string;
+
+  /**
+   * Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe.
+   *
+   * @generated from field: string kind = 7;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string agent_run_id = 8;
+   */
+  agentRunId: string;
+
+  /**
+   * @generated from field: string command = 9;
+   */
+  command: string;
+
+  /**
+   * @generated from field: string target = 10;
+   */
+  target: string;
+
+  /**
+   * @generated from field: string tool_call_id = 11;
+   */
+  toolCallId: string;
 };
 
 /**
@@ -246,4 +274,41 @@ export type WebTicket = Message<"gateway.v1.WebTicket"> & {
  */
 export const WebTicketSchema: GenMessage<WebTicket> = /*@__PURE__*/
   messageDesc(file_gateway_v1_tunnel_stream, 8);
+
+/**
+ * ExecFrame is one frame of an exec stream: output chunks, then the exit code.
+ *
+ * @generated from message gateway.v1.ExecFrame
+ */
+export type ExecFrame = Message<"gateway.v1.ExecFrame"> & {
+  /**
+   * @generated from oneof gateway.v1.ExecFrame.frame
+   */
+  frame: {
+    /**
+     * @generated from field: bytes stdout = 1;
+     */
+    value: Uint8Array;
+    case: "stdout";
+  } | {
+    /**
+     * @generated from field: bytes stderr = 2;
+     */
+    value: Uint8Array;
+    case: "stderr";
+  } | {
+    /**
+     * @generated from field: int32 exit_code = 3;
+     */
+    value: number;
+    case: "exitCode";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message gateway.v1.ExecFrame.
+ * Use `create(ExecFrameSchema)` to create a new message.
+ */
+export const ExecFrameSchema: GenMessage<ExecFrame> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel_stream, 9);
 

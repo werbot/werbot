@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	sdksecrets "github.com/werbot/werbot/sdk/secrets"
 )
 
 const usageText = "Use ssh <login>+<resource>@<host> to run commands or forward ports"
@@ -50,12 +52,34 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 		return fmt.Sprintf("Resource %s does not support %s sessions", resource, kind)
 	case errors.Is(err, ErrShellDenied):
 		return "Interactive shell is not allowed on " + resource
+	case errors.Is(err, ErrUpstreamNotConnected):
+		return ErrUpstreamNotConnected.Error()
 	}
-	return cmp.Or(agentRunText(err), mfaText(err), CommandErrorText(err))
+	return cmp.Or(secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
 }
+
+// secretText is the user text of a credential reference that did not
+// resolve; "" for any other error.
+func secretText(err error) string {
+	for _, e := range []error{sdksecrets.ErrUnavailable, sdksecrets.ErrNotFound} {
+		if errors.Is(err, e) {
+			return e.Error()
+		}
+	}
+	return ""
+}
+
+// ClientError is a connector error whose fixed text the user reads as it
+// is; it never carries detail of the target.
+type ClientError string
+
+func (e ClientError) Error() string { return string(e) }
 
 // runText is the user text for a connector error.
 func runText(err error, resource string) string {
+	if ce := ClientError(""); errors.As(err, &ce) {
+		return string(ce)
+	}
 	if errors.Is(err, ErrLoginFailed) {
 		return "Login to " + resource + " failed"
 	}

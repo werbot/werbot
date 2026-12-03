@@ -1,0 +1,154 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// HostService enrolls SSH hosts and renews their host certificates.
+// Enroll, BeginRenew and Renew are public: the join token or a signature of
+// the host key authorizes the call. The other methods are for owners and admins.
+service HostService {
+  rpc Enroll(HostServiceEnrollRequest) returns (HostServiceEnrollResponse);
+  rpc BeginRenew(HostServiceBeginRenewRequest) returns (HostServiceBeginRenewResponse);
+  rpc Renew(HostServiceRenewRequest) returns (HostServiceRenewResponse);
+  rpc ListHosts(HostServiceListHostsRequest) returns (HostServiceListHostsResponse);
+  rpc RevokeHost(HostServiceRevokeHostRequest) returns (HostServiceRevokeHostResponse);
+  rpc CreateJoinToken(HostServiceCreateJoinTokenRequest) returns (HostServiceCreateJoinTokenResponse);
+  rpc ListJoinTokens(HostServiceListJoinTokensRequest) returns (HostServiceListJoinTokensResponse);
+  rpc RevokeJoinToken(HostServiceRevokeJoinTokenRequest) returns (HostServiceRevokeJoinTokenResponse);
+}
+
+// Host is an enrolled SSH host.
+message Host {
+  string id = 1;
+  string hostname = 2;
+  repeated string principals = 3;
+  // SHA256:… of the host key
+  string host_key_fingerprint = 4;
+  // kept across renewals: revoking it revokes every certificate of the host
+  uint64 cert_serial = 5;
+  google.protobuf.Timestamp cert_expires_at = 6;
+  int32 ca_generation = 7;
+  google.protobuf.Timestamp last_renewed_at = 8;
+  // empty without a registered resource
+  string resource_id = 9;
+  google.protobuf.Timestamp revoked_at = 10;
+  google.protobuf.Timestamp enrolled_at = 11;
+  // a CA of the organization is rotating and the host was not renewed since it started
+  bool renew_pending = 12;
+}
+
+// HostJoinToken is a join token for hosts; the token itself is shown once.
+message HostJoinToken {
+  string id = 1;
+  string name = 2;
+  // labels of the registered resources; they override the host's --label
+  map<string, string> labels = 3;
+  int32 uses = 4;
+  // 0: no limit
+  int32 max_uses = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  google.protobuf.Timestamp revoked_at = 7;
+  string created_by = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+// HostRegister registers an ssh resource for the host: host principals[0], port 22.
+message HostRegister {
+  // the server checks the name and the login like those of any resource
+  string name = 1 [(buf.validate.field).string.max_len = 63];
+  map<string, string> labels = 2 [(buf.validate.field).map.max_pairs = 64];
+  string login = 3 [(buf.validate.field).string.max_len = 64];
+  // "": the only pool of the organization
+  string pool_id = 4 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
+}
+
+message HostServiceEnrollRequest {
+  string token = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
+  string hostname = 2 [(buf.validate.field).string = {min_len: 1, max_len: 253}];
+  repeated string principals = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 32
+    items: {string: {min_len: 1, max_len: 253}}
+  }];
+  // authorized_keys lines; exactly one ssh-ed25519 key
+  repeated string host_keys = 4 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 1
+    items: {string: {min_len: 1, max_len: 1024}}
+  }];
+  HostRegister register = 5;
+  // ssh wire signature of the enroll payload by the host key: proof that
+  // the caller holds the private key of host_keys[0]
+  bytes signature = 6 [(buf.validate.field).bytes = {min_len: 1, max_len: 1024}];
+}
+message HostServiceEnrollResponse {
+  string host_id = 1;
+  // authorized_keys lines of the host certificates
+  repeated string host_certificates = 2;
+  repeated string target_ca_keys = 3;
+  repeated string host_ca_keys = 4;
+  // empty without a registered resource
+  string resource_id = 5;
+}
+
+message HostServiceBeginRenewRequest {
+  string host_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message HostServiceBeginRenewResponse {
+  // 32 bytes, single use, valid for 60 seconds
+  bytes nonce = 1;
+}
+
+message HostServiceRenewRequest {
+  string host_id = 1 [(buf.validate.field).string.uuid = true];
+  bytes nonce = 2 [(buf.validate.field).bytes.len = 32];
+  // ssh wire signature of the renew payload by the host key
+  bytes signature = 3 [(buf.validate.field).bytes = {min_len: 1, max_len: 1024}];
+  // authorized_keys line of the host key
+  string host_key = 4 [(buf.validate.field).string = {min_len: 1, max_len: 1024}];
+}
+message HostServiceRenewResponse {
+  repeated string host_certificates = 1;
+  repeated string target_ca_keys = 2;
+  repeated string host_ca_keys = 3;
+}
+
+message HostServiceListHostsRequest {}
+message HostServiceListHostsResponse {
+  repeated Host hosts = 1;
+}
+
+message HostServiceRevokeHostRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message HostServiceRevokeHostResponse {}
+
+message HostServiceCreateJoinTokenRequest {
+  string name = 1 [(buf.validate.field).string = {min_len: 1, max_len: 63}];
+  map<string, string> labels = 2 [(buf.validate.field).map.max_pairs = 64];
+  // Unset: 24 hours.
+  google.protobuf.Duration expires_in = 3 [(buf.validate.field).duration = {
+    gte: {seconds: 3600}
+    lte: {seconds: 31536000}
+  }];
+  // 0: no limit
+  int32 max_uses = 4 [(buf.validate.field).int32 = {gte: 0, lte: 100000}];
+}
+message HostServiceCreateJoinTokenResponse {
+  string id = 1;
+  // Shown once.
+  string token = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message HostServiceListJoinTokensRequest {}
+message HostServiceListJoinTokensResponse {
+  repeated HostJoinToken tokens = 1;
+}
+
+message HostServiceRevokeJoinTokenRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message HostServiceRevokeJoinTokenResponse {}

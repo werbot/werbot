@@ -23,7 +23,8 @@ type User struct {
 	Login   string
 	TeamIDs []uuid.UUID
 	Country string
-	Agent   *Agent // the agent run the user sponsors on this request; nil: the user
+	Agent   *Agent     // the agent run the user sponsors on this request; nil: the user
+	Ticket  *WebTicket // the stream ticket a web identity was found by; nil: none
 	// MFAAgeSeconds and MFAMethod are the user's last second factor for the
 	// identity it was found by (AccessRequest fields of the same name).
 	MFAAgeSeconds int64
@@ -37,6 +38,8 @@ type Resource struct {
 	Config                   []byte        // protojson of the connector config
 	IdleTimeout, MaxDuration time.Duration // 0: the gateway's Config values
 	HostKeySHA256            string        // fingerprint of the pinned target host key; empty: none
+	AgentReadonly            string        // check status of the agent_readonly credential; "": an older server
+	ConfigVersion            int64         // updated_at in microseconds of the configuration (GetProbeCredential)
 }
 
 // Endpoint is where a stream or datagram of the resource may connect, from its
@@ -78,6 +81,15 @@ type AccessRequest struct {
 	MFAMethod     string
 	// RemoteForward marks a remote forward (ssh -R): Port is its bind port.
 	RemoteForward bool
+	// DBName, Tables and WriteTables describe a query request (sqlclass);
+	// any other request leaves them empty.
+	DBName              string
+	Tables, WriteTables []string
+	// Tool and Args describe a tool call (mcp.call); others leave them empty.
+	Tool string
+	Args cedar.Record
+	// SFTPOp is the operation of an sftp action (context.sftp_op); "" otherwise.
+	SFTPOp string
 }
 
 // Policy is a compiled snapshot: the local policy decision point.
@@ -86,16 +98,20 @@ type Policy struct {
 	policies    *cedar.PolicySet
 	entities    cedar.EntityMap
 	blocklist   []netip.Prefix
-	resources   []Resource                // by Name
-	members     map[uuid.UUID][]uuid.UUID // org members and their teams; empty: the server sends none
-	userCAs     [][]byte                  // wire form of the organization's user CA keys; empty: no certificate
-	expirations []int64                   // unix seconds of grant and lock expiries, ascending
-	lockMode    string                    // "": best_effort
-	notes       map[cedar.PolicyID]note   // @message and @obligation of the policies that have one
-	classifier  *shellclass.Classifier    // built-in classes and the snapshot's class rules
-	pathRules   []shellclass.PathRule     // the snapshot's path rules, by ID
-	paths       shellclass.PathSet        // pathRules compiled
-	maskOutput  string                    // "": an older server, agents
+	resources   []Resource                          // by Name
+	members     map[uuid.UUID][]uuid.UUID           // org members and their teams; empty: the server sends none
+	userCAs     [][]byte                            // wire form of the organization's user CA keys; empty: no certificate
+	hostCAs     [][]byte                            // wire form of the organization's host CA keys; empty: no host certificate
+	hostRevoked map[uint64]struct{}                 // certificate serials of revoked hosts
+	expirations []int64                             // unix seconds of grant and lock expiries, ascending
+	lockMode    string                              // "": best_effort
+	notes       map[cedar.PolicyID]note             // @message and @obligation of the policies that have one
+	classifier  *shellclass.Classifier              // built-in classes and the snapshot's class rules
+	pathRules   []shellclass.PathRule               // the snapshot's path rules, by ID
+	paths       shellclass.PathSet                  // pathRules compiled
+	maskOutput  string                              // "": an older server, agents
+	mcpPins     map[uuid.UUID]map[string]MCPToolPin // tool pins by resource and tool
+	custom      []actionScope                       // of the custom policies
 }
 
 // CompilePolicy parses a snapshot; any malformed part is an error.
@@ -104,7 +120,7 @@ func CompilePolicy(s *gatewayv1.Snapshot) (*Policy, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Policy{version: s.GetVersion(), policies: ps, notes: notes, entities: cedar.EntityMap{},
+	p := &Policy{version: s.GetVersion(), policies: ps, notes: notes, entities: cedar.EntityMap{}, custom: customScopes(ps),
 		expirations: slices.Sorted(slices.Values(s.GetExpirations())), lockMode: s.GetLockMode(), maskOutput: s.GetMaskOutput()}
 	// empty entities_json is the server's deny-all snapshot
 	if b := s.GetEntitiesJson(); len(b) > 0 {
@@ -119,23 +135,17 @@ func CompilePolicy(s *gatewayv1.Snapshot) (*Policy, error) {
 		return nil, err
 	}
 	p.paths = shellclass.CompilePaths(p.pathRules)
-	for _, r := range s.GetResources() {
-		id, err := uuid.Parse(r.GetId())
-		if err != nil {
-			return nil, fmt.Errorf("snapshot resource %q: invalid id", r.GetName())
-		}
-		p.resources = append(p.resources, Resource{ID: id, Name: r.GetName(), Type: r.GetType(), Config: r.GetConfigJson(),
-			IdleTimeout: max(r.GetIdleTimeout().AsDuration(), 0), MaxDuration: max(r.GetMaxDuration().AsDuration(), 0),
-			HostKeySHA256: r.GetHostKeySha256()})
+	if p.resources, err = compileResources(s.GetResources()); err != nil {
+		return nil, err
+	}
+	if p.mcpPins, err = compileMCPToolPins(s.GetMcpToolPins()); err != nil {
+		return nil, err
 	}
 	if p.members, p.userCAs, err = compileSubjects(s); err != nil {
 		return nil, err
 	}
-	slices.SortFunc(p.resources, func(a, b Resource) int { return cmp.Compare(a.Name, b.Name) })
-	for i := 1; i < len(p.resources); i++ {
-		if p.resources[i].Name == p.resources[i-1].Name {
-			return nil, fmt.Errorf("snapshot resource %q: duplicate name", p.resources[i].Name)
-		}
+	if p.hostCAs, p.hostRevoked, err = compileHostTrust(s); err != nil {
+		return nil, err
 	}
 	return p, nil
 }

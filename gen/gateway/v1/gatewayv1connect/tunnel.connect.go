@@ -76,6 +76,27 @@ const (
 	// TunnelServiceGetMFAChallengeProcedure is the fully-qualified name of the TunnelService's
 	// GetMFAChallenge RPC.
 	TunnelServiceGetMFAChallengeProcedure = "/gateway.v1.TunnelService/GetMFAChallenge"
+	// TunnelServiceGetWriteCredentialProcedure is the fully-qualified name of the TunnelService's
+	// GetWriteCredential RPC.
+	TunnelServiceGetWriteCredentialProcedure = "/gateway.v1.TunnelService/GetWriteCredential"
+	// TunnelServiceGetProbeCredentialProcedure is the fully-qualified name of the TunnelService's
+	// GetProbeCredential RPC.
+	TunnelServiceGetProbeCredentialProcedure = "/gateway.v1.TunnelService/GetProbeCredential"
+	// TunnelServiceReportMCPToolsProcedure is the fully-qualified name of the TunnelService's
+	// ReportMCPTools RPC.
+	TunnelServiceReportMCPToolsProcedure = "/gateway.v1.TunnelService/ReportMCPTools"
+	// TunnelServiceRefreshCredentialProcedure is the fully-qualified name of the TunnelService's
+	// RefreshCredential RPC.
+	TunnelServiceRefreshCredentialProcedure = "/gateway.v1.TunnelService/RefreshCredential"
+	// TunnelServiceSignTargetCertProcedure is the fully-qualified name of the TunnelService's
+	// SignTargetCert RPC.
+	TunnelServiceSignTargetCertProcedure = "/gateway.v1.TunnelService/SignTargetCert"
+	// TunnelServiceGetSecretStoreAuthProcedure is the fully-qualified name of the TunnelService's
+	// GetSecretStoreAuth RPC.
+	TunnelServiceGetSecretStoreAuthProcedure = "/gateway.v1.TunnelService/GetSecretStoreAuth"
+	// TunnelServiceIssueWorkloadJWTProcedure is the fully-qualified name of the TunnelService's
+	// IssueWorkloadJWT RPC.
+	TunnelServiceIssueWorkloadJWTProcedure = "/gateway.v1.TunnelService/IssueWorkloadJWT"
 )
 
 // TunnelServiceClient is a client for the gateway.v1.TunnelService service.
@@ -98,6 +119,23 @@ type TunnelServiceClient interface {
 	CreateMFAChallenge(context.Context, *connect.Request[v1.CreateMFAChallengeRequest]) (*connect.Response[v1.CreateMFAChallengeResponse], error)
 	VerifyMFATOTP(context.Context, *connect.Request[v1.VerifyMFATOTPRequest]) (*connect.Response[v1.VerifyMFATOTPResponse], error)
 	GetMFAChallenge(context.Context, *connect.Request[v1.GetMFAChallengeRequest]) (*connect.Response[v1.GetMFAChallengeResponse], error)
+	// GetWriteCredential returns the primary credential for one approved write
+	// of an open agent session of the caller.
+	GetWriteCredential(context.Context, *connect.Request[v1.GetWriteCredentialRequest]) (*connect.Response[v1.GetWriteCredentialResponse], error)
+	// GetProbeCredential returns the agent_readonly credential of a resource of
+	// the caller's pool for its read-only check, with the check version.
+	GetProbeCredential(context.Context, *connect.Request[v1.GetProbeCredentialRequest]) (*connect.Response[v1.GetProbeCredentialResponse], error)
+	// ReportMCPTools pins the tools of an mcp resource of the caller's pool and
+	// returns their pins.
+	ReportMCPTools(context.Context, *connect.Request[v1.ReportMCPToolsRequest]) (*connect.Response[v1.ReportMCPToolsResponse], error)
+	// RefreshCredential returns a new upstream credential of an open mcp
+	// session of the caller (oauth and assertion modes).
+	RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error)
+	// SignTargetCert signs a short-lived user certificate for the session key
+	// of an open ssh_ca session of the caller.
+	SignTargetCert(context.Context, *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error)
+	GetSecretStoreAuth(context.Context, *connect.Request[v1.GetSecretStoreAuthRequest]) (*connect.Response[v1.GetSecretStoreAuthResponse], error)
+	IssueWorkloadJWT(context.Context, *connect.Request[v1.IssueWorkloadJWTRequest]) (*connect.Response[v1.IssueWorkloadJWTResponse], error)
 }
 
 // NewTunnelServiceClient constructs a client for the gateway.v1.TunnelService service. By default,
@@ -201,6 +239,48 @@ func NewTunnelServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(tunnelServiceMethods.ByName("GetMFAChallenge")),
 			connect.WithClientOptions(opts...),
 		),
+		getWriteCredential: connect.NewClient[v1.GetWriteCredentialRequest, v1.GetWriteCredentialResponse](
+			httpClient,
+			baseURL+TunnelServiceGetWriteCredentialProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("GetWriteCredential")),
+			connect.WithClientOptions(opts...),
+		),
+		getProbeCredential: connect.NewClient[v1.GetProbeCredentialRequest, v1.GetProbeCredentialResponse](
+			httpClient,
+			baseURL+TunnelServiceGetProbeCredentialProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("GetProbeCredential")),
+			connect.WithClientOptions(opts...),
+		),
+		reportMCPTools: connect.NewClient[v1.ReportMCPToolsRequest, v1.ReportMCPToolsResponse](
+			httpClient,
+			baseURL+TunnelServiceReportMCPToolsProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("ReportMCPTools")),
+			connect.WithClientOptions(opts...),
+		),
+		refreshCredential: connect.NewClient[v1.RefreshCredentialRequest, v1.RefreshCredentialResponse](
+			httpClient,
+			baseURL+TunnelServiceRefreshCredentialProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("RefreshCredential")),
+			connect.WithClientOptions(opts...),
+		),
+		signTargetCert: connect.NewClient[v1.SignTargetCertRequest, v1.SignTargetCertResponse](
+			httpClient,
+			baseURL+TunnelServiceSignTargetCertProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("SignTargetCert")),
+			connect.WithClientOptions(opts...),
+		),
+		getSecretStoreAuth: connect.NewClient[v1.GetSecretStoreAuthRequest, v1.GetSecretStoreAuthResponse](
+			httpClient,
+			baseURL+TunnelServiceGetSecretStoreAuthProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("GetSecretStoreAuth")),
+			connect.WithClientOptions(opts...),
+		),
+		issueWorkloadJWT: connect.NewClient[v1.IssueWorkloadJWTRequest, v1.IssueWorkloadJWTResponse](
+			httpClient,
+			baseURL+TunnelServiceIssueWorkloadJWTProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("IssueWorkloadJWT")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -221,6 +301,13 @@ type tunnelServiceClient struct {
 	createMFAChallenge   *connect.Client[v1.CreateMFAChallengeRequest, v1.CreateMFAChallengeResponse]
 	verifyMFATOTP        *connect.Client[v1.VerifyMFATOTPRequest, v1.VerifyMFATOTPResponse]
 	getMFAChallenge      *connect.Client[v1.GetMFAChallengeRequest, v1.GetMFAChallengeResponse]
+	getWriteCredential   *connect.Client[v1.GetWriteCredentialRequest, v1.GetWriteCredentialResponse]
+	getProbeCredential   *connect.Client[v1.GetProbeCredentialRequest, v1.GetProbeCredentialResponse]
+	reportMCPTools       *connect.Client[v1.ReportMCPToolsRequest, v1.ReportMCPToolsResponse]
+	refreshCredential    *connect.Client[v1.RefreshCredentialRequest, v1.RefreshCredentialResponse]
+	signTargetCert       *connect.Client[v1.SignTargetCertRequest, v1.SignTargetCertResponse]
+	getSecretStoreAuth   *connect.Client[v1.GetSecretStoreAuthRequest, v1.GetSecretStoreAuthResponse]
+	issueWorkloadJWT     *connect.Client[v1.IssueWorkloadJWTRequest, v1.IssueWorkloadJWTResponse]
 }
 
 // Connect calls gateway.v1.TunnelService.Connect.
@@ -298,6 +385,41 @@ func (c *tunnelServiceClient) GetMFAChallenge(ctx context.Context, req *connect.
 	return c.getMFAChallenge.CallUnary(ctx, req)
 }
 
+// GetWriteCredential calls gateway.v1.TunnelService.GetWriteCredential.
+func (c *tunnelServiceClient) GetWriteCredential(ctx context.Context, req *connect.Request[v1.GetWriteCredentialRequest]) (*connect.Response[v1.GetWriteCredentialResponse], error) {
+	return c.getWriteCredential.CallUnary(ctx, req)
+}
+
+// GetProbeCredential calls gateway.v1.TunnelService.GetProbeCredential.
+func (c *tunnelServiceClient) GetProbeCredential(ctx context.Context, req *connect.Request[v1.GetProbeCredentialRequest]) (*connect.Response[v1.GetProbeCredentialResponse], error) {
+	return c.getProbeCredential.CallUnary(ctx, req)
+}
+
+// ReportMCPTools calls gateway.v1.TunnelService.ReportMCPTools.
+func (c *tunnelServiceClient) ReportMCPTools(ctx context.Context, req *connect.Request[v1.ReportMCPToolsRequest]) (*connect.Response[v1.ReportMCPToolsResponse], error) {
+	return c.reportMCPTools.CallUnary(ctx, req)
+}
+
+// RefreshCredential calls gateway.v1.TunnelService.RefreshCredential.
+func (c *tunnelServiceClient) RefreshCredential(ctx context.Context, req *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error) {
+	return c.refreshCredential.CallUnary(ctx, req)
+}
+
+// SignTargetCert calls gateway.v1.TunnelService.SignTargetCert.
+func (c *tunnelServiceClient) SignTargetCert(ctx context.Context, req *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error) {
+	return c.signTargetCert.CallUnary(ctx, req)
+}
+
+// GetSecretStoreAuth calls gateway.v1.TunnelService.GetSecretStoreAuth.
+func (c *tunnelServiceClient) GetSecretStoreAuth(ctx context.Context, req *connect.Request[v1.GetSecretStoreAuthRequest]) (*connect.Response[v1.GetSecretStoreAuthResponse], error) {
+	return c.getSecretStoreAuth.CallUnary(ctx, req)
+}
+
+// IssueWorkloadJWT calls gateway.v1.TunnelService.IssueWorkloadJWT.
+func (c *tunnelServiceClient) IssueWorkloadJWT(ctx context.Context, req *connect.Request[v1.IssueWorkloadJWTRequest]) (*connect.Response[v1.IssueWorkloadJWTResponse], error) {
+	return c.issueWorkloadJWT.CallUnary(ctx, req)
+}
+
 // TunnelServiceHandler is an implementation of the gateway.v1.TunnelService service.
 type TunnelServiceHandler interface {
 	// Connect carries heartbeats up and policy snapshots down.
@@ -318,6 +440,23 @@ type TunnelServiceHandler interface {
 	CreateMFAChallenge(context.Context, *connect.Request[v1.CreateMFAChallengeRequest]) (*connect.Response[v1.CreateMFAChallengeResponse], error)
 	VerifyMFATOTP(context.Context, *connect.Request[v1.VerifyMFATOTPRequest]) (*connect.Response[v1.VerifyMFATOTPResponse], error)
 	GetMFAChallenge(context.Context, *connect.Request[v1.GetMFAChallengeRequest]) (*connect.Response[v1.GetMFAChallengeResponse], error)
+	// GetWriteCredential returns the primary credential for one approved write
+	// of an open agent session of the caller.
+	GetWriteCredential(context.Context, *connect.Request[v1.GetWriteCredentialRequest]) (*connect.Response[v1.GetWriteCredentialResponse], error)
+	// GetProbeCredential returns the agent_readonly credential of a resource of
+	// the caller's pool for its read-only check, with the check version.
+	GetProbeCredential(context.Context, *connect.Request[v1.GetProbeCredentialRequest]) (*connect.Response[v1.GetProbeCredentialResponse], error)
+	// ReportMCPTools pins the tools of an mcp resource of the caller's pool and
+	// returns their pins.
+	ReportMCPTools(context.Context, *connect.Request[v1.ReportMCPToolsRequest]) (*connect.Response[v1.ReportMCPToolsResponse], error)
+	// RefreshCredential returns a new upstream credential of an open mcp
+	// session of the caller (oauth and assertion modes).
+	RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error)
+	// SignTargetCert signs a short-lived user certificate for the session key
+	// of an open ssh_ca session of the caller.
+	SignTargetCert(context.Context, *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error)
+	GetSecretStoreAuth(context.Context, *connect.Request[v1.GetSecretStoreAuthRequest]) (*connect.Response[v1.GetSecretStoreAuthResponse], error)
+	IssueWorkloadJWT(context.Context, *connect.Request[v1.IssueWorkloadJWTRequest]) (*connect.Response[v1.IssueWorkloadJWTResponse], error)
 }
 
 // NewTunnelServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -417,6 +556,48 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(tunnelServiceMethods.ByName("GetMFAChallenge")),
 		connect.WithHandlerOptions(opts...),
 	)
+	tunnelServiceGetWriteCredentialHandler := connect.NewUnaryHandler(
+		TunnelServiceGetWriteCredentialProcedure,
+		svc.GetWriteCredential,
+		connect.WithSchema(tunnelServiceMethods.ByName("GetWriteCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceGetProbeCredentialHandler := connect.NewUnaryHandler(
+		TunnelServiceGetProbeCredentialProcedure,
+		svc.GetProbeCredential,
+		connect.WithSchema(tunnelServiceMethods.ByName("GetProbeCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceReportMCPToolsHandler := connect.NewUnaryHandler(
+		TunnelServiceReportMCPToolsProcedure,
+		svc.ReportMCPTools,
+		connect.WithSchema(tunnelServiceMethods.ByName("ReportMCPTools")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceRefreshCredentialHandler := connect.NewUnaryHandler(
+		TunnelServiceRefreshCredentialProcedure,
+		svc.RefreshCredential,
+		connect.WithSchema(tunnelServiceMethods.ByName("RefreshCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceSignTargetCertHandler := connect.NewUnaryHandler(
+		TunnelServiceSignTargetCertProcedure,
+		svc.SignTargetCert,
+		connect.WithSchema(tunnelServiceMethods.ByName("SignTargetCert")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceGetSecretStoreAuthHandler := connect.NewUnaryHandler(
+		TunnelServiceGetSecretStoreAuthProcedure,
+		svc.GetSecretStoreAuth,
+		connect.WithSchema(tunnelServiceMethods.ByName("GetSecretStoreAuth")),
+		connect.WithHandlerOptions(opts...),
+	)
+	tunnelServiceIssueWorkloadJWTHandler := connect.NewUnaryHandler(
+		TunnelServiceIssueWorkloadJWTProcedure,
+		svc.IssueWorkloadJWT,
+		connect.WithSchema(tunnelServiceMethods.ByName("IssueWorkloadJWT")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gateway.v1.TunnelService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TunnelServiceConnectProcedure:
@@ -449,6 +630,20 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 			tunnelServiceVerifyMFATOTPHandler.ServeHTTP(w, r)
 		case TunnelServiceGetMFAChallengeProcedure:
 			tunnelServiceGetMFAChallengeHandler.ServeHTTP(w, r)
+		case TunnelServiceGetWriteCredentialProcedure:
+			tunnelServiceGetWriteCredentialHandler.ServeHTTP(w, r)
+		case TunnelServiceGetProbeCredentialProcedure:
+			tunnelServiceGetProbeCredentialHandler.ServeHTTP(w, r)
+		case TunnelServiceReportMCPToolsProcedure:
+			tunnelServiceReportMCPToolsHandler.ServeHTTP(w, r)
+		case TunnelServiceRefreshCredentialProcedure:
+			tunnelServiceRefreshCredentialHandler.ServeHTTP(w, r)
+		case TunnelServiceSignTargetCertProcedure:
+			tunnelServiceSignTargetCertHandler.ServeHTTP(w, r)
+		case TunnelServiceGetSecretStoreAuthProcedure:
+			tunnelServiceGetSecretStoreAuthHandler.ServeHTTP(w, r)
+		case TunnelServiceIssueWorkloadJWTProcedure:
+			tunnelServiceIssueWorkloadJWTHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -516,4 +711,32 @@ func (UnimplementedTunnelServiceHandler) VerifyMFATOTP(context.Context, *connect
 
 func (UnimplementedTunnelServiceHandler) GetMFAChallenge(context.Context, *connect.Request[v1.GetMFAChallengeRequest]) (*connect.Response[v1.GetMFAChallengeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.GetMFAChallenge is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) GetWriteCredential(context.Context, *connect.Request[v1.GetWriteCredentialRequest]) (*connect.Response[v1.GetWriteCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.GetWriteCredential is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) GetProbeCredential(context.Context, *connect.Request[v1.GetProbeCredentialRequest]) (*connect.Response[v1.GetProbeCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.GetProbeCredential is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) ReportMCPTools(context.Context, *connect.Request[v1.ReportMCPToolsRequest]) (*connect.Response[v1.ReportMCPToolsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.ReportMCPTools is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) RefreshCredential(context.Context, *connect.Request[v1.RefreshCredentialRequest]) (*connect.Response[v1.RefreshCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.RefreshCredential is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) SignTargetCert(context.Context, *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.SignTargetCert is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) GetSecretStoreAuth(context.Context, *connect.Request[v1.GetSecretStoreAuthRequest]) (*connect.Response[v1.GetSecretStoreAuthResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.GetSecretStoreAuth is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) IssueWorkloadJWT(context.Context, *connect.Request[v1.IssueWorkloadJWTRequest]) (*connect.Response[v1.IssueWorkloadJWTResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.IssueWorkloadJWT is not implemented"))
 }

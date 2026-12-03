@@ -45,6 +45,7 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 | `werbot agent run -- <cmd>` | Runs a program with `ssh` set up for an agent run ([AI agents](#ai-agents)). |
 | `werbot agents` | Table `NAME STATUS MAX ACTIONS MAX DURATION MAX CONCURRENT ACTIVE RUNS` of your agents (owners and admins: all). |
 | `werbot agents profile create`, `list`, `revoke` | Manage agent profiles ([AI agents](#ai-agents)). |
+| `werbot host enroll`, `renew`, `status` | Run on an SSH host as root: enroll it and renew its host certificate ([SSH hosts](#ssh-hosts)). |
 
 `ssh`, `ssh-config` and `connect` use only the resources you can open. `werbot ssh` to a resource you can only request fails with `resource <r> is not accessible; run werbot request <r>`.
 
@@ -136,7 +137,7 @@ werbot agents profile list [<agent>]
 werbot agents profile revoke <id>
 ```
 
-- `werbot mcp` starts a run of the agent on the first tool call and ends it when stdin closes. `--agent` defaults to the MCP client name. It exits `0` at the end of stdin and `1` when no profile can be loaded; a refused token exchange is a tool error, not an exit.
+- `werbot mcp` starts a run of the agent on the first `tools/list` or tool call and ends it when stdin closes. `--agent` defaults to the MCP client name. It exits `0` at the end of stdin and `1` when no profile can be loaded; a refused token exchange is a tool error, not an exit.
 - `werbot agent run` exits with the exit code of `<cmd>`, and `1` with the message when the run cannot start. `--agent` defaults to the command name; `--resource` (repeatable) limits the setup to those resources and opens local ports for `tcp` and `udp` ones.
 - `werbot agents profile create` writes an agent profile into `--dir` (missing or empty, `0700`): another OS user or a container runs `WERBOT_HOME=<dir> werbot mcp`. It creates the agent if you have none of that name. `--ttl` is `1h` to `90d` (default: the organization's `cli_session_max`); `--label` defaults to the host name. `list` prints `ID AGENT LABEL CREATED LAST USED EXPIRES`; `revoke` takes an id from it.
 
@@ -144,6 +145,25 @@ Profile modes:
 
 - **Shared**: with your own profile, `werbot mcp` and `werbot agent run` print `warning: the agent runs as your OS user and can read your werbot profile in <home>; isolate it with "werbot agents profile create"`. The agent can read your tokens and key ([agents.md](agents.md#shared-the-sponsors-profile)).
 - **Isolated**: with an agent profile (`WERBOT_HOME` pointing at its directory) only `mcp`, `agent run`, `status` and `logout` work; other commands fail with `this is an agent profile: only werbot mcp, werbot agent run, werbot status and werbot logout use it`. `--agent` must be the profile's agent or empty.
+
+## SSH hosts
+
+`werbot host` runs on an SSH target, not on your computer: it needs no login and no profile. The guide is [ssh-ca.md](ssh-ca.md#enroll-a-host).
+
+```text
+werbot host enroll --token-file <path|-> [--server <url>] [--principal <name>]... [--register --name <resource> --login <login> [--label k=v]... [--pool <id>]] [--sshd-config <path>] [--no-restart]
+werbot host renew
+werbot host status
+```
+
+- `--server` defaults to `WERBOT_SERVER`; it must be `https://` (`http://` only for a loopback host), else `--server must use https`.
+- `--token-file` is required: a file with the join token, or `-` for stdin. There is no flag for the token itself, so it never shows up in `ps` or the shell history.
+- `--principal` (repeatable) replaces the detected FQDN, hostname and addresses.
+- `--name`, `--login`, `--label` and `--pool` need `--register`; `--register` needs `--name` and `--login`.
+- `--sshd-config` (default `/etc/ssh/sshd_config`) must be an absolute path. `--no-restart` prints `reload sshd to apply` instead of reloading sshd.
+- `renew` and `status` read `/etc/ssh/werbot/host.json`; without it they fail with `not enrolled: …`.
+
+Exit codes: `0` on success; `1` with the message on any error. `status` also exits `1` when the certificate expired or ends within 7 days (`certificate expires in <d>`). On another OS or without root every subcommand fails with `host <sub> is supported on linux only` or `werbot host must run as root`.
 
 ## Windows
 

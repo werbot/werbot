@@ -1,4 +1,4 @@
-//go:build cluster || load || redteam
+//go:build cluster || load || redteam || sshd || compat
 
 package cluster
 
@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/test/internal/p3stand"
 )
 
 // standDir is test/cluster, found from this source file so test/load can drive the stand too.
@@ -42,19 +44,45 @@ func (s *Stand) Compose(ctx context.Context, args ...string) (string, error) {
 
 // ComposeEnv is Compose with env overriding the Up interpolation environment.
 func (s *Stand) ComposeEnv(ctx context.Context, env map[string]string, args ...string) (string, error) {
-	full := append([]string{"compose", "-p", s.project, "-f", filepath.Join(standDir, "docker-compose.yaml")}, args...)
-	cmd := exec.CommandContext(ctx, "docker", full...) //nolint:gosec // fixed binary, arguments from the harness
+	out, err := s.command(ctx, env, args).CombinedOutput()
+	if err != nil {
+		return string(out), fmt.Errorf("docker compose %s: %w\n%s", strings.Join(args, " "), err, out)
+	}
+	return string(out), nil
+}
+
+// ComposeIn is Compose with stdin; it returns stdout only, and stderr in the
+// error (docker compose exec -T: werbot host enroll, the target clients).
+func (s *Stand) ComposeIn(ctx context.Context, stdin string, args ...string) (string, error) {
+	cmd := s.command(ctx, nil, args)
+	cmd.Stdin = strings.NewReader(stdin)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return string(out), fmt.Errorf("docker compose %s: %w\n%s", strings.Join(args, " "), err, stderr.String())
+	}
+	return string(out), nil
+}
+
+// command is docker compose args on both compose files of the stand (the
+// phase-3 targets are under the profile p3) with the Up interpolation
+// environment and env over it. down always covers the profile p3: an earlier
+// phase-3 run never leaves its containers behind.
+func (s *Stand) command(ctx context.Context, env map[string]string, args []string) *exec.Cmd {
+	full := []string{"compose", "-p", s.project, "-f", filepath.Join(standDir, "docker-compose.yaml"),
+		"-f", filepath.Join(standDir, "..", "targets", "phase3.yaml")}
+	if len(args) > 0 && args[0] == "down" {
+		full = append(full, "--profile", "p3")
+	}
+	cmd := exec.CommandContext(ctx, "docker", append(full, args...)...) //nolint:gosec // fixed binary, arguments from the harness
 	cmd.Env = os.Environ()
 	for _, m := range []map[string]string{s.env, env} {
 		for k, v := range m {
 			cmd.Env = append(cmd.Env, k+"="+v)
 		}
 	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return string(out), fmt.Errorf("docker compose %s: %w\n%s", strings.Join(args, " "), err, out)
-	}
-	return string(out), nil
+	return cmd
 }
 
 // Addr is the published host address of a container port: "127.0.0.1:N".
@@ -127,20 +155,43 @@ func (s *Stand) inspect(ctx context.Context, service string) (Container, error) 
 	return c, nil
 }
 
+// CertDir holds the stand's certificates (p3stand.WriteCerts): the servers
+// and gateways mount it at /certs and trust its ca.pem.
+var CertDir = filepath.Join(standDir, ".bin", "certs")
+
 // buildTargets builds the static echo target (ruling C5) and SSH target
-// (stage 16 ruling G3) for the docker server's architecture into .bin.
+// (stage 16 ruling G3) for the docker server's architecture into .bin, and
+// writes the certificates before any container that trusts them starts.
 func buildTargets(ctx context.Context) error {
-	arch, err := exec.CommandContext(ctx, "docker", "version", "-f", "{{.Server.Arch}}").Output()
+	env, err := linuxEnv(ctx)
 	if err != nil {
-		return fmt.Errorf("docker version: %w", err)
+		return err
 	}
-	env := []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=" + strings.TrimSpace(string(arch))}
 	for _, name := range []string{"echotarget", "sshtarget"} {
 		if err := goBuild(ctx, env, filepath.Join(standDir, ".bin", name), "./internal/e2e/"+name); err != nil {
 			return err
 		}
 	}
-	return nil
+	return p3stand.WriteCerts(CertDir, p3stand.CertNames...)
+}
+
+// BuildWerbotLinux builds werbot for the docker server's architecture into
+// .bin/werbot-linux, the binary the phase-3 hosts mount.
+func BuildWerbotLinux(ctx context.Context) error {
+	env, err := linuxEnv(ctx)
+	if err != nil {
+		return err
+	}
+	return goBuild(ctx, env, filepath.Join(standDir, ".bin", "werbot-linux"), "./cmd/werbot")
+}
+
+// linuxEnv is the build environment of a static binary for the docker server's architecture.
+func linuxEnv(ctx context.Context) ([]string, error) {
+	arch, err := exec.CommandContext(ctx, "docker", "version", "-f", "{{.Server.Arch}}").Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker version: %w", err)
+	}
+	return []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=" + strings.TrimSpace(string(arch))}, nil
 }
 
 // goBuild builds pkg of this module into out with env added to the environment.

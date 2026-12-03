@@ -1,4 +1,4 @@
-//go:build cluster || load || redteam
+//go:build cluster || load || redteam || sshd || compat
 
 package cluster
 
@@ -204,3 +204,9 @@ func (sh *Shell) Exit(t testing.TB) {
 		t.Fatalf("shell did not close 5s after exit; output:\n%s", sh.out.String())
 	}
 }
+
+// Done is closed when the session ends.
+func (sh *Shell) Done() <-chan struct{} { return sh.done }
+
+// Output is everything the shell printed so far.
+func (sh *Shell) Output() string { return sh.out.String() }

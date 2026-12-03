@@ -3,6 +3,7 @@ package oauth
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
 )
 
@@ -23,7 +25,9 @@ const (
 // the CLI's reported hostname and its address, and the approved device code
 // a poll found (op hands the token step only a *op.DeviceAuthorizationState).
 // A token exchange also carries werbot_client and werbot_reason, and its
-// grant from the validate step to the token step.
+// grant from the validate step to the token step. resources are the
+// resource parameters (RFC 8707); cimd is the document of a URL client on
+// /oauth/authorize.
 type reqInfo struct {
 	hostname       string
 	ip             netip.Addr
@@ -31,6 +35,8 @@ type reqInfo struct {
 	exchange       bool
 	client, reason string
 	grant          *agentGrant
+	resources      []string
+	cimd           *ClientMetadata
 }
 
 type reqInfoKey struct{}
@@ -53,8 +59,10 @@ func (ri *reqInfo) ipPtr() *netip.Addr {
 
 // withReqInfo runs before op: it caps the body, refuses an authorization
 // request whose client or redirect_uri is not exactly werbot-cli on a
-// loopback /callback (400, never a redirect to it) and records reqInfo.
-func withReqInfo(next http.Handler) http.Handler {
+// loopback /callback, or a URL client of clients (nil: none) on one of its
+// document's redirect_uris (400, never a redirect to it; 429 or 503 when
+// its document may not be fetched now), and records reqInfo.
+func withReqInfo(clients ClientResolver, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		if err := r.ParseForm(); err != nil {
@@ -65,16 +73,69 @@ func withReqInfo(next http.Handler) http.Handler {
 			http.Error(w, "invalid request", status)
 			return
 		}
-		if r.URL.Path == "/oauth/authorize" && !validAuthorizeTarget(r.Form) {
-			http.Error(w, "invalid client_id or redirect_uri", http.StatusBadRequest)
-			return
+		ri := &reqInfo{hostname: cleanHostname(r.Form.Get("werbot_hostname")), ip: clientip.From(r.Context()), resources: r.Form["resource"]}
+		if r.URL.Path == "/oauth/authorize" {
+			var status int
+			if ri.cimd, status = authorizeTarget(r.Context(), clients, r.Form); status != 0 {
+				refuseAuthorize(w, status)
+				return
+			}
 		}
-		ri := &reqInfo{hostname: cleanHostname(r.Form.Get("werbot_hostname")), ip: clientip.From(r.Context())}
 		if r.URL.Path == "/oauth/token" && r.Form.Get("grant_type") == string(oidc.GrantTypeTokenExchange) {
 			exchangeInfo(r, ri)
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), reqInfoKey{}, ri)))
 	})
+}
+
+// authorizeTarget checks the client and redirect_uri of an authorization
+// request: a URL client (clients set) through validCIMDAuthorize, which
+// returns its document; anything else through validAuthorizeTarget. The
+// status is 0 when the request may go on, else its refusal.
+func authorizeTarget(ctx context.Context, clients ClientResolver, form url.Values) (*ClientMetadata, int) {
+	if clients != nil && form.Get("client_id") != ClientCLI {
+		return validCIMDAuthorize(ctx, clients, form)
+	}
+	if !validAuthorizeTarget(form) {
+		return nil, http.StatusBadRequest
+	}
+	return nil, 0
+}
+
+// refuseAuthorize answers a refused authorization request without a redirect.
+func refuseAuthorize(w http.ResponseWriter, status int) {
+	if status != http.StatusBadRequest {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "client metadata cannot be fetched now", status)
+		return
+	}
+	http.Error(w, "invalid client_id or redirect_uri", status)
+}
+
+// validCIMDAuthorize: one client_id whose document resolves and one
+// redirect_uri the document lists (byte for byte; loopback http any port).
+// op takes the last of repeated values, so both are single here; the
+// resource is checked by CreateAuthRequest, after which errors may go to the
+// redirect_uri.
+// A fetch over the per-IP limit is 429, a limiter error 503 (no fetch).
+func validCIMDAuthorize(ctx context.Context, clients ClientResolver, form url.Values) (*ClientMetadata, int) {
+	if len(form["client_id"]) != 1 || len(form["redirect_uri"]) != 1 {
+		return nil, http.StatusBadRequest
+	}
+	md, err := clients.Resolve(ctx, form.Get("client_id"))
+	switch {
+	case errors.Is(err, apperr.ErrResourceExhausted):
+		return nil, http.StatusTooManyRequests
+	case errors.Is(err, apperr.ErrUnavailable):
+		return nil, http.StatusServiceUnavailable
+	case err != nil:
+		slog.InfoContext(ctx, "oauth: client refused", "client_id", form.Get("client_id"), "err", err)
+		return nil, http.StatusBadRequest
+	}
+	if md.Kind != ClientKindCIMD || !redirectAllowed(md.RedirectURIs, form.Get("redirect_uri")) {
+		return nil, http.StatusBadRequest
+	}
+	return md, 0
 }
 
 // validAuthorizeTarget: one client_id, werbot-cli, and one redirect_uri

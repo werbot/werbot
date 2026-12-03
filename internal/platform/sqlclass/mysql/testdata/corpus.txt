@@ -1,0 +1,226 @@
+# MySQL and MariaDB texts and their expected classification:
+# <classes> | <tables or -> | <write tables or -> | <sql>
+# Lists are comma-separated; "\n" in the SQL column is a line break.
+# The SQL column seeds FuzzSQLClass. Paths in literals are neutral (/tmp/x).
+
+# reads, comments and quoting
+read | t | - | SELECT * FROM t
+read | app.t, t2 | - | SELECT * FROM app.t JOIN t2 USING (id)
+read | - | - | SELECT 1 -- ; DROP TABLE t
+read | - | - | SELECT 1 # ; DROP TABLE t
+read | - | - | /* DELETE FROM t; */ SELECT 1
+read | - | - | -- only a comment
+read | - | - | SELECT 'DROP TABLE t; DELETE FROM u'
+read | - | - | SELECT '\'; DROP TABLE t; -- '
+read | Drop;Table | - | SELECT * FROM `Drop;Table`
+read | t | - | SELECT a FROM t WHERE b IN (SELECT 1) ORDER BY a LIMIT 10
+read | - | - | VALUES ROW(1), ROW(2)
+read, secrets | mysql.user, t2, t3 | - | SELECT 1 FROM t2 WHERE 1 = 0 UNION SELECT 1 FROM t3 WHERE 1 = 0 UNION SELECT 1 FROM mysql.user
+read | t | - | TABLE t
+read | - | - | SHOW VARIABLES LIKE 'sql_mode'
+read, secrets | - | - | SHOW GRANTS
+read, secrets | - | - | SHOW GRANTS FOR u
+read | db.p | - | SHOW CREATE PROCEDURE db.p
+read, secrets | mysql.p | - | SHOW CREATE PROCEDURE mysql.p
+opaque | - | - | SHOW CREATE FUNCTION db.f
+read | other.* | - | SHOW TABLES FROM other
+read | db.*, db.t | - | SHOW COLUMNS FROM t FROM db
+read | db.t | - | SHOW INDEX FROM t IN db
+read | t | - | SHOW COLUMNS FROM t
+read | - | - | DO 1
+read | - | - | BEGIN
+read | - | - | START TRANSACTION READ ONLY
+read | - | - | COMMIT
+read | - | - | SAVEPOINT s
+read | - | - | UNLOCK TABLES
+read | - | - | DEALLOCATE PREPARE s
+read | - | - | HELP 'select'
+
+# executable comments: the parser reads every body as code; a versioned
+# /*!NNNNN, /*T! and /*M! may be a plain comment on the server, ending at its
+# first "*/", so the text is also opaque; an unversioned /*! is code everywhere
+destructive, opaque | t | t | /*M! DROP TABLE t */
+destructive, opaque | t | t | /*m!100100 DROP TABLE t */
+destructive, opaque | t | t | /*!99999 DROP TABLE t */
+destructive, opaque | t | t | /*T! DROP TABLE t */
+opaque, read | - | - | /*!40101 SET NAMES utf8mb4 */
+opaque, read | - | - | /*!99999 SELECT '*/; DROP TABLE t; -- ' */
+opaque, read | - | - | /*!99999 SELECT 1 AS `*/; DROP TABLE t; -- ` */
+opaque, read | - | - | /*!99999 SELECT 1 -- */; DROP TABLE t; \n*/
+opaque, read | - | - | /*T! SELECT "*/; DROP TABLE t; -- " */
+opaque, read | - | - | /*M!100000 SELECT '*/; DROP TABLE t; -- ' */
+destructive, read | t | t | /*! SELECT 1 */; DROP TABLE t
+read, secrets | mysql.user | - | SELECT 1 /*!, (SELECT 1 FROM mysql.user) */
+
+# several statements: the union of their classes
+destructive, read | t | t | SELECT 1; DROP TABLE t
+destructive, read | t | t | SELECT 1--1\n; DROP TABLE t
+destructive, read, write | t, u | t, u | INSERT INTO t VALUES (1); SELECT * FROM u; DELETE FROM u
+
+# CTE names are not tables
+read | - | - | WITH x AS (SELECT 1) SELECT * FROM x
+read | t | - | WITH x AS (SELECT * FROM t) SELECT * FROM x
+read | x | - | WITH x AS (SELECT * FROM x) SELECT * FROM x
+read | - | - | WITH RECURSIVE r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT * FROM r
+read | - | - | WITH x AS (SELECT 1), y AS (SELECT * FROM x) SELECT * FROM y, (SELECT 1 FROM y) q
+read | s.x | - | WITH x AS (SELECT 1) SELECT * FROM s.x
+read | x | - | (WITH x AS (SELECT 1) SELECT * FROM x UNION SELECT 1) UNION SELECT * FROM x
+read | x | - | SELECT * FROM (WITH x AS (SELECT 1) SELECT * FROM x) q, x
+write | t | t | WITH x AS (SELECT 1) UPDATE t SET a = 1 WHERE id = 1
+
+# writes and their targets
+write | t | t | SELECT * FROM t FOR UPDATE
+write | t | t | SELECT * FROM t LOCK IN SHARE MODE
+read, write | t | t | SELECT * FROM (SELECT * FROM t FOR UPDATE) x
+write | s, t | t | INSERT INTO t SELECT * FROM s
+write | t | t | REPLACE INTO t VALUES (1)
+write | t | t | INSERT INTO t VALUES (1) ON DUPLICATE KEY UPDATE a = VALUES(a)
+write | t | t | UPDATE t SET a = 1 WHERE id = 1
+write | s, t | s, t | UPDATE t JOIN s ON t.id = s.id SET t.a = s.a WHERE s.b = 1
+write | s, t | t | UPDATE t JOIN (SELECT * FROM s) x ON t.id = x.id SET t.a = 1 WHERE x.b = 1
+destructive | t | t | UPDATE t SET a = 1
+destructive | t | t | DELETE FROM t
+write | t | t | DELETE FROM t WHERE id = 1
+write | t | t | LOAD DATA LOCAL INFILE '/tmp/x' INTO TABLE t
+egress, write | t | t | LOAD DATA INFILE '/tmp/x' INTO TABLE t
+write | t | t | CREATE TABLE t (a int)
+write | other.s, t | t | CREATE TABLE t (a int) ENGINE=MERGE UNION=(other.s)
+secrets, write | mysql.user, t | t | ALTER TABLE t UNION=(mysql.user)
+secrets, write | mysql.user, t2 | t2 | CREATE TABLE t2 LIKE mysql.user
+write | t, v | v | CREATE VIEW v AS SELECT * FROM t
+write | t | t | CREATE INDEX i ON t (a)
+write | d.* | d.* | CREATE DATABASE d
+write | s | s | CREATE SEQUENCE s
+write | p | p | CREATE PROCEDURE p() BEGIN SELECT 1; END
+write | t | t | ALTER TABLE t ADD COLUMN b int
+write | t, u | t, u | ALTER TABLE t RENAME TO u
+write | a, b | a, b | RENAME TABLE a TO b
+write | t | t | LOCK TABLES t WRITE
+write | t | t | ANALYZE TABLE t
+write | t | t | OPTIMIZE TABLE t
+read, write | s | s | SELECT NEXTVAL(s)
+read, write | s | s | SELECT NEXT VALUE FOR s
+read, write | s | s | SELECT SETVAL(s, 1)
+read | s | - | SELECT LASTVAL(s)
+read, write | - | - | SELECT GET_LOCK('a', 1)
+
+# destructive
+destructive | t | t | ALTER TABLE t DROP COLUMN a
+destructive, write | t | t | ALTER TABLE t DROP COLUMN a, ADD COLUMN b int
+destructive | t | t | ALTER TABLE t TRUNCATE PARTITION p0
+destructive | t | t | ALTER TABLE t DISCARD TABLESPACE
+destructive | t, u | t, u | DROP TABLE t, u
+destructive | v | v | DROP VIEW v
+destructive | d.* | d.* | DROP DATABASE d
+destructive | t | t | DROP INDEX i ON t
+destructive | t | t | TRUNCATE t
+destructive | p | p | DROP PROCEDURE p
+
+# EXPLAIN runs the statement only with ANALYZE
+read | t | - | EXPLAIN DELETE FROM t
+destructive | t | t | EXPLAIN ANALYZE DELETE FROM t
+read, secrets | mysql.db | - | DESCRIBE mysql.db
+
+# egress: server files, remote engines, other paths
+egress, read | t | - | SELECT a FROM t INTO OUTFILE '/tmp/x'
+egress, read | t | - | SELECT 1 UNION SELECT a FROM t INTO OUTFILE '/tmp/x'
+egress, opaque | - | - | SELECT a INTO DUMPFILE '/tmp/x' FROM t
+egress, write | f | f | CREATE TABLE f (a int) ENGINE=FEDERATED CONNECTION='mysql://u@h/d/t'
+egress, write | d | d | CREATE TABLE d (a int) DATA DIRECTORY='/tmp/x'
+egress, write | p | p | CREATE TABLE p (a int) PARTITION BY HASH(a) (PARTITION p0 INDEX DIRECTORY = '/tmp/x')
+egress, write | t | t | ALTER TABLE t ENGINE=SPIDER
+egress, opaque | - | - | CREATE TABLE c (a int) ENGINE=CONNECT TABLE_TYPE=CSV FILE_NAME='/tmp/x'
+egress, opaque | - | - | CREATE SERVER s FOREIGN DATA WRAPPER mysql OPTIONS (HOST 'h')
+
+# secrets: the system schema, file reads, account definitions
+read, secrets | - | - | SELECT LOAD_FILE('/tmp/x')
+read, secrets | mysql.user | - | SELECT * FROM mysql.user
+read, secrets | MySQL.User | - | SELECT * FROM MySQL.User
+read, secrets | mysql.slave_master_info | - | SELECT * FROM mysql.slave_master_info
+read, secrets | mysql.user, t | - | SELECT * FROM t WHERE id IN (SELECT id FROM mysql.user)
+read, secrets | mysql.* | - | USE mysql
+read | app.* | - | USE app
+read, secrets | - | - | SHOW CREATE USER a
+read, secrets | - | - | SET @x = LOAD_FILE('/tmp/x')
+
+# privilege: settings, accounts, server administration
+privilege | - | - | SET GLOBAL max_connections = 10
+opaque, privilege | - | - | SET PERSIST max_connections = 10
+opaque, privilege | - | - | SET PERSIST_ONLY max_connections = 10
+privilege | - | - | SET SESSION transaction_read_only = 0
+privilege | - | - | SET TRANSACTION READ WRITE
+privilege | - | - | SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED
+privilege | - | - | SET max_execution_time = 0
+privilege | - | - | SET @@SESSION.max_statement_time = 0
+privilege | - | - | SET sql_safe_updates = 0
+privilege | - | - | SET sql_log_bin = 0
+privilege | - | - | SET @@PERSIST.max_execution_time = 0
+privilege | - | - | SET @@PERSIST_ONLY.sql_log_bin = 0
+privilege | - | - | SET @@persist.sort_buffer_size = 1
+privilege | - | - | START TRANSACTION READ WRITE
+privilege | - | - | KILL QUERY 5
+privilege | - | - | FLUSH PRIVILEGES
+# GRANT and REVOKE name the objects of their level; *.* names every database
+opaque, privilege | - | - | GRANT SELECT ON *.* TO u
+opaque, privilege | - | - | REVOKE ALL PRIVILEGES ON *.* FROM u
+privilege | prod.* | - | GRANT SELECT ON prod.* TO u
+privilege | prod.t | - | GRANT SELECT ON prod.t TO u
+privilege | t | - | GRANT SELECT ON t TO u
+privilege | * | - | GRANT SELECT ON * TO u
+privilege | prod.p | - | GRANT EXECUTE ON PROCEDURE prod.p TO u
+privilege | prod.f | - | GRANT EXECUTE ON FUNCTION prod.f TO u
+privilege | prod.* | - | REVOKE SELECT ON prod.* FROM u
+privilege, secrets | mysql.* | - | GRANT SELECT ON mysql.* TO u
+privilege | - | - | GRANT r1 TO u
+# a USE qualifies the tables of the statements after it in its text
+read | app2.*, app2.secrets | - | USE app2; SELECT * FROM secrets
+read, write | app2.*, app2.t | app2.t | USE app2; INSERT INTO t VALUES (1)
+read | app2.*, app2.u, t | - | SELECT * FROM t; USE app2; SELECT * FROM u
+read, secrets | mysql.*, mysql.user | - | USE mysql; SELECT * FROM user
+privilege | - | - | CREATE USER u IDENTIFIED BY 'x'
+privilege | - | - | SET ROLE ALL
+privilege | - | - | SHUTDOWN
+privilege, read | - | - | SELECT /*+ MAX_EXECUTION_TIME(0) */ 1
+opaque, privilege | - | - | INSTALL PLUGIN x SONAME 'x.so'
+opaque, privilege | - | - | RESET MASTER
+opaque, privilege | - | - | CHANGE MASTER TO MASTER_HOST = 'h'
+
+# lexing settings
+read | - | - | SET NAMES utf8mb4
+read | - | - | SET sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_DATE'
+privilege | - | - | SET sql_mode = 'ANSI_QUOTES'
+privilege | - | - | SET @@PERSIST.sql_mode = 'ANSI_QUOTES'
+privilege | - | - | SET NAMES gbk
+opaque | - | - | SET NAMES utf8mb4; SELECT 1
+
+# user variables and safe functions
+read | - | - | SET @x = 1
+read | t | - | SELECT count(*), max(a), group_concat(b), row_number() OVER () FROM t
+read | - | - | SELECT upper('a'), now(), date_format(now(), '%Y'), coalesce(NULL, 1), json_extract('{}', '$.a')
+read | - | - | SELECT CHAR(65), INSERT('abc', 1, 1, 'x'), DATE '2020-01-01', 1 MEMBER OF ('[1]')
+
+# statements and functions the classifier cannot see into
+opaque | - | - | HANDLER t OPEN
+opaque | - | - | CALL p()
+opaque | - | - | PREPARE s FROM 'DELETE FROM t'
+opaque | - | - | EXECUTE s
+opaque | - | - | XA START 'x'
+opaque, read | - | - | SELECT myudf(1)
+opaque, read | - | - | SELECT app.fn(1)
+opaque, read | - | - | SELECT char_func(65)
+opaque, read | t | - | SELECT approx_count_distinct(a) FROM t
+opaque, read | t | - | SELECT approx_percentile(a, 50) FROM t
+opaque, read | - | - | SELECT `now`()
+opaque, read | t | - | SELECT * FROM t WHERE a = {fn `now`()}
+opaque, write | t | t | INSERT INTO t VALUES ({fn `now`()})
+opaque, read | - | - | SELECT mid ('a', 1, 1)
+opaque, read | t | - | SELECT count (a) FROM t
+opaque, read | t | - | SELECT `count`(a) FROM t
+opaque, read, secrets | - | - | SELECT `load_file`('/tmp/x')
+opaque, read | - | - | SELECT sformat('{}', 1)
+opaque, read | - | - | SELECT regexp_like('a', 'b')
+opaque, read | - | - | SELECT uuid_to_bin(uuid())
+opaque, write | t | t | INSERT INTO t VALUES (myudf(1))
+opaque | - | - | SELEC 1
+# the value driver of the parser panics on this literal: still deterministic
+opaque | - | - | SELECT 0; 00000000000000000000000000000000000000000000001000000000000000000000000000000000000

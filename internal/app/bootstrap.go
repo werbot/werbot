@@ -9,7 +9,6 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/db"
-	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 	"github.com/werbot/werbot/internal/session"
@@ -27,7 +26,8 @@ type bootstrapped struct {
 // the steps under db.BootstrapLock, so replicas starting together take turns:
 // waiting for the lock is bounded only by ctx, and a second replica sees the
 // finished schema instead of failing. Later stages append steps to the closure
-// in this order: (1) goose Up, (2) jobs.Migrate, (3) tlsca.LoadOrCreate,
+// in this order: (1) goose Up, (2) migrateRest (jobs.Migrate, then
+// audit.EnsurePartitions), (3) tlsca.LoadOrCreate,
 // (4) session.LoadSigner, (5) oauth.LoadSigningKey. box == nil is werbot
 // migrate: steps (1)-(2) only.
 func bootstrap(ctx context.Context, databaseURL string, box *secretbox.Box) (bootstrapped, error) {
@@ -50,9 +50,10 @@ func bootstrap(ctx context.Context, databaseURL string, box *secretbox.Box) (boo
 		if err != nil {
 			return fmt.Errorf("bootstrap: %w", err)
 		}
-		// (2) River schema. Shares bpool (MaxConns 2: lock + this connection).
-		if err := jobs.Migrate(ctx, bpool); err != nil {
-			return fmt.Errorf("bootstrap: river migrate: %w", err)
+		// (2) River schema and audit partitions. Shares bpool (MaxConns 2:
+		// lock + this connection).
+		if err := migrateRest(ctx, bpool); err != nil {
+			return fmt.Errorf("bootstrap: %w", err)
 		}
 		if box == nil {
 			return nil

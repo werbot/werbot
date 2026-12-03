@@ -69,6 +69,7 @@ type Ticket struct {
 type Tickets interface {
 	CreateObserve(ctx context.Context, p principal.Principal, sessionID uuid.UUID, target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)
 	CreateTerminal(ctx context.Context, p principal.Principal, resource string, cols, rows int, target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)
+	CreateInternal(ctx context.Context, p principal.Principal, in InternalTicket, target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)
 	Consume(ctx context.Context, ticketID uuid.UUID) (Ticket, error)
 }
 

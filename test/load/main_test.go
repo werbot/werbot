@@ -1,7 +1,7 @@
 //go:build load
 
-// Package load holds the manual load tests L1–L5 (10 §8.3, budgets §10.1) on
-// the cluster stand of test/cluster. Run them with `make load` on Linux: RSS
+// Package load holds the manual load tests L1–L5 (10 §8.3, budgets §10.1)
+// and L6 (13 §14, budgets §4.1) on the cluster stand of test/cluster. Run them with `make load` on Linux: RSS
 // and listeners come from /proc. With -short only the helper tests run, on any OS.
 package load
 
@@ -40,6 +40,10 @@ var (
 	agentFor  = flag.Duration("load.agent-duration", 10*time.Minute, "L5: agent exec load length (at most 1h)")
 	relays    = flag.Int("load.relays", 500, "L5: web terminals relayed from server2 through server1")
 	relayHold = flag.Duration("load.relay-hold", 2*time.Minute, "L5: hold time of the relayed terminals")
+
+	l6Samples  = flag.Int("load.l6-samples", 5000, "L6: measured operations per scenario")
+	l6Sessions = flag.Int("load.l6-sessions", 50, "L6: background sessions per protocol, 20 ops/s each")
+	l6Events   = flag.Int("load.l6-events", 600000, "L6: audit events for the export run")
 )
 
 // st is the stand of this process; nil with -short. `make load` runs one load test per process.
@@ -57,7 +61,8 @@ func TestMain(m *testing.M) {
 	// a client and a gateway->target connection per session on this host, both ends counted;
 	// the L1 mix adds a client and an echo end per TCP connection and a socket per UDP binding
 	// L5: a browser and a target connection per relayed terminal
-	need := 4*max(*sessions, 0) + 2*max(*tcpConns, 0) + max(*udpBinds, 0) + 2*max(*relays, 0) + 1024
+	// L6: an SSH connection per background session of each of the three databases
+	need := 4*max(*sessions, 0) + 2*max(*tcpConns, 0) + max(*udpBinds, 0) + 2*max(*relays, 0) + 3*max(*l6Sessions, 0) + 1024
 	var lim syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &lim); err != nil || lim.Cur < uint64(need) {
 		fmt.Fprintf(os.Stderr, "open files limit %d is below %d: raise it with ulimit -n 65536 (%v)\n", lim.Cur, need, err)

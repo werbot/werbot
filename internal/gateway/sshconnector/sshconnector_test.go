@@ -76,6 +76,7 @@ func TestStreamTargetResourceName(t *testing.T) {
 func requireEcho(t *testing.T, user net.Conn, served <-chan error) {
 	t.Helper()
 	require.NoError(t, user.SetDeadline(time.Now().Add(waitFor)))
+	defer func() { _ = user.SetDeadline(time.Time{}) }() // an armed net.Pipe timer starts a goroutine when it fires
 	_, err := io.WriteString(user, "ping")
 	require.NoError(t, err)
 	got := make([]byte, 4)
@@ -242,6 +243,7 @@ type recSink struct {
 func (r *recSink) Output(p []byte) { r.mu.Lock(); r.out.Write(p); r.mu.Unlock() }
 func (r *recSink) Input(p []byte)  { r.mu.Lock(); r.in.Write(p); r.mu.Unlock() }
 func (*recSink) Marker(string)     {}
+func (*recSink) Event(any) error   { return nil }
 func (r *recSink) Resize(cols, rows int) {
 	r.mu.Lock()
 	r.sizes = append(r.sizes, gateway.Window{Cols: cols, Rows: rows})

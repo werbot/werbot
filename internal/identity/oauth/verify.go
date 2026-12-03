@@ -18,8 +18,11 @@ import (
 // Claims are the subject of a verified access token.
 type Claims struct {
 	UserID, OrgID, CLISessionID uuid.UUID
-	AgentID, RunID              *uuid.UUID // agent tokens (stage 12); nil for CLI tokens
+	AgentID, RunID              *uuid.UUID // agent tokens (stage 12); nil for CLI tokens; MCP tokens: AgentID only
 	Expiry                      time.Time
+	// MCP tokens only (VerifyMCPAccessToken): the resource, werbot_client_kind and scope.
+	Audience, ClientKind string
+	Scopes               []string
 }
 
 // VerifyAccessToken checks an access token without the database: ES256 by

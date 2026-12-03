@@ -1,4 +1,4 @@
-//go:build cluster || load || redteam
+//go:build cluster || load || redteam || sshd || compat
 
 package cluster
 

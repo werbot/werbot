@@ -26,47 +26,95 @@ func agentEntities(entities cedar.EntityMap, agents []SnapshotAgent) {
 
 // writeBaseline emits the built-in agent policies of types: connect for an
 // exec, commands of exactly the read class, never a dangerous class, a
-// terminal, an sftp or remote_forward action or a frozen agent, and no
-// blocked run. Every
-// policy but blocked_runs is written even without agents, since an agent
-// may act before the snapshot lists it.
+// terminal, an sftp or remote_forward action, a frozen agent, and no blocked
+// run. A database (databaseConnects, queries) opens to agents only with a
+// verified agent_readonly credential (db_connect, db_read, db_readonly); the
+// connect is a stream, or the resource info check (empty kind, no channel)
+// db_query makes to learn the port:
+// agentReadonly guards the attribute with has, so a resource entity without
+// it never turns the forbid into an evaluation error that cedar skips. A type
+// with a call action (mcp) opens its stream (and the resource info check the
+// proxy tools make) to agents and its tool calls of exactly the read class
+// (mcp_connect, mcp_read). Every
+// policy but blocked_runs is written even without agents, since an agent may
+// act before the snapshot lists it.
 func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uuid.UUID) {
-	ref := func(a string) string { return fmt.Sprintf("Werbot::Action::%q", a) }
-	var connect, exec, sftp, rf []string
+	var connect, exec, rf []string
 	for _, t := range types {
 		if a, ok := t.ExecAction(); ok {
-			exec = append(exec, ref(a))
+			exec = append(exec, actionRef(a))
 			if c := t.Name + ".connect"; slices.Contains(t.Actions, c) {
-				connect = append(connect, ref(c))
+				connect = append(connect, actionRef(c))
 			}
 		}
-		if a := t.Name + ".sftp"; slices.Contains(t.Actions, a) {
-			sftp = append(sftp, ref(a))
-		}
 		if a := t.Name + ".remote_forward"; slices.Contains(t.Actions, a) {
-			rf = append(rf, ref(a))
+			rf = append(rf, actionRef(a))
 		}
 	}
-	baseline(b, "connect", "permit", "principal is Werbot::Agent, action in ["+strings.Join(connect, ", ")+"], resource", `context.kind == "exec"`, len(connect) > 0)
-	baseline(b, "read", "permit", "principal is Werbot::Agent, action in ["+strings.Join(exec, ", ")+"], resource", `["read"].containsAll(context.classes)`, len(exec) > 0)
-	baseline(b, "dangerous", "forbid", anyAgent, `context.classes.containsAny(["destructive", "secrets", "egress"])`, true)
-	baseline(b, "terminal", "forbid", anyAgent, `context.kind == "terminal"`, true)
-	baseline(b, "sftp", "forbid", "principal is Werbot::Agent, action in ["+strings.Join(sftp, ", ")+"], resource", "", len(sftp) > 0)
-	baseline(b, "remote_forward", "forbid", "principal is Werbot::Agent, action in ["+strings.Join(rf, ", ")+"], resource", "", len(rf) > 0)
-	baseline(b, "frozen", "forbid", anyAgent, `principal.status == "frozen"`, true)
+	baseline(b, "connect", "permit", agentActions(connect), `when { context.kind == "exec" }`, len(connect) > 0)
+	baseline(b, "read", "permit", agentActions(exec), `when { ["read"].containsAll(context.classes) }`, len(exec) > 0)
+	baseline(b, "dangerous", "forbid", anyAgent, `when { context.classes.containsAny(["destructive", "secrets", "egress"]) }`, true)
+	baseline(b, "terminal", "forbid", anyAgent, `when { context.kind == "terminal" }`, true)
+	sftp := sftpActions(types)
+	baseline(b, "sftp", "forbid", agentActions(sftp), "", len(sftp) > 0)
+	baseline(b, "remote_forward", "forbid", agentActions(rf), "", len(rf) > 0)
+	db, query := databaseConnects(types), queryActions(types)
+	baseline(b, "db_connect", "permit", agentActions(db), `when { (context.kind == "stream" || context.kind == "") && `+agentReadonly+" }", len(db) > 0)
+	baseline(b, "db_read", "permit", agentActions(query), `when { ["read"].containsAll(context.classes) }`, len(query) > 0)
+	baseline(b, "db_readonly", "forbid", agentActions(slices.Concat(db, query)), "unless { "+agentReadonly+" }", len(db)+len(query) > 0)
+	mcp, call := callConnects(types), callActions(types)
+	baseline(b, "mcp_connect", "permit", agentActions(mcp), `when { context.kind == "stream" || context.kind == "" }`, len(mcp) > 0)
+	baseline(b, "mcp_read", "permit", agentActions(call), `when { ["read"].containsAll(context.classes) }`, len(call) > 0)
+	baseline(b, "frozen", "forbid", anyAgent, `when { principal.status == "frozen" }`, true)
 	baseline(b, "blocked_runs", "forbid", "principal, action, resource",
-		"["+strings.Join(cedarStrings(rpcid.Strings(blockedRuns)), ", ")+"].contains(context.run_id)", len(blockedRuns) > 0)
+		"when { ["+strings.Join(cedarStrings(rpcid.Strings(blockedRuns)), ", ")+"].contains(context.run_id) }", len(blockedRuns) > 0)
 }
 
-// baseline writes the agent:baseline:<name> policy, with its when clause
-// unless it is "", when emit is set.
-func baseline(b *strings.Builder, name, effect, scope, when string, emit bool) {
+// agentActions is the scope of a policy on every agent and actions.
+func agentActions(actions []string) string {
+	return "principal is Werbot::Agent, action in [" + strings.Join(actions, ", ") + "], resource"
+}
+
+// actionRef is the Cedar reference of action a.
+func actionRef(a string) string { return fmt.Sprintf("Werbot::Action::%q", a) }
+
+// databaseConnects are the references of "<name>.connect" of the types
+// with a query action or the databases recorded as querylog: agents connect
+// to them only with a verified agent_readonly credential. An mcp resource,
+// recorded as querylog too, is no database.
+func databaseConnects(types []connector.Type) []string {
+	var out []string
+	for _, t := range types {
+		_, query := t.QueryAction()
+		db := t.RecordFormat == connector.RecordQuerylog && t.Category == connector.CategoryDatabases
+		if c := t.Name + ".connect"; (query || db) && slices.Contains(t.Actions, c) {
+			out = append(out, actionRef(c))
+		}
+	}
+	return out
+}
+
+// callConnects are the references of "<name>.connect" of the types with a
+// call action.
+func callConnects(types []connector.Type) []string {
+	var out []string
+	for _, t := range types {
+		if _, call := t.CallAction(); call && slices.Contains(t.Actions, t.Name+".connect") {
+			out = append(out, actionRef(t.Name+".connect"))
+		}
+	}
+	return out
+}
+
+// baseline writes the agent:baseline:<name> policy, with its condition
+// clause (when or unless) unless it is "", when emit is set.
+func baseline(b *strings.Builder, name, effect, scope, cond string, emit bool) {
 	if !emit {
 		return
 	}
 	fmt.Fprintf(b, "@id(\"agent:baseline:%s\")\n%s (%s)", name, effect, scope)
-	if when != "" {
-		fmt.Fprintf(b, "\nwhen { %s }", when)
+	if cond != "" {
+		b.WriteString("\n" + cond)
 	}
 	b.WriteString(";\n\n")
 }

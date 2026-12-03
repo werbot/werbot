@@ -146,20 +146,28 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
-func TestOpenSSHReadsCert(t *testing.T) {
+// keygenList returns OpenSSH's "ssh-keygen -L" listing of cert; it skips the
+// test without ssh-keygen in PATH.
+func keygenList(t *testing.T, cert *ssh.Certificate) string {
+	t.Helper()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("ssh-keygen not in PATH")
 	}
 	path := filepath.Join(t.TempDir(), "id-cert.pub")
-	if err := os.WriteFile(path, ssh.MarshalAuthorizedKey(signTest(t, testIdentity())), 0o600); err != nil {
+	if err := os.WriteFile(path, ssh.MarshalAuthorizedKey(cert), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err := exec.Command("ssh-keygen", "-L", "-f", path).CombinedOutput() //nolint:gosec // fixed binary, path from t.TempDir
 	if err != nil {
 		t.Fatalf("ssh-keygen: %v\n%s", err, out)
 	}
+	return string(out)
+}
+
+func TestOpenSSHReadsCert(t *testing.T) {
+	out := keygenList(t, signTest(t, testIdentity()))
 	for _, want := range []string{ExtOrg, "Type: ssh-ed25519-cert-v01@openssh.com user certificate"} {
-		if !strings.Contains(string(out), want) {
+		if !strings.Contains(out, want) {
 			t.Fatalf("ssh-keygen output lacks %q:\n%s", want, out)
 		}
 	}
@@ -210,5 +218,44 @@ func TestAgentExtensionsNeedEachOther(t *testing.T) {
 	half.AgentID = &agent
 	if _, err := Sign(newSigner(t), newSigner(t).PublicKey(), half, testNow, UserCertTTL); err == nil {
 		t.Fatal("Sign accepted an agent without a run")
+	}
+}
+
+// RandomSerial is 63 random bits and never 0: it fits a signed bigint.
+func TestRandomSerial(t *testing.T) {
+	seen := map[uint64]bool{}
+	for range 1000 {
+		s := RandomSerial()
+		if s == 0 || s >= 1<<63 {
+			t.Fatalf("serial %d out of (0, 2^63)", s)
+		}
+		seen[s] = true
+	}
+	if len(seen) < 999 {
+		t.Fatalf("only %d distinct serials of 1000", len(seen))
+	}
+}
+
+// AuthorizedKey is the authorized_keys line without the newline; it parses back.
+func TestAuthorizedKey(t *testing.T) {
+	pub := newSigner(t).PublicKey()
+	line := AuthorizedKey(pub)
+	if line+"\n" != string(ssh.MarshalAuthorizedKey(pub)) || strings.TrimSpace(line) != line {
+		t.Fatalf("line %q", line)
+	}
+	back, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(line))
+	if err != nil || len(rest) != 0 || !reflect.DeepEqual(back.Marshal(), pub.Marshal()) {
+		t.Fatalf("parse back: %v, rest %q", err, rest)
+	}
+}
+
+// KeyLines is the current key alone, or current then next while rotating.
+func TestKeyLines(t *testing.T) {
+	next := "next"
+	if got := KeyLines("cur", nil); !slices.Equal(got, []string{"cur"}) {
+		t.Fatalf("standby: %v", got)
+	}
+	if got := KeyLines("cur", &next); !slices.Equal(got, []string{"cur", "next"}) {
+		t.Fatalf("rotating: %v", got)
 	}
 }

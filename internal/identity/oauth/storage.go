@@ -16,14 +16,16 @@ var errNoFlow = errors.New("oauth: flow not supported")
 
 // storage is the op.Storage (and op.DeviceAuthorizationStorage,
 // op.TokenExchangeStorage) of the provider: keys, the werbot-cli client,
-// health, the agent runs of the token exchange (agents nil: not served) and
-// the IdP check of a refresh (idpCheck nil: none).
+// health, the agent runs of the token exchange (agents nil: not served),
+// the IdP check of a refresh (idpCheck nil: none) and the MCP resource of
+// URL clients ("": none served).
 type storage struct {
-	pool     *pgxpool.Pool
-	key      *SigningKey
-	client   cliClient
-	agents   Agents
-	idpCheck func(ctx context.Context, orgID, userID uuid.UUID) error
+	pool        *pgxpool.Pool
+	key         *SigningKey
+	client      cliClient
+	agents      Agents
+	idpCheck    func(ctx context.Context, orgID, userID uuid.UUID) error
+	mcpResource string
 }
 
 // The device grant is advertised only while storage implements this.
@@ -43,12 +45,24 @@ func (*storage) SignatureAlgorithms(context.Context) ([]jose.SignatureAlgorithm,
 // KeySet implements op.AuthStorage: the public signing key (JWKS).
 func (s *storage) KeySet(context.Context) ([]op.Key, error) { return []op.Key{publicKey{s.key}}, nil }
 
-// GetClientByClientID implements op.OPStorage: werbot-cli only.
-func (s *storage) GetClientByClientID(_ context.Context, clientID string) (op.Client, error) {
-	if clientID != ClientCLI {
+// GetClientByClientID implements op.OPStorage: werbot-cli, and client_id
+// URLs while MCP is served. A URL client is never fetched here: on
+// /oauth/authorize it is the document withReqInfo resolved, elsewhere (the
+// callback, the token endpoint) a client without redirect_uris.
+func (s *storage) GetClientByClientID(ctx context.Context, clientID string) (op.Client, error) {
+	if clientID == ClientCLI {
+		return s.client, nil
+	}
+	if s.mcpResource == "" {
 		return nil, oidc.ErrInvalidClient().WithDescription("unknown client")
 	}
-	return s.client, nil
+	if md := requestInfo(ctx).cimd; md != nil && md.ClientID == clientID {
+		return cimdClient{cliClient: s.client, md: md}, nil
+	}
+	if _, err := ValidateClientIDURL(clientID); err != nil {
+		return nil, oidc.ErrInvalidClient().WithDescription("unknown client")
+	}
+	return cimdClient{cliClient: s.client, md: &ClientMetadata{ClientID: clientID, Kind: ClientKindCIMD}}, nil
 }
 
 // AuthorizeClientIDSecret implements op.OPStorage: werbot-cli has no secret.

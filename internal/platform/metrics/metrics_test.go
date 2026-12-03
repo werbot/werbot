@@ -39,6 +39,27 @@ werbot_test_total{reason="busy"} 3
 `, rec.Body.String())
 }
 
+// TestGaugeVecFunc: the series of a GaugeVecFunc are what fn returns at
+// each scrape: a value changes, a missing key leaves, nil exports none.
+func TestGaugeVecFunc(t *testing.T) {
+	r := metrics.NewRegistry()
+	vals := map[string]int64{"b": 2, "a": 1}
+	r.GaugeVecFunc("werbot_test_vec", "Test vec.", "sink", func() map[string]int64 { return vals })
+	scrape := func() string {
+		rec := httptest.NewRecorder()
+		r.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+		return rec.Body.String()
+	}
+	assert.Equal(t, "# HELP werbot_test_vec Test vec.\n# TYPE werbot_test_vec gauge\nwerbot_test_vec{sink=\"a\"} 1\nwerbot_test_vec{sink=\"b\"} 2\n", scrape())
+	vals = map[string]int64{"b": 7}
+	assert.Equal(t, "# HELP werbot_test_vec Test vec.\n# TYPE werbot_test_vec gauge\nwerbot_test_vec{sink=\"b\"} 7\n", scrape())
+	vals = nil
+	assert.Equal(t, "# HELP werbot_test_vec Test vec.\n# TYPE werbot_test_vec gauge\n", scrape())
+	assert.Panics(t, func() { r.GaugeVecFunc("werbot_test_vec", "x", "sink", func() map[string]int64 { return nil }) })
+	assert.Panics(t, func() { r.Gauge("werbot_test_vec", "x") })
+	assert.Panics(t, func() { r.GaugeVecFunc("werbot_test_nil", "x", "sink", nil) })
+}
+
 func TestRegistryPanics(t *testing.T) {
 	r := metrics.NewRegistry()
 	r.Counter("werbot_x_total", "x")

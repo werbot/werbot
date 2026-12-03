@@ -11,11 +11,14 @@ import (
 
 // session serves a session channel and exits with the status of its command;
 // returning closes the channel, which also ends the connector's input relay.
-// A session the gateway ended has no status: the channel closes first, so the
-// library's Exit(0) after the handler sends nothing and the client never reads
-// a command cut short as a success.
-func (h *sshHandler) session(s ssh.Session) {
-	if code := h.serveSession(s); code >= 0 {
+func (h *sshHandler) session(s ssh.Session) { exitWith(s, h.serveSession(s)) }
+
+// exitWith ends s with exit status code. A session the gateway ended (code
+// -1) has no status: the channel closes first, so the library's Exit(0)
+// after the handler sends nothing and the client never reads a command cut
+// short as a success.
+func exitWith(s ssh.Session, code int) {
+	if code >= 0 {
 		_ = s.Exit(code)
 		return
 	}
@@ -140,7 +143,7 @@ func openOut(r OpenRequest, s ssh.Session, err error) io.Writer {
 // noticed reports whether the user reads the text of an Open error on Notice.
 func noticed(err error) bool {
 	_, denied := errors.AsType[*CommandDeniedError](err)
-	return denied || errors.Is(err, ErrApprovalTimeout) || errors.Is(err, ErrAgentLimit) || errors.Is(err, ErrAgentRunNotActive)
+	return denied || approvalPending(err) || errors.Is(err, ErrApprovalTimeout) || errors.Is(err, ErrAgentLimit) || errors.Is(err, ErrAgentRunNotActive)
 }
 
 // windowChanges relays the window changes after the initial one, which comes

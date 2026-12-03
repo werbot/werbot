@@ -12,7 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/agentic/dbq"
+	"github.com/werbot/werbot/internal/connector/mcp"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -23,9 +25,9 @@ const (
 )
 
 var (
-	toolRe        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	traceparentRe = regexp.MustCompile(`^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$`)
 	toolStatuses  = []string{"ok", "error", "pending_approval", "denied"}
+	toolSources   = []string{"client", "server"}
 )
 
 var (
@@ -39,6 +41,9 @@ type ToolCallInput struct {
 	Tool        string
 	Arguments   map[string]any
 	Traceparent string // W3C trace context; anything else is stored empty
+	// Source is "client" (reported by a client; "" means client) or "server"
+	// (recorded in process by the remote MCP endpoint). RPC never sets it.
+	Source string
 }
 
 // RecordToolCall stores a running tool call of p's run; p must be an agent
@@ -53,6 +58,12 @@ func (s *Service) RecordToolCall(ctx context.Context, p principal.Principal, in 
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if in.Source == "" {
+		in.Source = "client"
+	}
+	if !slices.Contains(toolSources, in.Source) {
+		return uuid.Nil, fmt.Errorf("tool call source must be one of %v: %w", toolSources, apperr.ErrInvalidArgument)
+	}
 	if !traceparentRe.MatchString(in.Traceparent) {
 		in.Traceparent = ""
 	}
@@ -62,7 +73,10 @@ func (s *Service) RecordToolCall(ctx context.Context, p principal.Principal, in 
 			return err
 		}
 		id, err = st.InsertToolCall(ctx, dbq.InsertToolCallParams{OrgID: p.OrgID, RunID: *p.RunID, Tool: in.Tool,
-			Arguments: args, Traceparent: in.Traceparent})
+			Arguments: args, Traceparent: in.Traceparent, Source: in.Source, MaxCalls: MaxToolCallsPerRun})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrLimitExceeded
+		}
 		return err
 	})
 	return id, err
@@ -70,8 +84,8 @@ func (s *Service) RecordToolCall(ctx context.Context, p principal.Principal, in 
 
 // toolArguments checks the tool name and returns the arguments as JSON.
 func toolArguments(in ToolCallInput) ([]byte, error) {
-	if !toolRe.MatchString(in.Tool) {
-		return nil, fmt.Errorf("tool must match %s: %w", toolRe, apperr.ErrInvalidArgument)
+	if !mcp.ValidToolName(in.Tool) {
+		return nil, fmt.Errorf("tool must be 1-128 of [A-Za-z0-9_.-]: %w", apperr.ErrInvalidArgument)
 	}
 	if in.Arguments == nil {
 		return []byte("{}"), nil
@@ -83,8 +97,8 @@ func toolArguments(in ToolCallInput) ([]byte, error) {
 	return raw, nil
 }
 
-// toolCallGate locks the run and refuses a call of an inactive run or one
-// over MaxToolCallsPerRun.
+// toolCallGate locks the run and refuses a call of an inactive run; the
+// insert after it refuses one over MaxToolCallsPerRun.
 func toolCallGate(ctx context.Context, st Store, orgID, runID uuid.UUID) error {
 	active, err := st.ToolCallGate(ctx, dbq.ToolCallGateParams{OrgID: orgID, ID: runID})
 	switch {
@@ -95,21 +109,14 @@ func toolCallGate(ctx context.Context, st Store, orgID, runID uuid.UUID) error {
 	case !active:
 		return ErrRunNotActive
 	}
-	// A statement of its own: it sees the calls committed while this one
-	// waited for the run lock.
-	n, err := st.CountToolCalls(ctx, dbq.CountToolCallsParams{OrgID: orgID, RunID: runID})
-	if err != nil {
-		return err
-	}
-	if n >= MaxToolCallsPerRun {
-		return ErrLimitExceeded
-	}
 	return nil
 }
 
 // FinishToolCall ends a running tool call of p's run with status ("ok",
 // "error", "pending_approval" or "denied"). A call of another run is
-// ErrNotFound, a finished call ErrFailedPrecondition.
+// ErrNotFound, a finished call ErrFailedPrecondition. The outcome commits
+// asynchronously (dbx.WriteInOrgAsync): a database crash may leave the call
+// running, as a server crash during the call does; nothing authorizes on it.
 func (s *Service) FinishToolCall(ctx context.Context, p principal.Principal, id uuid.UUID, status string) error {
 	if p.RunID == nil {
 		return errNoRun
@@ -117,16 +124,28 @@ func (s *Service) FinishToolCall(ctx context.Context, p principal.Principal, id 
 	if !slices.Contains(toolStatuses, status) {
 		return fmt.Errorf("tool call status must be one of %v: %w", toolStatuses, apperr.ErrInvalidArgument)
 	}
-	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
-		cur, err := st.LockToolCall(ctx, dbq.LockToolCallParams{OrgID: p.OrgID, RunID: *p.RunID, ID: id})
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			return errToolCallNotFound
-		case err != nil:
-			return err
-		case cur != "running":
-			return fmt.Errorf("tool call already finished: %w", apperr.ErrFailedPrecondition)
-		}
-		return st.FinishToolCall(ctx, dbq.FinishToolCallParams{OrgID: p.OrgID, ID: id, Status: status})
+	err := dbx.WriteInOrgAsync(s.pool, p.OrgID, p.UserID, func(w *dbx.Read) error {
+		_, err := newStore(w).FinishToolCall(ctx, dbq.FinishToolCallParams{OrgID: p.OrgID, RunID: *p.RunID, ID: id, Status: status})
+		return err
 	})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return s.unfinished(ctx, p, id)
+}
+
+// unfinished tells why FinishToolCall changed no row: the call is not the
+// run's (ErrNotFound) or already finished (ErrFailedPrecondition).
+func (s *Service) unfinished(ctx context.Context, p principal.Principal, id uuid.UUID) error {
+	err := dbx.ReadInOrg(s.pool, p.OrgID, p.UserID, func(rd *dbx.Read) error {
+		_, err := newStore(rd).ToolCallStatus(ctx, dbq.ToolCallStatusParams{OrgID: p.OrgID, RunID: *p.RunID, ID: id})
+		return err
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return errToolCallNotFound
+	case err != nil:
+		return err
+	}
+	return fmt.Errorf("tool call already finished: %w", apperr.ErrFailedPrecondition)
 }

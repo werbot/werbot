@@ -10,6 +10,7 @@
 	import LabelChips from '#lib/resources/LabelChips.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import ClassChips from '#lib/policies/ClassChips.svelte';
+	import PlanSteps from './PlanSteps.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 
 	interface Props {
@@ -66,7 +67,7 @@
 	}
 </script>
 
-<Drawer bind:open={() => !!id, (v) => !v && onclose()} resizable snapPoints={[480, 720]} width={480} title={view?.resourceName || m.requests_title()}>
+<Drawer bind:open={() => !!id, (v) => !v && onclose()} resizable snapPoints={[480, 720]} width={480} title={view?.kind === 'plan' ? m.requests_kind_plan() : view?.resourceName || m.requests_title()}>
 	{#if view}
 		{@const r = view}
 		<PropertyRow label={m.requests_status()}>
@@ -74,14 +75,16 @@
 			{#if r.breakGlass}<Badge tone="alert">{m.requests_break_glass()}</Badge>{/if}
 		</PropertyRow>
 		<PropertyRow label={m.requests_requester()}>{r.requesterLogin}</PropertyRow>
-		<PropertyRow label={m.requests_resource()}>
-			{#if r.resourceId}{r.resourceName}{:else}<LabelChips labels={r.labelSelector} />{/if}
-		</PropertyRow>
+		{#if r.kind !== 'plan'}
+			<PropertyRow label={m.requests_resource()}>
+				{#if r.resourceId}{r.resourceName}{:else}<LabelChips labels={r.labelSelector} />{/if}
+			</PropertyRow>
+		{/if}
 		{#if r.kind === 'command'}
 			<PropertyRow label={m.requests_command()}><code>{r.command}</code></PropertyRow>
 			<PropertyRow label={m.policies_commands_classes()}><ClassChips classes={r.classes} /></PropertyRow>
 		{:else}
-			<PropertyRow label={m.requests_duration()}>{formatDuration(r.duration) || m.requests_duration_default()}</PropertyRow>
+			<PropertyRow label={r.kind === 'plan' ? m.requests_plan_ttl() : m.requests_duration()}>{formatDuration(r.duration) || m.requests_duration_default()}</PropertyRow>
 			<PropertyRow label={m.requests_reason()}>{r.reason || '—'}</PropertyRow>
 		{/if}
 		<PropertyRow label={m.requests_created()}>{fmt(r.createdAt)}</PropertyRow>
@@ -91,6 +94,12 @@
 			<PropertyRow label={m.requests_decided()}>{fmt(r.decidedAt)}</PropertyRow>
 		{/if}
 		{#if r.comment}<PropertyRow label={m.requests_comment()}>{r.comment}</PropertyRow>{/if}
+		{#if r.kind === 'plan'}
+			<div class="steps">
+				<span class="steps__title">{m.requests_plan_title()}</span>
+				<PlanSteps steps={r.steps} />
+			</div>
+		{/if}
 		{#if r.canDecide}
 			<div class="comment"><FormField multiline label={m.requests_comment()} bind:value={comment} maxlength={1024} /></div>
 		{/if}
@@ -117,7 +126,18 @@
 </Drawer>
 
 <style>
-	.comment {
+	.comment,
+	.steps {
 		margin-top: var(--miso-sp-16);
+	}
+
+	.steps {
+		display: flex;
+		flex-direction: column;
+		gap: var(--miso-sp-08);
+	}
+
+	.steps__title {
+		font: var(--miso-font-ui-13-semi);
 	}
 </style>

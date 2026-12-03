@@ -1,6 +1,8 @@
 package oauth
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"time"
@@ -11,13 +13,18 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/op"
 )
 
-// Provider is the authorization server: discovery, JWKS and the /oauth/ endpoints.
+// Provider is the authorization server: discovery, JWKS and the /oauth/
+// endpoints. mcpResource and clients are set only while URL clients are
+// served; agents creates their agents at consent.
 type Provider struct {
-	handler  http.Handler
-	pool     *pgxpool.Pool
-	users    Users
-	webURL   string
-	verifier *op.AccessTokenVerifier
+	handler     http.Handler
+	pool        *pgxpool.Pool
+	users       Users
+	agents      Agents
+	clients     ClientResolver
+	webURL      string
+	mcpResource string
+	verifier    *op.AccessTokenVerifier
 }
 
 // New builds the provider. Every endpoint lives under /oauth/; op's login
@@ -49,20 +56,30 @@ func New(pool *pgxpool.Pool, key *SigningKey, users Users, agents Agents, cfg Co
 	if u, err := url.Parse(cfg.Issuer); err == nil && u.Scheme == "http" {
 		opts = append(opts, op.WithAllowInsecure())
 	}
-	o, err := op.NewProvider(c, &storage{pool: pool, key: key, client: cliClient{webURL: cfg.WebURL}, agents: agents, idpCheck: cfg.IdPCheck}, op.StaticIssuer(cfg.Issuer), opts...)
+	st := &storage{pool: pool, key: key, client: cliClient{webURL: cfg.WebURL}, agents: agents, idpCheck: cfg.IdPCheck}
+	clients := cfg.Clients
+	if cfg.MCPResource != "" && clients != nil {
+		st.mcpResource = cfg.MCPResource
+	} else {
+		clients = nil
+	}
+	o, err := op.NewProvider(c, st, op.StaticIssuer(cfg.Issuer), opts...)
+	if err != nil {
+		return nil, err
+	}
+	meta, err := discovery(o, st, cfg.Issuer)
 	if err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", o)
-	// RFC 8414 metadata: the same document as openid-configuration.
-	mux.HandleFunc("GET /.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
-		r = r.Clone(r.Context())
-		r.URL.Path = oidc.DiscoveryEndpoint
-		o.ServeHTTP(w, r)
-	})
+	// RFC 8414 metadata: the same document as openid-configuration. Any
+	// method: no request reaches op's own (unmerged) document.
+	mux.HandleFunc(oidc.DiscoveryEndpoint, meta)
+	mux.HandleFunc("/.well-known/oauth-authorization-server", meta)
 	return &Provider{
-		handler: withReqInfo(limitToken(pool, mux)), pool: pool, users: users, webURL: cfg.WebURL,
+		handler: withReqInfo(clients, withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux))),
+		pool:    pool, users: users, agents: agents, clients: clients, webURL: cfg.WebURL, mcpResource: st.mcpResource,
 		verifier: op.NewAccessTokenVerifier(cfg.Issuer, publicKey{key}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),
 	}, nil
 }
@@ -71,3 +88,25 @@ func New(pool *pgxpool.Pool, key *SigningKey, users Users, agents Agents, cfg Co
 // /.well-known/oauth-authorization-server and /oauth/* (bodies up to 64 KiB,
 // POST /oauth/token rate limited per client IP).
 func (p *Provider) Handler() http.Handler { return p.handler }
+
+// discovery serves the metadata document built once: op's, plus RFC 9207
+// iss support and, while URL clients are served, CIMD support and scope mcp.
+// No registration_endpoint: there is no dynamic client registration.
+func discovery(o *op.Provider, st *storage, issuer string) (http.HandlerFunc, error) {
+	d := op.CreateDiscoveryConfig(op.ContextWithIssuer(context.Background(), issuer), o, st)
+	if st.mcpResource != "" {
+		d.ClientIDMetadataDocumentSupported = true
+		d.ScopesSupported = append(d.ScopesSupported, ScopeMCP)
+	}
+	body, err := json.Marshal(struct {
+		*oidc.DiscoveryConfiguration
+		Iss bool `json:"authorization_response_iss_parameter_supported"`
+	}{d, true})
+	if err != nil {
+		return nil, err
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}, nil
+}

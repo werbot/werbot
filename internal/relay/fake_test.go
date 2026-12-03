@@ -119,7 +119,7 @@ func (p *memPipe) put(f frame) error {
 	}
 }
 
-func (p *memPipe) Write(b []byte) error        { return p.put(frame{data: b}) }
+func (p *memPipe) Write(b []byte) error        { return p.put(frame{data: bytes.Clone(b)}) } // a real pipe sends before Write returns
 func (p *memPipe) Resize(cols, rows int) error { return p.put(frame{cols: cols, rows: rows}) }
 func (p *memPipe) Close(reason string) error {
 	if err := p.put(frame{close: &reason}); err != nil && !errors.Is(err, errPipeClosed) {
@@ -138,7 +138,7 @@ type fakeGateway struct {
 	results chan error    // what Bridge returned
 }
 
-func startGateway(t *testing.T, c *cluster, via *Relay) *fakeGateway {
+func startGateway(t testing.TB, c *cluster, via *Relay) *fakeGateway {
 	t.Helper()
 	g := &fakeGateway{tk: c.tk, ids: make(chan uuid.UUID, 16), peers: make(chan *memPipe, 16), results: make(chan error, 16)}
 	g.via.Store(via)
@@ -187,7 +187,7 @@ type cluster struct {
 	stops []func() error
 }
 
-func newCluster(t *testing.T, n int, tune func(i int, r *Relay)) *cluster {
+func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 	t.Helper()
 	pool, _ := dbtest.New(t)
 	c := &cluster{pool: pool, ca: newCA(t), tk: &fakeTickets{org: uuid.New(), inst: uuid.New(), m: map[uuid.UUID]Ticket{}}}
@@ -204,7 +204,7 @@ func newCluster(t *testing.T, n int, tune func(i int, r *Relay)) *cluster {
 }
 
 // metric is the value of one series of r's registry; 0 when absent.
-func metric(t *testing.T, r *Relay, series string) int64 {
+func metric(t testing.TB, r *Relay, series string) int64 {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	r.reg.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
@@ -218,7 +218,7 @@ func metric(t *testing.T, r *Relay, series string) int64 {
 	return 0
 }
 
-func streams(t *testing.T, r *Relay) int64 { return metric(t, r, "werbot_relay_streams") }
+func streams(t testing.TB, r *Relay) int64 { return metric(t, r, "werbot_relay_streams") }
 
 func rejected(t *testing.T, r *Relay, reason string) int64 {
 	return metric(t, r, `werbot_relay_rejected_total{reason="`+reason+`"}`)
@@ -256,7 +256,7 @@ func closeReason(p Pipe) string {
 	}
 }
 
-func drained(t *testing.T, rs ...*Relay) {
+func drained(t testing.TB, rs ...*Relay) {
 	t.Helper()
 	for _, r := range rs {
 		require.Eventually(t, func() bool { return streams(t, r) == 0 }, 5*time.Second, 10*time.Millisecond, "every slot released")

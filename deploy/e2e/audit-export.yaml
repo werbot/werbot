@@ -1,0 +1,40 @@
+# Audit export e2e stand (make e2e-audit, CI job e2e-audit): an OpenTelemetry
+# Collector with OTLP/HTTP on 127.0.0.1:14318 and syslog over TLS with client
+# certificates on 127.0.0.1:16514, and rsyslog with syslog over TLS on
+# 127.0.0.1:26514. Both write what they receive to the volume out; the tests
+# read it with docker compose cp. audit-export/gencerts.sh writes the
+# certificates to audit-export/tls. Test only.
+name: werbot-audit-export
+
+services:
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
+    user: "0:0" # the volume is root's
+    command: ["--config=/etc/otelcol/config.yaml"]
+    ports:
+      - "127.0.0.1:14318:4318"
+      - "127.0.0.1:16514:6514"
+    volumes:
+      - ./audit-export/otelcol.yaml:/etc/otelcol/config.yaml:ro
+      - ./audit-export/tls:/tls:ro
+      - out:/out
+
+  rsyslog:
+    build:
+      context: ./audit-export
+      dockerfile: rsyslog.Dockerfile
+    ports:
+      - "127.0.0.1:26514:6514"
+    volumes:
+      - ./audit-export/rsyslog.conf:/etc/rsyslog.conf:ro
+      - ./audit-export/tls:/tls:ro
+      - out:/out
+    healthcheck:
+      # listening, without a connection: a plain one is a failed TLS handshake in the log
+      test: ["CMD-SHELL", "netstat -ltn | grep -q ':6514 '"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  out:

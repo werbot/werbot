@@ -22,22 +22,37 @@ func compileSubjects(s *gatewayv1.Snapshot) (map[uuid.UUID][]uuid.UUID, [][]byte
 	if err != nil {
 		return nil, nil, err
 	}
+	cas, err := parseCAKeys(s.GetUserCaKeys(), "user")
+	if err != nil {
+		return nil, nil, err
+	}
+	return members, cas, nil
+}
+
+// parseCAKeys reads authorized_keys lines of the snapshot's what ("user",
+// "host") CA keys into their wire form; a line that does not parse is an error.
+func parseCAKeys(keys []string, what string) ([][]byte, error) {
 	var cas [][]byte
-	for _, k := range s.GetUserCaKeys() {
+	for _, k := range keys {
 		pub, _, _, _, err := gossh.ParseAuthorizedKey([]byte(k))
 		if err != nil {
-			return nil, nil, errors.New("snapshot user CA: invalid key")
+			return nil, errors.New("snapshot " + what + " CA: invalid key")
 		}
 		cas = append(cas, pub.Marshal())
 	}
-	return members, cas, nil
+	return cas, nil
+}
+
+// hasKey reports whether key's wire form is one of cas.
+func hasKey(cas [][]byte, key gossh.PublicKey) bool {
+	b := key.Marshal()
+	return slices.ContainsFunc(cas, func(ca []byte) bool { return bytes.Equal(ca, b) })
 }
 
 // IsUserCA reports whether key is a user CA of the snapshot's organization.
 // Each organization has its own CA: another organization's certificate fails.
 func (p *Policy) IsUserCA(key gossh.PublicKey) bool {
-	b := key.Marshal()
-	return slices.ContainsFunc(p.userCAs, func(ca []byte) bool { return bytes.Equal(ca, b) })
+	return hasKey(p.userCAs, key)
 }
 
 // checkUserCert verifies a user certificate offered for login: signed by the

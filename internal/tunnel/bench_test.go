@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -186,7 +187,9 @@ func (g *gw) connect(t *testing.T, hb *gatewayv1.Heartbeat) *conn {
 	if hb == nil {
 		hb = &gatewayv1.Heartbeat{Version: "1.0"}
 	}
-	if err := c.send(hb); err != nil {
+	// a stream the server already ended fails Send with io.EOF; Receive
+	// below then reports the server's error (connect-go contract)
+	if err := c.send(hb); err != nil && !errors.Is(err, io.EOF) {
 		t.Fatal(err)
 	}
 	go func() {

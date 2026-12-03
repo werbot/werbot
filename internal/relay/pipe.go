@@ -17,6 +17,9 @@ const (
 	ReasonNotFound = "not_found"
 	ReasonLimit    = "limit"
 	ReasonError    = "error"
+	// ReasonNotConnected is an mcp stream refused because its user has not
+	// connected the upstream account.
+	ReasonNotConnected = "not_connected"
 )
 
 // Stream limits: one received message, one sent data frame and the window

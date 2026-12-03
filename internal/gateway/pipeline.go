@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -17,6 +16,7 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway/recorder"
+	"github.com/werbot/werbot/internal/gateway/secrets"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
@@ -39,26 +39,6 @@ type Identity struct {
 	Cert          *sshca.Identity
 }
 
-// OpenRequest is what a front asks the pipeline to open.
-type OpenRequest struct {
-	Front    string
-	Kind     Kind
-	Identity Identity
-	Resource string // resource name
-	Target   string // KindStream, KindDatagram: host:port
-	ClientIP netip.Addr
-	Window   Window    // KindTerminal: initial size for the recorder
-	Command  string    // KindExec, KindTerminal with a command: the command to run
-	Notice   io.Writer // the user's side channel: stderr of an exec, the PTY of a terminal
-	// Handshake is the user the front authenticated for Identity; nil: none.
-	Handshake *Handshake
-	ToolCall  uuid.UUID // an agent's tool call (sshca.EnvToolCall); uuid.Nil: none
-	MFA       MFAStep
-	Transport string // "tcp" | "ws" | "internal" (the web terminal); "": tcp
-	// RemoteForward: KindStream from tcpip-forward, Target "<bind_host>:<bind_port>".
-	RemoteForward bool
-}
-
 // control is the control plane of the pipeline; *tunnelClient implements it.
 type control interface {
 	AuthenticateUser(ctx context.Context, id Identity, ip netip.Addr) (User, error)
@@ -66,6 +46,12 @@ type control interface {
 	RecordDenial(ctx context.Context, runID uuid.UUID, resource, command string, classes, reasons []string) (paused bool, err error)
 	PinHostKey(ctx context.Context, resourceID uuid.UUID, alg string, key []byte) error
 	RequestApproval(ctx context.Context, r approvalRequest) (approvalTicket, error)
+	GetWriteCredential(ctx context.Context, sessionID uuid.UUID, approvalID string, opSHA [32]byte) (Secret, error)
+	GetProbeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
+	ReportMCPTools(ctx context.Context, resourceID uuid.UUID, tools []MCPTool) ([]MCPToolPin, error)
+	RefreshCredential(ctx context.Context, sessionID uuid.UUID) (Secret, error)
+	secrets.Control // login material of the secret stores
+	SignTargetCert(ctx context.Context, sessionID uuid.UUID, login string, publicKey []byte) ([]byte, error)
 	GetApproval(ctx context.Context, id string) (status string, err error)
 	SubscribeApproval(id string) (decided <-chan struct{}, unsubscribe func())
 	Policy() *Policy
@@ -99,9 +85,11 @@ type Pipeline struct {
 	busy, notReady, spoolFull, panics *metrics.Counter
 	meters                            meters
 	denials                           *denials
+	queryDenials                      queryDenials  // agent operation denials on their way to RecordDenial
 	beats                             atomic.Uint64 // heartbeats built
 	guard                             localGuard
 	health                            *prober
+	resolver                          *secrets.Resolver // credential references of the snapshot's secret stores
 	dial                              func(ctx context.Context, network, address string) (net.Conn, error)
 	now                               func() time.Time
 	dropped                           *metrics.Counter // live view events observers lost: they fell behind
@@ -142,48 +130,27 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 		dropped:      reg.Counter("werbot_gateway_observer_drops_total", "Live view events an observer lost: it fell behind."),
 	}
 	p.dial = p.guard.dialer()
+	p.resolver = secrets.New(ctl, p.dial, !cfg.DenyLocalTargets, reg) // embedded: no pod token (hostAuth)
 	p.health = newProber(ctl.Policy, tcpProbe(p.dial), reg)
+	p.health.probeDial, p.health.stores = p.dial, p.resolver
+	p.health.readonly = newReadonlyChecks(p.probeCredential, p.dial, reg)
 	return p
-}
-
-// Open checks the request in contract order and starts the session on the server.
-// Any error frees the slot and, unless it is ErrNotReady, is reported as a denial
-// (p.deny). A spool at SpoolMax, or one that cannot write, refuses the kinds the
-// resource type records: recording is mandatory for them.
-func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
-	if err := p.active.reserve(p.cfg.MaxSessions); err != nil {
-		p.deny(ctx, r, AccessRequest{}, err)
-		return nil, p.reject(err)
-	}
-	s, req, err := p.open(ctx, r)
-	if err != nil {
-		p.active.release()
-		p.deny(ctx, r, req, err)
-		return nil, p.reject(err)
-	}
-	return s, nil
-}
-
-func (p *Pipeline) reject(err error) error {
-	switch {
-	case errors.Is(err, ErrBusy):
-		p.busy.Inc()
-	case errors.Is(err, ErrNotReady):
-		p.notReady.Inc()
-	case errors.Is(err, ErrSpoolMax):
-		p.spoolFull.Inc()
-	}
-	return err
 }
 
 // open returns the request it decided, also with an error, for the denial. After
 // an approval wait that is the recheck's: the session runs on its user and resource.
 func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessRequest, error) {
 	pol, req, host, err := p.decide(ctx, r)
+	if err == nil {
+		err = webTicketMatches(req.User, r, req.Resource)
+	}
 	if err != nil {
 		return nil, req, err
 	}
 	typ, _ := connector.Lookup(req.Resource.Type)
+	if err := p.sftpCheck(pol, r, typ); err != nil {
+		return nil, req, err
+	}
 	recorded := typ.Records(r.Kind)
 	if err := p.servable(ctx, r.Kind, req.Resource, host, recorded); err != nil {
 		return nil, req, err
@@ -198,17 +165,22 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		return nil, req, err
 	}
 	u, res := req.User, req.Resource
-	id, secret, err := p.ctl.StartSession(ctx, u.ID, res.ID, r.ClientIP, r.Kind, r.Target, req.Command, req.Classes, req.Paths, startOf(u, r))
+	args, stream, err := p.preSession(ctx, r, res, startOf(u, r))
+	if err != nil {
+		return nil, req, err
+	}
+	id, secret, err := p.ctl.StartSession(ctx, u.ID, res.ID, r.ClientIP, r.Kind, r.Target, req.Command, req.Classes, req.Paths, args)
 	if err != nil {
 		return nil, req, startErr(err)
 	}
-	rec := p.recording(id, r, recorded)
+	rec := p.recording(id, r, recorded, recordFormat(r, typ))
 	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), started: time.Now(), rec: rec}
 	t.idle, t.max = limits(res, p.cfg)
 	p.active.add(id, t) // reported in heartbeats from now on, so the server keeps the session
 	s := &Session{
-		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target,
+		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
 		Command: r.Command, Classes: req.Classes, Paths: req.Paths, Console: req.Console,
+		SignCert: p.signCert(id), CheckHostCert: p.checkHostCert,
 		PinKey:    func(alg string, key []byte) error { return p.pinKey(res, alg, key) },
 		Dial:      p.dial,
 		Recording: rec,
@@ -256,6 +228,7 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 		}
 	}()
 	defer maskExec(s, p.ctl.Policy())() // flushes right after Serve, before Run returns
+	ctx = WithHooks(ctx, p.hooks(s))
 	if s.Console {
 		return false, c.(ConsoleServer).ServeConsole(ctx, s) // Open checked it: never a raw shell
 	}
@@ -273,7 +246,7 @@ func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
 	if c := p.active.countersOf(s.ID); c != nil {
 		final = countersProto(s.ID, c.load())
 	}
-	if err := p.spool.End(s.ID, reason, final, s.result()); err != nil {
+	if err := p.spool.End(s.ID, reason, final, withFetches(s.result(), s)); err != nil {
 		p.log.Error("session: end not spooled; the server closes it as lost", "session_id", s.ID, "reason", reason, "error", err)
 	}
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

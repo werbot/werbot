@@ -19,3 +19,16 @@ export function unhealthy(list: Resource[]): Resource[] {
 export function onlineCount(list: { online: boolean }[]): { online: number; total: number } {
 	return { online: list.filter((g) => g.online).length, total: list.length };
 }
+
+/**
+ * The notice of the upstream authorization callback (?mcp_connected=<resource> or ?mcp_error=<code>), plain text only:
+ * a name outside ^[a-z0-9-]{1,63}$ is dropped, an error code outside ^[A-Za-z0-9_.-]{1,64}$ becomes server_error.
+ */
+export function mcpCallback(params: { get(name: string): string | null }): { connected: string; error: string } {
+	const connected = params.get('mcp_connected') ?? '';
+	const error = params.get('mcp_error');
+	return {
+		connected: /^[a-z0-9-]{1,63}$/.test(connected) ? connected : '',
+		error: error === null ? '' : /^[A-Za-z0-9_.-]{1,64}$/.test(error) ? error : 'server_error'
+	};
+}

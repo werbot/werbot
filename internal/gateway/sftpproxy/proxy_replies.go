@@ -1,0 +1,113 @@
+package sftpproxy
+
+import (
+	"io"
+
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
+)
+
+// ownCall sends the gateway's own one-path request of type typ and waits for
+// the target's reply.
+func (p *proxy) ownCall(typ byte, path string) (reply, error) {
+	p.mu.Lock()
+	id := p.newID()
+	p.pending[id] = &call{own: true}
+	p.mu.Unlock()
+	if err := writePacket(p.target, packet{typ: typ, id: id, body: appendString(nil, path)}); err != nil {
+		return reply{}, err
+	}
+	select {
+	case rp := <-p.own:
+		return rp, nil
+	case <-p.closed:
+		return reply{}, errClosed
+	}
+}
+
+// newID is the next request id not in flight; mu is held.
+func (p *proxy) newID() uint32 {
+	for {
+		p.lastID++
+		if _, used := p.pending[p.lastID]; !used {
+			return p.lastID
+		}
+	}
+}
+
+// drain waits until every forwarded client request is answered.
+func (p *proxy) drain() error {
+	p.mu.Lock()
+	p.clientEOF = true
+	p.checkDrained()
+	p.mu.Unlock()
+	select {
+	case <-p.drained:
+	case <-p.closed:
+	}
+	return nil
+}
+
+// checkDrained marks the session drained after the client's end once no
+// client request awaits its reply; mu is held.
+func (p *proxy) checkDrained() {
+	if p.clientEOF && p.inflight == 0 {
+		p.drainOne.Do(func() { close(p.drained) })
+	}
+}
+
+// fromTarget routes the target's replies: own ones to the waiting check,
+// the rest to the client under the client's id.
+func (p *proxy) fromTarget() error {
+	var buf []byte
+	for {
+		pk, frame, err := readPacket(p.target, buf)
+		buf = frame
+		switch {
+		case err == io.EOF: //nolint:errorlint // readPacket returns io.EOF itself
+			return nil
+		case err != nil:
+			return err
+		}
+		r, err := parseResponse(pk)
+		if err != nil {
+			return err
+		}
+		if err := p.answer(pk, frame, r); err != nil {
+			return err
+		}
+	}
+}
+
+// answer handles the reply pk (r parsed, frame its bytes): a reply to no
+// request in flight is ErrMalformed.
+func (p *proxy) answer(pk packet, frame []byte, r response) error {
+	p.mu.Lock()
+	c, ok := p.pending[pk.id]
+	delete(p.pending, pk.id)
+	var e *dbproxy.Entry
+	if ok && !c.own {
+		e = p.account(c, pk.typ, r)
+	}
+	p.mu.Unlock()
+	switch {
+	case !ok:
+		return ErrMalformed
+	case c.own:
+		p.own <- reply{pk.typ, r}
+		return nil
+	case e != nil:
+		p.g.Log(*e)
+	}
+	setID(frame, c.clientID)
+	p.wmu.Lock()
+	_, err := p.client.Write(frame)
+	p.wmu.Unlock()
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.inflight-- // after the write: a client that stops reading fills MaxInFlight
+	p.checkDrained()
+	p.mu.Unlock()
+	return nil
+}

@@ -1,4 +1,4 @@
-//go:build cluster || load || redteam
+//go:build cluster || load || redteam || sshd || compat
 
 // Package cluster is the multi-node docker stand of stage 7a and its harness:
 // two server replicas, two web replicas and a two-instance gateway pool behind

@@ -1,13 +1,13 @@
 # Load tests
 
-Manual, not part of CI. Criteria: design doc 10 §8.3 (L1–L5) and §10.1 (budgets).
+Manual, not part of CI. Criteria: design doc 10 §8.3 (L1–L5) and §10.1 (budgets); L6: design doc 13 §14 and §4.1 (hot-path budgets).
 
 ## Run
 
 Linux host, Docker with Compose v2, Go 1.27.4, `ulimit -n 65536`.
-`make load` runs L1–L5, each on a fresh stand (`test/cluster/docker-compose.yaml`), removed after the test.
+`make load` runs L1–L6, each on a fresh stand (`test/cluster/docker-compose.yaml`), removed after the test.
 One test: `make load LOAD_TESTS=L2`. Smaller run: `LOAD_ARGS='-load.sessions=100 -load.duration=1m'`.
-Flags (defaults are the design-doc profile): `-load.sessions=5000`, `-load.rate=100` (new SSH sessions per second), `-load.duration=10m` (L1/L3), `-load.idle=5m` (L4 hold), `-load.tcp=500`, `-load.udp=100` (L1 mix), `-load.instances=200`, `-load.resources=10000` (L2), `-load.agent-runs=20`, `-load.agent-rate=1000` (ssh_exec calls per minute in total), `-load.agent-duration=10m` (at most 1h), `-load.relays=500`, `-load.relay-hold=2m` (L5).
+Flags (defaults are the design-doc profile): `-load.sessions=5000`, `-load.rate=100` (new SSH sessions per second), `-load.duration=10m` (L1/L3), `-load.idle=5m` (L4 hold), `-load.tcp=500`, `-load.udp=100` (L1 mix), `-load.instances=200`, `-load.resources=10000` (L2), `-load.agent-runs=20`, `-load.agent-rate=1000` (ssh_exec calls per minute in total), `-load.agent-duration=10m` (at most 1h), `-load.relays=500`, `-load.relay-hold=2m` (L5), `-load.l6-samples=5000`, `-load.l6-sessions=50`, `-load.l6-events=600000` (L6).
 The SSH target and the echo targets run in the test process and listen on the Docker bridge address, so allow traffic from the Docker networks to the host. The harness dials nginx on its bridge IP (`10.231.0.10`), not the docker-proxy port.
 Every criterion prints a `RESULT | <load> | <metric> | <criterion> | <result> | PASS/FAIL` line.
 
@@ -32,7 +32,34 @@ Every criterion prints a `RESULT | <load> | <metric> | <criterion> | <result> | 
 
 ### L5 stand and results
 
-Default profile (20 runs at 1 000 calls a minute for 10 minutes, 500 relayed terminals held 2 minutes). All rows PASS, exit code 0.
+Release-gate run of 2026-12-02, one `make load` with L6 ([L6 stand and results](#l6-stand-and-results)): default profile (20 runs at 1 000 calls a minute for 10 minutes, 500 relayed terminals held 2 minutes). All rows PASS, exit code 0.
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-02 (run 22:34–22:52 UTC, L5 and L6) |
+| Werbot commit | beb88fa2 |
+| Host | 8 vCPU AMD EPYC-Milan (KVM, 4 cores × 2 threads), 30 GiB RAM, 225 GB disk; nothing else runs on it |
+| OS, kernel | Ubuntu 26.04.1 LTS, 7.0.0-44-generic |
+| Docker, Compose, Go | 29.10.1, 5.8.1, 1.27.4 |
+| Command | `ulimit -n 65536; make load LOAD_TESTS='L5 L6'` |
+
+| Load | Metric | Criterion | Result | Pass |
+|---|---|---|---|---|
+| L5 | agent ssh_exec errors | 0 | 0 of 10000 | PASS |
+| L5 | agent ssh_exec answered | 10000 | 10000 | PASS |
+| L5 | agent sessions recorded | = calls | 10000 of 10000 | PASS |
+| L5 | agent ssh_exec rate | reference | 1000/min over 20 runs | PASS |
+| L5 | agent ssh_exec p99 | reference | 54ms | PASS |
+| L5 | RSS gw1 / gw2 (AgentExec) | ≤ budget | max 81.2 / 80.7 MB, budget 200 MB; 0 of 120 samples over | PASS |
+| L5 | RSS server1 / server2 (AgentExec) | ≤ budget | max 193.7 / 113.6 MB, budget 300.1 MB; 0 of 120 samples over | PASS |
+| L5 | terminals broken during the hold | 0 | 0 | PASS |
+| L5 | werbot_relay_streams server2 / server1 | 500 / 500 | 500 / 500 | PASS |
+| L5 | werbot_relay_rejected_total{reason="limit"} | 0 | 0 | PASS |
+| L5 | RSS gw1 (Relays) | ≤ budget | max 236.9 MB, budget 328.0 MB at 500 active; 0 of 32 samples over | PASS |
+| L5 | RSS server1 (Relays) | ≤ budget | max 299.7 MB, budget 332.1 MB at 501 active; 0 of 32 samples over | PASS |
+| L5 | RSS server2 (Relays) | ≤ budget | max 142.8 MB, budget 332.0 MB at 500 active; 0 of 32 samples over | PASS |
+
+Run 11 of 2026-11-25 ([L5 run history](#l5-run-history)), default profile. All rows PASS, exit code 0.
 
 | Field | Value |
 |---|---|
@@ -111,6 +138,106 @@ The cost grows with the number of bindings, so at 10 000 bindings the 5 ms p99 b
 | agent (two passes), 100-path command | 0.91 ms | 1.4 ms | 4.2 ms | 10.1–11.4 ms |
 
 Owner decision O1: the gate stays at 1 000 bindings. Splitting the policies per resource is phase 3. [docs/scaling.md](../../docs/scaling.md#resources) lists it as a known limit.
+
+## L6: phase-3 budgets
+
+`make load LOAD_TESTS=L6`. One stand with the phase-3 targets (`test/targets/phase3.yaml`, `SetupPhase3`), four subtests; each sets up what it needs, so any one runs alone (`go test -tags load -run 'TestL6/<name>'`).
+The database targets have fixed addresses on the stand's public network (`10.231.0.51`–`.53`): the direct baseline, so Linux only.
+Smaller run: `LOAD_ARGS='-load.l6-samples=1000 -load.l6-sessions=10 -load.l6-events=100000'`.
+
+| Load | Metric | Criterion |
+|---|---|---|
+| L6 | prod-db, prod-mysql: repeated and prepared added p50 / p99 | ≤ 0.1 / 0.5 ms |
+| L6 | prod-redis: repeated `GET` added p50 / p99 | ≤ 0.1 / 0.5 ms |
+| L6 | prod-db, prod-mysql: new text added p99 | ≤ 2 ms |
+| L6 | prod-db: stream (Werbot / direct) | ≥ 90 % |
+| L6 | prod-mysql, prod-redis: stream (Werbot / tcp) | ≥ 90 % of a `tcp` resource to the same target in the same run |
+| L6 | connect added p99 (each database) | ≤ 30 ms |
+| L6 | OpenBao kv get p99 (precondition) | ≤ 20 ms, else `VaultConnect` skips |
+| L6 | vault-db connect added p99 (over direct) | ≤ 30 ms |
+| L6 | remote db_query added p99 (warm run, nginx affinity) | ≤ 10 ms |
+| L6 | export rate (one sink) | ≥ 2000 events/s |
+| L6 | background operations failed | 0 |
+| L6 | RSS gw1 / gw2 | ≤ budget + 700 MiB (parser) |
+| L6 | RSS server1 / server2 | ≤ budget |
+
+- `DatabaseOverhead`: alice's sessions use a `direct-tcpip` channel per session, as `werbot connect`. The repeated, prepared, new-text and connect rows dial gw1's SSH entry straight (`10.231.0.21:2222` with the PROXY protocol header nginx would send, naming the harness); the nginx hop is covered by the cluster scenarios (owner decision 2026-12-02). The stream rows and the background sessions go through nginx `:2201` to gw1. The direct session goes from the same host to the target's public address as the primary account. Alice gets a query rule on the three databases (`l6-query-rule`, deny `destructive`) and the test waits until gw1 refuses a destructive statement, so no operation takes the fast path and a new text is fully parsed. Cleanup deletes the rule; the other subtests run without it. `-load.l6-sessions` background sessions per database (each its own SSH connection to gw1) run a repeated operation 20 times a second during the whole subtest. Rows: repeated `SELECT 1` / `GET order:1`, prepared `SELECT $1` / `SELECT ?`, a new text `SELECT <n>` never sent before, the stream (100 000 rows of 1 KiB; a 64 MiB Redis value), the connect.
+- Stream baselines: prod-db is held to the direct read (13 §4.1). prod-mysql and prod-redis are held to a `tcp` resource (`prod-mysql-tcp`, `prod-redis-tcp`) created for the row on the same pool to the same host (`mysqltarget:3306`, `redistarget:6379`) and read the same way: through nginx `:2201` and gw1 over a `direct-tcpip` channel, with the primary account. The tcp connector copies each way, so the row is what the database connector adds over Werbot's SSH transport (owner decisions 2026-12-02, after O7 and preflight 26: Ruling L6-a). The connectors' own ratio to direct is `make bench-hot`.
+  - Redis: a relay without SSH is not the reference. On the 8 vCPU stand host, `x/crypto/ssh` with a plain copy behind it and no Werbot code carries 0.46–0.48 of a plain relay (best cipher, `aes128-gcm`, about 870 MB/s), while the Redis connector alone keeps 1.9 of it (`TestHotPathRedis`).
+  - MySQL: direct is not the reference on a shared host. mysqld is the bound (one core at 100 % in both reads) and runs the same instructions per MB, but at 10–20 % lower IPC while the Werbot read's client, gw1 and nginx take about 5 more cores of the same host; pinning mysqld to its own vCPU did not change it. Werbot against direct landed at 81.6–92.6 % per attempt over four runs; the connector alone keeps 0.93–0.97 of direct (`TestHotPathMySQL`), and gw1 spends about 70 % of its CPU in the kernel's network path and 8 % in SSH encryption, the relay itself barely shows.
+  - Every stream row prints direct, tcp where used, and Werbot in MB/s.
+- Method, as `make bench-hot`: direct and Werbot operations interleaved, 200 warm-up pairs, then `-load.l6-samples` measured pairs (200 for connects); added = Werbot's percentile − direct's (nearest rank); best of three attempts (`hotpath.Attempts`; the first within budget), and every result row names its attempt (`attempt k of 3`). A stream attempt compares the median of 5 interleaved reads after one warm-up. A failed or refused operation fails the test: it is never a fast sample.
+- `VaultConnect`: 200 kv gets of the vault-db secret from the harness (published port), p99 ≤ 20 ms, else the subtest skips (a slow OpenBao is the stand, not Werbot). A skip is not a pass: rerun until the precondition holds and the row passes before the tag. Then connects to vault-db straight to gw1's SSH entry (password from OpenBao; the test checks it logs in as `vault_app`) against direct connects to the same target as `vault_app`: the added p99 is over the database's own handshake (13 §4.1).
+- `RemoteDBQueryWarm`: a remote MCP client (MCP token of the stand's CIMD client) calls `db_query` `SELECT 1` on prod-db through nginx, where `/mcp` is hashed by `Authorization` to one replica (`test/cluster/nginx.conf`), against the same query on a direct session. Every call must answer `ok`. `/mcp` allows 600 requests a minute per client session (every POST, `initialize` included), so the test starts a new run (a new MCP token: a new client session) every 590 calls and warms its session with 50 unmeasured calls: every measured call is a repeated call in a warm run, within the product's limit, which stays as shipped. A run is also below the 1 000 tool calls of `MaxToolCallsPerRun`; the token endpoint allows 60 tokens a minute per IP, far above the rotation rate.
+- `ExportThroughput`: `-load.l6-events` audit events (`resource.update`) are inserted by SQL, 1 000 a transaction, behind a disabled OCSF webhook sink; the sink is enabled and the receiver of the test process (TLS, stand CA) answers at once. Every event must arrive; the rate is the events over the time from the first to the last delivery seen (polled every 100 ms, reading only the deliveries since the last poll, plus one poll: a lower bound).
+- RSS as in "How it is measured"; the gateway budget adds the 700 MiB ceiling of the SQL parser (docs/scaling.md, preflight 26: C28). A miss of a budget goes to the owner stage with a profile; the thresholds are not raised.
+
+### L6 stand and results
+
+Release-gate run of 2026-12-02 ([release-v1.md](../../docs/maintainers/release-v1.md) step 4.1), one `make load` with L5: host, commit and command in [L5 stand and results](#l5-stand-and-results). Default profile (`-load.l6-samples=5000`, `-load.l6-sessions=50`, `-load.l6-events=600000`). All rows PASS on attempt 1 of 3, no skip, exit code 0.
+
+| Load | Metric | Criterion | Result | Pass |
+|---|---|---|---|---|
+| L6 | prod-db repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.082 / 0.136 ms | PASS |
+| L6 | prod-db prepared added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.084 / 0.151 ms | PASS |
+| L6 | prod-db new text added p99 | ≤ 2 ms | 0.234 ms | PASS |
+| L6 | prod-db stream (Werbot / direct) | ≥ 90 % | 113.5 % (direct 430, Werbot 488 MB/s) | PASS |
+| L6 | prod-db connect added p99 | ≤ 30 ms | 8.870 ms | PASS |
+| L6 | prod-mysql repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.070 / 0.141 ms | PASS |
+| L6 | prod-mysql prepared added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.071 / 0.148 ms | PASS |
+| L6 | prod-mysql new text added p99 | ≤ 2 ms | 0.166 ms | PASS |
+| L6 | prod-mysql stream (Werbot / tcp) | ≥ 90 % | 100.9 % (direct 247, tcp 223, Werbot 225 MB/s) | PASS |
+| L6 | prod-mysql connect added p99 | ≤ 30 ms | 8.302 ms | PASS |
+| L6 | prod-redis repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.096 / 0.348 ms | PASS |
+| L6 | prod-redis stream (Werbot / tcp) | ≥ 90 % | 107.2 % (direct 2421, tcp 579, Werbot 621 MB/s) | PASS |
+| L6 | prod-redis connect added p99 | ≤ 30 ms | 7.745 ms | PASS |
+| L6 | background operations failed (50 sessions × 3 at 20/s) | 0 | 0 of 108983 | PASS |
+| L6 | RSS gw1 / gw2 | ≤ budget | max 386.8 / 332.3 MB, budget 972.4 / 934.0 MB; 0 of 7 samples over | PASS |
+| L6 | RSS server1 / server2 (DatabaseOverhead) | ≤ budget | max 195.3 / 99.2 MB, budget 300.1 MB; 0 of 7 samples over | PASS |
+| L6 | OpenBao kv get p99 (precondition) | ≤ 20 ms | 0.961 ms | PASS |
+| L6 | vault-db connect added p99 (over direct) | ≤ 30 ms | 10.638 ms | PASS |
+| L6 | remote db_query added p99 (warm run, nginx affinity) | ≤ 10 ms | 5.601 ms | PASS |
+| L6 | export: events delivered | 600000 | 600000 of 600000 | PASS |
+| L6 | export rate (one sink) | ≥ 2000 events/s | 9019 events/s | PASS |
+| L6 | RSS server1 / server2 (ExportThroughput) | ≤ budget | max 112.9 / 108.8 MB, budget 300.6 / 300.5 MB; 0 of 14 samples over | PASS |
+
+The first full-profile run of the day, on 05cb09de with the same host and command, failed two stream rows held to the old references: prod-mysql 89.3 % of direct (attempt 3 of 3) and prod-redis 45.2 % of a relay without SSH; every other L5 and L6 row passed. The profiles under "Stream baselines" above led to the tcp references (owner decisions 2026-12-02); the thresholds are unchanged.
+
+Trial run on the owner's Linux host (owner decision O2) with a reduced profile, before the stream references changed:
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-02 |
+| Werbot commit | 0c6926ff |
+| Host | 8 vCPU, 30 GiB RAM, dedicated to the load stand |
+| OS | Ubuntu 26.04 |
+| Docker, Compose, Go | 29.10.1, 5.8.1, 1.27.4 |
+| Command | `make load LOAD_TESTS=L6 LOAD_ARGS='-load.l6-samples=1000 -load.l6-sessions=10 -load.l6-events=100000'` |
+
+| Load | Metric | Criterion | Result | Pass |
+|---|---|---|---|---|
+| L6 | prod-db repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.092 / 0.132 ms | PASS |
+| L6 | prod-db prepared added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.097 / 0.149 ms | PASS |
+| L6 | prod-db new text added p99 | ≤ 2 ms | 0.276 ms | PASS |
+| L6 | prod-db stream (Werbot / direct) | ≥ 90 % | 105.5 % (direct 424, Werbot 448 MB/s) | PASS |
+| L6 | prod-db connect added p99 | ≤ 30 ms | 8.276 ms | PASS |
+| L6 | prod-mysql repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.083 / 0.195 ms | PASS |
+| L6 | prod-mysql prepared added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.081 / 0.129 ms | PASS |
+| L6 | prod-mysql new text added p99 | ≤ 2 ms | 0.130 ms | PASS |
+| L6 | prod-mysql stream (Werbot / direct) | ≥ 90 % | 90.8 % (direct 286, Werbot 260 MB/s) | PASS |
+| L6 | prod-mysql connect added p99 | ≤ 30 ms | 9.306 ms | PASS |
+| L6 | prod-redis repeated added p50 / p99 | ≤ 0.100 / 0.500 ms | 0.112 / 0.235 ms | FAIL |
+| L6 | prod-redis stream (Werbot / relay) | ≥ 90 % | 64.7 % (direct 1453, relay 1020, Werbot 660 MB/s) | FAIL |
+| L6 | prod-redis connect added p99 | ≤ 30 ms | 10.616 ms | PASS |
+| L6 | background operations failed (10 sessions × 3) | 0 | 0 of 17218 | PASS |
+| L6 | RSS gw1 / gw2 | ≤ budget | max 348.3 / 333.0 MB, budget 941.7 / 934.0 MB | PASS |
+| L6 | RSS server1 / server2 | ≤ budget | max 201.6 / 104.0 MB, budget 300.1 MB | PASS |
+| L6 | OpenBao kv get p99 (precondition) | ≤ 20 ms | 0.940 ms | PASS |
+| L6 | vault-db connect added p99 (over direct) | ≤ 30 ms | 9.757 ms | PASS |
+| L6 | remote db_query added p99 (warm run) | ≤ 10 ms | 6.435 ms | PASS |
+| L6 | export rate (one sink), 100 000 events | ≥ 2000 events/s | 9537 events/s, all delivered | PASS |
+
+The two prod-redis misses of this trial were closed by the release-gate run above (the stream row now held to a tcp resource; the repeated row passed), thresholds unchanged. A profile of gw1 (stage 26) puts them on the SSH entry, not the redis connector: one SSH session moves about 650 MB/s (write syscalls and AES-GCM per packet of at most 32 KiB), and a plain `tcp` resource through the same entry reaches the same share. The mysql stream row sits at the edge of run-to-run noise (87–101 % across runs).
 
 ## Stand
 

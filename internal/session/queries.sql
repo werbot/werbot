@@ -5,7 +5,8 @@ SET ended_at = now(), end_reason = @reason::text,
     command = coalesce(nullif(@command::text, ''), command), classes = coalesce(@classes::text[], classes), paths = coalesce(@paths::text[], paths),
     exit_code = sqlc.narg(exit_code)::int, output_sha256 = sqlc.narg(output_sha256)::bytea,
     bytes_up = GREATEST(bytes_up, @bytes_up::bigint), bytes_down = GREATEST(bytes_down, @bytes_down::bigint),
-    datagrams_up = GREATEST(datagrams_up, @datagrams_up::bigint), datagrams_down = GREATEST(datagrams_down, @datagrams_down::bigint)
+    datagrams_up = GREATEST(datagrams_up, @datagrams_up::bigint), datagrams_down = GREATEST(datagrams_down, @datagrams_down::bigint),
+    queries = GREATEST(queries, @queries::bigint)
 WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND ended_at IS NULL
 RETURNING resource_id;
 
@@ -26,6 +27,12 @@ SELECT user_id FROM membership WHERE org_id = @org_id AND user_id = ANY(@user_id
 
 -- name: SessionOfInstanceExists :one
 SELECT EXISTS (SELECT 1 FROM session WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid);
+
+-- name: OpenAgentSession :one
+-- An open session of an agent run served by the instance.
+SELECT agent_run_id::uuid AS agent_run_id, resource_id::uuid AS resource_id FROM session
+WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND ended_at IS NULL
+  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL;
 
 -- name: SessionInOrg :one
 SELECT EXISTS (SELECT 1 FROM session WHERE id = @id AND org_id = @org_id);
@@ -59,13 +66,20 @@ VALUES (1, @ciphertext, @key_id, @public_key)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: CreateRecording :exec
-INSERT INTO recording (session_id, org_id, store)
-VALUES (@session_id, @org_id, @store)
+-- The first call fixes the format; a later one keeps it.
+INSERT INTO recording (session_id, org_id, store, format)
+VALUES (@session_id, @org_id, @store, @format)
 ON CONFLICT DO NOTHING;
+
+-- name: SessionResourceType :one
+SELECT s.kind, s.command, r.type
+FROM session s
+JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
+WHERE s.id = @id AND s.org_id = @org_id;
 
 -- name: LockRecording :one
 -- The row lock orders concurrent ingest of one session across server replicas.
-SELECT chunks, bytes, last_hash, final_hash
+SELECT chunks, bytes, last_hash, final_hash, format
 FROM recording
 WHERE session_id = @session_id AND org_id = @org_id
 FOR UPDATE;
@@ -95,7 +109,8 @@ SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, 
        coalesce(s.end_reason, '')::text AS end_reason,
        coalesce(rec.chunks, 0)::int AS chunks,
        coalesce(rec.bytes, 0)::bigint AS bytes,
-       (rec.manifest_signature IS NOT NULL)::bool AS finished
+       (rec.manifest_signature IS NOT NULL)::bool AS finished,
+       s.queries, coalesce(rec.format, '')::text AS record_format
 FROM session s
 LEFT JOIN users u ON u.id = s.user_id
 LEFT JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
@@ -152,11 +167,19 @@ WHERE r.org_id = @org_id AND r.name = @name;
 
 -- name: InsertStreamTicket :one
 INSERT INTO stream_ticket (org_id, mode, session_id, resource_id, user_id, cols, rows,
-                           gateway_instance_id, target_server_id, client_ip, user_session_id, expires_at)
+                           gateway_instance_id, target_server_id, client_ip, user_session_id,
+                           agent_run_id, command, target, tool_call_id, expires_at)
 VALUES (@org_id, @mode, sqlc.narg(session_id), sqlc.narg(resource_id), @user_id, @cols, @rows,
         @gateway_instance_id, @target_server_id, sqlc.narg(client_ip), sqlc.narg(user_session_id),
+        sqlc.narg(agent_run_id), sqlc.narg(command), sqlc.narg(target), sqlc.narg(tool_call_id),
         now() + make_interval(secs => @ttl_secs::float8))
 RETURNING *;
+
+-- name: LiveAgentRun :one
+-- Whether id is a running, unexpired run of agent_id sponsored by user_id.
+SELECT EXISTS (SELECT 1 FROM agent_run
+               WHERE id = @id AND org_id = @org_id AND agent_id = @agent_id AND sponsor_user_id = @user_id
+                 AND status = 'running' AND expires_at > now());
 
 -- name: ConsumeStreamTicket :one
 UPDATE stream_ticket SET used_at = now()
@@ -172,3 +195,43 @@ WHERE t.id = @id AND t.org_id = @org_id AND t.gateway_instance_id = @instance_id
 
 -- name: DeleteExpiredStreamTickets :execrows
 DELETE FROM stream_ticket WHERE expires_at < now() - make_interval(secs => @after_secs::float8);
+
+-- name: OpenSession :one
+-- A session of the organization with whether instance_id serves it and has ended.
+SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip,
+       coalesce(gateway_instance_id = @instance_id::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
+FROM session
+WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS NOT NULL;
+
+-- name: QuerylogRecording :one
+-- The chunks of a querylog.ingest job's recording and its session's start.
+-- abandoned: the session ended 24 h ago, so a chunk still missing never comes.
+SELECT r.chunks, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.session_id = @session_id AND r.org_id = @org_id;
+
+-- name: InsertQueryEvents :copyfrom
+INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us, error)
+VALUES (@org_id, @session_id, @t, @kind, @text, @db, @classes, @tables, @decision, @rows, @duration_us, @error);
+
+-- Recording retention (recording.retention). A system job over every
+-- organization with recording_retention set.
+
+-- name: RecordingRetentionOrgs :many
+SELECT org_id, (now() - recording_retention)::timestamptz AS before
+FROM org_setting
+WHERE recording_retention IS NOT NULL;
+
+-- name: ExpiredRecordings :many
+-- The oldest recordings of sessions that ended before @before; each page's
+-- rows are deleted before the next page is read.
+SELECT r.session_id, r.chunks
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.org_id = @org_id AND s.ended_at < @before::timestamptz
+ORDER BY s.ended_at, s.id
+LIMIT @lim::int;
+
+-- name: DeleteRecordings :execrows
+DELETE FROM recording WHERE org_id = @org_id AND session_id = ANY(@session_ids::uuid[]);

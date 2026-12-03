@@ -149,13 +149,19 @@ func readActive(addr, metric, plus string) (int64, error) {
 }
 
 // p99 is the nearest-rank 99th percentile: sorted[ceil(0.99*n) - 1]; 0 for no values.
-func p99(d []time.Duration) time.Duration {
+func p99(d []time.Duration) time.Duration { return nearestRank(d, 99) }
+
+// p50 is the nearest-rank median: sorted[ceil(0.5*n) - 1]; 0 for no values.
+func p50(d []time.Duration) time.Duration { return nearestRank(d, 50) }
+
+// nearestRank is the nearest-rank q-th percentile (0 < q ≤ 100) of d; d is not changed.
+func nearestRank(d []time.Duration, q int) time.Duration {
 	if len(d) == 0 {
 		return 0
 	}
 	s := slices.Clone(d)
 	slices.Sort(s)
-	return s[(99*len(s)+99)/100-1]
+	return s[(q*len(s)+99)/100-1]
 }
 
 // listenPorts are the TCP ports the service's network namespace listens on (IPv4 and IPv6).

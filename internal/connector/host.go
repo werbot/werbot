@@ -1,6 +1,7 @@
 package connector
 
 import (
+	"errors"
 	"net/netip"
 	"strings"
 	"unicode"
@@ -21,9 +22,12 @@ func ValidHost(h string) bool {
 	return true
 }
 
-// ValidLogin reports whether l is a login of at most 64 bytes without spaces or control characters.
-func ValidLogin(l string) bool {
-	return len(l) <= 64 && !strings.Contains(l, " ") && !strings.ContainsFunc(l, unicode.IsControl)
+// MaxLogin is the default login length cap in bytes.
+const MaxLogin = 64
+
+// ValidLogin reports whether l is a login of at most limit bytes without spaces or control characters.
+func ValidLogin(l string, limit int) bool {
+	return len(l) <= limit && !strings.Contains(l, " ") && !strings.ContainsFunc(l, unicode.IsControl)
 }
 
 // CheckPorts converts wire ranges and validates them with ValidatePorts.
@@ -33,4 +37,30 @@ func CheckPorts(ps []*connectorv1.PortRange) ([]PortRange, error) {
 		return nil, err
 	}
 	return rs, ValidatePorts(rs)
+}
+
+// HostPortEndpoint is the Endpoint of a database at host and port; port 0
+// is def.
+func HostPortEndpoint(host string, port uint32, def uint16) Endpoint {
+	p := uint16(port) //nolint:gosec // Validate caps the port at 65535 (ValidTarget)
+	if p == 0 {
+		p = def
+	}
+	return Endpoint{Host: host, Ports: []PortRange{{Port: p}}}
+}
+
+// ValidTarget checks the host (ValidHost) and *port (at most 65535) of a
+// database config of type typ and sets *port to def when it is 0. The error
+// names the invalid field.
+func ValidTarget(typ, host string, port *uint32, def uint32) error {
+	if !ValidHost(host) {
+		return errors.New(typ + ": invalid host")
+	}
+	if *port > 65535 {
+		return errors.New(typ + ": invalid port")
+	}
+	if *port == 0 {
+		*port = def
+	}
+	return nil
 }

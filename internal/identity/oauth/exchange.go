@@ -14,6 +14,7 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
@@ -39,13 +40,19 @@ const (
 // agentName is the name of an agent (contract §3.4).
 var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
-// Agents starts agent runs for the token exchange (*agentic.Service through an
-// adapter in internal/app). StartAgentRun creates the sponsor's agent name on
-// first use and starts one run of it; client and reason describe the run.
+// Agents starts agent runs for the token exchange and creates the agents of
+// MCP clients at consent (*agentic.Service through an adapter in
+// internal/app). StartAgentRun creates the sponsor's agent name on first use
+// and starts one run of it; client and reason describe the run.
 // apperr.ErrPermissionDenied (agent frozen or locked) answers invalid_grant,
 // any other error is a server error; either way no token is issued.
+// EnsureAgent returns the sponsor's agent of an MCP client's name, creating
+// it on first use; PreviewAgent the name and limits it would have, creating
+// nothing.
 type Agents interface {
 	StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string) (agentID, runID uuid.UUID, expiresAt time.Time, err error)
+	EnsureAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (agentID uuid.UUID, err error)
+	PreviewAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (name string, limits *werbotv1.AgentLimits, err error)
 }
 
 // agentGrant is an exchange in flight on reqInfo: its subject and parameters
@@ -229,10 +236,11 @@ func subjectAudience(aud any) (api, profile bool) {
 	return slices.Contains(list, any(Audience)), slices.Contains(list, any(AudienceAgentExchange))
 }
 
-// liveSubject: the subject's cli_session is live and its user still a member
-// (as the Bearer middleware checks), and the session is an agent profile
-// exactly when the token is one; otherwise invalid_grant. A profile of
-// another agent than g.name is invalid_scope.
+// liveSubject: the subject's cli_session is a live werbot-cli session (never
+// an MCP client's) and its user still a member (as the Bearer middleware
+// checks), and the session is an agent profile exactly when the token is
+// one; otherwise invalid_grant. A profile of another agent than g.name is
+// invalid_scope.
 func (s *storage) liveSubject(ctx context.Context, g *agentGrant) error {
 	var row dbq.LiveCLISessionMemberRow
 	err := dbx.ReadInOrg(s.pool, g.orgID, g.userID, func(rd *dbx.Read) (err error) {

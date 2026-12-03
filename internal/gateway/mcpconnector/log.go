@@ -1,0 +1,75 @@
+package mcpconnector
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/gateway/mask"
+	"github.com/werbot/werbot/internal/platform/argmask"
+)
+
+// argsCut ends logged arguments cut to MaxLoggedArgs.
+const argsCut = "…"
+
+// logRequest writes the querylog line of a request other than tools/call;
+// like logCall, it drops the whole copy of a long method (never classified).
+func (c *session) logRequest(method string) {
+	e := dbproxy.JournalEntry("request", dbproxy.Op{Text: method}, dbproxy.Verdict{}, time.Since(c.t0))
+	e.Full = ""
+	c.g.Log(e)
+}
+
+// logCall writes the querylog line of tools/call op as v decided it,
+// started at start: n bytes of answer, errText the client's error. The
+// decision is allow, approval (waiting for one) or deny; the classes are
+// the catalog's when the Guard took its fast path.
+func (c *session) logCall(op dbproxy.Op, v dbproxy.Verdict, start time.Time, n int64, errText string) {
+	e := dbproxy.JournalEntry("tool_call", op, v, start.Sub(c.t0))
+	e.Full = ""
+	if len(op.Params) > 0 {
+		e.Params = []string{c.loggedArgs(op.Params[0])}
+	}
+	if e.Classes == nil {
+		e.Classes = op.Classes
+	}
+	switch {
+	case v.Allow:
+	case v.ApprovalID != "":
+		e.Decision = "approval"
+	default:
+		e.Decision = "deny"
+	}
+	e.Bytes, e.DurationUS, e.Error = n, time.Since(start).Microseconds(), dbproxy.LogText(errText)
+	c.g.Log(e)
+}
+
+// loggedArgs is the canonical arguments canon as the querylog shows them:
+// the value of every secret-named key (argmask.Keys) "[masked]", the
+// session's credential values masked, cut to MaxLoggedArgs bytes.
+func (c *session) loggedArgs(canon string) string {
+	dec := json.NewDecoder(strings.NewReader(canon))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return ""
+	}
+	argmask.Keys(v)
+	b, err := encodeJSON(v)
+	if err != nil {
+		return ""
+	}
+	out := string(mask.Bytes(b, c.secretValues(), false))
+	if len(out) > MaxLoggedArgs {
+		out = gateway.TruncateUTF8(out, MaxLoggedArgs-len(argsCut)) + argsCut
+	}
+	return out
+}
+
+// secretValues are the values of the session's credential and of the one
+// a refresh replaced (Ruling G4).
+func (c *session) secretValues() [][]byte {
+	return append(c.secret.Values(), c.prev.Values()...)
+}

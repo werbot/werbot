@@ -10,4 +10,9 @@ message Config {
   bool port_forwarding = 4;
   // allow remote forwards (ssh -R) on the target's loopback
   bool remote_forwarding = 5;
+  // refuse a bare host key: the target must present a host certificate of
+  // the organization's host CA for the resource address
+  bool host_cert_required = 6;
+  // the target login of agents with the ssh_ca credential; "" → login
+  string agent_login = 7;
 }

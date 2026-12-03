@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/sshca"
 	"github.com/werbot/werbot/internal/platform/wsurl"
 )
 
@@ -28,7 +29,7 @@ func (g *Gateways) hostKeyLine(ciphertext []byte, keyID string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(gossh.MarshalAuthorizedKey(signer.PublicKey()))), nil
+	return sshca.AuthorizedKey(signer.PublicKey()), nil
 }
 
 // PoolEndpoints returns every pool of the organization by id, without

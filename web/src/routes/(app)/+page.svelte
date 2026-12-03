@@ -1,23 +1,30 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { audit, gateways, resources, sessions, sshKeys } from '#lib/api.js';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { Banner, toast } from '#lib/ui/index.js';
+	import { audit, auditSinks, gateways, mcpUpstream, resources, sessions, sshKeys } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import type { AuditEvent } from '#lib/gen/werbot/v1/audit_pb.js';
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
+	import type { MCPConnection } from '#lib/gen/werbot/v1/mcp_pb.js';
 	import type { AccessibleResource, Resource } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { type Session, SessionStatus } from '#lib/gen/werbot/v1/session_pb.js';
 	import type { SSHKey } from '#lib/gen/werbot/v1/ssh_key_pb.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { serverInfo } from '#lib/version.js';
+	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
+	import { failingNames } from '#lib/auditsinks/sink.js';
 	import DashCounters from '#lib/dashboard/DashCounters.svelte';
 	import EventsCard from '#lib/dashboard/EventsCard.svelte';
 	import HealthCard from '#lib/dashboard/HealthCard.svelte';
 	import KeysCard from '#lib/dashboard/KeysCard.svelte';
+	import McpConnectionsCard from '#lib/dashboard/McpConnectionsCard.svelte';
 	import PoolsCard from '#lib/dashboard/PoolsCard.svelte';
 	import SessionsCard from '#lib/dashboard/SessionsCard.svelte';
 	import TerminalsCard from '#lib/dashboard/TerminalsCard.svelte';
-	import { ACTIVE_PAGE, activeLabel, onlineCount, type Slot } from '#lib/dashboard/dashboard.js';
+	import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, type Slot } from '#lib/dashboard/dashboard.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -45,8 +52,23 @@
 	let events = $state<Slot<AuditEvent[]>>(loading);
 	let keys = $state<Slot<SSHKey[]>>(loading);
 	let terminals = $state<Slot<AccessibleResource[]>>(loading);
+	let mcp = $state<Slot<MCPConnection[]>>(loading);
+	const loadMcp = () => load(() => mcpUpstream.listConnections({}).then((r) => r.connections), (s) => (mcp = s));
+
+	let mcpError = $state('');
+	// audit export sinks failing for over an hour (owners and admins)
+	let failingSinks = $state<string[]>([]);
 
 	onMount(() => {
+		// the upstream authorization callback comes back with ?mcp_connected= or ?mcp_error=: read once, then dropped so a reload or bookmark does not repeat it
+		const { searchParams } = page.url;
+		if (searchParams.has('mcp_connected') || searchParams.has('mcp_error')) {
+			const notice = mcpCallback(searchParams);
+			if (notice.connected) toast({ tone: 'success', text: m.mcp_connected({ name: notice.connected }) });
+			mcpError = notice.error;
+			goto(page.url.pathname, { replace: true, shallow: true });
+		}
+		loadMcp();
 		const list = (status: SessionStatus, pageSize: number) => () => sessions.listSessions({ status, pageSize }).then((r) => r.sessions);
 		load(list(SessionStatus.ACTIVE, ACTIVE_PAGE), (s) => (active = s));
 		load(list(SessionStatus.UNSPECIFIED, 5), (s) => (recent = s));
@@ -58,6 +80,7 @@
 			load(() => resources.listResources({}).then((r) => r.resources), (s) => (res = s));
 			load(() => gateways.listGateways({}).then((r) => r.gateways), (s) => (pools = s));
 			load(() => audit.listEvents({ pageSize: 5 }).then((r) => r.events), (s) => (events = s));
+			auditSinks.list({}).then((r) => (failingSinks = failingNames(r.sinks)), failToast);
 		} else {
 			load(() => sshKeys.listSSHKeys({}).then((r) => r.keys), (s) => (keys = s));
 		}
@@ -87,6 +110,9 @@
 	<DashCounters {counters} />
 </header>
 
+{#if mcpError}<div class="banner"><Banner tone="alert">{m.mcp_connect_error({ error: mcpError })}</Banner></div>{/if}
+{#if failingSinks.length}<div class="banner"><FailingBanner names={failingSinks} /></div>{/if}
+
 <div class="grid">
 	<SessionsCard {recent} />
 	<TerminalsCard accessible={terminals} />
@@ -97,6 +123,8 @@
 	{:else}
 		<KeysCard {keys} />
 	{/if}
+	<!-- the card shows once the caller has an oauth mcp resource (or its load failed), never as a loading placeholder -->
+	{#if mcp.state === 'error' || (mcp.state === 'ok' && mcp.value.length)}<McpConnectionsCard connections={mcp} reload={loadMcp} />{/if}
 </div>
 </div>
 
@@ -125,6 +153,10 @@
 		margin: var(--miso-sp-04) 0 0;
 		font: var(--miso-font-ui-13-reg);
 		color: var(--miso-txt-secondary);
+	}
+	.banner {
+		max-width: 928px;
+		margin: 0 auto var(--miso-sp-24);
 	}
 	.grid {
 		display: grid;

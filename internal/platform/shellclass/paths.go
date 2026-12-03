@@ -84,6 +84,14 @@ func (a Analysis) WithHome(home string) Analysis {
 	return out
 }
 
+// SafeHome reports whether home can stand in for "~" in path rules: an
+// absolute clean path without control characters, invalid UTF-8 or glob
+// bytes (Ruling G7). Any other home leaves "~" rules unexpanded, and they
+// would never match.
+func SafeHome(home string) bool {
+	return homeOK(home) && !strings.ContainsAny(home, globMeta)
+}
+
 func homeOK(home string) bool {
 	return strings.HasPrefix(home, "/") && path.Clean(home) == home && clean(home)
 }

@@ -10,9 +10,9 @@ import (
 	"slices"
 )
 
-// minSecretLen is the shortest secret that is masked: a shorter one would
+// MinSecretLen is the shortest secret that is masked: a shorter one would
 // mask ordinary text.
-const minSecretLen = 4
+const MinSecretLen = 4
 
 // ponytail: an unfinished line is held up to 4 KiB, a longer one is checked
 // as is; a pattern match split at that edge is not masked.
@@ -64,18 +64,28 @@ type writer struct {
 	buf      []byte // held: a secret prefix, with patterns also an unfinished line
 }
 
-// NewWriter masks the secrets (at least minSecretLen bytes each) in what is
+// NewWriter masks the secrets (at least MinSecretLen bytes each) in what is
 // written to w; with patterns it also masks credential-shaped text in whole
 // lines. Close writes the held tail; an error of w is returned from Write.
 func NewWriter(w io.Writer, secrets [][]byte, patterns bool) io.WriteCloser {
 	m := &writer{w: w, patterns: patterns}
 	for _, s := range secrets {
-		if len(s) >= minSecretLen {
+		if len(s) >= MinSecretLen {
 			m.secrets = append(m.secrets, newSecret(s))
 		}
 	}
 	slices.SortFunc(m.secrets, func(a, b secret) int { return len(b.v) - len(a.v) })
 	return m
+}
+
+// Bytes is p with the secrets and, with patterns, credential-shaped text
+// masked as one whole write (a database cell): nothing is held back.
+func Bytes(p []byte, secrets [][]byte, patterns bool) []byte {
+	var out bytes.Buffer
+	w := NewWriter(&out, secrets, patterns)
+	_, _ = w.Write(p) // a bytes.Buffer never fails
+	_ = w.Close()
+	return out.Bytes()
 }
 
 func (m *writer) Write(p []byte) (int, error) {

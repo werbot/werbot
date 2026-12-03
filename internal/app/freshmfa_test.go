@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,10 +59,24 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.ResourceServiceSetCredentialProcedure,
 		werbotv1connect.ResourceServiceClearCredentialProcedure,
 		werbotv1connect.ResourceServiceClearHostKeyProcedure,
+		werbotv1connect.MCPToolServiceApprovePinProcedure,
+		werbotv1connect.MCPToolServiceBlockPinProcedure,
 		werbotv1connect.SettingsServiceUpdateSettingsProcedure,
 		werbotv1connect.IdentityProviderServiceCreateIdentityProviderProcedure,
 		werbotv1connect.IdentityProviderServiceUpdateIdentityProviderProcedure,
 		werbotv1connect.IdentityProviderServiceDeleteIdentityProviderProcedure,
+		werbotv1connect.CAServiceStartRotationProcedure,
+		werbotv1connect.CAServiceFinishRotationProcedure,
+		werbotv1connect.HostServiceRevokeHostProcedure,
+		werbotv1connect.HostServiceCreateJoinTokenProcedure,
+		werbotv1connect.HostServiceRevokeJoinTokenProcedure,
+		werbotv1connect.AuditSinkServiceCreateProcedure,
+		werbotv1connect.AuditSinkServiceUpdateProcedure,
+		werbotv1connect.AuditSinkServiceDeleteProcedure,
+		werbotv1connect.AuditSinkServiceResetProcedure,
+		werbotv1connect.SecretStoreServiceCreateSecretStoreProcedure,
+		werbotv1connect.SecretStoreServiceUpdateSecretStoreProcedure,
+		werbotv1connect.SecretStoreServiceDeleteSecretStoreProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -86,6 +101,44 @@ func TestFreshMFAProcedures(t *testing.T) {
 			assert.Equal(t, changes, got[proc], proc)
 		}
 	}
+}
+
+// assertFreshMFAMethods checks that exactly the methods named in fresh of
+// the service svc need a fresh MFA.
+func assertFreshMFAMethods(t *testing.T, svc protoreflect.ServiceDescriptor, fresh ...string) {
+	t.Helper()
+	got := freshMFAProcedures()
+	methods := svc.Methods()
+	require.Positive(t, methods.Len())
+	for i := range methods.Len() {
+		name := string(methods.Get(i).Name())
+		proc := "/" + string(svc.FullName()) + "/" + name
+		assert.Equal(t, slices.Contains(fresh, name), got[proc], proc)
+	}
+}
+
+// Rotating a CA needs a fresh MFA; listing the CAs does not.
+func TestFreshMFAProceduresCA(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_ca_proto.Services().ByName("CAService"), "StartRotation", "FinishRotation")
+}
+
+// Revoking a host and creating or revoking a join token need a fresh MFA;
+// lists and the public Enroll, BeginRenew and Renew do not.
+func TestFreshMFAProceduresHost(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_host_proto.Services().ByName("HostService"), "RevokeHost", "CreateJoinToken", "RevokeJoinToken")
+}
+
+// Changing, deleting or resetting an audit sink needs a fresh MFA; listing
+// and testing one do not.
+func TestFreshMFAProceduresAuditSink(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_audit_proto.Services().ByName("AuditSinkService"), "Create", "Update", "Delete", "Reset")
+}
+
+// Creating, updating or deleting a secret store needs a fresh MFA; listing
+// the stores does not (Ruling C25).
+func TestFreshMFAProceduresSecretStore(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_secret_store_proto.Services().ByName("SecretStoreService"),
+		"CreateSecretStore", "UpdateSecretStore", "DeleteSecretStore")
 }
 
 func assertDenied(t *testing.T, err error, text, name string) {

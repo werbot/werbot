@@ -1,0 +1,4 @@
+{{define "content"}}<p>The SSH host certificates of <strong>{{.hosts}}</strong> expire within 7 days, the first at {{.expires_at}}.</p>
+<p>Hosts renew their certificates daily with <code>werbot host renew</code>. Check the renewal timer on these hosts, or enroll them again.</p>
+<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Review hosts</a></p>
+{{end}}

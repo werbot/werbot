@@ -35,6 +35,8 @@ type family struct {
 	series map[string]func() int64 // label string -> value
 	objs   map[string]any          // label string -> *Counter / *Gauge
 	fn     bool
+	vec    func() map[string]int64 // GaugeVecFunc: label value -> value
+	label  string                  // GaugeVecFunc label name
 }
 
 // Registry holds metric families by name.
@@ -61,7 +63,7 @@ func labelString(labels []string) string {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		fmt.Fprintf(&b, `%s="%s"`, labels[i], escaper.Replace(labels[i+1]))
+		fmt.Fprintf(&b, `%s="%s"`, labels[i], escaper.Replace(labels[i+1])) //nolint:gosec // even length checked above
 	}
 	b.WriteByte('}')
 	return b.String()
@@ -120,27 +122,63 @@ func (r *Registry) GaugeFunc(name, help string, fn func() int64) {
 	r.fams[name] = &family{help: help, typ: "gauge", fn: true, series: map[string]func() int64{"": fn}}
 }
 
+// GaugeVecFunc registers a gauge with one label whose series fn returns on
+// every scrape, keyed by label value: a key fn leaves out has no series.
+func (r *Registry) GaugeVecFunc(name, help, label string, fn func() map[string]int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if fn == nil {
+		panic("metrics: nil GaugeVecFunc for " + name)
+	}
+	if _, ok := r.fams[name]; ok {
+		panic("metrics: " + name + " already registered")
+	}
+	r.fams[name] = &family{help: help, typ: "gauge", fn: true, vec: fn, label: label}
+}
+
+// vecSeries turns one GaugeVecFunc result into series by label string.
+func vecSeries(label string, vals map[string]int64) map[string]func() int64 {
+	s := make(map[string]func() int64, len(vals))
+	for k, v := range vals {
+		s[labelString([]string{label, k})] = func() int64 { return v }
+	}
+	return s
+}
+
 // Handler serves the Prometheus text format.
 func (r *Registry) Handler() http.Handler {
 	type snap struct {
 		name, help, typ string
 		labels          []string
 		vals            map[string]func() int64
+		hists           map[string]any
+		vec             func() map[string]int64
+		label           string
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		// Snapshot under the lock; run value funcs and format outside it.
 		r.mu.Lock()
 		snaps := make([]snap, 0, len(r.fams))
 		for n, f := range r.fams {
-			sn := snap{name: n, help: f.help, typ: f.typ, vals: maps.Clone(f.series)}
-			sn.labels = slices.Sorted(maps.Keys(sn.vals))
+			sn := snap{name: n, help: f.help, typ: f.typ, vals: maps.Clone(f.series), vec: f.vec, label: f.label}
+			if f.typ == "histogram" {
+				sn.hists = maps.Clone(f.objs)
+			}
 			snaps = append(snaps, sn)
 		}
 		r.mu.Unlock()
 		slices.SortFunc(snaps, func(a, b snap) int { return strings.Compare(a.name, b.name) })
 		var b strings.Builder
 		for _, sn := range snaps {
+			if sn.vec != nil {
+				sn.vals = vecSeries(sn.label, sn.vec())
+			}
+			sn.labels = slices.Sorted(maps.Keys(sn.vals))
 			fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s %s\n", sn.name, sn.help, sn.name, sn.typ)
+			if sn.hists != nil {
+				writeHistogram(&b, sn.name, sn.labels, sn.hists)
+				continue
+			}
 			for _, l := range sn.labels {
 				fmt.Fprintf(&b, "%s%s %d\n", sn.name, l, sn.vals[l]())
 			}

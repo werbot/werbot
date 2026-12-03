@@ -25,6 +25,11 @@ service AgentService {
   rpc RecordToolCall(RecordToolCallRequest) returns (RecordToolCallResponse);
   // Agent run tokens only.
   rpc FinishToolCall(FinishToolCallRequest) returns (FinishToolCallResponse);
+  // Agent run tokens only: one approval for a list of steps.
+  rpc ProposePlan(ProposePlanRequest) returns (ProposePlanResponse);
+  // Agent run tokens only: the tools of mcp resources the agent may call or
+  // ask approval for, as the proxy tools of the Werbot MCP server.
+  rpc ListProxyTools(ListProxyToolsRequest) returns (ListProxyToolsResponse);
 }
 
 // AgentLimits bound each run of an agent; 0 or unset means the default.
@@ -37,6 +42,21 @@ message AgentLimits {
     expression: "this == duration('0s') || (this >= duration('60s') && this <= duration('3600s'))"
   }];
   int32 max_concurrent = 3 [(buf.validate.field).int32 = {gte: 0, lte: 32}]; // 0: 4
+  // Agents in databases, per session.
+  int32 max_rows = 4 [(buf.validate.field).int32 = {gte: 0, lte: 100000}]; // 0: 1000
+  // 0: 1 MiB; otherwise 1 KiB to 64 MiB.
+  int64 max_result_bytes = 5 [(buf.validate.field).cel = {
+    id: "agent_limits.max_result_bytes"
+    message: "max_result_bytes must be 0 or 1024 to 67108864"
+    expression: "this == 0 || (this >= 1024 && this <= 67108864)"
+  }];
+  // 0 or unset: 30s; otherwise whole seconds from 1s to 10m.
+  google.protobuf.Duration statement_timeout = 6 [(buf.validate.field).cel = {
+    id: "agent_limits.statement_timeout"
+    message: "statement_timeout must be 0 or 1s to 10m"
+    expression: "this == duration('0s') || (this >= duration('1s') && this <= duration('600s'))"
+  }];
+  int32 max_queries = 7 [(buf.validate.field).int32 = {gte: 0, lte: 100000}]; // 0: 1000
 }
 
 message Agent {
@@ -101,6 +121,7 @@ message RunApproval {
   string decided_by_login = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp decided_at = 8;
+  string kind = 9; // "command" | "plan"
 }
 
 message RunDenial {
@@ -184,7 +205,7 @@ message ResumeRunRequest {
 message ResumeRunResponse {}
 
 message RecordToolCallRequest {
-  string tool = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9_]{0,63}$"];
+  string tool = 1 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_.-]{1,128}$"];
   google.protobuf.Struct arguments = 2; // at most 16 KiB as JSON, checked by the server
   string traceparent = 3 [(buf.validate.field).string.max_bytes = 55];
 }
@@ -199,3 +220,50 @@ message FinishToolCallRequest {
   }];
 }
 message FinishToolCallResponse {}
+
+// PlanStep is one step of a plan: a command or a database query on a resource.
+// classes and decision are set in responses only.
+message PlanStep {
+  string resource = 1 [(buf.validate.field).string = {min_len: 1, max_len: 255}];
+  string text = 2 [(buf.validate.field).string = {min_bytes: 1, max_bytes: 65536}];
+  repeated string classes = 3;
+  string decision = 4; // "allow" | "approval" | "deny"
+}
+
+// ProposePlanRequest asks one approval for 1 to 50 steps (text sum up to
+// 262144 bytes, checked in code); ttl unset: 1h, otherwise 1m to 1h.
+message ProposePlanRequest {
+  string reason = 1 [(buf.validate.field).string.max_len = 1024];
+  repeated PlanStep steps = 2 [(buf.validate.field).repeated = {min_items: 1, max_items: 50}];
+  google.protobuf.Duration ttl = 3 [(buf.validate.field).cel = {
+    id: "propose_plan.ttl"
+    message: "ttl must be 1m to 1h"
+    expression: "this >= duration('60s') && this <= duration('3600s')"
+  }];
+}
+
+// ProposePlanResponse: approval_id and url are empty when no step needs approval.
+message ProposePlanResponse {
+  string approval_id = 1;
+  repeated PlanStep steps = 2;
+  string url = 3;
+}
+
+message ListProxyToolsRequest {}
+// ListProxyToolsResponse lists the approved tools by resource, then name.
+message ListProxyToolsResponse {
+  repeated ProxyTool tools = 1;
+}
+
+// ProxyTool is an approved tool pin of an mcp resource.
+message ProxyTool {
+  // resource name
+  string resource = 1;
+  // tool name at the upstream server
+  string name = 2;
+  string description = 3;
+  string input_schema_json = 4;
+  repeated string classes = 5;
+  // the call needs an approval: not allowed, with the approval obligation
+  bool requires_approval = 6;
+}

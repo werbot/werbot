@@ -19,6 +19,11 @@ var (
 	ErrAgentRunNotActive = errors.New("agent run is not active")
 )
 
+// ErrUpstreamNotConnected is the server refusing an mcp session whose user
+// (an agent's sponsor) has not connected the upstream account: the user
+// reads its text, and it is no policy denial.
+var ErrUpstreamNotConnected = errors.New("mcp upstream not connected")
+
 // agentRunText is the user text of a refusal of an agent's run; "" for any other error.
 func agentRunText(err error) string {
 	switch {
@@ -37,10 +42,11 @@ func agentRunText(err error) string {
 const agentSnapshotGrace = 30 * time.Second
 
 // Agent is the agent run of a user certificate; the user is its sponsor.
-// AuthAt is when AuthenticateUser accepted it.
+// AuthAt is when AuthenticateUser accepted it; Limits are its database limits.
 type Agent struct {
 	ID, RunID uuid.UUID
 	AuthAt    time.Time
+	Limits    AgentLimits
 }
 
 // AuthorizeAgent decides r of the agent r.User.Agent twice: as its sponsor

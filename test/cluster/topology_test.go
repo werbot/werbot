@@ -21,7 +21,10 @@ func TestTopology(t *testing.T) {
 	ctx := t.Context()
 	public, private := Project()+"_public", Project()+"_private"
 
-	for _, svc := range []string{"server1", "server2", "web1", "web2"} {
+	for _, svc := range []string{"server1", "server2"} {
+		assert.Equal(t, []string{Project() + "_cimdnet", public}, st.Container(t, svc).Networks, svc)
+	}
+	for _, svc := range []string{"web1", "web2"} {
 		assert.Equal(t, []string{public}, st.Container(t, svc).Networks, svc)
 	}
 	assert.Equal(t, []string{private}, st.Container(t, "target").Networks, "target")

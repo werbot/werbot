@@ -1,0 +1,116 @@
+package dbproxy
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/platform/sqlclass"
+)
+
+// Truncated ends a cut text and replaces the parameters past the bound.
+const Truncated = "…[truncated]"
+
+// Entry is one querylog line: an operation that reached the database.
+type Entry struct {
+	T                         time.Duration // since the session start
+	Kind, Text, Statement, DB string
+	Params                    []string
+	Classes, Tables           []string
+	Decision                  string
+	PolicyIDs                 []string
+	Rows, Bytes, DurationUS   int64
+	Error                     string
+	SHA256                    string // hex; of a whole file transfer
+	// Full is the operation text the writer classifies when Classes is
+	// empty and Text is a cut of it; never written.
+	Full string
+}
+
+// line is the querylog JSON of an Entry, keys in format order. t and kind
+// open every line (the server finds line starts by `{"t":`); the small fields
+// follow, so a server that keeps only the head of an oversized line still
+// stores its classes and decision; then the text and db, the error (database
+// text, unbounded), and last the fields the server does not keep whole or at
+// all (Ruling T4-e).
+type line struct {
+	T          float64  `json:"t"`
+	Kind       string   `json:"kind"`
+	Decision   string   `json:"decision,omitempty"`
+	Classes    []string `json:"classes,omitempty"`
+	Rows       int64    `json:"rows,omitempty"`
+	Bytes      int64    `json:"bytes,omitempty"`
+	DurationUS int64    `json:"duration_us,omitempty"`
+	SHA256     string   `json:"sha256,omitempty"`
+	SQL        string   `json:"sql,omitempty"`
+	Command    string   `json:"command,omitempty"`
+	DB         string   `json:"db,omitempty"`
+	Error      string   `json:"error,omitempty"`
+	Tables     []string `json:"tables,omitempty"`
+	Params     []string `json:"params,omitempty"`
+	Statement  string   `json:"statement,omitempty"`
+	PolicyIDs  []string `json:"policy_ids,omitempty"`
+}
+
+// MarshalJSON writes the querylog line: t in seconds to the microsecond, the
+// text under "command" for command, request, tool_call and file, else under
+// "sql"; the statement name cut by LogText; empty fields other than t and
+// kind are left out.
+func (e Entry) MarshalJSON() ([]byte, error) {
+	l := line{
+		T: float64(e.T.Round(time.Microsecond).Microseconds()) / 1e6, Kind: e.Kind, DB: e.DB, Params: e.Params,
+		Statement: LogText(e.Statement), Classes: e.Classes, Tables: e.Tables, Decision: e.Decision, PolicyIDs: e.PolicyIDs,
+		Rows: e.Rows, Bytes: e.Bytes, DurationUS: e.DurationUS, Error: e.Error, SHA256: e.SHA256,
+	}
+	switch e.Kind {
+	case "command", "request", "tool_call", "file":
+		l.Command = e.Text
+	default:
+		l.SQL = e.Text
+	}
+	return json.Marshal(l)
+}
+
+// maxJournalText bounds the text of a command or request querylog line
+// (Ruling C20); journalCut ends a cut one.
+const (
+	maxJournalText = 4096
+	journalCut     = "…"
+)
+
+// JournalEntry is the querylog line of op of kind as v decided it, t after
+// the session start: the text cut to 4096 bytes with "…", and on the fast
+// path (no classes yet) a cut text up to sqlclass.MaxText kept whole in Full
+// for its classes.
+func JournalEntry(kind string, op Op, v Verdict, t time.Duration) Entry {
+	e := Entry{T: t, Kind: kind, Text: op.Text, DB: op.DB, Classes: v.Classes, Tables: v.Tables,
+		Decision: "allow", PolicyIDs: v.PolicyIDs}
+	if len(op.Text) > maxJournalText {
+		e.Text = gateway.TruncateUTF8(op.Text, maxJournalText) + journalCut
+		if v.Classes == nil && len(op.Text) <= sqlclass.MaxText {
+			e.Full = op.Text
+		}
+	}
+	return e
+}
+
+// LogText is s cut to MaxLogText bytes on a UTF-8 boundary plus "…[truncated]"
+// when it is longer; a shorter s is returned as it is.
+func LogText(s string) string {
+	if len(s) <= MaxLogText {
+		return s
+	}
+	return gateway.TruncateUTF8(s, MaxLogText) + Truncated
+}
+
+// LogParams is ps while their total size fits MaxLogParams; otherwise the
+// parameters that fit, then "…[truncated]" in place of the rest.
+func LogParams(ps []string) []string {
+	n := 0
+	for i, p := range ps {
+		if n += len(p); n > MaxLogParams {
+			return append(ps[:i:i], Truncated)
+		}
+	}
+	return ps
+}

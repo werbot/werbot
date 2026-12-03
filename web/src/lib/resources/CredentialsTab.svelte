@@ -7,30 +7,61 @@
 	import { readPrivateKeyFile } from '#lib/sshkey.js';
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import AgentCredential from './AgentCredential.svelte';
+	import CredentialRef from './CredentialRef.svelte';
+	import { refAllowed, refError } from './credentialRef.js';
+	import { hasQuery } from './agentCredential.js';
+	import TargetCaHint from '#lib/hosts/TargetCaHint.svelte';
 
 	let { resource = $bindable(), type }: { resource: Resource; type?: ResourceType } = $props();
 
-	const labels: Record<string, () => string> = { password: m.cred_kind_password, private_key: m.cred_kind_private_key };
-	const setLabels: Record<string, () => string> = { password: m.cred_set_password, private_key: m.cred_set_private_key };
+	const labels: Record<string, () => string> = {
+		password: m.cred_kind_password,
+		private_key: m.cred_kind_private_key,
+		client_cert: m.cred_kind_client_cert,
+		api_key: m.cred_kind_api_key,
+		headers: m.cred_kind_headers,
+		oauth_client_secret: m.cred_kind_oauth_client_secret,
+		ssh_ca: m.cred_kind_ssh_ca
+	};
+	const setLabels: Record<string, () => string> = {
+		password: m.cred_set_password,
+		private_key: m.cred_set_private_key,
+		client_cert: m.cred_set_client_cert,
+		api_key: m.cred_set_api_key,
+		headers: m.cred_set_headers,
+		oauth_client_secret: m.cred_set_oauth_client_secret,
+		ssh_ca: m.cred_set_ssh_ca
+	};
 	const label = (kind: string) => (labels[kind] ?? (() => kind))();
 
 	let picked = $state('');
 	const kind = $derived(picked || type?.credentialKinds[0] || '');
 	let value = $state('');
+	let mode = $state('value');
+	let ref = $state('');
+	const byRef = $derived(refAllowed(kind) && mode === 'ref');
 	let fileName = $state('');
 	let fileValue = '';
 	let fileError = $state('');
 
-	async function run(action: () => Promise<unknown>) {
+	// a credential change reloads the resource: its kinds and agent status;
+	// fail maps the error for the toast (a ref save names the store problem)
+	async function change(action: () => Promise<unknown>, fail: (e: unknown) => unknown = (e) => e): Promise<boolean> {
 		try {
 			await action();
-			value = fileName = fileValue = fileError = '';
 			const res = await resources.getResource({ id: resource.id });
 			if (res.resource) resource = res.resource;
 			toast({ tone: 'success', text: m.common_saved() });
+			return true;
 		} catch (e) {
-			failToast(e);
+			failToast(fail(e));
+			return false;
 		}
+	}
+
+	async function run(action: () => Promise<unknown>, fail?: (e: unknown) => unknown) {
+		if (await change(action, fail)) value = ref = fileName = fileValue = fileError = '';
 	}
 
 	async function readKeyFile(file: File) {
@@ -56,7 +87,10 @@
 
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
-		return run(() => resources.setCredential({ resourceId: resource.id, kind, value: new TextEncoder().encode(value) }));
+		if (byRef) return run(() => resources.setCredential({ resourceId: resource.id, kind, ref: ref.trim() }), refError);
+		// ssh_ca stores no value: the request carries an empty one
+		const bytes = kind === 'ssh_ca' ? new Uint8Array() : new TextEncoder().encode(value);
+		return run(() => resources.setCredential({ resourceId: resource.id, kind, value: bytes }));
 	};
 </script>
 
@@ -73,12 +107,19 @@
 		value={kind}
 		onchange={(v) => ((picked = v), (fileError = ''))}
 	/>
-	{#if kind === 'private_key'}
-		<KeyFileDrop hint={m.cred_drop_hint()} {fileName} error={fileError} onfile={readKeyFile} onclear={clearFile} />
-		<Textarea label={label(kind)} bind:value rows={8} autocomplete="off" spellcheck="false" required />
-	{:else}
-		<FilledField type="password" label={label(kind)} bind:value autocomplete="new-password" required />
-	{/if}
+	<CredentialRef bind:mode bind:ref allowed={refAllowed(kind)} current={resource.credentialRef}>
+		{#if kind === 'private_key' || kind === 'client_cert'}
+			<KeyFileDrop hint={kind === 'client_cert' ? m.cred_client_cert_hint() : m.cred_drop_hint()} {fileName} error={fileError} onfile={readKeyFile} onclear={clearFile} />
+			<Textarea label={label(kind)} bind:value rows={8} autocomplete="off" spellcheck="false" required />
+		{:else if kind === 'ssh_ca'}
+			<TargetCaHint />
+		{:else if kind === 'headers'}
+			<!-- a JSON object of header names and values; the server checks names and refuses reserved ones -->
+			<Textarea label={label(kind)} bind:value rows={4} autocomplete="off" spellcheck="false" placeholder={'{"X-Api-Key": "…"}'} required />
+		{:else}
+			<FilledField type="password" label={label(kind)} bind:value autocomplete="new-password" required />
+		{/if}
+	</CredentialRef>
 	<div class="wb-actions">
 		<Button size={40} type="submit" variant="solid">{m.cred_save()}</Button>
 		<Button size={40}
@@ -92,6 +133,9 @@
 		</Button>
 	</div>
 </form>
+{#if type && hasQuery([type], type.name)}
+	<AgentCredential {resource} {type} run={change} />
+{/if}
 
 <style>
 	form {

@@ -9,13 +9,89 @@ on:
 permissions:
   contents: read
 
+# one run per pull request (or branch): a newer push cancels the run it supersedes
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  go:
+  # a push that only touches docs (docs/, site/, *.md) skips the heavy jobs;
+  # go-checks, go-tests (the docs tests live there) and web always run. An
+  # unknown range (new PR, force-push, first push) runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after || github.sha }}
+        run: |
+          code=true
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BEFORE" "$AFTER")
+            if [ -n "$files" ] && ! grep -qvE '^(docs|site)/|\.md$' <<<"$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  # every non-test check of the Go tree; the tests run in go-tests
+  go-checks:
     runs-on: ubuntu-latest
     env:
-      # ./cmd/werbot for linux/amd64 without the web build: 87 695 590 bytes
-      # after --vnet linked gVisor (+4.9 MB), plus 2 MiB of headroom
-      MAX_BINARY_BYTES: 89792742
+      # ./cmd/werbot for linux/amd64, built CI-style: 125 344 444 bytes with the
+      # openbao client (stage 25 T8; 125 345 080 at the stage end), plus 2 MiB
+      # of headroom
+      MAX_BINARY_BYTES: 127441596
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.x
+      - run: cd web && bun install --frozen-lockfile
+      - run: go tool -modfile=tools/go.mod buf lint
+      - run: make api-breaking
+      - run: go tool -modfile=tools/go.mod buf generate && git diff --exit-code
+      - run: go tool -modfile=tools/go.mod sqlc diff
+      - run: go mod tidy -diff
+      - run: go mod tidy -modfile=tools/go.mod -diff
+      - run: GOOS=windows go build ./...
+      - name: Binary size
+        run: CGO_ENABLED=0 go build -o werbot ./cmd/werbot && test "$(stat -c %s werbot)" -le "$MAX_BINARY_BYTES"
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+
+  # known vulnerabilities and dependency licences (make deps)
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make deps
+
+  # the Go tests on two runners: internal/app alone takes about 430 s, the
+  # other packages (rest) together about as long, with the extra test steps
+  go-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, rest]
+    name: go-tests (${{ matrix.part }})
     services:
       postgres:
         image: postgres:18-alpine
@@ -39,34 +115,34 @@ jobs:
         with:
           bun-version: 1.3.x
       - run: cd web && bun install --frozen-lockfile
-      - run: go tool -modfile=tools/go.mod buf lint
-      - if: github.event_name == 'pull_request'
-        run: go tool -modfile=tools/go.mod buf breaking --against ".git#branch=origin/main"
-      - run: go tool -modfile=tools/go.mod buf generate && git diff --exit-code
-      - run: go tool -modfile=tools/go.mod sqlc diff
-      - run: go mod tidy -diff
-      - run: go mod tidy -modfile=tools/go.mod -diff
-      - run: GOOS=windows go build ./...
+      # TestPsqlConnect needs psql; it fails in CI without it
+      - if: matrix.part == 'rest'
+        run: psql --version || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      # SFTP proxy tests run OpenSSH sftp-server; sshtest.SFTPServer fails without it when CI=true
+      - run: test -x /usr/lib/openssh/sftp-server || (sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-sftp-server)
+      # internal/app runs ~530 s on CI runners, close to go test's default 10 min
+      - if: matrix.part == 'app'
+        run: go test -count=1 -timeout 20m -skip '^TestExecDecisionP99$' ./internal/app/
+      - if: matrix.part == 'rest'
+        run: go list ./... | grep -v '/internal/app$' | xargs go test -count=1 -skip '^TestExecDecisionP99$'
       # The latency budget runs alone: the other packages' tests would share its CPU.
-      - run: go test -count=1 -skip '^TestExecDecisionP99$' ./...
-      - run: go test -count=1 -run '^TestExecDecisionP99$' -v ./internal/gateway/
-      - run: go test -race -tags load -short ./test/load/
-      - name: Binary size
-        run: CGO_ENABLED=0 go build -o werbot ./cmd/werbot && test "$(stat -c %s werbot)" -le "$MAX_BINARY_BYTES"
+      - if: matrix.part == 'rest'
+        run: go test -count=1 -run '^TestExecDecisionP99$' -v ./internal/gateway/
+      - if: matrix.part == 'rest'
+        run: go test -race -tags load -short ./test/load/
       # The privilege drop of --vnet needs root: a test binary built as the
       # runner user runs under sudo (never go itself under sudo).
-      - name: vnet privilege drop as root
+      - if: matrix.part == 'rest'
+        name: vnet privilege drop as root
         run: |
           set -o pipefail
           go test -c -o "$RUNNER_TEMP/vnet.test" ./internal/vnet
           sudo "$RUNNER_TEMP/vnet.test" -test.run DropPrivileges -test.v | tee "$RUNNER_TEMP/vnet.out"
           grep -q -- '--- PASS: TestDropPrivilegesKeepsOwnership' "$RUNNER_TEMP/vnet.out"
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
-      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -94,23 +170,83 @@ jobs:
       - run: make site
         working-directory: .
 
+  # the fuzz targets over 4 runners; make fuzz FUZZ_SHARD=i/4 picks its share
   fuzz:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
+    name: fuzz (${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make fuzz
+      - run: make fuzz FUZZ_SHARD=${{ matrix.shard }}
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: fuzz-crashers
+          name: fuzz-crashers-${{ strategy.job-index }}
           path: "**/testdata/fuzz/**"
           if-no-files-found: ignore
 
+  # hot-path budgets of the database connectors (owner decision O1: blocking
+  # on every PR; each scenario passes on the best of 3 attempts)
+  bench:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 27432:5432
+        # data on tmpfs: the budgets measure the code, not the runner's disk flush
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make bench-hot
+
+  # connector tests against the databases stand, one runner per database so
+  # only its stand services run next to its tests; make e2e-databases brings
+  # them up and down, the last step removes them after a cancelled run
+  databases:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [postgres, mysql, redis, mongo, es]
+    name: databases (${{ matrix.db }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make e2e-databases DB=${{ matrix.db }}
+      - if: always()
+        run: docker compose -f deploy/e2e/databases.yaml down -v
+
   e2e:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -134,6 +270,8 @@ jobs:
         with:
           bun-version: 1.3.x
       - run: make build
+      # the sessions spec drives sftp through the e2e SSH target, which runs OpenSSH sftp-server
+      - run: test -x /usr/lib/openssh/sftp-server || (sudo apt-get update && sudo apt-get install -y --no-install-recommends openssh-sftp-server)
       - run: cd web && bunx playwright install --with-deps chromium && bunx playwright test
       - if: failure()
         uses: actions/upload-artifact@v7
@@ -144,6 +282,8 @@ jobs:
             web/e2e/.server.log
 
   e2e-network:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -155,6 +295,8 @@ jobs:
   # SSO against Keycloak (owner decision O5: every PR); make e2e-sso brings
   # the stand up and down, the last step removes it after a cancelled run
   e2e-sso:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -177,52 +319,195 @@ jobs:
       - if: always()
         run: docker compose -f deploy/e2e/keycloak.yaml down -v
 
-  e2e-cluster:
+  # audit export to the OTel Collector and rsyslog across a server restart
+  # (spec D §1); make e2e-audit brings the stand up and down, the last step
+  # removes it after a cancelled run
+  e2e-audit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    # one run per ref: a newer push cancels the cluster run it supersedes
-    concurrency:
-      group: e2e-cluster-${{ github.ref }}
-      cancel-in-progress: true
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 27432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make e2e-cluster
+      - run: make e2e-audit
+      - if: always()
+        run: docker compose -p werbot-audit-export -f deploy/e2e/audit-export.yaml down -v
+
+  # the Vault secrets provider against OpenBao 2.7 and Vault 2.2 and the
+  # in-process vault e2e against OpenBao (stage 25);
+  # make e2e-vault brings the stand up and down, the last step removes it
+  # after a cancelled run
+  e2e-vault:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 27432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make e2e-vault
+      - if: always()
+        run: docker compose -p werbot-vault -f deploy/e2e/vault.yaml down -v
+
+  # the cluster tests over 4 runners, each with its own stand; make e2e-cluster
+  # CLUSTER_SHARD=i/4 picks its share
+  e2e-cluster:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
+    name: e2e-cluster (${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make e2e-cluster CLUSTER_SHARD=${{ matrix.shard }}
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-cluster-logs
+          name: e2e-cluster-logs-${{ strategy.job-index }}
           path: test/cluster/compose.log
           if-no-files-found: ignore
 
-  # red-team scenarios (owner decision O3: every PR); make redteam brings the
-  # stand up and removes it; the dev DB serves the Playwright step
-  redteam:
+  # the gateways of the previous minor release against the server of this
+  # tree (test/compat); fetch-depth 0: make compat picks COMPAT_FROM from the tags
+  compat:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    # one run per ref: a newer push cancels the red-team run it supersedes
-    concurrency:
-      group: redteam-${{ github.ref }}
-      cancel-in-progress: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make compat
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compat-logs
+          path: test/compat/compose.log
+          if-no-files-found: ignore
+
+  # beta -> release candidate with data (test/upgrade); UPGRADE_FROM needs the tags
+  upgrade:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make e2e-upgrade
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-logs
+          path: test/upgrade/compose.log
+          if-no-files-found: ignore
+
+  # OpenSSH 8, 9 and 10 (ubuntu:22.04, debian:12-slim, debian:13-slim) on the
+  # cluster stand: werbot host enroll, target and host certificates, rotation
+  e2e-sshd:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.x
-      - run: make dev-db
-      # the browser's system libraries need root: install them here, as the
-      # e2e job does; make redteam-sso then finds Chromium installed
-      - run: cd web && bun install --frozen-lockfile && bunx playwright install --with-deps chromium
-      - run: make redteam
+      - run: make e2e-sshd
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: redteam-logs
+          name: e2e-sshd-logs
+          path: test/cluster/compose.log
+          if-no-files-found: ignore
+
+  # red-team scenarios (owner decision O3: every PR), the Go scenarios on the
+  # cluster stand and the browser SSO scenario on separate runners; make
+  # redteam-go and redteam-sso bring their stand up and remove it; the dev DB
+  # serves the Playwright step of sso
+  redteam:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [go, p3, p3-export, sso]
+    name: redteam (${{ matrix.target }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - if: matrix.target == 'sso'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.x
+      - if: matrix.target == 'sso'
+        run: make dev-db
+      # the browser's system libraries need root: install them here, as the
+      # e2e job does; make redteam-sso then finds Chromium installed
+      - if: matrix.target == 'sso'
+        run: cd web && bun install --frozen-lockfile && bunx playwright install --with-deps chromium
+      - if: matrix.target == 'go'
+        run: make redteam-go REDTEAM_RUN='^TestRedteam[A-Z]'
+      - if: matrix.target == 'p3'
+        run: make redteam-go REDTEAM_RUN='^TestRedteam([0-9]|1[013])[A-Z]'
+      # scenario 12 waits for the River rescue (about 12 minutes): its own stand
+      - if: matrix.target == 'p3-export'
+        run: make redteam-go REDTEAM_RUN='^TestRedteam12'
+      - if: matrix.target == 'sso'
+        run: make redteam-sso
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: redteam-logs-${{ matrix.target }}
           path: |
             test/redteam/compose.log
             web/playwright-report
@@ -230,6 +515,8 @@ jobs:
           if-no-files-found: ignore
 
   release-snapshot:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

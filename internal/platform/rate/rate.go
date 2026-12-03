@@ -37,6 +37,21 @@ func Allow(ctx context.Context, pool *pgxpool.Pool, key string, limit int, windo
 	return n <= limit, nil
 }
 
+// AllowAsync is Allow in one round trip with an asynchronous commit
+// (dbx.SystemAsync): a database crash may forget the counts of its last
+// moments. Only the remote MCP guard uses it, on its hot path; logins, MFA
+// and OAuth keep Allow.
+func AllowAsync(ctx context.Context, pool *pgxpool.Pool, key string, limit int, window time.Duration) (bool, error) {
+	var n int
+	err := dbx.SystemAsync(pool, dbx.ReasonRate, func(r *dbx.Read) error {
+		return r.QueryRow(ctx, allowSQL, key, window.Seconds()).Scan(&n)
+	})
+	if err != nil {
+		return false, err
+	}
+	return n <= limit, nil
+}
+
 // GC deletes the windows that started more than olderThan ago and returns
 // how many it deleted.
 func GC(ctx context.Context, pool *pgxpool.Pool, olderThan time.Duration) (int64, error) {

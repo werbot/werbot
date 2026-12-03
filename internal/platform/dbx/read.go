@@ -11,10 +11,15 @@ import (
 )
 
 // errOneQueryRow is any call on a Read but its one QueryRow.
-var errOneQueryRow = errors.New("dbx: ReadInOrg runs exactly one QueryRow")
+var errOneQueryRow = errors.New("dbx: a Read runs exactly one QueryRow")
 
 // setContext is the organization context of InOrg as one statement.
 const setContext = "SELECT set_config('werbot.org_id', $1, true), set_config('werbot.user_id', $2, true)"
+
+// asyncCommit lets a batch's COMMIT return before its WAL is flushed: a
+// database crash (not an application crash) may lose the transactions of
+// its last moments (about 3 × wal_writer_delay); none is ever half applied.
+const asyncCommit = "SET LOCAL synchronous_commit TO off"
 
 // ReadInOrg runs the one statement of fn like InOrg, in one round trip: BEGIN,
 // the organization context, the statement and COMMIT go as one pipelined
@@ -22,11 +27,45 @@ const setContext = "SELECT set_config('werbot.org_id', $1, true), set_config('we
 // call on r (a sqlc DBTX) and scans it; the statement's errors, pgx.ErrNoRows
 // included, come from Scan as in a Tx. A failed statement rolls back. Use it
 // only for a read of one statement.
-func ReadInOrg(pool *pgxpool.Pool, org, user uuid.UUID, fn func(r *Read) error) (err error) {
+func ReadInOrg(pool *pgxpool.Pool, org, user uuid.UUID, fn func(r *Read) error) error {
 	if org == uuid.Nil {
 		return ErrNoOrg
 	}
-	r := &Read{pool: pool, org: org, user: user}
+	return oneStatement(pool, fn, orgContext(org, user))
+}
+
+// WriteInOrgAsync runs the one write statement of fn like ReadInOrg, with an
+// asynchronous commit (asyncCommit). Use it only for a write whose loss in a
+// database crash harms nothing.
+func WriteInOrgAsync(pool *pgxpool.Pool, org, user uuid.UUID, fn func(r *Read) error) error {
+	if org == uuid.Nil {
+		return ErrNoOrg
+	}
+	return oneStatement(pool, fn, orgContext(org, user), stmt{sql: asyncCommit})
+}
+
+// SystemAsync runs the one write statement of fn like WriteInOrgAsync,
+// without organization context (System).
+func SystemAsync(pool *pgxpool.Pool, reason Reason, fn func(r *Read) error) error {
+	if reason == "" {
+		return errors.New("dbx: system reason required")
+	}
+	return oneStatement(pool, fn, stmt{sql: asyncCommit})
+}
+
+// stmt is a statement a Read queues after BEGIN, before its own.
+type stmt struct {
+	sql  string
+	args []any
+}
+
+func orgContext(org, user uuid.UUID) stmt {
+	return stmt{sql: setContext, args: []any{org.String(), user.String()}}
+}
+
+// oneStatement runs fn on a Read whose batch queues pre before the statement.
+func oneStatement(pool *pgxpool.Pool, fn func(r *Read) error, pre ...stmt) (err error) {
+	r := &Read{pool: pool, pre: pre}
 	defer func() { // also when fn panics: the connection goes back to the pool
 		if ferr := r.finish(); err == nil {
 			err = ferr
@@ -35,14 +74,15 @@ func ReadInOrg(pool *pgxpool.Pool, org, user uuid.UUID, fn func(r *Read) error) 
 	return fn(r)
 }
 
-// Read is the statement of a ReadInOrg; only QueryRow works, once.
+// Read is the statement of a ReadInOrg, WriteInOrgAsync or SystemAsync; only
+// QueryRow works, once.
 type Read struct {
-	pool      *pgxpool.Pool
-	org, user uuid.UUID
-	ctx       context.Context // of the one QueryRow, also for its ROLLBACK
-	conn      *pgxpool.Conn   // set while the batch is open
-	br        pgx.BatchResults
-	sent      bool
+	pool *pgxpool.Pool
+	pre  []stmt
+	ctx  context.Context // of the one QueryRow, also for its ROLLBACK
+	conn *pgxpool.Conn   // set while the batch is open
+	br   pgx.BatchResults
+	sent bool
 }
 
 // QueryRow sends the batch with sql as its statement.
@@ -57,7 +97,9 @@ func (r *Read) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	}
 	b := &pgx.Batch{}
 	b.Queue("BEGIN")
-	b.Queue(setContext, r.org.String(), r.user.String())
+	for _, p := range r.pre {
+		b.Queue(p.sql, p.args...)
+	}
 	b.Queue(sql, args...)
 	b.Queue("COMMIT")
 	r.ctx, r.conn, r.br = ctx, conn, conn.SendBatch(ctx, b)
@@ -71,6 +113,11 @@ func (*Read) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
 
 // Query is not supported: a Read runs one QueryRow.
 func (*Read) Query(context.Context, string, ...any) (pgx.Rows, error) { return nil, errOneQueryRow }
+
+// CopyFrom is not supported: a Read runs one QueryRow.
+func (*Read) CopyFrom(context.Context, pgx.Identifier, []string, pgx.CopyFromSource) (int64, error) {
+	return 0, errOneQueryRow
+}
 
 // finish reads what is left of the batch (COMMIT), rolls back a transaction a
 // failed statement left open and returns the connection. It runs once.
@@ -91,7 +138,7 @@ func (r *Read) finish() error {
 	return err
 }
 
-// row scans the statement's result: BEGIN and the context come first.
+// row scans the statement's result: BEGIN and the queued statements come first.
 type row struct{ r *Read }
 
 func (w row) Scan(dest ...any) error {
@@ -100,7 +147,7 @@ func (w row) Scan(dest ...any) error {
 		return errOneQueryRow
 	}
 	var err error
-	for range 2 {
+	for range 1 + len(r.pre) {
 		if _, err = r.br.Exec(); err != nil {
 			break
 		}

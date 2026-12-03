@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -30,7 +31,7 @@ func req[T any](m *T) *connect.Request[T] { return connect.NewRequest(m) }
 // manage any; limits are checked; changes are audited.
 func TestAgentRPCRoles(t *testing.T) {
 	svc, pool, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	member, admin := as(f, f.MemberID), as(f, f.AdminID)
 
 	created, err := h.CreateAgent(member, req(&werbotv1.CreateAgentRequest{Name: "claude",
@@ -98,7 +99,7 @@ func TestDeleteAgentCascades(t *testing.T) {
 	session := f.StartSession(t, pool, f.MemberID)
 	exec(t, pool, "UPDATE session SET agent_run_id = $2 WHERE id = $1", session, run)
 
-	_, err = agentic.NewHandler(svc).DeleteAgent(as(f, f.MemberID), req(&werbotv1.DeleteAgentRequest{Id: agent.String()}))
+	_, err = agentic.NewHandler(svc, nil).DeleteAgent(as(f, f.MemberID), req(&werbotv1.DeleteAgentRequest{Id: agent.String()}))
 	require.NoError(t, err)
 	var runs, calls int
 	var linked *uuid.UUID
@@ -118,7 +119,7 @@ func TestDeleteAgentCascades(t *testing.T) {
 // sponsor's run.
 func TestEndResumeRunRPC(t *testing.T) {
 	svc, pool, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	byUser, byAgent, paused := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4),
 		dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4), dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
@@ -144,7 +145,7 @@ func TestEndResumeRunRPC(t *testing.T) {
 // never another run of its sponsor; it never manages agents or lists runs.
 func TestAgentTokenScopedToRun(t *testing.T) {
 	svc, pool, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.AdminID, "claude")
 	own, sibling := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4), dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	p := f.Principal(f.AdminID) // an admin's agent: the role never widens a run token
@@ -174,7 +175,7 @@ func TestAgentTokenScopedToRun(t *testing.T) {
 // token; arguments above 16 KiB of JSON are refused.
 func TestToolCallRPCRequiresAgentToken(t *testing.T) {
 	svc, pool, f := newTestService(t)
-	h := agentic.NewHandler(svc)
+	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 
@@ -196,4 +197,57 @@ func TestToolCallRPCRequiresAgentToken(t *testing.T) {
 	require.NoError(t, err)
 	_, err = h.RecordToolCall(ctx, req(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec", Arguments: big}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "arguments above 16 KiB")
+}
+
+// TestAgentLimitsRPCDB: the database limits round-trip through UpdateAgent and
+// ListAgents (0: the default), out-of-range values are InvalidArgument, and a
+// member never changes another sponsor's agent.
+func TestAgentLimitsRPCDB(t *testing.T) {
+	svc, _, f := newTestService(t)
+	h := agentic.NewHandler(svc, nil)
+	member, other := as(f, f.MemberID), as(f, f.OtherMemberID)
+	created, err := h.CreateAgent(member, req(&werbotv1.CreateAgentRequest{Name: "claude"}))
+	require.NoError(t, err)
+	id := created.Msg.GetAgent().GetId()
+	assert.Zero(t, created.Msg.GetAgent().GetLimits().GetMaxRows(), "0: the default")
+	limits := func() *werbotv1.AgentLimits {
+		t.Helper()
+		list, err := h.ListAgents(member, req(&werbotv1.ListAgentsRequest{}))
+		require.NoError(t, err)
+		require.Len(t, list.Msg.GetAgents(), 1)
+		return list.Msg.GetAgents()[0].GetLimits()
+	}
+
+	_, err = h.UpdateAgent(member, req(&werbotv1.UpdateAgentRequest{Id: id, Limits: &werbotv1.AgentLimits{MaxRows: 50,
+		MaxResultBytes: 4096, StatementTimeout: durationpb.New(5 * time.Second), MaxQueries: 9}}))
+	require.NoError(t, err)
+	l := limits()
+	assert.Equal(t, int32(50), l.GetMaxRows())
+	assert.Equal(t, int64(4096), l.GetMaxResultBytes())
+	assert.Equal(t, 5*time.Second, l.GetStatementTimeout().AsDuration())
+	assert.Equal(t, int32(9), l.GetMaxQueries())
+
+	_, err = h.UpdateAgent(member, req(&werbotv1.UpdateAgentRequest{Id: id, Limits: &werbotv1.AgentLimits{MaxRows: 100001}}))
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	_, err = h.UpdateAgent(other, req(&werbotv1.UpdateAgentRequest{Id: id, Limits: &werbotv1.AgentLimits{MaxRows: 1}}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "another sponsor's agent")
+	assert.Equal(t, int32(50), limits().GetMaxRows(), "refused updates change nothing")
+}
+
+// TestProposePlanAgentProcedure: a run token proposes a plan only while its
+// run is active (CheckRun); an ended or paused run is FailedPrecondition, a
+// person's token is not restricted.
+func TestProposePlanAgentProcedure(t *testing.T) {
+	svc, pool, f := newTestService(t)
+	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
+	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
+	ctx := principal.With(bg, agentPrincipal(f, agent, run))
+	require.NoError(t, callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure))
+	require.NoError(t, callThrough(as(f, f.MemberID), svc, werbotv1connect.AgentServiceProposePlanProcedure))
+
+	_, err := pool.Exec(bg, "UPDATE agent_run SET status = 'paused' WHERE id = $1", run)
+	require.NoError(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure)), "paused")
+	end(t, pool, run, "1 second")
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure)), "ended")
 }

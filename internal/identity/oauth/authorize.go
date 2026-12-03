@@ -31,9 +31,8 @@ var _ op.AuthRequest = (*authRequest)(nil)
 func (a *authRequest) GetID() string                    { return a.ID.String() }
 func (*authRequest) GetACR() string                     { return "" }
 func (*authRequest) GetAMR() []string                   { return nil }
-func (*authRequest) GetAudience() []string              { return []string{Audience} }
 func (*authRequest) GetAuthTime() time.Time             { return time.Time{} }
-func (*authRequest) GetClientID() string                { return ClientCLI }
+func (a *authRequest) GetClientID() string              { return a.ClientID }
 func (*authRequest) GetNonce() string                   { return "" }
 func (a *authRequest) GetRedirectURI() string           { return a.RedirectUri }
 func (*authRequest) GetResponseType() oidc.ResponseType { return oidc.ResponseTypeCode }
@@ -46,11 +45,35 @@ func (a *authRequest) GetCodeChallenge() *oidc.CodeChallenge {
 	return &oidc.CodeChallenge{Challenge: a.CodeChallenge, Method: oidc.CodeChallengeMethodS256}
 }
 
+// GetAudience: a URL client's tokens are for its resource (MCPResource).
+func (a *authRequest) GetAudience() []string {
+	if a.ClientKind == ClientKindCIMD && a.resource() != "" {
+		return []string{a.resource()}
+	}
+	return []string{Audience}
+}
+
+// resource is the stored resource, "" without one.
+func (a *authRequest) resource() string {
+	if a.Resource == nil {
+		return ""
+	}
+	return *a.Resource
+}
+
 func (a *authRequest) GetSubject() string {
 	if a.UserID == nil {
 		return ""
 	}
 	return a.UserID.String()
+}
+
+// mcpAgent is the agent of a URL client's approved request; nil for werbot-cli.
+func (a *authRequest) mcpAgent() *uuid.UUID {
+	if a.ClientKind != ClientKindCIMD {
+		return nil
+	}
+	return a.AgentID
 }
 
 // orgID is the organization the request was approved in.
@@ -67,24 +90,28 @@ func hashSecret(s string) []byte {
 }
 
 // CreateAuthRequest implements op.Storage. op has already checked the client
-// and reqInfo the redirect_uri; here: PKCE S256 and the scopes the CLI needs.
-// Errors go to the (valid) redirect_uri.
+// and reqInfo the redirect_uri; here: PKCE S256, the scopes and the resource
+// of the client (checkClientRequest). Errors go to the (valid) redirect_uri.
 func (s *storage) CreateAuthRequest(ctx context.Context, req *oidc.AuthRequest, _ string) (op.AuthRequest, error) {
 	if req.CodeChallenge == "" || req.CodeChallengeMethod != oidc.CodeChallengeMethodS256 {
 		return nil, oidc.ErrInvalidRequest().WithDescription("PKCE S256 required")
 	}
-	if err := checkScopes(req.Scopes); err != nil {
-		return nil, err
-	}
 	ri := requestInfo(ctx)
 	a := &authRequest{GetAuthRequestRow: dbq.GetAuthRequestRow{
-		RedirectUri: req.RedirectURI, CodeChallenge: req.CodeChallenge, Scopes: req.Scopes, State: req.State,
+		ClientID: req.ClientID, ClientKind: ClientKindCLI, RedirectUri: req.RedirectURI, CodeChallenge: req.CodeChallenge, State: req.State,
 	}}
+	if err := s.checkClientRequest(ri, req, a); err != nil {
+		return nil, err
+	}
+	hostname := ri.hostname
+	if a.ClientKind == ClientKindCIMD {
+		hostname = cleanHostname(ri.cimd.ClientName) // the cli_session's hostname
+	}
 	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		var err error
 		a.ID, err = dbq.New(tx).CreateAuthRequest(ctx, dbq.CreateAuthRequestParams{
-			ClientID: ClientCLI, RedirectUri: req.RedirectURI, CodeChallenge: req.CodeChallenge, Scopes: req.Scopes,
-			State: req.State, ClientHostname: ri.hostname, ClientIp: ri.ipPtr(),
+			ClientID: a.ClientID, ClientKind: a.ClientKind, Resource: a.Resource, RedirectUri: req.RedirectURI,
+			CodeChallenge: req.CodeChallenge, Scopes: a.Scopes, State: req.State, ClientHostname: hostname, ClientIp: ri.ipPtr(),
 		})
 		return err
 	})
@@ -92,6 +119,49 @@ func (s *storage) CreateAuthRequest(ctx context.Context, req *oidc.AuthRequest, 
 		return nil, err
 	}
 	return a, nil
+}
+
+// checkClientRequest sets the scopes, kind and resource of a: werbot-cli
+// has the CLI scopes and no resource; a URL client (resolved by withReqInfo)
+// scope mcp, optionally openid and offline_access (always added), and the
+// resource MCPResource once.
+func (s *storage) checkClientRequest(ri *reqInfo, req *oidc.AuthRequest, a *authRequest) error {
+	if req.ClientID == ClientCLI {
+		if err := checkScopes(req.Scopes); err != nil {
+			return err
+		}
+		if !resourceOK(ri.resources, "", false) {
+			return errInvalidTarget()
+		}
+		a.Scopes = req.Scopes
+		return nil
+	}
+	if ri.cimd == nil || ri.cimd.ClientID != req.ClientID {
+		return oidc.ErrInvalidClient().WithDescription("unknown client")
+	}
+	scopes, err := mcpScopes(req.Scopes)
+	if err != nil {
+		return err
+	}
+	if !resourceOK(ri.resources, s.mcpResource, false) {
+		return errInvalidTarget()
+	}
+	a.ClientKind, a.Resource, a.Scopes = ClientKindCIMD, &s.mcpResource, scopes
+	return nil
+}
+
+// mcpScopes: mcp, at most openid and offline_access besides; offline_access
+// is added (the client lives on its refresh token).
+func mcpScopes(scopes []string) ([]string, error) {
+	if !slices.Contains(scopes, ScopeMCP) || slices.ContainsFunc(scopes, func(sc string) bool {
+		return sc != ScopeMCP && sc != oidc.ScopeOpenID && sc != oidc.ScopeOfflineAccess
+	}) {
+		return nil, oidc.ErrInvalidScope().WithDescription("scope must be mcp, optionally with openid and offline_access")
+	}
+	if !slices.Contains(scopes, oidc.ScopeOfflineAccess) {
+		scopes = append(scopes, oidc.ScopeOfflineAccess)
+	}
+	return scopes, nil
 }
 
 // checkScopes: offline_access (the CLI lives on its refresh token), at most openid besides.

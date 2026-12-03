@@ -51,6 +51,15 @@ Rules that no policy changes:
 - **Commands.** A command approval (an `approval` command rule or custom policy, [policies.md](policies.md#command-approvals)) is never approved automatically. Without a matching policy owners and admins decide. It waits `command_approval_ttl`.
 - **Agents.** An AI agent asks through its sponsor: its access request needs a policy with `all_agents` among the requesters, and the grant belongs to the sponsor, so it also opens the resource to the sponsor's own sessions. Its command approvals go to the sponsor's approvers ([agents.md](agents.md#access-requests)).
 
+## Plan approvals
+
+An agent that reaches an `approval` step can ask for all its steps at once with `propose_plan` ([mcp-remote.md](mcp-remote.md#propose_plan)). The plan is one pending approval of kind `plan` on **Requests**. Rules:
+
+- **Who decides.** Only someone allowed to approve every step, including the steps the policy allows or denies. `four_eyes` on any step bars the sponsor of the agent. Those who may approve get the request email; no decision email is sent for a plan.
+- **What it covers.** Only steps whose decision at proposal time was `approval`, in the same run and on the same resource. The decision of each step is fixed when the plan is proposed. `allow` steps need no approval and `deny` steps stay denied.
+- **Exact match.** A step matches the exact canonical text: a command as given, a query in the gateway's canonical form. A change of that text changes the match, so the step asks for a new approval (fail-safe). That includes `USE <db>` on MySQL, `SELECT <n>` on Redis and another `$db` on MongoDB.
+- **Duration.** The plan covers its steps from approval until its `ttl` (`1m` to `1h`, default `1h`), and only for its own run. A pending plan waits at most `request_pending_ttl`, or until its run ends if that is sooner.
+
 ## Organization settings
 
 Owners and admins set these on **Settings**. Durations are typed as text (`30s`, `15m`, `2h`, `14d`).

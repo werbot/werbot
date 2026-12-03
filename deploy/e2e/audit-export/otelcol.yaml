@@ -1,0 +1,32 @@
+# OpenTelemetry Collector of the audit export e2e stand: OTLP/HTTP on 4318
+# and RFC 5425 syslog over TLS on 6514, which requires a client certificate
+# of the stand CA. Each receiver writes to its own file in /out.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+  syslog:
+    tcp:
+      listen_address: 0.0.0.0:6514
+      tls:
+        cert_file: /tls/server.pem
+        key_file: /tls/server-key.pem
+        client_ca_file: /tls/ca.pem
+    protocol: rfc5424
+    enable_octet_counting: true
+
+exporters:
+  file/otlp:
+    path: /out/otlp.jsonl
+  file/syslog:
+    path: /out/syslog.jsonl
+
+service:
+  pipelines:
+    logs/otlp:
+      receivers: [otlp]
+      exporters: [file/otlp]
+    logs/syslog:
+      receivers: [syslog]
+      exporters: [file/syslog]

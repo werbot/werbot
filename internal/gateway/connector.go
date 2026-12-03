@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/gateway/mask"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
@@ -49,6 +51,30 @@ type Connector interface {
 // before StartSession, so a refusal is a target_not_allowed denial, not a failed session.
 type TargetDialer interface{ DialsTarget() }
 
+// PreSession is an optional Connector interface: Open runs it on an accepted
+// KindStream before StartSession, within PreSessionTimeout. peek returns the next
+// n bytes of conn without consuming them (at most PreSessionBuffer); conn takes
+// the protocol's answers. An error refuses the stream before any session exists;
+// Handled closes it as served (ErrHandled). Serve later reads the stream from
+// its first byte.
+type PreSession interface {
+	PreSession(ctx context.Context, r Resource, peek func(n int) ([]byte, error), conn io.ReadWriteCloser) (PreSessionResult, error)
+}
+
+// PreSessionResult is what a PreSession learned: Handled ends the stream without
+// a session, DBName is the database StartSession records.
+type PreSessionResult struct {
+	Handled bool
+	DBName  string
+}
+
+// Prober is an optional Connector interface: the health prober calls Probe
+// instead of its TCP connect, within the probe timeout. dial is the pipeline's
+// guarded dialer; Probe sends no credentials.
+type Prober interface {
+	Probe(ctx context.Context, r Resource, dial func(ctx context.Context, network, address string) (net.Conn, error)) error
+}
+
 var (
 	connMu   sync.RWMutex
 	connRegs = map[string]Connector{}
@@ -75,14 +101,16 @@ func LookupConnector(typ string) (Connector, bool) {
 	return c, ok
 }
 
-// connectors lists the registered types in ascending order, for Enroll and heartbeats.
+// connectors lists the registered types and HostCertCapability in ascending
+// order, for Enroll and heartbeats.
 func connectors() []string {
 	connMu.RLock()
 	defer connMu.RUnlock()
-	out := make([]string, 0, len(connRegs))
+	out := make([]string, 0, len(connRegs)+1)
 	for t := range connRegs {
 		out = append(out, t)
 	}
+	out = append(out, HostCertCapability)
 	slices.Sort(out)
 	return out
 }
@@ -102,6 +130,13 @@ type Session struct {
 	Datagram Datagrams                          // KindDatagram
 	Target   string                             // KindStream, KindDatagram: the requested host:port
 	PinKey   func(alg string, key []byte) error // pins the target host key through the server unless the snapshot pins it; mismatch is ErrHostKeyMismatch
+	// SignCert has the server sign publicKey, the ssh wire form of this
+	// session's own key, for login and returns the certificate in wire form;
+	// the private key never leaves the gateway.
+	SignCert func(ctx context.Context, login string, publicKey []byte) ([]byte, error)
+	// CheckHostCert checks the host key (wire form) a target offers at addr
+	// against the current snapshot's host CAs; a refusal is ErrHostKeyMismatch.
+	CheckHostCert func(addr string, key []byte) error
 	// Command is what the connector runs (KindExec, KindTerminal with a command):
 	// the command the PDP decided, or the request's when the type runs none.
 	// The console sets it to the last line it ran.
@@ -123,16 +158,43 @@ type Session struct {
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
 
-	outcome *execOutcome // an exec's exit status and output hash, kept by Run
-	cut     bool         // the gateway ended it (sweeper, lock, cancel, drain), set by Run
+	outcome *execOutcome   // an exec's exit status and output hash, kept by Run
+	fetches sessionFetches // the credential references Open and the write credential resolved
+	cut     bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
 }
 
-// Redact removes the credential value from text bound for the log.
+// Redact removes the credential values from text bound for the log, the
+// longest first. A header value shorter than mask.MinSecretLen stays, as in
+// mask (it is rarely a secret and would hide ordinary text); every other
+// credential is redacted at any length.
 func (s Secret) Redact(text string) string {
-	if len(s.Value) == 0 {
-		return text
+	for _, v := range s.Values() {
+		if s.Kind != "headers" || len(v) >= mask.MinSecretLen {
+			text = strings.ReplaceAll(text, string(v), "[redacted]")
+		}
 	}
-	return strings.ReplaceAll(text, string(s.Value), "[redacted]")
+	return text
+}
+
+// Values are the values of the credential that must never be shown,
+// longest first: each header value of a headers credential (a JSON object
+// of strings), else the whole value; none when it is empty.
+func (s Secret) Values() [][]byte {
+	var pairs map[string]string
+	if s.Kind == "headers" && json.Unmarshal(s.Value, &pairs) == nil {
+		out := make([][]byte, 0, len(pairs))
+		for _, v := range pairs {
+			if v != "" {
+				out = append(out, []byte(v))
+			}
+		}
+		slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
+		return out
+	}
+	if len(s.Value) == 0 {
+		return nil
+	}
+	return [][]byte{s.Value}
 }
 
 // Window is a terminal size.

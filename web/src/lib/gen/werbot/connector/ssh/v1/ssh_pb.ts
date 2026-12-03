@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/connector/ssh/v1/ssh.proto.
  */
 export const file_werbot_connector_ssh_v1_ssh: GenFile = /*@__PURE__*/
-  fileDesc("CiF3ZXJib3QvY29ubmVjdG9yL3NzaC92MS9zc2gucHJvdG8SF3dlcmJvdC5jb25uZWN0b3Iuc3NoLnYxImcKBkNvbmZpZxIMCgRob3N0GAEgASgJEgwKBHBvcnQYAiABKA0SDQoFbG9naW4YAyABKAkSFwoPcG9ydF9mb3J3YXJkaW5nGAQgASgIEhkKEXJlbW90ZV9mb3J3YXJkaW5nGAUgASgIQuIBChtjb20ud2VyYm90LmNvbm5lY3Rvci5zc2gudjFCCFNzaFByb3RvUAFaOmdpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L2Nvbm5lY3Rvci9zc2gvdjE7c3NodjGiAgNXQ1OqAhdXZXJib3QuQ29ubmVjdG9yLlNzaC5WMcoCF1dlcmJvdFxDb25uZWN0b3JcU3NoXFYx4gIjV2VyYm90XENvbm5lY3RvclxTc2hcVjFcR1BCTWV0YWRhdGHqAhpXZXJib3Q6OkNvbm5lY3Rvcjo6U3NoOjpWMWIGcHJvdG8z");
+  fileDesc("CiF3ZXJib3QvY29ubmVjdG9yL3NzaC92MS9zc2gucHJvdG8SF3dlcmJvdC5jb25uZWN0b3Iuc3NoLnYxIpgBCgZDb25maWcSDAoEaG9zdBgBIAEoCRIMCgRwb3J0GAIgASgNEg0KBWxvZ2luGAMgASgJEhcKD3BvcnRfZm9yd2FyZGluZxgEIAEoCBIZChFyZW1vdGVfZm9yd2FyZGluZxgFIAEoCBIaChJob3N0X2NlcnRfcmVxdWlyZWQYBiABKAgSEwoLYWdlbnRfbG9naW4YByABKAlC4gEKG2NvbS53ZXJib3QuY29ubmVjdG9yLnNzaC52MUIIU3NoUHJvdG9QAVo6Z2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvY29ubmVjdG9yL3NzaC92MTtzc2h2MaICA1dDU6oCF1dlcmJvdC5Db25uZWN0b3IuU3NoLlYxygIXV2VyYm90XENvbm5lY3RvclxTc2hcVjHiAiNXZXJib3RcQ29ubmVjdG9yXFNzaFxWMVxHUEJNZXRhZGF0YeoCGldlcmJvdDo6Q29ubmVjdG9yOjpTc2g6OlYxYgZwcm90bzM");
 
 /**
  * @generated from message werbot.connector.ssh.v1.Config
@@ -46,6 +46,21 @@ export type Config = Message<"werbot.connector.ssh.v1.Config"> & {
    * @generated from field: bool remote_forwarding = 5;
    */
   remoteForwarding: boolean;
+
+  /**
+   * refuse a bare host key: the target must present a host certificate of
+   * the organization's host CA for the resource address
+   *
+   * @generated from field: bool host_cert_required = 6;
+   */
+  hostCertRequired: boolean;
+
+  /**
+   * the target login of agents with the ssh_ca credential; "" → login
+   *
+   * @generated from field: string agent_login = 7;
+   */
+  agentLogin: string;
 };
 
 /**

@@ -24,7 +24,21 @@ const (
 	QueueMaintenance = "maintenance"
 	// QueueIdP runs idp.recheck; a slow identity provider cannot occupy other queues' workers.
 	QueueIdP = "idp" //nolint:revive // name fixed by contract §1.2 (stage 14)
+	// QueueExport runs audit.export and querylog.ingest; a slow sink cannot occupy other queues' workers.
+	QueueExport = "export"
 )
+
+// RescueStuckJobsAfter is how long a job may stay running before River
+// retries it: the job of a replica that crashed. Every worker's Timeout
+// stays below it, so a live job is never run twice; a unique job (one
+// audit.export per sink) is blocked at most this long.
+const RescueStuckJobsAfter = 10 * time.Minute
+
+// SoftStopTimeout is how long Stop waits for running jobs before it cancels
+// them (River then makes them available again). A replica that stops never
+// leaves a job running, which would block a unique job (audit.export of a
+// sink) until RescueStuckJobsAfter; it stays below serve's 10 s River stop.
+const SoftStopTimeout = 5 * time.Second
 
 // queues is the only place for MaxWorkers.
 var queues = map[string]river.QueueConfig{
@@ -33,6 +47,7 @@ var queues = map[string]river.QueueConfig{
 	QueueFeeds:       {MaxWorkers: 1},
 	QueueMaintenance: {MaxWorkers: 2},
 	QueueIdP:         {MaxWorkers: 2},
+	QueueExport:      {MaxWorkers: 4},
 }
 
 // Migrate applies the River schema. Call it only from bootstrap under
@@ -66,5 +81,7 @@ func NewClient(pool *pgxpool.Pool, workers *river.Workers, periodic []*river.Per
 		Logger:       logger,
 		// Sealed e-mails and other done jobs go after 1h, not the 24h default.
 		CompletedJobRetentionPeriod: time.Hour,
+		RescueStuckJobsAfter:        RescueStuckJobsAfter,
+		SoftStopTimeout:             SoftStopTimeout,
 	})
 }

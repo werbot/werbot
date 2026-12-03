@@ -1,0 +1,18 @@
+syntax = "proto3";
+package werbot.connector.redis.v1;
+
+message Config {
+  string host = 1;
+  // 0 → 6379
+  uint32 port = 2;
+  // "" → verify-full | verify-ca (needs ca_pem) | disable
+  string tls_mode = 3;
+  // PEM CA certificates that verify the server (≤ 65536 bytes)
+  string ca_pem = 4;
+  // Redis user of sessions
+  string username = 5;
+  // Redis user of agent sessions
+  string agent_username = 6;
+  // log command values; unset → true
+  optional bool record_values = 7;
+}

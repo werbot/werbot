@@ -34,10 +34,15 @@ SELECT * FROM approval WHERE id = @id AND org_id = @org_id;
 
 -- name: DecideApproval :one
 -- Only a pending approval before its deadline changes: one of concurrent decisions wins.
--- grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it.
+-- grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it;
+-- for an approved plan it is the plan's duration, never past the end of its agent run (none: now).
 UPDATE approval SET status = @status, decided_by = @decided_by, decided_at = now(), comment = @comment,
-    expires_at = COALESCE(now() + make_interval(secs => sqlc.narg(grant_secs)::float8), expires_at)
-WHERE id = @id AND org_id = @org_id AND status = 'pending' AND expires_at > now()
+    expires_at = CASE
+        WHEN sqlc.narg(grant_secs)::float8 IS NULL THEN expires_at
+        WHEN kind = 'plan' THEN LEAST(now() + make_interval(secs => sqlc.narg(grant_secs)::float8),
+            COALESCE((SELECT r.expires_at FROM agent_run r WHERE r.id = approval.agent_run_id AND r.org_id = approval.org_id), now()))
+        ELSE now() + make_interval(secs => sqlc.narg(grant_secs)::float8) END
+WHERE approval.id = @id AND approval.org_id = @org_id AND approval.status = 'pending' AND approval.expires_at > now()
 RETURNING *;
 
 -- name: GetApprovalState :one
@@ -83,12 +88,13 @@ WHERE org_id = @org_id AND kind = 'command' AND gateway_instance_id = @gateway_i
 ORDER BY decided_at, id;
 
 -- name: ReuseCommandApproval :one
--- An agent run's latest approval of the same command on the same resource,
--- pending or approved within reuse_secs, moved to the asking instance.
+-- The latest approval of the same command on the same resource by the same
+-- requester and agent run (none: a person), pending or approved within
+-- reuse_secs, moved to the asking instance.
 UPDATE approval a SET gateway_instance_id = @gateway_instance_id::uuid
 WHERE a.org_id = @org_id::uuid AND a.id = (
     SELECT p.id FROM approval p
-    WHERE p.org_id = @org_id::uuid AND p.kind = 'command' AND p.agent_run_id = @agent_run_id::uuid
+    WHERE p.org_id = @org_id::uuid AND p.kind = 'command' AND p.agent_run_id IS NOT DISTINCT FROM sqlc.narg(agent_run_id)::uuid
       AND p.requester_user_id = @requester_user_id::uuid AND p.resource_id = @resource_id::uuid
       AND p.command_sha256 = @command_sha256::bytea
       AND ((p.status = 'pending' AND p.expires_at > now())
@@ -97,6 +103,10 @@ WHERE a.org_id = @org_id::uuid AND a.id = (
     LIMIT 1
     FOR UPDATE)
 RETURNING *;
+
+-- name: ResourceType :one
+-- The type of a resource of the organization.
+SELECT type FROM resource WHERE org_id = @org_id AND id = @id;
 
 -- name: ExpireApprovals :many
 -- Every organization: a pending approval past its deadline expires; one of concurrent runs wins each row.

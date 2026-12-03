@@ -58,6 +58,7 @@ func TestTerminalNoRecordingAfterServe(t *testing.T) {
 	user, _, _ := attachTerminal(t, s, "xterm", "hostname", nil)
 	require.NoError(t, wait(t, serve(t.Context(), s)))
 	require.NoError(t, user.SetWriteDeadline(time.Now().Add(waitFor)))
+	t.Cleanup(func() { _ = user.SetWriteDeadline(time.Time{}) }) // an armed net.Pipe timer starts a goroutine when it fires
 	_, err := io.WriteString(user, "late")
 	require.NoError(t, err)
 	require.Never(t, func() bool { in, _, _ := s.Recording.(*recSink).get(); return in != "" }, 200*time.Millisecond, 10*time.Millisecond)

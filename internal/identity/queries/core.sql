@@ -218,7 +218,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
-       lock_mode, mask_output, require_mfa
+       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
 FROM org_setting WHERE org_id = @org_id;
 
 -- name: LockOrgSettings :one
@@ -228,7 +229,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
-       lock_mode, mask_output, require_mfa
+       lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
 FROM org_setting WHERE org_id = @org_id FOR UPDATE;
 
 -- name: UpdateOrgSettings :exec
@@ -242,6 +244,8 @@ UPDATE org_setting SET
     lock_mode = @lock_mode,
     mask_output = @mask_output,
     require_mfa = @require_mfa,
+    mcp_allowed_client_domains = coalesce(@mcp_allowed_client_domains::text[], '{}'),
+    recording_retention = make_interval(secs => nullif(@recording_retention_secs::float8, 0)),
     updated_at = now()
 WHERE org_id = @org_id;
 
@@ -249,9 +253,10 @@ WHERE org_id = @org_id;
 SELECT role FROM membership WHERE org_id = @org_id AND user_id = @user_id;
 
 -- name: ListCLISessions :many
+-- Agent profiles are listed with their agent; MCP client sessions here.
 SELECT id, user_id, client_id, hostname, ip, created_at, last_used_at, expires_at, absolute_expires_at
 FROM cli_session
-WHERE org_id = @org_id AND user_id = @user_id AND revoked_at IS NULL AND agent_id IS NULL
+WHERE org_id = @org_id AND user_id = @user_id AND revoked_at IS NULL AND (agent_id IS NULL OR client_id <> 'werbot-cli')
   AND expires_at > now() AND absolute_expires_at > now()
 ORDER BY created_at DESC;
 

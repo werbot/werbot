@@ -13,6 +13,7 @@ type ApprovalKind string
 const (
 	KindAccess  ApprovalKind = "access"
 	KindCommand ApprovalKind = "command"
+	KindPlan    ApprovalKind = "plan" // the steps of one agent run, approved together
 )
 
 // Approval statuses.
@@ -61,7 +62,7 @@ type ApprovalPolicy struct {
 	CreatedAt                           time.Time
 }
 
-// Approval is an access request or a command approval.
+// Approval is an access request, a command approval or a plan.
 type Approval struct {
 	ID, OrgID, RequesterID                                  uuid.UUID
 	Kind                                                    ApprovalKind
@@ -75,6 +76,7 @@ type Approval struct {
 	BreakGlass                                              bool
 	ExpiresAt, CreatedAt                                    time.Time
 	DecidedAt                                               *time.Time
+	Steps                                                   []PlanStep // KindPlan only
 }
 
 // CreateRequestInput asks for access to one resource or to the resources matching Selector.

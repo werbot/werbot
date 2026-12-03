@@ -19,6 +19,11 @@ const typeIcons: Record<string, IconName> = {
 	ssh: 'editor/code_block',
 	tcp: 'link',
 	telnet: 'editor/code',
+	postgres: 'storage',
+	mysql: 'storage',
+	redis: 'storage',
+	mongodb: 'storage',
+	elasticsearch: 'storage',
 	udp: 'link_alt'
 };
 

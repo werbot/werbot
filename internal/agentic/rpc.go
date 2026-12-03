@@ -16,11 +16,13 @@ import (
 // Handler serves AgentService; roles and run scoping are in the service.
 type Handler struct {
 	werbotv1connect.UnimplementedAgentServiceHandler
-	svc *Service
+	svc   *Service
+	proxy ProxyTools
 }
 
-// NewHandler returns the Connect handler for AgentService.
-func NewHandler(s *Service) *Handler { return &Handler{svc: s} }
+// NewHandler returns the Connect handler for AgentService; proxy lists the
+// proxy tools of a run.
+func NewHandler(s *Service, proxy ProxyTools) *Handler { return &Handler{svc: s, proxy: proxy} }
 
 // call authenticates the caller and parses id ("" when the request has none).
 func call(ctx context.Context, id string) (principal.Principal, uuid.UUID, error) {

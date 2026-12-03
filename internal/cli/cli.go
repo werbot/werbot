@@ -22,7 +22,8 @@ type Env struct {
 }
 
 // Commands returns the client commands of the root command. A token the
-// server refuses or a refused refresh ends any of them with ErrLoginRequired.
+// server refuses or a refused refresh ends any of them with ErrLoginRequired,
+// except werbot host, which runs on an SSH host without a login.
 func Commands(env Env) []*cobra.Command {
 	cmds := []*cobra.Command{
 		loginCommand(env), logoutCommand(env), statusCommand(env), lsCommand(env),
@@ -33,7 +34,7 @@ func Commands(env Env) []*cobra.Command {
 	agent := newAgentCommand(env)
 	requireLogin(cmds...)
 	requireLogin(agent.Commands()...)
-	return append(cmds, agent)
+	return append(cmds, agent, hostCommand(env))
 }
 
 // requireLogin ends every command in cmds with loginRequired.

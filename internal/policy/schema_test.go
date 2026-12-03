@@ -52,7 +52,7 @@ func TestCompiledPoliciesTypecheck(t *testing.T) {
 	require.NoError(t, err)
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
-	require.Len(t, list, 12) // binding, three rules, blocklist, seven agent baseline policies
+	require.Len(t, list, 17) // binding, three rules, blocklist, twelve agent baseline policies
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*ast.Policy)(p.AST())), i)
 	}
@@ -82,7 +82,7 @@ func TestSchemaHasNowAndCLISession(t *testing.T) {
 	require.NoError(t, err)
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
-	require.Len(t, list, 13) // grant, four locks, blocklist, seven agent baseline policies
+	require.Len(t, list, 18) // grant, four locks, blocklist, twelve agent baseline policies
 	v := validate.New(res)
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*ast.Policy)(p.AST())), i)
@@ -118,7 +118,7 @@ func TestSchemaHasExecContext(t *testing.T) {
 	require.NoError(t, err)
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
-	require.Len(t, list, 11) // two rules, the agent permit of the approval rule, blocklist, seven agent baseline policies
+	require.Len(t, list, 16) // two rules, the agent permit of the approval rule, blocklist, twelve agent baseline policies
 	v := validate.New(res)
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*ast.Policy)(p.AST())), i)
@@ -139,4 +139,18 @@ func TestSchemaHasPathContext(t *testing.T) {
 		assert.Equal(t, resolved.SetType{Element: resolved.StringType{}}, ctx[cedar.String(key)].Type, key)
 	}
 	assert.Equal(t, resolved.BoolType{}, ctx["console"].Type)
+}
+
+// TestSchemaSFTPOp checks the ssh.sftp action and context.sftp_op on every
+// action (contract §3.7b).
+func TestSchemaSFTPOp(t *testing.T) {
+	var s schema.Schema
+	require.NoError(t, s.UnmarshalCedar([]byte(policy.Schema())))
+	res, err := s.Resolve()
+	require.NoError(t, err)
+	for _, action := range []string{"ssh.sftp", "ssh.exec", "ssh.connect"} {
+		a, ok := res.Actions[cedar.NewEntityUID("Werbot::Action", cedar.String(action))]
+		require.True(t, ok, action)
+		assert.Equal(t, resolved.StringType{}, a.AppliesTo.Context["sftp_op"].Type, action)
+	}
 }

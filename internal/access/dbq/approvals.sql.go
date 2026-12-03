@@ -170,8 +170,12 @@ func (q *Queries) CreateGrants(ctx context.Context, arg CreateGrantsParams) ([]C
 
 const decideApproval = `-- name: DecideApproval :one
 UPDATE approval SET status = $1, decided_by = $2, decided_at = now(), comment = $3,
-    expires_at = COALESCE(now() + make_interval(secs => $4::float8), expires_at)
-WHERE id = $5 AND org_id = $6 AND status = 'pending' AND expires_at > now()
+    expires_at = CASE
+        WHEN $4::float8 IS NULL THEN expires_at
+        WHEN kind = 'plan' THEN LEAST(now() + make_interval(secs => $4::float8),
+            COALESCE((SELECT r.expires_at FROM agent_run r WHERE r.id = approval.agent_run_id AND r.org_id = approval.org_id), now()))
+        ELSE now() + make_interval(secs => $4::float8) END
+WHERE approval.id = $5 AND approval.org_id = $6 AND approval.status = 'pending' AND approval.expires_at > now()
 RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at
 `
 
@@ -185,7 +189,8 @@ type DecideApprovalParams struct {
 }
 
 // Only a pending approval before its deadline changes: one of concurrent decisions wins.
-// grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it.
+// grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it;
+// for an approved plan it is the plan's duration, never past the end of its agent run (none: now).
 func (q *Queries) DecideApproval(ctx context.Context, arg DecideApprovalParams) (Approval, error) {
 	row := q.db.QueryRow(ctx, decideApproval,
 		arg.Status,
@@ -562,11 +567,28 @@ func (q *Queries) NotifyApprovalDecided(ctx context.Context, payload string) err
 	return err
 }
 
+const resourceType = `-- name: ResourceType :one
+SELECT type FROM resource WHERE org_id = $1 AND id = $2
+`
+
+type ResourceTypeParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// The type of a resource of the organization.
+func (q *Queries) ResourceType(ctx context.Context, arg ResourceTypeParams) (string, error) {
+	row := q.db.QueryRow(ctx, resourceType, arg.OrgID, arg.ID)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
+}
+
 const reuseCommandApproval = `-- name: ReuseCommandApproval :one
 UPDATE approval a SET gateway_instance_id = $1::uuid
 WHERE a.org_id = $2::uuid AND a.id = (
     SELECT p.id FROM approval p
-    WHERE p.org_id = $2::uuid AND p.kind = 'command' AND p.agent_run_id = $3::uuid
+    WHERE p.org_id = $2::uuid AND p.kind = 'command' AND p.agent_run_id IS NOT DISTINCT FROM $3::uuid
       AND p.requester_user_id = $4::uuid AND p.resource_id = $5::uuid
       AND p.command_sha256 = $6::bytea
       AND ((p.status = 'pending' AND p.expires_at > now())
@@ -580,15 +602,16 @@ RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_
 type ReuseCommandApprovalParams struct {
 	GatewayInstanceID uuid.UUID
 	OrgID             uuid.UUID
-	AgentRunID        uuid.UUID
+	AgentRunID        *uuid.UUID
 	RequesterUserID   uuid.UUID
 	ResourceID        uuid.UUID
 	CommandSha256     []byte
 	ReuseSecs         float64
 }
 
-// An agent run's latest approval of the same command on the same resource,
-// pending or approved within reuse_secs, moved to the asking instance.
+// The latest approval of the same command on the same resource by the same
+// requester and agent run (none: a person), pending or approved within
+// reuse_secs, moved to the asking instance.
 func (q *Queries) ReuseCommandApproval(ctx context.Context, arg ReuseCommandApprovalParams) (Approval, error) {
 	row := q.db.QueryRow(ctx, reuseCommandApproval,
 		arg.GatewayInstanceID,

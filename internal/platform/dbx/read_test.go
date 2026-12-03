@@ -122,4 +122,43 @@ func TestReadInOrgOneStatement(t *testing.T) {
 	require.Error(t, err)
 	_, err = (&dbx.Read{}).Exec(ctx, "SELECT 1")
 	assert.True(t, err != nil && !errors.Is(err, pgx.ErrNoRows))
+	_, err = (&dbx.Read{}).CopyFrom(ctx, pgx.Identifier{"t"}, []string{"c"}, pgx.CopyFromRows(nil))
+	assert.True(t, err != nil && !errors.Is(err, pgx.ErrNoRows))
+}
+
+// WriteInOrgAsync and SystemAsync run their statement in the one batch with
+// synchronous_commit off for that transaction only; a failed statement
+// rolls back and keeps the connection.
+func TestWriteAsync(t *testing.T) {
+	pool, log := tracedPool(t)
+	ctx := context.Background()
+	org, user := uuid.New(), uuid.New()
+	log.reset()
+
+	var o, mode string
+	require.NoError(t, dbx.WriteInOrgAsync(pool, org, user, func(r *dbx.Read) error {
+		return r.QueryRow(ctx, "SELECT current_setting('werbot.org_id'), current_setting('synchronous_commit')").Scan(&o, &mode)
+	}))
+	assert.Equal(t, org.String(), o)
+	assert.Equal(t, "off", mode)
+	sent := log.reset()
+	require.Len(t, sent, 5, "one batch: BEGIN, the context, the async commit, the statement, COMMIT: %q", sent)
+	assert.Equal(t, "batch:SET LOCAL synchronous_commit TO off", sent[2])
+
+	require.NoError(t, dbx.SystemAsync(pool, dbx.ReasonRate, func(r *dbx.Read) error {
+		return r.QueryRow(ctx, "SELECT current_setting('werbot.org_id', true), current_setting('synchronous_commit')").Scan(&o, &mode)
+	}))
+	assert.Empty(t, o, "no organization context")
+	assert.Equal(t, "off", mode)
+	require.NoError(t, pool.QueryRow(ctx, "SELECT current_setting('synchronous_commit')").Scan(&mode))
+	assert.Equal(t, "on", mode, "SET LOCAL ends with the transaction")
+
+	pid := backendPID(t, pool)
+	err := dbx.SystemAsync(pool, dbx.ReasonRate, func(r *dbx.Read) error {
+		return r.QueryRow(ctx, "SELECT 1 / 0").Scan(new(int))
+	})
+	require.Error(t, err)
+	assert.Equal(t, pid, backendPID(t, pool), "ROLLBACK keeps the connection")
+	require.ErrorIs(t, dbx.WriteInOrgAsync(pool, uuid.Nil, user, func(*dbx.Read) error { return nil }), dbx.ErrNoOrg)
+	require.Error(t, dbx.SystemAsync(pool, "", func(*dbx.Read) error { return nil }))
 }

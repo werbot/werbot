@@ -23,6 +23,8 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// AuditServiceName is the fully-qualified name of the AuditService service.
 	AuditServiceName = "werbot.v1.AuditService"
+	// AuditSinkServiceName is the fully-qualified name of the AuditSinkService service.
+	AuditSinkServiceName = "werbot.v1.AuditSinkService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -37,6 +39,18 @@ const (
 	AuditServiceListEventsProcedure = "/werbot.v1.AuditService/ListEvents"
 	// AuditServiceGetEventProcedure is the fully-qualified name of the AuditService's GetEvent RPC.
 	AuditServiceGetEventProcedure = "/werbot.v1.AuditService/GetEvent"
+	// AuditSinkServiceListProcedure is the fully-qualified name of the AuditSinkService's List RPC.
+	AuditSinkServiceListProcedure = "/werbot.v1.AuditSinkService/List"
+	// AuditSinkServiceCreateProcedure is the fully-qualified name of the AuditSinkService's Create RPC.
+	AuditSinkServiceCreateProcedure = "/werbot.v1.AuditSinkService/Create"
+	// AuditSinkServiceUpdateProcedure is the fully-qualified name of the AuditSinkService's Update RPC.
+	AuditSinkServiceUpdateProcedure = "/werbot.v1.AuditSinkService/Update"
+	// AuditSinkServiceDeleteProcedure is the fully-qualified name of the AuditSinkService's Delete RPC.
+	AuditSinkServiceDeleteProcedure = "/werbot.v1.AuditSinkService/Delete"
+	// AuditSinkServiceTestProcedure is the fully-qualified name of the AuditSinkService's Test RPC.
+	AuditSinkServiceTestProcedure = "/werbot.v1.AuditSinkService/Test"
+	// AuditSinkServiceResetProcedure is the fully-qualified name of the AuditSinkService's Reset RPC.
+	AuditSinkServiceResetProcedure = "/werbot.v1.AuditSinkService/Reset"
 )
 
 // AuditServiceClient is a client for the werbot.v1.AuditService service.
@@ -133,4 +147,212 @@ func (UnimplementedAuditServiceHandler) ListEvents(context.Context, *connect.Req
 
 func (UnimplementedAuditServiceHandler) GetEvent(context.Context, *connect.Request[v1.GetEventRequest]) (*connect.Response[v1.GetEventResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditService.GetEvent is not implemented"))
+}
+
+// AuditSinkServiceClient is a client for the werbot.v1.AuditSinkService service.
+type AuditSinkServiceClient interface {
+	List(context.Context, *connect.Request[v1.AuditSinkServiceListRequest]) (*connect.Response[v1.AuditSinkServiceListResponse], error)
+	Create(context.Context, *connect.Request[v1.AuditSinkServiceCreateRequest]) (*connect.Response[v1.AuditSinkServiceCreateResponse], error)
+	Update(context.Context, *connect.Request[v1.AuditSinkServiceUpdateRequest]) (*connect.Response[v1.AuditSinkServiceUpdateResponse], error)
+	Delete(context.Context, *connect.Request[v1.AuditSinkServiceDeleteRequest]) (*connect.Response[v1.AuditSinkServiceDeleteResponse], error)
+	// Test delivers one audit.test event now; a failed delivery is a result,
+	// not an error. The cursor and the journal do not change.
+	Test(context.Context, *connect.Request[v1.AuditSinkServiceTestRequest]) (*connect.Response[v1.AuditSinkServiceTestResponse], error)
+	// Reset moves the cursors back to the first event written at or after
+	// from, or to now for a later from; events may be delivered twice.
+	Reset(context.Context, *connect.Request[v1.AuditSinkServiceResetRequest]) (*connect.Response[v1.AuditSinkServiceResetResponse], error)
+}
+
+// NewAuditSinkServiceClient constructs a client for the werbot.v1.AuditSinkService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewAuditSinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) AuditSinkServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	auditSinkServiceMethods := v1.File_werbot_v1_audit_proto.Services().ByName("AuditSinkService").Methods()
+	return &auditSinkServiceClient{
+		list: connect.NewClient[v1.AuditSinkServiceListRequest, v1.AuditSinkServiceListResponse](
+			httpClient,
+			baseURL+AuditSinkServiceListProcedure,
+			connect.WithSchema(auditSinkServiceMethods.ByName("List")),
+			connect.WithClientOptions(opts...),
+		),
+		create: connect.NewClient[v1.AuditSinkServiceCreateRequest, v1.AuditSinkServiceCreateResponse](
+			httpClient,
+			baseURL+AuditSinkServiceCreateProcedure,
+			connect.WithSchema(auditSinkServiceMethods.ByName("Create")),
+			connect.WithClientOptions(opts...),
+		),
+		update: connect.NewClient[v1.AuditSinkServiceUpdateRequest, v1.AuditSinkServiceUpdateResponse](
+			httpClient,
+			baseURL+AuditSinkServiceUpdateProcedure,
+			connect.WithSchema(auditSinkServiceMethods.ByName("Update")),
+			connect.WithClientOptions(opts...),
+		),
+		delete: connect.NewClient[v1.AuditSinkServiceDeleteRequest, v1.AuditSinkServiceDeleteResponse](
+			httpClient,
+			baseURL+AuditSinkServiceDeleteProcedure,
+			connect.WithSchema(auditSinkServiceMethods.ByName("Delete")),
+			connect.WithClientOptions(opts...),
+		),
+		test: connect.NewClient[v1.AuditSinkServiceTestRequest, v1.AuditSinkServiceTestResponse](
+			httpClient,
+			baseURL+AuditSinkServiceTestProcedure,
+			connect.WithSchema(auditSinkServiceMethods.ByName("Test")),
+			connect.WithClientOptions(opts...),
+		),
+		reset: connect.NewClient[v1.AuditSinkServiceResetRequest, v1.AuditSinkServiceResetResponse](
+			httpClient,
+			baseURL+AuditSinkServiceResetProcedure,
+			connect.WithSchema(auditSinkServiceMethods.ByName("Reset")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// auditSinkServiceClient implements AuditSinkServiceClient.
+type auditSinkServiceClient struct {
+	list   *connect.Client[v1.AuditSinkServiceListRequest, v1.AuditSinkServiceListResponse]
+	create *connect.Client[v1.AuditSinkServiceCreateRequest, v1.AuditSinkServiceCreateResponse]
+	update *connect.Client[v1.AuditSinkServiceUpdateRequest, v1.AuditSinkServiceUpdateResponse]
+	delete *connect.Client[v1.AuditSinkServiceDeleteRequest, v1.AuditSinkServiceDeleteResponse]
+	test   *connect.Client[v1.AuditSinkServiceTestRequest, v1.AuditSinkServiceTestResponse]
+	reset  *connect.Client[v1.AuditSinkServiceResetRequest, v1.AuditSinkServiceResetResponse]
+}
+
+// List calls werbot.v1.AuditSinkService.List.
+func (c *auditSinkServiceClient) List(ctx context.Context, req *connect.Request[v1.AuditSinkServiceListRequest]) (*connect.Response[v1.AuditSinkServiceListResponse], error) {
+	return c.list.CallUnary(ctx, req)
+}
+
+// Create calls werbot.v1.AuditSinkService.Create.
+func (c *auditSinkServiceClient) Create(ctx context.Context, req *connect.Request[v1.AuditSinkServiceCreateRequest]) (*connect.Response[v1.AuditSinkServiceCreateResponse], error) {
+	return c.create.CallUnary(ctx, req)
+}
+
+// Update calls werbot.v1.AuditSinkService.Update.
+func (c *auditSinkServiceClient) Update(ctx context.Context, req *connect.Request[v1.AuditSinkServiceUpdateRequest]) (*connect.Response[v1.AuditSinkServiceUpdateResponse], error) {
+	return c.update.CallUnary(ctx, req)
+}
+
+// Delete calls werbot.v1.AuditSinkService.Delete.
+func (c *auditSinkServiceClient) Delete(ctx context.Context, req *connect.Request[v1.AuditSinkServiceDeleteRequest]) (*connect.Response[v1.AuditSinkServiceDeleteResponse], error) {
+	return c.delete.CallUnary(ctx, req)
+}
+
+// Test calls werbot.v1.AuditSinkService.Test.
+func (c *auditSinkServiceClient) Test(ctx context.Context, req *connect.Request[v1.AuditSinkServiceTestRequest]) (*connect.Response[v1.AuditSinkServiceTestResponse], error) {
+	return c.test.CallUnary(ctx, req)
+}
+
+// Reset calls werbot.v1.AuditSinkService.Reset.
+func (c *auditSinkServiceClient) Reset(ctx context.Context, req *connect.Request[v1.AuditSinkServiceResetRequest]) (*connect.Response[v1.AuditSinkServiceResetResponse], error) {
+	return c.reset.CallUnary(ctx, req)
+}
+
+// AuditSinkServiceHandler is an implementation of the werbot.v1.AuditSinkService service.
+type AuditSinkServiceHandler interface {
+	List(context.Context, *connect.Request[v1.AuditSinkServiceListRequest]) (*connect.Response[v1.AuditSinkServiceListResponse], error)
+	Create(context.Context, *connect.Request[v1.AuditSinkServiceCreateRequest]) (*connect.Response[v1.AuditSinkServiceCreateResponse], error)
+	Update(context.Context, *connect.Request[v1.AuditSinkServiceUpdateRequest]) (*connect.Response[v1.AuditSinkServiceUpdateResponse], error)
+	Delete(context.Context, *connect.Request[v1.AuditSinkServiceDeleteRequest]) (*connect.Response[v1.AuditSinkServiceDeleteResponse], error)
+	// Test delivers one audit.test event now; a failed delivery is a result,
+	// not an error. The cursor and the journal do not change.
+	Test(context.Context, *connect.Request[v1.AuditSinkServiceTestRequest]) (*connect.Response[v1.AuditSinkServiceTestResponse], error)
+	// Reset moves the cursors back to the first event written at or after
+	// from, or to now for a later from; events may be delivered twice.
+	Reset(context.Context, *connect.Request[v1.AuditSinkServiceResetRequest]) (*connect.Response[v1.AuditSinkServiceResetResponse], error)
+}
+
+// NewAuditSinkServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewAuditSinkServiceHandler(svc AuditSinkServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	auditSinkServiceMethods := v1.File_werbot_v1_audit_proto.Services().ByName("AuditSinkService").Methods()
+	auditSinkServiceListHandler := connect.NewUnaryHandler(
+		AuditSinkServiceListProcedure,
+		svc.List,
+		connect.WithSchema(auditSinkServiceMethods.ByName("List")),
+		connect.WithHandlerOptions(opts...),
+	)
+	auditSinkServiceCreateHandler := connect.NewUnaryHandler(
+		AuditSinkServiceCreateProcedure,
+		svc.Create,
+		connect.WithSchema(auditSinkServiceMethods.ByName("Create")),
+		connect.WithHandlerOptions(opts...),
+	)
+	auditSinkServiceUpdateHandler := connect.NewUnaryHandler(
+		AuditSinkServiceUpdateProcedure,
+		svc.Update,
+		connect.WithSchema(auditSinkServiceMethods.ByName("Update")),
+		connect.WithHandlerOptions(opts...),
+	)
+	auditSinkServiceDeleteHandler := connect.NewUnaryHandler(
+		AuditSinkServiceDeleteProcedure,
+		svc.Delete,
+		connect.WithSchema(auditSinkServiceMethods.ByName("Delete")),
+		connect.WithHandlerOptions(opts...),
+	)
+	auditSinkServiceTestHandler := connect.NewUnaryHandler(
+		AuditSinkServiceTestProcedure,
+		svc.Test,
+		connect.WithSchema(auditSinkServiceMethods.ByName("Test")),
+		connect.WithHandlerOptions(opts...),
+	)
+	auditSinkServiceResetHandler := connect.NewUnaryHandler(
+		AuditSinkServiceResetProcedure,
+		svc.Reset,
+		connect.WithSchema(auditSinkServiceMethods.ByName("Reset")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/werbot.v1.AuditSinkService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case AuditSinkServiceListProcedure:
+			auditSinkServiceListHandler.ServeHTTP(w, r)
+		case AuditSinkServiceCreateProcedure:
+			auditSinkServiceCreateHandler.ServeHTTP(w, r)
+		case AuditSinkServiceUpdateProcedure:
+			auditSinkServiceUpdateHandler.ServeHTTP(w, r)
+		case AuditSinkServiceDeleteProcedure:
+			auditSinkServiceDeleteHandler.ServeHTTP(w, r)
+		case AuditSinkServiceTestProcedure:
+			auditSinkServiceTestHandler.ServeHTTP(w, r)
+		case AuditSinkServiceResetProcedure:
+			auditSinkServiceResetHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedAuditSinkServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedAuditSinkServiceHandler struct{}
+
+func (UnimplementedAuditSinkServiceHandler) List(context.Context, *connect.Request[v1.AuditSinkServiceListRequest]) (*connect.Response[v1.AuditSinkServiceListResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditSinkService.List is not implemented"))
+}
+
+func (UnimplementedAuditSinkServiceHandler) Create(context.Context, *connect.Request[v1.AuditSinkServiceCreateRequest]) (*connect.Response[v1.AuditSinkServiceCreateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditSinkService.Create is not implemented"))
+}
+
+func (UnimplementedAuditSinkServiceHandler) Update(context.Context, *connect.Request[v1.AuditSinkServiceUpdateRequest]) (*connect.Response[v1.AuditSinkServiceUpdateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditSinkService.Update is not implemented"))
+}
+
+func (UnimplementedAuditSinkServiceHandler) Delete(context.Context, *connect.Request[v1.AuditSinkServiceDeleteRequest]) (*connect.Response[v1.AuditSinkServiceDeleteResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditSinkService.Delete is not implemented"))
+}
+
+func (UnimplementedAuditSinkServiceHandler) Test(context.Context, *connect.Request[v1.AuditSinkServiceTestRequest]) (*connect.Response[v1.AuditSinkServiceTestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditSinkService.Test is not implemented"))
+}
+
+func (UnimplementedAuditSinkServiceHandler) Reset(context.Context, *connect.Request[v1.AuditSinkServiceResetRequest]) (*connect.Response[v1.AuditSinkServiceResetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditSinkService.Reset is not implemented"))
 }

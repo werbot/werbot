@@ -19,7 +19,7 @@ func TestWebFrontOpensTerminalSession(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWebEnv(t, 10)
 		rec := &capturedSink{sum: sha256.New()}
-		w.p.cfg.Recording = func(uuid.UUID, int, int) RecordingSink { return rec }
+		w.p.cfg.Recording = func(uuid.UUID, int, int, string) RecordingSink { return rec }
 		ticket := w.add(terminalTicket("echo"))
 		st := w.stream(t, ticket)
 		synctest.Wait()
@@ -216,7 +216,7 @@ func TestStreamCloseReason(t *testing.T) {
 		{ErrUnsupportedKind, "denied"}, {ErrApprovalDenied, "denied"}, {ErrApprovalTimeout, "denied"}, {ErrShellDenied, "denied"},
 		{&CommandDeniedError{Err: ErrApprovalDenied}, "denied"}, {controlErr(io.EOF), "denied"},
 		{ErrBusy, "limit"}, {ErrSpoolMax, "limit"},
-		{ErrNotReady, "error"}, {ErrLoginFailed, "error"},
+		{ErrNotReady, "error"}, {ErrLoginFailed, "error"}, {ErrUpstreamNotConnected, "not_connected"},
 	} {
 		assert.Equal(t, tc.want, streamCloseReason(tc.err), "%v", tc.err)
 	}

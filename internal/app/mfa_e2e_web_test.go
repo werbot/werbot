@@ -33,14 +33,6 @@ func (m *mfaStack) dialWeb(t *testing.T, c mfaClients, path string) *wsConn {
 	return w
 }
 
-// stepUp passes a fresh second factor in the session c with a TOTP code.
-func stepUp(t *testing.T, c mfaClients, code string) {
-	t.Helper()
-	_, err := c.auth.CompleteStepUp(context.Background(), connect.NewRequest(&werbotv1.CompleteStepUpRequest{
-		Proof: &werbotv1.CompleteStepUpRequest_TotpCode{TotpCode: code}}))
-	require.NoError(t, err)
-}
-
 // A session whose second factor is 6 min old cannot change the gateways; a
 // step-up with a TOTP code makes it fresh again.
 func TestE2EAdminActionNeedsFreshMFA(t *testing.T) {

@@ -10,13 +10,18 @@
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { settings } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
-	import { formatDuration, parseDuration } from '#lib/duration.js';
+	import { formatDays, formatDuration, parseDays, parseDuration } from '#lib/duration.js';
+	import { parsePaths } from '#lib/policies/paths.js';
 	import type { OrgSettings, OrgSettingsSchema } from '#lib/gen/werbot/v1/settings_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type DurationKey = 'cliSessionTtl' | 'cliSessionMax' | 'grantDefaultTtl' | 'grantMaxTtl' | 'requestPendingTtl' | 'commandApprovalTtl';
 	type EnumKey = 'lockMode' | 'maskOutput';
-	type Key = DurationKey | EnumKey;
+	// one item per line in a textarea
+	type ListKey = 'mcpAllowedClientDomains';
+	// whole days; empty keeps recordings forever
+	type DaysKey = 'recordingRetention';
+	type Key = DurationKey | EnumKey | ListKey | DaysKey;
 	type Field = { key: DurationKey; label: () => string; hint: () => string };
 
 	const cliFields: Field[] = [
@@ -53,7 +58,7 @@
 	const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 	function show(s?: OrgSettings) {
-		saved = { ...Object.fromEntries(durationKeys.map((k) => [k, formatDuration(s?.[k])])), lockMode: s?.lockMode || 'best_effort', maskOutput: s?.maskOutput || 'agents' } as Record<Key, string>;
+		saved = { ...Object.fromEntries(durationKeys.map((k) => [k, formatDuration(s?.[k])])), lockMode: s?.lockMode || 'best_effort', maskOutput: s?.maskOutput || 'agents', mcpAllowedClientDomains: (s?.mcpAllowedClientDomains ?? []).join('\n'), recordingRetention: formatDays(s?.recordingRetention) } as Record<Key, string>;
 		form = { ...saved };
 	}
 
@@ -78,9 +83,14 @@
 				out[k] = form[k];
 				continue;
 			}
-			const d = parseDuration(form[k]);
+			if (k === 'mcpAllowedClientDomains') {
+				out[k] = parsePaths(form[k]);
+				continue;
+			}
+			const days = k === 'recordingRetention';
+			const d = days ? parseDays(form[k]) : parseDuration(form[k]);
 			if (d) out[k] = d;
-			else errors[k] = m.common_duration_invalid();
+			else errors[k] = days ? m.settings_recording_retention_invalid() : m.common_duration_invalid();
 		}
 		if (Object.keys(errors).length > 0) return;
 		try {
@@ -111,12 +121,13 @@
 	{:else if !loaded}
 		<Skeleton variant="text" lines={4} />
 	{:else}
-		{@const cliKeys = cliFields.map((f) => f.key)}
+		{@const cliKeys = [...cliFields.map((f) => f.key), 'mcpAllowedClientDomains' as const]}
 		{@const accessKeys = [...accessFields.map((f) => f.key), 'lockMode' as const, 'maskOutput' as const]}
 		<div class="cards">
 			<SettingsCard icon="laptop" title={m.settings_cli_title()}>
 				<form onsubmit={(e) => save(e, cliKeys)}>
 					{@render durations(cliFields)}
+					<FormField multiline label={m.settings_mcp_client_domains()} hint={m.settings_mcp_client_domains_hint()} bind:value={form.mcpAllowedClientDomains} />
 					<div><Button size={40} type="submit" variant="solid" disabled={changed(cliKeys).length === 0}>{m.settings_save()}</Button></div>
 				</form>
 			</SettingsCard>
@@ -131,6 +142,18 @@
 					<FilledSelect label={m.settings_mask_output()} options={maskModes} bind:value={form.maskOutput} />
 					<p class="hint">{m.settings_mask_output_hint()}</p>
 					<div><Button size={40} type="submit" variant="solid" disabled={changed(accessKeys).length === 0}>{m.settings_save()}</Button></div>
+				</form>
+			</SettingsCard>
+			<SettingsCard icon="history" title={m.settings_recordings_title()}>
+				<form onsubmit={(e) => save(e, ['recordingRetention'])}>
+					<FormField
+						label={m.settings_recording_retention()}
+						hint={form.recordingRetention.trim() ? m.settings_recording_retention_hint() : m.settings_recording_retention_forever()}
+						error={errors.recordingRetention}
+						bind:value={form.recordingRetention}
+						inputmode="numeric"
+					/>
+					<div><Button size={40} type="submit" variant="solid" disabled={changed(['recordingRetention']).length === 0}>{m.settings_save()}</Button></div>
 				</form>
 			</SettingsCard>
 		</div>

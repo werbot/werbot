@@ -33,6 +33,13 @@ type Store interface {
 	ExpireApprovals(ctx context.Context) ([]dbq.ExpireApprovalsRow, error)
 	DecidedCommands(ctx context.Context, arg dbq.DecidedCommandsParams) ([]dbq.Approval, error)
 	ReuseCommandApproval(ctx context.Context, arg dbq.ReuseCommandApprovalParams) (dbq.Approval, error)
+	ResourceType(ctx context.Context, arg dbq.ResourceTypeParams) (string, error)
+
+	PlanRun(ctx context.Context, arg dbq.PlanRunParams) (dbq.PlanRunRow, error)
+	ResourcesByName(ctx context.Context, arg dbq.ResourcesByNameParams) ([]dbq.ResourcesByNameRow, error)
+	CreatePlanStep(ctx context.Context, arg dbq.CreatePlanStepParams) error
+	ListPlanSteps(ctx context.Context, arg dbq.ListPlanStepsParams) ([]dbq.ListPlanStepsRow, error)
+	MatchPlanStep(ctx context.Context, arg dbq.MatchPlanStepParams) (dbq.MatchPlanStepRow, error)
 
 	ActiveGrants(ctx context.Context, orgID uuid.UUID) ([]dbq.ActiveGrantsRow, error)
 	ListGrants(ctx context.Context, arg dbq.ListGrantsParams) ([]dbq.ListGrantsRow, error)

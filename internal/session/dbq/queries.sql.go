@@ -39,7 +39,7 @@ func (q *Queries) AppendRecordingChunk(ctx context.Context, arg AppendRecordingC
 const consumeStreamTicket = `-- name: ConsumeStreamTicket :one
 UPDATE stream_ticket SET used_at = now()
 WHERE id = $1 AND used_at IS NULL AND expires_at > now()
-RETURNING id, org_id, mode, session_id, resource_id, user_id, cols, rows, gateway_instance_id, target_server_id, client_ip, expires_at, used_at, created_at, user_session_id
+RETURNING id, org_id, mode, session_id, resource_id, user_id, cols, rows, gateway_instance_id, target_server_id, client_ip, expires_at, used_at, created_at, user_session_id, agent_run_id, command, target, tool_call_id
 `
 
 func (q *Queries) ConsumeStreamTicket(ctx context.Context, id uuid.UUID) (StreamTicket, error) {
@@ -61,13 +61,17 @@ func (q *Queries) ConsumeStreamTicket(ctx context.Context, id uuid.UUID) (Stream
 		&i.UsedAt,
 		&i.CreatedAt,
 		&i.UserSessionID,
+		&i.AgentRunID,
+		&i.Command,
+		&i.Target,
+		&i.ToolCallID,
 	)
 	return i, err
 }
 
 const createRecording = `-- name: CreateRecording :exec
-INSERT INTO recording (session_id, org_id, store)
-VALUES ($1, $2, $3)
+INSERT INTO recording (session_id, org_id, store, format)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT DO NOTHING
 `
 
@@ -75,10 +79,17 @@ type CreateRecordingParams struct {
 	SessionID uuid.UUID
 	OrgID     uuid.UUID
 	Store     string
+	Format    string
 }
 
+// The first call fixes the format; a later one keeps it.
 func (q *Queries) CreateRecording(ctx context.Context, arg CreateRecordingParams) error {
-	_, err := q.db.Exec(ctx, createRecording, arg.SessionID, arg.OrgID, arg.Store)
+	_, err := q.db.Exec(ctx, createRecording,
+		arg.SessionID,
+		arg.OrgID,
+		arg.Store,
+		arg.Format,
+	)
 	return err
 }
 
@@ -88,6 +99,23 @@ DELETE FROM stream_ticket WHERE expires_at < now() - make_interval(secs => $1::f
 
 func (q *Queries) DeleteExpiredStreamTickets(ctx context.Context, afterSecs float64) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteExpiredStreamTickets, afterSecs)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteRecordings = `-- name: DeleteRecordings :execrows
+DELETE FROM recording WHERE org_id = $1 AND session_id = ANY($2::uuid[])
+`
+
+type DeleteRecordingsParams struct {
+	OrgID      uuid.UUID
+	SessionIds []uuid.UUID
+}
+
+func (q *Queries) DeleteRecordings(ctx context.Context, arg DeleteRecordingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRecordings, arg.OrgID, arg.SessionIds)
 	if err != nil {
 		return 0, err
 	}
@@ -185,8 +213,9 @@ SET ended_at = now(), end_reason = $1::text,
     command = coalesce(nullif($2::text, ''), command), classes = coalesce($3::text[], classes), paths = coalesce($4::text[], paths),
     exit_code = $5::int, output_sha256 = $6::bytea,
     bytes_up = GREATEST(bytes_up, $7::bigint), bytes_down = GREATEST(bytes_down, $8::bigint),
-    datagrams_up = GREATEST(datagrams_up, $9::bigint), datagrams_down = GREATEST(datagrams_down, $10::bigint)
-WHERE id = $11 AND org_id = $12 AND gateway_instance_id = $13::uuid AND ended_at IS NULL
+    datagrams_up = GREATEST(datagrams_up, $9::bigint), datagrams_down = GREATEST(datagrams_down, $10::bigint),
+    queries = GREATEST(queries, $11::bigint)
+WHERE id = $12 AND org_id = $13 AND gateway_instance_id = $14::uuid AND ended_at IS NULL
 RETURNING resource_id
 `
 
@@ -201,6 +230,7 @@ type EndSessionParams struct {
 	BytesDown     int64
 	DatagramsUp   int64
 	DatagramsDown int64
+	Queries       int64
 	ID            uuid.UUID
 	OrgID         uuid.UUID
 	InstanceID    uuid.UUID
@@ -219,6 +249,7 @@ func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (*uuid.U
 		arg.BytesDown,
 		arg.DatagramsUp,
 		arg.DatagramsDown,
+		arg.Queries,
 		arg.ID,
 		arg.OrgID,
 		arg.InstanceID,
@@ -226,6 +257,48 @@ func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (*uuid.U
 	var resource_id *uuid.UUID
 	err := row.Scan(&resource_id)
 	return resource_id, err
+}
+
+const expiredRecordings = `-- name: ExpiredRecordings :many
+SELECT r.session_id, r.chunks
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.org_id = $1 AND s.ended_at < $2::timestamptz
+ORDER BY s.ended_at, s.id
+LIMIT $3::int
+`
+
+type ExpiredRecordingsParams struct {
+	OrgID  uuid.UUID
+	Before time.Time
+	Lim    int32
+}
+
+type ExpiredRecordingsRow struct {
+	SessionID uuid.UUID
+	Chunks    int32
+}
+
+// The oldest recordings of sessions that ended before @before; each page's
+// rows are deleted before the next page is read.
+func (q *Queries) ExpiredRecordings(ctx context.Context, arg ExpiredRecordingsParams) ([]ExpiredRecordingsRow, error) {
+	rows, err := q.db.Query(ctx, expiredRecordings, arg.OrgID, arg.Before, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExpiredRecordingsRow
+	for rows.Next() {
+		var i ExpiredRecordingsRow
+		if err := rows.Scan(&i.SessionID, &i.Chunks); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const finishRecording = `-- name: FinishRecording :exec
@@ -300,6 +373,21 @@ func (q *Queries) GetSigningKey(ctx context.Context) (GetSigningKeyRow, error) {
 	return i, err
 }
 
+type InsertQueryEventsParams struct {
+	OrgID      uuid.UUID
+	SessionID  uuid.UUID
+	T          time.Time
+	Kind       string
+	Text       string
+	Db         string
+	Classes    []string
+	Tables     []string
+	Decision   string
+	Rows       int64
+	DurationUs int64
+	Error      string
+}
+
 const insertSigningKey = `-- name: InsertSigningKey :exec
 INSERT INTO signing_key (id, ciphertext, key_id, public_key)
 VALUES (1, $1, $2, $3)
@@ -319,11 +407,13 @@ func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyPara
 
 const insertStreamTicket = `-- name: InsertStreamTicket :one
 INSERT INTO stream_ticket (org_id, mode, session_id, resource_id, user_id, cols, rows,
-                           gateway_instance_id, target_server_id, client_ip, user_session_id, expires_at)
+                           gateway_instance_id, target_server_id, client_ip, user_session_id,
+                           agent_run_id, command, target, tool_call_id, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
         $8, $9, $10, $11,
-        now() + make_interval(secs => $12::float8))
-RETURNING id, org_id, mode, session_id, resource_id, user_id, cols, rows, gateway_instance_id, target_server_id, client_ip, expires_at, used_at, created_at, user_session_id
+        $12, $13, $14, $15,
+        now() + make_interval(secs => $16::float8))
+RETURNING id, org_id, mode, session_id, resource_id, user_id, cols, rows, gateway_instance_id, target_server_id, client_ip, expires_at, used_at, created_at, user_session_id, agent_run_id, command, target, tool_call_id
 `
 
 type InsertStreamTicketParams struct {
@@ -338,6 +428,10 @@ type InsertStreamTicketParams struct {
 	TargetServerID    uuid.UUID
 	ClientIp          *netip.Addr
 	UserSessionID     *uuid.UUID
+	AgentRunID        *uuid.UUID
+	Command           *string
+	Target            *string
+	ToolCallID        *uuid.UUID
 	TtlSecs           float64
 }
 
@@ -354,6 +448,10 @@ func (q *Queries) InsertStreamTicket(ctx context.Context, arg InsertStreamTicket
 		arg.TargetServerID,
 		arg.ClientIp,
 		arg.UserSessionID,
+		arg.AgentRunID,
+		arg.Command,
+		arg.Target,
+		arg.ToolCallID,
 		arg.TtlSecs,
 	)
 	var i StreamTicket
@@ -373,6 +471,10 @@ func (q *Queries) InsertStreamTicket(ctx context.Context, arg InsertStreamTicket
 		&i.UsedAt,
 		&i.CreatedAt,
 		&i.UserSessionID,
+		&i.AgentRunID,
+		&i.Command,
+		&i.Target,
+		&i.ToolCallID,
 	)
 	return i, err
 }
@@ -386,7 +488,8 @@ SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, 
        coalesce(s.end_reason, '')::text AS end_reason,
        coalesce(rec.chunks, 0)::int AS chunks,
        coalesce(rec.bytes, 0)::bigint AS bytes,
-       (rec.manifest_signature IS NOT NULL)::bool AS finished
+       (rec.manifest_signature IS NOT NULL)::bool AS finished,
+       s.queries, coalesce(rec.format, '')::text AS record_format
 FROM session s
 LEFT JOIN users u ON u.id = s.user_id
 LEFT JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
@@ -439,6 +542,8 @@ type ListSessionsRow struct {
 	Chunks        int32
 	Bytes         int64
 	Finished      bool
+	Queries       int64
+	RecordFormat  string
 }
 
 // LEFT JOINs keep the history of deleted users and resources.
@@ -486,6 +591,8 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.Chunks,
 			&i.Bytes,
 			&i.Finished,
+			&i.Queries,
+			&i.RecordFormat,
 		); err != nil {
 			return nil, err
 		}
@@ -497,8 +604,34 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 	return items, nil
 }
 
+const liveAgentRun = `-- name: LiveAgentRun :one
+SELECT EXISTS (SELECT 1 FROM agent_run
+               WHERE id = $1 AND org_id = $2 AND agent_id = $3 AND sponsor_user_id = $4
+                 AND status = 'running' AND expires_at > now())
+`
+
+type LiveAgentRunParams struct {
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	AgentID uuid.UUID
+	UserID  uuid.UUID
+}
+
+// Whether id is a running, unexpired run of agent_id sponsored by user_id.
+func (q *Queries) LiveAgentRun(ctx context.Context, arg LiveAgentRunParams) (bool, error) {
+	row := q.db.QueryRow(ctx, liveAgentRun,
+		arg.ID,
+		arg.OrgID,
+		arg.AgentID,
+		arg.UserID,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lockRecording = `-- name: LockRecording :one
-SELECT chunks, bytes, last_hash, final_hash
+SELECT chunks, bytes, last_hash, final_hash, format
 FROM recording
 WHERE session_id = $1 AND org_id = $2
 FOR UPDATE
@@ -514,6 +647,7 @@ type LockRecordingRow struct {
 	Bytes     int64
 	LastHash  []byte
 	FinalHash []byte
+	Format    string
 }
 
 // The row lock orders concurrent ingest of one session across server replicas.
@@ -525,6 +659,7 @@ func (q *Queries) LockRecording(ctx context.Context, arg LockRecordingParams) (L
 		&i.Bytes,
 		&i.LastHash,
 		&i.FinalHash,
+		&i.Format,
 	)
 	return i, err
 }
@@ -557,7 +692,7 @@ func (q *Queries) LockSessionToTerminate(ctx context.Context, arg LockSessionToT
 }
 
 const lookupStreamTicket = `-- name: LookupStreamTicket :one
-SELECT t.id, t.org_id, t.mode, t.session_id, t.resource_id, t.user_id, t.cols, t.rows, t.gateway_instance_id, t.target_server_id, t.client_ip, t.expires_at, t.used_at, t.created_at, t.user_session_id, u.login, coalesce(r.name, '')::text AS resource_name
+SELECT t.id, t.org_id, t.mode, t.session_id, t.resource_id, t.user_id, t.cols, t.rows, t.gateway_instance_id, t.target_server_id, t.client_ip, t.expires_at, t.used_at, t.created_at, t.user_session_id, t.agent_run_id, t.command, t.target, t.tool_call_id, u.login, coalesce(r.name, '')::text AS resource_name
 FROM stream_ticket t
 JOIN users u ON u.id = t.user_id
 LEFT JOIN resource r ON r.id = t.resource_id AND r.org_id = t.org_id
@@ -595,6 +730,10 @@ func (q *Queries) LookupStreamTicket(ctx context.Context, arg LookupStreamTicket
 		&i.StreamTicket.UsedAt,
 		&i.StreamTicket.CreatedAt,
 		&i.StreamTicket.UserSessionID,
+		&i.StreamTicket.AgentRunID,
+		&i.StreamTicket.Command,
+		&i.StreamTicket.Target,
+		&i.StreamTicket.ToolCallID,
 		&i.Login,
 		&i.ResourceName,
 	)
@@ -660,6 +799,68 @@ func (q *Queries) ObservableSession(ctx context.Context, arg ObservableSessionPa
 	return instance_id, err
 }
 
+const openAgentSession = `-- name: OpenAgentSession :one
+SELECT agent_run_id::uuid AS agent_run_id, resource_id::uuid AS resource_id FROM session
+WHERE id = $1 AND org_id = $2 AND gateway_instance_id = $3::uuid AND ended_at IS NULL
+  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL
+`
+
+type OpenAgentSessionParams struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	InstanceID uuid.UUID
+}
+
+type OpenAgentSessionRow struct {
+	AgentRunID uuid.UUID
+	ResourceID uuid.UUID
+}
+
+// An open session of an agent run served by the instance.
+func (q *Queries) OpenAgentSession(ctx context.Context, arg OpenAgentSessionParams) (OpenAgentSessionRow, error) {
+	row := q.db.QueryRow(ctx, openAgentSession, arg.ID, arg.OrgID, arg.InstanceID)
+	var i OpenAgentSessionRow
+	err := row.Scan(&i.AgentRunID, &i.ResourceID)
+	return i, err
+}
+
+const openSession = `-- name: OpenSession :one
+SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip,
+       coalesce(gateway_instance_id = $1::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
+FROM session
+WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL
+`
+
+type OpenSessionParams struct {
+	InstanceID uuid.UUID
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+}
+
+type OpenSessionRow struct {
+	UserID      uuid.UUID
+	ResourceID  uuid.UUID
+	AgentRunID  *uuid.UUID
+	ClientIp    netip.Addr
+	OwnInstance bool
+	Ended       bool
+}
+
+// A session of the organization with whether instance_id serves it and has ended.
+func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenSessionRow, error) {
+	row := q.db.QueryRow(ctx, openSession, arg.InstanceID, arg.ID, arg.OrgID)
+	var i OpenSessionRow
+	err := row.Scan(
+		&i.UserID,
+		&i.ResourceID,
+		&i.AgentRunID,
+		&i.ClientIp,
+		&i.OwnInstance,
+		&i.Ended,
+	)
+	return i, err
+}
+
 const pendingTerminations = `-- name: PendingTerminations :one
 SELECT coalesce(array_agg(id ORDER BY id), '{}')::uuid[] AS ids
 FROM session
@@ -678,6 +879,73 @@ func (q *Queries) PendingTerminations(ctx context.Context, arg PendingTerminatio
 	var ids []uuid.UUID
 	err := row.Scan(&ids)
 	return ids, err
+}
+
+const querylogRecording = `-- name: QuerylogRecording :one
+SELECT r.chunks, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.session_id = $1 AND r.org_id = $2
+`
+
+type QuerylogRecordingParams struct {
+	SessionID uuid.UUID
+	OrgID     uuid.UUID
+}
+
+type QuerylogRecordingRow struct {
+	Chunks    int32
+	FinalHash []byte
+	StartedAt time.Time
+	Abandoned bool
+}
+
+// The chunks of a querylog.ingest job's recording and its session's start.
+// abandoned: the session ended 24 h ago, so a chunk still missing never comes.
+func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingParams) (QuerylogRecordingRow, error) {
+	row := q.db.QueryRow(ctx, querylogRecording, arg.SessionID, arg.OrgID)
+	var i QuerylogRecordingRow
+	err := row.Scan(
+		&i.Chunks,
+		&i.FinalHash,
+		&i.StartedAt,
+		&i.Abandoned,
+	)
+	return i, err
+}
+
+const recordingRetentionOrgs = `-- name: RecordingRetentionOrgs :many
+
+SELECT org_id, (now() - recording_retention)::timestamptz AS before
+FROM org_setting
+WHERE recording_retention IS NOT NULL
+`
+
+type RecordingRetentionOrgsRow struct {
+	OrgID  uuid.UUID
+	Before time.Time
+}
+
+// Recording retention (recording.retention). A system job over every
+// organization with recording_retention set.
+func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]RecordingRetentionOrgsRow, error) {
+	rows, err := q.db.Query(ctx, recordingRetentionOrgs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecordingRetentionOrgsRow
+	for rows.Next() {
+		var i RecordingRetentionOrgsRow
+		if err := rows.Scan(&i.OrgID, &i.Before); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const requestTerminate = `-- name: RequestTerminate :exec
@@ -762,6 +1030,31 @@ func (q *Queries) SessionOfInstanceExists(ctx context.Context, arg SessionOfInst
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const sessionResourceType = `-- name: SessionResourceType :one
+SELECT s.kind, s.command, r.type
+FROM session s
+JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
+WHERE s.id = $1 AND s.org_id = $2
+`
+
+type SessionResourceTypeParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+type SessionResourceTypeRow struct {
+	Kind    string
+	Command *string
+	Type    string
+}
+
+func (q *Queries) SessionResourceType(ctx context.Context, arg SessionResourceTypeParams) (SessionResourceTypeRow, error) {
+	row := q.db.QueryRow(ctx, sessionResourceType, arg.ID, arg.OrgID)
+	var i SessionResourceTypeRow
+	err := row.Scan(&i.Kind, &i.Command, &i.Type)
+	return i, err
 }
 
 const terminalTarget = `-- name: TerminalTarget :one

@@ -6,9 +6,10 @@ Werbot can decide each command a user runs through a gateway, not only whether t
 
 ## What is checked
 
-A binding (or a grant) lets a user open a resource; on an `ssh` resource it allows the actions `ssh.connect`, `ssh.exec` and `ssh.shell`. The command check runs on top of it, for every session that carries a command:
+A binding (or a grant) lets a user open a resource; on an `ssh` resource it allows the actions `ssh.connect`, `ssh.exec`, `ssh.shell` and `ssh.sftp`. The command check runs on top of it, for every session that carries a command:
 
 - `ssh user+resource@gateway <command>` (an exec, with or without `-t`) is checked before it starts, with its classes and the paths it names ([Folders](#folders)).
+- An SFTP session (`sftp`, `scp`) is checked per file operation as the action `ssh.sftp`, with its classes and the paths the target resolves ([sftp.md](sftp.md)).
 - An interactive shell (`ssh user+resource@gateway` without a command) is decided as the action `<type>.shell`. Without a terminal rule it opens the target's shell, and commands typed into it are not checked one by one. A terminal rule turns it into the [command console](#command-console), where every line is checked, or refuses it.
 - `ssh -t user+resource@gateway <command>` is a terminal with a command: it runs only where a plain shell would open. Under a terminal rule it is refused with `Interactive shell is not allowed on <resource>`; an exec without `-t` is not affected.
 - The decision runs on the gateway, from the policy snapshot it already holds; the server is asked only for approvals.
@@ -92,6 +93,10 @@ Owners and admins manage command rules on **Policies**, **Command rules** (`Crea
 - There is no built-in rule. A new organization runs every command its bindings allow; the empty rule list offers a preset `opaque` → `approval`.
 
 Rules reach the gateways with the next policy snapshot (within about 2 seconds). A running command is checked again on every new snapshot: a new `deny` rule ends it with `access_revoked`, a new `approval` rule does not. Audit: `command_rule.create`, `command_rule.update`, `command_rule.delete` with the name, effect and classes.
+
+## Queries
+
+Database resources decide each query as the action `<type>.query` (`postgres.query`, `mysql.query`) with SQL classes and the context keys `db_name`, `tables` and `write_tables`. Command rules cover queries with the same classes; a query the classifier cannot parse is only `opaque`. Classes, approvals of queries and the agent credential: [databases.md](databases.md#query-checks); MySQL and MariaDB: [databases.md](databases.md#mysql-query-checks). The `redis.query`, `mongodb.query` and `elasticsearch.query` actions decide commands and requests with the classes of [redis.md](redis.md#query-checks), [mongodb.md](mongodb.md#query-checks) and [elasticsearch.md](elasticsearch.md#query-checks).
 
 ## Folders
 
@@ -186,6 +191,11 @@ AI agents ([agents.md](agents.md)) go through the same rules, in two passes: the
 | `agent:baseline:remote_forward` | Agents get no remote port forwarding (`ssh -R`), even under a custom `permit`. |
 | `agent:baseline:frozen` | The agent is frozen. |
 | `agent:baseline:blocked_runs` | The run is paused, ended or locked. |
+| `agent:baseline:db_connect` | Agents open a database only when its agent credential is verified. |
+| `agent:baseline:db_read` | Agents run queries of exactly the `read` class. |
+| `agent:baseline:db_readonly` | Without a verified agent credential agents are denied the database, even under a custom `permit`. |
+| `agent:baseline:mcp_connect` | Agents open `mcp` sessions ([mcp-proxy.md](mcp-proxy.md#agents)). |
+| `agent:baseline:mcp_read` | Agents call tools of exactly the `read` class. |
 
 A command rule that names agents with `approval` appears as `command:<id>:agent`.
 
@@ -196,9 +206,9 @@ Owners and admins can write their own [Cedar](https://www.cedarpolicy.com) polic
 What a policy can use:
 
 - `principal`: `Werbot::User`, a member of `Werbot::Team` entities, or `Werbot::Agent` with `sponsor` (its `Werbot::User`) and `status` ([agents.md](agents.md#custom-cedar-for-agents)).
-- `action`: `Werbot::Action::"<type>.connect"`, `Werbot::Action::"<type>.exec"` and `Werbot::Action::"<type>.shell"` (for `ssh`: `ssh.connect`, `ssh.exec`, `ssh.shell`).
+- `action`: `Werbot::Action::"<type>.connect"`, `Werbot::Action::"<type>.exec"` and `Werbot::Action::"<type>.shell"` (for `ssh`: `ssh.connect`, `ssh.exec`, `ssh.shell`; each SFTP operation is `ssh.sftp`); a tool call of an `mcp` resource is `mcp.call` ([mcp-proxy.md](mcp-proxy.md#policies)).
 - `resource`: `Werbot::Resource` with `name`, `type` and its labels as tags (`resource.hasTag("env") && resource.getTag("env") == "prod"`).
-- `context`: `ip`, `country`, `weekday`, `hour` (UTC), `now`, `ip_blocked`, `port`, `cli_session_id`, for commands `command` (the command text), `classes` (a set of strings), `paths` (the normalized paths, a set of strings), `path_hits` and `path_outside` (ids of the folder rules a path hit or fell outside), and `approval_granted`; for a shell `console` (true while the console checks the line); `kind` (`exec`, `terminal`, `stream`, `datagram`) and `run_id` (the agent run, empty for people).
+- `context`: `ip`, `country`, `weekday`, `hour` (UTC), `now`, `ip_blocked`, `port`, `cli_session_id`, for commands `command` (the command text), `classes` (a set of strings), `paths` (the normalized paths, a set of strings), `path_hits` and `path_outside` (ids of the folder rules a path hit or fell outside), and `approval_granted`; for a tool call `tool` (its name) and `args` (its arguments, read only under `has`: [mcp-proxy.md](mcp-proxy.md#arguments)); for a shell `console` (true while the console checks the line); for an SFTP operation `sftp_op` (its name, `""` otherwise; [sftp.md](sftp.md#rules-and-custom-cedar)); `kind` (`exec`, `terminal`, `stream`, `datagram`) and `run_id` (the agent run, empty for people).
 
 Annotations:
 
@@ -248,6 +258,7 @@ https://werbot.example.com/requests?id=0199f0c2-…
 - **Approved**: the user sees `Approved` on the same stream, and the gateway decides the command again on its current policy (a binding, lock or rule may have changed meanwhile) and runs it on the resource as it is now. If the resource's connection settings (for example its host or port) changed during the wait, the command is refused with `Access denied`. One approval covers one run of one command.
 - **Denied** or canceled: `Command denied: <message>`, or `Command denied: approval denied`.
 - **No decision in time**: `Approval timed out`. A timeout is always a refusal.
+- **An agent's command** waits at most 50 seconds (a shorter `command_approval_ttl` still ends it with `Approval timed out`); this holds for every command an agent session asks to run, a console line included. Then the gateway refuses it with `Approval required <id>: <url>; rerun after approval` (exit code 1) and the request stays `pending`: the command never runs from that wait, and the agent runs it again once it is approved, reusing the approval for 10 minutes. This refusal is not audited as `session.deny` and does not count toward the run's pause. An `ssh_exec` call with a `timeout` under 50 seconds ends first, as an error ([agents.md](agents.md)).
 - The session counts against `WERBOT_GATEWAY_MAX_SESSIONS` while it waits, and the gateway sends SSH keepalives so the connection stays open.
 - If the server cannot be reached when the approval is requested, the user gets `Gateway is not ready, try again later`. If the server cannot take the request (for example, nobody but the user could approve), the user gets `Command denied: approval denied`.
 - A command longer than 16384 bytes cannot be sent for approval: it gets `Command denied: approval denied` and no request is created.
@@ -276,7 +287,7 @@ What is masked, each match replaced by `[masked]`:
 
 Limits:
 
-- Only exec output (stdout and stderr, without a PTY) is masked. A terminal, including `ssh -t … <command>`, is never masked: holding back output would break interactive programs.
+- Only exec output (stdout and stderr, without a PTY) and the rows of database sessions ([databases.md](databases.md#agent-sessions)) are masked. A terminal, including `ssh -t … <command>`, is never masked: holding back output would break interactive programs.
 - A secret shorter than 4 bytes is not masked.
 - The gateway checks whole lines and holds an unfinished line up to 4 KiB. In a longer line, a match split at a 4 KiB boundary is not masked.
 - A `BEGIN … PRIVATE KEY` line without a matching `END` hides the rest of that command's output.
@@ -284,4 +295,4 @@ Limits:
 
 ## Testing a command
 
-The test box on **Policies**, **Command rules** (`PolicyService` `TestCommand`, owners and admins) takes a user or an agent, a resource, a command and an optional working directory (`cwd`, default `~`) and shows its classes, its paths and the decision now: allowed or denied, the rules that decided, whether an approval would be asked and the message. It uses the same class overrides, command rules, folder rules and custom policies as the gateways and does not run anything.
+The test box on **Policies**, **Command rules** (`PolicyService` `TestCommand`, owners and admins) takes a user or an agent, a resource, a command and an optional working directory (`cwd`, default `~`; a database resource takes an SQL query instead, without `cwd`) and shows its classes, its paths and the decision now: allowed or denied, the rules that decided, whether an approval would be asked and the message. It uses the same class overrides, command rules, folder rules and custom policies as the gateways and does not run anything.

@@ -88,7 +88,7 @@ func TestAddSSHKeyRejectsPrivateKey(t *testing.T) {
 	require.NoError(t, err)
 	signer, err := ssh.NewSignerFromKey(rsaKey)
 	require.NoError(t, err)
-	cert := &ssh.Certificate{Key: rsaPub, CertType: ssh.UserCert, ValidBefore: ssh.CertTimeInfinity}
+	cert := &ssh.Certificate{Key: rsaPub, CertType: ssh.UserCert, ValidPrincipals: []string{"alice"}, ValidBefore: ssh.CertTimeInfinity}
 	require.NoError(t, cert.SignCert(rand.Reader, signer))
 	one, _ := newEd25519(t, "")
 	two, _ := newEd25519(t, "")

@@ -96,11 +96,6 @@ func TestRunNotActive(t *testing.T) {
 }
 
 func TestArgumentsMasked(t *testing.T) {
-	got := maskArguments(map[string]any{"password": "p", "command": "ls", "API_Token": "t", "nested": map[string]any{"ssh_key": "k", "n": 1.0},
-		"list": []any{map[string]any{"secret": "s"}}})
-	assert.Equal(t, map[string]any{"password": "[masked]", "command": "ls", "API_Token": "[masked]",
-		"nested": map[string]any{"ssh_key": "[masked]", "n": 1.0}, "list": []any{map[string]any{"secret": "[masked]"}}}, got)
-
 	a := newFakeAPI(t)
 	cs := startRun(t, Options{Profile: a.profile()}).sdk(t)
 	_, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "ssh_exec", Arguments: map[string]any{"resource": "srv", "command": "ls"},

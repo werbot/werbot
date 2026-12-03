@@ -5,7 +5,7 @@ name: werbot-demo
 
 services:
   werbot:
-    image: ${WERBOT_IMAGE:-ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION, e.g. v0.2.0}}
+    image: ${WERBOT_IMAGE:-ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION, e.g. v1.0.0}}
     env_file: !reset []
     environment:
       WERBOT_ENV: development # emails go to the log with their links

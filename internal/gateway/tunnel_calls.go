@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/netip"
 	"time"
 
@@ -24,9 +25,11 @@ var ErrHostKeyMismatch = errors.New("SSH host key mismatch")
 var ErrLoginFailed = errors.New("login to the target failed")
 
 // Secret is a revealed resource credential; it is never logged or stored.
+// ref is the credential reference the pipeline resolves into Value.
 type Secret struct {
 	Kind  string
 	Value []byte
+	ref   string
 }
 
 // LogValue keeps the credential out of logs.
@@ -36,7 +39,7 @@ func (Secret) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
 // AuthenticateUser resolves the user of an SSH key fingerprint, of a
 // verified certificate, with the agent run of an agent certificate, or of a
-// web terminal's stream ticket.
+// stream ticket, with the ticket and the agent run of an exec or stream one.
 func (c *tunnelClient) AuthenticateUser(ctx context.Context, id Identity, ip netip.Addr) (User, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
@@ -48,8 +51,8 @@ func (c *tunnelClient) AuthenticateUser(ctx context.Context, id Identity, ip net
 	if err != nil {
 		return User{}, err
 	}
-	if id.Method == "web-ticket" && resp.Msg.GetWeb().GetMode() != "web" { // an observe ticket opens no terminal
-		return User{}, ErrDenied
+	if id.Method == "web-ticket" {
+		return ticketUser(u, resp.Msg)
 	}
 	return withAgent(u, id.Cert, resp.Msg.GetAgent())
 }
@@ -86,7 +89,55 @@ func withAgent(u User, cert *sshca.Identity, a *gatewayv1.AgentInfo) (User, erro
 		a.GetSponsorUserId() != u.ID.String():
 		return User{}, errAgentMismatch
 	}
-	u.Agent = &Agent{ID: *cert.AgentID, RunID: *cert.RunID, AuthAt: time.Now()}
+	u.Agent = newAgent(*cert.AgentID, *cert.RunID, a.GetLimits())
+	return u, nil
+}
+
+// newAgent is agent id in run, authenticated now, with the run's limits l.
+func newAgent(id, run uuid.UUID, l *gatewayv1.AgentLimits) *Agent {
+	return &Agent{ID: id, RunID: run, AuthAt: time.Now(), Limits: AgentLimits{
+		MaxRows: int(l.GetMaxRows()), MaxResultBytes: l.GetMaxResultBytes(),
+		StatementTimeout: time.Duration(l.GetStatementTimeoutMs()) * time.Millisecond, MaxQueries: int(l.GetMaxQueries())}}
+}
+
+// errTicketAgent is an AuthenticateUser answer whose agent run does not
+// match its stream ticket: the user is refused, never taken as a person.
+var errTicketAgent = errors.New("authenticate user: agent does not match the stream ticket")
+
+// ticketAgent is u with the agent run a of the answer for the stream ticket
+// web: an exec or stream ticket needs the agent of exactly its run, sponsored
+// by u; a terminal or observe ticket is a person's, never an agent's.
+func ticketAgent(u User, web *gatewayv1.WebTicket, a *gatewayv1.AgentInfo) (User, error) {
+	switch web.GetMode() {
+	case "web", "observe":
+		if a == nil {
+			return u, nil
+		}
+	case "exec", "stream":
+		if a != nil && a.GetRunId() == web.GetAgentRunId() && a.GetSponsorUserId() == u.ID.String() {
+			id, ierr := uuid.Parse(a.GetAgentId())
+			run, rerr := uuid.Parse(a.GetRunId())
+			if ierr == nil && rerr == nil {
+				u.Agent = newAgent(id, run, a.GetLimits())
+				return u, nil
+			}
+		}
+	}
+	return User{}, errTicketAgent
+}
+
+// ticketUser is u of a web identity's answer m, with its agent run and its
+// stream ticket, which Open checks the request against.
+func ticketUser(u User, m *gatewayv1.AuthenticateUserResponse) (User, error) {
+	u, err := ticketAgent(u, m.GetWeb(), m.GetAgent())
+	if err != nil {
+		return User{}, err
+	}
+	wt, err := webTicketOf(m.GetWeb())
+	if err != nil {
+		return User{}, err
+	}
+	u.Ticket = &wt
 	return u, nil
 }
 
@@ -108,7 +159,8 @@ func authRequest(id Identity, ip netip.Addr) *gatewayv1.AuthenticateUserRequest 
 
 // StartSession records a session of kind (target: host:port for a stream; an
 // exec: its authorized command, cut to the wire bound, and classes; its
-// front and transport; an agent's: its run and tool call) and reveals the resource credential.
+// front and transport; the database of a pre-session, cut to the wire bound;
+// an agent's: its run and tool call) and reveals the resource credential.
 func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (uuid.UUID, Secret, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
@@ -116,6 +168,7 @@ func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid
 		UserId: userID.String(), ResourceId: resourceID.String(), ClientIp: ip.String(), Kind: string(kind), Target: target,
 		Command: TruncateUTF8(command, 65536), Classes: classes, Paths: paths[:min(len(paths), shellclass.MaxPaths)],
 		AgentRunId: idString(args.RunID), ToolCallId: idString(args.ToolCall), Front: args.Front, Transport: args.Transport,
+		DbName: TruncateUTF8(args.DBName, 63),
 	}))
 	if err != nil {
 		return uuid.Nil, Secret{}, err
@@ -128,7 +181,7 @@ func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid
 	if cred == nil {
 		return uuid.Nil, Secret{}, errors.New("start session: no credential in response")
 	}
-	return id, Secret{Kind: cred.GetKind(), Value: cred.GetValue()}, nil
+	return id, secretOf(cred), nil
 }
 
 // EndSession closes a session with a gateway-side reason, its final counters
@@ -145,6 +198,11 @@ func (c *tunnelClient) EndSession(ctx context.Context, sessionID uuid.UUID, reas
 		req.Command, req.Classes = TruncateUTF8(r.Command, 65536), r.Classes
 		req.Paths = r.Paths[:min(len(r.Paths), shellclass.MaxPaths)]
 		req.ExitCode, req.OutputSha256 = r.ExitCode, r.OutputSHA256
+		req.Queries = r.Queries
+		for _, f := range r.SecretFetches {
+			version := int32(min(f.Version, math.MaxInt32)) //nolint:gosec // clamped to the wire type
+			req.SecretFetches = append(req.SecretFetches, &gatewayv1.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: version, Error: f.Error})
+		}
 	}
 	_, err := c.conn.Load().rpc.EndSession(ctx, connect.NewRequest(req))
 	return err

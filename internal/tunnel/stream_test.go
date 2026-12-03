@@ -44,9 +44,9 @@ func TestConnectPushesSnapshot(t *testing.T) {
 	if !hasLine(body, "werbot_tunnel_streams 1") {
 		t.Fatalf("metrics:\n%s", body)
 	}
-	if n := metricValue(body, "werbot_snapshot_pushes_total"); n < 1 {
-		t.Fatalf("werbot_snapshot_pushes_total = %d", n)
-	}
+	// the server counts a push after Send returns, so the client may hold the
+	// snapshot before the counter moves
+	eventually(t, func() bool { return metricValue(b.metric(t), "werbot_snapshot_pushes_total") >= 1 }, "snapshot push counted")
 	c.close()
 	eventually(t, func() bool { return hasLine(b.metric(t), "werbot_tunnel_streams 0") }, "streams gauge 0")
 }

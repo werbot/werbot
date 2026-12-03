@@ -51,7 +51,10 @@ func (h host) Subscribe(channel string, fn func(context.Context, string)) {
 
 // serveOpts are what Run hands serve besides the config: the tunnel CA, the
 // recording signer and the OAuth signing key from bootstrap, the secret box it
-// was opened with and, for --with-gateway, the environment of the embedded gateway.
+// was opened with and, for --with-gateway, the environment of the embedded
+// gateway. CIMDClient fetches client ID metadata documents and makes the
+// upstream OAuth calls of mcp resources (nil: safehttp clients; tests trust
+// local servers).
 type serveOpts struct {
 	CA          *tlsca.CA
 	Signer      *session.Signer
@@ -59,6 +62,7 @@ type serveOpts struct {
 	Box         *secretbox.Box
 	WithGateway bool
 	Getenv      func(string) string
+	CIMDClient  *http.Client
 }
 
 // serve runs the main HTTP server (and the metrics server when cfg.MetricsAddr
@@ -108,10 +112,15 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	ws := s.Relay.WebSocketHandler() // inside identity.Middleware and agentRoutes, like every route of mux
 	mux.Handle("GET /api/terminal", ws)
 	mux.Handle("GET /api/sessions/{id}/live", ws)
-	bearer, err := mountOAuth(mux, cfg, pool, o.OAuthKey, s, oauthAgents{s.Agents, logger}, opts)
+	bearer, err := mountOAuth(mux, cfg, pool, o.OAuthKey, o.CIMDClient, s, oauthAgents{s.Agents, logger}, opts)
 	if err != nil {
 		return err
 	}
+	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), key: o.OAuthKey, issuer: cfg.PublicURL}
+	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
+	defer func() { _ = mcp.Close() }()
+	mux.Handle("/.well-known/oauth-protected-resource", resourceMeta)
+	mux.Handle("/.well-known/oauth-protected-resource"+mcpPath, resourceMeta)
 	// Enroll returns the pool's private host key: opts log no bodies, only
 	// the masked cause of CodeInternal.
 	gw := inventory.NewGatewayRPC(s.Gateways, turl)
@@ -134,7 +143,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		mux.Handle("/", http.NotFoundHandler())
 	}
 
-	servers := []*http.Server{httpserver.New(cfg.HTTPAddr, clientip.Middleware(cfg.TrustedProxies)(identity.Middleware(s.Identity, bearer)(agentRoutes(mux))))}
+	servers := []*http.Server{httpserver.New(cfg.HTTPAddr, clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, identity.Middleware(s.Identity, bearer)(agentRoutes(mux)))))}
 	if cfg.MetricsAddr != "" {
 		mmux := http.NewServeMux()
 		mmux.Handle("/metrics", reg.Handler())
@@ -230,10 +239,15 @@ func logInternalErrors(logger *slog.Logger) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			res, err := next(ctx, req)
-			if ce := (*connect.Error)(nil); errors.As(err, &ce) && ce.Code() == connect.CodeInternal {
-				logger.Error("rpc failed", "procedure", req.Spec().Procedure, "err", errors.Unwrap(ce.Unwrap()))
-			}
+			logInternal(logger, req.Spec().Procedure, err)
 			return res, err
 		}
+	}
+}
+
+// logInternal logs the masked cause of err when it is CodeInternal.
+func logInternal(logger *slog.Logger, procedure string, err error) {
+	if ce := (*connect.Error)(nil); errors.As(err, &ce) && ce.Code() == connect.CodeInternal {
+		logger.Error("rpc failed", "procedure", procedure, "err", errors.Unwrap(ce.Unwrap()))
 	}
 }

@@ -212,7 +212,7 @@ func TestAuthenticateUserWebTicket(t *testing.T) {
 
 	m, err := auth(web.String())
 	want := &gatewayv1.AuthenticateUserResponse{UserId: alice.ID.String(), Login: "alice", TeamIds: []string{alice.TeamIDs[0].String()},
-		Country: "DE", Web: &gatewayv1.WebTicket{Mode: "web", Resource: "db", Cols: 120, Rows: 40, ClientIp: "203.0.113.7"}}
+		Country: "DE", Web: &gatewayv1.WebTicket{Mode: "web", Kind: "terminal", Resource: "db", Cols: 120, Rows: 40, ClientIp: "203.0.113.7"}}
 	if err != nil || !proto.Equal(m, want) {
 		t.Fatalf("response %v, %v; want alice from the browser's country with the web ticket", m, err)
 	}

@@ -73,8 +73,15 @@ type GetAuthRequestResponse struct {
 	ClientHostname string   `protobuf:"bytes,2,opt,name=client_hostname,json=clientHostname,proto3" json:"client_hostname,omitempty"`
 	ClientIp       string   `protobuf:"bytes,3,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	Scopes         []string `protobuf:"bytes,4,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// From the client metadata document; empty for the CLI.
+	ClientName string `protobuf:"bytes,5,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
+	ClientUri  string `protobuf:"bytes,6,opt,name=client_uri,json=clientUri,proto3" json:"client_uri,omitempty"`
+	// The agent consent creates for a metadata-document client; empty for the CLI.
+	AgentName string `protobuf:"bytes,7,opt,name=agent_name,json=agentName,proto3" json:"agent_name,omitempty"`
+	// Limits of that agent; unset for the CLI.
+	Limits        *AgentLimits `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetAuthRequestResponse) Reset() {
@@ -131,6 +138,34 @@ func (x *GetAuthRequestResponse) GetClientIp() string {
 func (x *GetAuthRequestResponse) GetScopes() []string {
 	if x != nil {
 		return x.Scopes
+	}
+	return nil
+}
+
+func (x *GetAuthRequestResponse) GetClientName() string {
+	if x != nil {
+		return x.ClientName
+	}
+	return ""
+}
+
+func (x *GetAuthRequestResponse) GetClientUri() string {
+	if x != nil {
+		return x.ClientUri
+	}
+	return ""
+}
+
+func (x *GetAuthRequestResponse) GetAgentName() string {
+	if x != nil {
+		return x.AgentName
+	}
+	return ""
+}
+
+func (x *GetAuthRequestResponse) GetLimits() *AgentLimits {
+	if x != nil {
+		return x.Limits
 	}
 	return nil
 }
@@ -587,14 +622,21 @@ var File_werbot_v1_oauth_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_oauth_proto_rawDesc = "" +
 	"\n" +
-	"\x15werbot/v1/oauth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\"1\n" +
+	"\x15werbot/v1/oauth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\"1\n" +
 	"\x15GetAuthRequestRequest\x12\x18\n" +
-	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x93\x01\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\xa2\x02\n" +
 	"\x16GetAuthRequestResponse\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12'\n" +
 	"\x0fclient_hostname\x18\x02 \x01(\tR\x0eclientHostname\x12\x1b\n" +
 	"\tclient_ip\x18\x03 \x01(\tR\bclientIp\x12\x16\n" +
-	"\x06scopes\x18\x04 \x03(\tR\x06scopes\"5\n" +
+	"\x06scopes\x18\x04 \x03(\tR\x06scopes\x12\x1f\n" +
+	"\vclient_name\x18\x05 \x01(\tR\n" +
+	"clientName\x12\x1d\n" +
+	"\n" +
+	"client_uri\x18\x06 \x01(\tR\tclientUri\x12\x1d\n" +
+	"\n" +
+	"agent_name\x18\a \x01(\tR\tagentName\x12.\n" +
+	"\x06limits\x18\b \x01(\v2\x16.werbot.v1.AgentLimitsR\x06limits\"5\n" +
 	"\x19ApproveAuthRequestRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"?\n" +
 	"\x1aApproveAuthRequestResponse\x12!\n" +
@@ -653,25 +695,27 @@ var file_werbot_v1_oauth_proto_goTypes = []any{
 	(*ApproveDeviceCodeResponse)(nil),  // 9: werbot.v1.ApproveDeviceCodeResponse
 	(*DenyDeviceCodeRequest)(nil),      // 10: werbot.v1.DenyDeviceCodeRequest
 	(*DenyDeviceCodeResponse)(nil),     // 11: werbot.v1.DenyDeviceCodeResponse
+	(*AgentLimits)(nil),                // 12: werbot.v1.AgentLimits
 }
 var file_werbot_v1_oauth_proto_depIdxs = []int32{
-	0,  // 0: werbot.v1.OAuthConsentService.GetAuthRequest:input_type -> werbot.v1.GetAuthRequestRequest
-	2,  // 1: werbot.v1.OAuthConsentService.ApproveAuthRequest:input_type -> werbot.v1.ApproveAuthRequestRequest
-	4,  // 2: werbot.v1.OAuthConsentService.DenyAuthRequest:input_type -> werbot.v1.DenyAuthRequestRequest
-	6,  // 3: werbot.v1.OAuthConsentService.LookupDeviceCode:input_type -> werbot.v1.LookupDeviceCodeRequest
-	8,  // 4: werbot.v1.OAuthConsentService.ApproveDeviceCode:input_type -> werbot.v1.ApproveDeviceCodeRequest
-	10, // 5: werbot.v1.OAuthConsentService.DenyDeviceCode:input_type -> werbot.v1.DenyDeviceCodeRequest
-	1,  // 6: werbot.v1.OAuthConsentService.GetAuthRequest:output_type -> werbot.v1.GetAuthRequestResponse
-	3,  // 7: werbot.v1.OAuthConsentService.ApproveAuthRequest:output_type -> werbot.v1.ApproveAuthRequestResponse
-	5,  // 8: werbot.v1.OAuthConsentService.DenyAuthRequest:output_type -> werbot.v1.DenyAuthRequestResponse
-	7,  // 9: werbot.v1.OAuthConsentService.LookupDeviceCode:output_type -> werbot.v1.LookupDeviceCodeResponse
-	9,  // 10: werbot.v1.OAuthConsentService.ApproveDeviceCode:output_type -> werbot.v1.ApproveDeviceCodeResponse
-	11, // 11: werbot.v1.OAuthConsentService.DenyDeviceCode:output_type -> werbot.v1.DenyDeviceCodeResponse
-	6,  // [6:12] is the sub-list for method output_type
-	0,  // [0:6] is the sub-list for method input_type
-	0,  // [0:0] is the sub-list for extension type_name
-	0,  // [0:0] is the sub-list for extension extendee
-	0,  // [0:0] is the sub-list for field type_name
+	12, // 0: werbot.v1.GetAuthRequestResponse.limits:type_name -> werbot.v1.AgentLimits
+	0,  // 1: werbot.v1.OAuthConsentService.GetAuthRequest:input_type -> werbot.v1.GetAuthRequestRequest
+	2,  // 2: werbot.v1.OAuthConsentService.ApproveAuthRequest:input_type -> werbot.v1.ApproveAuthRequestRequest
+	4,  // 3: werbot.v1.OAuthConsentService.DenyAuthRequest:input_type -> werbot.v1.DenyAuthRequestRequest
+	6,  // 4: werbot.v1.OAuthConsentService.LookupDeviceCode:input_type -> werbot.v1.LookupDeviceCodeRequest
+	8,  // 5: werbot.v1.OAuthConsentService.ApproveDeviceCode:input_type -> werbot.v1.ApproveDeviceCodeRequest
+	10, // 6: werbot.v1.OAuthConsentService.DenyDeviceCode:input_type -> werbot.v1.DenyDeviceCodeRequest
+	1,  // 7: werbot.v1.OAuthConsentService.GetAuthRequest:output_type -> werbot.v1.GetAuthRequestResponse
+	3,  // 8: werbot.v1.OAuthConsentService.ApproveAuthRequest:output_type -> werbot.v1.ApproveAuthRequestResponse
+	5,  // 9: werbot.v1.OAuthConsentService.DenyAuthRequest:output_type -> werbot.v1.DenyAuthRequestResponse
+	7,  // 10: werbot.v1.OAuthConsentService.LookupDeviceCode:output_type -> werbot.v1.LookupDeviceCodeResponse
+	9,  // 11: werbot.v1.OAuthConsentService.ApproveDeviceCode:output_type -> werbot.v1.ApproveDeviceCodeResponse
+	11, // 12: werbot.v1.OAuthConsentService.DenyDeviceCode:output_type -> werbot.v1.DenyDeviceCodeResponse
+	7,  // [7:13] is the sub-list for method output_type
+	1,  // [1:7] is the sub-list for method input_type
+	1,  // [1:1] is the sub-list for extension type_name
+	1,  // [1:1] is the sub-list for extension extendee
+	0,  // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_oauth_proto_init() }
@@ -679,6 +723,7 @@ func file_werbot_v1_oauth_proto_init() {
 	if File_werbot_v1_oauth_proto != nil {
 		return
 	}
+	file_werbot_v1_agent_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

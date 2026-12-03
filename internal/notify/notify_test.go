@@ -122,6 +122,18 @@ func TestRenderAgentAlert(t *testing.T) {
 	assert.NotContains(t, subj, "\n")
 }
 
+func TestRenderHostCertExpiring(t *testing.T) {
+	subj, html, err := Render("host_cert_expiring", map[string]string{"url": "https://w.example/hosts",
+		"hosts": "web-1, <db>", "expires_at": "2026-12-07T10:00:00Z"})
+	require.NoError(t, err)
+	assert.Equal(t, "Werbot: SSH host certificates expire soon", subj)
+	for _, b := range []string{`href="https://w.example/hosts"`, "web-1, &lt;db&gt;", "2026-12-07T10:00:00Z", "werbot host renew"} {
+		assert.Contains(t, html, b)
+	}
+	_, _, err = Render("host_cert_expiring", map[string]string{"url": "u", "hosts": "h"})
+	assert.Error(t, err, "every field is required")
+}
+
 func TestRenderUnknownTemplate(t *testing.T) {
 	_, _, err := Render("nope", nil)
 	assert.ErrorContains(t, err, "unknown template")
@@ -223,4 +235,19 @@ func TestSMTPMessage(t *testing.T) {
 	for _, s := range []string{"Subject: Hi", "a@example.com", "text/html"} {
 		assert.Contains(t, buf.String(), s)
 	}
+}
+
+func TestRenderAuditSinkFailing(t *testing.T) {
+	subj, html, err := Render("audit_sink_failing", map[string]string{"url": "https://w.example/settings/audit-export",
+		"sink": "siem-<1>", "since": "2026-12-01T10:00:00Z", "error": "webhook: status 500 <script>"})
+	require.NoError(t, err)
+	assert.Equal(t, "Audit export is failing: siem-<1>", subj)
+	for _, b := range []string{`href="https://w.example/settings/audit-export"`, "siem-&lt;1&gt;", "2026-12-01T10:00:00Z",
+		"webhook: status 500 &lt;script&gt;"} {
+		assert.Contains(t, html, b)
+	}
+	assert.NotContains(t, html, "<script>", "the error is escaped")
+	subj, _, err = Render("audit_sink_failing", map[string]string{"url": "u", "sink": "a\r\nBcc: x", "since": "s", "error": "e"})
+	require.NoError(t, err)
+	assert.NotContains(t, subj, "\n")
 }

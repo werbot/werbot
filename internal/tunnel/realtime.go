@@ -2,24 +2,12 @@ package tunnel
 
 import (
 	"context"
-	"net/netip"
 	"strings"
 
 	"github.com/google/uuid"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
-
-// WebTicket is a stream ticket of the calling instance: Mode "web" opens a
-// terminal on Resource, "observe" watches SessionID; ClientIP is the
-// browser's, UserSessionID its cookie session (the MFA binding web:<id>).
-type WebTicket struct {
-	Mode, Resource string
-	SessionID      *uuid.UUID
-	Cols, Rows     int
-	ClientIP       netip.Addr
-	UserSessionID  *uuid.UUID
-}
 
 // ctlKind is what a control message asks a Connect stream to send.
 type ctlKind uint8
@@ -149,33 +137,4 @@ func (hd *Handler) resendTerminations(ctx context.Context, st *connectStream, g 
 func sendTerminate(st *connectStream, id uuid.UUID) error {
 	return st.Send(&gatewayv1.ConnectResponse{Msg: &gatewayv1.ConnectResponse_Terminate{
 		Terminate: &gatewayv1.Terminate{SessionId: id.String(), Reason: "terminated"}}})
-}
-
-// userByWebTicket resolves ticket of the caller's instance; the ticket is
-// read, never spent.
-func (hd *Handler) userByWebTicket(ctx context.Context, g Gateway, ticket string) (User, *WebTicket, error) {
-	id, err := parseID(ticket, "web_ticket")
-	if err != nil {
-		return User{}, nil, err
-	}
-	u, wt, err := hd.d.Users.ByWebTicket(ctx, g.OrgID, g.InstanceID, id)
-	if err != nil {
-		return User{}, nil, err
-	}
-	return u, &wt, nil
-}
-
-// webTicketOf is wt as the gateway gets it; nil for nil.
-func webTicketOf(wt *WebTicket) *gatewayv1.WebTicket {
-	if wt == nil {
-		return nil
-	}
-	out := &gatewayv1.WebTicket{Mode: wt.Mode, Resource: wt.Resource, Cols: int32(wt.Cols), Rows: int32(wt.Rows)} //nolint:gosec // ticket windows are bounded
-	if wt.SessionID != nil {
-		out.SessionId = wt.SessionID.String()
-	}
-	if wt.ClientIP.IsValid() {
-		out.ClientIp = wt.ClientIP.String()
-	}
-	return out
 }

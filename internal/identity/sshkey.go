@@ -20,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
 const (
@@ -129,7 +130,7 @@ func (s *Service) AddSSHKey(ctx context.Context, name, publicKey string) (SSHKey
 	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		r, err := newStore(tx).CreateSSHKey(ctx, dbq.CreateSSHKeyParams{
 			UserID: p.UserID, Name: name,
-			PublicKey:         strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))),
+			PublicKey:         sshca.AuthorizedKey(key),
 			FingerprintSha256: ssh.FingerprintSHA256(key),
 		})
 		if err != nil {

@@ -18,8 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 )
 
-// sftpy is a type with an sftp action, which no registered type declares
-// before stage 23b.
+// sftpy is a second type with an sftp action, next to ssh since stage 23b.
 func init() {
 	connector.Register(connector.Type{Name: "sftpy", NewConfig: func() proto.Message { return &emptypb.Empty{} },
 		Validate: func(proto.Message) error { return nil }, Actions: []string{"sftpy.connect", "sftpy.sftp"},
@@ -114,7 +113,7 @@ func TestCompileAgentGolden(t *testing.T) {
 
 func TestCompileEmitsBaselineWithoutAgents(t *testing.T) {
 	text := compileText(t, snap())
-	for _, id := range []string{"connect", "read", "dangerous", "terminal", "sftp", "remote_forward", "frozen"} {
+	for _, id := range []string{"connect", "read", "dangerous", "terminal", "sftp", "remote_forward", "db_connect", "db_read", "db_readonly", "frozen"} {
 		assert.Contains(t, text, `@id("agent:baseline:`+id+`")`, id)
 	}
 	assert.NotContains(t, text, "agent:baseline:blocked_runs")
@@ -137,10 +136,8 @@ func TestAgentBaselineSFTP(t *testing.T) {
 	assert.True(t, authorize(t, s, human).Allow, "the sponsor keeps the type's actions")
 
 	assert.Equal(t, 1, strings.Count(compileText(t, s), `@id("agent:baseline:sftp")`))
-	ssh, ok := connector.Lookup("ssh")
-	require.True(t, ok)
 	var b strings.Builder
-	writeBaseline(&b, []connector.Type{ssh}, nil)
+	writeBaseline(&b, []connector.Type{{Name: "plain", Actions: []string{"plain.connect", "plain.exec"}}}, nil)
 	assert.NotContains(t, b.String(), "agent:baseline:sftp", "no type declares sftp")
 	assert.Contains(t, b.String(), `@id("agent:baseline:read")`)
 }
@@ -156,8 +153,8 @@ func TestCompiledAgentPoliciesTypecheck(t *testing.T) {
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
 	// two bindings, two command forbids, two agent permits, a path rule,
-	// four locks, blocklist, eight baseline policies
-	require.Len(t, list, 20)
+	// four locks, blocklist, thirteen baseline policies
+	require.Len(t, list, 25)
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*xast.Policy)(p.AST())), i)
 	}

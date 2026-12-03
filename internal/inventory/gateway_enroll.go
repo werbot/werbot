@@ -18,8 +18,9 @@ import (
 )
 
 var (
-	// One message for unknown, expired, revoked, exhausted and malformed tokens.
-	errInvalidJoinToken = fmt.Errorf("invalid join token: %w", apperr.ErrPermissionDenied)
+	// ErrInvalidJoinToken is the one refusal for unknown, expired, revoked,
+	// exhausted and malformed join tokens of pools and of hosts.
+	ErrInvalidJoinToken = fmt.Errorf("invalid join token: %w", apperr.ErrPermissionDenied)
 	errUnknownInstance  = fmt.Errorf("unknown gateway instance: %w", apperr.ErrUnauthenticated)
 )
 
@@ -57,7 +58,7 @@ func (g *Gateways) issue(csrDER []byte, gatewayID, instanceID uuid.UUID) ([]byte
 func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, error) {
 	hash, fingerprint, ok := parseJoinToken(r.JoinToken)
 	if !ok {
-		return Enrollment{}, errInvalidJoinToken
+		return Enrollment{}, ErrInvalidJoinToken
 	}
 	if fingerprint != g.ca.Fingerprint() {
 		return Enrollment{}, invalid("join token belongs to another control plane")
@@ -77,7 +78,7 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 		st := newStore(tx)
 		tok, err := st.SpendJoinToken(ctx, hash)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errInvalidJoinToken
+			return ErrInvalidJoinToken
 		}
 		if err != nil {
 			return err

@@ -7,8 +7,14 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
 import type { AgentInfo, RecordDenialRequestSchema, RecordDenialResponseSchema } from "./tunnel_agent_pb";
 import { file_gateway_v1_tunnel_agent } from "./tunnel_agent_pb";
+import type { SignTargetCertRequestSchema, SignTargetCertResponseSchema } from "./tunnel_ca_pb";
+import { file_gateway_v1_tunnel_ca } from "./tunnel_ca_pb";
+import type { MCPToolPin, ReportMCPToolsRequestSchema, ReportMCPToolsResponseSchema } from "./tunnel_mcp_pb";
+import { file_gateway_v1_tunnel_mcp } from "./tunnel_mcp_pb";
 import type { CreateMFAChallengeRequestSchema, CreateMFAChallengeResponseSchema, GetMFAChallengeRequestSchema, GetMFAChallengeResponseSchema, MFAConfirmed, VerifyMFATOTPRequestSchema, VerifyMFATOTPResponseSchema } from "./tunnel_mfa_pb";
 import { file_gateway_v1_tunnel_mfa } from "./tunnel_mfa_pb";
+import type { GetSecretStoreAuthRequestSchema, GetSecretStoreAuthResponseSchema, IssueWorkloadJWTRequestSchema, IssueWorkloadJWTResponseSchema, SecretFetch, SecretStore } from "./tunnel_secrets_pb";
+import { file_gateway_v1_tunnel_secrets } from "./tunnel_secrets_pb";
 import type { OpenStream, StreamRequestSchema, StreamResponseSchema, Terminate, WebTicket } from "./tunnel_stream_pb";
 import { file_gateway_v1_tunnel_stream } from "./tunnel_stream_pb";
 import type { Duration, Timestamp } from "@bufbuild/protobuf/wkt";
@@ -19,7 +25,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file gateway/v1/tunnel.proto.
  */
 export const file_gateway_v1_tunnel: GenFile = /*@__PURE__*/
-  fileDesc("ChdnYXRld2F5L3YxL3R1bm5lbC5wcm90bxIKZ2F0ZXdheS52MSJDCg5Db25uZWN0UmVxdWVzdBIqCgloZWFydGJlYXQYASABKAsyFS5nYXRld2F5LnYxLkhlYXJ0YmVhdEgAQgUKA21zZyKZAgoJSGVhcnRiZWF0EhgKB3ZlcnNpb24YASABKAlCB7pIBHICKEASJAoKY29ubmVjdG9ycxgCIAMoCUIQukgNkgEKEEAiBnIEEAEoQBIsChJhY3RpdmVfc2Vzc2lvbl9pZHMYAyADKAlCELpIDZIBChCQTiIFcgOwAQESOAoIY291bnRlcnMYBCADKAsyGy5nYXRld2F5LnYxLlNlc3Npb25Db3VudGVyc0IJukgGkgEDEIgnEi0KB2RlbmlhbHMYBSADKAsyEi5nYXRld2F5LnYxLkRlbmlhbEIIukgFkgECEGQSNQoGaGVhbHRoGAYgAygLMhouZ2F0ZXdheS52MS5SZXNvdXJjZUhlYWx0aEIJukgGkgEDEOgHIoMBCg9TZXNzaW9uQ291bnRlcnMSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESEAoIYnl0ZXNfdXAYAiABKAMSEgoKYnl0ZXNfZG93bhgDIAEoAxIUCgxkYXRhZ3JhbXNfdXAYBCABKAMSFgoOZGF0YWdyYW1zX2Rvd24YBSABKAMi3gQKBkRlbmlhbBIcCgd1c2VyX2lkGAEgASgJQgu6SAjYAQFyA7ABARIhCg9rZXlfZmluZ2VycHJpbnQYAiABKAlCCLpIBXIDKIABEhkKCHJlc291cmNlGAMgASgJQge6SARyAig/EhUKBGtpbmQYBCABKAlCB7pIBHICKBASGAoGdGFyZ2V0GAUgASgJQgi6SAVyAyiACBIfCgljbGllbnRfaXAYBiABKAlCDLpICdgBAXIEKEBwARKaAQoGcmVhc29uGAcgASgJQokBukiFAXKCAVIGZGVuaWVkUhJ0YXJnZXRfbm90X2FsbG93ZWRSEHVuc3VwcG9ydGVkX3R5cGVSEHVuc3VwcG9ydGVkX2tpbmRSBGJ1c3lSCnNwb29sX2Z1bGxSC2F1dGhfZmFpbGVkUg9hcHByb3ZhbF9kZW5pZWRSEGFwcHJvdmFsX3RpbWVvdXQSJgoCYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiEKDGFnZW50X3J1bl9pZBgJIAEoCUILukgI2AEBcgOwAQESHwoKc2Vzc2lvbl9pZBgKIAEoCUILukgI2AEBcgOwAQESWwoHY2xhc3NlcxgLIAMoCUJKukhHkgFEEAciQHI+UgRyZWFkUgV3cml0ZVILZGVzdHJ1Y3RpdmVSCXByaXZpbGVnZVIHc2VjcmV0c1IGZWdyZXNzUgZvcGFxdWUSHgoFcGF0aHMYDCADKAlCD7pIDJIBCRAQIgVyAyiACBIgCgdyZWFzb25zGA0gAygJQg+6SAySAQkQECIFcgMogAEigwEKDlJlc291cmNlSGVhbHRoEh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIKCgJvaxgCIAEoCBIWCgVlcnJvchgDIAEoCUIHukgEcgIoZBIuCgpjaGVja2VkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIcCg1Qb29sSW5zdGFuY2VzEgsKA2lkcxgBIAMoCSK+AgoPQ29ubmVjdFJlc3BvbnNlEigKCHNuYXBzaG90GAEgASgLMhQuZ2F0ZXdheS52MS5TbmFwc2hvdEgAEjMKDnBvb2xfaW5zdGFuY2VzGAIgASgLMhkuZ2F0ZXdheS52MS5Qb29sSW5zdGFuY2VzSAASNwoQYXBwcm92YWxfZGVjaWRlZBgDIAEoCzIbLmdhdGV3YXkudjEuQXBwcm92YWxEZWNpZGVkSAASLQoLb3Blbl9zdHJlYW0YBCABKAsyFi5nYXRld2F5LnYxLk9wZW5TdHJlYW1IABIqCgl0ZXJtaW5hdGUYBSABKAsyFS5nYXRld2F5LnYxLlRlcm1pbmF0ZUgAEjEKDW1mYV9jb25maXJtZWQYBiABKAsyGC5nYXRld2F5LnYxLk1GQUNvbmZpcm1lZEgAQgUKA21zZyI2Cg9BcHByb3ZhbERlY2lkZWQSEwoLYXBwcm92YWxfaWQYASABKAkSDgoGc3RhdHVzGAIgASgJItQCCghTbmFwc2hvdBIWCg5jZWRhcl9wb2xpY2llcxgBIAEoCRIVCg1lbnRpdGllc19qc29uGAIgASgMEicKCXJlc291cmNlcxgDIAMoCzIULmdhdGV3YXkudjEuUmVzb3VyY2USEQoJYmxvY2tsaXN0GAQgAygJEg8KB3Zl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CkNyZWRlbnRpYWwSDAoEa2luZBgBIAEoCRINCgV2YWx1ZRgCIAEoDCLsAwoRRW5kU2Vzc2lvblJlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESpgEKBnJlYXNvbhgCIAEoCUKVAbpIkQFyjgFSBmNsb3NlZFIFZXJyb3JSDmludGVybmFsX2Vycm9yUhBnYXRld2F5X3NodXRkb3duUhVyZWNvcmRpbmdfdW5hdmFpbGFibGVSDGlkbGVfdGltZW91dFIMbWF4X2R1cmF0aW9uUg5hY2Nlc3NfcmV2b2tlZFIMcG9saWN5X3N0YWxlUgp0ZXJtaW5hdGVkEi0KCGNvdW50ZXJzGAMgASgLMhsuZ2F0ZXdheS52MS5TZXNzaW9uQ291bnRlcnMSFgoJZXhpdF9jb2RlGAQgASgFSACIAQESIQoNb3V0cHV0X3NoYTI1NhgFIAEoDEIKukgH2AEBegJoIBIaCgdjb21tYW5kGAggASgJQgm6SAZyBCiAgAQSWwoHY2xhc3NlcxgJIAMoCUJKukhHkgFEEAciQHI+UgRyZWFkUgV3cml0ZVILZGVzdHJ1Y3RpdmVSCXByaXZpbGVnZVIHc2VjcmV0c1IGZWdyZXNzUgZvcGFxdWUSHwoFcGF0aHMYCiADKAlCELpIDZIBChCAAiIFcgMogAhCDAoKX2V4aXRfY29kZSIUChJFbmRTZXNzaW9uUmVzcG9uc2UiagoRUGluSG9zdEtleVJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEh4KCnB1YmxpY19rZXkYAiABKAxCCrpIB3oFEAEYgEASFgoDYWxnGAMgASgJQgm6SAZyBBABGEAiFAoSUGluSG9zdEtleVJlc3BvbnNlIjYKF1JlbmV3Q2VydGlmaWNhdGVSZXF1ZXN0EhsKB2Nzcl9kZXIYASABKAxCCrpIB3oFEAEYgCAiLAoYUmVuZXdDZXJ0aWZpY2F0ZVJlc3BvbnNlEhAKCGNlcnRfcGVtGAEgASgMIoEBChtVcGxvYWRSZWNvcmRpbmdDaHVua1JlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESFAoDc2VxGAIgASgFQge6SAQaAigAEhUKBGhhc2gYAyABKAxCB7pIBHoCaCASFwoCZ3oYBCABKAxCC7pICHoGEAEYgIAIIh4KHFVwbG9hZFJlY29yZGluZ0NodW5rUmVzcG9uc2UihAEKFkZpbmlzaFJlY29yZGluZ1JlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESFwoGY2h1bmtzGAIgASgFQge6SAQaAigBEhYKBWJ5dGVzGAMgASgDQge6SAQiAigBEhsKCmZpbmFsX2hhc2gYBCABKAxCB7pIBHoCaCAiGQoXRmluaXNoUmVjb3JkaW5nUmVzcG9uc2Ui1gEKFlJlcXVlc3RBcHByb3ZhbFJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESHQoLcmVzb3VyY2VfaWQYAiABKAlCCLpIBXIDsAEBEiEKDGFnZW50X3J1bl9pZBgDIAEoCUILukgI2AEBcgOwAQESHAoHY29tbWFuZBgEIAEoCUILukgIcgYgASiAgAESHwoHY2xhc3NlcxgFIAMoCUIOukgLkgEIECAiBHICGEASIAoHcmVhc29ucxgGIAMoCUIPukgMkgEJECAiBXIDGIACInsKF1JlcXVlc3RBcHByb3ZhbFJlc3BvbnNlEhMKC2FwcHJvdmFsX2lkGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgsKA3VybBgDIAEoCRIOCgZzdGF0dXMYBCABKAkiMwoSR2V0QXBwcm92YWxSZXF1ZXN0Eh0KC2FwcHJvdmFsX2lkGAEgASgJQgi6SAVyA7ABASIlChNHZXRBcHByb3ZhbFJlc3BvbnNlEg4KBnN0YXR1cxgBIAEoCTKkCgoNVHVubmVsU2VydmljZRJGCgdDb25uZWN0EhouZ2F0ZXdheS52MS5Db25uZWN0UmVxdWVzdBobLmdhdGV3YXkudjEuQ29ubmVjdFJlc3BvbnNlKAEwARJdChBBdXRoZW50aWNhdGVVc2VyEiMuZ2F0ZXdheS52MS5BdXRoZW50aWNhdGVVc2VyUmVxdWVzdBokLmdhdGV3YXkudjEuQXV0aGVudGljYXRlVXNlclJlc3BvbnNlElEKDFN0YXJ0U2Vzc2lvbhIfLmdhdGV3YXkudjEuU3RhcnRTZXNzaW9uUmVxdWVzdBogLmdhdGV3YXkudjEuU3RhcnRTZXNzaW9uUmVzcG9uc2USSwoKRW5kU2Vzc2lvbhIdLmdhdGV3YXkudjEuRW5kU2Vzc2lvblJlcXVlc3QaHi5nYXRld2F5LnYxLkVuZFNlc3Npb25SZXNwb25zZRJLCgpQaW5Ib3N0S2V5Eh0uZ2F0ZXdheS52MS5QaW5Ib3N0S2V5UmVxdWVzdBoeLmdhdGV3YXkudjEuUGluSG9zdEtleVJlc3BvbnNlEl0KEFJlbmV3Q2VydGlmaWNhdGUSIy5nYXRld2F5LnYxLlJlbmV3Q2VydGlmaWNhdGVSZXF1ZXN0GiQuZ2F0ZXdheS52MS5SZW5ld0NlcnRpZmljYXRlUmVzcG9uc2USaQoUVXBsb2FkUmVjb3JkaW5nQ2h1bmsSJy5nYXRld2F5LnYxLlVwbG9hZFJlY29yZGluZ0NodW5rUmVxdWVzdBooLmdhdGV3YXkudjEuVXBsb2FkUmVjb3JkaW5nQ2h1bmtSZXNwb25zZRJaCg9GaW5pc2hSZWNvcmRpbmcSIi5nYXRld2F5LnYxLkZpbmlzaFJlY29yZGluZ1JlcXVlc3QaIy5nYXRld2F5LnYxLkZpbmlzaFJlY29yZGluZ1Jlc3BvbnNlEloKD1JlcXVlc3RBcHByb3ZhbBIiLmdhdGV3YXkudjEuUmVxdWVzdEFwcHJvdmFsUmVxdWVzdBojLmdhdGV3YXkudjEuUmVxdWVzdEFwcHJvdmFsUmVzcG9uc2USTgoLR2V0QXBwcm92YWwSHi5nYXRld2F5LnYxLkdldEFwcHJvdmFsUmVxdWVzdBofLmdhdGV3YXkudjEuR2V0QXBwcm92YWxSZXNwb25zZRJRCgxSZWNvcmREZW5pYWwSHy5nYXRld2F5LnYxLlJlY29yZERlbmlhbFJlcXVlc3QaIC5nYXRld2F5LnYxLlJlY29yZERlbmlhbFJlc3BvbnNlEkMKBlN0cmVhbRIZLmdhdGV3YXkudjEuU3RyZWFtUmVxdWVzdBoaLmdhdGV3YXkudjEuU3RyZWFtUmVzcG9uc2UoATABEmMKEkNyZWF0ZU1GQUNoYWxsZW5nZRIlLmdhdGV3YXkudjEuQ3JlYXRlTUZBQ2hhbGxlbmdlUmVxdWVzdBomLmdhdGV3YXkudjEuQ3JlYXRlTUZBQ2hhbGxlbmdlUmVzcG9uc2USVAoNVmVyaWZ5TUZBVE9UUBIgLmdhdGV3YXkudjEuVmVyaWZ5TUZBVE9UUFJlcXVlc3QaIS5nYXRld2F5LnYxLlZlcmlmeU1GQVRPVFBSZXNwb25zZRJaCg9HZXRNRkFDaGFsbGVuZ2USIi5nYXRld2F5LnYxLkdldE1GQUNoYWxsZW5nZVJlcXVlc3QaIy5nYXRld2F5LnYxLkdldE1GQUNoYWxsZW5nZVJlc3BvbnNlQpkBCg5jb20uZ2F0ZXdheS52MUILVHVubmVsUHJvdG9QAVoxZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi9nYXRld2F5L3YxO2dhdGV3YXl2MaICA0dYWKoCCkdhdGV3YXkuVjHKAgpHYXRld2F5XFYx4gIWR2F0ZXdheVxWMVxHUEJNZXRhZGF0YeoCC0dhdGV3YXk6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_gateway_v1_tunnel_agent, file_gateway_v1_tunnel_mfa, file_gateway_v1_tunnel_stream, file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("ChdnYXRld2F5L3YxL3R1bm5lbC5wcm90bxIKZ2F0ZXdheS52MSJDCg5Db25uZWN0UmVxdWVzdBIqCgloZWFydGJlYXQYASABKAsyFS5nYXRld2F5LnYxLkhlYXJ0YmVhdEgAQgUKA21zZyKZAgoJSGVhcnRiZWF0EhgKB3ZlcnNpb24YASABKAlCB7pIBHICKEASJAoKY29ubmVjdG9ycxgCIAMoCUIQukgNkgEKEEAiBnIEEAEoQBIsChJhY3RpdmVfc2Vzc2lvbl9pZHMYAyADKAlCELpIDZIBChCQTiIFcgOwAQESOAoIY291bnRlcnMYBCADKAsyGy5nYXRld2F5LnYxLlNlc3Npb25Db3VudGVyc0IJukgGkgEDEIgnEi0KB2RlbmlhbHMYBSADKAsyEi5nYXRld2F5LnYxLkRlbmlhbEIIukgFkgECEGQSNQoGaGVhbHRoGAYgAygLMhouZ2F0ZXdheS52MS5SZXNvdXJjZUhlYWx0aEIJukgGkgEDEOgHIoMBCg9TZXNzaW9uQ291bnRlcnMSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESEAoIYnl0ZXNfdXAYAiABKAMSEgoKYnl0ZXNfZG93bhgDIAEoAxIUCgxkYXRhZ3JhbXNfdXAYBCABKAMSFgoOZGF0YWdyYW1zX2Rvd24YBSABKAMi3gQKBkRlbmlhbBIcCgd1c2VyX2lkGAEgASgJQgu6SAjYAQFyA7ABARIhCg9rZXlfZmluZ2VycHJpbnQYAiABKAlCCLpIBXIDKIABEhkKCHJlc291cmNlGAMgASgJQge6SARyAig/EhUKBGtpbmQYBCABKAlCB7pIBHICKBASGAoGdGFyZ2V0GAUgASgJQgi6SAVyAyiACBIfCgljbGllbnRfaXAYBiABKAlCDLpICdgBAXIEKEBwARKaAQoGcmVhc29uGAcgASgJQokBukiFAXKCAVIGZGVuaWVkUhJ0YXJnZXRfbm90X2FsbG93ZWRSEHVuc3VwcG9ydGVkX3R5cGVSEHVuc3VwcG9ydGVkX2tpbmRSBGJ1c3lSCnNwb29sX2Z1bGxSC2F1dGhfZmFpbGVkUg9hcHByb3ZhbF9kZW5pZWRSEGFwcHJvdmFsX3RpbWVvdXQSJgoCYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiEKDGFnZW50X3J1bl9pZBgJIAEoCUILukgI2AEBcgOwAQESHwoKc2Vzc2lvbl9pZBgKIAEoCUILukgI2AEBcgOwAQESWwoHY2xhc3NlcxgLIAMoCUJKukhHkgFEEAciQHI+UgRyZWFkUgV3cml0ZVILZGVzdHJ1Y3RpdmVSCXByaXZpbGVnZVIHc2VjcmV0c1IGZWdyZXNzUgZvcGFxdWUSHgoFcGF0aHMYDCADKAlCD7pIDJIBCRAQIgVyAyiACBIgCgdyZWFzb25zGA0gAygJQg+6SAySAQkQECIFcgMogAEi0gIKDlJlc291cmNlSGVhbHRoEh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIKCgJvaxgCIAEoCBIWCgVlcnJvchgDIAEoCUIHukgEcgIoZBIuCgpjaGVja2VkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI8ChVhZ2VudF9yZWFkb25seV9zdGF0dXMYBSABKAlCHbpIGnIYUgBSAm9rUgloYXNfd3JpdGVSBWVycm9yEicKFWFnZW50X3JlYWRvbmx5X2RldGFpbBgGIAEoCUIIukgFcgMogAQSJwoWYWdlbnRfcmVhZG9ubHlfdmVyc2lvbhgHIAEoA0IHukgEIgIoABI9ChlhZ2VudF9yZWFkb25seV9jaGVja2VkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIcCg1Qb29sSW5zdGFuY2VzEgsKA2lkcxgBIAMoCSK+AgoPQ29ubmVjdFJlc3BvbnNlEigKCHNuYXBzaG90GAEgASgLMhQuZ2F0ZXdheS52MS5TbmFwc2hvdEgAEjMKDnBvb2xfaW5zdGFuY2VzGAIgASgLMhkuZ2F0ZXdheS52MS5Qb29sSW5zdGFuY2VzSAASNwoQYXBwcm92YWxfZGVjaWRlZBgDIAEoCzIbLmdhdGV3YXkudjEuQXBwcm92YWxEZWNpZGVkSAASLQoLb3Blbl9zdHJlYW0YBCABKAsyFi5nYXRld2F5LnYxLk9wZW5TdHJlYW1IABIqCgl0ZXJtaW5hdGUYBSABKAsyFS5nYXRld2F5LnYxLlRlcm1pbmF0ZUgAEjEKDW1mYV9jb25maXJtZWQYBiABKAsyGC5nYXRld2F5LnYxLk1GQUNvbmZpcm1lZEgAQgUKA21zZyI2Cg9BcHByb3ZhbERlY2lkZWQSEwoLYXBwcm92YWxfaWQYASABKAkSDgoGc3RhdHVzGAIgASgJIucDCghTbmFwc2hvdBIWCg5jZWRhcl9wb2xpY2llcxgBIAEoCRIVCg1lbnRpdGllc19qc29uGAIgASgMEicKCXJlc291cmNlcxgDIAMoCzIULmdhdGV3YXkudjEuUmVzb3VyY2USEQoJYmxvY2tsaXN0GAQgAygJEg8KB3ZlcnNpb24YBSABKAkSIwoHbWVtYmVycxgGIAMoCzISLmdhdGV3YXkudjEuTWVtYmVyEhMKC2V4cGlyYXRpb25zGAcgAygDEhEKCWxvY2tfbW9kZRgIIAEoCRITCgttYXNrX291dHB1dBgJIAEoCRIqCgtjbGFzc19ydWxlcxgKIAMoCzIVLmdhdGV3YXkudjEuQ2xhc3NSdWxlEhQKDGhvc3RfY2Ffa2V5cxgLIAMoCRIcChRyZXZva2VkX2hvc3Rfc2VyaWFscxgMIAMoBBItCg1tY3BfdG9vbF9waW5zGA4gAygLMhYuZ2F0ZXdheS52MS5NQ1BUb29sUGluEigKCnBhdGhfcnVsZXMYESADKAsyFC5nYXRld2F5LnYxLlBhdGhSdWxlEhQKDHVzZXJfY2Ffa2V5cxgSIAMoCRIuCg1zZWNyZXRfc3RvcmVzGA0gAygLMhcuZ2F0ZXdheS52MS5TZWNyZXRTdG9yZSItCglDbGFzc1J1bGUSDwoHcGF0dGVybhgBIAEoCRIPCgdjbGFzc2VzGAIgAygJIkUKCFBhdGhSdWxlEgoKAmlkGAEgASgJEg0KBXBhdGhzGAIgAygJEg4KBmFjY2VzcxgDIAEoCRIOCgZlZmZlY3QYBCABKAkiKwoGTWVtYmVyEg8KB3VzZXJfaWQYASABKAkSEAoIdGVhbV9pZHMYAiADKAki+QEKCFJlc291cmNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEdHlwZRgDIAEoCRITCgtjb25maWdfanNvbhgEIAEoDBIvCgxpZGxlX3RpbWVvdXQYBSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SLwoMbWF4X2R1cmF0aW9uGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhcKD2hvc3Rfa2V5X3NoYTI1NhgIIAEoCRIdChVhZ2VudF9yZWFkb25seV9zdGF0dXMYByABKAkSFgoOY29uZmlnX3ZlcnNpb24YCSABKAMi1QEKF0F1dGhlbnRpY2F0ZVVzZXJSZXF1ZXN0EigKEmZpbmdlcnByaW50X3NoYTI1NhgBIAEoCUIKukgHcgUQARiAAUgAEhsKBWxvZ2luGAIgASgJQgq6SAdyBRABGP8BSAASKAoEY2VydBgEIAEoCzIYLmdhdGV3YXkudjEuQ2VydElkZW50aXR5SAASHgoKd2ViX3RpY2tldBgFIAEoCUIIukgFcgOwAQFIABIcCgljbGllbnRfaXAYAyABKAlCCbpIBnIEKEBwAUILCgJieRIFukgCCAEixgEKDENlcnRJZGVudGl0eRIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABARIgCg5jbGlfc2Vzc2lvbl9pZBgCIAEoCUIIukgFcgOwAQESGQoFbG9naW4YAyABKAlCCrpIB3IFEAEY/wESIgoQY2VydF9maW5nZXJwcmludBgEIAEoCUIIukgFcgMYgAESHQoIYWdlbnRfaWQYBSABKAlCC7pICNgBAXIDsAEBEhsKBnJ1bl9pZBgGIAEoCUILukgI2AEBcgOwAQEi1AEKGEF1dGhlbnRpY2F0ZVVzZXJSZXNwb25zZRIPCgd1c2VyX2lkGAEgASgJEg0KBWxvZ2luGAIgASgJEhAKCHRlYW1faWRzGAMgAygJEg8KB2NvdW50cnkYBCABKAkSJAoFYWdlbnQYBSABKAsyFS5nYXRld2F5LnYxLkFnZW50SW5mbxIiCgN3ZWIYBiABKAsyFS5nYXRld2F5LnYxLldlYlRpY2tldBIXCg9tZmFfYWdlX3NlY29uZHMYByABKAMSEgoKbWZhX21ldGhvZBgIIAEoCSKLBAoTU3RhcnRTZXNzaW9uUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABARIdCgtyZXNvdXJjZV9pZBgCIAEoCUIIukgFcgOwAQESHAoJY2xpZW50X2lwGAMgASgJQgm6SAZyBChAcAESNQoEa2luZBgEIAEoCUInukgkciJSCHRlcm1pbmFsUgRleGVjUgZzdHJlYW1SCGRhdGFncmFtEhgKBnRhcmdldBgFIAEoCUIIukgFcgMorAISGgoHY29tbWFuZBgGIAEoCUIJukgGcgQogIAEElsKB2NsYXNzZXMYByADKAlCSrpIR5IBRBAHIkByPlIEcmVhZFIFd3JpdGVSC2Rlc3RydWN0aXZlUglwcml2aWxlZ2VSB3NlY3JldHNSBmVncmVzc1IGb3BhcXVlEh8KBXBhdGhzGA8gAygJQhC6SA2SAQoQgAIiBXIDKIAIEiEKDGFnZW50X3J1bl9pZBgIIAEoCUILukgI2AEBcgOwAQESIQoMdG9vbF9jYWxsX2lkGAkgASgJQgu6SAjYAQFyA7ABARIhCgVmcm9udBgKIAEoCUISukgP2AEBcgpSA3NzaFIDd2ViEi4KCXRyYW5zcG9ydBgLIAEoCUIbukgY2AEBchNSA3RjcFICd3NSCGludGVybmFsEhgKB2RiX25hbWUYDCABKAlCB7pIBHICKD8iVgoUU3RhcnRTZXNzaW9uUmVzcG9uc2USEgoKc2Vzc2lvbl9pZBgBIAEoCRIqCgpjcmVkZW50aWFsGAIgASgLMhYuZ2F0ZXdheS52MS5DcmVkZW50aWFsIjYKCkNyZWRlbnRpYWwSDAoEa2luZBgBIAEoCRINCgV2YWx1ZRgCIAEoDBILCgNyZWYYAyABKAkidAoZR2V0V3JpdGVDcmVkZW50aWFsUmVxdWVzdBIcCgpzZXNzaW9uX2lkGAEgASgJQgi6SAVyA7ABARIdCgthcHByb3ZhbF9pZBgCIAEoCUIIukgFcgOwAQESGgoJb3Bfc2hhMjU2GAMgASgMQge6SAR6AmggIkgKGkdldFdyaXRlQ3JlZGVudGlhbFJlc3BvbnNlEioKCmNyZWRlbnRpYWwYASABKAsyFi5nYXRld2F5LnYxLkNyZWRlbnRpYWwiiQEKGUdldFByb2JlQ3JlZGVudGlhbFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEiwKBHNsb3QYAiABKAlCHrpIG3IZUgdwcmltYXJ5Ug5hZ2VudF9yZWFkb25seRIfCg5jb25maWdfdmVyc2lvbhgDIAEoA0IHukgEIgIgACJZChpHZXRQcm9iZUNyZWRlbnRpYWxSZXNwb25zZRIqCgpjcmVkZW50aWFsGAEgASgLMhYuZ2F0ZXdheS52MS5DcmVkZW50aWFsEg8KB3ZlcnNpb24YAiABKAMiOAoYUmVmcmVzaENyZWRlbnRpYWxSZXF1ZXN0EhwKCnNlc3Npb25faWQYASABKAlCCLpIBXIDsAEBIncKGVJlZnJlc2hDcmVkZW50aWFsUmVzcG9uc2USKgoKY3JlZGVudGlhbBgBIAEoCzIWLmdhdGV3YXkudjEuQ3JlZGVudGlhbBIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLBBAoRRW5kU2Vzc2lvblJlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESpgEKBnJlYXNvbhgCIAEoCUKVAbpIkQFyjgFSBmNsb3NlZFIFZXJyb3JSDmludGVybmFsX2Vycm9yUhBnYXRld2F5X3NodXRkb3duUhVyZWNvcmRpbmdfdW5hdmFpbGFibGVSDGlkbGVfdGltZW91dFIMbWF4X2R1cmF0aW9uUg5hY2Nlc3NfcmV2b2tlZFIMcG9saWN5X3N0YWxlUgp0ZXJtaW5hdGVkEi0KCGNvdW50ZXJzGAMgASgLMhsuZ2F0ZXdheS52MS5TZXNzaW9uQ291bnRlcnMSFgoJZXhpdF9jb2RlGAQgASgFSACIAQESIQoNb3V0cHV0X3NoYTI1NhgFIAEoDEIKukgH2AEBegJoIBIaCgdjb21tYW5kGAggASgJQgm6SAZyBCiAgAQSWwoHY2xhc3NlcxgJIAMoCUJKukhHkgFEEAciQHI+UgRyZWFkUgV3cml0ZVILZGVzdHJ1Y3RpdmVSCXByaXZpbGVnZVIHc2VjcmV0c1IGZWdyZXNzUgZvcGFxdWUSHwoFcGF0aHMYCiADKAlCELpIDZIBChCAAiIFcgMogAgSGAoHcXVlcmllcxgHIAEoA0IHukgEIgIoABI5Cg5zZWNyZXRfZmV0Y2hlcxgGIAMoCzIXLmdhdGV3YXkudjEuU2VjcmV0RmV0Y2hCCLpIBZIBAhBAQgwKCl9leGl0X2NvZGUiFAoSRW5kU2Vzc2lvblJlc3BvbnNlImoKEVBpbkhvc3RLZXlSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIeCgpwdWJsaWNfa2V5GAIgASgMQgq6SAd6BRABGIBAEhYKA2FsZxgDIAEoCUIJukgGcgQQARhAIhQKElBpbkhvc3RLZXlSZXNwb25zZSI2ChdSZW5ld0NlcnRpZmljYXRlUmVxdWVzdBIbCgdjc3JfZGVyGAEgASgMQgq6SAd6BRABGIAgIiwKGFJlbmV3Q2VydGlmaWNhdGVSZXNwb25zZRIQCghjZXJ0X3BlbRgBIAEoDCKBAQobVXBsb2FkUmVjb3JkaW5nQ2h1bmtSZXF1ZXN0EhwKCnNlc3Npb25faWQYASABKAlCCLpIBXIDsAEBEhQKA3NlcRgCIAEoBUIHukgEGgIoABIVCgRoYXNoGAMgASgMQge6SAR6AmggEhcKAmd6GAQgASgMQgu6SAh6BhABGICACCIeChxVcGxvYWRSZWNvcmRpbmdDaHVua1Jlc3BvbnNlIoQBChZGaW5pc2hSZWNvcmRpbmdSZXF1ZXN0EhwKCnNlc3Npb25faWQYASABKAlCCLpIBXIDsAEBEhcKBmNodW5rcxgCIAEoBUIHukgEGgIoARIWCgVieXRlcxgDIAEoA0IHukgEIgIoARIbCgpmaW5hbF9oYXNoGAQgASgMQge6SAR6AmggIhkKF0ZpbmlzaFJlY29yZGluZ1Jlc3BvbnNlItYBChZSZXF1ZXN0QXBwcm92YWxSZXF1ZXN0EhkKB3VzZXJfaWQYASABKAlCCLpIBXIDsAEBEh0KC3Jlc291cmNlX2lkGAIgASgJQgi6SAVyA7ABARIhCgxhZ2VudF9ydW5faWQYAyABKAlCC7pICNgBAXIDsAEBEhwKB2NvbW1hbmQYBCABKAlCC7pICHIGIAEogIABEh8KB2NsYXNzZXMYBSADKAlCDrpIC5IBCBAgIgRyAhhAEiAKB3JlYXNvbnMYBiADKAlCD7pIDJIBCRAgIgVyAxiAAiJ7ChdSZXF1ZXN0QXBwcm92YWxSZXNwb25zZRITCgthcHByb3ZhbF9pZBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBILCgN1cmwYAyABKAkSDgoGc3RhdHVzGAQgASgJIjMKEkdldEFwcHJvdmFsUmVxdWVzdBIdCgthcHByb3ZhbF9pZBgBIAEoCUIIukgFcgOwAQEiJQoTR2V0QXBwcm92YWxSZXNwb25zZRIOCgZzdGF0dXMYASABKAkyxg8KDVR1bm5lbFNlcnZpY2USRgoHQ29ubmVjdBIaLmdhdGV3YXkudjEuQ29ubmVjdFJlcXVlc3QaGy5nYXRld2F5LnYxLkNvbm5lY3RSZXNwb25zZSgBMAESXQoQQXV0aGVudGljYXRlVXNlchIjLmdhdGV3YXkudjEuQXV0aGVudGljYXRlVXNlclJlcXVlc3QaJC5nYXRld2F5LnYxLkF1dGhlbnRpY2F0ZVVzZXJSZXNwb25zZRJRCgxTdGFydFNlc3Npb24SHy5nYXRld2F5LnYxLlN0YXJ0U2Vzc2lvblJlcXVlc3QaIC5nYXRld2F5LnYxLlN0YXJ0U2Vzc2lvblJlc3BvbnNlEksKCkVuZFNlc3Npb24SHS5nYXRld2F5LnYxLkVuZFNlc3Npb25SZXF1ZXN0Gh4uZ2F0ZXdheS52MS5FbmRTZXNzaW9uUmVzcG9uc2USSwoKUGluSG9zdEtleRIdLmdhdGV3YXkudjEuUGluSG9zdEtleVJlcXVlc3QaHi5nYXRld2F5LnYxLlBpbkhvc3RLZXlSZXNwb25zZRJdChBSZW5ld0NlcnRpZmljYXRlEiMuZ2F0ZXdheS52MS5SZW5ld0NlcnRpZmljYXRlUmVxdWVzdBokLmdhdGV3YXkudjEuUmVuZXdDZXJ0aWZpY2F0ZVJlc3BvbnNlEmkKFFVwbG9hZFJlY29yZGluZ0NodW5rEicuZ2F0ZXdheS52MS5VcGxvYWRSZWNvcmRpbmdDaHVua1JlcXVlc3QaKC5nYXRld2F5LnYxLlVwbG9hZFJlY29yZGluZ0NodW5rUmVzcG9uc2USWgoPRmluaXNoUmVjb3JkaW5nEiIuZ2F0ZXdheS52MS5GaW5pc2hSZWNvcmRpbmdSZXF1ZXN0GiMuZ2F0ZXdheS52MS5GaW5pc2hSZWNvcmRpbmdSZXNwb25zZRJaCg9SZXF1ZXN0QXBwcm92YWwSIi5nYXRld2F5LnYxLlJlcXVlc3RBcHByb3ZhbFJlcXVlc3QaIy5nYXRld2F5LnYxLlJlcXVlc3RBcHByb3ZhbFJlc3BvbnNlEk4KC0dldEFwcHJvdmFsEh4uZ2F0ZXdheS52MS5HZXRBcHByb3ZhbFJlcXVlc3QaHy5nYXRld2F5LnYxLkdldEFwcHJvdmFsUmVzcG9uc2USUQoMUmVjb3JkRGVuaWFsEh8uZ2F0ZXdheS52MS5SZWNvcmREZW5pYWxSZXF1ZXN0GiAuZ2F0ZXdheS52MS5SZWNvcmREZW5pYWxSZXNwb25zZRJDCgZTdHJlYW0SGS5nYXRld2F5LnYxLlN0cmVhbVJlcXVlc3QaGi5nYXRld2F5LnYxLlN0cmVhbVJlc3BvbnNlKAEwARJjChJDcmVhdGVNRkFDaGFsbGVuZ2USJS5nYXRld2F5LnYxLkNyZWF0ZU1GQUNoYWxsZW5nZVJlcXVlc3QaJi5nYXRld2F5LnYxLkNyZWF0ZU1GQUNoYWxsZW5nZVJlc3BvbnNlElQKDVZlcmlmeU1GQVRPVFASIC5nYXRld2F5LnYxLlZlcmlmeU1GQVRPVFBSZXF1ZXN0GiEuZ2F0ZXdheS52MS5WZXJpZnlNRkFUT1RQUmVzcG9uc2USWgoPR2V0TUZBQ2hhbGxlbmdlEiIuZ2F0ZXdheS52MS5HZXRNRkFDaGFsbGVuZ2VSZXF1ZXN0GiMuZ2F0ZXdheS52MS5HZXRNRkFDaGFsbGVuZ2VSZXNwb25zZRJjChJHZXRXcml0ZUNyZWRlbnRpYWwSJS5nYXRld2F5LnYxLkdldFdyaXRlQ3JlZGVudGlhbFJlcXVlc3QaJi5nYXRld2F5LnYxLkdldFdyaXRlQ3JlZGVudGlhbFJlc3BvbnNlEmMKEkdldFByb2JlQ3JlZGVudGlhbBIlLmdhdGV3YXkudjEuR2V0UHJvYmVDcmVkZW50aWFsUmVxdWVzdBomLmdhdGV3YXkudjEuR2V0UHJvYmVDcmVkZW50aWFsUmVzcG9uc2USVwoOUmVwb3J0TUNQVG9vbHMSIS5nYXRld2F5LnYxLlJlcG9ydE1DUFRvb2xzUmVxdWVzdBoiLmdhdGV3YXkudjEuUmVwb3J0TUNQVG9vbHNSZXNwb25zZRJgChFSZWZyZXNoQ3JlZGVudGlhbBIkLmdhdGV3YXkudjEuUmVmcmVzaENyZWRlbnRpYWxSZXF1ZXN0GiUuZ2F0ZXdheS52MS5SZWZyZXNoQ3JlZGVudGlhbFJlc3BvbnNlElcKDlNpZ25UYXJnZXRDZXJ0EiEuZ2F0ZXdheS52MS5TaWduVGFyZ2V0Q2VydFJlcXVlc3QaIi5nYXRld2F5LnYxLlNpZ25UYXJnZXRDZXJ0UmVzcG9uc2USYwoSR2V0U2VjcmV0U3RvcmVBdXRoEiUuZ2F0ZXdheS52MS5HZXRTZWNyZXRTdG9yZUF1dGhSZXF1ZXN0GiYuZ2F0ZXdheS52MS5HZXRTZWNyZXRTdG9yZUF1dGhSZXNwb25zZRJdChBJc3N1ZVdvcmtsb2FkSldUEiMuZ2F0ZXdheS52MS5Jc3N1ZVdvcmtsb2FkSldUUmVxdWVzdBokLmdhdGV3YXkudjEuSXNzdWVXb3JrbG9hZEpXVFJlc3BvbnNlQpkBCg5jb20uZ2F0ZXdheS52MUILVHVubmVsUHJvdG9QAVoxZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi9nYXRld2F5L3YxO2dhdGV3YXl2MaICA0dYWKoCCkdhdGV3YXkuVjHKAgpHYXRld2F5XFYx4gIWR2F0ZXdheVxWMVxHUEJNZXRhZGF0YeoCC0dhdGV3YXk6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_gateway_v1_tunnel_agent, file_gateway_v1_tunnel_ca, file_gateway_v1_tunnel_mcp, file_gateway_v1_tunnel_mfa, file_gateway_v1_tunnel_secrets, file_gateway_v1_tunnel_stream, file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message gateway.v1.ConnectRequest
@@ -247,6 +253,35 @@ export type ResourceHealth = Message<"gateway.v1.ResourceHealth"> & {
    * @generated from field: google.protobuf.Timestamp checked_at = 4;
    */
   checkedAt?: Timestamp | undefined;
+
+  /**
+   * the check of the agent_readonly credential; empty: no check in this result
+   *
+   * @generated from field: string agent_readonly_status = 5;
+   */
+  agentReadonlyStatus: string;
+
+  /**
+   * its findings (the gateway truncates)
+   *
+   * @generated from field: string agent_readonly_detail = 6;
+   */
+  agentReadonlyDetail: string;
+
+  /**
+   * the check version from GetProbeCredential; the server ignores another one
+   *
+   * @generated from field: int64 agent_readonly_version = 7;
+   */
+  agentReadonlyVersion: bigint;
+
+  /**
+   * when the check ended; of two results of one version the server keeps the
+   * newer, and a result without it is dropped
+   *
+   * @generated from field: google.protobuf.Timestamp agent_readonly_checked_at = 8;
+   */
+  agentReadonlyCheckedAt?: Timestamp | undefined;
 };
 
 /**
@@ -421,6 +456,28 @@ export type Snapshot = Message<"gateway.v1.Snapshot"> & {
   classRules: ClassRule[];
 
   /**
+   * the organization's host CA keys (authorized_keys): the current key, and
+   * the next one while rotating
+   *
+   * @generated from field: repeated string host_ca_keys = 11;
+   */
+  hostCaKeys: string[];
+
+  /**
+   * serials of revoked hosts whose certificates have not expired, ascending
+   *
+   * @generated from field: repeated uint64 revoked_host_serials = 12;
+   */
+  revokedHostSerials: bigint[];
+
+  /**
+   * tool pins of the mcp resources of the caller's pool, by (resource_id, tool)
+   *
+   * @generated from field: repeated gateway.v1.MCPToolPin mcp_tool_pins = 14;
+   */
+  mcpToolPins: MCPToolPin[];
+
+  /**
    * the organization's path rules by ascending id; only in a compiled snapshot
    *
    * @generated from field: repeated gateway.v1.PathRule path_rules = 17;
@@ -433,6 +490,11 @@ export type Snapshot = Message<"gateway.v1.Snapshot"> & {
    * @generated from field: repeated string user_ca_keys = 18;
    */
   userCaKeys: string[];
+
+  /**
+   * @generated from field: repeated gateway.v1.SecretStore secret_stores = 13;
+   */
+  secretStores: SecretStore[];
 };
 
 /**
@@ -568,6 +630,21 @@ export type Resource = Message<"gateway.v1.Resource"> & {
    * @generated from field: string host_key_sha256 = 8;
    */
   hostKeySha256: string;
+
+  /**
+   * the check of the agent_readonly credential: none, pending, ok, has_write or error
+   *
+   * @generated from field: string agent_readonly_status = 7;
+   */
+  agentReadonlyStatus: string;
+
+  /**
+   * resource.updated_at in microseconds: the configuration this snapshot
+   * carries; GetProbeCredential refuses a check of another one
+   *
+   * @generated from field: int64 config_version = 9;
+   */
+  configVersion: bigint;
 };
 
 /**
@@ -797,6 +874,13 @@ export type StartSessionRequest = Message<"gateway.v1.StartSessionRequest"> & {
    * @generated from field: string transport = 11;
    */
   transport: string;
+
+  /**
+   * a database session: the database the client asked for (the gateway truncates)
+   *
+   * @generated from field: string db_name = 12;
+   */
+  dbName: string;
 };
 
 /**
@@ -841,6 +925,11 @@ export type Credential = Message<"gateway.v1.Credential"> & {
    * @generated from field: bytes value = 2;
    */
   value: Uint8Array;
+
+  /**
+   * @generated from field: string ref = 3;
+   */
+  ref: string;
 };
 
 /**
@@ -849,6 +938,151 @@ export type Credential = Message<"gateway.v1.Credential"> & {
  */
 export const CredentialSchema: GenMessage<Credential> = /*@__PURE__*/
   messageDesc(file_gateway_v1_tunnel, 18);
+
+/**
+ * @generated from message gateway.v1.GetWriteCredentialRequest
+ */
+export type GetWriteCredentialRequest = Message<"gateway.v1.GetWriteCredentialRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string approval_id = 2;
+   */
+  approvalId: string;
+
+  /**
+   * SHA-256 of the approved text (RequestApprovalRequest.command)
+   *
+   * @generated from field: bytes op_sha256 = 3;
+   */
+  opSha256: Uint8Array;
+};
+
+/**
+ * Describes the message gateway.v1.GetWriteCredentialRequest.
+ * Use `create(GetWriteCredentialRequestSchema)` to create a new message.
+ */
+export const GetWriteCredentialRequestSchema: GenMessage<GetWriteCredentialRequest> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel, 19);
+
+/**
+ * @generated from message gateway.v1.GetWriteCredentialResponse
+ */
+export type GetWriteCredentialResponse = Message<"gateway.v1.GetWriteCredentialResponse"> & {
+  /**
+   * @generated from field: gateway.v1.Credential credential = 1;
+   */
+  credential?: Credential | undefined;
+};
+
+/**
+ * Describes the message gateway.v1.GetWriteCredentialResponse.
+ * Use `create(GetWriteCredentialResponseSchema)` to create a new message.
+ */
+export const GetWriteCredentialResponseSchema: GenMessage<GetWriteCredentialResponse> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel, 20);
+
+/**
+ * @generated from message gateway.v1.GetProbeCredentialRequest
+ */
+export type GetProbeCredentialRequest = Message<"gateway.v1.GetProbeCredentialRequest"> & {
+  /**
+   * @generated from field: string resource_id = 1;
+   */
+  resourceId: string;
+
+  /**
+   * agent_readonly, and primary for the types with ReadonlyPrimary
+   *
+   * @generated from field: string slot = 2;
+   */
+  slot: string;
+
+  /**
+   * Resource.config_version of the snapshot the check reads its configuration
+   * from; the server refuses the call when the resource changed since
+   *
+   * @generated from field: int64 config_version = 3;
+   */
+  configVersion: bigint;
+};
+
+/**
+ * Describes the message gateway.v1.GetProbeCredentialRequest.
+ * Use `create(GetProbeCredentialRequestSchema)` to create a new message.
+ */
+export const GetProbeCredentialRequestSchema: GenMessage<GetProbeCredentialRequest> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel, 21);
+
+/**
+ * @generated from message gateway.v1.GetProbeCredentialResponse
+ */
+export type GetProbeCredentialResponse = Message<"gateway.v1.GetProbeCredentialResponse"> & {
+  /**
+   * @generated from field: gateway.v1.Credential credential = 1;
+   */
+  credential?: Credential | undefined;
+
+  /**
+   * greatest(credential.updated_at, resource.updated_at) in microseconds
+   *
+   * @generated from field: int64 version = 2;
+   */
+  version: bigint;
+};
+
+/**
+ * Describes the message gateway.v1.GetProbeCredentialResponse.
+ * Use `create(GetProbeCredentialResponseSchema)` to create a new message.
+ */
+export const GetProbeCredentialResponseSchema: GenMessage<GetProbeCredentialResponse> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel, 22);
+
+/**
+ * @generated from message gateway.v1.RefreshCredentialRequest
+ */
+export type RefreshCredentialRequest = Message<"gateway.v1.RefreshCredentialRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+};
+
+/**
+ * Describes the message gateway.v1.RefreshCredentialRequest.
+ * Use `create(RefreshCredentialRequestSchema)` to create a new message.
+ */
+export const RefreshCredentialRequestSchema: GenMessage<RefreshCredentialRequest> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel, 23);
+
+/**
+ * RefreshCredentialResponse: kind "bearer" or "assertion".
+ *
+ * @generated from message gateway.v1.RefreshCredentialResponse
+ */
+export type RefreshCredentialResponse = Message<"gateway.v1.RefreshCredentialResponse"> & {
+  /**
+   * @generated from field: gateway.v1.Credential credential = 1;
+   */
+  credential?: Credential | undefined;
+
+  /**
+   * when the credential expires
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message gateway.v1.RefreshCredentialResponse.
+ * Use `create(RefreshCredentialResponseSchema)` to create a new message.
+ */
+export const RefreshCredentialResponseSchema: GenMessage<RefreshCredentialResponse> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel, 24);
 
 /**
  * @generated from message gateway.v1.EndSessionRequest
@@ -902,6 +1136,18 @@ export type EndSessionRequest = Message<"gateway.v1.EndSessionRequest"> & {
    * @generated from field: repeated string paths = 10;
    */
   paths: string[];
+
+  /**
+   * querylog recording: the lines the gateway accepted
+   *
+   * @generated from field: int64 queries = 7;
+   */
+  queries: bigint;
+
+  /**
+   * @generated from field: repeated gateway.v1.SecretFetch secret_fetches = 6;
+   */
+  secretFetches: SecretFetch[];
 };
 
 /**
@@ -909,7 +1155,7 @@ export type EndSessionRequest = Message<"gateway.v1.EndSessionRequest"> & {
  * Use `create(EndSessionRequestSchema)` to create a new message.
  */
 export const EndSessionRequestSchema: GenMessage<EndSessionRequest> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 19);
+  messageDesc(file_gateway_v1_tunnel, 25);
 
 /**
  * @generated from message gateway.v1.EndSessionResponse
@@ -922,7 +1168,7 @@ export type EndSessionResponse = Message<"gateway.v1.EndSessionResponse"> & {
  * Use `create(EndSessionResponseSchema)` to create a new message.
  */
 export const EndSessionResponseSchema: GenMessage<EndSessionResponse> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 20);
+  messageDesc(file_gateway_v1_tunnel, 26);
 
 /**
  * @generated from message gateway.v1.PinHostKeyRequest
@@ -951,7 +1197,7 @@ export type PinHostKeyRequest = Message<"gateway.v1.PinHostKeyRequest"> & {
  * Use `create(PinHostKeyRequestSchema)` to create a new message.
  */
 export const PinHostKeyRequestSchema: GenMessage<PinHostKeyRequest> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 21);
+  messageDesc(file_gateway_v1_tunnel, 27);
 
 /**
  * @generated from message gateway.v1.PinHostKeyResponse
@@ -964,7 +1210,7 @@ export type PinHostKeyResponse = Message<"gateway.v1.PinHostKeyResponse"> & {
  * Use `create(PinHostKeyResponseSchema)` to create a new message.
  */
 export const PinHostKeyResponseSchema: GenMessage<PinHostKeyResponse> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 22);
+  messageDesc(file_gateway_v1_tunnel, 28);
 
 /**
  * @generated from message gateway.v1.RenewCertificateRequest
@@ -981,7 +1227,7 @@ export type RenewCertificateRequest = Message<"gateway.v1.RenewCertificateReques
  * Use `create(RenewCertificateRequestSchema)` to create a new message.
  */
 export const RenewCertificateRequestSchema: GenMessage<RenewCertificateRequest> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 23);
+  messageDesc(file_gateway_v1_tunnel, 29);
 
 /**
  * @generated from message gateway.v1.RenewCertificateResponse
@@ -998,7 +1244,7 @@ export type RenewCertificateResponse = Message<"gateway.v1.RenewCertificateRespo
  * Use `create(RenewCertificateResponseSchema)` to create a new message.
  */
 export const RenewCertificateResponseSchema: GenMessage<RenewCertificateResponse> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 24);
+  messageDesc(file_gateway_v1_tunnel, 30);
 
 /**
  * UploadRecordingChunk stores chunk seq of a session served by the caller.
@@ -1035,7 +1281,7 @@ export type UploadRecordingChunkRequest = Message<"gateway.v1.UploadRecordingChu
  * Use `create(UploadRecordingChunkRequestSchema)` to create a new message.
  */
 export const UploadRecordingChunkRequestSchema: GenMessage<UploadRecordingChunkRequest> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 25);
+  messageDesc(file_gateway_v1_tunnel, 31);
 
 /**
  * @generated from message gateway.v1.UploadRecordingChunkResponse
@@ -1048,7 +1294,7 @@ export type UploadRecordingChunkResponse = Message<"gateway.v1.UploadRecordingCh
  * Use `create(UploadRecordingChunkResponseSchema)` to create a new message.
  */
 export const UploadRecordingChunkResponseSchema: GenMessage<UploadRecordingChunkResponse> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 26);
+  messageDesc(file_gateway_v1_tunnel, 32);
 
 /**
  * FinishRecording closes a recording: the totals must match the ingested chain.
@@ -1082,7 +1328,7 @@ export type FinishRecordingRequest = Message<"gateway.v1.FinishRecordingRequest"
  * Use `create(FinishRecordingRequestSchema)` to create a new message.
  */
 export const FinishRecordingRequestSchema: GenMessage<FinishRecordingRequest> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 27);
+  messageDesc(file_gateway_v1_tunnel, 33);
 
 /**
  * @generated from message gateway.v1.FinishRecordingResponse
@@ -1095,7 +1341,7 @@ export type FinishRecordingResponse = Message<"gateway.v1.FinishRecordingRespons
  * Use `create(FinishRecordingResponseSchema)` to create a new message.
  */
 export const FinishRecordingResponseSchema: GenMessage<FinishRecordingResponse> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 28);
+  messageDesc(file_gateway_v1_tunnel, 34);
 
 /**
  * @generated from message gateway.v1.RequestApprovalRequest
@@ -1139,7 +1385,7 @@ export type RequestApprovalRequest = Message<"gateway.v1.RequestApprovalRequest"
  * Use `create(RequestApprovalRequestSchema)` to create a new message.
  */
 export const RequestApprovalRequestSchema: GenMessage<RequestApprovalRequest> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 29);
+  messageDesc(file_gateway_v1_tunnel, 35);
 
 /**
  * @generated from message gateway.v1.RequestApprovalResponse
@@ -1175,7 +1421,7 @@ export type RequestApprovalResponse = Message<"gateway.v1.RequestApprovalRespons
  * Use `create(RequestApprovalResponseSchema)` to create a new message.
  */
 export const RequestApprovalResponseSchema: GenMessage<RequestApprovalResponse> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 30);
+  messageDesc(file_gateway_v1_tunnel, 36);
 
 /**
  * @generated from message gateway.v1.GetApprovalRequest
@@ -1192,7 +1438,7 @@ export type GetApprovalRequest = Message<"gateway.v1.GetApprovalRequest"> & {
  * Use `create(GetApprovalRequestSchema)` to create a new message.
  */
 export const GetApprovalRequestSchema: GenMessage<GetApprovalRequest> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 31);
+  messageDesc(file_gateway_v1_tunnel, 37);
 
 /**
  * @generated from message gateway.v1.GetApprovalResponse
@@ -1211,7 +1457,7 @@ export type GetApprovalResponse = Message<"gateway.v1.GetApprovalResponse"> & {
  * Use `create(GetApprovalResponseSchema)` to create a new message.
  */
 export const GetApprovalResponseSchema: GenMessage<GetApprovalResponse> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel, 32);
+  messageDesc(file_gateway_v1_tunnel, 38);
 
 /**
  * TunnelService is the gateway-to-core control plane. The caller is a gateway
@@ -1344,6 +1590,77 @@ export const TunnelService: GenService<{
     methodKind: "unary";
     input: typeof GetMFAChallengeRequestSchema;
     output: typeof GetMFAChallengeResponseSchema;
+  },
+  /**
+   * GetWriteCredential returns the primary credential for one approved write
+   * of an open agent session of the caller.
+   *
+   * @generated from rpc gateway.v1.TunnelService.GetWriteCredential
+   */
+  getWriteCredential: {
+    methodKind: "unary";
+    input: typeof GetWriteCredentialRequestSchema;
+    output: typeof GetWriteCredentialResponseSchema;
+  },
+  /**
+   * GetProbeCredential returns the agent_readonly credential of a resource of
+   * the caller's pool for its read-only check, with the check version.
+   *
+   * @generated from rpc gateway.v1.TunnelService.GetProbeCredential
+   */
+  getProbeCredential: {
+    methodKind: "unary";
+    input: typeof GetProbeCredentialRequestSchema;
+    output: typeof GetProbeCredentialResponseSchema;
+  },
+  /**
+   * ReportMCPTools pins the tools of an mcp resource of the caller's pool and
+   * returns their pins.
+   *
+   * @generated from rpc gateway.v1.TunnelService.ReportMCPTools
+   */
+  reportMCPTools: {
+    methodKind: "unary";
+    input: typeof ReportMCPToolsRequestSchema;
+    output: typeof ReportMCPToolsResponseSchema;
+  },
+  /**
+   * RefreshCredential returns a new upstream credential of an open mcp
+   * session of the caller (oauth and assertion modes).
+   *
+   * @generated from rpc gateway.v1.TunnelService.RefreshCredential
+   */
+  refreshCredential: {
+    methodKind: "unary";
+    input: typeof RefreshCredentialRequestSchema;
+    output: typeof RefreshCredentialResponseSchema;
+  },
+  /**
+   * SignTargetCert signs a short-lived user certificate for the session key
+   * of an open ssh_ca session of the caller.
+   *
+   * @generated from rpc gateway.v1.TunnelService.SignTargetCert
+   */
+  signTargetCert: {
+    methodKind: "unary";
+    input: typeof SignTargetCertRequestSchema;
+    output: typeof SignTargetCertResponseSchema;
+  },
+  /**
+   * @generated from rpc gateway.v1.TunnelService.GetSecretStoreAuth
+   */
+  getSecretStoreAuth: {
+    methodKind: "unary";
+    input: typeof GetSecretStoreAuthRequestSchema;
+    output: typeof GetSecretStoreAuthResponseSchema;
+  },
+  /**
+   * @generated from rpc gateway.v1.TunnelService.IssueWorkloadJWT
+   */
+  issueWorkloadJWT: {
+    methodKind: "unary";
+    input: typeof IssueWorkloadJWTRequestSchema;
+    output: typeof IssueWorkloadJWTResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_gateway_v1_tunnel, 0);

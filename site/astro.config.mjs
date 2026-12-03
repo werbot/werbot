@@ -10,19 +10,19 @@ export default defineConfig({
       customCss: ['./src/styles/custom.css'],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/werbot/werbot' }],
       sidebar: [
-        { label: 'Start', items: [{ slug: 'install' }, { slug: 'configuration' }, { slug: 'upgrading' }] },
+        { label: 'Start', items: [{ slug: 'install' }, { slug: 'configuration' }, { slug: 'upgrading' }, { slug: 'api-stability' }] },
         {
           label: 'Access',
-          items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'mfa' }, { slug: 'sso' }, { slug: 'cli' }],
+          items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'ssh-ca' }, { slug: 'mfa' }, { slug: 'sso' }, { slug: 'cli' }],
         },
-        { label: 'Agents', items: [{ slug: 'agents' }] },
+        { label: 'Agents', items: [{ slug: 'agents' }, { slug: 'mcp-remote' }, { slug: 'mcp-proxy' }] },
         {
           label: 'Sessions',
-          items: [{ slug: 'web-terminal' }, { slug: 'connect' }, { slug: 'vnet' }, { slug: 'connectors' }],
+          items: [{ slug: 'web-terminal' }, { slug: 'connect' }, { slug: 'sftp' }, { slug: 'databases' }, { slug: 'redis' }, { slug: 'mongodb' }, { slug: 'elasticsearch' }, { slug: 'vnet' }, { slug: 'connectors' }],
         },
         {
           label: 'Operations',
-          items: [{ slug: 'gateway' }, { slug: 'web' }, { slug: 'scaling' }, { slug: 'failure-modes' }, { slug: 'security' }],
+          items: [{ slug: 'gateway' }, { slug: 'web' }, { slug: 'scaling' }, { slug: 'audit-export' }, { slug: 'vault' }, { slug: 'failure-modes' }, { slug: 'security' }],
         },
         { label: 'Migration', items: [{ slug: 'migrate-from-boundary' }] },
       ],

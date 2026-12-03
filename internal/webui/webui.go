@@ -87,7 +87,15 @@ const connectPrefix = "/werbot.v1."
 // OAuth authorization server of the CLI.
 var apiPrefixes = []string{connectPrefix, "/api/", "/oauth/", "/.well-known/"}
 
-// Handler serves /healthz, /readyz, proxies apiPrefixes to cfg.APIURL and
+// mcpPath is the remote MCP endpoint of the API server: proxied as this exact path only.
+const mcpPath = "/mcp"
+
+// proxied reports whether path goes to the API server.
+func proxied(path string) bool {
+	return path == mcpPath || slices.ContainsFunc(apiPrefixes, func(p string) bool { return strings.HasPrefix(path, p) })
+}
+
+// Handler serves /healthz, /readyz, proxies apiPrefixes and /mcp to cfg.APIURL and
 // serves the UI from ui for everything else.
 func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry, logger *slog.Logger) (http.Handler, error) {
 	api, err := parseAPIURL(cfg.APIURL)
@@ -136,7 +144,7 @@ func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry,
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if slices.ContainsFunc(apiPrefixes, func(p string) bool { return strings.HasPrefix(r.URL.Path, p) }) {
+		if proxied(r.URL.Path) {
 			proxy.ServeHTTP(w, r)
 			return
 		}

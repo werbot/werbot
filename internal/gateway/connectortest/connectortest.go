@@ -110,6 +110,7 @@ func runKind(t *testing.T, c gateway.Connector, target Target, k gateway.Kind) {
 			Resize: make(chan gateway.Window), SetExitStatus: func(int) {}}
 		drive = func(t *testing.T) {
 			require.NoError(t, user.SetWriteDeadline(time.Now().Add(waitFor)))
+			defer func() { _ = user.SetWriteDeadline(time.Time{}) }() // an armed net.Pipe timer starts a goroutine when it fires
 			_, err := io.WriteString(user, probe+"\r")
 			require.NoError(t, err)
 			require.Eventually(t, func() bool { return strings.Contains(out.String(), probe) }, waitFor, 10*time.Millisecond,
@@ -133,6 +134,7 @@ func runKind(t *testing.T, c gateway.Connector, target Target, k gateway.Kind) {
 		go func() { _, _ = io.Copy(out, user) }() // a protocol may write first (telnet negotiation)
 		drive = func(t *testing.T) {
 			require.NoError(t, user.SetWriteDeadline(time.Now().Add(waitFor)))
+			defer func() { _ = user.SetWriteDeadline(time.Time{}) }() // an armed net.Pipe timer starts a goroutine when it fires
 			_, err := io.WriteString(user, probe)
 			require.NoError(t, err)
 			require.Eventually(t, func() bool { return strings.Contains(out.String(), probe) }, waitFor, 10*time.Millisecond,
@@ -260,6 +262,7 @@ func (s *spySink) Output([]byte)             { s.output.Store(true) }
 func (s *spySink) Input([]byte)              { s.input.Store(true) }
 func (*spySink) Resize(int, int)             {}
 func (*spySink) Marker(string)               {}
+func (*spySink) Event(any) error             { return nil }
 func (*spySink) Close(context.Context) error { return nil }
 
 // lockedBuffer is a buffer safe for the connector goroutines and the test.

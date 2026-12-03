@@ -18,16 +18,17 @@ FROM agent a
 WHERE a.org_id = @org_id AND a.id = @agent_id;
 
 -- name: InsertRun :one
-INSERT INTO agent_run (org_id, agent_id, sponsor_user_id, client, reason, status, max_actions, max_concurrent, expires_at)
-VALUES (@org_id, @agent_id, @sponsor_user_id, @client, @reason, 'running', @max_actions, @max_concurrent,
+-- cli_session_id: the MCP client session that opened the run, NULL otherwise.
+INSERT INTO agent_run (org_id, agent_id, sponsor_user_id, client, reason, status, max_actions, max_concurrent, cli_session_id, expires_at)
+VALUES (@org_id, @agent_id, @sponsor_user_id, @client, @reason, 'running', @max_actions, @max_concurrent, sqlc.narg(cli_session_id)::uuid,
     now() + make_interval(secs => @max_duration_secs::float8))
 RETURNING *;
 
 -- name: RunGate :one
--- A run with its agent's status. active: running and not expired. locked: an
+-- A run with its agent's status and limits. active: running and not expired. locked: an
 -- active lock of the run, the agent, its sponsor (agents_of_user or user) or
 -- all agents (agent_locked).
-SELECT sqlc.embed(r), a.status AS agent_status,
+SELECT sqlc.embed(r), a.status AS agent_status, a.limits AS agent_limits,
     (r.status = 'running' AND r.expires_at > now())::bool AS active,
     agent_locked(r.org_id, a.id, a.sponsor_user_id, r.id)::bool AS locked
 FROM agent_run r
@@ -105,27 +106,32 @@ ORDER BY u.email;
 
 -- name: ToolCallGate :one
 -- The run of a new tool call, locked: concurrent calls of one run queue here,
--- so the call count after it is exact. active: running and not expired.
+-- so the call count of InsertToolCall after it is exact. active: running and
+-- not expired.
 SELECT (status = 'running' AND expires_at > now())::bool AS active
 FROM agent_run WHERE org_id = @org_id AND id = @id
 FOR UPDATE;
 
--- name: CountToolCalls :one
-SELECT count(*) FROM agent_tool_call WHERE org_id = @org_id AND run_id = @run_id;
-
 -- name: InsertToolCall :one
-INSERT INTO agent_tool_call (org_id, run_id, tool, arguments, traceparent, status)
-VALUES (@org_id, @run_id, @tool, @arguments, @traceparent, 'running')
+-- A running tool call while the run has fewer than max_calls; no row at the
+-- limit. A statement after ToolCallGate: its snapshot sees the calls
+-- committed while the gate waited for the run lock.
+INSERT INTO agent_tool_call (org_id, run_id, tool, arguments, traceparent, source, status)
+SELECT @org_id::uuid, @run_id::uuid, @tool::text, @arguments::jsonb, @traceparent::text, @source::text, 'running'
+WHERE (SELECT count(*) FROM agent_tool_call WHERE org_id = @org_id::uuid AND run_id = @run_id::uuid) < @max_calls::bigint
 RETURNING id;
 
--- name: LockToolCall :one
+-- name: ToolCallStatus :one
 SELECT status FROM agent_tool_call
-WHERE org_id = @org_id AND run_id = @run_id AND id = @id
-FOR UPDATE;
+WHERE org_id = @org_id AND run_id = @run_id AND id = @id;
 
--- name: FinishToolCall :exec
+-- name: FinishToolCall :one
+-- Ends a running tool call of the run; no row when the call is not the run's
+-- or not running (re-checked on the latest row version, so two finishes
+-- serialize and the second gets no row).
 UPDATE agent_tool_call SET status = @status, ended_at = now()
-WHERE org_id = @org_id AND id = @id;
+WHERE org_id = @org_id AND run_id = @run_id AND id = @id AND status = 'running'
+RETURNING id;
 
 -- name: ListAgents :many
 -- The agents of an organization with their sponsor's login and live runs, by
@@ -181,7 +187,7 @@ ORDER BY s.started_at, s.id
 LIMIT 1000;
 
 -- name: RunApprovals :many
-SELECT a.id, coalesce(r.name, '')::text AS resource_name, coalesce(a.command, '')::text AS command,
+SELECT a.id, a.kind, coalesce(r.name, '')::text AS resource_name, coalesce(a.command, '')::text AS command,
     coalesce(a.classes, '{}')::text[] AS classes, a.status, coalesce(u.login, '')::text AS decided_by_login,
     a.created_at, a.decided_at
 FROM approval a
@@ -201,3 +207,30 @@ WHERE e.org_id = @org_id AND e.action = 'session.deny' AND e.data ? 'agent_run_i
   AND e.data->>'agent_run_id' = @run_id::text
 ORDER BY e.created_at, e.id
 LIMIT 1000;
+
+-- name: SessionRun :one
+-- The latest run of a live MCP client session of an agent (not revoked, not
+-- expired) with its agent's state as RunGate gives it; live: running and not
+-- expired, paused: paused and not expired; sponsor_role: the run sponsor's
+-- role, '' when no longer a member. No row: no usable session or no run.
+SELECT sqlc.embed(r), a.status AS agent_status, a.limits AS agent_limits,
+    (r.status = 'running' AND r.expires_at > now())::bool AS live,
+    (r.status = 'paused' AND r.expires_at > now())::bool AS paused,
+    agent_locked(r.org_id, a.id, a.sponsor_user_id, r.id)::bool AS locked,
+    coalesce(m.role, '')::text AS sponsor_role
+FROM cli_session c
+JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
+    SELECT id FROM agent_run WHERE org_id = c.org_id AND cli_session_id = c.id
+    ORDER BY started_at DESC, id DESC LIMIT 1)
+JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
+LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id
+WHERE c.org_id = @org_id AND c.id = @id AND c.revoked_at IS NULL AND c.expires_at > now()
+  AND c.agent_id IS NOT NULL AND c.client_id <> 'werbot-cli';
+
+-- name: LockSession :one
+-- The session of SessionRun, locked: concurrent first calls queue here, so
+-- one run starts. NO KEY UPDATE keeps run inserts (FK share lock) free.
+SELECT agent_id::uuid AS agent_id FROM cli_session
+WHERE org_id = @org_id AND id = @id AND revoked_at IS NULL AND expires_at > now()
+  AND agent_id IS NOT NULL AND client_id <> 'werbot-cli'
+FOR NO KEY UPDATE;

@@ -12,7 +12,9 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/identity/oidclogin"
+	"github.com/werbot/werbot/internal/mcpremote"
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 )
 
 // mountOAuth builds the CLI authorization server and mounts /oauth/,
@@ -21,12 +23,19 @@ import (
 // WERBOT_PUBLIC_URL; consent and device pages live at WERBOT_WEB_URL. The
 // provider verifies Bearer tokens for identity.Middleware; agents serves the
 // agent token exchange. A refresh asks the user's IdPs first (idp.recheck).
-func mountOAuth(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, key *oauth.SigningKey, s *services, agents oauth.Agents, opts ...connect.HandlerOption) (*oauth.Provider, error) {
+// MCP clients authorize with a client ID metadata document (fetched by cimd,
+// nil: safehttp) for the resource WERBOT_PUBLIC_URL/mcp, from the client
+// domains of the organization's settings.
+func mountOAuth(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, key *oauth.SigningKey, cimd *http.Client, s *services, agents oauth.Agents, opts ...connect.HandlerOption) (*oauth.Provider, error) {
 	ids := s.Identity
+	if cimd == nil {
+		cimd = safehttp.NewClient(oauth.CIMDFetchTimeout)
+	}
 	p, err := oauth.New(pool, key, ids, agents, oauth.Config{Issuer: cfg.PublicURL, WebURL: cfg.WebURL,
 		IdPCheck: func(ctx context.Context, orgID, userID uuid.UUID) error {
 			return oidclogin.RecheckUser(ctx, s.IdPs, ids, s.OIDC, orgID, userID)
-		}})
+		},
+		MCPResource: mcpremote.Resource(cfg.PublicURL), Clients: oauth.NewCIMDResolver(pool, cimd, mcpDomains(ids))})
 	if err != nil {
 		return nil, err
 	}

@@ -80,6 +80,16 @@ func Gateway(t testing.TB, pool *pgxpool.Pool, orgID uuid.UUID, name string) uui
 		orgID, name)
 }
 
+// SecretStore inserts a jwt secret store of orgID named name, offered to
+// poolIDs; none gives it to no pool, which the API never stores.
+func SecretStore(t testing.TB, pool *pgxpool.Pool, orgID uuid.UUID, name string, poolIDs ...uuid.UUID) uuid.UUID {
+	t.Helper()
+	return insertID(t, pool,
+		`INSERT INTO secret_store (org_id, name, kind, address, auth_method, auth_config, pool_ids)
+		 VALUES ($1, $2, 'vault', 'https://vault.example', 'jwt', '{"role": "werbot"}', $3) RETURNING id`,
+		orgID, name, append([]uuid.UUID{}, poolIDs...))
+}
+
 // Instance inserts a never-seen instance of gatewayID with a random certificate serial valid for 24h.
 func Instance(t testing.TB, pool *pgxpool.Pool, orgID, gatewayID uuid.UUID) uuid.UUID {
 	t.Helper()
@@ -124,6 +134,17 @@ func (f Fixture) StartSession(t testing.TB, pool *pgxpool.Pool, userID uuid.UUID
 		`INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, kind)
 		 VALUES ($1, $2, $3, $4, $5, '10.0.0.1', 'terminal') RETURNING id`,
 		f.OrgID, userID, f.ResourceID, f.GatewayID, f.InstanceID)
+}
+
+// SSHHost inserts an enrolled host of OrgID with certificate serial serial,
+// generation 1, a random host key fingerprint and the given renewal and
+// expiry times.
+func (f Fixture) SSHHost(t testing.TB, pool *pgxpool.Pool, serial int64, renewedAt, expiresAt time.Time) uuid.UUID {
+	t.Helper()
+	return insertID(t, pool,
+		`INSERT INTO ssh_host (org_id, hostname, principals, host_key, host_key_fingerprint, cert_serial, cert_expires_at, ca_generation, last_renewed_at)
+		 VALUES ($1, 'test', '{127.0.0.1}', 'ssh-ed25519 test', 'SHA256:' || $2::text, $3, $4, 1, $5) RETURNING id`,
+		f.OrgID, uuid.NewString(), serial, expiresAt, renewedAt)
 }
 
 // OnlineInstance marks instanceID seen now, serving the given connector types.
@@ -187,6 +208,17 @@ func AgentRun(t testing.TB, pool *pgxpool.Pool, orgID, agentID uuid.UUID, maxAct
 		 SELECT org_id, id, sponsor_user_id, 'test', 'running', $3, $4, now() + interval '1 hour'
 		 FROM agent WHERE id = $2 AND org_id = $1 RETURNING id`,
 		orgID, agentID, maxActions, maxConcurrent)
+}
+
+// MCPSession inserts a live MCP client session of userID bound to agentID: a
+// cli_session of a metadata-document client, not an agent profile.
+func (f Fixture) MCPSession(t testing.TB, pool *pgxpool.Pool, userID, agentID uuid.UUID) uuid.UUID {
+	t.Helper()
+	return insertID(t, pool,
+		`INSERT INTO cli_session (org_id, user_id, client_id, hostname, refresh_hash, expires_at, absolute_expires_at, agent_id)
+		 VALUES ($1, $2, 'https://client.example/cimd.json', 'Test Client', $3, now() + interval '1 day', now() + interval '30 days', $4)
+		 RETURNING id`,
+		f.OrgID, userID, []byte(uuid.NewString()), agentID)
 }
 
 // TOTP stores a confirmed TOTP factor of userID and returns its secret: 20

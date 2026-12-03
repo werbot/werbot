@@ -1,12 +1,61 @@
 # Upgrading
 
-## Pre-1.0 policy
+## Versioning (1.x)
 
-Between minor `v0.x` releases incompatible changes are possible. They are listed in the "Breaking changes" section of the release notes. Only the latest release is supported.
+Werbot follows semantic versioning from `v1.0.0`:
 
-In `v0.x` an upgrade needs a full stop: every server replica and every gateway instance runs the same version, and a rolling upgrade is not supported (it comes with the public beta and expand/contract migrations).
+- A `1.x` release keeps the public API compatible. An incompatible change of `werbot.v1` comes only in a new package `werbot.v2`, after the old part was deprecated for two minor releases ([api-stability.md](api-stability.md)).
+- The server applies its database migrations at start ([Migrations](#migrations)); there is no manual step.
+- A gateway runs the server's version N or the previous minor release N-1 ([Version skew](api-stability.md#version-skew)). Upgrade the servers first, then the gateways one instance at a time.
+- Security fixes go to the current and the previous minor release. `0.x` releases are not supported ([security.md](security.md#supported-versions)).
 
 ## Release notes
+
+### Vault and OpenBao
+
+This release reads resource credentials from Vault and OpenBao through `vault://` references ([vault.md](vault.md)). Check these changes before you upgrade:
+
+- **Upgrade every gateway before you set references.** A gateway of an earlier release gets the reference with an empty value: its connector logs in with an empty credential. The target refuses it unless it accepts an empty password or key, which gives no more than anonymous access. Set references only after every instance of the pool runs this release.
+- **Migrations.** `00420` adds `secret_store`; `00421` adds `credential.ref` and lets a credential hold a reference instead of a sealed value. They run at server start as usual.
+- **Network.** Gateways connect to the store addresses; a store with the `jwt` login fetches `<WERBOT_PUBLIC_URL>/oauth/keys` ([gateway.md](gateway.md#firewall)). The gateway reads no `VAULT_*`, `BAO_*` or proxy variable for the store.
+- **Dependency.** `github.com/openbao/openbao/api/v2` v2.7.1 (MPL-2.0). No new environment variable.
+
+### Audit export
+
+This release adds audit export to SIEMs ([audit-export.md](audit-export.md)). Check these changes before you upgrade:
+
+- **Migrations.** `00400` moves `audit_event` into monthly tables and copies the beta rows; `00401` adds `query_event`, `00402` adds `audit_sink` and `org_setting.recording_retention`. `00400` holds an `ACCESS EXCLUSIVE` lock on `audit_event` while it copies, so every audited write waits until it commits. Stop every server replica before the upgrade, as always. While `00400` runs, the database needs free disk space for a second copy of `audit_event` plus the WAL it writes.
+- **Upgrade all server replicas together.** Recording chunks accepted by an older replica queue no query log ingest, so their query lines are never exported (the recording keeps them).
+- **New settings.** `WERBOT_AUDIT_RETENTION` ([configuration.md](configuration.md#server-werbot-server-werbot-migrate)) and the organization setting `recording_retention`. Both keep everything by default.
+- **Connections.** The new `export` queue adds 4 workers per replica; see the connection budget in [scaling.md](scaling.md#postgresql).
+
+### SFTP and SCP
+
+This release serves SFTP and SCP through the gateway and checks every file operation ([sftp.md](sftp.md)). Check these changes before you upgrade:
+
+- **New action for everyone.** `ssh` resources gain the action `ssh.sftp`, and bindings and grants allow it: every user with access to an `ssh` resource can transfer files through the gateway. Restrict it with command rules, folder rules or a custom `forbid` on `ssh.sftp` before you upgrade the gateways. Agents never get it (`agent:baseline:sftp`).
+- **Order.** SFTP works only when the server and every gateway run this release. Upgrade the server first, as usual ([Upgrade a cluster](#upgrade-a-cluster)): a gateway of this release on an older server refuses SFTP with `Resource <resource> does not support sftp sessions` and logs `sftp: the server's policy does not know ssh.sftp; upgrade the server`. A gateway of an earlier release has no `sftp` subsystem: clients read `subsystem request failed`. Upgrade every gateway before you rely on SFTP.
+- **Custom Cedar.** The context key `sftp_op` is new. A gateway of an earlier release does not set it, so a custom policy that reads `context.sftp_op` fails to evaluate there, and the error denies every request the policy applies to. Add such policies only after every gateway is upgraded.
+- **`internal:sftp` is reserved.** An exec of the literal command `internal:sftp` is now refused. Through a gateway of an earlier release it still runs, and the new server records it as a query log: its replay shows no terminal output, while the recording chunks and the hash chain are kept. Upgrade the gateways to close this.
+- **No migrations and no new environment variable.** Targets need an SFTP server for the login (OpenSSH: `Subsystem sftp`).
+
+### SSH CA for targets
+
+This release adds certificates between the gateway and SSH targets: the `ssh_ca` credential, `host_cert_required` and `werbot host enroll` ([ssh-ca.md](ssh-ca.md)). Check these changes before you upgrade:
+
+- **TOFU resources no longer negotiate host certificates.** A resource without `host_cert_required` now asks only for plain host keys. If its pinned key is a certificate type (`*-cert-v01@openssh.com` under Resources, Host key), the next connection fails with `SSH host key mismatch for <resource>`. Clear the host key of such a resource once (Resources, Host key, Clear); the next connection pins the plain key. There is no data migration.
+- **No DSA host keys.** `golang.org/x/crypto` v0.59.0 dropped `ssh-dss` from the default host key algorithms, so a target that offers only a DSA host key no longer connects. Give it an ed25519 or ECDSA host key.
+- **Migrations.** `00380` to `00382` add the organization target and host CAs, host join tokens, enrolled hosts and renewal nonces, and the `ssh_ca` credential kind. They run at server start as usual; the CAs are created on first use.
+- **Gateways.** Upgrade the standalone gateways (after the server) before you create `ssh_ca` or `host_cert_required` resources: older ones cannot serve `ssh_ca` resources, and the server refuses sessions on `host_cert_required` resources through them with `gateway does not support host certificates; upgrade it`. Users of an older gateway see access denied; the server log names the cause (`tunnel: start session refused`).
+- **Dependency.** `golang.org/x/crypto` v0.59.0 (and `golang.org/x/term` v0.48.0). No new environment variable.
+
+### PostgreSQL connector
+
+This release adds the `postgres` resource type ([databases.md](databases.md)). Check these changes before you upgrade:
+
+- **Preset renamed.** `postgres` is now a built-in type name, so migration `00262` renames every resource preset named `postgres` to `postgres-<first 8 hex digits of its id>`. Resources keep their preset (the link is the id) and the display name does not change. Create a resource of the built-in `postgres` type for database proxying; the renamed preset keeps working as a `tcp` preset.
+- **Migrations.** `00260` to `00262` add the query log recording format and the `session.queries` counter, the credential slot and the `client_cert` credential kind, and the preset rename. They run at server start as usual.
+- **Gateways.** Upgrade standalone gateways after the server: older ones do not serve `postgres` resources.
 
 ### Web terminal, live view and terminate
 
@@ -15,7 +64,7 @@ This release adds a web terminal, a live view and Terminate ([web-terminal.md](w
 - **New listener `:8444`.** Every server replica opens `WERBOT_INTERNAL_ADDR` (default `:8444`), an mTLS-only listener that replicas use to bridge browser streams. It accepts only client certificates of the internal CA. Keep it on the private network and open it between the replicas. With several replicas set `WERBOT_INTERNAL_ADDR` and `WERBOT_INTERNAL_URL` (an address the other replicas can reach); with one replica no setting is needed ([scaling.md](scaling.md#internal-listener)).
 - **Load balancer.** The balancer in front of the server or `werbot web` must pass WebSocket upgrades and keep idle connections at least 60 seconds ([scaling.md](scaling.md#websocket-streams)). Without it the web terminal and the live view do not connect; nothing else is affected.
 - **UI origin.** The server accepts a WebSocket only from the origin of `WERBOT_WEB_URL` (it defaults to `WERBOT_PUBLIC_URL`). Set `WERBOT_WEB_URL` to the address users open in the browser ([web.md](web.md#websocket)).
-- **Gateways.** Upgrade standalone gateways with the server: older ones do not serve browser streams.
+- **Gateways.** Upgrade standalone gateways after the server: older ones do not serve browser streams.
 - **Migrations.** `00180` to `00182` add the server replica registry, stream tickets, and the session columns for the entry (`front`) and terminate requests. They run at server start as usual.
 - **Dependency.** The server includes `github.com/coder/websocket` v1.8.15; the UI includes `@xterm/xterm` and `@xterm/addon-fit`.
 
@@ -60,7 +109,7 @@ Store `WERBOT_SECRET_KEY` separately: without it the backup cannot be decrypted.
 
 1. Read the release notes.
 2. Make a [backup](#backup).
-3. Set the new tag in `.env`: `WERBOT_VERSION=v0.2.0`.
+3. Set the new tag in `.env`: `WERBOT_VERSION=v1.0.0`.
 4. Run:
 
 ```sh
@@ -69,28 +118,50 @@ docker compose pull && docker compose up -d --wait
 
 With one container, `up -d` is a full stop: the old container stops before the new one starts.
 
+## Upgrade from the beta
+
+The last `0.x` release (the public beta) upgrades to `1.x` in place, with all its data. For the Docker Compose quick start, run in its directory:
+
+```sh
+docker compose stop werbot
+docker compose exec -T postgres pg_dump -U werbot -Fc werbot > werbot-$(date +%F).dump
+docker run --rm -v werbot_werbot-data:/data -v "$PWD":/backup busybox \
+  tar -czf /backup/werbot-data-$(date +%F).tar.gz -C /data .
+# set WERBOT_VERSION=v1.0.0 in .env
+docker compose pull && docker compose up -d --wait
+```
+
+1. Stop the server and `werbot web`, then make the [backup](#backup) of the database and the data volume (recordings) while only Postgres runs.
+2. Set the new `WERBOT_VERSION` and start. The server applies the migrations of every release since the beta at start; read the [release notes](#release-notes) for what they change.
+3. Standalone gateways of the beta keep running and reconnect to the new server (N-1). They serve what they served before; the new resource types and features of the release notes need upgraded gateways.
+4. Upgrade the gateways one instance at a time (see [Gateways](#gateways)).
+
+Old passwords, recordings, audit events and credentials stay valid; every existing credential becomes the `primary` credential of its resource.
+
 ## Upgrade a cluster
 
 Use this order for a setup with several server replicas, `werbot web` and standalone gateways:
 
-1. Stop every gateway instance on every host. Active SSH sessions end, so plan a window.
-2. Stop every server replica and `werbot web`.
-3. Make a [backup](#backup).
-4. Start the new server version. One replica applies migrations under an advisory lock; the others wait.
-5. Start `werbot web` of the same version. A different version makes the UI show a version-mismatch banner.
-6. Update and start the gateways.
+1. Stop every server replica and `werbot web`. Replicas of different versions do not run together. Gateways keep running; they cannot open new sessions until a server is back.
+2. Make a [backup](#backup).
+3. Start the new server version. One replica applies migrations under an advisory lock; the others wait.
+4. Start `werbot web` of the same version. A different version makes the UI show a version-mismatch banner.
+5. Upgrade the gateways one instance at a time: stop the instance, start the new version, and wait until it shows online under Gateways before the next one. Sessions on the stopped instance end, so plan a window per instance.
 
-For the example in `deploy/`, stop everything except Postgres (a plain `stop` with the `gateways` profile would stop Postgres too and the backup would fail):
+For the example in `deploy/`, stop the server and web only (a plain `stop` with the `gateways` profile would stop the gateways and Postgres too, and the backup would fail):
 
 ```sh
-docker compose -f docker-compose.cluster.yaml stop gateway-1 gateway-2 web server
+docker compose -f docker-compose.cluster.yaml stop web server
 docker compose -f docker-compose.cluster.yaml exec -T postgres pg_dump -U werbot -Fc werbot > werbot-$(date +%F).dump
 # set WERBOT_VERSION in .env
-docker compose -f docker-compose.cluster.yaml --profile gateways pull
-docker compose -f docker-compose.cluster.yaml --profile gateways up -d --wait
+docker compose -f docker-compose.cluster.yaml pull server web
+docker compose -f docker-compose.cluster.yaml up -d --wait
+docker compose -f docker-compose.cluster.yaml --profile gateways up -d --no-deps gateway-1
+# gateway-1 online under Gateways, then:
+docker compose -f docker-compose.cluster.yaml --profile gateways up -d --no-deps gateway-2
 ```
 
-Stop first: `up -d` recreates containers one by one, so the old and the new version would run together.
+Stop the servers first: `up -d` recreates containers one by one, so the old and the new server version would run together.
 
 ## Upgrade the binary
 
@@ -102,17 +173,30 @@ Replace the `werbot` file and restart the process. Verify the download first: [s
 
 ## Downgrade
 
-Not supported. Set the previous `WERBOT_VERSION` and restore the backup:
+Not supported: an older server is not built for the newer schema. It may start on it and then fail or damage data. Restore the backup made before the upgrade instead:
+
+1. Stop the server, `werbot web` and every gateway upgraded since, so that only Postgres runs.
+2. Check that the backup reads, and keep a dump of the current database in case the restore goes wrong.
+3. Re-create the database (the newer release added tables that block a plain `pg_restore --clean`) and restore into it.
+4. Set the previous `WERBOT_VERSION` and start.
 
 ```sh
-docker compose exec -T postgres pg_restore -U werbot -d werbot --clean --if-exists < werbot-2026-11-18.dump
+docker compose stop werbot
+# each step runs only if the one before it succeeded
+docker compose exec -T postgres pg_restore --list < werbot-2026-11-18.dump > /dev/null &&
+docker compose exec -T postgres pg_dump -U werbot -Fc werbot > werbot-before-downgrade-$(date +%F).dump &&
+docker compose exec -T postgres dropdb -U werbot --force werbot &&
+docker compose exec -T postgres createdb -U werbot werbot &&
+docker compose exec -T postgres pg_restore -U werbot -d werbot < werbot-2026-11-18.dump
+# set the previous WERBOT_VERSION in .env
+docker compose up -d --wait
 ```
 
-Restore into a stopped stack where only Postgres runs.
+Everything written after the backup is lost. Start the gateways with the previous version too: a gateway newer than the server is not supported.
 
 ## Gateways
 
-A gateway runs the same version as the server. Stop it before the server upgrade and start it after (see [Upgrade a cluster](#upgrade-a-cluster)). A standalone gateway offline for more than 24h needs a new join token ([configuration.md](configuration.md#gateway-werbot-gateway)).
+A gateway runs the server's version or the previous minor release ([Version skew](api-stability.md#version-skew)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time (see [Upgrade a cluster](#upgrade-a-cluster)). An instance keeps its identity and pool host key in its data directory, so a new version needs no new join token. A standalone gateway offline for more than 24h needs a new join token ([configuration.md](configuration.md#gateway-werbot-gateway)).
 
 ## Web
 

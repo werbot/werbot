@@ -13,7 +13,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/agent.proto.
  */
 export const file_werbot_v1_agent: GenFile = /*@__PURE__*/
-  fileDesc("ChV3ZXJib3QvdjEvYWdlbnQucHJvdG8SCXdlcmJvdC52MSKfAgoLQWdlbnRMaW1pdHMSHwoLbWF4X2FjdGlvbnMYASABKAVCCrpIBxoFGJBOKAASywEKDG1heF9kdXJhdGlvbhgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkKZAbpIlQG6AZEBChlhZ2VudF9saW1pdHMubWF4X2R1cmF0aW9uEiJtYXhfZHVyYXRpb24gbXVzdCBiZSAwIG9yIDFtIHRvIDFoGlB0aGlzID09IGR1cmF0aW9uKCcwcycpIHx8ICh0aGlzID49IGR1cmF0aW9uKCc2MHMnKSAmJiB0aGlzIDw9IGR1cmF0aW9uKCczNjAwcycpKRIhCg5tYXhfY29uY3VycmVudBgDIAEoBUIJukgGGgQYICgAItwBCgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhcKD3Nwb25zb3JfdXNlcl9pZBgDIAEoCRIVCg1zcG9uc29yX2xvZ2luGAQgASgJEgwKBGtpbmQYBSABKAkSDgoGc3RhdHVzGAYgASgJEiYKBmxpbWl0cxgHIAEoCzIWLndlcmJvdC52MS5BZ2VudExpbWl0cxITCgthY3RpdmVfcnVucxgIIAEoBRIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCL9AgoIQWdlbnRSdW4SCgoCaWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkSEgoKYWdlbnRfbmFtZRgDIAEoCRIXCg9zcG9uc29yX3VzZXJfaWQYBCABKAkSDgoGY2xpZW50GAUgASgJEg4KBnJlYXNvbhgGIAEoCRIOCgZzdGF0dXMYByABKAkSDwoHYWN0aW9ucxgIIAEoBRITCgttYXhfYWN0aW9ucxgJIAEoBRIWCg5kZW5pYWxzX2luX3JvdxgKIAEoBRIWCg5tYXhfY29uY3VycmVudBgLIAEoBRIuCgpzdGFydGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZW5kX3JlYXNvbhgPIAEoCSLTAQoIVG9vbENhbGwSCgoCaWQYASABKAkSDAoEdG9vbBgCIAEoCRIqCglhcmd1bWVudHMYAyABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhMKC3RyYWNlcGFyZW50GAQgASgJEg4KBnN0YXR1cxgFIAEoCRIuCgpzdGFydGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAilgIKClJ1blNlc3Npb24SCgoCaWQYASABKAkSFQoNcmVzb3VyY2VfbmFtZRgCIAEoCRIUCgx0b29sX2NhbGxfaWQYAyABKAkSDwoHY29tbWFuZBgEIAEoCRIPCgdjbGFzc2VzGAUgAygJEhYKCWV4aXRfY29kZRgGIAEoBUgAiAEBEhIKCmVuZF9yZWFzb24YByABKAkSFQoNb3V0cHV0X3NoYTI1NhgIIAEoDBIuCgpzdGFydGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCDAoKX2V4aXRfY29kZSLcAQoLUnVuQXBwcm92YWwSCgoCaWQYASABKAkSFQoNcmVzb3VyY2VfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEg8KB2NsYXNzZXMYBCADKAkSDgoGc3RhdHVzGAUgASgJEhgKEGRlY2lkZWRfYnlfbG9naW4YBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZGVjaWRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAieAoJUnVuRGVuaWFsEhAKCHJlc291cmNlGAEgASgJEg8KB2NvbW1hbmQYAiABKAkSDwoHY2xhc3NlcxgDIAMoCRIPCgdyZWFzb25zGAQgAygJEiYKAmF0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCITChFMaXN0QWdlbnRzUmVxdWVzdCI2ChJMaXN0QWdlbnRzUmVzcG9uc2USIAoGYWdlbnRzGAEgAygLMhAud2VyYm90LnYxLkFnZW50IpMBChJDcmVhdGVBZ2VudFJlcXVlc3QSLwoEbmFtZRgBIAEoCUIhukgechwyGl5bYS16MC05XVthLXowLTlfLV17MCw2Mn0kEiQKD3Nwb25zb3JfdXNlcl9pZBgCIAEoCUILukgI2AEBcgOwAQESJgoGbGltaXRzGAMgASgLMhYud2VyYm90LnYxLkFnZW50TGltaXRzIjYKE0NyZWF0ZUFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC53ZXJib3QudjEuQWdlbnQifAoSVXBkYXRlQWdlbnRSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARImCgZsaW1pdHMYAiABKAsyFi53ZXJib3QudjEuQWdlbnRMaW1pdHMSKAoGc3RhdHVzGAMgASgJQhi6SBXYAQFyEFIGYWN0aXZlUgZmcm96ZW4iNgoTVXBkYXRlQWdlbnRSZXNwb25zZRIfCgVhZ2VudBgBIAEoCzIQLndlcmJvdC52MS5BZ2VudCIqChJEZWxldGVBZ2VudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIhUKE0RlbGV0ZUFnZW50UmVzcG9uc2UinwEKD0xpc3RSdW5zUmVxdWVzdBIdCghhZ2VudF9pZBgBIAEoCUILukgI2AEBcgOwAQESMAoGc3RhdHVzGAIgASgJQiC6SB3YAQFyGFIHcnVubmluZ1IGcGF1c2VkUgVlbmRlZBIaCgRwYWdlGAMgASgFQgy6SAkaBxiAreIEKAASHwoJcGFnZV9zaXplGAQgASgFQgy6SAnYAQEaBBhkKAEiSAoQTGlzdFJ1bnNSZXNwb25zZRIhCgRydW5zGAEgAygLMhMud2VyYm90LnYxLkFnZW50UnVuEhEKCW5leHRfcGFnZRgCIAEoBSIlCg1HZXRSdW5SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASLWAQoOR2V0UnVuUmVzcG9uc2USIAoDcnVuGAEgASgLMhMud2VyYm90LnYxLkFnZW50UnVuEicKCnRvb2xfY2FsbHMYAiADKAsyEy53ZXJib3QudjEuVG9vbENhbGwSJwoIc2Vzc2lvbnMYAyADKAsyFS53ZXJib3QudjEuUnVuU2Vzc2lvbhIpCglhcHByb3ZhbHMYBCADKAsyFi53ZXJib3QudjEuUnVuQXBwcm92YWwSJQoHZGVuaWFscxgFIAMoCzIULndlcmJvdC52MS5SdW5EZW5pYWwiJQoNRW5kUnVuUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiEAoORW5kUnVuUmVzcG9uc2UiKAoQUmVzdW1lUnVuUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiEwoRUmVzdW1lUnVuUmVzcG9uc2UijgEKFVJlY29yZFRvb2xDYWxsUmVxdWVzdBIrCgR0b29sGAEgASgJQh26SBpyGDIWXlthLXpdW2EtejAtOV9dezAsNjN9JBIqCglhcmd1bWVudHMYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhwKC3RyYWNlcGFyZW50GAMgASgJQge6SARyAig3IiQKFlJlY29yZFRvb2xDYWxsUmVzcG9uc2USCgoCaWQYASABKAkiaQoVRmluaXNoVG9vbENhbGxSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARI6CgZzdGF0dXMYAiABKAlCKrpIJ3IlUgJva1IFZXJyb3JSEHBlbmRpbmdfYXBwcm92YWxSBmRlbmllZCIYChZGaW5pc2hUb29sQ2FsbFJlc3BvbnNlMvwFCgxBZ2VudFNlcnZpY2USSQoKTGlzdEFnZW50cxIcLndlcmJvdC52MS5MaXN0QWdlbnRzUmVxdWVzdBodLndlcmJvdC52MS5MaXN0QWdlbnRzUmVzcG9uc2USTAoLQ3JlYXRlQWdlbnQSHS53ZXJib3QudjEuQ3JlYXRlQWdlbnRSZXF1ZXN0Gh4ud2VyYm90LnYxLkNyZWF0ZUFnZW50UmVzcG9uc2USTAoLVXBkYXRlQWdlbnQSHS53ZXJib3QudjEuVXBkYXRlQWdlbnRSZXF1ZXN0Gh4ud2VyYm90LnYxLlVwZGF0ZUFnZW50UmVzcG9uc2USTAoLRGVsZXRlQWdlbnQSHS53ZXJib3QudjEuRGVsZXRlQWdlbnRSZXF1ZXN0Gh4ud2VyYm90LnYxLkRlbGV0ZUFnZW50UmVzcG9uc2USQwoITGlzdFJ1bnMSGi53ZXJib3QudjEuTGlzdFJ1bnNSZXF1ZXN0Ghsud2VyYm90LnYxLkxpc3RSdW5zUmVzcG9uc2USPQoGR2V0UnVuEhgud2VyYm90LnYxLkdldFJ1blJlcXVlc3QaGS53ZXJib3QudjEuR2V0UnVuUmVzcG9uc2USPQoGRW5kUnVuEhgud2VyYm90LnYxLkVuZFJ1blJlcXVlc3QaGS53ZXJib3QudjEuRW5kUnVuUmVzcG9uc2USRgoJUmVzdW1lUnVuEhsud2VyYm90LnYxLlJlc3VtZVJ1blJlcXVlc3QaHC53ZXJib3QudjEuUmVzdW1lUnVuUmVzcG9uc2USVQoOUmVjb3JkVG9vbENhbGwSIC53ZXJib3QudjEuUmVjb3JkVG9vbENhbGxSZXF1ZXN0GiEud2VyYm90LnYxLlJlY29yZFRvb2xDYWxsUmVzcG9uc2USVQoORmluaXNoVG9vbENhbGwSIC53ZXJib3QudjEuRmluaXNoVG9vbENhbGxSZXF1ZXN0GiEud2VyYm90LnYxLkZpbmlzaFRvb2xDYWxsUmVzcG9uc2VCkQEKDWNvbS53ZXJib3QudjFCCkFnZW50UHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChV3ZXJib3QvdjEvYWdlbnQucHJvdG8SCXdlcmJvdC52MSLiBQoLQWdlbnRMaW1pdHMSHwoLbWF4X2FjdGlvbnMYASABKAVCCrpIBxoFGJBOKAASywEKDG1heF9kdXJhdGlvbhgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkKZAbpIlQG6AZEBChlhZ2VudF9saW1pdHMubWF4X2R1cmF0aW9uEiJtYXhfZHVyYXRpb24gbXVzdCBiZSAwIG9yIDFtIHRvIDFoGlB0aGlzID09IGR1cmF0aW9uKCcwcycpIHx8ICh0aGlzID49IGR1cmF0aW9uKCc2MHMnKSAmJiB0aGlzIDw9IGR1cmF0aW9uKCczNjAwcycpKRIhCg5tYXhfY29uY3VycmVudBgDIAEoBUIJukgGGgQYICgAEh0KCG1heF9yb3dzGAQgASgFQgu6SAgaBhigjQYoABKjAQoQbWF4X3Jlc3VsdF9ieXRlcxgFIAEoA0KIAbpIhAG6AYABCh1hZ2VudF9saW1pdHMubWF4X3Jlc3VsdF9ieXRlcxIubWF4X3Jlc3VsdF9ieXRlcyBtdXN0IGJlIDAgb3IgMTAyNCB0byA2NzEwODg2NBovdGhpcyA9PSAwIHx8ICh0aGlzID49IDEwMjQgJiYgdGhpcyA8PSA2NzEwODg2NCkS2QEKEXN0YXRlbWVudF90aW1lb3V0GAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQqIBukieAboBmgEKHmFnZW50X2xpbWl0cy5zdGF0ZW1lbnRfdGltZW91dBIoc3RhdGVtZW50X3RpbWVvdXQgbXVzdCBiZSAwIG9yIDFzIHRvIDEwbRpOdGhpcyA9PSBkdXJhdGlvbignMHMnKSB8fCAodGhpcyA+PSBkdXJhdGlvbignMXMnKSAmJiB0aGlzIDw9IGR1cmF0aW9uKCc2MDBzJykpEiAKC21heF9xdWVyaWVzGAcgASgFQgu6SAgaBhigjQYoACLcAQoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIXCg9zcG9uc29yX3VzZXJfaWQYAyABKAkSFQoNc3BvbnNvcl9sb2dpbhgEIAEoCRIMCgRraW5kGAUgASgJEg4KBnN0YXR1cxgGIAEoCRImCgZsaW1pdHMYByABKAsyFi53ZXJib3QudjEuQWdlbnRMaW1pdHMSEwoLYWN0aXZlX3J1bnMYCCABKAUSLgoKY3JlYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAi/QIKCEFnZW50UnVuEgoKAmlkGAEgASgJEhAKCGFnZW50X2lkGAIgASgJEhIKCmFnZW50X25hbWUYAyABKAkSFwoPc3BvbnNvcl91c2VyX2lkGAQgASgJEg4KBmNsaWVudBgFIAEoCRIOCgZyZWFzb24YBiABKAkSDgoGc3RhdHVzGAcgASgJEg8KB2FjdGlvbnMYCCABKAUSEwoLbWF4X2FjdGlvbnMYCSABKAUSFgoOZGVuaWFsc19pbl9yb3cYCiABKAUSFgoObWF4X2NvbmN1cnJlbnQYCyABKAUSLgoKc3RhcnRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmVuZF9yZWFzb24YDyABKAki0wEKCFRvb2xDYWxsEgoKAmlkGAEgASgJEgwKBHRvb2wYAiABKAkSKgoJYXJndW1lbnRzGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBITCgt0cmFjZXBhcmVudBgEIAEoCRIOCgZzdGF0dXMYBSABKAkSLgoKc3RhcnRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpYCCgpSdW5TZXNzaW9uEgoKAmlkGAEgASgJEhUKDXJlc291cmNlX25hbWUYAiABKAkSFAoMdG9vbF9jYWxsX2lkGAMgASgJEg8KB2NvbW1hbmQYBCABKAkSDwoHY2xhc3NlcxgFIAMoCRIWCglleGl0X2NvZGUYBiABKAVIAIgBARISCgplbmRfcmVhc29uGAcgASgJEhUKDW91dHB1dF9zaGEyNTYYCCABKAwSLgoKc3RhcnRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgwKCl9leGl0X2NvZGUi6gEKC1J1bkFwcHJvdmFsEgoKAmlkGAEgASgJEhUKDXJlc291cmNlX25hbWUYAiABKAkSDwoHY29tbWFuZBgDIAEoCRIPCgdjbGFzc2VzGAQgAygJEg4KBnN0YXR1cxgFIAEoCRIYChBkZWNpZGVkX2J5X2xvZ2luGAYgASgJEi4KCmNyZWF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmRlY2lkZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGtpbmQYCSABKAkieAoJUnVuRGVuaWFsEhAKCHJlc291cmNlGAEgASgJEg8KB2NvbW1hbmQYAiABKAkSDwoHY2xhc3NlcxgDIAMoCRIPCgdyZWFzb25zGAQgAygJEiYKAmF0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCITChFMaXN0QWdlbnRzUmVxdWVzdCI2ChJMaXN0QWdlbnRzUmVzcG9uc2USIAoGYWdlbnRzGAEgAygLMhAud2VyYm90LnYxLkFnZW50IpMBChJDcmVhdGVBZ2VudFJlcXVlc3QSLwoEbmFtZRgBIAEoCUIhukgechwyGl5bYS16MC05XVthLXowLTlfLV17MCw2Mn0kEiQKD3Nwb25zb3JfdXNlcl9pZBgCIAEoCUILukgI2AEBcgOwAQESJgoGbGltaXRzGAMgASgLMhYud2VyYm90LnYxLkFnZW50TGltaXRzIjYKE0NyZWF0ZUFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC53ZXJib3QudjEuQWdlbnQifAoSVXBkYXRlQWdlbnRSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARImCgZsaW1pdHMYAiABKAsyFi53ZXJib3QudjEuQWdlbnRMaW1pdHMSKAoGc3RhdHVzGAMgASgJQhi6SBXYAQFyEFIGYWN0aXZlUgZmcm96ZW4iNgoTVXBkYXRlQWdlbnRSZXNwb25zZRIfCgVhZ2VudBgBIAEoCzIQLndlcmJvdC52MS5BZ2VudCIqChJEZWxldGVBZ2VudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIhUKE0RlbGV0ZUFnZW50UmVzcG9uc2UinwEKD0xpc3RSdW5zUmVxdWVzdBIdCghhZ2VudF9pZBgBIAEoCUILukgI2AEBcgOwAQESMAoGc3RhdHVzGAIgASgJQiC6SB3YAQFyGFIHcnVubmluZ1IGcGF1c2VkUgVlbmRlZBIaCgRwYWdlGAMgASgFQgy6SAkaBxiAreIEKAASHwoJcGFnZV9zaXplGAQgASgFQgy6SAnYAQEaBBhkKAEiSAoQTGlzdFJ1bnNSZXNwb25zZRIhCgRydW5zGAEgAygLMhMud2VyYm90LnYxLkFnZW50UnVuEhEKCW5leHRfcGFnZRgCIAEoBSIlCg1HZXRSdW5SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASLWAQoOR2V0UnVuUmVzcG9uc2USIAoDcnVuGAEgASgLMhMud2VyYm90LnYxLkFnZW50UnVuEicKCnRvb2xfY2FsbHMYAiADKAsyEy53ZXJib3QudjEuVG9vbENhbGwSJwoIc2Vzc2lvbnMYAyADKAsyFS53ZXJib3QudjEuUnVuU2Vzc2lvbhIpCglhcHByb3ZhbHMYBCADKAsyFi53ZXJib3QudjEuUnVuQXBwcm92YWwSJQoHZGVuaWFscxgFIAMoCzIULndlcmJvdC52MS5SdW5EZW5pYWwiJQoNRW5kUnVuUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiEAoORW5kUnVuUmVzcG9uc2UiKAoQUmVzdW1lUnVuUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiEwoRUmVzdW1lUnVuUmVzcG9uc2UijwEKFVJlY29yZFRvb2xDYWxsUmVxdWVzdBIsCgR0b29sGAEgASgJQh66SBtyGTIXXltBLVphLXowLTlfLi1dezEsMTI4fSQSKgoJYXJndW1lbnRzGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIcCgt0cmFjZXBhcmVudBgDIAEoCUIHukgEcgIoNyIkChZSZWNvcmRUb29sQ2FsbFJlc3BvbnNlEgoKAmlkGAEgASgJImkKFUZpbmlzaFRvb2xDYWxsUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQESOgoGc3RhdHVzGAIgASgJQiq6SCdyJVICb2tSBWVycm9yUhBwZW5kaW5nX2FwcHJvdmFsUgZkZW5pZWQiGAoWRmluaXNoVG9vbENhbGxSZXNwb25zZSJmCghQbGFuU3RlcBIcCghyZXNvdXJjZRgBIAEoCUIKukgHcgUQARj/ARIZCgR0ZXh0GAIgASgJQgu6SAhyBiABKICABBIPCgdjbGFzc2VzGAMgAygJEhAKCGRlY2lzaW9uGAQgASgJIu0BChJQcm9wb3NlUGxhblJlcXVlc3QSGAoGcmVhc29uGAEgASgJQgi6SAVyAxiACBIuCgVzdGVwcxgCIAMoCzITLndlcmJvdC52MS5QbGFuU3RlcEIKukgHkgEECAEQMhKMAQoDdHRsGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQmS6SGG6AV4KEHByb3Bvc2VfcGxhbi50dGwSFHR0bCBtdXN0IGJlIDFtIHRvIDFoGjR0aGlzID49IGR1cmF0aW9uKCc2MHMnKSAmJiB0aGlzIDw9IGR1cmF0aW9uKCczNjAwcycpIlsKE1Byb3Bvc2VQbGFuUmVzcG9uc2USEwoLYXBwcm92YWxfaWQYASABKAkSIgoFc3RlcHMYAiADKAsyEy53ZXJib3QudjEuUGxhblN0ZXASCwoDdXJsGAMgASgJIhcKFUxpc3RQcm94eVRvb2xzUmVxdWVzdCI9ChZMaXN0UHJveHlUb29sc1Jlc3BvbnNlEiMKBXRvb2xzGAEgAygLMhQud2VyYm90LnYxLlByb3h5VG9vbCKHAQoJUHJveHlUb29sEhAKCHJlc291cmNlGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSGQoRaW5wdXRfc2NoZW1hX2pzb24YBCABKAkSDwoHY2xhc3NlcxgFIAMoCRIZChFyZXF1aXJlc19hcHByb3ZhbBgGIAEoCDKhBwoMQWdlbnRTZXJ2aWNlEkkKCkxpc3RBZ2VudHMSHC53ZXJib3QudjEuTGlzdEFnZW50c1JlcXVlc3QaHS53ZXJib3QudjEuTGlzdEFnZW50c1Jlc3BvbnNlEkwKC0NyZWF0ZUFnZW50Eh0ud2VyYm90LnYxLkNyZWF0ZUFnZW50UmVxdWVzdBoeLndlcmJvdC52MS5DcmVhdGVBZ2VudFJlc3BvbnNlEkwKC1VwZGF0ZUFnZW50Eh0ud2VyYm90LnYxLlVwZGF0ZUFnZW50UmVxdWVzdBoeLndlcmJvdC52MS5VcGRhdGVBZ2VudFJlc3BvbnNlEkwKC0RlbGV0ZUFnZW50Eh0ud2VyYm90LnYxLkRlbGV0ZUFnZW50UmVxdWVzdBoeLndlcmJvdC52MS5EZWxldGVBZ2VudFJlc3BvbnNlEkMKCExpc3RSdW5zEhoud2VyYm90LnYxLkxpc3RSdW5zUmVxdWVzdBobLndlcmJvdC52MS5MaXN0UnVuc1Jlc3BvbnNlEj0KBkdldFJ1bhIYLndlcmJvdC52MS5HZXRSdW5SZXF1ZXN0Ghkud2VyYm90LnYxLkdldFJ1blJlc3BvbnNlEj0KBkVuZFJ1bhIYLndlcmJvdC52MS5FbmRSdW5SZXF1ZXN0Ghkud2VyYm90LnYxLkVuZFJ1blJlc3BvbnNlEkYKCVJlc3VtZVJ1bhIbLndlcmJvdC52MS5SZXN1bWVSdW5SZXF1ZXN0Ghwud2VyYm90LnYxLlJlc3VtZVJ1blJlc3BvbnNlElUKDlJlY29yZFRvb2xDYWxsEiAud2VyYm90LnYxLlJlY29yZFRvb2xDYWxsUmVxdWVzdBohLndlcmJvdC52MS5SZWNvcmRUb29sQ2FsbFJlc3BvbnNlElUKDkZpbmlzaFRvb2xDYWxsEiAud2VyYm90LnYxLkZpbmlzaFRvb2xDYWxsUmVxdWVzdBohLndlcmJvdC52MS5GaW5pc2hUb29sQ2FsbFJlc3BvbnNlEkwKC1Byb3Bvc2VQbGFuEh0ud2VyYm90LnYxLlByb3Bvc2VQbGFuUmVxdWVzdBoeLndlcmJvdC52MS5Qcm9wb3NlUGxhblJlc3BvbnNlElUKDkxpc3RQcm94eVRvb2xzEiAud2VyYm90LnYxLkxpc3RQcm94eVRvb2xzUmVxdWVzdBohLndlcmJvdC52MS5MaXN0UHJveHlUb29sc1Jlc3BvbnNlQpEBCg1jb20ud2VyYm90LnYxQgpBZ2VudFByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * AgentLimits bound each run of an agent; 0 or unset means the default.
@@ -41,6 +41,36 @@ export type AgentLimits = Message<"werbot.v1.AgentLimits"> & {
    * @generated from field: int32 max_concurrent = 3;
    */
   maxConcurrent: number;
+
+  /**
+   * Agents in databases, per session.
+   *
+   * 0: 1000
+   *
+   * @generated from field: int32 max_rows = 4;
+   */
+  maxRows: number;
+
+  /**
+   * 0: 1 MiB; otherwise 1 KiB to 64 MiB.
+   *
+   * @generated from field: int64 max_result_bytes = 5;
+   */
+  maxResultBytes: bigint;
+
+  /**
+   * 0 or unset: 30s; otherwise whole seconds from 1s to 10m.
+   *
+   * @generated from field: google.protobuf.Duration statement_timeout = 6;
+   */
+  statementTimeout?: Duration | undefined;
+
+  /**
+   * 0: 1000
+   *
+   * @generated from field: int32 max_queries = 7;
+   */
+  maxQueries: number;
 };
 
 /**
@@ -358,6 +388,13 @@ export type RunApproval = Message<"werbot.v1.RunApproval"> & {
    * @generated from field: google.protobuf.Timestamp decided_at = 8;
    */
   decidedAt?: Timestamp | undefined;
+
+  /**
+   * "command" | "plan"
+   *
+   * @generated from field: string kind = 9;
+   */
+  kind: string;
 };
 
 /**
@@ -814,6 +851,184 @@ export const FinishToolCallResponseSchema: GenMessage<FinishToolCallResponse> = 
   messageDesc(file_werbot_v1_agent, 26);
 
 /**
+ * PlanStep is one step of a plan: a command or a database query on a resource.
+ * classes and decision are set in responses only.
+ *
+ * @generated from message werbot.v1.PlanStep
+ */
+export type PlanStep = Message<"werbot.v1.PlanStep"> & {
+  /**
+   * @generated from field: string resource = 1;
+   */
+  resource: string;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: repeated string classes = 3;
+   */
+  classes: string[];
+
+  /**
+   * "allow" | "approval" | "deny"
+   *
+   * @generated from field: string decision = 4;
+   */
+  decision: string;
+};
+
+/**
+ * Describes the message werbot.v1.PlanStep.
+ * Use `create(PlanStepSchema)` to create a new message.
+ */
+export const PlanStepSchema: GenMessage<PlanStep> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_agent, 27);
+
+/**
+ * ProposePlanRequest asks one approval for 1 to 50 steps (text sum up to
+ * 262144 bytes, checked in code); ttl unset: 1h, otherwise 1m to 1h.
+ *
+ * @generated from message werbot.v1.ProposePlanRequest
+ */
+export type ProposePlanRequest = Message<"werbot.v1.ProposePlanRequest"> & {
+  /**
+   * @generated from field: string reason = 1;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: repeated werbot.v1.PlanStep steps = 2;
+   */
+  steps: PlanStep[];
+
+  /**
+   * @generated from field: google.protobuf.Duration ttl = 3;
+   */
+  ttl?: Duration | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.ProposePlanRequest.
+ * Use `create(ProposePlanRequestSchema)` to create a new message.
+ */
+export const ProposePlanRequestSchema: GenMessage<ProposePlanRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_agent, 28);
+
+/**
+ * ProposePlanResponse: approval_id and url are empty when no step needs approval.
+ *
+ * @generated from message werbot.v1.ProposePlanResponse
+ */
+export type ProposePlanResponse = Message<"werbot.v1.ProposePlanResponse"> & {
+  /**
+   * @generated from field: string approval_id = 1;
+   */
+  approvalId: string;
+
+  /**
+   * @generated from field: repeated werbot.v1.PlanStep steps = 2;
+   */
+  steps: PlanStep[];
+
+  /**
+   * @generated from field: string url = 3;
+   */
+  url: string;
+};
+
+/**
+ * Describes the message werbot.v1.ProposePlanResponse.
+ * Use `create(ProposePlanResponseSchema)` to create a new message.
+ */
+export const ProposePlanResponseSchema: GenMessage<ProposePlanResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_agent, 29);
+
+/**
+ * @generated from message werbot.v1.ListProxyToolsRequest
+ */
+export type ListProxyToolsRequest = Message<"werbot.v1.ListProxyToolsRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.ListProxyToolsRequest.
+ * Use `create(ListProxyToolsRequestSchema)` to create a new message.
+ */
+export const ListProxyToolsRequestSchema: GenMessage<ListProxyToolsRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_agent, 30);
+
+/**
+ * ListProxyToolsResponse lists the approved tools by resource, then name.
+ *
+ * @generated from message werbot.v1.ListProxyToolsResponse
+ */
+export type ListProxyToolsResponse = Message<"werbot.v1.ListProxyToolsResponse"> & {
+  /**
+   * @generated from field: repeated werbot.v1.ProxyTool tools = 1;
+   */
+  tools: ProxyTool[];
+};
+
+/**
+ * Describes the message werbot.v1.ListProxyToolsResponse.
+ * Use `create(ListProxyToolsResponseSchema)` to create a new message.
+ */
+export const ListProxyToolsResponseSchema: GenMessage<ListProxyToolsResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_agent, 31);
+
+/**
+ * ProxyTool is an approved tool pin of an mcp resource.
+ *
+ * @generated from message werbot.v1.ProxyTool
+ */
+export type ProxyTool = Message<"werbot.v1.ProxyTool"> & {
+  /**
+   * resource name
+   *
+   * @generated from field: string resource = 1;
+   */
+  resource: string;
+
+  /**
+   * tool name at the upstream server
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * @generated from field: string input_schema_json = 4;
+   */
+  inputSchemaJson: string;
+
+  /**
+   * @generated from field: repeated string classes = 5;
+   */
+  classes: string[];
+
+  /**
+   * the call needs an approval: not allowed, with the approval obligation
+   *
+   * @generated from field: bool requires_approval = 6;
+   */
+  requiresApproval: boolean;
+};
+
+/**
+ * Describes the message werbot.v1.ProxyTool.
+ * Use `create(ProxyToolSchema)` to create a new message.
+ */
+export const ProxyToolSchema: GenMessage<ProxyTool> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_agent, 32);
+
+/**
  * AI agents act for their sponsor inside bounded runs. A member manages own
  * agents and runs; owner and admin any; another sponsor's agent or run is
  * NotFound for a member. A run starts by token exchange, not by an RPC.
@@ -910,6 +1125,27 @@ export const AgentService: GenService<{
     methodKind: "unary";
     input: typeof FinishToolCallRequestSchema;
     output: typeof FinishToolCallResponseSchema;
+  },
+  /**
+   * Agent run tokens only: one approval for a list of steps.
+   *
+   * @generated from rpc werbot.v1.AgentService.ProposePlan
+   */
+  proposePlan: {
+    methodKind: "unary";
+    input: typeof ProposePlanRequestSchema;
+    output: typeof ProposePlanResponseSchema;
+  },
+  /**
+   * Agent run tokens only: the tools of mcp resources the agent may call or
+   * ask approval for, as the proxy tools of the Werbot MCP server.
+   *
+   * @generated from rpc werbot.v1.AgentService.ListProxyTools
+   */
+  listProxyTools: {
+    methodKind: "unary";
+    input: typeof ListProxyToolsRequestSchema;
+    output: typeof ListProxyToolsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_agent, 0);

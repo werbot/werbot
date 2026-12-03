@@ -1,0 +1,38 @@
+syntax = "proto3";
+package gateway.v1;
+
+import "buf/validate/validate.proto";
+
+// ReportMCPToolsRequest reports the tools an mcp resource of the caller's pool
+// lists: a new tool is pinned approved, a changed one is blocked.
+message ReportMCPToolsRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  repeated MCPTool tools = 2 [(buf.validate.field).repeated.max_items = 1000];
+}
+
+// MCPTool is one tool as the upstream server lists it.
+message MCPTool {
+  string name = 1 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_.-]{1,128}$"];
+  // SHA-256 of the description, the canonical input schema and, with
+  // trust_annotations, the canonical annotations
+  bytes hash = 2 [(buf.validate.field).bytes.len = 32];
+  string description = 3 [(buf.validate.field).string.max_bytes = 65536];
+  // a JSON object; the server checks it
+  string input_schema_json = 4 [(buf.validate.field).string = {min_bytes: 2, max_bytes: 65536}];
+  bool read_only_hint = 5;
+}
+
+// ReportMCPToolsResponse holds the pins of the reported tools.
+message ReportMCPToolsResponse {
+  repeated MCPToolPin pins = 1;
+}
+
+// MCPToolPin is the pinned version of a tool: a call is served only when the
+// tool's hash equals hash and status is "approved".
+message MCPToolPin {
+  string resource_id = 1;
+  string tool = 2;
+  bytes hash = 3;
+  // "approved" | "blocked"
+  string status = 4;
+}

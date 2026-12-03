@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver for pgtestdb
@@ -19,18 +20,21 @@ import (
 	"github.com/werbot/werbot/migrations"
 )
 
+// cluster is the superuser login to the test cluster that New and Role use.
+var cluster = pgtestdb.Config{
+	DriverName: "pgx",
+	Host:       "localhost",
+	Port:       "27432", // werbot-test (make dev-db); unusual port so other projects cannot hold it
+	User:       "postgres",
+	Password:   "password",
+	Options:    "sslmode=disable",
+}
+
 // New creates a database from a pgtestdb template with migrations.FS applied
 // and returns a db.Open pool (statement_timeout 30s, as in production) and its URL.
 func New(t testing.TB) (pool *pgxpool.Pool, url string) {
 	t.Helper()
-	conf := pgtestdb.Custom(t, pgtestdb.Config{
-		DriverName: "pgx",
-		Host:       "localhost",
-		Port:       "27432", // werbot-test (make dev-db); unusual port so other projects cannot hold it
-		User:       "postgres",
-		Password:   "password",
-		Options:    "sslmode=disable",
-	}, migrator{})
+	conf := pgtestdb.Custom(t, cluster, migrator{})
 	url = conf.URL()
 	pool, err := db.Open(context.Background(), url)
 	if err != nil {
@@ -42,8 +46,9 @@ func New(t testing.TB) (pool *pgxpool.Pool, url string) {
 
 type migrator struct{}
 
-// Hash covers names and contents of every migration and the River schema
-// version, so any change rebuilds the template.
+// Hash covers names and contents of every migration, the River schema
+// version and the UTC month, so any change rebuilds the template and a new
+// month brings the partitions of now … +3 months.
 func (migrator) Hash() (string, error) {
 	entries, err := fs.ReadDir(migrations.FS, ".")
 	if err != nil {
@@ -58,7 +63,7 @@ func (migrator) Hash() (string, error) {
 		_, _ = fmt.Fprintf(h, "%s\x00%d\x00", e.Name(), len(data))
 		_, _ = h.Write(data)
 	}
-	_, _ = fmt.Fprintf(h, "river:%d", jobs.SchemaVersion())
+	_, _ = fmt.Fprintf(h, "river:%d\x00%s", jobs.SchemaVersion(), time.Now().UTC().Format("2006-01"))
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 

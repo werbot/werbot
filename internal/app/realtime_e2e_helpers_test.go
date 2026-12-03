@@ -138,14 +138,6 @@ func (s *stack) liveSession(t *testing.T, front string, resource uuid.UUID) uuid
 	return id
 }
 
-// count runs a count(*) query.
-func (s *stack) count(t *testing.T, query string, args ...any) int {
-	t.Helper()
-	var n int
-	require.NoError(t, s.pool.QueryRow(context.Background(), query, args...).Scan(&n))
-	return n
-}
-
 // sshConfigOf is the config of an ssh resource at the stack's target.
 func (s *stack) sshConfigOf(t *testing.T) *sshv1.Config {
 	t.Helper()

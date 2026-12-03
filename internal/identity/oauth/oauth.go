@@ -20,6 +20,8 @@ const (
 	// AudienceAgentExchange is the aud of an agent profile's access token:
 	// VerifyAccessToken refuses it, only the token exchange takes it.
 	AudienceAgentExchange = "werbot-agent-exchange"
+	// ScopeMCP is the scope of an MCP client: its tokens are for MCPResource.
+	ScopeMCP = "mcp"
 )
 
 // Config configures the authorization server.
@@ -29,6 +31,12 @@ type Config struct {
 	// IdPCheck asks the IdPs of userID in orgID before a refresh token
 	// rotates; an error refuses the renewal with invalid_grant. nil: no check.
 	IdPCheck func(ctx context.Context, orgID, userID uuid.UUID) error //nolint:revive // name fixed by contract §3.1
+	// MCPResource is the resource (RFC 8707) of the MCP endpoint,
+	// <WERBOT_PUBLIC_URL>/mcp. With Clients it enables URL clients (CIMD)
+	// and scope mcp; either empty: werbot-cli only.
+	MCPResource string
+	// Clients resolves client_id URLs (NewCIMDResolver).
+	Clients ClientResolver
 }
 
 // Users reports a user's role in an organization (*identity.Service).

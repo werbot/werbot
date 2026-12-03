@@ -139,3 +139,47 @@ func TestRateGC(t *testing.T) {
 	assert.Equal(t, jobs.QueueMaintenance, rate.GCArgs{}.InsertOpts().Queue)
 	assert.Len(t, rate.RegisterJobs(river.NewWorkers(), pool), 1)
 }
+
+// TestRateAllowAsync: AllowAsync counts in the same windows as Allow, holds
+// the limit exactly under concurrency, and leaves its connection with
+// synchronous commits (SET LOCAL ends with the transaction).
+func TestRateAllowAsync(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	ctx := context.Background()
+	ok, err := rate.Allow(ctx, pool, "mcp:k", 12, time.Minute)
+	require.NoError(t, err)
+	require.True(t, ok)
+	ok, err = rate.AllowAsync(ctx, pool, "mcp:k", 12, time.Minute)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	var allowed atomic.Int32
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Go(func() {
+			ok, err := rate.AllowAsync(ctx, pool, "mcp:k", 12, time.Minute)
+			assert.NoError(t, err)
+			if ok {
+				allowed.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, int32(10), allowed.Load(), "the two earlier calls count")
+	var n int
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count FROM rate_limit WHERE key = 'mcp:k'").Scan(&n))
+	assert.Equal(t, 52, n)
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	ok, err = rate.AllowAsync(canceled, pool, "mcp:k", 100, time.Minute)
+	require.Error(t, err)
+	assert.False(t, ok, "an error refuses")
+
+	conns := pool.Stat().TotalConns()
+	for range conns {
+		var mode string
+		require.NoError(t, pool.QueryRow(ctx, "SHOW synchronous_commit").Scan(&mode))
+		assert.Equal(t, "on", mode)
+	}
+}
