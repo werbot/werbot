@@ -18,9 +18,13 @@ import (
 func Run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	env := Env{Getenv: getenv, Stdin: os.Stdin, Stdout: stdout, Stderr: os.Stderr, OpenBrowser: OpenURL}
 	if self, err := os.Executable(); err == nil && IsAskpass(args, getenv, self) {
-		return RunAskpass(env, args[0]) // ssh runs werbot "<prompt>" for the MFA prompt of werbot ssh
+		return runAskpass(env, args[0]) // ssh runs werbot "<prompt>" for the MFA prompt of werbot ssh
 	}
-	root := NewRootCommand(env)
+	return Execute(ctx, NewRootCommand(env), args)
+}
+
+// Execute runs root with args (nil: none). A -help flag is not an error.
+func Execute(ctx context.Context, root *cobra.Command, args []string) error {
 	if args == nil {
 		args = []string{}
 	}
@@ -36,13 +40,18 @@ func NewRootCommand(env Env) *cobra.Command {
 	root := &cobra.Command{Use: "werbot", SilenceUsage: true, SilenceErrors: true}
 	root.SetOut(env.Stdout)
 	root.SetErr(env.Stderr)
-	root.AddCommand(Commands(env)...)
-	root.AddCommand(&cobra.Command{
+	root.AddCommand(commands(env)...)
+	root.AddCommand(VersionCommand(env))
+	return root
+}
+
+// VersionCommand prints the version; both binaries use it.
+func VersionCommand(env Env) *cobra.Command {
+	return &cobra.Command{
 		Use: "version", Short: "Print the version", Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			_, err := fmt.Fprintln(env.Stdout, version.String())
 			return err
 		},
-	})
-	return root
+	}
 }

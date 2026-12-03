@@ -16,8 +16,8 @@ func TestClientDepsExcludeServer(t *testing.T) {
 	if err != nil {
 		t.Skip("go is not in PATH")
 	}
-	out, err := exec.Command(gobin, "list", "-deps", "github.com/werbot/werbot/cmd/werbot").Output()
-	require.NoError(t, err)
+	out, err := exec.Command(gobin, "list", "-deps", "github.com/werbot/werbot/cmd/werbot").CombinedOutput() //nolint:gosec // fixed binary and arguments
+	require.NoError(t, err, string(out))
 	deps := strings.Fields(string(out))
 	for _, pkg := range []string{
 		"internal/app", "internal/gateway", "internal/platform/db", "internal/webui", "web",

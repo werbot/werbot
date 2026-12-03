@@ -52,7 +52,7 @@ func TestRunVersion(t *testing.T) {
 
 // A single argument with the ssh askpass variables set is a prompt, not a command.
 func TestRunAskpass(t *testing.T) {
-	if tty, err := os.Open("/dev/tty"); err == nil {
+	if tty, err := openTTY(); err == nil {
 		_ = tty.Close()
 		t.Skip("a controlling terminal would wait for input")
 	}
@@ -75,4 +75,7 @@ func TestRunConnectUsage(t *testing.T) {
 	err = Run(ctx, []string{"connect"}, getenv(map[string]string{"WERBOT_CONNECT_GATEWAY": "gw", "WERBOT_CONNECT_LOGIN": "alice"}), io.Discard)
 	assert.ErrorContains(t, err, "usage: werbot connect [flags] [<local_port>:]<resource>[:<target_port>] ...")
 	assert.NoError(t, Run(ctx, []string{"connect", "-h"}, noEnv, io.Discard), "help is not an error")
+	err = Run(ctx, []string{"connect", "-gateway", "h", "-login", "a", "pg"}, noEnv, io.Discard)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "flag provided")
 }

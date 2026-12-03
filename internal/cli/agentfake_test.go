@@ -143,7 +143,7 @@ func (h *harness) runCtx(ctx context.Context, args ...string) error {
 	root := &cobra.Command{Use: "werbot", SilenceUsage: true, SilenceErrors: true}
 	root.SetOut(h.out)
 	root.SetErr(h.errOut)
-	root.AddCommand(Commands(h.env)...)
+	root.AddCommand(commands(h.env)...)
 	root.SetArgs(args)
 	return root.ExecuteContext(ctx)
 }

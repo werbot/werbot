@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,13 +34,15 @@ type serverJSON struct {
 		Transport    struct {
 			Type string `json:"type"`
 		} `json:"transport"`
-		PackageArguments []serverJSONInput `json:"packageArguments"`
-		RuntimeArguments []struct {
-			serverJSONInput
-			Variables map[string]json.RawMessage `json:"variables"`
-		} `json:"runtimeArguments"`
-		EnvironmentVariables []serverJSONInput `json:"environmentVariables"`
+		PackageArguments     []serverJSONInput      `json:"packageArguments"`
+		RuntimeArguments     []serverJSONRuntimeArg `json:"runtimeArguments"`
+		EnvironmentVariables []serverJSONInput      `json:"environmentVariables"`
 	} `json:"packages"`
+}
+
+type serverJSONRuntimeArg struct {
+	serverJSONInput
+	Variables map[string]json.RawMessage `json:"variables"`
 }
 
 // TestServerJSONMatchesRegistryRules checks server.json against the MCP Registry
@@ -76,14 +79,10 @@ func TestServerJSONMatchesRegistryRules(t *testing.T) {
 	require.NotEmpty(t, p.RuntimeArguments)
 	assert.NotEmpty(t, p.RuntimeHint)
 	// the image runs werbot-server by default; the registry entry switches it to the client
-	var entrypoint string
-	for _, a := range p.RuntimeArguments {
-		if a.Name == "--entrypoint" {
-			assert.Equal(t, "named", a.Type)
-			entrypoint = a.Value
-		}
-	}
-	assert.Equal(t, "/werbot", entrypoint)
+	i := slices.IndexFunc(p.RuntimeArguments, func(a serverJSONRuntimeArg) bool { return a.Name == "--entrypoint" })
+	require.NotEqual(t, -1, i, "--entrypoint runtime argument")
+	assert.Equal(t, "named", p.RuntimeArguments[i].Type)
+	assert.Equal(t, "/werbot", p.RuntimeArguments[i].Value)
 	placeholder := regexp.MustCompile(`\{([a-z_]+)\}`)
 	for _, a := range p.RuntimeArguments {
 		for _, m := range placeholder.FindAllStringSubmatch(a.Value, -1) {

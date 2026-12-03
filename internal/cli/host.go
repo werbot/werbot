@@ -13,7 +13,7 @@ import (
 )
 
 // hostCommand is werbot host: it runs on an SSH host as root and needs no
-// login, so Commands adds it after requireLogin.
+// login, so commands adds it after requireLogin.
 func hostCommand(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: "host", Short: "Enroll this SSH host and renew its host certificate", Args: cobra.NoArgs}
 	cmd.AddCommand(hostEnrollCommand(env),

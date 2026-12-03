@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -18,7 +17,6 @@ import (
 	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/internal/platform/logging"
 	"github.com/werbot/werbot/internal/platform/secretbox"
-	"github.com/werbot/werbot/internal/platform/version"
 	"github.com/werbot/werbot/internal/webui"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/web"
@@ -28,15 +26,7 @@ import (
 // A -help flag is not an error.
 func Run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	env := cli.Env{Getenv: getenv, Stdin: os.Stdin, Stdout: stdout, Stderr: os.Stderr, OpenBrowser: cli.OpenURL}
-	root := NewRootCommand(env)
-	if args == nil {
-		args = []string{}
-	}
-	root.SetArgs(args)
-	if err := root.ExecuteContext(ctx); !errors.Is(err, flag.ErrHelp) {
-		return err
-	}
-	return nil
+	return cli.Execute(ctx, NewRootCommand(env), args)
 }
 
 // NewRootCommand builds the werbot-server command with the server roles.
@@ -86,13 +76,7 @@ func NewRootCommand(env cli.Env) *cobra.Command {
 				return err
 			},
 		},
-		&cobra.Command{
-			Use: "version", Short: "Print the version", Args: cobra.NoArgs,
-			RunE: func(*cobra.Command, []string) error {
-				_, err := fmt.Fprintln(env.Stdout, version.String())
-				return err
-			},
-		},
+		cli.VersionCommand(env),
 		&cobra.Command{
 			Use: "healthcheck", Short: "Probe /healthz of the local server", Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
