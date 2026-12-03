@@ -34,7 +34,14 @@ const (
 // ssh_ca credential (the session ends as error) and a postgres resource
 // (the channel is refused, no session). No refusal text carries a
 // credential, and the gateways keep serving.
+//
+// These kinds arrived in 1.0.0, so the test runs only against a 0.x
+// baseline. When a release adds new kinds, list them here and move the
+// baseline check to that release.
 func TestCompatNewKindsFailClosed(t *testing.T) {
+	if !strings.HasPrefix(release, "0.") {
+		t.Skipf("COMPAT_FROM v%s already serves sftp, host_cert_required, ssh_ca and postgres", release)
+	}
 	begin(t)
 	cfg := &sshv1.Config{Host: "target", Port: 2222, Login: "werbot"}
 	res := addResource(t, kinds, "ssh", cfg, "password", []byte(targetPassword))
