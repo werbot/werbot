@@ -128,6 +128,7 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$IMAGE"
           docker run --rm "$IMAGE" version | grep -F "werbot ${TAG#v} (commit "
+          docker run --rm --entrypoint /werbot "$IMAGE" version | grep -F "werbot ${TAG#v} (commit "
           # registry work ends here: compose finds the pulled image locally, and bun/Playwright never see the token
           docker logout ghcr.io
       - name: Compose quick start

@@ -75,6 +75,15 @@ func TestServerJSONMatchesRegistryRules(t *testing.T) {
 	// runtimeHint is required with runtimeArguments; every {placeholder} is declared
 	require.NotEmpty(t, p.RuntimeArguments)
 	assert.NotEmpty(t, p.RuntimeHint)
+	// the image runs werbot-server by default; the registry entry switches it to the client
+	var entrypoint string
+	for _, a := range p.RuntimeArguments {
+		if a.Name == "--entrypoint" {
+			assert.Equal(t, "named", a.Type)
+			entrypoint = a.Value
+		}
+	}
+	assert.Equal(t, "/werbot", entrypoint)
 	placeholder := regexp.MustCompile(`\{([a-z_]+)\}`)
 	for _, a := range p.RuntimeArguments {
 		for _, m := range placeholder.FindAllStringSubmatch(a.Value, -1) {

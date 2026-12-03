@@ -57,7 +57,7 @@ signs:
 dockers_v2:
   - images: [ghcr.io/werbot/werbot]
     tags: ["v{{ .Version }}", "{{ if not .Prerelease }}latest{{ end }}"] # latest: releases without a suffix only (owner decision); an empty tag is skipped
-    ids: [werbot-server]
+    ids: [werbot, werbot-server]
     dockerfile: deploy/Dockerfile.release
     platforms: [linux/amd64, linux/arm64]
     labels:

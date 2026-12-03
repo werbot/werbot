@@ -1,6 +1,6 @@
 # Install
 
-Werbot ships as a Docker image (`ghcr.io/werbot/werbot`) and as release archives. There are two programs: `werbot-server` (the server, in the Docker image and the `werbot-server` archives for Linux and macOS) and `werbot` (the client for people, CI and SSH hosts, in the `werbot` archives for Linux, macOS and Windows). The quickest way is Docker Compose on one host. Gateways on other hosts: [gateway.md](gateway.md). The web UI on its own host: [web.md](web.md).
+Werbot ships as a Docker image (`ghcr.io/werbot/werbot`) and as release archives. There are two programs: `werbot-server` (the server, the default of the Docker image and the `werbot-server` archives for Linux and macOS; the image also carries `werbot` for the MCP Registry entry) and `werbot` (the client for people, CI and SSH hosts, in the `werbot` archives for Linux, macOS and Windows). The quickest way is Docker Compose on one host. Gateways on other hosts: [gateway.md](gateway.md). The web UI on its own host: [web.md](web.md).
 
 ## Docker Compose
 
