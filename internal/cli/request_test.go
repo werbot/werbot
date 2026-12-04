@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -243,4 +244,46 @@ func TestSSHConfigSkipsRequestable(t *testing.T) {
 
 	assert.EqualError(t, h.run("ssh", "prod"), "resource prod is not accessible; run werbot request prod")
 	assert.EqualError(t, h.run("connect", "prod"), "resource prod not found or not accessible")
+}
+
+// refuseEmptyReason makes the fake refuse an empty reason like the server and counts the calls.
+func refuseEmptyReason(f *fakeRequests, reasons *[]string) {
+	f.create = func(r *werbotv1.CreateRequestRequest) (*werbotv1.AccessRequest, error) {
+		*reasons = append(*reasons, r.GetReason())
+		if r.GetReason() == "" {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("reason is required"))
+		}
+		return &werbotv1.AccessRequest{Id: "r1", Status: "approved", ExpiresAt: timestamppb.New(time.Now().Add(time.Hour))}, nil
+	}
+}
+
+func TestRequestPromptsReason(t *testing.T) {
+	h, f := requestHarness(t)
+	var reasons []string
+	refuseEmptyReason(f, &reasons)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("deploy\n")
+	require.NoError(t, h.run("request", "db"))
+	assert.Equal(t, []string{"", "deploy"}, reasons)
+	assert.Contains(t, h.errOut.String(), "Reason: ")
+	assert.Contains(t, h.out.String(), "Access to db granted until ")
+}
+
+func TestRequestNoPromptWhenNotInteractive(t *testing.T) {
+	h, f := requestHarness(t)
+	var reasons []string
+	refuseEmptyReason(f, &reasons)
+	h.env.Stdin = strings.NewReader("deploy\n")
+	assert.EqualError(t, h.run("request", "db"), "reason is required")
+	assert.Len(t, reasons, 1)
+}
+
+func TestRequestEmptyReasonAnswer(t *testing.T) {
+	h, f := requestHarness(t)
+	var reasons []string
+	refuseEmptyReason(f, &reasons)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("\n")
+	assert.EqualError(t, h.run("request", "db"), "reason is required")
+	assert.Len(t, reasons, 1)
 }

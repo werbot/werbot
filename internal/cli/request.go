@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -34,6 +35,12 @@ func serverText(err error) error {
 		return errors.New(ce.Message())
 	}
 	return err
+}
+
+// reasonRequired reports whether err is the server's "reason is required" refusal.
+func reasonRequired(err error) bool {
+	ce := new(connect.Error)
+	return errors.As(err, &ce) && ce.Code() == connect.CodeInvalidArgument && strings.Contains(ce.Message(), "reason is required")
 }
 
 func newRequestCommand(env Env) *cobra.Command {
@@ -66,10 +73,18 @@ func newRequestCommand(env Env) *cobra.Command {
 			}
 			c := requestClient(p)
 			var res *connect.Response[werbotv1.CreateRequestResponse]
-			err = withStepUp(cmd.Context(), env, p, func() (e error) {
-				res, e = c.CreateRequest(cmd.Context(), connect.NewRequest(in))
-				return e
-			})
+			create := func() error {
+				return withStepUp(cmd.Context(), env, p, func() (e error) {
+					res, e = c.CreateRequest(cmd.Context(), connect.NewRequest(in))
+					return e
+				})
+			}
+			err = create()
+			if reason == "" && env.Interactive && reasonRequired(err) {
+				if in.Reason, _ = readLine(env, "Reason: "); in.Reason != "" {
+					err = create()
+				}
+			}
 			if err != nil {
 				return serverText(err)
 			}

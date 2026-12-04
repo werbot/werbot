@@ -62,7 +62,7 @@ Access to db granted until 2026-11-20T16:30:00Z
 ```
 
 - `--for` is the grant length (`30m`, `2h`); without it the organization default applies. A longer duration than the policy or the organization allows is refused.
-- `--reason` is required when the policy asks for one.
+- `--reason` is required when the policy asks for one. In a terminal, `werbot request` asks `Reason:` on stderr when the server refuses an empty reason; an empty answer ends with the server's error.
 - A resource without a matching approval policy fails with `resource <r> is not requestable`.
 - `--break-glass` (needs `--reason`) gives emergency access at once, for at most 1 hour, with an email to every owner and admin and a review afterwards.
 - The command checks the request every 5 seconds. Ctrl-C cancels the request and prints `Request <id> canceled`.
