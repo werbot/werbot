@@ -60,7 +60,7 @@ The `config` of each resource type is a message of its connector package ([conne
 
 - The 51 `WERBOT_*` variables of [configuration.md](configuration.md): names, meaning and defaults.
 - The commands and flags of both binaries: `werbot` ([cli.md](cli.md#commands), [connect.md](connect.md)) and `werbot-server` (`server`, `gateway`, `web`, `migrate`, `healthcheck`, `version`; [configuration.md](configuration.md)). `werbot-server` is supported on Linux and macOS only; `werbot` runs on Linux, macOS and Windows.
-- The `--json` output of `werbot ls`, `requests` and `status` ([cli.md](cli.md#json-output)): fields are only added within `1.x`.
+- The `--json` output of `werbot ls`, `requests` and `status` ([cli.md](cli.md#json-output)): fields and `state` values are only added within `1.x`, so consumers must not match `state` exhaustively.
 - `/etc/ssh/werbot/host.json` written by `werbot host enroll` and `werbot host renew` ([ssh-ca.md](ssh-ca.md#enroll-a-host)).
 
 ### HTTP

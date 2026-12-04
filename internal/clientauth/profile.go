@@ -81,16 +81,23 @@ func Current(home string, getenv func(string) string) (*Profile, error) {
 }
 
 func load(home, server string) (*Profile, error) {
-	raw, err := os.ReadFile(filepath.Join(Dir(home, server), "profile.json"))
+	p, err := readProfile(home, filepath.Base(Dir(home, server)), "of "+server)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotLoggedIn
 	}
+	return p, err
+}
+
+// readProfile reads <home>/<dir>/profile.json; a missing file is an fs.ErrNotExist error.
+// what names the profile in the parse error.
+func readProfile(home, dir, what string) (*Profile, error) {
+	raw, err := os.ReadFile(filepath.Join(home, dir, "profile.json")) //nolint:gosec // the user's own profile home
 	if err != nil {
 		return nil, err
 	}
 	p := &Profile{home: home}
 	if err := json.Unmarshal(raw, p); err != nil {
-		return nil, fmt.Errorf("read profile of %s: %w", server, err)
+		return nil, fmt.Errorf("read profile %s: %w", what, err)
 	}
 	return p, nil
 }
@@ -110,16 +117,12 @@ func Profiles(home string) ([]*Profile, error) {
 		if !e.IsDir() { // "current" and stray files
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(home, e.Name(), "profile.json")) //nolint:gosec // the user's own profile home
+		p, err := readProfile(home, e.Name(), e.Name())
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return nil, err
-		}
-		p := &Profile{home: home}
-		if err := json.Unmarshal(raw, p); err != nil {
-			return nil, fmt.Errorf("read profile %s: %w", e.Name(), err)
 		}
 		if p.Agent == "" {
 			ps = append(ps, p)

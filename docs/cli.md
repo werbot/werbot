@@ -197,7 +197,7 @@ Exit codes: `0` on success; `1` with the message on any error. `status` also exi
 {"profiles":[{"server":"https://a.example.com","login":"alice","organization":"acme","token_expires":"2026-12-04T12:00:00Z","certificate_expires":"2026-12-04T11:00:00Z","state":"ok"},{"server":"https://b.example.com","login":"alice","token_expires":"2026-12-04T12:00:00Z","state":"expired"},{"server":"https://c.example.com","login":"alice","token_expires":"2026-12-04T12:00:00Z","state":"error","error":"…"}]}
 ```
 
-`state` is `ok`, `expired` (the session is revoked or expired: run `werbot login --server <url>`) or `error` (any other failure, text in `error`). `organization` is set only when `state` is `ok`. One failing profile never fails the command; no profiles print `{"profiles":[]}`.
+`state` is `ok`, `expired` (the session is revoked or expired: run `werbot login --server <url>`) or `error` (any other failure, text in `error`). `organization` is set only when `state` is `ok`. A profile whose server check fails is reported with state `error`; an unreadable profile file fails the command; no profiles print `{"profiles":[]}`.
 
 ## Windows
 
