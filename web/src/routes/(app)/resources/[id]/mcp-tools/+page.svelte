@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { Badge, Button, EmptyState, Skeleton, Table, toast } from '#lib/ui/index.js';
+	import { Badge, Button, EmptyState, Skeleton, Table, Tabs, toast } from '#lib/ui/index.js';
 	import { mcpTools, members, resources } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import type { MCPToolPin } from '#lib/gen/werbot/v1/mcp_pb.js';
@@ -14,6 +14,7 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import ToolRules from '#lib/mcp/ToolRules.svelte';
+	import { resourceTabs } from '#lib/resources/tabs.js';
 
 	let resource = $state<Resource>();
 	let pins = $state<MCPToolPin[]>([]);
@@ -66,10 +67,12 @@
 	onMount(load);
 </script>
 
-<PageHeader
-	title={m.mcp_tools_title()}
-	breadcrumbs={[{ label: m.resources_title(), href: '/resources' }, { label: resource?.name ?? '', href: `/resources/${id}` }, { label: m.mcp_tools_title() }]}
-/>
+<!-- the header of the resource page: its tabs, tools active -->
+<PageHeader title={resource?.name ?? ''} breadcrumbs={[{ label: m.resources_title(), href: '/resources' }, { label: resource?.name ?? '' }]}>
+	{#snippet tabs()}
+		<Tabs options={resourceTabs(id, 'mcp')} value="tools" />
+	{/snippet}
+</PageHeader>
 <PageBody width={960}>
 	{#if failed}
 		<LoadFailed onretry={load} />

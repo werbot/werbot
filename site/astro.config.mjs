@@ -25,6 +25,7 @@ export default defineConfig({
           items: [{ slug: 'gateway' }, { slug: 'web' }, { slug: 'scaling' }, { slug: 'audit-export' }, { slug: 'vault' }, { slug: 'failure-modes' }, { slug: 'security' }],
         },
         { label: 'Migration', items: [{ slug: 'migrate-from-boundary' }] },
+        { label: 'Contributing', items: [{ slug: 'development' }] },
       ],
     }),
   ],

@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { activeTab, tabLinks } from '#lib/tabs.js';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { Button, EmptyState, Label, Modal, Select, Skeleton, Table, Tabs, FilledField, toast, type SelectOption } from '#lib/ui/index.js';
+	import { Button, EmptyState, Modal, Skeleton, Table, Tabs, FilledField, toast, type SelectOption } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { members, teams as teamsApi } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
@@ -9,6 +11,7 @@
 	import type { Invite, Member } from '#lib/gen/werbot/v1/member_pb.js';
 	import type { Team } from '#lib/gen/werbot/v1/team_pb.js';
 	import MemberDrawer from '#lib/members/MemberDrawer.svelte';
+	import RoleLabel from '#lib/members/RoleLabel.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
@@ -32,7 +35,6 @@
 	let invites = $state<Invite[]>([]);
 	let teams = $state<Team[]>([]);
 	let loaded = $state(false);
-	let tab = $state('members');
 	let selected = $state('');
 	let menuOpen = $state('');
 	let failed = $state(false);
@@ -89,6 +91,7 @@
 		{ value: 'members', label: m.members_title(), count: list.length },
 		{ value: 'invites', label: m.members_invites_title(), count: invites.length }
 	]);
+	const tab = $derived(activeTab(page.url, tabOptions));
 
 	// the open member vanished from a refetch (removed): close the drawer
 	$effect(() => {
@@ -103,7 +106,7 @@
 		<Button variant="solid" size={40} iconLeft="plus" onclick={() => (inviting = true)}>{m.members_invite()}</Button>
 	{/snippet}
 	{#snippet tabs()}
-		<Tabs options={tabOptions} bind:value={tab} />
+		<Tabs options={tabLinks('/members', tabOptions)} value={tab} />
 	{/snippet}
 </PageHeader>
 <PageBody flush>
@@ -129,16 +132,7 @@
 						</CellLead>
 					</td>
 					<td class="muted">{member.user?.login}</td>
-					<td>
-						{#if locked(member)}
-							<Label variant="soft">{roleLabels[member.role as keyof typeof roleLabels]()}</Label>
-						{:else}
-							<!-- remount on refetch so a rejected pick does not linger -->
-							{#key member}
-								<Select size={28} options={roleOptions} value={String(member.role)} onchange={(value) => setRole(member, Number(value))} />
-							{/key}
-						{/if}
-					</td>
+					<td><RoleLabel role={member.role} /></td>
 					<td class="muted"><Ago ts={member.joinedAt} /></td>
 					<td class="more">
 						<RowMenu
@@ -166,7 +160,7 @@
 					<td>
 						<CellLead icon="mail_invite">{item.email}</CellLead>
 					</td>
-					<td><Label variant="soft">{roleLabels[item.role as keyof typeof roleLabels]?.()}</Label></td>
+					<td><RoleLabel role={item.role} /></td>
 					<td class="muted">{date(item.expiresAt)}</td>
 				</tr>
 			{/each}
@@ -181,7 +175,6 @@
 	locked={current ? locked(current) : false}
 	{roleOptions}
 	joined={current ? date(current.joinedAt) : ''}
-	roleLabel={(role) => roleLabels[role as keyof typeof roleLabels]()}
 	onremove={() => (removing = current)}
 	onrole={(role) => current && setRole(current, role)}
 	onclose={() => !removing && !menuOpen && (selected = '')}

@@ -14,6 +14,8 @@
 	import { mcpLocalPort } from '#lib/resources/forms/index.js';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
+	import { activeTab } from '#lib/tabs.js';
+	import { resourceTabs } from '#lib/resources/tabs.js';
 	import HealthDot from '#lib/resources/HealthDot.svelte';
 	import AccessTab from '#lib/resources/AccessTab.svelte';
 	import CredentialsTab from '#lib/resources/CredentialsTab.svelte';
@@ -28,17 +30,9 @@
 	let types = $state<ResourceType[]>([]);
 	let pool = $state<Gateway>();
 	let failed = $state(false);
-	let tab = $state('settings');
-
-	const tabOptions = $derived([
-		{ value: 'settings', label: m.resources_tab_settings() },
-		{ value: 'credentials', label: m.resources_tab_credentials() },
-		{ value: 'rules', label: m.resources_tab_rules() },
-		{ value: 'access', label: m.resources_tab_access() },
-		{ value: 'host_key', label: m.resources_tab_host_key() },
-		// the tools of an mcp resource have their own page
-		...(resource?.type === 'mcp' ? [{ value: 'tools', label: m.mcp_tools_title() }] : [])
-	]);
+	const tabOptions = $derived(resourceTabs(page.params.id ?? '', resource?.type));
+	// tools is a page of its own: ?tab=tools here falls back to settings
+	const tab = $derived(activeTab(page.url, tabOptions.filter((o) => o.value !== 'tools')));
 
 	const preset = $derived(resource?.presetId ? types.find((t) => t.presetId === resource?.presetId) : undefined);
 	const presetHint = $derived.by(() => {
@@ -104,7 +98,7 @@
 		{/if}
 	{/snippet}
 	{#snippet tabs()}
-		<Tabs options={tabOptions} bind:value={tab} onchange={(v) => v === 'tools' && goto(`/resources/${resource!.id}/mcp-tools`)} />
+		<Tabs options={tabOptions} value={tab} />
 	{/snippet}
 </PageHeader>
 <PageBody width={960}>

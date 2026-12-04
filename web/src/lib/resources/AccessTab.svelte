@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button, Table, toast, type SelectOption } from '#lib/ui/index.js';
+	import { Button, Modal, Table, toast, type SelectOption } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { access, members, teams } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
@@ -11,6 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import FormField from '#lib/FormField.svelte';
 	import CellLead from '#lib/CellLead.svelte';
+	import RowMenu from '#lib/RowMenu.svelte';
 	import CheckAccess from './CheckAccess.svelte';
 	import LabelChips from './LabelChips.svelte';
 	import { formatPorts, parsePorts } from './forms/ports.js';
@@ -30,6 +31,8 @@
 	let target = $state('resource');
 	let selector = $state('');
 	let ports = $state('');
+	let menuOpen = $state('');
+	let removing = $state<Binding | null>(null);
 
 	// ports only limit stream and datagram sessions, which only tcp and udp resources open
 	const withPorts = $derived(resource.type === 'tcp' || resource.type === 'udp');
@@ -71,6 +74,12 @@
 		} catch (e) {
 			failToast(e);
 		}
+	}
+
+	function remove() {
+		const b = removing;
+		removing = null;
+		if (b) run(() => access.deleteBinding({ id: b.id }));
 	}
 
 	function add(e: SubmitEvent) {
@@ -125,7 +134,9 @@
 					</td>
 					<td>{#if b.resourceId}{m.access_this_resource()}{:else}<LabelChips labels={b.labelSelector} />{/if}</td>
 					{#if withPorts}<td>{formatPorts(b.ports) || m.access_all_ports()}</td>{/if}
-					<td class="more"><Button scheme="w" variant="plain" onclick={() => run(() => access.deleteBinding({ id: b.id }))}>{m.access_remove()}</Button></td>
+					<td class="more">
+						<RowMenu label={m.access_remove()} onselect={() => (removing = b)} bind:open={() => menuOpen === b.id, (v) => (menuOpen = v ? b.id : '')} />
+					</td>
 				</tr>
 			{/each}
 		</Table>
@@ -147,6 +158,14 @@
 
 	<CheckAccess resourceId={resource.id} {users} {withPorts} />
 {/if}
+
+<Modal open={removing !== null} onclose={() => (removing = null)} title={m.access_remove()}>
+	<p>{m.access_remove_confirm()}</p>
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
+		<Button size={40} scheme="w" variant="solid" onclick={remove}>{m.access_remove()}</Button>
+	{/snippet}
+</Modal>
 
 <style>
 	.more {

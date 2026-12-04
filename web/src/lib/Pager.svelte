@@ -1,22 +1,117 @@
 <script lang="ts">
-	import { Button } from '#lib/ui/index.js';
+	import { page } from '$app/state';
+	import { Icon } from '#lib/ui/index.js';
+	import { PAGE_SIZE, pageHref, pageItems, pageParam } from '#lib/pager.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// page is 1-based; next is the server's next_page (0: last page).
-	let { page = $bindable(), next }: { page: number; next: number } = $props();
+	// total: rows matching the filter (the server's total); the page lives in ?page=
+	let { total, size = PAGE_SIZE }: { total: number; size?: number } = $props();
+
+	const current = $derived(pageParam(page.url));
+	const last = $derived(Math.max(1, Math.ceil(total / size)));
+	const from = $derived((current - 1) * size + 1);
+	const to = $derived(Math.min(current * size, total));
+
+	// the work area scrolls, not the window: a new page starts at its top
+	let nav = $state<HTMLElement>();
+	$effect(() => {
+		void current;
+		nav?.closest('.miso-scroll')?.scrollTo({ top: 0 });
+	});
 </script>
 
-{#if page > 1 || next}
-	<nav aria-label={m.pagination_label()}>
-		<Button variant="plain" disabled={page <= 1} onclick={() => (page -= 1)}>{m.pagination_prev()}</Button>
-		<Button variant="plain" disabled={!next} onclick={() => (page = next)}>{m.pagination_next()}</Button>
+{#snippet step(n: number, icon: 'arrows/chevron_lg-left' | 'arrows/chevron_lg-right', label: string)}
+	{#if n >= 1 && n <= last}
+		<a class="pager__item" href={pageHref(page.url, n)} aria-label={label}><Icon name={icon} size={16} /></a>
+	{:else}
+		<span class="pager__item pager__item--off" aria-hidden="true"><Icon name={icon} size={16} /></span>
+	{/if}
+{/snippet}
+
+{#if total > 0 && from <= total}
+	<nav class="pager" aria-label={m.pagination_label()} bind:this={nav}>
+		<span class="pager__range">{m.pagination_range({ from, to, total })}</span>
+		{#if last > 1}
+			<div class="pager__pages">
+				{@render step(current - 1, 'arrows/chevron_lg-left', m.pagination_prev())}
+				{#each pageItems(current, last) as n, i (n || `gap${i}`)}
+					{#if n === 0}
+						<span class="pager__gap">…</span>
+					{:else}
+						<a class={['pager__item', n === current && 'pager__item--on']} href={pageHref(page.url, n)} aria-current={n === current ? 'page' : undefined}>{n}</a>
+					{/if}
+				{/each}
+				{@render step(current + 1, 'arrows/chevron_lg-right', m.pagination_next())}
+			</div>
+		{/if}
 	</nav>
 {/if}
 
 <style>
-	nav {
+	.pager {
 		display: flex;
-		gap: 8px;
-		margin-top: 12px;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--miso-sp-12);
+	}
+
+	.pager__range {
+		font: var(--miso-font-ui-13-reg);
+		color: var(--miso-txt-secondary);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.pager__pages {
+		display: flex;
+		align-items: center;
+		gap: var(--miso-sp-04);
+	}
+
+	.pager__item,
+	.pager__gap {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 32px;
+		height: 32px;
+		padding: 0 8px;
+		box-sizing: border-box;
+		border-radius: var(--miso-radius-08);
+		font: var(--miso-font-ui-13-med);
+		font-variant-numeric: tabular-nums;
+		color: var(--miso-txt-secondary);
+		text-decoration: none;
+	}
+
+	.pager__item {
+		transition: background 0.15s ease;
+	}
+
+	a.pager__item:hover {
+		background: var(--miso-hlt-g-hover);
+		color: var(--miso-txt-primary);
+	}
+
+	a.pager__item:focus-visible {
+		outline: none;
+		box-shadow: 0 0 0 2px var(--miso-cont-top), 0 0 0 4px var(--miso-hlt-g-invert);
+	}
+
+	.pager__item--on,
+	a.pager__item--on:hover {
+		background: var(--miso-hlt-g-invert);
+		color: var(--miso-txt-flip);
+		font-weight: 700;
+	}
+
+	.pager__item--off {
+		opacity: 0.35;
+	}
+
+	.pager__gap {
+		min-width: 20px;
+		padding: 0;
+		color: var(--miso-txt-tertiary);
 	}
 </style>

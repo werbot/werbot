@@ -12,21 +12,25 @@ test('owner changes the CLI session idle timeout; a bad ceiling is refused', asy
 
 	const ttl = page.getByLabel(en.settings_cli_session_ttl);
 	const max = page.getByLabel(en.settings_cli_session_max);
-	const save = page.getByRole('button', { name: en.settings_save }).first();
+	// one save bar for the page, shown only while something changed
+	const save = page.getByRole('button', { name: en.settings_save });
+	await expect(save).toHaveCount(0);
 	await ttl.fill('12h');
 	await save.click();
 	await expect(page.getByText(en.settings_saved)).toBeVisible();
+	await expect(save).toHaveCount(0);
 	await page.reload();
 	await expect(ttl).toHaveValue('12h');
 
+	// a bad value says why at once and blocks the save
 	const before = await max.inputValue();
 	await max.fill('2x');
-	await save.click();
 	await expect(page.getByText(en.common_duration_invalid)).toBeVisible();
+	await expect(save).toBeDisabled();
 	await max.fill('0s');
-	await save.click();
-	await expect(page.getByText(en.error_invalid_argument)).toBeVisible();
-	await page.reload();
+	await expect(page.getByText(en.settings_range.replace('{min}', '1d').replace('{max}', '90d'))).toBeVisible();
+	await expect(save).toBeDisabled();
+	await page.getByRole('button', { name: en.settings_discard }).click();
 	await expect(max).toHaveValue(before);
 	await expect(ttl).toHaveValue('12h');
 });
@@ -75,22 +79,27 @@ test('pool SSH address persists; the host key is shown', async ({ page }) => {
 test('recording retention setting', async ({ page }) => {
 	await loginAsOwner(page);
 	await page.goto('/settings');
+	const forever = page.getByRole('switch', { name: en.settings_recording_forever });
 	const days = page.getByLabel(en.settings_recording_retention);
-	const save = page.getByRole('button', { name: en.settings_save }).last();
+	const save = page.getByRole('button', { name: en.settings_save });
+	// forever by default: no days field until the switch is off
+	await expect(forever).toBeChecked();
+	await expect(days).toHaveCount(0);
+	await forever.locator('xpath=ancestor::label').click();
 	await days.fill('0');
-	await save.click();
 	await expect(page.getByText(en.settings_recording_retention_invalid)).toBeVisible();
+	await expect(save).toBeDisabled();
 	await days.fill('30');
 	await save.click();
 	await expect(page.getByText(en.settings_saved)).toBeVisible();
 	await page.reload();
+	await expect(forever).not.toBeChecked();
 	await expect(days).toHaveValue('30');
 
-	await days.fill('');
-	await expect(page.getByText(en.settings_recording_retention_forever)).toBeVisible();
+	await forever.locator('xpath=ancestor::label').click();
+	await expect(days).toHaveCount(0);
 	await save.click();
 	await expect(page.getByText(en.settings_saved).last()).toBeVisible();
 	await page.reload();
-	await expect(days).toHaveValue('');
-	await expect(page.getByText(en.settings_recording_retention_forever)).toBeVisible();
+	await expect(forever).toBeChecked();
 });

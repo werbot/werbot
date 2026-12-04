@@ -3,10 +3,18 @@ import { durationFromMs, timestampDate } from '@bufbuild/protobuf/wkt';
 import type { HostServiceCreateJoinTokenRequestSchema } from '#lib/gen/werbot/v1/host_pb.js';
 import type { OrgCA } from '#lib/gen/werbot/v1/ca_pb.js';
 import { parseLabelFilter } from '#lib/resources/labels.js';
+import type { TabOption } from '#lib/ui/index.js';
+import { m } from '#lib/paraglide/messages.js';
 
 const DAY = 86_400_000;
 // identity.RotationGrace: FinishRotation without force waits this long for pending hosts
 const ROTATION_GRACE = 3 * DAY;
+
+/** The tabs of /hosts and /hosts/tokens: two routes under one header. */
+export const hostTabs = (): TabOption[] => [
+	{ value: 'hosts', label: m.nav_hosts(), href: '/hosts' },
+	{ value: 'tokens', label: m.hosts_tokens_link(), href: '/hosts/tokens' }
+];
 
 /** The command that enrolls a host; the join token goes to stdin, never into argv. */
 export function enrollCommand(server: string): string {

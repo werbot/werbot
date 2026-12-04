@@ -93,7 +93,7 @@
 		{/if}
 	{/snippet}
 </PageHeader>
-<PageBody width={960}>
+<PageBody flush>
 	{#if failed}
 		<LoadFailed onretry={load} />
 	{:else if !loaded}
@@ -105,49 +105,47 @@
 			{/snippet}
 		</EmptyState>
 	{:else}
-		<div class="list">
-			{#if failing.length}<FailingBanner names={failing} link={false} />{/if}
-			<Table>
-				{#snippet header()}
-					<th>{m.audit_export_name()}</th>
-					<th>{m.audit_export_format()}</th>
-					<th>{m.audit_export_categories()}</th>
-					<th>{m.audit_export_status()}</th>
-					<th>{m.audit_export_lag()}</th>
-					<th>{m.audit_export_last_error()}</th>
-					<th></th>
-				{/snippet}
-				{#each list as s (s.id)}
-					<tr>
-						<td>
-							<CellLead icon="output">
-								<button class="row-name" onclick={() => edit(s)}>{s.name}</button>
-								{#snippet sub()}{s.kind} · {s.config?.url || s.config?.address}{/snippet}
-							</CellLead>
-						</td>
-						<td class="muted">{s.format}</td>
-						<td class="muted">{s.categories.join(', ')}</td>
-						<td>
-							{#if !s.enabled}<Badge tone="ghost">{m.audit_export_disabled()}</Badge>
-							{:else if s.failingSince}<Badge tone="alert">{m.audit_export_failing({ time: fmtShort(s.failingSince) })}</Badge>
-							{:else}<Badge tone="accent">{m.audit_export_ok()}</Badge>{/if}
-						</td>
-						<td class="muted">{lagText(s)}</td>
-						<td class="muted error" title={s.lastError}>{s.lastError || '—'}</td>
-						<td class="more">
-							<RowMenu bind:open={() => menuOpen === s.id, (v) => (menuOpen = v ? s.id : '')}>
-								{#snippet items(close)}
-									<MenuItem icon="edit" onclick={() => (close(), edit(s))}>{m.common_edit()}</MenuItem>
-									<MenuItem icon="send" onclick={() => (close(), test(s))}>{m.audit_export_test()}</MenuItem>
-									<MenuItem icon="refresh" onclick={() => (close(), (resetting = s))}>{m.audit_export_reset()}</MenuItem>
-									<MenuItem icon="trash" danger onclick={() => (close(), (removing = s))}>{m.audit_export_delete()}</MenuItem>
-								{/snippet}
-							</RowMenu>
-						</td>
-					</tr>
-				{/each}
-			</Table>
-		</div>
+		{#if failing.length}<FailingBanner names={failing} link={false} />{/if}
+		<Table>
+			{#snippet header()}
+				<th>{m.audit_export_name()}</th>
+				<th>{m.audit_export_format()}</th>
+				<th>{m.audit_export_categories()}</th>
+				<th>{m.audit_export_status()}</th>
+				<th>{m.audit_export_lag()}</th>
+				<th>{m.audit_export_last_error()}</th>
+				<th></th>
+			{/snippet}
+			{#each list as s (s.id)}
+				<tr>
+					<td>
+						<CellLead icon="output">
+							<button class="row-name" onclick={() => edit(s)}>{s.name}</button>
+							{#snippet sub()}{s.kind} · {s.config?.url || s.config?.address}{/snippet}
+						</CellLead>
+					</td>
+					<td class="muted">{s.format}</td>
+					<td class="muted">{s.categories.join(', ')}</td>
+					<td>
+						{#if !s.enabled}<Badge tone="ghost">{m.audit_export_disabled()}</Badge>
+						{:else if s.failingSince}<Badge tone="alert">{m.audit_export_failing({ time: fmtShort(s.failingSince) })}</Badge>
+						{:else}<Badge tone="accent">{m.audit_export_ok()}</Badge>{/if}
+					</td>
+					<td class="muted">{lagText(s)}</td>
+					<td class="muted error" title={s.lastError}>{s.lastError || '—'}</td>
+					<td class="more">
+						<RowMenu bind:open={() => menuOpen === s.id, (v) => (menuOpen = v ? s.id : '')}>
+							{#snippet items(close)}
+								<MenuItem icon="edit" onclick={() => (close(), edit(s))}>{m.common_edit()}</MenuItem>
+								<MenuItem icon="send" onclick={() => (close(), test(s))}>{m.audit_export_test()}</MenuItem>
+								<MenuItem icon="refresh" onclick={() => (close(), (resetting = s))}>{m.audit_export_reset()}</MenuItem>
+								<MenuItem icon="trash" danger onclick={() => (close(), (removing = s))}>{m.audit_export_delete()}</MenuItem>
+							{/snippet}
+						</RowMenu>
+					</td>
+				</tr>
+			{/each}
+		</Table>
 	{/if}
 </PageBody>
 
@@ -187,7 +185,6 @@
 </Modal>
 
 <style>
-	.list,
 	.shown {
 		display: flex;
 		flex-direction: column;

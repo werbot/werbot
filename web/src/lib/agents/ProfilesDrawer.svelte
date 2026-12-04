@@ -2,6 +2,7 @@
 	import { Button, Drawer, EmptyState, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import Ago from '#lib/Ago.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import RowMenu from '#lib/RowMenu.svelte';
 	import { agentProfiles } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import { fmt } from '#lib/format.js';
@@ -23,6 +24,7 @@
 	let loaded = $state(false);
 	let failed = $state(false);
 	let revoking = $state<AgentProfile | null>(null);
+	let menuOpen = $state('');
 
 	async function load() {
 		if (!agent) return;
@@ -58,7 +60,8 @@
 	}
 </script>
 
-<Drawer bind:open={() => !!agent, (v) => !v && onclose()} width={640} title={m.agents_profiles_title({ agent: shown.value?.name ?? '' })}>
+<!-- Escape reaches the drawer too: ignore it while the confirm or a menu is open -->
+<Drawer bind:open={() => !!agent, (v) => !v && !revoking && !menuOpen && onclose()} width={640} title={m.agents_profiles_title({ agent: shown.value?.name ?? '' })}>
 	<p class="hint">{m.agents_profiles_hint()}</p>
 	<pre><code>werbot agents profile create {shown.value?.name ?? ''} --dir &lt;path&gt;</code></pre>
 	{#if failed}
@@ -82,7 +85,7 @@
 					<td class="muted"><Ago ts={p.createdAt} /></td>
 					<td class="muted"><Ago ts={p.lastUsedAt} /></td>
 					<td class="muted">{fmt(p.expiresAt)}</td>
-					<td class="more"><Button size={28} scheme="g" variant="plain" onclick={() => (revoking = p)}>{m.agents_profiles_revoke()}</Button></td>
+					<td class="more"><RowMenu label={m.agents_profiles_revoke()} onselect={() => (revoking = p)} bind:open={() => menuOpen === p.id, (v) => (menuOpen = v ? p.id : '')} /></td>
 				</tr>
 			{/each}
 		</Table>

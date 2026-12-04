@@ -72,7 +72,8 @@ test('owner sees and revokes agent profiles', async ({ page }) => {
 		await page.waitForTimeout(500); // the drawer slide-in ends
 		await page.screenshot({ path: '../.superpowers/sdd/stage12-agents/screens/agent-profiles-drawer.png' });
 
-		await drawer.getByRole('button', { name: en.agents_profiles_revoke }).click();
+		await drawer.getByRole('row').filter({ hasText: 'e2e box' }).getByRole('button', { name: en.common_more }).click();
+		await page.getByRole('menuitem', { name: en.agents_profiles_revoke, exact: true }).click();
 		await page.getByRole('dialog', { name: en.agents_profiles_revoke }).getByRole('button', { name: en.agents_profiles_revoke }).click();
 		await expect(page.getByText(en.agents_profiles_revoked)).toBeVisible();
 		await expect(drawer.getByText(en.agents_profiles_empty)).toBeVisible();

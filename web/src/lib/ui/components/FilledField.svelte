@@ -16,6 +16,8 @@
 		error?: boolean;
 		/** show remaining characters counter (requires maxlength) */
 		counter?: boolean;
+		/** accessible name of the eye button a password field gets */
+		revealLabel?: string;
 	}
 
 	let {
@@ -27,6 +29,7 @@
 		icon,
 		error = false,
 		counter = false,
+		revealLabel = 'Show password',
 		...rest
 	}: Props = $props();
 
@@ -34,6 +37,9 @@
 	let restAny = $derived(rest as Record<string, unknown>);
 
 	let filled = $derived(value !== '' && value != null);
+	// a password field can show its value: the eye button flips the input type
+	const password = $derived(rest.type === 'password' && !multiline);
+	let shown = $state(false);
 	let left = $derived(
 		rest.maxlength != null ? Math.max(0, rest.maxlength - String(value ?? '').length) : 0
 	);
@@ -55,9 +61,21 @@
 	{#if multiline}
 		<textarea {...restAny} bind:value {rows} placeholder={rest.placeholder ?? ' '}></textarea>
 	{:else}
-		<input {...rest} bind:value placeholder={rest.placeholder ?? ' '} />
+		<input {...rest} type={password && shown ? 'text' : rest.type} bind:value placeholder={rest.placeholder ?? ' '} />
 	{/if}
 	<span class={['miso-filled__label', filled && 'miso-filled__label--up']}>{label}</span>
+	{#if password}
+		<button
+			type="button"
+			class="miso-filled__eye"
+			aria-label={revealLabel}
+			aria-pressed={shown}
+			disabled={rest.disabled}
+			onclick={() => (shown = !shown)}
+		>
+			<Icon name={shown ? 'eye-crossed' : 'eye-open'} size={20} />
+		</button>
+	{/if}
 	{#if counter && rest.maxlength != null}
 		<span class="miso-filled__counter">{left}</span>
 	{/if}
@@ -126,6 +144,18 @@
 		resize: none;
 	}
 
+	/* the empty field shows the label in place of the placeholder: the hint appears once focus lifts the label */
+	.miso-filled input::placeholder,
+	.miso-filled textarea::placeholder {
+		color: transparent;
+		transition: color 0.15s ease;
+	}
+
+	.miso-filled:focus-within input::placeholder,
+	.miso-filled:focus-within textarea::placeholder {
+		color: var(--miso-txt-tertiary);
+	}
+
 	.miso-filled__icon ~ input,
 	.miso-filled__icon ~ textarea {
 		padding-left: 8px;
@@ -162,6 +192,32 @@
 	.miso-filled:focus-within .miso-filled__label,
 	.miso-filled__label--up {
 		transform: translate3d(0, -12px, 0) scale(0.75);
+	}
+
+	.miso-filled__eye {
+		display: inline-flex;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		margin-right: 10px;
+		padding: 0;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: var(--miso-txt-tertiary);
+		cursor: pointer;
+	}
+
+	.miso-filled__eye:hover {
+		color: var(--miso-txt-primary);
+		background: var(--miso-hlt-g-hover);
+	}
+
+	.miso-filled__eye:focus-visible {
+		outline: 2px solid var(--miso-txt-primary);
+		outline-offset: -2px;
 	}
 
 	/* counter chip, top-right */

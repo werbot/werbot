@@ -64,14 +64,14 @@ export function navSections(manager: boolean): NavSection[] {
 						{ href: '/settings/sso', label: m.nav_sso, icon: 'key', group: m.nav_group_security },
 						{ href: '/settings/ca', label: m.ca_title, icon: 'locker', group: m.nav_group_security },
 						{ href: '/settings/audit-export', label: m.audit_export_title, icon: 'output', group: m.nav_group_security },
-						{ href: '/settings/secret-stores', label: m.secretstores_title, icon: 'lock_sm', group: m.nav_group_security },
+						{ href: '/settings/secret-stores', label: m.secretstores_title, icon: 'lock-fill', group: m.nav_group_security },
 						{ href: '/audit', label: m.nav_audit, icon: 'report_detailed', group: m.nav_group_security },
 						{ href: '/settings', label: m.nav_settings, icon: 'gear', group: m.nav_group_general }
 					])
 				]
 			: []),
 		section('profile', m.nav_profile, 'person', [
-			{ href: '/profile', label: m.nav_profile, icon: 'person' },
+			{ href: '/profile', label: m.nav_account, icon: 'person' },
 			{ href: '/profile/keys', label: m.nav_keys, icon: 'key' },
 			{ href: '/profile/mfa', label: m.nav_mfa, icon: 'security' },
 			{ href: '/profile/cli-sessions', label: m.cli_sessions_title, icon: 'laptop' }

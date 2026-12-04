@@ -6,6 +6,11 @@ export function fmt(ts?: Timestamp): string {
 	return ts ? timestampDate(ts).toLocaleString() : '—';
 }
 
+/** "Apr 11, 2026": a day with the month as a word, never ambiguous like 04/11/2026. */
+export function fmtDay(ts?: Timestamp, locale = getLocale()): string {
+	return ts ? timestampDate(ts).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+}
+
 export function fmtShort(ts?: Timestamp): string {
 	return ts ? timestampDate(ts).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—';
 }

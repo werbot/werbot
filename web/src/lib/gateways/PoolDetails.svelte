@@ -97,7 +97,7 @@
 	</form>
 	<section><InstancesTable instances={pool.instances} ondelete={ondeleteInstance} bind:menu={instanceMenu} /></section>
 	<section>
-		{#if failed}<LoadFailed onretry={() => refresh(true)} />{:else}<TokensTable {tokens} onrevoke={revoke} />{/if}
+		{#if failed}<LoadFailed onretry={() => refresh(true)} />{:else}<TokensTable {tokens} onrevoke={revoke} bind:menu={instanceMenu} />{/if}
 		<div class="cta"><Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.gateways_token_create()}</Button></div>
 	</section>
 </div>

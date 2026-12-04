@@ -51,7 +51,7 @@ Owners and admins manage pools on the **Gateways** page.
    Or with the [binary](install.md#binary): `WERBOT_GATEWAY_JOIN_TOKEN=wjt_... werbot-server gateway --server https://werbot.example.com`. The flag `--join-token` also works, but it shows the token in `ps` output and shell history.
 4. **Check the pool.** The host appears as an instance with hostname, IP, version, enrollment time and certificate expiry. It is online while its last heartbeat (every 15 s) is less than 45 s old.
 
-One token enrolls new instances until it expires or reaches **Max uses**. Revoke it after the rollout (**Revoke**); the risks are in [security.md](security.md#gateway-join-tokens). A wrong, expired, revoked and exhausted token give the same refusal; the gateway then fails with `invalid join token`. After enrollment the instance no longer needs the token: delete the `WERBOT_GATEWAY_JOIN_TOKEN` line from `.env`.
+One token enrolls new instances until it expires or reaches **Max uses**. Revoke it after the rollout (the row menu, **Revoke**; a revoked, expired or used-up token shows its state instead of the menu); the risks are in [security.md](security.md#gateway-join-tokens). A wrong, expired, revoked and exhausted token give the same refusal; the gateway then fails with `invalid join token`. After enrollment the instance no longer needs the token: delete the `WERBOT_GATEWAY_JOIN_TOKEN` line from `.env`.
 
 The token ends with the fingerprint of the server CA. The gateway checks it before it writes any file and stops on `enroll: CA fingerprint mismatch: server CA does not match the join token`.
 

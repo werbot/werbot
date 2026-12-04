@@ -246,6 +246,7 @@ type ListEventsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*AuditEvent          `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
 	NextPage      int32                  `protobuf:"varint,2,opt,name=next_page,json=nextPage,proto3" json:"next_page,omitempty"` // 0: no further pages
+	Total         int32                  `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`                       // events matching the filter; 0 on a page past the last
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -290,6 +291,13 @@ func (x *ListEventsResponse) GetEvents() []*AuditEvent {
 func (x *ListEventsResponse) GetNextPage() int32 {
 	if x != nil {
 		return x.NextPage
+	}
+	return 0
+}
+
+func (x *ListEventsResponse) GetTotal() int32 {
+	if x != nil {
+		return x.Total
 	}
 	return 0
 }
@@ -1196,10 +1204,11 @@ const file_werbot_v1_audit_proto_rawDesc = "" +
 	"\x04from\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
 	"\x02to\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12 \n" +
 	"\x04page\x18\a \x01(\x05B\f\xbaH\t\x1a\a\x18\x80\xad\xe2\x04(\x00R\x04page\x12$\n" +
-	"\tpage_size\x18\b \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpageSize\"`\n" +
+	"\tpage_size\x18\b \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpageSize\"v\n" +
 	"\x12ListEventsResponse\x12-\n" +
 	"\x06events\x18\x01 \x03(\v2\x15.werbot.v1.AuditEventR\x06events\x12\x1b\n" +
-	"\tnext_page\x18\x02 \x01(\x05R\bnextPage\"+\n" +
+	"\tnext_page\x18\x02 \x01(\x05R\bnextPage\x12\x14\n" +
+	"\x05total\x18\x03 \x01(\x05R\x05total\"+\n" +
 	"\x0fGetEventRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"?\n" +
 	"\x10GetEventResponse\x12+\n" +

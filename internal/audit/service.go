@@ -25,25 +25,32 @@ func New(store Store) *Service { return &Service{store: store} }
 // ListEvents returns one page of the organization's events, newest first,
 // and the next page number (0 after the last). Only owners and admins may read.
 func (s *Service) ListEvents(ctx context.Context, p principal.Principal, f Filter) ([]Event, int, error) {
+	events, next, _, err := s.ListEventsPage(ctx, p, f)
+	return events, next, err
+}
+
+// ListEventsPage is ListEvents plus the number of events matching the filter
+// (0 on a page past the last).
+func (s *Service) ListEventsPage(ctx context.Context, p principal.Principal, f Filter) ([]Event, int, int, error) {
 	if !canRead(p) {
-		return nil, 0, fmt.Errorf("audit journal is for owners and admins: %w", apperr.ErrPermissionDenied)
+		return nil, 0, 0, fmt.Errorf("audit journal is for owners and admins: %w", apperr.ErrPermissionDenied)
 	}
 	if f.Page < 0 || f.Page > maxPage || f.PageSize < 0 || (f.From != nil && f.To != nil && !f.To.After(*f.From)) {
-		return nil, 0, fmt.Errorf("invalid audit filter: %w", apperr.ErrInvalidArgument)
+		return nil, 0, 0, fmt.Errorf("invalid audit filter: %w", apperr.ErrInvalidArgument)
 	}
 	f.Page, f.PageSize = max(f.Page, 1), min(f.PageSize, maxPageSize)
 	if f.PageSize == 0 {
 		f.PageSize = defaultPageSize
 	}
-	events, err := s.store.ListEvents(ctx, p.OrgID, f)
+	events, total, err := s.store.ListEvents(ctx, p.OrgID, f)
 	if err != nil {
-		return nil, 0, fmt.Errorf("audit: list: %w", err)
+		return nil, 0, 0, fmt.Errorf("audit: list: %w", err)
 	}
 	next := 0
 	if len(events) > f.PageSize { // the extra row proves a next page
 		events, next = events[:f.PageSize], f.Page+1
 	}
-	return events, next, nil
+	return events, next, total, nil
 }
 
 // GetEvent returns one event; one of another organization is apperr.ErrNotFound.

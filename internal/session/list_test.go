@@ -115,6 +115,13 @@ func TestListSessionsPagination(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{e.ids[0]}, ids(items))
 	assert.Zero(t, next)
+
+	_, _, total, err := e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 2, PageSize: 2})
+	require.NoError(t, err)
+	assert.Equal(t, 3, total, "the count spans every page")
+	_, _, total, err = e.svc.ListSessionsPage(t.Context(), p, session.ListFilter{Page: 9, PageSize: 2})
+	require.NoError(t, err)
+	assert.Zero(t, total, "past the last page")
 }
 
 func TestListSessionsInvalid(t *testing.T) {

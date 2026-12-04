@@ -2,15 +2,16 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { Badge, Button, EmptyState, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
+	import { Badge, Button, EmptyState, Modal, Skeleton, Table, Tabs, toast } from '#lib/ui/index.js';
 	import { hosts, resources } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import { fmt } from '#lib/format.js';
-	import { certExpiresSoon } from '#lib/hosts/hosts.js';
+	import { certExpiresSoon, hostTabs } from '#lib/hosts/hosts.js';
 	import type { Host } from '#lib/gen/werbot/v1/host_pb.js';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import RowMenu from '#lib/RowMenu.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -21,6 +22,7 @@
 	let loaded = $state(false);
 	let failed = $state(false);
 	let revoking = $state<Host | null>(null);
+	let menuOpen = $state('');
 
 	async function load() {
 		try {
@@ -55,10 +57,8 @@
 </script>
 
 <PageHeader title={m.hosts_title()} count={loaded ? list.length : undefined}>
-	{#snippet toolbar()}
-		{#if list.length > 0}
-			<Button variant="solid" size={40} iconLeft="key" onclick={toTokens}>{m.hosts_tokens_link()}</Button>
-		{/if}
+	{#snippet tabs()}
+		<Tabs options={hostTabs()} value="hosts" />
 	{/snippet}
 </PageHeader>
 <PageBody flush>
@@ -105,7 +105,7 @@
 						{#if h.revokedAt}
 							<Badge tone="alert">{m.hosts_revoked()}</Badge>
 						{:else}
-							<Button scheme="w" variant="plain" onclick={() => (revoking = h)}>{m.hosts_revoke()}</Button>
+							<RowMenu label={m.hosts_revoke()} onselect={() => (revoking = h)} bind:open={() => menuOpen === h.id, (v) => (menuOpen = v ? h.id : '')} />
 						{/if}
 					</td>
 				</tr>

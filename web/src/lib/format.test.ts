@@ -1,6 +1,6 @@
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { expect, test } from 'vitest';
-import { ago, elapsed } from './format';
+import { ago, elapsed, fmtDay } from './format';
 
 const now = Date.UTC(2026, 10, 19, 12, 0, 0);
 const at = (ms: number) => timestampFromMs(now + ms);
@@ -42,4 +42,9 @@ test('elapsed shows the two largest units of a span', () => {
 test('elapsed without both ends is a dash', () => {
 	expect(elapsed(at(0), undefined, 'en')).toBe('—');
 	expect(elapsed(undefined, at(0), 'en')).toBe('—');
+});
+
+test('fmtDay names the month', () => {
+	expect(fmtDay(timestampFromMs(Date.UTC(2026, 3, 11, 12)), 'en')).toBe('Apr 11, 2026');
+	expect(fmtDay(undefined)).toBe('—');
 });

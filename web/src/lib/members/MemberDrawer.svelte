@@ -6,6 +6,7 @@
 	import { selectOpen } from '#lib/selectOpen.js';
 	import { isMe } from '#lib/me.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import RoleLabel from './RoleLabel.svelte';
 
 	interface Props {
 		member: Member | null;
@@ -13,13 +14,12 @@
 		locked: boolean;
 		roleOptions: SelectOption[];
 		joined: string;
-		roleLabel: (role: number) => string;
 		onremove: () => void;
 		onrole: (role: number) => void;
 		onclose: () => void;
 	}
 
-	let { member, teams, locked, roleOptions, joined, roleLabel, onremove, onrole, onclose }: Props = $props();
+	let { member, teams, locked, roleOptions, joined, onremove, onrole, onclose }: Props = $props();
 
 	// freeze member and its derived props while the close animation plays
 	const shown = keepLast(() => member && { member, locked, joined });
@@ -35,7 +35,7 @@
 		<PropertyRow label={m.field_login()}>{user.login}</PropertyRow>
 		<PropertyRow label={m.members_role()}>
 			{#if locked}
-				<Label variant="soft">{roleLabel(member.role)}</Label>
+				<RoleLabel role={member.role} />
 			{:else}
 				<!-- remount on refetch so a rejected pick does not linger -->
 				{#key member}

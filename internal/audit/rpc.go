@@ -48,11 +48,11 @@ func (h *Handler) ListEvents(ctx context.Context, req *connect.Request[werbotv1.
 	if f.To, err = optionalTime(m.GetTo()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	events, next, err := h.svc.ListEvents(ctx, p, f)
+	events, next, total, err := h.svc.ListEventsPage(ctx, p, f)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	res := &werbotv1.ListEventsResponse{NextPage: int32(next)} //nolint:gosec // next is a page number
+	res := &werbotv1.ListEventsResponse{NextPage: int32(next), Total: int32(total)} //nolint:gosec // a page number and a row count
 	for _, e := range events {
 		pe, err := toProto(e)
 		if err != nil {

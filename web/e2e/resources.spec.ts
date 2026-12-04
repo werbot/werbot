@@ -69,7 +69,7 @@ test('rules: schedule painted by dragging, networks and countries as tags', asyn
 	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
-	const resourceId = page.url().split('/').pop();
+	const resourceId = new URL(page.url()).pathname.split('/').pop();
 	await page.getByRole('tab', { name: en.resources_tab_rules }).click();
 
 	const hour = (h: number) => page.getByRole('button', { name: `${en.rules_day_1} ${en.rules_hour.replace('{hour}', String(h))}`, exact: true });
@@ -138,7 +138,7 @@ test('open resource by keyboard', async ({ page }) => {
 	await page.getByLabel(en.resources_ssh_login, { exact: true }).fill('root');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
-	const id = page.url().split('/').pop();
+	const id = new URL(page.url()).pathname.split('/').pop();
 	await page.goto('/resources');
 	await page.getByRole('link', { name: 'e2e-kbd' }).focus();
 	await page.keyboard.press('Enter');
@@ -188,7 +188,7 @@ test('ssh resource with a host certificate, an agent login and the ssh_ca creden
 	await expect(page.getByText(en.cred_set_ssh_ca)).toBeVisible();
 	await shot(page, 'sdd/stage23-ssh-ca/screens/resource-ssh-ca.png');
 	// through the full API path ssh_ca refuses any value
-	const id = page.url().split('/').pop();
+	const id = new URL(page.url()).pathname.split('/').pop();
 	await expect(rpc(page, 'werbot.v1.ResourceService/SetCredential', { resourceId: id, kind: 'ssh_ca', value: btoa('x') })).rejects.toThrow(/ssh_ca takes no value/);
 });
 

@@ -283,7 +283,9 @@ func (q *Queries) GetSinkForExport(ctx context.Context, arg GetSinkForExportPara
 
 const listAuditEvents = `-- name: ListAuditEvents :many
 SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, e.actor_kind, e.action,
-       e.target_type, e.target_id, e.ip, e.data, e.created_at
+       e.target_type, e.target_id, e.ip, e.data, e.created_at,
+       -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
+       (count(*) OVER ())::int AS total
 FROM audit_event e
 LEFT JOIN users u ON u.id = e.actor_user_id
 WHERE e.org_id = $1
@@ -322,6 +324,7 @@ type ListAuditEventsRow struct {
 	Ip          *netip.Addr
 	Data        []byte
 	CreatedAt   time.Time
+	Total       int32
 }
 
 // The LEFT JOIN keeps events of deleted users. Events without an org_id never match.
@@ -356,6 +359,7 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 			&i.Ip,
 			&i.Data,
 			&i.CreatedAt,
+			&i.Total,
 		); err != nil {
 			return nil, err
 		}

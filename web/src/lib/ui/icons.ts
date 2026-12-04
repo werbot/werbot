@@ -1,11 +1,11 @@
 /**
  * miso-ui icon registry — the full original Miso icon set, generated
- * 1:1 from the product SVG sprites (791 icons across 11 sprites).
+ * 1:1 from the product SVG sprites (789 icons across 11 sprites).
  *
  * Naming follows the original sprites:
  * - core icons have plain names: `done`, `close`, `star`, `tune`, …
  * - namespaced sprites use a prefix: `arrows/chevron-down`, `editor/bold`,
- *   `props/date`, `roles/owner`, `color/…`, `social/…`, `tools/…`
+ *   `props/date`, `roles/team_admin`, `color/…`, `social/…`, `tools/…`
  *
  * Compact legacy aliases (`x` → `close`, `trash` → `trash_can`, …) are kept
  * for backwards compatibility.
