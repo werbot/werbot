@@ -2,7 +2,7 @@
 # Demo: an AI agent works on "production" with no key and no password.
 # Usage: demo.sh [--ci]   (--ci does not wait for Enter between steps)
 # Needs docker compose, curl, jq, openssl, ssh and a werbot CLI (WERBOT_BIN, default "werbot").
-# Set WERBOT_VERSION to a published image tag (default v1.1.0).
+# Set WERBOT_VERSION to a published image tag (default v1.1.1).
 # The stack is throwaway: every secret is generated here, `down -v` runs on exit.
 set -euo pipefail
 
@@ -15,7 +15,7 @@ TMP=$(mktemp -d)
 login_pid=
 wait_pid=
 
-export WERBOT_VERSION=${WERBOT_VERSION:-v1.1.0}
+export WERBOT_VERSION=${WERBOT_VERSION:-v1.1.1}
 WERBOT_SECRET_KEY=$(openssl rand -base64 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 DEMO_TARGET_PASSWORD=$(openssl rand -hex 12)
