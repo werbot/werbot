@@ -1,12 +1,17 @@
 package cli
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/clientauth"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
@@ -61,4 +66,70 @@ func TestStatusNotLoggedIn(t *testing.T) {
 	h := newHarness(t)
 	h.logout(t)
 	assert.EqualError(t, h.run("status"), "not logged in; run werbot login --server <url>")
+}
+
+func TestStatusJSON(t *testing.T) {
+	h := newHarness(t)
+	p, err := clientauth.Current(h.home, h.env.Getenv)
+	require.NoError(t, err)
+	p.AccessExpiry = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	require.NoError(t, p.Save(h.home))
+	cert := h.plantCert(t, sshca.UserCertTTL)
+	require.NoError(t, h.run("status", "--json"))
+	want := map[string]string{ //nolint:gosec // test data, not credentials
+		"server": h.srv.URL, "login": "alice", "organization": "Acme", "state": "ok",
+		"token_expires":       "2030-01-02T03:04:05Z",
+		"certificate_expires": time.Unix(int64(cert.ValidBefore), 0).UTC().Format(time.RFC3339), //nolint:gosec // test time
+	}
+	raw, err := json.Marshal(want)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(raw), h.out.String())
+}
+
+// addProfile saves a profile of server for alice next to the harness profile.
+func addProfile(t *testing.T, h *harness, server string) {
+	t.Helper()
+	p := &clientauth.Profile{
+		Server: server, Login: "alice", AccessToken: "a", RefreshToken: "r",
+		AccessExpiry: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC),
+	}
+	require.NoError(t, p.Save(h.home))
+}
+
+func TestStatusAllJSON(t *testing.T) {
+	h := newHarness(t)
+	expired := newHarness(t)
+	expired.unauth = true
+	addProfile(t, h, expired.srv.URL)
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	addProfile(t, h, down.URL)
+
+	require.NoError(t, h.run("status", "--all", "--json"))
+	var got struct {
+		Profiles []map[string]string `json:"profiles"`
+	}
+	require.NoError(t, json.Unmarshal(h.out.Bytes(), &got))
+	byServer := map[string]map[string]string{}
+	for _, p := range got.Profiles {
+		byServer[p["server"]] = p
+	}
+	require.Len(t, byServer, 3)
+	assert.Equal(t, "ok", byServer[h.srv.URL]["state"])
+	assert.Equal(t, "Acme", byServer[h.srv.URL]["organization"])
+	assert.Equal(t, "expired", byServer[expired.srv.URL]["state"])
+	assert.NotContains(t, byServer[expired.srv.URL], "organization")
+	assert.Equal(t, "2030-01-02T03:04:05Z", byServer[expired.srv.URL]["token_expires"])
+	assert.Equal(t, "error", byServer[down.URL]["state"])
+	assert.NotEmpty(t, byServer[down.URL]["error"])
+	assert.Zero(t, h.issued, "--all does not renew certificates")
+}
+
+func TestStatusAllTable(t *testing.T) {
+	h := newHarness(t)
+	require.NoError(t, h.run("status", "--all"))
+	lines := strings.Split(strings.TrimSpace(h.out.String()), "\n")
+	require.Len(t, lines, 2)
+	assert.Regexp(t, `^SERVER\s+LOGIN\s+TOKEN EXPIRES\s+CERTIFICATE\s+STATE$`, lines[0])
+	assert.Regexp(t, `^http://\S+\s+alice\s+\S+Z\s+\S+Z\s+ok$`, lines[1])
 }

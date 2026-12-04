@@ -39,7 +39,7 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 | `werbot request <resource>` | Asks for access and waits for the decision ([Access requests](#access-requests)). |
 | `werbot requests` | Your access requests; `--to-approve` lists the pending requests you can decide. `--json`: one JSON document `{"requests":[…]}` ([JSON output](#json-output)). |
 | `werbot approve <id>`, `werbot deny <id>` | Decide a request; `--comment` adds a note for the requester. |
-| `werbot status` | Server, user, organization, token expiry and certificate; renews a certificate close to expiry. |
+| `werbot status` | Server, user, organization, token expiry and certificate; renews a certificate close to expiry. `--json`: one JSON document ([JSON output](#json-output)). `--all`: every saved human profile, checked online without renewing certificates; a table `SERVER LOGIN TOKEN EXPIRES CERTIFICATE STATE`, or with `--json` `{"profiles":[…]}`. |
 | `werbot logout` | Revokes the session on the server and removes the profile. |
 | `werbot mcp` | Serves MCP on stdio as an agent of your account ([AI agents](#ai-agents)). |
 | `werbot agent run -- <cmd>` | Runs a program with `ssh` set up for an agent run ([AI agents](#ai-agents)). |
@@ -182,6 +182,22 @@ Exit codes: `0` on success; `1` with the message on any error. `status` also exi
 ```
 
 `duration_seconds` is whole seconds. `expires_at` (RFC 3339, UTC) is the decision deadline of a pending request or the grant end of an approved access request, and is omitted otherwise. An empty list prints `{"requests":[]}`.
+
+`werbot status --json` prints:
+
+```json
+{"server":"https://werbot.example.com","login":"alice","organization":"acme","token_expires":"2026-12-04T12:00:00Z","certificate_expires":"2026-12-04T11:00:00Z","state":"ok"}
+```
+
+`certificate_expires` is omitted without a saved certificate. For an agent profile `agent` is set, `organization` is omitted and no API call is made. As in the text output, a certificate renewal error is returned (exit code 1) after the document is printed.
+
+`werbot status --all --json` prints one entry per saved human profile, sorted by `server`; agent profiles are skipped:
+
+```json
+{"profiles":[{"server":"https://a.example.com","login":"alice","organization":"acme","token_expires":"2026-12-04T12:00:00Z","certificate_expires":"2026-12-04T11:00:00Z","state":"ok"},{"server":"https://b.example.com","login":"alice","token_expires":"2026-12-04T12:00:00Z","state":"expired"},{"server":"https://c.example.com","login":"alice","token_expires":"2026-12-04T12:00:00Z","state":"error","error":"…"}]}
+```
+
+`state` is `ok`, `expired` (the session is revoked or expired: run `werbot login --server <url>`) or `error` (any other failure, text in `error`). `organization` is set only when `state` is `ok`. One failing profile never fails the command; no profiles print `{"profiles":[]}`.
 
 ## Windows
 

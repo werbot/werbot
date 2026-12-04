@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"text/tabwriter"
 	"time"
 
 	"connectrpc.com/connect"
@@ -74,15 +77,46 @@ func logoutCommand(env Env) *cobra.Command {
 	}
 }
 
+// statusJSON is one profile of `werbot status --json`.
+type statusJSON struct {
+	Server             string `json:"server"`
+	Login              string `json:"login"`
+	Organization       string `json:"organization,omitempty"`
+	TokenExpires       string `json:"token_expires"`
+	CertificateExpires string `json:"certificate_expires,omitempty"`
+	State              string `json:"state"`
+	Agent              string `json:"agent,omitempty"`
+	Error              string `json:"error,omitempty"`
+}
+
+func newStatusJSON(home string, p *clientauth.Profile) statusJSON {
+	s := statusJSON{Server: p.Server, Login: p.Login, TokenExpires: p.AccessExpiry.UTC().Format(time.RFC3339), State: "ok", Agent: p.Agent}
+	if until, ok := certExpiryAt(certPath(home, p)); ok {
+		s.CertificateExpires = until.Format(time.RFC3339)
+	}
+	return s
+}
+
+func certPath(home string, p *clientauth.Profile) string {
+	return filepath.Join(clientauth.Dir(home, p.Server), "id_ed25519-cert.pub")
+}
+
 func statusCommand(env Env) *cobra.Command {
-	return &cobra.Command{
+	var asJSON, all bool
+	cmd := &cobra.Command{
 		Use: "status", Short: "Show the logged-in server, user, organization and certificate", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if all {
+				return statusAll(cmd.Context(), env, asJSON)
+			}
 			home, p, err := loadAnyProfile(env)
 			if err != nil {
 				return err
 			}
 			if p.Agent != "" { // its token only exchanges for the agent: no API call
+				if asJSON {
+					return writeJSON(env.Stdout, newStatusJSON(home, p))
+				}
 				_, err = fmt.Fprintf(env.Stdout, "Server: %s\nUser: %s\nProfile: agent %s\n", p.Server, p.Login, p.Agent)
 				return err
 			}
@@ -92,12 +126,57 @@ func statusCommand(env Env) *cobra.Command {
 				return err
 			}
 			_, renewErr := p.Signer(cmd.Context(), home) // renews a certificate close to expiry
+			if asJSON {
+				s := newStatusJSON(home, p)
+				s.Login, s.Organization = sess.Msg.GetUser().GetLogin(), sess.Msg.GetOrganization().GetName()
+				return errors.Join(writeJSON(env.Stdout, s), renewErr)
+			}
 			_, err = fmt.Fprintf(env.Stdout, "Server: %s\nUser: %s\nOrganization: %s\nToken expires: %s\nCertificate: %s\n",
 				p.Server, sess.Msg.GetUser().GetLogin(), sess.Msg.GetOrganization().GetName(),
-				p.AccessExpiry.Format(time.RFC3339), certStatus(filepath.Join(clientauth.Dir(home, p.Server), "id_ed25519-cert.pub")))
+				p.AccessExpiry.Format(time.RFC3339), certStatus(certPath(home, p)))
 			return errors.Join(renewErr, err)
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print one JSON document")
+	cmd.Flags().BoolVar(&all, "all", false, "show every saved profile, not only the current one")
+	return cmd
+}
+
+// statusAll checks every saved profile online. One failing profile never fails the command,
+// and no certificate is renewed.
+func statusAll(ctx context.Context, env Env, asJSON bool) error {
+	home, err := clientauth.Home(env.Getenv)
+	if err != nil {
+		return err
+	}
+	ps, err := clientauth.Profiles(home)
+	if err != nil {
+		return err
+	}
+	out := make([]statusJSON, 0, len(ps))
+	for _, p := range ps {
+		s := newStatusJSON(home, p)
+		sess, err := werbotv1connect.NewAuthServiceClient(p.HTTPClient(), p.Server).
+			GetSession(ctx, connect.NewRequest(&werbotv1.GetSessionRequest{}))
+		switch {
+		case errors.Is(loginRequired(err), clientauth.ErrLoginRequired):
+			s.State = "expired"
+		case err != nil:
+			s.State, s.Error = "error", err.Error()
+		default:
+			s.Organization = sess.Msg.GetOrganization().GetName()
+		}
+		out = append(out, s)
+	}
+	if asJSON {
+		return writeJSON(env.Stdout, map[string]any{"profiles": out})
+	}
+	w := tabwriter.NewWriter(env.Stdout, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "SERVER\tLOGIN\tTOKEN EXPIRES\tCERTIFICATE\tSTATE")
+	for _, s := range out {
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", s.Server, s.Login, s.TokenExpires, cmp.Or(s.CertificateExpires, "none"), s.State)
+	}
+	return w.Flush()
 }
 
 // certExpiry is the end of the certificate validity.
@@ -108,19 +187,27 @@ func certExpiry(c *ssh.Certificate) time.Time {
 	return time.Unix(int64(c.ValidBefore), 0).UTC() //nolint:gosec // certificate times fit in int64
 }
 
-// certStatus describes the saved certificate: "valid until <time>", "expired <time>" or "none".
-func certStatus(path string) string {
+// certExpiryAt is the end of the validity of the certificate file at path.
+func certExpiryAt(path string) (time.Time, bool) {
 	raw, err := os.ReadFile(path) //nolint:gosec // the user's own profile directory
 	if err != nil {
-		return "none"
+		return time.Time{}, false
 	}
 	k, _, _, _, err := ssh.ParseAuthorizedKey(raw)
 	cert, ok := k.(*ssh.Certificate)
 	if err != nil || !ok {
-		return "none"
+		return time.Time{}, false
 	}
-	until := certExpiry(cert)
-	if time.Now().After(until) {
+	return certExpiry(cert), true
+}
+
+// certStatus describes the saved certificate: "valid until <time>", "expired <time>" or "none".
+func certStatus(path string) string {
+	until, ok := certExpiryAt(path)
+	switch {
+	case !ok:
+		return "none"
+	case time.Now().After(until):
 		return "expired " + until.Format(time.RFC3339)
 	}
 	return "valid until " + until.Format(time.RFC3339)
