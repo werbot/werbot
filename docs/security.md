@@ -24,17 +24,17 @@ sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --chec
 cosign verify \
   --certificate-identity-regexp '^https://github\.com/werbot/werbot/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/werbot/werbot:v1.1.0
+  ghcr.io/werbot/werbot:v1.1.1
 ```
 
-Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signature is stored in the new bundle format, and cosign 2.x prints `no signatures found` for it. To pin one release exactly, replace the regexp by `--certificate-identity https://github.com/werbot/werbot/.github/workflows/release.yml@refs/tags/v1.1.0`.
+Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signature is stored in the new bundle format, and cosign 2.x prints `no signatures found` for it. To pin one release exactly, replace the regexp by `--certificate-identity https://github.com/werbot/werbot/.github/workflows/release.yml@refs/tags/v1.1.1`.
 
 ## SBOM
 
 Each archive has an SPDX SBOM in the release assets: `*.tar.gz.sbom.json` and `*.zip.sbom.json`. The image SBOM:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.1.0 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.1.1 --format '{{ json .SBOM }}'
 ```
 
 ## Threat model

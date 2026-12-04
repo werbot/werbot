@@ -7,7 +7,7 @@ Werbot ships as a Docker image (`ghcr.io/werbot/werbot`) and as release archives
 You need Docker with Compose v2. Run in an empty directory:
 
 ```sh
-export WERBOT_VERSION=v1.1.0
+export WERBOT_VERSION=v1.1.1
 mkdir werbot && cd werbot
 curl -fsSLO https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/docker-compose.yaml
 curl -fsSL https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/.env.example -o .env
@@ -77,21 +77,21 @@ Release archives, the version has no `v`:
 | `werbot_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) | `werbot`, the client for people, CI and SSH hosts (`werbot host`) | `linux`, `darwin` (`amd64`, `arm64`), `windows` |
 | `werbot-server_<version>_<os>_<arch>.tar.gz` | `werbot-server`, the server, the gateway and the web UI | `linux`, `darwin` (`amd64`, `arm64`) |
 
-For example `werbot-server_1.1.0_linux_amd64.tar.gz`. `werbot-server` is supported on Linux and macOS only; the `werbot` client runs on Linux, macOS and Windows. On Windows only `werbot connect` is supported ([connect.md](connect.md)).
+For example `werbot-server_1.1.1_linux_amd64.tar.gz`. `werbot-server` is supported on Linux and macOS only; the `werbot` client runs on Linux, macOS and Windows. On Windows only `werbot connect` is supported ([connect.md](connect.md)).
 
 1. From the [releases page](https://github.com/werbot/werbot/releases) download the archive for your platform, `checksums.txt` and `checksums.txt.sigstore.json`.
 2. Verify them: [security.md](security.md#verifying-releases).
 3. Unpack and install. Server:
 
    ```sh
-   tar -xzf werbot-server_1.1.0_linux_amd64.tar.gz werbot-server
+   tar -xzf werbot-server_1.1.1_linux_amd64.tar.gz werbot-server
    sudo install -m 0755 werbot-server /usr/local/bin/werbot-server
    ```
 
    Client:
 
    ```sh
-   tar -xzf werbot_1.1.0_linux_amd64.tar.gz werbot
+   tar -xzf werbot_1.1.1_linux_amd64.tar.gz werbot
    sudo install -m 0755 werbot /usr/local/bin/werbot
    ```
 
