@@ -1,4 +1,4 @@
-// Package cli holds the werbot client commands (connect, and the login family).
+// Package cli holds the werbot client: its root command and the commands (connect, and the login family).
 // It depends only on client-side packages, never on the server or its domains.
 package cli
 
@@ -21,10 +21,10 @@ type Env struct {
 	OpenBrowser func(string) error
 }
 
-// Commands returns the client commands of the root command. A token the
+// commands returns the client commands of the root command. A token the
 // server refuses or a refused refresh ends any of them with ErrLoginRequired,
 // except werbot host, which runs on an SSH host without a login.
-func Commands(env Env) []*cobra.Command {
+func commands(env Env) []*cobra.Command {
 	cmds := []*cobra.Command{
 		loginCommand(env), logoutCommand(env), statusCommand(env), lsCommand(env),
 		sshCommand(env), sshConfigCommand(env), connectCommand(env), newProxyCommand(env),

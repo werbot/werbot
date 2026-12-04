@@ -1,27 +1,29 @@
-// Package werbot is the entry point of the werbot binary.
+// Package werbot is the entry point of the werbot and werbot-server binaries.
 package werbot
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
-
-	"github.com/werbot/werbot/internal/app"
 )
 
-// Main runs the werbot CLI until one of stopSignals. An error with an
-// ExitCode method ends the process with that code and no message; any other
-// error prints "werbot: <err>" and exits 1.
-func Main() {
+// RunFunc runs a binary's command line until it is done or ctx ends.
+type RunFunc func(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error
+
+// Main runs run until one of stopSignals. An error with an ExitCode method
+// ends the process with that code and no message; any other error prints
+// "<name>: <err>" and exits 1.
+func Main(name string, run RunFunc) {
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals()...)
-	err := app.Run(ctx, os.Args[1:], os.Getenv, os.Stdout)
+	err := run(ctx, os.Args[1:], os.Getenv, os.Stdout)
 	stop()
 	code, report := exitCode(err)
 	if report {
-		fmt.Fprintf(os.Stderr, "werbot: %v\n", err)
+		fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 	}
 	if code != 0 {
 		os.Exit(code)

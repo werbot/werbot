@@ -21,6 +21,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/cli"
 	"github.com/werbot/werbot/internal/clientauth"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -104,7 +105,7 @@ func TestE2ERevokedCLISessionRejectsNextConnection(t *testing.T) {
 
 	_, _, err = s.dial(s.gwSSH, "alice+srv", signer)
 	require.ErrorContains(t, err, "unable to authenticate", "the certificate is still valid; its session is not")
-	require.EqualError(t, Run(ctx, []string{"ls"}, env(map[string]string{"WERBOT_HOME": home}), &bytes.Buffer{}),
+	require.EqualError(t, cli.Run(ctx, []string{"ls"}, env(map[string]string{"WERBOT_HOME": home}), &bytes.Buffer{}),
 		clientauth.ErrLoginRequired.Error(), "the API refuses the access token of the revoked session")
 	out, err := run(a, "echo still")
 	require.NoError(t, err)
@@ -198,7 +199,7 @@ func TestE2EOpenSSHConfig(t *testing.T) {
 	ctx, getenv := context.Background(), env(map[string]string{"WERBOT_HOME": home})
 
 	var cfg bytes.Buffer
-	require.NoError(t, Run(ctx, []string{"ssh-config"}, getenv, &cfg))
+	require.NoError(t, cli.Run(ctx, []string{"ssh-config"}, getenv, &cfg))
 	path := filepath.Join(t.TempDir(), "ssh_config")
 	require.NoError(t, os.WriteFile(path, cfg.Bytes(), 0o600))
 	host, _, err := net.SplitHostPort(strings.TrimPrefix(s.url, "http://"))
@@ -208,6 +209,6 @@ func TestE2EOpenSSHConfig(t *testing.T) {
 	assert.Equal(t, "hi\n", string(out))
 
 	var stdout bytes.Buffer
-	require.NoError(t, Run(ctx, []string{"ssh", "srv", "--", "echo", "hi"}, getenv, &stdout))
+	require.NoError(t, cli.Run(ctx, []string{"ssh", "srv", "--", "echo", "hi"}, getenv, &stdout))
 	assert.Equal(t, "hi\n", stdout.String())
 }

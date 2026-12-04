@@ -40,7 +40,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "upgrade stand: %v\n", err)
 		os.Exit(1)
 	}
-	st = &stand{env: map[string]string{"WERBOT_VERSION": upgradeFrom, "GATEWAY_VERSION": upgradeFrom}, tmp: tmp}
+	st = &stand{env: map[string]string{"WERBOT_VERSION": upgradeFrom, "GATEWAY_VERSION": upgradeFrom, "WERBOT_HEALTHCHECK_BIN": "/werbot"}, tmp: tmp}
 	ctx := context.Background()
 	if err := st.compose(ctx, nil, nil, "down", "-v", "--remove-orphans"); err != nil {
 		fmt.Fprintf(os.Stderr, "upgrade stand: %v\n", err)
@@ -76,6 +76,7 @@ func TestUpgradeFromBeta(t *testing.T) {
 
 	// counts before any server start: werbot migrate runs alone (preflight 26: C14)
 	st.env["WERBOT_VERSION"] = candidate
+	delete(st.env, "WERBOT_HEALTHCHECK_BIN") // the candidate image has /werbot-server
 	st.run(t, "run", "--rm", "--no-deps", "werbot", "migrate")
 	assert.Equal(t, maxMigration(t), st.psql(t, "SELECT max(version_id) FROM goose_db_version"))
 	after := st.counts(t)
@@ -119,6 +120,7 @@ func TestUpgradeRestoreBackupToBeta(t *testing.T) {
 	st.pgRestore(t, st.dump, "-U", "werbot", "-d", "werbot")
 
 	st.env["WERBOT_VERSION"] = upgradeFrom
+	st.env["WERBOT_HEALTHCHECK_BIN"] = "/werbot"
 	st.run(t, "up", "-d", "--wait", "werbot")
 	alice := st.login(t, "alice@example.com", alicePassword)
 	ver, err := alice.System.GetVersion(t.Context(), connect.NewRequest(&werbotv1.GetVersionRequest{}))

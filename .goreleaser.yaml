@@ -12,16 +12,33 @@ builds:
     goarch: [amd64, arm64]
     flags: [-trimpath]
     mod_timestamp: "{{ .CommitTimestamp }}"
-    ldflags:
+    ldflags: &ldflags
       - -s -w
       - -X github.com/werbot/werbot/internal/platform/version.Version={{ .Version }}
       - -X github.com/werbot/werbot/internal/platform/version.Commit={{ .ShortCommit }}
       - -X github.com/werbot/werbot/internal/platform/version.BuildDate={{ .CommitDate }}
+  - id: werbot-server
+    main: ./cmd/werbot-server
+    binary: werbot-server
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags: *ldflags
 
 archives:
-  - formats: [tar.gz]
+  - id: werbot
+    ids: [werbot]
+    formats: [tar.gz]
     format_overrides: [{ goos: windows, formats: [zip] }]
-    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    name_template: "werbot_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+    builds_info: { mtime: "{{ .CommitDate }}" }
+  - id: werbot-server
+    ids: [werbot-server]
+    formats: [tar.gz]
+    name_template: "werbot-server_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files: [LICENSE, README.md]
     builds_info: { mtime: "{{ .CommitDate }}" }
 
@@ -40,6 +57,7 @@ signs:
 dockers_v2:
   - images: [ghcr.io/werbot/werbot]
     tags: ["v{{ .Version }}", "{{ if not .Prerelease }}latest{{ end }}"] # latest: releases without a suffix only (owner decision); an empty tag is skipped
+    ids: [werbot, werbot-server]
     dockerfile: deploy/Dockerfile.release
     platforms: [linux/amd64, linux/arm64]
     labels:

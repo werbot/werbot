@@ -44,10 +44,10 @@ jobs:
   go-checks:
     runs-on: ubuntu-latest
     env:
-      # ./cmd/werbot for linux/amd64, built CI-style: 125 344 444 bytes with the
-      # openbao client (stage 25 T8; 125 345 080 at the stage end), plus 2 MiB
-      # of headroom
-      MAX_BINARY_BYTES: 127441596
+      # linux/amd64, built CI-style, plus 2 MiB of headroom each: ./cmd/werbot
+      # (client) 33 728 280 bytes, ./cmd/werbot-server 121 264 121 bytes
+      MAX_CLIENT_BYTES: 35825432
+      MAX_SERVER_BYTES: 123361273
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,9 +65,11 @@ jobs:
       - run: go tool -modfile=tools/go.mod sqlc diff
       - run: go mod tidy -diff
       - run: go mod tidy -modfile=tools/go.mod -diff
-      - run: GOOS=windows go build ./...
+      - run: GOOS=windows go build ./cmd/werbot
       - name: Binary size
-        run: CGO_ENABLED=0 go build -o werbot ./cmd/werbot && test "$(stat -c %s werbot)" -le "$MAX_BINARY_BYTES"
+        run: |
+          CGO_ENABLED=0 go build -o werbot ./cmd/werbot && test "$(stat -c %s werbot)" -le "$MAX_CLIENT_BYTES"
+          CGO_ENABLED=0 go build -o werbot-server ./cmd/werbot-server && test "$(stat -c %s werbot-server)" -le "$MAX_SERVER_BYTES"
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0

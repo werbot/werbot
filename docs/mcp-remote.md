@@ -1,6 +1,6 @@
 # Remote MCP
 
-`werbot server` serves an MCP endpoint over HTTPS at `<WERBOT_PUBLIC_URL>/mcp`. An MCP client (Claude Code, Cursor, Codex or any client that speaks Streamable HTTP and OAuth 2.1) connects by URL, with no `werbot` binary on the machine. The agent acts for the person who consents, its **sponsor**, exactly as with [`werbot mcp`](agents.md#werbot-mcp): same tools, same baseline, same limits and kill switch. This guide covers connecting a client, consent, the endpoint's rules and limits, `propose_plan`, and running it behind a reverse proxy.
+`werbot-server server` serves an MCP endpoint over HTTPS at `<WERBOT_PUBLIC_URL>/mcp`. An MCP client (Claude Code, Cursor, Codex or any client that speaks Streamable HTTP and OAuth 2.1) connects by URL, with no `werbot` binary on the machine. The agent acts for the person who consents, its **sponsor**, exactly as with [`werbot mcp`](agents.md#werbot-mcp): same tools, same baseline, same limits and kill switch. This guide covers connecting a client, consent, the endpoint's rules and limits, `propose_plan`, and running it behind a reverse proxy.
 
 ## Connect a client
 
@@ -108,7 +108,7 @@ location = /mcp {
 
 Any replica can serve any request. The hash on the `Authorization` header sends one client to one replica, so its warm database sessions are reused. The access token changes every 10 minutes, so the client may move to another replica then; its warm sessions on the old one idle out after 5 minutes. Without the hash the endpoint still works, with a cold session more often.
 
-`werbot web` proxies exactly `/mcp` to the server ([web.md](web.md)). That proxy waits 30 seconds for response headers, so a tool call that sends no early headers fails through it with `503`. For long calls, point the client at the server URL (`WERBOT_PUBLIC_URL`) directly. Clients must use `WERBOT_PUBLIC_URL/mcp` in either case.
+`werbot-server web` proxies exactly `/mcp` to the server ([web.md](web.md)). That proxy waits 30 seconds for response headers, so a tool call that sends no early headers fails through it with `503`. For long calls, point the client at the server URL (`WERBOT_PUBLIC_URL`) directly. Clients must use `WERBOT_PUBLIC_URL/mcp` in either case.
 
 ## Diagnostics
 

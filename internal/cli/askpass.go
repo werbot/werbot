@@ -21,9 +21,9 @@ type stdio struct {
 	io.Writer
 }
 
-// RunAskpass answers prompt on the controlling terminal (stdin and stderr when
+// runAskpass answers prompt on the controlling terminal (stdin and stderr when
 // there is none) and writes the answer to stdout for ssh.
-func RunAskpass(env Env, prompt string) error {
+func runAskpass(env Env, prompt string) error {
 	tty, err := openTTY()
 	if err != nil {
 		return Askpass(env, stdio{env.Stdin, env.Stderr}, prompt)

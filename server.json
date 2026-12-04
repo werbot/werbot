@@ -16,6 +16,7 @@
       "transport": { "type": "stdio" },
       "runtimeHint": "docker",
       "runtimeArguments": [
+        { "type": "named", "name": "--entrypoint", "value": "/werbot" },
         {
           "type": "named",
           "name": "--mount",

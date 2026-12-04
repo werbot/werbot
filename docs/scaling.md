@@ -4,11 +4,11 @@ Werbot scales horizontally and runs highly available in the Community edition. T
 
 ## Topology
 
-- N replicas of `werbot server` behind a load balancer.
+- N replicas of `werbot-server server` behind a load balancer.
 - One PostgreSQL primary.
 - S3-compatible storage for session recordings.
-- Gateway pools: several `werbot gateway` instances per pool.
-- The UI is embedded in `werbot server` (default), or it runs on its own host and domain as replicas of `werbot web` (`WERBOT_WEB_EMBEDDED=false` on the server, `WERBOT_WEB_API_URL` on `werbot web`; see [web.md](web.md)). Set `WERBOT_WEB_URL` on the server to the UI address (links in emails) and `WERBOT_TRUSTED_PROXIES` to the `werbot web` address (client IPs in sessions and audit).
+- Gateway pools: several `werbot-server gateway` instances per pool.
+- The UI is embedded in `werbot-server server` (default), or it runs on its own host and domain as replicas of `werbot-server web` (`WERBOT_WEB_EMBEDDED=false` on the server, `WERBOT_WEB_API_URL` on `werbot-server web`; see [web.md](web.md)). Set `WERBOT_WEB_URL` on the server to the UI address (links in emails) and `WERBOT_TRUSTED_PROXIES` to the `werbot-server web` address (client IPs in sessions and audit).
 
 All state lives in PostgreSQL:
 
@@ -16,14 +16,14 @@ All state lives in PostgreSQL:
 - One-time start-up work runs under an advisory lock.
 - The River leader schedules periodic jobs and any replica runs them.
 
-Redis and NATS are not needed. The default all-in-one mode (`werbot server`, one address for API and UI) is the single-replica case of the same design. There is no Helm chart. A one-host example is in [Cluster example](#cluster-example).
+Redis and NATS are not needed. The default all-in-one mode (`werbot-server server`, one address for API and UI) is the single-replica case of the same design. There is no Helm chart. A one-host example is in [Cluster example](#cluster-example).
 
 ## Load balancing
 
 | Port | Balancer | Notes |
 | --- | --- | --- |
 | `WERBOT_HTTP_ADDR` (UI and API) | L7, any replica | Sticky sessions are not needed: sessions live in PostgreSQL. Health check `GET /readyz`. Put the balancer addresses in `WERBOT_TRUSTED_PROXIES`. |
-| `WERBOT_WEB_ADDR` (UI and API through `werbot web`, when the UI is separate) | L7, any `werbot web` replica | Terminate TLS on the balancer. Health check `GET /readyz` of web (it does not depend on the server). Put the balancer address in `WERBOT_TRUSTED_PROXIES` of web and the web subnet in `WERBOT_TRUSTED_PROXIES` of the server. |
+| `WERBOT_WEB_ADDR` (UI and API through `werbot-server web`, when the UI is separate) | L7, any `werbot-server web` replica | Terminate TLS on the balancer. Health check `GET /readyz` of web (it does not depend on the server). Put the balancer address in `WERBOT_TRUSTED_PROXIES` of web and the web subnet in `WERBOT_TRUSTED_PROXIES` of the server. |
 | `WERBOT_GATEWAY_ADDR` (gateway tunnel) | L4 TCP passthrough only | No TLS termination (mTLS ends on the replica) and no PROXY protocol. The external port must equal the port of `WERBOT_GATEWAY_ADDR`, because a gateway dials `https://<host of WERBOT_PUBLIC_URL>:<port of WERBOT_GATEWAY_ADDR>`. Long streams rebalance by themselves: a replica closes a stream after 30 minutes ±20% and the gateway reconnects at once without dropping SSH sessions. |
 | `WERBOT_GATEWAY_SSH_ADDR` (SSH to a pool) | L4 with PROXY protocol v2 | HAProxy `send-proxy-v2`, nginx `proxy_protocol on` or AWS NLB proxy protocol v2, plus `WERBOT_GATEWAY_PROXY_PROTOCOL=true` on the instances. Expose the port to the balancer only. Health check `GET /readyz` on `WERBOT_GATEWAY_HTTP_ADDR`. Without a balancer use DNS round-robin: all instances of a pool serve one host key. |
 | `WERBOT_GATEWAY_WS_ADDR` (SSH over WebSocket, optional) | L7, any instance of the pool | TLS on the balancer or on the gateway (`WERBOT_GATEWAY_WS_TLS_CERT`, `WERBOT_GATEWAY_WS_TLS_KEY`). Pass `Upgrade` and `Connection` and set `X-Forwarded-For`; put the balancer address in `WERBOT_GATEWAY_TRUSTED_PROXIES`. Health check `GET /readyz` on `WERBOT_GATEWAY_HTTP_ADDR`. See [gateway.md](gateway.md#websocket-input). |
@@ -32,7 +32,7 @@ The L4 idle timeout of the balancer must be longer than `WERBOT_GATEWAY_IDLE_TIM
 
 ### WebSocket streams
 
-The web terminal and the live view use WebSockets on `/api/terminal` and `/api/sessions/<id>/live` ([web-terminal.md](web-terminal.md)). The L7 balancer in front of the server (or of `werbot web`) must:
+The web terminal and the live view use WebSockets on `/api/terminal` and `/api/sessions/<id>/live` ([web-terminal.md](web-terminal.md)). The L7 balancer in front of the server (or of `werbot-server web`) must:
 
 - pass `Upgrade` and `Connection` (nginx: `proxy_http_version 1.1;`, `proxy_set_header Upgrade $http_upgrade;`, `proxy_set_header Connection $connection_upgrade;` with `map $http_upgrade $connection_upgrade { default upgrade; '' close; }`);
 - keep an idle connection at least 60 seconds: the server pings every browser connection every 30 seconds (nginx: `proxy_read_timeout 1h;`, as in the example `nginx.cluster.conf`);

@@ -13,7 +13,7 @@ import (
 func TestRootHelpListsCommands(t *testing.T) {
 	var out bytes.Buffer
 	require.NoError(t, Run(context.Background(), []string{"--help"}, env(nil), &out))
-	for _, cmd := range []string{"server", "gateway", "web", "connect", "migrate", "version", "healthcheck", "mcp", "agent", "agents", "host"} {
+	for _, cmd := range []string{"server", "gateway", "web", "migrate", "version", "healthcheck"} {
 		assert.Contains(t, out.String(), cmd)
 	}
 }
@@ -26,7 +26,7 @@ func TestRootNoArgsPrintsHelp(t *testing.T) {
 
 func TestRunUnknownCommand(t *testing.T) {
 	err := Run(context.Background(), []string{"bogus"}, env(nil), io.Discard)
-	assert.ErrorContains(t, err, `unknown command "bogus" for "werbot"`)
+	assert.ErrorContains(t, err, `unknown command "bogus" for "werbot-server"`)
 }
 
 func TestRoleFlagsUnchanged(t *testing.T) {
@@ -34,20 +34,15 @@ func TestRoleFlagsUnchanged(t *testing.T) {
 	assert.NoError(t, Run(ctx, []string{"gateway", "--help"}, env(nil), io.Discard))
 	err := Run(ctx, []string{"gateway", "--bogus"}, env(nil), io.Discard)
 	assert.ErrorContains(t, err, "flag provided but not defined: -bogus")
-	err = Run(ctx, []string{"connect", "-gateway", "h", "-login", "a", "pg"}, env(nil), io.Discard)
-	require.Error(t, err)
-	assert.NotContains(t, err.Error(), "flag provided")
 	err = Run(ctx, []string{"server", "--with-gateway"}, env(nil), io.Discard)
 	assert.ErrorContains(t, err, "WERBOT_DATABASE_URL")
 }
 
-func TestRunConnectUsage(t *testing.T) {
-	ctx := context.Background()
-	err := Run(ctx, []string{"connect", "pg"}, env(nil), io.Discard)
-	assert.ErrorContains(t, err, "WERBOT_CONNECT_GATEWAY")
-	err = Run(ctx, []string{"connect"}, env(map[string]string{"WERBOT_CONNECT_GATEWAY": "gw", "WERBOT_CONNECT_LOGIN": "alice"}), io.Discard)
-	assert.ErrorContains(t, err, "usage: werbot connect [flags] [<local_port>:]<resource>[:<target_port>] ...")
-	assert.NoError(t, Run(ctx, []string{"connect", "-h"}, env(nil), io.Discard), "help is not an error")
+func TestRootRejectsClientCommands(t *testing.T) {
+	for _, name := range []string{"connect", "ssh", "ls"} {
+		err := Run(context.Background(), []string{name}, env(nil), io.Discard)
+		assert.ErrorContains(t, err, "unknown command", name)
+	}
 }
 
 func TestRoleRejectsExtraArgs(t *testing.T) {
