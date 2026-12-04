@@ -37,7 +37,7 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 | `werbot connect <resource> ...` | As in [connect.md](connect.md), with the login, gateway, key and `known_hosts` taken from the profile. |
 | `werbot proxy <target>` | Connects stdin and stdout to a gateway, for an OpenSSH `ProxyCommand` ([OpenSSH config](#openssh-config)). |
 | `werbot request <resource>` | Asks for access and waits for the decision ([Access requests](#access-requests)). |
-| `werbot requests` | Your access requests; `--to-approve` lists the pending requests you can decide. |
+| `werbot requests` | Your access requests; `--to-approve` lists the pending requests you can decide. `--json`: one JSON document `{"requests":[…]}` ([JSON output](#json-output)). |
 | `werbot approve <id>`, `werbot deny <id>` | Decide a request; `--comment` adds a note for the requester. |
 | `werbot status` | Server, user, organization, token expiry and certificate; renews a certificate close to expiry. |
 | `werbot logout` | Revokes the session on the server and removes the profile. |
@@ -174,6 +174,14 @@ Exit codes: `0` on success; `1` with the message on any error. `status` also exi
 ```
 
 `access` is `yes` for a resource you can open, else `request`. `gateway` is the SSH address, or the WebSocket URL for a WebSocket-only pool. An empty list prints `{"resources":[]}`.
+
+`werbot requests [--to-approve] --json` prints:
+
+```json
+{"requests":[{"id":"019a…","kind":"access","status":"pending","resource":"pg","requester":"bob","reason":"deploy","duration_seconds":7200,"expires_at":"2026-12-04T12:00:00Z"}]}
+```
+
+`duration_seconds` is whole seconds. `expires_at` (RFC 3339, UTC) is the decision deadline of a pending request or the grant end of an approved access request, and is omitted otherwise. An empty list prints `{"requests":[]}`.
 
 ## Windows
 

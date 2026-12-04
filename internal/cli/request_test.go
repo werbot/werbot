@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -176,6 +177,41 @@ func TestRequestsTable(t *testing.T) {
 	for id, want := range map[string]string{"r2": "2026-11-20T15:30:00Z", "r3": "2026-11-20T15:30:00Z", "r4": "-", "r5": "-", "r6": "-"} {
 		assert.Regexp(t, `\n`+id+`\s+\w+\s+0s\s+`+want+`\s*\n`, h.out.String(), "EXPIRES is the deadline of a pending request and the grant end of an approved access request")
 	}
+}
+
+func TestRequestsJSON(t *testing.T) {
+	h, f := requestHarness(t)
+	at := timestamppb.New(time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC))
+	f.list = func(*werbotv1.ListRequestsRequest) []*werbotv1.AccessRequest {
+		return []*werbotv1.AccessRequest{
+			{Id: "r1", Kind: "access", Status: "pending", ResourceName: "pg", RequesterLogin: "bob",
+				Reason: "deploy", Duration: durationpb.New(2 * time.Hour), ExpiresAt: at},
+			{Id: "r2", Kind: "access", Status: "denied", ResourceName: "pg", RequesterLogin: "bob", ExpiresAt: at},
+		}
+	}
+	require.NoError(t, h.run("requests", "--json"))
+	assert.JSONEq(t, `{"requests":[
+		{"id":"r1","kind":"access","status":"pending","resource":"pg","requester":"bob","reason":"deploy","duration_seconds":7200,"expires_at":"2026-12-04T12:00:00Z"},
+		{"id":"r2","kind":"access","status":"denied","resource":"pg","requester":"bob","reason":"","duration_seconds":0}]}`, h.out.String())
+}
+
+func TestRequestsToApproveJSON(t *testing.T) {
+	h, f := requestHarness(t)
+	var scope werbotv1.RequestScope
+	f.list = func(r *werbotv1.ListRequestsRequest) []*werbotv1.AccessRequest {
+		scope = r.GetScope()
+		return nil
+	}
+	require.NoError(t, h.run("requests", "--to-approve", "--json"))
+	assert.Equal(t, werbotv1.RequestScope_REQUEST_SCOPE_TO_APPROVE, scope)
+	assert.True(t, json.Valid(h.out.Bytes()))
+}
+
+func TestRequestsJSONEmpty(t *testing.T) {
+	h, f := requestHarness(t)
+	f.list = func(*werbotv1.ListRequestsRequest) []*werbotv1.AccessRequest { return nil }
+	require.NoError(t, h.run("requests", "--json"))
+	assert.Equal(t, "{\"requests\":[]}\n", h.out.String())
 }
 
 func TestApproveDeny(t *testing.T) {
