@@ -61,7 +61,18 @@ test('pool with two instances, join token and revocation', async ({ page, baseUR
 	}
 	await expect(pool.getByText('2 of 2')).toBeVisible({ timeout: 30_000 });
 
-	await pool.getByRole('row').filter({ hasText: '2 of 2' }).getByRole('button', { name: en.common_more }).click();
+	// a used-up token enrolls nothing more: it shows its state instead of a menu
+	const used = pool.getByRole('row').filter({ hasText: '2 of 2' });
+	await expect(used.getByText(en.gateways_token_used_up, { exact: true })).toBeVisible();
+	await expect(used.getByRole('button', { name: en.common_more })).toHaveCount(0);
+
+	// a working token is revoked from its row menu
+	await page.getByRole('button', { name: en.gateways_token_create }).click();
+	await dialog.getByLabel(en.gateways_token_max_uses).fill('1');
+	await dialog.getByRole('button', { name: en.gateways_token_create }).click();
+	await expect(dialog.locator('code')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await pool.getByRole('row').filter({ hasText: '0 of 1' }).getByRole('button', { name: en.common_more }).click();
 	await page.getByRole('menuitem', { name: en.gateways_token_revoke, exact: true }).click();
 	await expect(pool.getByText(en.gateways_token_revoked, { exact: true })).toBeVisible();
 
@@ -169,8 +180,10 @@ test('pool WebSocket URL is saved and a bad scheme is refused', async ({ page })
 	await expect(page.getByText(/ws_url must be a ws:\/\/ or wss:\/\/ URL/)).toBeVisible();
 
 	await field.fill('wss://gw.example.com/v1/ssh');
+	// the "Saved" toast of the new pool may still show: wait for the update call itself
+	const updated = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.GatewayService/UpdateGateway'));
 	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
-	await expect(page.getByText(en.common_saved).first()).toBeVisible();
+	expect((await updated).ok()).toBe(true);
 	await shot(page, 'sdd/stage15-wave1/screens/t12-pool-ws-url.png');
 	await page.reload();
 	await page.getByRole('button', { name: 'e2e-ws-pool', exact: true }).click();
