@@ -11,7 +11,7 @@ werbot login --server https://werbot.example.com
 The CLI opens the browser (the authorization code flow with PKCE and a redirect to `127.0.0.1`). The browser shows a consent page; approve it. On success the CLI prints `Logged in to <server> as <login>; certificate valid until <time>`. If the browser cannot be opened the URL is printed.
 
 - `--device` uses the device flow (RFC 8628) for a machine without a browser: the CLI prints a code and a URL to open on another device.
-- The server comes from `--server`, else `WERBOT_SERVER`, else the server of the last login. Without any of them the command fails with `--server is required`.
+- The server comes from `--server`, else `WERBOT_SERVER`, else the server of the last login. When none is set and stdin is a terminal, the command asks `Server URL [<last>]: ` on stderr (`Server URL: ` without a last login); an empty answer keeps the last server. Without a server the command fails with `--server is required`.
 - Use an `https://` server URL in production. Over `http://` the tokens travel in clear text ([security.md](security.md#cli-sessions-and-user-certificates)).
 
 ## Profiles

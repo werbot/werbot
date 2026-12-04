@@ -33,8 +33,20 @@ func loginCommand(env Env) *cobra.Command {
 				server = env.Getenv("WERBOT_SERVER")
 			}
 			if server == "" {
+				last := ""
 				if cur, err := clientauth.Current(home, env.Getenv); err == nil {
-					server = cur.Server
+					last = cur.Server
+				}
+				if server = last; env.Interactive {
+					prompt := "Server URL: "
+					if last != "" {
+						prompt = "Server URL [" + last + "]: "
+					}
+					answer, err := readLine(env, prompt)
+					if err != nil {
+						return err
+					}
+					server = cmp.Or(answer, last)
 				}
 			}
 			if server == "" {

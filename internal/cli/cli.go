@@ -19,6 +19,7 @@ type Env struct {
 	Stdout      io.Writer
 	Stderr      io.Writer
 	OpenBrowser func(string) error
+	Interactive bool // stdin is a terminal, so a command may prompt
 }
 
 // commands returns the client commands of the root command. A token the

@@ -158,3 +158,36 @@ func TestStatusAllTimeout(t *testing.T) {
 	assert.Equal(t, "error", states[hang.URL])
 	assert.Equal(t, "ok", states[h.srv.URL])
 }
+
+func TestLoginPromptsServer(t *testing.T) {
+	h := newHarness(t)
+	h.logout(t)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("http://typed.example\n")
+	_ = h.run("login")
+	assert.Contains(t, h.errOut.String(), "Server URL: ")
+	assert.Contains(t, h.opened, "http://typed.example/oauth/authorize?")
+}
+
+func TestLoginPromptKeepsLast(t *testing.T) {
+	h := newHarness(t)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("\n")
+	_ = h.run("login")
+	assert.Contains(t, h.errOut.String(), "Server URL ["+h.srv.URL+"]: ")
+	assert.Contains(t, h.opened, h.srv.URL+"/oauth/authorize?")
+}
+
+func TestLoginNoPromptWhenNotInteractive(t *testing.T) {
+	h := newHarness(t)
+	h.logout(t)
+	assert.EqualError(t, h.run("login"), "--server is required")
+	assert.NotContains(t, h.errOut.String(), "Server URL")
+}
+
+func TestLoginPromptEmptyFails(t *testing.T) {
+	h := newHarness(t)
+	h.logout(t)
+	h.env.Interactive = true
+	assert.EqualError(t, h.run("login"), "--server is required")
+}
