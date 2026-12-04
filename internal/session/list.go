@@ -55,13 +55,20 @@ type Summary struct {
 // ListSessions returns one page of the organization's sessions, newest first,
 // and the next page number (0 after the last).
 func (s *Service) ListSessions(ctx context.Context, p principal.Principal, f ListFilter) ([]Summary, int, error) {
+	items, next, _, err := s.ListSessionsPage(ctx, p, f)
+	return items, next, err
+}
+
+// ListSessionsPage is ListSessions plus the number of sessions matching the filter
+// (0 on a page past the last).
+func (s *Service) ListSessionsPage(ctx context.Context, p principal.Principal, f ListFilter) ([]Summary, int, int, error) {
 	if f.Page < 0 || f.Page > maxPage || f.PageSize < 0 || (f.Status != "" && f.Status != "active" && f.Status != "ended") ||
 		(f.From != nil && f.To != nil && !f.To.After(*f.From)) {
-		return nil, 0, fmt.Errorf("invalid session filter: %w", apperr.ErrInvalidArgument)
+		return nil, 0, 0, fmt.Errorf("invalid session filter: %w", apperr.ErrInvalidArgument)
 	}
 	if !seesAll(p) {
 		if f.UserID != nil && *f.UserID != p.UserID {
-			return nil, 0, fmt.Errorf("members see only their own sessions: %w", apperr.ErrPermissionDenied)
+			return nil, 0, 0, fmt.Errorf("members see only their own sessions: %w", apperr.ErrPermissionDenied)
 		}
 		f.UserID = &p.UserID
 	}
@@ -74,7 +81,11 @@ func (s *Service) ListSessions(ctx context.Context, p principal.Principal, f Lis
 		RowOffset: int32((page - 1) * size), RowLimit: int32(size + 1), //nolint:gosec // page <= maxPage, size <= maxPageSize
 	})
 	if err != nil {
-		return nil, 0, fmt.Errorf("session: list: %w", err)
+		return nil, 0, 0, fmt.Errorf("session: list: %w", err)
+	}
+	total := 0
+	if len(rows) > 0 {
+		total = int(rows[0].Total)
 	}
 	next := 0
 	if len(rows) > size { // the extra row proves a next page
@@ -84,7 +95,7 @@ func (s *Service) ListSessions(ctx context.Context, p principal.Principal, f Lis
 	for i, r := range rows {
 		out[i] = summary(r)
 	}
-	return out, next, nil
+	return out, next, total, nil
 }
 
 // seesAll is true for the roles that see every session of the organization; any other role sees its own.

@@ -45,7 +45,8 @@ test('join token is shown once and can be revoked', async ({ page }) => {
 
 	const row = page.getByRole('row', { name: /e2e-ci/ }).last();
 	await expect(row).toContainText('env=e2e');
-	await row.getByRole('button', { name: en.host_tokens_revoke }).click();
+	await row.getByRole('button', { name: en.common_more }).click();
+	await page.getByRole('menuitem', { name: en.host_tokens_revoke, exact: true }).click();
 	await page.getByRole('dialog', { name: en.host_tokens_revoke }).getByRole('button', { name: en.host_tokens_revoke }).click();
 	await expect(row.getByText(en.host_tokens_revoked, { exact: true })).toBeVisible();
 });
@@ -60,7 +61,8 @@ test('host list, revoke and CA rotation', async ({ page }) => {
 	await page.goto('/hosts');
 	const row = page.getByRole('row', { name: new RegExp(`e2e-a-${suffix}`) });
 	await expect(row).toContainText(`e2e-a-${suffix}.e2e.example`);
-	await row.getByRole('button', { name: en.hosts_revoke }).click();
+	await row.getByRole('button', { name: en.common_more }).click();
+	await page.getByRole('menuitem', { name: en.hosts_revoke, exact: true }).click();
 	await page.getByRole('dialog', { name: en.hosts_revoke }).getByRole('button', { name: en.hosts_revoke }).click();
 	await expect(row.getByText(en.hosts_revoked, { exact: true })).toBeVisible();
 	await shot(page, 'sdd/stage23-ssh-ca/screens/hosts.png');
@@ -70,14 +72,14 @@ test('host list, revoke and CA rotation', async ({ page }) => {
 	const before = (await hostCA(page)).generation ?? 0;
 	await page.goto('/settings/ca');
 	const card = page.locator('section').filter({ hasText: en.ca_host_hint });
-	await card.getByRole('button', { name: en.ca_start_rotation }).click();
+	await card.getByRole('button', { name: en.ca_rotate }).click();
+	await page.getByRole('dialog').getByRole('button', { name: en.ca_start_rotation }).click();
 	await expect(card.getByText(en.ca_state_rotating, { exact: true })).toBeVisible();
 	// host b has not renewed since the rotation started: finishing needs force
-	const finish = card.getByRole('button', { name: en.ca_finish_rotation });
-	await expect(finish).toBeDisabled();
-	await card.getByRole('switch', { name: en.ca_force }).locator('xpath=ancestor::label').click();
+	await expect(card.getByRole('button', { name: en.ca_finish_rotation })).toBeDisabled();
 	await shot(page, 'sdd/stage23-ssh-ca/screens/ca.png');
-	await finish.click();
-	await expect(card.getByText(en.ca_state_standby, { exact: true })).toBeVisible();
+	await card.getByRole('button', { name: en.ca_finish_anyway }).click();
+	await page.getByRole('dialog', { name: en.ca_finish_anyway_title }).getByRole('button', { name: en.ca_finish_rotation }).click();
+	await expect(card.getByText(en.ca_state_active, { exact: true })).toBeVisible();
 	expect((await hostCA(page)).generation).toBe(before + 1);
 });

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Badge, Button, EmptyState, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
+	import { page } from '$app/state';
+	import { activeTab, tabLinks } from '#lib/tabs.js';
+	import { Badge, Button, EmptyState, Modal, Skeleton, Table, Tabs, toast, type TabOption } from '#lib/ui/index.js';
 	import { agents } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import { formatDuration } from '#lib/duration.js';
@@ -31,6 +33,12 @@
 	let profiling = $state<Agent | null>(null);
 	let removing = $state<Agent | null>(null);
 	let kill = $state<KillTarget | null>(null);
+
+	const tabOptions = $derived<TabOption[]>([
+		{ value: 'agents', label: m.agents_tab_agents(), count: loaded ? list.length : undefined },
+		{ value: 'runs', label: m.agents_runs_title() }
+	]);
+	const tab = $derived(activeTab(page.url, tabOptions));
 
 	async function refresh() {
 		const [a, r] = await Promise.all([agents.listAgents({}), agents.listRuns({ pageSize: 20 })]);
@@ -82,12 +90,21 @@
 			<Button scheme="w" variant="solid" size={40} iconLeft="lock" onclick={() => (kill = { type: 'all_agents', id: '', title: m.agents_kill_all() })}>{m.agents_kill_all()}</Button>
 		{/if}
 	{/snippet}
+	{#snippet tabs()}
+		<Tabs options={tabLinks('/agents', tabOptions)} value={tab} />
+	{/snippet}
 </PageHeader>
 <PageBody flush>
 	{#if failed}
 		<LoadFailed onretry={load} />
 	{:else if !loaded}
 		<Skeleton variant="text" lines={6} />
+	{:else if tab === 'runs'}
+		{#if runs.length === 0}
+			<EmptyState icon="activity" title={m.agents_runs_empty()} />
+		{:else}
+			<RunsTable {runs} />
+		{/if}
 	{:else if list.length === 0}
 		<EmptyState icon="activity" title={m.agents_empty()} />
 	{:else}
@@ -122,12 +139,6 @@
 				</tr>
 			{/each}
 		</Table>
-		<h2>{m.agents_runs_title()}</h2>
-		{#if runs.length === 0}
-			<p class="muted empty">{m.agents_runs_empty()}</p>
-		{:else}
-			<RunsTable {runs} />
-		{/if}
 	{/if}
 </PageBody>
 
@@ -155,14 +166,5 @@
 
 	.more {
 		text-align: right;
-	}
-
-	h2 {
-		margin: var(--miso-sp-24) var(--miso-sp-16) var(--miso-sp-08);
-		font: var(--miso-font-ui-14-semi);
-	}
-
-	.empty {
-		margin: var(--miso-sp-08) var(--miso-sp-16);
 	}
 </style>

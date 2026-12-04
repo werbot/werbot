@@ -19,6 +19,7 @@
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
+	import { activeTab, tabLinks } from '#lib/tabs.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -28,7 +29,6 @@
 	const manager = $derived(data.session.role === Role.OWNER || data.session.role === Role.ADMIN);
 	const me = $derived(data.session.user?.id ?? '');
 
-	let tab = $state('mine');
 	let lists = $state<Record<Scope, AccessRequest[]>>({ mine: [], to_approve: [], all: [] });
 	let grants = $state<Grant[]>([]);
 	let loaded = $state(false);
@@ -37,7 +37,13 @@
 
 	// the email link /requests?id=<id> opens that request
 	const selected = $derived(page.url.searchParams.get('id') ?? '');
-	const show = (id: string) => goto(id ? `/requests?id=${id}` : '/requests', { reset: false });
+	// the drawer keeps the tab: only ?id= changes
+	function show(id: string) {
+		const url = new URL(page.url.href);
+		if (id) url.searchParams.set('id', id);
+		else url.searchParams.delete('id');
+		goto(url, { reset: false });
+	}
 
 	// ponytail: one page of the 200 newest per tab; add Pager when an organization outgrows it
 	const list = (scope: RequestScope) => accessRequests.listRequests({ scope, pageSize: 200 }).then((r) => r.requests);
@@ -63,6 +69,7 @@
 		...(manager ? [{ value: 'all', label: m.requests_tab_all() }] : []),
 		{ value: 'grants', label: m.requests_grants_title(), count: grants.length }
 	]);
+	const tab = $derived(activeTab(page.url, tabOptions));
 	const rows = $derived(tab === 'grants' ? [] : lists[tab as Scope]);
 
 	onMount(load);
@@ -73,7 +80,7 @@
 		<Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.requests_new()}</Button>
 	{/snippet}
 	{#snippet tabs()}
-		<Tabs options={tabOptions} bind:value={tab} />
+		<Tabs options={tabLinks('/requests', tabOptions)} value={tab} />
 	{/snippet}
 </PageHeader>
 <PageBody flush>

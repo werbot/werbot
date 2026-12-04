@@ -29,22 +29,26 @@ func (s postgres) query(ctx context.Context, orgID uuid.UUID, arg dbq.ListAuditE
 	return rows, err
 }
 
-func (s postgres) ListEvents(ctx context.Context, orgID uuid.UUID, f Filter) ([]Event, error) {
+func (s postgres) ListEvents(ctx context.Context, orgID uuid.UUID, f Filter) ([]Event, int, error) {
 	rows, err := s.query(ctx, orgID, dbq.ListAuditEventsParams{
 		OrgID: &orgID, Action: f.Action, ActorUserID: f.ActorUserID, TargetType: f.TargetType, TargetID: f.TargetID,
 		FromTs: f.From, ToTs: f.To,
 		RowOffset: int32((f.Page - 1) * f.PageSize), RowLimit: int32(f.PageSize + 1), //nolint:gosec // bounded by the service
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	total := 0
+	if len(rows) > 0 {
+		total = int(rows[0].Total)
 	}
 	out := make([]Event, len(rows))
 	for i, r := range rows {
 		if out[i], err = event(r); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
-	return out, nil
+	return out, total, nil
 }
 
 func (s postgres) GetEvent(ctx context.Context, orgID, id uuid.UUID) (Event, error) {

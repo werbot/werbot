@@ -81,7 +81,8 @@ test('database resource shows agent credential status and tests SQL rules', asyn
 		await drawer.getByRole('button', { name: en.policies_commands_create }).click();
 		await expect(drawer).toHaveCount(0);
 
-		const probe = page.locator('section').filter({ has: page.getByRole('heading', { name: en.policies_test_title }) });
+		await page.getByRole('button', { name: en.policies_test_title }).click();
+		const probe = page.getByRole('dialog', { name: en.policies_test_title });
 		await choose(probe.getByLabel(en.policies_test_user), 'Owner (owner)');
 		await choose(probe.getByLabel(en.policies_test_resource), 'e2e-db');
 		await expect(probe.getByLabel(en.policies_test_cwd)).toHaveCount(0);

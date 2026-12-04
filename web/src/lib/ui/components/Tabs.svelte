@@ -15,6 +15,8 @@
 		/** muted look for tabs with no content (still clickable) */
 		empty?: boolean;
 		disabled?: boolean;
+		/** the tab is a link: navigating to it activates the tab (the page reads the active one from its URL) */
+		href?: string;
 	}
 </script>
 
@@ -69,9 +71,14 @@
 		aria-hidden="true"
 	></span>
 	{#each options as option (option.value)}
-		<button
-			type="button"
+		<!-- a tab with href is a real link: it opens in a new browser tab and its URL can be shared -->
+		<svelte:element
+			this={option.href && !option.disabled ? 'a' : 'button'}
+			type={option.href && !option.disabled ? undefined : 'button'}
+			href={option.disabled ? undefined : option.href}
+			data-sveltekit-reset={option.href ? 'false' : undefined}
 			role="tab"
+			tabindex={0}
 			aria-selected={value === option.value}
 			class={[
 				'miso-tabs__item',
@@ -80,7 +87,7 @@
 			]}
 			data-active={value === option.value}
 			disabled={option.disabled}
-			onclick={() => pick(option)}
+			onclick={() => !option.href && pick(option)}
 		>
 			{#if option.icon}
 				<span class="miso-tabs__icon"><Icon name={option.icon} size={iconSize} /></span>
@@ -94,7 +101,7 @@
 					{option.count}
 				</span>
 			{/if}
-		</button>
+		</svelte:element>
 	{/each}
 </div>
 
@@ -140,6 +147,7 @@
 		font: var(--miso-tabs-font, var(--miso-font-ui-13-reg));
 		color: var(--miso-tabs-color, var(--miso-txt-secondary));
 		cursor: pointer;
+		text-decoration: none;
 		-webkit-tap-highlight-color: transparent;
 	}
 

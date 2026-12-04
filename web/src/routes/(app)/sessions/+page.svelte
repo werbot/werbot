@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Badge, Button, Calendar, EmptyState, Label, Segmented, Select, Skeleton, Table, type SelectOption } from '#lib/ui/index.js';
 	import { members, resources, sessions } from '#lib/api.js';
@@ -14,6 +15,7 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import Pager from '#lib/Pager.svelte';
+	import { PAGE_SIZE, pageHref, pageParam } from '#lib/pager.js';
 	import { canControlSession } from '#lib/sessions/access.js';
 	import SessionMenu from '#lib/sessions/SessionMenu.svelte';
 	import TerminateDrawer from '#lib/sessions/TerminateDrawer.svelte';
@@ -24,8 +26,8 @@
 	const manager = $derived(page.data.session?.role === Role.OWNER || page.data.session?.role === Role.ADMIN);
 
 	let list = $state<Session[]>([]);
-	let next = $state(0);
-	let pageNo = $state(1);
+	let total = $state(0);
+	const pageNo = $derived(pageParam(page.url));
 	let failed = $state(false);
 	// Retry bumps it to re-run the load effect
 	let attempt = $state(0);
@@ -53,11 +55,13 @@
 		void attempt;
 		failed = false;
 		let stale = false;
-		const req = { userId, resourceId, status: Number(status), from: dayStart(from), to: dayStart(to, 1), page: pageNo };
+		const req = { userId, resourceId, status: Number(status), from: dayStart(from), to: dayStart(to, 1), page: pageNo, pageSize: PAGE_SIZE };
 		sessions.listSessions(req).then(
 			(r) => {
 				if (stale) return;
-				({ sessions: list, nextPage: next } = r);
+				({ sessions: list, total } = r);
+				// a page past the last (rows gone or a stale link) falls back to the first
+				if (list.length === 0 && pageNo > 1) goto(pageHref(page.url, 1), { replace: true, reset: false });
 				failed = false;
 				loaded = true;
 			},
@@ -83,7 +87,8 @@
 
 	const activeFilters = $derived([userId, resourceId, from, to].filter(Boolean).length);
 
-	const first = () => (pageNo = 1);
+	// a filter change starts from the first page
+	const first = () => pageNo > 1 && goto(pageHref(page.url, 1), { replace: true, reset: false });
 
 	function reset() {
 		userId = resourceId = '';
@@ -167,7 +172,7 @@
 			{/each}
 		</Table>
 	{/if}
-	<Pager bind:page={pageNo} {next} />
+	<Pager {total} />
 </PageBody>
 <TerminateDrawer id={terminating} onclose={() => (terminating = null)} />
 

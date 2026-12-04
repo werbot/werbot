@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button, Drawer, EmptyState, InfoBlock, Label, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
+	import { page } from '$app/state';
+	import { activeTab, tabLinks } from '#lib/tabs.js';
+	import { Button, Drawer, EmptyState, InfoBlock, Label, Modal, Skeleton, Table, Tabs, toast, type TabOption } from '#lib/ui/index.js';
 	import { policy } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import type { CommandRule } from '#lib/gen/werbot/v1/policy_pb.js';
@@ -29,6 +31,15 @@
 	let editing = $state('');
 	let draft = $state<RuleDraft>(toDraft());
 	let classesError = $state(false);
+	let addingClass = $state(false);
+	let classCount = $state<number>();
+	let testing = $state(false);
+
+	const tabOptions = $derived<TabOption[]>([
+		{ value: 'rules', label: m.policies_commands_rules(), count: loaded ? list.length : undefined },
+		{ value: 'classes', label: m.policies_class_rules_title(), count: classCount }
+	]);
+	const tab = $derived(activeTab(page.url, tabOptions));
 
 	const current = $derived(list.find((r) => r.id === editing));
 
@@ -88,15 +99,26 @@
 
 <PageHeader title={m.policies_commands_title()}>
 	{#snippet toolbar()}
-		<Button variant="plain" size={40} onclick={() => edit(undefined, allowlistDraft(m.policies_commands_preset_allowlist_message()))}>{m.policies_commands_preset_allowlist()}</Button>
-		{#if list.length > 0}
-			<Button variant="solid" size={40} iconLeft="plus" onclick={() => edit()}>{m.policies_commands_new()}</Button>
+		{#if tab === 'classes'}
+			{#if classCount}
+				<Button variant="solid" size={40} iconLeft="plus" onclick={() => (addingClass = true)}>{m.policies_class_rules_add()}</Button>
+			{/if}
+		{:else}
+			<Button variant="plain" size={40} disabled={!loaded || failed} onclick={() => (testing = true)}>{m.policies_test_title()}</Button>
+			<Button variant="plain" size={40} onclick={() => edit(undefined, allowlistDraft(m.policies_commands_preset_allowlist_message()))}>{m.policies_commands_preset_allowlist()}</Button>
+			{#if list.length > 0}
+				<Button variant="solid" size={40} iconLeft="plus" onclick={() => edit()}>{m.policies_commands_new()}</Button>
+			{/if}
 		{/if}
 	{/snippet}
+	{#snippet tabs()}
+		<Tabs options={tabLinks('/policies/commands', tabOptions)} value={tab} />
+	{/snippet}
 </PageHeader>
-<PageBody width={960}>
-	<section>
-		<h2>{m.policies_commands_rules()}</h2>
+<PageBody flush>
+	{#if tab === 'classes'}
+		<ClassRules bind:adding={addingClass} bind:count={classCount} />
+	{:else}
 		{#if failed}
 			<LoadFailed onretry={load} />
 		{:else if !loaded}
@@ -136,11 +158,14 @@
 				{/each}
 			</Table>
 		{/if}
-	</section>
-	<InfoBlock>{m.policies_commands_preset_allowlist_hint()}</InfoBlock>
-	<ClassRules />
-	{#if loaded && !failed}<TestCommand users={scope.users} resources={scope.resources} queryResources={scope.queryResources} rules={list} />{/if}
+		<InfoBlock>{m.policies_commands_preset_allowlist_hint()}</InfoBlock>
+	{/if}
 </PageBody>
+
+<!-- Escape closes an open select popup first -->
+<Modal bind:open={() => testing, (v) => !v && !selectOpen() && (testing = false)} title={m.policies_test_title()} width={640}>
+	<TestCommand users={scope.users} resources={scope.resources} queryResources={scope.queryResources} rules={list} />
+</Modal>
 
 <!-- Escape reaches the drawer too: ignore it while a select popup, the delete confirm or a menu is open -->
 <Drawer
@@ -172,17 +197,6 @@
 </Modal>
 
 <style>
-	section {
-		display: flex;
-		flex-direction: column;
-		gap: var(--miso-sp-12);
-	}
-
-	h2 {
-		margin: 0;
-		font: var(--miso-font-ui-16-semi);
-	}
-
 	.more {
 		text-align: right;
 	}

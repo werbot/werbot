@@ -42,7 +42,8 @@ test('path rule template, test box paths, terminal rule, allowlist preset', asyn
 
 		// the test box shows the paths and the path rule outcome
 		await page.goto('/policies/commands');
-		const probe = page.locator('section').filter({ has: page.getByRole('heading', { name: en.policies_test_title }) });
+		await page.getByRole('button', { name: en.policies_test_title }).click();
+		const probe = page.getByRole('dialog', { name: en.policies_test_title });
 		await choose(probe.getByLabel(en.policies_test_user), 'Owner (owner)');
 		await choose(probe.getByLabel(en.policies_test_resource), 'e2e-paths');
 		await probe.getByLabel(en.policies_test_command).fill('cat /etc/hosts');

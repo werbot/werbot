@@ -55,8 +55,8 @@
 	}
 </script>
 
-<section>
-	<h2>{m.policies_test_title()}</h2>
+<!-- the body of the test window: the form, then the verdict -->
+<div class="test">
 	<form onsubmit={run}>
 		<div class="pair">
 			<FilledSelect label={m.policies_test_user()} options={users} bind:value={userId} />
@@ -82,19 +82,14 @@
 		</div>
 		{#if result.message}<InfoBlock>{result.message}</InfoBlock>{/if}
 	{/if}
-</section>
+</div>
 
 <style>
-	section,
+	.test,
 	form {
 		display: flex;
 		flex-direction: column;
 		gap: var(--miso-sp-12);
-	}
-
-	h2 {
-		margin: 0;
-		font: var(--miso-font-ui-16-semi);
 	}
 
 	.pair {

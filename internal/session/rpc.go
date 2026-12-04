@@ -54,11 +54,11 @@ func (h *SessionHandler) ListSessions(ctx context.Context, req *connect.Request[
 	if f.To, err = optionalTime(m.GetTo()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	items, next, err := h.svc.ListSessions(ctx, p, f)
+	items, next, total, err := h.svc.ListSessionsPage(ctx, p, f)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	res := &werbotv1.ListSessionsResponse{NextPage: int32(next)} //nolint:gosec // next is a page number
+	res := &werbotv1.ListSessionsResponse{NextPage: int32(next), Total: int32(total)} //nolint:gosec // a page number and a row count
 	for _, s := range items {
 		res.Sessions = append(res.Sessions, toProto(s))
 	}

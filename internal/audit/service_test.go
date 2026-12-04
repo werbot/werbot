@@ -128,6 +128,9 @@ func TestListEventsRangeAndPagination(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"x.a"}, actions(evs))
 	assert.Zero(t, next)
+	_, _, total, err := e.svc.ListEventsPage(t.Context(), p, audit.Filter{Page: 2, PageSize: 2, From: &from, To: &to})
+	require.NoError(t, err)
+	assert.Equal(t, 3, total, "the count follows the filter, not the page")
 
 	for _, f := range []audit.Filter{{From: &to, To: &from}, {From: &from, To: &from}, {Page: -1}, {Page: 1 << 30}, {PageSize: -1}} {
 		_, _, err = e.svc.ListEvents(t.Context(), p, f)

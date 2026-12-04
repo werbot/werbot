@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 
 	interface Props {
-		/** max content width in px, centered (demo sections: 680, wide ones 960) */
+		/** max content width in px, on the header's left edge (demo sections: 680, wide ones 960) */
 		width?: number;
 		/** list page: the table runs to the work-area edges (demo project) */
 		flush?: boolean;
@@ -18,12 +18,12 @@
 </div>
 
 <style>
-	/* demo administration sections (.sec, .api, .tc): column, gap 24, padding 24, centered */
+	/* demo administration sections (.sec, .api, .tc): column, gap 24, padding 24; the cards line up with the page title */
 	.pb {
 		display: flex;
 		flex-direction: column;
 		gap: 24px;
-		margin: 0 auto;
+		margin: 0;
 		padding: 24px;
 	}
 

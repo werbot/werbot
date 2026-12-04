@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { Badge, Button, EmptyState, Label, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
+	import { Badge, Button, EmptyState, Label, Modal, Skeleton, Table, Tabs, toast } from '#lib/ui/index.js';
 	import { hosts } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import { fmt } from '#lib/format.js';
+	import { tokenState } from '#lib/join-tokens.js';
 	import type { HostJoinToken } from '#lib/gen/werbot/v1/host_pb.js';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import RowMenu from '#lib/RowMenu.svelte';
+	import { hostTabs } from '#lib/hosts/hosts.js';
 	import TokenDialog from '#lib/hosts/TokenDialog.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
@@ -19,6 +21,7 @@
 	let failed = $state(false);
 	let creating = $state(false);
 	let revoking = $state<HostJoinToken | null>(null);
+	let menuOpen = $state('');
 
 	async function load() {
 		try {
@@ -44,16 +47,18 @@
 		}
 	}
 
-	const expired = (t: HostJoinToken) => !!t.expiresAt && timestampDate(t.expiresAt) < new Date();
 
 	onMount(load);
 </script>
 
-<PageHeader title={m.host_tokens_title()} count={loaded ? list.length : undefined}>
+<PageHeader title={m.hosts_title()} count={loaded ? list.length : undefined}>
 	{#snippet toolbar()}
 		{#if list.length > 0}
 			<Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.host_tokens_create()}</Button>
 		{/if}
+	{/snippet}
+	{#snippet tabs()}
+		<Tabs options={hostTabs()} value="tokens" />
 	{/snippet}
 </PageHeader>
 <PageBody flush>
@@ -76,6 +81,7 @@
 				<th></th>
 			{/snippet}
 			{#each list as t (t.id)}
+				{@const state = tokenState(t)}
 				<tr>
 					<td>
 						<CellLead icon="key">
@@ -90,11 +96,15 @@
 					</td>
 					<td class="muted">{fmt(t.expiresAt)}</td>
 					<td class="more">
-						{#if t.revokedAt}
+						<!-- a token that no longer works has nothing to revoke -->
+						{#if state === 'revoked'}
 							<Badge tone="alert">{m.host_tokens_revoked()}</Badge>
+						{:else if state === 'expired'}
+							<Badge tone="ghost">{m.host_tokens_expired()}</Badge>
+						{:else if state === 'used'}
+							<Badge tone="ghost">{m.host_tokens_used_up()}</Badge>
 						{:else}
-							{#if expired(t)}<Badge tone="ghost">{m.host_tokens_expired()}</Badge>{/if}
-							<Button scheme="w" variant="plain" onclick={() => (revoking = t)}>{m.host_tokens_revoke()}</Button>
+							<RowMenu label={m.host_tokens_revoke()} onselect={() => (revoking = t)} bind:open={() => menuOpen === t.id, (v) => (menuOpen = v ? t.id : '')} />
 						{/if}
 					</td>
 				</tr>

@@ -38,14 +38,19 @@ test('command rule, override, test box, custom policy and output masking', async
 		await expect(page.getByRole('button', { name: 'no-destructive', exact: true })).toBeVisible();
 
 		// an override classifies a script as write
-		await page.getByLabel(en.policies_class_rules_pattern, { exact: true }).fill('./deploy.sh');
-		const overrides = page.locator('section').filter({ has: page.getByRole('heading', { name: en.policies_class_rules_title }) });
-		await overrides.getByText(en.class_write, { exact: true }).click();
-		await overrides.getByRole('button', { name: en.policies_class_rules_add }).click();
-		await expect(overrides.getByRole('cell', { name: './deploy.sh' })).toBeVisible();
+		await page.getByRole('tab', { name: en.policies_class_rules_title }).click();
+		await page.getByRole('button', { name: en.policies_class_rules_add }).first().click();
+		const override = page.getByRole('dialog', { name: en.policies_class_rules_add });
+		await override.getByLabel(en.policies_class_rules_pattern, { exact: true }).fill('./deploy.sh');
+		await override.getByText(en.class_write, { exact: true }).click();
+		await override.getByRole('button', { name: en.policies_class_rules_add }).click();
+		await expect(override).toHaveCount(0);
+		await expect(page.getByRole('cell', { name: './deploy.sh' })).toBeVisible();
 
-		// the test box
-		const probe = page.locator('section').filter({ has: page.getByRole('heading', { name: en.policies_test_title }) });
+		// the test window
+		await page.getByRole('tab', { name: en.policies_commands_rules }).click();
+		await page.getByRole('button', { name: en.policies_test_title }).click();
+		const probe = page.getByRole('dialog', { name: en.policies_test_title });
 		await choose(probe.getByLabel(en.policies_test_user), 'Owner (owner)');
 		await choose(probe.getByLabel(en.policies_test_resource), 'e2e-cmd');
 		await probe.getByLabel(en.policies_test_command).fill('rm -rf /');

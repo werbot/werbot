@@ -61,7 +61,8 @@ test('pool with two instances, join token and revocation', async ({ page, baseUR
 	}
 	await expect(pool.getByText('2 of 2')).toBeVisible({ timeout: 30_000 });
 
-	await pool.getByRole('button', { name: en.gateways_token_revoke }).click();
+	await pool.getByRole('row').filter({ hasText: '2 of 2' }).getByRole('button', { name: en.common_more }).click();
+	await page.getByRole('menuitem', { name: en.gateways_token_revoke, exact: true }).click();
 	await expect(pool.getByText(en.gateways_token_revoked, { exact: true })).toBeVisible();
 
 	procs[1].kill();

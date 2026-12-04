@@ -55,6 +55,9 @@
 		align-items: center;
 		gap: 8px;
 		padding: 34px 20px 8px 22px;
+		/* as tall as a 40px toolbar button with or without one: pages under one set of tabs keep the header still */
+		box-sizing: content-box;
+		min-height: 40px;
 	}
 
 	.ph__name--crumbs {

@@ -39,6 +39,7 @@ message ListEventsRequest {
 message ListEventsResponse {
   repeated AuditEvent events = 1;
   int32 next_page = 2; // 0: no further pages
+  int32 total = 3; // events matching the filter; 0 on a page past the last
 }
 
 message GetEventRequest {

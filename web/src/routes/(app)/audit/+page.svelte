@@ -14,6 +14,7 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import Pager from '#lib/Pager.svelte';
+	import { PAGE_SIZE, pageHref, pageParam } from '#lib/pager.js';
 	import { dayStart, dayString } from '#lib/period.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -27,8 +28,8 @@
 	let rangeStart = $state<Date | null>(null);
 	let rangeEnd = $state<Date | null>(null);
 	let list = $state<AuditEvent[]>([]);
-	let next = $state(0);
-	let pageNo = $state(1);
+	let total = $state(0);
+	const pageNo = $derived(pageParam(page.url));
 	let failed = $state(false);
 	// Retry bumps it to re-run the load effect
 	let attempt = $state(0);
@@ -48,7 +49,6 @@
 		form = { action: query.action, actor: query.actor };
 		rangeStart = day(query.from);
 		rangeEnd = day(query.to);
-		pageNo = 1;
 	});
 
 	$effect(() => {
@@ -60,12 +60,15 @@
 			actorUserId: query.actor,
 			from: dayStart(query.from),
 			to: dayStart(query.to, 1),
-			page: pageNo
+			page: pageNo,
+			pageSize: PAGE_SIZE
 		};
 		audit.listEvents(req).then(
 			(r) => {
 				if (stale) return;
-				({ events: list, nextPage: next } = r);
+				({ events: list, total } = r);
+				// a page past the last (rows gone or a stale link) falls back to the first
+				if (list.length === 0 && pageNo > 1) goto(pageHref(page.url, 1), { replace: true, reset: false });
 				failed = false;
 				loaded = true;
 			},
@@ -161,7 +164,7 @@
 			{/each}
 		</Table>
 	{/if}
-	<Pager bind:page={pageNo} {next} />
+	<Pager {total} />
 </PageBody>
 <EventDrawer bind:id={selected} />
 

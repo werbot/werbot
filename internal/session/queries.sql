@@ -110,7 +110,9 @@ SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, 
        coalesce(rec.chunks, 0)::int AS chunks,
        coalesce(rec.bytes, 0)::bigint AS bytes,
        (rec.manifest_signature IS NOT NULL)::bool AS finished,
-       s.queries, coalesce(rec.format, '')::text AS record_format
+       s.queries, coalesce(rec.format, '')::text AS record_format,
+       -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
+       (count(*) OVER ())::int AS total
 FROM session s
 LEFT JOIN users u ON u.id = s.user_id
 LEFT JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id

@@ -64,7 +64,7 @@ Without `host_cert_required` the resource uses trust on first use: the gateway o
 
 Requirements: Linux, root, OpenSSH 8.2 or newer, sshd serving `/etc/ssh/ssh_host_ed25519_key`, and the `werbot` binary ([install.md](install.md#binary)). systemd is optional ([Without systemd](#without-systemd)).
 
-1. An owner or admin opens Access, Hosts, Join tokens and creates a token: a name, labels for registered resources, the expiry (1 to 8760 hours, default 24) and the number of hosts (0 for no limit, at most 100000). The token `wht_…` is shown once; the server keeps only its SHA-256.
+1. An owner or admin opens Access, Hosts, tab Join tokens and creates a token: a name, labels for registered resources, the expiry (1 to 8760 hours, default 24) and the number of hosts (0 for no limit, at most 100000). The token `wht_…` is shown once; the server keeps only its SHA-256. The row menu revokes a working token; a revoked, expired or used-up token shows its state instead.
 2. On the host, as root:
 
 ```sh
@@ -151,11 +151,11 @@ Errors: `host revoked`, `host key changed; run werbot host enroll` (the host key
 
 Owners and admins rotate a CA in Organization, Security, SSH CAs; both steps ask for a fresh second factor ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)).
 
-- **Start rotation** adds the next key; the CA is `rotating`.
+- **Rotate key…** asks for a confirmation, then adds the next key; the CA is `rotating` and the card shows the steps: started, hosts renew (the number still pending), finish.
   - Target CA: sessions are still signed with the current key; renewing hosts get both keys in `target_ca.pub`. On hosts you did not enroll, add the next key to `TrustedUserCAKeys` by hand before you finish.
   - Host CA: gateways trust both host CA keys; renewals issue certificates of the next generation.
 - **Finish rotation** makes the next key current and drops the old one. It waits until no host is pending (Hosts shows `Renew pending`) or 72 hours passed since the start (`internal/identity/rotation.go:21`); else it fails with `<n> hosts not renewed`. Run `werbot host renew` on pending hosts to finish sooner.
-- **Force** finishes at once. Hosts that never renewed then lose the target CA they trust (target CA) or fail `host_cert_required` (host CA) until their next renewal: `werbot host renew` (the daily timer runs it) authenticates with the host key alone and installs the current keys. No new join token is needed.
+- **Finish anyway…** (shown while hosts are pending inside the 72 hours) asks for a confirmation and finishes at once (`force`). Hosts that never renewed then lose the target CA they trust (target CA) or fail `host_cert_required` (host CA) until their next renewal: `werbot host renew` (the daily timer runs it) authenticates with the host key alone and installs the current keys. No new join token is needed.
 
 An enrollment or renewal that overlaps the start of a rotation may fail with `CA rotation changed; retry`.
 

@@ -45,7 +45,9 @@
 				{/each}
 			</div>
 		</PropertyRow>
-		<FilledSelect label={m.teams_add_member()} options={candidates} bind:value={pick} onchange={(v) => { onadd(v); pick = ''; }} />
+		<div class="add">
+			<FilledSelect label={m.teams_add_member()} options={candidates} bind:value={pick} onchange={(v) => { onadd(v); pick = ''; }} />
+		</div>
 	{/if}
 	{#snippet footer()}
 		<Button scheme="w" variant="solid" size={40} iconLeft="trash" onclick={ondelete}>{m.teams_delete()}</Button>
@@ -55,6 +57,10 @@
 <style>
 	.head {
 		margin-bottom: var(--miso-sp-16);
+	}
+
+	.add {
+		margin-top: var(--miso-sp-16);
 	}
 
 	/* the wrapper only carries .wb-me; the chips stay flex items of .chips */

@@ -64,7 +64,7 @@ Rules on `write` or `opaque`, and the **Only allowed commands** preset, therefor
 
 ## Class overrides
 
-Owners and admins add overrides on **Policies**, **Command rules** (`PolicyService` `CreateClassRule`, `DeleteClassRule`). An override has a pattern and one or more classes. It **replaces** the built-in classes of a matching command; the classes of its arguments (a `secrets` path, for example) still apply.
+Owners and admins add overrides on **Policies**, **Command rules**, tab **Class overrides**, button **Add override** (`PolicyService` `CreateClassRule`, `DeleteClassRule`). An override has a pattern and one or more classes. It **replaces** the built-in classes of a matching command; the classes of its arguments (a `secrets` path, for example) still apply.
 
 - The pattern is a glob per word, matched against the normalized command name and its leading arguments: `./deploy.sh`, `kubectl rollout *`, `backup-*`. Every word must match a literal argument.
 - When several overrides match, the one with more words wins, then the first by pattern.
@@ -295,4 +295,4 @@ Limits:
 
 ## Testing a command
 
-The test box on **Policies**, **Command rules** (`PolicyService` `TestCommand`, owners and admins) takes a user or an agent, a resource, a command and an optional working directory (`cwd`, default `~`; a database resource takes an SQL query instead, without `cwd`) and shows its classes, its paths and the decision now: allowed or denied, the rules that decided, whether an approval would be asked and the message. It uses the same class overrides, command rules, folder rules and custom policies as the gateways and does not run anything.
+The test box (button **Test a command** on **Policies**, **Command rules**; `PolicyService` `TestCommand`, owners and admins) takes a user or an agent, a resource, a command and an optional working directory (`cwd`, default `~`; a database resource takes an SQL query instead, without `cwd`) and shows its classes, its paths and the decision now: allowed or denied, the rules that decided, whether an approval would be asked and the message. It uses the same class overrides, command rules, folder rules and custom policies as the gateways and does not run anything.

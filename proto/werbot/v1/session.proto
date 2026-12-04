@@ -65,6 +65,7 @@ message ListSessionsRequest {
 message ListSessionsResponse {
   repeated Session sessions = 1;
   int32 next_page = 2; // 0: no further pages
+  int32 total = 3; // sessions matching the filter; 0 on a page past the last
 }
 
 message SessionServiceGetSessionRequest {

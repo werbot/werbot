@@ -1,7 +1,9 @@
 -- name: ListAuditEvents :many
 -- The LEFT JOIN keeps events of deleted users. Events without an org_id never match.
 SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, e.actor_kind, e.action,
-       e.target_type, e.target_id, e.ip, e.data, e.created_at
+       e.target_type, e.target_id, e.ip, e.data, e.created_at,
+       -- ponytail: the window counts every matching row per page; switch to an estimate if an organization outgrows it
+       (count(*) OVER ())::int AS total
 FROM audit_event e
 LEFT JOIN users u ON u.id = e.actor_user_id
 WHERE e.org_id = @org_id

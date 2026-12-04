@@ -90,11 +90,11 @@ test('member requests access, owner approves, lock is created and removed', asyn
 
 		// owner: strict lock mode persists
 		await page.goto('/settings');
-		await page.getByRole('tab', { name: en.settings_lock_mode_strict }).click();
-		await page.getByRole('button', { name: en.settings_save }).nth(1).click();
+		await page.getByText(en.settings_lock_mode_strict, { exact: true }).click();
+		await page.getByRole('button', { name: en.settings_save }).click();
 		await expect(page.getByText(en.settings_saved)).toBeVisible();
 		await page.reload();
-		await expect(page.getByRole('tab', { name: en.settings_lock_mode_strict })).toHaveAttribute('aria-selected', 'true');
+		await expect(page.getByRole('radio', { name: en.settings_lock_mode_strict })).toBeChecked();
 	} finally {
 		// later specs share the database: best_effort again, no policy, no resource (its grant goes with it)
 		await rpc(page, 'werbot.v1.SettingsService/UpdateSettings', { settings: { lockMode: 'best_effort' }, updateMask: 'lockMode' });

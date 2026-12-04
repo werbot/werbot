@@ -1,43 +1,42 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+	import type { Timestamp } from '@bufbuild/protobuf/wkt';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import type { PageProps } from './$types';
 	import { Code, ConnectError } from '@connectrpc/connect';
-	import { Avatar, Button, FilledField, InfoBlock, PropertyRow, SettingsCard, toast } from '#lib/ui/index.js';
+	import { Avatar, Button, FilledField, Modal, SettingsCard, toast } from '#lib/ui/index.js';
 	import FieldRow from '#lib/FieldRow.svelte';
+	import FormField from '#lib/FormField.svelte';
+	import RoleLabel from '#lib/members/RoleLabel.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
-	import { profile } from '#lib/api.js';
+	import { members, profile } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
+	import { fmtDay } from '#lib/format.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { data }: PageProps = $props();
 
-	const roleLabels = { [Role.OWNER]: m.role_owner, [Role.ADMIN]: m.role_admin, [Role.MEMBER]: m.role_member };
+	// as identity.validatePassword (12 to 256 characters)
+	const MIN_PASSWORD = 12;
+
 	let name = $state('');
+	let savedName = $state('');
 	let login = $state('');
 	let createdAt = $state<Timestamp>();
 	let email = $state('');
 	let savedEmail = $state('');
 	let emailPassword = $state('');
 	const emailChanged = $derived(email.trim().toLowerCase() !== savedEmail);
+	const profileChanged = $derived(name.trim() !== savedName || emailChanged);
 	let current = $state('');
 	let next = $state('');
+	// the last owner cannot delete the account: known up front instead of after the click
+	let lastOwner = $state(false);
+	let deleting = $state(false);
 	// a save after a failed load would blank the name: LoadFailed replaces the forms
 	let failed = $state(false);
-
-	async function run(action: () => Promise<unknown>, message: string) {
-		try {
-			await action();
-			toast({ tone: 'success', text: message });
-			return true;
-		} catch (e) {
-			failToast(e);
-			return false;
-		}
-	}
 
 	// A stale tab may hold an old email: re-read it so the password field shows.
 	async function refreshSavedEmail() {
@@ -53,6 +52,7 @@
 		try {
 			const { user } = await profile.updateProfile({ name, email, currentPassword: emailChanged ? emailPassword : '' });
 			savedEmail = user?.email ?? '';
+			savedName = name = user?.name ?? name;
 			emailPassword = '';
 			toast({ tone: 'success', text: m.common_saved() });
 		} catch (e) {
@@ -63,8 +63,12 @@
 
 	async function changePassword(e: SubmitEvent) {
 		e.preventDefault();
-		if (await run(() => profile.changePassword({ currentPassword: current, newPassword: next }), m.common_saved())) {
+		try {
+			await profile.changePassword({ currentPassword: current, newPassword: next });
+			toast({ tone: 'success', text: m.common_saved() });
 			current = next = '';
+		} catch (e) {
+			failToast(e);
 		}
 	}
 
@@ -72,7 +76,7 @@
 		failed = false;
 		try {
 			const { user } = await profile.getProfile({});
-			name = user?.name ?? '';
+			name = savedName = user?.name ?? '';
 			email = savedEmail = user?.email ?? '';
 			login = user?.login ?? '';
 			createdAt = user?.createdAt;
@@ -80,11 +84,16 @@
 			failed = true;
 			failToast(e);
 		}
+		if (data.session.role === Role.OWNER) {
+			// a failed count leaves the button on: the server still refuses the last owner
+			members.listMembers({}).then((r) => (lastOwner = r.members.filter((x) => x.role === Role.OWNER).length <= 1), () => {});
+		}
 	}
 
 	onMount(load);
 
 	async function requestDeletion() {
+		deleting = false;
 		try {
 			await profile.requestAccountDeletion({});
 			toast({ tone: 'success', text: m.profile_delete_sent() });
@@ -95,26 +104,22 @@
 </script>
 
 <PageHeader title={m.profile_title()} />
-<PageBody width={680}>
+<PageBody width={720}>
 	{#if failed}
 		<LoadFailed onretry={load} />
 	{:else}
-		<!-- the context column carries this from 1024px up -->
-		<div class="me wb-me">
-			<Avatar name={name || savedEmail} size={56} />
-			<div class="me__text">
-				<span class="me__name">{name}</span>
-				<span class="me__email">{savedEmail}</span>
-			</div>
-		</div>
-
-		<SettingsCard icon="person" title={m.profile_personal()}>
-			<div class="props">
-				<PropertyRow label={m.field_login()}>{login}</PropertyRow>
-				<PropertyRow label={m.profile_role()}>{roleLabels[data.session.role as keyof typeof roleLabels]?.() ?? ''}</PropertyRow>
-				<PropertyRow label={m.profile_member_since()}>{createdAt ? timestampDate(createdAt).toLocaleDateString() : ''}</PropertyRow>
-			</div>
+		<SettingsCard>
 			<form onsubmit={save}>
+				<div class="me wb-me">
+					<span class="me__avatar"><Avatar name={name || savedEmail} size={56} /></span>
+					<div class="me__text">
+						<span class="me__name">{savedName || login}</span>
+						<span class="me__meta">
+							<RoleLabel role={data.session.role} />
+							<span>@{login}{#if createdAt}&ensp;·&ensp;{m.profile_member_since_day({ day: fmtDay(createdAt) })}{/if}</span>
+						</span>
+					</div>
+				</div>
 				<FieldRow even>
 					<FilledField label={m.field_name()} bind:value={name} required autocomplete="name" />
 					<FilledField type="email" label={m.field_email()} bind:value={email} required autocomplete="email" />
@@ -124,7 +129,7 @@
 						<FilledField type="password" label={m.profile_email_password()} bind:value={emailPassword} required autocomplete="current-password" />
 					</FieldRow>
 				{/if}
-				<div><Button size={40} type="submit" variant="solid">{m.profile_save()}</Button></div>
+				<div><Button size={40} type="submit" variant="solid" disabled={!profileChanged || (emailChanged && !emailPassword)}>{m.profile_save()}</Button></div>
 			</form>
 		</SettingsCard>
 
@@ -132,45 +137,61 @@
 			<form onsubmit={changePassword}>
 				<FieldRow even>
 					<FilledField type="password" label={m.profile_password_current()} bind:value={current} required autocomplete="current-password" />
-					<FilledField type="password" label={m.profile_password_new()} bind:value={next} required minlength={12} autocomplete="new-password" />
+					<FormField
+						type="password"
+						label={m.profile_password_new()}
+						hint={m.profile_password_hint({ min: MIN_PASSWORD })}
+						bind:value={next}
+						required
+						minlength={MIN_PASSWORD}
+						autocomplete="new-password"
+					/>
 				</FieldRow>
-				<div><Button size={40} type="submit" variant="solid">{m.profile_password_submit()}</Button></div>
+				<div><Button size={40} type="submit" variant="solid" disabled={!current || next.length < MIN_PASSWORD}>{m.profile_password_submit()}</Button></div>
 			</form>
 		</SettingsCard>
 
-		<SettingsCard icon="trash_can" title={m.profile_delete_title()}>
-			<div class="danger">
-				<InfoBlock tone="warning" icon="exclam_triangle-line" title={m.common_warning()}>{m.profile_delete_warning()}</InfoBlock>
-				<div><Button size={40} scheme="w" variant="solid" onclick={requestDeletion}>{m.profile_delete_submit()}</Button></div>
-			</div>
-		</SettingsCard>
+		<div class="danger">
+			<SettingsCard icon="trash_can" title={m.profile_delete_title()}>
+				<div class="stack">
+					<p class="muted">{m.profile_delete_warning()}</p>
+					<div class="row">
+						<Button size={40} scheme="w" variant="solid" disabled={lastOwner} onclick={() => (deleting = true)}>{m.profile_delete_open()}</Button>
+						{#if lastOwner}<span class="muted">{m.profile_delete_last_owner_hint()}</span>{/if}
+					</div>
+				</div>
+			</SettingsCard>
+		</div>
 	{/if}
 </PageBody>
 
+<Modal bind:open={deleting} title={m.profile_delete_title()}>
+	<p>{m.profile_delete_confirm_email({ email: savedEmail })}</p>
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (deleting = false)}>{m.common_cancel()}</Button>
+		<Button size={40} scheme="w" variant="solid" onclick={requestDeletion}>{m.profile_delete_submit()}</Button>
+	{/snippet}
+</Modal>
+
 <style>
 	form,
-	.danger {
+	.stack {
 		display: flex;
 		flex-direction: column;
 		gap: var(--miso-sp-12);
-	}
-
-	.props {
-		display: flex;
-		flex-direction: column;
-		gap: var(--miso-sp-04);
-		margin-bottom: var(--miso-sp-16);
 	}
 
 	.me {
 		display: flex;
 		align-items: center;
 		gap: var(--miso-sp-16);
+		margin-bottom: var(--miso-sp-08);
 	}
 
 	.me__text {
 		display: flex;
 		flex-direction: column;
+		gap: var(--miso-sp-04);
 		min-width: 0;
 	}
 
@@ -179,14 +200,43 @@
 		color: var(--miso-txt-accent);
 	}
 
-	.me__email {
+	.me__meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--miso-sp-08);
 		font: var(--miso-font-ui-13-reg);
 		color: var(--miso-txt-secondary);
 	}
 
+	/* the context column shows the avatar and the name from 1024px up */
 	@media (min-width: 1024px) {
-		.me {
+		.me__avatar,
+		.me__name {
 			display: none;
 		}
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--miso-sp-12);
+	}
+
+	.muted {
+		margin: 0;
+		font: var(--miso-font-ui-13-reg);
+		color: var(--miso-txt-secondary);
+	}
+
+	/* the danger zone: a red outline and a red title */
+	.danger :global(.miso-settings-card) {
+		box-shadow: inset 0 0 0 1px var(--miso-txt-alert);
+	}
+
+	.danger :global(.miso-settings-card__in),
+	.danger :global(.miso-settings-card__icon) {
+		color: var(--miso-txt-alert);
 	}
 </style>

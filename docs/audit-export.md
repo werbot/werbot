@@ -163,7 +163,7 @@ Werbot writes APP-NAME `werbot`, facility 13 (log audit) and severity informatio
 - A month is dropped even when a sink has not delivered all of it. Then Werbot writes one `export.gap` audit event per sink and stream with `{sink_id, stream, from, to, count}` (`count` is an upper bound; disabled sinks count too). It goes only to the sink it names, whatever that sink's categories (OCSF 2004 Detection Finding), so each SIEM sees what it missed.
 - [Reset](#reset) to a time older than the retention replays only the events still kept; the dropped months produce no new `export.gap`.
 - The monthly tables are created at server start and by the daily `audit.partitions` job, from the current month through three months ahead. Without the table of the current month an audited change fails and rolls back instead of losing its audit event.
-- Session recordings have their own retention per organization: **Settings → Session recordings** (`recording_retention`), in days; empty keeps them forever. The daily `recording.retention` job deletes the recordings of sessions that ended earlier, in the storage and in the database, and writes one `recording.retention` audit event `{count, before}` per organization.
+- Session recordings have their own retention per organization: **Settings → Session recordings** (`recording_retention`): **Keep recordings forever** on (the default) keeps them; off, set the number of days. The daily `recording.retention` job deletes the recordings of sessions that ended earlier, in the storage and in the database, and writes one `recording.retention` audit event `{count, before}` per organization.
 
 ## Reset
 

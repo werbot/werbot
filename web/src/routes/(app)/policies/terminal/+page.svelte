@@ -90,7 +90,7 @@
 		{/if}
 	{/snippet}
 </PageHeader>
-<PageBody width={960}>
+<PageBody flush>
 	{#if failed}
 		<LoadFailed onretry={load} />
 	{:else if !loaded}

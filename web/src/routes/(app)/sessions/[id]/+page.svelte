@@ -78,7 +78,7 @@
 				{#if session.recording?.chunks && querylog}
 					<QueryLogTable src={`/api/recordings/${session.id}.querylog`} />
 				{:else if session.recording?.chunks}
-					<CastPlayer src={`/api/recordings/${session.id}.cast`} onverified={(v) => (verified = v)} onerror={() => (playerFailed = true)} onretry={() => (playerFailed = false)} />
+					<CastPlayer src={`/api/recordings/${session.id}.cast`} noPty={session.kind === 'exec'} onverified={(v) => (verified = v)} onerror={() => (playerFailed = true)} onretry={() => (playerFailed = false)} />
 				{/if}
 			</div>
 			<aside class="detail__props">

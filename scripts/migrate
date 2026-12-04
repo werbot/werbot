@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Runs goose migrations against a local database on request.
+#
+#   scripts/migrate <action>             schema: migrations/ (table goose_db_version, as the server)
+#   scripts/migrate test <action>        test data: fixtures/migration/ (table goose_db_version_test)
+#   scripts/migrate dev up|down|reset    schema and test data together
+#
+# Actions: up, up1, down (all), down1, redo, status, create <name>.
+# The database is MIGRATE_DATABASE_URL, by default the werbot_dev database of
+# the werbot-testdb container (make dev-db), created on first use. Test data
+# holds users with a known password: it goes only to a database on localhost.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+DEFAULT_URL="postgres://postgres:password@localhost:27432/werbot_dev?sslmode=disable"
+DB_URL=${MIGRATE_DATABASE_URL:-$DEFAULT_URL}
+
+usage() {
+	sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	exit 2
+}
+
+goose() {
+	if command -v goose >/dev/null; then
+		command goose "$@"
+	else
+		local v
+		v=$(cd "$ROOT" && go list -m -f '{{.Version}}' github.com/pressly/goose/v3)
+		go run "github.com/pressly/goose/v3/cmd/goose@$v" "$@"
+	fi
+}
+
+# ensure_db creates the default database in werbot-testdb; any other database is its owner's.
+ensure_db() {
+	[ "$DB_URL" = "$DEFAULT_URL" ] || return 0
+	grep -qx werbot-testdb <<<"$(docker ps --format '{{.Names}}')" || {
+		echo "werbot-testdb is not running: make dev-db" >&2
+		exit 1
+	}
+	[ "$(docker exec werbot-testdb psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'werbot_dev'")" = 1 ] ||
+		docker exec werbot-testdb createdb -U postgres werbot_dev
+}
+
+local_only() {
+	case $DB_URL in
+	*@localhost[:/]* | *@127.0.0.1[:/]* | *@\[::1\][:/]*) ;;
+	*)
+		echo "test data goes only to a database on localhost, not $DB_URL" >&2
+		exit 1
+		;;
+	esac
+}
+
+# run <dir> <table> <action> [name]
+run() {
+	local dir=$1 table=$2 action=${3:-} name=${4:-}
+	local g=(-dir "$dir" -table "$table")
+	case $action in
+	create)
+		[ -n "$name" ] || usage
+		if [ "$table" = goose_db_version ]; then goose "${g[@]}" -s create "$name" sql; else goose "${g[@]}" create "$name" sql; fi
+		return
+		;;
+	up | up1 | down | down1 | redo | status) ;;
+	*) usage ;;
+	esac
+	ensure_db
+	case $action in
+	up) goose "${g[@]}" postgres "$DB_URL" up ;;
+	up1) goose "${g[@]}" postgres "$DB_URL" up-by-one ;;
+	down) goose "${g[@]}" postgres "$DB_URL" reset ;;
+	down1) goose "${g[@]}" postgres "$DB_URL" down ;;
+	redo) goose "${g[@]}" postgres "$DB_URL" redo ;;
+	status) goose "${g[@]}" postgres "$DB_URL" status ;;
+	esac
+}
+
+schema() { run "$ROOT/migrations" goose_db_version "$@"; }
+fixtures() {
+	local_only
+	run "$ROOT/fixtures/migration" goose_db_version_test "$@"
+}
+
+case ${1:-} in
+test)
+	shift
+	fixtures "$@"
+	;;
+dev)
+	case ${2:-} in
+	up) schema up && fixtures up ;;
+	down) fixtures down && schema down ;;
+	reset) "$0" dev down && "$0" dev up ;;
+	*) usage ;;
+	esac
+	;;
+"" | -h | --help) usage ;;
+*) schema "$@" ;;
+esac

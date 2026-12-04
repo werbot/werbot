@@ -3,14 +3,23 @@
 	import 'asciinema-player/dist/bundle/asciinema-player.css';
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import { crlf } from './cast.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		src,
+		noPty = false,
 		onverified,
 		onerror,
 		onretry
-	}: { src: string; onverified: (verified: boolean) => void; onerror?: () => void; onretry?: () => void } = $props();
+	}: {
+		src: string;
+		/** an exec session: its output has bare line feeds */
+		noPty?: boolean;
+		onverified: (verified: boolean) => void;
+		onerror?: () => void;
+		onretry?: () => void;
+	} = $props();
 
 	let failed = $state(false);
 
@@ -24,7 +33,7 @@
 						if (!r.ok) throw new Error(String(r.status));
 						const text = await r.text(); // a broken body must not show "verified"
 						onverified(r.headers.get('X-Werbot-Recording-Verified') === 'true');
-						return text;
+						return noPty ? crlf(text) : text;
 					} catch (e) {
 						failed = true;
 						failToast(m.sessions_recording_load_error());
