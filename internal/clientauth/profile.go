@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -92,6 +93,31 @@ func load(home, server string) (*Profile, error) {
 		return nil, fmt.Errorf("read profile of %s: %w", server, err)
 	}
 	return p, nil
+}
+
+// Profiles lists the human profiles under home (<home>/*/profile.json), sorted
+// by server. Agent profiles and directories without a profile are skipped.
+func Profiles(home string) ([]*Profile, error) {
+	files, err := filepath.Glob(filepath.Join(home, "*", "profile.json"))
+	if err != nil {
+		return nil, err
+	}
+	var ps []*Profile
+	for _, f := range files {
+		raw, err := os.ReadFile(f) //nolint:gosec // the user's own profile home
+		if err != nil {
+			return nil, err
+		}
+		p := &Profile{home: home}
+		if err := json.Unmarshal(raw, p); err != nil {
+			return nil, fmt.Errorf("read profile %s: %w", filepath.Base(filepath.Dir(f)), err)
+		}
+		if p.Agent == "" {
+			ps = append(ps, p)
+		}
+	}
+	slices.SortFunc(ps, func(a, b *Profile) int { return strings.Compare(a.Server, b.Server) })
+	return ps, nil
 }
 
 // Save writes the profile and makes it the current one.

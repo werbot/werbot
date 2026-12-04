@@ -111,3 +111,32 @@ func TestLogoutKeepsOtherCurrent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, other.Server, cur.Server)
 }
+
+func TestProfiles(t *testing.T) {
+	home := t.TempDir()
+	for _, p := range []*Profile{
+		{Server: "https://b.example.com", Login: "bob"},
+		{Server: "https://a.example.com", Login: "alice"},
+		{Server: "https://agent.example.com", Login: "bot", Agent: "ci"},
+	} {
+		require.NoError(t, p.Save(home))
+	}
+	require.NoError(t, os.Mkdir(filepath.Join(home, "empty"), 0o700))
+
+	ps, err := Profiles(home)
+	require.NoError(t, err)
+	require.Len(t, ps, 2)
+	assert.Equal(t, "https://a.example.com", ps[0].Server)
+	assert.Equal(t, "https://b.example.com", ps[1].Server)
+	assert.Equal(t, home, ps[0].home)
+
+	require.NoError(t, os.WriteFile(filepath.Join(Dir(home, "https://b.example.com"), "profile.json"), []byte("{"), 0o600))
+	_, err = Profiles(home)
+	require.ErrorContains(t, err, "b.example.com")
+}
+
+func TestProfilesNoHome(t *testing.T) {
+	ps, err := Profiles(filepath.Join(t.TempDir(), "missing"))
+	require.NoError(t, err)
+	assert.Empty(t, ps)
+}
