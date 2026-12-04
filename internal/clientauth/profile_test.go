@@ -143,7 +143,7 @@ func TestProfilesNoHome(t *testing.T) {
 
 // Glob metacharacters in the home are plain path characters.
 func TestProfilesGlobCharsInHome(t *testing.T) {
-	home := filepath.Join(t.TempDir(), "[work]*?", ".werbot")
+	home := filepath.Join(t.TempDir(), "[work]", ".werbot") // `*` and `?` are not valid in Windows file names
 	require.NoError(t, (&Profile{Server: "https://a.example.com", Login: "alice"}).Save(home))
 	ps, err := Profiles(home)
 	require.NoError(t, err)
