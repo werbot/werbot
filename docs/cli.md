@@ -31,7 +31,7 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 
 | Command | Does |
 |---|---|
-| `werbot ls` | Table `NAME TYPE KINDS GATEWAY ACCESS` of the resources you can open (`ACCESS` `yes`) or request (`request`). |
+| `werbot ls` | Table `NAME TYPE KINDS GATEWAY ACCESS` of the resources you can open (`ACCESS` `yes`) or request (`request`). `--json`: one JSON document `{"resources":[…]}` with `name`, `type`, `kinds`, `gateway`, `access`, `requestable` ([JSON output](#json-output)). |
 | `werbot ssh <resource> [-- command...]` | Runs the system `ssh` with the profile key, certificate and `known_hosts` as `<login>+<resource>`. The exit code of `ssh` is the exit code of `werbot`. |
 | `werbot ssh-config` | Prints an OpenSSH config block `Host <resource>.<server-host>` for each resource with the `terminal`, `exec` or `stream` kind, and refreshes the certificate and `known_hosts`. |
 | `werbot connect <resource> ...` | As in [connect.md](connect.md), with the login, gateway, key and `known_hosts` taken from the profile. |
@@ -164,6 +164,16 @@ werbot host status
 - `renew` and `status` read `/etc/ssh/werbot/host.json`; without it they fail with `not enrolled: …`.
 
 Exit codes: `0` on success; `1` with the message on any error. `status` also exits `1` when the certificate expired or ends within 7 days (`certificate expires in <d>`). On another OS or without root every subcommand fails with `host <sub> is supported on linux only` or `werbot host must run as root`.
+
+## JSON output
+
+`werbot ls --json` prints one JSON document and a newline to stdout:
+
+```json
+{"resources":[{"name":"pg","type":"postgres","kinds":["stream"],"gateway":"gw.example.com:2222","access":"yes","requestable":false}]}
+```
+
+`access` is `yes` for a resource you can open, else `request`. `gateway` is the SSH address, or the WebSocket URL for a WebSocket-only pool. An empty list prints `{"resources":[]}`.
 
 ## Windows
 

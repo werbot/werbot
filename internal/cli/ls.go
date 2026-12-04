@@ -35,8 +35,19 @@ func accessible(ctx context.Context, p *clientauth.Profile) ([]*werbotv1.Accessi
 	return slices.DeleteFunc(rs, func(r *werbotv1.AccessibleResource) bool { return !r.GetAllowed() }), nil
 }
 
+// lsJSON is one resource of `werbot ls --json`.
+type lsJSON struct {
+	Name        string   `json:"name"`
+	Type        string   `json:"type"`
+	Kinds       []string `json:"kinds"`
+	Gateway     string   `json:"gateway"`
+	Access      string   `json:"access"`
+	Requestable bool     `json:"requestable"`
+}
+
 func lsCommand(env Env) *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use: "ls", Short: "List the resources you can open", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, p, err := loadProfile(env)
@@ -46,6 +57,17 @@ func lsCommand(env Env) *cobra.Command {
 			rs, err := listResources(cmd.Context(), p)
 			if err != nil {
 				return err
+			}
+			if asJSON {
+				out := make([]lsJSON, 0, len(rs))
+				for _, r := range rs {
+					access := "request"
+					if r.GetAllowed() {
+						access = "yes"
+					}
+					out = append(out, lsJSON{r.GetName(), r.GetType(), append([]string{}, r.GetKinds()...), cmp.Or(r.GetSshAddress(), r.GetWsUrl()), access, r.GetRequestable()})
+				}
+				return writeJSON(env.Stdout, map[string]any{"resources": out})
 			}
 			if len(rs) == 0 {
 				_, err = fmt.Fprintln(env.Stdout, "No accessible resources")
@@ -63,4 +85,6 @@ func lsCommand(env Env) *cobra.Command {
 			return w.Flush()
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print one JSON document instead of a table")
+	return cmd
 }
