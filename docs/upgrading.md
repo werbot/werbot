@@ -120,7 +120,7 @@ Store `WERBOT_SECRET_KEY` separately: without it the backup cannot be decrypted.
 
 1. Read the release notes.
 2. Make a [backup](#backup).
-3. Set the new tag in `.env`: `WERBOT_VERSION=v1.0.0`.
+3. Set the new tag in `.env`: `WERBOT_VERSION=v1.1.0`.
 4. Run:
 
 ```sh
@@ -138,12 +138,12 @@ docker compose stop werbot
 docker compose exec -T postgres pg_dump -U werbot -Fc werbot > werbot-$(date +%F).dump
 docker run --rm -v werbot_werbot-data:/data -v "$PWD":/backup busybox \
   tar -czf /backup/werbot-data-$(date +%F).tar.gz -C /data .
-# set WERBOT_VERSION=v1.0.0 in .env
+# set WERBOT_VERSION=v1.1.0 in .env
 docker compose pull && docker compose up -d --wait
 ```
 
 1. Stop the server and `werbot-server web`, then make the [backup](#backup) of the database and the data volume (recordings) while only Postgres runs.
-2. Set the new `WERBOT_VERSION` and start. The server applies the migrations of every release since the beta at start; read the [release notes](#release-notes) for what they change.
+2. Set the new `WERBOT_VERSION` and start. From `v1.1.0` on, take `docker-compose.yaml` of the new tag first: the beta file runs `/werbot healthcheck`, which the new image no longer serves ([1.0 → 1.1](#10--11-client-and-server-binaries)). The server applies the migrations of every release since the beta at start; read the [release notes](#release-notes) for what they change.
 3. Standalone gateways of the beta keep running and reconnect to the new server (N-1). They serve what they served before; the new resource types and features of the release notes need upgraded gateways.
 4. Upgrade the gateways one instance at a time (see [Gateways](#gateways)).
 

@@ -3,7 +3,7 @@
   "name": "io.github.werbot/werbot",
   "title": "Werbot",
   "description": "Authorized SSH for AI agents: policy per command, approvals, transcript",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "websiteUrl": "https://github.com/werbot/werbot",
   "repository": {
     "url": "https://github.com/werbot/werbot",
@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/werbot/werbot:v1.0.0",
+      "identifier": "ghcr.io/werbot/werbot:v1.1.0",
       "transport": { "type": "stdio" },
       "runtimeHint": "docker",
       "runtimeArguments": [
