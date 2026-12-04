@@ -98,19 +98,28 @@ func load(home, server string) (*Profile, error) {
 // Profiles lists the human profiles under home (<home>/*/profile.json), sorted
 // by server. Agent profiles and directories without a profile are skipped.
 func Profiles(home string) ([]*Profile, error) {
-	files, err := filepath.Glob(filepath.Join(home, "*", "profile.json"))
+	entries, err := os.ReadDir(home)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	var ps []*Profile
-	for _, f := range files {
-		raw, err := os.ReadFile(f) //nolint:gosec // the user's own profile home
+	for _, e := range entries {
+		if !e.IsDir() { // "current" and stray files
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(home, e.Name(), "profile.json")) //nolint:gosec // the user's own profile home
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		p := &Profile{home: home}
 		if err := json.Unmarshal(raw, p); err != nil {
-			return nil, fmt.Errorf("read profile %s: %w", filepath.Base(filepath.Dir(f)), err)
+			return nil, fmt.Errorf("read profile %s: %w", e.Name(), err)
 		}
 		if p.Agent == "" {
 			ps = append(ps, p)

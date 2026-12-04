@@ -142,6 +142,16 @@ func statusCommand(env Env) *cobra.Command {
 	return cmd
 }
 
+// statusAllTimeout bounds the session check of one profile in status --all.
+var statusAllTimeout = 15 * time.Second
+
+func getSessionWithin(ctx context.Context, p *clientauth.Profile) (*connect.Response[werbotv1.GetSessionResponse], error) {
+	ctx, cancel := context.WithTimeout(ctx, statusAllTimeout)
+	defer cancel()
+	return werbotv1connect.NewAuthServiceClient(p.HTTPClient(), p.Server).
+		GetSession(ctx, connect.NewRequest(&werbotv1.GetSessionRequest{}))
+}
+
 // statusAll checks every saved profile online. One failing profile never fails the command,
 // and no certificate is renewed.
 func statusAll(ctx context.Context, env Env, asJSON bool) error {
@@ -156,8 +166,7 @@ func statusAll(ctx context.Context, env Env, asJSON bool) error {
 	out := make([]statusJSON, 0, len(ps))
 	for _, p := range ps {
 		s := newStatusJSON(home, p)
-		sess, err := werbotv1connect.NewAuthServiceClient(p.HTTPClient(), p.Server).
-			GetSession(ctx, connect.NewRequest(&werbotv1.GetSessionRequest{}))
+		sess, err := getSessionWithin(ctx, p)
 		switch {
 		case errors.Is(loginRequired(err), clientauth.ErrLoginRequired):
 			s.State = "expired"

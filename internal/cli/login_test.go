@@ -133,3 +133,28 @@ func TestStatusAllTable(t *testing.T) {
 	assert.Regexp(t, `^SERVER\s+LOGIN\s+TOKEN EXPIRES\s+CERTIFICATE\s+STATE$`, lines[0])
 	assert.Regexp(t, `^http://\S+\s+alice\s+\S+Z\s+\S+Z\s+ok$`, lines[1])
 }
+
+// A hanging server ends in state "error" after the timeout; the next profile is still checked.
+func TestStatusAllTimeout(t *testing.T) {
+	old := statusAllTimeout
+	statusAllTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { statusAllTimeout = old })
+	h := newHarness(t)
+	hang := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	t.Cleanup(hang.Close)
+	addProfile(t, h, hang.URL)
+
+	start := time.Now()
+	require.NoError(t, h.run("status", "--all", "--json"))
+	assert.Less(t, time.Since(start), 2*time.Second)
+	var got struct {
+		Profiles []map[string]string `json:"profiles"`
+	}
+	require.NoError(t, json.Unmarshal(h.out.Bytes(), &got))
+	states := map[string]string{}
+	for _, p := range got.Profiles {
+		states[p["server"]] = p["state"]
+	}
+	assert.Equal(t, "error", states[hang.URL])
+	assert.Equal(t, "ok", states[h.srv.URL])
+}

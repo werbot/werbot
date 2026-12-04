@@ -140,3 +140,12 @@ func TestProfilesNoHome(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, ps)
 }
+
+// Glob metacharacters in the home are plain path characters.
+func TestProfilesGlobCharsInHome(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "[work]*?", ".werbot")
+	require.NoError(t, (&Profile{Server: "https://a.example.com", Login: "alice"}).Save(home))
+	ps, err := Profiles(home)
+	require.NoError(t, err)
+	require.Len(t, ps, 1)
+}
