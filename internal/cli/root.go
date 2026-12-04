@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/werbot/werbot/internal/platform/version"
 )
@@ -16,7 +17,7 @@ import (
 // Run executes the command in args and returns when it is done or ctx ends.
 // A -help flag is not an error.
 func Run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
-	env := Env{Getenv: getenv, Stdin: os.Stdin, Stdout: stdout, Stderr: os.Stderr, OpenBrowser: OpenURL}
+	env := Env{Getenv: getenv, Stdin: os.Stdin, Stdout: stdout, Stderr: os.Stderr, OpenBrowser: OpenURL, Interactive: term.IsTerminal(int(os.Stdin.Fd()))}
 	if self, err := os.Executable(); err == nil && IsAskpass(args, getenv, self) {
 		return runAskpass(env, args[0]) // ssh runs werbot "<prompt>" for the MFA prompt of werbot ssh
 	}

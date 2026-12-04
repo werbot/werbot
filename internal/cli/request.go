@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -33,6 +35,12 @@ func serverText(err error) error {
 		return errors.New(ce.Message())
 	}
 	return err
+}
+
+// reasonRequired reports whether err is the server's "reason is required" refusal.
+func reasonRequired(err error) bool {
+	ce := new(connect.Error)
+	return errors.As(err, &ce) && ce.Code() == connect.CodeInvalidArgument && strings.Contains(ce.Message(), "reason is required")
 }
 
 func newRequestCommand(env Env) *cobra.Command {
@@ -65,10 +73,22 @@ func newRequestCommand(env Env) *cobra.Command {
 			}
 			c := requestClient(p)
 			var res *connect.Response[werbotv1.CreateRequestResponse]
-			err = withStepUp(cmd.Context(), env, p, func() (e error) {
-				res, e = c.CreateRequest(cmd.Context(), connect.NewRequest(in))
-				return e
-			})
+			create := func() error {
+				return withStepUp(cmd.Context(), env, p, func() (e error) {
+					res, e = c.CreateRequest(cmd.Context(), connect.NewRequest(in))
+					return e
+				})
+			}
+			err = create()
+			if reason == "" && env.Interactive && reasonRequired(err) {
+				var rerr error
+				if in.Reason, rerr = readLine(cmd.Context(), env, "Reason: "); rerr != nil && cmd.Context().Err() != nil {
+					return rerr
+				}
+				if in.Reason != "" {
+					err = create()
+				}
+			}
 			if err != nil {
 				return serverText(err)
 			}
@@ -123,8 +143,28 @@ func awaitDecision(ctx context.Context, env Env, c werbotv1connect.AccessRequest
 	}
 }
 
+// requestJSON is one request of `werbot requests --json`.
+type requestJSON struct {
+	ID              string `json:"id"`
+	Kind            string `json:"kind"`
+	Status          string `json:"status"`
+	Resource        string `json:"resource"`
+	Requester       string `json:"requester"`
+	Reason          string `json:"reason"`
+	DurationSeconds int64  `json:"duration_seconds"`
+	ExpiresAt       string `json:"expires_at,omitempty"`
+}
+
+// requestExpiry is the decision deadline of a pending request or the grant end of an approved access request; "" otherwise.
+func requestExpiry(r *werbotv1.AccessRequest) string {
+	if r.GetExpiresAt() != nil && (r.GetStatus() == "pending" || r.GetStatus() == "approved" && r.GetKind() == "access") {
+		return r.GetExpiresAt().AsTime().UTC().Format(time.RFC3339)
+	}
+	return ""
+}
+
 func newRequestsCommand(env Env) *cobra.Command {
-	var toApprove bool
+	var toApprove, asJSON bool
 	cmd := &cobra.Command{
 		Use: "requests", Short: "List access requests", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -140,21 +180,28 @@ func newRequestsCommand(env Env) *cobra.Command {
 			if err != nil {
 				return serverText(err)
 			}
+			if asJSON {
+				out := make([]requestJSON, 0, len(res.Msg.GetRequests()))
+				for _, r := range res.Msg.GetRequests() {
+					out = append(out, requestJSON{
+						ID: r.GetId(), Kind: r.GetKind(), Status: r.GetStatus(), Resource: r.GetResourceName(),
+						Requester: r.GetRequesterLogin(), Reason: r.GetReason(),
+						DurationSeconds: int64(r.GetDuration().AsDuration() / time.Second), ExpiresAt: requestExpiry(r),
+					})
+				}
+				return writeJSON(env.Stdout, map[string]any{"requests": out})
+			}
 			w := tabwriter.NewWriter(env.Stdout, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "ID\tSTATUS\tRESOURCE\tREQUESTER\tDURATION\tEXPIRES\tREASON")
 			for _, r := range res.Msg.GetRequests() {
-				// the decision deadline of a pending request, the grant end of an approved access request
-				expires := "-"
-				if r.GetExpiresAt() != nil && (r.GetStatus() == "pending" || r.GetStatus() == "approved" && r.GetKind() == "access") {
-					expires = r.GetExpiresAt().AsTime().UTC().Format(time.RFC3339)
-				}
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.GetId(), r.GetStatus(), r.GetResourceName(),
-					r.GetRequesterLogin(), r.GetDuration().AsDuration(), expires, r.GetReason())
+					r.GetRequesterLogin(), r.GetDuration().AsDuration(), cmp.Or(requestExpiry(r), "-"), r.GetReason())
 			}
 			return w.Flush()
 		},
 	}
 	cmd.Flags().BoolVar(&toApprove, "to-approve", false, "only pending requests you can decide")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print one JSON document instead of a table")
 	return cmd
 }
 

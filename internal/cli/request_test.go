@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,6 +180,41 @@ func TestRequestsTable(t *testing.T) {
 	}
 }
 
+func TestRequestsJSON(t *testing.T) {
+	h, f := requestHarness(t)
+	at := timestamppb.New(time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC))
+	f.list = func(*werbotv1.ListRequestsRequest) []*werbotv1.AccessRequest {
+		return []*werbotv1.AccessRequest{
+			{Id: "r1", Kind: "access", Status: "pending", ResourceName: "pg", RequesterLogin: "bob",
+				Reason: "deploy", Duration: durationpb.New(2 * time.Hour), ExpiresAt: at},
+			{Id: "r2", Kind: "access", Status: "denied", ResourceName: "pg", RequesterLogin: "bob", ExpiresAt: at},
+		}
+	}
+	require.NoError(t, h.run("requests", "--json"))
+	assert.JSONEq(t, `{"requests":[
+		{"id":"r1","kind":"access","status":"pending","resource":"pg","requester":"bob","reason":"deploy","duration_seconds":7200,"expires_at":"2026-12-04T12:00:00Z"},
+		{"id":"r2","kind":"access","status":"denied","resource":"pg","requester":"bob","reason":"","duration_seconds":0}]}`, h.out.String())
+}
+
+func TestRequestsToApproveJSON(t *testing.T) {
+	h, f := requestHarness(t)
+	var scope werbotv1.RequestScope
+	f.list = func(r *werbotv1.ListRequestsRequest) []*werbotv1.AccessRequest {
+		scope = r.GetScope()
+		return nil
+	}
+	require.NoError(t, h.run("requests", "--to-approve", "--json"))
+	assert.Equal(t, werbotv1.RequestScope_REQUEST_SCOPE_TO_APPROVE, scope)
+	assert.True(t, json.Valid(h.out.Bytes()))
+}
+
+func TestRequestsJSONEmpty(t *testing.T) {
+	h, f := requestHarness(t)
+	f.list = func(*werbotv1.ListRequestsRequest) []*werbotv1.AccessRequest { return nil }
+	require.NoError(t, h.run("requests", "--json"))
+	assert.Equal(t, "{\"requests\":[]}\n", h.out.String())
+}
+
 func TestApproveDeny(t *testing.T) {
 	h, f := requestHarness(t)
 	var got *werbotv1.ApproveRequest
@@ -207,4 +244,56 @@ func TestSSHConfigSkipsRequestable(t *testing.T) {
 
 	assert.EqualError(t, h.run("ssh", "prod"), "resource prod is not accessible; run werbot request prod")
 	assert.EqualError(t, h.run("connect", "prod"), "resource prod not found or not accessible")
+}
+
+// refuseEmptyReason makes the fake refuse an empty reason like the server and counts the calls.
+func refuseEmptyReason(f *fakeRequests, reasons *[]string) {
+	f.create = func(r *werbotv1.CreateRequestRequest) (*werbotv1.AccessRequest, error) {
+		*reasons = append(*reasons, r.GetReason())
+		if r.GetReason() == "" {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("reason is required"))
+		}
+		return &werbotv1.AccessRequest{Id: "r1", Status: "approved", ExpiresAt: timestamppb.New(time.Now().Add(time.Hour))}, nil
+	}
+}
+
+func TestRequestPromptsReason(t *testing.T) {
+	h, f := requestHarness(t)
+	var reasons []string
+	refuseEmptyReason(f, &reasons)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("deploy\n")
+	require.NoError(t, h.run("request", "db"))
+	assert.Equal(t, []string{"", "deploy"}, reasons)
+	assert.Contains(t, h.errOut.String(), "Reason: ")
+	assert.Contains(t, h.out.String(), "Access to db granted until ")
+}
+
+func TestRequestNoPromptWhenNotInteractive(t *testing.T) {
+	h, f := requestHarness(t)
+	var reasons []string
+	refuseEmptyReason(f, &reasons)
+	h.env.Stdin = strings.NewReader("deploy\n")
+	assert.EqualError(t, h.run("request", "db"), "reason is required")
+	assert.Len(t, reasons, 1)
+}
+
+func TestRequestEmptyReasonAnswer(t *testing.T) {
+	h, f := requestHarness(t)
+	var reasons []string
+	refuseEmptyReason(f, &reasons)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("\n")
+	assert.EqualError(t, h.run("request", "db"), "reason is required")
+	assert.Len(t, reasons, 1)
+}
+
+func TestRequestReasonPromptEOF(t *testing.T) {
+	h, f := requestHarness(t)
+	var reasons []string
+	refuseEmptyReason(f, &reasons)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("")
+	assert.EqualError(t, h.run("request", "db"), "reason is required")
+	assert.Len(t, reasons, 1)
 }

@@ -11,7 +11,7 @@ werbot login --server https://werbot.example.com
 The CLI opens the browser (the authorization code flow with PKCE and a redirect to `127.0.0.1`). The browser shows a consent page; approve it. On success the CLI prints `Logged in to <server> as <login>; certificate valid until <time>`. If the browser cannot be opened the URL is printed.
 
 - `--device` uses the device flow (RFC 8628) for a machine without a browser: the CLI prints a code and a URL to open on another device.
-- The server comes from `--server`, else `WERBOT_SERVER`, else the server of the last login. Without any of them the command fails with `--server is required`.
+- The server comes from `--server`, else `WERBOT_SERVER`, else the server of the last login. When none is set and stdin is a terminal, the command asks `Server URL [<last>]: ` on stderr (`Server URL: ` without a last login); an empty answer keeps the last server. Without a server the command fails with `--server is required`.
 - Use an `https://` server URL in production. Over `http://` the tokens travel in clear text ([security.md](security.md#cli-sessions-and-user-certificates)).
 
 ## Profiles
@@ -31,15 +31,15 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 
 | Command | Does |
 |---|---|
-| `werbot ls` | Table `NAME TYPE KINDS GATEWAY ACCESS` of the resources you can open (`ACCESS` `yes`) or request (`request`). |
+| `werbot ls` | Table `NAME TYPE KINDS GATEWAY ACCESS` of the resources you can open (`ACCESS` `yes`) or request (`request`). `--json`: one JSON document `{"resources":[…]}` with `name`, `type`, `kinds`, `gateway`, `access`, `requestable` ([JSON output](#json-output)). |
 | `werbot ssh <resource> [-- command...]` | Runs the system `ssh` with the profile key, certificate and `known_hosts` as `<login>+<resource>`. The exit code of `ssh` is the exit code of `werbot`. |
 | `werbot ssh-config` | Prints an OpenSSH config block `Host <resource>.<server-host>` for each resource with the `terminal`, `exec` or `stream` kind, and refreshes the certificate and `known_hosts`. |
 | `werbot connect <resource> ...` | As in [connect.md](connect.md), with the login, gateway, key and `known_hosts` taken from the profile. |
 | `werbot proxy <target>` | Connects stdin and stdout to a gateway, for an OpenSSH `ProxyCommand` ([OpenSSH config](#openssh-config)). |
 | `werbot request <resource>` | Asks for access and waits for the decision ([Access requests](#access-requests)). |
-| `werbot requests` | Your access requests; `--to-approve` lists the pending requests you can decide. |
+| `werbot requests` | Your access requests; `--to-approve` lists the pending requests you can decide. `--json`: one JSON document `{"requests":[…]}` ([JSON output](#json-output)). |
 | `werbot approve <id>`, `werbot deny <id>` | Decide a request; `--comment` adds a note for the requester. |
-| `werbot status` | Server, user, organization, token expiry and certificate; renews a certificate close to expiry. |
+| `werbot status` | Server, user, organization, token expiry and certificate; renews a certificate close to expiry. `--json`: one JSON document ([JSON output](#json-output)). `--all`: every saved human profile, checked online without renewing certificates; a table `SERVER LOGIN TOKEN EXPIRES CERTIFICATE STATE`, or with `--json` `{"profiles":[…]}`. |
 | `werbot logout` | Revokes the session on the server and removes the profile. |
 | `werbot mcp` | Serves MCP on stdio as an agent of your account ([AI agents](#ai-agents)). |
 | `werbot agent run -- <cmd>` | Runs a program with `ssh` set up for an agent run ([AI agents](#ai-agents)). |
@@ -62,7 +62,7 @@ Access to db granted until 2026-11-20T16:30:00Z
 ```
 
 - `--for` is the grant length (`30m`, `2h`); without it the organization default applies. A longer duration than the policy or the organization allows is refused.
-- `--reason` is required when the policy asks for one.
+- `--reason` is required when the policy asks for one. In a terminal, `werbot request` asks `Reason:` on stderr when the server refuses an empty reason; an empty answer ends with the server's error.
 - A resource without a matching approval policy fails with `resource <r> is not requestable`.
 - `--break-glass` (needs `--reason`) gives emergency access at once, for at most 1 hour, with an email to every owner and admin and a review afterwards.
 - The command checks the request every 5 seconds. Ctrl-C cancels the request and prints `Request <id> canceled`.
@@ -164,6 +164,40 @@ werbot host status
 - `renew` and `status` read `/etc/ssh/werbot/host.json`; without it they fail with `not enrolled: …`.
 
 Exit codes: `0` on success; `1` with the message on any error. `status` also exits `1` when the certificate expired or ends within 7 days (`certificate expires in <d>`). On another OS or without root every subcommand fails with `host <sub> is supported on linux only` or `werbot host must run as root`.
+
+## JSON output
+
+`werbot ls --json` prints one JSON document and a newline to stdout:
+
+```json
+{"resources":[{"name":"pg","type":"postgres","kinds":["stream"],"gateway":"gw.example.com:2222","access":"yes","requestable":false}]}
+```
+
+`access` is `yes` for a resource you can open, else `request`. `gateway` is the SSH address, or the WebSocket URL for a WebSocket-only pool. An empty list prints `{"resources":[]}`.
+
+`werbot requests [--to-approve] --json` prints:
+
+```json
+{"requests":[{"id":"019a…","kind":"access","status":"pending","resource":"pg","requester":"bob","reason":"deploy","duration_seconds":7200,"expires_at":"2026-12-04T12:00:00Z"}]}
+```
+
+`duration_seconds` is whole seconds. `expires_at` (RFC 3339, UTC) is the decision deadline of a pending request or the grant end of an approved access request, and is omitted otherwise. An empty list prints `{"requests":[]}`.
+
+`werbot status --json` prints:
+
+```json
+{"server":"https://werbot.example.com","login":"alice","organization":"acme","token_expires":"2026-12-04T12:00:00Z","certificate_expires":"2026-12-04T11:00:00Z","state":"ok"}
+```
+
+`certificate_expires` is omitted without a saved certificate. For an agent profile `agent` is set, `organization` is omitted and no API call is made. As in the text output, a certificate renewal error is returned (exit code 1) after the document is printed.
+
+`werbot status --all --json` prints one entry per saved human profile, sorted by `server`; agent profiles are skipped:
+
+```json
+{"profiles":[{"server":"https://a.example.com","login":"alice","organization":"acme","token_expires":"2026-12-04T12:00:00Z","certificate_expires":"2026-12-04T11:00:00Z","state":"ok"},{"server":"https://b.example.com","login":"alice","token_expires":"2026-12-04T12:00:00Z","state":"expired"},{"server":"https://c.example.com","login":"alice","token_expires":"2026-12-04T12:00:00Z","state":"error","error":"…"}]}
+```
+
+`state` is `ok`, `expired` (the session is revoked or expired: run `werbot login --server <url>`) or `error` (any other failure, text in `error`). `organization` is set only when `state` is `ok`. A profile whose server check fails is reported with state `error`; an unreadable profile file fails the command; no profiles print `{"profiles":[]}`.
 
 ## Windows
 
