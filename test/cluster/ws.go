@@ -5,6 +5,7 @@ package cluster
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -51,6 +52,7 @@ func DialWSConn(api API, path string) (*websocket.Conn, error) {
 // to wsPlacements times.
 func (s *Stand) DialWSVia(t testing.TB, api API, path, gw string) *websocket.Conn {
 	t.Helper()
+	var hosts []string
 	for range wsPlacements {
 		before, err := s.openWebSessions(t.Context())
 		require.NoError(t, err)
@@ -61,10 +63,48 @@ func (s *Stand) DialWSVia(t testing.TB, api API, path, gw string) *websocket.Con
 			t.Cleanup(func() { _ = c.Close(websocket.StatusNormalClosure, "") })
 			return c
 		}
+		hosts = append(hosts, host)
 		_ = c.CloseNow()
 	}
-	t.Fatalf("web session did not land on %s in %d dials", gw, wsPlacements)
+	t.Fatalf("web session did not land on %s in %d dials: landed on %v\n%s", gw, wsPlacements, hosts, s.placementState())
 	return nil
+}
+
+// placementDump is what a failed DialWSVia prints: the instances as the
+// terminal ticket checks them (TerminalTarget), then the latest web tickets
+// and web sessions with their instance.
+var placementDump = []string{
+	`SELECT format('instance %s %s seen %ss ago connectors=%s', hostname, id,
+		round(extract(epoch FROM now() - last_seen_at)::numeric, 1), connectors)
+	 FROM gateway_instance ORDER BY hostname`,
+	`SELECT format('ticket %s -> %s created %s used %s', t.id, gi.hostname, t.created_at, t.used_at)
+	 FROM stream_ticket t JOIN gateway_instance gi ON gi.id = t.gateway_instance_id
+	 WHERE t.mode = 'web' ORDER BY t.created_at DESC LIMIT 10`,
+	`SELECT format('session %s on %s started %s ended %s (%s)', s.id, gi.hostname, s.started_at, s.ended_at, s.end_reason)
+	 FROM session s LEFT JOIN gateway_instance gi ON gi.id = s.gateway_instance_id
+	 WHERE s.front = 'web' ORDER BY s.started_at DESC LIMIT 10`,
+}
+
+// placementState runs placementDump; a failed query prints its error.
+func (s *Stand) placementState() string {
+	var b strings.Builder
+	for _, q := range placementDump {
+		rows, err := s.DB.Query(context.Background(), q)
+		if err != nil {
+			fmt.Fprintf(&b, "  %v\n", err)
+			continue
+		}
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				fmt.Fprintf(&b, "  %v\n", err)
+				break
+			}
+			fmt.Fprintf(&b, "  %s\n", line)
+		}
+		rows.Close()
+	}
+	return b.String()
 }
 
 // openWebSessions maps the open web sessions to the hostname of their gateway instance.
