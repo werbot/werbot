@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -190,4 +191,21 @@ func TestLoginPromptEmptyFails(t *testing.T) {
 	h.logout(t)
 	h.env.Interactive = true
 	assert.EqualError(t, h.run("login"), "--server is required")
+}
+
+func TestLoginPromptEOFDoesNotLogin(t *testing.T) {
+	h := newHarness(t)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("")
+	assert.EqualError(t, h.run("login"), "--server is required")
+	assert.Empty(t, h.opened)
+}
+
+func TestStatusAllTableShowsError(t *testing.T) {
+	h := newHarness(t)
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	addProfile(t, h, down.URL)
+	require.NoError(t, h.run("status", "--all"))
+	assert.Regexp(t, `(?m)^`+regexp.QuoteMeta(down.URL)+`\s.*\serror: \S`, h.out.String())
 }

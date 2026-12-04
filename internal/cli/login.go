@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"text/tabwriter"
@@ -37,16 +38,21 @@ func loginCommand(env Env) *cobra.Command {
 				if cur, err := clientauth.Current(home, env.Getenv); err == nil {
 					last = cur.Server
 				}
-				if server = last; env.Interactive {
+				server = last
+				if env.Interactive {
 					prompt := "Server URL: "
 					if last != "" {
 						prompt = "Server URL [" + last + "]: "
 					}
-					answer, err := readLine(env, prompt)
-					if err != nil {
+					answer, err := readLine(cmd.Context(), env, prompt)
+					switch {
+					case errors.Is(err, io.EOF):
+						server = "" // Ctrl-D cancels instead of logging in to the last server
+					case err != nil:
 						return err
+					default:
+						server = cmp.Or(answer, last)
 					}
-					server = cmp.Or(answer, last)
 				}
 			}
 			if server == "" {
@@ -177,8 +183,8 @@ func statusAll(ctx context.Context, env Env, asJSON bool) error {
 	}
 	out := make([]statusJSON, 0, len(ps))
 	for _, p := range ps {
-		s := newStatusJSON(home, p)
 		sess, err := getSessionWithin(ctx, p)
+		s := newStatusJSON(home, p) // after the call: a refresh during it changes the expiry
 		switch {
 		case errors.Is(loginRequired(err), clientauth.ErrLoginRequired):
 			s.State = "expired"
@@ -195,7 +201,11 @@ func statusAll(ctx context.Context, env Env, asJSON bool) error {
 	w := tabwriter.NewWriter(env.Stdout, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "SERVER\tLOGIN\tTOKEN EXPIRES\tCERTIFICATE\tSTATE")
 	for _, s := range out {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", s.Server, s.Login, s.TokenExpires, cmp.Or(s.CertificateExpires, "none"), s.State)
+		state := s.State
+		if s.Error != "" {
+			state += ": " + s.Error
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", s.Server, s.Login, s.TokenExpires, cmp.Or(s.CertificateExpires, "none"), state)
 	}
 	return w.Flush()
 }

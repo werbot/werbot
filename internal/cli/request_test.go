@@ -287,3 +287,13 @@ func TestRequestEmptyReasonAnswer(t *testing.T) {
 	assert.EqualError(t, h.run("request", "db"), "reason is required")
 	assert.Len(t, reasons, 1)
 }
+
+func TestRequestReasonPromptEOF(t *testing.T) {
+	h, f := requestHarness(t)
+	var reasons []string
+	refuseEmptyReason(f, &reasons)
+	h.env.Interactive = true
+	h.env.Stdin = strings.NewReader("")
+	assert.EqualError(t, h.run("request", "db"), "reason is required")
+	assert.Len(t, reasons, 1)
+}

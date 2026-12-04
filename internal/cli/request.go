@@ -81,7 +81,11 @@ func newRequestCommand(env Env) *cobra.Command {
 			}
 			err = create()
 			if reason == "" && env.Interactive && reasonRequired(err) {
-				if in.Reason, _ = readLine(env, "Reason: "); in.Reason != "" {
+				var rerr error
+				if in.Reason, rerr = readLine(cmd.Context(), env, "Reason: "); rerr != nil && cmd.Context().Err() != nil {
+					return rerr
+				}
+				if in.Reason != "" {
 					err = create()
 				}
 			}
