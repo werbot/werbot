@@ -25,10 +25,6 @@ func seedProvider(t *testing.T, pool *pgxpool.Pool, orgID uuid.UUID, name string
 	return id
 }
 
-func externalIn(orgID, idpID uuid.UUID, sub, email string) ExternalLogin {
-	return ExternalLogin{OrgID: orgID, IdPID: idpID, Subject: sub, Email: email, Name: "Ext", EmailVerified: true}
-}
-
 // lastLoginData is the data of the newest auth.login event.
 func lastLoginData(t *testing.T, pool *pgxpool.Pool) map[string]any {
 	t.Helper()
@@ -47,7 +43,8 @@ func TestOIDCLoginLinksVerifiedEmail(t *testing.T) {
 	bob := seedUser(t, pool, org, "bob", principal.RoleMember)
 	idp := seedProvider(t, pool, org, "corp", true)
 
-	token, err := svc.LoginExternal(ctx, externalIn(org, idp, "sub-bob", "Bob@Example.com"), "ua")
+	ref := linkRef(pool, org, idp)
+	token, err := extLogin(t, svc, ref, externalIn("sub-bob", "Bob@Example.com"))
 	require.NoError(t, err)
 	p, err := svc.AuthenticateSession(ctx, token)
 	require.NoError(t, err)
@@ -56,9 +53,9 @@ func TestOIDCLoginLinksVerifiedEmail(t *testing.T) {
 	assert.Equal(t, map[string]any{"method": "oidc", "idp_id": idp.String()}, lastLoginData(t, pool))
 
 	// The second login finds the user by subject, whatever the email says.
-	in := externalIn(org, idp, "sub-bob", "other@example.com")
+	in := externalIn("sub-bob", "other@example.com")
 	in.EmailVerified = false
-	token, err = svc.LoginExternal(ctx, in, "ua")
+	token, err = extLogin(t, svc, ref, in)
 	require.NoError(t, err)
 	p, err = svc.AuthenticateSession(ctx, token)
 	require.NoError(t, err)
@@ -70,10 +67,12 @@ func TestLoginExternalUnverifiedEmailDoesNotLink(t *testing.T) {
 	org := seedOrg(t, pool, "acme")
 	seedUser(t, pool, org, "bob", principal.RoleMember)
 	idp := seedProvider(t, pool, org, "corp", true)
-	in := externalIn(org, idp, "sub-bob", "bob@example.com")
-	in.EmailVerified, in.AllowSignup = false, true
+	ref := linkRef(pool, org, idp)
+	ref.AllowSignup = true
+	in := externalIn("sub-bob", "bob@example.com")
+	in.EmailVerified = false
 
-	_, err := svc.LoginExternal(context.Background(), in, "ua")
+	_, err := extLogin(t, svc, ref, in)
 	require.ErrorIs(t, err, ErrNoAccount)
 	var links int
 	require.NoError(t, pool.QueryRow(context.Background(), "SELECT count(*) FROM user_idp_link").Scan(&links))
@@ -86,12 +85,13 @@ func TestOIDCSignup(t *testing.T) {
 	org := seedOrg(t, pool, "acme")
 	idp := seedProvider(t, pool, org, "corp", true)
 
-	in := externalIn(org, idp, "sub-carol", "carol@example.com")
-	_, err := svc.LoginExternal(ctx, in, "ua")
+	ref := linkRef(pool, org, idp, roleRule("admin"))
+	in := roleIn(externalIn("sub-carol", "carol@example.com"), "admin")
+	_, err := extLogin(t, svc, ref, in)
 	require.ErrorIs(t, err, ErrNoAccount, "allow_signup off")
 
-	in.AllowSignup, in.Role = true, "admin"
-	token, err := svc.LoginExternal(ctx, in, "ua")
+	ref.AllowSignup = true
+	token, err := extLogin(t, svc, ref, in)
 	require.NoError(t, err)
 	p, err := svc.AuthenticateSession(ctx, token)
 	require.NoError(t, err)
@@ -102,13 +102,11 @@ func TestOIDCSignup(t *testing.T) {
 	assert.Empty(t, hash, "an IdP-provisioned user has no password")
 
 	// carol@other.test wants the same login: it gets a suffix.
-	_, err = svc.LoginExternal(ctx, externalIn(org, idp, "sub-carol2", "carol@other.test").withSignup(), "ua")
+	_, err = extLogin(t, svc, ref, externalIn("sub-carol2", "carol@other.test"))
 	require.NoError(t, err)
 	require.NoError(t, pool.QueryRow(ctx, "SELECT login FROM users WHERE email = 'carol@other.test'").Scan(&login))
 	assert.Equal(t, "carol-2", login)
 }
-
-func (in ExternalLogin) withSignup() ExternalLogin { in.AllowSignup = true; return in }
 
 func TestOIDCSyncsMappedTeamsOnly(t *testing.T) {
 	svc, pool, _ := newTestService(t)
@@ -119,9 +117,12 @@ func TestOIDCSyncsMappedTeamsOnly(t *testing.T) {
 	x, y := seedTeam(t, pool, org, "x", bob), seedTeam(t, pool, org, "y", bob)
 	z := seedTeam(t, pool, org, "z")
 
-	in := externalIn(org, idp, "sub-bob", "bob@example.com")
-	in.Teams = map[uuid.UUID]bool{x: false, z: true, uuid.New(): true} // a deleted team is skipped
-	_, err := svc.LoginExternal(ctx, in, "ua")
+	gone := uuid.New() // a deleted team is skipped
+	ref := linkRef(pool, org, idp, ClaimMapping{Claim: "groups", Regex: "gx", TeamID: &x},
+		ClaimMapping{Claim: "groups", Regex: "gz", TeamID: &z}, ClaimMapping{Claim: "groups", Regex: "gone", TeamID: &gone})
+	in := externalIn("sub-bob", "bob@example.com")
+	in.Groups = []string{"gz", "gone"}
+	_, err := extLogin(t, svc, ref, in)
 	require.NoError(t, err)
 	teams, err := svc.UserTeams(ctx, org, bob)
 	require.NoError(t, err)
@@ -148,17 +149,15 @@ func TestOIDCOwnerRoleUnchanged(t *testing.T) {
 	admin := seedUser(t, pool, org, "adam", principal.RoleAdmin)
 	idp := seedProvider(t, pool, org, "corp", true)
 
-	in := externalIn(org, idp, "sub-olga", "olga@example.com")
-	in.Role = principal.RoleMember
-	token, err := svc.LoginExternal(ctx, in, "ua")
+	ref := linkRef(pool, org, idp, roleRule(principal.RoleMember), roleRule("owner"))
+	token, err := extLogin(t, svc, ref, roleIn(externalIn("sub-olga", "olga@example.com"), principal.RoleMember))
 	require.NoError(t, err)
 	p, err := svc.AuthenticateSession(ctx, token)
 	require.NoError(t, err)
 	assert.Equal(t, principal.RoleOwner, p.Role, "owner is never changed")
 
-	in = externalIn(org, idp, "sub-adam", "adam@example.com")
-	in.Role = principal.RoleMember
-	token, err = svc.LoginExternal(ctx, in, "ua")
+	in := externalIn("sub-adam", "adam@example.com")
+	token, err = extLogin(t, svc, ref, roleIn(in, principal.RoleMember))
 	require.NoError(t, err)
 	p, err = svc.AuthenticateSession(ctx, token)
 	require.NoError(t, err)
@@ -166,8 +165,7 @@ func TestOIDCOwnerRoleUnchanged(t *testing.T) {
 	assert.Equal(t, principal.RoleMember, p.Role, "role rules change other roles")
 	assert.Equal(t, "member", lastLoginData(t, pool)["role"])
 
-	in.Role = "owner" // never granted, even if asked
-	token, err = svc.LoginExternal(ctx, in, "ua")
+	token, err = extLogin(t, svc, ref, roleIn(in, "owner")) // never granted, even if asked
 	require.NoError(t, err)
 	p, err = svc.AuthenticateSession(ctx, token)
 	require.NoError(t, err)
@@ -179,7 +177,7 @@ func TestIdPUserHasNoPassword(t *testing.T) {
 	ctx := context.Background()
 	org := seedOrg(t, pool, "acme")
 	idp := seedProvider(t, pool, org, "corp", true)
-	_, err := svc.LoginExternal(ctx, externalIn(org, idp, "sub-carol", "carol@example.com").withSignup(), "ua")
+	_, err := extLogin(t, svc, signupRef(pool, org, idp), externalIn("sub-carol", "carol@example.com"))
 	require.NoError(t, err)
 
 	for _, pw := range []string{"", "x", testPassword} {
@@ -199,7 +197,7 @@ func TestIdPUserChangePasswordRefused(t *testing.T) {
 	ctx := context.Background()
 	org := seedOrg(t, pool, "acme")
 	idp := seedProvider(t, pool, org, "corp", true)
-	token, err := svc.LoginExternal(ctx, externalIn(org, idp, "sub-carol", "carol@example.com").withSignup(), "ua")
+	token, err := extLogin(t, svc, signupRef(pool, org, idp), externalIn("sub-carol", "carol@example.com"))
 	require.NoError(t, err)
 	p, err := svc.AuthenticateSession(ctx, token)
 	require.NoError(t, err)

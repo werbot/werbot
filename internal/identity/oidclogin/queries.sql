@@ -63,3 +63,16 @@ UPDATE user_idp_link SET last_checked_at = @checked_at,
     refresh_ciphertext = CASE WHEN @keep_refresh::bool THEN refresh_ciphertext ELSE sqlc.narg('refresh_ciphertext') END,
     key_id = CASE WHEN @keep_refresh::bool THEN key_id ELSE sqlc.narg('key_id') END
 WHERE idp_id = @idp_id AND subject = @subject AND org_id = @org_id;
+
+-- name: GetIdPLinkUser :one
+-- The member linked to subject at the IdP; the link goes with the membership.
+SELECT user_id FROM user_idp_link WHERE idp_id = @idp_id AND subject = @subject AND org_id = @org_id;
+
+-- name: UpsertIdPLink :exec
+-- A login without a refresh token keeps the stored one.
+INSERT INTO user_idp_link (user_id, idp_id, org_id, subject, refresh_ciphertext, key_id, last_checked_at)
+VALUES (@user_id, @idp_id, @org_id, @subject, sqlc.narg('refresh_ciphertext'), sqlc.narg('key_id'), now())
+ON CONFLICT (idp_id, subject) DO UPDATE SET
+    refresh_ciphertext = COALESCE(EXCLUDED.refresh_ciphertext, user_idp_link.refresh_ciphertext),
+    key_id = CASE WHEN EXCLUDED.refresh_ciphertext IS NULL THEN user_idp_link.key_id ELSE EXCLUDED.key_id END,
+    last_checked_at = now();

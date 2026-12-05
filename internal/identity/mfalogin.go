@@ -15,21 +15,15 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/sdk"
 )
 
 // MFATokenTTL is how long the mfa_token of a password login can be finished
 // with CompleteMFA.
 const MFATokenTTL = 5 * time.Minute
 
-// LoginResult answers Login: Token is the new session, or, for a user with a
-// second factor, MFAToken with the Methods to finish the login with (a
-// subset of "webauthn", "totp", "recovery" in that order) and, with
-// "webauthn", the assertion options as JSON.
-type LoginResult struct {
-	Token, MFAToken string
-	Methods         []string
-	WebAuthnOptions []byte
-}
+// LoginResult answers Login and ExternalLogin.
+type LoginResult = sdk.LoginResult
 
 // MFAProof is the second factor of CompleteMFA: exactly one field is set.
 type MFAProof struct {

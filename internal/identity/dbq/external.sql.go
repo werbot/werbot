@@ -11,11 +11,12 @@ import (
 	"github.com/google/uuid"
 )
 
-const addExternalTeams = `-- name: AddExternalTeams :exec
+const addExternalTeams = `-- name: AddExternalTeams :many
 INSERT INTO team_member (team_id, org_id, user_id)
 SELECT t.id, t.org_id, $1 FROM team t
 WHERE t.org_id = $2 AND t.id = ANY($3::uuid[])
 ON CONFLICT DO NOTHING
+RETURNING team_id
 `
 
 type AddExternalTeamsParams struct {
@@ -24,10 +25,25 @@ type AddExternalTeamsParams struct {
 	TeamIds []uuid.UUID
 }
 
-// Teams deleted since the mapping was written are skipped.
-func (q *Queries) AddExternalTeams(ctx context.Context, arg AddExternalTeamsParams) error {
-	_, err := q.db.Exec(ctx, addExternalTeams, arg.UserID, arg.OrgID, arg.TeamIds)
-	return err
+// Teams deleted since the mapping was written are skipped; the teams joined.
+func (q *Queries) AddExternalTeams(ctx context.Context, arg AddExternalTeamsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, addExternalTeams, arg.UserID, arg.OrgID, arg.TeamIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var team_id uuid.UUID
+		if err := rows.Scan(&team_id); err != nil {
+			return nil, err
+		}
+		items = append(items, team_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteOrgUserSessions = `-- name: DeleteOrgUserSessions :exec
@@ -42,24 +58,6 @@ type DeleteOrgUserSessionsParams struct {
 func (q *Queries) DeleteOrgUserSessions(ctx context.Context, arg DeleteOrgUserSessionsParams) error {
 	_, err := q.db.Exec(ctx, deleteOrgUserSessions, arg.OrgID, arg.UserID)
 	return err
-}
-
-const getIdPLinkUser = `-- name: GetIdPLinkUser :one
-SELECT user_id FROM user_idp_link WHERE idp_id = $1 AND subject = $2 AND org_id = $3
-`
-
-type GetIdPLinkUserParams struct {
-	IdpID   uuid.UUID
-	Subject string
-	OrgID   uuid.UUID
-}
-
-// The member linked to subject at the IdP; the link goes with the membership.
-func (q *Queries) GetIdPLinkUser(ctx context.Context, arg GetIdPLinkUserParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getIdPLinkUser, arg.IdpID, arg.Subject, arg.OrgID)
-	var user_id uuid.UUID
-	err := row.Scan(&user_id)
-	return user_id, err
 }
 
 const getMemberByEmail = `-- name: GetMemberByEmail :one
@@ -120,8 +118,9 @@ func (q *Queries) LoginTaken(ctx context.Context, login string) (bool, error) {
 	return exists, err
 }
 
-const removeExternalTeams = `-- name: RemoveExternalTeams :exec
+const removeExternalTeams = `-- name: RemoveExternalTeams :many
 DELETE FROM team_member WHERE org_id = $1 AND user_id = $2 AND team_id = ANY($3::uuid[])
+RETURNING team_id
 `
 
 type RemoveExternalTeamsParams struct {
@@ -130,9 +129,25 @@ type RemoveExternalTeamsParams struct {
 	TeamIds []uuid.UUID
 }
 
-func (q *Queries) RemoveExternalTeams(ctx context.Context, arg RemoveExternalTeamsParams) error {
-	_, err := q.db.Exec(ctx, removeExternalTeams, arg.OrgID, arg.UserID, arg.TeamIds)
-	return err
+// The teams left.
+func (q *Queries) RemoveExternalTeams(ctx context.Context, arg RemoveExternalTeamsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, removeExternalTeams, arg.OrgID, arg.UserID, arg.TeamIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var team_id uuid.UUID
+		if err := rows.Scan(&team_id); err != nil {
+			return nil, err
+		}
+		items = append(items, team_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokeOrgUserCLISessions = `-- name: RevokeOrgUserCLISessions :exec
@@ -171,35 +186,4 @@ func (q *Queries) SetExternalRole(ctx context.Context, arg SetExternalRoleParams
 	var role string
 	err := row.Scan(&role)
 	return role, err
-}
-
-const upsertIdPLink = `-- name: UpsertIdPLink :exec
-INSERT INTO user_idp_link (user_id, idp_id, org_id, subject, refresh_ciphertext, key_id, last_checked_at)
-VALUES ($1, $2, $3, $4, $5, $6, now())
-ON CONFLICT (idp_id, subject) DO UPDATE SET
-    refresh_ciphertext = COALESCE(EXCLUDED.refresh_ciphertext, user_idp_link.refresh_ciphertext),
-    key_id = CASE WHEN EXCLUDED.refresh_ciphertext IS NULL THEN user_idp_link.key_id ELSE EXCLUDED.key_id END,
-    last_checked_at = now()
-`
-
-type UpsertIdPLinkParams struct {
-	UserID            uuid.UUID
-	IdpID             uuid.UUID
-	OrgID             uuid.UUID
-	Subject           string
-	RefreshCiphertext []byte
-	KeyID             *string
-}
-
-// A login without a refresh token keeps the stored one.
-func (q *Queries) UpsertIdPLink(ctx context.Context, arg UpsertIdPLinkParams) error {
-	_, err := q.db.Exec(ctx, upsertIdPLink,
-		arg.UserID,
-		arg.IdpID,
-		arg.OrgID,
-		arg.Subject,
-		arg.RefreshCiphertext,
-		arg.KeyID,
-	)
-	return err
 }

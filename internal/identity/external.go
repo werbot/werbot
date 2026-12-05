@@ -16,18 +16,20 @@ import (
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
-// ExternalLogin is a user an IdP vouched for (oidclogin).
-type ExternalLogin struct {
-	OrgID, IdPID               uuid.UUID //nolint:revive // name fixed by contract
-	Subject, Email, Name       string
-	EmailVerified, AllowSignup bool
-	Teams                      map[uuid.UUID]bool // mapped teams only: true joins, false leaves
-	Role                       string             // "" keeps the role; "admin" | "member"; owner never changes
-	RefreshCiphertext          []byte             // the sealed IdP refresh token; nil keeps the stored one
-	KeyID                      string
-}
+// External login types are the ones modules use (sdk).
+type (
+	// IdPRef is the identity provider of an external login.
+	IdPRef = sdk.IdPRef //nolint:revive // name fixed by contract
+	// ExternalIdentity is a user an identity provider vouched for.
+	ExternalIdentity = sdk.ExternalIdentity
+	// ClaimMapping gives a team or a role to users whose claim matches.
+	ClaimMapping = sdk.ClaimMapping
+)
+
+var _ sdk.Identity = (*Service)(nil)
 
 // ErrNoAccount answers an IdP login that matches no member and may not create one.
 var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenied)
@@ -38,67 +40,73 @@ type ProviderRef struct {
 	Name string
 }
 
-// LoginExternal opens a session for a user an IdP vouched for: the member
-// linked to (IdPID, Subject); else the member with the verified email, who
-// gets linked; else, with AllowSignup and a verified email, a new member
-// without a password. Otherwise it is ErrNoAccount. Mapped teams and the
-// role are synced; no Werbot second factor is asked (owner decision O1).
-// auth.login is written with method oidc.
-func (s *Service) LoginExternal(ctx context.Context, in ExternalLogin, userAgent string) (token string, err error) {
+// ExternalLogin opens a session for the user id that ref vouched for: the
+// user ref.Lookup finds for the subject; else the member with the verified
+// email; else, with AllowSignup and a verified email, a new member without a
+// password. Otherwise it is ErrNoAccount, also when ref.Link refuses the
+// link as a duplicate. ref.Link, the mapping of ref, the session and
+// auth.login {method: ref.Kind, idp_id[, role]} share one transaction; no
+// Werbot second factor is asked (owner decision O1).
+func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error) {
+	linked, ok, err := ref.Lookup(ctx, id.Subject)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	var res LoginResult
 	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		st := newStore(tx)
-		userID, err := externalUser(ctx, st, in)
+		userID := linked
+		var err error
+		if !ok {
+			userID, err = externalUser(ctx, st, ref, id)
+		}
 		if err != nil {
 			return err
 		}
-		err = st.UpsertIdPLink(ctx, dbq.UpsertIdPLinkParams{UserID: userID, IdpID: in.IdPID, OrgID: in.OrgID,
-			Subject: in.Subject, RefreshCiphertext: in.RefreshCiphertext, KeyID: nullable(in.KeyID)})
-		if isUniqueViolation(err) { // the user is linked to another subject of this IdP
+		if err = ref.Link(ctx, tx, userID, id.Subject); isUniqueViolation(err) { // linked to another subject of the IdP
 			return ErrNoAccount
+		} else if err != nil {
+			return err
 		}
+		diff, err := s.syncMapping(ctx, tx, ref.OrgID, userID, ref.Mapping, mappingClaims(id))
 		if err != nil {
 			return err
 		}
-		data, err := syncExternal(ctx, st, in, userID)
-		if err != nil {
+		if res.Token, err = s.createSession(ctx, st, userID, ref.OrgID, userAgent); err != nil {
 			return err
 		}
-		if token, err = s.createSession(ctx, st, userID, in.OrgID, userAgent); err != nil {
-			return err
+		data := map[string]any{"method": ref.Kind, "idp_id": ref.IdPID}
+		if diff.Role != "" {
+			data["role"] = diff.Role
 		}
-		return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &in.OrgID, ActorUserID: &userID, ActorKind: "user",
+		return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &ref.OrgID, ActorUserID: &userID, ActorKind: "user",
 			Action: "auth.login", IP: clientip.From(ctx), Data: data})
 	})
-	return token, err
+	return res, err
 }
 
-// externalUser finds or provisions the member of in.
-func externalUser(ctx context.Context, st Store, in ExternalLogin) (uuid.UUID, error) {
-	id, err := st.GetIdPLinkUser(ctx, dbq.GetIdPLinkUserParams{IdpID: in.IdPID, Subject: in.Subject, OrgID: in.OrgID})
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return id, err
-	}
-	if !in.EmailVerified { // an unverified email never links nor signs up
+// externalUser finds or provisions the member of id, which ref links to no user.
+func externalUser(ctx context.Context, st Store, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
+	if !id.EmailVerified || id.Email == "" { // an unverified email never links nor signs up
 		return uuid.Nil, ErrNoAccount
 	}
-	email := normalizeEmail(in.Email)
-	id, err = st.GetMemberByEmail(ctx, dbq.GetMemberByEmailParams{OrgID: in.OrgID, Email: email})
+	email := normalizeEmail(id.Email)
+	userID, err := st.GetMemberByEmail(ctx, dbq.GetMemberByEmailParams{OrgID: ref.OrgID, Email: email})
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return id, err
+		return userID, err
 	}
-	if !in.AllowSignup {
+	if !ref.AllowSignup {
 		return uuid.Nil, ErrNoAccount
 	}
-	return signupUser(ctx, st, in, email)
+	return signupUser(ctx, st, ref.OrgID, id.Name, email)
 }
 
 // signupUser creates a member without a password (owner decision O2).
-func signupUser(ctx context.Context, st Store, in ExternalLogin, email string) (uuid.UUID, error) {
+func signupUser(ctx context.Context, st Store, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
 	login, err := uniqueLogin(ctx, st, signupLogin(email))
 	if err != nil {
 		return uuid.Nil, err
 	}
-	name := in.Name
 	if name == "" || utf8.RuneCountInString(name) > 128 {
 		name = login
 	}
@@ -109,38 +117,7 @@ func signupUser(ctx context.Context, st Store, in ExternalLogin, email string) (
 	if err != nil {
 		return uuid.Nil, err
 	}
-	return id, st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: in.OrgID, UserID: id, Role: principal.RoleMember})
-}
-
-// syncExternal applies the mapped teams and role of in to userID and returns
-// the auth.login data: the role is listed when it changed.
-func syncExternal(ctx context.Context, st Store, in ExternalLogin, userID uuid.UUID) (map[string]any, error) {
-	var join, leave []uuid.UUID
-	for id, member := range in.Teams {
-		if member {
-			join = append(join, id)
-		} else {
-			leave = append(leave, id)
-		}
-	}
-	if err := st.AddExternalTeams(ctx, dbq.AddExternalTeamsParams{UserID: userID, OrgID: in.OrgID, TeamIds: join}); err != nil {
-		return nil, err
-	}
-	if err := st.RemoveExternalTeams(ctx, dbq.RemoveExternalTeamsParams{OrgID: in.OrgID, UserID: userID, TeamIds: leave}); err != nil {
-		return nil, err
-	}
-	data := map[string]any{"method": "oidc", "idp_id": in.IdPID}
-	if in.Role != principal.RoleAdmin && in.Role != principal.RoleMember {
-		return data, nil
-	}
-	_, err := st.SetExternalRole(ctx, dbq.SetExternalRoleParams{Role: in.Role, OrgID: in.OrgID, UserID: userID})
-	switch {
-	case err == nil:
-		data["role"] = in.Role
-	case !errors.Is(err, pgx.ErrNoRows): // no row: an owner, or the role already
-		return nil, err
-	}
-	return data, nil
+	return id, st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: orgID, UserID: id, Role: principal.RoleMember})
 }
 
 // SetSessionCookie sets the session cookie of token on w.
