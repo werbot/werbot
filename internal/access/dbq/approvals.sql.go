@@ -654,3 +654,23 @@ func (q *Queries) ReuseCommandApproval(ctx context.Context, arg ReuseCommandAppr
 	)
 	return i, err
 }
+
+const setApprovalExplanation = `-- name: SetApprovalExplanation :execrows
+UPDATE approval SET explanation = $1
+WHERE id = $2 AND org_id = $3 AND explanation IS NULL
+`
+
+type SetApprovalExplanationParams struct {
+	Explanation *string
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+}
+
+// Only the first explanation of an approval is stored.
+func (q *Queries) SetApprovalExplanation(ctx context.Context, arg SetApprovalExplanationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setApprovalExplanation, arg.Explanation, arg.ID, arg.OrgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

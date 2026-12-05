@@ -23,6 +23,10 @@ service AccessRequestService {
   rpc RevokeGrant(RevokeGrantRequest) returns (RevokeGrantResponse);
   // Owner and admin mark a break-glass grant of another user reviewed.
   rpc ReviewBreakGlass(ReviewBreakGlassRequest) returns (ReviewBreakGlassResponse);
+  // Explains a command or plan approval in plain language through the
+  // organization's LLM; only who may decide it asks. The first explanation is
+  // stored and returned cached afterwards.
+  rpc ExplainCommand(ExplainCommandRequest) returns (ExplainCommandResponse);
 }
 
 enum RequestScope {
@@ -56,6 +60,7 @@ message AccessRequest {
   string url = 20;
   bool can_decide = 21; // the caller may approve or deny it now
   repeated PlanStep steps = 22; // plan approvals only
+  string explanation = 23; // the stored LLM explanation; empty: none yet
 }
 
 // Grant is time-limited access of a user to one resource.
@@ -149,3 +154,11 @@ message ReviewBreakGlassRequest {
   string comment = 2 [(buf.validate.field).string.max_len = 1024];
 }
 message ReviewBreakGlassResponse {}
+
+message ExplainCommandRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ExplainCommandResponse {
+  string text = 1;
+  bool cached = 2; // stored earlier: no LLM call was made
+}

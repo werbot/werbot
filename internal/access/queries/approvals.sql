@@ -120,3 +120,8 @@ FROM expired e
 JOIN users u ON u.id = e.requester_user_id
 LEFT JOIN resource r ON r.id = e.resource_id AND r.org_id = e.org_id
 ORDER BY e.id;
+
+-- name: SetApprovalExplanation :execrows
+-- Only the first explanation of an approval is stored.
+UPDATE approval SET explanation = @explanation
+WHERE id = @id AND org_id = @org_id AND explanation IS NULL;

@@ -150,7 +150,8 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.Sinks = audit.NewSinks(pool, box, formats)
-	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s}})
+	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
+		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles})
 	// teams reads s.Identity, which is set below, before any request is served.
 	s.Policy = policy.New(policy.Deps{Pool: pool, Resources: policyResources{s.Inventory}, Bindings: policyBindings{s.Access},

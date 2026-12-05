@@ -23,6 +23,12 @@ import (
 type Config struct {
 	WebURL string        // base of links in emails: <WebURL>/requests?id=<id>
 	Plans  PlanEvaluator // nil: ProposePlan is unavailable
+
+	// ExplainCommand: nil LLM is never configured; nil Secrets or Mask sends nothing.
+	LLM     LLMSource
+	Secrets ExplainSecrets
+	Mask    func(p []byte, secrets [][]byte) []byte // secrets and known patterns to [masked]
+	Maskers []ExplainMasker                         // run after Mask, in order
 }
 
 // EmailQueue queues an email inside the caller's transaction.
