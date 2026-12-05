@@ -11,7 +11,8 @@ export default defineConfig({
 	use: { baseURL: 'http://localhost:18080', trace: 'retain-on-failure' },
 	projects: [
 		{ name: 'identity', testMatch: 'identity.spec.ts', use: { ...devices['Desktop Chrome'] } },
-		{ name: 'chromium', testIgnore: 'identity.spec.ts', dependencies: ['identity'], use: { ...devices['Desktop Chrome'] } }
+		// ee/** holds the enterprise overlay specs; werbot-enterprise runs them with its own config.
+		{ name: 'chromium', testIgnore: ['identity.spec.ts', 'ee/**'], dependencies: ['identity'], use: { ...devices['Desktop Chrome'] } }
 	],
 	webServer: [
 		{
