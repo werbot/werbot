@@ -35,7 +35,14 @@ type licensedConnector struct {
 	m *module
 }
 
-var errConnectorNotLicensed = fmt.Errorf("feature not licensed: %w", apperr.ErrPermissionDenied)
+// errConnectorNotLicensed is apperr.ErrPermissionDenied with the text of the
+// module guard, "feature not licensed", as clients read it.
+var errConnectorNotLicensed error = notLicensedError{}
+
+type notLicensedError struct{}
+
+func (notLicensedError) Error() string        { return errNotLicensed.Error() }
+func (notLicensedError) Is(target error) bool { return target == apperr.ErrPermissionDenied }
 
 func (c licensedConnector) licensed() bool { return c.m.License(c.Feature()).Enforce }
 

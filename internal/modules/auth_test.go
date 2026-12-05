@@ -136,7 +136,7 @@ func TestLicensedConnectorWrapper(t *testing.T) {
 	assert.NoError(t, errs[0], "List: hidden")
 	for _, err := range errs[1:4] {
 		require.ErrorIs(t, err, apperr.ErrPermissionDenied)
-		assert.Contains(t, err.Error(), "feature not licensed")
+		assert.Equal(t, "permission_denied: feature not licensed", apperr.ToConnect(err).Error(), "the text of the module guard")
 	}
 	assert.ErrorIs(t, errs[4], sdk.ErrNotSupported, "Recheck")
 	assert.NoError(t, errs[5], "StaleLinks: none")

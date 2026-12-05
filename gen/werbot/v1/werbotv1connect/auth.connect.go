@@ -60,6 +60,9 @@ const (
 	// AuthServiceListIdentityProvidersProcedure is the fully-qualified name of the AuthService's
 	// ListIdentityProviders RPC.
 	AuthServiceListIdentityProvidersProcedure = "/werbot.v1.AuthService/ListIdentityProviders"
+	// AuthServiceLoginExternalProcedure is the fully-qualified name of the AuthService's LoginExternal
+	// RPC.
+	AuthServiceLoginExternalProcedure = "/werbot.v1.AuthService/LoginExternal"
 )
 
 // AuthServiceClient is a client for the werbot.v1.AuthService service.
@@ -82,9 +85,14 @@ type AuthServiceClient interface {
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// Finishes a step-up of the caller's credential (session or CLI token).
 	CompleteStepUp(context.Context, *connect.Request[v1.CompleteStepUpRequest]) (*connect.Response[v1.CompleteStepUpResponse], error)
-	// Public: the enabled OIDC identity providers of the installation, for the
-	// login page (start at /api/oidc/{id}/start).
+	// Public: the enabled identity providers of the installation, for the
+	// login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+	// (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
 	ListIdentityProviders(context.Context, *connect.Request[v1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[v1.AuthServiceListIdentityProvidersResponse], error)
+	// Public: checks login and password at a form identity provider (password
+	// true in ListIdentityProviders). Answers like Login: the session cookie,
+	// or, for a user with a second factor, the mfa_token for CompleteMFA.
+	LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the werbot.v1.AuthService service. By default, it
@@ -164,6 +172,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("ListIdentityProviders")),
 			connect.WithClientOptions(opts...),
 		),
+		loginExternal: connect.NewClient[v1.LoginExternalRequest, v1.LoginExternalResponse](
+			httpClient,
+			baseURL+AuthServiceLoginExternalProcedure,
+			connect.WithSchema(authServiceMethods.ByName("LoginExternal")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -180,6 +194,7 @@ type authServiceClient struct {
 	beginStepUp           *connect.Client[v1.BeginStepUpRequest, v1.BeginStepUpResponse]
 	completeStepUp        *connect.Client[v1.CompleteStepUpRequest, v1.CompleteStepUpResponse]
 	listIdentityProviders *connect.Client[v1.AuthServiceListIdentityProvidersRequest, v1.AuthServiceListIdentityProvidersResponse]
+	loginExternal         *connect.Client[v1.LoginExternalRequest, v1.LoginExternalResponse]
 }
 
 // GetSetupState calls werbot.v1.AuthService.GetSetupState.
@@ -237,6 +252,11 @@ func (c *authServiceClient) ListIdentityProviders(ctx context.Context, req *conn
 	return c.listIdentityProviders.CallUnary(ctx, req)
 }
 
+// LoginExternal calls werbot.v1.AuthService.LoginExternal.
+func (c *authServiceClient) LoginExternal(ctx context.Context, req *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error) {
+	return c.loginExternal.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the werbot.v1.AuthService service.
 type AuthServiceHandler interface {
 	GetSetupState(context.Context, *connect.Request[v1.GetSetupStateRequest]) (*connect.Response[v1.GetSetupStateResponse], error)
@@ -257,9 +277,14 @@ type AuthServiceHandler interface {
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// Finishes a step-up of the caller's credential (session or CLI token).
 	CompleteStepUp(context.Context, *connect.Request[v1.CompleteStepUpRequest]) (*connect.Response[v1.CompleteStepUpResponse], error)
-	// Public: the enabled OIDC identity providers of the installation, for the
-	// login page (start at /api/oidc/{id}/start).
+	// Public: the enabled identity providers of the installation, for the
+	// login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+	// (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
 	ListIdentityProviders(context.Context, *connect.Request[v1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[v1.AuthServiceListIdentityProvidersResponse], error)
+	// Public: checks login and password at a form identity provider (password
+	// true in ListIdentityProviders). Answers like Login: the session cookie,
+	// or, for a user with a second factor, the mfa_token for CompleteMFA.
+	LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -335,6 +360,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("ListIdentityProviders")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceLoginExternalHandler := connect.NewUnaryHandler(
+		AuthServiceLoginExternalProcedure,
+		svc.LoginExternal,
+		connect.WithSchema(authServiceMethods.ByName("LoginExternal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceGetSetupStateProcedure:
@@ -359,6 +390,8 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceCompleteStepUpHandler.ServeHTTP(w, r)
 		case AuthServiceListIdentityProvidersProcedure:
 			authServiceListIdentityProvidersHandler.ServeHTTP(w, r)
+		case AuthServiceLoginExternalProcedure:
+			authServiceLoginExternalHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -410,4 +443,8 @@ func (UnimplementedAuthServiceHandler) CompleteStepUp(context.Context, *connect.
 
 func (UnimplementedAuthServiceHandler) ListIdentityProviders(context.Context, *connect.Request[v1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[v1.AuthServiceListIdentityProvidersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.ListIdentityProviders is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.LoginExternal is not implemented"))
 }

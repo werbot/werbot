@@ -72,6 +72,7 @@ The `config` of each resource type is a message of its connector package ([conne
 - `/oauth/mcp-client`: the client metadata document of the MCP proxy ([mcp-proxy.md](mcp-proxy.md)).
 - `GET /api/recordings/<session_id>.cast` and `GET /api/recordings/<session_id>.querylog`: recording replay with the header `X-Werbot-Recording-Verified`.
 - `GET /api/terminal`: the web terminal WebSocket ([web-terminal.md](web-terminal.md)).
+- `GET /api/sso/<kind>/<idp_id>/start?next=<path>` and `GET` or `POST /api/sso/<kind>/callback`: the browser login through a module connector (`AuthConnector`; [sso.md](sso.md)). A failed login redirects to `/login?error=sso`.
 - Module namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/` belong to modules. The prefixes are reserved; the services and routes under them are not covered here.
 - `/v1/ssh` on a gateway: the WebSocket input for `werbot connect` ([gateway.md](gateway.md#websocket-input)).
 

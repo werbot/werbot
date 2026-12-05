@@ -24,6 +24,7 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/identity/oidclogin"
+	"github.com/werbot/werbot/internal/identity/sso"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/config"
@@ -133,6 +134,7 @@ type services struct {
 	workers    *river.Workers       // every worker of Jobs: newJobs takes them
 	periodic   []*river.PeriodicJob // every periodic job of Jobs
 	MCP        mcpCreds             // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
+	pool       *pgxpool.Pool        // the login rate limits of /api/sso/
 }
 
 // newServices wires the services and this replica's relay (not started),
@@ -152,7 +154,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	}
 	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
-		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger}
+		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool}
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.Sinks = audit.NewSinks(pool, box, formats)
@@ -228,7 +230,8 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
 // PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
-// CAService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC login routes on mux.
+// CAService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
+// connector (/api/sso/) login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
 	mux.Handle(werbotv1connect.NewResourcePresetServiceHandler(inventory.NewPresetHandler(s.Inventory), opts...))
@@ -247,4 +250,5 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
 	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))
+	mux.Handle("/api/sso/", sso.Handler(s.Identity, s.pool, s.OIDC))
 }

@@ -182,6 +182,7 @@ func TestMiddlewareStoreFailureIsUnavailable(t *testing.T) {
 var publicMethods = map[string]bool{
 	"GetSetupState": true, "Setup": true, "Login": true, "CompleteMFA": true,
 	"RequestPasswordReset": true, "ResetPassword": true, "AcceptInvite": true, "ListIdentityProviders": true,
+	"LoginExternal": true,
 }
 
 func TestRPCRequiresSession(t *testing.T) {

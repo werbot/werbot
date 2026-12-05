@@ -40,7 +40,7 @@ func (h *handler) finish(idp IdP) rp.CodeExchangeCallback[*oidc.IDTokenClaims] {
 		h.cookies.DeleteCookie(w, nextCookie)
 		h.cookies.DeleteCookie(w, nonceCookie)
 		h.svc.SetSessionCookie(w, res.Token)
-		http.Redirect(w, r, safeNext(next), http.StatusFound) //nolint:gosec // safeNext keeps a path of this origin only
+		http.Redirect(w, r, SafeNext(next), http.StatusFound) //nolint:gosec // SafeNext keeps a path of this origin only
 	}
 }
 

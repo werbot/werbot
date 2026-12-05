@@ -144,3 +144,31 @@ func TestBearerMFAState(t *testing.T) {
 	assert.WithinDuration(t, time.Now().Add(-time.Minute), *st.FreshAt, 10*time.Second, "the newest check of this CLI session")
 	assert.Nil(t, p.MFAAt, "MFAAt is a cookie session's only")
 }
+
+func TestSSOPathsEnrollmentExempt(t *testing.T) {
+	svc, pool, _ := newTestService(t)
+	seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleMember)
+	mux := http.NewServeMux()
+	mux.Handle(werbotv1connect.NewAuthServiceHandler(NewHandler(svc)))
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
+	srv := httptest.NewServer(Middleware(svc, nil)(mux))
+	t.Cleanup(srv.Close)
+	c := login(t, werbotv1connect.NewAuthServiceClient(srv.Client(), srv.URL))
+	setRequireMFA(t, svc, "all")
+	do := func(method, path string) int {
+		t.Helper()
+		req, err := http.NewRequestWithContext(context.Background(), method, srv.URL+path, http.NoBody)
+		require.NoError(t, err)
+		req.AddCookie(c)
+		res, err := srv.Client().Do(req)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		return res.StatusCode
+	}
+
+	assert.Equal(t, http.StatusForbidden, do(http.MethodGet, "/api/terminal"), "control: must enroll first")
+	for _, r := range [][2]string{{http.MethodGet, "/api/sso/saml/" + uuid.NewString() + "/start"},
+		{http.MethodGet, "/api/sso/saml/callback"}, {http.MethodPost, "/api/sso/saml/callback"}} {
+		assert.Equal(t, http.StatusOK, do(r[0], r[1]), r[1])
+	}
+}
