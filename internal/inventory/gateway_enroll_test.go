@@ -184,12 +184,12 @@ func TestHeartbeatMarksOnline(t *testing.T) {
 	}
 	assert.False(t, instance().Online)
 
-	require.NoError(t, e.gw.Heartbeat(context.Background(), en.InstanceID, "v0.2.0", []string{"ssh", "echo"}))
+	require.NoError(t, e.gw.Heartbeat(context.Background(), en.InstanceID, "v0.2.0", []string{"ssh", "echo"}, nil))
 	in := instance()
 	assert.True(t, in.Online)
 	assert.Equal(t, "v0.2.0", in.Version)
 	assert.Equal(t, []string{"ssh", "echo"}, in.Connectors)
 	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM audit_event WHERE target_id = $1", en.InstanceID.String()),
 		"Heartbeat writes no audit")
-	assert.ErrorIs(t, e.gw.Heartbeat(context.Background(), uuid.New(), "v", nil), apperr.ErrUnauthenticated)
+	assert.ErrorIs(t, e.gw.Heartbeat(context.Background(), uuid.New(), "v", nil, nil), apperr.ErrUnauthenticated)
 }

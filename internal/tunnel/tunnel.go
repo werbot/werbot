@@ -73,7 +73,8 @@ type ResourceHealth struct {
 // Gateways authenticates instances by their verified client certificate.
 type Gateways interface {
 	Authenticate(ctx context.Context, gatewayID, instanceID uuid.UUID, certSerial string) (Gateway, error)
-	Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors []string) error
+	// Heartbeat marks the instance online with its version, connectors and initialized modules.
+	Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors, modules []string) error
 	Renew(ctx context.Context, instanceID uuid.UUID, csrDER []byte) ([]byte, error)
 }
 

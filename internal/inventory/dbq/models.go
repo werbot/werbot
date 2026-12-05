@@ -268,6 +268,7 @@ type GatewayInstance struct {
 	LastSeenAt     *time.Time
 	ClientIp       *netip.Addr
 	CreatedAt      time.Time
+	Modules        []string
 }
 
 type GatewayJoinToken struct {
