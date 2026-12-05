@@ -130,9 +130,44 @@ See [failure-modes.md](failure-modes.md).
 
 `werbot login` opens the authorization page of the web UI in the browser ([cli.md](cli.md)). Without a web session the page sends the user to the login page, where the IdP button works as usual, and returns to the authorization page afterwards. The CLI session is then checked at every renewal as described above.
 
+## External connectors (Enterprise)
+
+Werbot Enterprise adds SAML and LDAP/Active Directory identity providers as module connectors (`sdk.AuthConnector`, [enterprise.md](enterprise.md)). They share the sign-in path of OIDC: [linking](#provisioning-and-linking), the [claims mapping](#claims-mapping), the cookie session and `auth.login` (`internal/identity/external.go:51`). An unlicensed connector shows no button, and a connector whose provider list fails is skipped; the other providers stay (`internal/identity/sso.go:68`).
+
+`ListIdentityProviders` gives each provider a `kind` (`oidc`, `saml`, `ldap`) and `password` (`proto/werbot/v1/auth.proto:128`). The login page picks the way in by these fields (`web/src/lib/sso/login.ts`):
+
+- **Redirect** (`password` false, SAML): a full page load of `GET /api/sso/<kind>/<idp_id>/start?next=<path>`; the IdP answers at `GET` or `POST /api/sso/<kind>/callback` (`internal/identity/sso/handler.go:54-56`). OIDC keeps its own `/api/oidc/` routes. The path to return to waits in the cookie `werbot_sso_next` (path `/api/sso/`, 10 minutes). The callback body is limited to 512 KiB. Werbot asks no second factor after a redirect login, as for OIDC.
+- **Form** (`password` true, LDAP): the page asks for the login and the password of the directory and calls `AuthService.LoginExternal` (`internal/identity/rpc_external.go:16`). A user with a Werbot factor gets an `mfa_token` and passes the same second step as a password login; `CompleteMFA` opens the session and writes `auth.login` with `mfa` (`internal/identity/mfalogin.go:116`; the token is issued in `internal/identity/external.go:71-83`).
+
+Answers:
+
+| Case | Redirect (`start`) | Form (`LoginExternal`) |
+| --- | --- | --- |
+| Unknown kind or provider, or no redirect login | `404` | `NotFound` `identity provider not found` |
+| Feature not licensed | `403` `feature not licensed` | `NotFound` `identity provider not found`: an unlicensed provider is not listed (`internal/modules/auth.go:49`) |
+| Wrong login or password, user refused by the directory | - | `Unauthenticated` `invalid credentials` |
+| IdP or directory unreachable | redirect to `/login?error=sso` | `Unavailable` `identity provider unavailable` |
+| No account to link or create | redirect to `/login?error=sso` | `PermissionDenied` `no linked account` |
+| Too many attempts | redirect to `/login?error=sso` | `ResourceExhausted` `too many requests` |
+
+The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go:103`). Werbot never logs the password or the IdP answer, only the reason of a failure.
+
+### Recheck of connector links
+
+The `idp.recheck` job (every 10 minutes, links not checked for 50 minutes, up to 100) asks each connector about its stale links after the OIDC links (`internal/identity/oidclogin/recheck.go:174`, `internal/identity/recheck_connectors.go:30`):
+
+- The user is inactive (deleted or disabled in the directory): Werbot ends the user's cookie sessions, revokes the CLI sessions with the reason `idp` and writes `idp.recheck.revoke`.
+- The user is active: the mapping is synced from the user's current groups (`idp.recheck.sync` when anything changed).
+- The IdP or directory is unreachable, or the check fails or times out (10 seconds per link): nothing changes, and the link is asked again 50 minutes later.
+
+A CLI renewal ([cli.md](cli.md)) rechecks only OIDC links. Connector links are rechecked only by `idp.recheck`, so a user disabled in the directory keeps access for up to about 1 hour. To cut access at once, lock the user ([jit.md](jit.md#locks)).
+
+When a SAML IdP or a directory is down, new logins through it fail, running sessions stay and password login still works ([failure-modes.md](failure-modes.md)).
+
 ## Audit
 
 | Event | When |
 | --- | --- |
-| `auth.login` | Sign-in; data has `method: oidc`, `idp_id` and, when the role changed, `role`. |
-| `idp.recheck.revoke` | The IdP refused a user's refresh token and the sessions were revoked. |
+| `auth.login` | Sign-in; data has `method` (`oidc`, `saml`, `ldap`), `idp_id`, `role` when the role changed and `mfa` after a second factor. |
+| `idp.recheck.revoke` | The IdP refused a user's refresh token, or a connector reported the user inactive, and the sessions were revoked. |
+| `idp.recheck.sync` | A connector recheck changed the teams or the role of a user. |
