@@ -74,18 +74,21 @@ func (q *Queries) CreateMembership(ctx context.Context, arg CreateMembershipPara
 }
 
 const createOneTimeToken = `-- name: CreateOneTimeToken :exec
-INSERT INTO one_time_token (token_hash, kind, org_id, user_id, email, role, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7::float8))
+INSERT INTO one_time_token (token_hash, kind, org_id, user_id, email, role, login_method, idp_id, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    now() + make_interval(secs => $9::float8))
 `
 
 type CreateOneTimeTokenParams struct {
-	TokenHash  []byte
-	Kind       string
-	OrgID      *uuid.UUID
-	UserID     *uuid.UUID
-	Email      *string
-	Role       *string
-	TtlSeconds float64
+	TokenHash   []byte
+	Kind        string
+	OrgID       *uuid.UUID
+	UserID      *uuid.UUID
+	Email       *string
+	Role        *string
+	LoginMethod *string
+	IdpID       *uuid.UUID
+	TtlSeconds  float64
 }
 
 func (q *Queries) CreateOneTimeToken(ctx context.Context, arg CreateOneTimeTokenParams) error {
@@ -96,6 +99,8 @@ func (q *Queries) CreateOneTimeToken(ctx context.Context, arg CreateOneTimeToken
 		arg.UserID,
 		arg.Email,
 		arg.Role,
+		arg.LoginMethod,
+		arg.IdpID,
 		arg.TtlSeconds,
 	)
 	return err

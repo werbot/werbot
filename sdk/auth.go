@@ -95,7 +95,8 @@ type Identity interface {
 	// linked to the subject, else the member with the verified email, else
 	// a new member when ref allows signup. Anything else is a permission
 	// error. The mapping of ref syncs the user's teams and role (an owner
-	// keeps the role).
+	// keeps the role). A form login (ref.Password) of a user with a second
+	// factor answers MFAToken instead of Token.
 	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
 }
 

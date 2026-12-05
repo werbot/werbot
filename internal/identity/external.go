@@ -12,8 +12,6 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
-	"github.com/werbot/werbot/internal/platform/auditlog"
-	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
@@ -45,44 +43,70 @@ type ProviderRef struct {
 // email; else, with AllowSignup and a verified email, a new member without a
 // password. Otherwise it is ErrNoAccount, also when ref.Link refuses the
 // link as a duplicate. ref.Link, the mapping of ref, the session and
-// auth.login {method: ref.Kind, idp_id[, role]} share one transaction; no
-// Werbot second factor is asked (owner decision O1).
+// auth.login {method: ref.Kind, idp_id[, role]} share one transaction. A
+// form login (ref.Password) of a user with a second factor commits the link
+// and the mapping with an mfa_token instead of the session: CompleteMFA opens
+// the session and writes auth.login. A redirect login asks no Werbot second
+// factor (owner decision O1).
 func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error) {
-	linked, ok, err := ref.Lookup(ctx, id.Subject)
+	userID, ok, err := ref.Lookup(ctx, id.Subject)
 	if err != nil {
 		return LoginResult{}, err
 	}
-	var res LoginResult
-	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
+	var (
+		res LoginResult
+		f   dbq.GetLoginFactorsRow
+	)
+	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
 		st := newStore(tx)
-		userID := linked
-		var err error
 		if !ok {
-			userID, err = externalUser(ctx, st, ref, id)
+			if userID, err = externalUser(ctx, st, ref, id); err != nil {
+				return err
+			}
 		}
+		role, err := s.linkExternal(ctx, tx, ref, userID, id)
 		if err != nil {
 			return err
 		}
-		if err = ref.Link(ctx, tx, userID, id.Subject); isUniqueViolation(err) { // linked to another subject of the IdP
-			return ErrNoAccount
-		} else if err != nil {
-			return err
+		if ref.Password {
+			c := tokenClaims{OrgID: &ref.OrgID, UserID: &userID, Role: role, LoginMethod: ref.Kind, IdPID: &ref.IdPID}
+			if res.MFAToken, f, err = beginMFALogin(ctx, st, c); err != nil || res.MFAToken != "" {
+				return err
+			}
 		}
-		diff, err := s.syncMapping(ctx, tx, ref.OrgID, userID, ref.Mapping, mappingClaims(id))
-		if err != nil {
-			return err
-		}
-		if res.Token, err = s.createSession(ctx, st, userID, ref.OrgID, userAgent); err != nil {
-			return err
-		}
-		data := map[string]any{"method": ref.Kind, "idp_id": ref.IdPID}
-		if diff.Role != "" {
-			data["role"] = diff.Role
-		}
-		return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &ref.OrgID, ActorUserID: &userID, ActorKind: "user",
-			Action: "auth.login", IP: clientip.From(ctx), Data: data})
+		res.Token, err = s.externalSession(ctx, tx, ref, userID, role, userAgent)
+		return err
 	})
-	return res, err
+	if err != nil || res.MFAToken == "" {
+		return res, err
+	}
+	return s.offerFactors(ctx, res, ref.OrgID, userID, f)
+}
+
+// linkExternal links userID to the subject of id through ref.Link in tx and
+// syncs the mapping of ref; it returns the role the mapping gave, if any.
+func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, id ExternalIdentity) (string, error) {
+	if err := ref.Link(ctx, tx, userID, id.Subject); isUniqueViolation(err) { // linked to another subject of the IdP
+		return "", ErrNoAccount
+	} else if err != nil {
+		return "", err
+	}
+	diff, err := s.syncMapping(ctx, tx, ref.OrgID, userID, ref.Mapping, mappingClaims(id))
+	return diff.Role, err
+}
+
+// externalSession opens the session of userID in tx and writes auth.login
+// {method: ref.Kind, idp_id[, role]}; role is the role the mapping gave.
+func (s *Service) externalSession(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, role, userAgent string) (string, error) {
+	token, err := s.createSession(ctx, newStore(tx), userID, ref.OrgID, userAgent)
+	if err != nil {
+		return "", err
+	}
+	data := map[string]any{"method": ref.Kind, "idp_id": ref.IdPID}
+	if role != "" {
+		data["role"] = role
+	}
+	return token, writeLoginAudit(ctx, tx, ref.OrgID, userID, data)
 }
 
 // externalUser finds or provisions the member of id, which ref links to no user.

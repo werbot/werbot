@@ -497,15 +497,17 @@ type OauthSigningKey struct {
 }
 
 type OneTimeToken struct {
-	TokenHash []byte
-	Kind      string
-	OrgID     *uuid.UUID
-	UserID    *uuid.UUID
-	Email     *string
-	Role      *string
-	ExpiresAt time.Time
-	UsedAt    *time.Time
-	CreatedAt time.Time
+	TokenHash   []byte
+	Kind        string
+	OrgID       *uuid.UUID
+	UserID      *uuid.UUID
+	Email       *string
+	Role        *string
+	ExpiresAt   time.Time
+	UsedAt      *time.Time
+	CreatedAt   time.Time
+	LoginMethod *string
+	IdpID       *uuid.UUID
 }
 
 type OrgCa struct {

@@ -42,8 +42,9 @@ JOIN organization o ON o.id = m.org_id
 WHERE m.org_id = @org_id AND m.user_id = @user_id;
 
 -- name: CreateOneTimeToken :exec
-INSERT INTO one_time_token (token_hash, kind, org_id, user_id, email, role, expires_at)
-VALUES (@token_hash, @kind, @org_id, @user_id, @email, @role, now() + make_interval(secs => @ttl_seconds::float8));
+INSERT INTO one_time_token (token_hash, kind, org_id, user_id, email, role, login_method, idp_id, expires_at)
+VALUES (@token_hash, @kind, @org_id, @user_id, @email, @role, sqlc.narg('login_method'), sqlc.narg('idp_id'),
+    now() + make_interval(secs => @ttl_seconds::float8));
 
 -- name: ConsumeOneTimeToken :one
 UPDATE one_time_token SET used_at = now()
