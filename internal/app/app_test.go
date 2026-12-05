@@ -223,23 +223,6 @@ func TestServeMetrics(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, code)
 }
 
-func TestServeGatesUnlicensedModule(t *testing.T) {
-	pool, _ := dbtest.New(t)
-	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	modules := []sdk.Module{
-		{Name: "free", Init: func(_ context.Context, h sdk.Host) error { h.Handle("/api/ee/free/", ok); return nil }},
-		{Name: "paid", Feature: "saml", Init: func(_ context.Context, h sdk.Host) error { h.Handle("/api/ee/paid/", ok); return nil }},
-	}
-	cfg := config.Config{HTTPAddr: freeAddr(t), WebEmbedded: true}
-	startServe(t, cfg, pool, modules, fstest.MapFS{}, slog.New(slog.DiscardHandler))
-
-	code, _ := get(t, "http://"+cfg.HTTPAddr+"/api/ee/free/x")
-	assert.Equal(t, http.StatusOK, code)
-	code, body := get(t, "http://"+cfg.HTTPAddr+"/api/ee/paid/x")
-	assert.Equal(t, http.StatusForbidden, code)
-	assert.Equal(t, "feature not licensed\n", body)
-}
-
 func getHTML(t *testing.T, url string) (int, string) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, url, nil)

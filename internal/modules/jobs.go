@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -77,8 +78,23 @@ func (j moduleJobs) AddWorker(kind string, fn func(ctx context.Context, args jso
 	if fn == nil {
 		panic(`sdk: nil worker for job kind "` + kind + `"`)
 	}
-	river.AddWorkerArgs(j.m.host.workers, moduleArgs{kind: kind}, &moduleWorker{m: j.m, fn: fn})
+	if err := addWorker(j.m.host.workers, kind, &moduleWorker{m: j.m, fn: fn}); err != nil {
+		j.m.initErr = cmp.Or(j.m.initErr, err)
+		return
+	}
 	j.m.bg.workers = true
+}
+
+// addWorker registers w for kind; a kind workers already has (a core job
+// kind, or this module's twice) is an error, not River's panic.
+func addWorker(workers *river.Workers, kind string, w *moduleWorker) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("sdk: job kind %q: %v", kind, r)
+		}
+	}()
+	river.AddWorkerArgs(workers, moduleArgs{kind: kind}, w)
+	return nil
 }
 
 func (j moduleJobs) Periodic(kind string, every time.Duration, args any) {

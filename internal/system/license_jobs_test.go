@@ -4,12 +4,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"log/slog"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,50 +18,29 @@ import (
 	"github.com/werbot/werbot/internal/system"
 )
 
-type mail struct {
-	to, template string
-	data         map[string]string
-}
-
-// fakeEmails records queued mails; *notify.Queue is the real one.
-type fakeEmails struct {
-	mu   sync.Mutex
-	sent []mail
-}
-
-func (f *fakeEmails) EnqueueTx(_ context.Context, _ pgx.Tx, to, template string, data map[string]string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.sent = append(f.sent, mail{to, template, data})
-	return nil
-}
-
-// take returns the mails queued since the last call.
-func (f *fakeEmails) take() []mail {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := f.sent
-	f.sent = nil
-	return out
-}
-
 // jobEnv is licEnv with Licenses that mail through emails at the clock now.
 type jobEnv struct {
 	licEnv
 	jobs   *system.Licenses
-	emails *fakeEmails
+	emails *dbtest.Mails
 	clock  *time.Time
 }
 
 func newJobEnv(t *testing.T) jobEnv {
 	t.Helper()
-	e := jobEnv{licEnv: newLicEnv(t), emails: &fakeEmails{}, clock: new(time.Time)}
+	e := jobEnv{licEnv: newLicEnv(t), emails: &dbtest.Mails{}, clock: new(time.Time)}
 	*e.clock = e.now
 	e.jobs = system.NewLicenses(system.LicenseConfig{Pool: e.pool, Emails: e.emails, WebURL: "https://w.example",
 		Keys: map[string]ed25519.PublicKey{"test": e.priv.Public().(ed25519.PublicKey)},
 		Now:  func() time.Time { return *e.clock }, Logger: slog.New(slog.DiscardHandler)})
 	require.NoError(t, e.jobs.Load(context.Background()))
 	return e
+}
+
+// mails returns the mails queued since the last call.
+func (e jobEnv) mails() []dbtest.Mail {
+	defer e.emails.Reset()
+	return e.emails.Sent()
 }
 
 // store uploads a license edited by edit as the owner.
@@ -107,11 +84,11 @@ func TestLicenseCheckTransitions(t *testing.T) {
 	}
 	expectMails := func(status, msg string) {
 		t.Helper()
-		var want []mail
+		var want []dbtest.Mail
 		for _, to := range owners {
-			want = append(want, mail{to, "license_expiring", data(status)})
+			want = append(want, dbtest.Mail{To: to, Template: "license_expiring", Data: data(status)})
 		}
-		assert.ElementsMatch(t, want, e.emails.take(), msg)
+		assert.ElementsMatch(t, want, e.mails(), msg)
 	}
 	events := func() int {
 		return e.count(t, "SELECT count(*) FROM audit_event WHERE action = 'license.state'")
@@ -119,7 +96,7 @@ func TestLicenseCheckTransitions(t *testing.T) {
 
 	require.NoError(t, e.jobs.Check(ctx))
 	assert.Zero(t, events(), "valid stays valid")
-	assert.Empty(t, e.emails.take(), "no mail while valid")
+	assert.Empty(t, e.mails(), "no mail while valid")
 
 	*e.clock = exp.Add(-20 * 24 * time.Hour)
 	e.exec(t, "UPDATE license SET notified_at = $1", e.clock.Add(-time.Hour)) // a change mails despite a recent mail
@@ -133,12 +110,12 @@ func TestLicenseCheckTransitions(t *testing.T) {
 
 	require.NoError(t, e.jobs.Check(ctx))
 	assert.Equal(t, 2, events(), "a repeat records nothing")
-	assert.Empty(t, e.emails.take(), "a repeat mails nothing")
+	assert.Empty(t, e.mails(), "a repeat mails nothing")
 
 	*e.clock = e.clock.Add(license.Grace) // inside warning, 6 days before the end
 	e.exec(t, "UPDATE license SET notified_at = $1", e.clock.Add(-system.MailEvery+time.Second))
 	require.NoError(t, e.jobs.Check(ctx))
-	assert.Empty(t, e.emails.take(), "less than a week since the last mail")
+	assert.Empty(t, e.mails(), "less than a week since the last mail")
 	e.exec(t, "UPDATE license SET notified_at = $1", e.clock.Add(-system.MailEvery))
 	require.NoError(t, e.jobs.Check(ctx))
 	expectMails("warning", "a week after the last mail")
@@ -159,7 +136,7 @@ func TestLicenseCheckTransitions(t *testing.T) {
 
 	*e.clock = e.clock.Add(system.MailEvery)
 	require.NoError(t, e.jobs.Check(ctx))
-	assert.Empty(t, e.emails.take(), "no reminders once expired")
+	assert.Empty(t, e.mails(), "no reminders once expired")
 	assert.Equal(t, 6, events())
 }
 
@@ -167,7 +144,7 @@ func TestLicenseCheckWithoutLicense(t *testing.T) {
 	e := newJobEnv(t)
 	require.NoError(t, e.jobs.Check(context.Background()), "no license")
 	assert.Zero(t, e.count(t, "SELECT count(*) FROM audit_event WHERE action = 'license.state'"))
-	assert.Empty(t, e.emails.take())
+	assert.Empty(t, e.mails())
 
 	exp := e.now.AddDate(0, 0, 40)
 	e.store(t, func(p *license.Payload) { p.ExpiresAt = exp })
@@ -176,7 +153,7 @@ func TestLicenseCheckWithoutLicense(t *testing.T) {
 	require.NoError(t, e.jobs.Check(context.Background()), "a row that does not verify")
 	assert.Equal(t, "valid", e.state(t), "a row that does not verify keeps its state")
 	assert.Zero(t, e.count(t, "SELECT count(*) FROM audit_event WHERE action = 'license.state'"))
-	assert.Empty(t, e.emails.take())
+	assert.Empty(t, e.mails())
 }
 
 func TestLicenseUsage(t *testing.T) {
@@ -214,35 +191,35 @@ func TestLicenseUsage(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(ctx, "SELECT active_users, active_agents, usage_at FROM installation").Scan(&users, &agents, &at))
 	assert.Equal(t, [2]int{3, 2}, [2]int{users, agents}, "distinct people and agents within 30 days, every organization")
 	assert.True(t, at.Equal(e.now), "usage_at")
-	assert.Empty(t, e.emails.take(), "no limits without a license")
+	assert.Empty(t, e.mails(), "no limits without a license")
 
 	e.store(t, func(p *license.Payload) { p.Limits = license.Limits{ActiveUsers: 3, ActiveAgents: 2} })
 	require.NoError(t, e.jobs.Usage(ctx))
-	assert.Empty(t, e.emails.take(), "usage equal to the limits")
+	assert.Empty(t, e.mails(), "usage equal to the limits")
 
 	owner := e.email(t, e.f.OwnerID)
 	e.store(t, func(p *license.Payload) { p.Limits = license.Limits{ActiveAgents: 1} })
 	require.NoError(t, e.jobs.Usage(ctx))
-	assert.Equal(t, []mail{{owner, "license_over_limit", map[string]string{"active_users": "3", "limit_users": "no limit",
+	assert.Equal(t, []dbtest.Mail{{To: owner, Template: "license_over_limit", Data: map[string]string{"active_users": "3", "limit_users": "no limit",
 		"active_agents": "2", "limit_agents": "1", "url": "https://w.example/settings/license"}}},
-		e.emails.take(), "agents over their limit; an owner of two organizations gets one mail")
+		e.mails(), "agents over their limit; an owner of two organizations gets one mail")
 
 	e.store(t, func(p *license.Payload) { p.Limits = license.Limits{ActiveUsers: 1} })
 	require.NoError(t, e.jobs.Usage(ctx))
-	assert.Equal(t, []mail{{owner, "license_over_limit", map[string]string{"active_users": "3", "limit_users": "1",
+	assert.Equal(t, []dbtest.Mail{{To: owner, Template: "license_over_limit", Data: map[string]string{"active_users": "3", "limit_users": "1",
 		"active_agents": "2", "limit_agents": "no limit", "url": "https://w.example/settings/license"}}},
-		e.emails.take(), "people over their limit")
+		e.mails(), "people over their limit")
 	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM license WHERE over_limit_notified_at = $1", e.now))
 
 	require.NoError(t, e.jobs.Usage(ctx))
-	assert.Empty(t, e.emails.take(), "at most one mail a week")
+	assert.Empty(t, e.mails(), "at most one mail a week")
 	e.exec(t, "UPDATE license SET over_limit_notified_at = $1", e.now.Add(-system.MailEvery))
 	require.NoError(t, e.jobs.Usage(ctx))
-	assert.Len(t, e.emails.take(), 1, "a week after the last mail")
+	assert.Len(t, e.mails(), 1, "a week after the last mail")
 
 	e.store(t, func(p *license.Payload) { p.Limits = license.Limits{} })
 	require.NoError(t, e.jobs.Usage(ctx))
-	assert.Empty(t, e.emails.take(), "0 is no limit")
+	assert.Empty(t, e.mails(), "0 is no limit")
 }
 
 func TestLicenseJobs(t *testing.T) {

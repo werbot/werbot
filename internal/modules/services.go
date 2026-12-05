@@ -25,7 +25,8 @@ import (
 // maxMailRecipients bounds the addresses of one Host.Mail.
 const maxMailRecipients = 50
 
-var channelName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+// identName is a leader name or a NOTIFY channel.
+var identName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
 func (m *module) Auth() sdk.Auth { return auth{} }
 
@@ -114,7 +115,7 @@ func recipients(ctx context.Context, tx pgx.Tx, ml sdk.Mail) ([]string, error) {
 
 // Notify sends payload on channel in tx.
 func (m *module) Notify(ctx context.Context, tx pgx.Tx, channel, payload string) error {
-	if !channelName.MatchString(channel) {
+	if !identName.MatchString(channel) {
 		return fmt.Errorf("sdk: invalid channel %q", channel)
 	}
 	_, err := tx.Exec(ctx, "SELECT pg_notify($1, $2)", channel, payload)

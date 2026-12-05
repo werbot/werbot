@@ -98,12 +98,21 @@ func TestLicensesRunReload(t *testing.T) {
 			Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 
 		var mu sync.Mutex
-		changes := 0
-		onChange := func(context.Context) { mu.Lock(); changes++; mu.Unlock() }
+		changes, reloads := 0, 0 // onReload calls with changed true, with changed false
+		onReload := func(_ context.Context, changed bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			if changed {
+				changes++
+			} else {
+				reloads++
+			}
+		}
 		changed := func() int { mu.Lock(); defer mu.Unlock(); return changes }
+		unchanged := func() int { mu.Lock(); defer mu.Unlock(); return reloads }
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
-		go func() { done <- lic.Run(ctx, lic.Current(), onChange) }()
+		go func() { done <- lic.Run(ctx, lic.Current(), onReload) }()
 		synctest.Wait()
 		assert.Zero(t, store.reads())
 
@@ -116,7 +125,8 @@ func TestLicensesRunReload(t *testing.T) {
 		lic.Changed()
 		synctest.Wait()
 		assert.Equal(t, 2, store.reads(), "a signal reloads")
-		assert.Equal(t, 1, changed(), "a signal without a change is a no-op")
+		assert.Equal(t, 1, changed(), "a signal without a change is no change")
+		assert.Equal(t, 1, unchanged(), "a reload without a change is reported unchanged")
 
 		store.put(stored("lic-1", "scim"))
 		lic.Changed()
@@ -127,6 +137,7 @@ func TestLicensesRunReload(t *testing.T) {
 		synctest.Wait()
 		assert.Equal(t, 4, store.reads(), "the hourly reload")
 		assert.Equal(t, 2, changed(), "nothing changed")
+		assert.Equal(t, 2, unchanged(), "the hourly reload is reported unchanged")
 
 		store.put(stored("lic-2"))
 		time.Sleep(system.ReloadEvery)
@@ -146,7 +157,7 @@ func TestLicensesRunReload(t *testing.T) {
 }
 
 // A license loaded after the caller took its baseline but before Run starts
-// (a Set on this replica reloads synchronously) still reaches onChange.
+// (a Set on this replica reloads synchronously) still reports changed.
 func TestLicensesRunSetBeforeRun(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
@@ -170,11 +181,17 @@ func TestLicensesRunSetBeforeRun(t *testing.T) {
 		changes := 0
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
-		go func() { done <- lic.Run(ctx, since, func(context.Context) { changes++ }) }()
+		go func() {
+			done <- lic.Run(ctx, since, func(_ context.Context, changed bool) {
+				if changed {
+					changes++
+				}
+			})
+		}()
 		lic.Changed() // the Set's NOTIFY
 		synctest.Wait()
 		cancel()
 		require.NoError(t, <-done)
-		assert.Equal(t, 1, changes, "the change from the baseline runs onChange")
+		assert.Equal(t, 1, changes, "the change from the baseline reports changed")
 	})
 }

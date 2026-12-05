@@ -127,7 +127,7 @@ type services struct {
 	IdPs       *oidclogin.Store //nolint:revive // name fixed by contract
 	OIDC       oidclogin.Config
 	Logger     *slog.Logger     // replay errors; nil is slog.Default()
-	Licenses   *system.Licenses // serve loads it; nil in services built without serve
+	Licenses   *system.Licenses // serve loads it
 	Jobs       *river.Client[pgx.Tx]
 	workers    *river.Workers       // every worker of Jobs: newJobs takes them
 	periodic   []*river.PeriodicJob // every periodic job of Jobs

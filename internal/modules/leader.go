@@ -3,7 +3,6 @@ package modules
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"runtime/debug"
 	"time"
 
@@ -28,8 +27,6 @@ const (
 	unlockSQL = `SELECT pg_advisory_unlock(hashtextextended('werbot_leader:' || $1, 0))`
 )
 
-var leaderName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
-
 // leaderFn is a registered leader: fn under the lock key "<module>/<name>".
 type leaderFn struct {
 	key string
@@ -42,7 +39,7 @@ type leader struct {
 }
 
 func (m *module) Leader(name string) sdk.Leader {
-	if !leaderName.MatchString(name) {
+	if !identName.MatchString(name) {
 		panic(`sdk: invalid leader name "` + name + `"`)
 	}
 	return leader{m, name}

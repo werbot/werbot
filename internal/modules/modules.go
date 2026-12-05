@@ -60,8 +60,7 @@ func New(cfg Config, mods []sdk.Module) *Host {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
 	}
 	h := &Host{cfg: cfg}
-	sorted := slices.SortedFunc(slices.Values(mods), func(a, b sdk.Module) int { return strings.Compare(a.Name, b.Name) })
-	for _, m := range sorted {
+	for _, m := range byName(mods) {
 		h.mods = append(h.mods, &module{host: h, m: m, logger: cfg.Logger.With("module", m.Name)})
 	}
 	return h
@@ -81,6 +80,11 @@ func (h *Host) Init(ctx context.Context, mux *http.ServeMux, workers *river.Work
 	return nil
 }
 
+// byName returns mods sorted by Name.
+func byName(mods []sdk.Module) []sdk.Module {
+	return slices.SortedFunc(slices.Values(mods), func(a, b sdk.Module) int { return strings.Compare(a.Name, b.Name) })
+}
+
 func (m *module) init(ctx context.Context) error {
 	for _, k := range slices.Sorted(maps.Keys(m.m.MailTemplates)) {
 		t := m.m.MailTemplates[k]
@@ -90,5 +94,6 @@ func (m *module) init(ctx context.Context) error {
 	}
 	m.initing.Store(true)
 	defer m.initing.Store(false)
-	return m.m.Init(ctx, m)
+	err := m.m.Init(ctx, m)
+	return cmp.Or(err, m.initErr)
 }

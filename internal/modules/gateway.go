@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"slices"
-	"strings"
 
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -29,7 +27,7 @@ func (g gatewayHost) Metrics() sdk.Metrics            { return registry{g.reg} }
 // `module "<name>": init gateway: <err>`.
 func InitGateway(ctx context.Context, mods []sdk.Module, lic *gateway.Licenses, logger *slog.Logger, reg *metrics.Registry) ([]string, error) {
 	var names []string
-	for _, m := range slices.SortedFunc(slices.Values(mods), func(a, b sdk.Module) int { return strings.Compare(a.Name, b.Name) }) {
+	for _, m := range byName(mods) {
 		if m.InitGateway == nil {
 			continue
 		}

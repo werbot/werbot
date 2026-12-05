@@ -2,10 +2,12 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
 
+	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -90,4 +92,21 @@ func TestSubscribeGated(t *testing.T) {
 	deliver(t.Context(), "y")
 	assert.Equal(t, []string{"y"}, got)
 	assert.PanicsWithValue(t, "sdk: Subscribe called outside Init", func() { h.Subscribe("werbot_test_a", func(context.Context, string) {}) })
+}
+
+// A module job kind the workers already have (a core kind) fails Init with
+// an error, not River's panic.
+func TestInitRefusesTakenJobKind(t *testing.T) {
+	workers := river.NewWorkers()
+	river.AddWorkerArgs(workers, moduleArgs{kind: "license.check"}, &moduleWorker{}) // the core's
+	mod := func(kind string) []sdk.Module {
+		return []sdk.Module{{Name: "license", Init: func(_ context.Context, h sdk.Host) error {
+			h.Jobs().AddWorker(kind, func(context.Context, json.RawMessage) error { return nil })
+			return nil
+		}}}
+	}
+	cfg := Config{Grant: grants{}.fn, Mutating: map[string]bool{}}
+	require.NoError(t, New(cfg, mod("license.sync")).Init(t.Context(), http.NewServeMux(), workers), "positive control: a free kind")
+	err := New(cfg, mod("license.check")).Init(t.Context(), http.NewServeMux(), workers)
+	assert.EqualError(t, err, `module "license": init: sdk: job kind "license.check": worker for kind "license.check" is already registered`)
 }

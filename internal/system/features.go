@@ -22,10 +22,7 @@ const (
 // GetFeatures returns the edition, the license state and usage, and whether
 // the caller's organization has an LLM; any member, not agent tokens.
 func (s *Service) GetFeatures(ctx context.Context, _ *connect.Request[werbotv1.GetFeaturesRequest]) (*connect.Response[werbotv1.GetFeaturesResponse], error) {
-	p, err := principal.Require(ctx)
-	if err == nil && p.IsAgent() {
-		err = apperr.ErrPermissionDenied
-	}
+	p, err := refuseAgent(principal.Require(ctx))
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}

@@ -71,12 +71,18 @@ func (h *Host) Start(ctx context.Context, client *river.Client[pgx.Tx]) error {
 // Apply starts or stops the background work of each module whose grant
 // changed, then runs the license hooks of the granted modules. Call it
 // after each license change; it does nothing before Start or after its ctx.
-// A module whose start failed is retried by the next Apply.
 func (h *Host) Apply(ctx context.Context) {
+	h.Retry(ctx)
+	h.runHooks(ctx)
+}
+
+// Retry is Apply without the license hooks: it starts a granted module
+// whose start failed. Call it after each license reload that changed
+// nothing; a module already in step with its grant is left alone.
+func (h *Host) Retry(ctx context.Context) {
 	if err := h.toggle(ctx); err != nil {
 		h.cfg.Logger.Error("module background", "err", err)
 	}
-	h.runHooks(ctx)
 }
 
 // toggle switches the modules concurrently: a stop waiting for a module's

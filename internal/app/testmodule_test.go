@@ -14,13 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"google.golang.org/protobuf/encoding/protowire"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoregistry"
-	"google.golang.org/protobuf/types/descriptorpb"
-	"google.golang.org/protobuf/types/dynamicpb"
 
+	"github.com/werbot/werbot/internal/modules/modulestest"
 	"github.com/werbot/werbot/internal/platform/license"
 	"github.com/werbot/werbot/sdk"
 )
@@ -38,7 +34,10 @@ var (
 const compatLeaderKey = "compat/main"
 
 func init() {
-	registerCompatProto()
+	// werbot/ee/v1/compat.proto: CompatService{Get, Set [(werbot.ee.v1.mutating) = true]}
+	if err := modulestest.Register(protoregistry.GlobalFiles, protoregistry.GlobalTypes, modulestest.File("compat", "CompatService")); err != nil {
+		panic(err)
+	}
 	sdk.Register(sdk.Module{Name: "compat", Features: []sdk.Feature{sdk.FeatureSAML}, Init: initCompat,
 		InitGateway: func(_ context.Context, h sdk.GatewayHost) error { compatGateway.Store(&h); return nil }})
 }
@@ -59,39 +58,6 @@ func initCompat(ctx context.Context, h sdk.Host) error {
 		return nil
 	})
 	return nil
-}
-
-// registerCompatProto adds werbot/ee/v1/compat.proto to the global
-// registries: the option werbot.ee.v1.mutating and
-// CompatService{Get, Set [(werbot.ee.v1.mutating) = true]}.
-func registerCompatProto() {
-	setOpts := &descriptorpb.MethodOptions{}
-	setOpts.ProtoReflect().SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, 51001, protowire.VarintType), 1))
-	method := func(name string, opts *descriptorpb.MethodOptions) *descriptorpb.MethodDescriptorProto {
-		return &descriptorpb.MethodDescriptorProto{Name: proto.String(name), InputType: proto.String(".werbot.ee.v1.M"),
-			OutputType: proto.String(".werbot.ee.v1.M"), Options: opts}
-	}
-	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
-		Name: proto.String("werbot/ee/v1/compat.proto"), Package: proto.String("werbot.ee.v1"), Syntax: proto.String("proto3"),
-		Dependency:  []string{"google/protobuf/descriptor.proto"},
-		MessageType: []*descriptorpb.DescriptorProto{{Name: proto.String("M")}},
-		Extension: []*descriptorpb.FieldDescriptorProto{{
-			Name: proto.String("mutating"), Number: proto.Int32(51001), Extendee: proto.String(".google.protobuf.MethodOptions"),
-			Type: descriptorpb.FieldDescriptorProto_TYPE_BOOL.Enum(), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
-			JsonName: proto.String("mutating"),
-		}},
-		Service: []*descriptorpb.ServiceDescriptorProto{{Name: proto.String("CompatService"),
-			Method: []*descriptorpb.MethodDescriptorProto{method("Get", nil), method("Set", setOpts)}}},
-	}, protoregistry.GlobalFiles)
-	if err == nil {
-		err = protoregistry.GlobalFiles.RegisterFile(fd)
-	}
-	if err == nil {
-		err = protoregistry.GlobalTypes.RegisterExtension(dynamicpb.NewExtensionType(fd.Extensions().Get(0)))
-	}
-	if err != nil {
-		panic(err)
-	}
 }
 
 // Neither binary links the test harness, the client links no server entry,

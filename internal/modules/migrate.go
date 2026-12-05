@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
-	"slices"
-	"strings"
 
 	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/sdk"
@@ -16,8 +14,7 @@ import (
 // by Name, with the version table goose_db_version_ee_<Name>. Run it after
 // the core migrations.
 func Migrate(ctx context.Context, sqlDB *sql.DB, mods []sdk.Module) error {
-	sorted := slices.SortedFunc(slices.Values(mods), func(a, b sdk.Module) int { return strings.Compare(a.Name, b.Name) })
-	for _, m := range sorted {
+	for _, m := range byName(mods) {
 		if m.Migrations == nil {
 			continue
 		}

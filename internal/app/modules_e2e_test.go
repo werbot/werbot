@@ -244,6 +244,22 @@ func TestServeFailsWhenModuleCannotStart(t *testing.T) {
 	assert.Error(t, err, "nothing listens")
 }
 
+// A module job kind a core worker has (license.check) fails serve at Init:
+// the license jobs are registered before the modules.
+func TestServeRefusesCoreJobKind(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	cfg := config.Config{HTTPAddr: freeAddr(t)}
+	withTestDefaults(t, &cfg)
+	mods := []sdk.Module{{Name: "license", Init: func(_ context.Context, h sdk.Host) error {
+		h.Jobs().AddWorker("license.check", func(context.Context, json.RawMessage) error { return nil })
+		return nil
+	}}}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := serve(ctx, cfg, slog.New(slog.DiscardHandler), pool, mods, nil, testServeOpts(t, cfg, pool))
+	require.ErrorContains(t, err, `module "license": init: sdk: job kind "license.check"`)
+}
+
 // compatCall posts an empty Connect JSON request to CompatService/method.
 func compatCall(t *testing.T, hc *http.Client, base, method string) (int, string) {
 	t.Helper()

@@ -60,17 +60,18 @@ func loadLicenses(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, s 
 	return s.Licenses.Load(ctx)
 }
 
-// initModules runs Init of mods on mux behind their license grants, adds the
-// license jobs and creates the River client: every worker, the modules'
-// included, exists before it.
+// initModules adds the license jobs, runs Init of mods on mux behind their
+// license grants and creates the River client: every worker, the modules'
+// included, exists before it, and a module job kind a core worker has fails
+// Init.
 func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s *services, mods []sdk.Module, subs *subscriptions,
 	reg *metrics.Registry, logger *slog.Logger) (*hostmodules.Host, error) {
+	s.periodic = append(s.periodic, system.RegisterLicenseJobs(s.workers, s.Licenses)...)
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
 		Grant: s.Licenses.Grant, Subscribe: subs.add}, mods)
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}
-	s.periodic = append(s.periodic, system.RegisterLicenseJobs(s.workers, s.Licenses)...)
 	return host, s.newJobs(pool, logger)
 }
 
@@ -79,11 +80,12 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 // The reloader reports every change since the state host.Start acted on, a
 // license set before it ran included. River
 // does not run on ctx (cancelling it aborts running jobs; serve stops it).
-// A module that cannot start fails the server (an operator sees it at once;
-// no later reload retries it), with River stopped again. On a license change
-// module work starts or stops and every snapshot is resent (the gateways'
-// grants). Leaders stop with pctx; nothing waits for one that ignores it (the
-// host logs it after 10s). The channel closes when the reloader ended.
+// A module that cannot start fails the server (an operator sees it at once),
+// with River stopped again. On a license change module work starts or stops
+// and every snapshot is resent (the gateways' grants); every other reload
+// (NOTIFY, hourly) retries a module whose start failed since. Leaders stop
+// with pctx; nothing waits for one that ignores it (the host logs it after
+// 10s). The channel closes when the reloader ended.
 func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *services, hub *tunnel.Hub) (<-chan struct{}, error) {
 	if err := s.Jobs.Start(context.WithoutCancel(ctx)); err != nil {
 		return nil, err
@@ -97,7 +99,14 @@ func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *servi
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = s.Licenses.Run(pctx, since, func(ctx context.Context) { host.Apply(ctx); hub.OrgChanged("*") })
+		_ = s.Licenses.Run(pctx, since, func(ctx context.Context, changed bool) {
+			if !changed {
+				host.Retry(ctx)
+				return
+			}
+			host.Apply(ctx)
+			hub.OrgChanged("*")
+		})
 	}()
 	return done, nil
 }
@@ -117,9 +126,6 @@ func initGatewayModules(ctx context.Context, gcfg *gateway.Config, mods []sdk.Mo
 // snapshotLicense is the license part of a snapshot: the grant of every
 // feature of the license, or nil without one (no grants on the gateways).
 func snapshotLicense(l *system.Licenses) *gatewayv1.LicenseGrants {
-	if l == nil { // services built without serve (tests)
-		return nil
-	}
 	st := l.Current()
 	if st.Status == license.StatusNone {
 		return nil

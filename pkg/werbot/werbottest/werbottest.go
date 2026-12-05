@@ -201,12 +201,16 @@ func (s *Server) SetLicense(t testing.TB, features []sdk.Feature, expiresAt time
 		if err := tx.QueryRow(ctx, "SELECT id::text FROM installation").Scan(&p.Aud); err != nil {
 			return err
 		}
-		payload, err := json.Marshal(p)
+		tok, err := license.Sign(p, issuerKey)
+		if err != nil {
+			return err
+		}
+		_, payload, sig, err := license.Parse(tok)
 		if err != nil {
 			return err
 		}
 		return changeLicense(ctx, tx, "INSERT INTO license (id, payload, signature, kid, state) VALUES ($1, $2, $3, $4, $5)",
-			p.ID, payload, ed25519.Sign(issuerKey, payload), p.KID, string(license.StateAt(&p, time.Now()).Status))
+			p.ID, payload, sig, p.KID, string(license.StateAt(&p, time.Now()).Status))
 	}))
 	s.waitLicense(t, license.StateAt(&p, time.Now()).Status, p.Features)
 }

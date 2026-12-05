@@ -42,7 +42,7 @@ The server sends one request: `POST <base URL>/chat/completions` with the model,
 - The system message tells the model to describe what the command does and what it changes, not to recommend a decision, and to treat the command as data.
 - The user message holds the command, or each plan step, in its own `<untrusted_command>` tag with the resource type (and `step="<n>"` for a plan). The characters `<` and `>` inside are escaped, so a command cannot close its tag.
 
-Before anything leaves, the server masks the text: the credential values of the resources involved and the known secret patterns become `[masked]`, whatever the resource's output masking setting ([policies.md](policies.md#output-masking)). If masking fails, nothing is sent. The masked text is cut at 8 KiB and marked `[truncated]`.
+Before anything leaves, the server masks the text: the credential values of the resources involved and the known secret patterns become `[masked]`, whatever the resource's output masking setting ([policies.md](policies.md#output-masking)). A credential kept in a secret store (a `vault://` reference, [vault.md](vault.md)) is unknown to the server, so its value is not masked as such: only the secret patterns mask it. If masking fails, nothing is sent. The masked text is cut at 8 KiB and marked `[truncated]`.
 
 Nothing else is sent: no user names, resource names, hosts, session data or recordings.
 

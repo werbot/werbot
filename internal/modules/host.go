@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,6 +17,7 @@ type module struct {
 	m       sdk.Module
 	logger  *slog.Logger
 	initing atomic.Bool // only while m.Init runs
+	initErr error       // the first refused registration of Init
 	bg      background
 }
 
@@ -33,7 +35,7 @@ func (m *module) mustInit(method string) {
 func (m *module) grant() sdk.Grant {
 	features := m.m.Features
 	if legacy := m.m.Feature; legacy != "" { //nolint:staticcheck // the deprecated Feature still gates its module
-		features = append(features[:len(features):len(features)], sdk.Feature(legacy))
+		features = append(slices.Clip(features), sdk.Feature(legacy))
 	}
 	if len(features) == 0 {
 		return sdk.Grant{Enforce: true, Configure: true}

@@ -21,7 +21,11 @@ func NewLicenseHandler(l *Licenses) *LicenseHandler { return &LicenseHandler{l: 
 
 // requireOwner returns the owner principal; agent tokens are refused.
 func requireOwner(ctx context.Context) (principal.Principal, error) {
-	p, err := principal.RequireRole(ctx, principal.RoleOwner)
+	return refuseAgent(principal.RequireRole(ctx, principal.RoleOwner))
+}
+
+// refuseAgent passes on a principal and its error, refusing agent tokens.
+func refuseAgent(p principal.Principal, err error) (principal.Principal, error) {
 	if err == nil && p.IsAgent() {
 		err = apperr.ErrPermissionDenied
 	}
