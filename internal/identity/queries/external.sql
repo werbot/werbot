@@ -30,9 +30,9 @@ RETURNING team_id;
 -- Every enabled IdP of the installation (Community has one organization).
 SELECT id, name FROM idp_oidc WHERE enabled ORDER BY name, id;
 
--- name: DeleteOrgUserSessions :exec
+-- name: DeleteOrgUserSessions :execrows
 DELETE FROM user_session WHERE org_id = @org_id AND user_id = @user_id;
 
--- name: RevokeOrgUserCLISessions :exec
+-- name: RevokeOrgUserCLISessions :execrows
 UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
 WHERE org_id = @org_id AND user_id = @user_id AND revoked_at IS NULL;

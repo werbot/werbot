@@ -124,6 +124,6 @@ type Store interface {
 	AddExternalTeams(ctx context.Context, arg dbq.AddExternalTeamsParams) ([]uuid.UUID, error)
 	RemoveExternalTeams(ctx context.Context, arg dbq.RemoveExternalTeamsParams) ([]uuid.UUID, error)
 	ListEnabledIdPs(ctx context.Context) ([]dbq.ListEnabledIdPsRow, error)
-	DeleteOrgUserSessions(ctx context.Context, arg dbq.DeleteOrgUserSessionsParams) error
-	RevokeOrgUserCLISessions(ctx context.Context, arg dbq.RevokeOrgUserCLISessionsParams) error
+	DeleteOrgUserSessions(ctx context.Context, arg dbq.DeleteOrgUserSessionsParams) (int64, error)
+	RevokeOrgUserCLISessions(ctx context.Context, arg dbq.RevokeOrgUserCLISessionsParams) (int64, error)
 }

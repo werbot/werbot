@@ -158,8 +158,20 @@ type recheckWorker struct {
 	cfg   Config
 }
 
+// recheckTimeout bounds one idp.recheck run (River's default is 1 min): room
+// for the OIDC part and one 10 s Recheck timeout for each of about 25
+// unresponsive connector IdPs (an IdP that fails is skipped for the rest of
+// the run). Past it the claimed links left wait for the next window. It
+// stays under RecheckInterval, so runs do not pile up.
+const recheckTimeout = 5 * time.Minute
+
+// Timeout implements river.Worker.
+func (*recheckWorker) Timeout(*river.Job[RecheckArgs]) time.Duration { return recheckTimeout }
+
+// Work rechecks the OIDC links, then the links of the auth connectors; an
+// error of one part does not stop the other.
 func (w *recheckWorker) Work(ctx context.Context, _ *river.Job[RecheckArgs]) error {
-	return Recheck(ctx, w.store, w.svc, w.cfg)
+	return errors.Join(Recheck(ctx, w.store, w.svc, w.cfg), w.svc.RecheckConnectors(ctx, RecheckAfter, RecheckBatch))
 }
 
 // RegisterJobs adds the idp.recheck worker and returns its periodic job

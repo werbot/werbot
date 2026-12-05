@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -22,15 +23,35 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// compat is the module of these tests: saml, one job kind and one table.
+// compat is the module of these tests: saml, one job kind, one table and
+// one auth connector.
 func init() {
 	sdk.Register(sdk.Module{Name: "compat", Features: []sdk.Feature{sdk.FeatureSAML},
 		Migrations: fstest.MapFS{"migrations/00001_init.sql": {Data: []byte(
 			"-- +goose Up\nCREATE TABLE ee_compat (id int);\n-- +goose Down\nDROP TABLE ee_compat;\n")}},
 		Init: func(_ context.Context, h sdk.Host) error {
 			h.Jobs().AddWorker("compat.job", func(context.Context, json.RawMessage) error { return nil })
+			h.AddAuthConnector(compatConnector{})
 			return nil
 		}})
+}
+
+// compatStale counts the StaleLinks calls that reach the compat connector.
+var compatStale atomic.Int32
+
+// compatConnector has no links.
+type compatConnector struct {
+	sdk.AuthConnector // the calls idp.recheck makes are overridden
+}
+
+func (compatConnector) Kind() string         { return "compat" }
+func (compatConnector) Feature() sdk.Feature { return sdk.FeatureSAML }
+
+func (compatConnector) List(context.Context, uuid.UUID) ([]sdk.IdPInfo, error) { return nil, nil }
+
+func (compatConnector) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
+	compatStale.Add(1)
+	return nil, nil
 }
 
 func TestWerbottestStart(t *testing.T) {
@@ -102,6 +123,35 @@ func TestWerbottestRunJob(t *testing.T) {
 	assert.Equal(t, "available", s.RunJob(t, "compat.job", nil, 2*time.Second), "no grant: the queue is not served")
 	s.SetLicense(t, []sdk.Feature{sdk.FeatureSAML}, time.Now().AddDate(1, 0, 0))
 	assert.Equal(t, "completed", s.RunJob(t, "compat.job", map[string]int{"n": 1}, 10*time.Second))
+}
+
+func TestRunJobCoreRecheck(t *testing.T) {
+	s := Start(t, Options{Features: []sdk.Feature{sdk.FeatureSAML}})
+	compatStale.Store(0)
+	assert.Equal(t, "completed", s.RunJob(t, "idp.recheck", struct{}{}, 10*time.Second))
+	assert.Equal(t, "idp", s.lastQueue(t, "idp.recheck"), "the core kind runs in the core queue")
+	assert.EqualValues(t, 1, compatStale.Load(), "the core worker rechecks the connector links")
+	assert.Equal(t, "completed", s.RunJob(t, "compat.job", nil, 10*time.Second))
+	assert.Equal(t, "ee_compat", s.lastQueue(t, "compat.job"), "a module kind runs in ee_<module>")
+}
+
+func TestRecheckUnlicensedSkipped(t *testing.T) {
+	s := Start(t, Options{Features: []sdk.Feature{sdk.FeatureSAML}})
+	compatStale.Store(0)
+	require.Equal(t, "completed", s.RunJob(t, "idp.recheck", struct{}{}, 10*time.Second))
+	require.EqualValues(t, 1, compatStale.Load(), "control: with the grant the connector is asked")
+	s.DeleteLicense(t)
+	assert.Equal(t, "completed", s.RunJob(t, "idp.recheck", struct{}{}, 10*time.Second))
+	assert.EqualValues(t, 1, compatStale.Load(), "without the grant StaleLinks never reaches the module")
+}
+
+// lastQueue is the queue of the last job of kind.
+func (s *Server) lastQueue(t *testing.T, kind string) string {
+	t.Helper()
+	var queue string
+	require.NoError(t, s.Pool.QueryRow(context.Background(),
+		"SELECT queue FROM river_job WHERE kind = $1 ORDER BY id DESC LIMIT 1", kind).Scan(&queue))
+	return queue
 }
 
 func TestDB(t *testing.T) {

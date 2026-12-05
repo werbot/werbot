@@ -32,6 +32,7 @@ import (
 	"github.com/werbot/werbot/internal/app"
 	"github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/license"
 	"github.com/werbot/werbot/sdk"
 )
@@ -254,9 +255,12 @@ func (s *Server) features(ctx context.Context) (*werbotv1.GetFeaturesResponse, e
 	return res.Msg, nil
 }
 
+// coreQueues are the queues of the core job kinds a module test runs.
+var coreQueues = map[string]string{"idp.recheck": jobs.QueueIdP}
+
 // RunJob inserts the module job kind ("<module>.<name>") with args in the
-// queue ee_<module> and returns its state once it is neither available nor
-// running, or after wait.
+// queue ee_<module>, or the core kind idp.recheck in its core queue, and
+// returns its state once it is neither available nor running, or after wait.
 func (s *Server) RunJob(t testing.TB, kind string, args any, wait time.Duration) string {
 	t.Helper()
 	module, _, ok := strings.Cut(kind, ".")
@@ -266,7 +270,11 @@ func (s *Server) RunJob(t testing.TB, kind string, args any, wait time.Duration)
 	client, err := river.NewClient(riverpgxv5.New(s.Pool), &river.Config{})
 	require.NoError(t, err)
 	ctx := context.Background()
-	res, err := client.Insert(ctx, modules.JobArgs(kind, raw), &river.InsertOpts{Queue: "ee_" + module})
+	queue, ok := coreQueues[kind]
+	if !ok {
+		queue = "ee_" + module
+	}
+	res, err := client.Insert(ctx, modules.JobArgs(kind, raw), &river.InsertOpts{Queue: queue})
 	require.NoError(t, err)
 	var state string
 	for deadline := time.Now().Add(wait); ; time.Sleep(50 * time.Millisecond) {

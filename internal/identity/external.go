@@ -153,12 +153,19 @@ func (s *Service) SetSessionCookie(w http.ResponseWriter, token string) {
 // its CLI sessions with reason.
 func (s *Service) RevokeUserSessions(ctx context.Context, orgID, userID uuid.UUID, reason string) error {
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		if err := st.DeleteOrgUserSessions(ctx, dbq.DeleteOrgUserSessionsParams{OrgID: orgID, UserID: userID}); err != nil {
-			return err
-		}
-		return st.RevokeOrgUserCLISessions(ctx, dbq.RevokeOrgUserCLISessionsParams{Reason: reason, OrgID: orgID, UserID: userID})
+		_, err := revokeUserSessionsTx(ctx, tx, orgID, userID, reason)
+		return err
 	})
+}
+
+// revokeUserSessionsTx is RevokeUserSessions in tx; n counts the sessions it ended.
+func revokeUserSessionsTx(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) (n int64, err error) {
+	st := newStore(tx)
+	if n, err = st.DeleteOrgUserSessions(ctx, dbq.DeleteOrgUserSessionsParams{OrgID: orgID, UserID: userID}); err != nil {
+		return 0, err
+	}
+	cli, err := st.RevokeOrgUserCLISessions(ctx, dbq.RevokeOrgUserCLISessionsParams{Reason: reason, OrgID: orgID, UserID: userID})
+	return n + cli, err
 }
 
 // IdentityProviders lists every enabled IdP of the installation for the login page.

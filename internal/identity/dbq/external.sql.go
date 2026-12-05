@@ -46,7 +46,7 @@ func (q *Queries) AddExternalTeams(ctx context.Context, arg AddExternalTeamsPara
 	return items, nil
 }
 
-const deleteOrgUserSessions = `-- name: DeleteOrgUserSessions :exec
+const deleteOrgUserSessions = `-- name: DeleteOrgUserSessions :execrows
 DELETE FROM user_session WHERE org_id = $1 AND user_id = $2
 `
 
@@ -55,9 +55,12 @@ type DeleteOrgUserSessionsParams struct {
 	UserID uuid.UUID
 }
 
-func (q *Queries) DeleteOrgUserSessions(ctx context.Context, arg DeleteOrgUserSessionsParams) error {
-	_, err := q.db.Exec(ctx, deleteOrgUserSessions, arg.OrgID, arg.UserID)
-	return err
+func (q *Queries) DeleteOrgUserSessions(ctx context.Context, arg DeleteOrgUserSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOrgUserSessions, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getMemberByEmail = `-- name: GetMemberByEmail :one
@@ -150,7 +153,7 @@ func (q *Queries) RemoveExternalTeams(ctx context.Context, arg RemoveExternalTea
 	return items, nil
 }
 
-const revokeOrgUserCLISessions = `-- name: RevokeOrgUserCLISessions :exec
+const revokeOrgUserCLISessions = `-- name: RevokeOrgUserCLISessions :execrows
 UPDATE cli_session SET revoked_at = now(), revoke_reason = $1::text
 WHERE org_id = $2 AND user_id = $3 AND revoked_at IS NULL
 `
@@ -161,9 +164,12 @@ type RevokeOrgUserCLISessionsParams struct {
 	UserID uuid.UUID
 }
 
-func (q *Queries) RevokeOrgUserCLISessions(ctx context.Context, arg RevokeOrgUserCLISessionsParams) error {
-	_, err := q.db.Exec(ctx, revokeOrgUserCLISessions, arg.Reason, arg.OrgID, arg.UserID)
-	return err
+func (q *Queries) RevokeOrgUserCLISessions(ctx context.Context, arg RevokeOrgUserCLISessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOrgUserCLISessions, arg.Reason, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setExternalRole = `-- name: SetExternalRole :one
