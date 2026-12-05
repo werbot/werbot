@@ -103,7 +103,7 @@ func TestLicensesRunReload(t *testing.T) {
 		changed := func() int { mu.Lock(); defer mu.Unlock(); return changes }
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
-		go func() { done <- lic.Run(ctx, onChange) }()
+		go func() { done <- lic.Run(ctx, lic.Current(), onChange) }()
 		synctest.Wait()
 		assert.Zero(t, store.reads())
 
@@ -142,5 +142,39 @@ func TestLicensesRunReload(t *testing.T) {
 
 		cancel()
 		assert.NoError(t, <-done)
+	})
+}
+
+// A license loaded after the caller took its baseline but before Run starts
+// (a Set on this replica reloads synchronously) still reaches onChange.
+func TestLicensesRunSetBeforeRun(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{id: uuid.New()}
+		lic := system.NewLicenses(system.LicenseConfig{Store: store, Keys: map[string]ed25519.PublicKey{"test": pub},
+			Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		require.NoError(t, lic.Load(t.Context()))
+		since := lic.Current() // what the caller acted on: none
+
+		now := time.Now()
+		tok, err := license.Sign(license.Payload{V: 1, ID: "lic-1", KID: "test", Aud: store.id.String(),
+			IssuedAt: now, ExpiresAt: now.AddDate(1, 0, 0), Features: []string{"saml"}}, priv)
+		require.NoError(t, err)
+		_, payload, sig, err := license.Parse(tok)
+		require.NoError(t, err)
+		store.put(&system.StoredLicense{Payload: payload, Signature: sig, State: "valid"})
+		require.NoError(t, lic.Load(t.Context())) // the Set's own reload
+		require.Equal(t, license.StatusValid, lic.Current().Status)
+
+		changes := 0
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- lic.Run(ctx, since, func(context.Context) { changes++ }) }()
+		lic.Changed() // the Set's NOTIFY
+		synctest.Wait()
+		cancel()
+		require.NoError(t, <-done)
+		assert.Equal(t, 1, changes, "the change from the baseline runs onChange")
 	})
 }

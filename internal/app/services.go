@@ -37,6 +37,7 @@ import (
 	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore"
+	"github.com/werbot/werbot/internal/system"
 )
 
 // feedsConfig is where the feed jobs download; tests point it at a closed
@@ -105,7 +106,8 @@ func (f teamsFunc) UserTeams(ctx context.Context, orgID, userID uuid.UUID) ([]uu
 	return f(ctx, orgID, userID)
 }
 
-// services are the domain services of werbot server and their River client.
+// services are the domain services of werbot server, the installation
+// license and their River client with its workers and periodic jobs.
 type services struct {
 	Identity   *identity.Service
 	Inventory  *inventory.Service
@@ -124,13 +126,16 @@ type services struct {
 	Relay      *relay.Relay
 	IdPs       *oidclogin.Store //nolint:revive // name fixed by contract
 	OIDC       oidclogin.Config
-	Logger     *slog.Logger // replay errors; nil is slog.Default()
+	Logger     *slog.Logger     // replay errors; nil is slog.Default()
+	Licenses   *system.Licenses // serve loads it; nil in services built without serve
 	Jobs       *river.Client[pgx.Tx]
-	MCP        mcpCreds // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
+	workers    *river.Workers       // every worker of Jobs: newJobs takes them
+	periodic   []*river.PeriodicJob // every periodic job of Jobs
+	MCP        mcpCreds             // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
 }
 
 // newServices wires the services and this replica's relay (not started),
-// registers every worker and periodic job on one River client (not started)
+// registers their workers and periodic jobs for one River client (newJobs)
 // and loads the stored GeoIP database, so every replica decides country rules
 // from start. A broken database is logged, not fatal.
 // signer comes from bootstrap; recordings go to cfg.RecordingsS3 or cfg.DataDir;
@@ -188,10 +193,15 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger}, cfg.AuditRetention, store)...)
-	if s.Jobs, err = jobs.NewClient(pool, workers, periodic, logger); err != nil {
-		return nil, err
-	}
+	s.workers, s.periodic = workers, periodic
 	return s, nil
+}
+
+// newJobs creates the River client (not started) of the workers and
+// periodic jobs registered so far. Nothing is enqueued before it.
+func (s *services) newJobs(pool *pgxpool.Pool, logger *slog.Logger) (err error) {
+	s.Jobs, err = jobs.NewClient(pool, s.workers, s.periodic, logger)
+	return err
 }
 
 // emailQueue is notify's queue on s.Jobs for identity and the audit export,

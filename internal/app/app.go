@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -20,7 +21,6 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/inventory"
-	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/httpserver"
@@ -38,7 +38,7 @@ import (
 // was opened with and, for --with-gateway, the environment of the embedded
 // gateway. CIMDClient fetches client ID metadata documents and makes the
 // upstream OAuth calls of mcp resources (nil: safehttp clients; tests trust
-// local servers).
+// local servers). LicenseKeys come from Options.
 type serveOpts struct {
 	CA          *tlsca.CA
 	Signer      *session.Signer
@@ -47,11 +47,13 @@ type serveOpts struct {
 	WithGateway bool
 	Getenv      func(string) string
 	CIMDClient  *http.Client
+	LicenseKeys map[string]ed25519.PublicKey // trusted license issuers; nil trusts none
 }
 
 // serve runs the main HTTP server (and the metrics server when cfg.MetricsAddr
 // is set), the gateway tunnel on cfg.GatewayAddr, the relay on
-// cfg.InternalAddr, the NOTIFY listener, the River client and, with
+// cfg.InternalAddr, the NOTIFY listener, the license reloader, the River
+// client with the background work of the licensed modules and, with
 // o.WithGateway, the embedded gateway until ctx ends. Then it drains /readyz,
 // lets the embedded gateway drain its sessions (it still needs the tunnel),
 // closes the tunnel streams, stops the relay (its browser streams close and
@@ -72,6 +74,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	if err != nil {
 		return err
 	}
+	if err := loadLicenses(ctx, cfg, pool, s, o.LicenseKeys, logger); err != nil {
+		return err
+	}
 	idh := identity.NewHandler(s.Identity)
 	opts := connect.WithHandlerOptions(
 		// RequireFreshMFA comes last: agent tokens keep RestrictAgentTokens' answers.
@@ -84,7 +89,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	mux := http.NewServeMux()
 	mux.Handle("/healthz", httpserver.Health())
 	mux.Handle("/readyz", httpserver.Ready(pool.Ping, &draining))
-	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL}), opts))
+	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL, Enterprise: len(modules) > 0,
+		Licenses: s.Licenses, LLMConfigured: s.llmConfigured}), opts))
+	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses), opts))
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewProfileServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewSSHKeyServiceHandler(idh, opts))
@@ -111,10 +118,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	mux.Handle(werbotv1connect.NewGatewayServiceHandler(gw, opts))
 	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts))
 	subs := &subscriptions{}
-	// Community: no feature is licensed, so the host gates every module with features.
-	mh := hostmodules.New(hostmodules.Config{Pool: pool, Box: o.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, o.Box},
-		Grant: func(string) (bool, bool) { return false, false }, Subscribe: subs.add}, modules)
-	if err := mh.Init(ctx, mux, nil); err != nil {
+	host, err := initModules(ctx, mux, pool, s, modules, subs, reg, logger)
+	if err != nil {
 		return err
 	}
 	if cfg.WebEmbedded {
@@ -138,8 +143,14 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		closeAll(lns)
 		return err
 	}
-	// Not ctx: cancelling it aborts running jobs; only Stop below ends River.
-	if err := s.Jobs.Start(context.WithoutCancel(ctx)); err != nil {
+	// pctx ends the tunnel, the NOTIFY listener, the license reloader and the
+	// module background work, after the embedded gateway drained (its
+	// EndSession calls need the tunnel) or when a server fails.
+	pctx, pcancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer pcancel()
+	hub := tunnel.NewHub()
+	licensing, err := startBackground(ctx, pctx, host, s, hub)
+	if err != nil {
 		closeAll(append(lns, gln))
 		return err
 	}
@@ -147,20 +158,15 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	for i, srv := range servers {
 		go func() { errc <- srv.Serve(lns[i]) }()
 	}
-	// pctx ends the tunnel and the NOTIFY listener, after the embedded gateway
-	// drained (its EndSession calls need the tunnel) or when a server fails.
-	pctx, pcancel := context.WithCancel(context.WithoutCancel(ctx))
-	defer pcancel()
-	hub := tunnel.NewHub()
 	plane := make(chan error, 1)
 	go func() { plane <- runGatewayPlane(pctx, gln, cfg, s, hub, reg, logger) }()
 	relayDone := startRelay(pctx, s.Relay, errc)
-	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, subs, logger)
+	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, s.Licenses.Changed, subs, logger)
 	gctx, gcancel := context.WithCancel(ctx)
 	defer gcancel()
 	embedded := make(chan error, 1)
 	if o.WithGateway {
-		go func() { embedded <- embeddedGateway(gctx, cfg, o.Getenv, pool, s.Gateways, reg, logger) }()
+		go func() { embedded <- embeddedGateway(gctx, cfg, o.Getenv, pool, modules, s.Gateways, reg, logger) }()
 	}
 	logger.Info("server started", "addr", cfg.HTTPAddr, "metrics_addr", cfg.MetricsAddr, "gateway_addr", cfg.GatewayAddr,
 		"with_gateway", o.WithGateway)
@@ -200,6 +206,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		}
 	}
 	<-listening
+	<-licensing
 	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer rcancel()
 	if rerr := s.Jobs.Stop(rctx); rerr != nil {

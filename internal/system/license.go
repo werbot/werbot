@@ -135,12 +135,13 @@ func (l *Licenses) Changed() {
 }
 
 // Run reloads on Changed and every ReloadEvery until ctx ends, then returns
-// nil. onChange runs after a reload that changed the license state: the
-// status or the payload fields grants and answers use.
-func (l *Licenses) Run(ctx context.Context, onChange func(ctx context.Context)) error {
+// nil. onChange runs after a reload that changed the license state (the
+// status or the payload fields grants and answers use) from last, the state
+// the caller last acted on: a change loaded before Run starts, such as a
+// Set on this replica, still reaches onChange.
+func (l *Licenses) Run(ctx context.Context, last license.State, onChange func(ctx context.Context)) error {
 	tick := time.NewTicker(ReloadEvery)
 	defer tick.Stop()
-	last := l.Current()
 	for {
 		select {
 		case <-ctx.Done():

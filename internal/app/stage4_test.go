@@ -55,6 +55,7 @@ func stage4Of(t *testing.T, pool *pgxpool.Pool, logger *slog.Logger) stage4 {
 	require.NoError(t, err)
 	d, err := newServices(context.Background(), config.Config{DataDir: t.TempDir()}, pool, box, ca, nil, metrics.NewRegistry(), logger)
 	require.NoError(t, err)
+	require.NoError(t, d.newJobs(pool, logger))
 	return stage4{d: d, pool: pool, res: inventory.NewHandler(d.Inventory, d.Credential, accessibleResources{d.Policy}, d.Gateways, d.Access), acc: access.NewHandler(d.Access), pol: policy.NewHandler(d.Policy)}
 }
 

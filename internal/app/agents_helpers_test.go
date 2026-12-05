@@ -23,6 +23,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/sdk"
 )
 
 // agentRig is a served werbot on pool with its owner: a browser session
@@ -34,13 +35,14 @@ type agentRig struct {
 	pool  *pgxpool.Pool
 }
 
-// startAgentRig serves werbot on a fresh database and signs the owner in.
+// startAgentRig serves werbot with the registered modules (unlicensed) on a
+// fresh database and signs the owner in.
 func startAgentRig(t *testing.T) *agentRig {
 	t.Helper()
 	pool, _ := dbtest.New(t)
 	// development: cookie without Secure, which the jar sends over plain http.
 	cfg := config.Config{HTTPAddr: freeAddr(t), Env: "development", WebEmbedded: false}
-	startServe(t, cfg, pool, nil, nil, slog.New(slog.DiscardHandler))
+	startServe(t, cfg, pool, sdk.Modules(), nil, slog.New(slog.DiscardHandler))
 	r := &agentRig{base: "http://" + cfg.HTTPAddr, pool: pool}
 	r.web, _ = jarClient(t, http.DefaultTransport)
 	ctx := context.Background()

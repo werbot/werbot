@@ -30,6 +30,10 @@ func (a moduleArgs) Kind() string                  { return a.kind }
 func (a moduleArgs) MarshalJSON() ([]byte, error)  { return a.raw, nil }
 func (a *moduleArgs) UnmarshalJSON(b []byte) error { a.raw = slices.Clone(b); return nil }
 
+// JobArgs are the River args of the module job kind with the JSON args raw,
+// as Jobs.Insert enqueues them (werbottest.RunJob inserts with them).
+func JobArgs(kind string, raw json.RawMessage) river.JobArgs { return moduleArgs{kind: kind, raw: raw} }
+
 // moduleWorker runs fn only while its module is granted; otherwise it
 // snoozes the job without running module code.
 type moduleWorker struct {
