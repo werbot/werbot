@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/llm"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -26,7 +28,10 @@ const (
 var (
 	maskOutputModes = []string{"agents", "all", "none"}
 	requireMFAModes = []string{"off", "admins", "all"}
+	llmModelRE      = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{0,128}$`)
 )
+
+const maxLLMKeyBytes = 4096
 
 // OrgSettings is the org_setting row of one organization.
 type OrgSettings struct {
@@ -45,6 +50,21 @@ type OrgSettings struct {
 	// RecordingRetention is how long session recordings are kept; 0 (NULL)
 	// keeps them forever, otherwise at least 24h.
 	RecordingRetention time.Duration
+	LLMBaseURL         string // OpenAI-compatible API base; "" when unset
+	LLMModel           string // model name; "" when unset
+	// LLMAPIKey is write-only: UpdateSettings takes it with the
+	// "llm_api_key" path ("" removes the key); reads leave it empty.
+	LLMAPIKey string
+	LLMKeySet bool // read-only: a sealed key is stored
+}
+
+// LLMConfigured reports whether base URL, model and key are all set.
+func (o OrgSettings) LLMConfigured() bool {
+	return llmConfigured(o.LLMBaseURL, o.LLMModel, o.LLMKeySet)
+}
+
+func llmConfigured(baseURL, model string, keySet bool) bool {
+	return baseURL != "" && model != "" && keySet
 }
 
 func settingsFromRow(r dbq.GetOrgSettingsRow) OrgSettings {
@@ -52,7 +72,8 @@ func settingsFromRow(r dbq.GetOrgSettingsRow) OrgSettings {
 	return OrgSettings{CLISessionTTL: sec(r.CliSessionTtlSecs), CLISessionMax: sec(r.CliSessionMaxSecs),
 		GrantDefaultTTL: sec(r.GrantDefaultTtlSecs), GrantMaxTTL: sec(r.GrantMaxTtlSecs),
 		RequestPendingTTL: sec(r.RequestPendingTtlSecs), CommandApprovalTTL: sec(r.CommandApprovalTtlSecs), LockMode: r.LockMode, MaskOutput: r.MaskOutput,
-		RequireMFA: r.RequireMfa, MCPAllowedClientDomains: r.McpAllowedClientDomains, RecordingRetention: sec(r.RecordingRetentionSecs)}
+		RequireMFA: r.RequireMfa, MCPAllowedClientDomains: r.McpAllowedClientDomains, RecordingRetention: sec(r.RecordingRetentionSecs),
+		LLMBaseURL: r.LlmBaseUrl, LLMModel: r.LlmModel, LLMKeySet: r.LlmKeySet}
 }
 
 // Settings returns the settings of orgID without a subject, for adapters in
@@ -83,10 +104,11 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 		if err != nil {
 			return err
 		}
-		if out, err = applySettingsMask(settingsFromRow(dbq.GetOrgSettingsRow(r)), in, paths); err != nil {
+		cur := settingsFromRow(dbq.GetOrgSettingsRow(r))
+		if out, err = applySettingsMask(cur, in, paths); err != nil {
 			return err
 		}
-		if err := validateSettings(out); err != nil {
+		if err := validateUpdate(cur, out, paths); err != nil {
 			return err
 		}
 		err = st.UpdateOrgSettings(ctx, dbq.UpdateOrgSettingsParams{
@@ -96,16 +118,58 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 			LockMode: out.LockMode, MaskOutput: out.MaskOutput, RequireMfa: out.RequireMFA,
 			McpAllowedClientDomains: out.MCPAllowedClientDomains,
 			RecordingRetentionSecs:  out.RecordingRetention.Seconds(),
+			LlmBaseUrl:              out.LLMBaseURL, LlmModel: out.LLMModel,
 		})
 		if err != nil {
 			return err
 		}
+		data := map[string]any{"fields": paths}
+		if slices.Contains(paths, "llm_api_key") {
+			if data["llm_api_key"], err = s.writeLLMKey(ctx, st, p.OrgID, out.LLMAPIKey); err != nil {
+				return err
+			}
+		}
 		return auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "settings.update",
-			IP: clientip.From(ctx), Data: map[string]any{"fields": paths},
+			IP: clientip.From(ctx), Data: data,
 		})
 	})
+	out.LLMAPIKey = ""
 	return out, err
+}
+
+// writeLLMKey seals key into org_setting, or removes the stored key when key
+// is "", and returns the audit value: "set" or "cleared", never the key.
+func (s *Service) writeLLMKey(ctx context.Context, st Store, orgID uuid.UUID, key string) (string, error) {
+	if key == "" {
+		return "cleared", st.SetOrgLLMKey(ctx, dbq.SetOrgLLMKeyParams{OrgID: orgID})
+	}
+	ct, keyID, err := s.cfg.Box.Seal([]byte(key))
+	if err != nil {
+		return "", fmt.Errorf("seal llm api key: %w", err)
+	}
+	return "set", st.SetOrgLLMKey(ctx, dbq.SetOrgLLMKeyParams{OrgID: orgID, Ciphertext: ct, KeyID: &keyID})
+}
+
+// LLM returns the organization's LLM client with the opened key; ok is false
+// unless base URL, model and key are all set.
+func (s *Service) LLM(ctx context.Context, orgID uuid.UUID) (llm.Client, bool, error) {
+	var r dbq.GetOrgLLMRow
+	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
+		r, err = newStore(rd).GetOrgLLM(ctx, orgID)
+		return err
+	})
+	if err != nil {
+		return llm.Client{}, false, fmt.Errorf("read organization llm settings: %w", err)
+	}
+	if !llmConfigured(r.LlmBaseUrl, r.LlmModel, r.LlmKeyID != nil) {
+		return llm.Client{}, false, nil
+	}
+	key, err := s.cfg.Box.Open(r.LlmApiKeyCiphertext, *r.LlmKeyID)
+	if err != nil {
+		return llm.Client{}, false, fmt.Errorf("open llm api key: %w", err)
+	}
+	return llm.Client{BaseURL: r.LlmBaseUrl, Model: r.LlmModel, APIKey: string(key)}, true, nil
 }
 
 // applySettingsMask copies the fields named by paths from in onto cur. An
@@ -137,7 +201,7 @@ func applySettingsMask(cur, in OrgSettings, paths []string) (OrgSettings, error)
 	return cur, nil
 }
 
-// applyMode copies the enum, list or retention field named by path and
+// applyMode copies the enum, list, retention or LLM field named by path and
 // reports whether path is one.
 func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 	switch path {
@@ -151,10 +215,26 @@ func applyMode(cur *OrgSettings, in OrgSettings, path string) bool {
 		cur.MCPAllowedClientDomains = in.MCPAllowedClientDomains
 	case "recording_retention":
 		cur.RecordingRetention = in.RecordingRetention
+	case "llm_base_url":
+		cur.LLMBaseURL = in.LLMBaseURL
+	case "llm_model":
+		cur.LLMModel = in.LLMModel
+	case "llm_api_key":
+		cur.LLMAPIKey, cur.LLMKeySet = in.LLMAPIKey, in.LLMAPIKey != ""
 	default:
 		return false
 	}
 	return true
+}
+
+// validateUpdate refuses moving a stored LLM key to another base URL without
+// the key in the same update (the key would follow the new address), then
+// checks the whole struct.
+func validateUpdate(cur, out OrgSettings, paths []string) error {
+	if cur.LLMKeySet && out.LLMBaseURL != cur.LLMBaseURL && !slices.Contains(paths, "llm_api_key") {
+		return fmt.Errorf("changing llm_base_url needs llm_api_key again: %w", apperr.ErrInvalidArgument)
+	}
+	return validateSettings(out)
 }
 
 // validateSettings checks the whole struct; the same bounds are in proto
@@ -190,5 +270,21 @@ func validateModes(o OrgSettings) error {
 	case o.RecordingRetention != 0 && o.RecordingRetention < 24*time.Hour:
 		return fmt.Errorf("recording_retention must be empty or at least 24h: %w", apperr.ErrInvalidArgument)
 	}
+	if err := validateLLM(o); err != nil {
+		return err
+	}
 	return validateClientDomains(o.MCPAllowedClientDomains)
+}
+
+func validateLLM(o OrgSettings) error {
+	if err := llm.ValidateBaseURL(o.LLMBaseURL); err != nil {
+		return fmt.Errorf("%w: %w", err, apperr.ErrInvalidArgument)
+	}
+	switch {
+	case !llmModelRE.MatchString(o.LLMModel):
+		return fmt.Errorf("llm_model must be empty or 1-128 of A-Z a-z 0-9 . _ : / @ -: %w", apperr.ErrInvalidArgument)
+	case len(o.LLMAPIKey) > maxLLMKeyBytes:
+		return fmt.Errorf("llm_api_key must be at most 4096 bytes: %w", apperr.ErrInvalidArgument)
+	}
+	return nil
 }

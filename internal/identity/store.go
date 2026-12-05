@@ -62,6 +62,8 @@ type Store interface {
 	GetOrgSettings(ctx context.Context, orgID uuid.UUID) (dbq.GetOrgSettingsRow, error)
 	LockOrgSettings(ctx context.Context, orgID uuid.UUID) (dbq.LockOrgSettingsRow, error)
 	UpdateOrgSettings(ctx context.Context, arg dbq.UpdateOrgSettingsParams) error
+	SetOrgLLMKey(ctx context.Context, arg dbq.SetOrgLLMKeyParams) error
+	GetOrgLLM(ctx context.Context, orgID uuid.UUID) (dbq.GetOrgLLMRow, error)
 	GetMemberRole(ctx context.Context, arg dbq.GetMemberRoleParams) (string, error)
 	GetCLISessionRole(ctx context.Context, arg dbq.GetCLISessionRoleParams) (dbq.GetCLISessionRoleRow, error)
 	ListCLISessions(ctx context.Context, arg dbq.ListCLISessionsParams) ([]dbq.ListCLISessionsRow, error)

@@ -104,6 +104,7 @@ type Approval struct {
 	ExpiresAt         time.Time
 	GatewayInstanceID *uuid.UUID
 	CreatedAt         time.Time
+	Explanation       *string
 }
 
 type ApprovalPlanStep struct {
@@ -515,6 +516,10 @@ type OrgSetting struct {
 	RequireMfa              string
 	McpAllowedClientDomains []string
 	RecordingRetention      pgtype.Interval
+	LlmBaseUrl              string
+	LlmModel                string
+	LlmApiKeyCiphertext     []byte
+	LlmKeyID                *string
 }
 
 type OrgSshCa struct {

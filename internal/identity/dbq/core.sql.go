@@ -400,6 +400,29 @@ func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (s
 	return role, err
 }
 
+const getOrgLLM = `-- name: GetOrgLLM :one
+SELECT llm_base_url, llm_model, llm_api_key_ciphertext, llm_key_id FROM org_setting WHERE org_id = $1
+`
+
+type GetOrgLLMRow struct {
+	LlmBaseUrl          string
+	LlmModel            string
+	LlmApiKeyCiphertext []byte
+	LlmKeyID            *string
+}
+
+func (q *Queries) GetOrgLLM(ctx context.Context, orgID uuid.UUID) (GetOrgLLMRow, error) {
+	row := q.db.QueryRow(ctx, getOrgLLM, orgID)
+	var i GetOrgLLMRow
+	err := row.Scan(
+		&i.LlmBaseUrl,
+		&i.LlmModel,
+		&i.LlmApiKeyCiphertext,
+		&i.LlmKeyID,
+	)
+	return i, err
+}
+
 const getOrgSettings = `-- name: GetOrgSettings :one
 SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM cli_session_max)::bigint AS cli_session_max_secs,
@@ -408,7 +431,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
-       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set
 FROM org_setting WHERE org_id = $1
 `
 
@@ -424,6 +448,9 @@ type GetOrgSettingsRow struct {
 	RequireMfa              string
 	McpAllowedClientDomains []string
 	RecordingRetentionSecs  int64
+	LlmBaseUrl              string
+	LlmModel                string
+	LlmKeySet               bool
 }
 
 func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSettingsRow, error) {
@@ -441,6 +468,9 @@ func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSe
 		&i.RequireMfa,
 		&i.McpAllowedClientDomains,
 		&i.RecordingRetentionSecs,
+		&i.LlmBaseUrl,
+		&i.LlmModel,
+		&i.LlmKeySet,
 	)
 	return i, err
 }
@@ -921,7 +951,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
-       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set
 FROM org_setting WHERE org_id = $1 FOR UPDATE
 `
 
@@ -937,6 +968,9 @@ type LockOrgSettingsRow struct {
 	RequireMfa              string
 	McpAllowedClientDomains []string
 	RecordingRetentionSecs  int64
+	LlmBaseUrl              string
+	LlmModel                string
+	LlmKeySet               bool
 }
 
 func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrgSettingsRow, error) {
@@ -954,6 +988,9 @@ func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrg
 		&i.RequireMfa,
 		&i.McpAllowedClientDomains,
 		&i.RecordingRetentionSecs,
+		&i.LlmBaseUrl,
+		&i.LlmModel,
+		&i.LlmKeySet,
 	)
 	return i, err
 }
@@ -1201,6 +1238,22 @@ func (q *Queries) RevokeUserCLISessions(ctx context.Context, arg RevokeUserCLISe
 	return err
 }
 
+const setOrgLLMKey = `-- name: SetOrgLLMKey :exec
+UPDATE org_setting SET llm_api_key_ciphertext = $1, llm_key_id = $2, updated_at = now()
+WHERE org_id = $3
+`
+
+type SetOrgLLMKeyParams struct {
+	Ciphertext []byte
+	KeyID      *string
+	OrgID      uuid.UUID
+}
+
+func (q *Queries) SetOrgLLMKey(ctx context.Context, arg SetOrgLLMKeyParams) error {
+	_, err := q.db.Exec(ctx, setOrgLLMKey, arg.Ciphertext, arg.KeyID, arg.OrgID)
+	return err
+}
+
 const teamMemberIDs = `-- name: TeamMemberIDs :many
 SELECT user_id FROM team_member WHERE team_id = $1 AND org_id = $2 ORDER BY user_id
 `
@@ -1258,8 +1311,10 @@ UPDATE org_setting SET
     require_mfa = $9,
     mcp_allowed_client_domains = coalesce($10::text[], '{}'),
     recording_retention = make_interval(secs => nullif($11::float8, 0)),
+    llm_base_url = $12,
+    llm_model = $13,
     updated_at = now()
-WHERE org_id = $12
+WHERE org_id = $14
 `
 
 type UpdateOrgSettingsParams struct {
@@ -1274,6 +1329,8 @@ type UpdateOrgSettingsParams struct {
 	RequireMfa              string
 	McpAllowedClientDomains []string
 	RecordingRetentionSecs  float64
+	LlmBaseUrl              string
+	LlmModel                string
 	OrgID                   uuid.UUID
 }
 
@@ -1290,6 +1347,8 @@ func (q *Queries) UpdateOrgSettings(ctx context.Context, arg UpdateOrgSettingsPa
 		arg.RequireMfa,
 		arg.McpAllowedClientDomains,
 		arg.RecordingRetentionSecs,
+		arg.LlmBaseUrl,
+		arg.LlmModel,
 		arg.OrgID,
 	)
 	return err
