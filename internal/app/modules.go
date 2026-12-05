@@ -61,14 +61,15 @@ func loadLicenses(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, s 
 }
 
 // initModules adds the license jobs, runs Init of mods on mux behind their
-// license grants and creates the River client: every worker, the modules'
+// license grants (their auth connectors go to s.Connectors; s.OIDC.WebURL is
+// WERBOT_WEB_URL) and creates the River client: every worker, the modules'
 // included, exists before it, and a module job kind a core worker has fails
 // Init.
 func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s *services, mods []sdk.Module, subs *subscriptions,
 	reg *metrics.Registry, logger *slog.Logger) (*hostmodules.Host, error) {
 	s.periodic = append(s.periodic, system.RegisterLicenseJobs(s.workers, s.Licenses)...)
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
-		Grant: s.Licenses.Grant, Subscribe: subs.add}, mods)
+		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, WebURL: s.OIDC.WebURL}, mods)
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}

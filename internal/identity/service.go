@@ -35,6 +35,9 @@ func New(pool *pgxpool.Pool, emails EmailQueue, cfg Config) *Service {
 	if cfg.Metrics == nil {
 		cfg.Metrics = metrics.NewRegistry()
 	}
+	if cfg.Connectors == nil {
+		cfg.Connectors = NewConnectors()
+	}
 	return &Service{pool: pool, emails: emails, cfg: cfg, wa: newWebAuthn(cfg),
 		certsIssued: cfg.Metrics.Counter("werbot_user_certs_issued_total", "SSH user certificates issued to the CLI.")}
 }

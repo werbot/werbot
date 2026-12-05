@@ -84,6 +84,16 @@ type Host interface {
 	Allow(ctx context.Context, key string, limit int, window time.Duration) (ok bool, wait time.Duration, err error)
 	Logger() *slog.Logger
 	Metrics() Metrics
+	// AddAuthConnector adds the external login kind c. Call it only from
+	// Init, with c.Feature() among the module's Features. It panics on a
+	// call after Init, a foreign feature, an invalid or reserved kind and
+	// a kind already added.
+	AddAuthConnector(c AuthConnector)
+	// Identity is the core identity service; usable from Init on.
+	Identity() Identity
+	// WebURL is the address of the web UI (WERBOT_WEB_URL) without a
+	// trailing "/".
+	WebURL() string
 }
 
 // GatewayHost is what the core hands to a module in InitGateway. Only the

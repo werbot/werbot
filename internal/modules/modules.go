@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -43,6 +44,12 @@ type Config struct {
 	// Mutating is the set of frozen procedures "/<service>/<method>"; nil:
 	// MutatingProcedures of the global registries.
 	Mutating map[string]bool
+	// Identity is the identity service of Host.Identity.
+	Identity sdk.Identity
+	// Connectors receive the modules' auth connectors; nil: a private registry.
+	Connectors *identity.Connectors
+	// WebURL is the web UI address of Host.WebURL; New trims a trailing "/".
+	WebURL string
 }
 
 // Host runs the modules of one server.
@@ -56,6 +63,10 @@ type Host struct {
 // New returns the host of mods, ordered by Name.
 func New(cfg Config, mods []sdk.Module) *Host {
 	cfg.Logger = cmp.Or(cfg.Logger, slog.Default())
+	cfg.WebURL = strings.TrimSuffix(cfg.WebURL, "/")
+	if cfg.Connectors == nil {
+		cfg.Connectors = identity.NewConnectors()
+	}
 	if cfg.Mutating == nil {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
 	}

@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -96,4 +97,57 @@ type Identity interface {
 	// error. The mapping of ref syncs the user's teams and role (an owner
 	// keeps the role).
 	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
+}
+
+// IdPInfo is an enabled identity provider of a connector on the login page;
+// Password marks a provider that signs in with a login and password form.
+type IdPInfo struct { //nolint:revive // name fixed by contract
+	ID       uuid.UUID
+	Name     string
+	Kind     string
+	Password bool
+}
+
+// RecheckResult is the current state of a linked user at the identity
+// provider: an inactive user loses its sessions; Groups feed the mapping.
+type RecheckResult struct {
+	Active bool
+	Groups []string
+}
+
+// ExternalLink is a user linked to subject of the identity provider of Ref.
+type ExternalLink struct {
+	Ref     IdPRef
+	UserID  uuid.UUID
+	Subject string
+}
+
+// AuthConnector is an external login kind a module adds with
+// Host.AddAuthConnector. The core answers for it only while Feature is
+// granted: without the grant List and StaleLinks return nothing, Begin,
+// Finish and Password a permission error and Recheck ErrNotSupported,
+// and the connector is not called.
+type AuthConnector interface {
+	// Kind is the connector's name in URLs: ^[a-z][a-z0-9_]{0,31}$, not
+	// "oidc" or "password".
+	Kind() string
+	// Feature is the license feature of the connector, one of its module's.
+	Feature() Feature
+	// List returns the enabled identity providers of orgID.
+	List(ctx context.Context, orgID uuid.UUID) ([]IdPInfo, error)
+	// Begin redirects the browser to the identity provider idpID, or
+	// returns ErrNotSupported.
+	Begin(ctx context.Context, idpID uuid.UUID, w http.ResponseWriter, r *http.Request) error
+	// Finish checks the identity provider's answer r and returns the user
+	// it vouched for.
+	Finish(ctx context.Context, r *http.Request) (IdPRef, ExternalIdentity, error)
+	// Password checks login and password at the identity provider idpID,
+	// or returns ErrNotSupported.
+	Password(ctx context.Context, idpID uuid.UUID, login, password string) (IdPRef, ExternalIdentity, error)
+	// Recheck returns the current state of subject at idpID.
+	Recheck(ctx context.Context, idpID uuid.UUID, subject string) (RecheckResult, error)
+	// StaleLinks claims at most limit links checked longer than olderThan
+	// ago, oldest first: it marks them checked now (FOR UPDATE SKIP LOCKED),
+	// so a failing Recheck does not hand them out again before olderThan.
+	StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]ExternalLink, error)
 }

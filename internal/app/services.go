@@ -126,6 +126,7 @@ type services struct {
 	Relay      *relay.Relay
 	IdPs       *oidclogin.Store //nolint:revive // name fixed by contract
 	OIDC       oidclogin.Config
+	Connectors *identity.Connectors
 	Logger     *slog.Logger     // replay errors; nil is slog.Default()
 	Licenses   *system.Licenses // serve loads it
 	Jobs       *river.Client[pgx.Tx]
@@ -184,8 +185,9 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, rate.RegisterJobs(workers, pool)...)
 	periodic = append(periodic, identity.RegisterMFAJobs(workers, pool)...)
 	periodic = append(periodic, oauth.RegisterJobs(workers, pool)...)
+	s.Connectors = identity.NewConnectors()
 	s.Identity = identity.New(pool, emailQueue{s, box}, identity.Config{
-		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg,
+		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg, Connectors: s.Connectors,
 	})
 	s.Hosts = inventory.NewHosts(pool, s.Inventory, s.Identity, s.Credential, emailQueue{s, box}, cfg.WebURL)
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/pkg/werbot"
@@ -39,6 +40,9 @@ func initServer(ctx context.Context, h sdk.Host) error {
 	h.Jobs().AddWorker("compat.job", func(context.Context, json.RawMessage) error { return nil })
 	h.Jobs().Periodic("compat.job", time.Hour, struct{}{})
 	h.Leader("main").Run(ctx, func(ctx context.Context) error { <-ctx.Done(); return nil })
+	h.AddAuthConnector(connector{})
+	_ = h.Identity()
+	_ = h.WebURL()
 	h.Handle("/api/ee/compat/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := serve(r.Context(), h); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -89,4 +93,34 @@ func initGateway(_ context.Context, h sdk.GatewayHost) error {
 	h.Logger().Info("compat gateway")
 	h.Metrics().Counter("compat_gateway_total", "Gateway calls.").Add(1)
 	return nil
+}
+
+// connector is an auth connector that supports nothing.
+type connector struct{}
+
+func (connector) Kind() string         { return "compat" }
+func (connector) Feature() sdk.Feature { return sdk.FeatureSAML }
+
+func (connector) List(context.Context, uuid.UUID) ([]sdk.IdPInfo, error) {
+	return nil, sdk.ErrNotSupported
+}
+
+func (connector) Begin(context.Context, uuid.UUID, http.ResponseWriter, *http.Request) error {
+	return sdk.ErrNotSupported
+}
+
+func (connector) Finish(context.Context, *http.Request) (sdk.IdPRef, sdk.ExternalIdentity, error) {
+	return sdk.IdPRef{}, sdk.ExternalIdentity{}, sdk.ErrNotSupported
+}
+
+func (connector) Password(context.Context, uuid.UUID, string, string) (sdk.IdPRef, sdk.ExternalIdentity, error) {
+	return sdk.IdPRef{}, sdk.ExternalIdentity{}, sdk.ErrNotSupported
+}
+
+func (connector) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult, error) {
+	return sdk.RecheckResult{}, sdk.ErrNotSupported
+}
+
+func (connector) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
+	return nil, sdk.ErrNotSupported
 }

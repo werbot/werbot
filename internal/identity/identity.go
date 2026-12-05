@@ -23,6 +23,7 @@ type Config struct {
 	Logger        *slog.Logger      // nil: slog.Default()
 	Box           *secretbox.Box    // seals the organizations' user CAs
 	Metrics       *metrics.Registry // nil: a private registry
+	Connectors    *Connectors       // external login kinds of the modules; nil: none
 }
 
 // EmailQueue enqueues an email in the caller's transaction.
