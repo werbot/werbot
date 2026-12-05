@@ -25,6 +25,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `GatewayEnrollService` | `gateway.proto` |
 | `HostService` | `host.proto` |
 | `IdentityProviderService` | `identity_provider.proto` |
+| `LicenseService` | `license.proto` |
 | `LockService` | `lock.proto` |
 | `MCPToolService` | `mcp.proto` |
 | `MCPUpstreamService` | `mcp.proto` |

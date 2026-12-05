@@ -326,10 +326,30 @@ type IdpOidc struct {
 	CreatedAt              time.Time
 }
 
+type Installation struct {
+	ID           uuid.UUID
+	CreatedAt    time.Time
+	ActiveUsers  int32
+	ActiveAgents int32
+	UsageAt      *time.Time
+}
+
 type IpBlocklist struct {
 	Cidr      netip.Prefix
 	Source    string
 	UpdatedAt time.Time
+}
+
+type License struct {
+	ID                  string
+	Payload             []byte
+	Signature           []byte
+	Kid                 string
+	State               string
+	NotifiedAt          *time.Time
+	OverLimitNotifiedAt *time.Time
+	UploadedBy          *uuid.UUID
+	UploadedAt          time.Time
 }
 
 type Lock struct {
