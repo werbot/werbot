@@ -36,9 +36,13 @@ func TestModulesSorted(t *testing.T) {
 func TestRegisterValidates(t *testing.T) {
 	t.Cleanup(func() { registry = nil })
 	noop := func(context.Context, Host) error { return nil }
-	for _, name := range []string{"", "Bad", "a-b", "1a", strings.Repeat("a", 32)} {
+	for _, name := range []string{"", "Bad", "a-b", "1a", "_a", "a_", "a__b", strings.Repeat("a", 32)} {
 		assert.PanicsWithValue(t, `sdk: invalid module name "`+name+`"`, func() { Register(Module{Name: name, Init: noop}) }, name)
 	}
+	for _, name := range []string{"a", "ee_stub", "a1_b2", strings.Repeat("a", 31)} {
+		assert.NotPanics(t, func() { Register(Module{Name: name, Init: noop}) }, "positive control: "+name)
+	}
+	registry = nil
 	assert.PanicsWithValue(t, `sdk: module "a" has no Init`, func() { Register(Module{Name: "a"}) })
 	assert.PanicsWithValue(t, `sdk: unknown feature "x"`, func() {
 		Register(Module{Name: "a", Features: []Feature{FeatureSAML, "x"}, Init: noop})

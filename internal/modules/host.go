@@ -16,6 +16,7 @@ type module struct {
 	m       sdk.Module
 	logger  *slog.Logger
 	initing atomic.Bool // only while m.Init runs
+	bg      background
 }
 
 var _ sdk.Host = (*module)(nil)
@@ -67,16 +68,5 @@ func (m *module) Subscribe(channel string, fn func(ctx context.Context, payload 
 		}
 	})
 }
-
-// ponytail: module background work (OnLicenseChange, Jobs, Leader) is not
-// served yet; these panic, so no module work runs without a license check.
-
-func (m *module) OnLicenseChange(func(ctx context.Context)) {
-	panic("sdk: OnLicenseChange is not supported")
-}
-
-func (m *module) Jobs() sdk.Jobs { panic("sdk: Jobs is not supported") }
-
-func (m *module) Leader(string) sdk.Leader { panic("sdk: Leader is not supported") }
 
 func (m *module) Logger() *slog.Logger { return m.logger }

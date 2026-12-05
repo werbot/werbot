@@ -18,7 +18,7 @@ import (
 
 // Module is a unit of functionality the core initializes at server start.
 type Module struct {
-	Name string // ^[a-z][a-z0-9_]{0,30}$, unique
+	Name string // ^[a-z](_?[a-z0-9])*$, at most 31 bytes, unique
 	// Deprecated: use Features. A non-empty Feature joins the module grant
 	// like one more entry of Features; it is not checked against Features().
 	Feature string
@@ -100,13 +100,15 @@ var (
 	ui       fs.FS
 )
 
-var moduleName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}$`)
+// moduleName keeps ee_<Name> a valid River queue name: no double or
+// trailing underscore. Names are at most 31 bytes.
+var moduleName = regexp.MustCompile(`^[a-z](?:_?[a-z0-9])*$`)
 
 // Register adds m to the registry, normally from an init func. It panics on
 // an invalid Name, a nil Init, a feature outside Features() or a Name that is
 // already registered.
 func Register(m Module) {
-	if !moduleName.MatchString(m.Name) {
+	if len(m.Name) > 31 || !moduleName.MatchString(m.Name) {
 		panic(`sdk: invalid module name "` + m.Name + `"`)
 	}
 	if m.Init == nil {
