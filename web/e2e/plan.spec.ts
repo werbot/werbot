@@ -1,32 +1,10 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
+import { runToken } from './support/agent';
 import { loginAsOwner } from './support/auth';
 import { removeNamed, rpc } from './support/rpc';
 
 const AGENT = 'e2e-planner';
-
-// token posts a form to the token endpoint as werbot-cli and returns the access token
-async function token(request: APIRequestContext, form: Record<string, string>): Promise<string> {
-	const res = await request.post('/oauth/token', { form: { client_id: 'werbot-cli', ...form } });
-	expect(res.ok(), await res.text()).toBe(true);
-	return (await res.json()).access_token;
-}
-
-// runToken signs in as the agent the way werbot mcp does: profile refresh token,
-// then an RFC 8693 exchange that starts a run
-async function runToken(request: APIRequestContext, refreshToken: string): Promise<string> {
-	const profile = await token(request, { grant_type: 'refresh_token', refresh_token: refreshToken });
-	return token(request, {
-		grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-		subject_token: profile,
-		subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
-		requested_token_type: 'urn:ietf:params:oauth:token-type:access_token',
-		scope: `agent:${AGENT}`,
-		audience: 'werbot-api',
-		werbot_client: 'playwright',
-		werbot_reason: 'e2e plan'
-	});
-}
 
 test('an agent plan shows its steps and decisions and is approved once', async ({ page, request }) => {
 	test.setTimeout(90_000);
@@ -59,7 +37,7 @@ test('an agent plan shows its steps and decisions and is approved once', async (
 		await rpc(page, 'werbot.v1.AccessService/CreateBinding', { subjectType: 'user', subjectId: user.id, resourceId: resource.id });
 
 		const { refreshToken } = await rpc(page, 'werbot.v1.AgentProfileService/CreateAgentProfile', { agentId: agent.id, label: 'e2e plan' });
-		const bearer = await runToken(request, refreshToken);
+		const bearer = await runToken(request, refreshToken, AGENT, 'e2e plan');
 		const res = await request.post('/werbot.v1.AgentService/ProposePlan', {
 			headers: { authorization: `Bearer ${bearer}` },
 			data: {

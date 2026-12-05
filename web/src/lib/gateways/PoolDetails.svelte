@@ -79,6 +79,8 @@
 	<div>
 		<PropertyRow label={m.gateways_col_status()}>
 			<Badge tone={pool.online ? 'accent' : 'ghost'}>{pool.online ? m.gateways_online() : m.gateways_offline()}</Badge>
+			<!-- online instances report different module sets: a pool mixing editions -->
+			{#if pool.degraded}<Badge tone="alert">{m.gateways_degraded()}</Badge>{/if}
 		</PropertyRow>
 		<PropertyRow label={m.gateways_col_connectors()}>
 			{#each connectorTypes(pool.connectors) as c (c)}<Chip>{c}</Chip>{:else}—{/each}

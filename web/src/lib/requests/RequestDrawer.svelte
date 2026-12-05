@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { Badge, Button, Drawer, PropertyRow, Skeleton, toast } from '#lib/ui/index.js';
 	import FormField from '#lib/FormField.svelte';
 	import { accessRequests } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
+	import { canExplain } from '#lib/features.js';
 	import { formatDuration } from '#lib/duration.js';
 	import { fmt } from '#lib/format.js';
 	import type { AccessRequest } from '#lib/gen/werbot/v1/access_request_pb.js';
@@ -28,9 +30,12 @@
 	let request = $state<AccessRequest | null>(null);
 	let comment = $state('');
 	let busy = $state(false);
+	// the answer of Explain in this drawer; the request's stored explanation shows without it
+	let explained = $state<{ id: string; text: string; cached: boolean } | null>(null);
 	// keep the last request on screen while the close animation plays
 	const shown = keepLast(() => request);
 	const view = $derived(id ? request : shown.value);
+	const explanation = $derived(explained?.id === view?.id ? explained : view?.explanation ? { text: view.explanation, cached: true } : null);
 	const own = $derived(view?.requesterUserId === me && view?.status === 'pending' && view?.kind === 'access');
 
 	// Approve, Deny and Cancel answer without the joined names and can_decide: read the request again
@@ -64,6 +69,17 @@
 		busy = false;
 		onchanged();
 		await reload(target);
+	}
+
+	async function explain(rid: string) {
+		busy = true;
+		try {
+			const res = await accessRequests.explainCommand({ id: rid });
+			explained = { id: rid, text: res.text, cached: res.cached };
+		} catch (e) {
+			failToast(e);
+		}
+		busy = false;
 	}
 </script>
 
@@ -100,6 +116,17 @@
 				<PlanSteps steps={r.steps} />
 			</div>
 		{/if}
+		{#if explanation}
+			<!-- the LLM answer is untrusted text: it renders as text, never as markup -->
+			<div class="explain">
+				<span class="explain__title">{m.requests_explanation_title()}{#if explanation.cached}<Badge tone="ghost">{m.requests_explanation_cached()}</Badge>{/if}</span>
+				<p class="explain__text">{explanation.text}</p>
+			</div>
+		{:else if canExplain(r, page.data.features)}
+			<div class="explain">
+				<div><Button size={40} scheme="g" variant="plain" iconLeft="sparkle" disabled={busy} onclick={() => explain(r.id)}>{m.requests_explain()}</Button></div>
+			</div>
+		{/if}
 		{#if r.canDecide}
 			<div class="comment"><FormField multiline label={m.requests_comment()} bind:value={comment} maxlength={1024} /></div>
 		{/if}
@@ -127,17 +154,32 @@
 
 <style>
 	.comment,
-	.steps {
+	.steps,
+	.explain {
 		margin-top: var(--miso-sp-16);
 	}
 
-	.steps {
+	.steps,
+	.explain {
 		display: flex;
 		flex-direction: column;
 		gap: var(--miso-sp-08);
 	}
 
-	.steps__title {
+	.steps__title,
+	.explain__title {
 		font: var(--miso-font-ui-13-semi);
+	}
+
+	.explain__title {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--miso-sp-08);
+	}
+
+	.explain__text {
+		margin: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 </style>

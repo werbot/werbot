@@ -75,6 +75,8 @@ A saved identity whose certificate has expired or no longer loads counts as not 
 
 Put the instances of one pool behind DNS round-robin or an L4 load balancer with PROXY protocol. Users see one host key on every instance. Balancer rules: [scaling.md](scaling.md#load-balancing); Kubernetes: [scaling.md](scaling.md#kubernetes).
 
+Run the same edition and version on every instance of a pool. Each instance reports the Enterprise modules it initialized in its heartbeat; the pool details list them per instance (**Modules**). When the online instances report different module sets, for example `werbot-server gateway` next to `werbot-ee gateway`, the pool is **degraded**: the pool list and the pool details show a badge and the API sets `Gateway.degraded` ([enterprise.md](enterprise.md#mixed-gateway-pools)). Offline instances do not count.
+
 ## SSH address
 
 The SSH address of a pool is the `host:port` that users and the [werbot CLI](cli.md) connect to: the DNS name of the instances or of their load balancer, for example `gw.example.com:2222`. An owner or admin sets it on the Gateways page (pool details, SSH address) or with `GatewayService/UpdateGateway` (`{"id": "<pool id>", "sshAddress": "gw.example.com:2222"}`); an empty value resets it. The port must be 1 to 65535.

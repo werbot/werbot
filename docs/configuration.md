@@ -4,6 +4,8 @@ Werbot is configured only through environment variables. Every `werbot-server ga
 
 Variables that are `required` make the process refuse to start when they are empty. The tables below list every variable the code reads.
 
+Some settings belong to an organization, not to the process: owners and admins change them on **Organization, Settings** or through `SettingsService`. Among them is the LLM endpoint for command explanations ([llm.md](llm.md)); it has no environment variable. The Enterprise license is stored in the database too ([enterprise.md](enterprise.md#license)).
+
 ## Server (`werbot-server server`, `werbot-server migrate`)
 
 | Variable | Default | Description |
