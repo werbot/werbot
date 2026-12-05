@@ -23,7 +23,8 @@ type Mailer interface {
 
 // SendEmailArgs is the send_email job. Template is "invite", "password_reset",
 // "account_deletion", "access_request", "access_decision", "break_glass",
-// "agent_alert", "host_cert_expiring" or "audit_sink_failing"; SealedData is the secretbox-sealed
+// "agent_alert", "host_cert_expiring", "audit_sink_failing", "license_expiring"
+// or "license_over_limit" (or a module template of AddTemplate); SealedData is the secretbox-sealed
 // JSON of the template data, so links with one-time tokens never sit in
 // river_job in clear.
 type SendEmailArgs struct {
@@ -58,6 +59,10 @@ var subjects = map[string]func(d map[string]string) string{
 	},
 	"host_cert_expiring": func(map[string]string) string { return "Werbot: SSH host certificates expire soon" },
 	"audit_sink_failing": func(d map[string]string) string { return "Audit export is failing: " + d["sink"] },
+	"license_expiring": func(d map[string]string) string {
+		return "Werbot Enterprise license " + d["status"] + ": expires " + d["expires_at"]
+	},
+	"license_over_limit": func(map[string]string) string { return "Werbot Enterprise license limits exceeded" },
 }
 
 var templates = func() map[string]*template.Template {

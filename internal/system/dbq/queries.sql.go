@@ -119,6 +119,52 @@ func (q *Queries) LockInstallation(ctx context.Context) (uuid.UUID, error) {
 	return id, err
 }
 
+const lockLicense = `-- name: LockLicense :one
+SELECT id, payload, signature, state, notified_at, over_limit_notified_at FROM license FOR UPDATE
+`
+
+type LockLicenseRow struct {
+	ID                  string
+	Payload             []byte
+	Signature           []byte
+	State               string
+	NotifiedAt          *time.Time
+	OverLimitNotifiedAt *time.Time
+}
+
+// Serializes the license jobs with each other and with license changes.
+func (q *Queries) LockLicense(ctx context.Context) (LockLicenseRow, error) {
+	row := q.db.QueryRow(ctx, lockLicense)
+	var i LockLicenseRow
+	err := row.Scan(
+		&i.ID,
+		&i.Payload,
+		&i.Signature,
+		&i.State,
+		&i.NotifiedAt,
+		&i.OverLimitNotifiedAt,
+	)
+	return i, err
+}
+
+const markLicenseNotified = `-- name: MarkLicenseNotified :exec
+UPDATE license SET notified_at = $1::timestamptz
+`
+
+func (q *Queries) MarkLicenseNotified(ctx context.Context, at time.Time) error {
+	_, err := q.db.Exec(ctx, markLicenseNotified, at)
+	return err
+}
+
+const markLicenseOverLimitNotified = `-- name: MarkLicenseOverLimitNotified :exec
+UPDATE license SET over_limit_notified_at = $1::timestamptz
+`
+
+func (q *Queries) MarkLicenseOverLimitNotified(ctx context.Context, at time.Time) error {
+	_, err := q.db.Exec(ctx, markLicenseOverLimitNotified, at)
+	return err
+}
+
 const notifyLicenseChanged = `-- name: NotifyLicenseChanged :exec
 SELECT pg_notify('werbot_license_changed', '')
 `
@@ -126,4 +172,94 @@ SELECT pg_notify('werbot_license_changed', '')
 func (q *Queries) NotifyLicenseChanged(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, notifyLicenseChanged)
 	return err
+}
+
+const organizationIDs = `-- name: OrganizationIDs :many
+SELECT id FROM organization ORDER BY id
+`
+
+func (q *Queries) OrganizationIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, organizationIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ownerEmails = `-- name: OwnerEmails :many
+SELECT DISTINCT u.email
+FROM membership m
+JOIN users u ON u.id = m.user_id
+WHERE m.role = 'owner'
+ORDER BY u.email
+`
+
+// Owners of every organization: in phase 4 an owner manages the license.
+func (q *Queries) OwnerEmails(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, ownerEmails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setLicenseState = `-- name: SetLicenseState :exec
+UPDATE license SET state = $1
+`
+
+func (q *Queries) SetLicenseState(ctx context.Context, state string) error {
+	_, err := q.db.Exec(ctx, setLicenseState, state)
+	return err
+}
+
+const updateInstallationUsage = `-- name: UpdateInstallationUsage :one
+UPDATE installation SET
+    active_users = (SELECT count(DISTINCT a.actor_user_id) FROM audit_event a
+                    WHERE a.action IN ('auth.login', 'session.start') AND a.created_at >= $1),
+    active_agents = (SELECT count(DISTINCT r.agent_id) FROM agent_run r WHERE r.started_at >= $1),
+    usage_at = $2::timestamptz
+RETURNING active_users, active_agents
+`
+
+type UpdateInstallationUsageParams struct {
+	Since   time.Time
+	UsageAt time.Time
+}
+
+type UpdateInstallationUsageRow struct {
+	ActiveUsers  int32
+	ActiveAgents int32
+}
+
+// Counts people who signed in or opened a session and agents that started a
+// run since @since. The created_at predicate prunes audit_event partitions.
+func (q *Queries) UpdateInstallationUsage(ctx context.Context, arg UpdateInstallationUsageParams) (UpdateInstallationUsageRow, error) {
+	row := q.db.QueryRow(ctx, updateInstallationUsage, arg.Since, arg.UsageAt)
+	var i UpdateInstallationUsageRow
+	err := row.Scan(&i.ActiveUsers, &i.ActiveAgents)
+	return i, err
 }

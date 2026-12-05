@@ -39,6 +39,19 @@ func TestAddTemplate(t *testing.T) {
 	assert.ErrorContains(t, err, "unknown template", "a failed AddTemplate registers nothing")
 }
 
+func TestEnqueueTxWhileAddTemplate(t *testing.T) {
+	const name = "t.queued"
+	t.Cleanup(func() { removeTemplate(name) })
+	var wg sync.WaitGroup
+	wg.Go(func() { // EnqueueTx looks the template up while a module registers one
+		for range 100 {
+			assert.ErrorContains(t, (&Queue{}).EnqueueTx(t.Context(), nil, "a@example.com", "nope", nil), "unknown template")
+		}
+	})
+	require.NoError(t, AddTemplate(name, "x", `{{define "content"}}x{{end}}`))
+	wg.Wait()
+}
+
 // removeTemplate unregisters the module template name.
 func removeTemplate(name string) {
 	mu.Lock()

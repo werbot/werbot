@@ -251,3 +251,22 @@ func TestRenderAuditSinkFailing(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, subj, "\n")
 }
+
+func TestLicenseTemplates(t *testing.T) {
+	subj, html, err := Render("license_expiring", map[string]string{"status": "warning", "expires_at": "2027-01-31",
+		"grace_ends_at": "2027-02-14", "url": "https://w.example/settings/license"})
+	require.NoError(t, err)
+	assert.Equal(t, "Werbot Enterprise license warning: expires 2027-01-31", subj)
+	for _, b := range []string{`href="https://w.example/settings/license"`, "warning", "2027-01-31", "2027-02-14"} {
+		assert.Contains(t, html, b)
+	}
+	subj, html, err = Render("license_over_limit", map[string]string{"active_users": "12", "limit_users": "10",
+		"active_agents": "3", "limit_agents": "no limit", "url": "https://w.example/settings/license"})
+	require.NoError(t, err)
+	assert.Equal(t, "Werbot Enterprise license limits exceeded", subj)
+	for _, b := range []string{`href="https://w.example/settings/license"`, "12", "10", "no limit"} {
+		assert.Contains(t, html, b)
+	}
+	_, _, err = Render("license_over_limit", map[string]string{"url": "u"})
+	assert.Error(t, err, "every field is required")
+}
