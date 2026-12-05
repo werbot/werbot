@@ -4,7 +4,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -21,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/inventory"
+	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/httpserver"
@@ -32,22 +32,6 @@ import (
 	"github.com/werbot/werbot/internal/tunnel"
 	"github.com/werbot/werbot/sdk"
 )
-
-// host is the Community sdk.Host: no feature is ever entitled.
-type host struct {
-	pool   *pgxpool.Pool
-	mux    *http.ServeMux
-	subs   *subscriptions
-	module string
-}
-
-func (h host) DB() *pgxpool.Pool                      { return h.pool }
-func (h host) Handle(pattern string, hd http.Handler) { h.mux.Handle(pattern, hd) }
-func (host) Entitled(string) bool                     { return false }
-
-func (h host) Subscribe(channel string, fn func(context.Context, string)) {
-	h.subs.add(h.module, channel, fn)
-}
 
 // serveOpts are what Run hands serve besides the config: the tunnel CA, the
 // recording signer and the OAuth signing key from bootstrap, the secret box it
@@ -127,15 +111,11 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	mux.Handle(werbotv1connect.NewGatewayServiceHandler(gw, opts))
 	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts))
 	subs := &subscriptions{}
-	for _, m := range modules {
-		h := host{pool: pool, mux: mux, subs: subs, module: m.Name}
-		if m.Feature != "" && !h.Entitled(m.Feature) {
-			logger.Info("module skipped: not entitled", "module", m.Name, "feature", m.Feature)
-			continue
-		}
-		if err := m.Init(ctx, h); err != nil {
-			return fmt.Errorf("module %s: %w", m.Name, err)
-		}
+	// Community: no feature is licensed, so the host gates every module with features.
+	mh := hostmodules.New(hostmodules.Config{Pool: pool, Box: o.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, o.Box},
+		Grant: func(string) (bool, bool) { return false, false }, Subscribe: subs.add}, modules)
+	if err := mh.Init(ctx, mux, nil); err != nil {
+		return err
 	}
 	if cfg.WebEmbedded {
 		mux.Handle("/", httpserver.SPA(ui))

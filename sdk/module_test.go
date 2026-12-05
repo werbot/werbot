@@ -2,7 +2,9 @@ package sdk
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -29,4 +31,36 @@ func TestModulesSorted(t *testing.T) {
 	Register(Module{Name: "b", Init: noop})
 	Register(Module{Name: "a", Init: noop})
 	assert.Equal(t, []string{"a", "b"}, names(Modules()))
+}
+
+func TestRegisterValidates(t *testing.T) {
+	t.Cleanup(func() { registry = nil })
+	noop := func(context.Context, Host) error { return nil }
+	for _, name := range []string{"", "Bad", "a-b", "1a", strings.Repeat("a", 32)} {
+		assert.PanicsWithValue(t, `sdk: invalid module name "`+name+`"`, func() { Register(Module{Name: name, Init: noop}) }, name)
+	}
+	assert.PanicsWithValue(t, `sdk: module "a" has no Init`, func() { Register(Module{Name: "a"}) })
+	assert.PanicsWithValue(t, `sdk: unknown feature "x"`, func() {
+		Register(Module{Name: "a", Features: []Feature{FeatureSAML, "x"}, Init: noop})
+	})
+	assert.Empty(t, Modules(), "nothing registered after a panic")
+
+	Register(Module{Name: strings.Repeat("a", 31), Features: Features(), Init: noop})
+	Register(Module{Name: "legacy", Feature: "ee", Init: noop}) // deprecated Feature is not checked
+	assert.Len(t, Modules(), 2)
+}
+
+func TestFeaturesCopy(t *testing.T) {
+	f := Features()
+	assert.Len(t, f, 20)
+	f[0] = "changed"
+	assert.Equal(t, FeatureSAML, Features()[0])
+}
+
+func TestRegisterUI(t *testing.T) {
+	t.Cleanup(func() { ui = nil })
+	assert.Nil(t, UI())
+	RegisterUI(fstest.MapFS{})
+	assert.NotNil(t, UI())
+	assert.PanicsWithValue(t, "sdk: UI already registered", func() { RegisterUI(fstest.MapFS{}) })
 }

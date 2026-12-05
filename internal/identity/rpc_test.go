@@ -150,22 +150,25 @@ func TestMiddlewareStoreFailureIsUnavailable(t *testing.T) {
 	_, err := client.GetSession(context.Background(), withCookie(&werbotv1.GetSessionRequest{}, c.Name, c.Value))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 
-	req, err := http.NewRequest(http.MethodPost, srv.URL+"/werbot.v1.AuthService/GetSession", strings.NewReader("{}"))
+	// Module services (/werbot.ee.v1.) are Connect too.
+	for _, path := range []string{"/werbot.v1.AuthService/GetSession", "/werbot.ee.v1.TestService/Get"} {
+		req, err := http.NewRequest(http.MethodPost, srv.URL+path, strings.NewReader("{}"))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(c)
+		res, err := srv.Client().Do(req)
+		require.NoError(t, err)
+		body, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		assert.Equal(t, http.StatusServiceUnavailable, res.StatusCode, path)
+		assert.JSONEq(t, `{"code":"unavailable","message":"unavailable"}`, string(body), path)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/invite/one-time-token", nil)
 	require.NoError(t, err)
-	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(c)
 	res, err := srv.Client().Do(req)
-	require.NoError(t, err)
-	body, err := io.ReadAll(res.Body)
-	require.NoError(t, err)
-	require.NoError(t, res.Body.Close())
-	assert.Equal(t, http.StatusServiceUnavailable, res.StatusCode)
-	assert.JSONEq(t, `{"code":"unavailable","message":"unavailable"}`, string(body))
-
-	req, err = http.NewRequest(http.MethodGet, srv.URL+"/invite/one-time-token", nil)
-	require.NoError(t, err)
-	req.AddCookie(c)
-	res, err = srv.Client().Do(req)
 	require.NoError(t, err)
 	require.NoError(t, res.Body.Close())
 	assert.Equal(t, http.StatusOK, res.StatusCode)

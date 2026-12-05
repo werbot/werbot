@@ -72,18 +72,22 @@ func TestAPIPathBlockedUntilEnrolled(t *testing.T) {
 		return res.StatusCode, string(body)
 	}
 
-	code, _ := get("/api/terminal")
-	assert.Equal(t, http.StatusOK, code, "off")
+	for _, path := range []string{"/api/terminal", "/api/ee/a/x"} {
+		code, _ := get(path)
+		assert.Equal(t, http.StatusOK, code, "off: "+path)
+	}
 	setRequireMFA(t, svc, "all")
-	code, body := get("/api/terminal")
-	assert.Equal(t, http.StatusForbidden, code)
-	assert.Equal(t, "mfa enrollment required\n", body)
+	for _, path := range []string{"/api/terminal", "/api/ee/a/x"} { // core and module HTTP
+		code, body := get(path)
+		assert.Equal(t, http.StatusForbidden, code, path)
+		assert.Equal(t, "mfa enrollment required\n", body, path)
+	}
 	for _, path := range []string{"/api/oidc/callback", "/profile/mfa"} {
-		code, _ = get(path)
+		code, _ := get(path)
 		assert.Equal(t, http.StatusOK, code, path)
 	}
 	dbtest.Fixture{}.TOTP(t, pool, svc.cfg.Box, alice)
-	code, _ = get("/api/terminal")
+	code, _ := get("/api/terminal")
 	assert.Equal(t, http.StatusOK, code, "enrolled")
 }
 

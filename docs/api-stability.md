@@ -53,7 +53,7 @@ The `config` of each resource type is a message of its connector package ([conne
 
 ### Go packages
 
-- `github.com/werbot/werbot/sdk`: the module registry (`Module`, `Host`, `Register`).
+- `github.com/werbot/werbot/sdk`: the module registry and host contract: `Module`, `Host`, `GatewayHost`, `Register`, `Modules`, `RegisterUI`, `UI`, `Feature` (with its constants and `Features`), `Grant`, `Auth`, `Principal`, `AuditEvent`, `Mail`, `MailTemplate`, `Jobs`, `InsertOpts`, `Leader`, `Metrics`, `Counter`, `Gauge`, `Histogram`. Only the core implements `Host`, `GatewayHost`, `Auth`, `Jobs`, `Leader` and `Metrics`: a minor release may add methods to them. `Module.Feature` and `Host.Entitled` are deprecated: use `Module.Features` and `Host.License`. They keep working until a new major version. `Register` accepts only module names matching `^[a-z][a-z0-9_]{0,30}$`, and `Host.Handle` accepts only patterns in the module namespaces below.
 - `github.com/werbot/werbot/sdk/secrets`: the secret store contract (`Provider`, `Store`, `Auth`, `Ref`, `ParseRef`).
 
 ### Configuration and CLI
@@ -69,6 +69,7 @@ The `config` of each resource type is a message of its connector package ([conne
 - `/oauth/mcp-client`: the client metadata document of the MCP proxy ([mcp-proxy.md](mcp-proxy.md)).
 - `GET /api/recordings/<session_id>.cast` and `GET /api/recordings/<session_id>.querylog`: recording replay with the header `X-Werbot-Recording-Verified`.
 - `GET /api/terminal`: the web terminal WebSocket ([web-terminal.md](web-terminal.md)).
+- Module namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/` belong to modules. The prefixes are reserved; the services and routes under them are not covered here.
 - `/v1/ssh` on a gateway: the WebSocket input for `werbot connect` ([gateway.md](gateway.md#websocket-input)).
 
 ### MCP tools

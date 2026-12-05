@@ -1,0 +1,87 @@
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// MailTemplate is a module email: Subject is a text/template, HTML an
+// html/template defining "content" inside the core layout. Both fail on a
+// missing key.
+type MailTemplate struct {
+	Subject, HTML string
+}
+
+// Mail is an email of a module to To and to the members of OrgID with one of
+// ToRoles (owner, admin, member), each address once, at most 50. Template is
+// a key of the module's MailTemplates.
+type Mail struct {
+	OrgID    uuid.UUID
+	To       []string
+	ToRoles  []string
+	Template string
+	Data     map[string]string
+}
+
+// AuditEvent is an audit record of a module. OrgID uuid.Nil is stored as no
+// organization; ActorUserID nil makes the actor the system; Data must
+// marshal to a JSON object (or be nil).
+type AuditEvent struct {
+	OrgID       uuid.UUID
+	ActorUserID *uuid.UUID
+	Action      string
+	TargetType  string
+	TargetID    string
+	Data        any
+}
+
+// Jobs runs module jobs on the module queue ee_<Name>. Kinds start with "<Name>.".
+type Jobs interface {
+	// AddWorker registers fn for kind. Call it only from Init.
+	AddWorker(kind string, fn func(ctx context.Context, args json.RawMessage) error)
+	// Periodic enqueues kind with args every interval. Call it only from Init.
+	Periodic(kind string, every time.Duration, args any)
+	// Insert enqueues kind with args in tx.
+	Insert(ctx context.Context, tx pgx.Tx, kind string, args any, opts InsertOpts) error
+}
+
+// InsertOpts tunes Jobs.Insert; zero values keep the queue defaults.
+type InsertOpts struct {
+	ScheduledAt time.Time
+	MaxAttempts int
+}
+
+// Leader runs work on one server of the cluster at a time.
+type Leader interface {
+	// Run registers fn and returns at once. Call it only from Init.
+	Run(ctx context.Context, fn func(ctx context.Context) error)
+}
+
+// Metrics registers module metrics on the server's /metrics. labels are
+// name, value pairs.
+type Metrics interface {
+	Counter(name, help string, labels ...string) Counter
+	Gauge(name, help string, labels ...string) Gauge
+	Histogram(name, help string, buckets []float64, labels ...string) Histogram
+}
+
+// Counter is a monotonic metric.
+type Counter interface {
+	Inc()
+	Add(n uint64)
+}
+
+// Gauge is a metric that goes up and down.
+type Gauge interface {
+	Set(v int64)
+	Add(d int64)
+}
+
+// Histogram counts observations in buckets.
+type Histogram interface {
+	Observe(v float64)
+}
