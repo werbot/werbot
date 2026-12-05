@@ -21,9 +21,9 @@ type authCall struct {
 }
 
 type hbCall struct {
-	instanceID uuid.UUID
-	version    string
-	connectors []string
+	instanceID          uuid.UUID
+	version             string
+	connectors, modules []string
 }
 
 type endCall struct {
@@ -139,10 +139,10 @@ func (f *fake) Authenticate(_ context.Context, gatewayID, instanceID uuid.UUID, 
 	return g, nil
 }
 
-func (f *fake) Heartbeat(_ context.Context, instanceID uuid.UUID, version string, connectors []string) error {
+func (f *fake) Heartbeat(_ context.Context, instanceID uuid.UUID, version string, connectors, modules []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.hbs = append(f.hbs, hbCall{instanceID, version, connectors})
+	f.hbs = append(f.hbs, hbCall{instanceID, version, connectors, modules})
 	return f.hbErr
 }
 

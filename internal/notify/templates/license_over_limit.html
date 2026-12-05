@@ -1,0 +1,5 @@
+{{define "content"}}<p>Active use of this installation exceeds its Werbot Enterprise license in the last 30 days:</p>
+<p>People: <strong>{{.active_users}}</strong> (limit: {{.limit_users}})<br>Agents: <strong>{{.active_agents}}</strong> (limit: {{.limit_agents}})</p>
+<p>Access is not blocked. Extend the license to cover this use.</p>
+<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Manage license</a></p>
+{{end}}

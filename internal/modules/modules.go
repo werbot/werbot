@@ -1,0 +1,110 @@
+// Package modules hosts the modules of the sdk registry in the server:
+// their migrations, Init, license-gated handlers and the services of
+// sdk.Host.
+package modules
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"google.golang.org/protobuf/reflect/protoregistry"
+
+	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/notify"
+	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/secretbox"
+	"github.com/werbot/werbot/sdk"
+)
+
+// EmailQueue enqueues an email in the caller's transaction.
+type EmailQueue interface {
+	EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error
+}
+
+// Config is what the server hands the module host.
+type Config struct {
+	Pool    *pgxpool.Pool
+	Box     *secretbox.Box
+	Metrics *metrics.Registry
+	Logger  *slog.Logger // nil: slog.Default()
+	Emails  EmailQueue
+	// Grant answers the installation's grant of a feature.
+	Grant func(feature string) (enforce, configure bool)
+	// Subscribe registers fn of module for NOTIFY on channel.
+	Subscribe func(module, channel string, fn func(context.Context, string))
+	// Mutating is the set of frozen procedures "/<service>/<method>"; nil:
+	// MutatingProcedures of the global registries.
+	Mutating map[string]bool
+	// Identity is the identity service of Host.Identity.
+	Identity sdk.Identity
+	// Connectors receive the modules' auth connectors; nil: a private registry.
+	Connectors *identity.Connectors
+	// WebURL is the web UI address of Host.WebURL; New trims a trailing "/".
+	WebURL string
+}
+
+// Host runs the modules of one server.
+type Host struct {
+	cfg     Config
+	mods    []*module
+	mux     *http.ServeMux
+	workers *river.Workers
+}
+
+// New returns the host of mods, ordered by Name.
+func New(cfg Config, mods []sdk.Module) *Host {
+	cfg.Logger = cmp.Or(cfg.Logger, slog.Default())
+	cfg.WebURL = strings.TrimSuffix(cfg.WebURL, "/")
+	if cfg.Connectors == nil {
+		cfg.Connectors = identity.NewConnectors()
+	}
+	if cfg.Mutating == nil {
+		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
+	}
+	h := &Host{cfg: cfg}
+	for _, m := range byName(mods) {
+		h.mods = append(h.mods, &module{host: h, m: m, logger: cfg.Logger.With("module", m.Name)})
+	}
+	return h
+}
+
+// Init registers the mail templates of every module and runs its Init with
+// mux for Handle and workers for its jobs, by Name, whatever its grant. The
+// first error stops it: `module "<name>": init: <err>`. Registrations end
+// with Init.
+func (h *Host) Init(ctx context.Context, mux *http.ServeMux, workers *river.Workers) error {
+	h.mux, h.workers = mux, workers
+	for _, m := range h.mods {
+		if err := m.init(ctx); err != nil {
+			return fmt.Errorf("module %q: init: %w", m.m.Name, err)
+		}
+	}
+	return nil
+}
+
+// byName returns mods sorted by Name.
+func byName(mods []sdk.Module) []sdk.Module {
+	return slices.SortedFunc(slices.Values(mods), func(a, b sdk.Module) int { return strings.Compare(a.Name, b.Name) })
+}
+
+func (m *module) init(ctx context.Context) error {
+	for _, k := range slices.Sorted(maps.Keys(m.m.MailTemplates)) {
+		t := m.m.MailTemplates[k]
+		if err := notify.AddTemplate(m.m.Name+"."+k, t.Subject, t.HTML); err != nil {
+			return err
+		}
+	}
+	m.initing.Store(true)
+	defer m.initing.Store(false)
+	err := m.m.Init(ctx, m)
+	return cmp.Or(err, m.initErr)
+}

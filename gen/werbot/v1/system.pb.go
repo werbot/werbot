@@ -9,6 +9,7 @@ package werbotv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -339,11 +340,205 @@ func (x *GetClientIPResponse) GetIp() string {
 	return ""
 }
 
+type GetFeaturesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFeaturesRequest) Reset() {
+	*x = GetFeaturesRequest{}
+	mi := &file_werbot_v1_system_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFeaturesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFeaturesRequest) ProtoMessage() {}
+
+func (x *GetFeaturesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_system_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFeaturesRequest.ProtoReflect.Descriptor instead.
+func (*GetFeaturesRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_system_proto_rawDescGZIP(), []int{7}
+}
+
+// With status "none" fields 3-5 are empty.
+type GetFeaturesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// community or enterprise (a build with modules).
+	Edition string `protobuf:"bytes,1,opt,name=edition,proto3" json:"edition,omitempty"`
+	// none, valid, warning, grace or expired.
+	Status    string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Features  []string               `protobuf:"bytes,4,rep,name=features,proto3" json:"features,omitempty"`
+	Limits    *LicenseLimits         `protobuf:"bytes,5,opt,name=limits,proto3" json:"limits,omitempty"`
+	Usage     *LicenseUsage          `protobuf:"bytes,6,opt,name=usage,proto3" json:"usage,omitempty"`
+	// The organization has an LLM endpoint for command explanations.
+	LlmConfigured bool `protobuf:"varint,7,opt,name=llm_configured,json=llmConfigured,proto3" json:"llm_configured,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFeaturesResponse) Reset() {
+	*x = GetFeaturesResponse{}
+	mi := &file_werbot_v1_system_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFeaturesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFeaturesResponse) ProtoMessage() {}
+
+func (x *GetFeaturesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_system_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFeaturesResponse.ProtoReflect.Descriptor instead.
+func (*GetFeaturesResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_system_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *GetFeaturesResponse) GetEdition() string {
+	if x != nil {
+		return x.Edition
+	}
+	return ""
+}
+
+func (x *GetFeaturesResponse) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *GetFeaturesResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *GetFeaturesResponse) GetFeatures() []string {
+	if x != nil {
+		return x.Features
+	}
+	return nil
+}
+
+func (x *GetFeaturesResponse) GetLimits() *LicenseLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *GetFeaturesResponse) GetUsage() *LicenseUsage {
+	if x != nil {
+		return x.Usage
+	}
+	return nil
+}
+
+func (x *GetFeaturesResponse) GetLlmConfigured() bool {
+	if x != nil {
+		return x.LlmConfigured
+	}
+	return false
+}
+
+// The last count of active people and agents over 30 days.
+type LicenseUsage struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ActiveUsers  int32                  `protobuf:"varint,1,opt,name=active_users,json=activeUsers,proto3" json:"active_users,omitempty"`
+	ActiveAgents int32                  `protobuf:"varint,2,opt,name=active_agents,json=activeAgents,proto3" json:"active_agents,omitempty"`
+	// unset: not counted yet
+	ComputedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LicenseUsage) Reset() {
+	*x = LicenseUsage{}
+	mi := &file_werbot_v1_system_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LicenseUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LicenseUsage) ProtoMessage() {}
+
+func (x *LicenseUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_system_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LicenseUsage.ProtoReflect.Descriptor instead.
+func (*LicenseUsage) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_system_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *LicenseUsage) GetActiveUsers() int32 {
+	if x != nil {
+		return x.ActiveUsers
+	}
+	return 0
+}
+
+func (x *LicenseUsage) GetActiveAgents() int32 {
+	if x != nil {
+		return x.ActiveAgents
+	}
+	return 0
+}
+
+func (x *LicenseUsage) GetComputedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ComputedAt
+	}
+	return nil
+}
+
 var File_werbot_v1_system_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_system_proto_rawDesc = "" +
 	"\n" +
-	"\x16werbot/v1/system.proto\x12\twerbot.v1\"\x13\n" +
+	"\x16werbot/v1/system.proto\x12\twerbot.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17werbot/v1/license.proto\"\x13\n" +
 	"\x11GetVersionRequest\"\x92\x01\n" +
 	"\x12GetVersionResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
@@ -359,12 +554,28 @@ const file_werbot_v1_system_proto_rawDesc = "" +
 	"\tcountries\x18\x01 \x03(\v2\x12.werbot.v1.CountryR\tcountries\"\x14\n" +
 	"\x12GetClientIPRequest\"%\n" +
 	"\x13GetClientIPResponse\x12\x0e\n" +
-	"\x02ip\x18\x01 \x01(\tR\x02ip2\xfc\x01\n" +
+	"\x02ip\x18\x01 \x01(\tR\x02ip\"\x14\n" +
+	"\x12GetFeaturesRequest\"\xa6\x02\n" +
+	"\x13GetFeaturesResponse\x12\x18\n" +
+	"\aedition\x18\x01 \x01(\tR\aedition\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x129\n" +
+	"\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x1a\n" +
+	"\bfeatures\x18\x04 \x03(\tR\bfeatures\x120\n" +
+	"\x06limits\x18\x05 \x01(\v2\x18.werbot.v1.LicenseLimitsR\x06limits\x12-\n" +
+	"\x05usage\x18\x06 \x01(\v2\x17.werbot.v1.LicenseUsageR\x05usage\x12%\n" +
+	"\x0ellm_configured\x18\a \x01(\bR\rllmConfigured\"\x93\x01\n" +
+	"\fLicenseUsage\x12!\n" +
+	"\factive_users\x18\x01 \x01(\x05R\vactiveUsers\x12#\n" +
+	"\ractive_agents\x18\x02 \x01(\x05R\factiveAgents\x12;\n" +
+	"\vcomputed_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"computedAt2\xca\x02\n" +
 	"\rSystemService\x12I\n" +
 	"\n" +
 	"GetVersion\x12\x1c.werbot.v1.GetVersionRequest\x1a\x1d.werbot.v1.GetVersionResponse\x12R\n" +
 	"\rListCountries\x12\x1f.werbot.v1.ListCountriesRequest\x1a .werbot.v1.ListCountriesResponse\x12L\n" +
-	"\vGetClientIP\x12\x1d.werbot.v1.GetClientIPRequest\x1a\x1e.werbot.v1.GetClientIPResponseB\x92\x01\n" +
+	"\vGetClientIP\x12\x1d.werbot.v1.GetClientIPRequest\x1a\x1e.werbot.v1.GetClientIPResponse\x12L\n" +
+	"\vGetFeatures\x12\x1d.werbot.v1.GetFeaturesRequest\x1a\x1e.werbot.v1.GetFeaturesResponseB\x92\x01\n" +
 	"\rcom.werbot.v1B\vSystemProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -380,7 +591,7 @@ func file_werbot_v1_system_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_system_proto_rawDescData
 }
 
-var file_werbot_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_werbot_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_werbot_v1_system_proto_goTypes = []any{
 	(*GetVersionRequest)(nil),     // 0: werbot.v1.GetVersionRequest
 	(*GetVersionResponse)(nil),    // 1: werbot.v1.GetVersionResponse
@@ -389,20 +600,31 @@ var file_werbot_v1_system_proto_goTypes = []any{
 	(*ListCountriesResponse)(nil), // 4: werbot.v1.ListCountriesResponse
 	(*GetClientIPRequest)(nil),    // 5: werbot.v1.GetClientIPRequest
 	(*GetClientIPResponse)(nil),   // 6: werbot.v1.GetClientIPResponse
+	(*GetFeaturesRequest)(nil),    // 7: werbot.v1.GetFeaturesRequest
+	(*GetFeaturesResponse)(nil),   // 8: werbot.v1.GetFeaturesResponse
+	(*LicenseUsage)(nil),          // 9: werbot.v1.LicenseUsage
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*LicenseLimits)(nil),         // 11: werbot.v1.LicenseLimits
 }
 var file_werbot_v1_system_proto_depIdxs = []int32{
-	3, // 0: werbot.v1.ListCountriesResponse.countries:type_name -> werbot.v1.Country
-	0, // 1: werbot.v1.SystemService.GetVersion:input_type -> werbot.v1.GetVersionRequest
-	2, // 2: werbot.v1.SystemService.ListCountries:input_type -> werbot.v1.ListCountriesRequest
-	5, // 3: werbot.v1.SystemService.GetClientIP:input_type -> werbot.v1.GetClientIPRequest
-	1, // 4: werbot.v1.SystemService.GetVersion:output_type -> werbot.v1.GetVersionResponse
-	4, // 5: werbot.v1.SystemService.ListCountries:output_type -> werbot.v1.ListCountriesResponse
-	6, // 6: werbot.v1.SystemService.GetClientIP:output_type -> werbot.v1.GetClientIPResponse
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	3,  // 0: werbot.v1.ListCountriesResponse.countries:type_name -> werbot.v1.Country
+	10, // 1: werbot.v1.GetFeaturesResponse.expires_at:type_name -> google.protobuf.Timestamp
+	11, // 2: werbot.v1.GetFeaturesResponse.limits:type_name -> werbot.v1.LicenseLimits
+	9,  // 3: werbot.v1.GetFeaturesResponse.usage:type_name -> werbot.v1.LicenseUsage
+	10, // 4: werbot.v1.LicenseUsage.computed_at:type_name -> google.protobuf.Timestamp
+	0,  // 5: werbot.v1.SystemService.GetVersion:input_type -> werbot.v1.GetVersionRequest
+	2,  // 6: werbot.v1.SystemService.ListCountries:input_type -> werbot.v1.ListCountriesRequest
+	5,  // 7: werbot.v1.SystemService.GetClientIP:input_type -> werbot.v1.GetClientIPRequest
+	7,  // 8: werbot.v1.SystemService.GetFeatures:input_type -> werbot.v1.GetFeaturesRequest
+	1,  // 9: werbot.v1.SystemService.GetVersion:output_type -> werbot.v1.GetVersionResponse
+	4,  // 10: werbot.v1.SystemService.ListCountries:output_type -> werbot.v1.ListCountriesResponse
+	6,  // 11: werbot.v1.SystemService.GetClientIP:output_type -> werbot.v1.GetClientIPResponse
+	8,  // 12: werbot.v1.SystemService.GetFeatures:output_type -> werbot.v1.GetFeaturesResponse
+	9,  // [9:13] is the sub-list for method output_type
+	5,  // [5:9] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_system_proto_init() }
@@ -410,13 +632,14 @@ func file_werbot_v1_system_proto_init() {
 	if File_werbot_v1_system_proto != nil {
 		return
 	}
+	file_werbot_v1_license_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_system_proto_rawDesc), len(file_werbot_v1_system_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

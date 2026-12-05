@@ -1,5 +1,9 @@
 import type { IconName } from '#lib/ui/index.js';
 import * as m from '#lib/paraglide/messages.js';
+import { navItems } from '#lib/ext/nav.js';
+import { settingsSections } from '#lib/ext/settings.js';
+import { visible } from '#lib/features.js';
+import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 
 export type SectionId = 'dashboard' | 'access' | 'organization' | 'profile';
 export interface NavItem {
@@ -8,6 +12,12 @@ export interface NavItem {
 	icon: IconName;
 	/** the subheading the item sits under in the context column */
 	group?: () => string;
+	/** the license feature the item needs (#lib/features visible) */
+	feature?: string;
+	/** the roles that see the item; empty: every role */
+	roles?: Array<'owner' | 'admin' | 'member'>;
+	/** extension items only: the section the item joins; default access */
+	section?: SectionId;
 }
 export interface NavSection {
 	id: SectionId;
@@ -25,7 +35,11 @@ const section = (id: SectionId, label: () => string, icon: IconName, items: NavI
 	items
 });
 
-export function navSections(manager: boolean): NavSection[] {
+/** the menu of a user: role is owner, admin or member; extension items (#lib/ext) show where features and role allow */
+export function navSections(manager: boolean, features: Pick<GetFeaturesResponse, 'features'>, role: string): NavSection[] {
+	const ext = navItems.filter((i) => visible(i, features, role));
+	const extIn = (id: SectionId) => ext.filter((i) => (i.section ?? 'access') === id);
+	const settingsExt = settingsSections.filter((i) => visible(i, features, role)).map((i) => ({ ...i, group: i.group ?? m.nav_group_security }));
 	const infra = m.nav_group_infrastructure;
 	const activity = m.nav_group_activity;
 	const policies = m.nav_group_policies;
@@ -51,7 +65,8 @@ export function navSections(manager: boolean): NavSection[] {
 					{ href: '/policies/mfa', label: m.nav_policies_mfa, icon: 'shield' as const, group: policies },
 					{ href: '/policies/custom', label: m.nav_policies_custom, icon: 'editor/code' as const, group: policies }
 				]
-			: [])
+			: []),
+		...extIn('access')
 	];
 	return [
 		section('dashboard', m.nav_dashboard, 'grid_view', []),
@@ -66,7 +81,9 @@ export function navSections(manager: boolean): NavSection[] {
 						{ href: '/settings/audit-export', label: m.audit_export_title, icon: 'output', group: m.nav_group_security },
 						{ href: '/settings/secret-stores', label: m.secretstores_title, icon: 'lock-fill', group: m.nav_group_security },
 						{ href: '/audit', label: m.nav_audit, icon: 'report_detailed', group: m.nav_group_security },
-						{ href: '/settings', label: m.nav_settings, icon: 'gear', group: m.nav_group_general }
+						...settingsExt,
+						{ href: '/settings', label: m.nav_settings, icon: 'gear', group: m.nav_group_general },
+						...extIn('organization')
 					])
 				]
 			: []),
@@ -74,7 +91,8 @@ export function navSections(manager: boolean): NavSection[] {
 			{ href: '/profile', label: m.nav_account, icon: 'person' },
 			{ href: '/profile/keys', label: m.nav_keys, icon: 'key' },
 			{ href: '/profile/mfa', label: m.nav_mfa, icon: 'security' },
-			{ href: '/profile/cli-sessions', label: m.cli_sessions_title, icon: 'laptop' }
+			{ href: '/profile/cli-sessions', label: m.cli_sessions_title, icon: 'laptop' },
+			...extIn('profile')
 		])
 	];
 }

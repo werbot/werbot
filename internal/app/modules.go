@@ -1,0 +1,147 @@
+package app
+
+import (
+	"context"
+	"crypto/ed25519"
+	"errors"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/cli"
+	"github.com/werbot/werbot/internal/gateway"
+	hostmodules "github.com/werbot/werbot/internal/modules"
+	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/license"
+	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/system"
+	"github.com/werbot/werbot/internal/tunnel"
+	"github.com/werbot/werbot/sdk"
+	"github.com/werbot/werbot/web"
+)
+
+// Options change how RunWithOptions runs the server. Only tests set them:
+// pkg/werbot/werbottest trusts its own license issuer key.
+type Options struct {
+	// LicenseKeys are the trusted license issuer keys by kid; nil means
+	// license.IssuerKeys.
+	LicenseKeys map[string]ed25519.PublicKey
+}
+
+// RunWithOptions is Run with opts.
+func RunWithOptions(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer, opts Options) error {
+	if opts.LicenseKeys == nil {
+		opts.LicenseKeys = license.IssuerKeys
+	}
+	env := cli.Env{Getenv: getenv, Stdin: os.Stdin, Stdout: stdout, Stderr: os.Stderr, OpenBrowser: cli.OpenURL}
+	return cli.Execute(ctx, NewRootCommand(env, opts), args)
+}
+
+// uiFS is the web UI a module build registered (sdk.RegisterUI), or the core one.
+func uiFS() fs.FS {
+	if ui := sdk.UI(); ui != nil {
+		return ui
+	}
+	return web.FS()
+}
+
+// loadLicenses reads the installation license trusting keys; its mails go
+// through the River client of s.
+func loadLicenses(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, s *services, keys map[string]ed25519.PublicKey, logger *slog.Logger) error {
+	s.Licenses = system.NewLicenses(system.LicenseConfig{Pool: pool, Keys: keys, Emails: emailQueue{s, s.Box},
+		WebURL: cfg.WebURL, Logger: logger})
+	return s.Licenses.Load(ctx)
+}
+
+// initModules adds the license jobs, runs Init of mods on mux behind their
+// license grants (their auth connectors go to s.Connectors; s.OIDC.WebURL is
+// WERBOT_WEB_URL) and creates the River client: every worker, the modules'
+// included, exists before it, and a module job kind a core worker has fails
+// Init.
+func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s *services, mods []sdk.Module, subs *subscriptions,
+	reg *metrics.Registry, logger *slog.Logger) (*hostmodules.Host, error) {
+	s.periodic = append(s.periodic, system.RegisterLicenseJobs(s.workers, s.Licenses)...)
+	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
+		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, WebURL: s.OIDC.WebURL}, mods)
+	if err := host.Init(ctx, mux, s.workers); err != nil {
+		return nil, err
+	}
+	return host, s.newJobs(pool, logger)
+}
+
+// startBackground starts the River client of s, the background work of the
+// licensed modules and the license reloader, before any request is served.
+// The reloader reports every change since the state host.Start acted on, a
+// license set before it ran included. River
+// does not run on ctx (cancelling it aborts running jobs; serve stops it).
+// A module that cannot start fails the server (an operator sees it at once),
+// with River stopped again. On a license change module work starts or stops
+// and every snapshot is resent (the gateways' grants); every other reload
+// (NOTIFY, hourly) retries a module whose start failed since. Leaders stop
+// with pctx; nothing waits for one that ignores it (the host logs it after
+// 10s). The channel closes when the reloader ended.
+func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *services, hub *tunnel.Hub) (<-chan struct{}, error) {
+	if err := s.Jobs.Start(context.WithoutCancel(ctx)); err != nil {
+		return nil, err
+	}
+	since := s.Licenses.Current() // the state host.Start acts on: Run reports every later change
+	if err := host.Start(pctx, s.Jobs); err != nil {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return nil, errors.Join(err, s.Jobs.Stop(sctx))
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = s.Licenses.Run(pctx, since, func(ctx context.Context, changed bool) {
+			if !changed {
+				host.Retry(ctx)
+				return
+			}
+			host.Apply(ctx)
+			hub.OrgChanged("*")
+		})
+	}()
+	return done, nil
+}
+
+// initGatewayModules runs InitGateway of mods for the gateway of gcfg: their
+// grants come from its snapshots, their metrics go to its registry, and
+// their names to its heartbeats.
+func initGatewayModules(ctx context.Context, gcfg *gateway.Config, mods []sdk.Module, logger *slog.Logger) (err error) {
+	gcfg.Licenses = gateway.NewLicenses()
+	if gcfg.Metrics == nil {
+		gcfg.Metrics = metrics.NewRegistry()
+	}
+	gcfg.Modules, err = hostmodules.InitGateway(ctx, mods, gcfg.Licenses, logger, gcfg.Metrics)
+	return err
+}
+
+// snapshotLicense is the license part of a snapshot: the grant of every
+// feature of the license, or nil without one (no grants on the gateways).
+func snapshotLicense(l *system.Licenses) *gatewayv1.LicenseGrants {
+	st := l.Current()
+	if st.Status == license.StatusNone {
+		return nil
+	}
+	out := &gatewayv1.LicenseGrants{Grants: make(map[string]*gatewayv1.Grant, len(st.Payload.Features))}
+	for _, f := range st.Payload.Features {
+		enforce, configure := st.Grant(f)
+		out.Grants[f] = &gatewayv1.Grant{Enforce: enforce, Configure: configure}
+	}
+	return out
+}
+
+// llmConfigured reports whether the organization has an LLM endpoint
+// (system.Config.LLMConfigured).
+func (s *services) llmConfigured(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	set, err := s.Identity.Settings(ctx, orgID)
+	return set.LLMConfigured(), err
+}

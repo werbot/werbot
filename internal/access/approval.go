@@ -77,6 +77,7 @@ type Approval struct {
 	ExpiresAt, CreatedAt                                    time.Time
 	DecidedAt                                               *time.Time
 	Steps                                                   []PlanStep // KindPlan only
+	Explanation                                             string     // the stored LLM explanation; "" none yet
 }
 
 // CreateRequestInput asks for access to one resource or to the resources matching Selector.

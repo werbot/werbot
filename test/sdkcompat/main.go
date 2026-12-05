@@ -1,0 +1,126 @@
+//go:build !windows
+
+// Command sdkcompat is a stand-in for an EE build: its module compat uses
+// every method of sdk.Host and sdk.GatewayHost, so a change of the sdk v1
+// API that breaks modules breaks this build (go build ./test/sdkcompat).
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/pkg/werbot"
+	"github.com/werbot/werbot/pkg/werbot/server"
+	"github.com/werbot/werbot/sdk"
+)
+
+func init() {
+	sdk.Register(sdk.Module{Name: "compat", Features: []sdk.Feature{sdk.FeatureSAML}, Workers: 1,
+		MailTemplates: map[string]sdk.MailTemplate{"notice": {Subject: "Notice", HTML: `{{define "content"}}{{.text}}{{end}}`}},
+		Init:          initServer, InitGateway: initGateway})
+}
+
+func main() { werbot.Main("sdkcompat", server.Run) }
+
+func initServer(ctx context.Context, h sdk.Host) error {
+	_ = h.DB()
+	_ = h.Entitled(string(sdk.FeatureSAML)) //nolint:staticcheck // the deprecated v1 method must keep compiling
+	_ = h.License(sdk.FeatureSAML)
+	h.Logger().Info("compat init")
+	h.Metrics().Counter("compat_calls_total", "Calls.").Inc()
+	h.Metrics().Gauge("compat_items", "Items.").Set(0)
+	h.Metrics().Histogram("compat_seconds", "Latency.", []float64{1}).Observe(0)
+	h.Subscribe("compat_changed", func(context.Context, string) {})
+	h.OnLicenseChange(func(context.Context) {})
+	h.Jobs().AddWorker("compat.job", func(context.Context, json.RawMessage) error { return nil })
+	h.Jobs().Periodic("compat.job", time.Hour, struct{}{})
+	h.Leader("main").Run(ctx, func(ctx context.Context) error { <-ctx.Done(); return nil })
+	h.AddAuthConnector(connector{})
+	_ = h.Identity()
+	_ = h.WebURL()
+	h.Handle("/api/ee/compat/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := serve(r.Context(), h); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	}))
+	return nil
+}
+
+// serve uses the per-request services of h in one transaction.
+func serve(ctx context.Context, h sdk.Host) error {
+	p, err := h.Auth().RequireRole(ctx, "owner")
+	if err != nil {
+		return err
+	}
+	if _, err := h.Auth().Principal(ctx); err != nil {
+		return err
+	}
+	if err := h.Auth().RequireFreshMFA(ctx); err != nil {
+		return err
+	}
+	if _, _, err := h.Allow(ctx, p.UserID.String(), 10, time.Minute); err != nil {
+		return err
+	}
+	sealed, keyID, err := h.Seal([]byte("x"))
+	if err != nil {
+		return err
+	}
+	if _, err := h.Open(sealed, keyID); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, h.DB(), func(tx pgx.Tx) error {
+		if err := h.Audit(ctx, tx, sdk.AuditEvent{OrgID: p.OrgID, ActorUserID: &p.UserID, Action: "compat.call"}); err != nil {
+			return err
+		}
+		if err := h.Mail(ctx, tx, sdk.Mail{OrgID: p.OrgID, ToRoles: []string{"owner"}, Template: "notice",
+			Data: map[string]string{"text": "x"}}); err != nil {
+			return err
+		}
+		if err := h.Notify(ctx, tx, "compat_changed", ""); err != nil {
+			return err
+		}
+		return h.Jobs().Insert(ctx, tx, "compat.job", struct{}{}, sdk.InsertOpts{MaxAttempts: 1})
+	})
+}
+
+func initGateway(_ context.Context, h sdk.GatewayHost) error {
+	_ = h.License(sdk.FeatureSAML)
+	h.Logger().Info("compat gateway")
+	h.Metrics().Counter("compat_gateway_total", "Gateway calls.").Add(1)
+	return nil
+}
+
+// connector is an auth connector that supports nothing.
+type connector struct{}
+
+func (connector) Kind() string         { return "compat" }
+func (connector) Feature() sdk.Feature { return sdk.FeatureSAML }
+
+func (connector) List(context.Context, uuid.UUID) ([]sdk.IdPInfo, error) {
+	return nil, sdk.ErrNotSupported
+}
+
+func (connector) Begin(context.Context, uuid.UUID, http.ResponseWriter, *http.Request) error {
+	return sdk.ErrNotSupported
+}
+
+func (connector) Finish(context.Context, *http.Request) (sdk.IdPRef, sdk.ExternalIdentity, error) {
+	return sdk.IdPRef{}, sdk.ExternalIdentity{}, sdk.ErrNotSupported
+}
+
+func (connector) Password(context.Context, uuid.UUID, string, string) (sdk.IdPRef, sdk.ExternalIdentity, error) {
+	return sdk.IdPRef{}, sdk.ExternalIdentity{}, sdk.ErrNotSupported
+}
+
+func (connector) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult, error) {
+	return sdk.RecheckResult{}, sdk.ErrNotSupported
+}
+
+func (connector) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
+	return nil, sdk.ErrNotSupported
+}

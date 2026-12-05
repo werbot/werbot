@@ -196,6 +196,23 @@ func (h *RequestHandler) ReviewBreakGlass(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&werbotv1.ReviewBreakGlassResponse{}), nil
 }
 
+// ExplainCommand explains a command or plan approval the caller may decide.
+func (h *RequestHandler) ExplainCommand(ctx context.Context, req *connect.Request[werbotv1.ExplainCommandRequest]) (*connect.Response[werbotv1.ExplainCommandResponse], error) {
+	p, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := parseID(req.Msg.GetId())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	e, err := h.svc.ExplainCommand(ctx, p, id)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.ExplainCommandResponse{Text: e.Text, Cached: e.Cached}), nil
+}
+
 // optionalID parses s; empty is nil.
 func optionalID(s string) (*uuid.UUID, error) {
 	if s == "" {
@@ -210,7 +227,8 @@ func (h *RequestHandler) requestToProto(v RequestView) *werbotv1.AccessRequest {
 		RequesterLogin: v.RequesterLogin, ResourceId: idString(v.ResourceID), ResourceName: v.ResourceName, LabelSelector: v.Selector,
 		Command: v.Command, Classes: v.Classes, Reason: v.Reason, PolicyId: idString(v.PolicyID), BreakGlass: v.BreakGlass,
 		Status: v.Status, DecidedBy: idString(v.DecidedBy), DecidedAt: timestamp(v.DecidedAt), Comment: v.Comment,
-		ExpiresAt: timestamp(&v.ExpiresAt), CreatedAt: timestamp(&v.CreatedAt), Url: h.svc.RequestURL(v.ID), CanDecide: v.CanDecide}
+		ExpiresAt: timestamp(&v.ExpiresAt), CreatedAt: timestamp(&v.CreatedAt), Url: h.svc.RequestURL(v.ID), CanDecide: v.CanDecide,
+		Explanation: v.Explanation}
 	if v.Kind != KindCommand {
 		out.Duration = durationpb.New(v.Duration)
 	}

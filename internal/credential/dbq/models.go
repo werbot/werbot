@@ -104,6 +104,7 @@ type Approval struct {
 	ExpiresAt         time.Time
 	GatewayInstanceID *uuid.UUID
 	CreatedAt         time.Time
+	Explanation       *string
 }
 
 type ApprovalPlanStep struct {
@@ -267,6 +268,7 @@ type GatewayInstance struct {
 	LastSeenAt     *time.Time
 	ClientIp       *netip.Addr
 	CreatedAt      time.Time
+	Modules        []string
 }
 
 type GatewayJoinToken struct {
@@ -325,10 +327,30 @@ type IdpOidc struct {
 	CreatedAt              time.Time
 }
 
+type Installation struct {
+	ID           uuid.UUID
+	CreatedAt    time.Time
+	ActiveUsers  int32
+	ActiveAgents int32
+	UsageAt      *time.Time
+}
+
 type IpBlocklist struct {
 	Cidr      netip.Prefix
 	Source    string
 	UpdatedAt time.Time
+}
+
+type License struct {
+	ID                  string
+	Payload             []byte
+	Signature           []byte
+	Kid                 string
+	State               string
+	NotifiedAt          *time.Time
+	OverLimitNotifiedAt *time.Time
+	UploadedBy          *uuid.UUID
+	UploadedAt          time.Time
 }
 
 type Lock struct {
@@ -475,15 +497,17 @@ type OauthSigningKey struct {
 }
 
 type OneTimeToken struct {
-	TokenHash []byte
-	Kind      string
-	OrgID     *uuid.UUID
-	UserID    *uuid.UUID
-	Email     *string
-	Role      *string
-	ExpiresAt time.Time
-	UsedAt    *time.Time
-	CreatedAt time.Time
+	TokenHash   []byte
+	Kind        string
+	OrgID       *uuid.UUID
+	UserID      *uuid.UUID
+	Email       *string
+	Role        *string
+	ExpiresAt   time.Time
+	UsedAt      *time.Time
+	CreatedAt   time.Time
+	LoginMethod *string
+	IdpID       *uuid.UUID
 }
 
 type OrgCa struct {
@@ -515,6 +539,10 @@ type OrgSetting struct {
 	RequireMfa              string
 	McpAllowedClientDomains []string
 	RecordingRetention      pgtype.Interval
+	LlmBaseUrl              string
+	LlmModel                string
+	LlmApiKeyCiphertext     []byte
+	LlmKeyID                *string
 }
 
 type OrgSshCa struct {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ed25519"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -111,8 +112,16 @@ func get(t *testing.T, url string) (int, string) {
 // func that cancels ctx and asserts serve returns nil within 10s.
 func startServe(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, logger *slog.Logger) (stop func()) {
 	t.Helper()
+	return startServeKeys(t, cfg, pool, modules, ui, logger, nil)
+}
+
+// startServeKeys is startServe trusting the license issuers keys.
+func startServeKeys(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, logger *slog.Logger,
+	keys map[string]ed25519.PublicKey) (stop func()) {
+	t.Helper()
 	withTestDefaults(t, &cfg)
 	o := testServeOpts(t, cfg, pool)
+	o.LicenseKeys = keys
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -220,22 +229,6 @@ func TestServeMetrics(t *testing.T) {
 	assert.Regexp(t, regexp.MustCompile(`(?m)^werbot_db_pool_total_conns [1-9][0-9]*$`), out)
 
 	code, _ = get(t, "http://"+cfg.HTTPAddr+"/metrics")
-	assert.Equal(t, http.StatusNotFound, code)
-}
-
-func TestServeSkipsUnentitledModule(t *testing.T) {
-	pool, _ := dbtest.New(t)
-	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	modules := []sdk.Module{
-		{Name: "free", Init: func(_ context.Context, h sdk.Host) error { h.Handle("/x/free", ok); return nil }},
-		{Name: "paid", Feature: "saml", Init: func(_ context.Context, h sdk.Host) error { h.Handle("/x/paid", ok); return nil }},
-	}
-	cfg := config.Config{HTTPAddr: freeAddr(t), WebEmbedded: true}
-	startServe(t, cfg, pool, modules, fstest.MapFS{}, slog.New(slog.DiscardHandler))
-
-	code, _ := get(t, "http://"+cfg.HTTPAddr+"/x/free")
-	assert.Equal(t, http.StatusOK, code)
-	code, _ = get(t, "http://"+cfg.HTTPAddr+"/x/paid")
 	assert.Equal(t, http.StatusNotFound, code)
 }
 

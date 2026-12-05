@@ -62,6 +62,8 @@ type Store interface {
 	GetOrgSettings(ctx context.Context, orgID uuid.UUID) (dbq.GetOrgSettingsRow, error)
 	LockOrgSettings(ctx context.Context, orgID uuid.UUID) (dbq.LockOrgSettingsRow, error)
 	UpdateOrgSettings(ctx context.Context, arg dbq.UpdateOrgSettingsParams) error
+	SetOrgLLMKey(ctx context.Context, arg dbq.SetOrgLLMKeyParams) error
+	GetOrgLLM(ctx context.Context, orgID uuid.UUID) (dbq.GetOrgLLMRow, error)
 	GetMemberRole(ctx context.Context, arg dbq.GetMemberRoleParams) (string, error)
 	GetCLISessionRole(ctx context.Context, arg dbq.GetCLISessionRoleParams) (dbq.GetCLISessionRoleRow, error)
 	ListCLISessions(ctx context.Context, arg dbq.ListCLISessionsParams) ([]dbq.ListCLISessionsRow, error)
@@ -116,14 +118,12 @@ type Store interface {
 	ListConfirmedMFAChallenges(ctx context.Context, arg dbq.ListConfirmedMFAChallengesParams) ([]uuid.UUID, error)
 	NotifyMFAConfirmed(ctx context.Context, payload string) error
 	LastMFAVerification(ctx context.Context, arg dbq.LastMFAVerificationParams) (dbq.LastMFAVerificationRow, error)
-	GetIdPLinkUser(ctx context.Context, arg dbq.GetIdPLinkUserParams) (uuid.UUID, error)
 	GetMemberByEmail(ctx context.Context, arg dbq.GetMemberByEmailParams) (uuid.UUID, error)
 	LoginTaken(ctx context.Context, login string) (bool, error)
-	UpsertIdPLink(ctx context.Context, arg dbq.UpsertIdPLinkParams) error
 	SetExternalRole(ctx context.Context, arg dbq.SetExternalRoleParams) (string, error)
-	AddExternalTeams(ctx context.Context, arg dbq.AddExternalTeamsParams) error
-	RemoveExternalTeams(ctx context.Context, arg dbq.RemoveExternalTeamsParams) error
+	AddExternalTeams(ctx context.Context, arg dbq.AddExternalTeamsParams) ([]uuid.UUID, error)
+	RemoveExternalTeams(ctx context.Context, arg dbq.RemoveExternalTeamsParams) ([]uuid.UUID, error)
 	ListEnabledIdPs(ctx context.Context) ([]dbq.ListEnabledIdPsRow, error)
-	DeleteOrgUserSessions(ctx context.Context, arg dbq.DeleteOrgUserSessionsParams) error
-	RevokeOrgUserCLISessions(ctx context.Context, arg dbq.RevokeOrgUserCLISessionsParams) error
+	DeleteOrgUserSessions(ctx context.Context, arg dbq.DeleteOrgUserSessionsParams) (int64, error)
+	RevokeOrgUserCLISessions(ctx context.Context, arg dbq.RevokeOrgUserCLISessionsParams) (int64, error)
 }

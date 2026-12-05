@@ -25,6 +25,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `GatewayEnrollService` | `gateway.proto` |
 | `HostService` | `host.proto` |
 | `IdentityProviderService` | `identity_provider.proto` |
+| `LicenseService` | `license.proto` |
 | `LockService` | `lock.proto` |
 | `MCPToolService` | `mcp.proto` |
 | `MCPUpstreamService` | `mcp.proto` |
@@ -53,8 +54,10 @@ The `config` of each resource type is a message of its connector package ([conne
 
 ### Go packages
 
-- `github.com/werbot/werbot/sdk`: the module registry (`Module`, `Host`, `Register`).
+- `github.com/werbot/werbot/sdk`: the module registry and host contract: `Module`, `Host`, `GatewayHost`, `Register`, `Modules`, `RegisterUI`, `UI`, `Feature` (with its constants and `Features`), `Grant`, `Auth`, `Principal`, `AuditEvent`, `Mail`, `MailTemplate`, `Jobs`, `InsertOpts`, `Leader`, `Metrics`, `Counter`, `Gauge`, `Histogram`, and the external login contract: `AuthConnector`, `IdPRef`, `ExternalIdentity`, `ClaimMapping`, `ExternalLink`, `IdPInfo`, `RecheckResult`, `LoginResult`, `Identity`, `ErrNotSupported`, `ErrInvalidCredentials`, `ErrNotFound`. Only the core implements `Host`, `GatewayHost`, `Auth`, `Identity`, `Jobs`, `Leader` and `Metrics`: a minor release may add methods to them. A module adds an `AuthConnector` with `Host.AddAuthConnector` only from `Init`, for a feature of its own; kinds match `^[a-z][a-z0-9_]{0,31}$`, and `oidc` and `password` are reserved. `Module.Feature` and `Host.Entitled` are deprecated: use `Module.Features` and `Host.License`. They keep working until a new major version. `Register` accepts only module names of at most 31 bytes matching `^[a-z](_?[a-z0-9])*$` (no double or trailing underscore, so the module queue `ee_<name>` is a valid River queue name), and `Host.Handle` accepts only patterns in the module namespaces below. Module job kinds `<module>.<name>` share River's kind namespace with the core: a kind the core already uses (such as `license.check` and `license.usage`) fails the module's `Init`.
 - `github.com/werbot/werbot/sdk/secrets`: the secret store contract (`Provider`, `Store`, `Auth`, `Ref`, `ParseRef`).
+- `github.com/werbot/werbot/pkg/werbot/server`: `Run`, the `werbot-server` entry for builds that add modules (`werbot-ee`: `werbot.Main("werbot-ee", server.Run)` with blank imports of the modules). Linux and macOS only, like `werbot-server`.
+- `github.com/werbot/werbot/pkg/werbot/werbottest`: the test harness of modules (`DB`, `Start`, `Run`, `Options`, `Server` with `SetLicense`, `DeleteLicense` and `RunJob`). Only tests import it: its test license issuer exists only in the test process.
 
 ### Configuration and CLI
 
@@ -69,6 +72,8 @@ The `config` of each resource type is a message of its connector package ([conne
 - `/oauth/mcp-client`: the client metadata document of the MCP proxy ([mcp-proxy.md](mcp-proxy.md)).
 - `GET /api/recordings/<session_id>.cast` and `GET /api/recordings/<session_id>.querylog`: recording replay with the header `X-Werbot-Recording-Verified`.
 - `GET /api/terminal`: the web terminal WebSocket ([web-terminal.md](web-terminal.md)).
+- `GET /api/sso/<kind>/<idp_id>/start?next=<path>` and `GET` or `POST /api/sso/<kind>/callback`: the browser login through a module connector (`AuthConnector`; [sso.md](sso.md)). A failed login redirects to `/login?error=sso`.
+- Module namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/` belong to modules. The prefixes are reserved; the services and routes under them are not covered here.
 - `/v1/ssh` on a gateway: the WebSocket input for `werbot connect` ([gateway.md](gateway.md#websocket-input)).
 
 ### MCP tools

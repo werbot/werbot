@@ -119,14 +119,16 @@ func TestGeoIPReloaderSingleFlight(t *testing.T) {
 
 // The reload after the first LISTEN is deliberate: it closes the window
 // between newServices and LISTEN, and an unchanged month costs one small query.
+// The license reloads too: a lost werbot_license_changed would keep stale grants.
 func TestOnReconnectReloadsGeoIP(t *testing.T) {
-	var resyncs, reloads int
-	on := onReconnect(func() { resyncs++ }, func(string) { reloads++ })
+	var resyncs, reloads, licenses int
+	on := onReconnect(func() { resyncs++ }, func(string) { reloads++ }, func(string) { licenses++ })
 	on()
 	on()
 	on()
 	assert.Equal(t, 3, resyncs)
 	assert.Equal(t, 3, reloads)
+	assert.Equal(t, 3, licenses)
 }
 
 func TestGeoIPReloaderWaitsForReload(t *testing.T) {

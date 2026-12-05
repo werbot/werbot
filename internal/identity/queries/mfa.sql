@@ -124,8 +124,10 @@ SELECT EXISTS (SELECT 1 FROM totp_secret WHERE user_id = @user_id::uuid AND conf
     EXISTS (SELECT 1 FROM mfa_recovery_code WHERE user_id = @user_id::uuid AND used_at IS NULL)::bool AS has_recovery;
 
 -- name: GetMFALoginToken :one
--- Reads an open mfa_token without spending it (consumeToken spends it).
-SELECT org_id::uuid AS org_id, user_id::uuid AS user_id FROM one_time_token
+-- Reads an open mfa_token without spending it (consumeToken spends it);
+-- login_method and idp_id name the external login it finishes, NULL for a
+-- password login.
+SELECT org_id::uuid AS org_id, user_id::uuid AS user_id, login_method, idp_id FROM one_time_token
 WHERE token_hash = @token_hash AND kind = 'mfa_login' AND used_at IS NULL AND expires_at > now()
     AND org_id IS NOT NULL AND user_id IS NOT NULL;
 

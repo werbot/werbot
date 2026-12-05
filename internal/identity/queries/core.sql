@@ -42,8 +42,9 @@ JOIN organization o ON o.id = m.org_id
 WHERE m.org_id = @org_id AND m.user_id = @user_id;
 
 -- name: CreateOneTimeToken :exec
-INSERT INTO one_time_token (token_hash, kind, org_id, user_id, email, role, expires_at)
-VALUES (@token_hash, @kind, @org_id, @user_id, @email, @role, now() + make_interval(secs => @ttl_seconds::float8));
+INSERT INTO one_time_token (token_hash, kind, org_id, user_id, email, role, login_method, idp_id, expires_at)
+VALUES (@token_hash, @kind, @org_id, @user_id, @email, @role, sqlc.narg('login_method'), sqlc.narg('idp_id'),
+    now() + make_interval(secs => @ttl_seconds::float8));
 
 -- name: ConsumeOneTimeToken :one
 UPDATE one_time_token SET used_at = now()
@@ -219,7 +220,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
-       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set
 FROM org_setting WHERE org_id = @org_id;
 
 -- name: LockOrgSettings :one
@@ -230,7 +232,8 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM request_pending_ttl)::bigint AS request_pending_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
-       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs
+       coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set
 FROM org_setting WHERE org_id = @org_id FOR UPDATE;
 
 -- name: UpdateOrgSettings :exec
@@ -246,8 +249,17 @@ UPDATE org_setting SET
     require_mfa = @require_mfa,
     mcp_allowed_client_domains = coalesce(@mcp_allowed_client_domains::text[], '{}'),
     recording_retention = make_interval(secs => nullif(@recording_retention_secs::float8, 0)),
+    llm_base_url = @llm_base_url,
+    llm_model = @llm_model,
     updated_at = now()
 WHERE org_id = @org_id;
+
+-- name: SetOrgLLMKey :exec
+UPDATE org_setting SET llm_api_key_ciphertext = sqlc.narg(ciphertext), llm_key_id = sqlc.narg(key_id), updated_at = now()
+WHERE org_id = @org_id;
+
+-- name: GetOrgLLM :one
+SELECT llm_base_url, llm_model, llm_api_key_ciphertext, llm_key_id FROM org_setting WHERE org_id = @org_id;
 
 -- name: GetMemberRole :one
 SELECT role FROM membership WHERE org_id = @org_id AND user_id = @user_id;

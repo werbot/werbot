@@ -53,6 +53,8 @@ type Config struct {
 	DenyHosts []string
 	Recording RecordingFactory  // not from env: nil means NopRecording
 	Metrics   *metrics.Registry // not from env: nil means a private registry
+	Modules   []string          // not from env: modules initialized here (InitGateway), ascending; sent in heartbeats
+	Licenses  *Licenses         // not from env: gets each applied snapshot's grants; nil means none
 }
 
 const (

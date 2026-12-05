@@ -73,6 +73,12 @@ message Heartbeat {
   repeated Denial denials = 5 [(buf.validate.field).repeated.max_items = 100];
   // probe results that changed; the first heartbeat after start carries all
   repeated ResourceHealth health = 6 [(buf.validate.field).repeated.max_items = 1000];
+  // names of the modules the instance initialized (InitGateway), ascending;
+  // each matches the sdk module name rule
+  repeated string modules = 7 [(buf.validate.field).repeated = {
+    max_items: 64
+    items: {string: {max_len: 31, pattern: "^[a-z](?:_?[a-z0-9])*$"}}
+  }];
 }
 
 // SessionCounters are a session's traffic totals; up is client to target.
@@ -182,6 +188,20 @@ message Snapshot {
   // the organization's user CA keys (authorized_keys); empty: no certificate is accepted
   repeated string user_ca_keys = 18;
   repeated SecretStore secret_stores = 13;
+  // the installation's license grants; absent or empty: no feature is granted
+  LicenseGrants license = 15;
+}
+
+// LicenseGrants are the grants of the license features, by feature key.
+message LicenseGrants {
+  map<string, Grant> grants = 1;
+}
+
+// Grant is what the license allows for a feature: enforce, its protections
+// work; configure, its settings may change.
+message Grant {
+  bool enforce = 1;
+  bool configure = 2;
 }
 
 // ClassRule gives the commands matching pattern the classes.

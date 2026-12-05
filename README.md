@@ -157,11 +157,12 @@ All pages are on the documentation site: https://docs.werbot.com.
 | Topic | Pages |
 |---|---|
 | Start | [install](docs/install.md) · [configuration](docs/configuration.md) · [upgrading](docs/upgrading.md) · [api-stability](docs/api-stability.md) |
-| Access | [jit](docs/jit.md) · [policies](docs/policies.md) · [ssh-hardening](docs/ssh-hardening.md) · [ssh-ca](docs/ssh-ca.md) · [mfa](docs/mfa.md) · [sso](docs/sso.md) · [cli](docs/cli.md) |
+| Access | [jit](docs/jit.md) · [policies](docs/policies.md) · [ssh-hardening](docs/ssh-hardening.md) · [ssh-ca](docs/ssh-ca.md) · [mfa](docs/mfa.md) · [llm](docs/llm.md) · [sso](docs/sso.md) · [cli](docs/cli.md) |
 | Agents | [agents](docs/agents.md) · [mcp-remote](docs/mcp-remote.md) · [mcp-proxy](docs/mcp-proxy.md) |
 | Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
 | Databases | [databases](docs/databases.md) (PostgreSQL, MySQL, MariaDB) · [redis](docs/redis.md) · [mongodb](docs/mongodb.md) · [elasticsearch](docs/elasticsearch.md) |
 | Operations | [gateway](docs/gateway.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
+| Enterprise | [enterprise](docs/enterprise.md) (editions, modules, license) |
 | Migration | [migrate-from-boundary](docs/migrate-from-boundary.md) |
 
 A demo stack is in [`deploy/demo/`](deploy/demo/). The MCP Registry entry is [`server.json`](server.json). Release notes: [GitHub Releases](https://github.com/werbot/werbot/releases).

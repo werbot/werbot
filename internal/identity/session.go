@@ -130,7 +130,7 @@ func Middleware(s *Service, bearer BearerVerifier) func(http.Handler) http.Handl
 				return
 			case !errors.Is(err, apperr.ErrUnauthenticated):
 				logger.Warn("session lookup failed", "err", err) // no path: SPA paths carry one-time tokens
-				if strings.HasPrefix(r.URL.Path, "/werbot.v1.") {
+				if strings.HasPrefix(r.URL.Path, "/werbot.") {
 					_ = errw.Write(w, r, apperr.ToConnect(apperr.ErrUnavailable))
 					return
 				}

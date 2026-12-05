@@ -78,33 +78,37 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 }
 
 // listenNotify runs the process's only pgnotify.Listen until ctx ends: org
-// changes, command decisions, stream openings, terminations and MFA confirmations go to hub, GeoIP changes reload the database, module subscriptions
+// changes, command decisions, stream openings, terminations and MFA confirmations go to hub, GeoIP changes reload the database,
+// license changes call licenseChanged (it must not block), module subscriptions
 // (subs, sealed here) run after the core handler of their channel. A reconnect
-// may have lost notifications, so it refreshes both (see onReconnect); while the
+// may have lost notifications, so it refreshes all three (see onReconnect); while the
 // connection is down the hub caches no instance checks (ListenLost). The channel
 // closes after Listen and the GeoIP reloader (with a reload in flight) ended.
-func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, reload func(context.Context) error, subs *subscriptions, logger *slog.Logger) <-chan struct{} {
+func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, reload func(context.Context) error, licenseChanged func(),
+	subs *subscriptions, logger *slog.Logger) <-chan struct{} {
 	geoip, reloaderDone := geoIPReloader(ctx, reload, logger)
+	license := func(string) { licenseChanged() }
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		core := map[string]func(string){pgnotify.OrgChanged: hub.OrgChanged, pgnotify.GeoIPChanged: geoip, pgnotify.ApprovalDecided: hub.ApprovalDecided,
 			pgnotify.StreamOpen: hub.StreamOpen, pgnotify.SessionTerminate: hub.SessionTerminate,
-			pgnotify.MFAConfirmed: hub.MFAConfirmed}
-		_ = pgnotify.Listen(ctx, pool, subs.handlers(ctx, core, logger), onReconnect(hub.Resync, geoip), hub.ListenLost)
+			pgnotify.MFAConfirmed: hub.MFAConfirmed, pgnotify.LicenseChanged: license}
+		_ = pgnotify.Listen(ctx, pool, subs.handlers(ctx, core, logger), onReconnect(hub.Resync, geoip, license), hub.ListenLost)
 		<-reloaderDone
 	}()
 	return done
 }
 
-// onReconnect resyncs the hub and reloads GeoIP after every LISTEN, the first
-// included: a NOTIFY sent between newServices and the first LISTEN would be
-// lost, and a reload of an unchanged month reads no blob. pgnotify calls it
-// from one goroutine.
-func onReconnect(resync func(), geoip func(string)) func() {
+// onReconnect resyncs the hub and reloads GeoIP and the license after every
+// LISTEN, the first included: a NOTIFY sent between newServices and the first
+// LISTEN would be lost, and a reload of an unchanged month reads no blob.
+// pgnotify calls it from one goroutine.
+func onReconnect(resync func(), geoip, license func(string)) func() {
 	return func() {
 		resync()
 		geoip("")
+		license("")
 	}
 }
 

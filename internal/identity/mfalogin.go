@@ -15,21 +15,15 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/sdk"
 )
 
 // MFATokenTTL is how long the mfa_token of a password login can be finished
 // with CompleteMFA.
 const MFATokenTTL = 5 * time.Minute
 
-// LoginResult answers Login: Token is the new session, or, for a user with a
-// second factor, MFAToken with the Methods to finish the login with (a
-// subset of "webauthn", "totp", "recovery" in that order) and, with
-// "webauthn", the assertion options as JSON.
-type LoginResult struct {
-	Token, MFAToken string
-	Methods         []string
-	WebAuthnOptions []byte
-}
+// LoginResult answers Login and ExternalLogin.
+type LoginResult = sdk.LoginResult
 
 // MFAProof is the second factor of CompleteMFA: exactly one field is set.
 type MFAProof struct {
@@ -65,22 +59,30 @@ func (s *Service) finishLogin(ctx context.Context, userID, orgID uuid.UUID, user
 	)
 	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
 		st := newStore(tx)
-		if f, err = st.GetLoginFactors(ctx, userID); err != nil {
+		if res.MFAToken, f, err = beginMFALogin(ctx, st, tokenClaims{OrgID: &orgID, UserID: &userID}); err != nil || res.MFAToken != "" {
 			return err
 		}
-		if !f.HasTotp && !f.HasPasskey {
-			if res.Token, err = s.createSession(ctx, st, userID, orgID, userAgent); err != nil {
-				return err
-			}
-			return writeLoginAudit(ctx, tx, orgID, userID, "")
+		if res.Token, err = s.createSession(ctx, st, userID, orgID, userAgent); err != nil {
+			return err
 		}
-		res.MFAToken, err = issueToken(ctx, st, tokenMFALogin, tokenClaims{OrgID: &orgID, UserID: &userID})
-		return err
+		return writeLoginAudit(ctx, tx, orgID, userID, map[string]any{"method": "password"})
 	})
 	if err != nil || res.Token != "" {
 		return res, err
 	}
 	return s.offerFactors(ctx, res, orgID, userID, f)
+}
+
+// beginMFALogin issues the mfa_token of c's user when the user has a second
+// factor (TOTP or passkey), and returns the factors offerFactors lists after
+// the commit; the token is empty when the user has none.
+func beginMFALogin(ctx context.Context, st Store, c tokenClaims) (string, dbq.GetLoginFactorsRow, error) {
+	f, err := st.GetLoginFactors(ctx, *c.UserID)
+	if err != nil || (!f.HasTotp && !f.HasPasskey) {
+		return "", f, err
+	}
+	token, err := issueToken(ctx, st, tokenMFALogin, c)
+	return token, f, err
 }
 
 // offerFactors lists the factors res.MFAToken can be finished with and starts
@@ -105,8 +107,9 @@ func (s *Service) offerFactors(ctx context.Context, res LoginResult, orgID, user
 // mfaRef binds the WebAuthn login ceremony to its mfa_token by the token's hash.
 func mfaRef(mfaToken string) string { return hex.EncodeToString(hashSecret(mfaToken)) }
 
-// CompleteMFA finishes a password login: it spends mfaToken and opens a
-// session that has passed a second factor (mfa_at = now()). An unknown, used
+// CompleteMFA finishes a password login or a form external login: it spends
+// mfaToken and opens a session that has passed a second factor (mfa_at =
+// now()); auth.login names the token's login method and IdP. An unknown, used
 // or expired token is ErrNotFound. A TOTP or recovery code attempt counts
 // against mfa:<user_id> first (WebAuthn does not). A wrong factor is
 // ErrInvalidCode: the token stays usable and auth.mfa.fail is written.
@@ -147,10 +150,11 @@ func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAPro
 // is recorded as mfa_verification of the session (web:<id>).
 func (s *Service) mfaSession(ctx context.Context, tx pgx.Tx, who dbq.GetMFALoginTokenRow, mfaToken string, proof MFAProof, method, userAgent string) (string, error) {
 	st := newStore(tx)
-	if _, err := consumeToken(ctx, st, tokenMFALogin, mfaToken); err != nil {
+	claims, err := consumeToken(ctx, st, tokenMFALogin, mfaToken)
+	if err != nil {
 		return "", err
 	}
-	if err := s.checkProof(ctx, tx, who, mfaRef(mfaToken), proof, method); err != nil {
+	if err = s.checkProof(ctx, tx, who, mfaRef(mfaToken), proof, method); err != nil {
 		return "", err
 	}
 	token, err := s.createSession(ctx, st, who.UserID, who.OrgID, userAgent)
@@ -167,7 +171,7 @@ func (s *Service) mfaSession(ctx context.Context, tx pgx.Tx, who dbq.GetMFALogin
 			return "", err
 		}
 	}
-	return token, writeLoginAudit(ctx, tx, who.OrgID, who.UserID, method)
+	return token, writeLoginAudit(ctx, tx, who.OrgID, who.UserID, mfaLoginData(who, claims.Role, method))
 }
 
 // checkProof spends the factor of method in tx.
@@ -182,13 +186,26 @@ func (s *Service) checkProof(ctx context.Context, tx pgx.Tx, who dbq.GetMFALogin
 	return err
 }
 
-// writeLoginAudit records auth.login of a password login; mfa names the
-// second factor ("totp", "webauthn" or "recovery"), empty for none.
-func writeLoginAudit(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, mfa string) error {
-	data := map[string]any{"method": "password"}
-	if mfa != "" {
-		data["mfa"] = mfa
+// mfaLoginData is the auth.login data of a login finished with the factor
+// mfa ("totp", "webauthn" or "recovery"): the token's login method and IdP,
+// "password" and none for a password login, and role, the role the mapping
+// of a form login gave, when set.
+func mfaLoginData(who dbq.GetMFALoginTokenRow, role, mfa string) map[string]any {
+	data := map[string]any{"method": "password", "mfa": mfa}
+	if role != "" {
+		data["role"] = role
 	}
+	if who.LoginMethod != nil {
+		data["method"] = *who.LoginMethod
+	}
+	if who.IdpID != nil {
+		data["idp_id"] = *who.IdpID
+	}
+	return data
+}
+
+// writeLoginAudit records auth.login of userID with data.
+func writeLoginAudit(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, data map[string]any) error {
 	return auditlog.Write(ctx, tx, auditlog.Event{
 		OrgID: &orgID, ActorUserID: &userID, ActorKind: "user", Action: "auth.login", IP: clientip.From(ctx), Data: data,
 	})

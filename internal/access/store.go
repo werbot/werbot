@@ -34,6 +34,7 @@ type Store interface {
 	DecidedCommands(ctx context.Context, arg dbq.DecidedCommandsParams) ([]dbq.Approval, error)
 	ReuseCommandApproval(ctx context.Context, arg dbq.ReuseCommandApprovalParams) (dbq.Approval, error)
 	ResourceType(ctx context.Context, arg dbq.ResourceTypeParams) (string, error)
+	SetApprovalExplanation(ctx context.Context, arg dbq.SetApprovalExplanationParams) (int64, error)
 
 	PlanRun(ctx context.Context, arg dbq.PlanRunParams) (dbq.PlanRunRow, error)
 	ResourcesByName(ctx context.Context, arg dbq.ResourcesByNameParams) ([]dbq.ResourcesByNameRow, error)

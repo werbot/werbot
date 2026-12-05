@@ -187,7 +187,7 @@ func (hd *Handler) receive(ctx context.Context, st *connect.BidiStream[gatewayv1
 // carries; a deleted instance loses its stream, a failed store only logs.
 func (hd *Handler) heartbeat(ctx context.Context, s *stream, hb *gatewayv1.Heartbeat) {
 	g := s.gw
-	if err := hd.d.Gateways.Heartbeat(ctx, g.InstanceID, hb.GetVersion(), hb.GetConnectors()); err != nil {
+	if err := hd.d.Gateways.Heartbeat(ctx, g.InstanceID, hb.GetVersion(), hb.GetConnectors(), hb.GetModules()); err != nil {
 		hd.log.Warn("tunnel: heartbeat", "instance_id", g.InstanceID, "error", err)
 		if revoked(err) {
 			s.close(authError(err))

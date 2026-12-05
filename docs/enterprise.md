@@ -1,0 +1,99 @@
+# Werbot Enterprise
+
+Werbot comes in two editions built from the same core:
+
+- **Community**: `werbot-server` and the `werbot` client from this repository.
+- **Enterprise**: `werbot-ee`, the Enterprise build of `werbot-server`. It is the same server with Enterprise modules compiled in, and it has the same roles: `server`, `gateway`, `web`, `migrate`, `healthcheck` and `version` ([configuration.md](configuration.md)). Like `werbot-server` it runs on Linux and macOS only. The client stays `werbot`: it is the same for both editions.
+
+The modules need a license. Without one `werbot-ee` works exactly like Community. The edition is reported by `SystemService.GetFeatures`: `enterprise` when the binary has at least one module, otherwise `community`.
+
+The customer guide to the license page is on the documentation site: [Enterprise license](https://docs.werbot.com/enterprise/license/).
+
+## Modules
+
+A module is part of the binary; nothing is loaded at run time. On every start:
+
+1. The server applies the migrations of every module, licensed or not. Each module keeps its own version table (`goose_db_version_ee_<module>`), and its tables start with `ee_`. The core never reads them, so moving back to Community leaves them unused.
+2. The server initializes every module, licensed or not. The module mounts its handlers under its own namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/`.
+3. The server gates each module by its license grant. While the module has no grant, its Connect handlers answer `PermissionDenied` `feature not licensed` and its HTTP handlers `403` `text/plain` `feature not licensed`, before the module sees the request. The module runs no background work: no jobs, no cluster-wide singletons, no subscriptions.
+
+When a license arrives, changes or goes, modules start or stop their background work within seconds, without a restart.
+
+Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
+
+### Modules built for the deprecated `Feature` field
+
+The `sdk` field `Module.Feature` and the method `Host.Entitled` are deprecated in favour of `Module.Features` and `Host.License` ([api-stability.md](api-stability.md#go-packages)). They keep working: a non-empty `Feature` joins the module's features, and `Entitled(f)` reports whether the license enforces `f`.
+
+One behaviour changed. Before, the server skipped `Init` of a module that was not licensed. Now every registered module runs `Init`, and the host wrapper closes its handlers, subscriptions and background work until the license grants it. A module that guarded its own code with `Entitled` inside `Init` still works, but it no longer needs to.
+
+## License
+
+A license is a signed token issued for one installation. It names the customer, the expiry date, the licensed features and the limits. Werbot checks the signature offline: it never calls the vendor.
+
+### Installation ID
+
+Each installation has an ID, created once when the database is first set up. A license is issued for this ID, and a license for another installation is refused with `license: wrong installation`. The owner finds the ID on the license page of the Enterprise web UI (**Organization, License**) and in the answer of `LicenseService.GetLicense`.
+
+The ID lives in the database. A restored backup or a copy of the database has the same ID and accepts the same license. Use a copy only as a replacement of the installation, not as a second one.
+
+### Upload and delete
+
+Only the owner uploads or deletes the license. Both need a fresh second factor when the owner has one or the organization requires one for owners ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)). `SetLicense` refuses a token with `InvalidArgument`:
+
+| Message | Cause |
+| --- | --- |
+| `license: malformed` | Not a license token: wrong format, an unknown field or version. |
+| `license: unknown key` | Signed with a key this release does not know. |
+| `license: bad signature` | The signature does not match the content. |
+| `license: wrong installation` | Issued for another installation ID. |
+| `license: expired` | The expiry date has passed. |
+
+The server stores the token in the database. No API answer returns the token or its signature.
+
+Deleting the license sets the state to `none`: every module stops within seconds. The web UI asks for confirmation first.
+
+Every replica picks up a change within seconds. A replica also rereads the license every hour and after its `LISTEN` connection to PostgreSQL reconnects. Gateways get the license grants with their policy snapshot; a gateway that has no snapshot yet has no grants.
+
+### States
+
+| State | When | Modules | Module settings |
+| --- | --- | --- | --- |
+| `none` | No license, or one that no longer verifies. | Stopped. | Refused (`feature not licensed`). |
+| `valid` | More than 30 days before the expiry date. | Work. | Change. |
+| `warning` | Within 30 days before the expiry date. | Work. | Change. |
+| `grace` | Within 14 days after the expiry date. | Work. | Change. |
+| `expired` | 14 days or more after the expiry date. | Work as configured. | Frozen. |
+
+The grant of a feature has two parts. **Enforce**: the feature is in the license and the state is not `none`; the module's protections and background work run. **Configure**: Enforce, and the state is not `expired`; the module's settings may change.
+
+After the grace period the settings freeze: a module method that changes settings answers `FailedPrecondition` `license expired`. Everything already configured keeps working: protections, sign-in through the module, exports. Upload a new license to unfreeze.
+
+A daily job (`license.check`) records the state. Each change writes the audit event `license.state` in every organization. Owners get an email when the state becomes `warning`, `grace` or `expired`, and again every 7 days in `warning` and `grace`. Owners and admins see a banner in the web UI.
+
+### Usage and limits
+
+A license may limit active users and active agents (`0` means no limit). A daily job (`license.usage`) counts them:
+
+- an **active user** logged in (`auth.login`) or started a session (`session.start`) within the last 30 days;
+- an **active agent** started a run within the last 30 days.
+
+Usage over a limit never blocks anyone. Owners get an email at most once every 7 days, and owners and admins see a banner.
+
+### Audit
+
+| Event | When |
+| --- | --- |
+| `license.set` | The owner uploads a license. |
+| `license.delete` | The owner deletes the license. |
+| `license.state` | The state changes (`data`: `from`, `to`, `license_id`), written by the system in every organization. |
+
+## Mixed gateway pools
+
+Run one edition per gateway pool. Modules that work on the gateway run only in `werbot-ee gateway`. Each gateway instance reports the modules it initialized in its heartbeat, and the Gateways page shows them per instance.
+
+When the online instances of a pool report different module sets, for example some run `werbot-server gateway` and some `werbot-ee gateway`, the pool is **degraded**: the Gateways page shows a badge and the API sets `Gateway.degraded` ([gateway.md](gateway.md#several-instances)). Replace or upgrade the odd instances.
+
+## Command explanations
+
+Explaining command and plan approvals through an LLM is part of both editions and needs no license: [llm.md](llm.md).

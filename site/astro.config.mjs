@@ -13,7 +13,7 @@ export default defineConfig({
         { label: 'Start', items: [{ slug: 'install' }, { slug: 'configuration' }, { slug: 'upgrading' }, { slug: 'api-stability' }] },
         {
           label: 'Access',
-          items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'ssh-ca' }, { slug: 'mfa' }, { slug: 'sso' }, { slug: 'cli' }],
+          items: [{ slug: 'jit' }, { slug: 'policies' }, { slug: 'ssh-hardening' }, { slug: 'ssh-ca' }, { slug: 'mfa' }, { slug: 'llm' }, { slug: 'sso' }, { slug: 'cli' }],
         },
         { label: 'Agents', items: [{ slug: 'agents' }, { slug: 'mcp-remote' }, { slug: 'mcp-proxy' }] },
         {
@@ -24,6 +24,7 @@ export default defineConfig({
           label: 'Operations',
           items: [{ slug: 'gateway' }, { slug: 'web' }, { slug: 'scaling' }, { slug: 'audit-export' }, { slug: 'vault' }, { slug: 'failure-modes' }, { slug: 'security' }],
         },
+        { label: 'Enterprise', items: [{ slug: 'enterprise' }, { autogenerate: { directory: 'enterprise' } }] },
         { label: 'Migration', items: [{ slug: 'migrate-from-boundary' }] },
         { label: 'Contributing', items: [{ slug: 'development' }] },
       ],

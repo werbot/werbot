@@ -50,6 +50,9 @@ func toApproval(r dbq.Approval) (Approval, error) {
 	if r.Command != nil {
 		a.Command = *r.Command
 	}
+	if r.Explanation != nil {
+		a.Explanation = *r.Explanation
+	}
 	if r.LabelSelector != nil {
 		if err := json.Unmarshal(r.LabelSelector, &a.Selector); err != nil {
 			return Approval{}, fmt.Errorf("access: selector of approval %s: %w", r.ID, err)

@@ -152,6 +152,10 @@ func (p *Pipeline) probeCredential(ctx context.Context, resourceID uuid.UUID, co
 	return sec, version, err
 }
 
-// snapshotApplied gives the resolver the secret stores of a snapshot that
-// compiled; the tunnel calls it on its stream goroutine only.
-func (p *Pipeline) snapshotApplied(s *gatewayv1.Snapshot) { p.resolver.Update(s.GetSecretStores()) }
+// snapshotApplied gives the resolver the secret stores and Licenses the
+// grants of a snapshot that compiled; the tunnel calls it on its stream
+// goroutine only.
+func (p *Pipeline) snapshotApplied(s *gatewayv1.Snapshot) {
+	p.resolver.Update(s.GetSecretStores())
+	p.cfg.Licenses.Set(s.GetLicense())
+}

@@ -19,6 +19,7 @@
 		{#snippet header()}
 			<th>{m.gateways_col_hostname()}</th>
 			<th>{m.gateways_col_status()}</th>
+			<th>{m.gateways_col_modules()}</th>
 			<th>{m.gateways_col_last_seen()}</th>
 			<th>{m.gateways_col_cert_expires()}</th>
 			<th></th>
@@ -32,6 +33,7 @@
 					</CellLead>
 				</td>
 				<td><Badge tone={i.online ? 'accent' : 'ghost'}>{i.online ? m.gateways_online() : m.gateways_offline()}</Badge></td>
+				<td class="muted">{i.modules.join(', ') || '—'}</td>
 				<td class="muted"><Ago ts={i.lastSeenAt} /></td>
 				<td class="muted">{fmt(i.certExpiresAt)}</td>
 				<td class="more"><RowMenu label={m.gateways_instance_delete()} onselect={() => ondelete(i)} bind:open={() => menu === i.id, (v) => (menu = v ? i.id : '')} /></td>

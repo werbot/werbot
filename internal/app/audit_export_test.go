@@ -64,7 +64,7 @@ func TestBootstrapEnsuresPartitions(t *testing.T) {
 		_, err := pool.Exec(ctx, "DROP TABLE "+last(parent))
 		require.NoError(t, err)
 	}
-	_, err := bootstrap(ctx, url, nil)
+	_, err := bootstrap(ctx, url, nil, nil)
 	require.NoError(t, err)
 	for _, parent := range []string{"audit_event", "query_event"} {
 		assert.True(t, exists(last(parent)), parent)

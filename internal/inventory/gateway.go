@@ -60,6 +60,7 @@ type Gateway struct {
 	SSHAddress string     // host:port clients dial; "" until set
 	HostKey    string     // authorized_keys line of the pool host key
 	WSURL      string     // ws:// or wss:// URL clients dial; "" until set
+	Degraded   bool       // online instances report different module sets
 }
 
 // Instance is one gateway process of a pool.
@@ -67,6 +68,7 @@ type Instance struct {
 	ID, GatewayID, OrgID          uuid.UUID
 	Hostname, Version, CertSerial string
 	Connectors                    []string
+	Modules                       []string // initialized on the instance, ascending
 	ClientIP                      netip.Addr
 	CertExpiresAt, CreatedAt      time.Time
 	LastSeenAt                    *time.Time
@@ -162,7 +164,7 @@ func (g *Gateways) Create(ctx context.Context, name string) (Gateway, error) {
 
 func toInstance(r dbq.ListInstancesRow) Instance {
 	in := Instance{ID: r.ID, GatewayID: r.GatewayID, OrgID: r.OrgID, Hostname: r.Hostname, Version: r.Version,
-		CertSerial: r.CertSerial, Connectors: r.Connectors, CertExpiresAt: r.CertExpiresAt, CreatedAt: r.CreatedAt,
+		CertSerial: r.CertSerial, Connectors: r.Connectors, Modules: r.Modules, CertExpiresAt: r.CertExpiresAt, CreatedAt: r.CreatedAt,
 		LastSeenAt: r.LastSeenAt, Online: r.Online}
 	if r.ClientIp != nil {
 		in.ClientIP = *r.ClientIp
@@ -183,6 +185,23 @@ func poolStatus(instances []Instance) (online bool, connectors []string) {
 		}
 	}
 	return online, connectors
+}
+
+// degraded reports whether the online instances report different module
+// sets: a pool mixing editions or module versions.
+func degraded(instances []Instance) bool {
+	var first []string
+	seen := false
+	for _, in := range instances {
+		switch {
+		case !in.Online:
+		case !seen:
+			first, seen = in.Modules, true
+		case !slices.Equal(first, in.Modules):
+			return true
+		}
+	}
+	return false
 }
 
 // List returns the pools of the organization by name with their instances.
@@ -208,6 +227,7 @@ func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 			}
 			gw.Instances = byPool[r.ID]
 			gw.Online, gw.Connectors = poolStatus(gw.Instances)
+			gw.Degraded = degraded(gw.Instances)
 			out = append(out, gw)
 		}
 		return nil

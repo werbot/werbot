@@ -101,6 +101,7 @@ type AccessRequest struct {
 	Url             string                 `protobuf:"bytes,20,opt,name=url,proto3" json:"url,omitempty"`
 	CanDecide       bool                   `protobuf:"varint,21,opt,name=can_decide,json=canDecide,proto3" json:"can_decide,omitempty"` // the caller may approve or deny it now
 	Steps           []*PlanStep            `protobuf:"bytes,22,rep,name=steps,proto3" json:"steps,omitempty"`                           // plan approvals only
+	Explanation     string                 `protobuf:"bytes,23,opt,name=explanation,proto3" json:"explanation,omitempty"`               // the stored LLM explanation; empty: none yet
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -287,6 +288,13 @@ func (x *AccessRequest) GetSteps() []*PlanStep {
 		return x.Steps
 	}
 	return nil
+}
+
+func (x *AccessRequest) GetExplanation() string {
+	if x != nil {
+		return x.Explanation
+	}
+	return ""
 }
 
 // Grant is time-limited access of a user to one resource.
@@ -1302,11 +1310,107 @@ func (*ReviewBreakGlassResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{19}
 }
 
+type ExplainCommandRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainCommandRequest) Reset() {
+	*x = ExplainCommandRequest{}
+	mi := &file_werbot_v1_access_request_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainCommandRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainCommandRequest) ProtoMessage() {}
+
+func (x *ExplainCommandRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_access_request_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainCommandRequest.ProtoReflect.Descriptor instead.
+func (*ExplainCommandRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ExplainCommandRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type ExplainCommandResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Cached        bool                   `protobuf:"varint,2,opt,name=cached,proto3" json:"cached,omitempty"` // stored earlier: no LLM call was made
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainCommandResponse) Reset() {
+	*x = ExplainCommandResponse{}
+	mi := &file_werbot_v1_access_request_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainCommandResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainCommandResponse) ProtoMessage() {}
+
+func (x *ExplainCommandResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_access_request_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainCommandResponse.ProtoReflect.Descriptor instead.
+func (*ExplainCommandResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ExplainCommandResponse) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ExplainCommandResponse) GetCached() bool {
+	if x != nil {
+		return x.Cached
+	}
+	return false
+}
+
 var File_werbot_v1_access_request_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
-	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x83\a\n" +
+	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa5\a\n" +
 	"\rAccessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12*\n" +
@@ -1337,7 +1441,8 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\x03url\x18\x14 \x01(\tR\x03url\x12\x1d\n" +
 	"\n" +
 	"can_decide\x18\x15 \x01(\bR\tcanDecide\x12)\n" +
-	"\x05steps\x18\x16 \x03(\v2\x13.werbot.v1.PlanStepR\x05steps\x1a@\n" +
+	"\x05steps\x18\x16 \x03(\v2\x13.werbot.v1.PlanStepR\x05steps\x12 \n" +
+	"\vexplanation\x18\x17 \x01(\tR\vexplanation\x1a@\n" +
 	"\x12LabelSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xca\x03\n" +
@@ -1419,12 +1524,17 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\x17ReviewBreakGlassRequest\x12#\n" +
 	"\bgrant_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\agrantId\x12\"\n" +
 	"\acomment\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\acomment\"\x1a\n" +
-	"\x18ReviewBreakGlassResponse*z\n" +
+	"\x18ReviewBreakGlassResponse\"1\n" +
+	"\x15ExplainCommandRequest\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"D\n" +
+	"\x16ExplainCommandResponse\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x16\n" +
+	"\x06cached\x18\x02 \x01(\bR\x06cached*z\n" +
 	"\fRequestScope\x12\x1d\n" +
 	"\x19REQUEST_SCOPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12REQUEST_SCOPE_MINE\x10\x01\x12\x1c\n" +
 	"\x18REQUEST_SCOPE_TO_APPROVE\x10\x02\x12\x15\n" +
-	"\x11REQUEST_SCOPE_ALL\x10\x032\xb6\x05\n" +
+	"\x11REQUEST_SCOPE_ALL\x10\x032\x8d\x06\n" +
 	"\x14AccessRequestService\x12R\n" +
 	"\rCreateRequest\x12\x1f.werbot.v1.CreateRequestRequest\x1a .werbot.v1.CreateRequestResponse\x12O\n" +
 	"\fListRequests\x12\x1e.werbot.v1.ListRequestsRequest\x1a\x1f.werbot.v1.ListRequestsResponse\x12I\n" +
@@ -1436,7 +1546,8 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
 	"ListGrants\x12\x1c.werbot.v1.ListGrantsRequest\x1a\x1d.werbot.v1.ListGrantsResponse\x12L\n" +
 	"\vRevokeGrant\x12\x1d.werbot.v1.RevokeGrantRequest\x1a\x1e.werbot.v1.RevokeGrantResponse\x12[\n" +
-	"\x10ReviewBreakGlass\x12\".werbot.v1.ReviewBreakGlassRequest\x1a#.werbot.v1.ReviewBreakGlassResponseB\x99\x01\n" +
+	"\x10ReviewBreakGlass\x12\".werbot.v1.ReviewBreakGlassRequest\x1a#.werbot.v1.ReviewBreakGlassResponse\x12U\n" +
+	"\x0eExplainCommand\x12 .werbot.v1.ExplainCommandRequest\x1a!.werbot.v1.ExplainCommandResponseB\x99\x01\n" +
 	"\rcom.werbot.v1B\x12AccessRequestProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -1453,7 +1564,7 @@ func file_werbot_v1_access_request_proto_rawDescGZIP() []byte {
 }
 
 var file_werbot_v1_access_request_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_werbot_v1_access_request_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_werbot_v1_access_request_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_werbot_v1_access_request_proto_goTypes = []any{
 	(RequestScope)(0),                // 0: werbot.v1.RequestScope
 	(*AccessRequest)(nil),            // 1: werbot.v1.AccessRequest
@@ -1476,24 +1587,26 @@ var file_werbot_v1_access_request_proto_goTypes = []any{
 	(*RevokeGrantResponse)(nil),      // 18: werbot.v1.RevokeGrantResponse
 	(*ReviewBreakGlassRequest)(nil),  // 19: werbot.v1.ReviewBreakGlassRequest
 	(*ReviewBreakGlassResponse)(nil), // 20: werbot.v1.ReviewBreakGlassResponse
-	nil,                              // 21: werbot.v1.AccessRequest.LabelSelectorEntry
-	nil,                              // 22: werbot.v1.CreateRequestRequest.LabelSelectorEntry
-	(*durationpb.Duration)(nil),      // 23: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),    // 24: google.protobuf.Timestamp
-	(*PlanStep)(nil),                 // 25: werbot.v1.PlanStep
+	(*ExplainCommandRequest)(nil),    // 21: werbot.v1.ExplainCommandRequest
+	(*ExplainCommandResponse)(nil),   // 22: werbot.v1.ExplainCommandResponse
+	nil,                              // 23: werbot.v1.AccessRequest.LabelSelectorEntry
+	nil,                              // 24: werbot.v1.CreateRequestRequest.LabelSelectorEntry
+	(*durationpb.Duration)(nil),      // 25: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),    // 26: google.protobuf.Timestamp
+	(*PlanStep)(nil),                 // 27: werbot.v1.PlanStep
 }
 var file_werbot_v1_access_request_proto_depIdxs = []int32{
-	21, // 0: werbot.v1.AccessRequest.label_selector:type_name -> werbot.v1.AccessRequest.LabelSelectorEntry
-	23, // 1: werbot.v1.AccessRequest.duration:type_name -> google.protobuf.Duration
-	24, // 2: werbot.v1.AccessRequest.decided_at:type_name -> google.protobuf.Timestamp
-	24, // 3: werbot.v1.AccessRequest.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 4: werbot.v1.AccessRequest.created_at:type_name -> google.protobuf.Timestamp
-	25, // 5: werbot.v1.AccessRequest.steps:type_name -> werbot.v1.PlanStep
-	24, // 6: werbot.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 7: werbot.v1.Grant.revoked_at:type_name -> google.protobuf.Timestamp
-	24, // 8: werbot.v1.Grant.created_at:type_name -> google.protobuf.Timestamp
-	22, // 9: werbot.v1.CreateRequestRequest.label_selector:type_name -> werbot.v1.CreateRequestRequest.LabelSelectorEntry
-	23, // 10: werbot.v1.CreateRequestRequest.duration:type_name -> google.protobuf.Duration
+	23, // 0: werbot.v1.AccessRequest.label_selector:type_name -> werbot.v1.AccessRequest.LabelSelectorEntry
+	25, // 1: werbot.v1.AccessRequest.duration:type_name -> google.protobuf.Duration
+	26, // 2: werbot.v1.AccessRequest.decided_at:type_name -> google.protobuf.Timestamp
+	26, // 3: werbot.v1.AccessRequest.expires_at:type_name -> google.protobuf.Timestamp
+	26, // 4: werbot.v1.AccessRequest.created_at:type_name -> google.protobuf.Timestamp
+	27, // 5: werbot.v1.AccessRequest.steps:type_name -> werbot.v1.PlanStep
+	26, // 6: werbot.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
+	26, // 7: werbot.v1.Grant.revoked_at:type_name -> google.protobuf.Timestamp
+	26, // 8: werbot.v1.Grant.created_at:type_name -> google.protobuf.Timestamp
+	24, // 9: werbot.v1.CreateRequestRequest.label_selector:type_name -> werbot.v1.CreateRequestRequest.LabelSelectorEntry
+	25, // 10: werbot.v1.CreateRequestRequest.duration:type_name -> google.protobuf.Duration
 	1,  // 11: werbot.v1.CreateRequestResponse.request:type_name -> werbot.v1.AccessRequest
 	0,  // 12: werbot.v1.ListRequestsRequest.scope:type_name -> werbot.v1.RequestScope
 	1,  // 13: werbot.v1.ListRequestsResponse.requests:type_name -> werbot.v1.AccessRequest
@@ -1510,17 +1623,19 @@ var file_werbot_v1_access_request_proto_depIdxs = []int32{
 	15, // 24: werbot.v1.AccessRequestService.ListGrants:input_type -> werbot.v1.ListGrantsRequest
 	17, // 25: werbot.v1.AccessRequestService.RevokeGrant:input_type -> werbot.v1.RevokeGrantRequest
 	19, // 26: werbot.v1.AccessRequestService.ReviewBreakGlass:input_type -> werbot.v1.ReviewBreakGlassRequest
-	4,  // 27: werbot.v1.AccessRequestService.CreateRequest:output_type -> werbot.v1.CreateRequestResponse
-	6,  // 28: werbot.v1.AccessRequestService.ListRequests:output_type -> werbot.v1.ListRequestsResponse
-	8,  // 29: werbot.v1.AccessRequestService.GetRequest:output_type -> werbot.v1.GetRequestResponse
-	10, // 30: werbot.v1.AccessRequestService.Approve:output_type -> werbot.v1.ApproveResponse
-	12, // 31: werbot.v1.AccessRequestService.Deny:output_type -> werbot.v1.DenyResponse
-	14, // 32: werbot.v1.AccessRequestService.Cancel:output_type -> werbot.v1.CancelResponse
-	16, // 33: werbot.v1.AccessRequestService.ListGrants:output_type -> werbot.v1.ListGrantsResponse
-	18, // 34: werbot.v1.AccessRequestService.RevokeGrant:output_type -> werbot.v1.RevokeGrantResponse
-	20, // 35: werbot.v1.AccessRequestService.ReviewBreakGlass:output_type -> werbot.v1.ReviewBreakGlassResponse
-	27, // [27:36] is the sub-list for method output_type
-	18, // [18:27] is the sub-list for method input_type
+	21, // 27: werbot.v1.AccessRequestService.ExplainCommand:input_type -> werbot.v1.ExplainCommandRequest
+	4,  // 28: werbot.v1.AccessRequestService.CreateRequest:output_type -> werbot.v1.CreateRequestResponse
+	6,  // 29: werbot.v1.AccessRequestService.ListRequests:output_type -> werbot.v1.ListRequestsResponse
+	8,  // 30: werbot.v1.AccessRequestService.GetRequest:output_type -> werbot.v1.GetRequestResponse
+	10, // 31: werbot.v1.AccessRequestService.Approve:output_type -> werbot.v1.ApproveResponse
+	12, // 32: werbot.v1.AccessRequestService.Deny:output_type -> werbot.v1.DenyResponse
+	14, // 33: werbot.v1.AccessRequestService.Cancel:output_type -> werbot.v1.CancelResponse
+	16, // 34: werbot.v1.AccessRequestService.ListGrants:output_type -> werbot.v1.ListGrantsResponse
+	18, // 35: werbot.v1.AccessRequestService.RevokeGrant:output_type -> werbot.v1.RevokeGrantResponse
+	20, // 36: werbot.v1.AccessRequestService.ReviewBreakGlass:output_type -> werbot.v1.ReviewBreakGlassResponse
+	22, // 37: werbot.v1.AccessRequestService.ExplainCommand:output_type -> werbot.v1.ExplainCommandResponse
+	28, // [28:38] is the sub-list for method output_type
+	18, // [18:28] is the sub-list for method input_type
 	18, // [18:18] is the sub-list for extension type_name
 	18, // [18:18] is the sub-list for extension extendee
 	0,  // [0:18] is the sub-list for field type_name
@@ -1539,7 +1654,7 @@ func file_werbot_v1_access_request_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_access_request_proto_rawDesc), len(file_werbot_v1_access_request_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   22,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/auth.proto.
  */
 export const file_werbot_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChR3ZXJib3QvdjEvYXV0aC5wcm90bxIJd2VyYm90LnYxIhYKFEdldFNldHVwU3RhdGVSZXF1ZXN0IiwKFUdldFNldHVwU3RhdGVSZXNwb25zZRITCgtuZWVkc19zZXR1cBgBIAEoCCK6AQoMU2V0dXBSZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEjAKBWxvZ2luGAIgASgJQiG6SB5yHDIaXlthLXowLTldW2EtejAtOV8tXXsxLDMxfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARiAARIcCghwYXNzd29yZBgEIAEoCUIKukgHcgUQDBiAAhIlChFvcmdhbml6YXRpb25fbmFtZRgFIAEoCUIKukgHcgUQARiAASIPCg1TZXR1cFJlc3BvbnNlIkcKDExvZ2luUmVxdWVzdBIZCgVlbWFpbBgBIAEoCUIKukgHcgUY/gFgARIcCghwYXNzd29yZBgCIAEoCUIKukgHcgUQARiAAiJjCg1Mb2dpblJlc3BvbnNlEhQKDG1mYV9yZXF1aXJlZBgBIAEoCBIRCgltZmFfdG9rZW4YAiABKAkSDwoHbWV0aG9kcxgDIAMoCRIYChB3ZWJhdXRobl9vcHRpb25zGAQgASgMIroBChJDb21wbGV0ZU1GQVJlcXVlc3QSHQoJbWZhX3Rva2VuGAEgASgJQgq6SAdyBRABGIABEiYKCXRvdHBfY29kZRgCIAEoCUIRukgOcgwyCl5bMC05XXs2fSRIABIpChJ3ZWJhdXRobl9hc3NlcnRpb24YAyABKAxCC7pICHoGEAEYgIABSAASIgoNcmVjb3ZlcnlfY29kZRgEIAEoCUIJukgGcgQQARhASABCDgoFcHJvb2YSBbpIAggBIhUKE0NvbXBsZXRlTUZBUmVzcG9uc2UiDwoNTG9nb3V0UmVxdWVzdCIQCg5Mb2dvdXRSZXNwb25zZSITChFHZXRTZXNzaW9uUmVxdWVzdCKiAQoSR2V0U2Vzc2lvblJlc3BvbnNlEh0KBHVzZXIYASABKAsyDy53ZXJib3QudjEuVXNlchItCgxvcmdhbml6YXRpb24YAiABKAsyFy53ZXJib3QudjEuT3JnYW5pemF0aW9uEh0KBHJvbGUYAyABKA4yDy53ZXJib3QudjEuUm9sZRIfChdtZmFfZW5yb2xsbWVudF9yZXF1aXJlZBgEIAEoCCI4ChtSZXF1ZXN0UGFzc3dvcmRSZXNldFJlcXVlc3QSGQoFZW1haWwYASABKAlCCrpIB3IFGP4BYAEiHgocUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSJTChRSZXNldFBhc3N3b3JkUmVxdWVzdBIZCgV0b2tlbhgBIAEoCUIKukgHcgUQARiAARIgCgxuZXdfcGFzc3dvcmQYAiABKAlCCrpIB3IFEAwYgAIiFwoVUmVzZXRQYXNzd29yZFJlc3BvbnNlIhQKEkJlZ2luU3RlcFVwUmVxdWVzdCJbChNCZWdpblN0ZXBVcFJlc3BvbnNlEg8KB21ldGhvZHMYASADKAkSGAoQd2ViYXV0aG5fb3B0aW9ucxgCIAEoDBILCgN1cmwYAyABKAkSDAoEY29kZRgEIAEoCSJ6ChVDb21wbGV0ZVN0ZXBVcFJlcXVlc3QSJgoJdG90cF9jb2RlGAEgASgJQhG6SA5yDDIKXlswLTldezZ9JEgAEikKEndlYmF1dGhuX2Fzc2VydGlvbhgCIAEoDEILukgIegYQARiAgAFIAEIOCgVwcm9vZhIFukgCCAEiGAoWQ29tcGxldGVTdGVwVXBSZXNwb25zZSIpCidBdXRoU2VydmljZUxpc3RJZGVudGl0eVByb3ZpZGVyc1JlcXVlc3QiXQooQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXNwb25zZRIxCglwcm92aWRlcnMYASADKAsyHi53ZXJib3QudjEuSWRlbnRpdHlQcm92aWRlclJlZiIvChNJZGVudGl0eVByb3ZpZGVyUmVmEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkylgcKC0F1dGhTZXJ2aWNlElIKDUdldFNldHVwU3RhdGUSHy53ZXJib3QudjEuR2V0U2V0dXBTdGF0ZVJlcXVlc3QaIC53ZXJib3QudjEuR2V0U2V0dXBTdGF0ZVJlc3BvbnNlEjoKBVNldHVwEhcud2VyYm90LnYxLlNldHVwUmVxdWVzdBoYLndlcmJvdC52MS5TZXR1cFJlc3BvbnNlEjoKBUxvZ2luEhcud2VyYm90LnYxLkxvZ2luUmVxdWVzdBoYLndlcmJvdC52MS5Mb2dpblJlc3BvbnNlEkwKC0NvbXBsZXRlTUZBEh0ud2VyYm90LnYxLkNvbXBsZXRlTUZBUmVxdWVzdBoeLndlcmJvdC52MS5Db21wbGV0ZU1GQVJlc3BvbnNlEj0KBkxvZ291dBIYLndlcmJvdC52MS5Mb2dvdXRSZXF1ZXN0Ghkud2VyYm90LnYxLkxvZ291dFJlc3BvbnNlEkkKCkdldFNlc3Npb24SHC53ZXJib3QudjEuR2V0U2Vzc2lvblJlcXVlc3QaHS53ZXJib3QudjEuR2V0U2Vzc2lvblJlc3BvbnNlEmcKFFJlcXVlc3RQYXNzd29yZFJlc2V0EiYud2VyYm90LnYxLlJlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBonLndlcmJvdC52MS5SZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlElIKDVJlc2V0UGFzc3dvcmQSHy53ZXJib3QudjEuUmVzZXRQYXNzd29yZFJlcXVlc3QaIC53ZXJib3QudjEuUmVzZXRQYXNzd29yZFJlc3BvbnNlEkwKC0JlZ2luU3RlcFVwEh0ud2VyYm90LnYxLkJlZ2luU3RlcFVwUmVxdWVzdBoeLndlcmJvdC52MS5CZWdpblN0ZXBVcFJlc3BvbnNlElUKDkNvbXBsZXRlU3RlcFVwEiAud2VyYm90LnYxLkNvbXBsZXRlU3RlcFVwUmVxdWVzdBohLndlcmJvdC52MS5Db21wbGV0ZVN0ZXBVcFJlc3BvbnNlEoABChVMaXN0SWRlbnRpdHlQcm92aWRlcnMSMi53ZXJib3QudjEuQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXF1ZXN0GjMud2VyYm90LnYxLkF1dGhTZXJ2aWNlTGlzdElkZW50aXR5UHJvdmlkZXJzUmVzcG9uc2VCkAEKDWNvbS53ZXJib3QudjFCCUF1dGhQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_werbot_v1_user]);
+  fileDesc("ChR3ZXJib3QvdjEvYXV0aC5wcm90bxIJd2VyYm90LnYxIhYKFEdldFNldHVwU3RhdGVSZXF1ZXN0IiwKFUdldFNldHVwU3RhdGVSZXNwb25zZRITCgtuZWVkc19zZXR1cBgBIAEoCCK6AQoMU2V0dXBSZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEjAKBWxvZ2luGAIgASgJQiG6SB5yHDIaXlthLXowLTldW2EtejAtOV8tXXsxLDMxfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARiAARIcCghwYXNzd29yZBgEIAEoCUIKukgHcgUQDBiAAhIlChFvcmdhbml6YXRpb25fbmFtZRgFIAEoCUIKukgHcgUQARiAASIPCg1TZXR1cFJlc3BvbnNlIkcKDExvZ2luUmVxdWVzdBIZCgVlbWFpbBgBIAEoCUIKukgHcgUY/gFgARIcCghwYXNzd29yZBgCIAEoCUIKukgHcgUQARiAAiJjCg1Mb2dpblJlc3BvbnNlEhQKDG1mYV9yZXF1aXJlZBgBIAEoCBIRCgltZmFfdG9rZW4YAiABKAkSDwoHbWV0aG9kcxgDIAMoCRIYChB3ZWJhdXRobl9vcHRpb25zGAQgASgMIroBChJDb21wbGV0ZU1GQVJlcXVlc3QSHQoJbWZhX3Rva2VuGAEgASgJQgq6SAdyBRABGIABEiYKCXRvdHBfY29kZRgCIAEoCUIRukgOcgwyCl5bMC05XXs2fSRIABIpChJ3ZWJhdXRobl9hc3NlcnRpb24YAyABKAxCC7pICHoGEAEYgIABSAASIgoNcmVjb3ZlcnlfY29kZRgEIAEoCUIJukgGcgQQARhASABCDgoFcHJvb2YSBbpIAggBIhUKE0NvbXBsZXRlTUZBUmVzcG9uc2UiDwoNTG9nb3V0UmVxdWVzdCIQCg5Mb2dvdXRSZXNwb25zZSITChFHZXRTZXNzaW9uUmVxdWVzdCKiAQoSR2V0U2Vzc2lvblJlc3BvbnNlEh0KBHVzZXIYASABKAsyDy53ZXJib3QudjEuVXNlchItCgxvcmdhbml6YXRpb24YAiABKAsyFy53ZXJib3QudjEuT3JnYW5pemF0aW9uEh0KBHJvbGUYAyABKA4yDy53ZXJib3QudjEuUm9sZRIfChdtZmFfZW5yb2xsbWVudF9yZXF1aXJlZBgEIAEoCCI4ChtSZXF1ZXN0UGFzc3dvcmRSZXNldFJlcXVlc3QSGQoFZW1haWwYASABKAlCCrpIB3IFGP4BYAEiHgocUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSJTChRSZXNldFBhc3N3b3JkUmVxdWVzdBIZCgV0b2tlbhgBIAEoCUIKukgHcgUQARiAARIgCgxuZXdfcGFzc3dvcmQYAiABKAlCCrpIB3IFEAwYgAIiFwoVUmVzZXRQYXNzd29yZFJlc3BvbnNlIhQKEkJlZ2luU3RlcFVwUmVxdWVzdCJbChNCZWdpblN0ZXBVcFJlc3BvbnNlEg8KB21ldGhvZHMYASADKAkSGAoQd2ViYXV0aG5fb3B0aW9ucxgCIAEoDBILCgN1cmwYAyABKAkSDAoEY29kZRgEIAEoCSJ6ChVDb21wbGV0ZVN0ZXBVcFJlcXVlc3QSJgoJdG90cF9jb2RlGAEgASgJQhG6SA5yDDIKXlswLTldezZ9JEgAEikKEndlYmF1dGhuX2Fzc2VydGlvbhgCIAEoDEILukgIegYQARiAgAFIAEIOCgVwcm9vZhIFukgCCAEiGAoWQ29tcGxldGVTdGVwVXBSZXNwb25zZSIpCidBdXRoU2VydmljZUxpc3RJZGVudGl0eVByb3ZpZGVyc1JlcXVlc3QiXQooQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXNwb25zZRIxCglwcm92aWRlcnMYASADKAsyHi53ZXJib3QudjEuSWRlbnRpdHlQcm92aWRlclJlZiJPChNJZGVudGl0eVByb3ZpZGVyUmVmEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEa2luZBgDIAEoCRIQCghwYXNzd29yZBgEIAEoCCJpChRMb2dpbkV4dGVybmFsUmVxdWVzdBIYCgZpZHBfaWQYASABKAlCCLpIBXIDsAEBEhkKBWxvZ2luGAIgASgJQgq6SAdyBRABGIACEhwKCHBhc3N3b3JkGAMgASgJQgq6SAdyBRABGIAIImsKFUxvZ2luRXh0ZXJuYWxSZXNwb25zZRIUCgxtZmFfcmVxdWlyZWQYASABKAgSEQoJbWZhX3Rva2VuGAIgASgJEg8KB21ldGhvZHMYAyADKAkSGAoQd2ViYXV0aG5fb3B0aW9ucxgEIAEoDDLqBwoLQXV0aFNlcnZpY2USUgoNR2V0U2V0dXBTdGF0ZRIfLndlcmJvdC52MS5HZXRTZXR1cFN0YXRlUmVxdWVzdBogLndlcmJvdC52MS5HZXRTZXR1cFN0YXRlUmVzcG9uc2USOgoFU2V0dXASFy53ZXJib3QudjEuU2V0dXBSZXF1ZXN0Ghgud2VyYm90LnYxLlNldHVwUmVzcG9uc2USOgoFTG9naW4SFy53ZXJib3QudjEuTG9naW5SZXF1ZXN0Ghgud2VyYm90LnYxLkxvZ2luUmVzcG9uc2USTAoLQ29tcGxldGVNRkESHS53ZXJib3QudjEuQ29tcGxldGVNRkFSZXF1ZXN0Gh4ud2VyYm90LnYxLkNvbXBsZXRlTUZBUmVzcG9uc2USPQoGTG9nb3V0Ehgud2VyYm90LnYxLkxvZ291dFJlcXVlc3QaGS53ZXJib3QudjEuTG9nb3V0UmVzcG9uc2USSQoKR2V0U2Vzc2lvbhIcLndlcmJvdC52MS5HZXRTZXNzaW9uUmVxdWVzdBodLndlcmJvdC52MS5HZXRTZXNzaW9uUmVzcG9uc2USZwoUUmVxdWVzdFBhc3N3b3JkUmVzZXQSJi53ZXJib3QudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0Gicud2VyYm90LnYxLlJlcXVlc3RQYXNzd29yZFJlc2V0UmVzcG9uc2USUgoNUmVzZXRQYXNzd29yZBIfLndlcmJvdC52MS5SZXNldFBhc3N3b3JkUmVxdWVzdBogLndlcmJvdC52MS5SZXNldFBhc3N3b3JkUmVzcG9uc2USTAoLQmVnaW5TdGVwVXASHS53ZXJib3QudjEuQmVnaW5TdGVwVXBSZXF1ZXN0Gh4ud2VyYm90LnYxLkJlZ2luU3RlcFVwUmVzcG9uc2USVQoOQ29tcGxldGVTdGVwVXASIC53ZXJib3QudjEuQ29tcGxldGVTdGVwVXBSZXF1ZXN0GiEud2VyYm90LnYxLkNvbXBsZXRlU3RlcFVwUmVzcG9uc2USgAEKFUxpc3RJZGVudGl0eVByb3ZpZGVycxIyLndlcmJvdC52MS5BdXRoU2VydmljZUxpc3RJZGVudGl0eVByb3ZpZGVyc1JlcXVlc3QaMy53ZXJib3QudjEuQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXNwb25zZRJSCg1Mb2dpbkV4dGVybmFsEh8ud2VyYm90LnYxLkxvZ2luRXh0ZXJuYWxSZXF1ZXN0GiAud2VyYm90LnYxLkxvZ2luRXh0ZXJuYWxSZXNwb25zZUKQAQoNY29tLndlcmJvdC52MUIJQXV0aFByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_werbot_v1_user]);
 
 /**
  * @generated from message werbot.v1.GetSetupStateRequest
@@ -492,6 +492,20 @@ export type IdentityProviderRef = Message<"werbot.v1.IdentityProviderRef"> & {
    * @generated from field: string name = 2;
    */
   name: string;
+
+  /**
+   * "oidc", or the kind of a module connector ("saml", "ldap").
+   *
+   * @generated from field: string kind = 3;
+   */
+  kind: string;
+
+  /**
+   * Signs in with a login and password form (LoginExternal), not a redirect.
+   *
+   * @generated from field: bool password = 4;
+   */
+  password: boolean;
 };
 
 /**
@@ -500,6 +514,73 @@ export type IdentityProviderRef = Message<"werbot.v1.IdentityProviderRef"> & {
  */
 export const IdentityProviderRefSchema: GenMessage<IdentityProviderRef> = /*@__PURE__*/
   messageDesc(file_werbot_v1_auth, 22);
+
+/**
+ * @generated from message werbot.v1.LoginExternalRequest
+ */
+export type LoginExternalRequest = Message<"werbot.v1.LoginExternalRequest"> & {
+  /**
+   * @generated from field: string idp_id = 1;
+   */
+  idpId: string;
+
+  /**
+   * @generated from field: string login = 2;
+   */
+  login: string;
+
+  /**
+   * @generated from field: string password = 3;
+   */
+  password: string;
+};
+
+/**
+ * Describes the message werbot.v1.LoginExternalRequest.
+ * Use `create(LoginExternalRequestSchema)` to create a new message.
+ */
+export const LoginExternalRequestSchema: GenMessage<LoginExternalRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 23);
+
+/**
+ * @generated from message werbot.v1.LoginExternalResponse
+ */
+export type LoginExternalResponse = Message<"werbot.v1.LoginExternalResponse"> & {
+  /**
+   * Set when the user has a second factor: no session cookie was set.
+   *
+   * @generated from field: bool mfa_required = 1;
+   */
+  mfaRequired: boolean;
+
+  /**
+   * Single use, 5 minutes; a wrong factor does not spend it.
+   *
+   * @generated from field: string mfa_token = 2;
+   */
+  mfaToken: string;
+
+  /**
+   * Subset of "webauthn", "totp", "recovery", in that order.
+   *
+   * @generated from field: repeated string methods = 3;
+   */
+  methods: string[];
+
+  /**
+   * JSON of the WebAuthn assertion options when methods has "webauthn".
+   *
+   * @generated from field: bytes webauthn_options = 4;
+   */
+  webauthnOptions: Uint8Array;
+};
+
+/**
+ * Describes the message werbot.v1.LoginExternalResponse.
+ * Use `create(LoginExternalResponseSchema)` to create a new message.
+ */
+export const LoginExternalResponseSchema: GenMessage<LoginExternalResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 24);
 
 /**
  * @generated from service werbot.v1.AuthService
@@ -598,8 +679,9 @@ export const AuthService: GenService<{
     output: typeof CompleteStepUpResponseSchema;
   },
   /**
-   * Public: the enabled OIDC identity providers of the installation, for the
-   * login page (start at /api/oidc/{id}/start).
+   * Public: the enabled identity providers of the installation, for the
+   * login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+   * (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
    *
    * @generated from rpc werbot.v1.AuthService.ListIdentityProviders
    */
@@ -607,6 +689,18 @@ export const AuthService: GenService<{
     methodKind: "unary";
     input: typeof AuthServiceListIdentityProvidersRequestSchema;
     output: typeof AuthServiceListIdentityProvidersResponseSchema;
+  },
+  /**
+   * Public: checks login and password at a form identity provider (password
+   * true in ListIdentityProviders). Answers like Login: the session cookie,
+   * or, for a user with a second factor, the mfa_token for CompleteMFA.
+   *
+   * @generated from rpc werbot.v1.AuthService.LoginExternal
+   */
+  loginExternal: {
+    methodKind: "unary";
+    input: typeof LoginExternalRequestSchema;
+    output: typeof LoginExternalResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_auth, 0);

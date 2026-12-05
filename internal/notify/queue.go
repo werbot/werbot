@@ -25,7 +25,10 @@ func NewQueue(client *river.Client[pgx.Tx], box *secretbox.Box) *Queue {
 // EnqueueTx seals data and inserts a send_email job in tx, so the email is
 // queued only if the transaction commits.
 func (q *Queue) EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
-	if _, ok := templates[template]; !ok {
+	mu.RLock()
+	_, ok := templates[template]
+	mu.RUnlock()
+	if !ok {
 		return fmt.Errorf("notify: unknown template %q", template)
 	}
 	raw, err := json.Marshal(data)

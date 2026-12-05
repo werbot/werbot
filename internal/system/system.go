@@ -7,17 +7,31 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/version"
 )
 
-// Service implements werbotv1connect.SystemServiceHandler.
-type Service struct{ geoIPAttribution bool }
+// Config configures the Service. GeoIPURL is WERBOT_GEOIP_URL; Enterprise
+// reports a build with modules. A nil Licenses answers license status none,
+// a nil LLMConfigured answers false.
+type Config struct {
+	GeoIPURL      string
+	Enterprise    bool
+	Licenses      *Licenses
+	LLMConfigured func(ctx context.Context, orgID uuid.UUID) (bool, error)
+}
 
-// New returns a Service for the GeoIP database at geoIPURL (WERBOT_GEOIP_URL).
-func New(geoIPURL string) *Service { return &Service{geoIPAttribution: dbIPLite(geoIPURL)} }
+// Service implements werbotv1connect.SystemServiceHandler.
+type Service struct {
+	cfg              Config
+	geoIPAttribution bool
+}
+
+// New returns a Service for cfg.
+func New(cfg Config) *Service { return &Service{cfg: cfg, geoIPAttribution: dbIPLite(cfg.GeoIPURL)} }
 
 // dbIPLite reports whether u is DB-IP Lite: a /free/ path on db-ip.com or a
 // subdomain. Its license requires the UI to credit DB-IP.

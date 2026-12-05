@@ -77,6 +77,8 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.SecretStoreServiceCreateSecretStoreProcedure,
 		werbotv1connect.SecretStoreServiceUpdateSecretStoreProcedure,
 		werbotv1connect.SecretStoreServiceDeleteSecretStoreProcedure,
+		werbotv1connect.LicenseServiceSetLicenseProcedure,
+		werbotv1connect.LicenseServiceDeleteLicenseProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -120,6 +122,11 @@ func assertFreshMFAMethods(t *testing.T, svc protoreflect.ServiceDescriptor, fre
 // Rotating a CA needs a fresh MFA; listing the CAs does not.
 func TestFreshMFAProceduresCA(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_ca_proto.Services().ByName("CAService"), "StartRotation", "FinishRotation")
+}
+
+// Setting and deleting the license need a fresh MFA; reading it does not.
+func TestFreshMFAProceduresLicense(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_license_proto.Services().ByName("LicenseService"), "SetLicense", "DeleteLicense")
 }
 
 // Revoking a host and creating or revoking a join token need a fresh MFA;

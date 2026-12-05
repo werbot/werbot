@@ -248,21 +248,30 @@ func (q *Queries) GetLoginFactors(ctx context.Context, userID uuid.UUID) (GetLog
 }
 
 const getMFALoginToken = `-- name: GetMFALoginToken :one
-SELECT org_id::uuid AS org_id, user_id::uuid AS user_id FROM one_time_token
+SELECT org_id::uuid AS org_id, user_id::uuid AS user_id, login_method, idp_id FROM one_time_token
 WHERE token_hash = $1 AND kind = 'mfa_login' AND used_at IS NULL AND expires_at > now()
     AND org_id IS NOT NULL AND user_id IS NOT NULL
 `
 
 type GetMFALoginTokenRow struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+	OrgID       uuid.UUID
+	UserID      uuid.UUID
+	LoginMethod *string
+	IdpID       *uuid.UUID
 }
 
-// Reads an open mfa_token without spending it (consumeToken spends it).
+// Reads an open mfa_token without spending it (consumeToken spends it);
+// login_method and idp_id name the external login it finishes, NULL for a
+// password login.
 func (q *Queries) GetMFALoginToken(ctx context.Context, tokenHash []byte) (GetMFALoginTokenRow, error) {
 	row := q.db.QueryRow(ctx, getMFALoginToken, tokenHash)
 	var i GetMFALoginTokenRow
-	err := row.Scan(&i.OrgID, &i.UserID)
+	err := row.Scan(
+		&i.OrgID,
+		&i.UserID,
+		&i.LoginMethod,
+		&i.IdpID,
+	)
 	return i, err
 }
 

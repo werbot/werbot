@@ -1,6 +1,19 @@
-import { expect, test } from 'vitest';
-import { groupHeading, itemFor, navSections, sectionFor } from './nav';
+import { expect, test, vi } from 'vitest';
+import { groupHeading, itemFor, navSections as sections, sectionFor } from './nav';
 
+// stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
+vi.mock('#lib/ext/nav.js', () => ({
+	navItems: [
+		{ href: '/ee/reviews', label: () => 'Reviews', icon: 'filter_check', feature: 'access_reviews', section: 'organization' },
+		{ href: '/ee/oncall', label: () => 'On-call', icon: 'people', feature: 'oncall' }
+	]
+}));
+vi.mock('#lib/ext/settings.js', () => ({
+	settingsSections: [{ href: '/settings/license', label: () => 'License', icon: 'key', feature: 'saml', roles: ['owner'] }]
+}));
+
+const NONE = { features: [] };
+const navSections = (manager: boolean) => sections(manager, NONE, manager ? 'owner' : 'member');
 const hrefs = (s: { items: { href: string }[] }) => s.items.map((i) => i.href);
 const byId = (manager: boolean, id: string) => navSections(manager).find((s) => s.id === id)!;
 
@@ -52,4 +65,20 @@ test('nested paths', () => {
 
 test('unknown path', () => {
 	expect(sectionFor(navSections(true), '/nope').id).toBe('dashboard');
+});
+
+test('extension items join their section when licensed', () => {
+	const f = { features: ['access_reviews', 'oncall', 'saml'] };
+	const ids = (role: string, manager = true) => sections(manager, f, role);
+	const org = ids('owner').find((s) => s.id === 'organization')!;
+	expect(hrefs(org)).toEqual(['/members', '/teams', '/settings/sso', '/settings/ca', '/settings/audit-export', '/settings/secret-stores', '/audit', '/settings/license', '/settings', '/ee/reviews']);
+	// a settings section sits in the Security group; it adds no second heading
+	expect(org.items.find((i) => i.href === '/settings/license')?.group?.()).toBe('Security');
+	expect(org.items.map((_, i) => groupHeading(org.items, i)).filter(Boolean)).toEqual(['People', 'Security', 'General']);
+	// no section given: Access
+	expect(hrefs(ids('member', false).find((s) => s.id === 'access')!)).toContain('/ee/oncall');
+	// roles: the owner-only section is hidden from an admin
+	expect(hrefs(ids('admin').find((s) => s.id === 'organization')!)).not.toContain('/settings/license');
+	// unlicensed: hidden
+	expect(sections(true, { features: ['saml'] }, 'owner').flatMap(hrefs)).not.toContain('/ee/reviews');
 });

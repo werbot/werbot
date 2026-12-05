@@ -1,0 +1,74 @@
+package modules
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"connectrpc.com/connect"
+
+	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/platform/principal"
+)
+
+// connectPrefix is the Connect namespace of every module service.
+const connectPrefix = "/werbot.ee.v1."
+
+var (
+	errNotLicensed = errors.New("feature not licensed")
+	errAgent       = errors.New("not allowed for agent tokens")
+	errEnrollment  = errors.New("mfa enrollment required")
+	errExpired     = errors.New("license expired")
+	errw           = connect.NewErrorWriter()
+)
+
+// Handle mounts hd on pattern behind the module guard.
+func (m *module) Handle(pattern string, hd http.Handler) {
+	m.mustInit("Handle")
+	if !strings.HasPrefix(pattern, connectPrefix) && !strings.HasPrefix(pattern, "/api/ee/"+m.m.Name+"/") {
+		panic(`sdk: pattern "` + pattern + `" outside module namespace`)
+	}
+	m.host.mux.Handle(pattern, m.guard(hd))
+}
+
+// guard answers before next when admit refuses the request: a Connect error
+// (Connect, gRPC or gRPC-Web) on Connect paths, 403 text/plain otherwise.
+func (m *module) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		err := m.admit(r)
+		switch {
+		case err == nil:
+			next.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.Path, connectPrefix):
+			_ = errw.Write(w, r, err)
+		default:
+			http.Error(w, err.Message(), http.StatusForbidden)
+		}
+	})
+}
+
+// admit refuses a request of an unlicensed module and, on Connect paths, an
+// agent token, a caller who must enroll a second factor first (the module
+// handlers run without the core interceptors) and a mutating procedure once
+// the license no longer allows configuration.
+func (m *module) admit(r *http.Request) *connect.Error {
+	g := m.grant()
+	if !g.Enforce {
+		return connect.NewError(connect.CodePermissionDenied, errNotLicensed)
+	}
+	if !strings.HasPrefix(r.URL.Path, connectPrefix) {
+		return nil
+	}
+	if p, ok := principal.From(r.Context()); ok {
+		if p.IsAgent() {
+			return connect.NewError(connect.CodePermissionDenied, errAgent)
+		}
+		if identity.EnrollmentRequired(r.Context()) {
+			return connect.NewError(connect.CodePermissionDenied, errEnrollment)
+		}
+	}
+	if !g.Configure && m.host.cfg.Mutating[r.URL.Path] {
+		return connect.NewError(connect.CodeFailedPrecondition, errExpired)
+	}
+	return nil
+}

@@ -3,25 +3,51 @@ package sdk
 
 import (
 	"context"
+	"io/fs"
+	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Module is a unit of functionality the core initializes at server start.
 type Module struct {
-	Name    string                                  // unique, non-empty
-	Feature string                                  // entitlement key; "" means an OSS module
-	Init    func(ctx context.Context, h Host) error // not nil
+	Name string // ^[a-z](_?[a-z0-9])*$, at most 31 bytes, unique
+	// Deprecated: use Features. A non-empty Feature joins the module grant
+	// like one more entry of Features; it is not checked against Features().
+	Feature string
+	// Features gate the module: its grant is the OR of their grants. Empty
+	// (and no Feature) means an OSS module, always granted.
+	Features []Feature
+	// Migrations holds a migrations/ directory of goose SQL files, applied
+	// with the version table goose_db_version_ee_<Name>; nil means none.
+	Migrations fs.FS
+	// Workers is MaxWorkers of the module queue ee_<Name>; 0 means 2.
+	Workers int
+	// MailTemplates are registered as "<Name>.<key>" for Host.Mail.
+	MailTemplates map[string]MailTemplate
+	Init          func(ctx context.Context, h Host) error // not nil
+	// InitGateway runs on gateways; nil means a server-only module.
+	InitGateway func(ctx context.Context, h GatewayHost) error
 }
 
-// Host is the shared infrastructure the core hands to a module in Init.
+// Host is the shared infrastructure the core hands to a module in Init. Only
+// the core implements Host: a minor release may add methods to it.
 type Host interface {
 	DB() *pgxpool.Pool
+	// Handle mounts h on pattern. Call it only from Init. pattern has no
+	// HTTP method and starts with /werbot.ee.v1. (Connect) or
+	// /api/ee/<Name>/ (HTTP). The core answers before h while the module is
+	// not licensed, and refuses agent tokens and frozen mutating procedures
+	// on Connect paths.
 	Handle(pattern string, h http.Handler)
+	// Deprecated: use License. Entitled(f) is License(Feature(f)).Enforce.
 	Entitled(feature string) bool
 	// Subscribe registers fn for NOTIFY on channel over the server's shared LISTEN connection.
 	// Call it only from Init. channel must match ^[a-z][a-z0-9_]{0,62}$.
@@ -35,21 +61,73 @@ type Host interface {
 	// The payload is not authenticated: any database session can NOTIFY this channel, so validate it.
 	// Subscribe opens no connections and starts no goroutines.
 	Subscribe(channel string, fn func(ctx context.Context, payload string))
+	// License returns the installation's grant of f.
+	License(f Feature) Grant
+	// OnLicenseChange registers fn to run after the license changes. Call it only from Init.
+	OnLicenseChange(fn func(ctx context.Context))
+	Jobs() Jobs
+	// Leader returns the cluster-wide singleton name of the module.
+	Leader(name string) Leader
+	Auth() Auth
+	// Audit writes e in tx.
+	Audit(ctx context.Context, tx pgx.Tx, e AuditEvent) error
+	// Seal encrypts plaintext with the server's secret key; it returns the
+	// ciphertext and the key id Open needs.
+	Seal(plaintext []byte) ([]byte, string, error)
+	Open(ciphertext []byte, keyID string) ([]byte, error)
+	// Mail queues m in tx: it is sent only if tx commits.
+	Mail(ctx context.Context, tx pgx.Tx, m Mail) error
+	// Notify sends NOTIFY channel in tx: listeners get it after commit.
+	Notify(ctx context.Context, tx pgx.Tx, channel, payload string) error
+	// Allow counts one call of key and reports whether it is within limit
+	// calls per fixed window; when not, wait is the time to the window's end.
+	Allow(ctx context.Context, key string, limit int, window time.Duration) (ok bool, wait time.Duration, err error)
+	Logger() *slog.Logger
+	Metrics() Metrics
+	// AddAuthConnector adds the external login kind c. Call it only from
+	// Init, with c.Feature() among the module's Features. It panics on a
+	// call after Init, a foreign feature, an invalid or reserved kind and
+	// a kind already added.
+	AddAuthConnector(c AuthConnector)
+	// Identity is the core identity service; usable from Init on.
+	Identity() Identity
+	// WebURL is the address of the web UI (WERBOT_WEB_URL) without a
+	// trailing "/".
+	WebURL() string
+}
+
+// GatewayHost is what the core hands to a module in InitGateway. Only the
+// core implements GatewayHost: a minor release may add methods to it.
+type GatewayHost interface {
+	License(f Feature) Grant
+	Logger() *slog.Logger
+	Metrics() Metrics
 }
 
 var (
 	mu       sync.Mutex
 	registry []Module
+	ui       fs.FS
 )
 
-// Register adds m to the registry, normally from an init func. It panics on an
-// empty Name, a nil Init or a Name that is already registered.
+// moduleName keeps ee_<Name> a valid River queue name: no double or
+// trailing underscore. Names are at most 31 bytes.
+var moduleName = regexp.MustCompile(`^[a-z](?:_?[a-z0-9])*$`)
+
+// Register adds m to the registry, normally from an init func. It panics on
+// an invalid Name, a nil Init, a feature outside Features() or a Name that is
+// already registered.
 func Register(m Module) {
-	if m.Name == "" {
-		panic("sdk: module with empty name")
+	if len(m.Name) > 31 || !moduleName.MatchString(m.Name) {
+		panic(`sdk: invalid module name "` + m.Name + `"`)
 	}
 	if m.Init == nil {
-		panic(`sdk: module "` + m.Name + `" has nil Init`)
+		panic(`sdk: module "` + m.Name + `" has no Init`)
+	}
+	for _, f := range m.Features {
+		if !slices.Contains(features, f) {
+			panic(`sdk: unknown feature "` + string(f) + `"`)
+		}
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -66,4 +144,22 @@ func Modules() []Module {
 	out := slices.Clone(registry)
 	slices.SortFunc(out, func(a, b Module) int { return strings.Compare(a.Name, b.Name) })
 	return out
+}
+
+// RegisterUI sets the web UI build the server embeds instead of the core one,
+// normally from an init func. It panics when a UI is already registered.
+func RegisterUI(fsys fs.FS) {
+	mu.Lock()
+	defer mu.Unlock()
+	if ui != nil {
+		panic("sdk: UI already registered")
+	}
+	ui = fsys
+}
+
+// UI returns the registered web UI build, or nil.
+func UI() fs.FS {
+	mu.Lock()
+	defer mu.Unlock()
+	return ui
 }
