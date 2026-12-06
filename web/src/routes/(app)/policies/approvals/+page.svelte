@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button, Chip, Drawer, EmptyState, Label, Modal, Skeleton, Table, toast, type SelectOption } from '#lib/ui/index.js';
+	import { Badge, Button, Chip, Drawer, EmptyState, Label, Modal, Skeleton, Table, toast, type SelectOption } from '#lib/ui/index.js';
 	import { approvalPolicies, members, resources, teams } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import { formatDuration } from '#lib/duration.js';
@@ -25,6 +25,7 @@
 	let failed = $state(false);
 	let menuOpen = $state('');
 	let removing = $state<ApprovalPolicy | null>(null);
+	let resetting = $state<ApprovalPolicy | null>(null);
 	// the drawer edits `editing` ('new' for a new policy) through `draft`
 	let editing = $state('');
 	let draft = $state<PolicyDraft>(toDraft());
@@ -85,6 +86,21 @@
 		await load();
 	}
 
+	// the saved policy as it is, only without its module rule: unsaved edits in the drawer stay unsaved
+	async function resetRule() {
+		const policy = resetting;
+		resetting = null;
+		const input = policy && fromDraft(toDraft(policy));
+		if (!policy || !input) return;
+		try {
+			await approvalPolicies.updateApprovalPolicy({ ...input, id: policy.id, rule: '' });
+			toast({ tone: 'success', text: m.common_saved() });
+		} catch (e) {
+			failToast(e);
+		}
+		await load();
+	}
+
 	onMount(load);
 </script>
 
@@ -113,6 +129,7 @@
 				<th>{m.approvals_resources()}</th>
 				<th>{m.approvals_mode()}</th>
 				<th>{m.approvals_max_duration()}</th>
+				<th>{m.approvals_rule()}</th>
 				<th></th>
 			{/snippet}
 			{#each list as policy (policy.id)}
@@ -133,6 +150,7 @@
 					</td>
 					<td><Label variant="soft">{policy.mode === 'auto' ? m.approvals_mode_auto() : m.approvals_mode_manual()}</Label></td>
 					<td class="muted">{formatDuration(policy.maxDuration)}</td>
+					<td>{#if policy.rule}<Badge tone="ghost">{policy.rule}</Badge>{:else}<span class="muted">{m.approvals_rule_core()}</span>{/if}</td>
 					<td class="more">
 						<RowMenu label={m.approvals_delete()} onselect={() => (removing = policy)} onedit={() => edit(policy)} bind:open={() => menuOpen === policy.id, (v) => (menuOpen = v ? policy.id : '')} />
 					</td>
@@ -142,16 +160,26 @@
 	{/if}
 </PageBody>
 
-<!-- Escape reaches the drawer too: ignore it while a select popup, the delete confirm or a menu is open -->
+<!-- Escape reaches the drawer too: ignore it while a select popup, a confirm or a menu is open -->
 <Drawer
-	bind:open={() => editing !== '', (v) => !v && !selectOpen() && !removing && !menuOpen && (editing = '')}
+	bind:open={() => editing !== '', (v) => !v && !selectOpen() && !removing && !resetting && !menuOpen && (editing = '')}
 	resizable
 	snapPoints={[560, 720]}
 	width={560}
 	title={current?.name ?? m.approvals_new()}
 >
 	{#if editing}
-		<ApprovalPolicyForm id="approval-policy" bind:draft {users} teams={teamOptions} resources={resourceOptions} {durationError} onsubmit={save} />
+		<ApprovalPolicyForm
+			id="approval-policy"
+			bind:draft
+			{users}
+			teams={teamOptions}
+			resources={resourceOptions}
+			{durationError}
+			rule={current?.rule}
+			onresetrule={() => (resetting = current ?? null)}
+			onsubmit={save}
+		/>
 	{/if}
 	{#snippet footer()}
 		{#if current}
@@ -168,6 +196,14 @@
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (removing = null)}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={remove}>{m.approvals_delete()}</Button>
+	{/snippet}
+</Modal>
+
+<Modal open={resetting !== null} onclose={() => (resetting = null)} title={m.approvals_rule_reset()}>
+	<p>{m.approvals_rule_reset_confirm()}</p>
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (resetting = null)}>{m.common_cancel()}</Button>
+		<Button size={40} variant="solid" onclick={resetRule}>{m.approvals_rule_reset()}</Button>
 	{/snippet}
 </Modal>
 

@@ -51,6 +51,28 @@ Rules that no policy changes:
 - **Commands.** A command approval (an `approval` command rule or custom policy, [policies.md](policies.md#command-approvals)) is never approved automatically. Without a matching policy owners and admins decide. It waits `command_approval_ttl`.
 - **Agents.** An AI agent asks through its sponsor: its access request needs a policy with `all_agents` among the requesters, and the grant belongs to the sponsor, so it also opens the resource to the sponsor's own sessions. Its command approvals go to the sponsor's approvers ([agents.md](agents.md#access-requests)).
 
+## Votes and approval rules
+
+Every approve or deny is a **vote**: one row per person and request in `approval_vote`, with the step it was cast on, the decision, a comment and `via` (where it came from: `ui` for **Requests** and the API, `oncall` for the on-call module, or a module's own channel). A person votes at most once per request (`you have already voted on this request`). The request shows its votes, its current step, the step deadline and its rule (`AccessRequest.votes`, `step`, `step_deadline`, `rule`; **Requests**, the request drawer). Only those who see a request see its votes. Each vote is audited as `access.request.approve` or `access.request.deny` with `{kind, comment, via, step, result}`, where `result` is the status after the vote (`internal/access/vote.go:73`).
+
+- **Core rule.** A policy without a `rule` uses the core rule: the first vote of someone allowed to decide decides the request (`internal/access/rulevote.go:31`). This is the behaviour of the sections above.
+- **Module rules.** A module of an Enterprise build can set `rule` on a `manual` policy (an `auto` policy never has one: the database refuses it, `approval rules apply only to manual policies`). Requests under that policy are then decided by the module's rule, for example an approval chain of several steps with N of M approvals each. The rule is fixed when the request is created, together with a snapshot of what the rule needs, at most 64 KiB (`internal/access/rulesafe.go:29`); later edits of the policy, its chain or team membership change only new requests. Two matching policies with different rules refuse the request (`conflicting approval rules`). A rule that fails, panics or answers nonsense denies the request, and the vote's audit carries `rule_error: true`. The requester (for an agent: its sponsor) never votes under a module rule, whatever `four_eyes` says.
+- **Step deadlines.** A rule can give each step a deadline. A step past its deadline ends the request as `expired`, never as approved; the `approval.expire` job records it with `{kind, step}`, and a vote after the deadline is refused with `request expired`.
+- **Owners and admins deny.** An owner or admin may deny any request but their own under any rule, including a module rule they are not part of; such a deny ends the request at once.
+- **Added approvers.** A module may add approvers to the current step of a pending request. Only enabled members count, never the requester; an added approver sees the request and decides on its step.
+- **On-call auto vote.** The Enterprise on-call module may cast an `oncall` vote for a requester who is on shift. It counts only for a person's own access request under the core rule and a policy without `four_eyes` (`internal/access/decide.go:85`); the module limits the grant to the end of the shift.
+- **Unavailable rule.** When the module that set a rule is not loaded or its license feature is not granted, new requests under the policy are refused with `approval rule unavailable` and approvals of pending ones are refused the same way; an owner or admin can still deny them, and they still expire ([failure-modes.md](failure-modes.md)). An owner or admin removes the rule on **Policies**, **Approvals** with **Reset to core rule** (`UpdateApprovalPolicy` with `rule: ""`, fresh MFA, audited as `approval_policy.update` with `rule: ""`); requests created before keep their rule. The API never sets another rule: any value other than `""` or the current rule is refused with `approval rule is managed by its module`. An update without `rule` keeps it.
+
+### Verified emails
+
+Modules that match people by email, such as on-call, trust only a **verified** email (`users.email_verified_at`; `Identity.UserByVerifiedEmail` finds the enabled member of the organization with that verified email). An email becomes verified when its owner proves the mailbox:
+
+- accepting an invite sent to it (`internal/identity/verified.go:25`, called by `AcceptInvite`);
+- resetting the password through a link sent to it, while it is still the user's email (`internal/identity/reset.go:72`);
+- signing in through an identity provider that vouches for it and gives the user's own email (`internal/identity/external.go:98`). OIDC providers vouch with the `email_verified` claim; Microsoft Entra ID sends no such claim, so its logins verify nothing. SAML and LDAP connectors treat any email the IdP or directory returns as verified.
+
+Changing the email on **Profile** clears the verification (`internal/identity/queries/core.sql:76`). Setup, SCIM provisioning and user creation alone leave it unverified.
+
 ## Plan approvals
 
 An agent that reaches an `approval` step can ask for all its steps at once with `propose_plan` ([mcp-remote.md](mcp-remote.md#propose_plan)). The plan is one pending approval of kind `plan` on **Requests**. Rules:

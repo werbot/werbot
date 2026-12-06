@@ -14,6 +14,7 @@
 	import ClassChips from '#lib/policies/ClassChips.svelte';
 	import PlanSteps from './PlanSteps.svelte';
 	import StatusBadge from './StatusBadge.svelte';
+	import VotesTable from './VotesTable.svelte';
 
 	interface Props {
 		/** the request to show (the page's ?id=); empty closes the drawer */
@@ -110,10 +111,25 @@
 			<PropertyRow label={m.requests_decided()}>{fmt(r.decidedAt)}</PropertyRow>
 		{/if}
 		{#if r.comment}<PropertyRow label={m.requests_comment()}>{r.comment}</PropertyRow>{/if}
+		{#if r.rule}
+			<PropertyRow label={m.requests_rule()}>
+				<Badge tone="ghost">{r.rule}</Badge>
+				{m.requests_step({ step: r.step + 1 })}
+			</PropertyRow>
+			{#if r.status === 'pending' && r.stepDeadline}
+				<PropertyRow label={m.requests_step_deadline()}>{fmt(r.stepDeadline)}</PropertyRow>
+			{/if}
+		{/if}
 		{#if r.kind === 'plan'}
 			<div class="steps">
 				<span class="steps__title">{m.requests_plan_title()}</span>
 				<PlanSteps steps={r.steps} />
+			</div>
+		{/if}
+		{#if r.votes.length > 0}
+			<div class="steps">
+				<span class="steps__title">{m.requests_votes_title()}</span>
+				<VotesTable votes={r.votes} />
 			</div>
 		{/if}
 		{#if explanation}

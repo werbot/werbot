@@ -31,6 +31,7 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await policy.getByRole('button', { name: en.approvals_create }).click();
 		await expect(policy).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'prod', exact: true })).toBeVisible();
+		await expect(page.getByRole('row').filter({ hasText: 'prod' })).toContainText(en.approvals_rule_core);
 
 		// bob (accepted in identity.spec) asks for 2h in his own browser context
 		const bobContext = await browser.newContext({ baseURL });
@@ -59,6 +60,10 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await drawer.getByRole('button', { name: en.requests_approve }).click();
 		await expect(page.getByText(en.requests_approved)).toBeVisible();
 		await expect(drawer.getByText(en.requests_status_approved)).toBeVisible();
+		// the owner's vote is the only one: voter, step 1, approve, ui
+		const vote = drawer.getByRole('table').getByRole('row').filter({ hasText: en.requests_vote_approve });
+		await expect(vote).toHaveCount(1);
+		for (const cell of ['owner', '1', en.requests_vote_approve, 'ui']) await expect(vote.getByRole('cell', { name: cell, exact: true })).toBeVisible();
 		// a decided request offers no decision
 		await expect(drawer.getByRole('button', { name: en.requests_approve })).toHaveCount(0);
 		await expect(drawer.getByRole('button', { name: en.requests_deny })).toHaveCount(0);

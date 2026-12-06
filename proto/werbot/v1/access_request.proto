@@ -61,6 +61,23 @@ message AccessRequest {
   bool can_decide = 21; // the caller may approve or deny it now
   repeated PlanStep steps = 22; // plan approvals only
   string explanation = 23; // the stored LLM explanation; empty: none yet
+  // The votes cast so far, oldest first (GetRequest and ListRequests; Approve
+  // and Deny answer without them).
+  repeated ApprovalVote votes = 24;
+  int32 step = 25; // the current step of a module rule; the core rule has only step 0
+  google.protobuf.Timestamp step_deadline = 26; // the end of the current step; unset: none
+  string rule = 27; // the module approval rule deciding it; empty: the core rule (the first vote decides)
+}
+
+// ApprovalVote is one person's decision on a request.
+message ApprovalVote {
+  string user_id = 1;
+  string user_login = 2; // empty once the user is deleted
+  int32 step = 3; // the step it was cast on
+  string decision = 4; // "approve" | "deny"
+  string via = 5; // where it came from: "ui", "oncall" or a module's channel
+  string comment = 6;
+  google.protobuf.Timestamp created_at = 7;
 }
 
 // Grant is time-limited access of a user to one resource.

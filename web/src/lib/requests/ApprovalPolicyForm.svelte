@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Checkbox, FilledField, Segmented, type SelectOption } from '#lib/ui/index.js';
+	import { Badge, Button, Checkbox, FilledField, Segmented, type SelectOption } from '#lib/ui/index.js';
 	import FieldRow from '#lib/FieldRow.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import LabelsEditor from '#lib/resources/LabelsEditor.svelte';
@@ -15,10 +15,14 @@
 		teams: SelectOption[];
 		resources: SelectOption[];
 		durationError: string;
+		/** the module approval rule of the saved policy; empty: the core rule */
+		rule?: string;
+		/** asks to reset the rule to the core rule */
+		onresetrule?: () => void;
 		onsubmit: () => void;
 	}
 
-	let { id, draft = $bindable(), users, teams, resources, durationError, onsubmit }: Props = $props();
+	let { id, draft = $bindable(), users, teams, resources, durationError, rule = '', onresetrule, onsubmit }: Props = $props();
 </script>
 
 <form
@@ -67,6 +71,15 @@
 		<PickList label={m.approvals_add_user()} options={users} bind:ids={draft.approvers.users} />
 		<PickList label={m.approvals_add_team()} options={teams} bind:ids={draft.approvers.teams} />
 	</fieldset>
+
+	{#if rule}
+		<fieldset>
+			<legend>{m.approvals_rule()}</legend>
+			<div><Badge tone="ghost">{rule}</Badge></div>
+			<p class="hint">{m.approvals_rule_hint()}</p>
+			<div><Button type="button" size={40} scheme="g" variant="plain" onclick={onresetrule}>{m.approvals_rule_reset()}</Button></div>
+		</fieldset>
+	{/if}
 
 	<fieldset>
 		<legend>{m.approvals_mode()}</legend>

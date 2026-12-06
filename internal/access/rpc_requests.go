@@ -228,7 +228,8 @@ func (h *RequestHandler) requestToProto(v RequestView) *werbotv1.AccessRequest {
 		Command: v.Command, Classes: v.Classes, Reason: v.Reason, PolicyId: idString(v.PolicyID), BreakGlass: v.BreakGlass,
 		Status: v.Status, DecidedBy: idString(v.DecidedBy), DecidedAt: timestamp(v.DecidedAt), Comment: v.Comment,
 		ExpiresAt: timestamp(&v.ExpiresAt), CreatedAt: timestamp(&v.CreatedAt), Url: h.svc.RequestURL(v.ID), CanDecide: v.CanDecide,
-		Explanation: v.Explanation}
+		Explanation: v.Explanation, Votes: votesToProto(v.Votes), Step: int32(v.Step), //nolint:gosec // a step is far below 2^31
+		StepDeadline: timestamp(v.StepDeadline), Rule: v.Rule}
 	if v.Kind != KindCommand {
 		out.Duration = durationpb.New(v.Duration)
 	}

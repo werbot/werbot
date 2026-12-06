@@ -62,6 +62,9 @@ type ApprovalPolicy struct {
 	CreatedBy                           *uuid.UUID
 	CreatedAt                           time.Time
 	Rule                                string // the module approval rule of a manual policy; "" the core rule
+	// SetRule is input of UpdateApprovalPolicy only: nil or the current rule
+	// keeps the rule, "" removes it; a module sets any other value.
+	SetRule *string
 }
 
 // Approval is an access request, a command approval or a plan.
