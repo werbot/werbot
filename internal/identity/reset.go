@@ -33,7 +33,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 		if err != nil {
 			return err
 		}
-		raw, err := issueToken(ctx, st, tokenPasswordReset, tokenClaims{UserID: &u.ID})
+		raw, err := issueToken(ctx, st, tokenPasswordReset, tokenClaims{UserID: &u.ID, Email: email})
 		if err != nil {
 			return err
 		}
@@ -47,6 +47,8 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 
 // ResetPassword sets a new password with a reset token and signs the user out
 // everywhere, CLI sessions included. A bad password leaves the token unspent.
+// The reset verifies the email the link was sent to, while it is still the
+// user's.
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
 	if err := validatePassword(newPassword); err != nil {
 		return err
@@ -67,21 +69,34 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err := st.UpdateUserPassword(ctx, dbq.UpdateUserPasswordParams{ID: *c.UserID, PasswordHash: hash}); err != nil {
 			return err
 		}
+		if err := markEmailVerified(ctx, tx, *c.UserID, c.Email); err != nil {
+			return err
+		}
 		if err := st.DeleteUserSessions(ctx, *c.UserID); err != nil {
 			return err
 		}
 		if err := st.RevokeUserCLISessions(ctx, dbq.RevokeUserCLISessionsParams{UserID: *c.UserID}); err != nil {
 			return err
 		}
-		var orgID *uuid.UUID
-		switch id, err := st.GetUserOrg(ctx, *c.UserID); {
-		case err == nil:
-			orgID = &id
-		case !errors.Is(err, pgx.ErrNoRows):
+		orgID, err := resetOrg(ctx, st, *c.UserID)
+		if err != nil {
 			return err
 		}
 		return writeUserAudit(ctx, tx, "auth.password_reset", orgID, *c.UserID)
 	})
+}
+
+// resetOrg is the organization the reset audit of userID goes to: the user's
+// first one, or nil without any.
+func resetOrg(ctx context.Context, st Store, userID uuid.UUID) (*uuid.UUID, error) {
+	id, err := st.GetUserOrg(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
 }
 
 // writeUserAudit is writeAudit for users who may have no organization.

@@ -84,7 +84,8 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 
 // linkExternal links userID to the subject of id through ref.Link in tx and
 // syncs the mapping of ref; it returns the role the mapping gave, if any. A
-// disabled member is refused before the link.
+// disabled member is refused before the link. A verified email of id that is
+// the user's email verifies it.
 func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, id ExternalIdentity) (string, error) {
 	if err := checkEnabled(ctx, newStore(tx), ref.OrgID, userID); err != nil {
 		return "", err
@@ -93,6 +94,11 @@ func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userI
 		return "", ErrNoAccount
 	} else if err != nil {
 		return "", err
+	}
+	if id.EmailVerified { // an IdP-vouched email verifies the user's own email only
+		if err := markEmailVerified(ctx, tx, userID, normalizeEmail(id.Email)); err != nil {
+			return "", err
+		}
 	}
 	diff, err := s.syncMapping(ctx, tx, ref.OrgID, userID, ref.Mapping, mappingClaims(id))
 	return diff.Role, err

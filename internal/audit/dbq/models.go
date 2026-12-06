@@ -856,13 +856,14 @@ type TotpSecret struct {
 }
 
 type User struct {
-	ID           uuid.UUID
-	Email        string
-	Login        string
-	Name         string
-	PasswordHash string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID              uuid.UUID
+	Email           string
+	Login           string
+	Name            string
+	PasswordHash    string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	EmailVerifiedAt *time.Time
 }
 
 type UserIdpLink struct {

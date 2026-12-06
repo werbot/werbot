@@ -81,3 +81,8 @@ func (h hostIdentity) DeleteTeam(ctx context.Context, tx pgx.Tx, orgID, teamID u
 func (h hostIdentity) SetTeamMember(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error {
 	return sdkErr(h.svc.SetTeamMemberTx(ctx, tx, orgID, teamID, userID, member))
 }
+
+func (h hostIdentity) UserByVerifiedEmail(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) (uuid.UUID, bool, error) {
+	id, ok, err := h.svc.UserByVerifiedEmail(ctx, tx, orgID, email)
+	return id, ok, sdkErr(err)
+}

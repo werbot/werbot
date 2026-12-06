@@ -207,10 +207,10 @@ func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 
 // AcceptInvite joins the invited organization. A signed-in user must own the
 // invited email and keeps the session (token ""); an existing user confirms
-// with the password, a new one is created from Login, Name and Password.
-// Both get a session in the organization, unless the user has a second
-// factor: then token is "" and the user signs in through the login page.
-// Any failure leaves the token unspent.
+// with the password, a new one is created from Login, Name and Password;
+// each way verifies the invited email. Both get a session in the organization,
+// unless the user has a second factor: then token is "" and the user signs in
+// through the login page. Any failure leaves the token unspent.
 func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent string) (string, error) {
 	p, signedIn := principal.From(ctx)
 	var token string
@@ -235,11 +235,7 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent st
 		} else if userID, err = s.inviteeUser(ctx, st, c.Email, in); err != nil {
 			return err
 		}
-		err = st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: *c.OrgID, UserID: userID, Role: c.Role})
-		if isUniqueViolation(err) {
-			return fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)
-		}
-		if err != nil {
+		if err := joinInvited(ctx, tx, st, userID, c); err != nil {
 			return err
 		}
 		if !signedIn {
