@@ -189,7 +189,7 @@ Open SSH sessions end within 2 seconds of the commit, with `terminated`, or with
 
 **Reactivation.** Three ways enable the member again and write `member.reactivate`:
 
-- SCIM `active` true.
+- SCIM `active` true, a `POST /Users` with `active` true included. A `POST /Users` without `active` keeps the state of an existing membership.
 - An SSF event `account-enabled`.
 - **Reactivate** on the Members page (`MemberService.ReactivateMember`, `internal/identity/deprovision.go:179`): an owner or admin with a fresh second factor; only an owner reactivates an owner.
 

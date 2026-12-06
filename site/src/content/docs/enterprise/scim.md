@@ -1,0 +1,91 @@
+---
+title: SCIM provisioning
+sidebar:
+  badge:
+    text: Enterprise
+---
+
+Werbot Enterprise lets an identity provider create, update and deactivate members and map its groups to teams over SCIM 2.0 (RFC 7643, RFC 7644). It needs a [license](/enterprise/license/) with the feature `scim`. Tested against the request formats of Microsoft Entra ID and Okta.
+
+SCIM is the fast way off: when the IdP deactivates a user, Werbot disables the membership at once and ends the user's open SSH sessions. The target from the IdP request to the cut is 5 seconds.
+
+## The token
+
+One SCIM token serves an organization, and it is bound to one identity provider of the organization: an [OpenID Connect](/sso/) or a [SAML](/enterprise/sso-saml/) provider. The users SCIM creates sign in through that provider, and its [claims mapping](/sso/#claims-mapping) gives them their roles.
+
+Open **Organization, SCIM provisioning** (owners and admins; the rotation asks for your second factor again if you have one):
+
+1. Pick the **Identity provider** and press **Rotate token**, then confirm.
+2. Copy the token from the dialog. It starts with `scim_` and is shown only once: Werbot stores only its hash.
+3. Copy the **SCIM base URL**: `https://<your Werbot>/api/ee/scim/v2`.
+
+A new rotation on the same provider keeps the previous token working for 24 hours, so the IdP can be updated without a gap; the page shows until when. A rotation to another provider ends the previous token at once. Werbot never logs or audits a token; the audit event `scim.token.rotate` names only the provider.
+
+## Microsoft Entra ID
+
+In the Entra admin center, open the enterprise application of Werbot, then **Provisioning**:
+
+1. Set **Provisioning Mode** to **Automatic**.
+2. **Tenant URL**: the SCIM base URL. **Secret Token**: the SCIM token. Press **Test Connection**, then save.
+3. Keep the default attribute mappings: `userPrincipalName` to `userName`, `mail` to `emails[type eq "work"].value`, `objectId` to `externalId`.
+4. Assign users and groups to the application and start provisioning.
+
+Entra runs a provisioning cycle about every 40 minutes. To take a user off at once, open **Provision on demand** for that user after disabling it: the deactivation reaches Werbot within seconds. Werbot accepts the requests Entra sends without the feature flag `aadOptscim062020`, the string values `"True"` and `"False"` of `active` included, so the flag is not needed.
+
+## Okta
+
+In the Okta admin console, open the application of Werbot:
+
+1. On **General**, enable **SCIM provisioning** (SCIM 2.0).
+2. On **Provisioning, Integration**: **SCIM connector base URL** is the SCIM base URL, **Unique identifier field for users** is `userName`, **Authentication Mode** is **HTTP Header** with the SCIM token as the bearer token. Enable **Push New Users**, **Push Profile Updates** and **Push Groups**.
+3. On **Provisioning, To App**, enable **Create Users**, **Update User Attributes** and **Deactivate Users**.
+4. Push the groups that should become teams on **Push Groups**.
+
+**Deactivate** in Okta sends `active` false and disables the membership. **Suspend** in Okta sends nothing over SCIM: to end the sessions of a suspended user, add a [Shared Signals](/enterprise/ssf/) stream, or deactivate the user.
+
+## Users
+
+- **Create**: `POST /Users` needs an email, in `emails` or as the `userName`. When a Werbot user has that email, Werbot links the SCIM user to it and adds the membership if there is none. An existing membership keeps its role. Without `active` in the body it also keeps its state: a member disabled by Shared Signals, the hourly check or an earlier SCIM deactivation stays disabled. With `active` the body sets the state: `true` enables the membership again, whatever disabled it, because the IdP decides. Otherwise Werbot creates the user, with the login from `userName`, and the membership with the role `member`. A new user has no password. It signs in through an identity provider of the organization: the token's provider, or another enabled provider that links it by a verified email ([linking](/sso/#provisioning-and-linking)).
+- **Email and name** are set only when Werbot creates the user. Later changes from the IdP are kept and answered back to the IdP, but the user's email and name in Werbot stay: users are shared between organizations, and one organization's IdP must not take over an account.
+- **Deactivate**: `active` false (`PUT` or `PATCH`) or `DELETE /Users/{id}` disables the membership with the reason `scim`. A `PUT` without `active` keeps the state. The member stays, shown as **Disabled** on the Members page.
+- **Reactivate**: `active` true enables the membership again, in `PUT`, `PATCH` or `POST /Users`.
+
+Disabling a membership ([details](/sso/#disabling-a-member)), in one transaction: the cookie sessions end, the CLI sessions are revoked, grants and pending requests are revoked, agent runs the member sponsors end, the gateways end the member's open SSH sessions, and the audit gets `member.deprovision` with the source `scim:<idp_id>`. A disabled member cannot sign in, and SSH keys, CLI certificates and refresh tokens stop working.
+
+**Last owner.** The last enabled owner is never disabled: SCIM answers `400` `last owner cannot be disabled`. Keep a second owner who signs in with a password, outside the IdP.
+
+## Groups and roles
+
+- A SCIM group is a team of the same name. A team of that name made in Werbot is never taken over: the IdP gets `409` with `uniqueness`.
+- SCIM adds and removes only the members it provisioned through this token. Members added to the team in Werbot stay.
+- Renaming the group renames the team; deleting the group deletes the team.
+- Roles follow the role rules of the provider's claims mapping on its group claim (`groups` for OpenID Connect, the groups attribute for SAML), applied to the user's SCIM groups whenever the groups change. When any role rule of the provider uses another claim, SCIM sets no roles and the roles come from sign-in only. The role `owner` is never set or taken away by SCIM.
+
+## What is supported
+
+| Supported | Not supported |
+| --- | --- |
+| `/Users`, `/Groups`: `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `/Bulk` |
+| Filters: `eq` terms joined by `and`, `members[value eq "…"]` | Other filter operators, `or`, `not` |
+| Pagination: `startIndex`, `count` (at most 100 per page) | Sorting |
+| `excludedAttributes` (for example `members`) | ETags, `/Me` |
+| `/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas` | |
+
+Limits: 600 requests a minute per organization (`429` with `Retry-After` above it), bodies up to 1 MiB.
+
+## Errors
+
+| Answer | Meaning |
+| --- | --- |
+| `401` `invalid token` | No token, a wrong one, or a previous token past its 24 hours. |
+| `403` `feature not licensed` | The license has no feature `scim`. |
+| `400` with `invalidFilter`, `invalidPath`, `invalidSyntax` or `invalidValue` | A request Werbot cannot read; the detail names what. |
+| `409` `uniqueness` | The `userName`, the group name or the `externalId` is taken. |
+| `429` `too many requests` | Over the rate limit; retry after `Retry-After` seconds. |
+
+Werbot logs a failed request with its method, route, status and error: never the token or the body.
+
+## License
+
+- Without the feature `scim`, every SCIM request answers `403`; the token and the SCIM users stay in the database.
+- After the [grace period](/enterprise/license/#states), SCIM keeps working, but the token cannot be rotated until a renewed license is uploaded.
