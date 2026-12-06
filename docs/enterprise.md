@@ -19,6 +19,10 @@ A module is part of the binary; nothing is loaded at run time. On every start:
 
 When a license arrives, changes or goes, modules start or stop their background work within seconds, without a restart.
 
+A module's periodic jobs run once when its background work starts (a restart or a new grant), then on their interval.
+
+The `sso` module adds SAML 2.0 and LDAP/Active Directory sign-in as connectors of the core login page ([sso.md](sso.md)).
+
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
 ### Modules built for the deprecated `Feature` field
