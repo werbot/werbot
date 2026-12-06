@@ -85,7 +85,7 @@ func TestPlanApproveExpiry(t *testing.T) {
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now().Add(10*time.Minute), out.ExpiresAt, 5*time.Second)
 
-	assert.Equal(t, []map[string]any{{"kind": "plan", "comment": "ok"}}, eventData(t, e.pool, "access.request.approve", long.ID))
+	assert.Equal(t, []map[string]any{{"kind": "plan", "comment": "ok", "via": "ui", "step": float64(0), "result": "approved"}}, eventData(t, e.pool, "access.request.approve", long.ID))
 	assert.Empty(t, grants(t, e.pool, long.ID))
 	assert.Empty(t, e.q.Of("access_decision"), "the agent reads the decision with run_status")
 	select {
@@ -106,7 +106,7 @@ func TestPlanApproveExpiry(t *testing.T) {
 	denied := e.propose(t, 0, "web", "make test")
 	_, err = e.svc.Decide(bg, e.f.Principal(e.f.OwnerID), denied.ID, false, "")
 	require.NoError(t, err)
-	assert.Equal(t, []map[string]any{{"kind": "plan", "comment": ""}}, eventData(t, e.pool, "access.request.deny", denied.ID))
+	assert.Equal(t, []map[string]any{{"kind": "plan", "comment": "", "via": "ui", "step": float64(0), "result": "denied"}}, eventData(t, e.pool, "access.request.deny", denied.ID))
 }
 
 // TestPlanCovers: a plan covers a write only for a step needing an approval

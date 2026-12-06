@@ -181,6 +181,7 @@ UPDATE approval SET status = $1, decided_by = $2, decided_at = now(), comment = 
             COALESCE((SELECT r.expires_at FROM agent_run r WHERE r.id = approval.agent_run_id AND r.org_id = approval.org_id), now()))
         ELSE now() + make_interval(secs => $4::float8) END
 WHERE approval.id = $5 AND approval.org_id = $6 AND approval.status = 'pending' AND approval.expires_at > now()
+    AND (approval.step_deadline IS NULL OR approval.step_deadline > now())
 RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline
 `
 
@@ -193,7 +194,7 @@ type DecideApprovalParams struct {
 	OrgID     uuid.UUID
 }
 
-// Only a pending approval before its deadline changes: one of concurrent decisions wins.
+// Only a pending approval before its deadline and its step deadline changes: one of concurrent decisions wins.
 // grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it;
 // for an approved plan it is the plan's duration, never past the end of its agent run (none: now).
 func (q *Queries) DecideApproval(ctx context.Context, arg DecideApprovalParams) (Approval, error) {
@@ -392,7 +393,7 @@ func (q *Queries) GetApproval(ctx context.Context, arg GetApprovalParams) (Appro
 }
 
 const getApprovalState = `-- name: GetApprovalState :one
-SELECT status, expires_at <= now() AS overdue FROM approval WHERE id = $1 AND org_id = $2
+SELECT status, (expires_at <= now() OR coalesce(step_deadline <= now(), false))::bool AS overdue FROM approval WHERE id = $1 AND org_id = $2
 `
 
 type GetApprovalStateParams struct {

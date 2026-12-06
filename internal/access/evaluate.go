@@ -103,8 +103,12 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 }
 
 // canDecide reports whether user may decide a under the current policies; a
-// plan only who may decide a command on the resource of every step.
+// plan only who may decide a command on the resource of every step. An
+// approver a module added to the current step may too, unless the requester.
 func (e evaluator) canDecide(a Approval, user uuid.UUID) bool {
+	if user != a.RequesterID && a.addedApprover(user, a.Step) {
+		return true
+	}
 	if a.Kind == KindPlan {
 		return e.canDecidePlan(a, user)
 	}
@@ -113,9 +117,11 @@ func (e evaluator) canDecide(a Approval, user uuid.UUID) bool {
 	return ok && matched && canDecide(a, t, who.approver)
 }
 
-// visible reports whether user sees a: the requester, a possible approver, an owner or an admin.
+// visible reports whether user sees a: the requester, a possible approver,
+// an approver a module added to any step, a voter, an owner or an admin.
 func (e evaluator) visible(a Approval, user uuid.UUID) bool {
-	return user == a.RequesterID || isManager(e.members[user].Role) || e.canDecide(a, user)
+	return user == a.RequesterID || isManager(e.members[user].Role) || e.canDecide(a, user) ||
+		a.addedApprover(user, -1) || a.voted(user)
 }
 
 // membersWhere returns the members keep accepts, by user id.

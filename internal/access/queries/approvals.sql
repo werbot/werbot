@@ -34,7 +34,7 @@ RETURNING *;
 SELECT * FROM approval WHERE id = @id AND org_id = @org_id;
 
 -- name: DecideApproval :one
--- Only a pending approval before its deadline changes: one of concurrent decisions wins.
+-- Only a pending approval before its deadline and its step deadline changes: one of concurrent decisions wins.
 -- grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it;
 -- for an approved plan it is the plan's duration, never past the end of its agent run (none: now).
 UPDATE approval SET status = @status, decided_by = @decided_by, decided_at = now(), comment = @comment,
@@ -44,10 +44,11 @@ UPDATE approval SET status = @status, decided_by = @decided_by, decided_at = now
             COALESCE((SELECT r.expires_at FROM agent_run r WHERE r.id = approval.agent_run_id AND r.org_id = approval.org_id), now()))
         ELSE now() + make_interval(secs => sqlc.narg(grant_secs)::float8) END
 WHERE approval.id = @id AND approval.org_id = @org_id AND approval.status = 'pending' AND approval.expires_at > now()
+    AND (approval.step_deadline IS NULL OR approval.step_deadline > now())
 RETURNING *;
 
 -- name: GetApprovalState :one
-SELECT status, expires_at <= now() AS overdue FROM approval WHERE id = @id AND org_id = @org_id;
+SELECT status, (expires_at <= now() OR coalesce(step_deadline <= now(), false))::bool AS overdue FROM approval WHERE id = @id AND org_id = @org_id;
 
 -- name: CancelApproval :one
 -- An agent run (agent_run_id set) cancels only the requests of that run.

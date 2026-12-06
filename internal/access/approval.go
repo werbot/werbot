@@ -78,6 +78,25 @@ type Approval struct {
 	DecidedAt                                               *time.Time
 	Steps                                                   []PlanStep // KindPlan only
 	Explanation                                             string     // the stored LLM explanation; "" none yet
+	Step                                                    int        // the current step; the core rule has only step 0
+	StepDeadline                                            *time.Time // the end of the current step; nil: none
+	Votes                                                   []Vote     // with views and decisions
+	approvers                                               []stepUser // enabled members a module added, every step
+}
+
+// Vote is one person's decision on an approval.
+type Vote struct {
+	UserID                 uuid.UUID
+	Login                  string // "" once the user is deleted
+	Step                   int
+	Decision, Via, Comment string
+	CreatedAt              time.Time
+}
+
+// stepUser is a user of one step of an approval.
+type stepUser struct {
+	UserID uuid.UUID
+	Step   int
 }
 
 // CreateRequestInput asks for access to one resource or to the resources matching Selector.

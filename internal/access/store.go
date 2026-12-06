@@ -35,6 +35,10 @@ type Store interface {
 	ReuseCommandApproval(ctx context.Context, arg dbq.ReuseCommandApprovalParams) (dbq.Approval, error)
 	ResourceType(ctx context.Context, arg dbq.ResourceTypeParams) (string, error)
 	SetApprovalExplanation(ctx context.Context, arg dbq.SetApprovalExplanationParams) (int64, error)
+	LockApproval(ctx context.Context, arg dbq.LockApprovalParams) (dbq.LockApprovalRow, error)
+	InsertVote(ctx context.Context, arg dbq.InsertVoteParams) (int64, error)
+	ListVotes(ctx context.Context, arg dbq.ListVotesParams) ([]dbq.ListVotesRow, error)
+	ListApproversOf(ctx context.Context, arg dbq.ListApproversOfParams) ([]dbq.ListApproversOfRow, error)
 
 	PlanRun(ctx context.Context, arg dbq.PlanRunParams) (dbq.PlanRunRow, error)
 	ResourcesByName(ctx context.Context, arg dbq.ResourcesByNameParams) ([]dbq.ResourcesByNameRow, error)

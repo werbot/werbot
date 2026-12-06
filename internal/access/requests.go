@@ -46,7 +46,8 @@ func toApproval(r dbq.Approval) (Approval, error) {
 		ResourceID: r.ResourceID, PolicyID: r.PolicyID, DecidedBy: r.DecidedBy, InstanceID: r.GatewayInstanceID,
 		Duration:      time.Duration(r.Duration.Microseconds)*time.Microsecond + time.Duration(r.Duration.Days)*24*time.Hour,
 		CommandSHA256: r.CommandSha256, Classes: r.Classes, Reason: r.Reason, Status: r.Status, Comment: r.Comment,
-		BreakGlass: r.BreakGlass, ExpiresAt: r.ExpiresAt, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt}
+		BreakGlass: r.BreakGlass, ExpiresAt: r.ExpiresAt, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
+		Step: int(r.Step), StepDeadline: r.StepDeadline}
 	if r.Command != nil {
 		a.Command = *r.Command
 	}
