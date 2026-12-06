@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -207,4 +208,42 @@ func TestHostMailSkipsDisabled(t *testing.T) {
 		return e
 	}
 	assert.Equal(t, []string{email(f.OwnerID)}, mails.To("td.alert"), "the enabled owner only")
+}
+
+// TestHostSafeHTTP: every module of a host gets a copy of the one safehttp
+// client: special addresses refused, redirects returned, 30 s timeout.
+func TestHostSafeHTTP(t *testing.T) {
+	var hosts []sdk.Host
+	keep := func(_ context.Context, h sdk.Host) error { hosts = append(hosts, h); return nil }
+	newTestHost(t, Config{}, grants{}, sdk.Module{Name: "a", Init: keep}, sdk.Module{Name: "b", Init: keep})
+	require.Len(t, hosts, 2)
+	c := hosts[0].SafeHTTP()
+	other := hosts[1].SafeHTTP()
+	assert.Same(t, c.Transport, other.Transport, "one connection pool")
+	c.Timeout = time.Millisecond
+	assert.Equal(t, 30*time.Second, hosts[0].SafeHTTP().Timeout, "a change stays in the caller's copy")
+	assert.Equal(t, 30*time.Second, other.Timeout)
+	c.Timeout = 30 * time.Second
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(srv.Close)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+	require.NoError(t, err)
+	res, err := srv.Client().Do(req)
+	require.NoError(t, err, "positive control: the server answers another client")
+	require.NoError(t, res.Body.Close())
+	get := func(url string) error {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+		require.NoError(t, err)
+		res, err := c.Do(req)
+		if err == nil {
+			_ = res.Body.Close()
+		}
+		return err
+	}
+	assert.ErrorContains(t, get(srv.URL), "address 127.0.0.1 is not allowed")
+	assert.ErrorContains(t, get("http://10.0.0.1/"), "address 10.0.0.1 is not allowed")
+
+	assert.Equal(t, http.ErrUseLastResponse, c.CheckRedirect(nil, nil), "a redirect is the answer")
+	assert.Equal(t, 30*time.Second, c.Timeout)
 }

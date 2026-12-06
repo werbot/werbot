@@ -174,9 +174,6 @@ UPDATE team SET name = @name WHERE id = @id AND org_id = @org_id RETURNING id, n
 -- name: DeleteTeam :one
 DELETE FROM team WHERE id = @id AND org_id = @org_id RETURNING name;
 
--- name: AddTeamMember :exec
-INSERT INTO team_member (team_id, org_id, user_id) VALUES (@team_id, @org_id, @user_id);
-
 -- name: RemoveTeamMember :execrows
 DELETE FROM team_member WHERE team_id = @team_id AND org_id = @org_id AND user_id = @user_id;
 

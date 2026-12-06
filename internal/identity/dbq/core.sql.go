@@ -13,21 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const addTeamMember = `-- name: AddTeamMember :exec
-INSERT INTO team_member (team_id, org_id, user_id) VALUES ($1, $2, $3)
-`
-
-type AddTeamMemberParams struct {
-	TeamID uuid.UUID
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-}
-
-func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error {
-	_, err := q.db.Exec(ctx, addTeamMember, arg.TeamID, arg.OrgID, arg.UserID)
-	return err
-}
-
 const createMembership = `-- name: CreateMembership :exec
 INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, $3)
 `

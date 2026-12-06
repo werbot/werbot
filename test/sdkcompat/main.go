@@ -41,8 +41,14 @@ func initServer(ctx context.Context, h sdk.Host) error {
 	h.Jobs().Periodic("compat.job", time.Hour, struct{}{})
 	h.Leader("main").Run(ctx, func(ctx context.Context) error { <-ctx.Done(); return nil })
 	h.AddAuthConnector(connector{})
-	_ = h.Identity()
+	id := h.Identity()
+	_, _, _, _, _ = id.ExternalLogin, id.Deprovision, id.Reactivate, id.RevokeSessions, id.Provision
+	_, _, _, _, _ = id.ApplyRoleMapping, id.CreateTeam, id.RenameTeam, id.DeleteTeam, id.SetTeamMember
+	_ = sdk.ProvisionInput{Email: "a@example.com", Name: "A", LoginHint: "a"}
+	_ = []string{sdk.ReasonSCIM, sdk.ReasonSSF, sdk.ReasonIdP}
+	_ = []error{sdk.ErrAlreadyExists, sdk.ErrInvalidArgument, sdk.ErrLastOwner}
 	_ = h.WebURL()
+	_ = h.SafeHTTP()
 	h.Handle("/api/ee/compat/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := serve(r.Context(), h); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

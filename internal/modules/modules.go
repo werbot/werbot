@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,6 +22,7 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/sdk"
 )
@@ -44,13 +46,16 @@ type Config struct {
 	// Mutating is the set of frozen procedures "/<service>/<method>"; nil:
 	// MutatingProcedures of the global registries.
 	Mutating map[string]bool
-	// Identity is the identity service of Host.Identity.
-	Identity sdk.Identity
+	// Identity is the identity service behind Host.Identity.
+	Identity *identity.Service
 	// Connectors receive the modules' auth connectors; nil: a private registry.
 	Connectors *identity.Connectors
 	// WebURL is the web UI address of Host.WebURL; New trims a trailing "/".
 	WebURL string
 }
+
+// safeHTTPTimeout bounds a request of Host.SafeHTTP.
+const safeHTTPTimeout = 30 * time.Second
 
 // Host runs the modules of one server.
 type Host struct {
@@ -58,6 +63,7 @@ type Host struct {
 	mods    []*module
 	mux     *http.ServeMux
 	workers *river.Workers
+	http    *http.Client // Host.SafeHTTP of every module
 }
 
 // New returns the host of mods, ordered by Name.
@@ -70,7 +76,7 @@ func New(cfg Config, mods []sdk.Module) *Host {
 	if cfg.Mutating == nil {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
 	}
-	h := &Host{cfg: cfg}
+	h := &Host{cfg: cfg, http: safehttp.NewClient(safeHTTPTimeout)}
 	for _, m := range byName(mods) {
 		h.mods = append(h.mods, &module{host: h, m: m, logger: cfg.Logger.With("module", m.Name)})
 	}

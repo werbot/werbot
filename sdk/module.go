@@ -94,6 +94,14 @@ type Host interface {
 	// WebURL is the address of the web UI (WERBOT_WEB_URL) without a
 	// trailing "/".
 	WebURL() string
+	// SafeHTTP is the client for URLs that outside parties name: it refuses
+	// to connect to special-purpose addresses (RFC 6890: loopback, private,
+	// link-local and the like), uses no proxy, needs TLS 1.2 or later, times
+	// out after 30 s and returns a redirect as the 3xx response instead of
+	// following it. Callers cap the response body they read. Each call
+	// returns a copy with the host's transport (one connection pool), so a
+	// module may change its fields without changing anyone else's client.
+	SafeHTTP() *http.Client
 }
 
 // GatewayHost is what the core hands to a module in InitGateway. Only the

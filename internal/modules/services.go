@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"time"
@@ -29,6 +30,12 @@ const maxMailRecipients = 50
 var identName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
 func (m *module) Auth() sdk.Auth { return auth{} }
+
+// SafeHTTP is a copy of the host's safehttp client: its transport is shared.
+func (m *module) SafeHTTP() *http.Client {
+	c := *m.host.http
+	return &c
+}
 
 // Audit writes e as the module's audit event: actor kind user with
 // ActorUserID, else system; the client IP of the request.

@@ -54,8 +54,11 @@ type Store interface {
 	CreateTeam(ctx context.Context, arg dbq.CreateTeamParams) (dbq.CreateTeamRow, error)
 	RenameTeam(ctx context.Context, arg dbq.RenameTeamParams) (dbq.RenameTeamRow, error)
 	DeleteTeam(ctx context.Context, arg dbq.DeleteTeamParams) (string, error)
-	AddTeamMember(ctx context.Context, arg dbq.AddTeamMemberParams) error
 	RemoveTeamMember(ctx context.Context, arg dbq.RemoveTeamMemberParams) (int64, error)
+	TeamAndMemberExist(ctx context.Context, arg dbq.TeamAndMemberExistParams) (bool, error)
+	JoinTeam(ctx context.Context, arg dbq.JoinTeamParams) (int64, error)
+	UserIDByEmail(ctx context.Context, email string) (uuid.UUID, error)
+	JoinOrg(ctx context.Context, arg dbq.JoinOrgParams) error
 	UserTeams(ctx context.Context, arg dbq.UserTeamsParams) ([]uuid.UUID, error)
 	ListOrgMembers(ctx context.Context, orgID uuid.UUID) ([]dbq.ListOrgMembersRow, error)
 	CreateOrgSetting(ctx context.Context, orgID uuid.UUID) error

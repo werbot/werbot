@@ -24,3 +24,16 @@ func TestSignupLoginName(t *testing.T) {
 	}
 	assert.Regexp(t, loginPattern, strings.Repeat("x", 28)+"-999", "the longest suffixed login fits users.login")
 }
+
+// TestLoginFromHint: a provisioning hint is an email or a login.
+func TestLoginFromHint(t *testing.T) {
+	for hint, want := range map[string]string{
+		"Alice.Smith@x.io":      "alice-smith",
+		"__a":                   "user",
+		"Ж":                     "user",
+		strings.Repeat("y", 40): strings.Repeat("y", 28),
+		"bob":                   "bob",
+	} {
+		assert.Equal(t, want, signupLogin(hint), hint)
+	}
+}

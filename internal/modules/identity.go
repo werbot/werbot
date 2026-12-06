@@ -1,0 +1,83 @@
+package modules
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/sdk"
+)
+
+func (m *module) Identity() sdk.Identity { return hostIdentity{m.host.cfg.Identity} }
+
+// hostIdentity is the identity service as modules see it: the methods of
+// the sdk with core errors turned into sdk errors.
+type hostIdentity struct{ svc *identity.Service }
+
+var _ sdk.Identity = hostIdentity{}
+
+// sdkErrs are the core errors a module can tell apart, most specific first.
+var sdkErrs = []struct{ core, sdk error }{
+	{identity.ErrLastOwner, sdk.ErrLastOwner},
+	{apperr.ErrNotFound, sdk.ErrNotFound},
+	{apperr.ErrAlreadyExists, sdk.ErrAlreadyExists},
+	{apperr.ErrInvalidArgument, sdk.ErrInvalidArgument},
+}
+
+// sdkErr wraps err in the sdk error of its class, keeping the text and err
+// itself; other errors pass as they are.
+func sdkErr(err error) error {
+	for _, e := range sdkErrs {
+		if errors.Is(err, e.core) {
+			return fmt.Errorf("%w: %w", e.sdk, err)
+		}
+	}
+	return err
+}
+
+func (h hostIdentity) ExternalLogin(ctx context.Context, ref sdk.IdPRef, id sdk.ExternalIdentity, userAgent string) (sdk.LoginResult, error) {
+	return h.svc.ExternalLogin(ctx, ref, id, userAgent)
+}
+
+func (h hostIdentity) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
+	return sdkErr(h.svc.Deprovision(ctx, tx, orgID, userID, reason, source))
+}
+
+func (h hostIdentity) Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error {
+	return sdkErr(h.svc.Reactivate(ctx, tx, orgID, userID, source))
+}
+
+func (h hostIdentity) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
+	return sdkErr(h.svc.RevokeSessions(ctx, tx, orgID, userID, reason))
+}
+
+func (h hostIdentity) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in sdk.ProvisionInput) (uuid.UUID, bool, error) {
+	id, created, err := h.svc.Provision(ctx, tx, orgID, in)
+	return id, created, sdkErr(err)
+}
+
+func (h hostIdentity) ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref sdk.IdPRef, userID uuid.UUID, groups []string) error {
+	return sdkErr(h.svc.ApplyRoleMapping(ctx, tx, ref, userID, groups))
+}
+
+func (h hostIdentity) CreateTeam(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, name string) (uuid.UUID, error) {
+	id, err := h.svc.CreateTeamTx(ctx, tx, orgID, name)
+	return id, sdkErr(err)
+}
+
+func (h hostIdentity) RenameTeam(ctx context.Context, tx pgx.Tx, orgID, teamID uuid.UUID, name string) error {
+	return sdkErr(h.svc.RenameTeamTx(ctx, tx, orgID, teamID, name))
+}
+
+func (h hostIdentity) DeleteTeam(ctx context.Context, tx pgx.Tx, orgID, teamID uuid.UUID) error {
+	return sdkErr(h.svc.DeleteTeamTx(ctx, tx, orgID, teamID))
+}
+
+func (h hostIdentity) SetTeamMember(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error {
+	return sdkErr(h.svc.SetTeamMemberTx(ctx, tx, orgID, teamID, userID, member))
+}

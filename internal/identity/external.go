@@ -27,8 +27,6 @@ type (
 	ClaimMapping = sdk.ClaimMapping
 )
 
-var _ sdk.Identity = (*Service)(nil)
-
 // ErrNoAccount answers an IdP login that matches no member and may not create one.
 var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenied)
 

@@ -24,8 +24,6 @@ func (m *module) AddAuthConnector(c sdk.AuthConnector) {
 	}
 }
 
-func (m *module) Identity() sdk.Identity { return m.host.cfg.Identity }
-
 func (m *module) WebURL() string { return m.host.cfg.WebURL }
 
 // licensedConnector calls its connector only while the connector's feature

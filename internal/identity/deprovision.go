@@ -14,13 +14,15 @@ import (
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
-// The reasons a membership is disabled and its sessions revoked for.
+// The reasons a membership is disabled and its sessions revoked for: the
+// sdk's, which modules pass.
 const (
-	ReasonSCIM = "scim"
-	ReasonSSF  = "ssf"
-	ReasonIdP  = "idp" //nolint:revive // name fixed by contract
+	ReasonSCIM = sdk.ReasonSCIM
+	ReasonSSF  = sdk.ReasonSSF
+	ReasonIdP  = sdk.ReasonIdP //nolint:revive // name fixed by contract
 )
 
 // deprovisionReasons are the reasons Deprovision and RevokeSessions accept.
