@@ -108,6 +108,23 @@ func combine(ms []ApprovalPolicy) terms {
 	return t
 }
 
+// pickRule is the module rule of the manual policies of ms (in name order)
+// and its first policy; "" when none names one. Two different rules
+// conflict.
+func pickRule(ms []ApprovalPolicy) (string, uuid.UUID, error) {
+	rule, policyID := "", uuid.Nil
+	for _, p := range ms {
+		switch {
+		case p.Mode != ModeManual || p.Rule == "" || p.Rule == rule:
+		case rule != "":
+			return "", uuid.Nil, errRuleConflict
+		default:
+			rule, policyID = p.Rule, p.ID
+		}
+	}
+	return rule, policyID, nil
+}
+
 // commandTerms is combine for a command: never auto; without policies owner and admin decide.
 func commandTerms(ms []ApprovalPolicy) terms {
 	if len(ms) == 0 {

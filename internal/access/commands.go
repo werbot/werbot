@@ -115,14 +115,11 @@ func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Appr
 		return a, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	}
 	t, _ := e.terms(a)
-	to := e.approvers(a, t)
-	if len(to) == 0 {
-		return a, failed("no one can approve this request")
-	}
 	if t.PolicyID != uuid.Nil {
 		a.PolicyID = &t.PolicyID
 	}
-	if a, err = insert(ctx, st, a, StatusPending, ttl); err != nil {
+	to, err := s.storePending(ctx, st, tx, e, &a, e.approvers(a, t), ttl)
+	if err != nil {
 		return a, err
 	}
 	if err := auditAs(ctx, tx, a.OrgID, "gateway", &a.RequesterID, "access.request.create", "approval", a.ID,

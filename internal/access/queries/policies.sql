@@ -1,7 +1,7 @@
 -- name: ListApprovalPolicies :many
 SELECT id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at
+    require_reason, four_eyes, break_glass, created_by, created_at, rule
 FROM approval_policy WHERE org_id = @org_id ORDER BY name;
 
 -- name: CreateApprovalPolicy :one
@@ -11,7 +11,7 @@ VALUES (@org_id, @name, @resource_selector, @requesters, @approvers, @mode, make
     @require_reason, @four_eyes, @break_glass, @created_by)
 RETURNING id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at;
+    require_reason, four_eyes, break_glass, created_by, created_at, rule;
 
 -- name: UpdateApprovalPolicy :one
 UPDATE approval_policy SET name = @name, resource_selector = @resource_selector, requesters = @requesters,
@@ -20,7 +20,7 @@ UPDATE approval_policy SET name = @name, resource_selector = @resource_selector,
 WHERE id = @id AND org_id = @org_id
 RETURNING id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at;
+    require_reason, four_eyes, break_glass, created_by, created_at, rule;
 
 -- name: DeleteApprovalPolicy :one
 DELETE FROM approval_policy WHERE id = @id AND org_id = @org_id

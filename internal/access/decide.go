@@ -50,22 +50,31 @@ func checkApproveTargets(a Approval, ts []target, approve bool) error {
 	return invalid("no resources match selector")
 }
 
-// mayDecide tells whether uid may decide a. Owner and admin may deny any request
-// but their own, even with no matching policy.
-func mayDecide(e evaluator, a Approval, uid uuid.UUID, approve bool) bool {
-	managerDeny := !approve && isManager(e.members[uid].Role) && uid != a.RequesterID
-	return managerDeny || e.canDecide(a, uid)
+// mayDecide refuses uid who may not decide a. Owner and admin may deny any
+// request but their own, even with no matching policy or outside a module
+// rule. Under a module rule an unavailable or failing rule refuses too.
+func mayDecide(e evaluator, a Approval, uid uuid.UUID, approve bool) error {
+	if !approve && isManager(e.members[uid].Role) && uid != a.RequesterID {
+		return nil
+	}
+	ok, err := e.canDecide(a, uid), error(nil)
+	if a.Rule != "" {
+		ok, err = e.ruleEligible(a, uid)
+	}
+	if err == nil && !ok {
+		err = errCannotDecide
+	}
+	return err
 }
 
-// decisionArg returns the guarded update of the core rule: the vote of user
-// decides a. An approved access request gets its grant duration; a plan
-// lasts its duration, never past its run (DecideApproval).
-func decisionArg(a *Approval, e evaluator, set Settings, user uuid.UUID, in voteInput) (dbq.DecideApprovalParams, error) {
-	arg := dbq.DecideApprovalParams{Status: StatusDenied, DecidedBy: &user, Comment: in.Comment, ID: a.ID, OrgID: a.OrgID}
-	if !in.Approve {
+// decisionArg returns the guarded update that decides a with status. An
+// approved access request gets its grant duration; a plan lasts its
+// duration, never past its run (DecideApproval).
+func decisionArg(a *Approval, e evaluator, set Settings, status string, decidedBy *uuid.UUID, comment string) (dbq.DecideApprovalParams, error) {
+	arg := dbq.DecideApprovalParams{Status: status, DecidedBy: decidedBy, Comment: comment, ID: a.ID, OrgID: a.OrgID}
+	if status != StatusApproved {
 		return arg, nil
 	}
-	arg.Status = StatusApproved
 	if a.Kind == KindAccess {
 		var err error
 		if a.Duration, err = approvedDuration(*a, e, set); err != nil {

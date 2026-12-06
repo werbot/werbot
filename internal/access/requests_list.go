@@ -85,7 +85,7 @@ func decidable(a Approval, now time.Time) bool {
 func (s *Service) GetRequest(ctx context.Context, p principal.Principal, id uuid.UUID) (RequestView, error) {
 	var out []RequestView
 	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
-		e, err := loadEvaluator(ctx, st, p.OrgID)
+		e, err := s.evaluator(ctx, st, p.OrgID)
 		if err != nil {
 			return err
 		}
@@ -135,7 +135,7 @@ func (s *Service) ListRequests(ctx context.Context, p principal.Principal, f Req
 	}
 	var out []RequestView
 	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
-		e, err := loadEvaluator(ctx, st, p.OrgID)
+		e, err := s.evaluator(ctx, st, p.OrgID)
 		if err != nil {
 			return err
 		}

@@ -28,6 +28,8 @@ type evaluator struct {
 	targets  []target
 	names    map[uuid.UUID]string
 	members  map[uuid.UUID]member
+	// eligible asks the module rule of a whether user may vote; nil: no rules.
+	eligible func(a Approval, user uuid.UUID) (bool, error)
 }
 
 func loadEvaluator(ctx context.Context, st Store, orgID uuid.UUID) (evaluator, error) {
@@ -86,13 +88,21 @@ func (e evaluator) requester(a Approval) (requester, bool) {
 	return requester{UserID: m.UserID, TeamIDs: m.TeamIDs, Agent: a.AgentRunID != nil}, ok
 }
 
+// matches are the current policies that govern a, by name; false for an unknown requester.
+func (e evaluator) matches(a Approval) ([]ApprovalPolicy, bool) {
+	r, ok := e.requester(a)
+	if !ok {
+		return nil, false
+	}
+	return matchPolicies(e.policies, r, e.targetsOf(a.ResourceID, a.Selector), a.BreakGlass), true
+}
+
 // terms are what the current policies demand of a; false when none matches an access request.
 func (e evaluator) terms(a Approval) (terms, bool) {
-	r, ok := e.requester(a)
+	ms, ok := e.matches(a)
 	if !ok {
 		return terms{}, false
 	}
-	ms := matchPolicies(e.policies, r, e.targetsOf(a.ResourceID, a.Selector), a.BreakGlass)
 	if a.Kind == KindCommand {
 		return commandTerms(ms), true
 	}
@@ -105,7 +115,12 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 // canDecide reports whether user may decide a under the current policies; a
 // plan only who may decide a command on the resource of every step. An
 // approver a module added to the current step may too, unless the requester.
+// Under a module rule, ruleEligible decides.
 func (e evaluator) canDecide(a Approval, user uuid.UUID) bool {
+	if a.Rule != "" {
+		ok, _ := e.ruleEligible(a, user)
+		return ok
+	}
 	if user != a.RequesterID && a.addedApprover(user, a.Step) {
 		return true
 	}

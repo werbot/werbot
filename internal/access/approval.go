@@ -1,6 +1,7 @@
 package access
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -60,6 +61,7 @@ type ApprovalPolicy struct {
 	RequireReason, FourEyes, BreakGlass bool
 	CreatedBy                           *uuid.UUID
 	CreatedAt                           time.Time
+	Rule                                string // the module approval rule of a manual policy; "" the core rule
 }
 
 // Approval is an access request, a command approval or a plan.
@@ -80,6 +82,8 @@ type Approval struct {
 	Explanation                                             string     // the stored LLM explanation; "" none yet
 	Step                                                    int        // the current step; the core rule has only step 0
 	StepDeadline                                            *time.Time // the end of the current step; nil: none
+	Rule                                                    string     // the module approval rule; "" the core rule
+	RuleSnapshot                                            json.RawMessage
 	Votes                                                   []Vote     // with views and decisions
 	approvers                                               []stepUser // enabled members a module added, every step
 }

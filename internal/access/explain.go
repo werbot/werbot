@@ -112,7 +112,7 @@ func (s *Service) ExplainCommand(ctx context.Context, p principal.Principal, id 
 // explainable reads approval id for p with its stored explanation or its texts.
 func (s *Service) explainable(ctx context.Context, p principal.Principal, id uuid.UUID) (src explainSource, err error) {
 	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
-		a, err := explainApproval(ctx, st, p, id)
+		a, err := s.explainApproval(ctx, st, p, id)
 		if err != nil || a.Explanation != "" {
 			src.cached = a.Explanation
 			return err
@@ -126,27 +126,18 @@ func (s *Service) explainable(ctx context.Context, p principal.Principal, id uui
 // explainApproval loads approval id: NotFound unless p sees it,
 // FailedPrecondition unless a command or plan, PermissionDenied unless p may
 // decide it under the current policies (its status aside).
-func explainApproval(ctx context.Context, st Store, p principal.Principal, id uuid.UUID) (Approval, error) {
+func (s *Service) explainApproval(ctx context.Context, st Store, p principal.Principal, id uuid.UUID) (Approval, error) {
 	row, err := st.GetApproval(ctx, dbq.GetApprovalParams{ID: id, OrgID: p.OrgID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Approval{}, fmt.Errorf("request not found: %w", apperr.ErrNotFound)
+		return Approval{}, errNotFound
 	}
 	if err != nil {
 		return Approval{}, err
 	}
-	a, err := toApproval(row)
-	if err == nil {
-		err = attachSteps(ctx, st, p.OrgID, []*Approval{&a})
-	}
-	if err != nil {
-		return Approval{}, err
-	}
-	e, err := loadEvaluator(ctx, st, p.OrgID)
+	a, e, err := s.loadVisible(ctx, st, p.OrgID, p.UserID, row)
 	switch {
 	case err != nil:
 		return Approval{}, err
-	case !e.visible(a, p.UserID):
-		return Approval{}, fmt.Errorf("request not found: %w", apperr.ErrNotFound)
 	case a.Kind != KindCommand && a.Kind != KindPlan:
 		return Approval{}, failed("explain is only available for command approvals")
 	case !e.canDecide(a, p.UserID):

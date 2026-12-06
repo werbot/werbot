@@ -51,7 +51,7 @@ VALUES ($1, $2, $3, $4, $5, $6, make_interval(secs => $7::float8),
     $8, $9, $10, $11)
 RETURNING id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at
+    require_reason, four_eyes, break_glass, created_by, created_at, rule
 `
 
 type CreateApprovalPolicyParams struct {
@@ -82,6 +82,7 @@ type CreateApprovalPolicyRow struct {
 	BreakGlass       bool
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
+	Rule             *string
 }
 
 func (q *Queries) CreateApprovalPolicy(ctx context.Context, arg CreateApprovalPolicyParams) (CreateApprovalPolicyRow, error) {
@@ -113,6 +114,7 @@ func (q *Queries) CreateApprovalPolicy(ctx context.Context, arg CreateApprovalPo
 		&i.BreakGlass,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.Rule,
 	)
 	return i, err
 }
@@ -143,7 +145,7 @@ func (q *Queries) DeleteApprovalPolicy(ctx context.Context, arg DeleteApprovalPo
 const listApprovalPolicies = `-- name: ListApprovalPolicies :many
 SELECT id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at
+    require_reason, four_eyes, break_glass, created_by, created_at, rule
 FROM approval_policy WHERE org_id = $1 ORDER BY name
 `
 
@@ -161,6 +163,7 @@ type ListApprovalPoliciesRow struct {
 	BreakGlass       bool
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
+	Rule             *string
 }
 
 func (q *Queries) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]ListApprovalPoliciesRow, error) {
@@ -186,6 +189,7 @@ func (q *Queries) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]
 			&i.BreakGlass,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.Rule,
 		); err != nil {
 			return nil, err
 		}
@@ -204,7 +208,7 @@ UPDATE approval_policy SET name = $1, resource_selector = $2, requesters = $3,
 WHERE id = $10 AND org_id = $11
 RETURNING id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at
+    require_reason, four_eyes, break_glass, created_by, created_at, rule
 `
 
 type UpdateApprovalPolicyParams struct {
@@ -235,6 +239,7 @@ type UpdateApprovalPolicyRow struct {
 	BreakGlass       bool
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
+	Rule             *string
 }
 
 func (q *Queries) UpdateApprovalPolicy(ctx context.Context, arg UpdateApprovalPolicyParams) (UpdateApprovalPolicyRow, error) {
@@ -266,6 +271,7 @@ func (q *Queries) UpdateApprovalPolicy(ctx context.Context, arg UpdateApprovalPo
 		&i.BreakGlass,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.Rule,
 	)
 	return i, err
 }

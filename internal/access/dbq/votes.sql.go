@@ -12,6 +12,52 @@ import (
 	"github.com/google/uuid"
 )
 
+const expireApproval = `-- name: ExpireApproval :one
+UPDATE approval SET status = 'expired', decided_at = now()
+WHERE id = $1 AND org_id = $2 AND status = 'pending'
+RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline
+`
+
+type ExpireApprovalParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// A module rule found the approval past a step deadline.
+func (q *Queries) ExpireApproval(ctx context.Context, arg ExpireApprovalParams) (Approval, error) {
+	row := q.db.QueryRow(ctx, expireApproval, arg.ID, arg.OrgID)
+	var i Approval
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Kind,
+		&i.RequesterUserID,
+		&i.AgentRunID,
+		&i.ResourceID,
+		&i.LabelSelector,
+		&i.Duration,
+		&i.Command,
+		&i.CommandSha256,
+		&i.Classes,
+		&i.Reason,
+		&i.PolicyID,
+		&i.BreakGlass,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.Comment,
+		&i.ExpiresAt,
+		&i.GatewayInstanceID,
+		&i.CreatedAt,
+		&i.Explanation,
+		&i.Step,
+		&i.Rule,
+		&i.RuleSnapshot,
+		&i.StepDeadline,
+	)
+	return i, err
+}
+
 const insertVote = `-- name: InsertVote :execrows
 INSERT INTO approval_vote (approval_id, org_id, step, user_id, decision, comment, via)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -141,7 +187,7 @@ func (q *Queries) ListVotes(ctx context.Context, arg ListVotesParams) ([]ListVot
 
 const lockApproval = `-- name: LockApproval :one
 SELECT approval.id, approval.org_id, approval.kind, approval.requester_user_id, approval.agent_run_id, approval.resource_id, approval.label_selector, approval.duration, approval.command, approval.command_sha256, approval.classes, approval.reason, approval.policy_id, approval.break_glass, approval.status, approval.decided_by, approval.decided_at, approval.comment, approval.expires_at, approval.gateway_instance_id, approval.created_at, approval.explanation, approval.step, approval.rule, approval.rule_snapshot, approval.step_deadline, approval.expires_at <= now() AS overdue,
-    coalesce(approval.step_deadline <= now(), false)::bool AS step_overdue
+    coalesce(approval.step_deadline <= now(), false)::bool AS step_overdue, now()::timestamptz AS now
 FROM approval WHERE id = $1 AND org_id = $2
 FOR UPDATE
 `
@@ -155,10 +201,11 @@ type LockApprovalRow struct {
 	Approval    Approval
 	Overdue     bool
 	StepOverdue bool
+	Now         time.Time
 }
 
-// The approval locked for a vote, and whether it is past its deadline or
-// the deadline of its step in database time.
+// The approval locked for a vote, whether it is past its deadline or the
+// deadline of its step, and the time, all in database time.
 func (q *Queries) LockApproval(ctx context.Context, arg LockApprovalParams) (LockApprovalRow, error) {
 	row := q.db.QueryRow(ctx, lockApproval, arg.ID, arg.OrgID)
 	var i LockApprovalRow
@@ -191,6 +238,56 @@ func (q *Queries) LockApproval(ctx context.Context, arg LockApprovalParams) (Loc
 		&i.Approval.StepDeadline,
 		&i.Overdue,
 		&i.StepOverdue,
+		&i.Now,
 	)
 	return i, err
+}
+
+const setApprovalRule = `-- name: SetApprovalRule :exec
+UPDATE approval SET rule = $1, rule_snapshot = $2, step = $3, step_deadline = $4
+WHERE id = $5 AND org_id = $6
+`
+
+type SetApprovalRuleParams struct {
+	Rule         *string
+	RuleSnapshot []byte
+	Step         int32
+	StepDeadline *time.Time
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+}
+
+// The module rule of a new approval, its snapshot and its first step.
+func (q *Queries) SetApprovalRule(ctx context.Context, arg SetApprovalRuleParams) error {
+	_, err := q.db.Exec(ctx, setApprovalRule,
+		arg.Rule,
+		arg.RuleSnapshot,
+		arg.Step,
+		arg.StepDeadline,
+		arg.ID,
+		arg.OrgID,
+	)
+	return err
+}
+
+const setApprovalStep = `-- name: SetApprovalStep :exec
+UPDATE approval SET step = $1, step_deadline = $2
+WHERE id = $3 AND org_id = $4 AND status = 'pending'
+`
+
+type SetApprovalStepParams struct {
+	Step         int32
+	StepDeadline *time.Time
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+}
+
+func (q *Queries) SetApprovalStep(ctx context.Context, arg SetApprovalStepParams) error {
+	_, err := q.db.Exec(ctx, setApprovalStep,
+		arg.Step,
+		arg.StepDeadline,
+		arg.ID,
+		arg.OrgID,
+	)
+	return err
 }

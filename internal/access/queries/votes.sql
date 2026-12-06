@@ -1,8 +1,8 @@
 -- name: LockApproval :one
--- The approval locked for a vote, and whether it is past its deadline or
--- the deadline of its step in database time.
+-- The approval locked for a vote, whether it is past its deadline or the
+-- deadline of its step, and the time, all in database time.
 SELECT sqlc.embed(approval), approval.expires_at <= now() AS overdue,
-    coalesce(approval.step_deadline <= now(), false)::bool AS step_overdue
+    coalesce(approval.step_deadline <= now(), false)::bool AS step_overdue, now()::timestamptz AS now
 FROM approval WHERE id = @id AND org_id = @org_id
 FOR UPDATE;
 
@@ -27,3 +27,18 @@ FROM approval_approver a
 JOIN membership m ON m.org_id = a.org_id AND m.user_id = a.user_id AND m.disabled_at IS NULL
 WHERE a.org_id = @org_id AND a.approval_id = ANY(@approval_ids::uuid[])
 ORDER BY a.approval_id, a.step, a.user_id;
+
+-- name: SetApprovalRule :exec
+-- The module rule of a new approval, its snapshot and its first step.
+UPDATE approval SET rule = @rule, rule_snapshot = @rule_snapshot, step = @step, step_deadline = sqlc.narg(step_deadline)
+WHERE id = @id AND org_id = @org_id;
+
+-- name: SetApprovalStep :exec
+UPDATE approval SET step = @step, step_deadline = sqlc.narg(step_deadline)
+WHERE id = @id AND org_id = @org_id AND status = 'pending';
+
+-- name: ExpireApproval :one
+-- A module rule found the approval past a step deadline.
+UPDATE approval SET status = 'expired', decided_at = now()
+WHERE id = @id AND org_id = @org_id AND status = 'pending'
+RETURNING *;

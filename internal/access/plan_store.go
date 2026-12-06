@@ -24,17 +24,12 @@ func (s *Service) createPlan(ctx context.Context, st Store, tx pgx.Tx, a *Approv
 	if err != nil {
 		return err
 	}
-	to := e.membersWhere(func(m member) bool { return e.canDecide(*a, m.UserID) })
-	if len(to) == 0 {
-		return failed("no one can approve this request")
-	}
 	a.PolicyID = e.planPolicy(*a)
-	stored, err := insert(ctx, st, *a, StatusPending, pendingTTL)
+	steps := a.Steps
+	to, err := s.storePending(ctx, st, tx, e, a, e.membersWhere(func(m member) bool { return e.canDecide(*a, m.UserID) }), pendingTTL)
 	if err != nil {
 		return err
 	}
-	steps := a.Steps
-	*a = stored
 	a.Steps = steps
 	// ponytail: one INSERT per step (at most PlanMaxSteps); a batch if plans grow
 	for _, p := range a.Steps {

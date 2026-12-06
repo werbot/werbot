@@ -99,6 +99,9 @@ func (p ApprovalPolicy) checkRefs(ctx context.Context, st Store, orgID uuid.UUID
 func toPolicy(r dbq.ListApprovalPoliciesRow) (ApprovalPolicy, error) {
 	p := ApprovalPolicy{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Mode: r.Mode, MaxDuration: time.Duration(r.MaxDurationSecs) * time.Second,
 		RequireReason: r.RequireReason, FourEyes: r.FourEyes, BreakGlass: r.BreakGlass, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}
+	if r.Rule != nil {
+		p.Rule = *r.Rule
+	}
 	for _, f := range []struct {
 		raw []byte
 		to  any

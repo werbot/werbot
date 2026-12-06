@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -29,15 +30,25 @@ type voteInput struct {
 	Comment, Via string
 }
 
+// locked is an approval a vote holds: with its evaluator, current targets
+// and the database time.
+type locked struct {
+	a   Approval
+	e   evaluator
+	ts  []target
+	now time.Time
+}
+
 // vote records the vote of user on approval id and decides the approval by
-// the core rule: the first vote decides. It holds the approval row from
-// the first statement to the end of tx, so concurrent votes run one by one.
+// its rule: the core rule lets the first vote decide, a module rule
+// evaluates the votes so far. It holds the approval row from the first
+// statement to the end of tx, so concurrent votes run one by one.
 func (s *Service) vote(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
-	a, e, ts, err := lockDecidable(ctx, st, orgID, user, id, in.Approve)
+	l, err := s.lockDecidable(ctx, st, orgID, user, id, in.Approve)
 	if err != nil {
 		return Approval{}, err
 	}
-	n, err := st.InsertVote(ctx, dbq.InsertVoteParams{ApprovalID: id, OrgID: orgID, Step: int32(a.Step), UserID: user, //nolint:gosec // step >= 0 by CHECK, far below 2^31
+	n, err := st.InsertVote(ctx, dbq.InsertVoteParams{ApprovalID: id, OrgID: orgID, Step: int32(l.a.Step), UserID: user, //nolint:gosec // step >= 0 by CHECK, far below 2^31
 		Decision: decision(in.Approve), Comment: in.Comment, Via: in.Via})
 	if err != nil {
 		return Approval{}, err
@@ -45,34 +56,54 @@ func (s *Service) vote(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id
 	if n == 0 {
 		return Approval{}, errAlreadyVoted
 	}
-	arg, err := decisionArg(&a, e, set, user, in)
+	v, err := s.judge(ctx, st, l.e, l.a, user, in.Approve, l.now)
 	if err != nil {
 		return Approval{}, err
 	}
-	out, err := decide(ctx, st, arg)
+	out, err := s.apply(ctx, st, tx, &l, user, in.Comment, v, set)
 	if err != nil {
 		return Approval{}, err
 	}
-	out.Steps = a.Steps
-	data := map[string]any{"kind": a.Kind, "comment": in.Comment, "via": in.Via, "step": a.Step, "result": out.Status}
+	data := map[string]any{"kind": l.a.Kind, "comment": in.Comment, "via": in.Via, "step": l.a.Step, "result": out.Status}
+	if v.RuleError {
+		data["rule_error"] = true
+	}
 	if err := audit(ctx, tx, orgID, user, "access.request."+decision(in.Approve), "approval", id, data); err != nil {
 		return Approval{}, err
 	}
-	return out, s.announce(ctx, st, tx, e, a, out, ts, in.Approve, in.Comment)
+	return out, s.tell(ctx, st, tx, l, out, v)
 }
 
 // lockDecidable locks approval id and refuses, in this order, a user who
 // does not see it, an approval of no resource, a user who may not decide
 // it, and an approval that is decided or past a deadline.
-func lockDecidable(ctx context.Context, st Store, orgID, user, id uuid.UUID, approve bool) (Approval, evaluator, []target, error) {
+func (s *Service) lockDecidable(ctx context.Context, st Store, orgID, user, id uuid.UUID, approve bool) (locked, error) {
 	row, err := st.LockApproval(ctx, dbq.LockApprovalParams{ID: id, OrgID: orgID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Approval{}, evaluator{}, nil, errNotFound
+		return locked{}, errNotFound
 	}
 	if err != nil {
-		return Approval{}, evaluator{}, nil, err
+		return locked{}, err
 	}
-	a, err := toApproval(row.Approval)
+	a, e, err := s.loadVisible(ctx, st, orgID, user, row.Approval)
+	if err != nil {
+		return locked{}, err
+	}
+	ts := e.targetsOf(a.ResourceID, a.Selector)
+	if err := checkApproveTargets(a, ts, approve); err != nil {
+		return locked{}, err
+	}
+	if err := mayDecide(e, a, user, approve); err != nil {
+		return locked{}, err
+	}
+	return locked{a: a, e: e, ts: ts, now: row.Now}, pendingError(row)
+}
+
+// loadVisible completes row with its plan steps, votes and added approvers
+// and loads the evaluator of orgID; a user who does not see it gets
+// errNotFound.
+func (s *Service) loadVisible(ctx context.Context, st Store, orgID, user uuid.UUID, row dbq.Approval) (Approval, evaluator, error) {
+	a, err := toApproval(row)
 	if err == nil {
 		err = attachSteps(ctx, st, orgID, []*Approval{&a})
 	}
@@ -80,23 +111,16 @@ func lockDecidable(ctx context.Context, st Store, orgID, user, id uuid.UUID, app
 		err = attachVotes(ctx, st, orgID, []*Approval{&a})
 	}
 	if err != nil {
-		return Approval{}, evaluator{}, nil, err
+		return Approval{}, evaluator{}, err
 	}
-	e, err := loadEvaluator(ctx, st, orgID)
+	e, err := s.evaluator(ctx, st, orgID)
 	if err != nil {
-		return Approval{}, evaluator{}, nil, err
+		return Approval{}, evaluator{}, err
 	}
 	if !e.visible(a, user) {
-		return Approval{}, evaluator{}, nil, errNotFound
+		return Approval{}, evaluator{}, errNotFound
 	}
-	ts := e.targetsOf(a.ResourceID, a.Selector)
-	if err := checkApproveTargets(a, ts, approve); err != nil {
-		return Approval{}, evaluator{}, nil, err
-	}
-	if !mayDecide(e, a, user, approve) {
-		return Approval{}, evaluator{}, nil, errCannotDecide
-	}
-	return a, e, ts, pendingError(row)
+	return a, e, nil
 }
 
 // pendingError refuses an approval that is decided or past its deadline or
@@ -135,8 +159,7 @@ func attachVotes(ctx context.Context, st Store, orgID uuid.UUID, as []*Approval)
 	}
 	for _, v := range votes {
 		a := byID[v.ApprovalID]
-		a.Votes = append(a.Votes, Vote{UserID: v.UserID, Login: v.Login, Step: int(v.Step), Decision: v.Decision, Via: v.Via,
-			Comment: v.Comment, CreatedAt: v.CreatedAt})
+		a.Votes = append(a.Votes, toVote(v))
 	}
 	approvers, err := st.ListApproversOf(ctx, dbq.ListApproversOfParams{OrgID: orgID, ApprovalIds: ids})
 	for _, r := range approvers {
@@ -144,6 +167,10 @@ func attachVotes(ctx context.Context, st Store, orgID uuid.UUID, as []*Approval)
 		a.approvers = append(a.approvers, stepUser{UserID: r.UserID, Step: int(r.Step)})
 	}
 	return err
+}
+
+func toVote(v dbq.ListVotesRow) Vote {
+	return Vote{UserID: v.UserID, Login: v.Login, Step: int(v.Step), Decision: v.Decision, Via: v.Via, Comment: v.Comment, CreatedAt: v.CreatedAt}
 }
 
 // voted reports whether user voted on a.

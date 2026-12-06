@@ -39,6 +39,9 @@ type Store interface {
 	InsertVote(ctx context.Context, arg dbq.InsertVoteParams) (int64, error)
 	ListVotes(ctx context.Context, arg dbq.ListVotesParams) ([]dbq.ListVotesRow, error)
 	ListApproversOf(ctx context.Context, arg dbq.ListApproversOfParams) ([]dbq.ListApproversOfRow, error)
+	SetApprovalRule(ctx context.Context, arg dbq.SetApprovalRuleParams) error
+	SetApprovalStep(ctx context.Context, arg dbq.SetApprovalStepParams) error
+	ExpireApproval(ctx context.Context, arg dbq.ExpireApprovalParams) (dbq.Approval, error)
 
 	PlanRun(ctx context.Context, arg dbq.PlanRunParams) (dbq.PlanRunRow, error)
 	ResourcesByName(ctx context.Context, arg dbq.ResourcesByNameParams) ([]dbq.ResourcesByNameRow, error)
