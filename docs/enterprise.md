@@ -25,6 +25,8 @@ The `sso` module adds SAML 2.0 and LDAP/Active Directory sign-in as connectors o
 
 The `scim` module serves SCIM 2.0 (`/api/ee/scim/v2/`) for Entra ID and Okta provisioning, and the `ssf` module receives OpenID Shared Signals (push and poll) for CAEP and RISC events. Both disable members and revoke sessions through the core in one transaction ([sso.md](sso.md#disabling-a-member)).
 
+The `approvals` module adds approval chains: a manual approval policy names up to 10 steps, each approved by `min_approvals` of its people, with step timeouts that expire a request and never approve it. The `pagerduty` module asks PagerDuty who is on call when a person requests access and either approves the on-call requester until the shift ends or adds the people on call as approvers. Both plug into the core approval path through approval rules and creation hooks ([jit.md](jit.md#votes-and-approval-rules)).
+
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
 ### Modules built for the deprecated `Feature` field
