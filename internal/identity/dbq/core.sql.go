@@ -28,36 +28,6 @@ func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) er
 	return err
 }
 
-const consumeOneTimeToken = `-- name: ConsumeOneTimeToken :one
-UPDATE one_time_token SET used_at = now()
-WHERE token_hash = $1 AND kind = $2 AND used_at IS NULL AND expires_at > now()
-RETURNING org_id, user_id, email, role
-`
-
-type ConsumeOneTimeTokenParams struct {
-	TokenHash []byte
-	Kind      string
-}
-
-type ConsumeOneTimeTokenRow struct {
-	OrgID  *uuid.UUID
-	UserID *uuid.UUID
-	Email  *string
-	Role   *string
-}
-
-func (q *Queries) ConsumeOneTimeToken(ctx context.Context, arg ConsumeOneTimeTokenParams) (ConsumeOneTimeTokenRow, error) {
-	row := q.db.QueryRow(ctx, consumeOneTimeToken, arg.TokenHash, arg.Kind)
-	var i ConsumeOneTimeTokenRow
-	err := row.Scan(
-		&i.OrgID,
-		&i.UserID,
-		&i.Email,
-		&i.Role,
-	)
-	return i, err
-}
-
 const createMembership = `-- name: CreateMembership :exec
 INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, $3)
 `
@@ -70,39 +40,6 @@ type CreateMembershipParams struct {
 
 func (q *Queries) CreateMembership(ctx context.Context, arg CreateMembershipParams) error {
 	_, err := q.db.Exec(ctx, createMembership, arg.OrgID, arg.UserID, arg.Role)
-	return err
-}
-
-const createOneTimeToken = `-- name: CreateOneTimeToken :exec
-INSERT INTO one_time_token (token_hash, kind, org_id, user_id, email, role, login_method, idp_id, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-    now() + make_interval(secs => $9::float8))
-`
-
-type CreateOneTimeTokenParams struct {
-	TokenHash   []byte
-	Kind        string
-	OrgID       *uuid.UUID
-	UserID      *uuid.UUID
-	Email       *string
-	Role        *string
-	LoginMethod *string
-	IdpID       *uuid.UUID
-	TtlSeconds  float64
-}
-
-func (q *Queries) CreateOneTimeToken(ctx context.Context, arg CreateOneTimeTokenParams) error {
-	_, err := q.db.Exec(ctx, createOneTimeToken,
-		arg.TokenHash,
-		arg.Kind,
-		arg.OrgID,
-		arg.UserID,
-		arg.Email,
-		arg.Role,
-		arg.LoginMethod,
-		arg.IdpID,
-		arg.TtlSeconds,
-	)
 	return err
 }
 
@@ -165,28 +102,33 @@ func (q *Queries) CreateSSHKey(ctx context.Context, arg CreateSSHKeyParams) (Cre
 	return i, err
 }
 
-const createSession = `-- name: CreateSession :exec
+const createSession = `-- name: CreateSession :execrows
 INSERT INTO user_session (token_hash, user_id, org_id, expires_at, ip, user_agent)
-VALUES ($1, $2, $3, now() + interval '7 days', $4, $5)
+SELECT $1, m.user_id, m.org_id, now() + interval '7 days', $2, $3
+FROM membership m WHERE m.org_id = $4 AND m.user_id = $5 AND m.disabled_at IS NULL
 `
 
 type CreateSessionParams struct {
 	TokenHash []byte
-	UserID    uuid.UUID
-	OrgID     uuid.UUID
 	Ip        *netip.Addr
 	UserAgent string
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
 }
 
-func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
-	_, err := q.db.Exec(ctx, createSession,
+// No row is inserted unless the membership exists and is enabled.
+func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createSession,
 		arg.TokenHash,
-		arg.UserID,
-		arg.OrgID,
 		arg.Ip,
 		arg.UserAgent,
+		arg.OrgID,
+		arg.UserID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createTeam = `-- name: CreateTeam :one
@@ -368,10 +310,10 @@ func (q *Queries) GetCertSubject(ctx context.Context, arg GetCertSubjectParams) 
 }
 
 const getLoginUser = `-- name: GetLoginUser :one
-SELECT u.id, u.password_hash, m.org_id
+SELECT u.id, u.password_hash, m.org_id, (m.disabled_at IS NOT NULL)::bool AS disabled
 FROM users u LEFT JOIN membership m ON m.user_id = u.id
 WHERE lower(u.email) = $1
-ORDER BY m.created_at
+ORDER BY (m.disabled_at IS NOT NULL), m.created_at
 LIMIT 1
 `
 
@@ -379,18 +321,25 @@ type GetLoginUserRow struct {
 	ID           uuid.UUID
 	PasswordHash string
 	OrgID        *uuid.UUID
+	Disabled     bool
 }
 
-// The user's first membership (by created_at) is the organization of the session.
+// The user's first enabled membership (by created_at) is the organization of
+// the session; disabled is set when every membership of the user is disabled.
 func (q *Queries) GetLoginUser(ctx context.Context, email string) (GetLoginUserRow, error) {
 	row := q.db.QueryRow(ctx, getLoginUser, email)
 	var i GetLoginUserRow
-	err := row.Scan(&i.ID, &i.PasswordHash, &i.OrgID)
+	err := row.Scan(
+		&i.ID,
+		&i.PasswordHash,
+		&i.OrgID,
+		&i.Disabled,
+	)
 	return i, err
 }
 
 const getMemberRole = `-- name: GetMemberRole :one
-SELECT role FROM membership WHERE org_id = $1 AND user_id = $2
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership WHERE org_id = $1 AND user_id = $2
 `
 
 type GetMemberRoleParams struct {
@@ -398,11 +347,16 @@ type GetMemberRoleParams struct {
 	UserID uuid.UUID
 }
 
-func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (string, error) {
+type GetMemberRoleRow struct {
+	Role     string
+	Disabled bool
+}
+
+func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (GetMemberRoleRow, error) {
 	row := q.db.QueryRow(ctx, getMemberRole, arg.OrgID, arg.UserID)
-	var role string
-	err := row.Scan(&role)
-	return role, err
+	var i GetMemberRoleRow
+	err := row.Scan(&i.Role, &i.Disabled)
+	return i, err
 }
 
 const getOrgLLM = `-- name: GetOrgLLM :one
@@ -713,53 +667,24 @@ func (q *Queries) ListCLISessions(ctx context.Context, arg ListCLISessionsParams
 	return items, nil
 }
 
-const listInvites = `-- name: ListInvites :many
-SELECT email::text, role::text, expires_at FROM one_time_token
-WHERE org_id = $1::uuid AND kind = 'invite' AND used_at IS NULL AND expires_at > now()
-ORDER BY created_at
-`
-
-type ListInvitesRow struct {
-	Email     string
-	Role      string
-	ExpiresAt time.Time
-}
-
-func (q *Queries) ListInvites(ctx context.Context, orgID uuid.UUID) ([]ListInvitesRow, error) {
-	rows, err := q.db.Query(ctx, listInvites, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListInvitesRow
-	for rows.Next() {
-		var i ListInvitesRow
-		if err := rows.Scan(&i.Email, &i.Role, &i.ExpiresAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listMembers = `-- name: ListMembers :many
-SELECT u.id, u.email, u.login, u.name, u.created_at, m.role, m.created_at AS joined_at
+SELECT u.id, u.email, u.login, u.name, u.created_at, m.role, m.created_at AS joined_at,
+       m.disabled_at, coalesce(m.disabled_reason, '')::text AS disabled_reason
 FROM membership m JOIN users u ON u.id = m.user_id
 WHERE m.org_id = $1
 ORDER BY m.created_at, u.id
 `
 
 type ListMembersRow struct {
-	ID        uuid.UUID
-	Email     string
-	Login     string
-	Name      string
-	CreatedAt time.Time
-	Role      string
-	JoinedAt  time.Time
+	ID             uuid.UUID
+	Email          string
+	Login          string
+	Name           string
+	CreatedAt      time.Time
+	Role           string
+	JoinedAt       time.Time
+	DisabledAt     *time.Time
+	DisabledReason string
 }
 
 func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembersRow, error) {
@@ -779,6 +704,8 @@ func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembe
 			&i.CreatedAt,
 			&i.Role,
 			&i.JoinedAt,
+			&i.DisabledAt,
+			&i.DisabledReason,
 		); err != nil {
 			return nil, err
 		}
@@ -1042,7 +969,7 @@ func (q *Queries) LockUserOwnedOrgs(ctx context.Context, userID uuid.UUID) ([]Lo
 }
 
 const lookupCertUser = `-- name: LookupCertUser :one
-SELECT u.id, u.login, m.role,
+SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
 FROM cli_session c
@@ -1060,10 +987,11 @@ type LookupCertUserParams struct {
 }
 
 type LookupCertUserRow struct {
-	ID      uuid.UUID
-	Login   string
-	Role    string
-	TeamIds []uuid.UUID
+	ID       uuid.UUID
+	Login    string
+	Role     string
+	Disabled bool
+	TeamIds  []uuid.UUID
 }
 
 // An SSH certificate: its live cli_session, the member, the principal login. ponytail: team sub-select as LookupLoginUser.
@@ -1079,13 +1007,14 @@ func (q *Queries) LookupCertUser(ctx context.Context, arg LookupCertUserParams) 
 		&i.ID,
 		&i.Login,
 		&i.Role,
+		&i.Disabled,
 		&i.TeamIds,
 	)
 	return i, err
 }
 
 const lookupLoginUser = `-- name: LookupLoginUser :one
-SELECT u.id, u.login, m.role,
+SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
 FROM users u
@@ -1099,10 +1028,11 @@ type LookupLoginUserParams struct {
 }
 
 type LookupLoginUserRow struct {
-	ID      uuid.UUID
-	Login   string
-	Role    string
-	TeamIds []uuid.UUID
+	ID       uuid.UUID
+	Login    string
+	Role     string
+	Disabled bool
+	TeamIds  []uuid.UUID
 }
 
 // ponytail: team sub-select as LookupSSHKeyUser (RLS note there).
@@ -1113,13 +1043,14 @@ func (q *Queries) LookupLoginUser(ctx context.Context, arg LookupLoginUserParams
 		&i.ID,
 		&i.Login,
 		&i.Role,
+		&i.Disabled,
 		&i.TeamIds,
 	)
 	return i, err
 }
 
 const lookupSSHKeyUser = `-- name: LookupSSHKeyUser :one
-SELECT u.id, u.login, m.role,
+SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
 FROM user_ssh_key k
@@ -1134,10 +1065,11 @@ type LookupSSHKeyUserParams struct {
 }
 
 type LookupSSHKeyUserRow struct {
-	ID      uuid.UUID
-	Login   string
-	Role    string
-	TeamIds []uuid.UUID
+	ID       uuid.UUID
+	Login    string
+	Role     string
+	Disabled bool
+	TeamIds  []uuid.UUID
 }
 
 // team_ids is NULL when the member is in no team, as UserTeams returns no rows.
@@ -1149,6 +1081,7 @@ func (q *Queries) LookupSSHKeyUser(ctx context.Context, arg LookupSSHKeyUserPara
 		&i.ID,
 		&i.Login,
 		&i.Role,
+		&i.Disabled,
 		&i.TeamIds,
 	)
 	return i, err
@@ -1444,14 +1377,4 @@ func (q *Queries) UserTeams(ctx context.Context, arg UserTeamsParams) ([]uuid.UU
 		return nil, err
 	}
 	return items, nil
-}
-
-const voidPasswordResetTokens = `-- name: VoidPasswordResetTokens :exec
-UPDATE one_time_token SET used_at = now()
-WHERE user_id = $1::uuid AND kind = 'password_reset' AND used_at IS NULL
-`
-
-func (q *Queries) VoidPasswordResetTokens(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, voidPasswordResetTokens, userID)
-	return err
 }

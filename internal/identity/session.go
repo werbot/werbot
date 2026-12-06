@@ -23,7 +23,9 @@ const (
 	maxUserAgent  = 512              // bytes stored in user_session.user_agent
 )
 
-// createSession stores a new session for userID in orgID and returns its token.
+// createSession stores a new session for userID in orgID and returns its
+// token; a membership that is disabled or missing is ErrMembershipDisabled.
+// Every cookie session opens here.
 func (s *Service) createSession(ctx context.Context, st Store, userID, orgID uuid.UUID, userAgent string) (string, error) {
 	raw, hash := newSecret()
 	var ip *netip.Addr
@@ -33,18 +35,21 @@ func (s *Service) createSession(ctx context.Context, st Store, userID, orgID uui
 	if len(userAgent) > maxUserAgent {
 		userAgent = userAgent[:maxUserAgent]
 	}
-	err := st.CreateSession(ctx, dbq.CreateSessionParams{
+	n, err := st.CreateSession(ctx, dbq.CreateSessionParams{
 		TokenHash: hash, UserID: userID, OrgID: orgID, Ip: ip,
 		UserAgent: strings.ToValidUTF8(userAgent, ""), // the cut or the client may leave invalid UTF-8
 	})
 	if err != nil {
 		return "", err
 	}
+	if n == 0 {
+		return "", ErrMembershipDisabled
+	}
 	return raw, nil
 }
 
 // AuthenticateSession resolves a session token to its principal; an unknown
-// or expired token, or a removed membership, gives ErrUnauthenticated.
+// or expired token, or a removed or disabled membership, gives ErrUnauthenticated.
 func (s *Service) AuthenticateSession(ctx context.Context, rawToken string) (principal.Principal, error) {
 	p, _, _, err := s.authenticate(ctx, rawToken)
 	return p, err

@@ -185,3 +185,26 @@ func TestHostServices(t *testing.T) {
 		}), "over 50 addresses")
 	})
 }
+
+// TestHostMailSkipsDisabled: Mail with ToRoles reaches the enabled owner
+// and never the disabled one.
+func TestHostMailSkipsDisabled(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	f := dbtest.Seed(t, pool)
+	ctx := t.Context()
+	off := dbtest.User(t, pool, f.OrgID, principal.RoleOwner)
+	_, err := pool.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", off)
+	require.NoError(t, err)
+	mails := &dbtest.Mails{}
+	h := keepHost(t, Config{Pool: pool, Box: newTestBox(t), Metrics: metrics.NewRegistry(), Emails: mails}, sdk.Module{Name: "td",
+		MailTemplates: map[string]sdk.MailTemplate{"alert": {Subject: "a", HTML: `{{define "content"}}a{{end}}`}}})
+
+	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, ToRoles: []string{principal.RoleOwner}, Template: "alert"})
+	}))
+	email := func(id uuid.UUID) (e string) {
+		require.NoError(t, pool.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
+		return e
+	}
+	assert.Equal(t, []string{email(f.OwnerID)}, mails.To("td.alert"), "the enabled owner only")
+}

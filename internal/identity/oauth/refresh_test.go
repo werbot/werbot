@@ -240,6 +240,18 @@ func TestRefreshAfterMemberRemoved(t *testing.T) {
 	requireInvalidGrant(t, refresh(t, s, r1.RefreshToken))
 }
 
+// TestRefreshRejectsDisabledMember: a live refresh token of a disabled
+// member is invalid_grant; enabled again, it renews.
+func TestRefreshRejectsDisabledMember(t *testing.T) {
+	s := newStand(t)
+	r1 := refresh(t, s, newSession(t, s).RefreshToken)
+	require.Equal(t, http.StatusOK, r1.Status, "positive control")
+	exec(t, s, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", s.fx.MemberID)
+	requireInvalidGrant(t, refresh(t, s, r1.RefreshToken))
+	exec(t, s, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE user_id = $1", s.fx.MemberID)
+	assert.Equal(t, http.StatusOK, refresh(t, s, r1.RefreshToken).Status)
+}
+
 // TestRevokeEndpoint (RFC 7009): a refresh token or an access token of the
 // session revokes it (logout, audited as cli.logout); unknown tokens and the
 // ID token answer 200 and change nothing.

@@ -105,7 +105,8 @@ type Snapshot struct {
 	TerminalRules  []SnapshotTerminalRule `json:"terminal_rules"`
 	MFARules       []SnapshotMFARule      `json:"mfa_rules"`
 	Agents         []SnapshotAgent        `json:"agents"`
-	BlockedRuns    []uuid.UUID            `json:"blocked_runs"` // paused or recently ended runs
+	BlockedRuns    []uuid.UUID            `json:"blocked_runs"`   // paused or recently ended runs
+	DisabledUsers  []uuid.UUID            `json:"disabled_users"` // members with membership.disabled_at
 }
 
 // Request asks whether a user or an agent of the user may perform Action.

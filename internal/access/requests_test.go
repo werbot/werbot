@@ -203,3 +203,22 @@ func TestCancel(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrFailedPrecondition)
 	assert.ErrorContains(t, err, "request is not pending")
 }
+
+// TestApproverEmailsSkipDisabled: a disabled admin gets no access_request
+// mail and cannot decide; the enabled owner still gets the mail.
+func TestApproverEmailsSkipDisabled(t *testing.T) {
+	svc, pool, f, q, _ := newTestService(t)
+	f.ApprovalPolicy(t, pool, "prod", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
+	in := access.CreateRequestInput{ResourceID: &f.ResourceID, Duration: time.Hour, Reason: "deploy"}
+	_, err := svc.CreateRequest(bg, f.Principal(f.MemberID), in)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{emailOf(t, pool, f.OwnerID), emailOf(t, pool, f.AdminID)}, q.To("access_request"), "positive control")
+
+	_, err = pool.Exec(bg, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", f.AdminID)
+	require.NoError(t, err)
+	a, err := svc.CreateRequest(bg, f.Principal(f.OtherMemberID), in)
+	require.NoError(t, err)
+	assert.Equal(t, []string{emailOf(t, pool, f.OwnerID)}, q.To("access_request")[2:])
+	_, err = svc.Decide(bg, f.Principal(f.AdminID), a.ID, true, "")
+	require.ErrorIs(t, err, apperr.ErrNotFound, "a disabled admin does not see the request")
+}

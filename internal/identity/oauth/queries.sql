@@ -97,11 +97,12 @@ UPDATE oauth_device_code SET status = 'denied'
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: GetLiveCLISession :one
--- The session of a refresh token, if live under the current settings.
--- agent_id with client_id werbot-cli: an agent profile; with a URL
--- client_id: an MCP client session.
+-- The session of a refresh token, if live under the current settings and
+-- its member enabled. agent_id with client_id werbot-cli: an agent profile;
+-- with a URL client_id: an MCP client session.
 SELECT c.id, c.org_id, c.user_id, c.client_id, c.agent_id FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 WHERE c.refresh_hash = @refresh_hash AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now();
 
@@ -127,11 +128,11 @@ WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL
 RETURNING org_id;
 
 -- name: LiveCLISessionMember :one
--- A token exchange subject: its werbot-cli session is live and its user a
--- member; an agent profile also names its agent. An MCP client session is
--- never a subject.
+-- A token exchange subject: its werbot-cli session is live and its user an
+-- enabled member; an agent profile also names its agent. An MCP client
+-- session is never a subject.
 SELECT c.id, c.agent_id, a.name AS agent_name FROM cli_session c
-JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 LEFT JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
 WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND c.client_id = 'werbot-cli'
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now();

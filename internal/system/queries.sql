@@ -38,11 +38,11 @@ UPDATE license SET over_limit_notified_at = @at::timestamptz;
 SELECT id FROM organization ORDER BY id;
 
 -- name: OwnerEmails :many
--- Owners of every organization: in phase 4 an owner manages the license.
+-- Enabled owners of every organization: in phase 4 an owner manages the license.
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.role = 'owner'
+WHERE m.role = 'owner' AND m.disabled_at IS NULL
 ORDER BY u.email;
 
 -- name: UpdateInstallationUsage :one

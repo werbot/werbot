@@ -143,7 +143,7 @@ FOR UPDATE;
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin')
+WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
 ORDER BY u.email;
 
 -- name: MarkSSHHostsNoticed :exec

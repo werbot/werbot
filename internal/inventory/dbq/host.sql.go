@@ -568,7 +568,7 @@ const orgManagerEmails = `-- name: OrgManagerEmails :many
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND m.role IN ('owner', 'admin')
+WHERE m.org_id = $1 AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
 ORDER BY u.email
 `
 

@@ -104,7 +104,8 @@ func (s *Service) IssueUserCert(ctx context.Context, p principal.Principal, pub 
 
 // AuthenticateCert resolves a user certificate the gateway of orgID verified:
 // its cli_session must be live in orgID, its user a member whose login is the
-// certificate's principal. Anything else is ErrNotFound.
+// certificate's principal. A disabled member is ErrMembershipDisabled;
+// anything else is ErrNotFound.
 func (s *Service) AuthenticateCert(ctx context.Context, orgID uuid.UUID, id sshca.Identity) (UserRef, error) {
 	return s.lookupRef(orgID, func(st Store) (dbq.LookupLoginUserRow, error) {
 		r, err := st.LookupCertUser(ctx, dbq.LookupCertUserParams{ID: id.CLISessionID, OrgID: orgID, UserID: id.UserID, Login: id.Login})

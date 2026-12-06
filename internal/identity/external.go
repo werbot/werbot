@@ -42,7 +42,8 @@ type ProviderRef struct {
 // user ref.Lookup finds for the subject; else the member with the verified
 // email; else, with AllowSignup and a verified email, a new member without a
 // password. Otherwise it is ErrNoAccount, also when ref.Link refuses the
-// link as a duplicate. ref.Link, the mapping of ref, the session and
+// link as a duplicate. A disabled member is ErrMembershipDisabled before
+// anything is written. ref.Link, the mapping of ref, the session and
 // auth.login {method: ref.Kind, idp_id[, role]} share one transaction. A
 // form login (ref.Password) of a user with a second factor commits the link
 // and the mapping with an mfa_token instead of the session: CompleteMFA opens
@@ -84,8 +85,12 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 }
 
 // linkExternal links userID to the subject of id through ref.Link in tx and
-// syncs the mapping of ref; it returns the role the mapping gave, if any.
+// syncs the mapping of ref; it returns the role the mapping gave, if any. A
+// disabled member is refused before the link.
 func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, id ExternalIdentity) (string, error) {
+	if err := checkEnabled(ctx, newStore(tx), ref.OrgID, userID); err != nil {
+		return "", err
+	}
 	if err := ref.Link(ctx, tx, userID, id.Subject); isUniqueViolation(err) { // linked to another subject of the IdP
 		return "", ErrNoAccount
 	} else if err != nil {

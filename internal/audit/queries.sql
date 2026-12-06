@@ -152,7 +152,7 @@ RETURNING id, org_id, name, failing_since, coalesce(last_error, '')::text AS las
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin')
+WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
 ORDER BY u.email;
 
 -- Sink API (AuditSinkService, Sinks). Update and Reset check the sink's org

@@ -18,11 +18,14 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// Member is a user's membership in the caller's organization.
+// Member is a user's membership in the caller's organization; DisabledAt
+// and DisabledReason are set for a disabled membership only.
 type Member struct {
-	User     User
-	Role     string
-	JoinedAt time.Time
+	User           User
+	Role           string
+	JoinedAt       time.Time
+	DisabledAt     *time.Time
+	DisabledReason string
 }
 
 // Invite is a pending invitation: not accepted and not expired.
@@ -103,7 +106,7 @@ func (s *Service) ListMembers(ctx context.Context) ([]Member, []Invite, error) {
 		for _, r := range rows {
 			members = append(members, Member{
 				User: User{ID: r.ID, Email: r.Email, Login: r.Login, Name: r.Name, CreatedAt: r.CreatedAt},
-				Role: r.Role, JoinedAt: r.JoinedAt,
+				Role: r.Role, JoinedAt: r.JoinedAt, DisabledAt: r.DisabledAt, DisabledReason: r.DisabledReason,
 			})
 		}
 		inv, err := st.ListInvites(ctx, p.OrgID)

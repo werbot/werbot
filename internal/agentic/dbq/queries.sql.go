@@ -118,7 +118,7 @@ const alertRecipients = `-- name: AlertRecipients :many
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND (m.user_id = $2 OR m.role IN ('owner', 'admin'))
+WHERE m.org_id = $1 AND (m.user_id = $2 OR m.role IN ('owner', 'admin')) AND m.disabled_at IS NULL
 ORDER BY u.email
 `
 
@@ -127,7 +127,8 @@ type AlertRecipientsParams struct {
 	SponsorUserID uuid.UUID
 }
 
-// The emails of the sponsor and of every owner and admin, each once.
+// The emails of the sponsor and of every owner and admin, each once; a
+// disabled member gets none.
 func (q *Queries) AlertRecipients(ctx context.Context, arg AlertRecipientsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, alertRecipients, arg.OrgID, arg.SponsorUserID)
 	if err != nil {
@@ -975,7 +976,7 @@ JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
     SELECT id FROM agent_run WHERE org_id = c.org_id AND cli_session_id = c.id
     ORDER BY started_at DESC, id DESC LIMIT 1)
 JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
-LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id
+LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id AND m.disabled_at IS NULL
 WHERE c.org_id = $1 AND c.id = $2 AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.agent_id IS NOT NULL AND c.client_id <> 'werbot-cli'
 `
@@ -998,7 +999,7 @@ type SessionRunRow struct {
 // The latest run of a live MCP client session of an agent (not revoked, not
 // expired) with its agent's state as RunGate gives it; live: running and not
 // expired, paused: paused and not expired; sponsor_role: the run sponsor's
-// role, ” when no longer a member. No row: no usable session or no run.
+// role, ” when no longer an enabled member. No row: no usable session or no run.
 func (q *Queries) SessionRun(ctx context.Context, arg SessionRunParams) (SessionRunRow, error) {
 	row := q.db.QueryRow(ctx, sessionRun, arg.OrgID, arg.ID)
 	var i SessionRunRow

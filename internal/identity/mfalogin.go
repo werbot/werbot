@@ -139,7 +139,7 @@ func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAPro
 		token, err = s.mfaSession(ctx, tx, who, mfaToken, proof, method, userAgent)
 		return err
 	})
-	if errors.Is(err, apperr.ErrPermissionDenied) { // a wrong factor or a locked passkey
+	if errors.Is(err, apperr.ErrPermissionDenied) && !errors.Is(err, ErrMembershipDisabled) { // a wrong factor or a locked passkey
 		return "", errors.Join(err, s.auditMFAFail(ctx, who.OrgID, who.UserID, method))
 	}
 	return token, err

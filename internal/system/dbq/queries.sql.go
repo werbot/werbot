@@ -202,11 +202,11 @@ const ownerEmails = `-- name: OwnerEmails :many
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.role = 'owner'
+WHERE m.role = 'owner' AND m.disabled_at IS NULL
 ORDER BY u.email
 `
 
-// Owners of every organization: in phase 4 an owner manages the license.
+// Enabled owners of every organization: in phase 4 an owner manages the license.
 func (q *Queries) OwnerEmails(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, ownerEmails)
 	if err != nil {

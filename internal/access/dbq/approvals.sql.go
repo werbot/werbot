@@ -486,7 +486,7 @@ SELECT m.user_id, m.role, u.email, u.login,
 FROM membership m
 JOIN users u ON u.id = m.user_id
 LEFT JOIN team_member tm ON tm.org_id = m.org_id AND tm.user_id = m.user_id
-WHERE m.org_id = $1
+WHERE m.org_id = $1 AND m.disabled_at IS NULL
 GROUP BY m.user_id, m.role, u.email, u.login
 ORDER BY m.user_id
 `
@@ -499,7 +499,8 @@ type ListMembersRow struct {
 	TeamIds []uuid.UUID
 }
 
-// Every member of the organization with role, email, login and teams.
+// Every enabled member of the organization with role, email, login and
+// teams: a disabled member neither approves nor gets mail.
 func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembersRow, error) {
 	rows, err := q.db.Query(ctx, listMembers, orgID)
 	if err != nil {

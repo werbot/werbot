@@ -16,16 +16,19 @@ RETURNING id;
 INSERT INTO membership (org_id, user_id, role) VALUES (@org_id, @user_id, @role);
 
 -- name: GetLoginUser :one
--- The user's first membership (by created_at) is the organization of the session.
-SELECT u.id, u.password_hash, m.org_id
+-- The user's first enabled membership (by created_at) is the organization of
+-- the session; disabled is set when every membership of the user is disabled.
+SELECT u.id, u.password_hash, m.org_id, (m.disabled_at IS NOT NULL)::bool AS disabled
 FROM users u LEFT JOIN membership m ON m.user_id = u.id
 WHERE lower(u.email) = @email
-ORDER BY m.created_at
+ORDER BY (m.disabled_at IS NOT NULL), m.created_at
 LIMIT 1;
 
--- name: CreateSession :exec
+-- name: CreateSession :execrows
+-- No row is inserted unless the membership exists and is enabled.
 INSERT INTO user_session (token_hash, user_id, org_id, expires_at, ip, user_agent)
-VALUES (@token_hash, @user_id, @org_id, now() + interval '7 days', @ip, @user_agent);
+SELECT @token_hash, m.user_id, m.org_id, now() + interval '7 days', @ip, @user_agent
+FROM membership m WHERE m.org_id = @org_id AND m.user_id = @user_id AND m.disabled_at IS NULL;
 
 -- name: ExtendSession :exec
 UPDATE user_session SET last_seen_at = now(), expires_at = now() + interval '7 days'
@@ -40,16 +43,6 @@ FROM membership m
 JOIN users u ON u.id = m.user_id
 JOIN organization o ON o.id = m.org_id
 WHERE m.org_id = @org_id AND m.user_id = @user_id;
-
--- name: CreateOneTimeToken :exec
-INSERT INTO one_time_token (token_hash, kind, org_id, user_id, email, role, login_method, idp_id, expires_at)
-VALUES (@token_hash, @kind, @org_id, @user_id, @email, @role, sqlc.narg('login_method'), sqlc.narg('idp_id'),
-    now() + make_interval(secs => @ttl_seconds::float8));
-
--- name: ConsumeOneTimeToken :one
-UPDATE one_time_token SET used_at = now()
-WHERE token_hash = @token_hash AND kind = @kind AND used_at IS NULL AND expires_at > now()
-RETURNING org_id, user_id, email, role;
 
 -- name: GetResetUser :one
 -- The reset audit goes to the user's first organization, if any; a user without a password gets no reset.
@@ -87,10 +80,6 @@ SELECT password_hash FROM users WHERE id = @id;
 -- name: DeleteOtherUserSessions :exec
 DELETE FROM user_session WHERE user_id = @user_id AND id <> @keep_id;
 
--- name: VoidPasswordResetTokens :exec
-UPDATE one_time_token SET used_at = now()
-WHERE user_id = @user_id::uuid AND kind = 'password_reset' AND used_at IS NULL;
-
 -- name: LockOrgOwners :many
 -- Fixed lock order (user_id) keeps concurrent owner changes deadlock-free.
 SELECT user_id FROM membership WHERE org_id = @org_id AND role = 'owner' ORDER BY user_id FOR UPDATE;
@@ -116,7 +105,7 @@ DELETE FROM user_ssh_key WHERE id = @id AND user_id = @user_id RETURNING fingerp
 -- name: LookupSSHKeyUser :one
 -- team_ids is NULL when the member is in no team, as UserTeams returns no rows.
 -- ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
-SELECT u.id, u.login, m.role,
+SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
 FROM user_ssh_key k
@@ -126,7 +115,7 @@ WHERE k.fingerprint_sha256 = @fingerprint_sha256;
 
 -- name: LookupLoginUser :one
 -- ponytail: team sub-select as LookupSSHKeyUser (RLS note there).
-SELECT u.id, u.login, m.role,
+SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
 FROM users u
@@ -134,15 +123,11 @@ JOIN membership m ON m.user_id = u.id AND m.org_id = @org_id
 WHERE u.login = @login;
 
 -- name: ListMembers :many
-SELECT u.id, u.email, u.login, u.name, u.created_at, m.role, m.created_at AS joined_at
+SELECT u.id, u.email, u.login, u.name, u.created_at, m.role, m.created_at AS joined_at,
+       m.disabled_at, coalesce(m.disabled_reason, '')::text AS disabled_reason
 FROM membership m JOIN users u ON u.id = m.user_id
 WHERE m.org_id = @org_id
 ORDER BY m.created_at, u.id;
-
--- name: ListInvites :many
-SELECT email::text, role::text, expires_at FROM one_time_token
-WHERE org_id = @org_id::uuid AND kind = 'invite' AND used_at IS NULL AND expires_at > now()
-ORDER BY created_at;
 
 -- name: IsMemberEmail :one
 SELECT EXISTS (
@@ -259,7 +244,7 @@ WHERE org_id = @org_id;
 SELECT llm_base_url, llm_model, llm_api_key_ciphertext, llm_key_id FROM org_setting WHERE org_id = @org_id;
 
 -- name: GetMemberRole :one
-SELECT role FROM membership WHERE org_id = @org_id AND user_id = @user_id;
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership WHERE org_id = @org_id AND user_id = @user_id;
 
 -- name: ListCLISessions :many
 -- Agent profiles are listed with their agent; MCP client sessions here.
@@ -290,7 +275,7 @@ ON CONFLICT (org_id) DO NOTHING;
 
 -- name: LookupCertUser :one
 -- An SSH certificate: its live cli_session, the member, the principal login. ponytail: team sub-select as LookupLoginUser.
-SELECT u.id, u.login, m.role,
+SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
 FROM cli_session c

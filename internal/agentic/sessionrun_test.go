@@ -52,9 +52,10 @@ func TestRunForSessionStartsOnce(t *testing.T) {
 	assert.Equal(t, 1, runCount(t, pool, session))
 }
 
-// The live run's read carries its sponsor's current role; a sponsor who
-// left the organization takes the agent and its sessions along (FK cascade):
-// the next call is ErrUnauthenticated and starts no run.
+// The live run's read carries its sponsor's current role, none while the
+// sponsor is disabled; a sponsor who left the organization takes the agent
+// and its sessions along (FK cascade): the next call is ErrUnauthenticated
+// and starts no run.
 func TestRunForSessionSponsorRole(t *testing.T) {
 	svc, pool, f := newTestService(t)
 	_, session := mcpSession(t, pool, f)
@@ -70,6 +71,13 @@ func TestRunForSessionSponsorRole(t *testing.T) {
 	live, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.Equal(t, "admin", live.SponsorRole, "read at every call")
+
+	exec(t, pool, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	live, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
+	require.NoError(t, err)
+	assert.Equal(t, run.ID, live.ID)
+	assert.Empty(t, live.SponsorRole, "a disabled sponsor has no role: the caller asks Membership")
+	exec(t, pool, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 
 	exec(t, pool, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 	_, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")

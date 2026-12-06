@@ -9,6 +9,10 @@ message Member {
   User user = 1;
   Role role = 2;
   google.protobuf.Timestamp joined_at = 3;
+  // Set only for a disabled membership (SCIM, SSF or an IdP recheck).
+  google.protobuf.Timestamp disabled_at = 4;
+  // The source that disabled the membership ("scim", "ssf", "idp"); "" when enabled.
+  string disabled_reason = 5;
 }
 
 message Invite {

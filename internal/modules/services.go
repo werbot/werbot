@@ -89,13 +89,13 @@ func (m *module) Mail(ctx context.Context, tx pgx.Tx, ml sdk.Mail) error {
 	return nil
 }
 
-// recipients is ml.To and the emails of the members of ml.OrgID with one of
-// ml.ToRoles, each once, at most maxMailRecipients.
+// recipients is ml.To and the emails of the enabled members of ml.OrgID with
+// one of ml.ToRoles, each once, at most maxMailRecipients.
 func recipients(ctx context.Context, tx pgx.Tx, ml sdk.Mail) ([]string, error) {
 	to := slices.Clone(ml.To)
 	if len(ml.ToRoles) > 0 {
 		rows, err := tx.Query(ctx, `SELECT u.email FROM membership m JOIN users u ON u.id = m.user_id
-			WHERE m.org_id = $1 AND m.role = ANY($2) ORDER BY u.email`, ml.OrgID, ml.ToRoles)
+			WHERE m.org_id = $1 AND m.role = ANY($2) AND m.disabled_at IS NULL ORDER BY u.email`, ml.OrgID, ml.ToRoles)
 		if err != nil {
 			return nil, fmt.Errorf("sdk: mail recipients: %w", err)
 		}

@@ -17,7 +17,7 @@ type Store interface {
 	CreateUser(ctx context.Context, arg dbq.CreateUserParams) (uuid.UUID, error)
 	CreateMembership(ctx context.Context, arg dbq.CreateMembershipParams) error
 	GetLoginUser(ctx context.Context, email string) (dbq.GetLoginUserRow, error)
-	CreateSession(ctx context.Context, arg dbq.CreateSessionParams) error
+	CreateSession(ctx context.Context, arg dbq.CreateSessionParams) (int64, error)
 	GetSessionByToken(ctx context.Context, tokenHash []byte) (dbq.GetSessionByTokenRow, error)
 	ExtendSession(ctx context.Context, arg dbq.ExtendSessionParams) error
 	DeleteSession(ctx context.Context, arg dbq.DeleteSessionParams) error
@@ -64,7 +64,8 @@ type Store interface {
 	UpdateOrgSettings(ctx context.Context, arg dbq.UpdateOrgSettingsParams) error
 	SetOrgLLMKey(ctx context.Context, arg dbq.SetOrgLLMKeyParams) error
 	GetOrgLLM(ctx context.Context, orgID uuid.UUID) (dbq.GetOrgLLMRow, error)
-	GetMemberRole(ctx context.Context, arg dbq.GetMemberRoleParams) (string, error)
+	GetMemberRole(ctx context.Context, arg dbq.GetMemberRoleParams) (dbq.GetMemberRoleRow, error)
+	DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
 	GetCLISessionRole(ctx context.Context, arg dbq.GetCLISessionRoleParams) (dbq.GetCLISessionRoleRow, error)
 	ListCLISessions(ctx context.Context, arg dbq.ListCLISessionsParams) ([]dbq.ListCLISessionsRow, error)
 	RevokeCLISession(ctx context.Context, arg dbq.RevokeCLISessionParams) (int64, error)

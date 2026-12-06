@@ -97,11 +97,12 @@ JOIN users u ON u.id = r.sponsor_user_id
 WHERE r.org_id = @org_id AND r.id = @id;
 
 -- name: AlertRecipients :many
--- The emails of the sponsor and of every owner and admin, each once.
+-- The emails of the sponsor and of every owner and admin, each once; a
+-- disabled member gets none.
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = @org_id AND (m.user_id = @sponsor_user_id OR m.role IN ('owner', 'admin'))
+WHERE m.org_id = @org_id AND (m.user_id = @sponsor_user_id OR m.role IN ('owner', 'admin')) AND m.disabled_at IS NULL
 ORDER BY u.email;
 
 -- name: ToolCallGate :one
@@ -212,7 +213,7 @@ LIMIT 1000;
 -- The latest run of a live MCP client session of an agent (not revoked, not
 -- expired) with its agent's state as RunGate gives it; live: running and not
 -- expired, paused: paused and not expired; sponsor_role: the run sponsor's
--- role, '' when no longer a member. No row: no usable session or no run.
+-- role, '' when no longer an enabled member. No row: no usable session or no run.
 SELECT sqlc.embed(r), a.status AS agent_status, a.limits AS agent_limits,
     (r.status = 'running' AND r.expires_at > now())::bool AS live,
     (r.status = 'paused' AND r.expires_at > now())::bool AS paused,
@@ -223,7 +224,7 @@ JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
     SELECT id FROM agent_run WHERE org_id = c.org_id AND cli_session_id = c.id
     ORDER BY started_at DESC, id DESC LIMIT 1)
 JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
-LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id
+LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id AND m.disabled_at IS NULL
 WHERE c.org_id = @org_id AND c.id = @id AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.agent_id IS NOT NULL AND c.client_id <> 'werbot-cli';
 

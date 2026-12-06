@@ -465,6 +465,7 @@ func (q *Queries) GetClientMetadata(ctx context.Context, clientID string) ([]byt
 const getLiveCLISession = `-- name: GetLiveCLISession :one
 SELECT c.id, c.org_id, c.user_id, c.client_id, c.agent_id FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 WHERE c.refresh_hash = $1 AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now()
 `
@@ -477,9 +478,9 @@ type GetLiveCLISessionRow struct {
 	AgentID  *uuid.UUID
 }
 
-// The session of a refresh token, if live under the current settings.
-// agent_id with client_id werbot-cli: an agent profile; with a URL
-// client_id: an MCP client session.
+// The session of a refresh token, if live under the current settings and
+// its member enabled. agent_id with client_id werbot-cli: an agent profile;
+// with a URL client_id: an MCP client session.
 func (q *Queries) GetLiveCLISession(ctx context.Context, refreshHash []byte) (GetLiveCLISessionRow, error) {
 	row := q.db.QueryRow(ctx, getLiveCLISession, refreshHash)
 	var i GetLiveCLISessionRow
@@ -642,7 +643,7 @@ func (q *Queries) ListAgentProfiles(ctx context.Context, arg ListAgentProfilesPa
 
 const liveCLISessionMember = `-- name: LiveCLISessionMember :one
 SELECT c.id, c.agent_id, a.name AS agent_name FROM cli_session c
-JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 LEFT JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
 WHERE c.id = $1 AND c.org_id = $2 AND c.user_id = $3 AND c.client_id = 'werbot-cli'
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now()
@@ -660,9 +661,9 @@ type LiveCLISessionMemberRow struct {
 	AgentName *string
 }
 
-// A token exchange subject: its werbot-cli session is live and its user a
-// member; an agent profile also names its agent. An MCP client session is
-// never a subject.
+// A token exchange subject: its werbot-cli session is live and its user an
+// enabled member; an agent profile also names its agent. An MCP client
+// session is never a subject.
 func (q *Queries) LiveCLISessionMember(ctx context.Context, arg LiveCLISessionMemberParams) (LiveCLISessionMemberRow, error) {
 	row := q.db.QueryRow(ctx, liveCLISessionMember, arg.ID, arg.OrgID, arg.UserID)
 	var i LiveCLISessionMemberRow

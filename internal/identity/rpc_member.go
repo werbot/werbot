@@ -22,7 +22,11 @@ func (h *Handler) ListMembers(ctx context.Context, _ *connect.Request[werbotv1.L
 	}
 	res := &werbotv1.ListMembersResponse{}
 	for _, m := range members {
-		res.Members = append(res.Members, &werbotv1.Member{User: userToProto(m.User), Role: roleToProto(m.Role), JoinedAt: timestamppb.New(m.JoinedAt)})
+		pm := &werbotv1.Member{User: userToProto(m.User), Role: roleToProto(m.Role), JoinedAt: timestamppb.New(m.JoinedAt), DisabledReason: m.DisabledReason}
+		if m.DisabledAt != nil {
+			pm.DisabledAt = timestamppb.New(*m.DisabledAt)
+		}
+		res.Members = append(res.Members, pm)
 	}
 	for _, i := range invites {
 		res.Invites = append(res.Invites, &werbotv1.Invite{Email: i.Email, Role: roleToProto(i.Role), ExpiresAt: timestamppb.New(i.ExpiresAt)})
