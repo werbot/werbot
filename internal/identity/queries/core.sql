@@ -52,8 +52,7 @@ WHERE token_hash = @token_hash AND kind = @kind AND used_at IS NULL AND expires_
 RETURNING org_id, user_id, email, role;
 
 -- name: GetResetUser :one
--- The audit event of a reset goes to the user's first organization, if any.
--- A user without a password (created by an IdP) gets no reset.
+-- The reset audit goes to the user's first organization, if any; a user without a password gets no reset.
 SELECT u.id, u.name, m.org_id
 FROM users u LEFT JOIN membership m ON m.user_id = u.id
 WHERE lower(u.email) = @email AND u.password_hash <> ''
@@ -116,8 +115,7 @@ DELETE FROM user_ssh_key WHERE id = @id AND user_id = @user_id RETURNING fingerp
 
 -- name: LookupSSHKeyUser :one
 -- team_ids is NULL when the member is in no team, as UserTeams returns no rows.
--- ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the
--- tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
+-- ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
 SELECT u.id, u.login, m.role,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
@@ -127,8 +125,7 @@ JOIN membership m ON m.user_id = u.id AND m.org_id = @org_id
 WHERE k.fingerprint_sha256 = @fingerprint_sha256;
 
 -- name: LookupLoginUser :one
--- ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the
--- tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
+-- ponytail: team sub-select as LookupSSHKeyUser (RLS note there).
 SELECT u.id, u.login, m.role,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
@@ -292,8 +289,7 @@ VALUES (@org_id, @ciphertext, @key_id, @public_key)
 ON CONFLICT (org_id) DO NOTHING;
 
 -- name: LookupCertUser :one
--- An SSH certificate: the live cli_session it was issued for, the member and
--- the login of its principal. ponytail: team sub-select as LookupLoginUser.
+-- An SSH certificate: its live cli_session, the member, the principal login. ponytail: team sub-select as LookupLoginUser.
 SELECT u.id, u.login, m.role,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids

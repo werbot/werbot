@@ -1,8 +1,8 @@
 package identity
 
 import (
+	"cmp"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 
@@ -16,6 +16,7 @@ var connectorKind = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 // fill it in Init, before the server serves; it is read-only afterwards.
 type Connectors struct {
 	byKind map[string]sdk.AuthConnector
+	sorted []sdk.AuthConnector // by Kind, filled by Add
 }
 
 // NewConnectors returns an empty registry.
@@ -36,6 +37,8 @@ func (c *Connectors) Add(a sdk.AuthConnector) error {
 		return fmt.Errorf("sdk: duplicate auth connector %q", k)
 	}
 	c.byKind[k] = a
+	c.sorted = append(c.sorted, a)
+	slices.SortFunc(c.sorted, func(x, y sdk.AuthConnector) int { return cmp.Compare(x.Kind(), y.Kind()) })
 	return nil
 }
 
@@ -46,10 +49,4 @@ func (c *Connectors) Get(kind string) (sdk.AuthConnector, bool) {
 }
 
 // All returns the connectors sorted by Kind.
-func (c *Connectors) All() []sdk.AuthConnector {
-	out := make([]sdk.AuthConnector, 0, len(c.byKind))
-	for _, k := range slices.Sorted(maps.Keys(c.byKind)) {
-		out = append(out, c.byKind[k])
-	}
-	return out
-}
+func (c *Connectors) All() []sdk.AuthConnector { return slices.Clone(c.sorted) }

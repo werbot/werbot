@@ -27,12 +27,6 @@ var (
 	errProviderUnavailable = fmt.Errorf("identity provider unavailable: %w", apperr.ErrUnavailable)
 )
 
-// connectorProvider is an identity provider of a module connector.
-type connectorProvider struct {
-	sdk.IdPInfo
-	c sdk.AuthConnector
-}
-
 // Connector returns the module connector of kind.
 func (s *Service) Connector(kind string) (sdk.AuthConnector, bool) { return s.cfg.Connectors.Get(kind) }
 
@@ -52,9 +46,7 @@ func (s *Service) LoginProviders(ctx context.Context) ([]sdk.IdPInfo, error) {
 	for _, r := range refs {
 		out = append(out, sdk.IdPInfo{ID: r.ID, Name: r.Name, Kind: "oidc"})
 	}
-	for _, p := range idps {
-		out = append(out, p.IdPInfo)
-	}
+	out = append(out, idps...)
 	slices.SortFunc(out, func(a, b sdk.IdPInfo) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID.String(), b.ID.String()))
 	})
@@ -65,7 +57,7 @@ func (s *Service) LoginProviders(ctx context.Context) ([]sdk.IdPInfo, error) {
 // organization; Kind is the connector's, whatever List answered. A connector
 // whose List fails is logged and skipped for that organization: the others
 // and the OIDC providers stay usable.
-func (s *Service) connectorProviders(ctx context.Context) ([]connectorProvider, error) {
+func (s *Service) connectorProviders(ctx context.Context) ([]sdk.IdPInfo, error) {
 	all := s.cfg.Connectors.All()
 	if len(all) == 0 {
 		return nil, nil
@@ -77,7 +69,7 @@ func (s *Service) connectorProviders(ctx context.Context) ([]connectorProvider, 
 	}); err != nil {
 		return nil, err
 	}
-	var out []connectorProvider
+	var out []sdk.IdPInfo
 	for _, c := range all {
 		for _, org := range orgs {
 			infos, err := c.List(ctx, org)
@@ -87,7 +79,7 @@ func (s *Service) connectorProviders(ctx context.Context) ([]connectorProvider, 
 			}
 			for _, i := range infos {
 				i.Kind = c.Kind()
-				out = append(out, connectorProvider{IdPInfo: i, c: c})
+				out = append(out, i)
 			}
 		}
 	}
@@ -123,15 +115,16 @@ func (s *Service) formConnector(ctx context.Context, idpID uuid.UUID) (sdk.AuthC
 		return nil, err
 	}
 	for _, p := range idps {
-		if p.ID == idpID && p.Password {
-			return p.c, nil
+		if c, ok := s.Connector(p.Kind); ok && p.ID == idpID && p.Password {
+			return c, nil
 		}
 	}
 	return nil, errProviderNotFound
 }
 
 // passwordError maps an error of AuthConnector.Password: refused credentials
-// are errInvalidCredentials, a permission error (no license) stays, anything
+// are errInvalidCredentials, a permission error (no license) stays, a vanished
+// provider is errProviderNotFound, anything
 // else is logged by reason (never the login or password) and answered as
 // errProviderUnavailable.
 func (s *Service) passwordError(kind string, idpID uuid.UUID, err error) error {
@@ -140,6 +133,8 @@ func (s *Service) passwordError(kind string, idpID uuid.UUID, err error) error {
 		return errInvalidCredentials
 	case errors.Is(err, apperr.ErrPermissionDenied):
 		return err
+	case errors.Is(err, sdk.ErrNotFound):
+		return errProviderNotFound
 	}
 	s.logger().Warn("external login failed", "kind", kind, "idp_id", idpID, "err", err)
 	return errProviderUnavailable

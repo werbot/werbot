@@ -71,7 +71,8 @@ The job `idp.recheck` looks up every linked directory user about once an hour (e
 
 | Result | What Werbot does |
 | --- | --- |
-| The entry is found and enabled | Syncs the teams and the role from the current groups (audit `idp.recheck.sync` when anything changed). |
+| The entry is found, enabled and still matches the **User filter** of the directory | Syncs the teams and the role from the current groups (audit `idp.recheck.sync` when anything changed). |
+| The entry no longer matches the **User filter** (for example the user left the access group) | The same as a gone entry: sessions end. |
 | The entry is gone from the user base DN | Ends the user's web sessions, revokes the CLI sessions with the reason `idp` (audit `idp.recheck.revoke`). |
 | Active Directory: the account is disabled (`ACCOUNTDISABLE` in `userAccountControl`) | The same: sessions end. A disabled account also cannot sign in. |
 | The directory is unreachable, refuses the service bind or TLS, or the user base DN is missing | Nothing changes; the user is checked again 50 minutes later. |
@@ -80,19 +81,21 @@ A disabled user can therefore keep access for up to about an hour. To end it at 
 
 ## When the directory is down
 
-Sign-in through the directory fails with `identity provider unavailable`. Running web and CLI sessions stay, password login and other identity providers keep working, and no recheck revokes anything until the directory answers again ([failure modes](/failure-modes/)).
+Sign-in through the directory fails with `identity provider unavailable: unavailable`. Running web and CLI sessions stay, password login and other identity providers keep working, and no recheck revokes anything until the directory answers again ([failure modes](/failure-modes/)).
 
 ## Sign-in errors
 
+The core adds a suffix with the error code to each message; the web UI shows its own text per code, an API client sees the full message.
+
 | Message | Meaning |
 | --- | --- |
-| `invalid credentials` | Wrong login or password, no entry or more than one entry for the login, or a disabled account. The answer is the same in every case. |
-| `identity provider unavailable` | The directory did not answer, or TLS or the service bind failed. |
-| `no linked account` | The user is not linked, no member has the email, and **Create a member on first sign-in** is off. |
-| `identity provider not found` | The directory is disabled, deleted or not licensed. |
+| `invalid credentials: unauthenticated` | Wrong login or password, no entry or more than one entry for the login, or a disabled account. The answer is the same in every case. |
+| `identity provider unavailable: unavailable` | The directory did not answer, or TLS or the service bind failed. |
+| `no linked account: permission denied` | The user is not linked, no member has the email, and **Create a member on first sign-in** is off. |
+| `identity provider not found: not found` | The directory is disabled, deleted or not licensed. |
 | `too many requests` | More than 100 sign-in attempts a minute from one address, or more than 10 for one login from one address. |
 
 ## License
 
-- Without the feature `ldap`, the directory has no button and sign-in through it answers `identity provider not found`; `idp.recheck` skips its users and revokes nothing. Settings and links stay in the database.
+- Without the feature `ldap`, the directory has no button and sign-in through it answers `identity provider not found: not found`; `idp.recheck` skips its users and revokes nothing. Settings and links stay in the database.
 - After the [grace period](/enterprise/license/#states), sign-in and the recheck keep working; the settings page is read only until a renewed license is uploaded.

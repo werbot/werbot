@@ -530,8 +530,7 @@ type GetResetUserRow struct {
 	OrgID *uuid.UUID
 }
 
-// The audit event of a reset goes to the user's first organization, if any.
-// A user without a password (created by an IdP) gets no reset.
+// The reset audit goes to the user's first organization, if any; a user without a password gets no reset.
 func (q *Queries) GetResetUser(ctx context.Context, email string) (GetResetUserRow, error) {
 	row := q.db.QueryRow(ctx, getResetUser, email)
 	var i GetResetUserRow
@@ -1067,8 +1066,7 @@ type LookupCertUserRow struct {
 	TeamIds []uuid.UUID
 }
 
-// An SSH certificate: the live cli_session it was issued for, the member and
-// the login of its principal. ponytail: team sub-select as LookupLoginUser.
+// An SSH certificate: its live cli_session, the member, the principal login. ponytail: team sub-select as LookupLoginUser.
 func (q *Queries) LookupCertUser(ctx context.Context, arg LookupCertUserParams) (LookupCertUserRow, error) {
 	row := q.db.QueryRow(ctx, lookupCertUser,
 		arg.ID,
@@ -1107,8 +1105,7 @@ type LookupLoginUserRow struct {
 	TeamIds []uuid.UUID
 }
 
-// ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the
-// tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
+// ponytail: team sub-select as LookupSSHKeyUser (RLS note there).
 func (q *Queries) LookupLoginUser(ctx context.Context, arg LookupLoginUserParams) (LookupLoginUserRow, error) {
 	row := q.db.QueryRow(ctx, lookupLoginUser, arg.OrgID, arg.Login)
 	var i LookupLoginUserRow
@@ -1144,8 +1141,7 @@ type LookupSSHKeyUserRow struct {
 }
 
 // team_ids is NULL when the member is in no team, as UserTeams returns no rows.
-// ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the
-// tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
+// ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
 func (q *Queries) LookupSSHKeyUser(ctx context.Context, arg LookupSSHKeyUserParams) (LookupSSHKeyUserRow, error) {
 	row := q.db.QueryRow(ctx, lookupSSHKeyUser, arg.OrgID, arg.FingerprintSha256)
 	var i LookupSSHKeyUserRow

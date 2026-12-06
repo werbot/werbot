@@ -189,6 +189,22 @@ func TestLoginExternalUniformError(t *testing.T) {
 	assert.NotContains(t, logs.String(), "alice")
 }
 
+func TestLoginExternalProviderVanishedIsNotFound(t *testing.T) {
+	dbtest.FreshRateWindow()
+	idpID := uuid.New()
+	svc, client, _ := newConnectorService(t, func(org uuid.UUID) sdk.AuthConnector { return directory(org, idpID) })
+	_, err := loginExternal(client, idpID, "alice", testPassword)
+	require.NoError(t, err, "control: the provider answers")
+
+	conn, _ := svc.Connector("ldap")
+	conn.(*formConnectorFake).password = func(string, string) (IdPRef, ExternalIdentity, error) {
+		return IdPRef{}, ExternalIdentity{}, fmt.Errorf("ldap: idp: %w", sdk.ErrNotFound) // disabled after List
+	}
+	_, err = loginExternal(client, idpID, "alice", testPassword)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	assert.Equal(t, "not_found: identity provider not found: not found", err.Error())
+}
+
 func TestLoginExternalNoAccount(t *testing.T) {
 	idpID := uuid.New()
 	svc, client, _ := newConnectorService(t, func(org uuid.UUID) sdk.AuthConnector { return directory(org, idpID) })

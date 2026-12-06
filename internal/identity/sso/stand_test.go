@@ -73,7 +73,7 @@ type stand struct {
 	idp  uuid.UUID
 }
 
-// newStand serves the routes with secure cookies or not; the connector
+// newStand serves the routes with an https web URL or an http one; the connector
 // vouches for email (verified) when the form value SAMLResponse starts with "ok".
 func newStand(t *testing.T, secure bool, email string) *stand {
 	t.Helper()
@@ -93,7 +93,11 @@ func newStand(t *testing.T, secure bool, email string) *stand {
 		}
 		return s.ref(), identity.ExternalIdentity{Subject: "sub-bob", Email: email, EmailVerified: true}, nil
 	}
-	cfg := oidclogin.Config{WebURL: "https://werbot.test", SecureCookies: secure,
+	webURL := "http://werbot.test"
+	if secure {
+		webURL = "https://werbot.test"
+	}
+	cfg := oidclogin.Config{WebURL: webURL,
 		HashKey: bytes.Repeat([]byte{1}, 32), BlockKey: bytes.Repeat([]byte{2}, 32)}
 	s.srv = httptest.NewServer(Handler(s.svc, pool, cfg))
 	t.Cleanup(s.srv.Close)

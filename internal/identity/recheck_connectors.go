@@ -1,11 +1,9 @@
 package identity
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,7 +52,7 @@ func (s *Service) recheckConnector(ctx context.Context, c sdk.AuthConnector, old
 		r, err := c.Recheck(rctx, l.Ref.IdPID, l.Subject)
 		cancel()
 		if err != nil {
-			cmp.Or(s.cfg.Logger, slog.Default()).Warn("idp recheck: connector gave no answer",
+			s.logger().Warn("idp recheck: connector gave no answer",
 				"kind", c.Kind(), "idp_id", l.Ref.IdPID, "err", err)
 			if errors.Is(err, sdk.ErrNotSupported) {
 				break

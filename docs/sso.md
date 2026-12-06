@@ -141,13 +141,15 @@ Werbot Enterprise adds SAML and LDAP/Active Directory identity providers as modu
 
 Answers:
 
+The form messages are the ones the Connect client receives, with the core suffix of the error code (`: not found`, `: unavailable`, `: unauthenticated`, `: permission denied`).
+
 | Case | Redirect (`start`) | Form (`LoginExternal`) |
 | --- | --- | --- |
-| Unknown kind or provider, or no redirect login | `404` | `NotFound` `identity provider not found` |
-| Feature not licensed | `403` `feature not licensed` | `NotFound` `identity provider not found`: an unlicensed provider is not listed (`internal/modules/auth.go:49`) |
-| Wrong login or password, user refused by the directory | - | `Unauthenticated` `invalid credentials` |
-| IdP or directory unreachable | redirect to `/login?error=sso` | `Unavailable` `identity provider unavailable` |
-| No account to link or create | redirect to `/login?error=sso` | `PermissionDenied` `no linked account` |
+| Unknown kind or provider, or no redirect login | `404` | `NotFound` `identity provider not found: not found` |
+| Feature not licensed | `403` `feature not licensed` | `NotFound` `identity provider not found: not found`: an unlicensed provider is not listed (`internal/modules/auth.go:49`) |
+| Wrong login or password, user refused by the directory | - | `Unauthenticated` `invalid credentials: unauthenticated` |
+| IdP or directory unreachable | redirect to `/login?error=sso` | `Unavailable` `identity provider unavailable: unavailable` |
+| No account to link or create | redirect to `/login?error=sso` | `PermissionDenied` `no linked account: permission denied` |
 | Too many attempts | redirect to `/login?error=sso` | `ResourceExhausted` `too many requests` |
 
 The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go:103`). Werbot never logs the password or the IdP answer, only the reason of a failure.

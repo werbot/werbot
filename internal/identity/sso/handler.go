@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,12 +40,12 @@ type handler struct {
 // Handler serves GET /api/sso/{kind}/{idp_id}/start?next= and
 // GET|POST /api/sso/{kind}/callback for the connectors of s. The next path
 // lives in the signed and encrypted cookie werbot_sso_next on /api/sso/:
-// SameSite=None and Secure with secure cookies (the identity provider may
-// POST back cross-site), SameSite=Lax otherwise. Both routes count
+// SameSite=None and Secure when the web URL is https (the identity provider
+// may POST back cross-site), SameSite=Lax otherwise, as the SAML request cookie. Both routes count
 // login:ip:<ip> as Login does.
 func Handler(s *identity.Service, pool *pgxpool.Pool, cfg oidclogin.Config) http.Handler {
 	opts := []httphelper.CookieHandlerOpt{httphelper.WithMaxAge(cookieTTL), httphelper.WithPath("/api/sso/")}
-	if cfg.SecureCookies {
+	if strings.HasPrefix(cfg.WebURL, "https://") {
 		opts = append(opts, httphelper.WithSameSite(http.SameSiteNoneMode))
 	} else {
 		opts = append(opts, httphelper.WithUnsecure())

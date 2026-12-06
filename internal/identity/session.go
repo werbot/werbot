@@ -1,10 +1,8 @@
 package identity
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -114,7 +112,7 @@ func (s *Service) CurrentSession(ctx context.Context) (SessionInfo, error) {
 // so clients retry instead of going to the login page; other paths (the SPA)
 // are served without a subject.
 func Middleware(s *Service, bearer BearerVerifier) func(http.Handler) http.Handler {
-	logger := cmp.Or(s.cfg.Logger, slog.Default())
+	logger := s.logger()
 	errw := connect.NewErrorWriter()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

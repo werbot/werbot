@@ -10,8 +10,6 @@ func normalizeClaims(claims map[string]any) map[string][]string {
 		switch v := v.(type) {
 		case string:
 			values = []string{v}
-		case []string:
-			values = v
 		case []any:
 			for _, e := range v {
 				if s, ok := e.(string); ok {
