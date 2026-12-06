@@ -105,6 +105,19 @@ type Approval struct {
 	GatewayInstanceID *uuid.UUID
 	CreatedAt         time.Time
 	Explanation       *string
+	Step              int32
+	Rule              *string
+	RuleSnapshot      []byte
+	StepDeadline      *time.Time
+}
+
+type ApprovalApprover struct {
+	ApprovalID uuid.UUID
+	OrgID      uuid.UUID
+	Step       int32
+	UserID     uuid.UUID
+	Source     string
+	CreatedAt  time.Time
 }
 
 type ApprovalPlanStep struct {
@@ -132,6 +145,18 @@ type ApprovalPolicy struct {
 	BreakGlass       bool
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
+	Rule             *string
+}
+
+type ApprovalVote struct {
+	ApprovalID uuid.UUID
+	OrgID      uuid.UUID
+	Step       int32
+	UserID     uuid.UUID
+	Decision   string
+	Comment    string
+	Via        string
+	CreatedAt  time.Time
 }
 
 type AuditEvent struct {
