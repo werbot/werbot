@@ -107,8 +107,11 @@ func (j moduleJobs) Periodic(kind string, every time.Duration, args any) {
 		panic(`sdk: periodic job "` + kind + `": ` + err.Error())
 	}
 	opts := &river.InsertOpts{Queue: j.m.queue()}
+	// RunOnStart: a daily job runs when the background starts (a restart or
+	// a new grant), not a whole interval later
 	j.m.bg.periodic = append(j.m.bg.periodic, river.NewPeriodicJob(river.PeriodicInterval(every),
-		func() (river.JobArgs, *river.InsertOpts) { return moduleArgs{kind: kind, raw: raw}, opts }, nil))
+		func() (river.JobArgs, *river.InsertOpts) { return moduleArgs{kind: kind, raw: raw}, opts },
+		&river.PeriodicJobOpts{RunOnStart: true}))
 }
 
 // Insert enqueues kind on the module queue in tx, granted or not: an

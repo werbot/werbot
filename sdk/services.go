@@ -43,7 +43,9 @@ type AuditEvent struct {
 type Jobs interface {
 	// AddWorker registers fn for kind. Call it only from Init.
 	AddWorker(kind string, fn func(ctx context.Context, args json.RawMessage) error)
-	// Periodic enqueues kind with args every interval. Call it only from Init.
+	// Periodic enqueues kind with args when the background of the module
+	// starts (startup or a new grant), then every interval. Call it only from
+	// Init.
 	Periodic(kind string, every time.Duration, args any)
 	// Insert enqueues kind with args in tx.
 	Insert(ctx context.Context, tx pgx.Tx, kind string, args any, opts InsertOpts) error
