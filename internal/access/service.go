@@ -52,6 +52,7 @@ type Service struct {
 	emails   EmailQueue
 	settings SettingsSource
 	cfg      Config
+	reg      registry // approval rules and hooks of the modules
 }
 
 // New creates a Service. Bindings need neither emails nor settings (nil is fine there).

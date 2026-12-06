@@ -89,6 +89,14 @@ type Host interface {
 	// call after Init, a foreign feature, an invalid or reserved kind and
 	// a kind already added.
 	AddAuthConnector(c AuthConnector)
+	// AddApprovalRule adds r for policies that name it. Call it only from
+	// Init, with r.Feature() among the module's Features: r is available
+	// while that feature is enforced. It panics on a call after Init, a
+	// foreign feature, an invalid name and a name already added.
+	AddApprovalRule(r ApprovalRule)
+	// AddApprovalHook adds hk, called in the creation tx of every approval
+	// while the module is granted. Call it only from Init; it panics after.
+	AddApprovalHook(hk ApprovalHook)
 	// Identity is the core identity service; usable from Init on.
 	Identity() Identity
 	// WebURL is the address of the web UI (WERBOT_WEB_URL) without a

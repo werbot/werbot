@@ -41,6 +41,12 @@ func initServer(ctx context.Context, h sdk.Host) error {
 	h.Jobs().Periodic("compat.job", time.Hour, struct{}{})
 	h.Leader("main").Run(ctx, func(ctx context.Context) error { <-ctx.Done(); return nil })
 	h.AddAuthConnector(connector{})
+	h.AddApprovalRule(rule{})
+	h.AddApprovalHook(hook{})
+	_ = sdk.ValidRuleName("compat")
+	_ = []string{sdk.VoteApprove, sdk.VoteDeny, sdk.ViaUI, sdk.ViaOnCall}
+	_ = []string{sdk.ApprovalPending, sdk.ApprovalApproved, sdk.ApprovalDenied, sdk.ApprovalExpired}
+	_ = []error{sdk.ErrNotEligible, sdk.ErrNotPending}
 	id := h.Identity()
 	_, _, _, _, _ = id.ExternalLogin, id.Deprovision, id.Reactivate, id.RevokeSessions, id.Provision
 	_, _, _, _, _ = id.ApplyRoleMapping, id.CreateTeam, id.RenameTeam, id.DeleteTeam, id.SetTeamMember
@@ -131,3 +137,31 @@ func (connector) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult,
 func (connector) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
 	return nil, sdk.ErrNotSupported
 }
+
+// rule is an approval rule that denies every approval.
+type rule struct{}
+
+func (rule) Name() string         { return "compat" }
+func (rule) Feature() sdk.Feature { return sdk.FeatureSAML }
+
+func (rule) Snapshot(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) (json.RawMessage, error) {
+	return json.RawMessage(`{}`), nil
+}
+
+func (rule) Evaluate(_ context.Context, a sdk.Approval, _ json.RawMessage, votes []sdk.Vote, _ time.Time) (sdk.Evaluation, error) {
+	for _, v := range votes {
+		_ = []any{v.UserID, v.Step, v.Decision, v.Via, v.Comment, v.At, v.GrantUntil}
+	}
+	_ = []any{a.ID, a.OrgID, a.AgentRunID, a.PolicyID, a.ResourceID, a.Kind, a.Status, a.CreatedAt, a.ExpiresAt}
+	_ = sdk.Subjects{Users: []uuid.UUID{a.RequesterUserID}, Teams: nil}
+	return sdk.Evaluation{Status: sdk.ApprovalDenied, Step: a.Step, StepDeadline: a.StepDeadline, Notify: []uuid.UUID{}}, nil
+}
+
+func (rule) Eligible(context.Context, sdk.Approval, json.RawMessage, uuid.UUID) (bool, error) {
+	return false, nil
+}
+
+// hook is an approval hook that does nothing.
+type hook struct{}
+
+func (hook) OnCreate(context.Context, pgx.Tx, sdk.Approval) error { return nil }
