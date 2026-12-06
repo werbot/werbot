@@ -41,9 +41,9 @@ func TestTerminateUserSessions(t *testing.T) {
 	}
 	_, err = e.pool.Exec(ctx, "UPDATE session SET agent_run_id = $2 WHERE id = $1", agentSess, run)
 	require.NoError(t, err)
-	terminate := func(fail bool) (n int, err error) {
-		err = dbx.InOrg(ctx, e.pool, e.a.OrgID, uuid.Nil, func(tx pgx.Tx) (err error) {
-			if n, err = e.svc.TerminateUserSessions(ctx, tx, e.a.OrgID, e.a.MemberID, "deprovision"); err != nil {
+	terminate := func(fail bool) error {
+		return dbx.InOrg(ctx, e.pool, e.a.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+			if err := e.svc.TerminateUserSessions(ctx, tx, e.a.OrgID, e.a.MemberID, "deprovision"); err != nil {
 				return err
 			}
 			assert.Empty(t, e.sent(t), "nothing before the commit")
@@ -52,18 +52,14 @@ func TestTerminateUserSessions(t *testing.T) {
 			}
 			return nil
 		})
-		return n, err
 	}
 
-	_, err = terminate(true)
-	require.Error(t, err)
+	require.Error(t, terminate(true))
 	assert.Empty(t, e.sent(t), "a rollback notifies nothing")
 	at, _ := e.requested(t, e.mine)
 	assert.Nil(t, at, "a rollback requests nothing")
 
-	n, err := terminate(false)
-	require.NoError(t, err)
-	assert.Equal(t, 3, n)
+	require.NoError(t, terminate(false))
 	assert.ElementsMatch(t, []string{e.note(e.mine), e.note(agentSess)}, e.sent(t), "the web session has no instance; no org-B NOTIFY")
 	for _, id := range []uuid.UUID{e.mine, web, agentSess} {
 		at, reason := e.requested(t, id)
@@ -76,14 +72,15 @@ func TestTerminateUserSessions(t *testing.T) {
 		at, _ := e.requested(t, id)
 		assert.Nil(t, at, name)
 	}
-	var system int
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event
-		WHERE action = 'session.terminate' AND actor_kind = 'system' AND actor_user_id IS NULL`).Scan(&system))
-	assert.Equal(t, 3, system)
+	system := func() (n int) {
+		require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event
+			WHERE action = 'session.terminate' AND actor_kind = 'system' AND actor_user_id IS NULL`).Scan(&n))
+		return n
+	}
+	assert.Equal(t, 3, system())
 
-	n, err = terminate(false)
-	require.NoError(t, err)
-	assert.Zero(t, n, "a second call changes nothing")
+	require.NoError(t, terminate(false))
+	assert.Equal(t, 3, system(), "a second call changes nothing")
 	assert.Empty(t, e.sent(t))
 	assert.Equal(t, []string{"deprovision"}, e.audits(t, e.mine))
 }

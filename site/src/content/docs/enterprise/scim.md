@@ -11,7 +11,9 @@ SCIM is the fast way off: when the IdP deactivates a user, Werbot disables the m
 
 ## The token
 
-One SCIM token serves an organization, and it is bound to one identity provider of the organization: an [OpenID Connect](/sso/) or a [SAML](/enterprise/sso-saml/) provider. The users SCIM creates sign in through that provider, and its [claims mapping](/sso/#claims-mapping) gives them their roles.
+One SCIM token serves an organization, and it is bound to one identity provider of the organization: an [OpenID Connect](/sso/) or a [SAML](/enterprise/sso-saml/) provider. Its [claims mapping](/sso/#claims-mapping) gives the SCIM users their roles.
+
+Managing identity providers, SCIM tokens and Shared Signals streams is owner-equivalent: through them an admin can disable or enable any member, owners included, except the last enabled owner.
 
 Open **Organization, SCIM provisioning** (owners and admins; the rotation asks for your second factor again if you have one):
 
@@ -23,11 +25,13 @@ A new rotation on the same provider keeps the previous token working for 24 hour
 
 ## Microsoft Entra ID
 
+Bind the SCIM token to a [SAML provider](/enterprise/sso-saml/) for Entra, not to an Entra OpenID Connect provider. Entra sends no `email_verified`, so Werbot never links an Entra OpenID Connect sign-in to a SCIM user, and that user cannot sign in ([Linking](/sso/#provisioning-and-linking)). The SAML provider vouches for the email.
+
 In the Entra admin center, open the enterprise application of Werbot, then **Provisioning**:
 
 1. Set **Provisioning Mode** to **Automatic**.
 2. **Tenant URL**: the SCIM base URL. **Secret Token**: the SCIM token. Press **Test Connection**, then save.
-3. Keep the default attribute mappings: `userPrincipalName` to `userName`, `mail` to `emails[type eq "work"].value`, `objectId` to `externalId`.
+3. Keep the default attribute mappings: `userPrincipalName` to `userName`, `mail` to `emails[type eq "work"].value`, `mailNickname` to `externalId`; for groups, `objectId` to `externalId`.
 4. Assign users and groups to the application and start provisioning.
 
 Entra runs a provisioning cycle about every 40 minutes. To take a user off at once, open **Provision on demand** for that user after disabling it: the deactivation reaches Werbot within seconds. Werbot accepts the requests Entra sends without the feature flag `aadOptscim062020`, the string values `"True"` and `"False"` of `active` included, so the flag is not needed.
@@ -57,7 +61,7 @@ Disabling a membership ([details](/sso/#disabling-a-member)), in one transaction
 ## Groups and roles
 
 - A SCIM group is a team of the same name. A team of that name made in Werbot is never taken over: the IdP gets `409` with `uniqueness`.
-- SCIM adds and removes only the members it provisioned through this token. Members added to the team in Werbot stay.
+- SCIM adds and removes only the members it provisioned for the token's provider, through this token or an earlier one. Members added to the team in Werbot stay.
 - Renaming the group renames the team; deleting the group deletes the team.
 - Roles follow the role rules of the provider's claims mapping on its group claim (`groups` for OpenID Connect, the groups attribute for SAML), applied to the user's SCIM groups whenever the groups change. When any role rule of the provider uses another claim, SCIM sets no roles and the roles come from sign-in only. The role `owner` is never set or taken away by SCIM.
 

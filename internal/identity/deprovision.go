@@ -167,11 +167,9 @@ func (s *Service) Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.
 	if _, err := lockMember(ctx, st, orgID, userID); err != nil {
 		return err
 	}
-	n, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: orgID, UserID: userID})
-	if err != nil || n == 0 {
-		return err
-	}
-	return systemMemberAudit(ctx, tx, "member.reactivate", orgID, userID, map[string]any{"source": source})
+	return enableMember(ctx, st, orgID, userID, func() error {
+		return systemMemberAudit(ctx, tx, "member.reactivate", orgID, userID, map[string]any{"source": source})
+	})
 }
 
 // ReactivateMember is Reactivate by p, an owner or admin of the organization;
@@ -185,12 +183,20 @@ func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, u
 		if _, err := lockTarget(ctx, st, p, userID); err != nil {
 			return err
 		}
-		n, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: p.OrgID, UserID: userID})
-		if err != nil || n == 0 {
-			return err
-		}
-		return writeMemberAudit(ctx, tx, "member.reactivate", p.OrgID, p.UserID, userID, map[string]any{"source": "ui"})
+		return enableMember(ctx, st, p.OrgID, userID, func() error {
+			return writeMemberAudit(ctx, tx, "member.reactivate", p.OrgID, p.UserID, userID, map[string]any{"source": "ui"})
+		})
 	})
+}
+
+// enableMember enables userID's disabled membership in orgID and then runs
+// audit; an enabled member is left as is and not audited.
+func enableMember(ctx context.Context, st Store, orgID, userID uuid.UUID, audit func() error) error {
+	n, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: orgID, UserID: userID})
+	if err != nil || n == 0 {
+		return err
+	}
+	return audit()
 }
 
 // systemMemberAudit records action by the system on the user target.

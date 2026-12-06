@@ -13,7 +13,7 @@ import (
 )
 
 // TestEndSponsorRuns: in the caller's transaction, the running and paused
-// runs of the sponsor end with the reason, each audited agent.run.end by the
+// runs of the sponsor end with the reason sponsor_disabled, each audited agent.run.end by the
 // system; an ended run, another sponsor's run and the sponsor's run in
 // another organization stay; a second call ends nothing.
 func TestEndSponsorRuns(t *testing.T) {
@@ -28,15 +28,13 @@ func TestEndSponsorRuns(t *testing.T) {
 	pause(t, pool, paused, 1)
 	end(t, pool, ended, "1 minute")
 	require.Equal(t, "running", stateOf(t, pool, running).Status, "positive control")
-	endRuns := func() (n int64) {
-		require.NoError(t, dbx.InOrg(bg, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) (err error) {
-			n, err = svc.EndSponsorRuns(bg, tx, f.OrgID, f.MemberID, "sponsor_disabled")
-			return err
+	endRuns := func() {
+		require.NoError(t, dbx.InOrg(bg, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+			return svc.EndSponsorRuns(bg, tx, f.OrgID, f.MemberID)
 		}))
-		return n
 	}
 
-	assert.EqualValues(t, 2, endRuns())
+	endRuns()
 	for _, id := range []uuid.UUID{running, paused} {
 		s := stateOf(t, pool, id)
 		assert.Equal(t, "ended", s.Status)
@@ -56,6 +54,6 @@ func TestEndSponsorRuns(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{running.String(), paused.String()}, []string{got[0].TargetID, got[1].TargetID})
 
-	assert.Zero(t, endRuns(), "a second call ends nothing")
-	assert.Len(t, events(t, pool, "agent.run.end"), 2)
+	endRuns()
+	assert.Len(t, events(t, pool, "agent.run.end"), 2, "a second call ends nothing")
 }

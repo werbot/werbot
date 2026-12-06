@@ -10,18 +10,19 @@ import (
 )
 
 // EndSponsorRuns ends, in tx, every running or paused run sponsored by
-// sponsorID in orgID with reason, each audited agent.run.end by the system,
-// and returns how many it ended. The status change rebuilds the snapshot,
+// sponsorID in orgID with the reason sponsor_disabled, each audited
+// agent.run.end by the system. The status change rebuilds the snapshot,
 // whose blocked runs cut the runs' sessions. A second call ends nothing.
-func (s *Service) EndSponsorRuns(ctx context.Context, tx pgx.Tx, orgID, sponsorID uuid.UUID, reason string) (int64, error) {
+func (s *Service) EndSponsorRuns(ctx context.Context, tx pgx.Tx, orgID, sponsorID uuid.UUID) error {
+	const reason = "sponsor_disabled"
 	ids, err := dbq.New(tx).EndSponsorRuns(ctx, dbq.EndSponsorRunsParams{OrgID: orgID, SponsorUserID: sponsorID, EndReason: reason})
 	if err != nil {
-		return 0, err
+		return err
 	}
 	for _, id := range ids {
 		if err := audit(ctx, tx, orgID, "system", nil, "agent.run.end", "agent_run", id, map[string]any{"reason": reason}); err != nil {
-			return 0, err
+			return err
 		}
 	}
-	return int64(len(ids)), nil
+	return nil
 }

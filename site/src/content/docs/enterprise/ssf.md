@@ -17,7 +17,7 @@ The IdP is the transmitter, Werbot the receiver. The connection is a stream: Wer
 | CAEP `credential-change` | The same as `session-revoked`. |
 | RISC `account-disabled` | Disables the membership with the reason `ssf`, as [SCIM deactivation](/enterprise/scim/#users) does. |
 | RISC `account-purged` | The same as `account-disabled`. The member stays, disabled. |
-| RISC `account-enabled` | Enables the membership again. |
+| RISC `account-enabled` | Enables the membership again, whatever disabled it (SCIM, the hourly check or an earlier event). |
 
 Other event types are ignored. Each applied event is audited as `ssf.event` with the type, the subject format and the result: `applied`, `unresolved` (no single member matches the subject) or `rejected` (the last enabled owner, who is never disabled). A disable is audited as `member.deprovision` with the source `ssf:<stream id>`.
 
@@ -39,6 +39,8 @@ A subject that matches no member, or more than one, changes nothing (`unresolved
 - **Poll** (RFC 8936): Werbot asks the transmitter for SETs every 30 seconds, at most 10 requests of 100 SETs per stream and run, and acknowledges the applied ones. Use it when the transmitter cannot reach Werbot.
 
 ## Add a stream
+
+Managing identity providers, SCIM tokens and Shared Signals streams is owner-equivalent: through a stream an admin's transmitter can disable or enable any member, owners included, except the last enabled owner.
 
 Open **Organization, Shared Signals** (owners and admins; changes ask for your second factor again if you have one) and press **Add stream**:
 
@@ -75,11 +77,15 @@ Werbot applies a SET only when all of these hold; otherwise it refuses the SET w
 - `iat` is at most 5 minutes old for push, 7 days for poll, and at most 1 minute ahead of Werbot's clock.
 - `jti` is present and new: Werbot remembers each `jti` of a stream for 7 days, so a SET sent twice applies once.
 
-A pushed SET without the stream's bearer token gets `401`; a push to a poll stream gets `403`. Werbot logs a failed push with the method, the route, the status and the error class only: never a token or a SET.
+A push without the stream's own bearer token gets one answer, `401`, whether the stream is unknown, a poll stream or the token is wrong, so nothing about the stream leaks. Werbot logs a failed push with the method, the route, the status and the error: never a token, a key or a SET.
 
 ## When the transmitter is down
 
-Nothing is revoked while no event arrives. A poll stream turns **Failing** and Werbot keeps polling every 30 seconds; once the transmitter answers, the stream is **Verified** or **Not verified** again and the missed events arrive, as long as they are at most 7 days old. A push stream gets the events the transmitter retries. SCIM and the hourly check keep disabling members meanwhile ([failure modes](/failure-modes/)).
+Nothing is revoked while no event arrives. A poll stream turns **Failing** and Werbot keeps polling every 30 seconds; once the transmitter answers, the stream is **Verified** or **Not verified** again and the missed events arrive, as long as they are at most 7 days old. A push stream gets the events the transmitter retries.
+
+When the transmitter's JWKS cannot be fetched, Werbot keeps trusting the last good keys for at most 24 hours after the last successful fetch. After that the stream refuses SETs: a push gets `500`, so the transmitter retries, and polls fail, until a fetch succeeds again.
+
+SCIM and the hourly check keep disabling members meanwhile ([failure modes](/failure-modes/)).
 
 ## License
 
