@@ -12,6 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
+const approvalOrg = `-- name: ApprovalOrg :one
+SELECT org_id FROM approval
+WHERE id = $1 AND org_id = nullif(current_setting('werbot.org_id', true), '')::uuid
+`
+
+// The organization of approval id, only when it is the organization of the
+// transaction (none in a system transaction).
+func (q *Queries) ApprovalOrg(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, approvalOrg, id)
+	var org_id uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const expireApproval = `-- name: ExpireApproval :one
 UPDATE approval SET status = 'expired', decided_at = now()
 WHERE id = $1 AND org_id = $2 AND status = 'pending'
@@ -56,6 +70,108 @@ func (q *Queries) ExpireApproval(ctx context.Context, arg ExpireApprovalParams) 
 		&i.StepDeadline,
 	)
 	return i, err
+}
+
+const getApprovalAnyOrg = `-- name: GetApprovalAnyOrg :one
+SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline FROM approval WHERE id = $1
+`
+
+func (q *Queries) GetApprovalAnyOrg(ctx context.Context, id uuid.UUID) (Approval, error) {
+	row := q.db.QueryRow(ctx, getApprovalAnyOrg, id)
+	var i Approval
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Kind,
+		&i.RequesterUserID,
+		&i.AgentRunID,
+		&i.ResourceID,
+		&i.LabelSelector,
+		&i.Duration,
+		&i.Command,
+		&i.CommandSha256,
+		&i.Classes,
+		&i.Reason,
+		&i.PolicyID,
+		&i.BreakGlass,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.Comment,
+		&i.ExpiresAt,
+		&i.GatewayInstanceID,
+		&i.CreatedAt,
+		&i.Explanation,
+		&i.Step,
+		&i.Rule,
+		&i.RuleSnapshot,
+		&i.StepDeadline,
+	)
+	return i, err
+}
+
+const grantSettings = `-- name: GrantSettings :one
+SELECT extract(epoch FROM grant_default_ttl)::bigint AS grant_default_ttl_secs,
+    extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs
+FROM org_setting WHERE org_id = $1
+`
+
+type GrantSettingsRow struct {
+	GrantDefaultTtlSecs int64
+	GrantMaxTtlSecs     int64
+}
+
+// The grant limits of the organization, read in the caller's transaction.
+func (q *Queries) GrantSettings(ctx context.Context, orgID uuid.UUID) (GrantSettingsRow, error) {
+	row := q.db.QueryRow(ctx, grantSettings, orgID)
+	var i GrantSettingsRow
+	err := row.Scan(&i.GrantDefaultTtlSecs, &i.GrantMaxTtlSecs)
+	return i, err
+}
+
+const insertApprovers = `-- name: InsertApprovers :many
+INSERT INTO approval_approver (approval_id, org_id, step, user_id, source)
+SELECT a.id, a.org_id, a.step, m.user_id, $1
+FROM approval a
+JOIN membership m ON m.org_id = a.org_id AND m.disabled_at IS NULL
+    AND m.user_id = ANY($2::uuid[]) AND m.user_id <> a.requester_user_id
+WHERE a.id = $3 AND a.org_id = $4
+ON CONFLICT DO NOTHING
+RETURNING user_id
+`
+
+type InsertApproversParams struct {
+	Source  string
+	UserIds []uuid.UUID
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+}
+
+// Adds the enabled members among user_ids, but the requester, to the current
+// step of the approval; returns those it added.
+func (q *Queries) InsertApprovers(ctx context.Context, arg InsertApproversParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, insertApprovers,
+		arg.Source,
+		arg.UserIds,
+		arg.ID,
+		arg.OrgID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertVote = `-- name: InsertVote :execrows
@@ -243,6 +359,62 @@ func (q *Queries) LockApproval(ctx context.Context, arg LockApprovalParams) (Loc
 	return i, err
 }
 
+const resolveSubjects = `-- name: ResolveSubjects :many
+SELECT m.user_id FROM membership m
+WHERE m.org_id = $1 AND m.disabled_at IS NULL AND (m.user_id = ANY($2::uuid[]) OR EXISTS (
+    SELECT 1 FROM team_member tm WHERE tm.org_id = m.org_id AND tm.user_id = m.user_id AND tm.team_id = ANY($3::uuid[])))
+ORDER BY m.user_id
+`
+
+type ResolveSubjectsParams struct {
+	OrgID   uuid.UUID
+	UserIds []uuid.UUID
+	TeamIds []uuid.UUID
+}
+
+// The enabled members of the organization among user_ids or in team_ids,
+// ascending.
+func (q *Queries) ResolveSubjects(ctx context.Context, arg ResolveSubjectsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, resolveSubjects, arg.OrgID, arg.UserIds, arg.TeamIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setApprovalDuration = `-- name: SetApprovalDuration :execrows
+UPDATE approval SET duration = least(duration, $1::timestamptz - now())
+WHERE id = $2 AND org_id = $3 AND $1::timestamptz > now()
+`
+
+type SetApprovalDurationParams struct {
+	Until time.Time
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// A module limits the grant of the approval to end at until, which must be
+// in the future; the vote that follows checks the status.
+func (q *Queries) SetApprovalDuration(ctx context.Context, arg SetApprovalDurationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setApprovalDuration, arg.Until, arg.ID, arg.OrgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setApprovalRule = `-- name: SetApprovalRule :exec
 UPDATE approval SET rule = $1, rule_snapshot = $2, step = $3, step_deadline = $4
 WHERE id = $5 AND org_id = $6
@@ -290,4 +462,23 @@ func (q *Queries) SetApprovalStep(ctx context.Context, arg SetApprovalStepParams
 		arg.OrgID,
 	)
 	return err
+}
+
+const setPolicyRule = `-- name: SetPolicyRule :execrows
+UPDATE approval_policy SET rule = nullif($1::text, '') WHERE id = $2 AND org_id = $3
+`
+
+type SetPolicyRuleParams struct {
+	Rule  string
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// An empty rule removes it.
+func (q *Queries) SetPolicyRule(ctx context.Context, arg SetPolicyRuleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPolicyRule, arg.Rule, arg.ID, arg.OrgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -24,3 +24,6 @@ func (m *module) AddApprovalHook(hk sdk.ApprovalHook) {
 	m.mustInit("AddApprovalHook")
 	m.host.cfg.Access.AddHook(hk, func() bool { return m.grant().Enforce })
 }
+
+// Approvals is the approval service of the core.
+func (m *module) Approvals() sdk.Approvals { return m.host.cfg.Access.Approvals() }

@@ -31,11 +31,11 @@ const maxSnapshot = 64 << 10
 // ruleStatuses are the statuses Evaluate may answer.
 var ruleStatuses = []string{StatusPending, StatusApproved, StatusDenied, StatusExpired}
 
-// contained runs fn of rule and turns its panic into an error.
-func contained[T any](rule string, fn func() (T, error)) (out T, err error) {
+// contained runs fn of the module part name and turns its panic into an error.
+func contained[T any](name string, fn func() (T, error)) (out T, err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			err = fmt.Errorf("approval rule %q panicked: %v", rule, p)
+			err = fmt.Errorf("%s panicked: %v", name, p)
 		}
 	}()
 	return fn()

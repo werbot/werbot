@@ -56,7 +56,10 @@ type Vote struct {
 	Step                   int // set by the core: the approval's current step
 	Decision, Via, Comment string
 	At                     time.Time
-	GrantUntil             time.Time // zero: no limit
+	// GrantUntil caps the grant of an approve vote that decides the
+	// approval; zero: no limit. AddVote refuses it (ErrInvalidArgument) on
+	// a vote that leaves the approval pending, so a grant never outlives it.
+	GrantUntil time.Time
 }
 
 // Evaluation is a rule's verdict: the new status (pending to go on), the
@@ -97,9 +100,16 @@ type ApprovalHook interface {
 // Approvals are the core approval services a module may use. Only the core
 // implements Approvals: a minor release may add methods to it.
 type Approvals interface {
-	// Decide votes as actorUserID with via (not ViaUI or ViaOnCall).
+	// Decide votes as actorUserID with via (not ViaUI or ViaOnCall). It
+	// uses its own connection: never call it from a hook or rule while the
+	// core holds its tx; use AddVote there.
 	Decide(ctx context.Context, approvalID, actorUserID uuid.UUID, decision, comment, via string) error
+	// AddVote votes v as the system in tx, on an approval of tx's
+	// organization; it uses no other connection.
 	AddVote(ctx context.Context, tx pgx.Tx, approvalID uuid.UUID, v Vote) error
+	// Get returns an approval of any organization. It uses its own
+	// connection: never call it from a hook or rule while the core holds
+	// its tx.
 	Get(ctx context.Context, approvalID uuid.UUID) (Approval, error)
 	// AddApprovers adds userIDs to the current step of the approval.
 	AddApprovers(ctx context.Context, tx pgx.Tx, approvalID uuid.UUID, userIDs []uuid.UUID, source string) error

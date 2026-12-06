@@ -99,6 +99,8 @@ type Host interface {
 	AddApprovalHook(hk ApprovalHook)
 	// Identity is the core identity service; usable from Init on.
 	Identity() Identity
+	// Approvals is the core approval service; usable from Init on.
+	Approvals() Approvals
 	// WebURL is the address of the web UI (WERBOT_WEB_URL) without a
 	// trailing "/".
 	WebURL() string

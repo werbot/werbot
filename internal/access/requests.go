@@ -147,7 +147,8 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	return a, nil
 }
 
-// createApproved stores an auto or break-glass request as approved and grants it.
+// createApproved stores an auto or break-glass request as approved, grants
+// it and then runs the hooks.
 func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, ts []target) error {
 	stored, err := insert(ctx, st, *a, StatusApproved, a.Duration)
 	if err != nil {
@@ -157,22 +158,31 @@ func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e eva
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a)); err != nil {
 		return err
 	}
+	if err := s.grantApproved(ctx, st, tx, e, *a, ts); err != nil {
+		return err
+	}
+	return runHooks(ctx, tx, s.ActiveHooks(), *a)
+}
+
+// grantApproved grants a new auto or break-glass request a; break-glass
+// mails the owners and admins.
+func (s *Service) grantApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a Approval, ts []target) error {
 	if !a.BreakGlass {
 		if err := auditAs(ctx, tx, a.OrgID, "system", nil, "access.request.approve", "approval", a.ID, map[string]any{"auto": true}); err != nil {
 			return err
 		}
-		return grant(ctx, st, tx, *a, ts, a.Duration, nil)
+		return grant(ctx, st, tx, a, ts, a.Duration, nil)
 	}
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.break_glass", "approval", a.ID, map[string]any{
 		"approval_id": a.ID, "resource_ids": targetIDs(ts), "duration": formatDuration(a.Duration), "reason": a.Reason,
 	}); err != nil {
 		return err
 	}
-	if err := grant(ctx, st, tx, *a, ts, a.Duration, &a.RequesterID); err != nil {
+	if err := grant(ctx, st, tx, a, ts, a.Duration, &a.RequesterID); err != nil {
 		return err
 	}
 	return s.mail(ctx, tx, e.membersWhere(func(m member) bool { return isManager(m.Role) }), "break_glass", map[string]string{
-		"url": s.RequestURL(a.ID), "requester": e.members[a.RequesterID].Login, "resource": e.resourceText(*a), "reason": a.Reason})
+		"url": s.RequestURL(a.ID), "requester": e.members[a.RequesterID].Login, "resource": e.resourceText(a), "reason": a.Reason})
 }
 
 // createData is the audit data of a new access request.

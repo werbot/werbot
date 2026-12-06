@@ -73,10 +73,10 @@ func decided(approve bool) string {
 	return StatusDenied
 }
 
-// apply carries out v on the locked approval after the vote of user: a next
-// step, an expiry or a decision (an approved access request gets its grant
-// duration in l.a).
-func (s *Service) apply(ctx context.Context, st Store, tx pgx.Tx, l *locked, user uuid.UUID, comment string, v verdict, set Settings) (Approval, error) {
+// apply carries out v on the locked approval after a vote: a next step, an
+// expiry or a decision by by (nil: the system; an approved access request
+// gets its grant duration in l.a).
+func (s *Service) apply(ctx context.Context, st Store, tx pgx.Tx, l *locked, by *uuid.UUID, comment string, v verdict, set Settings) (Approval, error) {
 	a := l.a
 	switch v.Status {
 	case StatusPending:
@@ -86,7 +86,7 @@ func (s *Service) apply(ctx context.Context, st Store, tx pgx.Tx, l *locked, use
 	case StatusExpired:
 		return s.expireStep(ctx, st, tx, a)
 	}
-	decidedBy := &user
+	decidedBy := by
 	if v.RuleError {
 		decidedBy, comment = nil, "approval rule failed"
 	}

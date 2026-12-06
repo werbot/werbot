@@ -135,6 +135,12 @@ func TestRunJobCoreRecheck(t *testing.T) {
 	assert.Equal(t, "ee_compat", s.lastQueue(t, "compat.job"), "a module kind runs in ee_<module>")
 }
 
+func TestRunJobCoreExpire(t *testing.T) {
+	s := Start(t, Options{})
+	assert.Equal(t, "completed", s.RunJob(t, "approval.expire", struct{}{}, 10*time.Second))
+	assert.Equal(t, "maintenance", s.lastQueue(t, "approval.expire"), "the core kind runs in the core queue")
+}
+
 func TestRecheckUnlicensedSkipped(t *testing.T) {
 	s := Start(t, Options{Features: []sdk.Feature{sdk.FeatureSAML}})
 	compatStale.Store(0)

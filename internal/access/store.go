@@ -42,6 +42,13 @@ type Store interface {
 	SetApprovalRule(ctx context.Context, arg dbq.SetApprovalRuleParams) error
 	SetApprovalStep(ctx context.Context, arg dbq.SetApprovalStepParams) error
 	ExpireApproval(ctx context.Context, arg dbq.ExpireApprovalParams) (dbq.Approval, error)
+	ApprovalOrg(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	GetApprovalAnyOrg(ctx context.Context, id uuid.UUID) (dbq.Approval, error)
+	SetApprovalDuration(ctx context.Context, arg dbq.SetApprovalDurationParams) (int64, error)
+	InsertApprovers(ctx context.Context, arg dbq.InsertApproversParams) ([]uuid.UUID, error)
+	ResolveSubjects(ctx context.Context, arg dbq.ResolveSubjectsParams) ([]uuid.UUID, error)
+	SetPolicyRule(ctx context.Context, arg dbq.SetPolicyRuleParams) (int64, error)
+	GrantSettings(ctx context.Context, orgID uuid.UUID) (dbq.GrantSettingsRow, error)
 
 	PlanRun(ctx context.Context, arg dbq.PlanRunParams) (dbq.PlanRunRow, error)
 	ResourcesByName(ctx context.Context, arg dbq.ResourcesByNameParams) ([]dbq.ResourcesByNameRow, error)

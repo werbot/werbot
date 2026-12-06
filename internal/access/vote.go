@@ -24,10 +24,12 @@ var (
 	errAlreadyVoted = failed("you have already voted on this request")
 )
 
-// voteInput is one vote: approve or deny, its comment and where it came from.
+// voteInput is one vote: approve or deny, its comment, where it came from
+// and whether a module cast it (Auto: it decides as the system).
 type voteInput struct {
 	Approve      bool
 	Comment, Via string
+	Auto         bool
 }
 
 // locked is an approval a vote holds: with its evaluator, current targets
@@ -44,7 +46,7 @@ type locked struct {
 // evaluates the votes so far. It holds the approval row from the first
 // statement to the end of tx, so concurrent votes run one by one.
 func (s *Service) vote(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
-	l, err := s.lockDecidable(ctx, st, orgID, user, id, in.Approve)
+	l, err := s.lockDecidable(ctx, st, orgID, user, id, in)
 	if err != nil {
 		return Approval{}, err
 	}
@@ -60,7 +62,11 @@ func (s *Service) vote(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id
 	if err != nil {
 		return Approval{}, err
 	}
-	out, err := s.apply(ctx, st, tx, &l, user, in.Comment, v, set)
+	by, actor := &user, "user"
+	if in.Auto {
+		by, actor = nil, "system"
+	}
+	out, err := s.apply(ctx, st, tx, &l, by, in.Comment, v, set)
 	if err != nil {
 		return Approval{}, err
 	}
@@ -68,16 +74,16 @@ func (s *Service) vote(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id
 	if v.RuleError {
 		data["rule_error"] = true
 	}
-	if err := audit(ctx, tx, orgID, user, "access.request."+decision(in.Approve), "approval", id, data); err != nil {
+	if err := auditAs(ctx, tx, orgID, actor, by, "access.request."+decision(in.Approve), "approval", id, data); err != nil {
 		return Approval{}, err
 	}
 	return out, s.tell(ctx, st, tx, l, out, v)
 }
 
 // lockDecidable locks approval id and refuses, in this order, a user who
-// does not see it, an approval of no resource, a user who may not decide
-// it, and an approval that is decided or past a deadline.
-func (s *Service) lockDecidable(ctx context.Context, st Store, orgID, user, id uuid.UUID, approve bool) (locked, error) {
+// does not see it, an approval of no resource, a user who may not cast in,
+// and an approval that is decided or past a deadline.
+func (s *Service) lockDecidable(ctx context.Context, st Store, orgID, user, id uuid.UUID, in voteInput) (locked, error) {
 	row, err := st.LockApproval(ctx, dbq.LockApprovalParams{ID: id, OrgID: orgID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return locked{}, errNotFound
@@ -90,19 +96,28 @@ func (s *Service) lockDecidable(ctx context.Context, st Store, orgID, user, id u
 		return locked{}, err
 	}
 	ts := e.targetsOf(a.ResourceID, a.Selector)
-	if err := checkApproveTargets(a, ts, approve); err != nil {
+	if err := checkApproveTargets(a, ts, in.Approve); err != nil {
 		return locked{}, err
 	}
-	if err := mayDecide(e, a, user, approve); err != nil {
+	if err := mayVote(e, a, user, in); err != nil {
 		return locked{}, err
 	}
 	return locked{a: a, e: e, ts: ts, now: row.Now}, pendingError(row)
 }
 
-// loadVisible completes row with its plan steps, votes and added approvers
-// and loads the evaluator of orgID; a user who does not see it gets
+// loadVisible is load for user: a user who does not see the approval gets
 // errNotFound.
 func (s *Service) loadVisible(ctx context.Context, st Store, orgID, user uuid.UUID, row dbq.Approval) (Approval, evaluator, error) {
+	a, e, err := s.load(ctx, st, orgID, row)
+	if err == nil && !e.visible(a, user) {
+		return Approval{}, evaluator{}, errNotFound
+	}
+	return a, e, err
+}
+
+// load completes row with its plan steps, votes and added approvers and
+// loads the evaluator of orgID.
+func (s *Service) load(ctx context.Context, st Store, orgID uuid.UUID, row dbq.Approval) (Approval, evaluator, error) {
 	a, err := toApproval(row)
 	if err == nil {
 		err = attachSteps(ctx, st, orgID, []*Approval{&a})
@@ -114,13 +129,7 @@ func (s *Service) loadVisible(ctx context.Context, st Store, orgID, user uuid.UU
 		return Approval{}, evaluator{}, err
 	}
 	e, err := s.evaluator(ctx, st, orgID)
-	if err != nil {
-		return Approval{}, evaluator{}, err
-	}
-	if !e.visible(a, user) {
-		return Approval{}, evaluator{}, errNotFound
-	}
-	return a, e, nil
+	return a, e, err
 }
 
 // pendingError refuses an approval that is decided or past its deadline or

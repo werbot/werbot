@@ -58,7 +58,8 @@ func (e evaluator) ruleOf(a Approval) (string, uuid.UUID, error) {
 
 // storePending stores a as pending, waiting at most ttl, and returns whom to
 // mail: under the module rule of its policies those the rule names, else
-// to, its approvers by policy.
+// to, its approvers by policy. The caller refuses it when no one can
+// approve it once the hooks ran (started).
 func (s *Service) storePending(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, to []member, ttl time.Duration) ([]member, error) {
 	rule, policyID, err := e.ruleOf(*a)
 	if err != nil {
@@ -66,9 +67,6 @@ func (s *Service) storePending(ctx context.Context, st Store, tx pgx.Tx, e evalu
 	}
 	if rule != "" {
 		return s.createRuled(ctx, st, tx, e, a, rule, policyID, ttl)
-	}
-	if len(to) == 0 {
-		return nil, failed("no one can approve this request")
 	}
 	stored, err := insert(ctx, st, *a, StatusPending, ttl)
 	if err != nil {
@@ -80,7 +78,7 @@ func (s *Service) storePending(ctx context.Context, st Store, tx pgx.Tx, e evalu
 
 // createRuled stores a under module rule of policyID: the policy's snapshot
 // taken now, then a first evaluation without votes, which must leave a
-// pending with someone to notify.
+// pending.
 func (s *Service) createRuled(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, rule string, policyID uuid.UUID,
 	ttl time.Duration) ([]member, error) {
 	r, ok := s.Rule(rule)
@@ -101,9 +99,8 @@ func (s *Service) createRuled(ctx context.Context, st Store, tx pgx.Tx, e evalua
 	if err != nil {
 		return nil, ruleFailed(ctx, rule, err)
 	}
-	to := e.notified(stored, ev.Notify)
-	if ev.Status != StatusPending || len(to) == 0 {
-		return nil, failed("no one can approve this request")
+	if ev.Status != StatusPending {
+		return nil, errNoApprover
 	}
 	stored.Step, stored.StepDeadline = ev.Step, deadline(ev.StepDeadline)
 	if err := st.SetApprovalRule(ctx, dbq.SetApprovalRuleParams{ID: stored.ID, OrgID: stored.OrgID, Rule: &rule, RuleSnapshot: snap,
@@ -111,7 +108,7 @@ func (s *Service) createRuled(ctx context.Context, st Store, tx pgx.Tx, e evalua
 		return nil, err
 	}
 	*a = stored
-	return to, nil
+	return e.notified(stored, ev.Notify), nil
 }
 
 // notified are the enabled members among ids a rule names, but the requester of a.

@@ -256,10 +256,10 @@ func (s *Server) features(ctx context.Context) (*werbotv1.GetFeaturesResponse, e
 }
 
 // coreQueues are the queues of the core job kinds a module test runs.
-var coreQueues = map[string]string{"idp.recheck": jobs.QueueIdP}
+var coreQueues = map[string]string{"idp.recheck": jobs.QueueIdP, "approval.expire": jobs.QueueMaintenance}
 
 // RunJob inserts the module job kind ("<module>.<name>") with args in the
-// queue ee_<module>, or the core kind idp.recheck in its core queue, and
+// queue ee_<module>, or a core kind of coreQueues in its core queue, and
 // returns its state once it is neither available nor running, or after wait.
 func (s *Server) RunJob(t testing.TB, kind string, args any, wait time.Duration) string {
 	t.Helper()

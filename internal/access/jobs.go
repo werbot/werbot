@@ -13,8 +13,8 @@ import (
 	"github.com/werbot/werbot/internal/platform/jobs"
 )
 
-// Expire moves every pending approval past its deadline to expired, in all
-// organizations, and returns how many it moved. A pending approval never
+// Expire moves every pending approval past its deadline or the deadline of
+// its step to expired, in all organizations, and returns how many it moved. A pending approval never
 // becomes approved by time. The guarded UPDATE lets one of concurrent runs
 // (several replicas) or of a run and Decide win each row. Grants need no work
 // here: they carry their own expires_at. A command approval sends no NOTIFY:
@@ -27,7 +27,7 @@ func (s *Service) Expire(ctx context.Context) (int64, error) {
 			return err
 		}
 		for _, r := range rows {
-			if err := auditAs(ctx, tx, r.OrgID, "system", nil, "approval.expire", "approval", r.ID, map[string]any{"kind": r.Kind}); err != nil {
+			if err := auditAs(ctx, tx, r.OrgID, "system", nil, "approval.expire", "approval", r.ID, map[string]any{"kind": r.Kind, "step": r.Step}); err != nil {
 				return err
 			}
 			if ApprovalKind(r.Kind) != KindAccess {

@@ -67,6 +67,27 @@ func mayDecide(e evaluator, a Approval, uid uuid.UUID, approve bool) error {
 	return err
 }
 
+// mayVote refuses user who may not cast in on a: a module's vote for the
+// requester only as onCallSelf allows, any other vote as mayDecide.
+func mayVote(e evaluator, a Approval, user uuid.UUID, in voteInput) error {
+	if in.Auto && user == a.RequesterID {
+		return onCallSelf(e, a, in.Via)
+	}
+	return mayDecide(e, a, user, in.Approve)
+}
+
+// onCallSelf refuses a module's vote for the requester of a unless it comes
+// from on-call, a is a human access request under the core rule and
+// policies govern it (so the requester is an enabled member), none asking
+// for four eyes.
+func onCallSelf(e evaluator, a Approval, via string) error {
+	t, matched := e.terms(a)
+	if via != sdk.ViaOnCall || a.Kind != KindAccess || a.AgentRunID != nil || a.Rule != "" || !matched || t.FourEyes {
+		return errCannotDecide
+	}
+	return nil
+}
+
 // decisionArg returns the guarded update that decides a with status. An
 // approved access request gets its grant duration; a plan lasts its
 // duration, never past its run (DecideApproval).

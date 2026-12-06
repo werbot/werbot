@@ -111,13 +111,13 @@ RETURNING *;
 SELECT type FROM resource WHERE org_id = @org_id AND id = @id;
 
 -- name: ExpireApprovals :many
--- Every organization: a pending approval past its deadline expires; one of concurrent runs wins each row.
+-- Every organization: a pending approval past its deadline or the deadline of its step expires; one of concurrent runs wins each row.
 WITH expired AS (
     UPDATE approval SET status = 'expired', decided_at = now()
-    WHERE status = 'pending' AND expires_at < now()
-    RETURNING id, org_id, kind, requester_user_id, resource_id, label_selector
+    WHERE status = 'pending' AND (expires_at < now() OR step_deadline < now())
+    RETURNING id, org_id, kind, step, requester_user_id, resource_id, label_selector
 )
-SELECT e.id, e.org_id, e.kind, e.label_selector, u.email AS requester_email, coalesce(r.name, '')::text AS resource_name
+SELECT e.id, e.org_id, e.kind, e.step, e.label_selector, u.email AS requester_email, coalesce(r.name, '')::text AS resource_name
 FROM expired e
 JOIN users u ON u.id = e.requester_user_id
 LEFT JOIN resource r ON r.id = e.resource_id AND r.org_id = e.org_id

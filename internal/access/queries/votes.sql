@@ -42,3 +42,48 @@ WHERE id = @id AND org_id = @org_id AND status = 'pending';
 UPDATE approval SET status = 'expired', decided_at = now()
 WHERE id = @id AND org_id = @org_id AND status = 'pending'
 RETURNING *;
+
+-- name: ApprovalOrg :one
+-- The organization of approval id, only when it is the organization of the
+-- transaction (none in a system transaction).
+SELECT org_id FROM approval
+WHERE id = @id AND org_id = nullif(current_setting('werbot.org_id', true), '')::uuid;
+
+-- name: GetApprovalAnyOrg :one
+SELECT * FROM approval WHERE id = @id;
+
+-- name: SetApprovalDuration :execrows
+-- A module limits the grant of the approval to end at until, which must be
+-- in the future; the vote that follows checks the status.
+UPDATE approval SET duration = least(duration, sqlc.arg(until)::timestamptz - now())
+WHERE id = @id AND org_id = @org_id AND sqlc.arg(until)::timestamptz > now();
+
+-- name: InsertApprovers :many
+-- Adds the enabled members among user_ids, but the requester, to the current
+-- step of the approval; returns those it added.
+INSERT INTO approval_approver (approval_id, org_id, step, user_id, source)
+SELECT a.id, a.org_id, a.step, m.user_id, @source
+FROM approval a
+JOIN membership m ON m.org_id = a.org_id AND m.disabled_at IS NULL
+    AND m.user_id = ANY(@user_ids::uuid[]) AND m.user_id <> a.requester_user_id
+WHERE a.id = @id AND a.org_id = @org_id
+ON CONFLICT DO NOTHING
+RETURNING user_id;
+
+-- name: ResolveSubjects :many
+-- The enabled members of the organization among user_ids or in team_ids,
+-- ascending.
+SELECT m.user_id FROM membership m
+WHERE m.org_id = @org_id AND m.disabled_at IS NULL AND (m.user_id = ANY(@user_ids::uuid[]) OR EXISTS (
+    SELECT 1 FROM team_member tm WHERE tm.org_id = m.org_id AND tm.user_id = m.user_id AND tm.team_id = ANY(@team_ids::uuid[])))
+ORDER BY m.user_id;
+
+-- name: SetPolicyRule :execrows
+-- An empty rule removes it.
+UPDATE approval_policy SET rule = nullif(@rule::text, '') WHERE id = @id AND org_id = @org_id;
+
+-- name: GrantSettings :one
+-- The grant limits of the organization, read in the caller's transaction.
+SELECT extract(epoch FROM grant_default_ttl)::bigint AS grant_default_ttl_secs,
+    extract(epoch FROM grant_max_ttl)::bigint AS grant_max_ttl_secs
+FROM org_setting WHERE org_id = @org_id;

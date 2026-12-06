@@ -11,8 +11,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/access"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -104,4 +107,21 @@ func TestHostApprovalRuleFeatureOfModule(t *testing.T) {
 	}
 	assert.NotPanics(t, add(sdk.FeatureApprovalChains), "positive control: the module's own feature")
 	assert.PanicsWithValue(t, `sdk: approval rule feature "oncall" not in module "m"`, add(sdk.FeatureOnCall))
+}
+
+// TestHostApprovals: Host.Approvals is the access service of the core.
+func TestHostApprovals(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	f := dbtest.Seed(t, pool)
+	var h sdk.Host
+	newTestHost(t, Config{Access: access.New(pool, nil, nil, access.Config{})}, grants{},
+		sdk.Module{Name: "m", Init: func(_ context.Context, host sdk.Host) error { h = host; return nil }})
+	_, err := h.Approvals().Get(t.Context(), uuid.New())
+	require.ErrorIs(t, err, sdk.ErrNotFound)
+	var got []uuid.UUID
+	require.NoError(t, dbx.InOrg(t.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) (err error) {
+		got, err = h.Approvals().ResolveSubjects(t.Context(), tx, f.OrgID, sdk.Subjects{Users: []uuid.UUID{f.OwnerID}})
+		return err
+	}))
+	assert.Equal(t, []uuid.UUID{f.OwnerID}, got)
 }
