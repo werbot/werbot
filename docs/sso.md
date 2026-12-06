@@ -132,12 +132,12 @@ See [failure-modes.md](failure-modes.md).
 
 ## External connectors (Enterprise)
 
-Werbot Enterprise adds SAML and LDAP/Active Directory identity providers as module connectors (`sdk.AuthConnector`, [enterprise.md](enterprise.md)). They share the sign-in path of OIDC: [linking](#provisioning-and-linking), the [claims mapping](#claims-mapping), the cookie session and `auth.login` (`internal/identity/external.go:51`). An unlicensed connector shows no button, and a connector whose provider list fails is skipped; the other providers stay (`internal/identity/sso.go:68`).
+Werbot Enterprise adds SAML and LDAP/Active Directory identity providers as module connectors (`sdk.AuthConnector`, [enterprise.md](enterprise.md)). They share the sign-in path of OIDC: [linking](#provisioning-and-linking), the [claims mapping](#claims-mapping), the cookie session and `auth.login` (`internal/identity/external.go:50`). An unlicensed connector shows no button, and a connector whose provider list fails is skipped; the other providers stay (`internal/identity/sso.go:76-79`).
 
 `ListIdentityProviders` gives each provider a `kind` (`oidc`, `saml`, `ldap`) and `password` (`proto/werbot/v1/auth.proto:128`). The login page picks the way in by these fields (`web/src/lib/sso/login.ts`):
 
-- **Redirect** (`password` false, SAML): a full page load of `GET /api/sso/<kind>/<idp_id>/start?next=<path>`; the IdP answers at `GET` or `POST /api/sso/<kind>/callback` (`internal/identity/sso/handler.go:54-56`). OIDC keeps its own `/api/oidc/` routes. The path to return to waits in the cookie `werbot_sso_next` (path `/api/sso/`, 10 minutes). The callback body is limited to 512 KiB. Werbot asks no second factor after a redirect login, as for OIDC.
-- **Form** (`password` true, LDAP): the page asks for the login and the password of the directory and calls `AuthService.LoginExternal` (`internal/identity/rpc_external.go:16`). A user with a Werbot factor gets an `mfa_token` and passes the same second step as a password login; `CompleteMFA` opens the session and writes `auth.login` with `mfa` (`internal/identity/mfalogin.go:116`; the token is issued in `internal/identity/external.go:71-83`).
+- **Redirect** (`password` false, SAML): a full page load of `GET /api/sso/<kind>/<idp_id>/start?next=<path>`; the IdP answers at `GET` or `POST /api/sso/<kind>/callback` (`internal/identity/sso/handler.go:55-57`). OIDC keeps its own `/api/oidc/` routes. The path to return to waits in the cookie `werbot_sso_next` (path `/api/sso/`, 10 minutes). The callback body is limited to 512 KiB. Werbot asks no second factor after a redirect login, as for OIDC.
+- **Form** (`password` true, LDAP): the page asks for the login and the password of the directory and calls `AuthService.LoginExternal` (`internal/identity/rpc_external.go:16`). A user with a Werbot factor gets an `mfa_token` and passes the same second step as a password login; `CompleteMFA` opens the session and writes `auth.login` with `mfa` (`internal/identity/mfalogin.go:116`; the token is issued in `internal/identity/external.go:70-75`).
 
 Answers:
 
@@ -146,19 +146,19 @@ The form messages are the ones the Connect client receives, with the core suffix
 | Case | Redirect (`start`) | Form (`LoginExternal`) |
 | --- | --- | --- |
 | Unknown kind or provider, or no redirect login | `404` | `NotFound` `identity provider not found: not found` |
-| Feature not licensed | `403` `feature not licensed` | `NotFound` `identity provider not found: not found`: an unlicensed provider is not listed (`internal/modules/auth.go:49`) |
+| Feature not licensed | `403` `feature not licensed` | `NotFound` `identity provider not found: not found`: an unlicensed provider is not listed (`internal/modules/auth.go:47`) |
 | Wrong login or password, user refused by the directory | - | `Unauthenticated` `invalid credentials: unauthenticated` |
 | IdP or directory unreachable | redirect to `/login?error=sso` | `Unavailable` `identity provider unavailable: unavailable` |
 | No account to link or create | redirect to `/login?error=sso` | `PermissionDenied` `no linked account: permission denied` |
 | Too many attempts | redirect to `/login?error=sso` | `ResourceExhausted` `too many requests` |
 
-The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go:103`). Werbot never logs the password or the IdP answer, only the reason of a failure.
+The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go:96`). Werbot never logs the password or the IdP answer, only the reason of a failure.
 
 ### Recheck of connector links
 
-The `idp.recheck` job (every 10 minutes, links not checked for 50 minutes, up to 100) asks each connector about its stale links after the OIDC links (`internal/identity/oidclogin/recheck.go:174`, `internal/identity/recheck_connectors.go:30`):
+The `idp.recheck` job (every 10 minutes, links not checked for 50 minutes, up to 100) asks each connector about its stale links after the OIDC links (`internal/identity/oidclogin/recheck.go:174`, `internal/identity/recheck_connectors.go:29`):
 
-- The user is inactive (deleted or disabled in the directory): Werbot ends the user's cookie sessions, revokes the CLI sessions with the reason `idp` and writes `idp.recheck.revoke`.
+- The user is inactive (deleted or disabled in the directory): Werbot disables the membership with the source `recheck:<kind>:<idp_id>` ([Disabling a member](#disabling-a-member), `internal/identity/recheck_connectors.go:83`). The last enabled owner stays enabled and only loses the cookie and CLI sessions (`idp.recheck.revoke`). A user who is active again is not reactivated.
 - The user is active: the mapping is synced from the user's current groups (`idp.recheck.sync` when anything changed).
 - The IdP or directory is unreachable, or the check fails or times out (10 seconds per link): nothing changes, and the link is asked again 50 minutes later.
 
@@ -166,10 +166,44 @@ A CLI renewal ([cli.md](cli.md)) rechecks only OIDC links. Connector links are r
 
 When a SAML IdP or a directory is down, new logins through it fail, running sessions stay and password login still works ([failure-modes.md](failure-modes.md)).
 
+## Disabling a member
+
+A membership can be disabled without removing the member (`membership.disabled_at` and `disabled_reason`). Three sources do it:
+
+- SCIM, when the IdP sets `active` to false or deletes the user (Enterprise, reason `scim`).
+- An SSF event `account-disabled` or `account-purged` (Enterprise, reason `ssf`).
+- The `idp.recheck` job, when a connector reports the user inactive (reason `idp`, [Recheck of connector links](#recheck-of-connector-links)).
+
+`identity.Deprovision` (`internal/identity/deprovision.go:103`) runs in one transaction of the caller, and a failed step rolls back all of it:
+
+- It sets `disabled_at` and the reason.
+- It deletes the member's cookie sessions and revokes the CLI sessions, agent profiles and MCP clients included, with the reason `deprovision`.
+- It revokes the member's grants and cancels the member's pending requests (`internal/access/deprovision.go:16`).
+- It ends the agent runs the member sponsors with `sponsor_disabled` (`internal/agentic/deprovision.go:16`).
+- It asks the gateways to terminate the member's open sessions (`internal/session/deprovision.go:20`). The request goes out at commit.
+- It writes `member.deprovision` by the system, with `reason` and `source`.
+
+Open SSH sessions end within 2 seconds of the commit, with `terminated`, or with `access_revoked` when the next policy snapshot comes first. The target from the IdP request to the cut is 5 seconds. The policy snapshot forbids the member as a whole (`member:disabled`, `internal/policy/compile.go:76`), so team bindings and new channels in an open connection are refused too. A disabled member cannot sign in: the login answers `membership disabled`, and SSH keys, CLI certificates, refresh tokens and cookies stop working. The Members page shows the member as **Disabled**, with the source in the tooltip.
+
+**Last owner.** The last enabled owner is never disabled. SCIM answers `400` `last owner cannot be disabled`, an SSF event is recorded as `rejected`, and `idp.recheck` only ends that owner's sessions. Keep a second owner who signs in with a password, outside the IdP.
+
+**Reactivation.** Three ways enable the member again and write `member.reactivate`:
+
+- SCIM `active` true.
+- An SSF event `account-enabled`.
+- **Reactivate** on the Members page (`MemberService.ReactivateMember`, `internal/identity/deprovision.go:179`): an owner or admin with a fresh second factor; only an owner reactivates an owner.
+
+The role and the teams stay as they were. Nothing that ended comes back: the member signs in again, and grants, requests and agent runs are made again. `idp.recheck` never reactivates.
+
+A reactivation on the Members page does not reach the IdP: SCIM still holds the user as inactive, and the IdP sends nothing new until the user changes there. Enable the user at the IdP too.
+
 ## Audit
 
 | Event | When |
 | --- | --- |
 | `auth.login` | Sign-in; data has `method` (`oidc`, `saml`, `ldap`), `idp_id`, `role` when the role changed and `mfa` after a second factor. |
-| `idp.recheck.revoke` | The IdP refused a user's refresh token, or a connector reported the user inactive, and the sessions were revoked. |
+| `idp.recheck.revoke` | The IdP refused a user's refresh token, or a connector reported the last enabled owner inactive, and the sessions were revoked. |
+| `member.deprovision` | SCIM, SSF or `idp.recheck` disabled a member; data has `reason` and `source`. The actor is the system. |
+| `member.reactivate` | A disabled member was enabled again; data has `source` (`ui` for the Members page). |
+| `member.sessions.revoke` | An SSF event ended a member's sessions without disabling the member; data has `reason`. |
 | `idp.recheck.sync` | A connector recheck changed the teams or the role of a user. |
