@@ -235,3 +235,9 @@ SELECT agent_id::uuid AS agent_id FROM cli_session
 WHERE org_id = @org_id AND id = @id AND revoked_at IS NULL AND expires_at > now()
   AND agent_id IS NOT NULL AND client_id <> 'werbot-cli'
 FOR NO KEY UPDATE;
+
+-- name: EndSponsorRuns :many
+-- Ends every running or paused run of a sponsor (deprovision).
+UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = @end_reason::text
+WHERE org_id = @org_id AND sponsor_user_id = @sponsor_user_id AND status IN ('running', 'paused')
+RETURNING id;

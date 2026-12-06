@@ -237,3 +237,12 @@ LIMIT @lim::int;
 
 -- name: DeleteRecordings :execrows
 DELETE FROM recording WHERE org_id = @org_id AND session_id = ANY(@session_ids::uuid[]);
+
+-- name: TerminateUserSessions :many
+-- Asks to end every open session of a user and of the agent runs the user
+-- sponsors that has no terminate request yet; the instance gets the NOTIFY.
+UPDATE session s SET terminate_requested_at = now(), terminate_reason = @reason::text
+WHERE s.org_id = @org_id AND s.ended_at IS NULL AND s.terminate_requested_at IS NULL
+  AND (s.user_id = @user_id::uuid OR s.agent_run_id IN (
+      SELECT r.id FROM agent_run r WHERE r.org_id = @org_id AND r.sponsor_user_id = @user_id::uuid))
+RETURNING s.id, s.gateway_instance_id;

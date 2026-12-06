@@ -222,6 +222,39 @@ func (q *Queries) EndRun(ctx context.Context, arg EndRunParams) error {
 	return err
 }
 
+const endSponsorRuns = `-- name: EndSponsorRuns :many
+UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = $1::text
+WHERE org_id = $2 AND sponsor_user_id = $3 AND status IN ('running', 'paused')
+RETURNING id
+`
+
+type EndSponsorRunsParams struct {
+	EndReason     string
+	OrgID         uuid.UUID
+	SponsorUserID uuid.UUID
+}
+
+// Ends every running or paused run of a sponsor (deprovision).
+func (q *Queries) EndSponsorRuns(ctx context.Context, arg EndSponsorRunsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, endSponsorRuns, arg.EndReason, arg.OrgID, arg.SponsorUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expireRuns = `-- name: ExpireRuns :many
 UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = 'expired'
 WHERE status <> 'ended' AND expires_at < now()

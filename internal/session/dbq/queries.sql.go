@@ -1090,6 +1090,47 @@ func (q *Queries) TerminalTarget(ctx context.Context, arg TerminalTargetParams) 
 	return i, err
 }
 
+const terminateUserSessions = `-- name: TerminateUserSessions :many
+UPDATE session s SET terminate_requested_at = now(), terminate_reason = $1::text
+WHERE s.org_id = $2 AND s.ended_at IS NULL AND s.terminate_requested_at IS NULL
+  AND (s.user_id = $3::uuid OR s.agent_run_id IN (
+      SELECT r.id FROM agent_run r WHERE r.org_id = $2 AND r.sponsor_user_id = $3::uuid))
+RETURNING s.id, s.gateway_instance_id
+`
+
+type TerminateUserSessionsParams struct {
+	Reason string
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+type TerminateUserSessionsRow struct {
+	ID                uuid.UUID
+	GatewayInstanceID *uuid.UUID
+}
+
+// Asks to end every open session of a user and of the agent runs the user
+// sponsors that has no terminate request yet; the instance gets the NOTIFY.
+func (q *Queries) TerminateUserSessions(ctx context.Context, arg TerminateUserSessionsParams) ([]TerminateUserSessionsRow, error) {
+	rows, err := q.db.Query(ctx, terminateUserSessions, arg.Reason, arg.OrgID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TerminateUserSessionsRow
+	for rows.Next() {
+		var i TerminateUserSessionsRow
+		if err := rows.Scan(&i.ID, &i.GatewayInstanceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateSessionCounters = `-- name: UpdateSessionCounters :exec
 UPDATE session s
 SET bytes_up = GREATEST(s.bytes_up, c.bytes_up), bytes_down = GREATEST(s.bytes_down, c.bytes_down),
