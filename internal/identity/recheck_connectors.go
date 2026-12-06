@@ -19,8 +19,9 @@ const connectorRecheckTimeout = 10 * time.Second
 
 // RecheckConnectors claims, per auth connector, up to limit links not checked
 // for olderThan and asks the connector for each user's state (the connector
-// part of idp.recheck). An inactive user loses the sessions of the
-// organization (idp.recheck.revoke when any ended); an active one gets the
+// part of idp.recheck). An inactive user is deprovisioned (reason idp); the
+// last enabled owner only loses the sessions of the organization
+// (idp.recheck.revoke when any ended). An active one gets the
 // mapping of the link's IdP synced from its groups (idp.recheck.sync when
 // anything changed). A Recheck error or timeout keeps everything: the link
 // stays claimed until olderThan passes again. It returns StaleLinks and
@@ -70,10 +71,26 @@ func (s *Service) applyRecheck(ctx context.Context, c sdk.AuthConnector, l sdk.E
 	l.Ref.Kind = c.Kind()
 	return dbx.InOrg(ctx, s.pool, l.Ref.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 		if !r.Active {
-			return revokeLinkTx(ctx, tx, l)
+			return s.deprovisionLinkTx(ctx, tx, l)
 		}
 		return s.syncLinkTx(ctx, tx, l, r.Groups)
 	})
+}
+
+// deprovisionLinkTx deprovisions the user of l, which its IdP reports
+// inactive. The last enabled owner stays enabled and loses the sessions only;
+// a membership that went meanwhile leaves nothing to do.
+func (s *Service) deprovisionLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink) error {
+	err := s.Deprovision(ctx, tx, l.Ref.OrgID, l.UserID, ReasonIdP, "recheck:"+l.Ref.Kind+":"+l.Ref.IdPID.String())
+	switch {
+	case errors.Is(err, errNoMember): // the membership went after StaleLinks: nothing to revoke
+		return nil
+	case !errors.Is(err, ErrLastOwner):
+		return err
+	}
+	s.logger().Warn("idp recheck: the last owner stays enabled; sessions revoked",
+		"kind", l.Ref.Kind, "idp_id", l.Ref.IdPID, "user_id", l.UserID)
+	return revokeLinkTx(ctx, tx, l)
 }
 
 // revokeLinkTx ends the sessions of the user of l, which its IdP reports

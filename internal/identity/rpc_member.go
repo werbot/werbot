@@ -91,3 +91,19 @@ func (h *Handler) RemoveMember(ctx context.Context, req *connect.Request[werbotv
 	}
 	return connect.NewResponse(&werbotv1.RemoveMemberResponse{}), nil
 }
+
+// ReactivateMember enables a membership a SCIM, SSF or IdP source disabled.
+func (h *Handler) ReactivateMember(ctx context.Context, req *connect.Request[werbotv1.ReactivateMemberRequest]) (*connect.Response[werbotv1.ReactivateMemberResponse], error) {
+	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	id, err := parseID(req.Msg.GetUserId())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	if err := h.svc.ReactivateMember(ctx, p, id); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.ReactivateMemberResponse{}), nil
+}

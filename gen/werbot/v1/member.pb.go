@@ -609,6 +609,86 @@ func (*RemoveMemberResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_member_proto_rawDescGZIP(), []int{11}
 }
 
+type ReactivateMemberRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReactivateMemberRequest) Reset() {
+	*x = ReactivateMemberRequest{}
+	mi := &file_werbot_v1_member_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReactivateMemberRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReactivateMemberRequest) ProtoMessage() {}
+
+func (x *ReactivateMemberRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_member_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReactivateMemberRequest.ProtoReflect.Descriptor instead.
+func (*ReactivateMemberRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_member_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ReactivateMemberRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type ReactivateMemberResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReactivateMemberResponse) Reset() {
+	*x = ReactivateMemberResponse{}
+	mi := &file_werbot_v1_member_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReactivateMemberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReactivateMemberResponse) ProtoMessage() {}
+
+func (x *ReactivateMemberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_member_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReactivateMemberResponse.ProtoReflect.Descriptor instead.
+func (*ReactivateMemberResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_member_proto_rawDescGZIP(), []int{13}
+}
+
 var File_werbot_v1_member_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_member_proto_rawDesc = "" +
@@ -652,13 +732,17 @@ const file_werbot_v1_member_proto_rawDesc = "" +
 	"\x18UpdateMemberRoleResponse\"8\n" +
 	"\x13RemoveMemberRequest\x12!\n" +
 	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\"\x16\n" +
-	"\x14RemoveMemberResponse2\xad\x03\n" +
+	"\x14RemoveMemberResponse\"<\n" +
+	"\x17ReactivateMemberRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\"\x1a\n" +
+	"\x18ReactivateMemberResponse2\x8a\x04\n" +
 	"\rMemberService\x12L\n" +
 	"\vListMembers\x12\x1d.werbot.v1.ListMembersRequest\x1a\x1e.werbot.v1.ListMembersResponse\x12O\n" +
 	"\fInviteMember\x12\x1e.werbot.v1.InviteMemberRequest\x1a\x1f.werbot.v1.InviteMemberResponse\x12O\n" +
 	"\fAcceptInvite\x12\x1e.werbot.v1.AcceptInviteRequest\x1a\x1f.werbot.v1.AcceptInviteResponse\x12[\n" +
 	"\x10UpdateMemberRole\x12\".werbot.v1.UpdateMemberRoleRequest\x1a#.werbot.v1.UpdateMemberRoleResponse\x12O\n" +
-	"\fRemoveMember\x12\x1e.werbot.v1.RemoveMemberRequest\x1a\x1f.werbot.v1.RemoveMemberResponseB\x92\x01\n" +
+	"\fRemoveMember\x12\x1e.werbot.v1.RemoveMemberRequest\x1a\x1f.werbot.v1.RemoveMemberResponse\x12[\n" +
+	"\x10ReactivateMember\x12\".werbot.v1.ReactivateMemberRequest\x1a#.werbot.v1.ReactivateMemberResponseB\x92\x01\n" +
 	"\rcom.werbot.v1B\vMemberProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -674,7 +758,7 @@ func file_werbot_v1_member_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_member_proto_rawDescData
 }
 
-var file_werbot_v1_member_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_werbot_v1_member_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_werbot_v1_member_proto_goTypes = []any{
 	(*Member)(nil),                   // 0: werbot.v1.Member
 	(*Invite)(nil),                   // 1: werbot.v1.Invite
@@ -688,33 +772,37 @@ var file_werbot_v1_member_proto_goTypes = []any{
 	(*UpdateMemberRoleResponse)(nil), // 9: werbot.v1.UpdateMemberRoleResponse
 	(*RemoveMemberRequest)(nil),      // 10: werbot.v1.RemoveMemberRequest
 	(*RemoveMemberResponse)(nil),     // 11: werbot.v1.RemoveMemberResponse
-	(*User)(nil),                     // 12: werbot.v1.User
-	(Role)(0),                        // 13: werbot.v1.Role
-	(*timestamppb.Timestamp)(nil),    // 14: google.protobuf.Timestamp
+	(*ReactivateMemberRequest)(nil),  // 12: werbot.v1.ReactivateMemberRequest
+	(*ReactivateMemberResponse)(nil), // 13: werbot.v1.ReactivateMemberResponse
+	(*User)(nil),                     // 14: werbot.v1.User
+	(Role)(0),                        // 15: werbot.v1.Role
+	(*timestamppb.Timestamp)(nil),    // 16: google.protobuf.Timestamp
 }
 var file_werbot_v1_member_proto_depIdxs = []int32{
-	12, // 0: werbot.v1.Member.user:type_name -> werbot.v1.User
-	13, // 1: werbot.v1.Member.role:type_name -> werbot.v1.Role
-	14, // 2: werbot.v1.Member.joined_at:type_name -> google.protobuf.Timestamp
-	14, // 3: werbot.v1.Member.disabled_at:type_name -> google.protobuf.Timestamp
-	13, // 4: werbot.v1.Invite.role:type_name -> werbot.v1.Role
-	14, // 5: werbot.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
+	14, // 0: werbot.v1.Member.user:type_name -> werbot.v1.User
+	15, // 1: werbot.v1.Member.role:type_name -> werbot.v1.Role
+	16, // 2: werbot.v1.Member.joined_at:type_name -> google.protobuf.Timestamp
+	16, // 3: werbot.v1.Member.disabled_at:type_name -> google.protobuf.Timestamp
+	15, // 4: werbot.v1.Invite.role:type_name -> werbot.v1.Role
+	16, // 5: werbot.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
 	0,  // 6: werbot.v1.ListMembersResponse.members:type_name -> werbot.v1.Member
 	1,  // 7: werbot.v1.ListMembersResponse.invites:type_name -> werbot.v1.Invite
-	13, // 8: werbot.v1.InviteMemberRequest.role:type_name -> werbot.v1.Role
-	13, // 9: werbot.v1.UpdateMemberRoleRequest.role:type_name -> werbot.v1.Role
+	15, // 8: werbot.v1.InviteMemberRequest.role:type_name -> werbot.v1.Role
+	15, // 9: werbot.v1.UpdateMemberRoleRequest.role:type_name -> werbot.v1.Role
 	2,  // 10: werbot.v1.MemberService.ListMembers:input_type -> werbot.v1.ListMembersRequest
 	4,  // 11: werbot.v1.MemberService.InviteMember:input_type -> werbot.v1.InviteMemberRequest
 	6,  // 12: werbot.v1.MemberService.AcceptInvite:input_type -> werbot.v1.AcceptInviteRequest
 	8,  // 13: werbot.v1.MemberService.UpdateMemberRole:input_type -> werbot.v1.UpdateMemberRoleRequest
 	10, // 14: werbot.v1.MemberService.RemoveMember:input_type -> werbot.v1.RemoveMemberRequest
-	3,  // 15: werbot.v1.MemberService.ListMembers:output_type -> werbot.v1.ListMembersResponse
-	5,  // 16: werbot.v1.MemberService.InviteMember:output_type -> werbot.v1.InviteMemberResponse
-	7,  // 17: werbot.v1.MemberService.AcceptInvite:output_type -> werbot.v1.AcceptInviteResponse
-	9,  // 18: werbot.v1.MemberService.UpdateMemberRole:output_type -> werbot.v1.UpdateMemberRoleResponse
-	11, // 19: werbot.v1.MemberService.RemoveMember:output_type -> werbot.v1.RemoveMemberResponse
-	15, // [15:20] is the sub-list for method output_type
-	10, // [10:15] is the sub-list for method input_type
+	12, // 15: werbot.v1.MemberService.ReactivateMember:input_type -> werbot.v1.ReactivateMemberRequest
+	3,  // 16: werbot.v1.MemberService.ListMembers:output_type -> werbot.v1.ListMembersResponse
+	5,  // 17: werbot.v1.MemberService.InviteMember:output_type -> werbot.v1.InviteMemberResponse
+	7,  // 18: werbot.v1.MemberService.AcceptInvite:output_type -> werbot.v1.AcceptInviteResponse
+	9,  // 19: werbot.v1.MemberService.UpdateMemberRole:output_type -> werbot.v1.UpdateMemberRoleResponse
+	11, // 20: werbot.v1.MemberService.RemoveMember:output_type -> werbot.v1.RemoveMemberResponse
+	13, // 21: werbot.v1.MemberService.ReactivateMember:output_type -> werbot.v1.ReactivateMemberResponse
+	16, // [16:22] is the sub-list for method output_type
+	10, // [10:16] is the sub-list for method input_type
 	10, // [10:10] is the sub-list for extension type_name
 	10, // [10:10] is the sub-list for extension extendee
 	0,  // [0:10] is the sub-list for field type_name
@@ -732,7 +820,7 @@ func file_werbot_v1_member_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_member_proto_rawDesc), len(file_werbot_v1_member_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

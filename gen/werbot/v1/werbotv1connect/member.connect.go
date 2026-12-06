@@ -48,6 +48,9 @@ const (
 	// MemberServiceRemoveMemberProcedure is the fully-qualified name of the MemberService's
 	// RemoveMember RPC.
 	MemberServiceRemoveMemberProcedure = "/werbot.v1.MemberService/RemoveMember"
+	// MemberServiceReactivateMemberProcedure is the fully-qualified name of the MemberService's
+	// ReactivateMember RPC.
+	MemberServiceReactivateMemberProcedure = "/werbot.v1.MemberService/ReactivateMember"
 )
 
 // MemberServiceClient is a client for the werbot.v1.MemberService service.
@@ -57,6 +60,9 @@ type MemberServiceClient interface {
 	AcceptInvite(context.Context, *connect.Request[v1.AcceptInviteRequest]) (*connect.Response[v1.AcceptInviteResponse], error)
 	UpdateMemberRole(context.Context, *connect.Request[v1.UpdateMemberRoleRequest]) (*connect.Response[v1.UpdateMemberRoleResponse], error)
 	RemoveMember(context.Context, *connect.Request[v1.RemoveMemberRequest]) (*connect.Response[v1.RemoveMemberResponse], error)
+	// ReactivateMember enables a membership a SCIM, SSF or IdP source disabled:
+	// owner or admin (an admin never reactivates an owner), with a fresh MFA.
+	ReactivateMember(context.Context, *connect.Request[v1.ReactivateMemberRequest]) (*connect.Response[v1.ReactivateMemberResponse], error)
 }
 
 // NewMemberServiceClient constructs a client for the werbot.v1.MemberService service. By default,
@@ -100,6 +106,12 @@ func NewMemberServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(memberServiceMethods.ByName("RemoveMember")),
 			connect.WithClientOptions(opts...),
 		),
+		reactivateMember: connect.NewClient[v1.ReactivateMemberRequest, v1.ReactivateMemberResponse](
+			httpClient,
+			baseURL+MemberServiceReactivateMemberProcedure,
+			connect.WithSchema(memberServiceMethods.ByName("ReactivateMember")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -110,6 +122,7 @@ type memberServiceClient struct {
 	acceptInvite     *connect.Client[v1.AcceptInviteRequest, v1.AcceptInviteResponse]
 	updateMemberRole *connect.Client[v1.UpdateMemberRoleRequest, v1.UpdateMemberRoleResponse]
 	removeMember     *connect.Client[v1.RemoveMemberRequest, v1.RemoveMemberResponse]
+	reactivateMember *connect.Client[v1.ReactivateMemberRequest, v1.ReactivateMemberResponse]
 }
 
 // ListMembers calls werbot.v1.MemberService.ListMembers.
@@ -137,6 +150,11 @@ func (c *memberServiceClient) RemoveMember(ctx context.Context, req *connect.Req
 	return c.removeMember.CallUnary(ctx, req)
 }
 
+// ReactivateMember calls werbot.v1.MemberService.ReactivateMember.
+func (c *memberServiceClient) ReactivateMember(ctx context.Context, req *connect.Request[v1.ReactivateMemberRequest]) (*connect.Response[v1.ReactivateMemberResponse], error) {
+	return c.reactivateMember.CallUnary(ctx, req)
+}
+
 // MemberServiceHandler is an implementation of the werbot.v1.MemberService service.
 type MemberServiceHandler interface {
 	ListMembers(context.Context, *connect.Request[v1.ListMembersRequest]) (*connect.Response[v1.ListMembersResponse], error)
@@ -144,6 +162,9 @@ type MemberServiceHandler interface {
 	AcceptInvite(context.Context, *connect.Request[v1.AcceptInviteRequest]) (*connect.Response[v1.AcceptInviteResponse], error)
 	UpdateMemberRole(context.Context, *connect.Request[v1.UpdateMemberRoleRequest]) (*connect.Response[v1.UpdateMemberRoleResponse], error)
 	RemoveMember(context.Context, *connect.Request[v1.RemoveMemberRequest]) (*connect.Response[v1.RemoveMemberResponse], error)
+	// ReactivateMember enables a membership a SCIM, SSF or IdP source disabled:
+	// owner or admin (an admin never reactivates an owner), with a fresh MFA.
+	ReactivateMember(context.Context, *connect.Request[v1.ReactivateMemberRequest]) (*connect.Response[v1.ReactivateMemberResponse], error)
 }
 
 // NewMemberServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -183,6 +204,12 @@ func NewMemberServiceHandler(svc MemberServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(memberServiceMethods.ByName("RemoveMember")),
 		connect.WithHandlerOptions(opts...),
 	)
+	memberServiceReactivateMemberHandler := connect.NewUnaryHandler(
+		MemberServiceReactivateMemberProcedure,
+		svc.ReactivateMember,
+		connect.WithSchema(memberServiceMethods.ByName("ReactivateMember")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.MemberService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MemberServiceListMembersProcedure:
@@ -195,6 +222,8 @@ func NewMemberServiceHandler(svc MemberServiceHandler, opts ...connect.HandlerOp
 			memberServiceUpdateMemberRoleHandler.ServeHTTP(w, r)
 		case MemberServiceRemoveMemberProcedure:
 			memberServiceRemoveMemberHandler.ServeHTTP(w, r)
+		case MemberServiceReactivateMemberProcedure:
+			memberServiceReactivateMemberHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -222,4 +251,8 @@ func (UnimplementedMemberServiceHandler) UpdateMemberRole(context.Context, *conn
 
 func (UnimplementedMemberServiceHandler) RemoveMember(context.Context, *connect.Request[v1.RemoveMemberRequest]) (*connect.Response[v1.RemoveMemberResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.MemberService.RemoveMember is not implemented"))
+}
+
+func (UnimplementedMemberServiceHandler) ReactivateMember(context.Context, *connect.Request[v1.ReactivateMemberRequest]) (*connect.Response[v1.ReactivateMemberResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.MemberService.ReactivateMember is not implemented"))
 }

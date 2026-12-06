@@ -65,13 +65,14 @@ func lockTarget(ctx context.Context, st Store, p principal.Principal, userID uui
 	if p.Role == principal.RoleOwner && !slices.Contains(owners, p.UserID) {
 		return "", fmt.Errorf("no longer an owner: %w", apperr.ErrPermissionDenied)
 	}
-	role, err := st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: p.OrgID, UserID: userID})
+	r, err := st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: p.OrgID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("member not found: %w", apperr.ErrNotFound)
 	}
 	if err != nil {
 		return "", err
 	}
+	role := r.Role
 	if role == principal.RoleOwner && p.Role != principal.RoleOwner {
 		return "", fmt.Errorf("only an owner changes an owner: %w", apperr.ErrPermissionDenied)
 	}

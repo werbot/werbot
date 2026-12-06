@@ -70,6 +70,7 @@ func newRecheckStand(t *testing.T, recheck func(context.Context) (sdk.RecheckRes
 	s.ref = IdPRef{OrgID: s.org, IdPID: uuid.New()} // the kind is the connector's
 	s.conn = &fakeConnector{kind: "ldap", recheck: recheck}
 	require.NoError(t, svc.cfg.Connectors.Add(s.conn))
+	svc.SetDeprovisionDeps((&fakeDeps{}).deps())
 	s.stale()
 	return s
 }
@@ -108,26 +109,62 @@ func (s *recheckStand) audits(action string, target uuid.UUID) []map[string]any 
 	return out
 }
 
-func TestRecheckConnectorsInactiveRevokes(t *testing.T) {
+// soleOwner makes bob the only owner of acme: Deprovision refuses him, so
+// an inactive answer only ends his sessions.
+func (s *recheckStand) soleOwner() {
+	s.t.Helper()
+	_, err := s.pool.Exec(context.Background(), "UPDATE membership SET role = 'owner' WHERE user_id = $1", s.bob)
+	require.NoError(s.t, err)
+}
+
+func (s *recheckStand) disabledReason() string {
+	s.t.Helper()
+	var reason string
+	require.NoError(s.t, s.pool.QueryRow(context.Background(),
+		"SELECT coalesce(disabled_reason, '') FROM membership WHERE org_id = $1 AND user_id = $2", s.org, s.bob).Scan(&reason))
+	return reason
+}
+
+// TestRecheckInactiveDeprovisions: an inactive answer deprovisions the user;
+// the last enabled owner keeps the membership and loses the sessions only.
+func TestRecheckInactiveDeprovisions(t *testing.T) {
 	s := newRecheckStand(t, answer(sdk.RecheckResult{Active: false}, nil))
 	seedUser(t, s.pool, s.org, "eve", principal.RoleMember)
 	_, eveToken := loginCtx(t, s.svc, "eve")
 	cookies, reason := s.sessions()
 	require.Equal(t, 1, cookies, "control: bob has a session")
 	require.Empty(t, reason)
+	require.Empty(t, s.disabledReason())
 
 	require.NoError(t, s.run())
 	cookies, reason = s.sessions()
 	assert.Zero(t, cookies, "cookie sessions deleted")
-	assert.Equal(t, "idp", reason)
-	assert.Equal(t, []map[string]any{{"idp_id": s.ref.IdPID.String(), "subject": "sub-bob", "kind": "ldap"}},
-		s.audits("idp.recheck.revoke", s.bob))
+	assert.Equal(t, "deprovision", reason)
+	assert.Equal(t, "idp", s.disabledReason())
+	assert.Equal(t, []map[string]any{{"reason": "idp", "source": "recheck:ldap:" + s.ref.IdPID.String()}},
+		s.audits("member.deprovision", s.bob))
+	assert.Empty(t, s.audits("idp.recheck.revoke", s.bob))
 	_, err := s.svc.AuthenticateSession(context.Background(), eveToken)
 	assert.NoError(t, err, "other users keep their sessions")
+
+	owner := newRecheckStand(t, answer(sdk.RecheckResult{Active: false}, nil))
+	owner.soleOwner()
+	require.NoError(t, owner.run())
+	cookies, reason = owner.sessions()
+	assert.Equal(t, []any{0, "idp", ""}, []any{cookies, reason, owner.disabledReason()}, "the last owner stays enabled")
+	assert.Equal(t, []map[string]any{{"idp_id": owner.ref.IdPID.String(), "subject": "sub-bob", "kind": "ldap"}},
+		owner.audits("idp.recheck.revoke", owner.bob))
+	assert.Empty(t, owner.audits("member.deprovision", owner.bob))
+
+	gone := newRecheckStand(t, answer(sdk.RecheckResult{Active: false}, nil))
+	_, err = gone.pool.Exec(context.Background(), "DELETE FROM membership WHERE user_id = $1", gone.bob)
+	require.NoError(t, err)
+	assert.NoError(t, gone.run(), "a membership gone after StaleLinks: nothing to revoke")
 }
 
 func TestRecheckConnectorsRevokeCLIOnly(t *testing.T) {
 	s := newRecheckStand(t, answer(sdk.RecheckResult{Active: false}, nil))
+	s.soleOwner()
 	_, err := s.pool.Exec(context.Background(), "DELETE FROM user_session WHERE user_id = $1", s.bob)
 	require.NoError(t, err)
 
@@ -139,6 +176,7 @@ func TestRecheckConnectorsRevokeCLIOnly(t *testing.T) {
 
 func TestRecheckConnectorsRevokeAuditOnce(t *testing.T) {
 	s := newRecheckStand(t, answer(sdk.RecheckResult{Active: false}, nil))
+	s.soleOwner()
 	require.NoError(t, s.run())
 	require.Len(t, s.audits("idp.recheck.revoke", s.bob), 1, "control: the revocation is audited")
 
@@ -177,6 +215,7 @@ func TestRecheckConnectorsErrorKeeps(t *testing.T) {
 			assert.Empty(t, reason, "CLI session alive")
 			assert.Empty(t, s.audits("idp.recheck.revoke", s.bob))
 			assert.Empty(t, s.audits("idp.recheck.sync", s.bob))
+			assert.Empty(t, s.disabledReason(), "membership enabled")
 
 			s.conn.recheck = answer(sdk.RecheckResult{Active: false}, nil)
 			s.stale()
@@ -207,6 +246,7 @@ func TestRecheckConnectorsSyncsGroups(t *testing.T) {
 	assert.Len(t, s.audits("idp.recheck.sync", owner), 1, "the owner joins the mapped team")
 	cookies, _ := s.sessions()
 	assert.Equal(t, 1, cookies, "an active user keeps the session")
+	assert.Empty(t, s.disabledReason(), "an active user stays enabled")
 
 	s.stale()
 	require.NoError(t, s.run())

@@ -28,6 +28,7 @@ type Service struct {
 	cas         sync.Map // ssh.Signer by user CA org id (uuid.UUID; never changes) or org_ca public_key (string)
 	certsIssued *metrics.Counter
 	wa          *webauthn.WebAuthn // nil: passkeys are off (no domain name in WebURL)
+	deprov      DeprovisionDeps    // set by internal/app after the services it calls exist
 }
 
 // New returns a Service; emails receives invite and reset emails.

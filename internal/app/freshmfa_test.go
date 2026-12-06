@@ -54,6 +54,7 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.MemberServiceUpdateMemberRoleProcedure,
 		werbotv1connect.MemberServiceRemoveMemberProcedure,
 		werbotv1connect.MemberServiceInviteMemberProcedure,
+		werbotv1connect.MemberServiceReactivateMemberProcedure,
 		werbotv1connect.TeamServiceAddTeamMemberProcedure,
 		werbotv1connect.TeamServiceRemoveTeamMemberProcedure,
 		werbotv1connect.ResourceServiceSetCredentialProcedure,

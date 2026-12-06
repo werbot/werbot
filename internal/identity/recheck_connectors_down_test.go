@@ -51,7 +51,7 @@ func TestRecheckConnectorsDownDoesNotStarve(t *testing.T) {
 	assert.Equal(t, []string{"down-1", "sub-bob"}, s.conn.asked, "a failing IdP is asked once per run; its links stay claimed")
 	cookies, reason := s.sessions()
 	assert.Zero(t, cookies, "a full batch of failing links and a failing connector do not hold back the refusal")
-	assert.Equal(t, "idp", reason)
+	assert.Equal(t, "deprovision", reason)
 }
 
 func TestRecheckConnectorsHungIdPCostsOneTimeout(t *testing.T) {

@@ -81,8 +81,9 @@ SELECT password_hash FROM users WHERE id = @id;
 DELETE FROM user_session WHERE user_id = @user_id AND id <> @keep_id;
 
 -- name: LockOrgOwners :many
+-- The enabled owners: a disabled owner never counts as the remaining one.
 -- Fixed lock order (user_id) keeps concurrent owner changes deadlock-free.
-SELECT user_id FROM membership WHERE org_id = @org_id AND role = 'owner' ORDER BY user_id FOR UPDATE;
+SELECT user_id FROM membership WHERE org_id = @org_id AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR UPDATE;
 
 -- name: DeleteUser :exec
 DELETE FROM users WHERE id = @id;
@@ -137,7 +138,8 @@ SELECT EXISTS (
 
 -- name: LockMemberRole :one
 -- Callers lock the org's owners first (LockOrgOwners): one lock order for all role changes.
-SELECT role FROM membership WHERE org_id = @org_id AND user_id = @user_id FOR UPDATE;
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership
+WHERE org_id = @org_id AND user_id = @user_id FOR UPDATE;
 
 -- name: UpdateMemberRole :exec
 UPDATE membership SET role = @role WHERE org_id = @org_id AND user_id = @user_id;
@@ -146,10 +148,10 @@ UPDATE membership SET role = @role WHERE org_id = @org_id AND user_id = @user_id
 DELETE FROM membership WHERE org_id = @org_id AND user_id = @user_id;
 
 -- name: LockUserOwnedOrgs :many
--- Owners of every organization the user owns, locked in (org_id, user_id) order.
+-- Enabled owners of every organization the user owns, locked in (org_id, user_id) order.
 -- ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
 SELECT m.org_id, m.user_id FROM membership m
-WHERE m.role = 'owner' AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = @user_id AND o.role = 'owner')
+WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = @user_id AND o.role = 'owner')
 ORDER BY m.org_id, m.user_id FOR UPDATE OF m;
 
 -- name: ListTeams :many

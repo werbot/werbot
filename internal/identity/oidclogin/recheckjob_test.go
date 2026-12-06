@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -47,6 +48,9 @@ func TestRecheckJobRunsBoth(t *testing.T) {
 		require.NoError(t, conns.Add(&inactiveConnector{link: []sdk.ExternalLink{{Ref: sdk.IdPRef{OrgID: s.org, IdPID: uuid.New()},
 			UserID: carol, Subject: "sub-carol"}}}))
 		svc := identity.New(s.pool, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: s.box, Connectors: conns})
+		noop := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error { return nil }
+		svc.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: noop, EndAgentRuns: noop,
+			TerminateSessions: func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, string) error { return nil }})
 		return (&recheckWorker{store: store, svc: svc, cfg: s.cfg}).Work(context.Background(), nil)
 	}
 	carolSessions := func(s *stand, carol uuid.UUID) int {

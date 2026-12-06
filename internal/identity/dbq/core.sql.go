@@ -833,7 +833,8 @@ func (q *Queries) ListTeams(ctx context.Context, orgID uuid.UUID) ([]ListTeamsRo
 }
 
 const lockMemberRole = `-- name: LockMemberRole :one
-SELECT role FROM membership WHERE org_id = $1 AND user_id = $2 FOR UPDATE
+SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership
+WHERE org_id = $1 AND user_id = $2 FOR UPDATE
 `
 
 type LockMemberRoleParams struct {
@@ -841,18 +842,24 @@ type LockMemberRoleParams struct {
 	UserID uuid.UUID
 }
 
+type LockMemberRoleRow struct {
+	Role     string
+	Disabled bool
+}
+
 // Callers lock the org's owners first (LockOrgOwners): one lock order for all role changes.
-func (q *Queries) LockMemberRole(ctx context.Context, arg LockMemberRoleParams) (string, error) {
+func (q *Queries) LockMemberRole(ctx context.Context, arg LockMemberRoleParams) (LockMemberRoleRow, error) {
 	row := q.db.QueryRow(ctx, lockMemberRole, arg.OrgID, arg.UserID)
-	var role string
-	err := row.Scan(&role)
-	return role, err
+	var i LockMemberRoleRow
+	err := row.Scan(&i.Role, &i.Disabled)
+	return i, err
 }
 
 const lockOrgOwners = `-- name: LockOrgOwners :many
-SELECT user_id FROM membership WHERE org_id = $1 AND role = 'owner' ORDER BY user_id FOR UPDATE
+SELECT user_id FROM membership WHERE org_id = $1 AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR UPDATE
 `
 
+// The enabled owners: a disabled owner never counts as the remaining one.
 // Fixed lock order (user_id) keeps concurrent owner changes deadlock-free.
 func (q *Queries) LockOrgOwners(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockOrgOwners, orgID)
@@ -937,7 +944,7 @@ func (q *Queries) LockSetup(ctx context.Context, key int64) error {
 
 const lockUserOwnedOrgs = `-- name: LockUserOwnedOrgs :many
 SELECT m.org_id, m.user_id FROM membership m
-WHERE m.role = 'owner' AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = $1 AND o.role = 'owner')
+WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = $1 AND o.role = 'owner')
 ORDER BY m.org_id, m.user_id FOR UPDATE OF m
 `
 
@@ -946,7 +953,7 @@ type LockUserOwnedOrgsRow struct {
 	UserID uuid.UUID
 }
 
-// Owners of every organization the user owns, locked in (org_id, user_id) order.
+// Enabled owners of every organization the user owns, locked in (org_id, user_id) order.
 // ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
 func (q *Queries) LockUserOwnedOrgs(ctx context.Context, userID uuid.UUID) ([]LockUserOwnedOrgsRow, error) {
 	rows, err := q.db.Query(ctx, lockUserOwnedOrgs, userID)

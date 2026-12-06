@@ -218,5 +218,5 @@ func TestRPCRequiresSession(t *testing.T) {
 			checked++
 		}
 	}
-	assert.Equal(t, 25, checked)
+	assert.Equal(t, 26, checked)
 }

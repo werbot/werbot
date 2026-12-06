@@ -45,6 +45,7 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.MemberServiceUpdateMemberRoleProcedure:                 true,
 		werbotv1connect.MemberServiceRemoveMemberProcedure:                     true,
 		werbotv1connect.MemberServiceInviteMemberProcedure:                     true,
+		werbotv1connect.MemberServiceReactivateMemberProcedure:                 true,
 		werbotv1connect.TeamServiceAddTeamMemberProcedure:                      true,
 		werbotv1connect.TeamServiceRemoveTeamMemberProcedure:                   true,
 		werbotv1connect.ResourceServiceSetCredentialProcedure:                  true,

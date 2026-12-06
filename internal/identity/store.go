@@ -46,7 +46,7 @@ type Store interface {
 	ListMembers(ctx context.Context, orgID uuid.UUID) ([]dbq.ListMembersRow, error)
 	ListInvites(ctx context.Context, orgID uuid.UUID) ([]dbq.ListInvitesRow, error)
 	IsMemberEmail(ctx context.Context, arg dbq.IsMemberEmailParams) (bool, error)
-	LockMemberRole(ctx context.Context, arg dbq.LockMemberRoleParams) (string, error)
+	LockMemberRole(ctx context.Context, arg dbq.LockMemberRoleParams) (dbq.LockMemberRoleRow, error)
 	UpdateMemberRole(ctx context.Context, arg dbq.UpdateMemberRoleParams) error
 	DeleteMembership(ctx context.Context, arg dbq.DeleteMembershipParams) error
 	ListTeams(ctx context.Context, orgID uuid.UUID) ([]dbq.ListTeamsRow, error)
@@ -66,6 +66,8 @@ type Store interface {
 	GetOrgLLM(ctx context.Context, orgID uuid.UUID) (dbq.GetOrgLLMRow, error)
 	GetMemberRole(ctx context.Context, arg dbq.GetMemberRoleParams) (dbq.GetMemberRoleRow, error)
 	DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+	DisableMembership(ctx context.Context, arg dbq.DisableMembershipParams) error
+	EnableMembership(ctx context.Context, arg dbq.EnableMembershipParams) (int64, error)
 	GetCLISessionRole(ctx context.Context, arg dbq.GetCLISessionRoleParams) (dbq.GetCLISessionRoleRow, error)
 	ListCLISessions(ctx context.Context, arg dbq.ListCLISessionsParams) ([]dbq.ListCLISessionsRow, error)
 	RevokeCLISession(ctx context.Context, arg dbq.RevokeCLISessionParams) (int64, error)
