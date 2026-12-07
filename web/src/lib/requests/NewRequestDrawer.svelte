@@ -3,7 +3,7 @@
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import { accessRequests, resources } from '#lib/api.js';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, serverText } from '#lib/errors.js';
 	import { selectOpen } from '#lib/selectOpen.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { blankRequest, toCreateRequest } from './requestDraft.js';
@@ -47,7 +47,8 @@
 			open = false;
 			oncreated(request?.id ?? '');
 		} catch (err) {
-			failToast(err);
+			// a refusal keeps its server text ("ticket is required", "invalid ticket key")
+			failToast(serverText(err));
 		}
 	}
 </script>

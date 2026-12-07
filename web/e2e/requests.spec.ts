@@ -49,6 +49,11 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await choose(form.getByLabel(en.requests_resource), 'e2e-jit');
 		await form.getByLabel(en.requests_duration).fill('2h');
 		await form.getByLabel(en.requests_reason).fill('deploy');
+		// a malformed ticket key is refused with the server's reason; the form stays open
+		await form.getByLabel(en.requests_ticket).fill('OPS 12');
+		await form.getByRole('button', { name: en.requests_submit }).click();
+		await expect(bob.getByText('invalid ticket key')).toBeVisible();
+		await expect(form).toBeVisible();
 		// the form trims the ticket key
 		await form.getByLabel(en.requests_ticket).fill(' OPS-12 ');
 		await bob.waitForFunction(() => document.getAnimations().length === 0);
