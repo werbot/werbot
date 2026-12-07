@@ -97,9 +97,9 @@ JOIN users u ON u.id = r.sponsor_user_id
 WHERE r.org_id = @org_id AND r.id = @id;
 
 -- name: AlertRecipients :many
--- The emails of the sponsor and of every owner and admin, each once; a
--- disabled member gets none.
-SELECT DISTINCT u.email
+-- The user ids and emails of the sponsor and of every owner and admin,
+-- each once; a disabled member gets none.
+SELECT DISTINCT u.id AS user_id, u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
 WHERE m.org_id = @org_id AND (m.user_id = @sponsor_user_id OR m.role IN ('owner', 'admin')) AND m.disabled_at IS NULL

@@ -115,7 +115,7 @@ func (q *Queries) AlertNames(ctx context.Context, arg AlertNamesParams) (AlertNa
 }
 
 const alertRecipients = `-- name: AlertRecipients :many
-SELECT DISTINCT u.email
+SELECT DISTINCT u.id AS user_id, u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
 WHERE m.org_id = $1 AND (m.user_id = $2 OR m.role IN ('owner', 'admin')) AND m.disabled_at IS NULL
@@ -127,21 +127,26 @@ type AlertRecipientsParams struct {
 	SponsorUserID uuid.UUID
 }
 
-// The emails of the sponsor and of every owner and admin, each once; a
-// disabled member gets none.
-func (q *Queries) AlertRecipients(ctx context.Context, arg AlertRecipientsParams) ([]string, error) {
+type AlertRecipientsRow struct {
+	UserID uuid.UUID
+	Email  string
+}
+
+// The user ids and emails of the sponsor and of every owner and admin,
+// each once; a disabled member gets none.
+func (q *Queries) AlertRecipients(ctx context.Context, arg AlertRecipientsParams) ([]AlertRecipientsRow, error) {
 	rows, err := q.db.Query(ctx, alertRecipients, arg.OrgID, arg.SponsorUserID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []AlertRecipientsRow
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var i AlertRecipientsRow
+		if err := rows.Scan(&i.UserID, &i.Email); err != nil {
 			return nil, err
 		}
-		items = append(items, email)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

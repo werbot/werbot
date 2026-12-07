@@ -91,6 +91,7 @@ type Config struct {
 	// transaction (oauth.RevokeAgentProfiles): freezing an agent calls it;
 	// nil only in agentic's unit tests.
 	RevokeProfiles func(ctx context.Context, tx pgx.Tx, orgID, agentID, actor uuid.UUID, reason string) error
+	Channels       ChannelQueue // nil: no approval channels
 }
 
 // Service manages the agents and runs of organizations.

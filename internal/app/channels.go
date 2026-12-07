@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/access"
+	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -21,4 +22,17 @@ func (a accessChannels) EnqueueTx(ctx context.Context, tx pgx.Tx, ev access.Chan
 	}
 	return a.s.modules.EnqueueChannels(ctx, tx, sdk.Notification{OrgID: ev.OrgID, Kind: ev.Kind, Recipients: ev.Recipients,
 		Approval: &sdk.Approval{ID: ev.ApprovalID, OrgID: ev.OrgID, Step: ev.Step}})
+}
+
+// agenticChannels is the channel queue of agentic: its events carry their
+// texts, so the job keeps them. Like accessChannels it reads s.modules at
+// call time.
+type agenticChannels struct{ s *services }
+
+func (a agenticChannels) EnqueueTx(ctx context.Context, tx pgx.Tx, ev agentic.ChannelEvent) error {
+	if a.s.modules == nil {
+		return nil
+	}
+	return a.s.modules.EnqueueChannels(ctx, tx, sdk.Notification{OrgID: ev.OrgID, Kind: ev.Kind, Recipients: ev.Recipients,
+		Title: ev.Title, Text: ev.Text, URL: ev.URL})
 }

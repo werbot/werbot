@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/access"
+	"github.com/werbot/werbot/internal/agentic"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
@@ -26,6 +27,12 @@ type quietChannel struct{}
 func (quietChannel) Kind() string                                             { return "quiet" }
 func (quietChannel) Feature() sdk.Feature                                     { return sdk.FeatureChatOps }
 func (quietChannel) Notify(context.Context, sdk.Notification) (string, error) { return "", nil }
+
+// quietModule adds quietChannel.
+var quietModule = sdk.Module{Name: "chat", Features: []sdk.Feature{sdk.FeatureChatOps}, Init: func(_ context.Context, h sdk.Host) error {
+	h.AddApprovalChannel(quietChannel{})
+	return nil
+}}
 
 // channelRig is access wired to the approval channels of mods through
 // accessChannels, every feature granted, with the manual policy prod on the
@@ -92,11 +99,7 @@ func TestNoChannelsNoJobs(t *testing.T) {
 // TestNotifyChannelArgsNoText: a job about an approval stores its ids, never
 // a title, a text, the reason or the command.
 func TestNotifyChannelArgsNoText(t *testing.T) {
-	ch := sdk.Module{Name: "chat", Features: []sdk.Feature{sdk.FeatureChatOps}, Init: func(_ context.Context, h sdk.Host) error {
-		h.AddApprovalChannel(quietChannel{})
-		return nil
-	}}
-	r := newChannelRig(t, ch)
+	r := newChannelRig(t, quietModule)
 	a := r.request(t, "reason-marker-1")
 	cmd, err := r.s.Access.RequestCommandApproval(t.Context(), access.CommandApprovalInput{OrgID: r.f.OrgID, UserID: r.f.MemberID,
 		ResourceID: r.f.ResourceID, InstanceID: r.f.InstanceID, Command: "echo command-marker-2"})
@@ -115,4 +118,23 @@ func TestNotifyChannelArgsNoText(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.ElementsMatch(t, []string{a.ID.String(), cmd.ID.String()}, ids)
+}
+
+// TestAgentDangerousJob: the job of an agent_dangerous event keeps its title,
+// text and page (no approval to read them from), never the command.
+func TestAgentDangerousJob(t *testing.T) {
+	r := newChannelRig(t, quietModule)
+	agents := agentic.New(r.pool, r.mails, agentic.Config{WebURL: "https://werbot.test", Channels: agenticChannels{r.s}})
+	run := dbtest.AgentRun(t, r.pool, r.f.OrgID, dbtest.Agent(t, r.pool, r.f.OrgID, r.f.MemberID, "claude"), 10, 4)
+	_, err := agents.RecordDenial(t.Context(), r.f.OrgID, run, agentic.Denial{Resource: "web", Command: "command-marker-3",
+		Classes: []string{"destructive"}})
+	require.NoError(t, err)
+	var args, kind, title, url string
+	var approval *string
+	require.NoError(t, r.pool.QueryRow(t.Context(), `SELECT args::text, args->'n'->>'Kind', args->'n'->>'Title', args->'n'->>'URL',
+		args->>'approval_id' FROM river_job WHERE kind = 'notify.channel'`).Scan(&args, &kind, &title, &url, &approval))
+	assert.Equal(t, []any{sdk.NotifyAgentDangerous, "Agent denied", "https://werbot.test/agents/runs/" + run.String()}, []any{kind, title, url})
+	assert.Contains(t, args, "claude was denied on web [destructive]")
+	assert.Nil(t, approval)
+	assert.NotContains(t, args, "command-marker-3")
 }

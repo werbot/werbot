@@ -29,7 +29,7 @@ type Store interface {
 	SetDenials(ctx context.Context, arg dbq.SetDenialsParams) error
 	ResourceIDByName(ctx context.Context, arg dbq.ResourceIDByNameParams) (uuid.UUID, error)
 	AlertNames(ctx context.Context, arg dbq.AlertNamesParams) (dbq.AlertNamesRow, error)
-	AlertRecipients(ctx context.Context, arg dbq.AlertRecipientsParams) ([]string, error)
+	AlertRecipients(ctx context.Context, arg dbq.AlertRecipientsParams) ([]dbq.AlertRecipientsRow, error)
 	ToolCallGate(ctx context.Context, arg dbq.ToolCallGateParams) (bool, error)
 	InsertToolCall(ctx context.Context, arg dbq.InsertToolCallParams) (uuid.UUID, error)
 	ToolCallStatus(ctx context.Context, arg dbq.ToolCallStatusParams) (string, error)

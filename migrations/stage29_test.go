@@ -81,8 +81,12 @@ func TestPeopleQueriesSkipDisabled(t *testing.T) {
 	require.NoError(t, err)
 	hosts, err := inventorydbq.New(pool).OrgManagerEmails(ctx, f.OrgID)
 	require.NoError(t, err)
-	alerts, err := agenticdbq.New(pool).AlertRecipients(ctx, agenticdbq.AlertRecipientsParams{OrgID: f.OrgID, SponsorUserID: f.MemberID})
+	alertRows, err := agenticdbq.New(pool).AlertRecipients(ctx, agenticdbq.AlertRecipientsParams{OrgID: f.OrgID, SponsorUserID: f.MemberID})
 	require.NoError(t, err)
+	var alerts []string
+	for _, r := range alertRows {
+		alerts = append(alerts, r.Email)
+	}
 	rows, err := accessdbq.New(pool).ListMembers(ctx, f.OrgID)
 	require.NoError(t, err)
 	var approvers []string
