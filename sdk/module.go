@@ -124,6 +124,16 @@ type Host interface {
 	// returns a copy with the host's transport (one connection pool), so a
 	// module may change its fields without changing anyone else's client.
 	SafeHTTP() *http.Client
+	// IssueWorkloadJWT returns a JWT signed with the server's OAuth key
+	// (ES256, verifiable with the JWKS at /oauth/keys) for a federated
+	// credential: iss the server, sub "module:<subject>", aud audience,
+	// valid for 5 minutes. subject matches ^[a-z0-9][a-z0-9_.:-]{0,127}$;
+	// audience is not empty, not the Werbot API and not equal to or under
+	// the public or web URL (ignoring case, spaces and a trailing "/").
+	// Relying parties must bind sub. It works from Init on. Errors:
+	// "sdk: invalid subject", "sdk: audience not allowed", "sdk: workload
+	// jwt not served" (the server has no OAuth key).
+	IssueWorkloadJWT(ctx context.Context, audience, subject string) (string, error)
 }
 
 // GatewayHost is what the core hands to a module in InitGateway. Only the

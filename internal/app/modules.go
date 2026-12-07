@@ -62,15 +62,19 @@ func loadLicenses(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, s 
 
 // initModules adds the license jobs, runs Init of mods on mux behind their
 // license grants (their auth connectors go to s.Connectors; s.OIDC.WebURL is
-// WERBOT_WEB_URL) and creates the River client: every worker, the modules'
-// included, exists before it, and a module job kind a core worker has fails
-// Init.
+// WERBOT_WEB_URL; their workload JWTs are signed with the AS key of s.MCP)
+// and creates the River client: every worker, the modules' included, exists
+// before it, and a module job kind a core worker has fails Init.
 func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s *services, mods []sdk.Module, subs *subscriptions,
 	reg *metrics.Registry, logger *slog.Logger) (*hostmodules.Host, error) {
 	s.periodic = append(s.periodic, system.RegisterLicenseJobs(s.workers, s.Licenses)...)
+	var signJWT func(map[string]any) (string, error) // nil without the AS key: no workload JWTs
+	if s.MCP.key != nil {
+		signJWT = s.MCP.key.SignJWT
+	}
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
 		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, WebURL: s.OIDC.WebURL,
-		AuditSinks: s.SinkKinds}, mods)
+		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer}, mods)
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}

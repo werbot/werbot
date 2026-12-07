@@ -59,6 +59,11 @@ type Config struct {
 	// AuditSinks receives the modules' audit sink kinds; nil: a private
 	// registry of the core kinds.
 	AuditSinks *export.Registry
+	// SignJWT signs the workload JWTs of Host.IssueWorkloadJWT with the AS
+	// key; nil: the server has no AS key and serves none.
+	SignJWT func(claims map[string]any) (string, error)
+	// Issuer is the AS issuer (WERBOT_PUBLIC_URL), the iss of workload JWTs.
+	Issuer string
 }
 
 // safeHTTPTimeout bounds a request of Host.SafeHTTP.

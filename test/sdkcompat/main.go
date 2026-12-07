@@ -64,6 +64,7 @@ func initServer(ctx context.Context, h sdk.Host) error {
 	_ = []error{sdk.ErrAlreadyExists, sdk.ErrInvalidArgument, sdk.ErrLastOwner}
 	_ = h.WebURL()
 	_ = h.SafeHTTP()
+	_ = h.IssueWorkloadJWT
 	h.Handle("/api/ee/compat/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := serve(r.Context(), h); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
