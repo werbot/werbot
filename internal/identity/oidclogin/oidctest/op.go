@@ -4,6 +4,7 @@
 package oidctest
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -42,6 +43,11 @@ type OP struct {
 	disabled  map[string]bool
 	down      bool
 	nonce     *string
+	rawClaims *string // the claims part of every ID token instead of the claims
+	formToken bool    // token answers form-encoded instead of JSON
+	rawInfo   *string // the userinfo answer instead of the claims
+	tokenTail string  // raw JSON members appended to every JSON token answer
+	tokenType string  // the Content-Type of JSON token answers; "" application/json
 	method    string
 	codes     map[string]grant
 	access    map[string]string // access token → subject
@@ -99,6 +105,29 @@ func (o *OP) SetDown(down bool) { o.mu.Lock(); o.down = down; o.mu.Unlock() }
 
 // SetNonce puts n into the ID tokens instead of the nonce of the request.
 func (o *OP) SetNonce(n string) { o.mu.Lock(); o.nonce = &n; o.mu.Unlock() }
+
+// SetIDTokenClaims makes raw the claims part of the ID tokens, signed as
+// they are: the provider of a test of malformed claims.
+func (o *OP) SetIDTokenClaims(raw string) { o.mu.Lock(); o.rawClaims = &raw; o.mu.Unlock() }
+
+// SetFormTokens makes the token answers form-encoded
+// (application/x-www-form-urlencoded) instead of JSON.
+func (o *OP) SetFormTokens() { o.mu.Lock(); o.formToken = true; o.mu.Unlock() }
+
+// SetJSONTokenContentType sends the JSON token answers with Content-Type ct.
+func (o *OP) SetJSONTokenContentType(ct string) { o.mu.Lock(); o.tokenType = ct; o.mu.Unlock() }
+
+// AddTokenField appends the member "key": value (a JSON string) to every
+// JSON token answer, after its own members.
+func (o *OP) AddTokenField(key, value string) {
+	m, _ := json.Marshal(map[string]string{key: value})
+	o.mu.Lock()
+	o.tokenTail += "," + string(m[1:len(m)-1])
+	o.mu.Unlock()
+}
+
+// SetUserinfo makes raw the body of every userinfo answer (JSON).
+func (o *OP) SetUserinfo(raw string) { o.mu.Lock(); o.rawInfo = &raw; o.mu.Unlock() }
 
 // ChallengeMethod is the code_challenge_method of the last /authorize.
 func (o *OP) ChallengeMethod() string { o.mu.Lock(); defer o.mu.Unlock(); return o.method }
@@ -185,6 +214,9 @@ func (o *OP) issue(w http.ResponseWriter, g grant) {
 		claims[k] = v
 	}
 	payload, _ := json.Marshal(claims)
+	if o.rawClaims != nil {
+		payload = []byte(*o.rawClaims)
+	}
 	jws, err := o.signer.Sign(payload)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -193,8 +225,16 @@ func (o *OP) issue(w http.ResponseWriter, g grant) {
 	idToken, _ := jws.CompactSerialize()
 	access, refresh := random(), random()
 	o.access[access], o.refreshes[refresh] = g.sub, g.sub
-	writeJSON(w, http.StatusOK, map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 3600,
+	if o.formToken {
+		w.Header().Set("Content-Type", "application/x-www-form-urlencoded")
+		_, _ = w.Write([]byte(url.Values{"access_token": {access}, "token_type": {"Bearer"}, "expires_in": {"3600"},
+			"refresh_token": {refresh}, "id_token": {idToken}}.Encode()))
+		return
+	}
+	body, _ := json.Marshal(map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 3600,
 		"refresh_token": refresh, "id_token": idToken})
+	w.Header().Set("Content-Type", cmp.Or(o.tokenType, "application/json"))
+	_, _ = w.Write(append(append(body[:len(body)-1], o.tokenTail...), '}'))
 }
 
 func (o *OP) userinfo(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +244,11 @@ func (o *OP) userinfo(w http.ResponseWriter, r *http.Request) {
 	sub, ok := o.access[token]
 	if !ok {
 		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if o.rawInfo != nil {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(*o.rawInfo))
 		return
 	}
 	info := map[string]any{"sub": sub}

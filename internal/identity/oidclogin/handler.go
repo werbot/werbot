@@ -117,13 +117,14 @@ func (h *handler) party(ctx context.Context, idp IdP, opts ...rp.Option) (rp.Rel
 	return relyingParty(ctx, h.cfg, idp, append(opts, rp.WithPKCE(h.cookies))...)
 }
 
-// relyingParty runs discovery of idp over the client of cfg.
+// relyingParty runs discovery of idp over the client of cfg, its ID tokens
+// guarded by idTokenGuard.
 func relyingParty(ctx context.Context, cfg Config, idp IdP, opts ...rp.Option) (rp.RelyingParty, error) {
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
-	opts = append(opts, rp.WithHTTPClient(client))
+	opts = append(opts, rp.WithHTTPClient(guardIDTokens(client)))
 	return rp.NewRelyingPartyOIDC(ctx, idp.Issuer, idp.ClientID, idp.ClientSecret, cfg.redirectURI(), idp.Scopes, opts...)
 }
 

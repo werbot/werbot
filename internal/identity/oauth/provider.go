@@ -78,7 +78,7 @@ func New(pool *pgxpool.Pool, key *SigningKey, users Users, agents Agents, cfg Co
 	mux.HandleFunc(oidc.DiscoveryEndpoint, meta)
 	mux.HandleFunc("/.well-known/oauth-authorization-server", meta)
 	return &Provider{
-		handler: withReqInfo(clients, withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux))),
+		handler: withReqInfo(clients, refuseNonObjectClaims(withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux)))),
 		pool:    pool, users: users, agents: agents, clients: clients, webURL: cfg.WebURL, mcpResource: st.mcpResource,
 		verifier: op.NewAccessTokenVerifier(cfg.Issuer, publicKey{key}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),
 	}, nil
@@ -86,7 +86,8 @@ func New(pool *pgxpool.Pool, key *SigningKey, users Users, agents Agents, cfg Co
 
 // Handler serves /.well-known/openid-configuration,
 // /.well-known/oauth-authorization-server and /oauth/* (bodies up to 64 KiB,
-// POST /oauth/token rate limited per client IP).
+// tokens whose claims are not a JSON object refused, POST /oauth/token rate
+// limited per client IP).
 func (p *Provider) Handler() http.Handler { return p.handler }
 
 // discovery serves the metadata document built once: op's, plus RFC 9207

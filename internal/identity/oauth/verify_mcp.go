@@ -23,6 +23,9 @@ const claimClientKind = "werbot_client_kind"
 // reported in Claims for the caller to check. Without MCPResource every
 // token fails. Any failure is ErrUnauthenticated.
 func (p *Provider) VerifyMCPAccessToken(ctx context.Context, raw string) (Claims, error) {
+	if NonObjectClaims(raw) {
+		return Claims{}, fmt.Errorf("access token: %w", apperr.ErrUnauthenticated)
+	}
 	c, err := op.VerifyAccessToken[*oidc.AccessTokenClaims](ctx, raw, p.verifier)
 	if err != nil || p.mcpResource == "" || !slices.Equal(c.Audience, []string{p.mcpResource}) {
 		return Claims{}, fmt.Errorf("access token: %w", apperr.ErrUnauthenticated)
