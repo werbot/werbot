@@ -67,6 +67,7 @@ message AccessRequest {
   int32 step = 25; // the current step of a module rule; the core rule has only step 0
   google.protobuf.Timestamp step_deadline = 26; // the end of the current step; unset: none
   string rule = 27; // the module approval rule deciding it; empty: the core rule (the first vote decides)
+  string ticket = 28; // the ITSM ticket key the request refers to; empty: none
 }
 
 // ApprovalVote is one person's decision on a request.
@@ -102,6 +103,7 @@ message CreateRequestRequest {
   google.protobuf.Duration duration = 3; // unset: the organization default
   string reason = 4 [(buf.validate.field).string.max_len = 1024];
   bool break_glass = 5;
+  string ticket = 10 [(buf.validate.field).string.max_len = 64]; // an ITSM ticket key (a Jira issue key or a ServiceNow number); empty: none
 }
 message CreateRequestResponse {
   AccessRequest request = 1;

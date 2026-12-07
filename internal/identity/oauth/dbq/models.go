@@ -109,6 +109,7 @@ type Approval struct {
 	Rule              *string
 	RuleSnapshot      []byte
 	StepDeadline      *time.Time
+	Ticket            *string
 }
 
 type ApprovalApprover struct {

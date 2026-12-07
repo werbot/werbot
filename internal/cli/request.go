@@ -47,6 +47,7 @@ func newRequestCommand(env Env) *cobra.Command {
 	var (
 		dur        time.Duration
 		reason     string
+		ticket     string
 		breakGlass bool
 	)
 	cmd := &cobra.Command{
@@ -67,7 +68,7 @@ func newRequestCommand(env Env) *cobra.Command {
 			if err != nil || !r.GetRequestable() {
 				return fmt.Errorf("resource %s is not requestable", args[0])
 			}
-			in := &werbotv1.CreateRequestRequest{ResourceId: r.GetId(), Reason: reason, BreakGlass: breakGlass}
+			in := &werbotv1.CreateRequestRequest{ResourceId: r.GetId(), Reason: reason, BreakGlass: breakGlass, Ticket: ticket}
 			if dur > 0 {
 				in.Duration = durationpb.New(dur)
 			}
@@ -97,6 +98,7 @@ func newRequestCommand(env Env) *cobra.Command {
 	}
 	cmd.Flags().DurationVar(&dur, "for", 0, "how long the access should last (default: the organization default)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why you need the access")
+	cmd.Flags().StringVar(&ticket, "ticket", "", "the ITSM ticket key the access is for (a Jira issue key or a ServiceNow number)")
 	cmd.Flags().BoolVar(&breakGlass, "break-glass", false, "emergency access without approval, reviewed afterwards (needs --reason)")
 	return cmd
 }

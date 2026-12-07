@@ -87,6 +87,7 @@ type Approval struct {
 	Step                                                    int        // the current step; the core rule has only step 0
 	StepDeadline                                            *time.Time // the end of the current step; nil: none
 	Rule                                                    string     // the module approval rule; "" the core rule
+	Ticket                                                  string     // the ITSM ticket key of an access request; "" none
 	RuleSnapshot                                            json.RawMessage
 	Votes                                                   []Vote     // with views and decisions
 	approvers                                               []stepUser // enabled members a module added, every step
@@ -114,6 +115,7 @@ type CreateRequestInput struct {
 	Duration   time.Duration
 	Reason     string
 	BreakGlass bool
+	Ticket     string // an ITSM ticket key; "" none
 }
 
 // CommandApprovalInput asks for approval of one command of a session.

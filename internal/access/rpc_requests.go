@@ -42,7 +42,8 @@ func (h *RequestHandler) CreateRequest(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 	m := req.Msg
-	in := CreateRequestInput{Selector: m.GetLabelSelector(), Duration: m.GetDuration().AsDuration(), Reason: m.GetReason(), BreakGlass: m.GetBreakGlass()}
+	in := CreateRequestInput{Selector: m.GetLabelSelector(), Duration: m.GetDuration().AsDuration(), Reason: m.GetReason(), BreakGlass: m.GetBreakGlass(),
+		Ticket: m.GetTicket()}
 	if in.ResourceID, err = optionalID(m.GetResourceId()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
@@ -229,7 +230,7 @@ func (h *RequestHandler) requestToProto(v RequestView) *werbotv1.AccessRequest {
 		Status: v.Status, DecidedBy: idString(v.DecidedBy), DecidedAt: timestamp(v.DecidedAt), Comment: v.Comment,
 		ExpiresAt: timestamp(&v.ExpiresAt), CreatedAt: timestamp(&v.CreatedAt), Url: h.svc.RequestURL(v.ID), CanDecide: v.CanDecide,
 		Explanation: v.Explanation, Votes: votesToProto(v.Votes), Step: int32(v.Step), //nolint:gosec // a step is far below 2^31
-		StepDeadline: timestamp(v.StepDeadline), Rule: v.Rule}
+		StepDeadline: timestamp(v.StepDeadline), Rule: v.Rule, Ticket: v.Ticket}
 	if v.Kind != KindCommand {
 		out.Duration = durationpb.New(v.Duration)
 	}

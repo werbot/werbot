@@ -108,6 +108,7 @@ type AccessRequest struct {
 	Step          int32                  `protobuf:"varint,25,opt,name=step,proto3" json:"step,omitempty"`                                    // the current step of a module rule; the core rule has only step 0
 	StepDeadline  *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=step_deadline,json=stepDeadline,proto3" json:"step_deadline,omitempty"` // the end of the current step; unset: none
 	Rule          string                 `protobuf:"bytes,27,opt,name=rule,proto3" json:"rule,omitempty"`                                     // the module approval rule deciding it; empty: the core rule (the first vote decides)
+	Ticket        string                 `protobuf:"bytes,28,opt,name=ticket,proto3" json:"ticket,omitempty"`                                 // the ITSM ticket key the request refers to; empty: none
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -327,6 +328,13 @@ func (x *AccessRequest) GetStepDeadline() *timestamppb.Timestamp {
 func (x *AccessRequest) GetRule() string {
 	if x != nil {
 		return x.Rule
+	}
+	return ""
+}
+
+func (x *AccessRequest) GetTicket() string {
+	if x != nil {
+		return x.Ticket
 	}
 	return ""
 }
@@ -564,6 +572,7 @@ type CreateRequestRequest struct {
 	Duration      *durationpb.Duration   `protobuf:"bytes,3,opt,name=duration,proto3" json:"duration,omitempty"` // unset: the organization default
 	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	BreakGlass    bool                   `protobuf:"varint,5,opt,name=break_glass,json=breakGlass,proto3" json:"break_glass,omitempty"`
+	Ticket        string                 `protobuf:"bytes,10,opt,name=ticket,proto3" json:"ticket,omitempty"` // an ITSM ticket key (a Jira issue key or a ServiceNow number); empty: none
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -631,6 +640,13 @@ func (x *CreateRequestRequest) GetBreakGlass() bool {
 		return x.BreakGlass
 	}
 	return false
+}
+
+func (x *CreateRequestRequest) GetTicket() string {
+	if x != nil {
+		return x.Ticket
+	}
+	return ""
 }
 
 type CreateRequestResponse struct {
@@ -1537,7 +1553,7 @@ var File_werbot_v1_access_request_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
-	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbd\b\n" +
+	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd5\b\n" +
 	"\rAccessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12*\n" +
@@ -1573,7 +1589,8 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\x05votes\x18\x18 \x03(\v2\x17.werbot.v1.ApprovalVoteR\x05votes\x12\x12\n" +
 	"\x04step\x18\x19 \x01(\x05R\x04step\x12?\n" +
 	"\rstep_deadline\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\fstepDeadline\x12\x12\n" +
-	"\x04rule\x18\x1b \x01(\tR\x04rule\x1a@\n" +
+	"\x04rule\x18\x1b \x01(\tR\x04rule\x12\x16\n" +
+	"\x06ticket\x18\x1c \x01(\tR\x06ticket\x1a@\n" +
 	"\x12LabelSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xdd\x01\n" +
@@ -1608,7 +1625,7 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
 	"created_by\x18\v \x01(\tR\tcreatedBy\x129\n" +
 	"\n" +
-	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xe5\x02\n" +
+	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x86\x03\n" +
 	"\x14CreateRequestRequest\x12,\n" +
 	"\vresource_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12c\n" +
@@ -1616,7 +1633,9 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\bduration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12 \n" +
 	"\x06reason\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x06reason\x12\x1f\n" +
 	"\vbreak_glass\x18\x05 \x01(\bR\n" +
-	"breakGlass\x1a@\n" +
+	"breakGlass\x12\x1f\n" +
+	"\x06ticket\x18\n" +
+	" \x01(\tB\a\xbaH\x04r\x02\x18@R\x06ticket\x1a@\n" +
 	"\x12LabelSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"K\n" +

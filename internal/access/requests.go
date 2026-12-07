@@ -58,6 +58,9 @@ func toApproval(r dbq.Approval) (Approval, error) {
 	if r.Explanation != nil {
 		a.Explanation = *r.Explanation
 	}
+	if r.Ticket != nil {
+		a.Ticket = *r.Ticket
+	}
 	if r.LabelSelector != nil {
 		if err := json.Unmarshal(r.LabelSelector, &a.Selector); err != nil {
 			return Approval{}, fmt.Errorf("access: selector of approval %s: %w", r.ID, err)
@@ -75,6 +78,9 @@ func insert(ctx context.Context, st Store, a Approval, status string, ttl time.D
 		arg.Command = &a.Command
 	} else {
 		arg.DurationSecs = new(a.Duration.Seconds())
+	}
+	if a.Ticket != "" {
+		arg.Ticket = &a.Ticket
 	}
 	if len(a.Selector) > 0 {
 		var err error
@@ -133,12 +139,16 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	if err != nil {
 		return Approval{}, err
 	}
+	ticket, err := normalizeTicket(in.Ticket)
+	if err != nil {
+		return Approval{}, err
+	}
 	set, err := s.settings.AccessSettings(ctx, p.OrgID)
 	if err != nil {
 		return Approval{}, err
 	}
 	a := Approval{OrgID: p.OrgID, RequesterID: p.UserID, AgentRunID: p.RunID, Kind: KindAccess, ResourceID: in.ResourceID,
-		Selector: in.Selector, Reason: reason, BreakGlass: in.BreakGlass}
+		Selector: in.Selector, Reason: reason, BreakGlass: in.BreakGlass, Ticket: ticket}
 	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
 		return s.createTx(ctx, st, tx, &a, in, set)
 	})
@@ -197,6 +207,9 @@ func createData(a Approval) map[string]any {
 		d["resource_id"] = a.ResourceID
 	} else {
 		d["label_selector"] = a.Selector
+	}
+	if a.Ticket != "" {
+		d["ticket"] = a.Ticket
 	}
 	return d
 }

@@ -23,11 +23,11 @@ ORDER BY r.id;
 -- name: CreateApproval :one
 -- A status other than pending is decided now.
 INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration,
-    command, command_sha256, classes, reason, policy_id, break_glass, status, decided_at, expires_at, gateway_instance_id)
+    command, command_sha256, classes, reason, policy_id, break_glass, status, decided_at, expires_at, gateway_instance_id, ticket)
 VALUES (@org_id, @kind, @requester_user_id, sqlc.narg(agent_run_id), sqlc.narg(resource_id), sqlc.narg(label_selector),
     make_interval(secs => sqlc.narg(duration_secs)::float8), sqlc.narg(command), sqlc.narg(command_sha256), sqlc.narg(classes),
     @reason, sqlc.narg(policy_id), @break_glass, @status::text, CASE WHEN @status::text = 'pending' THEN NULL ELSE now() END,
-    now() + make_interval(secs => @expires_secs::float8), sqlc.narg(gateway_instance_id))
+    now() + make_interval(secs => @expires_secs::float8), sqlc.narg(gateway_instance_id), sqlc.narg(ticket))
 RETURNING *;
 
 -- name: GetApproval :one

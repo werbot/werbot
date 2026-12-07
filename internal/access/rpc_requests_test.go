@@ -152,3 +152,28 @@ func TestRPCScopeAllMemberDenied(t *testing.T) {
 	assert.True(t, gs.Msg.GetGrants()[0].GetBreakGlass())
 	assert.False(t, gs.Msg.GetGrants()[0].GetNeedsReview(), "reviewed")
 }
+
+func TestRPCTicketRoundTrip(t *testing.T) {
+	svc, pool, f, _, _ := newTestService(t)
+	f.ApprovalPolicy(t, pool, "prod", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
+	h := access.NewAccessRequestHandler(svc)
+	member := as(f, f.MemberID)
+
+	res, err := h.CreateRequest(member, connect.NewRequest(&werbotv1.CreateRequestRequest{ResourceId: f.ResourceID.String(),
+		Reason: "x", Ticket: "CHG0030001"}))
+	require.NoError(t, err)
+	req := res.Msg.GetRequest()
+	assert.Equal(t, "CHG0030001", req.GetTicket())
+	seen, err := h.GetRequest(member, connect.NewRequest(&werbotv1.GetRequestRequest{Id: req.GetId()}))
+	require.NoError(t, err)
+	assert.Equal(t, "CHG0030001", seen.Msg.GetRequest().GetTicket())
+	mine, err := h.ListRequests(member, connect.NewRequest(&werbotv1.ListRequestsRequest{Scope: werbotv1.RequestScope_REQUEST_SCOPE_MINE}))
+	require.NoError(t, err)
+	require.Len(t, mine.Msg.GetRequests(), 1)
+	assert.Equal(t, "CHG0030001", mine.Msg.GetRequests()[0].GetTicket())
+
+	_, err = h.CreateRequest(member, connect.NewRequest(&werbotv1.CreateRequestRequest{ResourceId: f.ResourceID.String(),
+		Reason: "x", Ticket: "OPS 12"}))
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	assert.ErrorContains(t, err, "invalid ticket key")
+}

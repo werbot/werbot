@@ -29,7 +29,7 @@ func (q *Queries) ApprovalOrg(ctx context.Context, id uuid.UUID) (uuid.UUID, err
 const expireApproval = `-- name: ExpireApproval :one
 UPDATE approval SET status = 'expired', decided_at = now()
 WHERE id = $1 AND org_id = $2 AND status = 'pending'
-RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline
+RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket
 `
 
 type ExpireApprovalParams struct {
@@ -68,12 +68,13 @@ func (q *Queries) ExpireApproval(ctx context.Context, arg ExpireApprovalParams) 
 		&i.Rule,
 		&i.RuleSnapshot,
 		&i.StepDeadline,
+		&i.Ticket,
 	)
 	return i, err
 }
 
 const getApprovalAnyOrg = `-- name: GetApprovalAnyOrg :one
-SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline FROM approval WHERE id = $1
+SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket FROM approval WHERE id = $1
 `
 
 func (q *Queries) GetApprovalAnyOrg(ctx context.Context, id uuid.UUID) (Approval, error) {
@@ -106,6 +107,7 @@ func (q *Queries) GetApprovalAnyOrg(ctx context.Context, id uuid.UUID) (Approval
 		&i.Rule,
 		&i.RuleSnapshot,
 		&i.StepDeadline,
+		&i.Ticket,
 	)
 	return i, err
 }
@@ -302,7 +304,7 @@ func (q *Queries) ListVotes(ctx context.Context, arg ListVotesParams) ([]ListVot
 }
 
 const lockApproval = `-- name: LockApproval :one
-SELECT approval.id, approval.org_id, approval.kind, approval.requester_user_id, approval.agent_run_id, approval.resource_id, approval.label_selector, approval.duration, approval.command, approval.command_sha256, approval.classes, approval.reason, approval.policy_id, approval.break_glass, approval.status, approval.decided_by, approval.decided_at, approval.comment, approval.expires_at, approval.gateway_instance_id, approval.created_at, approval.explanation, approval.step, approval.rule, approval.rule_snapshot, approval.step_deadline, approval.expires_at <= now() AS overdue,
+SELECT approval.id, approval.org_id, approval.kind, approval.requester_user_id, approval.agent_run_id, approval.resource_id, approval.label_selector, approval.duration, approval.command, approval.command_sha256, approval.classes, approval.reason, approval.policy_id, approval.break_glass, approval.status, approval.decided_by, approval.decided_at, approval.comment, approval.expires_at, approval.gateway_instance_id, approval.created_at, approval.explanation, approval.step, approval.rule, approval.rule_snapshot, approval.step_deadline, approval.ticket, approval.expires_at <= now() AS overdue,
     coalesce(approval.step_deadline <= now(), false)::bool AS step_overdue, now()::timestamptz AS now
 FROM approval WHERE id = $1 AND org_id = $2
 FOR UPDATE
@@ -352,6 +354,7 @@ func (q *Queries) LockApproval(ctx context.Context, arg LockApprovalParams) (Loc
 		&i.Approval.Rule,
 		&i.Approval.RuleSnapshot,
 		&i.Approval.StepDeadline,
+		&i.Approval.Ticket,
 		&i.Overdue,
 		&i.StepOverdue,
 		&i.Now,
