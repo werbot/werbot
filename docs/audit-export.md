@@ -10,6 +10,8 @@ Werbot sends its audit log, session events and the query log of database, SFTP a
 | `syslog` | RFC 5424 messages over TLS, octet-counted per RFC 5425, a new connection per batch; port `6514` by default | `ocsf`, `native`, `cef` |
 | `otlp` | OTLP/HTTP logs, `POST <url>/v1/logs` with `application/x-protobuf` (no gRPC) | `ocsf`, `native` |
 
+These are the core kinds. A build with modules (Werbot Enterprise) adds more: see [Sink kinds](#sink-kinds).
+
 - **Name**: lowercase letters, digits and dashes, unique in the organization. The kind cannot change after Create; delete the sink and create a new one instead.
 - **Enabled**: only enabled sinks are exported. `AuditSinkService.Create` and `Update` store the value sent, so an API request without `enabled` stores a disabled sink; the web UI always sends it.
 - **Categories** (at least one):
@@ -30,10 +32,21 @@ A category change applies to new events only: nothing is sent again for the past
 - **`ca_pem`**: the receiver's CA. Set, it is the only CA trusted (also for `https://` urls); empty, the system roots are used. TLS 1.2 or later.
 - **`max_octets`** (syslog): 2048 to 65536, empty is 8192. A longer message is cut on a UTF-8 boundary; for whole events use the webhook or OTLP sink.
 
+## Sink kinds
+
+The server keeps a registry of sink kinds: the core kinds above, and the kinds that modules add when the server starts. `AuditSinkService.ListSinkKinds` lists them by name with their formats and the license feature they need (empty for a core kind). The web UI offers a module kind only while the license grants its feature and has not expired.
+
+- **Module kinds** configure the sink with `config_json`, a JSON object of at most 16384 bytes that the kind checks (`config` stays empty). The secret is write only, as for the core kinds. Changing `config_json` of a sink with a stored secret needs the secret again, so a token never follows a new endpoint it was not given for.
+- **License.** Without a grant of its feature a module sink is not exported: it fails with the last error `feature not licensed` and its cursor stays. Create, Update, Reset and Send test answer `feature not licensed`; List and Delete still work. After the license expires a module sink keeps exporting, but its settings are frozen: Create, Update, Reset and Delete answer `license expired`; Send test still works.
+- **Unknown kind.** A sink whose kind is no longer registered (its module was removed, or the server was switched from Werbot Enterprise to the community build) stays in the list with its `config_json`. It fails with `unknown sink kind` and its cursor stays, so it continues from the same event once the kind is back. Create, Update and Reset answer `unknown sink kind` and Send test reports it; delete the sink to stop the failure alert.
+- **Limits.** Each kind sets its batch size (500 events by default), batch bytes (1 MiB by default) and delivery timeout (15 s by default, at most 5 minutes 30 seconds). Send test waits at most 60 seconds.
+- **Late events.** A kind may accept events only within a time window (`MaxEventAge`), as some SIEM ingestion APIs do. An event older than the window is still delivered, with the delivery time as its time; the kind receives the original time separately and marks the event as late. The counter `werbot_audit_sink_late_total{sink}` ([scaling.md](scaling.md#metrics)) counts these events. The core kinds have no window.
+
 ## Formats
 
 - `native`: the Werbot event as JSON: `id`, `org_id`, `category`, `action` (`query.<kind>` for query events), `time`, `actor` (`kind`, `user_id`, `login`, `email`, `agent_run_id`, `agent`), `target`, `ip`, `session_id`, `session_kind`, `data`, `query`.
 - `ocsf`: [OCSF](https://schema.ocsf.io/) 1.9.0. `metadata.profiles` always holds `host` and `record_integrity`, and `security_control` on events with a policy decision (allow or deny); `metadata.uid` is the event id. Events of an agent carry the sponsor in `actor.user`, the agent in `actor.invoked_by` and the run in `unmapped.werbot.agent_run_id`.
+- `leef`: IBM QRadar LEEF 2.0 with the TAB delimiter, `LEEF:2.0|Werbot|Werbot|<version>|<class_uid>-<activity_id>|x09|<attributes>`, for the kinds that take it (the QRadar kind of Werbot Enterprise). The event id is the OCSF class and activity; `deploy/qradar/werbot-qidmap.csv` maps every id to a QRadar QID.
 - `cef`: ArcSight CEF 0, `CEF:0|Werbot|Werbot|<version>|<name>|<name>|<severity>|<extensions>`, for syslog sinks only. Severity is 3 (informational), 7 (medium: a refusal or a failed MFA) or 9 (high: a detection finding).
 
 The syslog `MSGID`, the CEF name and the OTLP `EventName` are the OCSF class name for query events (`datastore_activity`, `file_hosting`, `api_activity`) and in the `ocsf` format; otherwise the audit action.

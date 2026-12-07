@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { Badge, Button, Drawer, EmptyState, MenuItem, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import { auditSinks } from '#lib/api.js';
 	import { failToast, serverText } from '#lib/errors.js';
 	import { fmtShort } from '#lib/format.js';
-	import type { AuditSink } from '#lib/gen/werbot/v1/audit_pb.js';
+	import type { AuditSink, AuditSinkKind } from '#lib/gen/werbot/v1/audit_pb.js';
 	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
 	import ResetDialog from '#lib/auditsinks/ResetDialog.svelte';
 	import SinkForm from '#lib/auditsinks/SinkForm.svelte';
-	import { failingNames, fromDraft, lagText, toDraft, type SinkDraft } from '#lib/auditsinks/sink.js';
+	import { failingNames, fromDraft, lagText, locked, toDraft, type SinkDraft } from '#lib/auditsinks/sink.js';
 	import CellLead from '#lib/CellLead.svelte';
 	import CopyKey from '#lib/hosts/CopyKey.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -19,6 +20,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	let list = $state<AuditSink[]>([]);
+	let kinds = $state<AuditSinkKind[]>([]);
 	let loaded = $state(false);
 	let failed = $state(false);
 	let menuOpen = $state('');
@@ -31,10 +33,12 @@
 	let draft = $state<SinkDraft>(toDraft());
 
 	const current = $derived(list.find((s) => s.id === editing));
+	const readOnly = $derived(!!current && locked(current.kind, kinds, page.data.features));
 	const failing = $derived(failingNames(list));
 
 	async function refresh() {
-		list = (await auditSinks.list({})).sinks;
+		const [l, k] = await Promise.all([auditSinks.list({}), auditSinks.listSinkKinds({})]);
+		[list, kinds] = [l.sinks, k.kinds];
 		loaded = true;
 	}
 
@@ -121,7 +125,7 @@
 					<td>
 						<CellLead icon="output">
 							<button class="row-name" onclick={() => edit(s)}>{s.name}</button>
-							{#snippet sub()}{s.kind} · {s.config?.url || s.config?.address}{/snippet}
+							{#snippet sub()}{[s.kind, s.config?.url || s.config?.address].filter(Boolean).join(' · ')}{/snippet}
 						</CellLead>
 					</td>
 					<td class="muted">{s.format}</td>
@@ -158,12 +162,12 @@
 	title={current?.name ?? m.audit_export_add()}
 >
 	{#if editing}
-		<SinkForm id="sink" bind:draft existing={!!current} hasSecret={!!current?.hasSecret} onsubmit={save} />
+		<SinkForm id="sink" bind:draft {kinds} sinkId={current?.id ?? ''} hasSecret={!!current?.hasSecret} locked={readOnly} onsubmit={save} />
 	{/if}
 	{#snippet footer()}
 		<span class="grow"></span>
 		<Button size={40} scheme="g" variant="plain" onclick={() => (editing = '')}>{m.common_cancel()}</Button>
-		<Button size={40} type="submit" form="sink" variant="solid">{current ? m.settings_save() : m.audit_export_create()}</Button>
+		<Button size={40} type="submit" form="sink" variant="solid" disabled={readOnly}>{current ? m.settings_save() : m.audit_export_create()}</Button>
 	{/snippet}
 </Drawer>
 

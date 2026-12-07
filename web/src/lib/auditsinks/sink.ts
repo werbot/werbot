@@ -1,9 +1,11 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { durationFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
-import type { AuditSink, AuditSinkServiceCreateRequestSchema } from '#lib/gen/werbot/v1/audit_pb.js';
+import type { AuditSink, AuditSinkKind, AuditSinkServiceCreateRequestSchema } from '#lib/gen/werbot/v1/audit_pb.js';
+import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 import { formatDuration } from '#lib/duration.js';
+import { auditSinkFields } from '#lib/ext/audit-sinks.js';
+import { buildConfigJSON, type AuditSinkField } from './fields.js';
 
-export const KINDS = ['webhook', 'syslog', 'otlp'] as const;
 export const CATEGORIES = ['audit', 'sessions', 'queries', 'tool_calls'] as const;
 
 /** The sink form: secret is write only (empty keeps the stored one, or generates a webhook secret on create). */
@@ -22,20 +24,54 @@ export interface SinkDraft {
 	maxOctets: string;
 	secret: string;
 	enabled: boolean;
+	/** a module kind without fields: its config as JSON text */
+	configJson: string;
+	/** a module kind with fields (#lib/ext/audit-sinks): their values */
+	values: Record<string, unknown>;
 }
 
 type SinkInput = Exclude<MessageInitShape<typeof AuditSinkServiceCreateRequestSchema>, { $typeName: string }>;
 
 const FAILING_AFTER_MS = 3_600_000;
 
-/** cef is a syslog format only (the server refuses it elsewhere). */
-export function formatsFor(kind: string): string[] {
-	return kind === 'syslog' ? ['ocsf', 'native', 'cef'] : ['ocsf', 'native'];
+/** webhook, syslog and otlp have the core config; any other kind is a module kind with config_json. */
+const CORE_KINDS = ['webhook', 'syslog', 'otlp'];
+export const isCore = (kind: string) => CORE_KINDS.includes(kind);
+
+/** The formats a kind of ListSinkKinds takes (cef only syslog); none for a kind not registered. */
+export function formatsFor(kinds: AuditSinkKind[], kind: string): string[] {
+	return kinds.find((k) => k.kind === kind)?.formats ?? [];
 }
 
-/** d on another kind; a format the kind does not offer falls back to ocsf. */
-export function withKind(d: SinkDraft, kind: string): SinkDraft {
-	return { ...d, kind, format: formatsFor(kind).includes(d.format) ? d.format : 'ocsf' };
+/** The kinds a sink may be created with: a module kind needs its feature in a license that has not expired. */
+export function offeredKinds(kinds: AuditSinkKind[], f: Pick<GetFeaturesResponse, 'features' | 'status'>): AuditSinkKind[] {
+	// the menu order: the core kinds as before the registry, then the module kinds by name
+	const rank = (k: AuditSinkKind) => (isCore(k.kind) ? CORE_KINDS.indexOf(k.kind) : CORE_KINDS.length);
+	return kinds
+		.filter((k) => !k.feature || (f.status !== 'expired' && f.features.includes(k.feature)))
+		.sort((a, b) => rank(a) - rank(b) || a.kind.localeCompare(b.kind));
+}
+
+/** A module sink whose kind is not offered (gone, unlicensed or expired): its settings are read-only. */
+export function locked(kind: string, kinds: AuditSinkKind[], f: Pick<GetFeaturesResponse, 'features' | 'status'>): boolean {
+	return !isCore(kind) && !offeredKinds(kinds, f).some((k) => k.kind === kind);
+}
+
+const defaults = (fields: AuditSinkField[] = []) => Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.key, f.default]));
+
+/** d on another kind: a format the kind does not take falls back to its first; module fields start at their defaults. */
+export function withKind(d: SinkDraft, kind: string, kinds: AuditSinkKind[]): SinkDraft {
+	const formats = formatsFor(kinds, kind);
+	return { ...d, kind, format: formats.includes(d.format) ? d.format : (formats[0] ?? ''), configJson: '', values: defaults(auditSinkFields[kind]) };
+}
+
+function parseObject(text: string): Record<string, unknown> {
+	try {
+		const v: unknown = JSON.parse(text);
+		return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+	} catch {
+		return {};
+	}
 }
 
 /** empty (8192) or a whole number from 2048 to 65536, as the API rule. */
@@ -59,20 +95,24 @@ export function toDraft(s?: AuditSink): SinkDraft {
 		caPem: c?.caPem ?? '',
 		maxOctets: c?.maxOctets ? String(c.maxOctets) : '',
 		secret: '',
-		enabled: s?.enabled ?? true
+		enabled: s?.enabled ?? true,
+		configJson: s?.configJson ?? '',
+		values: parseObject(s?.configJson || '{}')
 	};
 }
 
 /** The create or update input: enabled is always sent (a missing one stores a disabled sink). */
 export function fromDraft(d: SinkDraft): SinkInput & { sink: NonNullable<SinkInput['sink']> } {
 	const syslog = d.kind === 'syslog';
+	const sink = { name: d.name.trim(), kind: d.kind, format: d.format, categories: d.categories, enabled: d.enabled };
+	if (!isCore(d.kind)) {
+		const fields = auditSinkFields[d.kind];
+		// config stays required by the API: a module kind sends it empty
+		return { sink: { ...sink, config: {}, configJson: fields ? buildConfigJSON(fields, d.values, parseObject(d.configJson || '{}')) : d.configJson.trim() }, secret: d.secret.trim() };
+	}
 	return {
 		sink: {
-			name: d.name.trim(),
-			kind: d.kind,
-			format: d.format,
-			categories: d.categories,
-			enabled: d.enabled,
+			...sink,
 			config: {
 				url: syslog ? '' : d.url.trim(),
 				address: syslog ? d.address.trim() : '',

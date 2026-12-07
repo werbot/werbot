@@ -1,7 +1,7 @@
-import { create, toBinary } from '@bufbuild/protobuf';
+import { create, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { expect, test, type Page } from '@playwright/test';
-import { AuditSinkServiceListResponseSchema } from '../src/lib/gen/werbot/v1/audit_pb';
+import { AuditSinkKindSchema, AuditSinkServiceListResponseSchema, AuditSinkServiceListSinkKindsResponseSchema } from '../src/lib/gen/werbot/v1/audit_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { BOB, loginAsOwner, loginWithNext } from './support/auth';
 import { rpc } from './support/rpc';
@@ -19,6 +19,22 @@ async function removeSink(page: Page, name: string) {
 async function rowMenu(page: Page, name: string, item: string) {
 	await page.getByRole('row').filter({ hasText: name }).getByRole('button', { name: en.common_more }).click();
 	await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
+// the core kinds as ListSinkKinds answers them
+type Kind = MessageInitShape<typeof AuditSinkKindSchema>;
+const CORE: Kind[] = [
+	{ kind: 'otlp', formats: ['ocsf', 'native'] },
+	{ kind: 'syslog', formats: ['ocsf', 'native', 'cef'] },
+	{ kind: 'webhook', formats: ['ocsf', 'native'] }
+];
+
+// sinkKinds makes ListSinkKinds answer the core kinds plus extra
+async function sinkKinds(page: Page, extra: Kind[]) {
+	await page.route('**/werbot.v1.AuditSinkService/ListSinkKinds', (r) => {
+		const res = create(AuditSinkServiceListSinkKindsResponseSchema, { kinds: [...extra, ...CORE] });
+		return r.fulfill({ status: 200, contentType: 'application/proto', body: Buffer.from(toBinary(AuditSinkServiceListSinkKindsResponseSchema, res)) });
+	});
 }
 
 test('admin creates webhook sink and sends test', async ({ page }) => {
@@ -133,4 +149,47 @@ test('member has no audit export', async ({ page }) => {
 	await page.goto('/settings/audit-export');
 	await expect(page.getByText(en.error_permission_denied)).toBeVisible();
 	await expect(page.getByText(en.common_load_failed)).toBeVisible();
+});
+
+test('kinds come from ListSinkKinds', async ({ page }) => {
+	await loginAsOwner(page);
+	await sinkKinds(page, [{ kind: 'x_kind', formats: ['native'], feature: '' }]);
+	await page.goto('/settings/audit-export');
+	await page.getByRole('button', { name: en.audit_export_add }).first().click();
+	const drawer = page.getByRole('dialog', { name: en.audit_export_add });
+	await choose(drawer.getByLabel(en.audit_export_kind), 'x_kind');
+	await expect(drawer.getByLabel(en.audit_export_format)).toHaveText(en.audit_export_format_native);
+	await expect(drawer.getByLabel(en.audit_export_config_json)).toBeVisible();
+	await expect(drawer.getByLabel(en.audit_export_secret_module)).toHaveAttribute('type', 'password');
+	await expect(drawer.getByLabel(en.audit_export_url)).toHaveCount(0);
+});
+
+test('unlicensed kinds are hidden', async ({ page }) => {
+	await loginAsOwner(page);
+	await sinkKinds(page, [{ kind: 'splunk_hec', formats: ['ocsf', 'native'], feature: 'siem' }]);
+	await page.goto('/settings/audit-export');
+	await page.getByRole('button', { name: en.audit_export_add }).first().click();
+	await page.getByRole('dialog', { name: en.audit_export_add }).getByLabel(en.audit_export_kind).click();
+	// the core kinds in their own order, before module kinds; splunk_hec is not licensed
+	await expect(page.getByRole('menuitem')).toHaveText([en.audit_export_kind_webhook, en.audit_export_kind_syslog, en.audit_export_kind_otlp]);
+});
+
+test('a sink of an unlicensed kind is read-only', async ({ page }) => {
+	await loginAsOwner(page);
+	await sinkKinds(page, [{ kind: 'splunk_hec', formats: ['ocsf', 'native'], feature: 'siem' }]);
+	await page.route('**/werbot.v1.AuditSinkService/List', (r) => {
+		const res = create(AuditSinkServiceListResponseSchema, {
+			sinks: [{ id: '019d0000-0000-7000-8000-0000000000b1', name: 'e2e-splunk', kind: 'splunk_hec', format: 'ocsf', categories: ['audit'], enabled: true,
+				hasSecret: true, config: {}, configJson: '{"url": "https://splunk.example.test"}' }]
+		});
+		return r.fulfill({ status: 200, contentType: 'application/proto', body: Buffer.from(toBinary(AuditSinkServiceListResponseSchema, res)) });
+	});
+	await page.goto('/settings/audit-export');
+	await page.getByRole('button', { name: 'e2e-splunk' }).click();
+	const drawer = page.getByRole('dialog', { name: 'e2e-splunk' });
+	await expect(drawer.getByText(en.audit_export_kind_unlicensed)).toBeVisible();
+	await expect(drawer.getByLabel(en.audit_export_config_json)).toBeDisabled();
+	await expect(drawer.getByLabel(en.audit_export_config_json)).toHaveValue('{"url": "https://splunk.example.test"}');
+	await expect(drawer.getByLabel(en.audit_export_secret_module)).toHaveValue('');
+	await expect(drawer.getByRole('button', { name: en.settings_save })).toBeDisabled();
 });
