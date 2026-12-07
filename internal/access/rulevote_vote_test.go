@@ -164,6 +164,27 @@ func TestRuleStepAdvanceNotifies(t *testing.T) {
 	assert.Empty(t, e.q.To("access_request"), "the same step mails no one again")
 }
 
+// The mail of a new step of a command approval reads like its creation mail:
+// the wait, not a duration of 0.
+func TestRuleCommandStepMail(t *testing.T) {
+	e := newRuleEnv(t)
+	c, err := e.svc.RequestCommandApproval(bg, commandInput(e.f))
+	require.NoError(t, err)
+	created := e.q.Of("access_request")[0].Data
+	require.Equal(t, "5m", created["duration"], "positive control")
+	e.rule.set(func(r *testRule) {
+		r.evaluate = func(sdk.Approval, json.RawMessage, []sdk.Vote) (sdk.Evaluation, error) {
+			return sdk.Evaluation{Status: sdk.ApprovalPending, Step: 1, Notify: []uuid.UUID{e.f.OwnerID}}, nil
+		}
+	})
+	e.q.Reset()
+	_, err = e.svc.Decide(bg, e.f.Principal(e.f.AdminID), c.ID, true, "")
+	require.NoError(t, err)
+	mails := e.q.Of("access_request")
+	require.Len(t, mails, 1)
+	assert.Equal(t, created, mails[0].Data)
+}
+
 func TestRuleManagerDeny(t *testing.T) {
 	e := newRuleEnv(t)
 	e.rule.set(func(r *testRule) { r.eligible = onlyUsers(e.f.OtherMemberID) })

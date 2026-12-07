@@ -620,7 +620,7 @@ WHERE a.org_id = $2::uuid AND a.id = (
     WHERE p.org_id = $2::uuid AND p.kind = 'command' AND p.agent_run_id IS NOT DISTINCT FROM $3::uuid
       AND p.requester_user_id = $4::uuid AND p.resource_id = $5::uuid
       AND p.command_sha256 = $6::bytea
-      AND ((p.status = 'pending' AND p.expires_at > now())
+      AND ((p.status = 'pending' AND p.expires_at > now() AND (p.step_deadline IS NULL OR p.step_deadline > now()))
         OR (p.status = 'approved' AND p.decided_at > now() - make_interval(secs => $7::float8)))
     ORDER BY p.created_at DESC, p.id DESC
     LIMIT 1
@@ -639,8 +639,9 @@ type ReuseCommandApprovalParams struct {
 }
 
 // The latest approval of the same command on the same resource by the same
-// requester and agent run (none: a person), pending or approved within
-// reuse_secs, moved to the asking instance.
+// requester and agent run (none: a person), pending within its deadline and
+// the deadline of its step, or approved within reuse_secs, moved to the
+// asking instance.
 func (q *Queries) ReuseCommandApproval(ctx context.Context, arg ReuseCommandApprovalParams) (Approval, error) {
 	row := q.db.QueryRow(ctx, reuseCommandApproval,
 		arg.GatewayInstanceID,

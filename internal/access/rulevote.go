@@ -1,8 +1,11 @@
 package access
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,37 +26,34 @@ type verdict struct {
 	RuleError bool
 }
 
-// judge decides a after the vote of user. The core rule, and a deny of an
+// judge decides a after the vote in of user. The core rule, and a deny of an
 // owner or admin under any rule, decide at once; a module rule evaluates
 // every vote of a at the database time now. An unavailable rule refuses an
 // approve and lets a deny decide.
-func (s *Service) judge(ctx context.Context, st Store, e evaluator, a Approval, user uuid.UUID, approve bool, now time.Time) (verdict, error) {
-	if a.Rule == "" || (!approve && isManager(e.members[user].Role)) {
-		return verdict{Status: decided(approve)}, nil
+func (s *Service) judge(ctx context.Context, e evaluator, a Approval, user uuid.UUID, in voteInput, now time.Time) (verdict, error) {
+	if a.Rule == "" || (!in.Approve && isManager(e.members[user].Role)) {
+		return verdict{Status: decided(in.Approve)}, nil
 	}
 	r, ok := s.Rule(a.Rule)
 	if !ok {
-		if approve {
+		if in.Approve {
 			return verdict{}, ErrRuleUnavailable
 		}
 		return verdict{Status: StatusDenied}, nil
 	}
-	return evaluateVotes(ctx, st, r, a, approve, now)
+	return evaluateVotes(ctx, r, a, Vote{UserID: user, Step: a.Step, Decision: decision(in.Approve), Via: in.Via,
+		Comment: in.Comment, CreatedAt: now}, now)
 }
 
-// evaluateVotes asks r about every vote of a; a failed rule, or an
-// approved answer to a deny, denies.
-func evaluateVotes(ctx context.Context, st Store, r sdk.ApprovalRule, a Approval, approve bool, now time.Time) (verdict, error) {
-	rows, err := st.ListVotes(ctx, dbq.ListVotesParams{OrgID: a.OrgID, ApprovalIds: []uuid.UUID{a.ID}})
-	if err != nil {
-		return verdict{}, err
-	}
-	votes := make([]Vote, len(rows))
-	for i, row := range rows {
-		votes[i] = toVote(row)
-	}
+// evaluateVotes asks r about the votes of a, loaded under the row lock, and
+// the new vote v; a failed rule, or an approved answer to a deny, denies.
+func evaluateVotes(ctx context.Context, r sdk.ApprovalRule, a Approval, v Vote, now time.Time) (verdict, error) {
+	votes := append(slices.Clone(a.Votes), v)
+	slices.SortStableFunc(votes, func(x, y Vote) int { // as ListVotes: a vote of this tx ties on created_at
+		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), bytes.Compare(x.UserID[:], y.UserID[:]))
+	})
 	ev, err := safeEvaluate(ctx, r, a, votes, now)
-	if err == nil && !approve && ev.Status == StatusApproved {
+	if err == nil && v.Decision == sdk.VoteDeny && ev.Status == StatusApproved {
 		err = errApprovedOnDeny
 	}
 	if err != nil { // an ended request context is not logged; the next write fails with it
@@ -127,10 +127,14 @@ func (s *Service) tell(ctx context.Context, st Store, tx pgx.Tx, l locked, out A
 	return s.announce(ctx, st, tx, l.e, l.a, out, l.ts, out.Status == StatusApproved, out.Comment)
 }
 
-// pendingMail is the access_request email of a.
+// pendingMail is the access_request email of a; a command shows its wait,
+// as at creation.
 func (s *Service) pendingMail(e evaluator, a Approval) map[string]string {
-	if a.Kind == KindPlan {
+	switch a.Kind {
+	case KindPlan:
 		return s.planMail(e, a)
+	case KindCommand:
+		return s.requestMail(e, a, a.ExpiresAt.Sub(a.CreatedAt))
 	}
 	return s.requestMail(e, a, a.Duration)
 }

@@ -1,7 +1,10 @@
 package access_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -232,4 +235,35 @@ func TestAddVoteOrgGrantMax(t *testing.T) {
 	assert.ErrorContains(t, err, "duration exceeds 1h0m0s")
 	assert.Equal(t, access.StatusPending, status(t, pool, a.ID))
 	assert.Empty(t, grants(t, pool, a.ID))
+}
+
+// TestRuleVotesInOrder: a rule gets the votes as stored, by time and then
+// user; two votes of one transaction tie on time.
+func TestRuleVotesInOrder(t *testing.T) {
+	e := newRuleEnv(t)
+	users := []uuid.UUID{e.f.AdminID, e.f.OtherMemberID}
+	slices.SortFunc(users, func(x, y uuid.UUID) int { return bytes.Compare(y[:], x[:]) })
+	var seen []sdk.Vote
+	e.rule.set(func(r *testRule) {
+		r.evaluate = func(a sdk.Approval, _ json.RawMessage, votes []sdk.Vote) (sdk.Evaluation, error) {
+			seen = votes
+			return sdk.Evaluation{Status: sdk.ApprovalPending, Step: a.Step, Notify: users}, nil
+		}
+	})
+	h, _ := hookOn(e.svc)
+	h.set(func(ctx context.Context, tx pgx.Tx, a sdk.Approval) error {
+		for _, u := range users { // descending
+			if err := e.svc.Approvals().AddVote(ctx, tx, a.ID, sdk.Vote{UserID: u, Decision: sdk.VoteApprove, Via: "bot", Comment: "auto"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	e.pending(t)
+	require.Len(t, seen, 2)
+	assert.Equal(t, []uuid.UUID{users[1], users[0]}, []uuid.UUID{seen[0].UserID, seen[1].UserID}, "ascending user on a tie")
+	assert.Equal(t, seen[0].At, seen[1].At)
+	for _, v := range seen {
+		assert.Equal(t, sdk.Vote{UserID: v.UserID, Decision: sdk.VoteApprove, Via: "bot", Comment: "auto", At: v.At}, v)
+	}
 }

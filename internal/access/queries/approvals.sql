@@ -91,15 +91,16 @@ ORDER BY decided_at, id;
 
 -- name: ReuseCommandApproval :one
 -- The latest approval of the same command on the same resource by the same
--- requester and agent run (none: a person), pending or approved within
--- reuse_secs, moved to the asking instance.
+-- requester and agent run (none: a person), pending within its deadline and
+-- the deadline of its step, or approved within reuse_secs, moved to the
+-- asking instance.
 UPDATE approval a SET gateway_instance_id = @gateway_instance_id::uuid
 WHERE a.org_id = @org_id::uuid AND a.id = (
     SELECT p.id FROM approval p
     WHERE p.org_id = @org_id::uuid AND p.kind = 'command' AND p.agent_run_id IS NOT DISTINCT FROM sqlc.narg(agent_run_id)::uuid
       AND p.requester_user_id = @requester_user_id::uuid AND p.resource_id = @resource_id::uuid
       AND p.command_sha256 = @command_sha256::bytea
-      AND ((p.status = 'pending' AND p.expires_at > now())
+      AND ((p.status = 'pending' AND p.expires_at > now() AND (p.step_deadline IS NULL OR p.step_deadline > now()))
         OR (p.status = 'approved' AND p.decided_at > now() - make_interval(secs => @reuse_secs::float8)))
     ORDER BY p.created_at DESC, p.id DESC
     LIMIT 1

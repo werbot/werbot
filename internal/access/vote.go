@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -58,7 +59,7 @@ func (s *Service) vote(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id
 	if n == 0 {
 		return Approval{}, errAlreadyVoted
 	}
-	v, err := s.judge(ctx, st, l.e, l.a, user, in.Approve, l.now)
+	v, err := s.judge(ctx, l.e, l.a, user, in, l.now)
 	if err != nil {
 		return Approval{}, err
 	}
@@ -153,15 +154,14 @@ func decision(approve bool) string {
 
 // attachVotes loads the votes and the enabled added approvers of as.
 func attachVotes(ctx context.Context, st Store, orgID uuid.UUID, as []*Approval) error {
-	byID := make(map[uuid.UUID]*Approval, len(as))
-	ids := make([]uuid.UUID, 0, len(as))
-	for _, a := range as {
-		byID[a.ID] = a
-		ids = append(ids, a.ID)
-	}
-	if len(ids) == 0 {
+	if len(as) == 0 {
 		return nil
 	}
+	byID := make(map[uuid.UUID]*Approval, len(as))
+	for _, a := range as {
+		byID[a.ID] = a
+	}
+	ids := slices.Collect(maps.Keys(byID))
 	votes, err := st.ListVotes(ctx, dbq.ListVotesParams{OrgID: orgID, ApprovalIds: ids})
 	if err != nil {
 		return err

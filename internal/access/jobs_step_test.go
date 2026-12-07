@@ -75,3 +75,24 @@ func TestDecideAfterStepDeadline(t *testing.T) {
 		assert.Zero(t, step, name)
 	}
 }
+
+// A pending command approval past its step deadline is not reused before the
+// expire job runs: it can no longer be decided.
+func TestCommandReuseStepPast(t *testing.T) {
+	e := newRuleEnv(t)
+	agents := e.f.ApprovalPolicy(t, e.pool, "agents", access.ModeManual, onResource(e.f.ResourceID), `{"all_agents": true}`, noOne)
+	setPolicy(t, e.pool, agents, "rule = 'fake'")
+	in := commandInput(e.f)
+	in.AgentRunID = agentRunOf(t, e.pool, e.f, e.f.MemberID, "a1")
+	first, err := e.svc.RequestCommandApproval(bg, in)
+	require.NoError(t, err)
+	got, err := e.svc.RequestCommandApproval(bg, in)
+	require.NoError(t, err)
+	require.Equal(t, first.ID, got.ID, "positive control: reused before the step deadline")
+
+	e.stepPast(t, first.ID, 0)
+	got, err = e.svc.RequestCommandApproval(bg, in)
+	require.NoError(t, err)
+	assert.NotEqual(t, first.ID, got.ID, "past the step deadline: a new approval")
+	assert.Equal(t, access.StatusPending, got.Status)
+}

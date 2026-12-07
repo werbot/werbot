@@ -27,7 +27,7 @@ A chain decides every request that its policy governs: access requests, [command
 - **Snapshot.** When the request is created, Werbot keeps a snapshot of the chain, with the teams resolved to their members at that moment. A snapshot is at most 64 KiB (about 1500 approvers in all steps); a larger one refuses the request with `approval rule failed`. Later edits of the chain, the policy or a team change only new requests.
 - **Steps.** The people of the current step get the request email. A step is approved when the number of its people who approved reaches **Approvals needed**; then the next step starts and its people get the email. The approval of the last step approves the request. The request on **Requests** shows its current step, the step deadline and every vote.
 - **One vote per person.** A person votes once per request, and the vote counts only for the step it was cast on.
-- **A deny ends it.** One deny by a person of the current step denies the request at once. An owner or admin may deny any request but their own, also outside the chain.
+- **A deny ends it.** One deny by a person of the current step denies the request at once. An owner or admin may deny any request but their own, also outside the chain. An owner or admin who already voted on a request cannot vote on it again, a deny included (`you have already voted on this request`); another owner or admin can still deny it.
 - **The requester never votes.** The requester (for an agent: its sponsor) is never counted in a step, whatever `four_eyes` says.
 - **Timeouts never approve.** A step past its timeout ends the request as `expired`, never as approved.
 
