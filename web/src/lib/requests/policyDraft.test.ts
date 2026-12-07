@@ -44,3 +44,11 @@ test('only the chosen selector is sent; a bad duration is refused', () => {
 	d.maxDuration = '2x';
 	expect(fromDraft(d)).toBeNull();
 });
+
+test('chat approval is off by default and round-trips', () => {
+	expect(toDraft().chatApprove).toBe(false);
+	expect(fromDraft(toDraft())!.chatApprove).toBe(false);
+	const d = toDraft(create(ApprovalPolicySchema, { name: 'prod', chatApprove: true }));
+	expect(d.chatApprove).toBe(true);
+	expect(fromDraft(d)!.chatApprove).toBe(true);
+});

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Badge, Button, Checkbox, FilledField, Segmented, type SelectOption } from '#lib/ui/index.js';
+	import { page } from '$app/state';
+	import { Badge, Button, Checkbox, FilledField, Modal, Segmented, type SelectOption } from '#lib/ui/index.js';
 	import FieldRow from '#lib/FieldRow.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import LabelsEditor from '#lib/resources/LabelsEditor.svelte';
@@ -20,9 +21,21 @@
 		/** asks to reset the rule to the core rule */
 		onresetrule?: () => void;
 		onsubmit: () => void;
+		/** the chat approval confirm is open: the drawer ignores Escape meanwhile */
+		confirming?: boolean;
 	}
 
-	let { id, draft = $bindable(), users, teams, resources, durationError, rule = '', onresetrule, onsubmit }: Props = $props();
+	let { id, draft = $bindable(), users, teams, resources, durationError, rule = '', onresetrule, onsubmit, confirming = $bindable(false) }: Props = $props();
+
+	// chat approval needs an edition with the chatops module
+	const chatops = $derived(page.data.features.features.includes('chatops'));
+
+	// turning chat approval on waits for the confirm; turning it off does not
+	function chatClick(e: MouseEvent) {
+		if (draft.chatApprove) return;
+		e.preventDefault();
+		confirming = true;
+	}
 </script>
 
 <form
@@ -106,9 +119,21 @@
 			<Checkbox bind:checked={draft.requireReason}>{m.approvals_require_reason()}</Checkbox>
 			<Checkbox bind:checked={draft.fourEyes}>{m.approvals_four_eyes()}</Checkbox>
 			<Checkbox bind:checked={draft.breakGlass}>{m.approvals_break_glass()}</Checkbox>
+			{#if chatops}
+				<Checkbox bind:checked={draft.chatApprove} onclick={chatClick}>{m.approvals_chat_approve()}</Checkbox>
+				<p class="hint">{m.approvals_chat_approve_hint()}</p>
+			{/if}
 		</div>
 	</fieldset>
 </form>
+
+<Modal open={confirming} onclose={() => (confirming = false)} title={m.approvals_chat_approve_confirm_title()}>
+	<p>{m.approvals_chat_approve_confirm_body()}</p>
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (confirming = false)}>{m.common_cancel()}</Button>
+		<Button size={40} variant="solid" onclick={() => ((draft.chatApprove = true), (confirming = false))}>{m.approvals_chat_approve_confirm_ok()}</Button>
+	{/snippet}
+</Modal>
 
 <style>
 	form,

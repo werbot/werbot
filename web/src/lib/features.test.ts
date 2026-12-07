@@ -10,6 +10,13 @@ test('visible', () => {
 	expect(visible({ feature: 'saml', roles: [] }, { features: ['saml'] }, 'admin')).toBe(true);
 });
 
+test('visible with a feature list needs any one of them', () => {
+	expect(visible({ feature: ['chatops', 'oncall'] }, { features: ['oncall'] }, 'member')).toBe(true);
+	expect(visible({ feature: ['chatops', 'oncall'] }, { features: ['chatops'] }, 'member')).toBe(true);
+	expect(visible({ feature: ['chatops', 'oncall'] }, { features: ['saml'] }, 'member')).toBe(false);
+	expect(visible({ feature: [] }, { features: [] }, 'member')).toBe(true);
+});
+
 test('canExplain', () => {
 	const on = { llmConfigured: true };
 	expect(canExplain({ kind: 'plan', canDecide: true }, on)).toBe(true);

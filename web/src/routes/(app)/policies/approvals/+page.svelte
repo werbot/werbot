@@ -30,6 +30,7 @@
 	let editing = $state('');
 	let draft = $state<PolicyDraft>(toDraft());
 	let durationError = $state('');
+	let confirming = $state(false);
 
 	const resourceName = $derived(new Map(resourceOptions.map((o) => [o.value, o.label])));
 	const current = $derived(list.find((p) => p.id === editing));
@@ -162,7 +163,7 @@
 
 <!-- Escape reaches the drawer too: ignore it while a select popup, a confirm or a menu is open -->
 <Drawer
-	bind:open={() => editing !== '', (v) => !v && !selectOpen() && !removing && !resetting && !menuOpen && (editing = '')}
+	bind:open={() => editing !== '', (v) => !v && !selectOpen() && !removing && !resetting && !confirming && !menuOpen && (editing = '')}
 	resizable
 	snapPoints={[560, 720]}
 	width={560}
@@ -179,6 +180,7 @@
 			rule={current?.rule}
 			onresetrule={() => (resetting = current ?? null)}
 			onsubmit={save}
+			bind:confirming
 		/>
 	{/if}
 	{#snippet footer()}

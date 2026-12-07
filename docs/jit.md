@@ -35,6 +35,7 @@ Owners and admins manage approval policies on **Policies**, **Approvals** (`Appr
 | `require_reason` | The request must give a reason. |
 | `four_eyes` | The sponsor of an agent never approves that agent's commands. |
 | `break_glass` | The policy allows break-glass requests. |
+| `chat_approve` | Approvers may decide requests under this `manual` policy from a chat ([chat approvals](#chat-approvals)). Off by default; `auto` policies ignore it. |
 
 When several policies match one request:
 
@@ -53,7 +54,7 @@ Rules that no policy changes:
 
 ## Votes and approval rules
 
-Every approve or deny is a **vote**: one row per person and request in `approval_vote`, with the step it was cast on, the decision, a comment and `via` (where it came from: `ui` for **Requests** and the API, `oncall` for the on-call module, or a module's own channel). A person votes at most once per request (`you have already voted on this request`). The request shows its votes, its current step, the step deadline and its rule (`AccessRequest.votes`, `step`, `step_deadline`, `rule`; **Requests**, the request drawer). Only those who see a request see its votes. Each vote is audited as `access.request.approve` or `access.request.deny` with `{kind, comment, via, step, result}`, where `result` is the status after the vote (`internal/access/vote.go:74`).
+Every approve or deny is a **vote**: one row per person and request in `approval_vote`, with the step it was cast on, the decision, a comment and `via` (where it came from: `ui` for **Requests** and the API, `oncall` for the on-call module, or a module's own channel). A person votes at most once per request (`you have already voted on this request`). The request shows its votes, its current step, the step deadline and its rule (`AccessRequest.votes`, `step`, `step_deadline`, `rule`; **Requests**, the request drawer). Only those who see a request see its votes. Each vote is audited as `access.request.approve` or `access.request.deny` with `{kind, comment, via, step, result}`, where `result` is the status after the vote (`internal/access/vote.go:76`).
 
 - **Core rule.** A policy without a `rule` uses the core rule: the first vote of someone allowed to decide decides the request (`internal/access/rulevote.go:34`). This is the behaviour of the sections above.
 - **Module rules.** A module of an Enterprise build can set `rule` on a `manual` policy (an `auto` policy never has one: the database refuses it, `approval rules apply only to manual policies`). Requests under that policy are then decided by the module's rule, for example an approval chain of several steps with N of M approvals each. The rule is fixed when the request is created, together with a snapshot of what the rule needs, at most 64 KiB (`internal/access/rulesafe.go:29`); later edits of the policy, its chain or team membership change only new requests. Two matching policies with different rules refuse the request (`conflicting approval rules`). A rule that fails, panics or answers nonsense denies the request, and the vote's audit carries `rule_error: true`. The requester (for an agent: its sponsor) never votes under a module rule, whatever `four_eyes` says.
@@ -72,6 +73,18 @@ Modules that match people by email, such as on-call, trust only a **verified** e
 - signing in through an identity provider that vouches for it and gives the user's own email (`internal/identity/external.go:98`). OIDC providers vouch with the `email_verified` claim; Microsoft Entra ID sends no such claim, so its logins verify nothing. SAML and LDAP connectors treat any email the IdP or directory returns as verified.
 
 Changing the email on **Profile** clears the verification (`internal/identity/queries/core.sql:76`). Setup, SCIM provisioning and user creation alone leave it unverified.
+
+### Chat approvals
+
+An Enterprise build with the `chatops` feature posts approvals to Slack, Microsoft Teams or Telegram with approve and deny buttons. A press is a vote with `via` set to the channel (`slack`, `teams`, `telegram`), and it counts only when all of these hold:
+
+- the person linked their chat account on **Profile** and is an enabled member of the request's organization;
+- `chat_approve` is on for **every** `manual` policy that governs the request; one such policy without it, or no matching `manual` policy at all, refuses the vote. A plan needs it for the command of every step (`internal/access/match.go:149`);
+- the vote passes every check of a vote on **Requests**: who may decide the current step, no self-approval, `four_eyes`, the request's rule. The one check it skips is fresh MFA, which **Requests** asks for on approve and deny (`internal/app/freshmfa.go:14`).
+
+Without `chat_approve` the vote is refused with `chat approval is disabled by policy` before every other eligibility check (`internal/access/decide.go:74`), so an owner or admin cannot deny from a chat either; the message then carries only a link to the request. A refused vote changes nothing. A person votes once per request, so whoever approved from a chat cannot deny the same request later, in the chat or on **Requests**.
+
+Owners and admins turn `chat_approve` on in the policy form on **Policies**, **Approvals**. The checkbox shows only with the `chatops` feature; turning it on asks for a confirmation that approvers will decide without MFA, and saving needs fresh MFA like every policy change. `approval_policy.create` and `approval_policy.update` audit its value.
 
 ## Plan approvals
 

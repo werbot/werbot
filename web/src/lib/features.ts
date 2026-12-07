@@ -1,9 +1,10 @@
 import type { AccessRequest } from '#lib/gen/werbot/v1/access_request_pb.js';
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 
-/** An item shows when it needs no feature or the license has it, and it names no roles or the user's role. */
-export function visible(item: { feature?: string; roles?: string[] }, f: Pick<GetFeaturesResponse, 'features'>, role: string): boolean {
-	return (!item.feature || f.features.includes(item.feature)) && (!item.roles?.length || item.roles.includes(role));
+/** An item shows when it needs no feature or the license has any one of its features, and it names no roles or the user's role. */
+export function visible(item: { feature?: string | string[]; roles?: string[] }, f: Pick<GetFeaturesResponse, 'features'>, role: string): boolean {
+	const needs = [item.feature ?? []].flat();
+	return (!needs.length || needs.some((n) => f.features.includes(n))) && (!item.roles?.length || item.roles.includes(role));
 }
 
 /** Only who may decide a command or plan approval asks for an explanation, and only with an LLM configured. */

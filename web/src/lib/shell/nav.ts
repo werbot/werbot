@@ -12,8 +12,8 @@ export interface NavItem {
 	icon: IconName;
 	/** the subheading the item sits under in the context column */
 	group?: () => string;
-	/** the license feature the item needs (#lib/features visible) */
-	feature?: string;
+	/** the license feature the item needs, or a list of which any one will do (#lib/features visible) */
+	feature?: string | string[];
 	/** the roles that see the item; empty: every role */
 	roles?: Array<'owner' | 'admin' | 'member'>;
 	/** extension items only: the section the item joins; default access */
