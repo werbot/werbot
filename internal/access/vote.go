@@ -23,14 +23,16 @@ var (
 	errNotPending   = failed("request is not pending")
 	errExpired      = failed("request expired")
 	errAlreadyVoted = failed("you have already voted on this request")
+	errChatDisabled = denied("chat approval is disabled by policy")
 )
 
-// voteInput is one vote: approve or deny, its comment, where it came from
-// and whether a module cast it (Auto: it decides as the system).
+// voteInput is one vote: approve or deny, its comment, where it came from,
+// whether a module cast it (Auto: it decides as the system) and whether it
+// came through an approval channel (Chat: it needs chat approval).
 type voteInput struct {
 	Approve      bool
 	Comment, Via string
-	Auto         bool
+	Auto, Chat   bool
 }
 
 // locked is an approval a vote holds: with its evaluator, current targets

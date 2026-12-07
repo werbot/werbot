@@ -67,9 +67,13 @@ func mayDecide(e evaluator, a Approval, uid uuid.UUID, approve bool) error {
 	return err
 }
 
-// mayVote refuses user who may not cast in on a: a module's vote for the
-// requester only as onCallSelf allows, any other vote as mayDecide.
+// mayVote refuses user who may not cast in on a: a vote through a channel
+// first unless the policies allow chat approval of a, then a module's vote
+// for the requester only as onCallSelf allows, any other vote as mayDecide.
 func mayVote(e evaluator, a Approval, user uuid.UUID, in voteInput) error {
+	if in.Chat && !chatApprove(e, a) {
+		return errChatDisabled
+	}
 	if in.Auto && user == a.RequesterID {
 		return onCallSelf(e, a, in.Via)
 	}

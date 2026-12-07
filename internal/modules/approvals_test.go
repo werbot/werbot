@@ -5,17 +5,21 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -124,4 +128,111 @@ func TestHostApprovals(t *testing.T) {
 		return err
 	}))
 	assert.Equal(t, []uuid.UUID{f.OwnerID}, got)
+}
+
+// stubChannel is an approval channel of feature that delivers nothing.
+type stubChannel struct {
+	kind    string
+	feature sdk.Feature
+}
+
+func (c stubChannel) Kind() string         { return c.kind }
+func (c stubChannel) Feature() sdk.Feature { return c.feature }
+
+func (stubChannel) Notify(context.Context, sdk.Notification) (string, error) { return "", nil }
+
+// channelModule is module name of feature chatops that adds chs in Init and
+// keeps its Host in *h when h is not nil.
+func channelModule(name string, h *sdk.Host, chs ...sdk.ApprovalChannel) sdk.Module {
+	return sdk.Module{Name: name, Features: []sdk.Feature{sdk.FeatureChatOps}, Init: func(_ context.Context, host sdk.Host) error {
+		if h != nil {
+			*h = host
+		}
+		for _, ch := range chs {
+			host.AddApprovalChannel(ch)
+		}
+		return nil
+	}}
+}
+
+func TestAddApprovalChannel(t *testing.T) {
+	add := func(chs ...sdk.ApprovalChannel) func() {
+		return func() {
+			newTestHost(t, Config{Access: access.New(nil, nil, nil, access.Config{})}, grants{}, channelModule("m", nil, chs...))
+		}
+	}
+	slack := stubChannel{"slack", sdk.FeatureChatOps}
+	assert.NotPanics(t, add(slack, stubChannel{"teams", sdk.FeatureChatOps}), "positive control")
+	assert.PanicsWithValue(t, `sdk: duplicate approval channel "slack"`, add(slack, slack))
+	for _, kind := range []string{"", "UI", "ui", "oncall", "a_b", strings.Repeat("a", 17)} {
+		assert.PanicsWithValue(t, `sdk: invalid approval channel "`+kind+`"`, add(stubChannel{kind, sdk.FeatureChatOps}), kind)
+	}
+	assert.PanicsWithValue(t, `sdk: approval channel feature "oncall" not in module "m"`, add(stubChannel{"slack", sdk.FeatureOnCall}))
+
+	var h sdk.Host
+	newTestHost(t, Config{Access: access.New(nil, nil, nil, access.Config{})}, grants{}, channelModule("m", &h))
+	assert.PanicsWithValue(t, "sdk: AddApprovalChannel called outside Init", func() { h.AddApprovalChannel(slack) })
+}
+
+// TestChannelModuleQueue: a module with a channel and no worker of its own
+// gets its queue ee_<name> served while granted.
+func TestChannelModuleQueue(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	logger := slog.New(slog.DiscardHandler)
+	var g atomic.Pointer[grants]
+	g.Store(&grants{})
+	cfg := Config{Pool: pool, Logger: logger, Mutating: map[string]bool{}, Access: access.New(pool, nil, nil, access.Config{}),
+		Grant: func(f string) (bool, bool) { return g.Load().fn(f) }, Subscribe: func(string, string, func(context.Context, string)) {}}
+	worker := sdk.Module{Name: "w", Init: func(_ context.Context, h sdk.Host) error { // River starts only with a worker
+		h.Jobs().AddWorker("w.x", func(context.Context, json.RawMessage) error { return nil })
+		return nil
+	}}
+	host := New(cfg, []sdk.Module{channelModule("ch", nil, stubChannel{"slack", sdk.FeatureChatOps}), worker})
+	workers := river.NewWorkers()
+	require.NoError(t, host.Init(t.Context(), http.NewServeMux(), workers))
+	client, err := jobs.NewClient(pool, workers, nil, logger)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	require.NoError(t, client.Start(context.WithoutCancel(ctx)))
+	t.Cleanup(func() { cancel(); _ = client.Stop(context.Background()) })
+	require.NoError(t, host.Start(ctx, client))
+	queue := func(name string) (n int) {
+		require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM river_queue WHERE name = $1 AND paused_at IS NULL`, name).Scan(&n))
+		return n
+	}
+
+	assert.Equal(t, 1, queue("ee_w"), "positive control: the queue of a granted module with a worker")
+	assert.Zero(t, queue("ee_ch"), "not granted: no queue")
+	g.Store(&grants{sdk.FeatureChatOps: {Enforce: true, Configure: true}})
+	host.Apply(ctx)
+	assert.Equal(t, 1, queue("ee_ch"), "granted: the channel module's queue is served")
+}
+
+// fixedSettings are the access settings of migration 00124.
+type fixedSettings struct{}
+
+func (fixedSettings) AccessSettings(context.Context, uuid.UUID) (access.Settings, error) {
+	return access.Settings{GrantDefaultTTL: 8 * time.Hour, GrantMaxTTL: 14 * 24 * time.Hour, RequestPendingTTL: time.Hour,
+		CommandApprovalTTL: 5 * time.Minute}, nil
+}
+
+// TestHostChannelGatesChatVotes: a module's channel kind makes
+// Host.Approvals().Decide check chat approval, granted or not.
+func TestHostChannelGatesChatVotes(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	f := dbtest.Seed(t, pool)
+	acc := access.New(pool, &dbtest.Mails{}, fixedSettings{}, access.Config{})
+	var h sdk.Host
+	newTestHost(t, Config{Access: acc}, grants{}, channelModule("m", &h, stubChannel{"slack", sdk.FeatureChatOps}))
+	pol := f.ApprovalPolicy(t, pool, "prod", access.ModeManual, `{"resource_ids": ["`+f.ResourceID.String()+`"]}`, `{"all_users": true}`, `{}`)
+	a, err := acc.CreateRequest(t.Context(), f.Principal(f.MemberID), access.CreateRequestInput{ResourceID: &f.ResourceID,
+		Duration: time.Hour, Reason: "x"})
+	require.NoError(t, err)
+
+	err = h.Approvals().Decide(t.Context(), a.ID, f.AdminID, sdk.VoteApprove, "", "slack")
+	require.ErrorIs(t, err, sdk.ErrNotEligible)
+	assert.ErrorContains(t, err, "chat approval is disabled by policy")
+	_, err = pool.Exec(t.Context(), "UPDATE approval_policy SET chat_approve = true WHERE id = $1", pol)
+	require.NoError(t, err)
+	require.NoError(t, h.Approvals().Decide(t.Context(), a.ID, f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: chat approval on")
 }

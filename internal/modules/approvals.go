@@ -25,5 +25,17 @@ func (m *module) AddApprovalHook(hk sdk.ApprovalHook) {
 	m.host.cfg.Access.AddHook(hk, func() bool { return m.grant().Enforce })
 }
 
+// AddApprovalChannel registers the kind of ch with the access service, so
+// votes through it need chat approval whatever the grant, and marks the
+// module queue as needed for the deliveries.
+func (m *module) AddApprovalChannel(ch sdk.ApprovalChannel) {
+	m.mustInit("AddApprovalChannel")
+	if f := ch.Feature(); !slices.Contains(m.m.Features, f) {
+		panic(fmt.Sprintf("sdk: approval channel feature %q not in module %q", f, m.m.Name))
+	}
+	m.host.cfg.Access.AddChannelKind(ch.Kind())
+	m.bg.workers = true
+}
+
 // Approvals is the approval service of the core.
 func (m *module) Approvals() sdk.Approvals { return m.host.cfg.Access.Approvals() }

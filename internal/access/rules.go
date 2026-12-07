@@ -11,8 +11,9 @@ import (
 // ponytail: no mutex, written only during module Init, read after serving
 // starts; add one if rules ever register at run time.
 type registry struct {
-	rules map[string]gated[sdk.ApprovalRule]
-	hooks []gated[sdk.ApprovalHook]
+	rules    map[string]gated[sdk.ApprovalRule]
+	hooks    []gated[sdk.ApprovalHook]
+	channels map[string]bool // the kinds of the approval channels
 }
 
 // gated is a registered value and whether its license lets it run now.
@@ -40,6 +41,22 @@ func (s *Service) AddRule(r sdk.ApprovalRule, active func() bool) {
 // AddHook registers h after the hooks already registered.
 func (s *Service) AddHook(h sdk.ApprovalHook, active func() bool) {
 	s.reg.hooks = append(s.reg.hooks, gated[sdk.ApprovalHook]{value: h, active: active})
+}
+
+// AddChannelKind registers the kind of an approval channel: votes with that
+// via need chat approval. It panics on a kind that is not a valid via or is
+// reserved, and on a kind already registered.
+func (s *Service) AddChannelKind(kind string) {
+	if !sourceName.MatchString(kind) || kind == sdk.ViaUI || kind == sdk.ViaOnCall {
+		panic(fmt.Sprintf("sdk: invalid approval channel %q", kind))
+	}
+	if s.reg.channels[kind] {
+		panic(fmt.Sprintf("sdk: duplicate approval channel %q", kind))
+	}
+	if s.reg.channels == nil {
+		s.reg.channels = map[string]bool{}
+	}
+	s.reg.channels[kind] = true
 }
 
 // Rule returns the rule named name; false when none is registered or its

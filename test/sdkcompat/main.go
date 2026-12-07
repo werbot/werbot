@@ -43,6 +43,7 @@ func initServer(ctx context.Context, h sdk.Host) error {
 	h.AddAuthConnector(connector{})
 	h.AddApprovalRule(rule{})
 	h.AddApprovalHook(hook{})
+	h.AddApprovalChannel(channel{})
 	_ = sdk.ValidRuleName("compat")
 	_ = []string{sdk.VoteApprove, sdk.VoteDeny, sdk.ViaUI, sdk.ViaOnCall}
 	_ = []string{sdk.ApprovalPending, sdk.ApprovalApproved, sdk.ApprovalDenied, sdk.ApprovalExpired}
@@ -167,3 +168,15 @@ func (rule) Eligible(context.Context, sdk.Approval, json.RawMessage, uuid.UUID) 
 type hook struct{}
 
 func (hook) OnCreate(context.Context, pgx.Tx, sdk.Approval) error { return nil }
+
+// channel is an approval channel that delivers nothing.
+type channel struct{}
+
+func (channel) Kind() string         { return "compat" }
+func (channel) Feature() sdk.Feature { return sdk.FeatureSAML }
+
+func (channel) Notify(_ context.Context, n sdk.Notification) (string, error) {
+	_ = []string{sdk.NotifyApproval, sdk.NotifyBreakGlass, sdk.NotifyAgentDangerous, sdk.NotifyDenial}
+	_ = []any{n.OrgID, n.Kind, n.Approval, n.Recipients, n.Title, n.Text, n.URL, n.Status, n.ChatApprove}
+	return "", nil
+}

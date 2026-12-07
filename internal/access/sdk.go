@@ -33,6 +33,7 @@ var sourceName = regexp.MustCompile(`^[a-z]{1,16}$`)
 // sdkErrs are the core refusals a module tells apart, by their sdk error.
 var sdkErrs = []struct{ core, sdk error }{
 	{errCannotDecide, sdk.ErrNotEligible},
+	{errChatDisabled, sdk.ErrNotEligible},
 	{errAlreadyVoted, sdk.ErrNotEligible},
 	{errNotPending, sdk.ErrNotPending},
 	{errExpired, sdk.ErrNotPending},
@@ -62,10 +63,10 @@ var _ sdk.Approvals = sdkApprovals{}
 // Decide votes as actorUserID, an enabled member who may vote on the
 // approval, in the approval's organization.
 func (x sdkApprovals) Decide(ctx context.Context, approvalID, actorUserID uuid.UUID, decision, comment, via string) error {
-	if via == sdk.ViaOnCall {
+	if via == sdk.ViaUI || via == sdk.ViaOnCall {
 		return sdkErr(invalid("via %q is reserved", via))
 	}
-	in, err := voteOf(decision, comment, via)
+	in, err := x.s.voteOf(decision, comment, via)
 	if err != nil {
 		return sdkErr(err)
 	}
@@ -98,7 +99,7 @@ func (s *Service) voteOn(ctx context.Context, st Store, tx pgx.Tx, orgID, user, 
 // vote may carry; a refusal changes nothing. It uses no connection but
 // tx's.
 func (x sdkApprovals) AddVote(ctx context.Context, tx pgx.Tx, approvalID uuid.UUID, v sdk.Vote) error {
-	in, err := voteOf(v.Decision, v.Comment, v.Via)
+	in, err := x.s.voteOf(v.Decision, v.Comment, v.Via)
 	if err != nil {
 		return sdkErr(err)
 	}
@@ -225,8 +226,9 @@ func (sdkApprovals) SetPolicyRule(ctx context.Context, tx pgx.Tx, orgID, policyI
 }
 
 // voteOf is a module's vote: decision approve or deny, via a source name
-// but ui, and a comment as the UI takes it.
-func voteOf(decision, comment, via string) (voteInput, error) {
+// but ui, and a comment as the UI takes it; a via that is a channel kind
+// makes it a chat vote.
+func (s *Service) voteOf(decision, comment, via string) (voteInput, error) {
 	if decision != sdk.VoteApprove && decision != sdk.VoteDeny {
 		return voteInput{}, invalid("decision must be %q or %q", sdk.VoteApprove, sdk.VoteDeny)
 	}
@@ -234,7 +236,7 @@ func voteOf(decision, comment, via string) (voteInput, error) {
 		return voteInput{}, invalid("via must match %s and not be %q", sourceName, sdk.ViaUI)
 	}
 	comment, err := text("comment", comment)
-	return voteInput{Approve: decision == sdk.VoteApprove, Comment: comment, Via: via}, err
+	return voteInput{Approve: decision == sdk.VoteApprove, Comment: comment, Via: via, Chat: s.reg.channels[via]}, err
 }
 
 // txOrg is the organization of approval id when it is the organization of

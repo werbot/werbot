@@ -97,6 +97,12 @@ type Host interface {
 	// AddApprovalHook adds hk, called in the creation tx of every approval
 	// while the module is granted. Call it only from Init; it panics after.
 	AddApprovalHook(hk ApprovalHook)
+	// AddApprovalChannel adds ch, whose votes the core accepts only where
+	// every policy governing an approval allows chat approval. Call it
+	// only from Init, with ch.Feature() among the module's Features. It
+	// panics on a call after Init, a foreign feature, an invalid or
+	// reserved kind and a kind already added.
+	AddApprovalChannel(ch ApprovalChannel)
 	// Identity is the core identity service; usable from Init on.
 	Identity() Identity
 	// Approvals is the core approval service; usable from Init on.
