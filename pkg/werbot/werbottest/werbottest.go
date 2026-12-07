@@ -74,22 +74,25 @@ func DB(t testing.TB) *pgxpool.Pool {
 
 // Run runs the werbot-server command line in args (none: server) with the
 // license issuer "test" holding issuer, for a server process of end-to-end
-// tests.
+// tests. Feed downloads stay off for the whole process.
 func Run(ctx context.Context, args []string, getenv func(string) string, issuer ed25519.PublicKey) error {
 	if len(args) == 0 {
 		args = []string{"server"}
 	}
+	app.DisableFeedDownloads()
 	return app.RunWithOptions(ctx, args, getenv, os.Stdout, app.Options{LicenseKeys: map[string]ed25519.PublicKey{"test": issuer}})
 }
 
 // Start runs one werbot-server with the modules registered in sdk on a fresh
 // database, sets its owner up and, with opts.Features, its license. With
 // opts.Gateway it returns once the pool "local" has an online instance. The
-// test cleanup stops the server within 10s.
+// test cleanup stops the server within 10s. Feed downloads stay off for the
+// whole process.
 func Start(t testing.TB, opts Options) *Server {
 	t.Helper()
 	pool, dbURL := dbtest.New(t)
 	vars := serverEnv(t, dbURL)
+	app.DisableFeedDownloads()
 	args := []string{"server"}
 	if opts.Gateway {
 		args = append(args, "--with-gateway")

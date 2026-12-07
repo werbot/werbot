@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -45,6 +46,20 @@ import (
 // feedsConfig is where the feed jobs download; tests point it at a closed
 // port. An empty GeoIPURL takes cfg.GeoIPURL.
 var feedsConfig = policy.DefaultJobsConfig()
+
+// noFeeds makes DisableFeedDownloads write feedsConfig once.
+var noFeeds sync.Once
+
+// DisableFeedDownloads points the feed jobs (blocklist.refresh,
+// geoip.refresh) of every server this process starts afterwards at a closed
+// local port, so a test server never downloads a feed. Only test harnesses
+// call it, before they start a server.
+func DisableFeedDownloads() {
+	noFeeds.Do(func() {
+		const closed = "http://127.0.0.1:1/"
+		feedsConfig.BlocklistURL, feedsConfig.GeoIPURL = closed, closed+"%s"
+	})
+}
 
 // policyResources is the inventory as a policy.ResourceSource.
 type policyResources struct{ inv *inventory.Service }

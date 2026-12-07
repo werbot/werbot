@@ -42,8 +42,7 @@ const (
 // and they must neither reach the network nor hold River's Stop. The embedded
 // gateway looks for the first organization every 100ms instead of 5s.
 func TestMain(m *testing.M) {
-	feedsConfig.BlocklistURL = "http://127.0.0.1:1/"
-	feedsConfig.GeoIPURL = "http://127.0.0.1:1/%s"
+	DisableFeedDownloads()
 	orgPollInterval = 100 * time.Millisecond
 	os.Exit(m.Run())
 }
