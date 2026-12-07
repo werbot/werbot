@@ -42,7 +42,7 @@ When several policies with ticket rules match a request, they must name the same
 
 **Break-glass** gets no exception: a break-glass request under a policy that requires a ticket needs one too, and it is refused while the ticket system is down.
 
-**AI agents** cannot name a ticket: the MCP tool `request_access` has no ticket field, so an agent's request under a policy that requires a ticket is always refused.
+**AI agents** name a ticket through the optional `ticket` argument of the MCP tool `request_access` ([tools](/agents/#tools)). It is checked like the key of any other request, and an agent's request under a policy that requires a ticket needs one too: without it the request is refused with `ticket is required`.
 
 ### Create a ticket
 
@@ -52,6 +52,8 @@ Werbot opens the ticket within 30 seconds of a request that waits for approval (
 - ServiceNow: a record of the table.
 
 The summary is `<login> requests access to <resource>`, the description the reason and the link to the request. When the request is approved, denied, expires or is canceled, Werbot adds a comment (a work note in ServiceNow) and moves the ticket to the status or state set under **Move a created ticket to**, when one is set. Werbot creates the ticket after the request is stored: a ticket system that is down delays the ticket, never the request.
+
+When a created ticket is gone (deleted, moved, or hidden from the API account: Jira and ServiceNow answer `404`), Werbot stops reading and moving it and audits `itsm_ticket.gone` with the approval, system and key. Its decisions no longer count; approvers decide on **Requests**.
 
 ### Approve in the ticket
 
@@ -63,7 +65,7 @@ With **Approve in the ticket**, Werbot reads the decisions of each created ticke
 
 A decision counts only when its author linked that Jira or ServiceNow account on **Profile, Linked accounts**, is an enabled member of the organization and may decide the current step of the request; the requester never counts. It is cast as a vote with `via` set to `jira` or `servicenow` and passes every check of a vote on **Requests** ([votes and approval rules](/jit/#votes-and-approval-rules)). A decision that does not count is audited once as `itsm_vote.ignore` with the reason `not_linked` or `not_eligible`. A person votes once per request, so whoever approved in the ticket cannot deny the same request later.
 
-Under an approval chain of several steps, a decision counts only on the step its author may decide at the time Werbot reads it. An approver of a later step who decides in the ticket while an earlier step is still open is not counted (`not_eligible`), and that decision is not counted when their step opens: that approver decides on **Requests**.
+Under an approval chain of several steps, a decision counts on the step its author may decide. An approver of a later step who decides in the ticket while an earlier step is still open is not counted yet: Werbot audits it once as `itsm_vote.ignore` with `not_eligible`, reads it again on every run, and counts it at the first read after their step opens.
 
 A vote in the ticket has **no Werbot MFA**: whoever controls the Jira or ServiceNow account can vote. Turning **Approve in the ticket** on asks for a confirmation; keep it off for policies of critical resources.
 

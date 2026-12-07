@@ -2,6 +2,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { GetRequestRequestSchema, GetRequestResponseSchema } from '../src/lib/gen/werbot/v1/access_request_pb';
+import { ListAccessibleResourcesResponseSchema } from '../src/lib/gen/werbot/v1/resource_pb';
 import { GetFeaturesResponseSchema } from '../src/lib/gen/werbot/v1/system_pb';
 import { choose } from './support/select';
 import { BOB, loginAsOwner, loginWithNext } from './support/auth';
@@ -148,6 +149,38 @@ test('request drawer shows the ticket row only for a request with a ticket', asy
 	// positive control: the drawer shows the request before the row is checked
 	await expect(plain.getByText(en.requests_status_pending)).toBeVisible();
 	await expect(ticketRow(plain)).toHaveCount(0);
+});
+
+test('ticket refusals of the ticket system show the server text', async ({ page }) => {
+	await loginAsOwner(page);
+	// one requestable resource; CreateRequest answers as an edition with the itsm module would (Connect error JSON)
+	const list = create(ListAccessibleResourcesResponseSchema, { resources: [{ id: '019a0000-0000-7000-8000-0000000000aa', name: 'e2e-itsm', requestable: true }] });
+	await page.route('**/werbot.v1.ResourceService/ListAccessibleResources', (r) =>
+		r.fulfill({ status: 200, contentType: 'application/proto', body: Buffer.from(toBinary(ListAccessibleResourcesResponseSchema, list)) })
+	);
+	const answers = [
+		{ status: 400, code: 'failed_precondition', message: 'ticket system jira is not configured' },
+		{ status: 503, code: 'unavailable', message: 'ticket system unavailable' },
+		{ status: 503, code: 'unavailable', message: 'upstream connect error' }
+	];
+	await page.route('**/werbot.v1.AccessRequestService/CreateRequest', (r) => {
+		const { status, code, message } = answers.shift()!;
+		return r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message }) });
+	});
+	await page.goto('/requests');
+	await page.getByRole('button', { name: en.requests_new }).click();
+	const form = page.getByRole('dialog', { name: en.requests_new });
+	await choose(form.getByLabel(en.requests_resource), 'e2e-itsm');
+	const send = form.getByRole('button', { name: en.requests_submit });
+	await send.click();
+	await expect(page.getByText('ticket system jira is not configured')).toBeVisible();
+	await send.click();
+	await expect(page.getByText('ticket system unavailable')).toBeVisible();
+	// any other refusal of the same code keeps the generic text
+	await send.click();
+	await expect(page.getByText(en.error_unavailable)).toBeVisible();
+	await expect(page.getByText('upstream connect error')).toHaveCount(0);
+	await expect(form).toBeVisible();
 });
 
 test('chat_approve hidden without chatops feature', async ({ page }) => {
