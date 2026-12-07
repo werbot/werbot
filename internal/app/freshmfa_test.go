@@ -198,3 +198,38 @@ func TestEnrollmentGateAgentToken(t *testing.T) {
 	assertDenied(t, err, "mfa enrollment required", "ListAccessibleResources")
 	assertDenied(t, r.issueCert(t, run), "mfa enrollment required", "IssueUserCert")
 }
+
+// TestChatApproveEnableRequiresFreshMFA: an owner with a factor whose session
+// passed it 6 min ago cannot turn chat approval on; 1 min ago it can.
+func TestChatApproveEnableRequiresFreshMFA(t *testing.T) {
+	r := startAgentRig(t)
+	ctx := context.Background()
+	enrollTOTP(t, newMFAClients(r.web, r.base))
+	mfaAgo := func(d string) {
+		_, err := r.pool.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
+		require.NoError(t, err)
+	}
+	pols := werbotv1connect.NewApprovalPolicyServiceClient(r.web, r.base)
+	mfaAgo("1 minute")
+	created, err := pols.CreateApprovalPolicy(ctx, connect.NewRequest(&werbotv1.CreateApprovalPolicyRequest{Name: "prod", Mode: "manual",
+		ResourceSelector: &werbotv1.ResourceSelector{Labels: map[string]string{"env": "prod"}}, Requesters: &werbotv1.Subjects{AllUsers: true}}))
+	require.NoError(t, err, "positive control: a fresh session")
+	id := created.Msg.GetApprovalPolicy().GetId()
+	enable := func() error {
+		_, err := pols.UpdateApprovalPolicy(ctx, connect.NewRequest(&werbotv1.UpdateApprovalPolicyRequest{Id: id, Name: "prod", Mode: "manual",
+			ResourceSelector: &werbotv1.ResourceSelector{Labels: map[string]string{"env": "prod"}},
+			Requesters:       &werbotv1.Subjects{AllUsers: true}, ChatApprove: true}))
+		return err
+	}
+	stored := func() (on bool) {
+		require.NoError(t, r.pool.QueryRow(ctx, "SELECT chat_approve FROM approval_policy WHERE id = $1", id).Scan(&on))
+		return on
+	}
+
+	mfaAgo("6 minutes")
+	assertDenied(t, enable(), "mfa required", "6 min after the factor")
+	assert.False(t, stored(), "unchanged")
+	mfaAgo("1 minute")
+	require.NoError(t, enable(), "1 min after the factor")
+	assert.True(t, stored())
+}

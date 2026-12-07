@@ -72,7 +72,7 @@ func TestApprovalPolicyCRUD(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(e.ctx,
 		`SELECT data::text FROM audit_event WHERE org_id = $1 AND action = 'approval_policy.create' AND target_id = $2`,
 		e.org, created.ID.String()).Scan(&data))
-	assert.JSONEq(t, `{"name":"a","mode":"manual","break_glass":true}`, data)
+	assert.JSONEq(t, `{"name":"a","mode":"manual","break_glass":true,"chat_approve":false}`, data)
 }
 
 func TestApprovalPolicyValidation(t *testing.T) {
@@ -165,4 +165,44 @@ func TestApprovalPolicyJSONShape(t *testing.T) {
 	list, err := e.svc.ListApprovalPolicies(e.ctx, e.org)
 	require.NoError(t, err)
 	assert.Equal(t, got, list[0], "round trip")
+}
+
+// policyAudit is the data of the newest action audit row of the policy id.
+func (e env) policyAudit(t *testing.T, action string, id uuid.UUID) (data map[string]any) {
+	t.Helper()
+	require.NoError(t, e.pool.QueryRow(e.ctx,
+		`SELECT data FROM audit_event WHERE org_id = $1 AND action = $2 AND target_type = 'approval_policy' AND target_id = $3
+		ORDER BY id DESC LIMIT 1`, e.org, action, id.String()).Scan(&data))
+	return data
+}
+
+func TestApprovalPolicyChatApprove(t *testing.T) {
+	e := setup(t)
+	p := e.principal()
+	got, err := e.svc.CreateApprovalPolicy(e.ctx, p, e.policy(t))
+	require.NoError(t, err)
+	assert.False(t, got.ChatApprove, "unset: no chat approval")
+	assert.Equal(t, false, e.policyAudit(t, "approval_policy.create", got.ID)["chat_approve"], "audited when off")
+
+	in := got
+	in.ChatApprove = true
+	upd, err := e.svc.UpdateApprovalPolicy(e.ctx, p, in)
+	require.NoError(t, err)
+	assert.True(t, upd.ChatApprove)
+	list, err := e.svc.ListApprovalPolicies(e.ctx, e.org)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.True(t, list[0].ChatApprove, "stored")
+	assert.Equal(t, true, e.policyAudit(t, "approval_policy.update", got.ID)["chat_approve"])
+
+	in.ChatApprove = false
+	_, err = e.svc.UpdateApprovalPolicy(e.ctx, p, in)
+	require.NoError(t, err)
+	assert.Equal(t, false, e.policyAudit(t, "approval_policy.update", got.ID)["chat_approve"], "turning it off is audited")
+
+	in.Name, in.ChatApprove = "chat", true
+	created, err := e.svc.CreateApprovalPolicy(e.ctx, p, in)
+	require.NoError(t, err)
+	assert.True(t, created.ChatApprove, "set on create")
+	assert.Equal(t, true, e.policyAudit(t, "approval_policy.create", created.ID)["chat_approve"])
 }

@@ -225,3 +225,48 @@ func TestGrantDuration(t *testing.T) {
 		assert.ErrorContains(t, err, c.errMsg, name)
 	}
 }
+
+func TestCombineChatApprove(t *testing.T) {
+	chat := func(p *ApprovalPolicy) { p.ChatApprove = true }
+	on1, on2 := pol("a", ModeManual, chat), pol("b", ModeManual, chat)
+	off := pol("c", ModeManual, nil)
+	autoOn := pol("d", ModeAuto, chat)
+	assert.True(t, combine([]ApprovalPolicy{on1, on2}).ChatApprove, "positive control: every manual policy allows chat")
+	assert.False(t, combine([]ApprovalPolicy{on1, off}).ChatApprove, "one manual policy without chat")
+	assert.False(t, combine([]ApprovalPolicy{off, on1}).ChatApprove, "order does not matter")
+	assert.True(t, combine([]ApprovalPolicy{autoOn, on1}).ChatApprove, "auto policies do not take part")
+	assert.True(t, combine([]ApprovalPolicy{pol("e", ModeAuto, nil), on1}).ChatApprove, "auto without chat does not refuse")
+	assert.False(t, combine([]ApprovalPolicy{autoOn}).ChatApprove, "no manual policy")
+	assert.False(t, commandTerms(nil).ChatApprove, "a command without policies")
+	assert.True(t, commandTerms([]ApprovalPolicy{on1}).ChatApprove)
+	assert.False(t, commandTerms([]ApprovalPolicy{autoOn}).ChatApprove, "a command under auto policies only")
+}
+
+func TestChatApprovePlanAllSteps(t *testing.T) {
+	run := uuid.New()
+	prod := target{ID: r1, Labels: map[string]string{"env": "prod"}}
+	dev := target{ID: r2, Labels: map[string]string{"env": "dev"}}
+	agents := func(env string, chat bool) ApprovalPolicy {
+		return pol(env, ModeManual, func(p *ApprovalPolicy) {
+			p.Selector.Labels = map[string]string{"env": env}
+			p.Requesters, p.ChatApprove = Subjects{AllAgents: true, AllUsers: true}, chat
+		})
+	}
+	eval := func(ps ...ApprovalPolicy) evaluator {
+		return evaluator{policies: ps, targets: []target{prod, dev}, members: map[uuid.UUID]member{u1: {approver: approver{UserID: u1}}}}
+	}
+	plan := Approval{RequesterID: u1, AgentRunID: &run, Kind: KindPlan, Steps: []PlanStep{{ResourceID: r1}, {Idx: 1, ResourceID: r2}}}
+	both := eval(agents("prod", true), agents("dev", true))
+	assert.True(t, chatApprove(both, plan), "positive control: every step allows chat")
+	assert.False(t, chatApprove(eval(agents("prod", true), agents("dev", false)), plan), "one step without chat")
+	assert.False(t, chatApprove(eval(agents("prod", true)), plan), "one step without a policy")
+	assert.False(t, chatApprove(both, Approval{RequesterID: u1, AgentRunID: &run, Kind: KindPlan}), "a plan without steps")
+
+	access := Approval{RequesterID: u1, Kind: KindAccess, ResourceID: &r1}
+	assert.True(t, chatApprove(both, access), "positive control: an access request under a chat policy")
+	assert.False(t, chatApprove(eval(agents("dev", true)), access), "an access request without a matching policy")
+	assert.False(t, chatApprove(eval(), Approval{RequesterID: u1, AgentRunID: &run, Kind: KindCommand, ResourceID: &r1}),
+		"a command without policies")
+	access.RequesterID = u2
+	assert.False(t, chatApprove(both, access), "an unknown requester")
+}

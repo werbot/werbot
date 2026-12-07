@@ -82,6 +82,7 @@ type terms struct {
 	Approvers     Subjects      // union over manual policies
 	Admins        bool          // a manual policy has no approvers: owner and admin decide
 	PolicyID      uuid.UUID     // first manual policy, else first
+	ChatApprove   bool          // every manual policy allows chat approval; false without one
 }
 
 // combine merges ms (not empty, in name order): one manual policy makes the request manual.
@@ -97,8 +98,9 @@ func combine(ms []ApprovalPolicy) terms {
 		}
 		t.Auto = false
 		if !manualSeen {
-			t.PolicyID, manualSeen = p.ID, true
+			t.PolicyID, t.ChatApprove, manualSeen = p.ID, true, true
 		}
+		t.ChatApprove = t.ChatApprove && p.ChatApprove
 		if len(p.Approvers.Users) == 0 && len(p.Approvers.Teams) == 0 {
 			t.Admins = true
 		}
@@ -137,6 +139,19 @@ func commandTerms(ms []ApprovalPolicy) terms {
 		t.Admins = true
 	}
 	return t
+}
+
+// chatApprove reports whether the current policies let a be decided from a
+// chat: every manual policy governing it allows chat approval; a plan only
+// when that holds for the command on the resource of each of its steps. No
+// matching manual policy, an unknown requester or a plan without steps
+// refuse.
+func chatApprove(e evaluator, a Approval) bool {
+	if a.Kind == KindPlan {
+		return len(a.Steps) > 0 && !slices.ContainsFunc(a.Steps, func(p PlanStep) bool { return !chatApprove(e, stepApproval(a, p)) })
+	}
+	t, matched := e.terms(a)
+	return matched && t.ChatApprove
 }
 
 // canDecide reports whether who may decide a. Nobody decides own access request; the sponsor of an agent command may unless four eyes.

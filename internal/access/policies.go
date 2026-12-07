@@ -102,7 +102,8 @@ func (p ApprovalPolicy) checkRefs(ctx context.Context, st Store, orgID uuid.UUID
 
 func toPolicy(r dbq.ListApprovalPoliciesRow) (ApprovalPolicy, error) {
 	p := ApprovalPolicy{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Mode: r.Mode, MaxDuration: time.Duration(r.MaxDurationSecs) * time.Second,
-		RequireReason: r.RequireReason, FourEyes: r.FourEyes, BreakGlass: r.BreakGlass, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}
+		RequireReason: r.RequireReason, FourEyes: r.FourEyes, BreakGlass: r.BreakGlass, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		ChatApprove: r.ChatApprove}
 	if r.Rule != nil {
 		p.Rule = *r.Rule
 	}
@@ -143,7 +144,8 @@ func (s *Service) CreateApprovalPolicy(ctx context.Context, p principal.Principa
 	return s.writePolicy(ctx, p, in, "approval_policy.create", func(st Store, arg dbq.UpdateApprovalPolicyParams, _ map[string]any) (dbq.ListApprovalPoliciesRow, error) {
 		row, err := st.CreateApprovalPolicy(ctx, dbq.CreateApprovalPolicyParams{OrgID: p.OrgID, Name: arg.Name, ResourceSelector: arg.ResourceSelector,
 			Requesters: arg.Requesters, Approvers: arg.Approvers, Mode: arg.Mode, MaxDurationSecs: arg.MaxDurationSecs,
-			RequireReason: arg.RequireReason, FourEyes: arg.FourEyes, BreakGlass: arg.BreakGlass, CreatedBy: &p.UserID})
+			RequireReason: arg.RequireReason, FourEyes: arg.FourEyes, BreakGlass: arg.BreakGlass, CreatedBy: &p.UserID,
+			ChatApprove: arg.ChatApprove})
 		return dbq.ListApprovalPoliciesRow(row), err
 	})
 }
@@ -202,7 +204,7 @@ func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in App
 		return ApprovalPolicy{}, err
 	}
 	arg := dbq.UpdateApprovalPolicyParams{OrgID: p.OrgID, Name: in.Name, Mode: in.Mode, MaxDurationSecs: in.MaxDuration.Seconds(),
-		RequireReason: in.RequireReason, FourEyes: in.FourEyes, BreakGlass: in.BreakGlass}
+		RequireReason: in.RequireReason, FourEyes: in.FourEyes, BreakGlass: in.BreakGlass, ChatApprove: in.ChatApprove}
 	var err error
 	for _, f := range []struct {
 		from any
@@ -225,7 +227,7 @@ func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in App
 		if out, err = toPolicy(row); err != nil {
 			return err
 		}
-		data["name"], data["mode"], data["break_glass"] = out.Name, out.Mode, out.BreakGlass
+		data["name"], data["mode"], data["break_glass"], data["chat_approve"] = out.Name, out.Mode, out.BreakGlass, out.ChatApprove
 		return audit(ctx, tx, p.OrgID, p.UserID, action, "approval_policy", out.ID, data)
 	})
 	switch {

@@ -46,12 +46,12 @@ func (q *Queries) CountPolicyRefs(ctx context.Context, arg CountPolicyRefsParams
 
 const createApprovalPolicy = `-- name: CreateApprovalPolicy :one
 INSERT INTO approval_policy (org_id, name, resource_selector, requesters, approvers, mode, max_duration,
-    require_reason, four_eyes, break_glass, created_by)
+    require_reason, four_eyes, break_glass, created_by, chat_approve)
 VALUES ($1, $2, $3, $4, $5, $6, make_interval(secs => $7::float8),
-    $8, $9, $10, $11)
+    $8, $9, $10, $11, $12)
 RETURNING id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at, rule
+    require_reason, four_eyes, break_glass, created_by, created_at, rule, chat_approve
 `
 
 type CreateApprovalPolicyParams struct {
@@ -66,6 +66,7 @@ type CreateApprovalPolicyParams struct {
 	FourEyes         bool
 	BreakGlass       bool
 	CreatedBy        *uuid.UUID
+	ChatApprove      bool
 }
 
 type CreateApprovalPolicyRow struct {
@@ -83,6 +84,7 @@ type CreateApprovalPolicyRow struct {
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
 	Rule             *string
+	ChatApprove      bool
 }
 
 func (q *Queries) CreateApprovalPolicy(ctx context.Context, arg CreateApprovalPolicyParams) (CreateApprovalPolicyRow, error) {
@@ -98,6 +100,7 @@ func (q *Queries) CreateApprovalPolicy(ctx context.Context, arg CreateApprovalPo
 		arg.FourEyes,
 		arg.BreakGlass,
 		arg.CreatedBy,
+		arg.ChatApprove,
 	)
 	var i CreateApprovalPolicyRow
 	err := row.Scan(
@@ -115,6 +118,7 @@ func (q *Queries) CreateApprovalPolicy(ctx context.Context, arg CreateApprovalPo
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.Rule,
+		&i.ChatApprove,
 	)
 	return i, err
 }
@@ -145,7 +149,7 @@ func (q *Queries) DeleteApprovalPolicy(ctx context.Context, arg DeleteApprovalPo
 const listApprovalPolicies = `-- name: ListApprovalPolicies :many
 SELECT id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at, rule
+    require_reason, four_eyes, break_glass, created_by, created_at, rule, chat_approve
 FROM approval_policy WHERE org_id = $1 ORDER BY name
 `
 
@@ -164,6 +168,7 @@ type ListApprovalPoliciesRow struct {
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
 	Rule             *string
+	ChatApprove      bool
 }
 
 func (q *Queries) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]ListApprovalPoliciesRow, error) {
@@ -190,6 +195,7 @@ func (q *Queries) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.Rule,
+			&i.ChatApprove,
 		); err != nil {
 			return nil, err
 		}
@@ -204,11 +210,11 @@ func (q *Queries) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]
 const updateApprovalPolicy = `-- name: UpdateApprovalPolicy :one
 UPDATE approval_policy SET name = $1, resource_selector = $2, requesters = $3,
     approvers = $4, mode = $5, max_duration = make_interval(secs => $6::float8),
-    require_reason = $7, four_eyes = $8, break_glass = $9
-WHERE id = $10 AND org_id = $11
+    require_reason = $7, four_eyes = $8, break_glass = $9, chat_approve = $10
+WHERE id = $11 AND org_id = $12
 RETURNING id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
-    require_reason, four_eyes, break_glass, created_by, created_at, rule
+    require_reason, four_eyes, break_glass, created_by, created_at, rule, chat_approve
 `
 
 type UpdateApprovalPolicyParams struct {
@@ -221,6 +227,7 @@ type UpdateApprovalPolicyParams struct {
 	RequireReason    bool
 	FourEyes         bool
 	BreakGlass       bool
+	ChatApprove      bool
 	ID               uuid.UUID
 	OrgID            uuid.UUID
 }
@@ -240,6 +247,7 @@ type UpdateApprovalPolicyRow struct {
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
 	Rule             *string
+	ChatApprove      bool
 }
 
 func (q *Queries) UpdateApprovalPolicy(ctx context.Context, arg UpdateApprovalPolicyParams) (UpdateApprovalPolicyRow, error) {
@@ -253,6 +261,7 @@ func (q *Queries) UpdateApprovalPolicy(ctx context.Context, arg UpdateApprovalPo
 		arg.RequireReason,
 		arg.FourEyes,
 		arg.BreakGlass,
+		arg.ChatApprove,
 		arg.ID,
 		arg.OrgID,
 	)
@@ -272,6 +281,7 @@ func (q *Queries) UpdateApprovalPolicy(ctx context.Context, arg UpdateApprovalPo
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.Rule,
+		&i.ChatApprove,
 	)
 	return i, err
 }

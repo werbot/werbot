@@ -112,7 +112,7 @@ func TestApprovalPolicyRuleField(t *testing.T) {
 	assert.Nil(t, rule)
 	audits = updateAudits(t, e)
 	require.Len(t, audits, 3)
-	assert.Equal(t, map[string]any{"name": "prod", "mode": "auto", "break_glass": false, "rule": ""}, audits[2])
+	assert.Equal(t, map[string]any{"name": "prod", "mode": "auto", "break_glass": false, "chat_approve": false, "rule": ""}, audits[2])
 	_, otherRule := policyRow(t, e, otherID)
 	assert.Equal(t, ptr("other"), otherRule, "the reset leaves another policy's rule")
 

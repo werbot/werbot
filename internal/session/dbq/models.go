@@ -146,6 +146,7 @@ type ApprovalPolicy struct {
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
 	Rule             *string
+	ChatApprove      bool
 }
 
 type ApprovalVote struct {

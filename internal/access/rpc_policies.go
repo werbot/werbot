@@ -56,6 +56,7 @@ func (h *ApprovalPolicyHandler) CreateApprovalPolicy(ctx context.Context, req *c
 	m := req.Msg
 	in, err := policyFromProto(m.GetName(), m.GetMode(), m.GetResourceSelector(), m.GetRequesters(), m.GetApprovers(), m.GetMaxDuration(),
 		m.GetRequireReason(), m.GetFourEyes(), m.GetBreakGlass())
+	in.ChatApprove = m.GetChatApprove()
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
@@ -78,7 +79,7 @@ func (h *ApprovalPolicyHandler) UpdateApprovalPolicy(ctx context.Context, req *c
 	if err == nil {
 		in.ID, err = parseID(m.GetId())
 	}
-	in.SetRule = m.Rule
+	in.SetRule, in.ChatApprove = m.Rule, m.GetChatApprove()
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
@@ -142,7 +143,7 @@ func policyToProto(p ApprovalPolicy) *werbotv1.ApprovalPolicy {
 		ResourceSelector: &werbotv1.ResourceSelector{ResourceIds: rpcid.Strings(p.Selector.ResourceIDs), Labels: p.Selector.Labels},
 		Requesters:       subjectsToProto(p.Requesters), Approvers: subjectsToProto(p.Approvers), Mode: p.Mode,
 		MaxDuration: durationpb.New(p.MaxDuration), RequireReason: p.RequireReason, FourEyes: p.FourEyes, BreakGlass: p.BreakGlass,
-		CreatedAt: timestamppb.New(p.CreatedAt), Rule: p.Rule}
+		CreatedAt: timestamppb.New(p.CreatedAt), Rule: p.Rule, ChatApprove: p.ChatApprove}
 	if p.CreatedBy != nil {
 		out.CreatedBy = p.CreatedBy.String()
 	}
