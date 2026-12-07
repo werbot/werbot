@@ -48,6 +48,18 @@ type Approval struct {
 	Status                             string // pending, approved, denied, expired or canceled
 	Step                               int
 	StepDeadline, CreatedAt, ExpiresAt time.Time // zero StepDeadline: the step has no deadline
+	Ticket                             string    // the ITSM ticket key of an access request; "" none
+	Reason                             string
+	// Title is "<login> requests access to <resource name | k=v,…>" for an
+	// access request (the subject of its mail); "" for other kinds.
+	Title string
+	URL   string // the request in the web UI: <web URL>/requests?id=<id>
+	// PolicyIDs are, in OnCreate of an access request, every matching
+	// policy in name order; in Get the approval's policy, or none.
+	PolicyIDs []uuid.UUID
+	// GrantsUntil is the latest end of the approval's unrevoked, unexpired
+	// grants; nil: none.
+	GrantsUntil *time.Time
 }
 
 // Vote is one person's decision on an approval.
@@ -92,7 +104,11 @@ type ApprovalRule interface {
 }
 
 // ApprovalHook runs in the creation tx of every approval; an error rolls the
-// creation back. Modules implement it: its method set is frozen in v1.
+// creation back. A *connect.Error with code InvalidArgument,
+// FailedPrecondition or Unavailable reaches the client as it is; any other
+// error or a panic is logged and the client gets "approval hook failed".
+// Title, URL and PolicyIDs are set for access requests only. Modules
+// implement it: its method set is frozen in v1.
 type ApprovalHook interface {
 	OnCreate(ctx context.Context, tx pgx.Tx, a Approval) error
 }
@@ -119,6 +135,13 @@ type Approvals interface {
 	// SetPolicyRule sets the rule of a policy; "" removes it. The module
 	// writes its audit event.
 	SetPolicyRule(ctx context.Context, tx pgx.Tx, orgID, policyID uuid.UUID, rule string) error
+	// RevokeGrants ends the unrevoked, unexpired grants of an approval of
+	// any organization now, each audited as access.grant.revoke by the
+	// system with reason (at most 1024 characters) and source (matches
+	// ^[a-z]{1,16}$), and returns how many it ended; a repeat ends none.
+	// It uses its own connection: never call it from a hook or rule while
+	// the core holds its tx.
+	RevokeGrants(ctx context.Context, approvalID uuid.UUID, reason, source string) (int, error)
 }
 
 var ruleName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)

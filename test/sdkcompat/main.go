@@ -49,7 +49,9 @@ func initServer(ctx context.Context, h sdk.Host) error {
 	_ = []string{sdk.ApprovalPending, sdk.ApprovalApproved, sdk.ApprovalDenied, sdk.ApprovalExpired}
 	_ = []error{sdk.ErrNotEligible, sdk.ErrNotPending}
 	ap := h.Approvals()
-	_, _, _, _, _, _ = ap.Decide, ap.AddVote, ap.Get, ap.AddApprovers, ap.ResolveSubjects, ap.SetPolicyRule
+	_, _, _, _, _, _, _ = ap.Decide, ap.AddVote, ap.Get, ap.AddApprovers, ap.ResolveSubjects, ap.SetPolicyRule, ap.RevokeGrants
+	a := sdk.Approval{}
+	_, _, _, _, _, _ = a.Ticket, a.Title, a.Reason, a.URL, a.PolicyIDs, a.GrantsUntil
 	id := h.Identity()
 	_, _, _, _, _ = id.ExternalLogin, id.Deprovision, id.Reactivate, id.RevokeSessions, id.Provision
 	_, _, _, _, _ = id.ApplyRoleMapping, id.CreateTeam, id.RenameTeam, id.DeleteTeam, id.SetTeamMember

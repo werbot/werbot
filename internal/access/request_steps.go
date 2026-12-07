@@ -66,6 +66,7 @@ func (s *Service) createPending(ctx context.Context, st Store, tx pgx.Tx, e eval
 	if err != nil {
 		return err
 	}
+	s.setView(e, a)
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a)); err != nil {
 		return err
 	}

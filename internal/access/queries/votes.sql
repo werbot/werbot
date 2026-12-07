@@ -50,7 +50,17 @@ SELECT org_id FROM approval
 WHERE id = @id AND org_id = nullif(current_setting('werbot.org_id', true), '')::uuid;
 
 -- name: GetApprovalAnyOrg :one
-SELECT * FROM approval WHERE id = @id;
+-- An approval of any organization with its requester's login, its
+-- resource's name and the latest end of its live grants (NULL: none).
+SELECT sqlc.embed(a), u.login AS requester_login, coalesce(r.name, '')::text AS resource_name, live.expires_at AS grants_until
+FROM approval a
+JOIN users u ON u.id = a.requester_user_id
+LEFT JOIN resource r ON r.id = a.resource_id AND r.org_id = a.org_id
+LEFT JOIN access_grant live ON live.org_id = a.org_id AND live.id = (
+    SELECT g.id FROM access_grant g
+    WHERE g.org_id = a.org_id AND g.approval_id = a.id AND g.revoked_at IS NULL AND g.expires_at > now()
+    ORDER BY g.expires_at DESC LIMIT 1)
+WHERE a.id = @id;
 
 -- name: SetApprovalDuration :execrows
 -- A module limits the grant of the approval to end at until, which must be

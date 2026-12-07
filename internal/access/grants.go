@@ -126,3 +126,36 @@ func (s *Service) ReviewBreakGlass(ctx context.Context, p principal.Principal, g
 			map[string]any{"user_id": g.UserID, "resource_id": g.ResourceID, "comment": comment})
 	})
 }
+
+// RevokeApprovalGrants ends every live grant of approval id of orgID now,
+// each audited by the system with reason and source, and returns how many it
+// ended; an approval of another organization is not found. The snapshot
+// follows through the access_grant trigger.
+func (s *Service) RevokeApprovalGrants(ctx context.Context, orgID, id uuid.UUID, reason, source string) (int, error) {
+	reason, err := text("reason", reason)
+	if err != nil {
+		return 0, err
+	}
+	if !sourceName.MatchString(source) {
+		return 0, invalid("source must match %s", sourceName)
+	}
+	var n int
+	err = s.tx(ctx, orgID, uuid.Nil, func(st Store, tx pgx.Tx) error {
+		if _, err := txOrg(ctx, st, id); err != nil {
+			return err
+		}
+		gs, err := st.RevokeApprovalGrants(ctx, dbq.RevokeApprovalGrantsParams{OrgID: orgID, ApprovalID: &id})
+		if err != nil {
+			return err
+		}
+		for _, g := range gs {
+			if err := auditAs(ctx, tx, orgID, "system", nil, "access.grant.revoke", "access_grant", g.ID, map[string]any{
+				"user_id": g.UserID, "resource_id": g.ResourceID, "reason": reason, "source": source, "approval_id": id}); err != nil {
+				return err
+			}
+		}
+		n = len(gs)
+		return nil
+	})
+	return n, err
+}

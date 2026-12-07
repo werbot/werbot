@@ -72,7 +72,9 @@ func TestHookOnCreate(t *testing.T) {
 
 	a := pending(t, svc, f, f.MemberID)
 	assert.Equal(t, []sdk.Approval{{ID: a.ID, OrgID: f.OrgID, RequesterUserID: f.MemberID, PolicyID: &pol, ResourceID: &f.ResourceID,
-		Kind: "access", Status: sdk.ApprovalPending, Step: 0, CreatedAt: a.CreatedAt, ExpiresAt: a.ExpiresAt}}, h.got())
+		Kind: "access", Status: sdk.ApprovalPending, Step: 0, CreatedAt: a.CreatedAt, ExpiresAt: a.ExpiresAt,
+		Reason: "x", Title: loginOf(t, pool, f.MemberID) + " requests access to web", URL: "https://werbot.test/requests?id=" + a.ID.String(),
+		PolicyIDs: []uuid.UUID{pol}}}, h.got())
 
 	before := approvals(t, pool)
 	for name, fn := range map[string]func(context.Context, pgx.Tx, sdk.Approval) error{

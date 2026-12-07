@@ -74,40 +74,60 @@ func (q *Queries) ExpireApproval(ctx context.Context, arg ExpireApprovalParams) 
 }
 
 const getApprovalAnyOrg = `-- name: GetApprovalAnyOrg :one
-SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket FROM approval WHERE id = $1
+SELECT a.id, a.org_id, a.kind, a.requester_user_id, a.agent_run_id, a.resource_id, a.label_selector, a.duration, a.command, a.command_sha256, a.classes, a.reason, a.policy_id, a.break_glass, a.status, a.decided_by, a.decided_at, a.comment, a.expires_at, a.gateway_instance_id, a.created_at, a.explanation, a.step, a.rule, a.rule_snapshot, a.step_deadline, a.ticket, u.login AS requester_login, coalesce(r.name, '')::text AS resource_name, live.expires_at AS grants_until
+FROM approval a
+JOIN users u ON u.id = a.requester_user_id
+LEFT JOIN resource r ON r.id = a.resource_id AND r.org_id = a.org_id
+LEFT JOIN access_grant live ON live.org_id = a.org_id AND live.id = (
+    SELECT g.id FROM access_grant g
+    WHERE g.org_id = a.org_id AND g.approval_id = a.id AND g.revoked_at IS NULL AND g.expires_at > now()
+    ORDER BY g.expires_at DESC LIMIT 1)
+WHERE a.id = $1
 `
 
-func (q *Queries) GetApprovalAnyOrg(ctx context.Context, id uuid.UUID) (Approval, error) {
+type GetApprovalAnyOrgRow struct {
+	Approval       Approval
+	RequesterLogin string
+	ResourceName   string
+	GrantsUntil    *time.Time
+}
+
+// An approval of any organization with its requester's login, its
+// resource's name and the latest end of its live grants (NULL: none).
+func (q *Queries) GetApprovalAnyOrg(ctx context.Context, id uuid.UUID) (GetApprovalAnyOrgRow, error) {
 	row := q.db.QueryRow(ctx, getApprovalAnyOrg, id)
-	var i Approval
+	var i GetApprovalAnyOrgRow
 	err := row.Scan(
-		&i.ID,
-		&i.OrgID,
-		&i.Kind,
-		&i.RequesterUserID,
-		&i.AgentRunID,
-		&i.ResourceID,
-		&i.LabelSelector,
-		&i.Duration,
-		&i.Command,
-		&i.CommandSha256,
-		&i.Classes,
-		&i.Reason,
-		&i.PolicyID,
-		&i.BreakGlass,
-		&i.Status,
-		&i.DecidedBy,
-		&i.DecidedAt,
-		&i.Comment,
-		&i.ExpiresAt,
-		&i.GatewayInstanceID,
-		&i.CreatedAt,
-		&i.Explanation,
-		&i.Step,
-		&i.Rule,
-		&i.RuleSnapshot,
-		&i.StepDeadline,
-		&i.Ticket,
+		&i.Approval.ID,
+		&i.Approval.OrgID,
+		&i.Approval.Kind,
+		&i.Approval.RequesterUserID,
+		&i.Approval.AgentRunID,
+		&i.Approval.ResourceID,
+		&i.Approval.LabelSelector,
+		&i.Approval.Duration,
+		&i.Approval.Command,
+		&i.Approval.CommandSha256,
+		&i.Approval.Classes,
+		&i.Approval.Reason,
+		&i.Approval.PolicyID,
+		&i.Approval.BreakGlass,
+		&i.Approval.Status,
+		&i.Approval.DecidedBy,
+		&i.Approval.DecidedAt,
+		&i.Approval.Comment,
+		&i.Approval.ExpiresAt,
+		&i.Approval.GatewayInstanceID,
+		&i.Approval.CreatedAt,
+		&i.Approval.Explanation,
+		&i.Approval.Step,
+		&i.Approval.Rule,
+		&i.Approval.RuleSnapshot,
+		&i.Approval.StepDeadline,
+		&i.Approval.Ticket,
+		&i.RequesterLogin,
+		&i.ResourceName,
+		&i.GrantsUntil,
 	)
 	return i, err
 }

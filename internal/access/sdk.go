@@ -142,9 +142,10 @@ func grantSettings(ctx context.Context, st Store, orgID uuid.UUID) (Settings, er
 		GrantMaxTTL: time.Duration(r.GrantMaxTtlSecs) * time.Second}, err
 }
 
-// Get returns approval id of any organization.
+// Get returns approval id of any organization with its title, URL, policy
+// and the end of its live grants.
 func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approval, error) {
-	var row dbq.Approval
+	var row dbq.GetApprovalAnyOrgRow
 	err := dbx.System(ctx, x.s.pool, dbx.ReasonModule, func(tx pgx.Tx) (err error) {
 		row, err = newStore(tx).GetApprovalAnyOrg(ctx, approvalID)
 		return err
@@ -155,8 +156,7 @@ func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approv
 	if err != nil {
 		return sdk.Approval{}, err
 	}
-	a, err := toApproval(row)
-	return a.sdk(), err
+	return x.s.sdkOf(row)
 }
 
 // AddApprovers adds the enabled members among userIDs, but the requester,

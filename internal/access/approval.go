@@ -91,6 +91,7 @@ type Approval struct {
 	RuleSnapshot                                            json.RawMessage
 	Votes                                                   []Vote     // with views and decisions
 	approvers                                               []stepUser // enabled members a module added, every step
+	view                                                    sdkView    // for the creation hooks and Approvals.Get only
 }
 
 // Vote is one person's decision on an approval.

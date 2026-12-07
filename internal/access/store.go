@@ -43,7 +43,7 @@ type Store interface {
 	SetApprovalStep(ctx context.Context, arg dbq.SetApprovalStepParams) error
 	ExpireApproval(ctx context.Context, arg dbq.ExpireApprovalParams) (dbq.Approval, error)
 	ApprovalOrg(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
-	GetApprovalAnyOrg(ctx context.Context, id uuid.UUID) (dbq.Approval, error)
+	GetApprovalAnyOrg(ctx context.Context, id uuid.UUID) (dbq.GetApprovalAnyOrgRow, error)
 	SetApprovalDuration(ctx context.Context, arg dbq.SetApprovalDurationParams) (int64, error)
 	InsertApprovers(ctx context.Context, arg dbq.InsertApproversParams) ([]uuid.UUID, error)
 	ResolveSubjects(ctx context.Context, arg dbq.ResolveSubjectsParams) ([]uuid.UUID, error)
@@ -60,6 +60,7 @@ type Store interface {
 	ListGrants(ctx context.Context, arg dbq.ListGrantsParams) ([]dbq.ListGrantsRow, error)
 	GrantForUpdate(ctx context.Context, arg dbq.GrantForUpdateParams) (dbq.GrantForUpdateRow, error)
 	RevokeGrant(ctx context.Context, arg dbq.RevokeGrantParams) error
+	RevokeApprovalGrants(ctx context.Context, arg dbq.RevokeApprovalGrantsParams) ([]dbq.RevokeApprovalGrantsRow, error)
 	ReviewGrant(ctx context.Context, arg dbq.ReviewGrantParams) error
 
 	CreateLock(ctx context.Context, arg dbq.CreateLockParams) (dbq.Lock, error)

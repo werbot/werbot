@@ -166,6 +166,7 @@ func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e eva
 		return err
 	}
 	*a = stored
+	s.setView(e, a)
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a)); err != nil {
 		return err
 	}

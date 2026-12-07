@@ -2,10 +2,12 @@ package access
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 
+	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/access/dbq"
@@ -20,6 +22,11 @@ var (
 	// created.
 	errHookFailed = fmt.Errorf("approval hook failed: %w", apperr.ErrFailedPrecondition)
 )
+
+// hookCodes are the codes of a hook's *connect.Error that reach the client
+// as it is: a module's refusal of the request (bad or missing input, a
+// condition not met, its system down).
+var hookCodes = []connect.Code{connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodeUnavailable}
 
 // started runs the creation hooks on a, just stored as pending and audited,
 // and returns whom of to to mail. A hook may decide a (then no one) or add
@@ -60,8 +67,9 @@ func reload(ctx context.Context, st Store, a *Approval) error {
 }
 
 // runHooks calls hooks in order with a in its creation tx; the first error
-// or panic fails the creation. The module's error is logged, never
-// returned; a request context that ended is returned as it is.
+// or panic fails the creation. A *connect.Error with a code of hookCodes is
+// returned as it is; any other error is logged, never returned; a request
+// context that ended is returned as it is.
 // ponytail: a hook may call out (on-call lookup) inside the creation tx;
 // call hooks before the tx if creation gets slow.
 func runHooks(ctx context.Context, tx pgx.Tx, hooks []sdk.ApprovalHook, a Approval) error {
@@ -69,6 +77,9 @@ func runHooks(ctx context.Context, tx pgx.Tx, hooks []sdk.ApprovalHook, a Approv
 		if _, err := contained(fmt.Sprintf("%T", h), func() (struct{}, error) { return struct{}{}, h.OnCreate(ctx, tx, a.sdk()) }); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
+			}
+			if ce := new(connect.Error); errors.As(err, &ce) && slices.Contains(hookCodes, ce.Code()) {
+				return ce
 			}
 			slog.ErrorContext(ctx, "approval hook failed", "hook", fmt.Sprintf("%T", h), "err", err)
 			return errHookFailed
