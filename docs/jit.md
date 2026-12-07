@@ -9,6 +9,7 @@ A member asks for access in the web UI (**Requests**, **New request**) or with [
 - **What**: one resource, or a label selector (`env=prod,team=db`) that covers every resource carrying those labels. A selector request needs a policy that covers every resource it matches.
 - **Why**: a reason, up to 1024 characters. A policy can require it; break-glass always does.
 - **How long**: a duration. Without one the organization default `grant_default_ttl` applies. A duration above the policy `max_duration` or the organization `grant_max_ttl` is refused (`duration exceeds <limit>`).
+- **Which ticket**: optionally, the key of the ITSM ticket the access is for ([request ticket](#request-ticket)).
 
 A request is possible only when an approval policy matches it. `werbot ls` and the API (`ListAccessibleResources`) mark such resources: `ACCESS` is `yes` for resources you can open now and `request` for resources you can ask for. `werbot ssh`, `ssh-config` and `connect` use only the resources you can open.
 
@@ -19,6 +20,17 @@ Emails:
 - `access_request` goes to every possible approver of a new request, with a link to `<WERBOT_WEB_URL>/requests?id=<id>`.
 - `access_decision` goes to the requester when a request is approved or denied.
 - `break_glass` goes to every owner and admin when someone uses break-glass.
+
+## Request ticket
+
+A request can name the ticket it belongs to: a Jira issue key (`OPS-12`) or a ServiceNow number (`CHG0030001`). Type it in **Ticket key** of **New request**, pass `werbot request --ticket` ([cli.md](cli.md#access-requests)) or set `ticket` in `CreateRequest`; `AccessRequest.ticket` answers it.
+
+- **Format.** A letter, up to 31 letters, digits or `_`, an optional `-`, then 1 to 12 digits. Spaces around the key are trimmed and an empty key means no ticket. Any other value is refused with `invalid ticket key` and nothing is stored (`internal/access/ticket.go:10`); the database holds the same check (`migrations/00560_approval_ticket.sql:5`).
+- **Stored as a reference.** The key is kept with the request, shown in the request drawer on **Requests** and recorded as `ticket` in the `access.request.create` audit data when it is set (`internal/access/requests.go:212`). Without the Enterprise `itsm` module Werbot checks only the format, never the ticket itself.
+- **Enterprise check.** The `itsm` module of an Enterprise build lets an approval policy require a ticket (`require_ticket`). A request under such a policy is refused with `ticket is required` when it names none; otherwise the module reads the ticket from Jira or ServiceNow when the request is created and refuses the request when the ticket is not found, belongs to another project or table, has a status the policy does not allow, is outside its time window or is not assigned to the requester. When the ticket system cannot be reached the request is refused with `ticket system unavailable` and nothing is stored ([failure-modes.md](failure-modes.md#failure-matrix)). The module checks the tickets of live grants every 5 minutes and revokes the grant of a ticket that was closed or no longer meets the policy; an outage never revokes.
+- **Break-glass.** A break-glass request under a policy with `require_ticket` needs a ticket as well, and while the ticket system is unreachable it is refused like any other request (fail-closed, no exception for emergencies).
+- **AI agents.** The MCP tool `request_access` takes no ticket (`internal/mcpserver/tools.go:109`), so an agent's request under a policy with `require_ticket` is always refused.
+- **Ticket votes.** With the `itsm` module an approval in the ticket (a Jira Service Management approval, a Jira status change or a ServiceNow approver) counts as a vote with `via` `jira` or `servicenow`, only when its author linked that Jira or ServiceNow account to their Werbot user and may decide the request ([votes](#votes-and-approval-rules)). A person votes once per request, so whoever approved in the ticket cannot deny the same request later, in the ticket or on **Requests**.
 
 ## Approval policies
 

@@ -1,10 +1,12 @@
-import { create, toBinary } from '@bufbuild/protobuf';
-import { expect, test, type Page } from '@playwright/test';
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
+import { GetRequestRequestSchema, GetRequestResponseSchema } from '../src/lib/gen/werbot/v1/access_request_pb';
 import { GetFeaturesResponseSchema } from '../src/lib/gen/werbot/v1/system_pb';
 import { choose } from './support/select';
 import { BOB, loginAsOwner, loginWithNext } from './support/auth';
 import { rpc } from './support/rpc';
+import { shot } from './support/screens';
 
 test('member requests access, owner approves, lock is created and removed', async ({ page, browser, baseURL }) => {
 	test.setTimeout(90_000);
@@ -47,6 +49,10 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await choose(form.getByLabel(en.requests_resource), 'e2e-jit');
 		await form.getByLabel(en.requests_duration).fill('2h');
 		await form.getByLabel(en.requests_reason).fill('deploy');
+		// the form trims the ticket key
+		await form.getByLabel(en.requests_ticket).fill(' OPS-12 ');
+		await bob.waitForFunction(() => document.getAnimations().length === 0);
+		await shot(bob, 'sdd/stage32-itsm/screens/t3-new-request.png');
 		await form.getByRole('button', { name: en.requests_submit }).click();
 		await expect(bob).toHaveURL(/\/requests\?id=/);
 		const bobDrawer = bob.getByRole('dialog', { name: 'e2e-jit' });
@@ -59,6 +65,9 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		await toApprove.click();
 		await page.getByRole('button', { name: 'e2e-jit' }).click();
 		const drawer = page.getByRole('dialog', { name: 'e2e-jit' });
+		await expect(ticketRow(drawer)).toContainText('OPS-12');
+		await page.waitForFunction(() => document.getAnimations().length === 0);
+		await shot(page, 'sdd/stage32-itsm/screens/t3-request-drawer.png');
 		await drawer.getByRole('button', { name: en.requests_approve }).click();
 		await expect(page.getByText(en.requests_approved)).toBeVisible();
 		await expect(drawer.getByText(en.requests_status_approved)).toBeVisible();
@@ -109,6 +118,31 @@ test('member requests access, owner approves, lock is created and removed', asyn
 		for (const p of approvalPolicies ?? []) await rpc(page, 'werbot.v1.ApprovalPolicyService/DeleteApprovalPolicy', { id: p.id });
 		await rpc(page, 'werbot.v1.ResourceService/DeleteResource', { id: resource.id });
 	}
+});
+
+// the drawer row of a request's ticket key
+const ticketRow = (drawer: Locator) => drawer.locator('.miso-property').filter({ has: drawer.page().getByText(en.requests_ticket_label, { exact: true }) });
+
+test('request drawer shows the ticket row only for a request with a ticket', async ({ page }) => {
+	await loginAsOwner(page);
+	// GetRequest answers two requests: one with a ServiceNow ticket, one without
+	const tickets: Record<string, string> = { '019a0000-0000-7000-8000-000000000001': 'CHG0030001', '019a0000-0000-7000-8000-000000000002': '' };
+	await page.route('**/werbot.v1.AccessRequestService/GetRequest', (r) => {
+		const { id } = fromBinary(GetRequestRequestSchema, r.request().postDataBuffer()!);
+		const request = { id, kind: 'access', status: 'pending', resourceName: `e2e-ticket-${tickets[id] || 'none'}`, requesterLogin: 'bob', ticket: tickets[id] };
+		r.fulfill({ status: 200, contentType: 'application/proto', body: Buffer.from(toBinary(GetRequestResponseSchema, create(GetRequestResponseSchema, { request }))) });
+	});
+	const [withTicket, without] = Object.keys(tickets);
+
+	await page.goto(`/requests?id=${withTicket}`);
+	const drawer = page.getByRole('dialog', { name: 'e2e-ticket-CHG0030001' });
+	await expect(ticketRow(drawer)).toContainText('CHG0030001');
+
+	await page.goto(`/requests?id=${without}`);
+	const plain = page.getByRole('dialog', { name: 'e2e-ticket-none' });
+	// positive control: the drawer shows the request before the row is checked
+	await expect(plain.getByText(en.requests_status_pending)).toBeVisible();
+	await expect(ticketRow(plain)).toHaveCount(0);
 });
 
 test('chat_approve hidden without chatops feature', async ({ page }) => {

@@ -104,6 +104,7 @@
 			<PropertyRow label={r.kind === 'plan' ? m.requests_plan_ttl() : m.requests_duration()}>{formatDuration(r.duration) || m.requests_duration_default()}</PropertyRow>
 			<PropertyRow label={m.requests_reason()}>{r.reason || '—'}</PropertyRow>
 		{/if}
+		{#if r.ticket}<PropertyRow label={m.requests_ticket_label()}>{r.ticket}</PropertyRow>{/if}
 		<PropertyRow label={m.requests_created()}>{fmt(r.createdAt)}</PropertyRow>
 		{#if r.status === 'pending'}
 			<PropertyRow label={m.requests_expires()}>{fmt(r.expiresAt)}</PropertyRow>
