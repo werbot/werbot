@@ -47,7 +47,7 @@ func sinkOf(d Deps, row dbq.GetSinkForExportRow) (kindSink, error) {
 	if err != nil {
 		return kindSink{}, err
 	}
-	secret, err := openSecret(d.Box, row)
+	secret, err := OpenSecret(d.Box, row)
 	if err != nil {
 		return kindSink{}, err
 	}
@@ -98,24 +98,17 @@ func takes(row dbq.GetSinkForExportRow, n Native) bool {
 	return slices.Contains(row.Categories, n.Category)
 }
 
-// OpenRow opens the stored sink row and looks up its format in formats.
-func OpenRow(box *secretbox.Box, formats map[string]Format, row dbq.GetSinkForExportRow) (Sink, Format, error) {
-	cfg, err := StoredConfig(box, row)
-	if err != nil {
-		return nil, nil, err
-	}
-	format := formats[row.Format]
-	if format == nil {
-		return nil, nil, fmt.Errorf("unknown sink format %q", row.Format)
-	}
-	sink, err := Open(cfg)
-	return sink, format, err
+// OpenRow binds the stored sink row to its kind and format as Run does
+// (sinkOf), for one delivery outside a run.
+func OpenRow(d Deps, row dbq.GetSinkForExportRow) (Sink, Format, error) {
+	s, err := sinkOf(d, row)
+	return s, s.format, err
 }
 
 // StoredConfig opens the stored config and sealed secret of row for Open;
 // a failure is ErrConfig or ErrSecret, never the input.
 func StoredConfig(box *secretbox.Box, row dbq.GetSinkForExportRow) (SinkConfig, error) {
-	secret, secretErr := openSecret(box, row)
+	secret, secretErr := OpenSecret(box, row)
 	cfg, err := coreConfig(row.Kind, row.Config, secret)
 	if err = cmp.Or(err, secretErr); err != nil {
 		return SinkConfig{}, err
@@ -123,9 +116,9 @@ func StoredConfig(box *secretbox.Box, row dbq.GetSinkForExportRow) (SinkConfig, 
 	return cfg, nil
 }
 
-// openSecret is the opened sealed secret of row, nil for none; a failure is
+// OpenSecret is the opened sealed secret of row, nil for none; a failure is
 // ErrSecret.
-func openSecret(box *secretbox.Box, row dbq.GetSinkForExportRow) ([]byte, error) {
+func OpenSecret(box *secretbox.Box, row dbq.GetSinkForExportRow) ([]byte, error) {
 	if row.SecretCiphertext == nil {
 		return nil, nil
 	}

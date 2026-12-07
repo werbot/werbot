@@ -184,7 +184,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
-	s.Sinks = audit.NewSinks(pool, box, formats)
+	s.Sinks = audit.NewSinks(pool, box, formats, s.SinkKinds, s.grant)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
 		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles,

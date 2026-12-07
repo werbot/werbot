@@ -44,6 +44,8 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `SystemService` | `system.proto` |
 | `TeamService` | `team.proto` |
 
+`AuditSinkService.ListSinkKinds` lists every registered sink kind with its formats and license feature: the core kinds `webhook`, `syslog` and `otlp`, and the kinds of modules. `AuditSink.kind` matches `^[a-z][a-z0-9_]{0,31}$` and `format` is one of `ocsf`, `native`, `cef` and `leef`. A core kind uses `config`; any other kind sends `config` empty and uses `config_json`, a JSON object of at most 16384 bytes. It is compacted and stored as `jsonb`, so `List` returns the same members, but key order and whitespace may differ from the request. A sink whose kind is no longer registered is listed and can be deleted; `Create`, `Update` and `Reset` answer `unknown sink kind`, and `Test` reports it.
+
 ### gateway.v1
 
 The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of the previous minor release keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`.

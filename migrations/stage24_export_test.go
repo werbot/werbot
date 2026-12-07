@@ -59,7 +59,7 @@ func TestMigrationsAuditExport(t *testing.T) {
 	t.Run("audit_sink checks", func(t *testing.T) {
 		all := "{audit,sessions,queries,tool_calls}"
 		pgCode(t, sink(f.OrgID, "s", "webhook", "cef", all, nil, nil), "23514")
-		pgCode(t, sink(f.OrgID, "s", "ftp", "native", all, nil, nil), "23514")
+		pgCode(t, sink(f.OrgID, "s", "FTP", "native", all, nil, nil), "23514") // 00580: any kind name, checked by shape
 		pgCode(t, sink(f.OrgID, "s", "webhook", "json", all, nil, nil), "23514")
 		pgCode(t, sink(f.OrgID, "s", "webhook", "ocsf", "{}", nil, nil), "23514")
 		pgCode(t, sink(f.OrgID, "s", "webhook", "ocsf", "{bogus}", nil, nil), "23514")

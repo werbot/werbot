@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,11 +12,16 @@ import (
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
+
+// maxTestTimeout bounds Test whatever the kind's Timeout: a caller waits.
+const maxTestTimeout = time.Minute
 
 // Test delivers one audit.test event to sink id of the organization of p
 // now and returns the delivery error text, empty when delivered. The OCSF
-// chain moves on a copy; nothing is written.
+// chain moves on a copy; nothing is written. A sink of a kind outside the
+// registry answers "unknown sink kind".
 func (s *Sinks) Test(ctx context.Context, p principal.Principal, id uuid.UUID) (string, error) {
 	var row dbq.GetSinkForExportRow
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) (err error) {
@@ -25,17 +31,24 @@ func (s *Sinks) Test(ctx context.Context, p principal.Principal, id uuid.UUID) (
 	if err != nil {
 		return "", sinkErr(err)
 	}
-	if err := s.deliverTest(ctx, p, row); err != nil {
+	k, err := s.kindFor(row.Kind, probe)
+	switch {
+	case errors.Is(err, export.ErrUnknownKind):
+		return export.ErrUnknownKind.Error(), nil
+	case err != nil:
+		return "", err
+	}
+	if err := s.deliverTest(ctx, p, k, row); err != nil {
 		return err.Error(), nil
 	}
 	return "", nil
 }
 
-// deliverTest opens the stored sink row outside any transaction and
-// delivers one audit.test event of p in the sink's format, within the
-// delivery timeout.
-func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, row dbq.GetSinkForExportRow) error {
-	sink, format, err := export.OpenRow(s.box, s.formats, row)
+// deliverTest binds the stored sink row to its kind k outside any
+// transaction, as a run does, and delivers one audit.test event of p in the
+// sink's format within min(k.Timeout, 60 s).
+func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, k sdk.AuditSinkKind, row dbq.GetSinkForExportRow) error {
+	sink, format, err := export.OpenRow(export.Deps{Box: s.box, Formats: s.formats, Kinds: s.kinds, License: s.license}, row)
 	if err != nil {
 		return err
 	}
@@ -46,7 +59,7 @@ func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, row dbq.
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, export.DeliveryTimeout)
+	ctx, cancel := context.WithTimeout(ctx, min(k.Timeout, maxTestTimeout))
 	defer cancel()
 	return sink.Deliver(ctx, []export.Record{r})
 }

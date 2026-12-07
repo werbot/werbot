@@ -392,7 +392,8 @@ func (x *GetEventResponse) GetEvent() *AuditEvent {
 
 // AuditSink is one export destination. id, has_secret, last_success_at,
 // last_error, failing_since, lag_seconds and created_at are output only;
-// kind never changes after Create.
+// kind never changes after Create. webhook, syslog and otlp are the core
+// kinds; any other registered kind is a module kind.
 type AuditSink struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -400,7 +401,8 @@ type AuditSink struct {
 	Kind       string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	Format     string                 `protobuf:"bytes,4,opt,name=format,proto3" json:"format,omitempty"`
 	Categories []string               `protobuf:"bytes,5,rep,name=categories,proto3" json:"categories,omitempty"`
-	Config     *AuditSinkConfig       `protobuf:"bytes,6,opt,name=config,proto3" json:"config,omitempty"`
+	// config of a core kind; a module kind sends it empty and uses config_json.
+	Config *AuditSinkConfig `protobuf:"bytes,6,opt,name=config,proto3" json:"config,omitempty"`
 	// A sink is exported only while enabled; Create and Update store the value
 	// sent, so a request without it stores a disabled sink.
 	Enabled       bool                   `protobuf:"varint,7,opt,name=enabled,proto3" json:"enabled,omitempty"`
@@ -409,8 +411,10 @@ type AuditSink struct {
 	LastError     string                 `protobuf:"bytes,10,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
 	FailingSince  *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=failing_since,json=failingSince,proto3" json:"failing_since,omitempty"`
 	// seconds since the last success, else since creation
-	LagSeconds    int64                  `protobuf:"varint,12,opt,name=lag_seconds,json=lagSeconds,proto3" json:"lag_seconds,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	LagSeconds int64                  `protobuf:"varint,12,opt,name=lag_seconds,json=lagSeconds,proto3" json:"lag_seconds,omitempty"`
+	CreatedAt  *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// the JSON object configuring a module kind; empty for a core kind
+	ConfigJson    string `protobuf:"bytes,14,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -536,6 +540,75 @@ func (x *AuditSink) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *AuditSink) GetConfigJson() string {
+	if x != nil {
+		return x.ConfigJson
+	}
+	return ""
+}
+
+// AuditSinkKind is a registered sink kind: the formats it takes and the
+// license feature it needs (empty for a core kind).
+type AuditSinkKind struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Formats       []string               `protobuf:"bytes,2,rep,name=formats,proto3" json:"formats,omitempty"`
+	Feature       string                 `protobuf:"bytes,3,opt,name=feature,proto3" json:"feature,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkKind) Reset() {
+	*x = AuditSinkKind{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkKind) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkKind) ProtoMessage() {}
+
+func (x *AuditSinkKind) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkKind.ProtoReflect.Descriptor instead.
+func (*AuditSinkKind) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AuditSinkKind) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *AuditSinkKind) GetFormats() []string {
+	if x != nil {
+		return x.Formats
+	}
+	return nil
+}
+
+func (x *AuditSinkKind) GetFeature() string {
+	if x != nil {
+		return x.Feature
+	}
+	return ""
+}
+
 // AuditSinkConfig: url for webhook and otlp; address (host[:port], port
 // 6514 by default), tls and max_octets for syslog; ca_pem pins the server CA.
 type AuditSinkConfig struct {
@@ -552,7 +625,7 @@ type AuditSinkConfig struct {
 
 func (x *AuditSinkConfig) Reset() {
 	*x = AuditSinkConfig{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[6]
+	mi := &file_werbot_v1_audit_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -564,7 +637,7 @@ func (x *AuditSinkConfig) String() string {
 func (*AuditSinkConfig) ProtoMessage() {}
 
 func (x *AuditSinkConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[6]
+	mi := &file_werbot_v1_audit_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -577,7 +650,7 @@ func (x *AuditSinkConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkConfig.ProtoReflect.Descriptor instead.
 func (*AuditSinkConfig) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{6}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AuditSinkConfig) GetUrl() string {
@@ -623,7 +696,7 @@ type AuditSinkServiceListRequest struct {
 
 func (x *AuditSinkServiceListRequest) Reset() {
 	*x = AuditSinkServiceListRequest{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[7]
+	mi := &file_werbot_v1_audit_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -635,7 +708,7 @@ func (x *AuditSinkServiceListRequest) String() string {
 func (*AuditSinkServiceListRequest) ProtoMessage() {}
 
 func (x *AuditSinkServiceListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[7]
+	mi := &file_werbot_v1_audit_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -648,7 +721,7 @@ func (x *AuditSinkServiceListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceListRequest.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceListRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{7}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{8}
 }
 
 type AuditSinkServiceListResponse struct {
@@ -660,7 +733,7 @@ type AuditSinkServiceListResponse struct {
 
 func (x *AuditSinkServiceListResponse) Reset() {
 	*x = AuditSinkServiceListResponse{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[8]
+	mi := &file_werbot_v1_audit_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -672,7 +745,7 @@ func (x *AuditSinkServiceListResponse) String() string {
 func (*AuditSinkServiceListResponse) ProtoMessage() {}
 
 func (x *AuditSinkServiceListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[8]
+	mi := &file_werbot_v1_audit_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -685,7 +758,7 @@ func (x *AuditSinkServiceListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceListResponse.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceListResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{8}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AuditSinkServiceListResponse) GetSinks() []*AuditSink {
@@ -696,7 +769,8 @@ func (x *AuditSinkServiceListResponse) GetSinks() []*AuditSink {
 }
 
 // secret: webhook "whsec_<base64 of 24-64 bytes>" (empty: generated),
-// syslog the PEM client certificate and key, otlp a JSON object of headers.
+// syslog the PEM client certificate and key, otlp a JSON object of headers,
+// a module kind what the kind documents.
 type AuditSinkServiceCreateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sink          *AuditSink             `protobuf:"bytes,1,opt,name=sink,proto3" json:"sink,omitempty"`
@@ -707,7 +781,7 @@ type AuditSinkServiceCreateRequest struct {
 
 func (x *AuditSinkServiceCreateRequest) Reset() {
 	*x = AuditSinkServiceCreateRequest{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[9]
+	mi := &file_werbot_v1_audit_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -719,7 +793,7 @@ func (x *AuditSinkServiceCreateRequest) String() string {
 func (*AuditSinkServiceCreateRequest) ProtoMessage() {}
 
 func (x *AuditSinkServiceCreateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[9]
+	mi := &file_werbot_v1_audit_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -732,7 +806,7 @@ func (x *AuditSinkServiceCreateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceCreateRequest.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceCreateRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{9}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *AuditSinkServiceCreateRequest) GetSink() *AuditSink {
@@ -760,7 +834,7 @@ type AuditSinkServiceCreateResponse struct {
 
 func (x *AuditSinkServiceCreateResponse) Reset() {
 	*x = AuditSinkServiceCreateResponse{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[10]
+	mi := &file_werbot_v1_audit_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -772,7 +846,7 @@ func (x *AuditSinkServiceCreateResponse) String() string {
 func (*AuditSinkServiceCreateResponse) ProtoMessage() {}
 
 func (x *AuditSinkServiceCreateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[10]
+	mi := &file_werbot_v1_audit_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -785,7 +859,7 @@ func (x *AuditSinkServiceCreateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceCreateResponse.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceCreateResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{10}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AuditSinkServiceCreateResponse) GetSink() *AuditSink {
@@ -803,8 +877,8 @@ func (x *AuditSinkServiceCreateResponse) GetSecret() string {
 }
 
 // An empty secret keeps the stored one; a new webhook secret keeps the
-// previous one valid for 24 hours. A new url of an otlp sink with headers
-// needs the headers again.
+// previous one valid for 24 hours. A new url of an otlp sink with headers,
+// or a new config_json of a module sink with a secret, needs the secret again.
 type AuditSinkServiceUpdateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sink          *AuditSink             `protobuf:"bytes,1,opt,name=sink,proto3" json:"sink,omitempty"`
@@ -815,7 +889,7 @@ type AuditSinkServiceUpdateRequest struct {
 
 func (x *AuditSinkServiceUpdateRequest) Reset() {
 	*x = AuditSinkServiceUpdateRequest{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[11]
+	mi := &file_werbot_v1_audit_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -827,7 +901,7 @@ func (x *AuditSinkServiceUpdateRequest) String() string {
 func (*AuditSinkServiceUpdateRequest) ProtoMessage() {}
 
 func (x *AuditSinkServiceUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[11]
+	mi := &file_werbot_v1_audit_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -840,7 +914,7 @@ func (x *AuditSinkServiceUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceUpdateRequest.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{11}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AuditSinkServiceUpdateRequest) GetSink() *AuditSink {
@@ -866,7 +940,7 @@ type AuditSinkServiceUpdateResponse struct {
 
 func (x *AuditSinkServiceUpdateResponse) Reset() {
 	*x = AuditSinkServiceUpdateResponse{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[12]
+	mi := &file_werbot_v1_audit_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -878,7 +952,7 @@ func (x *AuditSinkServiceUpdateResponse) String() string {
 func (*AuditSinkServiceUpdateResponse) ProtoMessage() {}
 
 func (x *AuditSinkServiceUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[12]
+	mi := &file_werbot_v1_audit_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,7 +965,7 @@ func (x *AuditSinkServiceUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceUpdateResponse.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{12}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AuditSinkServiceUpdateResponse) GetSink() *AuditSink {
@@ -910,7 +984,7 @@ type AuditSinkServiceDeleteRequest struct {
 
 func (x *AuditSinkServiceDeleteRequest) Reset() {
 	*x = AuditSinkServiceDeleteRequest{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[13]
+	mi := &file_werbot_v1_audit_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -922,7 +996,7 @@ func (x *AuditSinkServiceDeleteRequest) String() string {
 func (*AuditSinkServiceDeleteRequest) ProtoMessage() {}
 
 func (x *AuditSinkServiceDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[13]
+	mi := &file_werbot_v1_audit_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -935,7 +1009,7 @@ func (x *AuditSinkServiceDeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceDeleteRequest.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{13}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AuditSinkServiceDeleteRequest) GetId() string {
@@ -953,7 +1027,7 @@ type AuditSinkServiceDeleteResponse struct {
 
 func (x *AuditSinkServiceDeleteResponse) Reset() {
 	*x = AuditSinkServiceDeleteResponse{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[14]
+	mi := &file_werbot_v1_audit_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -965,7 +1039,7 @@ func (x *AuditSinkServiceDeleteResponse) String() string {
 func (*AuditSinkServiceDeleteResponse) ProtoMessage() {}
 
 func (x *AuditSinkServiceDeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[14]
+	mi := &file_werbot_v1_audit_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -978,7 +1052,7 @@ func (x *AuditSinkServiceDeleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceDeleteResponse.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceDeleteResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{14}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{15}
 }
 
 type AuditSinkServiceTestRequest struct {
@@ -990,7 +1064,7 @@ type AuditSinkServiceTestRequest struct {
 
 func (x *AuditSinkServiceTestRequest) Reset() {
 	*x = AuditSinkServiceTestRequest{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[15]
+	mi := &file_werbot_v1_audit_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1002,7 +1076,7 @@ func (x *AuditSinkServiceTestRequest) String() string {
 func (*AuditSinkServiceTestRequest) ProtoMessage() {}
 
 func (x *AuditSinkServiceTestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[15]
+	mi := &file_werbot_v1_audit_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1015,7 +1089,7 @@ func (x *AuditSinkServiceTestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceTestRequest.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceTestRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{15}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *AuditSinkServiceTestRequest) GetId() string {
@@ -1035,7 +1109,7 @@ type AuditSinkServiceTestResponse struct {
 
 func (x *AuditSinkServiceTestResponse) Reset() {
 	*x = AuditSinkServiceTestResponse{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[16]
+	mi := &file_werbot_v1_audit_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1047,7 +1121,7 @@ func (x *AuditSinkServiceTestResponse) String() string {
 func (*AuditSinkServiceTestResponse) ProtoMessage() {}
 
 func (x *AuditSinkServiceTestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[16]
+	mi := &file_werbot_v1_audit_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1060,7 +1134,7 @@ func (x *AuditSinkServiceTestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceTestResponse.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceTestResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{16}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AuditSinkServiceTestResponse) GetDelivered() bool {
@@ -1087,7 +1161,7 @@ type AuditSinkServiceResetRequest struct {
 
 func (x *AuditSinkServiceResetRequest) Reset() {
 	*x = AuditSinkServiceResetRequest{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[17]
+	mi := &file_werbot_v1_audit_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1099,7 +1173,7 @@ func (x *AuditSinkServiceResetRequest) String() string {
 func (*AuditSinkServiceResetRequest) ProtoMessage() {}
 
 func (x *AuditSinkServiceResetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[17]
+	mi := &file_werbot_v1_audit_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1112,7 +1186,7 @@ func (x *AuditSinkServiceResetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceResetRequest.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceResetRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{17}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AuditSinkServiceResetRequest) GetId() string {
@@ -1138,7 +1212,7 @@ type AuditSinkServiceResetResponse struct {
 
 func (x *AuditSinkServiceResetResponse) Reset() {
 	*x = AuditSinkServiceResetResponse{}
-	mi := &file_werbot_v1_audit_proto_msgTypes[18]
+	mi := &file_werbot_v1_audit_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1150,7 +1224,7 @@ func (x *AuditSinkServiceResetResponse) String() string {
 func (*AuditSinkServiceResetResponse) ProtoMessage() {}
 
 func (x *AuditSinkServiceResetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_audit_proto_msgTypes[18]
+	mi := &file_werbot_v1_audit_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1163,12 +1237,92 @@ func (x *AuditSinkServiceResetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSinkServiceResetResponse.ProtoReflect.Descriptor instead.
 func (*AuditSinkServiceResetResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{18}
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *AuditSinkServiceResetResponse) GetSink() *AuditSink {
 	if x != nil {
 		return x.Sink
+	}
+	return nil
+}
+
+type AuditSinkServiceListSinkKindsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceListSinkKindsRequest) Reset() {
+	*x = AuditSinkServiceListSinkKindsRequest{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceListSinkKindsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceListSinkKindsRequest) ProtoMessage() {}
+
+func (x *AuditSinkServiceListSinkKindsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceListSinkKindsRequest.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceListSinkKindsRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{20}
+}
+
+type AuditSinkServiceListSinkKindsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kinds         []*AuditSinkKind       `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditSinkServiceListSinkKindsResponse) Reset() {
+	*x = AuditSinkServiceListSinkKindsResponse{}
+	mi := &file_werbot_v1_audit_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditSinkServiceListSinkKindsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditSinkServiceListSinkKindsResponse) ProtoMessage() {}
+
+func (x *AuditSinkServiceListSinkKindsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_audit_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditSinkServiceListSinkKindsResponse.ProtoReflect.Descriptor instead.
+func (*AuditSinkServiceListSinkKindsResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_audit_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *AuditSinkServiceListSinkKindsResponse) GetKinds() []*AuditSinkKind {
+	if x != nil {
+		return x.Kinds
 	}
 	return nil
 }
@@ -1212,12 +1366,12 @@ const file_werbot_v1_audit_proto_rawDesc = "" +
 	"\x0fGetEventRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"?\n" +
 	"\x10GetEventResponse\x12+\n" +
-	"\x05event\x18\x01 \x01(\v2\x15.werbot.v1.AuditEventR\x05event\"\x8f\x05\n" +
+	"\x05event\x18\x01 \x01(\v2\x15.werbot.v1.AuditEventR\x05event\"\xc2\x05\n" +
 	"\tAuditSink\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x124\n" +
-	"\x04name\x18\x02 \x01(\tB \xbaH\x1dr\x1b2\x19^[a-z0-9][a-z0-9-]{0,62}$R\x04name\x120\n" +
-	"\x04kind\x18\x03 \x01(\tB\x1c\xbaH\x19r\x17R\awebhookR\x06syslogR\x04otlpR\x04kind\x120\n" +
-	"\x06format\x18\x04 \x01(\tB\x18\xbaH\x15r\x13R\x04ocsfR\x06nativeR\x03cefR\x06format\x12V\n" +
+	"\x04name\x18\x02 \x01(\tB \xbaH\x1dr\x1b2\x19^[a-z0-9][a-z0-9-]{0,62}$R\x04name\x121\n" +
+	"\x04kind\x18\x03 \x01(\tB\x1d\xbaH\x1ar\x182\x16^[a-z][a-z0-9_]{0,31}$R\x04kind\x126\n" +
+	"\x06format\x18\x04 \x01(\tB\x1e\xbaH\x1br\x19R\x04ocsfR\x06nativeR\x03cefR\x04leefR\x06format\x12V\n" +
 	"\n" +
 	"categories\x18\x05 \x03(\tB6\xbaH3\x92\x010\b\x01\x10\x04\x18\x01\"(r&R\x05auditR\bsessionsR\aqueriesR\n" +
 	"tool_callsR\n" +
@@ -1234,7 +1388,13 @@ const file_werbot_v1_audit_proto_rawDesc = "" +
 	"\vlag_seconds\x18\f \x01(\x03R\n" +
 	"lagSeconds\x129\n" +
 	"\n" +
-	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xb5\x01\n" +
+	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12*\n" +
+	"\vconfig_json\x18\x0e \x01(\tB\t\xbaH\x06r\x04(\x80\x80\x01R\n" +
+	"configJson\"W\n" +
+	"\rAuditSinkKind\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
+	"\aformats\x18\x02 \x03(\tR\aformats\x12\x18\n" +
+	"\afeature\x18\x03 \x01(\tR\afeature\"\xb5\x01\n" +
 	"\x0fAuditSinkConfig\x12\x1a\n" +
 	"\x03url\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x03url\x12\"\n" +
 	"\aaddress\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xff\x01R\aaddress\x12\x10\n" +
@@ -1268,18 +1428,22 @@ const file_werbot_v1_audit_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x126\n" +
 	"\x04from\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x04from\"I\n" +
 	"\x1dAuditSinkServiceResetResponse\x12(\n" +
-	"\x04sink\x18\x01 \x01(\v2\x14.werbot.v1.AuditSinkR\x04sink2\x9e\x01\n" +
+	"\x04sink\x18\x01 \x01(\v2\x14.werbot.v1.AuditSinkR\x04sink\"&\n" +
+	"$AuditSinkServiceListSinkKindsRequest\"W\n" +
+	"%AuditSinkServiceListSinkKindsResponse\x12.\n" +
+	"\x05kinds\x18\x01 \x03(\v2\x18.werbot.v1.AuditSinkKindR\x05kinds2\x9e\x01\n" +
 	"\fAuditService\x12I\n" +
 	"\n" +
 	"ListEvents\x12\x1c.werbot.v1.ListEventsRequest\x1a\x1d.werbot.v1.ListEventsResponse\x12C\n" +
-	"\bGetEvent\x12\x1a.werbot.v1.GetEventRequest\x1a\x1b.werbot.v1.GetEventResponse2\xbd\x04\n" +
+	"\bGetEvent\x12\x1a.werbot.v1.GetEventRequest\x1a\x1b.werbot.v1.GetEventResponse2\xb1\x05\n" +
 	"\x10AuditSinkService\x12W\n" +
 	"\x04List\x12&.werbot.v1.AuditSinkServiceListRequest\x1a'.werbot.v1.AuditSinkServiceListResponse\x12]\n" +
 	"\x06Create\x12(.werbot.v1.AuditSinkServiceCreateRequest\x1a).werbot.v1.AuditSinkServiceCreateResponse\x12]\n" +
 	"\x06Update\x12(.werbot.v1.AuditSinkServiceUpdateRequest\x1a).werbot.v1.AuditSinkServiceUpdateResponse\x12]\n" +
 	"\x06Delete\x12(.werbot.v1.AuditSinkServiceDeleteRequest\x1a).werbot.v1.AuditSinkServiceDeleteResponse\x12W\n" +
 	"\x04Test\x12&.werbot.v1.AuditSinkServiceTestRequest\x1a'.werbot.v1.AuditSinkServiceTestResponse\x12Z\n" +
-	"\x05Reset\x12'.werbot.v1.AuditSinkServiceResetRequest\x1a(.werbot.v1.AuditSinkServiceResetResponseB\x91\x01\n" +
+	"\x05Reset\x12'.werbot.v1.AuditSinkServiceResetRequest\x1a(.werbot.v1.AuditSinkServiceResetResponse\x12r\n" +
+	"\rListSinkKinds\x12/.werbot.v1.AuditSinkServiceListSinkKindsRequest\x1a0.werbot.v1.AuditSinkServiceListSinkKindsResponseB\x91\x01\n" +
 	"\rcom.werbot.v1B\n" +
 	"AuditProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
@@ -1296,69 +1460,75 @@ func file_werbot_v1_audit_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_audit_proto_rawDescData
 }
 
-var file_werbot_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_werbot_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_werbot_v1_audit_proto_goTypes = []any{
-	(*AuditEvent)(nil),                     // 0: werbot.v1.AuditEvent
-	(*ListEventsRequest)(nil),              // 1: werbot.v1.ListEventsRequest
-	(*ListEventsResponse)(nil),             // 2: werbot.v1.ListEventsResponse
-	(*GetEventRequest)(nil),                // 3: werbot.v1.GetEventRequest
-	(*GetEventResponse)(nil),               // 4: werbot.v1.GetEventResponse
-	(*AuditSink)(nil),                      // 5: werbot.v1.AuditSink
-	(*AuditSinkConfig)(nil),                // 6: werbot.v1.AuditSinkConfig
-	(*AuditSinkServiceListRequest)(nil),    // 7: werbot.v1.AuditSinkServiceListRequest
-	(*AuditSinkServiceListResponse)(nil),   // 8: werbot.v1.AuditSinkServiceListResponse
-	(*AuditSinkServiceCreateRequest)(nil),  // 9: werbot.v1.AuditSinkServiceCreateRequest
-	(*AuditSinkServiceCreateResponse)(nil), // 10: werbot.v1.AuditSinkServiceCreateResponse
-	(*AuditSinkServiceUpdateRequest)(nil),  // 11: werbot.v1.AuditSinkServiceUpdateRequest
-	(*AuditSinkServiceUpdateResponse)(nil), // 12: werbot.v1.AuditSinkServiceUpdateResponse
-	(*AuditSinkServiceDeleteRequest)(nil),  // 13: werbot.v1.AuditSinkServiceDeleteRequest
-	(*AuditSinkServiceDeleteResponse)(nil), // 14: werbot.v1.AuditSinkServiceDeleteResponse
-	(*AuditSinkServiceTestRequest)(nil),    // 15: werbot.v1.AuditSinkServiceTestRequest
-	(*AuditSinkServiceTestResponse)(nil),   // 16: werbot.v1.AuditSinkServiceTestResponse
-	(*AuditSinkServiceResetRequest)(nil),   // 17: werbot.v1.AuditSinkServiceResetRequest
-	(*AuditSinkServiceResetResponse)(nil),  // 18: werbot.v1.AuditSinkServiceResetResponse
-	(*structpb.Struct)(nil),                // 19: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),          // 20: google.protobuf.Timestamp
+	(*AuditEvent)(nil),                            // 0: werbot.v1.AuditEvent
+	(*ListEventsRequest)(nil),                     // 1: werbot.v1.ListEventsRequest
+	(*ListEventsResponse)(nil),                    // 2: werbot.v1.ListEventsResponse
+	(*GetEventRequest)(nil),                       // 3: werbot.v1.GetEventRequest
+	(*GetEventResponse)(nil),                      // 4: werbot.v1.GetEventResponse
+	(*AuditSink)(nil),                             // 5: werbot.v1.AuditSink
+	(*AuditSinkKind)(nil),                         // 6: werbot.v1.AuditSinkKind
+	(*AuditSinkConfig)(nil),                       // 7: werbot.v1.AuditSinkConfig
+	(*AuditSinkServiceListRequest)(nil),           // 8: werbot.v1.AuditSinkServiceListRequest
+	(*AuditSinkServiceListResponse)(nil),          // 9: werbot.v1.AuditSinkServiceListResponse
+	(*AuditSinkServiceCreateRequest)(nil),         // 10: werbot.v1.AuditSinkServiceCreateRequest
+	(*AuditSinkServiceCreateResponse)(nil),        // 11: werbot.v1.AuditSinkServiceCreateResponse
+	(*AuditSinkServiceUpdateRequest)(nil),         // 12: werbot.v1.AuditSinkServiceUpdateRequest
+	(*AuditSinkServiceUpdateResponse)(nil),        // 13: werbot.v1.AuditSinkServiceUpdateResponse
+	(*AuditSinkServiceDeleteRequest)(nil),         // 14: werbot.v1.AuditSinkServiceDeleteRequest
+	(*AuditSinkServiceDeleteResponse)(nil),        // 15: werbot.v1.AuditSinkServiceDeleteResponse
+	(*AuditSinkServiceTestRequest)(nil),           // 16: werbot.v1.AuditSinkServiceTestRequest
+	(*AuditSinkServiceTestResponse)(nil),          // 17: werbot.v1.AuditSinkServiceTestResponse
+	(*AuditSinkServiceResetRequest)(nil),          // 18: werbot.v1.AuditSinkServiceResetRequest
+	(*AuditSinkServiceResetResponse)(nil),         // 19: werbot.v1.AuditSinkServiceResetResponse
+	(*AuditSinkServiceListSinkKindsRequest)(nil),  // 20: werbot.v1.AuditSinkServiceListSinkKindsRequest
+	(*AuditSinkServiceListSinkKindsResponse)(nil), // 21: werbot.v1.AuditSinkServiceListSinkKindsResponse
+	(*structpb.Struct)(nil),                       // 22: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),                 // 23: google.protobuf.Timestamp
 }
 var file_werbot_v1_audit_proto_depIdxs = []int32{
-	19, // 0: werbot.v1.AuditEvent.data:type_name -> google.protobuf.Struct
-	20, // 1: werbot.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
-	20, // 2: werbot.v1.ListEventsRequest.from:type_name -> google.protobuf.Timestamp
-	20, // 3: werbot.v1.ListEventsRequest.to:type_name -> google.protobuf.Timestamp
+	22, // 0: werbot.v1.AuditEvent.data:type_name -> google.protobuf.Struct
+	23, // 1: werbot.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
+	23, // 2: werbot.v1.ListEventsRequest.from:type_name -> google.protobuf.Timestamp
+	23, // 3: werbot.v1.ListEventsRequest.to:type_name -> google.protobuf.Timestamp
 	0,  // 4: werbot.v1.ListEventsResponse.events:type_name -> werbot.v1.AuditEvent
 	0,  // 5: werbot.v1.GetEventResponse.event:type_name -> werbot.v1.AuditEvent
-	6,  // 6: werbot.v1.AuditSink.config:type_name -> werbot.v1.AuditSinkConfig
-	20, // 7: werbot.v1.AuditSink.last_success_at:type_name -> google.protobuf.Timestamp
-	20, // 8: werbot.v1.AuditSink.failing_since:type_name -> google.protobuf.Timestamp
-	20, // 9: werbot.v1.AuditSink.created_at:type_name -> google.protobuf.Timestamp
+	7,  // 6: werbot.v1.AuditSink.config:type_name -> werbot.v1.AuditSinkConfig
+	23, // 7: werbot.v1.AuditSink.last_success_at:type_name -> google.protobuf.Timestamp
+	23, // 8: werbot.v1.AuditSink.failing_since:type_name -> google.protobuf.Timestamp
+	23, // 9: werbot.v1.AuditSink.created_at:type_name -> google.protobuf.Timestamp
 	5,  // 10: werbot.v1.AuditSinkServiceListResponse.sinks:type_name -> werbot.v1.AuditSink
 	5,  // 11: werbot.v1.AuditSinkServiceCreateRequest.sink:type_name -> werbot.v1.AuditSink
 	5,  // 12: werbot.v1.AuditSinkServiceCreateResponse.sink:type_name -> werbot.v1.AuditSink
 	5,  // 13: werbot.v1.AuditSinkServiceUpdateRequest.sink:type_name -> werbot.v1.AuditSink
 	5,  // 14: werbot.v1.AuditSinkServiceUpdateResponse.sink:type_name -> werbot.v1.AuditSink
-	20, // 15: werbot.v1.AuditSinkServiceResetRequest.from:type_name -> google.protobuf.Timestamp
+	23, // 15: werbot.v1.AuditSinkServiceResetRequest.from:type_name -> google.protobuf.Timestamp
 	5,  // 16: werbot.v1.AuditSinkServiceResetResponse.sink:type_name -> werbot.v1.AuditSink
-	1,  // 17: werbot.v1.AuditService.ListEvents:input_type -> werbot.v1.ListEventsRequest
-	3,  // 18: werbot.v1.AuditService.GetEvent:input_type -> werbot.v1.GetEventRequest
-	7,  // 19: werbot.v1.AuditSinkService.List:input_type -> werbot.v1.AuditSinkServiceListRequest
-	9,  // 20: werbot.v1.AuditSinkService.Create:input_type -> werbot.v1.AuditSinkServiceCreateRequest
-	11, // 21: werbot.v1.AuditSinkService.Update:input_type -> werbot.v1.AuditSinkServiceUpdateRequest
-	13, // 22: werbot.v1.AuditSinkService.Delete:input_type -> werbot.v1.AuditSinkServiceDeleteRequest
-	15, // 23: werbot.v1.AuditSinkService.Test:input_type -> werbot.v1.AuditSinkServiceTestRequest
-	17, // 24: werbot.v1.AuditSinkService.Reset:input_type -> werbot.v1.AuditSinkServiceResetRequest
-	2,  // 25: werbot.v1.AuditService.ListEvents:output_type -> werbot.v1.ListEventsResponse
-	4,  // 26: werbot.v1.AuditService.GetEvent:output_type -> werbot.v1.GetEventResponse
-	8,  // 27: werbot.v1.AuditSinkService.List:output_type -> werbot.v1.AuditSinkServiceListResponse
-	10, // 28: werbot.v1.AuditSinkService.Create:output_type -> werbot.v1.AuditSinkServiceCreateResponse
-	12, // 29: werbot.v1.AuditSinkService.Update:output_type -> werbot.v1.AuditSinkServiceUpdateResponse
-	14, // 30: werbot.v1.AuditSinkService.Delete:output_type -> werbot.v1.AuditSinkServiceDeleteResponse
-	16, // 31: werbot.v1.AuditSinkService.Test:output_type -> werbot.v1.AuditSinkServiceTestResponse
-	18, // 32: werbot.v1.AuditSinkService.Reset:output_type -> werbot.v1.AuditSinkServiceResetResponse
-	25, // [25:33] is the sub-list for method output_type
-	17, // [17:25] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	6,  // 17: werbot.v1.AuditSinkServiceListSinkKindsResponse.kinds:type_name -> werbot.v1.AuditSinkKind
+	1,  // 18: werbot.v1.AuditService.ListEvents:input_type -> werbot.v1.ListEventsRequest
+	3,  // 19: werbot.v1.AuditService.GetEvent:input_type -> werbot.v1.GetEventRequest
+	8,  // 20: werbot.v1.AuditSinkService.List:input_type -> werbot.v1.AuditSinkServiceListRequest
+	10, // 21: werbot.v1.AuditSinkService.Create:input_type -> werbot.v1.AuditSinkServiceCreateRequest
+	12, // 22: werbot.v1.AuditSinkService.Update:input_type -> werbot.v1.AuditSinkServiceUpdateRequest
+	14, // 23: werbot.v1.AuditSinkService.Delete:input_type -> werbot.v1.AuditSinkServiceDeleteRequest
+	16, // 24: werbot.v1.AuditSinkService.Test:input_type -> werbot.v1.AuditSinkServiceTestRequest
+	18, // 25: werbot.v1.AuditSinkService.Reset:input_type -> werbot.v1.AuditSinkServiceResetRequest
+	20, // 26: werbot.v1.AuditSinkService.ListSinkKinds:input_type -> werbot.v1.AuditSinkServiceListSinkKindsRequest
+	2,  // 27: werbot.v1.AuditService.ListEvents:output_type -> werbot.v1.ListEventsResponse
+	4,  // 28: werbot.v1.AuditService.GetEvent:output_type -> werbot.v1.GetEventResponse
+	9,  // 29: werbot.v1.AuditSinkService.List:output_type -> werbot.v1.AuditSinkServiceListResponse
+	11, // 30: werbot.v1.AuditSinkService.Create:output_type -> werbot.v1.AuditSinkServiceCreateResponse
+	13, // 31: werbot.v1.AuditSinkService.Update:output_type -> werbot.v1.AuditSinkServiceUpdateResponse
+	15, // 32: werbot.v1.AuditSinkService.Delete:output_type -> werbot.v1.AuditSinkServiceDeleteResponse
+	17, // 33: werbot.v1.AuditSinkService.Test:output_type -> werbot.v1.AuditSinkServiceTestResponse
+	19, // 34: werbot.v1.AuditSinkService.Reset:output_type -> werbot.v1.AuditSinkServiceResetResponse
+	21, // 35: werbot.v1.AuditSinkService.ListSinkKinds:output_type -> werbot.v1.AuditSinkServiceListSinkKindsResponse
+	27, // [27:36] is the sub-list for method output_type
+	18, // [18:27] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_audit_proto_init() }
@@ -1372,7 +1542,7 @@ func file_werbot_v1_audit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_audit_proto_rawDesc), len(file_werbot_v1_audit_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

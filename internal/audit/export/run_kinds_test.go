@@ -75,12 +75,10 @@ func sizes(calls []fakeCall) []int {
 }
 
 // kindEnv is a runEnv with the core kinds plus kinds, every feature
-// granted and a metrics registry. audit_sink takes any kind name, as it
-// will once migration 00580 (T3) drops the kind list.
+// granted and a metrics registry.
 func kindEnv(t *testing.T, kinds ...sdk.AuditSinkKind) *runEnv {
 	t.Helper()
 	e := newRunEnv(t)
-	e.exec(t, "ALTER TABLE audit_sink DROP CONSTRAINT audit_sink_kind_check")
 	e.deps.Kinds = NewRegistry(append(CoreKinds(), kinds...)...)
 	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true, Configure: true} }
 	e.deps.Metrics = metrics.NewRegistry()

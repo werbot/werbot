@@ -49,7 +49,7 @@ var coreKinds = NewRegistry(CoreKinds()...)
 
 // Fixed texts of a sink whose kind cannot deliver; the cursor stays.
 var (
-	errUnknownKind = errors.New("unknown sink kind")
+	ErrUnknownKind = errors.New("unknown sink kind") // also the sink API's text (AuditSinkService)
 	errNotLicensed = errors.New("feature not licensed")
 )
 
@@ -59,7 +59,7 @@ func (d Deps) kind(name string) (sdk.AuditSinkKind, error) {
 	k, ok := cmp.Or(d.Kinds, coreKinds).Lookup(name)
 	switch {
 	case !ok:
-		return k, errUnknownKind
+		return k, ErrUnknownKind
 	case k.Feature != "" && (d.License == nil || !d.License(k.Feature).Enforce):
 		return k, errNotLicensed
 	}
