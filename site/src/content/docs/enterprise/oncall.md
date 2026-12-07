@@ -16,6 +16,16 @@ Open **Organization, On-call** (owners and admins; a change asks for your second
 
 Werbot checks the key with PagerDuty before it stores it: a key PagerDuty refuses is answered with `pagerduty rejected the token`, and a PagerDuty that cannot be reached with `pagerduty unavailable`. The key is stored sealed with the server keys. It is never shown again, never answered by the API and never logged; the audit event `oncall.config.set` names only the region. **Disconnect** deletes the key (`oncall.config.delete`): the policies keep their schedules but stop asking PagerDuty until a key is saved again.
 
+## Account links
+
+Members can link their PagerDuty accounts on **Profile, Linked accounts** by signing in at PagerDuty ([Linked accounts](/enterprise/chatops/#linked-accounts)). Werbot then matches a person on shift by the link first ([Who is on call](#who-is-on-call)). To turn it on:
+
+1. Create an OAuth app in PagerDuty: a public client with PKCE (no client secret) and the scope `openid`. Use `https://<web>/api/ee/links/callback/pagerduty` as its redirect URL.
+2. On **Organization, On-call**, fill in **OAuth client ID** with the app's client ID and **Account subdomain** with the `<subdomain>` of `<subdomain>.pagerduty.com` (lowercase letters, digits and dashes, at most 63).
+3. Paste the **PagerDuty API key** again and press **Save**: every save of the PagerDuty settings needs the key.
+
+A sign-in counts only for a PagerDuty user of that subdomain. An empty client ID or subdomain turns linking off; existing links stay but are not used. The audit event `oncall.config.set` names the region, the client ID and the subdomain.
+
 ## Policies
 
 The **Policies** card lists the manual approval policies. Pick one to set:
@@ -31,7 +41,9 @@ Changes are audited as `oncall.policy.set`. The API is `werbot.ee.v1.OnCallServi
 
 When a person creates an access request under a policy with schedules, Werbot asks PagerDuty (`GET /oncalls`) for the people on shift now in those schedules, with their users. A shift that has started and not ended counts.
 
-**Verified emails only.** A person on shift matches the enabled member of the organization whose **verified** email is the email of the PagerDuty user, compared without case. An unverified email never matches. An email becomes verified when its owner proves the mailbox ([Verified emails](/jit/#verified-emails)):
+**Linked account first.** A person on shift matches the enabled member who linked that PagerDuty account, while [account links](#account-links) are on. A person without a link, or everyone while linking is off, falls back to the verified email.
+
+**Verified emails only.** Otherwise a person on shift matches the enabled member of the organization whose **verified** email is the email of the PagerDuty user, compared without case. An unverified email never matches. An email becomes verified when its owner proves the mailbox ([Verified emails](/jit/#verified-emails)):
 
 - accepting an invite sent to it;
 - resetting the password through a link sent to it;
@@ -50,6 +62,6 @@ Microsoft Entra ID sends no `email_verified` over OpenID Connect, so Entra OIDC 
 
 ## When a requester on call is not approved
 
-**Approve a requester on call** applies only to a person's own access request under a policy without `four_eyes` and without an [approval chain](/enterprise/approval-chains/). These stay manual: requests under four eyes or a chain, agent requests, command approvals and plans. It also needs a matching verified email and a known shift end, as above.
+**Approve a requester on call** applies only to a person's own access request under a policy without `four_eyes` and without an [approval chain](/enterprise/approval-chains/). These stay manual: requests under four eyes or a chain, agent requests, command approvals and plans. It also needs a linked account or a matching verified email, and a known shift end, as above.
 
 Werbot is tested against a stand-in that follows the PagerDuty REST API documentation; a check against a live PagerDuty account is on the release checklist.
