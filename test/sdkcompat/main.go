@@ -169,7 +169,7 @@ func deliverSink(ctx context.Context, cfg audit.SinkConfig, recs []audit.Record)
 	if err := json.Unmarshal(cfg.Config, &c); err != nil {
 		return &audit.RetryAfterError{After: time.Minute}
 	}
-	_, _ = cfg.ID, cfg.Secret
+	_, _, _ = cfg.ID, cfg.Secret, cfg.Format
 	return audit.SendSyslog(ctx, c, recs)
 }
 

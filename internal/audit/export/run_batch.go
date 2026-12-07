@@ -58,7 +58,7 @@ func sinkOf(d Deps, row dbq.GetSinkForExportRow) (kindSink, error) {
 	if format == nil {
 		return kindSink{}, fmt.Errorf("unknown sink format %q", row.Format)
 	}
-	return kindSink{kind: k, cfg: sdkaudit.SinkConfig{ID: row.ID, Config: row.Config, Secret: secret}, format: format}, nil
+	return kindSink{kind: k, cfg: sdkaudit.SinkConfig{ID: row.ID, Config: row.Config, Secret: secret, Format: row.Format}, format: format}, nil
 }
 
 // prepare formats the events of b the sink takes, until the bodies would

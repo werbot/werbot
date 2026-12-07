@@ -30,11 +30,13 @@ type Record struct {
 }
 
 // SinkConfig is the stored config of one sink: Config is its JSON object,
-// Secret its opened secret (nil for none).
+// Secret its opened secret (nil for none) and Format its stored format, one
+// of the kind's Formats: the format the records' Body is in.
 type SinkConfig struct {
 	ID     uuid.UUID
 	Config json.RawMessage
 	Secret []byte
+	Format string
 }
 
 // RetryAfterError is a receiver asking to be called again after After; the

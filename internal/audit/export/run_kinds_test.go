@@ -224,6 +224,7 @@ func TestRunPassesSinkConfig(t *testing.T) {
 	assert.Equal(t, sink, c.cfg.ID)
 	assert.JSONEq(t, `{"endpoint":"https://siem.example.test"}`, string(c.cfg.Config))
 	assert.Equal(t, []byte("api-k3y"), c.cfg.Secret, "the opened secret")
+	assert.Equal(t, "native", c.cfg.Format, "the stored format")
 	require.Len(t, c.recs, 1)
 	r := c.recs[0]
 	assert.Equal(t, id, r.ID)

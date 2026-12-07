@@ -23,6 +23,7 @@ import (
 // time its context had left and the record count.
 type kindCall struct {
 	config, secret []byte
+	format         string
 	left           time.Duration
 	records        int
 }
@@ -50,7 +51,7 @@ func (f *fakeKind) kind(name string, formats ...string) sdk.AuditSinkKind {
 			deadline, _ := ctx.Deadline()
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			f.delivered = append(f.delivered, kindCall{config: sc.Config, secret: sc.Secret, left: time.Until(deadline), records: len(recs)})
+			f.delivered = append(f.delivered, kindCall{config: sc.Config, secret: sc.Secret, format: sc.Format, left: time.Until(deadline), records: len(recs)})
 			return f.fail
 		}}
 }
@@ -199,7 +200,6 @@ func TestUpdateModuleSinkKeepsSecret(t *testing.T) {
 	s, _, err := e.sinks.Create(t.Context(), e.admin(), moduleSink("siem", `{"url": "https://a.example.test", "n": 1}`), "tok-old")
 	require.NoError(t, err)
 	before := e.row(t, s.ID)
-
 	same := s
 	same.ConfigJSON = json.RawMessage(`{"n":1,"url":"https://a.example.test"}`)
 	same.Categories = []string{"audit", "sessions"}
@@ -208,7 +208,6 @@ func TestUpdateModuleSinkKeepsSecret(t *testing.T) {
 	assert.Equal(t, []string{"audit", "sessions"}, got.Categories)
 	assert.Equal(t, "tok-old", string(e.fake.last(&e.fake.validated).secret), "Validate gets the stored secret")
 	assert.Equal(t, before.Ciphertext, e.row(t, s.ID).Ciphertext, "the sealed secret is kept")
-
 	moved := s
 	moved.ConfigJSON = json.RawMessage(`{"url": "https://b.example.test", "n": 1}`)
 	_, err = e.sinks.Update(t.Context(), e.admin(), moved, "")
@@ -275,6 +274,7 @@ func TestTestModuleSink(t *testing.T) {
 	d := e.fake.last(&e.fake.delivered)
 	assert.Equal(t, 1, d.records)
 	assert.Equal(t, "tok-s3cret", string(d.secret))
+	assert.Equal(t, "ocsf", d.format, "the stored format")
 	assert.JSONEq(t, `{"url": "https://siem.example.test"}`, string(d.config))
 	assert.LessOrEqual(t, d.left, time.Minute, "bounded by 60 s, not the kind's 5 min")
 	assert.Greater(t, d.left, 50*time.Second)
