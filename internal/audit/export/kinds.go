@@ -15,7 +15,7 @@ import (
 // Open as in phase 3.
 func CoreKinds() []sdk.AuditSinkKind {
 	kind := func(name string, formats ...string) sdk.AuditSinkKind {
-		return sdk.AuditSinkKind{Kind: name, Formats: formats, MaxBatch: batchSize, MaxBatchBytes: maxBatchBytes, Timeout: DeliveryTimeout,
+		return sdk.AuditSinkKind{Kind: name, Formats: formats, MaxBatch: defaultMaxBatch, MaxBatchBytes: defaultMaxBatchBytes, Timeout: DeliveryTimeout,
 			Validate: func(config json.RawMessage, secret []byte) error { return coreValidate(name, config, secret) },
 			Deliver: func(ctx context.Context, sc sdkaudit.SinkConfig, recs []sdkaudit.Record) error {
 				return coreDeliver(ctx, name, sc, recs)

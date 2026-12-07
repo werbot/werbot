@@ -1,6 +1,7 @@
 package export
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/secretbox"
+	"github.com/werbot/werbot/sdk"
 )
 
 // EmailQueue enqueues an email in the caller's transaction (notify.Queue).
@@ -32,15 +34,37 @@ type Deps struct {
 	WebURL  string
 	Metrics *metrics.Registry
 	Logger  *slog.Logger
+	// Kinds are the sink kinds; nil: the core kinds only.
+	Kinds *Registry
+	// License is the grant of a feature; nil: nothing is granted.
+	License func(sdk.Feature) sdk.Grant
 }
 
-// Limits of one Run: events per read, bodies per delivery, and the time
-// after which Run leaves the rest to the next one.
-const (
-	batchSize     = 500
-	maxBatchBytes = 1 << 20
-	runBudget     = time.Minute
+// runBudget is the time after which Run leaves the rest to the next one;
+// the kind of the sink sets the batch limits.
+const runBudget = time.Minute
+
+// coreKinds serves Deps without Kinds.
+var coreKinds = NewRegistry(CoreKinds()...)
+
+// Fixed texts of a sink whose kind cannot deliver; the cursor stays.
+var (
+	errUnknownKind = errors.New("unknown sink kind")
+	errNotLicensed = errors.New("feature not licensed")
 )
+
+// kind is the registered kind name; a module kind needs its feature
+// enforced (an expired license keeps delivering).
+func (d Deps) kind(name string) (sdk.AuditSinkKind, error) {
+	k, ok := cmp.Or(d.Kinds, coreKinds).Lookup(name)
+	switch {
+	case !ok:
+		return k, errUnknownKind
+	case k.Feature != "" && (d.License == nil || !d.License(k.Feature).Enforce):
+		return k, errNotLicensed
+	}
+	return k, nil
+}
 
 // step is what follows one batch.
 type step int
@@ -77,6 +101,7 @@ func Run(ctx context.Context, d Deps, orgID, sinkID uuid.UUID) error {
 // holds back the xmin bound of other sinks (Ruling G11).
 func runOnce(ctx context.Context, d Deps, org, sinkID uuid.UUID, s Stream) (st step, err error) {
 	var failed error
+	var late int
 	err = dbx.InOrg(ctx, d.Pool, org, uuid.Nil, recovered(ctx, d, sinkID, func(tx pgx.Tx) error {
 		row, ok, err := lockedSink(ctx, dbq.New(tx), org, sinkID)
 		switch {
@@ -86,12 +111,15 @@ func runOnce(ctx context.Context, d Deps, org, sinkID uuid.UUID, s Stream) (st s
 			st = stepNext
 			return nil
 		}
-		st, failed, err = exportBatch(ctx, d, tx, org, row, s)
+		st, late, failed, err = exportBatch(ctx, d, tx, org, row, s)
 		return err
 	}))
 	if err != nil {
 		recordFailure(ctx, d, org, sinkID, err)
 		return stepStop, err
+	}
+	if late > 0 { // after COMMIT: a rolled-back batch counts nothing
+		d.Metrics.Counter(LateMetric, "Audit events delivered after the sink time window.", "sink", sinkID.String()).Add(uint64(late))
 	}
 	return st, failed
 }
@@ -120,27 +148,37 @@ func readsQueries(categories []string) bool {
 	return slices.ContainsFunc(queryCategories, func(c string) bool { return slices.Contains(categories, c) })
 }
 
-// exportBatch reads, delivers and records one batch. failed is the sink's
-// error (config, format or delivery), recorded on the sink; err is a
-// database error, which rolls the transaction back.
-func exportBatch(ctx context.Context, d Deps, tx pgx.Tx, org uuid.UUID, row dbq.GetSinkForExportRow, s Stream) (st step, failed, err error) {
+// exportBatch reads, delivers and records one batch. late counts the late
+// records of a delivered batch. failed is the sink's error (kind, license,
+// config, format or delivery), recorded on the sink; err is a database
+// error, which rolls the transaction back.
+func exportBatch(ctx context.Context, d Deps, tx pgx.Tx, org uuid.UUID, row dbq.GetSinkForExportRow, s Stream) (st step, late int, failed, err error) {
 	q := dbq.New(tx)
-	b, err := Read(ctx, tx, org, s, cursorOf(row, s), batchSize)
-	if err != nil {
-		return stepStop, nil, err
+	sink, failed := sinkOf(d, row)
+	if failed != nil {
+		return stepStop, 0, failed, sinkFailed(ctx, q, org, row, failed)
 	}
-	out, failed := prepare(d, row, b)
+	b, err := Read(ctx, tx, org, s, cursorOf(row, s), sink.kind.MaxBatch)
+	if err != nil {
+		return stepStop, 0, nil, err
+	}
+	out, failed := prepare(sink, row, b)
 	if failed == nil {
 		out.to = cutCursor(b, out.used)
 		failed = out.deliver(ctx)
 	}
 	switch {
 	case failed == nil:
-		return out.next(b), nil, saveDelivered(ctx, q, org, row, s, out)
+		return out.next(b), out.late, nil, saveDelivered(ctx, q, org, row, s, out)
 	case errors.Is(failed, ErrGone):
-		return stepStop, nil, disableGone(ctx, d, tx, org, row.ID)
+		return stepStop, 0, nil, disableGone(ctx, d, tx, org, row.ID)
 	}
-	return stepStop, failed, q.SinkFailed(ctx, dbq.SinkFailedParams{LastError: failed.Error(), ID: row.ID, OrgID: org})
+	return stepStop, 0, failed, sinkFailed(ctx, q, org, row, failed)
+}
+
+// sinkFailed records failed as the sink's last error.
+func sinkFailed(ctx context.Context, q *dbq.Queries, org uuid.UUID, row dbq.GetSinkForExportRow, failed error) error {
+	return q.SinkFailed(ctx, dbq.SinkFailedParams{LastError: failed.Error(), ID: row.ID, OrgID: org})
 }
 
 // cursorOf is the sink's position in stream s.

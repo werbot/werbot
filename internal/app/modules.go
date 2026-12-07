@@ -69,7 +69,8 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	reg *metrics.Registry, logger *slog.Logger) (*hostmodules.Host, error) {
 	s.periodic = append(s.periodic, system.RegisterLicenseJobs(s.workers, s.Licenses)...)
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
-		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, WebURL: s.OIDC.WebURL}, mods)
+		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, WebURL: s.OIDC.WebURL,
+		AuditSinks: s.SinkKinds}, mods)
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}

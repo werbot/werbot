@@ -41,6 +41,7 @@ import (
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore"
 	"github.com/werbot/werbot/internal/system"
+	"github.com/werbot/werbot/sdk"
 )
 
 // feedsConfig is where the feed jobs download; tests point it at a closed
@@ -147,6 +148,7 @@ type services struct {
 	Recordings *session.Recordings
 	Audit      *audit.Service
 	Sinks      *audit.Sinks
+	SinkKinds  *export.Registry // the audit sink kinds: the core ones, then the modules' in Init
 	Relay      *relay.Relay
 	IdPs       *oidclogin.Store //nolint:revive // name fixed by contract
 	OIDC       oidclogin.Config
@@ -181,6 +183,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool}
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
+	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
 	s.Sinks = audit.NewSinks(pool, box, formats)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
 		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}})
@@ -226,9 +229,20 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
-		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger}, cfg.AuditRetention, store)...)
+		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.grant},
+		cfg.AuditRetention, store)...)
 	s.workers, s.periodic = workers, periodic
 	return s, nil
+}
+
+// grant is the installation's grant of f, read when asked: the licenses
+// load after newServices, before any job runs; none loaded grants nothing.
+func (s *services) grant(f sdk.Feature) sdk.Grant {
+	if s.Licenses == nil {
+		return sdk.Grant{}
+	}
+	enforce, configure := s.Licenses.Grant(string(f))
+	return sdk.Grant{Enforce: enforce, Configure: configure}
 }
 
 // newJobs creates the River client (not started) of the workers and

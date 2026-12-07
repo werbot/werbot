@@ -13,9 +13,13 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// maxKindTimeout bounds AuditSinkKind.Timeout: one Deliver within the
-// audit.export job.
-const maxKindTimeout = 5*time.Minute + 30*time.Second
+// Kind limits: the defaults of a zero MaxBatch and MaxBatchBytes, and the
+// bound of AuditSinkKind.Timeout (one Deliver within the audit.export job).
+const (
+	defaultMaxBatch      = 500
+	defaultMaxBatchBytes = 1 << 20
+	maxKindTimeout       = 5*time.Minute + 30*time.Second
+)
 
 var (
 	kindName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
@@ -48,8 +52,8 @@ func (r *Registry) Add(k sdk.AuditSinkKind) error {
 	if reason := invalidKind(k); reason != "" {
 		return fmt.Errorf("sdk: invalid audit sink kind %q: %s", k.Kind, reason)
 	}
-	k.MaxBatch = cmp.Or(k.MaxBatch, batchSize)
-	k.MaxBatchBytes = cmp.Or(k.MaxBatchBytes, maxBatchBytes)
+	k.MaxBatch = cmp.Or(k.MaxBatch, defaultMaxBatch)
+	k.MaxBatchBytes = cmp.Or(k.MaxBatchBytes, defaultMaxBatchBytes)
 	k.Timeout = cmp.Or(k.Timeout, DeliveryTimeout)
 	r.mu.Lock()
 	defer r.mu.Unlock()

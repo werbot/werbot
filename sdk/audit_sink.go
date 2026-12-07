@@ -30,8 +30,9 @@ type AuditSinkKind struct {
 	// Timeout bounds one Deliver; 0 → 15 s, at most 5m30s.
 	Timeout time.Duration
 	// Validate checks a config object and an opened secret (nil for none)
-	// before they are stored; the error is shown to the admin and must not
-	// hold the secret.
+	// before they are stored, and again before every batch Run delivers, so
+	// it must be cheap and offline (no network). Its error is shown to the
+	// admin and stored as the sink's last error: it must not hold the secret.
 	Validate func(config json.RawMessage, secret []byte) error
 	// Deliver sends recs in order; nil means the receiver has every record.
 	// An error leaves the cursor where it was, so the batch comes again;
