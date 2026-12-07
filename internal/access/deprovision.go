@@ -7,12 +7,14 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/access/dbq"
+	"github.com/werbot/werbot/sdk"
 )
 
 // RevokeMemberAccess revokes, in tx, every live grant of userID in orgID and
 // cancels every pending request of the user there, each audited by the
 // system with reason "deprovision" (access.grant.revoke,
-// access.request.cancel). A second call finds nothing and writes nothing.
+// access.request.cancel), and tells the channels of each canceled request
+// in tx. A second call finds nothing and writes nothing.
 func (s *Service) RevokeMemberAccess(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error {
 	q := dbq.New(tx)
 	grants, err := q.RevokeMemberGrants(ctx, dbq.RevokeMemberGrantsParams{OrgID: orgID, UserID: userID})
@@ -31,6 +33,9 @@ func (s *Service) RevokeMemberAccess(ctx context.Context, tx pgx.Tx, orgID, user
 	}
 	for _, id := range requests {
 		if err := auditAs(ctx, tx, orgID, "system", nil, "access.request.cancel", "approval", id, map[string]any{"reason": "deprovision"}); err != nil {
+			return err
+		}
+		if err := s.channelEvent(ctx, tx, sdk.NotifyApproval, Approval{ID: id, OrgID: orgID}, nil); err != nil {
 			return err
 		}
 	}

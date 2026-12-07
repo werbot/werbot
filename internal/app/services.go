@@ -26,6 +26,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oidclogin"
 	"github.com/werbot/werbot/internal/identity/sso"
 	"github.com/werbot/werbot/internal/inventory"
+	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/jobs"
@@ -142,6 +143,7 @@ type services struct {
 	periodic   []*river.PeriodicJob // every periodic job of Jobs
 	MCP        mcpCreds             // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
 	pool       *pgxpool.Pool        // the login rate limits of /api/sso/
+	modules    *hostmodules.Host    // the approval channels of accessChannels; initModules sets it
 }
 
 // newServices wires the services and this replica's relay (not started),
@@ -166,7 +168,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.Sinks = audit.NewSinks(pool, box, formats)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
-		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask})
+		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles})
 	// teams and members read s.Identity, which is set below, before any request is served.
 	s.Policy = policy.New(policy.Deps{Pool: pool, Resources: policyResources{s.Inventory}, Bindings: policyBindings{s.Access},

@@ -18,8 +18,8 @@ import (
 const planMailMax = 4 << 10
 
 // createPlan stores a as a pending plan with its steps, waiting at most
-// pendingTTL, audits it, runs the hooks and mails those who may approve
-// every step.
+// pendingTTL, audits it, runs the hooks, tells the channels and mails those
+// who may approve every step.
 func (s *Service) createPlan(ctx context.Context, st Store, tx pgx.Tx, a *Approval, pendingTTL time.Duration) error {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
@@ -44,6 +44,9 @@ func (s *Service) createPlan(ctx context.Context, st Store, tx pgx.Tx, a *Approv
 		return err
 	}
 	if to, err = s.started(ctx, st, tx, a, to); err != nil {
+		return err
+	}
+	if err := s.pendingEvent(ctx, tx, *a, to); err != nil {
 		return err
 	}
 	return s.mail(ctx, tx, to, "access_request", s.planMail(e, *a))

@@ -86,8 +86,12 @@ func (j moduleJobs) AddWorker(kind string, fn func(ctx context.Context, args jso
 }
 
 // addWorker registers w for kind; a kind workers already has (a core job
-// kind, or this module's twice) is an error, not River's panic.
+// kind, or this module's twice) is an error, not River's panic, and so is
+// notify.channel, the core's kind Init adds after the modules.
 func addWorker(workers *river.Workers, kind string, w *moduleWorker) (err error) {
+	if kind == (NotifyChannelArgs{}).Kind() {
+		return fmt.Errorf("sdk: job kind %q is the core's", kind)
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("sdk: job kind %q: %v", kind, r)

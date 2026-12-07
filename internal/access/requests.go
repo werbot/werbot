@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
 const maxReason = 1024
@@ -165,7 +166,7 @@ func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e eva
 }
 
 // grantApproved grants a new auto or break-glass request a; break-glass
-// mails the owners and admins.
+// mails the owners and admins and tells the channels.
 func (s *Service) grantApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a Approval, ts []target) error {
 	if !a.BreakGlass {
 		if err := auditAs(ctx, tx, a.OrgID, "system", nil, "access.request.approve", "approval", a.ID, map[string]any{"auto": true}); err != nil {
@@ -181,8 +182,12 @@ func (s *Service) grantApproved(ctx context.Context, st Store, tx pgx.Tx, e eval
 	if err := grant(ctx, st, tx, a, ts, a.Duration, &a.RequesterID); err != nil {
 		return err
 	}
-	return s.mail(ctx, tx, e.membersWhere(func(m member) bool { return isManager(m.Role) }), "break_glass", map[string]string{
-		"url": s.RequestURL(a.ID), "requester": e.members[a.RequesterID].Login, "resource": e.resourceText(a), "reason": a.Reason})
+	managers := e.membersWhere(func(m member) bool { return isManager(m.Role) })
+	if err := s.mail(ctx, tx, managers, "break_glass", map[string]string{
+		"url": s.RequestURL(a.ID), "requester": e.members[a.RequesterID].Login, "resource": e.resourceText(a), "reason": a.Reason}); err != nil {
+		return err
+	}
+	return s.channelEvent(ctx, tx, sdk.NotifyBreakGlass, a, memberIDs(managers))
 }
 
 // createData is the audit data of a new access request.
@@ -196,8 +201,9 @@ func createData(a Approval) map[string]any {
 	return d
 }
 
-// Cancel withdraws a pending access request of p; a request of someone else
-// (for a run token: of anything but its run) is not found.
+// Cancel withdraws a pending access request of p and tells the channels; a
+// request of someone else (for a run token: of anything but its run) is not
+// found.
 func (s *Service) Cancel(ctx context.Context, p principal.Principal, id uuid.UUID) error {
 	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
 		_, err := st.CancelApproval(ctx, dbq.CancelApprovalParams{ID: id, OrgID: p.OrgID, RequesterUserID: p.UserID, AgentRunID: p.RunID})
@@ -214,7 +220,10 @@ func (s *Service) Cancel(ctx context.Context, p principal.Principal, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		return audit(ctx, tx, p.OrgID, p.UserID, "access.request.cancel", "approval", id, nil)
+		if err := audit(ctx, tx, p.OrgID, p.UserID, "access.request.cancel", "approval", id, nil); err != nil {
+			return err
+		}
+		return s.channelEvent(ctx, tx, sdk.NotifyApproval, Approval{ID: id, OrgID: p.OrgID}, nil)
 	})
 }
 

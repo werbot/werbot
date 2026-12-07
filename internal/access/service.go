@@ -29,6 +29,8 @@ type Config struct {
 	Secrets ExplainSecrets
 	Mask    func(p []byte, secrets [][]byte) []byte // secrets and known patterns to [masked]
 	Maskers []ExplainMasker                         // run after Mask, in order
+
+	Channels ChannelQueue // nil: no approval channels
 }
 
 // EmailQueue queues an email inside the caller's transaction.

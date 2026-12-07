@@ -102,7 +102,8 @@ func runsQueries(typ string) bool {
 }
 
 // createCommand stores a as a new pending command approval of a member on a
-// resource of the organization, runs the hooks and mails its approvers.
+// resource of the organization, runs the hooks, tells the channels and mails
+// its approvers.
 func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Approval, reasons []string, ttl time.Duration) (Approval, error) {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
@@ -127,6 +128,9 @@ func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Appr
 		return a, err
 	}
 	if to, err = s.started(ctx, st, tx, &a, to); err != nil {
+		return a, err
+	}
+	if err := s.pendingEvent(ctx, tx, a, to); err != nil {
 		return a, err
 	}
 	return a, s.mail(ctx, tx, to, "access_request", s.requestMail(e, a, ttl))

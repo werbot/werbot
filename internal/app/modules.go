@@ -73,6 +73,7 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}
+	s.modules = host
 	return host, s.newJobs(pool, logger)
 }
 

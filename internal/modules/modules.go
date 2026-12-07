@@ -62,11 +62,12 @@ const safeHTTPTimeout = 30 * time.Second
 
 // Host runs the modules of one server.
 type Host struct {
-	cfg     Config
-	mods    []*module
-	mux     *http.ServeMux
-	workers *river.Workers
-	http    *http.Client // Host.SafeHTTP of every module
+	cfg      Config
+	mods     []*module
+	mux      *http.ServeMux
+	workers  *river.Workers
+	http     *http.Client       // Host.SafeHTTP of every module
+	channels map[string]channel // the approval channels by kind
 }
 
 // New returns the host of mods, ordered by Name.
@@ -79,7 +80,7 @@ func New(cfg Config, mods []sdk.Module) *Host {
 	if cfg.Mutating == nil {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
 	}
-	h := &Host{cfg: cfg, http: safehttp.NewClient(safeHTTPTimeout)}
+	h := &Host{cfg: cfg, http: safehttp.NewClient(safeHTTPTimeout), channels: map[string]channel{}}
 	for _, m := range byName(mods) {
 		h.mods = append(h.mods, &module{host: h, m: m, logger: cfg.Logger.With("module", m.Name)})
 	}
@@ -89,13 +90,17 @@ func New(cfg Config, mods []sdk.Module) *Host {
 // Init registers the mail templates of every module and runs its Init with
 // mux for Handle and workers for its jobs, by Name, whatever its grant. The
 // first error stops it: `module "<name>": init: <err>`. Registrations end
-// with Init.
+// with Init; when a module added an approval channel, the one notify.channel
+// worker joins workers (nil workers: a host without jobs).
 func (h *Host) Init(ctx context.Context, mux *http.ServeMux, workers *river.Workers) error {
 	h.mux, h.workers = mux, workers
 	for _, m := range h.mods {
 		if err := m.init(ctx); err != nil {
 			return fmt.Errorf("module %q: init: %w", m.m.Name, err)
 		}
+	}
+	if len(h.channels) > 0 && workers != nil {
+		river.AddWorker(workers, &channelWorker{h: h})
 	}
 	return nil
 }

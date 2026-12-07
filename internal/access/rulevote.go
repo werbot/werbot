@@ -112,15 +112,23 @@ func (s *Service) expireStep(ctx context.Context, st Store, tx pgx.Tx, a Approva
 	return toApproval(row)
 }
 
-// tell announces out after a vote: a new step mails whom v notifies; a
-// decision grants, mails or sends NOTIFY; an expiry mails the requester of
-// an access request, like the job.
+// tell announces out after a vote that changed it to the channels, then:
+// a new step mails whom v notifies; a decision grants, mails or sends
+// NOTIFY; an expiry mails the requester of an access request, like the job.
 func (s *Service) tell(ctx context.Context, st Store, tx pgx.Tx, l locked, out Approval, v verdict) error {
-	switch {
-	case out.Status == StatusPending && out.Step == l.a.Step:
+	if out.Status == StatusPending && out.Step == l.a.Step {
 		return nil
+	}
+	var notified []member
+	if out.Status == StatusPending {
+		notified = l.e.notified(out, v.Notify)
+	}
+	if err := s.changeEvents(ctx, tx, out, memberIDs(notified)); err != nil {
+		return err
+	}
+	switch {
 	case out.Status == StatusPending:
-		return s.mail(ctx, tx, l.e.notified(out, v.Notify), "access_request", s.pendingMail(l.e, out))
+		return s.mail(ctx, tx, notified, "access_request", s.pendingMail(l.e, out))
 	case out.Status == StatusExpired && l.a.Kind != KindAccess:
 		return nil
 	}
