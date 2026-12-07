@@ -14,14 +14,15 @@ import (
 )
 
 // TestFormats: every sink format is present and formats an event; only OCSF
-// moves the hash chain; CEF and OCSF carry the Werbot version.
+// moves the hash chain; CEF, LEEF and OCSF carry the Werbot version.
 func TestFormats(t *testing.T) {
 	n := export.Native{ID: uuid.New(), OrgID: uuid.New(), Category: "audit", Action: "member.invite",
 		Time: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Actor: export.NativeActor{Kind: "system"}}
 
 	fs := audit.Formats("1.2.3")
-	require.Len(t, fs, 3)
-	for name, prefix := range map[string]string{"native": `{"id":"`, "cef": "CEF:0|Werbot|Werbot|1.2.3|", "ocsf": "{"} {
+	require.Len(t, fs, 4)
+	for name, prefix := range map[string]string{"native": `{"id":"`, "cef": "CEF:0|Werbot|Werbot|1.2.3|", "ocsf": "{",
+		"leef": "LEEF:2.0|Werbot|Werbot|1.2.3|3007-99|x09|"} {
 		chain := export.Chain{UID: "sink"}
 		r, err := fs[name](n, &chain)
 		require.NoError(t, err, name)

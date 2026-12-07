@@ -1,0 +1,55 @@
+event_id,event_category,name,severity,low_level_category_id
+2004-1,detection_finding,Werbot Detection Finding Create,7,7006
+3002-1,authentication,Werbot Authentication Logon,5,3114
+3002-2,authentication,Werbot Authentication Logoff,1,3057
+3002-99,authentication,Werbot Authentication Other,1,3046
+3003-1,authorize_session,Werbot Authorize Session Assign Privileges,5,4011
+3003-99,authorize_session,Werbot Authorize Session Other,5,4011
+3004-1,entity_management,Werbot Entity Management Create,1,3029
+3004-3,entity_management,Werbot Entity Management Update,1,3030
+3004-4,entity_management,Werbot Entity Management Delete,1,3123
+3004-6,entity_management,Werbot Entity Management Enroll,1,3041
+3004-9,entity_management,Werbot Entity Management Disable,1,3030
+3004-10,entity_management,Werbot Entity Management Activate,1,4016
+3004-11,entity_management,Werbot Entity Management Deactivate,1,4017
+3004-13,entity_management,Werbot Entity Management Resume,1,4016
+3006-3,group_management,Werbot Group Management Add User,1,3036
+3006-4,group_management,Werbot Group Management Remove User,1,3037
+3006-5,group_management,Werbot Group Management Delete,1,3040
+3006-6,group_management,Werbot Group Management Create,1,3038
+3006-9,group_management,Werbot Group Management Update,1,3039
+3007-1,user_management,Werbot User Management Create,1,3031
+3007-2,user_management,Werbot User Management Update,1,3032
+3007-3,user_management,Werbot User Management Delete,1,3035
+3007-8,user_management,Werbot User Management Password Change,1,3034
+3007-9,user_management,Werbot User Management Password Reset,1,3034
+3007-12,user_management,Werbot User Management Enable MFA Factors,1,3032
+3007-13,user_management,Werbot User Management Disable MFA Factors,1,3032
+3007-16,user_management,Werbot User Management Assign Roles,1,3023
+3007-18,user_management,Werbot User Management Add Programmatic Credentials,1,3032
+3007-19,user_management,Werbot User Management Remove Programmatic Credentials,1,3032
+3007-99,user_management,Werbot User Management Other,1,3032
+3008-6,role_management,Werbot Role Management Assign Resources,1,3023
+3008-7,role_management,Werbot Role Management Remove Resources,1,3024
+4001-1,network_activity,Werbot Network Activity Open,1,4016
+4001-2,network_activity,Werbot Network Activity Close,1,4017
+4001-3,network_activity,Werbot Network Activity Reset,1,4019
+4007-1,ssh_activity,Werbot SSH Activity Open,1,18037
+4007-2,ssh_activity,Werbot SSH Activity Close,1,18038
+4007-3,ssh_activity,Werbot SSH Activity Reset,1,18040
+4014-1,tunnel_activity,Werbot Tunnel Activity Open,1,4016
+4014-2,tunnel_activity,Werbot Tunnel Activity Close,1,4017
+4014-99,tunnel_activity,Werbot Tunnel Activity Other,1,4019
+6003-2,api_activity,Werbot API Activity Read,5,4027
+6003-3,api_activity,Werbot API Activity Update,5,4027
+6003-4,api_activity,Werbot API Activity Delete,5,4027
+6003-99,api_activity,Werbot API Activity Other,5,4027
+6005-3,datastore_activity,Werbot Datastore Activity Connect,1,18091
+6005-4,datastore_activity,Werbot Datastore Activity Query,5,4029
+6005-99,datastore_activity,Werbot Datastore Activity Other,1,18092
+6006-1,file_hosting,Werbot File Hosting Activity Upload,5,4031
+6006-2,file_hosting,Werbot File Hosting Activity Download,5,4031
+6006-3,file_hosting,Werbot File Hosting Activity Update,5,4031
+6006-4,file_hosting,Werbot File Hosting Activity Delete,5,4031
+6006-5,file_hosting,Werbot File Hosting Activity Rename,5,4031
+6006-99,file_hosting,Werbot File Hosting Activity Other,5,4031

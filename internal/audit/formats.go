@@ -14,5 +14,6 @@ func Formats(version string) map[string]export.Format {
 		},
 		"native": export.FormatNative,
 		"cef":    export.FormatCEF(version),
+		"leef":   export.FormatLEEF(version, ocsf.Classify),
 	}
 }
