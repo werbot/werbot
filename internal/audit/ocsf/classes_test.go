@@ -144,7 +144,7 @@ func TestOCSFClassTable(t *testing.T) {
 		assert.EqualValues(t, c.uid, m["class_uid"], c.name)
 		assert.EqualValues(t, c.activity, m["activity_id"], c.name)
 		assert.EqualValues(t, c.uid*100+c.activity, m["type_uid"], c.name)
-		assert.NotEmpty(t, r.Name, c.name)
+		assert.NotEmpty(t, r.Class, c.name)
 	}
 	_, m := mapped(t, queryNative("file", "ssh", `rename "/a -> b" -> /c/d`))
 	assert.Equal(t, map[string]any{"name": "a -> b", "path": "/a -> b", "type_id": 0.0}, m["file"])

@@ -103,6 +103,12 @@ type Host interface {
 	// panics on a call after Init, a foreign feature, an invalid or
 	// reserved kind and a kind already added.
 	AddApprovalChannel(ch ApprovalChannel)
+	// AddAuditSink adds the audit sink kind k. Call it only from Init, with
+	// k.Feature among the module's Features: sinks of the kind deliver while
+	// that feature is granted. It panics on a call after Init, a foreign or
+	// empty feature, an invalid kind and a kind already added (core kinds
+	// included).
+	AddAuditSink(k AuditSinkKind)
 	// Identity is the core identity service; usable from Init on.
 	Identity() Identity
 	// Approvals is the core approval service; usable from Init on.

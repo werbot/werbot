@@ -50,7 +50,7 @@ func checkLogsData(t *testing.T, body []byte, batch []Record) {
 		want.ResourceLogs[0].ScopeLogs[0].LogRecords = append(want.ResourceLogs[0].ScopeLogs[0].LogRecords, &logsv1.LogRecord{
 			TimeUnixNano: uint64(r.Time.UnixNano()), ObservedTimeUnixNano: observed,
 			SeverityNumber: logsv1.SeverityNumber(map[int]int32{1: 9, 3: 13}[r.Severity]),
-			Body:           str(string(r.Body)), EventName: r.Name,
+			Body:           str(string(r.Body)), EventName: r.Class,
 			Attributes: []*commonv1.KeyValue{{Key: "werbot.event.id", Value: str(r.ID.String())}},
 		})
 	}

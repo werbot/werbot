@@ -1,4 +1,4 @@
-package export
+package audit
 
 import (
 	"bytes"
@@ -20,7 +20,7 @@ import (
 
 func TestSyslogFrame(t *testing.T) {
 	r := Record{ID: uuid.New(), Time: time.Date(2026, 11, 14, 13, 0, 0, 123456789, time.FixedZone("MSK", 3*3600)),
-		Name: "authentication", Severity: 1, Body: []byte(`{"a":1}`)}
+		Class: "authentication", Severity: 1, Body: []byte(`{"a":1}`)}
 	msg := `<110>1 2026-11-14T10:00:00.123456Z host werbot - authentication - {"a":1}`
 	if got := string(frame(r, "host", 8192)); got != fmt.Sprintf("%d %s", len(msg), msg) {
 		t.Fatalf("frame = %q", got)
@@ -34,7 +34,7 @@ func TestSyslogFrame(t *testing.T) {
 }
 
 func TestSyslogFrameCut(t *testing.T) {
-	r := Record{ID: uuid.New(), Time: time.Now(), Name: strings.Repeat("a", 40), Severity: 1, Body: []byte(`{}`)}
+	r := Record{ID: uuid.New(), Time: time.Now(), Class: strings.Repeat("a", 40), Severity: 1, Body: []byte(`{}`)}
 	if f := string(frame(r, "host", 8192)); !strings.Contains(f, " werbot - "+strings.Repeat("a", 32)+" - ") {
 		t.Fatalf("MSGID not cut to 32: %q", f)
 	}
@@ -45,7 +45,7 @@ func TestSyslogFrameCut(t *testing.T) {
 		t.Fatalf("printable of nothing printable = %q", got)
 	}
 
-	r.Name, r.Body = "big", []byte(strings.Repeat("é", 5000)) // 10 000 bytes
+	r.Class, r.Body = "big", []byte(strings.Repeat("é", 5000)) // 10 000 bytes
 	for _, limit := range []int{8192, 481} {
 		f := frame(r, "host", limit)
 		n, rest, _ := bytes.Cut(f, []byte(" "))
@@ -120,17 +120,16 @@ func listen(t *testing.T, cfg *tls.Config) net.Listener {
 	return ln
 }
 
-// deliverSyslog opens a syslog sink to ln with c and the client
-// certificate, delivers recs(3) and returns what the receiver got.
-func deliverSyslog(t *testing.T, ln net.Listener, c Config, clientPEM string) (syslogGot, error) {
+// deliverSyslog sends recs(3) to ln with c and the client certificate and
+// returns what the receiver got.
+func deliverSyslog(t *testing.T, ln net.Listener, c SyslogConfig, clientPEM string) (syslogGot, error) {
 	t.Helper()
-	c.Address = ln.Addr().String()
-	s, err := Open(SinkConfig{Kind: "syslog", Config: c, Secret: Secret{ClientCertPEM: clientPEM}})
-	if err != nil {
+	c.Address, c.ClientCertPEM = ln.Addr().String(), clientPEM
+	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	got := syslogReceiver(ln)
-	err = s.Deliver(t.Context(), recs(3))
+	err := SendSyslog(t.Context(), c, recs(3))
 	return <-got, err
 }
 
@@ -156,7 +155,7 @@ func TestSyslogTLS(t *testing.T) {
 	mutual := &tls.Config{Certificates: []tls.Certificate{srvCert}, ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert}
 	tls11 := &tls.Config{Certificates: []tls.Certificate{srvCert}, MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11} //nolint:gosec // a receiver too old to accept
 
-	g, err := deliverSyslog(t, listen(t, mutual), Config{TLS: true, CAPEM: ca.pem}, clientPEM)
+	g, err := deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: ca.pem}, clientPEM)
 	wantFrames(t, g, err)
 	if g.certs != 1 {
 		t.Fatalf("client certificates presented = %d, want 1", g.certs)
@@ -164,26 +163,26 @@ func TestSyslogTLS(t *testing.T) {
 
 	// TLS 1.3: the receiver refuses a missing client certificate only after
 	// the client's handshake is done, so the frames are written first.
-	if g, err = deliverSyslog(t, listen(t, mutual), Config{TLS: true, CAPEM: ca.pem}, ""); err == nil {
+	if g, err = deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: ca.pem}, ""); err == nil {
 		t.Fatalf("a receiver that refused the connection counted as delivered (receiver: %v)", g.err)
 	}
 
-	_, err = deliverSyslog(t, listen(t, mutual), Config{TLS: true, CAPEM: newCA(t).pem}, clientPEM)
+	_, err = deliverSyslog(t, listen(t, mutual), SyslogConfig{TLS: true, CAPEM: newCA(t).pem}, clientPEM)
 	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
 		t.Fatalf("foreign CA: err = %v, want a certificate verification error", err)
 	}
 
-	if _, err = deliverSyslog(t, listen(t, tls11), Config{TLS: true, CAPEM: ca.pem}, clientPEM); err == nil {
+	if _, err = deliverSyslog(t, listen(t, tls11), SyslogConfig{TLS: true, CAPEM: ca.pem}, clientPEM); err == nil {
 		t.Fatal("a TLS 1.1 receiver was accepted")
 	}
 
-	g, err = deliverSyslog(t, listen(t, nil), Config{}, "")
+	g, err = deliverSyslog(t, listen(t, nil), SyslogConfig{}, "")
 	wantFrames(t, g, err)
 }
 
 // TestSyslogDeliverHonoursContext: a receiver that reads to the end but
-// never closes holds Deliver in the close handshake; cancelling or timing
-// out ctx must end it at once, not after the 15 s delivery bound.
+// never closes holds SendSyslog in the close handshake; cancelling or
+// timing out ctx must end it at once, not after the 15 s delivery bound.
 func TestSyslogDeliverHonoursContext(t *testing.T) {
 	ln := listen(t, nil)
 	release := make(chan struct{})
@@ -201,10 +200,7 @@ func TestSyslogDeliverHonoursContext(t *testing.T) {
 			}()
 		}
 	}()
-	s, err := Open(SinkConfig{Kind: "syslog", Config: Config{Address: ln.Addr().String()}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := SyslogConfig{Address: ln.Addr().String()}
 	for _, tc := range []struct {
 		name string
 		ctx  func() (context.Context, context.CancelFunc)
@@ -220,7 +216,7 @@ func TestSyslogDeliverHonoursContext(t *testing.T) {
 	} {
 		ctx, cancel := tc.ctx()
 		start := time.Now()
-		err := s.Deliver(ctx, recs(3))
+		err := SendSyslog(ctx, c, recs(3))
 		cancel()
 		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("%s: err = %v, want the context error", tc.name, err)

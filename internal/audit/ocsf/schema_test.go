@@ -207,7 +207,7 @@ func TestOCSFRequiredBySchema(t *testing.T) {
 			var m map[string]any
 			require.NoError(t, json.Unmarshal(r.Body, &m))
 			require.NoError(t, s.validate(m), c.name)
-			require.Equal(t, s.className(t, c.uid), r.Name, c.name)
+			require.Equal(t, s.className(t, c.uid), r.Class, c.name)
 		}
 	}
 }

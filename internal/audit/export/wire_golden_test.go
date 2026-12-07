@@ -37,6 +37,7 @@ import (
 
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/audit/export"
+	sdkaudit "github.com/werbot/werbot/sdk/audit"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/wire")
@@ -65,18 +66,13 @@ func TestCoreSinksWireGolden(t *testing.T) {
 // opened and delivered; config and secret go through their stored JSON.
 func deliverCore(t *testing.T, kind string, config, secret map[string]any, recs []export.Record) error {
 	t.Helper()
-	cfg := export.SinkConfig{Kind: kind}
+	k, ok := export.NewRegistry(export.CoreKinds()...).Lookup(kind)
+	require.True(t, ok, kind)
 	c, _ := json.Marshal(config) // strings, bools and times always encode
 	s, _ := json.Marshal(secret)
-	require.NoError(t, json.Unmarshal(c, &cfg.Config))
-	require.NoError(t, json.Unmarshal(s, &cfg.Secret))
-	sink, err := export.Open(cfg)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), export.DeliveryTimeout)
+	ctx, cancel := context.WithTimeout(t.Context(), k.Timeout)
 	defer cancel()
-	return sink.Deliver(ctx, recs)
+	return k.Deliver(ctx, sdkaudit.SinkConfig{Config: c, Secret: s}, recs)
 }
 
 // wireEvents are six events with fixed ids and times: a login, an SSH session

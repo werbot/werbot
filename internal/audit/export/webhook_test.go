@@ -27,7 +27,7 @@ import (
 func recs(n int) []Record {
 	out := make([]Record, n)
 	for i := range out {
-		out[i] = Record{ID: uuid.New(), Time: time.Now(), Name: fmt.Sprintf("e%d", i+1), Severity: 1,
+		out[i] = Record{ID: uuid.New(), Time: time.Now(), Class: fmt.Sprintf("e%d", i+1), Severity: 1,
 			Body: fmt.Appendf(nil, `{"n":%d}`, i+1)}
 	}
 	return out

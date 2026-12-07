@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/pkg/werbot"
 	"github.com/werbot/werbot/pkg/werbot/server"
 	"github.com/werbot/werbot/sdk"
+	"github.com/werbot/werbot/sdk/audit"
 )
 
 func init() {
@@ -44,6 +45,8 @@ func initServer(ctx context.Context, h sdk.Host) error {
 	h.AddApprovalRule(rule{})
 	h.AddApprovalHook(hook{})
 	h.AddApprovalChannel(channel{})
+	h.AddAuditSink(sdk.AuditSinkKind{Kind: "compat", Feature: sdk.FeatureSAML, Formats: []string{"native"}, MaxEventAge: time.Hour,
+		MaxBatch: 1, MaxBatchBytes: 1 << 10, Timeout: time.Second, Validate: validateSink, Deliver: deliverSink})
 	_ = sdk.ValidRuleName("compat")
 	_ = []string{sdk.VoteApprove, sdk.VoteDeny, sdk.ViaUI, sdk.ViaOnCall}
 	_ = []string{sdk.ApprovalPending, sdk.ApprovalApproved, sdk.ApprovalDenied, sdk.ApprovalExpired}
@@ -141,6 +144,32 @@ func (connector) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult,
 
 func (connector) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
 	return nil, sdk.ErrNotSupported
+}
+
+// validateSink accepts a syslog config.
+func validateSink(config json.RawMessage, _ []byte) error {
+	var c audit.SyslogConfig
+	if err := json.Unmarshal(config, &c); err != nil {
+		return err
+	}
+	_ = []any{c.Address, c.CAPEM, c.TLS, c.MaxOctets, c.ClientCertPEM}
+	if _, err := audit.HTTPClient("", time.Second); err != nil {
+		return err
+	}
+	return c.Validate()
+}
+
+// deliverSink sends recs over syslog.
+func deliverSink(ctx context.Context, cfg audit.SinkConfig, recs []audit.Record) error {
+	for _, r := range recs {
+		_ = []any{r.ID, r.OrgID, r.Category, r.Action, r.Class, r.Time, r.Body, r.Severity, r.Late, r.OriginalTime}
+	}
+	var c audit.SyslogConfig
+	if err := json.Unmarshal(cfg.Config, &c); err != nil {
+		return &audit.RetryAfterError{After: time.Minute}
+	}
+	_, _ = cfg.ID, cfg.Secret
+	return audit.SendSyslog(ctx, c, recs)
 }
 
 // rule is an approval rule that denies every approval.

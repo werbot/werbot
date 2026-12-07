@@ -1,4 +1,4 @@
-package export
+package audit
 
 import (
 	"bufio"
@@ -12,38 +12,61 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
 )
 
-// syslogSink writes RFC 5424 messages framed per RFC 5425 (octet counting)
-// over a new TLS connection per batch; plain TCP only to a loopback host.
-// Syslog has no application ack, so delivered means every frame was
-// written, the write side closed (TLS close_notify) and the receiver
-// closed its side without error.
-type syslogSink struct {
+// syslogDialTimeout bounds the dial and the TLS handshake of SendSyslog.
+const syslogDialTimeout = 15 * time.Second
+
+// ponytail: errPlaintext twins the text of errPlaintext in
+// internal/audit/export (sdk may not import internal); keep both equal.
+var (
+	errPlaintext  = errors.New("plain-text sinks are allowed only on a loopback host")
+	errClientCert = errors.New("client certificate is invalid")
+)
+
+// SyslogConfig is a syslog receiver. SendSyslog writes RFC 5424 messages
+// framed per RFC 5425 (octet counting) over a new TLS connection per call;
+// plain TCP only to a loopback host.
+type SyslogConfig struct {
+	Address       string // host[:port], port 6514 by default
+	CAPEM         string // pins the server CA; empty → system roots
+	TLS           bool   // false only on a loopback host
+	MaxOctets     int    // frame cap; 0 → 8192, else at least 480
+	ClientCertPEM string // client certificate and key as one PEM; empty → none
+}
+
+// Validate checks c as SendSyslog uses it; the errors never hold the input.
+func (c SyslogConfig) Validate() error {
+	_, err := c.open()
+	return err
+}
+
+// syslogConn is a checked SyslogConfig.
+type syslogConn struct {
 	addr      string
 	tls       *tls.Config // nil → plain TCP
-	hostname  string
 	maxOctets int
 }
 
-func openSyslog(c Config, s Secret) (Sink, error) {
+func (c SyslogConfig) open() (syslogConn, error) {
 	host, port, err := syslogAddr(c.Address)
 	switch {
 	case err != nil:
-		return nil, err
+		return syslogConn{}, err
 	case c.MaxOctets != 0 && c.MaxOctets < 480:
-		return nil, errors.New("max_octets must be 0 or at least 480") // RFC 5424 §6.1 minimum
+		return syslogConn{}, errors.New("max_octets must be 0 or at least 480") // RFC 5424 §6.1 minimum
 	case !c.TLS && !isLoopback(host):
-		return nil, errPlaintext
+		return syslogConn{}, errPlaintext
 	}
-	hostname, _ := os.Hostname()
-	sink := &syslogSink{addr: net.JoinHostPort(host, port), hostname: printable(hostname, 255), maxOctets: cmp.Or(c.MaxOctets, 8192)}
+	s := syslogConn{addr: net.JoinHostPort(host, port), maxOctets: cmp.Or(c.MaxOctets, 8192)}
 	if c.TLS {
-		if sink.tls, err = syslogTLS(c.CAPEM, s.ClientCertPEM, host); err != nil {
-			return nil, err
+		if s.tls, err = syslogTLS(c.CAPEM, c.ClientCertPEM, host); err != nil {
+			return syslogConn{}, err
 		}
 	}
-	return sink, nil
+	return s, nil
 }
 
 // syslogAddr splits "host[:port]" (port 6514 by default) and checks both.
@@ -79,18 +102,29 @@ func syslogTLS(caPEM, clientPEM, host string) (*tls.Config, error) {
 	return tc, nil
 }
 
-func (s *syslogSink) Deliver(ctx context.Context, batch []Record) error {
+// SendSyslog writes recs to c in order: MSGID is Class, PRI follows
+// Severity, MSG is Body. Syslog has no application ack, so delivered (nil)
+// means every frame was written, the write side closed (TLS close_notify)
+// and the receiver closed its side without error. ctx ends a write or read
+// that a stalled receiver holds.
+func SendSyslog(ctx context.Context, c SyslogConfig, recs []Record) error {
+	s, err := c.open()
+	if err != nil {
+		return err
+	}
 	conn, err := s.dial(ctx)
 	if err != nil {
 		return fmt.Errorf("syslog: %w", err)
 	}
-	// ctx (the caller's 15 s bound or cancel) ends a write or read that
-	// a stalled receiver holds: closing the conn unblocks both.
+	// ctx (the caller's bound or cancel) ends a write or read that a
+	// stalled receiver holds: closing the conn unblocks both.
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
+	hostname, _ := os.Hostname()
+	hostname = printable(hostname, 255)
 	w := bufio.NewWriter(conn)
-	for _, r := range batch {
-		_, _ = w.Write(frame(r, s.hostname, s.maxOctets)) // a write error sticks and Flush returns it
+	for _, r := range recs {
+		_, _ = w.Write(frame(r, hostname, s.maxOctets)) // a write error sticks and Flush returns it
 	}
 	err = w.Flush()
 	if err == nil {
@@ -116,11 +150,11 @@ func finish(conn net.Conn) error {
 	return err
 }
 
-func (s *syslogSink) dial(ctx context.Context) (net.Conn, error) {
+func (s syslogConn) dial(ctx context.Context) (net.Conn, error) {
 	if s.tls == nil {
-		return newDialer().DialContext(ctx, "tcp", s.addr)
+		return newDialer(syslogDialTimeout).DialContext(ctx, "tcp", s.addr)
 	}
-	return (&tls.Dialer{NetDialer: newDialer(), Config: s.tls}).DialContext(ctx, "tcp", s.addr)
+	return (&tls.Dialer{NetDialer: newDialer(syslogDialTimeout), Config: s.tls}).DialContext(ctx, "tcp", s.addr)
 }
 
 // frame is "<len> <PRI>1 <TIMESTAMP> <HOSTNAME> werbot - <MSGID> - <MSG>":
@@ -128,7 +162,7 @@ func (s *syslogSink) dial(ctx context.Context) (net.Conn, error) {
 // whole frame fits in maxOctets.
 func frame(r Record, hostname string, maxOctets int) []byte {
 	head := fmt.Sprintf("<%d>1 %s %s werbot - %s - ", 13*8+syslogSeverity(r.Severity),
-		r.Time.UTC().Format("2006-01-02T15:04:05.000000Z07:00"), hostname, printable(r.Name, 32))
+		r.Time.UTC().Format("2006-01-02T15:04:05.000000Z07:00"), hostname, printable(r.Class, 32))
 	msg := cut(string(r.Body), max(maxOctets-len(head)-len(strconv.Itoa(maxOctets))-1, 0))
 	out := strconv.AppendInt(nil, int64(len(head)+len(msg)), 10)
 	out = append(out, ' ')
@@ -161,4 +195,17 @@ func printable(s string, n int) string {
 		return "-"
 	}
 	return s
+}
+
+// cut is s cut to at most n bytes on a rune boundary.
+// ponytail: twin of cut in internal/audit/export (sdk may not import
+// internal); one shared helper if a third copy appears.
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }

@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/werbot/werbot/internal/access"
+	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -55,6 +56,9 @@ type Config struct {
 	Access *access.Service
 	// WebURL is the web UI address of Host.WebURL; New trims a trailing "/".
 	WebURL string
+	// AuditSinks receives the modules' audit sink kinds; nil: a private
+	// registry of the core kinds.
+	AuditSinks *export.Registry
 }
 
 // safeHTTPTimeout bounds a request of Host.SafeHTTP.
@@ -76,6 +80,9 @@ func New(cfg Config, mods []sdk.Module) *Host {
 	cfg.WebURL = strings.TrimSuffix(cfg.WebURL, "/")
 	if cfg.Connectors == nil {
 		cfg.Connectors = identity.NewConnectors()
+	}
+	if cfg.AuditSinks == nil {
+		cfg.AuditSinks = export.NewRegistry(export.CoreKinds()...)
 	}
 	if cfg.Mutating == nil {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
