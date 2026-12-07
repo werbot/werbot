@@ -8,7 +8,7 @@ sidebar:
 Werbot Enterprise connects access requests to Jira (Cloud, Data Center, Jira Service Management) and ServiceNow. It needs a [license](/enterprise/license/) with the feature `itsm`. An approval policy can:
 
 - **require a ticket**: a request names a ticket key, and Werbot lets it through only while the ticket meets the policy's rules;
-- **create a ticket**: Werbot opens a ticket for each request and moves it when the request ends;
+- **create a ticket**: Werbot opens a ticket for each request that waits for approval and moves it when the request ends;
 - **approve in the ticket**: an approval or denial in that created ticket counts as a vote.
 
 Without the module a request still takes a ticket key, as a reference only ([request ticket](/jit/#request-ticket)).
@@ -21,7 +21,7 @@ Owners and admins open **Policies, Ticket rules** and pick an approval policy. *
 | --- | --- |
 | No ticket | The policy has no ticket rules. |
 | Require a ticket | A request needs a ticket of the Jira project or ServiceNow table, in one of the **Allowed statuses** (1 to 20), optionally inside a change window and assigned to the requester. |
-| Create a ticket | Werbot opens a ticket in the Jira project or ServiceNow table for each request. **Approve in the ticket** makes its approvals count as votes. |
+| Create a ticket | Werbot opens a ticket in the Jira project or ServiceNow table for each request that waits for approval. **Approve in the ticket** makes its approvals count as votes. |
 
 Saving asks for your second factor again and is audited as `itsm_policy.set` or `itsm_policy.delete`. The system must be set up first (`ticket system <system> is not configured`). **Approve in the ticket** is refused with **Require a ticket** (`approve_by_ticket requires a ticket created by werbot`), and for Jira it needs a service desk or an approve status in the settings (`jira approval mode is not configured`). The API is `werbot.ee.v1.ITSMService` (`GetPolicyTicket`, `SetPolicyTicket`).
 
@@ -46,7 +46,7 @@ When several policies with ticket rules match a request, they must name the same
 
 ### Create a ticket
 
-Werbot opens the ticket within 30 seconds of the request (the `itsm.sync` job):
+Werbot opens the ticket within 30 seconds of a request that waits for approval (the `itsm.sync` job). A request that is already decided when the job gets to it gets no ticket: one approved at once (an `auto` policy, break-glass, an on-call approval at creation) or decided on **Requests** before the job's next run. Werbot opens:
 
 - Jira: an issue of the project, of the **Issue type** in the settings (`Task` when empty), or a Jira Service Management request when the settings name a service desk and request type;
 - ServiceNow: a record of the table.
@@ -63,9 +63,11 @@ With **Approve in the ticket**, Werbot reads the decisions of each created ticke
 
 A decision counts only when its author linked that Jira or ServiceNow account on **Profile, Linked accounts**, is an enabled member of the organization and may decide the current step of the request; the requester never counts. It is cast as a vote with `via` set to `jira` or `servicenow` and passes every check of a vote on **Requests** ([votes and approval rules](/jit/#votes-and-approval-rules)). A decision that does not count is audited once as `itsm_vote.ignore` with the reason `not_linked` or `not_eligible`. A person votes once per request, so whoever approved in the ticket cannot deny the same request later.
 
+Under an approval chain of several steps, a decision counts only on the step its author may decide at the time Werbot reads it. An approver of a later step who decides in the ticket while an earlier step is still open is not counted (`not_eligible`), and that decision is not counted when their step opens: that approver decides on **Requests**.
+
 A vote in the ticket has **no Werbot MFA**: whoever controls the Jira or ServiceNow account can vote. Turning **Approve in the ticket** on asks for a confirmation; keep it off for policies of critical resources.
 
-Limits of the decision read: a ServiceNow record with 100 or more approver records, and a Jira Cloud issue whose history is longer than 10 pages, are never read in part: their decisions do not count, and approvers decide on **Requests**.
+Limits of the decision read: Werbot never reads decisions in part. A ServiceNow record with 100 or more approver records, a Jira Service Management request whose approvals take more than one page, a Jira Cloud issue whose history is longer than 10 pages, and a Jira Data Center issue whose history comes back shorter than its total are treated as a ticket system that is unavailable: their decisions do not count, the read is tried again in a later run, the organization's other tickets wait for the next run, and approvers decide on **Requests**.
 
 ## Settings
 

@@ -74,7 +74,7 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/access-request.png" alt="Access request">
-      <p><b>Just-in-time access.</b> Requests with a reason and a duration, approval policies, four-eyes, break-glass with review, grants and locks; multi-step approval chains and PagerDuty on-call approvals in the Enterprise edition (<a href="docs/jit.md">jit.md</a>).</p>
+      <p><b>Just-in-time access.</b> Requests with a reason and a duration, approval policies, four-eyes, break-glass with review, grants and locks; multi-step approval chains, PagerDuty on-call approvals, approvals from Slack, Microsoft Teams and Telegram, and Jira and ServiceNow tickets in the Enterprise edition (<a href="docs/jit.md">jit.md</a>).</p>
     </td>
   </tr>
   <tr>

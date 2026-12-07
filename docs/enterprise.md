@@ -27,6 +27,10 @@ The `scim` module serves SCIM 2.0 (`/api/ee/scim/v2/`) for Entra ID and Okta pro
 
 The `approvals` module adds approval chains: a manual approval policy names up to 10 steps, each approved by `min_approvals` of its people, with step timeouts that expire a request and never approve it. The `pagerduty` module asks PagerDuty who is on call when a person requests access and either approves the on-call requester until the shift ends or adds the people on call as approvers. Both plug into the core approval path through approval rules and creation hooks ([jit.md](jit.md#votes-and-approval-rules)).
 
+The `slack`, `teams` and `telegram` modules (feature `chatops`) post approvals to Slack, Microsoft Teams and Telegram with approve and deny buttons; a press is a vote of the member who linked that chat account, and only under policies with `chat_approve` ([jit.md](jit.md#chat-approvals)). The `links` module holds the account links of chat, PagerDuty, Jira and ServiceNow users and the chat settings.
+
+The `itsm` module (feature `itsm`) connects requests to Jira and ServiceNow: an approval policy can require a ticket that the module checks when the request is created and every 5 minutes while its grants last, or have the module open a ticket for each request that waits for approval and, with `approve_by_ticket`, count the approvals in that ticket as votes ([jit.md](jit.md#request-ticket)).
+
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
 ### Modules built for the deprecated `Feature` field
