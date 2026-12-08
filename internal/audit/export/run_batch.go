@@ -84,7 +84,7 @@ func prepare(s kindSink, row dbq.GetSinkForExportRow, b Batch) (batchOut, error)
 		size += len(r.Body)
 		out.records, out.chain = append(out.records, r), chain
 	}
-	out.late = markLate(out.records, s.kind.MaxEventAge, time.Now())
+	out.late = markLate(out.records, s.kind.MaxEventAge, s.kind.Timeout, time.Now())
 	return out, nil
 }
 

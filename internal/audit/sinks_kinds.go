@@ -22,7 +22,7 @@ const (
 )
 
 var (
-	errNotLicensed = fmt.Errorf("feature not licensed: %w", apperr.ErrPermissionDenied)
+	errNotLicensed = fmt.Errorf("%w: %w", export.ErrNotLicensed, apperr.ErrPermissionDenied)
 	errExpired     = fmt.Errorf("license expired: %w", apperr.ErrFailedPrecondition)
 )
 

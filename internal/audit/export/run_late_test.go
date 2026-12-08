@@ -32,26 +32,29 @@ func TestRunLateEvents(t *testing.T) {
 	f, g := &fakeSIEM{}, &fakeSIEM{}
 	e := kindEnv(t, window(f, "datadog", 18*time.Hour), window(g, "no_window", 0))
 	late, ontime := e.moduleSink(t, "datadog", "ocsf", nil), e.moduleSink(t, "no_window", "ocsf", nil)
-	ids := e.events(t, acts("member.invite", "team.create")...)
+	ids := e.events(t, acts("member.invite", "team.create", "team.delete")...)
 	old, recent := e.age(t, ids[0], 19*time.Hour), e.age(t, ids[1], time.Hour)
-	readWant(t, e.pool, e.org, StreamAudit, 2)
+	edge := e.age(t, ids[2], 18*time.Hour-5*time.Second) // inside the window, not by the 15 s delivery Timeout
+	readWant(t, e.pool, e.org, StreamAudit, 3)
 
 	start := time.Now()
 	require.NoError(t, e.runUntil(t, late, func(error) bool { return len(f.got()) > 0 }))
 	require.NoError(t, e.runUntil(t, ontime, func(error) bool { return len(g.got()) > 0 }))
 	got, want := f.got()[0].recs, g.got()[0].recs
-	require.Len(t, got, 2)
+	require.Len(t, got, 3)
 	assert.True(t, got[0].Late)
 	assert.WithinRange(t, got[0].Time, start, time.Now(), "a late event goes with the delivery time")
 	assert.Equal(t, old, got[0].OriginalTime.UTC())
 	assert.False(t, got[1].Late)
 	assert.Equal(t, recent, got[1].Time.UTC())
+	assert.True(t, got[2].Late, "late once the delivery Timeout is counted")
+	assert.Equal(t, edge, got[2].OriginalTime.UTC())
 	assert.False(t, want[0].Late, "no window: never late")
 	for i := range got {
 		assert.Equal(t, want[i].Body, got[i].Body, "the body is byte for byte the body without the window")
 	}
 	assert.Equal(t, e.state(t, ontime).Chain, e.state(t, late).Chain, "the chain is the one without the window")
-	assert.Equal(t, 1, e.scrapeLate(t, late))
+	assert.Equal(t, 2, e.scrapeLate(t, late))
 	assert.Zero(t, e.scrapeLate(t, ontime))
 }
 

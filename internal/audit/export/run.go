@@ -49,8 +49,8 @@ var coreKinds = NewRegistry(CoreKinds()...)
 
 // Fixed texts of a sink whose kind cannot deliver; the cursor stays.
 var (
-	ErrUnknownKind = errors.New("unknown sink kind") // also the sink API's text (AuditSinkService)
-	errNotLicensed = errors.New("feature not licensed")
+	ErrUnknownKind = errors.New("unknown sink kind")    // also the sink API's text (AuditSinkService)
+	ErrNotLicensed = errors.New("feature not licensed") // also the sink API's text (AuditSinkService)
 )
 
 // kind is the registered kind name; a module kind needs its feature
@@ -61,7 +61,7 @@ func (d Deps) kind(name string) (sdk.AuditSinkKind, error) {
 	case !ok:
 		return k, ErrUnknownKind
 	case k.Feature != "" && (d.License == nil || !d.License(k.Feature).Enforce):
-		return k, errNotLicensed
+		return k, ErrNotLicensed
 	}
 	return k, nil
 }
@@ -77,8 +77,10 @@ const (
 
 // Run delivers the undelivered events of one sink, the audit stream first,
 // then the queries stream, each batch in its own transaction, until both are
-// done or runBudget is spent. A sink another Run is delivering is left to it
-// (nil). An error keeps the cursor and chain where they were.
+// done or runBudget is spent. A batch starts only while ctx leaves the kind's
+// Timeout, so a job never passes its own timeout. A sink another Run is
+// delivering is left to it (nil). An error keeps the cursor and chain where
+// they were.
 func Run(ctx context.Context, d Deps, orgID, sinkID uuid.UUID) error {
 	deadline := time.Now().Add(runBudget)
 	for _, s := range []Stream{StreamAudit, StreamQueries} {
@@ -157,6 +159,9 @@ func exportBatch(ctx context.Context, d Deps, tx pgx.Tx, org uuid.UUID, row dbq.
 	sink, failed := sinkOf(d, row)
 	if failed != nil {
 		return stepStop, 0, failed, sinkFailed(ctx, q, org, row, failed)
+	}
+	if dl, ok := ctx.Deadline(); ok && time.Until(dl) < sink.kind.Timeout {
+		return stepStop, 0, nil, nil // no time for one delivery: the next run takes the batch
 	}
 	b, err := Read(ctx, tx, org, s, cursorOf(row, s), sink.kind.MaxBatch)
 	if err != nil {

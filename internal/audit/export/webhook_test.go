@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/werbot/werbot/sdk"
 )
 
 // recs returns n records with JSON bodies {"n":1}, {"n":2}, …
@@ -182,7 +184,7 @@ func TestWebhookTimeout(t *testing.T) {
 			return c, nil
 		}
 		start := time.Now()
-		if err := (batchOut{sink: s, kind: CoreKinds()[0], records: recs(1)}).deliver(t.Context()); err == nil {
+		if err := (batchOut{sink: s, kind: sdk.AuditSinkKind{Timeout: DeliveryTimeout}, records: recs(1)}).deliver(t.Context()); err == nil {
 			t.Fatal("Deliver to a silent receiver returned nil")
 		}
 		if d := time.Since(start); d != 15*time.Second {

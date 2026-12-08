@@ -160,6 +160,33 @@ func TestRunValidateRefuses(t *testing.T) {
 	}
 }
 
+// TestRunLeavesBatchWithoutTime: a batch starts only while the job's
+// deadline leaves the kind's Timeout; the rest waits for the next run, with
+// no error and the cursor after the delivered batch.
+func TestRunLeavesBatchWithoutTime(t *testing.T) {
+	f := &fakeSIEM{}
+	e := kindEnv(t, f.kind("slow_siem", func(k *sdk.AuditSinkKind) {
+		k.MaxBatch, k.Timeout = 1, 2*time.Second
+		deliver := k.Deliver
+		k.Deliver = func(ctx context.Context, cfg sdkaudit.SinkConfig, recs []sdkaudit.Record) error {
+			time.Sleep(time.Second)
+			return deliver(ctx, cfg, recs)
+		}
+	}))
+	sink := e.moduleSink(t, "slow_siem", "native", nil)
+	ids := e.events(t, acts("member.invite", "team.create")...)
+	readWant(t, e.pool, e.org, StreamAudit, 2)
+	ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+	defer cancel()
+	require.NoError(t, Run(ctx, e.deps, e.org, sink))
+	require.Equal(t, []int{1}, sizes(f.got()), "1.5 s left < Timeout 2 s: the second batch waits")
+	s := e.state(t, sink)
+	assert.Nil(t, s.LastError)
+	assert.Nil(t, s.FailingSince)
+	require.NoError(t, Run(t.Context(), e.deps, e.org, sink))
+	assert.Equal(t, ids, append(recIDs(f.got()[0].recs), recIDs(f.got()[1].recs)...), "the next run continues")
+}
+
 func TestRunUnlicensedKind(t *testing.T) {
 	f := &fakeSIEM{}
 	e := kindEnv(t, f.kind("fake_siem", nil))

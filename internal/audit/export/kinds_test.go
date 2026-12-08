@@ -18,7 +18,7 @@ import (
 
 func TestCoreKindsShape(t *testing.T) {
 	want := map[string][]string{"webhook": {"ocsf", "native"}, "syslog": {"ocsf", "native", "cef"}, "otlp": {"ocsf", "native"}}
-	kinds := CoreKinds()
+	kinds := NewRegistry(CoreKinds()...).List() // the limits are the registry defaults
 	require.Len(t, kinds, len(want))
 	for _, k := range kinds {
 		assert.Equal(t, want[k.Kind], k.Formats, k.Kind)

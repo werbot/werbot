@@ -15,7 +15,7 @@ func TestMarkLate(t *testing.T) {
 	recs := []Record{{ID: uuid.New(), Time: edge, Body: []byte("a")}, {ID: uuid.New(), Time: late, Body: []byte("b")},
 		{ID: uuid.New(), Time: fresh, Body: []byte("c")}}
 
-	assert.Equal(t, 1, markLate(recs, maxAge, now))
+	assert.Equal(t, 1, markLate(recs, maxAge, 0, now))
 	assert.False(t, recs[0].Late, "an event exactly maxAge old is on time")
 	assert.Equal(t, edge, recs[0].Time)
 	assert.True(t, recs[1].Late, "maxAge + 1 ns is late")
@@ -26,7 +26,11 @@ func TestMarkLate(t *testing.T) {
 	assert.Zero(t, recs[2].OriginalTime)
 
 	old := []Record{{ID: uuid.New(), Time: now.AddDate(0, 0, -30)}}
-	assert.Zero(t, markLate(old, 0, now), "maxAge 0: no window")
+	assert.Zero(t, markLate(old, 0, time.Minute, now), "maxAge 0: no window")
 	assert.False(t, old[0].Late)
 	assert.Equal(t, now.AddDate(0, 0, -30), old[0].Time)
+
+	inside := []Record{{ID: uuid.New(), Time: now.Add(-maxAge + time.Minute)}}
+	assert.Equal(t, 1, markLate(inside, maxAge, 2*time.Minute, now), "the margin counts the delivery still to come")
+	assert.Equal(t, now, inside[0].Time, "the late time is the delivery start, not now + margin")
 }
