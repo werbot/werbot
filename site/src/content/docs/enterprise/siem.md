@@ -54,10 +54,10 @@ The event body and the hash chain do not change. The counter `werbot_audit_sink_
 
 Create an HTTP Event Collector token in Splunk (**Settings → Data inputs → HTTP Event Collector**) and allow the index the token writes to.
 
-- **URL**: the HEC base URL, for example `https://splunk.example.com:8088`. Werbot posts gzip batches to `/services/collector/event`.
+- **URL**: the HEC base URL, for example `https://splunk.example.com:8088`. Werbot posts gzip batches to `/services/collector/event` (gzip bodies are not yet verified against a live Splunk).
 - **Index**: empty uses the token's default index. **Source**: empty is `werbot`. **Sourcetype**: empty is `ocsf:werbot` for the `ocsf` format and `werbot:audit` for `native`.
 - **Server CA (PEM)**: the HEC certificate's CA; empty uses the system roots.
-- **Indexer acknowledgment**: with it, a batch counts as delivered only once the indexers acknowledge it. Werbot polls `/services/collector/ack` on the channel named by the sink ID and waits up to 5 minutes. Acknowledgment exists only on Splunk Enterprise: a Splunk Cloud URL with it is refused (`splunk cloud does not support indexer acknowledgment`). A batch whose acknowledgment fails or times out is sent again, so some events may arrive twice.
+- **Indexer acknowledgment**: with it, a batch counts as delivered only once the indexers acknowledge it. Werbot polls `/services/collector/ack` on the channel named by the sink ID and waits up to 5 minutes. Acknowledgment exists only on Splunk Enterprise: a Splunk Cloud URL with it is refused (`splunk cloud does not support indexer acknowledgment`). A batch whose acknowledgment fails or times out is sent again, so some events may arrive twice. **Send test** waits at most 60 seconds, so with acknowledgment it can report a timeout while the export still succeeds later. Set the PostgreSQL `idle_in_transaction_session_timeout` above 5 minutes 30 seconds (for example `10min`): a shorter value ends the export session during a long acknowledgment, and the batch is sent again.
 - **HEC token**: the token, a GUID (`hec token must be a GUID`).
 
 Each event has the indexed fields `event_id`, `org_id`, `category`, `action` and `class`. The `ocsf:werbot` sourcetype is what the Splunk OCSF-CIM add-on matches. Without the add-on, map the Werbot classes to CIM data models with event types and tags:

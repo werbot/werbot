@@ -78,7 +78,7 @@ Connect directly, or through PgBouncer in **session mode** only: transaction and
 - Pool size per replica: `pool_max_conns` in `WERBOT_DATABASE_URL`.
 - Connection budget: `replicas × (pool_max_conns + 2) ≤ max_connections` (the 2 are the `LISTEN` connection and the start-up work). Example: 3 × (20 + 2) = 66 ≤ 100.
 - Audit export: the `export` queue runs 4 workers per replica (shared by the export of sinks and the query log ingest), and an export job holds one pool connection while it delivers (up to 15 s per batch for the core kinds, up to the kind's timeout for a module kind). A module kind that waits for the SIEM's acknowledgement (Splunk HEC with indexer acknowledgement) holds its worker and connection for that wait, up to 5 minutes 30 seconds, so a few slow SIEM sinks can fill the queue of a replica. Count these 4 connections in `pool_max_conns` and set it to at least 10 per replica. Each sink has one executor across all replicas ([audit-export.md](audit-export.md#delivery-guarantees)).
-- Long write transactions anywhere on the PostgreSQL cluster delay audit export; set `idle_in_transaction_session_timeout` ([audit-export.md](audit-export.md#delivery-guarantees)).
+- Long write transactions anywhere on the PostgreSQL cluster delay audit export; set `idle_in_transaction_session_timeout` above the longest sink delivery (5 minutes 30 seconds for Splunk HEC with acknowledgement; for example `10min`) ([audit-export.md](audit-export.md#delivery-guarantees)).
 - `statement_timeout` defaults to `30s`; override it in the URL. An exhausted pool answers `Unavailable` instead of hanging. `jit` defaults to `off`.
 - High availability is the operator's job (Patroni, CloudNativePG). A failover needs no Werbot restart.
 - Read replicas are not used.
