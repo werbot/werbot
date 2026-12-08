@@ -31,6 +31,8 @@ The `slack`, `teams` and `telegram` modules (feature `chatops`) post approvals t
 
 The `itsm` module (feature `itsm`) connects requests to Jira and ServiceNow: an approval policy can require a ticket that the module checks when the request is created and every 5 minutes while its grants last, or have the module open a ticket for each request that waits for approval and, with `approve_by_ticket`, count the approvals in that ticket as votes ([jit.md](jit.md#request-ticket)).
 
+The `siem_splunk`, `siem_elastic`, `siem_sentinel`, `siem_qradar` and `siem_datadog` modules (feature `siem`) add audit export sink kinds that write to Splunk HEC, Elasticsearch, Microsoft Sentinel, IBM QRadar and Datadog; the core runs their export like any sink ([audit-export.md](audit-export.md#sink-kinds); customer guide: [SIEM sinks](https://docs.werbot.com/enterprise/siem/)).
+
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
 ### Modules built for the deprecated `Feature` field
