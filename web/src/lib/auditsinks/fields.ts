@@ -17,10 +17,23 @@ export type AuditSinkField = {
 	hint?: (sinkId: string) => string;
 	/** shown only while it answers true for the form's values; a hidden secret is not sent */
 	when?: (values: Record<string, unknown>) => boolean;
+	/** a short field: two half fields in a row share it, as the core drawer pairs Kind and Format */
+	half?: boolean;
 };
 
 /** The fields the form shows for values: those without when, or whose when answers true. */
 export const shown = (fields: AuditSinkField[], values: Record<string, unknown>) => fields.filter((f) => !f.when || f.when(values));
+
+/** The form rows of fields: two consecutive half fields share a row; any other field has a row of its own. */
+export function rows(fields: AuditSinkField[]): AuditSinkField[][] {
+	const out: AuditSinkField[][] = [];
+	for (const f of fields) {
+		const last = out.at(-1);
+		if (f.half && last?.length === 1 && last[0].half) last.push(f);
+		else out.push([f]);
+	}
+	return out;
+}
 
 const empty = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
 
