@@ -3,6 +3,7 @@
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import { auditSinkFields } from '#lib/ext/audit-sinks.js';
+	import { shown } from './fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SinkDraft } from './sink.js';
 
@@ -25,11 +26,22 @@
 </script>
 
 {#if fields}
-	{#each fields as f (f.key)}
+	{#each shown(fields, draft.values) as f (f.key)}
 		{#if f.type === 'hint'}
 			<p class="hint">{f.hint?.(sinkId) ?? f.label()}</p>
 		{:else if f.secret}
-			<FormField label={f.label()} hint={secretHint} bind:value={draft.secret} type="password" autocomplete="off" spellcheck="false" maxlength={16384} />
+			<!-- a textarea secret is a PEM: its lines must survive, as the syslog client certificate of the core -->
+			<FormField
+				label={f.label()}
+				hint={secretHint}
+				bind:value={draft.secret}
+				multiline={f.type === 'textarea'}
+				rows={3}
+				type={f.type === 'textarea' ? undefined : 'password'}
+				autocomplete="off"
+				spellcheck="false"
+				maxlength={16384}
+			/>
 		{:else if f.type === 'select'}
 			<FilledSelect label={f.label()} options={(f.options ?? []).map((o) => ({ value: o, label: o }))} bind:value={() => text(f.key), (v) => set(f.key, v)} />
 		{:else if f.type === 'switch'}

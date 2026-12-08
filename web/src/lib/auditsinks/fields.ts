@@ -15,7 +15,12 @@ export type AuditSinkField = {
 	secret?: boolean;
 	/** a hint field's text for the sink (empty id for a new sink) */
 	hint?: (sinkId: string) => string;
+	/** shown only while it answers true for the form's values; a hidden secret is not sent */
+	when?: (values: Record<string, unknown>) => boolean;
 };
+
+/** The fields the form shows for values: those without when, or whose when answers true. */
+export const shown = (fields: AuditSinkField[], values: Record<string, unknown>) => fields.filter((f) => !f.when || f.when(values));
 
 const empty = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
 

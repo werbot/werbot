@@ -88,6 +88,21 @@ test('a module kind with fields builds config_json from them', () => {
 	}
 });
 
+test('a secret field hidden by the values sends no secret', () => {
+	auditSinkFields.x_kind = [
+		{ key: 'auth', label: () => 'Auth', type: 'select', options: ['client_secret', 'federated'], default: 'client_secret' },
+		{ key: 'secret', label: () => 'Secret', type: 'text', secret: true, when: (v) => v.auth !== 'federated' }
+	];
+	try {
+		const d = { ...withKind(toDraft(), 'x_kind', [create(AuditSinkKindSchema, { kind: 'x_kind', formats: ['native'] })]), secret: ' s3cret ' };
+		expect(fromDraft(d).secret).toBe('s3cret');
+		const federated = fromDraft({ ...d, values: { auth: 'federated' } });
+		expect([federated.secret, federated.sink.configJson]).toEqual(['', '{"auth":"federated"}']);
+	} finally {
+		delete auditSinkFields.x_kind;
+	}
+});
+
 test('max_octets is empty (8192) or a whole number from 2048 to 65536', () => {
 	for (const ok of ['', ' ', '2048', '8192', '65536']) expect(maxOctetsValid(ok), ok).toBe(true);
 	for (const bad of ['2047', '65537', '0', '-1', '1.5', 'abc', '4k']) expect(maxOctetsValid(bad), bad).toBe(false);

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { auditSinkFields } from '#lib/ext/audit-sinks.js';
-import { buildConfigJSON, type AuditSinkField } from './fields.js';
+import { buildConfigJSON, shown, type AuditSinkField } from './fields.js';
 
 const label = () => '';
 const fields: AuditSinkField[] = [
@@ -52,4 +52,14 @@ test('buildConfigJSON keeps the stored config: unknown keys, key order and value
 	expect(JSON.parse(buildConfigJSON(schema, { ...values, port: '' }, stored))).toEqual({ url: 'https://siem.example.test', extra: { x: 1 }, ack: true });
 	expect(JSON.parse(buildConfigJSON(schema, { ...values, port: 'abc' }, stored)).port).toBe('abc');
 	expect(JSON.parse(buildConfigJSON([{ key: 'max', label, type: 'text', default: 8192 }], { max: '4096' })).max).toBe(4096);
+});
+
+test('shown keeps the fields without when and those whose when answers true', () => {
+	const list: AuditSinkField[] = [
+		{ key: 'auth', label, type: 'select' },
+		{ key: 'secret', label, type: 'text', secret: true, when: (v) => v.auth !== 'federated' },
+		{ key: 'subject', label, type: 'hint', when: (v) => v.auth === 'federated' }
+	];
+	expect(shown(list, { auth: 'client_secret' }).map((f) => f.key)).toEqual(['auth', 'secret']);
+	expect(shown(list, { auth: 'federated' }).map((f) => f.key)).toEqual(['auth', 'subject']);
 });

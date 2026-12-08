@@ -4,7 +4,7 @@ import type { AuditSink, AuditSinkKind, AuditSinkServiceCreateRequestSchema } fr
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 import { formatDuration } from '#lib/duration.js';
 import { auditSinkFields } from '#lib/ext/audit-sinks.js';
-import { buildConfigJSON, type AuditSinkField } from './fields.js';
+import { buildConfigJSON, shown, type AuditSinkField } from './fields.js';
 
 export const CATEGORIES = ['audit', 'sessions', 'queries', 'tool_calls'] as const;
 
@@ -107,8 +107,13 @@ export function fromDraft(d: SinkDraft): SinkInput & { sink: NonNullable<SinkInp
 	const sink = { name: d.name.trim(), kind: d.kind, format: d.format, categories: d.categories, enabled: d.enabled };
 	if (!isCore(d.kind)) {
 		const fields = auditSinkFields[d.kind];
+		// a secret field the values hide (when) sends no secret
+		const hidden = !!fields?.some((f) => f.secret) && !shown(fields, d.values).some((f) => f.secret);
 		// config stays required by the API: a module kind sends it empty
-		return { sink: { ...sink, config: {}, configJson: fields ? buildConfigJSON(fields, d.values, parseObject(d.configJson || '{}')) : d.configJson.trim() }, secret: d.secret.trim() };
+		return {
+			sink: { ...sink, config: {}, configJson: fields ? buildConfigJSON(fields, d.values, parseObject(d.configJson || '{}')) : d.configJson.trim() },
+			secret: hidden ? '' : d.secret.trim()
+		};
 	}
 	return {
 		sink: {

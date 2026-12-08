@@ -5,6 +5,7 @@
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import type { AuditSinkKind } from '#lib/gen/werbot/v1/audit_pb.js';
+	import { auditSinkKindLabels } from '#lib/ext/audit-sinks.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ModuleFields from './ModuleFields.svelte';
 	import { CATEGORIES, formatsFor, isCore, maxOctetsValid, offeredKinds, withKind, type SinkDraft } from './sink.js';
@@ -26,12 +27,14 @@
 
 	let { id, draft = $bindable(), kinds, sinkId, hasSecret, locked, onsubmit }: Props = $props();
 
+	// a module kind without a label (#lib/ext/audit-sinks) shows its name
 	const kindLabels: Record<string, () => string> = {
+		...auditSinkKindLabels,
 		webhook: m.audit_export_kind_webhook,
 		syslog: m.audit_export_kind_syslog,
 		otlp: m.audit_export_kind_otlp
 	};
-	// module kinds and leef have no label of their own: the kind name, the format in capitals
+	// leef has no label of its own: the format in capitals
 	const formatLabels: Record<string, () => string> = {
 		ocsf: m.audit_export_format_ocsf,
 		native: m.audit_export_format_native,
