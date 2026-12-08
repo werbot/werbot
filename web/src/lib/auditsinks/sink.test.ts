@@ -4,7 +4,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { AuditSinkKindSchema, AuditSinkSchema } from '#lib/gen/werbot/v1/audit_pb.js';
 import { GetFeaturesResponseSchema } from '#lib/gen/werbot/v1/system_pb.js';
 import { auditSinkFields } from '#lib/ext/audit-sinks.js';
-import { failingLong, failingNames, formatsFor, fromDraft, lagText, localDateTime, locked, maxOctetsValid, offeredKinds, toDraft, withKind } from './sink.js';
+import { canDisable, disableInput, failingLong, failingNames, formatsFor, fromDraft, lagText, localDateTime, locked, maxOctetsValid, offeredKinds, toDraft, withKind } from './sink.js';
 
 const HOUR = 3_600_000;
 
@@ -158,4 +158,27 @@ test('failing names list only the sinks failing for over an hour', () => {
 
 test('datetime-local value is local time to the minute', () => {
 	expect(localDateTime(new Date(2026, 0, 5, 7, 3, 59))).toBe('2026-01-05T07:03');
+});
+
+test('disableInput is the listed sink as stored, disabled, without a secret', () => {
+	const s = create(AuditSinkSchema, {
+		id: 'i1', name: 'splunk', kind: 'splunk_hec', format: 'native', categories: ['sessions', 'audit'], enabled: true, hasSecret: true,
+		config: {}, configJson: '{"url": "https://splunk.example.test", "ack": true}', lastError: 'feature not licensed'
+	});
+	const input = disableInput(s);
+	expect(input.secret).toBe('');
+	expect(input.sink).toEqual({ id: 'i1', name: 'splunk', kind: 'splunk_hec', format: 'native', categories: ['sessions', 'audit'], config: s.config,
+		configJson: '{"url": "https://splunk.example.test", "ack": true}', enabled: false });
+});
+
+test('only an enabled module sink of an expired license can be disabled', () => {
+	const f = (features: string[], status: string) => create(GetFeaturesResponseSchema, { features, status });
+	const sink = (kind: string, enabled = true) => create(AuditSinkSchema, { kind, enabled });
+	expect(canDisable(sink('qradar'), KINDS, f(['siem'], 'expired'))).toBe(true);
+	expect(canDisable(sink('qradar', false), KINDS, f(['siem'], 'expired')), 'already disabled').toBe(false);
+	expect(canDisable(sink('qradar'), KINDS, f(['siem'], 'valid')), 'licensed: the form edits it').toBe(false);
+	expect(canDisable(sink('qradar'), KINDS, f([], 'expired')), 'not in the license').toBe(false);
+	expect(canDisable(sink('qradar'), KINDS, f([], 'none')), 'unlicensed').toBe(false);
+	expect(canDisable(sink('gone'), KINDS, f(['siem'], 'expired')), 'kind not installed').toBe(false);
+	expect(canDisable(sink('webhook'), KINDS, f([], 'expired')), 'core kind').toBe(false);
 });

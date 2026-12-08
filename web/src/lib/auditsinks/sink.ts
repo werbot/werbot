@@ -57,6 +57,18 @@ export function locked(kind: string, kinds: AuditSinkKind[], f: Pick<GetFeatures
 	return !isCore(kind) && !offeredKinds(kinds, f).some((k) => k.kind === kind);
 }
 
+/** An enabled module sink whose license has expired: it can still be disabled (the server takes only that Update) or deleted. */
+export function canDisable(s: AuditSink, kinds: AuditSinkKind[], f: Pick<GetFeaturesResponse, 'features' | 'status'>): boolean {
+	const feature = kinds.find((k) => k.kind === s.kind)?.feature;
+	return s.enabled && !isCore(s.kind) && f.status === 'expired' && !!feature && f.features.includes(feature);
+}
+
+/** The Update that only disables s: every other field as listed, no secret. */
+export function disableInput(s: AuditSink) {
+	const { id, name, kind, format, categories, config, configJson } = s;
+	return { sink: { id, name, kind, format, categories, config, configJson, enabled: false }, secret: '' };
+}
+
 const defaults = (fields: AuditSinkField[] = []) => Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.key, f.default]));
 
 /** d on another kind: a format the kind does not take falls back to its first; module fields start at their defaults. */

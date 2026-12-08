@@ -9,7 +9,7 @@
 	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
 	import ResetDialog from '#lib/auditsinks/ResetDialog.svelte';
 	import SinkForm from '#lib/auditsinks/SinkForm.svelte';
-	import { failingNames, fromDraft, lagText, locked, toDraft, type SinkDraft } from '#lib/auditsinks/sink.js';
+	import { canDisable, disableInput, failingNames, fromDraft, lagText, locked, toDraft, type SinkDraft } from '#lib/auditsinks/sink.js';
 	import CellLead from '#lib/CellLead.svelte';
 	import CopyKey from '#lib/hosts/CopyKey.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -25,6 +25,7 @@
 	let failed = $state(false);
 	let menuOpen = $state('');
 	let removing = $state<AuditSink | null>(null);
+	let disabling = $state<AuditSink | null>(null);
 	let resetting = $state<AuditSink | null>(null);
 	// the webhook secret Create generated: shown once, then gone
 	let secret = $state('');
@@ -72,6 +73,20 @@
 		} catch (e) {
 			failToast(e);
 		}
+	}
+
+	// an expired license leaves only this Update: the sink as listed, disabled
+	async function disable() {
+		const s = disabling;
+		disabling = null;
+		if (!s) return;
+		try {
+			await auditSinks.update(disableInput(s));
+			toast({ tone: 'success', text: m.common_saved() });
+		} catch (e) {
+			failToast(serverText(e));
+		}
+		await load();
 	}
 
 	async function remove() {
@@ -142,7 +157,13 @@
 							{#snippet items(close)}
 								<MenuItem icon="edit" onclick={() => (close(), edit(s))}>{m.common_edit()}</MenuItem>
 								<MenuItem icon="send" onclick={() => (close(), test(s))}>{m.audit_export_test()}</MenuItem>
-								<MenuItem icon="refresh" onclick={() => (close(), (resetting = s))}>{m.audit_export_reset()}</MenuItem>
+								{#if canDisable(s, kinds, page.data.features)}
+									<MenuItem icon="pause" onclick={() => (close(), (disabling = s))}>{m.audit_export_disable()}</MenuItem>
+								{/if}
+								<!-- a locked sink refuses a cursor move -->
+								{#if !locked(s.kind, kinds, page.data.features)}
+									<MenuItem icon="refresh" onclick={() => (close(), (resetting = s))}>{m.audit_export_reset()}</MenuItem>
+								{/if}
 								<MenuItem icon="trash" danger onclick={() => (close(), (removing = s))}>{m.audit_export_delete()}</MenuItem>
 							{/snippet}
 						</RowMenu>
@@ -178,6 +199,14 @@
 		<p>{m.audit_export_secret_once()}</p>
 		<CopyKey value={secret} label={m.audit_export_copy()} failed={m.audit_export_copy_failed()} />
 	</div>
+</Modal>
+
+<Modal open={disabling !== null} onclose={() => (disabling = null)} title={m.audit_export_disable()}>
+	<p>{m.audit_export_disable_confirm()}</p>
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (disabling = null)}>{m.common_cancel()}</Button>
+		<Button size={40} scheme="w" variant="solid" onclick={disable}>{m.audit_export_disable()}</Button>
+	{/snippet}
 </Modal>
 
 <Modal open={removing !== null} onclose={() => (removing = null)} title={m.audit_export_delete()}>
