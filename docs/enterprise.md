@@ -81,7 +81,7 @@ Every replica picks up a change within seconds. A replica also rereads the licen
 
 The grant of a feature has two parts. **Enforce**: the feature is in the license and the state is not `none`; the module's protections and background work run. **Configure**: Enforce, and the state is not `expired`; the module's settings may change.
 
-After the grace period the settings freeze: a module method that changes settings answers `FailedPrecondition` `license expired`. Everything already configured keeps working: protections, sign-in through the module, exports. Upload a new license to unfreeze.
+After the grace period the settings freeze: a module method that changes settings answers `FailedPrecondition` `license expired`. Everything already configured keeps working: protections, sign-in through the module, exports. An audit sink of a module kind may still be disabled or deleted ([audit-export.md](audit-export.md#sink-kinds)). Upload a new license to unfreeze.
 
 A daily job (`license.check`) records the state. Each change writes the audit event `license.state` in every organization. Owners get an email when the state becomes `warning`, `grace` or `expired`, and again every 7 days in `warning` and `grace`. Owners and admins see a banner in the web UI.
 

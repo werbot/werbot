@@ -118,7 +118,7 @@ func (s *Sinks) Update(ctx context.Context, p principal.Principal, in Sink, secr
 	var out Sink
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		cur, k, err := s.lockKind(ctx, q, p.OrgID, in.ID)
+		cur, k, err := s.lockUpdate(ctx, q, p.OrgID, in, secret)
 		switch {
 		case err != nil:
 			return err

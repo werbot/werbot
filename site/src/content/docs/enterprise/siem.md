@@ -272,7 +272,7 @@ Each entry has `ddsource: werbot`, `service`, `hostname`, `ddtags`, `message` (t
 ## License
 
 - Without the feature `siem`, the SIEM kinds are hidden in the form, and creating, changing, resetting or testing a SIEM sink answers `feature not licensed`. Deleting one still works. Existing SIEM sinks stop with `feature not licensed`; their cursor stays, and they catch up without loss once the license has the feature again.
-- With an expired license, SIEM sinks keep delivering, but their settings are frozen: create, update, reset and delete answer `license expired`, and the form is read-only.
+- With an expired license, SIEM sinks keep delivering. An admin may disable a sink (an update that only turns it off) or delete it; nothing else changes until the license is renewed: create, any other update and reset answer `license expired`. The sink form is read-only; **Disable** and **Delete sink** are in the sink's row menu.
 - A server without the SIEM kinds (the community edition) lists a SIEM sink with `unknown sink kind` and leaves its cursor where it is.
 
 ## Not supported

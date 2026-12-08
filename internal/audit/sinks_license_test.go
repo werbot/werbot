@@ -1,6 +1,7 @@
 package audit_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -30,16 +31,17 @@ func sinkMethods(t *testing.T, e kindEnv, in, s audit.Sink) map[string]error {
 
 // TestSinkLicenseGates (C15): without a grant of its feature a module sink
 // can only be listed and deleted; with an expired license (Enforce without
-// Configure) only listed and tested. Core kinds have no gate.
+// Configure) only listed, tested and deleted (an Update that only disables it:
+// TestExpiredLicenseDisableOrDelete). Core kinds have no gate.
 func TestSinkLicenseGates(t *testing.T) {
 	for name, c := range map[string]struct {
 		grant    sdk.Grant
 		sentinel error
 		text     string
-		allowed  string
+		allowed  []string
 	}{
-		"no grant": {sdk.Grant{}, apperr.ErrPermissionDenied, "feature not licensed", "Delete"},
-		"expired":  {sdk.Grant{Enforce: true}, apperr.ErrFailedPrecondition, "license expired", "Test"},
+		"no grant": {sdk.Grant{}, apperr.ErrPermissionDenied, "feature not licensed", []string{"Delete"}},
+		"expired":  {sdk.Grant{Enforce: true}, apperr.ErrFailedPrecondition, "license expired", []string{"Test", "Delete"}},
 	} {
 		e := newKindEnv(t)
 		mod := moduleSink("siem", `{"url": "https://siem.example.test"}`)
@@ -50,7 +52,7 @@ func TestSinkLicenseGates(t *testing.T) {
 		*e.grant = c.grant
 
 		for method, err := range sinkMethods(t, e, mod, stored) {
-			if method == c.allowed {
+			if slices.Contains(c.allowed, method) {
 				require.NoError(t, err, "%s: %s", name, method)
 				continue
 			}
