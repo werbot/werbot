@@ -17,6 +17,7 @@ import (
 	connredis "github.com/werbot/werbot/internal/connector/redis"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // dialTimeout bounds a login to the database: the dial, TLS and setup.
@@ -47,7 +48,7 @@ type dbConn struct {
 // guarded dialer) over tcp, with TLS per tls_mode, within dialTimeout; ctx
 // ending aborts the login.
 func dialDB(ctx context.Context, dial func(ctx context.Context, network, addr string) (net.Conn, error), cfg *redisv1.Config, l login) (*dbConn, error) {
-	tlsCfg, err := dbproxy.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), cfg.GetHost(), nil)
+	tlsCfg, err := sdkgw.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), cfg.GetHost(), nil)
 	if err != nil {
 		return nil, err
 	}

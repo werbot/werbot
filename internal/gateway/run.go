@@ -97,6 +97,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 	p = newPipeline(tc, cfg, logger)
 	p.spool = sp
 	cfg.Runtime.bindReports(sp, p.cfg.SpoolMax)
+	cfg.Runtime.bindPipeline(p)
 	tc.onTerminate = func(id uuid.UUID) { p.active.Terminate(id, "terminated") } // a gateway cut: no exit status
 	tc.onSnapshot, tc.onModules = p.snapshotApplied, p.modulesApplied
 	startWebFront(tc, p, logger)

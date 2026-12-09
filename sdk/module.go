@@ -5,6 +5,7 @@ import (
 	"context"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"regexp"
 	"slices"
@@ -15,6 +16,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/ssh"
+
+	"github.com/werbot/werbot/sdk/gateway"
 )
 
 // Module is a unit of functionality the core initializes at server start.
@@ -197,6 +201,29 @@ type GatewayHost interface {
 	// among the module's Features. It panics on a call after InitGateway and
 	// a foreign feature.
 	AddCredentialIssuer(ci CredentialIssuer)
+	// Resource returns resource id of the current snapshot (a copy); false
+	// when the snapshot does not list it, also before the gateway's first
+	// snapshot, so false alone does not mean the resource was deleted.
+	Resource(id uuid.UUID) (gateway.Resource, bool)
+	// Credential returns the slot credential of resource resourceID through
+	// the server's module route, its reference resolved, and its version.
+	// An unknown resource or slot is ErrNotFound.
+	Credential(ctx context.Context, resourceID uuid.UUID, slot string) (gateway.Secret, int64, error)
+	// Owner reports whether this gateway instance owns key in its pool:
+	// exactly one online instance does; every instance does until the
+	// pool is known.
+	Owner(key uuid.UUID) bool
+	// DialSSH signs in to the ssh resource r of the snapshot with s
+	// (password or private_key; login s.Username, else the resource
+	// login) through DialTarget, within 10 s. It never trusts on first
+	// use: the host key must match the snapshot's pin, or a host
+	// certificate when the resource requires one. A resource the snapshot
+	// does not list as ssh is ErrNotFound, also before the gateway's first
+	// snapshot, so ErrNotFound alone does not mean the resource was deleted.
+	DialSSH(ctx context.Context, r gateway.Resource, s gateway.Secret) (*ssh.Client, error)
+	// DialTarget dials a target like a session does: the embedded gateway
+	// refuses loopback, link-local and the server's database hosts.
+	DialTarget(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 var (

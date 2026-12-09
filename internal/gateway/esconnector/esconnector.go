@@ -29,6 +29,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/httpstream"
 	"github.com/werbot/werbot/internal/platform/sqlclass"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 func init() { gateway.RegisterConnector(Connector{}) }
@@ -133,7 +134,7 @@ func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
 	c.target = &url.URL{Scheme: u.Scheme, Host: net.JoinHostPort(ep.Host, strconv.Itoa(int(ep.Ports[0].Port)))}
 	var tc *tls.Config
 	if u.Scheme == "https" {
-		if tc, err = dbproxy.ClientTLS("verify-full", cfg.GetCaPem(), ep.Host, nil); err != nil {
+		if tc, err = sdkgw.ClientTLS("verify-full", cfg.GetCaPem(), ep.Host, nil); err != nil {
 			return nil, err
 		}
 	}

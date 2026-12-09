@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/connector/postgres"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // fixedSettings pin every connection setting the PG* environment of the
@@ -44,7 +45,7 @@ func dialConfig(cfg *postgresv1.Config, secret gateway.Secret, user string, para
 	case connector.CredentialClientCert:
 		clientCert = secret.Value
 	}
-	tlsCfg, err := dbproxy.ClientTLS(cfg.GetSslmode(), cfg.GetCaPem(), cfg.GetHost(), clientCert)
+	tlsCfg, err := sdkgw.ClientTLS(cfg.GetSslmode(), cfg.GetCaPem(), cfg.GetHost(), clientCert)
 	if err != nil {
 		return nil, err
 	}

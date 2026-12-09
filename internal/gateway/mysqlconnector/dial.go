@@ -18,6 +18,7 @@ import (
 	connmysql "github.com/werbot/werbot/internal/connector/mysql"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // dialTimeout bounds a login to the database: the dial and its handshake.
@@ -59,7 +60,7 @@ func dialDB(ctx context.Context, dial client.Dialer, cfg *mysqlv1.Config, l dbLo
 	case connector.CredentialClientCert:
 		clientCert = l.Secret.Value
 	}
-	tlsCfg, err := dbproxy.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), cfg.GetHost(), clientCert)
+	tlsCfg, err := sdkgw.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), cfg.GetHost(), clientCert)
 	if err != nil {
 		return nil, err
 	}

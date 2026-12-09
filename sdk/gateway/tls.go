@@ -1,4 +1,4 @@
-package dbproxy
+package gateway
 
 import (
 	"crypto/tls"

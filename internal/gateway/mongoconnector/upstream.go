@@ -19,6 +19,7 @@ import (
 	"github.com/werbot/werbot/internal/connector/mongodb"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // dialTimeout bounds a login to the database: the dial, TLS, hello, the
@@ -107,7 +108,7 @@ func redirect(ctx context.Context, dial dialer, cfg *mongodbv1.Config, addr stri
 
 // connect dials host:port, verifies TLS against host and reads hello.
 func connect(ctx context.Context, dial dialer, cfg *mongodbv1.Config, host, p string, cert []byte) (*upstream, error) {
-	tlsCfg, err := dbproxy.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), host, cert)
+	tlsCfg, err := sdkgw.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), host, cert)
 	if err != nil {
 		return nil, err
 	}

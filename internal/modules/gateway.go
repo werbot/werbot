@@ -4,12 +4,16 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"slices"
 	"sync/atomic"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/sshconnector"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/sdk"
 	sdkgw "github.com/werbot/werbot/sdk/gateway"
@@ -48,6 +52,26 @@ func (g *gatewayHost) OnSnapshot(fn func(context.Context) error) {
 		}
 		return fn(ctx)
 	})
+}
+
+func (g *gatewayHost) Resource(id uuid.UUID) (sdkgw.Resource, bool) { return g.rt.Resource(id) }
+func (g *gatewayHost) Owner(key uuid.UUID) bool                     { return g.rt.Owner(key) }
+func (g *gatewayHost) Credential(ctx context.Context, resourceID uuid.UUID, slot string) (sdkgw.Secret, int64, error) {
+	return g.rt.Credential(ctx, resourceID, slot)
+}
+func (g *gatewayHost) DialTarget(ctx context.Context, network, address string) (net.Conn, error) {
+	return g.rt.DialTarget(ctx, network, address)
+}
+
+// DialSSH signs in to the snapshot's ssh resource r.ID (its config, not the
+// one r carries) through DialTarget with the snapshot's host key check; a
+// resource the snapshot does not list as ssh is sdk.ErrNotFound.
+func (g *gatewayHost) DialSSH(ctx context.Context, r sdkgw.Resource, s sdkgw.Secret) (*ssh.Client, error) {
+	res, ok := g.rt.Resource(r.ID)
+	if !ok || res.Type != "ssh" {
+		return nil, sdk.ErrNotFound
+	}
+	return sshconnector.Dial(ctx, res, s, g.rt.HostKeyCallback(r.ID), g.rt.DialTarget)
 }
 
 // AddCredentialIssuer adds ci to the pipeline (issuerOf).
