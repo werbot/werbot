@@ -43,6 +43,7 @@ type kindFake struct {
 	fetches   []secrets.Ref
 	batches   [][]secrets.Ref
 	refetches []string // the rejected values
+	pings     int
 }
 
 func newKindFake(kind string, feature sdk.Feature) *kindFake {
@@ -95,7 +96,7 @@ func (k *kindFake) reset() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.values, k.errs, k.block, k.short, k.during = map[string]string{}, map[string]error{}, false, false, nil
-	k.fetches, k.batches, k.refetches = nil, nil, nil
+	k.fetches, k.batches, k.refetches, k.pings = nil, nil, nil, 0
 }
 
 func (k *kindFake) set(path, value string, err error) {
@@ -132,6 +133,14 @@ func (b batchFake) FetchBatch(ctx context.Context, _ secrets.Store, refs []secre
 		return out[:len(out)-1]
 	}
 	return out
+}
+
+// Ping counts the checks of the batch kind's stores.
+func (b batchFake) Ping(context.Context, secrets.Store, secrets.Auth) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.pings++
+	return nil
 }
 
 type rotFake struct{ *kindFake }

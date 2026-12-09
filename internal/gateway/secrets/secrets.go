@@ -203,10 +203,13 @@ func (r *Resolver) StoresOf(resourceID uuid.UUID) []string {
 }
 
 // Ping checks that the store answers and its login works, without reading a
-// value. A provider without Ping passes. Every failure wraps
+// value, under the licence gate of a read. A provider without Ping passes. Every failure wraps
 // secrets.ErrUnavailable, whatever the provider returned.
 func (r *Resolver) Ping(ctx context.Context, store string) error {
 	st, p, err := r.provider(store, secrets.ErrUnavailable)
+	if err == nil {
+		err = r.licensed(st, p)
+	}
 	if err != nil {
 		return err
 	}

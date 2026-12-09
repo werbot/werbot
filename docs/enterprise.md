@@ -33,6 +33,8 @@ The `itsm` module (feature `itsm`) connects requests to Jira and ServiceNow: an 
 
 The `siem_splunk`, `siem_elastic`, `siem_sentinel`, `siem_qradar` and `siem_datadog` modules (feature `siem`) add audit export sink kinds that write to Splunk HEC, Elasticsearch, Microsoft Sentinel, IBM QRadar and Datadog; the core runs their export like any sink ([audit-export.md](audit-export.md#sink-kinds); customer guide: [SIEM sinks](https://docs.werbot.com/enterprise/siem/)).
 
+The `secrets` module (feature `cloud_secrets`) registers the secret store kinds `aws_sm`, `gcp_sm`, `azure_kv`, `conjur`, `cyberark_ccp` and `delinea_ss` with `sdk/secrets`: a credential references them like Vault (`aws://`, `gcp://`, `azure://`, `conjur://`, `ccp://`, `delinea://`), the stores live in the core `secret_store` table and the gateway logs in with the pool's workload identity or a stored key ([gateway.md](gateway.md#workload-identity), [connectors.md](connectors.md#secret-store-references); customer guide: [Secret stores](https://docs.werbot.com/enterprise/secrets/)).
+
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
 ### Modules built for the deprecated `Feature` field

@@ -105,6 +105,28 @@ func TestResolveNotLicensed(t *testing.T) {
 	require.NoError(t, err, "a core kind needs no grant")
 }
 
+// A store of a kind whose feature has no Enforce grant fails its health
+// check without a provider call; Enforce alone (an expired licence) pings.
+func TestPingNotLicensed(t *testing.T) {
+	for _, g := range []sdk.Grant{{}, {Configure: true}} {
+		r := newKindResolver(grants(g), snapshotStore("main", "batch"))
+		err := r.Ping(t.Context(), "main")
+		require.ErrorIs(t, err, secrets.ErrUnavailable)
+		assert.ErrorContains(t, err, "feature not licensed")
+		assert.Zero(t, pings(), "no provider call")
+		assert.Contains(t, r.log.String(), "feature not licensed")
+	}
+	r := newKindResolver(grants(sdk.Grant{Enforce: true}), snapshotStore("main", "batch"))
+	require.NoError(t, r.Ping(t.Context(), "main"))
+	assert.Equal(t, 1, pings())
+}
+
+func pings() int {
+	batchKind.mu.Lock()
+	defer batchKind.mu.Unlock()
+	return batchKind.pings
+}
+
 // A ref whose scheme is not the scheme of its store's kind is not found,
 // with no provider call.
 func TestResolveSchemeMismatch(t *testing.T) {

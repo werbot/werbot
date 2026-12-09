@@ -107,7 +107,7 @@ Terminal sessions are recorded as asciicast with a signed hash chain, and the we
 
 ### Vault
 
-A resource credential can be a `vault://` reference to HashiCorp Vault or OpenBao. The gateway reads the value when a session opens and keeps it only in that session's memory ([docs/vault.md](docs/vault.md)).
+A resource credential can be a `vault://` reference to HashiCorp Vault or OpenBao, and in the Enterprise edition a reference to AWS Secrets Manager, Google Secret Manager, Azure Key Vault, CyberArk Conjur and CCP, or Delinea Secret Server ([docs/enterprise.md](docs/enterprise.md)). The gateway reads the value when a session opens and keeps it only in that session's memory; when the target refuses a rotated credential, it reads the reference once more ([docs/vault.md](docs/vault.md)).
 
 ### Sign-in
 

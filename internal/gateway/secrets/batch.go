@@ -36,14 +36,20 @@ func (r *Resolver) target(s string) (target, error) {
 		return t, err
 	}
 	d, described := t.p.(secrets.Describer)
-	switch {
-	case schemeOf(d, described) != cmp.Or(ref.Scheme, vaultScheme):
+	if schemeOf(d, described) != cmp.Or(ref.Scheme, vaultScheme) {
 		return t, fmt.Errorf("%w: reference scheme does not match the store kind", secrets.ErrNotFound)
-	case described && d.Feature() != "" && !r.license(d.Feature()).Enforce:
-		r.log.Warn("secrets: feature not licensed", "kind", t.st.Kind, "feature", string(d.Feature()))
-		return t, fmt.Errorf("%w: feature not licensed", secrets.ErrUnavailable)
 	}
-	return t, nil
+	return t, r.licensed(t.st, t.p)
+}
+
+// licensed refuses a store of a licensed kind without an Enforce grant
+// before any provider call (an expired licence still reads).
+func (r *Resolver) licensed(st secrets.Store, p secrets.Provider) error {
+	if d, ok := p.(secrets.Describer); ok && d.Feature() != "" && !r.license(d.Feature()).Enforce {
+		r.log.Warn("secrets: feature not licensed", "kind", st.Kind, "feature", string(d.Feature()))
+		return fmt.Errorf("%w: feature not licensed", secrets.ErrUnavailable)
+	}
+	return nil
 }
 
 // vaultScheme is the scheme of a Ref with Scheme "" and of every provider
