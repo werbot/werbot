@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 
 	"connectrpc.com/connect"
@@ -11,6 +12,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/sdk"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // gatewayHost is the sdk.GatewayHost of one module on a gateway.
@@ -46,6 +48,25 @@ func (g *gatewayHost) OnSnapshot(fn func(context.Context) error) {
 		}
 		return fn(ctx)
 	})
+}
+
+// AddCredentialIssuer adds ci to the pipeline (issuerOf).
+func (g *gatewayHost) AddCredentialIssuer(ci sdk.CredentialIssuer) {
+	if !g.initing.Load() {
+		panic("sdk: AddCredentialIssuer called outside InitGateway")
+	}
+	if f := ci.Feature(); !slices.Contains(g.m.Features, f) {
+		panic(fmt.Sprintf("sdk: credential issuer feature %q not in module %q", f, g.m.Name))
+	}
+	g.rt.AddIssuer(issuerOf(ci, g.lic.Grant))
+}
+
+// issuerOf is ci as the pipeline calls it: it applies only while
+// ci.Feature() is enforced by grant.
+func issuerOf(ci sdk.CredentialIssuer, grant func(sdk.Feature) sdk.Grant) gateway.Issuer {
+	f := ci.Feature()
+	return gateway.Issuer{Feature: string(f), Types: ci.Types(), Issue: ci.Issue,
+		Applies: func(r sdkgw.Resource) bool { return grant(f).Enforce && ci.Applies(r) }}
 }
 
 // InitGateway runs InitGateway of every module that has one, by Name, and

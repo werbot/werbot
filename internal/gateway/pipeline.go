@@ -184,7 +184,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	s := &Session{
 		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
 		Command: r.Command, Classes: req.Classes, Paths: req.Paths, Console: req.Console,
-		SignCert: p.signCert(id), CheckHostCert: p.checkHostCert,
+		SignCert: p.signCert(id), CheckHostCert: p.checkHostCert, admin: st.Admin,
 		PinKey:    func(alg string, key []byte) error { return p.pinKey(res, alg, key) },
 		Dial:      p.dial,
 		Recording: rec,
@@ -242,10 +242,11 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 // abort ends a session that Open returned but no connector ran.
 func (p *Pipeline) abort(s *Session) { p.finish(context.Background(), s, "error") }
 
-// finish spools EndSession before Recording.Close (contract §3.3): end.json comes
+// finish releases the issued credentials, then spools EndSession before Recording.Close (contract §3.3): end.json comes
 // before the recording is closed, so FinishRecording never overtakes the end, and the
 // id stays in the heartbeat (active or a pending end) throughout. Then it frees the slot.
 func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
+	p.release(ctx, s) // before the end: a module drops what it issued first
 	var final *gatewayv1.SessionCounters
 	if c := p.active.countersOf(s.ID); c != nil {
 		final = countersProto(s.ID, c.load())

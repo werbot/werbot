@@ -1,6 +1,7 @@
 package mysqlconnector
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -88,15 +89,17 @@ func resourceConfig(r gateway.Resource) (*mysqlv1.Config, error) {
 var errNoAgentUsername = errors.New("mysql: agent_username is not set")
 
 // login connects the session to database db with the session credential,
-// mirroring the client's capabilities caps and collation: a person as the
-// resource's username, an agent (limits set) as its agent_username in a
-// read-only session with its statement timeout. Then it reads the lexing
-// state. A refused credential is refetched once (gateway.LoginWithRefetch).
-// The whole login, refetch and setup included, has dialTimeout.
+// mirroring the client's capabilities caps and collation: as its username
+// (an issued credential has one), else a person as the resource's
+// username, an agent (limits set) as its agent_username; an agent's
+// session is read-only with its statement timeout. Then it reads the
+// lexing state. A refused credential is refetched once
+// (gateway.LoginWithRefetch). The whole login, refetch and setup included,
+// has dialTimeout.
 func (c *session) login(ctx context.Context, caps uint32, collation uint8, db string) error {
 	user := c.cfg.GetUsername()
 	if c.h.Limits != nil {
-		if user = c.cfg.GetAgentUsername(); user == "" {
+		if user = c.cfg.GetAgentUsername(); cmp.Or(c.s.Secret.Username, user) == "" {
 			return errNoAgentUsername
 		}
 	}
@@ -105,7 +108,7 @@ func (c *session) login(ctx context.Context, caps uint32, collation uint8, db st
 	c.acct = dbLogin{User: user, DB: db, Caps: caps, Collation: collation}
 	var cl *client.Conn
 	err := gateway.LoginWithRefetch(ctx, c.s, func(secret gateway.Secret) error {
-		c.acct.Secret = secret
+		c.acct.Secret, c.acct.User = secret, cmp.Or(secret.Username, user)
 		var err error
 		cl, err = dialDB(ctx, c.s.Dial, c.cfg, c.acct)
 		return targetAuth(err)

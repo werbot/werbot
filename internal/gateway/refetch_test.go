@@ -95,6 +95,18 @@ func TestRefetchOncePerSession(t *testing.T) {
 		endResult(e.onlyEnd(t).id).SecretFetches)
 }
 
+// A refetched credential keeps the login name of the one it replaces
+// (Ruling T1-a).
+func TestRefetchKeepsUsername(t *testing.T) {
+	e, _, _ := newRefEnv(t)
+	s := e.open(t, "fake", KindExec)
+	s.Secret.Username = "wb_admin"
+	sec, err := e.p.hooks(s).RefreshCredential(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "wb_admin", sec.Username)
+	e.p.abort(s)
+}
+
 // RefreshCredential is set for a session from a reference and for mcp (the
 // server's RPC); every other session has none.
 func TestRefreshCredentialOnlyForRefs(t *testing.T) {

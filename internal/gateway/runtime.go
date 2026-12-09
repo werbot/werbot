@@ -21,6 +21,7 @@ type Runtime struct {
 	unavailable atomic.Pointer[map[string]bool]
 	calls       atomic.Pointer[tunnelClient] // the tunnel of Call; nil: none yet
 	reports     atomic.Pointer[reportSink]   // the spool of Report; nil: none yet
+	issuers     atomic.Pointer[[]Issuer]     // the credential issuers, in the order added; nil: none
 
 	mu        sync.Mutex
 	callbacks []snapshotCallback // in the order added

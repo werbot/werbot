@@ -6,6 +6,7 @@ package mongoconnector
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -101,15 +102,17 @@ func resourceConfig(r gateway.Resource) (*mongodbv1.Config, error) {
 	return &cfg, nil
 }
 
-// dial logs in to the database with sec: a person as the resource's
-// username, an agent as its agent_username. A password needs the name
-// (Ruling G20); a client certificate or an empty secret needs none. A
-// refused login keeps matching gateway.ErrTargetAuth.
+// dial logs in to the database with sec: as its username (an issued
+// credential has one), else a person as the resource's username, an agent
+// as its agent_username. A password needs the name (Ruling G20); a client
+// certificate or an empty secret needs none. A refused login keeps
+// matching gateway.ErrTargetAuth.
 func (c *session) dial(ctx context.Context, agent bool, sec gateway.Secret) (*upstream, error) {
 	user, missing := c.cfg.GetUsername(), errNoUsername
 	if agent {
 		user, missing = c.cfg.GetAgentUsername(), errNoAgentUsername
 	}
+	user = cmp.Or(sec.Username, user)
 	if user == "" && len(sec.Value) > 0 && connector.CredentialKind(sec.Kind) != connector.CredentialClientCert {
 		return nil, missing
 	}

@@ -1,6 +1,7 @@
 package pgconnector
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strconv"
@@ -35,13 +36,14 @@ func writeParams(client map[string]string, l gateway.AgentLimits) map[string]str
 }
 
 // login connects session s to database db of cfg with the session
-// credential: a person as the resource's username with the client's
-// parameters, an agent (limits set) as its agent_username, read-only. A
+// credential: as its username (an issued credential has one), else a
+// person as the resource's username with the client's parameters, an agent
+// (limits set) as its agent_username; an agent's session is read-only. A
 // refused credential is refetched once (gateway.LoginWithRefetch).
 func login(ctx context.Context, s *gateway.Session, cfg *postgresv1.Config, client map[string]string, db string, l *gateway.AgentLimits) (*pgconn.HijackedConn, *pgconn.PgConn, error) {
 	user, params := cfg.GetUsername(), runtimeParams(client)
 	if l != nil {
-		if cfg.GetAgentUsername() == "" {
+		if cmp.Or(s.Secret.Username, cfg.GetAgentUsername()) == "" {
 			return nil, nil, errNoAgentUsername
 		}
 		user, params = cfg.GetAgentUsername(), writeParams(client, *l)
@@ -50,7 +52,7 @@ func login(ctx context.Context, s *gateway.Session, cfg *postgresv1.Config, clie
 	var hc *pgconn.HijackedConn
 	var canceler *pgconn.PgConn
 	err := gateway.LoginWithRefetch(ctx, s, func(secret gateway.Secret) error {
-		pc, err := dialConfig(cfg, secret, user, params, db, s.Dial)
+		pc, err := dialConfig(cfg, secret, cmp.Or(secret.Username, user), params, db, s.Dial)
 		if err != nil {
 			return err
 		}

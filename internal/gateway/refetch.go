@@ -74,5 +74,5 @@ func (p *Pipeline) refetch(ctx context.Context, s *Session) (Secret, error) {
 			"result", fetchResult(err))
 		return Secret{}, err
 	}
-	return Secret{Kind: kind, Value: v}, nil
+	return Secret{Kind: kind, Value: v, Username: s.Secret.Username}, nil
 }

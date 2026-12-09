@@ -191,6 +191,12 @@ type GatewayHost interface {
 	// licensed: PermissionDenied; over 1 MiB: InvalidArgument; no spool yet,
 	// the spool at its size cap, a disk error) means it is not stored.
 	Report(ctx context.Context, method string, req []byte) error
+	// AddCredentialIssuer adds ci, called for the sessions of its Types
+	// while ci.Feature() is enforced, after the issuers added before it
+	// (modules by Name). Call it only from InitGateway, with ci.Feature()
+	// among the module's Features. It panics on a call after InitGateway and
+	// a foreign feature.
+	AddCredentialIssuer(ci CredentialIssuer)
 }
 
 var (

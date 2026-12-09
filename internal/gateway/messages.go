@@ -56,6 +56,8 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 		return ErrUpstreamNotConnected.Error()
 	case errors.Is(err, ErrModuleUnavailable):
 		return "Gateway pool is missing a required module, contact your administrator"
+	case errors.Is(err, ErrIssue):
+		return ErrIssue.Error()
 	}
 	return cmp.Or(secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
 }

@@ -164,7 +164,9 @@ type Session struct {
 	cut       bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
 	ref       string         // the reference Secret was resolved from; never sent to the client
 	refetched atomic.Bool    // ref was read again after a login refusal (once per session)
-	prior     Secret         // the credential a refetch replaced; still masked
+	prior     Secret         // the credential a refetch or the first issuer replaced; still masked
+	admin     *Secret        // the admin slot StartSession sent, until the issuers ran
+	issued    []issued       // releases of the credentials issuers gave it; finish calls them
 }
 
 // Redact removes the credential values from text bound for the log, the

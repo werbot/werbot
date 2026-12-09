@@ -24,7 +24,8 @@ import (
 // (p.deny). A spool at SpoolMax, or one that cannot write, refuses the kinds the
 // resource type records: recording is mandatory for them. A credential reference
 // that does not resolve ends the started session with "error" instead: the
-// error wraps secrets.ErrUnavailable or ErrNotFound.
+// error wraps secrets.ErrUnavailable or ErrNotFound. So does a credential
+// issuer that fails (ErrIssue), after what the others issued is released.
 func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	if err := p.active.reserve(p.cfg.MaxSessions); err != nil {
 		p.deny(ctx, r, AccessRequest{}, err)
@@ -39,6 +40,10 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
 	if s.Secret, err = p.resolve(ctx, s, s.Secret); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
+		return nil, err
+	}
+	if err := p.issue(ctx, s); err != nil {
+		p.abort(s) // releases what was issued, ends "error"; no denial
 		return nil, err
 	}
 	return s, nil
