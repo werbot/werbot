@@ -193,6 +193,12 @@ message Snapshot {
   repeated SecretStore secret_stores = 13;
   // the installation's license grants; absent or empty: no feature is granted
   LicenseGrants license = 15;
+  // the parts of the licensed modules (sdk.SnapshotPart) for the pool, by
+  // module name; opaque to the core
+  map<string, bytes> module_parts = 16;
+  // modules whose part failed to build, ascending: unavailable on the
+  // gateway until a snapshot without them
+  repeated string failed_parts = 19;
 }
 
 // LicenseGrants are the grants of the license features, by feature key.

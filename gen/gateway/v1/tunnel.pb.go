@@ -794,7 +794,13 @@ type Snapshot struct {
 	UserCaKeys   []string       `protobuf:"bytes,18,rep,name=user_ca_keys,json=userCaKeys,proto3" json:"user_ca_keys,omitempty"`
 	SecretStores []*SecretStore `protobuf:"bytes,13,rep,name=secret_stores,json=secretStores,proto3" json:"secret_stores,omitempty"`
 	// the installation's license grants; absent or empty: no feature is granted
-	License       *LicenseGrants `protobuf:"bytes,15,opt,name=license,proto3" json:"license,omitempty"`
+	License *LicenseGrants `protobuf:"bytes,15,opt,name=license,proto3" json:"license,omitempty"`
+	// the parts of the licensed modules (sdk.SnapshotPart) for the pool, by
+	// module name; opaque to the core
+	ModuleParts map[string][]byte `protobuf:"bytes,16,rep,name=module_parts,json=moduleParts,proto3" json:"module_parts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// modules whose part failed to build, ascending: unavailable on the
+	// gateway until a snapshot without them
+	FailedParts   []string `protobuf:"bytes,19,rep,name=failed_parts,json=failedParts,proto3" json:"failed_parts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -944,6 +950,20 @@ func (x *Snapshot) GetSecretStores() []*SecretStore {
 func (x *Snapshot) GetLicense() *LicenseGrants {
 	if x != nil {
 		return x.License
+	}
+	return nil
+}
+
+func (x *Snapshot) GetModuleParts() map[string][]byte {
+	if x != nil {
+		return x.ModuleParts
+	}
+	return nil
+}
+
+func (x *Snapshot) GetFailedParts() []string {
+	if x != nil {
+		return x.FailedParts
 	}
 	return nil
 }
@@ -3102,7 +3122,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x0fApprovalDecided\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x16\n" +
-	"\x06status\x18\x02 \x01(\tR\x06status\"\xe2\x05\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\"\x8f\a\n" +
 	"\bSnapshot\x12%\n" +
 	"\x0ecedar_policies\x18\x01 \x01(\tR\rcedarPolicies\x12#\n" +
 	"\rentities_json\x18\x02 \x01(\fR\fentitiesJson\x122\n" +
@@ -3126,7 +3146,12 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\fuser_ca_keys\x18\x12 \x03(\tR\n" +
 	"userCaKeys\x12<\n" +
 	"\rsecret_stores\x18\r \x03(\v2\x17.gateway.v1.SecretStoreR\fsecretStores\x123\n" +
-	"\alicense\x18\x0f \x01(\v2\x19.gateway.v1.LicenseGrantsR\alicense\"\x9c\x01\n" +
+	"\alicense\x18\x0f \x01(\v2\x19.gateway.v1.LicenseGrantsR\alicense\x12H\n" +
+	"\fmodule_parts\x18\x10 \x03(\v2%.gateway.v1.Snapshot.ModulePartsEntryR\vmoduleParts\x12!\n" +
+	"\ffailed_parts\x18\x13 \x03(\tR\vfailedParts\x1a>\n" +
+	"\x10ModulePartsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x9c\x01\n" +
 	"\rLicenseGrants\x12=\n" +
 	"\x06grants\x18\x01 \x03(\v2%.gateway.v1.LicenseGrants.GrantsEntryR\x06grants\x1aL\n" +
 	"\vGrantsEntry\x12\x10\n" +
@@ -3356,7 +3381,7 @@ func file_gateway_v1_tunnel_proto_rawDescGZIP() []byte {
 	return file_gateway_v1_tunnel_proto_rawDescData
 }
 
-var file_gateway_v1_tunnel_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
+var file_gateway_v1_tunnel_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_gateway_v1_tunnel_proto_goTypes = []any{
 	(*ConnectRequest)(nil),               // 0: gateway.v1.ConnectRequest
 	(*Heartbeat)(nil),                    // 1: gateway.v1.Heartbeat
@@ -3399,125 +3424,127 @@ var file_gateway_v1_tunnel_proto_goTypes = []any{
 	(*RequestApprovalResponse)(nil),      // 38: gateway.v1.RequestApprovalResponse
 	(*GetApprovalRequest)(nil),           // 39: gateway.v1.GetApprovalRequest
 	(*GetApprovalResponse)(nil),          // 40: gateway.v1.GetApprovalResponse
-	nil,                                  // 41: gateway.v1.LicenseGrants.GrantsEntry
-	(*timestamppb.Timestamp)(nil),        // 42: google.protobuf.Timestamp
-	(*OpenStream)(nil),                   // 43: gateway.v1.OpenStream
-	(*Terminate)(nil),                    // 44: gateway.v1.Terminate
-	(*MFAConfirmed)(nil),                 // 45: gateway.v1.MFAConfirmed
-	(*MCPToolPin)(nil),                   // 46: gateway.v1.MCPToolPin
-	(*SecretStore)(nil),                  // 47: gateway.v1.SecretStore
-	(*durationpb.Duration)(nil),          // 48: google.protobuf.Duration
-	(*AgentInfo)(nil),                    // 49: gateway.v1.AgentInfo
-	(*WebTicket)(nil),                    // 50: gateway.v1.WebTicket
-	(*SecretFetch)(nil),                  // 51: gateway.v1.SecretFetch
-	(*RecordDenialRequest)(nil),          // 52: gateway.v1.RecordDenialRequest
-	(*StreamRequest)(nil),                // 53: gateway.v1.StreamRequest
-	(*CreateMFAChallengeRequest)(nil),    // 54: gateway.v1.CreateMFAChallengeRequest
-	(*VerifyMFATOTPRequest)(nil),         // 55: gateway.v1.VerifyMFATOTPRequest
-	(*GetMFAChallengeRequest)(nil),       // 56: gateway.v1.GetMFAChallengeRequest
-	(*ReportMCPToolsRequest)(nil),        // 57: gateway.v1.ReportMCPToolsRequest
-	(*SignTargetCertRequest)(nil),        // 58: gateway.v1.SignTargetCertRequest
-	(*GetSecretStoreAuthRequest)(nil),    // 59: gateway.v1.GetSecretStoreAuthRequest
-	(*IssueWorkloadJWTRequest)(nil),      // 60: gateway.v1.IssueWorkloadJWTRequest
-	(*IssueWorkloadCertRequest)(nil),     // 61: gateway.v1.IssueWorkloadCertRequest
-	(*RecordDenialResponse)(nil),         // 62: gateway.v1.RecordDenialResponse
-	(*StreamResponse)(nil),               // 63: gateway.v1.StreamResponse
-	(*CreateMFAChallengeResponse)(nil),   // 64: gateway.v1.CreateMFAChallengeResponse
-	(*VerifyMFATOTPResponse)(nil),        // 65: gateway.v1.VerifyMFATOTPResponse
-	(*GetMFAChallengeResponse)(nil),      // 66: gateway.v1.GetMFAChallengeResponse
-	(*ReportMCPToolsResponse)(nil),       // 67: gateway.v1.ReportMCPToolsResponse
-	(*SignTargetCertResponse)(nil),       // 68: gateway.v1.SignTargetCertResponse
-	(*GetSecretStoreAuthResponse)(nil),   // 69: gateway.v1.GetSecretStoreAuthResponse
-	(*IssueWorkloadJWTResponse)(nil),     // 70: gateway.v1.IssueWorkloadJWTResponse
-	(*IssueWorkloadCertResponse)(nil),    // 71: gateway.v1.IssueWorkloadCertResponse
+	nil,                                  // 41: gateway.v1.Snapshot.ModulePartsEntry
+	nil,                                  // 42: gateway.v1.LicenseGrants.GrantsEntry
+	(*timestamppb.Timestamp)(nil),        // 43: google.protobuf.Timestamp
+	(*OpenStream)(nil),                   // 44: gateway.v1.OpenStream
+	(*Terminate)(nil),                    // 45: gateway.v1.Terminate
+	(*MFAConfirmed)(nil),                 // 46: gateway.v1.MFAConfirmed
+	(*MCPToolPin)(nil),                   // 47: gateway.v1.MCPToolPin
+	(*SecretStore)(nil),                  // 48: gateway.v1.SecretStore
+	(*durationpb.Duration)(nil),          // 49: google.protobuf.Duration
+	(*AgentInfo)(nil),                    // 50: gateway.v1.AgentInfo
+	(*WebTicket)(nil),                    // 51: gateway.v1.WebTicket
+	(*SecretFetch)(nil),                  // 52: gateway.v1.SecretFetch
+	(*RecordDenialRequest)(nil),          // 53: gateway.v1.RecordDenialRequest
+	(*StreamRequest)(nil),                // 54: gateway.v1.StreamRequest
+	(*CreateMFAChallengeRequest)(nil),    // 55: gateway.v1.CreateMFAChallengeRequest
+	(*VerifyMFATOTPRequest)(nil),         // 56: gateway.v1.VerifyMFATOTPRequest
+	(*GetMFAChallengeRequest)(nil),       // 57: gateway.v1.GetMFAChallengeRequest
+	(*ReportMCPToolsRequest)(nil),        // 58: gateway.v1.ReportMCPToolsRequest
+	(*SignTargetCertRequest)(nil),        // 59: gateway.v1.SignTargetCertRequest
+	(*GetSecretStoreAuthRequest)(nil),    // 60: gateway.v1.GetSecretStoreAuthRequest
+	(*IssueWorkloadJWTRequest)(nil),      // 61: gateway.v1.IssueWorkloadJWTRequest
+	(*IssueWorkloadCertRequest)(nil),     // 62: gateway.v1.IssueWorkloadCertRequest
+	(*RecordDenialResponse)(nil),         // 63: gateway.v1.RecordDenialResponse
+	(*StreamResponse)(nil),               // 64: gateway.v1.StreamResponse
+	(*CreateMFAChallengeResponse)(nil),   // 65: gateway.v1.CreateMFAChallengeResponse
+	(*VerifyMFATOTPResponse)(nil),        // 66: gateway.v1.VerifyMFATOTPResponse
+	(*GetMFAChallengeResponse)(nil),      // 67: gateway.v1.GetMFAChallengeResponse
+	(*ReportMCPToolsResponse)(nil),       // 68: gateway.v1.ReportMCPToolsResponse
+	(*SignTargetCertResponse)(nil),       // 69: gateway.v1.SignTargetCertResponse
+	(*GetSecretStoreAuthResponse)(nil),   // 70: gateway.v1.GetSecretStoreAuthResponse
+	(*IssueWorkloadJWTResponse)(nil),     // 71: gateway.v1.IssueWorkloadJWTResponse
+	(*IssueWorkloadCertResponse)(nil),    // 72: gateway.v1.IssueWorkloadCertResponse
 }
 var file_gateway_v1_tunnel_proto_depIdxs = []int32{
 	1,  // 0: gateway.v1.ConnectRequest.heartbeat:type_name -> gateway.v1.Heartbeat
 	2,  // 1: gateway.v1.Heartbeat.counters:type_name -> gateway.v1.SessionCounters
 	3,  // 2: gateway.v1.Heartbeat.denials:type_name -> gateway.v1.Denial
 	4,  // 3: gateway.v1.Heartbeat.health:type_name -> gateway.v1.ResourceHealth
-	42, // 4: gateway.v1.Denial.at:type_name -> google.protobuf.Timestamp
-	42, // 5: gateway.v1.ResourceHealth.checked_at:type_name -> google.protobuf.Timestamp
-	42, // 6: gateway.v1.ResourceHealth.agent_readonly_checked_at:type_name -> google.protobuf.Timestamp
+	43, // 4: gateway.v1.Denial.at:type_name -> google.protobuf.Timestamp
+	43, // 5: gateway.v1.ResourceHealth.checked_at:type_name -> google.protobuf.Timestamp
+	43, // 6: gateway.v1.ResourceHealth.agent_readonly_checked_at:type_name -> google.protobuf.Timestamp
 	8,  // 7: gateway.v1.ConnectResponse.snapshot:type_name -> gateway.v1.Snapshot
 	5,  // 8: gateway.v1.ConnectResponse.pool_instances:type_name -> gateway.v1.PoolInstances
 	7,  // 9: gateway.v1.ConnectResponse.approval_decided:type_name -> gateway.v1.ApprovalDecided
-	43, // 10: gateway.v1.ConnectResponse.open_stream:type_name -> gateway.v1.OpenStream
-	44, // 11: gateway.v1.ConnectResponse.terminate:type_name -> gateway.v1.Terminate
-	45, // 12: gateway.v1.ConnectResponse.mfa_confirmed:type_name -> gateway.v1.MFAConfirmed
+	44, // 10: gateway.v1.ConnectResponse.open_stream:type_name -> gateway.v1.OpenStream
+	45, // 11: gateway.v1.ConnectResponse.terminate:type_name -> gateway.v1.Terminate
+	46, // 12: gateway.v1.ConnectResponse.mfa_confirmed:type_name -> gateway.v1.MFAConfirmed
 	14, // 13: gateway.v1.Snapshot.resources:type_name -> gateway.v1.Resource
 	13, // 14: gateway.v1.Snapshot.members:type_name -> gateway.v1.Member
 	11, // 15: gateway.v1.Snapshot.class_rules:type_name -> gateway.v1.ClassRule
-	46, // 16: gateway.v1.Snapshot.mcp_tool_pins:type_name -> gateway.v1.MCPToolPin
+	47, // 16: gateway.v1.Snapshot.mcp_tool_pins:type_name -> gateway.v1.MCPToolPin
 	12, // 17: gateway.v1.Snapshot.path_rules:type_name -> gateway.v1.PathRule
-	47, // 18: gateway.v1.Snapshot.secret_stores:type_name -> gateway.v1.SecretStore
+	48, // 18: gateway.v1.Snapshot.secret_stores:type_name -> gateway.v1.SecretStore
 	9,  // 19: gateway.v1.Snapshot.license:type_name -> gateway.v1.LicenseGrants
-	41, // 20: gateway.v1.LicenseGrants.grants:type_name -> gateway.v1.LicenseGrants.GrantsEntry
-	48, // 21: gateway.v1.Resource.idle_timeout:type_name -> google.protobuf.Duration
-	48, // 22: gateway.v1.Resource.max_duration:type_name -> google.protobuf.Duration
-	16, // 23: gateway.v1.AuthenticateUserRequest.cert:type_name -> gateway.v1.CertIdentity
-	49, // 24: gateway.v1.AuthenticateUserResponse.agent:type_name -> gateway.v1.AgentInfo
-	50, // 25: gateway.v1.AuthenticateUserResponse.web:type_name -> gateway.v1.WebTicket
-	20, // 26: gateway.v1.StartSessionResponse.credential:type_name -> gateway.v1.Credential
-	20, // 27: gateway.v1.GetWriteCredentialResponse.credential:type_name -> gateway.v1.Credential
-	20, // 28: gateway.v1.GetProbeCredentialResponse.credential:type_name -> gateway.v1.Credential
-	20, // 29: gateway.v1.RefreshCredentialResponse.credential:type_name -> gateway.v1.Credential
-	42, // 30: gateway.v1.RefreshCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 31: gateway.v1.EndSessionRequest.counters:type_name -> gateway.v1.SessionCounters
-	51, // 32: gateway.v1.EndSessionRequest.secret_fetches:type_name -> gateway.v1.SecretFetch
-	42, // 33: gateway.v1.RequestApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	10, // 34: gateway.v1.LicenseGrants.GrantsEntry.value:type_name -> gateway.v1.Grant
-	0,  // 35: gateway.v1.TunnelService.Connect:input_type -> gateway.v1.ConnectRequest
-	15, // 36: gateway.v1.TunnelService.AuthenticateUser:input_type -> gateway.v1.AuthenticateUserRequest
-	18, // 37: gateway.v1.TunnelService.StartSession:input_type -> gateway.v1.StartSessionRequest
-	27, // 38: gateway.v1.TunnelService.EndSession:input_type -> gateway.v1.EndSessionRequest
-	29, // 39: gateway.v1.TunnelService.PinHostKey:input_type -> gateway.v1.PinHostKeyRequest
-	31, // 40: gateway.v1.TunnelService.RenewCertificate:input_type -> gateway.v1.RenewCertificateRequest
-	33, // 41: gateway.v1.TunnelService.UploadRecordingChunk:input_type -> gateway.v1.UploadRecordingChunkRequest
-	35, // 42: gateway.v1.TunnelService.FinishRecording:input_type -> gateway.v1.FinishRecordingRequest
-	37, // 43: gateway.v1.TunnelService.RequestApproval:input_type -> gateway.v1.RequestApprovalRequest
-	39, // 44: gateway.v1.TunnelService.GetApproval:input_type -> gateway.v1.GetApprovalRequest
-	52, // 45: gateway.v1.TunnelService.RecordDenial:input_type -> gateway.v1.RecordDenialRequest
-	53, // 46: gateway.v1.TunnelService.Stream:input_type -> gateway.v1.StreamRequest
-	54, // 47: gateway.v1.TunnelService.CreateMFAChallenge:input_type -> gateway.v1.CreateMFAChallengeRequest
-	55, // 48: gateway.v1.TunnelService.VerifyMFATOTP:input_type -> gateway.v1.VerifyMFATOTPRequest
-	56, // 49: gateway.v1.TunnelService.GetMFAChallenge:input_type -> gateway.v1.GetMFAChallengeRequest
-	21, // 50: gateway.v1.TunnelService.GetWriteCredential:input_type -> gateway.v1.GetWriteCredentialRequest
-	23, // 51: gateway.v1.TunnelService.GetProbeCredential:input_type -> gateway.v1.GetProbeCredentialRequest
-	57, // 52: gateway.v1.TunnelService.ReportMCPTools:input_type -> gateway.v1.ReportMCPToolsRequest
-	25, // 53: gateway.v1.TunnelService.RefreshCredential:input_type -> gateway.v1.RefreshCredentialRequest
-	58, // 54: gateway.v1.TunnelService.SignTargetCert:input_type -> gateway.v1.SignTargetCertRequest
-	59, // 55: gateway.v1.TunnelService.GetSecretStoreAuth:input_type -> gateway.v1.GetSecretStoreAuthRequest
-	60, // 56: gateway.v1.TunnelService.IssueWorkloadJWT:input_type -> gateway.v1.IssueWorkloadJWTRequest
-	61, // 57: gateway.v1.TunnelService.IssueWorkloadCert:input_type -> gateway.v1.IssueWorkloadCertRequest
-	6,  // 58: gateway.v1.TunnelService.Connect:output_type -> gateway.v1.ConnectResponse
-	17, // 59: gateway.v1.TunnelService.AuthenticateUser:output_type -> gateway.v1.AuthenticateUserResponse
-	19, // 60: gateway.v1.TunnelService.StartSession:output_type -> gateway.v1.StartSessionResponse
-	28, // 61: gateway.v1.TunnelService.EndSession:output_type -> gateway.v1.EndSessionResponse
-	30, // 62: gateway.v1.TunnelService.PinHostKey:output_type -> gateway.v1.PinHostKeyResponse
-	32, // 63: gateway.v1.TunnelService.RenewCertificate:output_type -> gateway.v1.RenewCertificateResponse
-	34, // 64: gateway.v1.TunnelService.UploadRecordingChunk:output_type -> gateway.v1.UploadRecordingChunkResponse
-	36, // 65: gateway.v1.TunnelService.FinishRecording:output_type -> gateway.v1.FinishRecordingResponse
-	38, // 66: gateway.v1.TunnelService.RequestApproval:output_type -> gateway.v1.RequestApprovalResponse
-	40, // 67: gateway.v1.TunnelService.GetApproval:output_type -> gateway.v1.GetApprovalResponse
-	62, // 68: gateway.v1.TunnelService.RecordDenial:output_type -> gateway.v1.RecordDenialResponse
-	63, // 69: gateway.v1.TunnelService.Stream:output_type -> gateway.v1.StreamResponse
-	64, // 70: gateway.v1.TunnelService.CreateMFAChallenge:output_type -> gateway.v1.CreateMFAChallengeResponse
-	65, // 71: gateway.v1.TunnelService.VerifyMFATOTP:output_type -> gateway.v1.VerifyMFATOTPResponse
-	66, // 72: gateway.v1.TunnelService.GetMFAChallenge:output_type -> gateway.v1.GetMFAChallengeResponse
-	22, // 73: gateway.v1.TunnelService.GetWriteCredential:output_type -> gateway.v1.GetWriteCredentialResponse
-	24, // 74: gateway.v1.TunnelService.GetProbeCredential:output_type -> gateway.v1.GetProbeCredentialResponse
-	67, // 75: gateway.v1.TunnelService.ReportMCPTools:output_type -> gateway.v1.ReportMCPToolsResponse
-	26, // 76: gateway.v1.TunnelService.RefreshCredential:output_type -> gateway.v1.RefreshCredentialResponse
-	68, // 77: gateway.v1.TunnelService.SignTargetCert:output_type -> gateway.v1.SignTargetCertResponse
-	69, // 78: gateway.v1.TunnelService.GetSecretStoreAuth:output_type -> gateway.v1.GetSecretStoreAuthResponse
-	70, // 79: gateway.v1.TunnelService.IssueWorkloadJWT:output_type -> gateway.v1.IssueWorkloadJWTResponse
-	71, // 80: gateway.v1.TunnelService.IssueWorkloadCert:output_type -> gateway.v1.IssueWorkloadCertResponse
-	58, // [58:81] is the sub-list for method output_type
-	35, // [35:58] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	41, // 20: gateway.v1.Snapshot.module_parts:type_name -> gateway.v1.Snapshot.ModulePartsEntry
+	42, // 21: gateway.v1.LicenseGrants.grants:type_name -> gateway.v1.LicenseGrants.GrantsEntry
+	49, // 22: gateway.v1.Resource.idle_timeout:type_name -> google.protobuf.Duration
+	49, // 23: gateway.v1.Resource.max_duration:type_name -> google.protobuf.Duration
+	16, // 24: gateway.v1.AuthenticateUserRequest.cert:type_name -> gateway.v1.CertIdentity
+	50, // 25: gateway.v1.AuthenticateUserResponse.agent:type_name -> gateway.v1.AgentInfo
+	51, // 26: gateway.v1.AuthenticateUserResponse.web:type_name -> gateway.v1.WebTicket
+	20, // 27: gateway.v1.StartSessionResponse.credential:type_name -> gateway.v1.Credential
+	20, // 28: gateway.v1.GetWriteCredentialResponse.credential:type_name -> gateway.v1.Credential
+	20, // 29: gateway.v1.GetProbeCredentialResponse.credential:type_name -> gateway.v1.Credential
+	20, // 30: gateway.v1.RefreshCredentialResponse.credential:type_name -> gateway.v1.Credential
+	43, // 31: gateway.v1.RefreshCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 32: gateway.v1.EndSessionRequest.counters:type_name -> gateway.v1.SessionCounters
+	52, // 33: gateway.v1.EndSessionRequest.secret_fetches:type_name -> gateway.v1.SecretFetch
+	43, // 34: gateway.v1.RequestApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 35: gateway.v1.LicenseGrants.GrantsEntry.value:type_name -> gateway.v1.Grant
+	0,  // 36: gateway.v1.TunnelService.Connect:input_type -> gateway.v1.ConnectRequest
+	15, // 37: gateway.v1.TunnelService.AuthenticateUser:input_type -> gateway.v1.AuthenticateUserRequest
+	18, // 38: gateway.v1.TunnelService.StartSession:input_type -> gateway.v1.StartSessionRequest
+	27, // 39: gateway.v1.TunnelService.EndSession:input_type -> gateway.v1.EndSessionRequest
+	29, // 40: gateway.v1.TunnelService.PinHostKey:input_type -> gateway.v1.PinHostKeyRequest
+	31, // 41: gateway.v1.TunnelService.RenewCertificate:input_type -> gateway.v1.RenewCertificateRequest
+	33, // 42: gateway.v1.TunnelService.UploadRecordingChunk:input_type -> gateway.v1.UploadRecordingChunkRequest
+	35, // 43: gateway.v1.TunnelService.FinishRecording:input_type -> gateway.v1.FinishRecordingRequest
+	37, // 44: gateway.v1.TunnelService.RequestApproval:input_type -> gateway.v1.RequestApprovalRequest
+	39, // 45: gateway.v1.TunnelService.GetApproval:input_type -> gateway.v1.GetApprovalRequest
+	53, // 46: gateway.v1.TunnelService.RecordDenial:input_type -> gateway.v1.RecordDenialRequest
+	54, // 47: gateway.v1.TunnelService.Stream:input_type -> gateway.v1.StreamRequest
+	55, // 48: gateway.v1.TunnelService.CreateMFAChallenge:input_type -> gateway.v1.CreateMFAChallengeRequest
+	56, // 49: gateway.v1.TunnelService.VerifyMFATOTP:input_type -> gateway.v1.VerifyMFATOTPRequest
+	57, // 50: gateway.v1.TunnelService.GetMFAChallenge:input_type -> gateway.v1.GetMFAChallengeRequest
+	21, // 51: gateway.v1.TunnelService.GetWriteCredential:input_type -> gateway.v1.GetWriteCredentialRequest
+	23, // 52: gateway.v1.TunnelService.GetProbeCredential:input_type -> gateway.v1.GetProbeCredentialRequest
+	58, // 53: gateway.v1.TunnelService.ReportMCPTools:input_type -> gateway.v1.ReportMCPToolsRequest
+	25, // 54: gateway.v1.TunnelService.RefreshCredential:input_type -> gateway.v1.RefreshCredentialRequest
+	59, // 55: gateway.v1.TunnelService.SignTargetCert:input_type -> gateway.v1.SignTargetCertRequest
+	60, // 56: gateway.v1.TunnelService.GetSecretStoreAuth:input_type -> gateway.v1.GetSecretStoreAuthRequest
+	61, // 57: gateway.v1.TunnelService.IssueWorkloadJWT:input_type -> gateway.v1.IssueWorkloadJWTRequest
+	62, // 58: gateway.v1.TunnelService.IssueWorkloadCert:input_type -> gateway.v1.IssueWorkloadCertRequest
+	6,  // 59: gateway.v1.TunnelService.Connect:output_type -> gateway.v1.ConnectResponse
+	17, // 60: gateway.v1.TunnelService.AuthenticateUser:output_type -> gateway.v1.AuthenticateUserResponse
+	19, // 61: gateway.v1.TunnelService.StartSession:output_type -> gateway.v1.StartSessionResponse
+	28, // 62: gateway.v1.TunnelService.EndSession:output_type -> gateway.v1.EndSessionResponse
+	30, // 63: gateway.v1.TunnelService.PinHostKey:output_type -> gateway.v1.PinHostKeyResponse
+	32, // 64: gateway.v1.TunnelService.RenewCertificate:output_type -> gateway.v1.RenewCertificateResponse
+	34, // 65: gateway.v1.TunnelService.UploadRecordingChunk:output_type -> gateway.v1.UploadRecordingChunkResponse
+	36, // 66: gateway.v1.TunnelService.FinishRecording:output_type -> gateway.v1.FinishRecordingResponse
+	38, // 67: gateway.v1.TunnelService.RequestApproval:output_type -> gateway.v1.RequestApprovalResponse
+	40, // 68: gateway.v1.TunnelService.GetApproval:output_type -> gateway.v1.GetApprovalResponse
+	63, // 69: gateway.v1.TunnelService.RecordDenial:output_type -> gateway.v1.RecordDenialResponse
+	64, // 70: gateway.v1.TunnelService.Stream:output_type -> gateway.v1.StreamResponse
+	65, // 71: gateway.v1.TunnelService.CreateMFAChallenge:output_type -> gateway.v1.CreateMFAChallengeResponse
+	66, // 72: gateway.v1.TunnelService.VerifyMFATOTP:output_type -> gateway.v1.VerifyMFATOTPResponse
+	67, // 73: gateway.v1.TunnelService.GetMFAChallenge:output_type -> gateway.v1.GetMFAChallengeResponse
+	22, // 74: gateway.v1.TunnelService.GetWriteCredential:output_type -> gateway.v1.GetWriteCredentialResponse
+	24, // 75: gateway.v1.TunnelService.GetProbeCredential:output_type -> gateway.v1.GetProbeCredentialResponse
+	68, // 76: gateway.v1.TunnelService.ReportMCPTools:output_type -> gateway.v1.ReportMCPToolsResponse
+	26, // 77: gateway.v1.TunnelService.RefreshCredential:output_type -> gateway.v1.RefreshCredentialResponse
+	69, // 78: gateway.v1.TunnelService.SignTargetCert:output_type -> gateway.v1.SignTargetCertResponse
+	70, // 79: gateway.v1.TunnelService.GetSecretStoreAuth:output_type -> gateway.v1.GetSecretStoreAuthResponse
+	71, // 80: gateway.v1.TunnelService.IssueWorkloadJWT:output_type -> gateway.v1.IssueWorkloadJWTResponse
+	72, // 81: gateway.v1.TunnelService.IssueWorkloadCert:output_type -> gateway.v1.IssueWorkloadCertResponse
+	59, // [59:82] is the sub-list for method output_type
+	36, // [36:59] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_gateway_v1_tunnel_proto_init() }
@@ -3555,7 +3582,7 @@ func file_gateway_v1_tunnel_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gateway_v1_tunnel_proto_rawDesc), len(file_gateway_v1_tunnel_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   42,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

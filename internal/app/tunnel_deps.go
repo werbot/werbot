@@ -268,5 +268,18 @@ func (t tunnelSnapshots) Pool(ctx context.Context, org *gatewayv1.Snapshot, orgI
 	if out.SecretStores, err = poolSecretStores(ctx, t.s.Credential, orgID, gatewayID); err != nil {
 		return nil, err
 	}
+	return t.withParts(ctx, out, orgID, gatewayID)
+}
+
+// withParts is out with the module parts of the pool and the names of
+// those that failed; a server without the module host (tests) has none.
+func (t tunnelSnapshots) withParts(ctx context.Context, out *gatewayv1.Snapshot, orgID, gatewayID uuid.UUID) (*gatewayv1.Snapshot, error) {
+	if t.s.modules == nil {
+		return out, nil
+	}
+	var err error
+	if out.ModuleParts, out.FailedParts, err = t.s.modules.BuildParts(ctx, orgID, gatewayID); err != nil {
+		return nil, err
+	}
 	return out, nil
 }

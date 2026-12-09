@@ -29,12 +29,12 @@ func TestInitGateway(t *testing.T) {
 	b := sdk.Module{Name: "b", Init: noopInit}
 	c := sdk.Module{Name: "c", Init: noopInit, InitGateway: func(context.Context, sdk.GatewayHost) error { return errors.New("boom") }}
 
-	_, err := InitGateway(t.Context(), []sdk.Module{c, b, a}, gateway.NewLicenses(), log, reg)
+	_, err := InitGateway(t.Context(), []sdk.Module{c, b, a}, gateway.NewLicenses(), nil, log, reg)
 	require.ErrorContains(t, err, `module "c": init gateway: boom`)
 	require.Len(t, hosts, 1, "a runs before c")
 
 	lic := gateway.NewLicenses()
-	names, err := InitGateway(t.Context(), []sdk.Module{b, a}, lic, log, reg)
+	names, err := InitGateway(t.Context(), []sdk.Module{b, a}, lic, nil, log, reg)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a"}, names)
 	h := hosts[1]
@@ -43,7 +43,7 @@ func TestInitGateway(t *testing.T) {
 	assert.Equal(t, sdk.Grant{Enforce: true}, h.License(sdk.FeatureSAML), "the grants of the last snapshot")
 	assert.NotNil(t, h.Logger())
 
-	names, err = InitGateway(t.Context(), []sdk.Module{b}, lic, log, reg)
+	names, err = InitGateway(t.Context(), []sdk.Module{b}, lic, nil, log, reg)
 	require.NoError(t, err)
 	assert.Empty(t, names, "server-only modules")
 }

@@ -119,14 +119,15 @@ func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *servi
 }
 
 // initGatewayModules runs InitGateway of mods for the gateway of gcfg: their
-// grants come from its snapshots, their metrics go to its registry, and
-// their names to its heartbeats.
+// grants and parts come from its snapshots, their metrics go to its
+// registry, and their names to its heartbeats.
 func initGatewayModules(ctx context.Context, gcfg *gateway.Config, mods []sdk.Module, logger *slog.Logger) (err error) {
 	gcfg.Licenses = gateway.NewLicenses()
 	if gcfg.Metrics == nil {
 		gcfg.Metrics = metrics.NewRegistry()
 	}
-	gcfg.Modules, err = hostmodules.InitGateway(ctx, mods, gcfg.Licenses, logger, gcfg.Metrics)
+	gcfg.Runtime = gateway.NewRuntime(gcfg.Metrics, logger)
+	gcfg.Modules, err = hostmodules.InitGateway(ctx, mods, gcfg.Licenses, gcfg.Runtime, logger, gcfg.Metrics)
 	return err
 }
 

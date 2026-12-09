@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	gossh "golang.org/x/crypto/ssh"
@@ -180,10 +181,25 @@ func (p *Pipeline) resolveAll(ctx context.Context, secs []Secret) (out []Secret,
 	return out, -1, nil
 }
 
-// snapshotApplied gives the resolver the secret stores and Licenses the
-// grants of a snapshot that compiled; the tunnel calls it on its stream
-// goroutine only.
+// snapshotApplied gives the resolver the secret stores, Licenses the grants
+// and the Runtime the module parts of a snapshot that compiled, before its
+// Policy, so a session opened next sees them; the tunnel calls it on its
+// stream goroutine only.
 func (p *Pipeline) snapshotApplied(s *gatewayv1.Snapshot) {
 	p.resolver.Update(s.GetSecretStores())
 	p.cfg.Licenses.Set(s.GetLicense())
+	p.cfg.Runtime.applyParts(s)
+}
+
+// moduleSnapshotTimeout bounds the module callbacks of one snapshot.
+const moduleSnapshotTimeout = 5 * time.Second
+
+// modulesApplied runs the module callbacks of a snapshot whose Policy is
+// stored (after snapshotApplied, so with its grants and parts); they share a
+// deadline of moduleSnapshotTimeout. The tunnel calls it
+// on its stream goroutine only.
+func (p *Pipeline) modulesApplied(s *gatewayv1.Snapshot) {
+	ctx, cancel := context.WithTimeout(p.stop, moduleSnapshotTimeout)
+	defer cancel()
+	p.cfg.Runtime.runCallbacks(ctx, s)
 }

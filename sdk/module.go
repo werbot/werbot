@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -134,6 +135,14 @@ type Host interface {
 	// "sdk: invalid subject", "sdk: audience not allowed", "sdk: workload
 	// jwt not served" (the server has no OAuth key).
 	IssueWorkloadJWT(ctx context.Context, audience, subject string) (string, error)
+	// AddSnapshotPart adds p, built into the snapshot of every pool while
+	// the module is enforced. Call it only from Init, with p.Name() the
+	// module's name. It panics on a call after Init, another name and a
+	// second part.
+	AddSnapshotPart(p SnapshotPart)
+	// SnapshotChanged makes the server rebuild the snapshots of orgID, and
+	// so the module's parts, once tx commits.
+	SnapshotChanged(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error
 }
 
 // GatewayHost is what the core hands to a module in InitGateway. Only the
@@ -142,6 +151,17 @@ type GatewayHost interface {
 	License(f Feature) Grant
 	Logger() *slog.Logger
 	Metrics() Metrics
+	// SnapshotPart returns the part name of the last applied snapshot; nil
+	// means none.
+	SnapshotPart(name string) []byte
+	// OnSnapshot adds fn, run after each new snapshot is applied, in the
+	// order added, on the tunnel goroutine: it must not block. An error or a
+	// panic of fn makes the module unavailable on this gateway until a later
+	// snapshot whose callbacks succeed. While the module's part fails on the
+	// server, the module is unavailable, keeps its previous part and its
+	// callbacks do not run. fn runs only while the module is enforced in the
+	// snapshot's license. Call it only from InitGateway; it panics after.
+	OnSnapshot(fn func(ctx context.Context) error)
 }
 
 var (

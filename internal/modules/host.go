@@ -19,6 +19,7 @@ type module struct {
 	initing atomic.Bool // only while m.Init runs
 	initErr error       // the first refused registration of Init
 	bg      background
+	part    sdk.SnapshotPart // AddSnapshotPart; nil: none
 }
 
 var _ sdk.Host = (*module)(nil)
@@ -30,11 +31,14 @@ func (m *module) mustInit(method string) {
 	}
 }
 
-// grant is the module grant: the OR of the grants of its features
-// (Features and the deprecated Feature); none means always granted.
-func (m *module) grant() sdk.Grant {
-	features := m.m.Features
-	if legacy := m.m.Feature; legacy != "" { //nolint:staticcheck // the deprecated Feature still gates its module
+// grant is the module grant on the server.
+func (m *module) grant() sdk.Grant { return grantOf(m.m, m.License) }
+
+// grantOf is the grant of mod under license: the OR of the grants of its
+// features (Features and the deprecated Feature); none means always granted.
+func grantOf(mod sdk.Module, license func(sdk.Feature) sdk.Grant) sdk.Grant {
+	features := mod.Features
+	if legacy := mod.Feature; legacy != "" { //nolint:staticcheck // the deprecated Feature still gates its module
 		features = append(slices.Clip(features), sdk.Feature(legacy))
 	}
 	if len(features) == 0 {
@@ -42,7 +46,7 @@ func (m *module) grant() sdk.Grant {
 	}
 	var g sdk.Grant
 	for _, f := range features {
-		x := m.License(f)
+		x := license(f)
 		g.Enforce, g.Configure = g.Enforce || x.Enforce, g.Configure || x.Configure
 	}
 	return g
