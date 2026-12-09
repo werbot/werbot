@@ -105,6 +105,15 @@ func connect(ctx context.Context, pc *pgconn.Config) (*pgconn.HijackedConn, *pgc
 	return hc, canceler, nil
 }
 
+// targetAuth marks the database's refusal of the credential (SQLSTATE 28P01
+// or 28000) as gateway.ErrTargetAuth; any other error stays as it is.
+func targetAuth(err error) error {
+	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && (pe.Code == "28P01" || pe.Code == "28000") {
+		return fmt.Errorf("%w: %w", gateway.ErrTargetAuth, err)
+	}
+	return err
+}
+
 // connectFailed tells the client that the database login failed: a database
 // error keeps its severity and SQLSTATE, anything else is 08006; the text
 // names the resource, never its address or credential.

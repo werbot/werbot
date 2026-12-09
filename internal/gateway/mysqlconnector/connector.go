@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/go-mysql-org/go-mysql/client"
 	"github.com/go-mysql-org/go-mysql/server"
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -90,7 +91,8 @@ var errNoAgentUsername = errors.New("mysql: agent_username is not set")
 // mirroring the client's capabilities caps and collation: a person as the
 // resource's username, an agent (limits set) as its agent_username in a
 // read-only session with its statement timeout. Then it reads the lexing
-// state. The whole login, setup included, has dialTimeout.
+// state. A refused credential is refetched once (gateway.LoginWithRefetch).
+// The whole login, refetch and setup included, has dialTimeout.
 func (c *session) login(ctx context.Context, caps uint32, collation uint8, db string) error {
 	user := c.cfg.GetUsername()
 	if c.h.Limits != nil {
@@ -100,8 +102,14 @@ func (c *session) login(ctx context.Context, caps uint32, collation uint8, db st
 	}
 	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
-	c.acct = dbLogin{User: user, DB: db, Secret: c.s.Secret, Caps: caps, Collation: collation}
-	cl, err := dialDB(ctx, c.s.Dial, c.cfg, c.acct)
+	c.acct = dbLogin{User: user, DB: db, Caps: caps, Collation: collation}
+	var cl *client.Conn
+	err := gateway.LoginWithRefetch(ctx, c.s, func(secret gateway.Secret) error {
+		c.acct.Secret = secret
+		var err error
+		cl, err = dialDB(ctx, c.s.Dial, c.cfg, c.acct)
+		return targetAuth(err)
+	})
 	if err != nil {
 		return err
 	}

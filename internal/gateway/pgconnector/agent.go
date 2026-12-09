@@ -36,7 +36,8 @@ func writeParams(client map[string]string, l gateway.AgentLimits) map[string]str
 
 // login connects session s to database db of cfg with the session
 // credential: a person as the resource's username with the client's
-// parameters, an agent (limits set) as its agent_username, read-only.
+// parameters, an agent (limits set) as its agent_username, read-only. A
+// refused credential is refetched once (gateway.LoginWithRefetch).
 func login(ctx context.Context, s *gateway.Session, cfg *postgresv1.Config, client map[string]string, db string, l *gateway.AgentLimits) (*pgconn.HijackedConn, *pgconn.PgConn, error) {
 	user, params := cfg.GetUsername(), runtimeParams(client)
 	if l != nil {
@@ -46,11 +47,17 @@ func login(ctx context.Context, s *gateway.Session, cfg *postgresv1.Config, clie
 		user, params = cfg.GetAgentUsername(), writeParams(client, *l)
 		params["default_transaction_read_only"] = "on"
 	}
-	pc, err := dialConfig(cfg, s.Secret, user, params, db, s.Dial)
-	if err != nil {
-		return nil, nil, err
-	}
-	return connect(ctx, pc)
+	var hc *pgconn.HijackedConn
+	var canceler *pgconn.PgConn
+	err := gateway.LoginWithRefetch(ctx, s, func(secret gateway.Secret) error {
+		pc, err := dialConfig(cfg, secret, user, params, db, s.Dial)
+		if err != nil {
+			return err
+		}
+		hc, canceler, err = connect(ctx, pc)
+		return targetAuth(err)
+	})
+	return hc, canceler, err
 }
 
 // agentWriter runs the approved writes of an agent session on connections

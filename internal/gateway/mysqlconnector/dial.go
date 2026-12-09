@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -108,6 +109,15 @@ func mirrorCaps(caps uint32) client.Option {
 // collation repeats the client's collation id.
 func collation(id uint8) client.Option {
 	return func(c *client.Conn) error { return c.SetCollation(cmp.Or(collations[id], collations[serverCollation])) }
+}
+
+// targetAuth marks the database's refusal of the credential (ERR 1045,
+// ER_ACCESS_DENIED_ERROR) as gateway.ErrTargetAuth; any other error stays.
+func targetAuth(err error) error {
+	if me, ok := errors.AsType[*mysql.MyError](err); ok && me.Code == mysql.ER_ACCESS_DENIED_ERROR {
+		return fmt.Errorf("%w: %w", gateway.ErrTargetAuth, err)
+	}
+	return err
 }
 
 // connectFailed is the client's ERR for a failed database login: 1105
