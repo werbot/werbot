@@ -23,7 +23,7 @@ func refuseDial(context.Context, string, string) (net.Conn, error) { return nil,
 
 func newResolver(stores ...*gatewayv1.SecretStore) (*Resolver, *metrics.Registry) {
 	reg := metrics.NewRegistry()
-	r := New(&fakeControl{}, refuseDial, false, reg)
+	r := New(&fakeControl{}, refuseDial, false, reg, nil, nil)
 	r.Update(stores)
 	return r, reg
 }

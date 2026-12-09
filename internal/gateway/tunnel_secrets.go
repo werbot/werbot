@@ -39,3 +39,15 @@ func (c *tunnelClient) GetSecretStoreAuth(ctx context.Context, storeID uuid.UUID
 	}
 	return resp.Msg.GetSecret(), nil
 }
+
+// IssueWorkloadCert asks for a client certificate of this gateway for cert
+// store storeID, signing the key of csrDER. The key never leaves the gateway.
+func (c *tunnelClient) IssueWorkloadCert(ctx context.Context, storeID uuid.UUID, csrDER []byte) ([]byte, time.Time, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
+	defer cancel()
+	resp, err := c.conn.Load().rpc.IssueWorkloadCert(ctx, connect.NewRequest(&gatewayv1.IssueWorkloadCertRequest{StoreId: storeID.String(), CsrDer: csrDER}))
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return resp.Msg.GetCertPem(), resp.Msg.GetExpiresAt().AsTime(), nil
+}

@@ -201,7 +201,8 @@ func (c *tunnelClient) EndSession(ctx context.Context, sessionID uuid.UUID, reas
 		req.Queries = r.Queries
 		for _, f := range r.SecretFetches {
 			version := int32(min(f.Version, math.MaxInt32)) //nolint:gosec // clamped to the wire type
-			req.SecretFetches = append(req.SecretFetches, &gatewayv1.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: version, Error: f.Error})
+			req.SecretFetches = append(req.SecretFetches, &gatewayv1.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: version,
+				Error: f.Error, VersionId: f.VersionID, Refetch: f.Refetch})
 		}
 	}
 	_, err := c.conn.Load().rpc.EndSession(ctx, connect.NewRequest(req))

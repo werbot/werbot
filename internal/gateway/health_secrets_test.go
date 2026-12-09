@@ -22,7 +22,7 @@ func TestHealthReportsStoreUnavailable(t *testing.T) {
 	d := &dialLog{fail: map[string]error{"10.0.0.3:22": errors.New("connection refused")}}
 	h, _ := healthEnv(d.dial, hres(1, "hprobe", "10.0.0.1"), hres(2, "hprobe", "10.0.0.2"), hres(3, "hprobe", "10.0.0.3"),
 		hres(4, "hprobe", "10.0.0.4"), hres(5, "hprobe", "10.0.0.5"))
-	h.stores = secrets.New(&fakeControl{}, noDial, false, metrics.NewRegistry())
+	h.stores = secrets.New(&fakeControl{}, noDial, false, metrics.NewRegistry(), nil, nil)
 	main, mainFake := testStore(t, valueMarker, uid(1), uid(2), uid(3))
 	other, otherFake := testStore(t, valueMarker, uid(4))
 	other.Name = "other"

@@ -1,13 +1,13 @@
-// Package secrets resolves vault:// credential references on the gateway: it
-// keeps the secret stores of the pool's snapshot, hands the registered
-// provider of each store one login source per gateway, and reports every
-// fetch for the secret.fetch audit. Values are never cached.
+// Package secrets resolves credential references on the gateway: it keeps
+// the secret stores of the pool's snapshot, hands the registered provider of
+// each store's kind one login source per gateway, gates licensed kinds, and
+// reports every fetch for the secret.fetch audit. Values are never cached.
 package secrets
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net"
 	"slices"
@@ -18,6 +18,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/sdk/secrets"
 )
 
@@ -29,17 +30,22 @@ const maxValue = 65536
 type Control interface {
 	IssueWorkloadJWT(ctx context.Context, storeID uuid.UUID) (jwt string, expiresAt time.Time, err error)
 	GetSecretStoreAuth(ctx context.Context, storeID uuid.UUID) (string, error)
+	IssueWorkloadCert(ctx context.Context, storeID uuid.UUID, csrDER []byte) (certPEM []byte, expiresAt time.Time, err error)
 }
 
 // Fetch is one resolved reference, without the value, for the secret.fetch
 // audit (gatewayv1.SecretFetch) and end.json. Error is "" for a fetched value,
 // else the refusal text. Store is "" only for a reference that does not parse.
+// Mount and Version are of vault references, VersionID of other schemes;
+// Refetch marks a value read again after the target refused one.
 type Fetch struct {
-	Store   string `json:"store"`
-	Mount   string `json:"mount"`
-	Path    string `json:"path"`
-	Version int    `json:"version,omitempty"`
-	Error   string `json:"error,omitempty"`
+	Store     string `json:"store"`
+	Mount     string `json:"mount"`
+	Path      string `json:"path"`
+	Version   int    `json:"version,omitempty"`
+	VersionID string `json:"version_id,omitempty"`
+	Refetch   bool   `json:"refetch,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // pinger and forgetter are the optional parts of a provider.
@@ -53,7 +59,10 @@ type (
 // Resolver resolves references against the stores of the latest snapshot.
 type Resolver struct {
 	auth                *hostAuth // one per gateway: providers keep the first Auth's dialer
+	license             func(sdk.Feature) sdk.Grant
+	log                 *slog.Logger
 	ok, unavail, absent *metrics.Counter
+	refetched           map[string]*metrics.Counter // by result: new, same, error
 
 	mu        sync.RWMutex
 	stores    map[string]secrets.Store // by name
@@ -63,24 +72,43 @@ type Resolver struct {
 
 // New returns a resolver without stores. Providers dial store addresses
 // through dial (the gateway's guarded dialer); podToken allows the kubernetes
-// method to read the pod's service account token.
-func New(ctl Control, dial func(ctx context.Context, network, addr string) (net.Conn, error), podToken bool, reg *metrics.Registry) *Resolver {
+// method to read the pod's service account token. license grants the
+// feature of a licensed kind (nil grants nothing); log gets the refusals an
+// operator fixes (nil: none).
+func New(ctl Control, dial func(ctx context.Context, network, addr string) (net.Conn, error), podToken bool,
+	reg *metrics.Registry, license func(sdk.Feature) sdk.Grant, log *slog.Logger) *Resolver {
 	if dial == nil {
 		panic("secrets: nil dial")
 	}
+	if license == nil {
+		license = func(sdk.Feature) sdk.Grant { return sdk.Grant{} }
+	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	const help = "Credential reference fetches by result."
 	const name = "werbot_gateway_secret_fetches_total"
+	const refetchHelp = "Credential references read again after the target refused the value, by result."
+	const refetchName = "werbot_gateway_secret_refetches_total"
 	return &Resolver{
 		auth:    &hostAuth{ctl: ctl, dial: dial, podToken: podToken},
+		license: license,
+		log:     log,
 		ok:      reg.Counter(name, help, "result", "ok"),
 		unavail: reg.Counter(name, help, "result", "unavailable"),
 		absent:  reg.Counter(name, help, "result", "not_found"),
+		refetched: map[string]*metrics.Counter{
+			"new":   reg.Counter(refetchName, refetchHelp, "result", "new"),
+			"same":  reg.Counter(refetchName, refetchHelp, "result", "same"),
+			"error": reg.Counter(refetchName, refetchHelp, "result", "error"),
+		},
 	}
 }
 
 // Update replaces the stores with those of a snapshot. A store that left the
 // snapshot (by id: a rename keeps the token) is forgotten by its provider
-// (token and client dropped). A store whose id does not parse is left out.
+// (token and client dropped) and loses its workload certificate. A store
+// whose id does not parse is left out.
 // Call it from a single goroutine (the tunnel's snapshot apply path).
 func (r *Resolver) Update(snap []*gatewayv1.SecretStore) {
 	stores := make(map[string]secrets.Store, len(snap))
@@ -108,7 +136,7 @@ func (r *Resolver) Update(snap []*gatewayv1.SecretStore) {
 	r.mu.Unlock()
 	for _, st := range old {
 		if _, ok := ids[st.ID]; !ok {
-			forget(st)
+			r.forget(st)
 		}
 	}
 }
@@ -121,12 +149,14 @@ func (r *Resolver) settle(st secrets.Store) {
 	_, ok := r.ids[st.ID]
 	r.mu.RUnlock()
 	if !ok {
-		forget(st)
+		r.forget(st)
 	}
 }
 
-// forget drops what the provider of st keeps for it, if it keeps anything.
-func forget(st secrets.Store) {
+// forget drops what the provider of st keeps for it, if it keeps anything,
+// and the workload certificate of st.
+func (r *Resolver) forget(st secrets.Store) {
+	r.auth.certs.drop(st.ID)
 	p, _ := secrets.Lookup(st.Kind)
 	if f, ok := p.(forgetter); ok {
 		f.Forget(st.ID)
@@ -147,55 +177,6 @@ func storeOf(s *gatewayv1.SecretStore) (secrets.Store, error) {
 		Namespace: s.GetNamespace(), CAPEM: s.GetCaPem(), KVMounts: mounts,
 		AuthMethod: s.GetAuthMethod(), AuthConfig: maps.Clone(s.GetAuthConfig()),
 	}, nil
-}
-
-// Resolve reads the value ref points at; the provider bounds the time. A
-// value check refuses (nil: none) is not found; the check's error text is
-// never passed on. The error wraps secrets.ErrUnavailable or
-// secrets.ErrNotFound. Fetch describes the attempt for the audit, also on error.
-func (r *Resolver) Resolve(ctx context.Context, ref string, check func([]byte) error) ([]byte, Fetch, error) {
-	v, f, err := r.resolve(ctx, ref, check)
-	switch {
-	case err == nil:
-		r.ok.Inc()
-		return v, f, nil
-	case errors.Is(err, secrets.ErrNotFound):
-		r.absent.Inc()
-		f.Error = secrets.ErrNotFound.Error()
-	default:
-		r.unavail.Inc()
-		f.Error = secrets.ErrUnavailable.Error()
-		if !errors.Is(err, secrets.ErrUnavailable) {
-			err = secrets.ErrUnavailable // never pass on an error of unknown content
-		}
-	}
-	return nil, f, err
-}
-
-func (r *Resolver) resolve(ctx context.Context, s string, check func([]byte) error) ([]byte, Fetch, error) {
-	ref, err := secrets.ParseRef(s)
-	if err != nil {
-		return nil, Fetch{}, err
-	}
-	f := Fetch{Store: ref.Store, Mount: ref.Mount, Path: ref.Path, Version: ref.Version}
-	st, p, err := r.provider(ref.Store, secrets.ErrNotFound)
-	if err != nil {
-		return nil, f, err
-	}
-	defer r.settle(st)
-	v, err := p.Fetch(ctx, st, ref, r.auth)
-	if err != nil {
-		return nil, f, err
-	}
-	if len(v) == 0 || len(v) > maxValue {
-		clear(v)
-		return nil, f, fmt.Errorf("%w: value is empty or over %d bytes", secrets.ErrNotFound, maxValue)
-	}
-	if check != nil && check(v) != nil {
-		clear(v)
-		return nil, f, fmt.Errorf("%w: value refused by its check", secrets.ErrNotFound)
-	}
-	return v, f, nil
 }
 
 // provider returns the store named name and its provider; a store missing

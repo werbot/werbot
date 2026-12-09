@@ -139,6 +139,11 @@ func (*fakeControl) IssueWorkloadJWT(context.Context, uuid.UUID) (string, time.T
 	return jwtMarker, time.Now().Add(time.Hour), nil
 }
 
+// IssueWorkloadCert of the plain fake: no certificate.
+func (*fakeControl) IssueWorkloadCert(context.Context, uuid.UUID, []byte) ([]byte, time.Time, error) {
+	return nil, time.Time{}, sdksecrets.ErrUnavailable
+}
+
 // GetSecretStoreAuth of the plain fake: secretIDMarker.
 func (*fakeControl) GetSecretStoreAuth(context.Context, uuid.UUID) (string, error) {
 	return secretIDMarker, nil

@@ -130,7 +130,7 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 		dropped:      reg.Counter("werbot_gateway_observer_drops_total", "Live view events an observer lost: it fell behind."),
 	}
 	p.dial = p.guard.dialer()
-	p.resolver = secrets.New(ctl, p.dial, !cfg.DenyLocalTargets, reg) // embedded: no pod token (hostAuth)
+	p.resolver = secrets.New(ctl, p.dial, !cfg.DenyLocalTargets, reg, cfg.Licenses.Grant, logger) // embedded: no pod token (hostAuth)
 	p.health = newProber(ctl.Policy, tcpProbe(p.dial), reg)
 	p.health.probeDial, p.health.stores = p.dial, p.resolver
 	p.health.readonly = newReadonlyChecks(p.probeCredential, p.dial, reg)
