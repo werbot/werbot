@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -144,6 +145,11 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		closeAll(lns)
 		return err
 	}
+	rln, err := s.Relay.Listen()
+	if err != nil {
+		closeAll(append(lns, gln))
+		return fmt.Errorf("relay: %w", err)
+	}
 	// pctx ends the tunnel, the NOTIFY listener, the license reloader and the
 	// module background work, after the embedded gateway drained (its
 	// EndSession calls need the tunnel) or when a server fails.
@@ -152,7 +158,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	hub := tunnel.NewHub()
 	licensing, err := startBackground(ctx, pctx, host, s, hub)
 	if err != nil {
-		closeAll(append(lns, gln))
+		closeAll(append(lns, gln, rln))
 		return err
 	}
 	errc := make(chan error, len(servers)+1) // and the relay's
@@ -161,7 +167,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	}
 	plane := make(chan error, 1)
 	go func() { plane <- runGatewayPlane(pctx, gln, cfg, s, hub, reg, logger) }()
-	relayDone := startRelay(pctx, s.Relay, errc)
+	relayDone := startRelay(pctx, s.Relay, rln, errc)
 	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, s.Licenses.Changed, subs, logger)
 	gctx, gcancel := context.WithCancel(ctx)
 	defer gcancel()

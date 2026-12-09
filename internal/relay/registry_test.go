@@ -80,13 +80,15 @@ func start(t testing.TB, r *Relay) (stop func() error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- r.Run(ctx) }()
+	ln, err := r.Listen()
+	require.NoError(t, err)
+	go func() { done <- r.Run(ctx, ln) }()
 	require.Eventually(t, r.registered.Load, 5*time.Second, 10*time.Millisecond)
 	var once sync.Once
-	var err error
+	var runErr error
 	stop = func() error {
-		once.Do(func() { cancel(); err = <-done })
-		return err
+		once.Do(func() { cancel(); runErr = <-done })
+		return runErr
 	}
 	t.Cleanup(func() { _ = stop() })
 	return stop
@@ -141,7 +143,8 @@ func TestRunFailsOnBusyAddress(t *testing.T) {
 	ln, err := net.Listen("tcp", r.cfg.InternalAddr)
 	require.NoError(t, err)
 	defer ln.Close()
-	require.Error(t, r.Run(context.Background()))
+	_, err = r.Listen()
+	require.Error(t, err)
 	_, ok := lastSeen(t, pool, r.cfg.InstanceID)
 	assert.False(t, ok, "no row left behind")
 }

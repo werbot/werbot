@@ -127,13 +127,16 @@ func New(pool *pgxpool.Pool, ca *tlsca.CA, tickets Tickets, cfg Config, logger *
 	return r
 }
 
-// Run binds the internal listener, registers the replica, keeps it alive and
-// serves until ctx ends; then it stops the listener and removes the row.
-func (r *Relay) Run(ctx context.Context) error {
-	ln, err := net.Listen("tcp", r.cfg.InternalAddr)
-	if err != nil {
-		return err
-	}
+// Listen binds the internal listener of Run. The server binds it with its
+// other listeners, so a replica whose address is taken fails before it is
+// ready.
+func (r *Relay) Listen() (net.Listener, error) {
+	return net.Listen("tcp", r.cfg.InternalAddr)
+}
+
+// Run registers the replica, keeps it alive and serves on ln (from Listen)
+// until ctx ends; then it stops the listener and removes the row.
+func (r *Relay) Run(ctx context.Context, ln net.Listener) error {
 	host, _ := os.Hostname() // shown only; "" when unknown
 	if err := r.register(ctx, host); err != nil {
 		_ = ln.Close()

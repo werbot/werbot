@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,13 +29,14 @@ func newRelay(cfg config.Config, pool *pgxpool.Pool, ca *tlsca.CA, tickets relay
 		InternalURL: cfg.InternalURL, Version: version.Version, WebURL: cfg.WebURL, Metrics: reg}, logger)
 }
 
-// startRelay runs r until ctx ends; a failure (its listener, the registry)
-// goes to errc, which must have room for it. The channel closes once Run returned.
-func startRelay(ctx context.Context, r *relay.Relay, errc chan<- error) <-chan struct{} {
+// startRelay runs r on ln until ctx ends; a failure (the server, the
+// registry) goes to errc, which must have room for it. The channel closes
+// once Run returned.
+func startRelay(ctx context.Context, r *relay.Relay, ln net.Listener, errc chan<- error) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := r.Run(ctx); err != nil {
+		if err := r.Run(ctx, ln); err != nil {
 			errc <- fmt.Errorf("relay: %w", err)
 		}
 	}()
