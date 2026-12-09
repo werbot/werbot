@@ -473,6 +473,10 @@ linters:
           files: ["**/*.go", "!**/*_test.go", "!**/pkg/werbot/werbottest/**"]
           deny:
             - { pkg: github.com/werbot/werbot/pkg/werbot/werbottest, desc: the werbottest harness is for tests only }
+        sdktest-tests-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/sdk/sdktest/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/sdk/sdktest, desc: the gateway host fake is for tests only }
         modulestest-tests-only:
           files: ["**/*.go", "!**/*_test.go", "!**/internal/modules/modulestest/**"]
           deny:

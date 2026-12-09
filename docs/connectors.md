@@ -43,6 +43,15 @@ A reference is `<scheme>://<store>/...`: `vault://` for Vault and OpenBao ([vaul
 - A store kind the gateway binary does not have, or an Enterprise kind without a license grant, refuses the session with `credential store unavailable`; the gateway never calls the store. An expired license keeps existing references working.
 - **Rotation.** When the target refuses the credential at login (`ssh`, `telnet`, `postgres` with SQLSTATE `28P01` or `28000`, `mysql` with ERR `1045`, `redis`, `mongodb`; `elasticsearch` on a `401` to the session's login, also later in the session), the gateway reads the reference once more and retries the login once, on a new connection (`elasticsearch`: the same request once more), only with a value different from the first one; a reference pinned to a version is not read again. A second refusal ends the session like a wrong stored value. A session gets at most one such reread; it is audited as a second `secret.fetch` with `refetch: true`, and output masking covers both values.
 
+## Admin slot
+
+Besides `primary` and `agent_readonly`, a resource has a third credential slot, `admin`: the account Enterprise modules manage the target with (dynamic database users, rotation). It holds a login name and a value or a [reference](#secret-store-references), of a kind the resource type accepts.
+
+- Set it in the **Admin credential** block of the Credentials tab, shown when the license has `dynamic_db_users` or `rotation`, or with `SetCredential` (`slot: "admin"`, `username`). The login name is required: 1 to 128 letters, digits or `_.@$-`, starting with a letter, a digit or `_`. A `username` with another slot is refused with `username is only for the admin slot`. `ClearCredential` with `slot: "admin"` removes it.
+- `GetResource` and `ListResources` show `admin_credential_kind`, `admin_username` and `admin_credential_ref`, never the value. Changes are audited like the other slots, with `slot` and `username` in the event data.
+- The admin credential never reaches a session or a connector. Only modules get it, on the conditions in [gateway.md](gateway.md#enterprise-modules).
+- A credential can carry a login name (`Secret.Username`). The admin slot always does; a credential a module issues for a session may too. The `postgres`, `mysql` and `mongodb` connectors log in to the database with that name when it is set, else with the user of the resource config.
+
 ## What a connector must do
 
 - Work only through `Session`.

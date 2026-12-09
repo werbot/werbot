@@ -64,7 +64,9 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 | `Remote forward revoked` (`ssh -R`: access revoked, `remote_forwarding` turned off, idle timeout, maximum duration, Terminate) | The gateway stops listening on the target and closes the client's SSH connection, so `ssh -R` learns that the forward is gone. | A new `ssh -R` is checked against the current policy. | No loss. |
 | `LLM unavailable` (endpoint down, timeout, error answer, masking failed) | Not affected. | Not affected. Explain answers `llm unavailable` and shows no explanation; approvals are decided as before ([llm.md](llm.md#explain)). | No loss: nothing is stored for the failed call. |
 | `Enterprise license expired` (14 days after the expiry date) | Not affected. | Not affected: modules keep enforcing what is configured (protections, sign-in, exports); module settings are frozen with `license expired` until a new license is uploaded ([enterprise.md](enterprise.md#states)). Module audit sinks keep exporting; an admin may only disable or delete them ([audit-export.md](audit-export.md#sink-kinds)). | No loss. |
-| `Gateway pool without a required Enterprise module` (instances mixing `werbot-server gateway` and `werbot-ee gateway`) | Not affected. | The pool is marked `degraded` ([gateway.md](gateway.md#several-instances)); sessions are not yet routed by module, so run one edition per pool. | No loss. |
+| `Gateway pool without a required Enterprise module` (instances mixing `werbot-server gateway` and `werbot-ee gateway`, or a module unavailable on an instance) | Not affected. | Sessions that require the module open only on instances that run it; elsewhere the user gets `Gateway pool is missing a required module, contact your administrator` and the session ends with `module_unavailable` (denial reason `module_unavailable` before the start). The pool is marked `degraded` ([gateway.md](gateway.md#enterprise-modules)). | No loss. |
+| `Module snapshot part fails` (a module's data for the snapshot) | Live. | The rest of the snapshot still reaches the gateways; the module is unavailable on the pool's instances until a build succeeds, so sessions that require it are refused as in the row above ([gateway.md](gateway.md#enterprise-modules)). | No loss: the gateway keeps the module's previous part. |
+| `Credential issuer fails` (a module that issues a credential per session) | Live. | The session is refused with `dynamic credential failed` and ends with `error`; what other issuers gave it is released ([gateway.md](gateway.md#enterprise-modules)). | No loss. |
 
 ## End reasons
 
@@ -78,6 +80,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 - `max_duration`: the maximum duration passed.
 - `terminated`: an owner, an admin or the session's own user ended it with Terminate ([web-terminal.md](web-terminal.md#terminate)), or the user's membership was disabled ([sso.md](sso.md#disabling-a-member)); the user sees `Session closed: terminated`.
 - `access_revoked`: the policy no longer allows the session: a binding, grant or lock changed, a grant or lock expired, or the member was disabled.
+- `module_unavailable`: the session requires an Enterprise module the gateway instance does not run or that is unavailable there.
 - `policy_stale`: the organization uses `strict` lock mode and the gateway lost its tunnel to the server for more than 60 seconds (checked every 5 seconds).
 
 ## How Werbot protects data

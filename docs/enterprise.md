@@ -108,7 +108,7 @@ Usage over a limit never blocks anyone. Owners get an email at most once every 7
 
 Run one edition per gateway pool. Modules that work on the gateway run only in `werbot-ee gateway`. Each gateway instance reports the modules it initialized in its heartbeat, and the Gateways page shows them per instance.
 
-When the online instances of a pool report different module sets, for example some run `werbot-server gateway` and some `werbot-ee gateway`, the pool is **degraded**: the Gateways page shows a badge and the API sets `Gateway.degraded` ([gateway.md](gateway.md#several-instances)). Replace or upgrade the odd instances.
+When the online instances of a pool report different module sets, for example some run `werbot-server gateway` and some `werbot-ee gateway`, the pool is **degraded**: the Gateways page shows a badge and the API sets `Gateway.degraded` ([gateway.md](gateway.md#several-instances)). Replace or upgrade the odd instances. A session that requires a module opens only on an instance that runs it ([gateway.md](gateway.md#enterprise-modules)): any other instance refuses it and does not move it to another instance.
 
 ## Command explanations
 
