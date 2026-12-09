@@ -27,6 +27,9 @@ type Service struct {
 	// License is the installation's grant of a feature, asked for stores of
 	// a licensed kind; nil grants nothing.
 	License func(sdk.Feature) sdk.Grant
+	// WorkloadIssuer is the iss of workload JWTs (the public URL) while the
+	// server signs them; "" without the AS key.
+	WorkloadIssuer string
 }
 
 // New creates a Service sealing with box.

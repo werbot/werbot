@@ -49,6 +49,9 @@ service TunnelService {
   rpc SignTargetCert(SignTargetCertRequest) returns (SignTargetCertResponse);
   rpc GetSecretStoreAuth(GetSecretStoreAuthRequest) returns (GetSecretStoreAuthResponse);
   rpc IssueWorkloadJWT(IssueWorkloadJWTRequest) returns (IssueWorkloadJWTResponse);
+  // IssueWorkloadCert signs a client certificate of the caller for a store
+  // of its pool whose method logs in with a certificate.
+  rpc IssueWorkloadCert(IssueWorkloadCertRequest) returns (IssueWorkloadCertResponse);
 }
 
 message ConnectRequest {

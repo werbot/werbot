@@ -36,10 +36,20 @@ var (
 
 // mcpCreds issues the upstream credentials of mcp sessions: members' OAuth
 // access tokens through up, assertions signed by key with iss = issuer.
+// webURL is, with issuer, an own URL no workload JWT may name as audience.
 type mcpCreds struct {
 	up     *credential.Upstream
 	key    *oauth.SigningKey
 	issuer string
+	webURL string
+}
+
+// workloadIssuer is the iss of workload JWTs, "" when none are signed.
+func (m mcpCreds) workloadIssuer() string {
+	if m.key == nil {
+		return ""
+	}
+	return m.issuer
 }
 
 // RefreshCredential implements tunnel.CredentialRefresher: a forced new

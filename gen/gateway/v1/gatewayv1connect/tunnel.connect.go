@@ -97,6 +97,9 @@ const (
 	// TunnelServiceIssueWorkloadJWTProcedure is the fully-qualified name of the TunnelService's
 	// IssueWorkloadJWT RPC.
 	TunnelServiceIssueWorkloadJWTProcedure = "/gateway.v1.TunnelService/IssueWorkloadJWT"
+	// TunnelServiceIssueWorkloadCertProcedure is the fully-qualified name of the TunnelService's
+	// IssueWorkloadCert RPC.
+	TunnelServiceIssueWorkloadCertProcedure = "/gateway.v1.TunnelService/IssueWorkloadCert"
 )
 
 // TunnelServiceClient is a client for the gateway.v1.TunnelService service.
@@ -136,6 +139,9 @@ type TunnelServiceClient interface {
 	SignTargetCert(context.Context, *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error)
 	GetSecretStoreAuth(context.Context, *connect.Request[v1.GetSecretStoreAuthRequest]) (*connect.Response[v1.GetSecretStoreAuthResponse], error)
 	IssueWorkloadJWT(context.Context, *connect.Request[v1.IssueWorkloadJWTRequest]) (*connect.Response[v1.IssueWorkloadJWTResponse], error)
+	// IssueWorkloadCert signs a client certificate of the caller for a store
+	// of its pool whose method logs in with a certificate.
+	IssueWorkloadCert(context.Context, *connect.Request[v1.IssueWorkloadCertRequest]) (*connect.Response[v1.IssueWorkloadCertResponse], error)
 }
 
 // NewTunnelServiceClient constructs a client for the gateway.v1.TunnelService service. By default,
@@ -281,6 +287,12 @@ func NewTunnelServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(tunnelServiceMethods.ByName("IssueWorkloadJWT")),
 			connect.WithClientOptions(opts...),
 		),
+		issueWorkloadCert: connect.NewClient[v1.IssueWorkloadCertRequest, v1.IssueWorkloadCertResponse](
+			httpClient,
+			baseURL+TunnelServiceIssueWorkloadCertProcedure,
+			connect.WithSchema(tunnelServiceMethods.ByName("IssueWorkloadCert")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -308,6 +320,7 @@ type tunnelServiceClient struct {
 	signTargetCert       *connect.Client[v1.SignTargetCertRequest, v1.SignTargetCertResponse]
 	getSecretStoreAuth   *connect.Client[v1.GetSecretStoreAuthRequest, v1.GetSecretStoreAuthResponse]
 	issueWorkloadJWT     *connect.Client[v1.IssueWorkloadJWTRequest, v1.IssueWorkloadJWTResponse]
+	issueWorkloadCert    *connect.Client[v1.IssueWorkloadCertRequest, v1.IssueWorkloadCertResponse]
 }
 
 // Connect calls gateway.v1.TunnelService.Connect.
@@ -420,6 +433,11 @@ func (c *tunnelServiceClient) IssueWorkloadJWT(ctx context.Context, req *connect
 	return c.issueWorkloadJWT.CallUnary(ctx, req)
 }
 
+// IssueWorkloadCert calls gateway.v1.TunnelService.IssueWorkloadCert.
+func (c *tunnelServiceClient) IssueWorkloadCert(ctx context.Context, req *connect.Request[v1.IssueWorkloadCertRequest]) (*connect.Response[v1.IssueWorkloadCertResponse], error) {
+	return c.issueWorkloadCert.CallUnary(ctx, req)
+}
+
 // TunnelServiceHandler is an implementation of the gateway.v1.TunnelService service.
 type TunnelServiceHandler interface {
 	// Connect carries heartbeats up and policy snapshots down.
@@ -457,6 +475,9 @@ type TunnelServiceHandler interface {
 	SignTargetCert(context.Context, *connect.Request[v1.SignTargetCertRequest]) (*connect.Response[v1.SignTargetCertResponse], error)
 	GetSecretStoreAuth(context.Context, *connect.Request[v1.GetSecretStoreAuthRequest]) (*connect.Response[v1.GetSecretStoreAuthResponse], error)
 	IssueWorkloadJWT(context.Context, *connect.Request[v1.IssueWorkloadJWTRequest]) (*connect.Response[v1.IssueWorkloadJWTResponse], error)
+	// IssueWorkloadCert signs a client certificate of the caller for a store
+	// of its pool whose method logs in with a certificate.
+	IssueWorkloadCert(context.Context, *connect.Request[v1.IssueWorkloadCertRequest]) (*connect.Response[v1.IssueWorkloadCertResponse], error)
 }
 
 // NewTunnelServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -598,6 +619,12 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(tunnelServiceMethods.ByName("IssueWorkloadJWT")),
 		connect.WithHandlerOptions(opts...),
 	)
+	tunnelServiceIssueWorkloadCertHandler := connect.NewUnaryHandler(
+		TunnelServiceIssueWorkloadCertProcedure,
+		svc.IssueWorkloadCert,
+		connect.WithSchema(tunnelServiceMethods.ByName("IssueWorkloadCert")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gateway.v1.TunnelService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TunnelServiceConnectProcedure:
@@ -644,6 +671,8 @@ func NewTunnelServiceHandler(svc TunnelServiceHandler, opts ...connect.HandlerOp
 			tunnelServiceGetSecretStoreAuthHandler.ServeHTTP(w, r)
 		case TunnelServiceIssueWorkloadJWTProcedure:
 			tunnelServiceIssueWorkloadJWTHandler.ServeHTTP(w, r)
+		case TunnelServiceIssueWorkloadCertProcedure:
+			tunnelServiceIssueWorkloadCertHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -739,4 +768,8 @@ func (UnimplementedTunnelServiceHandler) GetSecretStoreAuth(context.Context, *co
 
 func (UnimplementedTunnelServiceHandler) IssueWorkloadJWT(context.Context, *connect.Request[v1.IssueWorkloadJWTRequest]) (*connect.Response[v1.IssueWorkloadJWTResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.IssueWorkloadJWT is not implemented"))
+}
+
+func (UnimplementedTunnelServiceHandler) IssueWorkloadCert(context.Context, *connect.Request[v1.IssueWorkloadCertRequest]) (*connect.Response[v1.IssueWorkloadCertResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gateway.v1.TunnelService.IssueWorkloadCert is not implemented"))
 }

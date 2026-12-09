@@ -13,12 +13,12 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file gateway/v1/tunnel_secrets.proto.
  */
 export const file_gateway_v1_tunnel_secrets: GenFile = /*@__PURE__*/
-  fileDesc("Ch9nYXRld2F5L3YxL3R1bm5lbF9zZWNyZXRzLnByb3RvEgpnYXRld2F5LnYxIvACCgtTZWNyZXRTdG9yZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBGtpbmQYAyABKAkSDwoHYWRkcmVzcxgEIAEoCRIRCgluYW1lc3BhY2UYBSABKAkSDgoGY2FfcGVtGAYgASgJEjgKCWt2X21vdW50cxgHIAMoCzIlLmdhdGV3YXkudjEuU2VjcmV0U3RvcmUuS3ZNb3VudHNFbnRyeRITCgthdXRoX21ldGhvZBgIIAEoCRI8CgthdXRoX2NvbmZpZxgJIAMoCzInLmdhdGV3YXkudjEuU2VjcmV0U3RvcmUuQXV0aENvbmZpZ0VudHJ5EhQKDHJlc291cmNlX2lkcxgKIAMoCRovCg1Ldk1vdW50c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoBToCOAEaMQoPQXV0aENvbmZpZ0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEi1wEKC1NlY3JldEZldGNoEicKBXN0b3JlGAEgASgJQhi6SBVyEzIRXlthLXowLTktXXsxLDYzfSQSFwoFbW91bnQYAiABKAlCCLpIBXIDKIABEhYKBHBhdGgYAyABKAlCCLpIBXIDKIAEEhgKB3ZlcnNpb24YBCABKAVCB7pIBBoCKAASVAoFZXJyb3IYBSABKAlCRbpIQnJAUgBSHGNyZWRlbnRpYWwgc3RvcmUgdW5hdmFpbGFibGVSHmNyZWRlbnRpYWwgcmVmZXJlbmNlIG5vdCBmb3VuZCI3ChlHZXRTZWNyZXRTdG9yZUF1dGhSZXF1ZXN0EhoKCHN0b3JlX2lkGAEgASgJQgi6SAVyA7ABASIsChpHZXRTZWNyZXRTdG9yZUF1dGhSZXNwb25zZRIOCgZzZWNyZXQYASABKAkiNQoXSXNzdWVXb3JrbG9hZEpXVFJlcXVlc3QSGgoIc3RvcmVfaWQYASABKAlCCLpIBXIDsAEBIlcKGElzc3VlV29ya2xvYWRKV1RSZXNwb25zZRILCgNqd3QYASABKAkSLgoKZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCoAEKDmNvbS5nYXRld2F5LnYxQhJUdW5uZWxTZWNyZXRzUHJvdG9QAVoxZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi9nYXRld2F5L3YxO2dhdGV3YXl2MaICA0dYWKoCCkdhdGV3YXkuVjHKAgpHYXRld2F5XFYx4gIWR2F0ZXdheVxWMVxHUEJNZXRhZGF0YeoCC0dhdGV3YXk6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Ch9nYXRld2F5L3YxL3R1bm5lbF9zZWNyZXRzLnByb3RvEgpnYXRld2F5LnYxIvACCgtTZWNyZXRTdG9yZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBGtpbmQYAyABKAkSDwoHYWRkcmVzcxgEIAEoCRIRCgluYW1lc3BhY2UYBSABKAkSDgoGY2FfcGVtGAYgASgJEjgKCWt2X21vdW50cxgHIAMoCzIlLmdhdGV3YXkudjEuU2VjcmV0U3RvcmUuS3ZNb3VudHNFbnRyeRITCgthdXRoX21ldGhvZBgIIAEoCRI8CgthdXRoX2NvbmZpZxgJIAMoCzInLmdhdGV3YXkudjEuU2VjcmV0U3RvcmUuQXV0aENvbmZpZ0VudHJ5EhQKDHJlc291cmNlX2lkcxgKIAMoCRovCg1Ldk1vdW50c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoBToCOAEaMQoPQXV0aENvbmZpZ0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEinQIKC1NlY3JldEZldGNoEicKBXN0b3JlGAEgASgJQhi6SBVyEzIRXlthLXowLTktXXsxLDYzfSQSFwoFbW91bnQYAiABKAlCCLpIBXIDKIABEhYKBHBhdGgYAyABKAlCCLpIBXIDKIAEEhgKB3ZlcnNpb24YBCABKAVCB7pIBBoCKAASVAoFZXJyb3IYBSABKAlCRbpIQnJAUgBSHGNyZWRlbnRpYWwgc3RvcmUgdW5hdmFpbGFibGVSHmNyZWRlbnRpYWwgcmVmZXJlbmNlIG5vdCBmb3VuZBIPCgdyZWZldGNoGAYgASgIEjMKCnZlcnNpb25faWQYByABKAlCH7pIHHIaMhheW0EtWmEtejAtOS5fOi1dezAsMTI4fSQiNwoZR2V0U2VjcmV0U3RvcmVBdXRoUmVxdWVzdBIaCghzdG9yZV9pZBgBIAEoCUIIukgFcgOwAQEiLAoaR2V0U2VjcmV0U3RvcmVBdXRoUmVzcG9uc2USDgoGc2VjcmV0GAEgASgJIjUKF0lzc3VlV29ya2xvYWRKV1RSZXF1ZXN0EhoKCHN0b3JlX2lkGAEgASgJQgi6SAVyA7ABASJXChhJc3N1ZVdvcmtsb2FkSldUUmVzcG9uc2USCwoDand0GAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlMKGElzc3VlV29ya2xvYWRDZXJ0UmVxdWVzdBIaCghzdG9yZV9pZBgBIAEoCUIIukgFcgOwAQESGwoHY3NyX2RlchgCIAEoDEIKukgHegUQARiAICJdChlJc3N1ZVdvcmtsb2FkQ2VydFJlc3BvbnNlEhAKCGNlcnRfcGVtGAEgASgMEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQqABCg5jb20uZ2F0ZXdheS52MUISVHVubmVsU2VjcmV0c1Byb3RvUAFaMWdpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vZ2F0ZXdheS92MTtnYXRld2F5djGiAgNHWFiqAgpHYXRld2F5LlYxygIKR2F0ZXdheVxWMeICFkdhdGV3YXlcVjFcR1BCTWV0YWRhdGHqAgtHYXRld2F5OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * SecretStore is an external secret store offered to the caller's pool. It
  * holds no login material: the gateway asks for it with GetSecretStoreAuth
- * (approle, token) or IssueWorkloadJWT (jwt).
+ * (secret material), IssueWorkloadJWT (jwt) or IssueWorkloadCert (cert).
  *
  * @generated from message gateway.v1.SecretStore
  */
@@ -29,14 +29,14 @@ export type SecretStore = Message<"gateway.v1.SecretStore"> & {
   id: string;
 
   /**
-   * unique in the organization; the store of a vault:// reference
+   * unique in the organization; the store of a <scheme>://<store>/... reference
    *
    * @generated from field: string name = 2;
    */
   name: string;
 
   /**
-   * "vault"
+   * "vault" or another kind of the server
    *
    * @generated from field: string kind = 3;
    */
@@ -69,14 +69,14 @@ export type SecretStore = Message<"gateway.v1.SecretStore"> & {
   kvMounts: { [key: string]: number };
 
   /**
-   * "jwt", "kubernetes", "approle" or "token"
+   * a login method of the kind
    *
    * @generated from field: string auth_method = 8;
    */
   authMethod: string;
 
   /**
-   * role, role_id, mount, audience; never a secret
+   * the method's settings (vault: role, role_id, mount, audience); never a secret
    *
    * @generated from field: map<string, string> auth_config = 9;
    */
@@ -120,7 +120,7 @@ export type SecretFetch = Message<"gateway.v1.SecretFetch"> & {
   path: string;
 
   /**
-   * the KV v2 version of the reference; 0 is the latest
+   * the KV v2 version of a vault reference; 0 is the latest
    *
    * @generated from field: int32 version = 4;
    */
@@ -132,6 +132,20 @@ export type SecretFetch = Message<"gateway.v1.SecretFetch"> & {
    * @generated from field: string error = 5;
    */
   error: string;
+
+  /**
+   * the value was read again after the target refused the first one
+   *
+   * @generated from field: bool refetch = 6;
+   */
+  refetch: boolean;
+
+  /**
+   * the version of a reference of another kind; "" is the current one
+   *
+   * @generated from field: string version_id = 7;
+   */
+  versionId: string;
 };
 
 /**
@@ -142,8 +156,8 @@ export const SecretFetchSchema: GenMessage<SecretFetch> = /*@__PURE__*/
   messageDesc(file_gateway_v1_tunnel_secrets, 1);
 
 /**
- * GetSecretStoreAuthRequest asks for the login secret of an approle or token
- * store offered to the caller's pool.
+ * GetSecretStoreAuthRequest asks for the login secret of a store offered to
+ * the caller's pool whose method logs in with a secret.
  *
  * @generated from message gateway.v1.GetSecretStoreAuthRequest
  */
@@ -162,7 +176,8 @@ export const GetSecretStoreAuthRequestSchema: GenMessage<GetSecretStoreAuthReque
   messageDesc(file_gateway_v1_tunnel_secrets, 2);
 
 /**
- * GetSecretStoreAuthResponse holds the secret_id (approle) or the Vault token (token).
+ * GetSecretStoreAuthResponse holds the secret (vault: the secret_id of
+ * approle or the token of token).
  *
  * @generated from message gateway.v1.GetSecretStoreAuthResponse
  */
@@ -225,4 +240,57 @@ export type IssueWorkloadJWTResponse = Message<"gateway.v1.IssueWorkloadJWTRespo
  */
 export const IssueWorkloadJWTResponseSchema: GenMessage<IssueWorkloadJWTResponse> = /*@__PURE__*/
   messageDesc(file_gateway_v1_tunnel_secrets, 5);
+
+/**
+ * IssueWorkloadCertRequest asks for a client certificate of the caller for
+ * a store offered to its pool whose method logs in with a certificate. The
+ * CSR's key must be ECDSA P-256; its subject is ignored.
+ *
+ * @generated from message gateway.v1.IssueWorkloadCertRequest
+ */
+export type IssueWorkloadCertRequest = Message<"gateway.v1.IssueWorkloadCertRequest"> & {
+  /**
+   * @generated from field: string store_id = 1;
+   */
+  storeId: string;
+
+  /**
+   * @generated from field: bytes csr_der = 2;
+   */
+  csrDer: Uint8Array;
+};
+
+/**
+ * Describes the message gateway.v1.IssueWorkloadCertRequest.
+ * Use `create(IssueWorkloadCertRequestSchema)` to create a new message.
+ */
+export const IssueWorkloadCertRequestSchema: GenMessage<IssueWorkloadCertRequest> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel_secrets, 6);
+
+/**
+ * IssueWorkloadCertResponse holds the PEM certificate signed by the
+ * organization's workload CA.
+ *
+ * @generated from message gateway.v1.IssueWorkloadCertResponse
+ */
+export type IssueWorkloadCertResponse = Message<"gateway.v1.IssueWorkloadCertResponse"> & {
+  /**
+   * @generated from field: bytes cert_pem = 1;
+   */
+  certPem: Uint8Array;
+
+  /**
+   * when the certificate expires
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message gateway.v1.IssueWorkloadCertResponse.
+ * Use `create(IssueWorkloadCertResponseSchema)` to create a new message.
+ */
+export const IssueWorkloadCertResponseSchema: GenMessage<IssueWorkloadCertResponse> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel_secrets, 7);
 

@@ -49,13 +49,18 @@ type Result struct {
 }
 
 // SecretFetch is one credential reference a session resolved; Error is ""
-// for a fetched value, else the refusal text. It never holds the value. Like
+// for a fetched value, else the refusal text. Mount and Version are those of
+// a vault reference, VersionID the version of another kind; Refetch marks a
+// value read again after the target refused the first. It never holds the
+// value. Like
 // tunnel.SecretFetch it aliases an unnamed struct, so a tunnel.SessionResult
 // converts to a Result.
 type SecretFetch = struct {
 	Store, Mount, Path string
 	Version            int32
 	Error              string
+	VersionID          string
+	Refetch            bool
 }
 
 // Counters are a session's traffic totals since it began.

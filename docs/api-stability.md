@@ -48,7 +48,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 
 ### gateway.v1
 
-The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of the previous minor release keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`.
+The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of the previous minor release keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`, `IssueWorkloadCert`.
 
 ### Resource configs
 

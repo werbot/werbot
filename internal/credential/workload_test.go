@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -39,6 +40,19 @@ func csr(t *testing.T, key any) []byte {
 	t.Helper()
 	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "other"}}, key)
 	require.NoError(t, err)
+	return der
+}
+
+// bigCSR is a valid CSR of key over 4096 bytes.
+func bigCSR(t *testing.T, key any) []byte {
+	t.Helper()
+	names := make([]string, 300)
+	for i := range names {
+		names[i] = fmt.Sprintf("host-%d.example.test", i)
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: names}, key)
+	require.NoError(t, err)
+	require.Greater(t, len(der), 4096)
 	return der
 }
 
@@ -147,6 +161,7 @@ func TestIssueWorkloadCert(t *testing.T) {
 		"ed25519 key":      {pool, st.ID, csr(t, ed), credential.ErrWorkloadKey},
 		"broken signature": {pool, st.ID, broken, apperr.ErrInvalidArgument},
 		"not a csr":        {pool, st.ID, []byte("junk"), apperr.ErrInvalidArgument},
+		"csr over 4096":    {pool, st.ID, bigCSR(t, p256), apperr.ErrInvalidArgument},
 		"key method":       {pool, keyed.ID, csr(t, p256), apperr.ErrFailedPrecondition},
 		"pool not offered": {e.f.OtherGatewayID, st.ID, csr(t, p256), apperr.ErrNotFound},
 		"unknown store":    {pool, uuid.New(), csr(t, p256), apperr.ErrNotFound},
@@ -159,4 +174,29 @@ func TestIssueWorkloadCert(t *testing.T) {
 	assert.NotErrorIs(t, err, credential.ErrWorkloadKey, "a bad signature is not a key error")
 	_, _, err = e.svc.IssueWorkloadCert(ctx, orgB, pool, inst, st.ID, csr(t, p256), now)
 	assert.ErrorIs(t, err, apperr.ErrNotFound, "another organization's store")
+}
+
+// TestWorkloadCANeverOpensKey: reading the public CA never opens the sealed
+// key, so it works even when the key cannot open; only an issue needs it.
+func TestWorkloadCANeverOpensKey(t *testing.T) {
+	e := storeSetup(t)
+	e.svc.License = grant(true, true)
+	st, err := e.svc.CreateSecretStore(e.ctx, e.p, e.fake("main", "cert"))
+	require.NoError(t, err)
+	p256, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	ctx, now := context.Background(), time.Now()
+	_, _, err = e.svc.IssueWorkloadCert(ctx, e.f.OrgID, e.f.GatewayID, uuid.New(), st.ID, csr(t, p256), now)
+	require.NoError(t, err, "control: the key opens")
+	caPEM, err := e.svc.WorkloadCA(e.ctx, e.p)
+	require.NoError(t, err)
+
+	_, err = e.pool.Exec(context.Background(), "UPDATE workload_ca SET ciphertext = 'broken' WHERE org_id = $1", e.f.OrgID)
+	require.NoError(t, err)
+	again, err := e.svc.WorkloadCA(e.ctx, e.p)
+	require.NoError(t, err, "the public CA reads without the key")
+	assert.Equal(t, caPEM, again)
+	cert, _, err := e.svc.IssueWorkloadCert(ctx, e.f.OrgID, e.f.GatewayID, uuid.New(), st.ID, csr(t, p256), now)
+	assert.Error(t, err, "an issue needs the key")
+	assert.Nil(t, cert)
 }

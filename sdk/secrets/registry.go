@@ -1,7 +1,6 @@
 package secrets
 
 import (
-	"cmp"
 	"slices"
 	"sync"
 )
@@ -62,11 +61,15 @@ func LookupScheme(scheme string) (Provider, bool) {
 // Kinds returns the providers with Describer, ordered by Kind.
 func Kinds() []Provider {
 	mu.RLock()
-	out := make([]Provider, 0, len(schemes))
+	defer mu.RUnlock()
+	kinds := make([]string, 0, len(schemes))
 	for _, p := range schemes {
-		out = append(out, p)
+		kinds = append(kinds, p.Kind())
 	}
-	mu.RUnlock()
-	slices.SortFunc(out, func(a, b Provider) int { return cmp.Compare(a.Kind(), b.Kind()) })
+	slices.Sort(kinds)
+	out := make([]Provider, len(kinds))
+	for i, k := range kinds {
+		out[i] = providers[k]
+	}
 	return out
 }

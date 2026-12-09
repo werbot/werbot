@@ -27,6 +27,9 @@ import (
 // WorkloadCertTTL is the lifetime of a workload client certificate.
 const WorkloadCertTTL = time.Hour
 
+// maxCSR bounds a certificate request, like the tunnel API.
+const maxCSR = 4096
+
 // workloadCAYears is the lifetime of an organization's workload CA; phase 4
 // has no rotation.
 const workloadCAYears = 10
@@ -38,19 +41,19 @@ var errBadCSR = fmt.Errorf("workload certificate request is invalid: %w", apperr
 
 // workloadCA is an organization's CA with its opened key.
 type workloadCA struct {
-	certPEM []byte
-	cert    *x509.Certificate
-	key     *ecdsa.PrivateKey
+	cert *x509.Certificate
+	key  *ecdsa.PrivateKey
 }
 
 // WorkloadCA returns the PEM certificate of the workload CA of p's
-// organization, creating it on first use (workload_ca.create by p).
+// organization, creating it on first use (workload_ca.create by p). It
+// never opens the CA key.
 func (s *Service) WorkloadCA(ctx context.Context, p principal.Principal) ([]byte, error) {
-	ca, err := s.workloadCA(ctx, p.OrgID, auditlog.Event{ActorUserID: &p.UserID, ActorKind: "user"})
+	row, err := s.workloadCA(ctx, p.OrgID, auditlog.Event{ActorUserID: &p.UserID, ActorKind: "user"})
 	if err != nil {
 		return nil, err
 	}
-	return ca.certPEM, nil
+	return []byte(row.CertPem), nil
 }
 
 // IssueWorkloadCert signs csrDER for a gateway instance of poolID for store
@@ -67,10 +70,15 @@ func (s *Service) IssueWorkloadCert(ctx context.Context, orgID, poolID, instance
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	ca, err := s.workloadCA(ctx, orgID, auditlog.Event{ActorKind: "gateway"})
+	row, err := s.workloadCA(ctx, orgID, auditlog.Event{ActorKind: "gateway"})
 	if err != nil {
 		return nil, time.Time{}, err
 	}
+	ca, err := s.openCA(row)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	now = now.Truncate(time.Second) // a certificate holds whole seconds; exp is its NotAfter
 	tpl := &x509.Certificate{
 		SerialNumber: serial(),
 		Subject: pkix.Name{CommonName: "gateway:" + poolID.String(), Organization: []string{"werbot:" + orgID.String()},
@@ -86,8 +94,11 @@ func (s *Service) IssueWorkloadCert(ctx context.Context, orgID, poolID, instance
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), tpl.NotAfter, nil
 }
 
-// csrKey is the P-256 key of a CSR whose signature holds.
+// csrKey is the P-256 key of a CSR of at most maxCSR bytes whose signature holds.
 func csrKey(der []byte) (*ecdsa.PublicKey, error) {
+	if len(der) > maxCSR {
+		return nil, errBadCSR
+	}
 	req, err := x509.ParseCertificateRequest(der)
 	if err != nil {
 		return nil, errBadCSR
@@ -104,8 +115,8 @@ func csrKey(der []byte) (*ecdsa.PublicKey, error) {
 
 // workloadCA reads the CA of orgID, creating it first when there is none:
 // a concurrent first use inserts nothing and reads the winner's row, and
-// only the insert is audited, by actor.
-func (s *Service) workloadCA(ctx context.Context, orgID uuid.UUID, actor auditlog.Event) (workloadCA, error) {
+// only the insert is audited, by actor. The key stays sealed.
+func (s *Service) workloadCA(ctx context.Context, orgID uuid.UUID, actor auditlog.Event) (dbq.GetWorkloadCARow, error) {
 	var row dbq.GetWorkloadCARow
 	err := s.tx(ctx, orgID, func(st Store, tx pgx.Tx) (err error) {
 		if row, err = st.GetWorkloadCA(ctx, orgID); !errors.Is(err, pgx.ErrNoRows) {
@@ -117,10 +128,7 @@ func (s *Service) workloadCA(ctx context.Context, orgID uuid.UUID, actor auditlo
 		row, err = st.GetWorkloadCA(ctx, orgID)
 		return err
 	})
-	if err != nil {
-		return workloadCA{}, err
-	}
-	return s.openCA(row)
+	return row, err
 }
 
 // createCA inserts a new CA of orgID unless one exists by now and audits the insert.
@@ -186,7 +194,7 @@ func (s *Service) openCA(row dbq.GetWorkloadCARow) (workloadCA, error) {
 	if err != nil || !ok {
 		return workloadCA{}, errors.New("credential: workload ca key")
 	}
-	return workloadCA{certPEM: []byte(row.CertPem), cert: cert, key: ec}, nil
+	return workloadCA{cert: cert, key: ec}, nil
 }
 
 // serial is a random 128-bit certificate serial.

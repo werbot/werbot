@@ -71,3 +71,24 @@ func TestEndSessionSecretFetchNone(t *testing.T) {
 		&Result{SecretFetches: []SecretFetch{{Store: "main", Mount: "secret", Path: "a"}}}))
 	assert.Empty(t, e.fetchAudits(t))
 }
+
+// TestEndSessionSecretFetchRefetch: a fetch of a non-vault reference audits
+// store, path, its version_id and session_id, a refetch adds refetch true;
+// mount and version are vault fields and stay out; a repeated close writes
+// no duplicates.
+func TestEndSessionSecretFetchRefetch(t *testing.T) {
+	e := setup(t)
+	id := e.open(t, &e.a, 0)
+	r := &Result{SecretFetches: []SecretFetch{
+		{Store: "main", Path: "db", VersionID: "AWSCURRENT"},
+		{Store: "main", Path: "db", VersionID: "AWSPENDING", Refetch: true},
+	}}
+	for range 2 {
+		require.NoError(t, e.svc.End(bg, e.org, e.a, id, "closed", nil, r))
+	}
+	got := e.fetchAudits(t)
+	require.Len(t, got, 2)
+	assert.Equal(t, map[string]any{"store": "main", "path": "db", "version_id": "AWSCURRENT", "session_id": id.String()}, got[0].data)
+	assert.Equal(t, map[string]any{"store": "main", "path": "db", "version_id": "AWSPENDING", "refetch": true,
+		"session_id": id.String()}, got[1].data)
+}
