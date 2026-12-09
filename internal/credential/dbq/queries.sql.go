@@ -155,7 +155,8 @@ func (q *Queries) GetCredential(ctx context.Context, arg GetCredentialParams) (G
 }
 
 const getPoolSecretStore = `-- name: GetPoolSecretStore :one
-SELECT auth_method, auth_config, auth_secret_ciphertext, key_id FROM secret_store
+SELECT name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config, auth_secret_ciphertext, key_id
+FROM secret_store
 WHERE id = $1 AND org_id = $2 AND $3::uuid = ANY(pool_ids)
 `
 
@@ -166,6 +167,12 @@ type GetPoolSecretStoreParams struct {
 }
 
 type GetPoolSecretStoreRow struct {
+	Name                 string
+	Kind                 string
+	Address              string
+	Namespace            string
+	CaPem                string
+	KvMounts             []byte
 	AuthMethod           string
 	AuthConfig           []byte
 	AuthSecretCiphertext []byte
@@ -176,6 +183,12 @@ func (q *Queries) GetPoolSecretStore(ctx context.Context, arg GetPoolSecretStore
 	row := q.db.QueryRow(ctx, getPoolSecretStore, arg.ID, arg.OrgID, arg.PoolID)
 	var i GetPoolSecretStoreRow
 	err := row.Scan(
+		&i.Name,
+		&i.Kind,
+		&i.Address,
+		&i.Namespace,
+		&i.CaPem,
+		&i.KvMounts,
 		&i.AuthMethod,
 		&i.AuthConfig,
 		&i.AuthSecretCiphertext,
@@ -247,6 +260,51 @@ func (q *Queries) GetUpstreamToken(ctx context.Context, arg GetUpstreamTokenPara
 		&i.Valid,
 	)
 	return i, err
+}
+
+const getWorkloadCA = `-- name: GetWorkloadCA :one
+
+SELECT cert_pem, ciphertext, key_id FROM workload_ca WHERE org_id = $1
+`
+
+type GetWorkloadCARow struct {
+	CertPem    string
+	Ciphertext []byte
+	KeyID      string
+}
+
+// Workload CA (stage 34): one P-256 CA per organization, created on first use.
+func (q *Queries) GetWorkloadCA(ctx context.Context, orgID uuid.UUID) (GetWorkloadCARow, error) {
+	row := q.db.QueryRow(ctx, getWorkloadCA, orgID)
+	var i GetWorkloadCARow
+	err := row.Scan(&i.CertPem, &i.Ciphertext, &i.KeyID)
+	return i, err
+}
+
+const insertWorkloadCA = `-- name: InsertWorkloadCA :execrows
+INSERT INTO workload_ca (org_id, cert_pem, ciphertext, key_id) VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_id) DO NOTHING
+`
+
+type InsertWorkloadCAParams struct {
+	OrgID      uuid.UUID
+	CertPem    string
+	Ciphertext []byte
+	KeyID      string
+}
+
+// A concurrent first use inserts nothing and reads the winner's row.
+func (q *Queries) InsertWorkloadCA(ctx context.Context, arg InsertWorkloadCAParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertWorkloadCA,
+		arg.OrgID,
+		arg.CertPem,
+		arg.Ciphertext,
+		arg.KeyID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listCredentialKinds = `-- name: ListCredentialKinds :many

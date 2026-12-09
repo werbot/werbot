@@ -28,6 +28,8 @@ type Store interface {
 	DeleteSecretStore(ctx context.Context, arg dbq.DeleteSecretStoreParams) error
 	ListPoolSecretStores(ctx context.Context, arg dbq.ListPoolSecretStoresParams) ([]dbq.ListPoolSecretStoresRow, error)
 	GetPoolSecretStore(ctx context.Context, arg dbq.GetPoolSecretStoreParams) (dbq.GetPoolSecretStoreRow, error)
+	GetWorkloadCA(ctx context.Context, orgID uuid.UUID) (dbq.GetWorkloadCARow, error)
+	InsertWorkloadCA(ctx context.Context, arg dbq.InsertWorkloadCAParams) (int64, error)
 	UpsertUpstreamToken(ctx context.Context, arg dbq.UpsertUpstreamTokenParams) (time.Time, error)
 	GetUpstreamToken(ctx context.Context, arg dbq.GetUpstreamTokenParams) (dbq.GetUpstreamTokenRow, error)
 	LockUpstreamToken(ctx context.Context, arg dbq.LockUpstreamTokenParams) (dbq.LockUpstreamTokenRow, error)

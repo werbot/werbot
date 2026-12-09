@@ -32,23 +32,38 @@ func describe(kind string) (secrets.Describer, error) {
 	return nil, ErrUnknownKind
 }
 
-// licensed refuses a change to a store of d's kind without a grant of its
-// feature (ErrNotLicensed) or with an expired one (ErrLicenseExpired); a
-// core kind (feature "") needs none. Reads and deletes never ask.
-func (s *Service) licensed(d secrets.Describer) error {
+// grant is the grant of d's feature; a core kind (feature "") is fully
+// granted, a nil License grants nothing.
+func (s *Service) grant(d secrets.Describer) sdk.Grant {
 	f := d.Feature()
 	if f == "" {
-		return nil
+		return sdk.Grant{Enforce: true, Configure: true}
 	}
-	var g sdk.Grant
-	if s.License != nil {
-		g = s.License(f)
+	if s.License == nil {
+		return sdk.Grant{}
 	}
+	return s.License(f)
+}
+
+// licensed refuses a change to a store of d's kind without a grant of its
+// feature (ErrNotLicensed) or with an expired one (ErrLicenseExpired). Reads
+// and deletes never ask.
+func (s *Service) licensed(d secrets.Describer) error {
+	g := s.grant(d)
 	switch {
 	case !g.Enforce:
 		return ErrNotLicensed
 	case !g.Configure:
 		return ErrLicenseExpired
+	}
+	return nil
+}
+
+// enforced refuses the use of a store of d's kind without a grant of its
+// feature (ErrNotLicensed); an expired grant keeps working (C17).
+func (s *Service) enforced(d secrets.Describer) error {
+	if !s.grant(d).Enforce {
+		return ErrNotLicensed
 	}
 	return nil
 }

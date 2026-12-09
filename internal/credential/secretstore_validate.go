@@ -43,11 +43,8 @@ func (s *Service) encode(kind string, in SecretStoreInput) (encoded, error) {
 	if !ok {
 		return encoded{}, ErrUnknownAuthMethod
 	}
-	if err := checkAuthSecret(in, material); err != nil {
+	if err := checkShared(in, material); err != nil {
 		return encoded{}, err
-	}
-	if len(in.PoolIDs) == 0 || len(in.PoolIDs) > maxPools {
-		return encoded{}, invalid("pool_ids must hold 1 to 64 pools")
 	}
 	store, err := d.ValidateStore(secrets.Store{Kind: kind, Address: in.Address, Namespace: in.Namespace, CAPEM: in.CAPEM,
 		KVMounts: in.KVMounts, AuthMethod: in.AuthMethod, AuthConfig: in.AuthConfig})
@@ -130,12 +127,35 @@ func checkPools(ctx context.Context, st Store, org uuid.UUID, ids []uuid.UUID) e
 	return nil
 }
 
+// checkShared applies the rules every kind shares: the auth secret, the
+// pools and the workload subject.
+func checkShared(in SecretStoreInput, material secrets.Material) error {
+	if err := checkAuthSecret(in, material); err != nil {
+		return err
+	}
+	if len(in.PoolIDs) == 0 || len(in.PoolIDs) > maxPools {
+		return invalid("pool_ids must hold 1 to 64 pools")
+	}
+	return checkSubject(in.AuthConfig)
+}
+
 func checkAuthSecret(in SecretStoreInput, material secrets.Material) error {
 	switch {
 	case len(in.AuthSecret) > maxAuthSecret:
 		return invalid("auth secret is longer than 4096 bytes")
 	case in.AuthSecret != "" && material != secrets.MaterialSecret:
 		return invalid("the auth method takes no auth secret")
+	}
+	return nil
+}
+
+// checkSubject refuses auth_config keys that would name the subject of the
+// gateway's workload identity: the server sets it (G10).
+func checkSubject(cfg map[string]string) error {
+	for _, k := range []string{"sub", "subject"} {
+		if _, ok := cfg[k]; ok {
+			return invalid("auth_config must not set the workload subject")
+		}
 	}
 	return nil
 }

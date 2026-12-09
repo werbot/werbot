@@ -11,6 +11,7 @@ import (
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/tunnel"
+	"github.com/werbot/werbot/sdk/secrets"
 )
 
 // errJWTNotServed refuses a workload JWT without the AS signing key.
@@ -35,12 +36,12 @@ func (s tunnelSecretStores) WorkloadJWT(ctx context.Context, gw tunnel.Gateway, 
 	if s.mcp.key == nil {
 		return "", time.Time{}, errJWTNotServed
 	}
-	aud, err := s.c.WorkloadAudience(ctx, gw.OrgID, gw.ID, storeID)
+	st, err := s.c.WorkloadStore(ctx, gw.OrgID, gw.ID, storeID, secrets.MaterialJWT)
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	now := time.Now().Truncate(time.Second)
-	jwt, err := s.mcp.key.SignJWT(credential.WorkloadClaims(s.mcp.issuer, gw.OrgID, gw.ID, gw.InstanceID, aud, now))
+	jwt, err := s.mcp.key.SignJWT(credential.WorkloadClaims(s.mcp.issuer, gw.OrgID, gw.ID, gw.InstanceID, st.AuthConfig["audience"], now))
 	if err != nil {
 		return "", time.Time{}, err
 	}

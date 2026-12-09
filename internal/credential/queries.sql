@@ -128,5 +128,16 @@ WHERE s.org_id = @org_id AND @pool_id::uuid = ANY(s.pool_ids)
 ORDER BY s.name;
 
 -- name: GetPoolSecretStore :one
-SELECT auth_method, auth_config, auth_secret_ciphertext, key_id FROM secret_store
+SELECT name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config, auth_secret_ciphertext, key_id
+FROM secret_store
 WHERE id = @id AND org_id = @org_id AND @pool_id::uuid = ANY(pool_ids);
+
+-- Workload CA (stage 34): one P-256 CA per organization, created on first use.
+
+-- name: GetWorkloadCA :one
+SELECT cert_pem, ciphertext, key_id FROM workload_ca WHERE org_id = @org_id;
+
+-- name: InsertWorkloadCA :execrows
+-- A concurrent first use inserts nothing and reads the winner's row.
+INSERT INTO workload_ca (org_id, cert_pem, ciphertext, key_id) VALUES (@org_id, @cert_pem, @ciphertext, @key_id)
+ON CONFLICT (org_id) DO NOTHING;

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,7 +33,7 @@ func (m *module) IssueWorkloadJWT(ctx context.Context, audience, subject string)
 		return "", errWorkloadNotServed
 	case !workloadSubject.MatchString(subject):
 		return "", errInvalidSubject
-	case !audienceAllowed(audience, cfg.Issuer, cfg.WebURL):
+	case !oauth.AudienceAllowed(audience, cfg.Issuer, cfg.WebURL):
 		return "", errAudienceRefused
 	}
 	iat := time.Now().Unix()
@@ -45,25 +44,4 @@ func (m *module) IssueWorkloadJWT(ctx context.Context, audience, subject string)
 	}
 	m.logger.DebugContext(ctx, "workload jwt issued", "audience", audience, "subject", subject)
 	return token, nil
-}
-
-// audienceAllowed refuses, ignoring case, spaces and a trailing "/", the
-// empty audience, the Werbot API and audiences equal to or prefixed by one
-// of the server's own URLs.
-func audienceAllowed(audience string, own ...string) bool {
-	aud := normalAudience(audience)
-	if aud == "" || aud == oauth.Audience {
-		return false
-	}
-	for _, u := range own {
-		if u = normalAudience(u); u != "" && strings.HasPrefix(aud, u) {
-			return false
-		}
-	}
-	return true
-}
-
-// normalAudience is a lowercased without spaces and a trailing "/".
-func normalAudience(a string) string {
-	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(a), "/"))
 }
