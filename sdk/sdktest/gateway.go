@@ -37,7 +37,10 @@ type GatewayHost struct {
 	Issuers []sdk.CredentialIssuer // AddCredentialIssuer, in the order added
 	Log     *bytes.Buffer          // Logger writes text records here
 	// Dial is DialTarget (and the dialer of DialSSH); nil dials with net.Dialer.
-	Dial      func(ctx context.Context, network, addr string) (net.Conn, error)
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// HostKeys are the host keys DialSSH accepts, by resource id: the pin
+	// of the core's snapshot. A resource without one is refused.
+	HostKeys  map[uuid.UUID]ssh.PublicKey
 	Reports   []Report // Report, in order
 	ReportErr error    // not nil: Report stores nothing and returns it
 
@@ -59,7 +62,8 @@ var _ sdk.GatewayHost = (*GatewayHost)(nil)
 func NewGatewayHost(t testing.TB) *GatewayHost {
 	t.Helper()
 	h := &GatewayHost{Grants: map[sdk.Feature]sdk.Grant{}, Parts: map[string][]byte{}, Resources: map[uuid.UUID]gateway.Resource{},
-		Creds: map[string]gateway.Secret{}, Calls: map[string]func([]byte) ([]byte, error){}, IsOwner: true, Log: &bytes.Buffer{}}
+		Creds: map[string]gateway.Secret{}, Calls: map[string]func([]byte) ([]byte, error){}, IsOwner: true, Log: &bytes.Buffer{},
+		HostKeys: map[uuid.UUID]ssh.PublicKey{}}
 	h.logger = slog.New(slog.NewTextHandler(h.Log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	return h
 }
@@ -154,15 +158,26 @@ func (h *GatewayHost) DialTarget(ctx context.Context, network, address string) (
 	return d.DialContext(ctx, network, address)
 }
 
+// errNotPinned is the core's refusal of an SSH resource without a pinned
+// host key, with the same text.
+var errNotPinned = errors.New("SSH host key mismatch: host key not pinned")
+
 // DialSSH signs in, as the core does, to the host, port (22 when 0) and
 // login of the config of Resources[r.ID], not of r, with s (password or
 // private_key; login s.Username, else the config's) through DialTarget
 // within 10 s; a resource Resources does not list as ssh is
-// sdk.ErrNotFound. Unlike the core it accepts any host key: tests only.
+// sdk.ErrNotFound. Like the core it never trusts a host key on first use:
+// the server must present HostKeys[r.ID], and a resource without one is
+// refused before any dial with "SSH host key mismatch: host key not
+// pinned" (a plain error; the sdk exports no sentinel for it).
 func (h *GatewayHost) DialSSH(ctx context.Context, r gateway.Resource, s gateway.Secret) (*ssh.Client, error) {
 	res, ok := h.Resources[r.ID]
 	if !ok || res.Type != "ssh" {
 		return nil, sdk.ErrNotFound
+	}
+	pin := h.HostKeys[r.ID]
+	if pin == nil {
+		return nil, errNotPinned
 	}
 	var cfg struct {
 		Host  string `json:"host"`
@@ -190,7 +205,7 @@ func (h *GatewayHost) DialSSH(ctx context.Context, r gateway.Resource, s gateway
 	deadline, _ := ctx.Deadline()
 	_ = conn.SetDeadline(deadline)
 	cc, chans, reqs, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{User: cmp.Or(s.Username, cfg.Login),
-		Auth: []ssh.AuthMethod{auth}, HostKeyCallback: ssh.InsecureIgnoreHostKey()}) //nolint:gosec // a test fake: no pin
+		Auth: []ssh.AuthMethod{auth}, HostKeyCallback: ssh.FixedHostKey(pin)})
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
