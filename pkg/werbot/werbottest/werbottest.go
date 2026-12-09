@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -95,43 +94,18 @@ func Run(ctx context.Context, args []string, getenv func(string) string, issuer 
 func Start(t testing.TB, opts Options) *Server {
 	t.Helper()
 	pool, dbURL := dbtest.New(t)
-	vars := serverEnv(t, dbURL)
-	if opts.LocalTargets {
-		vars["WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"] = "true"
-	}
 	app.DisableFeedDownloads()
 	args := []string{"server"}
 	if opts.Gateway {
 		args = append(args, "--with-gateway")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	stopped := make(chan struct{})
-	var runErr error
-	go func() {
-		defer close(stopped)
-		runErr = app.RunWithOptions(ctx, args, func(k string) string { return vars[k] }, io.Discard,
-			app.Options{LicenseKeys: map[string]ed25519.PublicKey{"test": issuerPub}})
-	}()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-stopped:
-			if runErr != nil {
-				t.Errorf("werbottest: server: %v", runErr)
-			}
-		case <-time.After(10 * time.Second):
-			t.Error("werbottest: server did not stop within 10s")
+	r := startServer(t, dbURL, args, func(vars map[string]string) {
+		if opts.LocalTargets {
+			vars["WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"] = "true"
 		}
 	})
+	vars, stopped := r.vars, r.stopped
 	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: pool}
-	waitFor(t, stopped, 30*time.Second, "server ready", func() bool {
-		res, err := http.Get(s.URL + "/readyz")
-		if err != nil {
-			return false
-		}
-		_ = res.Body.Close()
-		return res.StatusCode == http.StatusOK
-	})
 	s.setup(t)
 	if opts.Gateway {
 		s.GatewaySSHAddr = vars["WERBOT_GATEWAY_SSH_ADDR"]
@@ -151,17 +125,12 @@ func Start(t testing.TB, opts Options) *Server {
 // server stopped.
 func waitFor(t testing.TB, stopped <-chan struct{}, d time.Duration, what string, cond func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(d); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		select {
-		case <-stopped:
-			t.Fatalf("werbottest: server stopped before %s", what)
-		default:
-		}
-		if cond() {
-			return
-		}
+	waitUntil(t, stopped, d, what, cond)
+	select {
+	case <-stopped:
+		t.Fatalf("werbottest: server stopped before %s", what)
+	default:
 	}
-	t.Fatalf("werbottest: no %s within %s", what, d)
 }
 
 // setup creates the owner and the organization and signs the owner in.
