@@ -28,12 +28,20 @@ type Connector interface {
 - Enforces `WERBOT_GATEWAY_MAX_SESSIONS` and `WERBOT_GATEWAY_SPOOL_MAX`.
 - Authenticates the user and checks the policy `<type>.connect`.
 - Checks that the kind is in `Kinds()`.
-- Fetches the credential through the server for one session. When the credential is a `vault://` reference, the pipeline reads the value from the secret store first and refuses the session if it cannot ([vault.md](vault.md#credential-references)); the connector gets the value in `Session.Secret` either way.
+- Fetches the credential through the server for one session. When the credential is a reference, the pipeline reads the value from the secret store first and refuses the session if it cannot ([Secret store references](#secret-store-references)); the connector gets the value in `Session.Secret` either way.
 - Records the session.
 - Recovers panics: the session ends with `internal_error`, neighbours live.
 - Cancels `ctx` on terminate and drain.
 - Delivers `EndSession` through the spool.
 - Counts metrics and logs the error from `Serve` without the secret value.
+
+## Secret store references
+
+A reference is `<scheme>://<store>/...`: `vault://` for Vault and OpenBao ([vault.md](vault.md#credential-references)), or the scheme of another store kind the server offers (`SecretStoreService/ListSecretStoreKinds` lists each kind with its scheme, licence feature and login methods). The web UI offers the schemes of these kinds and refuses another one before saving.
+
+- The scheme must match the kind of the named store: another scheme is refused on save (`reference scheme does not match store kind`) and, on the gateway, refuses the session with `credential reference not found` before any store request.
+- A store kind the gateway binary does not have, or an Enterprise kind without a license grant, refuses the session with `credential store unavailable`; the gateway never calls the store. An expired license keeps existing references working.
+- **Rotation.** When the target refuses the credential at login, the gateway reads the reference once more and retries the login once, only with a value different from the first one; a reference pinned to a version is not read again. A second refusal ends the session like a wrong stored value. A session gets at most one such reread.
 
 ## What a connector must do
 

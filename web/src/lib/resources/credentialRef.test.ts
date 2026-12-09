@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { m } from '#lib/paraglide/messages.js';
-import { refAllowed, refError } from './credentialRef.js';
+import { refAllowed, refError, refPattern } from './credentialRef.js';
 
 test('refs are refused for server-side credential kinds', () => {
 	for (const kind of ['password', 'private_key', 'client_cert', 'api_key', 'headers']) expect(refAllowed(kind), kind).toBe(true);
@@ -13,4 +13,10 @@ test('a ref error names the store problem or keeps the server text', () => {
 	expect(refError(new ConnectError('ref: bad mount', Code.InvalidArgument))).toBe('ref: bad mount');
 	const other = new ConnectError('x', Code.PermissionDenied);
 	expect(refError(other)).toBe(other);
+});
+
+test('a ref starts with one of the offered schemes', () => {
+	const re = new RegExp(`^(?:${refPattern(['vault://', 'aws://'])})$`, 'v');
+	for (const ok of ['vault://main/kv/app#password', 'aws://main/db#password']) expect(re.test(ok), ok).toBe(true);
+	for (const bad of ['gcp://main/db#password', 'aws://', 'main/db', ' aws://main/db']) expect(re.test(bad), bad).toBe(false);
 });

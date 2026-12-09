@@ -8,7 +8,7 @@ A gateway is the bastion users connect to. This guide covers pools, enrollment, 
 - Each gateway instance holds one outbound mTLS connection (the tunnel) to the server. The server never connects to a gateway and needs no route to the resource network.
 - A gateway in the UI is a **pool**. A resource belongs to exactly one pool. Every `werbot-server gateway` process is an **instance** of a pool, and all instances of a pool share one SSH host key.
 - The gateway gets credentials per session from the server and does not cache them. Without the server, new sessions are refused with `Gateway is not ready, try again later` and that SSH connection closes after 30 s; running sessions continue.
-- A credential can be a `vault://` reference instead of a value: the gateway then reads the value itself from the organization's Vault or OpenBao, once per session. Each instance holds its own store token in memory and renews it; it does not log in per session ([vault.md](vault.md)).
+- A credential can be a reference (`vault://` or the scheme of another store kind) instead of a value: the gateway then reads the value itself from the organization's secret store, once per session. Each instance holds its own store token in memory and renews it; it does not log in per session ([vault.md](vault.md), [connectors.md](connectors.md#secret-store-references)). It proves who it is to a store with a [workload identity](#workload-identity).
 - `werbot-server server --with-gateway` runs an instance of the system pool `local` inside the server process ([Embedded gateway](#embedded-gateway)).
 
 ## Firewall
@@ -19,8 +19,8 @@ A gateway is the bastion users connect to. This guide covers pools, enrollment, 
 | Gateway | Server or web | `--server` / `WERBOT_GATEWAY_SERVER_URL` (HTTPS) | Enrollment. The start command in the UI passes the UI address: the server, or the `werbot-server web` domain, which proxies enrollment to the server. |
 | Gateway | Server | TCP `8443` (`WERBOT_GATEWAY_ADDR`) | Tunnel, mTLS. TCP passthrough only: a proxy must not terminate TLS, and the external port must equal the port of `WERBOT_GATEWAY_ADDR`. |
 | Gateway | Resources | Their SSH, Telnet, TCP or UDP ports | Sessions and health checks. |
-| Gateway | Secret stores (Vault, OpenBao) | Port of the store `address` | Credential references and store health checks ([vault.md](vault.md#network-and-tls)). |
-| Secret store with the `jwt` login | Server | Port of `WERBOT_PUBLIC_URL` | The JWKS `<WERBOT_PUBLIC_URL>/oauth/keys` ([vault.md](vault.md#jwt)). |
+| Gateway | Secret stores | Port of the store `address` (and the fixed login hosts of a cloud store kind) | Credential references and store health checks ([vault.md](vault.md#network-and-tls)). |
+| Secret store with a JWT login | Server | Port of `WERBOT_PUBLIC_URL` | The JWKS `<WERBOT_PUBLIC_URL>/oauth/keys` ([vault.md](vault.md#jwt), [Workload identity](#workload-identity)). |
 | Monitoring | Gateway | Port of `WERBOT_GATEWAY_HTTP_ADDR`, when set | `/readyz` and `/metrics`. Never open it to users. |
 
 The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADDR`. The tunnel address is `https://<host of WERBOT_PUBLIC_URL>:<port of WERBOT_GATEWAY_ADDR>`, so `WERBOT_PUBLIC_URL` of the server must be a name or IP the gateway host reaches, not `localhost`.
@@ -70,6 +70,15 @@ The data directory (`WERBOT_GATEWAY_DATA_DIR`; in `docker-compose.gateway.yaml`,
 An instance certificate lives 24 h and is renewed after 16 h. Until the renewed certificate is first used, the previous one stays valid, so a lost renewal reply does not lock the instance out.
 
 A saved identity whose certificate has expired or no longer loads counts as not enrolled. That happens when the instance was offline for more than 24 h or crashed during a renewal. The next enrollment overwrites it, so a standalone gateway then needs a new join token in `WERBOT_GATEWAY_JOIN_TOKEN`; a spent token fails at start with `invalid join token`. An instance whose certificate expires while running stops with `gateway certificate expired`.
+
+## Workload identity
+
+A gateway logs in to a secret store without a static key with a workload identity of its pool. Owners and admins see it on **Organization → Secret stores** (panel **Workload identity**, button **Show**; the first call creates the organization's CA) and through `SecretStoreService/GetWorkloadIdentity`: the organization's workload CA (PEM) and, while the server signs workload JWTs, their issuer and JWKS URL. The panel copies the CA and the JWKS document, for stores that take an uploaded key set instead of a URL.
+
+- **JWT.** Signed with the server's OAuth key (ES256), `iss` `WERBOT_PUBLIC_URL`, JWKS `<WERBOT_PUBLIC_URL>/oauth/keys`, valid 5 minutes, `jti` unique. For a `vault` store the claims are those of [vault.md](vault.md#jwt) (`sub` `gateway:<pool_id>/<instance_id>`). For other kinds `sub` is `gateway:<pool_id>`, with the claims `werbot_pool`, `werbot_org` and `werbot_instance`; `sub` cannot be configured (`PoolClaims` in `internal/credential/secretstore_gateway.go`). Bind store roles to `sub` or `werbot_pool`.
+- **Audience.** The store's audience setting becomes `aud`. An empty audience, `werbot-api` and any audience equal to or under `WERBOT_PUBLIC_URL` or `WERBOT_WEB_URL` (case and a trailing `/` ignored) are refused with `audience not allowed`, and no token is signed, so a workload JWT never works as a Werbot access token (`AudienceAllowed` in `internal/identity/oauth/audience.go`). Without a server OAuth key no JWT is signed: the panel says so, and JWT login methods are not available.
+- **Certificate.** Each organization has one workload CA (ECDSA P-256, 10 years), created on first use; its key is sealed with `WERBOT_SECRET_KEY` and never leaves the server. A gateway sends a CSR for a P-256 key it keeps in memory (`workload key must be ECDSA P-256` otherwise) and gets a client certificate valid 1 hour: `CN=gateway:<pool_id>`, `O=werbot:<org_id>`, `OU=<instance_id>`, client authentication only; the CSR's subject is ignored (`IssueWorkloadCert` in `internal/credential/workload.go`). A gateway gets a JWT or a certificate only for a store offered to its pool, and only when the store's login method uses it.
+- **Network.** Store clients dial through the gateway, as resource targets: no proxy (`HTTPS_PROXY` has no effect), no redirects, TLS 1.2 or later, roots from `ca_pem`, else the system roots. A gateway that reaches the internet only through a proxy cannot use cloud store kinds.
 
 ## Several instances
 

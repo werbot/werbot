@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { Code, ConnectError } from '@connectrpc/connect';
 	import { Button, Drawer, EmptyState, MenuItem, Modal, Skeleton, Table, toast, type SelectOption } from '#lib/ui/index.js';
 	import { gateways, secretStores } from '#lib/api.js';
 	import { failToast, serverText } from '#lib/errors.js';
-	import type { SecretStore } from '#lib/gen/werbot/v1/secret_store_pb.js';
+	import type { SecretStore, SecretStoreKind } from '#lib/gen/werbot/v1/secret_store_pb.js';
 	import CellLead from '#lib/CellLead.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
@@ -12,11 +13,13 @@
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { selectOpen } from '#lib/selectOpen.js';
 	import SecretStoreForm from '#lib/secretstores/SecretStoreForm.svelte';
-	import { fromDraft, toDraft, type StoreDraft } from '#lib/secretstores/fields.js';
+	import WorkloadIdentityPanel from '#lib/secretstores/WorkloadIdentityPanel.svelte';
+	import { fromDraft, locked, toDraft, type StoreDraft } from '#lib/secretstores/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let list = $state<SecretStore[]>([]);
 	let pools = $state<SelectOption[]>([]);
+	let kinds = $state<SecretStoreKind[]>([]);
 	let loaded = $state(false);
 	let failed = $state(false);
 	let menuOpen = $state('');
@@ -26,11 +29,13 @@
 	let draft = $state<StoreDraft>(toDraft());
 
 	const current = $derived(list.find((s) => s.id === editing));
+	const readOnly = $derived(!!current && locked(current.kind, kinds, page.data.features));
 	const poolNames = (s: SecretStore) => s.poolIds.map((id) => pools.find((p) => p.value === id)?.label ?? id).join(', ');
 
 	async function refresh() {
-		const [r, g] = await Promise.all([secretStores.listSecretStores({}), gateways.listGateways({})]);
+		const [r, g, k] = await Promise.all([secretStores.listSecretStores({}), gateways.listGateways({}), secretStores.listSecretStoreKinds({})]);
 		list = r.stores;
+		kinds = k.kinds;
 		pools = g.gateways.map((p) => ({ value: p.id, label: p.name }));
 		loaded = true;
 	}
@@ -50,9 +55,9 @@
 	}
 
 	async function save() {
-		const input = fromDraft(draft);
+		const input = fromDraft(draft, kinds);
 		try {
-			if (editing === 'new') await secretStores.createSecretStore({ ...input, name: draft.name.trim() });
+			if (editing === 'new') await secretStores.createSecretStore({ ...input, name: draft.name.trim(), kind: draft.kind });
 			else await secretStores.updateSecretStore({ ...input, id: editing });
 			closeDrawer();
 			toast({ tone: 'success', text: m.common_saved() });
@@ -128,6 +133,7 @@
 			{/each}
 		</Table>
 	{/if}
+	{#if loaded && !failed}<WorkloadIdentityPanel />{/if}
 </PageBody>
 
 <!-- Escape reaches the drawer too: ignore it while a select popup or a menu is open -->
@@ -139,12 +145,12 @@
 	title={current?.name ?? m.secretstores_create()}
 >
 	{#if editing}
-		<SecretStoreForm id="store" bind:draft existing={current} {pools} onsubmit={save} />
+		<SecretStoreForm id="store" bind:draft existing={current} {pools} {kinds} locked={readOnly} onsubmit={save} />
 	{/if}
 	{#snippet footer()}
 		<span class="grow"></span>
 		<Button size={40} scheme="g" variant="plain" onclick={closeDrawer}>{m.common_cancel()}</Button>
-		<Button size={40} type="submit" form="store" variant="solid">{current ? m.settings_save() : m.secretstores_create()}</Button>
+		<Button size={40} type="submit" form="store" variant="solid" disabled={readOnly}>{current ? m.settings_save() : m.secretstores_create()}</Button>
 	{/snippet}
 </Drawer>
 
