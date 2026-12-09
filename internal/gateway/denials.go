@@ -71,6 +71,8 @@ func denialReason(err error) string {
 		return "approval_denied"
 	case errors.Is(err, ErrApprovalTimeout):
 		return "approval_timeout"
+	case errors.Is(err, ErrModuleUnavailable):
+		return "module_unavailable"
 	}
 	return "denied"
 }

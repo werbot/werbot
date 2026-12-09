@@ -214,6 +214,7 @@ func TestGatewayStatus(t *testing.T) {
 		{"Agent run is not active\r\n", 1, "error", "Agent run is not active"},
 		{"Gateway is not ready, try again later\r\n", 1, "error", "Gateway is not ready, try again later"},
 		{"Gateway is busy, try again later\r\n", 1, "error", "Gateway is busy, try again later"},
+		{"Gateway pool is missing a required module, contact your administrator\r\n", 1, "error", "Gateway pool is missing a required module, contact your administrator"},
 		{"Connection to srv failed\r\n", 1, "error", "Connection to srv failed"},
 		{"Login to srv failed\r\n", 1, "error", "Login to srv failed"},
 		{"SSH host key mismatch for srv\r\n", 1, "error", "SSH host key mismatch for srv"},

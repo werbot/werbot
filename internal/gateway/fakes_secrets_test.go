@@ -156,9 +156,10 @@ type refControl struct {
 	kind, ref string
 }
 
-func (c *refControl) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (uuid.UUID, Secret, error) {
-	id, _, err := c.fakeControl.StartSession(ctx, userID, resourceID, ip, kind, target, command, classes, paths, args)
-	return id, Secret{Kind: c.kind, ref: c.ref}, err
+func (c *refControl) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (started, error) {
+	st, err := c.fakeControl.StartSession(ctx, userID, resourceID, ip, kind, target, command, classes, paths, args)
+	st.Secret = Secret{Kind: c.kind, ref: c.ref}
+	return st, err
 }
 
 func (c *refControl) GetWriteCredential(context.Context, uuid.UUID, string, [32]byte) (Secret, error) {

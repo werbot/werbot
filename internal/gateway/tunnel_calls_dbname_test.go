@@ -19,7 +19,7 @@ func TestTunnelStartSessionDBName(t *testing.T) {
 	long := strings.Repeat("б", 40) // 80 bytes
 
 	for _, db := range []string{"app", long, ""} {
-		_, _, err := c.StartSession(t.Context(), testUserID, uuid.New(), ip, KindStream, "db:5432", "", nil, nil, startArgs{DBName: db})
+		_, err := c.StartSession(t.Context(), testUserID, uuid.New(), ip, KindStream, "db:5432", "", nil, nil, startArgs{DBName: db})
 		require.NoError(t, err)
 	}
 	f.mu.Lock()

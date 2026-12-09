@@ -154,6 +154,7 @@ var gatewayRefusals = map[string]string{
 	"Gateway is not ready, try again later": "error",
 	"Gateway is busy, try again later":      "error",
 	"mcp upstream not connected":            "error",
+	"Gateway pool is missing a required module, contact your administrator": "error",
 }
 
 // connectFailures are the gateway's texts for a connector that could not

@@ -29,6 +29,9 @@ var (
 	ErrUnsupportedType = errors.New("resource type is not supported by this gateway")
 	ErrUnsupportedKind = errors.New("session kind is not supported by the resource type")
 	ErrSpoolMax        = errors.New("gateway: recording spool is full") // the user sees the ErrBusy text
+	// ErrModuleUnavailable: a module the session requires runs on no
+	// instance of the pool (the server's refusal) or not here.
+	ErrModuleUnavailable = errors.New("required module not available in pool")
 )
 
 // Identity is how the front identified the user: "ssh-key" or "ssh-cert" and
@@ -42,7 +45,7 @@ type Identity struct {
 // control is the control plane of the pipeline; *tunnelClient implements it.
 type control interface {
 	AuthenticateUser(ctx context.Context, id Identity, ip netip.Addr) (User, error)
-	StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (uuid.UUID, Secret, error)
+	StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (started, error)
 	RecordDenial(ctx context.Context, runID uuid.UUID, resource, command string, classes, reasons []string) (paused bool, err error)
 	PinHostKey(ctx context.Context, resourceID uuid.UUID, alg string, key []byte) error
 	RequestApproval(ctx context.Context, r approvalRequest) (approvalTicket, error)
@@ -169,10 +172,11 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	if err != nil {
 		return nil, req, err
 	}
-	id, secret, err := p.ctl.StartSession(ctx, u.ID, res.ID, r.ClientIP, r.Kind, r.Target, req.Command, req.Classes, req.Paths, args)
+	st, err := p.start(ctx, r, req, args)
 	if err != nil {
-		return nil, req, startErr(err)
+		return nil, req, err
 	}
+	id, secret := st.ID, st.Secret
 	rec := p.recording(id, r, recorded, recordFormat(r, typ))
 	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), started: time.Now(), rec: rec}
 	t.idle, t.max = limits(res, p.cfg)

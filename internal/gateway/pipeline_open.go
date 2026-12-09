@@ -44,6 +44,38 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	return s, nil
 }
 
+// start records the session of req on the server (startErr maps a
+// refusal) and refuses it when a module it requires is not here.
+func (p *Pipeline) start(ctx context.Context, r OpenRequest, req AccessRequest, args startArgs) (started, error) {
+	st, err := p.ctl.StartSession(ctx, req.User.ID, req.Resource.ID, r.ClientIP, r.Kind, r.Target, req.Command, req.Classes, req.Paths, args)
+	if err != nil {
+		return started{}, startErr(err)
+	}
+	return st, p.requireModules(st)
+}
+
+// requireModules refuses the started session st when a module it requires
+// is not initialized here or is unavailable (Runtime.Unavailable): the
+// session ends module_unavailable.
+func (p *Pipeline) requireModules(st started) error {
+	if len(st.Required) == 0 {
+		return nil
+	}
+	here := p.cfg.Runtime.Available(p.cfg.Modules)
+	for _, m := range st.Required {
+		if !slices.Contains(here, m) {
+			if err := p.spool.End(st.ID, endModuleUnavailable, nil, nil); err != nil {
+				p.log.Error("session: end not spooled; the server closes it as lost", "session_id", st.ID, "reason", endModuleUnavailable, "error", err)
+			}
+			return ErrModuleUnavailable
+		}
+	}
+	return nil
+}
+
+// endModuleUnavailable ends a started session whose required module is not here.
+const endModuleUnavailable = "module_unavailable"
+
 func (p *Pipeline) reject(err error) error {
 	switch {
 	case errors.Is(err, ErrBusy):

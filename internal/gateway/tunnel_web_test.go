@@ -144,7 +144,7 @@ func newWebTunnel(t *testing.T, f *webTunnel) *tunnelClient {
 func TestStartSessionSendsFront(t *testing.T) {
 	f := &webTunnel{}
 	c := newWebTunnel(t, f)
-	_, _, err := c.StartSession(t.Context(), testUserID, uuid.New(), netip.MustParseAddr("192.0.2.7"), KindTerminal, "", "", nil, nil, startArgs{Front: "web"})
+	_, err := c.StartSession(t.Context(), testUserID, uuid.New(), netip.MustParseAddr("192.0.2.7"), KindTerminal, "", "", nil, nil, startArgs{Front: "web"})
 	require.NoError(t, err)
 	assert.Equal(t, "web", f.starts[0].GetFront())
 

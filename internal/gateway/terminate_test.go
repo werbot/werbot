@@ -62,10 +62,10 @@ type terminatingControl struct {
 	a *activeSessions
 }
 
-func (c terminatingControl) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (uuid.UUID, Secret, error) {
-	id, sec, err := c.fakeControl.StartSession(ctx, userID, resourceID, ip, kind, target, command, classes, paths, args)
-	c.a.Terminate(id, "terminated")
-	return id, sec, err
+func (c terminatingControl) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (started, error) {
+	st, err := c.fakeControl.StartSession(ctx, userID, resourceID, ip, kind, target, command, classes, paths, args)
+	c.a.Terminate(st.ID, "terminated")
+	return st, err
 }
 
 func TestTerminateBeforeAdd(t *testing.T) {
