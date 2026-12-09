@@ -50,6 +50,10 @@ type Options struct {
 	// Gateway also runs an instance of the gateway pool "local" in the
 	// server process (server --with-gateway).
 	Gateway bool
+	// LocalTargets lets that gateway dial loopback, link-local and
+	// unspecified target addresses (WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true),
+	// so a test reaches targets on 127.0.0.1; by default it refuses them.
+	LocalTargets bool
 }
 
 // Server is one werbot-server started by Start.
@@ -92,6 +96,9 @@ func Start(t testing.TB, opts Options) *Server {
 	t.Helper()
 	pool, dbURL := dbtest.New(t)
 	vars := serverEnv(t, dbURL)
+	if opts.LocalTargets {
+		vars["WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"] = "true"
+	}
 	app.DisableFeedDownloads()
 	args := []string{"server"}
 	if opts.Gateway {

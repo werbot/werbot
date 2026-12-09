@@ -35,6 +35,7 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 		p.deny(ctx, r, req, err)
 		return nil, p.reject(err)
 	}
+	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
 	if s.Secret, err = p.resolve(ctx, s, s.Secret); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
 		return nil, err
@@ -141,15 +142,42 @@ func usable(kind string, v []byte) error {
 	return err
 }
 
-// probeCredential is GetProbeCredential with its reference resolved: a
-// failure is the check's error, never an empty credential (Ruling G11: no audit).
+// probeCredential is GetProbeCredential of the control plane the pipeline
+// has at the call, its reference unresolved: a check resolves its
+// credentials together (resolveAll).
 func (p *Pipeline) probeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error) {
-	sec, version, err := p.ctl.GetProbeCredential(ctx, resourceID, configVersion, slot)
-	if err != nil {
-		return Secret{}, 0, err
+	return p.ctl.GetProbeCredential(ctx, resourceID, configVersion, slot)
+}
+
+// resolveAll is secs with their references resolved in one ResolveAll,
+// each value checked for its kind; failed is the index of the first secret
+// whose reference failed (-1: none). No session: neither audited nor
+// logged here (Ruling G11).
+func (p *Pipeline) resolveAll(ctx context.Context, secs []Secret) (out []Secret, failed int, err error) {
+	var refs []string
+	var at []int // the index in secs of each ref
+	for i, sec := range secs {
+		if sec.ref != "" {
+			refs, at = append(refs, sec.ref), append(at, i)
+		}
 	}
-	sec, err = p.resolve(ctx, nil, sec)
-	return sec, version, err
+	out = slices.Clone(secs)
+	if len(refs) == 0 {
+		return out, -1, nil
+	}
+	vals, fs, err := p.resolver.ResolveAll(ctx, refs, func(j int, v []byte) error { return usable(secs[at[j]].Kind, v) })
+	if err != nil {
+		for j, f := range fs {
+			if f.Error != "" {
+				return nil, at[j], err
+			}
+		}
+		return nil, at[0], err
+	}
+	for j, i := range at {
+		out[i] = Secret{Kind: secs[i].Kind, Value: vals[j]}
+	}
+	return out, -1, nil
 }
 
 // snapshotApplied gives the resolver the secret stores and Licenses the

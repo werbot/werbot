@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,7 +21,10 @@ import (
 	sdksecrets "github.com/werbot/werbot/sdk/secrets"
 )
 
-func init() { sdksecrets.Register(licensedProvider{}) }
+func init() {
+	sdksecrets.Register(licensedProvider{})
+	sdksecrets.Register(batchProvider{})
+}
 
 // licensedProvider is the "gwlic" kind of the gateway tests: licensed by
 // feature gwfeature, every value is valueMarker.
@@ -96,4 +100,106 @@ func TestEndSessionSendsRefetch(t *testing.T) {
 	require.True(t, proto.Equal(&gatewayv1.EndSessionRequest{SessionId: testSessionID.String(), Reason: "error", SecretFetches: []*gatewayv1.SecretFetch{
 		{Store: "main", Path: "app", VersionId: "v7", Refetch: true},
 	}}, f.end), f.end.String())
+}
+
+// batchProvider is the "gwbatch" kind of the gateway tests: a core kind
+// answering "<path>-pw"; FetchBatch records the refs.
+type batchProvider struct{}
+
+var gwBatches struct {
+	sync.Mutex
+	calls [][]sdksecrets.Ref
+}
+
+func (batchProvider) Kind() string                                       { return "gwbatch" }
+func (batchProvider) Scheme() string                                     { return "gwbatch" }
+func (batchProvider) Feature() sdk.Feature                               { return "" }
+func (batchProvider) ValidateRef(sdksecrets.Store, sdksecrets.Ref) error { return nil }
+
+func (batchProvider) AuthMethods() map[string]sdksecrets.Material {
+	return map[string]sdksecrets.Material{"cert": sdksecrets.MaterialCert}
+}
+
+func (batchProvider) ValidateStore(st sdksecrets.Store) (sdksecrets.Store, error) { return st, nil }
+
+func (batchProvider) Fetch(_ context.Context, _ sdksecrets.Store, r sdksecrets.Ref, _ sdksecrets.Auth) ([]byte, error) {
+	return []byte(r.Path + "-pw"), nil
+}
+
+func (batchProvider) FetchBatch(_ context.Context, _ sdksecrets.Store, refs []sdksecrets.Ref, _ sdksecrets.Auth) []sdksecrets.Result {
+	gwBatches.Lock()
+	gwBatches.calls = append(gwBatches.calls, refs)
+	gwBatches.Unlock()
+	out := make([]sdksecrets.Result, len(refs))
+	for i, r := range refs {
+		out[i].Value = []byte(r.Path + "-pw")
+	}
+	return out
+}
+
+// slotControl hands out a reference per probe slot.
+type slotControl struct {
+	*fakeControl
+	refs map[string]string
+}
+
+func (c slotControl) GetProbeCredential(_ context.Context, _ uuid.UUID, _ int64, slot string) (Secret, int64, error) {
+	return Secret{Kind: "password", ref: c.refs[slot]}, 7, nil
+}
+
+// The read-only check of a ReadonlyPrimary type resolves the primary and the
+// agent_readonly references in one ResolveAll: one FetchBatch with both.
+func TestReadonlyProbeResolvesBothSlots(t *testing.T) {
+	f := useRO(t, nil)
+	ctl := slotControl{fakeControl: &fakeControl{connected: true},
+		refs: map[string]string{slotAgentReadonly: "gwbatch://main/agent", slotPrimary: "gwbatch://main/primary"}}
+	p := newPipeline(ctl, Config{}, slog.New(slog.DiscardHandler))
+	t.Cleanup(p.stopNow)
+	p.resolver.Update([]*gatewayv1.SecretStore{{Id: uuid.NewString(), Name: "main", Kind: "gwbatch", AuthMethod: "cert"}})
+	gwBatches.Lock()
+	gwBatches.calls = nil
+	gwBatches.Unlock()
+	r := rores(1, "pending", 77)
+	r.Type = "rocheckp"
+	p.health.readonly.run(t.Context(), r, readonlyCheckerOf(r.Type))
+
+	gwBatches.Lock()
+	calls := gwBatches.calls
+	gwBatches.Unlock()
+	require.Len(t, calls, 1, "one FetchBatch")
+	require.Len(t, calls[0], 2)
+	require.Equal(t, []string{"agent", "primary"}, []string{calls[0][0].Path, calls[0][1].Path})
+	checks := f.calls()
+	require.Len(t, checks, 1)
+	require.Equal(t, "agent-pw", string(checks[0].agent.Value))
+	require.Equal(t, "primary-pw", string(checks[0].primary.Value))
+}
+
+// A reference that does not resolve: the agent_readonly one skips the check
+// (retried next pass), the primary one records error without a check.
+func TestReadonlyProbeRefFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, agent, primary string
+		recorded             bool
+	}{
+		{"agent", "gwbatch://gone/agent", "gwbatch://main/primary", false},
+		{"primary", "gwbatch://main/agent", "gwbatch://gone/primary", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := useRO(t, nil)
+			ctl := slotControl{fakeControl: &fakeControl{connected: true}, refs: map[string]string{slotAgentReadonly: tc.agent, slotPrimary: tc.primary}}
+			p := newPipeline(ctl, Config{}, slog.New(slog.DiscardHandler))
+			t.Cleanup(p.stopNow)
+			p.resolver.Update([]*gatewayv1.SecretStore{{Id: uuid.NewString(), Name: "main", Kind: "gwbatch", AuthMethod: "cert"}})
+			r := rores(1, "pending", 77)
+			r.Type = "rocheckp"
+			p.health.readonly.run(t.Context(), r, readonlyCheckerOf(r.Type))
+			require.Empty(t, f.calls(), "no check")
+			res, ok := p.health.readonly.results[r.ID]
+			require.Equal(t, tc.recorded, ok)
+			if ok {
+				require.Equal(t, [2]string{ReadonlyError, "primary credential unavailable"}, [2]string{res.status, res.detail})
+			}
+		})
+	}
 }

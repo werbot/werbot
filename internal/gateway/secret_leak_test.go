@@ -57,7 +57,9 @@ func secretNeverLogged(t *testing.T, method string) {
 	store.set(func(f *storeFake) { f.err = sdksecrets.ErrUnavailable })
 	_, err = e.p.Open(t.Context(), e.req("fake", KindExec))
 	requireCleanError(t, err, "Open")
-	_, _, err = e.p.health.readonly.cred(t.Context(), s.Resource.ID, 1, slotAgentReadonly)
+	probe, _, err := e.p.health.readonly.cred(t.Context(), s.Resource.ID, 1, slotAgentReadonly)
+	require.NoError(t, err)
+	_, _, err = e.p.health.readonly.resolve(t.Context(), []Secret{probe})
 	requireCleanError(t, err, "probe")
 	e.f.with(func(f *fakeControl) { f.upErr = errDown }) // keep later ends on disk
 	store.set(func(f *storeFake) { f.err = nil })

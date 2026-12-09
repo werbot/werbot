@@ -133,7 +133,7 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 	p.resolver = secrets.New(ctl, p.dial, !cfg.DenyLocalTargets, reg, cfg.Licenses.Grant, logger) // embedded: no pod token (hostAuth)
 	p.health = newProber(ctl.Policy, tcpProbe(p.dial), reg)
 	p.health.probeDial, p.health.stores = p.dial, p.resolver
-	p.health.readonly = newReadonlyChecks(p.probeCredential, p.dial, reg)
+	p.health.readonly = newReadonlyChecks(p.probeCredential, p.resolveAll, p.dial, reg)
 	return p
 }
 
@@ -205,7 +205,7 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 		reason = string(causeInternal)
 	}
 	if reason == "error" && err != nil { // a lost web stream is "error" without a connector error
-		p.log.Warn("session: connector failed", "session_id", s.ID, "type", c.Type(), "error", s.Secret.Redact(err.Error()))
+		p.log.Warn("session: connector failed", "session_id", s.ID, "type", c.Type(), "error", s.redact(err.Error()))
 	}
 	if text := closeText[reason]; text != "" && s.Terminal != nil {
 		say(s.Terminal, text) // after Serve: never concurrent with the connector's writes
@@ -223,7 +223,7 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 			cancel(causeInternal)
 			p.panics.Inc()
 			p.log.Error("session: connector panic", "session_id", s.ID, "type", c.Type(),
-				"panic", s.Secret.Redact(fmt.Sprint(r)), "stack", s.Secret.Redact(string(debug.Stack())))
+				"panic", s.redact(fmt.Sprint(r)), "stack", s.redact(string(debug.Stack())))
 			panicked, err = true, fmt.Errorf("%w: %s", errConnectorPanic, c.Type())
 		}
 	}()

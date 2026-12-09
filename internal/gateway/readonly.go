@@ -78,10 +78,11 @@ type readonlyCheck struct {
 // instance probes, in the background, at most readonlyParallel at a time, and
 // keeps each result until the heartbeat takes it.
 type readonlyChecks struct {
-	cred   func(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
-	dial   func(ctx context.Context, network, address string) (net.Conn, error)
-	counts map[string]*metrics.Counter
-	sem    chan struct{}
+	cred    func(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error)
+	resolve func(ctx context.Context, secs []Secret) ([]Secret, int, error)
+	dial    func(ctx context.Context, network, address string) (net.Conn, error)
+	counts  map[string]*metrics.Counter
+	sem     chan struct{}
 
 	mu      sync.Mutex
 	running map[uuid.UUID]bool
@@ -89,11 +90,17 @@ type readonlyChecks struct {
 	results map[uuid.UUID]readonlyCheck // the checks the heartbeat has not taken
 }
 
+// newReadonlyChecks gets the credentials of a check through cred and their
+// references resolved through resolve (nil: credentials without references).
 func newReadonlyChecks(cred func(context.Context, uuid.UUID, int64, string) (Secret, int64, error),
+	resolve func(context.Context, []Secret) ([]Secret, int, error),
 	dial func(context.Context, string, string) (net.Conn, error), reg *metrics.Registry,
 ) *readonlyChecks {
 	const help = "Checks of agent_readonly credentials by result."
-	c := &readonlyChecks{cred: cred, dial: dial, counts: map[string]*metrics.Counter{}, sem: make(chan struct{}, readonlyParallel),
+	if resolve == nil {
+		resolve = func(_ context.Context, secs []Secret) ([]Secret, int, error) { return secs, -1, nil }
+	}
+	c := &readonlyChecks{cred: cred, resolve: resolve, dial: dial, counts: map[string]*metrics.Counter{}, sem: make(chan struct{}, readonlyParallel),
 		running: map[uuid.UUID]bool{}, last: map[uuid.UUID]readonlyCheck{}, results: map[uuid.UUID]readonlyCheck{}}
 	for _, s := range []string{ReadonlyOK, ReadonlyHasWrite, ReadonlyError} {
 		c.counts[s] = reg.Counter("werbot_gateway_agent_readonly_checks_total", help, "result", s)
@@ -136,7 +143,8 @@ func (c *readonlyChecks) reserve(r Resource) bool {
 
 // run gets the credential for the configuration of the snapshot and checks
 // it, unless this check version was checked within readonlyRecheck. A
-// credential error is retried on the next pass; a stopped ctx reports nothing.
+// credential error (its reference included) is retried on the next pass; a
+// stopped ctx reports nothing.
 func (c *readonlyChecks) run(ctx context.Context, r Resource, rc ReadonlyChecker) {
 	defer c.release(r.ID)
 	select {
@@ -155,8 +163,8 @@ func (c *readonlyChecks) run(ctx context.Context, r Resource, rc ReadonlyChecker
 	if c.checked(r.ID, version) {
 		return
 	}
-	status, detail := c.check(cctx, r, rc, agent)
-	if ctx.Err() != nil {
+	status, detail, ok := c.check(cctx, r, rc, agent)
+	if !ok || ctx.Err() != nil {
 		return
 	}
 	if status != ReadonlyOK && status != ReadonlyHasWrite { // any other answer fails closed
@@ -166,20 +174,32 @@ func (c *readonlyChecks) run(ctx context.Context, r Resource, rc ReadonlyChecker
 }
 
 // check runs rc with agent and, for a type whose check reads it
-// (ReadonlyPrimary), the primary credential of the same configuration; a
-// primary the server does not give is error without a check. detail holds
-// neither credential.
-func (c *readonlyChecks) check(ctx context.Context, r Resource, rc ReadonlyChecker, agent Secret) (status, detail string) {
-	var primary Secret
+// (ReadonlyPrimary), the primary credential of the same configuration,
+// their references resolved in one ResolveAll; a primary the server does not
+// give or that does not resolve is error without a check, an agent
+// credential that does not resolve no check (ok false). detail holds neither
+// credential.
+func (c *readonlyChecks) check(ctx context.Context, r Resource, rc ReadonlyChecker, agent Secret) (status, detail string, ok bool) {
+	secs := []Secret{agent, {}}
 	if t, _ := connector.Lookup(r.Type); t.ReadonlyPrimary {
 		var err error
-		if primary, _, err = c.cred(ctx, r.ID, r.ConfigVersion, slotPrimary); err != nil {
+		if secs[1], _, err = c.cred(ctx, r.ID, r.ConfigVersion, slotPrimary); err != nil {
 			slog.WarnContext(ctx, "gateway: agent_readonly check without primary credential", "resource_id", r.ID, "error", err)
-			return ReadonlyError, "primary credential unavailable"
+			return ReadonlyError, "primary credential unavailable", true
 		}
 	}
+	secs, failed, err := c.resolve(ctx, secs)
+	switch {
+	case err != nil && failed == 0:
+		slog.WarnContext(ctx, "gateway: agent_readonly check skipped", "resource_id", r.ID, "error", err)
+		return "", "", false
+	case err != nil:
+		slog.WarnContext(ctx, "gateway: agent_readonly check without primary credential", "resource_id", r.ID, "error", err)
+		return ReadonlyError, "primary credential unavailable", true
+	}
+	agent, primary := secs[0], secs[1]
 	status, detail = rc.CheckReadonly(ctx, r, primary, agent, c.dial)
-	return status, primary.Redact(agent.Redact(detail))
+	return status, primary.Redact(agent.Redact(detail)), true
 }
 
 // checked reports whether version of resource id was checked within

@@ -41,7 +41,7 @@ A reference is `<scheme>://<store>/...`: `vault://` for Vault and OpenBao ([vaul
 
 - The scheme must match the kind of the named store: another scheme is refused on save (`reference scheme does not match store kind`) and, on the gateway, refuses the session with `credential reference not found` before any store request.
 - A store kind the gateway binary does not have, or an Enterprise kind without a license grant, refuses the session with `credential store unavailable`; the gateway never calls the store. An expired license keeps existing references working.
-- **Rotation.** When the target refuses the credential at login, the gateway reads the reference once more and retries the login once, only with a value different from the first one; a reference pinned to a version is not read again. A second refusal ends the session like a wrong stored value. A session gets at most one such reread.
+- **Rotation.** When the target refuses the credential at login (`ssh`, `telnet`), the gateway reads the reference once more and retries the login once, on a new connection, only with a value different from the first one; a reference pinned to a version is not read again. A second refusal ends the session like a wrong stored value. A session gets at most one such reread; it is audited as a second `secret.fetch` with `refetch: true`, and output masking covers both values.
 
 ## What a connector must do
 
@@ -52,6 +52,7 @@ A reference is `<scheme>://<store>/...`: `vault://` for Vault and OpenBao ([vaul
 - Write output and input to `Recording.Output` and `Recording.Input`.
 - Verify the target host key through `PinKey` (TOFU through the server), or through `CheckHostCert` where the resource requires a host certificate.
 - Take copy buffers from the shared `sync.Pool`.
+- Log in to the target through `gateway.LoginWithRefetch` and wrap a refused login in `gateway.ErrTargetAuth`; any other error is not retried.
 
 ## Adding a connector
 

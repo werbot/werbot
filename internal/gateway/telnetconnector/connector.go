@@ -91,18 +91,35 @@ func terminal(ctx context.Context, s *gateway.Session, g *gateway.Guard, cfg *te
 	if t.Command != "" {
 		return errors.New("telnet: commands are not supported")
 	}
-	tc, err := dial(ctx, s, cfg, cmp.Or(t.Term, defaultTerm), t.Window)
+	tc, out, err := connect(ctx, s, cfg, cmp.Or(t.Term, defaultTerm), t.Window, io.MultiWriter(recordFunc(s.Recording.Output), t))
 	if err != nil {
 		return err
 	}
 	defer tc.Close()
 	defer context.AfterFunc(ctx, func() { _ = tc.Close() })()
-	pw := password(s, cfg.GetLogin())
-	out := newRedactor(io.MultiWriter(recordFunc(s.Recording.Output), t), pw)
-	if err := autologin(ctx, tc, cfg.GetLogin(), pw, out); err != nil {
-		return err
-	}
 	return relay(ctx, g, tc, t, out, s.Recording, t.Resize, t.Window)
+}
+
+// connect dials the target and logs in; a refused login is tried once more,
+// on a new connection, with a refetched password (gateway.LoginWithRefetch).
+// out is user with the password of the login that worked redacted.
+func connect(ctx context.Context, s *gateway.Session, cfg *telnetv1.Config, term string, w gateway.Window, user io.Writer) (tc *Conn, out io.Writer, err error) {
+	err = gateway.LoginWithRefetch(ctx, s, func(gateway.Secret) error { // password reads s.Secret, set to the value tried
+		c, err := dial(ctx, s, cfg, term, w)
+		if err != nil {
+			return err
+		}
+		defer context.AfterFunc(ctx, func() { _ = c.Close() })() // a cancel ends the login
+		pw := password(s, cfg.GetLogin())
+		o := newRedactor(user, pw)
+		if err := autologin(ctx, c, cfg.GetLogin(), pw, o); err != nil {
+			_ = c.Close()
+			return err
+		}
+		tc, out = c, o
+		return nil
+	})
+	return tc, out, err
 }
 
 // dial connects to the target through Session.Dial and stores the window to
@@ -132,7 +149,8 @@ func password(s *gateway.Session, login string) string {
 // autologin logs in when pw is set and writes the output after the password
 // prompt to out (the recorded, redacted user output). The login and password
 // lines go to the target only, so they are not recorded. A refused or
-// timed-out login is gateway.ErrLoginFailed.
+// timed-out login is gateway.ErrLoginFailed; a refused one is also
+// gateway.ErrTargetAuth.
 func autologin(ctx context.Context, tc *Conn, login, pw string, out io.Writer) error {
 	if pw == "" {
 		return nil
@@ -140,7 +158,10 @@ func autologin(ctx context.Context, tc *Conn, login, pw string, out io.Writer) e
 	lctx, cancel := context.WithTimeout(ctx, loginTimeout)
 	defer cancel()
 	text, err := Login(lctx, tc, login, pw)
-	if errors.Is(err, ErrLoginFailed) || errors.Is(err, ErrLoginTimeout) {
+	if errors.Is(err, ErrLoginFailed) {
+		return fmt.Errorf("telnet: %w: %w: %w", gateway.ErrLoginFailed, gateway.ErrTargetAuth, err)
+	}
+	if errors.Is(err, ErrLoginTimeout) {
 		return fmt.Errorf("telnet: %w: %w", gateway.ErrLoginFailed, err)
 	}
 	if err != nil {

@@ -45,7 +45,7 @@ For example `vault://main/secret/werbot/orders-db#password` reads the key `passw
 - Kinds: `password`, `private_key`, `client_cert` (the PEM certificate and key in one value), `api_key` and `headers` (a JSON object of strings). `ssh_ca` and `oauth_client_secret` are refused: `credential kind "<kind>" cannot be a reference`.
 - On save the store must exist (`secret store not found`) and be offered to the resource's pool (`secret store is not available for the resource pool`). `?version` on a mount listed as KV v1 is refused: `version requires kv v2`. Werbot stores the canonical form and audits `credential.set` with `ref`.
 - The value must be a string of 1 to 65536 bytes. A `private_key`, `client_cert` or `headers` value that does not parse refuses the session like a missing reference.
-- **Rotation.** A new value in the store reaches the next session; running sessions keep the connection they opened. A reference with `?version` keeps reading that version.
+- **Rotation.** A new value in the store reaches the next session; running sessions keep the connection they opened. A session whose login the target refuses reads the reference once more ([rotation](connectors.md#secret-store-references)). A reference with `?version` keeps reading that version.
 
 ## KV mounts
 

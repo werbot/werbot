@@ -77,7 +77,9 @@ func (c Connector) serve(ctx context.Context, s *gateway.Session) error {
 }
 
 // dial connects to the target of s and returns the client and the function
-// that closes it; a cancel of ctx closes the target connection.
+// that closes it; a cancel of ctx closes the target connection. A target
+// that refuses the credential gets one more login, on a new connection,
+// with a refetched value (gateway.LoginWithRefetch).
 func (c Connector) dial(ctx context.Context, s *gateway.Session) (*gossh.Client, func(), error) {
 	var cfg sshv1.Config
 	if err := protojson.Unmarshal(s.Resource.Config, &cfg); err != nil {
@@ -88,7 +90,20 @@ func (c Connector) dial(ctx context.Context, s *gateway.Session) (*gossh.Client,
 		port = 22
 	}
 	addr := net.JoinHostPort(cfg.GetHost(), strconv.FormatUint(uint64(port), 10))
-	ccfg, err := clientConfig(ctx, s, &cfg, c.DialTimeout)
+	var client *gossh.Client
+	var closeClient func()
+	err := gateway.LoginWithRefetch(ctx, s, func(gateway.Secret) error { // clientConfig reads s.Secret, set to the value tried
+		var err error
+		client, closeClient, err = c.login(ctx, s, &cfg, addr)
+		return err
+	})
+	return client, closeClient, err
+}
+
+// login dials addr and runs the handshake with the session's credential; a
+// refused authentication wraps gateway.ErrTargetAuth.
+func (c Connector) login(ctx context.Context, s *gateway.Session, cfg *sshv1.Config, addr string) (*gossh.Client, func(), error) {
+	ccfg, err := clientConfig(ctx, s, cfg, c.DialTimeout)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,12 +133,16 @@ func dialTarget(resourceName, target string) string {
 }
 
 // handshake runs the SSH handshake on conn within DialTimeout. A host key the
-// server refuses fails it with an error wrapping gateway.ErrHostKeyMismatch.
+// server refuses fails it with an error wrapping gateway.ErrHostKeyMismatch,
+// a refused login with one wrapping gateway.ErrTargetAuth.
 func (c Connector) handshake(conn net.Conn, addr string, cfg *gossh.ClientConfig) (*gossh.Client, error) {
 	if c.DialTimeout > 0 {
 		_ = conn.SetDeadline(time.Now().Add(c.DialTimeout))
 	}
 	cc, chans, reqs, err := gossh.NewClientConn(conn, addr, cfg)
+	if err != nil && strings.Contains(err.Error(), "ssh: unable to authenticate") { // x/crypto/ssh has no error type for it
+		return nil, fmt.Errorf("%w: %v", gateway.ErrTargetAuth, err) //nolint:errorlint // one cause: the refusal, its text kept
+	}
 	if err != nil {
 		return nil, err
 	}

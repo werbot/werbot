@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 
@@ -158,18 +159,24 @@ type Session struct {
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
 
-	outcome *execOutcome   // an exec's exit status and output hash, kept by Run
-	fetches sessionFetches // the credential references Open and the write credential resolved
-	cut     bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
+	outcome   *execOutcome   // an exec's exit status and output hash, kept by Run
+	fetches   sessionFetches // the credential references Open and the write credential resolved
+	cut       bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
+	ref       string         // the reference Secret was resolved from; never sent to the client
+	refetched atomic.Bool    // ref was read again after a login refusal (once per session)
+	prior     Secret         // the credential a refetch replaced; still masked
 }
 
 // Redact removes the credential values from text bound for the log, the
 // longest first. A header value shorter than mask.MinSecretLen stays, as in
 // mask (it is rarely a secret and would hide ordinary text); every other
 // credential is redacted at any length.
-func (s Secret) Redact(text string) string {
-	for _, v := range s.Values() {
-		if s.Kind != "headers" || len(v) >= mask.MinSecretLen {
+func (s Secret) Redact(text string) string { return redact(text, s.Kind, s.Values()) }
+
+// redact removes values (longest first) of a credential of kind from text.
+func redact(text, kind string, values [][]byte) string {
+	for _, v := range values {
+		if kind != "headers" || len(v) >= mask.MinSecretLen {
 			text = strings.ReplaceAll(text, string(v), "[redacted]")
 		}
 	}
