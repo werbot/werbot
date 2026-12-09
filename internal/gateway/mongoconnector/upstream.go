@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"net"
 	"runtime"
 	"slices"
@@ -209,10 +208,20 @@ func (up *upstream) command(doc bsoncore.Document) (bson.Raw, error) {
 		return nil, errReply
 	}
 	if ok, _ := m.Body.Lookup("ok").AsFloat64OK(); ok != 1 {
-		return nil, fmt.Errorf("%s", stringOf(m.Body, "errmsg"))
+		code, _ := m.Body.Lookup("code").AsInt64OK()
+		return nil, &commandError{code: code, msg: stringOf(m.Body, "errmsg")}
 	}
 	return m.Body, nil
 }
+
+// commandError is a reply to the gateway's own command with ok other
+// than 1: its code and errmsg.
+type commandError struct {
+	code int64
+	msg  string
+}
+
+func (e *commandError) Error() string { return e.msg }
 
 // readAhead reads the session's replies through a goroutine that reads the
 // connection ahead (dbproxy.ReadAhead); close ends it.

@@ -125,7 +125,7 @@ func newSession(s *gateway.Session, h gateway.SessionHooks) (*session, error) {
 		return nil, err
 	}
 	c := &session{s: s, cfg: cfg, h: h, t0: time.Now(), errLog: errorLog()}
-	if c.auth, err = c.login(); err != nil {
+	if c.auth, err = c.login(s.Secret); err != nil {
 		return nil, err
 	}
 	u, _ := connes.ParseURL(cfg.GetUrl()) // Validate parsed it
@@ -176,17 +176,65 @@ var (
 	errNoUsername      = errors.New("elasticsearch: username is required for password credentials")
 )
 
-// login is the session's Authorization: a person's as the resource's
-// username, an agent's (limits set) password as its agent_username (Ruling
-// G20); an API key names its own user.
-func (c *session) login() (string, error) {
+// login is the session's Authorization of sec: a person's as the
+// resource's username, an agent's (limits set) password as its
+// agent_username (Ruling G20); an API key names its own user.
+func (c *session) login(sec gateway.Secret) (string, error) {
 	user := c.cfg.GetUsername()
-	if c.h.Limits != nil && connector.CredentialKind(c.s.Secret.Kind) == connector.CredentialPassword {
+	if c.h.Limits != nil && connector.CredentialKind(sec.Kind) == connector.CredentialPassword {
 		if user = c.cfg.GetAgentUsername(); user == "" {
 			return "", errNoAgentUsername
 		}
 	}
-	return authHeader(user, c.s.Secret)
+	return authHeader(user, sec)
+}
+
+// RoundTrip sends req to the database (the proxy's transport). A 401 to
+// the session's own Authorization reads the credential again, once per
+// session (gateway.LoginWithRefetch), and sends the same request once more
+// with the new value, which later requests keep; otherwise the 401 goes to
+// the client as the database sent it.
+func (c *session) RoundTrip(req *http.Request) (*http.Response, error) {
+	if c.auth == "" || req.Header.Get("Authorization") != c.auth {
+		return c.up.RoundTrip(req)
+	}
+	var res *http.Response
+	err := gateway.LoginWithRefetch(req.Context(), c.s, func(sec gateway.Secret) error {
+		out, err := c.retry(req, res, sec)
+		if err != nil {
+			res = nil // closed
+			return err
+		}
+		if res, err = c.up.RoundTrip(out); err == nil && res.StatusCode == http.StatusUnauthorized { //nolint:bodyclose // the proxy or the retry closes it
+			return gateway.ErrTargetAuth
+		}
+		return err
+	})
+	if errors.Is(err, gateway.ErrTargetAuth) && res != nil {
+		return res, nil
+	}
+	return res, err
+}
+
+// retry is req to send: as it is the first time (refused is nil), else a
+// copy with its body and the Authorization of the refetched sec, which
+// becomes the session's; the refused reply is closed.
+func (c *session) retry(req *http.Request, refused *http.Response, sec gateway.Secret) (*http.Request, error) {
+	if refused == nil {
+		return req, nil
+	}
+	_ = refused.Body.Close()
+	auth, err := c.login(sec)
+	if err != nil {
+		return nil, err
+	}
+	c.auth = auth
+	out := req.Clone(req.Context())
+	out.Header.Set("Authorization", auth)
+	if req.GetBody != nil {
+		out.Body, _ = req.GetBody()
+	}
+	return out, nil
 }
 
 // authHeader is the Authorization of a credential: Basic of user and a
