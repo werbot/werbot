@@ -38,7 +38,9 @@ type Module struct {
 	// MailTemplates are registered as "<Name>.<key>" for Host.Mail.
 	MailTemplates map[string]MailTemplate
 	Init          func(ctx context.Context, h Host) error // not nil
-	// InitGateway runs on gateways; nil means a server-only module.
+	// InitGateway runs on gateways; nil means a server-only module. Its ctx
+	// lives until the gateway stops, so background work the module starts
+	// there may run on it (the Enterprise dyncreds sweeper does).
 	InitGateway func(ctx context.Context, h GatewayHost) error
 }
 

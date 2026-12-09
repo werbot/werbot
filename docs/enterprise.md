@@ -35,6 +35,10 @@ The `siem_splunk`, `siem_elastic`, `siem_sentinel`, `siem_qradar` and `siem_data
 
 The `secrets` module (feature `cloud_secrets`) registers the secret store kinds `aws_sm`, `gcp_sm`, `azure_kv`, `conjur`, `cyberark_ccp` and `delinea_ss` with `sdk/secrets`: a credential references them like Vault (`aws://`, `gcp://`, `azure://`, `conjur://`, `ccp://`, `delinea://`), the stores live in the core `secret_store` table and the gateway logs in with the pool's workload identity or a stored key ([gateway.md](gateway.md#workload-identity), [connectors.md](connectors.md#secret-store-references); customer guide: [Secret stores](https://docs.werbot.com/enterprise/secrets/)).
 
+The `dyncreds` module (feature `dynamic_db_users`) gives each session of a `postgres`, `mysql` or `mongodb` resource its own database user: a credential issuer on the gateway creates `wb-<login>-<session suffix>` with the resource's admin credential ([connectors.md](connectors.md#admin-slot)) and drops or locks it when the session ends, and a sweeper on the instance that owns the resource ends the users of sessions that are gone. Its settings travel in the snapshot part `dyncreds`; sessions of enabled resources require the module and open only on instances that run it ([gateway.md](gateway.md#enterprise-modules); customer guide: [Dynamic database users](https://docs.werbot.com/enterprise/dynamic-db-users/)).
+
+The `rotation` module (feature `rotation`) changes the primary password of a `postgres`, `mysql`, `mongodb` or `ssh` resource after its last session: the gateway asks the server for a lease and a new password (`rotation.begin`), sets it on the target with the admin credential or the account itself, checks it, sets the old one back on failure and reports the result (`rotation.result`); only then does the server store the new password. Failed rotations are retried from the snapshot part `rotation` (customer guide: [Password rotation](https://docs.werbot.com/enterprise/rotation/)).
+
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
 ### Modules built for the deprecated `Feature` field
@@ -83,7 +87,7 @@ Every replica picks up a change within seconds. A replica also rereads the licen
 
 The grant of a feature has two parts. **Enforce**: the feature is in the license and the state is not `none`; the module's protections and background work run. **Configure**: Enforce, and the state is not `expired`; the module's settings may change.
 
-After the grace period the settings freeze: a module method that changes settings answers `FailedPrecondition` `license expired`. Everything already configured keeps working: protections, sign-in through the module, exports. An audit sink of a module kind may still be disabled or deleted ([audit-export.md](audit-export.md#sink-kinds)). Upload a new license to unfreeze.
+After the grace period the settings freeze: a module method that changes settings answers `FailedPrecondition` `license expired`. Everything already configured keeps working: protections, sign-in through the module, exports. An audit sink of a module kind may still be disabled or deleted ([audit-export.md](audit-export.md#sink-kinds)), and dynamic database users and password rotation may still be turned off for a resource. Upload a new license to unfreeze.
 
 A daily job (`license.check`) records the state. Each change writes the audit event `license.state` in every organization. Owners get an email when the state becomes `warning`, `grace` or `expired`, and again every 7 days in `warning` and `grace`. Owners and admins see a banner in the web UI.
 

@@ -107,6 +107,7 @@ Store clients dial through the gateway, like resource targets: no proxy (`HTTPS_
 | Store unreachable, login refused, TLS error, `5xx`, `429`, `401` | `credential store unavailable` |
 | Secret, version or field missing, or access denied (`404`, `403`, `APPAP004E`), a key that is not a string field | `credential reference not found` |
 | Kind not in the gateway binary or not licensed | `credential store unavailable`, without a store request |
+| No instance of the gateway pool runs the `secrets` module | `Gateway pool is missing a required module, contact your administrator`; in a pool of `werbot` and `werbot-ee` gateways, sessions of resources with these references open only on instances that run the module |
 
 Health probes log in to each store of the probed resources (no value is read; CCP has no separate login and is not probed); a failed login marks those resources `unhealthy` with `credential store unavailable`. See [failure modes](/failure-modes/) and [Vault refusals](/vault/#refusals).
 
