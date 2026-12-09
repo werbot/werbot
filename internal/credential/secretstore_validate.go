@@ -2,12 +2,9 @@ package credential
 
 import (
 	"context"
-	"crypto/x509"
 	"encoding/json"
 	"fmt"
-	"strings"
-	"unicode"
-	"unicode/utf8"
+	"maps"
 
 	"github.com/google/uuid"
 
@@ -15,48 +12,50 @@ import (
 	"github.com/werbot/werbot/sdk/secrets"
 )
 
-// Limits of a secret store (the API bounds them too).
+// Limits of a secret store the kinds share (the API bounds them too); the
+// kind's ValidateStore bounds the rest.
 const (
-	maxAddress     = 2048
-	maxCAPEM       = 65536
-	maxKVMounts    = 64
-	maxPools       = 64
-	maxAuthSecret  = 4096
-	maxConfigValue = 256
+	maxPools      = 64
+	maxAuthSecret = 4096
 )
-
-// authKeys lists the auth_config keys of each login method; true marks a
-// required one. mount and audience default at login (jwt, kubernetes,
-// approle; audience vault).
-var authKeys = map[string]map[string]bool{
-	"jwt":        {"role": true, "mount": false, "audience": false},
-	"kubernetes": {"role": true, "mount": false},
-	"approle":    {"role_id": true, "mount": false},
-	"token":      {},
-}
-
-// needsSecret reports a login method with a sealed auth secret.
-func needsSecret(method string) bool { return method == "approle" || method == "token" }
 
 // encoded is a validated input in column form.
 type encoded struct {
+	store                secrets.Store    // the input as the kind normalized it, defaults included
+	material             secrets.Material // what the auth method logs in with
 	kvMounts, authConfig []byte
 	ciphertext           []byte // the sealed AuthSecret; nil without one
 	keyID                *string
 }
 
-// encode validates in (all but the name and the pools' organization) and
-// seals its auth secret.
-func (s *Service) encode(in SecretStoreInput) (encoded, error) {
-	for _, check := range []func(SecretStoreInput) error{checkAddress, checkNamespace, checkCAPEM, checkKVMounts, checkAuthConfig, checkAuthSecret} {
-		if err := check(in); err != nil {
-			return encoded{}, err
-		}
+// encode validates in as a store of kind (all but the name and the pools'
+// organization) by the kind's rules, under its license, and seals its auth
+// secret. A text the kind refuses with reaches the client as it is.
+func (s *Service) encode(kind string, in SecretStoreInput) (encoded, error) {
+	d, err := describe(kind)
+	if err != nil {
+		return encoded{}, err
+	}
+	if err := s.licensed(d); err != nil {
+		return encoded{}, err
+	}
+	material, ok := d.AuthMethods()[in.AuthMethod]
+	if !ok {
+		return encoded{}, ErrUnknownAuthMethod
+	}
+	if err := checkAuthSecret(in, material); err != nil {
+		return encoded{}, err
 	}
 	if len(in.PoolIDs) == 0 || len(in.PoolIDs) > maxPools {
 		return encoded{}, invalid("pool_ids must hold 1 to 64 pools")
 	}
-	e := encoded{kvMounts: object(in.KVMounts), authConfig: object(in.AuthConfig)}
+	store, err := d.ValidateStore(secrets.Store{Kind: kind, Address: in.Address, Namespace: in.Namespace, CAPEM: in.CAPEM,
+		KVMounts: in.KVMounts, AuthMethod: in.AuthMethod, AuthConfig: in.AuthConfig})
+	if err != nil {
+		return encoded{}, invalid(err.Error())
+	}
+	store.Kind, store.AuthMethod = kind, in.AuthMethod // only the checked kind and method are stored
+	e := encoded{store: store, material: material, kvMounts: object(store.KVMounts), authConfig: object(store.AuthConfig)}
 	if in.AuthSecret != "" {
 		ct, keyID, err := s.box.Seal([]byte(in.AuthSecret))
 		if err != nil {
@@ -77,20 +76,45 @@ func object[V any](m map[string]V) []byte {
 	return b
 }
 
-// keepSecret puts the stored auth secret of cur into enc when in brings
-// none: only for the same approle or token method, at the same address and
-// ca_pem, so a secret never follows a new destination or meaning silently
-// (Ruling G7). jwt and kubernetes hold none.
-func keepSecret(cur dbq.LockSecretStoreRow, in SecretStoreInput, enc *encoded) error {
-	switch {
-	case !needsSecret(in.AuthMethod) || enc.ciphertext != nil:
+// keepSecret puts the stored auth secret of cur into enc when the input
+// brings none for a method with a secret, and only when the settings the
+// secret belongs to stay (sameSettings): a secret never follows a new
+// destination or meaning silently.
+func keepSecret(cur dbq.LockSecretStoreRow, enc *encoded) error {
+	if enc.material != secrets.MaterialSecret || enc.ciphertext != nil {
 		return nil
-	case cur.AuthMethod != in.AuthMethod:
+	}
+	if cur.AuthSecretCiphertext == nil {
 		return invalid("auth secret is required")
-	case cur.Address != in.Address || cur.CaPem != in.CAPEM:
-		return invalid("changing the address or ca_pem needs the auth secret again")
+	}
+	if err := sameSettings(cur, enc.store); err != nil {
+		return err
 	}
 	enc.ciphertext, enc.keyID = cur.AuthSecretCiphertext, cur.KeyID
+	return nil
+}
+
+// sameSettings compares the stored settings cur with store: vault keeps the
+// P3 rule and texts (the same method at the same address and ca_pem, Ruling
+// G7), other kinds also need the same auth_config (C18).
+func sameSettings(cur dbq.LockSecretStoreRow, store secrets.Store) error {
+	moved := cur.Address != store.Address || cur.CaPem != store.CAPEM
+	if cur.Kind == vaultKind {
+		switch {
+		case cur.AuthMethod != store.AuthMethod:
+			return invalid("auth secret is required")
+		case moved:
+			return invalid("changing the address or ca_pem needs the auth secret again")
+		}
+		return nil
+	}
+	cfg, err := decodeObject[string](cur.AuthConfig)
+	if err != nil {
+		return err
+	}
+	if moved || cur.AuthMethod != store.AuthMethod || !maps.Equal(cfg, store.AuthConfig) {
+		return ErrSecretNeeded
+	}
 	return nil
 }
 
@@ -106,76 +130,12 @@ func checkPools(ctx context.Context, st Store, org uuid.UUID, ids []uuid.UUID) e
 	return nil
 }
 
-func checkAddress(in SecretStoreInput) error {
-	if !secrets.ValidAddress(in.Address) || len(in.Address) > maxAddress || strings.ContainsAny(in.Address, "?#") {
-		return invalid("address must be an http or https url without credentials, query or fragment, up to 2048 bytes")
-	}
-	return nil
-}
-
-// checkNamespace allows "" (no namespace) or segments split by "/".
-func checkNamespace(in SecretStoreInput) error {
-	if !secrets.ValidNamespace(in.Namespace) {
-		return invalid("namespace must be up to 256 bytes of segments ^[A-Za-z0-9._-]{1,64}$ split by /, none . or ..")
-	}
-	return nil
-}
-
-func checkCAPEM(in SecretStoreInput) error {
-	if in.CAPEM != "" && (len(in.CAPEM) > maxCAPEM || !x509.NewCertPool().AppendCertsFromPEM([]byte(in.CAPEM))) {
-		return invalid("ca_pem must hold PEM certificates, up to 65536 bytes")
-	}
-	return nil
-}
-
-func checkKVMounts(in SecretStoreInput) error {
-	if len(in.KVMounts) > maxKVMounts {
-		return invalid("kv_mounts holds more than 64 mounts")
-	}
-	for mount, version := range in.KVMounts {
-		if !secrets.ValidMount(mount) || (version != 1 && version != 2) {
-			return invalid("kv_mounts maps a one-segment mount to version 1 or 2")
-		}
-	}
-	return nil
-}
-
-func checkAuthConfig(in SecretStoreInput) error {
-	keys, ok := authKeys[in.AuthMethod]
-	if !ok {
-		return invalid("auth_method must be jwt, kubernetes, approle or token")
-	}
-	for k, v := range in.AuthConfig {
-		if _, ok := keys[k]; !ok {
-			return invalid("auth_config has a key the auth method does not use")
-		}
-		if !configValue(k, v) {
-			return invalid("auth_config " + k + " is invalid")
-		}
-	}
-	for k, required := range keys {
-		if required && in.AuthConfig[k] == "" {
-			return invalid("auth_config " + k + " is required")
-		}
-	}
-	return nil
-}
-
-// configValue checks a known auth_config value: mount by the ref mount rule,
-// the others 1 to 256 bytes of UTF-8 without control characters.
-func configValue(k, v string) bool {
-	if k == "mount" {
-		return secrets.ValidMount(v)
-	}
-	return v != "" && len(v) <= maxConfigValue && utf8.ValidString(v) && !strings.ContainsFunc(v, unicode.IsControl)
-}
-
-func checkAuthSecret(in SecretStoreInput) error {
+func checkAuthSecret(in SecretStoreInput, material secrets.Material) error {
 	switch {
 	case len(in.AuthSecret) > maxAuthSecret:
 		return invalid("auth secret is longer than 4096 bytes")
-	case in.AuthSecret != "" && !needsSecret(in.AuthMethod):
-		return invalid("only approle and token stores take an auth secret")
+	case in.AuthSecret != "" && material != secrets.MaterialSecret:
+		return invalid("the auth method takes no auth secret")
 	}
 	return nil
 }

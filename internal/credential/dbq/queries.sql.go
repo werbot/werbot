@@ -31,14 +31,15 @@ func (q *Queries) CountOrgPools(ctx context.Context, arg CountOrgPoolsParams) (i
 const createSecretStore = `-- name: CreateSecretStore :one
 INSERT INTO secret_store (org_id, name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config,
     auth_secret_ciphertext, key_id, pool_ids, created_by)
-VALUES ($1, $2, 'vault', $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12, $13)
 RETURNING id
 `
 
 type CreateSecretStoreParams struct {
 	OrgID                uuid.UUID
 	Name                 string
+	Kind                 string
 	Address              string
 	Namespace            string
 	CaPem                string
@@ -55,6 +56,7 @@ func (q *Queries) CreateSecretStore(ctx context.Context, arg CreateSecretStorePa
 	row := q.db.QueryRow(ctx, createSecretStore,
 		arg.OrgID,
 		arg.Name,
+		arg.Kind,
 		arg.Address,
 		arg.Namespace,
 		arg.CaPem,
@@ -322,7 +324,7 @@ const listPoolSecretStores = `-- name: ListPoolSecretStores :many
 SELECT s.id, s.name, s.kind, s.address, s.namespace, s.ca_pem, s.kv_mounts, s.auth_method, s.auth_config, coalesce((
         SELECT array_agg(DISTINCT c.resource_id ORDER BY c.resource_id)
         FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
-        WHERE c.org_id = s.org_id AND r.gateway_id = $1::uuid AND c.ref LIKE 'vault://' || s.name || '/%'
+        WHERE c.org_id = s.org_id AND r.gateway_id = $1::uuid AND split_part(c.ref, '://', 2) LIKE s.name || '/%'
     ), '{}')::uuid[] AS resource_ids
 FROM secret_store s
 WHERE s.org_id = $2 AND $1::uuid = ANY(s.pool_ids)
@@ -482,7 +484,7 @@ func (q *Queries) ListUpstreamTokens(ctx context.Context, arg ListUpstreamTokens
 }
 
 const lockSecretStore = `-- name: LockSecretStore :one
-SELECT name, kind, address, ca_pem, auth_method, auth_secret_ciphertext, key_id FROM secret_store
+SELECT name, kind, address, ca_pem, auth_method, auth_config, auth_secret_ciphertext, key_id FROM secret_store
 WHERE id = $1 AND org_id = $2 FOR UPDATE
 `
 
@@ -497,6 +499,7 @@ type LockSecretStoreRow struct {
 	Address              string
 	CaPem                string
 	AuthMethod           string
+	AuthConfig           []byte
 	AuthSecretCiphertext []byte
 	KeyID                *string
 }
@@ -511,6 +514,7 @@ func (q *Queries) LockSecretStore(ctx context.Context, arg LockSecretStoreParams
 		&i.Address,
 		&i.CaPem,
 		&i.AuthMethod,
+		&i.AuthConfig,
 		&i.AuthSecretCiphertext,
 		&i.KeyID,
 	)
@@ -566,7 +570,7 @@ func (q *Queries) LockUpstreamToken(ctx context.Context, arg LockUpstreamTokenPa
 }
 
 const secretStoreInUse = `-- name: SecretStoreInUse :one
-SELECT EXISTS (SELECT 1 FROM credential WHERE org_id = $1 AND ref LIKE 'vault://' || $2::text || '/%')
+SELECT EXISTS (SELECT 1 FROM credential WHERE org_id = $1 AND split_part(ref, '://', 2) LIKE $2::text || '/%')
 `
 
 type SecretStoreInUseParams struct {
@@ -574,6 +578,7 @@ type SecretStoreInUseParams struct {
 	Name  string
 }
 
+// A ref of any scheme names its store first: <scheme>://<store>/...
 func (q *Queries) SecretStoreInUse(ctx context.Context, arg SecretStoreInUseParams) (bool, error) {
 	row := q.db.QueryRow(ctx, secretStoreInUse, arg.OrgID, arg.Name)
 	var exists bool
@@ -600,7 +605,7 @@ func (q *Queries) SetAgentReadonlyStatus(ctx context.Context, arg SetAgentReadon
 }
 
 const shareRefStore = `-- name: ShareRefStore :one
-SELECT kv_mounts, pool_ids FROM secret_store WHERE org_id = $1 AND name = $2 FOR SHARE
+SELECT kind, kv_mounts, pool_ids, auth_method, auth_config FROM secret_store WHERE org_id = $1 AND name = $2 FOR SHARE
 `
 
 type ShareRefStoreParams struct {
@@ -609,8 +614,11 @@ type ShareRefStoreParams struct {
 }
 
 type ShareRefStoreRow struct {
-	KvMounts []byte
-	PoolIds  []uuid.UUID
+	Kind       string
+	KvMounts   []byte
+	PoolIds    []uuid.UUID
+	AuthMethod string
+	AuthConfig []byte
 }
 
 // The store a new ref names. FOR SHARE: a concurrent DeleteSecretStore
@@ -618,7 +626,13 @@ type ShareRefStoreRow struct {
 func (q *Queries) ShareRefStore(ctx context.Context, arg ShareRefStoreParams) (ShareRefStoreRow, error) {
 	row := q.db.QueryRow(ctx, shareRefStore, arg.OrgID, arg.Name)
 	var i ShareRefStoreRow
-	err := row.Scan(&i.KvMounts, &i.PoolIds)
+	err := row.Scan(
+		&i.Kind,
+		&i.KvMounts,
+		&i.PoolIds,
+		&i.AuthMethod,
+		&i.AuthConfig,
+	)
 	return i, err
 }
 

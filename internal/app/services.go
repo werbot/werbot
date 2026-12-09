@@ -181,6 +181,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool}
+	s.Credential.License = s.grant
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)

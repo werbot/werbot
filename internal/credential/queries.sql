@@ -26,7 +26,7 @@ SELECT gateway_id FROM resource WHERE id = @resource_id AND org_id = @org_id;
 -- name: ShareRefStore :one
 -- The store a new ref names. FOR SHARE: a concurrent DeleteSecretStore
 -- either waits and then sees the ref, or deletes first and this finds no row.
-SELECT kv_mounts, pool_ids FROM secret_store WHERE org_id = @org_id AND name = @name FOR SHARE;
+SELECT kind, kv_mounts, pool_ids, auth_method, auth_config FROM secret_store WHERE org_id = @org_id AND name = @name FOR SHARE;
 
 -- name: SetAgentReadonlyStatus :exec
 -- The verification state of the agent_readonly slot; resource.updated_at is
@@ -93,13 +93,13 @@ SELECT count(*) FROM gateway WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
 -- name: CreateSecretStore :one
 INSERT INTO secret_store (org_id, name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config,
     auth_secret_ciphertext, key_id, pool_ids, created_by)
-VALUES (@org_id, @name, 'vault', @address, @namespace, @ca_pem, @kv_mounts, @auth_method, @auth_config,
+VALUES (@org_id, @name, @kind, @address, @namespace, @ca_pem, @kv_mounts, @auth_method, @auth_config,
     @auth_secret_ciphertext, @key_id, @pool_ids, @created_by)
 RETURNING id;
 
 -- name: LockSecretStore :one
 -- Update and Delete hold the row: a concurrent SetRef of the store waits.
-SELECT name, kind, address, ca_pem, auth_method, auth_secret_ciphertext, key_id FROM secret_store
+SELECT name, kind, address, ca_pem, auth_method, auth_config, auth_secret_ciphertext, key_id FROM secret_store
 WHERE id = @id AND org_id = @org_id FOR UPDATE;
 
 -- name: UpdateSecretStore :exec
@@ -109,7 +109,8 @@ UPDATE secret_store SET address = @address, namespace = @namespace, ca_pem = @ca
 WHERE id = @id AND org_id = @org_id;
 
 -- name: SecretStoreInUse :one
-SELECT EXISTS (SELECT 1 FROM credential WHERE org_id = @org_id AND ref LIKE 'vault://' || @name::text || '/%');
+-- A ref of any scheme names its store first: <scheme>://<store>/...
+SELECT EXISTS (SELECT 1 FROM credential WHERE org_id = @org_id AND split_part(ref, '://', 2) LIKE @name::text || '/%');
 
 -- name: DeleteSecretStore :exec
 DELETE FROM secret_store WHERE id = @id AND org_id = @org_id;
@@ -120,7 +121,7 @@ DELETE FROM secret_store WHERE id = @id AND org_id = @org_id;
 SELECT s.id, s.name, s.kind, s.address, s.namespace, s.ca_pem, s.kv_mounts, s.auth_method, s.auth_config, coalesce((
         SELECT array_agg(DISTINCT c.resource_id ORDER BY c.resource_id)
         FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
-        WHERE c.org_id = s.org_id AND r.gateway_id = @pool_id::uuid AND c.ref LIKE 'vault://' || s.name || '/%'
+        WHERE c.org_id = s.org_id AND r.gateway_id = @pool_id::uuid AND split_part(c.ref, '://', 2) LIKE s.name || '/%'
     ), '{}')::uuid[] AS resource_ids
 FROM secret_store s
 WHERE s.org_id = @org_id AND @pool_id::uuid = ANY(s.pool_ids)

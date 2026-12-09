@@ -1,6 +1,7 @@
 package credential
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,18 +30,19 @@ type SecretStore struct {
 	CreatedAt     time.Time
 }
 
-// SecretStoreInput is a store to create or update; its kind is always vault.
-// AuthSecret is the secret_id (approle) or the Vault token (token).
+// SecretStoreInput is a store to create or update. Kind "" is vault; an
+// update never changes the kind. AuthSecret is the secret of a method whose
+// material is secrets.MaterialSecret (a vault secret_id or token, a key).
 type SecretStoreInput struct {
-	Name, Address, Namespace, CAPEM, AuthMethod, AuthSecret string
-	KVMounts                                                map[string]int
-	AuthConfig                                              map[string]string
-	PoolIDs                                                 []uuid.UUID
+	Kind, Name, Address, Namespace, CAPEM, AuthMethod, AuthSecret string
+	KVMounts                                                      map[string]int
+	AuthConfig                                                    map[string]string
+	PoolIDs                                                       []uuid.UUID
 }
 
 // LogValue leaves out the auth secret.
 func (in SecretStoreInput) LogValue() slog.Value {
-	return slog.GroupValue(slog.String("name", in.Name), slog.String("address", in.Address),
+	return slog.GroupValue(slog.String("kind", in.Kind), slog.String("name", in.Name), slog.String("address", in.Address),
 		slog.String("auth_method", in.AuthMethod))
 }
 
@@ -63,26 +65,27 @@ func (s *Service) ListSecretStores(ctx context.Context, p principal.Principal) (
 	return out, err
 }
 
-// CreateSecretStore stores in as a new store of the organization of p; the
-// auth secret is sealed (secret_store.create).
+// CreateSecretStore stores in as a new store of the organization of p, as
+// its kind normalized it; the auth secret is sealed (secret_store.create).
 func (s *Service) CreateSecretStore(ctx context.Context, p principal.Principal, in SecretStoreInput) (SecretStore, error) {
 	if !secrets.ValidStoreName(in.Name) {
 		return SecretStore{}, invalid("secret store name must match ^[a-z0-9-]{1,63}$")
 	}
-	if needsSecret(in.AuthMethod) && in.AuthSecret == "" {
-		return SecretStore{}, invalid("auth secret is required")
-	}
-	enc, err := s.encode(in)
+	enc, err := s.encode(cmp.Or(in.Kind, vaultKind), in)
 	if err != nil {
 		return SecretStore{}, err
+	}
+	if enc.material == secrets.MaterialSecret && enc.ciphertext == nil {
+		return SecretStore{}, invalid("auth secret is required")
 	}
 	var out SecretStore
 	err = s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
 		if err := checkPools(ctx, st, p.OrgID, in.PoolIDs); err != nil {
 			return err
 		}
-		id, err := st.CreateSecretStore(ctx, dbq.CreateSecretStoreParams{OrgID: p.OrgID, Name: in.Name, Address: in.Address,
-			Namespace: in.Namespace, CaPem: in.CAPEM, KvMounts: enc.kvMounts, AuthMethod: in.AuthMethod, AuthConfig: enc.authConfig,
+		id, err := st.CreateSecretStore(ctx, dbq.CreateSecretStoreParams{OrgID: p.OrgID, Name: in.Name, Kind: enc.store.Kind,
+			Address: enc.store.Address, Namespace: enc.store.Namespace, CaPem: enc.store.CAPEM, KvMounts: enc.kvMounts,
+			AuthMethod: enc.store.AuthMethod, AuthConfig: enc.authConfig,
 			AuthSecretCiphertext: enc.ciphertext, KeyID: enc.keyID, PoolIds: in.PoolIDs, CreatedBy: &p.UserID})
 		if err != nil {
 			return err
@@ -95,28 +98,29 @@ func (s *Service) CreateSecretStore(ctx context.Context, p principal.Principal, 
 	return out, storeErr(err)
 }
 
-// UpdateSecretStore replaces store id of the organization of p with in; the
-// name never changes and an empty AuthSecret keeps the stored one
-// (keepSecret) (secret_store.update).
+// UpdateSecretStore replaces store id of the organization of p with in by
+// the rules of the store's kind; the name and the kind never change and an
+// empty AuthSecret keeps the stored one (keepSecret) (secret_store.update).
 func (s *Service) UpdateSecretStore(ctx context.Context, p principal.Principal, id uuid.UUID, in SecretStoreInput) (SecretStore, error) {
-	enc, err := s.encode(in)
-	if err != nil {
-		return SecretStore{}, err
-	}
 	var out SecretStore
-	err = s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
 		cur, err := st.LockSecretStore(ctx, dbq.LockSecretStoreParams{ID: id, OrgID: p.OrgID})
 		if err != nil {
 			return err
 		}
-		if err := keepSecret(cur, in, &enc); err != nil {
+		enc, err := s.encode(cur.Kind, in)
+		if err != nil {
+			return err
+		}
+		if err := keepSecret(cur, &enc); err != nil {
 			return err
 		}
 		if err := checkPools(ctx, st, p.OrgID, in.PoolIDs); err != nil {
 			return err
 		}
-		if err := st.UpdateSecretStore(ctx, dbq.UpdateSecretStoreParams{ID: id, OrgID: p.OrgID, Address: in.Address,
-			Namespace: in.Namespace, CaPem: in.CAPEM, KvMounts: enc.kvMounts, AuthMethod: in.AuthMethod, AuthConfig: enc.authConfig,
+		if err := st.UpdateSecretStore(ctx, dbq.UpdateSecretStoreParams{ID: id, OrgID: p.OrgID, Address: enc.store.Address,
+			Namespace: enc.store.Namespace, CaPem: enc.store.CAPEM, KvMounts: enc.kvMounts, AuthMethod: enc.store.AuthMethod,
+			AuthConfig:           enc.authConfig,
 			AuthSecretCiphertext: enc.ciphertext, KeyID: enc.keyID, PoolIds: in.PoolIDs}); err != nil {
 			return err
 		}
@@ -129,7 +133,8 @@ func (s *Service) UpdateSecretStore(ctx context.Context, p principal.Principal, 
 }
 
 // DeleteSecretStore removes store id of the organization of p unless a
-// credential of the organization refers to it (secret_store.delete).
+// credential of the organization refers to it (secret_store.delete). It
+// needs no license and works for a kind missing from this binary.
 func (s *Service) DeleteSecretStore(ctx context.Context, p principal.Principal, id uuid.UUID) error {
 	return storeErr(s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
 		cur, err := st.LockSecretStore(ctx, dbq.LockSecretStoreParams{ID: id, OrgID: p.OrgID})

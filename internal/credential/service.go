@@ -17,16 +17,20 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
+	"github.com/werbot/werbot/sdk"
 )
 
 // Service keeps the credentials of an organization's resources.
 type Service struct {
 	pool *pgxpool.Pool
 	box  *secretbox.Box
+	// License is the installation's grant of a feature, asked for stores of
+	// a licensed kind; nil grants nothing.
+	License func(sdk.Feature) sdk.Grant
 }
 
 // New creates a Service sealing with box.
-func New(pool *pgxpool.Pool, box *secretbox.Box) *Service { return &Service{pool, box} }
+func New(pool *pgxpool.Pool, box *secretbox.Box) *Service { return &Service{pool: pool, box: box} }
 
 // tx runs fn in orgID as the caller (uuid.Nil without a principal).
 func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(Store, pgx.Tx) error) error {
