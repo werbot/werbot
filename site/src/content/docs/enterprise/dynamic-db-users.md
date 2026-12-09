@@ -21,7 +21,7 @@ Owners and admins open **Settings, Dynamic database users** and pick a resource:
 | Owner role | PostgreSQL: the role that gets what a dropped user owned. Empty: the admin login gets it. |
 | At session end | **Drop the user** (the default) or **Lock the user**. |
 
-Saving asks for your second factor again and is audited as `dynamic_users.set`. The API is `werbot.ee.v1.DynamicUsersService` (`List`, `Get`, `Set`).
+Saving asks for your second factor again and is audited as `dynamic_users.set`. A change applies to sessions that start once the gateways have the new snapshot, about a second later. The API is `werbot.ee.v1.DynamicUsersService` (`List`, `Get`, `Set`).
 
 ## Admin credential
 
@@ -93,7 +93,7 @@ A user can outlive its session when a gateway stops without warning. Every gatew
 
 ## Agents
 
-An agent's session uses a dynamic user only when **Agent roles** are set. Werbot does not check that these roles are read-only: the agent's [read-only credential](/agents/) is still verified as before, and the query classifier still limits what the agent runs.
+An agent's session uses a dynamic user only when **Agent roles** are set. Werbot does not check that these roles are read-only: the agent's [read-only credential](/agents/) is still verified as before, and the query classifier still limits what the agent runs. An approved agent write still uses the resource's credential, as without the module.
 
 ## Cost
 

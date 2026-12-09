@@ -63,7 +63,7 @@ func TestMigrationCredentialSlotAdmin(t *testing.T) {
 func TestModuleReadableSchema(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	want := map[string]string{
-		"resource.id": "uuid", "resource.org_id": "uuid", "resource.type": "text", "resource.gateway_id": "uuid",
+		"resource.id": "uuid", "resource.org_id": "uuid", "resource.name": "text", "resource.type": "text", "resource.gateway_id": "uuid",
 		"session.id": "uuid", "session.org_id": "uuid", "session.resource_id": "uuid", "session.gateway_id": "uuid",
 		"session.ended_at": "timestamp with time zone",
 		"credential.id":    "uuid", "credential.org_id": "uuid", "credential.resource_id": "uuid", "credential.slot": "text",

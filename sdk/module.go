@@ -209,7 +209,9 @@ type GatewayHost interface {
 	Resource(id uuid.UUID) (gateway.Resource, bool)
 	// Credential returns the slot credential of resource resourceID through
 	// the server's module route, its reference resolved, and its version.
-	// An unknown resource or slot is ErrNotFound.
+	// A resource outside the snapshot, an admin slot the server does not
+	// serve, or a slot without a credential is ErrNotFound; other refusals
+	// come back as the server's error.
 	Credential(ctx context.Context, resourceID uuid.UUID, slot string) (gateway.Secret, int64, error)
 	// Owner reports whether this gateway instance owns key in its pool:
 	// exactly one online instance does; every instance does until the
