@@ -925,3 +925,11 @@ type WebauthnCredential struct {
 	CreatedAt      time.Time
 	LastUsedAt     *time.Time
 }
+
+type WorkloadCa struct {
+	OrgID      uuid.UUID
+	CertPem    string
+	Ciphertext []byte
+	KeyID      string
+	CreatedAt  time.Time
+}
