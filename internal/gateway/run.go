@@ -84,7 +84,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 	cfg.Runtime.bind(tc)
 	// Gauge, not GaugeFunc: the embedded gateway runs serve again on the same registry
 	gauge := cfg.Metrics.Gauge("werbot_gateway_spool_bytes", "Unsent recording bytes in the gateway spool.")
-	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Gauge: gauge}, logger)
+	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Gauge: gauge, Metrics: cfg.Metrics}, logger)
 	if err != nil {
 		return err
 	}
@@ -96,6 +96,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 	}
 	p = newPipeline(tc, cfg, logger)
 	p.spool = sp
+	cfg.Runtime.bindReports(sp, p.cfg.SpoolMax)
 	tc.onTerminate = func(id uuid.UUID) { p.active.Terminate(id, "terminated") } // a gateway cut: no exit status
 	tc.onSnapshot, tc.onModules = p.snapshotApplied, p.modulesApplied
 	startWebFront(tc, p, logger)

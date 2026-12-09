@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -46,4 +47,24 @@ func TestInitGateway(t *testing.T) {
 	names, err = InitGateway(t.Context(), []sdk.Module{b}, lic, nil, log, reg)
 	require.NoError(t, err)
 	assert.Empty(t, names, "server-only modules")
+}
+
+// TestGatewayHostReportLicensed: without the grant of its module Report
+// answers PermissionDenied and stores nothing; with it the report goes to
+// the Runtime (here without a spool: ErrNotReady).
+func TestGatewayHostReportLicensed(t *testing.T) {
+	log, reg := slog.New(slog.DiscardHandler), metrics.NewRegistry()
+	var h sdk.GatewayHost
+	m := sdk.Module{Name: "m", Init: noopInit, Features: []sdk.Feature{sdk.FeatureDynamicDBUsers},
+		InitGateway: func(_ context.Context, gh sdk.GatewayHost) error { h = gh; return nil }}
+	lic := gateway.NewLicenses()
+	_, err := InitGateway(t.Context(), []sdk.Module{m}, lic, gateway.NewRuntime(reg, log), log, reg)
+	require.NoError(t, err)
+
+	err = h.Report(t.Context(), "dyncreds.drop", []byte("a"))
+	require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	require.NotErrorIs(t, err, gateway.ErrNotReady, "refused before the Runtime")
+
+	lic.Set(&gatewayv1.LicenseGrants{Grants: map[string]*gatewayv1.Grant{string(sdk.FeatureDynamicDBUsers): {Enforce: true}}})
+	require.ErrorIs(t, h.Report(t.Context(), "dyncreds.drop", []byte("a")), gateway.ErrNotReady, "licensed: passed to the Runtime")
 }

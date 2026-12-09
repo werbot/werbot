@@ -20,6 +20,7 @@ type Runtime struct {
 	parts       atomic.Pointer[map[string][]byte]
 	unavailable atomic.Pointer[map[string]bool]
 	calls       atomic.Pointer[tunnelClient] // the tunnel of Call; nil: none yet
+	reports     atomic.Pointer[reportSink]   // the spool of Report; nil: none yet
 
 	mu        sync.Mutex
 	callbacks []snapshotCallback // in the order added
@@ -50,8 +51,12 @@ func (rt *Runtime) SnapshotPart(name string) []byte {
 	return nil
 }
 
-// OnSnapshot adds fn of module, run after each applied snapshot.
+// OnSnapshot adds fn of module, run after each applied snapshot; a nil
+// Runtime ignores it.
 func (rt *Runtime) OnSnapshot(module string, fn func(ctx context.Context) error) {
+	if rt == nil {
+		return
+	}
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	rt.callbacks = append(rt.callbacks, snapshotCallback{module: module, fn: fn})

@@ -177,6 +177,12 @@ type GatewayHost interface {
 	// tunnel is down; the error of the handler comes back as a
 	// *connect.Error.
 	Call(ctx context.Context, method string, req []byte) ([]byte, error)
+	// Report delivers method(req) like Call, without an answer: it is
+	// stored in the gateway's spool first and sent in Report order, retried
+	// until the server takes or refuses it, across restarts. An error (not
+	// licensed: PermissionDenied; over 1 MiB: InvalidArgument; no spool yet,
+	// the spool at its size cap, a disk error) means it is not stored.
+	Report(ctx context.Context, method string, req []byte) error
 }
 
 var (

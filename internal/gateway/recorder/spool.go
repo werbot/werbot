@@ -43,13 +43,15 @@ type Uploader interface {
 	UploadChunk(ctx context.Context, sessionID uuid.UUID, seq int, hash, gz []byte) error
 	EndSession(ctx context.Context, sessionID uuid.UUID, reason string, c *gatewayv1.SessionCounters, r *SessionResult) error // a repeat returns nil; nil c keeps the stored counters
 	FinishRecording(ctx context.Context, m Manifest) error
+	ModuleCall(ctx context.Context, method string, req []byte) ([]byte, error) // delivers a report; the answer is dropped
 }
 
 // SpoolOptions tune a Spool.
 type SpoolOptions struct {
-	Limit              int64          // unsent bytes per session; 0 → DefaultSpoolLimit
-	RetryMin, RetryMax time.Duration  // pause after a failed upload pass (doubling, jittered, at most RetryMax); 0 → 1s and 30s
-	Gauge              *metrics.Gauge // set to Total() on every change; nil → none
+	Limit              int64             // unsent bytes per session; 0 → DefaultSpoolLimit
+	RetryMin, RetryMax time.Duration     // pause after a failed upload pass (doubling, jittered, at most RetryMax); 0 → 1s and 30s
+	Gauge              *metrics.Gauge    // set to Total() on every change; nil → none
+	Metrics            *metrics.Registry // werbot_gateway_reports_rejected_total; nil → none
 }
 
 const (
@@ -78,8 +80,9 @@ type session struct {
 	pending int64 // gz bytes of the unsent chunks
 }
 
-// Spool keeps recording chunks and session ends on disk until Run delivers them:
-// <dir>/<session>/<seq %08d>.chunk (hash + gz), state.json and end.json.
+// Spool keeps recording chunks, session ends and module reports on disk until
+// Run delivers them: <dir>/<session>/<seq %08d>.chunk (hash + gz), state.json
+// and end.json; <dir>/reports/<seq %016d>.json.
 type Spool struct {
 	root  *os.Root
 	up    Uploader
@@ -102,8 +105,11 @@ type Spool struct {
 	ends     map[uuid.UUID]sessionEnd // EndSession not delivered yet
 	// ponytail: rejected is kept for the process lifetime (16 bytes per refused
 	// session, rare); prune it once the spool learns of a session's Recording.Close.
-	rejected map[uuid.UUID]struct{} // refused sessions: their later chunks fail
-	shut     bool                   // Shutdown ran: the directory may belong to a new Spool
+	rejected    map[uuid.UUID]struct{} // refused sessions: their later chunks fail
+	shut        bool                   // Shutdown ran: the directory may belong to a new Spool
+	reports     []spooledReport        // reports/ not delivered yet, by seq
+	reportSeq   int64                  // the seq of the next report
+	reportFails int                    // consecutive failed attempts of the first report; Run only
 }
 
 // errShutdown is a write to a spool after Shutdown.
@@ -144,6 +150,7 @@ func OpenSpool(dir string, up Uploader, opts SpoolOptions, logger *slog.Logger) 
 			s.reject(id, err) // one unreadable session must not stop the gateway
 		}
 	}
+	s.restoreReports()
 	s.addTotal(0)
 	return s, nil
 }
@@ -225,7 +232,8 @@ func (s *Spool) Pending(sessionID uuid.UUID) int64 {
 	return 0
 }
 
-// Total is the unsent gz bytes of all sessions, spool/rejected excluded.
+// Total is the unsent gz bytes of all sessions and the bytes of the unsent
+// reports, spool/rejected excluded.
 func (s *Spool) Total() int64 { return s.total.Load() }
 
 func (s *Spool) addTotal(d int64) {

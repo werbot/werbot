@@ -89,6 +89,11 @@ func (u *ingestUploader) FinishRecording(ctx context.Context, m recorder.Manifes
 	return apperr.ToConnect(u.rec.FinishRecording(ctx, u.orgID, u.instanceID, m.SessionID, m.Chunks, m.Bytes, m.FinalHash))
 }
 
+// ModuleCall: this rig spools no reports.
+func (u *ingestUploader) ModuleCall(context.Context, string, []byte) ([]byte, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("no reports"))
+}
+
 // countingSink counts the chunks a recorder hands to the spool.
 type countingSink struct {
 	*recorder.Spool

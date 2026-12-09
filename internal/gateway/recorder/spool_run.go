@@ -19,9 +19,10 @@ import (
 var errUnreadable = errors.New("spool: chunk file unreadable")
 
 // Run delivers the spool until ctx ends, then returns nil. Every pass first sends
-// the pending EndSession calls, so a server whose recording store is down does not
-// hold back session ends; then it uploads each session's chunks in order and
-// finishes the closed ones. A failed pass is retried after a doubling pause.
+// the module reports in order, then the pending
+// EndSession calls, so a server whose recording store is down does not hold back
+// session ends; then it uploads each session's chunks in order and finishes the
+// closed ones. A failed pass is retried after a doubling pause.
 //
 // ponytail: one sequential uploader (about one 64 KiB chunk per round trip).
 // Stage 7a drained 300 recorded sessions in 5 s (host-scaled L1); upload
@@ -63,6 +64,10 @@ func jitter(d time.Duration) time.Duration {
 // pass makes one delivery round and returns its first failure. It stops when the
 // server is out of reach; a session that fails otherwise waits for the next pass.
 func (s *Spool) pass(ctx context.Context) error {
+	first := s.sendReports(ctx)
+	if unreachable(first) {
+		return first
+	}
 	for _, id := range s.PendingEnds() {
 		s.mu.Lock()
 		e, ok := s.ends[id]
@@ -82,7 +87,6 @@ func (s *Spool) pass(ctx context.Context) error {
 	s.mu.Lock()
 	ids := sortedKeys(s.sessions)
 	s.mu.Unlock()
-	var first error
 	for _, id := range ids {
 		err := s.upload(ctx, id)
 		switch {

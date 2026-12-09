@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"sync/atomic"
 
+	"connectrpc.com/connect"
+
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/sdk"
@@ -27,6 +29,12 @@ func (g *gatewayHost) Metrics() sdk.Metrics            { return registry{g.reg} 
 func (g *gatewayHost) SnapshotPart(name string) []byte { return g.rt.SnapshotPart(name) }
 func (g *gatewayHost) Call(ctx context.Context, method string, req []byte) ([]byte, error) {
 	return g.rt.Call(ctx, method, req)
+}
+func (g *gatewayHost) Report(ctx context.Context, method string, req []byte) error {
+	if !grantOf(g.m, g.lic.Grant).Enforce { // not licensed: nothing is stored
+		return connect.NewError(connect.CodePermissionDenied, errNotLicensed)
+	}
+	return g.rt.Report(ctx, method, req)
 }
 func (g *gatewayHost) OnSnapshot(fn func(context.Context) error) {
 	if !g.initing.Load() {
