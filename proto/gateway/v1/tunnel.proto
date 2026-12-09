@@ -6,6 +6,7 @@ import "gateway/v1/tunnel_agent.proto";
 import "gateway/v1/tunnel_ca.proto";
 import "gateway/v1/tunnel_mcp.proto";
 import "gateway/v1/tunnel_mfa.proto";
+import "gateway/v1/tunnel_modules.proto";
 import "gateway/v1/tunnel_secrets.proto";
 import "gateway/v1/tunnel_stream.proto";
 import "google/protobuf/duration.proto";
@@ -52,6 +53,8 @@ service TunnelService {
   // IssueWorkloadCert signs a client certificate of the caller for a store
   // of its pool whose method logs in with a certificate.
   rpc IssueWorkloadCert(IssueWorkloadCertRequest) returns (IssueWorkloadCertResponse);
+  // ModuleCall calls a handler of a server module for a module on the gateway.
+  rpc ModuleCall(ModuleCallRequest) returns (ModuleCallResponse);
 }
 
 message ConnectRequest {

@@ -19,6 +19,7 @@ import (
 type Runtime struct {
 	parts       atomic.Pointer[map[string][]byte]
 	unavailable atomic.Pointer[map[string]bool]
+	calls       atomic.Pointer[tunnelClient] // the tunnel of Call; nil: none yet
 
 	mu        sync.Mutex
 	callbacks []snapshotCallback // in the order added

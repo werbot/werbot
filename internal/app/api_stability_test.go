@@ -21,7 +21,7 @@ import (
 // docs/api-stability.md and this number.
 const (
 	werbotServices = 33 // services of werbot.v1
-	tunnelRPCs     = 23 // rpcs of gateway.v1 TunnelService
+	tunnelRPCs     = 24 // rpcs of gateway.v1 TunnelService
 )
 
 var (

@@ -81,6 +81,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 		return err
 	}
 	tc := newTunnelClient(st, roots, certs, cfg.Metrics, logger)
+	cfg.Runtime.bind(tc)
 	// Gauge, not GaugeFunc: the embedded gateway runs serve again on the same registry
 	gauge := cfg.Metrics.Gauge("werbot_gateway_spool_bytes", "Unsent recording bytes in the gateway spool.")
 	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Gauge: gauge}, logger)

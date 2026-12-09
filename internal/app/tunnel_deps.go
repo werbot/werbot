@@ -20,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/tunnel"
+	"github.com/werbot/werbot/sdk"
 )
 
 // newTunnelDeps adapts the domain services to the tunnel handler.
@@ -44,10 +45,19 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		Refresh:      creds,
 		TargetCerts:  s.Identity,
 		SecretStores: tunnelSecretStores{s.Credential, s.MCP},
+		ModuleCalls:  tunnelModuleCalls{s},
 		Country:      s.Policy.Country,
 		Metrics:      reg,
 		Logger:       logger,
 	}
+}
+
+// tunnelModuleCalls runs the gateway calls of the server's modules; it reads
+// s.modules at call time (nil in tests without the module host: no call).
+type tunnelModuleCalls struct{ s *services }
+
+func (m tunnelModuleCalls) Call(ctx context.Context, gw tunnel.Gateway, method string, req []byte) ([]byte, error) {
+	return m.s.modules.Call(ctx, sdk.GatewayCaller{OrgID: gw.OrgID, PoolID: gw.ID, InstanceID: gw.InstanceID}, method, req)
 }
 
 // tunnelGateways is inventory.Gateways with Authenticate returning the tunnel identity.

@@ -143,6 +143,16 @@ type Host interface {
 	// SnapshotChanged makes the server rebuild the snapshots of orgID, and
 	// so the module's parts, once tx commits.
 	SnapshotChanged(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error
+	// HandleGatewayCall registers fn for GatewayHost.Call of method
+	// "<module>.<name>" (name ^[a-z][a-z0-9_]{0,63}$) from the module's
+	// gateways. The core answers PermissionDenied while the module is not
+	// enforced, passes a *connect.Error of fn as it is and turns any other
+	// error or a panic into Internal "module call failed". Call it only from
+	// Init. It panics on a call after Init, a nil fn, a method outside the
+	// module and a method already registered. The core does not scope the
+	// handler's data: fn must restrict every read and write to gw.OrgID and
+	// gw.PoolID.
+	HandleGatewayCall(method string, fn func(ctx context.Context, gw GatewayCaller, req []byte) ([]byte, error))
 }
 
 // GatewayHost is what the core hands to a module in InitGateway. Only the
@@ -162,6 +172,11 @@ type GatewayHost interface {
 	// callbacks do not run. fn runs only while the module is enforced in the
 	// snapshot's license. Call it only from InitGateway; it panics after.
 	OnSnapshot(fn func(ctx context.Context) error)
+	// Call calls the server handler of method (Host.HandleGatewayCall) with
+	// req of at most 1 MiB and returns its answer. It fails while the
+	// tunnel is down; the error of the handler comes back as a
+	// *connect.Error.
+	Call(ctx context.Context, method string, req []byte) ([]byte, error)
 }
 
 var (

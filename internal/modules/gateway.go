@@ -25,6 +25,9 @@ func (g *gatewayHost) License(f sdk.Feature) sdk.Grant { return g.lic.Grant(f) }
 func (g *gatewayHost) Logger() *slog.Logger            { return g.logger }
 func (g *gatewayHost) Metrics() sdk.Metrics            { return registry{g.reg} }
 func (g *gatewayHost) SnapshotPart(name string) []byte { return g.rt.SnapshotPart(name) }
+func (g *gatewayHost) Call(ctx context.Context, method string, req []byte) ([]byte, error) {
+	return g.rt.Call(ctx, method, req)
+}
 func (g *gatewayHost) OnSnapshot(fn func(context.Context) error) {
 	if !g.initing.Load() {
 		panic("sdk: OnSnapshot called outside InitGateway")

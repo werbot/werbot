@@ -75,8 +75,9 @@ type Host struct {
 	mods     []*module
 	mux      *http.ServeMux
 	workers  *river.Workers
-	http     *http.Client       // Host.SafeHTTP of every module
-	channels map[string]channel // the approval channels by kind
+	http     *http.Client           // Host.SafeHTTP of every module
+	channels map[string]channel     // the approval channels by kind
+	calls    map[string]gatewayCall // the gateway calls by method
 }
 
 // New returns the host of mods, ordered by Name.
