@@ -14,14 +14,18 @@ const FIELDS: Record<string, AuthField[]> = {
 	token: ['auth_secret']
 };
 
-/** One field of a store kind's form: an auth_config key, or (secret) the write-only auth secret's label. */
-export type StoreField = { key: string; label: () => string; required?: boolean; placeholder?: string; secret?: boolean };
+/**
+ * One field of a store kind's form: an auth_config key, or (secret) the write-only auth secret's label.
+ * half: a short field; two consecutive half fields share a row (#lib/fieldRows).
+ */
+export type StoreField = { key: string; label: () => string; required?: boolean; placeholder?: string; secret?: boolean; half?: boolean };
 
 /** The form of a store kind other than vault (#lib/ext/secretstores): its login methods' fields by method. */
 export type StoreKindForm = {
 	kind: string;
 	label: () => string;
-	address: { placeholder: string };
+	/** template: the address from auth_config values, {key} each (e.g. https://secretsmanager.{region}.amazonaws.com) */
+	address: { placeholder: string; template?: string };
 	methods: Record<string, StoreField[]>;
 	/** a method without a label shows its name */
 	methodLabels?: Record<string, () => string>;
@@ -76,6 +80,26 @@ export const kindForm = (kind: string) => storeKinds.find((f) => f.kind === kind
 /** The fields of a login method of a kind other than vault, from its registry form; none without one. */
 export function kindFields(kind: string, method: string): StoreField[] {
 	return kindForm(kind)?.methods[method] ?? [];
+}
+
+/** The kind's address template filled from config; "" without a template or with an empty value. */
+export function templateAddress(kind: string, config: Record<string, string>): string {
+	let missing = false;
+	const out = (kindForm(kind)?.address.template ?? '').replace(/\{(\w+)\}/g, (_, k: string) => {
+		const v = config[k]?.trim() ?? '';
+		missing ||= !v;
+		return v;
+	});
+	return missing ? '' : out;
+}
+
+/** d with auth_config key set to value; an address that is empty or still the kind's template address follows the new values. */
+export function withConfig(d: StoreDraft, key: string, value: string): StoreDraft {
+	const config = { ...d.config, [key]: value };
+	const address = d.address.trim();
+	// without a template templateAddress is "": only an empty address "follows", and stays empty
+	const follows = !address || address === templateAddress(d.kind, d.config);
+	return { ...d, config, address: follows ? templateAddress(d.kind, config) : d.address };
 }
 
 /** The reference prefixes of kinds (ListSecretStoreKinds): <scheme>://; vault:// without any. */

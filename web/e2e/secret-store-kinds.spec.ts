@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
 import { removeNamed, rpc } from './support/rpc';
+import { choose } from './support/select';
 
 // the e2e server's public URL (playwright.config.ts): the issuer of workload JWTs
 const issuer = 'http://localhost:18080';
@@ -64,4 +65,17 @@ test('a reference takes only the schemes of the store kinds', async ({ page }) =
 	expect(await mismatch()).toBe(true);
 	await field.fill('vault://main/kv/app#password');
 	expect(await mismatch()).toBe(false);
+});
+
+test('the vault drawer fits without scrolling', async ({ page }) => {
+	// the owner UI rule: no modal scroll, at a laptop viewport 846 px tall
+	await page.setViewportSize({ width: 1280, height: 846 });
+	await page.goto('/settings/secret-stores');
+	await page.getByRole('button', { name: en.secretstores_create }).first().click();
+	const drawer = page.getByRole('dialog', { name: en.secretstores_create });
+	const fits = () => page.locator('.miso-drawer__body').evaluate((el) => el.scrollHeight <= el.clientHeight);
+	for (const method of [en.secretstores_auth_jwt, en.secretstores_auth_kubernetes, en.secretstores_auth_approle, en.secretstores_auth_token]) {
+		await choose(drawer.getByLabel(en.secretstores_auth_method), method);
+		await expect.poll(fits, { message: `${method}: the drawer body does not scroll` }).toBe(true);
+	}
 });

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { auditSinkFields } from '#lib/ext/audit-sinks.js';
-import { buildConfigJSON, rows, shown, type AuditSinkField } from './fields.js';
+import { buildConfigJSON, shown, type AuditSinkField } from './fields.js';
 
 const label = () => '';
 const fields: AuditSinkField[] = [
@@ -62,11 +62,4 @@ test('shown keeps the fields without when and those whose when answers true', ()
 	];
 	expect(shown(list, { auth: 'client_secret' }).map((f) => f.key)).toEqual(['auth', 'secret']);
 	expect(shown(list, { auth: 'federated' }).map((f) => f.key)).toEqual(['auth', 'subject']);
-});
-
-test('rows pairs consecutive half fields; other fields and a lone half field get a row of their own', () => {
-	const f = (key: string, half?: boolean): AuditSinkField => ({ key, label, type: 'text', half });
-	const keys = (list: AuditSinkField[]) => rows(list).map((r) => r.map((x) => x.key).join('|'));
-	expect(keys([f('url'), f('a', true), f('b', true), f('c', true), f('d'), f('e', true), f('g', true)])).toEqual(['url', 'a|b', 'c', 'd', 'e|g']);
-	expect(keys([])).toEqual([]);
 });

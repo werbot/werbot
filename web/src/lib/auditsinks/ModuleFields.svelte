@@ -4,7 +4,8 @@
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import { auditSinkFields } from '#lib/ext/audit-sinks.js';
-	import { rows, shown, type AuditSinkField } from './fields.js';
+	import { rows } from '#lib/fieldRows.js';
+	import { shown, type AuditSinkField } from './fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SinkDraft } from './sink.js';
 

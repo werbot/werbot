@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { SecretStoreKindSchema, SecretStoreSchema } from '#lib/gen/werbot/v1/secret_store_pb.js';
 import { storeKinds } from '#lib/ext/secretstores.js';
-import { authConfig, authFields, fromDraft, kindFields, locked, offeredKinds, refSchemes, secretRequired, toDraft, withKind } from './fields.js';
+import { authConfig, authFields, fromDraft, kindFields, locked, offeredKinds, refSchemes, secretRequired, templateAddress, toDraft, withConfig, withKind } from './fields.js';
 
 const stored = (over: Exclude<MessageInitShape<typeof SecretStoreSchema>, { $typeName: string }> = {}) =>
 	create(SecretStoreSchema, {
@@ -166,4 +166,34 @@ test('another kind asks the secret again when its auth_config changes', () => {
 	expect(secretRequired({ ...d, address: 'https://other.example.test' }, s, kinds)).toBe(true);
 	expect(secretRequired(d, storedKind({ hasAuthSecret: false }), kinds)).toBe(true);
 	expect(secretRequired({ ...d, method: 'cert' }, s, kinds)).toBe(false);
+});
+
+// a kind whose address follows its region, as aws_sm
+storeKinds.push({
+	kind: 'tpl_sm',
+	label: () => 'Template',
+	address: { placeholder: '', template: 'https://sm.{region}.example.test' },
+	methods: { cert: [region] }
+});
+
+test('templateAddress fills the template; empty without one or with an empty value', () => {
+	expect(templateAddress('tpl_sm', { region: ' eu-central-1 ' })).toBe('https://sm.eu-central-1.example.test');
+	expect(templateAddress('tpl_sm', { region: '' })).toBe('');
+	expect(templateAddress('tpl_sm', {})).toBe('');
+	expect(templateAddress('fake_sm', { region: 'eu-central-1' })).toBe('');
+	expect(templateAddress('vault', { region: 'eu-central-1' })).toBe('');
+});
+
+test('withConfig: an empty or following address follows the template; a typed one stays', () => {
+	const d = { ...toDraft(), kind: 'tpl_sm', method: 'cert', config: {}, address: '' };
+	const eu = withConfig(d, 'region', 'eu-central-1');
+	expect(eu).toMatchObject({ config: { region: 'eu-central-1' }, address: 'https://sm.eu-central-1.example.test' });
+	expect(withConfig(eu, 'region', 'us-east-1').address).toBe('https://sm.us-east-1.example.test');
+	expect(withConfig(eu, 'region', '').address).toBe('');
+	const typed = { ...eu, address: 'https://vpce.example.test' };
+	expect(withConfig(typed, 'region', 'us-east-1')).toMatchObject({ config: { region: 'us-east-1' }, address: 'https://vpce.example.test' });
+	// a kind without a template never touches the address
+	const fake = { ...toDraft(), kind: 'fake_sm', method: 'cert', config: {}, address: '' };
+	expect(withConfig(fake, 'region', 'eu-central-1')).toMatchObject({ config: { region: 'eu-central-1' }, address: '' });
+	expect(d.config).toEqual({});
 });

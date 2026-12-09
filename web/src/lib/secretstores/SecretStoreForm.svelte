@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Banner, Button, Checkbox, InfoBlock, Segmented, type SelectOption } from '#lib/ui/index.js';
+	import { Banner, Button, Checkbox, Segmented, type SelectOption } from '#lib/ui/index.js';
 	import FieldRow from '#lib/FieldRow.svelte';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
@@ -78,7 +78,11 @@
 		{#if !existing}
 			<FormField label={m.secretstores_name()} hint={m.secretstores_name_hint()} bind:value={draft.name} required maxlength={63} pattern="[a-z0-9\-]+" />
 		{/if}
-		<FilledSelect label={m.secretstores_kind()} options={kindOptions} disabled={!!existing && !locked} bind:value={() => draft.kind, (k) => (draft = withKind(draft, k, kinds))} />
+		<!-- the drawer fits without scrolling (owner UI rule): short fields share rows -->
+		<FieldRow even>
+			<FilledSelect label={m.secretstores_kind()} options={kindOptions} disabled={!!existing && !locked} bind:value={() => draft.kind, (k) => (draft = withKind(draft, k, kinds))} />
+			<FilledSelect label={m.secretstores_auth_method()} options={methods} bind:value={draft.method} />
+		</FieldRow>
 		<FormField
 			label={m.secretstores_address()}
 			bind:value={draft.address}
@@ -90,18 +94,12 @@
 		{#if draft.address.trim().toLowerCase().startsWith('http://')}
 			<Banner tone="warning">{m.secretstores_http_warning()}</Banner>
 		{/if}
-		<FieldRow even>
-			{#if vault}
-				<FormField label={m.secretstores_namespace()} bind:value={draft.namespace} maxlength={256} placeholder="team-a" spellcheck="false" />
-			{/if}
-			<FilledSelect label={m.secretstores_auth_method()} options={methods} bind:value={draft.method} />
-		</FieldRow>
 		<FormField
 			label={m.secretstores_ca_pem()}
 			hint={m.secretstores_ca_pem_hint()}
 			bind:value={draft.caPem}
 			multiline
-			rows={3}
+			rows={2}
 			spellcheck="false"
 			placeholder="-----BEGIN CERTIFICATE-----"
 		/>
@@ -109,12 +107,8 @@
 		{#if !vault}
 			<KindFields bind:draft />
 		{:else}
-			{#if draft.method === 'jwt'}
-				<InfoBlock>{m.secretstores_jwt_hint({ jwks: `${location.origin}/oauth/keys` })}</InfoBlock>
-			{:else if draft.method === 'token'}
-				<Banner tone="warning">{m.secretstores_token_warning()}</Banner>
-			{/if}
 			<FieldRow even>
+				<FormField label={m.secretstores_namespace()} bind:value={draft.namespace} maxlength={256} placeholder="team-a" spellcheck="false" />
 				{#if fields.includes('role')}
 					<FormField label={m.secretstores_role()} bind:value={draft.config.role} required maxlength={256} />
 				{/if}
@@ -129,6 +123,12 @@
 					<FormField label={m.secretstores_audience()} bind:value={draft.config.audience} maxlength={256} placeholder="vault" />
 				{/if}
 			</FieldRow>
+			{#if draft.method === 'jwt'}
+				<!-- a hint line, not a block: the drawer fits without scrolling -->
+				<p class="hint">{m.secretstores_jwt_hint({ jwks: `${location.origin}/oauth/keys` })}</p>
+			{:else if draft.method === 'token'}
+				<Banner tone="warning">{m.secretstores_token_warning()}</Banner>
+			{/if}
 		{/if}
 		{#if takesSecret(draft, kinds)}
 			<!-- write only: the stored secret is never shown -->

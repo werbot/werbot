@@ -1212,7 +1212,7 @@
 	"secretstores_pools_required": "Choose at least one pool.",
 	"secretstores_token_warning": "A static token does not rotate and works from anywhere it leaks to. Prefer a workload JWT, Kubernetes or AppRole login.",
 	"secretstores_http_warning": "The address uses plain HTTP: credentials cross the network unencrypted.",
-	"secretstores_jwt_hint": "Gateways log in with a short-lived JWT signed by Werbot. In the store's JWT auth method set jwks_url to {jwks}, bound_audiences to the audience, and bound_claims on werbot_pool.",
+	"secretstores_jwt_hint": "In the store's JWT auth method set jwks_url to {jwks}, bound_audiences to the audience and bound_claims on werbot_pool.",
 	"secretstores_delete": "Delete secret store",
 	"secretstores_delete_confirm": "Delete this secret store? Resources must not refer to it any more.",
 	"secretstores_delete_in_use": "Resource credentials still refer to this store. Change them first.",

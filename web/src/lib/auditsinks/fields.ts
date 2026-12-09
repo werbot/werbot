@@ -24,17 +24,6 @@ export type AuditSinkField = {
 /** The fields the form shows for values: those without when, or whose when answers true. */
 export const shown = (fields: AuditSinkField[], values: Record<string, unknown>) => fields.filter((f) => !f.when || f.when(values));
 
-/** The form rows of fields: two consecutive half fields share a row; any other field has a row of its own. */
-export function rows(fields: AuditSinkField[]): AuditSinkField[][] {
-	const out: AuditSinkField[][] = [];
-	for (const f of fields) {
-		const last = out.at(-1);
-		if (f.half && last?.length === 1 && last[0].half) last.push(f);
-		else out.push([f]);
-	}
-	return out;
-}
-
 const empty = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
 
 // typed is v in the JSON type of like (the stored value or the field default): the form edits text as strings.
