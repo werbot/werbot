@@ -368,8 +368,13 @@ type Resource struct {
 	// agent_readonly slots ("" for a value or none); never a resolved secret.
 	CredentialRef      string `protobuf:"bytes,20,opt,name=credential_ref,json=credentialRef,proto3" json:"credential_ref,omitempty"`
 	AgentCredentialRef string `protobuf:"bytes,21,opt,name=agent_credential_ref,json=agentCredentialRef,proto3" json:"agent_credential_ref,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The admin slot Enterprise modules manage the resource with: its kind
+	// ("" means none), login name and reference, never the value.
+	AdminCredentialKind string `protobuf:"bytes,22,opt,name=admin_credential_kind,json=adminCredentialKind,proto3" json:"admin_credential_kind,omitempty"`
+	AdminUsername       string `protobuf:"bytes,23,opt,name=admin_username,json=adminUsername,proto3" json:"admin_username,omitempty"`
+	AdminCredentialRef  string `protobuf:"bytes,24,opt,name=admin_credential_ref,json=adminCredentialRef,proto3" json:"admin_credential_ref,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Resource) Reset() {
@@ -545,6 +550,27 @@ func (x *Resource) GetCredentialRef() string {
 func (x *Resource) GetAgentCredentialRef() string {
 	if x != nil {
 		return x.AgentCredentialRef
+	}
+	return ""
+}
+
+func (x *Resource) GetAdminCredentialKind() string {
+	if x != nil {
+		return x.AdminCredentialKind
+	}
+	return ""
+}
+
+func (x *Resource) GetAdminUsername() string {
+	if x != nil {
+		return x.AdminUsername
+	}
+	return ""
+}
+
+func (x *Resource) GetAdminCredentialRef() string {
+	if x != nil {
+		return x.AdminCredentialRef
 	}
 	return ""
 }
@@ -1409,10 +1435,13 @@ type SetCredentialRequest struct {
 	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// empty only for kinds without a value (ssh_ca) or with a ref
 	Value []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
-	Slot  string `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"` // "": primary, or agent_readonly (types with a query action); else unknown credential slot
+	// "": primary, agent_readonly (types with a query action) or admin; else unknown credential slot
+	Slot string `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"`
 	// vault://<store>/<mount>/<path>#<key>[?version=N] instead of a value;
 	// refused for ssh_ca and oauth_client_secret
-	Ref           string `protobuf:"bytes,5,opt,name=ref,proto3" json:"ref,omitempty"`
+	Ref string `protobuf:"bytes,5,opt,name=ref,proto3" json:"ref,omitempty"`
+	// the login name; required for slot admin, refused for any other slot
+	Username      string `protobuf:"bytes,6,opt,name=username,proto3" json:"username,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1482,6 +1511,13 @@ func (x *SetCredentialRequest) GetRef() string {
 	return ""
 }
 
+func (x *SetCredentialRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
 type SetCredentialResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1521,7 +1557,7 @@ func (*SetCredentialResponse) Descriptor() ([]byte, []int) {
 type ClearCredentialRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	Slot          string                 `protobuf:"bytes,2,opt,name=slot,proto3" json:"slot,omitempty"` // "": primary, or agent_readonly (types with a query action); else unknown credential slot
+	Slot          string                 `protobuf:"bytes,2,opt,name=slot,proto3" json:"slot,omitempty"` // "": primary, agent_readonly (types with a query action) or admin; else unknown credential slot
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1721,7 +1757,7 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSTATE_UNKNOWN\x10\x01\x12\x11\n" +
 	"\rSTATE_HEALTHY\x10\x02\x12\x13\n" +
-	"\x0fSTATE_UNHEALTHY\x10\x03\"\xcf\a\n" +
+	"\x0fSTATE_UNHEALTHY\x10\x03\"\xdc\b\n" +
 	"\bResource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -1748,7 +1784,10 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\x15agent_readonly_status\x18\x12 \x01(\tR\x13agentReadonlyStatus\x122\n" +
 	"\x15agent_readonly_detail\x18\x13 \x01(\tR\x13agentReadonlyDetail\x12%\n" +
 	"\x0ecredential_ref\x18\x14 \x01(\tR\rcredentialRef\x120\n" +
-	"\x14agent_credential_ref\x18\x15 \x01(\tR\x12agentCredentialRef\x1a9\n" +
+	"\x14agent_credential_ref\x18\x15 \x01(\tR\x12agentCredentialRef\x122\n" +
+	"\x15admin_credential_kind\x18\x16 \x01(\tR\x13adminCredentialKind\x12%\n" +
+	"\x0eadmin_username\x18\x17 \x01(\tR\radminUsername\x120\n" +
+	"\x14admin_credential_ref\x18\x18 \x01(\tR\x12adminCredentialRef\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1a\n" +
@@ -1826,14 +1865,15 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\bresource\x18\x01 \x01(\v2\x13.werbot.v1.ResourceR\bresource\"1\n" +
 	"\x15DeleteResourceRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x18\n" +
-	"\x16DeleteResourceResponse\"\xaa\x02\n" +
+	"\x16DeleteResourceResponse\"\xd0\x02\n" +
 	"\x14SetCredentialRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x1d\n" +
 	"\x04kind\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18 R\x04kind\x12\x1f\n" +
 	"\x05value\x18\x03 \x01(\fB\t\xbaH\x06z\x04\x18\x80\x80\x04R\x05value\x12\x12\n" +
 	"\x04slot\x18\x04 \x01(\tR\x04slot\x12\x1a\n" +
-	"\x03ref\x18\x05 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x03ref:w\xbaHt\x1ar\n" +
+	"\x03ref\x18\x05 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x03ref\x12$\n" +
+	"\busername\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\busername:w\xbaHt\x1ar\n" +
 	"\x1bset_credential.value_or_ref\x12$value and ref are mutually exclusive\x1a-!(size(this.value) > 0 && size(this.ref) > 0)\"\x17\n" +
 	"\x15SetCredentialResponse\"W\n" +
 	"\x16ClearCredentialRequest\x12)\n" +

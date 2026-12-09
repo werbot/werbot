@@ -316,6 +316,7 @@ message Credential {
   string kind = 1;
   bytes value = 2;
   string ref = 3;
+  string username = 4; // the login name of the admin slot; "": from the resource config
 }
 
 message GetWriteCredentialRequest {

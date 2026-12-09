@@ -17,6 +17,8 @@ type Store interface {
 	ListCredentialKinds(ctx context.Context, arg dbq.ListCredentialKindsParams) ([]dbq.ListCredentialKindsRow, error)
 	SetAgentReadonlyStatus(ctx context.Context, arg dbq.SetAgentReadonlyStatusParams) error
 	ListCredentialRefs(ctx context.Context, arg dbq.ListCredentialRefsParams) ([]dbq.ListCredentialRefsRow, error)
+	ListCredentialAdmins(ctx context.Context, arg dbq.ListCredentialAdminsParams) ([]dbq.ListCredentialAdminsRow, error)
+	GetResourceType(ctx context.Context, arg dbq.GetResourceTypeParams) (string, error)
 	GetResourcePool(ctx context.Context, arg dbq.GetResourcePoolParams) (*uuid.UUID, error)
 	ShareRefStore(ctx context.Context, arg dbq.ShareRefStoreParams) (dbq.ShareRefStoreRow, error)
 	ListSecretStores(ctx context.Context, arg dbq.ListSecretStoresParams) ([]dbq.ListSecretStoresRow, error)

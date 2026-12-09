@@ -51,6 +51,14 @@ func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[g
 	return connect.NewResponse(&gatewayv1.GetProbeCredentialResponse{Credential: credentialOf(sec), Version: version}), nil
 }
 
+// Secret is a revealed resource credential.
+type Secret struct {
+	Kind     string
+	Value    []byte
+	Ref      string // a vault:// reference the gateway resolves; Value is then empty
+	Username string // the login name of the admin slot; "" elsewhere
+}
+
 func credentialOf(s Secret) *gatewayv1.Credential {
-	return &gatewayv1.Credential{Kind: s.Kind, Value: s.Value, Ref: s.Ref}
+	return &gatewayv1.Credential{Kind: s.Kind, Value: s.Value, Ref: s.Ref, Username: s.Username}
 }

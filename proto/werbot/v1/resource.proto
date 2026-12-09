@@ -83,6 +83,11 @@ message Resource {
   // agent_readonly slots ("" for a value or none); never a resolved secret.
   string credential_ref = 20;
   string agent_credential_ref = 21;
+  // The admin slot Enterprise modules manage the resource with: its kind
+  // ("" means none), login name and reference, never the value.
+  string admin_credential_kind = 22;
+  string admin_username = 23;
+  string admin_credential_ref = 24;
 }
 
 message ListResourceTypesRequest {}
@@ -190,16 +195,19 @@ message SetCredentialRequest {
   string kind = 2 [(buf.validate.field).string = {min_len: 1, max_len: 32}];
   // empty only for kinds without a value (ssh_ca) or with a ref
   bytes value = 3 [(buf.validate.field).bytes = {max_len: 65536}];
-  string slot = 4; // "": primary, or agent_readonly (types with a query action); else unknown credential slot
+  // "": primary, agent_readonly (types with a query action) or admin; else unknown credential slot
+  string slot = 4;
   // vault://<store>/<mount>/<path>#<key>[?version=N] instead of a value;
   // refused for ssh_ca and oauth_client_secret
   string ref = 5 [(buf.validate.field).string.max_len = 1024];
+  // the login name; required for slot admin, refused for any other slot
+  string username = 6 [(buf.validate.field).string.max_len = 128];
 }
 message SetCredentialResponse {}
 
 message ClearCredentialRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
-  string slot = 2; // "": primary, or agent_readonly (types with a query action); else unknown credential slot
+  string slot = 2; // "": primary, agent_readonly (types with a query action) or admin; else unknown credential slot
 }
 message ClearCredentialResponse {}
 

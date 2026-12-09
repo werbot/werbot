@@ -41,14 +41,17 @@ func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(Store, pgx.Tx
 	return dbx.InOrg(ctx, s.pool, orgID, p.UserID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
 
-// audit records action; data holds ids, slot, kind and a ref (not a
-// secret), never the value.
-func audit(ctx context.Context, tx pgx.Tx, orgID, resourceID uuid.UUID, action, slot string, kind connector.CredentialKind, ref *string) error {
-	e := auditlog.Event{OrgID: &orgID, ActorKind: "system", Action: action, TargetType: "resource",
-		TargetID: resourceID.String(), IP: clientip.From(ctx),
-		Data: map[string]any{"resource_id": resourceID.String(), "slot": slot, "kind": string(kind)}}
-	if ref != nil {
-		e.Data["ref"] = *ref
+// audit records action on credential c; data holds ids, slot, kind, a ref
+// and a username (neither is a secret), never the value.
+func audit(ctx context.Context, tx pgx.Tx, action string, c dbq.UpsertCredentialParams) error {
+	e := auditlog.Event{OrgID: &c.OrgID, ActorKind: "system", Action: action, TargetType: "resource",
+		TargetID: c.ResourceID.String(), IP: clientip.From(ctx),
+		Data: map[string]any{"resource_id": c.ResourceID.String(), "slot": c.Slot, "kind": c.Kind}}
+	if c.Ref != nil {
+		e.Data["ref"] = *c.Ref
+	}
+	if c.Username != "" {
+		e.Data["username"] = c.Username
 	}
 	if p, ok := principal.From(ctx); ok {
 		e.ActorUserID, e.ActorKind = &p.UserID, "user"
@@ -74,20 +77,25 @@ func notFound(err error) error {
 
 // Set replaces the credential of a resource in slot, sealing value with the
 // current key. The agent_readonly slot marks the resource pending in the same
-// transaction.
+// transaction; the admin slot needs SetAdmin.
 func (s *Service) Set(ctx context.Context, orgID, resourceID uuid.UUID, slot string, kind connector.CredentialKind, value []byte) error {
-	if err := checkSlot(slot); err != nil {
+	if err := checkUnnamedSlot(slot); err != nil {
 		return err
 	}
-	if err := validate(kind, value); err != nil {
+	return s.setValue(ctx, dbq.UpsertCredentialParams{OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Slot: slot}, value)
+}
+
+// setValue validates value against arg.Kind, seals it into arg and writes it.
+func (s *Service) setValue(ctx context.Context, arg dbq.UpsertCredentialParams, value []byte) error {
+	if err := validate(connector.CredentialKind(arg.Kind), value); err != nil {
 		return err
 	}
 	sealed, keyID, err := s.box.Seal(value)
 	if err != nil {
 		return fmt.Errorf("credential: seal: %w", err)
 	}
-	return s.write(ctx, dbq.UpsertCredentialParams{
-		OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Ciphertext: sealed, KeyID: &keyID, Slot: slot}, nil)
+	arg.Ciphertext, arg.KeyID = sealed, &keyID
+	return s.write(ctx, arg, nil)
 }
 
 // write stores arg (a sealed value or a ref; the other is cleared), marks the
@@ -110,7 +118,7 @@ func (s *Service) write(ctx context.Context, arg dbq.UpsertCredentialParams, che
 		if err := markAgentReadonly(ctx, st, arg.OrgID, arg.ResourceID, arg.Slot, "pending"); err != nil {
 			return err
 		}
-		return audit(ctx, tx, arg.OrgID, arg.ResourceID, "credential.set", arg.Slot, connector.CredentialKind(arg.Kind), arg.Ref)
+		return audit(ctx, tx, "credential.set", arg)
 	}))
 }
 
@@ -135,7 +143,8 @@ func (s *Service) Clear(ctx context.Context, orgID, resourceID uuid.UUID, slot s
 		if err := markAgentReadonly(ctx, st, orgID, resourceID, slot, "none"); err != nil {
 			return err
 		}
-		return audit(ctx, tx, orgID, resourceID, "credential.clear", slot, connector.CredentialKind(cur.Kind), nil)
+		return audit(ctx, tx, "credential.clear", dbq.UpsertCredentialParams{
+			OrgID: orgID, ResourceID: resourceID, Slot: slot, Kind: cur.Kind, Username: cur.Username})
 	})
 }
 
@@ -171,15 +180,16 @@ func (s *Service) Reveal(ctx context.Context, orgID, resourceID uuid.UUID, slot 
 	if err != nil {
 		return Secret{}, notFound(err)
 	}
+	sec := Secret{Kind: connector.CredentialKind(row.Kind), Username: row.Username, Version: row.UpdatedAt.UnixMicro()}
 	if row.Ref != nil {
-		return Secret{Kind: connector.CredentialKind(row.Kind), Ref: *row.Ref, Version: row.UpdatedAt.UnixMicro()}, nil
+		sec.Ref = *row.Ref
+		return sec, nil
 	}
 	if row.KeyID == nil { // ssh_ca may hold neither a value nor a ref
 		return Secret{}, notFound(pgx.ErrNoRows)
 	}
-	value, err := s.box.Open(row.Ciphertext, *row.KeyID)
-	if err != nil {
+	if sec.Value, err = s.box.Open(row.Ciphertext, *row.KeyID); err != nil {
 		return Secret{}, fmt.Errorf("credential: open: %w", err)
 	}
-	return Secret{Kind: connector.CredentialKind(row.Kind), Value: value, Version: row.UpdatedAt.UnixMicro()}, nil
+	return sec, nil
 }

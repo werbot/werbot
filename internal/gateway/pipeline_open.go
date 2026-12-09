@@ -113,7 +113,7 @@ func (p *Pipeline) resolve(ctx context.Context, s *Session, sec Secret) (Secret,
 	if err != nil {
 		return Secret{}, err
 	}
-	return Secret{Kind: sec.Kind, Value: v}, nil
+	return Secret{Kind: sec.Kind, Value: v, Username: sec.Username}, nil
 }
 
 // fetchResult is the result label of a failed fetch.
@@ -175,7 +175,7 @@ func (p *Pipeline) resolveAll(ctx context.Context, secs []Secret) (out []Secret,
 		return nil, at[0], err
 	}
 	for j, i := range at {
-		out[i] = Secret{Kind: secs[i].Kind, Value: vals[j]}
+		out[i] = Secret{Kind: secs[i].Kind, Value: vals[j], Username: secs[i].Username}
 	}
 	return out, -1, nil
 }

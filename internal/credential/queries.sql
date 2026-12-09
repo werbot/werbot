@@ -1,20 +1,29 @@
 -- name: UpsertCredential :execrows
 -- The DO UPDATE only touches a row of the same organization. A row holds a
--- sealed value or a ref: writing one clears the other.
-INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, ref, slot)
-VALUES (@org_id, @resource_id, @kind, @ciphertext, @key_id, @ref, @slot)
+-- sealed value or a ref: writing one clears the other. username is set only
+-- in the admin slot (credential_username_check).
+INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, ref, slot, username)
+VALUES (@org_id, @resource_id, @kind, @ciphertext, @key_id, @ref, @slot, @username)
 ON CONFLICT (resource_id, slot) DO UPDATE
-SET kind = EXCLUDED.kind, ciphertext = EXCLUDED.ciphertext, key_id = EXCLUDED.key_id, ref = EXCLUDED.ref, updated_at = now()
+SET kind = EXCLUDED.kind, ciphertext = EXCLUDED.ciphertext, key_id = EXCLUDED.key_id, ref = EXCLUDED.ref,
+    username = EXCLUDED.username, updated_at = now()
 WHERE credential.org_id = EXCLUDED.org_id;
 
 -- name: DeleteCredential :execrows
 DELETE FROM credential WHERE resource_id = @resource_id AND org_id = @org_id AND slot = @slot;
 
 -- name: GetCredential :one
-SELECT kind, ciphertext, key_id, ref, updated_at FROM credential WHERE resource_id = @resource_id AND org_id = @org_id AND slot = @slot;
+SELECT kind, ciphertext, key_id, ref, username, updated_at FROM credential WHERE resource_id = @resource_id AND org_id = @org_id AND slot = @slot;
 
 -- name: ListCredentialKinds :many
 SELECT resource_id, kind FROM credential WHERE org_id = @org_id AND slot = @slot AND resource_id = ANY(@resource_ids::uuid[]);
+
+-- name: ListCredentialAdmins :many
+SELECT resource_id, kind, username FROM credential
+WHERE org_id = @org_id AND slot = 'admin' AND resource_id = ANY(@resource_ids::uuid[]);
+
+-- name: GetResourceType :one
+SELECT type FROM resource WHERE id = @resource_id AND org_id = @org_id;
 
 -- name: ListCredentialRefs :many
 SELECT resource_id, slot, ref::text AS ref FROM credential

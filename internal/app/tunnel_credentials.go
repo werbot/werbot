@@ -160,7 +160,7 @@ func coversWrite(a access.Approval, instance, run, resource uuid.UUID, opSHA256 
 // tunnelSecret is sec as a gateway gets it: a value, or a vault:// reference
 // the gateway resolves.
 func tunnelSecret(sec credential.Secret) tunnel.Secret {
-	return tunnel.Secret{Kind: string(sec.Kind), Value: sec.Value, Ref: sec.Ref}
+	return tunnel.Secret{Kind: string(sec.Kind), Value: sec.Value, Ref: sec.Ref, Username: sec.Username}
 }
 
 // is reports whether p is set to id.

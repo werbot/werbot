@@ -259,6 +259,7 @@ type Credential struct {
 	UpdatedAt  time.Time
 	Slot       string
 	Ref        *string
+	Username   string
 }
 
 type CustomPolicy struct {

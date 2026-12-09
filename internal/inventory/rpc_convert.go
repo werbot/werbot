@@ -99,14 +99,21 @@ func timeouts(idle, maxDur *durationpb.Duration) (*time.Duration, *time.Duration
 	return conv(idle), conv(maxDur)
 }
 
-// resourceToProto never carries a credential value, only the kinds of the
-// primary and agent_readonly slots ("" for none) and their refs per slot.
-func resourceToProto(r Resource, kind, agentKind connector.CredentialKind, refs map[string]string) (*werbotv1.Resource, error) {
+// credentialView is what a resource shows of its credentials: the kind per
+// slot ("" for none), the admin login name and the refs per slot.
+type credentialView struct {
+	kind, agentKind, adminKind connector.CredentialKind
+	adminUsername              string
+	refs                       map[string]string
+}
+
+// resourceToProto never carries a credential value, only c.
+func resourceToProto(r Resource, c credentialView) (*werbotv1.Resource, error) {
 	out := &werbotv1.Resource{
 		Id: r.ID.String(), Name: r.Name, Type: r.Type, Category: string(r.Category), Labels: r.Labels,
-		CredentialKind: string(kind), AgentCredentialKind: string(agentKind),
-		CredentialRef: refs[slotPrimary], AgentCredentialRef: refs[slotAgentReadonly],
-		AgentReadonlyStatus: r.AgentReadonlyStatus, AgentReadonlyDetail: r.AgentReadonlyDetail,
+		CredentialKind: string(c.kind), AgentCredentialKind: string(c.agentKind), AdminCredentialKind: string(c.adminKind),
+		CredentialRef: c.refs[slotPrimary], AgentCredentialRef: c.refs[slotAgentReadonly], AdminCredentialRef: c.refs[slotAdmin],
+		AgentReadonlyStatus: r.AgentReadonlyStatus, AgentReadonlyDetail: r.AgentReadonlyDetail, AdminUsername: c.adminUsername,
 		CreatedAt: timestamppb.New(r.CreatedAt), UpdatedAt: timestamppb.New(r.UpdatedAt),
 	}
 	if r.GatewayID != nil {

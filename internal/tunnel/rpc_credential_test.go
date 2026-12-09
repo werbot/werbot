@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
@@ -183,5 +184,14 @@ func TestHeartbeatHealthAgentReadonly(t *testing.T) {
 	}
 	if h := got[0]; h.AgentReadonlyStatus != "" || h.AgentReadonlyVersion != 0 {
 		t.Fatalf("a check without its time must be dropped: %+v", h)
+	}
+}
+
+// credentialOf passes the login name of the admin slot to the gateway.
+func TestCredentialOfUsername(t *testing.T) {
+	got := credentialOf(Secret{Kind: "password", Value: []byte("pw-marker"), Ref: "vault://main/kv/db#pw", Username: "wb_admin"})
+	want := &gatewayv1.Credential{Kind: "password", Value: []byte("pw-marker"), Ref: "vault://main/kv/db#pw", Username: "wb_admin"}
+	if !proto.Equal(want, got) {
+		t.Fatalf("credential %v", got.GetUsername())
 	}
 }

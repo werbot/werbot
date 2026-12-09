@@ -49,13 +49,6 @@ type User struct {
 	Agent   *AgentRef // set for an agent certificate or an agent run's ticket; the user is its sponsor
 }
 
-// Secret is a revealed resource credential.
-type Secret struct {
-	Kind  string
-	Value []byte
-	Ref   string // a vault:// reference the gateway resolves; Value is then empty
-}
-
 // ResourceHealth is one probe result of a resource.
 type ResourceHealth struct {
 	ResourceID uuid.UUID

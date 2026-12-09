@@ -1849,6 +1849,7 @@ type Credential struct {
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Value         []byte                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	Ref           string                 `protobuf:"bytes,3,opt,name=ref,proto3" json:"ref,omitempty"`
+	Username      string                 `protobuf:"bytes,4,opt,name=username,proto3" json:"username,omitempty"` // the login name of the admin slot; "": from the resource config
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1900,6 +1901,13 @@ func (x *Credential) GetValue() []byte {
 func (x *Credential) GetRef() string {
 	if x != nil {
 		return x.Ref
+	}
+	return ""
+}
+
+func (x *Credential) GetUsername() string {
+	if x != nil {
+		return x.Username
 	}
 	return ""
 }
@@ -3202,12 +3210,13 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x126\n" +
 	"\n" +
 	"credential\x18\x02 \x01(\v2\x16.gateway.v1.CredentialR\n" +
-	"credential\"H\n" +
+	"credential\"d\n" +
 	"\n" +
 	"Credential\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value\x12\x10\n" +
-	"\x03ref\x18\x03 \x01(\tR\x03ref\"\x95\x01\n" +
+	"\x03ref\x18\x03 \x01(\tR\x03ref\x12\x1a\n" +
+	"\busername\x18\x04 \x01(\tR\busername\"\x95\x01\n" +
 	"\x19GetWriteCredentialRequest\x12'\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12)\n" +

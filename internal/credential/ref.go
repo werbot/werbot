@@ -18,12 +18,17 @@ import (
 // replacing a sealed value. The store must exist in orgID, be offered to the
 // resource's pool, match the reference scheme and allow the reference by the
 // rules and license of its kind (refAllowed). The agent_readonly slot marks
-// the resource pending, as Set does.
+// the resource pending, as Set does; the admin slot needs SetAdmin.
 func (s *Service) SetRef(ctx context.Context, orgID, resourceID uuid.UUID, slot string, kind connector.CredentialKind, ref string) error {
-	if err := checkSlot(slot); err != nil {
+	if err := checkUnnamedSlot(slot); err != nil {
 		return err
 	}
-	if err := checkRefKind(kind); err != nil {
+	return s.setRef(ctx, dbq.UpsertCredentialParams{OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Slot: slot}, ref)
+}
+
+// setRef checks ref against arg.Kind and its store, and writes it into arg.
+func (s *Service) setRef(ctx context.Context, arg dbq.UpsertCredentialParams, ref string) error {
+	if err := checkRefKind(connector.CredentialKind(arg.Kind)); err != nil {
 		return err
 	}
 	r, err := secrets.ParseRef(ref)
@@ -31,8 +36,8 @@ func (s *Service) SetRef(ctx context.Context, orgID, resourceID uuid.UUID, slot 
 		return invalid("invalid credential reference")
 	}
 	canonical := r.String()
-	arg := dbq.UpsertCredentialParams{OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Ref: &canonical, Slot: slot}
-	return s.write(ctx, arg, func(st Store) error { return s.refStoreAllows(ctx, st, orgID, resourceID, r) })
+	arg.Ref = &canonical
+	return s.write(ctx, arg, func(st Store) error { return s.refStoreAllows(ctx, st, arg.OrgID, arg.ResourceID, r) })
 }
 
 // checkRefKind refuses a kind without a value check and the kinds the server

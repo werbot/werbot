@@ -124,7 +124,7 @@ func (q *Queries) DeleteUpstreamToken(ctx context.Context, arg DeleteUpstreamTok
 }
 
 const getCredential = `-- name: GetCredential :one
-SELECT kind, ciphertext, key_id, ref, updated_at FROM credential WHERE resource_id = $1 AND org_id = $2 AND slot = $3
+SELECT kind, ciphertext, key_id, ref, username, updated_at FROM credential WHERE resource_id = $1 AND org_id = $2 AND slot = $3
 `
 
 type GetCredentialParams struct {
@@ -138,6 +138,7 @@ type GetCredentialRow struct {
 	Ciphertext []byte
 	KeyID      *string
 	Ref        *string
+	Username   string
 	UpdatedAt  time.Time
 }
 
@@ -149,6 +150,7 @@ func (q *Queries) GetCredential(ctx context.Context, arg GetCredentialParams) (G
 		&i.Ciphertext,
 		&i.KeyID,
 		&i.Ref,
+		&i.Username,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -211,6 +213,22 @@ func (q *Queries) GetResourcePool(ctx context.Context, arg GetResourcePoolParams
 	var gateway_id *uuid.UUID
 	err := row.Scan(&gateway_id)
 	return gateway_id, err
+}
+
+const getResourceType = `-- name: GetResourceType :one
+SELECT type FROM resource WHERE id = $1 AND org_id = $2
+`
+
+type GetResourceTypeParams struct {
+	ResourceID uuid.UUID
+	OrgID      uuid.UUID
+}
+
+func (q *Queries) GetResourceType(ctx context.Context, arg GetResourceTypeParams) (string, error) {
+	row := q.db.QueryRow(ctx, getResourceType, arg.ResourceID, arg.OrgID)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
 }
 
 const getUpstreamToken = `-- name: GetUpstreamToken :one
@@ -305,6 +323,42 @@ func (q *Queries) InsertWorkloadCA(ctx context.Context, arg InsertWorkloadCAPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listCredentialAdmins = `-- name: ListCredentialAdmins :many
+SELECT resource_id, kind, username FROM credential
+WHERE org_id = $1 AND slot = 'admin' AND resource_id = ANY($2::uuid[])
+`
+
+type ListCredentialAdminsParams struct {
+	OrgID       uuid.UUID
+	ResourceIds []uuid.UUID
+}
+
+type ListCredentialAdminsRow struct {
+	ResourceID uuid.UUID
+	Kind       string
+	Username   string
+}
+
+func (q *Queries) ListCredentialAdmins(ctx context.Context, arg ListCredentialAdminsParams) ([]ListCredentialAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listCredentialAdmins, arg.OrgID, arg.ResourceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCredentialAdminsRow
+	for rows.Next() {
+		var i ListCredentialAdminsRow
+		if err := rows.Scan(&i.ResourceID, &i.Kind, &i.Username); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCredentialKinds = `-- name: ListCredentialKinds :many
@@ -733,10 +787,11 @@ func (q *Queries) UpdateSecretStore(ctx context.Context, arg UpdateSecretStorePa
 }
 
 const upsertCredential = `-- name: UpsertCredential :execrows
-INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, ref, slot)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, ref, slot, username)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (resource_id, slot) DO UPDATE
-SET kind = EXCLUDED.kind, ciphertext = EXCLUDED.ciphertext, key_id = EXCLUDED.key_id, ref = EXCLUDED.ref, updated_at = now()
+SET kind = EXCLUDED.kind, ciphertext = EXCLUDED.ciphertext, key_id = EXCLUDED.key_id, ref = EXCLUDED.ref,
+    username = EXCLUDED.username, updated_at = now()
 WHERE credential.org_id = EXCLUDED.org_id
 `
 
@@ -748,10 +803,12 @@ type UpsertCredentialParams struct {
 	KeyID      *string
 	Ref        *string
 	Slot       string
+	Username   string
 }
 
 // The DO UPDATE only touches a row of the same organization. A row holds a
-// sealed value or a ref: writing one clears the other.
+// sealed value or a ref: writing one clears the other. username is set only
+// in the admin slot (credential_username_check).
 func (q *Queries) UpsertCredential(ctx context.Context, arg UpsertCredentialParams) (int64, error) {
 	result, err := q.db.Exec(ctx, upsertCredential,
 		arg.OrgID,
@@ -761,6 +818,7 @@ func (q *Queries) UpsertCredential(ctx context.Context, arg UpsertCredentialPara
 		arg.KeyID,
 		arg.Ref,
 		arg.Slot,
+		arg.Username,
 	)
 	if err != nil {
 		return 0, err

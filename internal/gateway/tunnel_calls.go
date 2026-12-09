@@ -27,9 +27,10 @@ var ErrLoginFailed = errors.New("login to the target failed")
 // Secret is a revealed resource credential; it is never logged or stored.
 // ref is the credential reference the pipeline resolves into Value.
 type Secret struct {
-	Kind  string
-	Value []byte
-	ref   string
+	Kind     string
+	Value    []byte
+	Username string // the login name of the admin slot; "": from the resource config
+	ref      string
 }
 
 // LogValue keeps the credential out of logs.

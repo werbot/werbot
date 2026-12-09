@@ -13,7 +13,7 @@ import (
 // secretOf is the Secret of a credential the server handed out: its value,
 // or its reference for the pipeline to resolve. nil is no credential.
 func secretOf(c *gatewayv1.Credential) Secret {
-	return Secret{Kind: c.GetKind(), Value: c.GetValue(), ref: c.GetRef()}
+	return Secret{Kind: c.GetKind(), Value: c.GetValue(), Username: c.GetUsername(), ref: c.GetRef()}
 }
 
 // IssueWorkloadJWT asks for a workload JWT of this gateway for jwt store
