@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -18,12 +19,14 @@ import (
 	"github.com/werbot/werbot/pkg/werbot/server"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/sdk/audit"
+	"github.com/werbot/werbot/sdk/secrets"
 )
 
 func init() {
 	sdk.Register(sdk.Module{Name: "compat", Features: []sdk.Feature{sdk.FeatureSAML}, Workers: 1,
 		MailTemplates: map[string]sdk.MailTemplate{"notice": {Subject: "Notice", HTML: `{{define "content"}}{{.text}}{{end}}`}},
 		Init:          initServer, InitGateway: initGateway})
+	secrets.Register(secretKind{})
 }
 
 func main() { werbot.Main("sdkcompat", server.Run) }
@@ -211,4 +214,82 @@ func (channel) Notify(_ context.Context, n sdk.Notification) (string, error) {
 	_ = []string{sdk.NotifyApproval, sdk.NotifyBreakGlass, sdk.NotifyAgentDangerous, sdk.NotifyDenial}
 	_ = []any{n.OrgID, n.Kind, n.Approval, n.Recipients, n.Title, n.Text, n.URL, n.Status, n.ChatApprove}
 	return "", nil
+}
+
+// secretKind is a secret store kind with every optional part; its Fetch uses
+// the optional parts of the core's Auth.
+type secretKind struct{}
+
+var (
+	_ secrets.Describer    = secretKind{}
+	_ secrets.Retryable    = secretKind{}
+	_ secrets.BatchFetcher = secretKind{}
+)
+
+func (secretKind) Kind() string         { return "compat_sm" }
+func (secretKind) Scheme() string       { return "compat" }
+func (secretKind) Feature() sdk.Feature { return sdk.FeatureCloudSecrets }
+
+func (secretKind) AuthMethods() map[string]secrets.Material {
+	return map[string]secrets.Material{"jwt": secrets.MaterialJWT, "key": secrets.MaterialSecret,
+		"pod": secrets.MaterialSAToken, "cert": secrets.MaterialCert}
+}
+
+func (secretKind) ValidateStore(s secrets.Store) (secrets.Store, error) {
+	_ = []any{s.ID, s.Name, s.Kind, s.Address, s.Namespace, s.CAPEM, s.KVMounts, s.AuthMethod, s.AuthConfig}
+	return s, nil
+}
+
+func (secretKind) ValidateRef(_ secrets.Store, r secrets.Ref) error {
+	_ = []any{r.Scheme, r.Store, r.Mount, r.Path, r.Key, r.Version, r.VersionID}
+	if r.Pinned() {
+		return errors.New("compat refs are never pinned")
+	}
+	return nil
+}
+
+func (secretKind) Fetch(ctx context.Context, s secrets.Store, r secrets.Ref, auth secrets.Auth) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, secrets.FetchTimeout)
+	defer cancel()
+	if _, err := secrets.ParseRef(r.String()); err != nil {
+		return nil, err
+	}
+	_, _ = secrets.LookupScheme(r.Scheme)
+	_, _ = secrets.Lookup(s.Kind)
+	_ = secrets.Kinds()
+	if _, _, err := auth.Login(ctx, s); err != nil {
+		return nil, err
+	}
+	if d, ok := auth.(secrets.Dialer); ok {
+		if _, err := d.DialContext(ctx, "tcp", s.Address); err != nil {
+			return nil, secrets.ErrUnavailable
+		}
+	}
+	w, ok := auth.(secrets.WorkloadIdentity)
+	if !ok {
+		return nil, secrets.ErrUnavailable
+	}
+	if _, _, err := w.JWT(ctx, s); err != nil {
+		return nil, err
+	}
+	if _, err := w.Certificate(ctx, s); err != nil {
+		return nil, err
+	}
+	return nil, secrets.ErrNotFound
+}
+
+func (k secretKind) Refetch(ctx context.Context, s secrets.Store, r secrets.Ref, auth secrets.Auth, hint secrets.RetryHint) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, secrets.RefetchTimeout)
+	defer cancel()
+	_ = hint.Rejected
+	return k.Fetch(ctx, s, r, auth)
+}
+
+func (k secretKind) FetchBatch(ctx context.Context, s secrets.Store, refs []secrets.Ref, auth secrets.Auth) []secrets.Result {
+	out := make([]secrets.Result, len(refs))
+	for i, r := range refs {
+		v, err := k.Fetch(ctx, s, r, auth)
+		out[i] = secrets.Result{Value: v, Err: err}
+	}
+	return out
 }

@@ -159,9 +159,7 @@ func TestResolverAuthDialer(t *testing.T) {
 	assert.Same(t, a, calls[1].auth)
 	assert.Same(t, a, pings[0])
 
-	d, ok := a.(interface {
-		DialContext(ctx context.Context, network, addr string) (net.Conn, error)
-	})
+	d, ok := a.(secrets.Dialer)
 	require.True(t, ok, "the Auth exposes the guarded dialer")
 	_, err := d.DialContext(t.Context(), "tcp", "vault.example:8200")
 	require.ErrorIs(t, err, errDial)
