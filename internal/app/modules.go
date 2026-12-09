@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/cli"
+	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/gateway"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/config"
@@ -74,7 +76,7 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	}
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
 		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, WebURL: s.OIDC.WebURL,
-		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer}, mods)
+		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer, Credentials: s.Credential}, mods)
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}
@@ -151,4 +153,39 @@ func snapshotLicense(l *system.Licenses) *gatewayv1.LicenseGrants {
 func (s *services) llmConfigured(ctx context.Context, orgID uuid.UUID) (bool, error) {
 	set, err := s.Identity.Settings(ctx, orgID)
 	return set.LLMConfigured(), err
+}
+
+// tunnelRequirements serves the module requirements of sessions and module
+// credential reads; it reads s.modules at call time (nil without the module
+// host: no requirement).
+type tunnelRequirements struct{ s *services }
+
+func (r tunnelRequirements) Require(ctx context.Context, q sdk.RequirementQuery) (required, admin []string, err error) {
+	return r.s.modules.Require(ctx, q)
+}
+
+func (r tunnelRequirements) InstanceModules(ctx context.Context, orgID, instanceID uuid.UUID) ([]string, error) {
+	return r.s.Gateways.InstanceModules(ctx, orgID, instanceID)
+}
+
+func (r tunnelRequirements) AdminCredential(ctx context.Context, orgID, resourceID uuid.UUID) (tunnel.Secret, error) {
+	sec, err := r.s.Credential.Reveal(ctx, orgID, resourceID, credential.SlotAdmin)
+	if err != nil {
+		return tunnel.Secret{}, err
+	}
+	return tunnelSecret(sec), nil
+}
+
+// adminServed reports whether a module gw's instance runs asked for the
+// admin credential of resourceID outside a session.
+func (r tunnelRequirements) adminServed(ctx context.Context, gw tunnel.Gateway, resourceID uuid.UUID) (bool, error) {
+	_, admin, err := r.Require(ctx, sdk.RequirementQuery{OrgID: gw.OrgID, ResourceID: resourceID})
+	if err != nil || len(admin) == 0 {
+		return false, err
+	}
+	running, err := r.InstanceModules(ctx, gw.OrgID, gw.InstanceID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(admin, func(m string) bool { return slices.Contains(running, m) }), nil
 }

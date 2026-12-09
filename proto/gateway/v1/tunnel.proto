@@ -319,6 +319,11 @@ message StartSessionRequest {
 message StartSessionResponse {
   string session_id = 1;
   Credential credential = 2;
+  // the admin slot of the resource, only when a module the instance runs
+  // asked for it (sdk.Requirement.Admin); absent otherwise
+  Credential admin_credential = 3;
+  // the modules the session requires (sdk.Requirement.Required), ascending
+  repeated string required_modules = 4;
 }
 
 message Credential {
@@ -341,8 +346,10 @@ message GetWriteCredentialResponse {
 
 message GetProbeCredentialRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
-  // agent_readonly, and primary for the types with ReadonlyPrimary
-  string slot = 2 [(buf.validate.field).string = {in: ["primary", "agent_readonly"]}];
+  // agent_readonly, and primary for the types with ReadonlyPrimary (the
+  // readonly check); admin, and any other primary, for a module the instance
+  // runs whose requirement asked for the admin credential
+  string slot = 2 [(buf.validate.field).string = {in: ["primary", "agent_readonly", "admin"]}];
   // Resource.config_version of the snapshot the check reads its configuration
   // from; the server refuses the call when the resource changed since
   int64 config_version = 3 [(buf.validate.field).int64.gt = 0];

@@ -156,6 +156,48 @@ func (q *Queries) GetCredential(ctx context.Context, arg GetCredentialParams) (G
 	return i, err
 }
 
+const getCredentialInfo = `-- name: GetCredentialInfo :one
+SELECT c.id, c.kind, c.username, (c.ref IS NOT NULL)::bool AS has_ref, greatest(c.updated_at, r.updated_at)::timestamptz AS version_at
+FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
+WHERE c.org_id = $1 AND c.resource_id = $2 AND c.slot = $3 AND r.gateway_id = $4::uuid
+`
+
+type GetCredentialInfoParams struct {
+	OrgID      uuid.UUID
+	ResourceID uuid.UUID
+	Slot       string
+	GatewayID  uuid.UUID
+}
+
+type GetCredentialInfoRow struct {
+	ID        uuid.UUID
+	Kind      string
+	Username  string
+	HasRef    bool
+	VersionAt time.Time
+}
+
+// A credential of a resource of the pool gateway_id with its version time:
+// the later of the credential's and the resource's updated_at (the version
+// of GetProbeCredential).
+func (q *Queries) GetCredentialInfo(ctx context.Context, arg GetCredentialInfoParams) (GetCredentialInfoRow, error) {
+	row := q.db.QueryRow(ctx, getCredentialInfo,
+		arg.OrgID,
+		arg.ResourceID,
+		arg.Slot,
+		arg.GatewayID,
+	)
+	var i GetCredentialInfoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Username,
+		&i.HasRef,
+		&i.VersionAt,
+	)
+	return i, err
+}
+
 const getPoolSecretStore = `-- name: GetPoolSecretStore :one
 SELECT name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config, auth_secret_ciphertext, key_id
 FROM secret_store
@@ -595,6 +637,49 @@ func (q *Queries) ListUpstreamTokens(ctx context.Context, arg ListUpstreamTokens
 	return items, nil
 }
 
+const lockCredentialInfo = `-- name: LockCredentialInfo :one
+SELECT c.id, c.kind, c.username, (c.ref IS NOT NULL)::bool AS has_ref, greatest(c.updated_at, r.updated_at)::timestamptz AS version_at
+FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
+WHERE c.org_id = $1 AND c.resource_id = $2 AND c.slot = $3 AND r.gateway_id = $4::uuid
+FOR UPDATE OF c FOR SHARE OF r
+`
+
+type LockCredentialInfoParams struct {
+	OrgID      uuid.UUID
+	ResourceID uuid.UUID
+	Slot       string
+	GatewayID  uuid.UUID
+}
+
+type LockCredentialInfoRow struct {
+	ID        uuid.UUID
+	Kind      string
+	Username  string
+	HasRef    bool
+	VersionAt time.Time
+}
+
+// GetCredentialInfo under the credential row lock, which serialises Replace,
+// and a share lock of the resource row: a resource edit waits for the
+// commit, so the version checked stays the version until then.
+func (q *Queries) LockCredentialInfo(ctx context.Context, arg LockCredentialInfoParams) (LockCredentialInfoRow, error) {
+	row := q.db.QueryRow(ctx, lockCredentialInfo,
+		arg.OrgID,
+		arg.ResourceID,
+		arg.Slot,
+		arg.GatewayID,
+	)
+	var i LockCredentialInfoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Username,
+		&i.HasRef,
+		&i.VersionAt,
+	)
+	return i, err
+}
+
 const lockSecretStore = `-- name: LockSecretStore :one
 SELECT name, kind, address, ca_pem, auth_method, auth_config, auth_secret_ciphertext, key_id FROM secret_store
 WHERE id = $1 AND org_id = $2 FOR UPDATE
@@ -679,6 +764,30 @@ func (q *Queries) LockUpstreamToken(ctx context.Context, arg LockUpstreamTokenPa
 		&i.Valid,
 	)
 	return i, err
+}
+
+const replaceCredentialValue = `-- name: ReplaceCredentialValue :exec
+UPDATE credential SET ciphertext = $1, key_id = $2, updated_at = clock_timestamp()
+WHERE id = $3 AND org_id = $4
+`
+
+type ReplaceCredentialValueParams struct {
+	Ciphertext []byte
+	KeyID      *string
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+}
+
+// A new sealed value of a stored credential; clock_timestamp, not the
+// transaction start, so the version always grows.
+func (q *Queries) ReplaceCredentialValue(ctx context.Context, arg ReplaceCredentialValueParams) error {
+	_, err := q.db.Exec(ctx, replaceCredentialValue,
+		arg.Ciphertext,
+		arg.KeyID,
+		arg.ID,
+		arg.OrgID,
+	)
+	return err
 }
 
 const secretStoreInUse = `-- name: SecretStoreInUse :one

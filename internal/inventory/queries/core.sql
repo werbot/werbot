@@ -187,6 +187,10 @@ WHERE id = @id;
 -- name: HeartbeatInstance :execrows
 UPDATE gateway_instance SET last_seen_at = now(), version = @version, connectors = @connectors, modules = @modules WHERE id = @id;
 
+-- name: InstanceModules :one
+-- The modules the instance runs, as its last heartbeat sent them.
+SELECT modules FROM gateway_instance WHERE id = @id AND org_id = @org_id;
+
 -- name: DeleteInstance :one
 DELETE FROM gateway_instance WHERE id = @id AND org_id = @org_id RETURNING gateway_id;
 

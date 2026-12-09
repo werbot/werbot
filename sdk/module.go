@@ -143,6 +143,14 @@ type Host interface {
 	// SnapshotChanged makes the server rebuild the snapshots of orgID, and
 	// so the module's parts, once tx commits.
 	SnapshotChanged(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error
+	// AddSessionRequirement adds r, asked for every session and module
+	// credential read of a resource while r.Feature() is enforced. Call it
+	// only from Init, with r.Feature() among the module's Features. It
+	// panics on a call after Init and a foreign feature.
+	AddSessionRequirement(r SessionRequirement)
+	// Credentials reads and replaces resource credentials for the module's
+	// gateways; usable from Init on.
+	Credentials() Credentials
 	// HandleGatewayCall registers fn for GatewayHost.Call of method
 	// "<module>.<name>" (name ^[a-z][a-z0-9_]{0,63}$) from the module's
 	// gateways. The core answers PermissionDenied while the module is not

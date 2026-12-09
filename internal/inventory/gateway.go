@@ -267,3 +267,17 @@ func (g *Gateways) DeleteInstance(ctx context.Context, id uuid.UUID) error {
 			map[string]any{"gateway_id": gatewayID.String()})
 	})
 }
+
+// InstanceModules returns the modules an instance of orgID runs, as its last
+// heartbeat sent them; an instance of another organization is NotFound.
+func (g *Gateways) InstanceModules(ctx context.Context, orgID, instanceID uuid.UUID) ([]string, error) {
+	var mods []string
+	err := dbx.System(ctx, g.pool, dbx.ReasonTunnel, func(tx pgx.Tx) (err error) {
+		mods, err = newStore(tx).InstanceModules(ctx, dbq.InstanceModulesParams{ID: instanceID, OrgID: orgID})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("gateway instance not found: %w", apperr.ErrNotFound)
+	}
+	return mods, err
+}

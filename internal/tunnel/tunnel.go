@@ -165,6 +165,7 @@ type Deps struct {
 	TargetCerts  TargetCerts         // nil: SignTargetCert is unimplemented
 	SecretStores SecretStores        // nil: GetSecretStoreAuth and IssueWorkloadJWT are unimplemented
 	ModuleCalls  ModuleCalls         // nil: every ModuleCall is an unknown module call
+	Requirements Requirements        // nil: no module requirements
 	Country      func(netip.Addr) string
 	Metrics      *metrics.Registry // nil: a private registry
 	Logger       *slog.Logger      // nil: slog.Default()

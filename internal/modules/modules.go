@@ -21,6 +21,7 @@ import (
 
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/audit/export"
+	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -64,6 +65,8 @@ type Config struct {
 	SignJWT func(claims map[string]any) (string, error)
 	// Issuer is the AS issuer (WERBOT_PUBLIC_URL), the iss of workload JWTs.
 	Issuer string
+	// Credentials serves Host.Credentials.
+	Credentials *credential.Service
 }
 
 // safeHTTPTimeout bounds a request of Host.SafeHTTP.

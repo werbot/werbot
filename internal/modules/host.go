@@ -20,6 +20,7 @@ type module struct {
 	initErr error       // the first refused registration of Init
 	bg      background
 	part    sdk.SnapshotPart // AddSnapshotPart; nil: none
+	reqs    []sdk.SessionRequirement
 }
 
 var _ sdk.Host = (*module)(nil)

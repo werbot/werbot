@@ -44,6 +44,7 @@ type tunnelCredentials struct {
 	agents   *agentic.Service
 	pol      *policy.Service
 	mcp      mcpCreds
+	req      tunnelRequirements
 }
 
 // Reveal returns an empty secret for a resource without a primary credential
@@ -166,26 +167,34 @@ func tunnelSecret(sec credential.Secret) tunnel.Secret {
 // is reports whether p is set to id.
 func is(p *uuid.UUID, id uuid.UUID) bool { return p != nil && *p == id }
 
-// ProbeCredential is the slot credential of a resource of gw's pool whose
-// check status is not none, with the check version: the later of the
-// credential's and the resource's updated_at, in microseconds. slot is
-// agent_readonly, or primary for a type whose check reads it
-// (connector.Type ReadonlyPrimary, Ruling G1); primary of any other type is
-// InvalidArgument, never revealed. A missing credential is NotFound, never
-// an empty secret; no audit (as a heartbeat, owner answer O1).
-// configVersion is the resource's updated_at in the caller's snapshot: a
-// resource changed since is FailedPrecondition, so a check of an older
+// ProbeCredential is the slot credential of a resource of gw's pool with
+// its version: the later of the credential's and the resource's updated_at,
+// in microseconds. The readonly check reads agent_readonly, or primary for
+// a type whose check reads it (connector.Type ReadonlyPrimary, Ruling G1),
+// of a resource whose check status is not none. A module the instance runs
+// reads admin, or any other primary, when its requirement asked for the
+// admin credential (moduleRoute); otherwise the admin slot is NotFound and
+// any other primary InvalidArgument, never revealed. A missing credential
+// is NotFound, never an empty secret; no audit (as a heartbeat, owner answer
+// O1). configVersion is the resource's updated_at in the caller's snapshot:
+// a resource changed since is FailedPrecondition, so a check of an older
 // configuration never gets the current version.
 func (c tunnelCredentials) ProbeCredential(ctx context.Context, gw tunnel.Gateway, resourceID uuid.UUID, configVersion int64, slot string) (tunnel.Secret, int64, error) {
 	r, err := c.inv.Get(ctx, gw.OrgID, resourceID)
 	if err != nil {
 		return tunnel.Secret{}, 0, err
 	}
-	if r.GatewayID == nil || *r.GatewayID != gw.ID || r.AgentReadonlyStatus == "none" {
-		return tunnel.Secret{}, 0, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+	if r.GatewayID == nil || *r.GatewayID != gw.ID {
+		return tunnel.Secret{}, 0, errProbeNotFound
 	}
-	if t, _ := connector.Lookup(r.Type); slot != credential.SlotAgentReadonly && (slot != credential.SlotPrimary || !t.ReadonlyPrimary) {
-		return tunnel.Secret{}, 0, fmt.Errorf("slot: %w", apperr.ErrInvalidArgument)
+	module, err := c.moduleRoute(ctx, gw, r, slot)
+	if err != nil {
+		return tunnel.Secret{}, 0, err
+	}
+	if !module {
+		if err := readonlyProbe(r, slot); err != nil {
+			return tunnel.Secret{}, 0, err
+		}
 	}
 	if r.UpdatedAt.UnixMicro() != configVersion {
 		return tunnel.Secret{}, 0, fmt.Errorf("resource changed since the snapshot: %w", apperr.ErrFailedPrecondition)
@@ -195,4 +204,36 @@ func (c tunnelCredentials) ProbeCredential(ctx context.Context, gw tunnel.Gatewa
 		return tunnel.Secret{}, 0, err
 	}
 	return tunnelSecret(sec), max(sec.Version, r.UpdatedAt.UnixMicro()), nil
+}
+
+var errProbeNotFound = fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+
+// moduleRoute reports whether a module reads slot of r: the admin slot, or a
+// primary outside the readonly check, when a module gw's instance runs asked
+// for the admin credential (the requirements are asked only then). The
+// admin slot without one is NotFound.
+func (c tunnelCredentials) moduleRoute(ctx context.Context, gw tunnel.Gateway, r inventory.Resource, slot string) (bool, error) {
+	t, _ := connector.Lookup(r.Type)
+	readonlyPrimary := t.ReadonlyPrimary && r.AgentReadonlyStatus != "none"
+	if slot != credential.SlotAdmin && (slot != credential.SlotPrimary || readonlyPrimary) {
+		return false, nil
+	}
+	ok, err := c.req.adminServed(ctx, gw, r.ID)
+	if err == nil && !ok && slot == credential.SlotAdmin {
+		err = errProbeNotFound
+	}
+	return ok, err
+}
+
+// readonlyProbe refuses what the readonly check never reads: a resource
+// whose check status is none (NotFound), a slot other than agent_readonly
+// and the primary of a ReadonlyPrimary type (InvalidArgument).
+func readonlyProbe(r inventory.Resource, slot string) error {
+	if r.AgentReadonlyStatus == "none" {
+		return errProbeNotFound
+	}
+	if t, _ := connector.Lookup(r.Type); slot != credential.SlotAgentReadonly && (slot != credential.SlotPrimary || !t.ReadonlyPrimary) {
+		return fmt.Errorf("slot: %w", apperr.ErrInvalidArgument)
+	}
+	return nil
 }

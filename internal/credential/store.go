@@ -19,6 +19,9 @@ type Store interface {
 	ListCredentialRefs(ctx context.Context, arg dbq.ListCredentialRefsParams) ([]dbq.ListCredentialRefsRow, error)
 	ListCredentialAdmins(ctx context.Context, arg dbq.ListCredentialAdminsParams) ([]dbq.ListCredentialAdminsRow, error)
 	GetResourceType(ctx context.Context, arg dbq.GetResourceTypeParams) (string, error)
+	GetCredentialInfo(ctx context.Context, arg dbq.GetCredentialInfoParams) (dbq.GetCredentialInfoRow, error)
+	LockCredentialInfo(ctx context.Context, arg dbq.LockCredentialInfoParams) (dbq.LockCredentialInfoRow, error)
+	ReplaceCredentialValue(ctx context.Context, arg dbq.ReplaceCredentialValueParams) error
 	GetResourcePool(ctx context.Context, arg dbq.GetResourcePoolParams) (*uuid.UUID, error)
 	ShareRefStore(ctx context.Context, arg dbq.ShareRefStoreParams) (dbq.ShareRefStoreRow, error)
 	ListSecretStores(ctx context.Context, arg dbq.ListSecretStoresParams) ([]dbq.ListSecretStoresRow, error)

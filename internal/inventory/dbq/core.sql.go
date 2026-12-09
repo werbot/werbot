@@ -682,6 +682,23 @@ func (q *Queries) InsertLabels(ctx context.Context, arg InsertLabelsParams) erro
 	return err
 }
 
+const instanceModules = `-- name: InstanceModules :one
+SELECT modules FROM gateway_instance WHERE id = $1 AND org_id = $2
+`
+
+type InstanceModulesParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// The modules the instance runs, as its last heartbeat sent them.
+func (q *Queries) InstanceModules(ctx context.Context, arg InstanceModulesParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, instanceModules, arg.ID, arg.OrgID)
+	var modules []string
+	err := row.Scan(&modules)
+	return modules, err
+}
+
 const listGateways = `-- name: ListGateways :many
 SELECT id, org_id, name, created_at, ssh_address, ws_url, host_key_ciphertext, host_key_key_id
 FROM gateway WHERE org_id = $1 ORDER BY name

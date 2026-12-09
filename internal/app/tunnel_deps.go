@@ -26,7 +26,7 @@ import (
 // newTunnelDeps adapts the domain services to the tunnel handler.
 func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunnel.Deps {
 	creds := tunnelCredentials{c: s.Credential, inv: s.Inventory, sessions: s.Sessions, acc: s.Access, ids: s.Identity, agents: s.Agents,
-		pol: s.Policy, mcp: s.MCP}
+		pol: s.Policy, mcp: s.MCP, req: tunnelRequirements{s}}
 	return tunnel.Deps{
 		Gateways:     tunnelGateways{s.Gateways},
 		Users:        tunnelUsers{s.Identity, s.Agents, s.Sessions},
@@ -46,6 +46,7 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		TargetCerts:  s.Identity,
 		SecretStores: tunnelSecretStores{s.Credential, s.MCP},
 		ModuleCalls:  tunnelModuleCalls{s},
+		Requirements: tunnelRequirements{s},
 		Country:      s.Policy.Country,
 		Metrics:      reg,
 		Logger:       logger,

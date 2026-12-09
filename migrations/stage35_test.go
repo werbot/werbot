@@ -57,3 +57,30 @@ func TestMigrationCredentialSlotAdmin(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, insertSlotCredential(pool, f, other, "admin", "wb_admin"), "up again")
 }
+
+// TestModuleReadableSchema pins the core columns Enterprise modules read
+// with their own SQL: renaming one or changing its type breaks them.
+func TestModuleReadableSchema(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	want := map[string]string{
+		"resource.id": "uuid", "resource.org_id": "uuid", "resource.type": "text", "resource.gateway_id": "uuid",
+		"session.id": "uuid", "session.org_id": "uuid", "session.resource_id": "uuid", "session.gateway_id": "uuid",
+		"session.ended_at": "timestamp with time zone",
+		"credential.id":    "uuid", "credential.org_id": "uuid", "credential.resource_id": "uuid", "credential.slot": "text",
+		"credential.ref":      "text",
+		"secret_store.org_id": "uuid", "secret_store.name": "text", "secret_store.kind": "text",
+	}
+	rows, err := pool.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name IN ('resource', 'session', 'credential', 'secret_store')`)
+	require.NoError(t, err)
+	got := map[string]string{}
+	for rows.Next() {
+		var col, typ string
+		require.NoError(t, rows.Scan(&col, &typ))
+		if _, ok := want[col]; ok {
+			got[col] = typ
+		}
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, want, got)
+}

@@ -150,3 +150,26 @@ SELECT cert_pem, ciphertext, key_id FROM workload_ca WHERE org_id = @org_id;
 -- A concurrent first use inserts nothing and reads the winner's row.
 INSERT INTO workload_ca (org_id, cert_pem, ciphertext, key_id) VALUES (@org_id, @cert_pem, @ciphertext, @key_id)
 ON CONFLICT (org_id) DO NOTHING;
+
+-- name: GetCredentialInfo :one
+-- A credential of a resource of the pool gateway_id with its version time:
+-- the later of the credential's and the resource's updated_at (the version
+-- of GetProbeCredential).
+SELECT c.id, c.kind, c.username, (c.ref IS NOT NULL)::bool AS has_ref, greatest(c.updated_at, r.updated_at)::timestamptz AS version_at
+FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
+WHERE c.org_id = @org_id AND c.resource_id = @resource_id AND c.slot = @slot AND r.gateway_id = @gateway_id::uuid;
+
+-- name: LockCredentialInfo :one
+-- GetCredentialInfo under the credential row lock, which serialises Replace,
+-- and a share lock of the resource row: a resource edit waits for the
+-- commit, so the version checked stays the version until then.
+SELECT c.id, c.kind, c.username, (c.ref IS NOT NULL)::bool AS has_ref, greatest(c.updated_at, r.updated_at)::timestamptz AS version_at
+FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
+WHERE c.org_id = @org_id AND c.resource_id = @resource_id AND c.slot = @slot AND r.gateway_id = @gateway_id::uuid
+FOR UPDATE OF c FOR SHARE OF r;
+
+-- name: ReplaceCredentialValue :exec
+-- A new sealed value of a stored credential; clock_timestamp, not the
+-- transaction start, so the version always grows.
+UPDATE credential SET ciphertext = @ciphertext, key_id = @key_id, updated_at = clock_timestamp()
+WHERE id = @id AND org_id = @org_id;
