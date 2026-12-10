@@ -38,6 +38,8 @@ type clientSide struct {
 	last    *item         // the last query or execute: client COPY data counts to it
 	made    *atomic.Int32 // the answer to the Parse or Bind that stored a name last
 	cycles  uint64        // Syncs passed
+	// copyFail (NoBulkCopy) follows each query and execute to the database.
+	copyFail []byte
 
 	resets     atomic.Uint64 // the database side counts SQL PREPARE, DEALLOCATE and DISCARD
 	resetsSeen uint64
@@ -113,6 +115,9 @@ func (c *clientSide) send(it *item, typ byte, body []byte) error {
 		return err
 	}
 	_, err := c.w.Write(body)
+	if err == nil && c.copyFail != nil && (typ == 'Q' || typ == 'E') {
+		_, err = c.w.Write(c.copyFail)
+	}
 	return err
 }
 

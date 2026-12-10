@@ -29,6 +29,8 @@ type gwOpts struct {
 	hooks  gateway.SessionHooks
 	secret string                                                            // the session's password (default appPass)
 	dial   func(ctx context.Context, network, addr string) (net.Conn, error) // the session's dialer (nil: tcp)
+	// restrict is what the sessions may not do (a gated session: RestrictAll).
+	restrict gateway.Restrictions
 }
 
 // gw serves Connector sessions of one resource on a loopback listener.
@@ -84,7 +86,7 @@ func startGW(t testing.TB, addr string, o gwOpts) *gw {
 			}
 			// the client stream as the pipeline hands it (countStream): no ReadFrom, WriteTo or deadlines
 			s := &gateway.Session{ID: uuid.New(), Resource: res, Stream: struct{ io.ReadWriteCloser }{nc}, Recording: g.rec, Dial: tcpDial,
-				Secret: gateway.Secret{Kind: string(connector.CredentialPassword), Value: []byte(secret)}}
+				Secret: gateway.Secret{Kind: string(connector.CredentialPassword), Value: []byte(secret)}, Restrictions: o.restrict}
 			if o.dial != nil {
 				s.Dial = o.dial
 			}

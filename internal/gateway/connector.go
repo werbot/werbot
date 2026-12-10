@@ -63,10 +63,13 @@ type PreSession interface {
 }
 
 // PreSessionResult is what a PreSession learned: Handled ends the stream without
-// a session, DBName is the database StartSession records.
+// a session, DBName is the database StartSession records, State is what the
+// connector keeps for its later calls on the session (Session.PreSession);
+// the core only carries it.
 type PreSessionResult struct {
 	Handled bool
 	DBName  string
+	State   any
 }
 
 // GateNotifier is an optional Connector interface of a stream accepted
@@ -169,6 +172,9 @@ type Session struct {
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
 	// Restrictions are what a gated session may not do (RestrictAll).
 	Restrictions Restrictions
+	// PreSession is the State of the stream's PreSession, for the
+	// connector's GateWait, GateRefuse and Serve; nil without one.
+	PreSession any
 	// GateHeld: the connector's GateWait told the client to wait for a
 	// gate; the connector sets it, Serve then skips what GateWait sent.
 	GateHeld bool

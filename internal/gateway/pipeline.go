@@ -185,7 +185,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	p.active.add(id, t) // reported in heartbeats from now on, so the server keeps the session
 	s := &Session{
 		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
-		Command: r.Command, Classes: req.Classes, Paths: req.Paths, Console: req.Console,
+		PreSession: args.preState, Command: r.Command, Classes: req.Classes, Paths: req.Paths, Console: req.Console,
 		SignCert: p.signCert(id), CheckHostCert: p.checkHostCert, admin: st.Admin,
 		PinKey:    func(alg string, key []byte) error { return p.pinKey(res, alg, key) },
 		Dial:      p.dial,

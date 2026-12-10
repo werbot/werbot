@@ -74,13 +74,16 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 		OnCancel:   func() { g.Log(dbproxy.Entry{T: time.Since(t0), Kind: "cancel", DB: db}) },
 	})
 	defer release()
-	if _, err := s.Stream.Write(handshake(msg, hc.ParameterStatuses, key, hc.TxStatus)); err != nil {
+	if _, err := s.Stream.Write(handshake(msg, s.GateHeld, hc.ParameterStatuses, key, hc.TxStatus)); err != nil {
 		return nil // the client is gone
 	}
 	c, d := newRelay(ctx, cr, hc.Conn, s.Stream, g, sessionLog{t0: t0, db: db, params: cfg.GetRecordParams(), secret: s.Secret})
 	c.agent, c.out.status = agentOf(s, h, cfg, msg.Parameters, db), hc.TxStatus
 	c.lex.start(hc.ParameterStatuses, h.Limits == nil && hidesSettings(msg.Parameters))
 	d.lim = newLimiter(h, cutCanceler(ctx, key, s.Resource.ID))
+	if s.Restrictions.NoBulkCopy {
+		guardCopy(c, d, cutCanceler(ctx, key, s.Resource.ID))
+	}
 	return relay(ctx, s, hc, c, d)
 }
 

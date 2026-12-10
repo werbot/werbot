@@ -21,6 +21,7 @@ type startArgs struct {
 	Transport       string // "tcp" | "ws" | "internal"
 	RunID, ToolCall uuid.UUID
 	DBName          string // "": none
+	preState        any    // PreSessionResult.State, for Session.PreSession; not sent
 }
 
 // startOf is the start of u's session for r: the front and transport of r
