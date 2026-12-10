@@ -93,6 +93,25 @@ func issuerOf(ci sdk.CredentialIssuer, grant func(sdk.Feature) sdk.Grant) gatewa
 		Applies: func(r sdkgw.Resource) bool { return grant(f).Enforce && ci.Applies(r) }}
 }
 
+// AddSessionGate adds g to the pipeline (gateOf).
+func (g *gatewayHost) AddSessionGate(sg sdk.SessionGate) {
+	if !g.initing.Load() {
+		panic("sdk: AddSessionGate called outside InitGateway")
+	}
+	if f := sg.Feature(); !slices.Contains(g.m.Features, f) {
+		panic(fmt.Sprintf("sdk: session gate feature %q not in module %q", f, g.m.Name))
+	}
+	g.rt.AddGate(gateOf(sg, g.lic.Grant))
+}
+
+// gateOf is sg as the pipeline calls it: it applies only while
+// sg.Feature() is enforced by grant.
+func gateOf(sg sdk.SessionGate, grant func(sdk.Feature) sdk.Grant) gateway.Gate {
+	f := sg.Feature()
+	return gateway.Gate{Feature: string(f), Admit: sg.Admit,
+		Applies: func(s sdkgw.Session) bool { return grant(f).Enforce && sg.Applies(s) }}
+}
+
 // InitGateway runs InitGateway of every module that has one, by Name, and
 // returns their names for the heartbeat. Grants come from lic, which holds
 // those of the last snapshot; parts and snapshot callbacks go through rt.

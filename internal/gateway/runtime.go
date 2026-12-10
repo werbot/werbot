@@ -22,6 +22,7 @@ type Runtime struct {
 	calls       atomic.Pointer[tunnelClient] // the tunnel of Call; nil: none yet
 	reports     atomic.Pointer[reportSink]   // the spool of Report; nil: none yet
 	issuers     atomic.Pointer[[]Issuer]     // the credential issuers, in the order added; nil: none
+	gateList    atomic.Pointer[[]Gate]       // the session gates, in the order added; nil: none
 	pipe        atomic.Pointer[Pipeline]     // the pipeline of the module services; nil: none yet
 
 	mu        sync.Mutex

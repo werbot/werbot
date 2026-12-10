@@ -64,6 +64,13 @@ func (h *Host) EnqueueChannels(ctx context.Context, tx pgx.Tx, n sdk.Notificatio
 	return nil
 }
 
+// NotifyChannels is EnqueueChannels of n without an approval: a module's
+// notification never makes the worker read one.
+func (m *module) NotifyChannels(ctx context.Context, tx pgx.Tx, n sdk.Notification) error {
+	n.Approval = nil
+	return m.host.EnqueueChannels(ctx, tx, n)
+}
+
 // channelWorker delivers notify.channel jobs.
 type channelWorker struct {
 	river.WorkerDefaults[NotifyChannelArgs]

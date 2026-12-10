@@ -95,7 +95,8 @@ func TestRuntimeResource(t *testing.T) {
 
 	got, ok := rt.Resource(id)
 	require.True(t, ok)
-	require.Equal(t, sdkgw.Resource{ID: id, Name: "target", Type: "ssh", Config: r.GetConfigJson(), MaxDuration: time.Hour}, got)
+	require.Equal(t, sdkgw.Resource{ID: id, Name: "target", Type: "ssh", Config: r.GetConfigJson(), MaxDuration: time.Hour,
+		Category: "servers", Kinds: []string{"terminal", "exec", "stream"}}, got)
 	config := string(r.GetConfigJson())
 	got.Config[0] = 'x'
 	again, _ := rt.Resource(id)

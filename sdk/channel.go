@@ -16,6 +16,8 @@ const (
 	NotifyAgentDangerous = "agent_dangerous"
 	// NotifyDenial: the requester's access request was denied or expired.
 	NotifyDenial = "denial"
+	// NotifyModeration: a moderated session waits for its moderators.
+	NotifyModeration = "moderation"
 )
 
 // ApprovalChannel delivers notifications to a chat (Slack, Teams,
@@ -37,12 +39,12 @@ type ApprovalChannel interface {
 // Notification is what the core tells a channel.
 type Notification struct {
 	OrgID      uuid.UUID
-	Kind       string    // NotifyApproval, NotifyBreakGlass, NotifyAgentDangerous or NotifyDenial
+	Kind       string    // NotifyApproval, NotifyBreakGlass, NotifyAgentDangerous, NotifyDenial or NotifyModeration
 	Approval   *Approval // the approval it is about; nil: none
 	Recipients []uuid.UUID
 	Title      string
 	Text       string
-	URL        string // the page of the approval in the web UI
+	URL        string // the page of the approval (or of the session) in the web UI
 	Status     string // the approval's status
 	// ChatApprove reports whether the approval may be decided from a chat:
 	// every manual policy that governs it (every step of a plan) allows it.

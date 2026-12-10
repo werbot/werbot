@@ -1,5 +1,5 @@
 // Package gateway holds the session types the core hands to module hooks on
-// a gateway (sdk.CredentialIssuer). It imports only the standard library
+// a gateway (sdk.CredentialIssuer, sdk.SessionGate). It imports only the standard library
 // and github.com/google/uuid; its surface is frozen in v1.
 package gateway
 
@@ -26,6 +26,8 @@ type Resource struct {
 	Name, Type  string
 	Config      []byte        // protojson of the connector config
 	MaxDuration time.Duration // the session length limit; 0: none
+	Category    string        // the category of Type: "servers", "databases", ...
+	Kinds       []string      // the session kinds Type serves: KindTerminal, ...
 }
 
 // User is who opened the session.
@@ -38,6 +40,7 @@ type User struct {
 // Session is a session the gateway opens.
 type Session struct {
 	ID       uuid.UUID
+	Kind     string // KindTerminal, KindExec, KindStream or KindDatagram
 	User     User
 	Resource Resource
 	Secret   Secret

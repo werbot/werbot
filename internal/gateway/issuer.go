@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
@@ -171,17 +172,22 @@ func (p *Pipeline) issueErrors(feature, op string) *metrics.Counter {
 // sdkSession is a copy of s for an issuer: Resource.MaxDuration is the
 // session's limit (the gateway's when the resource sets none).
 func (p *Pipeline) sdkSession(s *Session) sdkgw.Session {
-	u := sdkgw.User{ID: s.User.ID, Login: s.User.Login}
-	if a := s.User.Agent; a != nil {
-		id := a.ID
-		u.Agent = &id
-	}
-	return sdkgw.Session{ID: s.ID, User: u, Resource: p.sdkResource(s.Resource), Secret: sdkSecret(s.Secret)}
+	out := p.gateSession(s)
+	out.Secret = sdkSecret(s.Secret)
+	return out
 }
 
+// sdkResource is a copy of r for a module; Category and Kinds are those of
+// its type.
 func (p *Pipeline) sdkResource(r Resource) sdkgw.Resource {
 	_, maxDur := limits(r, p.cfg)
-	return sdkgw.Resource{ID: r.ID, Name: r.Name, Type: r.Type, Config: bytes.Clone(r.Config), MaxDuration: maxDur}
+	typ, _ := connector.Lookup(r.Type)
+	kinds := make([]string, len(typ.Kinds))
+	for i, k := range typ.Kinds {
+		kinds[i] = string(k)
+	}
+	return sdkgw.Resource{ID: r.ID, Name: r.Name, Type: r.Type, Config: bytes.Clone(r.Config), MaxDuration: maxDur,
+		Category: string(typ.Category), Kinds: kinds}
 }
 
 func sdkSecret(s Secret) sdkgw.Secret {

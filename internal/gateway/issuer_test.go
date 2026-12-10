@@ -125,7 +125,8 @@ func TestIssueReplacesSecret(t *testing.T) {
 	got := a.sessions[0]
 	require.Equal(t, s.ID, got.ID)
 	require.Equal(t, sdkgw.User{ID: e.f.user.ID, Login: "alice"}, got.User)
-	require.Equal(t, sdkgw.Resource{ID: s.Resource.ID, Name: "fake", Type: "fake", Config: s.Resource.Config, MaxDuration: 2 * time.Hour}, got.Resource)
+	require.Equal(t, sdkgw.Resource{ID: s.Resource.ID, Name: "fake", Type: "fake", Config: s.Resource.Config, MaxDuration: 2 * time.Hour,
+		Kinds: []string{"terminal", "exec", "stream"}}, got.Resource)
 	require.Equal(t, sdkgw.Secret{Kind: "password", Value: []byte("s3cret-value")}, got.Secret)
 	require.Equal(t, []sdkgw.Secret{{Kind: "password", Value: []byte(adminMarker), Username: "wb_admin"}}, a.admins)
 
