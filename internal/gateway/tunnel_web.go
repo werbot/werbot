@@ -21,7 +21,8 @@ const (
 )
 
 // WebTicket is a stream ticket the server resolved: Mode "web" opens a
-// terminal on Resource with Window, "observe" watches SessionID; "exec" runs
+// terminal on Resource with Window, "observe" watches SessionID, "moderate"
+// watches and commands the gated SessionID as a moderator; "exec" runs
 // Command and "stream" opens Target ("": the resource's default) for an
 // agent run, with its tool call ToolCall (uuid.Nil: none). Kind is the
 // pipeline kind the server gives the mode; ClientIP is the requester's.

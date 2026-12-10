@@ -103,7 +103,7 @@ With the `ssh_ca` credential the gateway logs in to an SSH target with a certifi
 
 ### Recordings and audit export
 
-Terminal sessions are recorded as asciicast with a signed hash chain, and the web UI replays them and shows whether the recording verifies ([docs/web-terminal.md](docs/web-terminal.md)). Audit, session and query events go to a SIEM through webhook, syslog over TLS or OTLP sinks, in OCSF 1.9.0, CEF or native format, at least once and in order ([docs/audit-export.md](docs/audit-export.md)), and through native Splunk HEC, Elasticsearch, Microsoft Sentinel, IBM QRadar (LEEF) and Datadog sinks in the Enterprise edition ([docs/enterprise.md](docs/enterprise.md)).
+Terminal sessions are recorded as asciicast with a signed hash chain, and the web UI replays them and shows whether the recording verifies ([docs/web-terminal.md](docs/web-terminal.md)). In the Enterprise edition moderated sessions wait until moderators watch them live in the browser, and a moderator can pause or end them ([docs/enterprise.md](docs/enterprise.md)). Audit, session and query events go to a SIEM through webhook, syslog over TLS or OTLP sinks, in OCSF 1.9.0, CEF or native format, at least once and in order ([docs/audit-export.md](docs/audit-export.md)), and through native Splunk HEC, Elasticsearch, Microsoft Sentinel, IBM QRadar (LEEF) and Datadog sinks in the Enterprise edition ([docs/enterprise.md](docs/enterprise.md)).
 
 ### Vault
 

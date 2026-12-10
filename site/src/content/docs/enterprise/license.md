@@ -49,7 +49,7 @@ The banners read:
 
 ## Frozen settings
 
-After the grace period, protections, sign-in through Enterprise modules and exports keep working exactly as configured. Only changes to module settings are refused with `license expired`, except turning things off: an audit sink of a module kind may be disabled or deleted, and [dynamic database users](/enterprise/dynamic-db-users/) and [password rotation](/enterprise/rotation/) may be turned off for a resource. Upload a renewed license to change them again.
+After the grace period, protections, sign-in through Enterprise modules and exports keep working exactly as configured. Only changes to module settings are refused with `license expired`, except turning things off: an audit sink of a module kind may be disabled or deleted, [dynamic database users](/enterprise/dynamic-db-users/) and [password rotation](/enterprise/rotation/) may be turned off for a resource, and [moderation rules](/enterprise/moderation/) may be deleted. Upload a renewed license to change them again.
 
 ## Limits
 
