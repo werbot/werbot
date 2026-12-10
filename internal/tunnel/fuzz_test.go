@@ -86,14 +86,10 @@ func checkRead(t *testing.T, fr *gatewayv1.StreamFrame) {
 	t.Helper()
 	p := &streamPipe{recv: feed(fr)}
 	data, cols, rows, cmd, err := p.Read()
-	if _, mod := fr.GetFrame().(*gatewayv1.StreamFrame_Moderator); !mod && cmd != nil {
-		t.Fatalf("Read(%v) returned a moderator frame %v", fr, cmd)
+	if checkModerator(t, fr, data, cols, rows, cmd, err) {
+		return
 	}
 	switch v := fr.GetFrame().(type) {
-	case *gatewayv1.StreamFrame_Moderator:
-		if err != nil || data != nil || cols != 0 || !proto.Equal(cmd, v.Moderator) {
-			t.Fatalf("Read(moderator %v) = %q, %dx%d, %v, %v", v.Moderator, data, cols, rows, cmd, err)
-		}
 	case *gatewayv1.StreamFrame_Data:
 		if err != nil || cols != 0 || rows != 0 || !bytes.Equal(data, v.Data) {
 			t.Fatalf("Read(data %d bytes) = %d bytes, %dx%d, %v", len(v.Data), len(data), cols, rows, err)
@@ -105,6 +101,23 @@ func checkRead(t *testing.T, fr *gatewayv1.StreamFrame) {
 	default:
 		wantClose(t, "end", data, cols, rows, err)
 	}
+}
+
+// checkModerator: a moderator frame is returned as its command, and no
+// other frame is; it reports whether fr was a moderator frame.
+func checkModerator(t *testing.T, fr *gatewayv1.StreamFrame, data []byte, cols, rows int, cmd *gatewayv1.ModeratorCommand, err error) bool {
+	t.Helper()
+	v, mod := fr.GetFrame().(*gatewayv1.StreamFrame_Moderator)
+	if !mod {
+		if cmd != nil {
+			t.Fatalf("Read(%v) returned a moderator frame %v", fr, cmd)
+		}
+		return false
+	}
+	if err != nil || data != nil || cols != 0 || !proto.Equal(cmd, v.Moderator) {
+		t.Fatalf("Read(moderator %v) = %q, %dx%d, %v, %v", v.Moderator, data, cols, rows, cmd, err)
+	}
+	return true
 }
 
 // checkResize: a resize in the window is returned, any other is skipped.

@@ -20,9 +20,7 @@ func TestTunnelStreamCarriesModerator(t *testing.T) {
 	c := rt.nextBridge(t)
 
 	event := &gatewayv1.ModeratorCommand{Type: "joined", User: "bob", Moderators: 2, State: "running"}
-	if err := st.Send(&gatewayv1.StreamRequest{Frame: &gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: event}}}); err != nil {
-		t.Fatal(err)
-	}
+	sendModerator(t, st, event)
 	if data, cols, _, cmd, err := c.p.Read(); err != nil || data != nil || cols != 0 || !proto.Equal(cmd, event) {
 		t.Fatalf("Read = %q, %d, %v, %v; want the event", data, cols, cmd, err)
 	}
@@ -34,13 +32,18 @@ func TestTunnelStreamCarriesModerator(t *testing.T) {
 		t.Fatalf("Receive = %v, %v; want the pause command", m, err)
 	}
 
-	long := &gatewayv1.ModeratorCommand{Type: "paused", Reason: strings.Repeat("é", 257)}
-	if err := st.Send(&gatewayv1.StreamRequest{Frame: &gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: long}}}); err != nil {
-		t.Fatal(err)
-	}
+	sendModerator(t, st, &gatewayv1.ModeratorCommand{Type: "paused", Reason: strings.Repeat("é", 257)})
 	_, _, _, cmd, err := c.p.Read()
 	if err == nil {
 		t.Fatalf("Read of an over-long reason = %v; want the stream to fail", cmd)
 	}
 	c.done <- err
+}
+
+// sendModerator sends m as the gateway's moderator frame on st.
+func sendModerator(t *testing.T, st *streamClient, m *gatewayv1.ModeratorCommand) {
+	t.Helper()
+	if err := st.Send(&gatewayv1.StreamRequest{Frame: &gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: m}}}); err != nil {
+		t.Fatal(err)
+	}
 }
