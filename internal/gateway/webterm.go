@@ -79,7 +79,7 @@ func (t *webTerminal) Write(p []byte) (int, error) {
 func (t *webTerminal) pump(cancel context.CancelCauseFunc) {
 	defer close(t.resize)
 	for {
-		data, cols, rows, err := t.st.Read()
+		data, cols, rows, _, err := t.st.Read() // no command reaches a user's own session
 		switch {
 		case err != nil:
 			_ = t.inW.Close() // the connector reads EOF

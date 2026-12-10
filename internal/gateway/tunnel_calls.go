@@ -107,10 +107,10 @@ var errTicketAgent = errors.New("authenticate user: agent does not match the str
 
 // ticketAgent is u with the agent run a of the answer for the stream ticket
 // web: an exec or stream ticket needs the agent of exactly its run, sponsored
-// by u; a terminal or observe ticket is a person's, never an agent's.
+// by u; a terminal, observe or moderate ticket is a person's, never an agent's.
 func ticketAgent(u User, web *gatewayv1.WebTicket, a *gatewayv1.AgentInfo) (User, error) {
 	switch web.GetMode() {
-	case "web", "observe":
+	case "web", "observe", "moderate":
 		if a == nil {
 			return u, nil
 		}

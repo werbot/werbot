@@ -35,13 +35,15 @@ type WebTicket struct {
 	ToolCall        uuid.UUID
 }
 
-// relayStream is a browser stream through the server: Read returns data, or
-// a window size when cols > 0; a close by the other side is a
-// streamCloseError. Close is idempotent.
+// relayStream is a browser stream through the server: Read returns data, a
+// window size when cols > 0, or a moderator's command when cmd is not nil;
+// a close by the other side is a streamCloseError. Command sends an event
+// to a moderator. Close is idempotent.
 type relayStream interface {
-	Read() (data []byte, cols, rows int, err error)
+	Read() (data []byte, cols, rows int, cmd *gatewayv1.ModeratorCommand, err error)
 	Write(p []byte) error
 	Resize(cols, rows int) error
+	Command(c *gatewayv1.ModeratorCommand) error
 	Close(reason string) error
 }
 
@@ -150,25 +152,28 @@ type tunnelStream struct {
 	closed bool
 }
 
-// Read returns the next data, or the next window with cols and rows > 0;
-// other frames are skipped. A close or a failure ends the response side.
-func (s *tunnelStream) Read() ([]byte, int, int, error) {
+// Read returns the next data, the next window with cols and rows > 0, or
+// the next moderator command; other frames are skipped. A close or a
+// failure ends the response side.
+func (s *tunnelStream) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 	for {
 		m, err := s.st.Receive()
 		if err != nil {
 			_ = s.st.CloseResponse()
-			return nil, 0, 0, err
+			return nil, 0, 0, nil, err
 		}
 		switch f := m.GetFrame().GetFrame().(type) {
 		case *gatewayv1.StreamFrame_Data:
-			return f.Data, 0, 0, nil
+			return f.Data, 0, 0, nil, nil
 		case *gatewayv1.StreamFrame_Resize:
 			if cols, rows := int(f.Resize.GetCols()), int(f.Resize.GetRows()); cols > 0 && rows > 0 {
-				return nil, cols, rows, nil
+				return nil, cols, rows, nil, nil
 			}
+		case *gatewayv1.StreamFrame_Moderator:
+			return nil, 0, 0, f.Moderator, nil
 		case *gatewayv1.StreamFrame_Close:
 			_ = s.st.CloseResponse()
-			return nil, 0, 0, streamCloseError{reason: f.Close.GetReason()}
+			return nil, 0, 0, nil, streamCloseError{reason: f.Close.GetReason()}
 		}
 	}
 }
@@ -188,6 +193,11 @@ func (s *tunnelStream) Write(b []byte) error {
 func (s *tunnelStream) Resize(cols, rows int) error {
 	return s.send(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Resize{
 		Resize: &gatewayv1.Resize{Cols: int32(cols), Rows: int32(rows)}}}, false) //nolint:gosec // terminal windows are small
+}
+
+// Command sends c to the moderator of the stream.
+func (s *tunnelStream) Command(c *gatewayv1.ModeratorCommand) error {
+	return s.send(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: c}}, false)
 }
 
 // Close sends the close frame with reason and ends the request side.

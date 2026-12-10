@@ -34,6 +34,7 @@ type gateRun struct {
 	pz       pauser
 	end      func(cause error)       // ends the session (activeSessions.cancel)
 	holdIdle func() (release func()) // holds the session's idle limit
+	rec      RecordingSink           // the session's recording (gated); nil: not tracked
 
 	mu        sync.Mutex
 	state     []gateState
@@ -48,6 +49,7 @@ type gateRun struct {
 	closeLine string    // what its terminal reads for it
 	closed    bool      // decided is closed
 	stopped   bool
+	mods      map[chan ObserveEvent]User // the moderators present (moderate.go)
 }
 
 func newGateRun(ctx context.Context, n int, waitable bool) *gateRun {
@@ -67,7 +69,11 @@ func (g *gateRun) start(i int) {
 		return
 	}
 	g.state[i] = gateStarted
+	was := g.started
 	g.started = !slices.ContainsFunc(g.state, func(s gateState) bool { return s != gateStarted })
+	if g.started && !was {
+		g.notifyLocked("started", "", "")
+	}
 	g.check()
 }
 
@@ -83,6 +89,7 @@ func (g *gateRun) wait(i int, msg string) {
 		return
 	}
 	g.state[i], g.waitText = gateWaiting, msg
+	g.notifyLocked("waiting", "", "")
 	g.check()
 }
 
@@ -199,6 +206,7 @@ func (g *gateRun) stop() {
 	for _, ch := range g.events {
 		close(ch)
 	}
+	g.closeModeratorsLocked()
 	if g.unhold != nil {
 		g.unhold()
 		g.unhold = nil

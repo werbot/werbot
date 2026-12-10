@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
 // chanStream is a server stream over channels: in carries the client's data
@@ -24,12 +26,12 @@ func newChanStream() *chanStream {
 	return &chanStream{in: make(chan []byte), out: make(chan []byte, 16), done: make(chan struct{})}
 }
 
-func (s *chanStream) Read() ([]byte, int, int, error) {
+func (s *chanStream) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 	select {
 	case d := <-s.in:
-		return d, 0, 0, nil
+		return d, 0, 0, nil, nil
 	case <-s.done:
-		return nil, 0, 0, streamCloseError{reason: "closed"}
+		return nil, 0, 0, nil, streamCloseError{reason: "closed"}
 	}
 }
 
@@ -42,7 +44,8 @@ func (s *chanStream) Write(p []byte) error {
 	}
 }
 
-func (*chanStream) Resize(int, int) error { return nil }
+func (*chanStream) Resize(int, int) error                     { return nil }
+func (*chanStream) Command(*gatewayv1.ModeratorCommand) error { return nil }
 
 func (s *chanStream) Close(string) error {
 	s.once.Do(func() { close(s.done) })

@@ -137,6 +137,7 @@ func (p *Pipeline) admit(ctx context.Context, s *Session, c Connector, gates []G
 	g := newGateRun(ctx, len(gates), canWait(s, c))
 	g.end = func(cause error) { p.active.cancel(s.ID, cause) } // tracked from open on
 	g.holdIdle = func() func() { return p.active.hold(s.ID) }
+	p.active.gated(s.ID, g)
 	gs := p.gateSession(s)
 	for i, gt := range gates {
 		go g.run(i, gt, gs, func(err error) {

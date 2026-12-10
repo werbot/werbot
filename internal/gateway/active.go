@@ -53,6 +53,7 @@ type tracked struct {
 	idle, max time.Duration // 0: no limit
 	held      int           // console checks running (hold): the idle limit waits
 	rec       RecordingSink // the recording Open made; an *observedSink for a terminal
+	gate      *gateRun      // the session's gates (moderate.go); nil: none
 	c         *counters
 	sent      [4]int64 // the counters in the last heartbeat
 }

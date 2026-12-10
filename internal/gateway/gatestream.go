@@ -50,11 +50,13 @@ func (g *gateRun) pause(i int, on bool, reason string) {
 			g.pz.ch.Store(&ch)
 		}
 		g.unhold = g.holdIdle()
+		g.notifyLocked("paused", "", reason)
 		g.mu.Unlock()
 		sayTo(term, pausedText(reason))
 	case was && !now:
 		g.unhold()
 		g.unhold = nil
+		g.notifyLocked("resumed", "", "")
 		g.mu.Unlock()
 		sayTo(term, "Session resumed")
 		g.release()

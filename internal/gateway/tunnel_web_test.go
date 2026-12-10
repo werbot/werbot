@@ -215,6 +215,7 @@ func TestOpenStreamFrames(t *testing.T) {
 		{Frame: &gatewayv1.StreamFrame_Data{Data: []byte("hi")}},
 		{Frame: &gatewayv1.StreamFrame_Resize{Resize: &gatewayv1.Resize{}}}, // no window: skipped
 		{Frame: &gatewayv1.StreamFrame_Resize{Resize: &gatewayv1.Resize{Cols: 100, Rows: 30}}},
+		{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: &gatewayv1.ModeratorCommand{Type: "pause", Reason: "r"}}},
 		{Frame: &gatewayv1.StreamFrame_Close{Close: &gatewayv1.StreamClose{Reason: "closed"}}},
 	}}
 	c := newWebTunnel(t, f)
@@ -231,19 +232,24 @@ func TestOpenStreamFrames(t *testing.T) {
 	require.Len(t, nextFrame(t, f).GetData(), 8<<10)
 	require.NoError(t, s.Resize(80, 24))
 	assert.Equal(t, int32(80), nextFrame(t, f).GetResize().GetCols())
+	require.NoError(t, s.Command(&gatewayv1.ModeratorCommand{Type: "joined", User: "bob"}))
+	assert.Equal(t, "bob", nextFrame(t, f).GetModerator().GetUser())
 	require.NoError(t, s.Close("closed"))
 	require.NoError(t, s.Close("error"), "Close is idempotent")
 	require.Error(t, s.Write([]byte("late")))
 	assert.Equal(t, "closed", nextFrame(t, f).GetClose().GetReason())
 	assert.Nil(t, nextFrame(t, f), "the request ends after the close")
 
-	d, _, _, err := s.Read()
+	d, _, _, _, err := s.Read()
 	require.NoError(t, err)
 	assert.Equal(t, []byte("hi"), d)
-	_, cols, rows, err := s.Read()
+	_, cols, rows, _, err := s.Read()
 	require.NoError(t, err)
 	assert.Equal(t, [2]int{100, 30}, [2]int{cols, rows})
-	_, _, _, err = s.Read()
+	_, _, _, cmd, err := s.Read()
+	require.NoError(t, err)
+	assert.Equal(t, "pause r", cmd.GetType()+" "+cmd.GetReason(), "a moderator frame")
+	_, _, _, _, err = s.Read()
 	var closed streamCloseError
 	require.ErrorAs(t, err, &closed, "a close from the other side")
 }
