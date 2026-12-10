@@ -43,6 +43,21 @@ Press **Terminate** on the live page and give a reason.
 - **Lost signal.** The gateway gets pending terminations again when its tunnel reconnects, so a lost `NOTIFY` does not leave the session running.
 - **Already ended.** Terminating an ended session fails with `session already ended`.
 
+## Moderation
+
+With the Enterprise module of moderated sessions, a session under a moderation rule waits for its moderators ([gateway.md](gateway.md#session-gates)). A moderator joins in the browser:
+
+1. `SessionService.ModerateSession` with the session id needs a fresh MFA and returns a moderate ticket. It answers `session is not moderated` when no module governs the session, `you cannot moderate this session` when the module refuses the caller, and `moderation unavailable, try again later` when the check fails. Your own session, an agent token and a session that is not a live terminal or stream are refused.
+2. The page opens `/api/sessions/<id>/moderate?ticket=<ticket>` within 30 seconds, in the same browser session. A ticket that is not a UUID gets `400` before the upgrade; an unknown, spent or expired ticket, or one of another user, closes with `4004`. Any replica serves the WebSocket: the ticket is readdressed to the replica that holds it.
+
+The moderator's browser sends commands as text messages, one JSON object each:
+
+```json
+{"type": "pause", "reason": "check the query"}
+```
+
+`type` is `pause`, `resume` or `terminate`; `reason` is optional, at most 256 characters. A message over 1 KiB, with another key, a repeated key, a value that is not a string or anything after the object is dropped; the connection stays open. The server sends moderation events as text messages: `{"type": "moderation", "event": ..., "user": ..., "moderators": ..., "state": ..., "reason": ...}`. `event` is `state` (sent first), `joined`, `left`, `waiting`, `started`, `paused` or `resumed`; `state` is `waiting`, `running` or `paused`; `user` is the moderator's login and `moderators` the number present. A terminal session also sends its window and output as on the live view; a database session sends its query log lines. The stream closes with `1000` when the session ends, `4004` for a session that is not gated, ended or your own, and `4008` when the session already has 16 moderators.
+
 ## Close codes
 
 The WebSocket closes with one of these codes and a short reason:
@@ -52,8 +67,8 @@ The WebSocket closes with one of these codes and a short reason:
 | `1000` | `closed` | Normal end: the session ended or the browser left. |
 | `4001` | `mfa_required` | An [MFA rule](mfa.md#mfa-rules) covers the resource and the browser session has no fresh enough factor, or the terminal was opened with a Bearer token. The UI asks for a step-up and opens the terminal again. |
 | `4003` | `denied` | No access, or the resource is unknown. |
-| `4004` | `not_found` | Live view: the session is unknown, ended, not a terminal or not visible to you. |
-| `4008` | `limit` | A replica holds 1000 streams, or the session has 16 observers. |
+| `4004` | `not_found` | Live view: the session is unknown, ended, not a terminal or not visible to you. Moderation: the ticket is unknown, spent, expired or not yours. |
+| `4008` | `limit` | A replica holds 1000 streams, or the session has 16 observers (16 moderators for moderation). |
 | `1011` | `error` | The stream failed: the gateway did not open it within 10 seconds, a replica died or is starting or stopping, or the connection was lost. |
 | `1011` | `Gateway is unavailable` | The resource exists but its pool has no online instance. |
 | `1009` | | A browser message was larger than 64 KiB. |

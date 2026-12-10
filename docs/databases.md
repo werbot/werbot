@@ -69,7 +69,7 @@ A client cancels a query with a new connection that sends a `CancelRequest`. The
 
 ### Messages, COPY and limits
 
-- `COPY` data passes through; the log holds the command and the byte count.
+- `COPY` data passes through; the log holds the command and the byte count. A [moderated session](#moderated-sessions) refuses `COPY`.
 - `DataRow` and `CopyData` are copied through, never buffered whole.
 - `Query`, `Parse`, `Function call`, `Execute` and `Close` messages may be up to 16 MiB; a larger one ends the connection with `FATAL 54000 werbot: message exceeds 16 MiB`. A larger `Bind` is streamed and its parameters are logged as one `…[truncated]` value.
 - At most 10 000 prepared statements and portals per connection (`FATAL 54000 werbot: too many prepared statements`).
@@ -190,6 +190,16 @@ The query log stores the text the way the client sent it. With a `client_encodin
 | `werbot_gateway_querylog_blocked_total{type}` | Times a session waited for a full query log buffer. |
 
 Budgets and the benchmark: [scaling.md](scaling.md#database-connections).
+
+### Moderated sessions
+
+A session a [session gate](gateway.md#session-gates) governs (moderated sessions):
+
+- **Wait.** The client gets `AuthenticationOk`, then each wait text as a `NOTICE` (`werbot: Waiting for moderator… <url>`); `psql` prints it. The rest of the login follows once the session may start. A client `connect_timeout` counts the wait: leave it unset or longer than the wait, or libpq gives up with `timeout expired`.
+- **Refusal.** A refusal, with or without a wait, ends the login with `FATAL 42501 werbot: <text>`; no database login happens.
+- **COPY.** `COPY ... TO STDOUT` and `COPY ... FROM STDIN` fail with `ERROR 42501 werbot: COPY is not allowed in this session`, and the session goes on. No `COPY` data reaches the client: an outgoing `COPY` is canceled at the database, so a statement the client sent right after it, before the refusal arrived, may fail with `57014` (canceling statement due to user request). The query log line has `decision` `deny`.
+- **Other databases.** Only a PostgreSQL client can be shown a wait. A MySQL, MariaDB or other database connection to a moderated resource is refused with `moderation required: retry when a moderator joins <url>`; connect again once a moderator has joined at that URL.
+- **Replication.** MySQL binlog and replica commands and Redis `SYNC` and `PSYNC` stay refused as in every session.
 
 ## MySQL and MariaDB
 

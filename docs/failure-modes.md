@@ -13,6 +13,8 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 | `Gateway instance` | Break (TCP); the client reconnects through the balancer. | Served by the other instances of the pool. | The server closes the sessions with `gateway_lost` within 2.5 minutes; the recording tail uploads after a restart when the disk is persistent. |
 | `S3-compatible storage` | Live. | Work. | `IngestChunk` answers `Unavailable`, chunks go to the spool and upload later. |
 | `SMTP, firehol and GeoIP feeds` | Not affected. | Not affected. | River retries; the old data stays. |
+| `A session gate does not decide` | Not affected. | Refused with `session gate timed out` 20 s after the start; the session ends with `gate_denied`. | No loss. |
+| `No moderator joins` | Not affected. | A moderated session waits for the moderation rule's join timeout (5 minutes by default, 1 minute to 1 hour per rule); then it is refused with `moderation timed out: no moderator joined` and ends with `gate_denied`. | No loss. |
 | `Panic in a connector or front` | Only that session ends. | Work. | `end_reason` is `internal_error`, the stack goes to the log, `werbot_gateway_panics_total` grows. |
 | `Overloaded instance` | Live. | Refused with `Gateway is busy, try again later` at `WERBOT_GATEWAY_MAX_SESSIONS`; `/readyz` answers 503. | No loss. |
 | `Total spool ≥ WERBOT_GATEWAY_SPOOL_MAX` | Live; a session with more than 64 MiB unsent ends with `recording_unavailable`. | Recorded sessions (`ssh` terminal and exec, `telnet`) are refused with `Gateway is busy, try again later`; `ssh -L`, `tcp` and `udp` are not recorded and keep working. | No loss. |

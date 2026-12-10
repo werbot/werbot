@@ -69,9 +69,15 @@ func TestModuleReadableSchema(t *testing.T) {
 		"credential.id":    "uuid", "credential.org_id": "uuid", "credential.resource_id": "uuid", "credential.slot": "text",
 		"credential.ref":      "text",
 		"secret_store.org_id": "uuid", "secret_store.name": "text", "secret_store.kind": "text",
+		// stage 36 (moderation): selectors and the moderated session
+		"resource_label.resource_id": "uuid", "resource_label.org_id": "uuid", "resource_label.key": "text",
+		"resource_label.value": "text", "session.user_id": "uuid", "session.kind": "text",
+		"session.gateway_instance_id": "uuid", "session.started_at": "timestamp with time zone",
+		"users.id": "uuid", "users.login": "text",
 	}
 	rows, err := pool.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
-		WHERE table_schema = current_schema() AND table_name IN ('resource', 'session', 'credential', 'secret_store')`)
+		WHERE table_schema = current_schema()
+		  AND table_name IN ('resource', 'session', 'credential', 'secret_store', 'resource_label', 'users')`)
 	require.NoError(t, err)
 	got := map[string]string{}
 	for rows.Next() {

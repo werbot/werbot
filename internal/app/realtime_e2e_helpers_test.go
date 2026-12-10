@@ -43,10 +43,17 @@ type wsConn struct {
 // Origin, and fails the test unless the upgrade succeeds.
 func dialWS(t *testing.T, s *stack, path string) *wsConn {
 	t.Helper()
+	return dialWSAs(t, s.url, s.aliceHTTP(t), path)
+}
+
+// dialWSAs opens the WebSocket path on the server at base with the browser
+// client hc and base as the Origin.
+func dialWSAs(t *testing.T, base string, hc *http.Client, path string) *wsConn {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), wsWait)
 	defer cancel()
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(s.url, "http")+path, &websocket.DialOptions{ //nolint:bodyclose // websocket.Dial owns the body
-		HTTPClient: s.aliceHTTP(t), HTTPHeader: http.Header{"Origin": {s.url}}})
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+path, &websocket.DialOptions{ //nolint:bodyclose // websocket.Dial owns the body
+		HTTPClient: hc, HTTPHeader: http.Header{"Origin": {base}}})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.CloseNow() })
 	c := &wsConn{t: t, conn: conn, closed: make(chan struct{})}
