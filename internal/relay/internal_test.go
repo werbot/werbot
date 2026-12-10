@@ -55,7 +55,7 @@ func echo(gw *memPipe) <-chan string {
 	done := make(chan string, 1)
 	go func() {
 		for {
-			d, cols, _, err := gw.Read()
+			d, cols, _, _, err := gw.Read()
 			if err != nil {
 				done <- reasonOf(err)
 				return
@@ -100,7 +100,7 @@ func TestRelayExecLocalBridge(t *testing.T) {
 	assert.Equal(t, "frames", readData(t, p))
 
 	require.NoError(t, gw.Close(ReasonClosed))
-	err = within(t, func() error { _, _, _, err := p.Read(); return err })
+	err = within(t, func() error { _, _, _, _, err := p.Read(); return err })
 	assert.Equal(t, ReasonClosed, reasonOf(err))
 	require.NoError(t, take(t, g.results))
 	drained(t, b)

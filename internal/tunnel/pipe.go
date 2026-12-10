@@ -23,13 +23,19 @@ const (
 	maxCols, maxRows   = 500, 200
 )
 
-// Pipe is one browser stream: Read returns data, or a window size when cols
-// > 0; a close by the other side is an error with a CloseReason() string
-// method. Close is idempotent.
+// inWindow reports whether cols×rows is within the window bounds.
+func inWindow(cols, rows int) bool {
+	return cols >= 1 && cols <= maxCols && rows >= 1 && rows <= maxRows
+}
+
+// Pipe is one browser stream: Read returns data, a window size when cols
+// > 0 or a moderator command or event when cmd != nil; a close by the other
+// side is an error with a CloseReason() string method. Close is idempotent.
 type Pipe interface {
-	Read() (data []byte, cols, rows int, err error)
+	Read() (data []byte, cols, rows int, cmd *gatewayv1.ModeratorCommand, err error)
 	Write(p []byte) error
 	Resize(cols, rows int) error
+	Command(c *gatewayv1.ModeratorCommand) error
 	Close(reason string) error
 }
 
@@ -90,23 +96,25 @@ type streamPipe struct {
 
 var errPipeClosed = errors.New("stream pipe closed")
 
-// Read returns the next data, an in-bounds resize or the close; other
-// frames are skipped.
-func (p *streamPipe) Read() ([]byte, int, int, error) {
+// Read returns the next data, an in-bounds resize, a moderator frame or the
+// close; other frames are skipped.
+func (p *streamPipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 	for {
 		m, err := p.recv()
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, 0, 0, nil, err
 		}
 		switch f := m.GetFrame().GetFrame().(type) {
 		case *gatewayv1.StreamFrame_Data:
-			return f.Data, 0, 0, nil
+			return f.Data, 0, 0, nil, nil
 		case *gatewayv1.StreamFrame_Resize:
-			if c, r := int(f.Resize.GetCols()), int(f.Resize.GetRows()); c >= 1 && c <= maxCols && r >= 1 && r <= maxRows {
-				return nil, c, r, nil
+			if c, r := int(f.Resize.GetCols()), int(f.Resize.GetRows()); inWindow(c, r) {
+				return nil, c, r, nil, nil
 			}
+		case *gatewayv1.StreamFrame_Moderator:
+			return nil, 0, 0, f.Moderator, nil
 		case *gatewayv1.StreamFrame_Close:
-			return nil, 0, 0, CloseError{Reason: f.Close.GetReason()}
+			return nil, 0, 0, nil, CloseError{Reason: f.Close.GetReason()}
 		}
 	}
 }
@@ -126,6 +134,10 @@ func (p *streamPipe) Write(b []byte) error {
 func (p *streamPipe) Resize(cols, rows int) error {
 	return p.sendFrame(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Resize{
 		Resize: &gatewayv1.Resize{Cols: int32(cols), Rows: int32(rows)}}}, false) //nolint:gosec // the relay bounds windows
+}
+
+func (p *streamPipe) Command(c *gatewayv1.ModeratorCommand) error {
+	return p.sendFrame(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Moderator{Moderator: c}}, false)
 }
 
 func (p *streamPipe) Close(reason string) error {

@@ -61,6 +61,11 @@ func (a ticketsAdapter) CreateInternal(ctx context.Context, p principal.Principa
 	return t.ID, t.InstanceID, err
 }
 
+func (a ticketsAdapter) ClaimModerate(ctx context.Context, p principal.Principal, sessionID, ticketID, target uuid.UUID) (uuid.UUID, error) {
+	t, err := a.s.ClaimModerateTicket(ctx, p, sessionID, ticketID, target)
+	return t.InstanceID, err
+}
+
 func (a ticketsAdapter) Consume(ctx context.Context, ticketID uuid.UUID) (relay.Ticket, error) {
 	t, err := a.s.ConsumeStreamTicket(ctx, ticketID)
 	return relay.Ticket{ID: t.ID, OrgID: t.OrgID, UserID: t.UserID, InstanceID: t.InstanceID, TargetServerID: t.TargetServerID,

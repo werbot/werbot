@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -191,18 +192,18 @@ type stream struct {
 
 // Read fails once the gateway stream ends; after a local Close the error
 // carries that close reason.
-func (s *stream) Read() ([]byte, int, int, error) {
-	d, c, rows, err := s.Pipe.Read()
+func (s *stream) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
+	d, c, rows, cmd, err := s.Pipe.Read()
 	if err == nil {
-		return d, c, rows, nil
+		return d, c, rows, cmd, nil
 	}
 	s.finish()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.reason != "" {
-		return nil, 0, 0, CloseError{Reason: s.reason}
+		return nil, 0, 0, nil, CloseError{Reason: s.reason}
 	}
-	return nil, 0, 0, err
+	return nil, 0, 0, nil, err
 }
 
 func (s *stream) Write(b []byte) error {
@@ -221,6 +222,15 @@ func (s *stream) Resize(cols, rows int) error {
 		return errPipeClosed
 	}
 	return s.Pipe.Resize(cols, rows)
+}
+
+func (s *stream) Command(c *gatewayv1.ModeratorCommand) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gone || s.reason != "" {
+		return errPipeClosed
+	}
+	return s.Pipe.Command(c)
 }
 
 func (s *stream) Close(reason string) error {

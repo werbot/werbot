@@ -72,14 +72,14 @@ func (r *Relay) internal(ctx context.Context, p principal.Principal, in Internal
 func pipeToConn(p Pipe, c net.Conn, end *atomic.Pointer[CloseError]) {
 	defer func() { _ = c.Close() }()
 	for {
-		d, cols, _, err := p.Read()
+		d, cols, _, cmd, err := p.Read()
 		if err != nil {
 			if r := reasonOf(err); r != ReasonClosed {
 				end.Store(&CloseError{Reason: r})
 			}
 			return
 		}
-		if cols > 0 {
+		if cols > 0 || cmd != nil {
 			continue
 		}
 		if _, err := c.Write(d); err != nil {
