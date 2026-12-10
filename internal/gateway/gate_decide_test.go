@@ -12,11 +12,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/metrics"
 	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // admitOnly is a pipeline for admit alone.
-func admitOnly() *Pipeline { return &Pipeline{log: slog.New(slog.DiscardHandler)} }
+func admitOnly() *Pipeline {
+	log := slog.New(slog.DiscardHandler)
+	return &Pipeline{log: log, active: newActiveSessions(metrics.NewRegistry().Gauge("g", "g"), log)}
+}
 
 func gateOf(admit func(context.Context, sdkgw.GateControl) error) []Gate {
 	return []Gate{(&testGate{on: "*", admit: admit}).gate()}
@@ -70,7 +74,8 @@ func TestGateDecisionTimeout(t *testing.T) {
 // session and is logged; a client that leaves ends the decision.
 func TestGateErrorFailsClosed(t *testing.T) {
 	var logs syncBuffer
-	p := &Pipeline{log: slog.New(slog.NewTextHandler(&logs, nil))}
+	p := admitOnly()
+	p.log = slog.New(slog.NewTextHandler(&logs, nil))
 	fail := func(context.Context, sdkgw.GateControl) error { return errors.New("server unreachable") }
 	_, err := p.admit(t.Context(), &Session{Kind: KindTerminal}, nil, gateOf(fail))
 	assert.Equal(t, &GateError{Text: "session gate failed"}, err)

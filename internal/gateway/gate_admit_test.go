@@ -128,10 +128,10 @@ func newGateEnv(t *testing.T, g *testGate) (*pipeEnv, *testIssuer) {
 	t.Helper()
 	spy := dynIssuer("dynamic_db_users", "fake")
 	e := issuing(t, spy)
-	e.m["rq"], e.m["rpre"] = uuid.New(), uuid.New()
+	e.m["rq"], e.m["rpre"], e.m["recho"] = uuid.New(), uuid.New(), uuid.New()
 	e.f.setPolicy(compileTest(t, e.m, pipePolicies, nil, res{"rfake", "fake", "fake"}, res{"rblocker", "blocker", "blocker"},
 		res{"rstream", "streamonly", "streamonly"}, res{"rdenied", "denied", "fake"}, res{"rq", "querylog", "querylogger"},
-		res{"rpre", "pre", "prequery"}))
+		res{"rpre", "pre", "prequery"}, res{"recho", "echo", "echo"}))
 	e.p.cfg.Runtime.AddGate(g.gate())
 	return e, spy
 }

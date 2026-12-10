@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"sync"
 
@@ -20,28 +21,43 @@ const (
 )
 
 // gateRun is the gates of one session: its own context for their Admit,
-// what each decided, its pauses and the events for them.
+// what each decided, the pause they hold and the events for them.
 type gateRun struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	waitable bool
-	events   chan sdkgw.GateEvent // closed by stop
-	decided  chan struct{}        // closed once every gate decided or one refused
+	decided  chan struct{}          // closed once every gate decided or one refused
+	changed  chan struct{}          // a decision or the wait text changed (await); 1 buffered
+	events   []chan sdkgw.GateEvent // by gate; closed by stop
+	done     []chan struct{}        // by gate; closed when its Admit returned
+	sendMu   sync.RWMutex           // sends hold it to read, stop to close events
+	pz       pauser
+	end      func(cause error)       // ends the session (activeSessions.cancel)
+	holdIdle func() (release func()) // holds the session's idle limit
 
-	mu       sync.Mutex
-	state    []gateState
-	paused   []bool
-	waitText string // the last Wait
-	started  bool   // every gate started
-	refused  error  // the first refusal before the start
-	closed   bool   // decided is closed
-	stopped  bool
+	mu        sync.Mutex
+	state     []gateState
+	paused    []bool
+	reason    string    // of the last pause
+	unhold    func()    // releases the idle hold of a pause; nil: none
+	term      io.Writer // the terminal the pause texts go to; nil: none yet
+	waitText  string    // the last Wait
+	started   bool      // every gate started
+	refused   error     // the first refusal before the start
+	endCause  endCause  // the end a gate gave the started session
+	closeLine string    // what its terminal reads for it
+	closed    bool      // decided is closed
+	stopped   bool
 }
 
 func newGateRun(ctx context.Context, n int, waitable bool) *gateRun {
 	gctx, cancel := context.WithCancel(ctx)
-	return &gateRun{ctx: gctx, cancel: cancel, waitable: waitable, events: make(chan sdkgw.GateEvent, 16),
-		decided: make(chan struct{}), state: make([]gateState, n), paused: make([]bool, n)}
+	g := &gateRun{ctx: gctx, cancel: cancel, waitable: waitable, decided: make(chan struct{}), changed: make(chan struct{}, 1),
+		state: make([]gateState, n), paused: make([]bool, n)}
+	for range n {
+		g.events, g.done = append(g.events, make(chan sdkgw.GateEvent, 16)), append(g.done, make(chan struct{}))
+	}
+	return g
 }
 
 func (g *gateRun) start(i int) {
@@ -70,12 +86,6 @@ func (g *gateRun) wait(i int, msg string) {
 	g.check()
 }
 
-func (g *gateRun) pause(i int, on bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.paused[i] = on
-}
-
 // refuse refuses the session with err unless it started or was refused.
 func (g *gateRun) refuse(err error) {
 	g.mu.Lock()
@@ -91,21 +101,66 @@ func (g *gateRun) refuseLocked(err error) {
 	g.decide()
 }
 
+// terminate refuses a session that has not started with reason and ends
+// a started one "terminated".
+func (g *gateRun) terminate(reason string) {
+	reason = cmp.Or(reason, gateFailedText)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.started {
+		g.refuseLocked(&GateError{Text: reason})
+		return
+	}
+	g.endLocked("terminated", reason)
+}
+
+// endLocked ends the started session with cause, once; its terminal reads
+// "Session closed: <text>".
+func (g *gateRun) endLocked(cause endCause, text string) {
+	if g.endCause != "" {
+		return
+	}
+	g.endCause, g.closeLine = cause, "Session closed: "+text
+	go g.end(cause) // activeSessions.cancel takes its own lock
+}
+
+// closeText is the gate's close text of a session that ended with reason,
+// "" when no gate ended it; nil has none.
+func (g *gateRun) closeText(reason string) string {
+	if g == nil {
+		return ""
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if string(g.endCause) != reason {
+		return ""
+	}
+	return g.closeLine
+}
+
 // returned is the end of the Admit of gate i: an error, or a return before
-// it started, refuses a session that has not started.
+// it started, refuses a session that has not started; an error ends a
+// started one "error". A gate that returned hears no more events.
 func (g *gateRun) returned(i int, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if err == nil && g.state[i] == gateStarted {
-		return
+	close(g.done[i])
+	switch {
+	case g.started && err != nil:
+		g.endLocked("error", gateFailedText)
+	case err != nil || g.state[i] != gateStarted:
+		g.refuseLocked(&GateError{Text: gateFailedText})
 	}
-	g.refuseLocked(&GateError{Text: gateFailedText})
 }
 
-// check closes decided once every gate decided.
+// check closes decided once every gate decided and tells await.
 func (g *gateRun) check() {
 	if !slices.Contains(g.state, gateUndecided) {
 		g.decide()
+	}
+	select {
+	case g.changed <- struct{}{}:
+	default:
 	}
 }
 
@@ -113,6 +168,10 @@ func (g *gateRun) decide() {
 	if !g.closed {
 		g.closed = true
 		close(g.decided)
+	}
+	select {
+	case g.changed <- struct{}{}:
+	default:
 	}
 }
 
@@ -122,17 +181,30 @@ func (g *gateRun) refusal() error {
 	return g.refused
 }
 
-// stop ends the gates' context and their events, once; nil does nothing.
+// stop ends the gates' context, their events and the idle hold of a
+// pause, once; nil does nothing.
 func (g *gateRun) stop() {
 	if g == nil {
 		return
 	}
+	g.cancel() // first: a blocked send returns, so sendMu frees
+	g.sendMu.Lock()
+	defer g.sendMu.Unlock()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if !g.stopped {
-		g.stopped = true
-		g.cancel()
-		close(g.events)
+	if g.stopped {
+		return
+	}
+	g.stopped = true
+	for _, ch := range g.events {
+		close(ch)
+	}
+	if g.unhold != nil {
+		g.unhold()
+		g.unhold = nil
+	}
+	if ch := g.pz.ch.Swap(nil); ch != nil { // the close text passes
+		close(*ch)
 	}
 }
 
@@ -160,12 +232,10 @@ type gateCtl struct {
 	i int
 }
 
-func (c gateCtl) Wait(msg string) { c.g.wait(c.i, msg) }
-func (c gateCtl) Start()          { c.g.start(c.i) }
-func (c gateCtl) Pause(string)    { c.g.pause(c.i, true) }
-func (c gateCtl) Resume()         { c.g.pause(c.i, false) }
-func (c gateCtl) Terminate(reason string) {
-	c.g.refuse(&GateError{Text: cmp.Or(reason, gateFailedText)})
-}
+func (c gateCtl) Wait(msg string)                { c.g.wait(c.i, msg) }
+func (c gateCtl) Start()                         { c.g.start(c.i) }
+func (c gateCtl) Pause(reason string)            { c.g.pause(c.i, true, reason) }
+func (c gateCtl) Resume()                        { c.g.pause(c.i, false, "") }
+func (c gateCtl) Terminate(reason string)        { c.g.terminate(reason) }
 func (c gateCtl) CanWait() bool                  { return c.g.waitable }
-func (c gateCtl) Events() <-chan sdkgw.GateEvent { return c.g.events }
+func (c gateCtl) Events() <-chan sdkgw.GateEvent { return c.g.events[c.i] }

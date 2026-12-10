@@ -72,7 +72,11 @@ func (p *Pipeline) authorizeGates(pol *Policy, req AccessRequest, r OpenRequest,
 	if gates == nil {
 		return req, nil, nil
 	}
-	return req, gates, restrict(r, typ, RestrictAll)
+	if err := restrict(r, typ, RestrictAll); err != nil {
+		p.deniedByGate("restricted")
+		return req, nil, err
+	}
+	return req, gates, nil
 }
 
 // admitSession restricts a gated s (RestrictAll) and runs its gates
@@ -92,12 +96,37 @@ func (p *Pipeline) admitSession(ctx context.Context, s *Session) error {
 	reason := "closed"
 	if ge, ok := errors.AsType[*GateError](err); ok {
 		reason = endGateDenied
-		if n, ok := c.(GateNotifier); ok && s.Stream != nil {
-			_ = n.GateRefuse(ctx, s, ge.Text)
-		}
+		p.gateDenied(ge)
+		refuseStream(ctx, s, c, ge.Text)
 	}
 	p.finish(context.Background(), s, reason)
 	return err
+}
+
+// refuseStream refuses a stream its connector accepted (GateNotifier) with
+// msg; any other session is told by its front.
+func refuseStream(ctx context.Context, s *Session, c Connector, msg string) {
+	if n, ok := c.(GateNotifier); ok && s.Kind == KindStream && s.Stream != nil {
+		_ = n.GateRefuse(ctx, s, msg)
+	}
+}
+
+// gateDenied counts a refusal of the gates by reason: timeout, error or
+// denied (a gate's Terminate).
+func (p *Pipeline) gateDenied(ge *GateError) {
+	reason := "denied"
+	switch ge.Text {
+	case gateTimeoutText:
+		reason = "timeout"
+	case gateFailedText:
+		reason = "error"
+	}
+	p.deniedByGate(reason)
+}
+
+func (p *Pipeline) deniedByGate(reason string) {
+	p.cfg.Metrics.Counter("werbot_gateway_gate_denied_total", "Sessions refused by session gates and their restrictions, by reason.",
+		"reason", reason).Inc()
 }
 
 // admit starts the Admit of every gate on s and waits for their first
@@ -106,6 +135,8 @@ func (p *Pipeline) admitSession(ctx context.Context, s *Session) error {
 // *GateError; so does a gate that does not decide in time.
 func (p *Pipeline) admit(ctx context.Context, s *Session, c Connector, gates []Gate) (*gateRun, error) {
 	g := newGateRun(ctx, len(gates), canWait(s, c))
+	g.end = func(cause error) { p.active.cancel(s.ID, cause) } // tracked from open on
+	g.holdIdle = func() func() { return p.active.hold(s.ID) }
 	gs := p.gateSession(s)
 	for i, gt := range gates {
 		go g.run(i, gt, gs, func(err error) {

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -210,10 +211,11 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	if panicked { // also after a client cancel or drain
 		reason = string(causeInternal)
 	}
-	if reason == "error" && err != nil { // a lost web stream is "error" without a connector error
+	if reason == "error" && err != nil && s.gate.closeText(reason) == "" { // a lost web stream is "error" without a connector error; a failed gate logs itself
 		p.log.Warn("session: connector failed", "session_id", s.ID, "type", c.Type(), "error", s.redact(err.Error()))
 	}
-	if text := closeText[reason]; text != "" && s.Terminal != nil {
+	s.gate.stop() // a pause no longer holds the close text
+	if text := cmp.Or(s.gate.closeText(reason), closeText[reason]); text != "" && s.Terminal != nil {
 		say(s.Terminal, text) // after Serve: never concurrent with the connector's writes
 	}
 	p.finish(ctx, s, reason)
@@ -234,6 +236,9 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 		}
 	}()
 	defer maskExec(s, p.ctl.Policy())() // flushes right after Serve, before Run returns
+	if !p.startGated(ctx, s, c, cancel) {
+		return false, nil
+	}
 	ctx = WithHooks(ctx, p.hooks(s))
 	if s.Console {
 		return false, c.(ConsoleServer).ServeConsole(ctx, s) // Open checked it: never a raw shell
