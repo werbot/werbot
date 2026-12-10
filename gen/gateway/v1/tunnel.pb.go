@@ -2277,7 +2277,8 @@ type EndSessionRequest struct {
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// gateway-side end reasons; gateway_lost is set only by the server;
 	// policy_stale: a strict organization's tunnel was down too long;
-	// module_unavailable: a module the session requires is not running here
+	// module_unavailable: a module the session requires is not running here;
+	// gate_denied: a session gate refused the session before it started
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// final totals; unset keeps the stored ones; session_id must equal session_id above
 	Counters *SessionCounters `protobuf:"bytes,3,opt,name=counters,proto3" json:"counters,omitempty"`
@@ -3100,16 +3101,17 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\n" +
 	"bytes_down\x18\x03 \x01(\x03R\tbytesDown\x12!\n" +
 	"\fdatagrams_up\x18\x04 \x01(\x03R\vdatagramsUp\x12%\n" +
-	"\x0edatagrams_down\x18\x05 \x01(\x03R\rdatagramsDown\"\xe8\x05\n" +
+	"\x0edatagrams_down\x18\x05 \x01(\x03R\rdatagramsDown\"\xf4\x05\n" +
 	"\x06Denial\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x121\n" +
 	"\x0fkey_fingerprint\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\x0ekeyFingerprint\x12#\n" +
 	"\bresource\x18\x03 \x01(\tB\a\xbaH\x04r\x02(?R\bresource\x12\x1b\n" +
 	"\x04kind\x18\x04 \x01(\tB\a\xbaH\x04r\x02(\x10R\x04kind\x12 \n" +
 	"\x06target\x18\x05 \x01(\tB\b\xbaH\x05r\x03(\x80\bR\x06target\x12)\n" +
-	"\tclient_ip\x18\x06 \x01(\tB\f\xbaH\t\xd8\x01\x01r\x04(@p\x01R\bclientIp\x12\xb6\x01\n" +
-	"\x06reason\x18\a \x01(\tB\x9d\x01\xbaH\x99\x01r\x96\x01R\x06deniedR\x12target_not_allowedR\x10unsupported_typeR\x10unsupported_kindR\x04busyR\n" +
-	"spool_fullR\vauth_failedR\x0fapproval_deniedR\x10approval_timeoutR\x12module_unavailableR\x06reason\x12*\n" +
+	"\tclient_ip\x18\x06 \x01(\tB\f\xbaH\t\xd8\x01\x01r\x04(@p\x01R\bclientIp\x12\xc2\x01\n" +
+	"\x06reason\x18\a \x01(\tB\xa9\x01\xbaH\xa5\x01r\xa2\x01R\x06deniedR\x12target_not_allowedR\x10unsupported_typeR\x10unsupported_kindR\x04busyR\n" +
+	"spool_fullR\vauth_failedR\x0fapproval_deniedR\x10approval_timeoutR\x12module_unavailableR\n" +
+	"restrictedR\x06reason\x12*\n" +
 	"\x02at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12-\n" +
 	"\fagent_run_id\x18\t \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"agentRunId\x12*\n" +
@@ -3294,12 +3296,12 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"credential\x18\x01 \x01(\v2\x16.gateway.v1.CredentialR\n" +
 	"credential\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xbb\x05\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xc8\x05\n" +
 	"\x11EndSessionRequest\x12'\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\xc2\x01\n" +
-	"\x06reason\x18\x02 \x01(\tB\xa9\x01\xbaH\xa5\x01r\xa2\x01R\x06closedR\x05errorR\x0einternal_errorR\x10gateway_shutdownR\x15recording_unavailableR\fidle_timeoutR\fmax_durationR\x0eaccess_revokedR\fpolicy_staleR\n" +
-	"terminatedR\x12module_unavailableR\x06reason\x127\n" +
+	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\xcf\x01\n" +
+	"\x06reason\x18\x02 \x01(\tB\xb6\x01\xbaH\xb2\x01r\xaf\x01R\x06closedR\x05errorR\x0einternal_errorR\x10gateway_shutdownR\x15recording_unavailableR\fidle_timeoutR\fmax_durationR\x0eaccess_revokedR\fpolicy_staleR\n" +
+	"terminatedR\x12module_unavailableR\vgate_deniedR\x06reason\x127\n" +
 	"\bcounters\x18\x03 \x01(\v2\x1b.gateway.v1.SessionCountersR\bcounters\x12 \n" +
 	"\texit_code\x18\x04 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12/\n" +
 	"\routput_sha256\x18\x05 \x01(\fB\n" +

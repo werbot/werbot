@@ -2,6 +2,7 @@ syntax = "proto3";
 package werbot.relay.v1;
 
 import "buf/validate/validate.proto";
+import "gateway/v1/tunnel_stream.proto";
 
 // RelayService joins server replicas: the replica that bridges a gateway
 // stream pipes it to the replica holding the browser's WebSocket. It is
@@ -30,6 +31,7 @@ message PipeFrame {
     Resize resize = 3;
     // "closed", "denied", "not_found", "limit" or "error"
     string close = 4 [(buf.validate.field).string.max_len = 32];
+    gateway.v1.ModeratorCommand moderator = 5;
   }
 }
 

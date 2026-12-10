@@ -109,7 +109,7 @@ message Denial {
   string target = 5 [(buf.validate.field).string.max_bytes = 1024];
   string client_ip = 6 [(buf.validate.field).string = {ip: true, max_bytes: 64}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   string reason = 7 [(buf.validate.field).string = {
-    in: ["denied", "target_not_allowed", "unsupported_type", "unsupported_kind", "busy", "spool_full", "auth_failed", "approval_denied", "approval_timeout", "module_unavailable"]
+    in: ["denied", "target_not_allowed", "unsupported_type", "unsupported_kind", "busy", "spool_full", "auth_failed", "approval_denied", "approval_timeout", "module_unavailable", "restricted"]
   }];
   google.protobuf.Timestamp at = 8;
   // the agent run of the attempt, when RecordDenial was not reachable
@@ -376,9 +376,10 @@ message EndSessionRequest {
   string session_id = 1 [(buf.validate.field).string.uuid = true];
   // gateway-side end reasons; gateway_lost is set only by the server;
   // policy_stale: a strict organization's tunnel was down too long;
-  // module_unavailable: a module the session requires is not running here
+  // module_unavailable: a module the session requires is not running here;
+  // gate_denied: a session gate refused the session before it started
   string reason = 2 [(buf.validate.field).string = {
-    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable"]
+    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied"]
   }];
   // final totals; unset keeps the stored ones; session_id must equal session_id above
   SessionCounters counters = 3;

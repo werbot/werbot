@@ -127,6 +127,9 @@ func New(pool *pgxpool.Pool, ca *tlsca.CA, tickets Tickets, cfg Config, logger *
 	return r
 }
 
+// ID is the instance id of this replica.
+func (r *Relay) ID() uuid.UUID { return r.cfg.InstanceID }
+
 // Listen binds the internal listener of Run. The server binds it with its
 // other listeners, so a replica whose address is taken fails before it is
 // ready.

@@ -75,6 +75,44 @@ func TestAuthenticateUserTicketAgentMismatch(t *testing.T) {
 	}
 }
 
+// A moderate ticket is answered only without an agent or run, with mode
+// "moderate", its session and no pipeline kind.
+func TestTicketAgentModerate(t *testing.T) {
+	b, rt := newRealtimeBench(t, nil)
+	g := b.instance(t, b.org, uuid.New())
+	run, session := uuid.New(), uuid.New()
+	person := User{ID: uuid.New(), Login: "bob"}
+	agent := person
+	agent.Agent = &AgentRef{AgentID: uuid.New(), RunID: run}
+	kind, ok := ticketKinds["moderate"]
+	if !ok || kind != "" {
+		t.Fatalf("ticketKinds[moderate] = %q, %v; want \"\", true", kind, ok)
+	}
+
+	ticket := uuid.New()
+	rt.set(func(r *realtimeFake) {
+		r.user, r.tickets[ticket] = person, WebTicket{Mode: "moderate", SessionID: &session}
+	})
+	m, err := webAuth(g, ticket.String())
+	want := &gatewayv1.WebTicket{Mode: "moderate", SessionId: session.String()}
+	if err != nil || !proto.Equal(m.GetWeb(), want) {
+		t.Fatalf("moderate ticket: %v, %v; want %v", m, err, want)
+	}
+	for name, c := range map[string]struct {
+		u  User
+		wt WebTicket
+	}{
+		"with an agent": {agent, WebTicket{Mode: "moderate", SessionID: &session}},
+		"with a run":    {person, WebTicket{Mode: "moderate", SessionID: &session, AgentRunID: &run}},
+	} {
+		ticket := uuid.New()
+		rt.set(func(r *realtimeFake) { r.user, r.tickets[ticket] = c.u, c.wt })
+		if _, err := webAuth(g, ticket.String()); connect.CodeOf(err) != connect.CodeNotFound {
+			t.Fatalf("%s: %v, want not found", name, err)
+		}
+	}
+}
+
 func webAuth(g *gw, ticket string) (*gatewayv1.AuthenticateUserResponse, error) {
 	resp, err := g.client.AuthenticateUser(ctx, connect.NewRequest(&gatewayv1.AuthenticateUserRequest{
 		By: &gatewayv1.AuthenticateUserRequest_WebTicket{WebTicket: ticket}, ClientIp: "10.0.0.1"}))

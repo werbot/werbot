@@ -36,6 +36,58 @@ func (q *Queries) AppendRecordingChunk(ctx context.Context, arg AppendRecordingC
 	return err
 }
 
+const claimModerateTicket = `-- name: ClaimModerateTicket :one
+UPDATE stream_ticket SET target_server_id = $1
+WHERE id = $2 AND org_id = $3 AND user_id = $4 AND session_id = $5 AND mode = 'moderate'
+  AND user_session_id IS NOT DISTINCT FROM $6 AND used_at IS NULL AND expires_at > now()
+RETURNING id, org_id, mode, session_id, resource_id, user_id, cols, rows, gateway_instance_id, target_server_id, client_ip, expires_at, used_at, created_at, user_session_id, agent_run_id, command, target, tool_call_id
+`
+
+type ClaimModerateTicketParams struct {
+	Target        uuid.UUID
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	UserID        uuid.UUID
+	SessionID     *uuid.UUID
+	UserSessionID *uuid.UUID
+}
+
+// Readdresses an unspent, unexpired moderate ticket of user_id for session_id
+// from the same cookie session (NULL: none) to the replica target.
+func (q *Queries) ClaimModerateTicket(ctx context.Context, arg ClaimModerateTicketParams) (StreamTicket, error) {
+	row := q.db.QueryRow(ctx, claimModerateTicket,
+		arg.Target,
+		arg.ID,
+		arg.OrgID,
+		arg.UserID,
+		arg.SessionID,
+		arg.UserSessionID,
+	)
+	var i StreamTicket
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Mode,
+		&i.SessionID,
+		&i.ResourceID,
+		&i.UserID,
+		&i.Cols,
+		&i.Rows,
+		&i.GatewayInstanceID,
+		&i.TargetServerID,
+		&i.ClientIp,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+		&i.UserSessionID,
+		&i.AgentRunID,
+		&i.Command,
+		&i.Target,
+		&i.ToolCallID,
+	)
+	return i, err
+}
+
 const consumeStreamTicket = `-- name: ConsumeStreamTicket :one
 UPDATE stream_ticket SET used_at = now()
 WHERE id = $1 AND used_at IS NULL AND expires_at > now()
@@ -771,6 +823,27 @@ func (q *Queries) MembersAmong(ctx context.Context, arg MembersAmongParams) ([]u
 		return nil, err
 	}
 	return items, nil
+}
+
+const moderatableSession = `-- name: ModeratableSession :one
+SELECT gateway_instance_id::uuid AS instance_id
+FROM session
+WHERE id = $1 AND org_id = $2 AND user_id IS DISTINCT FROM $3::uuid
+  AND ended_at IS NULL AND kind IN ('terminal', 'stream') AND gateway_instance_id IS NOT NULL
+`
+
+type ModeratableSessionParams struct {
+	ID     uuid.UUID
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// The instance of a live terminal or stream session of a user other than user_id.
+func (q *Queries) ModeratableSession(ctx context.Context, arg ModeratableSessionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, moderatableSession, arg.ID, arg.OrgID, arg.UserID)
+	var instance_id uuid.UUID
+	err := row.Scan(&instance_id)
+	return instance_id, err
 }
 
 const notifySessionTerminate = `-- name: NotifySessionTerminate :exec

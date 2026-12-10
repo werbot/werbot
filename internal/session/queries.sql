@@ -156,6 +156,13 @@ FROM session
 WHERE id = @id AND org_id = @org_id AND (sqlc.narg(user_id)::uuid IS NULL OR user_id = sqlc.narg(user_id))
   AND ended_at IS NULL AND kind = 'terminal' AND gateway_instance_id IS NOT NULL;
 
+-- name: ModeratableSession :one
+-- The instance of a live terminal or stream session of a user other than user_id.
+SELECT gateway_instance_id::uuid AS instance_id
+FROM session
+WHERE id = @id AND org_id = @org_id AND user_id IS DISTINCT FROM @user_id::uuid
+  AND ended_at IS NULL AND kind IN ('terminal', 'stream') AND gateway_instance_id IS NOT NULL;
+
 -- name: TerminalTarget :one
 -- The resource by name with a random online instance of its pool serving its
 -- type; instance_id is NULL (scanned as uuid.Nil) without a pool or an online instance.
@@ -186,6 +193,14 @@ SELECT EXISTS (SELECT 1 FROM agent_run
 -- name: ConsumeStreamTicket :one
 UPDATE stream_ticket SET used_at = now()
 WHERE id = @id AND used_at IS NULL AND expires_at > now()
+RETURNING *;
+
+-- name: ClaimModerateTicket :one
+-- Readdresses an unspent, unexpired moderate ticket of user_id for session_id
+-- from the same cookie session (NULL: none) to the replica target.
+UPDATE stream_ticket SET target_server_id = @target
+WHERE id = @id AND org_id = @org_id AND user_id = @user_id AND session_id = @session_id AND mode = 'moderate'
+  AND user_session_id IS NOT DISTINCT FROM sqlc.narg(user_session_id) AND used_at IS NULL AND expires_at > now()
 RETURNING *;
 
 -- name: LookupStreamTicket :one

@@ -80,6 +80,7 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.SecretStoreServiceDeleteSecretStoreProcedure,
 		werbotv1connect.LicenseServiceSetLicenseProcedure,
 		werbotv1connect.LicenseServiceDeleteLicenseProcedure,
+		werbotv1connect.SessionServiceModerateSessionProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -147,6 +148,12 @@ func TestFreshMFAProceduresAuditSink(t *testing.T) {
 func TestFreshMFAProceduresSecretStore(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_secret_store_proto.Services().ByName("SecretStoreService"),
 		"CreateSecretStore", "UpdateSecretStore", "DeleteSecretStore")
+}
+
+// Moderating a session needs a fresh MFA; listing, reading, verifying and
+// terminating sessions do not.
+func TestFreshMFAProceduresSession(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_session_proto.Services().ByName("SessionService"), "ModerateSession")
 }
 
 func assertDenied(t *testing.T, err error, text, name string) {
