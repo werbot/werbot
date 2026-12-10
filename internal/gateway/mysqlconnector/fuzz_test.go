@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/go-mysql-org/go-mysql/mysql"
+
+	"github.com/werbot/werbot/internal/gateway"
 )
 
 // memSlack covers the fixed buffers and bookkeeping of one pass.
@@ -24,7 +26,7 @@ func allocated(run func()) uint64 {
 
 // relayAll relays every reply of db as kind until the stream fails; each
 // reply consumes a packet at least, so a finite stream ends the loop.
-func relayAll(t *testing.T, db []byte, kind respKind, binary bool, hook rowHook, mask func([]byte) []byte) {
+func relayAll(t *testing.T, db []byte, kind respKind, binary bool, hook rowHook, mask func([]byte) ([]byte, error)) {
 	src := bufio.NewReader(bytes.NewReader(db))
 	dst := bufio.NewWriter(io.Discard)
 	for i := 0; ; i++ {
@@ -41,15 +43,16 @@ func relayAll(t *testing.T, db []byte, kind respKind, binary bool, hook rowHook,
 // read (nil) and stops every third row.
 func maskingCutter() rowHook {
 	n := 0
-	return func(p []byte, binary bool, types []byte) ([]byte, string) {
+	return func(p []byte, binary bool, cols []field) ([]byte, string, error) {
 		if n++; n%3 == 0 {
-			return nil, "werbot: result truncated at 2 rows"
+			return nil, "werbot: result truncated at 2 rows", nil
 		}
 		if !binary {
-			return maskTextRow(p, maskSecret), ""
+			out, _ := maskTextRow(p, masking(maskSecret))
+			return out, "", nil
 		}
-		out, _ := maskBinaryRow(p, types, maskSecret)
-		return out, ""
+		out, _ := maskBinaryRow(p, cols, masking(maskSecret))
+		return out, "", nil
 	}
 }
 
@@ -57,9 +60,9 @@ var kinds = []respKind{respResult, respPrepare, respRows, respSingle, respFields
 
 // FuzzMySQLPacket feeds arbitrary client and database streams through the
 // packet reader, every reply kind of the relay (text and binary, with and
-// without a row hook), the parameter decoder and the row maskers: no input
-// panics, every relay ends on a finite stream, and memory follows the input,
-// not the lengths it claims.
+// without a row hook, with a session's mask and filter), the parameter
+// decoder and the row maskers: no input panics, every relay ends on a
+// finite stream, and memory follows the input, not the lengths it claims.
 func FuzzMySQLPacket(f *testing.F) {
 	more := autocommit | mysql.SERVER_MORE_RESULTS_EXISTS
 	f.Add(join(pkt(0, []byte("\x03SELECT 1")), pkt(0, []byte{0x17, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 3, 0, 1, 0, 0, 0})),
@@ -75,7 +78,7 @@ func FuzzMySQLPacket(f *testing.F) {
 		pkt(1, errPacket(1105, "HY000", "bad s3cr3t"))))
 	f.Add([]byte{}, join(pkt(1, []byte{1}), pkt(2, colDef("a", mysql.MYSQL_TYPE_VAR_STRING)), pkt(3, eofPacket(0)),
 		pkt(4, append([]byte{0, 0}, lenStr(secret)...)), pkt(5, []byte{0, 0, 1, 'x'}), pkt(6, []byte{0, 0, 9}), pkt(7, eofPacket(0))))
-	identity := func(p []byte, _ bool, _ []byte) ([]byte, string) { return p, "" }
+	identity := func(p []byte, _ bool, _ []field) ([]byte, string, error) { return p, "", nil }
 	f.Fuzz(func(t *testing.T, client, db []byte) {
 		var buf []byte
 		used := allocated(func() { // one measure per input: ReadMemStats stops the world
@@ -102,12 +105,14 @@ func FuzzMySQLPacket(f *testing.F) {
 				break
 			}
 			_, _, _ = decodeParams(buf, len(buf)%9, nil, nil)
-			_ = maskTextRow(buf, maskSecret)
-			_, _ = maskBinaryRow(buf, client[:min(len(client), 4)], maskSecret)
+			_, _ = maskTextRow(buf, masking(maskSecret))
+			_, _ = maskBinaryRow(buf, fields(client[:min(len(client), 4)]...), masking(maskSecret))
 		}
 		for _, kind := range kinds {
 			for _, binary := range []bool{false, true} {
-				relayAll(t, db, kind, binary, maskingCutter(), maskSecret)
+				relayAll(t, db, kind, binary, maskingCutter(), newLimiter(gateway.SessionHooks{Mask: maskSecret}, func() {}).textFn())
+				l := newLimiter(gateway.SessionHooks{Mask: maskSecret, Filter: gateway.NewFilter(&panFilter{})}, func() {})
+				relayAll(t, db, kind, binary, l.reply(), l.textFn()) // the filter hook
 			}
 		}
 	})

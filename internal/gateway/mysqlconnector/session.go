@@ -147,19 +147,19 @@ func (c *session) forward(p []byte, kind respKind, binary bool) (respInfo, error
 		c.status = info.Status
 	}
 	if c.lim != nil && kind == respResult {
-		c.lim.types = info.Types
+		c.lim.cols = info.Cols
 	}
 	return info, err
 }
 
 // relayFrom sends p to d and relays its reply of kind through the
-// limiter l and the session's masking. A LOAD DATA LOCAL request is not
-// relayed: the client reads ERR 1227 instead and the session ends.
+// limiter l, the session's masking and filtering. A LOAD DATA LOCAL request
+// is not relayed: the client reads ERR 1227 instead and the session ends.
 func (c *session) relayFrom(d *dbSide, p []byte, kind respKind, binary bool, l *limiter) (respInfo, error) {
 	if err := d.send(p); err != nil {
 		return respInfo{}, err
 	}
-	info, err := relay(c.cw, d.r, kind, binary, l.reply(), c.h.Mask)
+	info, err := relay(c.cw, d.r, kind, binary, l.reply(), l.textFn())
 	if errors.Is(err, errLocalInfile) {
 		_ = writeErr(c.cw, info.LastSeq+1, mysql.ER_SPECIFIC_ACCESS_DENIED_ERROR, "42000", err.Error())
 		_ = c.cw.Flush()

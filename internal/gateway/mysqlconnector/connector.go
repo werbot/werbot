@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/go-mysql-org/go-mysql/client"
+	"github.com/go-mysql-org/go-mysql/mysql"
 	"github.com/go-mysql-org/go-mysql/server"
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -34,6 +35,10 @@ func (Connector) Kinds() []gateway.Kind { return []gateway.Kind{gateway.KindStre
 
 // DialsTarget marks the connector as dialing through Session.Dial.
 func (Connector) DialsTarget() {}
+
+// FiltersOutput marks the connector as passing its rows and the database's
+// error texts through the session's output filter.
+func (Connector) FiltersOutput() {}
 
 // Serve logs the client in (any user, no password), logs in to the
 // database with the session credential before the client reads OK, then
@@ -92,16 +97,19 @@ var errNoAgentUsername = errors.New("mysql: agent_username is not set")
 // mirroring the client's capabilities caps and collation: as its username
 // (an issued credential has one), else a person as the resource's
 // username, an agent (limits set) as its agent_username; an agent's
-// session is read-only with its statement timeout. Then it reads the
-// lexing state. A refused credential is refetched once
-// (gateway.LoginWithRefetch). The whole login, refetch and setup included,
-// has dialTimeout.
+// session is read-only with its statement timeout; a filtered session's
+// login drops CLIENT_SESSION_TRACK. Then it reads the lexing state. A
+// refused credential is refetched once (gateway.LoginWithRefetch). The
+// whole login, refetch and setup included, has dialTimeout.
 func (c *session) login(ctx context.Context, caps uint32, collation uint8, db string) error {
 	user := c.cfg.GetUsername()
 	if c.h.Limits != nil {
 		if user = c.cfg.GetAgentUsername(); cmp.Or(c.s.Secret.Username, user) == "" {
 			return errNoAgentUsername
 		}
+	}
+	if c.h.Filter != nil { // its OK packets' session state is not filtered (Ruling T4-pre)
+		caps &^= mysql.CLIENT_SESSION_TRACK
 	}
 	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()

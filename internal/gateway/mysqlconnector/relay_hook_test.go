@@ -10,7 +10,10 @@ import (
 )
 
 // maskingHook masks text rows as a masked session does.
-func maskingHook(p []byte, _ bool, _ []byte) ([]byte, string) { return maskTextRow(p, maskSecret), "" }
+func maskingHook(p []byte, _ bool, _ []field) ([]byte, string, error) {
+	out, err := maskTextRow(p, masking(maskSecret))
+	return out, "", err
+}
 
 // A row longer than one packet never passes a hook: the reply is cut at the
 // bytes sent, the row dropped, the rest of the reply read (Ruling T4-I1).
@@ -21,10 +24,10 @@ func TestRelayLargeRowHooked(t *testing.T) {
 	head := join(pkt(1, []byte{1}), pkt(2, colDef("a", mysql.MYSQL_TYPE_LONG_BLOB)), pkt(3, eofPacket(autocommit)), pkt(4, small))
 	src := join(head, pkt(5, large[:maxPayload]), pkt(6, large[maxPayload:]), pkt(7, small), pkt(8, eofPacket(autocommit)))
 	cuts := 0
-	hook := func(p []byte, b bool, ts []byte) ([]byte, string) {
+	hook := func(p []byte, b bool, ts []field) ([]byte, string, error) {
 		if p == nil {
 			cuts++
-			return nil, ""
+			return nil, "", nil
 		}
 		if bytes.Contains(p, []byte("s3cr3t")) {
 			t.Error("the hook got a row it cannot see")
@@ -36,7 +39,7 @@ func TestRelayLargeRowHooked(t *testing.T) {
 		t.Fatalf("the hook learned of %d cuts, want 1", cuts)
 	}
 	want := respInfo{Rows: 1, Bytes: int64(len(small)), Status: autocommit, Columns: 1, LastSeq: 5, Truncated: true,
-		Types: []byte{mysql.MYSQL_TYPE_LONG_BLOB}}
+		Cols: []field{{name: "a", typ: mysql.MYSQL_TYPE_LONG_BLOB}}}
 	if err != nil || left != 0 || !reflect.DeepEqual(info, want) {
 		t.Fatalf("relay: %v, left %d, info %+v", err, left, info)
 	}
@@ -52,7 +55,7 @@ func TestRelayHookedRowLargerThanBuffer(t *testing.T) {
 	row := textRow([]byte("1"), long)
 	src := resultset(1, autocommit, row)
 	got, info, left, err := relayBytes(src, respResult, false, maskingHook, nil)
-	masked := maskTextRow(row, maskSecret)
+	masked, _ := maskTextRow(row, masking(maskSecret))
 	if err != nil || left != 0 || bytes.Contains(got, []byte("s3cr3t")) {
 		t.Fatalf("relay: %v, left %d", err, left)
 	}
@@ -66,7 +69,7 @@ func TestRelayHookedRowLargerThanBuffer(t *testing.T) {
 func TestRelayHookMalformedRow(t *testing.T) {
 	for _, row := range [][]byte{textRow([]byte("s3cr3t")), textRow(bytes.Repeat([]byte("s3cr3t"), 2<<10))} {
 		got, _, _, err := relayBytes(resultset(1, autocommit, row), respResult, false,
-			func([]byte, bool, []byte) ([]byte, string) { return nil, "" }, nil)
+			func([]byte, bool, []field) ([]byte, string, error) { return nil, "", nil }, nil)
 		if !errors.Is(err, errMalformed) || bytes.Contains(got, []byte("s3cr3t")) {
 			t.Fatalf("relay: %v", err)
 		}

@@ -68,3 +68,23 @@ func TestCLIMatrix(t *testing.T) {
 		}
 	})
 }
+
+// Each client reads a session under a filter (G13): the cell it prints is
+// filtered, and the client works without CLIENT_SESSION_TRACK.
+func TestCLIFiltered(t *testing.T) {
+	if os.Getenv("WERBOT_TEST_MYSQL_CLIENTS") != "1" {
+		t.Skip("WERBOT_TEST_MYSQL_CLIENTS is not 1 (make e2e-databases)")
+	}
+	eachStand(t, func(t *testing.T, d standDB) {
+		for _, c := range cliImages {
+			t.Run(c.name, func(t *testing.T) {
+				g := listenGW(t, d.config(t, "werbot"), passwordSecret(standPassword), filtered(&panFilter{}))
+				_, port, err := net.SplitHostPort(g.addr)
+				require.NoError(t, err)
+				code, out, errs := runCLI(t, c.image, c.bin, c.noTLS, port, "-N", "-e", "SELECT 'card "+testPAN+"'; UPDATE t SET id = id")
+				require.Equal(t, 0, code, errs)
+				require.Equal(t, "card [pan]", strings.TrimSpace(out))
+			})
+		}
+	})
+}

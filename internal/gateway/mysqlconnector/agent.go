@@ -13,28 +13,30 @@ import (
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
-// limiter is the row hook of a session whose replies are masked (h.Mask)
-// or bounded (an agent's limits): it masks the values of every row and,
-// for an agent, cuts a reply at the first row past MaxRows or past
-// MaxResultBytes (counted as sent, after masking), then starts the KILL
-// QUERY of the statement whose reply it cut. A person without masking has
-// none: the replies stream through untouched.
+// limiter is the row hook of a session whose replies are masked (h.Mask),
+// filtered (h.Filter) or bounded (an agent's limits): it masks, then
+// filters the values of every row and, for an agent, cuts a reply at the
+// first row past MaxRows or past MaxResultBytes (counted as sent, after
+// masking and filtering), then starts the KILL QUERY of the statement whose
+// reply it cut. A person without masking or filtering has none: the
+// replies stream through untouched.
 type limiter struct {
 	mask        func([]byte) []byte
+	filter      *gateway.Filter
 	limits      *gateway.AgentLimits
 	kill        func() // starts the KILL QUERY of the cut statement
 	rows, bytes int64  // sent in the current reply
-	// types are the column types of the last result set a reply announced;
+	// cols are the columns of the last result set a reply announced;
 	// a COM_STMT_FETCH reply, which announces none, uses its statement's
-	types []byte
-	hook  rowHook
+	cols []field
+	hook rowHook
 }
 
 func newLimiter(h gateway.SessionHooks, kill func()) *limiter {
-	if h.Limits == nil && h.Mask == nil {
+	if h.Limits == nil && h.Mask == nil && h.Filter == nil {
 		return nil
 	}
-	l := &limiter{mask: h.Mask, limits: h.Limits, kill: kill}
+	l := &limiter{mask: h.Mask, filter: h.Filter, limits: h.Limits, kill: kill}
 	l.hook = l.row
 	return l
 }
@@ -51,26 +53,26 @@ func (l *limiter) reply() rowHook {
 
 // row is the row p as the client gets it, or the stop of a cut reply. A
 // row relay cut (p nil: longer than one packet) kills an agent's statement
-// as a limit does.
-func (l *limiter) row(p []byte, binary bool, types []byte) ([]byte, string) {
+// as a limit does. A malformed row or a filter failure is the error.
+func (l *limiter) row(p []byte, binary bool, cols []field) ([]byte, string, error) {
 	if p == nil {
 		if l.limits != nil {
 			l.kill()
 		}
-		return nil, ""
+		return nil, "", nil
 	}
-	out := l.masked(p, binary, types)
+	out, err := l.masked(p, binary, cols)
 	switch {
-	case out == nil || l.limits == nil:
-		return out, ""
+	case err != nil || l.limits == nil:
+		return out, "", err
 	case l.rows >= int64(l.limits.MaxRows):
-		return nil, l.cut(strconv.Itoa(l.limits.MaxRows) + " rows")
+		return nil, l.cut(strconv.Itoa(l.limits.MaxRows) + " rows"), nil
 	case l.bytes+int64(len(out)) > l.limits.MaxResultBytes:
-		return nil, l.cut(strconv.FormatInt(l.limits.MaxResultBytes, 10) + " bytes")
+		return nil, l.cut(strconv.FormatInt(l.limits.MaxResultBytes, 10) + " bytes"), nil
 	}
 	l.rows++
 	l.bytes += int64(len(out))
-	return out, ""
+	return out, "", nil
 }
 
 // cut starts the kill and is the client's text of a reply cut at limit.
@@ -79,18 +81,17 @@ func (l *limiter) cut(limit string) string {
 	return "werbot: result truncated at " + limit
 }
 
-// masked is row p with its values masked; nil when p is malformed.
-func (l *limiter) masked(p []byte, binary bool, types []byte) []byte {
+// masked is row p with its values masked and filtered.
+func (l *limiter) masked(p []byte, binary bool, cols []field) ([]byte, error) {
 	switch {
-	case l.mask == nil:
-		return p
+	case l.mask == nil && l.filter == nil:
+		return p, nil
 	case !binary:
-		return maskTextRow(p, l.mask)
-	case types == nil: // a cursor's rows
-		types = l.types
+		return maskTextRow(p, l.cells(cols, false))
+	case cols == nil: // a cursor's rows
+		cols = l.cols
 	}
-	out, _ := maskBinaryRow(p, types, l.mask)
-	return out
+	return maskBinaryRow(p, cols, l.cells(cols, true))
 }
 
 // agentWrite runs the approved text op of an agent, the client's COM_QUERY
@@ -98,8 +99,9 @@ func (l *limiter) masked(p []byte, binary bool, types []byte) []byte {
 // resource's username with the credential the approval releases for
 // exactly ApprovalText(op), in the session's database, with the client's
 // collation and capabilities but MULTI_STATEMENTS (one statement). Its
-// reply reaches the client through the session's limits and masking; e is
-// its querylog line. The session's own connection never sees the write.
+// reply reaches the client through the session's limits, masking and
+// filtering; e is its querylog line. The session's own connection never
+// sees the write.
 func (c *session) agentWrite(ctx context.Context, p []byte, op dbproxy.Op, v dbproxy.Verdict, e dbproxy.Entry, start time.Time) error {
 	if c.h.WriteCredential == nil {
 		return c.refuse(e, dbproxy.NotApproved)

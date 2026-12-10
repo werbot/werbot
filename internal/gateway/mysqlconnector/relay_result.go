@@ -79,10 +79,10 @@ func (r *relayer) ok(n int, seq byte, first []byte) (more bool, err error) {
 }
 
 // defs relays count column (or parameter) definitions and the EOF that must
-// follow them; with a row hook it collects their types.
+// follow them; with a row hook it collects their columns.
 func (r *relayer) defs(count int) error {
 	if r.hook != nil {
-		r.info.Types = r.info.Types[:0]
+		r.info.Cols = r.info.Cols[:0]
 	}
 	for range count {
 		if err := r.def(); err != nil {
@@ -99,7 +99,7 @@ func (r *relayer) defs(count int) error {
 	return r.eof(n, seq, first)
 }
 
-// def relays one definition, its type collected for a row hook.
+// def relays one definition, its column collected for a row hook.
 func (r *relayer) def() error {
 	n, seq, first, err := r.head()
 	if err != nil {
@@ -109,11 +109,11 @@ func (r *relayer) def() error {
 		return errMalformed
 	}
 	if r.hook != nil {
-		t, ok := columnType(first)
+		f, ok := fieldOf(first)
 		if !ok {
 			return errMalformed
 		}
-		r.info.Types = append(r.info.Types, t)
+		r.info.Cols = append(r.info.Cols, f)
 	}
 	return r.emit(n, seq)
 }

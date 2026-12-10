@@ -31,7 +31,7 @@ type stmt struct {
 	types      []byte
 	long       []bool
 	lexes, use bool
-	cols       []byte
+	cols       []field
 }
 
 // stmtName is the Guard's name of statement id.
@@ -134,7 +134,7 @@ func (c *session) execute(ctx context.Context, p []byte) error {
 	st.types = types
 	clear(st.long) // the database drops long data at an execute
 	if c.lim != nil {
-		st.cols = c.lim.types
+		st.cols = c.lim.cols
 	}
 	return c.follow(st.lexes, st.use, v)
 }
@@ -198,7 +198,7 @@ func (c *session) fetch(_ context.Context, p []byte) error {
 		return c.unknown("command", id)
 	}
 	if c.lim != nil {
-		c.lim.types = st.cols
+		c.lim.cols = st.cols
 	}
 	_, err := c.forward(p, respRows, true)
 	return err
