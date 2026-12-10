@@ -166,7 +166,8 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		return nil, req, err
 	}
 	var gates []Gate
-	if req, gates, err = p.authorizeGates(pol, req, r, typ); err != nil {
+	var filter *Filter
+	if req, gates, filter, err = p.authorizeSession(ctx, pol, req, r, typ); err != nil {
 		return nil, req, err
 	}
 	u, res := req.User, req.Resource
@@ -192,6 +193,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		Recording: rec,
 		Metrics:   p.cfg.Metrics,
 		gates:     gates,
+		filter:    filter, Restrictions: filter.restrictions(),
 	}
 	s.CheckCommand = p.commandChecker(req, r, s)
 	return s, req, nil
@@ -204,6 +206,7 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	sctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	meter{p.active.bind(s.ID, cancel), p.meters}.wrap(s)
+	p.bindFilter(s, cancel)
 	s.trackOutcome()
 	panicked, err := p.serve(sctx, s, c, cancel)
 	cancel(errServed)

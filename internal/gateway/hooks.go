@@ -72,6 +72,10 @@ type SessionHooks struct {
 	// MCPToolPin is the pin of a tool of the session's resource in the
 	// snapshot current at the call; false: none.
 	MCPToolPin func(tool string) (MCPToolPin, bool)
+	// Filter is the session's output filter: a connector with FiltersOutput
+	// passes every value it sends the client through it; nil when no rule
+	// applies.
+	Filter *Filter
 }
 
 // SessionSnapshot decides the session's operations on one snapshot and
@@ -123,6 +127,7 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 			return p.ctl.ReportMCPTools(ctx, s.Resource.ID, tools)
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
+		Filter:     s.filter,
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits

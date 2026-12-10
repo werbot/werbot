@@ -65,7 +65,20 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	if r, ok := errors.AsType[restriction](err); ok {
 		return string(r)
 	}
-	return cmp.Or(secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
+	return cmp.Or(filterText(err, resource, kind, pol), secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
+}
+
+// filterText is the user text of a refusal of the output filters; "" for
+// any other error.
+func filterText(err error, resource string, kind Kind, pol *Policy) string {
+	switch {
+	case errors.Is(err, ErrFilterUnsupported):
+		r, _ := pol.Resource(resource)
+		return fmt.Sprintf("PII masking is not supported for %s %s sessions", r.Type, kind)
+	case errors.Is(err, ErrFilterFailed):
+		return filterFailedText
+	}
+	return ""
 }
 
 // secretText is the user text of a credential reference that did not
@@ -107,9 +120,14 @@ func say(w io.Writer, msg string) {
 	_, _ = io.WriteString(w, strings.ReplaceAll(msg, "\n", "\r\n")+"\r\n")
 }
 
-// closeText is what a terminal reads when the sweeper or a terminate ends it.
+// filterFailedText is what a user reads when the output filter failed.
+const filterFailedText = "PII filter failed"
+
+// closeText is what a terminal reads when the sweeper, a terminate or a
+// failed output filter ends it.
 var closeText = map[string]string{
-	string(causeIdle): "Session closed: idle timeout",
-	string(causeMax):  "Session closed: max duration reached",
-	"terminated":      "Session closed: terminated",
+	string(causeIdle):     "Session closed: idle timeout",
+	string(causeMax):      "Session closed: max duration reached",
+	"terminated":          "Session closed: terminated",
+	EndReasonFilterFailed: filterFailedText,
 }

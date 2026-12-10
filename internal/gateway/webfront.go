@@ -222,7 +222,7 @@ func streamCloseReason(err error) string {
 		return "limit"
 	case errors.Is(err, ErrDenied), errors.Is(err, ErrTargetNotAllowed), errors.Is(err, ErrUnsupportedType),
 		errors.Is(err, ErrUnsupportedKind), errors.Is(err, ErrApprovalDenied), errors.Is(err, ErrApprovalTimeout),
-		errors.Is(err, ErrShellDenied), errors.Is(err, ErrGateDenied), approvalPending(err):
+		errors.Is(err, ErrShellDenied), errors.Is(err, ErrGateDenied), errors.Is(err, ErrFilterFailed), approvalPending(err):
 		return "denied"
 	case errors.Is(err, ErrMFARequired):
 		return "mfa_required"

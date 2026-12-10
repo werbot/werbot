@@ -108,8 +108,10 @@ message Denial {
   // stream or datagram: host:port; exec or terminal with a command: the command
   string target = 5 [(buf.validate.field).string.max_bytes = 1024];
   string client_ip = 6 [(buf.validate.field).string = {ip: true, max_bytes: 64}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
+  // pii_unsupported: an output filter applies to a stream its connector
+  // cannot filter; pii_filter_failed: an output filter failed before start
   string reason = 7 [(buf.validate.field).string = {
-    in: ["denied", "target_not_allowed", "unsupported_type", "unsupported_kind", "busy", "spool_full", "auth_failed", "approval_denied", "approval_timeout", "module_unavailable", "restricted"]
+    in: ["denied", "target_not_allowed", "unsupported_type", "unsupported_kind", "busy", "spool_full", "auth_failed", "approval_denied", "approval_timeout", "module_unavailable", "restricted", "pii_unsupported", "pii_filter_failed"]
   }];
   google.protobuf.Timestamp at = 8;
   // the agent run of the attempt, when RecordDenial was not reachable
@@ -377,9 +379,10 @@ message EndSessionRequest {
   // gateway-side end reasons; gateway_lost is set only by the server;
   // policy_stale: a strict organization's tunnel was down too long;
   // module_unavailable: a module the session requires is not running here;
-  // gate_denied: a session gate refused the session before it started
+  // gate_denied: a session gate refused the session before it started;
+  // pii_filter_failed: the session's output filter failed
   string reason = 2 [(buf.validate.field).string = {
-    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied"]
+    in: ["closed", "error", "internal_error", "gateway_shutdown", "recording_unavailable", "idle_timeout", "max_duration", "access_revoked", "policy_stale", "terminated", "module_unavailable", "gate_denied", "pii_filter_failed"]
   }];
   // final totals; unset keeps the stored ones; session_id must equal session_id above
   SessionCounters counters = 3;

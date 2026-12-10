@@ -170,7 +170,8 @@ type Session struct {
 	Dial      func(ctx context.Context, network, address string) (net.Conn, error)
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
-	// Restrictions are what a gated session may not do (RestrictAll).
+	// Restrictions are what a gated or filtered session may not do
+	// (RestrictAll).
 	Restrictions Restrictions
 	// PreSession is the State of the stream's PreSession, for the
 	// connector's GateWait, GateRefuse and Serve; nil without one.
@@ -189,6 +190,7 @@ type Session struct {
 	issued    []issued       // releases of the credentials issuers gave it; finish calls them
 	gates     []Gate         // the gates that apply to it; nil: none
 	gate      *gateRun       // its gates once admitted; nil: none
+	filter    *Filter        // its output filter; nil: no rule applies
 }
 
 // Redact removes the credential values from text bound for the log, the
