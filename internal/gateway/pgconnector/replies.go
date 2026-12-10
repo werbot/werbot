@@ -29,6 +29,7 @@ type dbSide struct {
 	g      *dbproxy.Guard
 	sess   sessionLog
 	lim    *limiter   // nil: rows stream through untouched
+	result *rowDesc   // under an output filter: the rows of the running query
 	copy   *copyGuard // nil: COPY runs (no NoBulkCopy)
 	cur    *item      // the head of q once looked up
 	copyIn bool       // cur runs a COPY FROM STDIN

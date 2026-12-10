@@ -2,6 +2,7 @@ package dbproxy
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -88,10 +89,27 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 		defer close(g.done)
 		for e := range g.ch {
 			g.logClasses(&e)
-			_ = s.Recording.Event(e) // a lost line is the recording's failure; it ends the recording
+			g.record(s.Recording, e)
 		}
 	}()
 	return g
+}
+
+// record writes the querylog line e to rec; under an output filter the line
+// as JSON passed through it (Ruling G2). A filter error writes no line: the
+// failed filter drops every later one and ends the session.
+func (g *Guard) record(rec gateway.RecordingSink, e Entry) {
+	if g.h.Filter == nil {
+		_ = rec.Event(e) // a lost line is the recording's failure; it ends the recording
+		return
+	}
+	line, err := e.MarshalJSON()
+	if err == nil {
+		line, err = g.h.Filter.JSON(line)
+	}
+	if err == nil {
+		_ = rec.Event(json.RawMessage(line))
+	}
 }
 
 // Check judges op and measures the overhead. Without a PDP it allows; a

@@ -48,6 +48,7 @@ type clientSide struct {
 	inCycle   bool // an extended batch waits for its Sync
 	relex     bool // an allowed operation may change the lexing settings or the statements
 	replaying bool // the messages of a decided held batch are being sent
+	filtering bool // the session has an output filter: Describe, Bind and Execute carry row descriptions
 
 	query pgproto3.Query
 	parse pgproto3.Parse
@@ -123,6 +124,9 @@ func (c *clientSide) send(it *item, typ byte, body []byte) error {
 
 // stream forwards a message whose n body bytes are still in src.
 func (c *clientSide) stream(typ byte, n int, src io.Reader) error {
+	if typ == 'D' && c.filtering && n <= keepBuf {
+		return c.describe(n, src)
+	}
 	switch typ {
 	case 'B':
 		return c.bigBind(n)
@@ -135,6 +139,12 @@ func (c *clientSide) stream(typ byte, n int, src io.Reader) error {
 			c.last.copyIn.Add(int64(n))
 		}
 	}
+	return c.passOn(typ, n, src)
+}
+
+// passOn forwards the header and the n body bytes in src of a message; a
+// Terminate ends the session once sent.
+func (c *clientSide) passOn(typ byte, n int, src io.Reader) error {
 	if err := c.header(typ, n); err != nil {
 		return err
 	}
@@ -164,7 +174,7 @@ func (c *clientSide) op(typ byte, body []byte) (*item, error) {
 		if c.bind.Decode(body) != nil {
 			return nil, errMalformed
 		}
-		return c.bound(c.bind.DestinationPortal, c.bind.PreparedStatement, bindParams(&c.bind))
+		return c.bindOp()
 	case 'E':
 		if c.exec.Decode(body) != nil {
 			return nil, errMalformed
@@ -177,6 +187,16 @@ func (c *clientSide) op(typ byte, body []byte) (*item, error) {
 		return c.checked('F', dbproxy.Op{Kind: "query", Text: "fastpath function " + strconv.FormatUint(uint64(c.call.Function), 10), DB: c.log.db})
 	}
 	return c.closed(body)
+}
+
+// bindOp is the item of the Bind in c.bind; a filtered session keeps its
+// result formats with the portal.
+func (c *clientSide) bindOp() (*item, error) {
+	it, err := c.bound(c.bind.DestinationPortal, c.bind.PreparedStatement, bindParams(&c.bind))
+	if err == nil && c.filtering {
+		c.boundFormats(c.bind.DestinationPortal, c.bind.ResultFormatCodes)
+	}
+	return it, err
 }
 
 // bigBind streams a Bind over maxParsed: only its portal and statement names
@@ -240,6 +260,9 @@ func (c *clientSide) allowed(kind byte, op dbproxy.Op, v dbproxy.Verdict) *item 
 		it.made = c.made
 	case 'Q', 'E':
 		c.last = it
+	}
+	if kind == 'E' && c.filtering {
+		it.desc, it.stmtDesc = c.executeDescs(c.exec.Portal)
 	}
 	c.relex = c.relex || (kind != 'P' && (relexes(v.Classes) || (v.Classes != nil && renames(op.Text))))
 	return it
