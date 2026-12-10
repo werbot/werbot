@@ -69,6 +69,15 @@ type PreSessionResult struct {
 	DBName  string
 }
 
+// GateNotifier is an optional Connector interface of a stream accepted
+// before the start (PreSession) whose protocol can tell the client to
+// wait for a session gate: GateWait shows msg (again on each call),
+// GateRefuse refuses with msg. Neither consumes the client's bytes.
+type GateNotifier interface {
+	GateWait(ctx context.Context, s *Session, msg string) error
+	GateRefuse(ctx context.Context, s *Session, msg string) error
+}
+
 // Prober is an optional Connector interface: the health prober calls Probe
 // instead of its TCP connect, within the probe timeout. dial is the pipeline's
 // guarded dialer; Probe sends no credentials.
@@ -158,6 +167,11 @@ type Session struct {
 	Dial      func(ctx context.Context, network, address string) (net.Conn, error)
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
+	// Restrictions are what a gated session may not do (RestrictAll).
+	Restrictions Restrictions
+	// GateHeld: the connector's GateWait told the client to wait for a
+	// gate; the connector sets it, Serve then skips what GateWait sent.
+	GateHeld bool
 
 	outcome   *execOutcome   // an exec's exit status and output hash, kept by Run
 	fetches   sessionFetches // the credential references Open and the write credential resolved
@@ -167,6 +181,8 @@ type Session struct {
 	prior     Secret         // the credential a refetch or the first issuer replaced; still masked
 	admin     *Secret        // the admin slot StartSession sent, until the issuers ran
 	issued    []issued       // releases of the credentials issuers gave it; finish calls them
+	gates     []Gate         // the gates that apply to it; nil: none
+	gate      *gateRun       // its gates once admitted; nil: none
 }
 
 // Redact removes the credential values from text bound for the log, the

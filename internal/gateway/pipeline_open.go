@@ -26,6 +26,8 @@ import (
 // that does not resolve ends the started session with "error" instead: the
 // error wraps secrets.ErrUnavailable or ErrNotFound. So does a credential
 // issuer that fails (ErrIssue), after what the others issued is released.
+// A session gate that refuses (ErrGateDenied) ends it gate_denied before
+// any issuer runs.
 func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	if err := p.active.reserve(p.cfg.MaxSessions); err != nil {
 		p.deny(ctx, r, AccessRequest{}, err)
@@ -40,6 +42,9 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
 	if s.Secret, err = p.resolve(ctx, s, s.Secret); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
+		return nil, err
+	}
+	if err := p.admitSession(ctx, s); err != nil { // ends gate_denied; no denial
 		return nil, err
 	}
 	if err := p.issue(ctx, s); err != nil {

@@ -59,6 +59,12 @@ func openText(err error, resource string, kind Kind, pol *Policy) string {
 	case errors.Is(err, ErrIssue):
 		return ErrIssue.Error()
 	}
+	if ge, ok := errors.AsType[*GateError](err); ok {
+		return ge.Text
+	}
+	if r, ok := errors.AsType[restriction](err); ok {
+		return string(r)
+	}
 	return cmp.Or(secretText(err), agentRunText(err), mfaText(err), CommandErrorText(err))
 }
 

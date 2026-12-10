@@ -164,7 +164,8 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	if pol, req, err = p.authorizeCommand(ctx, pol, withExecAction(req, r, typ), commandInput{Text: r.Command, Cwd: "~"}, r.Notice); err != nil {
 		return nil, req, err
 	}
-	if req, err = p.authorizeShell(pol, req, r, typ); err != nil {
+	var gates []Gate
+	if req, gates, err = p.authorizeGates(pol, req, r, typ); err != nil {
 		return nil, req, err
 	}
 	u, res := req.User, req.Resource
@@ -189,6 +190,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		Dial:      p.dial,
 		Recording: rec,
 		Metrics:   p.cfg.Metrics,
+		gates:     gates,
 	}
 	s.CheckCommand = p.commandChecker(req, r, s)
 	return s, req, nil
@@ -246,6 +248,7 @@ func (p *Pipeline) abort(s *Session) { p.finish(context.Background(), s, "error"
 // before the recording is closed, so FinishRecording never overtakes the end, and the
 // id stays in the heartbeat (active or a pending end) throughout. Then it frees the slot.
 func (p *Pipeline) finish(ctx context.Context, s *Session, reason string) {
+	s.gate.stop()
 	p.release(ctx, s) // before the end: a module drops what it issued first
 	var final *gatewayv1.SessionCounters
 	if c := p.active.countersOf(s.ID); c != nil {
