@@ -26,7 +26,7 @@ import (
 )
 
 // GatewayHost is a fake sdk.GatewayHost. Set its fields before the module
-// under test uses it; read Reports, Issuers, Gates and Log after.
+// under test uses it; read Reports, Issuers, Gates, Filters and Log after.
 type GatewayHost struct {
 	Grants    map[sdk.Feature]sdk.Grant // License; a missing feature has the zero grant
 	Parts     map[string][]byte         // SnapshotPart
@@ -37,6 +37,7 @@ type GatewayHost struct {
 	IsOwner bool                   // Owner of every key; true from NewGatewayHost
 	Issuers []sdk.CredentialIssuer // AddCredentialIssuer, in the order added
 	Gates   []sdk.SessionGate      // AddSessionGate, in the order added
+	Filters []sdk.OutputFilter     // AddOutputFilter, in the order added
 	Log     *bytes.Buffer          // Logger writes text records here
 	// Dial is DialTarget (and the dialer of DialSSH); nil dials with net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
@@ -138,6 +139,13 @@ func (h *GatewayHost) AddSessionGate(g sdk.SessionGate) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.Gates = append(h.Gates, g)
+}
+
+// AddOutputFilter appends f to Filters.
+func (h *GatewayHost) AddOutputFilter(f sdk.OutputFilter) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.Filters = append(h.Filters, f)
 }
 
 // Resource returns a copy of Resources[id].

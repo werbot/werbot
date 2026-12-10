@@ -50,6 +50,11 @@ type GatewayHost interface {
 	// only from InitGateway, with g.Feature() among the module's Features.
 	// It panics on a call after InitGateway and a foreign feature.
 	AddSessionGate(g SessionGate)
+	// AddOutputFilter adds f, asked for every session while f.Feature() is
+	// enforced, after the filters added before it (modules by Name). Call it
+	// only from InitGateway, with f.Feature() among the module's Features.
+	// It panics on a call after InitGateway and a foreign feature.
+	AddOutputFilter(f OutputFilter)
 	// Resource returns resource id of the current snapshot (a copy); false
 	// when the snapshot does not list it, also before the gateway's first
 	// snapshot, so false alone does not mean the resource was deleted.

@@ -167,6 +167,11 @@ type Host interface {
 	// handler's data: fn must restrict every read and write to gw.OrgID and
 	// gw.PoolID.
 	HandleGatewayCall(method string, fn func(ctx context.Context, gw GatewayCaller, req []byte) ([]byte, error))
+	// AddTextMasker adds m, run over every text the server sends to an LLM
+	// while the module is enforced, after the maskers added before it
+	// (modules by Name). Call it only from Init. It panics on a call after
+	// Init and a nil m.
+	AddTextMasker(m TextMasker)
 }
 
 var (

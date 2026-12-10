@@ -21,6 +21,7 @@ type module struct {
 	bg      background
 	part    sdk.SnapshotPart // AddSnapshotPart; nil: none
 	reqs    []sdk.SessionRequirement
+	maskers []sdk.TextMasker // AddTextMasker, in the order added
 }
 
 var _ sdk.Host = (*module)(nil)

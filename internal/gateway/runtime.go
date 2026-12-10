@@ -19,11 +19,12 @@ import (
 type Runtime struct {
 	parts       atomic.Pointer[map[string][]byte]
 	unavailable atomic.Pointer[map[string]bool]
-	calls       atomic.Pointer[tunnelClient] // the tunnel of Call; nil: none yet
-	reports     atomic.Pointer[reportSink]   // the spool of Report; nil: none yet
-	issuers     atomic.Pointer[[]Issuer]     // the credential issuers, in the order added; nil: none
-	gateList    atomic.Pointer[[]Gate]       // the session gates, in the order added; nil: none
-	pipe        atomic.Pointer[Pipeline]     // the pipeline of the module services; nil: none yet
+	calls       atomic.Pointer[tunnelClient]   // the tunnel of Call; nil: none yet
+	reports     atomic.Pointer[reportSink]     // the spool of Report; nil: none yet
+	issuers     atomic.Pointer[[]Issuer]       // the credential issuers, in the order added; nil: none
+	gateList    atomic.Pointer[[]Gate]         // the session gates, in the order added; nil: none
+	filterList  atomic.Pointer[[]OutputFilter] // the output filters, in the order added; nil: none
+	pipe        atomic.Pointer[Pipeline]       // the pipeline of the module services; nil: none yet
 
 	mu        sync.Mutex
 	callbacks []snapshotCallback // in the order added

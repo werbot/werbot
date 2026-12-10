@@ -155,6 +155,13 @@ func (s *services) llmConfigured(ctx context.Context, orgID uuid.UUID) (bool, er
 	return set.LLMConfigured(), err
 }
 
+// maskText runs the modules' text maskers over the text of an LLM request
+// (access.Config.Maskers); it reads s.modules at call time (nil without the
+// module host: text unchanged).
+func (s *services) maskText(ctx context.Context, orgID uuid.UUID, text string) (string, error) {
+	return s.modules.MaskText(ctx, orgID, text)
+}
+
 // tunnelRequirements serves the module requirements of sessions and module
 // credential reads; it reads s.modules at call time (nil without the module
 // host: no requirement).
