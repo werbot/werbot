@@ -188,12 +188,13 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
 		PreSession: args.preState, Command: r.Command, Classes: req.Classes, Paths: req.Paths, Console: req.Console,
 		SignCert: p.signCert(id), CheckHostCert: p.checkHostCert, admin: st.Admin,
-		PinKey:    func(alg string, key []byte) error { return p.pinKey(res, alg, key) },
-		Dial:      p.dial,
-		Recording: rec,
-		Metrics:   p.cfg.Metrics,
-		gates:     gates,
-		filter:    filter, Restrictions: filter.restrictions(),
+		PinKey:       func(alg string, key []byte) error { return p.pinKey(res, alg, key) },
+		Dial:         p.dial,
+		Recording:    rec,
+		Metrics:      p.cfg.Metrics,
+		gates:        gates,
+		filter:       filter,
+		Restrictions: filter.restrictions(),
 	}
 	s.CheckCommand = p.commandChecker(req, r, s)
 	return s, req, nil
@@ -238,10 +239,11 @@ func (p *Pipeline) serve(ctx context.Context, s *Session, c Connector, cancel co
 			panicked, err = true, fmt.Errorf("%w: %s", errConnectorPanic, c.Type())
 		}
 	}()
-	defer maskExec(s, p.ctl.Policy())() // flushes right after Serve, before Run returns
 	if !p.startGated(ctx, s, c, cancel) {
 		return false, nil
 	}
+	defer filterOutput(s)()             // after the mask: closes the filter streams after its flush
+	defer maskExec(s, p.ctl.Policy())() // flushes right after Serve, before Run returns
 	ctx = WithHooks(ctx, p.hooks(s))
 	if s.Console {
 		return false, c.(ConsoleServer).ServeConsole(ctx, s) // Open checked it: never a raw shell

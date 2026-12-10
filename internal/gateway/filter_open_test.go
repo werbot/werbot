@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -33,7 +34,7 @@ func TestFilterNoneZeroCalls(t *testing.T) {
 	for name, rt := range map[string]*Runtime{"no runtime": nil, "no filter": NewRuntime(e.reg, slog.New(slog.DiscardHandler))} {
 		e.p.cfg.Runtime = rt
 		assert.Zero(t, testing.AllocsPerRun(100, func() {
-			if f, err := e.p.authorizeFilters(t.Context(), req, r, typ, false); f != nil || err != nil {
+			if _, _, f, err := e.p.authorizeSession(t.Context(), nil, req, r, typ); f != nil || err != nil {
 				t.Fatal("a filter applies")
 			}
 		}), name)
@@ -207,11 +208,14 @@ func TestFilterSessionErrorDenies(t *testing.T) {
 		left <- fctx.Err()
 		return nil, fctx.Err()
 	})
-	starts := e.startCalls()
+	starts, logged := e.startCalls(), strings.Count(e.log.String(), "output filter failed")
 	_, err := e.p.Open(ctx, e.req("fake", KindTerminal))
-	require.Error(t, err)
+	require.ErrorIs(t, err, context.Canceled, "a client that left is no filter failure")
+	assert.NotErrorIs(t, err, ErrFilterFailed)
 	require.ErrorIs(t, <-left, context.Canceled, "the filter's ctx ends with the client")
 	assert.Equal(t, starts, e.startCalls())
+	assert.Equal(t, logged, strings.Count(e.log.String(), "output filter failed"), "not logged as a filter failure")
+	requireDenials(t, e.p, "denied")
 	assert.True(t, e.inHeartbeat(running.ID), "the running session lives on")
 }
 

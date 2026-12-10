@@ -14,27 +14,24 @@ import (
 const FilterSessionTimeout = 10 * time.Second
 
 // authorizeSession is authorizeGates, then authorizeFilters of the session
-// it allowed: a refusal of the policy and of the gates comes first.
+// it allowed: a refusal of the policy and of the gates comes first. Without
+// an output filter added it asks none, without a call or an allocation.
 func (p *Pipeline) authorizeSession(ctx context.Context, pol *Policy, req AccessRequest, r OpenRequest, typ connector.Type) (AccessRequest, []Gate, *Filter, error) {
 	req, gates, err := p.authorizeGates(pol, req, r, typ)
-	if err != nil {
-		return req, nil, nil, err
+	if err != nil || p.cfg.Runtime.filters() == nil {
+		return req, gates, nil, err
 	}
 	f, err := p.authorizeFilters(ctx, req, r, typ, gates != nil)
 	return req, gates, f, err
 }
 
-// authorizeFilters asks the output filters for the session req opens with
-// r: nil, without a call or an allocation, when no filter is added or none
-// applies. A filtered session is restricted (RestrictAll; a gated one was
-// checked already) and refused when it is a stream its connector cannot
-// filter (ErrFilterUnsupported). A filter that fails is ErrFilterFailed.
+// authorizeFilters asks the output filters added for the session req opens
+// with r: nil when none applies. A filtered session is restricted
+// (RestrictAll; a gated one was checked already) and refused when it is a
+// stream its connector cannot filter (ErrFilterUnsupported). A filter that
+// fails is ErrFilterFailed.
 func (p *Pipeline) authorizeFilters(ctx context.Context, req AccessRequest, r OpenRequest, typ connector.Type, gated bool) (*Filter, error) {
-	all := p.cfg.Runtime.filters()
-	if all == nil {
-		return nil, nil
-	}
-	fs, err := p.sessionFilters(ctx, all, p.gateSession(&Session{Kind: r.Kind, User: req.User, Resource: req.Resource}))
+	fs, err := p.sessionFilters(ctx, p.cfg.Runtime.filters(), p.gateSession(&Session{Kind: r.Kind, User: req.User, Resource: req.Resource}))
 	if err != nil || fs == nil {
 		return nil, err
 	}
@@ -58,9 +55,10 @@ func filtersOutput(typ string) bool {
 
 // sessionFilters asks every filter of all, in order, for s within
 // FilterSessionTimeout; an error, a panic or no answer in time is
-// ErrFilterFailed, logged without the module's text.
+// ErrFilterFailed, logged without the module's text. A client that left
+// meanwhile is the cause of ctx: no filter failed.
 func (p *Pipeline) sessionFilters(ctx context.Context, all []OutputFilter, s sdkgw.Session) ([]sdk.SessionFilter, error) {
-	ctx, cancel := context.WithTimeout(ctx, FilterSessionTimeout)
+	tctx, cancel := context.WithTimeout(ctx, FilterSessionTimeout)
 	defer cancel()
 	type answer struct {
 		fs      []sdk.SessionFilter
@@ -68,7 +66,7 @@ func (p *Pipeline) sessionFilters(ctx context.Context, all []OutputFilter, s sdk
 	}
 	done := make(chan answer, 1) // a filter that ignores ctx returns into it later
 	go func() {
-		fs, feature := askFilters(ctx, all, s)
+		fs, feature := askFilters(tctx, all, s)
 		done <- answer{fs, feature}
 	}()
 	var a answer
@@ -77,7 +75,10 @@ func (p *Pipeline) sessionFilters(ctx context.Context, all []OutputFilter, s sdk
 		if a.feature == "" {
 			return a.fs, nil
 		}
-	case <-ctx.Done():
+	case <-tctx.Done():
+	}
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
 	}
 	p.log.Warn("session: output filter failed before start", "feature", a.feature, "resource", s.Resource.Name)
 	return nil, ErrFilterFailed

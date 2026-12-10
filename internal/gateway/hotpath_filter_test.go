@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/gateway/dbproxy/hotpath"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
@@ -16,17 +15,15 @@ import (
 // filter is added (preflight 37, C31).
 const budgetFilterNone = 20 * time.Nanosecond
 
-// BenchmarkFilterNone: the output filters of a session when no filter is
-// added.
+// BenchmarkFilterNone: the check authorizeSession makes for the output
+// filters of a session when no filter is added.
 func BenchmarkFilterNone(b *testing.B) {
 	p := newPipeline(&fakeControl{}, Config{Runtime: NewRuntime(metrics.NewRegistry(), slog.New(slog.DiscardHandler))}, slog.New(slog.DiscardHandler))
 	b.Cleanup(p.stopNow)
-	r, typ := OpenRequest{Kind: KindStream}, connector.Type{RecordFormat: connector.RecordQuerylog}
-	req, ctx := AccessRequest{Resource: Resource{Name: "db", Type: "postgres"}}, b.Context()
 	b.ReportAllocs()
 	for b.Loop() {
-		if f, err := p.authorizeFilters(ctx, req, r, typ, false); f != nil || err != nil {
-			b.Fatal("a filter applies")
+		if p.cfg.Runtime.filters() != nil {
+			b.Fatal("a filter is added")
 		}
 	}
 }

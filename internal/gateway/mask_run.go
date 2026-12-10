@@ -26,7 +26,8 @@ func maskEnabled(mode string, agent bool) bool {
 // SFTP session, whose output is the protocol and never text. The
 // returned func writes the held tails and must run before the exit status is
 // sent. The recording keeps the original: connectors record apart from
-// Exec.Stdout and Exec.Stderr. The credential is read at the first write,
+// Exec.Stdout and Exec.Stderr; a filtered exec records the filter's output,
+// masked here first (filterOutput). The credential is read at the first write,
 // after the login: a value refetched for it is masked too (Ruling C10).
 func maskExec(s *Session, pol *Policy) (flush func()) {
 	if s.Exec == nil || s.Command == connector.SFTPCommand || !maskEnabled(pol.MaskOutput(), s.User.Agent != nil) {
