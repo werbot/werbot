@@ -201,6 +201,14 @@ A session a [session gate](gateway.md#session-gates) governs (moderated sessions
 - **Other databases.** Only a PostgreSQL client can be shown a wait. A MySQL, MariaDB or other database connection to a moderated resource is refused with `moderation required: retry when a moderator joins <url>`; connect again once a moderator has joined at that URL.
 - **Replication.** MySQL binlog and replica commands and Redis `SYNC` and `PSYNC` stay refused as in every session.
 
+### Masked output
+
+Under an Enterprise output filter (PII masking, [gateway.md](gateway.md#output-filters)) a session gets the restrictions of a moderated one, `COPY` included.
+
+- **Values.** Every reply value passes the filter, after the agent masking; so do the query log lines. A changed value that is not text becomes NULL, except a text-format `bytea` (`\x` hex), which comes back changed; `json` and `jsonb` pass as documents. MySQL works the same way per column.
+- **Strict clients.** A NULL in place of a changed value can fail a client that expects a value, for example in a `NOT NULL` column.
+- **Failure.** A filter failure ends the session with `pii_filter_failed`; a `redis` session under a filter is refused with `pii_unsupported`.
+
 ## MySQL and MariaDB
 
 A resource of type `mysql` lets a user open a normal MySQL or MariaDB connection through a gateway. The gateway holds the database credential and every operation goes through the policy for `mysql.query` and into the query log, as for [PostgreSQL](#postgresql). The test stand runs MySQL 8.4 and MariaDB 11; the `mysql` clients 8.4 and 9.7 and the `mariadb` client 11.8 are tested. This section lists what differs.

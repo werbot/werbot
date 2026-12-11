@@ -69,6 +69,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 | `Gateway pool without a required Enterprise module` (instances mixing `werbot-server gateway` and `werbot-ee gateway`, or a module unavailable on an instance) | Not affected. | Sessions that require the module open only on instances that run it; elsewhere the user gets `Gateway pool is missing a required module, contact your administrator` and the session ends with `module_unavailable` (denial reason `module_unavailable` before the start). The pool is marked `degraded` ([gateway.md](gateway.md#enterprise-modules)). | No loss. |
 | `Module snapshot part fails` (a module's data for the snapshot) | Live. | The rest of the snapshot still reaches the gateways; the module is unavailable on the pool's instances until a build succeeds, so sessions that require it are refused as in the row above ([gateway.md](gateway.md#enterprise-modules)). | No loss: the gateway keeps the module's previous part. |
 | `Credential issuer fails` (a module that issues a credential per session) | Live. | The session is refused with `dynamic credential failed` and ends with `error`; what other issuers gave it is released ([gateway.md](gateway.md#enterprise-modules)). | No loss. |
+| `PII filter error` (an output filter of an Enterprise module fails: an error, a panic, no answer within 10 s at the start, or a message it cannot pass) | Only that session ends, with `pii_filter_failed`; nothing after the failure reaches the client, a terminal reads `PII filter failed` ([gateway.md](gateway.md#output-filters)). | Refused before the start with `PII filter failed`, reported as `pii_filter_failed`; a client that leaves meanwhile is no filter failure. | No loss; the recording holds only filtered output. `werbot_gateway_filter_failures_total` grows. |
 
 ## End reasons
 
@@ -83,6 +84,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 - `terminated`: an owner, an admin or the session's own user ended it with Terminate ([web-terminal.md](web-terminal.md#terminate)), or the user's membership was disabled ([sso.md](sso.md#disabling-a-member)); the user sees `Session closed: terminated`.
 - `access_revoked`: the policy no longer allows the session: a binding, grant or lock changed, a grant or lock expired, or the member was disabled.
 - `module_unavailable`: the session requires an Enterprise module the gateway instance does not run or that is unavailable there.
+- `pii_filter_failed`: the session's output filter (Enterprise PII masking) failed; nothing reached the client after it.
 - `policy_stale`: the organization uses `strict` lock mode and the gateway lost its tunnel to the server for more than 60 seconds (checked every 5 seconds).
 
 ## How Werbot protects data

@@ -41,6 +41,8 @@ The `rotation` module (feature `rotation`) changes the primary password of a `po
 
 The `moderation` module (feature `moderated_sessions`) holds a session until moderators watch it: a moderation rule names whose terminal and database sessions on which resources wait, who moderates them and how many moderators must be present. Its rules travel in the snapshot part `moderation`; its session gate on the gateway shows the wait, refuses the channels a moderator cannot watch, and starts, pauses or ends the session on the moderators' commands ([gateway.md](gateway.md#session-gates)). Moderators watch and command the session in the browser ([web-terminal.md](web-terminal.md#moderation); customer guide: [Moderated sessions](https://docs.werbot.com/enterprise/moderation/)).
 
+A module masks output through the `sdk` interfaces `OutputFilter`, `SessionFilter` and `TextMasker`. On the gateway, `GatewayHost.AddOutputFilter` (from `InitGateway`, for a feature of its own) adds a filter that is asked for every session while its feature is enforced and returns the session's `SessionFilter` or none; the session's terminal and exec output and the values of database replies pass through it before the client, the recording, observers and moderators ([gateway.md](gateway.md#output-filters)). On the server, `Host.AddTextMasker` (from `Init`) adds a masker of the text that [command explanations](llm.md#explain) send to the LLM; it runs while its module is enforced.
+
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
 ### Modules built for the deprecated `Feature` field
