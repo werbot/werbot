@@ -26,7 +26,7 @@ Only static credentials are supported for now; the federated logins of [secret s
 
 ## Clients
 
-The server talks to each store with its own client: AWS through the AWS SDK KMS client, built without the SDK's configuration loader, so no `AWS_*` variable, shared credentials file or instance metadata is read and no call is retried; Google Cloud KMS and Azure Key Vault through their REST APIs. Clients never use a proxy (`HTTPS_PROXY` is ignored for them): a server that reaches the internet only through a proxy cannot use cloud key stores. A call waits at most 30 seconds, a test 10 seconds, a signature 5 seconds. Gateways never call a store.
+The server talks to each store with its own client: AWS through the AWS SDK KMS client, built without the SDK's configuration loader, so no `AWS_*` variable, shared credentials file or instance metadata is read and no call is retried; Google Cloud KMS and Azure Key Vault through their REST APIs. Clients never use a proxy (`HTTPS_PROXY` is ignored for them): a server that reaches the internet only through a proxy cannot use cloud key stores. Creating a key waits at most 5 seconds, its self-check signature and every later signature 5 seconds each, a connection test 10 seconds; the 30-second limit of each HTTP call is only a backstop. Gateways never call a store.
 
 ## Permissions
 
@@ -55,6 +55,8 @@ A store is in use while a current or next key of the organization (or the OAuth 
 
 - **Delete** is refused (`key store in use`). Rotate the keys out first; the keys in the store stay there after a delete.
 - **Save** may change only the credentials: the access key (`aws_kms`), the tenant and client IDs (`azure_kv`) and the secret. Other settings would point the stored keys at another place and are refused with `key store in use`.
+
+After **Save** with new credentials, each server keeps signing with the old credentials for the keys it has already used, until a signature with them fails; only then does it load the stored settings again. Revoke the old credential once the new one is saved: the next signature of each such key may then fail once with `key store unavailable`, and the one after it uses the new credentials. This holds for every kind; [PKCS #11](#pkcs-11) adds its own session rules.
 
 Two cases still break the keys of a store, and both fail closed: certificates and tokens of those keys are refused with `key store unavailable`, and no built-in key signs instead.
 
