@@ -13,7 +13,7 @@ SELECT s.id, s.started_at, coalesce(r.sponsor_user_id, s.user_id)::uuid AS user_
        coalesce((SELECT a.data->>'db_name' FROM audit_event a
                  WHERE a.org_id = s.org_id AND a.action = 'session.start' AND a.data->>'session_id' = s.id::text
                    AND a.created_at BETWEEN s.started_at - interval '1 minute' AND s.started_at + interval '1 minute'
-                 LIMIT 1), '')::text AS db_name
+                 ORDER BY a.created_at, a.id LIMIT 1), '')::text AS db_name
 FROM session s
 LEFT JOIN agent_run r ON r.id = s.agent_run_id AND r.org_id = s.org_id
 WHERE s.org_id = @org_id AND s.started_at >= @from_at AND s.started_at < @to_at
@@ -24,7 +24,8 @@ LIMIT @lim::bigint;
 -- name: HistoryDenies :many
 -- session.deny rows of the given reasons. The user is the actor, else the
 -- sponsor of data.agent_run_id; the resource is target_id as an id or as a
--- name of the organization. classes are those of an agent's denial.
+-- name of the organization, the id first when another resource has it as
+-- its name. classes are those of an agent's denial.
 -- A user removed from the organization after the denial stays (users checks existence, not membership).
 SELECT e.id, e.created_at, u.id AS user_id, r.agent_id, r.id AS run_id, res.id AS resource_id,
        coalesce(e.data->>'kind', '')::text AS kind, coalesce(e.data->>'target', '')::text AS target,
@@ -36,7 +37,7 @@ LEFT JOIN agent_run r ON r.org_id = e.org_id
 JOIN users u ON u.id = coalesce(e.actor_user_id, r.sponsor_user_id)
 JOIN LATERAL (SELECT x.id FROM resource x WHERE x.org_id = e.org_id
               AND (x.name = e.target_id OR x.id = CASE WHEN pg_input_is_valid(e.target_id, 'uuid') THEN e.target_id::uuid END)
-              LIMIT 1) res ON true
+              ORDER BY x.name = e.target_id, x.id LIMIT 1) res ON true
 WHERE e.org_id = @org_id::uuid AND e.action = 'session.deny' AND e.created_at >= @from_at AND e.created_at < @to_at
   AND e.data->>'reason' = ANY(@reasons::text[])
 ORDER BY e.created_at DESC, e.id DESC

@@ -158,3 +158,20 @@ func TestHistoryReadOnlyTx(t *testing.T) {
 	assert.Contains(t, strings.ToLower(log.sql[0]), "begin isolation level repeatable read read only")
 	assert.Equal(t, "SET LOCAL statement_timeout = '30s'", log.sql[1])
 }
+
+// A denial whose target is a resource id names that resource, also when
+// another resource of the organization has that id as its name.
+func TestHistoryDenyResourceIDBeforeName(t *testing.T) {
+	e := historySetup(t)
+	clash := dbtest.Resource(t, e.pool, e.org, e.res.String(), nil)
+	e.exec(t, "UPDATE resource SET name = name WHERE id = $1", e.res) // the id match is now last in the heap
+	user := e.user
+	require.NoError(t, dbx.InOrg(bg, e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
+		return auditlog.Write(bg, tx, auditlog.Event{OrgID: &e.org, ActorUserID: &user, ActorKind: "gateway", Action: "session.deny",
+			TargetType: "resource", TargetID: e.res.String(), Data: map[string]any{"kind": "terminal", "reason": "denied"}})
+	}))
+
+	recs := e.history(t)
+	require.Len(t, recs, 1)
+	assert.Equal(t, e.res, recs[0].ResourceID, "not the resource %s named by the id", clash)
+}
