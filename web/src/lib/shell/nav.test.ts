@@ -5,7 +5,8 @@ import { groupHeading, itemFor, navSections as sections, sectionFor } from './na
 vi.mock('#lib/ext/nav.js', () => ({
 	navItems: [
 		{ href: '/ee/reviews', label: () => 'Reviews', icon: 'filter_check', feature: 'access_reviews', section: 'organization' },
-		{ href: '/ee/oncall', label: () => 'On-call', icon: 'people', feature: 'oncall' }
+		{ href: '/ee/oncall', label: () => 'On-call', icon: 'people', feature: 'oncall' },
+		{ href: '/ee/moderation', label: () => 'Moderation', icon: 'eye', feature: 'moderation', group: () => 'Activity' }
 	]
 }));
 vi.mock('#lib/ext/settings.js', () => ({
@@ -81,4 +82,10 @@ test('extension items join their section when licensed', () => {
 	expect(hrefs(ids('admin').find((s) => s.id === 'organization')!)).not.toContain('/settings/license');
 	// unlicensed: hidden
 	expect(sections(true, { features: ['saml'] }, 'owner').flatMap(hrefs)).not.toContain('/ee/reviews');
+});
+
+test('an extension item of a core group joins that group', () => {
+	const access = sections(true, { features: ['moderation'] }, 'owner').find((s) => s.id === 'access')!;
+	expect(hrefs(access)).toEqual(['/resources', '/resources/presets', '/gateways', '/hosts', '/sessions', '/requests', '/agents', '/locks', '/ee/moderation', '/policies/approvals', '/policies/commands', '/policies/paths', '/policies/terminal', '/policies/mfa', '/policies/custom']);
+	expect(access.items.map((_, i) => groupHeading(access.items, i)).filter(Boolean)).toEqual(['Infrastructure', 'Activity', 'Policies']);
 });

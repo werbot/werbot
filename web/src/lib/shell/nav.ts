@@ -27,13 +27,20 @@ export interface NavSection {
 	items: NavItem[];
 }
 
-const section = (id: SectionId, label: () => string, icon: IconName, items: NavItem[]): NavSection => ({
-	id,
-	label,
-	icon,
-	href: items[0]?.href ?? '/',
-	items
-});
+/** items with the groups kept together, in the order each group first appears: an extension item joins its core group */
+function byGroup(items: NavItem[]): NavItem[] {
+	const groups = new Map<string | undefined, NavItem[]>();
+	for (const i of items) {
+		const g = i.group?.();
+		groups.set(g, [...(groups.get(g) ?? []), i]);
+	}
+	return [...groups.values()].flat();
+}
+
+const section = (id: SectionId, label: () => string, icon: IconName, items: NavItem[]): NavSection => {
+	const grouped = byGroup(items);
+	return { id, label, icon, href: grouped[0]?.href ?? '/', items: grouped };
+};
 
 /** the menu of a user: role is owner, admin or member; extension items (#lib/ext) show where features and role allow */
 export function navSections(manager: boolean, features: Pick<GetFeaturesResponse, 'features'>, role: string): NavSection[] {
