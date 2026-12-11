@@ -161,6 +161,7 @@ type services struct {
 	MCP        mcpCreds             // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
 	pool       *pgxpool.Pool        // the login rate limits of /api/sso/
 	modules    *hostmodules.Host    // the approval channels of accessChannels and agenticChannels; initModules sets it
+	registries moduleRegistries     // the key stores the modules add in Init
 }
 
 // newServices wires the services and this replica's relay (not started),
@@ -180,7 +181,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	}
 	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
-		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool}
+		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.grant
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers

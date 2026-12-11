@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
@@ -24,6 +25,7 @@ import (
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/notify"
+	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -67,6 +69,10 @@ type Config struct {
 	Issuer string
 	// Credentials serves Host.Credentials.
 	Credentials *credential.Service
+	// KeyStores receives the modules' key store kinds.
+	KeyStores *keystore.Registry
+	// KeyStoreInUse serves Host.KeyStoreInUse; nil: the host answers an error.
+	KeyStoreInUse func(ctx context.Context, orgID uuid.UUID, kind string) (bool, error)
 }
 
 // safeHTTPTimeout bounds a request of Host.SafeHTTP.

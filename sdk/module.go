@@ -172,6 +172,14 @@ type Host interface {
 	// (modules by Name). Call it only from Init. It panics on a call after
 	// Init and a nil m.
 	AddTextMasker(m TextMasker)
+	// AddKeyStore adds the key store kind ks. Call it only from Init, with
+	// ks.Feature() among the module's Features. It panics on a call after
+	// Init, a nil ks, a foreign feature, an invalid kind and a kind already
+	// added.
+	AddKeyStore(ks KeyStore)
+	// KeyStoreInUse reports whether a CA or OAuth signing key of orgID,
+	// current or next, lives in the key store kind.
+	KeyStoreInUse(ctx context.Context, orgID uuid.UUID, kind string) (bool, error)
 }
 
 var (
