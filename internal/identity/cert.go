@@ -2,12 +2,10 @@ package identity
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
@@ -17,43 +15,22 @@ import (
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
-// UserCA returns the organization's ed25519 user CA, creating it on first
-// use. The seed is stored sealed by Box; concurrent first uses on any replica
-// converge on one key: the first insert wins, the rest re-read.
+// UserCA returns the organization's ed25519 user CA (org_ca 'user'),
+// creating it on first use like the other org CAs (ensureCA).
 func (s *Service) UserCA(ctx context.Context, orgID uuid.UUID) (ssh.Signer, error) {
 	if ca, ok := s.cas.Load(orgID); ok {
 		return ca.(ssh.Signer), nil
 	}
-	var row dbq.GetUserCARow
-	err := dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		var err error
-		if row, err = st.GetUserCA(ctx, orgID); !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		if err = s.createUserCA(ctx, st, orgID); err != nil {
-			return err
-		}
-		row, err = st.GetUserCA(ctx, orgID)
-		return err
-	})
+	row, err := s.ensureCA(ctx, orgID, CAPurposeUser)
 	if err != nil {
-		return nil, fmt.Errorf("user CA: %w", err)
+		return nil, err
 	}
-	ca, err := s.openCAKey(row.Ciphertext, row.KeyID)
+	ca, err := s.openCAKey(row.Ciphertext, *row.KeyID)
 	if err != nil {
 		return nil, fmt.Errorf("user CA: %w", err)
 	}
 	got, _ := s.cas.LoadOrStore(orgID, ca)
 	return got.(ssh.Signer), nil
-}
-
-func (s *Service) createUserCA(ctx context.Context, st Store, orgID uuid.UUID) error {
-	ct, keyID, pub, err := s.sealNewCAKey()
-	if err != nil {
-		return err
-	}
-	return st.InsertUserCA(ctx, dbq.InsertUserCAParams{OrgID: orgID, Ciphertext: ct, KeyID: keyID, PublicKey: pub})
 }
 
 // UserCAPublicKeys returns the organization's user CA keys for the gateway

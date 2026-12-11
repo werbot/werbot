@@ -88,5 +88,5 @@ func (s *Service) targetSigner(ctx context.Context, orgID uuid.UUID, row dbq.Tar
 	if err != nil {
 		return nil, err
 	}
-	return s.caSigner(ca.Ciphertext, ca.KeyID, ca.PublicKey)
+	return s.caSigner(ca.Ciphertext, *ca.KeyID, ca.PublicKey)
 }

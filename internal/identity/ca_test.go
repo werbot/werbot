@@ -84,7 +84,7 @@ func TestOrgCALazyOnce(t *testing.T) {
 		assert.Equal(t, pub, authorizedLine(sealed), purpose)
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, []string{CAPurposeHost, CAPurposeTarget}, purposes)
+	assert.Equal(t, []string{CAPurposeHost, CAPurposeTarget, CAPurposeUser}, purposes)
 
 	otherTarget, otherHost, err := svc.CAKeys(ctx, other)
 	require.NoError(t, err)

@@ -16,7 +16,7 @@ const finishOrgCARotation = `-- name: FinishOrgCARotation :one
 UPDATE org_ca SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id, public_key = next_public_key,
     next_ciphertext = NULL, next_key_id = NULL, next_public_key = NULL, rotation_state = 'standby', rotation_started_at = NULL
 WHERE org_id = $1 AND purpose = $2 AND rotation_state = 'rotating'
-RETURNING org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at
+RETURNING org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at, key_store, key_ref, next_key_store, next_key_ref
 `
 
 type FinishOrgCARotationParams struct {
@@ -41,6 +41,10 @@ func (q *Queries) FinishOrgCARotation(ctx context.Context, arg FinishOrgCARotati
 		&i.RotationState,
 		&i.RotationStartedAt,
 		&i.CreatedAt,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
 	)
 	return i, err
 }
@@ -75,7 +79,7 @@ type GetOrgCAParams struct {
 type GetOrgCARow struct {
 	Generation     int32
 	Ciphertext     []byte
-	KeyID          string
+	KeyID          *string
 	PublicKey      string
 	NextCiphertext []byte
 	NextKeyID      *string
@@ -128,7 +132,7 @@ type InsertOrgCAParams struct {
 	OrgID      uuid.UUID
 	Purpose    string
 	Ciphertext []byte
-	KeyID      string
+	KeyID      *string
 	PublicKey  string
 }
 
@@ -145,7 +149,7 @@ func (q *Queries) InsertOrgCA(ctx context.Context, arg InsertOrgCAParams) error 
 }
 
 const listOrgCAs = `-- name: ListOrgCAs :many
-SELECT org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at FROM org_ca WHERE org_id = $1 ORDER BY purpose = 'host'
+SELECT org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at, key_store, key_ref, next_key_store, next_key_ref FROM org_ca WHERE org_id = $1 AND purpose IN ('target', 'host') ORDER BY purpose = 'host'
 `
 
 // Target first, then host.
@@ -171,6 +175,10 @@ func (q *Queries) ListOrgCAs(ctx context.Context, orgID uuid.UUID) ([]OrgCa, err
 			&i.RotationState,
 			&i.RotationStartedAt,
 			&i.CreatedAt,
+			&i.KeyStore,
+			&i.KeyRef,
+			&i.NextKeyStore,
+			&i.NextKeyRef,
 		); err != nil {
 			return nil, err
 		}
@@ -183,7 +191,7 @@ func (q *Queries) ListOrgCAs(ctx context.Context, orgID uuid.UUID) ([]OrgCa, err
 }
 
 const lockOrgCA = `-- name: LockOrgCA :one
-SELECT org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at FROM org_ca WHERE org_id = $1 AND purpose = $2 FOR UPDATE
+SELECT org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at, key_store, key_ref, next_key_store, next_key_ref FROM org_ca WHERE org_id = $1 AND purpose = $2 FOR UPDATE
 `
 
 type LockOrgCAParams struct {
@@ -207,6 +215,10 @@ func (q *Queries) LockOrgCA(ctx context.Context, arg LockOrgCAParams) (OrgCa, er
 		&i.RotationState,
 		&i.RotationStartedAt,
 		&i.CreatedAt,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
 	)
 	return i, err
 }
@@ -215,7 +227,7 @@ const startOrgCARotation = `-- name: StartOrgCARotation :one
 UPDATE org_ca SET next_ciphertext = $1, next_key_id = $2::text, next_public_key = $3::text,
     rotation_state = 'rotating', rotation_started_at = clock_timestamp()
 WHERE org_id = $4 AND purpose = $5
-RETURNING org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at
+RETURNING org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at, key_store, key_ref, next_key_store, next_key_ref
 `
 
 type StartOrgCARotationParams struct {
@@ -250,6 +262,10 @@ func (q *Queries) StartOrgCARotation(ctx context.Context, arg StartOrgCARotation
 		&i.RotationState,
 		&i.RotationStartedAt,
 		&i.CreatedAt,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
 	)
 	return i, err
 }

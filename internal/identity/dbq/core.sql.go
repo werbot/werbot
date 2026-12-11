@@ -515,22 +515,6 @@ func (q *Queries) GetSessionInfo(ctx context.Context, arg GetSessionInfoParams) 
 	return i, err
 }
 
-const getUserCA = `-- name: GetUserCA :one
-SELECT ciphertext, key_id FROM org_ssh_ca WHERE org_id = $1
-`
-
-type GetUserCARow struct {
-	Ciphertext []byte
-	KeyID      string
-}
-
-func (q *Queries) GetUserCA(ctx context.Context, orgID uuid.UUID) (GetUserCARow, error) {
-	row := q.db.QueryRow(ctx, getUserCA, orgID)
-	var i GetUserCARow
-	err := row.Scan(&i.Ciphertext, &i.KeyID)
-	return i, err
-}
-
 const getUserOrg = `-- name: GetUserOrg :one
 SELECT org_id FROM membership WHERE user_id = $1 ORDER BY created_at LIMIT 1
 `
@@ -551,30 +535,6 @@ func (q *Queries) HasUsers(ctx context.Context) (bool, error) {
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const insertUserCA = `-- name: InsertUserCA :exec
-INSERT INTO org_ssh_ca (org_id, ciphertext, key_id, public_key)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id) DO NOTHING
-`
-
-type InsertUserCAParams struct {
-	OrgID      uuid.UUID
-	Ciphertext []byte
-	KeyID      string
-	PublicKey  string
-}
-
-// Concurrent first uses race here: the first insert wins, the rest re-read.
-func (q *Queries) InsertUserCA(ctx context.Context, arg InsertUserCAParams) error {
-	_, err := q.db.Exec(ctx, insertUserCA,
-		arg.OrgID,
-		arg.Ciphertext,
-		arg.KeyID,
-		arg.PublicKey,
-	)
-	return err
 }
 
 const isMemberEmail = `-- name: IsMemberEmail :one

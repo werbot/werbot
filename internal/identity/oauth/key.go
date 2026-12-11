@@ -74,14 +74,14 @@ func createSigningKey(ctx context.Context, q *dbq.Queries, box *secretbox.Box) (
 	if err != nil {
 		return dbq.GetSigningKeyRow{}, err
 	}
-	if err := q.InsertSigningKey(ctx, dbq.InsertSigningKeyParams{Ciphertext: ct, KeyID: keyID, PublicJwk: jwk}); err != nil {
+	if err := q.InsertSigningKey(ctx, dbq.InsertSigningKeyParams{Ciphertext: ct, KeyID: &keyID, PublicJwk: jwk}); err != nil {
 		return dbq.GetSigningKeyRow{}, err
 	}
 	return q.GetSigningKey(ctx) // a concurrent insert may have won
 }
 
 func openSigningKey(box *secretbox.Box, row dbq.GetSigningKeyRow) (*SigningKey, error) {
-	der, err := box.Open(row.Ciphertext, row.KeyID)
+	der, err := box.Open(row.Ciphertext, *row.KeyID)
 	if err != nil {
 		return nil, err
 	}

@@ -26,7 +26,7 @@ WHERE s.id = @id AND s.org_id = @org_id AND s.gateway_instance_id = @instance_id
 
 -- name: ListOrgCAs :many
 -- Target first, then host.
-SELECT * FROM org_ca WHERE org_id = @org_id ORDER BY purpose = 'host';
+SELECT * FROM org_ca WHERE org_id = @org_id AND purpose IN ('target', 'host') ORDER BY purpose = 'host';
 
 -- name: LockOrgCA :one
 SELECT * FROM org_ca WHERE org_id = @org_id AND purpose = @purpose FOR UPDATE;

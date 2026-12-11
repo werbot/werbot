@@ -17,8 +17,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
-// Purposes of the organization CAs in org_ca. The user CA stays in org_ssh_ca.
+// Purposes of the organization CAs in org_ca.
 const (
+	CAPurposeUser   = "user"   // signs the short-lived certificates of CLI users
 	CAPurposeTarget = "target" // signs the certificates the gateway logs in to targets with
 	CAPurposeHost   = "host"   // signs the host certificates of enrolled hosts
 )
@@ -39,7 +40,7 @@ func (s *Service) ensureCA(ctx context.Context, orgID uuid.UUID, purpose string)
 		if err != nil {
 			return err
 		}
-		err = st.InsertOrgCA(ctx, dbq.InsertOrgCAParams{OrgID: orgID, Purpose: purpose, Ciphertext: ct, KeyID: keyID, PublicKey: pub})
+		err = st.InsertOrgCA(ctx, dbq.InsertOrgCAParams{OrgID: orgID, Purpose: purpose, Ciphertext: ct, KeyID: &keyID, PublicKey: pub})
 		if err != nil {
 			return err
 		}
@@ -142,9 +143,9 @@ func (s *Service) SignHostCert(ctx context.Context, orgID uuid.UUID, pub ssh.Pub
 	}
 	gen, ct, keyID, key := int(row.Generation), row.Ciphertext, row.KeyID, row.PublicKey
 	if row.NextPublicKey != nil {
-		gen, ct, keyID, key = gen+1, row.NextCiphertext, *row.NextKeyID, *row.NextPublicKey
+		gen, ct, keyID, key = gen+1, row.NextCiphertext, row.NextKeyID, *row.NextPublicKey
 	}
-	ca, err := s.caSigner(ct, keyID, key)
+	ca, err := s.caSigner(ct, *keyID, key)
 	if err != nil {
 		return nil, 0, err
 	}

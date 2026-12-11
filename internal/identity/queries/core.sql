@@ -265,15 +265,6 @@ WHERE id = @id AND org_id = @org_id AND revoked_at IS NULL AND (@manager::bool O
 UPDATE cli_session SET revoked_at = now(), revoke_reason = 'password_reset'
 WHERE user_id = @user_id AND id <> @keep_id AND revoked_at IS NULL;
 
--- name: GetUserCA :one
-SELECT ciphertext, key_id FROM org_ssh_ca WHERE org_id = @org_id;
-
--- name: InsertUserCA :exec
--- Concurrent first uses race here: the first insert wins, the rest re-read.
-INSERT INTO org_ssh_ca (org_id, ciphertext, key_id, public_key)
-VALUES (@org_id, @ciphertext, @key_id, @public_key)
-ON CONFLICT (org_id) DO NOTHING;
-
 -- name: LookupCertUser :one
 -- An SSH certificate: its live cli_session, the member, the principal login. ponytail: team sub-select as LookupLoginUser.
 SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,

@@ -553,7 +553,7 @@ SELECT ciphertext, key_id FROM oauth_signing_key WHERE id = 1
 
 type GetSigningKeyRow struct {
 	Ciphertext []byte
-	KeyID      string
+	KeyID      *string
 }
 
 func (q *Queries) GetSigningKey(ctx context.Context) (GetSigningKeyRow, error) {
@@ -571,7 +571,7 @@ ON CONFLICT (id) DO NOTHING
 
 type InsertSigningKeyParams struct {
 	Ciphertext []byte
-	KeyID      string
+	KeyID      *string
 	PublicJwk  []byte
 }
 

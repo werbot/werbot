@@ -519,11 +519,24 @@ type OauthDeviceCode struct {
 }
 
 type OauthSigningKey struct {
-	ID         int16
-	Ciphertext []byte
-	KeyID      string
-	PublicJwk  []byte
-	CreatedAt  time.Time
+	ID                int16
+	Ciphertext        []byte
+	KeyID             *string
+	PublicJwk         []byte
+	CreatedAt         time.Time
+	Generation        int32
+	KeyStore          *string
+	KeyRef            *string
+	OrgID             *uuid.UUID
+	NextCiphertext    []byte
+	NextKeyID         *string
+	NextPublicJwk     []byte
+	NextKeyStore      *string
+	NextKeyRef        *string
+	RotationState     string
+	RotationStartedAt *time.Time
+	CryptoCiphertext  []byte
+	CryptoKeyID       *string
 }
 
 type OneTimeToken struct {
@@ -545,7 +558,7 @@ type OrgCa struct {
 	Purpose           string
 	Generation        int32
 	Ciphertext        []byte
-	KeyID             string
+	KeyID             *string
 	PublicKey         string
 	NextCiphertext    []byte
 	NextKeyID         *string
@@ -553,6 +566,10 @@ type OrgCa struct {
 	RotationState     string
 	RotationStartedAt *time.Time
 	CreatedAt         time.Time
+	KeyStore          *string
+	KeyRef            *string
+	NextKeyStore      *string
+	NextKeyRef        *string
 }
 
 type OrgSetting struct {
@@ -573,14 +590,6 @@ type OrgSetting struct {
 	LlmModel                string
 	LlmApiKeyCiphertext     []byte
 	LlmKeyID                *string
-}
-
-type OrgSshCa struct {
-	OrgID      uuid.UUID
-	Ciphertext []byte
-	KeyID      string
-	PublicKey  string
-	CreatedAt  time.Time
 }
 
 type Organization struct {
@@ -639,6 +648,9 @@ type Recording struct {
 	VerifiedAt        *time.Time
 	CreatedAt         time.Time
 	Format            string
+	ChunkVersions     []string
+	ManifestVersion   *string
+	RetainUntil       *time.Time
 }
 
 type Resource struct {
