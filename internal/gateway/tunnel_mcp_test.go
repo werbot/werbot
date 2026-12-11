@@ -186,7 +186,7 @@ func TestHooksMCP(t *testing.T) {
 	ctl := &mcpControl{fakeControl: &fakeControl{policy: pin("approved")}}
 	p := newPipeline(ctl, Config{Metrics: metrics.NewRegistry()}, slog.New(slog.DiscardHandler))
 	t.Cleanup(p.stopNow)
-	s := &Session{ID: uuid.New(), Kind: KindStream, User: User{ID: uuid.New()}, Resource: Resource{ID: res, Name: "jira"}}
+	s := &Session{ID: uuid.New(), Kind: KindStream, User: User{ID: uuid.New()}, Resource: Resource{ID: res, Name: "jira", Type: "mcp"}}
 	h := p.hooks(s)
 
 	pins, err := h.ReportMCPTools(t.Context(), []MCPTool{gwTool("search", `{}`)})

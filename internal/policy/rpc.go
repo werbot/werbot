@@ -65,6 +65,25 @@ func (h *Handler) GetResourceRules(ctx context.Context, req *connect.Request[wer
 	return connect.NewResponse(res), nil
 }
 
+// resourceRulesFromProto is the rule set of resource id in m.
+func resourceRulesFromProto(id uuid.UUID, m *werbotv1.SetResourceRulesRequest) (ResourceRules, error) {
+	r := ResourceRules{ResourceID: id}
+	for _, n := range m.GetNetworks() {
+		cidr, err := netip.ParsePrefix(n.GetCidr())
+		if err != nil {
+			return r, invalid("invalid cidr %q", n.GetCidr())
+		}
+		r.Networks = append(r.Networks, NetworkRule{CIDR: cidr, Effect: Effect(n.GetEffect())})
+	}
+	for _, c := range m.GetCountries() {
+		r.Countries = append(r.Countries, CountryRule{Country: c.GetCountry(), Effect: Effect(c.GetEffect())})
+	}
+	for _, s := range m.GetSchedule() {
+		r.Schedule = append(r.Schedule, Slot{Weekday: int(s.GetWeekday()), Hour: int(s.GetHour())})
+	}
+	return r, nil
+}
+
 // SetResourceRules replaces the rules of a resource.
 func (h *Handler) SetResourceRules(ctx context.Context, req *connect.Request[werbotv1.SetResourceRulesRequest]) (*connect.Response[werbotv1.SetResourceRulesResponse], error) {
 	org, err := admin(ctx)
@@ -76,19 +95,9 @@ func (h *Handler) SetResourceRules(ctx context.Context, req *connect.Request[wer
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	r := ResourceRules{ResourceID: id}
-	for _, n := range m.GetNetworks() {
-		cidr, err := netip.ParsePrefix(n.GetCidr())
-		if err != nil {
-			return nil, apperr.ToConnect(invalid("invalid cidr %q", n.GetCidr()))
-		}
-		r.Networks = append(r.Networks, NetworkRule{CIDR: cidr, Effect: Effect(n.GetEffect())})
-	}
-	for _, c := range m.GetCountries() {
-		r.Countries = append(r.Countries, CountryRule{Country: c.GetCountry(), Effect: Effect(c.GetEffect())})
-	}
-	for _, s := range m.GetSchedule() {
-		r.Schedule = append(r.Schedule, Slot{Weekday: int(s.GetWeekday()), Hour: int(s.GetHour())})
+	r, err := resourceRulesFromProto(id, m)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
 	}
 	if err := h.svc.SetRules(ctx, org, r); err != nil {
 		return nil, apperr.ToConnect(err)

@@ -84,7 +84,7 @@ func TestOrgCALazyOnce(t *testing.T) {
 		assert.Equal(t, pub, authorizedLine(sealed), purpose)
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, []string{CAPurposeHost, CAPurposeTarget}, purposes)
+	assert.Equal(t, []string{CAPurposeHost, CAPurposeTarget, CAPurposeUser}, purposes)
 
 	otherTarget, otherHost, err := svc.CAKeys(ctx, other)
 	require.NoError(t, err)
@@ -155,7 +155,7 @@ func TestCASignerKeyMismatch(t *testing.T) {
 	require.NoError(t, err)
 	_, _, otherPub, err := svc.sealNewCAKey()
 	require.NoError(t, err)
-	_, err = svc.caSigner(ct, keyID, otherPub)
+	_, err = svc.caSigner(uuid.New(), caKey{ciphertext: ct, keyID: &keyID, pub: otherPub})
 	require.ErrorContains(t, err, "does not match its public key")
 	_, ok := svc.cas.Load(otherPub)
 	assert.False(t, ok)

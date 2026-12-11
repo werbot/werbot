@@ -37,10 +37,10 @@ func streamUp(t *testing.T, st *streamClient, p Pipe) {
 			t.Fatal(err)
 		}
 	}
-	if data, _, _, err := p.Read(); err != nil || string(data) != "ls\r" {
+	if data, _, _, _, err := p.Read(); err != nil || string(data) != "ls\r" {
 		t.Fatalf("Read = %q, %v; want ls", data, err)
 	}
-	if _, cols, rows, err := p.Read(); err != nil || cols != 100 || rows != 30 {
+	if _, cols, rows, _, err := p.Read(); err != nil || cols != 100 || rows != 30 {
 		t.Fatalf("Read = %dx%d, %v; want 100x30 after the skipped frames", cols, rows, err)
 	}
 }
@@ -79,7 +79,7 @@ func streamClose(t *testing.T, st *streamClient, c bridgeCall) {
 		t.Fatal(err)
 	}
 	var r interface{ CloseReason() string }
-	if _, _, _, err := c.p.Read(); !errors.As(err, &r) || r.CloseReason() != "closed" {
+	if _, _, _, _, err := c.p.Read(); !errors.As(err, &r) || r.CloseReason() != "closed" {
 		t.Fatalf("Read after close = %v, want a CloseReason closed", err)
 	}
 	for range 2 {
@@ -109,7 +109,7 @@ func TestStreamReadLimit(t *testing.T) {
 	if err := st.Send(&gatewayv1.StreamRequest{Frame: dataFrame(make([]byte, 65<<10))}); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, err := c.p.Read()
+	_, _, _, _, err := c.p.Read()
 	wantCode(t, err, connect.CodeResourceExhausted, "")
 	c.done <- err
 }

@@ -2,10 +2,12 @@ package redisconnector
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -15,6 +17,7 @@ import (
 	connredis "github.com/werbot/werbot/internal/connector/redis"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // dialTimeout bounds a login to the database: the dial, TLS and setup.
@@ -45,7 +48,7 @@ type dbConn struct {
 // guarded dialer) over tcp, with TLS per tls_mode, within dialTimeout; ctx
 // ending aborts the login.
 func dialDB(ctx context.Context, dial func(ctx context.Context, network, addr string) (net.Conn, error), cfg *redisv1.Config, l login) (*dbConn, error) {
-	tlsCfg, err := dbproxy.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), cfg.GetHost(), nil)
+	tlsCfg, err := sdkgw.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), cfg.GetHost(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -96,22 +99,38 @@ func (d *dbConn) login(l login) error {
 		return err
 	}
 	for _, failed := range steps {
-		if ok, err := d.ok(); err != nil || !ok {
-			return cmp.Or(err, failed)
+		if err := d.step(failed); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// ok reads one reply and reports whether it is not an error.
-func (d *dbConn) ok() (bool, error) {
-	b, err := d.r.Peek(1)
+// step reads the reply of one login step; an error reply refuses the step
+// (refused).
+func (d *dbConn) step(failed error) error {
+	h := &headWriter{w: io.Discard}
+	w := bufio.NewWriterSize(h, 16)
+	_, _, err := copyReply(w, d.r, nil)
+	_ = w.Flush()
 	if err != nil {
-		return false, err
+		return err
 	}
-	failed := b[0] == '-' || b[0] == '!'
-	_, _, err = copyReply(bufio.NewWriterSize(io.Discard, 16), d.r, nil)
-	return !failed, err
+	if h.head[0] == '-' || h.head[0] == '!' {
+		return refused(failed, h.head)
+	}
+	return nil
+}
+
+// refused is the error of a login step the database answered with the
+// error reply head: AUTH refusing the password also wraps
+// gateway.ErrTargetAuth (the session may log in again with a refetched
+// value); any other refusal is failed.
+func refused(failed error, head []byte) error {
+	if failed == errAuth && (bytes.HasPrefix(head, []byte("-WRONGPASS")) || bytes.HasPrefix(head, []byte("-ERR invalid password"))) { //nolint:errorlint // the step's own sentinel
+		return fmt.Errorf("%w: %w", errAuth, gateway.ErrTargetAuth)
+	}
+	return failed
 }
 
 // send writes p and flushes it.

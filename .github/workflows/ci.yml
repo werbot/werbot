@@ -66,6 +66,7 @@ jobs:
       - run: go mod tidy -diff
       - run: go mod tidy -modfile=tools/go.mod -diff
       - run: GOOS=windows go build ./cmd/werbot
+      - run: go build -o /dev/null ./test/sdkcompat
       - name: Binary size
         run: |
           CGO_ENABLED=0 go build -o werbot ./cmd/werbot && test "$(stat -c %s werbot)" -le "$MAX_CLIENT_BYTES"
@@ -379,6 +380,22 @@ jobs:
       - run: make e2e-vault
       - if: always()
         run: docker compose -p werbot-vault -f deploy/e2e/vault.yaml down -v
+
+  # make test-s3lock brings the SeaweedFS stand up and down, the last step
+  # removes it after a cancelled run
+  s3-lock:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make test-s3lock
+      - if: always()
+        run: docker compose -p werbot-s3lock -f deploy/e2e/s3lock.yaml down -v
 
   # the cluster tests over 4 runners, each with its own stand; make e2e-cluster
   # CLUSTER_SHARD=i/4 picks its share

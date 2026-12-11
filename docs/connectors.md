@@ -28,12 +28,29 @@ type Connector interface {
 - Enforces `WERBOT_GATEWAY_MAX_SESSIONS` and `WERBOT_GATEWAY_SPOOL_MAX`.
 - Authenticates the user and checks the policy `<type>.connect`.
 - Checks that the kind is in `Kinds()`.
-- Fetches the credential through the server for one session. When the credential is a `vault://` reference, the pipeline reads the value from the secret store first and refuses the session if it cannot ([vault.md](vault.md#credential-references)); the connector gets the value in `Session.Secret` either way.
+- Fetches the credential through the server for one session. When the credential is a reference, the pipeline reads the value from the secret store first and refuses the session if it cannot ([Secret store references](#secret-store-references)); the connector gets the value in `Session.Secret` either way.
 - Records the session.
 - Recovers panics: the session ends with `internal_error`, neighbours live.
 - Cancels `ctx` on terminate and drain.
 - Delivers `EndSession` through the spool.
 - Counts metrics and logs the error from `Serve` without the secret value.
+
+## Secret store references
+
+A reference is `<scheme>://<store>/...`: `vault://` for Vault and OpenBao ([vault.md](vault.md#credential-references)), or the scheme of another store kind the server offers (`SecretStoreService/ListSecretStoreKinds` lists each kind with its scheme, licence feature and login methods). The web UI offers the schemes of these kinds and refuses another one before saving.
+
+- The scheme must match the kind of the named store: another scheme is refused on save (`reference scheme does not match store kind`) and, on the gateway, refuses the session with `credential reference not found` before any store request.
+- A store kind the gateway binary does not have, or an Enterprise kind without a license grant, refuses the session with `credential store unavailable`; the gateway never calls the store. An expired license keeps existing references working.
+- **Rotation.** When the target refuses the credential at login (`ssh`, `telnet`, `postgres` with SQLSTATE `28P01` or `28000`, `mysql` with ERR `1045`, `redis`, `mongodb`; `elasticsearch` on a `401` to the session's login, also later in the session), the gateway reads the reference once more and retries the login once, on a new connection (`elasticsearch`: the same request once more), only with a value different from the first one; a reference pinned to a version is not read again. A second refusal ends the session like a wrong stored value. A session gets at most one such reread; it is audited as a second `secret.fetch` with `refetch: true`, and output masking covers both values.
+
+## Admin slot
+
+Besides `primary` and `agent_readonly`, a resource has a third credential slot, `admin`: the account Enterprise modules manage the target with (dynamic database users, rotation). It holds a login name and a value or a [reference](#secret-store-references), of a kind the resource type accepts.
+
+- Set it in the **Admin credential** block of the Credentials tab, shown when the license has `dynamic_db_users` or `rotation`, or with `SetCredential` (`slot: "admin"`, `username`). The login name is required: 1 to 128 letters, digits or `_.@$-`, starting with a letter, a digit or `_`. A `username` with another slot is refused with `username is only for the admin slot`. `ClearCredential` with `slot: "admin"` removes it.
+- `GetResource` and `ListResources` show `admin_credential_kind`, `admin_username` and `admin_credential_ref`, never the value. Changes are audited like the other slots, with `slot` and `username` in the event data.
+- The admin credential never reaches a session or a connector. Only modules get it, on the conditions in [gateway.md](gateway.md#enterprise-modules).
+- A credential can carry a login name (`Secret.Username`). The admin slot always does; a credential a module issues for a session may too. The `postgres`, `mysql` and `mongodb` connectors log in to the database with that name when it is set, else with the user of the resource config.
 
 ## What a connector must do
 
@@ -44,6 +61,7 @@ type Connector interface {
 - Write output and input to `Recording.Output` and `Recording.Input`.
 - Verify the target host key through `PinKey` (TOFU through the server), or through `CheckHostCert` where the resource requires a host certificate.
 - Take copy buffers from the shared `sync.Pool`.
+- Log in to the target through `gateway.LoginWithRefetch` and wrap a refused login in `gateway.ErrTargetAuth`; any other error is not retried.
 
 ## Adding a connector
 

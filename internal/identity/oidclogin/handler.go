@@ -68,7 +68,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 	}
 	nonce := random()
 	if err := errors.Join(h.cookies.SetCookie(w, nonceCookie, nonce),
-		h.cookies.SetCookie(w, nextCookie, safeNext(r.URL.Query().Get("next")))); err != nil {
+		h.cookies.SetCookie(w, nextCookie, SafeNext(r.URL.Query().Get("next")))); err != nil {
 		h.fail(w, r, idp, "cookie", err)
 		return
 	}
@@ -117,13 +117,14 @@ func (h *handler) party(ctx context.Context, idp IdP, opts ...rp.Option) (rp.Rel
 	return relyingParty(ctx, h.cfg, idp, append(opts, rp.WithPKCE(h.cookies))...)
 }
 
-// relyingParty runs discovery of idp over the client of cfg.
+// relyingParty runs discovery of idp over the client of cfg, its ID tokens
+// guarded by idTokenGuard.
 func relyingParty(ctx context.Context, cfg Config, idp IdP, opts ...rp.Option) (rp.RelyingParty, error) {
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
-	opts = append(opts, rp.WithHTTPClient(client))
+	opts = append(opts, rp.WithHTTPClient(guardIDTokens(client)))
 	return rp.NewRelyingPartyOIDC(ctx, idp.Issuer, idp.ClientID, idp.ClientSecret, cfg.redirectURI(), idp.Scopes, opts...)
 }
 
@@ -143,9 +144,9 @@ func random() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// safeNext mirrors web/src/lib/next.ts: a path from the root of this origin
+// SafeNext mirrors web/src/lib/next.ts: a path from the root of this origin
 // without "//", "/\" or control characters; anything else is "/".
-func safeNext(s string) string {
+func SafeNext(s string) string {
 	if !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.HasPrefix(s, "/\\") ||
 		strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		return "/"

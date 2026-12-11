@@ -102,7 +102,8 @@ func runsQueries(typ string) bool {
 }
 
 // createCommand stores a as a new pending command approval of a member on a
-// resource of the organization and mails its approvers.
+// resource of the organization, runs the hooks, tells the channels and mails
+// its approvers.
 func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Approval, reasons []string, ttl time.Duration) (Approval, error) {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
@@ -115,18 +116,21 @@ func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Appr
 		return a, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	}
 	t, _ := e.terms(a)
-	to := e.approvers(a, t)
-	if len(to) == 0 {
-		return a, failed("no one can approve this request")
-	}
 	if t.PolicyID != uuid.Nil {
 		a.PolicyID = &t.PolicyID
 	}
-	if a, err = insert(ctx, st, a, StatusPending, ttl); err != nil {
+	to, err := s.storePending(ctx, st, tx, e, &a, e.approvers(a, t), ttl)
+	if err != nil {
 		return a, err
 	}
 	if err := auditAs(ctx, tx, a.OrgID, "gateway", &a.RequesterID, "access.request.create", "approval", a.ID,
 		map[string]any{"kind": KindCommand, "classes": a.Classes, "reasons": reasons}); err != nil {
+		return a, err
+	}
+	if to, err = s.started(ctx, st, tx, &a, to); err != nil {
+		return a, err
+	}
+	if err := s.pendingEvent(ctx, tx, a, to); err != nil {
 		return a, err
 	}
 	return a, s.mail(ctx, tx, to, "access_request", s.requestMail(e, a, ttl))

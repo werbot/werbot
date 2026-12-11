@@ -134,7 +134,10 @@
 							{/snippet}
 						</CellLead>
 					</td>
-					<td><Badge tone={pool.online ? 'accent' : 'ghost'}>{pool.online ? m.gateways_online() : m.gateways_offline()}</Badge></td>
+					<td>
+						<Badge tone={pool.online ? 'accent' : 'ghost'}>{pool.online ? m.gateways_online() : m.gateways_offline()}</Badge>
+						{#if pool.degraded}<Badge tone="alert">{m.gateways_degraded()}</Badge>{/if}
+					</td>
 					<td class="muted"><OnlineBar instances={pool.instances} /></td>
 					<td class="muted"><Ago ts={pool.createdAt} /></td>
 					<td class="more">{@render moreMenu(pool, 'row')}</td>

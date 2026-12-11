@@ -104,6 +104,21 @@ type Approval struct {
 	ExpiresAt         time.Time
 	GatewayInstanceID *uuid.UUID
 	CreatedAt         time.Time
+	Explanation       *string
+	Step              int32
+	Rule              *string
+	RuleSnapshot      []byte
+	StepDeadline      *time.Time
+	Ticket            *string
+}
+
+type ApprovalApprover struct {
+	ApprovalID uuid.UUID
+	OrgID      uuid.UUID
+	Step       int32
+	UserID     uuid.UUID
+	Source     string
+	CreatedAt  time.Time
 }
 
 type ApprovalPlanStep struct {
@@ -131,6 +146,19 @@ type ApprovalPolicy struct {
 	BreakGlass       bool
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
+	Rule             *string
+	ChatApprove      bool
+}
+
+type ApprovalVote struct {
+	ApprovalID uuid.UUID
+	OrgID      uuid.UUID
+	Step       int32
+	UserID     uuid.UUID
+	Decision   string
+	Comment    string
+	Via        string
+	CreatedAt  time.Time
 }
 
 type AuditEvent struct {
@@ -231,6 +259,7 @@ type Credential struct {
 	UpdatedAt  time.Time
 	Slot       string
 	Ref        *string
+	Username   string
 }
 
 type CustomPolicy struct {
@@ -267,6 +296,7 @@ type GatewayInstance struct {
 	LastSeenAt     *time.Time
 	ClientIp       *netip.Addr
 	CreatedAt      time.Time
+	Modules        []string
 }
 
 type GatewayJoinToken struct {
@@ -325,10 +355,30 @@ type IdpOidc struct {
 	CreatedAt              time.Time
 }
 
+type Installation struct {
+	ID           uuid.UUID
+	CreatedAt    time.Time
+	ActiveUsers  int32
+	ActiveAgents int32
+	UsageAt      *time.Time
+}
+
 type IpBlocklist struct {
 	Cidr      netip.Prefix
 	Source    string
 	UpdatedAt time.Time
+}
+
+type License struct {
+	ID                  string
+	Payload             []byte
+	Signature           []byte
+	Kid                 string
+	State               string
+	NotifiedAt          *time.Time
+	OverLimitNotifiedAt *time.Time
+	UploadedBy          *uuid.UUID
+	UploadedAt          time.Time
 }
 
 type Lock struct {
@@ -373,10 +423,12 @@ type McpUpstreamToken struct {
 }
 
 type Membership struct {
-	OrgID     uuid.UUID
-	UserID    uuid.UUID
-	Role      string
-	CreatedAt time.Time
+	OrgID          uuid.UUID
+	UserID         uuid.UUID
+	Role           string
+	CreatedAt      time.Time
+	DisabledAt     *time.Time
+	DisabledReason *string
 }
 
 type MfaChallenge struct {
@@ -467,23 +519,38 @@ type OauthDeviceCode struct {
 }
 
 type OauthSigningKey struct {
-	ID         int16
-	Ciphertext []byte
-	KeyID      string
-	PublicJwk  []byte
-	CreatedAt  time.Time
+	ID                int16
+	Ciphertext        []byte
+	KeyID             *string
+	PublicJwk         []byte
+	CreatedAt         time.Time
+	Generation        int32
+	KeyStore          *string
+	KeyRef            *string
+	OrgID             *uuid.UUID
+	NextCiphertext    []byte
+	NextKeyID         *string
+	NextPublicJwk     []byte
+	NextKeyStore      *string
+	NextKeyRef        *string
+	RotationState     string
+	RotationStartedAt *time.Time
+	CryptoCiphertext  []byte
+	CryptoKeyID       *string
 }
 
 type OneTimeToken struct {
-	TokenHash []byte
-	Kind      string
-	OrgID     *uuid.UUID
-	UserID    *uuid.UUID
-	Email     *string
-	Role      *string
-	ExpiresAt time.Time
-	UsedAt    *time.Time
-	CreatedAt time.Time
+	TokenHash   []byte
+	Kind        string
+	OrgID       *uuid.UUID
+	UserID      *uuid.UUID
+	Email       *string
+	Role        *string
+	ExpiresAt   time.Time
+	UsedAt      *time.Time
+	CreatedAt   time.Time
+	LoginMethod *string
+	IdpID       *uuid.UUID
 }
 
 type OrgCa struct {
@@ -491,7 +558,7 @@ type OrgCa struct {
 	Purpose           string
 	Generation        int32
 	Ciphertext        []byte
-	KeyID             string
+	KeyID             *string
 	PublicKey         string
 	NextCiphertext    []byte
 	NextKeyID         *string
@@ -499,6 +566,10 @@ type OrgCa struct {
 	RotationState     string
 	RotationStartedAt *time.Time
 	CreatedAt         time.Time
+	KeyStore          *string
+	KeyRef            *string
+	NextKeyStore      *string
+	NextKeyRef        *string
 }
 
 type OrgSetting struct {
@@ -515,14 +586,10 @@ type OrgSetting struct {
 	RequireMfa              string
 	McpAllowedClientDomains []string
 	RecordingRetention      pgtype.Interval
-}
-
-type OrgSshCa struct {
-	OrgID      uuid.UUID
-	Ciphertext []byte
-	KeyID      string
-	PublicKey  string
-	CreatedAt  time.Time
+	LlmBaseUrl              string
+	LlmModel                string
+	LlmApiKeyCiphertext     []byte
+	LlmKeyID                *string
 }
 
 type Organization struct {
@@ -581,6 +648,9 @@ type Recording struct {
 	VerifiedAt        *time.Time
 	CreatedAt         time.Time
 	Format            string
+	ChunkVersions     []string
+	ManifestVersion   *string
+	RetainUntil       *time.Time
 }
 
 type Resource struct {
@@ -801,13 +871,14 @@ type TotpSecret struct {
 }
 
 type User struct {
-	ID           uuid.UUID
-	Email        string
-	Login        string
-	Name         string
-	PasswordHash string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID              uuid.UUID
+	Email           string
+	Login           string
+	Name            string
+	PasswordHash    string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	EmailVerifiedAt *time.Time
 }
 
 type UserIdpLink struct {
@@ -866,4 +937,12 @@ type WebauthnCredential struct {
 	BackupEligible bool
 	CreatedAt      time.Time
 	LastUsedAt     *time.Time
+}
+
+type WorkloadCa struct {
+	OrgID      uuid.UUID
+	CertPem    string
+	Ciphertext []byte
+	KeyID      string
+	CreatedAt  time.Time
 }

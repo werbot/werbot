@@ -100,7 +100,10 @@ type Heartbeat struct {
 	Counters []*SessionCounters `protobuf:"bytes,4,rep,name=counters,proto3" json:"counters,omitempty"`
 	Denials  []*Denial          `protobuf:"bytes,5,rep,name=denials,proto3" json:"denials,omitempty"`
 	// probe results that changed; the first heartbeat after start carries all
-	Health        []*ResourceHealth `protobuf:"bytes,6,rep,name=health,proto3" json:"health,omitempty"`
+	Health []*ResourceHealth `protobuf:"bytes,6,rep,name=health,proto3" json:"health,omitempty"`
+	// names of the modules the instance initialized (InitGateway), ascending;
+	// each matches the sdk module name rule
+	Modules       []string `protobuf:"bytes,7,rep,name=modules,proto3" json:"modules,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -173,6 +176,13 @@ func (x *Heartbeat) GetDenials() []*Denial {
 func (x *Heartbeat) GetHealth() []*ResourceHealth {
 	if x != nil {
 		return x.Health
+	}
+	return nil
+}
+
+func (x *Heartbeat) GetModules() []string {
+	if x != nil {
+		return x.Modules
 	}
 	return nil
 }
@@ -265,10 +275,12 @@ type Denial struct {
 	Resource string `protobuf:"bytes,3,opt,name=resource,proto3" json:"resource,omitempty"`
 	Kind     string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
 	// stream or datagram: host:port; exec or terminal with a command: the command
-	Target   string                 `protobuf:"bytes,5,opt,name=target,proto3" json:"target,omitempty"`
-	ClientIp string                 `protobuf:"bytes,6,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
-	Reason   string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
-	At       *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=at,proto3" json:"at,omitempty"`
+	Target   string `protobuf:"bytes,5,opt,name=target,proto3" json:"target,omitempty"`
+	ClientIp string `protobuf:"bytes,6,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
+	// pii_unsupported: an output filter applies to a stream its connector
+	// cannot filter; pii_filter_failed: an output filter failed before start
+	Reason string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	At     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=at,proto3" json:"at,omitempty"`
 	// the agent run of the attempt, when RecordDenial was not reachable
 	AgentRunId string `protobuf:"bytes,9,opt,name=agent_run_id,json=agentRunId,proto3" json:"agent_run_id,omitempty"`
 	// a console line denied inside this session (target: the line) and its decision
@@ -781,8 +793,16 @@ type Snapshot struct {
 	// the organization's path rules by ascending id; only in a compiled snapshot
 	PathRules []*PathRule `protobuf:"bytes,17,rep,name=path_rules,json=pathRules,proto3" json:"path_rules,omitempty"`
 	// the organization's user CA keys (authorized_keys); empty: no certificate is accepted
-	UserCaKeys    []string       `protobuf:"bytes,18,rep,name=user_ca_keys,json=userCaKeys,proto3" json:"user_ca_keys,omitempty"`
-	SecretStores  []*SecretStore `protobuf:"bytes,13,rep,name=secret_stores,json=secretStores,proto3" json:"secret_stores,omitempty"`
+	UserCaKeys   []string       `protobuf:"bytes,18,rep,name=user_ca_keys,json=userCaKeys,proto3" json:"user_ca_keys,omitempty"`
+	SecretStores []*SecretStore `protobuf:"bytes,13,rep,name=secret_stores,json=secretStores,proto3" json:"secret_stores,omitempty"`
+	// the installation's license grants; absent or empty: no feature is granted
+	License *LicenseGrants `protobuf:"bytes,15,opt,name=license,proto3" json:"license,omitempty"`
+	// the parts of the licensed modules (sdk.SnapshotPart) for the pool, by
+	// module name; opaque to the core
+	ModuleParts map[string][]byte `protobuf:"bytes,16,rep,name=module_parts,json=moduleParts,proto3" json:"module_parts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// modules whose part failed to build, ascending: unavailable on the
+	// gateway until a snapshot without them
+	FailedParts   []string `protobuf:"bytes,19,rep,name=failed_parts,json=failedParts,proto3" json:"failed_parts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -929,6 +949,126 @@ func (x *Snapshot) GetSecretStores() []*SecretStore {
 	return nil
 }
 
+func (x *Snapshot) GetLicense() *LicenseGrants {
+	if x != nil {
+		return x.License
+	}
+	return nil
+}
+
+func (x *Snapshot) GetModuleParts() map[string][]byte {
+	if x != nil {
+		return x.ModuleParts
+	}
+	return nil
+}
+
+func (x *Snapshot) GetFailedParts() []string {
+	if x != nil {
+		return x.FailedParts
+	}
+	return nil
+}
+
+// LicenseGrants are the grants of the license features, by feature key.
+type LicenseGrants struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Grants        map[string]*Grant      `protobuf:"bytes,1,rep,name=grants,proto3" json:"grants,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LicenseGrants) Reset() {
+	*x = LicenseGrants{}
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LicenseGrants) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LicenseGrants) ProtoMessage() {}
+
+func (x *LicenseGrants) ProtoReflect() protoreflect.Message {
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LicenseGrants.ProtoReflect.Descriptor instead.
+func (*LicenseGrants) Descriptor() ([]byte, []int) {
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *LicenseGrants) GetGrants() map[string]*Grant {
+	if x != nil {
+		return x.Grants
+	}
+	return nil
+}
+
+// Grant is what the license allows for a feature: enforce, its protections
+// work; configure, its settings may change.
+type Grant struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enforce       bool                   `protobuf:"varint,1,opt,name=enforce,proto3" json:"enforce,omitempty"`
+	Configure     bool                   `protobuf:"varint,2,opt,name=configure,proto3" json:"configure,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Grant) Reset() {
+	*x = Grant{}
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Grant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Grant) ProtoMessage() {}
+
+func (x *Grant) ProtoReflect() protoreflect.Message {
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Grant.ProtoReflect.Descriptor instead.
+func (*Grant) Descriptor() ([]byte, []int) {
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Grant) GetEnforce() bool {
+	if x != nil {
+		return x.Enforce
+	}
+	return false
+}
+
+func (x *Grant) GetConfigure() bool {
+	if x != nil {
+		return x.Configure
+	}
+	return false
+}
+
 // ClassRule gives the commands matching pattern the classes.
 type ClassRule struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -940,7 +1080,7 @@ type ClassRule struct {
 
 func (x *ClassRule) Reset() {
 	*x = ClassRule{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[9]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -952,7 +1092,7 @@ func (x *ClassRule) String() string {
 func (*ClassRule) ProtoMessage() {}
 
 func (x *ClassRule) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[9]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -965,7 +1105,7 @@ func (x *ClassRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClassRule.ProtoReflect.Descriptor instead.
 func (*ClassRule) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{9}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ClassRule) GetPattern() string {
@@ -995,7 +1135,7 @@ type PathRule struct {
 
 func (x *PathRule) Reset() {
 	*x = PathRule{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[10]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1007,7 +1147,7 @@ func (x *PathRule) String() string {
 func (*PathRule) ProtoMessage() {}
 
 func (x *PathRule) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[10]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1020,7 +1160,7 @@ func (x *PathRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PathRule.ProtoReflect.Descriptor instead.
 func (*PathRule) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{10}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PathRule) GetId() string {
@@ -1062,7 +1202,7 @@ type Member struct {
 
 func (x *Member) Reset() {
 	*x = Member{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[11]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1074,7 +1214,7 @@ func (x *Member) String() string {
 func (*Member) ProtoMessage() {}
 
 func (x *Member) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[11]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1087,7 +1227,7 @@ func (x *Member) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Member.ProtoReflect.Descriptor instead.
 func (*Member) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{11}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Member) GetUserId() string {
@@ -1127,7 +1267,7 @@ type Resource struct {
 
 func (x *Resource) Reset() {
 	*x = Resource{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[12]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1139,7 +1279,7 @@ func (x *Resource) String() string {
 func (*Resource) ProtoMessage() {}
 
 func (x *Resource) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[12]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1152,7 +1292,7 @@ func (x *Resource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Resource.ProtoReflect.Descriptor instead.
 func (*Resource) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{12}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Resource) GetId() string {
@@ -1234,7 +1374,7 @@ type AuthenticateUserRequest struct {
 
 func (x *AuthenticateUserRequest) Reset() {
 	*x = AuthenticateUserRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[13]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1246,7 +1386,7 @@ func (x *AuthenticateUserRequest) String() string {
 func (*AuthenticateUserRequest) ProtoMessage() {}
 
 func (x *AuthenticateUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[13]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1259,7 +1399,7 @@ func (x *AuthenticateUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthenticateUserRequest.ProtoReflect.Descriptor instead.
 func (*AuthenticateUserRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{13}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *AuthenticateUserRequest) GetBy() isAuthenticateUserRequest_By {
@@ -1357,7 +1497,7 @@ type CertIdentity struct {
 
 func (x *CertIdentity) Reset() {
 	*x = CertIdentity{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[14]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1369,7 +1509,7 @@ func (x *CertIdentity) String() string {
 func (*CertIdentity) ProtoMessage() {}
 
 func (x *CertIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[14]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1382,7 +1522,7 @@ func (x *CertIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertIdentity.ProtoReflect.Descriptor instead.
 func (*CertIdentity) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{14}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CertIdentity) GetUserId() string {
@@ -1444,7 +1584,7 @@ type AuthenticateUserResponse struct {
 
 func (x *AuthenticateUserResponse) Reset() {
 	*x = AuthenticateUserResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[15]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1456,7 +1596,7 @@ func (x *AuthenticateUserResponse) String() string {
 func (*AuthenticateUserResponse) ProtoMessage() {}
 
 func (x *AuthenticateUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[15]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1469,7 +1609,7 @@ func (x *AuthenticateUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthenticateUserResponse.ProtoReflect.Descriptor instead.
 func (*AuthenticateUserResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{15}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AuthenticateUserResponse) GetUserId() string {
@@ -1555,7 +1695,7 @@ type StartSessionRequest struct {
 
 func (x *StartSessionRequest) Reset() {
 	*x = StartSessionRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[16]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1567,7 +1707,7 @@ func (x *StartSessionRequest) String() string {
 func (*StartSessionRequest) ProtoMessage() {}
 
 func (x *StartSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[16]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1580,7 +1720,7 @@ func (x *StartSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionRequest.ProtoReflect.Descriptor instead.
 func (*StartSessionRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{16}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *StartSessionRequest) GetUserId() string {
@@ -1675,16 +1815,21 @@ func (x *StartSessionRequest) GetDbName() string {
 }
 
 type StartSessionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Credential    *Credential            `protobuf:"bytes,2,opt,name=credential,proto3" json:"credential,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	SessionId  string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Credential *Credential            `protobuf:"bytes,2,opt,name=credential,proto3" json:"credential,omitempty"`
+	// the admin slot of the resource, only when a module the instance runs
+	// asked for it (sdk.Requirement.Admin); absent otherwise
+	AdminCredential *Credential `protobuf:"bytes,3,opt,name=admin_credential,json=adminCredential,proto3" json:"admin_credential,omitempty"`
+	// the modules the session requires (sdk.Requirement.Required), ascending
+	RequiredModules []string `protobuf:"bytes,4,rep,name=required_modules,json=requiredModules,proto3" json:"required_modules,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *StartSessionResponse) Reset() {
 	*x = StartSessionResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[17]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1696,7 +1841,7 @@ func (x *StartSessionResponse) String() string {
 func (*StartSessionResponse) ProtoMessage() {}
 
 func (x *StartSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[17]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1709,7 +1854,7 @@ func (x *StartSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionResponse.ProtoReflect.Descriptor instead.
 func (*StartSessionResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{17}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *StartSessionResponse) GetSessionId() string {
@@ -1726,18 +1871,33 @@ func (x *StartSessionResponse) GetCredential() *Credential {
 	return nil
 }
 
+func (x *StartSessionResponse) GetAdminCredential() *Credential {
+	if x != nil {
+		return x.AdminCredential
+	}
+	return nil
+}
+
+func (x *StartSessionResponse) GetRequiredModules() []string {
+	if x != nil {
+		return x.RequiredModules
+	}
+	return nil
+}
+
 type Credential struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Value         []byte                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	Ref           string                 `protobuf:"bytes,3,opt,name=ref,proto3" json:"ref,omitempty"`
+	Username      string                 `protobuf:"bytes,4,opt,name=username,proto3" json:"username,omitempty"` // the login name of the admin slot; "": from the resource config
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Credential) Reset() {
 	*x = Credential{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[18]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1749,7 +1909,7 @@ func (x *Credential) String() string {
 func (*Credential) ProtoMessage() {}
 
 func (x *Credential) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[18]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1762,7 +1922,7 @@ func (x *Credential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Credential.ProtoReflect.Descriptor instead.
 func (*Credential) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{18}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Credential) GetKind() string {
@@ -1786,6 +1946,13 @@ func (x *Credential) GetRef() string {
 	return ""
 }
 
+func (x *Credential) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
 type GetWriteCredentialRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	SessionId  string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -1798,7 +1965,7 @@ type GetWriteCredentialRequest struct {
 
 func (x *GetWriteCredentialRequest) Reset() {
 	*x = GetWriteCredentialRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[19]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1810,7 +1977,7 @@ func (x *GetWriteCredentialRequest) String() string {
 func (*GetWriteCredentialRequest) ProtoMessage() {}
 
 func (x *GetWriteCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[19]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1823,7 +1990,7 @@ func (x *GetWriteCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWriteCredentialRequest.ProtoReflect.Descriptor instead.
 func (*GetWriteCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{19}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetWriteCredentialRequest) GetSessionId() string {
@@ -1856,7 +2023,7 @@ type GetWriteCredentialResponse struct {
 
 func (x *GetWriteCredentialResponse) Reset() {
 	*x = GetWriteCredentialResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[20]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1868,7 +2035,7 @@ func (x *GetWriteCredentialResponse) String() string {
 func (*GetWriteCredentialResponse) ProtoMessage() {}
 
 func (x *GetWriteCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[20]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1881,7 +2048,7 @@ func (x *GetWriteCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWriteCredentialResponse.ProtoReflect.Descriptor instead.
 func (*GetWriteCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{20}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetWriteCredentialResponse) GetCredential() *Credential {
@@ -1894,7 +2061,9 @@ func (x *GetWriteCredentialResponse) GetCredential() *Credential {
 type GetProbeCredentialRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	// agent_readonly, and primary for the types with ReadonlyPrimary
+	// agent_readonly, and primary for the types with ReadonlyPrimary (the
+	// readonly check); admin, and any other primary, for a module the instance
+	// runs whose requirement asked for the admin credential
 	Slot string `protobuf:"bytes,2,opt,name=slot,proto3" json:"slot,omitempty"`
 	// Resource.config_version of the snapshot the check reads its configuration
 	// from; the server refuses the call when the resource changed since
@@ -1905,7 +2074,7 @@ type GetProbeCredentialRequest struct {
 
 func (x *GetProbeCredentialRequest) Reset() {
 	*x = GetProbeCredentialRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[21]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1917,7 +2086,7 @@ func (x *GetProbeCredentialRequest) String() string {
 func (*GetProbeCredentialRequest) ProtoMessage() {}
 
 func (x *GetProbeCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[21]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1930,7 +2099,7 @@ func (x *GetProbeCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProbeCredentialRequest.ProtoReflect.Descriptor instead.
 func (*GetProbeCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{21}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetProbeCredentialRequest) GetResourceId() string {
@@ -1965,7 +2134,7 @@ type GetProbeCredentialResponse struct {
 
 func (x *GetProbeCredentialResponse) Reset() {
 	*x = GetProbeCredentialResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[22]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1977,7 +2146,7 @@ func (x *GetProbeCredentialResponse) String() string {
 func (*GetProbeCredentialResponse) ProtoMessage() {}
 
 func (x *GetProbeCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[22]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1990,7 +2159,7 @@ func (x *GetProbeCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProbeCredentialResponse.ProtoReflect.Descriptor instead.
 func (*GetProbeCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{22}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetProbeCredentialResponse) GetCredential() *Credential {
@@ -2016,7 +2185,7 @@ type RefreshCredentialRequest struct {
 
 func (x *RefreshCredentialRequest) Reset() {
 	*x = RefreshCredentialRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[23]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2028,7 +2197,7 @@ func (x *RefreshCredentialRequest) String() string {
 func (*RefreshCredentialRequest) ProtoMessage() {}
 
 func (x *RefreshCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[23]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2041,7 +2210,7 @@ func (x *RefreshCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshCredentialRequest.ProtoReflect.Descriptor instead.
 func (*RefreshCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{23}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RefreshCredentialRequest) GetSessionId() string {
@@ -2063,7 +2232,7 @@ type RefreshCredentialResponse struct {
 
 func (x *RefreshCredentialResponse) Reset() {
 	*x = RefreshCredentialResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[24]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2075,7 +2244,7 @@ func (x *RefreshCredentialResponse) String() string {
 func (*RefreshCredentialResponse) ProtoMessage() {}
 
 func (x *RefreshCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[24]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2088,7 +2257,7 @@ func (x *RefreshCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshCredentialResponse.ProtoReflect.Descriptor instead.
 func (*RefreshCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{24}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *RefreshCredentialResponse) GetCredential() *Credential {
@@ -2109,7 +2278,10 @@ type EndSessionRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// gateway-side end reasons; gateway_lost is set only by the server;
-	// policy_stale: a strict organization's tunnel was down too long
+	// policy_stale: a strict organization's tunnel was down too long;
+	// module_unavailable: a module the session requires is not running here;
+	// gate_denied: a session gate refused the session before it started;
+	// pii_filter_failed: the session's output filter failed
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// final totals; unset keeps the stored ones; session_id must equal session_id above
 	Counters *SessionCounters `protobuf:"bytes,3,opt,name=counters,proto3" json:"counters,omitempty"`
@@ -2129,7 +2301,7 @@ type EndSessionRequest struct {
 
 func (x *EndSessionRequest) Reset() {
 	*x = EndSessionRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[25]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2141,7 +2313,7 @@ func (x *EndSessionRequest) String() string {
 func (*EndSessionRequest) ProtoMessage() {}
 
 func (x *EndSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[25]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2154,7 +2326,7 @@ func (x *EndSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndSessionRequest.ProtoReflect.Descriptor instead.
 func (*EndSessionRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{25}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *EndSessionRequest) GetSessionId() string {
@@ -2235,7 +2407,7 @@ type EndSessionResponse struct {
 
 func (x *EndSessionResponse) Reset() {
 	*x = EndSessionResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[26]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2247,7 +2419,7 @@ func (x *EndSessionResponse) String() string {
 func (*EndSessionResponse) ProtoMessage() {}
 
 func (x *EndSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[26]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2260,7 +2432,7 @@ func (x *EndSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndSessionResponse.ProtoReflect.Descriptor instead.
 func (*EndSessionResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{26}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{28}
 }
 
 type PinHostKeyRequest struct {
@@ -2275,7 +2447,7 @@ type PinHostKeyRequest struct {
 
 func (x *PinHostKeyRequest) Reset() {
 	*x = PinHostKeyRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[27]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2287,7 +2459,7 @@ func (x *PinHostKeyRequest) String() string {
 func (*PinHostKeyRequest) ProtoMessage() {}
 
 func (x *PinHostKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[27]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2300,7 +2472,7 @@ func (x *PinHostKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinHostKeyRequest.ProtoReflect.Descriptor instead.
 func (*PinHostKeyRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{27}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PinHostKeyRequest) GetResourceId() string {
@@ -2332,7 +2504,7 @@ type PinHostKeyResponse struct {
 
 func (x *PinHostKeyResponse) Reset() {
 	*x = PinHostKeyResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[28]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2344,7 +2516,7 @@ func (x *PinHostKeyResponse) String() string {
 func (*PinHostKeyResponse) ProtoMessage() {}
 
 func (x *PinHostKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[28]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2357,7 +2529,7 @@ func (x *PinHostKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinHostKeyResponse.ProtoReflect.Descriptor instead.
 func (*PinHostKeyResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{28}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{30}
 }
 
 type RenewCertificateRequest struct {
@@ -2369,7 +2541,7 @@ type RenewCertificateRequest struct {
 
 func (x *RenewCertificateRequest) Reset() {
 	*x = RenewCertificateRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[29]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2381,7 +2553,7 @@ func (x *RenewCertificateRequest) String() string {
 func (*RenewCertificateRequest) ProtoMessage() {}
 
 func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[29]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2394,7 +2566,7 @@ func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RenewCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{29}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *RenewCertificateRequest) GetCsrDer() []byte {
@@ -2413,7 +2585,7 @@ type RenewCertificateResponse struct {
 
 func (x *RenewCertificateResponse) Reset() {
 	*x = RenewCertificateResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[30]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2425,7 +2597,7 @@ func (x *RenewCertificateResponse) String() string {
 func (*RenewCertificateResponse) ProtoMessage() {}
 
 func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[30]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2438,7 +2610,7 @@ func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateResponse.ProtoReflect.Descriptor instead.
 func (*RenewCertificateResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{30}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RenewCertificateResponse) GetCertPem() []byte {
@@ -2463,7 +2635,7 @@ type UploadRecordingChunkRequest struct {
 
 func (x *UploadRecordingChunkRequest) Reset() {
 	*x = UploadRecordingChunkRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[31]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2475,7 +2647,7 @@ func (x *UploadRecordingChunkRequest) String() string {
 func (*UploadRecordingChunkRequest) ProtoMessage() {}
 
 func (x *UploadRecordingChunkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[31]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2488,7 +2660,7 @@ func (x *UploadRecordingChunkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadRecordingChunkRequest.ProtoReflect.Descriptor instead.
 func (*UploadRecordingChunkRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{31}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *UploadRecordingChunkRequest) GetSessionId() string {
@@ -2527,7 +2699,7 @@ type UploadRecordingChunkResponse struct {
 
 func (x *UploadRecordingChunkResponse) Reset() {
 	*x = UploadRecordingChunkResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[32]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2539,7 +2711,7 @@ func (x *UploadRecordingChunkResponse) String() string {
 func (*UploadRecordingChunkResponse) ProtoMessage() {}
 
 func (x *UploadRecordingChunkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[32]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2552,7 +2724,7 @@ func (x *UploadRecordingChunkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadRecordingChunkResponse.ProtoReflect.Descriptor instead.
 func (*UploadRecordingChunkResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{32}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{34}
 }
 
 // FinishRecording closes a recording: the totals must match the ingested chain.
@@ -2568,7 +2740,7 @@ type FinishRecordingRequest struct {
 
 func (x *FinishRecordingRequest) Reset() {
 	*x = FinishRecordingRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[33]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2580,7 +2752,7 @@ func (x *FinishRecordingRequest) String() string {
 func (*FinishRecordingRequest) ProtoMessage() {}
 
 func (x *FinishRecordingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[33]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2593,7 +2765,7 @@ func (x *FinishRecordingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishRecordingRequest.ProtoReflect.Descriptor instead.
 func (*FinishRecordingRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{33}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *FinishRecordingRequest) GetSessionId() string {
@@ -2632,7 +2804,7 @@ type FinishRecordingResponse struct {
 
 func (x *FinishRecordingResponse) Reset() {
 	*x = FinishRecordingResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[34]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2644,7 +2816,7 @@ func (x *FinishRecordingResponse) String() string {
 func (*FinishRecordingResponse) ProtoMessage() {}
 
 func (x *FinishRecordingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[34]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2657,7 +2829,7 @@ func (x *FinishRecordingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishRecordingResponse.ProtoReflect.Descriptor instead.
 func (*FinishRecordingResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{34}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{36}
 }
 
 type RequestApprovalRequest struct {
@@ -2675,7 +2847,7 @@ type RequestApprovalRequest struct {
 
 func (x *RequestApprovalRequest) Reset() {
 	*x = RequestApprovalRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[35]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2687,7 +2859,7 @@ func (x *RequestApprovalRequest) String() string {
 func (*RequestApprovalRequest) ProtoMessage() {}
 
 func (x *RequestApprovalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[35]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2700,7 +2872,7 @@ func (x *RequestApprovalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestApprovalRequest.ProtoReflect.Descriptor instead.
 func (*RequestApprovalRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{35}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *RequestApprovalRequest) GetUserId() string {
@@ -2759,7 +2931,7 @@ type RequestApprovalResponse struct {
 
 func (x *RequestApprovalResponse) Reset() {
 	*x = RequestApprovalResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[36]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2771,7 +2943,7 @@ func (x *RequestApprovalResponse) String() string {
 func (*RequestApprovalResponse) ProtoMessage() {}
 
 func (x *RequestApprovalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[36]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2784,7 +2956,7 @@ func (x *RequestApprovalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestApprovalResponse.ProtoReflect.Descriptor instead.
 func (*RequestApprovalResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{36}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *RequestApprovalResponse) GetApprovalId() string {
@@ -2824,7 +2996,7 @@ type GetApprovalRequest struct {
 
 func (x *GetApprovalRequest) Reset() {
 	*x = GetApprovalRequest{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[37]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2836,7 +3008,7 @@ func (x *GetApprovalRequest) String() string {
 func (*GetApprovalRequest) ProtoMessage() {}
 
 func (x *GetApprovalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[37]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2849,7 +3021,7 @@ func (x *GetApprovalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetApprovalRequest.ProtoReflect.Descriptor instead.
 func (*GetApprovalRequest) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{37}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetApprovalRequest) GetApprovalId() string {
@@ -2869,7 +3041,7 @@ type GetApprovalResponse struct {
 
 func (x *GetApprovalResponse) Reset() {
 	*x = GetApprovalResponse{}
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[38]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2881,7 +3053,7 @@ func (x *GetApprovalResponse) String() string {
 func (*GetApprovalResponse) ProtoMessage() {}
 
 func (x *GetApprovalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_proto_msgTypes[38]
+	mi := &file_gateway_v1_tunnel_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2894,7 +3066,7 @@ func (x *GetApprovalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetApprovalResponse.ProtoReflect.Descriptor instead.
 func (*GetApprovalResponse) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{38}
+	return file_gateway_v1_tunnel_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetApprovalResponse) GetStatus() string {
@@ -2909,10 +3081,10 @@ var File_gateway_v1_tunnel_proto protoreflect.FileDescriptor
 const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\n" +
 	"\x17gateway/v1/tunnel.proto\x12\n" +
-	"gateway.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dgateway/v1/tunnel_agent.proto\x1a\x1agateway/v1/tunnel_ca.proto\x1a\x1bgateway/v1/tunnel_mcp.proto\x1a\x1bgateway/v1/tunnel_mfa.proto\x1a\x1fgateway/v1/tunnel_secrets.proto\x1a\x1egateway/v1/tunnel_stream.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"N\n" +
+	"gateway.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dgateway/v1/tunnel_agent.proto\x1a\x1agateway/v1/tunnel_ca.proto\x1a\x1bgateway/v1/tunnel_mcp.proto\x1a\x1bgateway/v1/tunnel_mfa.proto\x1a\x1fgateway/v1/tunnel_modules.proto\x1a\x1fgateway/v1/tunnel_secrets.proto\x1a\x1egateway/v1/tunnel_stream.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"N\n" +
 	"\x0eConnectRequest\x125\n" +
 	"\theartbeat\x18\x01 \x01(\v2\x15.gateway.v1.HeartbeatH\x00R\theartbeatB\x05\n" +
-	"\x03msg\"\xdb\x02\n" +
+	"\x03msg\"\x9d\x03\n" +
 	"\tHeartbeat\x12!\n" +
 	"\aversion\x18\x01 \x01(\tB\a\xbaH\x04r\x02(@R\aversion\x120\n" +
 	"\n" +
@@ -2923,7 +3095,8 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x10\x90N\"\x05r\x03\xb0\x01\x01R\x10activeSessionIds\x12B\n" +
 	"\bcounters\x18\x04 \x03(\v2\x1b.gateway.v1.SessionCountersB\t\xbaH\x06\x92\x01\x03\x10\x88'R\bcounters\x126\n" +
 	"\adenials\x18\x05 \x03(\v2\x12.gateway.v1.DenialB\b\xbaH\x05\x92\x01\x02\x10dR\adenials\x12=\n" +
-	"\x06health\x18\x06 \x03(\v2\x1a.gateway.v1.ResourceHealthB\t\xbaH\x06\x92\x01\x03\x10\xe8\aR\x06health\"\xbe\x01\n" +
+	"\x06health\x18\x06 \x03(\v2\x1a.gateway.v1.ResourceHealthB\t\xbaH\x06\x92\x01\x03\x10\xe8\aR\x06health\x12@\n" +
+	"\amodules\x18\a \x03(\tB&\xbaH#\x92\x01 \x10@\"\x1cr\x1a\x18\x1f2\x16^[a-z](?:_?[a-z0-9])*$R\amodules\"\xbe\x01\n" +
 	"\x0fSessionCounters\x12'\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\x19\n" +
@@ -2931,16 +3104,17 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\n" +
 	"bytes_down\x18\x03 \x01(\x03R\tbytesDown\x12!\n" +
 	"\fdatagrams_up\x18\x04 \x01(\x03R\vdatagramsUp\x12%\n" +
-	"\x0edatagrams_down\x18\x05 \x01(\x03R\rdatagramsDown\"\xd4\x05\n" +
+	"\x0edatagrams_down\x18\x05 \x01(\x03R\rdatagramsDown\"\x98\x06\n" +
 	"\x06Denial\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x121\n" +
 	"\x0fkey_fingerprint\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\x0ekeyFingerprint\x12#\n" +
 	"\bresource\x18\x03 \x01(\tB\a\xbaH\x04r\x02(?R\bresource\x12\x1b\n" +
 	"\x04kind\x18\x04 \x01(\tB\a\xbaH\x04r\x02(\x10R\x04kind\x12 \n" +
 	"\x06target\x18\x05 \x01(\tB\b\xbaH\x05r\x03(\x80\bR\x06target\x12)\n" +
-	"\tclient_ip\x18\x06 \x01(\tB\f\xbaH\t\xd8\x01\x01r\x04(@p\x01R\bclientIp\x12\xa2\x01\n" +
-	"\x06reason\x18\a \x01(\tB\x89\x01\xbaH\x85\x01r\x82\x01R\x06deniedR\x12target_not_allowedR\x10unsupported_typeR\x10unsupported_kindR\x04busyR\n" +
-	"spool_fullR\vauth_failedR\x0fapproval_deniedR\x10approval_timeoutR\x06reason\x12*\n" +
+	"\tclient_ip\x18\x06 \x01(\tB\f\xbaH\t\xd8\x01\x01r\x04(@p\x01R\bclientIp\x12\xe6\x01\n" +
+	"\x06reason\x18\a \x01(\tB\xcd\x01\xbaH\xc9\x01r\xc6\x01R\x06deniedR\x12target_not_allowedR\x10unsupported_typeR\x10unsupported_kindR\x04busyR\n" +
+	"spool_fullR\vauth_failedR\x0fapproval_deniedR\x10approval_timeoutR\x12module_unavailableR\n" +
+	"restrictedR\x0fpii_unsupportedR\x11pii_filter_failedR\x06reason\x12*\n" +
 	"\x02at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12-\n" +
 	"\fagent_run_id\x18\t \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"agentRunId\x12*\n" +
@@ -2975,7 +3149,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x0fApprovalDecided\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x16\n" +
-	"\x06status\x18\x02 \x01(\tR\x06status\"\xad\x05\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\"\x8f\a\n" +
 	"\bSnapshot\x12%\n" +
 	"\x0ecedar_policies\x18\x01 \x01(\tR\rcedarPolicies\x12#\n" +
 	"\rentities_json\x18\x02 \x01(\fR\fentitiesJson\x122\n" +
@@ -2998,7 +3172,21 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"path_rules\x18\x11 \x03(\v2\x14.gateway.v1.PathRuleR\tpathRules\x12 \n" +
 	"\fuser_ca_keys\x18\x12 \x03(\tR\n" +
 	"userCaKeys\x12<\n" +
-	"\rsecret_stores\x18\r \x03(\v2\x17.gateway.v1.SecretStoreR\fsecretStores\"?\n" +
+	"\rsecret_stores\x18\r \x03(\v2\x17.gateway.v1.SecretStoreR\fsecretStores\x123\n" +
+	"\alicense\x18\x0f \x01(\v2\x19.gateway.v1.LicenseGrantsR\alicense\x12H\n" +
+	"\fmodule_parts\x18\x10 \x03(\v2%.gateway.v1.Snapshot.ModulePartsEntryR\vmoduleParts\x12!\n" +
+	"\ffailed_parts\x18\x13 \x03(\tR\vfailedParts\x1a>\n" +
+	"\x10ModulePartsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x9c\x01\n" +
+	"\rLicenseGrants\x12=\n" +
+	"\x06grants\x18\x01 \x03(\v2%.gateway.v1.LicenseGrants.GrantsEntryR\x06grants\x1aL\n" +
+	"\vGrantsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12'\n" +
+	"\x05value\x18\x02 \x01(\v2\x11.gateway.v1.GrantR\x05value:\x028\x01\"?\n" +
+	"\x05Grant\x12\x18\n" +
+	"\aenforce\x18\x01 \x01(\bR\aenforce\x12\x1c\n" +
+	"\tconfigure\x18\x02 \x01(\bR\tconfigure\"?\n" +
 	"\tClassRule\x12\x18\n" +
 	"\apattern\x18\x01 \x01(\tR\apattern\x12\x18\n" +
 	"\aclasses\x18\x02 \x03(\tR\aclasses\"`\n" +
@@ -3068,18 +3256,21 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	" \x01(\tB\x12\xbaH\x0f\xd8\x01\x01r\n" +
 	"R\x03sshR\x03webR\x05front\x129\n" +
 	"\ttransport\x18\v \x01(\tB\x1b\xbaH\x18\xd8\x01\x01r\x13R\x03tcpR\x02wsR\binternalR\ttransport\x12 \n" +
-	"\adb_name\x18\f \x01(\tB\a\xbaH\x04r\x02(?R\x06dbName\"m\n" +
+	"\adb_name\x18\f \x01(\tB\a\xbaH\x04r\x02(?R\x06dbName\"\xdb\x01\n" +
 	"\x14StartSessionResponse\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x126\n" +
 	"\n" +
 	"credential\x18\x02 \x01(\v2\x16.gateway.v1.CredentialR\n" +
-	"credential\"H\n" +
+	"credential\x12A\n" +
+	"\x10admin_credential\x18\x03 \x01(\v2\x16.gateway.v1.CredentialR\x0fadminCredential\x12)\n" +
+	"\x10required_modules\x18\x04 \x03(\tR\x0frequiredModules\"d\n" +
 	"\n" +
 	"Credential\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value\x12\x10\n" +
-	"\x03ref\x18\x03 \x01(\tR\x03ref\"\x95\x01\n" +
+	"\x03ref\x18\x03 \x01(\tR\x03ref\x12\x1a\n" +
+	"\busername\x18\x04 \x01(\tR\busername\"\x95\x01\n" +
 	"\x19GetWriteCredentialRequest\x12'\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12)\n" +
@@ -3089,11 +3280,11 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x1aGetWriteCredentialResponse\x126\n" +
 	"\n" +
 	"credential\x18\x01 \x01(\v2\x16.gateway.v1.CredentialR\n" +
-	"credential\"\xaa\x01\n" +
+	"credential\"\xb1\x01\n" +
 	"\x19GetProbeCredentialRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
-	"resourceId\x122\n" +
-	"\x04slot\x18\x02 \x01(\tB\x1e\xbaH\x1br\x19R\aprimaryR\x0eagent_readonlyR\x04slot\x12.\n" +
+	"resourceId\x129\n" +
+	"\x04slot\x18\x02 \x01(\tB%\xbaH\"r R\aprimaryR\x0eagent_readonlyR\x05adminR\x04slot\x12.\n" +
 	"\x0econfig_version\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\rconfigVersion\"n\n" +
 	"\x1aGetProbeCredentialResponse\x126\n" +
 	"\n" +
@@ -3108,12 +3299,12 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"credential\x18\x01 \x01(\v2\x16.gateway.v1.CredentialR\n" +
 	"credential\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xa7\x05\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xdb\x05\n" +
 	"\x11EndSessionRequest\x12'\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\xae\x01\n" +
-	"\x06reason\x18\x02 \x01(\tB\x95\x01\xbaH\x91\x01r\x8e\x01R\x06closedR\x05errorR\x0einternal_errorR\x10gateway_shutdownR\x15recording_unavailableR\fidle_timeoutR\fmax_durationR\x0eaccess_revokedR\fpolicy_staleR\n" +
-	"terminatedR\x06reason\x127\n" +
+	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\xe2\x01\n" +
+	"\x06reason\x18\x02 \x01(\tB\xc9\x01\xbaH\xc5\x01r\xc2\x01R\x06closedR\x05errorR\x0einternal_errorR\x10gateway_shutdownR\x15recording_unavailableR\fidle_timeoutR\fmax_durationR\x0eaccess_revokedR\fpolicy_staleR\n" +
+	"terminatedR\x12module_unavailableR\vgate_deniedR\x11pii_filter_failedR\x06reason\x127\n" +
 	"\bcounters\x18\x03 \x01(\v2\x1b.gateway.v1.SessionCountersR\bcounters\x12 \n" +
 	"\texit_code\x18\x04 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12/\n" +
 	"\routput_sha256\x18\x05 \x01(\fB\n" +
@@ -3176,7 +3367,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\vapproval_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"approvalId\"-\n" +
 	"\x13GetApprovalResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status2\xc6\x0f\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status2\xf5\x10\n" +
 	"\rTunnelService\x12F\n" +
 	"\aConnect\x12\x1a.gateway.v1.ConnectRequest\x1a\x1b.gateway.v1.ConnectResponse(\x010\x01\x12]\n" +
 	"\x10AuthenticateUser\x12#.gateway.v1.AuthenticateUserRequest\x1a$.gateway.v1.AuthenticateUserResponse\x12Q\n" +
@@ -3201,7 +3392,10 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x11RefreshCredential\x12$.gateway.v1.RefreshCredentialRequest\x1a%.gateway.v1.RefreshCredentialResponse\x12W\n" +
 	"\x0eSignTargetCert\x12!.gateway.v1.SignTargetCertRequest\x1a\".gateway.v1.SignTargetCertResponse\x12c\n" +
 	"\x12GetSecretStoreAuth\x12%.gateway.v1.GetSecretStoreAuthRequest\x1a&.gateway.v1.GetSecretStoreAuthResponse\x12]\n" +
-	"\x10IssueWorkloadJWT\x12#.gateway.v1.IssueWorkloadJWTRequest\x1a$.gateway.v1.IssueWorkloadJWTResponseB\x99\x01\n" +
+	"\x10IssueWorkloadJWT\x12#.gateway.v1.IssueWorkloadJWTRequest\x1a$.gateway.v1.IssueWorkloadJWTResponse\x12`\n" +
+	"\x11IssueWorkloadCert\x12$.gateway.v1.IssueWorkloadCertRequest\x1a%.gateway.v1.IssueWorkloadCertResponse\x12K\n" +
+	"\n" +
+	"ModuleCall\x12\x1d.gateway.v1.ModuleCallRequest\x1a\x1e.gateway.v1.ModuleCallResponseB\x99\x01\n" +
 	"\x0ecom.gateway.v1B\vTunnelProtoP\x01Z1github.com/werbot/werbot/gen/gateway/v1;gatewayv1\xa2\x02\x03GXX\xaa\x02\n" +
 	"Gateway.V1\xca\x02\n" +
 	"Gateway\\V1\xe2\x02\x16Gateway\\V1\\GPBMetadata\xea\x02\vGateway::V1b\x06proto3"
@@ -3218,7 +3412,7 @@ func file_gateway_v1_tunnel_proto_rawDescGZIP() []byte {
 	return file_gateway_v1_tunnel_proto_rawDescData
 }
 
-var file_gateway_v1_tunnel_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_gateway_v1_tunnel_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_gateway_v1_tunnel_proto_goTypes = []any{
 	(*ConnectRequest)(nil),               // 0: gateway.v1.ConnectRequest
 	(*Heartbeat)(nil),                    // 1: gateway.v1.Heartbeat
@@ -3229,147 +3423,164 @@ var file_gateway_v1_tunnel_proto_goTypes = []any{
 	(*ConnectResponse)(nil),              // 6: gateway.v1.ConnectResponse
 	(*ApprovalDecided)(nil),              // 7: gateway.v1.ApprovalDecided
 	(*Snapshot)(nil),                     // 8: gateway.v1.Snapshot
-	(*ClassRule)(nil),                    // 9: gateway.v1.ClassRule
-	(*PathRule)(nil),                     // 10: gateway.v1.PathRule
-	(*Member)(nil),                       // 11: gateway.v1.Member
-	(*Resource)(nil),                     // 12: gateway.v1.Resource
-	(*AuthenticateUserRequest)(nil),      // 13: gateway.v1.AuthenticateUserRequest
-	(*CertIdentity)(nil),                 // 14: gateway.v1.CertIdentity
-	(*AuthenticateUserResponse)(nil),     // 15: gateway.v1.AuthenticateUserResponse
-	(*StartSessionRequest)(nil),          // 16: gateway.v1.StartSessionRequest
-	(*StartSessionResponse)(nil),         // 17: gateway.v1.StartSessionResponse
-	(*Credential)(nil),                   // 18: gateway.v1.Credential
-	(*GetWriteCredentialRequest)(nil),    // 19: gateway.v1.GetWriteCredentialRequest
-	(*GetWriteCredentialResponse)(nil),   // 20: gateway.v1.GetWriteCredentialResponse
-	(*GetProbeCredentialRequest)(nil),    // 21: gateway.v1.GetProbeCredentialRequest
-	(*GetProbeCredentialResponse)(nil),   // 22: gateway.v1.GetProbeCredentialResponse
-	(*RefreshCredentialRequest)(nil),     // 23: gateway.v1.RefreshCredentialRequest
-	(*RefreshCredentialResponse)(nil),    // 24: gateway.v1.RefreshCredentialResponse
-	(*EndSessionRequest)(nil),            // 25: gateway.v1.EndSessionRequest
-	(*EndSessionResponse)(nil),           // 26: gateway.v1.EndSessionResponse
-	(*PinHostKeyRequest)(nil),            // 27: gateway.v1.PinHostKeyRequest
-	(*PinHostKeyResponse)(nil),           // 28: gateway.v1.PinHostKeyResponse
-	(*RenewCertificateRequest)(nil),      // 29: gateway.v1.RenewCertificateRequest
-	(*RenewCertificateResponse)(nil),     // 30: gateway.v1.RenewCertificateResponse
-	(*UploadRecordingChunkRequest)(nil),  // 31: gateway.v1.UploadRecordingChunkRequest
-	(*UploadRecordingChunkResponse)(nil), // 32: gateway.v1.UploadRecordingChunkResponse
-	(*FinishRecordingRequest)(nil),       // 33: gateway.v1.FinishRecordingRequest
-	(*FinishRecordingResponse)(nil),      // 34: gateway.v1.FinishRecordingResponse
-	(*RequestApprovalRequest)(nil),       // 35: gateway.v1.RequestApprovalRequest
-	(*RequestApprovalResponse)(nil),      // 36: gateway.v1.RequestApprovalResponse
-	(*GetApprovalRequest)(nil),           // 37: gateway.v1.GetApprovalRequest
-	(*GetApprovalResponse)(nil),          // 38: gateway.v1.GetApprovalResponse
-	(*timestamppb.Timestamp)(nil),        // 39: google.protobuf.Timestamp
-	(*OpenStream)(nil),                   // 40: gateway.v1.OpenStream
-	(*Terminate)(nil),                    // 41: gateway.v1.Terminate
-	(*MFAConfirmed)(nil),                 // 42: gateway.v1.MFAConfirmed
-	(*MCPToolPin)(nil),                   // 43: gateway.v1.MCPToolPin
-	(*SecretStore)(nil),                  // 44: gateway.v1.SecretStore
-	(*durationpb.Duration)(nil),          // 45: google.protobuf.Duration
-	(*AgentInfo)(nil),                    // 46: gateway.v1.AgentInfo
-	(*WebTicket)(nil),                    // 47: gateway.v1.WebTicket
-	(*SecretFetch)(nil),                  // 48: gateway.v1.SecretFetch
-	(*RecordDenialRequest)(nil),          // 49: gateway.v1.RecordDenialRequest
-	(*StreamRequest)(nil),                // 50: gateway.v1.StreamRequest
-	(*CreateMFAChallengeRequest)(nil),    // 51: gateway.v1.CreateMFAChallengeRequest
-	(*VerifyMFATOTPRequest)(nil),         // 52: gateway.v1.VerifyMFATOTPRequest
-	(*GetMFAChallengeRequest)(nil),       // 53: gateway.v1.GetMFAChallengeRequest
-	(*ReportMCPToolsRequest)(nil),        // 54: gateway.v1.ReportMCPToolsRequest
-	(*SignTargetCertRequest)(nil),        // 55: gateway.v1.SignTargetCertRequest
-	(*GetSecretStoreAuthRequest)(nil),    // 56: gateway.v1.GetSecretStoreAuthRequest
-	(*IssueWorkloadJWTRequest)(nil),      // 57: gateway.v1.IssueWorkloadJWTRequest
-	(*RecordDenialResponse)(nil),         // 58: gateway.v1.RecordDenialResponse
-	(*StreamResponse)(nil),               // 59: gateway.v1.StreamResponse
-	(*CreateMFAChallengeResponse)(nil),   // 60: gateway.v1.CreateMFAChallengeResponse
-	(*VerifyMFATOTPResponse)(nil),        // 61: gateway.v1.VerifyMFATOTPResponse
-	(*GetMFAChallengeResponse)(nil),      // 62: gateway.v1.GetMFAChallengeResponse
-	(*ReportMCPToolsResponse)(nil),       // 63: gateway.v1.ReportMCPToolsResponse
-	(*SignTargetCertResponse)(nil),       // 64: gateway.v1.SignTargetCertResponse
-	(*GetSecretStoreAuthResponse)(nil),   // 65: gateway.v1.GetSecretStoreAuthResponse
-	(*IssueWorkloadJWTResponse)(nil),     // 66: gateway.v1.IssueWorkloadJWTResponse
+	(*LicenseGrants)(nil),                // 9: gateway.v1.LicenseGrants
+	(*Grant)(nil),                        // 10: gateway.v1.Grant
+	(*ClassRule)(nil),                    // 11: gateway.v1.ClassRule
+	(*PathRule)(nil),                     // 12: gateway.v1.PathRule
+	(*Member)(nil),                       // 13: gateway.v1.Member
+	(*Resource)(nil),                     // 14: gateway.v1.Resource
+	(*AuthenticateUserRequest)(nil),      // 15: gateway.v1.AuthenticateUserRequest
+	(*CertIdentity)(nil),                 // 16: gateway.v1.CertIdentity
+	(*AuthenticateUserResponse)(nil),     // 17: gateway.v1.AuthenticateUserResponse
+	(*StartSessionRequest)(nil),          // 18: gateway.v1.StartSessionRequest
+	(*StartSessionResponse)(nil),         // 19: gateway.v1.StartSessionResponse
+	(*Credential)(nil),                   // 20: gateway.v1.Credential
+	(*GetWriteCredentialRequest)(nil),    // 21: gateway.v1.GetWriteCredentialRequest
+	(*GetWriteCredentialResponse)(nil),   // 22: gateway.v1.GetWriteCredentialResponse
+	(*GetProbeCredentialRequest)(nil),    // 23: gateway.v1.GetProbeCredentialRequest
+	(*GetProbeCredentialResponse)(nil),   // 24: gateway.v1.GetProbeCredentialResponse
+	(*RefreshCredentialRequest)(nil),     // 25: gateway.v1.RefreshCredentialRequest
+	(*RefreshCredentialResponse)(nil),    // 26: gateway.v1.RefreshCredentialResponse
+	(*EndSessionRequest)(nil),            // 27: gateway.v1.EndSessionRequest
+	(*EndSessionResponse)(nil),           // 28: gateway.v1.EndSessionResponse
+	(*PinHostKeyRequest)(nil),            // 29: gateway.v1.PinHostKeyRequest
+	(*PinHostKeyResponse)(nil),           // 30: gateway.v1.PinHostKeyResponse
+	(*RenewCertificateRequest)(nil),      // 31: gateway.v1.RenewCertificateRequest
+	(*RenewCertificateResponse)(nil),     // 32: gateway.v1.RenewCertificateResponse
+	(*UploadRecordingChunkRequest)(nil),  // 33: gateway.v1.UploadRecordingChunkRequest
+	(*UploadRecordingChunkResponse)(nil), // 34: gateway.v1.UploadRecordingChunkResponse
+	(*FinishRecordingRequest)(nil),       // 35: gateway.v1.FinishRecordingRequest
+	(*FinishRecordingResponse)(nil),      // 36: gateway.v1.FinishRecordingResponse
+	(*RequestApprovalRequest)(nil),       // 37: gateway.v1.RequestApprovalRequest
+	(*RequestApprovalResponse)(nil),      // 38: gateway.v1.RequestApprovalResponse
+	(*GetApprovalRequest)(nil),           // 39: gateway.v1.GetApprovalRequest
+	(*GetApprovalResponse)(nil),          // 40: gateway.v1.GetApprovalResponse
+	nil,                                  // 41: gateway.v1.Snapshot.ModulePartsEntry
+	nil,                                  // 42: gateway.v1.LicenseGrants.GrantsEntry
+	(*timestamppb.Timestamp)(nil),        // 43: google.protobuf.Timestamp
+	(*OpenStream)(nil),                   // 44: gateway.v1.OpenStream
+	(*Terminate)(nil),                    // 45: gateway.v1.Terminate
+	(*MFAConfirmed)(nil),                 // 46: gateway.v1.MFAConfirmed
+	(*MCPToolPin)(nil),                   // 47: gateway.v1.MCPToolPin
+	(*SecretStore)(nil),                  // 48: gateway.v1.SecretStore
+	(*durationpb.Duration)(nil),          // 49: google.protobuf.Duration
+	(*AgentInfo)(nil),                    // 50: gateway.v1.AgentInfo
+	(*WebTicket)(nil),                    // 51: gateway.v1.WebTicket
+	(*SecretFetch)(nil),                  // 52: gateway.v1.SecretFetch
+	(*RecordDenialRequest)(nil),          // 53: gateway.v1.RecordDenialRequest
+	(*StreamRequest)(nil),                // 54: gateway.v1.StreamRequest
+	(*CreateMFAChallengeRequest)(nil),    // 55: gateway.v1.CreateMFAChallengeRequest
+	(*VerifyMFATOTPRequest)(nil),         // 56: gateway.v1.VerifyMFATOTPRequest
+	(*GetMFAChallengeRequest)(nil),       // 57: gateway.v1.GetMFAChallengeRequest
+	(*ReportMCPToolsRequest)(nil),        // 58: gateway.v1.ReportMCPToolsRequest
+	(*SignTargetCertRequest)(nil),        // 59: gateway.v1.SignTargetCertRequest
+	(*GetSecretStoreAuthRequest)(nil),    // 60: gateway.v1.GetSecretStoreAuthRequest
+	(*IssueWorkloadJWTRequest)(nil),      // 61: gateway.v1.IssueWorkloadJWTRequest
+	(*IssueWorkloadCertRequest)(nil),     // 62: gateway.v1.IssueWorkloadCertRequest
+	(*ModuleCallRequest)(nil),            // 63: gateway.v1.ModuleCallRequest
+	(*RecordDenialResponse)(nil),         // 64: gateway.v1.RecordDenialResponse
+	(*StreamResponse)(nil),               // 65: gateway.v1.StreamResponse
+	(*CreateMFAChallengeResponse)(nil),   // 66: gateway.v1.CreateMFAChallengeResponse
+	(*VerifyMFATOTPResponse)(nil),        // 67: gateway.v1.VerifyMFATOTPResponse
+	(*GetMFAChallengeResponse)(nil),      // 68: gateway.v1.GetMFAChallengeResponse
+	(*ReportMCPToolsResponse)(nil),       // 69: gateway.v1.ReportMCPToolsResponse
+	(*SignTargetCertResponse)(nil),       // 70: gateway.v1.SignTargetCertResponse
+	(*GetSecretStoreAuthResponse)(nil),   // 71: gateway.v1.GetSecretStoreAuthResponse
+	(*IssueWorkloadJWTResponse)(nil),     // 72: gateway.v1.IssueWorkloadJWTResponse
+	(*IssueWorkloadCertResponse)(nil),    // 73: gateway.v1.IssueWorkloadCertResponse
+	(*ModuleCallResponse)(nil),           // 74: gateway.v1.ModuleCallResponse
 }
 var file_gateway_v1_tunnel_proto_depIdxs = []int32{
 	1,  // 0: gateway.v1.ConnectRequest.heartbeat:type_name -> gateway.v1.Heartbeat
 	2,  // 1: gateway.v1.Heartbeat.counters:type_name -> gateway.v1.SessionCounters
 	3,  // 2: gateway.v1.Heartbeat.denials:type_name -> gateway.v1.Denial
 	4,  // 3: gateway.v1.Heartbeat.health:type_name -> gateway.v1.ResourceHealth
-	39, // 4: gateway.v1.Denial.at:type_name -> google.protobuf.Timestamp
-	39, // 5: gateway.v1.ResourceHealth.checked_at:type_name -> google.protobuf.Timestamp
-	39, // 6: gateway.v1.ResourceHealth.agent_readonly_checked_at:type_name -> google.protobuf.Timestamp
+	43, // 4: gateway.v1.Denial.at:type_name -> google.protobuf.Timestamp
+	43, // 5: gateway.v1.ResourceHealth.checked_at:type_name -> google.protobuf.Timestamp
+	43, // 6: gateway.v1.ResourceHealth.agent_readonly_checked_at:type_name -> google.protobuf.Timestamp
 	8,  // 7: gateway.v1.ConnectResponse.snapshot:type_name -> gateway.v1.Snapshot
 	5,  // 8: gateway.v1.ConnectResponse.pool_instances:type_name -> gateway.v1.PoolInstances
 	7,  // 9: gateway.v1.ConnectResponse.approval_decided:type_name -> gateway.v1.ApprovalDecided
-	40, // 10: gateway.v1.ConnectResponse.open_stream:type_name -> gateway.v1.OpenStream
-	41, // 11: gateway.v1.ConnectResponse.terminate:type_name -> gateway.v1.Terminate
-	42, // 12: gateway.v1.ConnectResponse.mfa_confirmed:type_name -> gateway.v1.MFAConfirmed
-	12, // 13: gateway.v1.Snapshot.resources:type_name -> gateway.v1.Resource
-	11, // 14: gateway.v1.Snapshot.members:type_name -> gateway.v1.Member
-	9,  // 15: gateway.v1.Snapshot.class_rules:type_name -> gateway.v1.ClassRule
-	43, // 16: gateway.v1.Snapshot.mcp_tool_pins:type_name -> gateway.v1.MCPToolPin
-	10, // 17: gateway.v1.Snapshot.path_rules:type_name -> gateway.v1.PathRule
-	44, // 18: gateway.v1.Snapshot.secret_stores:type_name -> gateway.v1.SecretStore
-	45, // 19: gateway.v1.Resource.idle_timeout:type_name -> google.protobuf.Duration
-	45, // 20: gateway.v1.Resource.max_duration:type_name -> google.protobuf.Duration
-	14, // 21: gateway.v1.AuthenticateUserRequest.cert:type_name -> gateway.v1.CertIdentity
-	46, // 22: gateway.v1.AuthenticateUserResponse.agent:type_name -> gateway.v1.AgentInfo
-	47, // 23: gateway.v1.AuthenticateUserResponse.web:type_name -> gateway.v1.WebTicket
-	18, // 24: gateway.v1.StartSessionResponse.credential:type_name -> gateway.v1.Credential
-	18, // 25: gateway.v1.GetWriteCredentialResponse.credential:type_name -> gateway.v1.Credential
-	18, // 26: gateway.v1.GetProbeCredentialResponse.credential:type_name -> gateway.v1.Credential
-	18, // 27: gateway.v1.RefreshCredentialResponse.credential:type_name -> gateway.v1.Credential
-	39, // 28: gateway.v1.RefreshCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 29: gateway.v1.EndSessionRequest.counters:type_name -> gateway.v1.SessionCounters
-	48, // 30: gateway.v1.EndSessionRequest.secret_fetches:type_name -> gateway.v1.SecretFetch
-	39, // 31: gateway.v1.RequestApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	0,  // 32: gateway.v1.TunnelService.Connect:input_type -> gateway.v1.ConnectRequest
-	13, // 33: gateway.v1.TunnelService.AuthenticateUser:input_type -> gateway.v1.AuthenticateUserRequest
-	16, // 34: gateway.v1.TunnelService.StartSession:input_type -> gateway.v1.StartSessionRequest
-	25, // 35: gateway.v1.TunnelService.EndSession:input_type -> gateway.v1.EndSessionRequest
-	27, // 36: gateway.v1.TunnelService.PinHostKey:input_type -> gateway.v1.PinHostKeyRequest
-	29, // 37: gateway.v1.TunnelService.RenewCertificate:input_type -> gateway.v1.RenewCertificateRequest
-	31, // 38: gateway.v1.TunnelService.UploadRecordingChunk:input_type -> gateway.v1.UploadRecordingChunkRequest
-	33, // 39: gateway.v1.TunnelService.FinishRecording:input_type -> gateway.v1.FinishRecordingRequest
-	35, // 40: gateway.v1.TunnelService.RequestApproval:input_type -> gateway.v1.RequestApprovalRequest
-	37, // 41: gateway.v1.TunnelService.GetApproval:input_type -> gateway.v1.GetApprovalRequest
-	49, // 42: gateway.v1.TunnelService.RecordDenial:input_type -> gateway.v1.RecordDenialRequest
-	50, // 43: gateway.v1.TunnelService.Stream:input_type -> gateway.v1.StreamRequest
-	51, // 44: gateway.v1.TunnelService.CreateMFAChallenge:input_type -> gateway.v1.CreateMFAChallengeRequest
-	52, // 45: gateway.v1.TunnelService.VerifyMFATOTP:input_type -> gateway.v1.VerifyMFATOTPRequest
-	53, // 46: gateway.v1.TunnelService.GetMFAChallenge:input_type -> gateway.v1.GetMFAChallengeRequest
-	19, // 47: gateway.v1.TunnelService.GetWriteCredential:input_type -> gateway.v1.GetWriteCredentialRequest
-	21, // 48: gateway.v1.TunnelService.GetProbeCredential:input_type -> gateway.v1.GetProbeCredentialRequest
-	54, // 49: gateway.v1.TunnelService.ReportMCPTools:input_type -> gateway.v1.ReportMCPToolsRequest
-	23, // 50: gateway.v1.TunnelService.RefreshCredential:input_type -> gateway.v1.RefreshCredentialRequest
-	55, // 51: gateway.v1.TunnelService.SignTargetCert:input_type -> gateway.v1.SignTargetCertRequest
-	56, // 52: gateway.v1.TunnelService.GetSecretStoreAuth:input_type -> gateway.v1.GetSecretStoreAuthRequest
-	57, // 53: gateway.v1.TunnelService.IssueWorkloadJWT:input_type -> gateway.v1.IssueWorkloadJWTRequest
-	6,  // 54: gateway.v1.TunnelService.Connect:output_type -> gateway.v1.ConnectResponse
-	15, // 55: gateway.v1.TunnelService.AuthenticateUser:output_type -> gateway.v1.AuthenticateUserResponse
-	17, // 56: gateway.v1.TunnelService.StartSession:output_type -> gateway.v1.StartSessionResponse
-	26, // 57: gateway.v1.TunnelService.EndSession:output_type -> gateway.v1.EndSessionResponse
-	28, // 58: gateway.v1.TunnelService.PinHostKey:output_type -> gateway.v1.PinHostKeyResponse
-	30, // 59: gateway.v1.TunnelService.RenewCertificate:output_type -> gateway.v1.RenewCertificateResponse
-	32, // 60: gateway.v1.TunnelService.UploadRecordingChunk:output_type -> gateway.v1.UploadRecordingChunkResponse
-	34, // 61: gateway.v1.TunnelService.FinishRecording:output_type -> gateway.v1.FinishRecordingResponse
-	36, // 62: gateway.v1.TunnelService.RequestApproval:output_type -> gateway.v1.RequestApprovalResponse
-	38, // 63: gateway.v1.TunnelService.GetApproval:output_type -> gateway.v1.GetApprovalResponse
-	58, // 64: gateway.v1.TunnelService.RecordDenial:output_type -> gateway.v1.RecordDenialResponse
-	59, // 65: gateway.v1.TunnelService.Stream:output_type -> gateway.v1.StreamResponse
-	60, // 66: gateway.v1.TunnelService.CreateMFAChallenge:output_type -> gateway.v1.CreateMFAChallengeResponse
-	61, // 67: gateway.v1.TunnelService.VerifyMFATOTP:output_type -> gateway.v1.VerifyMFATOTPResponse
-	62, // 68: gateway.v1.TunnelService.GetMFAChallenge:output_type -> gateway.v1.GetMFAChallengeResponse
-	20, // 69: gateway.v1.TunnelService.GetWriteCredential:output_type -> gateway.v1.GetWriteCredentialResponse
-	22, // 70: gateway.v1.TunnelService.GetProbeCredential:output_type -> gateway.v1.GetProbeCredentialResponse
-	63, // 71: gateway.v1.TunnelService.ReportMCPTools:output_type -> gateway.v1.ReportMCPToolsResponse
-	24, // 72: gateway.v1.TunnelService.RefreshCredential:output_type -> gateway.v1.RefreshCredentialResponse
-	64, // 73: gateway.v1.TunnelService.SignTargetCert:output_type -> gateway.v1.SignTargetCertResponse
-	65, // 74: gateway.v1.TunnelService.GetSecretStoreAuth:output_type -> gateway.v1.GetSecretStoreAuthResponse
-	66, // 75: gateway.v1.TunnelService.IssueWorkloadJWT:output_type -> gateway.v1.IssueWorkloadJWTResponse
-	54, // [54:76] is the sub-list for method output_type
-	32, // [32:54] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	44, // 10: gateway.v1.ConnectResponse.open_stream:type_name -> gateway.v1.OpenStream
+	45, // 11: gateway.v1.ConnectResponse.terminate:type_name -> gateway.v1.Terminate
+	46, // 12: gateway.v1.ConnectResponse.mfa_confirmed:type_name -> gateway.v1.MFAConfirmed
+	14, // 13: gateway.v1.Snapshot.resources:type_name -> gateway.v1.Resource
+	13, // 14: gateway.v1.Snapshot.members:type_name -> gateway.v1.Member
+	11, // 15: gateway.v1.Snapshot.class_rules:type_name -> gateway.v1.ClassRule
+	47, // 16: gateway.v1.Snapshot.mcp_tool_pins:type_name -> gateway.v1.MCPToolPin
+	12, // 17: gateway.v1.Snapshot.path_rules:type_name -> gateway.v1.PathRule
+	48, // 18: gateway.v1.Snapshot.secret_stores:type_name -> gateway.v1.SecretStore
+	9,  // 19: gateway.v1.Snapshot.license:type_name -> gateway.v1.LicenseGrants
+	41, // 20: gateway.v1.Snapshot.module_parts:type_name -> gateway.v1.Snapshot.ModulePartsEntry
+	42, // 21: gateway.v1.LicenseGrants.grants:type_name -> gateway.v1.LicenseGrants.GrantsEntry
+	49, // 22: gateway.v1.Resource.idle_timeout:type_name -> google.protobuf.Duration
+	49, // 23: gateway.v1.Resource.max_duration:type_name -> google.protobuf.Duration
+	16, // 24: gateway.v1.AuthenticateUserRequest.cert:type_name -> gateway.v1.CertIdentity
+	50, // 25: gateway.v1.AuthenticateUserResponse.agent:type_name -> gateway.v1.AgentInfo
+	51, // 26: gateway.v1.AuthenticateUserResponse.web:type_name -> gateway.v1.WebTicket
+	20, // 27: gateway.v1.StartSessionResponse.credential:type_name -> gateway.v1.Credential
+	20, // 28: gateway.v1.StartSessionResponse.admin_credential:type_name -> gateway.v1.Credential
+	20, // 29: gateway.v1.GetWriteCredentialResponse.credential:type_name -> gateway.v1.Credential
+	20, // 30: gateway.v1.GetProbeCredentialResponse.credential:type_name -> gateway.v1.Credential
+	20, // 31: gateway.v1.RefreshCredentialResponse.credential:type_name -> gateway.v1.Credential
+	43, // 32: gateway.v1.RefreshCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 33: gateway.v1.EndSessionRequest.counters:type_name -> gateway.v1.SessionCounters
+	52, // 34: gateway.v1.EndSessionRequest.secret_fetches:type_name -> gateway.v1.SecretFetch
+	43, // 35: gateway.v1.RequestApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 36: gateway.v1.LicenseGrants.GrantsEntry.value:type_name -> gateway.v1.Grant
+	0,  // 37: gateway.v1.TunnelService.Connect:input_type -> gateway.v1.ConnectRequest
+	15, // 38: gateway.v1.TunnelService.AuthenticateUser:input_type -> gateway.v1.AuthenticateUserRequest
+	18, // 39: gateway.v1.TunnelService.StartSession:input_type -> gateway.v1.StartSessionRequest
+	27, // 40: gateway.v1.TunnelService.EndSession:input_type -> gateway.v1.EndSessionRequest
+	29, // 41: gateway.v1.TunnelService.PinHostKey:input_type -> gateway.v1.PinHostKeyRequest
+	31, // 42: gateway.v1.TunnelService.RenewCertificate:input_type -> gateway.v1.RenewCertificateRequest
+	33, // 43: gateway.v1.TunnelService.UploadRecordingChunk:input_type -> gateway.v1.UploadRecordingChunkRequest
+	35, // 44: gateway.v1.TunnelService.FinishRecording:input_type -> gateway.v1.FinishRecordingRequest
+	37, // 45: gateway.v1.TunnelService.RequestApproval:input_type -> gateway.v1.RequestApprovalRequest
+	39, // 46: gateway.v1.TunnelService.GetApproval:input_type -> gateway.v1.GetApprovalRequest
+	53, // 47: gateway.v1.TunnelService.RecordDenial:input_type -> gateway.v1.RecordDenialRequest
+	54, // 48: gateway.v1.TunnelService.Stream:input_type -> gateway.v1.StreamRequest
+	55, // 49: gateway.v1.TunnelService.CreateMFAChallenge:input_type -> gateway.v1.CreateMFAChallengeRequest
+	56, // 50: gateway.v1.TunnelService.VerifyMFATOTP:input_type -> gateway.v1.VerifyMFATOTPRequest
+	57, // 51: gateway.v1.TunnelService.GetMFAChallenge:input_type -> gateway.v1.GetMFAChallengeRequest
+	21, // 52: gateway.v1.TunnelService.GetWriteCredential:input_type -> gateway.v1.GetWriteCredentialRequest
+	23, // 53: gateway.v1.TunnelService.GetProbeCredential:input_type -> gateway.v1.GetProbeCredentialRequest
+	58, // 54: gateway.v1.TunnelService.ReportMCPTools:input_type -> gateway.v1.ReportMCPToolsRequest
+	25, // 55: gateway.v1.TunnelService.RefreshCredential:input_type -> gateway.v1.RefreshCredentialRequest
+	59, // 56: gateway.v1.TunnelService.SignTargetCert:input_type -> gateway.v1.SignTargetCertRequest
+	60, // 57: gateway.v1.TunnelService.GetSecretStoreAuth:input_type -> gateway.v1.GetSecretStoreAuthRequest
+	61, // 58: gateway.v1.TunnelService.IssueWorkloadJWT:input_type -> gateway.v1.IssueWorkloadJWTRequest
+	62, // 59: gateway.v1.TunnelService.IssueWorkloadCert:input_type -> gateway.v1.IssueWorkloadCertRequest
+	63, // 60: gateway.v1.TunnelService.ModuleCall:input_type -> gateway.v1.ModuleCallRequest
+	6,  // 61: gateway.v1.TunnelService.Connect:output_type -> gateway.v1.ConnectResponse
+	17, // 62: gateway.v1.TunnelService.AuthenticateUser:output_type -> gateway.v1.AuthenticateUserResponse
+	19, // 63: gateway.v1.TunnelService.StartSession:output_type -> gateway.v1.StartSessionResponse
+	28, // 64: gateway.v1.TunnelService.EndSession:output_type -> gateway.v1.EndSessionResponse
+	30, // 65: gateway.v1.TunnelService.PinHostKey:output_type -> gateway.v1.PinHostKeyResponse
+	32, // 66: gateway.v1.TunnelService.RenewCertificate:output_type -> gateway.v1.RenewCertificateResponse
+	34, // 67: gateway.v1.TunnelService.UploadRecordingChunk:output_type -> gateway.v1.UploadRecordingChunkResponse
+	36, // 68: gateway.v1.TunnelService.FinishRecording:output_type -> gateway.v1.FinishRecordingResponse
+	38, // 69: gateway.v1.TunnelService.RequestApproval:output_type -> gateway.v1.RequestApprovalResponse
+	40, // 70: gateway.v1.TunnelService.GetApproval:output_type -> gateway.v1.GetApprovalResponse
+	64, // 71: gateway.v1.TunnelService.RecordDenial:output_type -> gateway.v1.RecordDenialResponse
+	65, // 72: gateway.v1.TunnelService.Stream:output_type -> gateway.v1.StreamResponse
+	66, // 73: gateway.v1.TunnelService.CreateMFAChallenge:output_type -> gateway.v1.CreateMFAChallengeResponse
+	67, // 74: gateway.v1.TunnelService.VerifyMFATOTP:output_type -> gateway.v1.VerifyMFATOTPResponse
+	68, // 75: gateway.v1.TunnelService.GetMFAChallenge:output_type -> gateway.v1.GetMFAChallengeResponse
+	22, // 76: gateway.v1.TunnelService.GetWriteCredential:output_type -> gateway.v1.GetWriteCredentialResponse
+	24, // 77: gateway.v1.TunnelService.GetProbeCredential:output_type -> gateway.v1.GetProbeCredentialResponse
+	69, // 78: gateway.v1.TunnelService.ReportMCPTools:output_type -> gateway.v1.ReportMCPToolsResponse
+	26, // 79: gateway.v1.TunnelService.RefreshCredential:output_type -> gateway.v1.RefreshCredentialResponse
+	70, // 80: gateway.v1.TunnelService.SignTargetCert:output_type -> gateway.v1.SignTargetCertResponse
+	71, // 81: gateway.v1.TunnelService.GetSecretStoreAuth:output_type -> gateway.v1.GetSecretStoreAuthResponse
+	72, // 82: gateway.v1.TunnelService.IssueWorkloadJWT:output_type -> gateway.v1.IssueWorkloadJWTResponse
+	73, // 83: gateway.v1.TunnelService.IssueWorkloadCert:output_type -> gateway.v1.IssueWorkloadCertResponse
+	74, // 84: gateway.v1.TunnelService.ModuleCall:output_type -> gateway.v1.ModuleCallResponse
+	61, // [61:85] is the sub-list for method output_type
+	37, // [37:61] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_gateway_v1_tunnel_proto_init() }
@@ -3381,6 +3592,7 @@ func file_gateway_v1_tunnel_proto_init() {
 	file_gateway_v1_tunnel_ca_proto_init()
 	file_gateway_v1_tunnel_mcp_proto_init()
 	file_gateway_v1_tunnel_mfa_proto_init()
+	file_gateway_v1_tunnel_modules_proto_init()
 	file_gateway_v1_tunnel_secrets_proto_init()
 	file_gateway_v1_tunnel_stream_proto_init()
 	file_gateway_v1_tunnel_proto_msgTypes[0].OneofWrappers = []any{
@@ -3394,20 +3606,20 @@ func file_gateway_v1_tunnel_proto_init() {
 		(*ConnectResponse_Terminate)(nil),
 		(*ConnectResponse_MfaConfirmed)(nil),
 	}
-	file_gateway_v1_tunnel_proto_msgTypes[13].OneofWrappers = []any{
+	file_gateway_v1_tunnel_proto_msgTypes[15].OneofWrappers = []any{
 		(*AuthenticateUserRequest_FingerprintSha256)(nil),
 		(*AuthenticateUserRequest_Login)(nil),
 		(*AuthenticateUserRequest_Cert)(nil),
 		(*AuthenticateUserRequest_WebTicket)(nil),
 	}
-	file_gateway_v1_tunnel_proto_msgTypes[25].OneofWrappers = []any{}
+	file_gateway_v1_tunnel_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gateway_v1_tunnel_proto_rawDesc), len(file_gateway_v1_tunnel_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   39,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

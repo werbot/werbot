@@ -12,11 +12,13 @@ import (
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
-// Decide approves or denies a pending request under the current policies and
-// resources. An approved access request grants every resource it covers now;
-// a decided command is announced to its gateway instance.
+// Decide votes to approve or deny a pending request under the current
+// policies and resources; the core rule makes the first vote decide. An
+// approved access request grants every resource it covers now; a decided
+// command is announced to its gateway instance.
 func (s *Service) Decide(ctx context.Context, p principal.Principal, id uuid.UUID, approve bool, comment string) (Approval, error) {
 	comment, err := text("comment", comment)
 	if err != nil {
@@ -28,72 +30,13 @@ func (s *Service) Decide(ctx context.Context, p principal.Principal, id uuid.UUI
 	}
 	var out Approval
 	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) (err error) {
-		out, err = s.decideTx(ctx, st, tx, p, id, approve, comment, set)
+		out, err = s.vote(ctx, st, tx, p.OrgID, p.UserID, id, voteInput{Approve: approve, Comment: comment, Via: sdk.ViaUI}, set)
 		return err
 	})
 	if err != nil {
 		return Approval{}, err
 	}
 	return out, nil
-}
-
-// decideTx runs the decision inside the transaction: guarded update, audit, then grants, mail or NOTIFY.
-func (s *Service) decideTx(ctx context.Context, st Store, tx pgx.Tx, p principal.Principal, id uuid.UUID, approve bool, comment string, set Settings) (Approval, error) {
-	a, e, ts, err := loadDecidable(ctx, st, p, id, approve)
-	if err != nil {
-		return Approval{}, err
-	}
-	arg, action := decisionArg(p, id, approve, comment)
-	if approve && a.Kind == KindAccess {
-		if a.Duration, err = approvedDuration(a, e, set); err != nil {
-			return Approval{}, err
-		}
-	}
-	if approve && a.Kind != KindCommand { // a plan lasts its duration, never past its run (DecideApproval)
-		arg.GrantSecs = new(a.Duration.Seconds())
-	}
-	out, err := decide(ctx, st, arg)
-	if err != nil {
-		return Approval{}, err
-	}
-	out.Steps = a.Steps
-	if err := audit(ctx, tx, p.OrgID, p.UserID, action, "approval", id, map[string]any{"kind": a.Kind, "comment": comment}); err != nil {
-		return Approval{}, err
-	}
-	return out, s.announce(ctx, st, tx, e, a, out, ts, approve, comment)
-}
-
-// loadDecidable loads the approval and refuses a caller who may not see or decide it.
-func loadDecidable(ctx context.Context, st Store, p principal.Principal, id uuid.UUID, approve bool) (Approval, evaluator, []target, error) {
-	row, err := st.GetApproval(ctx, dbq.GetApprovalParams{ID: id, OrgID: p.OrgID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Approval{}, evaluator{}, nil, fmt.Errorf("request not found: %w", apperr.ErrNotFound)
-	}
-	if err != nil {
-		return Approval{}, evaluator{}, nil, err
-	}
-	a, err := toApproval(row)
-	if err == nil {
-		err = attachSteps(ctx, st, p.OrgID, []*Approval{&a})
-	}
-	if err != nil {
-		return Approval{}, evaluator{}, nil, err
-	}
-	e, err := loadEvaluator(ctx, st, p.OrgID)
-	if err != nil {
-		return Approval{}, evaluator{}, nil, err
-	}
-	if !e.visible(a, p.UserID) {
-		return Approval{}, evaluator{}, nil, fmt.Errorf("request not found: %w", apperr.ErrNotFound)
-	}
-	ts := e.targetsOf(a.ResourceID, a.Selector)
-	if err := checkApproveTargets(a, ts, approve); err != nil {
-		return Approval{}, evaluator{}, nil, err
-	}
-	if !mayDecide(e, a, p.UserID, approve) {
-		return Approval{}, evaluator{}, nil, denied("you cannot decide this request")
-	}
-	return a, e, ts, nil
 }
 
 // checkApproveTargets refuses to approve an access request that covers no resource.
@@ -107,21 +50,66 @@ func checkApproveTargets(a Approval, ts []target, approve bool) error {
 	return invalid("no resources match selector")
 }
 
-// mayDecide tells whether uid may decide a. Owner and admin may deny any request
-// but their own, even with no matching policy.
-func mayDecide(e evaluator, a Approval, uid uuid.UUID, approve bool) bool {
-	managerDeny := !approve && isManager(e.members[uid].Role) && uid != a.RequesterID
-	return managerDeny || e.canDecide(a, uid)
+// mayDecide refuses uid who may not decide a. Owner and admin may deny any
+// request but their own, even with no matching policy or outside a module
+// rule. Under a module rule an unavailable or failing rule refuses too.
+func mayDecide(e evaluator, a Approval, uid uuid.UUID, approve bool) error {
+	if !approve && isManager(e.members[uid].Role) && uid != a.RequesterID {
+		return nil
+	}
+	ok, err := e.canDecide(a, uid), error(nil)
+	if a.Rule != "" {
+		ok, err = e.ruleEligible(a, uid)
+	}
+	if err == nil && !ok {
+		err = errCannotDecide
+	}
+	return err
 }
 
-// decisionArg returns the guarded update arguments and the audit action of a decision.
-func decisionArg(p principal.Principal, id uuid.UUID, approve bool, comment string) (dbq.DecideApprovalParams, string) {
-	arg := dbq.DecideApprovalParams{Status: StatusDenied, DecidedBy: &p.UserID, Comment: comment, ID: id, OrgID: p.OrgID}
-	if approve {
-		arg.Status = StatusApproved
-		return arg, "access.request.approve"
+// mayVote refuses user who may not cast in on a: a vote through a channel
+// first unless the policies allow chat approval of a, then a module's vote
+// for the requester only as onCallSelf allows, any other vote as mayDecide.
+func mayVote(e evaluator, a Approval, user uuid.UUID, in voteInput) error {
+	if in.Chat && !chatApprove(e, a) {
+		return errChatDisabled
 	}
-	return arg, "access.request.deny"
+	if in.Auto && user == a.RequesterID {
+		return onCallSelf(e, a, in.Via)
+	}
+	return mayDecide(e, a, user, in.Approve)
+}
+
+// onCallSelf refuses a module's vote for the requester of a unless it comes
+// from on-call, a is a human access request under the core rule and
+// policies govern it (so the requester is an enabled member), none asking
+// for four eyes.
+func onCallSelf(e evaluator, a Approval, via string) error {
+	t, matched := e.terms(a)
+	if via != sdk.ViaOnCall || a.Kind != KindAccess || a.AgentRunID != nil || a.Rule != "" || !matched || t.FourEyes {
+		return errCannotDecide
+	}
+	return nil
+}
+
+// decisionArg returns the guarded update that decides a with status. An
+// approved access request gets its grant duration; a plan lasts its
+// duration, never past its run (DecideApproval).
+func decisionArg(a *Approval, e evaluator, set Settings, status string, decidedBy *uuid.UUID, comment string) (dbq.DecideApprovalParams, error) {
+	arg := dbq.DecideApprovalParams{Status: status, DecidedBy: decidedBy, Comment: comment, ID: a.ID, OrgID: a.OrgID}
+	if status != StatusApproved {
+		return arg, nil
+	}
+	if a.Kind == KindAccess {
+		var err error
+		if a.Duration, err = approvedDuration(*a, e, set); err != nil {
+			return arg, err
+		}
+	}
+	if a.Kind != KindCommand {
+		arg.GrantSecs = new(a.Duration.Seconds())
+	}
+	return arg, nil
 }
 
 // approvedDuration is the grant duration of an approved access request under its terms and the org limits.
@@ -158,13 +146,13 @@ func decide(ctx context.Context, st Store, arg dbq.DecideApprovalParams) (Approv
 		state, serr := st.GetApprovalState(ctx, dbq.GetApprovalStateParams{ID: arg.ID, OrgID: arg.OrgID})
 		switch {
 		case errors.Is(serr, pgx.ErrNoRows):
-			return Approval{}, fmt.Errorf("request not found: %w", apperr.ErrNotFound)
+			return Approval{}, errNotFound
 		case serr != nil:
 			return Approval{}, serr
 		case state.Status == StatusExpired || (state.Status == StatusPending && state.Overdue):
-			return Approval{}, failed("request expired")
+			return Approval{}, errExpired
 		}
-		return Approval{}, failed("request is not pending")
+		return Approval{}, errNotPending
 	}
 	if err != nil {
 		return Approval{}, err

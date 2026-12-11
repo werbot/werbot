@@ -123,6 +123,7 @@ type StreamFrame struct {
 	//	*StreamFrame_Data
 	//	*StreamFrame_Resize
 	//	*StreamFrame_Close
+	//	*StreamFrame_Moderator
 	Frame         isStreamFrame_Frame `protobuf_oneof:"frame"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -201,6 +202,15 @@ func (x *StreamFrame) GetClose() *StreamClose {
 	return nil
 }
 
+func (x *StreamFrame) GetModerator() *ModeratorCommand {
+	if x != nil {
+		if x, ok := x.Frame.(*StreamFrame_Moderator); ok {
+			return x.Moderator
+		}
+	}
+	return nil
+}
+
 type isStreamFrame_Frame interface {
 	isStreamFrame_Frame()
 }
@@ -221,6 +231,10 @@ type StreamFrame_Close struct {
 	Close *StreamClose `protobuf:"bytes,4,opt,name=close,proto3,oneof"`
 }
 
+type StreamFrame_Moderator struct {
+	Moderator *ModeratorCommand `protobuf:"bytes,5,opt,name=moderator,proto3,oneof"`
+}
+
 func (*StreamFrame_Open) isStreamFrame_Frame() {}
 
 func (*StreamFrame_Data) isStreamFrame_Frame() {}
@@ -228,6 +242,89 @@ func (*StreamFrame_Data) isStreamFrame_Frame() {}
 func (*StreamFrame_Resize) isStreamFrame_Frame() {}
 
 func (*StreamFrame_Close) isStreamFrame_Frame() {}
+
+func (*StreamFrame_Moderator) isStreamFrame_Frame() {}
+
+// ModeratorCommand is one frame of a moderated session in either direction:
+// to the gateway a command of a moderator ("pause", "resume", "terminate"),
+// from the gateway an event for the moderators ("state", "joined", "left",
+// "waiting", "started", "paused", "resumed") with the moderator's login, the
+// moderators present and the session state ("waiting", "running", "paused").
+type ModeratorCommand struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	User          string                 `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	Moderators    int32                  `protobuf:"varint,4,opt,name=moderators,proto3" json:"moderators,omitempty"`
+	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModeratorCommand) Reset() {
+	*x = ModeratorCommand{}
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModeratorCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModeratorCommand) ProtoMessage() {}
+
+func (x *ModeratorCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModeratorCommand.ProtoReflect.Descriptor instead.
+func (*ModeratorCommand) Descriptor() ([]byte, []int) {
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ModeratorCommand) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *ModeratorCommand) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ModeratorCommand) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *ModeratorCommand) GetModerators() int32 {
+	if x != nil {
+		return x.Moderators
+	}
+	return 0
+}
+
+func (x *ModeratorCommand) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
 
 type StreamOpen struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -238,7 +335,7 @@ type StreamOpen struct {
 
 func (x *StreamOpen) Reset() {
 	*x = StreamOpen{}
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[3]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -250,7 +347,7 @@ func (x *StreamOpen) String() string {
 func (*StreamOpen) ProtoMessage() {}
 
 func (x *StreamOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[3]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -263,7 +360,7 @@ func (x *StreamOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamOpen.ProtoReflect.Descriptor instead.
 func (*StreamOpen) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{3}
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *StreamOpen) GetTicketId() string {
@@ -284,7 +381,7 @@ type Resize struct {
 
 func (x *Resize) Reset() {
 	*x = Resize{}
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[4]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -296,7 +393,7 @@ func (x *Resize) String() string {
 func (*Resize) ProtoMessage() {}
 
 func (x *Resize) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[4]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -309,7 +406,7 @@ func (x *Resize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Resize.ProtoReflect.Descriptor instead.
 func (*Resize) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{4}
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Resize) GetCols() int32 {
@@ -336,7 +433,7 @@ type StreamClose struct {
 
 func (x *StreamClose) Reset() {
 	*x = StreamClose{}
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[5]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -348,7 +445,7 @@ func (x *StreamClose) String() string {
 func (*StreamClose) ProtoMessage() {}
 
 func (x *StreamClose) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[5]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -361,7 +458,7 @@ func (x *StreamClose) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamClose.ProtoReflect.Descriptor instead.
 func (*StreamClose) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{5}
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *StreamClose) GetReason() string {
@@ -382,7 +479,7 @@ type OpenStream struct {
 
 func (x *OpenStream) Reset() {
 	*x = OpenStream{}
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[6]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -394,7 +491,7 @@ func (x *OpenStream) String() string {
 func (*OpenStream) ProtoMessage() {}
 
 func (x *OpenStream) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[6]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -407,7 +504,7 @@ func (x *OpenStream) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenStream.ProtoReflect.Descriptor instead.
 func (*OpenStream) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{6}
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *OpenStream) GetTicketId() string {
@@ -429,7 +526,7 @@ type Terminate struct {
 
 func (x *Terminate) Reset() {
 	*x = Terminate{}
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[7]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -441,7 +538,7 @@ func (x *Terminate) String() string {
 func (*Terminate) ProtoMessage() {}
 
 func (x *Terminate) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[7]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -454,7 +551,7 @@ func (x *Terminate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Terminate.ProtoReflect.Descriptor instead.
 func (*Terminate) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{7}
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Terminate) GetSessionId() string {
@@ -472,8 +569,9 @@ func (x *Terminate) GetReason() string {
 }
 
 // WebTicket is the stream ticket AuthenticateUser resolved: mode "web" opens
-// a terminal on resource, "observe" watches session_id, "exec" runs command
-// and "stream" opens target for an agent run; client_ip is the browser's.
+// a terminal on resource, "observe" watches session_id, "moderate" moderates
+// session_id, "exec" runs command and "stream" opens target for an agent run;
+// client_ip is the browser's.
 type WebTicket struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Mode      string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
@@ -482,7 +580,7 @@ type WebTicket struct {
 	Cols      int32                  `protobuf:"varint,4,opt,name=cols,proto3" json:"cols,omitempty"`
 	Rows      int32                  `protobuf:"varint,5,opt,name=rows,proto3" json:"rows,omitempty"`
 	ClientIp  string                 `protobuf:"bytes,6,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
-	// Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe.
+	// Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe and moderate.
 	Kind          string `protobuf:"bytes,7,opt,name=kind,proto3" json:"kind,omitempty"`
 	AgentRunId    string `protobuf:"bytes,8,opt,name=agent_run_id,json=agentRunId,proto3" json:"agent_run_id,omitempty"`
 	Command       string `protobuf:"bytes,9,opt,name=command,proto3" json:"command,omitempty"`
@@ -494,7 +592,7 @@ type WebTicket struct {
 
 func (x *WebTicket) Reset() {
 	*x = WebTicket{}
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[8]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -506,7 +604,7 @@ func (x *WebTicket) String() string {
 func (*WebTicket) ProtoMessage() {}
 
 func (x *WebTicket) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[8]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -519,7 +617,7 @@ func (x *WebTicket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebTicket.ProtoReflect.Descriptor instead.
 func (*WebTicket) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{8}
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *WebTicket) GetMode() string {
@@ -614,7 +712,7 @@ type ExecFrame struct {
 
 func (x *ExecFrame) Reset() {
 	*x = ExecFrame{}
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[9]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -626,7 +724,7 @@ func (x *ExecFrame) String() string {
 func (*ExecFrame) ProtoMessage() {}
 
 func (x *ExecFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[9]
+	mi := &file_gateway_v1_tunnel_stream_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -639,7 +737,7 @@ func (x *ExecFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecFrame.ProtoReflect.Descriptor instead.
 func (*ExecFrame) Descriptor() ([]byte, []int) {
-	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{9}
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ExecFrame) GetFrame() isExecFrame_Frame {
@@ -707,13 +805,22 @@ const file_gateway_v1_tunnel_stream_proto_rawDesc = "" +
 	"\rStreamRequest\x12-\n" +
 	"\x05frame\x18\x01 \x01(\v2\x17.gateway.v1.StreamFrameR\x05frame\"?\n" +
 	"\x0eStreamResponse\x12-\n" +
-	"\x05frame\x18\x01 \x01(\v2\x17.gateway.v1.StreamFrameR\x05frame\"\xb9\x01\n" +
+	"\x05frame\x18\x01 \x01(\v2\x17.gateway.v1.StreamFrameR\x05frame\"\xf7\x01\n" +
 	"\vStreamFrame\x12,\n" +
 	"\x04open\x18\x01 \x01(\v2\x16.gateway.v1.StreamOpenH\x00R\x04open\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04data\x12,\n" +
 	"\x06resize\x18\x03 \x01(\v2\x12.gateway.v1.ResizeH\x00R\x06resize\x12/\n" +
-	"\x05close\x18\x04 \x01(\v2\x17.gateway.v1.StreamCloseH\x00R\x05closeB\a\n" +
-	"\x05frame\"3\n" +
+	"\x05close\x18\x04 \x01(\v2\x17.gateway.v1.StreamCloseH\x00R\x05close\x12<\n" +
+	"\tmoderator\x18\x05 \x01(\v2\x1c.gateway.v1.ModeratorCommandH\x00R\tmoderatorB\a\n" +
+	"\x05frame\"\x92\x01\n" +
+	"\x10ModeratorCommand\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12 \n" +
+	"\x06reason\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x06reason\x12\x12\n" +
+	"\x04user\x18\x03 \x01(\tR\x04user\x12\x1e\n" +
+	"\n" +
+	"moderators\x18\x04 \x01(\x05R\n" +
+	"moderators\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\"3\n" +
 	"\n" +
 	"StreamOpen\x12%\n" +
 	"\tticket_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\bticketId\"0\n" +
@@ -766,30 +873,32 @@ func file_gateway_v1_tunnel_stream_proto_rawDescGZIP() []byte {
 	return file_gateway_v1_tunnel_stream_proto_rawDescData
 }
 
-var file_gateway_v1_tunnel_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_gateway_v1_tunnel_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_gateway_v1_tunnel_stream_proto_goTypes = []any{
-	(*StreamRequest)(nil),  // 0: gateway.v1.StreamRequest
-	(*StreamResponse)(nil), // 1: gateway.v1.StreamResponse
-	(*StreamFrame)(nil),    // 2: gateway.v1.StreamFrame
-	(*StreamOpen)(nil),     // 3: gateway.v1.StreamOpen
-	(*Resize)(nil),         // 4: gateway.v1.Resize
-	(*StreamClose)(nil),    // 5: gateway.v1.StreamClose
-	(*OpenStream)(nil),     // 6: gateway.v1.OpenStream
-	(*Terminate)(nil),      // 7: gateway.v1.Terminate
-	(*WebTicket)(nil),      // 8: gateway.v1.WebTicket
-	(*ExecFrame)(nil),      // 9: gateway.v1.ExecFrame
+	(*StreamRequest)(nil),    // 0: gateway.v1.StreamRequest
+	(*StreamResponse)(nil),   // 1: gateway.v1.StreamResponse
+	(*StreamFrame)(nil),      // 2: gateway.v1.StreamFrame
+	(*ModeratorCommand)(nil), // 3: gateway.v1.ModeratorCommand
+	(*StreamOpen)(nil),       // 4: gateway.v1.StreamOpen
+	(*Resize)(nil),           // 5: gateway.v1.Resize
+	(*StreamClose)(nil),      // 6: gateway.v1.StreamClose
+	(*OpenStream)(nil),       // 7: gateway.v1.OpenStream
+	(*Terminate)(nil),        // 8: gateway.v1.Terminate
+	(*WebTicket)(nil),        // 9: gateway.v1.WebTicket
+	(*ExecFrame)(nil),        // 10: gateway.v1.ExecFrame
 }
 var file_gateway_v1_tunnel_stream_proto_depIdxs = []int32{
 	2, // 0: gateway.v1.StreamRequest.frame:type_name -> gateway.v1.StreamFrame
 	2, // 1: gateway.v1.StreamResponse.frame:type_name -> gateway.v1.StreamFrame
-	3, // 2: gateway.v1.StreamFrame.open:type_name -> gateway.v1.StreamOpen
-	4, // 3: gateway.v1.StreamFrame.resize:type_name -> gateway.v1.Resize
-	5, // 4: gateway.v1.StreamFrame.close:type_name -> gateway.v1.StreamClose
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	4, // 2: gateway.v1.StreamFrame.open:type_name -> gateway.v1.StreamOpen
+	5, // 3: gateway.v1.StreamFrame.resize:type_name -> gateway.v1.Resize
+	6, // 4: gateway.v1.StreamFrame.close:type_name -> gateway.v1.StreamClose
+	3, // 5: gateway.v1.StreamFrame.moderator:type_name -> gateway.v1.ModeratorCommand
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_gateway_v1_tunnel_stream_proto_init() }
@@ -802,8 +911,9 @@ func file_gateway_v1_tunnel_stream_proto_init() {
 		(*StreamFrame_Data)(nil),
 		(*StreamFrame_Resize)(nil),
 		(*StreamFrame_Close)(nil),
+		(*StreamFrame_Moderator)(nil),
 	}
-	file_gateway_v1_tunnel_stream_proto_msgTypes[9].OneofWrappers = []any{
+	file_gateway_v1_tunnel_stream_proto_msgTypes[10].OneofWrappers = []any{
 		(*ExecFrame_Stdout)(nil),
 		(*ExecFrame_Stderr)(nil),
 		(*ExecFrame_ExitCode)(nil),
@@ -814,7 +924,7 @@ func file_gateway_v1_tunnel_stream_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gateway_v1_tunnel_stream_proto_rawDesc), len(file_gateway_v1_tunnel_stream_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

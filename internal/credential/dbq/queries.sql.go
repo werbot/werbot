@@ -31,14 +31,15 @@ func (q *Queries) CountOrgPools(ctx context.Context, arg CountOrgPoolsParams) (i
 const createSecretStore = `-- name: CreateSecretStore :one
 INSERT INTO secret_store (org_id, name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config,
     auth_secret_ciphertext, key_id, pool_ids, created_by)
-VALUES ($1, $2, 'vault', $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12, $13)
 RETURNING id
 `
 
 type CreateSecretStoreParams struct {
 	OrgID                uuid.UUID
 	Name                 string
+	Kind                 string
 	Address              string
 	Namespace            string
 	CaPem                string
@@ -55,6 +56,7 @@ func (q *Queries) CreateSecretStore(ctx context.Context, arg CreateSecretStorePa
 	row := q.db.QueryRow(ctx, createSecretStore,
 		arg.OrgID,
 		arg.Name,
+		arg.Kind,
 		arg.Address,
 		arg.Namespace,
 		arg.CaPem,
@@ -122,7 +124,7 @@ func (q *Queries) DeleteUpstreamToken(ctx context.Context, arg DeleteUpstreamTok
 }
 
 const getCredential = `-- name: GetCredential :one
-SELECT kind, ciphertext, key_id, ref, updated_at FROM credential WHERE resource_id = $1 AND org_id = $2 AND slot = $3
+SELECT kind, ciphertext, key_id, ref, username, updated_at FROM credential WHERE resource_id = $1 AND org_id = $2 AND slot = $3
 `
 
 type GetCredentialParams struct {
@@ -136,6 +138,7 @@ type GetCredentialRow struct {
 	Ciphertext []byte
 	KeyID      *string
 	Ref        *string
+	Username   string
 	UpdatedAt  time.Time
 }
 
@@ -147,13 +150,57 @@ func (q *Queries) GetCredential(ctx context.Context, arg GetCredentialParams) (G
 		&i.Ciphertext,
 		&i.KeyID,
 		&i.Ref,
+		&i.Username,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
+const getCredentialInfo = `-- name: GetCredentialInfo :one
+SELECT c.id, c.kind, c.username, (c.ref IS NOT NULL)::bool AS has_ref, greatest(c.updated_at, r.updated_at)::timestamptz AS version_at
+FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
+WHERE c.org_id = $1 AND c.resource_id = $2 AND c.slot = $3 AND r.gateway_id = $4::uuid
+`
+
+type GetCredentialInfoParams struct {
+	OrgID      uuid.UUID
+	ResourceID uuid.UUID
+	Slot       string
+	GatewayID  uuid.UUID
+}
+
+type GetCredentialInfoRow struct {
+	ID        uuid.UUID
+	Kind      string
+	Username  string
+	HasRef    bool
+	VersionAt time.Time
+}
+
+// A credential of a resource of the pool gateway_id with its version time:
+// the later of the credential's and the resource's updated_at (the version
+// of GetProbeCredential).
+func (q *Queries) GetCredentialInfo(ctx context.Context, arg GetCredentialInfoParams) (GetCredentialInfoRow, error) {
+	row := q.db.QueryRow(ctx, getCredentialInfo,
+		arg.OrgID,
+		arg.ResourceID,
+		arg.Slot,
+		arg.GatewayID,
+	)
+	var i GetCredentialInfoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Username,
+		&i.HasRef,
+		&i.VersionAt,
+	)
+	return i, err
+}
+
 const getPoolSecretStore = `-- name: GetPoolSecretStore :one
-SELECT auth_method, auth_config, auth_secret_ciphertext, key_id FROM secret_store
+SELECT name, kind, address, namespace, ca_pem, kv_mounts, auth_method, auth_config, auth_secret_ciphertext, key_id
+FROM secret_store
 WHERE id = $1 AND org_id = $2 AND $3::uuid = ANY(pool_ids)
 `
 
@@ -164,6 +211,12 @@ type GetPoolSecretStoreParams struct {
 }
 
 type GetPoolSecretStoreRow struct {
+	Name                 string
+	Kind                 string
+	Address              string
+	Namespace            string
+	CaPem                string
+	KvMounts             []byte
 	AuthMethod           string
 	AuthConfig           []byte
 	AuthSecretCiphertext []byte
@@ -174,6 +227,12 @@ func (q *Queries) GetPoolSecretStore(ctx context.Context, arg GetPoolSecretStore
 	row := q.db.QueryRow(ctx, getPoolSecretStore, arg.ID, arg.OrgID, arg.PoolID)
 	var i GetPoolSecretStoreRow
 	err := row.Scan(
+		&i.Name,
+		&i.Kind,
+		&i.Address,
+		&i.Namespace,
+		&i.CaPem,
+		&i.KvMounts,
 		&i.AuthMethod,
 		&i.AuthConfig,
 		&i.AuthSecretCiphertext,
@@ -196,6 +255,22 @@ func (q *Queries) GetResourcePool(ctx context.Context, arg GetResourcePoolParams
 	var gateway_id *uuid.UUID
 	err := row.Scan(&gateway_id)
 	return gateway_id, err
+}
+
+const getResourceType = `-- name: GetResourceType :one
+SELECT type FROM resource WHERE id = $1 AND org_id = $2
+`
+
+type GetResourceTypeParams struct {
+	ResourceID uuid.UUID
+	OrgID      uuid.UUID
+}
+
+func (q *Queries) GetResourceType(ctx context.Context, arg GetResourceTypeParams) (string, error) {
+	row := q.db.QueryRow(ctx, getResourceType, arg.ResourceID, arg.OrgID)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
 }
 
 const getUpstreamToken = `-- name: GetUpstreamToken :one
@@ -245,6 +320,87 @@ func (q *Queries) GetUpstreamToken(ctx context.Context, arg GetUpstreamTokenPara
 		&i.Valid,
 	)
 	return i, err
+}
+
+const getWorkloadCA = `-- name: GetWorkloadCA :one
+
+SELECT cert_pem, ciphertext, key_id FROM workload_ca WHERE org_id = $1
+`
+
+type GetWorkloadCARow struct {
+	CertPem    string
+	Ciphertext []byte
+	KeyID      string
+}
+
+// Workload CA (stage 34): one P-256 CA per organization, created on first use.
+func (q *Queries) GetWorkloadCA(ctx context.Context, orgID uuid.UUID) (GetWorkloadCARow, error) {
+	row := q.db.QueryRow(ctx, getWorkloadCA, orgID)
+	var i GetWorkloadCARow
+	err := row.Scan(&i.CertPem, &i.Ciphertext, &i.KeyID)
+	return i, err
+}
+
+const insertWorkloadCA = `-- name: InsertWorkloadCA :execrows
+INSERT INTO workload_ca (org_id, cert_pem, ciphertext, key_id) VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_id) DO NOTHING
+`
+
+type InsertWorkloadCAParams struct {
+	OrgID      uuid.UUID
+	CertPem    string
+	Ciphertext []byte
+	KeyID      string
+}
+
+// A concurrent first use inserts nothing and reads the winner's row.
+func (q *Queries) InsertWorkloadCA(ctx context.Context, arg InsertWorkloadCAParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertWorkloadCA,
+		arg.OrgID,
+		arg.CertPem,
+		arg.Ciphertext,
+		arg.KeyID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listCredentialAdmins = `-- name: ListCredentialAdmins :many
+SELECT resource_id, kind, username FROM credential
+WHERE org_id = $1 AND slot = 'admin' AND resource_id = ANY($2::uuid[])
+`
+
+type ListCredentialAdminsParams struct {
+	OrgID       uuid.UUID
+	ResourceIds []uuid.UUID
+}
+
+type ListCredentialAdminsRow struct {
+	ResourceID uuid.UUID
+	Kind       string
+	Username   string
+}
+
+func (q *Queries) ListCredentialAdmins(ctx context.Context, arg ListCredentialAdminsParams) ([]ListCredentialAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listCredentialAdmins, arg.OrgID, arg.ResourceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCredentialAdminsRow
+	for rows.Next() {
+		var i ListCredentialAdminsRow
+		if err := rows.Scan(&i.ResourceID, &i.Kind, &i.Username); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCredentialKinds = `-- name: ListCredentialKinds :many
@@ -322,7 +478,7 @@ const listPoolSecretStores = `-- name: ListPoolSecretStores :many
 SELECT s.id, s.name, s.kind, s.address, s.namespace, s.ca_pem, s.kv_mounts, s.auth_method, s.auth_config, coalesce((
         SELECT array_agg(DISTINCT c.resource_id ORDER BY c.resource_id)
         FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
-        WHERE c.org_id = s.org_id AND r.gateway_id = $1::uuid AND c.ref LIKE 'vault://' || s.name || '/%'
+        WHERE c.org_id = s.org_id AND r.gateway_id = $1::uuid AND split_part(c.ref, '://', 2) LIKE s.name || '/%'
     ), '{}')::uuid[] AS resource_ids
 FROM secret_store s
 WHERE s.org_id = $2 AND $1::uuid = ANY(s.pool_ids)
@@ -481,8 +637,51 @@ func (q *Queries) ListUpstreamTokens(ctx context.Context, arg ListUpstreamTokens
 	return items, nil
 }
 
+const lockCredentialInfo = `-- name: LockCredentialInfo :one
+SELECT c.id, c.kind, c.username, (c.ref IS NOT NULL)::bool AS has_ref, greatest(c.updated_at, r.updated_at)::timestamptz AS version_at
+FROM credential c JOIN resource r ON r.id = c.resource_id AND r.org_id = c.org_id
+WHERE c.org_id = $1 AND c.resource_id = $2 AND c.slot = $3 AND r.gateway_id = $4::uuid
+FOR UPDATE OF c FOR SHARE OF r
+`
+
+type LockCredentialInfoParams struct {
+	OrgID      uuid.UUID
+	ResourceID uuid.UUID
+	Slot       string
+	GatewayID  uuid.UUID
+}
+
+type LockCredentialInfoRow struct {
+	ID        uuid.UUID
+	Kind      string
+	Username  string
+	HasRef    bool
+	VersionAt time.Time
+}
+
+// GetCredentialInfo under the credential row lock, which serialises Replace,
+// and a share lock of the resource row: a resource edit waits for the
+// commit, so the version checked stays the version until then.
+func (q *Queries) LockCredentialInfo(ctx context.Context, arg LockCredentialInfoParams) (LockCredentialInfoRow, error) {
+	row := q.db.QueryRow(ctx, lockCredentialInfo,
+		arg.OrgID,
+		arg.ResourceID,
+		arg.Slot,
+		arg.GatewayID,
+	)
+	var i LockCredentialInfoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Username,
+		&i.HasRef,
+		&i.VersionAt,
+	)
+	return i, err
+}
+
 const lockSecretStore = `-- name: LockSecretStore :one
-SELECT name, kind, address, ca_pem, auth_method, auth_secret_ciphertext, key_id FROM secret_store
+SELECT name, kind, address, ca_pem, auth_method, auth_config, auth_secret_ciphertext, key_id FROM secret_store
 WHERE id = $1 AND org_id = $2 FOR UPDATE
 `
 
@@ -497,6 +696,7 @@ type LockSecretStoreRow struct {
 	Address              string
 	CaPem                string
 	AuthMethod           string
+	AuthConfig           []byte
 	AuthSecretCiphertext []byte
 	KeyID                *string
 }
@@ -511,6 +711,7 @@ func (q *Queries) LockSecretStore(ctx context.Context, arg LockSecretStoreParams
 		&i.Address,
 		&i.CaPem,
 		&i.AuthMethod,
+		&i.AuthConfig,
 		&i.AuthSecretCiphertext,
 		&i.KeyID,
 	)
@@ -565,8 +766,32 @@ func (q *Queries) LockUpstreamToken(ctx context.Context, arg LockUpstreamTokenPa
 	return i, err
 }
 
+const replaceCredentialValue = `-- name: ReplaceCredentialValue :exec
+UPDATE credential SET ciphertext = $1, key_id = $2, updated_at = clock_timestamp()
+WHERE id = $3 AND org_id = $4
+`
+
+type ReplaceCredentialValueParams struct {
+	Ciphertext []byte
+	KeyID      *string
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+}
+
+// A new sealed value of a stored credential; clock_timestamp, not the
+// transaction start, so the version always grows.
+func (q *Queries) ReplaceCredentialValue(ctx context.Context, arg ReplaceCredentialValueParams) error {
+	_, err := q.db.Exec(ctx, replaceCredentialValue,
+		arg.Ciphertext,
+		arg.KeyID,
+		arg.ID,
+		arg.OrgID,
+	)
+	return err
+}
+
 const secretStoreInUse = `-- name: SecretStoreInUse :one
-SELECT EXISTS (SELECT 1 FROM credential WHERE org_id = $1 AND ref LIKE 'vault://' || $2::text || '/%')
+SELECT EXISTS (SELECT 1 FROM credential WHERE org_id = $1 AND split_part(ref, '://', 2) LIKE $2::text || '/%')
 `
 
 type SecretStoreInUseParams struct {
@@ -574,6 +799,7 @@ type SecretStoreInUseParams struct {
 	Name  string
 }
 
+// A ref of any scheme names its store first: <scheme>://<store>/...
 func (q *Queries) SecretStoreInUse(ctx context.Context, arg SecretStoreInUseParams) (bool, error) {
 	row := q.db.QueryRow(ctx, secretStoreInUse, arg.OrgID, arg.Name)
 	var exists bool
@@ -600,7 +826,7 @@ func (q *Queries) SetAgentReadonlyStatus(ctx context.Context, arg SetAgentReadon
 }
 
 const shareRefStore = `-- name: ShareRefStore :one
-SELECT kv_mounts, pool_ids FROM secret_store WHERE org_id = $1 AND name = $2 FOR SHARE
+SELECT kind, kv_mounts, pool_ids, auth_method, auth_config FROM secret_store WHERE org_id = $1 AND name = $2 FOR SHARE
 `
 
 type ShareRefStoreParams struct {
@@ -609,8 +835,11 @@ type ShareRefStoreParams struct {
 }
 
 type ShareRefStoreRow struct {
-	KvMounts []byte
-	PoolIds  []uuid.UUID
+	Kind       string
+	KvMounts   []byte
+	PoolIds    []uuid.UUID
+	AuthMethod string
+	AuthConfig []byte
 }
 
 // The store a new ref names. FOR SHARE: a concurrent DeleteSecretStore
@@ -618,7 +847,13 @@ type ShareRefStoreRow struct {
 func (q *Queries) ShareRefStore(ctx context.Context, arg ShareRefStoreParams) (ShareRefStoreRow, error) {
 	row := q.db.QueryRow(ctx, shareRefStore, arg.OrgID, arg.Name)
 	var i ShareRefStoreRow
-	err := row.Scan(&i.KvMounts, &i.PoolIds)
+	err := row.Scan(
+		&i.Kind,
+		&i.KvMounts,
+		&i.PoolIds,
+		&i.AuthMethod,
+		&i.AuthConfig,
+	)
 	return i, err
 }
 
@@ -661,10 +896,11 @@ func (q *Queries) UpdateSecretStore(ctx context.Context, arg UpdateSecretStorePa
 }
 
 const upsertCredential = `-- name: UpsertCredential :execrows
-INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, ref, slot)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, ref, slot, username)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (resource_id, slot) DO UPDATE
-SET kind = EXCLUDED.kind, ciphertext = EXCLUDED.ciphertext, key_id = EXCLUDED.key_id, ref = EXCLUDED.ref, updated_at = now()
+SET kind = EXCLUDED.kind, ciphertext = EXCLUDED.ciphertext, key_id = EXCLUDED.key_id, ref = EXCLUDED.ref,
+    username = EXCLUDED.username, updated_at = now()
 WHERE credential.org_id = EXCLUDED.org_id
 `
 
@@ -676,10 +912,12 @@ type UpsertCredentialParams struct {
 	KeyID      *string
 	Ref        *string
 	Slot       string
+	Username   string
 }
 
 // The DO UPDATE only touches a row of the same organization. A row holds a
-// sealed value or a ref: writing one clears the other.
+// sealed value or a ref: writing one clears the other. username is set only
+// in the admin slot (credential_username_check).
 func (q *Queries) UpsertCredential(ctx context.Context, arg UpsertCredentialParams) (int64, error) {
 	result, err := q.db.Exec(ctx, upsertCredential,
 		arg.OrgID,
@@ -689,6 +927,7 @@ func (q *Queries) UpsertCredential(ctx context.Context, arg UpsertCredentialPara
 		arg.KeyID,
 		arg.Ref,
 		arg.Slot,
+		arg.Username,
 	)
 	if err != nil {
 		return 0, err

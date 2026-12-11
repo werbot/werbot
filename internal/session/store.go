@@ -34,6 +34,8 @@ type Store interface {
 	NotifySessionTerminate(ctx context.Context, payload string) error
 	PendingTerminations(ctx context.Context, arg dbq.PendingTerminationsParams) ([]uuid.UUID, error)
 	ObservableSession(ctx context.Context, arg dbq.ObservableSessionParams) (uuid.UUID, error)
+	ModeratableSession(ctx context.Context, arg dbq.ModeratableSessionParams) (uuid.UUID, error)
+	ClaimModerateTicket(ctx context.Context, arg dbq.ClaimModerateTicketParams) (dbq.StreamTicket, error)
 	TerminalTarget(ctx context.Context, arg dbq.TerminalTargetParams) (dbq.TerminalTargetRow, error)
 	InsertStreamTicket(ctx context.Context, arg dbq.InsertStreamTicketParams) (dbq.StreamTicket, error)
 	LiveAgentRun(ctx context.Context, arg dbq.LiveAgentRunParams) (bool, error)

@@ -101,8 +101,16 @@ type AccessRequest struct {
 	Url             string                 `protobuf:"bytes,20,opt,name=url,proto3" json:"url,omitempty"`
 	CanDecide       bool                   `protobuf:"varint,21,opt,name=can_decide,json=canDecide,proto3" json:"can_decide,omitempty"` // the caller may approve or deny it now
 	Steps           []*PlanStep            `protobuf:"bytes,22,rep,name=steps,proto3" json:"steps,omitempty"`                           // plan approvals only
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	Explanation     string                 `protobuf:"bytes,23,opt,name=explanation,proto3" json:"explanation,omitempty"`               // the stored LLM explanation; empty: none yet
+	// The votes cast so far, oldest first (GetRequest and ListRequests; Approve
+	// and Deny answer without them).
+	Votes         []*ApprovalVote        `protobuf:"bytes,24,rep,name=votes,proto3" json:"votes,omitempty"`
+	Step          int32                  `protobuf:"varint,25,opt,name=step,proto3" json:"step,omitempty"`                                    // the current step of a module rule; the core rule has only step 0
+	StepDeadline  *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=step_deadline,json=stepDeadline,proto3" json:"step_deadline,omitempty"` // the end of the current step; unset: none
+	Rule          string                 `protobuf:"bytes,27,opt,name=rule,proto3" json:"rule,omitempty"`                                     // the module approval rule deciding it; empty: the core rule (the first vote decides)
+	Ticket        string                 `protobuf:"bytes,28,opt,name=ticket,proto3" json:"ticket,omitempty"`                                 // the ITSM ticket key the request refers to; empty: none
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccessRequest) Reset() {
@@ -289,6 +297,141 @@ func (x *AccessRequest) GetSteps() []*PlanStep {
 	return nil
 }
 
+func (x *AccessRequest) GetExplanation() string {
+	if x != nil {
+		return x.Explanation
+	}
+	return ""
+}
+
+func (x *AccessRequest) GetVotes() []*ApprovalVote {
+	if x != nil {
+		return x.Votes
+	}
+	return nil
+}
+
+func (x *AccessRequest) GetStep() int32 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+func (x *AccessRequest) GetStepDeadline() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StepDeadline
+	}
+	return nil
+}
+
+func (x *AccessRequest) GetRule() string {
+	if x != nil {
+		return x.Rule
+	}
+	return ""
+}
+
+func (x *AccessRequest) GetTicket() string {
+	if x != nil {
+		return x.Ticket
+	}
+	return ""
+}
+
+// ApprovalVote is one person's decision on a request.
+type ApprovalVote struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserLogin     string                 `protobuf:"bytes,2,opt,name=user_login,json=userLogin,proto3" json:"user_login,omitempty"` // empty once the user is deleted
+	Step          int32                  `protobuf:"varint,3,opt,name=step,proto3" json:"step,omitempty"`                           // the step it was cast on
+	Decision      string                 `protobuf:"bytes,4,opt,name=decision,proto3" json:"decision,omitempty"`                    // "approve" | "deny"
+	Via           string                 `protobuf:"bytes,5,opt,name=via,proto3" json:"via,omitempty"`                              // where it came from: "ui", "oncall" or a module's channel
+	Comment       string                 `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalVote) Reset() {
+	*x = ApprovalVote{}
+	mi := &file_werbot_v1_access_request_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalVote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalVote) ProtoMessage() {}
+
+func (x *ApprovalVote) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_access_request_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalVote.ProtoReflect.Descriptor instead.
+func (*ApprovalVote) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ApprovalVote) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ApprovalVote) GetUserLogin() string {
+	if x != nil {
+		return x.UserLogin
+	}
+	return ""
+}
+
+func (x *ApprovalVote) GetStep() int32 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+func (x *ApprovalVote) GetDecision() string {
+	if x != nil {
+		return x.Decision
+	}
+	return ""
+}
+
+func (x *ApprovalVote) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
+func (x *ApprovalVote) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *ApprovalVote) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
 // Grant is time-limited access of a user to one resource.
 type Grant struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -310,7 +453,7 @@ type Grant struct {
 
 func (x *Grant) Reset() {
 	*x = Grant{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[1]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -322,7 +465,7 @@ func (x *Grant) String() string {
 func (*Grant) ProtoMessage() {}
 
 func (x *Grant) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[1]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -335,7 +478,7 @@ func (x *Grant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Grant.ProtoReflect.Descriptor instead.
 func (*Grant) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{1}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Grant) GetId() string {
@@ -429,13 +572,14 @@ type CreateRequestRequest struct {
 	Duration      *durationpb.Duration   `protobuf:"bytes,3,opt,name=duration,proto3" json:"duration,omitempty"` // unset: the organization default
 	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	BreakGlass    bool                   `protobuf:"varint,5,opt,name=break_glass,json=breakGlass,proto3" json:"break_glass,omitempty"`
+	Ticket        string                 `protobuf:"bytes,10,opt,name=ticket,proto3" json:"ticket,omitempty"` // an ITSM ticket key (a Jira issue key or a ServiceNow number); empty: none
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateRequestRequest) Reset() {
 	*x = CreateRequestRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[2]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -447,7 +591,7 @@ func (x *CreateRequestRequest) String() string {
 func (*CreateRequestRequest) ProtoMessage() {}
 
 func (x *CreateRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[2]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -460,7 +604,7 @@ func (x *CreateRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRequestRequest.ProtoReflect.Descriptor instead.
 func (*CreateRequestRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{2}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CreateRequestRequest) GetResourceId() string {
@@ -498,6 +642,13 @@ func (x *CreateRequestRequest) GetBreakGlass() bool {
 	return false
 }
 
+func (x *CreateRequestRequest) GetTicket() string {
+	if x != nil {
+		return x.Ticket
+	}
+	return ""
+}
+
 type CreateRequestResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Request       *AccessRequest         `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
@@ -507,7 +658,7 @@ type CreateRequestResponse struct {
 
 func (x *CreateRequestResponse) Reset() {
 	*x = CreateRequestResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[3]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -519,7 +670,7 @@ func (x *CreateRequestResponse) String() string {
 func (*CreateRequestResponse) ProtoMessage() {}
 
 func (x *CreateRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[3]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -532,7 +683,7 @@ func (x *CreateRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRequestResponse.ProtoReflect.Descriptor instead.
 func (*CreateRequestResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{3}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreateRequestResponse) GetRequest() *AccessRequest {
@@ -554,7 +705,7 @@ type ListRequestsRequest struct {
 
 func (x *ListRequestsRequest) Reset() {
 	*x = ListRequestsRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[4]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -566,7 +717,7 @@ func (x *ListRequestsRequest) String() string {
 func (*ListRequestsRequest) ProtoMessage() {}
 
 func (x *ListRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[4]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -579,7 +730,7 @@ func (x *ListRequestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRequestsRequest.ProtoReflect.Descriptor instead.
 func (*ListRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{4}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListRequestsRequest) GetScope() RequestScope {
@@ -620,7 +771,7 @@ type ListRequestsResponse struct {
 
 func (x *ListRequestsResponse) Reset() {
 	*x = ListRequestsResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[5]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -632,7 +783,7 @@ func (x *ListRequestsResponse) String() string {
 func (*ListRequestsResponse) ProtoMessage() {}
 
 func (x *ListRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[5]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -645,7 +796,7 @@ func (x *ListRequestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRequestsResponse.ProtoReflect.Descriptor instead.
 func (*ListRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{5}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListRequestsResponse) GetRequests() []*AccessRequest {
@@ -671,7 +822,7 @@ type GetRequestRequest struct {
 
 func (x *GetRequestRequest) Reset() {
 	*x = GetRequestRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[6]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -683,7 +834,7 @@ func (x *GetRequestRequest) String() string {
 func (*GetRequestRequest) ProtoMessage() {}
 
 func (x *GetRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[6]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -696,7 +847,7 @@ func (x *GetRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequestRequest.ProtoReflect.Descriptor instead.
 func (*GetRequestRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{6}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetRequestRequest) GetId() string {
@@ -715,7 +866,7 @@ type GetRequestResponse struct {
 
 func (x *GetRequestResponse) Reset() {
 	*x = GetRequestResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[7]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -727,7 +878,7 @@ func (x *GetRequestResponse) String() string {
 func (*GetRequestResponse) ProtoMessage() {}
 
 func (x *GetRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[7]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -740,7 +891,7 @@ func (x *GetRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequestResponse.ProtoReflect.Descriptor instead.
 func (*GetRequestResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{7}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetRequestResponse) GetRequest() *AccessRequest {
@@ -760,7 +911,7 @@ type ApproveRequest struct {
 
 func (x *ApproveRequest) Reset() {
 	*x = ApproveRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[8]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -772,7 +923,7 @@ func (x *ApproveRequest) String() string {
 func (*ApproveRequest) ProtoMessage() {}
 
 func (x *ApproveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[8]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -785,7 +936,7 @@ func (x *ApproveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveRequest.ProtoReflect.Descriptor instead.
 func (*ApproveRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{8}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ApproveRequest) GetId() string {
@@ -811,7 +962,7 @@ type ApproveResponse struct {
 
 func (x *ApproveResponse) Reset() {
 	*x = ApproveResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[9]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -823,7 +974,7 @@ func (x *ApproveResponse) String() string {
 func (*ApproveResponse) ProtoMessage() {}
 
 func (x *ApproveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[9]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -836,7 +987,7 @@ func (x *ApproveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveResponse.ProtoReflect.Descriptor instead.
 func (*ApproveResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{9}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ApproveResponse) GetRequest() *AccessRequest {
@@ -856,7 +1007,7 @@ type DenyRequest struct {
 
 func (x *DenyRequest) Reset() {
 	*x = DenyRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[10]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +1019,7 @@ func (x *DenyRequest) String() string {
 func (*DenyRequest) ProtoMessage() {}
 
 func (x *DenyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[10]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +1032,7 @@ func (x *DenyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DenyRequest.ProtoReflect.Descriptor instead.
 func (*DenyRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{10}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DenyRequest) GetId() string {
@@ -907,7 +1058,7 @@ type DenyResponse struct {
 
 func (x *DenyResponse) Reset() {
 	*x = DenyResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[11]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -919,7 +1070,7 @@ func (x *DenyResponse) String() string {
 func (*DenyResponse) ProtoMessage() {}
 
 func (x *DenyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[11]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -932,7 +1083,7 @@ func (x *DenyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DenyResponse.ProtoReflect.Descriptor instead.
 func (*DenyResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{11}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DenyResponse) GetRequest() *AccessRequest {
@@ -951,7 +1102,7 @@ type CancelRequest struct {
 
 func (x *CancelRequest) Reset() {
 	*x = CancelRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[12]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -963,7 +1114,7 @@ func (x *CancelRequest) String() string {
 func (*CancelRequest) ProtoMessage() {}
 
 func (x *CancelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[12]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -976,7 +1127,7 @@ func (x *CancelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRequest.ProtoReflect.Descriptor instead.
 func (*CancelRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{12}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CancelRequest) GetId() string {
@@ -994,7 +1145,7 @@ type CancelResponse struct {
 
 func (x *CancelResponse) Reset() {
 	*x = CancelResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[13]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1006,7 +1157,7 @@ func (x *CancelResponse) String() string {
 func (*CancelResponse) ProtoMessage() {}
 
 func (x *CancelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[13]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1019,7 +1170,7 @@ func (x *CancelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelResponse.ProtoReflect.Descriptor instead.
 func (*CancelResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{13}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{14}
 }
 
 type ListGrantsRequest struct {
@@ -1033,7 +1184,7 @@ type ListGrantsRequest struct {
 
 func (x *ListGrantsRequest) Reset() {
 	*x = ListGrantsRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[14]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1045,7 +1196,7 @@ func (x *ListGrantsRequest) String() string {
 func (*ListGrantsRequest) ProtoMessage() {}
 
 func (x *ListGrantsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[14]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1058,7 +1209,7 @@ func (x *ListGrantsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGrantsRequest.ProtoReflect.Descriptor instead.
 func (*ListGrantsRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{14}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListGrantsRequest) GetUserId() string {
@@ -1091,7 +1242,7 @@ type ListGrantsResponse struct {
 
 func (x *ListGrantsResponse) Reset() {
 	*x = ListGrantsResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[15]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1103,7 +1254,7 @@ func (x *ListGrantsResponse) String() string {
 func (*ListGrantsResponse) ProtoMessage() {}
 
 func (x *ListGrantsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[15]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1116,7 +1267,7 @@ func (x *ListGrantsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGrantsResponse.ProtoReflect.Descriptor instead.
 func (*ListGrantsResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{15}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListGrantsResponse) GetGrants() []*Grant {
@@ -1136,7 +1287,7 @@ type RevokeGrantRequest struct {
 
 func (x *RevokeGrantRequest) Reset() {
 	*x = RevokeGrantRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[16]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1148,7 +1299,7 @@ func (x *RevokeGrantRequest) String() string {
 func (*RevokeGrantRequest) ProtoMessage() {}
 
 func (x *RevokeGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[16]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1161,7 +1312,7 @@ func (x *RevokeGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeGrantRequest.ProtoReflect.Descriptor instead.
 func (*RevokeGrantRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{16}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RevokeGrantRequest) GetId() string {
@@ -1186,7 +1337,7 @@ type RevokeGrantResponse struct {
 
 func (x *RevokeGrantResponse) Reset() {
 	*x = RevokeGrantResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[17]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1198,7 +1349,7 @@ func (x *RevokeGrantResponse) String() string {
 func (*RevokeGrantResponse) ProtoMessage() {}
 
 func (x *RevokeGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[17]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1211,7 +1362,7 @@ func (x *RevokeGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeGrantResponse.ProtoReflect.Descriptor instead.
 func (*RevokeGrantResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{17}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{18}
 }
 
 type ReviewBreakGlassRequest struct {
@@ -1224,7 +1375,7 @@ type ReviewBreakGlassRequest struct {
 
 func (x *ReviewBreakGlassRequest) Reset() {
 	*x = ReviewBreakGlassRequest{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[18]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1236,7 +1387,7 @@ func (x *ReviewBreakGlassRequest) String() string {
 func (*ReviewBreakGlassRequest) ProtoMessage() {}
 
 func (x *ReviewBreakGlassRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[18]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1249,7 +1400,7 @@ func (x *ReviewBreakGlassRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewBreakGlassRequest.ProtoReflect.Descriptor instead.
 func (*ReviewBreakGlassRequest) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{18}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ReviewBreakGlassRequest) GetGrantId() string {
@@ -1274,7 +1425,7 @@ type ReviewBreakGlassResponse struct {
 
 func (x *ReviewBreakGlassResponse) Reset() {
 	*x = ReviewBreakGlassResponse{}
-	mi := &file_werbot_v1_access_request_proto_msgTypes[19]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1286,7 +1437,7 @@ func (x *ReviewBreakGlassResponse) String() string {
 func (*ReviewBreakGlassResponse) ProtoMessage() {}
 
 func (x *ReviewBreakGlassResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_werbot_v1_access_request_proto_msgTypes[19]
+	mi := &file_werbot_v1_access_request_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1299,14 +1450,110 @@ func (x *ReviewBreakGlassResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewBreakGlassResponse.ProtoReflect.Descriptor instead.
 func (*ReviewBreakGlassResponse) Descriptor() ([]byte, []int) {
-	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{19}
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{20}
+}
+
+type ExplainCommandRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainCommandRequest) Reset() {
+	*x = ExplainCommandRequest{}
+	mi := &file_werbot_v1_access_request_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainCommandRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainCommandRequest) ProtoMessage() {}
+
+func (x *ExplainCommandRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_access_request_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainCommandRequest.ProtoReflect.Descriptor instead.
+func (*ExplainCommandRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ExplainCommandRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type ExplainCommandResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Cached        bool                   `protobuf:"varint,2,opt,name=cached,proto3" json:"cached,omitempty"` // stored earlier: no LLM call was made
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExplainCommandResponse) Reset() {
+	*x = ExplainCommandResponse{}
+	mi := &file_werbot_v1_access_request_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExplainCommandResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExplainCommandResponse) ProtoMessage() {}
+
+func (x *ExplainCommandResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_access_request_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExplainCommandResponse.ProtoReflect.Descriptor instead.
+func (*ExplainCommandResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_access_request_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ExplainCommandResponse) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ExplainCommandResponse) GetCached() bool {
+	if x != nil {
+		return x.Cached
+	}
+	return false
 }
 
 var File_werbot_v1_access_request_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
-	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x83\a\n" +
+	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd5\b\n" +
 	"\rAccessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12*\n" +
@@ -1337,10 +1584,26 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\x03url\x18\x14 \x01(\tR\x03url\x12\x1d\n" +
 	"\n" +
 	"can_decide\x18\x15 \x01(\bR\tcanDecide\x12)\n" +
-	"\x05steps\x18\x16 \x03(\v2\x13.werbot.v1.PlanStepR\x05steps\x1a@\n" +
+	"\x05steps\x18\x16 \x03(\v2\x13.werbot.v1.PlanStepR\x05steps\x12 \n" +
+	"\vexplanation\x18\x17 \x01(\tR\vexplanation\x12-\n" +
+	"\x05votes\x18\x18 \x03(\v2\x17.werbot.v1.ApprovalVoteR\x05votes\x12\x12\n" +
+	"\x04step\x18\x19 \x01(\x05R\x04step\x12?\n" +
+	"\rstep_deadline\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\fstepDeadline\x12\x12\n" +
+	"\x04rule\x18\x1b \x01(\tR\x04rule\x12\x16\n" +
+	"\x06ticket\x18\x1c \x01(\tR\x06ticket\x1a@\n" +
 	"\x12LabelSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xca\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xdd\x01\n" +
+	"\fApprovalVote\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1d\n" +
+	"\n" +
+	"user_login\x18\x02 \x01(\tR\tuserLogin\x12\x12\n" +
+	"\x04step\x18\x03 \x01(\x05R\x04step\x12\x1a\n" +
+	"\bdecision\x18\x04 \x01(\tR\bdecision\x12\x10\n" +
+	"\x03via\x18\x05 \x01(\tR\x03via\x12\x18\n" +
+	"\acomment\x18\x06 \x01(\tR\acomment\x129\n" +
+	"\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xca\x03\n" +
 	"\x05Grant\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1d\n" +
@@ -1362,7 +1625,7 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
 	"created_by\x18\v \x01(\tR\tcreatedBy\x129\n" +
 	"\n" +
-	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xe5\x02\n" +
+	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x86\x03\n" +
 	"\x14CreateRequestRequest\x12,\n" +
 	"\vresource_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12c\n" +
@@ -1370,7 +1633,9 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\bduration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12 \n" +
 	"\x06reason\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x06reason\x12\x1f\n" +
 	"\vbreak_glass\x18\x05 \x01(\bR\n" +
-	"breakGlass\x1a@\n" +
+	"breakGlass\x12\x1f\n" +
+	"\x06ticket\x18\n" +
+	" \x01(\tB\a\xbaH\x04r\x02\x18@R\x06ticket\x1a@\n" +
 	"\x12LabelSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"K\n" +
@@ -1419,12 +1684,17 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\x17ReviewBreakGlassRequest\x12#\n" +
 	"\bgrant_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\agrantId\x12\"\n" +
 	"\acomment\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\acomment\"\x1a\n" +
-	"\x18ReviewBreakGlassResponse*z\n" +
+	"\x18ReviewBreakGlassResponse\"1\n" +
+	"\x15ExplainCommandRequest\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"D\n" +
+	"\x16ExplainCommandResponse\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x16\n" +
+	"\x06cached\x18\x02 \x01(\bR\x06cached*z\n" +
 	"\fRequestScope\x12\x1d\n" +
 	"\x19REQUEST_SCOPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12REQUEST_SCOPE_MINE\x10\x01\x12\x1c\n" +
 	"\x18REQUEST_SCOPE_TO_APPROVE\x10\x02\x12\x15\n" +
-	"\x11REQUEST_SCOPE_ALL\x10\x032\xb6\x05\n" +
+	"\x11REQUEST_SCOPE_ALL\x10\x032\x8d\x06\n" +
 	"\x14AccessRequestService\x12R\n" +
 	"\rCreateRequest\x12\x1f.werbot.v1.CreateRequestRequest\x1a .werbot.v1.CreateRequestResponse\x12O\n" +
 	"\fListRequests\x12\x1e.werbot.v1.ListRequestsRequest\x1a\x1f.werbot.v1.ListRequestsResponse\x12I\n" +
@@ -1436,7 +1706,8 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
 	"ListGrants\x12\x1c.werbot.v1.ListGrantsRequest\x1a\x1d.werbot.v1.ListGrantsResponse\x12L\n" +
 	"\vRevokeGrant\x12\x1d.werbot.v1.RevokeGrantRequest\x1a\x1e.werbot.v1.RevokeGrantResponse\x12[\n" +
-	"\x10ReviewBreakGlass\x12\".werbot.v1.ReviewBreakGlassRequest\x1a#.werbot.v1.ReviewBreakGlassResponseB\x99\x01\n" +
+	"\x10ReviewBreakGlass\x12\".werbot.v1.ReviewBreakGlassRequest\x1a#.werbot.v1.ReviewBreakGlassResponse\x12U\n" +
+	"\x0eExplainCommand\x12 .werbot.v1.ExplainCommandRequest\x1a!.werbot.v1.ExplainCommandResponseB\x99\x01\n" +
 	"\rcom.werbot.v1B\x12AccessRequestProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -1453,77 +1724,85 @@ func file_werbot_v1_access_request_proto_rawDescGZIP() []byte {
 }
 
 var file_werbot_v1_access_request_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_werbot_v1_access_request_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_werbot_v1_access_request_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_werbot_v1_access_request_proto_goTypes = []any{
 	(RequestScope)(0),                // 0: werbot.v1.RequestScope
 	(*AccessRequest)(nil),            // 1: werbot.v1.AccessRequest
-	(*Grant)(nil),                    // 2: werbot.v1.Grant
-	(*CreateRequestRequest)(nil),     // 3: werbot.v1.CreateRequestRequest
-	(*CreateRequestResponse)(nil),    // 4: werbot.v1.CreateRequestResponse
-	(*ListRequestsRequest)(nil),      // 5: werbot.v1.ListRequestsRequest
-	(*ListRequestsResponse)(nil),     // 6: werbot.v1.ListRequestsResponse
-	(*GetRequestRequest)(nil),        // 7: werbot.v1.GetRequestRequest
-	(*GetRequestResponse)(nil),       // 8: werbot.v1.GetRequestResponse
-	(*ApproveRequest)(nil),           // 9: werbot.v1.ApproveRequest
-	(*ApproveResponse)(nil),          // 10: werbot.v1.ApproveResponse
-	(*DenyRequest)(nil),              // 11: werbot.v1.DenyRequest
-	(*DenyResponse)(nil),             // 12: werbot.v1.DenyResponse
-	(*CancelRequest)(nil),            // 13: werbot.v1.CancelRequest
-	(*CancelResponse)(nil),           // 14: werbot.v1.CancelResponse
-	(*ListGrantsRequest)(nil),        // 15: werbot.v1.ListGrantsRequest
-	(*ListGrantsResponse)(nil),       // 16: werbot.v1.ListGrantsResponse
-	(*RevokeGrantRequest)(nil),       // 17: werbot.v1.RevokeGrantRequest
-	(*RevokeGrantResponse)(nil),      // 18: werbot.v1.RevokeGrantResponse
-	(*ReviewBreakGlassRequest)(nil),  // 19: werbot.v1.ReviewBreakGlassRequest
-	(*ReviewBreakGlassResponse)(nil), // 20: werbot.v1.ReviewBreakGlassResponse
-	nil,                              // 21: werbot.v1.AccessRequest.LabelSelectorEntry
-	nil,                              // 22: werbot.v1.CreateRequestRequest.LabelSelectorEntry
-	(*durationpb.Duration)(nil),      // 23: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),    // 24: google.protobuf.Timestamp
-	(*PlanStep)(nil),                 // 25: werbot.v1.PlanStep
+	(*ApprovalVote)(nil),             // 2: werbot.v1.ApprovalVote
+	(*Grant)(nil),                    // 3: werbot.v1.Grant
+	(*CreateRequestRequest)(nil),     // 4: werbot.v1.CreateRequestRequest
+	(*CreateRequestResponse)(nil),    // 5: werbot.v1.CreateRequestResponse
+	(*ListRequestsRequest)(nil),      // 6: werbot.v1.ListRequestsRequest
+	(*ListRequestsResponse)(nil),     // 7: werbot.v1.ListRequestsResponse
+	(*GetRequestRequest)(nil),        // 8: werbot.v1.GetRequestRequest
+	(*GetRequestResponse)(nil),       // 9: werbot.v1.GetRequestResponse
+	(*ApproveRequest)(nil),           // 10: werbot.v1.ApproveRequest
+	(*ApproveResponse)(nil),          // 11: werbot.v1.ApproveResponse
+	(*DenyRequest)(nil),              // 12: werbot.v1.DenyRequest
+	(*DenyResponse)(nil),             // 13: werbot.v1.DenyResponse
+	(*CancelRequest)(nil),            // 14: werbot.v1.CancelRequest
+	(*CancelResponse)(nil),           // 15: werbot.v1.CancelResponse
+	(*ListGrantsRequest)(nil),        // 16: werbot.v1.ListGrantsRequest
+	(*ListGrantsResponse)(nil),       // 17: werbot.v1.ListGrantsResponse
+	(*RevokeGrantRequest)(nil),       // 18: werbot.v1.RevokeGrantRequest
+	(*RevokeGrantResponse)(nil),      // 19: werbot.v1.RevokeGrantResponse
+	(*ReviewBreakGlassRequest)(nil),  // 20: werbot.v1.ReviewBreakGlassRequest
+	(*ReviewBreakGlassResponse)(nil), // 21: werbot.v1.ReviewBreakGlassResponse
+	(*ExplainCommandRequest)(nil),    // 22: werbot.v1.ExplainCommandRequest
+	(*ExplainCommandResponse)(nil),   // 23: werbot.v1.ExplainCommandResponse
+	nil,                              // 24: werbot.v1.AccessRequest.LabelSelectorEntry
+	nil,                              // 25: werbot.v1.CreateRequestRequest.LabelSelectorEntry
+	(*durationpb.Duration)(nil),      // 26: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),    // 27: google.protobuf.Timestamp
+	(*PlanStep)(nil),                 // 28: werbot.v1.PlanStep
 }
 var file_werbot_v1_access_request_proto_depIdxs = []int32{
-	21, // 0: werbot.v1.AccessRequest.label_selector:type_name -> werbot.v1.AccessRequest.LabelSelectorEntry
-	23, // 1: werbot.v1.AccessRequest.duration:type_name -> google.protobuf.Duration
-	24, // 2: werbot.v1.AccessRequest.decided_at:type_name -> google.protobuf.Timestamp
-	24, // 3: werbot.v1.AccessRequest.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 4: werbot.v1.AccessRequest.created_at:type_name -> google.protobuf.Timestamp
-	25, // 5: werbot.v1.AccessRequest.steps:type_name -> werbot.v1.PlanStep
-	24, // 6: werbot.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 7: werbot.v1.Grant.revoked_at:type_name -> google.protobuf.Timestamp
-	24, // 8: werbot.v1.Grant.created_at:type_name -> google.protobuf.Timestamp
-	22, // 9: werbot.v1.CreateRequestRequest.label_selector:type_name -> werbot.v1.CreateRequestRequest.LabelSelectorEntry
-	23, // 10: werbot.v1.CreateRequestRequest.duration:type_name -> google.protobuf.Duration
-	1,  // 11: werbot.v1.CreateRequestResponse.request:type_name -> werbot.v1.AccessRequest
-	0,  // 12: werbot.v1.ListRequestsRequest.scope:type_name -> werbot.v1.RequestScope
-	1,  // 13: werbot.v1.ListRequestsResponse.requests:type_name -> werbot.v1.AccessRequest
-	1,  // 14: werbot.v1.GetRequestResponse.request:type_name -> werbot.v1.AccessRequest
-	1,  // 15: werbot.v1.ApproveResponse.request:type_name -> werbot.v1.AccessRequest
-	1,  // 16: werbot.v1.DenyResponse.request:type_name -> werbot.v1.AccessRequest
-	2,  // 17: werbot.v1.ListGrantsResponse.grants:type_name -> werbot.v1.Grant
-	3,  // 18: werbot.v1.AccessRequestService.CreateRequest:input_type -> werbot.v1.CreateRequestRequest
-	5,  // 19: werbot.v1.AccessRequestService.ListRequests:input_type -> werbot.v1.ListRequestsRequest
-	7,  // 20: werbot.v1.AccessRequestService.GetRequest:input_type -> werbot.v1.GetRequestRequest
-	9,  // 21: werbot.v1.AccessRequestService.Approve:input_type -> werbot.v1.ApproveRequest
-	11, // 22: werbot.v1.AccessRequestService.Deny:input_type -> werbot.v1.DenyRequest
-	13, // 23: werbot.v1.AccessRequestService.Cancel:input_type -> werbot.v1.CancelRequest
-	15, // 24: werbot.v1.AccessRequestService.ListGrants:input_type -> werbot.v1.ListGrantsRequest
-	17, // 25: werbot.v1.AccessRequestService.RevokeGrant:input_type -> werbot.v1.RevokeGrantRequest
-	19, // 26: werbot.v1.AccessRequestService.ReviewBreakGlass:input_type -> werbot.v1.ReviewBreakGlassRequest
-	4,  // 27: werbot.v1.AccessRequestService.CreateRequest:output_type -> werbot.v1.CreateRequestResponse
-	6,  // 28: werbot.v1.AccessRequestService.ListRequests:output_type -> werbot.v1.ListRequestsResponse
-	8,  // 29: werbot.v1.AccessRequestService.GetRequest:output_type -> werbot.v1.GetRequestResponse
-	10, // 30: werbot.v1.AccessRequestService.Approve:output_type -> werbot.v1.ApproveResponse
-	12, // 31: werbot.v1.AccessRequestService.Deny:output_type -> werbot.v1.DenyResponse
-	14, // 32: werbot.v1.AccessRequestService.Cancel:output_type -> werbot.v1.CancelResponse
-	16, // 33: werbot.v1.AccessRequestService.ListGrants:output_type -> werbot.v1.ListGrantsResponse
-	18, // 34: werbot.v1.AccessRequestService.RevokeGrant:output_type -> werbot.v1.RevokeGrantResponse
-	20, // 35: werbot.v1.AccessRequestService.ReviewBreakGlass:output_type -> werbot.v1.ReviewBreakGlassResponse
-	27, // [27:36] is the sub-list for method output_type
-	18, // [18:27] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	24, // 0: werbot.v1.AccessRequest.label_selector:type_name -> werbot.v1.AccessRequest.LabelSelectorEntry
+	26, // 1: werbot.v1.AccessRequest.duration:type_name -> google.protobuf.Duration
+	27, // 2: werbot.v1.AccessRequest.decided_at:type_name -> google.protobuf.Timestamp
+	27, // 3: werbot.v1.AccessRequest.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 4: werbot.v1.AccessRequest.created_at:type_name -> google.protobuf.Timestamp
+	28, // 5: werbot.v1.AccessRequest.steps:type_name -> werbot.v1.PlanStep
+	2,  // 6: werbot.v1.AccessRequest.votes:type_name -> werbot.v1.ApprovalVote
+	27, // 7: werbot.v1.AccessRequest.step_deadline:type_name -> google.protobuf.Timestamp
+	27, // 8: werbot.v1.ApprovalVote.created_at:type_name -> google.protobuf.Timestamp
+	27, // 9: werbot.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 10: werbot.v1.Grant.revoked_at:type_name -> google.protobuf.Timestamp
+	27, // 11: werbot.v1.Grant.created_at:type_name -> google.protobuf.Timestamp
+	25, // 12: werbot.v1.CreateRequestRequest.label_selector:type_name -> werbot.v1.CreateRequestRequest.LabelSelectorEntry
+	26, // 13: werbot.v1.CreateRequestRequest.duration:type_name -> google.protobuf.Duration
+	1,  // 14: werbot.v1.CreateRequestResponse.request:type_name -> werbot.v1.AccessRequest
+	0,  // 15: werbot.v1.ListRequestsRequest.scope:type_name -> werbot.v1.RequestScope
+	1,  // 16: werbot.v1.ListRequestsResponse.requests:type_name -> werbot.v1.AccessRequest
+	1,  // 17: werbot.v1.GetRequestResponse.request:type_name -> werbot.v1.AccessRequest
+	1,  // 18: werbot.v1.ApproveResponse.request:type_name -> werbot.v1.AccessRequest
+	1,  // 19: werbot.v1.DenyResponse.request:type_name -> werbot.v1.AccessRequest
+	3,  // 20: werbot.v1.ListGrantsResponse.grants:type_name -> werbot.v1.Grant
+	4,  // 21: werbot.v1.AccessRequestService.CreateRequest:input_type -> werbot.v1.CreateRequestRequest
+	6,  // 22: werbot.v1.AccessRequestService.ListRequests:input_type -> werbot.v1.ListRequestsRequest
+	8,  // 23: werbot.v1.AccessRequestService.GetRequest:input_type -> werbot.v1.GetRequestRequest
+	10, // 24: werbot.v1.AccessRequestService.Approve:input_type -> werbot.v1.ApproveRequest
+	12, // 25: werbot.v1.AccessRequestService.Deny:input_type -> werbot.v1.DenyRequest
+	14, // 26: werbot.v1.AccessRequestService.Cancel:input_type -> werbot.v1.CancelRequest
+	16, // 27: werbot.v1.AccessRequestService.ListGrants:input_type -> werbot.v1.ListGrantsRequest
+	18, // 28: werbot.v1.AccessRequestService.RevokeGrant:input_type -> werbot.v1.RevokeGrantRequest
+	20, // 29: werbot.v1.AccessRequestService.ReviewBreakGlass:input_type -> werbot.v1.ReviewBreakGlassRequest
+	22, // 30: werbot.v1.AccessRequestService.ExplainCommand:input_type -> werbot.v1.ExplainCommandRequest
+	5,  // 31: werbot.v1.AccessRequestService.CreateRequest:output_type -> werbot.v1.CreateRequestResponse
+	7,  // 32: werbot.v1.AccessRequestService.ListRequests:output_type -> werbot.v1.ListRequestsResponse
+	9,  // 33: werbot.v1.AccessRequestService.GetRequest:output_type -> werbot.v1.GetRequestResponse
+	11, // 34: werbot.v1.AccessRequestService.Approve:output_type -> werbot.v1.ApproveResponse
+	13, // 35: werbot.v1.AccessRequestService.Deny:output_type -> werbot.v1.DenyResponse
+	15, // 36: werbot.v1.AccessRequestService.Cancel:output_type -> werbot.v1.CancelResponse
+	17, // 37: werbot.v1.AccessRequestService.ListGrants:output_type -> werbot.v1.ListGrantsResponse
+	19, // 38: werbot.v1.AccessRequestService.RevokeGrant:output_type -> werbot.v1.RevokeGrantResponse
+	21, // 39: werbot.v1.AccessRequestService.ReviewBreakGlass:output_type -> werbot.v1.ReviewBreakGlassResponse
+	23, // 40: werbot.v1.AccessRequestService.ExplainCommand:output_type -> werbot.v1.ExplainCommandResponse
+	31, // [31:41] is the sub-list for method output_type
+	21, // [21:31] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_access_request_proto_init() }
@@ -1532,14 +1811,14 @@ func file_werbot_v1_access_request_proto_init() {
 		return
 	}
 	file_werbot_v1_agent_proto_init()
-	file_werbot_v1_access_request_proto_msgTypes[14].OneofWrappers = []any{}
+	file_werbot_v1_access_request_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_access_request_proto_rawDesc), len(file_werbot_v1_access_request_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   22,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

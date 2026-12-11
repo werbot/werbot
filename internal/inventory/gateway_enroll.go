@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -163,13 +164,19 @@ func (g *Gateways) Authenticate(ctx context.Context, gatewayID, instanceID uuid.
 	return out, nil
 }
 
-// Heartbeat marks the instance online and stores its version and connectors.
-func (g *Gateways) Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors []string) error {
+// Heartbeat marks the instance online and stores its version, connectors and
+// modules; the modules sorted, without repeats.
+func (g *Gateways) Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors, modules []string) error {
 	if connectors == nil {
 		connectors = []string{}
 	}
+	modules = slices.Compact(slices.Sorted(slices.Values(modules)))
+	if modules == nil {
+		modules = []string{}
+	}
 	return dbx.System(ctx, g.pool, dbx.ReasonTunnel, func(tx pgx.Tx) error {
-		n, err := newStore(tx).HeartbeatInstance(ctx, dbq.HeartbeatInstanceParams{ID: instanceID, Version: version, Connectors: connectors})
+		n, err := newStore(tx).HeartbeatInstance(ctx, dbq.HeartbeatInstanceParams{ID: instanceID, Version: version,
+			Connectors: connectors, Modules: modules})
 		if err == nil && n == 0 {
 			return errUnknownInstance
 		}

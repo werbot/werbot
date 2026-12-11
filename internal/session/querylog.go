@@ -129,7 +129,7 @@ var lineStart = []byte(`{"t":`)
 // without a leading continuation of an earlier chunk's line, and with an
 // unterminated last line completed from the next chunks.
 func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow) ([]byte, error) {
-	raw, err := w.chunk(ctx, a, a.Chunk)
+	raw, err := w.chunk(ctx, a, rec, a.Chunk)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +155,7 @@ func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, r
 func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, raw []byte) ([]byte, error) {
 	start := bytes.LastIndexByte(raw, '\n') + 1
 	for next := a.Chunk + 1; next < int(rec.Chunks); next++ {
-		more, err := w.chunk(ctx, a, next)
+		more, err := w.chunk(ctx, a, rec, next)
 		if err != nil {
 			return nil, err
 		}
@@ -173,9 +173,9 @@ func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs,
 	return raw[:start], nil
 }
 
-// chunk returns chunk seq decompressed, at most maxReplayChunk bytes.
-func (w *QuerylogWorker) chunk(ctx context.Context, a QuerylogIngestArgs, seq int) ([]byte, error) {
-	rc, err := w.store.Get(ctx, a.Org, a.SessionID, seq)
+// chunk returns chunk seq at its stored version decompressed, at most maxReplayChunk bytes.
+func (w *QuerylogWorker) chunk(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, seq int) ([]byte, error) {
+	rc, err := w.store.Get(ctx, a.Org, a.SessionID, seq, chunkVersion(rec.ChunkVersions, seq))
 	if err != nil {
 		return nil, fmt.Errorf("recording store: %w", err)
 	}

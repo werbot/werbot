@@ -9,6 +9,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -129,10 +130,10 @@ func (h *IdentityProviderHandler) save(in IdP, mapping []*werbotv1.ClaimMapping,
 	return in, apperr.ToConnect(err)
 }
 
-func rulesFromProto(ms []*werbotv1.ClaimMapping) ([]MappingRule, error) {
-	out := make([]MappingRule, 0, len(ms))
+func rulesFromProto(ms []*werbotv1.ClaimMapping) ([]identity.ClaimMapping, error) {
+	out := make([]identity.ClaimMapping, 0, len(ms))
 	for _, m := range ms {
-		r := MappingRule{Claim: m.GetClaim(), Regex: m.GetRegex(), Role: m.GetRole()}
+		r := identity.ClaimMapping{Claim: m.GetClaim(), Regex: m.GetRegex(), Role: m.GetRole()}
 		if t, ok := m.GetTarget().(*werbotv1.ClaimMapping_TeamId); ok {
 			id, err := parseID(t.TeamId)
 			if err != nil {

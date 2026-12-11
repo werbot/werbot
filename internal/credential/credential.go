@@ -22,30 +22,42 @@ const (
 	MaxClientCert = 16384
 )
 
-// Slots of a resource: the session credential and the read-only credential of
-// agents in databases.
+// Slots of a resource: the session credential, the read-only credential of
+// agents in databases and the credential Enterprise modules manage the
+// resource with (the only slot with a login name, set by SetAdmin).
 const (
 	SlotPrimary       = "primary"
 	SlotAgentReadonly = "agent_readonly"
+	SlotAdmin         = "admin"
 )
 
 // Secret is a decrypted credential: a value, or a vault:// reference the
 // gateway resolves per session (Value nil).
 type Secret struct {
-	Kind    connector.CredentialKind
-	Value   []byte
-	Ref     string
-	Version int64 // credential.updated_at in microseconds
+	Kind     connector.CredentialKind
+	Value    []byte
+	Ref      string
+	Username string // the login name of the admin slot; "" elsewhere
+	Version  int64  // credential.updated_at in microseconds
 }
 
 func invalid(msg string) error { return fmt.Errorf("%w: %s", apperr.ErrInvalidArgument, msg) }
 
-// checkSlot refuses a slot other than SlotPrimary and SlotAgentReadonly.
+// checkSlot refuses an unknown slot.
 func checkSlot(slot string) error {
-	if slot != SlotPrimary && slot != SlotAgentReadonly {
+	if slot != SlotPrimary && slot != SlotAgentReadonly && slot != SlotAdmin {
 		return invalid("unknown credential slot")
 	}
 	return nil
+}
+
+// checkUnnamedSlot refuses an unknown slot and the admin slot, which needs
+// a login name (SetAdmin).
+func checkUnnamedSlot(slot string) error {
+	if slot == SlotAdmin {
+		return errAdminUsername
+	}
+	return checkSlot(slot)
 }
 
 // checks holds the validation of each credential kind; the errors never echo the value.

@@ -37,15 +37,22 @@ type TeamSource interface {
 	UserTeams(ctx context.Context, orgID, userID uuid.UUID) ([]uuid.UUID, error)
 }
 
+// MemberSource lists the users of an organization whose membership is
+// disabled, in ascending id order.
+type MemberSource interface {
+	DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+}
+
 // Deps are the dependencies of a Service.
 type Deps struct {
 	Pool      *pgxpool.Pool
 	Resources ResourceSource
 	Bindings  BindingSource
 	Teams     TeamSource
-	Grants    GrantSource // nil: no grants
-	Locks     LockSource  // nil: no locks
-	Agents    AgentSource // nil: no agents
+	Grants    GrantSource  // nil: no grants
+	Locks     LockSource   // nil: no locks
+	Agents    AgentSource  // nil: no agents
+	Members   MemberSource // nil: no disabled members
 	Logger    *slog.Logger
 }
 
@@ -162,8 +169,8 @@ func (s *Service) load(ctx context.Context, orgID uuid.UUID, ip netip.Addr) (sna
 	return snap, blocked, nil
 }
 
-// loadSources reads the grants, locks and agents of orgID into snap from
-// the sources that are set.
+// loadSources reads the grants, locks, agents and disabled members of orgID
+// into snap from the sources that are set.
 func (s *Service) loadSources(ctx context.Context, orgID uuid.UUID, snap *Snapshot) (err error) {
 	if s.deps.Grants != nil {
 		if snap.Grants, err = s.deps.Grants.PolicyGrants(ctx, orgID); err != nil {
@@ -176,7 +183,12 @@ func (s *Service) loadSources(ctx context.Context, orgID uuid.UUID, snap *Snapsh
 		}
 	}
 	if s.deps.Agents != nil {
-		snap.Agents, snap.BlockedRuns, err = s.deps.Agents.PolicyAgents(ctx, orgID)
+		if snap.Agents, snap.BlockedRuns, err = s.deps.Agents.PolicyAgents(ctx, orgID); err != nil {
+			return err
+		}
+	}
+	if s.deps.Members != nil {
+		snap.DisabledUsers, err = s.deps.Members.DisabledMembers(ctx, orgID)
 	}
 	return err
 }

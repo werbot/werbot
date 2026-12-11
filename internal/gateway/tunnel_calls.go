@@ -27,9 +27,10 @@ var ErrLoginFailed = errors.New("login to the target failed")
 // Secret is a revealed resource credential; it is never logged or stored.
 // ref is the credential reference the pipeline resolves into Value.
 type Secret struct {
-	Kind  string
-	Value []byte
-	ref   string
+	Kind     string
+	Value    []byte
+	Username string // the login name of the admin slot; "": from the resource config
+	ref      string
 }
 
 // LogValue keeps the credential out of logs.
@@ -106,10 +107,10 @@ var errTicketAgent = errors.New("authenticate user: agent does not match the str
 
 // ticketAgent is u with the agent run a of the answer for the stream ticket
 // web: an exec or stream ticket needs the agent of exactly its run, sponsored
-// by u; a terminal or observe ticket is a person's, never an agent's.
+// by u; a terminal, observe or moderate ticket is a person's, never an agent's.
 func ticketAgent(u User, web *gatewayv1.WebTicket, a *gatewayv1.AgentInfo) (User, error) {
 	switch web.GetMode() {
-	case "web", "observe":
+	case "web", "observe", "moderate":
 		if a == nil {
 			return u, nil
 		}
@@ -157,11 +158,21 @@ func authRequest(id Identity, ip netip.Addr) *gatewayv1.AuthenticateUserRequest 
 	return r
 }
 
+// started is a session the server recorded: its credential, the admin slot
+// when a module this instance runs asked for it (nil: none) and the
+// modules it requires, ascending.
+type started struct {
+	ID       uuid.UUID
+	Secret   Secret
+	Admin    *Secret
+	Required []string
+}
+
 // StartSession records a session of kind (target: host:port for a stream; an
 // exec: its authorized command, cut to the wire bound, and classes; its
 // front and transport; the database of a pre-session, cut to the wire bound;
 // an agent's: its run and tool call) and reveals the resource credential.
-func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (uuid.UUID, Secret, error) {
+func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, kind Kind, target, command string, classes, paths []string, args startArgs) (started, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
 	resp, err := c.conn.Load().rpc.StartSession(ctx, connect.NewRequest(&gatewayv1.StartSessionRequest{
@@ -171,17 +182,22 @@ func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid
 		DbName: TruncateUTF8(args.DBName, 63),
 	}))
 	if err != nil {
-		return uuid.Nil, Secret{}, err
+		return started{}, err
 	}
 	id, err := uuid.Parse(resp.Msg.GetSessionId())
 	if err != nil {
-		return uuid.Nil, Secret{}, errors.New("start session: invalid session_id in response")
+		return started{}, errors.New("start session: invalid session_id in response")
 	}
 	cred := resp.Msg.GetCredential()
 	if cred == nil {
-		return uuid.Nil, Secret{}, errors.New("start session: no credential in response")
+		return started{}, errors.New("start session: no credential in response")
 	}
-	return id, secretOf(cred), nil
+	st := started{ID: id, Secret: secretOf(cred), Required: resp.Msg.GetRequiredModules()}
+	if a := resp.Msg.GetAdminCredential(); a != nil {
+		admin := secretOf(a)
+		st.Admin = &admin
+	}
+	return st, nil
 }
 
 // EndSession closes a session with a gateway-side reason, its final counters
@@ -201,7 +217,8 @@ func (c *tunnelClient) EndSession(ctx context.Context, sessionID uuid.UUID, reas
 		req.Queries = r.Queries
 		for _, f := range r.SecretFetches {
 			version := int32(min(f.Version, math.MaxInt32)) //nolint:gosec // clamped to the wire type
-			req.SecretFetches = append(req.SecretFetches, &gatewayv1.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: version, Error: f.Error})
+			req.SecretFetches = append(req.SecretFetches, &gatewayv1.SecretFetch{Store: f.Store, Mount: f.Mount, Path: f.Path, Version: version,
+				Error: f.Error, VersionId: f.VersionID, Refetch: f.Refetch})
 		}
 	}
 	_, err := c.conn.Load().rpc.EndSession(ctx, connect.NewRequest(req))

@@ -45,7 +45,7 @@ func newSinkEnv(t *testing.T) sinkEnv {
 	logs := &bytes.Buffer{}
 	formats := audit.Formats("test")
 	return sinkEnv{pool: pool, a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool), box: box, logs: logs,
-		sinks: audit.NewSinks(pool, box, formats),
+		sinks: audit.NewSinks(pool, box, formats, export.NewRegistry(export.CoreKinds()...), nil),
 		deps:  export.Deps{Pool: pool, Box: box, Formats: formats, Logger: slog.New(slog.NewTextHandler(logs, nil))}}
 }
 

@@ -41,8 +41,9 @@ type RequestFilter struct {
 	Page, PageSize int
 }
 
-// views converts rows, with the steps of plans, and keeps those keep accepts.
-// Only a pending request before its deadline can be decided.
+// views converts rows, with the steps of plans, votes and added approvers,
+// and keeps those keep accepts. Only a pending request before its deadlines
+// can be decided, once per user.
 func views(ctx context.Context, st Store, e evaluator, orgID uuid.UUID, rows []dbq.ListApprovalsRow, user uuid.UUID,
 	keep func(RequestView) bool) ([]RequestView, error) {
 	as := make([]Approval, len(rows))
@@ -57,12 +58,15 @@ func views(ctx context.Context, st Store, e evaluator, orgID uuid.UUID, rows []d
 	if err := attachSteps(ctx, st, orgID, ptrs); err != nil {
 		return nil, err
 	}
+	if err := attachVotes(ctx, st, orgID, ptrs); err != nil {
+		return nil, err
+	}
 	var out []RequestView
 	now := time.Now()
 	for i, r := range rows {
 		a := as[i]
 		v := RequestView{Approval: a, RequesterLogin: r.RequesterLogin, ResourceName: r.ResourceName,
-			CanDecide: a.Status == StatusPending && a.ExpiresAt.After(now) && e.canDecide(a, user)}
+			CanDecide: decidable(a, now) && e.canDecide(a, user) && !a.voted(user)}
 		if keep(v) {
 			out = append(out, v)
 		}
@@ -70,12 +74,18 @@ func views(ctx context.Context, st Store, e evaluator, orgID uuid.UUID, rows []d
 	return out, nil
 }
 
+// decidable reports whether a is pending before its deadline and the
+// deadline of its step.
+func decidable(a Approval, now time.Time) bool {
+	return a.Status == StatusPending && a.ExpiresAt.After(now) && (a.StepDeadline == nil || a.StepDeadline.After(now))
+}
+
 // GetRequest returns a request the requester, a possible approver, an owner or an admin sees; to others it is not found.
 // A run token (p.RunID set) sees only the requests of its run.
 func (s *Service) GetRequest(ctx context.Context, p principal.Principal, id uuid.UUID) (RequestView, error) {
 	var out []RequestView
 	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
-		e, err := loadEvaluator(ctx, st, p.OrgID)
+		e, err := s.evaluator(ctx, st, p.OrgID)
 		if err != nil {
 			return err
 		}
@@ -90,7 +100,7 @@ func (s *Service) GetRequest(ctx context.Context, p principal.Principal, id uuid
 		return RequestView{}, err
 	}
 	if len(out) == 0 {
-		return RequestView{}, fmt.Errorf("request not found: %w", apperr.ErrNotFound)
+		return RequestView{}, errNotFound
 	}
 	return out[0], nil
 }
@@ -125,7 +135,7 @@ func (s *Service) ListRequests(ctx context.Context, p principal.Principal, f Req
 	}
 	var out []RequestView
 	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
-		e, err := loadEvaluator(ctx, st, p.OrgID)
+		e, err := s.evaluator(ctx, st, p.OrgID)
 		if err != nil {
 			return err
 		}

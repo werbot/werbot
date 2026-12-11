@@ -92,6 +92,17 @@ func TestCompleteMFATOTP(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, pool, "SELECT count(*) FROM user_session"))
 }
 
+func TestLoginMFAUnchanged(t *testing.T) {
+	svc, pool, p := newMFATest(t)
+	secret := dbtest.Fixture{}.TOTP(t, pool, svc.cfg.Box, p.UserID)
+	res := loginMFA(t, svc)
+	assert.Equal(t, 1, countRows(t, pool, "SELECT count(*) FROM one_time_token WHERE kind = 'mfa_login' AND login_method IS NULL AND idp_id IS NULL"))
+
+	_, err := svc.CompleteMFA(context.Background(), res.MFAToken, MFAProof{TOTP: codeAt(t, secret, currentStep())}, "test")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"method": "password", "mfa": "totp"}, lastLoginData(t, pool), "no idp_id")
+}
+
 func TestCompleteMFAWrongCodeKeepsToken(t *testing.T) {
 	svc, pool, p := newMFATest(t)
 	secret := dbtest.Fixture{}.TOTP(t, pool, svc.cfg.Box, p.UserID)

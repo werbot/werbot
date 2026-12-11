@@ -102,8 +102,8 @@ func TestServeModuleSubscribe(t *testing.T) {
 		}
 	}, 5*time.Second, 100*time.Millisecond)
 	assert.Equal(t, "hello", got)
-	assert.Empty(t, paidCh)
-	assert.False(t, initCalled)
+	assert.Empty(t, paidCh, "an unlicensed module gets no notifications")
+	assert.True(t, initCalled, "every module runs Init")
 	assert.PanicsWithValue(t, `sdk: Subscribe called outside Init`, func() {
 		freeHost.Subscribe("late", func(context.Context, string) {})
 	})

@@ -98,6 +98,26 @@ This release adds AI agents ([agents.md](agents.md)). Check these changes before
 - **Migrations.** `00160` to `00164` add the agent tables, link sessions and approvals to agent runs and add agent profiles (`cli_session.agent_id`). They run at server start as usual.
 - **New dependency.** The CLI includes the MCP Go SDK (`github.com/modelcontextprotocol/go-sdk` v1.8.0) for `werbot mcp`, with its modules `google/jsonschema-go`, `segmentio/asm`, `segmentio/encoding`, `yosida95/uritemplate/v3` and `golang.org/x/time`. No new environment variable.
 
+### Key stores and WORM recordings
+
+This release lets CA keys and the OAuth signing key live in Enterprise key stores ([ssh-ca.md](ssh-ca.md#ca-keys-in-a-key-store)) and keeps object versions of recordings for Enterprise WORM storage ([scaling.md](scaling.md#session-recordings)). Check these changes before you upgrade:
+
+- **Migrations.** `00680` moves each organization's user CA from `org_ssh_ca` into `org_ca` (purpose `user`) with the same key, so `werbot` certificates and gateways keep working; the user CA now rotates in Organization, Security, SSH CAs. `00681` adds rotation and key store columns to the OAuth signing key and a sealed `CryptoKey` that the server fills at start from the current key, so authorization codes survive later rotations. `00682` adds object versions and `retain_until` to recordings. They run at server start as usual.
+- **User CA rotation.** Gateways get both user CA keys in their snapshot while the user CA rotates.
+- **First organization.** Only owners of the installation's first organization see and rotate the OAuth signing key. While that key, current or next, is in a key store of the organization, the organization cannot be deleted. Only these owners upload or delete the Enterprise license: `SetLicense` and `DeleteLicense` refuse other owners with `only owners of the first organization manage the installation: permission denied`, the error the OAuth key refusal now shares. Owners of other organizations still read the license; `GetLicense` answers `can_manage` false for them.
+- **Schema rollback.** Restoring the backup stays the way back ([Downgrade](#downgrade)). Rolling the migrations back by hand is refused while a CA key or the OAuth key is in a key store (`org_ca: keys are in a key store; rotate them back to built-in keys before downgrade`, the same for `oauth_signing_key`), while the user CA rotates (`org_ca: finish the user CA rotation before downgrade`) and while the OAuth key rotates (`oauth_signing_key: finish the OAuth key rotation before downgrade`). Rolling back `00681` drops the sealed `CryptoKey`: after a finished OAuth rotation the older server derives a different one, so authorization codes issued in the minutes before the rollback fail and those logins start again.
+- **Back to Community.** Removing the Enterprise build keeps S3 Object Lock retentions and legal holds on the objects in the bucket: the storage still refuses to delete them, and `recording.retention` keeps such recordings and retries them. The legal holds and hold windows in the database are Enterprise data: Community does not see them, so `audit.retention` drops audit months under a hold once they pass `WERBOT_AUDIT_RETENTION`.
+- **No new environment variable** and no new dependency in the server.
+
+### Access reviews, compliance reports and policy simulation
+
+This release adds the services that Enterprise access reviews, compliance reports and policy simulation use ([enterprise.md](enterprise.md#access-management-services)). Check these changes before you upgrade:
+
+- **Migration.** `00700` adds two indexes for decision history: `audit_event_session_deny_idx` (session denials) and `query_event_org_created_idx` (query events by organization and time), on the partitioned parents (`migrations/00700_decision_history_idx.sql`). It runs at server start as usual. While it builds the indexes, writes of audit events and query events wait. On an installation with a long audit history, plan the upgrade for a quiet hour. Rolling it back drops the two indexes.
+- **Reason `inactive`.** Members disabled by a compliance report schedule show `Disabled by inactive` on the members page ([enterprise.md](enterprise.md#access-management-services)).
+- **Enterprise modules.** `reviews` and `reports` create their own tables at server start, with their own version tables (`goose_db_version_ee_reviews`, `goose_db_version_ee_reports`). Community ignores them.
+- **No new environment variable** and no new dependency in the server.
+
 ## Backup
 
 Back up before every upgrade. For the Docker Compose quick start, run in its directory (`werbot/`, with `docker-compose.yaml`):

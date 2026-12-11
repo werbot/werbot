@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -19,27 +18,25 @@ import (
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/webui"
 	"github.com/werbot/werbot/sdk"
-	"github.com/werbot/werbot/web"
 )
 
 // Run executes the command in args and returns when it is done or ctx ends.
 // A -help flag is not an error.
 func Run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
-	env := cli.Env{Getenv: getenv, Stdin: os.Stdin, Stdout: stdout, Stderr: os.Stderr, OpenBrowser: cli.OpenURL}
-	return cli.Execute(ctx, NewRootCommand(env), args)
+	return RunWithOptions(ctx, args, getenv, stdout, Options{})
 }
 
 // NewRootCommand builds the werbot-server command with the server roles.
 // server and gateway parse their own flags (DisableFlagParsing), so
 // their single-dash flags and --help work as before.
-func NewRootCommand(env cli.Env) *cobra.Command {
+func NewRootCommand(env cli.Env, opts Options) *cobra.Command {
 	root := &cobra.Command{Use: "werbot-server", SilenceUsage: true, SilenceErrors: true}
 	root.SetOut(env.Stdout)
 	root.SetErr(env.Stderr)
 	root.AddCommand(
 		&cobra.Command{
 			Use: "server", Short: "Run the API server (--with-gateway adds the \"local\" gateway pool)", DisableFlagParsing: true,
-			RunE: func(cmd *cobra.Command, args []string) error { return runServer(cmd.Context(), args, env) },
+			RunE: func(cmd *cobra.Command, args []string) error { return runServer(cmd.Context(), args, env, opts) },
 		},
 		&cobra.Command{
 			Use: "gateway", Short: "Run an SSH gateway", DisableFlagParsing: true,
@@ -52,7 +49,11 @@ func NewRootCommand(env cli.Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return gateway.Run(cmd.Context(), gcfg, logging.New(env.Stdout, level, format))
+				logger := logging.New(env.Stdout, level, format)
+				if err := initGatewayModules(cmd.Context(), &gcfg, sdk.Modules(), logger); err != nil {
+					return err
+				}
+				return gateway.Run(cmd.Context(), gcfg, logger)
 			},
 		},
 		&cobra.Command{
@@ -62,7 +63,7 @@ func NewRootCommand(env cli.Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return webui.Run(cmd.Context(), cfg, web.FS(), logging.New(env.Stdout, cfg.LogLevel, cfg.LogFormat))
+				return webui.Run(cmd.Context(), cfg, uiFS(), logging.New(env.Stdout, cfg.LogLevel, cfg.LogFormat))
 			},
 		},
 		&cobra.Command{
@@ -72,7 +73,7 @@ func NewRootCommand(env cli.Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				_, err = bootstrap(cmd.Context(), cfg.DatabaseURL, nil)
+				_, err = bootstrap(cmd.Context(), cfg.DatabaseURL, nil, sdk.Modules())
 				return err
 			},
 		},
@@ -87,7 +88,7 @@ func NewRootCommand(env cli.Env) *cobra.Command {
 	return root
 }
 
-func runServer(ctx context.Context, args []string, env cli.Env) error {
+func runServer(ctx context.Context, args []string, env cli.Env, opts Options) error {
 	var withGateway bool
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	fs.BoolVar(&withGateway, "with-gateway", false, `also run an instance of the system gateway pool "local"`)
@@ -107,7 +108,8 @@ func runServer(ctx context.Context, args []string, env cli.Env) error {
 	if err != nil {
 		return err
 	}
-	boot, err := bootstrap(ctx, cfg.DatabaseURL, box)
+	mods := sdk.Modules()
+	boot, err := bootstrap(ctx, cfg.DatabaseURL, box, mods)
 	if err != nil {
 		return err
 	}
@@ -118,5 +120,6 @@ func runServer(ctx context.Context, args []string, env cli.Env) error {
 		return err
 	}
 	defer pool.Close()
-	return serve(ctx, cfg, logger, pool, sdk.Modules(), web.FS(), serveOpts{CA: boot.CA, Signer: boot.Signer, OAuthKey: boot.OAuthKey, Box: box, WithGateway: withGateway, Getenv: env.Getenv})
+	return serve(ctx, cfg, logger, pool, mods, uiFS(), serveOpts{CA: boot.CA, Signer: boot.Signer, Box: box,
+		WithGateway: withGateway, Getenv: env.Getenv, LicenseKeys: opts.LicenseKeys})
 }

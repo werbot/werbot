@@ -26,7 +26,8 @@ forbid (principal, action, resource) when { context.ip_blocked };
 // Compile turns s into a policy set and its Cedar text. The text is
 // deterministic: bindings sort by ID, rules by ResourceID, list items by
 // value, grants, locks, command, path, terminal and MFA rules and custom
-// policies by ID; the agent baseline ends it (writeBaseline).
+// policies by ID; the agent baseline follows (writeBaseline) and the
+// member:disabled forbid ends it (writeDisabled).
 // Agent entities join the resource entities.
 func Compile(s Snapshot) (*PolicySet, string, error) {
 	var b strings.Builder
@@ -53,6 +54,7 @@ func Compile(s Snapshot) (*PolicySet, string, error) {
 	}
 	b.WriteString(blocklistPolicy + "\n")
 	writeBaseline(&b, connector.Types(), s.BlockedRuns)
+	writeDisabled(&b, s.DisabledUsers)
 	text := b.String()
 
 	policies, err := parse(text)
@@ -62,6 +64,17 @@ func Compile(s Snapshot) (*PolicySet, string, error) {
 	entities := resourceEntities(s.Resources)
 	agentEntities(entities, s.Agents)
 	return &PolicySet{policies: policies, entities: entities}, text, nil
+}
+
+// writeDisabled forbids everything to the disabled users, by ascending id,
+// when there are any. An agent's first pass has its sponsor as the principal,
+// so the agents of a disabled user are denied too.
+func writeDisabled(b *strings.Builder, users []uuid.UUID) {
+	if len(users) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "@id(\"member:disabled\")\nforbid (principal, action, resource)\nwhen { [%s].contains(principal) };\n\n",
+		strings.Join(entityRefs("Werbot::User", users), ", "))
 }
 
 // resourceEntities are the Cedar entities of resources: name, type and

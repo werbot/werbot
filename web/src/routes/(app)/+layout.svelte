@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Avatar, Toaster } from '#lib/ui/index.js';
+	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
 	import { auth } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { itemFor, navSections, sectionFor } from '#lib/shell/nav.js';
+	import { banners } from '#lib/ext/banners.js';
 	import PrimaryMenu from '#lib/shell/PrimaryMenu.svelte';
 	import ContextColumn from '#lib/shell/ContextColumn.svelte';
 	import StepUpDialog from '#lib/StepUpDialog.svelte';
@@ -15,7 +16,10 @@
 	let { data, children }: LayoutProps = $props();
 
 	let manager = $derived(data.session.role === Role.OWNER || data.session.role === Role.ADMIN);
-	let sections = $derived(navSections(manager));
+	// owner, admin or member: the role names of #lib/features
+	let role = $derived(Role[data.session.role]?.toLowerCase() ?? '');
+	let sections = $derived(navSections(manager, data.features, role));
+	let notices = $derived(banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null));
 	let section = $derived(sectionFor(sections, page.url.pathname));
 	let user = $derived({ name: data.session.user?.name ?? '', email: data.session.user?.email ?? '' });
 
@@ -45,6 +49,11 @@
 		/>
 	{/if}
 	<main class="miso-scroll">
+		{#if notices.length > 0}
+			<div class="banners">
+				{#each notices as b, i (i)}<Banner tone={b.tone}>{b.text}</Banner>{/each}
+			</div>
+		{/if}
 		<div class="work">{@render children()}</div>
 	</main>
 </div>
@@ -74,6 +83,13 @@
 
 	.work {
 		flex: 1 0 auto;
+	}
+
+	.banners {
+		display: flex;
+		flex-direction: column;
+		gap: var(--miso-sp-08);
+		padding: var(--miso-sp-16) var(--miso-sp-24) 0;
 	}
 
 	/* desktop from 1024px: the context column shows; below it only the rail stays */

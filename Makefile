@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat e2e-upgrade
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat e2e-upgrade
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -82,6 +82,17 @@ e2e-vault:
 	go test -race -count=1 -run '^TestE2EVault' -v ./internal/app/ -args -openbao=http://127.0.0.1:18200 || rc=1; \
 	[ $$rc -eq 0 ] || $(VAULT_STAND) logs --no-color; \
 	$(VAULT_STAND) down -v; exit $$rc
+
+S3LOCK_STAND = docker compose -p werbot-s3lock -f deploy/e2e/s3lock.yaml
+
+# S3 Object Lock tests of internal/session/recstore against SeaweedFS 4.48 on
+# 127.0.0.1:18333 (needs the free port); every run creates its own buckets; the
+# stand is always removed with its volume, its logs printed on failure
+test-s3lock:
+	$(S3LOCK_STAND) up -d --wait || { $(S3LOCK_STAND) logs --no-color; $(S3LOCK_STAND) down -v; exit 1; }
+	WERBOT_TEST_S3LOCK=http://127.0.0.1:18333 go test -race -count=1 -run 'S3Lock|ObjectLock' -v ./internal/session/recstore/; rc=$$?; \
+	[ $$rc -eq 0 ] || $(S3LOCK_STAND) logs --no-color; \
+	$(S3LOCK_STAND) down -v; exit $$rc
 
 # connector tests against the databases stand (needs free ports 15432, 13306,
 # 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run);
@@ -189,7 +200,7 @@ load:
 # FUZZ_SHARD=i/n runs only the targets of shard i of n (see scripts/shard.sh).
 FUZZTIME ?= 30s
 FUZZ_SHARD ?=
-FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame ./internal/gateway/pgconnector:FuzzPGMessage ./internal/platform/sqlclass/pg:FuzzSQLClass ./internal/platform/sqlclass/mysql:FuzzSQLClass ./internal/gateway/mysqlconnector:FuzzMySQLPacket ./internal/connector/mongodb:FuzzOPMSG ./internal/gateway/redisconnector:FuzzRESP ./internal/identity/oauth:FuzzCIMD ./internal/mcpremote:FuzzMCPJSONRPC ./internal/gateway/mcpconnector:FuzzMCPJSONRPC ./internal/gateway/sftpproxy:FuzzPacket ./internal/session:FuzzQuerylogChunk ./internal/audit/export:FuzzCEFEscape ./sdk/secrets:FuzzParseRef
+FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame ./internal/gateway/pgconnector:FuzzPGMessage ./internal/platform/sqlclass/pg:FuzzSQLClass ./internal/platform/sqlclass/mysql:FuzzSQLClass ./internal/gateway/mysqlconnector:FuzzMySQLPacket ./internal/connector/mongodb:FuzzOPMSG ./internal/gateway/redisconnector:FuzzRESP ./internal/identity/oauth:FuzzCIMD ./internal/mcpremote:FuzzMCPJSONRPC ./internal/gateway/mcpconnector:FuzzMCPJSONRPC ./internal/gateway/sftpproxy:FuzzPacket ./internal/session:FuzzQuerylogChunk ./internal/audit/export:FuzzCEFEscape ./sdk/secrets:FuzzParseRef ./internal/platform/license:FuzzParse ./internal/audit/export:FuzzLEEF ./internal/relay:FuzzModeratorText ./internal/connector/mongodb:FuzzFilterDoc
 fuzz:
 	@for t in $$(printf '%s\n' $(FUZZ_TARGETS) | sh scripts/shard.sh $(FUZZ_SHARD)); do pkg=$${t%%:*}; fn=$${t##*:}; echo "== $$fn"; \
 	  go test -run '^$$' -fuzz "^$$fn$$" -fuzztime $(FUZZTIME) $$pkg || exit 1; done
@@ -204,7 +215,7 @@ deps:
 # Hot-path budgets (TestHotPath* of each package) against the test database
 # on localhost:27432 (make dev-db); run alone, other load skews them, so the
 # packages run one at a time (-p 1).
-HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/
+HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/ ./internal/connector/mongodb/
 bench-hot:
 	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
 

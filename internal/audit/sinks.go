@@ -20,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
+	"github.com/werbot/werbot/sdk"
 )
 
 // Sinks manages the audit export sinks of an organization. Their secrets
@@ -28,20 +29,26 @@ type Sinks struct {
 	pool    *pgxpool.Pool
 	box     *secretbox.Box
 	formats map[string]export.Format
+	kinds   *export.Registry
+	license func(sdk.Feature) sdk.Grant
 }
 
 // NewSinks returns the sink API over pool; formats are the sink formats
-// Test uses (Formats).
-func NewSinks(pool *pgxpool.Pool, box *secretbox.Box, formats map[string]export.Format) *Sinks {
-	return &Sinks{pool: pool, box: box, formats: formats}
+// Test uses (Formats), kinds the sink kinds, license the grant of a module
+// kind's feature (nil grants nothing).
+func NewSinks(pool *pgxpool.Pool, box *secretbox.Box, formats map[string]export.Format, kinds *export.Registry,
+	license func(sdk.Feature) sdk.Grant) *Sinks {
+	return &Sinks{pool: pool, box: box, formats: formats, kinds: kinds, license: license}
 }
 
-// Sink is one sink as the API shows it: never its secret.
+// Sink is one sink as the API shows it: never its secret. A core kind
+// (webhook, syslog, otlp) has Config, any other kind ConfigJSON.
 type Sink struct {
 	ID                 uuid.UUID
 	Name, Kind, Format string
 	Categories         []string
 	Config             export.Config
+	ConfigJSON         json.RawMessage
 	Enabled, HasSecret bool
 	LastSuccessAt      *time.Time
 	LastError          string
@@ -66,23 +73,21 @@ func (s *Sinks) List(ctx context.Context, p principal.Principal) ([]Sink, error)
 // start at the current snapshot. A webhook without a secret gets a new one,
 // returned here once (audit_sink.create).
 func (s *Sinks) Create(ctx context.Context, p principal.Principal, in Sink, secret string) (Sink, string, error) {
+	k, err := s.kindFor(in.Kind, change)
+	if err != nil {
+		return Sink{}, "", err
+	}
 	var generated string
 	if in.Kind == "webhook" && secret == "" {
 		generated = export.NewWebhookSecret()
 		secret = generated
 	}
-	sec, err := secretOf(in.Kind, secret)
-	if err == nil {
-		err = validate(in, sec)
-	}
+	config, sec, err := s.newConfig(k, in, secret)
 	if err != nil {
 		return Sink{}, "", err
 	}
 	arg := dbq.CreateSinkParams{OrgID: p.OrgID, Name: in.Name, Kind: in.Kind, Format: in.Format, Categories: in.Categories,
-		Enabled: in.Enabled, CreatedBy: &p.UserID}
-	if arg.Config, err = json.Marshal(in.Config); err != nil {
-		return Sink{}, "", err
-	}
+		Config: config, Enabled: in.Enabled, CreatedBy: &p.UserID}
 	if arg.SecretCiphertext, arg.KeyID, err = s.seal(sec); err != nil {
 		return Sink{}, "", err
 	}
@@ -106,33 +111,35 @@ func (s *Sinks) Create(ctx context.Context, p principal.Principal, in Sink, secr
 }
 
 // Update replaces sink in.ID of the organization of p with in; the kind
-// never changes. An empty secret keeps the stored one (audit_sink.update).
-// It waits for a running export of the sink.
+// never changes. An empty secret keeps the stored one, as sealed
+// (audit_sink.update). It waits for a running export of the sink.
 func (s *Sinks) Update(ctx context.Context, p principal.Principal, in Sink, secret string) (Sink, error) {
-	fresh, err := secretOf(in.Kind, secret)
-	if err != nil {
-		return Sink{}, err
-	}
 	arg := dbq.UpdateSinkParams{ID: in.ID, OrgID: p.OrgID, Name: in.Name, Format: in.Format, Categories: in.Categories, Enabled: in.Enabled}
-	if arg.Config, err = json.Marshal(in.Config); err != nil {
-		return Sink{}, err
-	}
 	var out Sink
-	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		if err := lockOwnSink(ctx, q, p.OrgID, in.ID); err != nil {
+		cur, k, err := s.lockUpdate(ctx, q, p.OrgID, in, secret)
+		switch {
+		case err != nil:
+			return err
+		case cur.Kind != in.Kind:
+			return invalid("sink kind cannot change")
+		}
+		if arg.Config, err = configOf(in); err != nil {
 			return err
 		}
-		cur, err := q.GetSinkForExport(ctx, dbq.GetSinkForExportParams{ID: in.ID, OrgID: p.OrgID})
+		sec, err := s.updatedSecret(cur, in, arg.Config, secret)
+		if err == nil {
+			err = s.validate(k, in.Format, arg.Config, sec)
+		}
 		if err != nil {
 			return err
 		}
-		sec, err := s.updatedSecret(cur, in, fresh)
-		if err != nil {
-			return err
-		}
-		if arg.SecretCiphertext, arg.KeyID, err = s.seal(sec); err != nil {
-			return err
+		arg.SecretCiphertext, arg.KeyID = cur.SecretCiphertext, cur.KeyID
+		if secret != "" {
+			if arg.SecretCiphertext, arg.KeyID, err = s.seal(sec); err != nil {
+				return err
+			}
 		}
 		if err := q.UpdateSink(ctx, arg); err != nil {
 			return err
@@ -141,7 +148,7 @@ func (s *Sinks) Update(ctx context.Context, p principal.Principal, in Sink, secr
 			return err
 		}
 		return sinkAudit(ctx, tx, p, "audit_sink.update", in.ID, map[string]any{"name": in.Name, "format": in.Format,
-			"categories": in.Categories, "enabled": in.Enabled, "secret_rotated": fresh != nil})
+			"categories": in.Categories, "enabled": in.Enabled, "secret_rotated": secret != ""})
 	})
 	return out, sinkErr(err)
 }
@@ -150,7 +157,15 @@ func (s *Sinks) Update(ctx context.Context, p principal.Principal, in Sink, secr
 // queued export of it then finds no sink and ends.
 func (s *Sinks) Delete(ctx context.Context, p principal.Principal, id uuid.UUID) error {
 	return sinkErr(dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		name, err := dbq.New(tx).DeleteSink(ctx, dbq.DeleteSinkParams{ID: id, OrgID: p.OrgID})
+		q := dbq.New(tx)
+		cur, err := q.GetSinkForExport(ctx, dbq.GetSinkForExportParams{ID: id, OrgID: p.OrgID})
+		if err == nil {
+			_, err = s.kindFor(cur.Kind, remove)
+		}
+		if err != nil {
+			return err
+		}
+		name, err := q.DeleteSink(ctx, dbq.DeleteSinkParams{ID: id, OrgID: p.OrgID})
 		if err != nil {
 			return err
 		}
@@ -165,7 +180,7 @@ func (s *Sinks) Reset(ctx context.Context, p principal.Principal, id uuid.UUID, 
 	var out Sink
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		if err := lockOwnSink(ctx, q, p.OrgID, id); err != nil {
+		if _, _, err := s.lockKind(ctx, q, p.OrgID, id); err != nil {
 			return err
 		}
 		n, err := q.ResetSink(ctx, dbq.ResetSinkParams{OrgID: p.OrgID, FromTs: from, ID: id})
@@ -181,6 +196,20 @@ func (s *Sinks) Reset(ctx context.Context, p principal.Principal, id uuid.UUID, 
 		return sinkAudit(ctx, tx, p, "audit_sink.reset", id, map[string]any{"from": from.UTC().Format(time.RFC3339Nano)})
 	})
 	return out, sinkErr(err)
+}
+
+// lockKind waits for a running export of sink id of org (lockOwnSink) and
+// returns the stored sink with its kind, checked for a change.
+func (s *Sinks) lockKind(ctx context.Context, q *dbq.Queries, org, id uuid.UUID) (dbq.GetSinkForExportRow, sdk.AuditSinkKind, error) {
+	if err := lockOwnSink(ctx, q, org, id); err != nil {
+		return dbq.GetSinkForExportRow{}, sdk.AuditSinkKind{}, err
+	}
+	cur, err := q.GetSinkForExport(ctx, dbq.GetSinkForExportParams{ID: id, OrgID: org})
+	if err != nil {
+		return cur, sdk.AuditSinkKind{}, err
+	}
+	k, err := s.kindFor(cur.Kind, change)
+	return cur, k, err
 }
 
 // lockOwnSink waits for a running export of sink id of org: another org's
@@ -210,7 +239,9 @@ func listSinks(ctx context.Context, q *dbq.Queries, org uuid.UUID, id *uuid.UUID
 		if r.LastError != nil {
 			out[i].LastError = *r.LastError
 		}
-		if json.Unmarshal(r.Config, &out[i].Config) != nil {
+		if !coreKind(r.Kind) {
+			out[i].ConfigJSON = r.Config
+		} else if json.Unmarshal(r.Config, &out[i].Config) != nil {
 			return nil, export.ErrConfig
 		}
 	}

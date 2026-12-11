@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
@@ -44,7 +45,7 @@ func TestStartRotation(t *testing.T) {
 	target, host, err := svc.CAKeys(ctx, f.OrgID)
 	require.NoError(t, err)
 
-	ca, err := svc.StartRotation(ctx, owner, CAPurposeHost)
+	ca, err := svc.StartRotation(ctx, owner, CAPurposeHost, "")
 	require.NoError(t, err)
 	assert.Equal(t, CAPurposeHost, ca.Purpose)
 	assert.Equal(t, "rotating", ca.RotationState)
@@ -67,16 +68,16 @@ func TestStartRotation(t *testing.T) {
 	assert.Equal(t, "org_ca:host", tgt)
 	assert.JSONEq(t, `{"purpose": "host", "generation": 1}`, data)
 
-	_, err = svc.StartRotation(ctx, f.Principal(f.AdminID), CAPurposeHost)
+	_, err = svc.StartRotation(ctx, f.Principal(f.AdminID), CAPurposeHost, "")
 	require.ErrorIs(t, err, apperr.ErrFailedPrecondition)
 	assert.ErrorContains(t, err, "rotation already in progress")
 	again, err := svc.HostCAPublicKeys(ctx, f.OrgID)
 	require.NoError(t, err)
 	assert.Equal(t, keys, again, "a refused start keeps the next key")
 
-	_, err = svc.StartRotation(ctx, f.Principal(f.MemberID), CAPurposeTarget)
+	_, err = svc.StartRotation(ctx, f.Principal(f.MemberID), CAPurposeTarget, "")
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
-	_, err = svc.StartRotation(ctx, owner, "user")
+	_, err = svc.StartRotation(ctx, owner, "foo", "")
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 	targetNow, _, err = svc.CAKeys(ctx, f.OrgID)
 	require.NoError(t, err)
@@ -105,7 +106,7 @@ func TestStartRotationAfterLock(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		ca, err := svc.StartRotation(ctx, f.Principal(f.OwnerID), CAPurposeHost)
+		ca, err := svc.StartRotation(ctx, f.Principal(f.OwnerID), CAPurposeHost, "")
 		done <- result{ca, err}
 	}()
 	require.Eventually(t, func() bool {
@@ -140,14 +141,14 @@ func TestSignDuringRotation(t *testing.T) {
 	require.NoError(t, err)
 	pub := newHostKey(t)
 
-	hostCA, err := s.svc.StartRotation(ctx, owner, CAPurposeHost)
+	hostCA, err := s.svc.StartRotation(ctx, owner, CAPurposeHost, "")
 	require.NoError(t, err)
 	cert, gen, err := s.svc.SignHostCert(ctx, s.f.OrgID, newHostKey(t), []string{"db1"}, 42)
 	require.NoError(t, err)
 	assert.Equal(t, 2, gen)
 	assert.Equal(t, hostCA.NextPublicKey, authorizedLine(cert.SignatureKey))
 
-	targetCA, err := s.svc.StartRotation(ctx, owner, CAPurposeTarget)
+	targetCA, err := s.svc.StartRotation(ctx, owner, CAPurposeTarget, "")
 	require.NoError(t, err)
 	tc, err := s.sign("alice", pub)
 	require.NoError(t, err)
@@ -174,7 +175,7 @@ func TestFinishRotation(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrFailedPrecondition)
 	assert.ErrorContains(t, err, "no rotation in progress")
 
-	started, err := svc.StartRotation(ctx, owner, CAPurposeHost)
+	started, err := svc.StartRotation(ctx, owner, CAPurposeHost, "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, started.HostsPending)
 	_, err = svc.FinishRotation(ctx, owner, CAPurposeHost, false)
@@ -208,7 +209,7 @@ func TestFinishRotation(t *testing.T) {
 	// force finishes while hosts are pending, and the audit says how many
 	g := dbtest.Seed(t, pool)
 	g.SSHHost(t, pool, 1, now.Add(-time.Hour), now.Add(20*24*time.Hour))
-	_, err = svc.StartRotation(ctx, g.Principal(g.OwnerID), CAPurposeTarget)
+	_, err = svc.StartRotation(ctx, g.Principal(g.OwnerID), CAPurposeTarget, "")
 	require.NoError(t, err)
 	ca, err = svc.FinishRotation(ctx, g.Principal(g.OwnerID), CAPurposeTarget, true)
 	require.NoError(t, err)
@@ -222,15 +223,22 @@ func TestListCAs(t *testing.T) {
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
 
+	require.NoError(t, oauth.EnsureSigningKey(ctx, pool, svc.cfg.Box)) // made at bootstrap
 	cas, err := svc.ListCAs(ctx, owner)
 	require.NoError(t, err)
-	require.Len(t, cas, 2)
+	require.Len(t, cas, 4)
 	target, host, err := svc.CAKeys(ctx, f.OrgID)
 	require.NoError(t, err)
+	user, err := svc.UserCAPublicKeys(ctx, f.OrgID)
+	require.NoError(t, err)
+	as, err := oauth.ReadState(ctx, pool)
+	require.NoError(t, err)
 	assert.Equal(t, []CA{
+		{Purpose: CAPurposeUser, Generation: 1, PublicKey: user[0], RotationState: "standby"},
 		{Purpose: CAPurposeTarget, Generation: 1, PublicKey: target[0], RotationState: "standby"},
 		{Purpose: CAPurposeHost, Generation: 1, PublicKey: host[0], RotationState: "standby"},
-	}, cas, "ListCAs creates both CAs, target first")
+		{Purpose: CAPurposeOAuth, Generation: as.Generation, PublicKey: string(as.PublicJWK), RotationState: "standby"},
+	}, cas, "ListCAs creates the three CAs of the organization: user, target, host, then the AS key")
 
 	now := time.Now()
 	f.SSHHost(t, pool, 1, now.Add(-time.Hour), now.Add(24*time.Hour)) // pending
@@ -238,7 +246,9 @@ func TestListCAs(t *testing.T) {
 	_, err = pool.Exec(ctx, "UPDATE ssh_host SET revoked_at = now() WHERE id = $1", revoked)
 	require.NoError(t, err)
 	f.SSHHost(t, pool, 3, now.Add(-48*time.Hour), now.Add(-time.Hour)) // expired
-	_, err = svc.StartRotation(ctx, owner, CAPurposeHost)
+	_, err = svc.StartRotation(ctx, owner, CAPurposeHost, "")
+	require.NoError(t, err)
+	_, err = svc.StartRotation(ctx, owner, CAPurposeUser, "")
 	require.NoError(t, err)
 	renewed := f.SSHHost(t, pool, 4, now.Add(-time.Hour), now.Add(24*time.Hour))
 	_, err = pool.Exec(ctx, "UPDATE ssh_host SET last_renewed_at = now() + interval '1 second' WHERE id = $1", renewed) // after the start, by DB time
@@ -247,10 +257,12 @@ func TestListCAs(t *testing.T) {
 
 	cas, err = svc.ListCAs(ctx, f.Principal(f.AdminID))
 	require.NoError(t, err)
-	require.Len(t, cas, 2)
-	assert.Equal(t, 0, cas[0].HostsPending, "a CA in standby has nothing pending")
-	assert.Equal(t, 1, cas[1].HostsPending)
-	assert.Equal(t, "rotating", cas[1].RotationState)
+	require.Len(t, cas, 3, "only owners see the AS key")
+	assert.Equal(t, "rotating", cas[0].RotationState)
+	assert.Equal(t, 0, cas[0].HostsPending, "hosts hold no user CA key")
+	assert.Equal(t, 0, cas[1].HostsPending, "a CA in standby has nothing pending")
+	assert.Equal(t, 1, cas[2].HostsPending)
+	assert.Equal(t, "rotating", cas[2].RotationState)
 
 	_, err = svc.ListCAs(ctx, f.Principal(f.MemberID))
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)

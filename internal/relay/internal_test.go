@@ -55,7 +55,7 @@ func echo(gw *memPipe) <-chan string {
 	done := make(chan string, 1)
 	go func() {
 		for {
-			d, cols, _, err := gw.Read()
+			d, cols, _, _, err := gw.Read()
 			if err != nil {
 				done <- reasonOf(err)
 				return
@@ -100,7 +100,7 @@ func TestRelayExecLocalBridge(t *testing.T) {
 	assert.Equal(t, "frames", readData(t, p))
 
 	require.NoError(t, gw.Close(ReasonClosed))
-	err = within(t, func() error { _, _, _, err := p.Read(); return err })
+	err = within(t, func() error { _, _, _, _, err := p.Read(); return err })
 	assert.Equal(t, ReasonClosed, reasonOf(err))
 	require.NoError(t, take(t, g.results))
 	drained(t, b)
@@ -158,8 +158,9 @@ func TestRelayStreamOutlivesSetupCtx(t *testing.T) {
 	assert.Equal(t, "still up", string(readFull(t, conn, 8)))
 	assert.EqualValues(t, 1, streams(t, b))
 
-	require.NoError(t, gw.Close(ReasonClosed))
+	// the deadline goes first: net.Pipe refuses it once the far end closed
 	require.NoError(t, conn.SetReadDeadline(time.Now().Add(wait)))
+	require.NoError(t, gw.Close(ReasonClosed))
 	_, err = conn.Read(make([]byte, 1))
 	require.ErrorIs(t, err, io.EOF, "the gateway's end is io.EOF")
 	require.NoError(t, conn.Close())
@@ -178,8 +179,8 @@ func TestStreamCloseReason(t *testing.T) {
 		conn, err := b.Stream(context.Background(), agent, "pg1", "")
 		require.NoError(t, err)
 		gw := peer(t, g)
-		require.NoError(t, gw.Close(reason))
 		require.NoError(t, conn.SetReadDeadline(time.Now().Add(wait)))
+		require.NoError(t, gw.Close(reason))
 		_, err = conn.Read(make([]byte, 1))
 		var ce CloseError
 		require.ErrorAs(t, err, &ce, reason)

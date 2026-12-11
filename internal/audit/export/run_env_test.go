@@ -37,7 +37,7 @@ func chainFormat(n Native, chain *Chain) (Record, error) {
 	h := hashchain.Next(prev, n.ID[:])
 	chain.Prev, chain.PrevID = h, n.ID
 	body, err := json.Marshal(map[string]any{"id": n.ID, "h": hex.EncodeToString(h), "event": n})
-	return Record{ID: n.ID, Time: n.Time, Name: "chain", Severity: 1, Body: body}, err
+	return Record{ID: n.ID, Time: n.Time, Class: "chain", Severity: 1, Body: body}, err
 }
 
 // checkChain checks that bodies of chainFormat chain each event once, in

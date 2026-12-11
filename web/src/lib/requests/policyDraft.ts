@@ -14,6 +14,7 @@ export interface PolicyDraft extends SelectorDraft {
 	requireReason: boolean;
 	fourEyes: boolean;
 	breakGlass: boolean;
+	chatApprove: boolean;
 }
 
 /** the plain init object (no $typeName), so it also fills an update request */
@@ -29,7 +30,8 @@ export function toDraft(p?: ApprovalPolicy): PolicyDraft {
 		maxDuration: formatDuration(p?.maxDuration),
 		requireReason: p?.requireReason ?? true,
 		fourEyes: p?.fourEyes ?? false,
-		breakGlass: p?.breakGlass ?? false
+		breakGlass: p?.breakGlass ?? false,
+		chatApprove: p?.chatApprove ?? false
 	};
 }
 
@@ -46,6 +48,7 @@ export function fromDraft(d: PolicyDraft): PolicyInput | null {
 		maxDuration,
 		requireReason: d.requireReason,
 		fourEyes: d.fourEyes,
-		breakGlass: d.breakGlass
+		breakGlass: d.breakGlass,
+		chatApprove: d.chatApprove
 	};
 }

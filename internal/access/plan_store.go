@@ -18,23 +18,19 @@ import (
 const planMailMax = 4 << 10
 
 // createPlan stores a as a pending plan with its steps, waiting at most
-// pendingTTL, audits it and mails those who may approve every step.
+// pendingTTL, audits it, runs the hooks, tells the channels and mails those
+// who may approve every step.
 func (s *Service) createPlan(ctx context.Context, st Store, tx pgx.Tx, a *Approval, pendingTTL time.Duration) error {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
 		return err
 	}
-	to := e.membersWhere(func(m member) bool { return e.canDecide(*a, m.UserID) })
-	if len(to) == 0 {
-		return failed("no one can approve this request")
-	}
 	a.PolicyID = e.planPolicy(*a)
-	stored, err := insert(ctx, st, *a, StatusPending, pendingTTL)
+	steps := a.Steps
+	to, err := s.storePending(ctx, st, tx, e, a, e.membersWhere(func(m member) bool { return e.canDecide(*a, m.UserID) }), pendingTTL)
 	if err != nil {
 		return err
 	}
-	steps := a.Steps
-	*a = stored
 	a.Steps = steps
 	// ponytail: one INSERT per step (at most PlanMaxSteps); a batch if plans grow
 	for _, p := range a.Steps {
@@ -45,6 +41,12 @@ func (s *Service) createPlan(ctx context.Context, st Store, tx pgx.Tx, a *Approv
 	}
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID,
 		map[string]any{"kind": KindPlan, "steps": len(a.Steps)}); err != nil {
+		return err
+	}
+	if to, err = s.started(ctx, st, tx, a, to); err != nil {
+		return err
+	}
+	if err := s.pendingEvent(ctx, tx, *a, to); err != nil {
 		return err
 	}
 	return s.mail(ctx, tx, to, "access_request", s.planMail(e, *a))

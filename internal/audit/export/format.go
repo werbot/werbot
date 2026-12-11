@@ -27,7 +27,13 @@ func FormatNative(n Native, _ *Chain) (Record, error) {
 	if err != nil {
 		return Record{}, fmt.Errorf("export: encode event %s: %w", n.ID, err)
 	}
-	return Record{ID: n.ID, Time: n.Time, Name: NameOf(n), Severity: SeverityOf(n), Body: body}, nil
+	return NewRecord(n, NameOf(n), SeverityOf(n), body), nil
+}
+
+// NewRecord is the record of n in a format: class is its OCSF class name or
+// action, severity its OCSF severity_id.
+func NewRecord(n Native, class string, severity int, body []byte) Record {
+	return Record{ID: n.ID, OrgID: n.OrgID, Category: n.Category, Action: n.Action, Class: class, Time: n.Time, Severity: severity, Body: body}
 }
 
 // OCSF severity_id values.

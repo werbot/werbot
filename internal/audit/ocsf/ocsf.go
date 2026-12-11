@@ -75,7 +75,7 @@ func Map(n export.Native, chain *export.Chain, version string) (export.Record, e
 			return export.Record{}, err
 		}
 	}
-	return export.Record{ID: n.ID, Time: n.Time, Name: m.name, Severity: ev.SeverityID, Body: body}, nil
+	return export.NewRecord(n, m.name, ev.SeverityID, body), nil
 }
 
 // attestation is one record_integrity attestation of the sink's hash chain.

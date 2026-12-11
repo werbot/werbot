@@ -70,6 +70,9 @@ type Tickets interface {
 	CreateObserve(ctx context.Context, p principal.Principal, sessionID uuid.UUID, target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)
 	CreateTerminal(ctx context.Context, p principal.Principal, resource string, cols, rows int, target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)
 	CreateInternal(ctx context.Context, p principal.Principal, in InternalTicket, target uuid.UUID) (ticketID, instanceID uuid.UUID, err error)
+	// ClaimModerate readdresses p's moderate ticket ticketID for sessionID to
+	// the replica target; any other ticket is apperr.ErrNotFound.
+	ClaimModerate(ctx context.Context, p principal.Principal, sessionID, ticketID, target uuid.UUID) (instanceID uuid.UUID, err error)
 	Consume(ctx context.Context, ticketID uuid.UUID) (Ticket, error)
 }
 
@@ -127,13 +130,19 @@ func New(pool *pgxpool.Pool, ca *tlsca.CA, tickets Tickets, cfg Config, logger *
 	return r
 }
 
-// Run binds the internal listener, registers the replica, keeps it alive and
-// serves until ctx ends; then it stops the listener and removes the row.
-func (r *Relay) Run(ctx context.Context) error {
-	ln, err := net.Listen("tcp", r.cfg.InternalAddr)
-	if err != nil {
-		return err
-	}
+// ID is the instance id of this replica.
+func (r *Relay) ID() uuid.UUID { return r.cfg.InstanceID }
+
+// Listen binds the internal listener of Run. The server binds it with its
+// other listeners, so a replica whose address is taken fails before it is
+// ready.
+func (r *Relay) Listen() (net.Listener, error) {
+	return net.Listen("tcp", r.cfg.InternalAddr)
+}
+
+// Run registers the replica, keeps it alive and serves on ln (from Listen)
+// until ctx ends; then it stops the listener and removes the row.
+func (r *Relay) Run(ctx context.Context, ln net.Listener) error {
 	host, _ := os.Hostname() // shown only; "" when unknown
 	if err := r.register(ctx, host); err != nil {
 		_ = ln.Close()

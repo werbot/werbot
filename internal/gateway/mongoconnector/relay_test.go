@@ -47,7 +47,8 @@ func TestMaskedMsgSequences(t *testing.T) {
 	le.PutUint32(frame, uint32(len(frame)))                                                                 //nolint:gosec // test frame
 	m, err := mongodb.ReadMessage(bytes.NewReader(frame))
 	require.NoError(t, err)
-	out := maskedMsg(m, maskMarker)
+	out, err := maskedMsg(m, maskCell)
+	require.NoError(t, err)
 	got, err := mongodb.ReadMessage(bytes.NewReader(out))
 	require.NoError(t, err)
 	require.Equal(t, mongodb.MoreToCome, got.Flags, "moreToCome kept, the checksum dropped")

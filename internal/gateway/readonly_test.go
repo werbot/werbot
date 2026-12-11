@@ -36,7 +36,7 @@ func newROEnv(rs ...Resource) *roEnv {
 	e.setResources(rs...)
 	e.h = newProber(e.pol.Load, (&dialLog{}).dial, e.reg)
 	noDial := func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial in tests") }
-	e.h.readonly = newReadonlyChecks(e.creds.get, noDial, e.reg)
+	e.h.readonly = newReadonlyChecks(e.creds.get, nil, noDial, e.reg)
 	return e
 }
 

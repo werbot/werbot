@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/access_request.proto.
  */
 export const file_werbot_v1_access_request: GenFile = /*@__PURE__*/
-  fileDesc("Ch53ZXJib3QvdjEvYWNjZXNzX3JlcXVlc3QucHJvdG8SCXdlcmJvdC52MSKVBQoNQWNjZXNzUmVxdWVzdBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhkKEXJlcXVlc3Rlcl91c2VyX2lkGAMgASgJEhcKD3JlcXVlc3Rlcl9sb2dpbhgEIAEoCRITCgtyZXNvdXJjZV9pZBgFIAEoCRIVCg1yZXNvdXJjZV9uYW1lGAYgASgJEkMKDmxhYmVsX3NlbGVjdG9yGAcgAygLMisud2VyYm90LnYxLkFjY2Vzc1JlcXVlc3QuTGFiZWxTZWxlY3RvckVudHJ5EisKCGR1cmF0aW9uGAggASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg8KB2NvbW1hbmQYCSABKAkSDwoHY2xhc3NlcxgKIAMoCRIOCgZyZWFzb24YCyABKAkSEQoJcG9saWN5X2lkGAwgASgJEhMKC2JyZWFrX2dsYXNzGA0gASgIEg4KBnN0YXR1cxgOIAEoCRISCgpkZWNpZGVkX2J5GA8gASgJEi4KCmRlY2lkZWRfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2NvbW1lbnQYESABKAkSLgoKZXhwaXJlc19hdBgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKY3JlYXRlZF9hdBgTIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDdXJsGBQgASgJEhIKCmNhbl9kZWNpZGUYFSABKAgSIgoFc3RlcHMYFiADKAsyEy53ZXJib3QudjEuUGxhblN0ZXAaNAoSTGFiZWxTZWxlY3RvckVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiyAIKBUdyYW50EgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSEgoKdXNlcl9sb2dpbhgDIAEoCRITCgtyZXNvdXJjZV9pZBgEIAEoCRIVCg1yZXNvdXJjZV9uYW1lGAUgASgJEhMKC2FwcHJvdmFsX2lkGAYgASgJEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnJldm9rZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2JyZWFrX2dsYXNzGAkgASgIEhQKDG5lZWRzX3JldmlldxgKIAEoCBISCgpjcmVhdGVkX2J5GAsgASgJEi4KCmNyZWF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIqACChRDcmVhdGVSZXF1ZXN0UmVxdWVzdBIgCgtyZXNvdXJjZV9pZBgBIAEoCUILukgI2AEBcgOwAQESVAoObGFiZWxfc2VsZWN0b3IYAiADKAsyMi53ZXJib3QudjEuQ3JlYXRlUmVxdWVzdFJlcXVlc3QuTGFiZWxTZWxlY3RvckVudHJ5Qgi6SAWaAQIQCBIrCghkdXJhdGlvbhgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIYCgZyZWFzb24YBCABKAlCCLpIBXIDGIAIEhMKC2JyZWFrX2dsYXNzGAUgASgIGjQKEkxhYmVsU2VsZWN0b3JFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkIKFUNyZWF0ZVJlcXVlc3RSZXNwb25zZRIpCgdyZXF1ZXN0GAEgASgLMhgud2VyYm90LnYxLkFjY2Vzc1JlcXVlc3QiygEKE0xpc3RSZXF1ZXN0c1JlcXVlc3QSMAoFc2NvcGUYASABKA4yFy53ZXJib3QudjEuUmVxdWVzdFNjb3BlQgi6SAWCAQIQARJGCgZzdGF0dXMYAiABKAlCNrpIM9gBAXIuUgdwZW5kaW5nUghhcHByb3ZlZFIGZGVuaWVkUgdleHBpcmVkUghjYW5jZWxlZBIaCgRwYWdlGAMgASgFQgy6SAkaBxiAreIEKAASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRjIASgAIlUKFExpc3RSZXF1ZXN0c1Jlc3BvbnNlEioKCHJlcXVlc3RzGAEgAygLMhgud2VyYm90LnYxLkFjY2Vzc1JlcXVlc3QSEQoJbmV4dF9wYWdlGAIgASgFIikKEUdldFJlcXVlc3RSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASI/ChJHZXRSZXF1ZXN0UmVzcG9uc2USKQoHcmVxdWVzdBgBIAEoCzIYLndlcmJvdC52MS5BY2Nlc3NSZXF1ZXN0IkEKDkFwcHJvdmVSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARIZCgdjb21tZW50GAIgASgJQgi6SAVyAxiACCI8Cg9BcHByb3ZlUmVzcG9uc2USKQoHcmVxdWVzdBgBIAEoCzIYLndlcmJvdC52MS5BY2Nlc3NSZXF1ZXN0Ij4KC0RlbnlSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARIZCgdjb21tZW50GAIgASgJQgi6SAVyAxiACCI5CgxEZW55UmVzcG9uc2USKQoHcmVxdWVzdBgBIAEoCzIYLndlcmJvdC52MS5BY2Nlc3NSZXF1ZXN0IiUKDUNhbmNlbFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIhAKDkNhbmNlbFJlc3BvbnNlIoMBChFMaXN0R3JhbnRzUmVxdWVzdBIeCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABAUgAiAEBEiIKC3Jlc291cmNlX2lkGAIgASgJQgi6SAVyA7ABAUgBiAEBEg4KBmFjdGl2ZRgDIAEoCEIKCghfdXNlcl9pZEIOCgxfcmVzb3VyY2VfaWQiNgoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLndlcmJvdC52MS5HcmFudCJEChJSZXZva2VHcmFudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEhgKBnJlYXNvbhgCIAEoCUIIukgFcgMYgAgiFQoTUmV2b2tlR3JhbnRSZXNwb25zZSJQChdSZXZpZXdCcmVha0dsYXNzUmVxdWVzdBIaCghncmFudF9pZBgBIAEoCUIIukgFcgOwAQESGQoHY29tbWVudBgCIAEoCUIIukgFcgMYgAgiGgoYUmV2aWV3QnJlYWtHbGFzc1Jlc3BvbnNlKnoKDFJlcXVlc3RTY29wZRIdChlSRVFVRVNUX1NDT1BFX1VOU1BFQ0lGSUVEEAASFgoSUkVRVUVTVF9TQ09QRV9NSU5FEAESHAoYUkVRVUVTVF9TQ09QRV9UT19BUFBST1ZFEAISFQoRUkVRVUVTVF9TQ09QRV9BTEwQAzK2BQoUQWNjZXNzUmVxdWVzdFNlcnZpY2USUgoNQ3JlYXRlUmVxdWVzdBIfLndlcmJvdC52MS5DcmVhdGVSZXF1ZXN0UmVxdWVzdBogLndlcmJvdC52MS5DcmVhdGVSZXF1ZXN0UmVzcG9uc2USTwoMTGlzdFJlcXVlc3RzEh4ud2VyYm90LnYxLkxpc3RSZXF1ZXN0c1JlcXVlc3QaHy53ZXJib3QudjEuTGlzdFJlcXVlc3RzUmVzcG9uc2USSQoKR2V0UmVxdWVzdBIcLndlcmJvdC52MS5HZXRSZXF1ZXN0UmVxdWVzdBodLndlcmJvdC52MS5HZXRSZXF1ZXN0UmVzcG9uc2USQAoHQXBwcm92ZRIZLndlcmJvdC52MS5BcHByb3ZlUmVxdWVzdBoaLndlcmJvdC52MS5BcHByb3ZlUmVzcG9uc2USNwoERGVueRIWLndlcmJvdC52MS5EZW55UmVxdWVzdBoXLndlcmJvdC52MS5EZW55UmVzcG9uc2USPQoGQ2FuY2VsEhgud2VyYm90LnYxLkNhbmNlbFJlcXVlc3QaGS53ZXJib3QudjEuQ2FuY2VsUmVzcG9uc2USSQoKTGlzdEdyYW50cxIcLndlcmJvdC52MS5MaXN0R3JhbnRzUmVxdWVzdBodLndlcmJvdC52MS5MaXN0R3JhbnRzUmVzcG9uc2USTAoLUmV2b2tlR3JhbnQSHS53ZXJib3QudjEuUmV2b2tlR3JhbnRSZXF1ZXN0Gh4ud2VyYm90LnYxLlJldm9rZUdyYW50UmVzcG9uc2USWwoQUmV2aWV3QnJlYWtHbGFzcxIiLndlcmJvdC52MS5SZXZpZXdCcmVha0dsYXNzUmVxdWVzdBojLndlcmJvdC52MS5SZXZpZXdCcmVha0dsYXNzUmVzcG9uc2VCmQEKDWNvbS53ZXJib3QudjFCEkFjY2Vzc1JlcXVlc3RQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_werbot_v1_agent, file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("Ch53ZXJib3QvdjEvYWNjZXNzX3JlcXVlc3QucHJvdG8SCXdlcmJvdC52MSKxBgoNQWNjZXNzUmVxdWVzdBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhkKEXJlcXVlc3Rlcl91c2VyX2lkGAMgASgJEhcKD3JlcXVlc3Rlcl9sb2dpbhgEIAEoCRITCgtyZXNvdXJjZV9pZBgFIAEoCRIVCg1yZXNvdXJjZV9uYW1lGAYgASgJEkMKDmxhYmVsX3NlbGVjdG9yGAcgAygLMisud2VyYm90LnYxLkFjY2Vzc1JlcXVlc3QuTGFiZWxTZWxlY3RvckVudHJ5EisKCGR1cmF0aW9uGAggASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg8KB2NvbW1hbmQYCSABKAkSDwoHY2xhc3NlcxgKIAMoCRIOCgZyZWFzb24YCyABKAkSEQoJcG9saWN5X2lkGAwgASgJEhMKC2JyZWFrX2dsYXNzGA0gASgIEg4KBnN0YXR1cxgOIAEoCRISCgpkZWNpZGVkX2J5GA8gASgJEi4KCmRlY2lkZWRfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2NvbW1lbnQYESABKAkSLgoKZXhwaXJlc19hdBgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKY3JlYXRlZF9hdBgTIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDdXJsGBQgASgJEhIKCmNhbl9kZWNpZGUYFSABKAgSIgoFc3RlcHMYFiADKAsyEy53ZXJib3QudjEuUGxhblN0ZXASEwoLZXhwbGFuYXRpb24YFyABKAkSJgoFdm90ZXMYGCADKAsyFy53ZXJib3QudjEuQXBwcm92YWxWb3RlEgwKBHN0ZXAYGSABKAUSMQoNc3RlcF9kZWFkbGluZRgaIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEcnVsZRgbIAEoCRIOCgZ0aWNrZXQYHCABKAkaNAoSTGFiZWxTZWxlY3RvckVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEioQEKDEFwcHJvdmFsVm90ZRIPCgd1c2VyX2lkGAEgASgJEhIKCnVzZXJfbG9naW4YAiABKAkSDAoEc3RlcBgDIAEoBRIQCghkZWNpc2lvbhgEIAEoCRILCgN2aWEYBSABKAkSDwoHY29tbWVudBgGIAEoCRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLIAgoFR3JhbnQSCgoCaWQYASABKAkSDwoHdXNlcl9pZBgCIAEoCRISCgp1c2VyX2xvZ2luGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhUKDXJlc291cmNlX25hbWUYBSABKAkSEwoLYXBwcm92YWxfaWQYBiABKAkSLgoKZXhwaXJlc19hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLYnJlYWtfZ2xhc3MYCSABKAgSFAoMbmVlZHNfcmV2aWV3GAogASgIEhIKCmNyZWF0ZWRfYnkYCyABKAkSLgoKY3JlYXRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiuQIKFENyZWF0ZVJlcXVlc3RSZXF1ZXN0EiAKC3Jlc291cmNlX2lkGAEgASgJQgu6SAjYAQFyA7ABARJUCg5sYWJlbF9zZWxlY3RvchgCIAMoCzIyLndlcmJvdC52MS5DcmVhdGVSZXF1ZXN0UmVxdWVzdC5MYWJlbFNlbGVjdG9yRW50cnlCCLpIBZoBAhAIEisKCGR1cmF0aW9uGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhgKBnJlYXNvbhgEIAEoCUIIukgFcgMYgAgSEwoLYnJlYWtfZ2xhc3MYBSABKAgSFwoGdGlja2V0GAogASgJQge6SARyAhhAGjQKEkxhYmVsU2VsZWN0b3JFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkIKFUNyZWF0ZVJlcXVlc3RSZXNwb25zZRIpCgdyZXF1ZXN0GAEgASgLMhgud2VyYm90LnYxLkFjY2Vzc1JlcXVlc3QiygEKE0xpc3RSZXF1ZXN0c1JlcXVlc3QSMAoFc2NvcGUYASABKA4yFy53ZXJib3QudjEuUmVxdWVzdFNjb3BlQgi6SAWCAQIQARJGCgZzdGF0dXMYAiABKAlCNrpIM9gBAXIuUgdwZW5kaW5nUghhcHByb3ZlZFIGZGVuaWVkUgdleHBpcmVkUghjYW5jZWxlZBIaCgRwYWdlGAMgASgFQgy6SAkaBxiAreIEKAASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRjIASgAIlUKFExpc3RSZXF1ZXN0c1Jlc3BvbnNlEioKCHJlcXVlc3RzGAEgAygLMhgud2VyYm90LnYxLkFjY2Vzc1JlcXVlc3QSEQoJbmV4dF9wYWdlGAIgASgFIikKEUdldFJlcXVlc3RSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASI/ChJHZXRSZXF1ZXN0UmVzcG9uc2USKQoHcmVxdWVzdBgBIAEoCzIYLndlcmJvdC52MS5BY2Nlc3NSZXF1ZXN0IkEKDkFwcHJvdmVSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARIZCgdjb21tZW50GAIgASgJQgi6SAVyAxiACCI8Cg9BcHByb3ZlUmVzcG9uc2USKQoHcmVxdWVzdBgBIAEoCzIYLndlcmJvdC52MS5BY2Nlc3NSZXF1ZXN0Ij4KC0RlbnlSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARIZCgdjb21tZW50GAIgASgJQgi6SAVyAxiACCI5CgxEZW55UmVzcG9uc2USKQoHcmVxdWVzdBgBIAEoCzIYLndlcmJvdC52MS5BY2Nlc3NSZXF1ZXN0IiUKDUNhbmNlbFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIhAKDkNhbmNlbFJlc3BvbnNlIoMBChFMaXN0R3JhbnRzUmVxdWVzdBIeCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABAUgAiAEBEiIKC3Jlc291cmNlX2lkGAIgASgJQgi6SAVyA7ABAUgBiAEBEg4KBmFjdGl2ZRgDIAEoCEIKCghfdXNlcl9pZEIOCgxfcmVzb3VyY2VfaWQiNgoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLndlcmJvdC52MS5HcmFudCJEChJSZXZva2VHcmFudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEhgKBnJlYXNvbhgCIAEoCUIIukgFcgMYgAgiFQoTUmV2b2tlR3JhbnRSZXNwb25zZSJQChdSZXZpZXdCcmVha0dsYXNzUmVxdWVzdBIaCghncmFudF9pZBgBIAEoCUIIukgFcgOwAQESGQoHY29tbWVudBgCIAEoCUIIukgFcgMYgAgiGgoYUmV2aWV3QnJlYWtHbGFzc1Jlc3BvbnNlIi0KFUV4cGxhaW5Db21tYW5kUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiNgoWRXhwbGFpbkNvbW1hbmRSZXNwb25zZRIMCgR0ZXh0GAEgASgJEg4KBmNhY2hlZBgCIAEoCCp6CgxSZXF1ZXN0U2NvcGUSHQoZUkVRVUVTVF9TQ09QRV9VTlNQRUNJRklFRBAAEhYKElJFUVVFU1RfU0NPUEVfTUlORRABEhwKGFJFUVVFU1RfU0NPUEVfVE9fQVBQUk9WRRACEhUKEVJFUVVFU1RfU0NPUEVfQUxMEAMyjQYKFEFjY2Vzc1JlcXVlc3RTZXJ2aWNlElIKDUNyZWF0ZVJlcXVlc3QSHy53ZXJib3QudjEuQ3JlYXRlUmVxdWVzdFJlcXVlc3QaIC53ZXJib3QudjEuQ3JlYXRlUmVxdWVzdFJlc3BvbnNlEk8KDExpc3RSZXF1ZXN0cxIeLndlcmJvdC52MS5MaXN0UmVxdWVzdHNSZXF1ZXN0Gh8ud2VyYm90LnYxLkxpc3RSZXF1ZXN0c1Jlc3BvbnNlEkkKCkdldFJlcXVlc3QSHC53ZXJib3QudjEuR2V0UmVxdWVzdFJlcXVlc3QaHS53ZXJib3QudjEuR2V0UmVxdWVzdFJlc3BvbnNlEkAKB0FwcHJvdmUSGS53ZXJib3QudjEuQXBwcm92ZVJlcXVlc3QaGi53ZXJib3QudjEuQXBwcm92ZVJlc3BvbnNlEjcKBERlbnkSFi53ZXJib3QudjEuRGVueVJlcXVlc3QaFy53ZXJib3QudjEuRGVueVJlc3BvbnNlEj0KBkNhbmNlbBIYLndlcmJvdC52MS5DYW5jZWxSZXF1ZXN0Ghkud2VyYm90LnYxLkNhbmNlbFJlc3BvbnNlEkkKCkxpc3RHcmFudHMSHC53ZXJib3QudjEuTGlzdEdyYW50c1JlcXVlc3QaHS53ZXJib3QudjEuTGlzdEdyYW50c1Jlc3BvbnNlEkwKC1Jldm9rZUdyYW50Eh0ud2VyYm90LnYxLlJldm9rZUdyYW50UmVxdWVzdBoeLndlcmJvdC52MS5SZXZva2VHcmFudFJlc3BvbnNlElsKEFJldmlld0JyZWFrR2xhc3MSIi53ZXJib3QudjEuUmV2aWV3QnJlYWtHbGFzc1JlcXVlc3QaIy53ZXJib3QudjEuUmV2aWV3QnJlYWtHbGFzc1Jlc3BvbnNlElUKDkV4cGxhaW5Db21tYW5kEiAud2VyYm90LnYxLkV4cGxhaW5Db21tYW5kUmVxdWVzdBohLndlcmJvdC52MS5FeHBsYWluQ29tbWFuZFJlc3BvbnNlQpkBCg1jb20ud2VyYm90LnYxQhJBY2Nlc3NSZXF1ZXN0UHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_werbot_v1_agent, file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * AccessRequest is an access request or a command approval.
@@ -148,6 +148,49 @@ export type AccessRequest = Message<"werbot.v1.AccessRequest"> & {
    * @generated from field: repeated werbot.v1.PlanStep steps = 22;
    */
   steps: PlanStep[];
+
+  /**
+   * the stored LLM explanation; empty: none yet
+   *
+   * @generated from field: string explanation = 23;
+   */
+  explanation: string;
+
+  /**
+   * The votes cast so far, oldest first (GetRequest and ListRequests; Approve
+   * and Deny answer without them).
+   *
+   * @generated from field: repeated werbot.v1.ApprovalVote votes = 24;
+   */
+  votes: ApprovalVote[];
+
+  /**
+   * the current step of a module rule; the core rule has only step 0
+   *
+   * @generated from field: int32 step = 25;
+   */
+  step: number;
+
+  /**
+   * the end of the current step; unset: none
+   *
+   * @generated from field: google.protobuf.Timestamp step_deadline = 26;
+   */
+  stepDeadline?: Timestamp | undefined;
+
+  /**
+   * the module approval rule deciding it; empty: the core rule (the first vote decides)
+   *
+   * @generated from field: string rule = 27;
+   */
+  rule: string;
+
+  /**
+   * the ITSM ticket key the request refers to; empty: none
+   *
+   * @generated from field: string ticket = 28;
+   */
+  ticket: string;
 };
 
 /**
@@ -156,6 +199,63 @@ export type AccessRequest = Message<"werbot.v1.AccessRequest"> & {
  */
 export const AccessRequestSchema: GenMessage<AccessRequest> = /*@__PURE__*/
   messageDesc(file_werbot_v1_access_request, 0);
+
+/**
+ * ApprovalVote is one person's decision on a request.
+ *
+ * @generated from message werbot.v1.ApprovalVote
+ */
+export type ApprovalVote = Message<"werbot.v1.ApprovalVote"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * empty once the user is deleted
+   *
+   * @generated from field: string user_login = 2;
+   */
+  userLogin: string;
+
+  /**
+   * the step it was cast on
+   *
+   * @generated from field: int32 step = 3;
+   */
+  step: number;
+
+  /**
+   * "approve" | "deny"
+   *
+   * @generated from field: string decision = 4;
+   */
+  decision: string;
+
+  /**
+   * where it came from: "ui", "oncall" or a module's channel
+   *
+   * @generated from field: string via = 5;
+   */
+  via: string;
+
+  /**
+   * @generated from field: string comment = 6;
+   */
+  comment: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 7;
+   */
+  createdAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.ApprovalVote.
+ * Use `create(ApprovalVoteSchema)` to create a new message.
+ */
+export const ApprovalVoteSchema: GenMessage<ApprovalVote> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_access_request, 1);
 
 /**
  * Grant is time-limited access of a user to one resource.
@@ -229,7 +329,7 @@ export type Grant = Message<"werbot.v1.Grant"> & {
  * Use `create(GrantSchema)` to create a new message.
  */
 export const GrantSchema: GenMessage<Grant> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 1);
+  messageDesc(file_werbot_v1_access_request, 2);
 
 /**
  * @generated from message werbot.v1.CreateRequestRequest
@@ -263,6 +363,13 @@ export type CreateRequestRequest = Message<"werbot.v1.CreateRequestRequest"> & {
    * @generated from field: bool break_glass = 5;
    */
   breakGlass: boolean;
+
+  /**
+   * an ITSM ticket key (a Jira issue key or a ServiceNow number); empty: none
+   *
+   * @generated from field: string ticket = 10;
+   */
+  ticket: string;
 };
 
 /**
@@ -270,7 +377,7 @@ export type CreateRequestRequest = Message<"werbot.v1.CreateRequestRequest"> & {
  * Use `create(CreateRequestRequestSchema)` to create a new message.
  */
 export const CreateRequestRequestSchema: GenMessage<CreateRequestRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 2);
+  messageDesc(file_werbot_v1_access_request, 3);
 
 /**
  * @generated from message werbot.v1.CreateRequestResponse
@@ -287,7 +394,7 @@ export type CreateRequestResponse = Message<"werbot.v1.CreateRequestResponse"> &
  * Use `create(CreateRequestResponseSchema)` to create a new message.
  */
 export const CreateRequestResponseSchema: GenMessage<CreateRequestResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 3);
+  messageDesc(file_werbot_v1_access_request, 4);
 
 /**
  * @generated from message werbot.v1.ListRequestsRequest
@@ -321,7 +428,7 @@ export type ListRequestsRequest = Message<"werbot.v1.ListRequestsRequest"> & {
  * Use `create(ListRequestsRequestSchema)` to create a new message.
  */
 export const ListRequestsRequestSchema: GenMessage<ListRequestsRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 4);
+  messageDesc(file_werbot_v1_access_request, 5);
 
 /**
  * @generated from message werbot.v1.ListRequestsResponse
@@ -345,7 +452,7 @@ export type ListRequestsResponse = Message<"werbot.v1.ListRequestsResponse"> & {
  * Use `create(ListRequestsResponseSchema)` to create a new message.
  */
 export const ListRequestsResponseSchema: GenMessage<ListRequestsResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 5);
+  messageDesc(file_werbot_v1_access_request, 6);
 
 /**
  * @generated from message werbot.v1.GetRequestRequest
@@ -362,7 +469,7 @@ export type GetRequestRequest = Message<"werbot.v1.GetRequestRequest"> & {
  * Use `create(GetRequestRequestSchema)` to create a new message.
  */
 export const GetRequestRequestSchema: GenMessage<GetRequestRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 6);
+  messageDesc(file_werbot_v1_access_request, 7);
 
 /**
  * @generated from message werbot.v1.GetRequestResponse
@@ -379,7 +486,7 @@ export type GetRequestResponse = Message<"werbot.v1.GetRequestResponse"> & {
  * Use `create(GetRequestResponseSchema)` to create a new message.
  */
 export const GetRequestResponseSchema: GenMessage<GetRequestResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 7);
+  messageDesc(file_werbot_v1_access_request, 8);
 
 /**
  * @generated from message werbot.v1.ApproveRequest
@@ -401,7 +508,7 @@ export type ApproveRequest = Message<"werbot.v1.ApproveRequest"> & {
  * Use `create(ApproveRequestSchema)` to create a new message.
  */
 export const ApproveRequestSchema: GenMessage<ApproveRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 8);
+  messageDesc(file_werbot_v1_access_request, 9);
 
 /**
  * @generated from message werbot.v1.ApproveResponse
@@ -418,7 +525,7 @@ export type ApproveResponse = Message<"werbot.v1.ApproveResponse"> & {
  * Use `create(ApproveResponseSchema)` to create a new message.
  */
 export const ApproveResponseSchema: GenMessage<ApproveResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 9);
+  messageDesc(file_werbot_v1_access_request, 10);
 
 /**
  * @generated from message werbot.v1.DenyRequest
@@ -440,7 +547,7 @@ export type DenyRequest = Message<"werbot.v1.DenyRequest"> & {
  * Use `create(DenyRequestSchema)` to create a new message.
  */
 export const DenyRequestSchema: GenMessage<DenyRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 10);
+  messageDesc(file_werbot_v1_access_request, 11);
 
 /**
  * @generated from message werbot.v1.DenyResponse
@@ -457,7 +564,7 @@ export type DenyResponse = Message<"werbot.v1.DenyResponse"> & {
  * Use `create(DenyResponseSchema)` to create a new message.
  */
 export const DenyResponseSchema: GenMessage<DenyResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 11);
+  messageDesc(file_werbot_v1_access_request, 12);
 
 /**
  * @generated from message werbot.v1.CancelRequest
@@ -474,7 +581,7 @@ export type CancelRequest = Message<"werbot.v1.CancelRequest"> & {
  * Use `create(CancelRequestSchema)` to create a new message.
  */
 export const CancelRequestSchema: GenMessage<CancelRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 12);
+  messageDesc(file_werbot_v1_access_request, 13);
 
 /**
  * @generated from message werbot.v1.CancelResponse
@@ -487,7 +594,7 @@ export type CancelResponse = Message<"werbot.v1.CancelResponse"> & {
  * Use `create(CancelResponseSchema)` to create a new message.
  */
 export const CancelResponseSchema: GenMessage<CancelResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 13);
+  messageDesc(file_werbot_v1_access_request, 14);
 
 /**
  * @generated from message werbot.v1.ListGrantsRequest
@@ -516,7 +623,7 @@ export type ListGrantsRequest = Message<"werbot.v1.ListGrantsRequest"> & {
  * Use `create(ListGrantsRequestSchema)` to create a new message.
  */
 export const ListGrantsRequestSchema: GenMessage<ListGrantsRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 14);
+  messageDesc(file_werbot_v1_access_request, 15);
 
 /**
  * @generated from message werbot.v1.ListGrantsResponse
@@ -533,7 +640,7 @@ export type ListGrantsResponse = Message<"werbot.v1.ListGrantsResponse"> & {
  * Use `create(ListGrantsResponseSchema)` to create a new message.
  */
 export const ListGrantsResponseSchema: GenMessage<ListGrantsResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 15);
+  messageDesc(file_werbot_v1_access_request, 16);
 
 /**
  * @generated from message werbot.v1.RevokeGrantRequest
@@ -555,7 +662,7 @@ export type RevokeGrantRequest = Message<"werbot.v1.RevokeGrantRequest"> & {
  * Use `create(RevokeGrantRequestSchema)` to create a new message.
  */
 export const RevokeGrantRequestSchema: GenMessage<RevokeGrantRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 16);
+  messageDesc(file_werbot_v1_access_request, 17);
 
 /**
  * @generated from message werbot.v1.RevokeGrantResponse
@@ -568,7 +675,7 @@ export type RevokeGrantResponse = Message<"werbot.v1.RevokeGrantResponse"> & {
  * Use `create(RevokeGrantResponseSchema)` to create a new message.
  */
 export const RevokeGrantResponseSchema: GenMessage<RevokeGrantResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 17);
+  messageDesc(file_werbot_v1_access_request, 18);
 
 /**
  * @generated from message werbot.v1.ReviewBreakGlassRequest
@@ -590,7 +697,7 @@ export type ReviewBreakGlassRequest = Message<"werbot.v1.ReviewBreakGlassRequest
  * Use `create(ReviewBreakGlassRequestSchema)` to create a new message.
  */
 export const ReviewBreakGlassRequestSchema: GenMessage<ReviewBreakGlassRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 18);
+  messageDesc(file_werbot_v1_access_request, 19);
 
 /**
  * @generated from message werbot.v1.ReviewBreakGlassResponse
@@ -603,7 +710,48 @@ export type ReviewBreakGlassResponse = Message<"werbot.v1.ReviewBreakGlassRespon
  * Use `create(ReviewBreakGlassResponseSchema)` to create a new message.
  */
 export const ReviewBreakGlassResponseSchema: GenMessage<ReviewBreakGlassResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_access_request, 19);
+  messageDesc(file_werbot_v1_access_request, 20);
+
+/**
+ * @generated from message werbot.v1.ExplainCommandRequest
+ */
+export type ExplainCommandRequest = Message<"werbot.v1.ExplainCommandRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message werbot.v1.ExplainCommandRequest.
+ * Use `create(ExplainCommandRequestSchema)` to create a new message.
+ */
+export const ExplainCommandRequestSchema: GenMessage<ExplainCommandRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_access_request, 21);
+
+/**
+ * @generated from message werbot.v1.ExplainCommandResponse
+ */
+export type ExplainCommandResponse = Message<"werbot.v1.ExplainCommandResponse"> & {
+  /**
+   * @generated from field: string text = 1;
+   */
+  text: string;
+
+  /**
+   * stored earlier: no LLM call was made
+   *
+   * @generated from field: bool cached = 2;
+   */
+  cached: boolean;
+};
+
+/**
+ * Describes the message werbot.v1.ExplainCommandResponse.
+ * Use `create(ExplainCommandResponseSchema)` to create a new message.
+ */
+export const ExplainCommandResponseSchema: GenMessage<ExplainCommandResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_access_request, 22);
 
 /**
  * @generated from enum werbot.v1.RequestScope
@@ -731,6 +879,18 @@ export const AccessRequestService: GenService<{
     methodKind: "unary";
     input: typeof ReviewBreakGlassRequestSchema;
     output: typeof ReviewBreakGlassResponseSchema;
+  },
+  /**
+   * Explains a command or plan approval in plain language through the
+   * organization's LLM; only who may decide it asks. The first explanation is
+   * stored and returned cached afterwards.
+   *
+   * @generated from rpc werbot.v1.AccessRequestService.ExplainCommand
+   */
+  explainCommand: {
+    methodKind: "unary";
+    input: typeof ExplainCommandRequestSchema;
+    output: typeof ExplainCommandResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_access_request, 0);

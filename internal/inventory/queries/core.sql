@@ -152,7 +152,7 @@ SELECT host_key_ciphertext, host_key_key_id FROM gateway WHERE id = @id AND org_
 -- name: ListInstances :many
 SELECT id, gateway_id, org_id, hostname, version, cert_serial, connectors, client_ip,
        cert_expires_at, created_at, last_seen_at,
-       coalesce(last_seen_at > now() - interval '45 seconds', false)::bool AS online
+       coalesce(last_seen_at > now() - interval '45 seconds', false)::bool AS online, modules
 FROM gateway_instance
 WHERE org_id = @org_id
 ORDER BY created_at, id;
@@ -166,7 +166,7 @@ WITH first_use AS (
 )
 SELECT i.id, i.gateway_id, i.org_id, i.hostname, i.version, i.cert_serial, i.connectors, i.client_ip,
        i.cert_expires_at, i.created_at, i.last_seen_at,
-       coalesce(i.last_seen_at > now() - interval '45 seconds', false)::bool AS online
+       coalesce(i.last_seen_at > now() - interval '45 seconds', false)::bool AS online, i.modules
 FROM gateway_instance i
 WHERE i.id = @id AND i.gateway_id = @gateway_id AND @cert_serial IN (i.cert_serial, i.prev_cert_serial);
 
@@ -185,7 +185,11 @@ SET prev_cert_serial = coalesce(prev_cert_serial, cert_serial), cert_serial = @c
 WHERE id = @id;
 
 -- name: HeartbeatInstance :execrows
-UPDATE gateway_instance SET last_seen_at = now(), version = @version, connectors = @connectors WHERE id = @id;
+UPDATE gateway_instance SET last_seen_at = now(), version = @version, connectors = @connectors, modules = @modules WHERE id = @id;
+
+-- name: InstanceModules :one
+-- The modules the instance runs, as its last heartbeat sent them.
+SELECT modules FROM gateway_instance WHERE id = @id AND org_id = @org_id;
 
 -- name: DeleteInstance :one
 DELETE FROM gateway_instance WHERE id = @id AND org_id = @org_id RETURNING gateway_id;

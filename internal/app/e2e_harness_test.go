@@ -304,5 +304,6 @@ func (s *stack) services(t *testing.T) *services {
 	o := testServeOpts(t, config.Config{SecretKey: bytes.Repeat([]byte{1}, 32)}, s.pool)
 	svc, err := newServices(context.Background(), config.Config{DataDir: t.TempDir()}, s.pool, o.Box, o.CA, o.Signer, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
+	require.NoError(t, svc.newJobs(s.pool, slog.New(slog.DiscardHandler)))
 	return svc
 }

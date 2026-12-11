@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	gossh "golang.org/x/crypto/ssh"
@@ -23,7 +24,10 @@ import (
 // (p.deny). A spool at SpoolMax, or one that cannot write, refuses the kinds the
 // resource type records: recording is mandatory for them. A credential reference
 // that does not resolve ends the started session with "error" instead: the
-// error wraps secrets.ErrUnavailable or ErrNotFound.
+// error wraps secrets.ErrUnavailable or ErrNotFound. So does a credential
+// issuer that fails (ErrIssue), after what the others issued is released.
+// A session gate that refuses (ErrGateDenied) ends it gate_denied before
+// any issuer runs.
 func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	if err := p.active.reserve(p.cfg.MaxSessions); err != nil {
 		p.deny(ctx, r, AccessRequest{}, err)
@@ -35,12 +39,52 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 		p.deny(ctx, r, req, err)
 		return nil, p.reject(err)
 	}
+	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
 	if s.Secret, err = p.resolve(ctx, s, s.Secret); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
 		return nil, err
 	}
+	if err := p.admitSession(ctx, s); err != nil { // ends gate_denied; no denial
+		return nil, err
+	}
+	if err := p.issue(ctx, s); err != nil {
+		p.abort(s) // releases what was issued, ends "error"; no denial
+		return nil, err
+	}
 	return s, nil
 }
+
+// start records the session of req on the server (startErr maps a
+// refusal) and refuses it when a module it requires is not here.
+func (p *Pipeline) start(ctx context.Context, r OpenRequest, req AccessRequest, args startArgs) (started, error) {
+	st, err := p.ctl.StartSession(ctx, req.User.ID, req.Resource.ID, r.ClientIP, r.Kind, r.Target, req.Command, req.Classes, req.Paths, args)
+	if err != nil {
+		return started{}, startErr(err)
+	}
+	return st, p.requireModules(st)
+}
+
+// requireModules refuses the started session st when a module it requires
+// is not initialized here or is unavailable (Runtime.Unavailable): the
+// session ends module_unavailable.
+func (p *Pipeline) requireModules(st started) error {
+	if len(st.Required) == 0 {
+		return nil
+	}
+	here := p.cfg.Runtime.Available(p.cfg.Modules)
+	for _, m := range st.Required {
+		if !slices.Contains(here, m) {
+			if err := p.spool.End(st.ID, endModuleUnavailable, nil, nil); err != nil {
+				p.log.Error("session: end not spooled; the server closes it as lost", "session_id", st.ID, "reason", endModuleUnavailable, "error", err)
+			}
+			return ErrModuleUnavailable
+		}
+	}
+	return nil
+}
+
+// endModuleUnavailable ends a started session whose required module is not here.
+const endModuleUnavailable = "module_unavailable"
 
 func (p *Pipeline) reject(err error) error {
 	switch {
@@ -112,7 +156,7 @@ func (p *Pipeline) resolve(ctx context.Context, s *Session, sec Secret) (Secret,
 	if err != nil {
 		return Secret{}, err
 	}
-	return Secret{Kind: sec.Kind, Value: v}, nil
+	return Secret{Kind: sec.Kind, Value: v, Username: sec.Username}, nil
 }
 
 // fetchResult is the result label of a failed fetch.
@@ -141,17 +185,63 @@ func usable(kind string, v []byte) error {
 	return err
 }
 
-// probeCredential is GetProbeCredential with its reference resolved: a
-// failure is the check's error, never an empty credential (Ruling G11: no audit).
+// probeCredential is GetProbeCredential of the control plane the pipeline
+// has at the call, its reference unresolved: a check resolves its
+// credentials together (resolveAll).
 func (p *Pipeline) probeCredential(ctx context.Context, resourceID uuid.UUID, configVersion int64, slot string) (Secret, int64, error) {
-	sec, version, err := p.ctl.GetProbeCredential(ctx, resourceID, configVersion, slot)
-	if err != nil {
-		return Secret{}, 0, err
-	}
-	sec, err = p.resolve(ctx, nil, sec)
-	return sec, version, err
+	return p.ctl.GetProbeCredential(ctx, resourceID, configVersion, slot)
 }
 
-// snapshotApplied gives the resolver the secret stores of a snapshot that
-// compiled; the tunnel calls it on its stream goroutine only.
-func (p *Pipeline) snapshotApplied(s *gatewayv1.Snapshot) { p.resolver.Update(s.GetSecretStores()) }
+// resolveAll is secs with their references resolved in one ResolveAll,
+// each value checked for its kind; failed is the index of the first secret
+// whose reference failed (-1: none). No session: neither audited nor
+// logged here (Ruling G11).
+func (p *Pipeline) resolveAll(ctx context.Context, secs []Secret) (out []Secret, failed int, err error) {
+	var refs []string
+	var at []int // the index in secs of each ref
+	for i, sec := range secs {
+		if sec.ref != "" {
+			refs, at = append(refs, sec.ref), append(at, i)
+		}
+	}
+	out = slices.Clone(secs)
+	if len(refs) == 0 {
+		return out, -1, nil
+	}
+	vals, fs, err := p.resolver.ResolveAll(ctx, refs, func(j int, v []byte) error { return usable(secs[at[j]].Kind, v) })
+	if err != nil {
+		for j, f := range fs {
+			if f.Error != "" {
+				return nil, at[j], err
+			}
+		}
+		return nil, at[0], err
+	}
+	for j, i := range at {
+		out[i] = Secret{Kind: secs[i].Kind, Value: vals[j], Username: secs[i].Username}
+	}
+	return out, -1, nil
+}
+
+// snapshotApplied gives the resolver the secret stores, Licenses the grants
+// and the Runtime the module parts of a snapshot that compiled, before its
+// Policy, so a session opened next sees them; the tunnel calls it on its
+// stream goroutine only.
+func (p *Pipeline) snapshotApplied(s *gatewayv1.Snapshot) {
+	p.resolver.Update(s.GetSecretStores())
+	p.cfg.Licenses.Set(s.GetLicense())
+	p.cfg.Runtime.applyParts(s)
+}
+
+// moduleSnapshotTimeout bounds the module callbacks of one snapshot.
+const moduleSnapshotTimeout = 5 * time.Second
+
+// modulesApplied runs the module callbacks of a snapshot whose Policy is
+// stored (after snapshotApplied, so with its grants and parts); they share a
+// deadline of moduleSnapshotTimeout. The tunnel calls it
+// on its stream goroutine only.
+func (p *Pipeline) modulesApplied(s *gatewayv1.Snapshot) {
+	ctx, cancel := context.WithTimeout(p.stop, moduleSnapshotTimeout)
+	defer cancel()
+	p.cfg.Runtime.runCallbacks(ctx, s)
+}

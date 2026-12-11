@@ -64,7 +64,7 @@ func (r *Recordings) copyChain(ctx context.Context, p principal.Principal, sessi
 
 	prev, size, missing := hashchain.Genesis(), int64(0), false
 	for seq := range int(rec.Chunks) {
-		gz, err := r.readChunk(ctx, orgID, sessionID, seq)
+		gz, err := r.readChunk(ctx, orgID, sessionID, seq, chunkVersion(rec.ChunkVersions, seq))
 		if errors.Is(err, fs.ErrNotExist) {
 			missing = true
 			break
@@ -93,8 +93,8 @@ func (r *Recordings) copyChain(ctx context.Context, p principal.Principal, sessi
 	return Verification{Verified: true}, nil
 }
 
-func (r *Recordings) readChunk(ctx context.Context, orgID, sessionID uuid.UUID, seq int) ([]byte, error) {
-	rc, err := r.store.Get(ctx, orgID, sessionID, seq)
+func (r *Recordings) readChunk(ctx context.Context, orgID, sessionID uuid.UUID, seq int, version string) ([]byte, error) {
+	rc, err := r.store.Get(ctx, orgID, sessionID, seq, version)
 	if err != nil {
 		return nil, err
 	}

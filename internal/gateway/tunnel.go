@@ -61,6 +61,7 @@ type tunnelClient struct {
 	onOpenStream func(ticketID uuid.UUID)
 	onTerminate  func(sessionID uuid.UUID)
 	onSnapshot   func(s *gatewayv1.Snapshot) // a snapshot that compiled, before its Policy is stored
+	onModules    func(s *gatewayv1.Snapshot) // the same snapshot once its Policy is stored: the module callbacks
 
 	mu           sync.Mutex
 	cancelStream context.CancelCauseFunc // the current stream

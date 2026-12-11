@@ -7,6 +7,7 @@
 	import { isMe } from '#lib/me.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import RoleLabel from './RoleLabel.svelte';
+	import { memberStatus } from './status.js';
 
 	interface Props {
 		member: Member | null;
@@ -15,11 +16,12 @@
 		roleOptions: SelectOption[];
 		joined: string;
 		onremove: () => void;
+		onreactivate: () => void;
 		onrole: (role: number) => void;
 		onclose: () => void;
 	}
 
-	let { member, teams, locked, roleOptions, joined, onremove, onrole, onclose }: Props = $props();
+	let { member, teams, locked, roleOptions, joined, onremove, onreactivate, onrole, onclose }: Props = $props();
 
 	// freeze member and its derived props while the close animation plays
 	const shown = keepLast(() => member && { member, locked, joined });
@@ -49,6 +51,9 @@
 		</PropertyRow>
 	{/if}
 	{#snippet footer()}
+		{#if shown.value && memberStatus(shown.value.member).disabled}
+			<Button variant="solid" size={40} disabled={shown.value.locked} onclick={onreactivate}>{m.members_reactivate()}</Button>
+		{/if}
 		<Button scheme="w" variant="solid" size={40} iconLeft="trash" disabled={shown.value?.locked ?? locked} onclick={onremove}>{m.members_remove()}</Button>
 	{/snippet}
 </Drawer>

@@ -28,6 +28,13 @@ message ApprovalPolicy {
   bool break_glass = 10;
   string created_by = 11;
   google.protobuf.Timestamp created_at = 12;
+  // The module approval rule deciding requests of this manual policy, set by
+  // its module; empty: the core rule (the first vote decides).
+  string rule = 13;
+  // Approvers may decide requests under this manual policy from a chat
+  // (Slack, Teams, Telegram); a request needs it on every manual policy that
+  // governs it.
+  bool chat_approve = 14;
 }
 
 message ListApprovalPoliciesRequest {}
@@ -49,6 +56,7 @@ message CreateApprovalPolicyRequest {
   bool require_reason = 8;
   bool four_eyes = 9;
   bool break_glass = 10;
+  bool chat_approve = 14;
 }
 message CreateApprovalPolicyResponse {
   ApprovalPolicy approval_policy = 1;
@@ -69,6 +77,11 @@ message UpdateApprovalPolicyRequest {
   bool require_reason = 8;
   bool four_eyes = 9;
   bool break_glass = 10;
+  // Unset or the current rule keeps it; "" removes it (the core rule then
+  // decides); a module sets it, so any other value is refused.
+  optional string rule = 13;
+  // Unset: off, as every field of the full replace.
+  bool chat_approve = 14;
 }
 message UpdateApprovalPolicyResponse {
   ApprovalPolicy approval_policy = 1;

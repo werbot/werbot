@@ -33,7 +33,7 @@ func TestObserveLocalBridge(t *testing.T) {
 	assert.Equal(t, [2]int{120, 40}, [2]int{f.cols, f.rows})
 
 	require.NoError(t, gw.Close(ReasonClosed))
-	err = within(t, func() error { _, _, _, err := p.Read(); return err })
+	err = within(t, func() error { _, _, _, _, err := p.Read(); return err })
 	assert.Equal(t, CloseError{Reason: ReasonClosed}, err)
 	require.NoError(t, take(t, g.results))
 	drained(t, b)

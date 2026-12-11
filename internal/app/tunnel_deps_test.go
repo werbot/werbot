@@ -124,7 +124,7 @@ func TestSnapshotUserCAKeys(t *testing.T) {
 	snap, err := buildSnapshot(context.Background(), b, org, gw)
 	require.NoError(t, err)
 	var stored string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT public_key FROM org_ssh_ca WHERE org_id = $1", org).Scan(&stored))
+	require.NoError(t, s.pool.QueryRow(ctx, "SELECT public_key FROM org_ca WHERE org_id = $1 AND purpose = 'user'", org).Scan(&stored))
 	assert.Equal(t, []string{stored}, snap.GetUserCaKeys())
 	want, err := s.d.Identity.UserCAPublicKeys(ctx, org)
 	require.NoError(t, err)

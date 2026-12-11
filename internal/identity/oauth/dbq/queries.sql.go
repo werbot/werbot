@@ -333,6 +333,44 @@ func (q *Queries) DenyDeviceCode(ctx context.Context, userCode string) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const finishSigningKeyRotation = `-- name: FinishSigningKeyRotation :one
+UPDATE oauth_signing_key SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id,
+    key_store = next_key_store, key_ref = next_key_ref, public_jwk = next_public_jwk,
+    org_id = CASE WHEN next_key_ref IS NULL THEN NULL ELSE org_id END,
+    next_ciphertext = NULL, next_key_id = NULL, next_key_store = NULL, next_key_ref = NULL, next_public_jwk = NULL,
+    rotation_state = 'standby', rotation_started_at = NULL
+WHERE id = 1 AND rotation_state = 'rotating'
+RETURNING id, ciphertext, key_id, public_jwk, created_at, generation, key_store, key_ref, org_id, next_ciphertext, next_key_id, next_public_jwk, next_key_store, next_key_ref, rotation_state, rotation_started_at, crypto_ciphertext, crypto_key_id
+`
+
+// The next key becomes the current one; the old key is dropped, and so is
+// the organization once no key is in a key store.
+func (q *Queries) FinishSigningKeyRotation(ctx context.Context) (OauthSigningKey, error) {
+	row := q.db.QueryRow(ctx, finishSigningKeyRotation)
+	var i OauthSigningKey
+	err := row.Scan(
+		&i.ID,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicJwk,
+		&i.CreatedAt,
+		&i.Generation,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.OrgID,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicJwk,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CryptoCiphertext,
+		&i.CryptoKeyID,
+	)
+	return i, err
+}
+
 const gCClientMetadata = `-- name: GCClientMetadata :execrows
 DELETE FROM oauth_client_metadata WHERE expires_at < now() - interval '1 day'
 `
@@ -465,6 +503,7 @@ func (q *Queries) GetClientMetadata(ctx context.Context, clientID string) ([]byt
 const getLiveCLISession = `-- name: GetLiveCLISession :one
 SELECT c.id, c.org_id, c.user_id, c.client_id, c.agent_id FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 WHERE c.refresh_hash = $1 AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now()
 `
@@ -477,9 +516,9 @@ type GetLiveCLISessionRow struct {
 	AgentID  *uuid.UUID
 }
 
-// The session of a refresh token, if live under the current settings.
-// agent_id with client_id werbot-cli: an agent profile; with a URL
-// client_id: an MCP client session.
+// The session of a refresh token, if live under the current settings and
+// its member enabled. agent_id with client_id werbot-cli: an agent profile;
+// with a URL client_id: an MCP client session.
 func (q *Queries) GetLiveCLISession(ctx context.Context, refreshHash []byte) (GetLiveCLISessionRow, error) {
 	row := q.db.QueryRow(ctx, getLiveCLISession, refreshHash)
 	var i GetLiveCLISessionRow
@@ -547,35 +586,58 @@ func (q *Queries) GetPendingDeviceCode(ctx context.Context, userCode string) (Ge
 }
 
 const getSigningKey = `-- name: GetSigningKey :one
-SELECT ciphertext, key_id FROM oauth_signing_key WHERE id = 1
+SELECT id, ciphertext, key_id, public_jwk, created_at, generation, key_store, key_ref, org_id, next_ciphertext, next_key_id, next_public_jwk, next_key_store, next_key_ref, rotation_state, rotation_started_at, crypto_ciphertext, crypto_key_id FROM oauth_signing_key WHERE id = 1
 `
 
-type GetSigningKeyRow struct {
-	Ciphertext []byte
-	KeyID      string
-}
-
-func (q *Queries) GetSigningKey(ctx context.Context) (GetSigningKeyRow, error) {
+func (q *Queries) GetSigningKey(ctx context.Context) (OauthSigningKey, error) {
 	row := q.db.QueryRow(ctx, getSigningKey)
-	var i GetSigningKeyRow
-	err := row.Scan(&i.Ciphertext, &i.KeyID)
+	var i OauthSigningKey
+	err := row.Scan(
+		&i.ID,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicJwk,
+		&i.CreatedAt,
+		&i.Generation,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.OrgID,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicJwk,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CryptoCiphertext,
+		&i.CryptoKeyID,
+	)
 	return i, err
 }
 
 const insertSigningKey = `-- name: InsertSigningKey :exec
-INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk)
-VALUES (1, $1, $2, $3)
+INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk, crypto_ciphertext, crypto_key_id)
+VALUES (1, $1, $2::text, $3, $4, $5::text)
 ON CONFLICT (id) DO NOTHING
 `
 
 type InsertSigningKeyParams struct {
-	Ciphertext []byte
-	KeyID      string
-	PublicJwk  []byte
+	Ciphertext       []byte
+	KeyID            string
+	PublicJwk        []byte
+	CryptoCiphertext []byte
+	CryptoKeyID      string
 }
 
+// Concurrent first uses race here: the first insert wins, the rest re-read.
 func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyParams) error {
-	_, err := q.db.Exec(ctx, insertSigningKey, arg.Ciphertext, arg.KeyID, arg.PublicJwk)
+	_, err := q.db.Exec(ctx, insertSigningKey,
+		arg.Ciphertext,
+		arg.KeyID,
+		arg.PublicJwk,
+		arg.CryptoCiphertext,
+		arg.CryptoKeyID,
+	)
 	return err
 }
 
@@ -642,7 +704,7 @@ func (q *Queries) ListAgentProfiles(ctx context.Context, arg ListAgentProfilesPa
 
 const liveCLISessionMember = `-- name: LiveCLISessionMember :one
 SELECT c.id, c.agent_id, a.name AS agent_name FROM cli_session c
-JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 LEFT JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
 WHERE c.id = $1 AND c.org_id = $2 AND c.user_id = $3 AND c.client_id = 'werbot-cli'
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now()
@@ -660,9 +722,9 @@ type LiveCLISessionMemberRow struct {
 	AgentName *string
 }
 
-// A token exchange subject: its werbot-cli session is live and its user a
-// member; an agent profile also names its agent. An MCP client session is
-// never a subject.
+// A token exchange subject: its werbot-cli session is live and its user an
+// enabled member; an agent profile also names its agent. An MCP client
+// session is never a subject.
 func (q *Queries) LiveCLISessionMember(ctx context.Context, arg LiveCLISessionMemberParams) (LiveCLISessionMemberRow, error) {
 	row := q.db.QueryRow(ctx, liveCLISessionMember, arg.ID, arg.OrgID, arg.UserID)
 	var i LiveCLISessionMemberRow
@@ -703,6 +765,36 @@ func (q *Queries) LockProfileAgent(ctx context.Context, arg LockProfileAgentPara
 	return i, err
 }
 
+const lockSigningKey = `-- name: LockSigningKey :one
+SELECT id, ciphertext, key_id, public_jwk, created_at, generation, key_store, key_ref, org_id, next_ciphertext, next_key_id, next_public_jwk, next_key_store, next_key_ref, rotation_state, rotation_started_at, crypto_ciphertext, crypto_key_id FROM oauth_signing_key WHERE id = 1 FOR UPDATE
+`
+
+func (q *Queries) LockSigningKey(ctx context.Context) (OauthSigningKey, error) {
+	row := q.db.QueryRow(ctx, lockSigningKey)
+	var i OauthSigningKey
+	err := row.Scan(
+		&i.ID,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicJwk,
+		&i.CreatedAt,
+		&i.Generation,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.OrgID,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicJwk,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CryptoCiphertext,
+		&i.CryptoKeyID,
+	)
+	return i, err
+}
+
 const logoutCLISession = `-- name: LogoutCLISession :one
 UPDATE cli_session SET revoked_at = now(), revoke_reason = 'logout'
 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
@@ -719,6 +811,15 @@ func (q *Queries) LogoutCLISession(ctx context.Context, arg LogoutCLISessionPara
 	var org_id uuid.UUID
 	err := row.Scan(&org_id)
 	return org_id, err
+}
+
+const notifySigningKeyChanged = `-- name: NotifySigningKeyChanged :exec
+SELECT pg_notify($1::text, '')
+`
+
+func (q *Queries) NotifySigningKeyChanged(ctx context.Context, channel string) error {
+	_, err := q.db.Exec(ctx, notifySigningKeyChanged, channel)
+	return err
 }
 
 const pollDeviceCode = `-- name: PollDeviceCode :one
@@ -910,4 +1011,73 @@ func (q *Queries) SaveClientMetadata(ctx context.Context, arg SaveClientMetadata
 		arg.Error,
 	)
 	return err
+}
+
+const setSigningCryptoKey = `-- name: SetSigningCryptoKey :exec
+UPDATE oauth_signing_key SET crypto_ciphertext = $1, crypto_key_id = $2::text
+WHERE id = 1 AND crypto_ciphertext IS NULL
+`
+
+type SetSigningCryptoKeyParams struct {
+	CryptoCiphertext []byte
+	CryptoKeyID      string
+}
+
+// Backfills the op CryptoKey once; a concurrent backfill of the same value is a no-op.
+func (q *Queries) SetSigningCryptoKey(ctx context.Context, arg SetSigningCryptoKeyParams) error {
+	_, err := q.db.Exec(ctx, setSigningCryptoKey, arg.CryptoCiphertext, arg.CryptoKeyID)
+	return err
+}
+
+const startSigningKeyRotation = `-- name: StartSigningKeyRotation :one
+UPDATE oauth_signing_key SET next_ciphertext = $1, next_key_id = $2,
+    next_key_store = $3, next_key_ref = $4, next_public_jwk = $5,
+    org_id = coalesce($6, org_id), rotation_state = 'rotating', rotation_started_at = $7::timestamptz
+WHERE id = 1
+RETURNING id, ciphertext, key_id, public_jwk, created_at, generation, key_store, key_ref, org_id, next_ciphertext, next_key_id, next_public_jwk, next_key_store, next_key_ref, rotation_state, rotation_started_at, crypto_ciphertext, crypto_key_id
+`
+
+type StartSigningKeyRotationParams struct {
+	NextCiphertext []byte
+	NextKeyID      *string
+	NextKeyStore   *string
+	NextKeyRef     *string
+	NextPublicJwk  []byte
+	OrgID          *uuid.UUID
+	StartedAt      time.Time
+}
+
+// The organization of a key store key holds both keys (one org_id per row).
+func (q *Queries) StartSigningKeyRotation(ctx context.Context, arg StartSigningKeyRotationParams) (OauthSigningKey, error) {
+	row := q.db.QueryRow(ctx, startSigningKeyRotation,
+		arg.NextCiphertext,
+		arg.NextKeyID,
+		arg.NextKeyStore,
+		arg.NextKeyRef,
+		arg.NextPublicJwk,
+		arg.OrgID,
+		arg.StartedAt,
+	)
+	var i OauthSigningKey
+	err := row.Scan(
+		&i.ID,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicJwk,
+		&i.CreatedAt,
+		&i.Generation,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.OrgID,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicJwk,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CryptoCiphertext,
+		&i.CryptoKeyID,
+	)
+	return i, err
 }

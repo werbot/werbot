@@ -37,5 +37,5 @@ export async function loginAsOwner(page: Page): Promise<void> {
 export async function loginWithNext(page: Page, user: { email: string; password: string } = OWNER): Promise<void> {
 	await page.getByLabel(en.field_email, { exact: true }).fill(user.email);
 	await page.getByLabel(en.field_password, { exact: true }).fill(user.password);
-	await page.getByRole('button', { name: en.auth_login_submit }).click();
+	await page.getByRole('button', { name: en.auth_login_submit, exact: true }).click();
 }

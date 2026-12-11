@@ -81,7 +81,9 @@ func parseAPIURL(s string) (*url.URL, error) {
 	return u, nil
 }
 
-const connectPrefix = "/werbot.v1."
+// connectPrefix covers the core (/werbot.v1.) and module (/werbot.ee.v1.)
+// Connect services.
+const connectPrefix = "/werbot."
 
 // apiPrefixes are the paths proxied to the API server: Connect, /api/ and the
 // OAuth authorization server of the CLI.

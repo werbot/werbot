@@ -72,7 +72,7 @@ func (e retEnv) runAsync(t *testing.T) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		done <- audit.NewRetention(e.pool, 720*time.Hour, slog.New(slog.DiscardHandler)).Run(context.Background(), time.Now())
+		done <- audit.NewRetention(e.pool, 720*time.Hour, nil, slog.New(slog.DiscardHandler)).Run(context.Background(), time.Now())
 	}()
 	return done
 }

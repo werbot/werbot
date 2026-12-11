@@ -6,9 +6,12 @@ import { parseLabelFilter } from '#lib/resources/labels.js';
 import type { TabOption } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
 
+const MINUTE = 60_000;
 const DAY = 86_400_000;
 // identity.RotationGrace: FinishRotation without force waits this long for pending hosts
 const ROTATION_GRACE = 3 * DAY;
+// oauth.RotationSettle + the validity of what the previous key signed: sshca.UserCertTTL, oauth.OAuthKeyGrace
+const STILL_VALID: Record<string, number> = { user: 61 * MINUTE, oauth: 16 * MINUTE };
 
 /** The tabs of /hosts and /hosts/tokens: two routes under one header. */
 export const hostTabs = (): TabOption[] => [
@@ -26,11 +29,27 @@ export function certExpiresSoon(expiresAt: Date, now: Date): boolean {
 	return expiresAt.getTime() - now.getTime() < 7 * DAY;
 }
 
-/** FinishRotation refuses without force while hosts are pending and the 72 h grace has not passed. */
+/**
+ * FinishRotation refuses without force while what the previous key signed may be in use: user
+ * certificates (61 min) and AS tokens (16 min) after the start, pending hosts within the 72 h grace.
+ */
 export function rotationNeedsForce(ca: OrgCA, now: Date): boolean {
-	if (ca.hostsPending <= 0 || !ca.rotationStartedAt) return false;
-	return now.getTime() < timestampDate(ca.rotationStartedAt).getTime() + ROTATION_GRACE;
+	if (ca.rotationState === 'standby' || !ca.rotationStartedAt) return false;
+	const window = STILL_VALID[ca.purpose] ?? (ca.hostsPending > 0 ? ROTATION_GRACE : 0);
+	return now.getTime() < timestampDate(ca.rotationStartedAt).getTime() + window;
 }
+
+type CaText = { name: () => string; hint: () => string; confirm: () => string; force: (pending: number) => string };
+
+const caTexts: Record<string, CaText> = {
+	user: { name: m.ca_user, hint: m.ca_user_hint, confirm: m.ca_rotate_confirm_user, force: () => m.ca_force_confirm_user() },
+	target: { name: m.ca_target, hint: m.ca_target_hint, confirm: m.ca_rotate_confirm_target, force: (count) => m.ca_force_confirm({ count }) },
+	host: { name: m.ca_host, hint: m.ca_host_hint, confirm: m.ca_rotate_confirm_host, force: (count) => m.ca_force_confirm({ count }) },
+	oauth: { name: m.ca_oauth, hint: m.ca_oauth_hint, confirm: m.ca_rotate_confirm_oauth, force: () => m.ca_force_confirm_oauth() }
+};
+
+/** The texts of a CA card by purpose; an unknown purpose reads as the host CA. */
+export const caText = (purpose: string): CaText => caTexts[purpose] ?? caTexts.host;
 
 /** The target CA keys a manually set up target trusts: the next key only while the target CA rotates (Finish drops the current one). */
 export function targetCaKeys(cas: OrgCA[]): { current: string; next: string } {

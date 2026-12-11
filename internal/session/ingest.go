@@ -3,6 +3,7 @@ package session
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -28,12 +29,15 @@ type Recordings struct {
 	kind   string // recording.store: "fs" | "s3"
 	signer *Signer
 	jobs   JobInserter // nil: querylog chunks are not ingested into query_event
+	locks  *Locks      // nil: no recording.lock
 }
 
 // NewRecordings returns Recordings writing chunks to store of kind storeKind;
-// jobs enqueues querylog.ingest for each accepted querylog chunk, nil none.
-func NewRecordings(pool *pgxpool.Pool, store RecordingStore, storeKind string, signer *Signer, jobs JobInserter) *Recordings {
-	return &Recordings{pool: pool, store: store, kind: storeKind, signer: signer, jobs: jobs}
+// jobs enqueues querylog.ingest for each accepted querylog chunk, nil none,
+// and recording.lock for each finished recording while locks has hooks
+// (locks with hooks need jobs).
+func NewRecordings(pool *pgxpool.Pool, store RecordingStore, storeKind string, signer *Signer, jobs JobInserter, locks *Locks) *Recordings {
+	return &Recordings{pool: pool, store: store, kind: storeKind, signer: signer, jobs: jobs, locks: locks}
 }
 
 // Begin opens the recording of a session whose resource type records its kind
@@ -109,11 +113,12 @@ func (r *Recordings) IngestChunk(ctx context.Context, orgID, instanceID, session
 		// ponytail: Put runs inside the row-locked tx, so a slow store holds a pool
 		// connection and the recording row lock for its duration (bounded by the
 		// gateway's 10 s unary deadline); stage 7a measures it under load.
-		if err := r.store.Put(ctx, orgID, sessionID, seq, gz); err != nil {
+		version, err := r.store.Put(ctx, orgID, sessionID, seq, gz)
+		if err != nil {
 			return fmt.Errorf("recording store: %w: %w", apperr.ErrUnavailable, err)
 		}
 		return r.appendChunk(ctx, tx, st, rec.Format, seq, dbq.AppendRecordingChunkParams{
-			Size: int64(len(gz)), LastHash: hash, SessionID: sessionID, OrgID: orgID})
+			Size: int64(len(gz)), LastHash: hash, Version: version, SessionID: sessionID, OrgID: orgID})
 	})
 }
 
@@ -132,8 +137,11 @@ func (r *Recordings) appendChunk(ctx context.Context, tx pgx.Tx, st Store, forma
 }
 
 // FinishRecording checks the gateway's totals against the ingested chain,
-// signs the manifest and audits "recording.finish". A repeat with the same
-// final hash is a no-op. Without a signer it is apperr.ErrUnavailable.
+// signs the manifest, stores it as the manifest object, audits
+// "recording.finish" and, while lock hooks exist, queues recording.lock. A
+// repeat with the same final hash is a no-op. Without a signer, or when the
+// manifest object cannot be stored, it is apperr.ErrUnavailable and nothing
+// is finished: the gateway retries.
 func (r *Recordings) FinishRecording(ctx context.Context, orgID, instanceID, sessionID uuid.UUID, chunks int, size int64, finalHash []byte) error {
 	if r.signer == nil {
 		return fmt.Errorf("recording signer not loaded: %w", apperr.ErrUnavailable)
@@ -159,17 +167,45 @@ func (r *Recordings) FinishRecording(ctx context.Context, orgID, instanceID, ses
 		if rec.Chunks == 0 || int(rec.Chunks) != chunks || rec.Bytes != size || !bytes.Equal(rec.LastHash, finalHash) {
 			return fmt.Errorf("recording mismatch: server has %d chunks, %d bytes: %w", rec.Chunks, rec.Bytes, apperr.ErrFailedPrecondition)
 		}
-		sig := r.signer.Sign(NewManifest(sessionID, chunks, size, finalHash).Canonical())
-		if err := st.FinishRecording(ctx, dbq.FinishRecordingParams{
-			FinalHash: finalHash, ManifestSignature: sig, SessionID: sessionID, OrgID: orgID}); err != nil {
-			return err
-		}
-		return auditlog.Write(ctx, tx, auditlog.Event{
-			OrgID: &orgID, ActorKind: "gateway", Action: "recording.finish",
-			TargetType: "session", TargetID: sessionID.String(),
-			Data: map[string]any{"gateway_instance_id": instanceID.String(), "chunks": chunks, "bytes": size},
-		})
+		return r.seal(ctx, tx, orgID, instanceID, sessionID, NewManifest(sessionID, chunks, size, finalHash), finalHash)
 	})
+}
+
+// seal stores the signed manifest m as the manifest object, finishes the
+// recording row, audits "recording.finish" and, while lock hooks exist,
+// queues recording.lock, all in tx.
+func (r *Recordings) seal(ctx context.Context, tx pgx.Tx, orgID, instanceID, sessionID uuid.UUID, m Manifest, finalHash []byte) error {
+	manifest := m.Canonical()
+	sig := r.signer.Sign(manifest)
+	version, err := r.store.PutManifest(ctx, orgID, sessionID, r.manifestObject(manifest, sig))
+	if err != nil {
+		return fmt.Errorf("recording manifest object: %w: %w", apperr.ErrUnavailable, err)
+	}
+	if err := newStore(tx).FinishRecording(ctx, dbq.FinishRecordingParams{
+		FinalHash: finalHash, ManifestSignature: sig, ManifestVersion: &version, SessionID: sessionID, OrgID: orgID}); err != nil {
+		return err
+	}
+	if err := auditlog.Write(ctx, tx, auditlog.Event{
+		OrgID: &orgID, ActorKind: "gateway", Action: "recording.finish",
+		TargetType: "session", TargetID: sessionID.String(),
+		Data: map[string]any{"gateway_instance_id": instanceID.String(), "chunks": m.Chunks, "bytes": m.Bytes},
+	}); err != nil || !r.locks.Any() {
+		return err
+	}
+	_, err = r.jobs.InsertTx(ctx, tx, RecordingLockArgs{OrgID: orgID, SessionID: sessionID}, nil)
+	return err
+}
+
+// manifestObject is the stored manifest: verifiable on its own with the
+// public key it carries, which must match the server's recording key.
+func (r *Recordings) manifestObject(manifest, sig []byte) []byte {
+	b, _ := json.Marshal(struct { // bytes and the canonical manifest: cannot fail
+		Version   int             `json:"version"`
+		Manifest  json.RawMessage `json:"manifest"`
+		Signature []byte          `json:"signature"`
+		PublicKey []byte          `json:"public_key"`
+	}{1, manifest, sig, r.signer.PublicKey()})
+	return b
 }
 
 // checkInstance denies access to a session not served by instanceID of orgID.

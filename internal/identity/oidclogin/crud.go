@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oidclogin/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
@@ -129,7 +130,7 @@ func (s *Store) Delete(ctx context.Context, p principal.Principal, id uuid.UUID)
 }
 
 // checkTeams refuses mapped teams outside the organization of p.
-func checkTeams(ctx context.Context, q *dbq.Queries, p principal.Principal, rules []MappingRule) error {
+func checkTeams(ctx context.Context, q *dbq.Queries, p principal.Principal, rules []identity.ClaimMapping) error {
 	var ids []uuid.UUID
 	for _, r := range rules {
 		if r.TeamID != nil {

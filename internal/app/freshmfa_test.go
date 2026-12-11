@@ -54,6 +54,7 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.MemberServiceUpdateMemberRoleProcedure,
 		werbotv1connect.MemberServiceRemoveMemberProcedure,
 		werbotv1connect.MemberServiceInviteMemberProcedure,
+		werbotv1connect.MemberServiceReactivateMemberProcedure,
 		werbotv1connect.TeamServiceAddTeamMemberProcedure,
 		werbotv1connect.TeamServiceRemoveTeamMemberProcedure,
 		werbotv1connect.ResourceServiceSetCredentialProcedure,
@@ -77,6 +78,9 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.SecretStoreServiceCreateSecretStoreProcedure,
 		werbotv1connect.SecretStoreServiceUpdateSecretStoreProcedure,
 		werbotv1connect.SecretStoreServiceDeleteSecretStoreProcedure,
+		werbotv1connect.LicenseServiceSetLicenseProcedure,
+		werbotv1connect.LicenseServiceDeleteLicenseProcedure,
+		werbotv1connect.SessionServiceModerateSessionProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -122,6 +126,11 @@ func TestFreshMFAProceduresCA(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_ca_proto.Services().ByName("CAService"), "StartRotation", "FinishRotation")
 }
 
+// Setting and deleting the license need a fresh MFA; reading it does not.
+func TestFreshMFAProceduresLicense(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_license_proto.Services().ByName("LicenseService"), "SetLicense", "DeleteLicense")
+}
+
 // Revoking a host and creating or revoking a join token need a fresh MFA;
 // lists and the public Enroll, BeginRenew and Renew do not.
 func TestFreshMFAProceduresHost(t *testing.T) {
@@ -139,6 +148,12 @@ func TestFreshMFAProceduresAuditSink(t *testing.T) {
 func TestFreshMFAProceduresSecretStore(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_secret_store_proto.Services().ByName("SecretStoreService"),
 		"CreateSecretStore", "UpdateSecretStore", "DeleteSecretStore")
+}
+
+// Moderating a session needs a fresh MFA; listing, reading, verifying and
+// terminating sessions do not.
+func TestFreshMFAProceduresSession(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_session_proto.Services().ByName("SessionService"), "ModerateSession")
 }
 
 func assertDenied(t *testing.T, err error, text, name string) {
@@ -189,4 +204,39 @@ func TestEnrollmentGateAgentToken(t *testing.T) {
 		withBearer(&werbotv1.ListAccessibleResourcesRequest{}, run))
 	assertDenied(t, err, "mfa enrollment required", "ListAccessibleResources")
 	assertDenied(t, r.issueCert(t, run), "mfa enrollment required", "IssueUserCert")
+}
+
+// TestChatApproveEnableRequiresFreshMFA: an owner with a factor whose session
+// passed it 6 min ago cannot turn chat approval on; 1 min ago it can.
+func TestChatApproveEnableRequiresFreshMFA(t *testing.T) {
+	r := startAgentRig(t)
+	ctx := context.Background()
+	enrollTOTP(t, newMFAClients(r.web, r.base))
+	mfaAgo := func(d string) {
+		_, err := r.pool.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
+		require.NoError(t, err)
+	}
+	pols := werbotv1connect.NewApprovalPolicyServiceClient(r.web, r.base)
+	mfaAgo("1 minute")
+	created, err := pols.CreateApprovalPolicy(ctx, connect.NewRequest(&werbotv1.CreateApprovalPolicyRequest{Name: "prod", Mode: "manual",
+		ResourceSelector: &werbotv1.ResourceSelector{Labels: map[string]string{"env": "prod"}}, Requesters: &werbotv1.Subjects{AllUsers: true}}))
+	require.NoError(t, err, "positive control: a fresh session")
+	id := created.Msg.GetApprovalPolicy().GetId()
+	enable := func() error {
+		_, err := pols.UpdateApprovalPolicy(ctx, connect.NewRequest(&werbotv1.UpdateApprovalPolicyRequest{Id: id, Name: "prod", Mode: "manual",
+			ResourceSelector: &werbotv1.ResourceSelector{Labels: map[string]string{"env": "prod"}},
+			Requesters:       &werbotv1.Subjects{AllUsers: true}, ChatApprove: true}))
+		return err
+	}
+	stored := func() (on bool) {
+		require.NoError(t, r.pool.QueryRow(ctx, "SELECT chat_approve FROM approval_policy WHERE id = $1", id).Scan(&on))
+		return on
+	}
+
+	mfaAgo("6 minutes")
+	assertDenied(t, enable(), "mfa required", "6 min after the factor")
+	assert.False(t, stored(), "unchanged")
+	mfaAgo("1 minute")
+	require.NoError(t, enable(), "1 min after the factor")
+	assert.True(t, stored())
 }

@@ -12,15 +12,11 @@ import (
 	"maps"
 	"net/http"
 	"sync"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/sdk/secrets"
 )
-
-// FetchTimeout bounds one Fetch or Ping: the login, the mount lookup and the read.
-const FetchTimeout = 5 * time.Second
 
 func init() { secrets.Register(New()) }
 
@@ -41,10 +37,10 @@ func (*Provider) Kind() string { return "vault" }
 // no token; a 403 on the read drops the token and logs in once more, a
 // second 403 is ErrNotFound.
 func (p *Provider) Fetch(ctx context.Context, store secrets.Store, ref secrets.Ref, auth secrets.Auth) ([]byte, error) {
-	if r, err := secrets.ParseRef(ref.String()); err != nil || r != ref || reservedMount(ref.Mount) {
+	if r, err := secrets.ParseRef(ref.String()); err != nil || r != ref || ref.Scheme != "" || reservedMount(ref.Mount) {
 		return nil, fmt.Errorf("%w: vault reference", secrets.ErrNotFound)
 	}
-	ctx, cancel := context.WithTimeout(ctx, FetchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, secrets.FetchTimeout)
 	defer cancel()
 	e, err := p.entry(store, auth)
 	if err != nil {
@@ -68,7 +64,7 @@ func (p *Provider) Fetch(ctx context.Context, store secrets.Store, ref secrets.R
 // Ping checks that the store answers and the token is valid: it logs in when
 // there is no token and looks the token up. It reads no value.
 func (p *Provider) Ping(ctx context.Context, store secrets.Store, auth secrets.Auth) error {
-	ctx, cancel := context.WithTimeout(ctx, FetchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, secrets.FetchTimeout)
 	defer cancel()
 	e, err := p.entry(store, auth)
 	if err != nil {

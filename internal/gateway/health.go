@@ -33,8 +33,6 @@ const (
 // probers returns the n instances that probe a resource: those with the highest
 // FNV-64a of resource id || instance id (rendezvous hashing), so a change in the
 // pool moves only the resources of the instances that came or went.
-//
-//nolint:unparam // n is part of the contract; the caller passes probersPerResource
 func probers(resourceID uuid.UUID, instances []uuid.UUID, n int) []uuid.UUID {
 	score := func(id uuid.UUID) uint64 {
 		h := fnv.New64a()

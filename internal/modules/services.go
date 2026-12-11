@@ -1,0 +1,179 @@
+package modules
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rate"
+	"github.com/werbot/werbot/sdk"
+)
+
+// maxMailRecipients bounds the addresses of one Host.Mail.
+const maxMailRecipients = 50
+
+// identName is a leader name or a NOTIFY channel.
+var identName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+func (m *module) Auth() sdk.Auth { return auth{} }
+
+// SafeHTTP is a copy of the host's safehttp client: its transport is shared.
+func (m *module) SafeHTTP() *http.Client {
+	c := *m.host.http
+	return &c
+}
+
+// Audit writes e as the module's audit event: actor kind user with
+// ActorUserID, else system; the client IP of the request.
+func (m *module) Audit(ctx context.Context, tx pgx.Tx, e sdk.AuditEvent) error {
+	data, err := auditData(e.Data)
+	if err != nil {
+		return err
+	}
+	ev := auditlog.Event{ActorUserID: e.ActorUserID, ActorKind: "system", Action: e.Action, TargetType: e.TargetType,
+		TargetID: e.TargetID, IP: clientip.From(ctx), Data: data}
+	if e.ActorUserID != nil {
+		ev.ActorKind = "user"
+	}
+	if e.OrgID != uuid.Nil {
+		ev.OrgID = &e.OrgID
+	}
+	return auditlog.Write(ctx, tx, ev)
+}
+
+// auditData turns v into a JSON object; nil stays nil.
+func auditData(v any) (map[string]any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("sdk: audit data: %w", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("sdk: audit data must be a JSON object: %w", err)
+	}
+	return out, nil
+}
+
+func (m *module) Seal(plaintext []byte) ([]byte, string, error) {
+	return m.host.cfg.Box.Seal(plaintext)
+}
+
+func (m *module) Open(ciphertext []byte, keyID string) ([]byte, error) {
+	return m.host.cfg.Box.Open(ciphertext, keyID)
+}
+
+// Mail queues the module template ml.Template for each recipient in tx.
+func (m *module) Mail(ctx context.Context, tx pgx.Tx, ml sdk.Mail) error {
+	if _, ok := m.m.MailTemplates[ml.Template]; !ok {
+		return fmt.Errorf("sdk: unknown mail template %q", ml.Template)
+	}
+	to, err := recipients(ctx, tx, ml)
+	if err != nil {
+		return err
+	}
+	for _, addr := range to {
+		if err := m.host.cfg.Emails.EnqueueTx(ctx, tx, addr, m.m.Name+"."+ml.Template, ml.Data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// recipients is ml.To and the emails of the enabled members of ml.OrgID with
+// one of ml.ToRoles, each once, at most maxMailRecipients.
+func recipients(ctx context.Context, tx pgx.Tx, ml sdk.Mail) ([]string, error) {
+	to := slices.Clone(ml.To)
+	if len(ml.ToRoles) > 0 {
+		rows, err := tx.Query(ctx, `SELECT u.email FROM membership m JOIN users u ON u.id = m.user_id
+			WHERE m.org_id = $1 AND m.role = ANY($2) AND m.disabled_at IS NULL ORDER BY u.email`, ml.OrgID, ml.ToRoles)
+		if err != nil {
+			return nil, fmt.Errorf("sdk: mail recipients: %w", err)
+		}
+		emails, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, fmt.Errorf("sdk: mail recipients: %w", err)
+		}
+		to = append(to, emails...)
+	}
+	slices.Sort(to)
+	to = slices.Compact(to)
+	if len(to) > maxMailRecipients {
+		return nil, fmt.Errorf("sdk: mail to %d addresses, at most %d", len(to), maxMailRecipients)
+	}
+	return to, nil
+}
+
+// Notify sends payload on channel in tx.
+func (m *module) Notify(ctx context.Context, tx pgx.Tx, channel, payload string) error {
+	if !identName.MatchString(channel) {
+		return fmt.Errorf("sdk: invalid channel %q", channel)
+	}
+	_, err := tx.Exec(ctx, "SELECT pg_notify($1, $2)", channel, payload)
+	return err
+}
+
+// Allow counts key in the module's rate namespace; wait runs to the end of
+// the fixed window (aligned on the Unix epoch, like rate.Allow).
+func (m *module) Allow(ctx context.Context, key string, limit int, window time.Duration) (bool, time.Duration, error) {
+	if window <= 0 {
+		return false, 0, errors.New("sdk: Allow window must be positive")
+	}
+	ok, err := rate.Allow(ctx, m.host.cfg.Pool, "ee:"+m.m.Name+":"+key, limit, window)
+	if err != nil || ok {
+		return ok, 0, err
+	}
+	return false, window - time.Duration(time.Now().UnixNano())%window, nil
+}
+
+func (m *module) Metrics() sdk.Metrics { return registry{m.host.cfg.Metrics} }
+
+// auth implements sdk.Auth with the core principal and MFA rules.
+type auth struct{}
+
+func (auth) Principal(ctx context.Context) (sdk.Principal, error) {
+	p, err := principal.Require(ctx)
+	return toSDK(p), apperr.ToConnect(err)
+}
+
+func (auth) RequireRole(ctx context.Context, roles ...string) (sdk.Principal, error) {
+	p, err := principal.RequireRole(ctx, roles...)
+	return toSDK(p), apperr.ToConnect(err)
+}
+
+func (auth) RequireFreshMFA(ctx context.Context) error { return identity.CheckFreshMFA(ctx) }
+
+func toSDK(p principal.Principal) sdk.Principal {
+	return sdk.Principal{UserID: p.UserID, OrgID: p.OrgID, Role: p.Role, AgentID: p.AgentID, MFAAt: p.MFAAt}
+}
+
+// registry adapts *metrics.Registry to sdk.Metrics.
+type registry struct{ r *metrics.Registry }
+
+func (r registry) Counter(name, help string, labels ...string) sdk.Counter {
+	return r.r.Counter(name, help, labels...)
+}
+
+func (r registry) Gauge(name, help string, labels ...string) sdk.Gauge {
+	return r.r.Gauge(name, help, labels...)
+}
+
+func (r registry) Histogram(name, help string, buckets []float64, labels ...string) sdk.Histogram {
+	return r.r.Histogram(name, help, buckets, labels...)
+}

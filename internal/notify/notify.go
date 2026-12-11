@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html/template"
 	"strings"
+	"sync"
 
 	"github.com/riverqueue/river"
 
@@ -22,7 +23,8 @@ type Mailer interface {
 
 // SendEmailArgs is the send_email job. Template is "invite", "password_reset",
 // "account_deletion", "access_request", "access_decision", "break_glass",
-// "agent_alert", "host_cert_expiring" or "audit_sink_failing"; SealedData is the secretbox-sealed
+// "agent_alert", "host_cert_expiring", "audit_sink_failing", "license_expiring"
+// or "license_over_limit" (or a module template of AddTemplate); SealedData is the secretbox-sealed
 // JSON of the template data, so links with one-time tokens never sit in
 // river_job in clear.
 type SendEmailArgs struct {
@@ -57,6 +59,10 @@ var subjects = map[string]func(d map[string]string) string{
 	},
 	"host_cert_expiring": func(map[string]string) string { return "Werbot: SSH host certificates expire soon" },
 	"audit_sink_failing": func(d map[string]string) string { return "Audit export is failing: " + d["sink"] },
+	"license_expiring": func(d map[string]string) string {
+		return "Werbot Enterprise license " + d["status"] + ": expires " + d["expires_at"]
+	},
+	"license_over_limit": func(map[string]string) string { return "Werbot Enterprise license limits exceeded" },
 }
 
 var templates = func() map[string]*template.Template {
@@ -69,10 +75,16 @@ var templates = func() map[string]*template.Template {
 
 var lineBreaks = strings.NewReplacer("\r", " ", "\n", " ")
 
+// mu guards templates, subjects and moduleTemplates: AddTemplate writes them
+// while the server starts.
+var mu sync.RWMutex
+
 // Render returns the subject and HTML body of template filled with data. HTML
 // is escaped; the subject is plain text with line breaks replaced by spaces.
 func Render(name string, data map[string]string) (subject, html string, err error) {
+	mu.RLock()
 	t, ok := templates[name]
+	mu.RUnlock()
 	if !ok {
 		return "", "", fmt.Errorf("notify: unknown template %q", name)
 	}
@@ -80,5 +92,8 @@ func Render(name string, data map[string]string) (subject, html string, err erro
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
 		return "", "", fmt.Errorf("notify: render %s: %w", name, err)
 	}
-	return lineBreaks.Replace(subjects[name](data)), buf.String(), nil
+	if subject, err = subjectOf(name, data); err != nil {
+		return "", "", err
+	}
+	return lineBreaks.Replace(subject), buf.String(), nil
 }

@@ -134,7 +134,7 @@ func (f *fakeControl) AuthenticateUser(_ context.Context, id Identity, ip netip.
 	return u, nil
 }
 
-func (f *fakeControl) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, _ Kind, _, command string, classes, paths []string, agent startArgs) (uuid.UUID, Secret, error) {
+func (f *fakeControl) StartSession(ctx context.Context, userID, resourceID uuid.UUID, ip netip.Addr, _ Kind, _, command string, classes, paths []string, agent startArgs) (started, error) {
 	if f.onStart != nil {
 		f.onStart(ctx)
 	}
@@ -143,12 +143,12 @@ func (f *fakeControl) StartSession(ctx context.Context, userID, resourceID uuid.
 	f.startCalls++
 	f.starts = append(f.starts, fmt.Sprintf("%s %s %s", userID, resourceID, ip)+startCmd(command, classes))
 	if f.startErr != nil {
-		return uuid.Nil, Secret{}, f.startErr
+		return started{}, f.startErr
 	}
 	if f.byKey == nil && userID != f.user.ID {
-		return uuid.Nil, Secret{}, fmt.Errorf("unexpected user %s", userID)
+		return started{}, fmt.Errorf("unexpected user %s", userID)
 	}
-	return startedAs(paths, agent), Secret{Kind: "password", Value: []byte("s3cret-value")}, nil
+	return started{ID: startedAs(paths, agent), Secret: Secret{Kind: "password", Value: []byte("s3cret-value")}}, nil
 }
 
 func (f *fakeControl) PinHostKey(_ context.Context, resourceID uuid.UUID, alg string, key []byte) error {

@@ -1,0 +1,5 @@
+{{define "content"}}<p>The Werbot Enterprise license of this installation is <strong>{{.status}}</strong>. Expiry date: {{.expires_at}}.</p>
+<p>Grace period end: {{.grace_ends_at}}. After it, Enterprise features keep running, but their settings can no longer be changed.</p>
+<p>Upload a renewed license.</p>
+<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Manage license</a></p>
+{{end}}

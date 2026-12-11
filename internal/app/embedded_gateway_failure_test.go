@@ -26,12 +26,13 @@ import (
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/sdk"
 )
 
 // fakeEmbedded replaces the embedded gateway with fn until the test ends.
 func fakeEmbedded(t *testing.T, fn func(ctx context.Context) error) {
 	t.Helper()
-	embeddedGateway = func(ctx context.Context, _ config.Config, _ func(string) string, _ *pgxpool.Pool,
+	embeddedGateway = func(ctx context.Context, _ config.Config, _ func(string) string, _ *pgxpool.Pool, _ []sdk.Module,
 		_ *inventory.Gateways, _ *metrics.Registry, _ *slog.Logger) error {
 		return fn(ctx)
 	}
@@ -159,7 +160,7 @@ func TestEmbeddedGatewayRetriesEnrollment(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- runEmbeddedGateway(ctx, cfg, env(map[string]string{"WERBOT_GATEWAY_SSH_ADDR": "127.0.0.1:0"}), pool, gws,
+		done <- runEmbeddedGateway(ctx, cfg, env(map[string]string{"WERBOT_GATEWAY_SSH_ADDR": "127.0.0.1:0"}), pool, nil, gws,
 			metrics.NewRegistry(), slog.New(slog.NewTextHandler(logs, nil)))
 	}()
 	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "enrollment failed, retrying") },
@@ -190,7 +191,7 @@ func runEmbeddedWithoutServer(t *testing.T, cfg config.Config, pool *pgxpool.Poo
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- runEmbeddedGateway(ctx, cfg, env(map[string]string{"WERBOT_GATEWAY_SSH_ADDR": "127.0.0.1:0"}), pool, gws,
+		done <- runEmbeddedGateway(ctx, cfg, env(map[string]string{"WERBOT_GATEWAY_SSH_ADDR": "127.0.0.1:0"}), pool, nil, gws,
 			metrics.NewRegistry(), slog.New(slog.NewTextHandler(logs, nil)))
 	}()
 	t.Cleanup(func() {
@@ -258,7 +259,7 @@ func TestEmbeddedGatewayReenrollsOnExpiredCert(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- runEmbeddedGateway(ctx, cfg, env(nil), pool, gws, metrics.NewRegistry(), slog.New(slog.NewTextHandler(logs, nil)))
+		done <- runEmbeddedGateway(ctx, cfg, env(nil), pool, nil, gws, metrics.NewRegistry(), slog.New(slog.NewTextHandler(logs, nil)))
 	}()
 	select {
 	case <-secondRun:
@@ -284,6 +285,6 @@ func TestEmbeddedGatewayListenErrorIsFatal(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = busy.Close() }()
 	err = runEmbeddedGateway(context.Background(), cfg, env(map[string]string{"WERBOT_GATEWAY_SSH_ADDR": busy.Addr().String()}),
-		pool, gws, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
+		pool, nil, gws, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	assert.ErrorContains(t, err, "gateway ssh listen")
 }

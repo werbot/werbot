@@ -49,13 +49,6 @@ type User struct {
 	Agent   *AgentRef // set for an agent certificate or an agent run's ticket; the user is its sponsor
 }
 
-// Secret is a revealed resource credential.
-type Secret struct {
-	Kind  string
-	Value []byte
-	Ref   string // a vault:// reference the gateway resolves; Value is then empty
-}
-
 // ResourceHealth is one probe result of a resource.
 type ResourceHealth struct {
 	ResourceID uuid.UUID
@@ -73,7 +66,8 @@ type ResourceHealth struct {
 // Gateways authenticates instances by their verified client certificate.
 type Gateways interface {
 	Authenticate(ctx context.Context, gatewayID, instanceID uuid.UUID, certSerial string) (Gateway, error)
-	Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors []string) error
+	// Heartbeat marks the instance online with its version, connectors and initialized modules.
+	Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors, modules []string) error
 	Renew(ctx context.Context, instanceID uuid.UUID, csrDER []byte) ([]byte, error)
 }
 
@@ -170,6 +164,8 @@ type Deps struct {
 	Refresh      CredentialRefresher // nil: RefreshCredential is unimplemented
 	TargetCerts  TargetCerts         // nil: SignTargetCert is unimplemented
 	SecretStores SecretStores        // nil: GetSecretStoreAuth and IssueWorkloadJWT are unimplemented
+	ModuleCalls  ModuleCalls         // nil: every ModuleCall is an unknown module call
+	Requirements Requirements        // nil: no module requirements
 	Country      func(netip.Addr) string
 	Metrics      *metrics.Registry // nil: a private registry
 	Logger       *slog.Logger      // nil: slog.Default()

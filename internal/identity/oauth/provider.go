@@ -31,9 +31,9 @@ type Provider struct {
 // callback is /oauth/authorize/callback. An http issuer is allowed only as
 // such (op.WithAllowInsecure iff the scheme is http). agents serves the token
 // exchange; with nil the exchange is unsupported_grant_type.
-func New(pool *pgxpool.Pool, key *SigningKey, users Users, agents Agents, cfg Config) (*Provider, error) {
+func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config) (*Provider, error) {
 	c := &op.Config{
-		CryptoKey:             key.crypto,
+		CryptoKey:             keys.CryptoKey(),
 		CodeMethodS256:        true,
 		GrantTypeRefreshToken: true,
 		DeviceAuthorization: op.DeviceAuthorizationConfig{
@@ -56,7 +56,7 @@ func New(pool *pgxpool.Pool, key *SigningKey, users Users, agents Agents, cfg Co
 	if u, err := url.Parse(cfg.Issuer); err == nil && u.Scheme == "http" {
 		opts = append(opts, op.WithAllowInsecure())
 	}
-	st := &storage{pool: pool, key: key, client: cliClient{webURL: cfg.WebURL}, agents: agents, idpCheck: cfg.IdPCheck}
+	st := &storage{pool: pool, keys: keys, client: cliClient{webURL: cfg.WebURL}, agents: agents, idpCheck: cfg.IdPCheck}
 	clients := cfg.Clients
 	if cfg.MCPResource != "" && clients != nil {
 		st.mcpResource = cfg.MCPResource
@@ -78,15 +78,16 @@ func New(pool *pgxpool.Pool, key *SigningKey, users Users, agents Agents, cfg Co
 	mux.HandleFunc(oidc.DiscoveryEndpoint, meta)
 	mux.HandleFunc("/.well-known/oauth-authorization-server", meta)
 	return &Provider{
-		handler: withReqInfo(clients, withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux))),
+		handler: withReqInfo(clients, refuseNonObjectClaims(withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux)))),
 		pool:    pool, users: users, agents: agents, clients: clients, webURL: cfg.WebURL, mcpResource: st.mcpResource,
-		verifier: op.NewAccessTokenVerifier(cfg.Issuer, publicKey{key}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),
+		verifier: op.NewAccessTokenVerifier(cfg.Issuer, kidKeySet{keys}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),
 	}, nil
 }
 
 // Handler serves /.well-known/openid-configuration,
 // /.well-known/oauth-authorization-server and /oauth/* (bodies up to 64 KiB,
-// POST /oauth/token rate limited per client IP).
+// tokens whose claims are not a JSON object refused, POST /oauth/token rate
+// limited per client IP).
 func (p *Provider) Handler() http.Handler { return p.handler }
 
 // discovery serves the metadata document built once: op's, plus RFC 9207

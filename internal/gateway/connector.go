@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 
@@ -62,10 +63,22 @@ type PreSession interface {
 }
 
 // PreSessionResult is what a PreSession learned: Handled ends the stream without
-// a session, DBName is the database StartSession records.
+// a session, DBName is the database StartSession records, State is what the
+// connector keeps for its later calls on the session (Session.PreSession);
+// the core only carries it.
 type PreSessionResult struct {
 	Handled bool
 	DBName  string
+	State   any
+}
+
+// GateNotifier is an optional Connector interface of a stream accepted
+// before the start (PreSession) whose protocol can tell the client to
+// wait for a session gate: GateWait shows msg (again on each call),
+// GateRefuse refuses with msg. Neither consumes the client's bytes.
+type GateNotifier interface {
+	GateWait(ctx context.Context, s *Session, msg string) error
+	GateRefuse(ctx context.Context, s *Session, msg string) error
 }
 
 // Prober is an optional Connector interface: the health prober calls Probe
@@ -157,19 +170,39 @@ type Session struct {
 	Dial      func(ctx context.Context, network, address string) (net.Conn, error)
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
+	// Restrictions are what a gated or filtered session may not do
+	// (RestrictAll).
+	Restrictions Restrictions
+	// PreSession is the State of the stream's PreSession, for the
+	// connector's GateWait, GateRefuse and Serve; nil without one.
+	PreSession any
+	// GateHeld: the connector's GateWait told the client to wait for a
+	// gate; the connector sets it, Serve then skips what GateWait sent.
+	GateHeld bool
 
-	outcome *execOutcome   // an exec's exit status and output hash, kept by Run
-	fetches sessionFetches // the credential references Open and the write credential resolved
-	cut     bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
+	outcome   *execOutcome   // an exec's exit status and output hash, kept by Run
+	fetches   sessionFetches // the credential references Open and the write credential resolved
+	cut       bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run
+	ref       string         // the reference Secret was resolved from; never sent to the client
+	refetched atomic.Bool    // ref was read again after a login refusal (once per session)
+	prior     Secret         // the credential a refetch or the first issuer replaced; still masked
+	admin     *Secret        // the admin slot StartSession sent, until the issuers ran
+	issued    []issued       // releases of the credentials issuers gave it; finish calls them
+	gates     []Gate         // the gates that apply to it; nil: none
+	gate      *gateRun       // its gates once admitted; nil: none
+	filter    *Filter        // its output filter; nil: no rule applies
 }
 
 // Redact removes the credential values from text bound for the log, the
 // longest first. A header value shorter than mask.MinSecretLen stays, as in
 // mask (it is rarely a secret and would hide ordinary text); every other
 // credential is redacted at any length.
-func (s Secret) Redact(text string) string {
-	for _, v := range s.Values() {
-		if s.Kind != "headers" || len(v) >= mask.MinSecretLen {
+func (s Secret) Redact(text string) string { return redact(text, s.Kind, s.Values()) }
+
+// redact removes values (longest first) of a credential of kind from text.
+func redact(text, kind string, values [][]byte) string {
+	for _, v := range values {
+		if kind != "headers" || len(v) >= mask.MinSecretLen {
 			text = strings.ReplaceAll(text, string(v), "[redacted]")
 		}
 	}

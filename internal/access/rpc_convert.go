@@ -47,3 +47,12 @@ func bindingToProto(b Binding) *werbotv1.Binding {
 	}
 	return out
 }
+
+func votesToProto(vs []Vote) []*werbotv1.ApprovalVote {
+	out := make([]*werbotv1.ApprovalVote, 0, len(vs))
+	for _, v := range vs {
+		out = append(out, &werbotv1.ApprovalVote{UserId: v.UserID.String(), UserLogin: v.Login, Step: int32(v.Step), //nolint:gosec // a step is far below 2^31
+			Decision: v.Decision, Via: v.Via, Comment: v.Comment, CreatedAt: timestamppb.New(v.CreatedAt)})
+	}
+	return out
+}

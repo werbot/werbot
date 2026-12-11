@@ -23,7 +23,7 @@ func refuseDial(context.Context, string, string) (net.Conn, error) { return nil,
 
 func newResolver(stores ...*gatewayv1.SecretStore) (*Resolver, *metrics.Registry) {
 	reg := metrics.NewRegistry()
-	r := New(&fakeControl{}, refuseDial, false, reg)
+	r := New(&fakeControl{}, refuseDial, false, reg, nil, nil)
 	r.Update(stores)
 	return r, reg
 }
@@ -159,9 +159,7 @@ func TestResolverAuthDialer(t *testing.T) {
 	assert.Same(t, a, calls[1].auth)
 	assert.Same(t, a, pings[0])
 
-	d, ok := a.(interface {
-		DialContext(ctx context.Context, network, addr string) (net.Conn, error)
-	})
+	d, ok := a.(secrets.Dialer)
 	require.True(t, ok, "the Auth exposes the guarded dialer")
 	_, err := d.DialContext(t.Context(), "tcp", "vault.example:8200")
 	require.ErrorIs(t, err, errDial)

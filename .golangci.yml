@@ -469,6 +469,22 @@ linters:
             - { pkg: github.com/elastic/go-elasticsearch/v9, desc: the Elasticsearch client is a test-only dependency }
             - { pkg: go.mongodb.org/mongo-driver/v2/mongo, desc: the MongoDB driver is a test-only dependency; product code uses only bson }
             - { pkg: go.mongodb.org/mongo-driver/v2/x/mongo, desc: the MongoDB driver is a test-only dependency; product code uses only bson }
+        werbottest-tests-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/pkg/werbot/werbottest/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/pkg/werbot/werbottest, desc: the werbottest harness is for tests only }
+        sdktest-tests-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/sdk/sdktest/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/sdk/sdktest, desc: the gateway host fake is for tests only }
+        modulestest-tests-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/internal/modules/modulestest/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/modules/modulestest, desc: the module descriptor builder is for tests only }
+        keystoretest-tests-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/internal/platform/keystore/keystoretest/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/platform/keystore/keystoretest, desc: the in-memory key store is for tests only }
         cedar-exp-policy-only:
           files: ["**/*.go", "!**/internal/policy/custom.go", "!**/*_test.go"]
           deny:

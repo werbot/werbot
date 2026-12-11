@@ -130,8 +130,8 @@ func pathsPipeEnv(t *testing.T, m ids, policies string, rules ...*gatewayv1.Path
 // startPaths are the paths StartSession received, by the session id it returned.
 var startPaths sync.Map
 
-// started returns a new session id and notes its paths.
-func started(paths []string) uuid.UUID {
+// newStartID returns a new session id and notes its paths.
+func newStartID(paths []string) uuid.UUID {
 	id := uuid.New()
 	startPaths.Store(id, paths)
 	return id

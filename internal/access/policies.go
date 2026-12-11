@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +15,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
+
+// errRuleManaged refuses a rule the API was asked to set: modules set rules.
+var errRuleManaged = fmt.Errorf("approval rule is managed by its module: %w", apperr.ErrInvalidArgument)
 
 const (
 	defaultPolicyDuration = 8 * time.Hour
@@ -98,7 +102,11 @@ func (p ApprovalPolicy) checkRefs(ctx context.Context, st Store, orgID uuid.UUID
 
 func toPolicy(r dbq.ListApprovalPoliciesRow) (ApprovalPolicy, error) {
 	p := ApprovalPolicy{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Mode: r.Mode, MaxDuration: time.Duration(r.MaxDurationSecs) * time.Second,
-		RequireReason: r.RequireReason, FourEyes: r.FourEyes, BreakGlass: r.BreakGlass, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}
+		RequireReason: r.RequireReason, FourEyes: r.FourEyes, BreakGlass: r.BreakGlass, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		ChatApprove: r.ChatApprove}
+	if r.Rule != nil {
+		p.Rule = *r.Rule
+	}
 	for _, f := range []struct {
 		raw []byte
 		to  any
@@ -133,31 +141,70 @@ func (s *Service) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]
 
 // CreateApprovalPolicy adds a policy to the organization of p.
 func (s *Service) CreateApprovalPolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy) (ApprovalPolicy, error) {
-	return s.writePolicy(ctx, p, in, "approval_policy.create", func(st Store, arg dbq.UpdateApprovalPolicyParams) (dbq.ListApprovalPoliciesRow, error) {
+	return s.writePolicy(ctx, p, in, "approval_policy.create", func(st Store, arg dbq.UpdateApprovalPolicyParams, _ map[string]any) (dbq.ListApprovalPoliciesRow, error) {
 		row, err := st.CreateApprovalPolicy(ctx, dbq.CreateApprovalPolicyParams{OrgID: p.OrgID, Name: arg.Name, ResourceSelector: arg.ResourceSelector,
 			Requesters: arg.Requesters, Approvers: arg.Approvers, Mode: arg.Mode, MaxDurationSecs: arg.MaxDurationSecs,
-			RequireReason: arg.RequireReason, FourEyes: arg.FourEyes, BreakGlass: arg.BreakGlass, CreatedBy: &p.UserID})
+			RequireReason: arg.RequireReason, FourEyes: arg.FourEyes, BreakGlass: arg.BreakGlass, CreatedBy: &p.UserID,
+			ChatApprove: arg.ChatApprove})
 		return dbq.ListApprovalPoliciesRow(row), err
 	})
 }
 
-// UpdateApprovalPolicy replaces the policy in.ID as a whole.
+// UpdateApprovalPolicy replaces the policy in.ID as a whole; in.SetRule ""
+// removes its module rule first, so the same update may make it auto.
 func (s *Service) UpdateApprovalPolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy) (ApprovalPolicy, error) {
-	return s.writePolicy(ctx, p, in, "approval_policy.update", func(st Store, arg dbq.UpdateApprovalPolicyParams) (dbq.ListApprovalPoliciesRow, error) {
+	return s.writePolicy(ctx, p, in, "approval_policy.update", func(st Store, arg dbq.UpdateApprovalPolicyParams, data map[string]any) (dbq.ListApprovalPoliciesRow, error) {
+		removed, err := removeRule(ctx, st, p.OrgID, in)
+		if err != nil {
+			return dbq.ListApprovalPoliciesRow{}, err
+		}
+		if removed {
+			data["rule"] = ""
+		}
 		arg.ID = in.ID
 		row, err := st.UpdateApprovalPolicy(ctx, arg)
 		return dbq.ListApprovalPoliciesRow(row), err
 	})
 }
 
-// writePolicy validates in, runs write and audits it in one transaction.
+// removeRule applies in.SetRule to the policy in.ID of orgID and reports
+// whether it removed a module rule: nil and the current rule keep it, ""
+// removes it, any other value is errRuleManaged.
+func removeRule(ctx context.Context, st Store, orgID uuid.UUID, in ApprovalPolicy) (bool, error) {
+	if in.SetRule == nil {
+		return false, nil
+	}
+	rows, err := st.ListApprovalPolicies(ctx, orgID)
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(rows, func(r dbq.ListApprovalPoliciesRow) bool { return r.ID == in.ID })
+	if i < 0 {
+		return false, pgx.ErrNoRows
+	}
+	current := ""
+	if rows[i].Rule != nil {
+		current = *rows[i].Rule
+	}
+	switch {
+	case *in.SetRule == current:
+		return false, nil
+	case *in.SetRule != "":
+		return false, errRuleManaged
+	}
+	_, err = st.SetPolicyRule(ctx, dbq.SetPolicyRuleParams{Rule: "", ID: in.ID, OrgID: orgID})
+	return err == nil, err
+}
+
+// writePolicy validates in, runs write and audits it in one transaction;
+// write may add to the audit data.
 func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy, action string,
-	write func(Store, dbq.UpdateApprovalPolicyParams) (dbq.ListApprovalPoliciesRow, error)) (ApprovalPolicy, error) {
+	write func(Store, dbq.UpdateApprovalPolicyParams, map[string]any) (dbq.ListApprovalPoliciesRow, error)) (ApprovalPolicy, error) {
 	if err := in.validate(); err != nil {
 		return ApprovalPolicy{}, err
 	}
 	arg := dbq.UpdateApprovalPolicyParams{OrgID: p.OrgID, Name: in.Name, Mode: in.Mode, MaxDurationSecs: in.MaxDuration.Seconds(),
-		RequireReason: in.RequireReason, FourEyes: in.FourEyes, BreakGlass: in.BreakGlass}
+		RequireReason: in.RequireReason, FourEyes: in.FourEyes, BreakGlass: in.BreakGlass, ChatApprove: in.ChatApprove}
 	var err error
 	for _, f := range []struct {
 		from any
@@ -172,17 +219,20 @@ func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in App
 		if err := in.checkRefs(ctx, st, p.OrgID); err != nil {
 			return err
 		}
-		row, err := write(st, arg)
+		data := map[string]any{}
+		row, err := write(st, arg, data)
 		if err != nil {
 			return err
 		}
 		if out, err = toPolicy(row); err != nil {
 			return err
 		}
-		return audit(ctx, tx, p.OrgID, p.UserID, action, "approval_policy", out.ID,
-			map[string]any{"name": out.Name, "mode": out.Mode, "break_glass": out.BreakGlass})
+		data["name"], data["mode"], data["break_glass"], data["chat_approve"] = out.Name, out.Mode, out.BreakGlass, out.ChatApprove
+		return audit(ctx, tx, p.OrgID, p.UserID, action, "approval_policy", out.ID, data)
 	})
 	switch {
+	case pgConstraint(err) == "approval_policy_rule_manual":
+		return ApprovalPolicy{}, errRuleNotManual
 	case errors.Is(err, pgx.ErrNoRows):
 		return ApprovalPolicy{}, fmt.Errorf("approval policy not found: %w", apperr.ErrNotFound)
 	case isUniqueViolation(err):

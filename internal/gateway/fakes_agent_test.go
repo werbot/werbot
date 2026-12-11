@@ -150,7 +150,7 @@ var startAgents sync.Map
 
 // startedAs is started that also keeps the agent of the session.
 func startedAs(paths []string, a startArgs) uuid.UUID {
-	id := started(paths)
+	id := newStartID(paths)
 	startAgents.Store(id, a)
 	return id
 }

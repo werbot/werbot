@@ -2,6 +2,7 @@ package mongoconnector
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/xdg-go/scram"
 	"github.com/xdg-go/stringprep"
@@ -15,6 +16,9 @@ import (
 
 // saslSteps bounds the saslContinue round trips of one login.
 const saslSteps = 4
+
+// codeAuthFailed is the database's AuthenticationFailed: it refused the credential.
+const codeAuthFailed = 18
 
 var errServerSignature = errors.New("authentication failed: server signature")
 
@@ -98,9 +102,22 @@ func conversationID(reply bson.Raw) int32 {
 	return int32(id) //nolint:gosec // the server's int32
 }
 
+// authErr is a failed login; one the database refused with
+// AuthenticationFailed also matches gateway.ErrTargetAuth (the session may
+// log in again with a refetched value).
 func authErr(err error) error {
 	if err == nil {
 		return nil
 	}
+	var ce *commandError
+	if errors.As(err, &ce) && ce.code == codeAuthFailed {
+		return targetAuth{fmt.Errorf("authentication failed: %s", err)}
+	}
 	return errors.New("authentication failed: " + err.Error())
 }
+
+// targetAuth is a login error, its text unchanged, that matches
+// gateway.ErrTargetAuth.
+type targetAuth struct{ error }
+
+func (targetAuth) Is(target error) bool { return target == gateway.ErrTargetAuth } //nolint:errorlint // a sentinel

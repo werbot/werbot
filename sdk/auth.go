@@ -1,0 +1,229 @@
+package sdk
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Errors a module returns from external login calls and Identity returns to
+// a module; both sides compare them with errors.Is.
+var (
+	// ErrNotSupported answers a call a module does not implement.
+	ErrNotSupported = errors.New("sdk: not supported")
+	// ErrInvalidCredentials answers a login, password or assertion the
+	// identity provider refused.
+	ErrInvalidCredentials = errors.New("sdk: invalid credentials")
+	// ErrNotFound answers an object that does not exist.
+	ErrNotFound = errors.New("sdk: not found")
+	// ErrAlreadyExists answers a name or object that is already taken.
+	ErrAlreadyExists = errors.New("sdk: already exists")
+	// ErrInvalidArgument answers input the core refuses.
+	ErrInvalidArgument = errors.New("sdk: invalid argument")
+	// ErrLastOwner refuses to disable the last enabled owner of an
+	// organization.
+	ErrLastOwner = errors.New("sdk: last owner cannot be disabled")
+)
+
+// The reasons Identity.Deprovision and Identity.RevokeSessions accept.
+const (
+	ReasonSCIM = "scim"
+	ReasonSSF  = "ssf"
+	ReasonIdP  = "idp" //nolint:revive // name fixed by contract
+	// ReasonInactive: no activity for 90 days (compliance reports).
+	ReasonInactive = "inactive"
+)
+
+// ProvisionInput is a user an identity provider provisions: Email is
+// required, Name defaults to Email, LoginHint (an email or a login) gives
+// the login, else Email does.
+type ProvisionInput struct {
+	Email, Name, LoginHint string
+}
+
+// Principal is the authenticated caller of a request. AgentID is set for an
+// agent run token; MFAAt is when the session last passed a second factor.
+type Principal struct {
+	UserID, OrgID uuid.UUID
+	Role          string
+	AgentID       *uuid.UUID
+	MFAAt         *time.Time
+}
+
+// Auth checks the caller of a request. Its errors are Connect errors a
+// handler returns as they are.
+type Auth interface {
+	// Principal returns the caller; none is CodeUnauthenticated.
+	Principal(ctx context.Context) (Principal, error)
+	// RequireRole is Principal plus a role check: CodePermissionDenied when
+	// the caller's role is not in roles.
+	RequireRole(ctx context.Context, roles ...string) (Principal, error)
+	// RequireFreshMFA applies the core rule of procedures that need a recent
+	// second factor: CodePermissionDenied "mfa required" when it fails.
+	RequireFreshMFA(ctx context.Context) error
+}
+
+// ClaimMapping matches the claim Claim of a user against Regex (anchored at
+// both ends) and gives the team TeamID or the role Role ("admin" or
+// "member"). The JSON form is the one stored in claims_mapping columns.
+type ClaimMapping struct {
+	Claim  string     `json:"claim"`
+	Regex  string     `json:"regex"`
+	TeamID *uuid.UUID `json:"team_id,omitempty"`
+	Role   string     `json:"role,omitempty"`
+}
+
+// ExternalIdentity is a user an identity provider vouched for. Claims holds
+// every attribute the mapping may match; the key "groups" is taken from Groups.
+type ExternalIdentity struct {
+	Subject, Email string
+	EmailVerified  bool
+	Name           string
+	Groups         []string
+	Claims         map[string][]string
+}
+
+// IdPRef is the identity provider of an external login. Lookup finds the
+// user linked to subject; Link records the link of userID to subject in the
+// login transaction tx on every successful login. Kind is "oidc", "saml",
+// "ldap" or a connector kind; Password marks a form login (login and
+// password), set by the core.
+type IdPRef struct { //nolint:revive // name fixed by contract
+	OrgID, IdPID uuid.UUID //nolint:revive // name fixed by contract
+	Kind         string
+	AllowSignup  bool
+	Mapping      []ClaimMapping
+	Password     bool
+	Lookup       func(ctx context.Context, subject string) (userID uuid.UUID, ok bool, err error)
+	Link         func(ctx context.Context, tx pgx.Tx, userID uuid.UUID, subject string) error
+}
+
+// LoginResult answers a login: Token is the new session, or, for a user with
+// a second factor, MFAToken with the Methods to finish the login with (a
+// subset of "webauthn", "totp", "recovery" in that order) and, with
+// "webauthn", the assertion options as JSON.
+type LoginResult struct {
+	Token, MFAToken string
+	Methods         []string
+	WebAuthnOptions []byte
+}
+
+// Identity is the core identity service a module signs users in and
+// provisions them with. The methods that take tx change only rows of the
+// organization in the module's transaction tx; their errors match the sdk
+// errors above with errors.Is, and an error leaves tx for the caller to
+// roll back, unless the method says it keeps tx usable.
+type Identity interface {
+	// ExternalLogin signs in the user id that ref vouched for: the user
+	// linked to the subject, else the member with the verified email, else
+	// a new member when ref allows signup. Anything else is a permission
+	// error. The mapping of ref syncs the user's teams and role (an owner
+	// keeps the role). A form login (ref.Password) of a user with a second
+	// factor answers MFAToken instead of Token.
+	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
+	// Deprovision disables the membership of userID in orgID for reason
+	// (ReasonSCIM, ReasonSSF, ReasonIdP or ReasonInactive; source, 1-128 bytes, names the
+	// caller): it ends the user's sessions there, revokes grants and
+	// approvals and ends the user's agent runs. Another reason or source is
+	// ErrInvalidArgument, a user outside orgID ErrNotFound. A disabled
+	// member is left as is; the last enabled owner is ErrLastOwner. These
+	// refusals keep tx usable.
+	Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error
+	// Reactivate enables a disabled membership; role and teams stay, no
+	// session is restored. An enabled member is left as is. A source outside
+	// 1-128 bytes is ErrInvalidArgument, a user outside orgID ErrNotFound.
+	Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error
+	// RevokeSessions ends the user's sessions in orgID for reason, as
+	// Deprovision does, and keeps the membership. Another reason is
+	// ErrInvalidArgument, a user outside orgID ErrNotFound.
+	RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
+	// Provision returns the user with in.Email and makes it a member of
+	// orgID; an existing membership keeps its role and stays disabled when
+	// it is (Reactivate enables it). created reports a new user, which has
+	// no password: it signs in only through an identity provider. An email
+	// without a local part and a domain is ErrInvalidArgument.
+	Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error)
+	// ApplyRoleMapping sets the role of userID in ref.OrgID from the role
+	// rules of ref.Mapping over groups: the highest match, "member" when no
+	// rule matches, unchanged without role rules. Team rules are ignored;
+	// an owner is never changed and never granted; a user outside
+	// ref.OrgID is left alone (nil).
+	ApplyRoleMapping(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, groups []string) error
+	// CreateTeam creates an empty team: a name of 1-64 characters
+	// (ErrInvalidArgument), unique in orgID (ErrAlreadyExists, which ends
+	// tx: the caller rolls back).
+	CreateTeam(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, name string) (uuid.UUID, error)
+	// RenameTeam renames the team teamID of orgID; a team outside orgID is
+	// ErrNotFound. A name already used ends tx, as in CreateTeam.
+	RenameTeam(ctx context.Context, tx pgx.Tx, orgID, teamID uuid.UUID, name string) error
+	// DeleteTeam deletes the team teamID of orgID with its memberships; a
+	// team outside orgID is ErrNotFound.
+	DeleteTeam(ctx context.Context, tx pgx.Tx, orgID, teamID uuid.UUID) error
+	// SetTeamMember adds userID to the team teamID (member) or removes it;
+	// it keeps tx usable when nothing changes. A team or user outside orgID
+	// is ErrNotFound.
+	SetTeamMember(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error
+	// UserByVerifiedEmail returns the enabled member of orgID whose email is
+	// email (any case) and verified: proven by an accepted invite, a
+	// password reset or an identity provider that vouched for it; changing
+	// the email clears the proof. ok is false when no member matches. It
+	// reads in tx, the caller's transaction.
+	UserByVerifiedEmail(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) (userID uuid.UUID, ok bool, err error)
+}
+
+// IdPInfo is an enabled identity provider of a connector on the login page;
+// Password marks a provider that signs in with a login and password form.
+type IdPInfo struct { //nolint:revive // name fixed by contract
+	ID       uuid.UUID
+	Name     string
+	Kind     string
+	Password bool
+}
+
+// RecheckResult is the current state of a linked user at the identity
+// provider: an inactive user loses its sessions; Groups feed the mapping.
+type RecheckResult struct {
+	Active bool
+	Groups []string
+}
+
+// ExternalLink is a user linked to subject of the identity provider of Ref.
+type ExternalLink struct {
+	Ref     IdPRef
+	UserID  uuid.UUID
+	Subject string
+}
+
+// AuthConnector is an external login kind a module adds with
+// Host.AddAuthConnector. The core answers for it only while Feature is
+// granted: without the grant List and StaleLinks return nothing, Begin,
+// Finish and Password a permission error and Recheck ErrNotSupported,
+// and the connector is not called.
+type AuthConnector interface {
+	// Kind is the connector's name in URLs: ^[a-z][a-z0-9_]{0,31}$, not
+	// "oidc" or "password".
+	Kind() string
+	// Feature is the license feature of the connector, one of its module's.
+	Feature() Feature
+	// List returns the enabled identity providers of orgID.
+	List(ctx context.Context, orgID uuid.UUID) ([]IdPInfo, error)
+	// Begin redirects the browser to the identity provider idpID, or
+	// returns ErrNotSupported.
+	Begin(ctx context.Context, idpID uuid.UUID, w http.ResponseWriter, r *http.Request) error
+	// Finish checks the identity provider's answer r and returns the user
+	// it vouched for.
+	Finish(ctx context.Context, r *http.Request) (IdPRef, ExternalIdentity, error)
+	// Password checks login and password at the identity provider idpID,
+	// or returns ErrNotSupported.
+	Password(ctx context.Context, idpID uuid.UUID, login, password string) (IdPRef, ExternalIdentity, error)
+	// Recheck returns the current state of subject at idpID.
+	Recheck(ctx context.Context, idpID uuid.UUID, subject string) (RecheckResult, error)
+	// StaleLinks claims at most limit links checked longer than olderThan
+	// ago, oldest first: it marks them checked now (FOR UPDATE SKIP LOCKED),
+	// so a failing Recheck does not hand them out again before olderThan.
+	StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]ExternalLink, error)
+}

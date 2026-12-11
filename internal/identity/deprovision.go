@@ -1,0 +1,208 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/internal/identity/dbq"
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
+)
+
+// The reasons a membership is disabled and its sessions revoked for: the
+// sdk's, which modules pass.
+const (
+	ReasonSCIM = sdk.ReasonSCIM
+	ReasonSSF  = sdk.ReasonSSF
+	ReasonIdP  = sdk.ReasonIdP //nolint:revive // name fixed by contract
+	// ReasonInactive: no activity for 90 days (compliance reports).
+	ReasonInactive = sdk.ReasonInactive
+)
+
+// deprovisionReasons are the reasons Deprovision and RevokeSessions accept.
+var deprovisionReasons = []string{ReasonSCIM, ReasonSSF, ReasonIdP, ReasonInactive}
+
+// maxSourceLen bounds the source of a deprovisioning or reactivation.
+const maxSourceLen = 128
+
+// ErrLastOwner refuses to disable the last enabled owner of an organization.
+var ErrLastOwner = fmt.Errorf("last owner cannot be disabled: %w", apperr.ErrFailedPrecondition)
+
+// errNoMember: the user is not a member of the organization. Only lockMember
+// returns it, so a caller can tell it from a dependency's ErrNotFound.
+var errNoMember = fmt.Errorf("member not found: %w", apperr.ErrNotFound)
+
+// errDepsNotSet: internal/app has not wired DeprovisionDeps.
+var errDepsNotSet = errors.New("identity: deprovision dependencies not set")
+
+// DeprovisionDeps are the steps of other services a deprovisioning runs in
+// its transaction: grants and approvals, the user's agent runs and the live
+// sessions of the gateways.
+type DeprovisionDeps struct {
+	RevokeAccess      func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
+	EndAgentRuns      func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
+	TerminateSessions func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
+}
+
+func (d DeprovisionDeps) set() bool {
+	return d.RevokeAccess != nil && d.EndAgentRuns != nil && d.TerminateSessions != nil
+}
+
+// SetDeprovisionDeps wires the steps of the services created after s.
+func (s *Service) SetDeprovisionDeps(d DeprovisionDeps) { s.deprov = d }
+
+// lockedMember is a membership under lock; lastOwner: it is the only
+// enabled owner.
+type lockedMember struct{ disabled, lastOwner bool }
+
+// lockMember locks the enabled owners of orgID, then userID's membership:
+// the order of lockTarget, so concurrent owner changes cannot deadlock.
+func lockMember(ctx context.Context, st Store, orgID, userID uuid.UUID) (lockedMember, error) {
+	owners, err := st.LockOrgOwners(ctx, orgID)
+	if err != nil {
+		return lockedMember{}, err
+	}
+	r, err := st.LockMemberRole(ctx, dbq.LockMemberRoleParams{OrgID: orgID, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return lockedMember{}, errNoMember
+	}
+	return lockedMember{disabled: r.Disabled, lastOwner: len(owners) == 1 && owners[0] == userID}, err
+}
+
+func checkSource(source string) error {
+	if source == "" || len(source) > maxSourceLen {
+		return fmt.Errorf("source must be 1-%d bytes: %w", maxSourceLen, apperr.ErrInvalidArgument)
+	}
+	return nil
+}
+
+// checkReason validates reason and the wiring of Deprovision and RevokeSessions.
+func (s *Service) checkReason(reason string) error {
+	if !slices.Contains(deprovisionReasons, reason) {
+		return fmt.Errorf("unknown reason %q: %w", reason, apperr.ErrInvalidArgument)
+	}
+	if !s.deprov.set() {
+		return errDepsNotSet
+	}
+	return nil
+}
+
+// Deprovision disables userID's membership in orgID for reason (source names
+// the caller, such as "scim:<id>") in the caller's tx: it ends the user's
+// sessions there (cookie, CLI, agent profiles, MCP clients), revokes grants
+// and approvals, ends the user's agent runs and the live gateway sessions,
+// and audits member.deprovision by the system. A disabled member is left as
+// is. The last enabled owner is refused with ErrLastOwner before any write,
+// so tx stays usable.
+func (s *Service) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason, source string) error {
+	if err := checkSource(source); err != nil {
+		return err
+	}
+	if err := s.checkReason(reason); err != nil {
+		return err
+	}
+	m, err := lockMember(ctx, newStore(tx), orgID, userID)
+	if err != nil || m.disabled {
+		return err
+	}
+	if m.lastOwner {
+		return ErrLastOwner
+	}
+	if err := s.disable(ctx, tx, orgID, userID, reason); err != nil {
+		return err
+	}
+	return systemMemberAudit(ctx, tx, "member.deprovision", orgID, userID, map[string]any{"reason": reason, "source": source})
+}
+
+// disable runs the writes of Deprovision.
+func (s *Service) disable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
+	if err := newStore(tx).DisableMembership(ctx, dbq.DisableMembershipParams{Reason: reason, OrgID: orgID, UserID: userID}); err != nil {
+		return err
+	}
+	if _, err := revokeUserSessionsTx(ctx, tx, orgID, userID, "deprovision"); err != nil {
+		return err
+	}
+	if err := s.deprov.RevokeAccess(ctx, tx, orgID, userID); err != nil {
+		return err
+	}
+	if err := s.deprov.EndAgentRuns(ctx, tx, orgID, userID); err != nil {
+		return err
+	}
+	return s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
+}
+
+// RevokeSessions ends userID's sessions in orgID for reason in the caller's
+// tx, as Deprovision does, but keeps the membership, grants and agent runs;
+// it audits member.sessions.revoke by the system.
+func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
+	if err := s.checkReason(reason); err != nil {
+		return err
+	}
+	if _, err := lockMember(ctx, newStore(tx), orgID, userID); err != nil {
+		return err
+	}
+	if _, err := revokeUserSessionsTx(ctx, tx, orgID, userID, reason); err != nil {
+		return err
+	}
+	if err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, reason); err != nil {
+		return err
+	}
+	return systemMemberAudit(ctx, tx, "member.sessions.revoke", orgID, userID, map[string]any{"reason": reason})
+}
+
+// Reactivate enables userID's disabled membership in orgID in the caller's
+// tx and audits member.reactivate by the system. Role and teams stay as
+// they were; no session is restored. An enabled member is left as is.
+func (s *Service) Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error {
+	if err := checkSource(source); err != nil {
+		return err
+	}
+	st := newStore(tx)
+	if _, err := lockMember(ctx, st, orgID, userID); err != nil {
+		return err
+	}
+	return enableMember(ctx, st, orgID, userID, func() error {
+		return systemMemberAudit(ctx, tx, "member.reactivate", orgID, userID, map[string]any{"source": source})
+	})
+}
+
+// ReactivateMember is Reactivate by p, an owner or admin of the organization;
+// only an owner reactivates an owner.
+func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, userID uuid.UUID) error {
+	if !p.Manager() {
+		return fmt.Errorf("owner or admin only: %w", apperr.ErrPermissionDenied)
+	}
+	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+		st := newStore(tx)
+		if _, err := lockTarget(ctx, st, p, userID); err != nil {
+			return err
+		}
+		return enableMember(ctx, st, p.OrgID, userID, func() error {
+			return writeMemberAudit(ctx, tx, "member.reactivate", p.OrgID, p.UserID, userID, map[string]any{"source": "ui"})
+		})
+	})
+}
+
+// enableMember enables userID's disabled membership in orgID and then runs
+// audit; an enabled member is left as is and not audited.
+func enableMember(ctx context.Context, st Store, orgID, userID uuid.UUID, audit func() error) error {
+	n, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: orgID, UserID: userID})
+	if err != nil || n == 0 {
+		return err
+	}
+	return audit()
+}
+
+// systemMemberAudit records action by the system on the user target.
+func systemMemberAudit(ctx context.Context, tx pgx.Tx, action string, orgID, userID uuid.UUID, data map[string]any) error {
+	return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorKind: "system", Action: action,
+		TargetType: "user", TargetID: userID.String(), Data: data})
+}

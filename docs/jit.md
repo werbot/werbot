@@ -9,6 +9,7 @@ A member asks for access in the web UI (**Requests**, **New request**) or with [
 - **What**: one resource, or a label selector (`env=prod,team=db`) that covers every resource carrying those labels. A selector request needs a policy that covers every resource it matches.
 - **Why**: a reason, up to 1024 characters. A policy can require it; break-glass always does.
 - **How long**: a duration. Without one the organization default `grant_default_ttl` applies. A duration above the policy `max_duration` or the organization `grant_max_ttl` is refused (`duration exceeds <limit>`).
+- **Which ticket**: optionally, the key of the ITSM ticket the access is for ([request ticket](#request-ticket)).
 
 A request is possible only when an approval policy matches it. `werbot ls` and the API (`ListAccessibleResources`) mark such resources: `ACCESS` is `yes` for resources you can open now and `request` for resources you can ask for. `werbot ssh`, `ssh-config` and `connect` use only the resources you can open.
 
@@ -19,6 +20,17 @@ Emails:
 - `access_request` goes to every possible approver of a new request, with a link to `<WERBOT_WEB_URL>/requests?id=<id>`.
 - `access_decision` goes to the requester when a request is approved or denied.
 - `break_glass` goes to every owner and admin when someone uses break-glass.
+
+## Request ticket
+
+A request can name the ticket it belongs to: a Jira issue key (`OPS-12`) or a ServiceNow number (`CHG0030001`). Type it in **Ticket key** of **New request**, pass `werbot request --ticket` ([cli.md](cli.md#access-requests)) or set `ticket` in `CreateRequest`; `AccessRequest.ticket` answers it.
+
+- **Format.** A letter, up to 31 letters, digits or `_`, an optional `-`, then 1 to 12 digits. Spaces around the key are trimmed and an empty key means no ticket. Any other value is refused with `invalid ticket key` and nothing is stored (`internal/access/ticket.go:10`); the database holds the same check (`migrations/00560_approval_ticket.sql:5`).
+- **Stored as a reference.** The key is kept with the request, shown in the request drawer on **Requests** and recorded as `ticket` in the `access.request.create` audit data when it is set (`internal/access/requests.go:212`). Without the Enterprise `itsm` module Werbot checks only the format, never the ticket itself.
+- **Enterprise check.** The `itsm` module of an Enterprise build lets an approval policy require a ticket (`require_ticket`). A request under such a policy is refused with `ticket is required` when it names none; otherwise the module reads the ticket from Jira or ServiceNow when the request is created and refuses the request when the ticket is not found, belongs to another project or table, has a status the policy does not allow, is outside its time window or is not assigned to the requester. When the ticket system cannot be reached the request is refused with `ticket system unavailable` and nothing is stored ([failure-modes.md](failure-modes.md#failure-matrix)). The module checks the tickets of live grants every 5 minutes and revokes the grant of a ticket that was closed or no longer meets the policy; an outage never revokes.
+- **Break-glass.** A break-glass request under a policy with `require_ticket` needs a ticket as well, and while the ticket system is unreachable it is refused like any other request (fail-closed, no exception for emergencies).
+- **AI agents.** The MCP tool `request_access` takes an optional `ticket` ([agents.md](agents.md#tools), `internal/mcpserver/tools.go:113`); the server checks it like the key of any other request, so an invalid key is refused with `invalid ticket key` and an agent's request under a policy with `require_ticket` needs a ticket too.
+- **Ticket votes.** With the `itsm` module an approval in the ticket (a Jira Service Management approval, a Jira status change or a ServiceNow approver) counts as a vote with `via` `jira` or `servicenow` only in a ticket Werbot created for the request under a policy with `approve_by_ticket`; a ticket the requester names never votes. It counts only when its author linked that Jira or ServiceNow account to their Werbot user and may decide the request's current step when Werbot reads it ([votes](#votes-and-approval-rules)); a decision of a later-step approver made before that step opens is counted when the step opens. A person votes once per request, so whoever approved in the ticket cannot deny the same request later, in the ticket or on **Requests**.
 
 ## Approval policies
 
@@ -35,6 +47,7 @@ Owners and admins manage approval policies on **Policies**, **Approvals** (`Appr
 | `require_reason` | The request must give a reason. |
 | `four_eyes` | The sponsor of an agent never approves that agent's commands. |
 | `break_glass` | The policy allows break-glass requests. |
+| `chat_approve` | Approvers may decide requests under this `manual` policy from a chat ([chat approvals](#chat-approvals)). Off by default; `auto` policies ignore it. |
 
 When several policies match one request:
 
@@ -50,6 +63,40 @@ Rules that no policy changes:
 - **Timeout is a denial.** A pending request past its deadline (`request_pending_ttl`) becomes `expired` and never turns into an approval. The `approval.expire` job (River `maintenance` queue, every minute) marks such requests; an approval that reaches the server after the deadline fails.
 - **Commands.** A command approval (an `approval` command rule or custom policy, [policies.md](policies.md#command-approvals)) is never approved automatically. Without a matching policy owners and admins decide. It waits `command_approval_ttl`.
 - **Agents.** An AI agent asks through its sponsor: its access request needs a policy with `all_agents` among the requesters, and the grant belongs to the sponsor, so it also opens the resource to the sponsor's own sessions. Its command approvals go to the sponsor's approvers ([agents.md](agents.md#access-requests)).
+
+## Votes and approval rules
+
+Every approve or deny is a **vote**: one row per person and request in `approval_vote`, with the step it was cast on, the decision, a comment and `via` (where it came from: `ui` for **Requests** and the API, `oncall` for the on-call module, or a module's own channel). A person votes at most once per request (`you have already voted on this request`). The request shows its votes, its current step, the step deadline and its rule (`AccessRequest.votes`, `step`, `step_deadline`, `rule`; **Requests**, the request drawer). Only those who see a request see its votes. Each vote is audited as `access.request.approve` or `access.request.deny` with `{kind, comment, via, step, result}`, where `result` is the status after the vote (`internal/access/vote.go:76`).
+
+- **Core rule.** A policy without a `rule` uses the core rule: the first vote of someone allowed to decide decides the request (`internal/access/rulevote.go:34`). This is the behaviour of the sections above.
+- **Module rules.** A module of an Enterprise build can set `rule` on a `manual` policy (an `auto` policy never has one: the database refuses it, `approval rules apply only to manual policies`). Requests under that policy are then decided by the module's rule, for example an approval chain of several steps with N of M approvals each. The rule is fixed when the request is created, together with a snapshot of what the rule needs, at most 64 KiB (`internal/access/rulesafe.go:29`); later edits of the policy, its chain or team membership change only new requests. Two matching policies with different rules refuse the request (`conflicting approval rules`). A rule that fails, panics or answers nonsense denies the request, and the vote's audit carries `rule_error: true`. The requester (for an agent: its sponsor) never votes under a module rule, whatever `four_eyes` says.
+- **Step deadlines.** A rule can give each step a deadline. A step past its deadline ends the request as `expired`, never as approved; the `approval.expire` job records it with `{kind, step}`, and a vote after the deadline is refused with `request expired`.
+- **Owners and admins deny.** An owner or admin may deny any request but their own under any rule, including a module rule they are not part of; such a deny ends the request at once. An owner or admin who already voted on a request cannot vote on it again, a deny included (`you have already voted on this request`); another owner or admin can still deny it.
+- **Added approvers.** A module may add approvers to the current step of a pending request. Only enabled members count, never the requester; an added approver sees the request and decides on its step.
+- **On-call auto vote.** The Enterprise on-call module may cast an `oncall` vote for a requester who is on shift. It counts only for a person's own access request under the core rule and a policy without `four_eyes` (`internal/access/decide.go:85`); the module limits the grant to the end of the shift.
+- **Unavailable rule.** When the module that set a rule is not loaded or its license feature is not granted, new requests under the policy are refused with `approval rule unavailable` and approvals of pending ones are refused the same way; an owner or admin can still deny them, and they still expire ([failure-modes.md](failure-modes.md)). An owner or admin removes the rule on **Policies**, **Approvals** with **Reset to core rule** (`UpdateApprovalPolicy` with `rule: ""`, fresh MFA, audited as `approval_policy.update` with `rule: ""`); requests created before keep their rule. The API never sets another rule: any value other than `""` or the current rule is refused with `approval rule is managed by its module`. An update without `rule` keeps it.
+
+### Verified emails
+
+Modules that match people by email, such as on-call, trust only a **verified** email (`users.email_verified_at`; `Identity.UserByVerifiedEmail` finds the enabled member of the organization with that verified email). An email becomes verified when its owner proves the mailbox:
+
+- accepting an invite sent to it (`internal/identity/verified.go:25`, called by `AcceptInvite`);
+- resetting the password through a link sent to it, while it is still the user's email (`internal/identity/reset.go:72`);
+- signing in through an identity provider that vouches for it and gives the user's own email (`internal/identity/external.go:98`). OIDC providers vouch with the `email_verified` claim; Microsoft Entra ID sends no such claim, so its logins verify nothing. SAML and LDAP connectors treat any email the IdP or directory returns as verified.
+
+Changing the email on **Profile** clears the verification (`internal/identity/queries/core.sql:76`). Setup, SCIM provisioning and user creation alone leave it unverified.
+
+### Chat approvals
+
+An Enterprise build with the `chatops` feature posts approvals to Slack, Microsoft Teams or Telegram with approve and deny buttons. A press is a vote with `via` set to the channel (`slack`, `teams`, `telegram`), and it counts only when all of these hold:
+
+- the person linked their chat account on **Profile** and is an enabled member of the request's organization;
+- `chat_approve` is on for **every** `manual` policy that governs the request; one such policy without it, or no matching `manual` policy at all, refuses the vote. A plan needs it for the command of every step (`internal/access/match.go:149`);
+- the vote passes every check of a vote on **Requests**: who may decide the current step, no self-approval, `four_eyes`, the request's rule. The one check it skips is fresh MFA, which **Requests** asks for on approve and deny (`internal/app/freshmfa.go:14`).
+
+Without `chat_approve` the vote is refused with `chat approval is disabled by policy` before every other eligibility check (`internal/access/decide.go:74`), so an owner or admin cannot deny from a chat either; the message then carries only a link to the request. A refused vote changes nothing. A person votes once per request, so whoever approved from a chat cannot deny the same request later, in the chat or on **Requests**.
+
+Owners and admins turn `chat_approve` on in the policy form on **Policies**, **Approvals**. The checkbox shows only with the `chatops` feature; turning it on asks for a confirmation that approvers will decide without MFA, and saving needs fresh MFA like every policy change. `approval_policy.create` and `approval_policy.update` audit its value.
 
 ## Plan approvals
 
@@ -140,4 +187,4 @@ CLI: [cli.md](cli.md#access-requests).
 
 ## Enterprise
 
-N-of-M approvals, multi-step approvals and periodic access reviews are Enterprise features.
+N-of-M approvals, multi-step approvals and periodic access reviews are Enterprise features, and so are [chat approvals](#chat-approvals) and ticket checks and ticket approvals ([request ticket](#request-ticket)).

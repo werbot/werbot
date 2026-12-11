@@ -13,7 +13,7 @@ import (
 // secretOf is the Secret of a credential the server handed out: its value,
 // or its reference for the pipeline to resolve. nil is no credential.
 func secretOf(c *gatewayv1.Credential) Secret {
-	return Secret{Kind: c.GetKind(), Value: c.GetValue(), ref: c.GetRef()}
+	return Secret{Kind: c.GetKind(), Value: c.GetValue(), Username: c.GetUsername(), ref: c.GetRef()}
 }
 
 // IssueWorkloadJWT asks for a workload JWT of this gateway for jwt store
@@ -38,4 +38,16 @@ func (c *tunnelClient) GetSecretStoreAuth(ctx context.Context, storeID uuid.UUID
 		return "", err
 	}
 	return resp.Msg.GetSecret(), nil
+}
+
+// IssueWorkloadCert asks for a client certificate of this gateway for cert
+// store storeID, signing the key of csrDER. The key never leaves the gateway.
+func (c *tunnelClient) IssueWorkloadCert(ctx context.Context, storeID uuid.UUID, csrDER []byte) ([]byte, time.Time, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
+	defer cancel()
+	resp, err := c.conn.Load().rpc.IssueWorkloadCert(ctx, connect.NewRequest(&gatewayv1.IssueWorkloadCertRequest{StoreId: storeID.String(), CsrDer: csrDER}))
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return resp.Msg.GetCertPem(), resp.Msg.GetExpiresAt().AsTime(), nil
 }

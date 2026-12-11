@@ -28,7 +28,7 @@ import (
 // refused, no session exists and the denial is target_not_allowed.
 func TestEmbeddedGatewayRefusesPostgresOnServerDB(t *testing.T) {
 	pool, url := dbtest.New(t)
-	s := embeddedStack(t, pool, url)
+	s := embeddedStack(t, pool, url, false)
 	pc, err := pgconn.ParseConfig(url)
 	require.NoError(t, err)
 	local := localPool(t, s.api.gws, 1, 15*time.Second)
@@ -55,16 +55,19 @@ func TestEmbeddedGatewayRefusesPostgresOnServerDB(t *testing.T) {
 	}, 25*time.Second, 200*time.Millisecond, "a target_not_allowed denial of the stream")
 }
 
-// embeddedStack runs `server --with-gateway` on pool (database url) with the
-// owner alice and her SSH key; gwSSH is the embedded gateway's SSH address.
-func embeddedStack(t *testing.T, pool *pgxpool.Pool, url string) *stack {
+// embeddedStack runs `server --with-gateway` on pool (database url),
+// trusting testLicenseKey, with the owner alice and her SSH key; gwSSH is the
+// embedded gateway's SSH address. With localTargets the gateway dials
+// loopback targets (sshtest).
+func embeddedStack(t *testing.T, pool *pgxpool.Pool, url string, localTargets bool) *stack {
 	t.Helper()
 	httpAddr, sshAddr := freeAddr(t), freeAddr(t)
-	r := startRun(t, []string{"server", "--with-gateway"}, env(map[string]string{
+	r := startRunWith(t, []string{"server", "--with-gateway"}, env(map[string]string{
 		"WERBOT_DATABASE_URL": url, "WERBOT_HTTP_ADDR": httpAddr, "WERBOT_PUBLIC_URL": "http://" + httpAddr,
 		"WERBOT_SECRET_KEY": testSecretKey, "WERBOT_GATEWAY_ADDR": freeAddr(t), "WERBOT_DATA_DIR": t.TempDir(),
 		"WERBOT_ENV": "development", "WERBOT_GATEWAY_SSH_ADDR": sshAddr,
-	})).healthy(t)
+		"WERBOT_LOCAL_POOL_ALLOW_LOOPBACK": strconv.FormatBool(localTargets),
+	}), Options{LicenseKeys: testLicenseKeys}).healthy(t)
 	ctx := context.Background()
 	hc, _ := jarClient(t, http.DefaultTransport)
 	auth := werbotv1connect.NewAuthServiceClient(hc, r.api)

@@ -1,11 +1,12 @@
 -- name: ListMembers :many
--- Every member of the organization with role, email, login and teams.
+-- Every enabled member of the organization with role, email, login and
+-- teams: a disabled member neither approves nor gets mail.
 SELECT m.user_id, m.role, u.email, u.login,
     coalesce(array_agg(tm.team_id ORDER BY tm.team_id) FILTER (WHERE tm.team_id IS NOT NULL), '{}')::uuid[] AS team_ids
 FROM membership m
 JOIN users u ON u.id = m.user_id
 LEFT JOIN team_member tm ON tm.org_id = m.org_id AND tm.user_id = m.user_id
-WHERE m.org_id = @org_id
+WHERE m.org_id = @org_id AND m.disabled_at IS NULL
 GROUP BY m.user_id, m.role, u.email, u.login
 ORDER BY m.user_id;
 
@@ -22,18 +23,18 @@ ORDER BY r.id;
 -- name: CreateApproval :one
 -- A status other than pending is decided now.
 INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration,
-    command, command_sha256, classes, reason, policy_id, break_glass, status, decided_at, expires_at, gateway_instance_id)
+    command, command_sha256, classes, reason, policy_id, break_glass, status, decided_at, expires_at, gateway_instance_id, ticket)
 VALUES (@org_id, @kind, @requester_user_id, sqlc.narg(agent_run_id), sqlc.narg(resource_id), sqlc.narg(label_selector),
     make_interval(secs => sqlc.narg(duration_secs)::float8), sqlc.narg(command), sqlc.narg(command_sha256), sqlc.narg(classes),
     @reason, sqlc.narg(policy_id), @break_glass, @status::text, CASE WHEN @status::text = 'pending' THEN NULL ELSE now() END,
-    now() + make_interval(secs => @expires_secs::float8), sqlc.narg(gateway_instance_id))
+    now() + make_interval(secs => @expires_secs::float8), sqlc.narg(gateway_instance_id), sqlc.narg(ticket))
 RETURNING *;
 
 -- name: GetApproval :one
 SELECT * FROM approval WHERE id = @id AND org_id = @org_id;
 
 -- name: DecideApproval :one
--- Only a pending approval before its deadline changes: one of concurrent decisions wins.
+-- Only a pending approval before its deadline and its step deadline changes: one of concurrent decisions wins.
 -- grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it;
 -- for an approved plan it is the plan's duration, never past the end of its agent run (none: now).
 UPDATE approval SET status = @status, decided_by = @decided_by, decided_at = now(), comment = @comment,
@@ -43,10 +44,11 @@ UPDATE approval SET status = @status, decided_by = @decided_by, decided_at = now
             COALESCE((SELECT r.expires_at FROM agent_run r WHERE r.id = approval.agent_run_id AND r.org_id = approval.org_id), now()))
         ELSE now() + make_interval(secs => sqlc.narg(grant_secs)::float8) END
 WHERE approval.id = @id AND approval.org_id = @org_id AND approval.status = 'pending' AND approval.expires_at > now()
+    AND (approval.step_deadline IS NULL OR approval.step_deadline > now())
 RETURNING *;
 
 -- name: GetApprovalState :one
-SELECT status, expires_at <= now() AS overdue FROM approval WHERE id = @id AND org_id = @org_id;
+SELECT status, (expires_at <= now() OR coalesce(step_deadline <= now(), false))::bool AS overdue FROM approval WHERE id = @id AND org_id = @org_id;
 
 -- name: CancelApproval :one
 -- An agent run (agent_run_id set) cancels only the requests of that run.
@@ -89,15 +91,16 @@ ORDER BY decided_at, id;
 
 -- name: ReuseCommandApproval :one
 -- The latest approval of the same command on the same resource by the same
--- requester and agent run (none: a person), pending or approved within
--- reuse_secs, moved to the asking instance.
+-- requester and agent run (none: a person), pending within its deadline and
+-- the deadline of its step, or approved within reuse_secs, moved to the
+-- asking instance.
 UPDATE approval a SET gateway_instance_id = @gateway_instance_id::uuid
 WHERE a.org_id = @org_id::uuid AND a.id = (
     SELECT p.id FROM approval p
     WHERE p.org_id = @org_id::uuid AND p.kind = 'command' AND p.agent_run_id IS NOT DISTINCT FROM sqlc.narg(agent_run_id)::uuid
       AND p.requester_user_id = @requester_user_id::uuid AND p.resource_id = @resource_id::uuid
       AND p.command_sha256 = @command_sha256::bytea
-      AND ((p.status = 'pending' AND p.expires_at > now())
+      AND ((p.status = 'pending' AND p.expires_at > now() AND (p.step_deadline IS NULL OR p.step_deadline > now()))
         OR (p.status = 'approved' AND p.decided_at > now() - make_interval(secs => @reuse_secs::float8)))
     ORDER BY p.created_at DESC, p.id DESC
     LIMIT 1
@@ -109,14 +112,20 @@ RETURNING *;
 SELECT type FROM resource WHERE org_id = @org_id AND id = @id;
 
 -- name: ExpireApprovals :many
--- Every organization: a pending approval past its deadline expires; one of concurrent runs wins each row.
+-- Every organization: a pending approval past its deadline or the deadline of its step expires; one of concurrent runs wins each row.
 WITH expired AS (
     UPDATE approval SET status = 'expired', decided_at = now()
-    WHERE status = 'pending' AND expires_at < now()
-    RETURNING id, org_id, kind, requester_user_id, resource_id, label_selector
+    WHERE status = 'pending' AND (expires_at < now() OR step_deadline < now())
+    RETURNING id, org_id, kind, step, requester_user_id, resource_id, label_selector
 )
-SELECT e.id, e.org_id, e.kind, e.label_selector, u.email AS requester_email, coalesce(r.name, '')::text AS resource_name
+SELECT e.id, e.org_id, e.kind, e.step, e.label_selector, e.requester_user_id, u.email AS requester_email,
+    coalesce(r.name, '')::text AS resource_name
 FROM expired e
 JOIN users u ON u.id = e.requester_user_id
 LEFT JOIN resource r ON r.id = e.resource_id AND r.org_id = e.org_id
 ORDER BY e.id;
+
+-- name: SetApprovalExplanation :execrows
+-- Only the first explanation of an approval is stored.
+UPDATE approval SET explanation = @explanation
+WHERE id = @id AND org_id = @org_id AND explanation IS NULL;

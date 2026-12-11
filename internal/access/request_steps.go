@@ -59,18 +59,21 @@ func requestTerms(e evaluator, a Approval) (terms, error) {
 	return t, nil
 }
 
-// createPending stores a as pending, audits it and mails its approvers.
+// createPending stores a as pending, audits it, runs the hooks, tells the
+// channels and mails its approvers.
 func (s *Service) createPending(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, t terms, set Settings) error {
-	to := e.approvers(*a, t)
-	if len(to) == 0 {
-		return failed("no one can approve this request")
-	}
-	stored, err := insert(ctx, st, *a, StatusPending, set.RequestPendingTTL)
+	to, err := s.storePending(ctx, st, tx, e, a, e.approvers(*a, t), set.RequestPendingTTL)
 	if err != nil {
 		return err
 	}
-	*a = stored
+	s.setView(e, a)
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a)); err != nil {
+		return err
+	}
+	if to, err = s.started(ctx, st, tx, a, to); err != nil {
+		return err
+	}
+	if err := s.pendingEvent(ctx, tx, *a, to); err != nil {
 		return err
 	}
 	return s.mail(ctx, tx, to, "access_request", s.requestMail(e, *a, a.Duration))

@@ -1,0 +1,17 @@
+syntax = "proto3";
+package gateway.v1;
+
+import "buf/validate/validate.proto";
+
+// ModuleCallRequest calls the handler a server module registered for method
+// (sdk.Host.HandleGatewayCall); the caller is the instance of the client
+// certificate. payload is the module's own encoding.
+message ModuleCallRequest {
+  // "<module>.<name>"
+  string method = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,63}$"];
+  bytes payload = 2 [(buf.validate.field).bytes.max_len = 1048576];
+}
+
+message ModuleCallResponse {
+  bytes payload = 1;
+}

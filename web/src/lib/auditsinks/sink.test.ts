@@ -1,21 +1,106 @@
 import { expect, test } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { AuditSinkSchema } from '#lib/gen/werbot/v1/audit_pb.js';
-import { failingLong, failingNames, formatsFor, fromDraft, lagText, localDateTime, maxOctetsValid, toDraft, withKind } from './sink.js';
+import { AuditSinkKindSchema, AuditSinkSchema } from '#lib/gen/werbot/v1/audit_pb.js';
+import { GetFeaturesResponseSchema } from '#lib/gen/werbot/v1/system_pb.js';
+import { auditSinkFields } from '#lib/ext/audit-sinks.js';
+import { canDisable, disableInput, failingLong, failingNames, formatsFor, fromDraft, lagText, localDateTime, locked, maxOctetsValid, offeredKinds, toDraft, withKind } from './sink.js';
 
 const HOUR = 3_600_000;
 
+// ListSinkKinds of a server with one module kind
+const KINDS = [
+	create(AuditSinkKindSchema, { kind: 'otlp', formats: ['ocsf', 'native'] }),
+	create(AuditSinkKindSchema, { kind: 'qradar', formats: ['leef'], feature: 'siem' }),
+	create(AuditSinkKindSchema, { kind: 'syslog', formats: ['ocsf', 'native', 'cef'] }),
+	create(AuditSinkKindSchema, { kind: 'webhook', formats: ['ocsf', 'native'] })
+];
+
 test('cef is offered only for syslog', () => {
-	expect(formatsFor('webhook')).toEqual(['ocsf', 'native']);
-	expect(formatsFor('otlp')).toEqual(['ocsf', 'native']);
-	expect(formatsFor('syslog')).toEqual(['ocsf', 'native', 'cef']);
+	expect(formatsFor(KINDS, 'webhook')).toEqual(['ocsf', 'native']);
+	expect(formatsFor(KINDS, 'otlp')).toEqual(['ocsf', 'native']);
+	expect(formatsFor(KINDS, 'syslog')).toEqual(['ocsf', 'native', 'cef']);
+	expect(formatsFor(KINDS, 'gone')).toEqual([]);
 });
 
 test('leaving syslog drops cef for the default format', () => {
-	const d = withKind({ ...toDraft(), kind: 'syslog', format: 'cef' }, 'webhook');
+	const d = withKind({ ...toDraft(), kind: 'syslog', format: 'cef' }, 'webhook', KINDS);
 	expect([d.kind, d.format]).toEqual(['webhook', 'ocsf']);
-	expect(withKind({ ...toDraft(), format: 'native' }, 'otlp').format).toBe('native');
+	expect(withKind({ ...toDraft(), format: 'native' }, 'otlp', KINDS).format).toBe('native');
+	expect(withKind({ ...toDraft(), format: 'native' }, 'qradar', KINDS).format).toBe('leef');
+});
+
+test('the core kinds come first in their own order, then module kinds by name', () => {
+	const kinds = [...KINDS, create(AuditSinkKindSchema, { kind: 'elastic', formats: ['ocsf'], feature: 'siem' })];
+	const f = create(GetFeaturesResponseSchema, { features: ['siem'], status: 'valid' });
+	expect(offeredKinds(kinds, f).map((k) => k.kind)).toEqual(['webhook', 'syslog', 'otlp', 'elastic', 'qradar']);
+});
+
+test('a stored module sink round-trips through its fields unchanged', () => {
+	auditSinkFields.x_kind = [
+		{ key: 'url', label: () => 'URL', type: 'text' },
+		{ key: 'port', label: () => 'Port', type: 'text' }
+	];
+	try {
+		const stored = '{"url": "https://siem.example.test", "port": 8088, "extra": true}';
+		const d = toDraft(create(AuditSinkSchema, { kind: 'x_kind', format: 'native', configJson: stored, config: {} }));
+		const edited = { ...d, values: { ...d.values, port: '8088' }, name: 'renamed' };
+		expect(fromDraft(edited).sink.configJson).toBe(JSON.stringify(JSON.parse(stored)));
+	} finally {
+		delete auditSinkFields.x_kind;
+	}
+});
+
+test('unlicensed and expired module kinds are not offered and lock their sinks', () => {
+	const f = (features: string[], status = 'valid') => create(GetFeaturesResponseSchema, { features, status });
+	const names = (k: typeof KINDS) => k.map((x) => x.kind);
+	expect(names(offeredKinds(KINDS, f([])))).toEqual(['webhook', 'syslog', 'otlp']);
+	expect(names(offeredKinds(KINDS, f(['siem'])))).toEqual(['webhook', 'syslog', 'otlp', 'qradar']);
+	expect(names(offeredKinds(KINDS, f(['siem'], 'expired')))).toEqual(['webhook', 'syslog', 'otlp']);
+	expect(locked('qradar', KINDS, f(['siem']))).toBe(false);
+	expect(locked('qradar', KINDS, f(['siem'], 'expired'))).toBe(true);
+	expect(locked('qradar', KINDS, f([]))).toBe(true);
+	expect(locked('gone', KINDS, f(['siem']))).toBe(true);
+	expect(locked('webhook', [], f([], 'expired'))).toBe(false);
+});
+
+test('a module sink keeps config_json and sends no core config', () => {
+	const s = create(AuditSinkSchema, { id: 'i1', name: 'q', kind: 'x_kind', format: 'native', categories: ['audit'], configJson: '{"site": "eu"}', config: {} });
+	const d = toDraft(s);
+	expect(d).toMatchObject({ kind: 'x_kind', configJson: '{"site": "eu"}', values: { site: 'eu' } });
+	const input = fromDraft({ ...d, configJson: ' {"site":"us"} ', secret: ' k3y ' });
+	expect(input.sink).toMatchObject({ kind: 'x_kind', configJson: '{"site":"us"}', config: {} });
+	expect(input.secret).toBe('k3y');
+	expect(fromDraft(toDraft()).sink.configJson).toBeUndefined();
+});
+
+test('a module kind with fields builds config_json from them', () => {
+	auditSinkFields.x_kind = [
+		{ key: 'site', label: () => 'Site', type: 'select', options: ['eu', 'us'], default: 'eu' },
+		{ key: 'key', label: () => 'Key', type: 'text', secret: true }
+	];
+	try {
+		const d = withKind(toDraft(), 'x_kind', [create(AuditSinkKindSchema, { kind: 'x_kind', formats: ['native'] })]);
+		expect(d.values).toEqual({ site: 'eu' });
+		expect(fromDraft(d).sink.configJson).toBe('{"site":"eu"}');
+	} finally {
+		delete auditSinkFields.x_kind;
+	}
+});
+
+test('a secret field hidden by the values sends no secret', () => {
+	auditSinkFields.x_kind = [
+		{ key: 'auth', label: () => 'Auth', type: 'select', options: ['client_secret', 'federated'], default: 'client_secret' },
+		{ key: 'secret', label: () => 'Secret', type: 'text', secret: true, when: (v) => v.auth !== 'federated' }
+	];
+	try {
+		const d = { ...withKind(toDraft(), 'x_kind', [create(AuditSinkKindSchema, { kind: 'x_kind', formats: ['native'] })]), secret: ' s3cret ' };
+		expect(fromDraft(d).secret).toBe('s3cret');
+		const federated = fromDraft({ ...d, values: { auth: 'federated' } });
+		expect([federated.secret, federated.sink.configJson]).toEqual(['', '{"auth":"federated"}']);
+	} finally {
+		delete auditSinkFields.x_kind;
+	}
 });
 
 test('max_octets is empty (8192) or a whole number from 2048 to 65536', () => {
@@ -73,4 +158,27 @@ test('failing names list only the sinks failing for over an hour', () => {
 
 test('datetime-local value is local time to the minute', () => {
 	expect(localDateTime(new Date(2026, 0, 5, 7, 3, 59))).toBe('2026-01-05T07:03');
+});
+
+test('disableInput is the listed sink as stored, disabled, without a secret', () => {
+	const s = create(AuditSinkSchema, {
+		id: 'i1', name: 'splunk', kind: 'splunk_hec', format: 'native', categories: ['sessions', 'audit'], enabled: true, hasSecret: true,
+		config: {}, configJson: '{"url": "https://splunk.example.test", "ack": true}', lastError: 'feature not licensed'
+	});
+	const input = disableInput(s);
+	expect(input.secret).toBe('');
+	expect(input.sink).toEqual({ id: 'i1', name: 'splunk', kind: 'splunk_hec', format: 'native', categories: ['sessions', 'audit'], config: s.config,
+		configJson: '{"url": "https://splunk.example.test", "ack": true}', enabled: false });
+});
+
+test('only an enabled module sink of an expired license can be disabled', () => {
+	const f = (features: string[], status: string) => create(GetFeaturesResponseSchema, { features, status });
+	const sink = (kind: string, enabled = true) => create(AuditSinkSchema, { kind, enabled });
+	expect(canDisable(sink('qradar'), KINDS, f(['siem'], 'expired'))).toBe(true);
+	expect(canDisable(sink('qradar', false), KINDS, f(['siem'], 'expired')), 'already disabled').toBe(false);
+	expect(canDisable(sink('qradar'), KINDS, f(['siem'], 'valid')), 'licensed: the form edits it').toBe(false);
+	expect(canDisable(sink('qradar'), KINDS, f([], 'expired')), 'not in the license').toBe(false);
+	expect(canDisable(sink('qradar'), KINDS, f([], 'none')), 'unlicensed').toBe(false);
+	expect(canDisable(sink('gone'), KINDS, f(['siem'], 'expired')), 'kind not installed').toBe(false);
+	expect(canDisable(sink('webhook'), KINDS, f([], 'expired')), 'core kind').toBe(false);
 });

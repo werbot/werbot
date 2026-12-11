@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/internal/identity"
 )
 
 // DefaultScopes are asked of an IdP stored without scopes: the standard ones
@@ -31,20 +34,12 @@ type Config struct {
 // redirectURI is the callback the IdPs redirect to.
 func (c Config) redirectURI() string { return c.WebURL + "/api/oidc/callback" }
 
-// MappingRule matches Claim against Regex (anchored) and gives TeamID or Role.
-type MappingRule struct {
-	Claim  string     `json:"claim"`
-	Regex  string     `json:"regex"`
-	TeamID *uuid.UUID `json:"team_id,omitempty"`
-	Role   string     `json:"role,omitempty"`
-}
-
 // IdP is an OIDC identity provider of an organization.
 type IdP struct { //nolint:revive // name fixed by contract
 	ID, OrgID                            uuid.UUID
 	Name, Issuer, ClientID, ClientSecret string
 	Scopes                               []string
-	Mapping                              []MappingRule
+	Mapping                              []identity.ClaimMapping
 	AllowSignup, Enabled                 bool
 	CreatedAt                            time.Time
 }
@@ -59,8 +54,10 @@ type Link struct {
 type IdPStore interface { //nolint:revive // name fixed by contract
 	// Get returns the IdP id of any organization with its secret opened.
 	Get(ctx context.Context, id uuid.UUID) (IdP, error)
-	// SealRefresh seals an IdP refresh token for ExternalLogin.
-	SealRefresh(refresh string) (ciphertext []byte, keyID string, err error)
+	// Lookup returns the user linked to subject at idpID of orgID; ok false without a link.
+	Lookup(ctx context.Context, orgID, idpID uuid.UUID, subject string) (userID uuid.UUID, ok bool, err error)
+	// Link records l in tx at a login: l.Refresh is sealed and stored, "" keeps the stored token.
+	Link(ctx context.Context, tx pgx.Tx, l Link) error
 	// StaleLinks claims links with a refresh token not checked for olderThan,
 	// oldest first: each is returned to one caller, then waits olderThan again.
 	StaleLinks(ctx context.Context, olderThan time.Duration, limit int) ([]Link, error)

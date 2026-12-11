@@ -3,25 +3,56 @@ package sdk
 
 import (
 	"context"
+	"io/fs"
+	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // Module is a unit of functionality the core initializes at server start.
 type Module struct {
-	Name    string                                  // unique, non-empty
-	Feature string                                  // entitlement key; "" means an OSS module
-	Init    func(ctx context.Context, h Host) error // not nil
+	Name string // ^[a-z](_?[a-z0-9])*$, at most 31 bytes, unique
+	// Deprecated: use Features. A non-empty Feature joins the module grant
+	// like one more entry of Features; it is not checked against Features().
+	Feature string
+	// Features gate the module: its grant is the OR of their grants. Empty
+	// (and no Feature) means an OSS module, always granted.
+	Features []Feature
+	// Migrations holds a migrations/ directory of goose SQL files, applied
+	// with the version table goose_db_version_ee_<Name>; nil means none.
+	Migrations fs.FS
+	// Workers is MaxWorkers of the module queue ee_<Name>; 0 means 2.
+	Workers int
+	// MailTemplates are registered as "<Name>.<key>" for Host.Mail.
+	MailTemplates map[string]MailTemplate
+	Init          func(ctx context.Context, h Host) error // not nil
+	// InitGateway runs on gateways; nil means a server-only module. Its ctx
+	// lives until the gateway stops, so background work the module starts
+	// there may run on it (the Enterprise dyncreds sweeper does).
+	InitGateway func(ctx context.Context, h GatewayHost) error
 }
 
-// Host is the shared infrastructure the core hands to a module in Init.
+// Host is the shared infrastructure the core hands to a module in Init. Only
+// the core implements Host: a minor release may add methods to it.
 type Host interface {
 	DB() *pgxpool.Pool
+	// Handle mounts h on pattern. Call it only from Init. pattern has no
+	// HTTP method and starts with /werbot.ee.v1. (Connect) or
+	// /api/ee/<Name>/ (HTTP). The core answers before h while the module is
+	// not licensed, and refuses agent tokens and frozen mutating procedures
+	// on Connect paths.
 	Handle(pattern string, h http.Handler)
+	// Deprecated: use License. Entitled(f) is License(Feature(f)).Enforce.
 	Entitled(feature string) bool
 	// Subscribe registers fn for NOTIFY on channel over the server's shared LISTEN connection.
 	// Call it only from Init. channel must match ^[a-z][a-z0-9_]{0,62}$.
@@ -35,21 +66,164 @@ type Host interface {
 	// The payload is not authenticated: any database session can NOTIFY this channel, so validate it.
 	// Subscribe opens no connections and starts no goroutines.
 	Subscribe(channel string, fn func(ctx context.Context, payload string))
+	// License returns the installation's grant of f.
+	License(f Feature) Grant
+	// OnLicenseChange registers fn to run after the license changes. Call it only from Init.
+	OnLicenseChange(fn func(ctx context.Context))
+	Jobs() Jobs
+	// Leader returns the cluster-wide singleton name of the module.
+	Leader(name string) Leader
+	Auth() Auth
+	// Audit writes e in tx.
+	Audit(ctx context.Context, tx pgx.Tx, e AuditEvent) error
+	// Seal encrypts plaintext with the server's secret key; it returns the
+	// ciphertext and the key id Open needs.
+	Seal(plaintext []byte) ([]byte, string, error)
+	Open(ciphertext []byte, keyID string) ([]byte, error)
+	// Mail queues m in tx: it is sent only if tx commits.
+	Mail(ctx context.Context, tx pgx.Tx, m Mail) error
+	// Notify sends NOTIFY channel in tx: listeners get it after commit.
+	Notify(ctx context.Context, tx pgx.Tx, channel, payload string) error
+	// NotifyChannels queues n in tx for every approval channel whose
+	// feature is enforced: the channels get it only if tx commits. n is
+	// about no approval: its Approval is dropped. Never put a secret in it.
+	NotifyChannels(ctx context.Context, tx pgx.Tx, n Notification) error
+	// Allow counts one call of key and reports whether it is within limit
+	// calls per fixed window; when not, wait is the time to the window's end.
+	Allow(ctx context.Context, key string, limit int, window time.Duration) (ok bool, wait time.Duration, err error)
+	Logger() *slog.Logger
+	Metrics() Metrics
+	// AddAuthConnector adds the external login kind c. Call it only from
+	// Init, with c.Feature() among the module's Features. It panics on a
+	// call after Init, a foreign feature, an invalid or reserved kind and
+	// a kind already added.
+	AddAuthConnector(c AuthConnector)
+	// AddApprovalRule adds r for policies that name it. Call it only from
+	// Init, with r.Feature() among the module's Features: r is available
+	// while that feature is enforced. It panics on a call after Init, a
+	// foreign feature, an invalid name and a name already added.
+	AddApprovalRule(r ApprovalRule)
+	// AddApprovalHook adds hk, called in the creation tx of every approval
+	// while the module is granted. Call it only from Init; it panics after.
+	AddApprovalHook(hk ApprovalHook)
+	// AddApprovalChannel adds ch, whose votes the core accepts only where
+	// every policy governing an approval allows chat approval. Call it
+	// only from Init, with ch.Feature() among the module's Features. It
+	// panics on a call after Init, a foreign feature, an invalid or
+	// reserved kind and a kind already added.
+	AddApprovalChannel(ch ApprovalChannel)
+	// AddAuditSink adds the audit sink kind k. Call it only from Init, with
+	// k.Feature among the module's Features: sinks of the kind deliver while
+	// that feature is granted. It panics on a call after Init, a foreign or
+	// empty feature, an invalid kind and a kind already added (core kinds
+	// included).
+	AddAuditSink(k AuditSinkKind)
+	// Identity is the core identity service; usable from Init on.
+	Identity() Identity
+	// Approvals is the core approval service; usable from Init on.
+	Approvals() Approvals
+	// WebURL is the address of the web UI (WERBOT_WEB_URL) without a
+	// trailing "/".
+	WebURL() string
+	// SafeHTTP is the client for URLs that outside parties name: it refuses
+	// to connect to special-purpose addresses (RFC 6890: loopback, private,
+	// link-local and the like), uses no proxy, needs TLS 1.2 or later, times
+	// out after 30 s and returns a redirect as the 3xx response instead of
+	// following it. Callers cap the response body they read. Each call
+	// returns a copy with the host's transport (one connection pool), so a
+	// module may change its fields without changing anyone else's client.
+	SafeHTTP() *http.Client
+	// IssueWorkloadJWT returns a JWT signed with the server's OAuth key
+	// (ES256, verifiable with the JWKS at /oauth/keys) for a federated
+	// credential: iss the server, sub "module:<subject>", aud audience,
+	// valid for 5 minutes. subject matches ^[a-z0-9][a-z0-9_.:-]{0,127}$;
+	// audience is not empty, not the Werbot API and not equal to or under
+	// the public or web URL (ignoring case, spaces and a trailing "/").
+	// Relying parties must bind sub. It works from Init on. Errors:
+	// "sdk: invalid subject", "sdk: audience not allowed", "sdk: workload
+	// jwt not served" (the server has no OAuth key).
+	IssueWorkloadJWT(ctx context.Context, audience, subject string) (string, error)
+	// AddSnapshotPart adds p, built into the snapshot of every pool while
+	// the module is enforced. Call it only from Init, with p.Name() the
+	// module's name. It panics on a call after Init, another name and a
+	// second part.
+	AddSnapshotPart(p SnapshotPart)
+	// SnapshotChanged makes the server rebuild the snapshots of orgID, and
+	// so the module's parts, once tx commits.
+	SnapshotChanged(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error
+	// AddSessionRequirement adds r, asked for every session and module
+	// credential read of a resource while r.Feature() is enforced. Call it
+	// only from Init, with r.Feature() among the module's Features. It
+	// panics on a call after Init and a foreign feature.
+	AddSessionRequirement(r SessionRequirement)
+	// Credentials reads and replaces resource credentials for the module's
+	// gateways; usable from Init on.
+	Credentials() Credentials
+	// HandleGatewayCall registers fn for GatewayHost.Call of method
+	// "<module>.<name>" (name ^[a-z][a-z0-9_]{0,63}$) from the module's
+	// gateways. The core answers PermissionDenied while the module is not
+	// enforced, passes a *connect.Error of fn as it is and turns any other
+	// error or a panic into Internal "module call failed". Call it only from
+	// Init. It panics on a call after Init, a nil fn, a method outside the
+	// module and a method already registered. The core does not scope the
+	// handler's data: fn must restrict every read and write to gw.OrgID and
+	// gw.PoolID.
+	HandleGatewayCall(method string, fn func(ctx context.Context, gw GatewayCaller, req []byte) ([]byte, error))
+	// AddTextMasker adds m, run over every text the server sends to an LLM
+	// while the module is enforced, after the maskers added before it
+	// (modules by Name). Call it only from Init. It panics on a call after
+	// Init and a nil m.
+	AddTextMasker(m TextMasker)
+	// AddKeyStore adds the key store kind ks. Call it only from Init, with
+	// ks.Feature() among the module's Features. It panics on a call after
+	// Init, a nil ks, a foreign feature, an invalid kind and a kind already
+	// added.
+	AddKeyStore(ks KeyStore)
+	// KeyStoreInUse reports whether a CA or OAuth signing key of orgID,
+	// current or next, lives in the key store kind.
+	KeyStoreInUse(ctx context.Context, orgID uuid.UUID, kind string) (bool, error)
+	// AddRecordingLock adds h, whose OnFinish locks every finished recording
+	// while the module is enforced; its Held and HoldWindows are asked always,
+	// so a hold outlives the license. Call it only from Init. It panics on a
+	// call after Init and a nil h.
+	AddRecordingLock(h recordings.LockHook)
+	// Recordings is the recording store of the server; usable from Init on.
+	Recordings() recordings.Store
+	// Access lists and revokes the access rights of an organization;
+	// usable from Init on.
+	Access() Access
+	// Policy evaluates and simulates access requests against the policy of
+	// an organization and its drafts; usable from Init on.
+	Policy() Policy
+	// AuditRetention is how long the server keeps audit and query events
+	// (WERBOT_AUDIT_RETENTION); 0 keeps them forever.
+	AuditRetention() time.Duration
 }
 
 var (
 	mu       sync.Mutex
 	registry []Module
+	ui       fs.FS
 )
 
-// Register adds m to the registry, normally from an init func. It panics on an
-// empty Name, a nil Init or a Name that is already registered.
+// moduleName keeps ee_<Name> a valid River queue name: no double or
+// trailing underscore. Names are at most 31 bytes.
+var moduleName = regexp.MustCompile(`^[a-z](?:_?[a-z0-9])*$`)
+
+// Register adds m to the registry, normally from an init func. It panics on
+// an invalid Name, a nil Init, a feature outside Features() or a Name that is
+// already registered.
 func Register(m Module) {
-	if m.Name == "" {
-		panic("sdk: module with empty name")
+	if len(m.Name) > 31 || !moduleName.MatchString(m.Name) {
+		panic(`sdk: invalid module name "` + m.Name + `"`)
 	}
 	if m.Init == nil {
-		panic(`sdk: module "` + m.Name + `" has nil Init`)
+		panic(`sdk: module "` + m.Name + `" has no Init`)
+	}
+	for _, f := range m.Features {
+		if !slices.Contains(features, f) {
+			panic(`sdk: unknown feature "` + string(f) + `"`)
+		}
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -66,4 +240,22 @@ func Modules() []Module {
 	out := slices.Clone(registry)
 	slices.SortFunc(out, func(a, b Module) int { return strings.Compare(a.Name, b.Name) })
 	return out
+}
+
+// RegisterUI sets the web UI build the server embeds instead of the core one,
+// normally from an init func. It panics when a UI is already registered.
+func RegisterUI(fsys fs.FS) {
+	mu.Lock()
+	defer mu.Unlock()
+	if ui != nil {
+		panic("sdk: UI already registered")
+	}
+	ui = fsys
+}
+
+// UI returns the registered web UI build, or nil.
+func UI() fs.FS {
+	mu.Lock()
+	defer mu.Unlock()
+	return ui
 }

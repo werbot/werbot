@@ -22,7 +22,11 @@ func (h *Handler) ListMembers(ctx context.Context, _ *connect.Request[werbotv1.L
 	}
 	res := &werbotv1.ListMembersResponse{}
 	for _, m := range members {
-		res.Members = append(res.Members, &werbotv1.Member{User: userToProto(m.User), Role: roleToProto(m.Role), JoinedAt: timestamppb.New(m.JoinedAt)})
+		pm := &werbotv1.Member{User: userToProto(m.User), Role: roleToProto(m.Role), JoinedAt: timestamppb.New(m.JoinedAt), DisabledReason: m.DisabledReason}
+		if m.DisabledAt != nil {
+			pm.DisabledAt = timestamppb.New(*m.DisabledAt)
+		}
+		res.Members = append(res.Members, pm)
 	}
 	for _, i := range invites {
 		res.Invites = append(res.Invites, &werbotv1.Invite{Email: i.Email, Role: roleToProto(i.Role), ExpiresAt: timestamppb.New(i.ExpiresAt)})
@@ -86,4 +90,20 @@ func (h *Handler) RemoveMember(ctx context.Context, req *connect.Request[werbotv
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.RemoveMemberResponse{}), nil
+}
+
+// ReactivateMember enables a membership a SCIM, SSF or IdP source disabled.
+func (h *Handler) ReactivateMember(ctx context.Context, req *connect.Request[werbotv1.ReactivateMemberRequest]) (*connect.Response[werbotv1.ReactivateMemberResponse], error) {
+	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	id, err := parseID(req.Msg.GetUserId())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	if err := h.svc.ReactivateMember(ctx, p, id); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.ReactivateMemberResponse{}), nil
 }

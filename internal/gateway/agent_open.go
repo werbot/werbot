@@ -21,6 +21,7 @@ type startArgs struct {
 	Transport       string // "tcp" | "ws" | "internal"
 	RunID, ToolCall uuid.UUID
 	DBName          string // "": none
+	preState        any    // PreSessionResult.State, for Session.PreSession; not sent
 }
 
 // startOf is the start of u's session for r: the front and transport of r
@@ -51,9 +52,15 @@ func toolCallOf(env []string) uuid.UUID {
 
 // startErr maps a StartSession error: the server refusing an agent's run is
 // ErrAgentLimit or ErrAgentRunNotActive, an mcp session without the user's
-// upstream token ErrUpstreamNotConnected; anything else is controlErr.
+// upstream token ErrUpstreamNotConnected, a required module no instance of
+// the pool runs ErrModuleUnavailable (before controlErr, which makes any
+// Unavailable ErrNotReady); anything else is controlErr.
 func startErr(err error) error {
-	if ce, ok := errors.AsType[*connect.Error](err); ok && ce.Code() == connect.CodeFailedPrecondition {
+	ce, ok := errors.AsType[*connect.Error](err)
+	if ok && ce.Code() == connect.CodeUnavailable && ce.Message() == ErrModuleUnavailable.Error() {
+		return ErrModuleUnavailable
+	}
+	if ok && ce.Code() == connect.CodeFailedPrecondition {
 		switch ce.Message() {
 		case ErrAgentLimit.Error():
 			return ErrAgentLimit

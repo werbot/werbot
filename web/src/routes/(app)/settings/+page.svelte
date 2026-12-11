@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { invalidate } from '$app/navigation';
 	import type { MessageInitShape } from '@bufbuild/protobuf';
 	import { Button, SettingsCard, Skeleton, Toggle, toast } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
@@ -9,6 +10,7 @@
 	import OptionCards from '#lib/OptionCards.svelte';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
+	import LLMSettings from '#lib/settings/LLMSettings.svelte';
 	import { settings } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
 	import { formatDays, formatDuration, parseDays, parseDuration } from '#lib/duration.js';
@@ -22,7 +24,9 @@
 	type ListKey = 'mcpAllowedClientDomains';
 	// whole days; empty keeps recordings forever
 	type DaysKey = 'recordingRetention';
-	type Key = DurationKey | EnumKey | ListKey | DaysKey;
+	// plain text; llmApiKey is write-only, so its saved value is always empty
+	type TextKey = 'llmBaseUrl' | 'llmModel' | 'llmApiKey';
+	type Key = DurationKey | EnumKey | ListKey | DaysKey | TextKey;
 	// min and max as the proto rules of OrgSettings set them
 	type Field = { key: DurationKey; label: () => string; hint: () => string; min: string; max: string };
 
@@ -37,7 +41,7 @@
 		{ key: 'commandApprovalTtl', label: m.settings_command_approval_ttl, hint: m.settings_command_approval_ttl_hint, min: '30s', max: '1h' }
 	];
 	const fields = [...cliFields, ...accessFields];
-	const keys: Key[] = [...fields.map((f) => f.key), 'lockMode', 'maskOutput', 'mcpAllowedClientDomains', 'recordingRetention'];
+	const keys: Key[] = [...fields.map((f) => f.key), 'lockMode', 'maskOutput', 'mcpAllowedClientDomains', 'recordingRetention', 'llmBaseUrl', 'llmModel', 'llmApiKey'];
 
 	const lockModes = $derived([
 		{ value: 'best_effort', label: m.settings_lock_mode_best_effort(), description: m.settings_lock_mode_best_effort_hint() },
@@ -56,6 +60,7 @@
 	let loaded = $state(false);
 	let failed = $state(false);
 	let busy = $state(false);
+	let llmConfigured = $state(false);
 
 	// only the fields the person changed go into update_mask
 	const changed = $derived(loaded ? keys.filter((k) => form[k] !== saved[k]) : []);
@@ -76,7 +81,9 @@
 		loaded
 			? {
 					...Object.fromEntries(fields.map((f) => [f.key, fieldError(f)])),
-					recordingRetention: form.recordingRetention !== saved.recordingRetention && !parseDays(form.recordingRetention) ? m.settings_recording_retention_invalid() : ''
+					recordingRetention: form.recordingRetention !== saved.recordingRetention && !parseDays(form.recordingRetention) ? m.settings_recording_retention_invalid() : '',
+					// a stored key never follows a new base URL and is never cleared implicitly: enter it again or press Clear key
+					llmApiKey: llmConfigured && form.llmBaseUrl !== saved.llmBaseUrl && form.llmApiKey.trim() === '' ? m.settings_llm_api_key_needed() : ''
 				}
 			: ({} as Record<string, string>)
 	);
@@ -88,9 +95,13 @@
 			lockMode: s?.lockMode || 'best_effort',
 			maskOutput: s?.maskOutput || 'agents',
 			mcpAllowedClientDomains: (s?.mcpAllowedClientDomains ?? []).join('\n'),
-			recordingRetention: formatDays(s?.recordingRetention)
+			recordingRetention: formatDays(s?.recordingRetention),
+			llmBaseUrl: s?.llmBaseUrl ?? '',
+			llmModel: s?.llmModel ?? '',
+			llmApiKey: ''
 		} as Record<Key, string>;
 		form = { ...saved };
+		llmConfigured = !!s?.llmConfigured;
 	}
 
 	async function load() {
@@ -112,12 +123,14 @@
 			if (k === 'lockMode' || k === 'maskOutput') out[k] = form[k];
 			else if (k === 'mcpAllowedClientDomains') out[k] = parsePaths(form[k]);
 			else if (k === 'recordingRetention') out[k] = parseDays(form[k]) ?? undefined;
+			else if (k === 'llmBaseUrl' || k === 'llmModel' || k === 'llmApiKey') out[k] = form[k].trim();
 			else out[k] = parseDuration(form[k]) ?? undefined;
 		}
 		busy = true;
 		try {
 			const res = await settings.updateSettings({ settings: out, updateMask: { paths: changed.map(snake) } });
 			show(res.settings);
+			invalidate('app:features');
 			toast({ tone: 'success', text: m.settings_saved() });
 		} catch (err) {
 			failToast(err);
@@ -161,6 +174,17 @@
 			<SettingsCard icon="lock" title={m.settings_lock_mode()}>
 				<OptionCards name="lock-mode" options={lockModes} bind:value={form.lockMode} />
 			</SettingsCard>
+			<LLMSettings
+				bind:baseUrl={form.llmBaseUrl}
+				bind:model={form.llmModel}
+				bind:apiKey={form.llmApiKey}
+				configured={llmConfigured}
+				keyError={errors.llmApiKey}
+				oncleared={(s) => {
+					llmConfigured = !!s?.llmConfigured;
+					invalidate('app:features');
+				}}
+			/>
 			<SettingsCard icon="history" title={m.settings_recordings_title()}>
 				<div class="stack">
 					<Toggle

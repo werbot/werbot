@@ -67,12 +67,13 @@ func (d *dbSide) query(text string, hook rowHook) error {
 func (d *dbSide) row(text string) ([]string, error) {
 	var row []string
 	var got, bad bool
-	err := d.query(text, func(p []byte, _ bool, _ []byte) ([]byte, string) {
+	err := d.query(text, func(p []byte, _ bool, _ []field) ([]byte, string, error) {
 		if !got {
 			got = true
-			bad = maskTextRow(p, func(v []byte) []byte { row = append(row, string(v)); return v }) == nil
+			_, merr := maskTextRow(p, func(_ int, v []byte) ([]byte, bool, error) { row = append(row, string(v)); return v, false, nil })
+			bad = merr != nil
 		}
-		return p, ""
+		return p, "", nil
 	})
 	switch {
 	case err != nil:

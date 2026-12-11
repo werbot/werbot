@@ -74,7 +74,7 @@ sql:
         overrides: *overrides
   - engine: postgresql
     schema: migrations
-    queries: internal/session/queries.sql
+    queries: internal/session/queries
     gen:
       go:
         package: dbq
@@ -119,6 +119,16 @@ sql:
       go:
         package: dbq
         out: internal/identity/oidclogin/dbq
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        overrides: *overrides
+  - engine: postgresql
+    schema: migrations
+    queries: internal/system/queries.sql
+    gen:
+      go:
+        package: dbq
+        out: internal/system/dbq
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         overrides: *overrides

@@ -47,6 +47,8 @@ func TestMigrationsAuditExport(t *testing.T) {
 		assert.Equal(t, map[string]string{
 			"query_event_pkey":        "CREATE UNIQUE INDEX query_event_pkey ON public.query_event USING btree (id, created_at)",
 			"query_event_org_xid_idx": "CREATE INDEX query_event_org_xid_idx ON public.query_event USING btree (org_id, xid, id)",
+			// 00700 (stage 39) adds the decision history index; dbtest migrates to HEAD.
+			"query_event_org_created_idx": "CREATE INDEX query_event_org_created_idx ON public.query_event USING btree (org_id, created_at DESC)",
 		}, tableIndexes(t, pool, "query_event"))
 
 		pgCode(t, query(f.OrgID, "", "SELECT 1"), "23514")
@@ -59,7 +61,7 @@ func TestMigrationsAuditExport(t *testing.T) {
 	t.Run("audit_sink checks", func(t *testing.T) {
 		all := "{audit,sessions,queries,tool_calls}"
 		pgCode(t, sink(f.OrgID, "s", "webhook", "cef", all, nil, nil), "23514")
-		pgCode(t, sink(f.OrgID, "s", "ftp", "native", all, nil, nil), "23514")
+		pgCode(t, sink(f.OrgID, "s", "FTP", "native", all, nil, nil), "23514") // 00580: any kind name, checked by shape
 		pgCode(t, sink(f.OrgID, "s", "webhook", "json", all, nil, nil), "23514")
 		pgCode(t, sink(f.OrgID, "s", "webhook", "ocsf", "{}", nil, nil), "23514")
 		pgCode(t, sink(f.OrgID, "s", "webhook", "ocsf", "{bogus}", nil, nil), "23514")

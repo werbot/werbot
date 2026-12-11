@@ -77,8 +77,8 @@ Connect directly, or through PgBouncer in **session mode** only: transaction and
 
 - Pool size per replica: `pool_max_conns` in `WERBOT_DATABASE_URL`.
 - Connection budget: `replicas × (pool_max_conns + 2) ≤ max_connections` (the 2 are the `LISTEN` connection and the start-up work). Example: 3 × (20 + 2) = 66 ≤ 100.
-- Audit export: the `export` queue runs 4 workers per replica (shared by the export of sinks and the query log ingest), and an export job holds one pool connection while it delivers (up to 15 s per batch). Count these 4 connections in `pool_max_conns` and set it to at least 10 per replica. Each sink has one executor across all replicas ([audit-export.md](audit-export.md#delivery-guarantees)).
-- Long write transactions anywhere on the PostgreSQL cluster delay audit export; set `idle_in_transaction_session_timeout` ([audit-export.md](audit-export.md#delivery-guarantees)).
+- Audit export: the `export` queue runs 4 workers per replica (shared by the export of sinks and the query log ingest), and an export job holds one pool connection while it delivers (up to 15 s per batch for the core kinds, up to the kind's timeout for a module kind). A module kind that waits for the SIEM's acknowledgement (Splunk HEC with indexer acknowledgement) holds its worker and connection for that wait, up to 5 minutes 30 seconds, so a few slow SIEM sinks can fill the queue of a replica. Count these 4 connections in `pool_max_conns` and set it to at least 10 per replica. Each sink has one executor across all replicas ([audit-export.md](audit-export.md#delivery-guarantees)).
+- Long write transactions anywhere on the PostgreSQL cluster delay audit export; set `idle_in_transaction_session_timeout` above the longest sink delivery (5 minutes 30 seconds for Splunk HEC with acknowledgement; for example `10min`) ([audit-export.md](audit-export.md#delivery-guarantees)).
 - `statement_timeout` defaults to `30s`; override it in the URL. An exhausted pool answers `Unavailable` instead of hanging. `jit` defaults to `off`.
 - High availability is the operator's job (Patroni, CloudNativePG). A failover needs no Werbot restart.
 - Read replicas are not used.
@@ -98,6 +98,10 @@ The `mysql` connector also opens one database connection per session and relays 
 The file system (`WERBOT_DATA_DIR/recordings`, used while `WERBOT_RECORDINGS_S3_BUCKET` is empty) is for one server replica or a ReadWriteMany volume. With more than one replica use S3-compatible storage (AWS S3, R2, SeaweedFS) through `WERBOT_RECORDINGS_S3_*`. Otherwise chunks of one session land on different nodes and `Verify` reports `chunk_missing`.
 
 An unreachable S3 does not drop sessions: chunks wait in the gateway spool and upload later.
+
+Every object is written with `Content-MD5` (`internal/session/recstore/s3.go:91`). Finishing a recording writes its signed manifest as the object `<org>/<session>/manifest.json` (`internal/session/recording.go:20`) and keeps the version id S3 returns for every chunk and the manifest; replay, `Verify` and query logs read exactly those versions, so a newer object under the same key is never read.
+
+On a versioned bucket (S3 Object Lock needs one; [Werbot Enterprise](enterprise.md) WORM recordings lock the objects) storage grows with versions. Retention deletes the exact versions of a recording. A chunk that a gateway re-sent after a rollback, and recordings written before this release, are deleted by key: that adds a delete marker and leaves the old version noncurrent. Add a lifecycle rule that expires noncurrent versions; Object Lock still keeps a locked version until its retention date. Keep the organization's recording retention at or above the bucket's default retention: a recording whose versions are only partly unlocked loses its unlocked chunks and keeps its row, and replays fail until the rest can be deleted too.
 
 ## Gateway pools
 
@@ -142,7 +146,11 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |
 | `werbot_user_certs_issued_total` | server | SSH user certificates issued to `werbot` CLI sessions. |
+| `werbot_key_store_sign_seconds{kind}` | server | Time of a signature with a CA or OAuth key in a key store, the store call included (histogram; `kind` is the store kind, [ssh-ca.md](ssh-ca.md#ca-keys-in-a-key-store)). |
+| `werbot_key_store_sign_errors_total{kind}` | server | Signatures with a key store key that failed: store error, timeout, kind not registered or not licensed. |
+| `werbot_recording_retention_skipped_total{reason}` | server | Recordings `recording.retention` kept although due; `reason` is `held` (a legal hold) or `failed` (the hold check or the store failed; retried next run). |
 | `werbot_audit_sink_lag_seconds{sink}` | server | Seconds since the audit export sink last delivered, else since it was created (gauge; every replica reads it from the database at each scrape, enabled sinks only). |
+| `werbot_audit_sink_late_total{sink}` | server | Events a sink kind received with the delivery time because they were older than the kind's time window ([audit-export.md](audit-export.md#sink-kinds)). A counter per replica: the replica that delivered counts, so use `sum by (sink)`. |
 | `werbot_mcp_tool_overhead_seconds` | server | Time of a remote MCP tool call outside the tool itself (histogram). |
 | `werbot_gateway_query_overhead_seconds{type}` | gateway | Time the gateway adds to one checked operation: a database query, an `mcp` tool call, an SFTP operation (histogram; `type` is the resource type). |
 | `werbot_gateway_sessions_active` | gateway | Sessions holding a `WERBOT_GATEWAY_MAX_SESSIONS` slot (gauge). |

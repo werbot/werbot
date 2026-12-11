@@ -40,6 +40,7 @@ type opts struct {
 	login, secret string // secret "<target>" is the telnettest password
 	addr          string // a scripted target instead of telnettest
 	raw           bool   // stream: the user side is a raw TCP conn, not a telnet client
+	hooks         gateway.SessionHooks
 }
 
 // start serves a session of kind against telnettest with the resource login
@@ -98,7 +99,7 @@ func startWith(t *testing.T, kind gateway.Kind, o opts) *env {
 		e.resz = func(cols, rows int) { require.NoError(t, client.SetWindowSize(cols, rows)) }
 		go func() { _, _ = io.Copy(e.out, client) }()
 	}
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithCancel(gateway.WithHooks(t.Context(), o.hooks))
 	e.cancel = cancel
 	go func() {
 		defer func() {

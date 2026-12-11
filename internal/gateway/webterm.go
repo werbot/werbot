@@ -12,8 +12,8 @@ const causeLost endCause = "error"
 
 // serveTerminal opens r on st and runs it until it ends; a browser close
 // cancels the open too. An Open error is written as on SSH and closes st by
-// its kind; a connector error or panic after Run closes it with "error"; any
-// other end, a gateway cut included, "closed".
+// its kind; a connector error or panic, or a failed output filter, after Run
+// closes it with "error"; any other end, a gateway cut included, "closed".
 func serveTerminal(ctx context.Context, p *Pipeline, st relayStream, r OpenRequest) {
 	term := newWebTerminal(st)
 	r.Notice = term
@@ -28,12 +28,16 @@ func serveTerminal(ctx context.Context, p *Pipeline, st relayStream, r OpenReque
 		return
 	}
 	s.Terminal = &Terminal{ReadWriter: term, Term: "xterm-256color", Window: r.Window, Resize: term.resize, SetExitStatus: func(int) {}}
-	if err := p.Run(sctx, s, c); connectorFailed(sctx, s, err) {
+	err = p.Run(sctx, s, c)
+	switch {
+	case connectorFailed(sctx, s, err):
 		say(term, runText(err, r.Resource))
 		_ = st.Close("error")
-		return
+	case s.filterFailed(): // the terminal read "PII filter failed"
+		_ = st.Close("error")
+	default:
+		_ = st.Close("closed")
 	}
-	_ = st.Close("closed")
 }
 
 // connectorFailed reports whether Run of s under ctx ended with err because
@@ -79,7 +83,7 @@ func (t *webTerminal) Write(p []byte) (int, error) {
 func (t *webTerminal) pump(cancel context.CancelCauseFunc) {
 	defer close(t.resize)
 	for {
-		data, cols, rows, err := t.st.Read()
+		data, cols, rows, _, err := t.st.Read() // no command reaches a user's own session
 		switch {
 		case err != nil:
 			_ = t.inW.Close() // the connector reads EOF

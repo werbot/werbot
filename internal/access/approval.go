@@ -1,6 +1,7 @@
 package access
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -60,6 +61,11 @@ type ApprovalPolicy struct {
 	RequireReason, FourEyes, BreakGlass bool
 	CreatedBy                           *uuid.UUID
 	CreatedAt                           time.Time
+	Rule                                string // the module approval rule of a manual policy; "" the core rule
+	ChatApprove                         bool   // approvers may decide from a chat
+	// SetRule is input of UpdateApprovalPolicy only: nil or the current rule
+	// keeps the rule, "" removes it; a module sets any other value.
+	SetRule *string
 }
 
 // Approval is an access request, a command approval or a plan.
@@ -77,6 +83,30 @@ type Approval struct {
 	ExpiresAt, CreatedAt                                    time.Time
 	DecidedAt                                               *time.Time
 	Steps                                                   []PlanStep // KindPlan only
+	Explanation                                             string     // the stored LLM explanation; "" none yet
+	Step                                                    int        // the current step; the core rule has only step 0
+	StepDeadline                                            *time.Time // the end of the current step; nil: none
+	Rule                                                    string     // the module approval rule; "" the core rule
+	Ticket                                                  string     // the ITSM ticket key of an access request; "" none
+	RuleSnapshot                                            json.RawMessage
+	Votes                                                   []Vote     // with views and decisions
+	approvers                                               []stepUser // enabled members a module added, every step
+	view                                                    sdkView    // for the creation hooks and Approvals.Get only
+}
+
+// Vote is one person's decision on an approval.
+type Vote struct {
+	UserID                 uuid.UUID
+	Login                  string // "" once the user is deleted
+	Step                   int
+	Decision, Via, Comment string
+	CreatedAt              time.Time
+}
+
+// stepUser is a user of one step of an approval.
+type stepUser struct {
+	UserID uuid.UUID
+	Step   int
 }
 
 // CreateRequestInput asks for access to one resource or to the resources matching Selector.
@@ -86,6 +116,7 @@ type CreateRequestInput struct {
 	Duration   time.Duration
 	Reason     string
 	BreakGlass bool
+	Ticket     string // an ITSM ticket key; "" none
 }
 
 // CommandApprovalInput asks for approval of one command of a session.

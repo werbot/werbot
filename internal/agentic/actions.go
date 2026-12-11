@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -86,7 +85,9 @@ func admit(g dbq.ActionGateRow, userID uuid.UUID) error {
 // transaction: the denial counter grows and the PauseAfterDenials-th denial in
 // a row pauses a running run (audit agent.run.pause); the denial is audited as
 // session.deny by the sponsor; a secrets or egress class emails agent_alert to
-// the sponsor and every owner and admin. paused reports the run's state after it.
+// the sponsor and every owner and admin, and a destructive or secrets class
+// tells the approval channels (agent_dangerous). paused reports the run's
+// state after it.
 func (s *Service) RecordDenial(ctx context.Context, orgID, runID uuid.UUID, d Denial) (paused bool, err error) {
 	if len(d.Command) > maxCommand {
 		return false, fmt.Errorf("command must be at most %d bytes: %w", maxCommand, apperr.ErrInvalidArgument)
@@ -146,9 +147,11 @@ func writeDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun, d D
 }
 
 // alert queues agent_alert to the sponsor and every owner and admin, once per
-// email, when d has a secrets or egress class.
+// email, when d has a secrets or egress class, and agent_dangerous for the
+// approval channels when d has a destructive or secrets class.
 func (s *Service) alert(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
-	if !slices.ContainsFunc(d.Classes, func(c string) bool { return slices.Contains(alertClasses, c) }) {
+	mail, chat := hasClass(d.Classes, alertClasses), s.cfg.Channels != nil && hasClass(d.Classes, dangerClasses)
+	if !mail && !chat {
 		return nil
 	}
 	names, err := st.AlertNames(ctx, dbq.AlertNamesParams{OrgID: run.OrgID, ID: run.ID})
@@ -159,10 +162,24 @@ func (s *Service) alert(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentR
 	if err != nil {
 		return err
 	}
-	data := map[string]string{"url": s.cfg.WebURL + "/agents/runs/" + run.ID.String(), "agent": names.Agent,
-		"sponsor": names.Sponsor, "resource": d.Resource, "command": d.Command, "classes": strings.Join(d.Classes, ", ")}
-	for _, email := range to {
-		if err := s.emails.EnqueueTx(ctx, tx, email, "agent_alert", data); err != nil {
+	url := s.cfg.WebURL + "/agents/runs/" + run.ID.String()
+	if mail {
+		data := map[string]string{"url": url, "agent": names.Agent, "sponsor": names.Sponsor, "resource": d.Resource,
+			"command": d.Command, "classes": strings.Join(d.Classes, ", ")}
+		if err := s.mailAll(ctx, tx, to, data); err != nil {
+			return err
+		}
+	}
+	if !chat {
+		return nil
+	}
+	return s.dangerous(ctx, tx, run.OrgID, names.Agent, url, d, to)
+}
+
+// mailAll queues agent_alert with data to every recipient of to in tx.
+func (s *Service) mailAll(ctx context.Context, tx pgx.Tx, to []dbq.AlertRecipientsRow, data map[string]string) error {
+	for _, r := range to {
+		if err := s.emails.EnqueueTx(ctx, tx, r.Email, "agent_alert", data); err != nil {
 			return err
 		}
 	}

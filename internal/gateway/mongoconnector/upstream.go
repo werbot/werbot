@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"net"
 	"runtime"
 	"slices"
@@ -20,6 +19,7 @@ import (
 	"github.com/werbot/werbot/internal/connector/mongodb"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // dialTimeout bounds a login to the database: the dial, TLS, hello, the
@@ -108,7 +108,7 @@ func redirect(ctx context.Context, dial dialer, cfg *mongodbv1.Config, addr stri
 
 // connect dials host:port, verifies TLS against host and reads hello.
 func connect(ctx context.Context, dial dialer, cfg *mongodbv1.Config, host, p string, cert []byte) (*upstream, error) {
-	tlsCfg, err := dbproxy.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), host, cert)
+	tlsCfg, err := sdkgw.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), host, cert)
 	if err != nil {
 		return nil, err
 	}
@@ -209,10 +209,20 @@ func (up *upstream) command(doc bsoncore.Document) (bson.Raw, error) {
 		return nil, errReply
 	}
 	if ok, _ := m.Body.Lookup("ok").AsFloat64OK(); ok != 1 {
-		return nil, fmt.Errorf("%s", stringOf(m.Body, "errmsg"))
+		code, _ := m.Body.Lookup("code").AsInt64OK()
+		return nil, &commandError{code: code, msg: stringOf(m.Body, "errmsg")}
 	}
 	return m.Body, nil
 }
+
+// commandError is a reply to the gateway's own command with ok other
+// than 1: its code and errmsg.
+type commandError struct {
+	code int64
+	msg  string
+}
+
+func (e *commandError) Error() string { return e.msg }
 
 // readAhead reads the session's replies through a goroutine that reads the
 // connection ahead (dbproxy.ReadAhead); close ends it.

@@ -45,7 +45,7 @@ func TestMigrations23(t *testing.T) {
 	p := []string{"10.0.0.5"}
 
 	t.Run("org_ca checks", func(t *testing.T) {
-		pgCode(t, insertCA(pool, f.OrgID, "user", "standby", ""), "23514")
+		pgCode(t, insertCA(pool, f.OrgID, "oauth", "standby", ""), "23514")
 		pgCode(t, insertCA(pool, f.OrgID, "target", "rotating", ""), "23514")
 		pgCode(t, insertCA(pool, f.OrgID, "target", "standby", "ssh-ed25519 next"), "23514")
 		require.NoError(t, insertCA(pool, f.OrgID, "target", "standby", ""))

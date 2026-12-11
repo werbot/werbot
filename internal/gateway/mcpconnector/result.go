@@ -16,24 +16,36 @@ import (
 // gets it: a result asking for input becomes the tool error
 // errInputRequired; the strings of the result (or error) are masked when
 // the session masks its output (mask_output, Owner O2) with the values of
-// the current and the replaced credential (Ruling G4); the response is cut
-// to AgentResultMax bytes (cut).
-func (c *session) agentResult(data []byte) []byte {
+// the current and the replaced credential (Ruling G4), then the response
+// passes the output filter (Rulings C18, T3-b: it never gets a value the
+// mask removes); it is cut to AgentResultMax bytes (cut). An error of the
+// filter, or a filtered response that is not a JSON object, is its error.
+func (c *session) agentResult(data []byte) ([]byte, error) {
 	raw, _ := members(data, false) // agentRead read it strictly
 	resp, _ := decodeAny(data).(map[string]any)
 	result, isResult := resp["result"].(map[string]any)
 	if isResult && inputRequested(result) {
 		out, _ := encodeJSON(toolError(raw["id"], errInputRequired, nil))
-		return out
+		return out, nil
 	}
 	if c.h.Mask != nil {
 		maskResponse(resp, c.secretValues())
 	}
 	out, _ := encodeJSON(resp) // decoded values always encode
-	if len(out) <= AgentResultMax {
-		return out
+	if c.h.Filter != nil {
+		var err error
+		if out, err = c.h.Filter.JSON(out); err != nil {
+			return nil, err
+		}
+		if resp, isResult = decodeAny(out).(map[string]any); !isResult {
+			return nil, c.h.Filter.Fail()
+		}
+		out, _ = encodeJSON(resp) // one JSON message, as agentRead gave it
 	}
-	return cut(resp, raw["id"], len(out))
+	if len(out) <= AgentResultMax {
+		return out, nil
+	}
+	return cut(resp, raw["id"], len(out)), nil
 }
 
 // inputRequested reports whether result asks the client for input: a

@@ -41,12 +41,12 @@ func (q *Queries) CancelApproval(ctx context.Context, arg CancelApprovalParams) 
 
 const createApproval = `-- name: CreateApproval :one
 INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration,
-    command, command_sha256, classes, reason, policy_id, break_glass, status, decided_at, expires_at, gateway_instance_id)
+    command, command_sha256, classes, reason, policy_id, break_glass, status, decided_at, expires_at, gateway_instance_id, ticket)
 VALUES ($1, $2, $3, $4, $5, $6,
     make_interval(secs => $7::float8), $8, $9, $10,
     $11, $12, $13, $14::text, CASE WHEN $14::text = 'pending' THEN NULL ELSE now() END,
-    now() + make_interval(secs => $15::float8), $16)
-RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at
+    now() + make_interval(secs => $15::float8), $16, $17)
+RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket
 `
 
 type CreateApprovalParams struct {
@@ -66,6 +66,7 @@ type CreateApprovalParams struct {
 	Status            string
 	ExpiresSecs       float64
 	GatewayInstanceID *uuid.UUID
+	Ticket            *string
 }
 
 // A status other than pending is decided now.
@@ -87,6 +88,7 @@ func (q *Queries) CreateApproval(ctx context.Context, arg CreateApprovalParams) 
 		arg.Status,
 		arg.ExpiresSecs,
 		arg.GatewayInstanceID,
+		arg.Ticket,
 	)
 	var i Approval
 	err := row.Scan(
@@ -111,6 +113,12 @@ func (q *Queries) CreateApproval(ctx context.Context, arg CreateApprovalParams) 
 		&i.ExpiresAt,
 		&i.GatewayInstanceID,
 		&i.CreatedAt,
+		&i.Explanation,
+		&i.Step,
+		&i.Rule,
+		&i.RuleSnapshot,
+		&i.StepDeadline,
+		&i.Ticket,
 	)
 	return i, err
 }
@@ -176,7 +184,8 @@ UPDATE approval SET status = $1, decided_by = $2, decided_at = now(), comment = 
             COALESCE((SELECT r.expires_at FROM agent_run r WHERE r.id = approval.agent_run_id AND r.org_id = approval.org_id), now()))
         ELSE now() + make_interval(secs => $4::float8) END
 WHERE approval.id = $5 AND approval.org_id = $6 AND approval.status = 'pending' AND approval.expires_at > now()
-RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at
+    AND (approval.step_deadline IS NULL OR approval.step_deadline > now())
+RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket
 `
 
 type DecideApprovalParams struct {
@@ -188,7 +197,7 @@ type DecideApprovalParams struct {
 	OrgID     uuid.UUID
 }
 
-// Only a pending approval before its deadline changes: one of concurrent decisions wins.
+// Only a pending approval before its deadline and its step deadline changes: one of concurrent decisions wins.
 // grant_secs (an approved access request) moves expires_at to the grant end, as CreateGrants computes it;
 // for an approved plan it is the plan's duration, never past the end of its agent run (none: now).
 func (q *Queries) DecideApproval(ctx context.Context, arg DecideApprovalParams) (Approval, error) {
@@ -223,12 +232,18 @@ func (q *Queries) DecideApproval(ctx context.Context, arg DecideApprovalParams) 
 		&i.ExpiresAt,
 		&i.GatewayInstanceID,
 		&i.CreatedAt,
+		&i.Explanation,
+		&i.Step,
+		&i.Rule,
+		&i.RuleSnapshot,
+		&i.StepDeadline,
+		&i.Ticket,
 	)
 	return i, err
 }
 
 const decidedCommands = `-- name: DecidedCommands :many
-SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at FROM approval
+SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket FROM approval
 WHERE org_id = $1 AND kind = 'command' AND gateway_instance_id = $2::uuid
   AND status IN ('approved', 'denied') AND decided_at > $3::timestamptz
 ORDER BY decided_at, id
@@ -272,6 +287,12 @@ func (q *Queries) DecidedCommands(ctx context.Context, arg DecidedCommandsParams
 			&i.ExpiresAt,
 			&i.GatewayInstanceID,
 			&i.CreatedAt,
+			&i.Explanation,
+			&i.Step,
+			&i.Rule,
+			&i.RuleSnapshot,
+			&i.StepDeadline,
+			&i.Ticket,
 		); err != nil {
 			return nil, err
 		}
@@ -286,10 +307,11 @@ func (q *Queries) DecidedCommands(ctx context.Context, arg DecidedCommandsParams
 const expireApprovals = `-- name: ExpireApprovals :many
 WITH expired AS (
     UPDATE approval SET status = 'expired', decided_at = now()
-    WHERE status = 'pending' AND expires_at < now()
-    RETURNING id, org_id, kind, requester_user_id, resource_id, label_selector
+    WHERE status = 'pending' AND (expires_at < now() OR step_deadline < now())
+    RETURNING id, org_id, kind, step, requester_user_id, resource_id, label_selector
 )
-SELECT e.id, e.org_id, e.kind, e.label_selector, u.email AS requester_email, coalesce(r.name, '')::text AS resource_name
+SELECT e.id, e.org_id, e.kind, e.step, e.label_selector, e.requester_user_id, u.email AS requester_email,
+    coalesce(r.name, '')::text AS resource_name
 FROM expired e
 JOIN users u ON u.id = e.requester_user_id
 LEFT JOIN resource r ON r.id = e.resource_id AND r.org_id = e.org_id
@@ -297,15 +319,17 @@ ORDER BY e.id
 `
 
 type ExpireApprovalsRow struct {
-	ID             uuid.UUID
-	OrgID          uuid.UUID
-	Kind           string
-	LabelSelector  []byte
-	RequesterEmail string
-	ResourceName   string
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	Kind            string
+	Step            int32
+	LabelSelector   []byte
+	RequesterUserID uuid.UUID
+	RequesterEmail  string
+	ResourceName    string
 }
 
-// Every organization: a pending approval past its deadline expires; one of concurrent runs wins each row.
+// Every organization: a pending approval past its deadline or the deadline of its step expires; one of concurrent runs wins each row.
 func (q *Queries) ExpireApprovals(ctx context.Context) ([]ExpireApprovalsRow, error) {
 	rows, err := q.db.Query(ctx, expireApprovals)
 	if err != nil {
@@ -319,7 +343,9 @@ func (q *Queries) ExpireApprovals(ctx context.Context) ([]ExpireApprovalsRow, er
 			&i.ID,
 			&i.OrgID,
 			&i.Kind,
+			&i.Step,
 			&i.LabelSelector,
+			&i.RequesterUserID,
 			&i.RequesterEmail,
 			&i.ResourceName,
 		); err != nil {
@@ -334,7 +360,7 @@ func (q *Queries) ExpireApprovals(ctx context.Context) ([]ExpireApprovalsRow, er
 }
 
 const getApproval = `-- name: GetApproval :one
-SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at FROM approval WHERE id = $1 AND org_id = $2
+SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket FROM approval WHERE id = $1 AND org_id = $2
 `
 
 type GetApprovalParams struct {
@@ -367,12 +393,18 @@ func (q *Queries) GetApproval(ctx context.Context, arg GetApprovalParams) (Appro
 		&i.ExpiresAt,
 		&i.GatewayInstanceID,
 		&i.CreatedAt,
+		&i.Explanation,
+		&i.Step,
+		&i.Rule,
+		&i.RuleSnapshot,
+		&i.StepDeadline,
+		&i.Ticket,
 	)
 	return i, err
 }
 
 const getApprovalState = `-- name: GetApprovalState :one
-SELECT status, expires_at <= now() AS overdue FROM approval WHERE id = $1 AND org_id = $2
+SELECT status, (expires_at <= now() OR coalesce(step_deadline <= now(), false))::bool AS overdue FROM approval WHERE id = $1 AND org_id = $2
 `
 
 type GetApprovalStateParams struct {
@@ -393,7 +425,7 @@ func (q *Queries) GetApprovalState(ctx context.Context, arg GetApprovalStatePara
 }
 
 const listApprovals = `-- name: ListApprovals :many
-SELECT a.id, a.org_id, a.kind, a.requester_user_id, a.agent_run_id, a.resource_id, a.label_selector, a.duration, a.command, a.command_sha256, a.classes, a.reason, a.policy_id, a.break_glass, a.status, a.decided_by, a.decided_at, a.comment, a.expires_at, a.gateway_instance_id, a.created_at, u.login AS requester_login, coalesce(r.name, '')::text AS resource_name
+SELECT a.id, a.org_id, a.kind, a.requester_user_id, a.agent_run_id, a.resource_id, a.label_selector, a.duration, a.command, a.command_sha256, a.classes, a.reason, a.policy_id, a.break_glass, a.status, a.decided_by, a.decided_at, a.comment, a.expires_at, a.gateway_instance_id, a.created_at, a.explanation, a.step, a.rule, a.rule_snapshot, a.step_deadline, a.ticket, u.login AS requester_login, coalesce(r.name, '')::text AS resource_name
 FROM approval a
 JOIN users u ON u.id = a.requester_user_id
 LEFT JOIN resource r ON r.id = a.resource_id AND r.org_id = a.org_id
@@ -462,6 +494,12 @@ func (q *Queries) ListApprovals(ctx context.Context, arg ListApprovalsParams) ([
 			&i.Approval.ExpiresAt,
 			&i.Approval.GatewayInstanceID,
 			&i.Approval.CreatedAt,
+			&i.Approval.Explanation,
+			&i.Approval.Step,
+			&i.Approval.Rule,
+			&i.Approval.RuleSnapshot,
+			&i.Approval.StepDeadline,
+			&i.Approval.Ticket,
 			&i.RequesterLogin,
 			&i.ResourceName,
 		); err != nil {
@@ -481,7 +519,7 @@ SELECT m.user_id, m.role, u.email, u.login,
 FROM membership m
 JOIN users u ON u.id = m.user_id
 LEFT JOIN team_member tm ON tm.org_id = m.org_id AND tm.user_id = m.user_id
-WHERE m.org_id = $1
+WHERE m.org_id = $1 AND m.disabled_at IS NULL
 GROUP BY m.user_id, m.role, u.email, u.login
 ORDER BY m.user_id
 `
@@ -494,7 +532,8 @@ type ListMembersRow struct {
 	TeamIds []uuid.UUID
 }
 
-// Every member of the organization with role, email, login and teams.
+// Every enabled member of the organization with role, email, login and
+// teams: a disabled member neither approves nor gets mail.
 func (q *Queries) ListMembers(ctx context.Context, orgID uuid.UUID) ([]ListMembersRow, error) {
 	rows, err := q.db.Query(ctx, listMembers, orgID)
 	if err != nil {
@@ -591,12 +630,12 @@ WHERE a.org_id = $2::uuid AND a.id = (
     WHERE p.org_id = $2::uuid AND p.kind = 'command' AND p.agent_run_id IS NOT DISTINCT FROM $3::uuid
       AND p.requester_user_id = $4::uuid AND p.resource_id = $5::uuid
       AND p.command_sha256 = $6::bytea
-      AND ((p.status = 'pending' AND p.expires_at > now())
+      AND ((p.status = 'pending' AND p.expires_at > now() AND (p.step_deadline IS NULL OR p.step_deadline > now()))
         OR (p.status = 'approved' AND p.decided_at > now() - make_interval(secs => $7::float8)))
     ORDER BY p.created_at DESC, p.id DESC
     LIMIT 1
     FOR UPDATE)
-RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at
+RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket
 `
 
 type ReuseCommandApprovalParams struct {
@@ -610,8 +649,9 @@ type ReuseCommandApprovalParams struct {
 }
 
 // The latest approval of the same command on the same resource by the same
-// requester and agent run (none: a person), pending or approved within
-// reuse_secs, moved to the asking instance.
+// requester and agent run (none: a person), pending within its deadline and
+// the deadline of its step, or approved within reuse_secs, moved to the
+// asking instance.
 func (q *Queries) ReuseCommandApproval(ctx context.Context, arg ReuseCommandApprovalParams) (Approval, error) {
 	row := q.db.QueryRow(ctx, reuseCommandApproval,
 		arg.GatewayInstanceID,
@@ -645,6 +685,32 @@ func (q *Queries) ReuseCommandApproval(ctx context.Context, arg ReuseCommandAppr
 		&i.ExpiresAt,
 		&i.GatewayInstanceID,
 		&i.CreatedAt,
+		&i.Explanation,
+		&i.Step,
+		&i.Rule,
+		&i.RuleSnapshot,
+		&i.StepDeadline,
+		&i.Ticket,
 	)
 	return i, err
+}
+
+const setApprovalExplanation = `-- name: SetApprovalExplanation :execrows
+UPDATE approval SET explanation = $1
+WHERE id = $2 AND org_id = $3 AND explanation IS NULL
+`
+
+type SetApprovalExplanationParams struct {
+	Explanation *string
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+}
+
+// Only the first explanation of an approval is stored.
+func (q *Queries) SetApprovalExplanation(ctx context.Context, arg SetApprovalExplanationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setApprovalExplanation, arg.Explanation, arg.ID, arg.OrgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

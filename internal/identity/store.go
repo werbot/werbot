@@ -17,7 +17,7 @@ type Store interface {
 	CreateUser(ctx context.Context, arg dbq.CreateUserParams) (uuid.UUID, error)
 	CreateMembership(ctx context.Context, arg dbq.CreateMembershipParams) error
 	GetLoginUser(ctx context.Context, email string) (dbq.GetLoginUserRow, error)
-	CreateSession(ctx context.Context, arg dbq.CreateSessionParams) error
+	CreateSession(ctx context.Context, arg dbq.CreateSessionParams) (int64, error)
 	GetSessionByToken(ctx context.Context, tokenHash []byte) (dbq.GetSessionByTokenRow, error)
 	ExtendSession(ctx context.Context, arg dbq.ExtendSessionParams) error
 	DeleteSession(ctx context.Context, arg dbq.DeleteSessionParams) error
@@ -46,7 +46,7 @@ type Store interface {
 	ListMembers(ctx context.Context, orgID uuid.UUID) ([]dbq.ListMembersRow, error)
 	ListInvites(ctx context.Context, orgID uuid.UUID) ([]dbq.ListInvitesRow, error)
 	IsMemberEmail(ctx context.Context, arg dbq.IsMemberEmailParams) (bool, error)
-	LockMemberRole(ctx context.Context, arg dbq.LockMemberRoleParams) (string, error)
+	LockMemberRole(ctx context.Context, arg dbq.LockMemberRoleParams) (dbq.LockMemberRoleRow, error)
 	UpdateMemberRole(ctx context.Context, arg dbq.UpdateMemberRoleParams) error
 	DeleteMembership(ctx context.Context, arg dbq.DeleteMembershipParams) error
 	ListTeams(ctx context.Context, orgID uuid.UUID) ([]dbq.ListTeamsRow, error)
@@ -54,21 +54,27 @@ type Store interface {
 	CreateTeam(ctx context.Context, arg dbq.CreateTeamParams) (dbq.CreateTeamRow, error)
 	RenameTeam(ctx context.Context, arg dbq.RenameTeamParams) (dbq.RenameTeamRow, error)
 	DeleteTeam(ctx context.Context, arg dbq.DeleteTeamParams) (string, error)
-	AddTeamMember(ctx context.Context, arg dbq.AddTeamMemberParams) error
 	RemoveTeamMember(ctx context.Context, arg dbq.RemoveTeamMemberParams) (int64, error)
+	TeamAndMemberExist(ctx context.Context, arg dbq.TeamAndMemberExistParams) (bool, error)
+	JoinTeam(ctx context.Context, arg dbq.JoinTeamParams) (int64, error)
+	UserIDByEmail(ctx context.Context, email string) (uuid.UUID, error)
+	JoinOrg(ctx context.Context, arg dbq.JoinOrgParams) error
 	UserTeams(ctx context.Context, arg dbq.UserTeamsParams) ([]uuid.UUID, error)
 	ListOrgMembers(ctx context.Context, orgID uuid.UUID) ([]dbq.ListOrgMembersRow, error)
 	CreateOrgSetting(ctx context.Context, orgID uuid.UUID) error
 	GetOrgSettings(ctx context.Context, orgID uuid.UUID) (dbq.GetOrgSettingsRow, error)
 	LockOrgSettings(ctx context.Context, orgID uuid.UUID) (dbq.LockOrgSettingsRow, error)
 	UpdateOrgSettings(ctx context.Context, arg dbq.UpdateOrgSettingsParams) error
-	GetMemberRole(ctx context.Context, arg dbq.GetMemberRoleParams) (string, error)
+	SetOrgLLMKey(ctx context.Context, arg dbq.SetOrgLLMKeyParams) error
+	GetOrgLLM(ctx context.Context, orgID uuid.UUID) (dbq.GetOrgLLMRow, error)
+	GetMemberRole(ctx context.Context, arg dbq.GetMemberRoleParams) (dbq.GetMemberRoleRow, error)
+	DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+	DisableMembership(ctx context.Context, arg dbq.DisableMembershipParams) error
+	EnableMembership(ctx context.Context, arg dbq.EnableMembershipParams) (int64, error)
 	GetCLISessionRole(ctx context.Context, arg dbq.GetCLISessionRoleParams) (dbq.GetCLISessionRoleRow, error)
 	ListCLISessions(ctx context.Context, arg dbq.ListCLISessionsParams) ([]dbq.ListCLISessionsRow, error)
 	RevokeCLISession(ctx context.Context, arg dbq.RevokeCLISessionParams) (int64, error)
 	RevokeUserCLISessions(ctx context.Context, arg dbq.RevokeUserCLISessionsParams) error
-	GetUserCA(ctx context.Context, orgID uuid.UUID) (dbq.GetUserCARow, error)
-	InsertUserCA(ctx context.Context, arg dbq.InsertUserCAParams) error
 	GetOrgCA(ctx context.Context, arg dbq.GetOrgCAParams) (dbq.GetOrgCARow, error)
 	InsertOrgCA(ctx context.Context, arg dbq.InsertOrgCAParams) error
 	GetHostCAKeys(ctx context.Context, orgID uuid.UUID) (dbq.GetHostCAKeysRow, error)
@@ -77,6 +83,8 @@ type Store interface {
 	StartOrgCARotation(ctx context.Context, arg dbq.StartOrgCARotationParams) (dbq.OrgCa, error)
 	FinishOrgCARotation(ctx context.Context, arg dbq.FinishOrgCARotationParams) (dbq.OrgCa, error)
 	HostsPendingRotation(ctx context.Context, arg dbq.HostsPendingRotationParams) (int64, error)
+	KeyStoreInUse(ctx context.Context, arg dbq.KeyStoreInUseParams) (bool, error)
+	IsFirstOrganization(ctx context.Context, orgID uuid.UUID) (bool, error)
 	TargetCertSession(ctx context.Context, arg dbq.TargetCertSessionParams) (dbq.TargetCertSessionRow, error)
 	LookupCertUser(ctx context.Context, arg dbq.LookupCertUserParams) (dbq.LookupCertUserRow, error)
 	DeleteOldMFAChallenges(ctx context.Context, olderSecs float64) (int64, error)
@@ -116,14 +124,12 @@ type Store interface {
 	ListConfirmedMFAChallenges(ctx context.Context, arg dbq.ListConfirmedMFAChallengesParams) ([]uuid.UUID, error)
 	NotifyMFAConfirmed(ctx context.Context, payload string) error
 	LastMFAVerification(ctx context.Context, arg dbq.LastMFAVerificationParams) (dbq.LastMFAVerificationRow, error)
-	GetIdPLinkUser(ctx context.Context, arg dbq.GetIdPLinkUserParams) (uuid.UUID, error)
 	GetMemberByEmail(ctx context.Context, arg dbq.GetMemberByEmailParams) (uuid.UUID, error)
 	LoginTaken(ctx context.Context, login string) (bool, error)
-	UpsertIdPLink(ctx context.Context, arg dbq.UpsertIdPLinkParams) error
 	SetExternalRole(ctx context.Context, arg dbq.SetExternalRoleParams) (string, error)
-	AddExternalTeams(ctx context.Context, arg dbq.AddExternalTeamsParams) error
-	RemoveExternalTeams(ctx context.Context, arg dbq.RemoveExternalTeamsParams) error
+	AddExternalTeams(ctx context.Context, arg dbq.AddExternalTeamsParams) ([]uuid.UUID, error)
+	RemoveExternalTeams(ctx context.Context, arg dbq.RemoveExternalTeamsParams) ([]uuid.UUID, error)
 	ListEnabledIdPs(ctx context.Context) ([]dbq.ListEnabledIdPsRow, error)
-	DeleteOrgUserSessions(ctx context.Context, arg dbq.DeleteOrgUserSessionsParams) error
-	RevokeOrgUserCLISessions(ctx context.Context, arg dbq.RevokeOrgUserCLISessionsParams) error
+	DeleteOrgUserSessions(ctx context.Context, arg dbq.DeleteOrgUserSessionsParams) (int64, error)
+	RevokeOrgUserCLISessions(ctx context.Context, arg dbq.RevokeOrgUserCLISessionsParams) (int64, error)
 }

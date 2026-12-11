@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -24,7 +25,9 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/identity/oidclogin"
+	"github.com/werbot/werbot/internal/identity/sso"
 	"github.com/werbot/werbot/internal/inventory"
+	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/jobs"
@@ -37,11 +40,27 @@ import (
 	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore"
+	"github.com/werbot/werbot/internal/system"
+	"github.com/werbot/werbot/sdk"
 )
 
 // feedsConfig is where the feed jobs download; tests point it at a closed
 // port. An empty GeoIPURL takes cfg.GeoIPURL.
 var feedsConfig = policy.DefaultJobsConfig()
+
+// noFeeds makes DisableFeedDownloads write feedsConfig once.
+var noFeeds sync.Once
+
+// DisableFeedDownloads points the feed jobs (blocklist.refresh,
+// geoip.refresh) of every server this process starts afterwards at a closed
+// local port, so a test server never downloads a feed. Only test harnesses
+// call it, before they start a server.
+func DisableFeedDownloads() {
+	noFeeds.Do(func() {
+		const closed = "http://127.0.0.1:1/"
+		feedsConfig.BlocklistURL, feedsConfig.GeoIPURL = closed, closed+"%s"
+	})
+}
 
 // policyResources is the inventory as a policy.ResourceSource.
 type policyResources struct{ inv *inventory.Service }
@@ -105,7 +124,15 @@ func (f teamsFunc) UserTeams(ctx context.Context, orgID, userID uuid.UUID) ([]uu
 	return f(ctx, orgID, userID)
 }
 
-// services are the domain services of werbot server and their River client.
+// membersFunc adapts a function to policy.MemberSource.
+type membersFunc func(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+
+func (f membersFunc) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+	return f(ctx, orgID)
+}
+
+// services are the domain services of werbot server, the installation
+// license and their River client with its workers and periodic jobs.
 type services struct {
 	Identity   *identity.Service
 	Inventory  *inventory.Service
@@ -121,16 +148,24 @@ type services struct {
 	Recordings *session.Recordings
 	Audit      *audit.Service
 	Sinks      *audit.Sinks
+	SinkKinds  *export.Registry // the audit sink kinds: the core ones, then the modules' in Init
 	Relay      *relay.Relay
 	IdPs       *oidclogin.Store //nolint:revive // name fixed by contract
 	OIDC       oidclogin.Config
-	Logger     *slog.Logger // replay errors; nil is slog.Default()
+	Connectors *identity.Connectors
+	Logger     *slog.Logger     // replay errors; nil is slog.Default()
+	Licenses   *system.Licenses // serve loads it
 	Jobs       *river.Client[pgx.Tx]
-	MCP        mcpCreds // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
+	workers    *river.Workers       // every worker of Jobs: newJobs takes them
+	periodic   []*river.PeriodicJob // every periodic job of Jobs
+	MCP        mcpCreds             // upstream credentials of mcp sessions; serve sets it when it mounts upstream OAuth
+	pool       *pgxpool.Pool        // the login rate limits of /api/sso/
+	modules    *hostmodules.Host    // the approval channels of accessChannels and agenticChannels; initModules sets it
+	registries moduleRegistries     // the key stores the modules add in Init
 }
 
 // newServices wires the services and this replica's relay (not started),
-// registers every worker and periodic job on one River client (not started)
+// registers their workers and periodic jobs for one River client (newJobs)
 // and loads the stored GeoIP database, so every replica decides country rules
 // from start. A broken database is logged, not fatal.
 // signer comes from bootstrap; recordings go to cfg.RecordingsS3 or cfg.DataDir;
@@ -146,17 +181,24 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	}
 	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
-		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger}
-	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
+		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
+	s.Credential.License = s.grant
+	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
-	s.Sinks = audit.NewSinks(pool, box, formats)
-	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s}})
-	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles})
-	// teams reads s.Identity, which is set below, before any request is served.
+	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
+	s.Sinks = audit.NewSinks(pool, box, formats, s.SinkKinds, s.grant)
+	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
+		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Maskers: []access.ExplainMasker{s.maskText}})
+	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles,
+		Channels: agenticChannels{s}})
+	// teams and members read s.Identity, which is set below, before any request is served.
 	s.Policy = policy.New(policy.Deps{Pool: pool, Resources: policyResources{s.Inventory}, Bindings: policyBindings{s.Access},
 		Teams: teamsFunc(func(ctx context.Context, orgID, userID uuid.UUID) ([]uuid.UUID, error) {
 			return s.Identity.UserTeams(ctx, orgID, userID)
-		}), Grants: policyGrants{s.Access}, Locks: policyLocks{s.Access}, Agents: policyAgents{s.Agents}, Logger: logger})
+		}), Grants: policyGrants{s.Access}, Locks: policyLocks{s.Access}, Agents: policyAgents{s.Agents},
+		Members: membersFunc(func(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+			return s.Identity.DisabledMembers(ctx, orgID)
+		}), Logger: logger})
 	if err := s.Policy.ReloadGeoIP(ctx); err != nil {
 		logger.Warn("geoip reload failed", "err", err)
 	}
@@ -178,19 +220,38 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, rate.RegisterJobs(workers, pool)...)
 	periodic = append(periodic, identity.RegisterMFAJobs(workers, pool)...)
 	periodic = append(periodic, oauth.RegisterJobs(workers, pool)...)
+	s.Connectors = identity.NewConnectors()
 	s.Identity = identity.New(pool, emailQueue{s, box}, identity.Config{
-		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg,
+		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg, Connectors: s.Connectors, KeyStores: s.registries.KeyStores,
 	})
+	s.Identity.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: s.Access.RevokeMemberAccess,
+		EndAgentRuns: s.Agents.EndSponsorRuns, TerminateSessions: s.Sessions.TerminateUserSessions})
 	s.Hosts = inventory.NewHosts(pool, s.Inventory, s.Identity, s.Credential, emailQueue{s, box}, cfg.WebURL)
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
 	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
-		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger}, cfg.AuditRetention, store)...)
-	if s.Jobs, err = jobs.NewClient(pool, workers, periodic, logger); err != nil {
-		return nil, err
-	}
+		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.grant},
+		cfg.AuditRetention, store, s.registries.Locks)...)
+	s.workers, s.periodic = workers, periodic
 	return s, nil
+}
+
+// grant is the installation's grant of f, read when asked: the licenses
+// load after newServices, before any job runs; none loaded grants nothing.
+func (s *services) grant(f sdk.Feature) sdk.Grant {
+	if s.Licenses == nil {
+		return sdk.Grant{}
+	}
+	enforce, configure := s.Licenses.Grant(string(f))
+	return sdk.Grant{Enforce: enforce, Configure: configure}
+}
+
+// newJobs creates the River client (not started) of the workers and
+// periodic jobs registered so far. Nothing is enqueued before it.
+func (s *services) newJobs(pool *pgxpool.Pool, logger *slog.Logger) (err error) {
+	s.Jobs, err = jobs.NewClient(pool, s.workers, s.periodic, logger)
+	return err
 }
 
 // emailQueue is notify's queue on s.Jobs for identity and the audit export,
@@ -215,7 +276,8 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
 // PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
-// CAService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC login routes on mux.
+// CAService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
+// connector (/api/sso/) login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
 	mux.Handle(werbotv1connect.NewResourcePresetServiceHandler(inventory.NewPresetHandler(s.Inventory), opts...))
@@ -224,7 +286,7 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewAccessRequestServiceHandler(access.NewAccessRequestHandler(s.Access), opts...))
 	mux.Handle(werbotv1connect.NewLockServiceHandler(access.NewLockHandler(s.Access), opts...))
 	mux.Handle(werbotv1connect.NewPolicyServiceHandler(policy.NewHandler(s.Policy), opts...))
-	mux.Handle(werbotv1connect.NewSessionServiceHandler(session.NewSessionHandler(s.Sessions, s.Recordings), opts...))
+	mux.Handle(werbotv1connect.NewSessionServiceHandler(s.sessionHandler(), opts...))
 	mux.Handle(werbotv1connect.NewAuditServiceHandler(audit.NewHandler(s.Audit), opts...))
 	mux.Handle(werbotv1connect.NewAuditSinkServiceHandler(audit.NewSinkHandler(s.Sinks), opts...))
 	mux.Handle(werbotv1connect.NewSecretStoreServiceHandler(credential.NewSecretStoreHandler(s.Credential), opts...))
@@ -234,4 +296,5 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
 	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))
+	mux.Handle("/api/sso/", sso.Handler(s.Identity, s.pool, s.OIDC))
 }

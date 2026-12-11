@@ -57,6 +57,12 @@ func startReplica(t *testing.T, dbURL, dataDir string) replica {
 // free loopback one: the default :8444 is shared by every replica.
 func startRun(t *testing.T, args []string, getenv func(string) string) replica {
 	t.Helper()
+	return startRunWith(t, args, getenv, Options{})
+}
+
+// startRunWith is startRun with RunWithOptions.
+func startRunWith(t *testing.T, args []string, getenv func(string) string, opts Options) replica {
+	t.Helper()
 	if args[0] == "server" && getenv("WERBOT_INTERNAL_ADDR") == "" {
 		base, internal := getenv, freeAddr(t)
 		getenv = func(k string) string {
@@ -71,7 +77,7 @@ func startRun(t *testing.T, args []string, getenv func(string) string) replica {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, args, getenv, io.Discard) }()
+	go func() { done <- RunWithOptions(ctx, args, getenv, io.Discard, opts) }()
 	r := replica{api: "http://" + getenv("WERBOT_HTTP_ADDR")}
 	stopped := false
 	r.stop = func() {

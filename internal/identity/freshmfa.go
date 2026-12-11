@@ -10,6 +10,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -90,8 +91,30 @@ func (f freshMFA) admit(ctx context.Context, procedure string, breakGlass bool) 
 	if EnrollmentRequired(ctx) && !enrollmentOpen(procedure) {
 		return connect.NewError(connect.CodePermissionDenied, errEnrollmentRequired)
 	}
+	if factorProcedures[procedure] {
+		if st, _ := ctx.Value(mfaStateKey{}).(mfaState); st.HasFactor && !st.fresh(p) {
+			return connect.NewError(connect.CodePermissionDenied, errMFARequired)
+		}
+		return nil
+	}
+	if f.procedures[procedure] || breakGlass {
+		return CheckFreshMFA(ctx)
+	}
+	return nil
+}
+
+// CheckFreshMFA is the rule RequireFreshMFA applies to its procedures, for
+// one call: when the user has a factor or require_mfa asks one of the
+// caller's role, the credential must have passed a second factor within
+// FreshMFAWindow (an agent token never has), else PermissionDenied "mfa
+// required". Without a principal it answers Unauthenticated.
+func CheckFreshMFA(ctx context.Context) error {
+	p, ok := principal.From(ctx)
+	if !ok {
+		return apperr.ToConnect(apperr.ErrUnauthenticated)
+	}
 	st, _ := ctx.Value(mfaStateKey{}).(mfaState)
-	if f.needsFresh(procedure, breakGlass, p, st) && !st.fresh(p) {
+	if (st.HasFactor || mfaRequired(st.RequireMFA, p)) && !st.fresh(p) {
 		return connect.NewError(connect.CodePermissionDenied, errMFARequired)
 	}
 	return nil
@@ -107,13 +130,6 @@ func enrollmentOpen(procedure string) bool {
 		}
 	}
 	return false
-}
-
-func (f freshMFA) needsFresh(procedure string, breakGlass bool, p principal.Principal, st mfaState) bool {
-	if factorProcedures[procedure] {
-		return st.HasFactor
-	}
-	return (f.procedures[procedure] || breakGlass) && (st.HasFactor || mfaRequired(st.RequireMFA, p))
 }
 
 // fresh reports a second factor of the credential within FreshMFAWindow;

@@ -20,12 +20,13 @@ import (
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/tunnel"
+	"github.com/werbot/werbot/sdk"
 )
 
 // newTunnelDeps adapts the domain services to the tunnel handler.
 func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunnel.Deps {
 	creds := tunnelCredentials{c: s.Credential, inv: s.Inventory, sessions: s.Sessions, acc: s.Access, ids: s.Identity, agents: s.Agents,
-		pol: s.Policy, mcp: s.MCP}
+		pol: s.Policy, mcp: s.MCP, req: tunnelRequirements{s}}
 	return tunnel.Deps{
 		Gateways:     tunnelGateways{s.Gateways},
 		Users:        tunnelUsers{s.Identity, s.Agents, s.Sessions},
@@ -44,10 +45,20 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		Refresh:      creds,
 		TargetCerts:  s.Identity,
 		SecretStores: tunnelSecretStores{s.Credential, s.MCP},
+		ModuleCalls:  tunnelModuleCalls{s},
+		Requirements: tunnelRequirements{s},
 		Country:      s.Policy.Country,
 		Metrics:      reg,
 		Logger:       logger,
 	}
+}
+
+// tunnelModuleCalls runs the gateway calls of the server's modules; it reads
+// s.modules at call time (nil in tests without the module host: no call).
+type tunnelModuleCalls struct{ s *services }
+
+func (m tunnelModuleCalls) Call(ctx context.Context, gw tunnel.Gateway, method string, req []byte) ([]byte, error) {
+	return m.s.modules.Call(ctx, sdk.GatewayCaller{OrgID: gw.OrgID, PoolID: gw.ID, InstanceID: gw.InstanceID}, method, req)
 }
 
 // tunnelGateways is inventory.Gateways with Authenticate returning the tunnel identity.
@@ -144,7 +155,7 @@ func (s tunnelSessions) Deny(ctx context.Context, orgID uuid.UUID, ds []tunnel.D
 }
 
 // tunnelSnapshots builds a pool's snapshot: the organization's compiled
-// policy with its expiries and lock mode, its members with their teams, the blocklist and the SSH trust (Org), then the
+// policy with its expiries and lock mode, its members with their teams, the blocklist, the SSH trust and the license grants (Org), then the
 // pool's resources and secret stores by name (Pool), sorted, so equal data
 // gives an equal version.
 type tunnelSnapshots struct {
@@ -194,6 +205,7 @@ func (t tunnelSnapshots) Org(ctx context.Context, orgID uuid.UUID) (*gatewayv1.S
 	if err := t.sshTrust(ctx, orgID, out); err != nil {
 		return nil, err
 	}
+	out.License = snapshotLicense(t.s.Licenses)
 	return out, nil
 }
 
@@ -265,6 +277,19 @@ func (t tunnelSnapshots) Pool(ctx context.Context, org *gatewayv1.Snapshot, orgI
 	}
 	out.McpToolPins = wirePins(pins)
 	if out.SecretStores, err = poolSecretStores(ctx, t.s.Credential, orgID, gatewayID); err != nil {
+		return nil, err
+	}
+	return t.withParts(ctx, out, orgID, gatewayID)
+}
+
+// withParts is out with the module parts of the pool and the names of
+// those that failed; a server without the module host (tests) has none.
+func (t tunnelSnapshots) withParts(ctx context.Context, out *gatewayv1.Snapshot, orgID, gatewayID uuid.UUID) (*gatewayv1.Snapshot, error) {
+	if t.s.modules == nil {
+		return out, nil
+	}
+	var err error
+	if out.ModuleParts, out.FailedParts, err = t.s.modules.BuildParts(ctx, orgID, gatewayID); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -9,17 +9,24 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/credential"
+	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/tunnel"
+	"github.com/werbot/werbot/sdk/secrets"
 )
 
-// errJWTNotServed refuses a workload JWT without the AS signing key.
-var errJWTNotServed = fmt.Errorf("workload jwt not served: %w", apperr.ErrUnavailable)
+var (
+	// errJWTNotServed refuses a workload JWT without the AS signing key.
+	errJWTNotServed = fmt.Errorf("workload jwt not served: %w", apperr.ErrUnavailable)
+	// errAudienceRefused refuses a workload JWT for an audience of this server (C19).
+	errAudienceRefused = fmt.Errorf("audience not allowed: %w", apperr.ErrFailedPrecondition)
+)
 
 // tunnelSecretStores serves gateways the login material of the secret
-// stores offered to their pool (tunnel.SecretStores): the auth secret of an
-// approle or token store, a workload JWT signed with the AS key for a jwt
-// store. A store outside the gateway's pool or organization is NotFound.
+// stores offered to their pool (tunnel.SecretStores): the stored secret, a
+// workload JWT signed with the AS key or a workload certificate, by the
+// material of the store's method. A store outside the gateway's pool or
+// organization is NotFound.
 type tunnelSecretStores struct {
 	c   *credential.Service
 	mcp mcpCreds // the AS signing key and issuer
@@ -29,22 +36,39 @@ func (s tunnelSecretStores) AuthSecret(ctx context.Context, gw tunnel.Gateway, s
 	return s.c.StoreAuthSecret(ctx, gw.OrgID, gw.ID, storeID)
 }
 
-// WorkloadJWT signs credential.WorkloadClaims for gw's instance and the
-// store's audience; it expires at exp, WorkloadJWTTTL after iat.
+// WorkloadJWT signs the workload JWT of gw's instance for a store whose
+// method logs in with a JWT: credential.WorkloadClaims for vault,
+// credential.PoolClaims for other kinds, for the store's audience; it
+// expires at exp, WorkloadJWTTTL after iat. An audience the one rule of
+// workload JWTs refuses (oauth.AudienceAllowed) gets no token.
 func (s tunnelSecretStores) WorkloadJWT(ctx context.Context, gw tunnel.Gateway, storeID uuid.UUID) (string, time.Time, error) {
-	if s.mcp.key == nil {
+	if s.mcp.keys == nil {
 		return "", time.Time{}, errJWTNotServed
 	}
-	aud, err := s.c.WorkloadAudience(ctx, gw.OrgID, gw.ID, storeID)
+	st, err := s.c.WorkloadStore(ctx, gw.OrgID, gw.ID, storeID, secrets.MaterialJWT)
 	if err != nil {
 		return "", time.Time{}, err
 	}
+	aud := st.AuthConfig["audience"]
+	if !oauth.AudienceAllowed(aud, s.mcp.issuer, s.mcp.webURL) {
+		return "", time.Time{}, errAudienceRefused
+	}
 	now := time.Now().Truncate(time.Second)
-	jwt, err := s.mcp.key.SignJWT(credential.WorkloadClaims(s.mcp.issuer, gw.OrgID, gw.ID, gw.InstanceID, aud, now))
+	claims := credential.PoolClaims
+	if st.Kind == "vault" {
+		claims = credential.WorkloadClaims
+	}
+	jwt, err := s.mcp.keys.SignJWT(claims(s.mcp.issuer, gw.OrgID, gw.ID, gw.InstanceID, aud, now))
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	return jwt, now.Add(credential.WorkloadJWTTTL), nil
+}
+
+// WorkloadCert signs a client certificate of gw's instance for a store
+// whose method logs in with a certificate.
+func (s tunnelSecretStores) WorkloadCert(ctx context.Context, gw tunnel.Gateway, storeID uuid.UUID, csrDER []byte) ([]byte, time.Time, error) {
+	return s.c.IssueWorkloadCert(ctx, gw.OrgID, gw.ID, gw.InstanceID, storeID, csrDER, time.Now())
 }
 
 // poolSecretStores are the stores of orgID offered to pool poolID, by name,

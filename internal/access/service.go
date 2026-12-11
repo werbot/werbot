@@ -23,6 +23,14 @@ import (
 type Config struct {
 	WebURL string        // base of links in emails: <WebURL>/requests?id=<id>
 	Plans  PlanEvaluator // nil: ProposePlan is unavailable
+
+	// ExplainCommand: nil LLM is never configured; nil Secrets or Mask sends nothing.
+	LLM     LLMSource
+	Secrets ExplainSecrets
+	Mask    func(p []byte, secrets [][]byte) []byte // secrets and known patterns to [masked]
+	Maskers []ExplainMasker                         // run after Mask, in order
+
+	Channels ChannelQueue // nil: no approval channels
 }
 
 // EmailQueue queues an email inside the caller's transaction.
@@ -46,6 +54,7 @@ type Service struct {
 	emails   EmailQueue
 	settings SettingsSource
 	cfg      Config
+	reg      registry // approval rules and hooks of the modules
 }
 
 // New creates a Service. Bindings need neither emails nor settings (nil is fine there).
@@ -121,27 +130,7 @@ func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 		return err
 	}
 	return s.tx(ctx, orgID, p.UserID, func(st Store, tx pgx.Tx) error {
-		row, err := st.DeleteBinding(ctx, dbq.DeleteBindingParams{ID: id, OrgID: orgID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("binding not found: %w", apperr.ErrNotFound)
-		}
-		if err != nil {
-			return err
-		}
-		data := map[string]any{"subject_type": row.SubjectType, "subject_id": row.SubjectID}
-		if row.ResourceID != nil {
-			data["resource_id"] = row.ResourceID
-		} else {
-			data["label_selector"] = json.RawMessage(row.LabelSelector)
-		}
-		ports, err := portRanges(row.Ports, row.EndPorts)
-		if err != nil {
-			return fmt.Errorf("access: ports of %s: %w", id, err)
-		}
-		if len(ports) > 0 {
-			data["ports"] = ports
-		}
-		return audit(ctx, tx, orgID, p.UserID, "access.binding.delete", "access_binding", id, data)
+		return deleteBinding(ctx, st, tx, dbq.DeleteBindingParams{ID: id, OrgID: orgID}, &p.UserID, nil)
 	})
 }
 

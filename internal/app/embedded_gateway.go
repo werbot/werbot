@@ -22,6 +22,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/sdk"
 )
 
 // orgPollInterval is how often an unenrolled embedded gateway looks for the
@@ -46,28 +47,17 @@ var embeddedGateway = runEmbeddedGateway
 // runEmbeddedGateway runs this replica's instance of the system pool "local"
 // (werbot server --with-gateway) until ctx ends. It reaches the server over
 // loopback: enrollment on the port of cfg.HTTPAddr, the tunnel on the port of
-// cfg.GatewayAddr. An unenrolled instance waits for the first organization,
+// cfg.GatewayAddr. It runs InitGateway of mods (the server's modules) first.
+// An unenrolled instance waits for the first organization,
 // then joins with a single-use system token. Database and enrollment errors
 // before the instance is enrolled are logged and retried; a listen error or
 // a failure after enrollment is returned. It returns nil when ctx ends.
 func runEmbeddedGateway(ctx context.Context, cfg config.Config, getenv func(string) string, pool *pgxpool.Pool,
-	gws *inventory.Gateways, reg *metrics.Registry, logger *slog.Logger) error {
-	gcfg, err := gateway.LoadConfig(nil, getenv)
+	mods []sdk.Module, gws *inventory.Gateways, reg *metrics.Registry, logger *slog.Logger) error {
+	gcfg, err := embeddedConfig(ctx, cfg, getenv, mods, reg, logger)
 	if err != nil {
 		return err
 	}
-	if gcfg.ServerURL, err = loopbackURL("http", cfg.HTTPAddr); err != nil {
-		return err
-	}
-	if gcfg.TunnelURL, err = loopbackURL("https", cfg.GatewayAddr); err != nil {
-		return err
-	}
-	if getenv("WERBOT_GATEWAY_DATA_DIR") == "" {
-		gcfg.DataDir = filepath.Join(cfg.DataDir, "gateway") // one identity per replica
-	}
-	gcfg.Metrics = reg
-	// the server's own host and database stay out of reach unless the operator opts in
-	gcfg.DenyLocalTargets, gcfg.DenyHosts = !cfg.LocalPoolAllowLoopback, databaseHosts(cfg.DatabaseURL)
 	var minted time.Time // when gcfg.JoinToken was issued; zero without one
 	for wait := orgPollInterval; ; wait = min(2*wait, maxEnrollRetry) {
 		if !gateway.Enrolled(gcfg.DataDir) && (gcfg.JoinToken == "" || time.Since(minted) > tokenRefresh) {
@@ -102,6 +92,29 @@ func runEmbeddedGateway(ctx context.Context, cfg config.Config, getenv func(stri
 			return nil
 		}
 	}
+}
+
+// embeddedConfig is the gateway config of runEmbeddedGateway, with mods
+// initialized.
+func embeddedConfig(ctx context.Context, cfg config.Config, getenv func(string) string, mods []sdk.Module,
+	reg *metrics.Registry, logger *slog.Logger) (gateway.Config, error) {
+	gcfg, err := gateway.LoadConfig(nil, getenv)
+	if err != nil {
+		return gcfg, err
+	}
+	if gcfg.ServerURL, err = loopbackURL("http", cfg.HTTPAddr); err != nil {
+		return gcfg, err
+	}
+	if gcfg.TunnelURL, err = loopbackURL("https", cfg.GatewayAddr); err != nil {
+		return gcfg, err
+	}
+	if getenv("WERBOT_GATEWAY_DATA_DIR") == "" {
+		gcfg.DataDir = filepath.Join(cfg.DataDir, "gateway") // one identity per replica
+	}
+	gcfg.Metrics = reg
+	// the server's own host and database stay out of reach unless the operator opts in
+	gcfg.DenyLocalTargets, gcfg.DenyHosts = !cfg.LocalPoolAllowLoopback, databaseHosts(cfg.DatabaseURL)
+	return gcfg, initGatewayModules(ctx, &gcfg, mods, logger)
 }
 
 // isListenError reports whether err comes from binding a listener (port in

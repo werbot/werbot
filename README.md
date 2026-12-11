@@ -74,7 +74,7 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/access-request.png" alt="Access request">
-      <p><b>Just-in-time access.</b> Requests with a reason and a duration, approval policies, four-eyes, break-glass with review, grants and locks (<a href="docs/jit.md">jit.md</a>).</p>
+      <p><b>Just-in-time access.</b> Requests with a reason and a duration, approval policies, four-eyes, break-glass with review, grants and locks; multi-step approval chains, PagerDuty on-call approvals, approvals from Slack, Microsoft Teams and Telegram, and Jira and ServiceNow tickets in the Enterprise edition (<a href="docs/jit.md">jit.md</a>).</p>
     </td>
   </tr>
   <tr>
@@ -103,15 +103,19 @@ With the `ssh_ca` credential the gateway logs in to an SSH target with a certifi
 
 ### Recordings and audit export
 
-Terminal sessions are recorded as asciicast with a signed hash chain, and the web UI replays them and shows whether the recording verifies ([docs/web-terminal.md](docs/web-terminal.md)). Audit, session and query events go to a SIEM through webhook, syslog over TLS or OTLP sinks, in OCSF 1.9.0, CEF or native format, at least once and in order ([docs/audit-export.md](docs/audit-export.md)).
+Terminal sessions are recorded as asciicast with a signed hash chain, and the web UI replays them and shows whether the recording verifies ([docs/web-terminal.md](docs/web-terminal.md)). In the Enterprise edition moderated sessions wait until moderators watch them live in the browser, and a moderator can pause or end them ([docs/enterprise.md](docs/enterprise.md)). PII masking in the Enterprise edition hides card numbers, IBANs, e-mail addresses, phone numbers and national IDs in session output and database replies before the client, the recording and moderators see them ([docs/enterprise.md](docs/enterprise.md)). Recording retention in the Enterprise edition locks recordings in an S3 bucket with Object Lock (WORM) until a set date and keeps them under legal holds ([docs/enterprise.md](docs/enterprise.md)). Audit, session and query events go to a SIEM through webhook, syslog over TLS or OTLP sinks, in OCSF 1.9.0, CEF or native format, at least once and in order ([docs/audit-export.md](docs/audit-export.md)), and through native Splunk HEC, Elasticsearch, Microsoft Sentinel, IBM QRadar (LEEF) and Datadog sinks in the Enterprise edition ([docs/enterprise.md](docs/enterprise.md)).
+
+### Access reviews and compliance
+
+In the Enterprise edition, access review campaigns have reviewers keep or revoke each binding, team membership, grant and agent sponsorship on a schedule, and signers sign the finished run, which then never changes. Compliance reports build SOC 2, ISO/IEC 27001:2022 and PCI DSS 4.0 evidence from live data as printable HTML, CSV or JSON, and can disable members inactive for 90 days. Policy simulation shows which recorded decisions a draft policy would change before you apply it ([docs/enterprise.md](docs/enterprise.md)).
 
 ### Vault
 
-A resource credential can be a `vault://` reference to HashiCorp Vault or OpenBao. The gateway reads the value when a session opens and keeps it only in that session's memory ([docs/vault.md](docs/vault.md)).
+A resource credential can be a `vault://` reference to HashiCorp Vault or OpenBao, and in the Enterprise edition a reference to AWS Secrets Manager, Google Secret Manager, Azure Key Vault, CyberArk Conjur and CCP, or Delinea Secret Server ([docs/enterprise.md](docs/enterprise.md)). The gateway reads the value when a session opens and keeps it only in that session's memory; when the target refuses a rotated credential, it reads the reference once more ([docs/vault.md](docs/vault.md)).
 
 ### Sign-in
 
-Single sign-on with OpenID Connect ([docs/sso.md](docs/sso.md)), TOTP, passkeys and recovery codes, and MFA rules that ask for a second factor on SSH and in the web terminal ([docs/mfa.md](docs/mfa.md)).
+Single sign-on with OpenID Connect ([docs/sso.md](docs/sso.md)), SAML 2.0 and LDAP/Active Directory in the Enterprise edition, SCIM 2.0 provisioning and OpenID Shared Signals (CAEP/RISC) in the Enterprise edition that disable a member and end their sessions within seconds ([docs/sso.md](docs/sso.md#disabling-a-member)), TOTP, passkeys and recovery codes, and MFA rules that ask for a second factor on SSH and in the web terminal ([docs/mfa.md](docs/mfa.md)).
 
 ## How it works
 
@@ -157,11 +161,12 @@ All pages are on the documentation site: https://docs.werbot.com.
 | Topic | Pages |
 |---|---|
 | Start | [install](docs/install.md) · [configuration](docs/configuration.md) · [upgrading](docs/upgrading.md) · [api-stability](docs/api-stability.md) |
-| Access | [jit](docs/jit.md) · [policies](docs/policies.md) · [ssh-hardening](docs/ssh-hardening.md) · [ssh-ca](docs/ssh-ca.md) · [mfa](docs/mfa.md) · [sso](docs/sso.md) · [cli](docs/cli.md) |
+| Access | [jit](docs/jit.md) · [policies](docs/policies.md) · [ssh-hardening](docs/ssh-hardening.md) · [ssh-ca](docs/ssh-ca.md) · [mfa](docs/mfa.md) · [llm](docs/llm.md) · [sso](docs/sso.md) · [cli](docs/cli.md) |
 | Agents | [agents](docs/agents.md) · [mcp-remote](docs/mcp-remote.md) · [mcp-proxy](docs/mcp-proxy.md) |
 | Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
 | Databases | [databases](docs/databases.md) (PostgreSQL, MySQL, MariaDB) · [redis](docs/redis.md) · [mongodb](docs/mongodb.md) · [elasticsearch](docs/elasticsearch.md) |
 | Operations | [gateway](docs/gateway.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
+| Enterprise | [enterprise](docs/enterprise.md) (editions, modules, license) |
 | Migration | [migrate-from-boundary](docs/migrate-from-boundary.md) |
 
 A demo stack is in [`deploy/demo/`](deploy/demo/). The MCP Registry entry is [`server.json`](server.json). Release notes: [GitHub Releases](https://github.com/werbot/werbot/releases).

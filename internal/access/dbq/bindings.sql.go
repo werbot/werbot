@@ -82,14 +82,16 @@ func (q *Queries) CreateBinding(ctx context.Context, arg CreateBindingParams) (C
 
 const deleteBinding = `-- name: DeleteBinding :one
 DELETE FROM access_binding WHERE id = $1 AND org_id = $2
+  AND ($3::uuid IS NULL OR subject_id = $3::uuid)
 RETURNING subject_type, subject_id, resource_id, label_selector,
     ARRAY(SELECT lower(r) FROM unnest(ports) WITH ORDINALITY AS u(r, o) ORDER BY o)::int4[] AS ports,
     ARRAY(SELECT upper(r) - 1 FROM unnest(ports) WITH ORDINALITY AS u(r, o) ORDER BY o)::int4[] AS end_ports
 `
 
 type DeleteBindingParams struct {
-	ID    uuid.UUID
-	OrgID uuid.UUID
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	SubjectID *uuid.UUID
 }
 
 type DeleteBindingRow struct {
@@ -101,8 +103,9 @@ type DeleteBindingRow struct {
 	EndPorts      []int32
 }
 
+// A set subject_id deletes the binding only when it is the subject's.
 func (q *Queries) DeleteBinding(ctx context.Context, arg DeleteBindingParams) (DeleteBindingRow, error) {
-	row := q.db.QueryRow(ctx, deleteBinding, arg.ID, arg.OrgID)
+	row := q.db.QueryRow(ctx, deleteBinding, arg.ID, arg.OrgID, arg.SubjectID)
 	var i DeleteBindingRow
 	err := row.Scan(
 		&i.SubjectType,

@@ -12,6 +12,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
 const (
@@ -128,6 +130,8 @@ func (f *webFront) open(ctx context.Context, p *Pipeline, ticket uuid.UUID) {
 		serveStream(ctx, p, st, webRequest(ticket, u, at, wt, KindStream))
 	case "observe":
 		watch(ctx, p, st, wt.SessionID)
+	case "moderate":
+		moderate(ctx, p, st, wt.SessionID, u)
 	default:
 		_ = st.Close("error")
 	}
@@ -143,13 +147,43 @@ func watch(ctx context.Context, p *Pipeline, st relayStream, id uuid.UUID) {
 		return
 	}
 	defer leave()
+	streamEvents(ctx, st, events, nil)
+}
+
+// moderate streams the gated session id to its moderator u on st until
+// either ends, as watch does plus its events; the moderator's commands
+// from st go to the session's gates, its data and windows nowhere. A
+// session u cannot moderate closes st "not_found", one with maxObservers
+// moderators "limit".
+func moderate(ctx context.Context, p *Pipeline, st relayStream, id uuid.UUID, u User) {
+	m, err := p.active.Moderate(id, u)
+	if errors.Is(err, errObserverLimit) {
+		_ = st.Close("limit")
+		return
+	}
+	if err != nil {
+		_ = st.Close("not_found")
+		return
+	}
+	defer m.Leave()
+	streamEvents(ctx, st, m.Events, func(c *gatewayv1.ModeratorCommand) { _ = m.Command(c) }) // an invalid command does nothing
+}
+
+// streamEvents writes events to st until they end (st closed "closed", or
+// "not_found" before the first event) or st does; command takes the
+// moderator commands st reads, nil drops them like every other frame.
+func streamEvents(ctx context.Context, st relayStream, events <-chan ObserveEvent, command func(*gatewayv1.ModeratorCommand)) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
 		defer cancel()
 		for {
-			if _, _, _, err := st.Read(); err != nil {
+			_, _, _, cmd, err := st.Read()
+			if err != nil {
 				return
+			}
+			if cmd != nil && command != nil {
+				command(cmd)
 			}
 		}
 	}()
@@ -172,6 +206,9 @@ func watch(ctx context.Context, p *Pipeline, st relayStream, id uuid.UUID) {
 }
 
 func sendEvent(st relayStream, ev ObserveEvent) error {
+	if ev.Control != nil {
+		return st.Command(ev.Control)
+	}
 	if ev.Window.Cols > 0 {
 		return st.Resize(ev.Window.Cols, ev.Window.Rows)
 	}
@@ -185,7 +222,7 @@ func streamCloseReason(err error) string {
 		return "limit"
 	case errors.Is(err, ErrDenied), errors.Is(err, ErrTargetNotAllowed), errors.Is(err, ErrUnsupportedType),
 		errors.Is(err, ErrUnsupportedKind), errors.Is(err, ErrApprovalDenied), errors.Is(err, ErrApprovalTimeout),
-		errors.Is(err, ErrShellDenied), approvalPending(err):
+		errors.Is(err, ErrShellDenied), errors.Is(err, ErrGateDenied), errors.Is(err, ErrFilterFailed), approvalPending(err):
 		return "denied"
 	case errors.Is(err, ErrMFARequired):
 		return "mfa_required"

@@ -2,50 +2,73 @@ package mysqlconnector
 
 import "github.com/go-mysql-org/go-mysql/mysql"
 
+// cellFunc is the value v of column i of a row as the client gets it, or
+// null: the client gets NULL. v is a length-encoded value's bytes, or the
+// raw bytes of a binary number or temporal value (whose out is ignored: it
+// passes as it is unless null).
+type cellFunc func(i int, v []byte) (out []byte, null bool, err error)
+
 // maskTextRow is the text-protocol row p with every non-NULL cell passed
-// through m and its length re-encoded; nil when p is not a text row.
-func maskTextRow(p []byte, m func([]byte) []byte) []byte {
+// through m and its length re-encoded; errMalformed when p is not a text
+// row, an error of m is the error.
+func maskTextRow(p []byte, m cellFunc) ([]byte, error) {
 	if len(p) == 0 {
-		return nil
+		return nil, errMalformed
 	}
 	out := make([]byte, 0, len(p)+16)
-	for len(p) > 0 {
+	for i := 0; len(p) > 0; i++ {
 		if p[0] == 0xfb { // NULL
 			out, p = append(out, p[0]), p[1:]
 			continue
 		}
 		cell, rest, ok := lenencBytes(p)
 		if !ok {
-			return nil
+			return nil, errMalformed
 		}
-		out = appendLenenc(out, m(cell))
+		v, null, err := m(i, cell)
+		switch {
+		case err != nil:
+			return nil, err
+		case null:
+			out = append(out, 0xfb)
+		default:
+			out = appendLenenc(out, v)
+		}
 		p = rest
 	}
-	return out
+	return out, nil
 }
 
-// maskBinaryRow is the binary-protocol row p of columns of types with every
-// non-NULL length-encoded value (strings, BLOBs, DECIMAL, JSON, …) passed
-// through m; numbers and temporal values pass as they are.
-func maskBinaryRow(p []byte, types []byte, m func([]byte) []byte) ([]byte, error) {
-	nb := (len(types) + 7 + 2) / 8 // the NULL bitmap of a row starts at bit 2
+// maskBinaryRow is the binary-protocol row p of columns cols with every
+// non-NULL value passed through m: a length-encoded value (strings, BLOBs,
+// DECIMAL, JSON, …) as m returns it, a number or temporal value as it is;
+// a value m makes null is set in the NULL bitmap and dropped.
+func maskBinaryRow(p []byte, cols []field, m cellFunc) ([]byte, error) {
+	nb := (len(cols) + 7 + 2) / 8 // the NULL bitmap of a row starts at bit 2
 	if len(p) < 1+nb || p[0] != mysql.OK_HEADER {
 		return nil, errMalformed
 	}
 	out := append(make([]byte, 0, len(p)+16), p[:1+nb]...)
 	nulls, rest := p[1:1+nb], p[1+nb:]
-	for i, t := range types {
-		if nulls[(i+2)/8]&(1<<((i+2)%8)) != 0 {
+	for i, c := range cols {
+		byt, bit := (i+2)/8, byte(1)<<((i+2)%8)
+		if nulls[byt]&bit != 0 {
 			continue
 		}
-		n, w, err := binaryValue(t, rest)
+		n, w, err := binaryValue(c.typ, rest)
 		if err != nil {
 			return nil, err
 		}
-		if w == 0 {
+		v, null, err := m(i, rest[w:n])
+		switch {
+		case err != nil:
+			return nil, err
+		case null:
+			out[1+byt] |= bit
+		case w == 0:
 			out = append(out, rest[:n]...)
-		} else {
-			out = appendLenenc(out, m(rest[w:n]))
+		default:
+			out = appendLenenc(out, v)
 		}
 		rest = rest[n:]
 	}
@@ -64,13 +87,10 @@ func appendLenenc(b, s []byte) []byte {
 // for numbers and temporal values). Types the protocol does not send
 // (binlog-only ones, unknown ones) are errMalformed.
 func binaryValue(t byte, b []byte) (n, w int, err error) {
-	switch t {
-	case mysql.MYSQL_TYPE_DATE, mysql.MYSQL_TYPE_DATETIME, mysql.MYSQL_TYPE_TIMESTAMP, mysql.MYSQL_TYPE_TIME:
+	switch {
+	case t == mysql.MYSQL_TYPE_DATE, t == mysql.MYSQL_TYPE_DATETIME, t == mysql.MYSQL_TYPE_TIMESTAMP, t == mysql.MYSQL_TYPE_TIME:
 		n, err = temporalLen(t, b)
-	case mysql.MYSQL_TYPE_DECIMAL, mysql.MYSQL_TYPE_NEWDECIMAL, mysql.MYSQL_TYPE_VARCHAR, mysql.MYSQL_TYPE_BIT,
-		mysql.MYSQL_TYPE_JSON, mysql.MYSQL_TYPE_ENUM, mysql.MYSQL_TYPE_SET, mysql.MYSQL_TYPE_TINY_BLOB,
-		mysql.MYSQL_TYPE_MEDIUM_BLOB, mysql.MYSQL_TYPE_LONG_BLOB, mysql.MYSQL_TYPE_BLOB, mysql.MYSQL_TYPE_VAR_STRING,
-		mysql.MYSQL_TYPE_STRING, mysql.MYSQL_TYPE_GEOMETRY, mysql.MYSQL_TYPE_VECTOR:
+	case lenencType(t):
 		v, w, ok := lenenc(b)
 		if !ok || v > uint64(len(b[w:])) {
 			return 0, 0, errMalformed
@@ -83,6 +103,17 @@ func binaryValue(t byte, b []byte) (n, w int, err error) {
 		err = errMalformed
 	}
 	return n, 0, err
+}
+
+// lenencType reports whether a binary-protocol value of type t is
+// length-encoded.
+func lenencType(t byte) bool {
+	switch t {
+	case mysql.MYSQL_TYPE_DECIMAL, mysql.MYSQL_TYPE_NEWDECIMAL, mysql.MYSQL_TYPE_BIT, mysql.MYSQL_TYPE_GEOMETRY,
+		mysql.MYSQL_TYPE_VECTOR:
+		return true
+	}
+	return textType(t)
 }
 
 // fixedLen is the width of a number of type t.

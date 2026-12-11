@@ -114,6 +114,10 @@ type fakeControl struct {
 	err       error
 	jwtCalls  []uuid.UUID
 	authCalls []uuid.UUID
+	certErr   error         // IssueWorkloadCert fails with it
+	certDelay time.Duration // IssueWorkloadCert sleeps first
+	csrs      [][]byte      // the CSRs IssueWorkloadCert got
+	otherKey  bool          // IssueWorkloadCert certifies another key than the CSR's
 }
 
 func (c *fakeControl) IssueWorkloadJWT(_ context.Context, id uuid.UUID) (string, time.Time, error) {

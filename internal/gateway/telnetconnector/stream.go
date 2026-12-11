@@ -47,22 +47,17 @@ func stream(ctx context.Context, s *gateway.Session, g *gateway.Guard, cfg *teln
 	cols, rows := srv.Size()
 	window := gateway.Window{Cols: cols, Rows: rows}
 
-	tc, err := dial(ctx, s, cfg, cmp.Or(srv.TermType(), defaultTerm), window)
+	if cols > 0 && rows > 0 {
+		s.Recording.Resize(cols, rows)
+	}
+	tc, out, err := connect(ctx, s, cfg, cmp.Or(srv.TermType(), defaultTerm), window, io.MultiWriter(recordFunc(s.Recording.Output), srv))
+	if errors.Is(err, gateway.ErrLoginFailed) {
+		_, _ = srv.Write([]byte("Login to " + s.Resource.Name + " failed\r\n"))
+	}
 	if err != nil {
 		return err
 	}
 	defer tc.Close()
 	defer context.AfterFunc(ctx, func() { _ = tc.Close() })()
-	if cols > 0 && rows > 0 {
-		s.Recording.Resize(cols, rows)
-	}
-	pass := password(s, cfg.GetLogin())
-	out := newRedactor(io.MultiWriter(recordFunc(s.Recording.Output), srv), pass)
-	if err := autologin(ctx, tc, cfg.GetLogin(), pass, out); err != nil {
-		if errors.Is(err, gateway.ErrLoginFailed) {
-			_, _ = srv.Write([]byte("Login to " + s.Resource.Name + " failed\r\n"))
-		}
-		return err
-	}
 	return relay(ctx, g, tc, pr, out, s.Recording, resize, window)
 }

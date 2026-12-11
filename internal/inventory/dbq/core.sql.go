@@ -40,7 +40,7 @@ WITH first_use AS (
 )
 SELECT i.id, i.gateway_id, i.org_id, i.hostname, i.version, i.cert_serial, i.connectors, i.client_ip,
        i.cert_expires_at, i.created_at, i.last_seen_at,
-       coalesce(i.last_seen_at > now() - interval '45 seconds', false)::bool AS online
+       coalesce(i.last_seen_at > now() - interval '45 seconds', false)::bool AS online, i.modules
 FROM gateway_instance i
 WHERE i.id = $1 AND i.gateway_id = $2 AND $3 IN (i.cert_serial, i.prev_cert_serial)
 `
@@ -64,6 +64,7 @@ type AuthenticateInstanceRow struct {
 	CreatedAt     time.Time
 	LastSeenAt    *time.Time
 	Online        bool
+	Modules       []string
 }
 
 // The instance id comes from a verified certificate: no org filter. The previous
@@ -84,6 +85,7 @@ func (q *Queries) AuthenticateInstance(ctx context.Context, arg AuthenticateInst
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.Online,
+		&i.Modules,
 	)
 	return i, err
 }
@@ -613,17 +615,23 @@ func (q *Queries) GetResourcePreset(ctx context.Context, arg GetResourcePresetPa
 }
 
 const heartbeatInstance = `-- name: HeartbeatInstance :execrows
-UPDATE gateway_instance SET last_seen_at = now(), version = $1, connectors = $2 WHERE id = $3
+UPDATE gateway_instance SET last_seen_at = now(), version = $1, connectors = $2, modules = $3 WHERE id = $4
 `
 
 type HeartbeatInstanceParams struct {
 	Version    string
 	Connectors []string
+	Modules    []string
 	ID         uuid.UUID
 }
 
 func (q *Queries) HeartbeatInstance(ctx context.Context, arg HeartbeatInstanceParams) (int64, error) {
-	result, err := q.db.Exec(ctx, heartbeatInstance, arg.Version, arg.Connectors, arg.ID)
+	result, err := q.db.Exec(ctx, heartbeatInstance,
+		arg.Version,
+		arg.Connectors,
+		arg.Modules,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -674,6 +682,23 @@ func (q *Queries) InsertLabels(ctx context.Context, arg InsertLabelsParams) erro
 	return err
 }
 
+const instanceModules = `-- name: InstanceModules :one
+SELECT modules FROM gateway_instance WHERE id = $1 AND org_id = $2
+`
+
+type InstanceModulesParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+// The modules the instance runs, as its last heartbeat sent them.
+func (q *Queries) InstanceModules(ctx context.Context, arg InstanceModulesParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, instanceModules, arg.ID, arg.OrgID)
+	var modules []string
+	err := row.Scan(&modules)
+	return modules, err
+}
+
 const listGateways = `-- name: ListGateways :many
 SELECT id, org_id, name, created_at, ssh_address, ws_url, host_key_ciphertext, host_key_key_id
 FROM gateway WHERE org_id = $1 ORDER BY name
@@ -722,7 +747,7 @@ func (q *Queries) ListGateways(ctx context.Context, orgID uuid.UUID) ([]ListGate
 const listInstances = `-- name: ListInstances :many
 SELECT id, gateway_id, org_id, hostname, version, cert_serial, connectors, client_ip,
        cert_expires_at, created_at, last_seen_at,
-       coalesce(last_seen_at > now() - interval '45 seconds', false)::bool AS online
+       coalesce(last_seen_at > now() - interval '45 seconds', false)::bool AS online, modules
 FROM gateway_instance
 WHERE org_id = $1
 ORDER BY created_at, id
@@ -741,6 +766,7 @@ type ListInstancesRow struct {
 	CreatedAt     time.Time
 	LastSeenAt    *time.Time
 	Online        bool
+	Modules       []string
 }
 
 func (q *Queries) ListInstances(ctx context.Context, orgID uuid.UUID) ([]ListInstancesRow, error) {
@@ -765,6 +791,7 @@ func (q *Queries) ListInstances(ctx context.Context, orgID uuid.UUID) ([]ListIns
 			&i.CreatedAt,
 			&i.LastSeenAt,
 			&i.Online,
+			&i.Modules,
 		); err != nil {
 			return nil, err
 		}

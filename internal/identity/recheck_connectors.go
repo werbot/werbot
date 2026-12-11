@@ -1,0 +1,123 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/sdk"
+)
+
+// connectorRecheckTimeout bounds the Recheck of one link.
+const connectorRecheckTimeout = 10 * time.Second
+
+// RecheckConnectors claims, per auth connector, up to limit links not checked
+// for olderThan and asks the connector for each user's state (the connector
+// part of idp.recheck). An inactive user is deprovisioned (reason idp); the
+// last enabled owner only loses the sessions of the organization
+// (idp.recheck.revoke when any ended). An active one gets the
+// mapping of the link's IdP synced from its groups (idp.recheck.sync when
+// anything changed). A Recheck error or timeout keeps everything: the link
+// stays claimed until olderThan passes again. It returns StaleLinks and
+// store errors; one connector's error does not stop the others.
+func (s *Service) RecheckConnectors(ctx context.Context, olderThan time.Duration, limit int) error {
+	var errs []error
+	for _, c := range s.cfg.Connectors.All() {
+		errs = append(errs, s.recheckConnector(ctx, c, olderThan, limit))
+	}
+	return errors.Join(errs...)
+}
+
+// recheckConnector rechecks the stale links of c. After the first error or
+// timeout of an IdP the rest of its links wait for the next window, so an
+// unresponsive IdP costs one timeout per run; after ErrNotSupported all
+// links of c do.
+func (s *Service) recheckConnector(ctx context.Context, c sdk.AuthConnector, olderThan time.Duration, limit int) error {
+	links, err := c.StaleLinks(ctx, olderThan, limit)
+	if err != nil {
+		return fmt.Errorf("idp recheck: %s links: %w", c.Kind(), err)
+	}
+	down := map[uuid.UUID]bool{}
+	var errs []error
+	for _, l := range links {
+		if down[l.Ref.IdPID] {
+			continue
+		}
+		rctx, cancel := context.WithTimeout(ctx, connectorRecheckTimeout)
+		r, err := c.Recheck(rctx, l.Ref.IdPID, l.Subject)
+		cancel()
+		if err != nil {
+			s.logger().Warn("idp recheck: connector gave no answer",
+				"kind", c.Kind(), "idp_id", l.Ref.IdPID, "err", err)
+			if errors.Is(err, sdk.ErrNotSupported) {
+				break
+			}
+			down[l.Ref.IdPID] = true
+			continue
+		}
+		errs = append(errs, s.applyRecheck(ctx, c, l, r))
+	}
+	return errors.Join(errs...)
+}
+
+// applyRecheck applies the answer r of c about l in one transaction.
+func (s *Service) applyRecheck(ctx context.Context, c sdk.AuthConnector, l sdk.ExternalLink, r sdk.RecheckResult) error {
+	l.Ref.Kind = c.Kind()
+	return dbx.InOrg(ctx, s.pool, l.Ref.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+		if !r.Active {
+			return s.deprovisionLinkTx(ctx, tx, l)
+		}
+		return s.syncLinkTx(ctx, tx, l, r.Groups)
+	})
+}
+
+// deprovisionLinkTx deprovisions the user of l, which its IdP reports
+// inactive. The last enabled owner stays enabled and loses the sessions only;
+// a membership that went meanwhile leaves nothing to do.
+func (s *Service) deprovisionLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink) error {
+	err := s.Deprovision(ctx, tx, l.Ref.OrgID, l.UserID, ReasonIdP, "recheck:"+l.Ref.Kind+":"+l.Ref.IdPID.String())
+	switch {
+	case errors.Is(err, errNoMember): // the membership went after StaleLinks: nothing to revoke
+		return nil
+	case !errors.Is(err, ErrLastOwner):
+		return err
+	}
+	s.logger().Warn("idp recheck: the last owner stays enabled; sessions revoked",
+		"kind", l.Ref.Kind, "idp_id", l.Ref.IdPID, "user_id", l.UserID)
+	return revokeLinkTx(ctx, tx, l)
+}
+
+// revokeLinkTx ends the sessions of the user of l, which its IdP reports
+// inactive, and audits idp.recheck.revoke when any ended.
+func revokeLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink) error {
+	n, err := revokeUserSessionsTx(ctx, tx, l.Ref.OrgID, l.UserID, "idp")
+	if err != nil || n == 0 {
+		return err
+	}
+	return recheckAudit(ctx, tx, l, "idp.recheck.revoke", map[string]any{"subject": l.Subject})
+}
+
+// syncLinkTx syncs the mapping of l's IdP over groups and audits
+// idp.recheck.sync when it changed anything.
+func (s *Service) syncLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink, groups []string) error {
+	diff, err := s.syncMapping(ctx, tx, l.Ref.OrgID, l.UserID, l.Ref.Mapping, map[string][]string{"groups": groups})
+	if err != nil || len(diff.TeamsAdded)+len(diff.TeamsRemoved) == 0 && diff.Role == "" {
+		return err
+	}
+	return recheckAudit(ctx, tx, l, "idp.recheck.sync", map[string]any{"role": diff.Role,
+		"teams_added": append([]uuid.UUID{}, diff.TeamsAdded...), "teams_removed": append([]uuid.UUID{}, diff.TeamsRemoved...)})
+}
+
+// recheckAudit writes action on the user of l by the system with data plus
+// the IdP id and the connector kind.
+func recheckAudit(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink, action string, data map[string]any) error {
+	data["idp_id"], data["kind"] = l.Ref.IdPID.String(), l.Ref.Kind
+	return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &l.Ref.OrgID, ActorKind: "system", Action: action,
+		TargetType: "user", TargetID: l.UserID.String(), Data: data})
+}

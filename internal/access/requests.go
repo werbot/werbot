@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
 const maxReason = 1024
@@ -46,9 +47,19 @@ func toApproval(r dbq.Approval) (Approval, error) {
 		ResourceID: r.ResourceID, PolicyID: r.PolicyID, DecidedBy: r.DecidedBy, InstanceID: r.GatewayInstanceID,
 		Duration:      time.Duration(r.Duration.Microseconds)*time.Microsecond + time.Duration(r.Duration.Days)*24*time.Hour,
 		CommandSHA256: r.CommandSha256, Classes: r.Classes, Reason: r.Reason, Status: r.Status, Comment: r.Comment,
-		BreakGlass: r.BreakGlass, ExpiresAt: r.ExpiresAt, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt}
+		BreakGlass: r.BreakGlass, ExpiresAt: r.ExpiresAt, CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt,
+		Step: int(r.Step), StepDeadline: r.StepDeadline, RuleSnapshot: r.RuleSnapshot}
+	if r.Rule != nil {
+		a.Rule = *r.Rule
+	}
 	if r.Command != nil {
 		a.Command = *r.Command
+	}
+	if r.Explanation != nil {
+		a.Explanation = *r.Explanation
+	}
+	if r.Ticket != nil {
+		a.Ticket = *r.Ticket
 	}
 	if r.LabelSelector != nil {
 		if err := json.Unmarshal(r.LabelSelector, &a.Selector); err != nil {
@@ -67,6 +78,9 @@ func insert(ctx context.Context, st Store, a Approval, status string, ttl time.D
 		arg.Command = &a.Command
 	} else {
 		arg.DurationSecs = new(a.Duration.Seconds())
+	}
+	if a.Ticket != "" {
+		arg.Ticket = &a.Ticket
 	}
 	if len(a.Selector) > 0 {
 		var err error
@@ -125,12 +139,16 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	if err != nil {
 		return Approval{}, err
 	}
+	ticket, err := normalizeTicket(in.Ticket)
+	if err != nil {
+		return Approval{}, err
+	}
 	set, err := s.settings.AccessSettings(ctx, p.OrgID)
 	if err != nil {
 		return Approval{}, err
 	}
 	a := Approval{OrgID: p.OrgID, RequesterID: p.UserID, AgentRunID: p.RunID, Kind: KindAccess, ResourceID: in.ResourceID,
-		Selector: in.Selector, Reason: reason, BreakGlass: in.BreakGlass}
+		Selector: in.Selector, Reason: reason, BreakGlass: in.BreakGlass, Ticket: ticket}
 	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
 		return s.createTx(ctx, st, tx, &a, in, set)
 	})
@@ -140,32 +158,47 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	return a, nil
 }
 
-// createApproved stores an auto or break-glass request as approved and grants it.
+// createApproved stores an auto or break-glass request as approved, grants
+// it and then runs the hooks.
 func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, ts []target) error {
 	stored, err := insert(ctx, st, *a, StatusApproved, a.Duration)
 	if err != nil {
 		return err
 	}
 	*a = stored
+	s.setView(e, a)
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a)); err != nil {
 		return err
 	}
+	if err := s.grantApproved(ctx, st, tx, e, *a, ts); err != nil {
+		return err
+	}
+	return runHooks(ctx, tx, s.ActiveHooks(), *a)
+}
+
+// grantApproved grants a new auto or break-glass request a; break-glass
+// mails the owners and admins and tells the channels.
+func (s *Service) grantApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a Approval, ts []target) error {
 	if !a.BreakGlass {
 		if err := auditAs(ctx, tx, a.OrgID, "system", nil, "access.request.approve", "approval", a.ID, map[string]any{"auto": true}); err != nil {
 			return err
 		}
-		return grant(ctx, st, tx, *a, ts, a.Duration, nil)
+		return grant(ctx, st, tx, a, ts, a.Duration, nil)
 	}
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.break_glass", "approval", a.ID, map[string]any{
 		"approval_id": a.ID, "resource_ids": targetIDs(ts), "duration": formatDuration(a.Duration), "reason": a.Reason,
 	}); err != nil {
 		return err
 	}
-	if err := grant(ctx, st, tx, *a, ts, a.Duration, &a.RequesterID); err != nil {
+	if err := grant(ctx, st, tx, a, ts, a.Duration, &a.RequesterID); err != nil {
 		return err
 	}
-	return s.mail(ctx, tx, e.membersWhere(func(m member) bool { return isManager(m.Role) }), "break_glass", map[string]string{
-		"url": s.RequestURL(a.ID), "requester": e.members[a.RequesterID].Login, "resource": e.resourceText(*a), "reason": a.Reason})
+	managers := e.membersWhere(func(m member) bool { return isManager(m.Role) })
+	if err := s.mail(ctx, tx, managers, "break_glass", map[string]string{
+		"url": s.RequestURL(a.ID), "requester": e.members[a.RequesterID].Login, "resource": e.resourceText(a), "reason": a.Reason}); err != nil {
+		return err
+	}
+	return s.channelEvent(ctx, tx, sdk.NotifyBreakGlass, a, memberIDs(managers))
 }
 
 // createData is the audit data of a new access request.
@@ -176,11 +209,15 @@ func createData(a Approval) map[string]any {
 	} else {
 		d["label_selector"] = a.Selector
 	}
+	if a.Ticket != "" {
+		d["ticket"] = a.Ticket
+	}
 	return d
 }
 
-// Cancel withdraws a pending access request of p; a request of someone else
-// (for a run token: of anything but its run) is not found.
+// Cancel withdraws a pending access request of p and tells the channels; a
+// request of someone else (for a run token: of anything but its run) is not
+// found.
 func (s *Service) Cancel(ctx context.Context, p principal.Principal, id uuid.UUID) error {
 	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
 		_, err := st.CancelApproval(ctx, dbq.CancelApprovalParams{ID: id, OrgID: p.OrgID, RequesterUserID: p.UserID, AgentRunID: p.RunID})
@@ -197,7 +234,10 @@ func (s *Service) Cancel(ctx context.Context, p principal.Principal, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		return audit(ctx, tx, p.OrgID, p.UserID, "access.request.cancel", "approval", id, nil)
+		if err := audit(ctx, tx, p.OrgID, p.UserID, "access.request.cancel", "approval", id, nil); err != nil {
+			return err
+		}
+		return s.channelEvent(ctx, tx, sdk.NotifyApproval, Approval{ID: id, OrgID: p.OrgID}, nil)
 	})
 }
 

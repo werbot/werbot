@@ -49,10 +49,14 @@ func (s *Service) SignTargetCert(ctx context.Context, orgID, instanceID, session
 	}
 	ca, err := s.targetSigner(ctx, orgID, row)
 	if err != nil {
-		return nil, err
+		return nil, s.signError(orgID, err)
 	}
-	return sshca.SignTarget(ca, pub, login, "werbot:"+sessionID.String(), sshca.RandomSerial(),
+	cert, err := sshca.SignTarget(ca, pub, login, "werbot:"+sessionID.String(), sshca.RandomSerial(),
 		sshca.TargetOptions{PortForwarding: cfg.PortForwarding || cfg.RemoteForwarding}, time.Now())
+	if err != nil {
+		return nil, s.signError(orgID, err)
+	}
+	return cert, nil
 }
 
 // targetConfig checks that the session's resource takes target certificates
@@ -82,11 +86,12 @@ func targetConfig(row dbq.TargetCertSessionRow, login string) (*sshv1.Config, er
 // newly created CA when the organization has none yet.
 func (s *Service) targetSigner(ctx context.Context, orgID uuid.UUID, row dbq.TargetCertSessionRow) (ssh.Signer, error) {
 	if row.CaPublicKey != nil {
-		return s.caSigner(row.CaCiphertext, *row.CaKeyID, *row.CaPublicKey)
+		return s.caSigner(orgID, caKey{ciphertext: row.CaCiphertext, keyID: row.CaKeyID, store: row.CaKeyStore, ref: row.CaKeyRef,
+			pub: *row.CaPublicKey})
 	}
 	ca, err := s.ensureCA(ctx, orgID, CAPurposeTarget)
 	if err != nil {
 		return nil, err
 	}
-	return s.caSigner(ca.Ciphertext, ca.KeyID, ca.PublicKey)
+	return s.caSigner(orgID, currentKey(ca))
 }
