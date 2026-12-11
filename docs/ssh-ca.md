@@ -164,9 +164,9 @@ An enrollment or renewal that overlaps the start of a rotation may fail with `CA
 
 ## CA keys in a key store
 
-With Werbot Enterprise and the `kms` feature an organization's user, target and host CA keys, and the installation's OAuth signing key, can live in a key store: AWS KMS, Google Cloud KMS, Azure Key Vault or Managed HSM, or an HSM over PKCS#11. The private key never leaves the store; Werbot keeps the key's reference and public key. Owners and admins set up the organization's key stores (one per kind) in Organization, Security, Key stores.
+With Werbot Enterprise and the `kms` feature an organization's user, target and host CA keys, and the installation's OAuth signing key, can live in a key store: AWS KMS, Google Cloud KMS, Azure Key Vault or Managed HSM, or an HSM over PKCS#11. The private key never leaves the store; Werbot keeps the key's reference and public key. Owners and admins set up the organization's key stores (one per kind) in Organization, Security, Key stores (`/settings/key-stores`; customer guide: [Key stores](https://docs.werbot.com/enterprise/kms/)).
 
-A key moves into a store, and back, by rotation: **Rotate key…** shows a **Key store** field (Built-in or a configured kind) when the organization has a key store. The OAuth key takes keys only from the stores of the first organization. A store key is always ECDSA P-256 (`ecdsa-sha2-nistp256`; JWK `EC`, `P-256`, `ES256`); built-in keys stay ed25519 (CAs) and ES256 (OAuth).
+A key moves into a store, and back, by rotation: **Rotate key…** shows a **Key store** field (**Built-in key** or a configured store) when the organization has a key store. The OAuth key takes keys only from the stores of the first organization. A store key is always ECDSA P-256 (`ecdsa-sha2-nistp256`; JWK `EC`, `P-256`, `ES256`); built-in keys stay ed25519 (CAs) and ES256 (OAuth).
 
 Before a rotation starts the server creates the key `werbot-<purpose>-<UTC yyyymmddthhmmss>` in the store, signs `werbot key store self-check` with it and verifies the signature (`internal/platform/keystore/keystore.go:51`). Any failure refuses the rotation before anything changes:
 
