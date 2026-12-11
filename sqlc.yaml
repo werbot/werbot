@@ -74,7 +74,7 @@ sql:
         overrides: *overrides
   - engine: postgresql
     schema: migrations
-    queries: internal/session/queries.sql
+    queries: internal/session/queries
     gen:
       go:
         package: dbq
