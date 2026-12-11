@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -43,14 +44,14 @@ func testBox(t *testing.T) *secretbox.Box {
 // serveProvider starts one more provider on pool, behind clientip like the
 // server. Its issuer is its own URL unless issuer is set (another replica);
 // agents nil serves no token exchange.
-func serveProvider(t *testing.T, pool *pgxpool.Pool, key *oauth.SigningKey, agents oauth.Agents, issuer string) (*oauth.Provider, *httptest.Server) {
+func serveProvider(t *testing.T, pool *pgxpool.Pool, keys *oauth.Keys, agents oauth.Agents, issuer string) (*oauth.Provider, *httptest.Server) {
 	t.Helper()
-	return serveWith(t, pool, key, agents, issuer, nil)
+	return serveWith(t, pool, keys, agents, issuer, nil)
 }
 
 // serveWith is serveProvider that also serves the URL clients of clients
 // (nil: werbot-cli only) for the resource <issuer>/mcp.
-func serveWith(t *testing.T, pool *pgxpool.Pool, key *oauth.SigningKey, agents oauth.Agents, issuer string, clients oauth.ClientResolver) (*oauth.Provider, *httptest.Server) {
+func serveWith(t *testing.T, pool *pgxpool.Pool, keys *oauth.Keys, agents oauth.Agents, issuer string, clients oauth.ClientResolver) (*oauth.Provider, *httptest.Server) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -61,7 +62,7 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, key *oauth.SigningKey, agents o
 	if clients != nil {
 		cfg.MCPResource, cfg.Clients = issuer+"/mcp", clients
 	}
-	p, err := oauth.New(pool, key, dbUsers{pool}, agents, cfg)
+	p, err := oauth.New(pool, keys, dbUsers{pool}, agents, cfg)
 	require.NoError(t, err)
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: clientip.Middleware(nil)(p.Handler())}} //nolint:gosec // test server
 	srv.Start()
@@ -69,9 +70,10 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, key *oauth.SigningKey, agents o
 	return p, srv
 }
 
-// stand is a provider with a seeded organization.
+// stand is a provider with a seeded organization; key is the signing key of keys.
 type stand struct {
 	p    *oauth.Provider
+	keys *oauth.Keys
 	key  *oauth.SigningKey
 	pool *pgxpool.Pool
 	srv  *httptest.Server
@@ -87,10 +89,18 @@ func newStand(t *testing.T) stand {
 func newAgentStand(t *testing.T, agents oauth.Agents) stand {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	key, err := oauth.LoadSigningKey(context.Background(), pool, testBox(t))
+	keys := loadKeys(t, pool)
+	p, srv := serveProvider(t, pool, keys, agents, "")
+	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
+}
+
+// loadKeys creates the built-in signing key of pool (testBox) once and loads it.
+func loadKeys(t *testing.T, pool *pgxpool.Pool) *oauth.Keys {
+	t.Helper()
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, testBox(t)))
+	keys, err := oauth.LoadKeys(context.Background(), pool, testBox(t), nil)
 	require.NoError(t, err)
-	p, srv := serveProvider(t, pool, key, agents, "")
-	return stand{p: p, key: key, pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
+	return keys
 }
 
 // dbUsers is oauth.Users over the membership table (*identity.Service in the server).

@@ -1,10 +1,16 @@
 -- name: GetSigningKey :one
-SELECT ciphertext, key_id FROM oauth_signing_key WHERE id = 1;
+SELECT * FROM oauth_signing_key WHERE id = 1;
 
 -- name: InsertSigningKey :exec
-INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk)
-VALUES (1, @ciphertext, @key_id, @public_jwk)
+-- Concurrent first uses race here: the first insert wins, the rest re-read.
+INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk, crypto_ciphertext, crypto_key_id)
+VALUES (1, @ciphertext, @key_id::text, @public_jwk, @crypto_ciphertext, @crypto_key_id::text)
 ON CONFLICT (id) DO NOTHING;
+
+-- name: SetSigningCryptoKey :exec
+-- Backfills the op CryptoKey once; a concurrent backfill of the same value is a no-op.
+UPDATE oauth_signing_key SET crypto_ciphertext = @crypto_ciphertext, crypto_key_id = @crypto_key_id::text
+WHERE id = 1 AND crypto_ciphertext IS NULL;
 
 -- name: CreateAuthRequest :one
 -- Also drops requests that ended over an hour ago (no cleanup job).

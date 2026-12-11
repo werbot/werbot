@@ -3,11 +3,11 @@ package modules
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
 	"encoding/json"
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/stretchr/testify/assert"
@@ -30,9 +30,10 @@ func signingKey(t *testing.T) *oauth.SigningKey {
 	pool, _ := dbtest.New(t)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
-	key, err := oauth.LoadSigningKey(t.Context(), pool, box)
+	require.NoError(t, oauth.EnsureSigningKey(t.Context(), pool, box))
+	keys, err := oauth.LoadKeys(t.Context(), pool, box, nil)
 	require.NoError(t, err)
-	return key
+	return keys.Signing(time.Now())
 }
 
 // workloadHost is the sdk.Host of one module after Init, signing with key
@@ -55,7 +56,7 @@ func verified(t *testing.T, key *oauth.SigningKey, token string) (string, map[st
 	t.Helper()
 	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.ES256})
 	require.NoError(t, err)
-	payload, err := jws.Verify(&key.Key().(*ecdsa.PrivateKey).PublicKey)
+	payload, err := jws.Verify(key.Public())
 	require.NoError(t, err)
 	var c map[string]any
 	require.NoError(t, json.Unmarshal(payload, &c))

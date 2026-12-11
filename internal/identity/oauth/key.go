@@ -13,6 +13,7 @@ import (
 	"fmt"
 
 	jose "github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/cryptosigner"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -21,67 +22,100 @@ import (
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
-// SigningKey is the install-wide ES256 key that signs access and ID tokens.
-// It implements op.SigningKey; its public half is served at /oauth/keys.
+// SigningKey is an ES256 key of the authorization server: built in (sealed
+// in oauth_signing_key) or held by a key store. It implements op.SigningKey;
+// its public half is served at /oauth/keys.
 type SigningKey struct {
-	key    *ecdsa.PrivateKey
-	id     string   // RFC 7638 thumbprint of the public key
-	crypto [32]byte // op.Config.CryptoKey: the same on every replica, no extra secret
+	id     string // RFC 7638 thumbprint of pub
+	pub    *ecdsa.PublicKey
+	opaque jose.OpaqueSigner // signs through the key's crypto.Signer
 }
 
-// LoadSigningKey loads the signing key, creating it on first use. It runs
-// under db.BootstrapLock; concurrent first calls still converge on one key:
-// the first insert wins, the rest re-read.
-func LoadSigningKey(ctx context.Context, pool *pgxpool.Pool, box *secretbox.Box) (*SigningKey, error) {
-	var k *SigningKey
+// newSigningKey wraps s, whose public key is pub.
+func newSigningKey(s crypto.Signer, pub *ecdsa.PublicKey) (*SigningKey, error) {
+	id, err := thumbprint(pub)
+	if err != nil {
+		return nil, err
+	}
+	return &SigningKey{id: id, pub: pub, opaque: cryptosigner.Opaque(s)}, nil
+}
+
+// EnsureSigningKey creates the built-in signing key and the sealed
+// op.Config.CryptoKey on first use (bootstrap step 5). A key made before the
+// CryptoKey was stored gets the one it had: SHA-256 of its DER, so codes in
+// flight at the upgrade stay valid. It runs under db.BootstrapLock;
+// concurrent first calls still converge on one key: the first insert wins.
+func EnsureSigningKey(ctx context.Context, pool *pgxpool.Pool, box *secretbox.Box) error {
 	err := dbx.System(ctx, pool, dbx.ReasonBootstrap, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		row, err := q.GetSigningKey(ctx)
-		if errors.Is(err, pgx.ErrNoRows) {
-			if row, err = createSigningKey(ctx, q, box); err != nil {
-				return err
-			}
-		} else if err != nil {
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return createSigningKey(ctx, q, box)
+		case err != nil:
 			return err
+		case row.CryptoCiphertext == nil:
+			return backfillCryptoKey(ctx, q, box, row)
 		}
-		k, err = openSigningKey(box, row)
-		return err
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("load oauth signing key: %w", err)
+		return fmt.Errorf("ensure oauth signing key: %w", err)
 	}
-	return k, nil
+	return nil
 }
 
-func createSigningKey(ctx context.Context, q *dbq.Queries, box *secretbox.Box) (dbq.GetSigningKeyRow, error) {
+func createSigningKey(ctx context.Context, q *dbq.Queries, box *secretbox.Box) error {
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), crand.Reader)
 	if err != nil {
-		return dbq.GetSigningKeyRow{}, err
+		return err
 	}
 	der, err := x509.MarshalPKCS8PrivateKey(priv)
 	if err != nil {
-		return dbq.GetSigningKeyRow{}, err
+		return err
 	}
 	id, err := thumbprint(&priv.PublicKey)
 	if err != nil {
-		return dbq.GetSigningKeyRow{}, err
+		return err
 	}
 	jwk, err := (&jose.JSONWebKey{Key: &priv.PublicKey, KeyID: id, Algorithm: string(jose.ES256), Use: "sig"}).MarshalJSON()
 	if err != nil {
-		return dbq.GetSigningKeyRow{}, err
+		return err
 	}
 	ct, keyID, err := box.Seal(der)
 	if err != nil {
-		return dbq.GetSigningKeyRow{}, err
+		return err
 	}
-	if err := q.InsertSigningKey(ctx, dbq.InsertSigningKeyParams{Ciphertext: ct, KeyID: &keyID, PublicJwk: jwk}); err != nil {
-		return dbq.GetSigningKeyRow{}, err
+	cryptoKey := make([]byte, 32)
+	_, _ = crand.Read(cryptoKey) // never fails
+	cryptoCT, cryptoKeyID, err := box.Seal(cryptoKey)
+	if err != nil {
+		return err
 	}
-	return q.GetSigningKey(ctx) // a concurrent insert may have won
+	return q.InsertSigningKey(ctx, dbq.InsertSigningKeyParams{Ciphertext: ct, KeyID: keyID, PublicJwk: jwk,
+		CryptoCiphertext: cryptoCT, CryptoKeyID: cryptoKeyID})
 }
 
-func openSigningKey(box *secretbox.Box, row dbq.GetSigningKeyRow) (*SigningKey, error) {
+// backfillCryptoKey stores the CryptoKey the built-in key of row had.
+func backfillCryptoKey(ctx context.Context, q *dbq.Queries, box *secretbox.Box, row dbq.OauthSigningKey) error {
+	if row.KeyID == nil {
+		return errors.New("no built-in key to derive the CryptoKey from")
+	}
 	der, err := box.Open(row.Ciphertext, *row.KeyID)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(append([]byte("werbot-oauth-crypto"), der...))
+	ct, keyID, err := box.Seal(sum[:])
+	if err != nil {
+		return err
+	}
+	return q.SetSigningCryptoKey(ctx, dbq.SetSigningCryptoKeyParams{CryptoCiphertext: ct, CryptoKeyID: keyID})
+}
+
+// openBuiltin opens a built-in key sealed by box.
+func openBuiltin(box *secretbox.Box, ct []byte, keyID string) (*SigningKey, error) {
+	der, err := box.Open(ct, keyID)
 	if err != nil {
 		return nil, err
 	}
@@ -93,11 +127,7 @@ func openSigningKey(box *secretbox.Box, row dbq.GetSigningKeyRow) (*SigningKey, 
 	if !ok || priv.Curve != elliptic.P256() {
 		return nil, errors.New("stored key is not an ECDSA P-256 key")
 	}
-	id, err := thumbprint(&priv.PublicKey)
-	if err != nil {
-		return nil, err
-	}
-	return &SigningKey{key: priv, id: id, crypto: sha256.Sum256(append([]byte("werbot-oauth-crypto"), der...))}, nil
+	return newSigningKey(priv, &priv.PublicKey)
 }
 
 // thumbprint is the RFC 7638 JWK thumbprint (SHA-256, base64url).
@@ -112,11 +142,15 @@ func thumbprint(pub *ecdsa.PublicKey) (string, error) {
 // SignatureAlgorithm implements op.SigningKey.
 func (*SigningKey) SignatureAlgorithm() jose.SignatureAlgorithm { return jose.ES256 }
 
-// Key implements op.SigningKey: the private key.
-func (k *SigningKey) Key() any { return k.key }
+// Key implements op.SigningKey: an opaque signer, go-jose converts its
+// ASN.1 signatures.
+func (k *SigningKey) Key() any { return k.opaque }
 
 // ID implements op.SigningKey: the JWK kid.
 func (k *SigningKey) ID() string { return k.id }
+
+// Public is the public key.
+func (k *SigningKey) Public() crypto.PublicKey { return k.pub }
 
 // publicKey is the verification half of a SigningKey (op.Key).
 type publicKey struct{ k *SigningKey }
@@ -124,9 +158,4 @@ type publicKey struct{ k *SigningKey }
 func (p publicKey) ID() string                       { return p.k.id }
 func (publicKey) Algorithm() jose.SignatureAlgorithm { return jose.ES256 }
 func (publicKey) Use() string                        { return "sig" }
-func (p publicKey) Key() any                         { return &p.k.key.PublicKey }
-
-// VerifySignature implements oidc.KeySet for the access token verifier.
-func (p publicKey) VerifySignature(_ context.Context, jws *jose.JSONWebSignature) ([]byte, error) {
-	return jws.Verify(&p.k.key.PublicKey)
-}
+func (p publicKey) Key() any                         { return p.k.pub }

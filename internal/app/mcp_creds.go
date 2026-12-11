@@ -35,18 +35,18 @@ var (
 )
 
 // mcpCreds issues the upstream credentials of mcp sessions: members' OAuth
-// access tokens through up, assertions signed by key with iss = issuer.
+// access tokens through up, assertions signed by keys with iss = issuer.
 // webURL is, with issuer, an own URL no workload JWT may name as audience.
 type mcpCreds struct {
 	up     *credential.Upstream
-	key    *oauth.SigningKey
+	keys   *oauth.Keys
 	issuer string
 	webURL string
 }
 
 // workloadIssuer is the iss of workload JWTs, "" when none are signed.
 func (m mcpCreds) workloadIssuer() string {
-	if m.key == nil {
+	if m.keys == nil {
 		return ""
 	}
 	return m.issuer
@@ -106,7 +106,7 @@ func (c tunnelCredentials) mcpSecret(ctx context.Context, s tunnel.SessionStart,
 // (force: a new one) or a new signed assertion. The server's own access
 // decision must reach res first: the gateway names the member.
 func (c tunnelCredentials) memberSecret(ctx context.Context, s tunnel.SessionStart, res inventory.Resource, force bool) (tunnel.Secret, time.Time, error) {
-	if c.mcp.up == nil || c.mcp.key == nil {
+	if c.mcp.up == nil || c.mcp.keys == nil {
 		return tunnel.Secret{}, time.Time{}, errMCPNotServed
 	}
 	agent, err := c.agentOf(ctx, s.OrgID, s.UserID, s.AgentRunID)
@@ -186,7 +186,7 @@ func (c tunnelCredentials) assertion(ctx context.Context, orgID, userID uuid.UUI
 	if agent != nil {
 		claims["agent"], claims["run"] = agent.AgentID.String(), agent.RunID.String()
 	}
-	jwt, err := c.mcp.key.SignJWT(claims)
+	jwt, err := c.mcp.keys.SignJWT(claims)
 	if err != nil {
 		return tunnel.Secret{}, time.Time{}, err
 	}

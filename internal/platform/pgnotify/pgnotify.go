@@ -18,9 +18,9 @@ import (
 // ApprovalDecided carries "<gateway_instance_id>:<approval_id>" of a decided command approval,
 // StreamOpen "<gateway_instance_id>:<ticket_id>" of a new stream ticket, SessionTerminate
 // "<gateway_instance_id>:<session_id>" of a session to terminate, MFAConfirmed
-// "<gateway_instance_id>:<challenge_id>" of a confirmed MFA challenge and
+// "<gateway_instance_id>:<challenge_id>" of a confirmed MFA challenge,
 // LicenseChanged has no payload (the installation license was set, deleted or
-// changed state).
+// changed state) and OAuthKeyChanged has none (the AS signing keys changed).
 const (
 	OrgChanged       = "werbot_org_changed"
 	GeoIPChanged     = "werbot_geoip_changed"
@@ -29,6 +29,7 @@ const (
 	SessionTerminate = "werbot_session_terminate"
 	MFAConfirmed     = "werbot_mfa_confirmed"
 	LicenseChanged   = "werbot_license_changed"
+	OAuthKeyChanged  = "werbot_oauth_key_changed"
 )
 
 const (

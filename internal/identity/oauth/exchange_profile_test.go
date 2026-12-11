@@ -2,7 +2,6 @@ package oauth_test
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"net/http"
 	"net/url"
 	"testing"
@@ -83,8 +82,7 @@ func TestAgentProfileExchangeOtherAgent(t *testing.T) {
 
 	human := newSession(t, s)
 	humanID := sessionOf(t, human.AccessToken)
-	priv, ok := s.key.Key().(*ecdsa.PrivateKey)
-	require.True(t, ok)
+	priv := s.key.Key() // the opaque signer of the AS key
 	handMade := func(aud []string, jti uuid.UUID) string {
 		return sign(t, jose.ES256, priv, s.key.ID(), map[string]any{
 			"iss": s.srv.URL, "sub": s.fx.MemberID.String(), "aud": aud, "jti": jti.String(),

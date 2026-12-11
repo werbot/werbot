@@ -68,8 +68,7 @@ func TestVerifyAccessToken(t *testing.T) {
 	assert.Nil(t, c.RunID)
 	assert.WithinDuration(t, time.Now().Add(oauth.AccessTokenTTL), c.Expiry, 5*time.Second)
 
-	priv, ok := s.key.Key().(*ecdsa.PrivateKey)
-	require.True(t, ok)
+	priv := s.key.Key() // the opaque signer of the AS key
 	good := func() map[string]any {
 		return map[string]any{
 			"iss": s.srv.URL, "sub": uuid.NewString(), "aud": []string{oauth.Audience}, "jti": uuid.NewString(),
@@ -136,8 +135,7 @@ func TestVerifyRejectsIDToken(t *testing.T) {
 func TestVerifyAgentClaims(t *testing.T) {
 	s := newStand(t)
 	ctx := context.Background()
-	priv, ok := s.key.Key().(*ecdsa.PrivateKey)
-	require.True(t, ok)
+	priv := s.key.Key() // the opaque signer of the AS key
 	agent, run := uuid.New(), uuid.New()
 	token := func(extra map[string]any) string {
 		m := map[string]any{

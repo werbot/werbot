@@ -120,8 +120,7 @@ func TestBearerRejectsBadToken(t *testing.T) {
 	alice := seedUser(t, s.pool, org, "alice", principal.RoleOwner)
 	tr := s.cliLogin(t, org, alice)
 	sess := s.asBearer(t, tr.AccessToken, "").CLISessionID
-	priv, ok := s.key.Key().(*ecdsa.PrivateKey)
-	require.True(t, ok)
+	priv := s.signingPriv(t)
 	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	claims := func(k string, v any) map[string]any {
@@ -134,7 +133,7 @@ func TestBearerRejectsBadToken(t *testing.T) {
 		}
 		return m
 	}
-	_, ok = whoami(t, s.srv, bearerHeader(signES256(t, priv, s.key.ID(), claims("", nil))))
+	_, ok := whoami(t, s.srv, bearerHeader(signES256(t, priv, s.key.ID(), claims("", nil))))
 	require.True(t, ok, "control: a token signed here with the right claims passes")
 
 	for name, token := range map[string]string{
@@ -204,8 +203,7 @@ func TestRemovedMemberBearerFails(t *testing.T) {
 // gives a run of agent on the CLI session of c.
 func agentToken(t *testing.T, s cliStand, c principal.Principal, agent, run uuid.UUID) string {
 	t.Helper()
-	priv, ok := s.key.Key().(*ecdsa.PrivateKey)
-	require.True(t, ok)
+	priv := s.signingPriv(t)
 	return signES256(t, priv, s.key.ID(), map[string]any{
 		"iss": s.srv.URL, "sub": c.UserID.String(), "aud": []string{oauth.Audience}, "jti": c.CLISessionID.String(),
 		"werbot_org": c.OrgID.String(), "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix(),

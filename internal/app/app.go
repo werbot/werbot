@@ -34,8 +34,8 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// serveOpts are what Run hands serve besides the config: the tunnel CA, the
-// recording signer and the OAuth signing key from bootstrap, the secret box it
+// serveOpts are what Run hands serve besides the config: the tunnel CA and
+// the recording signer from bootstrap, the secret box it
 // was opened with and, for --with-gateway, the environment of the embedded
 // gateway. CIMDClient fetches client ID metadata documents and makes the
 // upstream OAuth calls of mcp resources (nil: safehttp clients; tests trust
@@ -43,7 +43,6 @@ import (
 type serveOpts struct {
 	CA          *tlsca.CA
 	Signer      *session.Signer
-	OAuthKey    *oauth.SigningKey
 	Box         *secretbox.Box
 	WithGateway bool
 	Getenv      func(string) string
@@ -105,11 +104,15 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	mux.Handle("GET /api/terminal", ws)
 	mux.Handle("GET /api/sessions/{id}/live", ws)
 	mux.Handle("GET /api/sessions/{id}/moderate", ws)
-	bearer, err := mountOAuth(mux, cfg, pool, o.OAuthKey, o.CIMDClient, s, oauthAgents{s.Agents, logger}, opts)
+	keys, err := oauth.LoadKeys(ctx, pool, o.Box, s.registries.KeyStores)
 	if err != nil {
 		return err
 	}
-	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), key: o.OAuthKey, issuer: cfg.PublicURL, webURL: cfg.WebURL}
+	bearer, err := mountOAuth(mux, cfg, pool, keys, o.CIMDClient, s, oauthAgents{s.Agents, logger}, opts)
+	if err != nil {
+		return err
+	}
+	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), keys: keys, issuer: cfg.PublicURL, webURL: cfg.WebURL}
 	s.Credential.WorkloadIssuer = s.MCP.workloadIssuer()
 	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
 	defer func() { _ = mcp.Close() }()
@@ -169,7 +172,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	plane := make(chan error, 1)
 	go func() { plane <- runGatewayPlane(pctx, gln, cfg, s, hub, reg, logger) }()
 	relayDone := startRelay(pctx, s.Relay, rln, errc)
-	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, s.Licenses.Changed, subs, logger)
+	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, s.Licenses.Changed, keys.Reload, subs, logger)
 	gctx, gcancel := context.WithCancel(ctx)
 	defer gcancel()
 	embedded := make(chan error, 1)

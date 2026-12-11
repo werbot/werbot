@@ -26,12 +26,12 @@ import (
 // MCP clients authorize with a client ID metadata document (fetched by cimd,
 // nil: safehttp) for the resource WERBOT_PUBLIC_URL/mcp, from the client
 // domains of the organization's settings.
-func mountOAuth(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, key *oauth.SigningKey, cimd *http.Client, s *services, agents oauth.Agents, opts ...connect.HandlerOption) (*oauth.Provider, error) {
+func mountOAuth(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, keys *oauth.Keys, cimd *http.Client, s *services, agents oauth.Agents, opts ...connect.HandlerOption) (*oauth.Provider, error) {
 	ids := s.Identity
 	if cimd == nil {
 		cimd = safehttp.NewClient(oauth.CIMDFetchTimeout)
 	}
-	p, err := oauth.New(pool, key, ids, agents, oauth.Config{Issuer: cfg.PublicURL, WebURL: cfg.WebURL,
+	p, err := oauth.New(pool, keys, ids, agents, oauth.Config{Issuer: cfg.PublicURL, WebURL: cfg.WebURL,
 		IdPCheck: func(ctx context.Context, orgID, userID uuid.UUID) error {
 			return oidclogin.RecheckUser(ctx, s.IdPs, ids, s.OIDC, orgID, userID)
 		},

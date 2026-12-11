@@ -48,14 +48,15 @@ type mcpStage struct {
 func newMCPStage(t *testing.T) mcpStage {
 	t.Helper()
 	s := newStage4(t, slog.New(slog.DiscardHandler))
-	key, err := oauth.LoadSigningKey(context.Background(), s.pool, s.d.Box)
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), s.pool, s.d.Box))
+	keys, err := oauth.LoadKeys(context.Background(), s.pool, s.d.Box, nil)
 	require.NoError(t, err)
 	as := mcptest.NewAuthServer(t)
 	as.Set(func(c *mcptest.AuthConfig) { c.RedirectURIs = []string{testIssuer + "/api/mcp-upstream/callback"} })
 	up := credential.NewUpstream(s.d.Credential, mcpUpstreams{s.d.Inventory}, everyResource{s.pool},
 		credential.UpstreamConfig{PublicURL: testIssuer, WebURL: testIssuer, HTTPClient: as.Client()})
-	s.d.MCP = mcpCreds{up: up, key: key, issuer: testIssuer}
-	p, err := oauth.New(s.pool, key, s.d.Identity, nil, oauth.Config{Issuer: testIssuer, WebURL: testIssuer})
+	s.d.MCP = mcpCreds{up: up, keys: keys, issuer: testIssuer}
+	p, err := oauth.New(s.pool, keys, s.d.Identity, nil, oauth.Config{Issuer: testIssuer, WebURL: testIssuer})
 	require.NoError(t, err)
 	srv := httptest.NewServer(p.Handler())
 	t.Cleanup(srv.Close)

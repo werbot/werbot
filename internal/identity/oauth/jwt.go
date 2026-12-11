@@ -14,7 +14,7 @@ func (k *SigningKey) SignJWT(claims map[string]any) (string, error) {
 		return "", err
 	}
 	opts := (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", k.id)
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: k.key}, opts)
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: k.opaque}, opts)
 	if err != nil {
 		return "", err
 	}

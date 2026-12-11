@@ -2,7 +2,6 @@ package oauth_test
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"fmt"
 	"maps"
 	"net/http"
@@ -29,8 +28,7 @@ func TestTokenExchangeRejects(t *testing.T) {
 	subject := sponsorToken(t, s, s.fx.MemberID)
 	agentToken := postToken(t, s, exchangeForm(subject), "")
 	require.Equal(t, http.StatusOK, agentToken.Status, agentToken.Description)
-	priv, ok := s.key.Key().(*ecdsa.PrivateKey)
-	require.True(t, ok)
+	priv := s.key.Key() // the opaque signer of the AS key
 	handMade := func(extra map[string]any) string {
 		m := map[string]any{
 			"iss": s.srv.URL, "sub": s.fx.MemberID.String(), "aud": []string{oauth.Audience}, "jti": sessionID(t, s).String(),

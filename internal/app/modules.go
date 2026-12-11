@@ -71,8 +71,8 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	reg *metrics.Registry, logger *slog.Logger) (*hostmodules.Host, error) {
 	s.periodic = append(s.periodic, system.RegisterLicenseJobs(s.workers, s.Licenses)...)
 	var signJWT func(map[string]any) (string, error) // nil without the AS key: no workload JWTs
-	if s.MCP.key != nil {
-		signJWT = s.MCP.key.SignJWT
+	if s.MCP.keys != nil {
+		signJWT = s.MCP.keys.SignJWT
 	}
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
 		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, WebURL: s.OIDC.WebURL,

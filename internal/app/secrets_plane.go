@@ -42,7 +42,7 @@ func (s tunnelSecretStores) AuthSecret(ctx context.Context, gw tunnel.Gateway, s
 // expires at exp, WorkloadJWTTTL after iat. An audience the one rule of
 // workload JWTs refuses (oauth.AudienceAllowed) gets no token.
 func (s tunnelSecretStores) WorkloadJWT(ctx context.Context, gw tunnel.Gateway, storeID uuid.UUID) (string, time.Time, error) {
-	if s.mcp.key == nil {
+	if s.mcp.keys == nil {
 		return "", time.Time{}, errJWTNotServed
 	}
 	st, err := s.c.WorkloadStore(ctx, gw.OrgID, gw.ID, storeID, secrets.MaterialJWT)
@@ -58,7 +58,7 @@ func (s tunnelSecretStores) WorkloadJWT(ctx context.Context, gw tunnel.Gateway, 
 	if st.Kind == "vault" {
 		claims = credential.WorkloadClaims
 	}
-	jwt, err := s.mcp.key.SignJWT(claims(s.mcp.issuer, gw.OrgID, gw.ID, gw.InstanceID, aud, now))
+	jwt, err := s.mcp.keys.SignJWT(claims(s.mcp.issuer, gw.OrgID, gw.ID, gw.InstanceID, aud, now))
 	if err != nil {
 		return "", time.Time{}, err
 	}

@@ -548,35 +548,58 @@ func (q *Queries) GetPendingDeviceCode(ctx context.Context, userCode string) (Ge
 }
 
 const getSigningKey = `-- name: GetSigningKey :one
-SELECT ciphertext, key_id FROM oauth_signing_key WHERE id = 1
+SELECT id, ciphertext, key_id, public_jwk, created_at, generation, key_store, key_ref, org_id, next_ciphertext, next_key_id, next_public_jwk, next_key_store, next_key_ref, rotation_state, rotation_started_at, crypto_ciphertext, crypto_key_id FROM oauth_signing_key WHERE id = 1
 `
 
-type GetSigningKeyRow struct {
-	Ciphertext []byte
-	KeyID      *string
-}
-
-func (q *Queries) GetSigningKey(ctx context.Context) (GetSigningKeyRow, error) {
+func (q *Queries) GetSigningKey(ctx context.Context) (OauthSigningKey, error) {
 	row := q.db.QueryRow(ctx, getSigningKey)
-	var i GetSigningKeyRow
-	err := row.Scan(&i.Ciphertext, &i.KeyID)
+	var i OauthSigningKey
+	err := row.Scan(
+		&i.ID,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicJwk,
+		&i.CreatedAt,
+		&i.Generation,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.OrgID,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicJwk,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CryptoCiphertext,
+		&i.CryptoKeyID,
+	)
 	return i, err
 }
 
 const insertSigningKey = `-- name: InsertSigningKey :exec
-INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk)
-VALUES (1, $1, $2, $3)
+INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk, crypto_ciphertext, crypto_key_id)
+VALUES (1, $1, $2::text, $3, $4, $5::text)
 ON CONFLICT (id) DO NOTHING
 `
 
 type InsertSigningKeyParams struct {
-	Ciphertext []byte
-	KeyID      *string
-	PublicJwk  []byte
+	Ciphertext       []byte
+	KeyID            string
+	PublicJwk        []byte
+	CryptoCiphertext []byte
+	CryptoKeyID      string
 }
 
+// Concurrent first uses race here: the first insert wins, the rest re-read.
 func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyParams) error {
-	_, err := q.db.Exec(ctx, insertSigningKey, arg.Ciphertext, arg.KeyID, arg.PublicJwk)
+	_, err := q.db.Exec(ctx, insertSigningKey,
+		arg.Ciphertext,
+		arg.KeyID,
+		arg.PublicJwk,
+		arg.CryptoCiphertext,
+		arg.CryptoKeyID,
+	)
 	return err
 }
 
@@ -910,5 +933,21 @@ func (q *Queries) SaveClientMetadata(ctx context.Context, arg SaveClientMetadata
 		arg.TtlSecs,
 		arg.Error,
 	)
+	return err
+}
+
+const setSigningCryptoKey = `-- name: SetSigningCryptoKey :exec
+UPDATE oauth_signing_key SET crypto_ciphertext = $1, crypto_key_id = $2::text
+WHERE id = 1 AND crypto_ciphertext IS NULL
+`
+
+type SetSigningCryptoKeyParams struct {
+	CryptoCiphertext []byte
+	CryptoKeyID      string
+}
+
+// Backfills the op CryptoKey once; a concurrent backfill of the same value is a no-op.
+func (q *Queries) SetSigningCryptoKey(ctx context.Context, arg SetSigningCryptoKeyParams) error {
+	_, err := q.db.Exec(ctx, setSigningCryptoKey, arg.CryptoCiphertext, arg.CryptoKeyID)
 	return err
 }

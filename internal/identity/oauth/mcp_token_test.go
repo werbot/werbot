@@ -2,7 +2,6 @@ package oauth_test
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"maps"
 	"net/http"
 	"net/url"
@@ -102,8 +101,7 @@ func TestMCPRefreshKeepsAudience(t *testing.T) {
 // MCP token of a random subject, changed by extra (a nil value deletes).
 func mcpSigner(t *testing.T, s cimdStand) func(extra map[string]any) string {
 	t.Helper()
-	priv, ok := s.key.Key().(*ecdsa.PrivateKey)
-	require.True(t, ok)
+	priv := s.key.Key() // the opaque signer of the AS key
 	return func(extra map[string]any) string {
 		m := map[string]any{
 			"iss": s.srv.URL, "sub": uuid.NewString(), "aud": []string{s.resource}, "jti": uuid.NewString(),
@@ -156,8 +154,7 @@ func TestVerifyMCPAccessToken(t *testing.T) {
 
 	// A provider without MCPResource refuses every token, aud "" included.
 	plain := newStand(t)
-	priv, ok := plain.key.Key().(*ecdsa.PrivateKey)
-	require.True(t, ok)
+	priv := plain.key.Key() // the opaque signer of the AS key
 	_, err = plain.p.VerifyMCPAccessToken(ctx, sign(t, jose.ES256, priv, plain.key.ID(), map[string]any{
 		"iss": plain.srv.URL, "sub": uuid.NewString(), "aud": []string{""}, "jti": uuid.NewString(),
 		"werbot_org": uuid.NewString(), "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix(),

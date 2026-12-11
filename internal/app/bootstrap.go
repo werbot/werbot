@@ -20,9 +20,8 @@ import (
 
 // bootstrapped is what werbot server takes from bootstrap.
 type bootstrapped struct {
-	CA       *tlsca.CA
-	Signer   *session.Signer
-	OAuthKey *oauth.SigningKey
+	CA     *tlsca.CA
+	Signer *session.Signer
 }
 
 // bootstrap is the only place for one-off startup work (contract §1.6). It runs
@@ -32,7 +31,7 @@ type bootstrapped struct {
 // in this order: (1) goose Up, (1a) the migrations of mods (the server's
 // modules), (2) migrateRest (jobs.Migrate, then
 // audit.EnsurePartitions), (3) tlsca.LoadOrCreate,
-// (4) session.LoadSigner, (5) oauth.LoadSigningKey. box == nil is werbot
+// (4) session.LoadSigner, (5) oauth.EnsureSigningKey. box == nil is werbot
 // migrate: steps (1)-(2) only.
 func bootstrap(ctx context.Context, databaseURL string, box *secretbox.Box, mods []sdk.Module) (bootstrapped, error) {
 	octx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -70,8 +69,8 @@ func bootstrap(ctx context.Context, databaseURL string, box *secretbox.Box, mods
 		if out.Signer, err = session.LoadSigner(ctx, bpool, box); err != nil {
 			return fmt.Errorf("bootstrap: %w", err)
 		}
-		// (5) OAuth token signing key: created once, loaded by every replica.
-		if out.OAuthKey, err = oauth.LoadSigningKey(ctx, bpool, box); err != nil {
+		// (5) OAuth token signing key and CryptoKey: created once; serve loads them.
+		if err = oauth.EnsureSigningKey(ctx, bpool, box); err != nil {
 			return fmt.Errorf("bootstrap: %w", err)
 		}
 		return nil

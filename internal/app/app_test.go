@@ -79,9 +79,8 @@ func testServeOpts(t *testing.T, cfg config.Config, pool *pgxpool.Pool) serveOpt
 	require.NoError(t, err)
 	signer, err := session.LoadSigner(context.Background(), pool, box)
 	require.NoError(t, err)
-	key, err := oauth.LoadSigningKey(context.Background(), pool, box)
-	require.NoError(t, err)
-	return serveOpts{CA: ca, Signer: signer, OAuthKey: key, Box: box}
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, box))
+	return serveOpts{CA: ca, Signer: signer, Box: box}
 }
 
 func env(kv map[string]string) func(string) string {
