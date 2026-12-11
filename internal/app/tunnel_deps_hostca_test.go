@@ -75,7 +75,7 @@ func TestSnapshotHostCA(t *testing.T) {
 	snap = build("enrolled")
 	assert.Equal(t, hostKeys, snap.GetHostCaKeys())
 
-	_, err = s.d.Identity.StartRotation(ctx, p, identity.CAPurposeHost)
+	_, err = s.d.Identity.StartRotation(ctx, p, identity.CAPurposeHost, "")
 	require.NoError(t, err)
 	snap = build("rotating")
 	require.Len(t, snap.GetHostCaKeys(), 2)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/config"
@@ -25,14 +26,17 @@ type kmsStore struct{ *keystoretest.Store }
 func (kmsStore) Feature() sdk.Feature { return sdk.FeatureKMS }
 
 // TestServeModuleKeyStore: a module's key store joins the server's registry,
-// whose signers report to /metrics; without the core check KeyStoreInUse
-// answers an error.
+// whose signers report to /metrics; KeyStoreInUse answers from the CA keys
+// of the organization.
 func TestServeModuleKeyStore(t *testing.T) {
 	pool, _ := dbtest.New(t)
-	var inUseErr error
+	var (
+		inUse    bool
+		inUseErr error
+	)
 	modules := []sdk.Module{{Name: "kms", Features: []sdk.Feature{sdk.FeatureKMS}, Init: func(ctx context.Context, h sdk.Host) error {
 		h.AddKeyStore(kmsStore{keystoretest.New("test_kms")})
-		_, inUseErr = h.KeyStoreInUse(ctx, uuid.New(), "test_kms")
+		inUse, inUseErr = h.KeyStoreInUse(ctx, uuid.New(), "test_kms")
 		return nil
 	}}}
 	cfg := config.Config{HTTPAddr: freeAddr(t), MetricsAddr: freeAddr(t)}
@@ -47,5 +51,6 @@ func TestServeModuleKeyStore(t *testing.T) {
 		b, err := io.ReadAll(res.Body)
 		return err == nil && strings.Contains(string(b), `werbot_key_store_sign_errors_total{kind="test_kms"} 0`)
 	}, 5*time.Second, 20*time.Millisecond, "the module's store reports to the server's metrics")
-	require.EqualError(t, inUseErr, "sdk: key store use not served")
+	require.NoError(t, inUseErr, "the core check is served")
+	assert.False(t, inUse, "no key of the organization is in the store")
 }

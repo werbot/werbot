@@ -83,6 +83,8 @@ type Store interface {
 	StartOrgCARotation(ctx context.Context, arg dbq.StartOrgCARotationParams) (dbq.OrgCa, error)
 	FinishOrgCARotation(ctx context.Context, arg dbq.FinishOrgCARotationParams) (dbq.OrgCa, error)
 	HostsPendingRotation(ctx context.Context, arg dbq.HostsPendingRotationParams) (int64, error)
+	KeyStoreInUse(ctx context.Context, arg dbq.KeyStoreInUseParams) (bool, error)
+	IsFirstOrganization(ctx context.Context, orgID uuid.UUID) (bool, error)
 	TargetCertSession(ctx context.Context, arg dbq.TargetCertSessionParams) (dbq.TargetCertSessionRow, error)
 	LookupCertUser(ctx context.Context, arg dbq.LookupCertUserParams) (dbq.LookupCertUserRow, error)
 	DeleteOldMFAChallenges(ctx context.Context, olderSecs float64) (int64, error)

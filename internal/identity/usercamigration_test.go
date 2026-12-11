@@ -60,5 +60,6 @@ func TestUserCAAfterMigration(t *testing.T) {
 	for _, ca := range cas {
 		purposes = append(purposes, ca.Purpose)
 	}
-	assert.Equal(t, []string{CAPurposeTarget, CAPurposeHost}, purposes, "ListCAs keeps to the target and host CAs")
+	assert.Equal(t, []string{CAPurposeUser, CAPurposeTarget, CAPurposeHost, CAPurposeOAuth}, purposes)
+	assert.Equal(t, authorizedLine(sshPub), cas[0].PublicKey, "ListCAs shows the migrated user CA")
 }

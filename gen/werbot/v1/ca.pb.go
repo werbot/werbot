@@ -26,20 +26,25 @@ const (
 // OrgCA is one CA of the organization.
 type OrgCA struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "target" | "host"
+	// "user" | "target" | "host" | "oauth"
 	Purpose    string `protobuf:"bytes,1,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	Generation int32  `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
-	// authorized_keys line
+	// authorized_keys line; the JWK JSON for "oauth"
 	PublicKey string `protobuf:"bytes,3,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
-	// authorized_keys line of the next key; set only while rotating
+	// authorized_keys line (JWK JSON for "oauth") of the next key; set only while rotating
 	NextPublicKey string `protobuf:"bytes,4,opt,name=next_public_key,json=nextPublicKey,proto3" json:"next_public_key,omitempty"`
 	// "standby" | "rotating"
 	RotationState string `protobuf:"bytes,5,opt,name=rotation_state,json=rotationState,proto3" json:"rotation_state,omitempty"`
-	// non-revoked, unexpired hosts not renewed since the rotation started; 0 in standby
+	// non-revoked, unexpired hosts not renewed since the rotation started; 0 in
+	// standby and for "user" and "oauth"
 	HostsPending      int32                  `protobuf:"varint,6,opt,name=hosts_pending,json=hostsPending,proto3" json:"hosts_pending,omitempty"`
 	RotationStartedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=rotation_started_at,json=rotationStartedAt,proto3" json:"rotation_started_at,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// key store kind holding the current key; "" when built in
+	KeyStore string `protobuf:"bytes,8,opt,name=key_store,json=keyStore,proto3" json:"key_store,omitempty"`
+	// key store kind holding the next key; "" when built in or not rotating
+	NextKeyStore  string `protobuf:"bytes,9,opt,name=next_key_store,json=nextKeyStore,proto3" json:"next_key_store,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrgCA) Reset() {
@@ -121,6 +126,20 @@ func (x *OrgCA) GetRotationStartedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *OrgCA) GetKeyStore() string {
+	if x != nil {
+		return x.KeyStore
+	}
+	return ""
+}
+
+func (x *OrgCA) GetNextKeyStore() string {
+	if x != nil {
+		return x.NextKeyStore
+	}
+	return ""
+}
+
 type ListCAsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -159,7 +178,7 @@ func (*ListCAsRequest) Descriptor() ([]byte, []int) {
 
 type ListCAsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// target first, then host
+	// user, target, host, then oauth (owners of the first organization only)
 	Cas           []*OrgCA `protobuf:"bytes,1,rep,name=cas,proto3" json:"cas,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -203,8 +222,10 @@ func (x *ListCAsResponse) GetCas() []*OrgCA {
 }
 
 type StartRotationRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Purpose       string                 `protobuf:"bytes,1,opt,name=purpose,proto3" json:"purpose,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Purpose string                 `protobuf:"bytes,1,opt,name=purpose,proto3" json:"purpose,omitempty"`
+	// key store kind to make the next key in; "" for a built-in key
+	KeyStore      string `protobuf:"bytes,2,opt,name=key_store,json=keyStore,proto3" json:"key_store,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -242,6 +263,13 @@ func (*StartRotationRequest) Descriptor() ([]byte, []int) {
 func (x *StartRotationRequest) GetPurpose() string {
 	if x != nil {
 		return x.Purpose
+	}
+	return ""
+}
+
+func (x *StartRotationRequest) GetKeyStore() string {
+	if x != nil {
+		return x.KeyStore
 	}
 	return ""
 }
@@ -293,7 +321,8 @@ func (x *StartRotationResponse) GetCa() *OrgCA {
 type FinishRotationRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Purpose string                 `protobuf:"bytes,1,opt,name=purpose,proto3" json:"purpose,omitempty"`
-	// finish while hosts are still pending
+	// finish while hosts are still pending (target, host) or certificates or
+	// tokens of the previous key are still valid (user, oauth)
 	Force         bool `protobuf:"varint,2,opt,name=force,proto3" json:"force,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -391,7 +420,7 @@ var File_werbot_v1_ca_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_ca_proto_rawDesc = "" +
 	"\n" +
-	"\x12werbot/v1/ca.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa0\x02\n" +
+	"\x12werbot/v1/ca.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe3\x02\n" +
 	"\x05OrgCA\x12\x18\n" +
 	"\apurpose\x18\x01 \x01(\tR\apurpose\x12\x1e\n" +
 	"\n" +
@@ -402,16 +431,19 @@ const file_werbot_v1_ca_proto_rawDesc = "" +
 	"\x0fnext_public_key\x18\x04 \x01(\tR\rnextPublicKey\x12%\n" +
 	"\x0erotation_state\x18\x05 \x01(\tR\rrotationState\x12#\n" +
 	"\rhosts_pending\x18\x06 \x01(\x05R\fhostsPending\x12J\n" +
-	"\x13rotation_started_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x11rotationStartedAt\"\x10\n" +
+	"\x13rotation_started_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x11rotationStartedAt\x12\x1b\n" +
+	"\tkey_store\x18\b \x01(\tR\bkeyStore\x12$\n" +
+	"\x0enext_key_store\x18\t \x01(\tR\fnextKeyStore\"\x10\n" +
 	"\x0eListCAsRequest\"5\n" +
 	"\x0fListCAsResponse\x12\"\n" +
-	"\x03cas\x18\x01 \x03(\v2\x10.werbot.v1.OrgCAR\x03cas\"E\n" +
-	"\x14StartRotationRequest\x12-\n" +
-	"\apurpose\x18\x01 \x01(\tB\x13\xbaH\x10r\x0eR\x06targetR\x04hostR\apurpose\"9\n" +
+	"\x03cas\x18\x01 \x03(\v2\x10.werbot.v1.OrgCAR\x03cas\"\x91\x01\n" +
+	"\x14StartRotationRequest\x12:\n" +
+	"\apurpose\x18\x01 \x01(\tB \xbaH\x1dr\x1bR\x04userR\x06targetR\x04hostR\x05oauthR\apurpose\x12=\n" +
+	"\tkey_store\x18\x02 \x01(\tB \xbaH\x1dr\x1b2\x19^([a-z][a-z0-9_]{0,31})?$R\bkeyStore\"9\n" +
 	"\x15StartRotationResponse\x12 \n" +
-	"\x02ca\x18\x01 \x01(\v2\x10.werbot.v1.OrgCAR\x02ca\"\\\n" +
-	"\x15FinishRotationRequest\x12-\n" +
-	"\apurpose\x18\x01 \x01(\tB\x13\xbaH\x10r\x0eR\x06targetR\x04hostR\apurpose\x12\x14\n" +
+	"\x02ca\x18\x01 \x01(\v2\x10.werbot.v1.OrgCAR\x02ca\"i\n" +
+	"\x15FinishRotationRequest\x12:\n" +
+	"\apurpose\x18\x01 \x01(\tB \xbaH\x1dr\x1bR\x04userR\x06targetR\x04hostR\x05oauthR\apurpose\x12\x14\n" +
 	"\x05force\x18\x02 \x01(\bR\x05force\":\n" +
 	"\x16FinishRotationResponse\x12 \n" +
 	"\x02ca\x18\x01 \x01(\v2\x10.werbot.v1.OrgCAR\x02ca2\xf8\x01\n" +

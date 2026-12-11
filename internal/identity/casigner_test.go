@@ -21,18 +21,18 @@ import (
 )
 
 // storeRig is the in-memory key store "test" in a registry, licensed while
-// enforce is set.
+// enforce is set and configurable until expired is set.
 type storeRig struct {
-	reg     *keystore.Registry
-	st      *keystoretest.Store
-	enforce atomic.Bool
+	reg              *keystore.Registry
+	st               *keystoretest.Store
+	enforce, expired atomic.Bool
 }
 
 func newStoreRig(t testing.TB) *storeRig {
 	t.Helper()
 	r := &storeRig{reg: keystore.NewRegistry(metrics.NewRegistry()), st: keystoretest.New("test")}
 	r.enforce.Store(true)
-	require.NoError(t, r.reg.Add(r.st, func() (bool, bool) { return r.enforce.Load(), true }))
+	require.NoError(t, r.reg.Add(r.st, func() (bool, bool) { return r.enforce.Load(), !r.expired.Load() }))
 	return r
 }
 

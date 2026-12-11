@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"regexp"
 	"slices"
@@ -130,12 +131,20 @@ func (r *Registry) Create(ctx context.Context, kind string, orgID uuid.UUID, nam
 	}
 	pub, ok = key.(*ecdsa.PublicKey)
 	if !ok || pub.Curve != elliptic.P256() {
+		orphaned(kind, orgID, ref)
 		return "", nil, fmt.Errorf("key store returned a non-P-256 key: %w", apperr.ErrInvalidArgument)
 	}
 	if err := selfCheck(ctx, e.store, orgID, ref, pub); err != nil {
+		orphaned(kind, orgID, ref)
 		return "", nil, err
 	}
 	return ref, pub, nil
+}
+
+// orphaned logs the key ref of orgID that the store of kind made but Create
+// refused: it stays in the store and is never deleted automatically.
+func orphaned(kind string, orgID uuid.UUID, ref string) {
+	slog.Warn("orphaned key store key", "kind", kind, "org_id", orgID, "ref", ref)
 }
 
 // selfCheck signs selfCheckDigest with ref and verifies it with pub.

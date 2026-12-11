@@ -11,7 +11,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// CAHandler serves CAService: the organization's target and host CAs.
+// CAHandler serves CAService: the organization's CAs and the AS key.
 type CAHandler struct{ svc *Service }
 
 // NewCAHandler returns the Connect handler for CAService.
@@ -22,6 +22,7 @@ func caToProto(ca CA) *werbotv1.OrgCA {
 		Purpose: ca.Purpose, Generation: int32(ca.Generation), //nolint:gosec // org_ca.generation is an int column
 		PublicKey: ca.PublicKey, NextPublicKey: ca.NextPublicKey, RotationState: ca.RotationState,
 		HostsPending: int32(ca.HostsPending), //nolint:gosec // bounded by the hosts of one organization
+		KeyStore:     ca.KeyStore, NextKeyStore: ca.NextKeyStore,
 	}
 	if ca.RotationStartedAt != nil {
 		out.RotationStartedAt = timestamppb.New(*ca.RotationStartedAt)
@@ -29,7 +30,8 @@ func caToProto(ca CA) *werbotv1.OrgCA {
 	return out
 }
 
-// ListCAs returns the target and host CAs, creating them on first use.
+// ListCAs returns the user, target and host CAs, creating them on first
+// use, and the AS key for owners of the first organization.
 func (h *CAHandler) ListCAs(ctx context.Context, _ *connect.Request[werbotv1.ListCAsRequest]) (*connect.Response[werbotv1.ListCAsResponse], error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -52,7 +54,7 @@ func (h *CAHandler) StartRotation(ctx context.Context, req *connect.Request[werb
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	ca, err := h.svc.StartRotation(ctx, p, req.Msg.GetPurpose())
+	ca, err := h.svc.StartRotation(ctx, p, req.Msg.GetPurpose(), req.Msg.GetKeyStore())
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}

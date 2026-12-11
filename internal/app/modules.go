@@ -77,7 +77,7 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
 		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, WebURL: s.OIDC.WebURL,
 		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer, Credentials: s.Credential, KeyStores: s.registries.KeyStores,
-		Locks: s.registries.Locks, Recordings: s.Recordings.ModuleStore()}, mods)
+		Locks: s.registries.Locks, Recordings: s.Recordings.ModuleStore(), KeyStoreInUse: s.Identity.KeyStoreInUse}, mods)
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}

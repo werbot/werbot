@@ -1,6 +1,7 @@
 package keystore_test
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/ecdsa"
@@ -10,6 +11,7 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -153,20 +155,36 @@ func TestRegistryCreateRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := keystore.NewRegistry(metrics.NewRegistry())
 			require.NoError(t, r.Add(foreignKeyStore{Store: keystoretest.New("test"), pub: pub}, granted().grant))
+			log := captureLog(t)
 			_, _, err := r.Create(t.Context(), "test", org, "k")
 			require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 			assert.ErrorContains(t, err, "key store returned a non-P-256 key")
+			assert.Contains(t, log.String(), `msg="orphaned key store key" kind=test org_id=`+org.String()+` ref=`)
 		})
 	}
 
 	t.Run("self-check", func(t *testing.T) {
 		r, st, _ := newRegistry(t, granted())
-		st.Mismatch = true
+		log := captureLog(t)
 		_, _, err := r.Create(t.Context(), "test", org, "k")
+		require.NoError(t, err)
+		assert.Empty(t, log.String(), "positive control: a kept key is no orphan")
+		st.Mismatch = true
+		_, _, err = r.Create(t.Context(), "test", org, "k")
 		require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 		assert.ErrorContains(t, err, "key store self-check failed")
-		assert.Equal(t, int64(1), st.Signs.Load(), "the self-check signed")
+		assert.Equal(t, int64(2), st.Signs.Load(), "the self-check signed")
+		assert.Contains(t, log.String(), `msg="orphaned key store key" kind=test org_id=`+org.String()+` ref=`)
 	})
+}
+
+// captureLog sends the default logger to the returned buffer until t ends.
+func captureLog(t *testing.T) *bytes.Buffer {
+	var log bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &log
 }
 
 func TestRegistrySigner(t *testing.T) {

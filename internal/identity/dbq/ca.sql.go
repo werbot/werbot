@@ -13,8 +13,9 @@ import (
 )
 
 const finishOrgCARotation = `-- name: FinishOrgCARotation :one
-UPDATE org_ca SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id, public_key = next_public_key,
-    next_ciphertext = NULL, next_key_id = NULL, next_public_key = NULL, rotation_state = 'standby', rotation_started_at = NULL
+UPDATE org_ca SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id, key_store = next_key_store,
+    key_ref = next_key_ref, public_key = next_public_key, next_ciphertext = NULL, next_key_id = NULL, next_key_store = NULL,
+    next_key_ref = NULL, next_public_key = NULL, rotation_state = 'standby', rotation_started_at = NULL
 WHERE org_id = $1 AND purpose = $2 AND rotation_state = 'rotating'
 RETURNING org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at, key_store, key_ref, next_key_store, next_key_ref
 `
@@ -159,11 +160,43 @@ func (q *Queries) InsertOrgCA(ctx context.Context, arg InsertOrgCAParams) error 
 	return err
 }
 
-const listOrgCAs = `-- name: ListOrgCAs :many
-SELECT org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at, key_store, key_ref, next_key_store, next_key_ref FROM org_ca WHERE org_id = $1 AND purpose IN ('target', 'host') ORDER BY purpose = 'host'
+const isFirstOrganization = `-- name: IsFirstOrganization :one
+SELECT coalesce((SELECT id = $1::uuid FROM organization ORDER BY created_at LIMIT 1), false)::bool
 `
 
-// Target first, then host.
+// The first organization by creation time (Setup creates it; the embedded
+// gateway joins it) runs the installation.
+func (q *Queries) IsFirstOrganization(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isFirstOrganization, orgID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const keyStoreInUse = `-- name: KeyStoreInUse :one
+SELECT (EXISTS (SELECT 1 FROM org_ca c WHERE c.org_id = $1::uuid AND $2::text IN (c.key_store, c.next_key_store))
+    OR EXISTS (SELECT 1 FROM oauth_signing_key k WHERE k.org_id = $1::uuid AND $2::text IN (k.key_store, k.next_key_store)))::bool
+`
+
+type KeyStoreInUseParams struct {
+	OrgID uuid.UUID
+	Kind  string
+}
+
+// A CA key or the AS key of the organization, current or next, is in the
+// key store kind.
+func (q *Queries) KeyStoreInUse(ctx context.Context, arg KeyStoreInUseParams) (bool, error) {
+	row := q.db.QueryRow(ctx, keyStoreInUse, arg.OrgID, arg.Kind)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const listOrgCAs = `-- name: ListOrgCAs :many
+SELECT org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at, key_store, key_ref, next_key_store, next_key_ref FROM org_ca WHERE org_id = $1 ORDER BY array_position(ARRAY['user', 'target', 'host'], purpose)
+`
+
+// User, target, then host.
 func (q *Queries) ListOrgCAs(ctx context.Context, orgID uuid.UUID) ([]OrgCa, error) {
 	rows, err := q.db.Query(ctx, listOrgCAs, orgID)
 	if err != nil {
@@ -235,26 +268,33 @@ func (q *Queries) LockOrgCA(ctx context.Context, arg LockOrgCAParams) (OrgCa, er
 }
 
 const startOrgCARotation = `-- name: StartOrgCARotation :one
-UPDATE org_ca SET next_ciphertext = $1, next_key_id = $2::text, next_public_key = $3::text,
+UPDATE org_ca SET next_ciphertext = $1, next_key_id = $2, next_key_store = $3,
+    next_key_ref = $4, next_public_key = $5::text,
     rotation_state = 'rotating', rotation_started_at = clock_timestamp()
-WHERE org_id = $4 AND purpose = $5
+WHERE org_id = $6 AND purpose = $7
 RETURNING org_id, purpose, generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state, rotation_started_at, created_at, key_store, key_ref, next_key_store, next_key_ref
 `
 
 type StartOrgCARotationParams struct {
 	NextCiphertext []byte
-	NextKeyID      string
+	NextKeyID      *string
+	NextKeyStore   *string
+	NextKeyRef     *string
 	NextPublicKey  string
 	OrgID          uuid.UUID
 	Purpose        string
 }
 
 // clock_timestamp(), not now(): the rotation starts once the row lock is held,
-// so a renewal committed while Start waited for it stays pending.
+// so a renewal committed while Start waited for it stays pending. The next
+// key is sealed (next_ciphertext, next_key_id) or in a key store
+// (next_key_store, next_key_ref).
 func (q *Queries) StartOrgCARotation(ctx context.Context, arg StartOrgCARotationParams) (OrgCa, error) {
 	row := q.db.QueryRow(ctx, startOrgCARotation,
 		arg.NextCiphertext,
 		arg.NextKeyID,
+		arg.NextKeyStore,
+		arg.NextKeyRef,
 		arg.NextPublicKey,
 		arg.OrgID,
 		arg.Purpose,
