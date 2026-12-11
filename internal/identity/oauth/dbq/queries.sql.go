@@ -333,6 +333,44 @@ func (q *Queries) DenyDeviceCode(ctx context.Context, userCode string) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const finishSigningKeyRotation = `-- name: FinishSigningKeyRotation :one
+UPDATE oauth_signing_key SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id,
+    key_store = next_key_store, key_ref = next_key_ref, public_jwk = next_public_jwk,
+    org_id = CASE WHEN next_key_ref IS NULL THEN NULL ELSE org_id END,
+    next_ciphertext = NULL, next_key_id = NULL, next_key_store = NULL, next_key_ref = NULL, next_public_jwk = NULL,
+    rotation_state = 'standby', rotation_started_at = NULL
+WHERE id = 1 AND rotation_state = 'rotating'
+RETURNING id, ciphertext, key_id, public_jwk, created_at, generation, key_store, key_ref, org_id, next_ciphertext, next_key_id, next_public_jwk, next_key_store, next_key_ref, rotation_state, rotation_started_at, crypto_ciphertext, crypto_key_id
+`
+
+// The next key becomes the current one; the old key is dropped, and so is
+// the organization once no key is in a key store.
+func (q *Queries) FinishSigningKeyRotation(ctx context.Context) (OauthSigningKey, error) {
+	row := q.db.QueryRow(ctx, finishSigningKeyRotation)
+	var i OauthSigningKey
+	err := row.Scan(
+		&i.ID,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicJwk,
+		&i.CreatedAt,
+		&i.Generation,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.OrgID,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicJwk,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CryptoCiphertext,
+		&i.CryptoKeyID,
+	)
+	return i, err
+}
+
 const gCClientMetadata = `-- name: GCClientMetadata :execrows
 DELETE FROM oauth_client_metadata WHERE expires_at < now() - interval '1 day'
 `
@@ -727,6 +765,36 @@ func (q *Queries) LockProfileAgent(ctx context.Context, arg LockProfileAgentPara
 	return i, err
 }
 
+const lockSigningKey = `-- name: LockSigningKey :one
+SELECT id, ciphertext, key_id, public_jwk, created_at, generation, key_store, key_ref, org_id, next_ciphertext, next_key_id, next_public_jwk, next_key_store, next_key_ref, rotation_state, rotation_started_at, crypto_ciphertext, crypto_key_id FROM oauth_signing_key WHERE id = 1 FOR UPDATE
+`
+
+func (q *Queries) LockSigningKey(ctx context.Context) (OauthSigningKey, error) {
+	row := q.db.QueryRow(ctx, lockSigningKey)
+	var i OauthSigningKey
+	err := row.Scan(
+		&i.ID,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicJwk,
+		&i.CreatedAt,
+		&i.Generation,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.OrgID,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicJwk,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CryptoCiphertext,
+		&i.CryptoKeyID,
+	)
+	return i, err
+}
+
 const logoutCLISession = `-- name: LogoutCLISession :one
 UPDATE cli_session SET revoked_at = now(), revoke_reason = 'logout'
 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
@@ -743,6 +811,15 @@ func (q *Queries) LogoutCLISession(ctx context.Context, arg LogoutCLISessionPara
 	var org_id uuid.UUID
 	err := row.Scan(&org_id)
 	return org_id, err
+}
+
+const notifySigningKeyChanged = `-- name: NotifySigningKeyChanged :exec
+SELECT pg_notify($1::text, '')
+`
+
+func (q *Queries) NotifySigningKeyChanged(ctx context.Context, channel string) error {
+	_, err := q.db.Exec(ctx, notifySigningKeyChanged, channel)
+	return err
 }
 
 const pollDeviceCode = `-- name: PollDeviceCode :one
@@ -950,4 +1027,57 @@ type SetSigningCryptoKeyParams struct {
 func (q *Queries) SetSigningCryptoKey(ctx context.Context, arg SetSigningCryptoKeyParams) error {
 	_, err := q.db.Exec(ctx, setSigningCryptoKey, arg.CryptoCiphertext, arg.CryptoKeyID)
 	return err
+}
+
+const startSigningKeyRotation = `-- name: StartSigningKeyRotation :one
+UPDATE oauth_signing_key SET next_ciphertext = $1, next_key_id = $2,
+    next_key_store = $3, next_key_ref = $4, next_public_jwk = $5,
+    org_id = coalesce($6, org_id), rotation_state = 'rotating', rotation_started_at = $7::timestamptz
+WHERE id = 1
+RETURNING id, ciphertext, key_id, public_jwk, created_at, generation, key_store, key_ref, org_id, next_ciphertext, next_key_id, next_public_jwk, next_key_store, next_key_ref, rotation_state, rotation_started_at, crypto_ciphertext, crypto_key_id
+`
+
+type StartSigningKeyRotationParams struct {
+	NextCiphertext []byte
+	NextKeyID      *string
+	NextKeyStore   *string
+	NextKeyRef     *string
+	NextPublicJwk  []byte
+	OrgID          *uuid.UUID
+	StartedAt      time.Time
+}
+
+// The organization of a key store key holds both keys (one org_id per row).
+func (q *Queries) StartSigningKeyRotation(ctx context.Context, arg StartSigningKeyRotationParams) (OauthSigningKey, error) {
+	row := q.db.QueryRow(ctx, startSigningKeyRotation,
+		arg.NextCiphertext,
+		arg.NextKeyID,
+		arg.NextKeyStore,
+		arg.NextKeyRef,
+		arg.NextPublicJwk,
+		arg.OrgID,
+		arg.StartedAt,
+	)
+	var i OauthSigningKey
+	err := row.Scan(
+		&i.ID,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.PublicJwk,
+		&i.CreatedAt,
+		&i.Generation,
+		&i.KeyStore,
+		&i.KeyRef,
+		&i.OrgID,
+		&i.NextCiphertext,
+		&i.NextKeyID,
+		&i.NextPublicJwk,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
+		&i.RotationState,
+		&i.RotationStartedAt,
+		&i.CryptoCiphertext,
+		&i.CryptoKeyID,
+	)
+	return i, err
 }

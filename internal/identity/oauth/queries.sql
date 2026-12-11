@@ -12,6 +12,31 @@ ON CONFLICT (id) DO NOTHING;
 UPDATE oauth_signing_key SET crypto_ciphertext = @crypto_ciphertext, crypto_key_id = @crypto_key_id::text
 WHERE id = 1 AND crypto_ciphertext IS NULL;
 
+-- name: LockSigningKey :one
+SELECT * FROM oauth_signing_key WHERE id = 1 FOR UPDATE;
+
+-- name: StartSigningKeyRotation :one
+-- The organization of a key store key holds both keys (one org_id per row).
+UPDATE oauth_signing_key SET next_ciphertext = @next_ciphertext, next_key_id = sqlc.narg(next_key_id),
+    next_key_store = sqlc.narg(next_key_store), next_key_ref = sqlc.narg(next_key_ref), next_public_jwk = @next_public_jwk,
+    org_id = coalesce(sqlc.narg(org_id), org_id), rotation_state = 'rotating', rotation_started_at = @started_at::timestamptz
+WHERE id = 1
+RETURNING *;
+
+-- name: FinishSigningKeyRotation :one
+-- The next key becomes the current one; the old key is dropped, and so is
+-- the organization once no key is in a key store.
+UPDATE oauth_signing_key SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id,
+    key_store = next_key_store, key_ref = next_key_ref, public_jwk = next_public_jwk,
+    org_id = CASE WHEN next_key_ref IS NULL THEN NULL ELSE org_id END,
+    next_ciphertext = NULL, next_key_id = NULL, next_key_store = NULL, next_key_ref = NULL, next_public_jwk = NULL,
+    rotation_state = 'standby', rotation_started_at = NULL
+WHERE id = 1 AND rotation_state = 'rotating'
+RETURNING *;
+
+-- name: NotifySigningKeyChanged :exec
+SELECT pg_notify(@channel::text, '');
+
 -- name: CreateAuthRequest :one
 -- Also drops requests that ended over an hour ago (no cleanup job).
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')

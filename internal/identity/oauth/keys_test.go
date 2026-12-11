@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity/oauth"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/keystore/keystoretest"
@@ -66,8 +67,9 @@ func TestKeysBuiltin(t *testing.T) {
 	assert.False(t, isPriv, "op signs through an opaque signer")
 }
 
-// TestOAuthCryptoKeyStable: Reload keeps the CryptoKey, and a code made by
-// one provider is redeemed by a replica that loaded the keys afterwards.
+// TestOAuthCryptoKeyStable: Reload and a finished rotation keep the
+// CryptoKey: a code made before is redeemed by a replica that loaded the
+// keys afterwards.
 func TestOAuthCryptoKeyStable(t *testing.T) {
 	s := newStand(t)
 	before := s.keys.CryptoKey()
@@ -77,6 +79,20 @@ func TestOAuthCryptoKeyStable(t *testing.T) {
 	code, verifier := login(t, s, s.fx.MemberID)
 	_, srvB := serveProvider(t, s.pool, loadKeys(t, s.pool), nil, s.srv.URL)
 	tr := exchangeCode(t, srvB, code, verifier, testRedirect)
+	require.Equal(t, http.StatusOK, tr.Status, tr.Error)
+
+	code, verifier = login(t, s, s.fx.MemberID) // before a finished rotation
+	k, err := oauth.GenerateKey(testBox(t))
+	require.NoError(t, err)
+	_, err = start(t, s.pool, k, time.Now())
+	require.NoError(t, err)
+	_, err = finish(t, s.pool, true, time.Now())
+	require.NoError(t, err)
+	after := loadKeys(t, s.pool)
+	require.NotEqual(t, s.key.ID(), after.Signing(time.Now()).ID())
+	assert.Equal(t, before, after.CryptoKey(), "a rotation keeps the CryptoKey")
+	_, srvC := serveProvider(t, s.pool, after, nil, s.srv.URL)
+	tr = exchangeCode(t, srvC, code, verifier, testRedirect)
 	require.Equal(t, http.StatusOK, tr.Status, tr.Error)
 }
 
@@ -196,11 +212,14 @@ func TestKeysStoreKey(t *testing.T) {
 	st.Err = errors.New("store down")
 	_, err = keys.SignJWT(map[string]any{"sub": "s"})
 	require.ErrorIs(t, err, keystore.ErrUnavailable)
+	require.ErrorIs(t, err, apperr.ErrUnavailable, "callers answer Unavailable")
+	assert.EqualError(t, err, "key store unavailable: unavailable", "no store or provider text")
 
 	empty, err := oauth.LoadKeys(ctx, pool, testBox(t), keystore.NewRegistry(metrics.NewRegistry()))
 	require.NoError(t, err)
 	_, err = empty.SignJWT(map[string]any{"sub": "s"})
 	require.ErrorIs(t, err, keystore.ErrUnavailable, "an unregistered kind")
+	assert.EqualError(t, err, "key store unavailable: unavailable", "an unregistered kind")
 
 	_, err = oauth.LoadKeys(ctx, pool, testBox(t), nil)
 	require.ErrorIs(t, err, keystore.ErrUnavailable, "no registry")

@@ -2,10 +2,13 @@ package oauth
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
@@ -13,8 +16,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zitadel/oidc/v3/pkg/oidc"
 
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -32,6 +37,7 @@ type Keys struct {
 
 type keySet struct {
 	current, next *SigningKey
+	started       time.Time // of the rotation, while next is set
 	crypto        [32]byte
 }
 
@@ -91,6 +97,7 @@ func (k *Keys) open(row dbq.OauthSigningKey) (*keySet, error) {
 		if set.next, err = k.openKey(next, row.OrgID); err != nil {
 			return nil, err
 		}
+		set.started = *row.RotationStartedAt // the oauth_key_rotation CHECK pairs it with next
 	}
 	return set, nil
 }
@@ -108,7 +115,20 @@ func (k *Keys) openKey(m material, orgID *uuid.UUID) (*SigningKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newSigningKey(k.stores.Signer(*m.store, *orgID, *m.ref, pub), pub)
+	return newSigningKey(storeSigner{k.stores.Signer(*m.store, *orgID, *m.ref, pub)}, pub)
+}
+
+// storeSigner answers a failed signature of a key store with a bare
+// server_error: the token endpoint tells the client nothing about the store;
+// the cause (keystore.ErrUnavailable) stays in the chain for logs and callers.
+type storeSigner struct{ crypto.Signer }
+
+func (s storeSigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	sig, err := s.Signer.Sign(rand, digest, opts)
+	if err != nil {
+		return nil, oidc.ErrServerError().WithParent(err)
+	}
+	return sig, nil
 }
 
 // jwkPublic parses a public P-256 JWK.
@@ -124,9 +144,16 @@ func jwkPublic(raw []byte) (*ecdsa.PublicKey, error) {
 	return pub, nil
 }
 
-// Signing is the key that signs at now: the current one (the rotation rule
-// comes with the rotation).
-func (k *Keys) Signing(time.Time) *SigningKey { return k.set.Load().current }
+// Signing is the key that signs at now: the next one once a rotation
+// settled (RotationSettle after it started: every replica serves it in the
+// JWKS by then), else the current one.
+func (k *Keys) Signing(now time.Time) *SigningKey {
+	s := k.set.Load()
+	if s.next != nil && !now.Before(s.started.Add(RotationSettle)) {
+		return s.next
+	}
+	return s.current
+}
 
 // All are the keys tokens verify with (JWKS): current, then next.
 func (k *Keys) All() []*SigningKey {
@@ -140,9 +167,18 @@ func (k *Keys) All() []*SigningKey {
 // CryptoKey is op.Config.CryptoKey: stored once, never rotated.
 func (k *Keys) CryptoKey() [32]byte { return k.set.Load().crypto }
 
+// errSignUnavailable is SignJWT's error when the key store of the signing
+// key cannot sign: fixed text, the store's error goes to the log only.
+var errSignUnavailable = fmt.Errorf("%w: %w", keystore.ErrUnavailable, apperr.ErrUnavailable)
+
 // SignJWT signs claims with the key that signs now.
 func (k *Keys) SignJWT(claims map[string]any) (string, error) {
-	return k.Signing(time.Now()).SignJWT(claims)
+	token, err := k.Signing(time.Now()).SignJWT(claims)
+	if errors.Is(err, keystore.ErrUnavailable) {
+		slog.Warn("oauth: AS key signature failed", "error", err)
+		return "", errSignUnavailable
+	}
+	return token, err
 }
 
 // errUnknownKey: the token names no key of the set.
