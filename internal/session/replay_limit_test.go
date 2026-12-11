@@ -27,12 +27,12 @@ type gateStore struct {
 	open    atomic.Bool
 }
 
-func (g *gateStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int) (io.ReadCloser, error) {
+func (g *gateStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int, version string) (io.ReadCloser, error) {
 	if !g.open.Load() {
 		g.entered <- struct{}{}
 		<-g.release
 	}
-	return g.RecordingStore.Get(ctx, orgID, sessionID, seq)
+	return g.RecordingStore.Get(ctx, orgID, sessionID, seq, version)
 }
 
 // busyReplays is a replay route with maxReplays replays held open inside the store.

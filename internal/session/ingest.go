@@ -109,7 +109,7 @@ func (r *Recordings) IngestChunk(ctx context.Context, orgID, instanceID, session
 		// ponytail: Put runs inside the row-locked tx, so a slow store holds a pool
 		// connection and the recording row lock for its duration (bounded by the
 		// gateway's 10 s unary deadline); stage 7a measures it under load.
-		if err := r.store.Put(ctx, orgID, sessionID, seq, gz); err != nil {
+		if _, err := r.store.Put(ctx, orgID, sessionID, seq, gz); err != nil {
 			return fmt.Errorf("recording store: %w: %w", apperr.ErrUnavailable, err)
 		}
 		return r.appendChunk(ctx, tx, st, rec.Format, seq, dbq.AppendRecordingChunkParams{

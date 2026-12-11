@@ -94,7 +94,7 @@ func (r *Recordings) copyChain(ctx context.Context, p principal.Principal, sessi
 }
 
 func (r *Recordings) readChunk(ctx context.Context, orgID, sessionID uuid.UUID, seq int) ([]byte, error) {
-	rc, err := r.store.Get(ctx, orgID, sessionID, seq)
+	rc, err := r.store.Get(ctx, orgID, sessionID, seq, "")
 	if err != nil {
 		return nil, err
 	}

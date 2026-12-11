@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/session/dbq"
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // expiredPage is the page size of ExpiredRecordings.
@@ -89,7 +90,7 @@ func expirePage(ctx context.Context, pool *pgxpool.Pool, store RecordingStore, o
 	}
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
-		if err = store.Delete(ctx, o.OrgID, r.SessionID, int(r.Chunks)); err != nil {
+		if err = store.Delete(ctx, o.OrgID, r.SessionID, chunkObjects(o.OrgID, r.SessionID, int(r.Chunks))); err != nil {
 			err = fmt.Errorf("recording %s: %w", r.SessionID, err)
 			break
 		}
@@ -101,6 +102,16 @@ func expirePage(ctx context.Context, pool *pgxpool.Pool, store RecordingStore, o
 		err = errors.Join(err, txErr)
 	}
 	return n, len(rows) == expiredPage, err
+}
+
+// chunkObjects lists chunks 0 … chunks by key. Chunk number chunks is
+// included: an ingest whose transaction rolled back after its Put may have left it.
+func chunkObjects(orgID, sessionID uuid.UUID, chunks int) []recordings.Object {
+	objects := make([]recordings.Object, chunks+1)
+	for seq := range objects {
+		objects[seq].Key = ChunkKey(orgID, sessionID, seq)
+	}
+	return objects
 }
 
 // deleteRows deletes the recording rows of ids with one recording.retention event.

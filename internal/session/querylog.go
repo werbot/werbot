@@ -175,7 +175,7 @@ func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs,
 
 // chunk returns chunk seq decompressed, at most maxReplayChunk bytes.
 func (w *QuerylogWorker) chunk(ctx context.Context, a QuerylogIngestArgs, seq int) ([]byte, error) {
-	rc, err := w.store.Get(ctx, a.Org, a.SessionID, seq)
+	rc, err := w.store.Get(ctx, a.Org, a.SessionID, seq, "")
 	if err != nil {
 		return nil, fmt.Errorf("recording store: %w", err)
 	}

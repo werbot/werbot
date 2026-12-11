@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat e2e-upgrade
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat e2e-upgrade
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -82,6 +82,17 @@ e2e-vault:
 	go test -race -count=1 -run '^TestE2EVault' -v ./internal/app/ -args -openbao=http://127.0.0.1:18200 || rc=1; \
 	[ $$rc -eq 0 ] || $(VAULT_STAND) logs --no-color; \
 	$(VAULT_STAND) down -v; exit $$rc
+
+S3LOCK_STAND = docker compose -p werbot-s3lock -f deploy/e2e/s3lock.yaml
+
+# S3 Object Lock tests of internal/session/recstore against SeaweedFS 4.48 on
+# 127.0.0.1:18333 (needs the free port); every run creates its own buckets; the
+# stand is always removed with its volume, its logs printed on failure
+test-s3lock:
+	$(S3LOCK_STAND) up -d --wait || { $(S3LOCK_STAND) logs --no-color; $(S3LOCK_STAND) down -v; exit 1; }
+	WERBOT_TEST_S3LOCK=http://127.0.0.1:18333 go test -race -count=1 -run 'S3Lock|ObjectLock' -v ./internal/session/recstore/; rc=$$?; \
+	[ $$rc -eq 0 ] || $(S3LOCK_STAND) logs --no-color; \
+	$(S3LOCK_STAND) down -v; exit $$rc
 
 # connector tests against the databases stand (needs free ports 15432, 13306,
 # 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run);

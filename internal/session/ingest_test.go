@@ -55,22 +55,22 @@ type flakyStore struct {
 	down, lost atomic.Bool
 }
 
-func (s *flakyStore) Put(ctx context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) error {
+func (s *flakyStore) Put(ctx context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) (string, error) {
 	if s.down.Load() {
-		return errors.New("store down")
+		return "", errors.New("store down")
 	}
-	err := s.RecordingStore.Put(ctx, orgID, sessionID, seq, gz)
+	v, err := s.RecordingStore.Put(ctx, orgID, sessionID, seq, gz)
 	if err == nil && s.lost.Load() {
-		return errors.New("store response lost")
+		return "", errors.New("store response lost")
 	}
-	return err
+	return v, err
 }
 
-func (s *flakyStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int) (io.ReadCloser, error) {
+func (s *flakyStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int, version string) (io.ReadCloser, error) {
 	if s.down.Load() {
 		return nil, errors.New("store down")
 	}
-	return s.RecordingStore.Get(ctx, orgID, sessionID, seq)
+	return s.RecordingStore.Get(ctx, orgID, sessionID, seq, version)
 }
 
 // recEnv is one seeded organization with an open session of f.MemberID on f.InstanceID.
@@ -132,7 +132,7 @@ func (e recEnv) hasRecording(t *testing.T) bool {
 // object reads chunk seq of sid from the store.
 func (e recEnv) object(t *testing.T, seq int) ([]byte, error) {
 	t.Helper()
-	rc, err := e.store.Get(t.Context(), e.f.OrgID, e.sid, seq)
+	rc, err := e.store.Get(t.Context(), e.f.OrgID, e.sid, seq, "")
 	if err != nil {
 		return nil, err
 	}

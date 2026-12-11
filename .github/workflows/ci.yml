@@ -381,6 +381,22 @@ jobs:
       - if: always()
         run: docker compose -p werbot-vault -f deploy/e2e/vault.yaml down -v
 
+  # make test-s3lock brings the SeaweedFS stand up and down, the last step
+  # removes it after a cancelled run
+  s3-lock:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make test-s3lock
+      - if: always()
+        run: docker compose -p werbot-s3lock -f deploy/e2e/s3lock.yaml down -v
+
   # the cluster tests over 4 runners, each with its own stand; make e2e-cluster
   # CLUSTER_SHARD=i/4 picks its share
   e2e-cluster:

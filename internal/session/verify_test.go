@@ -36,7 +36,7 @@ func (e recEnv) verify(t *testing.T) session.Verification {
 }
 
 func (e recEnv) path(dir string, seq int) string {
-	return filepath.Join(dir, recstore.Key(e.f.OrgID, e.sid, seq))
+	return filepath.Join(dir, session.ChunkKey(e.f.OrgID, e.sid, seq))
 }
 
 func TestVerifyOK(t *testing.T) {

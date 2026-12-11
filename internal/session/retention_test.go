@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 func (e recEnv) exec(t *testing.T, sql string, args ...any) {
@@ -30,7 +31,8 @@ func (e recEnv) recorded(t *testing.T, f dbtest.Fixture, ago string) uuid.UUID {
 	sid := f.StartSession(t, e.pool, f.MemberID)
 	e.exec(t, "UPDATE session SET ended_at = now() - $2::interval, end_reason = 'closed' WHERE id = $1", sid, ago)
 	e.exec(t, "INSERT INTO recording (session_id, org_id, store, chunks) VALUES ($1, $2, 'fs', 1)", sid, f.OrgID)
-	require.NoError(t, e.store.Put(t.Context(), f.OrgID, sid, 0, []byte("x")))
+	_, err := e.store.Put(t.Context(), f.OrgID, sid, 0, []byte("x"))
+	require.NoError(t, err)
 	return sid
 }
 
@@ -38,7 +40,7 @@ func (e recEnv) kept(t *testing.T, org, sid uuid.UUID) bool {
 	t.Helper()
 	var ok bool
 	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", sid).Scan(&ok))
-	_, err := e.store.Get(t.Context(), org, sid, 0)
+	_, err := e.store.Get(t.Context(), org, sid, 0, "")
 	assert.Equal(t, ok, err == nil, "row and objects go together")
 	return ok
 }
@@ -59,7 +61,7 @@ func TestRecordingRetention(t *testing.T) {
 	assert.Equal(t, 1, n)
 	assert.False(t, e.hasRecording(t))
 	for seq := range 3 {
-		_, err := e.store.Get(t.Context(), e.f.OrgID, e.sid, seq)
+		_, err := e.store.Get(t.Context(), e.f.OrgID, e.sid, seq, "")
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	}
 	var sessions int
@@ -84,7 +86,7 @@ func TestRecordingRetention(t *testing.T) {
 
 type deleteFails struct{ session.RecordingStore }
 
-func (deleteFails) Delete(context.Context, uuid.UUID, uuid.UUID, int) error {
+func (deleteFails) Delete(context.Context, uuid.UUID, uuid.UUID, []recordings.Object) error {
 	return errors.New("store down")
 }
 
@@ -106,14 +108,14 @@ type failFirstOrg struct {
 	org uuid.UUID
 }
 
-func (s *failFirstOrg) Delete(ctx context.Context, org, sess uuid.UUID, chunks int) error {
+func (s *failFirstOrg) Delete(ctx context.Context, org, sess uuid.UUID, objects []recordings.Object) error {
 	if s.org == uuid.Nil {
 		s.org = org
 	}
 	if org == s.org {
 		return errors.New("store down")
 	}
-	return s.RecordingStore.Delete(ctx, org, sess, chunks)
+	return s.RecordingStore.Delete(ctx, org, sess, objects)
 }
 
 // TestRecordingRetentionOrgErrorContinues: a store error of one
@@ -188,12 +190,12 @@ type cancelAfter struct {
 	cancel context.CancelFunc
 }
 
-func (s *cancelAfter) Delete(ctx context.Context, org, sess uuid.UUID, chunks int) error {
+func (s *cancelAfter) Delete(ctx context.Context, org, sess uuid.UUID, objects []recordings.Object) error {
 	if s.n++; s.n > s.after {
 		s.cancel()
 		return ctx.Err()
 	}
-	return s.RecordingStore.Delete(ctx, org, sess, chunks)
+	return s.RecordingStore.Delete(ctx, org, sess, objects)
 }
 
 // TestRecordingRetentionCancelKeepsPages (Ruling T9-d): a pass canceled in

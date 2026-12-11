@@ -38,18 +38,18 @@ type flakyStore struct {
 	down atomic.Bool
 }
 
-func (s *flakyStore) Put(ctx context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) error {
+func (s *flakyStore) Put(ctx context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) (string, error) {
 	if s.down.Load() {
-		return errors.New("store down")
+		return "", errors.New("store down")
 	}
 	return s.RecordingStore.Put(ctx, orgID, sessionID, seq, gz)
 }
 
-func (s *flakyStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int) (io.ReadCloser, error) {
+func (s *flakyStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int, version string) (io.ReadCloser, error) {
 	if s.down.Load() {
 		return nil, errors.New("store down")
 	}
-	return s.RecordingStore.Get(ctx, orgID, sessionID, seq)
+	return s.RecordingStore.Get(ctx, orgID, sessionID, seq, version)
 }
 
 // ingestUploader is the server side of the gateway tunnel for one instance:

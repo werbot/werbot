@@ -125,7 +125,8 @@ func TestIngestRetryAfterPutCommittedTxRolledBack(t *testing.T) {
 
 	// A torn leftover object must be replaced by the retry.
 	e.store.lost.Store(false)
-	require.NoError(t, e.store.RecordingStore.Put(t.Context(), e.f.OrgID, e.sid, 1, gz[1][:3]))
+	_, err = e.store.RecordingStore.Put(t.Context(), e.f.OrgID, e.sid, 1, gz[1][:3])
+	require.NoError(t, err)
 	require.NoError(t, e.ingest(t, 1, hashes[1], gz[1]))
 	got, err = e.object(t, 1)
 	require.NoError(t, err)
