@@ -26,7 +26,7 @@ Owners and admins click **New campaign**:
 | When overdue | **Keep undecided** or **Revoke undecided** items once the run is due. |
 | Signers | At most 100 users and 100 teams who sign the run off. |
 
-Creating, changing and deleting a campaign ask for your second factor again and are audited as `access_review.campaign.create`, `access_review.campaign.update` and `access_review.campaign.delete`. A campaign that has runs cannot be deleted: its runs are the evidence of the review. To stop such a campaign, set **Every N months** to 0: no further run is planned, and its runs stay. The first run is planned when the campaign is saved; **Start run** starts one at once and takes the place of a planned run that is already due, so the server does not start a second one.
+Creating, changing and deleting a campaign ask for your second factor again and are audited as `access_review.campaign.create`, `access_review.campaign.update` and `access_review.campaign.delete`. A campaign that has runs cannot be deleted: its runs are the evidence of the review. To stop such a campaign, set **Every N months** to 0: no further run is planned, and its runs stay. Changing a one-time campaign before its first run keeps that run planned. The first run is planned when the campaign is saved; **Start run** starts one at once and takes the place of a planned run that is already due, so the server does not start a second one.
 
 ## Reviewers
 
@@ -41,6 +41,8 @@ When the mode finds nobody, the fallback reviewers review the item, then every o
 ## Decisions
 
 A reviewer clicks **Keep** or **Revoke** on an item, with an optional comment of up to 1024 characters. **Keep** can later become **Revoke**; **Revoke** is final. A revoke asks for your second factor again and removes the right at once, in the same transaction as the decision: the binding is deleted, the grant revoked, the team membership removed or the agent frozen, audited as the core audits that removal with the reason `access_review:<run>`. A right that is already gone is marked so. Every decision is audited as `access_review.item.decide`.
+
+A revoke removes the whole right, not only the resources the item lists. An item lists the resources of the right within the campaign's scope. When a binding or a team membership also reaches resources outside that scope, for example a label binding or a team with more bindings, the item is marked **+N outside**. The revoke confirmation then says that the right reaches N more resources and that all of it is removed.
 
 What a revoke changes right away: the policy snapshot is rebuilt once the transaction commits, and the gateways end the affected sessions with the reason `access_revoked`. SSH certificates already issued to the user (valid for an hour) stay valid until they expire, but the policy refuses new connections with them. OAuth and API tokens are not rights to resources: a revoke does not touch them.
 
@@ -60,4 +62,4 @@ The sign-off stores a digest: the hex SHA-256 of one line per item, sorted by it
 
 ## License
 
-While the license is expired, campaigns cannot be created or changed. Deleting a campaign without runs, scheduled and manual runs, decisions, overdue revokes and sign-off keep working. Without the feature every call is refused with `feature not licensed`. The API is `werbot.ee.v1.AccessReviewService`.
+While the license is expired, campaigns cannot be created or changed. A recurring campaign can still be stopped: **Stop schedule** sets it to run no more and changes nothing else. Deleting a campaign without runs, scheduled and manual runs, decisions, overdue revokes and sign-off keep working. Without the feature every call is refused with `feature not licensed`. The API is `werbot.ee.v1.AccessReviewService`.
