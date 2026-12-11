@@ -18,11 +18,12 @@ import (
 )
 
 // tofuHostKeyAlgos are the host key algorithms of a TOFU resource: the
-// x/crypto v0.59 default order without the *-cert-v01 algorithms, so a host
+// x/crypto v0.60 default order without the certificate algorithms, so a host
 // that also has a host certificate keeps offering the key pinned before.
 var tofuHostKeyAlgos = []string{
 	gossh.KeyAlgoECDSA256, gossh.KeyAlgoECDSA384, gossh.KeyAlgoECDSA521, gossh.KeyAlgoRSASHA256, gossh.KeyAlgoRSASHA512,
 	gossh.KeyAlgoRSA, gossh.KeyAlgoED25519, gossh.KeyAlgoMLDSA44, gossh.KeyAlgoMLDSA65, gossh.KeyAlgoMLDSA87,
+	gossh.KeyAlgoMLDSA44Ed25519,
 }
 
 // clientConfig builds the client config of session s to the resource cfg.
