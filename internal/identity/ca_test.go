@@ -155,7 +155,7 @@ func TestCASignerKeyMismatch(t *testing.T) {
 	require.NoError(t, err)
 	_, _, otherPub, err := svc.sealNewCAKey()
 	require.NoError(t, err)
-	_, err = svc.caSigner(ct, keyID, otherPub)
+	_, err = svc.caSigner(uuid.New(), caKey{ciphertext: ct, keyID: &keyID, pub: otherPub})
 	require.ErrorContains(t, err, "does not match its public key")
 	_, ok := svc.cas.Load(otherPub)
 	assert.False(t, ok)

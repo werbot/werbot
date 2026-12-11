@@ -12,18 +12,20 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
 // Config holds identity settings from the server configuration.
 type Config struct {
-	WebURL        string            // base of links in emails (config.WebURL)
-	SecureCookies bool              // false only for WERBOT_ENV=development
-	Logger        *slog.Logger      // nil: slog.Default()
-	Box           *secretbox.Box    // seals the organizations' user CAs
-	Metrics       *metrics.Registry // nil: a private registry
-	Connectors    *Connectors       // external login kinds of the modules; nil: none
+	WebURL        string             // base of links in emails (config.WebURL)
+	SecureCookies bool               // false only for WERBOT_ENV=development
+	Logger        *slog.Logger       // nil: slog.Default()
+	Box           *secretbox.Box     // seals the organizations' user CAs
+	Metrics       *metrics.Registry  // nil: a private registry
+	Connectors    *Connectors        // external login kinds of the modules; nil: none
+	KeyStores     *keystore.Registry // CA keys in key stores; nil: only built-in keys sign
 }
 
 // EmailQueue enqueues an email in the caller's transaction.

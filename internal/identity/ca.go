@@ -70,35 +70,6 @@ func (s *Service) sealNewCAKey() (ct []byte, keyID, pub string, err error) {
 	return ct, keyID, sshca.AuthorizedKey(sshPub), nil
 }
 
-// caSigner opens the sealed seed of the CA key pub. Signers are cached by
-// pub: a public key names exactly one key, so rotation needs no eviction.
-func (s *Service) caSigner(ct []byte, keyID, pub string) (ssh.Signer, error) {
-	if ca, ok := s.cas.Load(pub); ok {
-		return ca.(ssh.Signer), nil
-	}
-	ca, err := s.openCAKey(ct, keyID)
-	if err != nil {
-		return nil, fmt.Errorf("org CA: %w", err)
-	}
-	if sshca.AuthorizedKey(ca.PublicKey()) != pub {
-		return nil, errors.New("org CA: stored key does not match its public key")
-	}
-	got, _ := s.cas.LoadOrStore(pub, ca)
-	return got.(ssh.Signer), nil
-}
-
-// openCAKey opens a CA seed sealed by Box into its signer.
-func (s *Service) openCAKey(ct []byte, keyID string) (ssh.Signer, error) {
-	seed, err := s.cfg.Box.Open(ct, keyID)
-	if err != nil {
-		return nil, err
-	}
-	if len(seed) != ed25519.SeedSize {
-		return nil, errors.New("stored key is not an ed25519 seed")
-	}
-	return ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(seed))
-}
-
 // CAKeys returns the organization's target and host CA keys in
 // authorized_keys format (current, plus next while rotating), creating both
 // CAs on first use. A renewing host trusts every target key it gets.
@@ -141,17 +112,17 @@ func (s *Service) SignHostCert(ctx context.Context, orgID uuid.UUID, pub ssh.Pub
 	if err != nil {
 		return nil, 0, err
 	}
-	gen, ct, keyID, key := int(row.Generation), row.Ciphertext, row.KeyID, row.PublicKey
+	gen, key := int(row.Generation), currentKey(row)
 	if row.NextPublicKey != nil {
-		gen, ct, keyID, key = gen+1, row.NextCiphertext, row.NextKeyID, *row.NextPublicKey
+		gen, key = gen+1, nextKey(row)
 	}
-	ca, err := s.caSigner(ct, *keyID, key)
+	ca, err := s.caSigner(orgID, key)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, s.signError(orgID, err)
 	}
 	cert, err := sshca.SignHost(ca, pub, principals, serial, time.Now())
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, s.signError(orgID, err)
 	}
 	return cert, gen, nil
 }

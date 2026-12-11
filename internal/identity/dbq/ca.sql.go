@@ -67,7 +67,8 @@ func (q *Queries) GetHostCAKeys(ctx context.Context, orgID uuid.UUID) (GetHostCA
 }
 
 const getOrgCA = `-- name: GetOrgCA :one
-SELECT generation, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key, rotation_state
+SELECT generation, ciphertext, key_id, key_store, key_ref, public_key, next_ciphertext, next_key_id, next_key_store, next_key_ref,
+       next_public_key, rotation_state, rotation_started_at
 FROM org_ca WHERE org_id = $1 AND purpose = $2
 `
 
@@ -77,14 +78,19 @@ type GetOrgCAParams struct {
 }
 
 type GetOrgCARow struct {
-	Generation     int32
-	Ciphertext     []byte
-	KeyID          *string
-	PublicKey      string
-	NextCiphertext []byte
-	NextKeyID      *string
-	NextPublicKey  *string
-	RotationState  string
+	Generation        int32
+	Ciphertext        []byte
+	KeyID             *string
+	KeyStore          *string
+	KeyRef            *string
+	PublicKey         string
+	NextCiphertext    []byte
+	NextKeyID         *string
+	NextKeyStore      *string
+	NextKeyRef        *string
+	NextPublicKey     *string
+	RotationState     string
+	RotationStartedAt *time.Time
 }
 
 func (q *Queries) GetOrgCA(ctx context.Context, arg GetOrgCAParams) (GetOrgCARow, error) {
@@ -94,11 +100,16 @@ func (q *Queries) GetOrgCA(ctx context.Context, arg GetOrgCAParams) (GetOrgCARow
 		&i.Generation,
 		&i.Ciphertext,
 		&i.KeyID,
+		&i.KeyStore,
+		&i.KeyRef,
 		&i.PublicKey,
 		&i.NextCiphertext,
 		&i.NextKeyID,
+		&i.NextKeyStore,
+		&i.NextKeyRef,
 		&i.NextPublicKey,
 		&i.RotationState,
+		&i.RotationStartedAt,
 	)
 	return i, err
 }
@@ -272,7 +283,8 @@ func (q *Queries) StartOrgCARotation(ctx context.Context, arg StartOrgCARotation
 
 const targetCertSession = `-- name: TargetCertSession :one
 SELECT (s.agent_run_id IS NOT NULL)::bool AS agent, r.type, r.config, c.kind AS credential_kind,
-       ca.ciphertext AS ca_ciphertext, ca.key_id AS ca_key_id, ca.public_key AS ca_public_key
+       ca.ciphertext AS ca_ciphertext, ca.key_id AS ca_key_id, ca.key_store AS ca_key_store, ca.key_ref AS ca_key_ref,
+       ca.public_key AS ca_public_key
 FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 LEFT JOIN credential c ON c.resource_id = r.id AND c.org_id = r.org_id AND c.slot = 'primary'
@@ -293,6 +305,8 @@ type TargetCertSessionRow struct {
 	CredentialKind *string
 	CaCiphertext   []byte
 	CaKeyID        *string
+	CaKeyStore     *string
+	CaKeyRef       *string
 	CaPublicKey    *string
 }
 
@@ -309,6 +323,8 @@ func (q *Queries) TargetCertSession(ctx context.Context, arg TargetCertSessionPa
 		&i.CredentialKind,
 		&i.CaCiphertext,
 		&i.CaKeyID,
+		&i.CaKeyStore,
+		&i.CaKeyRef,
 		&i.CaPublicKey,
 	)
 	return i, err

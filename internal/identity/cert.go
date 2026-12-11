@@ -9,38 +9,44 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
+	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
-// UserCA returns the organization's ed25519 user CA (org_ca 'user'),
-// creating it on first use like the other org CAs (ensureCA).
+// UserCA returns the signer of the organization's user CA (org_ca 'user'),
+// creating the CA on first use like the other org CAs (ensureCA). The row is
+// read on every call, so a rotation another replica starts or finishes takes
+// effect at once: while rotating, the next key signs once
+// oauth.RotationSettle has passed since the start, when every gateway
+// already trusts it.
 func (s *Service) UserCA(ctx context.Context, orgID uuid.UUID) (ssh.Signer, error) {
-	if ca, ok := s.cas.Load(orgID); ok {
-		return ca.(ssh.Signer), nil
-	}
 	row, err := s.ensureCA(ctx, orgID, CAPurposeUser)
 	if err != nil {
 		return nil, err
 	}
-	ca, err := s.openCAKey(row.Ciphertext, *row.KeyID)
+	key := currentKey(row)
+	if row.NextPublicKey != nil && row.RotationStartedAt != nil && !time.Now().Before(row.RotationStartedAt.Add(oauth.RotationSettle)) {
+		key = nextKey(row)
+	}
+	ca, err := s.caSigner(orgID, key)
 	if err != nil {
 		return nil, fmt.Errorf("user CA: %w", err)
 	}
-	got, _ := s.cas.LoadOrStore(orgID, ca)
-	return got.(ssh.Signer), nil
+	return ca, nil
 }
 
 // UserCAPublicKeys returns the organization's user CA keys for the gateway
-// snapshot, creating the CA on first use: the first snapshot already carries it.
+// snapshot (current, plus next while rotating), creating the CA on first
+// use: the first snapshot already carries it.
 func (s *Service) UserCAPublicKeys(ctx context.Context, orgID uuid.UUID) ([]string, error) {
-	ca, err := s.UserCA(ctx, orgID)
+	row, err := s.ensureCA(ctx, orgID, CAPurposeUser)
 	if err != nil {
 		return nil, err
 	}
-	return []string{sshca.AuthorizedKey(ca.PublicKey())}, nil
+	return sshca.KeyLines(row.PublicKey, row.NextPublicKey), nil
 }
 
 // IssueUserCert signs pub, an ed25519 key, for the CLI session of p for
@@ -67,13 +73,13 @@ func (s *Service) IssueUserCert(ctx context.Context, p principal.Principal, pub 
 	}
 	ca, err := s.UserCA(ctx, p.OrgID)
 	if err != nil {
-		return nil, err
+		return nil, s.signError(p.OrgID, err)
 	}
 	cert, err := sshca.Sign(ca, pub, sshca.Identity{
 		OrgID: p.OrgID, UserID: p.UserID, CLISessionID: p.CLISessionID, Login: sub.Login, AgentID: p.AgentID, RunID: p.RunID,
 	}, time.Now(), sshca.UserCertTTL)
 	if err != nil {
-		return nil, err
+		return nil, s.signError(p.OrgID, err)
 	}
 	s.certsIssued.Inc()
 	return cert, nil
