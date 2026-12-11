@@ -1,6 +1,7 @@
 package mongoconnector
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -28,7 +29,8 @@ func runMongosh(t *testing.T, uri string, args ...string) (code int, stdout, std
 	_, _ = rand.Read(suffix)
 	run := []string{"run", "--rm", "--name", "werbot-mongocli-" + hex.EncodeToString(suffix), "--network", "host",
 		mongoImage, "mongosh", "--quiet", uri}
-	cmd := exec.CommandContext(t.Context(), "docker", append(run, args...)...) //nolint:gosec // a pinned image, the test's own arguments
+	// not canceled with the test: a cleanup runs it after t.Context() ends
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), "docker", append(run, args...)...) //nolint:gosec // a pinned image, the test's own arguments
 	var out, errs strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errs
 	err := cmd.Run()
