@@ -116,3 +116,21 @@ func TestFilterFailsClosed(t *testing.T) {
 		assert.Empty(t, out.String(), name)
 	}
 }
+
+// TestFilterStreamNoWriteAfterFailure: a module writer that writes after
+// its filter failed (a tail held on a timer, say) reaches neither the
+// client nor the recording, also at Close.
+func TestFilterStreamNoWriteAfterFailure(t *testing.T) {
+	f := NewFilter(&tagFilter{tag: "x"})
+	var dst bytes.Buffer
+	st := f.Stream(&dst)
+	module := st.(*filterStream).ws[0].(*tagStream) // keeps the stream's destination
+	_, err := module.dst.Write([]byte("before"))
+	require.NoError(t, err, "positive control: a write before the failure passes")
+	require.ErrorIs(t, f.Fail(), ErrFilterFailed)
+	_, err = module.dst.Write([]byte(testPAN))
+	require.ErrorIs(t, err, ErrFilterFailed)
+	require.ErrorIs(t, st.Close(), ErrFilterFailed)
+	_ = module.Close() // the module flushes its tail itself
+	assert.Equal(t, "before", dst.String())
+}

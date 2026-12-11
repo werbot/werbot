@@ -114,7 +114,7 @@ func (f *Filter) JSON(v []byte) (out []byte, err error) {
 // dst; its Close writes the tails the filters hold, the first filter's
 // first. An error of dst is passed on and is no failure.
 func (f *Filter) Stream(dst io.Writer) io.WriteCloser {
-	fs := &filterStream{f: f, dst: &dstWriter{w: dst}}
+	fs := &filterStream{f: f, dst: &dstWriter{w: dst, f: f}}
 	_ = fs.open() // a failure leaves it failed: it writes nothing
 	return fs
 }
@@ -127,13 +127,18 @@ type filterStream struct {
 	ws  []io.WriteCloser
 }
 
-// dstWriter keeps the error of the stream's own destination.
+// dstWriter keeps the error of the stream's own destination; once f failed
+// it writes nothing (a module writer may still write a held tail).
 type dstWriter struct {
 	w   io.Writer
+	f   *Filter
 	err error
 }
 
 func (d *dstWriter) Write(p []byte) (int, error) {
+	if d.f.failed.Load() {
+		return 0, ErrFilterFailed
+	}
 	n, err := d.w.Write(p)
 	if err != nil {
 		d.err = err

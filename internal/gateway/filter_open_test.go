@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -67,11 +68,13 @@ func TestFilterSessionNoSecret(t *testing.T) {
 		release := make(chan struct{})
 		defer close(release) // the filter ignores its ctx: it returns only now
 		silent := &filterSpy{answer: func(context.Context) (sdk.SessionFilter, error) { <-release; return nil, nil }}
-		p := &Pipeline{log: slog.New(slog.DiscardHandler)}
+		var log bytes.Buffer
+		p := &Pipeline{log: slog.New(slog.NewTextHandler(&log, nil))}
 		start := time.Now()
 		_, err := p.sessionFilters(t.Context(), []OutputFilter{silent.filter()}, sdkgw.Session{})
 		require.ErrorIs(t, err, ErrFilterFailed)
 		assert.Equal(t, FilterSessionTimeout, time.Since(start))
+		assert.Contains(t, log.String(), "feature=pii_masking reason=timeout", "the log names the filter asked")
 	})
 }
 
