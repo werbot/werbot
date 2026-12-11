@@ -47,6 +47,8 @@ func TestMigrationsAuditExport(t *testing.T) {
 		assert.Equal(t, map[string]string{
 			"query_event_pkey":        "CREATE UNIQUE INDEX query_event_pkey ON public.query_event USING btree (id, created_at)",
 			"query_event_org_xid_idx": "CREATE INDEX query_event_org_xid_idx ON public.query_event USING btree (org_id, xid, id)",
+			// 00700 (stage 39) adds the decision history index; dbtest migrates to HEAD.
+			"query_event_org_created_idx": "CREATE INDEX query_event_org_created_idx ON public.query_event USING btree (org_id, created_at DESC)",
 		}, tableIndexes(t, pool, "query_event"))
 
 		pgCode(t, query(f.OrgID, "", "SELECT 1"), "23514")
