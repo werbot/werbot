@@ -36,6 +36,11 @@ func keyStoreModule(h *sdk.Host, stores ...sdk.KeyStore) sdk.Module {
 	}}
 }
 
+// The core bounds every store signature by the timeout the SDK promises to modules.
+func TestKeySignTimeoutMatchesSDK(t *testing.T) {
+	assert.Equal(t, sdk.KeySignTimeout, keystore.SignTimeout)
+}
+
 func TestHostAddKeyStore(t *testing.T) {
 	store := func(kind string, f sdk.Feature) sdk.KeyStore { return sdkKeyStore{keystoretest.New(kind), f} }
 	add := func(reg *keystore.Registry, g grants, stores ...sdk.KeyStore) func() {
