@@ -13,7 +13,7 @@ Owners and admins open **Organization, Compliance reports** (`/ee/reports`). The
 
 Pick a report in the list. Its drawer asks for:
 
-- **From** and **To**: the period. Both days are included, and a period has at most 400 days. A new run starts with the 90 days up to today.
+- **From** and **To**: the period in UTC days. Both days are included, and a period has at most 400 days. A new run starts with the 90 days up to today.
 - **Format**: **HTML for print**, **CSV** or **JSON**.
 - **Resource**: only for **Who had access to a resource at a point in time**.
 
