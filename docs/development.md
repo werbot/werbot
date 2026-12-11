@@ -108,7 +108,7 @@ Modules built on `sdk` can call `Host.Subscribe(channel, fn)` in `Init` to recei
 
 ## Background jobs
 
-Maintenance jobs run on the River `maintenance` queue: `session.end_lost` (every 30s) closes sessions of gateways that stopped reporting, `gateway.gc` (hourly) removes instances whose certificate expired over 24h ago and join tokens expired over 7 days ago, `approval.expire` (every minute) marks pending requests past their deadline `expired`, `agent_run.expire` (every minute) ends agent runs past their expiry, `host_cert.expiry` (hourly) emails owners and admins once about host certificates that expire within 7 days.
+Maintenance jobs run on the River `maintenance` queue: `session.end_lost` (every 30s) closes sessions of gateways that stopped reporting, `gateway.gc` (hourly) removes instances whose certificate expired over 24h ago and join tokens expired over 7 days ago, `approval.expire` (every minute) marks pending requests past their deadline `expired`, `agent_run.expire` (every minute) ends agent runs past their expiry, `host_cert.expiry` (hourly) emails owners and admins once about host certificates that expire within 7 days. `recording.lock` (once per recording, queued when a recording finishes while a module adds recording lock hooks) asks the hooks to lock it and keeps its `retain_until`; River retries it on a hook error.
 
 Background jobs on the River `feeds` queue (one worker) need outbound HTTPS from the server:
 
@@ -173,6 +173,10 @@ Start the local database first: `make dev-db`. The fast checks run on any machin
 `make e2e-databases`: connector tests against the databases stand (deploy/e2e/databases.yaml: PostgreSQL 18 with TLS on 127.0.0.1:15432, MySQL 8.4 on 127.0.0.1:13306, MariaDB 11 on 127.0.0.1:13307, Redis 8 on 127.0.0.1:6380 (TLS on 6381), MongoDB 8 as a one-node replica set on 127.0.0.1:27018 and Elasticsearch 9 on 127.0.0.1:9201); needs docker and the free ports 15432, 13306, 13307, 6380, 6381, 27018 and 9201.
 
 `make e2e-databases` starts the compose project `werbot-databases`, runs the connector tests named `*Real*` with `WERBOT_TEST_POSTGRES=127.0.0.1:15432` (without it they skip), then the `mysqlconnector` tests with `WERBOT_TEST_MYSQL=127.0.0.1:13306`, `WERBOT_TEST_MARIADB=127.0.0.1:13307` and `WERBOT_TEST_MYSQL_CLIENTS=1` (the `mysql` and `mariadb` command-line clients run in docker) then the `redisconnector` tests (with the Redis 8 command table test of `internal/connector/redis`), the `mongoconnector` tests and the `esconnector` tests with `WERBOT_TEST_REDIS=127.0.0.1:6380`, `WERBOT_TEST_REDIS_TLS=127.0.0.1:6381`, `WERBOT_TEST_MONGO=127.0.0.1:27018`, `WERBOT_TEST_ES=http://127.0.0.1:9201` and `WERBOT_TEST_NOSQL_CLIENTS=1` (`redis-cli`, `mongosh` and `curl` run in docker), then the `stream` scenarios of `TestHotPathRedis`, `TestHotPathMongo` and `TestHotPathES` with `HOT_BUDGET=1` against the stand's databases (Linux only: at least 90 % of the direct bytes/s), and removes the project with its volumes at the end, also after a failure. The stand's TLS material in `deploy/e2e/databases/tls` is test-only; `deploy/e2e/databases/gencerts.sh` regenerates it. `make e2e-databases DB="redis mongo"` starts and tests only the named databases (`postgres`, `mysql` with MariaDB, `redis`, `mongo`, `es`; default all). CI runs it as the `databases` job, one runner per database.
+
+### Recordings Object Lock
+
+`make test-s3lock` starts the compose project `werbot-s3lock` (SeaweedFS 4.48 on 127.0.0.1:18333, deploy/e2e/s3lock.yaml), runs the recstore Object Lock tests with `WERBOT_TEST_S3LOCK=http://127.0.0.1:18333` (without it they skip; a non-loopback value fails), each run on buckets of its own, and removes the project with its volume, also after a failure. CI runs it as the `s3-lock` job.
 
 ### Audit export and secret stores
 

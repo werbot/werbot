@@ -44,7 +44,7 @@ func TestAPIStabilityCoversProto(t *testing.T) {
 	require.Len(t, services, werbotServices)
 	rpcs := protoMatches(t, protoRPC, "../../proto/gateway/v1/tunnel.proto")
 	require.Len(t, rpcs, tunnelRPCs)
-	goPkgs := []string{"github.com/werbot/werbot/sdk", "github.com/werbot/werbot/sdk/audit", "github.com/werbot/werbot/sdk/secrets"}
+	goPkgs := []string{"github.com/werbot/werbot/sdk", "github.com/werbot/werbot/sdk/audit", "github.com/werbot/werbot/sdk/recordings", "github.com/werbot/werbot/sdk/secrets"}
 	for _, name := range slices.Concat(services, rpcs, serverTools(t), goPkgs) {
 		assert.Contains(t, stable, "`"+name+"`", "stable surface does not name %s", name)
 	}
