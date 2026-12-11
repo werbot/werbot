@@ -34,6 +34,8 @@ const (
 	ReasonSCIM = "scim"
 	ReasonSSF  = "ssf"
 	ReasonIdP  = "idp" //nolint:revive // name fixed by contract
+	// ReasonInactive: no activity for 90 days (compliance reports).
+	ReasonInactive = "inactive"
 )
 
 // ProvisionInput is a user an identity provider provisions: Email is
@@ -124,7 +126,7 @@ type Identity interface {
 	// factor answers MFAToken instead of Token.
 	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
 	// Deprovision disables the membership of userID in orgID for reason
-	// (ReasonSCIM, ReasonSSF or ReasonIdP; source, 1-128 bytes, names the
+	// (ReasonSCIM, ReasonSSF, ReasonIdP or ReasonInactive; source, 1-128 bytes, names the
 	// caller): it ends the user's sessions there, revokes grants and
 	// approvals and ends the user's agent runs. Another reason or source is
 	// ErrInvalidArgument, a user outside orgID ErrNotFound. A disabled

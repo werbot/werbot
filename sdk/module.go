@@ -192,6 +192,12 @@ type Host interface {
 	// Access lists and revokes the access rights of an organization;
 	// usable from Init on.
 	Access() Access
+	// Policy evaluates and simulates access requests against the policy of
+	// an organization and its drafts; usable from Init on.
+	Policy() Policy
+	// AuditRetention is how long the server keeps audit and query events
+	// (WERBOT_AUDIT_RETENTION); 0 keeps them forever.
+	AuditRetention() time.Duration
 }
 
 var (

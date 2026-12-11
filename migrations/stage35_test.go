@@ -2,6 +2,9 @@ package migrations_test
 
 import (
 	"context"
+	"maps"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -58,6 +61,35 @@ func TestMigrationCredentialSlotAdmin(t *testing.T) {
 	require.NoError(t, insertSlotCredential(pool, f, other, "admin", "wb_admin"), "up again")
 }
 
+const tstz = "timestamp with time zone"
+
+// stage39ReadableColumns are the core columns the stage-39 modules read
+// (access reviews, compliance reports, policy simulation).
+var stage39ReadableColumns = map[string]string{
+	"membership.org_id": "uuid", "membership.user_id": "uuid", "membership.role": "text", "membership.created_at": tstz,
+	"membership.disabled_at": tstz, "users.email": "text", "team.id": "uuid", "team.org_id": "uuid", "team.name": "text",
+	"team_member.team_id": "uuid", "team_member.org_id": "uuid", "team_member.user_id": "uuid",
+	"webauthn_credential.user_id": "uuid", "totp_secret.user_id": "uuid", "totp_secret.confirmed_at": tstz,
+	"org_setting.org_id": "uuid", "org_setting.require_mfa": "text",
+	"audit_event.org_id": "uuid", "audit_event.actor_user_id": "uuid", "audit_event.actor_kind": "text", "audit_event.action": "text",
+	"audit_event.target_type": "text", "audit_event.target_id": "text", "audit_event.data": "jsonb", "audit_event.created_at": tstz,
+	"session.client_ip": "inet", "session.command": "text", "session.classes": "ARRAY", "session.agent_run_id": "uuid",
+	"user_session.org_id": "uuid", "user_session.user_id": "uuid", "user_session.last_seen_at": tstz,
+	"agent.id": "uuid", "agent.org_id": "uuid", "agent.sponsor_user_id": "uuid", "agent.name": "text", "agent.status": "text",
+	"agent_run.org_id": "uuid", "agent_run.sponsor_user_id": "uuid", "agent_run.started_at": tstz,
+	"audit_sink.org_id": "uuid", "audit_sink.name": "text", "audit_sink.kind": "text", "audit_sink.enabled": "boolean",
+	"audit_sink.categories": "ARRAY", "audit_sink.last_success_at": tstz, "audit_sink.failing_since": tstz,
+	"approval.id": "uuid", "approval.org_id": "uuid", "approval.requester_user_id": "uuid", "approval.resource_id": "uuid",
+	"approval.status": "text", "approval.decided_by": "uuid", "approval.decided_at": tstz, "approval.created_at": tstz,
+	"approval_vote.approval_id": "uuid", "approval_vote.org_id": "uuid", "approval_vote.user_id": "uuid", "approval_vote.decision": "text",
+	"access_grant.id": "uuid", "access_grant.org_id": "uuid", "access_grant.user_id": "uuid", "access_grant.resource_id": "uuid",
+	"access_grant.approval_id": "uuid", "access_grant.created_at": tstz, "access_grant.expires_at": tstz, "access_grant.revoked_at": tstz,
+	"access_grant.break_glass": "boolean", "access_grant.needs_review": "boolean",
+	"access_binding.id": "uuid", "access_binding.org_id": "uuid", "access_binding.subject_type": "text",
+	"access_binding.subject_id": "uuid", "access_binding.resource_id": "uuid", "access_binding.label_selector": "jsonb",
+	"access_binding.created_at": tstz,
+}
+
 // TestModuleReadableSchema pins the core columns Enterprise modules read
 // with their own SQL: renaming one or changing its type breaks them.
 func TestModuleReadableSchema(t *testing.T) {
@@ -75,9 +107,13 @@ func TestModuleReadableSchema(t *testing.T) {
 		"session.gateway_instance_id": "uuid", "session.started_at": "timestamp with time zone",
 		"users.id": "uuid", "users.login": "text",
 	}
+	maps.Copy(want, stage39ReadableColumns)
+	tables := map[string]bool{}
+	for col := range want {
+		tables[strings.SplitN(col, ".", 2)[0]] = true
+	}
 	rows, err := pool.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
-		WHERE table_schema = current_schema()
-		  AND table_name IN ('resource', 'session', 'credential', 'secret_store', 'resource_label', 'users')`)
+		WHERE table_schema = current_schema() AND table_name = ANY($1)`, slices.Collect(maps.Keys(tables)))
 	require.NoError(t, err)
 	got := map[string]string{}
 	for rows.Next() {

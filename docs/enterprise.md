@@ -51,6 +51,16 @@ A module masks output through the `sdk` interfaces `OutputFilter`, `SessionFilte
 
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
+### Access management services
+
+Access reviews, compliance reports and policy simulation use three core services of `sdk.Host` ([api-stability.md](api-stability.md#go-packages)):
+
+- `Host.Access()` lists the rights of an organization (`Items`: bindings, team memberships, live grants and agent sponsorships within an `AccessScope`, read as one consistent snapshot) and revokes one in the module's transaction (`Revoke`): the core service of the kind audits it (`access.binding.delete`, `access.grant.revoke`, `team.member_remove`, `agent.update` with status `frozen`, which also revokes the agent's profiles) with `data.reason`, by the acting user or by the system.
+- `Host.Policy()` evaluates access requests (`Evaluate`, at most 200 000) against the live policy with up to 20 drafts applied in memory: custom policies, command rules, MFA rules, resource rules and bindings, each given as the protojson of its create request and checked as that request is (`internal/policy/draft.go`). A draft is never stored, and evaluation writes nothing. `Simulate` decides again the decisions recorded in a window of at most 90 days (allowed sessions, policy denials and queries; at most 40 000 per source, the newest) without and with the drafts. It counts the records whose outcome became allowed, became denied or changed its obligations, with the 20 newest examples of each. SFTP sessions are counted as skipped (`internal/modules/policy.go`). `Schema` is the Cedar schema of custom policies.
+- `Host.AuditRetention()` is `WERBOT_AUDIT_RETENTION`, 0 when audit events are kept forever.
+
+`Identity.Deprovision` and `Identity.RevokeSessions` also accept the reason `inactive` (`sdk.ReasonInactive`) for members without activity for 90 days; the members page shows `Disabled by inactive`.
+
 ### Modules built for the deprecated `Feature` field
 
 The `sdk` field `Module.Feature` and the method `Host.Entitled` are deprecated in favour of `Module.Features` and `Host.License` ([api-stability.md](api-stability.md#go-packages)). They keep working: a non-empty `Feature` joins the module's features, and `Entitled(f)` reports whether the license enforces `f`.

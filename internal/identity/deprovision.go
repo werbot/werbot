@@ -23,10 +23,12 @@ const (
 	ReasonSCIM = sdk.ReasonSCIM
 	ReasonSSF  = sdk.ReasonSSF
 	ReasonIdP  = sdk.ReasonIdP //nolint:revive // name fixed by contract
+	// ReasonInactive: no activity for 90 days (compliance reports).
+	ReasonInactive = sdk.ReasonInactive
 )
 
 // deprovisionReasons are the reasons Deprovision and RevokeSessions accept.
-var deprovisionReasons = []string{ReasonSCIM, ReasonSSF, ReasonIdP}
+var deprovisionReasons = []string{ReasonSCIM, ReasonSSF, ReasonIdP, ReasonInactive}
 
 // maxSourceLen bounds the source of a deprovisioning or reactivation.
 const maxSourceLen = 128

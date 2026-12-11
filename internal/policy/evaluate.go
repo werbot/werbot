@@ -13,13 +13,14 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/sdk"
 )
 
-// Operations of an EvalRequest.
+// Operations of an EvalRequest (the sdk's).
 const (
-	OpConnect = "connect"
-	OpExec    = "exec"
-	OpQuery   = "query"
+	OpConnect = sdk.OpConnect
+	OpExec    = sdk.OpExec
+	OpQuery   = sdk.OpQuery
 )
 
 // MaxEvaluate bounds the requests of one Evaluate call.

@@ -13,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/session/dbq"
+	"github.com/werbot/werbot/sdk"
 )
 
 // Decision history sources (Recorded.Source).
@@ -26,16 +27,10 @@ const (
 // the others (busy, target_not_allowed, auth_failed, …) are not.
 var PolicyDenyReasons = []string{"denied", "approval_denied", "approval_timeout"}
 
-// Operations of a Recorded, as sdk.OpConnect, sdk.OpExec and sdk.OpQuery.
-const (
-	opConnect = "connect"
-	opExec    = "exec"
-	opQuery   = "query"
-)
-
 // Recorded is one recorded access decision: who (UserID; an agent's run and
 // its sponsor), on which resource, what (Op, the session Kind, Command,
-// DBName, Classes), from where (IP) and at what time, and whether it was allowed.
+// DBName, Classes; Op is sdk.OpConnect, sdk.OpExec or sdk.OpQuery), from
+// where (IP) and at what time, and whether it was allowed.
 type Recorded struct {
 	Source, EventID           string
 	At                        time.Time
@@ -119,9 +114,9 @@ func queryTypes() []string {
 
 // sessionRecord is the record of an allowed session: exec with its command, else connect.
 func sessionRecord(r dbq.HistorySessionsRow) Recorded {
-	op := opConnect
+	op := sdk.OpConnect
 	if r.Kind == "exec" && r.Command != "" {
-		op = opExec
+		op = sdk.OpExec
 	}
 	return Recorded{Source: SourceSessionStart, EventID: r.ID.String(), At: r.StartedAt, Allowed: true, UserID: r.UserID,
 		AgentID: r.AgentID, RunID: r.RunID, ResourceID: r.ResourceID, Op: op, Kind: r.Kind, Command: r.Command,
@@ -131,9 +126,9 @@ func sessionRecord(r dbq.HistorySessionsRow) Recorded {
 // denyRecord is the record of a policy denial: exec with the refused command as its target, else connect.
 func denyRecord(r dbq.HistoryDeniesRow) Recorded {
 	rec := Recorded{Source: SourceSessionDeny, EventID: r.ID.String(), At: r.CreatedAt, UserID: r.UserID,
-		AgentID: r.AgentID, RunID: r.RunID, ResourceID: r.ResourceID, Op: opConnect, Kind: r.Kind, Classes: r.Classes}
+		AgentID: r.AgentID, RunID: r.RunID, ResourceID: r.ResourceID, Op: sdk.OpConnect, Kind: r.Kind, Classes: r.Classes}
 	if r.Kind == "exec" {
-		rec.Op, rec.Command = opExec, r.Target
+		rec.Op, rec.Command = sdk.OpExec, r.Target
 	}
 	if r.Ip != nil {
 		rec.IP = *r.Ip
@@ -144,6 +139,6 @@ func denyRecord(r dbq.HistoryDeniesRow) Recorded {
 // queryRecord is the record of a query event, allowed only on decision "allow".
 func queryRecord(r dbq.HistoryQueriesRow) Recorded {
 	return Recorded{Source: SourceQuery, EventID: r.ID.String(), At: r.T, Allowed: r.Decision == "allow", UserID: r.UserID,
-		AgentID: r.AgentID, RunID: r.RunID, ResourceID: r.ResourceID, Op: opQuery, Kind: r.Kind, Command: r.Text,
+		AgentID: r.AgentID, RunID: r.RunID, ResourceID: r.ResourceID, Op: sdk.OpQuery, Kind: r.Kind, Command: r.Text,
 		DBName: r.Db, Classes: r.Classes, IP: r.ClientIp}
 }

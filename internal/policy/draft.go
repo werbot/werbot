@@ -16,15 +16,16 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/rpcid"
+	"github.com/werbot/werbot/sdk"
 )
 
-// Draft kinds: the snapshot objects a draft adds, replaces or deletes.
+// Draft kinds: the snapshot objects a draft adds, replaces or deletes (the sdk's).
 const (
-	DraftCustomPolicy  = "custom_policy"
-	DraftCommandRule   = "command_rule"
-	DraftMFARule       = "mfa_rule"
-	DraftResourceRules = "resource_rules"
-	DraftBinding       = "binding"
+	DraftCustomPolicy  = sdk.PolicyDraftCustom
+	DraftCommandRule   = sdk.PolicyDraftCommandRule
+	DraftMFARule       = sdk.PolicyDraftMFARule
+	DraftResourceRules = sdk.PolicyDraftResourceRules
+	DraftBinding       = sdk.PolicyDraftBinding
 )
 
 // Limits of ApplyDrafts.

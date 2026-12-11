@@ -124,7 +124,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	mux.Handle(werbotv1connect.NewGatewayServiceHandler(gw, opts))
 	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts))
 	subs := &subscriptions{}
-	host, err := initModules(ctx, mux, pool, s, modules, subs, reg, logger)
+	host, err := initModules(ctx, mux, pool, s, modules, subs, reg, cfg.AuditRetention, logger)
 	if err != nil {
 		return err
 	}

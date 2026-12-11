@@ -30,6 +30,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/platform/secretbox"
+	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/sdk/recordings"
@@ -63,6 +64,11 @@ type Config struct {
 	Access *access.Service
 	// Agents freezes agents for Host.Access.
 	Agents *agentic.Service
+	// Policy and History serve Host.Policy: evaluation and the recorded decisions.
+	Policy  *policy.Service
+	History *session.Service
+	// AuditRetention is Host.AuditRetention (WERBOT_AUDIT_RETENTION; 0: forever).
+	AuditRetention time.Duration
 	// WebURL is the web UI address of Host.WebURL; New trims a trailing "/".
 	WebURL string
 	// AuditSinks receives the modules' audit sink kinds; nil: a private
