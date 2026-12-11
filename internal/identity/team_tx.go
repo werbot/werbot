@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/clientip"
 )
 
 // The team functions below run in the caller's transaction, without a
@@ -39,6 +42,23 @@ func (s *Service) DeleteTeamTx(ctx context.Context, tx pgx.Tx, orgID, teamID uui
 func (s *Service) SetTeamMemberTx(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error {
 	_, err := setTeamMember(ctx, newStore(tx), orgID, teamID, userID, member)
 	return err
+}
+
+// RemoveTeamMemberTx removes userID from the team teamID of orgID in tx,
+// audited team.member_remove {team_id, user_id, reason} by actor (nil: the
+// system),
+// unlike the functions above. A team outside orgID or a user not in the
+// team is ErrNotFound and leaves tx usable.
+func (s *Service) RemoveTeamMemberTx(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, actor *uuid.UUID, reason string) error {
+	changed, err := setTeamMember(ctx, newStore(tx), orgID, teamID, userID, false)
+	if errors.Is(err, apperr.ErrNotFound) || err == nil && !changed {
+		return fmt.Errorf("team member not found: %w", apperr.ErrNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorUserID: actor, ActorKind: auditlog.ActorKind(actor), Action: "team.member_remove",
+		TargetType: "team", TargetID: teamID.String(), IP: clientip.From(ctx), Data: map[string]any{"team_id": teamID, "user_id": userID, "reason": reason}})
 }
 
 // createTeam creates the team name, trimmed and checked, in orgID.

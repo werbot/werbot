@@ -28,6 +28,14 @@ type Event struct {
 
 var actorKinds = []string{"user", "gateway", "system"}
 
+// ActorKind is "user" for an actor, "system" for none.
+func ActorKind(actor *uuid.UUID) string {
+	if actor == nil {
+		return "system"
+	}
+	return "user"
+}
+
 // columns is the audit_event insert of Write and InsertFrom.
 const columns = "INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id, ip, data)"
 

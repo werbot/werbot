@@ -15,7 +15,9 @@ RETURNING id, org_id, subject_type, subject_id, resource_id, label_selector, cre
     ARRAY(SELECT upper(r) - 1 FROM unnest(ports) WITH ORDINALITY AS u(r, o) ORDER BY o)::int4[] AS end_ports;
 
 -- name: DeleteBinding :one
+-- A set subject_id deletes the binding only when it is the subject's.
 DELETE FROM access_binding WHERE id = @id AND org_id = @org_id
+  AND (sqlc.narg(subject_id)::uuid IS NULL OR subject_id = sqlc.narg(subject_id)::uuid)
 RETURNING subject_type, subject_id, resource_id, label_selector,
     ARRAY(SELECT lower(r) FROM unnest(ports) WITH ORDINALITY AS u(r, o) ORDER BY o)::int4[] AS ports,
     ARRAY(SELECT upper(r) - 1 FROM unnest(ports) WITH ORDINALITY AS u(r, o) ORDER BY o)::int4[] AS end_ports;

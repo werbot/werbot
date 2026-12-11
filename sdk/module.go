@@ -189,6 +189,9 @@ type Host interface {
 	AddRecordingLock(h recordings.LockHook)
 	// Recordings is the recording store of the server; usable from Init on.
 	Recordings() recordings.Store
+	// Access lists and revokes the access rights of an organization;
+	// usable from Init on.
+	Access() Access
 }
 
 var (

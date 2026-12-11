@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/werbot/werbot/internal/access"
+	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
@@ -57,8 +58,11 @@ type Config struct {
 	Identity *identity.Service
 	// Connectors receive the modules' auth connectors; nil: a private registry.
 	Connectors *identity.Connectors
-	// Access receives the modules' approval rules and hooks.
+	// Access receives the modules' approval rules and hooks and serves
+	// Host.Access with Identity and Agents.
 	Access *access.Service
+	// Agents freezes agents for Host.Access.
+	Agents *agentic.Service
 	// WebURL is the web UI address of Host.WebURL; New trims a trailing "/".
 	WebURL string
 	// AuditSinks receives the modules' audit sink kinds; nil: a private

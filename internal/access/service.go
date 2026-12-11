@@ -130,27 +130,7 @@ func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 		return err
 	}
 	return s.tx(ctx, orgID, p.UserID, func(st Store, tx pgx.Tx) error {
-		row, err := st.DeleteBinding(ctx, dbq.DeleteBindingParams{ID: id, OrgID: orgID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("binding not found: %w", apperr.ErrNotFound)
-		}
-		if err != nil {
-			return err
-		}
-		data := map[string]any{"subject_type": row.SubjectType, "subject_id": row.SubjectID}
-		if row.ResourceID != nil {
-			data["resource_id"] = row.ResourceID
-		} else {
-			data["label_selector"] = json.RawMessage(row.LabelSelector)
-		}
-		ports, err := portRanges(row.Ports, row.EndPorts)
-		if err != nil {
-			return fmt.Errorf("access: ports of %s: %w", id, err)
-		}
-		if len(ports) > 0 {
-			data["ports"] = ports
-		}
-		return audit(ctx, tx, orgID, p.UserID, "access.binding.delete", "access_binding", id, data)
+		return deleteBinding(ctx, st, tx, dbq.DeleteBindingParams{ID: id, OrgID: orgID}, &p.UserID, nil)
 	})
 }
 
