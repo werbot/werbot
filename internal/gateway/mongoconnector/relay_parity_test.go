@@ -65,7 +65,9 @@ func TestFilterDocMaskParity(t *testing.T) {
 	}
 	le.PutUint32(want[at+1:], uint32(len(want)-at-1)) //nolint:gosec // test frame
 	le.PutUint32(want, uint32(len(want)))             //nolint:gosec // test frame
-	require.Equal(t, want, maskedMsg(m, maskMarker))
+	got, err := maskedMsg(m, maskCell)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
 	require.NotContains(t, string(want), marker)
 }
 

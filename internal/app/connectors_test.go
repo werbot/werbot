@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/gateway"
 )
 
 func TestSetCredentialRejectsTCP(t *testing.T) {
@@ -21,4 +22,20 @@ func TestSetCredentialRejectsTCP(t *testing.T) {
 	_, err = s.res.SetCredential(ctx, connect.NewRequest(&werbotv1.SetCredentialRequest{
 		ResourceId: r.Msg.GetResource().GetId(), Kind: "password", Value: []byte("x")}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+// The protocol connectors that pass their output through the session's
+// filter are marked FiltersOutput; the raw byte streams are not, so a
+// filtered session of them is refused (Ruling C10). Here, where the binary
+// registers every real connector (connectors.go).
+func TestProtocolConnectorsMarked(t *testing.T) {
+	for typ, marked := range map[string]bool{
+		"postgres": true, "mysql": true, "mongodb": true, "elasticsearch": true, "mcp": true,
+		"redis": false, "tcp": false, "udp": false, "ssh": false, "telnet": false,
+	} {
+		c, ok := gateway.LookupConnector(typ)
+		require.True(t, ok, "%s is registered", typ)
+		_, filters := c.(gateway.FiltersOutput)
+		require.Equal(t, marked, filters, typ)
+	}
 }

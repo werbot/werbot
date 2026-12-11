@@ -43,6 +43,10 @@ func (Connector) Kinds() []gateway.Kind { return []gateway.Kind{gateway.KindStre
 // DialsTarget marks the connector as dialing through Session.Dial.
 func (Connector) DialsTarget() {}
 
+// FiltersOutput marks every reply document as passing the session's output
+// filter, value by value (relay.go).
+func (Connector) FiltersOutput() {}
+
 var (
 	errNoUsername      = errors.New("mongodb: username is not set")
 	errNoAgentUsername = errors.New("mongodb: agent_username is not set")
