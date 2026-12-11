@@ -1,0 +1,93 @@
+---
+title: Recording retention (WORM)
+sidebar:
+  badge:
+    text: Enterprise
+---
+
+Werbot Enterprise locks session recordings in the recordings bucket with S3 Object Lock, so nobody can delete or change them before a date, and keeps them under legal holds for as long as a case needs them. It needs a [license](/enterprise/license/) with the feature `worm`.
+
+Owners and admins manage it in **Organization → Recording retention** (`/settings/retention`): the **Rules** tab locks recordings, the **Legal holds** tab keeps them. Every change asks for your second factor again and is audited (`retention_rule.create`, `retention_rule.update`, `retention_rule.delete`, `legal_hold.create`, `legal_hold.release`). The API is `werbot.ee.v1.RetentionService` and `werbot.ee.v1.LegalHoldService`.
+
+## The bucket
+
+Rules need recordings in an S3 bucket with Object Lock ([Session recordings](/configuration/#session-recordings)). The page shows the state of the bucket at the top.
+
+- Object Lock can only be turned on when the bucket is created, and it turns on versioning. An existing bucket without it cannot lock: create a new one.
+- **AWS S3** works. **SeaweedFS** works from 3.94 (tested with 4.48).
+- **Cloudflare R2** has no S3 Object Lock API: rules are refused there and Werbot sends no lock request.
+- **MinIO** Community Edition is archived and not supported.
+- Recordings on the file system cannot be locked.
+
+A bucket that cannot lock shows one of these warnings, and a rule cannot be saved with the same text:
+
+| Message | What to do |
+| --- | --- |
+| `recordings storage does not support object lock` | Move recordings to an S3 bucket with Object Lock. |
+| `object lock is not enabled on the recordings bucket` | Create a new bucket with Object Lock and point Werbot at it. |
+| `Cloudflare R2 does not support the S3 Object Lock API; use AWS S3 or SeaweedFS 3.94 or later` | Use AWS S3 or SeaweedFS. |
+| `the storage does not implement the S3 Object Lock API (SeaweedFS 3.94 or later is required)` | Upgrade SeaweedFS, or use AWS S3. |
+
+When the bucket has a default retention, the banner shows its mode and days. A rule may not be weaker than it: a shorter rule, or a `governance` rule on a `compliance` bucket, is refused with `rule is weaker than the bucket default retention`. The metric `werbot_ee_worm_bucket_lock_ok` is 1 while the bucket can lock.
+
+Give the server's credential only what Werbot calls on top of reading and writing recordings: `s3:PutObjectRetention`, `s3:PutObjectLegalHold`, `s3:GetBucketObjectLockConfiguration`, `s3:GetObjectVersion` and `s3:DeleteObjectVersion`. Do not give it `s3:BypassGovernanceRetention`: Werbot never bypasses a retention.
+
+## Rules
+
+A rule names which recordings it locks, for how long and in which mode:
+
+- **Name**: 1 to 63 lower-case letters, digits and `-`, starting with a letter or digit (`^[a-z0-9][a-z0-9-]{0,62}$`).
+- **Resources**: all resources, a list of resources, or labels (a recording matches when its resource has every label).
+- **Retention, days**: 1 to 36,500.
+- **Mode**: `governance` or `compliance`.
+- **Priority**: 0 to 1000.
+
+When a recording finishes, the first rule that matches it locks it: the highest priority first, then by name. Only one rule locks a recording. The rule sets the retention on every object of the recording, its chunks and its signed `manifest.json`, until the retention date: the lock time plus the rule's days. If the lock fails (for example the bucket is unreachable), the `recording.lock` job is retried with a growing delay, 25 attempts over about 20 days. After the last one the job is discarded: the server log shows `Job errored` (without `; retrying`) for `job_kind` `recording.lock`, and the recording stays unlocked and follows the organization's retention.
+
+A rule changes only recordings that finish after it is saved. Changing or deleting a rule does not unlock or shorten what it already locked.
+
+### Modes
+
+- `governance`: S3 refuses to delete or shorten the lock, except for a principal with `s3:BypassGovernanceRetention`. Werbot never uses that right.
+- `compliance`: nobody, including the bucket owner, can delete the recording or shorten its lock until the date. This cannot be undone. The form asks you to type the rule name again before it saves a `compliance` rule.
+
+### When recordings are deleted
+
+The rule's date replaces the organization's recording retention (**Settings → Session recordings**) for the recordings it locks. The daily `recording.retention` job deletes such a recording once its date has passed, even when the organization keeps recordings forever. Set the rule's days to how long the recordings must exist.
+
+Recordings without a rule follow the organization's retention as before. Recordings that finish while the `worm` feature is not licensed are never locked by rules, also not later.
+
+## Legal holds
+
+A legal hold keeps recordings for a case until it is released, whatever their rule or the organization's retention says. A hold names:
+
+- **Case**: 1 to 200 characters.
+- **Users**, **resources** and **session IDs**: 1 to 1000 in all. They are not checked: a hold may name a deleted user, resource or session.
+- **From** and **To**: a recording is held when it overlaps this window. **From** must be before **To**.
+
+**Create** shows how many finished recordings the hold matched. Their sessions stay in the hold, so the hold keeps them after their user or resource is deleted. A recording that finishes later and matches an active hold is added to it too.
+
+While the hold is active:
+
+- `recording.retention` skips the recording and counts it in `werbot_recording_retention_skipped_total{reason="held"}`.
+- On a bucket with Object Lock every object of the recording gets an S3 legal hold. A bucket without Object Lock, or the file system, has no S3 legal hold: the hold works only in the Werbot database.
+- The daily `audit.retention` job keeps every month of audit events that overlaps the window ([Audit export](/audit-export/#retention)). The monthly audit tables are shared by all organizations, so a hold of one organization keeps those months for all of them.
+
+**Release** ends the hold. A background job then turns off the S3 legal hold of every recording that no other active hold covers. An S3 legal hold has no end date: it stays on the object until that job removes it. A failing job is retried 25 times over about 20 days and then discarded (`Job errored` for `job_kind` `worm.hold_release` in the server log); the legal holds it did not turn off stay on the objects until you turn them off in the bucket. A released hold stays in the list.
+
+A hold that names only a user or a resource does not keep:
+
+- a recording still running when its user or resource is deleted;
+- a recording that finished while the `worm` feature was not licensed, once its user or resource is deleted.
+
+Name the session IDs too when this matters.
+
+## License
+
+Without the feature `worm` the page shows no rules or holds and new recordings are not locked. Locks already set stay in the bucket until their date. Active holds keep working: retention still skips held recordings and the audit months of their windows.
+
+When the license expires, rules can no longer be created or changed (`license expired`); **Delete** keeps working. Legal holds can still be created and released, and locks and holds keep working.
+
+## Back to Community
+
+Removing the Enterprise build keeps S3 retentions and legal holds on the objects: the bucket still refuses to delete them, and `recording.retention` keeps such recordings and tries again. The rules, the legal holds and their windows are Enterprise data in the database: Community does not see them, so held recordings without an S3 legal hold are deleted by their retention again, and `audit.retention` drops audit months under a hold once they pass `WERBOT_AUDIT_RETENTION`.
