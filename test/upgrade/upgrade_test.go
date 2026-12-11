@@ -80,6 +80,15 @@ func TestUpgradeFromBeta(t *testing.T) {
 	st.run(t, "run", "--rm", "--no-deps", "werbot", "migrate")
 	assert.Equal(t, maxMigration(t), st.psql(t, "SELECT max(version_id) FROM goose_db_version"))
 	after := st.counts(t)
+	// Migration 00680 moves the user CAs from org_ssh_ca into org_ca
+	// (purpose 'user') and drops org_ssh_ca: the one intended count change.
+	moved := before["org_ssh_ca"]
+	assert.NotContains(t, after, "org_ssh_ca", "00680 drops org_ssh_ca")
+	assert.Equal(t, strconv.Itoa(moved), st.psql(t, "SELECT count(*) FROM org_ca WHERE purpose = 'user'"), "user CAs moved by 00680")
+	delete(before, "org_ssh_ca")
+	if _, ok := before["org_ca"]; ok {
+		before["org_ca"] += moved
+	}
 	for table, n := range before {
 		assert.Equal(t, n, after[table], "rows of %s", table) // a mismatch is a migration defect of its owner stage
 	}
