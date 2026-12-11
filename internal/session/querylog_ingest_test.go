@@ -58,7 +58,7 @@ func newIngestEnv(t *testing.T) *ingestEnv {
 	e := &ingestEnv{recEnv: newRecEnv(t), logs: &syncBuffer{}, last: hashchain.Genesis()}
 	logger := slog.New(slog.NewTextHandler(e.logs, nil))
 	workers := river.NewWorkers()
-	client, err := jobs.NewClient(e.pool, workers, session.RegisterRecordingJobs(workers, e.pool, e.store, nil, logger), logger)
+	client, err := jobs.NewClient(e.pool, workers, session.RegisterRecordingJobs(workers, e.pool, e.store, nil, nil, logger), logger)
 	require.NoError(t, err)
 	e.client = client
 	e.rec = session.NewRecordings(e.pool, e.store, "fs", e.signer, client, nil)

@@ -35,7 +35,7 @@ func newLockEnv(t *testing.T) *lockEnv {
 	e.store.RecordingStore = e.mem // recEnv helpers read through e.store
 	logger := slog.New(slog.DiscardHandler)
 	workers := river.NewWorkers()
-	client, err := jobs.NewClient(e.pool, workers, session.RegisterRecordingJobs(workers, e.pool, e.mem, e.locks, logger), logger)
+	client, err := jobs.NewClient(e.pool, workers, session.RegisterRecordingJobs(workers, e.pool, e.mem, e.locks, nil, logger), logger)
 	require.NoError(t, err)
 	e.client = client
 	e.rec = session.NewRecordings(e.pool, e.mem, "s3", e.signer, client, e.locks) // the store itself: an ObjectLocker

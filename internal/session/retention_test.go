@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
@@ -56,7 +57,7 @@ func TestRecordingRetention(t *testing.T) {
 	young := e.recorded(t, e.f, "1 hour")
 	otherOrg := e.recorded(t, b, "30 days") // retention NULL: forever
 
-	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, e.store)
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, e.store, nil, time.Now(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 	assert.False(t, e.hasRecording(t))
@@ -79,7 +80,7 @@ func TestRecordingRetention(t *testing.T) {
 	assert.EqualValues(t, 1, data[0]["count"])
 	assert.NotEmpty(t, data[0]["before"])
 
-	n, err = session.ApplyRecordingRetention(t.Context(), e.pool, e.store)
+	n, err = session.ApplyRecordingRetention(t.Context(), e.pool, e.store, nil, time.Now(), nil)
 	require.NoError(t, err)
 	assert.Zero(t, n, "a second pass finds nothing")
 }
@@ -96,7 +97,7 @@ func TestRecordingRetentionStoreError(t *testing.T) {
 	e, _ := finishedEnv(t)
 	e.exec(t, "UPDATE org_setting SET recording_retention = '1 day' WHERE org_id = $1", e.f.OrgID)
 	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
-	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, deleteFails{e.store})
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, deleteFails{e.store}, nil, time.Now(), nil)
 	require.Error(t, err)
 	assert.Zero(t, n)
 	assert.True(t, e.kept(t, e.f.OrgID, e.sid))
@@ -130,7 +131,7 @@ func TestRecordingRetentionOrgErrorContinues(t *testing.T) {
 	}
 	store := &failFirstOrg{RecordingStore: e.store}
 
-	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store)
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, time.Now(), nil)
 	require.ErrorContains(t, err, "store down")
 	assert.Equal(t, 1, n)
 	for org, sid := range sids {
@@ -142,7 +143,7 @@ func TestRecordingRetentionOrgErrorContinues(t *testing.T) {
 func TestRegisterRecordingJobs(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	workers := river.NewWorkers()
-	c, err := jobs.NewClient(pool, workers, session.RegisterRecordingJobs(workers, pool, nil, nil, slog.New(slog.DiscardHandler)), nil)
+	c, err := jobs.NewClient(pool, workers, session.RegisterRecordingJobs(workers, pool, nil, nil, nil, slog.New(slog.DiscardHandler)), nil)
 	require.NoError(t, err)
 	assert.True(t, c.PeriodicJobs().RemoveByID("recording.retention"))
 	assert.Equal(t, "recording.retention", session.RecordingRetentionArgs{}.Kind())
@@ -174,7 +175,7 @@ func (e recEnv) retentionCounts(t *testing.T) (counts []int, rows int) {
 func TestRecordingRetentionPages(t *testing.T) {
 	e := newRecEnv(t)
 	e.expiredMany(t)
-	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, e.store)
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, e.store, nil, time.Now(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, 250, n)
 	counts, rows := e.retentionCounts(t)
@@ -205,14 +206,14 @@ func TestRecordingRetentionCancelKeepsPages(t *testing.T) {
 	e.expiredMany(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	n, err := session.ApplyRecordingRetention(ctx, e.pool, &cancelAfter{RecordingStore: e.store, after: 110, cancel: cancel})
+	n, err := session.ApplyRecordingRetention(ctx, e.pool, &cancelAfter{RecordingStore: e.store, after: 110, cancel: cancel}, nil, time.Now(), nil)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, 100, n)
 	counts, rows := e.retentionCounts(t)
 	assert.Equal(t, []int{100}, counts)
 	assert.Equal(t, 150, rows)
 
-	n, err = session.ApplyRecordingRetention(t.Context(), e.pool, e.store)
+	n, err = session.ApplyRecordingRetention(t.Context(), e.pool, e.store, nil, time.Now(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, 150, n)
 	_, rows = e.retentionCounts(t)

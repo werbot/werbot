@@ -3,6 +3,7 @@ package session_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -24,20 +25,22 @@ func (s *deleteLog) Delete(ctx context.Context, org, sess uuid.UUID, objects []r
 }
 
 // TestRecordingRetentionDeletesRolledBackChunk: retention deletes chunks
-// 0 … chunks by key, including chunk number chunks that an ingest whose
-// transaction rolled back after its Put may have left.
+// 0 … chunks-1 and the manifest object at their versions (none on the file
+// system) and chunk number chunks by key, which an ingest whose transaction
+// rolled back after its Put may have left.
 func TestRecordingRetentionDeletesRolledBackChunk(t *testing.T) {
 	e, _ := finishedEnv(t) // 3 chunks of e.sid
 	e.exec(t, "UPDATE org_setting SET recording_retention = '1 day' WHERE org_id = $1", e.f.OrgID)
 	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
 	store := &deleteLog{RecordingStore: e.store}
 
-	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store)
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, time.Now(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 	var want []recordings.Object
-	for seq := range 4 {
+	for seq := range 3 {
 		want = append(want, recordings.Object{Key: session.ChunkKey(e.f.OrgID, e.sid, seq)})
 	}
+	want = append(want, recordings.Object{Key: session.ManifestKey(e.f.OrgID, e.sid)}, recordings.Object{Key: session.ChunkKey(e.f.OrgID, e.sid, 3)})
 	assert.Equal(t, want, store.objects)
 }

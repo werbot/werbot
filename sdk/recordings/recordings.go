@@ -48,7 +48,8 @@ type Filter struct {
 	To          time.Time
 }
 
-// Window is a time range of one organization held by a module.
+// Window is a time range of one organization held by a module; a zero From or
+// To is an open bound.
 type Window struct {
 	OrgID uuid.UUID
 	From  time.Time

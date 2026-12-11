@@ -39,14 +39,19 @@ func findRecordings(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID, f 
 	}
 	out := make([]recordings.Recording, len(rows))
 	for i, row := range rows {
-		out[i] = recordings.Recording{OrgID: orgID, SessionID: row.SessionID, UserID: row.UserID, ResourceID: row.ResourceID,
-			StartedAt: row.StartedAt, EndedAt: row.EndedAt,
-			Objects: recordingObjects(orgID, row.SessionID, int(row.Chunks), row.ChunkVersions, row.ManifestVersion)}
-		if err := json.Unmarshal(row.Labels, &out[i].Labels); err != nil {
+		if out[i], err = toRecording(row); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// toRecording is the recording of a FindRecordings row with its stored objects.
+func toRecording(row dbq.FindRecordingsRow) (recordings.Recording, error) {
+	r := recordings.Recording{OrgID: row.OrgID, SessionID: row.SessionID, UserID: row.UserID, ResourceID: row.ResourceID,
+		StartedAt: row.StartedAt, EndedAt: row.EndedAt,
+		Objects: recordingObjects(row.OrgID, row.SessionID, int(row.Chunks), row.ChunkVersions, row.ManifestVersion)}
+	return r, json.Unmarshal(row.Labels, &r.Labels)
 }
 
 // bound is t as an optional query bound: zero is open.

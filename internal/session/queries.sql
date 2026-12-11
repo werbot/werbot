@@ -241,7 +241,7 @@ VALUES (@org_id, @session_id, @t, @kind, @text, @db, @classes, @tables, @decisio
 -- or resources whose [started_at, ended_at] intersects (after, before); a
 -- NULL bound is open. A recording finished before its session ended ends
 -- when it was finished (verified_at).
-SELECT r.session_id, s.user_id, s.resource_id, s.started_at,
+SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
        coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
        r.chunks, r.chunk_versions, r.manifest_version,
        coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
@@ -268,14 +268,24 @@ SELECT org_id, (now() - recording_retention)::timestamptz AS before
 FROM org_setting
 WHERE recording_retention IS NOT NULL;
 
--- name: ExpiredRecordings :many
--- The oldest recordings of sessions that ended before @before; each page's
--- rows are deleted before the next page is read.
-SELECT r.session_id, r.chunks
+-- name: RetentionCandidates :many
+-- One page of the recordings due for deletion at now, of every organization,
+-- after the (ended_at, session_id) cursor: retain_until passed, or no
+-- retain_until and the organization's recording_retention elapsed. The
+-- columns are those of FindRecordings.
+SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
+       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
+       r.chunks, r.chunk_versions, r.manifest_version,
+       coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
+                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
-WHERE r.org_id = @org_id AND s.ended_at < @before::timestamptz
-ORDER BY s.ended_at, s.id
+LEFT JOIN org_setting o ON o.org_id = r.org_id
+WHERE s.ended_at IS NOT NULL
+  AND ((r.retain_until IS NOT NULL AND r.retain_until <= sqlc.arg('now')::timestamptz)
+    OR (r.retain_until IS NULL AND s.ended_at + o.recording_retention < sqlc.arg('now')::timestamptz))
+  AND (s.ended_at, r.session_id) > (@after_ended::timestamptz, @after_session::uuid)
+ORDER BY s.ended_at, r.session_id
 LIMIT @lim::int;
 
 -- name: DeleteRecordings :execrows

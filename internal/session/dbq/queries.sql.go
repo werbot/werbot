@@ -317,50 +317,8 @@ func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (*uuid.U
 	return resource_id, err
 }
 
-const expiredRecordings = `-- name: ExpiredRecordings :many
-SELECT r.session_id, r.chunks
-FROM recording r
-JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
-WHERE r.org_id = $1 AND s.ended_at < $2::timestamptz
-ORDER BY s.ended_at, s.id
-LIMIT $3::int
-`
-
-type ExpiredRecordingsParams struct {
-	OrgID  uuid.UUID
-	Before time.Time
-	Lim    int32
-}
-
-type ExpiredRecordingsRow struct {
-	SessionID uuid.UUID
-	Chunks    int32
-}
-
-// The oldest recordings of sessions that ended before @before; each page's
-// rows are deleted before the next page is read.
-func (q *Queries) ExpiredRecordings(ctx context.Context, arg ExpiredRecordingsParams) ([]ExpiredRecordingsRow, error) {
-	rows, err := q.db.Query(ctx, expiredRecordings, arg.OrgID, arg.Before, arg.Lim)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ExpiredRecordingsRow
-	for rows.Next() {
-		var i ExpiredRecordingsRow
-		if err := rows.Scan(&i.SessionID, &i.Chunks); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const findRecordings = `-- name: FindRecordings :many
-SELECT r.session_id, s.user_id, s.resource_id, s.started_at,
+SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
        coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
        r.chunks, r.chunk_versions, r.manifest_version,
        coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
@@ -385,6 +343,7 @@ type FindRecordingsParams struct {
 
 type FindRecordingsRow struct {
 	SessionID       uuid.UUID
+	OrgID           uuid.UUID
 	UserID          *uuid.UUID
 	ResourceID      *uuid.UUID
 	StartedAt       time.Time
@@ -417,6 +376,7 @@ func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) 
 		var i FindRecordingsRow
 		if err := rows.Scan(
 			&i.SessionID,
+			&i.OrgID,
 			&i.UserID,
 			&i.ResourceID,
 			&i.StartedAt,
@@ -1155,6 +1115,83 @@ func (q *Queries) ResourceIDsByName(ctx context.Context, arg ResourceIDsByNamePa
 	for rows.Next() {
 		var i ResourceIDsByNameRow
 		if err := rows.Scan(&i.Name, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const retentionCandidates = `-- name: RetentionCandidates :many
+SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
+       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
+       r.chunks, r.chunk_versions, r.manifest_version,
+       coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
+                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+LEFT JOIN org_setting o ON o.org_id = r.org_id
+WHERE s.ended_at IS NOT NULL
+  AND ((r.retain_until IS NOT NULL AND r.retain_until <= $1::timestamptz)
+    OR (r.retain_until IS NULL AND s.ended_at + o.recording_retention < $1::timestamptz))
+  AND (s.ended_at, r.session_id) > ($2::timestamptz, $3::uuid)
+ORDER BY s.ended_at, r.session_id
+LIMIT $4::int
+`
+
+type RetentionCandidatesParams struct {
+	Now          time.Time
+	AfterEnded   time.Time
+	AfterSession uuid.UUID
+	Lim          int32
+}
+
+type RetentionCandidatesRow struct {
+	SessionID       uuid.UUID
+	OrgID           uuid.UUID
+	UserID          *uuid.UUID
+	ResourceID      *uuid.UUID
+	StartedAt       time.Time
+	EndedAt         time.Time
+	Chunks          int32
+	ChunkVersions   []string
+	ManifestVersion *string
+	Labels          []byte
+}
+
+// One page of the recordings due for deletion at now, of every organization,
+// after the (ended_at, session_id) cursor: retain_until passed, or no
+// retain_until and the organization's recording_retention elapsed. The
+// columns are those of FindRecordings.
+func (q *Queries) RetentionCandidates(ctx context.Context, arg RetentionCandidatesParams) ([]RetentionCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, retentionCandidates,
+		arg.Now,
+		arg.AfterEnded,
+		arg.AfterSession,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RetentionCandidatesRow
+	for rows.Next() {
+		var i RetentionCandidatesRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.OrgID,
+			&i.UserID,
+			&i.ResourceID,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.Chunks,
+			&i.ChunkVersions,
+			&i.ManifestVersion,
+			&i.Labels,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -23,7 +23,7 @@ func TestRegisterRetentionJobs(t *testing.T) {
 	dropLast(t, pool)
 	ctx := context.Background()
 	workers := river.NewWorkers()
-	c, err := jobs.NewClient(pool, workers, audit.RegisterJobs(workers, pool, 720*time.Hour, slog.New(slog.DiscardHandler)),
+	c, err := jobs.NewClient(pool, workers, audit.RegisterJobs(workers, pool, 720*time.Hour, nil, slog.New(slog.DiscardHandler)),
 		slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	require.NoError(t, c.Start(ctx))
