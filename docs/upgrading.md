@@ -109,6 +109,15 @@ This release lets CA keys and the OAuth signing key live in Enterprise key store
 - **Back to Community.** Removing the Enterprise build keeps S3 Object Lock retentions and legal holds on the objects in the bucket: the storage still refuses to delete them, and `recording.retention` keeps such recordings and retries them. The legal holds and hold windows in the database are Enterprise data: Community does not see them, so `audit.retention` drops audit months under a hold once they pass `WERBOT_AUDIT_RETENTION`.
 - **No new environment variable** and no new dependency in the server.
 
+### Access reviews, compliance reports and policy simulation
+
+This release adds the services that Enterprise access reviews, compliance reports and policy simulation use ([enterprise.md](enterprise.md#access-management-services)). Check these changes before you upgrade:
+
+- **Migration.** `00700` adds two indexes for decision history: `audit_event_session_deny_idx` (session denials) and `query_event_org_created_idx` (query events by organization and time), on the partitioned parents (`migrations/00700_decision_history_idx.sql`). It runs at server start as usual. While it builds the indexes, writes of audit events and query events wait. On an installation with a long audit history, plan the upgrade for a quiet hour. Rolling it back drops the two indexes.
+- **Reason `inactive`.** Members disabled by a compliance report schedule show `Disabled by inactive` on the members page ([enterprise.md](enterprise.md#access-management-services)).
+- **Enterprise modules.** `reviews` and `reports` create their own tables at server start, with their own version tables (`goose_db_version_ee_reviews`, `goose_db_version_ee_reports`). Community ignores them.
+- **No new environment variable** and no new dependency in the server.
+
 ## Backup
 
 Back up before every upgrade. For the Docker Compose quick start, run in its directory (`werbot/`, with `docker-compose.yaml`):

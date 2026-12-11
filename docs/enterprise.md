@@ -47,6 +47,12 @@ The `moderation` module (feature `moderated_sessions`) holds a session until mod
 
 The `pii` module (feature `pii_masking`) masks personal data in session output: a PII rule names whose sessions on which resources are masked, its detectors (cards, IBANs, e-mail addresses, phone numbers, US SSN, Russian INN and SNILS, and RE2 expressions of its own), its mode (`mask`, `redact` or `hash`, an HMAC with a key of the organization that a gateway gets per session through the module call `pii.hash_key`) and the columns left as they are. Its rules travel in the snapshot part `pii`, without the key; its output filter on the gateway merges the rules that cover a session and masks the session's output ([gateway.md](gateway.md#output-filters)). While the organization has an enabled rule, its sessions require the module. Its text masker redacts the command text of [command explanations](llm.md#explain) with the detectors of the enabled rules. With the license expired, masking goes on and rules may only be turned off or deleted (customer guide: [PII masking](https://docs.werbot.com/enterprise/pii/)).
 
+The `reviews` module (feature `access_reviews`) runs access review campaigns. A campaign (`ee_review_campaign`) names the kinds of rights to review in a resource and team scope (bindings, team memberships, live grants, agent sponsorships), who reviews them (resource owners by the label `owner`, team leads, chosen users, then fallback reviewers) and who signs the run off. Each run takes a snapshot of the rights through `Host.Access().Items` into `ee_review_item`. A revoke removes the right through `Host.Access().Revoke` in the same transaction as the decision. The hourly job `reviews.tick` starts due runs and settles overdue ones by keeping or revoking undecided items. A signed run stores the SHA-256 digest of its items, and database triggers refuse any change to a signed run or its items. With the license expired, campaigns may only be deleted; runs, decisions, overdue revokes and sign-off keep working (customer guide: [Access reviews](https://docs.werbot.com/enterprise/access-reviews/)).
+
+The `reports` module (feature `compliance_reports`) builds SOC 2, ISO/IEC 27001:2022 and PCI DSS 4.0 reports from read-only checks over the live data. It reads the core tables in one repeatable-read, read-only transaction with a 60-second statement limit, plus `Host.Access().Items` and `Host.AuditRetention()`. It stores each report as HTML, CSV or JSON in `ee_report_run`, which a trigger keeps unchanged, for download at `/api/ee/reports/runs/<id>` (7 days, or 30 for a scheduled run). Schedules (`ee_report_schedule`) mail the link to owners and admins. A schedule of the inactive accounts report can also disable members inactive for 90 days with the reason `inactive`. Owners are never disabled, and nobody is while audit retention or the audit history is shorter than 90 days. Evidence holds named columns only, never secrets. With the license expired, schedules may only be deleted; reports, deliveries and auto-disable keep working (customer guide: [Compliance reports](https://docs.werbot.com/enterprise/compliance-reports/)).
+
+The `simulate` module (feature `policy_simulation`) decides recorded access again with draft policies through `Host.Policy().Simulate`. It also answers who can reach a resource now through `Evaluate`, and which bindings and grants nobody used in a window. It stores nothing, changes no policy and writes no audit event; an organization may make 20 `Simulate` and `WhoCanAccess` calls an hour. Nothing in it is a setting, so it keeps working while the license is expired (customer guide: [Policy simulation](https://docs.werbot.com/enterprise/policy-simulation/)).
+
 A module masks output through the `sdk` interfaces `OutputFilter`, `SessionFilter` and `TextMasker`. On the gateway, `GatewayHost.AddOutputFilter` (from `InitGateway`, for a feature of its own) adds a filter that is asked for every session while its feature is enforced and returns the session's `SessionFilter` or none; the session's terminal and exec output and the values of database replies pass through it before the client, the recording, observers and moderators ([gateway.md](gateway.md#output-filters)). On the server, `Host.AddTextMasker` (from `Init`) adds a masker of the text that [command explanations](llm.md#explain) send to the LLM; it runs while its module is enforced.
 
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
@@ -79,7 +85,7 @@ The ID lives in the database. A restored backup or a copy of the database has th
 
 ### Upload and delete
 
-Only the owner uploads or deletes the license. Both need a fresh second factor when the owner has one or the organization requires one for owners ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)). `SetLicense` refuses a token with `InvalidArgument`:
+Only owners of the installation's first organization upload or delete the license; other owners read it, and `GetLicense` answers `can_manage` false for them (`internal/system/rpc_license.go:37-52`). Upload and delete need a fresh second factor when the owner has one or the organization requires one for owners ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)). `SetLicense` refuses a token with `InvalidArgument`:
 
 | Message | Cause |
 | --- | --- |
@@ -124,8 +130,8 @@ Usage over a limit never blocks anyone. Owners get an email at most once every 7
 
 | Event | When |
 | --- | --- |
-| `license.set` | The owner uploads a license. |
-| `license.delete` | The owner deletes the license. |
+| `license.set` | An owner of the first organization uploads a license. |
+| `license.delete` | An owner of the first organization deletes the license. |
 | `license.state` | The state changes (`data`: `from`, `to`, `license_id`), written by the system in every organization. |
 
 ## Mixed gateway pools
