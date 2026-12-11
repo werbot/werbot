@@ -11,7 +11,7 @@ Owners and admins manage it in **Organization → Recording retention** (`/setti
 
 ## The bucket
 
-Rules need recordings in an S3 bucket with Object Lock ([Session recordings](/configuration/#session-recordings)). The page shows the state of the bucket at the top.
+Rules need recordings in an S3 bucket with Object Lock ([Session recordings](/configuration/#session-recordings)). The page shows the state of the bucket at the top, in words: "Recordings are stored on the file system, which cannot lock them…" for the file system, "The recordings bucket cannot lock objects…" for a bucket without Object Lock, and "Object Lock is on in the recordings bucket." (with its default retention, if any) when rules can lock.
 
 - Object Lock can only be turned on when the bucket is created, and it turns on versioning. An existing bucket without it cannot lock: create a new one.
 - **AWS S3** works. **SeaweedFS** works from 3.94 (tested with 4.48).
@@ -19,7 +19,7 @@ Rules need recordings in an S3 bucket with Object Lock ([Session recordings](/co
 - **MinIO** Community Edition is archived and not supported.
 - Recordings on the file system cannot be locked.
 
-A bucket that cannot lock shows one of these warnings, and a rule cannot be saved with the same text:
+When the bucket cannot lock, **Create rule** and **Save rule** are refused, and the error message names the reason:
 
 | Message | What to do |
 | --- | --- |
