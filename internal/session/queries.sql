@@ -85,17 +85,21 @@ WHERE session_id = @session_id AND org_id = @org_id
 FOR UPDATE;
 
 -- name: AppendRecordingChunk :exec
+-- A recording started before versions were kept (fewer versions than
+-- chunks) gets none for its later chunks either.
 UPDATE recording
-SET chunks = chunks + 1, bytes = bytes + @size::bigint, last_hash = @last_hash
+SET chunks = chunks + 1, bytes = bytes + @size::bigint, last_hash = @last_hash,
+    chunk_versions = CASE WHEN cardinality(chunk_versions) = chunks
+        THEN array_append(chunk_versions, @version::text) ELSE chunk_versions END
 WHERE session_id = @session_id AND org_id = @org_id;
 
 -- name: FinishRecording :exec
 UPDATE recording
-SET final_hash = @final_hash, manifest_signature = @manifest_signature, verified_at = now()
+SET final_hash = @final_hash, manifest_signature = @manifest_signature, manifest_version = @manifest_version, verified_at = now()
 WHERE session_id = @session_id AND org_id = @org_id;
 
 -- name: GetRecording :one
-SELECT store, chunks, bytes, final_hash, manifest_signature
+SELECT store, chunks, bytes, final_hash, manifest_signature, chunk_versions
 FROM recording
 WHERE session_id = @session_id AND org_id = @org_id;
 
@@ -223,7 +227,7 @@ WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS N
 -- name: QuerylogRecording :one
 -- The chunks of a querylog.ingest job's recording and its session's start.
 -- abandoned: the session ended 24 h ago, so a chunk still missing never comes.
-SELECT r.chunks, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+SELECT r.chunks, r.chunk_versions, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.session_id = @session_id AND r.org_id = @org_id;
@@ -231,6 +235,30 @@ WHERE r.session_id = @session_id AND r.org_id = @org_id;
 -- name: InsertQueryEvents :copyfrom
 INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us, error)
 VALUES (@org_id, @session_id, @t, @kind, @text, @db, @classes, @tables, @decision, @rows, @duration_us, @error);
+
+-- name: FindRecordings :many
+-- The finished recordings of the organization of any of the sessions, users
+-- or resources whose [started_at, ended_at] intersects (after, before); a
+-- NULL bound is open. A recording finished before its session ended ends
+-- when it was finished (verified_at).
+SELECT r.session_id, s.user_id, s.resource_id, s.started_at,
+       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
+       r.chunks, r.chunk_versions, r.manifest_version,
+       coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
+                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.org_id = @org_id AND r.manifest_signature IS NOT NULL
+  AND (s.id = ANY(@session_ids::uuid[]) OR s.user_id = ANY(@user_ids::uuid[]) OR s.resource_id = ANY(@resource_ids::uuid[]))
+  AND (sqlc.narg('after')::timestamptz IS NULL OR coalesce(s.ended_at, r.verified_at, s.started_at) > sqlc.narg('after'))
+  AND (sqlc.narg('before')::timestamptz IS NULL OR s.started_at < sqlc.narg('before'))
+ORDER BY s.started_at, s.id;
+
+-- name: SetRecordingRetainUntil :exec
+-- A lock never shortens the time a recording is kept until.
+UPDATE recording
+SET retain_until = greatest(coalesce(retain_until, @retain_until::timestamptz), @retain_until::timestamptz)
+WHERE session_id = @session_id AND org_id = @org_id;
 
 -- Recording retention (recording.retention). A system job over every
 -- organization with recording_retention set.

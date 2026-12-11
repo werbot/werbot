@@ -76,12 +76,13 @@ func RegisterJobs(workers *river.Workers, s *Service, started time.Time) []*rive
 	}
 }
 
-// RegisterRecordingJobs adds the querylog.ingest and recording.retention
-// workers and returns the daily recording.retention periodic job for
-// jobs.NewClient. It takes the store, not Recordings: Recordings needs the
-// River client, which needs these workers.
-func RegisterRecordingJobs(workers *river.Workers, pool *pgxpool.Pool, store RecordingStore, logger *slog.Logger) []*river.PeriodicJob {
+// RegisterRecordingJobs adds the querylog.ingest, recording.lock and
+// recording.retention workers and returns the daily recording.retention
+// periodic job for jobs.NewClient. It takes the store and locks, not
+// Recordings: Recordings needs the River client, which needs these workers.
+func RegisterRecordingJobs(workers *river.Workers, pool *pgxpool.Pool, store RecordingStore, locks *Locks, logger *slog.Logger) []*river.PeriodicJob {
 	river.AddWorker(workers, NewQuerylogWorker(pool, store, logger))
+	river.AddWorker(workers, &recordingLockWorker{pool: pool, locks: locks})
 	river.AddWorker(workers, &recordingRetentionWorker{pool: pool, store: store})
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(recordingRetentionSchedule,

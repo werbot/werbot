@@ -29,7 +29,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/platform/secretbox"
+	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/sdk"
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // EmailQueue enqueues an email in the caller's transaction.
@@ -73,6 +75,10 @@ type Config struct {
 	KeyStores *keystore.Registry
 	// KeyStoreInUse serves Host.KeyStoreInUse; nil: the host answers an error.
 	KeyStoreInUse func(ctx context.Context, orgID uuid.UUID, kind string) (bool, error)
+	// Locks receives the modules' recording lock hooks.
+	Locks *session.Locks
+	// Recordings serves Host.Recordings; nil: the host panics.
+	Recordings recordings.Store
 }
 
 // safeHTTPTimeout bounds a request of Host.SafeHTTP.

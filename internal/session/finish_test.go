@@ -141,7 +141,7 @@ func TestFinishWithoutSignerUnavailable(t *testing.T) {
 	e := newRecEnv(t)
 	gz, hashes := makeChunks(t, 1)
 	e.ingestAll(t, gz, hashes)
-	rec := session.NewRecordings(e.pool, e.store, "fs", nil, nil)
+	rec := session.NewRecordings(e.pool, e.store, "fs", nil, nil, nil)
 	err := rec.FinishRecording(t.Context(), e.f.OrgID, e.f.InstanceID, e.sid, 1, sumLen(gz), hashes[0])
 	require.ErrorIs(t, err, apperr.ErrUnavailable)
 	assert.Nil(t, e.signature(t))

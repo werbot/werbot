@@ -15,21 +15,27 @@ import (
 
 const appendRecordingChunk = `-- name: AppendRecordingChunk :exec
 UPDATE recording
-SET chunks = chunks + 1, bytes = bytes + $1::bigint, last_hash = $2
-WHERE session_id = $3 AND org_id = $4
+SET chunks = chunks + 1, bytes = bytes + $1::bigint, last_hash = $2,
+    chunk_versions = CASE WHEN cardinality(chunk_versions) = chunks
+        THEN array_append(chunk_versions, $3::text) ELSE chunk_versions END
+WHERE session_id = $4 AND org_id = $5
 `
 
 type AppendRecordingChunkParams struct {
 	Size      int64
 	LastHash  []byte
+	Version   string
 	SessionID uuid.UUID
 	OrgID     uuid.UUID
 }
 
+// A recording started before versions were kept (fewer versions than
+// chunks) gets none for its later chunks either.
 func (q *Queries) AppendRecordingChunk(ctx context.Context, arg AppendRecordingChunkParams) error {
 	_, err := q.db.Exec(ctx, appendRecordingChunk,
 		arg.Size,
 		arg.LastHash,
+		arg.Version,
 		arg.SessionID,
 		arg.OrgID,
 	)
@@ -353,15 +359,93 @@ func (q *Queries) ExpiredRecordings(ctx context.Context, arg ExpiredRecordingsPa
 	return items, nil
 }
 
+const findRecordings = `-- name: FindRecordings :many
+SELECT r.session_id, s.user_id, s.resource_id, s.started_at,
+       coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
+       r.chunks, r.chunk_versions, r.manifest_version,
+       coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
+                 WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
+FROM recording r
+JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
+WHERE r.org_id = $1 AND r.manifest_signature IS NOT NULL
+  AND (s.id = ANY($2::uuid[]) OR s.user_id = ANY($3::uuid[]) OR s.resource_id = ANY($4::uuid[]))
+  AND ($5::timestamptz IS NULL OR coalesce(s.ended_at, r.verified_at, s.started_at) > $5)
+  AND ($6::timestamptz IS NULL OR s.started_at < $6)
+ORDER BY s.started_at, s.id
+`
+
+type FindRecordingsParams struct {
+	OrgID       uuid.UUID
+	SessionIds  []uuid.UUID
+	UserIds     []uuid.UUID
+	ResourceIds []uuid.UUID
+	After       *time.Time
+	Before      *time.Time
+}
+
+type FindRecordingsRow struct {
+	SessionID       uuid.UUID
+	UserID          *uuid.UUID
+	ResourceID      *uuid.UUID
+	StartedAt       time.Time
+	EndedAt         time.Time
+	Chunks          int32
+	ChunkVersions   []string
+	ManifestVersion *string
+	Labels          []byte
+}
+
+// The finished recordings of the organization of any of the sessions, users
+// or resources whose [started_at, ended_at] intersects (after, before); a
+// NULL bound is open. A recording finished before its session ended ends
+// when it was finished (verified_at).
+func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) ([]FindRecordingsRow, error) {
+	rows, err := q.db.Query(ctx, findRecordings,
+		arg.OrgID,
+		arg.SessionIds,
+		arg.UserIds,
+		arg.ResourceIds,
+		arg.After,
+		arg.Before,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindRecordingsRow
+	for rows.Next() {
+		var i FindRecordingsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.UserID,
+			&i.ResourceID,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.Chunks,
+			&i.ChunkVersions,
+			&i.ManifestVersion,
+			&i.Labels,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const finishRecording = `-- name: FinishRecording :exec
 UPDATE recording
-SET final_hash = $1, manifest_signature = $2, verified_at = now()
-WHERE session_id = $3 AND org_id = $4
+SET final_hash = $1, manifest_signature = $2, manifest_version = $3, verified_at = now()
+WHERE session_id = $4 AND org_id = $5
 `
 
 type FinishRecordingParams struct {
 	FinalHash         []byte
 	ManifestSignature []byte
+	ManifestVersion   *string
 	SessionID         uuid.UUID
 	OrgID             uuid.UUID
 }
@@ -370,6 +454,7 @@ func (q *Queries) FinishRecording(ctx context.Context, arg FinishRecordingParams
 	_, err := q.db.Exec(ctx, finishRecording,
 		arg.FinalHash,
 		arg.ManifestSignature,
+		arg.ManifestVersion,
 		arg.SessionID,
 		arg.OrgID,
 	)
@@ -377,7 +462,7 @@ func (q *Queries) FinishRecording(ctx context.Context, arg FinishRecordingParams
 }
 
 const getRecording = `-- name: GetRecording :one
-SELECT store, chunks, bytes, final_hash, manifest_signature
+SELECT store, chunks, bytes, final_hash, manifest_signature, chunk_versions
 FROM recording
 WHERE session_id = $1 AND org_id = $2
 `
@@ -393,6 +478,7 @@ type GetRecordingRow struct {
 	Bytes             int64
 	FinalHash         []byte
 	ManifestSignature []byte
+	ChunkVersions     []string
 }
 
 func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (GetRecordingRow, error) {
@@ -404,6 +490,7 @@ func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (Get
 		&i.Bytes,
 		&i.FinalHash,
 		&i.ManifestSignature,
+		&i.ChunkVersions,
 	)
 	return i, err
 }
@@ -959,7 +1046,7 @@ func (q *Queries) PendingTerminations(ctx context.Context, arg PendingTerminatio
 }
 
 const querylogRecording = `-- name: QuerylogRecording :one
-SELECT r.chunks, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+SELECT r.chunks, r.chunk_versions, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.session_id = $1 AND r.org_id = $2
@@ -971,10 +1058,11 @@ type QuerylogRecordingParams struct {
 }
 
 type QuerylogRecordingRow struct {
-	Chunks    int32
-	FinalHash []byte
-	StartedAt time.Time
-	Abandoned bool
+	Chunks        int32
+	ChunkVersions []string
+	FinalHash     []byte
+	StartedAt     time.Time
+	Abandoned     bool
 }
 
 // The chunks of a querylog.ingest job's recording and its session's start.
@@ -984,6 +1072,7 @@ func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingPa
 	var i QuerylogRecordingRow
 	err := row.Scan(
 		&i.Chunks,
+		&i.ChunkVersions,
 		&i.FinalHash,
 		&i.StartedAt,
 		&i.Abandoned,
@@ -1132,6 +1221,24 @@ func (q *Queries) SessionResourceType(ctx context.Context, arg SessionResourceTy
 	var i SessionResourceTypeRow
 	err := row.Scan(&i.Kind, &i.Command, &i.Type)
 	return i, err
+}
+
+const setRecordingRetainUntil = `-- name: SetRecordingRetainUntil :exec
+UPDATE recording
+SET retain_until = greatest(coalesce(retain_until, $1::timestamptz), $1::timestamptz)
+WHERE session_id = $2 AND org_id = $3
+`
+
+type SetRecordingRetainUntilParams struct {
+	RetainUntil time.Time
+	SessionID   uuid.UUID
+	OrgID       uuid.UUID
+}
+
+// A lock never shortens the time a recording is kept until.
+func (q *Queries) SetRecordingRetainUntil(ctx context.Context, arg SetRecordingRetainUntilParams) error {
+	_, err := q.db.Exec(ctx, setRecordingRetainUntil, arg.RetainUntil, arg.SessionID, arg.OrgID)
+	return err
 }
 
 const terminalTarget = `-- name: TerminalTarget :one

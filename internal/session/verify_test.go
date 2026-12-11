@@ -117,7 +117,7 @@ func TestVerifyReasonOrder(t *testing.T) {
 
 func TestVerifyStoreKindMismatch(t *testing.T) {
 	e, _ := finishedEnv(t)
-	s3 := session.NewRecordings(e.pool, e.store, "s3", e.signer, nil)
+	s3 := session.NewRecordings(e.pool, e.store, "s3", e.signer, nil, nil)
 	_, err := s3.Verify(t.Context(), e.f.Principal(e.f.OwnerID), e.sid)
 	require.ErrorIs(t, err, apperr.ErrUnavailable)
 	assert.ErrorContains(t, err, `kept in "fs" store`)
@@ -127,7 +127,7 @@ func TestVerifyStoreKindMismatch(t *testing.T) {
 // Unavailable instead of panicking.
 func TestVerifyWithoutSigner(t *testing.T) {
 	e, _ := finishedEnv(t)
-	unsigned := session.NewRecordings(e.pool, e.store, "fs", nil, nil)
+	unsigned := session.NewRecordings(e.pool, e.store, "fs", nil, nil, nil)
 	_, err := unsigned.Verify(t.Context(), e.f.Principal(e.f.OwnerID), e.sid)
 	require.ErrorIs(t, err, apperr.ErrUnavailable)
 }

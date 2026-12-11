@@ -25,13 +25,14 @@ func (j jobInserter) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs
 }
 
 // registerAuditExport adds the audit.export, audit.export.schedule,
-// audit.partitions, audit.retention, querylog.ingest and recording.retention
-// workers and returns their periodic jobs for jobs.NewClient. retention is
-// config.AuditRetention; store holds the recordings.
-func registerAuditExport(workers *river.Workers, d export.Deps, retention time.Duration, store session.RecordingStore) []*river.PeriodicJob {
+// audit.partitions, audit.retention, querylog.ingest, recording.lock and
+// recording.retention workers and returns their periodic jobs for jobs.NewClient. retention is
+// config.AuditRetention; store holds the recordings, locks has the modules'
+// recording lock hooks.
+func registerAuditExport(workers *river.Workers, d export.Deps, retention time.Duration, store session.RecordingStore, locks *session.Locks) []*river.PeriodicJob {
 	periodic := export.RegisterJobs(workers, d)
 	periodic = append(periodic, audit.RegisterJobs(workers, d.Pool, retention, d.Logger)...)
-	return append(periodic, session.RegisterRecordingJobs(workers, d.Pool, store, d.Logger)...)
+	return append(periodic, session.RegisterRecordingJobs(workers, d.Pool, store, locks, d.Logger)...)
 }
 
 // migrateRest is bootstrap step (2): the River schema, then the monthly

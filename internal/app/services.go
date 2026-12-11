@@ -183,7 +183,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.grant
-	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s})
+	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
 	s.Sinks = audit.NewSinks(pool, box, formats, s.SinkKinds, s.grant)
@@ -232,7 +232,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.grant},
-		cfg.AuditRetention, store)...)
+		cfg.AuditRetention, store, s.registries.Locks)...)
 	s.workers, s.periodic = workers, periodic
 	return s, nil
 }

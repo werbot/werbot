@@ -15,6 +15,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // Module is a unit of functionality the core initializes at server start.
@@ -180,6 +182,13 @@ type Host interface {
 	// KeyStoreInUse reports whether a CA or OAuth signing key of orgID,
 	// current or next, lives in the key store kind.
 	KeyStoreInUse(ctx context.Context, orgID uuid.UUID, kind string) (bool, error)
+	// AddRecordingLock adds h, whose OnFinish locks every finished recording
+	// while the module is enforced; its Held and HoldWindows are asked always,
+	// so a hold outlives the license. Call it only from Init. It panics on a
+	// call after Init and a nil h.
+	AddRecordingLock(h recordings.LockHook)
+	// Recordings is the recording store of the server; usable from Init on.
+	Recordings() recordings.Store
 }
 
 var (
