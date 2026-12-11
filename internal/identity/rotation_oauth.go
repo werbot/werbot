@@ -17,14 +17,15 @@ import (
 // CAPurposeOAuth names the installation's OAuth AS key among the CAs.
 const CAPurposeOAuth = "oauth"
 
-var errNotASOwner = fmt.Errorf("only owners of the first organization manage the OAuth key: %w", apperr.ErrPermissionDenied)
+var errNotFirstOrgOwner = fmt.Errorf("only owners of the first organization manage the installation: %w", apperr.ErrPermissionDenied)
 
-// asOwner refuses callers other than owners of the first organization: the
-// AS key signs for the whole installation, and a key store key of it lives
-// in that organization's stores.
-func (s *Service) asOwner(ctx context.Context, p principal.Principal) error {
+// RequireFirstOrgOwner refuses callers other than owners of the first
+// organization, who manage the installation: the AS key signs for the whole
+// installation (a key store key of it lives in that organization's stores),
+// and the license covers it.
+func (s *Service) RequireFirstOrgOwner(ctx context.Context, p principal.Principal) error {
 	if p.Role != principal.RoleOwner {
-		return errNotASOwner
+		return errNotFirstOrgOwner
 	}
 	var first bool
 	err := dbx.ReadInOrg(s.pool, p.OrgID, p.UserID, func(rd *dbx.Read) (err error) {
@@ -35,7 +36,7 @@ func (s *Service) asOwner(ctx context.Context, p principal.Principal) error {
 	case err != nil:
 		return err
 	case !first:
-		return errNotASOwner
+		return errNotFirstOrgOwner
 	}
 	return nil
 }
@@ -48,8 +49,8 @@ func toOAuthCA(k oauth.KeyState) CA {
 
 // withOAuthCA appends the AS key to cas when p may manage it.
 func (s *Service) withOAuthCA(ctx context.Context, p principal.Principal, cas []CA) ([]CA, error) {
-	if err := s.asOwner(ctx, p); err != nil {
-		if errors.Is(err, errNotASOwner) {
+	if err := s.RequireFirstOrgOwner(ctx, p); err != nil {
+		if errors.Is(err, errNotFirstOrgOwner) {
 			return cas, nil
 		}
 		return nil, err

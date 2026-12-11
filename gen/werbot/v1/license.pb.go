@@ -217,8 +217,11 @@ func (*GetLicenseRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetLicenseResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	License       *License               `protobuf:"bytes,1,opt,name=license,proto3" json:"license,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	License *License               `protobuf:"bytes,1,opt,name=license,proto3" json:"license,omitempty"`
+	// The caller may set and delete the license: an owner of the
+	// installation's first organization.
+	CanManage     bool `protobuf:"varint,2,opt,name=can_manage,json=canManage,proto3" json:"can_manage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -258,6 +261,13 @@ func (x *GetLicenseResponse) GetLicense() *License {
 		return x.License
 	}
 	return nil
+}
+
+func (x *GetLicenseResponse) GetCanManage() bool {
+	if x != nil {
+		return x.CanManage
+	}
+	return false
 }
 
 type SetLicenseRequest struct {
@@ -439,9 +449,11 @@ const file_werbot_v1_license_proto_rawDesc = "" +
 	"\rLicenseLimits\x12!\n" +
 	"\factive_users\x18\x01 \x01(\x05R\vactiveUsers\x12#\n" +
 	"\ractive_agents\x18\x02 \x01(\x05R\factiveAgents\"\x13\n" +
-	"\x11GetLicenseRequest\"B\n" +
+	"\x11GetLicenseRequest\"a\n" +
 	"\x12GetLicenseResponse\x12,\n" +
-	"\alicense\x18\x01 \x01(\v2\x12.werbot.v1.LicenseR\alicense\"6\n" +
+	"\alicense\x18\x01 \x01(\v2\x12.werbot.v1.LicenseR\alicense\x12\x1d\n" +
+	"\n" +
+	"can_manage\x18\x02 \x01(\bR\tcanManage\"6\n" +
 	"\x11SetLicenseRequest\x12!\n" +
 	"\x05token\x18\x01 \x01(\tB\v\xbaH\br\x06\x10\x01(\x80\x80\x01R\x05token\"B\n" +
 	"\x12SetLicenseResponse\x12,\n" +

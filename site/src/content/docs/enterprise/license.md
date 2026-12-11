@@ -9,7 +9,7 @@ Werbot Enterprise modules work only with a license. A license is a signed token 
 
 ## Get a license
 
-1. Sign in as the owner and open **Organization, License**.
+1. Sign in as an owner of the installation's first organization (the one created at setup) and open **Organization, License**.
 2. Copy the **Installation ID**. A license is issued for this ID and works only on this installation.
 3. Send the ID to Werbot sales or support. You get a license token: one line of text.
 
@@ -29,7 +29,7 @@ A token that is refused shows why:
 | `license: wrong installation` | The token is for another installation ID. Ask for a token for this ID. |
 | `license: expired` | The expiry date has passed. Ask for a renewal. |
 
-Only the owner can see the license page, upload a license or delete it.
+Every owner can see the license page. Only owners of the installation's first organization can upload a license or delete it: the license covers the whole installation. Owners of other organizations see the license read-only, with a note that only owners of the first organization manage it.
 
 ## States
 

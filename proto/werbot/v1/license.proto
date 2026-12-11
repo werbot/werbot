@@ -4,8 +4,9 @@ package werbot.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
-// The Werbot Enterprise license of the installation; owner only. SetLicense
-// and DeleteLicense need a fresh second factor.
+// The Werbot Enterprise license of the installation. GetLicense: any owner;
+// SetLicense and DeleteLicense: owners of the installation's first
+// organization, with a fresh second factor.
 service LicenseService {
   rpc GetLicense(GetLicenseRequest) returns (GetLicenseResponse);
   // Verifies and stores a license token, replacing the current license.
@@ -37,6 +38,9 @@ message LicenseLimits {
 message GetLicenseRequest {}
 message GetLicenseResponse {
   License license = 1;
+  // The caller may set and delete the license: an owner of the
+  // installation's first organization.
+  bool can_manage = 2;
 }
 
 message SetLicenseRequest {

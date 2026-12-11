@@ -67,7 +67,7 @@ func toCA(ctx context.Context, st Store, row dbq.OrgCa) (CA, error) {
 
 // caAdmin refuses callers other than owners and admins, purposes other
 // than the CA ones and, for the AS key, callers other than owners of the
-// first organization (asOwner).
+// first organization (RequireFirstOrgOwner).
 func (s *Service) caAdmin(ctx context.Context, p principal.Principal, purpose string) error {
 	if !p.Manager() {
 		return apperr.ErrPermissionDenied
@@ -76,7 +76,7 @@ func (s *Service) caAdmin(ctx context.Context, p principal.Principal, purpose st
 	case CAPurposeUser, CAPurposeTarget, CAPurposeHost:
 		return nil
 	case CAPurposeOAuth:
-		return s.asOwner(ctx, p)
+		return s.RequireFirstOrgOwner(ctx, p)
 	}
 	return fmt.Errorf("unknown CA purpose: %w", apperr.ErrInvalidArgument)
 }

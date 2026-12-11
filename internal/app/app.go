@@ -91,7 +91,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	mux.Handle("/readyz", httpserver.Ready(pool.Ping, &draining))
 	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL, Enterprise: len(modules) > 0,
 		Licenses: s.Licenses, LLMConfigured: s.llmConfigured}), opts))
-	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses), opts))
+	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses, s.Identity.RequireFirstOrgOwner), opts))
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewProfileServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewSSHKeyServiceHandler(idh, opts))

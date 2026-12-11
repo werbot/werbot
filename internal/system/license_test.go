@@ -44,7 +44,7 @@ func newLicEnv(t *testing.T) licEnv {
 		Now: func() time.Time { return e.now }, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
 	require.NoError(t, e.lic.Load(context.Background()))
 	require.NotEqual(t, uuid.Nil, e.lic.InstallationID())
-	e.h = system.NewLicenseHandler(e.lic)
+	e.h = system.NewLicenseHandler(e.lic, firstOrgOwner(e.f.OrgID))
 	return e
 }
 
