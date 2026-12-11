@@ -18,7 +18,7 @@ Owners and admins manage the stores of their organization in **Organization → 
 | `aws_kms` | `region` (for example `eu-west-1`), `access_key_id` | the secret access key |
 | `gcp_kms` | `key_ring` (`projects/<project>/locations/<location>/keyRings/<key ring>`), `protection_level` (`HSM` or `SOFTWARE`) | a service account key (JSON) |
 | `azure_kv` | `vault_url`, `tenant_id`, `client_id`, `hsm` (a Managed HSM) | the client secret of the Entra application |
-| `pkcs11` | `module_path` (the PKCS #11 library on the server), `token_label` | the token PIN |
+| `pkcs11` | `module_path` (the PKCS #11 library on the server, see [PKCS #11](#pkcs-11)), `token_label` (1 to 32 bytes, no control characters) | the token user PIN |
 
 Only static credentials are supported for now; the federated logins of [secret stores](/enterprise/secrets/) do not apply to key stores yet. The secret is write-only: it is sealed with `WERBOT_SECRET_KEY` and never shown again. An empty secret on **Save** keeps the stored one.
 
@@ -35,11 +35,11 @@ Give the credential only what Werbot calls:
 - **AWS**: `kms:CreateKey`, `kms:TagResource`, `kms:GetPublicKey`, `kms:Sign`, `kms:ListKeys` (the test).
 - **Google Cloud**: `cloudkms.cryptoKeys.create`, `cloudkms.cryptoKeyVersions.get`, `cloudkms.cryptoKeyVersions.viewPublicKey`, `cloudkms.cryptoKeyVersions.useToSign`, `cloudkms.keyRings.get` (the test), on the key ring.
 - **Azure**: keys create, sign, get and list on the vault (or the Managed HSM's local roles with the same rights).
-- **PKCS #11**: a token user PIN that may generate and use EC keys.
+- **PKCS #11**: the user PIN of the token; Werbot logs in as the token user, generates EC key pairs and signs with them.
 
 ## The keys Werbot makes
 
-A rotation into a store creates one ECDSA P-256 key named `werbot-<purpose>-<UTC yyyymmddthhmmss>` and signs a self-check with it before anything changes. On AWS it is an `ECC_NIST_P256` key for `SIGN_VERIFY` with the tags `werbot-org` (the organization ID) and `werbot-name`; on Google Cloud a key `EC_SIGN_P256_SHA256` in the key ring at its protection level. Each certificate or token costs one signature. Each certificate signed by a key store waits for one key store round trip: about 30 ms plus that round trip for a connection to an `ssh_ca` resource.
+A rotation into a store creates one ECDSA P-256 key named `werbot-<purpose>-<UTC yyyymmddthhmmss>` and signs a self-check with it before anything changes. On AWS it is an `ECC_NIST_P256` key for `SIGN_VERIFY` with the tags `werbot-org` (the organization ID) and `werbot-name` (the key name); on Google Cloud a key `EC_SIGN_P256_SHA256` in the key ring at its protection level; on Azure a `P-256` key of type `EC`, or `EC-HSM` with `hsm` set or on a Managed HSM, with the tag `werbot-org`; on a PKCS #11 token a P-256 key pair labelled with the name and a random 16-byte `CKA_ID`, which Werbot keeps as `id:<hex>`. Each certificate or token costs one signature. Each certificate signed by a key store waits for one key store round trip: about 30 ms plus that round trip for a connection to an `ssh_ca` resource.
 
 Werbot never deletes a key in a store. The previous key stays after **Finish rotation**, and a key made for a rotation that then failed is logged as `orphaned key store key` with its kind and reference. Delete them in the store when nothing needs them.
 
@@ -67,4 +67,25 @@ Without the feature `kms` no store kind is offered, the rotate dialog shows no *
 
 ## PKCS #11
 
-The `pkcs11` kind needs a `werbot-ee` build with cgo and the token's library on the server; without cgo the server refuses the kind. The tests use SoftHSM.
+The `pkcs11` kind loads the token's library into the server process, so it needs a `werbot-ee` built with cgo for Linux or macOS. A build without cgo still lists the kind but refuses its settings with `kms: pkcs11 requires a cgo build of werbot-ee`.
+
+Before it loads a library, the server checks `module_path` again each time and refuses a path that is not:
+
+- absolute and clean;
+- under `/usr/lib`, `/usr/lib64`, `/usr/local/lib` or `/opt`;
+- ending in `.so` or `.dylib`;
+- an existing regular file reached without a symbolic link;
+- closed to writes by group and others;
+- owned by root or by the user the server runs as.
+
+A short window remains between the check and the load. Only someone who can write to the library's directory on the server can use it, so keep that directory owned by root and closed to writes by others.
+
+The server loads the library and logs in to the token once per library, token and PIN, and that session pool serves every key that uses them, also across organizations; **Test** logs in with a session of its own and closes it. A wrong PIN answers `Configure login failed`; a library or token label that is not found answers `Configure module or token not found` (**Save** refuses with `key store test failed:` and the same text).
+
+While a store is in use only its PIN can change. **Save** with a new PIN closes the old session: the next signature of each key the server has already used may fail once with `key store unavailable`, and the one after it succeeds with the new session.
+
+Because organizations with the same library, token and PIN share one session pool, a **Save** that changes the PIN or a **Delete** in one of them closes the pool for the others too: their next signature of each key already used may fail once in the same way. **Save** and **Delete** close sessions only on the server that handles them. Other servers of the installation keep their sessions, including those of a deleted store's token, open until they restart.
+
+PKCS #11 cannot cancel a call. A signature the HSM never answers keeps its token session busy, but the certificate or token request waiting for it is cut off after 5 seconds with `key store unavailable`. Waiting for a free token session is bounded by the same 5 seconds.
+
+The tests run the kind against SoftHSM.
