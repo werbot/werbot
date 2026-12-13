@@ -24,6 +24,7 @@ type Event struct {
 type Filter struct {
 	Action               string // "session" → session.*; "session.start" → exact match
 	ActorUserID          *uuid.UUID
+	Actor                string // a member of the organization by login (any case) or email; no member matches nothing
 	TargetType, TargetID string
 	From, To             *time.Time // [From, To) by created_at
 	Page, PageSize       int        // Page 0 is 1; PageSize 0 is 50, above 200 is 200

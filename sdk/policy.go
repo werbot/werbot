@@ -101,6 +101,16 @@ type Simulation struct {
 	Examples                                        []SimulationChange
 }
 
+// CustomPolicyInput is a custom Cedar policy a module creates: Name and
+// Cedar as the CreateCustomPolicy RPC checks them. AuditData joins the data
+// of the custom_policy.create audit event; the core keys name and enabled
+// win over it.
+type CustomPolicyInput struct {
+	Name, Cedar string
+	Enabled     bool
+	AuditData   map[string]any
+}
+
 // Policy evaluates access requests against the policy of an organization,
 // alone or with drafts applied; it only reads, never writes. Only
 // the core implements Policy: a minor release may add methods to it.

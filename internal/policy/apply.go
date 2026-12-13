@@ -30,15 +30,24 @@ func (s *Service) apply(ctx context.Context, orgID uuid.UUID, what string, fn fu
 	if err != nil {
 		return err
 	}
-	err = dbx.InOrg(ctx, s.deps.Pool, orgID, p.UserID, func(tx pgx.Tx) error {
-		c, err := fn(newStore(tx), p.UserID)
-		if err != nil {
-			return err
-		}
-		typ, _, _ := strings.Cut(c.Action, ".")
-		return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorUserID: &p.UserID, ActorKind: "user", Action: c.Action,
-			TargetType: typ, TargetID: c.ID.String(), IP: clientip.From(ctx), Data: c.Data})
-	})
+	return writeErr(what, dbx.InOrg(ctx, s.deps.Pool, orgID, p.UserID, func(tx pgx.Tx) error {
+		return applyTx(ctx, tx, orgID, p.UserID, fn)
+	}))
+}
+
+// applyTx runs fn in tx and writes the audit event it returns as actor.
+func applyTx(ctx context.Context, tx pgx.Tx, orgID, actor uuid.UUID, fn func(st Store, actor uuid.UUID) (change, error)) error {
+	c, err := fn(newStore(tx), actor)
+	if err != nil {
+		return err
+	}
+	typ, _, _ := strings.Cut(c.Action, ".")
+	return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorUserID: &actor, ActorKind: "user", Action: c.Action,
+		TargetType: typ, TargetID: c.ID.String(), IP: clientip.From(ctx), Data: c.Data})
+}
+
+// writeErr maps a write error: a missing row and a taken name of what.
+func writeErr(what string, err error) error {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("%s not found: %w", what, apperr.ErrNotFound)

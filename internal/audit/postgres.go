@@ -31,7 +31,7 @@ func (s postgres) query(ctx context.Context, orgID uuid.UUID, arg dbq.ListAuditE
 
 func (s postgres) ListEvents(ctx context.Context, orgID uuid.UUID, f Filter) ([]Event, int, error) {
 	rows, err := s.query(ctx, orgID, dbq.ListAuditEventsParams{
-		OrgID: &orgID, Action: f.Action, ActorUserID: f.ActorUserID, TargetType: f.TargetType, TargetID: f.TargetID,
+		OrgID: &orgID, Action: f.Action, ActorUserID: f.ActorUserID, Actor: f.Actor, TargetType: f.TargetType, TargetID: f.TargetID,
 		FromTs: f.From, ToTs: f.To,
 		RowOffset: int32((f.Page - 1) * f.PageSize), RowLimit: int32(f.PageSize + 1), //nolint:gosec // bounded by the service
 	})
