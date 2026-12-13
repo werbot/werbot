@@ -107,7 +107,7 @@ Terminal sessions are recorded as asciicast with a signed hash chain, and the we
 
 ### Access reviews and compliance
 
-In the Enterprise edition, access review campaigns have reviewers keep or revoke each binding, team membership, grant and agent sponsorship on a schedule, and signers sign the finished run, which then never changes. Compliance reports build SOC 2, ISO/IEC 27001:2022 and PCI DSS 4.0 evidence from live data as printable HTML, CSV or JSON, and can disable members inactive for 90 days. Policy simulation shows which recorded decisions a draft policy would change before you apply it ([docs/enterprise.md](docs/enterprise.md)).
+In the Enterprise edition, access review campaigns have reviewers keep or revoke each binding, team membership, grant and agent sponsorship on a schedule, and signers sign the finished run, which then never changes. Compliance reports build SOC 2, ISO/IEC 27001:2022 and PCI DSS 4.0 evidence from live data as printable HTML, CSV or JSON, and can disable members inactive for 90 days. Policy simulation shows which recorded decisions a draft policy would change before you apply it. The AI assistant uses your own LLM, a local OpenAI-compatible model included, to summarize sessions from masked structured events, explain approval risk, draft Cedar policies and search the audit log; it never decides access ([docs/enterprise.md](docs/enterprise.md)).
 
 ### Vault
 
