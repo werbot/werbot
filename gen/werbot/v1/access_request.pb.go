@@ -104,11 +104,14 @@ type AccessRequest struct {
 	Explanation     string                 `protobuf:"bytes,23,opt,name=explanation,proto3" json:"explanation,omitempty"`               // the stored LLM explanation; empty: none yet
 	// The votes cast so far, oldest first (GetRequest and ListRequests; Approve
 	// and Deny answer without them).
-	Votes         []*ApprovalVote        `protobuf:"bytes,24,rep,name=votes,proto3" json:"votes,omitempty"`
-	Step          int32                  `protobuf:"varint,25,opt,name=step,proto3" json:"step,omitempty"`                                    // the current step of a module rule; the core rule has only step 0
-	StepDeadline  *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=step_deadline,json=stepDeadline,proto3" json:"step_deadline,omitempty"` // the end of the current step; unset: none
-	Rule          string                 `protobuf:"bytes,27,opt,name=rule,proto3" json:"rule,omitempty"`                                     // the module approval rule deciding it; empty: the core rule (the first vote decides)
-	Ticket        string                 `protobuf:"bytes,28,opt,name=ticket,proto3" json:"ticket,omitempty"`                                 // the ITSM ticket key the request refers to; empty: none
+	Votes        []*ApprovalVote        `protobuf:"bytes,24,rep,name=votes,proto3" json:"votes,omitempty"`
+	Step         int32                  `protobuf:"varint,25,opt,name=step,proto3" json:"step,omitempty"`                                    // the current step of a module rule; the core rule has only step 0
+	StepDeadline *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=step_deadline,json=stepDeadline,proto3" json:"step_deadline,omitempty"` // the end of the current step; unset: none
+	Rule         string                 `protobuf:"bytes,27,opt,name=rule,proto3" json:"rule,omitempty"`                                     // the module approval rule deciding it; empty: the core rule (the first vote decides)
+	Ticket       string                 `protobuf:"bytes,28,opt,name=ticket,proto3" json:"ticket,omitempty"`                                 // the ITSM ticket key the request refers to; empty: none
+	// The risk (0–100) modules computed when it was created; it never changes.
+	// Unset: not computed (no module provides it).
+	Risk          *int32 `protobuf:"varint,29,opt,name=risk,proto3,oneof" json:"risk,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -337,6 +340,13 @@ func (x *AccessRequest) GetTicket() string {
 		return x.Ticket
 	}
 	return ""
+}
+
+func (x *AccessRequest) GetRisk() int32 {
+	if x != nil && x.Risk != nil {
+		return *x.Risk
+	}
+	return 0
 }
 
 // ApprovalVote is one person's decision on a request.
@@ -1553,7 +1563,7 @@ var File_werbot_v1_access_request_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\n" +
-	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd5\b\n" +
+	"\x1ewerbot/v1/access_request.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf7\b\n" +
 	"\rAccessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12*\n" +
@@ -1590,10 +1600,12 @@ const file_werbot_v1_access_request_proto_rawDesc = "" +
 	"\x04step\x18\x19 \x01(\x05R\x04step\x12?\n" +
 	"\rstep_deadline\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\fstepDeadline\x12\x12\n" +
 	"\x04rule\x18\x1b \x01(\tR\x04rule\x12\x16\n" +
-	"\x06ticket\x18\x1c \x01(\tR\x06ticket\x1a@\n" +
+	"\x06ticket\x18\x1c \x01(\tR\x06ticket\x12\x17\n" +
+	"\x04risk\x18\x1d \x01(\x05H\x00R\x04risk\x88\x01\x01\x1a@\n" +
 	"\x12LabelSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xdd\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\a\n" +
+	"\x05_risk\"\xdd\x01\n" +
 	"\fApprovalVote\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1d\n" +
 	"\n" +
@@ -1811,6 +1823,7 @@ func file_werbot_v1_access_request_proto_init() {
 		return
 	}
 	file_werbot_v1_agent_proto_init()
+	file_werbot_v1_access_request_proto_msgTypes[0].OneofWrappers = []any{}
 	file_werbot_v1_access_request_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

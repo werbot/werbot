@@ -92,6 +92,8 @@
 		<PropertyRow label={m.requests_status()}>
 			<StatusBadge status={r.status} />
 			{#if r.breakGlass}<Badge tone="alert">{m.requests_break_glass()}</Badge>{/if}
+			<!-- the risk modules computed at creation; it never changes -->
+			{#if r.risk !== undefined}<Badge tone={r.risk >= 70 ? 'alert' : 'base'}>{m.requests_risk({ risk: r.risk })}</Badge>{/if}
 		</PropertyRow>
 		<PropertyRow label={m.requests_requester()}>{r.requesterLogin}</PropertyRow>
 		{#if r.kind !== 'plan'}

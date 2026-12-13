@@ -15,6 +15,8 @@ A request is possible only when an approval policy matches it. `werbot ls` and t
 
 A request is `pending` until an approver decides or it expires. The requester can cancel it while it is pending. An approved request creates one grant per resource; a grant ends at its `expires_at`, on revoke or under a lock. Every step is audited: `access.request.create`, `access.request.approve`, `access.request.deny`, `access.request.cancel`, `approval.expire`, `access.grant.create` and `access.grant.revoke`.
 
+With a module of an Enterprise build that computes risk, a request carries `risk` (0–100): the module sets `approval.risk` when the request is created and it never changes afterwards. The API returns it as `AccessRequest.risk` (unset when no module computed it, `internal/access/rpc_requests.go:241`), and the request drawer shows it as a **Risk** badge, red from 70.
+
 Emails:
 
 - `access_request` goes to every possible approver of a new request, with a link to `<WERBOT_WEB_URL>/requests?id=<id>`.

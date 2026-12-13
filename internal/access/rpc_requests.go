@@ -237,6 +237,9 @@ func (h *RequestHandler) requestToProto(v RequestView) *werbotv1.AccessRequest {
 	if v.Kind == KindPlan {
 		out.Steps = stepsToProto(v.Steps)
 	}
+	if v.Risk != nil {
+		out.Risk = new(int32(*v.Risk)) //nolint:gosec // a risk is 0–100
+	}
 	return out
 }
 
