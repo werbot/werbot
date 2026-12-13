@@ -200,6 +200,14 @@ type Host interface {
 	AuditRetention() time.Duration
 	// LLM is the organization's LLM endpoint with masking (llm.go); usable from Init on.
 	LLM() LLM
+	// AddSessionHook adds h, told about every session the core closes while h.Feature() is enforced (sessions.go); call it only from Init.
+	AddSessionHook(h SessionHook)
+	// Sessions reads the sessions of an organization and their events (sessions.go); usable from Init on.
+	Sessions() Sessions
+	// SearchAudit lists the audit events of the caller's organization with the caller's rights (auditsearch.go).
+	SearchAudit(ctx context.Context, f AuditFilter) ([]AuditRecord, error)
+	// AddPolicyContext adds pc, asked for the context attributes of every new approval while pc.Feature() is enforced (policycontext.go); call it only from Init.
+	AddPolicyContext(pc PolicyContext)
 }
 
 var (

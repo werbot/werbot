@@ -6,8 +6,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/sdk"
@@ -91,6 +95,31 @@ func (h hostPolicy) simulate(ctx context.Context, orgID uuid.UUID, drafts []sdk.
 }
 
 func (hostPolicy) Schema() string { return policy.Schema() }
+
+func (hostPolicy) Validate(cedar string) error {
+	if err := policy.ValidateCustom(cedar); err != nil {
+		return fmt.Errorf("%w: %w", sdk.ErrInvalidArgument, err)
+	}
+	return nil
+}
+
+// CreateCustom checks the caller as the CreateCustomPolicy RPC does behind
+// its interceptors, which CreateCustomTx does not: an owner or admin, not
+// an agent token, with a fresh second factor (Ruling C25).
+func (h hostPolicy) CreateCustom(ctx context.Context, tx pgx.Tx, in sdk.CustomPolicyInput) (uuid.UUID, error) {
+	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
+	if err == nil && p.IsAgent() {
+		err = fmt.Errorf("custom policies are not for agent tokens: %w", apperr.ErrPermissionDenied)
+	}
+	if err != nil {
+		return uuid.Nil, apperr.ToConnect(err)
+	}
+	if err := identity.CheckFreshMFA(ctx); err != nil {
+		return uuid.Nil, err
+	}
+	id, err := h.policy.CreateCustomTx(ctx, tx, p, in)
+	return id, authErr(err)
+}
 
 func policyDrafts(drafts []sdk.PolicyDraft) []policy.Draft {
 	out := make([]policy.Draft, len(drafts))

@@ -79,7 +79,7 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, Agents: s.Agents, WebURL: s.OIDC.WebURL,
 		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer, Credentials: s.Credential, KeyStores: s.registries.KeyStores,
 		Locks: s.registries.Locks, Recordings: s.Recordings.ModuleStore(), KeyStoreInUse: s.Identity.KeyStoreInUse,
-		Policy: s.Policy, History: s.Sessions, AuditRetention: retention}, mods)
+		Policy: s.Policy, History: s.Sessions, Audit: s.Audit, AuditRetention: retention}, mods)
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}

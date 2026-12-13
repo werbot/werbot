@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // The kinds of policy drafts: the object a PolicyDraft adds, replaces or deletes.
@@ -112,8 +113,8 @@ type CustomPolicyInput struct {
 }
 
 // Policy evaluates access requests against the policy of an organization,
-// alone or with drafts applied; it only reads, never writes. Only
-// the core implements Policy: a minor release may add methods to it.
+// alone or with drafts applied, without writing; CreateCustom alone writes.
+// Only the core implements Policy: a minor release may add methods to it.
 type Policy interface {
 	// Evaluate decides reqs (at most 200 000) in order under the live
 	// policy of orgID with drafts (at most 20; none: the live policy)
@@ -130,6 +131,18 @@ type Policy interface {
 	Simulate(ctx context.Context, orgID uuid.UUID, drafts []PolicyDraft, from, to time.Time) (Simulation, error)
 	// Schema is the Cedar schema custom policies are checked against.
 	Schema() string
+	// Validate checks cedar as the CreateCustomPolicy RPC checks a custom
+	// policy text; a refusal is ErrInvalidArgument with the Cedar error and
+	// its position.
+	Validate(cedar string) error
+	// CreateCustom adds the custom policy in to the caller's organization
+	// in tx and audits custom_policy.create as the caller. The caller (in
+	// ctx) is an owner or admin with a fresh second factor, as for the
+	// CreateCustomPolicy RPC; a member, an agent token or a stale factor
+	// is refused with a *connect.Error. Invalid input is
+	// ErrInvalidArgument, a taken name ErrAlreadyExists; a refusal leaves
+	// tx usable, and a rollback of tx removes the policy and its event.
+	CreateCustom(ctx context.Context, tx pgx.Tx, in CustomPolicyInput) (uuid.UUID, error)
 }
 
 // Outcome is d as Simulation compares it: "allow", "deny", or

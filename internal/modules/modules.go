@@ -22,6 +22,7 @@ import (
 
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/agentic"
+	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
@@ -64,9 +65,12 @@ type Config struct {
 	Access *access.Service
 	// Agents freezes agents for Host.Access.
 	Agents *agentic.Service
-	// Policy and History serve Host.Policy: evaluation and the recorded decisions.
+	// Policy and History serve Host.Policy: evaluation and the recorded
+	// decisions; History also serves Host.Sessions and AddSessionHook.
 	Policy  *policy.Service
 	History *session.Service
+	// Audit serves Host.SearchAudit.
+	Audit *audit.Service
 	// AuditRetention is Host.AuditRetention (WERBOT_AUDIT_RETENTION; 0: forever).
 	AuditRetention time.Duration
 	// WebURL is the web UI address of Host.WebURL; New trims a trailing "/".
