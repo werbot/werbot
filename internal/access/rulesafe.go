@@ -93,7 +93,8 @@ func safeEligible(ctx context.Context, r sdk.ApprovalRule, a Approval, user uuid
 func (a Approval) sdk() sdk.Approval {
 	out := sdk.Approval{ID: a.ID, OrgID: a.OrgID, RequesterUserID: a.RequesterID, AgentRunID: a.AgentRunID, PolicyID: a.PolicyID,
 		ResourceID: a.ResourceID, Kind: string(a.Kind), Status: a.Status, Step: a.Step, CreatedAt: a.CreatedAt, ExpiresAt: a.ExpiresAt,
-		Ticket: a.Ticket, Reason: a.Reason, Title: a.view.title, URL: a.view.url, PolicyIDs: a.view.policyIDs, GrantsUntil: a.view.grantsUntil}
+		Ticket: a.Ticket, Reason: a.Reason, Title: a.view.title, URL: a.view.url, PolicyIDs: a.view.policyIDs, GrantsUntil: a.view.grantsUntil,
+		BreakGlass: a.BreakGlass, Risk: a.Risk}
 	if a.StepDeadline != nil {
 		out.StepDeadline = *a.StepDeadline
 	}

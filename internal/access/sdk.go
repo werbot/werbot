@@ -142,21 +142,25 @@ func grantSettings(ctx context.Context, st Store, orgID uuid.UUID) (Settings, er
 		GrantMaxTTL: time.Duration(r.GrantMaxTtlSecs) * time.Second}, err
 }
 
-// Get returns approval id of any organization with its title, URL, policy
-// and the end of its live grants.
+// Get returns approval id of any organization with its title, URL, policy,
+// the end of its live grants, its risk and, while a policy context provider
+// is active, its facts.
 func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approval, error) {
-	var row dbq.GetApprovalAnyOrgRow
-	err := dbx.System(ctx, x.s.pool, dbx.ReasonModule, func(tx pgx.Tx) (err error) {
-		row, err = newStore(tx).GetApprovalAnyOrg(ctx, approvalID)
-		return err
+	var out sdk.Approval
+	err := dbx.System(ctx, x.s.pool, dbx.ReasonModule, func(tx pgx.Tx) error {
+		row, err := newStore(tx).GetApprovalAnyOrg(ctx, approvalID)
+		if err != nil {
+			return err
+		}
+		if out, err = x.s.sdkOf(row); err != nil || len(x.s.activeContexts()) == 0 {
+			return err
+		}
+		return storedFacts(ctx, tx, row.Approval, &out)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sdk.Approval{}, sdkErr(errApprovalNotFound)
 	}
-	if err != nil {
-		return sdk.Approval{}, err
-	}
-	return x.s.sdkOf(row)
+	return out, err
 }
 
 // AddApprovers adds the enabled members among userIDs, but the requester,

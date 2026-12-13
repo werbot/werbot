@@ -103,12 +103,22 @@ func (s *Service) ProposePlan(ctx context.Context, p principal.Principal, in Pla
 	if !slices.ContainsFunc(steps, func(st PlanStep) bool { return st.Decision == DecisionApproval }) {
 		return Approval{Steps: steps}, nil
 	}
-	set, err := s.settings.AccessSettings(ctx, p.OrgID)
+	return s.newPlan(ctx, Approval{OrgID: p.OrgID, RequesterID: p.UserID, Kind: KindPlan, AgentRunID: p.RunID, Duration: ttl,
+		Reason: reason, Steps: steps}, runEnd)
+}
+
+// newPlan stores plan a, pending until at most runEnd, after the policy
+// context providers saw it.
+func (s *Service) newPlan(ctx context.Context, a Approval, runEnd time.Time) (Approval, error) {
+	set, err := s.settings.AccessSettings(ctx, a.OrgID)
 	if err != nil {
 		return Approval{}, err
 	}
-	a := Approval{OrgID: p.OrgID, RequesterID: p.UserID, Kind: KindPlan, AgentRunID: p.RunID, Duration: ttl, Reason: reason, Steps: steps}
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	stamp(&a)
+	if _, err := s.contextFor(ctx, &a); err != nil {
+		return Approval{}, err
+	}
+	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st Store, tx pgx.Tx) error {
 		return s.createPlan(ctx, st, tx, &a, min(set.RequestPendingTTL, time.Until(runEnd)))
 	})
 	if err != nil {

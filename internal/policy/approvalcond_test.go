@@ -69,12 +69,12 @@ func TestEvalApprovalCondition(t *testing.T) {
 		"string risk":       {"risk": "10"},
 		"float risk":        {"risk": 1.5},
 		"bool risk":         {"risk": true},
+		"other attribute":   {"level": 10},
 		"int32 risk":        {"risk": int32(10)},
 	} {
 		assert.False(t, EvalApprovalCondition(cond, attrs), name)
 	}
 	assert.True(t, EvalApprovalCondition("true", nil), "a constant condition approves like mode auto")
-	assert.True(t, EvalApprovalCondition(`context.env == "prod" && context.on`, map[string]any{"env": "prod", "on": true}), "strings and bools")
 	assert.True(t, EvalApprovalCondition("context.risk > 0", map[string]any{"risk": 1}), "control: the overflow case below is the only change")
 	assert.False(t, EvalApprovalCondition("context.risk + 9223372036854775807 > 0", map[string]any{"risk": 1}), "overflow")
 	assert.False(t, EvalApprovalCondition("risk <", map[string]any{"risk": 1}), "not an expression")

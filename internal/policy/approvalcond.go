@@ -20,8 +20,8 @@ func conditionPolicy(cond string) []byte {
 
 // EvalApprovalCondition reports whether cond holds for attrs: the condition
 // policy decides ApprovalAutoAction for a nil-id user and resource without
-// entities. Attributes of type int and int64 are Long, bool and string are
-// themselves, others are skipped. Any error is false: a text that is not
+// entities. Attributes of type int and int64 are Long (every attribute of
+// ApprovalContextAttrs is), others are skipped. Any error is false: a text that is not
 // exactly one policy, and a condition that errors (Cedar never satisfies it).
 func EvalApprovalCondition(cond string, attrs map[string]any) bool {
 	list, err := cedar.NewPolicyListFromBytes("condition", conditionPolicy(cond))
@@ -48,10 +48,6 @@ func conditionContext(attrs map[string]any) cedar.Record {
 			m[cedar.String(k)] = cedar.Long(v)
 		case int64:
 			m[cedar.String(k)] = cedar.Long(v)
-		case bool:
-			m[cedar.String(k)] = cedar.Boolean(v)
-		case string:
-			m[cedar.String(k)] = cedar.String(v)
 		}
 	}
 	return cedar.NewRecord(m)

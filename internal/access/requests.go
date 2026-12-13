@@ -72,11 +72,15 @@ func toApproval(r dbq.Approval) (Approval, error) {
 	return a, nil
 }
 
-// insert stores a with status, expiring after ttl, and returns the stored row.
+// insert stores a (stamped) with status, expiring ttl after its creation,
+// and returns the stored row.
 func insert(ctx context.Context, st Store, a Approval, status string, ttl time.Duration) (Approval, error) {
-	arg := dbq.CreateApprovalParams{OrgID: a.OrgID, Kind: string(a.Kind), RequesterUserID: a.RequesterID, AgentRunID: a.AgentRunID,
+	arg := dbq.CreateApprovalParams{ID: a.ID, OrgID: a.OrgID, Kind: string(a.Kind), RequesterUserID: a.RequesterID, AgentRunID: a.AgentRunID,
 		ResourceID: a.ResourceID, CommandSha256: a.CommandSHA256, Classes: a.Classes, Reason: a.Reason, PolicyID: a.PolicyID,
-		BreakGlass: a.BreakGlass, Status: status, ExpiresSecs: ttl.Seconds(), GatewayInstanceID: a.InstanceID}
+		BreakGlass: a.BreakGlass, Status: status, ExpiresSecs: ttl.Seconds(), GatewayInstanceID: a.InstanceID, CreatedAt: a.CreatedAt}
+	if a.Risk != nil {
+		arg.Risk = new(int32(*a.Risk)) //nolint:gosec // a risk is 0–100
+	}
 	if a.Kind == KindCommand {
 		arg.Command = &a.Command
 	} else {
@@ -152,8 +156,13 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 	}
 	a := Approval{OrgID: p.OrgID, RequesterID: p.UserID, AgentRunID: p.RunID, Kind: KindAccess, ResourceID: in.ResourceID,
 		Selector: in.Selector, Reason: reason, BreakGlass: in.BreakGlass, Ticket: ticket}
+	stamp(&a)
+	attrs, err := s.contextFor(ctx, &a)
+	if err != nil {
+		return Approval{}, err
+	}
 	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
-		return s.createTx(ctx, st, tx, &a, in, set)
+		return s.createTx(ctx, st, tx, &a, in, set, attrs)
 	})
 	if err != nil {
 		return Approval{}, err
@@ -162,15 +171,16 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 }
 
 // createApproved stores an auto or break-glass request as approved, grants
-// it and then runs the hooks.
-func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, ts []target) error {
+// it and then runs the hooks; byCondition are the policies whose auto
+// condition approved it.
+func (s *Service) createApproved(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, ts []target, byCondition []uuid.UUID) error {
 	stored, err := insert(ctx, st, *a, StatusApproved, a.Duration)
 	if err != nil {
 		return err
 	}
 	*a = stored
 	s.setView(e, a)
-	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a)); err != nil {
+	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a, byCondition)); err != nil {
 		return err
 	}
 	if err := s.grantApproved(ctx, st, tx, e, *a, ts); err != nil {
@@ -204,9 +214,13 @@ func (s *Service) grantApproved(ctx context.Context, st Store, tx pgx.Tx, e eval
 	return s.channelEvent(ctx, tx, sdk.NotifyBreakGlass, a, memberIDs(managers))
 }
 
-// createData is the audit data of a new access request.
-func createData(a Approval) map[string]any {
-	d := map[string]any{"kind": a.Kind, "duration": formatDuration(a.Duration), "break_glass": a.BreakGlass}
+// createData is the audit data of a new access request; byCondition are
+// the policies whose auto condition approved it.
+func createData(a Approval, byCondition []uuid.UUID) map[string]any {
+	d := withRisk(map[string]any{"kind": a.Kind, "duration": formatDuration(a.Duration), "break_glass": a.BreakGlass}, a)
+	if len(byCondition) > 0 {
+		d["auto_condition_policy_ids"] = byCondition
+	}
 	if a.ResourceID != nil {
 		d["resource_id"] = a.ResourceID
 	} else {

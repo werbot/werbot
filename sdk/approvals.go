@@ -60,6 +60,21 @@ type Approval struct {
 	// GrantsUntil is the latest end of the approval's unrevoked, unexpired
 	// grants; nil: none.
 	GrantsUntil *time.Time
+	// Classes, ResourceLabels and RecentDenials are the facts the policy
+	// context providers see; Get and View set them only while a provider is
+	// active. Classes are the command classes of a command approval, the
+	// union of the classes of the steps of a plan; nil for an access request.
+	Classes    []string
+	BreakGlass bool
+	// ResourceLabels are the labels of the approval's resource, or its
+	// label selector; a plan has one entry per step.
+	ResourceLabels []map[string]string
+	// RecentDenials counts the session.deny events of the requester (an
+	// agent's sponsor) in the 24 hours before CreatedAt.
+	RecentDenials int
+	// Risk is the risk score (0–100) the policy context providers gave at
+	// creation; it never changes. nil: not computed.
+	Risk *int
 }
 
 // Vote is one person's decision on an approval.
@@ -142,6 +157,11 @@ type Approvals interface {
 	// It uses its own connection: never call it from a hook or rule while
 	// the core holds its tx.
 	RevokeGrants(ctx context.Context, approvalID uuid.UUID, reason, source string) (int, error)
+	// View returns an approval of the organization of the principal of ctx
+	// as Get does, and whether the principal may decide it: the requester,
+	// an approver, an owner or an admin sees it; anyone else gets
+	// ErrNotFound.
+	View(ctx context.Context, approvalID uuid.UUID) (a Approval, canDecide bool, err error)
 }
 
 var ruleName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)

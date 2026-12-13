@@ -10,8 +10,9 @@ import (
 )
 
 // createTx runs a new access request inside the transaction: policy lookup, then an
-// instant approval (auto, break-glass) or a pending request with mail to approvers.
-func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings) error {
+// instant approval (auto, break-glass, auto conditions holding on attrs) or
+// a pending request with mail to approvers.
+func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings, attrs map[string]any) error {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
 		return err
@@ -29,7 +30,11 @@ func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval
 	}
 	a.PolicyID = &t.PolicyID
 	if a.BreakGlass || t.Auto {
-		return s.createApproved(ctx, st, tx, e, a, ts)
+		return s.createApproved(ctx, st, tx, e, a, ts, nil)
+	}
+	ms, _ := e.matches(*a)
+	if byCondition, ok := s.autoByCondition(ms, attrs); ok {
+		return s.createApproved(ctx, st, tx, e, a, ts, byCondition)
 	}
 	return s.createPending(ctx, st, tx, e, a, t, set)
 }
@@ -67,7 +72,7 @@ func (s *Service) createPending(ctx context.Context, st Store, tx pgx.Tx, e eval
 		return err
 	}
 	s.setView(e, a)
-	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a)); err != nil {
+	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a, nil)); err != nil {
 		return err
 	}
 	if to, err = s.started(ctx, st, tx, a, to); err != nil {

@@ -6,14 +6,16 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// registry holds the approval rules and hooks of the modules, each with
-// active, which tells whether its license lets it run now.
+// registry holds the approval rules, hooks and policy context providers of
+// the modules, each with active, which tells whether its license lets it
+// run now.
 // ponytail: no mutex, written only during module Init, read after serving
 // starts; add one if rules ever register at run time.
 type registry struct {
 	rules    map[string]gated[sdk.ApprovalRule]
 	hooks    []gated[sdk.ApprovalHook]
 	channels map[string]bool // the kinds of the approval channels
+	contexts []policyContext
 }
 
 // gated is a registered value and whether its license lets it run now.

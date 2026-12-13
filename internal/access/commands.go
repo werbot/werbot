@@ -35,14 +35,20 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 	sum := sha256.Sum256([]byte(in.Command))
 	a := Approval{OrgID: in.OrgID, RequesterID: in.UserID, Kind: KindCommand, AgentRunID: in.AgentRunID, ResourceID: &in.ResourceID,
 		InstanceID: &in.InstanceID, Command: in.Command, CommandSHA256: sum[:], Classes: in.Classes}
-	err = s.tx(ctx, in.OrgID, in.UserID, func(st Store, tx pgx.Tx) error {
-		if plan, ok, err := matchPlan(ctx, st, a); err != nil || ok {
-			a = plan
-			return err
-		}
-		reused, ok, err := reuseCommand(ctx, st, a)
+	stamp(&a)
+	if len(s.activeContexts()) > 0 { // only a new approval goes to the providers
+		found, ok, err := s.existingCommand(ctx, a)
 		if err != nil || ok {
-			a = reused
+			return found, err
+		}
+		if _, err := s.contextFor(ctx, &a); err != nil {
+			return Approval{}, err
+		}
+	}
+	err = s.tx(ctx, in.OrgID, in.UserID, func(st Store, tx pgx.Tx) error {
+		found, ok, err := existing(ctx, st, a)
+		if err != nil || ok {
+			a = found
 			return err
 		}
 		a, err = s.createCommand(ctx, st, tx, a, in.Reasons, set.CommandApprovalTTL)
@@ -52,6 +58,24 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 		return Approval{}, err
 	}
 	return a, nil
+}
+
+// existingCommand is existing in a transaction of its own.
+func (s *Service) existingCommand(ctx context.Context, a Approval) (found Approval, ok bool, err error) {
+	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st Store, _ pgx.Tx) error {
+		found, ok, err = existing(ctx, st, a)
+		return err
+	})
+	return found, ok, err
+}
+
+// existing is the approval that already decides command a: an approved plan
+// step of its run (matchPlan) or an approval to reuse (reuseCommand).
+func existing(ctx context.Context, st Store, a Approval) (Approval, bool, error) {
+	if plan, ok, err := matchPlan(ctx, st, a); err != nil || ok {
+		return plan, ok, err
+	}
+	return reuseCommand(ctx, st, a)
 }
 
 // reuseCommand finds the approval the requester (and agent run) already has
@@ -124,7 +148,7 @@ func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Appr
 		return a, err
 	}
 	if err := auditAs(ctx, tx, a.OrgID, "gateway", &a.RequesterID, "access.request.create", "approval", a.ID,
-		map[string]any{"kind": KindCommand, "classes": a.Classes, "reasons": reasons}); err != nil {
+		withRisk(map[string]any{"kind": KindCommand, "classes": a.Classes, "reasons": reasons}, a)); err != nil {
 		return a, err
 	}
 	if to, err = s.started(ctx, st, tx, &a, to); err != nil {

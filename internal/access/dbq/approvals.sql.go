@@ -40,16 +40,19 @@ func (q *Queries) CancelApproval(ctx context.Context, arg CancelApprovalParams) 
 }
 
 const createApproval = `-- name: CreateApproval :one
-INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration,
-    command, command_sha256, classes, reason, policy_id, break_glass, status, decided_at, expires_at, gateway_instance_id, ticket)
-VALUES ($1, $2, $3, $4, $5, $6,
-    make_interval(secs => $7::float8), $8, $9, $10,
-    $11, $12, $13, $14::text, CASE WHEN $14::text = 'pending' THEN NULL ELSE now() END,
-    now() + make_interval(secs => $15::float8), $16, $17)
+INSERT INTO approval (id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration,
+    command, command_sha256, classes, reason, policy_id, break_glass, status, decided_at, expires_at, gateway_instance_id, ticket,
+    created_at, risk)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    make_interval(secs => $8::float8), $9, $10, $11,
+    $12, $13, $14, $15::text, CASE WHEN $15::text = 'pending' THEN NULL ELSE now() END,
+    $16::timestamptz + make_interval(secs => $17::float8), $18, $19,
+    $16::timestamptz, $20::int)
 RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket, risk
 `
 
 type CreateApprovalParams struct {
+	ID                uuid.UUID
 	OrgID             uuid.UUID
 	Kind              string
 	RequesterUserID   uuid.UUID
@@ -64,14 +67,19 @@ type CreateApprovalParams struct {
 	PolicyID          *uuid.UUID
 	BreakGlass        bool
 	Status            string
+	CreatedAt         time.Time
 	ExpiresSecs       float64
 	GatewayInstanceID *uuid.UUID
 	Ticket            *string
+	Risk              *int32
 }
 
-// A status other than pending is decided now.
+// The caller picks id and created_at (the policy context providers saw
+// them) and the risk, which no other query writes. A status other than
+// pending is decided now.
 func (q *Queries) CreateApproval(ctx context.Context, arg CreateApprovalParams) (Approval, error) {
 	row := q.db.QueryRow(ctx, createApproval,
+		arg.ID,
 		arg.OrgID,
 		arg.Kind,
 		arg.RequesterUserID,
@@ -86,9 +94,11 @@ func (q *Queries) CreateApproval(ctx context.Context, arg CreateApprovalParams) 
 		arg.PolicyID,
 		arg.BreakGlass,
 		arg.Status,
+		arg.CreatedAt,
 		arg.ExpiresSecs,
 		arg.GatewayInstanceID,
 		arg.Ticket,
+		arg.Risk,
 	)
 	var i Approval
 	err := row.Scan(

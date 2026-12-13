@@ -65,19 +65,17 @@ func ValidateCustom(cedarText string) error {
 
 // ValidateApprovalCondition checks an auto-approval condition before it is
 // stored: 1–maxConditionBytes bytes without '{', '}', ';' or '@'
-// (ErrConditionShape), one policy as conditionPolicy, and the strict
+// (ErrConditionShape), parsed as conditionPolicy, and the strict
 // conditionSchema, so it reads only the context attributes of
 // ApprovalContextAttrs with their types.
 func ValidateApprovalCondition(cond string) error {
 	if cond == "" || len(cond) > maxConditionBytes || strings.ContainsAny(cond, "{};@") {
 		return ErrConditionShape
 	}
+	// Without ';' the template parses into at most one policy.
 	list, err := cedar.NewPolicyListFromBytes("condition", conditionPolicy(cond))
 	if err != nil {
 		return fmt.Errorf("invalid auto condition: %w", err)
-	}
-	if len(list) != 1 {
-		return ErrConditionShape
 	}
 	v, err := schemaValidator(conditionSchema())
 	if err != nil {

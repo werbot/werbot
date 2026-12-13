@@ -40,7 +40,7 @@ func (s *Service) createPlan(ctx context.Context, st Store, tx pgx.Tx, a *Approv
 		}
 	}
 	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID,
-		map[string]any{"kind": KindPlan, "steps": len(a.Steps)}); err != nil {
+		withRisk(map[string]any{"kind": KindPlan, "steps": len(a.Steps)}, *a)); err != nil {
 		return err
 	}
 	if to, err = s.started(ctx, st, tx, a, to); err != nil {
