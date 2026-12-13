@@ -46,7 +46,7 @@ VALUES ($1, $2, $3, $4, $5, $6,
     make_interval(secs => $7::float8), $8, $9, $10,
     $11, $12, $13, $14::text, CASE WHEN $14::text = 'pending' THEN NULL ELSE now() END,
     now() + make_interval(secs => $15::float8), $16, $17)
-RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket
+RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket, risk
 `
 
 type CreateApprovalParams struct {
@@ -119,6 +119,7 @@ func (q *Queries) CreateApproval(ctx context.Context, arg CreateApprovalParams) 
 		&i.RuleSnapshot,
 		&i.StepDeadline,
 		&i.Ticket,
+		&i.Risk,
 	)
 	return i, err
 }
@@ -185,7 +186,7 @@ UPDATE approval SET status = $1, decided_by = $2, decided_at = now(), comment = 
         ELSE now() + make_interval(secs => $4::float8) END
 WHERE approval.id = $5 AND approval.org_id = $6 AND approval.status = 'pending' AND approval.expires_at > now()
     AND (approval.step_deadline IS NULL OR approval.step_deadline > now())
-RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket
+RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket, risk
 `
 
 type DecideApprovalParams struct {
@@ -238,12 +239,13 @@ func (q *Queries) DecideApproval(ctx context.Context, arg DecideApprovalParams) 
 		&i.RuleSnapshot,
 		&i.StepDeadline,
 		&i.Ticket,
+		&i.Risk,
 	)
 	return i, err
 }
 
 const decidedCommands = `-- name: DecidedCommands :many
-SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket FROM approval
+SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket, risk FROM approval
 WHERE org_id = $1 AND kind = 'command' AND gateway_instance_id = $2::uuid
   AND status IN ('approved', 'denied') AND decided_at > $3::timestamptz
 ORDER BY decided_at, id
@@ -293,6 +295,7 @@ func (q *Queries) DecidedCommands(ctx context.Context, arg DecidedCommandsParams
 			&i.RuleSnapshot,
 			&i.StepDeadline,
 			&i.Ticket,
+			&i.Risk,
 		); err != nil {
 			return nil, err
 		}
@@ -360,7 +363,7 @@ func (q *Queries) ExpireApprovals(ctx context.Context) ([]ExpireApprovalsRow, er
 }
 
 const getApproval = `-- name: GetApproval :one
-SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket FROM approval WHERE id = $1 AND org_id = $2
+SELECT id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket, risk FROM approval WHERE id = $1 AND org_id = $2
 `
 
 type GetApprovalParams struct {
@@ -399,6 +402,7 @@ func (q *Queries) GetApproval(ctx context.Context, arg GetApprovalParams) (Appro
 		&i.RuleSnapshot,
 		&i.StepDeadline,
 		&i.Ticket,
+		&i.Risk,
 	)
 	return i, err
 }
@@ -425,7 +429,7 @@ func (q *Queries) GetApprovalState(ctx context.Context, arg GetApprovalStatePara
 }
 
 const listApprovals = `-- name: ListApprovals :many
-SELECT a.id, a.org_id, a.kind, a.requester_user_id, a.agent_run_id, a.resource_id, a.label_selector, a.duration, a.command, a.command_sha256, a.classes, a.reason, a.policy_id, a.break_glass, a.status, a.decided_by, a.decided_at, a.comment, a.expires_at, a.gateway_instance_id, a.created_at, a.explanation, a.step, a.rule, a.rule_snapshot, a.step_deadline, a.ticket, u.login AS requester_login, coalesce(r.name, '')::text AS resource_name
+SELECT a.id, a.org_id, a.kind, a.requester_user_id, a.agent_run_id, a.resource_id, a.label_selector, a.duration, a.command, a.command_sha256, a.classes, a.reason, a.policy_id, a.break_glass, a.status, a.decided_by, a.decided_at, a.comment, a.expires_at, a.gateway_instance_id, a.created_at, a.explanation, a.step, a.rule, a.rule_snapshot, a.step_deadline, a.ticket, a.risk, u.login AS requester_login, coalesce(r.name, '')::text AS resource_name
 FROM approval a
 JOIN users u ON u.id = a.requester_user_id
 LEFT JOIN resource r ON r.id = a.resource_id AND r.org_id = a.org_id
@@ -500,6 +504,7 @@ func (q *Queries) ListApprovals(ctx context.Context, arg ListApprovalsParams) ([
 			&i.Approval.RuleSnapshot,
 			&i.Approval.StepDeadline,
 			&i.Approval.Ticket,
+			&i.Approval.Risk,
 			&i.RequesterLogin,
 			&i.ResourceName,
 		); err != nil {
@@ -635,7 +640,7 @@ WHERE a.org_id = $2::uuid AND a.id = (
     ORDER BY p.created_at DESC, p.id DESC
     LIMIT 1
     FOR UPDATE)
-RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket
+RETURNING id, org_id, kind, requester_user_id, agent_run_id, resource_id, label_selector, duration, command, command_sha256, classes, reason, policy_id, break_glass, status, decided_by, decided_at, comment, expires_at, gateway_instance_id, created_at, explanation, step, rule, rule_snapshot, step_deadline, ticket, risk
 `
 
 type ReuseCommandApprovalParams struct {
@@ -691,6 +696,7 @@ func (q *Queries) ReuseCommandApproval(ctx context.Context, arg ReuseCommandAppr
 		&i.RuleSnapshot,
 		&i.StepDeadline,
 		&i.Ticket,
+		&i.Risk,
 	)
 	return i, err
 }

@@ -110,6 +110,7 @@ type Approval struct {
 	RuleSnapshot      []byte
 	StepDeadline      *time.Time
 	Ticket            *string
+	Risk              *int32
 }
 
 type ApprovalApprover struct {
@@ -148,6 +149,7 @@ type ApprovalPolicy struct {
 	CreatedAt        time.Time
 	Rule             *string
 	ChatApprove      bool
+	AutoCondition    *string
 }
 
 type ApprovalVote struct {

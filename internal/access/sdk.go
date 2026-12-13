@@ -214,9 +214,10 @@ func (sdkApprovals) SetPolicyRule(ctx context.Context, tx pgx.Tx, orgID, policyI
 		n, err = newStore(sp).SetPolicyRule(ctx, dbq.SetPolicyRuleParams{Rule: rule, ID: policyID, OrgID: orgID})
 		return err
 	})
+	if refusal, ok := policyRefusals[pgConstraint(err)]; ok {
+		return sdkErr(refusal)
+	}
 	switch {
-	case pgConstraint(err) == "approval_policy_rule_manual":
-		err = errRuleNotManual
 	case pgConstraint(err) == "approval_policy_rule_check":
 		err = invalid("invalid approval rule name %q", rule)
 	case err == nil && n == 0:

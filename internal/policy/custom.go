@@ -3,6 +3,7 @@ package policy
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -19,6 +20,13 @@ import (
 
 // maxCustomPolicyBytes is the size limit of a custom Cedar text.
 const maxCustomPolicyBytes = 65536
+
+// maxConditionBytes is the size limit of an auto-approval condition.
+const maxConditionBytes = 1024
+
+// ErrConditionShape refuses an auto-approval condition that is empty, too
+// long or has a character that could end the expression.
+var ErrConditionShape = errors.New("auto condition must be a single Cedar expression")
 
 // Trial request fixtures: user trialUser in team trialTeam, a resource
 // without labels, Monday 10:00 UTC.
@@ -55,10 +63,50 @@ func ValidateCustom(cedarText string) error {
 	return nil
 }
 
+// ValidateApprovalCondition checks an auto-approval condition before it is
+// stored: 1–maxConditionBytes bytes without '{', '}', ';' or '@'
+// (ErrConditionShape), one policy as conditionPolicy, and the strict
+// conditionSchema, so it reads only the context attributes of
+// ApprovalContextAttrs with their types.
+func ValidateApprovalCondition(cond string) error {
+	if cond == "" || len(cond) > maxConditionBytes || strings.ContainsAny(cond, "{};@") {
+		return ErrConditionShape
+	}
+	list, err := cedar.NewPolicyListFromBytes("condition", conditionPolicy(cond))
+	if err != nil {
+		return fmt.Errorf("invalid auto condition: %w", err)
+	}
+	if len(list) != 1 {
+		return ErrConditionShape
+	}
+	v, err := schemaValidator(conditionSchema())
+	if err != nil {
+		return err
+	}
+	if err := v.Policy("condition", (*xast.Policy)(list[0].AST())); err != nil {
+		return fmt.Errorf("invalid auto condition: %w", err)
+	}
+	return nil
+}
+
+// conditionSchema is the schema of auto-approval conditions: the action
+// ApprovalAutoAction with the context of ApprovalContextAttrs.
+func conditionSchema() string {
+	attrs := make([]string, 0, len(ApprovalContextAttrs))
+	for _, k := range slices.Sorted(maps.Keys(ApprovalContextAttrs)) {
+		attrs = append(attrs, k+": "+ApprovalContextAttrs[k])
+	}
+	return fmt.Sprintf("namespace Werbot { entity User; entity Resource; action %q appliesTo "+
+		"{ principal: [User], resource: [Resource], context: { %s } }; }", ApprovalAutoAction, strings.Join(attrs, ", "))
+}
+
 // validator checks policies against Schema() in strict mode.
-func validator() (*validate.Validator, error) {
+func validator() (*validate.Validator, error) { return schemaValidator(Schema()) }
+
+// schemaValidator checks policies against the schema text in strict mode.
+func schemaValidator(text string) (*validate.Validator, error) {
 	var s schema.Schema
-	if err := s.UnmarshalCedar([]byte(Schema())); err != nil {
+	if err := s.UnmarshalCedar([]byte(text)); err != nil {
 		return nil, fmt.Errorf("policy: schema: %w", err)
 	}
 	rs, err := s.Resolve()

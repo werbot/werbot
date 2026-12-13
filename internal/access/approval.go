@@ -63,9 +63,13 @@ type ApprovalPolicy struct {
 	CreatedAt                           time.Time
 	Rule                                string // the module approval rule of a manual policy; "" the core rule
 	ChatApprove                         bool   // approvers may decide from a chat
+	AutoCondition                       string // the Cedar auto-approval condition of a manual policy; "" none
 	// SetRule is input of UpdateApprovalPolicy only: nil or the current rule
 	// keeps the rule, "" removes it; a module sets any other value.
 	SetRule *string
+	// SetAutoCondition is input of UpdateApprovalPolicy only: nil keeps the
+	// condition, "" removes it.
+	SetAutoCondition *string
 }
 
 // Approval is an access request, a command approval or a plan.
@@ -89,6 +93,7 @@ type Approval struct {
 	Rule                                                    string     // the module approval rule; "" the core rule
 	Ticket                                                  string     // the ITSM ticket key of an access request; "" none
 	RuleSnapshot                                            json.RawMessage
+	Risk                                                    *int       // the risk modules computed at creation; nil: not computed
 	Votes                                                   []Vote     // with views and decisions
 	approvers                                               []stepUser // enabled members a module added, every step
 	view                                                    sdkView    // for the creation hooks and Approvals.Get only

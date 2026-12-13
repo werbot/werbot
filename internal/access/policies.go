@@ -16,8 +16,21 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// errRuleManaged refuses a rule the API was asked to set: modules set rules.
-var errRuleManaged = fmt.Errorf("approval rule is managed by its module: %w", apperr.ErrInvalidArgument)
+// Refusals of policy writes.
+var (
+	// errRuleManaged refuses a rule the API was asked to set: modules set rules.
+	errRuleManaged        = fmt.Errorf("approval rule is managed by its module: %w", apperr.ErrInvalidArgument)
+	errConditionNotManual = fmt.Errorf("auto condition applies only to manual policies: %w", apperr.ErrInvalidArgument)
+	errRuleAndCondition   = fmt.Errorf("approval rule and auto condition cannot be combined: %w", apperr.ErrInvalidArgument)
+)
+
+// policyRefusals are the refusals of the approval_policy constraints that
+// tie a module rule and an auto condition to manual policies.
+var policyRefusals = map[string]error{
+	"approval_policy_rule_manual":           errRuleNotManual,
+	"approval_policy_auto_condition_manual": errConditionNotManual,
+	"approval_policy_auto_condition_rule":   errRuleAndCondition,
+}
 
 const (
 	defaultPolicyDuration = 8 * time.Hour
@@ -106,6 +119,9 @@ func toPolicy(r dbq.ListApprovalPoliciesRow) (ApprovalPolicy, error) {
 		ChatApprove: r.ChatApprove}
 	if r.Rule != nil {
 		p.Rule = *r.Rule
+	}
+	if r.AutoCondition != nil {
+		p.AutoCondition = *r.AutoCondition
 	}
 	for _, f := range []struct {
 		raw []byte
@@ -230,9 +246,10 @@ func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in App
 		data["name"], data["mode"], data["break_glass"], data["chat_approve"] = out.Name, out.Mode, out.BreakGlass, out.ChatApprove
 		return audit(ctx, tx, p.OrgID, p.UserID, action, "approval_policy", out.ID, data)
 	})
+	if refusal, ok := policyRefusals[pgConstraint(err)]; ok {
+		return ApprovalPolicy{}, refusal
+	}
 	switch {
-	case pgConstraint(err) == "approval_policy_rule_manual":
-		return ApprovalPolicy{}, errRuleNotManual
 	case errors.Is(err, pgx.ErrNoRows):
 		return ApprovalPolicy{}, fmt.Errorf("approval policy not found: %w", apperr.ErrNotFound)
 	case isUniqueViolation(err):
