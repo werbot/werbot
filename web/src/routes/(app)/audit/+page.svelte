@@ -35,7 +35,9 @@
 	let attempt = $state(0);
 	let loaded = $state(false);
 	let actors = $state<SelectOption[]>([]);
-	let selected = $state('');
+	// ?id=<uuid> opens that event: other pages link to it; a row click opens another; anything else is ignored
+	const linkedId = $derived(page.url.searchParams.get('id') ?? '');
+	let selected = $derived(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(linkedId) ? linkedId : '');
 
 	const day = (v: string) => (v ? new Date(`${v}T00:00`) : null);
 

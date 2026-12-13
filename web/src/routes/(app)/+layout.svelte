@@ -5,6 +5,7 @@
 	import { auth } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import { itemFor, navSections, sectionFor } from '#lib/shell/nav.js';
+	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
 	import PrimaryMenu from '#lib/shell/PrimaryMenu.svelte';
 	import ContextColumn from '#lib/shell/ContextColumn.svelte';
@@ -17,7 +18,7 @@
 
 	let manager = $derived(data.session.role === Role.OWNER || data.session.role === Role.ADMIN);
 	// owner, admin or member: the role names of #lib/features
-	let role = $derived(Role[data.session.role]?.toLowerCase() ?? '');
+	let role = $derived(roleName(data.session.role));
 	let sections = $derived(navSections(manager, data.features, role));
 	let notices = $derived(banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null));
 	let section = $derived(sectionFor(sections, page.url.pathname));

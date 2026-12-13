@@ -56,7 +56,7 @@ func (h *ApprovalPolicyHandler) CreateApprovalPolicy(ctx context.Context, req *c
 	m := req.Msg
 	in, err := policyFromProto(m.GetName(), m.GetMode(), m.GetResourceSelector(), m.GetRequesters(), m.GetApprovers(), m.GetMaxDuration(),
 		m.GetRequireReason(), m.GetFourEyes(), m.GetBreakGlass())
-	in.ChatApprove = m.GetChatApprove()
+	in.ChatApprove, in.AutoCondition = m.GetChatApprove(), m.GetAutoCondition()
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
@@ -79,7 +79,7 @@ func (h *ApprovalPolicyHandler) UpdateApprovalPolicy(ctx context.Context, req *c
 	if err == nil {
 		in.ID, err = parseID(m.GetId())
 	}
-	in.SetRule, in.ChatApprove = m.Rule, m.GetChatApprove()
+	in.SetRule, in.ChatApprove, in.SetAutoCondition = m.Rule, m.GetChatApprove(), m.AutoCondition
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
@@ -146,6 +146,9 @@ func policyToProto(p ApprovalPolicy) *werbotv1.ApprovalPolicy {
 		CreatedAt: timestamppb.New(p.CreatedAt), Rule: p.Rule, ChatApprove: p.ChatApprove}
 	if p.CreatedBy != nil {
 		out.CreatedBy = p.CreatedBy.String()
+	}
+	if p.AutoCondition != "" {
+		out.AutoCondition = &p.AutoCondition
 	}
 	return out
 }

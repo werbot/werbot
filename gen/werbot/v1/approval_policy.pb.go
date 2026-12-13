@@ -45,7 +45,10 @@ type ApprovalPolicy struct {
 	// Approvers may decide requests under this manual policy from a chat
 	// (Slack, Teams, Telegram); a request needs it on every manual policy that
 	// governs it.
-	ChatApprove   bool `protobuf:"varint,14,opt,name=chat_approve,json=chatApprove,proto3" json:"chat_approve,omitempty"`
+	ChatApprove bool `protobuf:"varint,14,opt,name=chat_approve,json=chatApprove,proto3" json:"chat_approve,omitempty"`
+	// The Cedar condition on the request context that approves requests under
+	// this manual policy without a vote; unset: none.
+	AutoCondition *string `protobuf:"bytes,15,opt,name=auto_condition,json=autoCondition,proto3,oneof" json:"auto_condition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -178,6 +181,13 @@ func (x *ApprovalPolicy) GetChatApprove() bool {
 	return false
 }
 
+func (x *ApprovalPolicy) GetAutoCondition() string {
+	if x != nil && x.AutoCondition != nil {
+		return *x.AutoCondition
+	}
+	return ""
+}
+
 type ListApprovalPoliciesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -271,6 +281,9 @@ type CreateApprovalPolicyRequest struct {
 	FourEyes      bool                 `protobuf:"varint,9,opt,name=four_eyes,json=fourEyes,proto3" json:"four_eyes,omitempty"`
 	BreakGlass    bool                 `protobuf:"varint,10,opt,name=break_glass,json=breakGlass,proto3" json:"break_glass,omitempty"`
 	ChatApprove   bool                 `protobuf:"varint,14,opt,name=chat_approve,json=chatApprove,proto3" json:"chat_approve,omitempty"`
+	// A Cedar condition on the request context (manual policies only); unset
+	// or "": none.
+	AutoCondition *string `protobuf:"bytes,15,opt,name=auto_condition,json=autoCondition,proto3,oneof" json:"auto_condition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -375,6 +388,13 @@ func (x *CreateApprovalPolicyRequest) GetChatApprove() bool {
 	return false
 }
 
+func (x *CreateApprovalPolicyRequest) GetAutoCondition() string {
+	if x != nil && x.AutoCondition != nil {
+		return *x.AutoCondition
+	}
+	return ""
+}
+
 type CreateApprovalPolicyResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ApprovalPolicy *ApprovalPolicy        `protobuf:"bytes,1,opt,name=approval_policy,json=approvalPolicy,proto3" json:"approval_policy,omitempty"`
@@ -436,7 +456,9 @@ type UpdateApprovalPolicyRequest struct {
 	// decides); a module sets it, so any other value is refused.
 	Rule *string `protobuf:"bytes,13,opt,name=rule,proto3,oneof" json:"rule,omitempty"`
 	// Unset: off, as every field of the full replace.
-	ChatApprove   bool `protobuf:"varint,14,opt,name=chat_approve,json=chatApprove,proto3" json:"chat_approve,omitempty"`
+	ChatApprove bool `protobuf:"varint,14,opt,name=chat_approve,json=chatApprove,proto3" json:"chat_approve,omitempty"`
+	// Unset keeps the condition; "" removes it.
+	AutoCondition *string `protobuf:"bytes,15,opt,name=auto_condition,json=autoCondition,proto3,oneof" json:"auto_condition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,6 +575,13 @@ func (x *UpdateApprovalPolicyRequest) GetChatApprove() bool {
 		return x.ChatApprove
 	}
 	return false
+}
+
+func (x *UpdateApprovalPolicyRequest) GetAutoCondition() string {
+	if x != nil && x.AutoCondition != nil {
+		return *x.AutoCondition
+	}
+	return ""
 }
 
 type UpdateApprovalPolicyResponse struct {
@@ -683,7 +712,7 @@ var File_werbot_v1_approval_policy_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_approval_policy_proto_rawDesc = "" +
 	"\n" +
-	"\x1fwerbot/v1/approval_policy.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18werbot/v1/selector.proto\"\xae\x04\n" +
+	"\x1fwerbot/v1/approval_policy.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18werbot/v1/selector.proto\"\xed\x04\n" +
 	"\x0eApprovalPolicy\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12H\n" +
@@ -704,10 +733,12 @@ const file_werbot_v1_approval_policy_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x12\n" +
 	"\x04rule\x18\r \x01(\tR\x04rule\x12!\n" +
-	"\fchat_approve\x18\x0e \x01(\bR\vchatApprove\"\x1d\n" +
+	"\fchat_approve\x18\x0e \x01(\bR\vchatApprove\x12*\n" +
+	"\x0eauto_condition\x18\x0f \x01(\tH\x00R\rautoCondition\x88\x01\x01B\x11\n" +
+	"\x0f_auto_condition\"\x1d\n" +
 	"\x1bListApprovalPoliciesRequest\"f\n" +
 	"\x1cListApprovalPoliciesResponse\x12F\n" +
-	"\x11approval_policies\x18\x01 \x03(\v2\x19.werbot.v1.ApprovalPolicyR\x10approvalPolicies\"\xef\x03\n" +
+	"\x11approval_policies\x18\x01 \x03(\v2\x19.werbot.v1.ApprovalPolicyR\x10approvalPolicies\"\xb8\x04\n" +
 	"\x1bCreateApprovalPolicyRequest\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18?R\x04name\x12H\n" +
 	"\x11resource_selector\x18\x03 \x01(\v2\x1b.werbot.v1.ResourceSelectorR\x10resourceSelector\x123\n" +
@@ -723,9 +754,11 @@ const file_werbot_v1_approval_policy_proto_rawDesc = "" +
 	"\vbreak_glass\x18\n" +
 	" \x01(\bR\n" +
 	"breakGlass\x12!\n" +
-	"\fchat_approve\x18\x0e \x01(\bR\vchatApprove\"b\n" +
+	"\fchat_approve\x18\x0e \x01(\bR\vchatApprove\x124\n" +
+	"\x0eauto_condition\x18\x0f \x01(\tB\b\xbaH\x05r\x03(\x80\bH\x00R\rautoCondition\x88\x01\x01B\x11\n" +
+	"\x0f_auto_condition\"b\n" +
 	"\x1cCreateApprovalPolicyResponse\x12B\n" +
-	"\x0fapproval_policy\x18\x01 \x01(\v2\x19.werbot.v1.ApprovalPolicyR\x0eapprovalPolicy\"\xab\x04\n" +
+	"\x0fapproval_policy\x18\x01 \x01(\v2\x19.werbot.v1.ApprovalPolicyR\x0eapprovalPolicy\"\xf4\x04\n" +
 	"\x1bUpdateApprovalPolicyRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18?R\x04name\x12H\n" +
@@ -743,8 +776,10 @@ const file_werbot_v1_approval_policy_proto_rawDesc = "" +
 	" \x01(\bR\n" +
 	"breakGlass\x12\x17\n" +
 	"\x04rule\x18\r \x01(\tH\x00R\x04rule\x88\x01\x01\x12!\n" +
-	"\fchat_approve\x18\x0e \x01(\bR\vchatApproveB\a\n" +
-	"\x05_rule\"b\n" +
+	"\fchat_approve\x18\x0e \x01(\bR\vchatApprove\x124\n" +
+	"\x0eauto_condition\x18\x0f \x01(\tB\b\xbaH\x05r\x03(\x80\bH\x01R\rautoCondition\x88\x01\x01B\a\n" +
+	"\x05_ruleB\x11\n" +
+	"\x0f_auto_condition\"b\n" +
 	"\x1cUpdateApprovalPolicyResponse\x12B\n" +
 	"\x0fapproval_policy\x18\x01 \x01(\v2\x19.werbot.v1.ApprovalPolicyR\x0eapprovalPolicy\"7\n" +
 	"\x1bDeleteApprovalPolicyRequest\x12\x18\n" +
@@ -824,6 +859,8 @@ func file_werbot_v1_approval_policy_proto_init() {
 		return
 	}
 	file_werbot_v1_selector_proto_init()
+	file_werbot_v1_approval_policy_proto_msgTypes[0].OneofWrappers = []any{}
+	file_werbot_v1_approval_policy_proto_msgTypes[3].OneofWrappers = []any{}
 	file_werbot_v1_approval_policy_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

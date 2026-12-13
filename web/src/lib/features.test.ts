@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
-import { canExplain, visible } from './features';
+import type { Component } from 'svelte';
+import { Role } from '#lib/gen/werbot/v1/user_pb.js';
+import { canExplain, roleName, visible, visiblePanels } from './features';
 
 test('visible', () => {
 	expect(visible({}, { features: [] }, 'member')).toBe(true);
@@ -24,4 +26,18 @@ test('canExplain', () => {
 	expect(canExplain({ kind: 'plan', canDecide: true }, { llmConfigured: false })).toBe(false);
 	expect(canExplain({ kind: 'access', canDecide: true }, on)).toBe(false);
 	expect(canExplain({ kind: 'command', canDecide: false }, on)).toBe(false);
+});
+
+test('visiblePanels', () => {
+	const ps = [{ feature: 'ai_assistant', roles: ['owner' as const], component: {} as Component<{ item: string }> }];
+	expect(visiblePanels(ps, { features: ['ai_assistant'] }, 'owner')).toEqual(ps);
+	expect(visiblePanels(ps, { features: ['ai_assistant'] }, 'member')).toEqual([]);
+	expect(visiblePanels(ps, { features: [] }, 'owner')).toEqual([]);
+});
+
+test('roleName', () => {
+	expect(roleName(Role.OWNER)).toBe('owner');
+	expect(roleName(Role.ADMIN)).toBe('admin');
+	expect(roleName(Role.MEMBER)).toBe('member');
+	expect(roleName(99 as Role)).toBe('');
 });

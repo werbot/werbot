@@ -72,7 +72,7 @@ func TestApprovalPolicyCRUD(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(e.ctx,
 		`SELECT data::text FROM audit_event WHERE org_id = $1 AND action = 'approval_policy.create' AND target_id = $2`,
 		e.org, created.ID.String()).Scan(&data))
-	assert.JSONEq(t, `{"name":"a","mode":"manual","break_glass":true,"chat_approve":false}`, data)
+	assert.JSONEq(t, `{"name":"a","mode":"manual","break_glass":true,"chat_approve":false,"auto_condition":""}`, data)
 }
 
 func TestApprovalPolicyValidation(t *testing.T) {

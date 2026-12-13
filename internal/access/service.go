@@ -31,6 +31,12 @@ type Config struct {
 	Maskers []ExplainMasker                         // run after Mask, in order
 
 	Channels ChannelQueue // nil: no approval channels
+
+	// Auto-approval conditions of manual policies (policy.ValidateApprovalCondition,
+	// policy.EvalApprovalCondition). Nil ValidateCondition refuses every
+	// condition on write; nil EvalCondition makes every condition false.
+	ValidateCondition func(cond string) error
+	EvalCondition     func(cond string, attrs map[string]any) bool
 }
 
 // EmailQueue queues an email inside the caller's transaction.
@@ -55,6 +61,12 @@ type Service struct {
 	settings SettingsSource
 	cfg      Config
 	reg      registry // approval rules and hooks of the modules
+}
+
+// conditionHolds evaluates the auto condition cond on attrs; without
+// EvalCondition it is false (fail-closed).
+func (s *Service) conditionHolds(cond string, attrs map[string]any) bool {
+	return s.cfg.EvalCondition != nil && s.cfg.EvalCondition(cond, attrs)
 }
 
 // New creates a Service. Bindings need neither emails nor settings (nil is fine there).

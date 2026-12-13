@@ -48,10 +48,11 @@ Owners and admins manage approval policies on **Policies**, **Approvals** (`Appr
 | `four_eyes` | The sponsor of an agent never approves that agent's commands. |
 | `break_glass` | The policy allows break-glass requests. |
 | `chat_approve` | Approvers may decide requests under this `manual` policy from a chat ([chat approvals](#chat-approvals)). Off by default; `auto` policies ignore it. |
+| `auto_condition` | A Cedar condition that approves access requests under this `manual` policy without a vote ([auto-approval conditions](#auto-approval-conditions)). Unset by default. |
 
 When several policies match one request:
 
-- The request is approved automatically only when **every** matching policy is `auto`. One `manual` policy makes the request manual.
+- The request is approved automatically only when **every** matching policy is `auto`, or `manual` with an `auto_condition` that is true for the request. One other `manual` policy makes the request manual.
 - The approvers are the union of the approvers of the manual policies; a manual policy without approvers adds the owners and admins.
 - The shortest `max_duration` applies; `require_reason` and `four_eyes` apply when any matching policy sets them.
 
@@ -63,6 +64,17 @@ Rules that no policy changes:
 - **Timeout is a denial.** A pending request past its deadline (`request_pending_ttl`) becomes `expired` and never turns into an approval. The `approval.expire` job (River `maintenance` queue, every minute) marks such requests; an approval that reaches the server after the deadline fails.
 - **Commands.** A command approval (an `approval` command rule or custom policy, [policies.md](policies.md#command-approvals)) is never approved automatically. Without a matching policy owners and admins decide. It waits `command_approval_ttl`.
 - **Agents.** An AI agent asks through its sponsor: its access request needs a policy with `all_agents` among the requesters, and the grant belongs to the sponsor, so it also opens the resource to the sponsor's own sessions. Its command approvals go to the sponsor's approvers ([agents.md](agents.md#access-requests)).
+
+### Auto-approval conditions
+
+A `manual` policy may carry an `auto_condition`: one Cedar expression on the request `context`, for example `context.risk < 30`. When an access request is created, each matching policy counts as automatic if it is `auto` or its condition is true; the request is approved at once only when every matching policy counts as automatic. The condition is decided once, at creation; later edits of the policy change only new requests.
+
+- **Scope.** Only access requests. Break-glass requests, command approvals and plans are never approved by a condition.
+- **Attributes.** The attributes come from the modules of an Enterprise build (`sdk.PolicyContext`); the core defines only `risk` (a number 0–100, `internal/policy/approvalcond.go:14`). The risk computed at creation is stored in `approval.risk` and never changes.
+- **Without a module the attribute is missing, and a condition that reads it is false**: the request stays manual. A provider that fails, panics or times out adds no attribute, with the same result ([failure-modes.md](failure-modes.md)). Fail-closed holds only for conditions that read the attribute: a condition that does not, such as `true` or a negated `context has risk` (built with `has` or `||`), is true without any module and approves like `mode = auto`. Only owners and admins with a fresh second factor can set one, as they can set `auto`.
+- **Grammar.** One expression of 1 to 1024 bytes without `{`, `}`, `;` or `@`, else `auto condition must be a single Cedar expression`. It is checked against a schema whose context has only the core attributes with their types; an unknown attribute or a wrong type is refused with `invalid auto condition: <Cedar error>` (`internal/policy/custom.go:71`). At evaluation any error makes the condition false (`internal/policy/approvalcond.go:26`).
+- **Not with a module rule.** A policy has either a module `rule` or an `auto_condition`, never both (`approval rule and auto condition cannot be combined`); a condition on an `auto` policy is refused with `auto condition applies only to manual policies`.
+- **Changes.** Every create and update of a policy needs a fresh second factor, removing a condition included (`UpdateApprovalPolicy` with `auto_condition: ""`; an update without the field keeps it). `approval_policy.create` and `approval_policy.update` audit the condition as `auto_condition` (`""` for none, `internal/access/policies.go:248`).
 
 ## Votes and approval rules
 

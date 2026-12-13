@@ -4,7 +4,8 @@
 	import FormField from '#lib/FormField.svelte';
 	import { accessRequests } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
-	import { canExplain } from '#lib/features.js';
+	import { canExplain, roleName, visiblePanels } from '#lib/features.js';
+	import { requestPanels } from '#lib/ext/panels.js';
 	import { formatDuration } from '#lib/duration.js';
 	import { fmt } from '#lib/format.js';
 	import type { AccessRequest } from '#lib/gen/werbot/v1/access_request_pb.js';
@@ -37,6 +38,7 @@
 	const shown = keepLast(() => request);
 	const view = $derived(id ? request : shown.value);
 	const explanation = $derived(explained?.id === view?.id ? explained : view?.explanation ? { text: view.explanation, cached: true } : null);
+	const panels = $derived(visiblePanels(requestPanels, page.data.features, roleName(page.data.session.role)));
 	const own = $derived(view?.requesterUserId === me && view?.status === 'pending' && view?.kind === 'access');
 
 	// Approve, Deny and Cancel answer without the joined names and can_decide: read the request again
@@ -144,6 +146,9 @@
 				<div><Button size={40} scheme="g" variant="plain" iconLeft="sparkle" disabled={busy} onclick={() => explain(r.id)}>{m.requests_explain()}</Button></div>
 			</div>
 		{/if}
+		{#each panels as panel (panel)}
+			<panel.component item={r} />
+		{/each}
 		{#if r.canDecide}
 			<div class="comment"><FormField multiline label={m.requests_comment()} bind:value={comment} maxlength={1024} /></div>
 		{/if}

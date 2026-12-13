@@ -46,9 +46,9 @@ func (q *Queries) CountPolicyRefs(ctx context.Context, arg CountPolicyRefsParams
 
 const createApprovalPolicy = `-- name: CreateApprovalPolicy :one
 INSERT INTO approval_policy (org_id, name, resource_selector, requesters, approvers, mode, max_duration,
-    require_reason, four_eyes, break_glass, created_by, chat_approve)
+    require_reason, four_eyes, break_glass, created_by, chat_approve, auto_condition)
 VALUES ($1, $2, $3, $4, $5, $6, make_interval(secs => $7::float8),
-    $8, $9, $10, $11, $12)
+    $8, $9, $10, $11, $12, nullif($13::text, ''))
 RETURNING id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
     require_reason, four_eyes, break_glass, created_by, created_at, rule, chat_approve, auto_condition
@@ -67,6 +67,7 @@ type CreateApprovalPolicyParams struct {
 	BreakGlass       bool
 	CreatedBy        *uuid.UUID
 	ChatApprove      bool
+	AutoCondition    *string
 }
 
 type CreateApprovalPolicyRow struct {
@@ -102,6 +103,7 @@ func (q *Queries) CreateApprovalPolicy(ctx context.Context, arg CreateApprovalPo
 		arg.BreakGlass,
 		arg.CreatedBy,
 		arg.ChatApprove,
+		arg.AutoCondition,
 	)
 	var i CreateApprovalPolicyRow
 	err := row.Scan(
@@ -214,8 +216,11 @@ func (q *Queries) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]
 const updateApprovalPolicy = `-- name: UpdateApprovalPolicy :one
 UPDATE approval_policy SET name = $1, resource_selector = $2, requesters = $3,
     approvers = $4, mode = $5, max_duration = make_interval(secs => $6::float8),
-    require_reason = $7, four_eyes = $8, break_glass = $9, chat_approve = $10
-WHERE id = $11 AND org_id = $12
+    require_reason = $7, four_eyes = $8, break_glass = $9, chat_approve = $10,
+    -- NULL keeps the condition, '' removes it.
+    auto_condition = CASE WHEN $11::text IS NULL THEN auto_condition
+                          ELSE nullif($11::text, '') END
+WHERE id = $12 AND org_id = $13
 RETURNING id, org_id, name, resource_selector, requesters, approvers, mode,
     extract(epoch FROM max_duration)::bigint AS max_duration_secs,
     require_reason, four_eyes, break_glass, created_by, created_at, rule, chat_approve, auto_condition
@@ -232,6 +237,7 @@ type UpdateApprovalPolicyParams struct {
 	FourEyes         bool
 	BreakGlass       bool
 	ChatApprove      bool
+	AutoCondition    *string
 	ID               uuid.UUID
 	OrgID            uuid.UUID
 }
@@ -267,6 +273,7 @@ func (q *Queries) UpdateApprovalPolicy(ctx context.Context, arg UpdateApprovalPo
 		arg.FourEyes,
 		arg.BreakGlass,
 		arg.ChatApprove,
+		arg.AutoCondition,
 		arg.ID,
 		arg.OrgID,
 	)

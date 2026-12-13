@@ -52,3 +52,16 @@ test('chat approval is off by default and round-trips', () => {
 	expect(d.chatApprove).toBe(true);
 	expect(fromDraft(d)!.chatApprove).toBe(true);
 });
+
+test('the auto condition round-trips on manual policies; auto policies and blanks send "" (none)', () => {
+	expect(toDraft().autoCondition).toBe('');
+	expect(fromDraft(toDraft())!.autoCondition).toBe('');
+	const d = toDraft(create(ApprovalPolicySchema, { name: 'prod', mode: 'manual', autoCondition: 'context.risk < 30' }));
+	expect(d.autoCondition).toBe('context.risk < 30');
+	expect(fromDraft(d)!.autoCondition).toBe('context.risk < 30');
+	d.autoCondition = '  ';
+	expect(fromDraft(d)!.autoCondition).toBe('');
+	d.autoCondition = 'context.risk < 30';
+	d.mode = 'auto';
+	expect(fromDraft(d)!.autoCondition).toBe('');
+});

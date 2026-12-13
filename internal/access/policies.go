@@ -157,11 +157,11 @@ func (s *Service) ListApprovalPolicies(ctx context.Context, orgID uuid.UUID) ([]
 
 // CreateApprovalPolicy adds a policy to the organization of p.
 func (s *Service) CreateApprovalPolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy) (ApprovalPolicy, error) {
-	return s.writePolicy(ctx, p, in, "approval_policy.create", func(st Store, arg dbq.UpdateApprovalPolicyParams, _ map[string]any) (dbq.ListApprovalPoliciesRow, error) {
+	return s.writePolicy(ctx, p, in, &in.AutoCondition, "approval_policy.create", func(st Store, arg dbq.UpdateApprovalPolicyParams, _ map[string]any) (dbq.ListApprovalPoliciesRow, error) {
 		row, err := st.CreateApprovalPolicy(ctx, dbq.CreateApprovalPolicyParams{OrgID: p.OrgID, Name: arg.Name, ResourceSelector: arg.ResourceSelector,
 			Requesters: arg.Requesters, Approvers: arg.Approvers, Mode: arg.Mode, MaxDurationSecs: arg.MaxDurationSecs,
 			RequireReason: arg.RequireReason, FourEyes: arg.FourEyes, BreakGlass: arg.BreakGlass, CreatedBy: &p.UserID,
-			ChatApprove: arg.ChatApprove})
+			ChatApprove: arg.ChatApprove, AutoCondition: arg.AutoCondition})
 		return dbq.ListApprovalPoliciesRow(row), err
 	})
 }
@@ -169,7 +169,7 @@ func (s *Service) CreateApprovalPolicy(ctx context.Context, p principal.Principa
 // UpdateApprovalPolicy replaces the policy in.ID as a whole; in.SetRule ""
 // removes its module rule first, so the same update may make it auto.
 func (s *Service) UpdateApprovalPolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy) (ApprovalPolicy, error) {
-	return s.writePolicy(ctx, p, in, "approval_policy.update", func(st Store, arg dbq.UpdateApprovalPolicyParams, data map[string]any) (dbq.ListApprovalPoliciesRow, error) {
+	return s.writePolicy(ctx, p, in, in.SetAutoCondition, "approval_policy.update", func(st Store, arg dbq.UpdateApprovalPolicyParams, data map[string]any) (dbq.ListApprovalPoliciesRow, error) {
 		removed, err := removeRule(ctx, st, p.OrgID, in)
 		if err != nil {
 			return dbq.ListApprovalPoliciesRow{}, err
@@ -212,15 +212,16 @@ func removeRule(ctx context.Context, st Store, orgID uuid.UUID, in ApprovalPolic
 	return err == nil, err
 }
 
-// writePolicy validates in, runs write and audits it in one transaction;
-// write may add to the audit data.
-func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy, action string,
+// writePolicy validates in and the auto condition cond (nil keeps it, ""
+// removes it), runs write and audits it in one transaction; write may add to
+// the audit data.
+func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in ApprovalPolicy, cond *string, action string,
 	write func(Store, dbq.UpdateApprovalPolicyParams, map[string]any) (dbq.ListApprovalPoliciesRow, error)) (ApprovalPolicy, error) {
-	if err := in.validate(); err != nil {
+	if err := s.checkPolicy(&in, cond); err != nil {
 		return ApprovalPolicy{}, err
 	}
 	arg := dbq.UpdateApprovalPolicyParams{OrgID: p.OrgID, Name: in.Name, Mode: in.Mode, MaxDurationSecs: in.MaxDuration.Seconds(),
-		RequireReason: in.RequireReason, FourEyes: in.FourEyes, BreakGlass: in.BreakGlass, ChatApprove: in.ChatApprove}
+		RequireReason: in.RequireReason, FourEyes: in.FourEyes, BreakGlass: in.BreakGlass, ChatApprove: in.ChatApprove, AutoCondition: cond}
 	var err error
 	for _, f := range []struct {
 		from any
@@ -244,6 +245,7 @@ func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in App
 			return err
 		}
 		data["name"], data["mode"], data["break_glass"], data["chat_approve"] = out.Name, out.Mode, out.BreakGlass, out.ChatApprove
+		data["auto_condition"] = out.AutoCondition
 		return audit(ctx, tx, p.OrgID, p.UserID, action, "approval_policy", out.ID, data)
 	})
 	if refusal, ok := policyRefusals[pgConstraint(err)]; ok {
@@ -256,6 +258,28 @@ func (s *Service) writePolicy(ctx context.Context, p principal.Principal, in App
 		return ApprovalPolicy{}, fmt.Errorf("approval policy name is taken: %w", apperr.ErrAlreadyExists)
 	}
 	return out, err
+}
+
+// checkPolicy validates in (filling its default duration), then refuses a new
+// auto condition cond on an auto policy and one ValidateCondition refuses;
+// nil and "" (keep, remove) pass. The rule of the policy is checked by the
+// approval_policy_auto_condition_rule constraint.
+func (s *Service) checkPolicy(in *ApprovalPolicy, cond *string) error {
+	if err := in.validate(); err != nil {
+		return err
+	}
+	switch {
+	case cond == nil || *cond == "":
+		return nil
+	case in.Mode == ModeAuto:
+		return errConditionNotManual
+	case s.cfg.ValidateCondition == nil:
+		return invalid("auto conditions are not available")
+	}
+	if err := s.cfg.ValidateCondition(*cond); err != nil {
+		return fmt.Errorf("%w: %w", apperr.ErrInvalidArgument, err)
+	}
+	return nil
 }
 
 // DeleteApprovalPolicy removes a policy; approvals made under it keep their history.

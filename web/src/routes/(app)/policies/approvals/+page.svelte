@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Badge, Button, Chip, Drawer, EmptyState, Label, Modal, Skeleton, Table, toast, type SelectOption } from '#lib/ui/index.js';
 	import { approvalPolicies, members, resources, teams } from '#lib/api.js';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, serverText } from '#lib/errors.js';
 	import { formatDuration } from '#lib/duration.js';
 	import type { ApprovalPolicy } from '#lib/gen/werbot/v1/approval_policy_pb.js';
 	import ApprovalPolicyForm from '#lib/requests/ApprovalPolicyForm.svelte';
@@ -68,7 +68,8 @@
 			toast({ tone: 'success', text: m.common_saved() });
 			editing = '';
 		} catch (e) {
-			failToast(e);
+			// an invalid auto condition keeps the server text with its Cedar position
+			failToast(serverText(e));
 		}
 		await load();
 	}

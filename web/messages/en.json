@@ -517,6 +517,8 @@
 	"approvals_mode": "Mode",
 	"approvals_mode_manual": "Manual",
 	"approvals_mode_auto": "Auto",
+	"approvals_auto_condition": "Auto-approval condition",
+	"approvals_auto_condition_hint": "Cedar condition on context, for example context.risk < 30. Without a module that provides the attribute the condition is false and requests stay manual.",
 	"approvals_max_duration": "Maximum duration",
 	"approvals_max_duration_hint": "Empty: 8h. From 1m to 14d.",
 	"approvals_require_reason": "Require a reason",

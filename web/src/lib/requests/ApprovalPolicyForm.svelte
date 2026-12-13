@@ -106,6 +106,10 @@
 				bind:value={draft.mode}
 			/>
 		</div>
+		<!-- a policy has a module rule or a condition, never both -->
+		{#if draft.mode === 'manual' && !rule}
+			<FormField label={m.approvals_auto_condition()} placeholder="context.risk < 30" hint={m.approvals_auto_condition_hint()} maxlength={1024} bind:value={draft.autoCondition} />
+		{/if}
 		<FieldRow even>
 			<FormField
 				label={m.approvals_max_duration()}
