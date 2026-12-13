@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -142,5 +143,43 @@ func TestValidateBaseURL(t *testing.T) {
 		if assert.Error(t, err, s) {
 			assert.Equal(t, "llm_base_url must be an http(s) URL", err.Error())
 		}
+	}
+}
+
+func TestCompleteUsage(t *testing.T) {
+	answer := `{"model":"m-1","choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":120,"completion_tokens":30}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(answer)) }))
+	t.Cleanup(srv.Close)
+	c := &Client{BaseURL: srv.URL, Model: "configured"}
+
+	got, err := c.Complete(context.Background(), twoMessages, 10)
+	require.NoError(t, err)
+	assert.Equal(t, Reply{Text: "ok", Model: "m-1", PromptTokens: 120, CompletionTokens: 30}, got)
+
+	answer = reply("ok")
+	got, err = c.Complete(context.Background(), twoMessages, 10)
+	require.NoError(t, err)
+	assert.Equal(t, Reply{Text: "ok", Model: "configured"}, got, "no usage: zero tokens; no model: the configured one")
+
+	text, err := c.Chat(context.Background(), twoMessages, 10)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", text)
+}
+
+// TestCompleteLocalModels parses the /v1/chat/completions answers of Ollama
+// and vLLM, shaped after their public documentation.
+func TestCompleteLocalModels(t *testing.T) {
+	for file, want := range map[string]Reply{
+		"testdata/ollama_chat.json": {Text: "Lists the files in /srv.", Model: "llama3.2", PromptTokens: 61, CompletionTokens: 9},
+		"testdata/vllm_chat.json": {Text: "Updates one row of table t.", Model: "meta-llama/Llama-3.1-8B-Instruct",
+			PromptTokens: 42, CompletionTokens: 128},
+	} {
+		body, err := os.ReadFile(file) //nolint:gosec // one of the fixed testdata files above
+		require.NoError(t, err)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
+		t.Cleanup(srv.Close)
+		got, err := (&Client{BaseURL: srv.URL + "/v1", Model: "configured"}).Complete(context.Background(), twoMessages, 10)
+		require.NoError(t, err, file)
+		assert.Equal(t, want, got, file)
 	}
 }

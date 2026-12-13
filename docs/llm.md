@@ -66,3 +66,14 @@ The answer is cut at 4096 characters and stored as plain text. The web UI shows 
 ## When the LLM is down
 
 No explanations are shown, and approvals work as before ([failure-modes.md](failure-modes.md#failure-matrix)).
+
+## Enterprise
+
+The AI assistant of the Enterprise edition ([enterprise.md](enterprise.md)) uses the same endpoint: the base URL, model and key set here go to the LLM for its features as well, and there is no second key. Modules reach it through `sdk.Host.LLM()` (`sdk/llm.go:37`), which reads these settings on every call, so a change applies at once.
+
+- **Same masking.** Text a module sends is masked the way explanations are: the credential values of the resources involved, the known secret patterns and the modules' text maskers (`internal/access/llmtext.go:45`). The text of a command or plan approval is built exactly as for **Explain**: tags, escaping and the 8 KiB cut (`internal/access/llmtext.go:56`). If masking fails, nothing is sent.
+- **Same network rules.** One `POST <base URL>/chat/completions` per call, the timeout, the 1 MiB answer limit and the refused addresses above apply unchanged.
+- **Token accounting.** The answer's `usage.prompt_tokens` and `usage.completion_tokens` are counted; an answer without `usage` counts 0, and the model is the one the answer names, otherwise the configured one (`internal/platform/llm/llm.go:86`).
+- **Errors.** No endpoint configured is `sdk: llm not configured`; any failure of the call is `sdk: llm unavailable: <cause>` (for example `sdk: llm unavailable: status 503`) and never carries the answer's body (`internal/modules/llm.go:54`).
+
+A local model works the same way. Ollama serves the OpenAI-compatible API at `http://<host>:11434/v1`, vLLM at `http://<host>:8000/v1`; enter any non-empty key when the server needs none.

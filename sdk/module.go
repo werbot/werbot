@@ -198,6 +198,8 @@ type Host interface {
 	// AuditRetention is how long the server keeps audit and query events
 	// (WERBOT_AUDIT_RETENTION); 0 keeps them forever.
 	AuditRetention() time.Duration
+	// LLM is the organization's LLM endpoint with masking (llm.go); usable from Init on.
+	LLM() LLM
 }
 
 var (

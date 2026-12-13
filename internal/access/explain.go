@@ -50,33 +50,7 @@ type Explanation struct {
 	Cached bool // stored earlier: no LLM call was made
 }
 
-var (
-	errLLMUnavailable = fmt.Errorf("llm unavailable: %w", apperr.ErrUnavailable)
-	errNoMasker       = errors.New("access: explain masking is not configured")
-	tagEscaper        = strings.NewReplacer("<", "&lt;", ">", "&gt;")
-)
-
-// explainPart is one untrusted text: a command, or the plan step Step (from 1).
-type explainPart struct {
-	Type, Text string
-	Step       int
-}
-
-// tag wraps text, already escaped, in the untrusted_command tag of p.
-func (p explainPart) tag(text string) string {
-	step := ""
-	if p.Step > 0 {
-		step = fmt.Sprintf(` step="%d"`, p.Step)
-	}
-	return fmt.Sprintf(`<untrusted_command resource_type="%s"%s>%s</untrusted_command>`, p.Type, step, text)
-}
-
-// explainSource is what an explanation reads: the stored one, or the texts and their resources.
-type explainSource struct {
-	cached    string
-	parts     []explainPart
-	resources []uuid.UUID
-}
+var errLLMUnavailable = fmt.Errorf("llm unavailable: %w", apperr.ErrUnavailable)
 
 // ExplainCommand explains a command or plan approval through the
 // organization's LLM. Only who may decide the approval asks, whatever its
@@ -146,36 +120,6 @@ func (s *Service) explainApproval(ctx context.Context, st Store, p principal.Pri
 	return a, nil
 }
 
-// explainParts are the texts of a, the command or every plan step, with the types of their resources.
-func explainParts(ctx context.Context, st Store, a Approval) (explainSource, error) {
-	var src explainSource
-	types := map[uuid.UUID]string{}
-	typeOf := func(id *uuid.UUID) (string, error) {
-		if id == nil { // the resource was deleted
-			return "unknown", nil
-		}
-		if t, ok := types[*id]; ok {
-			return t, nil
-		}
-		t, err := st.ResourceType(ctx, dbq.ResourceTypeParams{OrgID: a.OrgID, ID: *id})
-		types[*id], src.resources = t, append(src.resources, *id)
-		return t, err
-	}
-	if a.Kind == KindCommand {
-		t, err := typeOf(a.ResourceID)
-		src.parts = []explainPart{{Type: t, Text: a.Command}}
-		return src, err
-	}
-	for _, step := range a.Steps {
-		t, err := typeOf(&step.ResourceID)
-		if err != nil {
-			return src, err
-		}
-		src.parts = append(src.parts, explainPart{Type: t, Text: step.Text, Step: step.Idx + 1})
-	}
-	return src, nil
-}
-
 // explainClient returns the organization's LLM client once the hourly limit
 // admits one more call.
 func (s *Service) explainClient(ctx context.Context, orgID uuid.UUID) (llm.Client, error) {
@@ -197,49 +141,6 @@ func (s *Service) explainClient(ctx context.Context, orgID uuid.UUID) (llm.Clien
 		return llm.Client{}, fmt.Errorf("llm explanations: %w", apperr.ErrResourceExhausted)
 	}
 	return c, nil
-}
-
-// explainInput is the user message: each part masked (Mask with the secrets
-// of its resources, then every Maskers entry), its angle brackets escaped,
-// at most ExplainMaxInput bytes in all, inside its own untrusted_command tag.
-func (s *Service) explainInput(ctx context.Context, orgID uuid.UUID, src explainSource) (string, error) {
-	if s.cfg.Mask == nil || s.cfg.Secrets == nil {
-		return "", errNoMasker
-	}
-	secrets, err := s.cfg.Secrets.Secrets(ctx, orgID, src.resources)
-	if err != nil {
-		return "", err
-	}
-	tags := make([]string, 0, len(src.parts))
-	budget := ExplainMaxInput
-	for _, part := range src.parts {
-		text, err := s.maskText(ctx, orgID, part.Text, secrets)
-		if err != nil {
-			return "", err
-		}
-		text = tagEscaper.Replace(text)
-		cut := len(text) > budget
-		if cut {
-			text = strings.ToValidUTF8(text[:budget], "") + "[truncated]"
-		}
-		budget -= len(text)
-		if tags = append(tags, part.tag(text)); cut {
-			break
-		}
-	}
-	return strings.Join(tags, "\n"), nil
-}
-
-// maskText runs Mask, then every Maskers entry in order, over text.
-func (s *Service) maskText(ctx context.Context, orgID uuid.UUID, text string, secrets [][]byte) (string, error) {
-	out := string(s.cfg.Mask([]byte(text), secrets))
-	for _, m := range s.cfg.Maskers {
-		var err error
-		if out, err = m(ctx, orgID, out); err != nil {
-			return "", err
-		}
-	}
-	return out, nil
 }
 
 // cleanReply trims an answer to ExplainMaxOutput characters, without NUL,
