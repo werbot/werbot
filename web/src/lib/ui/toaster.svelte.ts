@@ -6,6 +6,7 @@
  * stacking a duplicate, the existing toast bumps its counter and restarts its
  * auto-dismiss timer. Pass `group: false` to always show a separate toast.
  */
+import { untrack } from 'svelte';
 import type { IconName } from './icons.js';
 
 export type ToastTone =
@@ -116,3 +117,18 @@ export function dismissToast(id: number): void {
 		toasts.splice(index, 1);
 	}
 }
+
+// widths in px of the open right-side drawers, the newest last
+const rightDrawers = $state<number[]>([]);
+
+/** Marks a right-side drawer width px wide open until the returned function runs (Drawer). */
+export function holdDrawer(width: number): () => void {
+	untrack(() => rightDrawers.push(width)); // Drawer calls it in an $effect, which must not depend on the list
+	return () => {
+		const i = rightDrawers.lastIndexOf(width);
+		if (i !== -1) rightDrawers.splice(i, 1);
+	};
+}
+
+/** The width of the newest open right-side drawer, 0 without one: a right-side Toaster sits beside it, so toasts never cover its footer. */
+export const drawerInset = (): number => rightDrawers.at(-1) ?? 0;

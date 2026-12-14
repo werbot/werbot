@@ -101,7 +101,7 @@
 	{:else if !loaded}
 		<Skeleton variant="text" lines={4} />
 	{:else if list.length === 0}
-		<EmptyState icon="key" title={m.sso_empty()}>
+		<EmptyState icon="enter" title={m.sso_empty()}>
 			{#snippet actions()}
 				{#if owner}<Button variant="solid" size={40} iconLeft="plus" onclick={() => edit()}>{m.sso_new()}</Button>{/if}
 			{/snippet}
@@ -117,7 +117,7 @@
 			{#each list as p (p.id)}
 				<tr>
 					<td>
-						<CellLead icon="key">
+						<CellLead icon="enter">
 							<button class="row-name" onclick={() => edit(p)}>{p.name}</button>
 							{#snippet sub()}{p.clientId}{/snippet}
 						</CellLead>

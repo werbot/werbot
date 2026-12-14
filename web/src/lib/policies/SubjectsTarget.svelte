@@ -10,15 +10,20 @@
 		users: SelectOption[];
 		teams: SelectOption[];
 		resources: SelectOption[];
+		/** offer "All agents" beside "All users": for rules that also match AI agents */
+		agents?: boolean;
 	}
 
-	let { draft = $bindable(), users, teams, resources }: Props = $props();
+	let { draft = $bindable(), users, teams, resources, agents = false }: Props = $props();
 </script>
 
 <fieldset>
 	<legend>{m.policies_commands_subjects()}</legend>
 	<div class="checks">
 		<Checkbox bind:checked={draft.subjects.allUsers}>{m.policies_commands_all_users()}</Checkbox>
+		{#if agents}
+			<Checkbox bind:checked={draft.subjects.allAgents}>{m.policies_commands_all_agents()}</Checkbox>
+		{/if}
 	</div>
 	{#if !draft.subjects.allUsers}
 		<PickList label={m.approvals_add_user()} options={users} bind:ids={draft.subjects.users} />

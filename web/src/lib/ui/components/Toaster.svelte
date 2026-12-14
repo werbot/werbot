@@ -11,7 +11,7 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
-	import { toasts, dismissToast } from '../toaster.svelte.js';
+	import { toasts, dismissToast, drawerInset } from '../toaster.svelte.js';
 	import Toast from './Toast.svelte';
 
 	interface Props {
@@ -23,7 +23,7 @@
 	let fromTop = $derived(position.startsWith('top'));
 </script>
 
-<div class={['miso-toaster', `miso-toaster--${position}`]}>
+<div class={['miso-toaster', `miso-toaster--${position}`]} style:--miso-toaster-inset="{drawerInset()}px">
 	{#each toasts as item (item.id)}
 		<div
 			class="miso-toaster__item"
@@ -72,9 +72,10 @@
 		left: 24px;
 	}
 
+	/* beside an open right drawer (drawerInset), but never past the left edge: a toast is 378px wide */
 	.miso-toaster--bottom-right,
 	.miso-toaster--top-right {
-		right: 24px;
+		right: max(24px, min(calc(var(--miso-toaster-inset) + 24px), calc(100vw - 402px)));
 	}
 
 	.miso-toaster--bottom-center,

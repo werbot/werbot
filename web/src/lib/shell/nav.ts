@@ -56,7 +56,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 					{ href: '/resources', label: m.nav_resources, icon: 'desktop' as const, group: infra },
 					{ href: '/resources/presets', label: m.nav_presets, icon: 'storage' as const, group: infra },
 					{ href: '/gateways', label: m.nav_gateways, icon: 'hub' as const, group: infra },
-					{ href: '/hosts', label: m.nav_hosts, icon: 'security' as const, group: infra }
+					{ href: '/hosts', label: m.nav_hosts, icon: 'security_ip' as const, group: infra }
 				]
 			: []),
 		{ href: '/sessions', label: m.nav_sessions, icon: 'history', group: activity },
@@ -69,7 +69,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 					{ href: '/policies/commands', label: m.nav_policies_commands, icon: 'editor/checklist' as const, group: policies },
 					{ href: '/policies/paths', label: m.nav_policies_paths, icon: 'folder-open' as const, group: policies },
 					{ href: '/policies/terminal', label: m.nav_policies_terminal, icon: 'keyboard' as const, group: policies },
-					{ href: '/policies/mfa', label: m.nav_policies_mfa, icon: 'shield' as const, group: policies },
+					{ href: '/policies/mfa', label: m.nav_policies_mfa, icon: 'mobile_code' as const, group: policies },
 					{ href: '/policies/custom', label: m.nav_policies_custom, icon: 'editor/code' as const, group: policies }
 				]
 			: []),
@@ -83,7 +83,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 					section('organization', m.nav_organization, 'people', [
 						{ href: '/members', label: m.nav_members, icon: 'people', group: m.nav_group_people },
 						{ href: '/teams', label: m.nav_teams, icon: 'workspace', group: m.nav_group_people },
-						{ href: '/settings/sso', label: m.nav_sso, icon: 'key', group: m.nav_group_security },
+						{ href: '/settings/sso', label: m.nav_sso, icon: 'enter', group: m.nav_group_security },
 						{ href: '/settings/ca', label: m.ca_title, icon: 'locker', group: m.nav_group_security },
 						{ href: '/settings/audit-export', label: m.audit_export_title, icon: 'output', group: m.nav_group_security },
 						{ href: '/settings/secret-stores', label: m.secretstores_title, icon: 'lock-fill', group: m.nav_group_security },

@@ -3,6 +3,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
+	import { holdDrawer } from '../toaster.svelte.js';
 
 	interface Props {
 		open?: boolean;
@@ -41,6 +42,11 @@
 	}: Props = $props();
 
 	const SNAP = 16;
+
+	// toasts move beside an open right drawer: they never cover its footer buttons
+	$effect(() => {
+		if (open && side === 'right') return holdDrawer(width);
+	});
 
 	let dragging = $state(false);
 	let startX = 0;

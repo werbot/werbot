@@ -89,3 +89,10 @@ test('an extension item of a core group joins that group', () => {
 	expect(hrefs(access)).toEqual(['/resources', '/resources/presets', '/gateways', '/hosts', '/sessions', '/requests', '/agents', '/locks', '/ee/moderation', '/policies/approvals', '/policies/commands', '/policies/paths', '/policies/terminal', '/policies/mfa', '/policies/custom']);
 	expect(access.items.map((_, i) => groupHeading(access.items, i)).filter(Boolean)).toEqual(['Infrastructure', 'Activity', 'Policies']);
 });
+
+test('every menu item has its own icon across all sections', () => {
+	const items = navSections(true).flatMap((s) => s.items);
+	const repeats = items.filter((it, i) => items.findIndex((x) => x.icon === it.icon) !== i).map((it) => `${it.icon} ${it.href}`);
+	expect(items.length).toBeGreaterThan(20);
+	expect(repeats).toEqual([]);
+});
