@@ -211,7 +211,7 @@ func reportMix(t testing.TB, res [2][]mixResult) {
 			continue // -load.tcp=0 or -load.udp=0
 		}
 		result, pass := mixRow(res[i])
-		report(t, "L1", kind+" via werbot connect: errors", "0", result, pass)
+		Report(t, "L1", kind+" via werbot connect: errors", "0", result, pass)
 	}
 }
 

@@ -135,10 +135,10 @@ func l5AgentExec(t *testing.T) {
 	stop()
 	all := <-samples
 	reportExec(t, agents, stats, calls, took)
-	reportRSS(t, "L5", all, "gw1", gatewayBudget)
-	reportRSS(t, "L5", all, "gw2", gatewayBudget)
-	reportRSS(t, "L5", all, "server1", serverBudget)
-	reportRSS(t, "L5", all, "server2", serverBudget)
+	reportRSS(t, "L5", all, "gw1", GatewayBudget)
+	reportRSS(t, "L5", all, "gw2", GatewayBudget)
+	reportRSS(t, "L5", all, "server1", ServerBudget)
+	reportRSS(t, "L5", all, "server2", ServerBudget)
 }
 
 // reportExec reports the errors, the calls with their session rows and the rate and p99 of the calls.
@@ -157,11 +157,11 @@ func reportExec(t *testing.T, agents []*cluster.Agent, stats []execStat, calls i
 		rows += n
 	}
 	want := len(agents) * calls
-	report(t, "L5", "agent ssh_exec errors", "0", fmt.Sprintf("%d of %d (first: %v)", failed, sent, first), failed == 0)
-	report(t, "L5", "agent ssh_exec answered", fmt.Sprint(want), fmt.Sprint(sent), sent == want)
-	report(t, "L5", "agent sessions recorded", "= calls", fmt.Sprintf("%d of %d", rows, sent), rows == sent)
-	report(t, "L5", "agent ssh_exec rate", "reference", fmt.Sprintf("%.0f/min over %d runs", float64(sent)/took.Minutes(), len(agents)), true)
-	report(t, "L5", "agent ssh_exec p99", "reference", p99(lat).Round(time.Millisecond).String(), true)
+	Report(t, "L5", "agent ssh_exec errors", "0", fmt.Sprintf("%d of %d (first: %v)", failed, sent, first), failed == 0)
+	Report(t, "L5", "agent ssh_exec answered", fmt.Sprint(want), fmt.Sprint(sent), sent == want)
+	Report(t, "L5", "agent sessions recorded", "= calls", fmt.Sprintf("%d of %d", rows, sent), rows == sent)
+	Report(t, "L5", "agent ssh_exec rate", "reference", fmt.Sprintf("%.0f/min over %d runs", float64(sent)/took.Minutes(), len(agents)), true)
+	Report(t, "L5", "agent ssh_exec p99", "reference", P99(lat).Round(time.Millisecond).String(), true)
 }
 
 // exitText is the exit code of an answer, "none" when it has none.

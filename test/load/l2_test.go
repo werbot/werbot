@@ -90,8 +90,8 @@ func TestL2(t *testing.T) {
 		firstLat = append(firstLat, x.at.Sub(sims[i].start))
 	}
 	got, pass := receivedRow(len(firstLat), n)
-	report(t, "L2", "first snapshot", fmt.Sprintf("all %d ≤ %s", n, firstWait), got, pass)
-	report(t, "L2", "first snapshot p99", "reference", p99(firstLat).Round(time.Millisecond).String(), len(firstLat) > 0) // ruling P13
+	Report(t, "L2", "first snapshot", fmt.Sprintf("all %d ≤ %s", n, firstWait), got, pass)
+	Report(t, "L2", "first snapshot p99", "reference", P99(firstLat).Round(time.Millisecond).String(), len(firstLat) > 0) // ruling P13
 	reportStreams(t, n)
 
 	prev := make([]string, n)
@@ -112,21 +112,21 @@ func TestL2(t *testing.T) {
 		}
 	}
 	got, pass = receivedRow(len(lat), n)
-	report(t, "L2", "new version received", fmt.Sprintf("all %d ≤ %s", n, versionWait), got, pass)
+	Report(t, "L2", "new version received", fmt.Sprintf("all %d ≤ %s", n, versionWait), got, pass)
 	got, pass = versionRow(lat, n)
-	report(t, "L2", "version p99", fmt.Sprintf("≤ %s", versionP99), got, pass)
+	Report(t, "L2", "version p99", fmt.Sprintf("≤ %s", versionP99), got, pass)
 	var top time.Duration
 	if len(lat) > 0 {
 		top = slices.Max(lat)
 	}
-	report(t, "L2", "version max", "reference", top.Round(time.Millisecond).String(), len(lat) > 0)
-	report(t, "L2", "snapshot size", "reference", mb(int64(size)), size > 0) // ruling R17
+	Report(t, "L2", "version max", "reference", top.Round(time.Millisecond).String(), len(lat) > 0)
+	Report(t, "L2", "snapshot size", "reference", mb(int64(size)), size > 0) // ruling R17
 
 	stop()
 	all := <-samples
 	for _, svc := range []string{"server1", "server2"} {
-		got, m, _ := rssRow(all, svc, serverBudget)
-		report(t, "L2", "RSS "+svc, "reference", got, m > 0) // ruling R17
+		got, m, _ := rssRow(all, svc, ServerBudget)
+		Report(t, "L2", "RSS "+svc, "reference", got, m > 0) // ruling R17
 	}
 	reportSlow(t, "L2", st)
 }
@@ -173,7 +173,7 @@ func receivedRow(received, n int) (string, bool) {
 // versionRow is the L2 criterion: p99 of the latencies ≤ versionP99, and every
 // one of the n sims measured; a sim that never saw the version fails the row.
 func versionRow(lat []time.Duration, n int) (string, bool) {
-	p := p99(lat)
+	p := P99(lat)
 	got := p.Round(time.Millisecond).String()
 	if len(lat) != n {
 		got += fmt.Sprintf(" (%d of %d)", len(lat), n)
@@ -199,7 +199,7 @@ func reportStreams(t testing.TB, n int) {
 	if err != nil {
 		got = err.Error()
 	}
-	report(t, "L2", "werbot_tunnel_streams server1 + server2", fmt.Sprint(n+2), got, ok)
+	Report(t, "L2", "werbot_tunnel_streams server1 + server2", fmt.Sprint(n+2), got, ok)
 }
 
 func lookupResource(ctx context.Context, t testing.TB, name string) uuid.UUID {

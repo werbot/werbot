@@ -19,15 +19,6 @@ import (
 	"github.com/werbot/werbot/test/cluster"
 )
 
-// gatewayBudget is the RSS budget of a gateway instance (10 §10.1) in decimal
-// units: 2 500 sessions -> 840 000 000. It holds for every session kind; a UDP
-// session with 32 flows takes about 512 KiB (stage 6b), the L1 mix uses one flow per binding.
-func gatewayBudget(active int64) int64 { return 200_000_000 + 256_000*active }
-
-// serverBudget is the RSS budget of a server replica (10 §10.1); streams are
-// the tunnel streams plus the relay streams (browsers and bridges).
-func serverBudget(streams int64) int64 { return 300_000_000 + 64_000*streams }
-
 // sampled are the services of every sample: gateways report werbot_gateway_sessions_active
 // on :9090, server replicas werbot_tunnel_streams plus werbot_relay_streams on :9100.
 var sampled = []struct {
@@ -47,34 +38,6 @@ type sample struct {
 	RSS     map[string]int64 // VmRSS, bytes
 	Active  map[string]int64 // gw: sessions_active, server: tunnel_streams
 	PGConns map[string]int64 // Postgres connections per server replica
-}
-
-// procRSS is the VmRSS of pid, the main process of a container (docker inspect).
-func procRSS(pid int) (int64, error) {
-	if pid <= 0 {
-		return 0, fmt.Errorf("pid %d: not running", pid)
-	}
-	f, err := os.Open(fmt.Sprintf("/proc/%d/status", pid))
-	if err != nil {
-		return 0, err
-	}
-	defer f.Close()
-	return parseVMRSS(f)
-}
-
-// parseVMRSS reads "VmRSS: <n> kB" of /proc/<pid>/status; procfs kB are 1024 bytes.
-func parseVMRSS(r io.Reader) (int64, error) {
-	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		if v, ok := strings.CutPrefix(sc.Text(), "VmRSS:"); ok {
-			kb, err := strconv.ParseInt(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(v), "kB")), 10, 64)
-			return kb * 1024, err
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return 0, err
-	}
-	return 0, fmt.Errorf("no VmRSS")
 }
 
 // sampleEvery reads the stand every sampleInterval until ctx ends, then sends all
@@ -148,22 +111,6 @@ func readActive(addr, metric, plus string) (int64, error) {
 	return active + extra, err
 }
 
-// p99 is the nearest-rank 99th percentile: sorted[ceil(0.99*n) - 1]; 0 for no values.
-func p99(d []time.Duration) time.Duration { return nearestRank(d, 99) }
-
-// p50 is the nearest-rank median: sorted[ceil(0.5*n) - 1]; 0 for no values.
-func p50(d []time.Duration) time.Duration { return nearestRank(d, 50) }
-
-// nearestRank is the nearest-rank q-th percentile (0 < q ≤ 100) of d; d is not changed.
-func nearestRank(d []time.Duration, q int) time.Duration {
-	if len(d) == 0 {
-		return 0
-	}
-	s := slices.Clone(d)
-	slices.Sort(s)
-	return s[(q*len(s)+99)/100-1]
-}
-
 // listenPorts are the TCP ports the service's network namespace listens on (IPv4 and IPv6).
 func listenPorts(t testing.TB, st *cluster.Stand, service string) []uint16 {
 	t.Helper()
@@ -215,23 +162,6 @@ func parseListen(tables ...io.Reader) ([]uint16, error) {
 	}
 	slices.Sort(ports)
 	return slices.Compact(ports), nil
-}
-
-// report prints one result line for test/load/README.md and fails the test when pass is false.
-func report(t testing.TB, load, metric, criterion, result string, pass bool) {
-	t.Helper()
-	fmt.Println(resultLine(load, metric, criterion, result, pass))
-	if !pass {
-		t.Errorf("%s %s: %s, want %s", load, metric, result, criterion)
-	}
-}
-
-func resultLine(load, metric, criterion, result string, pass bool) string {
-	verdict := "PASS"
-	if !pass {
-		verdict = "FAIL"
-	}
-	return strings.Join([]string{"RESULT", load, metric, criterion, result, verdict}, " | ")
 }
 
 // mb formats bytes in decimal megabytes, the unit of the budgets.

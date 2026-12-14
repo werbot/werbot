@@ -90,10 +90,10 @@ func TestRSSRow(t *testing.T) {
 		{RSS: map[string]int64{"server1": 310_000_000}, Active: map[string]int64{"server1": 202}},
 		{RSS: map[string]int64{}},
 	}
-	got, n, over := rssRow(samples, "server1", serverBudget)
+	got, n, over := rssRow(samples, "server1", ServerBudget)
 	assert.Equal(t, "max 310.0 MB, budget 312.9 MB at 202 active; 0 of 1 samples over", got)
 	assert.Equal(t, [2]int{1, 0}, [2]int{n, over})
-	_, n, _ = rssRow(samples, "server2", serverBudget)
+	_, n, _ = rssRow(samples, "server2", ServerBudget)
 	assert.Zero(t, n, "server2 never measured")
 }
 

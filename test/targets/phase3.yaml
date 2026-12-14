@@ -17,7 +17,7 @@ x-sshd: &sshd # sshd as PID 1 (test/sshd), no passwords, no keys: logins need th
   # PerSourcePenalties=no: the tests probe a refused host in a loop; OpenSSH 10 would drop the gateway's connections
   command: ["/usr/sbin/sshd", "-D", "-e", "-o", "PasswordAuthentication=no", "-o", "PerSourcePenalties=no"]
   environment: { SSL_CERT_FILE: /certs/ca.pem } # werbot host enroll/renew trust https://apitls
-  volumes: ["./.bin/werbot-linux:/usr/bin/werbot:ro", "./.bin/certs:/certs:ro"]
+  volumes: ["${CLUSTER_BIN_DIR:-./.bin}/werbot-linux:/usr/bin/werbot:ro", "${CLUSTER_BIN_DIR:-./.bin}/certs:/certs:ro"]
   networks: [private]
   profiles: [p3]
 
@@ -96,7 +96,7 @@ services:
     volumes:
       - ../targets/cimd/cimd.conf:/etc/nginx/conf.d/default.conf:ro
       - ../targets/cimd/client.json:/usr/share/nginx/html/client.json:ro
-      - ./.bin/certs:/certs:ro
+      - ${CLUSTER_BIN_DIR:-./.bin}/certs:/certs:ro
     networks: { cimdnet: { aliases: [cimd.werbot.test] } }
     profiles: [p3]
 
@@ -104,6 +104,6 @@ services:
     image: nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94
     volumes:
       - ../targets/apitls.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ./.bin/certs:/certs:ro
+      - ${CLUSTER_BIN_DIR:-./.bin}/certs:/certs:ro
     networks: [private, public]
     profiles: [p3]

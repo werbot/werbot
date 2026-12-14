@@ -52,7 +52,7 @@ func l6VaultConnect(t *testing.T) {
 	for range l6Connects {
 		kv = append(kv, get())
 	}
-	pre := p99(kv)
+	pre := P99(kv)
 	fmt.Println(resultLine("L6", "OpenBao kv get p99 (precondition)", "≤ "+ms(vaultP99), ms(pre), pre <= vaultP99))
 	if pre > vaultP99 {
 		t.Skipf("precondition: OpenBao answers in %s p99, over %s: the stand is slow, not Werbot", ms(pre), ms(vaultP99))
@@ -107,8 +107,8 @@ func l6RemoteDBQueryWarm(t *testing.T) {
 	pg := l6DBs[0]
 	d := openL6(t, pg, direct(net.JoinHostPort(pg.ip, pg.port)), "app", cluster.DBMarker)
 	w := &warmRuns{t: t}
-	_, p99, k := overhead(t, timed(t, "SELECT 1 direct", d.repeated), w.call, *l6Samples, 0, remoteP99)
-	report(t, "L6", "remote db_query added p99 (warm run, nginx affinity)", "≤ "+ms(remoteP99), ms(p99)+", "+attemptOf(k), p99 <= remoteP99)
+	_, p99, k := Overhead(t, timed(t, "SELECT 1 direct", d.repeated), w.call, *l6Samples, 0, remoteP99)
+	Report(t, "L6", "remote db_query added p99 (warm run, nginx affinity)", "≤ "+ms(remoteP99), ms(p99)+", "+attemptOf(k), p99 <= remoteP99)
 }
 
 // warmRuns is the remote agent of RemoteDBQueryWarm. A run takes at most

@@ -84,13 +84,13 @@ func l5Relays(t *testing.T) {
 	stop()
 	all := <-samples
 
-	report(t, "L5", "terminals broken during the hold", "0", fmt.Sprint(broken.errs.Load()), broken.errs.Load() == 0)
-	report(t, "L5", "werbot_relay_streams server2 / server1", fmt.Sprintf("%d / %d", n, n), fmt.Sprintf("%d / %d", browsers, bridges), browsers == n && bridges == n)
+	Report(t, "L5", "terminals broken during the hold", "0", fmt.Sprint(broken.errs.Load()), broken.errs.Load() == 0)
+	Report(t, "L5", "werbot_relay_streams server2 / server1", fmt.Sprintf("%d / %d", n, n), fmt.Sprintf("%d / %d", browsers, bridges), browsers == n && bridges == n)
 	rejected := limitRejects(t, srv1) + limitRejects(t, srv2)
-	report(t, "L5", "werbot_relay_rejected_total{reason=\"limit\"}", "0", fmt.Sprint(rejected), rejected == 0)
-	reportRSS(t, "L5", all, "gw1", gatewayBudget)
-	reportRSS(t, "L5", all, "server1", serverBudget)
-	reportRSS(t, "L5", all, "server2", serverBudget)
+	Report(t, "L5", "werbot_relay_rejected_total{reason=\"limit\"}", "0", fmt.Sprint(rejected), rejected == 0)
+	reportRSS(t, "L5", all, "gw1", GatewayBudget)
+	reportRSS(t, "L5", all, "server1", ServerBudget)
+	reportRSS(t, "L5", all, "server2", ServerBudget)
 }
 
 // limitRejects is werbot_relay_rejected_total{reason="limit"} of the replica

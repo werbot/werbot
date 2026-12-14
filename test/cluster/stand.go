@@ -13,6 +13,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -49,8 +50,15 @@ const (
 // UIHost is the host of WERBOT_WEB_URL; the harness HTTP client resolves *.werbot.test to 127.0.0.1.
 const UIHost = "ui.werbot.test"
 
-// Options are compose interpolation variables (GW_IDLE_TIMEOUT, GW2_MAX_SESSIONS); Up adds JOIN_TOKEN.
-type Options struct{ Env map[string]string }
+// Options configure the stand.
+type Options struct {
+	// Env are compose interpolation variables (GW_IDLE_TIMEOUT, GW2_MAX_SESSIONS,
+	// SERVER_IMAGE, GATEWAY_IMAGE); Up adds JOIN_TOKEN.
+	Env map[string]string
+	// Files are absolute paths of compose files added with -f after the core
+	// files, in order (EE stands: their services and overrides).
+	Files []string
+}
 
 // Stand is a running stand with alice signed in and the pool-a gateways enrolled.
 type Stand struct {
@@ -67,12 +75,14 @@ type Stand struct {
 
 	project string
 	env     map[string]string // one interpolation environment for every compose call
+	files   []string          // Options.Files
 	tmp     string            // KeyFile directory
 }
 
 // Up replaces any previous stand with a fresh one. On error the stand is left for inspection.
 func Up(ctx context.Context, opts Options) (_ *Stand, err error) {
-	s := &Stand{project: Project(), env: maps.Clone(opts.Env), Resources: map[string]uuid.UUID{}, StartedAt: map[string]time.Time{}}
+	s := &Stand{project: Project(), env: maps.Clone(opts.Env), files: slices.Clone(opts.Files),
+		Resources: map[string]uuid.UUID{}, StartedAt: map[string]time.Time{}}
 	if s.env == nil {
 		s.env = map[string]string{}
 	}
@@ -84,10 +94,7 @@ func Up(ctx context.Context, opts Options) (_ *Stand, err error) {
 	if _, err := s.Compose(ctx, "down", "-v", "--remove-orphans"); err != nil {
 		return nil, err
 	}
-	if err := buildTargets(ctx); err != nil {
-		return nil, err
-	}
-	if err := buildWerbot(ctx); err != nil { // werbot connect on this host (scenario 14, L1)
+	if err := buildStand(ctx); err != nil {
 		return nil, err
 	}
 	if _, err := s.Compose(ctx, "up", "-d", "--wait", "postgres", "seaweedfs"); err != nil {
@@ -140,8 +147,13 @@ func (s *Stand) Down(ctx context.Context) error {
 // Healthy brings the stand back to its canonical state: every container up with
 // the Up environment, all replicas ready, both instances online and one tunnel
 // stream per server replica (gw1 -> server1, gw2 -> server2).
+// With -short there is no stand (TestMain): every scenario, which starts with
+// Healthy, is skipped.
 func (s *Stand) Healthy(t testing.TB) {
 	t.Helper()
+	if s == nil && testing.Short() {
+		t.Skip("the scenarios need the stand: run without -short")
+	}
 	ctx := context.Background() // not t.Context(): Healthy also runs from t.Cleanup, after that context ends
 	_, err := s.Compose(ctx, "up", "-d")
 	require.NoError(t, err)
