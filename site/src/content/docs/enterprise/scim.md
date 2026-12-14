@@ -13,15 +13,17 @@ SCIM is the fast way off: when the IdP deactivates a user, Werbot disables the m
 
 One SCIM token serves an organization, and it is bound to one identity provider of the organization: an [OpenID Connect](/sso/) or a [SAML](/enterprise/sso-saml/) provider. Its [claims mapping](/sso/#claims-mapping) gives the SCIM users their roles.
 
-Managing identity providers, SCIM tokens and Shared Signals streams is owner-equivalent: through them an admin can disable or enable any member, owners included, except the last enabled owner.
+Managing identity providers, SCIM tokens and Shared Signals streams is owner-equivalent: through them one could disable or enable any member, owners included, except the last enabled owner. So only owners change them; admins see them read only.
 
-Open **Organization, SCIM provisioning** (owners and admins; the rotation asks for your second factor again if you have one):
+Open **Organization, SCIM provisioning** (owners; the rotation asks for your second factor again if you have one):
 
 1. Pick the **Identity provider** and press **Rotate token**, then confirm.
 2. Copy the token from the dialog. It starts with `scim_` and is shown only once: Werbot stores only its hash.
 3. Copy the **SCIM base URL**: `https://<your Werbot>/api/ee/scim/v2`.
 
 A new rotation on the same provider keeps the previous token working for 24 hours, so the IdP can be updated without a gap; the page shows until when. A rotation to another provider ends the previous token at once. Werbot never logs or audits a token; the audit event `scim.token.rotate` names only the provider.
+
+**Delete token** ends the current and the previous token at once (audit `scim.token.delete`); SCIM requests with either answer `401` until a new token is rotated.
 
 ## Microsoft Entra ID
 
@@ -92,4 +94,4 @@ Werbot logs a failed request with its method, route, status and error: never the
 ## License
 
 - Without the feature `scim`, every SCIM request answers `403`; the token and the SCIM users stay in the database.
-- After the [grace period](/enterprise/license/#states), SCIM keeps working, but the token cannot be rotated until a renewed license is uploaded.
+- After the [grace period](/enterprise/license/#states), SCIM keeps working. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. The token can be deleted but not rotated until a renewed license is uploaded.

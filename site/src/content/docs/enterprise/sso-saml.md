@@ -16,7 +16,7 @@ Werbot is the service provider (SP). Sign-in always starts at Werbot (SP-initiat
 
 ## Add the IdP in Werbot
 
-Open **Organization, SAML** (owners and admins; changes ask for your second factor again if you have one) and press **New provider**:
+Open **Organization, SAML** (owners change providers and are asked for their second factor again if they have one; admins see them read only) and press **New provider**:
 
 | Field | What to enter |
 | --- | --- |
@@ -107,12 +107,12 @@ Whoever controls the metadata controls who can sign in:
 
 - Use the metadata URL the IdP publishes on its own https host. Werbot fetches it over https only (redirects too), checks the certificate against the system roots, waits at most 10 seconds and accepts only status 200 and at most 256 KiB.
 - The IdP vouches for email addresses: a user it sends with the email of a member signs in as that member. Connect only IdPs you trust for the email domains of your members.
-- Only owners and admins change the settings, with a fresh second factor; every change is audited (`ee_idp.create`, `ee_idp.update`, `ee_idp.delete`).
+- Only owners change the settings, with a fresh second factor (an admin who changes a provider could sign in as an owner); admins read and test them; every change is audited (`ee_idp.create`, `ee_idp.update`, `ee_idp.delete`).
 
 ## License
 
 - Without the feature `saml`, the provider has no button, the start address answers `403` and the settings page says the license does not include SAML. Settings and links stay in the database.
-- After the [grace period](/enterprise/license/#states), sign-in keeps working and the metadata is still refreshed; the settings page is read only until a renewed license is uploaded.
+- After the [grace period](/enterprise/license/#states), sign-in keeps working and the metadata is still refreshed. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. A provider can be turned off (**Turn off**) or deleted until a renewed license is uploaded.
 
 ## Limits
 

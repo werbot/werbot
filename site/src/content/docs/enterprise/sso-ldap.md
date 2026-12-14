@@ -18,7 +18,7 @@ A user who has a second factor in Werbot passes the same second step as after a 
 
 ## Add the directory in Werbot
 
-Open **Organization, LDAP** (owners and admins; changes ask for your second factor again if you have one) and press **New provider**:
+Open **Organization, LDAP** (owners change directories and are asked for their second factor again if they have one; admins see them read only) and press **New provider**:
 
 | Field | What to enter |
 | --- | --- |
@@ -98,4 +98,4 @@ The core adds a suffix with the error code to each message; the web UI shows its
 ## License
 
 - Without the feature `ldap`, the directory has no button and sign-in through it answers `identity provider not found: not found`; `idp.recheck` skips its users and revokes nothing. Settings and links stay in the database.
-- After the [grace period](/enterprise/license/#states), sign-in and the recheck keep working; the settings page is read only until a renewed license is uploaded.
+- After the [grace period](/enterprise/license/#states), sign-in and the recheck keep working. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. A directory can be turned off (**Turn off**) or deleted until a renewed license is uploaded.

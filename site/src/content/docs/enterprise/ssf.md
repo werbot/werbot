@@ -40,9 +40,9 @@ A subject that matches no member, or more than one, changes nothing (`unresolved
 
 ## Add a stream
 
-Managing identity providers, SCIM tokens and Shared Signals streams is owner-equivalent: through a stream an admin's transmitter can disable or enable any member, owners included, except the last enabled owner.
+Managing identity providers, SCIM tokens and Shared Signals streams is owner-equivalent: through a stream a transmitter can disable or enable any member, owners included, except the last enabled owner. So only owners add or delete streams; admins list and verify them.
 
-Open **Organization, Shared Signals** (owners and admins; changes ask for your second factor again if you have one) and press **Add stream**:
+Open **Organization, Shared Signals** (owners; changes ask for your second factor again if you have one) and press **Add stream**:
 
 | Field | What to enter |
 | --- | --- |
@@ -90,4 +90,4 @@ SCIM and the hourly check keep disabling members meanwhile ([failure modes](/fai
 ## License
 
 - Without the feature `ssf`, the push endpoint answers `403` and polling stops; the streams stay in the database.
-- After the [grace period](/enterprise/license/#states), the streams keep receiving events, but streams cannot be added or deleted until a renewed license is uploaded.
+- After the [grace period](/enterprise/license/#states), the streams keep receiving events. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. Streams can be deleted but not added until a renewed license is uploaded.
