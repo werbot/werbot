@@ -53,10 +53,13 @@ func sdkErr(err error) error {
 }
 
 // Approvals returns the approval services of s for modules.
-func (s *Service) Approvals() sdk.Approvals { return sdkApprovals{s} }
+func (s *Service) Approvals() sdk.Approvals { return sdkApprovals{s: s} }
 
 // sdkApprovals is Service as sdk.Approvals.
-type sdkApprovals struct{ s *Service }
+type sdkApprovals struct {
+	sdk.Implemented
+	s *Service
+}
 
 var _ sdk.Approvals = sdkApprovals{}
 

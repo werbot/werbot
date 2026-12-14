@@ -53,4 +53,6 @@ type GateControl interface {
 	// Events delivers what moderators do in the session; it is closed when
 	// the session ends.
 	Events() <-chan GateEvent
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }

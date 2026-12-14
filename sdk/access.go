@@ -63,4 +63,6 @@ type Access interface {
 	// ErrInvalidArgument. Freezing a frozen agent is nil. These refusals
 	// keep tx usable. The snapshots follow when tx commits.
 	Revoke(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, kind string, subjectID, targetID uuid.UUID, actorUserID *uuid.UUID, reason string) error
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }

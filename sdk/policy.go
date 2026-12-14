@@ -143,6 +143,8 @@ type Policy interface {
 	// ErrInvalidArgument, a taken name ErrAlreadyExists; a refusal leaves
 	// tx usable, and a rollback of tx removes the policy and its event.
 	CreateCustom(ctx context.Context, tx pgx.Tx, in CustomPolicyInput) (uuid.UUID, error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // Outcome is d as Simulation compares it: "allow", "deny", or

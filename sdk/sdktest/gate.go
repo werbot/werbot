@@ -15,6 +15,7 @@ type GateControl struct {
 	Calls    []string
 	Waitable bool // CanWait
 
+	gateway.Implemented
 	mu     sync.Mutex
 	events chan gateway.GateEvent
 }

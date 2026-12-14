@@ -22,10 +22,13 @@ func (m *module) AddSessionHook(h sdk.SessionHook) {
 
 // Sessions reads sessions over the session service. It does not check the
 // module grant: only licensed module code calls it.
-func (m *module) Sessions() sdk.Sessions { return hostSessions{m.host.cfg.History} }
+func (m *module) Sessions() sdk.Sessions { return hostSessions{svc: m.host.cfg.History} }
 
 // hostSessions is sdk.Sessions with core errors turned into sdk errors.
-type hostSessions struct{ svc *session.Service }
+type hostSessions struct {
+	sdk.Implemented
+	svc *session.Service
+}
 
 func (h hostSessions) Get(ctx context.Context, orgID, sessionID uuid.UUID) (sdk.SessionInfo, error) {
 	s, err := h.svc.Info(ctx, orgID, sessionID)

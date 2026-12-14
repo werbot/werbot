@@ -54,4 +54,6 @@ type LLM interface {
 	// orgID has no such approval. It reads as the system, not as a user:
 	// check the caller's rights to the approval first.
 	ApprovalText(ctx context.Context, orgID, approvalID uuid.UUID) (string, error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }

@@ -142,10 +142,10 @@ func (m *module) Allow(ctx context.Context, key string, limit int, window time.D
 	return false, window - time.Duration(time.Now().UnixNano())%window, nil
 }
 
-func (m *module) Metrics() sdk.Metrics { return registry{m.host.cfg.Metrics} }
+func (m *module) Metrics() sdk.Metrics { return registry{r: m.host.cfg.Metrics} }
 
 // auth implements sdk.Auth with the core principal and MFA rules.
-type auth struct{}
+type auth struct{ sdk.Implemented }
 
 func (auth) Principal(ctx context.Context) (sdk.Principal, error) {
 	p, err := principal.Require(ctx)
@@ -164,16 +164,36 @@ func toSDK(p principal.Principal) sdk.Principal {
 }
 
 // registry adapts *metrics.Registry to sdk.Metrics.
-type registry struct{ r *metrics.Registry }
+type registry struct {
+	sdk.Implemented
+	r *metrics.Registry
+}
 
 func (r registry) Counter(name, help string, labels ...string) sdk.Counter {
-	return r.r.Counter(name, help, labels...)
+	return counter{Counter: r.r.Counter(name, help, labels...)}
 }
 
 func (r registry) Gauge(name, help string, labels ...string) sdk.Gauge {
-	return r.r.Gauge(name, help, labels...)
+	return gauge{Gauge: r.r.Gauge(name, help, labels...)}
 }
 
 func (r registry) Histogram(name, help string, buckets []float64, labels ...string) sdk.Histogram {
-	return r.r.Histogram(name, help, buckets, labels...)
+	return histogram{Histogram: r.r.Histogram(name, help, buckets, labels...)}
 }
+
+// counter, gauge and histogram are the core metrics as sealed sdk metrics;
+// metrics stays free of the sdk (the client binary links it).
+type (
+	counter struct {
+		sdk.Implemented
+		*metrics.Counter
+	}
+	gauge struct {
+		sdk.Implemented
+		*metrics.Gauge
+	}
+	histogram struct {
+		sdk.Implemented
+		*metrics.Histogram
+	}
+)

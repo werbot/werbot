@@ -51,9 +51,12 @@ func (w *moduleWorker) Work(ctx context.Context, job *river.Job[moduleArgs]) err
 }
 
 // moduleJobs is the sdk.Jobs of a module: its jobs run on the queue ee_<Name>.
-type moduleJobs struct{ m *module }
+type moduleJobs struct {
+	sdk.Implemented
+	m *module
+}
 
-func (m *module) Jobs() sdk.Jobs { return moduleJobs{m} }
+func (m *module) Jobs() sdk.Jobs { return moduleJobs{m: m} }
 
 // queue is the River queue of the module.
 func (m *module) queue() string { return "ee_" + m.m.Name }

@@ -218,7 +218,7 @@ func (g *gateRun) stop() {
 
 // run calls the Admit of gate i; a panic is an error. failed logs an error.
 func (g *gateRun) run(i int, gt Gate, s sdkgw.Session, failed func(error)) {
-	err := callAdmit(g.ctx, gt, s, gateCtl{g, i})
+	err := callAdmit(g.ctx, gt, s, gateCtl{g: g, i: i})
 	if err != nil {
 		failed(err)
 	}
@@ -236,6 +236,7 @@ func callAdmit(ctx context.Context, gt Gate, s sdkgw.Session, ctl sdkgw.GateCont
 
 // gateCtl is the GateControl of gate i of a gateRun.
 type gateCtl struct {
+	sdkgw.Implemented
 	g *gateRun
 	i int
 }

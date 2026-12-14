@@ -13,11 +13,14 @@ import (
 )
 
 // Credentials is the credential service for the module's gateways.
-func (m *module) Credentials() sdk.Credentials { return credentials{m.host.cfg.Credentials} }
+func (m *module) Credentials() sdk.Credentials { return credentials{c: m.host.cfg.Credentials} }
 
 // credentials is sdk.Credentials over the credential service: gw names the
 // organization and the pool; a missing credential is sdk.ErrNotFound.
-type credentials struct{ c *credential.Service }
+type credentials struct {
+	sdk.Implemented
+	c *credential.Service
+}
 
 func (c credentials) Info(ctx context.Context, gw sdk.GatewayCaller, resourceID uuid.UUID, slot string) (sdk.CredentialInfo, error) {
 	info, err := c.c.Info(ctx, gw.OrgID, gw.PoolID, resourceID, slot)

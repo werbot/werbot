@@ -32,6 +32,7 @@ func (m *module) AuditRetention() time.Duration { return m.host.cfg.AuditRetenti
 
 // hostPolicy is sdk.Policy over the policy service and the decision history.
 type hostPolicy struct {
+	sdk.Implemented
 	policy  *policy.Service
 	history *session.Service
 }

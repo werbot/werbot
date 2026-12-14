@@ -47,6 +47,8 @@ type Sessions interface {
 	// With more than limit (1-5000) events it returns the first ⌈limit/2⌉
 	// and the last ⌊limit/2⌋.
 	Events(ctx context.Context, orgID, sessionID uuid.UUID, limit int) (events []SessionEvent, total int, err error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // SessionHook is told about every session the core closes, once per session,

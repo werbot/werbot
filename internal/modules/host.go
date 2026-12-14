@@ -13,6 +13,7 @@ import (
 
 // module is the sdk.Host of one module.
 type module struct {
+	sdk.Implemented
 	host    *Host
 	m       sdk.Module
 	logger  *slog.Logger

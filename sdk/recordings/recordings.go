@@ -85,4 +85,6 @@ type Store interface {
 	LegalHold(ctx context.Context, o Object, on bool) error
 	// Find returns the finished recordings of the organization that match f.
 	Find(ctx context.Context, orgID uuid.UUID, f Filter) ([]Recording, error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }

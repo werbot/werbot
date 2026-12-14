@@ -80,4 +80,6 @@ type GatewayHost interface {
 	// DialTarget dials a target like a session does: the embedded gateway
 	// refuses loopback, link-local and the server's database hosts.
 	DialTarget(ctx context.Context, network, address string) (net.Conn, error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }

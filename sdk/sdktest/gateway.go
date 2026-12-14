@@ -47,6 +47,7 @@ type GatewayHost struct {
 	Reports   []Report // Report, in order
 	ReportErr error    // not nil: Report stores nothing and returns it
 
+	sdk.Implemented
 	mu        sync.Mutex
 	callbacks []func(ctx context.Context) error
 	logger    *slog.Logger
@@ -232,16 +233,16 @@ func (h *GatewayHost) DialSSH(ctx context.Context, r gateway.Resource, s gateway
 }
 
 // metrics is a sdk.Metrics that keeps nothing.
-type metrics struct{}
+type metrics struct{ sdk.Implemented }
 
 func (metrics) Counter(string, string, ...string) sdk.Counter                { return counter{} }
 func (metrics) Gauge(string, string, ...string) sdk.Gauge                    { return gauge{} }
 func (metrics) Histogram(string, string, []float64, ...string) sdk.Histogram { return histogram{} }
 
 type (
-	counter   struct{}
-	gauge     struct{}
-	histogram struct{}
+	counter   struct{ sdk.Implemented }
+	gauge     struct{ sdk.Implemented }
+	histogram struct{ sdk.Implemented }
 )
 
 func (counter) Inc()              {}

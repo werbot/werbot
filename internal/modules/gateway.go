@@ -21,6 +21,7 @@ import (
 
 // gatewayHost is the sdk.GatewayHost of one module on a gateway.
 type gatewayHost struct {
+	sdk.Implemented
 	m       sdk.Module
 	lic     *gateway.Licenses
 	rt      *gateway.Runtime
@@ -31,7 +32,7 @@ type gatewayHost struct {
 
 func (g *gatewayHost) License(f sdk.Feature) sdk.Grant { return g.lic.Grant(f) }
 func (g *gatewayHost) Logger() *slog.Logger            { return g.logger }
-func (g *gatewayHost) Metrics() sdk.Metrics            { return registry{g.reg} }
+func (g *gatewayHost) Metrics() sdk.Metrics            { return registry{r: g.reg} }
 func (g *gatewayHost) SnapshotPart(name string) []byte { return g.rt.SnapshotPart(name) }
 func (g *gatewayHost) Call(ctx context.Context, method string, req []byte) ([]byte, error) {
 	return g.rt.Call(ctx, method, req)

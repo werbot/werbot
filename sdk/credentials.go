@@ -37,4 +37,6 @@ type Credentials interface {
 	// password or a reference is ErrInvalidCredential. The snapshots are
 	// rebuilt after the commit; the module writes the audit event.
 	Replace(ctx context.Context, tx pgx.Tx, gw GatewayCaller, resourceID uuid.UUID, slot string, value []byte, version int64) error
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }

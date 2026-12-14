@@ -34,6 +34,7 @@ type leaderFn struct {
 }
 
 type leader struct {
+	sdk.Implemented
 	m    *module
 	name string
 }
@@ -42,7 +43,7 @@ func (m *module) Leader(name string) sdk.Leader {
 	if !identName.MatchString(name) {
 		panic(`sdk: invalid leader name "` + name + `"`)
 	}
-	return leader{m, name}
+	return leader{m: m, name: name}
 }
 
 // Run registers fn. ctx is Init's: the server's lifetime and the module

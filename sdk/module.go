@@ -129,9 +129,12 @@ type Host interface {
 	// to connect to special-purpose addresses (RFC 6890: loopback, private,
 	// link-local and the like), uses no proxy, needs TLS 1.2 or later, times
 	// out after 30 s and returns a redirect as the 3xx response instead of
-	// following it. Callers cap the response body they read. Each call
-	// returns a copy with the host's transport (one connection pool), so a
-	// module may change its fields without changing anyone else's client.
+	// following it. The server operator may allow some private addresses
+	// (WERBOT_SAFEHTTP_ALLOW); link-local, unspecified, multicast and cloud
+	// metadata addresses stay refused. Callers cap the response body they
+	// read. Each call returns a copy with the host's transport (one
+	// connection pool), so a module may change its fields without changing
+	// anyone else's client.
 	SafeHTTP() *http.Client
 	// IssueWorkloadJWT returns a JWT signed with the server's OAuth key
 	// (ES256, verifiable with the JWKS at /oauth/keys) for a federated
@@ -208,6 +211,8 @@ type Host interface {
 	SearchAudit(ctx context.Context, f AuditFilter) ([]AuditRecord, error)
 	// AddPolicyContext adds pc, asked for the context attributes of every new approval while pc.Feature() is enforced (policycontext.go); call it only from Init.
 	AddPolicyContext(pc PolicyContext)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 var (

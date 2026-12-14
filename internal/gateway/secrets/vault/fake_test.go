@@ -225,6 +225,7 @@ func (m *memRT) asked(host string) bool {
 
 // fakeAuth hands out material (or err) and counts its logins.
 type fakeAuth struct {
+	secrets.Implemented
 	material string
 	err      error
 	calls    atomic.Int32

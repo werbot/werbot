@@ -16,10 +16,11 @@ import (
 // LLM is the organization's LLM endpoint with the masking of command
 // explanations. It does not check the module grant: only licensed module
 // code calls it.
-func (m *module) LLM() sdk.LLM { return hostLLM{m.host.cfg.Identity, m.host.cfg.Access} }
+func (m *module) LLM() sdk.LLM { return hostLLM{id: m.host.cfg.Identity, acc: m.host.cfg.Access} }
 
 // hostLLM is sdk.LLM over the identity settings and the access masking.
 type hostLLM struct {
+	sdk.Implemented
 	id  *identity.Service
 	acc *access.Service
 }

@@ -46,6 +46,8 @@ type Store struct {
 // An Auth may also implement Dialer and WorkloadIdentity.
 type Auth interface {
 	Login(ctx context.Context, store Store) (material string, ttl time.Duration, err error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // Provider reads one secret value from a store of its Kind. Fetch returns errors

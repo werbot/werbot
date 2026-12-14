@@ -49,6 +49,8 @@ type Jobs interface {
 	Periodic(kind string, every time.Duration, args any)
 	// Insert enqueues kind with args in tx.
 	Insert(ctx context.Context, tx pgx.Tx, kind string, args any, opts InsertOpts) error
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // InsertOpts tunes Jobs.Insert; zero values keep the queue defaults.
@@ -61,6 +63,8 @@ type InsertOpts struct {
 type Leader interface {
 	// Run registers fn and returns at once. Call it only from Init.
 	Run(ctx context.Context, fn func(ctx context.Context) error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // Metrics registers module metrics on the server's /metrics. labels are
@@ -69,21 +73,29 @@ type Metrics interface {
 	Counter(name, help string, labels ...string) Counter
 	Gauge(name, help string, labels ...string) Gauge
 	Histogram(name, help string, buckets []float64, labels ...string) Histogram
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // Counter is a monotonic metric.
 type Counter interface {
 	Inc()
 	Add(n uint64)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // Gauge is a metric that goes up and down.
 type Gauge interface {
 	Set(v int64)
 	Add(d int64)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // Histogram counts observations in buckets.
 type Histogram interface {
 	Observe(v float64)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }

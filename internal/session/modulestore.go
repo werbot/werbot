@@ -12,9 +12,12 @@ import (
 // ModuleStore is the recording store the modules get from Host.Recordings:
 // Object Lock calls go to a store that is an ObjectLocker, any other
 // answers recordings.ErrLockUnsupported.
-func (r *Recordings) ModuleStore() recordings.Store { return moduleStore{r} }
+func (r *Recordings) ModuleStore() recordings.Store { return moduleStore{r: r} }
 
-type moduleStore struct{ r *Recordings }
+type moduleStore struct {
+	recordings.Implemented
+	r *Recordings
+}
 
 func (s moduleStore) Kind() string { return s.r.kind }
 

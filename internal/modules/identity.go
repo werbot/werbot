@@ -13,11 +13,14 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-func (m *module) Identity() sdk.Identity { return hostIdentity{m.host.cfg.Identity} }
+func (m *module) Identity() sdk.Identity { return hostIdentity{svc: m.host.cfg.Identity} }
 
 // hostIdentity is the identity service as modules see it: the methods of
 // the sdk with core errors turned into sdk errors.
-type hostIdentity struct{ svc *identity.Service }
+type hostIdentity struct {
+	sdk.Implemented
+	svc *identity.Service
+}
 
 var _ sdk.Identity = hostIdentity{}
 

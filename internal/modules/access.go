@@ -24,6 +24,7 @@ func (m *module) Access() sdk.Access {
 // hostAccess is sdk.Access over the services that own each kind of right;
 // each revoke runs in the module's tx and writes its service's audit.
 type hostAccess struct {
+	sdk.Implemented
 	access   *access.Service
 	identity *identity.Service
 	agents   *agentic.Service

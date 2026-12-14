@@ -171,6 +171,7 @@ func (s *stand) login(method string) (secrets.Store, *countAuth) {
 // countAuth hands out material (or a fresh one from fn) and counts the logins; last is the
 // material of the last login, which no provider error may carry.
 type countAuth struct {
+	secrets.Implemented
 	material string
 	fn       func() (string, error)
 	n        atomic.Int32

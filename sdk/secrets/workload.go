@@ -15,6 +15,8 @@ import (
 type WorkloadIdentity interface {
 	JWT(ctx context.Context, store Store) (token string, expiresAt time.Time, err error)
 	Certificate(ctx context.Context, store Store) (tls.Certificate, error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // Dialer is the optional part of an Auth that dials store addresses: a
@@ -22,4 +24,6 @@ type WorkloadIdentity interface {
 // network rules.
 type Dialer interface {
 	DialContext(ctx context.Context, network, addr string) (net.Conn, error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }

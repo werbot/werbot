@@ -162,6 +162,8 @@ type Approvals interface {
 	// an approver, an owner or an admin sees it; anyone else gets
 	// ErrNotFound.
 	View(ctx context.Context, approvalID uuid.UUID) (a Approval, canDecide bool, err error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 var ruleName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)

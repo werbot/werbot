@@ -65,6 +65,8 @@ type Auth interface {
 	// RequireFreshMFA applies the core rule of procedures that need a recent
 	// second factor: CodePermissionDenied "mfa required" when it fails.
 	RequireFreshMFA(ctx context.Context) error
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // ClaimMapping matches the claim Claim of a user against Regex (anchored at
@@ -173,6 +175,8 @@ type Identity interface {
 	// the email clears the proof. ok is false when no member matches. It
 	// reads in tx, the caller's transaction.
 	UserByVerifiedEmail(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) (userID uuid.UUID, ok bool, err error)
+	// werbotImplemented seals the interface: embed Implemented.
+	werbotImplemented()
 }
 
 // IdPInfo is an enabled identity provider of a connector on the login page;

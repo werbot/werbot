@@ -30,6 +30,7 @@ var p3Material = map[string]secrets.Material{
 // token: a gateway that denies local targets (the embedded one) never reads
 // it, so the server's pod identity never goes to a store address.
 type hostAuth struct {
+	secrets.Implemented
 	ctl      Control
 	dial     func(ctx context.Context, network, addr string) (net.Conn, error)
 	podToken bool
