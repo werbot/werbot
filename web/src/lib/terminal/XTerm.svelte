@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Terminal } from '@xterm/xterm';
 	import { FitAddon } from '@xterm/addon-fit';
 	import '@xterm/xterm/css/xterm.css';
@@ -29,26 +30,29 @@
 		term?.reset();
 	}
 
+	// untracked: state the callbacks read (a parent's onresize) must not recreate the terminal and wipe its screen
 	function mount(el: HTMLElement) {
-		const t = new Terminal({ disableStdin: readonly, cursorBlink: !readonly, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13 });
-		term = t;
-		t.open(el);
-		t.onData((s) => ondata?.(encoder.encode(s)));
-		t.onResize(({ cols, rows }) => onresize?.(cols, rows));
-		let observer: ResizeObserver | undefined;
-		if (fit) {
-			const addon = new FitAddon();
-			t.loadAddon(addon);
-			addon.fit();
-			observer = new ResizeObserver(() => addon.fit());
-			observer.observe(el);
-		}
-		onresize?.(t.cols, t.rows);
-		return () => {
-			observer?.disconnect();
-			t.dispose();
-			term = undefined;
-		};
+		return untrack(() => {
+			const t = new Terminal({ disableStdin: readonly, cursorBlink: !readonly, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13 });
+			term = t;
+			t.open(el);
+			t.onData((s) => ondata?.(encoder.encode(s)));
+			t.onResize(({ cols, rows }) => onresize?.(cols, rows));
+			let observer: ResizeObserver | undefined;
+			if (fit) {
+				const addon = new FitAddon();
+				t.loadAddon(addon);
+				addon.fit();
+				observer = new ResizeObserver(() => addon.fit());
+				observer.observe(el);
+			}
+			onresize?.(t.cols, t.rows);
+			return () => {
+				observer?.disconnect();
+				t.dispose();
+				term = undefined;
+			};
+		});
 	}
 </script>
 
