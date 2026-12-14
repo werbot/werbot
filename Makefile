@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat e2e-upgrade
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -29,6 +29,13 @@ sqlc:
 API_BASE ?= $(shell git describe --tags --abbrev=0 --match 'v1.*' 2>/dev/null)
 api-breaking:
 	go tool -modfile=tools/go.mod buf breaking --against '.git#$(if $(API_BASE),tag=$(API_BASE),branch=origin/main)'
+
+# sdk v1 compatibility (docs/sdk.md#compatibility) against the newest v1.* tag whose docs/sdk.md says "Status: v1 (frozen)".
+# apidiff: the golang.org/x/exp commit of 2026-11-09 (the version go.sum already has).
+APIDIFF_VERSION ?= v0.0.0-20261109185158-a52e3aef5920
+APIDIFF ?= go run golang.org/x/exp/cmd/apidiff@$(APIDIFF_VERSION)
+sdk-apidiff:
+	APIDIFF='$(APIDIFF)' scripts/sdk-apidiff.sh
 
 web:
 	cd web && bun install --frozen-lockfile && VITE_WERBOT_VERSION=$(VERSION) bun run build

@@ -7,7 +7,7 @@ Werbot comes in two editions built from the same core:
 
 The modules need a license. Without one `werbot-ee` works exactly like Community. The edition is reported by `SystemService.GetFeatures`: `enterprise` when the binary has at least one module, otherwise `community`.
 
-The customer guide to the license page is on the documentation site: [Enterprise license](https://docs.werbot.com/enterprise/license/).
+The customer guide to the license page is on the documentation site: [Enterprise license](https://docs.werbot.com/enterprise/license/). Modules are built on the frozen Go SDK: [sdk.md](sdk.md).
 
 ## Modules
 
@@ -61,7 +61,7 @@ Module paths refuse agent tokens (`not allowed for agent tokens`): agents use on
 
 ### Access management services
 
-Access reviews, compliance reports and policy simulation use three core services of `sdk.Host` ([api-stability.md](api-stability.md#go-packages)):
+Access reviews, compliance reports and policy simulation use three core services of `sdk.Host` ([sdk.md](sdk.md#host-services)):
 
 - `Host.Access()` lists the rights of an organization (`Items`: bindings, team memberships, live grants and agent sponsorships within an `AccessScope`, read as one consistent snapshot) and revokes one in the module's transaction (`Revoke`): the core service of the kind audits it (`access.binding.delete`, `access.grant.revoke`, `team.member_remove`, `agent.update` with status `frozen`, which also revokes the agent's profiles) with `data.reason`, by the acting user or by the system.
 - `Host.Policy()` evaluates access requests (`Evaluate`, at most 200 000) against the live policy with up to 20 drafts applied in memory: custom policies, command rules, MFA rules, resource rules and bindings, each given as the protojson of its create request and checked as that request is (`internal/policy/draft.go`). A draft is never stored, and evaluation writes nothing. `Simulate` decides again the decisions recorded in a window of at most 90 days (allowed sessions, policy denials and queries; at most 40 000 per source, the newest) without and with the drafts. It counts the records whose outcome became allowed, became denied or changed its obligations, with the 20 newest examples of each. SFTP sessions are counted as skipped (`internal/modules/policy.go`). `Schema` is the Cedar schema of custom policies.
@@ -71,7 +71,7 @@ Access reviews, compliance reports and policy simulation use three core services
 
 ### AI assistant services
 
-The AI assistant uses these core services of `sdk.Host` ([api-stability.md](api-stability.md#go-packages)). Only licensed module code calls them; the core never lets an LLM decide access.
+The AI assistant uses these core services of `sdk.Host` ([sdk.md](sdk.md#host-services)). Only licensed module code calls them; the core never lets an LLM decide access.
 
 - `Host.AddPolicyContext(p)` (from `Init`, for a feature of its own) adds a provider of auto-approval condition attributes (`risk`, 0–100). The core calls each enforced provider once per new approval, in registration order, outside any transaction, within `PolicyContextTimeout` (2 s); an error, a panic or the timeout drops its attributes and counts in `werbot_policy_context_errors_total{provider}`. Only `risk` is taken, a key two providers give is dropped, and a missing attribute makes a condition false ([jit.md](jit.md)). Providers run after the request's input is checked, so a request that policy matching refuses later still costs one call (`internal/access/policycontext.go`). `Approval` carries the facts `Classes`, `BreakGlass`, `ResourceLabels`, `RecentDenials` and `Risk` (nil when no provider gave one); the stored risk never changes after creation. `Approvals.View` returns an approval the caller may see and whether the caller may decide it, else `ErrNotFound`.
 - `Host.LLM()` is the organization's LLM endpoint ([llm.md](llm.md)): `Chat` returns the answer with its model and token counts (`ErrLLMNotConfigured`, `ErrLLMUnavailable`; errors never carry the response body), `Mask` masks resource secrets, the masking patterns and the modules' `TextMasker`s, and `ApprovalText` is the escaped command text of an approval.
@@ -81,7 +81,7 @@ The AI assistant uses these core services of `sdk.Host` ([api-stability.md](api-
 
 ### Modules built for the deprecated `Feature` field
 
-The `sdk` field `Module.Feature` and the method `Host.Entitled` are deprecated in favour of `Module.Features` and `Host.License` ([api-stability.md](api-stability.md#go-packages)). They keep working: a non-empty `Feature` joins the module's features, and `Entitled(f)` reports whether the license enforces `f`.
+The `sdk` field `Module.Feature` and the method `Host.Entitled` are deprecated in favour of `Module.Features` and `Host.License` ([sdk.md](sdk.md#compatibility)). They keep working: a non-empty `Feature` joins the module's features, and `Entitled(f)` reports whether the license enforces `f`.
 
 One behaviour changed. Before, the server skipped `Init` of a module that was not licensed. Now every registered module runs `Init`, and the host wrapper closes its handlers, subscriptions and background work until the license grants it. A module that guarded its own code with `Entitled` inside `Init` still works, but it no longer needs to.
 

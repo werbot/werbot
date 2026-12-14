@@ -86,6 +86,19 @@ jobs:
           go-version-file: go.mod
       - run: make deps
 
+  # sdk v1 compatibility with the frozen tag (make sdk-apidiff); needs the tags
+  sdk-apidiff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make sdk-apidiff
+
   # the Go tests on two runners: internal/app alone takes about 430 s, the
   # other packages (rest) together about as long, with the extra test steps
   go-tests:
