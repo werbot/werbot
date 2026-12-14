@@ -84,7 +84,7 @@ On the **Audit search** tab an owner or admin asks a question about the audit lo
 
 ## Stored data
 
-Summaries, risk explanations, policy drafts and the daily token usage are not pruned by the audit retention yet. They are kept until the organization is deleted; a risk explanation is also deleted with its approval.
+Summaries, risk explanations, policy drafts and the daily token usage follow the audit retention (`WERBOT_AUDIT_RETENTION`): once a day the `ai.retention` job deletes, in every organization, the summaries and risk explanations made before the retention window, the drafts created or last applied before it, and the token usage of the days before it. With no retention set they are kept until the organization is deleted. The job also runs after the license expired; without the feature it does not run. A risk explanation is also deleted with its approval.
 
 ## When the LLM is down
 

@@ -78,9 +78,10 @@ When an approver asks for a [command explanation](/llm/#explain), the command te
 
 ## Limits
 
-- Input and its echo are never masked: what a user types shows as typed.
+- Input is never masked. Its echo is masked when a value reaches the gateway whole, or as a held run of digits (below).
 - Encoded output (base64, hex) is not recognised.
-- A value whose parts reach the gateway more than 25 ms apart, for example because the user paces the output, is not masked.
+- After a 25 ms pause, the end of a line that is a run of digits, with spaces, `-` or `.` between them, starting after a space or punctuation, waits for the next output, the end of the line or the end of the session; at most its last 37 bytes wait, and more digits or separators keep them waiting. So a card number or ID typed or printed in parts is masked whole. A digits-only answer at a prompt, or a counter at the end of a line (progress, countdown), shows its last digits only once the next byte arrives. Of a longer run, a card number or ID before the waiting part is written whole and masked; only a custom match longer than 37 bytes, or one with letters, may still be written in parts.
+- Other values whose parts reach the gateway more than 25 ms apart, for example an IBAN or a phone number with brackets paced by the user, are not masked.
 - A value over 1 KiB, such as a long custom match, in a line over 64 KiB may not be masked.
 - MySQL: a row longer than one packet ends the reply with ERR 1317; the info text of an OK packet (server counters) is not masked; a client that asks for session tracking may misread replies. Binary strings (`VARBINARY`, `BLOB`) come back changed, as text does.
 - A NULL in place of a changed value can fail a client that expects a value, for example in a `NOT NULL` column.
