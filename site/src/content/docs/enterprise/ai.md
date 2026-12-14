@@ -53,7 +53,7 @@ Every new approval (an access request, a command or a plan) gets a deterministic
 | Break-glass request | 30 |
 | Run of an agent | 15 |
 
-The sum is capped at 100. **Production labels** default to `env` with the values `prod` and `production`, at most 8 keys with at most 8 values each. Working hours default to 08:00–20:00 UTC, Monday to Friday; the time zone is an IANA name.
+The sum is capped at 100. **Production labels** default to `env` with the values `prod` and `production`, at most 8 keys with at most 8 values each. Working hours default to 08:00–20:00 UTC, Monday to Friday; the time zone is an IANA name. The end may be `24:00`, the end of the day, so 00:00–24:00 on every day leaves no minute outside working hours.
 
 ### Auto-approval by risk
 
@@ -80,7 +80,11 @@ A valid draft can still widen access. Read the code and the simulation before yo
 
 ## Audit search
 
-On the **Audit search** tab an owner or admin asks a question about the audit log. The LLM turns it into a filter: an action (exact, or a prefix such as `access.request`), an actor (a member's login or email), a target type and id, and a time window (the last 7 days when the question names none, at most 400 days back). Werbot checks the filter, shows it, and lists at most 50 matching events of the organization, newest first, with your rights; each links to the event in the audit log. An answer that is not a valid filter is refused with `assistant could not build a valid filter`. A search is audited as `ai.audit.search` with the filter and the number of events found.
+On the **Audit search** tab an owner or admin asks a question about the audit log. The LLM turns it into a filter: an action (exact, or a prefix such as `access.request`), an actor (a member's login or email; with [PII masking](/enterprise/pii/) on, an email in the question is masked before the LLM sees it, so name members by login), a target type and id, and a time window (the last 7 days when the question names none, at most 400 days back). Werbot checks the filter, shows it, and lists at most 50 matching events of the organization, newest first, with your rights; each links to the event in the audit log. An answer that is not a valid filter is refused with `assistant could not build a valid filter`. A search is audited as `ai.audit.search` with the filter and the number of events found.
+
+## Stored data
+
+Summaries, risk explanations, policy drafts and the daily token usage are not pruned by the audit retention yet. They are kept until the organization is deleted; a risk explanation is also deleted with its approval.
 
 ## When the LLM is down
 
