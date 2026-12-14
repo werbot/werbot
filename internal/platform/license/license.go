@@ -4,6 +4,7 @@ package license
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -154,16 +155,34 @@ func Verify(p Payload, payload, sig []byte, keys map[string]ed25519.PublicKey, i
 	return nil
 }
 
-// Sign issues a token for p. It signs p exactly as given, without checks.
-func Sign(p Payload, priv ed25519.PrivateKey) (string, error) {
-	if len(priv) != ed25519.PrivateKeySize {
+// Sign issues a token for p with an Ed25519 signer: an ed25519.PrivateKey
+// or a key held elsewhere, such as a KMS. It signs p exactly as given,
+// without checks, and returns no token unless the signature verifies under
+// the signer's public key and the token fits MaxTokenBytes.
+func Sign(p Payload, s crypto.Signer) (string, error) {
+	if priv, ok := s.(ed25519.PrivateKey); s == nil || ok && len(priv) != ed25519.PrivateKeySize {
 		return "", errors.New("license: bad private key")
+	}
+	pub, ok := s.Public().(ed25519.PublicKey)
+	if !ok || len(pub) != ed25519.PublicKeySize {
+		return "", errors.New("license: signer is not ed25519")
 	}
 	payload, err := json.Marshal(p)
 	if err != nil {
 		return "", err
 	}
-	return enc.EncodeToString(payload) + "." + enc.EncodeToString(ed25519.Sign(priv, payload)), nil
+	sig, err := s.Sign(nil, payload, crypto.Hash(0))
+	if err != nil {
+		return "", err
+	}
+	if !ed25519.Verify(pub, payload, sig) { // also false unless sig is 64 bytes
+		return "", errors.New("license: signer returned an invalid signature")
+	}
+	token := enc.EncodeToString(payload) + "." + enc.EncodeToString(sig)
+	if len(token) > MaxTokenBytes {
+		return "", ErrMalformed
+	}
+	return token, nil
 }
 
 // State is a license and its status at a moment.

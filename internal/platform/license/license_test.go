@@ -128,13 +128,16 @@ func TestParse(t *testing.T) {
 }
 
 // sized returns a signed token of exactly n bytes, grown through Customer.
+// It signs without Sign, which refuses tokens over MaxTokenBytes.
 func sized(t *testing.T, priv ed25519.PrivateKey, n int) string {
 	t.Helper()
 	p := payload()
 	base := len(sign(t, p, priv))
 	for c := max(0, (n-base)*3/4-4); ; c++ {
 		p.Customer = strings.Repeat("c", c)
-		tok := sign(t, p, priv)
+		b, err := json.Marshal(p)
+		require.NoError(t, err)
+		tok := token(b, ed25519.Sign(priv, b))
 		if len(tok) >= n {
 			require.Len(t, tok, n, "no token of this length")
 			return tok

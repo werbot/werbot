@@ -469,6 +469,17 @@ linters:
             - { pkg: github.com/elastic/go-elasticsearch/v9, desc: the Elasticsearch client is a test-only dependency }
             - { pkg: go.mongodb.org/mongo-driver/v2/mongo, desc: the MongoDB driver is a test-only dependency; product code uses only bson }
             - { pkg: go.mongodb.org/mongo-driver/v2/x/mongo, desc: the MongoDB driver is a test-only dependency; product code uses only bson }
+        license-facade:
+          files: ["**/pkg/werbot/license/*.go", "!**/*_test.go"]
+          list-mode: lax
+          allow:
+            - github.com/werbot/werbot/internal/platform/license
+          deny:
+            - { pkg: github.com/werbot/werbot, desc: the license facade imports only internal/platform/license }
+        license-facade-tools-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/pkg/werbot/license/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/pkg/werbot/license, desc: the license facade is for tools outside the core; core code uses internal/platform/license }
         werbottest-tests-only:
           files: ["**/*.go", "!**/*_test.go", "!**/pkg/werbot/werbottest/**"]
           deny:
