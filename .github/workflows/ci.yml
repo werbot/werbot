@@ -457,12 +457,17 @@ jobs:
           path: test/compat/compose.log
           if-no-files-found: ignore
 
-  # beta -> release candidate with data (test/upgrade); UPGRADE_FROM needs the tags
+  # previous release and beta -> release candidate with data (test/upgrade)
   upgrade:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # v1.1.1: TestUpgradeFromPreviousMinor (the Makefile pin); v0.2.0: the beta tests
+        upgrade_from: [v1.1.1, v0.2.0]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -470,11 +475,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make e2e-upgrade
+      - run: make e2e-upgrade UPGRADE_FROM=${{ matrix.upgrade_from }}
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: upgrade-logs
+          name: upgrade-logs-${{ matrix.upgrade_from }}
           path: test/upgrade/compose.log
           if-no-files-found: ignore
 
