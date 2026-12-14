@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -35,15 +36,42 @@ func gatedConns(tb testing.TB) [3]*pgconn.PgConn {
 	return [3]*pgconn.PgConn{ungated[0], ungated[1], pair(tb, cfg, secret, gatedProxy(tb, cfg, secret))[1]}
 }
 
-// gatedSamples times n runs of op on each of conns, interleaved.
+// gatedOrders are the orders of the rounds of gatedSamples, in turn: the
+// direct session first, then the ungated and the gated one, which swap
+// places. A session that always ran right after a proxied one would read a
+// host-dependent 1–5% slower or faster, as much as budgetGated.
+var gatedOrders = [2][3]int{{0, 1, 2}, {0, 2, 1}}
+
+// gatedSamples times n rounds of op on each of conns, interleaved.
 func gatedSamples(tb testing.TB, conns [3]*pgconn.PgConn, op func(*pgconn.PgConn) error, n int) [3][]time.Duration {
 	var ds [3][]time.Duration
-	for range n {
-		for i, c := range conns {
-			ds[i] = append(ds[i], timed(tb, c, op))
+	for r := range n {
+		for _, i := range gatedOrders[r%len(gatedOrders)] {
+			ds[i] = append(ds[i], timed(tb, conns[i], op))
 		}
 	}
 	return ds
+}
+
+// TestGatedSamplesOrder checks that the ungated and the gated session swap
+// places every round, after the direct one: each follows the other as often
+// as it follows the direct session.
+func TestGatedSamplesOrder(t *testing.T) {
+	conns := [3]*pgconn.PgConn{new(pgconn.PgConn), new(pgconn.PgConn), new(pgconn.PgConn)}
+	var got []int
+	op := func(c *pgconn.PgConn) error {
+		got = append(got, slices.Index(conns[:], c))
+		return nil
+	}
+	ds := gatedSamples(t, conns, op, 4)
+	if want := []int{0, 1, 2, 0, 2, 1, 0, 1, 2, 0, 2, 1}; !slices.Equal(got, want) {
+		t.Fatalf("order %v, want %v", got, want)
+	}
+	for i, d := range ds {
+		if len(d) != 4 {
+			t.Fatalf("session %d: %d samples, want 4", i, len(d))
+		}
+	}
 }
 
 // BenchmarkPostgresPassthroughGated reports what a gated session (NoBulkCopy,
@@ -56,7 +84,7 @@ func BenchmarkPostgresPassthroughGated(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			var ds [3][]time.Duration
 			for b.Loop() {
-				s := gatedSamples(b, conns, op, 1)
+				s := gatedSamples(b, conns, op, len(gatedOrders))
 				for i := range ds {
 					ds[i] = append(ds[i], s[i]...)
 				}
