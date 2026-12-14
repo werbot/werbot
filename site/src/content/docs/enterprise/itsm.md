@@ -73,7 +73,7 @@ Limits of the decision read: Werbot never reads decisions in part. A ServiceNow 
 
 ## Settings
 
-Owners and admins open **Organization, Ticket systems** and pick Jira or ServiceNow. **Save** asks for your second factor again and is audited as `itsm_config.set` with the names of the secrets sent, never their values. The API is `werbot.ee.v1.ITSMService` (`GetConfig`, `SetConfig`, `StartOAuth`, `TestConnection`).
+Owners and admins open **Organization, Ticket systems** and pick Jira or ServiceNow. **Save** asks for your second factor again and is audited as `itsm_config.set` with the names of the secrets sent, never their values. **Disconnect** deletes the settings and secrets of the system (`itsm_config.delete`). The API is `werbot.ee.v1.ITSMService` (`GetConfig`, `SetConfig`, `StartOAuth`, `TestConnection`).
 
 - **Secrets are write only.** API tokens, client secrets and the webhook secret are stored sealed with the server key. The page shows only which secrets are set; leave a secret empty to keep the stored one.
 - **A new URL needs the secrets again.** When the site or instance URL changes, the stored secrets of that system are dropped unless the same save sends them, so a secret never reaches another host.
@@ -82,7 +82,7 @@ Owners and admins open **Organization, Ticket systems** and pick Jira or Service
 
 Werbot calls Jira and ServiceNow over `https` only, without redirects, with a 10-second timeout and answers of at most 4 MiB. Addresses on private networks are refused, so a Jira Data Center or ServiceNow instance must be reachable on a public address, or the operator of the server lists its host name or network in `WERBOT_SAFEHTTP_ALLOW` ([private addresses for modules](/configuration/#private-addresses-for-modules)). Link-local addresses and the cloud metadata addresses (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`) stay refused.
 
-When the license expires, the settings and ticket rules become read only. Ticket checks, votes and revocations keep working.
+When the license expires, the settings and ticket rules become read only. Ticket checks, votes and revocations keep working. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. **Disconnect** still deletes the settings of a system (`SetConfig` with an empty config of the system and no secret, audited as `itsm_config.delete`), and **Remove rules** still removes the ticket rules of a policy (`itsm_policy.delete`). Saving settings or rules is refused with `license expired`, also a switch from **Require a ticket** to **Create a ticket**: it opens tickets for every request. After a disconnect, requests under ticket rules of that system are refused with `ticket system <system> is not configured` until it is set up again.
 
 ## Jira Cloud
 

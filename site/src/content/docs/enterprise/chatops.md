@@ -49,7 +49,7 @@ Owners and admins open **Organization, Chat integrations** and pick Slack, Micro
 
 **Send test** posts a test message to the shared channel and to your own linked account; with neither, it asks you to link your account first. Changes are audited as `channel.set` and `channel.delete`. The API is `werbot.ee.v1.ChannelService` (`GetChannel`, `SetChannel`, `DeleteChannel`, `TestChannel`).
 
-When the license expires, the settings become read only. Messages, buttons and account links keep working.
+When the license expires, the settings become read only. Messages, buttons and account links keep working. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. A channel can still be turned off (**Turn off**, audited as `channel.set` with `enabled: false`) or deleted; any other `SetChannel` is refused with `license expired`.
 
 ## Slack
 

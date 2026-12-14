@@ -37,6 +37,8 @@ The **Policies** card lists the manual approval policies. Pick one to set:
 
 Changes are audited as `oncall.policy.set`. The API is `werbot.ee.v1.OnCallService` (`GetConfig`, `SetConfig`, `SetPolicyOnCall`).
 
+When the license expires, requests keep asking who is on call. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. **Disconnect** (an empty key) and **Turn off** on a policy (no schedules) still work and are audited; saving a key, a region, the link settings or schedules is refused with `license expired`.
+
 ## Who is on call
 
 When a person creates an access request under a policy with schedules, Werbot asks PagerDuty (`GET /oncalls`) for the people on shift now in those schedules, with their users. A shift that has started and not ended counts.

@@ -49,6 +49,6 @@ When several manual policies match one request, a chain applies when one of them
 
 ## License
 
-- **Expired license.** After the grace period, requests keep following their chains ([Frozen settings](/enterprise/license/#frozen-settings)), but changes to chains are refused with `license expired`. The page shows a warning.
+- **Expired license.** After the grace period, requests keep following their chains ([Frozen settings](/enterprise/license/#frozen-settings)). With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. A chain can still be deleted (**Delete chain**, audited as `approval_chain.delete`); saving a chain is refused with `license expired`. The page shows a warning.
 - **No license or a license without `approval_chains`.** New requests under a policy with a chain are refused with `approval rule unavailable`, and approvals of pending ones are refused the same way. An owner or admin can still deny them, and they still expire.
 - **Back to the core rule without the feature.** On **Policies, Approvals**, open the policy and press **Reset to core rule** (`UpdateApprovalPolicy` with `rule: ""`; it needs no Enterprise feature). Requests created before keep their chain. The stored chain stays in the database but no longer applies; a later **Save chain** replaces it.
