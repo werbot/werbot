@@ -42,7 +42,7 @@ func TestReadyAfterAllListeners(t *testing.T) {
 	t.Cleanup(cancel)
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, cfg, slog.New(slog.DiscardHandler), pool, nil, fstest.MapFS{}, o) }()
-	require.Eventually(t, func() bool { return readyz(httpAddr) }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return answers200(httpAddr, "/readyz") }, 10*time.Second, 5*time.Millisecond)
 
 	for name, addr := range addrs {
 		ln, err := net.Listen("tcp", addr)
@@ -60,14 +60,35 @@ func TestReadyAfterAllListeners(t *testing.T) {
 	requireFree(t, sshAddr, "serve closed the SSH listener")
 }
 
-// readyz reports whether /readyz at addr answers 200.
-func readyz(addr string) bool {
-	res, err := http.Get("http://" + addr + "/readyz")
+// answers200 reports whether path at addr answers 200.
+func answers200(addr, path string) bool {
+	res, err := http.Get("http://" + addr + path)
 	if err != nil {
 		return false
 	}
 	_ = res.Body.Close()
 	return res.StatusCode == http.StatusOK
+}
+
+// waitHealthz polls /healthz at addr until it answers 200, for up to 30s (a
+// loaded CI runner starts serve slowly). serve returning first ends the wait
+// at once; its error goes back to done for the stop func to report.
+func waitHealthz(t *testing.T, addr string, done chan error) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if answers200(addr, "/healthz") {
+			return
+		}
+		select {
+		case err := <-done:
+			done <- err
+			t.Fatal("serve returned before /healthz answered 200")
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("/healthz at %s did not answer 200 within 30s", addr)
+		}
+	}
 }
 
 // requireFree binds addr and closes it again.

@@ -1,16 +1,21 @@
 package werbot
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"syscall"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/cli"
 )
 
 type codeErr int
@@ -48,4 +53,24 @@ func TestStopSignals(t *testing.T) {
 	signal.Ignore(syscall.SIGHUP)
 	t.Cleanup(func() { signal.Reset(syscall.SIGHUP) })
 	assert.Equal(t, []os.Signal{syscall.SIGINT, syscall.SIGTERM}, stopSignals())
+}
+
+// TestMainNamesRootCommand: Main hands its name to the root command, so a
+// build like werbot-ee shows its own name in --help. The test runs Main in a
+// child process, as Main may exit.
+func TestMainNamesRootCommand(t *testing.T) {
+	if os.Getenv("WERBOT_TEST_MAIN") == "1" {
+		Main("werbot-x", func(ctx context.Context, _ []string, _ func(string) string, stdout io.Writer) error {
+			root := &cobra.Command{Use: "placeholder", Run: func(*cobra.Command, []string) {}}
+			root.SetOut(stdout)
+			return cli.Execute(ctx, root, []string{"--help"})
+		})
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMainNamesRootCommand$") //nolint:gosec // the test binary itself
+	cmd.Env = append(os.Environ(), "WERBOT_TEST_MAIN=1")
+	out, err := cmd.Output()
+	require.NoError(t, err)
+	assert.Contains(t, string(out), "werbot-x [flags]")
+	assert.NotContains(t, string(out), "placeholder")
 }

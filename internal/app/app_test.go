@@ -106,8 +106,8 @@ func get(t *testing.T, url string) (int, string) {
 	return res.StatusCode, string(body)
 }
 
-// startServe runs serve in a goroutine, waits for /healthz and returns a stop
-// func that cancels ctx and asserts serve returns nil within 10s.
+// startServe runs serve in a goroutine, waits for /healthz (waitHealthz) and
+// returns a stop func that cancels ctx and asserts serve returns nil within 10s.
 func startServe(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, logger *slog.Logger) (stop func()) {
 	t.Helper()
 	return startServeKeys(t, cfg, pool, modules, ui, logger, nil)
@@ -125,14 +125,6 @@ func startServeKeys(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules
 	go func() {
 		done <- serve(ctx, cfg, logger, pool, modules, ui, o)
 	}()
-	require.Eventually(t, func() bool {
-		res, err := http.Get("http://" + cfg.HTTPAddr + "/healthz")
-		if err != nil {
-			return false
-		}
-		_ = res.Body.Close()
-		return res.StatusCode == http.StatusOK
-	}, 5*time.Second, 20*time.Millisecond)
 	stopped := false
 	stop = func() {
 		if stopped {
@@ -148,6 +140,7 @@ func startServeKeys(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules
 		}
 	}
 	t.Cleanup(stop)
+	waitHealthz(t, cfg.HTTPAddr, done)
 	return stop
 }
 
