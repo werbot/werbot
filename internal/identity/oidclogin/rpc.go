@@ -14,7 +14,8 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// IdentityProviderHandler serves IdentityProviderService; owner and admin only.
+// IdentityProviderHandler serves IdentityProviderService: owner and admin
+// read identity providers, only an owner changes them.
 type IdentityProviderHandler struct {
 	werbotv1connect.UnimplementedIdentityProviderServiceHandler
 	store *Store
@@ -29,6 +30,13 @@ func NewIdentityProviderHandler(store *Store, cfg Config) *IdentityProviderHandl
 
 func manager(ctx context.Context) (principal.Principal, error) {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
+	return p, apperr.ToConnect(err)
+}
+
+// owner admits only an owner: through an identity provider it sets up, an
+// admin could sign in as an owner.
+func owner(ctx context.Context) (principal.Principal, error) {
+	p, err := principal.RequireRole(ctx, principal.RoleOwner)
 	return p, apperr.ToConnect(err)
 }
 
@@ -68,7 +76,7 @@ func (h *IdentityProviderHandler) GetIdentityProvider(ctx context.Context, req *
 
 // CreateIdentityProvider stores a new IdP with its sealed client secret.
 func (h *IdentityProviderHandler) CreateIdentityProvider(ctx context.Context, req *connect.Request[werbotv1.CreateIdentityProviderRequest]) (*connect.Response[werbotv1.CreateIdentityProviderResponse], error) {
-	p, err := manager(ctx)
+	p, err := owner(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +92,7 @@ func (h *IdentityProviderHandler) CreateIdentityProvider(ctx context.Context, re
 
 // UpdateIdentityProvider replaces an IdP; an empty client secret keeps the stored one.
 func (h *IdentityProviderHandler) UpdateIdentityProvider(ctx context.Context, req *connect.Request[werbotv1.UpdateIdentityProviderRequest]) (*connect.Response[werbotv1.UpdateIdentityProviderResponse], error) {
-	p, err := manager(ctx)
+	p, err := owner(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +112,7 @@ func (h *IdentityProviderHandler) UpdateIdentityProvider(ctx context.Context, re
 
 // DeleteIdentityProvider removes an IdP and its links.
 func (h *IdentityProviderHandler) DeleteIdentityProvider(ctx context.Context, req *connect.Request[werbotv1.DeleteIdentityProviderRequest]) (*connect.Response[werbotv1.DeleteIdentityProviderResponse], error) {
-	p, err := manager(ctx)
+	p, err := owner(ctx)
 	if err != nil {
 		return nil, err
 	}

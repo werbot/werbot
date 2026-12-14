@@ -2,7 +2,7 @@
 
 Members sign in to the web UI with an identity provider (IdP) that speaks OpenID Connect: Keycloak, Okta, Google Workspace, Microsoft Entra ID and others. The IdP vouches for the user. Werbot keeps its own account, role, teams, sessions and audit log.
 
-Owners and admins manage IdPs on **Settings, Single sign-on** (`/settings/sso`, `IdentityProviderService`). Every create, change and delete asks for a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions).
+Only owners create, change and delete IdPs on **Settings, Single sign-on** (`/settings/sso`, `IdentityProviderService`): through an IdP it sets up, an admin could sign in as an owner. Admins see the IdPs read only; a change by an admin is refused with `permission_denied` (`internal/identity/oidclogin/rpc.go`). Every create, change and delete asks for a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions).
 
 ## Set up an IdP
 
@@ -26,7 +26,7 @@ Default scopes: `openid email profile`. A list you set replaces the default and 
 
 ### The issuer is admin input
 
-The Werbot server fetches the issuer URL (discovery, token and userinfo endpoints). Only owners and admins can set it. The issuer must use `https://`; `http://` is accepted only when `WERBOT_ENV=development`. The issuer URL may carry no query and no fragment.
+The Werbot server fetches the issuer URL (discovery, token and userinfo endpoints). Only owners can set it. The issuer must use `https://`; `http://` is accepted only when `WERBOT_ENV=development`. The issuer URL may carry no query and no fragment.
 
 The IdP list on the login page is public: it shows the `id` and `name` of every enabled IdP of the installation, before any sign-in.
 

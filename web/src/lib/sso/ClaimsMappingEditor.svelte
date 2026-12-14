@@ -10,9 +10,11 @@
 		teams: SelectOption[];
 		/** show a row's error: set after a submit with a bad row */
 		submitted: boolean;
+		/** show the rules without the add and remove buttons */
+		readonly?: boolean;
 	}
 
-	let { rows = $bindable(), teams, submitted }: Props = $props();
+	let { rows = $bindable(), teams, submitted, readonly = false }: Props = $props();
 
 	const roles = [
 		{ value: 'member', label: m.role_member() },
@@ -33,7 +35,9 @@
 <div class="mapping">
 	<div class="head">
 		<span>{m.sso_mapping()}</span>
-		<Button type="button" variant="plain" size={28} onclick={() => rows.push({ claim: 'groups', regex: '', kind: 'team', target: '' })}>{m.sso_mapping_add()}</Button>
+		{#if !readonly}
+			<Button type="button" variant="plain" size={28} onclick={() => rows.push({ claim: 'groups', regex: '', kind: 'team', target: '' })}>{m.sso_mapping_add()}</Button>
+		{/if}
 	</div>
 	<p class="hint">{m.sso_mapping_hint()}</p>
 	{#each rows as row, i (i)}
@@ -46,7 +50,9 @@
 				<Segmented size={32} options={kinds} value={row.kind} onchange={(v) => setKind(row, v)} />
 				<FilledSelect label={row.kind === 'team' ? m.sso_mapping_team() : m.sso_mapping_role()} options={row.kind === 'team' ? teams : roles} bind:value={row.target} />
 			</div>
-			<Button type="button" scheme="w" variant="plain" size={28} iconLeft="trash" onclick={() => rows.splice(i, 1)}>{m.sso_mapping_remove()}</Button>
+			{#if !readonly}
+				<Button type="button" scheme="w" variant="plain" size={28} iconLeft="trash" onclick={() => rows.splice(i, 1)}>{m.sso_mapping_remove()}</Button>
+			{/if}
 		</div>
 	{/each}
 </div>

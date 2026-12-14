@@ -118,6 +118,14 @@ This release adds the services that Enterprise access reviews, compliance report
 - **Enterprise modules.** `reviews` and `reports` create their own tables at server start, with their own version tables (`goose_db_version_ee_reviews`, `goose_db_version_ee_reports`). Community ignores them.
 - **No new environment variable** and no new dependency in the server.
 
+### Identity providers: owners only
+
+Only owners create, change and delete OIDC identity providers ([sso.md](sso.md)). Through an identity provider it sets up, an admin could sign in as an owner. Check this change before you upgrade:
+
+- **Admins read only.** An admin still lists the identity providers on **Settings, Single sign-on** and opens each one read-only, claim mapping included; the page hides the create, edit, claim mapping and delete actions. `IdentityProviderService` `CreateIdentityProvider`, `UpdateIdentityProvider` and `DeleteIdentityProvider` refuse an admin with `permission_denied`.
+- **Scripts and automation.** A script that changes identity providers with an admin's session or token must use an owner's.
+- **No migration**, no new environment variable and no new dependency in the server.
+
 ## Backup
 
 Back up before every upgrade. For the Docker Compose quick start, run in its directory (`werbot/`, with `docker-compose.yaml`):

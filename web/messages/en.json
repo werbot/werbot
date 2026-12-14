@@ -871,6 +871,7 @@
 	"sso_new": "New provider",
 	"sso_create": "Create provider",
 	"sso_delete": "Delete provider",
+	"sso_owner_only": "Only an owner changes identity providers: they decide who signs in as whom.",
 	"sso_delete_confirm": "Members can no longer sign in with this provider. Their accounts stay.",
 	"sso_empty": "No identity providers",
 	"sso_name": "Name",
