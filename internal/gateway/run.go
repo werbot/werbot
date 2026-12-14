@@ -22,11 +22,15 @@ func Serve(ctx context.Context, cfg Config, ln net.Listener, logger *slog.Logger
 	return serve(ctx, cfg, ln, nil, nil, logger)
 }
 
-// Run listens on cfg.SSHAddr and, when set, cfg.HTTPAddr and cfg.WSAddr, then serves until ctx ends.
+// Run listens on cfg.SSHAddr (unless cfg.SSHListener is set) and, when set, cfg.HTTPAddr
+// and cfg.WSAddr, then serves until ctx ends. It closes every listener when it returns.
 func Run(ctx context.Context, cfg Config, logger *slog.Logger) error {
-	sshLn, err := net.Listen("tcp", cfg.SSHAddr)
-	if err != nil {
-		return fmt.Errorf("gateway ssh listen: %w", err)
+	var err error
+	sshLn := cfg.SSHListener
+	if sshLn == nil {
+		if sshLn, err = net.Listen("tcp", cfg.SSHAddr); err != nil {
+			return fmt.Errorf("gateway ssh listen: %w", err)
+		}
 	}
 	var httpLn net.Listener
 	if cfg.HTTPAddr != "" {

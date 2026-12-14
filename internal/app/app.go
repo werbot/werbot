@@ -154,6 +154,14 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		closeAll(append(lns, gln))
 		return fmt.Errorf("relay: %w", err)
 	}
+	var sln net.Listener // the embedded gateway's SSH listener: bound before /readyz like the others
+	if o.WithGateway {
+		if sln, err = listenEmbeddedSSH(o.Getenv); err != nil {
+			closeAll(append(lns, gln, rln))
+			return err
+		}
+		defer func() { _ = sln.Close() }() // also when the embedded gateway never served on it
+	}
 	// pctx ends the tunnel, the NOTIFY listener, the license reloader and the
 	// module background work, after the embedded gateway drained (its
 	// EndSession calls need the tunnel) or when a server fails.
@@ -177,7 +185,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	defer gcancel()
 	embedded := make(chan error, 1)
 	if o.WithGateway {
-		go func() { embedded <- embeddedGateway(gctx, cfg, o.Getenv, pool, modules, s.Gateways, reg, logger) }()
+		go func() { embedded <- embeddedGateway(gctx, cfg, o.Getenv, sln, pool, modules, s.Gateways, reg, logger) }()
 	}
 	logger.Info("server started", "addr", cfg.HTTPAddr, "metrics_addr", cfg.MetricsAddr, "gateway_addr", cfg.GatewayAddr,
 		"with_gateway", o.WithGateway)

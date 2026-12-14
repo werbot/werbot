@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -27,6 +28,7 @@ type Config struct {
 	JoinToken     string
 	DataDir       string
 	SSHAddr       string
+	SSHListener   net.Listener // not from env: bound on SSHAddr by the caller (embedded gateway); nil: Run listens
 	ProxyProtocol bool
 	Name          string // instance hostname in the pool
 	IdleTimeout   time.Duration

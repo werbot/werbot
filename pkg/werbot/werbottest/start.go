@@ -28,13 +28,13 @@ type run struct {
 	err     error // valid once stopped is closed
 }
 
-// launch starts werbot-server with args and vars.
-func launch(args []string, vars map[string]string) *run {
+// launch starts werbot-server with args and vars, its log going to log.
+func launch(args []string, vars map[string]string, log io.Writer) *run {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &run{vars: vars, cancel: cancel, stopped: make(chan struct{})}
 	go func() {
 		defer close(r.stopped)
-		r.err = app.RunWithOptions(ctx, args, func(k string) string { return vars[k] }, io.Discard,
+		r.err = app.RunWithOptions(ctx, args, func(k string) string { return vars[k] }, log,
 			app.Options{LicenseKeys: map[string]ed25519.PublicKey{"test": issuerPub}})
 	}()
 	return r
@@ -66,8 +66,8 @@ func (r *run) ready() bool {
 // startServer starts werbot-server on the database at dbURL and waits for
 // /readyz; a server that stops first because a port was taken starts again
 // on fresh ports (same secret key and data directory), at most startTries
-// times. The test cleanup stops it.
-func startServer(t testing.TB, dbURL string, args []string, setEnv func(map[string]string)) *run {
+// times. Its log goes to log. The test cleanup stops it.
+func startServer(t testing.TB, dbURL string, args []string, log io.Writer, setEnv func(map[string]string)) *run {
 	t.Helper()
 	var first map[string]string
 	for try := 1; ; try++ {
@@ -78,7 +78,7 @@ func startServer(t testing.TB, dbURL string, args []string, setEnv func(map[stri
 		// the first start may have sealed its CA on the database already
 		vars["WERBOT_SECRET_KEY"], vars["WERBOT_DATA_DIR"] = first["WERBOT_SECRET_KEY"], first["WERBOT_DATA_DIR"]
 		setEnv(vars)
-		r := launch(args, vars)
+		r := launch(args, vars, log)
 		t.Cleanup(func() { r.stop(t) })
 		waitUntil(t, r.stopped, 30*time.Second, "server ready", r.ready)
 		select {

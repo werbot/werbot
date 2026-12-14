@@ -254,7 +254,7 @@ Recorded: `ssh` terminal and exec sessions, `telnet` terminal and stream session
 
 ## Embedded gateway
 
-`werbot-server server --with-gateway` joins the system pool `local` of the first organization (by creation time) with a system join token (max uses 1) per replica, so it needs no token from you. It waits for Setup, checking for an organization every 5 s. Before the instance is enrolled, database and enrollment errors are logged and retried: the wait doubles up to 5 minutes, with a new system token each time. A busy SSH port or a failure after enrollment stops the server. On shutdown the gateway drains its sessions before the server closes the tunnel, so allow `WERBOT_GATEWAY_DRAIN_TIMEOUT` plus about 40 s for the stop (compose: [install.md](install.md#docker-compose)). Its target restrictions: [configuration.md](configuration.md#embedded-gateway).
+`werbot-server server --with-gateway` joins the system pool `local` of the first organization (by creation time) with a system join token (max uses 1) per replica, so it needs no token from you. It waits for Setup, checking for an organization every 5 s. Its SSH port is bound when the server starts, before `/readyz` answers 200; connections wait until the instance is enrolled. Before the instance is enrolled, database and enrollment errors are logged and retried: the wait doubles up to 5 minutes, with a new system token each time. A busy SSH port or a failure after enrollment stops the server. On shutdown the gateway drains its sessions before the server closes the tunnel, so allow `WERBOT_GATEWAY_DRAIN_TIMEOUT` plus about 40 s for the stop (compose: [install.md](install.md#docker-compose)). Its target restrictions: [configuration.md](configuration.md#embedded-gateway).
 
 ## Upgrading
 

@@ -6,9 +6,11 @@
 package werbottest
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -53,6 +55,9 @@ type Options struct {
 	// unspecified target addresses (WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true),
 	// so a test reaches targets on 127.0.0.1; by default it refuses them.
 	LocalTargets bool
+	// Log receives the server's JSON log lines; nil: io.Discard. The server
+	// writes from its own goroutines while the test may read it.
+	Log io.Writer
 }
 
 // Server is one werbot-server started by Start.
@@ -99,7 +104,7 @@ func Start(t testing.TB, opts Options) *Server {
 	if opts.Gateway {
 		args = append(args, "--with-gateway")
 	}
-	r := startServer(t, dbURL, args, func(vars map[string]string) {
+	r := startServer(t, dbURL, args, cmp.Or[io.Writer](opts.Log, io.Discard), func(vars map[string]string) {
 		if opts.LocalTargets {
 			vars["WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"] = "true"
 		}

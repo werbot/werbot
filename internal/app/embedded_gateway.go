@@ -48,16 +48,19 @@ var embeddedGateway = runEmbeddedGateway
 // (werbot server --with-gateway) until ctx ends. It reaches the server over
 // loopback: enrollment on the port of cfg.HTTPAddr, the tunnel on the port of
 // cfg.GatewayAddr. It runs InitGateway of mods (the server's modules) first.
+// Its first run serves SSH on sshLn (bound by serve; nil: it listens itself),
+// later runs listen again: a run closes its listeners when it returns.
 // An unenrolled instance waits for the first organization,
 // then joins with a single-use system token. Database and enrollment errors
 // before the instance is enrolled are logged and retried; a listen error or
 // a failure after enrollment is returned. It returns nil when ctx ends.
-func runEmbeddedGateway(ctx context.Context, cfg config.Config, getenv func(string) string, pool *pgxpool.Pool,
-	mods []sdk.Module, gws *inventory.Gateways, reg *metrics.Registry, logger *slog.Logger) error {
+func runEmbeddedGateway(ctx context.Context, cfg config.Config, getenv func(string) string, sshLn net.Listener,
+	pool *pgxpool.Pool, mods []sdk.Module, gws *inventory.Gateways, reg *metrics.Registry, logger *slog.Logger) error {
 	gcfg, err := embeddedConfig(ctx, cfg, getenv, mods, reg, logger)
 	if err != nil {
 		return err
 	}
+	gcfg.SSHListener = sshLn
 	var minted time.Time // when gcfg.JoinToken was issued; zero without one
 	for wait := orgPollInterval; ; wait = min(2*wait, maxEnrollRetry) {
 		if !gateway.Enrolled(gcfg.DataDir) && (gcfg.JoinToken == "" || time.Since(minted) > tokenRefresh) {
@@ -76,6 +79,7 @@ func runEmbeddedGateway(ctx context.Context, cfg config.Config, getenv func(stri
 			minted = time.Now()
 		}
 		err = runGateway(ctx, gcfg, logger)
+		gcfg.SSHListener = nil // closed by the run
 		expired := errors.Is(err, gateway.ErrCertExpired)
 		if expired || connect.CodeOf(err) == connect.CodePermissionDenied {
 			gcfg.JoinToken = "" // spent or rejected, or a new identity is needed: mint a new one
@@ -115,6 +119,20 @@ func embeddedConfig(ctx context.Context, cfg config.Config, getenv func(string) 
 	// the server's own host and database stay out of reach unless the operator opts in
 	gcfg.DenyLocalTargets, gcfg.DenyHosts = !cfg.LocalPoolAllowLoopback, databaseHosts(cfg.DatabaseURL)
 	return gcfg, initGatewayModules(ctx, &gcfg, mods, logger)
+}
+
+// listenEmbeddedSSH binds the SSH address of the embedded gateway's
+// WERBOT_GATEWAY_* config.
+func listenEmbeddedSSH(getenv func(string) string) (net.Listener, error) {
+	gcfg, err := gateway.LoadConfig(nil, getenv)
+	if err != nil {
+		return nil, err
+	}
+	ln, err := net.Listen("tcp", gcfg.SSHAddr)
+	if err != nil {
+		return nil, fmt.Errorf("gateway ssh listen: %w", err)
+	}
+	return ln, nil
 }
 
 // isListenError reports whether err comes from binding a listener (port in
