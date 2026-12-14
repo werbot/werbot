@@ -93,6 +93,9 @@ type Config struct {
 	Locks *session.Locks
 	// Recordings serves Host.Recordings; nil: the host panics.
 	Recordings recordings.Store
+	// SafeHTTPAllow is the operator's list of private addresses Host.SafeHTTP
+	// may dial (WERBOT_SAFEHTTP_ALLOW); empty allows none.
+	SafeHTTPAllow safehttp.Allow
 }
 
 // safeHTTPTimeout bounds a request of Host.SafeHTTP.
@@ -122,7 +125,7 @@ func New(cfg Config, mods []sdk.Module) *Host {
 	if cfg.Mutating == nil {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
 	}
-	h := &Host{cfg: cfg, http: safehttp.NewClient(safeHTTPTimeout), channels: map[string]channel{}}
+	h := &Host{cfg: cfg, http: safehttp.NewAllowClient(safeHTTPTimeout, cfg.SafeHTTPAllow), channels: map[string]channel{}}
 	for _, m := range byName(mods) {
 		h.mods = append(h.mods, &module{host: h, m: m, logger: cfg.Logger.With("module", m.Name)})
 	}

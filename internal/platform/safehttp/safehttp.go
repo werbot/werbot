@@ -1,10 +1,12 @@
 // Package safehttp is the HTTP client for URLs that outside parties name
-// (client metadata documents, upstream MCP servers): it never connects to a
-// special-purpose address (RFC 6890), never uses a proxy from the
+// (client metadata documents, upstream MCP servers, module calls): it never
+// connects to a special-purpose address (RFC 6890) that the operator did not
+// list for module clients (NewAllowClient), never uses a proxy from the
 // environment and never follows a redirect.
 package safehttp
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net"
@@ -22,12 +24,17 @@ import (
 // the caller as is. timeout bounds the dial, the handshake and the whole
 // request.
 func NewClient(timeout time.Duration) *http.Client {
-	d := &net.Dialer{Timeout: timeout, Control: refuse}
+	return newClient(timeout, (&net.Dialer{Timeout: timeout, Control: refuse}).DialContext)
+}
+
+// newClient is the client of NewClient and NewAllowClient with dial as its
+// transport's DialContext.
+func newClient(timeout time.Duration, dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
 			Proxy:               nil,
-			DialContext:         d.DialContext,
+			DialContext:         dial,
 			TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
 			TLSHandshakeTimeout: timeout,
 			ForceAttemptHTTP2:   true,
@@ -36,17 +43,24 @@ func NewClient(timeout time.Duration) *http.Client {
 	}
 }
 
-// refuse is the net.Dialer.Control: address is the IP and port about to be
-// dialed; an unparsable or special address is refused.
-func refuse(_, address string, _ syscall.RawConn) error {
-	ap, err := netip.ParseAddrPort(address)
-	if err != nil {
-		return fmt.Errorf("address %q is not an IP address: %w", address, err)
+// refuse is the net.Dialer.Control of NewClient: an unparsable or special
+// address is refused.
+var refuse = refuseUnless(func(netip.Addr) bool { return false })
+
+// refuseUnless returns a net.Dialer.Control: address is the IP and port
+// about to be dialed; an unparsable address is refused, and a special one
+// unless allow passes it (unmapped, without zone).
+func refuseUnless(allow func(netip.Addr) bool) func(network, address string, c syscall.RawConn) error {
+	return func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil {
+			return fmt.Errorf("address %q is not an IP address: %w", address, err)
+		}
+		if ip := ap.Addr().Unmap().WithZone(""); SpecialAddr(ip) && !allow(ip) {
+			return fmt.Errorf("address %s is not allowed", ip)
+		}
+		return nil
 	}
-	if ip := ap.Addr().Unmap().WithZone(""); SpecialAddr(ip) {
-		return fmt.Errorf("address %s is not allowed", ip)
-	}
-	return nil
 }
 
 // special is every special-purpose block (RFC 6890 and its updates) that

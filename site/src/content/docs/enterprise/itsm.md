@@ -80,7 +80,7 @@ Owners and admins open **Organization, Ticket systems** and pick Jira or Service
 - **Test connection** calls the system with the stored settings and shows the failed call as `<system> <operation> <reason>`, where the reason is the HTTP status code, `timeout`, `network` or `answer` (an answer Werbot cannot read); it never shows an answer body or a secret.
 - **URLs to register** shows the callback URLs and the Jira webhook URL of the organization.
 
-Werbot calls Jira and ServiceNow over `https` only, without redirects, with a 10-second timeout and answers of at most 4 MiB. Addresses on private networks are refused, so a Jira Data Center or ServiceNow instance must be reachable on a public address.
+Werbot calls Jira and ServiceNow over `https` only, without redirects, with a 10-second timeout and answers of at most 4 MiB. Addresses on private networks are refused, so a Jira Data Center or ServiceNow instance must be reachable on a public address, or the operator of the server lists its host name or network in `WERBOT_SAFEHTTP_ALLOW` ([private addresses for modules](/configuration/#private-addresses-for-modules)). Link-local addresses and the cloud metadata addresses (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`) stay refused.
 
 When the license expires, the settings and ticket rules become read only. Ticket checks, votes and revocations keep working.
 

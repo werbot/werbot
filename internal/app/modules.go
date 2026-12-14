@@ -23,6 +23,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/license"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
 	"github.com/werbot/werbot/sdk"
@@ -64,12 +65,13 @@ func loadLicenses(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, s 
 
 // initModules adds the license jobs, runs Init of mods on mux behind their
 // license grants (their auth connectors go to s.Connectors; s.OIDC.WebURL is
-// WERBOT_WEB_URL; retention is WERBOT_AUDIT_RETENTION; their workload JWTs
-// are signed with the AS key of s.MCP)
+// WERBOT_WEB_URL; retention is WERBOT_AUDIT_RETENTION; allow is
+// WERBOT_SAFEHTTP_ALLOW for Host.SafeHTTP; their workload JWTs are signed
+// with the AS key of s.MCP)
 // and creates the River client: every worker, the modules' included, exists
 // before it, and a module job kind a core worker has fails Init.
 func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s *services, mods []sdk.Module, subs *subscriptions,
-	reg *metrics.Registry, retention time.Duration, logger *slog.Logger) (*hostmodules.Host, error) {
+	reg *metrics.Registry, retention time.Duration, allow safehttp.Allow, logger *slog.Logger) (*hostmodules.Host, error) {
 	s.periodic = append(s.periodic, system.RegisterLicenseJobs(s.workers, s.Licenses)...)
 	var signJWT func(map[string]any) (string, error) // nil without the AS key: no workload JWTs
 	if s.MCP.keys != nil {
@@ -79,7 +81,7 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, Agents: s.Agents, WebURL: s.OIDC.WebURL,
 		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer, Credentials: s.Credential, KeyStores: s.registries.KeyStores,
 		Locks: s.registries.Locks, Recordings: s.Recordings.ModuleStore(), KeyStoreInUse: s.Identity.KeyStoreInUse,
-		Policy: s.Policy, History: s.Sessions, Audit: s.Audit, AuditRetention: retention}, mods)
+		Policy: s.Policy, History: s.Sessions, Audit: s.Audit, AuditRetention: retention, SafeHTTPAllow: allow}, mods)
 	if err := host.Init(ctx, mux, s.workers); err != nil {
 		return nil, err
 	}

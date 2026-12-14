@@ -58,7 +58,7 @@ func TestAPIStabilityCoversProto(t *testing.T) {
 		assert.Contains(t, stable, "`"+pkg+"`", "stable surface does not name package %s", pkg)
 	}
 
-	for _, s := range []string{"`deprecated`", "`werbot.v2`", "N-1", "51 `WERBOT_*` variables", "make api-breaking", "`<resource>__<tool>`"} {
+	for _, s := range []string{"`deprecated`", "`werbot.v2`", "N-1", "52 `WERBOT_*` variables", "make api-breaking", "`<resource>__<tool>`"} {
 		assert.Contains(t, doc, s)
 	}
 
