@@ -54,7 +54,9 @@ func NewHandler(opts Options) (*Upstream, http.Handler) {
 	u.server.AddTool(&mcp.Tool{Name: "sample", Description: "Ask the client for sampling",
 		InputSchema: json.RawMessage(`{"type":"object"}`)}, sample)
 	sdk := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return u.server },
-		&mcp.StreamableHTTPOptions{JSONResponse: opts.JSONResponse, Stateless: opts.Stateless})
+		&mcp.StreamableHTTPOptions{JSONResponse: opts.JSONResponse, Stateless: opts.Stateless,
+			// stand gateways reach it at host.docker.internal, which Docker Desktop and OrbStack deliver over loopback
+			DisableLocalhostProtection: true})
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", sdk)
 	return u, u.record(mux)
