@@ -51,6 +51,14 @@ func (m *module) guard(next http.Handler) http.Handler {
 // agent token, a caller who must enroll a second factor first (the module
 // handlers run without the core interceptors) and a mutating procedure once
 // the license no longer allows configuration.
+//
+// Through the server (app.Run) an agent token never gets here: agentRoutes
+// (internal/app/agents.go), inside identity.Middleware and in front of the
+// whole mux, answers 403 "not allowed for agent tokens" in text/plain on
+// every path outside /werbot.v1., the module paths included
+// (TestModulePathsRefuseAgentTokens). The agent check here is defense in
+// depth: the host refuses agent tokens on its own, whatever mounts its mux
+// (TestHandleAgentToken).
 func (m *module) admit(r *http.Request) *connect.Error {
 	g := m.grant()
 	if !g.Enforce {
