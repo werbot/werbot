@@ -58,15 +58,23 @@ func withExecAction(req AccessRequest, r OpenRequest, typ connector.Type) Access
 
 // commandInput is a command to check: Text runs in Cwd ("~" for an exec);
 // Home, when set, resolves "~" in the paths and the path rules (a console line).
-type commandInput struct{ Text, Cwd, Home string }
+type commandInput struct {
+	Text, Cwd, Home string
+	Redact          func(string) string // the text the approvers read without the session's credential; nil: none yet
+}
 
 // script is the text the approvers read: a console line with the cd to its cwd
-// it runs after (ConsoleScript), an exec's command as it is.
+// it runs after (ConsoleScript), an exec's command as it is; through Redact
+// when set.
 func (in commandInput) script() string {
-	if in.Home == "" {
-		return in.Text
+	text := in.Text
+	if in.Home != "" {
+		text = ConsoleScript(in.Cwd, in.Text)
 	}
-	return ConsoleScript(in.Cwd, in.Text)
+	if in.Redact != nil {
+		text = in.Redact(text)
+	}
+	return text
 }
 
 // ConsoleScript is what the target runs for a console line: the line only in

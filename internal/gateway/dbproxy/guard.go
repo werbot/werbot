@@ -95,10 +95,14 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 	return g
 }
 
-// record writes the querylog line e to rec; under an output filter the line
-// as JSON passed through it (Ruling G2). A filter error writes no line: the
+// record writes the querylog line e, without the session's credential
+// (SessionHooks.Redact), to rec; under an output filter the line as JSON
+// passed through it (Ruling G2). A filter error writes no line: the
 // failed filter drops every later one and ends the session.
 func (g *Guard) record(rec gateway.RecordingSink, e Entry) {
+	if g.h.Redact != nil {
+		e = e.redacted(g.h.Redact)
+	}
 	if g.h.Filter == nil {
 		_ = rec.Event(e) // a lost line is the recording's failure; it ends the recording
 		return

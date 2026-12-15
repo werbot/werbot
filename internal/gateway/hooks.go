@@ -76,6 +76,9 @@ type SessionHooks struct {
 	// passes every value it sends the client through it; nil when no rule
 	// applies.
 	Filter *Filter
+	// Redact is text bound for the server (a querylog line) without the
+	// session's credential values; nil leaves the text as it is.
+	Redact func(text string) string
 }
 
 // SessionSnapshot decides the session's operations on one snapshot and
@@ -128,6 +131,7 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
 		Filter:     s.filter,
+		Redact:     s.redactSent,
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits
@@ -197,10 +201,11 @@ func (p *Pipeline) approveQuery(ctx context.Context, s *Session, in ApprovalInpu
 	return p.awaitApproval(ctx, t)
 }
 
-// queryApproval asks for in on the user, resource and agent run of s.
+// queryApproval asks for in on the user, resource and agent run of s; the
+// approvers read its command without the session's credential.
 func queryApproval(s *Session, in ApprovalInput) approvalRequest {
 	return approvalRequest{UserID: s.User.ID, ResourceID: s.Resource.ID, AgentRunID: s.User.runID(),
-		Command: in.Command, Classes: in.Classes, Reasons: in.Reasons}
+		Command: s.redactSent(in.Command), Classes: in.Classes, Reasons: in.Reasons}
 }
 
 // sessionApprover requests approvals for session s without waiting.

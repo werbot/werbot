@@ -71,6 +71,30 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 	return json.Marshal(l)
 }
 
+// redacted is e with redact applied to the texts a user or the database
+// wrote: the operation text, the statement name, the parameters, the
+// database, the tables (new slices) and the error.
+//
+// ponytail: a value cut by the 4096-byte journal bound keeps its head;
+// redact before the cut if a credential longer than a line tail matters.
+func (e Entry) redacted(redact func(string) string) Entry {
+	e.Text, e.Statement, e.DB, e.Error = redact(e.Text), redact(e.Statement), redact(e.DB), redact(e.Error)
+	e.Params, e.Tables = redactEach(e.Params, redact), redactEach(e.Tables, redact)
+	return e
+}
+
+// redactEach is redact of each of vs as a new slice; nil stays nil.
+func redactEach(vs []string, redact func(string) string) []string {
+	if vs == nil {
+		return nil
+	}
+	out := make([]string, len(vs))
+	for i, v := range vs {
+		out[i] = redact(v)
+	}
+	return out
+}
+
 // maxJournalText bounds the text of a command or request querylog line
 // (Ruling C20); journalCut ends a cut one.
 const (

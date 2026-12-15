@@ -108,15 +108,15 @@ func TestAuthorizeCommandHomeExpansion(t *testing.T) {
 	only, onlyText := pathRule(m, "p1", "only", "", "~/app/**")
 	e := pathsPipeEnv(t, m, pathsPolicies+onlyText, only)
 	base := e.consoleBase(t, "x")
-	_, req, err := e.p.authorizeCommand(t.Context(), e.p.ctl.Policy(), base, commandInput{"cat x", "/home/u/app", "/home/u"}, nil)
+	_, req, err := e.p.authorizeCommand(t.Context(), e.p.ctl.Policy(), base, commandInput{Text: "cat x", Cwd: "/home/u/app", Home: "/home/u"}, nil)
 	require.NoError(t, err)
 	require.Equal(t, []string{"/home/u/app/x"}, req.Paths)
-	_, _, err = e.p.authorizeCommand(t.Context(), e.p.ctl.Policy(), base, commandInput{"cat x", "/etc", "/home/u"}, nil)
+	_, _, err = e.p.authorizeCommand(t.Context(), e.p.ctl.Policy(), base, commandInput{Text: "cat x", Cwd: "/etc", Home: "/home/u"}, nil)
 	require.EqualError(t, err, "Command denied: path outside allowed folders")
 
 	deny, denyText := pathRule(m, "p2", "deny", "secret", "~/secret/**")
 	e = pathsPipeEnv(t, m, pathsPolicies+denyText, deny)
-	_, _, err = e.p.authorizeCommand(t.Context(), e.p.ctl.Policy(), e.consoleBase(t, "x"), commandInput{"cat secret/x", "/srv", "/srv"}, nil)
+	_, _, err = e.p.authorizeCommand(t.Context(), e.p.ctl.Policy(), e.consoleBase(t, "x"), commandInput{Text: "cat secret/x", Cwd: "/srv", Home: "/srv"}, nil)
 	require.EqualError(t, err, "Command denied: secret")
 }
 

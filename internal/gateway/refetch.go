@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+
+	"github.com/werbot/werbot/internal/gateway/mask"
 )
 
 // ErrTargetAuth marks a connector error where the target refused the
@@ -41,8 +43,30 @@ func (s *Session) maskValues() [][]byte { return append(s.Secret.Values(), s.pri
 
 // redact is text bound for the log without the session's credential nor the
 // one a refetch replaced, the longest value first (Ruling C10).
-func (s *Session) redact(text string) string {
-	vs := s.maskValues()
+func (s *Session) redact(text string) string { return s.redactFrom(text, 0) }
+
+// redactSent is text bound for the server (querylog lines, approvals, the
+// session result, console denials) without the session's credential values
+// of at least mask.MinSecretLen bytes, as output masking: a shorter value
+// would garble ordinary text that approvers read.
+func (s *Session) redactSent(text string) string { return s.redactFrom(text, mask.MinSecretLen) }
+
+// redactSentAll is redactSent of each of texts as a new slice; nil stays nil.
+func (s *Session) redactSentAll(texts []string) []string {
+	if texts == nil {
+		return nil
+	}
+	out := make([]string, len(texts))
+	for i, t := range texts {
+		out[i] = s.redactSent(t)
+	}
+	return out
+}
+
+// redactFrom is text without the session's credential values of at least
+// minLen bytes, the longest value first.
+func (s *Session) redactFrom(text string, minLen int) string {
+	vs := slices.DeleteFunc(s.maskValues(), func(v []byte) bool { return len(v) < minLen })
 	slices.SortFunc(vs, func(a, b []byte) int { return cmp.Compare(len(b), len(a)) })
 	return redact(text, s.Secret.Kind, vs)
 }
