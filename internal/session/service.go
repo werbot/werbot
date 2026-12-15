@@ -33,13 +33,17 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // of the organization is apperr.ErrNotFound and gets no session. An ssh
 // resource that requires host certificates starts only on an instance that
 // reported HostCertCapability (else ErrHostCertUnsupported). p.Guard, when
-// set, runs in the same transaction before the insert.
+// set, runs in the same transaction before the insert, after checkRevoked:
+// the revoke paths lock the membership before the agent runs, and so does Start.
 func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 	if err := p.defaults(); err != nil {
 		return uuid.Nil, err
 	}
 	var id uuid.UUID
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) (err error) {
+		if err := checkRevoked(ctx, tx, p); err != nil {
+			return err
+		}
 		if p.Guard != nil {
 			if err := p.Guard(ctx, tx); err != nil {
 				return err
@@ -48,7 +52,7 @@ func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 		id, err = insertSession(ctx, tx, p)
 		return err
 	})
-	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) {
+	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) {
 		return uuid.Nil, err
 	}
 	if err != nil {

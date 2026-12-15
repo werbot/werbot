@@ -944,6 +944,24 @@ func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingPa
 	return i, err
 }
 
+const recordSessionsRevoked = `-- name: RecordSessionsRevoked :exec
+UPDATE membership SET sessions_revoked_at = clock_timestamp()
+WHERE org_id = $1 AND user_id = $2
+`
+
+type RecordSessionsRevokedParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// Records when the member's sessions were revoked, by the database clock
+// (the clock of Service.Now, which stamps authentications); Start refuses a
+// session authenticated at or before it.
+func (q *Queries) RecordSessionsRevoked(ctx context.Context, arg RecordSessionsRevokedParams) error {
+	_, err := q.db.Exec(ctx, recordSessionsRevoked, arg.OrgID, arg.UserID)
+	return err
+}
+
 const requestTerminate = `-- name: RequestTerminate :exec
 UPDATE session
 SET terminate_requested_at = now(), terminate_reason = $1::text

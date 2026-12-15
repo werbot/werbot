@@ -19,6 +19,7 @@ type SessionStart struct {
 	Paths                                            []string   // the paths the command touches; nil when none
 	AgentRunID, ToolCallID                           *uuid.UUID // an agent's session; nil for a person
 	DBName                                           string     // the database a client asked for; "" when none
+	AuthAt                                           time.Time  // when AuthenticateUser authenticated the user; zero: unknown
 }
 
 // SessionResult is what a session ran: for a console, the last checked

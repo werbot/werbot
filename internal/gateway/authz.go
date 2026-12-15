@@ -29,6 +29,7 @@ type User struct {
 	// identity it was found by (AccessRequest fields of the same name).
 	MFAAgeSeconds int64
 	MFAMethod     string
+	AuthAt        time.Time // when the server authenticated the user, by its clock; zero: an older server
 }
 
 // Resource is a resource of the pool as the snapshot lists it.

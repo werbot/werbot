@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	gossh "golang.org/x/crypto/ssh"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -54,6 +55,10 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 	if err != nil {
 		return nil, err
 	}
+	at, err := h.d.Sessions.Now(ctx) // read first: an authentication is never stamped later than its lookup
+	if err != nil {
+		return nil, h.fail(ctx, "authentication time", err)
+	}
 	u, wt, err := h.userBy(ctx, g, req.Msg)
 	if err != nil {
 		return nil, h.fail(ctx, "authenticate user", err)
@@ -66,7 +71,7 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 		teams[i] = id.String()
 	}
 	res := &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
-		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt)}
+		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt), AuthenticatedAt: timestamppb.New(at)}
 	if err := h.setMFAAge(ctx, g, req.Msg, u, wt, res); err != nil {
 		return nil, h.fail(ctx, "mfa age", err)
 	}
@@ -166,6 +171,9 @@ func sessionStartOf(g Gateway, m *gatewayv1.StartSessionRequest) (s SessionStart
 	s = SessionStart{OrgID: g.OrgID, GatewayID: g.ID, InstanceID: g.InstanceID, Kind: m.GetKind(), Target: m.GetTarget(),
 		Front: m.GetFront(), Transport: m.GetTransport(), Command: m.GetCommand(), Classes: m.GetClasses(), Paths: m.GetPaths(),
 		DBName: m.GetDbName()}
+	if m.GetAuthenticatedAt() != nil {
+		s.AuthAt = m.GetAuthenticatedAt().AsTime()
+	}
 	if s.UserID, err = parseID(m.GetUserId(), "user_id"); err != nil {
 		return s, err
 	}

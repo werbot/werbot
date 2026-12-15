@@ -289,6 +289,9 @@ message AuthenticateUserResponse {
   // the last MFA of the request's binding: seconds since (9223372036854775807: none) and its method
   int64 mfa_age_seconds = 7;
   string mfa_method = 8;
+  // when the server authenticated the user (server clock); the gateway sends
+  // it back in StartSessionRequest.authenticated_at
+  google.protobuf.Timestamp authenticated_at = 9;
 }
 
 message StartSessionRequest {
@@ -316,6 +319,11 @@ message StartSessionRequest {
   string transport = 11 [(buf.validate.field).string = {in: ["tcp", "ws", "internal"]}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   // a database session: the database the client asked for (the gateway truncates)
   string db_name = 12 [(buf.validate.field).string.max_bytes = 63];
+  // AuthenticateUserResponse.authenticated_at of the connection the session
+  // opens on (its handshake user's, else the request's); absent: unknown. The
+  // server refuses a session authenticated at or before the member's last
+  // sessions revoke.
+  google.protobuf.Timestamp authenticated_at = 13;
 }
 
 message StartSessionResponse {

@@ -425,12 +425,13 @@ type McpUpstreamToken struct {
 }
 
 type Membership struct {
-	OrgID          uuid.UUID
-	UserID         uuid.UUID
-	Role           string
-	CreatedAt      time.Time
-	DisabledAt     *time.Time
-	DisabledReason *string
+	OrgID             uuid.UUID
+	UserID            uuid.UUID
+	Role              string
+	CreatedAt         time.Time
+	DisabledAt        *time.Time
+	DisabledReason    *string
+	SessionsRevokedAt *time.Time
 }
 
 type MfaChallenge struct {

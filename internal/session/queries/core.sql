@@ -236,6 +236,13 @@ WHERE r.session_id = @session_id AND r.org_id = @org_id;
 INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us, error)
 VALUES (@org_id, @session_id, @t, @kind, @text, @db, @classes, @tables, @decision, @rows, @duration_us, @error);
 
+-- name: RecordSessionsRevoked :exec
+-- Records when the member's sessions were revoked, by the database clock
+-- (the clock of Service.Now, which stamps authentications); Start refuses a
+-- session authenticated at or before it.
+UPDATE membership SET sessions_revoked_at = clock_timestamp()
+WHERE org_id = @org_id AND user_id = @user_id;
+
 -- name: TerminateUserSessions :many
 -- Asks to end every open session of a user and of the agent runs the user
 -- sponsors that has no terminate request yet; the instance gets the NOTIFY.

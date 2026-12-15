@@ -124,6 +124,8 @@ type Sessions interface {
 	Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error
 	// PendingTerminations lists the open sessions of the instance asked to end.
 	PendingTerminations(ctx context.Context, orgID, instanceID uuid.UUID) ([]uuid.UUID, error)
+	// Now is the clock of the members' sessions revokes, which stamps AuthenticateUser.
+	Now(ctx context.Context) (time.Time, error)
 }
 
 // Health stores the probe results of an instance.

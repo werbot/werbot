@@ -13,7 +13,7 @@ The IdP is the transmitter, Werbot the receiver. The connection is a stream: Wer
 
 | Event | What Werbot does |
 | --- | --- |
-| CAEP `session-revoked` | Ends the member's cookie and CLI sessions and asks the gateways to end the open SSH sessions. |
+| CAEP `session-revoked` | Ends the member's cookie and CLI sessions and asks the gateways to end the open SSH sessions. A session still starting at that moment, and a new channel of a connection opened before it, are refused; a new login or connection works ([sso.md](/sso/#disabling-a-member)). |
 | CAEP `credential-change` | The same as `session-revoked`. |
 | RISC `account-disabled` | Disables the membership with the reason `ssf`, as [SCIM deactivation](/enterprise/scim/#users) does. |
 | RISC `account-purged` | The same as `account-disabled`. The member stays, disabled. |

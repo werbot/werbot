@@ -207,6 +207,10 @@ func TestAuthenticateUserWebTicket(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
+		if resp.Msg.GetAuthenticatedAt() == nil {
+			return nil, errors.New("no authenticated_at")
+		}
+		resp.Msg.AuthenticatedAt = nil // the time of the call: TestAuthenticatedAtRoundTrip
 		return resp.Msg, nil
 	}
 

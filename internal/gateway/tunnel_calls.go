@@ -60,7 +60,7 @@ func (c *tunnelClient) AuthenticateUser(ctx context.Context, id Identity, ip net
 
 // userOf is the user of an AuthenticateUser answer, without its agent run.
 func userOf(m *gatewayv1.AuthenticateUserResponse) (User, error) {
-	u := User{Login: m.GetLogin(), Country: m.GetCountry(), MFAAgeSeconds: m.GetMfaAgeSeconds(), MFAMethod: m.GetMfaMethod()}
+	u := User{Login: m.GetLogin(), Country: m.GetCountry(), MFAAgeSeconds: m.GetMfaAgeSeconds(), MFAMethod: m.GetMfaMethod(), AuthAt: timeOf(m.GetAuthenticatedAt())}
 	var err error
 	if u.ID, err = uuid.Parse(m.GetUserId()); err != nil {
 		return User{}, errors.New("authenticate user: invalid user_id in response")
@@ -179,7 +179,7 @@ func (c *tunnelClient) StartSession(ctx context.Context, userID, resourceID uuid
 		UserId: userID.String(), ResourceId: resourceID.String(), ClientIp: ip.String(), Kind: string(kind), Target: target,
 		Command: TruncateUTF8(command, 65536), Classes: classes, Paths: paths[:min(len(paths), shellclass.MaxPaths)],
 		AgentRunId: idString(args.RunID), ToolCallId: idString(args.ToolCall), Front: args.Front, Transport: args.Transport,
-		DbName: TruncateUTF8(args.DBName, 63),
+		DbName: TruncateUTF8(args.DBName, 63), AuthenticatedAt: timestampOf(args.AuthAt),
 	}))
 	if err != nil {
 		return started{}, err

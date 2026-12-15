@@ -47,6 +47,9 @@ func handlerFor(d Deps) (*Handler, context.Context, Gateway) {
 	if d.Country == nil {
 		d.Country = func(netip.Addr) string { return "NL" }
 	}
+	if d.Sessions == nil { // AuthenticateUser reads the clock of Sessions
+		d.Sessions = newFake()
+	}
 	return &Handler{d: d, log: slog.New(slog.DiscardHandler)}, withGateway(ctx, g), g
 }
 

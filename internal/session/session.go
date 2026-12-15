@@ -32,6 +32,10 @@ type Start struct {
 	AgentRunID                                       *uuid.UUID // an agent's session
 	ToolCallID                                       *uuid.UUID // stored only when it is a tool call of AgentRunID
 	DBName                                           string     // the database a client asked for; "" adds no audit key
+	// AuthAt is when the server authenticated the session's user for the
+	// connection that asks for it (zero: unknown, an older gateway); a session
+	// authenticated at or before the member's last sessions revoke is refused.
+	AuthAt time.Time
 	// Guard runs in the start transaction before the insert; its error refuses the start.
 	Guard func(ctx context.Context, tx pgx.Tx) error
 }

@@ -16,9 +16,14 @@ import (
 // yet, with reason; each gets a session.terminate event by the system and,
 // when an instance serves it, a NOTIFY werbot_session_terminate delivered at
 // commit. A lost NOTIFY is resent by PendingTerminations. A second call
-// asks none.
+// asks none. It first records the revoke on the membership, which it locks:
+// Start then refuses a session of the user authenticated at or before it, one
+// still in flight now included.
 func (s *Service) TerminateUserSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
 	q := dbq.New(tx)
+	if err := q.RecordSessionsRevoked(ctx, dbq.RecordSessionsRevokedParams{OrgID: orgID, UserID: userID}); err != nil {
+		return err
+	}
 	rows, err := q.TerminateUserSessions(ctx, dbq.TerminateUserSessionsParams{OrgID: orgID, UserID: userID, Reason: reason})
 	if err != nil {
 		return err
