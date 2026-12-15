@@ -198,7 +198,7 @@ Stand description and the latest results: [`test/load/README.md`](../test/load/R
 ### Red team, compatibility and upgrade
 
 - `make redteam`: red-team scenarios: Go (test/redteam, tag `redteam`) on the cluster stand, then the browser SSO scenario (web/redteam) with Keycloak (`make redteam-go` and `make redteam-sso` run one each, `REDTEAM_RUN` picks scenarios; CI runs them as the `redteam (go)`, `redteam (p3)` (phase 3 scenarios 7–11 and 13 on the cluster stand with `test/targets/phase3.yaml`), `redteam (p3-export)` (scenario 12, a server killed during an audit export) and `redteam (sso)` jobs); needs `make dev-db` and free ports 18080 and 18180; uses the `10.231.x` subnets of `make e2e-cluster`, so run one stand per host.
-- `make compat`: a gateway of the previous release (COMPAT_FROM, default the newest release tag without a suffix) against the current server on the cluster stand (test/compat, tag `compat`).
+- `make compat`: a gateway of the previous release (COMPAT_FROM, default the newest release tag without a suffix) against the current server on the cluster stand (test/compat, tag `compat`); GATEWAY_IMAGE, when set, replaces the release image of the gateways.
 - `make e2e-upgrade`: upgrade from a published release image (UPGRADE_FROM, default the newest v0.* release) to the current build on a seeded database, then the documented downgrade by restore (test/upgrade, tag `upgrade`).
 
 ### Benchmarks and fuzzing
