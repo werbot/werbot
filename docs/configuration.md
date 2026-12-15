@@ -37,6 +37,7 @@ Some settings belong to an organization, not to the process: owners and admins c
 | `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK` | `false` | See [Embedded gateway](#embedded-gateway). |
 | `WERBOT_GEOIP_URL` | `https://download.db-ip.com/free/dbip-country-lite-%s.mmdb.gz` | Country database for country rules; see [GeoIP database](#geoip-database). |
 | `WERBOT_AUDIT_RETENTION` | empty (keep forever) | How long audit events and query events are kept: a Go duration of at least `720h`, for example `8760h`; any other value fails the start. Data is dropped in whole calendar months (UTC), also when an audit export sink has not delivered it yet. |
+| `WERBOT_KMS_AWS_ENDPOINT` | empty (the region's AWS KMS host) | Enterprise: the endpoint of every `aws_kms` key store client, for a FIPS endpoint (`https://kms-fips.<region>.amazonaws.com`) or a VPC interface endpoint without private DNS. An `https://` base URL without path, query or credentials; `http://` only for a loopback IP (`127.0.0.0/8`, `::1`; not a host name, `localhost` included). Any other value fails the start. Set the same value on every server of a cluster: each server signs with the stores. |
 | `WERBOT_SAFEHTTP_ALLOW` | empty | Comma-separated CIDRs, IP addresses and host names of internal systems that modules may call; see [Private addresses for modules](#private-addresses-for-modules). An entry that is none of these fails the start. |
 
 ### Embedded gateway

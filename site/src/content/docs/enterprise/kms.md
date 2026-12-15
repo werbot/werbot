@@ -26,7 +26,7 @@ Only static credentials are supported for now; the federated logins of [secret s
 
 ## Clients
 
-The server talks to each store with its own client: AWS through the AWS SDK KMS client, built without the SDK's configuration loader, so no `AWS_*` variable, shared credentials file or instance metadata is read and no call is retried; Google Cloud KMS and Azure Key Vault through their REST APIs. Clients never use a proxy (`HTTPS_PROXY` is ignored for them): a server that reaches the internet only through a proxy cannot use cloud key stores. Creating a key waits at most 5 seconds, its self-check signature and every later signature 5 seconds each, a connection test 10 seconds; the 30-second limit of each HTTP call is only a backstop. Gateways never call a store.
+The server talks to each store with its own client: AWS through the AWS SDK KMS client, built without the SDK's configuration loader, so no `AWS_*` variable, shared credentials file or instance metadata is read and no call is retried; Google Cloud KMS and Azure Key Vault through their REST APIs. The AWS client calls the store region's KMS host, or the installation's `WERBOT_KMS_AWS_ENDPOINT` ([configuration](/configuration/)) when set: a FIPS or VPC endpoint, the same on every server. An organization cannot set an endpoint of its own. Clients never use a proxy (`HTTPS_PROXY` is ignored for them): a server that reaches the internet only through a proxy cannot use cloud key stores. Creating a key waits at most 5 seconds, its self-check signature and every later signature 5 seconds each, a connection test 10 seconds; the 30-second limit of each HTTP call is only a backstop. Gateways never call a store.
 
 ## Permissions
 
