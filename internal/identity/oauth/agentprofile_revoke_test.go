@@ -22,9 +22,12 @@ func TestRevokeAgentProfilesActor(t *testing.T) {
 	for _, actor := range []uuid.UUID{s.fx.AdminID, uuid.Nil} {
 		agent := dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.MemberID, "a"+uuid.NewString()[:8])
 		prof, _ := newProfile(t, s, agent)
-		require.NoError(t, dbx.InOrg(ctx, s.pool, s.fx.OrgID, uuid.Nil, func(tx pgx.Tx) error {
-			return oauth.RevokeAgentProfiles(ctx, tx, s.fx.OrgID, agent, actor, "agent_frozen")
+		var revoked []uuid.UUID
+		require.NoError(t, dbx.InOrg(ctx, s.pool, s.fx.OrgID, uuid.Nil, func(tx pgx.Tx) (err error) {
+			revoked, err = oauth.RevokeAgentProfiles(ctx, tx, s.fx.OrgID, agent, actor, "agent_frozen")
+			return err
 		}))
+		assert.Equal(t, []uuid.UUID{prof.ID}, revoked, "the revoked sessions, for agentic to end their runs")
 		var by *uuid.UUID
 		var kind string
 		require.NoError(t, s.pool.QueryRow(ctx, `SELECT actor_user_id, actor_kind FROM audit_event

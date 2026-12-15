@@ -87,10 +87,11 @@ type EmailQueue interface {
 // Config configures a Service.
 type Config struct {
 	WebURL string // base of the run link in agent_alert emails
-	// RevokeProfiles ends the agent profiles of an agent inside the caller's
-	// transaction (oauth.RevokeAgentProfiles): freezing an agent calls it;
-	// nil only in agentic's unit tests.
-	RevokeProfiles func(ctx context.Context, tx pgx.Tx, orgID, agentID, actor uuid.UUID, reason string) error
+	// RevokeProfiles ends the agent profiles and MCP client sessions of an
+	// agent inside the caller's transaction and returns the sessions it
+	// revoked (oauth.RevokeAgentProfiles): freezing an agent calls it, then
+	// ends the runs of those sessions; nil only in agentic's unit tests.
+	RevokeProfiles func(ctx context.Context, tx pgx.Tx, orgID, agentID, actor uuid.UUID, reason string) ([]uuid.UUID, error)
 	Channels       ChannelQueue // nil: no approval channels
 }
 

@@ -18,7 +18,8 @@ FROM agent a
 WHERE a.org_id = @org_id AND a.id = @agent_id;
 
 -- name: InsertRun :one
--- cli_session_id: the MCP client session that opened the run, NULL otherwise.
+-- cli_session_id: the CLI session that opened the run (an MCP client's, or the
+-- subject of a token exchange), NULL otherwise.
 INSERT INTO agent_run (org_id, agent_id, sponsor_user_id, client, reason, status, max_actions, max_concurrent, cli_session_id, expires_at)
 VALUES (@org_id, @agent_id, @sponsor_user_id, @client, @reason, 'running', @max_actions, @max_concurrent, sqlc.narg(cli_session_id)::uuid,
     now() + make_interval(secs => @max_duration_secs::float8))
@@ -235,6 +236,13 @@ SELECT agent_id::uuid AS agent_id FROM cli_session
 WHERE org_id = @org_id AND id = @id AND revoked_at IS NULL AND expires_at > now()
   AND agent_id IS NOT NULL AND client_id <> 'werbot-cli'
 FOR NO KEY UPDATE;
+
+-- name: EndSessionRuns :many
+-- Ends every running or paused run opened by one of the CLI sessions
+-- cli_session_ids, which the caller just revoked.
+UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = 'cli_session_revoked'
+WHERE cli_session_id = ANY(@cli_session_ids::uuid[]) AND status IN ('running', 'paused')
+RETURNING org_id, id, cli_session_id::uuid AS cli_session_id;
 
 -- name: EndSponsorRuns :many
 -- Ends every running or paused run of a sponsor (deprovision).

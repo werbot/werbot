@@ -90,13 +90,13 @@ func (s *Service) deprovisionLinkTx(ctx context.Context, tx pgx.Tx, l sdk.Extern
 	}
 	s.logger().Warn("idp recheck: the last owner stays enabled; sessions revoked",
 		"kind", l.Ref.Kind, "idp_id", l.Ref.IdPID, "user_id", l.UserID)
-	return revokeLinkTx(ctx, tx, l)
+	return s.revokeLinkTx(ctx, tx, l)
 }
 
 // revokeLinkTx ends the sessions of the user of l, which its IdP reports
 // inactive, and audits idp.recheck.revoke when any ended.
-func revokeLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink) error {
-	n, err := revokeUserSessionsTx(ctx, tx, l.Ref.OrgID, l.UserID, "idp")
+func (s *Service) revokeLinkTx(ctx context.Context, tx pgx.Tx, l sdk.ExternalLink) error {
+	n, err := s.revokeUserSessionsTx(ctx, tx, l.Ref.OrgID, l.UserID, "idp")
 	if err != nil || n == 0 {
 		return err
 	}

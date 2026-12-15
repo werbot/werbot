@@ -12,8 +12,8 @@ import (
 )
 
 // startRun starts a run of agent agentID inside tx (audit agent.run.start):
-// the shared body of StartRun and RunForSession. cliSessionID is the MCP
-// client session that opens the run, nil for StartRun.
+// the shared body of StartRun and RunForSession. cliSessionID is the CLI
+// session that opens the run (nil: none); its revoke ends the run.
 func startRun(ctx context.Context, st Store, tx pgx.Tx, orgID, agentID uuid.UUID, client, reason string, cliSessionID *uuid.UUID) (Run, error) {
 	g, err := st.AgentGate(ctx, dbq.AgentGateParams{OrgID: orgID, AgentID: agentID})
 	if errors.Is(err, pgx.ErrNoRows) {

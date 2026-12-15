@@ -74,7 +74,7 @@ type Store interface {
 	GetCLISessionRole(ctx context.Context, arg dbq.GetCLISessionRoleParams) (dbq.GetCLISessionRoleRow, error)
 	ListCLISessions(ctx context.Context, arg dbq.ListCLISessionsParams) ([]dbq.ListCLISessionsRow, error)
 	RevokeCLISession(ctx context.Context, arg dbq.RevokeCLISessionParams) (int64, error)
-	RevokeUserCLISessions(ctx context.Context, arg dbq.RevokeUserCLISessionsParams) error
+	RevokeUserCLISessions(ctx context.Context, arg dbq.RevokeUserCLISessionsParams) ([]uuid.UUID, error)
 	GetOrgCA(ctx context.Context, arg dbq.GetOrgCAParams) (dbq.GetOrgCARow, error)
 	InsertOrgCA(ctx context.Context, arg dbq.InsertOrgCAParams) error
 	GetHostCAKeys(ctx context.Context, orgID uuid.UUID) (dbq.GetHostCAKeysRow, error)
@@ -131,5 +131,5 @@ type Store interface {
 	RemoveExternalTeams(ctx context.Context, arg dbq.RemoveExternalTeamsParams) ([]uuid.UUID, error)
 	ListEnabledIdPs(ctx context.Context) ([]dbq.ListEnabledIdPsRow, error)
 	DeleteOrgUserSessions(ctx context.Context, arg dbq.DeleteOrgUserSessionsParams) (int64, error)
-	RevokeOrgUserCLISessions(ctx context.Context, arg dbq.RevokeOrgUserCLISessionsParams) (int64, error)
+	RevokeOrgUserCLISessions(ctx context.Context, arg dbq.RevokeOrgUserCLISessionsParams) ([]uuid.UUID, error)
 }

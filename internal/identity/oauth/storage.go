@@ -7,6 +7,7 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
@@ -26,7 +27,17 @@ type storage struct {
 	client      cliClient
 	agents      Agents
 	idpCheck    func(ctx context.Context, orgID, userID uuid.UUID) error
+	endRuns     func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
 	mcpResource string
+}
+
+// endSessionRuns ends the agent runs of the CLI session id that tx revoked
+// for revokeReason (Config.EndSessionRuns).
+func (s *storage) endSessionRuns(ctx context.Context, tx pgx.Tx, id uuid.UUID, revokeReason string) error {
+	if s.endRuns == nil {
+		return nil
+	}
+	return s.endRuns(ctx, tx, []uuid.UUID{id}, revokeReason)
 }
 
 // The device grant is advertised only while storage implements this.

@@ -179,6 +179,9 @@ func TestRunForSessionRejects(t *testing.T) {
 	exec(t, pool, "UPDATE cli_session SET client_id = 'werbot-cli' WHERE id = $1", profile)
 	assert.ErrorIs(t, call(f.OrgID, profile), apperr.ErrUnauthenticated, "an agent profile session")
 	assert.Zero(t, runCount(t, pool, profile), "a profile session gets no run")
+	exchanged := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 1)
+	exec(t, pool, "UPDATE agent_run SET cli_session_id = $1 WHERE id = $2", profile, exchanged)
+	assert.ErrorIs(t, call(f.OrgID, profile), apperr.ErrUnauthenticated, "a profile session with a run it exchanged")
 	_, err := svc.RunForSession(bg, f.OrgID, session, "")
 	assert.ErrorIs(t, err, apperr.ErrInvalidArgument, "an empty client")
 

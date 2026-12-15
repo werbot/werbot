@@ -43,5 +43,17 @@ func (s *Service) FreezeAgentTx(ctx context.Context, tx pgx.Tx, orgID, sponsorID
 	if actor != nil {
 		by = *actor
 	}
-	return s.cfg.RevokeProfiles(ctx, tx, orgID, agentID, by, "agent_frozen")
+	return s.revokeAgentSessions(ctx, tx, orgID, agentID, by)
+}
+
+// revokeAgentSessions revokes the profiles and MCP client sessions of
+// agentID in tx as by (uuid.Nil: the system), reason agent_frozen, and ends
+// the runs those sessions opened.
+func (s *Service) revokeAgentSessions(ctx context.Context, tx pgx.Tx, orgID, agentID, by uuid.UUID) error {
+	const reason = "agent_frozen"
+	ids, err := s.cfg.RevokeProfiles(ctx, tx, orgID, agentID, by, reason)
+	if err != nil {
+		return err
+	}
+	return s.EndSessionRuns(ctx, tx, ids, reason)
 }

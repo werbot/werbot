@@ -162,19 +162,33 @@ func (s *Service) SetSessionCookie(w http.ResponseWriter, token string) {
 // its CLI sessions with reason.
 func (s *Service) RevokeUserSessions(ctx context.Context, orgID, userID uuid.UUID, reason string) error {
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error {
-		_, err := revokeUserSessionsTx(ctx, tx, orgID, userID, reason)
+		_, err := s.revokeUserSessionsTx(ctx, tx, orgID, userID, reason)
 		return err
 	})
 }
 
-// revokeUserSessionsTx is RevokeUserSessions in tx; n counts the sessions it ended.
-func revokeUserSessionsTx(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) (n int64, err error) {
-	st := newStore(tx)
-	if n, err = st.DeleteOrgUserSessions(ctx, dbq.DeleteOrgUserSessionsParams{OrgID: orgID, UserID: userID}); err != nil {
+// revokeUserSessionsTx is RevokeUserSessions in tx, ending the agent runs of
+// the revoked CLI sessions; n counts the sessions it ended.
+func (s *Service) revokeUserSessionsTx(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) (int64, error) {
+	n, cli, err := revokeSessions(ctx, newStore(tx), orgID, userID, reason)
+	if err != nil {
 		return 0, err
 	}
-	cli, err := st.RevokeOrgUserCLISessions(ctx, dbq.RevokeOrgUserCLISessionsParams{Reason: reason, OrgID: orgID, UserID: userID})
-	return n + cli, err
+	return n, s.endSessionRuns(ctx, tx, cli, reason)
+}
+
+// revokeSessions ends the cookie sessions of userID in orgID and revokes its
+// CLI sessions with reason, leaving their agent runs to the caller; n counts
+// both, cli are the revoked CLI sessions.
+func revokeSessions(ctx context.Context, st Store, orgID, userID uuid.UUID, reason string) (n int64, cli []uuid.UUID, err error) {
+	if n, err = st.DeleteOrgUserSessions(ctx, dbq.DeleteOrgUserSessionsParams{OrgID: orgID, UserID: userID}); err != nil {
+		return 0, nil, err
+	}
+	cli, err = st.RevokeOrgUserCLISessions(ctx, dbq.RevokeOrgUserCLISessionsParams{Reason: reason, OrgID: orgID, UserID: userID})
+	if err != nil {
+		return 0, nil, err
+	}
+	return n + int64(len(cli)), cli, nil
 }
 
 // IdentityProviders lists every enabled IdP of the installation for the login page.

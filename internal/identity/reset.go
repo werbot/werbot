@@ -75,7 +75,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err := st.DeleteUserSessions(ctx, *c.UserID); err != nil {
 			return err
 		}
-		if err := st.RevokeUserCLISessions(ctx, dbq.RevokeUserCLISessionsParams{UserID: *c.UserID}); err != nil {
+		if err := s.revokePasswordCLISessions(ctx, tx, st, dbq.RevokeUserCLISessionsParams{UserID: *c.UserID}); err != nil {
 			return err
 		}
 		orgID, err := resetOrg(ctx, st, *c.UserID)
@@ -84,6 +84,16 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		}
 		return writeUserAudit(ctx, tx, "auth.password_reset", orgID, *c.UserID)
 	})
+}
+
+// revokePasswordCLISessions revokes the CLI sessions of a password change or
+// reset and ends the agent runs they opened.
+func (s *Service) revokePasswordCLISessions(ctx context.Context, tx pgx.Tx, st Store, arg dbq.RevokeUserCLISessionsParams) error {
+	cli, err := st.RevokeUserCLISessions(ctx, arg)
+	if err != nil {
+		return err
+	}
+	return s.endSessionRuns(ctx, tx, cli, "password_reset")
 }
 
 // resetOrg is the organization the reset audit of userID goes to: the user's

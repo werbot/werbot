@@ -225,7 +225,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg, Connectors: s.Connectors, KeyStores: s.registries.KeyStores,
 	})
 	s.Identity.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: s.Access.RevokeMemberAccess,
-		EndAgentRuns: s.Agents.EndSponsorRuns, TerminateSessions: s.Sessions.TerminateUserSessions})
+		EndAgentRuns: s.Agents.EndSponsorRuns, TerminateSessions: s.Sessions.TerminateUserSessions, EndSessionRuns: s.Agents.EndSessionRuns})
 	s.Hosts = inventory.NewHosts(pool, s.Inventory, s.Identity, s.Credential, emailQueue{s, box}, cfg.WebURL)
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
 	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)

@@ -153,9 +153,10 @@ func (q *Queries) RemoveExternalTeams(ctx context.Context, arg RemoveExternalTea
 	return items, nil
 }
 
-const revokeOrgUserCLISessions = `-- name: RevokeOrgUserCLISessions :execrows
+const revokeOrgUserCLISessions = `-- name: RevokeOrgUserCLISessions :many
 UPDATE cli_session SET revoked_at = now(), revoke_reason = $1::text
 WHERE org_id = $2 AND user_id = $3 AND revoked_at IS NULL
+RETURNING id
 `
 
 type RevokeOrgUserCLISessionsParams struct {
@@ -164,12 +165,24 @@ type RevokeOrgUserCLISessionsParams struct {
 	UserID uuid.UUID
 }
 
-func (q *Queries) RevokeOrgUserCLISessions(ctx context.Context, arg RevokeOrgUserCLISessionsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeOrgUserCLISessions, arg.Reason, arg.OrgID, arg.UserID)
+func (q *Queries) RevokeOrgUserCLISessions(ctx context.Context, arg RevokeOrgUserCLISessionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeOrgUserCLISessions, arg.Reason, arg.OrgID, arg.UserID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setExternalRole = `-- name: SetExternalRole :one

@@ -159,7 +159,7 @@ func (s *Service) revokeProfiles(ctx context.Context, tx pgx.Tx, p principal.Pri
 	if in.Status != "frozen" || s.cfg.RevokeProfiles == nil {
 		return nil
 	}
-	return s.cfg.RevokeProfiles(ctx, tx, p.OrgID, in.ID, p.UserID, "agent_frozen")
+	return s.revokeAgentSessions(ctx, tx, p.OrgID, in.ID, p.UserID)
 }
 
 // check validates in and returns its limits as agent.limits; nil: unchanged.

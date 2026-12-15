@@ -260,10 +260,11 @@ ORDER BY created_at DESC;
 UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
 WHERE id = @id AND org_id = @org_id AND revoked_at IS NULL AND (@manager::bool OR user_id = @user_id);
 
--- name: RevokeUserCLISessions :exec
+-- name: RevokeUserCLISessions :many
 -- A new password ends the user's CLI sessions in every organization but keep_id.
 UPDATE cli_session SET revoked_at = now(), revoke_reason = 'password_reset'
-WHERE user_id = @user_id AND id <> @keep_id AND revoked_at IS NULL;
+WHERE user_id = @user_id AND id <> @keep_id AND revoked_at IS NULL
+RETURNING id;
 
 -- name: LookupCertUser :one
 -- An SSH certificate: its live cli_session, the member, the principal login. ponytail: team sub-select as LookupLoginUser.

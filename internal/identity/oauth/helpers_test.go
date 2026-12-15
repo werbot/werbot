@@ -58,7 +58,7 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, keys *oauth.Keys, agents oauth.
 	if issuer == "" {
 		issuer = "http://" + ln.Addr().String()
 	}
-	cfg := oauth.Config{Issuer: issuer, WebURL: testWebURL}
+	cfg := oauth.Config{Issuer: issuer, WebURL: testWebURL, EndSessionRuns: endRunsOf}
 	if clients != nil {
 		cfg.MCPResource, cfg.Clients = issuer+"/mcp", clients
 	}
@@ -68,6 +68,31 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, keys *oauth.Keys, agents oauth.
 	srv.Start()
 	t.Cleanup(srv.Close)
 	return p, srv
+}
+
+// endRunsOf is Config.EndSessionRuns as agentic.EndSessionRuns does it,
+// without its audit: the runs of the revoked sessions end with the revoke
+// reason, so a test reads which revoke ended them.
+func endRunsOf(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error {
+	_, err := tx.Exec(ctx, `UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = $2
+		WHERE cli_session_id = ANY($1) AND status <> 'ended'`, ids, revokeReason)
+	return err
+}
+
+// sessionRun links a running agent run to the one cli_session of s, as an
+// MCP client session's run is, and returns it.
+func sessionRun(t *testing.T, s stand) uuid.UUID {
+	t.Helper()
+	run := dbtest.AgentRun(t, s.pool, s.fx.OrgID, dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.MemberID, "claude"), 10, 1)
+	exec(t, s, "UPDATE agent_run SET cli_session_id = (SELECT id FROM cli_session) WHERE id = $1", run)
+	return run
+}
+
+// runEnd is the end_reason of run, "" while it runs.
+func runEnd(t *testing.T, s stand, run uuid.UUID) (reason string) {
+	t.Helper()
+	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT coalesce(end_reason, '') FROM agent_run WHERE id = $1", run).Scan(&reason))
+	return reason
 }
 
 // stand is a provider with a seeded organization; key is the signing key of keys.

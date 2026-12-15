@@ -50,6 +50,11 @@ type DeprovisionDeps struct {
 	RevokeAccess      func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
 	EndAgentRuns      func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) error
 	TerminateSessions func(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
+	// EndSessionRuns ends the agent runs opened by the CLI sessions ids that
+	// the caller revoked in tx for revokeReason (agentic.EndSessionRuns).
+	// Every revoke of a CLI session calls it, not only a deprovisioning;
+	// nil (unit tests) ends none.
+	EndSessionRuns func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
 }
 
 func (d DeprovisionDeps) set() bool {
@@ -58,6 +63,15 @@ func (d DeprovisionDeps) set() bool {
 
 // SetDeprovisionDeps wires the steps of the services created after s.
 func (s *Service) SetDeprovisionDeps(d DeprovisionDeps) { s.deprov = d }
+
+// endSessionRuns ends the agent runs of the CLI sessions ids revoked in tx
+// for revokeReason (DeprovisionDeps.EndSessionRuns).
+func (s *Service) endSessionRuns(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error {
+	if s.deprov.EndSessionRuns == nil {
+		return nil
+	}
+	return s.deprov.EndSessionRuns(ctx, tx, ids, revokeReason)
+}
 
 // lockedMember is a membership under lock; lastOwner: it is the only
 // enabled owner.
@@ -122,12 +136,18 @@ func (s *Service) Deprovision(ctx context.Context, tx pgx.Tx, orgID, userID uuid
 	return systemMemberAudit(ctx, tx, "member.deprovision", orgID, userID, map[string]any{"reason": reason, "source": source})
 }
 
-// disable runs the writes of Deprovision.
+// disable runs the writes of Deprovision. The sponsor's runs end as
+// sponsor_disabled (EndAgentRuns) before the revoked CLI sessions end theirs,
+// so only a run of another sponsor's agent ends as cli_session_revoked; the
+// sessions are revoked first, keeping the cli_session-then-agent_run lock
+// order of every revoke.
 func (s *Service) disable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
-	if err := newStore(tx).DisableMembership(ctx, dbq.DisableMembershipParams{Reason: reason, OrgID: orgID, UserID: userID}); err != nil {
+	st := newStore(tx)
+	if err := st.DisableMembership(ctx, dbq.DisableMembershipParams{Reason: reason, OrgID: orgID, UserID: userID}); err != nil {
 		return err
 	}
-	if _, err := revokeUserSessionsTx(ctx, tx, orgID, userID, "deprovision"); err != nil {
+	_, cli, err := revokeSessions(ctx, st, orgID, userID, "deprovision")
+	if err != nil {
 		return err
 	}
 	if err := s.deprov.RevokeAccess(ctx, tx, orgID, userID); err != nil {
@@ -136,11 +156,15 @@ func (s *Service) disable(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUI
 	if err := s.deprov.EndAgentRuns(ctx, tx, orgID, userID); err != nil {
 		return err
 	}
+	if err := s.endSessionRuns(ctx, tx, cli, "deprovision"); err != nil {
+		return err
+	}
 	return s.deprov.TerminateSessions(ctx, tx, orgID, userID, "deprovision")
 }
 
 // RevokeSessions ends userID's sessions in orgID for reason in the caller's
-// tx, as Deprovision does, but keeps the membership, grants and agent runs;
+// tx, as Deprovision does, but keeps the membership, grants and agent runs
+// (but those of the revoked MCP client sessions, as every revoke ends);
 // it audits member.sessions.revoke by the system.
 func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error {
 	if err := s.checkReason(reason); err != nil {
@@ -149,7 +173,7 @@ func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID u
 	if _, err := lockMember(ctx, newStore(tx), orgID, userID); err != nil {
 		return err
 	}
-	if _, err := revokeUserSessionsTx(ctx, tx, orgID, userID, reason); err != nil {
+	if _, err := s.revokeUserSessionsTx(ctx, tx, orgID, userID, reason); err != nil {
 		return err
 	}
 	if err := s.deprov.TerminateSessions(ctx, tx, orgID, userID, reason); err != nil {

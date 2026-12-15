@@ -153,7 +153,7 @@ func (p *Provider) ListAgentProfiles(ctx context.Context, pr principal.Principal
 // RevokeAgentProfile ends profile id: the caller's own, any of the
 // organization for owner and admin (audit agent.profile.revoke, reason
 // revoked). A profile that is not there, not the caller's or already
-// revoked is ErrNotFound.
+// revoked is ErrNotFound. The agent runs exchanged from it end with it.
 func (p *Provider) RevokeAgentProfile(ctx context.Context, pr principal.Principal, id uuid.UUID) error {
 	if err := person(pr); err != nil {
 		return err
@@ -166,24 +166,28 @@ func (p *Provider) RevokeAgentProfile(ctx context.Context, pr principal.Principa
 		if err != nil {
 			return err
 		}
-		return revokeAudit(ctx, tx, pr.OrgID, pr.UserID, id, *agentID, "revoked")
+		if err := revokeAudit(ctx, tx, pr.OrgID, pr.UserID, id, *agentID, "revoked"); err != nil {
+			return err
+		}
+		return p.st.endSessionRuns(ctx, tx, id, "revoked")
 	})
 }
 
 // RevokeAgentProfiles ends every profile of agentID in tx (the caller's
 // transaction, agentic freezing the agent), one agent.profile.revoke each by
-// actor (uuid.Nil: the system). It needs no Provider: agentic is built first.
-func RevokeAgentProfiles(ctx context.Context, tx pgx.Tx, orgID, agentID, actor uuid.UUID, reason string) error {
+// actor (uuid.Nil: the system), and returns the sessions it ended (agentic
+// ends their runs). It needs no Provider: agentic is built first.
+func RevokeAgentProfiles(ctx context.Context, tx pgx.Tx, orgID, agentID, actor uuid.UUID, reason string) ([]uuid.UUID, error) {
 	ids, err := dbq.New(tx).RevokeProfilesOfAgent(ctx, dbq.RevokeProfilesOfAgentParams{Reason: reason, OrgID: orgID, AgentID: agentID})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, id := range ids {
 		if err := revokeAudit(ctx, tx, orgID, actor, id, agentID, reason); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return ids, nil
 }
 
 // revokeAudit writes agent.profile.revoke by actor, the system when it is uuid.Nil.

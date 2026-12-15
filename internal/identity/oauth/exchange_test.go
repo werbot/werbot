@@ -40,7 +40,7 @@ func newAgents(expires time.Duration) *fakeAgents {
 	return &fakeAgents{agentID: uuid.New(), runID: uuid.New(), expires: expires}
 }
 
-func (f *fakeAgents) StartAgentRun(_ context.Context, org, user uuid.UUID, name, client, reason string) (uuid.UUID, uuid.UUID, time.Time, error) {
+func (f *fakeAgents) StartAgentRun(_ context.Context, org, user uuid.UUID, name, client, reason string, _ *uuid.UUID) (uuid.UUID, uuid.UUID, time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, startCall{org, user, name, client, reason})

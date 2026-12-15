@@ -110,8 +110,10 @@ func TestRefreshReuseRevokesFamily(t *testing.T) {
 	r1 := newSession(t, s)
 	r2 := refresh(t, s, r1.RefreshToken)
 	require.Equal(t, http.StatusOK, r2.Status, r2.Error)
+	run := sessionRun(t, s)
 
 	requireInvalidGrant(t, refresh(t, s, r1.RefreshToken))
+	assert.Equal(t, "refresh_reuse", runEnd(t, s, run), "the session's run ends with it")
 	var revoked bool
 	require.NoError(t, s.pool.QueryRow(ctx, "SELECT revoked_at IS NOT NULL FROM cli_session").Scan(&revoked))
 	assert.True(t, revoked)
@@ -276,9 +278,11 @@ func TestRevokeEndpoint(t *testing.T) {
 			assert.Empty(t, reason, "unknown tokens change nothing")
 			assert.Zero(t, logouts(t, s))
 
+			run := sessionRun(t, s)
 			assert.Equal(t, http.StatusOK, revoke(t, s, pick(tr)))
 			reason, _ = session(t, s)
 			assert.Equal(t, "logout", reason)
+			assert.Equal(t, "logout", runEnd(t, s, run), "the session's run ends with it")
 			var actor, target string
 			require.NoError(t, s.pool.QueryRow(ctx, `SELECT actor_user_id::text, target_id FROM audit_event
 				WHERE action = 'cli.logout' AND org_id = $1`, s.fx.OrgID).Scan(&actor, &target))

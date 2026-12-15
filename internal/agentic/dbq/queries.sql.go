@@ -227,6 +227,40 @@ func (q *Queries) EndRun(ctx context.Context, arg EndRunParams) error {
 	return err
 }
 
+const endSessionRuns = `-- name: EndSessionRuns :many
+UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = 'cli_session_revoked'
+WHERE cli_session_id = ANY($1::uuid[]) AND status IN ('running', 'paused')
+RETURNING org_id, id, cli_session_id::uuid AS cli_session_id
+`
+
+type EndSessionRunsRow struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	CliSessionID uuid.UUID
+}
+
+// Ends every running or paused run opened by one of the CLI sessions
+// cli_session_ids, which the caller just revoked.
+func (q *Queries) EndSessionRuns(ctx context.Context, cliSessionIds []uuid.UUID) ([]EndSessionRunsRow, error) {
+	rows, err := q.db.Query(ctx, endSessionRuns, cliSessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndSessionRunsRow
+	for rows.Next() {
+		var i EndSessionRunsRow
+		if err := rows.Scan(&i.OrgID, &i.ID, &i.CliSessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endSponsorRuns = `-- name: EndSponsorRuns :many
 UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = $1::text
 WHERE org_id = $2 AND sponsor_user_id = $3 AND status IN ('running', 'paused')
@@ -406,7 +440,8 @@ type InsertRunParams struct {
 	MaxDurationSecs float64
 }
 
-// cli_session_id: the MCP client session that opened the run, NULL otherwise.
+// cli_session_id: the CLI session that opened the run (an MCP client's, or the
+// subject of a token exchange), NULL otherwise.
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (AgentRun, error) {
 	row := q.db.QueryRow(ctx, insertRun,
 		arg.OrgID,

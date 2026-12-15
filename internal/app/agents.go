@@ -37,13 +37,13 @@ type oauthAgents struct {
 }
 
 // StartAgentRun creates the sponsor's agent name on first use and starts a
-// run. A frozen or locked agent stays apperr.ErrPermissionDenied (OAuth
+// run linked to cliSessionID. A frozen or locked agent stays apperr.ErrPermissionDenied (OAuth
 // invalid_grant); any other error is logged and answered without details.
-func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string) (agentID, runID uuid.UUID, expiresAt time.Time, err error) {
+func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string, cliSessionID *uuid.UUID) (agentID, runID uuid.UUID, expiresAt time.Time, err error) {
 	agent, err := a.agents.EnsureAgent(ctx, orgID, userID, name)
 	var run agentic.Run
 	if err == nil {
-		run, err = a.agents.StartRun(ctx, agent, client, reason)
+		run, err = a.agents.StartRun(ctx, agent, client, reason, cliSessionID)
 	}
 	switch {
 	case errors.Is(err, apperr.ErrPermissionDenied):

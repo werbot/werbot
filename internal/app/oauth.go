@@ -35,7 +35,8 @@ func mountOAuth(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, keys 
 		IdPCheck: func(ctx context.Context, orgID, userID uuid.UUID) error {
 			return oidclogin.RecheckUser(ctx, s.IdPs, ids, s.OIDC, orgID, userID)
 		},
-		MCPResource: mcpremote.Resource(cfg.PublicURL), Clients: oauth.NewCIMDResolver(pool, cimd, mcpDomains(ids))})
+		MCPResource: mcpremote.Resource(cfg.PublicURL), Clients: oauth.NewCIMDResolver(pool, cimd, mcpDomains(ids)),
+		EndSessionRuns: s.Agents.EndSessionRuns})
 	if err != nil {
 		return nil, err
 	}

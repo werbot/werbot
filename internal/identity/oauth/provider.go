@@ -25,6 +25,7 @@ type Provider struct {
 	webURL      string
 	mcpResource string
 	verifier    *op.AccessTokenVerifier
+	st          *storage // ends the runs of a revoked profile
 }
 
 // New builds the provider. Every endpoint lives under /oauth/; op's login
@@ -56,7 +57,7 @@ func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config)
 	if u, err := url.Parse(cfg.Issuer); err == nil && u.Scheme == "http" {
 		opts = append(opts, op.WithAllowInsecure())
 	}
-	st := &storage{pool: pool, keys: keys, client: cliClient{webURL: cfg.WebURL}, agents: agents, idpCheck: cfg.IdPCheck}
+	st := &storage{pool: pool, keys: keys, client: cliClient{webURL: cfg.WebURL}, agents: agents, idpCheck: cfg.IdPCheck, endRuns: cfg.EndSessionRuns}
 	clients := cfg.Clients
 	if cfg.MCPResource != "" && clients != nil {
 		st.mcpResource = cfg.MCPResource
@@ -81,6 +82,7 @@ func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config)
 		handler: withReqInfo(clients, refuseNonObjectClaims(withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux)))),
 		pool:    pool, users: users, agents: agents, clients: clients, webURL: cfg.WebURL, mcpResource: st.mcpResource,
 		verifier: op.NewAccessTokenVerifier(cfg.Issuer, kidKeySet{keys}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),
+		st:       st,
 	}, nil
 }
 

@@ -142,16 +142,16 @@ func TestOAuthAgentsStartRun(t *testing.T) {
 	f := dbtest.Seed(t, pool)
 	a := oauthAgents{agents: agentic.New(pool, &dbtest.Mails{}, agentic.Config{}), logger: slog.New(slog.DiscardHandler)}
 
-	agentID, runID, expires, err := a.StartAgentRun(context.Background(), f.OrgID, f.MemberID, "claude", "claude-code", "")
+	agentID, runID, expires, err := a.StartAgentRun(context.Background(), f.OrgID, f.MemberID, "claude", "claude-code", "", nil)
 	require.NoError(t, err)
 	assert.NotEqual(t, uuid.Nil, runID)
 	assert.False(t, expires.IsZero())
 	_, err = pool.Exec(context.Background(), "UPDATE agent SET status = 'frozen' WHERE id = $1", agentID)
 	require.NoError(t, err)
-	_, _, _, err = a.StartAgentRun(context.Background(), f.OrgID, f.MemberID, "claude", "claude-code", "")
+	_, _, _, err = a.StartAgentRun(context.Background(), f.OrgID, f.MemberID, "claude", "claude-code", "", nil)
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
 
-	_, _, _, err = a.StartAgentRun(context.Background(), f.OrgID, f.MemberID, "codex", "", "")
+	_, _, _, err = a.StartAgentRun(context.Background(), f.OrgID, f.MemberID, "codex", "", "", nil)
 	require.ErrorIs(t, err, errRunNotStarted, "an invalid client")
 	assert.NotErrorIs(t, err, apperr.ErrInvalidArgument, "the cause is not passed on")
 }

@@ -102,11 +102,14 @@ func (s *storage) TokenRequestByRefreshToken(ctx context.Context, token string) 
 			return err
 		}
 		reused = true // commit the revoke, then refuse
-		return auditlog.Write(ctx, tx, auditlog.Event{
+		if err := auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &r.OrgID, ActorKind: "system", Action: "cli_session.revoke",
 			TargetType: "cli_session", TargetID: r.ID.String(), IP: requestInfo(ctx).ip,
 			Data: map[string]any{"reason": "refresh_reuse"},
-		})
+		}); err != nil {
+			return err
+		}
+		return s.endSessionRuns(ctx, tx, r.ID, "refresh_reuse")
 	})
 	switch {
 	case err != nil:
@@ -187,10 +190,13 @@ func (s *storage) RevokeToken(ctx context.Context, tokenOrID, userID, _ string) 
 		if err != nil {
 			return err
 		}
-		return auditlog.Write(ctx, tx, auditlog.Event{
+		if err := auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &org, ActorUserID: &user, ActorKind: "user", Action: "cli.logout",
 			TargetType: "cli_session", TargetID: id.String(), IP: requestInfo(ctx).ip,
-		})
+		}); err != nil {
+			return err
+		}
+		return s.endSessionRuns(ctx, tx, id, "logout")
 	})
 	if err != nil {
 		return oidc.ErrServerError().WithParent(err)

@@ -1108,9 +1108,10 @@ func (q *Queries) RevokeCLISession(ctx context.Context, arg RevokeCLISessionPara
 	return result.RowsAffected(), nil
 }
 
-const revokeUserCLISessions = `-- name: RevokeUserCLISessions :exec
+const revokeUserCLISessions = `-- name: RevokeUserCLISessions :many
 UPDATE cli_session SET revoked_at = now(), revoke_reason = 'password_reset'
 WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+RETURNING id
 `
 
 type RevokeUserCLISessionsParams struct {
@@ -1119,9 +1120,24 @@ type RevokeUserCLISessionsParams struct {
 }
 
 // A new password ends the user's CLI sessions in every organization but keep_id.
-func (q *Queries) RevokeUserCLISessions(ctx context.Context, arg RevokeUserCLISessionsParams) error {
-	_, err := q.db.Exec(ctx, revokeUserCLISessions, arg.UserID, arg.KeepID)
-	return err
+func (q *Queries) RevokeUserCLISessions(ctx context.Context, arg RevokeUserCLISessionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeUserCLISessions, arg.UserID, arg.KeepID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setOrgLLMKey = `-- name: SetOrgLLMKey :exec

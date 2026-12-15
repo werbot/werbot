@@ -139,7 +139,8 @@ func TestAgentProfileFailsClosed(t *testing.T) {
 			require.NoError(t, err)
 			_, err = tx.Exec(ctx, "UPDATE agent SET status = 'frozen' WHERE id = $1", prof.AgentID)
 			require.NoError(t, err)
-			require.NoError(t, oauth.RevokeAgentProfiles(ctx, tx, s.fx.OrgID, prof.AgentID, s.fx.MemberID, "agent_frozen"))
+			_, err = oauth.RevokeAgentProfiles(ctx, tx, s.fx.OrgID, prof.AgentID, s.fx.MemberID, "agent_frozen")
+			require.NoError(t, err)
 			require.NoError(t, tx.Commit(ctx))
 		},
 		"sponsor removed": func(oauth.AgentProfile) {

@@ -26,3 +26,28 @@ func (s *Service) EndSponsorRuns(ctx context.Context, tx pgx.Tx, orgID, sponsorI
 	}
 	return nil
 }
+
+// EndSessionRuns ends, in tx, every running or paused run opened by one of
+// the CLI sessions ids (MCP clients, or token exchange subjects such as
+// agent profiles), which the caller revoked for revokeReason:
+// end_reason cli_session_revoked, each audited agent.run.end by the system
+// with the session and the revoke. As with EndSponsorRuns, the snapshot
+// rebuilt on the status change blocks the runs, so the gateways close
+// their sessions (warm db_query and MCP streams too) without waiting for
+// WarmIdle. A session that opened no run ends nothing.
+func (s *Service) EndSessionRuns(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := dbq.New(tx).EndSessionRuns(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := audit(ctx, tx, r.OrgID, "system", nil, "agent.run.end", "agent_run", r.ID, map[string]any{
+			"reason": "cli_session_revoked", "cli_session_id": r.CliSessionID.String(), "revoke_reason": revokeReason}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
