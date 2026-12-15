@@ -11,7 +11,7 @@ import (
 
 // maskingHook masks text rows as a masked session does.
 func maskingHook(p []byte, _ bool, _ []field) ([]byte, string, error) {
-	out, err := maskTextRow(p, masking(maskSecret))
+	out, err := maskTextRow(nil, p, masking(maskSecret))
 	return out, "", err
 }
 
@@ -55,7 +55,7 @@ func TestRelayHookedRowLargerThanBuffer(t *testing.T) {
 	row := textRow([]byte("1"), long)
 	src := resultset(1, autocommit, row)
 	got, info, left, err := relayBytes(src, respResult, false, maskingHook, nil)
-	masked, _ := maskTextRow(row, masking(maskSecret))
+	masked, _ := maskTextRow(nil, row, masking(maskSecret))
 	if err != nil || left != 0 || bytes.Contains(got, []byte("s3cr3t")) {
 		t.Fatalf("relay: %v, left %d", err, left)
 	}

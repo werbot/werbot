@@ -70,7 +70,7 @@ func (d *dbSide) row(text string) ([]string, error) {
 	err := d.query(text, func(p []byte, _ bool, _ []field) ([]byte, string, error) {
 		if !got {
 			got = true
-			_, merr := maskTextRow(p, func(_ int, v []byte) ([]byte, bool, error) { row = append(row, string(v)); return v, false, nil })
+			_, merr := maskTextRow(nil, p, func(_ int, v []byte) ([]byte, bool, error) { row = append(row, string(v)); return v, false, nil })
 			bad = merr != nil
 		}
 		return p, "", nil

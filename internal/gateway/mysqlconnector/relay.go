@@ -40,7 +40,8 @@ type respInfo struct {
 // with p nil, its result ignored), cols the columns of its
 // result set (nil for a COM_STMT_FETCH: the hook knows them
 // from the execute's respInfo.Cols). It returns the row to send (p itself
-// to send it unchanged; nil is malformed) or stop: the row and every later
+// to send it unchanged; nil is malformed; valid only until the next call,
+// which may reuse its memory) or stop: the row and every later
 // one are dropped and the client reads stop as ERR 1317 70100. An error
 // ends the relay with it; the row is not sent.
 type rowHook func(p []byte, binary bool, cols []field) (out []byte, stop string, err error)

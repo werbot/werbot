@@ -48,10 +48,10 @@ func maskingCutter() rowHook {
 			return nil, "werbot: result truncated at 2 rows", nil
 		}
 		if !binary {
-			out, _ := maskTextRow(p, masking(maskSecret))
+			out, _ := maskTextRow(nil, p, masking(maskSecret))
 			return out, "", nil
 		}
-		out, _ := maskBinaryRow(p, cols, masking(maskSecret))
+		out, _ := maskBinaryRow(nil, p, cols, masking(maskSecret))
 		return out, "", nil
 	}
 }
@@ -105,8 +105,8 @@ func FuzzMySQLPacket(f *testing.F) {
 				break
 			}
 			_, _, _ = decodeParams(buf, len(buf)%9, nil, nil)
-			_, _ = maskTextRow(buf, masking(maskSecret))
-			_, _ = maskBinaryRow(buf, fields(client[:min(len(client), 4)]...), masking(maskSecret))
+			_, _ = maskTextRow(nil, buf, masking(maskSecret))
+			_, _ = maskBinaryRow(nil, buf, fields(client[:min(len(client), 4)]...), masking(maskSecret))
 		}
 		for _, kind := range kinds {
 			for _, binary := range []bool{false, true} {

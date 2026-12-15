@@ -30,6 +30,9 @@ type limiter struct {
 	// a COM_STMT_FETCH reply, which announces none, uses its statement's
 	cols []field
 	hook rowHook
+	// buf is the memory of the last masked row up to bufSize, reused by
+	// the next: the relay writes a row before it reads the next one.
+	buf []byte
 }
 
 func newLimiter(h gateway.SessionHooks, kill func()) *limiter {
@@ -81,17 +84,23 @@ func (l *limiter) cut(limit string) string {
 	return "werbot: result truncated at " + limit
 }
 
-// masked is row p with its values masked and filtered.
-func (l *limiter) masked(p []byte, binary bool, cols []field) ([]byte, error) {
+// masked is row p with its values masked and filtered, in l.buf.
+func (l *limiter) masked(p []byte, binary bool, cols []field) (out []byte, err error) {
 	switch {
 	case l.mask == nil && l.filter == nil:
 		return p, nil
 	case !binary:
-		return maskTextRow(p, l.cells(cols, false))
-	case cols == nil: // a cursor's rows
-		cols = l.cols
+		out, err = maskTextRow(l.buf, p, l.cells(cols, false))
+	default:
+		if cols == nil { // a cursor's rows
+			cols = l.cols
+		}
+		out, err = maskBinaryRow(l.buf, p, cols, l.cells(cols, true))
 	}
-	return maskBinaryRow(p, cols, l.cells(cols, true))
+	if cap(out) <= bufSize {
+		l.buf = out
+	}
+	return out, err
 }
 
 // agentWrite runs the approved text op of an agent, the client's COM_QUERY

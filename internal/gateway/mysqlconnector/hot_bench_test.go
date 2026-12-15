@@ -96,14 +96,18 @@ func latencyBudget(t *testing.T, o opPair, p50Budget, p99Budget time.Duration) {
 }
 
 // streamAttempt reads hotStreamSamples results each way, interleaved, after
-// one warm-up each, and compares the median durations.
+// one warm-up each, and compares the median durations. The fake database,
+// the client and the gateway share one heap: a collection before each read
+// keeps one read's garbage out of the next one's time.
 func streamAttempt(t *testing.T, conns [2]*client.Conn) (bool, string) {
 	o := streamOps(conns)
 	timed(t, o[0])
 	timed(t, o[1])
 	var d, v []time.Duration
 	for range hotStreamSamples {
+		runtime.GC()
 		d = append(d, timed(t, o[0]))
+		runtime.GC()
 		v = append(v, timed(t, o[1]))
 	}
 	md, mv := hotpath.Pct(d, 50), hotpath.Pct(v, 50)

@@ -9,13 +9,13 @@ import "github.com/go-mysql-org/go-mysql/mysql"
 type cellFunc func(i int, v []byte) (out []byte, null bool, err error)
 
 // maskTextRow is the text-protocol row p with every non-NULL cell passed
-// through m and its length re-encoded; errMalformed when p is not a text
-// row, an error of m is the error.
-func maskTextRow(p []byte, m cellFunc) ([]byte, error) {
+// through m and its length re-encoded, in dst's memory (dst[:0] grown);
+// errMalformed when p is not a text row, an error of m is the error.
+func maskTextRow(dst, p []byte, m cellFunc) ([]byte, error) {
 	if len(p) == 0 {
 		return nil, errMalformed
 	}
-	out := make([]byte, 0, len(p)+16)
+	out := dst[:0]
 	for i := 0; len(p) > 0; i++ {
 		if p[0] == 0xfb { // NULL
 			out, p = append(out, p[0]), p[1:]
@@ -42,13 +42,15 @@ func maskTextRow(p []byte, m cellFunc) ([]byte, error) {
 // maskBinaryRow is the binary-protocol row p of columns cols with every
 // non-NULL value passed through m: a length-encoded value (strings, BLOBs,
 // DECIMAL, JSON, …) as m returns it, a number or temporal value as it is;
-// a value m makes null is set in the NULL bitmap and dropped.
-func maskBinaryRow(p []byte, cols []field, m cellFunc) ([]byte, error) {
+// a value m makes null is set in the NULL bitmap and dropped. The row is
+// in dst's memory (dst[:0] grown).
+func maskBinaryRow(dst, p []byte, cols []field, m cellFunc) ([]byte, error) {
 	nb := (len(cols) + 7 + 2) / 8 // the NULL bitmap of a row starts at bit 2
 	if len(p) < 1+nb || p[0] != mysql.OK_HEADER {
 		return nil, errMalformed
 	}
-	out := append(make([]byte, 0, len(p)+16), p[:1+nb]...)
+	out := dst[:0]
+	out = append(out, p[:1+nb]...)
 	nulls, rest := p[1:1+nb], p[1+nb:]
 	for i, c := range cols {
 		byt, bit := (i+2)/8, byte(1)<<((i+2)%8)
