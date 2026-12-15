@@ -143,9 +143,13 @@ func TestScenario15KillBridgeReplica(t *testing.T) {
 	st.Healthy(t)
 	keep := OpenShell(t, st.Dial(t, st.Addr(t, "nginx", 2202), "alice+target")) // gw2 -> server2
 	keep.Mark(t, "ssh-before")
+	base := relayStreams(t)
 	c := st.DialWSVia(t, st.B, terminalPath, "gw1") // browser on server2, bridge on server1
 	typeMark(t, c, "bridge-up")
 	ReadUntil(t, c, "mark:bridge-up\r", readMax)
+	require.EventuallyWithT(t, func(c *assert.CollectT) { // Healthy counts tunnel streams per replica, not which gateway holds one
+		assert.Equal(c, base["server1"]+1, relayStreams(t)["server1"])
+	}, 5*time.Second, 100*time.Millisecond, "the bridge is on server1: gw1's tunnel must be there, or the kill misses it")
 	id := st.OpenSessionOn(t, "gw1")
 
 	t.Cleanup(func() {
