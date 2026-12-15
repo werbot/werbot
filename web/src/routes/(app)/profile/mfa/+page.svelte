@@ -118,7 +118,7 @@
 	{:else if !loaded}
 		<Skeleton variant="text" lines={3} />
 	{:else if factors.length === 0}
-		<EmptyState icon="lock" title={m.mfa_empty()}>
+		<EmptyState icon="security" title={m.mfa_empty()}>
 			{#snippet actions()}{@render adders()}{/snippet}
 		</EmptyState>
 	{:else}

@@ -96,3 +96,24 @@ test('every menu item has its own icon across all sections', () => {
 	expect(items.length).toBeGreaterThan(20);
 	expect(repeats).toEqual([]);
 });
+
+// menu pages that have no empty state; any other menu page must have one
+const withoutEmptyState = ['/settings/ca', '/settings', '/profile'];
+const pages = import.meta.glob('/src/routes/**/+page.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+test('every empty state of a menu page shows its menu icon', () => {
+	const items = navSections(true).flatMap((s) => s.items);
+	const wrong: string[] = [];
+	for (const { href, icon } of items) {
+		const src = pages[`/src/routes/(app)${href}/+page.svelte`];
+		const icons = [...(src ?? '').matchAll(/<EmptyState\b[^>]*?\bicon="([^"]+)"/g)].map((x) => x[1]);
+		const empties = (src ?? '').split('<EmptyState').length - 1;
+		if (src === undefined) wrong.push(`${href}: no page`);
+		else if (withoutEmptyState.includes(href)) {
+			if (empties > 0) wrong.push(`${href}: has an empty state, drop it from withoutEmptyState`);
+		} else if (empties === 0) wrong.push(`${href}: no empty state`);
+		else if (icons.length !== empties || icons.some((i) => i !== icon)) wrong.push(`${href}: ${icons.join(',') || 'no icon'} instead of ${icon}`);
+	}
+	expect(items.length).toBeGreaterThan(20);
+	expect(wrong).toEqual([]);
+});

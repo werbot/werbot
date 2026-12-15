@@ -110,7 +110,7 @@
 	{:else if !loaded}
 		<Skeleton variant="text" lines={6} />
 	{:else if list.length === 0}
-		<EmptyState icon="shield" title={m.gateways_empty()}>
+		<EmptyState icon="hub" title={m.gateways_empty()}>
 			{#snippet actions()}
 				<Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.gateways_create()}</Button>
 			{/snippet}

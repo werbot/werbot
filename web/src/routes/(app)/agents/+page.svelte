@@ -101,12 +101,12 @@
 		<Skeleton variant="text" lines={6} />
 	{:else if tab === 'runs'}
 		{#if runs.length === 0}
-			<EmptyState icon="activity" title={m.agents_runs_empty()} />
+			<EmptyState icon="sparkle" title={m.agents_runs_empty()} />
 		{:else}
 			<RunsTable {runs} />
 		{/if}
 	{:else if list.length === 0}
-		<EmptyState icon="activity" title={m.agents_empty()} />
+		<EmptyState icon="sparkle" title={m.agents_empty()} />
 	{:else}
 		<Table>
 			{#snippet header()}

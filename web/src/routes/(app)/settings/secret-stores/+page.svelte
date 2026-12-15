@@ -96,7 +96,7 @@
 	{:else if !loaded}
 		<Skeleton variant="text" lines={4} />
 	{:else if list.length === 0}
-		<EmptyState icon="lock_sm" title={m.secretstores_empty()}>
+		<EmptyState icon="lock-fill" title={m.secretstores_empty()}>
 			{#snippet actions()}
 				<Button variant="solid" size={40} iconLeft="plus" onclick={() => edit()}>{m.secretstores_create()}</Button>
 			{/snippet}
