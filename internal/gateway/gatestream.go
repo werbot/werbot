@@ -14,8 +14,17 @@ import (
 // channel Resume closes.
 type pauser struct{ ch atomic.Pointer[chan struct{}] }
 
-// hold waits while the session is paused; ctx ends the wait.
+// hold waits while the session is paused; ctx ends the wait. Its check
+// inlines into every read and write of a gated session.
 func (p *pauser) hold(ctx context.Context) error {
+	if p.ch.Load() == nil {
+		return nil
+	}
+	return p.wait(ctx)
+}
+
+// wait waits until the pause ends; ctx ends the wait.
+func (p *pauser) wait(ctx context.Context) error {
 	ch := p.ch.Load()
 	if ch == nil {
 		return nil
