@@ -167,6 +167,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	}
 	var gates []Gate
 	var filter *Filter
+	parts := p.cfg.Runtime.partsSum() // before the filters are asked: a newer one closes an agent's stream (closeOnNewParts)
 	if req, gates, filter, err = p.authorizeSession(ctx, pol, req, r, typ); err != nil {
 		return nil, req, err
 	}
@@ -181,9 +182,9 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	}
 	id, secret := st.ID, st.Secret
 	rec := p.recording(id, r, recorded, recordFormat(r, typ))
-	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), started: time.Now(), rec: rec}
+	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), parts: parts, started: time.Now(), rec: rec}
 	t.idle, t.max = limits(res, p.cfg)
-	p.active.add(id, t) // reported in heartbeats from now on, so the server keeps the session
+	p.track(id, t) // reported in heartbeats from now on, so the server keeps the session
 	s := &Session{
 		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
 		PreSession: args.preState, Command: r.Command, Classes: req.Classes, Paths: req.Paths, Console: req.Console,

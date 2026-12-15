@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"log/slog"
 	"maps"
 	"slices"
@@ -18,6 +20,7 @@ import (
 // no parts and no unavailable module, and ignores snapshots.
 type Runtime struct {
 	parts       atomic.Pointer[map[string][]byte]
+	partsDone   atomic.Pointer[[32]byte] // partsSum: the digest of the parts the callbacks last ran on
 	unavailable atomic.Pointer[map[string]bool]
 	calls       atomic.Pointer[tunnelClient]   // the tunnel of Call; nil: none yet
 	reports     atomic.Pointer[reportSink]     // the spool of Report; nil: none yet
@@ -113,6 +116,39 @@ func (rt *Runtime) runCallbacks(ctx context.Context, s *gatewayv1.Snapshot) {
 		}
 	}
 	rt.setUnavailable(down)
+	if m := rt.parts.Load(); m != nil {
+		sum := digestParts(*m)
+		rt.partsDone.Store(&sum)
+	}
+}
+
+// partsSum is the digest of the module parts the snapshot callbacks last
+// ran on; zero before any snapshot and for a nil Runtime. A session that
+// opened on another digest may hold an output filter or gate of older
+// module rules.
+func (rt *Runtime) partsSum() [32]byte {
+	if rt == nil {
+		return [32]byte{}
+	}
+	if sum := rt.partsDone.Load(); sum != nil {
+		return *sum
+	}
+	return [32]byte{}
+}
+
+// digestParts is the SHA-256 of parts: each name and part, length-prefixed,
+// in name order.
+func digestParts(parts map[string][]byte) [32]byte {
+	h := sha256.New()
+	for _, name := range slices.Sorted(maps.Keys(parts)) {
+		for _, b := range [][]byte{[]byte(name), parts[name]} {
+			_ = binary.Write(h, binary.BigEndian, uint64(len(b))) // a hash never fails
+			h.Write(b)
+		}
+	}
+	var sum [32]byte
+	h.Sum(sum[:0])
+	return sum
 }
 
 // setUnavailable makes down the unavailable modules, gauges included.

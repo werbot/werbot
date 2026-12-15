@@ -238,10 +238,12 @@ const moduleSnapshotTimeout = 5 * time.Second
 
 // modulesApplied runs the module callbacks of a snapshot whose Policy is
 // stored (after snapshotApplied, so with its grants and parts); they share a
-// deadline of moduleSnapshotTimeout. The tunnel calls it
+// deadline of moduleSnapshotTimeout. Then it closes the agents' streams
+// opened on other module parts (closeOnNewParts). The tunnel calls it
 // on its stream goroutine only.
 func (p *Pipeline) modulesApplied(s *gatewayv1.Snapshot) {
 	ctx, cancel := context.WithTimeout(p.stop, moduleSnapshotTimeout)
 	defer cancel()
 	p.cfg.Runtime.runCallbacks(ctx, s)
+	p.active.closeOnNewParts(p.cfg.Runtime.partsSum())
 }

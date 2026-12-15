@@ -87,7 +87,7 @@ Tests that prove the phase 2 rows: [parity table](maintainers/parity.md#failure-
 - `idle_timeout`: no traffic for the idle timeout.
 - `max_duration`: the maximum duration passed.
 - `terminated`: an owner, an admin or the session's own user ended it with Terminate ([web-terminal.md](web-terminal.md#terminate)), or the user's membership was disabled ([sso.md](sso.md#disabling-a-member)); the user sees `Session closed: terminated`.
-- `access_revoked`: the policy no longer allows the session: a binding, grant or lock changed, a grant or lock expired, or the member was disabled.
+- `access_revoked`: the policy no longer allows the session: a binding, grant or lock changed, a grant or lock expired, or the member was disabled; or a module's rules changed under an agent's warm session ([agents.md](agents.md)).
 - `module_unavailable`: the session requires an Enterprise module the gateway instance does not run or that is unavailable there.
 - `pii_filter_failed`: the session's output filter (Enterprise PII masking) failed; nothing reached the client after it.
 - `policy_stale`: the organization uses `strict` lock mode and the gateway lost its tunnel to the server for more than 60 seconds (checked every 5 seconds).

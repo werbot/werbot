@@ -26,7 +26,7 @@ When several enabled rules cover a session, it gets the detectors of all of them
 
 **Test on sample** in the editor masks a text of at most 64 KiB with the rule as it stands, without saving anything; in Hash mode it uses a random key, so its labels differ from the sessions'.
 
-Creating, changing and deleting a rule ask for your second factor again and are audited as `pii_rule.create`, `pii_rule.update` and `pii_rule.delete` with the rule's name, mode, detectors and custom detector names (never their expressions). A change applies to sessions that start once the gateways have the new snapshot; running sessions keep the rules they started with. The API is `werbot.ee.v1.PIIService` (`ListRules`, `CreateRule`, `UpdateRule`, `DeleteRule`, `TestRule`).
+Creating, changing and deleting a rule ask for your second factor again and are audited as `pii_rule.create`, `pii_rule.update` and `pii_rule.delete` with the rule's name, mode, detectors and custom detector names (never their expressions). A change applies to sessions that start once the gateways have the new snapshot. A person's running session keeps the rules it started with; an agent's warm `mcp` or `db_query` session closes when the gateway gets the change, and the run's next call opens a new session under the new rules (the run itself goes on). An agent's `ssh_exec` already running finishes with the rules it started with. The API is `werbot.ee.v1.PIIService` (`ListRules`, `CreateRule`, `UpdateRule`, `DeleteRule`, `TestRule`).
 
 ## Detectors
 
