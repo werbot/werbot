@@ -1,0 +1,136 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/httpserver"
+	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/tunnel"
+)
+
+// newServers are the main HTTP server on cfg.HTTPAddr with handler and, when
+// cfg.MetricsAddr is set, the metrics server.
+func newServers(cfg config.Config, handler http.Handler, reg *metrics.Registry) []*http.Server {
+	servers := []*http.Server{httpserver.New(cfg.HTTPAddr, handler)}
+	if cfg.MetricsAddr != "" {
+		mmux := http.NewServeMux()
+		mmux.Handle("/metrics", reg.Handler())
+		servers = append(servers, httpserver.New(cfg.MetricsAddr, mmux))
+	}
+	return servers
+}
+
+// listeners are serve's, all bound before /readyz answers: the HTTP
+// servers', the gateway tunnel's, the relay's and, with --with-gateway, the
+// embedded gateway's SSH listener (nil without).
+type listeners struct {
+	http                []net.Listener
+	gateway, relay, ssh net.Listener
+}
+
+// listen binds the listeners of servers, the gateway tunnel, the relay and,
+// with o.WithGateway, the embedded gateway; on an error it closes those it
+// bound.
+func listen(servers []*http.Server, cfg config.Config, s *services, o serveOpts) (listeners, error) {
+	lns, err := httpserver.Listen(servers)
+	if err != nil {
+		return listeners{}, err
+	}
+	gln, err := net.Listen("tcp", cfg.GatewayAddr)
+	if err != nil {
+		closeAll(lns)
+		return listeners{}, err
+	}
+	rln, err := s.Relay.Listen()
+	if err != nil {
+		closeAll(append(lns, gln))
+		return listeners{}, fmt.Errorf("relay: %w", err)
+	}
+	l := listeners{http: lns, gateway: gln, relay: rln}
+	if o.WithGateway {
+		if l.ssh, err = listenEmbeddedSSH(o.Getenv); err != nil {
+			closeAll(append(lns, gln, rln))
+			return listeners{}, err
+		}
+	}
+	return l, nil
+}
+
+// closeSSH closes the embedded gateway's SSH listener, if any.
+func (l listeners) closeSSH() {
+	if l.ssh != nil {
+		_ = l.ssh.Close()
+	}
+}
+
+// running is what serve started: the HTTP servers and their errors (errc,
+// the relay's too), the gateway tunnel (plane), the relay, the NOTIFY
+// listener, the license reloader and the embedded gateway, and which of
+// them already stopped.
+type running struct {
+	servers                         []*http.Server
+	errc, plane, embedded           chan error
+	relayDone, listening, licensing <-chan struct{}
+	hub                             *tunnel.Hub
+	planeDone, embeddedDone         bool
+}
+
+// wait blocks until a server, the gateway tunnel or the embedded gateway
+// stops or ctx ends; it returns the error that ends serve.
+func (r *running) wait(ctx context.Context) (err error) {
+	select {
+	case err = <-r.errc:
+	case err = <-r.plane:
+		r.planeDone = true
+	case err = <-r.embedded:
+		r.embeddedDone = true
+		if err == nil && ctx.Err() == nil {
+			err = errors.New("embedded gateway stopped")
+		}
+	case <-ctx.Done():
+	}
+	return err
+}
+
+// stop shuts down what serve started, once /readyz drains and the embedded
+// gateway's context ended: it lets the embedded gateway drain its sessions
+// (it still needs the tunnel), closes the tunnel streams, ends pctx, waits
+// for the relay (its browser streams close and its replica row goes), shuts
+// the HTTP servers down, waits for the gateway tunnel, the NOTIFY listener
+// and the license reloader, and stops River, each within 10s.
+func (r *running) stop(ctx context.Context, pcancel context.CancelFunc, s *services, gatewayAddr string, logger *slog.Logger) {
+	if !r.embeddedDone {
+		if gerr := <-r.embedded; gerr != nil {
+			logger.Error("embedded gateway shutdown", "error", gerr)
+		}
+	}
+	r.hub.Shutdown()
+	pcancel()
+	<-r.relayDone // its WebSockets closed and its row removed
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	for _, srv := range r.servers {
+		if serr := srv.Shutdown(sctx); serr != nil {
+			logger.Error("server shutdown", "addr", srv.Addr, "error", serr)
+		}
+	}
+	if !r.planeDone {
+		if perr := <-r.plane; perr != nil {
+			logger.Error("gateway tunnel shutdown", "addr", gatewayAddr, "error", perr)
+		}
+	}
+	<-r.listening
+	<-r.licensing
+	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer rcancel()
+	if rerr := s.Jobs.Stop(rctx); rerr != nil {
+		logger.Error("river stop", "error", rerr)
+	}
+}

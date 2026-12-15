@@ -1,0 +1,124 @@
+package app
+
+import (
+	"context"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"sync/atomic"
+
+	"connectrpc.com/connect"
+	"connectrpc.com/validate"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/agentic"
+	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/identity/oauth"
+	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/mcpremote"
+	hostmodules "github.com/werbot/werbot/internal/modules"
+	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/httpserver"
+	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/system"
+	"github.com/werbot/werbot/sdk"
+)
+
+// routes is what serve mounts before it listens: the main server's handler,
+// the /readyz drain flag, the OAuth keys (NOTIFY reloads them), the remote
+// MCP endpoint (serve closes it when it returns), the module host and the
+// module subscriptions.
+type routes struct {
+	handler  http.Handler
+	draining *atomic.Bool
+	keys     *oauth.Keys
+	mcp      *mcpremote.Endpoint
+	host     *hostmodules.Host
+	subs     *subscriptions
+}
+
+// poolMetrics is serve's metrics registry with the database pool gauges.
+func poolMetrics(pool *pgxpool.Pool) *metrics.Registry {
+	reg := metrics.NewRegistry()
+	reg.GaugeFunc("werbot_db_pool_acquired_conns", "Database pool connections in use.",
+		func() int64 { return int64(pool.Stat().AcquiredConns()) })
+	reg.GaugeFunc("werbot_db_pool_total_conns", "Database pool connections open.",
+		func() int64 { return int64(pool.Stat().TotalConns()) })
+	return reg
+}
+
+// handlerOptions are the options of every public Connect handler.
+func handlerOptions(s *services, logger *slog.Logger) connect.HandlerOption {
+	return connect.WithHandlerOptions(
+		// RequireFreshMFA comes last: agent tokens keep RestrictAgentTokens' answers.
+		connect.WithInterceptors(validate.NewInterceptor(), logInternalErrors(logger), agentic.RestrictAgentTokens(s.Agents),
+			identity.RequireFreshMFA(freshMFAProcedures())),
+		connect.WithReadMaxBytes(1<<20), // public RPCs: no body is read past 1 MiB
+	)
+}
+
+// buildRoutes mounts every route of the main server on a new mux. On an
+// error after the remote MCP endpoint exists it closes the endpoint.
+func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, o serveOpts,
+	s *services, turl string, reg *metrics.Registry, logger *slog.Logger) (routes, error) {
+	opts := handlerOptions(s, logger)
+	r := routes{draining: &atomic.Bool{}, subs: &subscriptions{}}
+	mux := http.NewServeMux()
+	mountCore(mux, cfg, pool, len(modules) > 0, s, r.draining, opts)
+	var err error
+	if r.keys, err = oauth.LoadKeys(ctx, pool, o.Box, s.registries.KeyStores); err != nil {
+		return routes{}, err
+	}
+	bearer, err := mountOAuth(mux, cfg, pool, r.keys, o.CIMDClient, s, oauthAgents{s.Agents, logger}, opts)
+	if err != nil {
+		return routes{}, err
+	}
+	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), keys: r.keys, issuer: cfg.PublicURL, webURL: cfg.WebURL}
+	s.Credential.WorkloadIssuer = s.MCP.workloadIssuer()
+	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
+	mux.Handle("/.well-known/oauth-protected-resource", resourceMeta)
+	mux.Handle("/.well-known/oauth-protected-resource"+mcpPath, resourceMeta)
+	// Enroll returns the pool's private host key: opts log no bodies, only
+	// the masked cause of CodeInternal.
+	gw := inventory.NewGatewayRPC(s.Gateways, turl)
+	mux.Handle(werbotv1connect.NewGatewayServiceHandler(gw, opts))
+	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts))
+	if r.host, err = initModules(ctx, mux, pool, s, modules, r.subs, reg, cfg.AuditRetention, cfg.SafeHTTPAllow, logger); err != nil {
+		_ = mcp.Close()
+		return routes{}, err
+	}
+	if cfg.WebEmbedded {
+		mux.Handle("/", httpserver.SPA(ui))
+	} else {
+		mux.Handle("/", http.NotFoundHandler())
+	}
+	r.mcp = mcp
+	r.handler = clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, identity.Middleware(s.Identity, bearer)(agentRoutes(mux))))
+	return r, nil
+}
+
+// mountCore mounts the health probes, the core Connect services, the
+// services' own routes and the relay's WebSockets.
+func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterprise bool, s *services, draining *atomic.Bool,
+	opts connect.HandlerOption) {
+	idh := identity.NewHandler(s.Identity)
+	mux.Handle("/healthz", httpserver.Health())
+	mux.Handle("/readyz", httpserver.Ready(pool.Ping, draining))
+	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL, Enterprise: enterprise,
+		Licenses: s.Licenses, LLMConfigured: s.llmConfigured}), opts))
+	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses, s.Identity.RequireFirstOrgOwner), opts))
+	mux.Handle(werbotv1connect.NewAuthServiceHandler(idh, opts))
+	mux.Handle(werbotv1connect.NewProfileServiceHandler(idh, opts))
+	mux.Handle(werbotv1connect.NewSSHKeyServiceHandler(idh, opts))
+	mux.Handle(werbotv1connect.NewMemberServiceHandler(idh, opts))
+	mux.Handle(werbotv1connect.NewTeamServiceHandler(idh, opts))
+	mux.Handle(werbotv1connect.NewMFAServiceHandler(idh, opts))
+	mux.Handle(werbotv1connect.NewMFAChallengeServiceHandler(idh, opts))
+	s.mount(mux, opts)
+	ws := s.Relay.WebSocketHandler() // inside identity.Middleware and agentRoutes, like every route of mux
+	mux.Handle("GET /api/terminal", ws)
+	mux.Handle("GET /api/sessions/{id}/live", ws)
+	mux.Handle("GET /api/sessions/{id}/moderate", ws)
+}
