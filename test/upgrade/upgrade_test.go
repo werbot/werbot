@@ -203,28 +203,6 @@ func maxMigration(t *testing.T) string {
 	return strconv.Itoa(maxV)
 }
 
-// waitVerified waits until a session of resource has a recording that
-// verifies and returns its id (the upload runs after the session ends).
-func waitVerified(t testing.TB, a api, resource string) string {
-	t.Helper()
-	var id string
-	require.NoError(t, poll(uploadDrain, func(ctx context.Context) error {
-		res, err := a.Sessions.ListSessions(ctx, connect.NewRequest(&werbotv1.ListSessionsRequest{ResourceId: resource}))
-		if err != nil {
-			return err
-		}
-		for _, s := range res.Msg.GetSessions() {
-			v, err := a.Sessions.VerifyRecording(ctx, connect.NewRequest(&werbotv1.VerifyRecordingRequest{SessionId: s.GetId()}))
-			if err == nil && v.Msg.GetVerified() {
-				id = s.GetId()
-				return nil
-			}
-		}
-		return errors.New("no verified recording yet")
-	}))
-	return id
-}
-
 // postgresSession adds a postgres resource (a type the beta gateway does not
 // serve) on pool edge, runs one query through the candidate gateway and waits
 // for the session's query log.

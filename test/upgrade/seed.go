@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"path"
 	"strings"
 	"testing"
@@ -239,4 +240,26 @@ func auditIDs(t testing.TB, a api) []string {
 	}
 	require.NotEmpty(t, ids, "no resource.* audit events")
 	return ids
+}
+
+// waitVerified waits until a session of resource has a recording that
+// verifies and returns its id (the upload runs after the session ends).
+func waitVerified(t testing.TB, a api, resource string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, poll(uploadDrain, func(ctx context.Context) error {
+		res, err := a.Sessions.ListSessions(ctx, connect.NewRequest(&werbotv1.ListSessionsRequest{ResourceId: resource}))
+		if err != nil {
+			return err
+		}
+		for _, s := range res.Msg.GetSessions() {
+			v, err := a.Sessions.VerifyRecording(ctx, connect.NewRequest(&werbotv1.VerifyRecordingRequest{SessionId: s.GetId()}))
+			if err == nil && v.Msg.GetVerified() {
+				id = s.GetId()
+				return nil
+			}
+		}
+		return errors.New("no verified recording yet")
+	}))
+	return id
 }
