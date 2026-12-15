@@ -46,6 +46,6 @@ func TestHotPathMySQLFiltered(t *testing.T) {
 		}
 		sdb := benchDB(t, streamRows, streamRowBytes)
 		sgw := benchGateway(t, sdb, identityFiltered(gateway.SessionHooks{}))
-		hotpath.BestOf(t, func() (bool, string) { return streamAttempt(t, benchPair(t, sdb.Addr, sgw)) })
+		hotpath.BestOf(t, func() (bool, string) { return streamAttempt(t, sdb.Addr, sgw) })
 	})
 }

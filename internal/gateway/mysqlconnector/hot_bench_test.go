@@ -19,13 +19,14 @@ const (
 	budgetP50     = 100 * time.Microsecond // repeat, repeat-agent, prepared: added p50
 	budgetP99     = 500 * time.Microsecond // repeat, repeat-agent, prepared: added p99
 	budgetNewP99  = 2 * time.Millisecond   // new text: added p99
-	budgetStream  = 0.9                    // stream: gateway throughput ≥ 0.9 × direct
+	budgetStream  = 0.9                    // stream: gateway throughput ≥ 0.9 × a minimal relay in the same run (hotpath.Relay)
 	budgetConnect = 30 * time.Millisecond  // connect: added p99
 
 	hotWarmup   = 200
 	hotSamples  = 5000
 	hotConnects = 200
-	// An attempt compares the median of 5 interleaved stream reads each way.
+	// An attempt compares the median of 5 interleaved stream reads each way
+	// (direct, reference relay, gateway).
 	hotStreamSamples = 5
 )
 
@@ -58,7 +59,7 @@ func TestHotPathMySQL(t *testing.T) {
 		}
 		sdb := benchDB(t, streamRows, streamRowBytes)
 		gw := benchGateway(t, sdb, gateway.SessionHooks{})
-		hotpath.BestOf(t, func() (bool, string) { return streamAttempt(t, benchPair(t, sdb.Addr, gw)) }) // new connections each attempt
+		hotpath.BestOf(t, func() (bool, string) { return streamAttempt(t, sdb.Addr, gw) })
 	})
 	t.Run("connect", func(t *testing.T) {
 		gw := benchGateway(t, db, gateway.SessionHooks{})
@@ -95,24 +96,17 @@ func latencyBudget(t *testing.T, o opPair, p50Budget, p99Budget time.Duration) {
 	})
 }
 
-// streamAttempt reads hotStreamSamples results each way, interleaved, after
-// one warm-up each, and compares the median durations. The fake database,
-// the client and the gateway share one heap: a collection before each read
-// keeps one read's garbage out of the next one's time.
-func streamAttempt(t *testing.T, conns [2]*client.Conn) (bool, string) {
-	o := streamOps(conns)
-	timed(t, o[0])
-	timed(t, o[1])
-	var d, v []time.Duration
-	for range hotStreamSamples {
-		runtime.GC()
-		d = append(d, timed(t, o[0]))
-		runtime.GC()
-		v = append(v, timed(t, o[1]))
+// streamAttempt reads the stream result on new connections to db directly,
+// through a minimal relay to db (the reference, hotpath.Relay, owner
+// decision O7) and through the gateway gw, and holds the gateway to
+// budgetStream of the reference (hotpath.Stream).
+func streamAttempt(t *testing.T, db, gw string) (bool, string) {
+	o := streamOps(benchPair(t, db, gw))
+	ref, err := benchLogin(hotpath.Relay(t, db), false)
+	if err != nil {
+		t.Fatalf("connect to the reference relay: %v", err)
 	}
-	md, mv := hotpath.Pct(d, 50), hotpath.Pct(v, 50)
-	ratio := md.Seconds() / mv.Seconds()
-	mb := float64(streamRows*streamRowBytes) / 1e6
-	return ratio >= budgetStream, fmt.Sprintf("ratio %.3f (budget %.2f; direct %.0f MB/s, gateway %.0f MB/s)",
-		ratio, budgetStream, mb/md.Seconds(), mb/mv.Seconds())
+	t.Cleanup(func() { _ = ref.Close() })
+	r := streamOps([2]*client.Conn{ref, ref})[0]
+	return hotpath.Stream(t, streamRows*streamRowBytes, hotStreamSamples, budgetStream, o[0], r, o[1])
 }
