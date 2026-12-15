@@ -31,10 +31,14 @@ func typeMark(t testing.TB, c *websocket.Conn, mark string) {
 	require.NoError(t, c.Write(context.Background(), websocket.MessageBinary, []byte(cmd)))
 }
 
-// relayStreams is werbot_relay_streams of a server replica.
-func relayStreams(t testing.TB, service string) int64 {
+// relayStreams is werbot_relay_streams of both server replicas.
+func relayStreams(t testing.TB) map[string]int64 {
 	t.Helper()
-	return Metric(t, st.Addr(t, service, 9100), "werbot_relay_streams")
+	n := map[string]int64{}
+	for _, svc := range []string{"server1", "server2"} {
+		n[svc] = Metric(t, st.Addr(t, svc, 9100), "werbot_relay_streams")
+	}
+	return n
 }
 
 // auditCount counts audit events of action on session id.
@@ -51,12 +55,16 @@ func auditCount(t testing.TB, action string, id uuid.UUID, extra string) (n int)
 // sessions, end as closed and keep a verified recording.
 func TestScenario15WebTerminalAcrossReplicas(t *testing.T) {
 	st.Healthy(t)
+	// Warm db_query sessions of earlier remote MCP runs hold relay streams for
+	// up to mcpserver.WarmIdle after their last call: count from what is open.
+	base := relayStreams(t)
 
 	c := st.DialWSVia(t, st.B, terminalPath, "gw1")
 	typeMark(t, c, "web-mark")
 	ReadUntil(t, c, "mark:web-mark\r", readMax)
-	require.Eventually(t, func() bool { return relayStreams(t, "server2") == 1 && relayStreams(t, "server1") == 1 },
-		5*time.Second, 100*time.Millisecond, "one stream on the browser replica and one bridge on the tunnel replica")
+	require.EventuallyWithT(t, func(c *assert.CollectT) { // a failure prints the last werbot_relay_streams
+		assert.Equal(c, map[string]int64{"server1": base["server1"] + 1, "server2": base["server2"] + 1}, relayStreams(t))
+	}, 5*time.Second, 100*time.Millisecond, "one more stream on the browser replica (server2) and one more bridge on the tunnel replica (server1)")
 	id := st.OpenSessionOn(t, "gw1")
 	require.NoError(t, c.Close(websocket.StatusNormalClosure, ""))
 	st.WaitEnded(t, id, "closed", UploadDrain)
