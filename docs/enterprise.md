@@ -11,6 +11,40 @@ The customer guide to the license page is on the documentation site: [Enterprise
 
 ## Modules
 
+The customer guides are on the documentation site: [Install](https://docs.werbot.com/enterprise/install/), [License](https://docs.werbot.com/enterprise/license/), [Upgrading](https://docs.werbot.com/enterprise/upgrading/), [API stability](https://docs.werbot.com/enterprise/api-stability/) and [Security](https://docs.werbot.com/enterprise/security/). Each module of `werbot-ee`, the license feature that grants it and its guide:
+
+| Module | Directory | Feature | Guide |
+| --- | --- | --- | --- |
+| `ai` | `ee/ai` | `ai_assistant` | [AI assistant](https://docs.werbot.com/enterprise/ai/) |
+| `approvals` | `ee/approvals` | `approval_chains` | [Approval chains](https://docs.werbot.com/enterprise/approval-chains/) |
+| `dyncreds` | `ee/dyncreds` | `dynamic_db_users` | [Dynamic database users](https://docs.werbot.com/enterprise/dynamic-db-users/) |
+| `itsm` | `ee/itsm` | `itsm` | [Ticket systems](https://docs.werbot.com/enterprise/itsm/) |
+| `kms` | `ee/kms` | `kms` | [Key stores](https://docs.werbot.com/enterprise/kms/) |
+| `license` | `ee/license` | — | [License](https://docs.werbot.com/enterprise/license/) |
+| `links` | `ee/links` | `chatops`, `oncall`, `itsm` | [Linked accounts](https://docs.werbot.com/enterprise/chatops/#linked-accounts) |
+| `moderation` | `ee/moderation` | `moderated_sessions` | [Moderated sessions](https://docs.werbot.com/enterprise/moderation/) |
+| `pagerduty` | `ee/pagerduty` | `oncall` | [On-call](https://docs.werbot.com/enterprise/oncall/) |
+| `pii` | `ee/pii` | `pii_masking` | [PII masking](https://docs.werbot.com/enterprise/pii/) |
+| `reports` | `ee/reports` | `compliance_reports` | [Compliance reports](https://docs.werbot.com/enterprise/compliance-reports/) |
+| `reviews` | `ee/reviews` | `access_reviews` | [Access reviews](https://docs.werbot.com/enterprise/access-reviews/) |
+| `rotation` | `ee/rotation` | `rotation` | [Password rotation](https://docs.werbot.com/enterprise/rotation/) |
+| `scim` | `ee/scim` | `scim` | [SCIM provisioning](https://docs.werbot.com/enterprise/scim/) |
+| `secrets` | `ee/secrets` | `cloud_secrets` | [Secret stores](https://docs.werbot.com/enterprise/secrets/) |
+| `siem_datadog` | `ee/siem/datadog` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `siem_elastic` | `ee/siem/elastic` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `siem_qradar` | `ee/siem/qradar` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `siem_sentinel` | `ee/siem/sentinel` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `siem_splunk` | `ee/siem/splunk` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `simulate` | `ee/simulate` | `policy_simulation` | [Policy simulation](https://docs.werbot.com/enterprise/policy-simulation/) |
+| `slack` | `ee/slack` | `chatops` | [Chat approvals](https://docs.werbot.com/enterprise/chatops/) |
+| `ssf` | `ee/ssf` | `ssf` | [Shared Signals](https://docs.werbot.com/enterprise/ssf/) |
+| `sso` | `ee/sso` | `saml`, `ldap` | [SAML](https://docs.werbot.com/enterprise/sso-saml/), [LDAP and Active Directory](https://docs.werbot.com/enterprise/sso-ldap/) |
+| `teams` | `ee/teams` | `chatops` | [Chat approvals](https://docs.werbot.com/enterprise/chatops/) |
+| `telegram` | `ee/telegram` | `chatops` | [Chat approvals](https://docs.werbot.com/enterprise/chatops/) |
+| `worm` | `ee/worm` | `worm` | [Recording retention](https://docs.werbot.com/enterprise/worm/) |
+
+The `license` module needs no feature: it makes the edition `enterprise` and adds the license page to the web UI. The license states and what an expired license still allows: [License](#license).
+
 A module is part of the binary; nothing is loaded at run time. On every start:
 
 1. The server applies the migrations of every module, licensed or not. Each module keeps its own version table (`goose_db_version_ee_<module>`), and its tables start with `ee_`. The core never reads them, so moving back to Community leaves them unused.
@@ -155,3 +189,8 @@ When the online instances of a pool report different module sets, for example so
 ## Command explanations
 
 Explaining command and plan approvals through an LLM is part of both editions and needs no license: [llm.md](llm.md).
+
+## Roadmap
+
+- Multi-region: not planned.
+- Multi-org / MSP: planned for a later release.
