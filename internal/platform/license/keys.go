@@ -3,7 +3,13 @@ package license
 import "crypto/ed25519"
 
 // IssuerKeys are the public keys that sign production licenses, by kid.
-// It is empty until the werbot-2026-1 key lands (before the first Enterprise
-// release): no production license verifies before then, and tests pass their
-// own keys. Test keys never go here.
-var IssuerKeys = map[string]ed25519.PublicKey{}
+// werbot-2026-1 is the first issuer key (docs/maintainers/license-issuing.md
+// in the Enterprise repository). Tests pass their own keys: test keys never
+// go here.
+var IssuerKeys = map[string]ed25519.PublicKey{
+	"werbot-2026-1": {
+		0x39, 0x7a, 0x00, 0xe8, 0x4e, 0x6a, 0x05, 0xa6, 0xc0, 0xf9, 0xe7, 0xe7,
+		0x8b, 0x4d, 0xc8, 0xea, 0x9c, 0xfd, 0xde, 0xeb, 0x90, 0x84, 0x8d, 0x7f,
+		0x54, 0x93, 0xd5, 0x5a, 0x94, 0x95, 0xd9, 0x60,
+	},
+}
