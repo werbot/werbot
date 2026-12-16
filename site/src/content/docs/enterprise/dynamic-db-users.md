@@ -99,6 +99,8 @@ An agent's session uses a dynamic user only when **Agent roles** are set. Werbot
 
 Creating the user adds to the time a session takes to start, besides the admin's sign-in: at most 5 ms at the median and 10 ms at the 99th percentile for PostgreSQL and MySQL, 20 ms and 40 ms for MongoDB (it computes the SCRAM verifier itself). Queries of the session are not slowed down.
 
+Each session holds its own connection as its dynamic user, and the gateway opens a new admin connection to create the user and another to end it; admin connections are neither pooled nor limited by the gateway. Size the database's connection limit (`max_connections` in PostgreSQL, MySQL and MariaDB) for up to two connections per concurrent session: when sessions start and end at the same time, about half of the limit is the number of sessions the resource can serve.
+
 ## Audit
 
 | Event | When |
