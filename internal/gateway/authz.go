@@ -14,6 +14,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/platform/cedarindex"
 	"github.com/werbot/werbot/internal/platform/shellclass"
 )
 
@@ -97,6 +98,7 @@ type AccessRequest struct {
 type Policy struct {
 	version     string
 	policies    *cedar.PolicySet
+	index       *cedarindex.Set // policies by principal scope: what evaluate runs
 	entities    cedar.EntityMap
 	blocklist   []netip.Prefix
 	resources   []Resource                          // by Name
@@ -121,7 +123,7 @@ func CompilePolicy(s *gatewayv1.Snapshot) (*Policy, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Policy{version: s.GetVersion(), policies: ps, notes: notes, entities: cedar.EntityMap{}, custom: customScopes(ps),
+	p := &Policy{version: s.GetVersion(), policies: ps, index: cedarindex.New(ps), notes: notes, entities: cedar.EntityMap{}, custom: customScopes(ps),
 		expirations: slices.Sorted(slices.Values(s.GetExpirations())), lockMode: s.GetLockMode(), maskOutput: s.GetMaskOutput()}
 	// empty entities_json is the server's deny-all snapshot
 	if b := s.GetEntitiesJson(); len(b) > 0 {
@@ -288,13 +290,4 @@ func (g agentGetter) Get(uid cedar.EntityUID) (cedar.Entity, bool) {
 		return g.agent, true
 	}
 	return g.EntityGetter.Get(uid)
-}
-
-// cliSession is id as context.cli_session_id: uuid.Nil (no CLI session) is "",
-// which no cli_session lock matches.
-func cliSession(id uuid.UUID) string {
-	if id == uuid.Nil {
-		return ""
-	}
-	return id.String()
 }

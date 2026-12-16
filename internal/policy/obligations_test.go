@@ -74,8 +74,9 @@ func TestUnknownObligationOrErrorDenies(t *testing.T) {
 	for name, text := range cases {
 		ps, _, err := Compile(snap())
 		require.NoError(t, err)
-		ps.policies, err = parse(text)
+		policies, err := parse(text)
 		require.NoError(t, err)
+		ps = newPolicySet(policies, ps.entities)
 		d := ps.Authorize(execReq("write"))
 		assert.False(t, d.Allow, name)
 		assert.Nil(t, d.Obligations, name)
@@ -94,8 +95,9 @@ func TestNoObligationWithoutPermit(t *testing.T) {
 func TestConnectContextHasEmptyExecFields(t *testing.T) {
 	ps, _, err := Compile(snap())
 	require.NoError(t, err)
-	ps.policies, err = parse(`@id("ok") permit (principal, action, resource)
+	policies, err := parse(`@id("ok") permit (principal, action, resource)
 when { context.command == "" && context.classes == [] && !context.approval_granted };`)
 	require.NoError(t, err)
+	ps = newPolicySet(policies, ps.entities)
 	assert.True(t, ps.Authorize(req("10.1.2.3", "DE", "")).Allow)
 }

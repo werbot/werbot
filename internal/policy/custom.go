@@ -161,7 +161,7 @@ func trialError(p *cedar.Policy) string {
 	set := cedar.NewPolicySet()
 	set.Add("custom", p)
 	for _, t := range connector.Types() {
-		ps := &PolicySet{policies: set, entities: resourceEntities([]SnapshotResource{{ID: trialResource, Type: t.Name}})}
+		ps := newPolicySet(set, resourceEntities([]SnapshotResource{{ID: trialResource, Type: t.Name}}))
 		for _, a := range t.Actions {
 			_, diag := ps.evaluate(Request{UserID: trialUser, TeamIDs: []uuid.UUID{trialTeam}, ResourceID: trialResource,
 				Action: a, IP: netip.MustParseAddr("192.0.2.1"), Time: trialTime, Command: "ls", Classes: []string{"read"}, Paths: []string{"/etc/hosts"}},

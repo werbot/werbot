@@ -63,7 +63,7 @@ func Compile(s Snapshot) (*PolicySet, string, error) {
 	}
 	entities := resourceEntities(s.Resources)
 	agentEntities(entities, s.Agents)
-	return &PolicySet{policies: policies, entities: entities}, text, nil
+	return newPolicySet(policies, entities), text, nil
 }
 
 // writeDisabled forbids everything to the disabled users, by ascending id,
