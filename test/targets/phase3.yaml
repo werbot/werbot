@@ -11,8 +11,7 @@
 # below is a throwaway test-only value; the markers come from the environment.
 
 x-sshd: &sshd # sshd as PID 1 (test/sshd), no passwords, no keys: logins need the target CA
-  build: { context: ../sshd, args: { BASE: "debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0" } }
-  image: werbot-p3-sshd:test
+  image: werbot-p3-sshd:test # built by hosttarget only: two services exporting one tag fail on the containerd image store
   # absolute path: sshd re-executes itself from argv[0] on SIGHUP (werbot host enroll --no-restart, then HUP)
   # PerSourcePenalties=no: the tests probe a refused host in a loop; OpenSSH 10 would drop the gateway's connections
   command: ["/usr/sbin/sshd", "-D", "-e", "-o", "PasswordAuthentication=no", "-o", "PerSourcePenalties=no"]
@@ -88,7 +87,10 @@ services:
     networks: [private, public] # public: the JWKS of the server at http://nginx/oauth/keys
     profiles: [p3]
 
-  hosttarget: { <<: *sshd, hostname: hosttarget } # enrolled as host-web
+  hosttarget: # enrolled as host-web
+    <<: *sshd
+    build: { context: ../sshd, args: { BASE: "debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0" } }
+    hostname: hosttarget
   hosttarget2: { <<: *sshd, hostname: hosttarget2 } # host-bare: never enrolled, a bare host key
 
   cimd:
