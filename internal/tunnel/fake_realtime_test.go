@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/netip"
@@ -145,7 +146,9 @@ func dialStream(t *testing.T, g *gw, first *gatewayv1.StreamFrame) *streamClient
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
 	st := g.client.Stream(ctx)
-	if err := st.Send(&gatewayv1.StreamRequest{Frame: first}); err != nil {
+	// io.EOF: the server answered and closed the stream before the first
+	// frame went out; Receive returns its error
+	if err := st.Send(&gatewayv1.StreamRequest{Frame: first}); err != nil && !errors.Is(err, io.EOF) {
 		t.Fatal(err)
 	}
 	return st
