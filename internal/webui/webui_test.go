@@ -101,11 +101,20 @@ func newWeb(t *testing.T, cfg webui.Config, ui fstest.MapFS, reg *metrics.Regist
 	if reg == nil {
 		reg = metrics.NewRegistry()
 	}
-	h, err := webui.Handler(cfg, ui, new(atomic.Bool), reg, slog.New(slog.DiscardHandler))
+	h, err := webui.Handler(cfg, ui, new(atomic.Bool), reg, slog.New(slog.NewTextHandler(testLog{t}, nil)))
 	require.NoError(t, err)
 	web := httptest.NewServer(h)
 	t.Cleanup(web.Close)
 	return web
+}
+
+// testLog writes the web's log to t, so a failing test shows the proxy's
+// errors (a read error while copying a streamed answer, an upstream error).
+type testLog struct{ t *testing.T }
+
+func (l testLog) Write(p []byte) (int, error) {
+	l.t.Log(strings.TrimSpace(string(p)))
+	return len(p), nil
 }
 
 func do(t *testing.T, method, url string, hdr map[string]string, body string) (int, http.Header, string) {
