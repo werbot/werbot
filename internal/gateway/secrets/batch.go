@@ -108,6 +108,22 @@ func (r *Resolver) Resolve(ctx context.Context, ref string, check func([]byte) e
 // (nil: none) refuses value i like Resolve's check. On an error, the first
 // in order, no value is returned.
 func (r *Resolver) ResolveAll(ctx context.Context, refs []string, check func(i int, v []byte) error) ([][]byte, []Fetch, error) {
+	vals, fs, errs := r.ResolveEach(ctx, refs, check)
+	for _, err := range errs {
+		if err != nil {
+			for _, v := range vals {
+				clear(v)
+			}
+			return nil, fs, err
+		}
+	}
+	return vals, fs, nil
+}
+
+// ResolveEach reads refs as ResolveAll does and returns the result of each:
+// value i, or nil and its error (which wraps secrets.ErrUnavailable or
+// secrets.ErrNotFound).
+func (r *Resolver) ResolveEach(ctx context.Context, refs []string, check func(i int, v []byte) error) ([][]byte, []Fetch, []error) {
 	targets := make([]target, len(refs))
 	errs := make([]error, len(refs))
 	var stores []string // in order of first use
@@ -171,10 +187,9 @@ func (r *Resolver) batch(ctx context.Context, b secrets.BatchFetcher, st secrets
 }
 
 // finish checks every value, counts and describes every fetch, and returns
-// the values, or no value and the first error.
-func (r *Resolver) finish(refs []string, targets []target, vals [][]byte, errs []error, check func(int, []byte) error) ([][]byte, []Fetch, error) {
+// the values and errors, a failed value cleared and nil.
+func (r *Resolver) finish(refs []string, targets []target, vals [][]byte, errs []error, check func(int, []byte) error) ([][]byte, []Fetch, []error) {
 	fs := make([]Fetch, len(refs))
-	var first error
 	for i := range refs {
 		if errs[i] == nil {
 			errs[i] = accept(vals[i], func(v []byte) error { return checkOf(check, i, v) })
@@ -184,18 +199,11 @@ func (r *Resolver) finish(refs []string, targets []target, vals [][]byte, errs [
 			clear(vals[i])
 			vals[i] = nil
 			fs[i].Error, errs[i] = r.count(errs[i])
-			first = cmp.Or(first, errs[i])
 			continue
 		}
 		r.ok.Inc()
 	}
-	if first != nil {
-		for _, v := range vals {
-			clear(v)
-		}
-		return nil, fs, first
-	}
-	return vals, fs, nil
+	return vals, fs, errs
 }
 
 func checkOf(check func(int, []byte) error, i int, v []byte) error {

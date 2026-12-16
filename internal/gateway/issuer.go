@@ -106,11 +106,9 @@ func (p *Pipeline) issueWith(ctx context.Context, s *Session, is Issuer, admin, 
 		return resolved, nil
 	}
 	if resolved == nil {
-		a := Secret{}
-		if admin != nil {
-			if a, err = p.resolve(ctx, s, *admin); err != nil {
-				return nil, fmt.Errorf("admin credential: %w", err)
-			}
+		a, err := p.adminSecret(ctx, s, admin)
+		if err != nil {
+			return nil, fmt.Errorf("admin credential: %w", err)
 		}
 		resolved = &a
 	}

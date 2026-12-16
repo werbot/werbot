@@ -40,7 +40,7 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 		return nil, p.reject(err)
 	}
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
-	if s.Secret, err = p.resolve(ctx, s, s.Secret); err != nil {
+	if err := p.resolveOpen(ctx, s); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
 		return nil, err
 	}
@@ -146,13 +146,7 @@ func (p *Pipeline) resolve(ctx context.Context, s *Session, sec Secret) (Secret,
 		return sec, nil
 	}
 	v, f, err := p.resolver.Resolve(ctx, sec.ref, func(v []byte) error { return usable(sec.Kind, v) })
-	if s != nil {
-		s.fetches.add(f)
-		if err != nil {
-			p.log.Warn("session: credential reference failed", "session_id", s.ID, "store", f.Store, "mount", f.Mount, "path", f.Path,
-				"result", fetchResult(err))
-		}
-	}
+	p.noteFetch(s, f, err)
 	if err != nil {
 		return Secret{}, err
 	}

@@ -187,6 +187,7 @@ type Session struct {
 	refetched atomic.Bool    // ref was read again after a login refusal (once per session)
 	prior     Secret         // the credential a refetch or the first issuer replaced; still masked
 	admin     *Secret        // the admin slot StartSession sent, until the issuers ran
+	adminErr  error          // the admin slot's read at Open failed (resolveOpen); issue refuses with it
 	issued    []issued       // releases of the credentials issuers gave it; finish calls them
 	gates     []Gate         // the gates that apply to it; nil: none
 	gate      *gateRun       // its gates once admitted; nil: none
