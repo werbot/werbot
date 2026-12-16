@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -21,20 +22,37 @@ var (
 	baseTime = time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
 )
 
-func recordAt(i int) sdk.RecordedDecision {
-	return sdk.RecordedDecision{EventID: uuid.NewString(), At: baseTime.Add(time.Duration(i) * time.Minute)}
+func recordAt(i int) session.Recorded {
+	return session.Recorded{EventID: uuid.NewString(), At: baseTime.Add(time.Duration(i) * time.Minute)}
+}
+
+// compare adds every record to a changes, as simulate does one by one.
+func compare(recs []session.Recorded, before, after []sdk.Decision) sdk.Simulation {
+	c := changes{Simulation: sdk.Simulation{Evaluated: len(recs)}}
+	for i, r := range recs {
+		c.add(r, before[i], after[i])
+	}
+	return c.Simulation
+}
+
+// TestSimulateRecordCap: simulate refuses more records than the history
+// sources give (3 × SimulatePerSource) before it compiles anything.
+func TestSimulateRecordCap(t *testing.T) {
+	_, err := hostPolicy{}.simulate(t.Context(), uuid.New(), nil, make([]session.Recorded, simulateMaxRecords+1))
+	require.ErrorIs(t, err, sdk.ErrInvalidArgument)
+	assert.Equal(t, 120_000, simulateMaxRecords)
 }
 
 // TestCompare: records come newest first, as DecisionHistory returns them.
 func TestCompare(t *testing.T) {
-	recs := []sdk.RecordedDecision{recordAt(3), recordAt(2), recordAt(1), recordAt(0)}
+	recs := []session.Recorded{recordAt(3), recordAt(2), recordAt(1), recordAt(0)}
 	sim := compare(recs, []sdk.Decision{allow, deny, allow, deny}, []sdk.Decision{allow, mfaDeny, deny, allow})
 	assert.Equal(t, 4, sim.Evaluated)
 	assert.Equal(t, []int{1, 1, 1}, []int{sim.BecameAllowed, sim.BecameDenied, sim.ObligationsChanged})
 	assert.Equal(t, []sdk.SimulationChange{
-		{Direction: sdk.ObligationsChanged, Record: recs[1], Before: deny, After: mfaDeny},
-		{Direction: sdk.BecameDenied, Record: recs[2], Before: allow, After: deny},
-		{Direction: sdk.BecameAllowed, Record: recs[3], Before: deny, After: allow},
+		{Direction: sdk.ObligationsChanged, Record: recordedDecision(recs[1]), Before: deny, After: mfaDeny},
+		{Direction: sdk.BecameDenied, Record: recordedDecision(recs[2]), Before: allow, After: deny},
+		{Direction: sdk.BecameAllowed, Record: recordedDecision(recs[3]), Before: deny, After: allow},
 	}, sim.Examples, "newest first")
 
 	// 25 changes of one direction: the 20 newest are examples.
@@ -77,12 +95,11 @@ func BenchmarkSimulate(b *testing.B) {
 	require.NoError(b, err)
 	h := hostPolicy{policy: w.cfg.Policy, history: w.cfg.History}
 	users := []uuid.UUID{w.f.MemberID, w.f.OtherMemberID, w.f.AdminID}
-	recs := make([]sdk.RecordedDecision, 120_000)
+	recs := make([]session.Recorded, 120_000)
 	for i := range recs {
 		ip := netip.AddrFrom4([4]byte{10, 1, byte(i % 2000 / 256), byte(i % 2000 % 256)})
-		recs[i] = sdk.RecordedDecision{Source: "session.start", EventID: uuid.NewString(), At: baseTime.Add(-time.Duration(i) * time.Second),
-			Allowed: true, Request: sdk.AccessRequest{UserID: users[i%3], ResourceID: w.f.ResourceID, Op: sdk.OpConnect, Kind: "terminal",
-				IP: ip, Time: baseTime.Add(-time.Duration(i) * time.Second)}}
+		recs[i] = session.Recorded{Source: "session.start", EventID: uuid.NewString(), At: baseTime.Add(-time.Duration(i) * time.Second),
+			Allowed: true, UserID: users[i%3], ResourceID: w.f.ResourceID, Op: sdk.OpConnect, Kind: "terminal", IP: ip}
 	}
 	drafts := []sdk.PolicyDraft{forbid(b, w.f.MemberID)}
 	var peak atomic.Uint64

@@ -54,21 +54,22 @@ func (s *Service) Evaluate(ctx context.Context, orgID uuid.UUID, drafts []Draft,
 	if len(reqs) > MaxEvaluate {
 		return nil, invalid("at most %d requests", MaxEvaluate)
 	}
-	e, err := s.evaluator(ctx, orgID, drafts)
+	e, err := s.Evaluator(ctx, orgID, drafts)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Decision, len(reqs))
 	for i, r := range reqs {
-		if out[i], err = e.decide(ctx, r); err != nil {
+		if out[i], err = e.Decide(ctx, r); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
-// evaluator is the compiled policy of one Evaluate call and its per-call caches.
-type evaluator struct {
+// Evaluator is one compiled policy and its caches: of an Evaluate call or
+// of one pass of a simulation.
+type Evaluator struct {
 	svc       *Service
 	orgID     uuid.UUID
 	ps        *PolicySet
@@ -84,7 +85,9 @@ type ipFacts struct {
 	blocked bool
 }
 
-func (s *Service) evaluator(ctx context.Context, orgID uuid.UUID, drafts []Draft) (*evaluator, error) {
+// Evaluator compiles the snapshot of orgID with drafts applied, as Evaluate
+// does, to decide requests one by one; it only reads.
+func (s *Service) Evaluator(ctx context.Context, orgID uuid.UUID, drafts []Draft) (*Evaluator, error) {
 	snap, err := s.Snapshot(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -105,7 +108,7 @@ func (s *Service) evaluator(ctx context.Context, orgID uuid.UUID, drafts []Draft
 	if err != nil {
 		return nil, err
 	}
-	e := &evaluator{svc: s, orgID: orgID, ps: ps, resources: make(map[uuid.UUID]string, len(snap.Resources)),
+	e := &Evaluator{svc: s, orgID: orgID, ps: ps, resources: make(map[uuid.UUID]string, len(snap.Resources)),
 		blocklist: blocklist, teams: map[uuid.UUID][]uuid.UUID{}, ips: map[netip.Addr]ipFacts{}}
 	for _, r := range snap.Resources {
 		e.resources[r.ID] = r.Type
@@ -113,9 +116,9 @@ func (s *Service) evaluator(ctx context.Context, orgID uuid.UUID, drafts []Draft
 	return e, nil
 }
 
-// decide decides r: connect on the first action of the resource type, an
+// Decide decides r: connect on the first action of the resource type, an
 // operation on its action after connect.
-func (e *evaluator) decide(ctx context.Context, r EvalRequest) (Decision, error) {
+func (e *Evaluator) Decide(ctx context.Context, r EvalRequest) (Decision, error) {
 	typ, ok := e.resources[r.ResourceID]
 	if !ok {
 		return Decision{Reasons: []string{"resource_not_found"}}, nil
@@ -205,7 +208,7 @@ func opAction(t connector.Type, op string) (string, bool) {
 }
 
 // userTeams are the teams of userID, read once per call.
-func (e *evaluator) userTeams(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+func (e *Evaluator) userTeams(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 	if teams, ok := e.teams[userID]; ok {
 		return teams, nil
 	}
@@ -220,7 +223,7 @@ func (e *evaluator) userTeams(ctx context.Context, userID uuid.UUID) ([]uuid.UUI
 // ip is the country of ip and whether a blocked prefix contains it, as
 // IPBlocked decides, computed once per ip.
 // ponytail: a linear scan per distinct ip, as the gateway PDP does; index the prefixes if large blocklists make it slow.
-func (e *evaluator) ip(ip netip.Addr) ipFacts {
+func (e *Evaluator) ip(ip netip.Addr) ipFacts {
 	if f, ok := e.ips[ip]; ok {
 		return f
 	}
