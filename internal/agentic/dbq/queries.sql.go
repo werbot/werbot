@@ -60,6 +60,7 @@ SELECT a.sponsor_user_id, a.status, a.limits,
     agent_locked(a.org_id, a.id, a.sponsor_user_id, NULL)::bool AS locked
 FROM agent a
 WHERE a.org_id = $1 AND a.id = $2
+FOR KEY SHARE OF a
 `
 
 type AgentGateParams struct {
@@ -76,6 +77,8 @@ type AgentGateRow struct {
 
 // The agent's state for a new run. locked: an active lock of the agent, its
 // sponsor (agents_of_user or user) or all agents (agent_locked, no run).
+// KEY SHARE is the lock the run's foreign key takes, taken before
+// LockRunSession: agent before cli_session, as a freeze locks them.
 func (q *Queries) AgentGate(ctx context.Context, arg AgentGateParams) (AgentGateRow, error) {
 	row := q.db.QueryRow(ctx, agentGate, arg.OrgID, arg.AgentID)
 	var i AgentGateRow
@@ -704,6 +707,27 @@ func (q *Queries) LockRun(ctx context.Context, arg LockRunParams) (AgentRun, err
 	return i, err
 }
 
+const lockRunSession = `-- name: LockRunSession :one
+SELECT id FROM cli_session
+WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL AND expires_at > now()
+FOR SHARE
+`
+
+type LockRunSessionParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// The live CLI session a new run is opened from, FOR SHARE: a revoke in
+// flight (its UPDATE) makes the run wait and then find the session revoked
+// (no row); a revoke after it waits for the run and ends it.
+func (q *Queries) LockRunSession(ctx context.Context, arg LockRunSessionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockRunSession, arg.OrgID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockSession = `-- name: LockSession :one
 SELECT agent_id::uuid AS agent_id FROM cli_session
 WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL AND expires_at > now()
@@ -723,6 +747,28 @@ func (q *Queries) LockSession(ctx context.Context, arg LockSessionParams) (uuid.
 	var agent_id uuid.UUID
 	err := row.Scan(&agent_id)
 	return agent_id, err
+}
+
+const lockSessionAgent = `-- name: LockSessionAgent :one
+SELECT a.id FROM cli_session c
+JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
+WHERE c.org_id = $1 AND c.id = $2
+FOR KEY SHARE OF a
+`
+
+type LockSessionAgentParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// The agent of the session of LockSession, FOR KEY SHARE (the lock a run's
+// foreign key takes) before it: agent before cli_session, as a freeze locks
+// them. No row: no such session or no agent.
+func (q *Queries) LockSessionAgent(ctx context.Context, arg LockSessionAgentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockSessionAgent, arg.OrgID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const openRunSessions = `-- name: OpenRunSessions :one

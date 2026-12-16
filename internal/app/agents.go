@@ -37,8 +37,9 @@ type oauthAgents struct {
 }
 
 // StartAgentRun creates the sponsor's agent name on first use and starts a
-// run linked to cliSessionID. A frozen or locked agent stays apperr.ErrPermissionDenied (OAuth
-// invalid_grant); any other error is logged and answered without details.
+// run linked to cliSessionID. A frozen or locked agent stays apperr.ErrPermissionDenied, a
+// session revoked meanwhile apperr.ErrUnauthenticated (both OAuth invalid_grant); any other
+// error is logged and answered without details.
 func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string, cliSessionID *uuid.UUID) (agentID, runID uuid.UUID, expiresAt time.Time, err error) {
 	agent, err := a.agents.EnsureAgent(ctx, orgID, userID, name)
 	var run agentic.Run
@@ -48,6 +49,8 @@ func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID,
 	switch {
 	case errors.Is(err, apperr.ErrPermissionDenied):
 		return uuid.Nil, uuid.Nil, time.Time{}, apperr.ErrPermissionDenied
+	case errors.Is(err, apperr.ErrUnauthenticated): // the subject session was revoked meanwhile
+		return uuid.Nil, uuid.Nil, time.Time{}, apperr.ErrUnauthenticated
 	case err != nil:
 		a.logger.WarnContext(ctx, "agent run start failed", "org_id", orgID, "err", err)
 		return uuid.Nil, uuid.Nil, time.Time{}, errRunNotStarted

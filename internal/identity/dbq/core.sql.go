@@ -777,6 +777,23 @@ func (q *Queries) ListTeams(ctx context.Context, orgID uuid.UUID) ([]ListTeamsRo
 	return items, nil
 }
 
+const lockMemberAgents = `-- name: LockMemberAgents :exec
+SELECT id FROM agent WHERE org_id = $1 AND sponsor_user_id = $2 ORDER BY id FOR UPDATE
+`
+
+type LockMemberAgentsParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// The agents the member sponsors, FOR UPDATE before DeleteMembership cascades
+// to them: the cascade deletes cli_session before agent, while a freeze and a
+// run start lock agent before cli_session.
+func (q *Queries) LockMemberAgents(ctx context.Context, arg LockMemberAgentsParams) error {
+	_, err := q.db.Exec(ctx, lockMemberAgents, arg.OrgID, arg.UserID)
+	return err
+}
+
 const lockMemberRole = `-- name: LockMemberRole :one
 SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership
 WHERE org_id = $1 AND user_id = $2 FOR UPDATE
@@ -884,6 +901,29 @@ SELECT pg_advisory_xact_lock($1::bigint)
 
 func (q *Queries) LockSetup(ctx context.Context, key int64) error {
 	_, err := q.db.Exec(ctx, lockSetup, key)
+	return err
+}
+
+const lockUserAgents = `-- name: LockUserAgents :exec
+SELECT id FROM agent WHERE sponsor_user_id = $1 ORDER BY org_id, id FOR UPDATE
+`
+
+// LockMemberAgents for every organization, before DeleteUser.
+// ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
+func (q *Queries) LockUserAgents(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUserAgents, userID)
+	return err
+}
+
+const lockUserMemberships = `-- name: LockUserMemberships :exec
+SELECT 1 FROM membership WHERE user_id = $1 ORDER BY org_id FOR UPDATE
+`
+
+// The user's memberships in every organization, FOR UPDATE before
+// LockUserAgents: membership before agent, as RemoveMember locks them.
+// ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
+func (q *Queries) LockUserMemberships(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUserMemberships, userID)
 	return err
 }
 

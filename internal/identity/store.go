@@ -49,6 +49,9 @@ type Store interface {
 	LockMemberRole(ctx context.Context, arg dbq.LockMemberRoleParams) (dbq.LockMemberRoleRow, error)
 	UpdateMemberRole(ctx context.Context, arg dbq.UpdateMemberRoleParams) error
 	DeleteMembership(ctx context.Context, arg dbq.DeleteMembershipParams) error
+	LockMemberAgents(ctx context.Context, arg dbq.LockMemberAgentsParams) error
+	LockUserMemberships(ctx context.Context, userID uuid.UUID) error
+	LockUserAgents(ctx context.Context, userID uuid.UUID) error
 	ListTeams(ctx context.Context, orgID uuid.UUID) ([]dbq.ListTeamsRow, error)
 	TeamMemberIDs(ctx context.Context, arg dbq.TeamMemberIDsParams) ([]uuid.UUID, error)
 	CreateTeam(ctx context.Context, arg dbq.CreateTeamParams) (dbq.CreateTeamRow, error)

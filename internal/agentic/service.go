@@ -73,7 +73,8 @@ func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, n
 // The agent's current status, limits and locks are read from the database: a
 // frozen or locked agent is ErrPermissionDenied. client is 1–128 printable
 // characters, reason at most 1024. cliSessionID is the token exchange's
-// subject session (nil: none): its revoke ends the run (EndSessionRuns).
+// subject session (nil: none): its revoke ends the run (EndSessionRuns), and
+// one revoked or expired before the run commits is ErrUnauthenticated.
 func (s *Service) StartRun(ctx context.Context, a Agent, client, reason string, cliSessionID *uuid.UUID) (Run, error) {
 	if err := validateRunInput(client, reason); err != nil {
 		return Run{}, err

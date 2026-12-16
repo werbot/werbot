@@ -69,14 +69,11 @@ func (s *Service) latestSessionRun(ctx context.Context, orgID, cliSessionID uuid
 	return run, err == nil, err
 }
 
-// openSessionRun is the slow path inside tx: lock the session, re-read its
-// latest run (a concurrent call may have started one) and start a run when
-// none is live. It returns the id of the live run.
+// openSessionRun is the slow path inside tx: lock the agent and the
+// session, re-read its latest run (a concurrent call may have started one)
+// and start a run when none is live. It returns the id of the live run.
 func openSessionRun(ctx context.Context, st Store, tx pgx.Tx, orgID, cliSessionID uuid.UUID, client string) (uuid.UUID, error) {
-	agentID, err := st.LockSession(ctx, dbq.LockSessionParams{OrgID: orgID, ID: cliSessionID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, errSessionGone
-	}
+	agentID, err := lockSession(ctx, st, orgID, cliSessionID)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -91,6 +88,22 @@ func openSessionRun(ctx context.Context, st Store, tx pgx.Tx, orgID, cliSessionI
 	}
 	run, err := startRun(ctx, st, tx, orgID, agentID, client, "", &cliSessionID)
 	return run.ID, err
+}
+
+// lockSession locks the agent of MCP session cliSessionID (KEY SHARE), then
+// the session (LockSession), and returns the agent: agent before
+// cli_session, as a freeze locks them. A session that is gone is
+// errSessionGone.
+func lockSession(ctx context.Context, st Store, orgID, cliSessionID uuid.UUID) (uuid.UUID, error) {
+	_, err := st.LockSessionAgent(ctx, dbq.LockSessionAgentParams{OrgID: orgID, ID: cliSessionID})
+	agentID := uuid.Nil
+	if err == nil {
+		agentID, err = st.LockSession(ctx, dbq.LockSessionParams{OrgID: orgID, ID: cliSessionID})
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, errSessionGone
+	}
+	return agentID, err
 }
 
 // PreviewAgent returns the limits a run of sponsor's agent name would get:

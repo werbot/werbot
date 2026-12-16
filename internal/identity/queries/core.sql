@@ -149,6 +149,23 @@ UPDATE membership SET role = @role WHERE org_id = @org_id AND user_id = @user_id
 -- name: DeleteMembership :exec
 DELETE FROM membership WHERE org_id = @org_id AND user_id = @user_id;
 
+-- name: LockMemberAgents :exec
+-- The agents the member sponsors, FOR UPDATE before DeleteMembership cascades
+-- to them: the cascade deletes cli_session before agent, while a freeze and a
+-- run start lock agent before cli_session.
+SELECT id FROM agent WHERE org_id = @org_id AND sponsor_user_id = @user_id ORDER BY id FOR UPDATE;
+
+-- name: LockUserMemberships :exec
+-- The user's memberships in every organization, FOR UPDATE before
+-- LockUserAgents: membership before agent, as RemoveMember locks them.
+-- ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
+SELECT 1 FROM membership WHERE user_id = @user_id ORDER BY org_id FOR UPDATE;
+
+-- name: LockUserAgents :exec
+-- LockMemberAgents for every organization, before DeleteUser.
+-- ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
+SELECT id FROM agent WHERE sponsor_user_id = @user_id ORDER BY org_id, id FOR UPDATE;
+
 -- name: LockUserOwnedOrgs :many
 -- Enabled owners of every organization the user owns, locked in (org_id, user_id) order.
 -- ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.

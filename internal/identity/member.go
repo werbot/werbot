@@ -198,6 +198,9 @@ func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 		if err := ensureNotLastOwner(ctx, st, p.OrgID, userID); err != nil {
 			return err
 		}
+		if err := st.LockMemberAgents(ctx, dbq.LockMemberAgentsParams{OrgID: p.OrgID, UserID: userID}); err != nil {
+			return err
+		}
 		if err := st.DeleteMembership(ctx, dbq.DeleteMembershipParams{OrgID: p.OrgID, UserID: userID}); err != nil {
 			return err
 		}

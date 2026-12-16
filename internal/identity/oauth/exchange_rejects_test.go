@@ -94,7 +94,8 @@ func TestTokenExchangeRejects(t *testing.T) {
 }
 
 // TestTokenExchangeAgentRefused: an agent that may not start a run (frozen
-// or locked) is invalid_grant; without Agents the grant is not served.
+// or locked), or a subject session revoked while the run starts, is
+// invalid_grant; without Agents the grant is not served.
 func TestTokenExchangeAgentRefused(t *testing.T) {
 	ag := newAgents(time.Hour)
 	ag.err = fmt.Errorf("agent frozen: %w", apperr.ErrPermissionDenied)
@@ -102,6 +103,12 @@ func TestTokenExchangeAgentRefused(t *testing.T) {
 	res := postToken(t, s, exchangeForm(sponsorToken(t, s, s.fx.MemberID)), "")
 	assert.Equal(t, "invalid_grant", res.Error)
 	assert.Equal(t, "agent is frozen or locked", res.Description)
+	assert.True(t, res.AccessToken == "")
+
+	ag.err = fmt.Errorf("client session is not active: %w", apperr.ErrUnauthenticated) // revoked while the run started
+	res = postToken(t, s, exchangeForm(sponsorToken(t, s, s.fx.MemberID)), "")
+	assert.Equal(t, "invalid_grant", res.Error)
+	assert.Equal(t, "cli session ended", res.Description)
 	assert.True(t, res.AccessToken == "")
 
 	plain := newStand(t)

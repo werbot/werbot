@@ -187,6 +187,12 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 		if err := ensureNotSoleOwner(ctx, st, p.UserID); err != nil {
 			return err
 		}
+		if err := st.LockUserMemberships(ctx, p.UserID); err != nil {
+			return err
+		}
+		if err := st.LockUserAgents(ctx, p.UserID); err != nil {
+			return err
+		}
 		if err := st.DeleteUser(ctx, p.UserID); err != nil {
 			return err
 		}

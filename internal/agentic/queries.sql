@@ -12,10 +12,21 @@ WHERE org_id = @org_id AND sponsor_user_id = @sponsor_user_id AND name = @name;
 -- name: AgentGate :one
 -- The agent's state for a new run. locked: an active lock of the agent, its
 -- sponsor (agents_of_user or user) or all agents (agent_locked, no run).
+-- KEY SHARE is the lock the run's foreign key takes, taken before
+-- LockRunSession: agent before cli_session, as a freeze locks them.
 SELECT a.sponsor_user_id, a.status, a.limits,
     agent_locked(a.org_id, a.id, a.sponsor_user_id, NULL)::bool AS locked
 FROM agent a
-WHERE a.org_id = @org_id AND a.id = @agent_id;
+WHERE a.org_id = @org_id AND a.id = @agent_id
+FOR KEY SHARE OF a;
+
+-- name: LockRunSession :one
+-- The live CLI session a new run is opened from, FOR SHARE: a revoke in
+-- flight (its UPDATE) makes the run wait and then find the session revoked
+-- (no row); a revoke after it waits for the run and ends it.
+SELECT id FROM cli_session
+WHERE org_id = @org_id AND id = @id AND revoked_at IS NULL AND expires_at > now()
+FOR SHARE;
 
 -- name: InsertRun :one
 -- cli_session_id: the CLI session that opened the run (an MCP client's, or the
@@ -228,6 +239,15 @@ JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
 LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id AND m.disabled_at IS NULL
 WHERE c.org_id = @org_id AND c.id = @id AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.agent_id IS NOT NULL AND c.client_id <> 'werbot-cli';
+
+-- name: LockSessionAgent :one
+-- The agent of the session of LockSession, FOR KEY SHARE (the lock a run's
+-- foreign key takes) before it: agent before cli_session, as a freeze locks
+-- them. No row: no such session or no agent.
+SELECT a.id FROM cli_session c
+JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
+WHERE c.org_id = @org_id AND c.id = @id
+FOR KEY SHARE OF a;
 
 -- name: LockSession :one
 -- The session of SessionRun, locked: concurrent first calls queue here, so

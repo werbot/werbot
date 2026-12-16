@@ -25,6 +25,9 @@ func startRun(ctx context.Context, st Store, tx pgx.Tx, orgID, agentID uuid.UUID
 	if err := gate(g.Status, g.Locked); err != nil {
 		return Run{}, err
 	}
+	if err := lockRunSession(ctx, st, orgID, cliSessionID); err != nil {
+		return Run{}, err
+	}
 	l, err := parseLimits(g.Limits)
 	if err != nil {
 		return Run{}, fmt.Errorf("agentic: limits of agent %s: %w", agentID, err)
@@ -43,4 +46,18 @@ func startRun(ctx context.Context, st Store, tx pgx.Tx, orgID, agentID uuid.UUID
 		data["cli_session_id"] = *cliSessionID
 	}
 	return run, audit(ctx, tx, orgID, "user", &g.SponsorUserID, "agent.run.start", "agent_run", run.ID, data)
+}
+
+// lockRunSession locks the CLI session cliSessionID (nil: none) the run is
+// opened from until tx ends, so a revoke of it either ends the run or makes
+// this start fail: a session revoked meanwhile is errSessionGone.
+func lockRunSession(ctx context.Context, st Store, orgID uuid.UUID, cliSessionID *uuid.UUID) error {
+	if cliSessionID == nil {
+		return nil
+	}
+	_, err := st.LockRunSession(ctx, dbq.LockRunSessionParams{OrgID: orgID, ID: *cliSessionID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errSessionGone
+	}
+	return err
 }
