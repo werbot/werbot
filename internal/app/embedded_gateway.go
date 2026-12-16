@@ -61,41 +61,74 @@ func runEmbeddedGateway(ctx context.Context, cfg config.Config, getenv func(stri
 		return err
 	}
 	gcfg.SSHListener = sshLn
-	var minted time.Time // when gcfg.JoinToken was issued; zero without one
+	j := embeddedJoin{pool: pool, gws: gws, logger: logger}
 	for wait := orgPollInterval; ; wait = min(2*wait, maxEnrollRetry) {
-		if !gateway.Enrolled(gcfg.DataDir) && (gcfg.JoinToken == "" || time.Since(minted) > tokenRefresh) {
-			org := firstOrganization(ctx, pool, logger)
-			if org == uuid.Nil {
-				return nil // ctx ended while waiting
-			}
-			if gcfg.JoinToken, err = gws.CreateSystemJoinToken(ctx, org); err != nil {
-				gcfg.JoinToken = ""
-				logger.Warn("embedded gateway: join token failed, retrying", "error", err, "retry_in", wait)
-				if !sleep(ctx, wait) {
-					return nil
-				}
-				continue
-			}
-			minted = time.Now()
+		var ok bool
+		if ok, err = j.refresh(ctx, &gcfg); !ok {
+			return nil // ctx ended while waiting
 		}
-		err = runGateway(ctx, gcfg, logger)
-		gcfg.SSHListener = nil // closed by the run
-		expired := errors.Is(err, gateway.ErrCertExpired)
-		if expired || connect.CodeOf(err) == connect.CodePermissionDenied {
-			gcfg.JoinToken = "" // spent or rejected, or a new identity is needed: mint a new one
-		}
-		if ctx.Err() != nil || gateway.Enrolled(gcfg.DataDir) || isListenError(err) {
-			return err
-		}
-		if expired {
-			logger.Warn("embedded gateway: certificate expired, enrolling again", "retry_in", wait)
+		if err != nil {
+			logger.Warn("embedded gateway: join token failed, retrying", "error", err, "retry_in", wait)
 		} else {
-			logger.Warn("embedded gateway: enrollment failed, retrying", "error", err, "retry_in", wait)
+			err = runGateway(ctx, gcfg, logger)
+			gcfg.SSHListener = nil // closed by the run
+			if runEnded(ctx, &gcfg, err, wait, logger) {
+				return err
+			}
 		}
 		if !sleep(ctx, wait) {
 			return nil
 		}
 	}
+}
+
+// embeddedJoin keeps the join token of an unenrolled embedded gateway.
+type embeddedJoin struct {
+	pool   *pgxpool.Pool
+	gws    *inventory.Gateways
+	logger *slog.Logger
+	minted time.Time // when the token was issued; zero without one
+}
+
+// refresh gives gcfg a join token unless the instance is enrolled or holds
+// one younger than tokenRefresh. It reports false when ctx ended while
+// waiting for the first organization; a failed mint clears the token and
+// returns its error.
+func (j *embeddedJoin) refresh(ctx context.Context, gcfg *gateway.Config) (bool, error) {
+	if gateway.Enrolled(gcfg.DataDir) || gcfg.JoinToken != "" && time.Since(j.minted) <= tokenRefresh {
+		return true, nil
+	}
+	org := firstOrganization(ctx, j.pool, j.logger)
+	if org == uuid.Nil {
+		return false, nil
+	}
+	token, err := j.gws.CreateSystemJoinToken(ctx, org)
+	if err != nil {
+		gcfg.JoinToken = ""
+		return true, err
+	}
+	gcfg.JoinToken, j.minted = token, time.Now()
+	return true, nil
+}
+
+// runEnded handles the end of a gateway run with err and reports whether
+// runEmbeddedGateway returns it: ctx ended, the instance is enrolled or a
+// listener failed. A spent or rejected token, or an expired certificate,
+// drops the token so the next try mints one.
+func runEnded(ctx context.Context, gcfg *gateway.Config, err error, wait time.Duration, logger *slog.Logger) bool {
+	expired := errors.Is(err, gateway.ErrCertExpired)
+	if expired || connect.CodeOf(err) == connect.CodePermissionDenied {
+		gcfg.JoinToken = "" // spent or rejected, or a new identity is needed: mint a new one
+	}
+	if ctx.Err() != nil || gateway.Enrolled(gcfg.DataDir) || isListenError(err) {
+		return true
+	}
+	if expired {
+		logger.Warn("embedded gateway: certificate expired, enrolling again", "retry_in", wait)
+	} else {
+		logger.Warn("embedded gateway: enrollment failed, retrying", "error", err, "retry_in", wait)
+	}
+	return false
 }
 
 // embeddedConfig is the gateway config of runEmbeddedGateway, with mods
