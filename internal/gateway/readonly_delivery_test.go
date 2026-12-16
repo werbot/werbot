@@ -130,21 +130,27 @@ func (c *readonlyChecks) entries() int {
 }
 
 // A heartbeat whose send fails is handed to undelivered and never reached
-// the server; the stream sends the next one.
+// the server; the stream sends the next one. The stream ends between a tick
+// and its send: the heartbeat source cancels it, as a renewal or a server
+// close would, so the send always fails.
 func TestTunnelUndeliveredHeartbeat(t *testing.T) {
-	e := newTunnelEnv(t, func(int) attempt {
-		return attempt{snap: testSnap("v1"), closeWith: connect.NewError(connect.CodeUnavailable, errors.New("rebalance")),
-			closeAfter: 20 * time.Millisecond}
-	}, time.Hour)
+	e := newTunnelEnv(t, nil, time.Hour)
 	e.c.heartbeatEvery = time.Millisecond
+	const cut = "3" // a ticker send: the first one of a stream is synchronous
 	var mu sync.Mutex
 	var seq int
 	lost := map[string]bool{}
 	heartbeat := func() *gatewayv1.Heartbeat {
 		mu.Lock()
-		defer mu.Unlock()
 		seq++
-		return &gatewayv1.Heartbeat{Version: strconv.Itoa(seq)}
+		v := strconv.Itoa(seq)
+		mu.Unlock()
+		if v == cut {
+			e.c.mu.Lock()
+			e.c.cancelStream(connect.NewError(connect.CodeUnavailable, errors.New("rebalance")))
+			e.c.mu.Unlock()
+		}
+		return &gatewayv1.Heartbeat{Version: v}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -155,10 +161,13 @@ func TestTunnelUndeliveredHeartbeat(t *testing.T) {
 			lost[hb.GetVersion()] = true
 		})
 	}()
-	require.Eventually(t, func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(lost) > 0
+	require.Eventually(t, func() bool { // the next stream delivers heartbeats again
+		e.f.mu.Lock()
+		defer e.f.mu.Unlock()
+		return slices.ContainsFunc(e.f.hbs, func(hb *gatewayv1.Heartbeat) bool {
+			n, _ := strconv.Atoi(hb.GetVersion())
+			return n > 3
+		})
 	}, 10*time.Second, time.Millisecond)
 	cancel()
 	require.NoError(t, <-done)
@@ -166,6 +175,7 @@ func TestTunnelUndeliveredHeartbeat(t *testing.T) {
 	defer e.f.mu.Unlock()
 	mu.Lock()
 	defer mu.Unlock()
+	require.True(t, lost[cut], "the heartbeat of the cut stream is undelivered")
 	for _, hb := range e.f.hbs {
 		require.False(t, lost[hb.GetVersion()], "a heartbeat the server got was reported undelivered")
 	}

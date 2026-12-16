@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/audit"
+	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -52,7 +54,7 @@ func pbWebhook(name, url string) *werbotv1.AuditSink {
 		Config: &werbotv1.AuditSinkConfig{Url: url}, Enabled: true}
 }
 
-// calls runs all six methods as user on sink id and returns their codes.
+// calls runs all seven methods as user on sink id and returns their codes.
 func calls(t *testing.T, c werbotv1connect.AuditSinkServiceClient, user, id string) map[string]connect.Code {
 	t.Helper()
 	ctx := t.Context()
@@ -65,8 +67,9 @@ func calls(t *testing.T, c werbotv1connect.AuditSinkServiceClient, user, id stri
 	_, del := c.Delete(ctx, as(user, &werbotv1.AuditSinkServiceDeleteRequest{Id: id}))
 	_, test := c.Test(ctx, as(user, &werbotv1.AuditSinkServiceTestRequest{Id: id}))
 	_, reset := c.Reset(ctx, as(user, &werbotv1.AuditSinkServiceResetRequest{Id: id, From: from}))
+	_, kinds := c.ListSinkKinds(ctx, as(user, &werbotv1.AuditSinkServiceListSinkKindsRequest{}))
 	return map[string]connect.Code{"List": connect.CodeOf(list), "Create": connect.CodeOf(create), "Update": connect.CodeOf(update),
-		"Delete": connect.CodeOf(del), "Test": connect.CodeOf(test), "Reset": connect.CodeOf(reset)}
+		"Delete": connect.CodeOf(del), "Test": connect.CodeOf(test), "Reset": connect.CodeOf(reset), "ListSinkKinds": connect.CodeOf(kinds)}
 }
 
 func TestAuditSinkRPC(t *testing.T) {
@@ -90,10 +93,20 @@ func TestAuditSinkRPC(t *testing.T) {
 	list, err := c.List(ctx, as("other", &werbotv1.AuditSinkServiceListRequest{}))
 	require.NoError(t, err)
 	assert.Len(t, list.Msg.GetSinks(), 1, "only the sink org b just created")
+	kinds, err := c.ListSinkKinds(ctx, as("admin", &werbotv1.AuditSinkServiceListSinkKindsRequest{}))
+	require.NoError(t, err)
+	var names []string
+	for _, k := range kinds.Msg.GetKinds() {
+		names = append(names, k.GetKind())
+	}
+	assert.Equal(t, []string{"otlp", "syslog", "webhook"}, names)
+	assert.True(t, proto.Equal(&werbotv1.AuditSinkKind{Kind: "syslog", Formats: []string{"ocsf", "native", "cef"}}, kinds.Msg.GetKinds()[1]))
 
 	for name, mutate := range map[string]func(*werbotv1.AuditSink){
 		"name Bad":       func(s *werbotv1.AuditSink) { s.Name = "Bad" },
 		"kind":           func(s *werbotv1.AuditSink) { s.Kind = "kafka" },
+		"kind pattern":   func(s *werbotv1.AuditSink) { s.Kind = "Kafka-1" },
+		"config_json":    func(s *werbotv1.AuditSink) { s.ConfigJson = `{"a":"` + strings.Repeat("a", 16384) + `"}` },
 		"format":         func(s *werbotv1.AuditSink) { s.Format = "json" },
 		"no categories":  func(s *werbotv1.AuditSink) { s.Categories = nil },
 		"dup categories": func(s *werbotv1.AuditSink) { s.Categories = []string{"audit", "audit"} },
@@ -189,6 +202,63 @@ func TestSinkSecretNeverReturned(t *testing.T) {
 			if strings.Contains(text, secret) {
 				t.Fatal("a secret leaked into " + strings.Fields(text)[0])
 			}
+		}
+	}
+}
+
+// TestModuleSinkSecretNeverReturned: a module sink's secret is never in an
+// answer, the journal, the log, a job's args, last_error or an error.
+func TestModuleSinkSecretNeverReturned(t *testing.T) {
+	e := newKindEnv(t)
+	c := sinkClient(t, e.sinkEnv)
+	ctx := t.Context()
+	const secret = "mod-s3cret-value"
+	created, err := c.Create(ctx, as("admin", &werbotv1.AuditSinkServiceCreateRequest{Secret: secret, Sink: &werbotv1.AuditSink{
+		Name: "siem", Kind: "fake_siem", Format: "ocsf", Categories: []string{"audit"}, Config: &werbotv1.AuditSinkConfig{},
+		ConfigJson: `{"url": "https://siem.example.test"}`, Enabled: true}}))
+	require.NoError(t, err)
+	sink := created.Msg.GetSink()
+	assert.True(t, sink.GetHasSecret())
+	assert.JSONEq(t, `{"url": "https://siem.example.test"}`, sink.GetConfigJson())
+	list, err := c.List(ctx, as("admin", &werbotv1.AuditSinkServiceListRequest{}))
+	require.NoError(t, err)
+	upd, err := c.Update(ctx, as("admin", &werbotv1.AuditSinkServiceUpdateRequest{Sink: sink}))
+	require.NoError(t, err)
+	rotated, err := c.Update(ctx, as("admin", &werbotv1.AuditSinkServiceUpdateRequest{Sink: sink, Secret: secret + "-2"}))
+	require.NoError(t, err)
+	reset, err := c.Reset(ctx, as("admin", &werbotv1.AuditSinkServiceResetRequest{Id: sink.GetId(), From: timestamppb.Now()}))
+	require.NoError(t, err)
+	e.fake.fail = errors.New("siem refused")
+	e.event(t, "member.invite")
+	lastError := func() (s string) {
+		require.NoError(t, e.pool.QueryRow(ctx, "SELECT coalesce(last_error, '') FROM audit_sink WHERE id = $1", sink.GetId()).Scan(&s))
+		return s
+	}
+	require.Eventually(t, func() bool {
+		_ = export.Run(ctx, e.deps, e.a.OrgID, uuid.MustParse(sink.GetId())) // the failed delivery
+		return lastError() != ""
+	}, 20*time.Second, 20*time.Millisecond)
+	assert.Equal(t, "siem refused", lastError(), "the export ran through the kind")
+	bad := proto.CloneOf(sink)
+	bad.ConfigJson = `{"dcr": "bad"}`
+	_, err = c.Update(ctx, as("admin", &werbotv1.AuditSinkServiceUpdateRequest{Sink: bad, Secret: secret}))
+	require.Error(t, err)
+
+	texts := []string{"error " + err.Error(), "last_error " + lastError(), "log " + e.logs.String()}
+	for _, m := range []proto.Message{created.Msg, list.Msg, upd.Msg, rotated.Msg, reset.Msg} {
+		b, err := protojson.Marshal(m)
+		require.NoError(t, err)
+		texts = append(texts, "answer "+string(b))
+	}
+	for _, sql := range map[string]string{"audit": "SELECT coalesce(string_agg(data::text, ' '), '') FROM audit_event",
+		"jobs": "SELECT coalesce(string_agg(args::text, ' '), '') FROM river_job"} {
+		var s string
+		require.NoError(t, e.pool.QueryRow(ctx, sql).Scan(&s))
+		texts = append(texts, "table "+s)
+	}
+	for _, text := range texts {
+		if strings.Contains(text, "s3cret") {
+			t.Fatal("the module secret leaked into " + strings.Fields(text)[0])
 		}
 	}
 }

@@ -183,6 +183,44 @@ func (q *Queries) ReviewGrant(ctx context.Context, arg ReviewGrantParams) error 
 	return err
 }
 
+const revokeApprovalGrants = `-- name: RevokeApprovalGrants :many
+UPDATE access_grant SET revoked_at = now()
+WHERE org_id = $1 AND approval_id = $2 AND revoked_at IS NULL AND expires_at > now()
+RETURNING id, user_id, resource_id
+`
+
+type RevokeApprovalGrantsParams struct {
+	OrgID      uuid.UUID
+	ApprovalID *uuid.UUID
+}
+
+type RevokeApprovalGrantsRow struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	ResourceID uuid.UUID
+}
+
+// Every live grant of an approval ends now (a module revokes them).
+func (q *Queries) RevokeApprovalGrants(ctx context.Context, arg RevokeApprovalGrantsParams) ([]RevokeApprovalGrantsRow, error) {
+	rows, err := q.db.Query(ctx, revokeApprovalGrants, arg.OrgID, arg.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RevokeApprovalGrantsRow
+	for rows.Next() {
+		var i RevokeApprovalGrantsRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.ResourceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeGrant = `-- name: RevokeGrant :exec
 UPDATE access_grant SET revoked_at = now() WHERE id = $1 AND org_id = $2
 `

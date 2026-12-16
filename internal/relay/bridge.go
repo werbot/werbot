@@ -109,13 +109,15 @@ func (l *pair) Close(reason string) error {
 func pump(src, dst Pipe, l *pair) {
 	failed := false
 	for {
-		d, cols, rows, err := src.Read()
+		d, cols, rows, cmd, err := src.Read()
 		if err != nil {
 			_ = dst.Close(reasonOf(err))
 			return
 		}
 		switch {
 		case failed:
+		case cmd != nil:
+			err = dst.Command(cmd)
 		case cols > 0:
 			err = dst.Resize(cols, rows)
 		default:

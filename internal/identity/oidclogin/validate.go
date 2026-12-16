@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -65,8 +66,8 @@ func validateIssuer(issuer string, allowHTTP bool) error {
 
 // validateRule needs a claim, a regex that compiles and exactly one target:
 // a team or the role admin or member (owner is never granted).
-func validateRule(r MappingRule) error {
-	if _, err := anchored(r.Regex); err != nil || r.Claim == "" {
+func validateRule(r identity.ClaimMapping) error {
+	if _, err := identity.MappingRegexp(r.Regex); err != nil || r.Claim == "" {
 		return invalid("claims mapping needs a claim and a valid regex")
 	}
 	if (r.TeamID == nil) == (r.Role == "") {

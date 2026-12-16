@@ -168,17 +168,18 @@ func TestTOFUIgnoresHostCertificate(t *testing.T) {
 }
 
 func TestTOFUAlgosDefaultWithoutCerts(t *testing.T) {
-	// x/crypto v0.59 defaultHostKeyAlgos without the certificate algorithms:
-	// no ssh-dss (dropped by v0.59), ML-DSA included (preflight C12)
+	// x/crypto v0.60 defaultHostKeyAlgos without the certificate algorithms:
+	// no ssh-dss (dropped by v0.59), ML-DSA and the ML-DSA-44 + Ed25519
+	// composite (added by v0.60) included (preflight C12)
 	require.Equal(t, []string{
 		"ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
 		"rsa-sha2-256", "rsa-sha2-512", "ssh-rsa", "ssh-ed25519",
-		"ssh-mldsa-44", "ssh-mldsa-65", "ssh-mldsa-87",
+		"ssh-mldsa-44", "ssh-mldsa-65", "ssh-mldsa-87", "ssh-mldsa44-ed25519",
 	}, tofuHostKeyAlgos)
 	known := slices.Concat(gossh.SupportedAlgorithms().HostKeys, gossh.InsecureAlgorithms().HostKeys)
 	var bare []string
 	for _, a := range known {
-		if !strings.Contains(a, "-cert-v01") {
+		if !strings.Contains(a, "-cert") { // v01 and composite certificate names
 			bare = append(bare, a)
 		}
 	}

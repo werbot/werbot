@@ -71,8 +71,10 @@ func denialReason(err error) string {
 		return "approval_denied"
 	case errors.Is(err, ErrApprovalTimeout):
 		return "approval_timeout"
+	case errors.Is(err, ErrModuleUnavailable):
+		return "module_unavailable"
 	}
-	return "denied"
+	return cmp.Or(filterReason(err), restrictedReason(err), "denied")
 }
 
 // newDenial builds a Denial that passes the wire bounds: every string is cut to

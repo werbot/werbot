@@ -56,7 +56,7 @@ func (h *SecretStoreHandler) CreateSecretStore(ctx context.Context, req *connect
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	in.Name = req.Msg.GetName()
+	in.Kind, in.Name = req.Msg.GetKind(), req.Msg.GetName()
 	s, err := h.s.CreateSecretStore(ctx, p, in)
 	if err != nil {
 		return nil, apperr.ToConnect(err)

@@ -63,19 +63,21 @@ service AuditSinkService {
   // Reset moves the cursors back to the first event written at or after
   // from, or to now for a later from; events may be delivered twice.
   rpc Reset(AuditSinkServiceResetRequest) returns (AuditSinkServiceResetResponse);
+  // ListSinkKinds lists every registered sink kind by kind, whatever the
+  // license grants: the core kinds and those of the modules.
+  rpc ListSinkKinds(AuditSinkServiceListSinkKindsRequest) returns (AuditSinkServiceListSinkKindsResponse);
 }
 
 // AuditSink is one export destination. id, has_secret, last_success_at,
 // last_error, failing_since, lag_seconds and created_at are output only;
-// kind never changes after Create.
+// kind never changes after Create. webhook, syslog and otlp are the core
+// kinds; any other registered kind is a module kind.
 message AuditSink {
   string id = 1 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   string name = 2 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,62}$"];
-  string kind = 3 [(buf.validate.field).string = {
-    in: ["webhook", "syslog", "otlp"]
-  }];
+  string kind = 3 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9_]{0,31}$"];
   string format = 4 [(buf.validate.field).string = {
-    in: ["ocsf", "native", "cef"]
+    in: ["ocsf", "native", "cef", "leef"]
   }];
   repeated string categories = 5 [(buf.validate.field).repeated = {
     min_items: 1
@@ -87,6 +89,7 @@ message AuditSink {
       }
     }
   }];
+  // config of a core kind; a module kind sends it empty and uses config_json.
   AuditSinkConfig config = 6 [(buf.validate.field).required = true];
   // A sink is exported only while enabled; Create and Update store the value
   // sent, so a request without it stores a disabled sink.
@@ -98,6 +101,16 @@ message AuditSink {
   // seconds since the last success, else since creation
   int64 lag_seconds = 12;
   google.protobuf.Timestamp created_at = 13;
+  // the JSON object configuring a module kind; empty for a core kind
+  string config_json = 14 [(buf.validate.field).string.max_bytes = 16384];
+}
+
+// AuditSinkKind is a registered sink kind: the formats it takes and the
+// license feature it needs (empty for a core kind).
+message AuditSinkKind {
+  string kind = 1;
+  repeated string formats = 2;
+  string feature = 3;
 }
 
 // AuditSinkConfig: url for webhook and otlp; address (host[:port], port
@@ -123,7 +136,8 @@ message AuditSinkServiceListResponse {
 }
 
 // secret: webhook "whsec_<base64 of 24-64 bytes>" (empty: generated),
-// syslog the PEM client certificate and key, otlp a JSON object of headers.
+// syslog the PEM client certificate and key, otlp a JSON object of headers,
+// a module kind what the kind documents.
 message AuditSinkServiceCreateRequest {
   AuditSink sink = 1 [(buf.validate.field).required = true];
   string secret = 2 [(buf.validate.field).string.max_len = 16384];
@@ -135,8 +149,8 @@ message AuditSinkServiceCreateResponse {
 }
 
 // An empty secret keeps the stored one; a new webhook secret keeps the
-// previous one valid for 24 hours. A new url of an otlp sink with headers
-// needs the headers again.
+// previous one valid for 24 hours. A new url of an otlp sink with headers,
+// or a new config_json of a module sink with a secret, needs the secret again.
 message AuditSinkServiceUpdateRequest {
   AuditSink sink = 1 [(buf.validate.field).required = true];
   string secret = 2 [(buf.validate.field).string.max_len = 16384];
@@ -164,4 +178,9 @@ message AuditSinkServiceResetRequest {
 }
 message AuditSinkServiceResetResponse {
   AuditSink sink = 1;
+}
+
+message AuditSinkServiceListSinkKindsRequest {}
+message AuditSinkServiceListSinkKindsResponse {
+  repeated AuditSinkKind kinds = 1;
 }

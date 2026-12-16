@@ -65,15 +65,21 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 }
 
 // connect logs the session in: a person as the resource's username, an
-// agent (limits set) as its agent_username.
-func connect(ctx context.Context, s *gateway.Session, cfg *redisv1.Config, h gateway.SessionHooks) (*dbConn, error) {
+// agent (limits set) as its agent_username. A password the database
+// refuses is refetched once and tried on a new connection
+// (gateway.LoginWithRefetch).
+func connect(ctx context.Context, s *gateway.Session, cfg *redisv1.Config, h gateway.SessionHooks) (db *dbConn, err error) {
 	user := cfg.GetUsername()
 	if h.Limits != nil {
 		if user = cfg.GetAgentUsername(); user == "" {
 			return nil, errNoAgentUsername
 		}
 	}
-	return dialDB(ctx, s.Dial, cfg, login{user: user, secret: s.Secret})
+	err = gateway.LoginWithRefetch(ctx, s, func(sec gateway.Secret) (lerr error) {
+		db, lerr = dialDB(ctx, s.Dial, cfg, login{user: user, secret: sec})
+		return lerr
+	})
+	return db, err
 }
 
 // resourceConfig is the validated config of a redis resource.

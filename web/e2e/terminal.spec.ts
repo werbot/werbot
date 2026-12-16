@@ -97,6 +97,10 @@ test('web terminal to ssh and telnet is recorded', async ({ page }) => {
 	await typeInTerminal(page, 'e2e-web-telnet', 'echo werbot-telnet-marker', 'werbot-telnet-marker', 'Welcome');
 	// the password goes to the target only, never to the browser
 	await expect(page.getByTestId('xterm')).not.toContainText('e2e-telnet');
+	// an ended session keeps its output under the closed banner: the terminal is not recreated
+	await rpc(page, 'werbot.v1.SessionService/TerminateSession', { id: await webSession(page, 'e2e-web-telnet'), reason: 'e2e' });
+	await expect(page.getByText(en.terminal_closed)).toBeVisible();
+	await expect(page.getByTestId('xterm')).toContainText('werbot-telnet-marker');
 	await page.goto('/');
 	const telnetCast = await recording(page, await webSession(page, 'e2e-web-telnet'));
 	expect(telnetCast).toContain('werbot-telnet-marker');

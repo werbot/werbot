@@ -6,10 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/werbot/werbot/internal/platform/safehttp"
 )
 
 // SMTP is the outgoing mail configuration; an empty Host selects the log mailer.
@@ -69,6 +70,10 @@ type Config struct {
 	// AuditRetention (WERBOT_AUDIT_RETENTION): how long audit and query events are
 	// kept; 0 keeps them forever, otherwise at least 720h.
 	AuditRetention time.Duration
+
+	// SafeHTTPAllow (WERBOT_SAFEHTTP_ALLOW): the private addresses module
+	// clients (sdk.Host.SafeHTTP) may dial; empty allows none.
+	SafeHTTPAllow safehttp.Allow
 }
 
 // Vars lists every environment variable Load reads, in contract order.
@@ -81,7 +86,7 @@ func Vars() []string {
 		"WERBOT_LOCAL_POOL_ALLOW_LOOPBACK",
 		"WERBOT_RECORDINGS_S3_ENDPOINT", "WERBOT_RECORDINGS_S3_BUCKET", "WERBOT_RECORDINGS_S3_REGION",
 		"WERBOT_RECORDINGS_S3_ACCESS_KEY", "WERBOT_RECORDINGS_S3_SECRET_KEY", "WERBOT_GEOIP_URL",
-		"WERBOT_INTERNAL_ADDR", "WERBOT_INTERNAL_URL", "WERBOT_AUDIT_RETENTION",
+		"WERBOT_INTERNAL_ADDR", "WERBOT_INTERNAL_URL", "WERBOT_AUDIT_RETENTION", "WERBOT_SAFEHTTP_ALLOW",
 	}
 }
 
@@ -150,9 +155,10 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.InternalAddr, c.InternalURL, err = loadInternal(getenv)
-	var retentionErr error
+	var retentionErr, allowErr error
 	c.AuditRetention, retentionErr = auditRetention(getenv("WERBOT_AUDIT_RETENTION"))
-	if err = errors.Join(checkGeoIPURL(c.GeoIPURL), err, retentionErr); err != nil {
+	c.SafeHTTPAllow, allowErr = safeHTTPAllow(getenv("WERBOT_SAFEHTTP_ALLOW"))
+	if err = errors.Join(checkGeoIPURL(c.GeoIPURL), err, retentionErr, allowErr); err != nil {
 		return Config{}, err
 	}
 	return c, nil
@@ -191,22 +197,6 @@ func LoadLogging(getenv func(string) string) (level, format string, err error) {
 	return level, format, nil
 }
 
-// ParsePrefixes parses comma-separated CIDRs; empty input gives nil. name is the variable the errors name.
-func ParsePrefixes(name, s string) ([]netip.Prefix, error) {
-	if s == "" {
-		return nil, nil
-	}
-	var out []netip.Prefix
-	for part := range strings.SplitSeq(s, ",") {
-		p, err := netip.ParsePrefix(strings.TrimSpace(part))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-		out = append(out, p)
-	}
-	return out, nil
-}
-
 func loadSMTP(getenv func(string) string) (SMTP, error) {
 	s := SMTP{
 		Host:     getenv("WERBOT_SMTP_HOST"),
@@ -226,43 +216,6 @@ func loadSMTP(getenv func(string) string) (SMTP, error) {
 		return SMTP{}, errors.New("WERBOT_SMTP_FROM: required when WERBOT_SMTP_HOST is set")
 	}
 	return s, nil
-}
-
-// httpURL validates an http(s)://host URL and trims the trailing "/".
-func httpURL(name, v string) (string, error) {
-	if v == "" {
-		return "", fmt.Errorf("%s: required", name)
-	}
-	u, err := url.Parse(v)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", name, err)
-	}
-	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "", fmt.Errorf("%s: want http(s)://host, got %q", name, v)
-	}
-	return strings.TrimSuffix(v, "/"), nil
-}
-
-// checkGeoIPURL wants https://, or http:// to a loopback host, and at most
-// one "%s". Errors omit the URL: it may hold a token.
-func checkGeoIPURL(v string) error {
-	if strings.Count(v, "%s") > 1 {
-		return errors.New(`WERBOT_GEOIP_URL: at most one "%s"`)
-	}
-	u, err := url.Parse(strings.Replace(v, "%s", "2006-01", 1))
-	if err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || !isLoopback(u.Hostname()))) {
-		return errors.New("WERBOT_GEOIP_URL: want https://host, or http:// to a loopback host")
-	}
-	return nil
-}
-
-// isLoopback reports whether host is localhost, 127.0.0.0/8 or ::1.
-func isLoopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip, err := netip.ParseAddr(host)
-	return err == nil && ip.IsLoopback()
 }
 
 func decodeKey(name, v string) ([]byte, error) {

@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/ca.proto.
  */
 export const file_werbot_v1_ca: GenFile = /*@__PURE__*/
-  fileDesc("ChJ3ZXJib3QvdjEvY2EucHJvdG8SCXdlcmJvdC52MSLBAQoFT3JnQ0ESDwoHcHVycG9zZRgBIAEoCRISCgpnZW5lcmF0aW9uGAIgASgFEhIKCnB1YmxpY19rZXkYAyABKAkSFwoPbmV4dF9wdWJsaWNfa2V5GAQgASgJEhYKDnJvdGF0aW9uX3N0YXRlGAUgASgJEhUKDWhvc3RzX3BlbmRpbmcYBiABKAUSNwoTcm90YXRpb25fc3RhcnRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiEAoOTGlzdENBc1JlcXVlc3QiMAoPTGlzdENBc1Jlc3BvbnNlEh0KA2NhcxgBIAMoCzIQLndlcmJvdC52MS5PcmdDQSI8ChRTdGFydFJvdGF0aW9uUmVxdWVzdBIkCgdwdXJwb3NlGAEgASgJQhO6SBByDlIGdGFyZ2V0UgRob3N0IjUKFVN0YXJ0Um90YXRpb25SZXNwb25zZRIcCgJjYRgBIAEoCzIQLndlcmJvdC52MS5PcmdDQSJMChVGaW5pc2hSb3RhdGlvblJlcXVlc3QSJAoHcHVycG9zZRgBIAEoCUITukgQcg5SBnRhcmdldFIEaG9zdBINCgVmb3JjZRgCIAEoCCI2ChZGaW5pc2hSb3RhdGlvblJlc3BvbnNlEhwKAmNhGAEgASgLMhAud2VyYm90LnYxLk9yZ0NBMvgBCglDQVNlcnZpY2USQAoHTGlzdENBcxIZLndlcmJvdC52MS5MaXN0Q0FzUmVxdWVzdBoaLndlcmJvdC52MS5MaXN0Q0FzUmVzcG9uc2USUgoNU3RhcnRSb3RhdGlvbhIfLndlcmJvdC52MS5TdGFydFJvdGF0aW9uUmVxdWVzdBogLndlcmJvdC52MS5TdGFydFJvdGF0aW9uUmVzcG9uc2USVQoORmluaXNoUm90YXRpb24SIC53ZXJib3QudjEuRmluaXNoUm90YXRpb25SZXF1ZXN0GiEud2VyYm90LnYxLkZpbmlzaFJvdGF0aW9uUmVzcG9uc2VCjgEKDWNvbS53ZXJib3QudjFCB0NhUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("ChJ3ZXJib3QvdjEvY2EucHJvdG8SCXdlcmJvdC52MSLsAQoFT3JnQ0ESDwoHcHVycG9zZRgBIAEoCRISCgpnZW5lcmF0aW9uGAIgASgFEhIKCnB1YmxpY19rZXkYAyABKAkSFwoPbmV4dF9wdWJsaWNfa2V5GAQgASgJEhYKDnJvdGF0aW9uX3N0YXRlGAUgASgJEhUKDWhvc3RzX3BlbmRpbmcYBiABKAUSNwoTcm90YXRpb25fc3RhcnRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJa2V5X3N0b3JlGAggASgJEhYKDm5leHRfa2V5X3N0b3JlGAkgASgJIhAKDkxpc3RDQXNSZXF1ZXN0IjAKD0xpc3RDQXNSZXNwb25zZRIdCgNjYXMYASADKAsyEC53ZXJib3QudjEuT3JnQ0EifgoUU3RhcnRSb3RhdGlvblJlcXVlc3QSMQoHcHVycG9zZRgBIAEoCUIgukgdchtSBHVzZXJSBnRhcmdldFIEaG9zdFIFb2F1dGgSMwoJa2V5X3N0b3JlGAIgASgJQiC6SB1yGzIZXihbYS16XVthLXowLTlfXXswLDMxfSk/JCI1ChVTdGFydFJvdGF0aW9uUmVzcG9uc2USHAoCY2EYASABKAsyEC53ZXJib3QudjEuT3JnQ0EiWQoVRmluaXNoUm90YXRpb25SZXF1ZXN0EjEKB3B1cnBvc2UYASABKAlCILpIHXIbUgR1c2VyUgZ0YXJnZXRSBGhvc3RSBW9hdXRoEg0KBWZvcmNlGAIgASgIIjYKFkZpbmlzaFJvdGF0aW9uUmVzcG9uc2USHAoCY2EYASABKAsyEC53ZXJib3QudjEuT3JnQ0Ey+AEKCUNBU2VydmljZRJACgdMaXN0Q0FzEhkud2VyYm90LnYxLkxpc3RDQXNSZXF1ZXN0Ghoud2VyYm90LnYxLkxpc3RDQXNSZXNwb25zZRJSCg1TdGFydFJvdGF0aW9uEh8ud2VyYm90LnYxLlN0YXJ0Um90YXRpb25SZXF1ZXN0GiAud2VyYm90LnYxLlN0YXJ0Um90YXRpb25SZXNwb25zZRJVCg5GaW5pc2hSb3RhdGlvbhIgLndlcmJvdC52MS5GaW5pc2hSb3RhdGlvblJlcXVlc3QaIS53ZXJib3QudjEuRmluaXNoUm90YXRpb25SZXNwb25zZUKOAQoNY29tLndlcmJvdC52MUIHQ2FQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * OrgCA is one CA of the organization.
@@ -22,7 +22,7 @@ export const file_werbot_v1_ca: GenFile = /*@__PURE__*/
  */
 export type OrgCA = Message<"werbot.v1.OrgCA"> & {
   /**
-   * "target" | "host"
+   * "user" | "target" | "host" | "oauth"
    *
    * @generated from field: string purpose = 1;
    */
@@ -34,14 +34,14 @@ export type OrgCA = Message<"werbot.v1.OrgCA"> & {
   generation: number;
 
   /**
-   * authorized_keys line
+   * authorized_keys line; the JWK JSON for "oauth"
    *
    * @generated from field: string public_key = 3;
    */
   publicKey: string;
 
   /**
-   * authorized_keys line of the next key; set only while rotating
+   * authorized_keys line (JWK JSON for "oauth") of the next key; set only while rotating
    *
    * @generated from field: string next_public_key = 4;
    */
@@ -55,7 +55,8 @@ export type OrgCA = Message<"werbot.v1.OrgCA"> & {
   rotationState: string;
 
   /**
-   * non-revoked, unexpired hosts not renewed since the rotation started; 0 in standby
+   * non-revoked, unexpired hosts not renewed since the rotation started; 0 in
+   * standby and for "user" and "oauth"
    *
    * @generated from field: int32 hosts_pending = 6;
    */
@@ -65,6 +66,20 @@ export type OrgCA = Message<"werbot.v1.OrgCA"> & {
    * @generated from field: google.protobuf.Timestamp rotation_started_at = 7;
    */
   rotationStartedAt?: Timestamp | undefined;
+
+  /**
+   * key store kind holding the current key; "" when built in
+   *
+   * @generated from field: string key_store = 8;
+   */
+  keyStore: string;
+
+  /**
+   * key store kind holding the next key; "" when built in or not rotating
+   *
+   * @generated from field: string next_key_store = 9;
+   */
+  nextKeyStore: string;
 };
 
 /**
@@ -92,7 +107,7 @@ export const ListCAsRequestSchema: GenMessage<ListCAsRequest> = /*@__PURE__*/
  */
 export type ListCAsResponse = Message<"werbot.v1.ListCAsResponse"> & {
   /**
-   * target first, then host
+   * user, target, host, then oauth (owners of the first organization only)
    *
    * @generated from field: repeated werbot.v1.OrgCA cas = 1;
    */
@@ -114,6 +129,13 @@ export type StartRotationRequest = Message<"werbot.v1.StartRotationRequest"> & {
    * @generated from field: string purpose = 1;
    */
   purpose: string;
+
+  /**
+   * key store kind to make the next key in; "" for a built-in key
+   *
+   * @generated from field: string key_store = 2;
+   */
+  keyStore: string;
 };
 
 /**
@@ -150,7 +172,8 @@ export type FinishRotationRequest = Message<"werbot.v1.FinishRotationRequest"> &
   purpose: string;
 
   /**
-   * finish while hosts are still pending
+   * finish while hosts are still pending (target, host) or certificates or
+   * tokens of the previous key are still valid (user, oauth)
    *
    * @generated from field: bool force = 2;
    */
@@ -182,8 +205,10 @@ export const FinishRotationResponseSchema: GenMessage<FinishRotationResponse> = 
   messageDesc(file_werbot_v1_ca, 6);
 
 /**
- * CAService shows and rotates the organization's target and host SSH CAs;
- * owners and admins only. Private keys never leave the server.
+ * CAService shows and rotates the organization's user, target and host SSH
+ * CAs, owners and admins only, and the installation's OAuth AS key, owners of
+ * the first organization only. A new key is built in or made in a key store
+ * of the organization. Private keys never leave the server.
  *
  * @generated from service werbot.v1.CAService
  */

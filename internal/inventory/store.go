@@ -58,6 +58,7 @@ type Store interface {
 	GetInstanceGatewayID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	RenewInstanceCert(ctx context.Context, arg dbq.RenewInstanceCertParams) error
 	HeartbeatInstance(ctx context.Context, arg dbq.HeartbeatInstanceParams) (int64, error)
+	InstanceModules(ctx context.Context, arg dbq.InstanceModulesParams) ([]string, error)
 	DeleteInstance(ctx context.Context, arg dbq.DeleteInstanceParams) (uuid.UUID, error)
 	DeleteExpiredInstances(ctx context.Context) (int64, error)
 	OnlineInstanceIDs(ctx context.Context, gatewayID uuid.UUID) ([]uuid.UUID, error)

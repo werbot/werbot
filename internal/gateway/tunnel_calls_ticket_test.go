@@ -13,7 +13,7 @@ import (
 
 // Input class "agent of a stream ticket": an exec or stream ticket is taken
 // only with the agent of exactly its run, sponsored by the ticket user; a
-// terminal or observe ticket only without an agent. Both lookups of a web
+// terminal, observe or moderate ticket only without an agent. Both lookups of a web
 // identity hold to it; the certificate path is TestAuthenticateAgentCertFields.
 func TestAuthenticateUserTicketAgent(t *testing.T) {
 	agent, run, tool := uuid.New(), uuid.New(), uuid.New()
@@ -44,6 +44,7 @@ func TestAuthenticateUserTicketAgent(t *testing.T) {
 	stream := &gatewayv1.WebTicket{Mode: "stream", Kind: "stream", Resource: "db", AgentRunId: run.String(), ClientIp: "192.0.2.1"}
 	terminal := &gatewayv1.WebTicket{Mode: "web", Kind: "terminal", Resource: "db", ClientIp: "192.0.2.1"}
 	observe := &gatewayv1.WebTicket{Mode: "observe", SessionId: uuid.NewString(), ClientIp: "192.0.2.1"}
+	moderate := &gatewayv1.WebTicket{Mode: "moderate", SessionId: uuid.NewString(), ClientIp: "192.0.2.1"}
 	for name, tc := range map[string]struct {
 		web   *gatewayv1.WebTicket
 		agent *gatewayv1.AgentInfo
@@ -55,6 +56,7 @@ func TestAuthenticateUserTicketAgent(t *testing.T) {
 		"invalid agent id":         {web: stream, agent: &gatewayv1.AgentInfo{AgentId: "x", RunId: run.String(), SponsorUserId: testUserID.String()}},
 		"terminal with agent":      {web: terminal, agent: own},
 		"observe with agent":       {web: observe, agent: own},
+		"moderate with agent":      {web: moderate, agent: own},
 		"unknown mode":             {web: &gatewayv1.WebTicket{Mode: "shell", ClientIp: "192.0.2.1"}},
 	} {
 		f.mu.Lock()
@@ -78,4 +80,11 @@ func TestAuthenticateUserTicketAgent(t *testing.T) {
 	u, err = c.AuthenticateUser(t.Context(), id, ip)
 	require.NoError(t, err, "a terminal ticket of a person")
 	assert.Nil(t, u.Agent)
+	f.mu.Lock()
+	f.answer.Web, f.answer.Agent = moderate, nil
+	f.mu.Unlock()
+	wu, wt, err = c.AuthenticateWebTicket(t.Context(), uuid.New())
+	require.NoError(t, err, "a moderate ticket of a person")
+	assert.Nil(t, wu.Agent)
+	assert.Equal(t, "moderate", wt.Mode)
 }

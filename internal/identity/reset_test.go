@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -92,14 +93,45 @@ func revokeReasons(t *testing.T, pool *pgxpool.Pool) []string {
 	return reasons
 }
 
+// runEnds records the calls of DeprovisionDeps.EndSessionRuns: the CLI
+// sessions a revoke passed and the reason of each call.
+type runEnds struct {
+	ids     []uuid.UUID
+	reasons []string
+}
+
+// recordRunEnds wires a runEnds as svc's DeprovisionDeps.EndSessionRuns.
+func recordRunEnds(svc *Service) *runEnds {
+	r := &runEnds{}
+	svc.SetDeprovisionDeps(DeprovisionDeps{EndSessionRuns: func(_ context.Context, _ pgx.Tx, ids []uuid.UUID, reason string) error {
+		r.ids = append(r.ids, ids...)
+		r.reasons = append(r.reasons, reason)
+		return nil
+	}})
+	return r
+}
+
+// revokedIDs lists the cli_sessions revoked for reason.
+func revokedIDs(t *testing.T, pool *pgxpool.Pool, reason string) []uuid.UUID {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), "SELECT id FROM cli_session WHERE revoke_reason = $1", reason)
+	require.NoError(t, err)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	require.NoError(t, err)
+	return ids
+}
+
 func TestResetPasswordRevokesCLISessions(t *testing.T) {
 	s := newCLIStand(t)
 	org := seedOrg(t, s.pool, "Acme")
 	alice := seedUser(t, s.pool, org, "alice", principal.RoleOwner)
 	tokens := []cliTokens{s.cliLogin(t, org, alice), s.cliLogin(t, org, alice)}
+	ends := recordRunEnds(s.svc)
 
 	require.NoError(t, s.svc.ResetPassword(context.Background(), requestReset(t, s.svc, s.q), "new correct horse"))
 	assert.Equal(t, []string{"password_reset", "password_reset"}, revokeReasons(t, s.pool))
+	assert.ElementsMatch(t, revokedIDs(t, s.pool, "password_reset"), ends.ids, "the runs of every revoked session end")
+	assert.Equal(t, []string{"password_reset"}, ends.reasons)
 	for _, tr := range tokens {
 		assert.Equal(t, "invalid_grant", s.refresh(t, tr.RefreshToken).Error)
 		_, ok := whoami(t, s.srv, bearerHeader(tr.AccessToken))
@@ -115,6 +147,7 @@ func TestChangePasswordRevokesCLISessions(t *testing.T) {
 	t1 := s.cliLogin(t, org, alice)
 	s.cliLogin(t, org, alice)
 	ctx := context.Background()
+	ends := recordRunEnds(s.svc)
 
 	bearerCtx := principal.With(ctx, s.asBearer(t, t1.AccessToken, principal.RoleOwner))
 	require.NoError(t, s.svc.ChangePassword(bearerCtx, testPassword, "new correct horse"))
@@ -124,4 +157,6 @@ func TestChangePasswordRevokesCLISessions(t *testing.T) {
 
 	require.NoError(t, s.svc.ChangePassword(cookieCtx, "new correct horse", "third correct horse"))
 	assert.Equal(t, []string{"password_reset", "password_reset"}, revokeReasons(t, s.pool), "a browser change ends every CLI session")
+	assert.ElementsMatch(t, revokedIDs(t, s.pool, "password_reset"), ends.ids, "the runs of every revoked session end")
+	assert.Equal(t, []string{"password_reset", "password_reset"}, ends.reasons)
 }

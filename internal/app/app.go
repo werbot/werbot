@@ -3,71 +3,44 @@ package app
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
-	"sync/atomic"
-	"time"
 
 	"connectrpc.com/connect"
-	"connectrpc.com/validate"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
-	"github.com/werbot/werbot/internal/agentic"
-	"github.com/werbot/werbot/internal/identity"
-	"github.com/werbot/werbot/internal/identity/oauth"
-	"github.com/werbot/werbot/internal/inventory"
-	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/config"
-	"github.com/werbot/werbot/internal/platform/httpserver"
-	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 	"github.com/werbot/werbot/internal/session"
-	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
 	"github.com/werbot/werbot/sdk"
 )
 
-// host is the Community sdk.Host: no feature is ever entitled.
-type host struct {
-	pool   *pgxpool.Pool
-	mux    *http.ServeMux
-	subs   *subscriptions
-	module string
-}
-
-func (h host) DB() *pgxpool.Pool                      { return h.pool }
-func (h host) Handle(pattern string, hd http.Handler) { h.mux.Handle(pattern, hd) }
-func (host) Entitled(string) bool                     { return false }
-
-func (h host) Subscribe(channel string, fn func(context.Context, string)) {
-	h.subs.add(h.module, channel, fn)
-}
-
-// serveOpts are what Run hands serve besides the config: the tunnel CA, the
-// recording signer and the OAuth signing key from bootstrap, the secret box it
+// serveOpts are what Run hands serve besides the config: the tunnel CA and
+// the recording signer from bootstrap, the secret box it
 // was opened with and, for --with-gateway, the environment of the embedded
 // gateway. CIMDClient fetches client ID metadata documents and makes the
 // upstream OAuth calls of mcp resources (nil: safehttp clients; tests trust
-// local servers).
+// local servers). LicenseKeys come from Options.
 type serveOpts struct {
 	CA          *tlsca.CA
 	Signer      *session.Signer
-	OAuthKey    *oauth.SigningKey
 	Box         *secretbox.Box
 	WithGateway bool
 	Getenv      func(string) string
 	CIMDClient  *http.Client
+	LicenseKeys map[string]ed25519.PublicKey // trusted license issuers; nil trusts none
 }
 
 // serve runs the main HTTP server (and the metrics server when cfg.MetricsAddr
 // is set), the gateway tunnel on cfg.GatewayAddr, the relay on
-// cfg.InternalAddr, the NOTIFY listener, the River client and, with
+// cfg.InternalAddr, the NOTIFY listener, the license reloader, the River
+// client with the background work of the licensed modules and, with
 // o.WithGateway, the embedded gateway until ctx ends. Then it drains /readyz,
 // lets the embedded gateway drain its sessions (it still needs the tunnel),
 // closes the tunnel streams, stops the relay (its browser streams close and
@@ -78,153 +51,61 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	if err != nil {
 		return err
 	}
-	reg := metrics.NewRegistry()
-	reg.GaugeFunc("werbot_db_pool_acquired_conns", "Database pool connections in use.",
-		func() int64 { return int64(pool.Stat().AcquiredConns()) })
-	reg.GaugeFunc("werbot_db_pool_total_conns", "Database pool connections open.",
-		func() int64 { return int64(pool.Stat().TotalConns()) })
-
+	reg := poolMetrics(pool)
 	s, err := newServices(ctx, cfg, pool, o.Box, o.CA, o.Signer, reg, logger)
 	if err != nil {
 		return err
 	}
-	idh := identity.NewHandler(s.Identity)
-	opts := connect.WithHandlerOptions(
-		// RequireFreshMFA comes last: agent tokens keep RestrictAgentTokens' answers.
-		connect.WithInterceptors(validate.NewInterceptor(), logInternalErrors(logger), agentic.RestrictAgentTokens(s.Agents),
-			identity.RequireFreshMFA(freshMFAProcedures())),
-		connect.WithReadMaxBytes(1<<20), // public RPCs: no body is read past 1 MiB
-	)
-
-	var draining atomic.Bool
-	mux := http.NewServeMux()
-	mux.Handle("/healthz", httpserver.Health())
-	mux.Handle("/readyz", httpserver.Ready(pool.Ping, &draining))
-	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(cfg.GeoIPURL), opts))
-	mux.Handle(werbotv1connect.NewAuthServiceHandler(idh, opts))
-	mux.Handle(werbotv1connect.NewProfileServiceHandler(idh, opts))
-	mux.Handle(werbotv1connect.NewSSHKeyServiceHandler(idh, opts))
-	mux.Handle(werbotv1connect.NewMemberServiceHandler(idh, opts))
-	mux.Handle(werbotv1connect.NewTeamServiceHandler(idh, opts))
-	mux.Handle(werbotv1connect.NewMFAServiceHandler(idh, opts))
-	mux.Handle(werbotv1connect.NewMFAChallengeServiceHandler(idh, opts))
-	s.mount(mux, opts)
-	ws := s.Relay.WebSocketHandler() // inside identity.Middleware and agentRoutes, like every route of mux
-	mux.Handle("GET /api/terminal", ws)
-	mux.Handle("GET /api/sessions/{id}/live", ws)
-	bearer, err := mountOAuth(mux, cfg, pool, o.OAuthKey, o.CIMDClient, s, oauthAgents{s.Agents, logger}, opts)
+	if err := loadLicenses(ctx, cfg, pool, s, o.LicenseKeys, logger); err != nil {
+		return err
+	}
+	r, err := buildRoutes(ctx, cfg, pool, modules, ui, o, s, turl, reg, logger)
 	if err != nil {
 		return err
 	}
-	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), key: o.OAuthKey, issuer: cfg.PublicURL}
-	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
-	defer func() { _ = mcp.Close() }()
-	mux.Handle("/.well-known/oauth-protected-resource", resourceMeta)
-	mux.Handle("/.well-known/oauth-protected-resource"+mcpPath, resourceMeta)
-	// Enroll returns the pool's private host key: opts log no bodies, only
-	// the masked cause of CodeInternal.
-	gw := inventory.NewGatewayRPC(s.Gateways, turl)
-	mux.Handle(werbotv1connect.NewGatewayServiceHandler(gw, opts))
-	mux.Handle(werbotv1connect.NewGatewayEnrollServiceHandler(gw, opts))
-	subs := &subscriptions{}
-	for _, m := range modules {
-		h := host{pool: pool, mux: mux, subs: subs, module: m.Name}
-		if m.Feature != "" && !h.Entitled(m.Feature) {
-			logger.Info("module skipped: not entitled", "module", m.Name, "feature", m.Feature)
-			continue
-		}
-		if err := m.Init(ctx, h); err != nil {
-			return fmt.Errorf("module %s: %w", m.Name, err)
-		}
-	}
-	if cfg.WebEmbedded {
-		mux.Handle("/", httpserver.SPA(ui))
-	} else {
-		mux.Handle("/", http.NotFoundHandler())
-	}
-
-	servers := []*http.Server{httpserver.New(cfg.HTTPAddr, clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, identity.Middleware(s.Identity, bearer)(agentRoutes(mux)))))}
-	if cfg.MetricsAddr != "" {
-		mmux := http.NewServeMux()
-		mmux.Handle("/metrics", reg.Handler())
-		servers = append(servers, httpserver.New(cfg.MetricsAddr, mmux))
-	}
-	lns, err := httpserver.Listen(servers)
+	defer func() { _ = r.mcp.Close() }()
+	servers := newServers(cfg, r.handler, reg)
+	l, err := listen(servers, cfg, s, o)
 	if err != nil {
 		return err
 	}
-	gln, err := net.Listen("tcp", cfg.GatewayAddr)
+	defer l.closeSSH() // also when the embedded gateway never served on it
+	// pctx ends the tunnel, the NOTIFY listener, the license reloader and the
+	// module background work, after the embedded gateway drained (its
+	// EndSession calls need the tunnel) or when a server fails.
+	pctx, pcancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer pcancel()
+	hub := tunnel.NewHub()
+	licensing, err := startBackground(ctx, pctx, r.host, s, hub)
 	if err != nil {
-		closeAll(lns)
-		return err
-	}
-	// Not ctx: cancelling it aborts running jobs; only Stop below ends River.
-	if err := s.Jobs.Start(context.WithoutCancel(ctx)); err != nil {
-		closeAll(append(lns, gln))
+		closeAll(append(l.http, l.gateway, l.relay))
 		return err
 	}
 	errc := make(chan error, len(servers)+1) // and the relay's
 	for i, srv := range servers {
-		go func() { errc <- srv.Serve(lns[i]) }()
+		go func() { errc <- srv.Serve(l.http[i]) }()
 	}
-	// pctx ends the tunnel and the NOTIFY listener, after the embedded gateway
-	// drained (its EndSession calls need the tunnel) or when a server fails.
-	pctx, pcancel := context.WithCancel(context.WithoutCancel(ctx))
-	defer pcancel()
-	hub := tunnel.NewHub()
 	plane := make(chan error, 1)
-	go func() { plane <- runGatewayPlane(pctx, gln, cfg, s, hub, reg, logger) }()
-	relayDone := startRelay(pctx, s.Relay, errc)
-	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, subs, logger)
+	go func() { plane <- runGatewayPlane(pctx, l.gateway, cfg, s, hub, reg, logger) }()
+	relayDone := startRelay(pctx, s.Relay, l.relay, errc)
+	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, s.Licenses.Changed, r.keys.Reload, r.subs, logger)
 	gctx, gcancel := context.WithCancel(ctx)
 	defer gcancel()
 	embedded := make(chan error, 1)
 	if o.WithGateway {
-		go func() { embedded <- embeddedGateway(gctx, cfg, o.Getenv, pool, s.Gateways, reg, logger) }()
+		go func() {
+			embedded <- embeddedGateway(gctx, cfg, o.Getenv, l.ssh, pool, modules, s.Gateways, reg, logger)
+		}()
 	}
 	logger.Info("server started", "addr", cfg.HTTPAddr, "metrics_addr", cfg.MetricsAddr, "gateway_addr", cfg.GatewayAddr,
 		"with_gateway", o.WithGateway)
 
-	planeDone, embeddedDone := false, !o.WithGateway
-	select {
-	case err = <-errc:
-	case err = <-plane:
-		planeDone = true
-	case err = <-embedded:
-		embeddedDone = true
-		if err == nil && ctx.Err() == nil {
-			err = errors.New("embedded gateway stopped")
-		}
-	case <-ctx.Done():
-	}
-	draining.Store(true)
+	run := &running{servers: servers, errc: errc, plane: plane, embedded: embedded, relayDone: relayDone, listening: listening,
+		licensing: licensing, hub: hub, embeddedDone: !o.WithGateway}
+	err = run.wait(ctx)
+	r.draining.Store(true)
 	gcancel()
-	if !embeddedDone {
-		if gerr := <-embedded; gerr != nil {
-			logger.Error("embedded gateway shutdown", "error", gerr)
-		}
-	}
-	hub.Shutdown()
-	pcancel()
-	<-relayDone // its WebSockets closed and its row removed
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	for _, srv := range servers {
-		if serr := srv.Shutdown(sctx); serr != nil {
-			logger.Error("server shutdown", "addr", srv.Addr, "error", serr)
-		}
-	}
-	if !planeDone {
-		if perr := <-plane; perr != nil {
-			logger.Error("gateway tunnel shutdown", "addr", cfg.GatewayAddr, "error", perr)
-		}
-	}
-	<-listening
-	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer rcancel()
-	if rerr := s.Jobs.Stop(rctx); rerr != nil {
-		logger.Error("river stop", "error", rerr)
-	}
+	run.stop(ctx, pcancel, s, cfg.GatewayAddr, logger)
 	return err
 }
 

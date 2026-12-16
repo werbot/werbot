@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file gateway/v1/tunnel_stream.proto.
  */
 export const file_gateway_v1_tunnel_stream: GenFile = /*@__PURE__*/
-  fileDesc("Ch5nYXRld2F5L3YxL3R1bm5lbF9zdHJlYW0ucHJvdG8SCmdhdGV3YXkudjEiNwoNU3RyZWFtUmVxdWVzdBImCgVmcmFtZRgBIAEoCzIXLmdhdGV3YXkudjEuU3RyZWFtRnJhbWUiOAoOU3RyZWFtUmVzcG9uc2USJgoFZnJhbWUYASABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUZyYW1lIp4BCgtTdHJlYW1GcmFtZRImCgRvcGVuGAEgASgLMhYuZ2F0ZXdheS52MS5TdHJlYW1PcGVuSAASDgoEZGF0YRgCIAEoDEgAEiQKBnJlc2l6ZRgDIAEoCzISLmdhdGV3YXkudjEuUmVzaXplSAASKAoFY2xvc2UYBCABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUNsb3NlSABCBwoFZnJhbWUiKQoKU3RyZWFtT3BlbhIbCgl0aWNrZXRfaWQYASABKAlCCLpIBXIDsAEBIiQKBlJlc2l6ZRIMCgRjb2xzGAEgASgFEgwKBHJvd3MYAiABKAUiJgoLU3RyZWFtQ2xvc2USFwoGcmVhc29uGAEgASgJQge6SARyAhggIisKCk9wZW5TdHJlYW0SEQoJdGlja2V0X2lkGAEgASgJSgQIAhADUgRtb2RlIi8KCVRlcm1pbmF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSLJAQoJV2ViVGlja2V0EgwKBG1vZGUYASABKAkSEAoIcmVzb3VyY2UYAiABKAkSEgoKc2Vzc2lvbl9pZBgDIAEoCRIMCgRjb2xzGAQgASgFEgwKBHJvd3MYBSABKAUSEQoJY2xpZW50X2lwGAYgASgJEgwKBGtpbmQYByABKAkSFAoMYWdlbnRfcnVuX2lkGAggASgJEg8KB2NvbW1hbmQYCSABKAkSDgoGdGFyZ2V0GAogASgJEhQKDHRvb2xfY2FsbF9pZBgLIAEoCSJNCglFeGVjRnJhbWUSEAoGc3Rkb3V0GAEgASgMSAASEAoGc3RkZXJyGAIgASgMSAASEwoJZXhpdF9jb2RlGAMgASgFSABCBwoFZnJhbWVCnwEKDmNvbS5nYXRld2F5LnYxQhFUdW5uZWxTdHJlYW1Qcm90b1ABWjFnaXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL2dhdGV3YXkvdjE7Z2F0ZXdheXYxogIDR1hYqgIKR2F0ZXdheS5WMcoCCkdhdGV3YXlcVjHiAhZHYXRld2F5XFYxXEdQQk1ldGFkYXRh6gILR2F0ZXdheTo6VjFiBnByb3RvMw", [file_buf_validate_validate]);
+  fileDesc("Ch5nYXRld2F5L3YxL3R1bm5lbF9zdHJlYW0ucHJvdG8SCmdhdGV3YXkudjEiNwoNU3RyZWFtUmVxdWVzdBImCgVmcmFtZRgBIAEoCzIXLmdhdGV3YXkudjEuU3RyZWFtRnJhbWUiOAoOU3RyZWFtUmVzcG9uc2USJgoFZnJhbWUYASABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUZyYW1lItEBCgtTdHJlYW1GcmFtZRImCgRvcGVuGAEgASgLMhYuZ2F0ZXdheS52MS5TdHJlYW1PcGVuSAASDgoEZGF0YRgCIAEoDEgAEiQKBnJlc2l6ZRgDIAEoCzISLmdhdGV3YXkudjEuUmVzaXplSAASKAoFY2xvc2UYBCABKAsyFy5nYXRld2F5LnYxLlN0cmVhbUNsb3NlSAASMQoJbW9kZXJhdG9yGAUgASgLMhwuZ2F0ZXdheS52MS5Nb2RlcmF0b3JDb21tYW5kSABCBwoFZnJhbWUiawoQTW9kZXJhdG9yQ29tbWFuZBIMCgR0eXBlGAEgASgJEhgKBnJlYXNvbhgCIAEoCUIIukgFcgMYgAISDAoEdXNlchgDIAEoCRISCgptb2RlcmF0b3JzGAQgASgFEg0KBXN0YXRlGAUgASgJIikKClN0cmVhbU9wZW4SGwoJdGlja2V0X2lkGAEgASgJQgi6SAVyA7ABASIkCgZSZXNpemUSDAoEY29scxgBIAEoBRIMCgRyb3dzGAIgASgFIiYKC1N0cmVhbUNsb3NlEhcKBnJlYXNvbhgBIAEoCUIHukgEcgIYICIrCgpPcGVuU3RyZWFtEhEKCXRpY2tldF9pZBgBIAEoCUoECAIQA1IEbW9kZSIvCglUZXJtaW5hdGUSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiyQEKCVdlYlRpY2tldBIMCgRtb2RlGAEgASgJEhAKCHJlc291cmNlGAIgASgJEhIKCnNlc3Npb25faWQYAyABKAkSDAoEY29scxgEIAEoBRIMCgRyb3dzGAUgASgFEhEKCWNsaWVudF9pcBgGIAEoCRIMCgRraW5kGAcgASgJEhQKDGFnZW50X3J1bl9pZBgIIAEoCRIPCgdjb21tYW5kGAkgASgJEg4KBnRhcmdldBgKIAEoCRIUCgx0b29sX2NhbGxfaWQYCyABKAkiTQoJRXhlY0ZyYW1lEhAKBnN0ZG91dBgBIAEoDEgAEhAKBnN0ZGVychgCIAEoDEgAEhMKCWV4aXRfY29kZRgDIAEoBUgAQgcKBWZyYW1lQp8BCg5jb20uZ2F0ZXdheS52MUIRVHVubmVsU3RyZWFtUHJvdG9QAVoxZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi9nYXRld2F5L3YxO2dhdGV3YXl2MaICA0dYWKoCCkdhdGV3YXkuVjHKAgpHYXRld2F5XFYx4gIWR2F0ZXdheVxWMVxHUEJNZXRhZGF0YeoCC0dhdGV3YXk6OlYxYgZwcm90bzM", [file_buf_validate_validate]);
 
 /**
  * StreamRequest is a frame from the gateway on TunnelService.Stream; the
@@ -86,6 +86,12 @@ export type StreamFrame = Message<"gateway.v1.StreamFrame"> & {
      */
     value: StreamClose;
     case: "close";
+  } | {
+    /**
+     * @generated from field: gateway.v1.ModeratorCommand moderator = 5;
+     */
+    value: ModeratorCommand;
+    case: "moderator";
   } | { case: undefined; value?: undefined };
 };
 
@@ -95,6 +101,49 @@ export type StreamFrame = Message<"gateway.v1.StreamFrame"> & {
  */
 export const StreamFrameSchema: GenMessage<StreamFrame> = /*@__PURE__*/
   messageDesc(file_gateway_v1_tunnel_stream, 2);
+
+/**
+ * ModeratorCommand is one frame of a moderated session in either direction:
+ * to the gateway a command of a moderator ("pause", "resume", "terminate"),
+ * from the gateway an event for the moderators ("state", "joined", "left",
+ * "waiting", "started", "paused", "resumed") with the moderator's login, the
+ * moderators present and the session state ("waiting", "running", "paused").
+ *
+ * @generated from message gateway.v1.ModeratorCommand
+ */
+export type ModeratorCommand = Message<"gateway.v1.ModeratorCommand"> & {
+  /**
+   * @generated from field: string type = 1;
+   */
+  type: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: string user = 3;
+   */
+  user: string;
+
+  /**
+   * @generated from field: int32 moderators = 4;
+   */
+  moderators: number;
+
+  /**
+   * @generated from field: string state = 5;
+   */
+  state: string;
+};
+
+/**
+ * Describes the message gateway.v1.ModeratorCommand.
+ * Use `create(ModeratorCommandSchema)` to create a new message.
+ */
+export const ModeratorCommandSchema: GenMessage<ModeratorCommand> = /*@__PURE__*/
+  messageDesc(file_gateway_v1_tunnel_stream, 3);
 
 /**
  * @generated from message gateway.v1.StreamOpen
@@ -111,7 +160,7 @@ export type StreamOpen = Message<"gateway.v1.StreamOpen"> & {
  * Use `create(StreamOpenSchema)` to create a new message.
  */
 export const StreamOpenSchema: GenMessage<StreamOpen> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel_stream, 3);
+  messageDesc(file_gateway_v1_tunnel_stream, 4);
 
 /**
  * Resize is a terminal window size in cells.
@@ -135,7 +184,7 @@ export type Resize = Message<"gateway.v1.Resize"> & {
  * Use `create(ResizeSchema)` to create a new message.
  */
 export const ResizeSchema: GenMessage<Resize> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel_stream, 4);
+  messageDesc(file_gateway_v1_tunnel_stream, 5);
 
 /**
  * StreamClose ends a stream: "closed", "denied", "not_found", "limit" or "error".
@@ -154,7 +203,7 @@ export type StreamClose = Message<"gateway.v1.StreamClose"> & {
  * Use `create(StreamCloseSchema)` to create a new message.
  */
 export const StreamCloseSchema: GenMessage<StreamClose> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel_stream, 5);
+  messageDesc(file_gateway_v1_tunnel_stream, 6);
 
 /**
  * OpenStream asks the receiving instance to open TunnelService.Stream for a
@@ -174,7 +223,7 @@ export type OpenStream = Message<"gateway.v1.OpenStream"> & {
  * Use `create(OpenStreamSchema)` to create a new message.
  */
 export const OpenStreamSchema: GenMessage<OpenStream> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel_stream, 6);
+  messageDesc(file_gateway_v1_tunnel_stream, 7);
 
 /**
  * Terminate asks the receiving instance to end one of its sessions.
@@ -200,12 +249,13 @@ export type Terminate = Message<"gateway.v1.Terminate"> & {
  * Use `create(TerminateSchema)` to create a new message.
  */
 export const TerminateSchema: GenMessage<Terminate> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel_stream, 7);
+  messageDesc(file_gateway_v1_tunnel_stream, 8);
 
 /**
  * WebTicket is the stream ticket AuthenticateUser resolved: mode "web" opens
- * a terminal on resource, "observe" watches session_id, "exec" runs command
- * and "stream" opens target for an agent run; client_ip is the browser's.
+ * a terminal on resource, "observe" watches session_id, "moderate" moderates
+ * session_id, "exec" runs command and "stream" opens target for an agent run;
+ * client_ip is the browser's.
  *
  * @generated from message gateway.v1.WebTicket
  */
@@ -241,7 +291,7 @@ export type WebTicket = Message<"gateway.v1.WebTicket"> & {
   clientIp: string;
 
   /**
-   * Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe.
+   * Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe and moderate.
    *
    * @generated from field: string kind = 7;
    */
@@ -273,7 +323,7 @@ export type WebTicket = Message<"gateway.v1.WebTicket"> & {
  * Use `create(WebTicketSchema)` to create a new message.
  */
 export const WebTicketSchema: GenMessage<WebTicket> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel_stream, 8);
+  messageDesc(file_gateway_v1_tunnel_stream, 9);
 
 /**
  * ExecFrame is one frame of an exec stream: output chunks, then the exit code.
@@ -310,5 +360,5 @@ export type ExecFrame = Message<"gateway.v1.ExecFrame"> & {
  * Use `create(ExecFrameSchema)` to create a new message.
  */
 export const ExecFrameSchema: GenMessage<ExecFrame> = /*@__PURE__*/
-  messageDesc(file_gateway_v1_tunnel_stream, 9);
+  messageDesc(file_gateway_v1_tunnel_stream, 10);
 

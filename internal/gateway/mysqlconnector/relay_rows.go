@@ -34,7 +34,7 @@ func (r *relayer) row(n int, seq byte, first []byte) error {
 		if n < maxPayload {
 			return r.hooked(n, seq, first)
 		}
-		_, _ = r.hook(nil, r.binary, r.info.Types) // the hook learns of the cut
+		_, _, _ = r.hook(nil, r.binary, r.info.Cols) // the hook learns of the cut
 		if err := r.stop("werbot: result truncated at " + strconv.FormatInt(r.info.Bytes, 10) + " bytes"); err != nil {
 			return err
 		}
@@ -61,9 +61,10 @@ func (r *relayer) hooked(n int, seq byte, first []byte) error {
 		}
 		body, left = r.buf, 0
 	}
-	out, stop := r.hook(body, r.binary, r.info.Types)
-	var err error
+	out, stop, err := r.hook(body, r.binary, r.info.Cols)
 	switch {
+	case err != nil:
+		return err
 	case stop != "":
 		err = r.stop(stop)
 	case out == nil:

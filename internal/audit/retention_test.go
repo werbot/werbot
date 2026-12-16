@@ -76,7 +76,7 @@ func (e retEnv) exists(t *testing.T, table string) bool {
 
 func (e retEnv) run(t *testing.T, retention time.Duration, now time.Time) error {
 	t.Helper()
-	return audit.NewRetention(e.pool, retention, slog.New(slog.DiscardHandler)).Run(t.Context(), now)
+	return audit.NewRetention(e.pool, retention, nil, slog.New(slog.DiscardHandler)).Run(t.Context(), now)
 }
 
 type gapData struct {

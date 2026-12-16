@@ -1,6 +1,20 @@
-import { expect, test } from 'vitest';
-import { groupHeading, itemFor, navSections, sectionFor } from './nav';
+import { expect, test, vi } from 'vitest';
+import { groupHeading, itemFor, navSections as sections, sectionFor } from './nav';
 
+// stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
+vi.mock('#lib/ext/nav.js', () => ({
+	navItems: [
+		{ href: '/ee/reviews', label: () => 'Reviews', icon: 'filter_check', feature: 'access_reviews', section: 'organization' },
+		{ href: '/ee/oncall', label: () => 'On-call', icon: 'people', feature: 'oncall' },
+		{ href: '/ee/moderation', label: () => 'Moderation', icon: 'eye', feature: 'moderation', group: () => 'Activity' }
+	]
+}));
+vi.mock('#lib/ext/settings.js', () => ({
+	settingsSections: [{ href: '/settings/license', label: () => 'License', icon: 'key', feature: 'saml', roles: ['owner'] }]
+}));
+
+const NONE = { features: [] };
+const navSections = (manager: boolean) => sections(manager, NONE, manager ? 'owner' : 'member');
 const hrefs = (s: { items: { href: string }[] }) => s.items.map((i) => i.href);
 const byId = (manager: boolean, id: string) => navSections(manager).find((s) => s.id === id)!;
 
@@ -52,4 +66,54 @@ test('nested paths', () => {
 
 test('unknown path', () => {
 	expect(sectionFor(navSections(true), '/nope').id).toBe('dashboard');
+});
+
+test('extension items join their section when licensed', () => {
+	const f = { features: ['access_reviews', 'oncall', 'saml'] };
+	const ids = (role: string, manager = true) => sections(manager, f, role);
+	const org = ids('owner').find((s) => s.id === 'organization')!;
+	expect(hrefs(org)).toEqual(['/members', '/teams', '/settings/sso', '/settings/ca', '/settings/audit-export', '/settings/secret-stores', '/audit', '/settings/license', '/settings', '/ee/reviews']);
+	// a settings section sits in the Security group; it adds no second heading
+	expect(org.items.find((i) => i.href === '/settings/license')?.group?.()).toBe('Security');
+	expect(org.items.map((_, i) => groupHeading(org.items, i)).filter(Boolean)).toEqual(['People', 'Security', 'General']);
+	// no section given: Access
+	expect(hrefs(ids('member', false).find((s) => s.id === 'access')!)).toContain('/ee/oncall');
+	// roles: the owner-only section is hidden from an admin
+	expect(hrefs(ids('admin').find((s) => s.id === 'organization')!)).not.toContain('/settings/license');
+	// unlicensed: hidden
+	expect(sections(true, { features: ['saml'] }, 'owner').flatMap(hrefs)).not.toContain('/ee/reviews');
+});
+
+test('an extension item of a core group joins that group', () => {
+	const access = sections(true, { features: ['moderation'] }, 'owner').find((s) => s.id === 'access')!;
+	expect(hrefs(access)).toEqual(['/resources', '/resources/presets', '/gateways', '/hosts', '/sessions', '/requests', '/agents', '/locks', '/ee/moderation', '/policies/approvals', '/policies/commands', '/policies/paths', '/policies/terminal', '/policies/mfa', '/policies/custom']);
+	expect(access.items.map((_, i) => groupHeading(access.items, i)).filter(Boolean)).toEqual(['Infrastructure', 'Activity', 'Policies']);
+});
+
+test('every menu item has its own icon across all sections', () => {
+	const items = navSections(true).flatMap((s) => s.items);
+	const repeats = items.filter((it, i) => items.findIndex((x) => x.icon === it.icon) !== i).map((it) => `${it.icon} ${it.href}`);
+	expect(items.length).toBeGreaterThan(20);
+	expect(repeats).toEqual([]);
+});
+
+// menu pages that have no empty state; any other menu page must have one
+const withoutEmptyState = ['/settings/ca', '/settings', '/profile'];
+const pages = import.meta.glob('/src/routes/**/+page.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+test('every empty state of a menu page shows its menu icon', () => {
+	const items = navSections(true).flatMap((s) => s.items);
+	const wrong: string[] = [];
+	for (const { href, icon } of items) {
+		const src = pages[`/src/routes/(app)${href}/+page.svelte`];
+		const icons = [...(src ?? '').matchAll(/<EmptyState\b[^>]*?\bicon="([^"]+)"/g)].map((x) => x[1]);
+		const empties = (src ?? '').split('<EmptyState').length - 1;
+		if (src === undefined) wrong.push(`${href}: no page`);
+		else if (withoutEmptyState.includes(href)) {
+			if (empties > 0) wrong.push(`${href}: has an empty state, drop it from withoutEmptyState`);
+		} else if (empties === 0) wrong.push(`${href}: no empty state`);
+		else if (icons.length !== empties || icons.some((i) => i !== icon)) wrong.push(`${href}: ${icons.join(',') || 'no icon'} instead of ${icon}`);
+	}
+	expect(items.length).toBeGreaterThan(20);
+	expect(wrong).toEqual([]);
 });

@@ -14,15 +14,21 @@ import (
 	"github.com/werbot/werbot/sdk/secrets"
 )
 
-// SetRef stores a vault:// reference as the credential of a resource in slot,
-// replacing a sealed value. The store must exist in orgID and be offered to
-// the resource's pool; a version needs KV v2 when the mount is known as v1.
-// The agent_readonly slot marks the resource pending, as Set does.
+// SetRef stores a reference as the credential of a resource in slot,
+// replacing a sealed value. The store must exist in orgID, be offered to the
+// resource's pool, match the reference scheme and allow the reference by the
+// rules and license of its kind (refAllowed). The agent_readonly slot marks
+// the resource pending, as Set does; the admin slot needs SetAdmin.
 func (s *Service) SetRef(ctx context.Context, orgID, resourceID uuid.UUID, slot string, kind connector.CredentialKind, ref string) error {
-	if err := checkSlot(slot); err != nil {
+	if err := checkUnnamedSlot(slot); err != nil {
 		return err
 	}
-	if err := checkRefKind(kind); err != nil {
+	return s.setRef(ctx, dbq.UpsertCredentialParams{OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Slot: slot}, ref)
+}
+
+// setRef checks ref against arg.Kind and its store, and writes it into arg.
+func (s *Service) setRef(ctx context.Context, arg dbq.UpsertCredentialParams, ref string) error {
+	if err := checkRefKind(connector.CredentialKind(arg.Kind)); err != nil {
 		return err
 	}
 	r, err := secrets.ParseRef(ref)
@@ -30,8 +36,8 @@ func (s *Service) SetRef(ctx context.Context, orgID, resourceID uuid.UUID, slot 
 		return invalid("invalid credential reference")
 	}
 	canonical := r.String()
-	arg := dbq.UpsertCredentialParams{OrgID: orgID, ResourceID: resourceID, Kind: string(kind), Ref: &canonical, Slot: slot}
-	return s.write(ctx, arg, func(st Store) error { return refStoreAllows(ctx, st, orgID, resourceID, r) })
+	arg.Ref = &canonical
+	return s.write(ctx, arg, func(st Store) error { return s.refStoreAllows(ctx, st, arg.OrgID, arg.ResourceID, r) })
 }
 
 // checkRefKind refuses a kind without a value check and the kinds the server
@@ -47,8 +53,8 @@ func checkRefKind(kind connector.CredentialKind) error {
 }
 
 // refStoreAllows checks that the store of r exists in orgID, is offered to
-// the pool of resourceID and that a version is not asked of a KV v1 mount.
-func refStoreAllows(ctx context.Context, st Store, orgID, resourceID uuid.UUID, r secrets.Ref) error {
+// the pool of resourceID and allows r (refAllowed).
+func (s *Service) refStoreAllows(ctx context.Context, st Store, orgID, resourceID uuid.UUID, r secrets.Ref) error {
 	pool, err := st.GetResourcePool(ctx, dbq.GetResourcePoolParams{ResourceID: resourceID, OrgID: orgID})
 	if err != nil {
 		return err // no row: notFound
@@ -63,12 +69,29 @@ func refStoreAllows(ctx context.Context, st Store, orgID, resourceID uuid.UUID, 
 	if pool == nil || !slices.Contains(store.PoolIds, *pool) {
 		return ErrStoreNotForPool
 	}
-	mounts, err := decodeObject[int](store.KvMounts)
+	return s.refAllowed(store, r)
+}
+
+// refAllowed checks r against its store's kind: the kind is known, its
+// scheme is r's, the license allows a new reference (a change: an expired
+// license refuses it, C17) and the kind's ValidateRef passes.
+func (s *Service) refAllowed(row dbq.ShareRefStoreRow, r secrets.Ref) error {
+	d, err := describe(row.Kind)
 	if err != nil {
 		return err
 	}
-	if r.Version > 0 && mounts[r.Mount] == 1 {
-		return invalid("version requires kv v2")
+	if d.Scheme() != refScheme(r) {
+		return ErrSchemeMismatch
+	}
+	if err := s.licensed(d); err != nil {
+		return err
+	}
+	store, err := withMaps(secrets.Store{Name: r.Store, Kind: row.Kind, AuthMethod: row.AuthMethod}, row.KvMounts, row.AuthConfig)
+	if err != nil {
+		return err
+	}
+	if err := d.ValidateRef(store, r); err != nil {
+		return invalid(err.Error())
 	}
 	return nil
 }

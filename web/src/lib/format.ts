@@ -6,9 +6,12 @@ export function fmt(ts?: Timestamp): string {
 	return ts ? timestampDate(ts).toLocaleString() : '—';
 }
 
-/** "Apr 11, 2026": a day with the month as a word, never ambiguous like 04/11/2026. */
-export function fmtDay(ts?: Timestamp, locale = getLocale()): string {
-	return ts ? timestampDate(ts).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+/**
+ * "Apr 11, 2026": a day with the month as a word, never ambiguous like 04/11/2026.
+ * The day is the one in timeZone ('UTC' for UTC days such as license dates), by default the browser's.
+ */
+export function fmtDay(ts?: Timestamp, locale = getLocale(), timeZone?: string): string {
+	return ts ? timestampDate(ts).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone }) : '—';
 }
 
 export function fmtShort(ts?: Timestamp): string {

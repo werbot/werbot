@@ -218,6 +218,14 @@ Check: `gh api repos/werbot/werbot/pages --jq .status` prints `built`; `curl -fs
 - Known limits: the L5 and L6 results of step 4.1 with the host they ran on, and every row the owner accepted by profile.
 - Verification: link [docs/security.md](../security.md#verifying-releases).
 
+## sdk v1 freeze
+
+The Go SDK freezes with the first release tag of phase 4 ([sdk.md](../sdk.md)).
+
+- [ ] Before the tag: `docs/sdk.md` on the release commit has the second line `Status: v1 (frozen)` and `make sdk-apidiff` prints `sdk-apidiff: sdk v1 is not frozen in any tag yet`.
+- [ ] After the tag: `make sdk-apidiff` compares `sdk`, `sdk/gateway`, `sdk/secrets`, `sdk/audit` and `sdk/recordings` with that tag and prints `sdk-apidiff: 5 packages compatible with <tag>`. From now on a removed or changed export, or a method added to an interface modules implement, fails it.
+- [ ] Branch protection of `main`: add the `sdk-apidiff` job to the required status checks (as in step 9).
+
 ## Owner decisions (2026-11-14)
 
 - The image tag `latest` goes only to releases without a suffix. A candidate never moves it.

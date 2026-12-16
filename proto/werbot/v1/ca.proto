@@ -4,8 +4,10 @@ package werbot.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
-// CAService shows and rotates the organization's target and host SSH CAs;
-// owners and admins only. Private keys never leave the server.
+// CAService shows and rotates the organization's user, target and host SSH
+// CAs, owners and admins only, and the installation's OAuth AS key, owners of
+// the first organization only. A new key is built in or made in a key store
+// of the organization. Private keys never leave the server.
 service CAService {
   rpc ListCAs(ListCAsRequest) returns (ListCAsResponse);
   rpc StartRotation(StartRotationRequest) returns (StartRotationResponse);
@@ -14,30 +16,37 @@ service CAService {
 
 // OrgCA is one CA of the organization.
 message OrgCA {
-  // "target" | "host"
+  // "user" | "target" | "host" | "oauth"
   string purpose = 1;
   int32 generation = 2;
-  // authorized_keys line
+  // authorized_keys line; the JWK JSON for "oauth"
   string public_key = 3;
-  // authorized_keys line of the next key; set only while rotating
+  // authorized_keys line (JWK JSON for "oauth") of the next key; set only while rotating
   string next_public_key = 4;
   // "standby" | "rotating"
   string rotation_state = 5;
-  // non-revoked, unexpired hosts not renewed since the rotation started; 0 in standby
+  // non-revoked, unexpired hosts not renewed since the rotation started; 0 in
+  // standby and for "user" and "oauth"
   int32 hosts_pending = 6;
   google.protobuf.Timestamp rotation_started_at = 7;
+  // key store kind holding the current key; "" when built in
+  string key_store = 8;
+  // key store kind holding the next key; "" when built in or not rotating
+  string next_key_store = 9;
 }
 
 message ListCAsRequest {}
 message ListCAsResponse {
-  // target first, then host
+  // user, target, host, then oauth (owners of the first organization only)
   repeated OrgCA cas = 1;
 }
 
 message StartRotationRequest {
   string purpose = 1 [(buf.validate.field).string = {
-    in: ["target", "host"]
+    in: ["user", "target", "host", "oauth"]
   }];
+  // key store kind to make the next key in; "" for a built-in key
+  string key_store = 2 [(buf.validate.field).string.pattern = "^([a-z][a-z0-9_]{0,31})?$"];
 }
 message StartRotationResponse {
   OrgCA ca = 1;
@@ -45,9 +54,10 @@ message StartRotationResponse {
 
 message FinishRotationRequest {
   string purpose = 1 [(buf.validate.field).string = {
-    in: ["target", "host"]
+    in: ["user", "target", "host", "oauth"]
   }];
-  // finish while hosts are still pending
+  // finish while hosts are still pending (target, host) or certificates or
+  // tokens of the previous key are still valid (user, oauth)
   bool force = 2;
 }
 message FinishRotationResponse {

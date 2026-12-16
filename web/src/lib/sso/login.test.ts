@@ -1,0 +1,18 @@
+import { expect, test } from 'vitest';
+import { isSSOError, ssoStartHref } from './login.js';
+
+test('ssoStartHref picks start route by kind', () => {
+	expect(ssoStartHref({ id: 'a1', kind: 'oidc' }, '/hosts?tab=1')).toBe('/api/oidc/a1/start?next=%2Fhosts%3Ftab%3D1');
+	expect(ssoStartHref({ id: 'b2', kind: 'saml' }, '/hosts')).toBe('/api/sso/saml/b2/start?next=%2Fhosts');
+	expect(ssoStartHref({ id: 'b2', kind: 'saml' }, null)).toBe('/api/sso/saml/b2/start?next=%2F');
+	// a next outside this origin falls back to the root
+	expect(ssoStartHref({ id: 'a1', kind: 'oidc' }, '//elsewhere.example')).toBe('/api/oidc/a1/start?next=%2F');
+});
+
+test('isSSOError', () => {
+	expect(isSSOError('sso')).toBe(true);
+	expect(isSSOError('oidc')).toBe(true);
+	expect(isSSOError('other')).toBe(false);
+	expect(isSSOError('')).toBe(false);
+	expect(isSSOError(null)).toBe(false);
+});

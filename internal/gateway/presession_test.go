@@ -37,7 +37,8 @@ var preCalls atomic.Int64
 type preConn struct{ funcConn }
 
 // PreSession of "prehandled" handles the stream, "predenied" refuses it,
-// "prepanic" panics; any other resource needs 8 bytes and starts database "app".
+// "prepanic" panics; any other resource needs 8 bytes and starts database "app"
+// with the state "pre-state".
 func (preConn) PreSession(_ context.Context, r Resource, peek func(int) ([]byte, error), _ io.ReadWriteCloser) (PreSessionResult, error) {
 	preCalls.Add(1)
 	switch r.Name {
@@ -51,7 +52,7 @@ func (preConn) PreSession(_ context.Context, r Resource, peek func(int) ([]byte,
 	if _, err := peek(8); err != nil {
 		return PreSessionResult{}, err
 	}
-	return PreSessionResult{DBName: "app"}, nil
+	return PreSessionResult{DBName: "app", State: "pre-state"}, nil
 }
 
 // Probe dials the resource name on port 5432.
@@ -149,6 +150,7 @@ func TestPipelinePreSessionDBName(t *testing.T) {
 	require.NoError(t, err)
 	defer e.p.abort(s)
 	require.Equal(t, "app", sessionAgent(s.ID).DBName)
+	require.Equal(t, "pre-state", s.PreSession, "the connector's state reaches its session")
 	require.Equal(t, 1, e.startCalls())
 }
 

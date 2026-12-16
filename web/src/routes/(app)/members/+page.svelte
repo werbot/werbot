@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { activeTab, tabLinks } from '#lib/tabs.js';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { Button, EmptyState, Modal, Skeleton, Table, Tabs, FilledField, toast, type SelectOption } from '#lib/ui/index.js';
+	import { Button, Chip, EmptyState, Modal, Skeleton, Table, Tabs, FilledField, Tooltip, toast, type SelectOption } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { members, teams as teamsApi } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
@@ -12,6 +12,7 @@
 	import type { Team } from '#lib/gen/werbot/v1/team_pb.js';
 	import MemberDrawer from '#lib/members/MemberDrawer.svelte';
 	import RoleLabel from '#lib/members/RoleLabel.svelte';
+	import { memberStatus } from '#lib/members/status.js';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import Ago from '#lib/Ago.svelte';
 	import CellLead from '#lib/CellLead.svelte';
@@ -42,6 +43,7 @@
 	let inviteEmail = $state('');
 	let inviteRole = $state(String(Role.MEMBER));
 	let removing = $state<Member | null>(null);
+	let reactivating = $state<Member | null>(null);
 
 	const date = (ts?: Parameters<typeof timestampDate>[0]) => (ts ? timestampDate(ts).toLocaleDateString() : '');
 
@@ -85,6 +87,12 @@
 		if (member?.user) await run(() => members.removeMember({ userId: member.user!.id }), m.common_deleted());
 	}
 
+	async function reactivate() {
+		const member = reactivating;
+		reactivating = null;
+		if (member?.user) await run(() => members.reactivateMember({ userId: member.user!.id }));
+	}
+
 	const setRole = (member: Member, role: number) => run(() => members.updateMemberRole({ userId: member.user!.id, role }));
 	const current = $derived(list.find((x) => x.user?.id === selected) ?? null);
 	const tabOptions = $derived([
@@ -124,6 +132,7 @@
 				<th></th>
 			{/snippet}
 			{#each list as member (member.user?.id)}
+				{@const status = memberStatus(member)}
 				<tr>
 					<td>
 						<CellLead icon="person" avatar={member.user?.login}>
@@ -132,7 +141,14 @@
 						</CellLead>
 					</td>
 					<td class="muted">{member.user?.login}</td>
-					<td><RoleLabel role={member.role} /></td>
+					<td>
+						<span class="role">
+							<RoleLabel role={member.role} />
+							{#if status.disabled}
+								<Tooltip text={m.members_disabled_reason({ reason: status.reason })}><Chip size={20}>{m.members_status_disabled()}</Chip></Tooltip>
+							{/if}
+						</span>
+					</td>
 					<td class="muted"><Ago ts={member.joinedAt} /></td>
 					<td class="more">
 						<RowMenu
@@ -168,7 +184,7 @@
 	{/if}
 </PageBody>
 
-<!-- Escape reaches the drawer too: ignore it while the remove confirm or a menu is open -->
+<!-- Escape reaches the drawer too: ignore it while a confirm or a menu is open -->
 <MemberDrawer
 	member={current}
 	{teams}
@@ -176,8 +192,9 @@
 	{roleOptions}
 	joined={current ? date(current.joinedAt) : ''}
 	onremove={() => (removing = current)}
+	onreactivate={() => (reactivating = current)}
 	onrole={(role) => current && setRole(current, role)}
-	onclose={() => !removing && !menuOpen && (selected = '')}
+	onclose={() => !removing && !reactivating && !menuOpen && (selected = '')}
 />
 
 <Modal bind:open={inviting} title={m.members_invite()} width={480}>
@@ -199,6 +216,14 @@
 	{/snippet}
 </Modal>
 
+<Modal open={reactivating !== null} onclose={() => (reactivating = null)} title={m.members_reactivate()}>
+	<p>{m.members_reactivate_confirm()}</p>
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (reactivating = null)}>{m.common_cancel()}</Button>
+		<Button size={40} variant="solid" onclick={reactivate}>{m.members_reactivate()}</Button>
+	{/snippet}
+</Modal>
+
 <style>
 	form {
 		display: flex;
@@ -213,5 +238,11 @@
 
 	.more {
 		text-align: right;
+	}
+
+	.role {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--miso-sp-08);
 	}
 </style>

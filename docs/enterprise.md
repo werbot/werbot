@@ -1,0 +1,196 @@
+# Werbot Enterprise
+
+Werbot comes in two editions built from the same core:
+
+- **Community**: `werbot-server` and the `werbot` client from this repository.
+- **Enterprise**: `werbot-ee`, the Enterprise build of `werbot-server`. It is the same server with Enterprise modules compiled in, and it has the same roles: `server`, `gateway`, `web`, `migrate`, `healthcheck` and `version` ([configuration.md](configuration.md)). Like `werbot-server` it runs on Linux and macOS only. The client stays `werbot`: it is the same for both editions.
+
+The modules need a license. Without one `werbot-ee` works exactly like Community. The edition is reported by `SystemService.GetFeatures`: `enterprise` when the binary has at least one module, otherwise `community`.
+
+The customer guide to the license page is on the documentation site: [Enterprise license](https://docs.werbot.com/enterprise/license/). Modules are built on the frozen Go SDK: [sdk.md](sdk.md).
+
+## Modules
+
+The customer guides are on the documentation site: [Install](https://docs.werbot.com/enterprise/install/), [License](https://docs.werbot.com/enterprise/license/), [Upgrading](https://docs.werbot.com/enterprise/upgrading/), [API stability](https://docs.werbot.com/enterprise/api-stability/) and [Security](https://docs.werbot.com/enterprise/security/). Each module of `werbot-ee`, the license feature that grants it and its guide:
+
+| Module | Directory | Feature | Guide |
+| --- | --- | --- | --- |
+| `ai` | `ee/ai` | `ai_assistant` | [AI assistant](https://docs.werbot.com/enterprise/ai/) |
+| `approvals` | `ee/approvals` | `approval_chains` | [Approval chains](https://docs.werbot.com/enterprise/approval-chains/) |
+| `dyncreds` | `ee/dyncreds` | `dynamic_db_users` | [Dynamic database users](https://docs.werbot.com/enterprise/dynamic-db-users/) |
+| `itsm` | `ee/itsm` | `itsm` | [Ticket systems](https://docs.werbot.com/enterprise/itsm/) |
+| `kms` | `ee/kms` | `kms` | [Key stores](https://docs.werbot.com/enterprise/kms/) |
+| `license` | `ee/license` | — | [License](https://docs.werbot.com/enterprise/license/) |
+| `links` | `ee/links` | `chatops`, `oncall`, `itsm` | [Linked accounts](https://docs.werbot.com/enterprise/chatops/#linked-accounts) |
+| `moderation` | `ee/moderation` | `moderated_sessions` | [Moderated sessions](https://docs.werbot.com/enterprise/moderation/) |
+| `pagerduty` | `ee/pagerduty` | `oncall` | [On-call](https://docs.werbot.com/enterprise/oncall/) |
+| `pii` | `ee/pii` | `pii_masking` | [PII masking](https://docs.werbot.com/enterprise/pii/) |
+| `reports` | `ee/reports` | `compliance_reports` | [Compliance reports](https://docs.werbot.com/enterprise/compliance-reports/) |
+| `reviews` | `ee/reviews` | `access_reviews` | [Access reviews](https://docs.werbot.com/enterprise/access-reviews/) |
+| `rotation` | `ee/rotation` | `rotation` | [Password rotation](https://docs.werbot.com/enterprise/rotation/) |
+| `scim` | `ee/scim` | `scim` | [SCIM provisioning](https://docs.werbot.com/enterprise/scim/) |
+| `secrets` | `ee/secrets` | `cloud_secrets` | [Secret stores](https://docs.werbot.com/enterprise/secrets/) |
+| `siem_datadog` | `ee/siem/datadog` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `siem_elastic` | `ee/siem/elastic` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `siem_qradar` | `ee/siem/qradar` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `siem_sentinel` | `ee/siem/sentinel` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `siem_splunk` | `ee/siem/splunk` | `siem` | [SIEM sinks](https://docs.werbot.com/enterprise/siem/) |
+| `simulate` | `ee/simulate` | `policy_simulation` | [Policy simulation](https://docs.werbot.com/enterprise/policy-simulation/) |
+| `slack` | `ee/slack` | `chatops` | [Chat approvals](https://docs.werbot.com/enterprise/chatops/) |
+| `ssf` | `ee/ssf` | `ssf` | [Shared Signals](https://docs.werbot.com/enterprise/ssf/) |
+| `sso` | `ee/sso` | `saml`, `ldap` | [SAML](https://docs.werbot.com/enterprise/sso-saml/), [LDAP and Active Directory](https://docs.werbot.com/enterprise/sso-ldap/) |
+| `teams` | `ee/teams` | `chatops` | [Chat approvals](https://docs.werbot.com/enterprise/chatops/) |
+| `telegram` | `ee/telegram` | `chatops` | [Chat approvals](https://docs.werbot.com/enterprise/chatops/) |
+| `worm` | `ee/worm` | `worm` | [Recording retention](https://docs.werbot.com/enterprise/worm/) |
+
+The `license` module needs no feature: it makes the edition `enterprise` and adds the license page to the web UI. The license states and what an expired license still allows: [License](#license).
+
+A module is part of the binary; nothing is loaded at run time. On every start:
+
+1. The server applies the migrations of every module, licensed or not. Each module keeps its own version table (`goose_db_version_ee_<module>`), and its tables start with `ee_`. The core never reads them, so moving back to Community leaves them unused.
+2. The server initializes every module, licensed or not. The module mounts its handlers under its own namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/`.
+3. The server gates each module by its license grant. While the module has no grant, its Connect handlers answer `PermissionDenied` `feature not licensed` and its HTTP handlers `403` `text/plain` `feature not licensed`, before the module sees the request. The module runs no background work: no jobs, no cluster-wide singletons, no subscriptions.
+
+When a license arrives, changes or goes, modules start or stop their background work within seconds, without a restart.
+
+A module's periodic jobs run once when its background work starts (a restart or a new grant), then on their interval.
+
+The `sso` module adds SAML 2.0 and LDAP/Active Directory sign-in as connectors of the core login page ([sso.md](sso.md)).
+
+The `scim` module serves SCIM 2.0 (`/api/ee/scim/v2/`) for Entra ID and Okta provisioning, and the `ssf` module receives OpenID Shared Signals (push and poll) for CAEP and RISC events. Both disable members and revoke sessions through the core in one transaction ([sso.md](sso.md#disabling-a-member)). Only owners change SAML and LDAP providers, the SCIM token (rotate, delete) and Shared Signals streams, with a fresh second factor; admins read them. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. For these modules: `DeleteIdP`, `ScimService/DeleteToken`, `SSFService/DeleteStream` and an `UpdateSAML`/`UpdateLDAP` that only turns the provider off pass and are audited; the module checks the license itself.
+
+The `approvals` module adds approval chains: a manual approval policy names up to 10 steps, each approved by `min_approvals` of its people, with step timeouts that expire a request and never approve it. The `pagerduty` module asks PagerDuty who is on call when a person requests access and either approves the on-call requester until the shift ends or adds the people on call as approvers. Both plug into the core approval path through approval rules and creation hooks ([jit.md](jit.md#votes-and-approval-rules)).
+
+The `slack`, `teams` and `telegram` modules (feature `chatops`) post approvals to Slack, Microsoft Teams and Telegram with approve and deny buttons; a press is a vote of the member who linked that chat account, and only under policies with `chat_approve` ([jit.md](jit.md#chat-approvals)). The `links` module holds the account links of chat, PagerDuty, Jira and ServiceNow users and the chat settings.
+
+The `itsm` module (feature `itsm`) connects requests to Jira and ServiceNow: an approval policy can require a ticket that the module checks when the request is created and every 5 minutes while its grants last, or have the module open a ticket for each request that waits for approval and, with `approve_by_ticket`, count the approvals in that ticket as votes ([jit.md](jit.md#request-ticket)). With the license expired, the `approvals`, `links`, `pagerduty` and `itsm` modules check the license themselves: `DeleteChain`, `DeleteChannel`, a `SetChannel` that only turns an enabled channel off, `OnCallService/SetConfig` with an empty key, `SetPolicyOnCall` without schedules, `ITSMService/SetConfig` with an empty config of a system and no secret (it deletes that system's settings) and `SetPolicyTicket` without a ticket pass and are audited; any other change is refused with `license expired`. A ticket rule cannot be turned to `require_ticket` false instead: without it the module opens a ticket for every request.
+
+The `siem_splunk`, `siem_elastic`, `siem_sentinel`, `siem_qradar` and `siem_datadog` modules (feature `siem`) add audit export sink kinds that write to Splunk HEC, Elasticsearch, Microsoft Sentinel, IBM QRadar and Datadog; the core runs their export like any sink ([audit-export.md](audit-export.md#sink-kinds); customer guide: [SIEM sinks](https://docs.werbot.com/enterprise/siem/)).
+
+The `secrets` module (feature `cloud_secrets`) registers the secret store kinds `aws_sm`, `gcp_sm`, `azure_kv`, `conjur`, `cyberark_ccp` and `delinea_ss` with `sdk/secrets`: a credential references them like Vault (`aws://`, `gcp://`, `azure://`, `conjur://`, `ccp://`, `delinea://`), the stores live in the core `secret_store` table and the gateway logs in with the pool's workload identity or a stored key ([gateway.md](gateway.md#workload-identity), [connectors.md](connectors.md#secret-store-references); customer guide: [Secret stores](https://docs.werbot.com/enterprise/secrets/)).
+
+The `kms` module (feature `kms`) registers the key store kinds `aws_kms`, `gcp_kms`, `azure_kv` and `pkcs11` with `Host.AddKeyStore`: an organization keeps one store per kind in `ee_key_store`, its secret sealed, and its user, target and host CA keys, and the installation's OAuth signing key, move into a store by rotation; only the server signs with them ([ssh-ca.md](ssh-ca.md#ca-keys-in-a-key-store); customer guide: [Key stores](https://docs.werbot.com/enterprise/kms/)).
+
+The `worm` module (feature `worm`) locks finished recordings with S3 Object Lock through the core `recording.lock` hook: a retention rule of the organization (`ee_recording_retention_rule`) picks recordings by all resources, resource IDs or labels, and the first match by priority sets `governance` or `compliance` retention on every object of the recording until the lock time plus its days; that date replaces the organization's recording retention ([audit-export.md](audit-export.md#retention)). A rule is saved only while the bucket has Object Lock ([failure-modes.md](failure-modes.md)). Legal holds (`ee_legal_hold`) name users, resources and sessions within a time window; the module keeps the sessions they matched, puts S3 legal holds on their objects while the bucket can lock, and answers the core's hold checks of `recording.retention` and `audit.retention` with or without a license. With the license expired, rules may only be deleted, and legal holds may still be created and released (customer guide: [Recording retention](https://docs.werbot.com/enterprise/worm/)).
+
+The `dyncreds` module (feature `dynamic_db_users`) gives each session of a `postgres`, `mysql` or `mongodb` resource its own database user: a credential issuer on the gateway creates `wb-<login>-<session suffix>` with the resource's admin credential ([connectors.md](connectors.md#admin-slot)) and drops or locks it when the session ends, and a sweeper on the instance that owns the resource ends the users of sessions that are gone. Its settings travel in the snapshot part `dyncreds`; sessions of enabled resources require the module and open only on instances that run it ([gateway.md](gateway.md#enterprise-modules); customer guide: [Dynamic database users](https://docs.werbot.com/enterprise/dynamic-db-users/)).
+
+The `rotation` module (feature `rotation`) changes the primary password of a `postgres`, `mysql`, `mongodb` or `ssh` resource after its last session: the gateway asks the server for a lease and a new password (`rotation.begin`), sets it on the target with the admin credential or the account itself, checks it, sets the old one back on failure and reports the result (`rotation.result`); only then does the server store the new password. Failed rotations are retried from the snapshot part `rotation` (customer guide: [Password rotation](https://docs.werbot.com/enterprise/rotation/)).
+
+The `moderation` module (feature `moderated_sessions`) holds a session until moderators watch it: a moderation rule names whose terminal and database sessions on which resources wait, who moderates them and how many moderators must be present. Its rules travel in the snapshot part `moderation`; its session gate on the gateway shows the wait, refuses the channels a moderator cannot watch, and starts, pauses or ends the session on the moderators' commands ([gateway.md](gateway.md#session-gates)). Moderators watch and command the session in the browser ([web-terminal.md](web-terminal.md#moderation); customer guide: [Moderated sessions](https://docs.werbot.com/enterprise/moderation/)).
+
+The `pii` module (feature `pii_masking`) masks personal data in session output: a PII rule names whose sessions on which resources are masked, its detectors (cards, IBANs, e-mail addresses, phone numbers, US SSN, Russian INN and SNILS, and RE2 expressions of its own), its mode (`mask`, `redact` or `hash`, an HMAC with a key of the organization that a gateway gets per session through the module call `pii.hash_key`) and the columns left as they are. Its rules travel in the snapshot part `pii`, without the key; its output filter on the gateway merges the rules that cover a session and masks the session's output ([gateway.md](gateway.md#output-filters)). While the organization has an enabled rule, its sessions require the module. Its text masker redacts the command text of [command explanations](llm.md#explain) with the detectors of the enabled rules. With the license expired, masking goes on and rules may only be turned off or deleted (customer guide: [PII masking](https://docs.werbot.com/enterprise/pii/)).
+
+The `reviews` module (feature `access_reviews`) runs access review campaigns. A campaign (`ee_review_campaign`) names the kinds of rights to review in a resource and team scope (bindings, team memberships, live grants, agent sponsorships), who reviews them (resource owners by the label `owner`, team leads, chosen users, then fallback reviewers) and who signs the run off. Each run takes a snapshot of the rights through `Host.Access().Items` into `ee_review_item`. A revoke removes the right through `Host.Access().Revoke` in the same transaction as the decision. The hourly job `reviews.tick` starts due runs and settles overdue ones by keeping or revoking undecided items. A signed run stores the SHA-256 digest of its items, and database triggers refuse any change to a signed run or its items. An item also records how many resources outside the campaign's scope its binding or team membership reaches, since a revoke removes the whole right. With the license expired, campaigns may only be stopped (`UpdateCampaign` that sets `period_months` to 0 and changes nothing else; the module checks the license itself) or deleted; runs, decisions, overdue revokes and sign-off keep working (customer guide: [Access reviews](https://docs.werbot.com/enterprise/access-reviews/)).
+
+The `reports` module (feature `compliance_reports`) builds SOC 2, ISO/IEC 27001:2022 and PCI DSS 4.0 reports from read-only checks over the live data. It reads the core tables in one repeatable-read, read-only transaction with a 60-second statement limit, plus `Host.Access().Items` and `Host.AuditRetention()`. It stores each report as HTML, CSV or JSON in `ee_report_run`, which a trigger keeps unchanged, for download at `/api/ee/reports/runs/<id>` (7 days, or 30 for a scheduled run). Schedules (`ee_report_schedule`) mail the link to owners and admins. A schedule of the inactive accounts report can also disable members inactive for 90 days with the reason `inactive`. Owners are never disabled, and nobody is while audit retention or the audit history is shorter than 90 days. Evidence holds named columns only, never secrets. With the license expired, schedules may only be deleted; reports, deliveries and auto-disable keep working (customer guide: [Compliance reports](https://docs.werbot.com/enterprise/compliance-reports/)).
+
+The `simulate` module (feature `policy_simulation`) decides recorded access again with draft policies through `Host.Policy().Simulate`. It also answers who can reach a resource now, or at a given time, through `Evaluate`, and which bindings and grants nobody used in a window. It stores nothing, changes no policy and writes no audit event; an organization may make 20 `Simulate` and `WhoCanAccess` calls an hour. Nothing in it is a setting, so it keeps working while the license is expired (customer guide: [Policy simulation](https://docs.werbot.com/enterprise/policy-simulation/)).
+
+The `ai` module (feature `ai_assistant`) uses the organization's LLM endpoint ([llm.md](llm.md)) through the [AI assistant services](#ai-assistant-services) and never lets the LLM decide access. Its `PolicyContext` gives every new approval a deterministic `risk` (command class, production labels, working hours, recent denials, break-glass, agent; at most 100) without the LLM, for `auto_condition` in approval policies ([jit.md](jit.md#auto-approval-conditions)). Without the feature there is no `risk`, so such conditions are false and approvals stay manual. `ExplainRisk` lets the LLM raise only the score shown, stored in `ee_ai_risk`; `approval.risk` never changes. With summaries on, a session hook queues `ai.summary` two minutes after each session ends; when a summary rule (`ee_ai_summary_rule`) matches it, the job sends the session's masked structured events, never its PTY output, and stores `ee_ai_summary`. `DraftPolicy` stores a checked Cedar draft (`ee_ai_policy_draft`) that only `ApplyPolicyDraft` (owner or admin, fresh second factor, once) turns into a custom policy, and `SearchAudit` runs the filter the LLM built with the caller's rights. Every LLM call is masked first (a masking error sends nothing) and paid from a daily token budget (`ee_ai_usage`, 200 000 tokens a UTC day by default, 0 turns the calls off). The daily job `ai.retention` (under the grant, expired included) deletes the rows of `ee_ai_summary` and `ee_ai_risk` created before `Host.AuditRetention()`, the drafts of `ee_ai_policy_draft` created or last applied before it and the `ee_ai_usage` days before it, in every organization; with no retention they are kept until the organization is deleted (`ee_ai_risk` also goes with its approval). Prompts and answers never reach the audit log, the logs or metric labels. With the license expired, summary rules cannot be created or changed and drafts cannot be applied; settings only narrow, rules can be deleted, and risk, summaries, drafts and search keep working (customer guide: [AI assistant](https://docs.werbot.com/enterprise/ai/)).
+
+A module masks output through the `sdk` interfaces `OutputFilter`, `SessionFilter` and `TextMasker`. On the gateway, `GatewayHost.AddOutputFilter` (from `InitGateway`, for a feature of its own) adds a filter that is asked for every session while its feature is enforced and returns the session's `SessionFilter` or none; the session's terminal and exec output and the values of database replies pass through it before the client, the recording, observers and moderators ([gateway.md](gateway.md#output-filters)). On the server, `Host.AddTextMasker` (from `Init`) adds a masker of the text that [command explanations](llm.md#explain) send to the LLM; it runs while its module is enforced.
+
+Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
+
+### Access management services
+
+Access reviews, compliance reports and policy simulation use three core services of `sdk.Host` ([sdk.md](sdk.md#host-services)):
+
+- `Host.Access()` lists the rights of an organization (`Items`: bindings, team memberships, live grants and agent sponsorships within an `AccessScope`, read as one consistent snapshot) and revokes one in the module's transaction (`Revoke`): the core service of the kind audits it (`access.binding.delete`, `access.grant.revoke`, `team.member_remove`, `agent.update` with status `frozen`, which also revokes the agent's profiles) with `data.reason`, by the acting user or by the system.
+- `Host.Policy()` evaluates access requests (`Evaluate`, at most 200 000) against the live policy with up to 20 drafts applied in memory: custom policies, command rules, MFA rules, resource rules and bindings, each given as the protojson of its create request and checked as that request is (`internal/policy/draft.go`). A draft is never stored, and evaluation writes nothing. `Simulate` decides again the decisions recorded in a window of at most 90 days (allowed sessions, policy denials and queries; at most 40 000 per source, the newest) without and with the drafts. It counts the records whose outcome became allowed, became denied or changed its obligations, with the 20 newest examples of each. SFTP sessions are counted as skipped (`internal/modules/policy.go`). `Schema` is the Cedar schema of custom policies.
+- `Host.AuditRetention()` is `WERBOT_AUDIT_RETENTION`, 0 when audit events are kept forever.
+
+`Identity.Deprovision` and `Identity.RevokeSessions` also accept the reason `inactive` (`sdk.ReasonInactive`) for members without activity for 90 days; the members page shows `Disabled by inactive`.
+
+### AI assistant services
+
+The AI assistant uses these core services of `sdk.Host` ([sdk.md](sdk.md#host-services)). Only licensed module code calls them; the core never lets an LLM decide access.
+
+- `Host.AddPolicyContext(p)` (from `Init`, for a feature of its own) adds a provider of auto-approval condition attributes (`risk`, 0–100). The core calls each enforced provider once per new approval, in registration order, outside any transaction, within `PolicyContextTimeout` (2 s); an error, a panic or the timeout drops its attributes and counts in `werbot_policy_context_errors_total{provider}`. Only `risk` is taken, a key two providers give is dropped, and a missing attribute makes a condition false ([jit.md](jit.md)). Providers run after the request's input is checked, so a request that policy matching refuses later still costs one call (`internal/access/policycontext.go`). `Approval` carries the facts `Classes`, `BreakGlass`, `ResourceLabels`, `RecentDenials` and `Risk` (nil when no provider gave one); the stored risk never changes after creation. `Approvals.View` returns an approval the caller may see and whether the caller may decide it, else `ErrNotFound`.
+- `Host.LLM()` is the organization's LLM endpoint ([llm.md](llm.md)): `Chat` returns the answer with its model and token counts (`ErrLLMNotConfigured`, `ErrLLMUnavailable`; errors never carry the response body), `Mask` masks resource secrets, the masking patterns and the modules' `TextMasker`s, and `ApprovalText` is the escaped command text of an approval.
+- `Host.AddSessionHook(h)` (from `Init`) tells `h` about every session the core closes: the first close by the gateway, a session the gateway no longer reports and a session of a lost gateway (`internal/session/service.go`). It runs while `h.Feature()` is enforced, an expired license included, in a savepoint of the closing transaction; an error or a panic rolls back only its own writes and is logged as `session hook failed` with the feature. Every query of a hook filters by the session's organization. `Host.Sessions()` reads a session (`Get`) and its structured events (`Events`): the command, the query log events and the audit events that target the session, at most 5000, the first and the last half when there are more (`internal/session/events.go`).
+- `Host.SearchAudit(ctx, f)` lists at most 50 audit events of the caller's organization, newest first, without their data, with the caller's rights: owners and admins only, never an agent token (`internal/modules/auditsearch.go`). `AuditFilter.Actor` matches a member of the organization by login or email.
+- `Policy.Validate` checks a custom Cedar policy as the API does; `Policy.CreateCustom` creates one in the module's transaction as the caller, an owner or admin with a fresh second factor (`internal/modules/policy.go`). `CustomPolicyInput.AuditData` joins the `custom_policy.create` audit event; the core keys `name` and `enabled` win.
+
+### Modules built for the deprecated `Feature` field
+
+The `sdk` field `Module.Feature` and the method `Host.Entitled` are deprecated in favour of `Module.Features` and `Host.License` ([sdk.md](sdk.md#compatibility)). They keep working: a non-empty `Feature` joins the module's features, and `Entitled(f)` reports whether the license enforces `f`.
+
+One behaviour changed. Before, the server skipped `Init` of a module that was not licensed. Now every registered module runs `Init`, and the host wrapper closes its handlers, subscriptions and background work until the license grants it. A module that guarded its own code with `Entitled` inside `Init` still works, but it no longer needs to.
+
+## License
+
+A license is a signed token issued for one installation. It names the customer, the expiry date, the licensed features and the limits. Werbot checks the signature offline: it never calls the vendor.
+
+### Installation ID
+
+Each installation has an ID, created once when the database is first set up. A license is issued for this ID, and a license for another installation is refused with `license: wrong installation`. The owner finds the ID on the license page of the Enterprise web UI (**Organization, License**) and in the answer of `LicenseService.GetLicense`.
+
+The ID lives in the database. A restored backup or a copy of the database has the same ID and accepts the same license. Use a copy only as a replacement of the installation, not as a second one.
+
+### Upload and delete
+
+Only owners of the installation's first organization upload or delete the license; other owners read it, and `GetLicense` answers `can_manage` false for them (`internal/system/rpc_license.go:37-52`). Upload and delete need a fresh second factor when the owner has one or the organization requires one for owners ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)). `SetLicense` refuses a token with `InvalidArgument`:
+
+| Message | Cause |
+| --- | --- |
+| `license: malformed` | Not a license token: wrong format, an unknown field or version. |
+| `license: unknown key` | Signed with a key this release does not know. |
+| `license: bad signature` | The signature does not match the content. |
+| `license: wrong installation` | Issued for another installation ID. |
+| `license: expired` | The expiry date has passed. |
+
+The server stores the token in the database. No API answer returns the token or its signature.
+
+Deleting the license sets the state to `none`: every module stops within seconds. The web UI asks for confirmation first.
+
+Every replica picks up a change within seconds. A replica also rereads the license every hour and after its `LISTEN` connection to PostgreSQL reconnects. Gateways get the license grants with their policy snapshot; a gateway that has no snapshot yet has no grants.
+
+### States
+
+| State | When | Modules | Module settings |
+| --- | --- | --- | --- |
+| `none` | No license, or one that no longer verifies. | Stopped. | Refused (`feature not licensed`). |
+| `valid` | More than 30 days before the expiry date. | Work. | Change. |
+| `warning` | Within 30 days before the expiry date. | Work. | Change. |
+| `grace` | Within 14 days after the expiry date. | Work. | Change. |
+| `expired` | 14 days or more after the expiry date. | Work as configured. | Frozen. |
+
+The grant of a feature has two parts. **Enforce**: the feature is in the license and the state is not `none`; the module's protections and background work run. **Configure**: Enforce, and the state is not `expired`; the module's settings may change.
+
+After the grace period the settings freeze: a module method that changes settings answers `FailedPrecondition` `license expired`. Everything already configured keeps working: protections, sign-in through the module, exports. An audit sink of a module kind may still be disabled or deleted ([audit-export.md](audit-export.md#sink-kinds)), dynamic database users and password rotation may still be turned off for a resource, moderation rules may still be deleted, PII rules may still be turned off or deleted, and key stores may still be tested and deleted. Retention rules may still be deleted, and legal holds may still be created and released. Upload a new license to unfreeze.
+
+A daily job (`license.check`) records the state. Each change writes the audit event `license.state` in every organization. Owners get an email when the state becomes `warning`, `grace` or `expired`, and again every 7 days in `warning` and `grace`. Owners and admins see a banner in the web UI.
+
+### Usage and limits
+
+A license may limit active users and active agents (`0` means no limit). A daily job (`license.usage`) counts them:
+
+- an **active user** logged in (`auth.login`) or started a session (`session.start`) within the last 30 days;
+- an **active agent** started a run within the last 30 days.
+
+Usage over a limit never blocks anyone. Owners get an email at most once every 7 days, and owners and admins see a banner.
+
+### Audit
+
+| Event | When |
+| --- | --- |
+| `license.set` | An owner of the first organization uploads a license. |
+| `license.delete` | An owner of the first organization deletes the license. |
+| `license.state` | The state changes (`data`: `from`, `to`, `license_id`), written by the system in every organization. |
+
+## Mixed gateway pools
+
+Run one edition per gateway pool. Modules that work on the gateway run only in `werbot-ee gateway`. Each gateway instance reports the modules it initialized in its heartbeat, and the Gateways page shows them per instance.
+
+When the online instances of a pool report different module sets, for example some run `werbot-server gateway` and some `werbot-ee gateway`, the pool is **degraded**: the Gateways page shows a badge and the API sets `Gateway.degraded` ([gateway.md](gateway.md#several-instances)). Replace or upgrade the odd instances. A session that requires a module opens only on an instance that runs it ([gateway.md](gateway.md#enterprise-modules)): any other instance refuses it and does not move it to another instance.
+
+## Command explanations
+
+Explaining command and plan approvals through an LLM is part of both editions and needs no license: [llm.md](llm.md).
+
+## Roadmap
+
+- Multi-region: not planned.
+- Multi-org / MSP: planned for a later release.

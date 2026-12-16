@@ -102,6 +102,12 @@ func (s *stack) shell(t *testing.T, key gossh.Signer, user string) (wait func() 
 	c, _, err := s.dial(s.gwSSH, user, key)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = c.Close() })
+	return shellOn(t, c)
+}
+
+// shellOn opens a PTY shell on the connection c, as shell does.
+func shellOn(t *testing.T, c *gossh.Client) (wait func() error) {
+	t.Helper()
 	sess, err := c.NewSession()
 	require.NoError(t, err)
 	require.NoError(t, sess.RequestPty("xterm", 40, 120, gossh.TerminalModes{}))

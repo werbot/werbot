@@ -35,6 +35,9 @@ type gwOpts struct {
 	user     uuid.UUID     // the session's user
 	resource uuid.UUID     // the resource's id (zero: a new one)
 	dial     client.Dialer // the session's dialer (nil: tcp)
+	// restrict is what the session may not do (a gated session: RestrictAll).
+	restrict gateway.Restrictions
+	opts     []client.Option // of the client's login
 }
 
 // gw is one session Connector serves over a pipe: cli is a go-mysql client
@@ -69,14 +72,14 @@ func serveGW(t *testing.T, o gwOpts) *gw {
 		s.Dial = o.dial
 	}
 	s.Resource = gateway.Resource{ID: cmp.Or(o.resource, uuid.New()), Name: "mysql-test", Type: "mysql", Config: marshal(t, cfg)}
-	s.Stream, s.Recording = srvEnd, g.rec
+	s.Stream, s.Recording, s.Restrictions = srvEnd, g.rec, o.restrict
 	ctx, cancel := context.WithCancel(gateway.WithHooks(t.Context(), o.hooks))
 	g.stop = cancel
 	go func() { g.done <- Connector{}.Serve(ctx, s) }()
 	t.Cleanup(func() { cancel(); _ = cliEnd.Close(); _ = g.wait() })
 	var err error
 	g.cli, err = client.ConnectWithDialer(t.Context(), "tcp", "gateway", "anyone", "", o.clientDB,
-		func(context.Context, string, string) (net.Conn, error) { return cliEnd, nil })
+		func(context.Context, string, string) (net.Conn, error) { return cliEnd, nil }, o.opts...)
 	require.NoError(t, err)
 	return g
 }

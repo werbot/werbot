@@ -25,8 +25,8 @@ import (
 
 // A person reaches an mcp resource with werbot connect and an MCP client on
 // the local port it prints: the upstream gets the resource's headers
-// credential and never the client's own token; the verified querylog has
-// the tool call and the other requests.
+// credential and never the client's own token; the verified querylogs of
+// its sessions have the tool call and the other requests.
 func TestMCPProxyHumanViaConnect(t *testing.T) {
 	s, hc := startStackEnv(t, nil)
 	up := mcptest.NewUpstream(t, mcptest.Options{})
@@ -57,7 +57,10 @@ func TestMCPProxyHumanViaConnect(t *testing.T) {
 	hits := up.Hits()
 	require.NotEmpty(t, hits)
 	for _, h := range hits {
-		if h.Header.Get("X-Api-Key") != apiKey {
+		// the gateway's health probe (server/discover) is uncredentialed by design
+		// (mcpconnector.Probe); the client never sends it
+		probe := h.Header.Get("Mcp-Method") == "server/discover"
+		if !probe && h.Header.Get("X-Api-Key") != apiKey {
 			t.Fatal("a request reached the upstream without the resource's headers credential")
 		}
 		if strings.Contains(h.Header.Get("Authorization"), clientToken) {
@@ -65,8 +68,10 @@ func TestMCPProxyHumanViaConnect(t *testing.T) {
 		}
 	}
 	var kinds []string
-	for _, l := range s.querylog(t, hc, lastEndedSession(t, s, jira), apiKey) {
-		kinds = append(kinds, l.Kind)
+	for _, sid := range endedSessions(t, s, jira) {
+		for _, l := range s.querylog(t, hc, sid, apiKey) {
+			kinds = append(kinds, l.Kind)
+		}
 	}
 	assert.Contains(t, kinds, "tool_call")
 	assert.Contains(t, kinds, "request")

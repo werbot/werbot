@@ -25,15 +25,19 @@ type Service struct {
 	pool        *pgxpool.Pool
 	emails      EmailQueue
 	cfg         Config
-	cas         sync.Map // ssh.Signer by user CA org id (uuid.UUID; never changes) or org_ca public_key (string)
+	cas         sync.Map // ssh.Signer of an org_ca key by its public_key
 	certsIssued *metrics.Counter
 	wa          *webauthn.WebAuthn // nil: passkeys are off (no domain name in WebURL)
+	deprov      DeprovisionDeps    // set by internal/app after the services it calls exist
 }
 
 // New returns a Service; emails receives invite and reset emails.
 func New(pool *pgxpool.Pool, emails EmailQueue, cfg Config) *Service {
 	if cfg.Metrics == nil {
 		cfg.Metrics = metrics.NewRegistry()
+	}
+	if cfg.Connectors == nil {
+		cfg.Connectors = NewConnectors()
 	}
 	return &Service{pool: pool, emails: emails, cfg: cfg, wa: newWebAuthn(cfg),
 		certsIssued: cfg.Metrics.Counter("werbot_user_certs_issued_total", "SSH user certificates issued to the CLI.")}

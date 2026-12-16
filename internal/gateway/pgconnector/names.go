@@ -27,6 +27,7 @@ type named struct {
 	size       int
 	made, src  *atomic.Int32
 	cycle      uint64
+	desc       *rowDesc // under an output filter: the database's description and a portal's Bind formats
 }
 
 // store keeps v under name in m (c.stmts or c.portals) within the limits of
@@ -91,7 +92,7 @@ func (c *clientSide) parsed(body []byte) (*item, error) {
 	c.made = nil
 	if !ok || name == "" {
 		text := dbproxy.LogText(c.parse.Query)
-		if err := c.store(c.stmts, name, named{text: text, size: len(text)}); err != nil {
+		if err := c.store(c.stmts, name, named{text: text, size: len(text), desc: c.newDesc()}); err != nil {
 			return nil, err
 		}
 	}
@@ -105,7 +106,7 @@ func (c *clientSide) parsed(body []byte) (*item, error) {
 // once the transaction that held the old one ended). A failed Bind is logged
 // as its execute, with the parameters when the resource records them.
 func (c *clientSide) bound(name, stmt string, params []string) (*item, error) {
-	p := named{stmt: stmt, params: params}
+	p := named{stmt: stmt, params: params, desc: c.newDesc()}
 	if s, ok := c.stmts[stmt]; ok && c.known(s) {
 		p.text, p.src = s.text, s.made
 	}

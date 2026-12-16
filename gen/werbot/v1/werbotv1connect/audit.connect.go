@@ -51,6 +51,9 @@ const (
 	AuditSinkServiceTestProcedure = "/werbot.v1.AuditSinkService/Test"
 	// AuditSinkServiceResetProcedure is the fully-qualified name of the AuditSinkService's Reset RPC.
 	AuditSinkServiceResetProcedure = "/werbot.v1.AuditSinkService/Reset"
+	// AuditSinkServiceListSinkKindsProcedure is the fully-qualified name of the AuditSinkService's
+	// ListSinkKinds RPC.
+	AuditSinkServiceListSinkKindsProcedure = "/werbot.v1.AuditSinkService/ListSinkKinds"
 )
 
 // AuditServiceClient is a client for the werbot.v1.AuditService service.
@@ -161,6 +164,9 @@ type AuditSinkServiceClient interface {
 	// Reset moves the cursors back to the first event written at or after
 	// from, or to now for a later from; events may be delivered twice.
 	Reset(context.Context, *connect.Request[v1.AuditSinkServiceResetRequest]) (*connect.Response[v1.AuditSinkServiceResetResponse], error)
+	// ListSinkKinds lists every registered sink kind by kind, whatever the
+	// license grants: the core kinds and those of the modules.
+	ListSinkKinds(context.Context, *connect.Request[v1.AuditSinkServiceListSinkKindsRequest]) (*connect.Response[v1.AuditSinkServiceListSinkKindsResponse], error)
 }
 
 // NewAuditSinkServiceClient constructs a client for the werbot.v1.AuditSinkService service. By
@@ -210,17 +216,24 @@ func NewAuditSinkServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(auditSinkServiceMethods.ByName("Reset")),
 			connect.WithClientOptions(opts...),
 		),
+		listSinkKinds: connect.NewClient[v1.AuditSinkServiceListSinkKindsRequest, v1.AuditSinkServiceListSinkKindsResponse](
+			httpClient,
+			baseURL+AuditSinkServiceListSinkKindsProcedure,
+			connect.WithSchema(auditSinkServiceMethods.ByName("ListSinkKinds")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // auditSinkServiceClient implements AuditSinkServiceClient.
 type auditSinkServiceClient struct {
-	list   *connect.Client[v1.AuditSinkServiceListRequest, v1.AuditSinkServiceListResponse]
-	create *connect.Client[v1.AuditSinkServiceCreateRequest, v1.AuditSinkServiceCreateResponse]
-	update *connect.Client[v1.AuditSinkServiceUpdateRequest, v1.AuditSinkServiceUpdateResponse]
-	delete *connect.Client[v1.AuditSinkServiceDeleteRequest, v1.AuditSinkServiceDeleteResponse]
-	test   *connect.Client[v1.AuditSinkServiceTestRequest, v1.AuditSinkServiceTestResponse]
-	reset  *connect.Client[v1.AuditSinkServiceResetRequest, v1.AuditSinkServiceResetResponse]
+	list          *connect.Client[v1.AuditSinkServiceListRequest, v1.AuditSinkServiceListResponse]
+	create        *connect.Client[v1.AuditSinkServiceCreateRequest, v1.AuditSinkServiceCreateResponse]
+	update        *connect.Client[v1.AuditSinkServiceUpdateRequest, v1.AuditSinkServiceUpdateResponse]
+	delete        *connect.Client[v1.AuditSinkServiceDeleteRequest, v1.AuditSinkServiceDeleteResponse]
+	test          *connect.Client[v1.AuditSinkServiceTestRequest, v1.AuditSinkServiceTestResponse]
+	reset         *connect.Client[v1.AuditSinkServiceResetRequest, v1.AuditSinkServiceResetResponse]
+	listSinkKinds *connect.Client[v1.AuditSinkServiceListSinkKindsRequest, v1.AuditSinkServiceListSinkKindsResponse]
 }
 
 // List calls werbot.v1.AuditSinkService.List.
@@ -253,6 +266,11 @@ func (c *auditSinkServiceClient) Reset(ctx context.Context, req *connect.Request
 	return c.reset.CallUnary(ctx, req)
 }
 
+// ListSinkKinds calls werbot.v1.AuditSinkService.ListSinkKinds.
+func (c *auditSinkServiceClient) ListSinkKinds(ctx context.Context, req *connect.Request[v1.AuditSinkServiceListSinkKindsRequest]) (*connect.Response[v1.AuditSinkServiceListSinkKindsResponse], error) {
+	return c.listSinkKinds.CallUnary(ctx, req)
+}
+
 // AuditSinkServiceHandler is an implementation of the werbot.v1.AuditSinkService service.
 type AuditSinkServiceHandler interface {
 	List(context.Context, *connect.Request[v1.AuditSinkServiceListRequest]) (*connect.Response[v1.AuditSinkServiceListResponse], error)
@@ -265,6 +283,9 @@ type AuditSinkServiceHandler interface {
 	// Reset moves the cursors back to the first event written at or after
 	// from, or to now for a later from; events may be delivered twice.
 	Reset(context.Context, *connect.Request[v1.AuditSinkServiceResetRequest]) (*connect.Response[v1.AuditSinkServiceResetResponse], error)
+	// ListSinkKinds lists every registered sink kind by kind, whatever the
+	// license grants: the core kinds and those of the modules.
+	ListSinkKinds(context.Context, *connect.Request[v1.AuditSinkServiceListSinkKindsRequest]) (*connect.Response[v1.AuditSinkServiceListSinkKindsResponse], error)
 }
 
 // NewAuditSinkServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -310,6 +331,12 @@ func NewAuditSinkServiceHandler(svc AuditSinkServiceHandler, opts ...connect.Han
 		connect.WithSchema(auditSinkServiceMethods.ByName("Reset")),
 		connect.WithHandlerOptions(opts...),
 	)
+	auditSinkServiceListSinkKindsHandler := connect.NewUnaryHandler(
+		AuditSinkServiceListSinkKindsProcedure,
+		svc.ListSinkKinds,
+		connect.WithSchema(auditSinkServiceMethods.ByName("ListSinkKinds")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AuditSinkService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuditSinkServiceListProcedure:
@@ -324,6 +351,8 @@ func NewAuditSinkServiceHandler(svc AuditSinkServiceHandler, opts ...connect.Han
 			auditSinkServiceTestHandler.ServeHTTP(w, r)
 		case AuditSinkServiceResetProcedure:
 			auditSinkServiceResetHandler.ServeHTTP(w, r)
+		case AuditSinkServiceListSinkKindsProcedure:
+			auditSinkServiceListSinkKindsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -355,4 +384,8 @@ func (UnimplementedAuditSinkServiceHandler) Test(context.Context, *connect.Reque
 
 func (UnimplementedAuditSinkServiceHandler) Reset(context.Context, *connect.Request[v1.AuditSinkServiceResetRequest]) (*connect.Response[v1.AuditSinkServiceResetResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditSinkService.Reset is not implemented"))
+}
+
+func (UnimplementedAuditSinkServiceHandler) ListSinkKinds(context.Context, *connect.Request[v1.AuditSinkServiceListSinkKindsRequest]) (*connect.Response[v1.AuditSinkServiceListSinkKindsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuditSinkService.ListSinkKinds is not implemented"))
 }

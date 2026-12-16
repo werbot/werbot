@@ -155,7 +155,16 @@ func TestHeartbeatOfDeletedInstanceClosesStream(t *testing.T) {
 	g := b.instance(t, b.org, uuid.New())
 	c := g.connect(t, nil)
 	c.next(t, 2*time.Second)
-	b.f.with(func(f *fake) { f.hbErr = apperr.ErrNotFound })
+	// the connect heartbeat is handled apart from the snapshot: the instance
+	// is deleted only once it was accepted, so this test's heartbeat ends it
+	eventually(t, func() (ok bool) {
+		b.f.with(func(f *fake) {
+			if ok = len(f.hbs) > 0; ok {
+				f.hbErr = apperr.ErrNotFound
+			}
+		})
+		return ok
+	}, "the connect heartbeat")
 	if err := c.send(&gatewayv1.Heartbeat{Version: "1.0"}); err != nil {
 		t.Fatal(err)
 	}

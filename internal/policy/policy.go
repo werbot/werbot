@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/platform/cedarindex"
 	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
@@ -105,7 +106,8 @@ type Snapshot struct {
 	TerminalRules  []SnapshotTerminalRule `json:"terminal_rules"`
 	MFARules       []SnapshotMFARule      `json:"mfa_rules"`
 	Agents         []SnapshotAgent        `json:"agents"`
-	BlockedRuns    []uuid.UUID            `json:"blocked_runs"` // paused or recently ended runs
+	BlockedRuns    []uuid.UUID            `json:"blocked_runs"`   // paused or recently ended runs
+	DisabledUsers  []uuid.UUID            `json:"disabled_users"` // members with membership.disabled_at
 }
 
 // Request asks whether a user or an agent of the user may perform Action.
@@ -163,7 +165,13 @@ type Decision struct {
 // PolicySet is a compiled snapshot.
 type PolicySet struct { //nolint:revive // name fixed by contract §3.2
 	policies *cedar.PolicySet
+	index    *cedarindex.Set // policies by principal scope: what evaluate runs
 	entities cedar.EntityMap
+}
+
+// newPolicySet is the PolicySet of policies and entities, indexed.
+func newPolicySet(policies *cedar.PolicySet, entities cedar.EntityMap) *PolicySet {
+	return &PolicySet{policies: policies, index: cedarindex.New(policies), entities: entities}
 }
 
 // EntitiesJSON is the Cedar JSON of the compiled entities; cedar sorts them
@@ -285,5 +293,5 @@ func (ps *PolicySet) evaluate(r Request, p cedar.EntityUID) (cedar.Decision, ced
 			"sftp_op":          cedar.String(r.SFTPOp),
 		}),
 	}
-	return cedar.Authorize(ps.policies, entityGetter{ps.entities, user}, req)
+	return ps.index.Authorize(entityGetter{ps.entities, user}, req)
 }

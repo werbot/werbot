@@ -17,7 +17,7 @@ import (
 // storesBench is a bench whose secret stores are a storesFake.
 func storesBench(t *testing.T) (*storesFake, *gw) {
 	t.Helper()
-	s := &storesFake{secret: "sid-marker", jwt: "jwt-marker", exp: time.Unix(1_900_000_000, 0)}
+	s := &storesFake{secret: "sid-marker", jwt: "jwt-marker", cert: []byte("cert-marker"), exp: time.Unix(1_900_000_000, 0)}
 	b := newBenchTLS(t, nil, nil, func(d *Deps) { d.SecretStores = s })
 	return s, b.instance(t, b.org, uuid.New())
 }
@@ -179,6 +179,79 @@ func TestEndSessionSecretFetchBounds(t *testing.T) {
 		wantCode(t, end(f), connect.CodeInvalidArgument, "")
 	}
 	wantCode(t, end(append(ok, fetch("app/64"))...), connect.CodeInvalidArgument, "")
+	if len(rs.results) != 1 {
+		t.Fatalf("%d ends, want 1", len(rs.results))
+	}
+}
+
+func certCall(g *gw, store string, csr []byte) (*gatewayv1.IssueWorkloadCertResponse, error) {
+	res, err := g.client.IssueWorkloadCert(ctx, connect.NewRequest(&gatewayv1.IssueWorkloadCertRequest{StoreId: store, CsrDer: csr}))
+	if err != nil {
+		return nil, err
+	}
+	return res.Msg, nil
+}
+
+// IssueWorkloadCert passes the caller, the store and the CSR on and answers
+// the certificate with its expiry; a refusal keeps its code; an invalid id,
+// an empty CSR and one over 4096 bytes are InvalidArgument before any call.
+func TestIssueWorkloadCertTunnelRPC(t *testing.T) {
+	s, g := storesBench(t)
+	store := uuid.New()
+	csr := []byte("csr")
+	res, err := certCall(g, store.String(), csr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(res.GetCertPem()) != "cert-marker" || !res.GetExpiresAt().AsTime().Equal(s.exp) {
+		t.Fatalf("certificate not returned, expires_at %v", res.GetExpiresAt().AsTime())
+	}
+	if len(s.certs) != 1 || !sameCaller(s.certs[0].g, g.Gateway) || s.certs[0].store != store || string(s.csrs[0]) != "csr" {
+		t.Fatalf("issue called with %+v", s.certs)
+	}
+	for _, c := range []struct {
+		store string
+		csr   []byte
+	}{{"x", csr}, {store.String(), nil}, {store.String(), make([]byte, 4097)}} {
+		_, err = certCall(g, c.store, c.csr)
+		wantCode(t, err, connect.CodeInvalidArgument, "")
+	}
+	_, err = certCall(g, store.String(), make([]byte, 4096))
+	if err != nil {
+		t.Fatal("a 4096-byte CSR is accepted:", err)
+	}
+	s.err = fmt.Errorf("workload key must be ECDSA P-256: %w", apperr.ErrInvalidArgument)
+	_, err = certCall(g, store.String(), csr)
+	wantCode(t, err, connect.CodeInvalidArgument, "")
+	if len(s.certs) != 3 {
+		t.Fatalf("%d issues, want 3", len(s.certs))
+	}
+	b := newBench(t, nil)
+	_, err = certCall(b.instance(t, b.org, uuid.New()), store.String(), csr)
+	wantCode(t, err, connect.CodeUnimplemented, "")
+}
+
+// EndSession passes version_id and refetch of a fetch on; a version_id
+// outside its pattern is InvalidArgument and ends nothing.
+func TestEndSessionSecretFetchVersion(t *testing.T) {
+	rs := &resultSessions{}
+	b := newBenchTLS(t, nil, nil, func(d *Deps) { rs.fake = d.Sessions.(*fake); d.Sessions = rs })
+	g := b.instance(t, b.org, uuid.New())
+	end := func(fs ...*gatewayv1.SecretFetch) error {
+		_, err := g.client.EndSession(ctx, connect.NewRequest(&gatewayv1.EndSessionRequest{SessionId: uuid.NewString(),
+			Reason: "closed", SecretFetches: fs}))
+		return err
+	}
+	if err := end(&gatewayv1.SecretFetch{Store: "main", Path: "db", VersionId: "AWSPENDING", Refetch: true}); err != nil {
+		t.Fatal(err)
+	}
+	want := []SecretFetch{{Store: "main", Path: "db", VersionID: "AWSPENDING", Refetch: true}}
+	if len(rs.results) != 1 || !reflect.DeepEqual(rs.results[0].SecretFetches, want) {
+		t.Fatalf("End results %+v, want %+v", rs.results, want)
+	}
+	for _, v := range []string{"a/b", strings.Repeat("v", 129)} {
+		wantCode(t, end(&gatewayv1.SecretFetch{Store: "main", Path: "db", VersionId: v}), connect.CodeInvalidArgument, "")
+	}
 	if len(rs.results) != 1 {
 		t.Fatalf("%d ends, want 1", len(rs.results))
 	}

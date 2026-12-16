@@ -51,7 +51,7 @@ func (p *Pipeline) preSession(ctx context.Context, r OpenRequest, res Resource, 
 		_ = st.Close()
 		return args, nil, err
 	}
-	args.DBName = out.DBName
+	args.DBName, args.preState = out.DBName, out.State
 	return args, peeked(br, st), nil
 }
 

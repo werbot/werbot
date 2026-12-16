@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -27,8 +28,7 @@ func idpStand(t *testing.T) (stand, *oidctest.OP) {
 	pool, _ := dbtest.New(t)
 	fx := dbtest.Seed(t, pool)
 	box := testBox(t)
-	key, err := oauth.LoadSigningKey(ctx, pool, box)
-	require.NoError(t, err)
+	keys := loadKeys(t, pool)
 	op := oidctest.NewOP(t)
 	store := oidclogin.NewStore(pool, box)
 	idp, err := store.Create(ctx, fx.Principal(fx.OwnerID), oidclogin.IdP{Name: "corp", Issuer: op.URL,
@@ -47,12 +47,12 @@ func idpStand(t *testing.T) (stand, *oidctest.OP) {
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	p, err := oauth.New(pool, key, dbUsers{pool}, nil, oauth.Config{Issuer: "http://" + ln.Addr().String(), WebURL: testWebURL, IdPCheck: check})
+	p, err := oauth.New(pool, keys, dbUsers{pool}, nil, oauth.Config{Issuer: "http://" + ln.Addr().String(), WebURL: testWebURL, IdPCheck: check})
 	require.NoError(t, err)
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: clientip.Middleware(nil)(p.Handler())}} //nolint:gosec // test server
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return stand{p: p, key: key, pool: pool, srv: srv, fx: fx}, op
+	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), pool: pool, srv: srv, fx: fx}, op
 }
 
 func TestCLIRefreshRechecksIdP(t *testing.T) {

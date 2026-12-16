@@ -53,7 +53,7 @@ func TestBootstrapConcurrent(t *testing.T) {
 	errs := make([]error, 4)
 	var wg sync.WaitGroup
 	for i := range errs {
-		wg.Go(func() { _, errs[i] = bootstrap(bctx, url, nil) })
+		wg.Go(func() { _, errs[i] = bootstrap(bctx, url, nil, nil) })
 	}
 	wg.Wait()
 	for _, err := range errs {
@@ -99,7 +99,7 @@ func TestBootstrapWaitsForLock(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := bootstrap(ctx, url, nil)
+		_, err := bootstrap(ctx, url, nil, nil)
 		done <- err
 	}()
 
@@ -128,7 +128,7 @@ func TestBootstrapLockWaitCanceled(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := bootstrap(ctx, url, nil)
+	_, err := bootstrap(ctx, url, nil, nil)
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Less(t, time.Since(start), 5*time.Second)
 	assert.False(t, gooseTableExists(t, pool), "migrations ran while the lock was held")
@@ -153,7 +153,7 @@ func TestBootstrapLoadsSignerOnce(t *testing.T) {
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
 	for i := range boots {
-		wg.Go(func() { boots[i], errs[i] = bootstrap(ctx, url, box) })
+		wg.Go(func() { boots[i], errs[i] = bootstrap(ctx, url, box, nil) })
 	}
 	wg.Wait()
 	for i := range boots {

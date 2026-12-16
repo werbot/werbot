@@ -5,13 +5,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -144,4 +148,74 @@ func TestOrgMembers(t *testing.T) {
 func sortedIDs(ids ...uuid.UUID) []uuid.UUID {
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 	return ids
+}
+
+// orgChanged listens on werbot_org_changed; the func returns the payload of
+// the next notification, "" after a second without one.
+func orgChanged(t *testing.T, pool *pgxpool.Pool) func() string {
+	t.Helper()
+	conn, err := pool.Acquire(context.Background())
+	require.NoError(t, err)
+	t.Cleanup(conn.Release)
+	_, err = conn.Exec(context.Background(), "LISTEN werbot_org_changed")
+	require.NoError(t, err)
+	return func() string {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		n, err := conn.Conn().WaitForNotification(ctx)
+		if err != nil {
+			return ""
+		}
+		return n.Payload
+	}
+}
+
+// TestTeamTx: the team functions of modules in the module's transaction.
+// The idempotent calls keep the transaction usable; every change notifies.
+func TestTeamTx(t *testing.T) {
+	svc, pool, _ := newTestService(t)
+	org, other := seedOrg(t, pool, "acme"), seedOrg(t, pool, "other")
+	bob := seedUser(t, pool, org, "bob", principal.RoleMember)
+	sam := seedUser(t, pool, other, "sam", principal.RoleMember)
+	foreign := seedTeam(t, pool, other, "theirs", sam)
+	ctx := context.Background()
+	next := orgChanged(t, pool)
+	inTx := func(fn func(tx pgx.Tx) error) error { return dbx.InOrg(ctx, pool, org, uuid.Nil, fn) }
+	set := func(team, user uuid.UUID, member bool) error {
+		return inTx(func(tx pgx.Tx) error { return svc.SetTeamMemberTx(ctx, tx, org, team, user, member) })
+	}
+
+	var team uuid.UUID
+	require.NoError(t, inTx(func(tx pgx.Tx) (err error) { team, err = svc.CreateTeamTx(ctx, tx, org, " ops "); return err }))
+	assert.Equal(t, org.String(), next(), "create")
+	for name, want := range map[string]error{"ops": apperr.ErrAlreadyExists, strings.Repeat("x", 65): apperr.ErrInvalidArgument, " ": apperr.ErrInvalidArgument} {
+		require.ErrorIs(t, inTx(func(tx pgx.Tx) error { _, err := svc.CreateTeamTx(ctx, tx, org, name); return err }), want, name)
+	}
+	require.NoError(t, inTx(func(tx pgx.Tx) error { return svc.RenameTeamTx(ctx, tx, org, team, "dev") }))
+	assert.Equal(t, org.String(), next(), "rename")
+	require.ErrorIs(t, inTx(func(tx pgx.Tx) error { return svc.RenameTeamTx(ctx, tx, org, foreign, "x") }), apperr.ErrNotFound)
+
+	require.NoError(t, inTx(func(tx pgx.Tx) error {
+		for _, member := range []bool{true, true, false, false, true} {
+			if err := svc.SetTeamMemberTx(ctx, tx, org, team, bob, member); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, "SELECT 1")
+		return err
+	}), "the transaction stays usable")
+	assert.Equal(t, org.String(), next(), "membership")
+	assert.Equal(t, 1, countRows(t, pool, "SELECT count(*) FROM team_member WHERE team_id = $1 AND user_id = $2", team, bob))
+	require.ErrorIs(t, set(team, sam, true), apperr.ErrNotFound, "a user of another organization")
+	require.ErrorIs(t, set(team, sam, false), apperr.ErrNotFound)
+	require.ErrorIs(t, set(foreign, bob, true), apperr.ErrNotFound, "a team of another organization")
+	require.ErrorIs(t, set(foreign, sam, false), apperr.ErrNotFound)
+	assert.Equal(t, 1, countRows(t, pool, "SELECT count(*) FROM team_member WHERE team_id = $1", foreign))
+
+	require.NoError(t, inTx(func(tx pgx.Tx) error { return svc.DeleteTeamTx(ctx, tx, org, team) }))
+	assert.Equal(t, org.String(), next(), "delete")
+	assert.Zero(t, countRows(t, pool, "SELECT count(*) FROM team_member WHERE org_id = $1", org))
+	require.ErrorIs(t, inTx(func(tx pgx.Tx) error { return svc.DeleteTeamTx(ctx, tx, org, foreign) }), apperr.ErrNotFound)
+	assert.Equal(t, 1, countRows(t, pool, "SELECT count(*) FROM team WHERE id = $1", foreign))
+	assert.Empty(t, next(), "refusals notify nothing")
 }

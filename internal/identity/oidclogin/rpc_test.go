@@ -21,7 +21,9 @@ func TestIdentityProviderServiceCRUD(t *testing.T) {
 	cfg := s.cfg
 	cfg.SecureCookies = true // production: https issuers only
 	h := NewIdentityProviderHandler(s.store, cfg)
-	admin := principal.With(context.Background(), s.admin)
+	// only an owner changes identity providers (TestIdentityProviderOwnerOnly)
+	owner := principal.With(context.Background(), principal.Principal{OrgID: s.org,
+		UserID: dbtest.User(t, s.pool, s.org, principal.RoleOwner), Role: principal.RoleOwner})
 	member := principal.With(context.Background(), principal.Principal{OrgID: s.org,
 		UserID: dbtest.User(t, s.pool, s.org, principal.RoleMember), Role: principal.RoleMember})
 	team := dbtest.Team(t, s.pool, s.org)
@@ -34,7 +36,7 @@ func TestIdentityProviderServiceCRUD(t *testing.T) {
 	_, err = h.ListIdentityProviders(member, connect.NewRequest(&werbotv1.ListIdentityProvidersRequest{}))
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 
-	res, err := h.CreateIdentityProvider(admin, connect.NewRequest(create))
+	res, err := h.CreateIdentityProvider(owner, connect.NewRequest(create))
 	require.NoError(t, err)
 	got := res.Msg.GetIdentityProvider()
 	assert.Empty(t, got.GetClientSecret(), "the secret is never returned")
@@ -43,7 +45,7 @@ func TestIdentityProviderServiceCRUD(t *testing.T) {
 	assert.Equal(t, team.String(), got.GetClaimsMapping()[0].GetTeamId())
 	id := got.GetId()
 
-	_, err = h.CreateIdentityProvider(admin, connect.NewRequest(create))
+	_, err = h.CreateIdentityProvider(owner, connect.NewRequest(create))
 	assert.Equal(t, connect.CodeAlreadyExists, connect.CodeOf(err), "same name")
 
 	for name, mutate := range map[string]func(*werbotv1.UpdateIdentityProviderRequest){
@@ -52,7 +54,7 @@ func TestIdentityProviderServiceCRUD(t *testing.T) {
 	} {
 		r := &werbotv1.UpdateIdentityProviderRequest{Id: id, Name: "okta", Issuer: "https://okta.test", ClientId: "c1"}
 		mutate(r)
-		_, err = h.UpdateIdentityProvider(admin, connect.NewRequest(r))
+		_, err = h.UpdateIdentityProvider(owner, connect.NewRequest(r))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%s needs a new client secret", name)
 	}
 	secret := func() string {
@@ -64,19 +66,19 @@ func TestIdentityProviderServiceCRUD(t *testing.T) {
 
 	update := &werbotv1.UpdateIdentityProviderRequest{Id: id, Name: "okta", Issuer: "https://okta.test", ClientId: "c2", ClientSecret: "s3cret-2",
 		ClaimsMapping: []*werbotv1.ClaimMapping{{Claim: "groups", Regex: "admins", Target: &werbotv1.ClaimMapping_Role{Role: "admin"}}}}
-	upd, err := h.UpdateIdentityProvider(admin, connect.NewRequest(update))
+	upd, err := h.UpdateIdentityProvider(owner, connect.NewRequest(update))
 	require.NoError(t, err)
 	assert.Equal(t, "c2", upd.Msg.GetIdentityProvider().GetClientId())
 	assert.False(t, upd.Msg.GetIdentityProvider().GetEnabled())
 	update.ClientSecret = ""
-	_, err = h.UpdateIdentityProvider(admin, connect.NewRequest(update))
+	_, err = h.UpdateIdentityProvider(owner, connect.NewRequest(update))
 	require.NoError(t, err)
 	assert.Equal(t, "s3cret-2", secret(), "an empty secret keeps the stored one")
 
-	got2, err := h.GetIdentityProvider(admin, connect.NewRequest(&werbotv1.GetIdentityProviderRequest{Id: id}))
+	got2, err := h.GetIdentityProvider(owner, connect.NewRequest(&werbotv1.GetIdentityProviderRequest{Id: id}))
 	require.NoError(t, err)
 	assert.Equal(t, "admin", got2.Msg.GetIdentityProvider().GetClaimsMapping()[0].GetRole())
-	list, err := h.ListIdentityProviders(admin, connect.NewRequest(&werbotv1.ListIdentityProvidersRequest{}))
+	list, err := h.ListIdentityProviders(owner, connect.NewRequest(&werbotv1.ListIdentityProvidersRequest{}))
 	require.NoError(t, err)
 	assert.Len(t, list.Msg.GetIdentityProviders(), 2, "corp of the stand and okta")
 
@@ -100,13 +102,13 @@ func TestIdentityProviderServiceCRUD(t *testing.T) {
 		r := &werbotv1.CreateIdentityProviderRequest{Name: "x-" + strings.ReplaceAll(name, " ", "-"), Issuer: "https://x.test", ClientId: "c",
 			ClientSecret: "s", ClaimsMapping: []*werbotv1.ClaimMapping{{Claim: "g", Regex: "x", Target: &werbotv1.ClaimMapping_Role{Role: "member"}}}}
 		mutate(r)
-		_, err := h.CreateIdentityProvider(admin, connect.NewRequest(r))
+		_, err := h.CreateIdentityProvider(owner, connect.NewRequest(r))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), name)
 	}
 
-	_, err = h.DeleteIdentityProvider(admin, connect.NewRequest(&werbotv1.DeleteIdentityProviderRequest{Id: id}))
+	_, err = h.DeleteIdentityProvider(owner, connect.NewRequest(&werbotv1.DeleteIdentityProviderRequest{Id: id}))
 	require.NoError(t, err)
-	_, err = h.GetIdentityProvider(admin, connect.NewRequest(&werbotv1.GetIdentityProviderRequest{Id: id}))
+	_, err = h.GetIdentityProvider(owner, connect.NewRequest(&werbotv1.GetIdentityProviderRequest{Id: id}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	var actions []string

@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/secret_store.proto.
  */
 export const file_werbot_v1_secret_store: GenFile = /*@__PURE__*/
-  fileDesc("Chx3ZXJib3QvdjEvc2VjcmV0X3N0b3JlLnByb3RvEgl3ZXJib3QudjEiswMKC1NlY3JldFN0b3JlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEa2luZBgDIAEoCRIPCgdhZGRyZXNzGAQgASgJEhEKCW5hbWVzcGFjZRgFIAEoCRIOCgZjYV9wZW0YBiABKAkSNwoJa3ZfbW91bnRzGAcgAygLMiQud2VyYm90LnYxLlNlY3JldFN0b3JlLkt2TW91bnRzRW50cnkSEwoLYXV0aF9tZXRob2QYCCABKAkSOwoLYXV0aF9jb25maWcYCSADKAsyJi53ZXJib3QudjEuU2VjcmV0U3RvcmUuQXV0aENvbmZpZ0VudHJ5EhcKD2hhc19hdXRoX3NlY3JldBgKIAEoCBIQCghwb29sX2lkcxgLIAMoCRIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBovCg1Ldk1vdW50c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoBToCOAEaMQoPQXV0aENvbmZpZ0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiGQoXTGlzdFNlY3JldFN0b3Jlc1JlcXVlc3QiQgoYTGlzdFNlY3JldFN0b3Jlc1Jlc3BvbnNlEiYKBnN0b3JlcxgBIAMoCzIWLndlcmJvdC52MS5TZWNyZXRTdG9yZSKWBAoYQ3JlYXRlU2VjcmV0U3RvcmVSZXF1ZXN0EiYKBG5hbWUYASABKAlCGLpIFXITMhFeW2EtejAtOS1dezEsNjN9JBIbCgdhZGRyZXNzGAIgASgJQgq6SAdyBRABGIAQEhsKCW5hbWVzcGFjZRgDIAEoCUIIukgFcgMYgAISGQoGY2FfcGVtGAQgASgJQgm6SAZyBBiAgAQSTgoJa3ZfbW91bnRzGAUgAygLMjEud2VyYm90LnYxLkNyZWF0ZVNlY3JldFN0b3JlUmVxdWVzdC5Ldk1vdW50c0VudHJ5Qgi6SAWaAQIQQBI7CgthdXRoX21ldGhvZBgGIAEoCUImukgjciFSA2p3dFIKa3ViZXJuZXRlc1IHYXBwcm9sZVIFdG9rZW4SSAoLYXV0aF9jb25maWcYByADKAsyMy53ZXJib3QudjEuQ3JlYXRlU2VjcmV0U3RvcmVSZXF1ZXN0LkF1dGhDb25maWdFbnRyeRIdCgthdXRoX3NlY3JldBgIIAEoCUIIukgFcgMYgCASIwoIcG9vbF9pZHMYCSADKAlCEbpIDpIBCwgBEEAiBXIDsAEBGi8KDUt2TW91bnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4ARoxCg9BdXRoQ29uZmlnRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJCChlDcmVhdGVTZWNyZXRTdG9yZVJlc3BvbnNlEiUKBXN0b3JlGAEgASgLMhYud2VyYm90LnYxLlNlY3JldFN0b3JlIoQEChhVcGRhdGVTZWNyZXRTdG9yZVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEhsKB2FkZHJlc3MYAiABKAlCCrpIB3IFEAEYgBASGwoJbmFtZXNwYWNlGAMgASgJQgi6SAVyAxiAAhIZCgZjYV9wZW0YBCABKAlCCbpIBnIEGICABBJOCglrdl9tb3VudHMYBSADKAsyMS53ZXJib3QudjEuVXBkYXRlU2VjcmV0U3RvcmVSZXF1ZXN0Lkt2TW91bnRzRW50cnlCCLpIBZoBAhBAEjsKC2F1dGhfbWV0aG9kGAYgASgJQia6SCNyIVIDand0UgprdWJlcm5ldGVzUgdhcHByb2xlUgV0b2tlbhJICgthdXRoX2NvbmZpZxgHIAMoCzIzLndlcmJvdC52MS5VcGRhdGVTZWNyZXRTdG9yZVJlcXVlc3QuQXV0aENvbmZpZ0VudHJ5Eh0KC2F1dGhfc2VjcmV0GAggASgJQgi6SAVyAxiAIBIjCghwb29sX2lkcxgJIAMoCUIRukgOkgELCAEQQCIFcgOwAQEaLwoNS3ZNb3VudHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAU6AjgBGjEKD0F1dGhDb25maWdFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkIKGVVwZGF0ZVNlY3JldFN0b3JlUmVzcG9uc2USJQoFc3RvcmUYASABKAsyFi53ZXJib3QudjEuU2VjcmV0U3RvcmUiMAoYRGVsZXRlU2VjcmV0U3RvcmVSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIbChlEZWxldGVTZWNyZXRTdG9yZVJlc3BvbnNlMpEDChJTZWNyZXRTdG9yZVNlcnZpY2USWwoQTGlzdFNlY3JldFN0b3JlcxIiLndlcmJvdC52MS5MaXN0U2VjcmV0U3RvcmVzUmVxdWVzdBojLndlcmJvdC52MS5MaXN0U2VjcmV0U3RvcmVzUmVzcG9uc2USXgoRQ3JlYXRlU2VjcmV0U3RvcmUSIy53ZXJib3QudjEuQ3JlYXRlU2VjcmV0U3RvcmVSZXF1ZXN0GiQud2VyYm90LnYxLkNyZWF0ZVNlY3JldFN0b3JlUmVzcG9uc2USXgoRVXBkYXRlU2VjcmV0U3RvcmUSIy53ZXJib3QudjEuVXBkYXRlU2VjcmV0U3RvcmVSZXF1ZXN0GiQud2VyYm90LnYxLlVwZGF0ZVNlY3JldFN0b3JlUmVzcG9uc2USXgoRRGVsZXRlU2VjcmV0U3RvcmUSIy53ZXJib3QudjEuRGVsZXRlU2VjcmV0U3RvcmVSZXF1ZXN0GiQud2VyYm90LnYxLkRlbGV0ZVNlY3JldFN0b3JlUmVzcG9uc2VClwEKDWNvbS53ZXJib3QudjFCEFNlY3JldFN0b3JlUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Chx3ZXJib3QvdjEvc2VjcmV0X3N0b3JlLnByb3RvEgl3ZXJib3QudjEiswMKC1NlY3JldFN0b3JlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEa2luZBgDIAEoCRIPCgdhZGRyZXNzGAQgASgJEhEKCW5hbWVzcGFjZRgFIAEoCRIOCgZjYV9wZW0YBiABKAkSNwoJa3ZfbW91bnRzGAcgAygLMiQud2VyYm90LnYxLlNlY3JldFN0b3JlLkt2TW91bnRzRW50cnkSEwoLYXV0aF9tZXRob2QYCCABKAkSOwoLYXV0aF9jb25maWcYCSADKAsyJi53ZXJib3QudjEuU2VjcmV0U3RvcmUuQXV0aENvbmZpZ0VudHJ5EhcKD2hhc19hdXRoX3NlY3JldBgKIAEoCBIQCghwb29sX2lkcxgLIAMoCRIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBovCg1Ldk1vdW50c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoBToCOAEaMQoPQXV0aENvbmZpZ0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiGQoXTGlzdFNlY3JldFN0b3Jlc1JlcXVlc3QiQgoYTGlzdFNlY3JldFN0b3Jlc1Jlc3BvbnNlEiYKBnN0b3JlcxgBIAMoCzIWLndlcmJvdC52MS5TZWNyZXRTdG9yZSK9BAoYQ3JlYXRlU2VjcmV0U3RvcmVSZXF1ZXN0EiYKBG5hbWUYASABKAlCGLpIFXITMhFeW2EtejAtOS1dezEsNjN9JBIbCgdhZGRyZXNzGAIgASgJQgq6SAdyBRABGIAQEhsKCW5hbWVzcGFjZRgDIAEoCUIIukgFcgMYgAISGQoGY2FfcGVtGAQgASgJQgm6SAZyBBiAgAQSTgoJa3ZfbW91bnRzGAUgAygLMjEud2VyYm90LnYxLkNyZWF0ZVNlY3JldFN0b3JlUmVxdWVzdC5Ldk1vdW50c0VudHJ5Qgi6SAWaAQIQQBIyCgthdXRoX21ldGhvZBgGIAEoCUIdukgachgyFl5bYS16XVthLXowLTlfXXswLDMxfSQSSAoLYXV0aF9jb25maWcYByADKAsyMy53ZXJib3QudjEuQ3JlYXRlU2VjcmV0U3RvcmVSZXF1ZXN0LkF1dGhDb25maWdFbnRyeRIdCgthdXRoX3NlY3JldBgIIAEoCUIIukgFcgMYgCASIwoIcG9vbF9pZHMYCSADKAlCEbpIDpIBCwgBEEAiBXIDsAEBEi4KBGtpbmQYCiABKAlCILpIHXIbMhleKFthLXpdW2EtejAtOV9dezAsMzF9KT8kGi8KDUt2TW91bnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4ARoxCg9BdXRoQ29uZmlnRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJCChlDcmVhdGVTZWNyZXRTdG9yZVJlc3BvbnNlEiUKBXN0b3JlGAEgASgLMhYud2VyYm90LnYxLlNlY3JldFN0b3JlIvsDChhVcGRhdGVTZWNyZXRTdG9yZVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEhsKB2FkZHJlc3MYAiABKAlCCrpIB3IFEAEYgBASGwoJbmFtZXNwYWNlGAMgASgJQgi6SAVyAxiAAhIZCgZjYV9wZW0YBCABKAlCCbpIBnIEGICABBJOCglrdl9tb3VudHMYBSADKAsyMS53ZXJib3QudjEuVXBkYXRlU2VjcmV0U3RvcmVSZXF1ZXN0Lkt2TW91bnRzRW50cnlCCLpIBZoBAhBAEjIKC2F1dGhfbWV0aG9kGAYgASgJQh26SBpyGDIWXlthLXpdW2EtejAtOV9dezAsMzF9JBJICgthdXRoX2NvbmZpZxgHIAMoCzIzLndlcmJvdC52MS5VcGRhdGVTZWNyZXRTdG9yZVJlcXVlc3QuQXV0aENvbmZpZ0VudHJ5Eh0KC2F1dGhfc2VjcmV0GAggASgJQgi6SAVyAxiAIBIjCghwb29sX2lkcxgJIAMoCUIRukgOkgELCAEQQCIFcgOwAQEaLwoNS3ZNb3VudHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAU6AjgBGjEKD0F1dGhDb25maWdFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkIKGVVwZGF0ZVNlY3JldFN0b3JlUmVzcG9uc2USJQoFc3RvcmUYASABKAsyFi53ZXJib3QudjEuU2VjcmV0U3RvcmUiMAoYRGVsZXRlU2VjcmV0U3RvcmVSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIbChlEZWxldGVTZWNyZXRTdG9yZVJlc3BvbnNlIh0KG0xpc3RTZWNyZXRTdG9yZUtpbmRzUmVxdWVzdCJJChxMaXN0U2VjcmV0U3RvcmVLaW5kc1Jlc3BvbnNlEikKBWtpbmRzGAEgAygLMhoud2VyYm90LnYxLlNlY3JldFN0b3JlS2luZCJ4Cg9TZWNyZXRTdG9yZUtpbmQSDAoEa2luZBgBIAEoCRIOCgZzY2hlbWUYAiABKAkSDwoHZmVhdHVyZRgDIAEoCRI2CgxhdXRoX21ldGhvZHMYBCADKAsyIC53ZXJib3QudjEuU2VjcmV0U3RvcmVBdXRoTWV0aG9kIjcKFVNlY3JldFN0b3JlQXV0aE1ldGhvZBIMCgRuYW1lGAEgASgJEhAKCG1hdGVyaWFsGAIgASgJIhwKGkdldFdvcmtsb2FkSWRlbnRpdHlSZXF1ZXN0Ik8KG0dldFdvcmtsb2FkSWRlbnRpdHlSZXNwb25zZRIOCgZjYV9wZW0YASABKAkSDgoGaXNzdWVyGAIgASgJEhAKCGp3a3NfdXJpGAMgASgJMuAEChJTZWNyZXRTdG9yZVNlcnZpY2USWwoQTGlzdFNlY3JldFN0b3JlcxIiLndlcmJvdC52MS5MaXN0U2VjcmV0U3RvcmVzUmVxdWVzdBojLndlcmJvdC52MS5MaXN0U2VjcmV0U3RvcmVzUmVzcG9uc2USXgoRQ3JlYXRlU2VjcmV0U3RvcmUSIy53ZXJib3QudjEuQ3JlYXRlU2VjcmV0U3RvcmVSZXF1ZXN0GiQud2VyYm90LnYxLkNyZWF0ZVNlY3JldFN0b3JlUmVzcG9uc2USXgoRVXBkYXRlU2VjcmV0U3RvcmUSIy53ZXJib3QudjEuVXBkYXRlU2VjcmV0U3RvcmVSZXF1ZXN0GiQud2VyYm90LnYxLlVwZGF0ZVNlY3JldFN0b3JlUmVzcG9uc2USXgoRRGVsZXRlU2VjcmV0U3RvcmUSIy53ZXJib3QudjEuRGVsZXRlU2VjcmV0U3RvcmVSZXF1ZXN0GiQud2VyYm90LnYxLkRlbGV0ZVNlY3JldFN0b3JlUmVzcG9uc2USZwoUTGlzdFNlY3JldFN0b3JlS2luZHMSJi53ZXJib3QudjEuTGlzdFNlY3JldFN0b3JlS2luZHNSZXF1ZXN0Gicud2VyYm90LnYxLkxpc3RTZWNyZXRTdG9yZUtpbmRzUmVzcG9uc2USZAoTR2V0V29ya2xvYWRJZGVudGl0eRIlLndlcmJvdC52MS5HZXRXb3JrbG9hZElkZW50aXR5UmVxdWVzdBomLndlcmJvdC52MS5HZXRXb3JrbG9hZElkZW50aXR5UmVzcG9uc2VClwEKDWNvbS53ZXJib3QudjFCEFNlY3JldFN0b3JlUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * SecretStore is one store as the API shows it.
@@ -32,7 +32,7 @@ export type SecretStore = Message<"werbot.v1.SecretStore"> & {
   name: string;
 
   /**
-   * "vault"
+   * "vault" or a kind of ListSecretStoreKinds
    *
    * @generated from field: string kind = 3;
    */
@@ -63,7 +63,7 @@ export type SecretStore = Message<"werbot.v1.SecretStore"> & {
   kvMounts: { [key: string]: number };
 
   /**
-   * "jwt" | "kubernetes" | "approle" | "token"
+   * a login method of the kind
    *
    * @generated from field: string auth_method = 8;
    */
@@ -130,8 +130,8 @@ export const ListSecretStoresResponseSchema: GenMessage<ListSecretStoresResponse
   messageDesc(file_werbot_v1_secret_store, 2);
 
 /**
- * auth_secret: the secret_id (approle) or the Vault token (token); jwt and
- * kubernetes take none.
+ * auth_secret: the secret of a method whose material is "secret" (vault:
+ * the secret_id of approle or the token of token); other methods take none.
  *
  * @generated from message werbot.v1.CreateSecretStoreRequest
  */
@@ -180,6 +180,13 @@ export type CreateSecretStoreRequest = Message<"werbot.v1.CreateSecretStoreReque
    * @generated from field: repeated string pool_ids = 9;
    */
   poolIds: string[];
+
+  /**
+   * "" is vault
+   *
+   * @generated from field: string kind = 10;
+   */
+  kind: string;
 };
 
 /**
@@ -314,9 +321,151 @@ export const DeleteSecretStoreResponseSchema: GenMessage<DeleteSecretStoreRespon
   messageDesc(file_werbot_v1_secret_store, 8);
 
 /**
+ * @generated from message werbot.v1.ListSecretStoreKindsRequest
+ */
+export type ListSecretStoreKindsRequest = Message<"werbot.v1.ListSecretStoreKindsRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.ListSecretStoreKindsRequest.
+ * Use `create(ListSecretStoreKindsRequestSchema)` to create a new message.
+ */
+export const ListSecretStoreKindsRequestSchema: GenMessage<ListSecretStoreKindsRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_secret_store, 9);
+
+/**
+ * @generated from message werbot.v1.ListSecretStoreKindsResponse
+ */
+export type ListSecretStoreKindsResponse = Message<"werbot.v1.ListSecretStoreKindsResponse"> & {
+  /**
+   * @generated from field: repeated werbot.v1.SecretStoreKind kinds = 1;
+   */
+  kinds: SecretStoreKind[];
+};
+
+/**
+ * Describes the message werbot.v1.ListSecretStoreKindsResponse.
+ * Use `create(ListSecretStoreKindsResponseSchema)` to create a new message.
+ */
+export const ListSecretStoreKindsResponseSchema: GenMessage<ListSecretStoreKindsResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_secret_store, 10);
+
+/**
+ * SecretStoreKind is a store kind of this server.
+ *
+ * @generated from message werbot.v1.SecretStoreKind
+ */
+export type SecretStoreKind = Message<"werbot.v1.SecretStoreKind"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * the reference scheme: <scheme>://<store>/...
+   *
+   * @generated from field: string scheme = 2;
+   */
+  scheme: string;
+
+  /**
+   * the license feature the kind needs; "" for a core kind
+   *
+   * @generated from field: string feature = 3;
+   */
+  feature: string;
+
+  /**
+   * by name
+   *
+   * @generated from field: repeated werbot.v1.SecretStoreAuthMethod auth_methods = 4;
+   */
+  authMethods: SecretStoreAuthMethod[];
+};
+
+/**
+ * Describes the message werbot.v1.SecretStoreKind.
+ * Use `create(SecretStoreKindSchema)` to create a new message.
+ */
+export const SecretStoreKindSchema: GenMessage<SecretStoreKind> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_secret_store, 11);
+
+/**
+ * SecretStoreAuthMethod is a login method of a kind and what it logs in
+ * with: "jwt", "secret", "sa_token" or "cert".
+ *
+ * @generated from message werbot.v1.SecretStoreAuthMethod
+ */
+export type SecretStoreAuthMethod = Message<"werbot.v1.SecretStoreAuthMethod"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string material = 2;
+   */
+  material: string;
+};
+
+/**
+ * Describes the message werbot.v1.SecretStoreAuthMethod.
+ * Use `create(SecretStoreAuthMethodSchema)` to create a new message.
+ */
+export const SecretStoreAuthMethodSchema: GenMessage<SecretStoreAuthMethod> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_secret_store, 12);
+
+/**
+ * @generated from message werbot.v1.GetWorkloadIdentityRequest
+ */
+export type GetWorkloadIdentityRequest = Message<"werbot.v1.GetWorkloadIdentityRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.GetWorkloadIdentityRequest.
+ * Use `create(GetWorkloadIdentityRequestSchema)` to create a new message.
+ */
+export const GetWorkloadIdentityRequestSchema: GenMessage<GetWorkloadIdentityRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_secret_store, 13);
+
+/**
+ * @generated from message werbot.v1.GetWorkloadIdentityResponse
+ */
+export type GetWorkloadIdentityResponse = Message<"werbot.v1.GetWorkloadIdentityResponse"> & {
+  /**
+   * the PEM certificate of the organization's workload CA
+   *
+   * @generated from field: string ca_pem = 1;
+   */
+  caPem: string;
+
+  /**
+   * the iss of workload JWTs; "" while the server signs none
+   *
+   * @generated from field: string issuer = 2;
+   */
+  issuer: string;
+
+  /**
+   * the JWKS URL of workload JWTs; "" while the server signs none
+   *
+   * @generated from field: string jwks_uri = 3;
+   */
+  jwksUri: string;
+};
+
+/**
+ * Describes the message werbot.v1.GetWorkloadIdentityResponse.
+ * Use `create(GetWorkloadIdentityResponseSchema)` to create a new message.
+ */
+export const GetWorkloadIdentityResponseSchema: GenMessage<GetWorkloadIdentityResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_secret_store, 14);
+
+/**
  * SecretStoreService manages the organization's external secret stores
- * (Vault/OpenBao) that vault:// credential references point to. Owner and
- * admin only; Create, Update and Delete need a fresh MFA. The auth secret is
+ * (Vault/OpenBao and the kinds this server offers) that credential
+ * references (<scheme>://<store>/...) point to. Owner and admin only;
+ * Create, Update and Delete need a fresh MFA. The auth secret is
  * write-only: answers carry has_auth_secret, never the secret.
  *
  * @generated from service werbot.v1.SecretStoreService
@@ -339,8 +488,10 @@ export const SecretStoreService: GenService<{
     output: typeof CreateSecretStoreResponseSchema;
   },
   /**
-   * The name never changes; an empty auth_secret keeps the stored one for
-   * the same approle or token method at the same address and ca_pem.
+   * The name and the kind never change; an empty auth_secret keeps the
+   * stored one while the settings it belongs to stay (vault: the same
+   * method at the same address and ca_pem; other kinds also the same
+   * auth_config).
    *
    * @generated from rpc werbot.v1.SecretStoreService.UpdateSecretStore
    */
@@ -359,6 +510,28 @@ export const SecretStoreService: GenService<{
     methodKind: "unary";
     input: typeof DeleteSecretStoreRequestSchema;
     output: typeof DeleteSecretStoreResponseSchema;
+  },
+  /**
+   * The store kinds this server offers, by kind, with their login methods;
+   * a kind with a feature needs that feature licensed.
+   *
+   * @generated from rpc werbot.v1.SecretStoreService.ListSecretStoreKinds
+   */
+  listSecretStoreKinds: {
+    methodKind: "unary";
+    input: typeof ListSecretStoreKindsRequestSchema;
+    output: typeof ListSecretStoreKindsResponseSchema;
+  },
+  /**
+   * The organization's workload CA (created on first use) and, while the
+   * server signs workload JWTs, their issuer and JWKS URL.
+   *
+   * @generated from rpc werbot.v1.SecretStoreService.GetWorkloadIdentity
+   */
+  getWorkloadIdentity: {
+    methodKind: "unary";
+    input: typeof GetWorkloadIdentityRequestSchema;
+    output: typeof GetWorkloadIdentityResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_secret_store, 0);

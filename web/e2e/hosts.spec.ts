@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
-import { loginAsOwner } from './support/auth';
+import { BOB, loginAsOwner, loginWithNext } from './support/auth';
 import { rpc } from './support/rpc';
 import { shot } from './support/screens';
 import { ed25519HostKey, enrollSignature } from './support/sshkey';
@@ -10,7 +10,8 @@ const HOSTS = 'werbot.v1.HostService';
 const CAS = 'werbot.v1.CAService';
 
 type CA = { purpose: string; generation?: number; rotationState: string };
-const hostCA = async (page: Page): Promise<CA> => ((await rpc<{ cas: CA[] }>(page, `${CAS}/ListCAs`, {})).cas).find((c) => c.purpose === 'host')!;
+const caOf = async (page: Page, purpose: string): Promise<CA> => ((await rpc<{ cas: CA[] }>(page, `${CAS}/ListCAs`, {})).cas).find((c) => c.purpose === purpose)!;
+const hostCA = (page: Page) => caOf(page, 'host');
 
 // enroll registers a host through the public API, signed by its own host key (Ruling T5-a).
 async function enroll(page: Page, token: string, hostname: string) {
@@ -82,4 +83,69 @@ test('host list, revoke and CA rotation', async ({ page }) => {
 	await page.getByRole('dialog', { name: en.ca_finish_anyway_title }).getByRole('button', { name: en.ca_finish_rotation }).click();
 	await expect(card.getByText(en.ca_state_active, { exact: true })).toBeVisible();
 	expect((await hostCA(page)).generation).toBe(before + 1);
+});
+
+test('CA cards per role and a user CA rotation with the built-in key', async ({ page, browser, baseURL }) => {
+	await loginAsOwner(page);
+	// a run that failed mid-rotation leaves the user CA rotating
+	if ((await caOf(page, 'user')).rotationState === 'rotating') await rpc(page, `${CAS}/FinishRotation`, { purpose: 'user', force: true });
+	await page.goto('/settings/ca');
+	// the owner of the first organization also sees the OAuth signing key
+	for (const name of [en.ca_user, en.ca_target, en.ca_host, en.ca_oauth]) await expect(page.getByText(name, { exact: true })).toBeVisible();
+	await expect(page.getByText(en.ca_oauth_rotation_hint)).toBeVisible();
+
+	const card = page.locator('section').filter({ hasText: en.ca_user_hint });
+	await expect(card.getByText(en.ca_key_store_builtin, { exact: true })).toBeVisible();
+	await card.getByRole('button', { name: en.ca_rotate }).click();
+	const dialog = page.getByRole('dialog', { name: en.ca_rotate_title.replace('{name}', en.ca_user) });
+
+	// a failed start keeps the dialog open: the rotation started elsewhere meanwhile
+	await rpc(page, `${CAS}/StartRotation`, { purpose: 'user' });
+	await dialog.getByRole('button', { name: en.ca_start_rotation }).click();
+	await expect(page.getByText(en.error_failed_precondition)).toBeVisible();
+	await dialog.getByRole('button', { name: en.common_cancel }).click(); // still open to cancel
+	await rpc(page, `${CAS}/FinishRotation`, { purpose: 'user', force: true });
+	await page.reload();
+	await card.getByRole('button', { name: en.ca_rotate }).click();
+	await expect(dialog.getByText(en.ca_rotate_confirm_user)).toBeVisible();
+	// the core lists no key store: the choice is hidden
+	await expect(dialog.getByText(en.ca_key_store, { exact: true })).toHaveCount(0);
+	await dialog.getByRole('button', { name: en.ca_start_rotation }).click();
+	await expect(card.getByText(en.ca_state_rotating, { exact: true })).toBeVisible();
+	// certificates of the previous key stay valid for an hour: finishing early needs force
+	await expect(card.getByRole('button', { name: en.ca_finish_rotation })).toBeDisabled();
+	await card.getByRole('button', { name: en.ca_finish_anyway }).click();
+	const force = page.getByRole('dialog', { name: en.ca_finish_anyway_title });
+	await expect(force.getByText(en.ca_force_confirm_user)).toBeVisible();
+	await force.getByRole('button', { name: en.ca_finish_rotation }).click();
+	await expect(card.getByText(en.ca_state_active, { exact: true })).toBeVisible();
+
+	// the finish window passes on an open page: Finish no longer needs force
+	await page.clock.install();
+	await rpc(page, `${CAS}/StartRotation`, { purpose: 'user' });
+	await page.reload();
+	await expect(card.getByRole('button', { name: en.ca_finish_rotation })).toBeDisabled();
+	await page.clock.fastForward('01:01:30');
+	await expect(card.getByRole('button', { name: en.ca_finish_rotation })).toBeEnabled();
+	await expect(card.getByRole('button', { name: en.ca_finish_anyway })).toHaveCount(0);
+	await rpc(page, `${CAS}/FinishRotation`, { purpose: 'user', force: true });
+
+	// an admin manages the SSH CAs but not the OAuth signing key
+	type Member = { role: string; user: { id: string; email: string } };
+	const bob = (await rpc<{ members: Member[] }>(page, 'werbot.v1.MemberService/ListMembers', {})).members.find((m) => m.user.email === BOB.email)!;
+	await rpc(page, 'werbot.v1.MemberService/UpdateMemberRole', { userId: bob.user.id, role: 'ROLE_ADMIN' });
+	const bobContext = await browser.newContext({ baseURL });
+	try {
+		const bobPage = await bobContext.newPage();
+		await bobPage.goto('/login');
+		await loginWithNext(bobPage, BOB);
+		await expect(bobPage).toHaveURL('/');
+		await bobPage.goto('/settings/ca');
+		await expect(bobPage.getByText(en.ca_user, { exact: true })).toBeVisible();
+		await expect(bobPage.getByText(en.ca_host, { exact: true })).toBeVisible();
+		await expect(bobPage.getByText(en.ca_oauth, { exact: true })).toHaveCount(0);
+	} finally {
+		await bobContext.close();
+		await rpc(page, 'werbot.v1.MemberService/UpdateMemberRole', { userId: bob.user.id, role: bob.role });
+	}
 });

@@ -9,6 +9,10 @@ message Member {
   User user = 1;
   Role role = 2;
   google.protobuf.Timestamp joined_at = 3;
+  // Set only for a disabled membership (SCIM, SSF or an IdP recheck).
+  google.protobuf.Timestamp disabled_at = 4;
+  // The source that disabled the membership ("scim", "ssf", "idp"); "" when enabled.
+  string disabled_reason = 5;
 }
 
 message Invite {
@@ -23,6 +27,9 @@ service MemberService {
   rpc AcceptInvite(AcceptInviteRequest) returns (AcceptInviteResponse);
   rpc UpdateMemberRole(UpdateMemberRoleRequest) returns (UpdateMemberRoleResponse);
   rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse);
+  // ReactivateMember enables a membership a SCIM, SSF or IdP source disabled:
+  // owner or admin (an admin never reactivates an owner), with a fresh MFA.
+  rpc ReactivateMember(ReactivateMemberRequest) returns (ReactivateMemberResponse);
 }
 
 message ListMembersRequest {}
@@ -55,3 +62,8 @@ message RemoveMemberRequest {
   string user_id = 1 [(buf.validate.field).string.uuid = true];
 }
 message RemoveMemberResponse {}
+
+message ReactivateMemberRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message ReactivateMemberResponse {}

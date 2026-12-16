@@ -143,9 +143,10 @@ func TestInvalidIPDenies(t *testing.T) {
 func TestEvaluationErrorDenies(t *testing.T) {
 	ps, _, err := Compile(snap()) // the resource entity: Authorize denies unknown resources first
 	require.NoError(t, err)
-	ps.policies, err = parse(`@id("ok") permit (principal, action, resource);
+	policies, err := parse(`@id("ok") permit (principal, action, resource);
 @id("bad") forbid (principal, action, resource) when { context.missing };`)
 	require.NoError(t, err)
+	ps = newPolicySet(policies, ps.entities)
 	d := ps.Authorize(req("10.1.2.3", "DE", ""))
 	assert.False(t, d.Allow)
 	assert.Equal(t, []string{"ok", "error:bad"}, d.Reasons)

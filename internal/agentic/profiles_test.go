@@ -23,12 +23,12 @@ type fakeProfiles struct {
 	err   error
 }
 
-func (f *fakeProfiles) RevokeAgentProfiles(ctx context.Context, tx pgx.Tx, _, agentID, actor uuid.UUID, reason string) error {
+func (f *fakeProfiles) RevokeAgentProfiles(ctx context.Context, tx pgx.Tx, _, agentID, actor uuid.UUID, reason string) ([]uuid.UUID, error) {
 	var status string
 	f.inTx = tx.QueryRow(ctx, "SELECT status FROM agent WHERE id = $1", agentID).Scan(&status) == nil && status == "frozen"
 	f.calls = append(f.calls, agentID.String()+" "+reason)
 	f.actor = actor
-	return f.err
+	return nil, f.err
 }
 
 // TestUpdateAgentFreezeRevokesProfiles: freezing an agent revokes its

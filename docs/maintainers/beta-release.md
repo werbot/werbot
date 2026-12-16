@@ -51,7 +51,7 @@ Check: `govulncheck` prints `No vulnerabilities found.`; both `go mod tidy -diff
 
 ### 3.1 L5 on Linux
 
-L5 needs a Linux host: Docker with Compose v2, Go 1.27.4. It reads RSS from `/proc`. Details: [test/load/README.md](../../test/load/README.md#l5-agents-and-relays).
+L5 needs a Linux host: Docker with Compose v2, Go 1.27.5. It reads RSS from `/proc`. Details: [test/load/README.md](../../test/load/README.md#l5-agents-and-relays).
 
 ```sh
 ulimit -n 65536

@@ -37,6 +37,8 @@ func TestMigrations25(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
+	_, err := provider22(t, pool).DownTo(ctx, 580) // the phase 3 checks; 00600 opens them (stage34_test.go)
+	require.NoError(t, err)
 
 	t.Run("secret_store checks", func(t *testing.T) {
 		pgCode(t, insertStore(pool, f.OrgID, "main", "aws", "jwt", nil, nil), "23514")
@@ -96,7 +98,7 @@ func TestCredentialValueXorRef(t *testing.T) {
 	_, err := pr.DownTo(ctx, 402)
 	require.NoError(t, err)
 	require.NoError(t, insertLegacyCredential(pool, f), "legacy row")
-	_, err = pr.Up(ctx)
+	_, err = pr.UpTo(ctx, 580) // the phase 3 ref check; 00600 opens it (stage34_test.go)
 	require.NoError(t, err)
 	assert.Equal(t, 1, count22(t, pool, `SELECT count(*) FROM credential WHERE resource_id = '`+f.ResourceID.String()+`'
 		AND ciphertext = '\x0102' AND key_id = 'k1' AND ref IS NULL`), "legacy row keeps its value")

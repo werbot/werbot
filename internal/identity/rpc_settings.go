@@ -15,7 +15,8 @@ func settingsToProto(o OrgSettings) *werbotv1.OrgSettings {
 	out := &werbotv1.OrgSettings{CliSessionTtl: durationpb.New(o.CLISessionTTL), CliSessionMax: durationpb.New(o.CLISessionMax),
 		GrantDefaultTtl: durationpb.New(o.GrantDefaultTTL), GrantMaxTtl: durationpb.New(o.GrantMaxTTL),
 		RequestPendingTtl: durationpb.New(o.RequestPendingTTL), CommandApprovalTtl: durationpb.New(o.CommandApprovalTTL), LockMode: o.LockMode, MaskOutput: o.MaskOutput,
-		RequireMfa: o.RequireMFA, McpAllowedClientDomains: o.MCPAllowedClientDomains}
+		RequireMfa: o.RequireMFA, McpAllowedClientDomains: o.MCPAllowedClientDomains,
+		LlmBaseUrl: o.LLMBaseURL, LlmModel: o.LLMModel, LlmConfigured: o.LLMConfigured()} // llm_api_key is write-only
 	if o.RecordingRetention != 0 { // unset: keep forever
 		out.RecordingRetention = durationpb.New(o.RecordingRetention)
 	}
@@ -49,6 +50,7 @@ func (h *Handler) UpdateSettings(ctx context.Context, req *connect.Request[werbo
 		LockMode: in.GetLockMode(), MaskOutput: in.GetMaskOutput(), RequireMFA: in.GetRequireMfa(),
 		MCPAllowedClientDomains: in.GetMcpAllowedClientDomains(),
 		RecordingRetention:      in.GetRecordingRetention().AsDuration(),
+		LLMBaseURL:              in.GetLlmBaseUrl(), LLMModel: in.GetLlmModel(), LLMAPIKey: in.GetLlmApiKey(),
 	}, req.Msg.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, apperr.ToConnect(err)

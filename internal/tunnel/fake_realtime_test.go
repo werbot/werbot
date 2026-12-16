@@ -26,6 +26,8 @@ func (f *fake) PendingTerminations(context.Context, uuid.UUID, uuid.UUID) ([]uui
 	return nil, nil
 }
 
+func (f *fake) Now(context.Context) (time.Time, error) { return time.Now(), nil }
+
 // realtimeFake answers web tickets, pending terminations and bridges over the bench fake.
 type realtimeFake struct {
 	*fake

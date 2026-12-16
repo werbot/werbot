@@ -54,11 +54,14 @@ type SessionHooks struct {
 	WriteCredential func(ctx context.Context, approvalID string, opSHA [32]byte) (Secret, error)
 	// Limits are the agent's limits; nil for a person.
 	Limits *AgentLimits
-	// Mask masks the session credential and credential-shaped text in a
-	// value sent to the client; nil when the output is not masked.
+	// Mask masks the session credential (its current and first value) and
+	// credential-shaped text in a value sent to the client; nil when the
+	// output is not masked.
 	Mask func(p []byte) []byte
-	// RefreshCredential gets a new upstream credential of the session (mcp
-	// oauth or assertion); the caller replaces its secret.
+	// RefreshCredential gets a new credential of the session: the value of
+	// its reference read again (once) or a new mcp upstream credential
+	// (oauth or assertion); nil for any other session. The caller replaces
+	// its secret.
 	RefreshCredential func(ctx context.Context) (Secret, error)
 	// ReportMCPTools reports the tools of the session's mcp resource and
 	// returns their pins.
@@ -69,6 +72,13 @@ type SessionHooks struct {
 	// MCPToolPin is the pin of a tool of the session's resource in the
 	// snapshot current at the call; false: none.
 	MCPToolPin func(tool string) (MCPToolPin, bool)
+	// Filter is the session's output filter: a connector with FiltersOutput
+	// passes every value it sends the client through it; nil when no rule
+	// applies.
+	Filter *Filter
+	// Redact is text bound for the server (a querylog line) without the
+	// session's credential values; nil leaves the text as it is.
+	Redact func(text string) string
 }
 
 // SessionSnapshot decides the session's operations on one snapshot and
@@ -115,18 +125,19 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 			}
 			return p.resolve(ctx, s, sec) // fetched again for this write, never cached
 		},
-		RefreshCredential: func(ctx context.Context) (Secret, error) { return p.ctl.RefreshCredential(ctx, s.ID) },
+		RefreshCredential: p.refreshCredential(s),
 		ReportMCPTools: func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error) {
 			return p.ctl.ReportMCPTools(ctx, s.Resource.ID, tools)
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
+		Filter:     s.filter,
+		Redact:     s.redactSent,
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits
 	}
 	if maskEnabled(p.ctl.Policy().MaskOutput(), s.User.Agent != nil) {
-		secrets := s.Secret.Values()
-		h.Mask = func(b []byte) []byte { return mask.Bytes(b, secrets, true) }
+		h.Mask = func(b []byte) []byte { return mask.Bytes(b, s.maskValues(), true) }
 	}
 	return h
 }
@@ -190,10 +201,11 @@ func (p *Pipeline) approveQuery(ctx context.Context, s *Session, in ApprovalInpu
 	return p.awaitApproval(ctx, t)
 }
 
-// queryApproval asks for in on the user, resource and agent run of s.
+// queryApproval asks for in on the user, resource and agent run of s; the
+// approvers read its command without the session's credential.
 func queryApproval(s *Session, in ApprovalInput) approvalRequest {
 	return approvalRequest{UserID: s.User.ID, ResourceID: s.Resource.ID, AgentRunID: s.User.runID(),
-		Command: in.Command, Classes: in.Classes, Reasons: in.Reasons}
+		Command: s.redactSent(in.Command), Classes: in.Classes, Reasons: in.Reasons}
 }
 
 // sessionApprover requests approvals for session s without waiting.

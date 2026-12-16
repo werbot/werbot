@@ -2,8 +2,9 @@
 # gateways of one pool behind nginx, Postgres and SeaweedFS (S3 recordings).
 # Targets sit on an internal-only network that only the gateways join.
 # test/targets/phase3.yaml adds the phase-3 targets (profile p3); the
-# servers and gateways trust its CA (SSL_CERT_FILE, .bin/certs, written by
-# Up before any container starts) and the servers join cimdnet.
+# servers and gateways trust its CA (SSL_CERT_FILE, certs of the bin directory
+# ${CLUSTER_BIN_DIR:-./.bin}, written by Up before any container starts) and
+# the servers join cimdnet.
 # Run with `make e2e-cluster` (`make redteam`: project werbot-redteam); the Go
 # harness (stand.go) drives it.
 # Every secret below is a throwaway test-only value.
@@ -11,13 +12,13 @@
 name: werbot-cluster
 
 x-server: &server
-  image: werbot:cluster
+  image: ${SERVER_IMAGE:-werbot:cluster} # EE stands and compat-ee: the Enterprise image
   command: ["server"]
   stop_grace_period: 30s
   depends_on: { postgres: { condition: service_healthy }, seaweedfs: { condition: service_healthy } }
   # hermetic: feeds fail, nothing gets blocked; host.docker.internal: the webhook receiver of the tests (p3stand)
   extra_hosts: ["raw.githubusercontent.com:127.0.0.1", "download.db-ip.com:127.0.0.1", "host.docker.internal:host-gateway"]
-  volumes: ["./.bin/certs:/certs:ro"]
+  volumes: ["${CLUSTER_BIN_DIR:-./.bin}/certs:/certs:ro"]
   ports: ["127.0.0.1::9100"] # HTTP is not published: UI goes through web1/web2, A/B through nginx :8081/:8082
   environment:
     WERBOT_ENV: development
@@ -39,7 +40,7 @@ x-server: &server
     SSL_CERT_FILE: /certs/ca.pem # Go's roots: the stand CA only (client metadata documents, webhooks)
 
 x-web: &web
-  image: werbot:cluster
+  image: ${SERVER_IMAGE:-werbot:cluster}
   command: ["web"]
   stop_grace_period: 15s
   ports: ["127.0.0.1::8090", "127.0.0.1::9100"]
@@ -123,7 +124,7 @@ services:
   gw1:
     <<: *gateway
     hostname: gw1
-    volumes: ["gw1-data:/home/nonroot", "./.bin/certs:/certs:ro"]
+    volumes: ["gw1-data:/home/nonroot", "${CLUSTER_BIN_DIR:-./.bin}/certs:/certs:ro"]
     environment:
       <<: *gateway-env
       WERBOT_GATEWAY_NAME: gw1
@@ -133,7 +134,7 @@ services:
   gw2:
     <<: *gateway
     hostname: gw2
-    volumes: ["gw2-data:/home/nonroot", "./.bin/certs:/certs:ro"]
+    volumes: ["gw2-data:/home/nonroot", "${CLUSTER_BIN_DIR:-./.bin}/certs:/certs:ro"]
     environment:
       <<: *gateway-env
       WERBOT_GATEWAY_NAME: gw2
@@ -153,14 +154,14 @@ services:
     image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     # built on the host by the harness (internal/e2e/echotarget)
     command: ["/echotarget"]
-    volumes: ["./.bin/echotarget:/echotarget:ro"]
+    volumes: ["${CLUSTER_BIN_DIR:-./.bin}/echotarget:/echotarget:ro"]
     networks: { private: { ipv4_address: 10.231.1.40 } }
 
   sshtarget: # red-team (test/redteam): password SSH target
     image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     # built on the host by the harness (internal/e2e/sshtarget)
     command: ["/sshtarget", "-addr", ":2222", "-password", "rt-secret-9f31c0a8"]
-    volumes: ["./.bin/sshtarget:/sshtarget:ro"]
+    volumes: ["${CLUSTER_BIN_DIR:-./.bin}/sshtarget:/sshtarget:ro"]
     networks: [private]
 
   dns: # scenario 14

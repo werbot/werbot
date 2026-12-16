@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -27,6 +28,7 @@ type Config struct {
 	JoinToken     string
 	DataDir       string
 	SSHAddr       string
+	SSHListener   net.Listener // not from env: bound on SSHAddr by the caller (embedded gateway); nil: Run listens
 	ProxyProtocol bool
 	Name          string // instance hostname in the pool
 	IdleTimeout   time.Duration
@@ -53,6 +55,9 @@ type Config struct {
 	DenyHosts []string
 	Recording RecordingFactory  // not from env: nil means NopRecording
 	Metrics   *metrics.Registry // not from env: nil means a private registry
+	Modules   []string          // not from env: modules initialized here (InitGateway), ascending; sent in heartbeats
+	Licenses  *Licenses         // not from env: gets each applied snapshot's grants; nil means none
+	Runtime   *Runtime          // not from env: the modules' parts and snapshot callbacks; nil means none
 }
 
 const (

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -37,6 +38,10 @@ type Config struct {
 	MCPResource string
 	// Clients resolves client_id URLs (NewCIMDResolver).
 	Clients ClientResolver
+	// EndSessionRuns ends the agent runs opened by the CLI sessions ids that
+	// a logout or a refresh reuse revoked in tx (agentic.EndSessionRuns);
+	// nil ends none.
+	EndSessionRuns func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
 }
 
 // Users reports a user's role in an organization (*identity.Service).

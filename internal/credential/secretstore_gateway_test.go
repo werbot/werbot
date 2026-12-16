@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/sdk/secrets"
 )
 
 // inPool inserts a resource of the fixture org served by gatewayID.
@@ -127,12 +128,12 @@ func TestStoreAuthSecretAndAudience(t *testing.T) {
 		assert.Empty(t, secret, name)
 	}
 
-	audience, err := e.svc.WorkloadAudience(ctx, org, p1, jwt.ID)
+	store, err := e.svc.WorkloadStore(ctx, org, p1, jwt.ID, secrets.MaterialJWT)
 	require.NoError(t, err)
-	assert.Equal(t, "vault", audience)
-	audience, err = e.svc.WorkloadAudience(ctx, org, p1, withAud.ID)
+	assert.Equal(t, "vault", store.AuthConfig["audience"])
+	store, err = e.svc.WorkloadStore(ctx, org, p1, withAud.ID, secrets.MaterialJWT)
 	require.NoError(t, err)
-	assert.Equal(t, "openbao", audience)
+	assert.Equal(t, "openbao", store.AuthConfig["audience"])
 	for name, c := range map[string]struct {
 		org, pool, store uuid.UUID
 		want             error
@@ -143,7 +144,7 @@ func TestStoreAuthSecretAndAudience(t *testing.T) {
 		"kubernetes":       {org, p1, kube.ID, apperr.ErrFailedPrecondition},
 		"token":            {org, p1, tok.ID, apperr.ErrFailedPrecondition},
 	} {
-		_, err := e.svc.WorkloadAudience(ctx, c.org, c.pool, c.store)
+		_, err := e.svc.WorkloadStore(ctx, c.org, c.pool, c.store, secrets.MaterialJWT)
 		assert.ErrorIs(t, err, c.want, name)
 	}
 }

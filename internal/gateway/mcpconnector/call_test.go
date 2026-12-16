@@ -42,6 +42,15 @@ func toolCalls(es []dbproxy.Entry) []dbproxy.Entry {
 	return out
 }
 
+// callLines waits for the querylog lines of n tool calls and returns them.
+// A line is written after its answer, and the next call may come on another
+// stream (session): wait for a call's line before the next call to keep
+// their order.
+func (h *harness) callLines(n int) []dbproxy.Entry {
+	require.Eventually(h.t, func() bool { return len(toolCalls(h.rec.Entries())) >= n }, 2*time.Second, 5*time.Millisecond)
+	return toolCalls(h.rec.Entries())
+}
+
 // deleteCalls counts the tools/call requests of delete_issue the upstream got.
 func deleteCalls(up *mcptest.Upstream) int {
 	n := 0
@@ -90,12 +99,14 @@ func TestToolCallApprovalRerun(t *testing.T) {
 	require.Equal(t, "ap-1", res.Meta["com.werbot/approval_id"])
 	require.Equal(t, "https://werbot.test/approvals/ap-1", res.Meta["com.werbot/approval_url"])
 	require.Zero(t, deleteCalls(up))
+	h.callLines(1)
 
 	e.approver.approve("ap-1")
 	text, isErr = toolText(t, callTool(t, cs, "delete_issue", map[string]any{"id": 1}))
 	require.False(t, isErr, text)
 	require.Equal(t, "deleted", text)
 	require.Equal(t, 1, deleteCalls(up))
+	h.callLines(2)
 
 	res = callTool(t, cs, "delete_issue", map[string]any{"id": 2})
 	text, isErr = toolText(t, res)
@@ -103,7 +114,7 @@ func TestToolCallApprovalRerun(t *testing.T) {
 	require.Contains(t, text, "werbot: approval required ap-2: ")
 	require.Equal(t, 1, deleteCalls(up), "other arguments need a new approval")
 	decisions := []string{}
-	for _, c := range toolCalls(h.entries(4)) {
+	for _, c := range h.callLines(3) {
 		decisions = append(decisions, c.Decision)
 	}
 	require.Equal(t, []string{"approval", "allow", "approval"}, decisions)

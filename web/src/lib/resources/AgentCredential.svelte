@@ -6,6 +6,7 @@
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { AGENT_SLOT, agentKinds, agentRole, agentStatus } from './agentCredential.js';
 	import CredentialRef from './CredentialRef.svelte';
+	import CredentialSection from './CredentialSection.svelte';
 	import { refError } from './credentialRef.js';
 
 	interface Props {
@@ -20,7 +21,7 @@
 	let value = $state('');
 	let mode = $state('value');
 	let ref = $state('');
-	const status = $derived(agentStatus(resource.agentReadonlyStatus));
+	const agent = $derived(agentStatus(resource.agentReadonlyStatus));
 
 	const kinds = $derived(agentKinds(type.credentialKinds));
 	let picked = $state('');
@@ -38,12 +39,11 @@
 	}
 </script>
 
-<section aria-labelledby="agent-credential">
-	<h3 id="agent-credential">{m.resources_agent_credential()}</h3>
-	<p class="status">
-		<Badge tone={status.tone}>{status.text}</Badge>
+<CredentialSection id="agent-credential" title={m.resources_agent_credential()}>
+	{#snippet status()}
+		<Badge tone={agent.tone}>{agent.text}</Badge>
 		{#if resource.agentReadonlyDetail}<span class="detail">{resource.agentReadonlyDetail}</span>{/if}
-	</p>
+	{/snippet}
 	<Banner tone="info">
 		<span>{m.resources_agent_readonly_hint()}</span>
 		<pre>{agentRole(type.name)}</pre>
@@ -74,34 +74,9 @@
 			</Button>
 		</div>
 	</form>
-</section>
+</CredentialSection>
 
 <style>
-	section,
-	form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--miso-sp-12);
-		max-width: 480px;
-	}
-
-	section {
-		margin-top: var(--miso-sp-24);
-	}
-
-	h3 {
-		margin: 0;
-		font: var(--miso-font-ui-14-semi);
-	}
-
-	.status {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--miso-sp-08);
-		margin: 0;
-	}
-
 	.detail {
 		color: var(--miso-txt-secondary);
 		font: var(--miso-font-ui-12-reg);

@@ -35,7 +35,7 @@ type fakeDB struct {
 	cmds    []fakeCmd
 	data    map[string][]byte // "<db>/<key>"
 	conns   int
-	authErr string // when set, every AUTH gets this error
+	authErr string // when set, every AUTH gets this error (under mu)
 }
 
 // fakeCmd is a command the fake got: its connection, the user logged in
@@ -114,9 +114,12 @@ func (f *fakeDB) auth(conn redcon.Conn, c *fakeConn, args []string) {
 	if len(args) == 3 {
 		user = args[1]
 	}
+	f.mu.Lock()
+	authErr := f.authErr
+	f.mu.Unlock()
 	switch p, ok := fakeUsers[user]; {
-	case f.authErr != "":
-		conn.WriteError(f.authErr)
+	case authErr != "":
+		conn.WriteError(authErr)
 	case ok && p == pass:
 		c.user = user
 		conn.WriteString("OK")

@@ -29,6 +29,9 @@ var _ IdPStore = (*Store)(nil)
 // NewStore returns the store; box seals client secrets and refresh tokens.
 func NewStore(pool *pgxpool.Pool, box *secretbox.Box) *Store { return &Store{pool: pool, box: box} }
 
+// errSeal marks a refresh token Link could not seal.
+var errSeal = errors.New("seal refresh token")
+
 // errNotFound answers an unknown IdP.
 var errNotFound = fmt.Errorf("identity provider not found: %w", apperr.ErrNotFound)
 
@@ -60,6 +63,34 @@ func fromRow(r dbq.IdpOidc) (IdP, error) {
 	idp := IdP{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Issuer: r.Issuer, ClientID: r.ClientID, Scopes: r.Scopes,
 		AllowSignup: r.AllowSignup, Enabled: r.Enabled, CreatedAt: r.CreatedAt}
 	return idp, json.Unmarshal(r.ClaimsMapping, &idp.Mapping)
+}
+
+// Lookup returns the user linked to subject at idpID of orgID; ok is false
+// without a link (dbx.ReasonLogin: the login has no user yet).
+func (s *Store) Lookup(ctx context.Context, orgID, idpID uuid.UUID, subject string) (uuid.UUID, bool, error) {
+	var userID uuid.UUID
+	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
+		userID, err = dbq.New(tx).GetIdPLinkUser(ctx, dbq.GetIdPLinkUserParams{IdpID: idpID, Subject: subject, OrgID: orgID})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, false, nil
+	}
+	return userID, err == nil, err
+}
+
+// Link records the link l in the login transaction tx and marks it checked
+// now: l.Refresh is sealed and stored, "" keeps the stored refresh token.
+func (s *Store) Link(ctx context.Context, tx pgx.Tx, l Link) error {
+	arg := dbq.UpsertIdPLinkParams{UserID: l.UserID, IdpID: l.IdPID, OrgID: l.OrgID, Subject: l.Subject}
+	if l.Refresh != "" {
+		sealed, keyID, err := s.SealRefresh(l.Refresh)
+		if err != nil {
+			return fmt.Errorf("%w: %w", errSeal, err)
+		}
+		arg.RefreshCiphertext, arg.KeyID = sealed, &keyID
+	}
+	return dbq.New(tx).UpsertIdPLink(ctx, arg)
 }
 
 // SealRefresh seals an IdP refresh token.

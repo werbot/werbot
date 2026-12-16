@@ -14,8 +14,8 @@ import (
 
 // When the page count changes, update README.md, site/astro.config.mjs and this list.
 var docPages = []string{
-	"agents", "api-stability", "audit-export", "cli", "configuration", "connect", "connectors", "databases", "development", "elasticsearch", "failure-modes", "gateway", "install", "jit", "mcp-proxy", "mcp-remote", "mfa",
-	"migrate-from-boundary", "mongodb", "policies", "redis", "scaling", "security", "sftp", "ssh-ca", "ssh-hardening", "sso", "upgrading", "vault", "vnet",
+	"agents", "api-stability", "audit-export", "cli", "configuration", "connect", "connectors", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "install", "jit", "llm", "mcp-proxy", "mcp-remote", "mfa",
+	"migrate-from-boundary", "mongodb", "policies", "redis", "scaling", "sdk", "security", "sftp", "ssh-ca", "ssh-hardening", "sso", "upgrading", "vault", "vnet",
 	"web-terminal", "web",
 }
 
@@ -30,6 +30,7 @@ var stableAnchors = map[string][]string{
 	"web-terminal.md":          {"live-view"},
 	"migrate-from-boundary.md": {"mapping"},
 	"api-stability.md":         {"stable-surface", "deprecation", "version-skew", "not-covered"},
+	"sdk.md":                   {"implemented-by-werbot", "implemented-by-modules", "compatibility"},
 	"security.md":              {"threat-model", "supported-versions", "local-port"},
 	"failure-modes.md":         {"failure-matrix"},
 	"scaling.md":               {"mcp-affinity"},

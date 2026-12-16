@@ -43,14 +43,17 @@ var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 // Agents starts agent runs for the token exchange and creates the agents of
 // MCP clients at consent (*agentic.Service through an adapter in
 // internal/app). StartAgentRun creates the sponsor's agent name on first use
-// and starts one run of it; client and reason describe the run.
-// apperr.ErrPermissionDenied (agent frozen or locked) answers invalid_grant,
-// any other error is a server error; either way no token is issued.
+// and starts one run of it; client and reason describe the run, and the
+// subject's CLI session cliSessionID opens it (its revoke ends the run).
+// apperr.ErrPermissionDenied (agent frozen or locked) and
+// apperr.ErrUnauthenticated (the session revoked meanwhile) answer
+// invalid_grant, any other error is a server error; either way no token is
+// issued.
 // EnsureAgent returns the sponsor's agent of an MCP client's name, creating
 // it on first use; PreviewAgent the name and limits it would have, creating
 // nothing.
 type Agents interface {
-	StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string) (agentID, runID uuid.UUID, expiresAt time.Time, err error)
+	StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string, cliSessionID *uuid.UUID) (agentID, runID uuid.UUID, expiresAt time.Time, err error)
 	EnsureAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (agentID uuid.UUID, err error)
 	PreviewAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (name string, limits *werbotv1.AgentLimits, err error)
 }
@@ -110,9 +113,12 @@ func (s *storage) CreateTokenExchangeRequest(ctx context.Context, _ op.TokenExch
 	if g == nil {
 		return errNoFlow
 	}
-	agentID, runID, expiresAt, err := s.agents.StartAgentRun(ctx, g.orgID, g.userID, g.name, g.client, g.reason)
+	agentID, runID, expiresAt, err := s.agents.StartAgentRun(ctx, g.orgID, g.userID, g.name, g.client, g.reason, &g.sessionID)
 	if errors.Is(err, apperr.ErrPermissionDenied) {
 		return oidc.ErrInvalidGrant().WithDescription("agent is frozen or locked")
+	}
+	if errors.Is(err, apperr.ErrUnauthenticated) { // revoked after liveSubject
+		return oidc.ErrInvalidGrant().WithDescription("cli session ended")
 	}
 	if err != nil {
 		return err

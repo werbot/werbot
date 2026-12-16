@@ -30,7 +30,7 @@ func healthSetup(t *testing.T, n int) healthEnv {
 	h.res = r
 	for i := range n {
 		en := e.enroll(t, e.token(t, g.ID, 0), "gw-"+string(rune('a'+i)))
-		require.NoError(t, e.gw.Heartbeat(context.Background(), en.InstanceID, "v", nil))
+		require.NoError(t, e.gw.Heartbeat(context.Background(), en.InstanceID, "v", nil, nil))
 		h.inst = append(h.inst, en.InstanceID)
 	}
 	return h

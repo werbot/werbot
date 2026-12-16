@@ -75,3 +75,29 @@ func TestRPCApprovalPolicyRoundTrip(t *testing.T) {
 	_, err = h.DeleteApprovalPolicy(e.ctx, connect.NewRequest(&werbotv1.DeleteApprovalPolicyRequest{Id: got.GetId()}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
+
+// chat_approve round-trips; Update is a full replace, so an update without
+// it turns chat approval off (Ruling C4).
+func TestRPCApprovalPolicyChatApprove(t *testing.T) {
+	e := setup(t)
+	h := access.NewApprovalPolicyHandler(e.svc)
+	sel := &werbotv1.ResourceSelector{Labels: map[string]string{"env": "prod"}}
+	all := &werbotv1.Subjects{AllUsers: true}
+	created, err := h.CreateApprovalPolicy(e.ctx, connect.NewRequest(&werbotv1.CreateApprovalPolicyRequest{Name: "prod", Mode: "manual",
+		ResourceSelector: sel, Requesters: all, ChatApprove: true}))
+	require.NoError(t, err)
+	id := created.Msg.GetApprovalPolicy().GetId()
+	assert.True(t, created.Msg.GetApprovalPolicy().GetChatApprove())
+	list, err := h.ListApprovalPolicies(e.ctx, connect.NewRequest(&werbotv1.ListApprovalPoliciesRequest{}))
+	require.NoError(t, err)
+	assert.True(t, list.Msg.GetApprovalPolicies()[0].GetChatApprove(), "listed")
+
+	upd, err := h.UpdateApprovalPolicy(e.ctx, connect.NewRequest(&werbotv1.UpdateApprovalPolicyRequest{Id: id, Name: "prod", Mode: "manual",
+		ResourceSelector: sel, Requesters: all}))
+	require.NoError(t, err)
+	assert.False(t, upd.Msg.GetApprovalPolicy().GetChatApprove(), "omitted: off")
+	upd, err = h.UpdateApprovalPolicy(e.ctx, connect.NewRequest(&werbotv1.UpdateApprovalPolicyRequest{Id: id, Name: "prod", Mode: "manual",
+		ResourceSelector: sel, Requesters: all, ChatApprove: true}))
+	require.NoError(t, err)
+	assert.True(t, upd.Msg.GetApprovalPolicy().GetChatApprove())
+}

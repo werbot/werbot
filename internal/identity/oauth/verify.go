@@ -32,6 +32,9 @@ type Claims struct {
 // has no jti and no werbot_org, so it never passes. Any failure is
 // ErrUnauthenticated.
 func (p *Provider) VerifyAccessToken(ctx context.Context, raw string) (Claims, error) {
+	if NonObjectClaims(raw) {
+		return Claims{}, fmt.Errorf("access token: %w", apperr.ErrUnauthenticated)
+	}
 	c, err := op.VerifyAccessToken[*oidc.AccessTokenClaims](ctx, raw, p.verifier)
 	if err != nil || !slices.Contains(c.Audience, Audience) {
 		return Claims{}, fmt.Errorf("access token: %w", apperr.ErrUnauthenticated)

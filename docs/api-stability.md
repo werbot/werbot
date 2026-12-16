@@ -25,6 +25,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `GatewayEnrollService` | `gateway.proto` |
 | `HostService` | `host.proto` |
 | `IdentityProviderService` | `identity_provider.proto` |
+| `LicenseService` | `license.proto` |
 | `LockService` | `lock.proto` |
 | `MCPToolService` | `mcp.proto` |
 | `MCPUpstreamService` | `mcp.proto` |
@@ -43,9 +44,11 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `SystemService` | `system.proto` |
 | `TeamService` | `team.proto` |
 
+`AuditSinkService.ListSinkKinds` lists every registered sink kind with its formats and license feature: the core kinds `webhook`, `syslog` and `otlp`, and the kinds of modules. `AuditSink.kind` matches `^[a-z][a-z0-9_]{0,31}$` and `format` is one of `ocsf`, `native`, `cef` and `leef`. A core kind uses `config`; any other kind sends `config` empty and uses `config_json`, a JSON object of at most 16384 bytes. It is compacted and stored as `jsonb`, so `List` returns the same members, but key order and whitespace may differ from the request. A sink whose kind is no longer registered is listed and can be deleted; `Create`, `Update` and `Reset` answer `unknown sink kind`, and `Test` reports it.
+
 ### gateway.v1
 
-The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of the previous minor release keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`.
+The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of the previous minor release keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`, `IssueWorkloadCert`, `ModuleCall`.
 
 ### Resource configs
 
@@ -53,12 +56,21 @@ The `config` of each resource type is a message of its connector package ([conne
 
 ### Go packages
 
-- `github.com/werbot/werbot/sdk`: the module registry (`Module`, `Host`, `Register`).
-- `github.com/werbot/werbot/sdk/secrets`: the secret store contract (`Provider`, `Store`, `Auth`, `Ref`, `ParseRef`).
+The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported name, which interfaces only Werbot implements and the compatibility rules (`make sdk-apidiff`).
+
+- `github.com/werbot/werbot/sdk`: the module registry, `Host`, `GatewayHost` and the module contracts; see [sdk.md](sdk.md).
+- `github.com/werbot/werbot/sdk/audit`: the audit sink record and transport; see [sdk.md](sdk.md#contract-types).
+- `github.com/werbot/werbot/sdk/gateway`: the session types of gateway hooks and `GateControl`; see [sdk.md](sdk.md#contract-types).
+- `github.com/werbot/werbot/sdk/recordings`: the recording lock contract; see [sdk.md](sdk.md#contract-types).
+- `github.com/werbot/werbot/sdk/secrets`: the secret store contract; see [sdk.md](sdk.md#contract-types).
+- `github.com/werbot/werbot/sdk/sdktest`: fakes for module tests; only tests import it, and it is outside the freeze ([sdk.md](sdk.md#testing-modules)).
+- `github.com/werbot/werbot/pkg/werbot/license`: the Enterprise license format (`Parse`, `Verify`, `Sign` with a `crypto.Signer`, `StateAt`, `IssuerKeys`) for license tools such as `werbot-license`; server code does not import it.
+- `github.com/werbot/werbot/pkg/werbot/server`: `Run`, the `werbot-server` entry for builds that add modules (`werbot-ee`: `werbot.Main("werbot-ee", server.Run)` with blank imports of the modules). Linux and macOS only, like `werbot-server`.
+- `github.com/werbot/werbot/pkg/werbot/werbottest`: the test harness of modules (`DB`, `Start`, `Run`, `Options`, `Server` with `SetLicense`, `DeleteLicense` and `RunJob`, and `ServeConnector`, which serves one stream of a connector under an output filter). Only tests import it: its test license issuer exists only in the test process.
 
 ### Configuration and CLI
 
-- The 51 `WERBOT_*` variables of [configuration.md](configuration.md): names, meaning and defaults.
+- The 52 `WERBOT_*` variables of [configuration.md](configuration.md): names, meaning and defaults.
 - The commands and flags of both binaries: `werbot` ([cli.md](cli.md#commands), [connect.md](connect.md)) and `werbot-server` (`server`, `gateway`, `web`, `migrate`, `healthcheck`, `version`; [configuration.md](configuration.md)). `werbot-server` is supported on Linux and macOS only; `werbot` runs on Linux, macOS and Windows.
 - The `--json` output of `werbot ls`, `requests` and `status` ([cli.md](cli.md#json-output)): fields and `state` values are only added within `1.x`, so consumers must not match `state` exhaustively.
 - `/etc/ssh/werbot/host.json` written by `werbot host enroll` and `werbot host renew` ([ssh-ca.md](ssh-ca.md#enroll-a-host)).
@@ -69,6 +81,9 @@ The `config` of each resource type is a message of its connector package ([conne
 - `/oauth/mcp-client`: the client metadata document of the MCP proxy ([mcp-proxy.md](mcp-proxy.md)).
 - `GET /api/recordings/<session_id>.cast` and `GET /api/recordings/<session_id>.querylog`: recording replay with the header `X-Werbot-Recording-Verified`.
 - `GET /api/terminal`: the web terminal WebSocket ([web-terminal.md](web-terminal.md)).
+- `GET /api/sessions/{id}/moderate?ticket=<id>`: the moderator WebSocket of a moderated session ([web-terminal.md](web-terminal.md#moderation)).
+- `GET /api/sso/<kind>/<idp_id>/start?next=<path>` and `GET` or `POST /api/sso/<kind>/callback`: the browser login through a module connector (`AuthConnector`; [sso.md](sso.md)). A failed login redirects to `/login?error=sso`.
+- Module namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/` belong to modules. The prefixes are reserved; the services and routes under them are not covered here.
 - `/v1/ssh` on a gateway: the WebSocket input for `werbot connect` ([gateway.md](gateway.md#websocket-input)).
 
 ### MCP tools

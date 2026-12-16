@@ -117,3 +117,17 @@ func TestListHosts(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, list()[0].RenewPending, "renewed since the rotation started")
 }
+
+// TestListHostsUserCARotation: hosts hold no user CA key, so a user CA
+// rotation leaves them not pending; a host CA rotation does not.
+func TestListHostsUserCARotation(t *testing.T) {
+	e := setupHosts(t)
+	e.enrolledHost(t, "web-1")
+	e.exec(t, "UPDATE ssh_host SET last_renewed_at = now() - interval '1 hour' WHERE org_id = $1", e.org)
+	e.exec(t, `INSERT INTO org_ca (org_id, purpose, ciphertext, key_id, public_key, next_ciphertext, next_key_id, next_public_key,
+		rotation_state, rotation_started_at) VALUES ($1, 'user', '\x00', 'fake', 'ssh-ed25519 user', '\x00', 'fake-next', 'ssh-ed25519 next',
+		'rotating', now())`, e.org)
+	assert.False(t, e.pending(t), "a user CA rotation")
+	e.ca.startRotation(t, e.org, "host")
+	assert.True(t, e.pending(t), "a host CA rotation")
+}

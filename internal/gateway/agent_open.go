@@ -6,32 +6,58 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
 
 // startArgs is what StartSession records besides the access request: the
-// front and transport of the session, the database a PreSession chose and,
-// for an agent's, its run and the tool call it serves (zero for a person's session).
+// front and transport of the session, the database a PreSession chose, when
+// the server authenticated the user and, for an agent's, its run and the
+// tool call it serves (zero for a person's session).
 type startArgs struct {
 	Front           string
 	Transport       string // "tcp" | "ws" | "internal"
 	RunID, ToolCall uuid.UUID
-	DBName          string // "": none
+	DBName          string    // "": none
+	AuthAt          time.Time // zero: unknown, not sent
+	preState        any       // PreSessionResult.State, for Session.PreSession; not sent
 }
 
 // startOf is the start of u's session for r: the front and transport of r
-// (none is tcp) and, for an agent, the run of u's agent and the tool call
-// of r; a person's tool call is ignored.
+// (none is tcp), the authentication time of r's handshake user (the
+// connection's, so a channel opened after a sessions revoke on an older
+// connection is refused) or else of u and, for an agent, the run of u's agent
+// and the tool call of r; a person's tool call is ignored.
 func startOf(u User, r OpenRequest) startArgs {
-	a := startArgs{Front: r.Front, Transport: cmp.Or(r.Transport, "tcp")}
+	a := startArgs{Front: r.Front, Transport: cmp.Or(r.Transport, "tcp"), AuthAt: u.AuthAt}
+	if h := r.Handshake; h != nil && !h.User.AuthAt.IsZero() {
+		a.AuthAt = h.User.AuthAt
+	}
 	if u.Agent != nil {
 		a.RunID, a.ToolCall = u.Agent.RunID, r.ToolCall
 	}
 	return a
+}
+
+// timestampOf is t on the wire; nil for the zero time.
+func timestampOf(t time.Time) *timestamppb.Timestamp {
+	if t.IsZero() {
+		return nil
+	}
+	return timestamppb.New(t)
+}
+
+// timeOf is ts; the zero time for nil.
+func timeOf(ts *timestamppb.Timestamp) time.Time {
+	if ts == nil {
+		return time.Time{}
+	}
+	return ts.AsTime()
 }
 
 // toolCallOf is the tool call of an SSH session environment (sshca.EnvToolCall);
@@ -51,9 +77,15 @@ func toolCallOf(env []string) uuid.UUID {
 
 // startErr maps a StartSession error: the server refusing an agent's run is
 // ErrAgentLimit or ErrAgentRunNotActive, an mcp session without the user's
-// upstream token ErrUpstreamNotConnected; anything else is controlErr.
+// upstream token ErrUpstreamNotConnected, a required module no instance of
+// the pool runs ErrModuleUnavailable (before controlErr, which makes any
+// Unavailable ErrNotReady); anything else is controlErr.
 func startErr(err error) error {
-	if ce, ok := errors.AsType[*connect.Error](err); ok && ce.Code() == connect.CodeFailedPrecondition {
+	ce, ok := errors.AsType[*connect.Error](err)
+	if ok && ce.Code() == connect.CodeUnavailable && ce.Message() == ErrModuleUnavailable.Error() {
+		return ErrModuleUnavailable
+	}
+	if ok && ce.Code() == connect.CodeFailedPrecondition {
 		switch ce.Message() {
 		case ErrAgentLimit.Error():
 			return ErrAgentLimit

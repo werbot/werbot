@@ -45,6 +45,9 @@ const (
 	// SessionServiceTerminateSessionProcedure is the fully-qualified name of the SessionService's
 	// TerminateSession RPC.
 	SessionServiceTerminateSessionProcedure = "/werbot.v1.SessionService/TerminateSession"
+	// SessionServiceModerateSessionProcedure is the fully-qualified name of the SessionService's
+	// ModerateSession RPC.
+	SessionServiceModerateSessionProcedure = "/werbot.v1.SessionService/ModerateSession"
 )
 
 // SessionServiceClient is a client for the werbot.v1.SessionService service.
@@ -55,6 +58,9 @@ type SessionServiceClient interface {
 	VerifyRecording(context.Context, *connect.Request[v1.VerifyRecordingRequest]) (*connect.Response[v1.VerifyRecordingResponse], error)
 	// Owner and admin terminate any session of the organization, a member only their own.
 	TerminateSession(context.Context, *connect.Request[v1.TerminateSessionRequest]) (*connect.Response[v1.TerminateSessionResponse], error)
+	// A moderator of a moderated live session, never its owner, gets a moderate
+	// stream ticket after a fresh MFA; the session's module decides who moderates.
+	ModerateSession(context.Context, *connect.Request[v1.ModerateSessionRequest]) (*connect.Response[v1.ModerateSessionResponse], error)
 }
 
 // NewSessionServiceClient constructs a client for the werbot.v1.SessionService service. By default,
@@ -92,6 +98,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("TerminateSession")),
 			connect.WithClientOptions(opts...),
 		),
+		moderateSession: connect.NewClient[v1.ModerateSessionRequest, v1.ModerateSessionResponse](
+			httpClient,
+			baseURL+SessionServiceModerateSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ModerateSession")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -101,6 +113,7 @@ type sessionServiceClient struct {
 	getSession       *connect.Client[v1.SessionServiceGetSessionRequest, v1.SessionServiceGetSessionResponse]
 	verifyRecording  *connect.Client[v1.VerifyRecordingRequest, v1.VerifyRecordingResponse]
 	terminateSession *connect.Client[v1.TerminateSessionRequest, v1.TerminateSessionResponse]
+	moderateSession  *connect.Client[v1.ModerateSessionRequest, v1.ModerateSessionResponse]
 }
 
 // ListSessions calls werbot.v1.SessionService.ListSessions.
@@ -123,6 +136,11 @@ func (c *sessionServiceClient) TerminateSession(ctx context.Context, req *connec
 	return c.terminateSession.CallUnary(ctx, req)
 }
 
+// ModerateSession calls werbot.v1.SessionService.ModerateSession.
+func (c *sessionServiceClient) ModerateSession(ctx context.Context, req *connect.Request[v1.ModerateSessionRequest]) (*connect.Response[v1.ModerateSessionResponse], error) {
+	return c.moderateSession.CallUnary(ctx, req)
+}
+
 // SessionServiceHandler is an implementation of the werbot.v1.SessionService service.
 type SessionServiceHandler interface {
 	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
@@ -131,6 +149,9 @@ type SessionServiceHandler interface {
 	VerifyRecording(context.Context, *connect.Request[v1.VerifyRecordingRequest]) (*connect.Response[v1.VerifyRecordingResponse], error)
 	// Owner and admin terminate any session of the organization, a member only their own.
 	TerminateSession(context.Context, *connect.Request[v1.TerminateSessionRequest]) (*connect.Response[v1.TerminateSessionResponse], error)
+	// A moderator of a moderated live session, never its owner, gets a moderate
+	// stream ticket after a fresh MFA; the session's module decides who moderates.
+	ModerateSession(context.Context, *connect.Request[v1.ModerateSessionRequest]) (*connect.Response[v1.ModerateSessionResponse], error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -164,6 +185,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("TerminateSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceModerateSessionHandler := connect.NewUnaryHandler(
+		SessionServiceModerateSessionProcedure,
+		svc.ModerateSession,
+		connect.WithSchema(sessionServiceMethods.ByName("ModerateSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceListSessionsProcedure:
@@ -174,6 +201,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceVerifyRecordingHandler.ServeHTTP(w, r)
 		case SessionServiceTerminateSessionProcedure:
 			sessionServiceTerminateSessionHandler.ServeHTTP(w, r)
+		case SessionServiceModerateSessionProcedure:
+			sessionServiceModerateSessionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -197,4 +226,8 @@ func (UnimplementedSessionServiceHandler) VerifyRecording(context.Context, *conn
 
 func (UnimplementedSessionServiceHandler) TerminateSession(context.Context, *connect.Request[v1.TerminateSessionRequest]) (*connect.Response[v1.TerminateSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.SessionService.TerminateSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ModerateSession(context.Context, *connect.Request[v1.ModerateSessionRequest]) (*connect.Response[v1.ModerateSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.SessionService.ModerateSession is not implemented"))
 }

@@ -233,3 +233,18 @@ func TestPing(t *testing.T) {
 	err := p.Ping(t.Context(), st, &fakeAuth{material: material})
 	require.ErrorIs(t, err, secrets.ErrUnavailable)
 }
+
+// TestFetchRefusesOtherScheme: a reference of another registered scheme
+// never reaches Vault, even though it round-trips (Ruling C4).
+func TestFetchRefusesOtherScheme(t *testing.T) {
+	p, _ := memProvider(newFake())
+	_, err := p.Fetch(t.Context(), jwtStore(), refMain, &fakeAuth{material: material})
+	require.NoError(t, err, "control: a vault reference is read")
+
+	p, rt := memProvider(newFake())
+	ref, err := secrets.ParseRef("other://main/secret/app/db#password")
+	require.NoError(t, err)
+	_, err = p.Fetch(t.Context(), jwtStore(), ref, &fakeAuth{material: material})
+	require.ErrorIs(t, err, secrets.ErrNotFound)
+	require.Empty(t, rt.hosts, "no request for a reference of another scheme")
+}

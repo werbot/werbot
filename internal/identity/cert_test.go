@@ -52,11 +52,11 @@ func TestUserCALazyOnce(t *testing.T) {
 	}
 
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM org_ssh_ca WHERE org_id = $1", org).Scan(&n))
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM org_ca WHERE org_id = $1 AND purpose = 'user'", org).Scan(&n))
 	assert.Equal(t, 1, n)
 	var ct []byte
 	var keyID, pubLine string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT ciphertext, key_id, public_key FROM org_ssh_ca WHERE org_id = $1", org).Scan(&ct, &keyID, &pubLine))
+	require.NoError(t, pool.QueryRow(ctx, "SELECT ciphertext, key_id, public_key FROM org_ca WHERE org_id = $1 AND purpose = 'user'", org).Scan(&ct, &keyID, &pubLine))
 	seed, err := svc.cfg.Box.Open(ct, keyID)
 	require.NoError(t, err)
 	require.Len(t, seed, ed25519.SeedSize)

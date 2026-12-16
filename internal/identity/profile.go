@@ -133,7 +133,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 		if err := st.DeleteOtherUserSessions(ctx, dbq.DeleteOtherUserSessionsParams{UserID: p.UserID, KeepID: p.SessionID}); err != nil {
 			return err
 		}
-		if err := st.RevokeUserCLISessions(ctx, dbq.RevokeUserCLISessionsParams{UserID: p.UserID, KeepID: p.CLISessionID}); err != nil {
+		if err := s.revokePasswordCLISessions(ctx, tx, st, dbq.RevokeUserCLISessionsParams{UserID: p.UserID, KeepID: p.CLISessionID}); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, "profile.password_change", p.OrgID, p.UserID)
@@ -185,6 +185,12 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 			return fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
 		}
 		if err := ensureNotSoleOwner(ctx, st, p.UserID); err != nil {
+			return err
+		}
+		if err := st.LockUserMemberships(ctx, p.UserID); err != nil {
+			return err
+		}
+		if err := st.LockUserAgents(ctx, p.UserID); err != nil {
 			return err
 		}
 		if err := st.DeleteUser(ctx, p.UserID); err != nil {

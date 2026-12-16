@@ -35,14 +35,20 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 	sum := sha256.Sum256([]byte(in.Command))
 	a := Approval{OrgID: in.OrgID, RequesterID: in.UserID, Kind: KindCommand, AgentRunID: in.AgentRunID, ResourceID: &in.ResourceID,
 		InstanceID: &in.InstanceID, Command: in.Command, CommandSHA256: sum[:], Classes: in.Classes}
-	err = s.tx(ctx, in.OrgID, in.UserID, func(st Store, tx pgx.Tx) error {
-		if plan, ok, err := matchPlan(ctx, st, a); err != nil || ok {
-			a = plan
-			return err
-		}
-		reused, ok, err := reuseCommand(ctx, st, a)
+	stamp(&a)
+	if len(s.activeContexts()) > 0 { // only a new approval goes to the providers
+		found, ok, err := s.existingCommand(ctx, a)
 		if err != nil || ok {
-			a = reused
+			return found, err
+		}
+		if _, err := s.contextFor(ctx, &a); err != nil {
+			return Approval{}, err
+		}
+	}
+	err = s.tx(ctx, in.OrgID, in.UserID, func(st Store, tx pgx.Tx) error {
+		found, ok, err := existing(ctx, st, a)
+		if err != nil || ok {
+			a = found
 			return err
 		}
 		a, err = s.createCommand(ctx, st, tx, a, in.Reasons, set.CommandApprovalTTL)
@@ -52,6 +58,24 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 		return Approval{}, err
 	}
 	return a, nil
+}
+
+// existingCommand is existing in a transaction of its own.
+func (s *Service) existingCommand(ctx context.Context, a Approval) (found Approval, ok bool, err error) {
+	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st Store, _ pgx.Tx) error {
+		found, ok, err = existing(ctx, st, a)
+		return err
+	})
+	return found, ok, err
+}
+
+// existing is the approval that already decides command a: an approved plan
+// step of its run (matchPlan) or an approval to reuse (reuseCommand).
+func existing(ctx context.Context, st Store, a Approval) (Approval, bool, error) {
+	if plan, ok, err := matchPlan(ctx, st, a); err != nil || ok {
+		return plan, ok, err
+	}
+	return reuseCommand(ctx, st, a)
 }
 
 // reuseCommand finds the approval the requester (and agent run) already has
@@ -102,7 +126,8 @@ func runsQueries(typ string) bool {
 }
 
 // createCommand stores a as a new pending command approval of a member on a
-// resource of the organization and mails its approvers.
+// resource of the organization, runs the hooks, tells the channels and mails
+// its approvers.
 func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Approval, reasons []string, ttl time.Duration) (Approval, error) {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
@@ -115,18 +140,21 @@ func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Appr
 		return a, fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	}
 	t, _ := e.terms(a)
-	to := e.approvers(a, t)
-	if len(to) == 0 {
-		return a, failed("no one can approve this request")
-	}
 	if t.PolicyID != uuid.Nil {
 		a.PolicyID = &t.PolicyID
 	}
-	if a, err = insert(ctx, st, a, StatusPending, ttl); err != nil {
+	to, err := s.storePending(ctx, st, tx, e, &a, e.approvers(a, t), ttl)
+	if err != nil {
 		return a, err
 	}
 	if err := auditAs(ctx, tx, a.OrgID, "gateway", &a.RequesterID, "access.request.create", "approval", a.ID,
-		map[string]any{"kind": KindCommand, "classes": a.Classes, "reasons": reasons}); err != nil {
+		withRisk(map[string]any{"kind": KindCommand, "classes": a.Classes, "reasons": reasons}, a)); err != nil {
+		return a, err
+	}
+	if to, err = s.started(ctx, st, tx, &a, to); err != nil {
+		return a, err
+	}
+	if err := s.pendingEvent(ctx, tx, a, to); err != nil {
 		return a, err
 	}
 	return a, s.mail(ctx, tx, to, "access_request", s.requestMail(e, a, ttl))

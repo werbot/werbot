@@ -34,8 +34,9 @@ func admin(ctx context.Context) (uuid.UUID, error) {
 	return p.OrgID, apperr.ToConnect(err)
 }
 
-// resources converts rs with the credential kinds of both slots, one call per
-// slot, and their refs in one call.
+// resources converts rs with the credential kinds of the primary and
+// agent_readonly slots, one call per slot, the kinds and usernames of the
+// admin slot and the refs in one call each.
 func (h *Handler) resources(ctx context.Context, org uuid.UUID, rs ...Resource) ([]*werbotv1.Resource, error) {
 	ids := make([]uuid.UUID, len(rs))
 	for i, r := range rs {
@@ -49,13 +50,18 @@ func (h *Handler) resources(ctx context.Context, org uuid.UUID, rs ...Resource) 
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
+	adminKinds, usernames, err := h.creds.Admins(ctx, org, ids)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
 	refs, err := h.creds.Refs(ctx, org, ids)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	out := make([]*werbotv1.Resource, len(rs))
 	for i, r := range rs {
-		if out[i], err = resourceToProto(r, kinds[r.ID], agentKinds[r.ID], refs[r.ID]); err != nil {
+		c := credentialView{kinds[r.ID], agentKinds[r.ID], adminKinds[r.ID], usernames[r.ID], refs[r.ID]}
+		if out[i], err = resourceToProto(r, c); err != nil {
 			return nil, apperr.ToConnect(err)
 		}
 	}

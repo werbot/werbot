@@ -1,10 +1,16 @@
 syntax = "proto3";
 package werbot.v1;
 
+import "google/protobuf/timestamp.proto";
+import "werbot/v1/license.proto";
+
 service SystemService {
   rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
   rpc ListCountries(ListCountriesRequest) returns (ListCountriesResponse);
   rpc GetClientIP(GetClientIPRequest) returns (GetClientIPResponse);
+  // Returns the edition and the licensed features; any signed-in member,
+  // not agent tokens.
+  rpc GetFeatures(GetFeaturesRequest) returns (GetFeaturesResponse);
 }
 message GetVersionRequest {}
 message GetVersionResponse {
@@ -27,4 +33,26 @@ message ListCountriesResponse {
 message GetClientIPRequest {}
 message GetClientIPResponse {
   string ip = 1;
+}
+
+message GetFeaturesRequest {}
+// With status "none" fields 3-5 are empty.
+message GetFeaturesResponse {
+  // community or enterprise (a build with modules).
+  string edition = 1;
+  // none, valid, warning, grace or expired.
+  string status = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  repeated string features = 4;
+  LicenseLimits limits = 5;
+  LicenseUsage usage = 6;
+  // The organization has an LLM endpoint for command explanations.
+  bool llm_configured = 7;
+}
+// The last count of active people and agents over 30 days.
+message LicenseUsage {
+  int32 active_users = 1;
+  int32 active_agents = 2;
+  // unset: not counted yet
+  google.protobuf.Timestamp computed_at = 3;
 }

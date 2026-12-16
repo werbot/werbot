@@ -110,7 +110,7 @@
 	{:else if !loaded}
 		<Skeleton variant="text" lines={6} />
 	{:else if list.length === 0}
-		<EmptyState icon="shield" title={m.gateways_empty()}>
+		<EmptyState icon="hub" title={m.gateways_empty()}>
 			{#snippet actions()}
 				<Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.gateways_create()}</Button>
 			{/snippet}
@@ -134,7 +134,10 @@
 							{/snippet}
 						</CellLead>
 					</td>
-					<td><Badge tone={pool.online ? 'accent' : 'ghost'}>{pool.online ? m.gateways_online() : m.gateways_offline()}</Badge></td>
+					<td>
+						<Badge tone={pool.online ? 'accent' : 'ghost'}>{pool.online ? m.gateways_online() : m.gateways_offline()}</Badge>
+						{#if pool.degraded}<Badge tone="alert">{m.gateways_degraded()}</Badge>{/if}
+					</td>
 					<td class="muted"><OnlineBar instances={pool.instances} /></td>
 					<td class="muted"><Ago ts={pool.createdAt} /></td>
 					<td class="more">{@render moreMenu(pool, 'row')}</td>

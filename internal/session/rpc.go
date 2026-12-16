@@ -21,7 +21,21 @@ type SessionHandler struct { //nolint:revive // name fixed by the stage contract
 	werbotv1connect.UnimplementedSessionServiceHandler
 	svc *Service
 	rec *Recordings
+	// Moderation answers ModerateSession's check; nil: no session is moderated.
+	Moderation ModerationCheck
+	// ReplicaID is this server replica, the first target of a moderate ticket.
+	ReplicaID func() uuid.UUID
 }
+
+// ModerationCheck reports whether the session sessionID of orgID is
+// moderated and whether userID may moderate it. An error is a failed check
+// (the caller refuses), never an answer.
+type ModerationCheck func(ctx context.Context, orgID, sessionID, userID uuid.UUID) (moderated, allowed bool, err error)
+
+var (
+	errNotModerated   = fmt.Errorf("session is not moderated: %w", apperr.ErrFailedPrecondition)
+	errCannotModerate = fmt.Errorf("you cannot moderate this session: %w", apperr.ErrPermissionDenied)
+)
 
 // NewSessionHandler returns the Connect handler for SessionService.
 func NewSessionHandler(svc *Service, rec *Recordings) *SessionHandler {
@@ -104,6 +118,46 @@ func (h *SessionHandler) TerminateSession(ctx context.Context, req *connect.Requ
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.TerminateSessionResponse{}), nil
+}
+
+// ModerateSession issues a moderate ticket of a live session the caller may
+// moderate; the fresh MFA is the interceptor's. The join is audited by the
+// module when the stream connects, not here.
+func (h *SessionHandler) ModerateSession(ctx context.Context, req *connect.Request[werbotv1.ModerateSessionRequest]) (*connect.Response[werbotv1.ModerateSessionResponse], error) {
+	p, id, err := h.authID(ctx, req.Msg.GetId())
+	if err != nil {
+		return nil, err
+	}
+	if p.IsAgent() {
+		return nil, apperr.ToConnect(errAgentTicket)
+	}
+	if err := h.mayModerate(ctx, p, id); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	tk, err := h.svc.CreateModerateTicket(ctx, p, id, h.ReplicaID())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.ModerateSessionResponse{TicketId: tk.ID.String()}), nil
+}
+
+// mayModerate refuses a session that is not moderated (or every session
+// without a check) and a caller who may not moderate it; a failed check is
+// its error.
+func (h *SessionHandler) mayModerate(ctx context.Context, p principal.Principal, id uuid.UUID) error {
+	if h.Moderation == nil {
+		return errNotModerated
+	}
+	moderated, allowed, err := h.Moderation(ctx, p.OrgID, id, p.UserID)
+	switch {
+	case err != nil:
+		return err
+	case !moderated:
+		return errNotModerated
+	case !allowed:
+		return errCannotModerate
+	}
+	return nil
 }
 
 // authID authenticates and parses the session id.

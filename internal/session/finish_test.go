@@ -125,7 +125,8 @@ func TestIngestRetryAfterPutCommittedTxRolledBack(t *testing.T) {
 
 	// A torn leftover object must be replaced by the retry.
 	e.store.lost.Store(false)
-	require.NoError(t, e.store.RecordingStore.Put(t.Context(), e.f.OrgID, e.sid, 1, gz[1][:3]))
+	_, err = e.store.RecordingStore.Put(t.Context(), e.f.OrgID, e.sid, 1, gz[1][:3])
+	require.NoError(t, err)
 	require.NoError(t, e.ingest(t, 1, hashes[1], gz[1]))
 	got, err = e.object(t, 1)
 	require.NoError(t, err)
@@ -140,7 +141,7 @@ func TestFinishWithoutSignerUnavailable(t *testing.T) {
 	e := newRecEnv(t)
 	gz, hashes := makeChunks(t, 1)
 	e.ingestAll(t, gz, hashes)
-	rec := session.NewRecordings(e.pool, e.store, "fs", nil, nil)
+	rec := session.NewRecordings(e.pool, e.store, "fs", nil, nil, nil)
 	err := rec.FinishRecording(t.Context(), e.f.OrgID, e.f.InstanceID, e.sid, 1, sumLen(gz), hashes[0])
 	require.ErrorIs(t, err, apperr.ErrUnavailable)
 	assert.Nil(t, e.signature(t))

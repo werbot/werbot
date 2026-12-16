@@ -1,36 +1,52 @@
 <script lang="ts">
-	import { Button, Icon, Label, Modal, SettingsCard, toast } from '#lib/ui/index.js';
+	import { Banner, Button, Icon, Label, Modal, SettingsCard, toast } from '#lib/ui/index.js';
 	import { cas } from '#lib/api.js';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, serverText } from '#lib/errors.js';
+	import type { KeyStoreOption } from '#lib/ext/keystores.js';
 	import { ago } from '#lib/format.js';
 	import type { OrgCA } from '#lib/gen/werbot/v1/ca_pb.js';
-	import { rotationNeedsForce } from './hosts.js';
+	import { caText, rotationNeedsForce } from './hosts.js';
+	import CaRotateModal from './CaRotateModal.svelte';
 	import CopyKey from './CopyKey.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { ca = $bindable() }: { ca: OrgCA } = $props();
+	let { ca = $bindable(), stores }: { ca: OrgCA; stores: KeyStoreOption[] } = $props();
 
-	// the modal open: start a rotation, or finish one although hosts are pending
+	// the modal open: start a rotation, or finish one before the previous key is out of use
 	let confirming = $state<'start' | 'force' | null>(null);
 	let busy = $state(false);
+	const text = $derived(caText(ca.purpose));
 	const target = $derived(ca.purpose === 'target');
+	// target and host CAs wait for hosts to renew; the user CA and the OAuth key wait for what the previous key signed to expire
+	const hosted = $derived(target || ca.purpose === 'host');
 	const rotating = $derived(ca.rotationState === 'rotating');
-	const needsForce = $derived(rotating && rotationNeedsForce(ca, new Date()));
+	// ticks while rotating: the finish window of the user CA and the OAuth key passes on an open page
+	let now = $state(new Date());
+	$effect(() => {
+		if (!rotating) return;
+		now = new Date();
+		const id = setInterval(() => (now = new Date()), 30_000);
+		return () => clearInterval(id);
+	});
+	const needsForce = $derived(rotating && rotationNeedsForce(ca, now));
+	const waiting = $derived(hosted ? ca.hostsPending > 0 : needsForce);
+	const storeName = (kind: string) => (kind ? (stores.find((s) => s.kind === kind)?.label ?? kind) : m.ca_key_store_builtin());
 
+	// a failed step keeps its dialog open (and the key store choice) for a retry
 	async function step(run: () => Promise<{ ca?: OrgCA }>) {
-		confirming = null;
 		busy = true;
 		try {
 			const res = await run();
 			if (res.ca) ca = res.ca;
+			confirming = null;
 			toast({ tone: 'success', text: m.common_saved() });
 		} catch (e) {
-			failToast(e);
+			failToast(serverText(e));
 		}
 		busy = false;
 	}
 
-	const start = () => step(() => cas.startRotation({ purpose: ca.purpose }));
+	const start = (keyStore: string) => step(() => cas.startRotation({ purpose: ca.purpose, keyStore }));
 	const finish = (force = false) => step(() => cas.finishRotation({ purpose: ca.purpose, force }));
 </script>
 
@@ -38,13 +54,15 @@
 	{#snippet header()}
 		<span class="head">
 			<span class="head__icon"><Icon name="locker" size={20} /></span>
-			<span class="head__title">{target ? m.ca_target() : m.ca_host()}</span>
+			<span class="head__title">{text.name()}</span>
 			<Label variant="soft" size={20} color={rotating ? 'orange' : 'green'}><span class="state"><span class="state__dot"></span>{rotating ? m.ca_state_rotating() : m.ca_state_active()}</span></Label>
+			<Label variant="soft" size={20} color="coolgrey">{rotating && ca.nextKeyStore !== ca.keyStore ? m.ca_key_store_moving({ from: storeName(ca.keyStore), to: storeName(ca.nextKeyStore) }) : storeName(ca.keyStore)}</Label>
 			<span class="head__meta">{rotating ? m.ca_generation_next({ from: ca.generation, to: ca.generation + 1 }) : m.ca_generation_n({ n: ca.generation })}</span>
 		</span>
 	{/snippet}
 	<div class="body">
-		<p class="hint">{target ? m.ca_target_hint() : m.ca_host_hint()}</p>
+		<p class="hint">{text.hint()}</p>
+		{#if ca.purpose === 'oauth'}<Banner tone="info">{m.ca_oauth_rotation_hint()}</Banner>{/if}
 
 		{#if rotating}
 			<ol class="steps">
@@ -52,11 +70,15 @@
 					<span class="st__name"><Icon name="done" size={16} />{m.ca_step_started()}</span>
 					<span>{m.ca_step_started_at({ ago: ago(ca.rotationStartedAt) })}</span>
 				</li>
-				<li class={['st', ca.hostsPending > 0 ? 'st--now' : 'st--done']}>
-					<span class="st__name"><Icon name={ca.hostsPending > 0 ? 'timer-play' : 'done'} size={16} />{m.ca_step_renew()}</span>
-					<span>{ca.hostsPending > 0 ? m.ca_hosts_pending_n({ count: ca.hostsPending }) : m.ca_hosts_all_renewed()}</span>
+				<li class={['st', waiting ? 'st--now' : 'st--done']}>
+					<span class="st__name"><Icon name={waiting ? 'timer-play' : 'done'} size={16} />{hosted ? m.ca_step_renew() : m.ca_step_expire()}</span>
+					{#if hosted}
+						<span>{waiting ? m.ca_hosts_pending_n({ count: ca.hostsPending }) : m.ca_hosts_all_renewed()}</span>
+					{:else}
+						<span>{waiting ? m.ca_step_expire_pending() : m.ca_step_expire_done()}</span>
+					{/if}
 				</li>
-				<li class={['st', ca.hostsPending > 0 ? 'st--next' : 'st--now']}>
+				<li class={['st', waiting ? 'st--next' : 'st--now']}>
 					<span class="st__name"><Icon name="done_all" size={16} />{m.ca_step_finish()}</span>
 					<span>{m.ca_step_finish_hint()}</span>
 				</li>
@@ -93,19 +115,13 @@
 	</div>
 </SettingsCard>
 
-<Modal open={confirming === 'start'} onclose={() => (confirming = null)} title={m.ca_rotate_title({ name: target ? m.ca_target() : m.ca_host() })}>
-	<p>{target ? m.ca_rotate_confirm_target() : m.ca_rotate_confirm_host()}</p>
-	{#snippet footer()}
-		<Button size={40} scheme="g" variant="plain" onclick={() => (confirming = null)}>{m.common_cancel()}</Button>
-		<Button size={40} variant="solid" onclick={start}>{m.ca_start_rotation()}</Button>
-	{/snippet}
-</Modal>
+<CaRotateModal open={confirming === 'start'} purpose={ca.purpose} {stores} {busy} onclose={() => (confirming = null)} onstart={start} />
 
 <Modal open={confirming === 'force'} onclose={() => (confirming = null)} title={m.ca_finish_anyway_title()}>
-	<p>{m.ca_force_confirm({ count: ca.hostsPending })}</p>
+	<p>{text.force(ca.hostsPending)}</p>
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (confirming = null)}>{m.common_cancel()}</Button>
-		<Button size={40} scheme="w" variant="solid" onclick={() => finish(true)}>{m.ca_finish_rotation()}</Button>
+		<Button size={40} scheme="w" variant="solid" disabled={busy} onclick={() => finish(true)}>{m.ca_finish_rotation()}</Button>
 	{/snippet}
 </Modal>
 

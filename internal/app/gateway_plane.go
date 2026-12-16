@@ -78,41 +78,49 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 }
 
 // listenNotify runs the process's only pgnotify.Listen until ctx ends: org
-// changes, command decisions, stream openings, terminations and MFA confirmations go to hub, GeoIP changes reload the database, module subscriptions
-// (subs, sealed here) run after the core handler of their channel. A reconnect
-// may have lost notifications, so it refreshes both (see onReconnect); while the
+// changes, command decisions, stream openings, terminations and MFA confirmations go to hub, GeoIP changes reload the database,
+// license changes call licenseChanged (it must not block), AS key changes
+// reload the keys (keysReload), module subscriptions (subs, sealed here) run
+// after the core handler of their channel. A reconnect may have lost
+// notifications, so it refreshes all four (see onReconnect); while the
 // connection is down the hub caches no instance checks (ListenLost). The channel
-// closes after Listen and the GeoIP reloader (with a reload in flight) ended.
-func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, reload func(context.Context) error, subs *subscriptions, logger *slog.Logger) <-chan struct{} {
-	geoip, reloaderDone := geoIPReloader(ctx, reload, logger)
+// closes after Listen and the reloaders (with a reload in flight) ended.
+func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, reload func(context.Context) error, licenseChanged func(),
+	keysReload func(context.Context) error, subs *subscriptions, logger *slog.Logger) <-chan struct{} {
+	geoip, geoipDone := reloader(ctx, "geoip", reload, logger)
+	keys, keysDone := reloader(ctx, "oauth keys", keysReload, logger)
+	license := func(string) { licenseChanged() }
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		core := map[string]func(string){pgnotify.OrgChanged: hub.OrgChanged, pgnotify.GeoIPChanged: geoip, pgnotify.ApprovalDecided: hub.ApprovalDecided,
 			pgnotify.StreamOpen: hub.StreamOpen, pgnotify.SessionTerminate: hub.SessionTerminate,
-			pgnotify.MFAConfirmed: hub.MFAConfirmed}
-		_ = pgnotify.Listen(ctx, pool, subs.handlers(ctx, core, logger), onReconnect(hub.Resync, geoip), hub.ListenLost)
-		<-reloaderDone
+			pgnotify.MFAConfirmed: hub.MFAConfirmed, pgnotify.LicenseChanged: license, pgnotify.OAuthKeyChanged: keys}
+		_ = pgnotify.Listen(ctx, pool, subs.handlers(ctx, core, logger), onReconnect(hub.Resync, geoip, license, keys), hub.ListenLost)
+		<-geoipDone
+		<-keysDone
 	}()
 	return done
 }
 
-// onReconnect resyncs the hub and reloads GeoIP after every LISTEN, the first
-// included: a NOTIFY sent between newServices and the first LISTEN would be
-// lost, and a reload of an unchanged month reads no blob. pgnotify calls it
-// from one goroutine.
-func onReconnect(resync func(), geoip func(string)) func() {
+// onReconnect resyncs the hub and reloads GeoIP, the license and the AS keys
+// after every LISTEN, the first included: a NOTIFY sent between newServices
+// and the first LISTEN would be lost, and a reload of an unchanged month reads
+// no blob. pgnotify calls it from one goroutine.
+func onReconnect(resync func(), geoip, license, keys func(string)) func() {
 	return func() {
 		resync()
 		geoip("")
+		license("")
+		keys("")
 	}
 }
 
-// geoIPReloader returns a trigger that never blocks: one goroutine runs
-// reload, one at a time, and a trigger during a reload runs one more. done
-// closes when that goroutine exits, after ctx ended and a running reload
-// returned.
-func geoIPReloader(ctx context.Context, reload func(context.Context) error, logger *slog.Logger) (trigger func(string), done <-chan struct{}) {
+// reloader returns a trigger that never blocks: one goroutine runs reload,
+// one at a time, and a trigger during a reload runs one more; a failure is
+// logged under name. done closes when that goroutine exits, after ctx ended
+// and a running reload returned.
+func reloader(ctx context.Context, name string, reload func(context.Context) error, logger *slog.Logger) (trigger func(string), done <-chan struct{}) {
 	kick := make(chan struct{}, 1)
 	exited := make(chan struct{})
 	go func() {
@@ -123,7 +131,7 @@ func geoIPReloader(ctx context.Context, reload func(context.Context) error, logg
 				return
 			case <-kick:
 				if err := reload(ctx); err != nil && ctx.Err() == nil {
-					logger.Warn("geoip reload failed", "err", err)
+					logger.Warn(name+" reload failed", "err", err)
 				}
 			}
 		}

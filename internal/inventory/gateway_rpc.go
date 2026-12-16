@@ -35,10 +35,10 @@ func tsPtr(t *time.Time) *timestamppb.Timestamp {
 
 func gatewayToProto(g Gateway) *werbotv1.Gateway {
 	out := &werbotv1.Gateway{Id: g.ID.String(), Name: g.Name, Online: g.Online, Connectors: g.Connectors,
-		CreatedAt: timestamppb.New(g.CreatedAt), SshAddress: g.SSHAddress, WsUrl: g.WSURL, HostKey: g.HostKey, Instances: make([]*werbotv1.GatewayInstance, len(g.Instances))}
+		CreatedAt: timestamppb.New(g.CreatedAt), SshAddress: g.SSHAddress, WsUrl: g.WSURL, HostKey: g.HostKey, Degraded: g.Degraded, Instances: make([]*werbotv1.GatewayInstance, len(g.Instances))}
 	for i, in := range g.Instances {
 		pi := &werbotv1.GatewayInstance{Id: in.ID.String(), Hostname: in.Hostname, Version: in.Version, Connectors: in.Connectors,
-			Online: in.Online, LastSeenAt: tsPtr(in.LastSeenAt), CertExpiresAt: timestamppb.New(in.CertExpiresAt),
+			Modules: in.Modules, Online: in.Online, LastSeenAt: tsPtr(in.LastSeenAt), CertExpiresAt: timestamppb.New(in.CertExpiresAt),
 			CreatedAt: timestamppb.New(in.CreatedAt)}
 		if in.ClientIP.IsValid() {
 			pi.ClientIp = in.ClientIP.String()

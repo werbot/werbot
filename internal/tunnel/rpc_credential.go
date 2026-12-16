@@ -30,9 +30,11 @@ func (h *Handler) GetWriteCredential(ctx context.Context, req *connect.Request[g
 	return connect.NewResponse(&gatewayv1.GetWriteCredentialResponse{Credential: credentialOf(sec)}), nil
 }
 
-// GetProbeCredential returns the agent_readonly credential (or the primary
-// one of a type with connector.Type ReadonlyPrimary) of a resource of the
-// caller's pool with its check version; no audit, as a heartbeat.
+// GetProbeCredential returns a slot credential of a resource of the caller's
+// pool with its version; no audit, as a heartbeat. The readonly check reads
+// agent_readonly (or primary of a type with connector.Type ReadonlyPrimary);
+// a module the instance runs reads admin, or another primary, when its
+// session requirement asked for the admin credential (the module route).
 func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[gatewayv1.GetProbeCredentialRequest]) (*connect.Response[gatewayv1.GetProbeCredentialResponse], error) {
 	g, err := caller(ctx)
 	if err != nil {
@@ -42,8 +44,9 @@ func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[g
 	if err != nil {
 		return nil, err
 	}
-	// the request validation allows only these two slots; Credentials refuses
-	// primary for a type without ReadonlyPrimary (Ruling G1)
+	// the request validation allows primary, agent_readonly and admin;
+	// Credentials serves admin, or primary of a type without ReadonlyPrimary,
+	// only on the module route (else NotFound / InvalidArgument, Ruling G1)
 	sec, version, err := h.d.Credentials.ProbeCredential(ctx, g, resourceID, req.Msg.GetConfigVersion(), req.Msg.GetSlot())
 	if err != nil {
 		return nil, h.fail(ctx, "probe credential", err)
@@ -51,6 +54,14 @@ func (h *Handler) GetProbeCredential(ctx context.Context, req *connect.Request[g
 	return connect.NewResponse(&gatewayv1.GetProbeCredentialResponse{Credential: credentialOf(sec), Version: version}), nil
 }
 
+// Secret is a revealed resource credential.
+type Secret struct {
+	Kind     string
+	Value    []byte
+	Ref      string // a vault:// reference the gateway resolves; Value is then empty
+	Username string // the login name of the admin slot; "" elsewhere
+}
+
 func credentialOf(s Secret) *gatewayv1.Credential {
-	return &gatewayv1.Credential{Kind: s.Kind, Value: s.Value, Ref: s.Ref}
+	return &gatewayv1.Credential{Kind: s.Kind, Value: s.Value, Ref: s.Ref, Username: s.Username}
 }

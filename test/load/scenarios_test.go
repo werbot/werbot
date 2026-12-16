@@ -44,7 +44,7 @@ func TestL1(t *testing.T) {
 		limit := time.Duration(n)*time.Second/time.Duration(max(*rate, 1)) + mixSteadyExtra
 		took, ok := mixed.waitSteady(t.Context(), limit)
 		got, pass := steadyRow(took, limit, ok, mixed.Dead[0].Load(), mixed.Dead[1].Load())
-		report(t, "L1", "mix ramp (TCP and UDP echoed once)", "reference", got, pass)
+		Report(t, "L1", "mix ramp (TCP and UDP echoed once)", "reference", got, pass)
 		if !pass {
 			stopMix()
 			stop()
@@ -60,21 +60,21 @@ func TestL1(t *testing.T) {
 	all := <-samples
 
 	errs := failed(t, res)
-	report(t, "L1", "errors", "0", fmt.Sprint(errs), errs == 0)
+	Report(t, "L1", "errors", "0", fmt.Sprint(errs), errs == 0)
 	reportMix(t, mix)
-	p := p99(connects(res))
-	report(t, "L1", "connect p99", "≤ 1s", p.Round(time.Millisecond).String(), p > 0 && p <= time.Second)
+	p := P99(connects(res))
+	Report(t, "L1", "connect p99", "≤ 1s", p.Round(time.Millisecond).String(), p > 0 && p <= time.Second)
 	if !s.OK {
 		t.Logf("not settled: %s", s)
 	}
-	report(t, "L1", "spool drained, sessions ended, recordings finished", fmt.Sprintf("≤ %s, %d each", drainMax, *sessions),
+	Report(t, "L1", "spool drained, sessions ended, recordings finished", fmt.Sprintf("≤ %s, %d each", drainMax, *sessions),
 		fmt.Sprintf("%s, %d ended, %d finished", s.Took.Round(time.Second), s.Ended, s.Finished), s.OK)
 	v := verifyAll(t, st, s.Sessions)
-	report(t, "L1", "recordings verified", fmt.Sprintf("all %d", *sessions), fmt.Sprint(v), v == *sessions)
-	reportRSS(t, "L1", all, "gw1", gatewayBudget)
-	reportRSS(t, "L1", all, "gw2", gatewayBudget)
-	reportRSS(t, "L1", all, "server1", serverBudget)
-	reportRSS(t, "L1", all, "server2", serverBudget)
+	Report(t, "L1", "recordings verified", fmt.Sprintf("all %d", *sessions), fmt.Sprint(v), v == *sessions)
+	reportRSS(t, "L1", all, "gw1", GatewayBudget)
+	reportRSS(t, "L1", all, "gw2", GatewayBudget)
+	reportRSS(t, "L1", all, "server1", ServerBudget)
+	reportRSS(t, "L1", all, "server2", ServerBudget)
 	reportPG(t, "L1", all)
 	reportSlow(t, "L1", st)
 }
@@ -98,15 +98,15 @@ func TestL3(t *testing.T) {
 	res := runSessions(t.Context(), t, st, []string{pool}, *sessions, *rate, *duration, true)
 
 	errs := failed(t, res)
-	report(t, "L3", "broken sessions", "0", fmt.Sprint(errs), errs == 0)
+	Report(t, "L3", "broken sessions", "0", fmt.Sprint(errs), errs == 0)
 	m := <-moved
-	report(t, "L3", "kill server1 -> werbot_tunnel_streams(server2) = 2", "reference", m, !strings.HasPrefix(m, "kill"))
+	Report(t, "L3", "kill server1 -> werbot_tunnel_streams(server2) = 2", "reference", m, !strings.HasPrefix(m, "kill"))
 	s := settle(t, st, resource, from, *sessions)
 	if !s.OK {
 		t.Logf("not settled: %s", s)
 	}
 	v := verifyAll(t, st, s.Sessions)
-	report(t, "L3", "recordings verified", "reference", fmt.Sprintf("%d of %d", v, *sessions), true)
+	Report(t, "L3", "recordings verified", "reference", fmt.Sprintf("%d of %d", v, *sessions), true)
 }
 
 // killServer1 kills server1 after delay and returns how long server2 took to
@@ -152,14 +152,14 @@ func TestL4(t *testing.T) {
 	for i, gw := range []string{"gw1", "gw2"} {
 		want := int64((*sessions + 1 - i) / 2)
 		result, pass := activeRow(all, gw, want)
-		report(t, "L4", gw+" peak sessions_active", fmt.Sprint(want), result, pass)
+		Report(t, "L4", gw+" peak sessions_active", fmt.Sprint(want), result, pass)
 	}
-	reportRSS(t, "L4", all, "gw1", gatewayBudget)
-	reportRSS(t, "L4", all, "gw2", gatewayBudget)
-	report(t, "L4", "errors", "reference", fmt.Sprint(failed(t, res)), true)
+	reportRSS(t, "L4", all, "gw1", GatewayBudget)
+	reportRSS(t, "L4", all, "gw2", GatewayBudget)
+	Report(t, "L4", "errors", "reference", fmt.Sprint(failed(t, res)), true)
 	want := []uint16{2222, 9090} // an unused entrance does not listen (10 §10.1)
 	for _, gw := range []string{"gw1", "gw2"} {
 		got := listenPorts(t, st, gw)
-		report(t, "L4", gw+" listeners", "2222, 9090", strings.Trim(fmt.Sprint(got), "[]"), slices.Equal(got, want))
+		Report(t, "L4", gw+" listeners", "2222, 9090", strings.Trim(fmt.Sprint(got), "[]"), slices.Equal(got, want))
 	}
 }

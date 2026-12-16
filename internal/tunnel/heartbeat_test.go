@@ -163,6 +163,7 @@ func TestHeartbeatMaxSizeFitsReadLimit(t *testing.T) {
 	hb := &gatewayv1.Heartbeat{Version: fill(64)}
 	for range 64 {
 		hb.Connectors = append(hb.Connectors, fill(64))
+		hb.Modules = append(hb.Modules, strings.Repeat("m", 31)) // ASCII only: the module name pattern
 	}
 	for range 10000 {
 		hb.ActiveSessionIds = append(hb.ActiveSessionIds, id)

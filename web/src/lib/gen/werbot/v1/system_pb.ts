@@ -4,13 +4,17 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { LicenseLimits } from "./license_pb";
+import { file_werbot_v1_license } from "./license_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file werbot/v1/system.proto.
  */
 export const file_werbot_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChZ3ZXJib3QvdjEvc3lzdGVtLnByb3RvEgl3ZXJib3QudjEiEwoRR2V0VmVyc2lvblJlcXVlc3QiZAoSR2V0VmVyc2lvblJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSDgoGY29tbWl0GAIgASgJEhIKCmJ1aWxkX2RhdGUYAyABKAkSGQoRZ2VvaXBfYXR0cmlidXRpb24YBCABKAgiFgoUTGlzdENvdW50cmllc1JlcXVlc3QiJQoHQ291bnRyeRIMCgRjb2RlGAEgASgJEgwKBG5hbWUYAiABKAkiPgoVTGlzdENvdW50cmllc1Jlc3BvbnNlEiUKCWNvdW50cmllcxgBIAMoCzISLndlcmJvdC52MS5Db3VudHJ5IhQKEkdldENsaWVudElQUmVxdWVzdCIhChNHZXRDbGllbnRJUFJlc3BvbnNlEgoKAmlwGAEgASgJMvwBCg1TeXN0ZW1TZXJ2aWNlEkkKCkdldFZlcnNpb24SHC53ZXJib3QudjEuR2V0VmVyc2lvblJlcXVlc3QaHS53ZXJib3QudjEuR2V0VmVyc2lvblJlc3BvbnNlElIKDUxpc3RDb3VudHJpZXMSHy53ZXJib3QudjEuTGlzdENvdW50cmllc1JlcXVlc3QaIC53ZXJib3QudjEuTGlzdENvdW50cmllc1Jlc3BvbnNlEkwKC0dldENsaWVudElQEh0ud2VyYm90LnYxLkdldENsaWVudElQUmVxdWVzdBoeLndlcmJvdC52MS5HZXRDbGllbnRJUFJlc3BvbnNlQpIBCg1jb20ud2VyYm90LnYxQgtTeXN0ZW1Qcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw");
+  fileDesc("ChZ3ZXJib3QvdjEvc3lzdGVtLnByb3RvEgl3ZXJib3QudjEiEwoRR2V0VmVyc2lvblJlcXVlc3QiZAoSR2V0VmVyc2lvblJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSDgoGY29tbWl0GAIgASgJEhIKCmJ1aWxkX2RhdGUYAyABKAkSGQoRZ2VvaXBfYXR0cmlidXRpb24YBCABKAgiFgoUTGlzdENvdW50cmllc1JlcXVlc3QiJQoHQ291bnRyeRIMCgRjb2RlGAEgASgJEgwKBG5hbWUYAiABKAkiPgoVTGlzdENvdW50cmllc1Jlc3BvbnNlEiUKCWNvdW50cmllcxgBIAMoCzISLndlcmJvdC52MS5Db3VudHJ5IhQKEkdldENsaWVudElQUmVxdWVzdCIhChNHZXRDbGllbnRJUFJlc3BvbnNlEgoKAmlwGAEgASgJIhQKEkdldEZlYXR1cmVzUmVxdWVzdCLiAQoTR2V0RmVhdHVyZXNSZXNwb25zZRIPCgdlZGl0aW9uGAEgASgJEg4KBnN0YXR1cxgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghmZWF0dXJlcxgEIAMoCRIoCgZsaW1pdHMYBSABKAsyGC53ZXJib3QudjEuTGljZW5zZUxpbWl0cxImCgV1c2FnZRgGIAEoCzIXLndlcmJvdC52MS5MaWNlbnNlVXNhZ2USFgoObGxtX2NvbmZpZ3VyZWQYByABKAgibAoMTGljZW5zZVVzYWdlEhQKDGFjdGl2ZV91c2VycxgBIAEoBRIVCg1hY3RpdmVfYWdlbnRzGAIgASgFEi8KC2NvbXB1dGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDLKAgoNU3lzdGVtU2VydmljZRJJCgpHZXRWZXJzaW9uEhwud2VyYm90LnYxLkdldFZlcnNpb25SZXF1ZXN0Gh0ud2VyYm90LnYxLkdldFZlcnNpb25SZXNwb25zZRJSCg1MaXN0Q291bnRyaWVzEh8ud2VyYm90LnYxLkxpc3RDb3VudHJpZXNSZXF1ZXN0GiAud2VyYm90LnYxLkxpc3RDb3VudHJpZXNSZXNwb25zZRJMCgtHZXRDbGllbnRJUBIdLndlcmJvdC52MS5HZXRDbGllbnRJUFJlcXVlc3QaHi53ZXJib3QudjEuR2V0Q2xpZW50SVBSZXNwb25zZRJMCgtHZXRGZWF0dXJlcxIdLndlcmJvdC52MS5HZXRGZWF0dXJlc1JlcXVlc3QaHi53ZXJib3QudjEuR2V0RmVhdHVyZXNSZXNwb25zZUKSAQoNY29tLndlcmJvdC52MUILU3lzdGVtUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_werbot_v1_license]);
 
 /**
  * @generated from message werbot.v1.GetVersionRequest
@@ -143,6 +147,105 @@ export const GetClientIPResponseSchema: GenMessage<GetClientIPResponse> = /*@__P
   messageDesc(file_werbot_v1_system, 6);
 
 /**
+ * @generated from message werbot.v1.GetFeaturesRequest
+ */
+export type GetFeaturesRequest = Message<"werbot.v1.GetFeaturesRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.GetFeaturesRequest.
+ * Use `create(GetFeaturesRequestSchema)` to create a new message.
+ */
+export const GetFeaturesRequestSchema: GenMessage<GetFeaturesRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_system, 7);
+
+/**
+ * With status "none" fields 3-5 are empty.
+ *
+ * @generated from message werbot.v1.GetFeaturesResponse
+ */
+export type GetFeaturesResponse = Message<"werbot.v1.GetFeaturesResponse"> & {
+  /**
+   * community or enterprise (a build with modules).
+   *
+   * @generated from field: string edition = 1;
+   */
+  edition: string;
+
+  /**
+   * none, valid, warning, grace or expired.
+   *
+   * @generated from field: string status = 2;
+   */
+  status: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 3;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: repeated string features = 4;
+   */
+  features: string[];
+
+  /**
+   * @generated from field: werbot.v1.LicenseLimits limits = 5;
+   */
+  limits?: LicenseLimits | undefined;
+
+  /**
+   * @generated from field: werbot.v1.LicenseUsage usage = 6;
+   */
+  usage?: LicenseUsage | undefined;
+
+  /**
+   * The organization has an LLM endpoint for command explanations.
+   *
+   * @generated from field: bool llm_configured = 7;
+   */
+  llmConfigured: boolean;
+};
+
+/**
+ * Describes the message werbot.v1.GetFeaturesResponse.
+ * Use `create(GetFeaturesResponseSchema)` to create a new message.
+ */
+export const GetFeaturesResponseSchema: GenMessage<GetFeaturesResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_system, 8);
+
+/**
+ * The last count of active people and agents over 30 days.
+ *
+ * @generated from message werbot.v1.LicenseUsage
+ */
+export type LicenseUsage = Message<"werbot.v1.LicenseUsage"> & {
+  /**
+   * @generated from field: int32 active_users = 1;
+   */
+  activeUsers: number;
+
+  /**
+   * @generated from field: int32 active_agents = 2;
+   */
+  activeAgents: number;
+
+  /**
+   * unset: not counted yet
+   *
+   * @generated from field: google.protobuf.Timestamp computed_at = 3;
+   */
+  computedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.LicenseUsage.
+ * Use `create(LicenseUsageSchema)` to create a new message.
+ */
+export const LicenseUsageSchema: GenMessage<LicenseUsage> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_system, 9);
+
+/**
  * @generated from service werbot.v1.SystemService
  */
 export const SystemService: GenService<{
@@ -169,6 +272,17 @@ export const SystemService: GenService<{
     methodKind: "unary";
     input: typeof GetClientIPRequestSchema;
     output: typeof GetClientIPResponseSchema;
+  },
+  /**
+   * Returns the edition and the licensed features; any signed-in member,
+   * not agent tokens.
+   *
+   * @generated from rpc werbot.v1.SystemService.GetFeatures
+   */
+  getFeatures: {
+    methodKind: "unary";
+    input: typeof GetFeaturesRequestSchema;
+    output: typeof GetFeaturesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_system, 0);

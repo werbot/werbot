@@ -127,7 +127,7 @@ func TestRealtimeRoutesRefuseAgentTokens(t *testing.T) {
 	}
 	before := audit()
 
-	for _, path := range []string{"/api/terminal?resource=srv", "/api/sessions/" + sid + "/live"} {
+	for _, path := range []string{"/api/terminal?resource=srv", "/api/sessions/" + sid + "/live", "/api/sessions/" + sid + "/moderate?ticket=" + sid} {
 		assert.Equal(t, http.StatusForbidden, upgradeStatus(t, r.base+path, run), "run token: "+path)
 		assert.Equal(t, http.StatusUnauthorized, upgradeStatus(t, r.base+path, profile), "profile token: "+path)
 	}

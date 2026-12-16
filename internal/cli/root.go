@@ -24,10 +24,22 @@ func Run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	return Execute(ctx, NewRootCommand(env), args)
 }
 
-// Execute runs root with args (nil: none). A -help flag is not an error.
+type nameKey struct{}
+
+// WithName returns ctx carrying the binary name for Execute: werbot.Main
+// sets it, so a build like werbot-ee shows its own name in --help.
+func WithName(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, nameKey{}, name)
+}
+
+// Execute runs root with args (nil: none), named after the binary when ctx
+// carries its name (WithName). A -help flag is not an error.
 func Execute(ctx context.Context, root *cobra.Command, args []string) error {
 	if args == nil {
 		args = []string{}
+	}
+	if name, ok := ctx.Value(nameKey{}).(string); ok {
+		root.Use = name
 	}
 	root.SetArgs(args)
 	if err := root.ExecuteContext(ctx); !errors.Is(err, flag.ErrHelp) {

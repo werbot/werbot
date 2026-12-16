@@ -48,8 +48,16 @@ type OrgSettings struct {
 	McpAllowedClientDomains []string `protobuf:"bytes,10,rep,name=mcp_allowed_client_domains,json=mcpAllowedClientDomains,proto3" json:"mcp_allowed_client_domains,omitempty"`
 	// How long session recordings are kept; unset or 0: forever, otherwise at least 24h.
 	RecordingRetention *durationpb.Duration `protobuf:"bytes,11,opt,name=recording_retention,json=recordingRetention,proto3" json:"recording_retention,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Base URL of an OpenAI-compatible chat API, e.g. "https://api.openai.com/v1"; empty: none.
+	LlmBaseUrl string `protobuf:"bytes,12,opt,name=llm_base_url,json=llmBaseUrl,proto3" json:"llm_base_url,omitempty"`
+	// Model name sent to the LLM; empty: none.
+	LlmModel string `protobuf:"bytes,13,opt,name=llm_model,json=llmModel,proto3" json:"llm_model,omitempty"`
+	// LLM API key; write-only: answers always leave it empty. Empty with the path in update_mask removes the key.
+	LlmApiKey string `protobuf:"bytes,14,opt,name=llm_api_key,json=llmApiKey,proto3" json:"llm_api_key,omitempty"`
+	// Read-only: llm_base_url, llm_model and a key are set.
+	LlmConfigured bool `protobuf:"varint,15,opt,name=llm_configured,json=llmConfigured,proto3" json:"llm_configured,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrgSettings) Reset() {
@@ -157,6 +165,34 @@ func (x *OrgSettings) GetRecordingRetention() *durationpb.Duration {
 		return x.RecordingRetention
 	}
 	return nil
+}
+
+func (x *OrgSettings) GetLlmBaseUrl() string {
+	if x != nil {
+		return x.LlmBaseUrl
+	}
+	return ""
+}
+
+func (x *OrgSettings) GetLlmModel() string {
+	if x != nil {
+		return x.LlmModel
+	}
+	return ""
+}
+
+func (x *OrgSettings) GetLlmApiKey() string {
+	if x != nil {
+		return x.LlmApiKey
+	}
+	return ""
+}
+
+func (x *OrgSettings) GetLlmConfigured() bool {
+	if x != nil {
+		return x.LlmConfigured
+	}
+	return false
 }
 
 type GetSettingsRequest struct {
@@ -340,7 +376,7 @@ var File_werbot_v1_settings_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x18werbot/v1/settings.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\"\xfa\x06\n" +
+	"\x18werbot/v1/settings.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\"\xba\b\n" +
 	"\vOrgSettings\x12U\n" +
 	"\x0fcli_session_ttl\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x12\xbaH\x0f\xaa\x01\f\"\x05\b\x80\x9a\x9e\x012\x03\b\x90\x1cR\rcliSessionTtl\x12V\n" +
 	"\x0fcli_session_max\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\x13\xbaH\x10\xaa\x01\r\"\x05\b\x80\xce\xda\x032\x04\b\x80\xa3\x05R\rcliSessionMax\x12U\n" +
@@ -357,7 +393,12 @@ const file_werbot_v1_settings_proto_rawDesc = "" +
 	"requireMfa\x12L\n" +
 	"\x1amcp_allowed_client_domains\x18\n" +
 	" \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\x18\xfd\x01R\x17mcpAllowedClientDomains\x12T\n" +
-	"\x13recording_retention\x18\v \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\x12recordingRetention\"\x14\n" +
+	"\x13recording_retention\x18\v \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\x12recordingRetention\x12*\n" +
+	"\fllm_base_url\x18\f \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\n" +
+	"llmBaseUrl\x12A\n" +
+	"\tllm_model\x18\r \x01(\tB$\xbaH!\xd8\x01\x01r\x1c2\x1a^[A-Za-z0-9._:/@-]{1,128}$R\bllmModel\x12(\n" +
+	"\vllm_api_key\x18\x0e \x01(\tB\b\xbaH\x05r\x03(\x80 R\tllmApiKey\x12%\n" +
+	"\x0ellm_configured\x18\x0f \x01(\bR\rllmConfigured\"\x14\n" +
 	"\x12GetSettingsRequest\"I\n" +
 	"\x13GetSettingsResponse\x122\n" +
 	"\bsettings\x18\x01 \x01(\v2\x16.werbot.v1.OrgSettingsR\bsettings\"\x98\x01\n" +

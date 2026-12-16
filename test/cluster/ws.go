@@ -21,7 +21,7 @@ const (
 	TerminateMax  = 2 * time.Second  // terminate on any replica ends the shell
 	RelayCloseMax = 15 * time.Second // a dead bridge replica closes the browser: ping 5 s + 5 s + margin
 
-	wsPlacements = 8                // DialWSVia attempts: the pool instance of a ticket is random
+	wsPlacements = 24               // DialWSVia attempts: the pool instance of a ticket is random (1 in 2^24 misses gw1)
 	wsSessionMax = 15 * time.Second // the web session row appears after the stream opens (AwaitTimeout 10 s)
 )
 

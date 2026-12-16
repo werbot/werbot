@@ -35,6 +35,7 @@ type Gateway struct {
 	SshAddress    string                 `protobuf:"bytes,7,opt,name=ssh_address,json=sshAddress,proto3" json:"ssh_address,omitempty"` // host:port clients dial; empty until set
 	HostKey       string                 `protobuf:"bytes,8,opt,name=host_key,json=hostKey,proto3" json:"host_key,omitempty"`          // pool host key in authorized_keys format
 	WsUrl         string                 `protobuf:"bytes,9,opt,name=ws_url,json=wsUrl,proto3" json:"ws_url,omitempty"`                // WebSocket endpoint clients dial; empty until set
+	Degraded      bool                   `protobuf:"varint,10,opt,name=degraded,proto3" json:"degraded,omitempty"`                     // online instances report different module sets
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -132,6 +133,13 @@ func (x *Gateway) GetWsUrl() string {
 	return ""
 }
 
+func (x *Gateway) GetDegraded() bool {
+	if x != nil {
+		return x.Degraded
+	}
+	return false
+}
+
 type GatewayInstance struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -143,6 +151,7 @@ type GatewayInstance struct {
 	CertExpiresAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=cert_expires_at,json=certExpiresAt,proto3" json:"cert_expires_at,omitempty"`
 	ClientIp      string                 `protobuf:"bytes,8,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Modules       []string               `protobuf:"bytes,10,rep,name=modules,proto3" json:"modules,omitempty"` // modules the instance initialized, ascending
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -236,6 +245,13 @@ func (x *GatewayInstance) GetClientIp() string {
 func (x *GatewayInstance) GetCreatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *GatewayInstance) GetModules() []string {
+	if x != nil {
+		return x.Modules
 	}
 	return nil
 }
@@ -1221,7 +1237,7 @@ var File_werbot_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\n" +
-	"\x17werbot/v1/gateway.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xad\x02\n" +
+	"\x17werbot/v1/gateway.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc9\x02\n" +
 	"\aGateway\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -1235,7 +1251,9 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\vssh_address\x18\a \x01(\tR\n" +
 	"sshAddress\x12\x19\n" +
 	"\bhost_key\x18\b \x01(\tR\ahostKey\x12\x15\n" +
-	"\x06ws_url\x18\t \x01(\tR\x05wsUrl\"\xe9\x02\n" +
+	"\x06ws_url\x18\t \x01(\tR\x05wsUrl\x12\x1a\n" +
+	"\bdegraded\x18\n" +
+	" \x01(\bR\bdegraded\"\x83\x03\n" +
 	"\x0fGatewayInstance\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x18\n" +
@@ -1249,7 +1267,9 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\x0fcert_expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\rcertExpiresAt\x12\x1b\n" +
 	"\tclient_ip\x18\b \x01(\tR\bclientIp\x129\n" +
 	"\n" +
-	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x9a\x02\n" +
+	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x18\n" +
+	"\amodules\x18\n" +
+	" \x03(\tR\amodules\"\x9a\x02\n" +
 	"\tJoinToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bmax_uses\x18\x02 \x01(\x05R\amaxUses\x12\x12\n" +

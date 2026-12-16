@@ -35,15 +35,16 @@ type credKey struct {
 	slot string
 }
 
-// fakeCreds keeps credentials in memory per slot: the kind, and the ref of
-// a slot set by SetRef.
+// fakeCreds keeps credentials in memory per slot: the kind, the ref of
+// a slot set by SetRef, and the username of the admin slot.
 type fakeCreds struct {
-	m    map[credKey]connector.CredentialKind
-	refs map[credKey]string
+	m     map[credKey]connector.CredentialKind
+	refs  map[credKey]string
+	users map[uuid.UUID]string
 }
 
 func newFakeCreds() fakeCreds {
-	return fakeCreds{map[credKey]connector.CredentialKind{}, map[credKey]string{}}
+	return fakeCreds{map[credKey]connector.CredentialKind{}, map[credKey]string{}, map[uuid.UUID]string{}}
 }
 
 func (f fakeCreds) Set(_ context.Context, _, id uuid.UUID, slot string, k connector.CredentialKind, _ []byte) error {
@@ -61,6 +62,9 @@ func (f fakeCreds) SetRef(_ context.Context, _, id uuid.UUID, slot string, k con
 func (f fakeCreds) Clear(_ context.Context, _, id uuid.UUID, slot string) error {
 	delete(f.m, credKey{id, slot})
 	delete(f.refs, credKey{id, slot})
+	if slot == "admin" {
+		delete(f.users, id)
+	}
 	return nil
 }
 

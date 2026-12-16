@@ -11,7 +11,7 @@ Every organization has three SSH CAs. The user CA signs the certificates of peop
 | Target CA | one user certificate per session, for the gateway's login to the target | targets (`TrustedUserCAKeys`) |
 | Host CA | the host certificates of enrolled hosts | gateways, on resources with `host_cert_required` |
 
-The target CA is separate from the user CA: a certificate a person gets for the gateway never logs in to a target, and each CA rotates on its own. Both are ed25519 keys created on first use; the private keys are sealed with `WERBOT_SECRET_KEY` and never leave the server (`internal/identity/ca.go:29`). Owners and admins see the public keys in Organization, Security, SSH CAs.
+The target CA is separate from the user CA: a certificate a person gets for the gateway never logs in to a target, and each CA rotates on its own. All three are ed25519 keys created on first use; the private keys are sealed with `WERBOT_SECRET_KEY` and never leave the server (`internal/identity/ca.go:58`). With Werbot Enterprise a CA key can live in a key store instead ([CA keys in a key store](#ca-keys-in-a-key-store)). Owners and admins see the public keys in Organization, Security, SSH CAs.
 
 ## The ssh_ca credential
 
@@ -154,10 +154,40 @@ Owners and admins rotate a CA in Organization, Security, SSH CAs; both steps ask
 - **Rotate key…** asks for a confirmation, then adds the next key; the CA is `rotating` and the card shows the steps: started, hosts renew (the number still pending), finish.
   - Target CA: sessions are still signed with the current key; renewing hosts get both keys in `target_ca.pub`. On hosts you did not enroll, add the next key to `TrustedUserCAKeys` by hand before you finish.
   - Host CA: gateways trust both host CA keys; renewals issue certificates of the next generation.
+  - User CA: gateways trust both user CA keys at once; the next key signs CLI certificates one minute after the start (`RotationSettle`, `internal/identity/oauth/settle.go:8`), when every gateway already has it. No host is pending.
+  - OAuth signing key (only owners of the installation's first organization see this card): `/oauth/keys` serves both keys; the next key signs tokens one minute after the start. Relying parties that pin the JWKS (for example an uploaded JWKS in GCP workload identity federation) must load the new key from `/oauth/keys` within that minute.
 - **Finish rotation** makes the next key current and drops the old one. It waits until no host is pending (Hosts shows `Renew pending`) or 72 hours passed since the start (`internal/identity/rotation.go:21`); else it fails with `<n> hosts not renewed`. Run `werbot host renew` on pending hosts to finish sooner.
+- The user CA finishes 1 hour 1 minute after the start (one minute plus the 1-hour lifetime of user certificates), else `user certificates signed by the previous key are still valid`; the OAuth key finishes 16 minutes after the start (one minute plus `OAuthKeyGrace`, 15 minutes, `internal/identity/oauth/rotation.go:28`), else `tokens signed by the previous key are still valid`.
 - **Finish anyway…** (shown while hosts are pending inside the 72 hours) asks for a confirmation and finishes at once (`force`). Hosts that never renewed then lose the target CA they trust (target CA) or fail `host_cert_required` (host CA) until their next renewal: `werbot host renew` (the daily timer runs it) authenticates with the host key alone and installs the current keys. No new join token is needed.
 
 An enrollment or renewal that overlaps the start of a rotation may fail with `CA rotation changed; retry`.
+
+## CA keys in a key store
+
+With Werbot Enterprise and the `kms` feature an organization's user, target and host CA keys, and the installation's OAuth signing key, can live in a key store: AWS KMS, Google Cloud KMS, Azure Key Vault or Managed HSM, or an HSM over PKCS#11. The private key never leaves the store; Werbot keeps the key's reference and public key. Owners and admins set up the organization's key stores (one per kind) in Organization, Security, Key stores (`/settings/key-stores`; customer guide: [Key stores](https://docs.werbot.com/enterprise/kms/)).
+
+A key moves into a store, and back, by rotation: **Rotate key…** shows a **Key store** field (**Built-in key** or a configured store) when the organization has a key store. The OAuth key takes keys only from the stores of the first organization. A store key is always ECDSA P-256 (`ecdsa-sha2-nistp256`; JWK `EC`, `P-256`, `ES256`); built-in keys stay ed25519 (CAs) and ES256 (OAuth).
+
+Before a rotation starts the server creates the key `werbot-<purpose>-<UTC yyyymmddthhmmss>` in the store, signs `werbot key store self-check` with it and verifies the signature (`internal/platform/keystore/keystore.go:51`). Any failure refuses the rotation before anything changes:
+
+| Cause | Answer |
+|---|---|
+| kind not registered | `unknown key store "<kind>"` (InvalidArgument) |
+| `kms` not licensed | `feature not licensed` (PermissionDenied) |
+| license expired | `license expired` (FailedPrecondition); rotations to a built-in key and finishing need no license |
+| store error or timeout | `key store unavailable` (Unavailable) |
+| not a P-256 key | `key store returned a non-P-256 key` (InvalidArgument) |
+| signature does not verify | `key store self-check failed` (InvalidArgument) |
+
+Signing and finishing follow [Rotation](#rotation): the target CA signs with its current key until finish, the host CA with the next key, the user CA and the OAuth key with the next key one minute after the start.
+
+Only the server signs: a gateway gets each target certificate from the server (`SignTargetCert`), and no key, store credential or signature cache exists elsewhere. Each certificate or token costs one store signature; signatures are never cached. A connection to an `ssh_ca` resource whose target CA is in a store takes about 30 ms plus the store's round trip, typically 10 to 50 ms per signature. One signature waits at most 5 s (`internal/platform/keystore/keystore.go:31`).
+
+When the store cannot sign (error, timeout, kind no longer registered, `kms` not enforced) certificates and tokens of that key are refused with `key store unavailable` (Unavailable): new `ssh_ca` sessions, `werbot` user certificates, host enrollments and renewals, and OAuth tokens. No built-in key signs instead. Running sessions keep running, and certificates and tokens issued earlier still verify: checking them needs no store call. While the license is expired but enforced, store keys keep signing. `werbot_key_store_sign_seconds{kind}` and `werbot_key_store_sign_errors_total{kind}` count the signatures ([scaling.md](scaling.md#metrics)).
+
+Werbot never deletes a key in a store. After **Finish rotation** the previous store key stays in the store; a key made for a rotation that then failed is logged as `orphaned key store key` with its kind and reference (`internal/identity/rotation_keystore.go:56`). Delete such keys in the store when nothing needs them.
+
+Store request limits apply to the signatures of all organizations using the same account, project or vault. Defaults at the time of writing: AWS KMS 1,000 ECC `Sign` requests per second per account and Region, shared with other ECC operations; Azure Key Vault 2,000 transactions per 10 seconds per vault for HSM ECC P-256 keys (4,000 for software keys); Google Cloud KMS about 666 HSM EC P-256 signatures per minute per Region (3,000,000 HSM tokens per minute at 4,500 tokens each; software keys about 60,000). Check the provider's current quotas against your session start rate.
 
 ## Revocation
 

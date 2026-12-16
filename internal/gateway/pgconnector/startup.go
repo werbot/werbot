@@ -58,7 +58,7 @@ func (Connector) PreSession(ctx context.Context, r gateway.Resource, peek func(i
 	if refusal != "" {
 		return gateway.PreSessionResult{}, refuse(conn, refusal)
 	}
-	return gateway.PreSessionResult{DBName: db}, nil
+	return gateway.PreSessionResult{DBName: db, State: m}, nil
 }
 
 // packet is the header of the first startup packet after the encryption
@@ -192,11 +192,12 @@ func sendFatal(w io.Writer, e *pgproto3.ErrorResponse) {
 	_, _ = w.Write(b)
 }
 
-// handshake is what the client gets instead of the database's login: a
-// protocol downgrade when it asked for more than 3.0, AuthenticationOk, the
-// database's parameters in key order, the gateway's cancel key and the
-// database's transaction status.
-func handshake(m *pgproto3.StartupMessage, params map[string]string, key uint64, txStatus byte) []byte {
+// accepted is how the client m started learns its login is accepted: a
+// protocol downgrade when it asked for more than 3.0 or for protocol options
+// (before any authentication message, as libpq requires), then
+// AuthenticationOk. The downgrade names protocol 3.0 as a full version, as
+// PostgreSQL does, and every option as unsupported.
+func accepted(m *pgproto3.StartupMessage) []byte {
 	var b []byte
 	var opts []string
 	for k := range m.Parameters {
@@ -206,9 +207,21 @@ func handshake(m *pgproto3.StartupMessage, params map[string]string, key uint64,
 	}
 	if m.ProtocolVersion != pgproto3.ProtocolVersion30 || len(opts) > 0 {
 		slices.Sort(opts)
-		b, _ = (&pgproto3.NegotiateProtocolVersion{NewestMinorProtocol: 0, UnrecognizedOptions: opts}).Encode(b)
+		b, _ = (&pgproto3.NegotiateProtocolVersion{NewestMinorProtocol: pgproto3.ProtocolVersion30, UnrecognizedOptions: opts}).Encode(b)
 	}
 	b, _ = (&pgproto3.AuthenticationOk{}).Encode(b)
+	return b
+}
+
+// handshake is what the client gets instead of the database's login: its
+// acceptance unless a gate's wait already sent it (held), the database's
+// parameters in key order, the gateway's cancel key and the database's
+// transaction status.
+func handshake(m *pgproto3.StartupMessage, held bool, params map[string]string, key uint64, txStatus byte) []byte {
+	var b []byte
+	if !held {
+		b = accepted(m)
+	}
 	for _, k := range slices.Sorted(maps.Keys(params)) {
 		b, _ = (&pgproto3.ParameterStatus{Name: k, Value: params[k]}).Encode(b)
 	}

@@ -12,8 +12,8 @@ import (
 )
 
 // startRun starts a run of agent agentID inside tx (audit agent.run.start):
-// the shared body of StartRun and RunForSession. cliSessionID is the MCP
-// client session that opens the run, nil for StartRun.
+// the shared body of StartRun and RunForSession. cliSessionID is the CLI
+// session that opens the run (nil: none); its revoke ends the run.
 func startRun(ctx context.Context, st Store, tx pgx.Tx, orgID, agentID uuid.UUID, client, reason string, cliSessionID *uuid.UUID) (Run, error) {
 	g, err := st.AgentGate(ctx, dbq.AgentGateParams{OrgID: orgID, AgentID: agentID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -23,6 +23,9 @@ func startRun(ctx context.Context, st Store, tx pgx.Tx, orgID, agentID uuid.UUID
 		return Run{}, err
 	}
 	if err := gate(g.Status, g.Locked); err != nil {
+		return Run{}, err
+	}
+	if err := lockRunSession(ctx, st, orgID, cliSessionID); err != nil {
 		return Run{}, err
 	}
 	l, err := parseLimits(g.Limits)
@@ -43,4 +46,18 @@ func startRun(ctx context.Context, st Store, tx pgx.Tx, orgID, agentID uuid.UUID
 		data["cli_session_id"] = *cliSessionID
 	}
 	return run, audit(ctx, tx, orgID, "user", &g.SponsorUserID, "agent.run.start", "agent_run", run.ID, data)
+}
+
+// lockRunSession locks the CLI session cliSessionID (nil: none) the run is
+// opened from until tx ends, so a revoke of it either ends the run or makes
+// this start fail: a session revoked meanwhile is errSessionGone.
+func lockRunSession(ctx context.Context, st Store, orgID uuid.UUID, cliSessionID *uuid.UUID) error {
+	if cliSessionID == nil {
+		return nil
+	}
+	_, err := st.LockRunSession(ctx, dbq.LockRunSessionParams{OrgID: orgID, ID: *cliSessionID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errSessionGone
+	}
+	return err
 }

@@ -47,12 +47,14 @@ type tracked struct {
 	cause     error                   // the first cancel before bind; bind applies it
 	req       AccessRequest           // the PDP input, re-evaluated by the sweeper
 	kind      Kind
-	host      string // the target host of a stream or datagram
-	version   string // the policy version req was last allowed on
+	host      string   // the target host of a stream or datagram
+	version   string   // the policy version req was last allowed on
+	parts     [32]byte // Runtime.partsSum when the session opened
 	started   time.Time
 	idle, max time.Duration // 0: no limit
 	held      int           // console checks running (hold): the idle limit waits
 	rec       RecordingSink // the recording Open made; an *observedSink for a terminal
+	gate      *gateRun      // the session's gates (moderate.go); nil: none
 	c         *counters
 	sent      [4]int64 // the counters in the last heartbeat
 }

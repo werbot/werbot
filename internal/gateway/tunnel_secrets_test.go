@@ -101,10 +101,10 @@ func TestCredentialRefMapped(t *testing.T) {
 	f := &secretTunnel{cred: &gatewayv1.Credential{Kind: "password", Ref: testRef}}
 	c := newWriteTunnel(t, f)
 	want := Secret{Kind: "password", ref: testRef}
-	_, sec, err := c.StartSession(t.Context(), uuid.New(), uuid.New(), netip.MustParseAddr("192.0.2.1"), KindExec, "", "ls", nil, nil, startArgs{})
+	st, err := c.StartSession(t.Context(), uuid.New(), uuid.New(), netip.MustParseAddr("192.0.2.1"), KindExec, "", "ls", nil, nil, startArgs{})
 	require.NoError(t, err)
-	require.Equal(t, want, sec)
-	sec, err = c.GetWriteCredential(t.Context(), testSessionID, "a", [32]byte{})
+	require.Equal(t, want, st.Secret)
+	sec, err := c.GetWriteCredential(t.Context(), testSessionID, "a", [32]byte{})
 	require.NoError(t, err)
 	require.Equal(t, want, sec)
 	sec, version, err := c.GetProbeCredential(t.Context(), uuid.New(), 1, slotAgentReadonly)

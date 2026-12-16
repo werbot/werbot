@@ -9,11 +9,13 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// IdentityProviderHandler serves IdentityProviderService; owner and admin only.
+// IdentityProviderHandler serves IdentityProviderService: owner and admin
+// read identity providers, only an owner changes them.
 type IdentityProviderHandler struct {
 	werbotv1connect.UnimplementedIdentityProviderServiceHandler
 	store *Store
@@ -28,6 +30,13 @@ func NewIdentityProviderHandler(store *Store, cfg Config) *IdentityProviderHandl
 
 func manager(ctx context.Context) (principal.Principal, error) {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
+	return p, apperr.ToConnect(err)
+}
+
+// owner admits only an owner: through an identity provider it sets up, an
+// admin could sign in as an owner.
+func owner(ctx context.Context) (principal.Principal, error) {
+	p, err := principal.RequireRole(ctx, principal.RoleOwner)
 	return p, apperr.ToConnect(err)
 }
 
@@ -67,7 +76,7 @@ func (h *IdentityProviderHandler) GetIdentityProvider(ctx context.Context, req *
 
 // CreateIdentityProvider stores a new IdP with its sealed client secret.
 func (h *IdentityProviderHandler) CreateIdentityProvider(ctx context.Context, req *connect.Request[werbotv1.CreateIdentityProviderRequest]) (*connect.Response[werbotv1.CreateIdentityProviderResponse], error) {
-	p, err := manager(ctx)
+	p, err := owner(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +92,7 @@ func (h *IdentityProviderHandler) CreateIdentityProvider(ctx context.Context, re
 
 // UpdateIdentityProvider replaces an IdP; an empty client secret keeps the stored one.
 func (h *IdentityProviderHandler) UpdateIdentityProvider(ctx context.Context, req *connect.Request[werbotv1.UpdateIdentityProviderRequest]) (*connect.Response[werbotv1.UpdateIdentityProviderResponse], error) {
-	p, err := manager(ctx)
+	p, err := owner(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +112,7 @@ func (h *IdentityProviderHandler) UpdateIdentityProvider(ctx context.Context, re
 
 // DeleteIdentityProvider removes an IdP and its links.
 func (h *IdentityProviderHandler) DeleteIdentityProvider(ctx context.Context, req *connect.Request[werbotv1.DeleteIdentityProviderRequest]) (*connect.Response[werbotv1.DeleteIdentityProviderResponse], error) {
-	p, err := manager(ctx)
+	p, err := owner(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -129,10 +138,10 @@ func (h *IdentityProviderHandler) save(in IdP, mapping []*werbotv1.ClaimMapping,
 	return in, apperr.ToConnect(err)
 }
 
-func rulesFromProto(ms []*werbotv1.ClaimMapping) ([]MappingRule, error) {
-	out := make([]MappingRule, 0, len(ms))
+func rulesFromProto(ms []*werbotv1.ClaimMapping) ([]identity.ClaimMapping, error) {
+	out := make([]identity.ClaimMapping, 0, len(ms))
 	for _, m := range ms {
-		r := MappingRule{Claim: m.GetClaim(), Regex: m.GetRegex(), Role: m.GetRole()}
+		r := identity.ClaimMapping{Claim: m.GetClaim(), Regex: m.GetRegex(), Role: m.GetRole()}
 		if t, ok := m.GetTarget().(*werbotv1.ClaimMapping_TeamId); ok {
 			id, err := parseID(t.TeamId)
 			if err != nil {

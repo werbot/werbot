@@ -149,6 +149,9 @@ func (c *session) list(w http.ResponseWriter, r *http.Request, body []byte, m *M
 	if rerr == nil {
 		raw, _, rerr = answer(res.Header.Get("Content-Type"), raw, m.ID, func(a listAnswer) []json.RawMessage { return c.filter(r.Context(), a) })
 	}
+	if rerr == nil {
+		raw, rerr = c.filteredList(res.Header.Get("Content-Type"), raw, m)
+	}
 	if rerr != nil {
 		clear(c.tools)
 		writeRPCError(w, http.StatusBadGateway, m.ID, rerr)

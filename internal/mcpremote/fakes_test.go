@@ -185,20 +185,21 @@ func exitCode(c int32) *gatewayv1.ExecFrame {
 	return &gatewayv1.ExecFrame{Frame: &gatewayv1.ExecFrame_ExitCode{ExitCode: c}}
 }
 
-func (p *testPipe) Read() ([]byte, int, int, error) {
+func (p *testPipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 	select {
 	case d, ok := <-p.data:
 		if ok {
-			return d, 0, 0, nil
+			return d, 0, 0, nil, nil
 		}
-		return nil, 0, 0, relay.CloseError{Reason: p.end}
+		return nil, 0, 0, nil, relay.CloseError{Reason: p.end}
 	case <-p.closed:
-		return nil, 0, 0, relay.CloseError{Reason: relay.ReasonClosed}
+		return nil, 0, 0, nil, relay.CloseError{Reason: relay.ReasonClosed}
 	}
 }
 
-func (p *testPipe) Write([]byte) error    { return nil }
-func (p *testPipe) Resize(_, _ int) error { return nil }
+func (p *testPipe) Write([]byte) error                        { return nil }
+func (p *testPipe) Resize(_, _ int) error                     { return nil }
+func (p *testPipe) Command(*gatewayv1.ModeratorCommand) error { return nil }
 
 func (p *testPipe) Close(reason string) error {
 	p.mu.Lock()

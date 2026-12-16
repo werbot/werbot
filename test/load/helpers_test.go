@@ -27,22 +27,22 @@ import (
 // Pure helpers; they run on any OS: go test -tags load -short ./test/load/
 
 func TestBudgets(t *testing.T) {
-	assert.Equal(t, int64(840_000_000), gatewayBudget(2500)) // 10 §10.1
-	assert.Equal(t, int64(200_000_000), gatewayBudget(0))
-	assert.Equal(t, int64(300_000_000+64_000*202), serverBudget(202))
+	assert.Equal(t, int64(840_000_000), GatewayBudget(2500)) // 10 §10.1
+	assert.Equal(t, int64(200_000_000), GatewayBudget(0))
+	assert.Equal(t, int64(300_000_000+64_000*202), ServerBudget(202))
 }
 
 func TestP99(t *testing.T) {
-	assert.Equal(t, time.Duration(0), p99(nil))
-	assert.Equal(t, 7*time.Second, p99([]time.Duration{7 * time.Second}))
+	assert.Equal(t, time.Duration(0), P99(nil))
+	assert.Equal(t, 7*time.Second, P99([]time.Duration{7 * time.Second}))
 	d := make([]time.Duration, 0, 200)
 	for i := 200; i >= 1; i-- { // unsorted input, 1..200 ms
 		d = append(d, time.Duration(i)*time.Millisecond)
 	}
-	assert.Equal(t, 198*time.Millisecond, p99(d)) // nearest rank: ceil(0.99*200) = 198
+	assert.Equal(t, 198*time.Millisecond, P99(d)) // nearest rank: ceil(0.99*200) = 198
 	assert.Equal(t, 200*time.Millisecond, d[0], "p99 must not reorder its input")
 	d = d[:101] // 200..100 ms: ceil(0.99*101) = 100 -> 100th smallest = 199 ms
-	assert.Equal(t, 199*time.Millisecond, p99(d))
+	assert.Equal(t, 199*time.Millisecond, P99(d))
 }
 
 func TestParseVMRSS(t *testing.T) {

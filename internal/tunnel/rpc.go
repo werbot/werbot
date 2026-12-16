@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	gossh "golang.org/x/crypto/ssh"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -54,6 +55,10 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 	if err != nil {
 		return nil, err
 	}
+	at, err := h.d.Sessions.Now(ctx) // read first: an authentication is never stamped later than its lookup
+	if err != nil {
+		return nil, h.fail(ctx, "authentication time", err)
+	}
 	u, wt, err := h.userBy(ctx, g, req.Msg)
 	if err != nil {
 		return nil, h.fail(ctx, "authenticate user", err)
@@ -66,7 +71,7 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 		teams[i] = id.String()
 	}
 	res := &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
-		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt)}
+		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt), AuthenticatedAt: timestamppb.New(at)}
 	if err := h.setMFAAge(ctx, g, req.Msg, u, wt, res); err != nil {
 		return nil, h.fail(ctx, "mfa age", err)
 	}
@@ -108,8 +113,9 @@ func (h *Handler) byCert(ctx context.Context, orgID uuid.UUID, c *gatewayv1.Cert
 	return h.d.Users.ByCert(ctx, orgID, id)
 }
 
-// StartSession reveals the credential first, so a failed reveal never leaves
-// an open session row, then records the session with its kind and target; an
+// StartSession asks the module requirements and reveals the credentials
+// first, so a refusal or a failed reveal never leaves an open session row,
+// then records the session with its kind and target; an
 // agent's session counts an action of its run (Sessions.Start refuses it).
 // A recording that cannot begin ends the session with "error": none runs unrecorded.
 func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gatewayv1.StartSessionRequest]) (*connect.Response[gatewayv1.StartSessionResponse], error) {
@@ -125,9 +131,17 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
+	route, err := h.route(ctx, g, s)
+	if err != nil {
+		return nil, err
+	}
 	secret, err := h.d.Credentials.Reveal(ctx, s, typ)
 	if err != nil {
 		return nil, h.fail(ctx, "reveal credential", err)
+	}
+	admin, err := h.adminCredential(ctx, g, s.ResourceID, route)
+	if err != nil {
+		return nil, err
 	}
 	id, err := h.d.Sessions.Start(ctx, s)
 	if err != nil {
@@ -139,7 +153,8 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
 		return nil, h.unrecorded(ctx, g, id, err)
 	}
-	return connect.NewResponse(&gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(secret)}), nil
+	return connect.NewResponse(&gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(secret),
+		AdminCredential: admin, RequiredModules: route.required}), nil
 }
 
 // unrecorded ends session id, whose recording failed to begin with err, and answers Unavailable.
@@ -156,6 +171,9 @@ func sessionStartOf(g Gateway, m *gatewayv1.StartSessionRequest) (s SessionStart
 	s = SessionStart{OrgID: g.OrgID, GatewayID: g.ID, InstanceID: g.InstanceID, Kind: m.GetKind(), Target: m.GetTarget(),
 		Front: m.GetFront(), Transport: m.GetTransport(), Command: m.GetCommand(), Classes: m.GetClasses(), Paths: m.GetPaths(),
 		DBName: m.GetDbName()}
+	if m.GetAuthenticatedAt() != nil {
+		s.AuthAt = m.GetAuthenticatedAt().AsTime()
+	}
 	if s.UserID, err = parseID(m.GetUserId(), "user_id"); err != nil {
 		return s, err
 	}

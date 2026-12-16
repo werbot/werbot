@@ -178,7 +178,7 @@ func (w unmarked1xx) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (c *session) newProxy() *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite:        func(pr *httputil.ProxyRequest) { c.rewrite(pr, c.cur.body, c.cur.auth) },
-		Transport:      c.up,
+		Transport:      c, // the database connection, with one retry of a refused login
 		FlushInterval:  -1,
 		ModifyResponse: func(res *http.Response) error { return c.cur.response(res) },
 		ErrorHandler:   func(w http.ResponseWriter, r *http.Request, err error) { c.cur.failed(w, r, err) },

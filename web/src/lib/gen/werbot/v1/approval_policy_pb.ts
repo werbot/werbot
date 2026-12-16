@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/approval_policy.proto.
  */
 export const file_werbot_v1_approval_policy: GenFile = /*@__PURE__*/
-  fileDesc("Ch93ZXJib3QvdjEvYXBwcm92YWxfcG9saWN5LnByb3RvEgl3ZXJib3QudjEi9gIKDkFwcHJvdmFsUG9saWN5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSNgoRcmVzb3VyY2Vfc2VsZWN0b3IYAyABKAsyGy53ZXJib3QudjEuUmVzb3VyY2VTZWxlY3RvchInCgpyZXF1ZXN0ZXJzGAQgASgLMhMud2VyYm90LnYxLlN1YmplY3RzEiYKCWFwcHJvdmVycxgFIAEoCzITLndlcmJvdC52MS5TdWJqZWN0cxIMCgRtb2RlGAYgASgJEi8KDG1heF9kdXJhdGlvbhgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIWCg5yZXF1aXJlX3JlYXNvbhgIIAEoCBIRCglmb3VyX2V5ZXMYCSABKAgSEwoLYnJlYWtfZ2xhc3MYCiABKAgSEgoKY3JlYXRlZF9ieRgLIAEoCRIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIdChtMaXN0QXBwcm92YWxQb2xpY2llc1JlcXVlc3QiVAocTGlzdEFwcHJvdmFsUG9saWNpZXNSZXNwb25zZRI0ChFhcHByb3ZhbF9wb2xpY2llcxgBIAMoCzIZLndlcmJvdC52MS5BcHByb3ZhbFBvbGljeSLlAgobQ3JlYXRlQXBwcm92YWxQb2xpY3lSZXF1ZXN0EhcKBG5hbWUYAiABKAlCCbpIBnIEEAEYPxI2ChFyZXNvdXJjZV9zZWxlY3RvchgDIAEoCzIbLndlcmJvdC52MS5SZXNvdXJjZVNlbGVjdG9yEicKCnJlcXVlc3RlcnMYBCABKAsyEy53ZXJib3QudjEuU3ViamVjdHMSJgoJYXBwcm92ZXJzGAUgASgLMhMud2VyYm90LnYxLlN1YmplY3RzEiEKBG1vZGUYBiABKAlCE7pIEHIOUgZtYW51YWxSBGF1dG8SQQoMbWF4X2R1cmF0aW9uGAcgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQhC6SA2qAQoiBAiA6kkyAgg8EhYKDnJlcXVpcmVfcmVhc29uGAggASgIEhEKCWZvdXJfZXllcxgJIAEoCBITCgticmVha19nbGFzcxgKIAEoCCJSChxDcmVhdGVBcHByb3ZhbFBvbGljeVJlc3BvbnNlEjIKD2FwcHJvdmFsX3BvbGljeRgBIAEoCzIZLndlcmJvdC52MS5BcHByb3ZhbFBvbGljeSL7AgobVXBkYXRlQXBwcm92YWxQb2xpY3lSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARIXCgRuYW1lGAIgASgJQgm6SAZyBBABGD8SNgoRcmVzb3VyY2Vfc2VsZWN0b3IYAyABKAsyGy53ZXJib3QudjEuUmVzb3VyY2VTZWxlY3RvchInCgpyZXF1ZXN0ZXJzGAQgASgLMhMud2VyYm90LnYxLlN1YmplY3RzEiYKCWFwcHJvdmVycxgFIAEoCzITLndlcmJvdC52MS5TdWJqZWN0cxIhCgRtb2RlGAYgASgJQhO6SBByDlIGbWFudWFsUgRhdXRvEkEKDG1heF9kdXJhdGlvbhgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkIQukgNqgEKIgQIgOpJMgIIPBIWCg5yZXF1aXJlX3JlYXNvbhgIIAEoCBIRCglmb3VyX2V5ZXMYCSABKAgSEwoLYnJlYWtfZ2xhc3MYCiABKAgiUgocVXBkYXRlQXBwcm92YWxQb2xpY3lSZXNwb25zZRIyCg9hcHByb3ZhbF9wb2xpY3kYASABKAsyGS53ZXJib3QudjEuQXBwcm92YWxQb2xpY3kiMwobRGVsZXRlQXBwcm92YWxQb2xpY3lSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIeChxEZWxldGVBcHByb3ZhbFBvbGljeVJlc3BvbnNlMrsDChVBcHByb3ZhbFBvbGljeVNlcnZpY2USZwoUTGlzdEFwcHJvdmFsUG9saWNpZXMSJi53ZXJib3QudjEuTGlzdEFwcHJvdmFsUG9saWNpZXNSZXF1ZXN0Gicud2VyYm90LnYxLkxpc3RBcHByb3ZhbFBvbGljaWVzUmVzcG9uc2USZwoUQ3JlYXRlQXBwcm92YWxQb2xpY3kSJi53ZXJib3QudjEuQ3JlYXRlQXBwcm92YWxQb2xpY3lSZXF1ZXN0Gicud2VyYm90LnYxLkNyZWF0ZUFwcHJvdmFsUG9saWN5UmVzcG9uc2USZwoUVXBkYXRlQXBwcm92YWxQb2xpY3kSJi53ZXJib3QudjEuVXBkYXRlQXBwcm92YWxQb2xpY3lSZXF1ZXN0Gicud2VyYm90LnYxLlVwZGF0ZUFwcHJvdmFsUG9saWN5UmVzcG9uc2USZwoURGVsZXRlQXBwcm92YWxQb2xpY3kSJi53ZXJib3QudjEuRGVsZXRlQXBwcm92YWxQb2xpY3lSZXF1ZXN0Gicud2VyYm90LnYxLkRlbGV0ZUFwcHJvdmFsUG9saWN5UmVzcG9uc2VCmgEKDWNvbS53ZXJib3QudjFCE0FwcHJvdmFsUG9saWN5UHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_werbot_v1_selector]);
+  fileDesc("Ch93ZXJib3QvdjEvYXBwcm92YWxfcG9saWN5LnByb3RvEgl3ZXJib3QudjEiygMKDkFwcHJvdmFsUG9saWN5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSNgoRcmVzb3VyY2Vfc2VsZWN0b3IYAyABKAsyGy53ZXJib3QudjEuUmVzb3VyY2VTZWxlY3RvchInCgpyZXF1ZXN0ZXJzGAQgASgLMhMud2VyYm90LnYxLlN1YmplY3RzEiYKCWFwcHJvdmVycxgFIAEoCzITLndlcmJvdC52MS5TdWJqZWN0cxIMCgRtb2RlGAYgASgJEi8KDG1heF9kdXJhdGlvbhgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIWCg5yZXF1aXJlX3JlYXNvbhgIIAEoCBIRCglmb3VyX2V5ZXMYCSABKAgSEwoLYnJlYWtfZ2xhc3MYCiABKAgSEgoKY3JlYXRlZF9ieRgLIAEoCRIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRydWxlGA0gASgJEhQKDGNoYXRfYXBwcm92ZRgOIAEoCBIbCg5hdXRvX2NvbmRpdGlvbhgPIAEoCUgAiAEBQhEKD19hdXRvX2NvbmRpdGlvbiIdChtMaXN0QXBwcm92YWxQb2xpY2llc1JlcXVlc3QiVAocTGlzdEFwcHJvdmFsUG9saWNpZXNSZXNwb25zZRI0ChFhcHByb3ZhbF9wb2xpY2llcxgBIAMoCzIZLndlcmJvdC52MS5BcHByb3ZhbFBvbGljeSK1AwobQ3JlYXRlQXBwcm92YWxQb2xpY3lSZXF1ZXN0EhcKBG5hbWUYAiABKAlCCbpIBnIEEAEYPxI2ChFyZXNvdXJjZV9zZWxlY3RvchgDIAEoCzIbLndlcmJvdC52MS5SZXNvdXJjZVNlbGVjdG9yEicKCnJlcXVlc3RlcnMYBCABKAsyEy53ZXJib3QudjEuU3ViamVjdHMSJgoJYXBwcm92ZXJzGAUgASgLMhMud2VyYm90LnYxLlN1YmplY3RzEiEKBG1vZGUYBiABKAlCE7pIEHIOUgZtYW51YWxSBGF1dG8SQQoMbWF4X2R1cmF0aW9uGAcgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQhC6SA2qAQoiBAiA6kkyAgg8EhYKDnJlcXVpcmVfcmVhc29uGAggASgIEhEKCWZvdXJfZXllcxgJIAEoCBITCgticmVha19nbGFzcxgKIAEoCBIUCgxjaGF0X2FwcHJvdmUYDiABKAgSJQoOYXV0b19jb25kaXRpb24YDyABKAlCCLpIBXIDKIAISACIAQFCEQoPX2F1dG9fY29uZGl0aW9uIlIKHENyZWF0ZUFwcHJvdmFsUG9saWN5UmVzcG9uc2USMgoPYXBwcm92YWxfcG9saWN5GAEgASgLMhkud2VyYm90LnYxLkFwcHJvdmFsUG9saWN5IucDChtVcGRhdGVBcHByb3ZhbFBvbGljeVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEhcKBG5hbWUYAiABKAlCCbpIBnIEEAEYPxI2ChFyZXNvdXJjZV9zZWxlY3RvchgDIAEoCzIbLndlcmJvdC52MS5SZXNvdXJjZVNlbGVjdG9yEicKCnJlcXVlc3RlcnMYBCABKAsyEy53ZXJib3QudjEuU3ViamVjdHMSJgoJYXBwcm92ZXJzGAUgASgLMhMud2VyYm90LnYxLlN1YmplY3RzEiEKBG1vZGUYBiABKAlCE7pIEHIOUgZtYW51YWxSBGF1dG8SQQoMbWF4X2R1cmF0aW9uGAcgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQhC6SA2qAQoiBAiA6kkyAgg8EhYKDnJlcXVpcmVfcmVhc29uGAggASgIEhEKCWZvdXJfZXllcxgJIAEoCBITCgticmVha19nbGFzcxgKIAEoCBIRCgRydWxlGA0gASgJSACIAQESFAoMY2hhdF9hcHByb3ZlGA4gASgIEiUKDmF1dG9fY29uZGl0aW9uGA8gASgJQgi6SAVyAyiACEgBiAEBQgcKBV9ydWxlQhEKD19hdXRvX2NvbmRpdGlvbiJSChxVcGRhdGVBcHByb3ZhbFBvbGljeVJlc3BvbnNlEjIKD2FwcHJvdmFsX3BvbGljeRgBIAEoCzIZLndlcmJvdC52MS5BcHByb3ZhbFBvbGljeSIzChtEZWxldGVBcHByb3ZhbFBvbGljeVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIh4KHERlbGV0ZUFwcHJvdmFsUG9saWN5UmVzcG9uc2UyuwMKFUFwcHJvdmFsUG9saWN5U2VydmljZRJnChRMaXN0QXBwcm92YWxQb2xpY2llcxImLndlcmJvdC52MS5MaXN0QXBwcm92YWxQb2xpY2llc1JlcXVlc3QaJy53ZXJib3QudjEuTGlzdEFwcHJvdmFsUG9saWNpZXNSZXNwb25zZRJnChRDcmVhdGVBcHByb3ZhbFBvbGljeRImLndlcmJvdC52MS5DcmVhdGVBcHByb3ZhbFBvbGljeVJlcXVlc3QaJy53ZXJib3QudjEuQ3JlYXRlQXBwcm92YWxQb2xpY3lSZXNwb25zZRJnChRVcGRhdGVBcHByb3ZhbFBvbGljeRImLndlcmJvdC52MS5VcGRhdGVBcHByb3ZhbFBvbGljeVJlcXVlc3QaJy53ZXJib3QudjEuVXBkYXRlQXBwcm92YWxQb2xpY3lSZXNwb25zZRJnChREZWxldGVBcHByb3ZhbFBvbGljeRImLndlcmJvdC52MS5EZWxldGVBcHByb3ZhbFBvbGljeVJlcXVlc3QaJy53ZXJib3QudjEuRGVsZXRlQXBwcm92YWxQb2xpY3lSZXNwb25zZUKaAQoNY29tLndlcmJvdC52MUITQXBwcm92YWxQb2xpY3lQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_werbot_v1_selector]);
 
 /**
  * @generated from message werbot.v1.ApprovalPolicy
@@ -84,6 +84,31 @@ export type ApprovalPolicy = Message<"werbot.v1.ApprovalPolicy"> & {
    * @generated from field: google.protobuf.Timestamp created_at = 12;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * The module approval rule deciding requests of this manual policy, set by
+   * its module; empty: the core rule (the first vote decides).
+   *
+   * @generated from field: string rule = 13;
+   */
+  rule: string;
+
+  /**
+   * Approvers may decide requests under this manual policy from a chat
+   * (Slack, Teams, Telegram); a request needs it on every manual policy that
+   * governs it.
+   *
+   * @generated from field: bool chat_approve = 14;
+   */
+  chatApprove: boolean;
+
+  /**
+   * The Cedar condition on the request context that approves requests under
+   * this manual policy without a vote; unset: none.
+   *
+   * @generated from field: optional string auto_condition = 15;
+   */
+  autoCondition?: string | undefined;
 };
 
 /**
@@ -173,6 +198,19 @@ export type CreateApprovalPolicyRequest = Message<"werbot.v1.CreateApprovalPolic
    * @generated from field: bool break_glass = 10;
    */
   breakGlass: boolean;
+
+  /**
+   * @generated from field: bool chat_approve = 14;
+   */
+  chatApprove: boolean;
+
+  /**
+   * A Cedar condition on the request context (manual policies only); unset
+   * or "": none.
+   *
+   * @generated from field: optional string auto_condition = 15;
+   */
+  autoCondition?: string | undefined;
 };
 
 /**
@@ -254,6 +292,28 @@ export type UpdateApprovalPolicyRequest = Message<"werbot.v1.UpdateApprovalPolic
    * @generated from field: bool break_glass = 10;
    */
   breakGlass: boolean;
+
+  /**
+   * Unset or the current rule keeps it; "" removes it (the core rule then
+   * decides); a module sets it, so any other value is refused.
+   *
+   * @generated from field: optional string rule = 13;
+   */
+  rule?: string | undefined;
+
+  /**
+   * Unset: off, as every field of the full replace.
+   *
+   * @generated from field: bool chat_approve = 14;
+   */
+  chatApprove: boolean;
+
+  /**
+   * Unset keeps the condition; "" removes it.
+   *
+   * @generated from field: optional string auto_condition = 15;
+   */
+  autoCondition?: string | undefined;
 };
 
 /**

@@ -119,6 +119,24 @@ func TestAuthorize(t *testing.T) {
 	}
 }
 
+// TestAuthorizeIndexedBinding decides through the principal index: the
+// compiled binding shape is indexed by its team, which the snapshot does not
+// store as an entity; the user's teams reach it.
+func TestAuthorizeIndexedBinding(t *testing.T) {
+	m := newIDs("u1", "t1", "r1")
+	bind := `@id("binding:1") permit (principal in Werbot::Team::"t1", action, resource) when { [Werbot::Resource::"r1"].contains(resource) };`
+	p := compileTest(t, m, bind, nil, res{"r1", "r1", "ssh"})
+	r1, _ := p.Resource("r1")
+	ip := netip.MustParseAddr("198.51.100.1")
+
+	allow, reasons := p.Authorize(AccessRequest{User: User{ID: m["u1"], TeamIDs: []uuid.UUID{m["t1"]}}, Resource: r1, IP: ip})
+	require.True(t, allow)
+	require.Equal(t, []string{"binding:1"}, reasons)
+	allow, reasons = p.Authorize(AccessRequest{User: User{ID: m["u1"], TeamIDs: []uuid.UUID{uuid.New()}}, Resource: r1, IP: ip})
+	require.False(t, allow)
+	require.Empty(t, reasons)
+}
+
 func TestAuthorizeFailClosed(t *testing.T) {
 	m := newIDs("u1", "r1")
 	permit := `permit (principal == Werbot::User::"u1", action, resource) when { [Werbot::Resource::"r1"].contains(resource) };

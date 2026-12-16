@@ -25,13 +25,6 @@ const maxAnswer = 1 << 20
 // logs in once more before it reports ErrNotFound.
 var errForbidden = errors.New("status 403")
 
-// dialer is the optional dial hook of an secrets.Auth: the gateway hands its
-// guarded dialer through it, so the store address follows the same rules
-// as resource targets (Ruling G2).
-type dialer interface {
-	DialContext(ctx context.Context, network, addr string) (net.Conn, error)
-}
-
 // newClient builds a client that reads no environment, follows no redirect,
 // uses no proxy and trusts only ca_pem (or the system roots) at TLS 1.2+
 // (Ruling G1). rt replaces the transport in tests.
@@ -52,7 +45,7 @@ func newClient(store secrets.Store, auth secrets.Auth, rt http.RoundTripper) (*a
 			return http.ErrUseLastResponse
 		}},
 		MaxRetries:         0,
-		Timeout:            FetchTimeout,
+		Timeout:            secrets.FetchTimeout,
 		DisableEnvironment: true,
 		DisableRedirects:   true,
 	})
@@ -72,8 +65,8 @@ func transport(caPEM string, auth secrets.Auth) (*http.Transport, error) {
 			return nil, fmt.Errorf("%w: vault ca_pem", secrets.ErrUnavailable)
 		}
 	}
-	dial := (&net.Dialer{Timeout: FetchTimeout}).DialContext
-	if d, ok := auth.(dialer); ok {
+	dial := (&net.Dialer{Timeout: secrets.FetchTimeout}).DialContext
+	if d, ok := auth.(secrets.Dialer); ok { // the gateway's guarded dialer (Ruling G2)
 		dial = d.DialContext
 	}
 	return &http.Transport{

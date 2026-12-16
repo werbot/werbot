@@ -110,6 +110,7 @@ type requestInput struct {
 	Resource string `json:"resource" jsonschema:"the resource name"`
 	Duration string `json:"duration,omitempty" jsonschema:"how long the access lasts, a Go duration such as 2h; empty: the organization default"`
 	Reason   string `json:"reason" jsonschema:"why the access is needed"`
+	Ticket   string `json:"ticket,omitempty" jsonschema:"the ITSM ticket key the access is for (a Jira issue key or a ServiceNow number); empty: none"`
 }
 
 type requestOutput struct {
@@ -119,7 +120,7 @@ type requestOutput struct {
 }
 
 func (s *server) requestAccess(ctx context.Context, in requestInput) (requestOutput, string, error) {
-	req := &werbotv1.CreateRequestRequest{Reason: in.Reason}
+	req := &werbotv1.CreateRequestRequest{Reason: in.Reason, Ticket: in.Ticket}
 	if in.Duration != "" {
 		d, err := time.ParseDuration(in.Duration)
 		if err != nil {

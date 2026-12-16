@@ -1,0 +1,164 @@
+# Go SDK
+Status: v1 (frozen)
+
+The `sdk` packages are the contract between the Werbot core and the modules built into a server binary (Werbot Enterprise is such a build, [enterprise.md](enterprise.md)). They are licensed Apache-2.0 (`sdk/LICENSE`); the core is AGPL-3.0. From the first release that carries this page the packages below are frozen for `1.x`: a minor release only adds to them ([Compatibility](#compatibility)). A module is a Go package that calls `Register` in `init` and is linked into a binary that runs `werbot.Main` (`pkg/werbot`, [api-stability.md](api-stability.md#go-packages)).
+
+## Packages
+
+| Package | Holds | Imports |
+| --- | --- | --- |
+| `github.com/werbot/werbot/sdk` | the module registry, `Host`, `GatewayHost`, the service and extension interfaces and their types | stdlib, `pgx`, `uuid`, `x/crypto/ssh`, `sdk/*` |
+| `github.com/werbot/werbot/sdk/gateway` | the session types of gateway hooks, `GateControl`, `ClientTLS` | stdlib, `uuid` |
+| `github.com/werbot/werbot/sdk/secrets` | the secret store registry and contract | stdlib |
+| `github.com/werbot/werbot/sdk/audit` | the audit sink record and transport | stdlib, `uuid` |
+| `github.com/werbot/werbot/sdk/recordings` | the recording lock contract | stdlib, `uuid` |
+| `github.com/werbot/werbot/sdk/sdktest` | fakes for module tests ([Testing modules](#testing-modules)); outside the freeze | |
+
+There is no `sdk/connector` package: connectors are part of the core ([connectors.md](connectors.md)).
+
+## Modules
+
+- `Module`: `Name` (at most 31 bytes, `^[a-z](_?[a-z0-9])*$`, unique; the module queue is `ee_<Name>`), `Features` (the grant of the module is the OR of their grants; empty means an OSS module, always granted), `Migrations` (a `migrations/` directory of goose SQL files, applied at every start with the version table `goose_db_version_ee_<Name>`, also without a license; tables start with `ee_`), `Workers` (0 means 2), `MailTemplates` (registered as `<Name>.<key>`), `Init` (not nil) and `InitGateway` (nil: a server-only module; its ctx lives until the gateway stops). `Module.Feature` is deprecated: a non-empty value joins `Features`.
+- `Register(m)` panics on a duplicate or invalid name, a missing `Init` and an unknown feature; `Modules()` returns the registered modules sorted by name. `RegisterUI(fsys)` registers the web UI overlay once; `UI()` returns it or nil.
+- `Host.Handle` mounts a handler only from `Init`, on `/werbot.ee.v1.<Service>/` (Connect) or `/api/ee/<Name>/` (HTTP). The prefixes belong to modules; the services and routes under them are not part of this contract.
+- Job kinds are `<Name>.<kind>` and share River's kind namespace with the core: a kind the core uses (`license.check`, `license.usage`, `notify.channel`) fails `Init`.
+- `Mail` (with `MailTemplate` text and HTML) is queued with `Host.Mail` in a transaction and sent only if it commits. `AuditEvent` is written with `Host.Audit` in the module's transaction. `InsertOpts` tunes `Jobs.Insert` (`ScheduledAt`, `MaxAttempts`).
+- `Implemented` (and `gateway.Implemented`, `recordings.Implemented`, `secrets.Implemented`) is embedded by the Werbot implementations of the interfaces in [Implemented by Werbot](#implemented-by-werbot) and by test fakes of them.
+
+## Licensing
+
+- `Feature` keys (`Features()` lists them): `FeatureSAML`, `FeatureLDAP`, `FeatureSCIM`, `FeatureSSF`, `FeatureApprovalChains`, `FeatureOnCall`, `FeatureChatOps`, `FeatureITSM`, `FeatureSIEM`, `FeatureCloudSecrets`, `FeatureDynamicDBUsers`, `FeatureRotation`, `FeatureModeratedSessions`, `FeaturePIIMasking`, `FeatureWORM`, `FeatureKMS`, `FeatureAccessReviews`, `FeatureComplianceReports`, `FeaturePolicySimulation`, `FeatureAIAssistant`.
+- `Grant` is what the license allows for a feature (`Host.License`, `GatewayHost.License`): `Enforce` (the feature works: protections and background work run) and `Configure` (its settings may change; false once the grace period ends). `Host.Entitled` is deprecated: `Entitled(f)` is `License(Feature(f)).Enforce`.
+- No grant, no background work: a module without a grant registers its handlers (they answer `PermissionDenied` `feature not licensed`) but starts no jobs, subscriptions, connections or goroutines. `Host.OnLicenseChange` (from `Init`) runs after every license change; the core starts and stops `Jobs.Periodic` work and leaders itself.
+- An RPC that changes settings carries the method option `(werbot.ee.v1.mutating) = true`: while the license is expired (`Configure` false) the core answers it `FailedPrecondition` `license expired` before the handler. Deleting and disabling stay allowed: such methods have no option and check `Configure` in the handler (narrowing only, [enterprise.md](enterprise.md#states)).
+
+## Host services
+
+`Host` is what `Init` gets; every method is usable from `Init` on. "Init only" methods panic when called later.
+
+| Method | Use | Without a grant |
+| --- | --- | --- |
+| `Host.DB`, `Host.Audit`, `Host.Seal`, `Host.Open`, `Host.Logger`, `Host.Metrics`, `Host.WebURL`, `Host.AuditRetention` | the server's pool, audit in tx, the server's secret key, logs, `/metrics`, `WERBOT_WEB_URL`, `WERBOT_AUDIT_RETENTION` (0 keeps events forever) | work |
+| `Host.Handle`, `Host.Subscribe` (Init only) | mount a handler; NOTIFY on a channel `^[a-z][a-z0-9_]{0,62}$` over the shared LISTEN connection; the payload is not authenticated, the callback must not block | handlers answer `feature not licensed`; subscriptions start with the grant |
+| `Host.License`, `Host.Entitled`, `Host.OnLicenseChange` | the grant of a feature; a callback after license changes | work |
+| `Host.Jobs`, `Host.Leader` | River jobs on `ee_<Name>`; a cluster-wide singleton | stopped |
+| `Host.Mail`, `Host.Notify`, `Host.NotifyChannels`, `Host.Allow` | mail and NOTIFY after commit; notify every enforced approval channel; a fixed-window rate limit | work |
+| `Host.Auth`, `Host.Identity`, `Host.Approvals`, `Host.Access`, `Host.Policy`, `Host.Credentials`, `Host.Recordings`, `Host.LLM`, `Host.Sessions`, `Host.SearchAudit` | the core services below; `SearchAudit` runs with the caller's rights | work; only licensed code calls them |
+| `Host.SafeHTTP` | the client for URLs outside parties name: refuses special-purpose addresses except those the operator lists in `WERBOT_SAFEHTTP_ALLOW` ([configuration.md](configuration.md#private-addresses-for-modules)); link-local, unspecified, multicast and metadata stay refused; no proxy, TLS 1.2+, 30 s, redirects come back as responses | works |
+| `Host.IssueWorkloadJWT` | a 5-minute ES256 JWT of the server's OAuth key (JWKS `/oauth/keys`), `sub` `module:<subject>`; refuses an empty audience, `werbot-api` and the public or web URL (`sdk: audience not allowed`), a subject outside `^[a-z0-9][a-z0-9_.:-]{0,127}$` (`sdk: invalid subject`); `sdk: workload jwt not served` without the OAuth key | works |
+| `Host.SnapshotChanged`, `Host.KeyStoreInUse` | rebuild the pool snapshots of an organization after commit; whether a CA or OAuth key lives in a key store kind | work |
+
+`GatewayHost` is what `InitGateway` gets: `GatewayHost.License`, `GatewayHost.Logger`, `GatewayHost.Metrics`, `GatewayHost.SnapshotPart` (the module's part of the last snapshot), `GatewayHost.OnSnapshot` (InitGateway only; runs after each snapshot while the module is enforced, must not block; an error makes the module unavailable on that gateway), `GatewayHost.Call` (a server handler of `Host.HandleGatewayCall`, at most 1 MiB, fails while the tunnel is down), `GatewayHost.Report` (like `Call` without an answer, spooled on disk and retried), `GatewayHost.Resource` and `GatewayHost.Credential` (from the snapshot and the server's module route), `GatewayHost.Owner` (one online instance owns a key), `GatewayHost.DialSSH` (pinned host key or host certificate, never trust on first use; `host key not pinned`) and `GatewayHost.DialTarget` (dials like a session). A handler of `Host.HandleGatewayCall` gets the `GatewayCaller` (`OrgID`, `PoolID`, `InstanceID` from the client certificate) and must scope its data to them.
+
+## Extension points
+
+Each extension point is called from one place in the core; without a registered hook the core makes no call. A hook is called only while its feature is enforced, after the hooks of modules with a lower `Name`.
+
+| Add with | Called | Error or panic |
+| --- | --- | --- |
+| `Host.AddAuthConnector` (Init) | browser and password logins, `idp.recheck` of kind `Kind()`; kinds `^[a-z][a-z0-9_]{0,31}$`, `oidc` and `password` reserved | login refused |
+| `Host.AddApprovalRule` (Init) | creation, votes and eligibility of approvals whose policy names the rule; names `^[a-z][a-z0-9_]{0,31}$`, `core` reserved | approval refused (`approval rule unavailable` without the grant) |
+| `Host.AddApprovalHook` (Init) | in the creation tx of every approval while the module is granted | a `*connect.Error` with `InvalidArgument`, `FailedPrecondition` or `Unavailable` reaches the client; else `approval hook failed` |
+| `Host.AddApprovalChannel` (Init) | `Host.NotifyChannels` and approval changes; kinds `^[a-z]{1,16}$`, `ViaUI` and `ViaOnCall` reserved | logged, retried by the job |
+| `Host.AddAuditSink` (Init) | export of every sink of the `AuditSinkKind` | batch retried; `audit.RetryAfterError` sets the wait |
+| `Host.AddSnapshotPart` (Init) | snapshot build of every pool | part left out, module unavailable on the pool |
+| `Host.HandleGatewayCall` (Init) | `GatewayHost.Call` and `GatewayHost.Report` of `<Name>.<method>` | `Internal` `module call failed` |
+| `Host.AddSessionRequirement` (Init) | every session and module credential read of a resource | session refused |
+| `GatewayHost.AddCredentialIssuer` (InitGateway) | once per session of its `Types` after the server started it | session refused |
+| `GatewayHost.AddSessionGate` (InitGateway) | once per session before it starts | session refused or ended |
+| `GatewayHost.AddOutputFilter` (InitGateway) | once per session; its filter on every output stream | session refused |
+| `Host.AddTextMasker` (Init) | every text the server sends to an LLM | nothing sent |
+| `Host.AddKeyStore` (Init) | CA and OAuth key creation and signing; kinds `^[a-z][a-z0-9_]{0,31}$`; keys are made only while the feature is configurable, signed once and checked before use; `KeySignTimeout` per sign, signatures never cached | key not used |
+| `Host.AddRecordingLock` (Init) | `OnFinish` of every finished recording while enforced; `Held` and `HoldWindows` always | data kept |
+| `Host.AddPolicyContext` (Init) | once per new approval, outside any tx, within `PolicyContextTimeout` | its attributes dropped |
+| `Host.AddSessionHook` (Init) | once per closed session, in a savepoint of the closing tx | its writes rolled back |
+| `secrets.Register` (package `init`) | every reference of the provider's kind | session refused |
+
+## Hot path rules
+
+- Gateway hooks (`GatewayHost.AddCredentialIssuer`, `GatewayHost.AddSessionGate`, `GatewayHost.AddOutputFilter`) run in the pipeline input → view → connector once per session or output stream; with no hook there is no call.
+- A hook error on the data path ends the session (fail closed); it never skips the hook.
+- The latency budgets of the hot path hold with modules enabled: `make bench-hot` checks them.
+- `SessionFilter.Stream` writes as it reads; it holds back only the tail that can still start a match and writes it on `Close`.
+
+## Contract types
+
+- Auth and identity: `Principal`, `IdPRef`, `ExternalIdentity`, `ClaimMapping`, `ExternalLink`, `IdPInfo`, `RecheckResult`, `LoginResult`, `ProvisionInput`, reasons `ReasonSCIM`, `ReasonSSF`, `ReasonIdP`, `ReasonInactive`; errors `ErrNotSupported`, `ErrInvalidCredentials`, `ErrNotFound`, `ErrAlreadyExists`, `ErrInvalidArgument`, `ErrLastOwner`.
+- Approvals: `Approval` (with `Ticket`, `Title`, `Reason`, `URL`, `PolicyIDs`, `GrantsUntil`, `Classes`, `BreakGlass`, `ResourceLabels`, `RecentDenials`, `Risk`), `Vote`, `Evaluation`, `Subjects`, `ValidRuleName`, votes `VoteApprove`, `VoteDeny`, vias `ViaUI`, `ViaOnCall`, states `ApprovalPending`, `ApprovalApproved`, `ApprovalDenied`, `ApprovalExpired`, errors `ErrNotEligible`, `ErrNotPending`. In `ApprovalHook.OnCreate` of an access request `PolicyIDs` lists every matching policy, in `Approvals.Get` the approval's policy; `Title` is set for access requests only. A channel vote counts only where every manual policy of the approval allows chat approval (`chat_approve`), else `ErrNotEligible`. `Approvals.RevokeGrants` ends the live grants of an approval as the system (audit `access.grant.revoke`; a source matches `^[a-z]{1,16}$`) and returns how many it ended.
+- Channels: `Notification` with kinds `NotifyApproval`, `NotifyBreakGlass`, `NotifyAgentDangerous`, `NotifyDenial`, `NotifyModeration`; never put a secret in one.
+- Access management ([enterprise.md](enterprise.md#access-management-services)): `AccessScope`, `AccessItem`, `ResourceSelector`, kinds `ItemBinding`, `ItemTeamMember`, `ItemGrant`, `ItemAgentSponsorship`; `PolicyDraft` with `PolicyDraftCustom`, `PolicyDraftCommandRule`, `PolicyDraftMFARule`, `PolicyDraftResourceRules`, `PolicyDraftBinding`; `AccessRequest` with `OpConnect`, `OpExec`, `OpQuery`; `Decision`, `RecordedDecision`, `Outcome`, `Simulation`, `SimulationChange` with `BecameAllowed`, `BecameDenied`, `ObligationsChanged`; `CustomPolicyInput`.
+- AI assistant ([enterprise.md](enterprise.md#ai-assistant-services)): `LLMMessage`, `LLMReply`, `ErrLLMNotConfigured`, `ErrLLMUnavailable`, `SessionInfo`, `SessionEvent`, `AuditFilter`, `AuditRecord`, `PolicyContextTimeout`.
+- Gateway services: `MaxSnapshotPart` (4 MiB), `RequirementQuery`, `Requirement`, `CredentialInfo`, `ErrCredentialChanged`, `ErrInvalidCredential`, `TextMasker`, `KeySignTimeout` (5 s), `AuditSinkKind` (`Timeout` at most 5m30s, 0 means 15 s; `MaxBatch` 0 means 500; `MaxBatchBytes` 0 means 1 MiB; formats among `ocsf`, `native`, `cef`, `leef`).
+- `sdk/gateway`: `gateway.Secret` (`LogValue` redacts it), `gateway.Resource`, `gateway.User`, `gateway.Session` with kinds `gateway.KindTerminal`, `gateway.KindExec`, `gateway.KindStream`, `gateway.KindDatagram`; `gateway.GateEvent` with `gateway.GateJoined`, `gateway.GateLeft`, `gateway.GatePause`, `gateway.GateResume`, `gateway.GateTerminate`; `gateway.ClientTLS` (the database TLS settings of the connectors).
+- `sdk/secrets`: `secrets.Store`, `secrets.Ref` (`Scheme`, `VersionID`, `Pinned`), `secrets.ParseRef`, `secrets.Register`, `secrets.Lookup`, `secrets.LookupScheme`, `secrets.Kinds`, `secrets.Material` with `secrets.MaterialJWT`, `secrets.MaterialSecret`, `secrets.MaterialSAToken`, `secrets.MaterialCert`, `secrets.RetryHint`, `secrets.Result`, `secrets.ErrUnavailable`, `secrets.ErrNotFound`, `secrets.FetchTimeout`, `secrets.RefetchTimeout`, checks `secrets.ValidStoreName`, `secrets.ValidMount`, `secrets.ValidNamespace`, `secrets.ValidAddress`. A reference of a scheme other than `vault://` parses only when a `secrets.Describer` registered it; `secrets.Register` panics on an empty or taken scheme.
+- `sdk/audit`: `audit.Record`, `audit.SinkConfig` (with `Format`), `audit.RetryAfterError` (text `sink asked to retry after <d>`), `audit.SyslogConfig`, `audit.SendSyslog`, `audit.HTTPClient`. Both senders apply the sink network policy: no proxy, no unspecified, link-local or multicast address after DNS, TLS 1.2+, redirects as responses, no keep-alive.
+- `sdk/recordings`: `recordings.Object`, `recordings.Recording`, `recordings.Filter`, `recordings.Window` (a zero `From` or `To` is open), `recordings.LockConfig`, `recordings.ModeGovernance`, `recordings.ModeCompliance`, `recordings.ErrLockUnsupported`.
+
+## Implemented by Werbot
+
+Only the core implements these 21 interfaces. Each has an unexported method of its package, so no other package can implement it, and a minor release may add methods to it. Werbot's implementations and fakes embed the package's marker (`Implemented`); a module only calls them.
+
+| Interface | Methods |
+| --- | --- |
+| `Host` | `DB`, `Handle`, `Entitled`, `Subscribe`, `License`, `OnLicenseChange`, `Jobs`, `Leader`, `Auth`, `Audit`, `Seal`, `Open`, `Mail`, `Notify`, `NotifyChannels`, `Allow`, `Logger`, `Metrics`, `AddAuthConnector`, `AddApprovalRule`, `AddApprovalHook`, `AddApprovalChannel`, `AddAuditSink`, `Identity`, `Approvals`, `WebURL`, `SafeHTTP`, `IssueWorkloadJWT`, `AddSnapshotPart`, `SnapshotChanged`, `AddSessionRequirement`, `Credentials`, `HandleGatewayCall`, `AddTextMasker`, `AddKeyStore`, `KeyStoreInUse`, `AddRecordingLock`, `Recordings`, `Access`, `Policy`, `AuditRetention`, `LLM`, `AddSessionHook`, `Sessions`, `SearchAudit`, `AddPolicyContext` |
+| `GatewayHost` | `License`, `Logger`, `Metrics`, `SnapshotPart`, `OnSnapshot`, `Call`, `Report`, `AddCredentialIssuer`, `AddSessionGate`, `AddOutputFilter`, `Resource`, `Credential`, `Owner`, `DialSSH`, `DialTarget` |
+| `Auth` | `Principal`, `RequireRole`, `RequireFreshMFA` |
+| `Identity` | `ExternalLogin`, `Deprovision`, `Reactivate`, `RevokeSessions`, `Provision`, `ApplyRoleMapping`, `CreateTeam`, `RenameTeam`, `DeleteTeam`, `SetTeamMember`, `UserByVerifiedEmail` |
+| `Approvals` | `Decide` (refuses `ui` and `oncall`), `AddVote` (refuses `ui`), `Get`, `AddApprovers`, `ResolveSubjects`, `SetPolicyRule`, `RevokeGrants`, `View` |
+| `Access` | `Items`, `Revoke` |
+| `Policy` | `Evaluate`, `Simulate`, `Schema`, `Validate`, `CreateCustom` |
+| `Sessions` | `Get`, `Events` |
+| `LLM` | `Configured`, `Chat`, `Mask`, `ApprovalText` |
+| `Credentials` | `Info`, `Replace` |
+| `Jobs` | `AddWorker`, `Periodic`, `Insert` |
+| `Leader` | `Run` |
+| `Metrics` | `Counter`, `Gauge`, `Histogram` |
+| `Counter` | `Inc`, `Add` |
+| `Gauge` | `Set`, `Add` |
+| `Histogram` | `Observe` |
+| `gateway.GateControl` | `Wait`, `Start`, `Pause`, `Resume`, `Terminate`, `CanWait`, `Events` |
+| `recordings.Store` | `Kind`, `LockConfig`, `Retain`, `LegalHold`, `Find` |
+| `secrets.Auth` | `Login` |
+| `secrets.WorkloadIdentity` | `JWT`, `Certificate` (optional part of the gateway's auth, type-asserted) |
+| `secrets.Dialer` | `DialContext` (optional part of the gateway's auth, type-asserted) |
+
+## Implemented by modules
+
+Modules implement these 18 interfaces; their method sets are frozen in v1.
+
+| Interface | Methods |
+| --- | --- |
+| `AuthConnector` | `Kind`, `Feature`, `List`, `Begin`, `Finish`, `Password`, `Recheck`, `StaleLinks` |
+| `ApprovalRule` | `Name`, `Feature`, `Snapshot`, `Evaluate`, `Eligible` |
+| `ApprovalHook` | `OnCreate` |
+| `ApprovalChannel` | `Kind`, `Feature`, `Notify` |
+| `SnapshotPart` | `Name`, `Build` |
+| `PolicyContext` | `Name`, `Feature`, `Approval` |
+| `SessionHook` | `Feature`, `OnEnd` |
+| `SessionRequirement` | `Feature`, `Require` |
+| `CredentialIssuer` | `Feature`, `Types`, `Applies`, `Issue` |
+| `SessionGate` | `Feature`, `Applies`, `Admit` |
+| `OutputFilter` | `Feature`, `Session` |
+| `SessionFilter` | `Stream`, `Cell`, `JSON` |
+| `KeyStore` | `Kind`, `Feature`, `Create`, `Signer` |
+| `recordings.LockHook` | `OnFinish`, `Held`, `HoldWindows` |
+| `secrets.Provider` | `Kind`, `Fetch` |
+| `secrets.Describer` | `Scheme`, `Feature`, `AuthMethods`, `ValidateStore`, `ValidateRef` |
+| `secrets.Retryable` | `Refetch` |
+| `secrets.BatchFetcher` | `FetchBatch` |
+
+## Compatibility
+
+- Within v1 the packages only grow: no exported name is removed or renamed, and no signature or meaning changes.
+- A minor release may add methods to the interfaces in [Implemented by Werbot](#implemented-by-werbot).
+- The interfaces in [Implemented by modules](#implemented-by-modules) never change. New behaviour comes as a separate optional interface that the core type-asserts, like `secrets.Retryable` and `secrets.BatchFetcher`.
+- Deprecated names (`Module.Feature`, `Host.Entitled`) keep working; removal needs a new major version of the core module.
+- `make sdk-apidiff` checks this with `apidiff -incompatible` against the newest `v1.*` tag whose `docs/sdk.md` says `Status: v1 (frozen)`; CI runs it on every pull request.
+- A Werbot Enterprise `vX.Y.*` release is built on the core `vX.Y.*` release.
+
+## Testing modules
+
+- `github.com/werbot/werbot/pkg/werbot/werbottest` starts a real server on a test database with a test license (`Start`, `Options`, `Server.SetLicense`, `Server.DeleteLicense`, `Server.RunJob`, `ServeConnector`); only tests import it.
+- `github.com/werbot/werbot/sdk/sdktest` has `NewGatewayHost` (a fake `GatewayHost` that records reports, gates and filters) and `NewGateControl` (a fake `gateway.GateControl`).
+- A test fake of an interface in [Implemented by Werbot](#implemented-by-werbot) embeds the marker of its package (`sdk.Implemented`, `gateway.Implemented`, `recordings.Implemented` or `secrets.Implemented`); otherwise it does not compile.
+- `werbottest` and `sdktest` are outside the freeze: they may change in a minor release.

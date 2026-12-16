@@ -22,6 +22,17 @@ func testNative(action string) Native {
 	}
 }
 
+// assertEnvelope checks that r carries the event's id, organization,
+// category and action for the sink kinds (sdk/audit Record).
+func assertEnvelope(t *testing.T, n Native, r Record) {
+	t.Helper()
+	assert.Equal(t, n.ID, r.ID)
+	assert.Equal(t, n.OrgID, r.OrgID)
+	assert.Equal(t, n.Category, r.Category)
+	assert.Equal(t, n.Action, r.Action)
+	assert.NotEqual(t, uuid.Nil, r.OrgID, "positive: the test event has an organization")
+}
+
 func TestFormatNative(t *testing.T) {
 	n := testNative("session.deny")
 	n.Data = map[string]any{"reason": "denied"}
@@ -30,16 +41,17 @@ func TestFormatNative(t *testing.T) {
 	raw, err := json.Marshal(n)
 	require.NoError(t, err)
 	assert.Equal(t, raw, r.Body)
-	assert.Equal(t, "session.deny", r.Name)
+	assert.Equal(t, "session.deny", r.Class)
 	assert.Equal(t, SeverityOf(n), r.Severity)
 	assert.Equal(t, 3, r.Severity)
 	assert.Equal(t, n.ID, r.ID)
 	assert.Equal(t, n.Time, r.Time)
+	assertEnvelope(t, n, r)
 
 	long := testNative(strings.Repeat("é", 40))
 	r, err = FormatNative(long, nil)
 	require.NoError(t, err)
-	assert.Equal(t, strings.Repeat("é", 16), r.Name, "cut to 32 bytes on a rune boundary")
+	assert.Equal(t, strings.Repeat("é", 16), r.Class, "cut to 32 bytes on a rune boundary")
 }
 
 // TestFormatQueryNames: a query event is named by its OCSF class, not by its
@@ -57,10 +69,10 @@ func TestFormatQueryNames(t *testing.T) {
 		n.Query = &NativeQuery{Kind: c.kind, Text: "x"}
 		r, err := FormatNative(n, nil)
 		require.NoError(t, err)
-		assert.Equal(t, c.want, r.Name, c.kind)
+		assert.Equal(t, c.want, r.Class, c.kind)
 		r, err = FormatCEF("1.0.0")(n, nil)
 		require.NoError(t, err)
-		assert.Equal(t, c.want, r.Name, c.kind)
+		assert.Equal(t, c.want, r.Class, c.kind)
 		assert.True(t, strings.HasPrefix(string(r.Body), "CEF:0|Werbot|Werbot|1.0.0|"+c.want+"|"+c.want+"|"), string(r.Body))
 	}
 }
@@ -129,8 +141,9 @@ func TestFormatCEF(t *testing.T) {
 	} {
 		assert.Contains(t, s, part)
 	}
-	assert.Equal(t, "session.deny", r.Name)
+	assert.Equal(t, "session.deny", r.Class)
 	assert.Equal(t, 3, r.Severity)
+	assertEnvelope(t, n, r)
 
 	n = testNative("x|y\\z")
 	n.Actor = NativeActor{Kind: "system"}

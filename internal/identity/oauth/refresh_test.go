@@ -110,8 +110,10 @@ func TestRefreshReuseRevokesFamily(t *testing.T) {
 	r1 := newSession(t, s)
 	r2 := refresh(t, s, r1.RefreshToken)
 	require.Equal(t, http.StatusOK, r2.Status, r2.Error)
+	run := sessionRun(t, s)
 
 	requireInvalidGrant(t, refresh(t, s, r1.RefreshToken))
+	assert.Equal(t, "refresh_reuse", runEnd(t, s, run), "the session's run ends with it")
 	var revoked bool
 	require.NoError(t, s.pool.QueryRow(ctx, "SELECT revoked_at IS NOT NULL FROM cli_session").Scan(&revoked))
 	assert.True(t, revoked)
@@ -240,6 +242,18 @@ func TestRefreshAfterMemberRemoved(t *testing.T) {
 	requireInvalidGrant(t, refresh(t, s, r1.RefreshToken))
 }
 
+// TestRefreshRejectsDisabledMember: a live refresh token of a disabled
+// member is invalid_grant; enabled again, it renews.
+func TestRefreshRejectsDisabledMember(t *testing.T) {
+	s := newStand(t)
+	r1 := refresh(t, s, newSession(t, s).RefreshToken)
+	require.Equal(t, http.StatusOK, r1.Status, "positive control")
+	exec(t, s, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", s.fx.MemberID)
+	requireInvalidGrant(t, refresh(t, s, r1.RefreshToken))
+	exec(t, s, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE user_id = $1", s.fx.MemberID)
+	assert.Equal(t, http.StatusOK, refresh(t, s, r1.RefreshToken).Status)
+}
+
 // TestRevokeEndpoint (RFC 7009): a refresh token or an access token of the
 // session revokes it (logout, audited as cli.logout); unknown tokens and the
 // ID token answer 200 and change nothing.
@@ -264,9 +278,11 @@ func TestRevokeEndpoint(t *testing.T) {
 			assert.Empty(t, reason, "unknown tokens change nothing")
 			assert.Zero(t, logouts(t, s))
 
+			run := sessionRun(t, s)
 			assert.Equal(t, http.StatusOK, revoke(t, s, pick(tr)))
 			reason, _ = session(t, s)
 			assert.Equal(t, "logout", reason)
+			assert.Equal(t, "logout", runEnd(t, s, run), "the session's run ends with it")
 			var actor, target string
 			require.NoError(t, s.pool.QueryRow(ctx, `SELECT actor_user_id::text, target_id FROM audit_event
 				WHERE action = 'cli.logout' AND org_id = $1`, s.fx.OrgID).Scan(&actor, &target))

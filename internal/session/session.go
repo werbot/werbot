@@ -32,6 +32,10 @@ type Start struct {
 	AgentRunID                                       *uuid.UUID // an agent's session
 	ToolCallID                                       *uuid.UUID // stored only when it is a tool call of AgentRunID
 	DBName                                           string     // the database a client asked for; "" adds no audit key
+	// AuthAt is when the server authenticated the session's user for the
+	// connection that asks for it (zero: unknown, an older gateway); a session
+	// authenticated at or before the member's last sessions revoke is refused.
+	AuthAt time.Time
 	// Guard runs in the start transaction before the insert; its error refuses the start.
 	Guard func(ctx context.Context, tx pgx.Tx) error
 }
@@ -49,13 +53,18 @@ type Result struct {
 }
 
 // SecretFetch is one credential reference a session resolved; Error is ""
-// for a fetched value, else the refusal text. It never holds the value. Like
+// for a fetched value, else the refusal text. Mount and Version are those of
+// a vault reference, VersionID the version of another kind; Refetch marks a
+// value read again after the target refused the first. It never holds the
+// value. Like
 // tunnel.SecretFetch it aliases an unnamed struct, so a tunnel.SessionResult
 // converts to a Result.
 type SecretFetch = struct {
 	Store, Mount, Path string
 	Version            int32
 	Error              string
+	VersionID          string
+	Refetch            bool
 }
 
 // Counters are a session's traffic totals since it began.

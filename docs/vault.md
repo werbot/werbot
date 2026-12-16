@@ -17,7 +17,7 @@ Owners and admins manage stores on the web UI page **Organization → Secret sto
 | Field | Rules |
 | --- | --- |
 | `name` | `^[a-z0-9-]{1,63}$`, unique in the organization. References use it, so it never changes after Create. |
-| `kind` | `vault` (Vault and OpenBao). |
+| `kind` | `vault` (Vault and OpenBao), or another kind of `ListSecretStoreKinds` ([connectors.md](connectors.md#secret-store-references)). It never changes after Create. |
 | `address` | `http://` or `https://` URL of the store, up to 2048 bytes, without credentials, query or fragment. The UI warns about `http://`. |
 | `namespace` | Empty: none. Else up to 256 bytes of `/`-separated segments `^[A-Za-z0-9._-]{1,64}$`, not `.` or `..`, sent as `X-Vault-Namespace` ([Namespaces](#namespaces)). |
 | `ca_pem` | Empty: the system roots. Else the PEM CA certificates the gateway trusts for the store, up to 65536 bytes. |
@@ -45,7 +45,7 @@ For example `vault://main/secret/werbot/orders-db#password` reads the key `passw
 - Kinds: `password`, `private_key`, `client_cert` (the PEM certificate and key in one value), `api_key` and `headers` (a JSON object of strings). `ssh_ca` and `oauth_client_secret` are refused: `credential kind "<kind>" cannot be a reference`.
 - On save the store must exist (`secret store not found`) and be offered to the resource's pool (`secret store is not available for the resource pool`). `?version` on a mount listed as KV v1 is refused: `version requires kv v2`. Werbot stores the canonical form and audits `credential.set` with `ref`.
 - The value must be a string of 1 to 65536 bytes. A `private_key`, `client_cert` or `headers` value that does not parse refuses the session like a missing reference.
-- **Rotation.** A new value in the store reaches the next session; running sessions keep the connection they opened. A reference with `?version` keeps reading that version.
+- **Rotation.** A new value in the store reaches the next session; running sessions keep the connection they opened. A session whose login the target refuses reads the reference once more ([rotation](connectors.md#secret-store-references)). A reference with `?version` keeps reading that version.
 
 ## KV mounts
 
@@ -211,7 +211,7 @@ An `agent_readonly` credential can be a reference. Its check reads the value whe
 
 ## Enterprise
 
-Cloud secret managers (AWS Secrets Manager, Google Secret Manager, Azure Key Vault), CyberArk, Delinea and dynamic credentials (the Vault database secrets engine, leases) are Enterprise features.
+Cloud secret managers (AWS Secrets Manager, Google Secret Manager, Azure Key Vault), CyberArk, Delinea and dynamic credentials (the Vault database secrets engine, leases) are Enterprise features. Their references use their own schemes ([connectors.md](connectors.md#secret-store-references)), and gateways log in to them with the pool's [workload identity](gateway.md#workload-identity) or a stored secret.
 
 ## Upgrading
 

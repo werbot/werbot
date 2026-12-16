@@ -10,13 +10,15 @@ import (
 	"time"
 
 	"github.com/go-mysql-org/go-mysql/mysql"
+
+	"github.com/werbot/werbot/internal/gateway"
 )
 
 const autocommit = mysql.SERVER_STATUS_AUTOCOMMIT
 
 // relayBytes relays src as kind into a buffer: what the client got, the
 // reply's facts, the bytes left in src and the error.
-func relayBytes(src []byte, kind respKind, binary bool, hook rowHook, mask func([]byte) []byte) ([]byte, respInfo, int, error) {
+func relayBytes(src []byte, kind respKind, binary bool, hook rowHook, mask func([]byte) ([]byte, error)) ([]byte, respInfo, int, error) {
 	var out bytes.Buffer
 	w := bufio.NewWriter(&out)
 	r := bytes.NewReader(src)
@@ -133,15 +135,15 @@ func TestRelayTruncate(t *testing.T) {
 	rows := [][]byte{textRow([]byte("1"), []byte("a")), textRow([]byte("2"), []byte("b")), textRow([]byte("3"), []byte("c"))}
 	src := resultset(1, autocommit, rows...)
 	calls := 0
-	hook := func(p []byte, _ bool, _ []byte) ([]byte, string) {
+	hook := func(p []byte, _ bool, _ []field) ([]byte, string, error) {
 		if calls++; calls == 2 {
-			return nil, "werbot: result truncated at 1 rows"
+			return nil, "werbot: result truncated at 1 rows", nil
 		}
-		return p, ""
+		return p, "", nil
 	}
 	got, info, left, err := relayBytes(src, respResult, false, hook, nil)
 	want := respInfo{Rows: 1, Bytes: int64(len(rows[0])), Status: autocommit, Columns: 2, LastSeq: 6, Truncated: true,
-		Types: []byte{mysql.MYSQL_TYPE_LONG, mysql.MYSQL_TYPE_VAR_STRING}}
+		Cols: []field{{name: "a", typ: mysql.MYSQL_TYPE_LONG}, {name: "b", typ: mysql.MYSQL_TYPE_VAR_STRING}}}
 	if err != nil || left != 0 || calls != 2 || !reflect.DeepEqual(info, want) {
 		t.Fatalf("relay: %v, left %d, calls %d, info %+v", err, left, calls, info)
 	}
@@ -195,7 +197,7 @@ func TestRelayMasksErr(t *testing.T) {
 	mask := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("hunter2"), []byte("[masked]")) }
 	src := join(pkt(1, []byte{2}), pkt(2, colDef("a", 3)), pkt(3, colDef("b", 3)), pkt(4, eofPacket(0)),
 		pkt(5, errPacket(1105, "HY000", "bad value hunter2")))
-	got, info, _, err := relayBytes(src, respResult, false, nil, mask)
+	got, info, _, err := relayBytes(src, respResult, false, nil, newLimiter(gateway.SessionHooks{Mask: mask}, func() {}).textFn())
 	if err != nil || bytes.Contains(got, []byte("hunter2")) || !bytes.Contains(got, []byte("bad value [masked]")) {
 		t.Fatalf("relay: %v, got %q", err, got)
 	}

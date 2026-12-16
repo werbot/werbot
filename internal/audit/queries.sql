@@ -10,6 +10,10 @@ WHERE e.org_id = @org_id
   AND (sqlc.narg(id)::uuid IS NULL OR e.id = sqlc.narg(id))
   AND (@action::text = '' OR e.action = @action OR starts_with(e.action, @action || '.'))
   AND (sqlc.narg(actor_user_id)::uuid IS NULL OR e.actor_user_id = sqlc.narg(actor_user_id))
+  -- An actor named by login or email is a member of this organization only.
+  AND (@actor::text = '' OR e.actor_user_id IN (
+      SELECT m.user_id FROM membership m JOIN users u ON u.id = m.user_id
+      WHERE m.org_id = @org_id AND (lower(u.login) = lower(@actor) OR u.email = lower(@actor))))
   AND (@target_type::text = '' OR e.target_type = @target_type)
   AND (@target_id::text = '' OR e.target_id = @target_id)
   AND (sqlc.narg(from_ts)::timestamptz IS NULL OR e.created_at >= sqlc.narg(from_ts))
@@ -152,7 +156,7 @@ RETURNING id, org_id, name, failing_since, coalesce(last_error, '')::text AS las
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin')
+WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
 ORDER BY u.email;
 
 -- Sink API (AuditSinkService, Sinks). Update and Reset check the sink's org

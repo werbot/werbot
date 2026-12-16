@@ -52,9 +52,10 @@ func TestRunForSessionStartsOnce(t *testing.T) {
 	assert.Equal(t, 1, runCount(t, pool, session))
 }
 
-// The live run's read carries its sponsor's current role; a sponsor who
-// left the organization takes the agent and its sessions along (FK cascade):
-// the next call is ErrUnauthenticated and starts no run.
+// The live run's read carries its sponsor's current role, none while the
+// sponsor is disabled; a sponsor who left the organization takes the agent
+// and its sessions along (FK cascade): the next call is ErrUnauthenticated
+// and starts no run.
 func TestRunForSessionSponsorRole(t *testing.T) {
 	svc, pool, f := newTestService(t)
 	_, session := mcpSession(t, pool, f)
@@ -70,6 +71,13 @@ func TestRunForSessionSponsorRole(t *testing.T) {
 	live, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.Equal(t, "admin", live.SponsorRole, "read at every call")
+
+	exec(t, pool, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	live, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
+	require.NoError(t, err)
+	assert.Equal(t, run.ID, live.ID)
+	assert.Empty(t, live.SponsorRole, "a disabled sponsor has no role: the caller asks Membership")
+	exec(t, pool, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 
 	exec(t, pool, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 	_, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
@@ -171,6 +179,9 @@ func TestRunForSessionRejects(t *testing.T) {
 	exec(t, pool, "UPDATE cli_session SET client_id = 'werbot-cli' WHERE id = $1", profile)
 	assert.ErrorIs(t, call(f.OrgID, profile), apperr.ErrUnauthenticated, "an agent profile session")
 	assert.Zero(t, runCount(t, pool, profile), "a profile session gets no run")
+	exchanged := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 1)
+	exec(t, pool, "UPDATE agent_run SET cli_session_id = $1 WHERE id = $2", profile, exchanged)
+	assert.ErrorIs(t, call(f.OrgID, profile), apperr.ErrUnauthenticated, "a profile session with a run it exchanged")
 	_, err := svc.RunForSession(bg, f.OrgID, session, "")
 	assert.ErrorIs(t, err, apperr.ErrInvalidArgument, "an empty client")
 

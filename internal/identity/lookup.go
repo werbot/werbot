@@ -13,17 +13,24 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
-// lookupRef runs a gateway lookup in orgID; no member row is ErrNotFound.
-// One statement returns the member with its teams, in one round trip.
+// lookupRef runs a gateway lookup in orgID; no member row is ErrNotFound, a
+// disabled member ErrMembershipDisabled. One statement returns the member
+// with its teams, in one round trip.
 func (s *Service) lookupRef(orgID uuid.UUID, q func(Store) (dbq.LookupLoginUserRow, error)) (UserRef, error) {
-	var ref UserRef
+	var (
+		ref      UserRef
+		disabled bool
+	)
 	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) error {
 		r, err := q(newStore(rd))
-		ref = UserRef{UserID: r.ID, Login: r.Login, Role: r.Role, TeamIDs: r.TeamIds}
+		ref, disabled = UserRef{UserID: r.ID, Login: r.Login, Role: r.Role, TeamIDs: r.TeamIds}, r.Disabled
 		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
 		return UserRef{}, fmt.Errorf("user not found: %w", apperr.ErrNotFound)
+	case err == nil && disabled:
+		return UserRef{}, ErrMembershipDisabled
 	}
 	return ref, err
 }
@@ -44,16 +51,19 @@ func (s *Service) LookupLogin(ctx context.Context, orgID uuid.UUID, login string
 }
 
 // Membership returns the role of userID in orgID; no member row is
-// ErrNotFound. It implements oauth.Users.
+// ErrNotFound, a disabled member ErrMembershipDisabled. It implements
+// oauth.Users.
 func (s *Service) Membership(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
-	var role string
-	err := dbx.ReadInOrg(s.pool, orgID, userID, func(rd *dbx.Read) error {
-		var err error
-		role, err = newStore(rd).GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
+	var r dbq.GetMemberRoleRow
+	err := dbx.ReadInOrg(s.pool, orgID, userID, func(rd *dbx.Read) (err error) {
+		r, err = newStore(rd).GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
 		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
 		return "", fmt.Errorf("member not found: %w", apperr.ErrNotFound)
+	case err == nil && r.Disabled:
+		return "", ErrMembershipDisabled
 	}
-	return role, err
+	return r.Role, err
 }

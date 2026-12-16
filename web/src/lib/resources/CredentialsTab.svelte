@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { Badge, Button, FilledField, Textarea, toast } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import { resources } from '#lib/api.js';
@@ -7,10 +8,12 @@
 	import { readPrivateKeyFile } from '#lib/sshkey.js';
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import AdminCredential from './AdminCredential.svelte';
 	import AgentCredential from './AgentCredential.svelte';
 	import CredentialRef from './CredentialRef.svelte';
 	import { refAllowed, refError } from './credentialRef.js';
 	import { hasQuery } from './agentCredential.js';
+	import { adminShown } from './adminCredential.js';
 	import TargetCaHint from '#lib/hosts/TargetCaHint.svelte';
 
 	let { resource = $bindable(), type }: { resource: Resource; type?: ResourceType } = $props();
@@ -135,6 +138,9 @@
 </form>
 {#if type && hasQuery([type], type.name)}
 	<AgentCredential {resource} {type} run={change} />
+{/if}
+{#if type && adminShown(page.data.features, type.credentialKinds)}
+	<AdminCredential {resource} run={change} />
 {/if}
 
 <style>

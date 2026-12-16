@@ -44,3 +44,24 @@ test('only the chosen selector is sent; a bad duration is refused', () => {
 	d.maxDuration = '2x';
 	expect(fromDraft(d)).toBeNull();
 });
+
+test('chat approval is off by default and round-trips', () => {
+	expect(toDraft().chatApprove).toBe(false);
+	expect(fromDraft(toDraft())!.chatApprove).toBe(false);
+	const d = toDraft(create(ApprovalPolicySchema, { name: 'prod', chatApprove: true }));
+	expect(d.chatApprove).toBe(true);
+	expect(fromDraft(d)!.chatApprove).toBe(true);
+});
+
+test('the auto condition round-trips on manual policies; auto policies and blanks send "" (none)', () => {
+	expect(toDraft().autoCondition).toBe('');
+	expect(fromDraft(toDraft())!.autoCondition).toBe('');
+	const d = toDraft(create(ApprovalPolicySchema, { name: 'prod', mode: 'manual', autoCondition: 'context.risk < 30' }));
+	expect(d.autoCondition).toBe('context.risk < 30');
+	expect(fromDraft(d)!.autoCondition).toBe('context.risk < 30');
+	d.autoCondition = '  ';
+	expect(fromDraft(d)!.autoCondition).toBe('');
+	d.autoCondition = 'context.risk < 30';
+	d.mode = 'auto';
+	expect(fromDraft(d)!.autoCondition).toBe('');
+});

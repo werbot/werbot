@@ -292,12 +292,16 @@ WHERE e.org_id = $1
   AND ($2::uuid IS NULL OR e.id = $2)
   AND ($3::text = '' OR e.action = $3 OR starts_with(e.action, $3 || '.'))
   AND ($4::uuid IS NULL OR e.actor_user_id = $4)
-  AND ($5::text = '' OR e.target_type = $5)
-  AND ($6::text = '' OR e.target_id = $6)
-  AND ($7::timestamptz IS NULL OR e.created_at >= $7)
-  AND ($8::timestamptz IS NULL OR e.created_at < $8)
+  -- An actor named by login or email is a member of this organization only.
+  AND ($5::text = '' OR e.actor_user_id IN (
+      SELECT m.user_id FROM membership m JOIN users u ON u.id = m.user_id
+      WHERE m.org_id = $1 AND (lower(u.login) = lower($5) OR u.email = lower($5))))
+  AND ($6::text = '' OR e.target_type = $6)
+  AND ($7::text = '' OR e.target_id = $7)
+  AND ($8::timestamptz IS NULL OR e.created_at >= $8)
+  AND ($9::timestamptz IS NULL OR e.created_at < $9)
 ORDER BY e.created_at DESC, e.id DESC
-LIMIT $10::int OFFSET $9::int
+LIMIT $11::int OFFSET $10::int
 `
 
 type ListAuditEventsParams struct {
@@ -305,6 +309,7 @@ type ListAuditEventsParams struct {
 	ID          *uuid.UUID
 	Action      string
 	ActorUserID *uuid.UUID
+	Actor       string
 	TargetType  string
 	TargetID    string
 	FromTs      *time.Time
@@ -334,6 +339,7 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 		arg.ID,
 		arg.Action,
 		arg.ActorUserID,
+		arg.Actor,
 		arg.TargetType,
 		arg.TargetID,
 		arg.FromTs,
@@ -898,7 +904,7 @@ const sinkManagerEmails = `-- name: SinkManagerEmails :many
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND m.role IN ('owner', 'admin')
+WHERE m.org_id = $1 AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
 ORDER BY u.email
 `
 

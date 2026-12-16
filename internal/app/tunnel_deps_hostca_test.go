@@ -65,7 +65,7 @@ func TestSnapshotHostCA(t *testing.T) {
 	assert.Empty(t, snap.GetHostCaKeys())
 	assert.Empty(t, snap.GetRevokedHostSerials())
 	var n int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM org_ca WHERE org_id = $1", org).Scan(&n))
+	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM org_ca WHERE org_id = $1 AND purpose IN ('target', 'host')", org).Scan(&n))
 	assert.Zero(t, n, "a snapshot build creates no CA")
 
 	host := s.enrollHost(ctx, t, p)
@@ -75,7 +75,7 @@ func TestSnapshotHostCA(t *testing.T) {
 	snap = build("enrolled")
 	assert.Equal(t, hostKeys, snap.GetHostCaKeys())
 
-	_, err = s.d.Identity.StartRotation(ctx, p, identity.CAPurposeHost)
+	_, err = s.d.Identity.StartRotation(ctx, p, identity.CAPurposeHost, "")
 	require.NoError(t, err)
 	snap = build("rotating")
 	require.Len(t, snap.GetHostCaKeys(), 2)

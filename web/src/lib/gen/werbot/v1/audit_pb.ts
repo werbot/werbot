@@ -13,7 +13,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/audit.proto.
  */
 export const file_werbot_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("ChV3ZXJib3QvdjEvYXVkaXQucHJvdG8SCXdlcmJvdC52MSLzAQoKQXVkaXRFdmVudBIKCgJpZBgBIAEoCRIVCg1hY3Rvcl91c2VyX2lkGAIgASgJEhMKC2FjdG9yX2xvZ2luGAMgASgJEhIKCmFjdG9yX2tpbmQYBCABKAkSDgoGYWN0aW9uGAUgASgJEhMKC3RhcmdldF90eXBlGAYgASgJEhEKCXRhcmdldF9pZBgHIAEoCRIKCgJpcBgIIAEoCRIlCgRkYXRhGAkgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKVAgoRTGlzdEV2ZW50c1JlcXVlc3QSFwoGYWN0aW9uGAEgASgJQge6SARyAhhAEiIKDWFjdG9yX3VzZXJfaWQYAiABKAlCC7pICNgBAXIDsAEBEhwKC3RhcmdldF90eXBlGAMgASgJQge6SARyAhhAEhsKCXRhcmdldF9pZBgEIAEoCUIIukgFcgMYgAESKAoEZnJvbRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoCdG8YBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKBHBhZ2UYByABKAVCDLpICRoHGICt4gQoABIaCglwYWdlX3NpemUYCCABKAVCB7pIBBoCKAAiXQoSTGlzdEV2ZW50c1Jlc3BvbnNlEiUKBmV2ZW50cxgBIAMoCzIVLndlcmJvdC52MS5BdWRpdEV2ZW50EhEKCW5leHRfcGFnZRgCIAEoBRINCgV0b3RhbBgDIAEoBSInCg9HZXRFdmVudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjgKEEdldEV2ZW50UmVzcG9uc2USJAoFZXZlbnQYASABKAsyFS53ZXJib3QudjEuQXVkaXRFdmVudCKQBAoJQXVkaXRTaW5rEhcKAmlkGAEgASgJQgu6SAjYAQFyA7ABARIuCgRuYW1lGAIgASgJQiC6SB1yGzIZXlthLXowLTldW2EtejAtOS1dezAsNjJ9JBIqCgRraW5kGAMgASgJQhy6SBlyF1IHd2ViaG9va1IGc3lzbG9nUgRvdGxwEigKBmZvcm1hdBgEIAEoCUIYukgVchNSBG9jc2ZSBm5hdGl2ZVIDY2VmEkoKCmNhdGVnb3JpZXMYBSADKAlCNrpIM5IBMAgBEAQYASIociZSBWF1ZGl0UghzZXNzaW9uc1IHcXVlcmllc1IKdG9vbF9jYWxscxIyCgZjb25maWcYBiABKAsyGi53ZXJib3QudjEuQXVkaXRTaW5rQ29uZmlnQga6SAPIAQESDwoHZW5hYmxlZBgHIAEoCBISCgpoYXNfc2VjcmV0GAggASgIEjMKD2xhc3Rfc3VjY2Vzc19hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKbGFzdF9lcnJvchgKIAEoCRIxCg1mYWlsaW5nX3NpbmNlGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtsYWdfc2Vjb25kcxgMIAEoAxIuCgpjcmVhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKQAQoPQXVkaXRTaW5rQ29uZmlnEhUKA3VybBgBIAEoCUIIukgFcgMYgBASGQoHYWRkcmVzcxgCIAEoCUIIukgFcgMY/wESCwoDdGxzGAMgASgIEhkKBmNhX3BlbRgEIAEoCUIJukgGcgQYgIABEiMKCm1heF9vY3RldHMYBSABKAVCD7pIDNgBARoHGICABCiAECIdChtBdWRpdFNpbmtTZXJ2aWNlTGlzdFJlcXVlc3QiQwocQXVkaXRTaW5rU2VydmljZUxpc3RSZXNwb25zZRIjCgVzaW5rcxgBIAMoCzIULndlcmJvdC52MS5BdWRpdFNpbmsiZgodQXVkaXRTaW5rU2VydmljZUNyZWF0ZVJlcXVlc3QSKgoEc2luaxgBIAEoCzIULndlcmJvdC52MS5BdWRpdFNpbmtCBrpIA8gBARIZCgZzZWNyZXQYAiABKAlCCbpIBnIEGICAASJUCh5BdWRpdFNpbmtTZXJ2aWNlQ3JlYXRlUmVzcG9uc2USIgoEc2luaxgBIAEoCzIULndlcmJvdC52MS5BdWRpdFNpbmsSDgoGc2VjcmV0GAIgASgJImYKHUF1ZGl0U2lua1NlcnZpY2VVcGRhdGVSZXF1ZXN0EioKBHNpbmsYASABKAsyFC53ZXJib3QudjEuQXVkaXRTaW5rQga6SAPIAQESGQoGc2VjcmV0GAIgASgJQgm6SAZyBBiAgAEiRAoeQXVkaXRTaW5rU2VydmljZVVwZGF0ZVJlc3BvbnNlEiIKBHNpbmsYASABKAsyFC53ZXJib3QudjEuQXVkaXRTaW5rIjUKHUF1ZGl0U2lua1NlcnZpY2VEZWxldGVSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIgCh5BdWRpdFNpbmtTZXJ2aWNlRGVsZXRlUmVzcG9uc2UiMwobQXVkaXRTaW5rU2VydmljZVRlc3RSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASJAChxBdWRpdFNpbmtTZXJ2aWNlVGVzdFJlc3BvbnNlEhEKCWRlbGl2ZXJlZBgBIAEoCBINCgVlcnJvchgCIAEoCSJmChxBdWRpdFNpbmtTZXJ2aWNlUmVzZXRSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABARIwCgRmcm9tGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBIkMKHUF1ZGl0U2lua1NlcnZpY2VSZXNldFJlc3BvbnNlEiIKBHNpbmsYASABKAsyFC53ZXJib3QudjEuQXVkaXRTaW5rMp4BCgxBdWRpdFNlcnZpY2USSQoKTGlzdEV2ZW50cxIcLndlcmJvdC52MS5MaXN0RXZlbnRzUmVxdWVzdBodLndlcmJvdC52MS5MaXN0RXZlbnRzUmVzcG9uc2USQwoIR2V0RXZlbnQSGi53ZXJib3QudjEuR2V0RXZlbnRSZXF1ZXN0Ghsud2VyYm90LnYxLkdldEV2ZW50UmVzcG9uc2UyvQQKEEF1ZGl0U2lua1NlcnZpY2USVwoETGlzdBImLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlTGlzdFJlcXVlc3QaJy53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZUxpc3RSZXNwb25zZRJdCgZDcmVhdGUSKC53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZUNyZWF0ZVJlcXVlc3QaKS53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZUNyZWF0ZVJlc3BvbnNlEl0KBlVwZGF0ZRIoLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlVXBkYXRlUmVxdWVzdBopLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlVXBkYXRlUmVzcG9uc2USXQoGRGVsZXRlEigud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VEZWxldGVSZXF1ZXN0Gikud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VEZWxldGVSZXNwb25zZRJXCgRUZXN0EiYud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VUZXN0UmVxdWVzdBonLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlVGVzdFJlc3BvbnNlEloKBVJlc2V0Eicud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VSZXNldFJlcXVlc3QaKC53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZVJlc2V0UmVzcG9uc2VCkQEKDWNvbS53ZXJib3QudjFCCkF1ZGl0UHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChV3ZXJib3QvdjEvYXVkaXQucHJvdG8SCXdlcmJvdC52MSLzAQoKQXVkaXRFdmVudBIKCgJpZBgBIAEoCRIVCg1hY3Rvcl91c2VyX2lkGAIgASgJEhMKC2FjdG9yX2xvZ2luGAMgASgJEhIKCmFjdG9yX2tpbmQYBCABKAkSDgoGYWN0aW9uGAUgASgJEhMKC3RhcmdldF90eXBlGAYgASgJEhEKCXRhcmdldF9pZBgHIAEoCRIKCgJpcBgIIAEoCRIlCgRkYXRhGAkgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKVAgoRTGlzdEV2ZW50c1JlcXVlc3QSFwoGYWN0aW9uGAEgASgJQge6SARyAhhAEiIKDWFjdG9yX3VzZXJfaWQYAiABKAlCC7pICNgBAXIDsAEBEhwKC3RhcmdldF90eXBlGAMgASgJQge6SARyAhhAEhsKCXRhcmdldF9pZBgEIAEoCUIIukgFcgMYgAESKAoEZnJvbRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoCdG8YBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKBHBhZ2UYByABKAVCDLpICRoHGICt4gQoABIaCglwYWdlX3NpemUYCCABKAVCB7pIBBoCKAAiXQoSTGlzdEV2ZW50c1Jlc3BvbnNlEiUKBmV2ZW50cxgBIAMoCzIVLndlcmJvdC52MS5BdWRpdEV2ZW50EhEKCW5leHRfcGFnZRgCIAEoBRINCgV0b3RhbBgDIAEoBSInCg9HZXRFdmVudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjgKEEdldEV2ZW50UmVzcG9uc2USJAoFZXZlbnQYASABKAsyFS53ZXJib3QudjEuQXVkaXRFdmVudCK3BAoJQXVkaXRTaW5rEhcKAmlkGAEgASgJQgu6SAjYAQFyA7ABARIuCgRuYW1lGAIgASgJQiC6SB1yGzIZXlthLXowLTldW2EtejAtOS1dezAsNjJ9JBIrCgRraW5kGAMgASgJQh26SBpyGDIWXlthLXpdW2EtejAtOV9dezAsMzF9JBIuCgZmb3JtYXQYBCABKAlCHrpIG3IZUgRvY3NmUgZuYXRpdmVSA2NlZlIEbGVlZhJKCgpjYXRlZ29yaWVzGAUgAygJQja6SDOSATAIARAEGAEiKHImUgVhdWRpdFIIc2Vzc2lvbnNSB3F1ZXJpZXNSCnRvb2xfY2FsbHMSMgoGY29uZmlnGAYgASgLMhoud2VyYm90LnYxLkF1ZGl0U2lua0NvbmZpZ0IGukgDyAEBEg8KB2VuYWJsZWQYByABKAgSEgoKaGFzX3NlY3JldBgIIAEoCBIzCg9sYXN0X3N1Y2Nlc3NfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmxhc3RfZXJyb3IYCiABKAkSMQoNZmFpbGluZ19zaW5jZRgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLbGFnX3NlY29uZHMYDCABKAMSLgoKY3JlYXRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHgoLY29uZmlnX2pzb24YDiABKAlCCbpIBnIEKICAASI/Cg1BdWRpdFNpbmtLaW5kEgwKBGtpbmQYASABKAkSDwoHZm9ybWF0cxgCIAMoCRIPCgdmZWF0dXJlGAMgASgJIpABCg9BdWRpdFNpbmtDb25maWcSFQoDdXJsGAEgASgJQgi6SAVyAxiAEBIZCgdhZGRyZXNzGAIgASgJQgi6SAVyAxj/ARILCgN0bHMYAyABKAgSGQoGY2FfcGVtGAQgASgJQgm6SAZyBBiAgAESIwoKbWF4X29jdGV0cxgFIAEoBUIPukgM2AEBGgcYgIAEKIAQIh0KG0F1ZGl0U2lua1NlcnZpY2VMaXN0UmVxdWVzdCJDChxBdWRpdFNpbmtTZXJ2aWNlTGlzdFJlc3BvbnNlEiMKBXNpbmtzGAEgAygLMhQud2VyYm90LnYxLkF1ZGl0U2luayJmCh1BdWRpdFNpbmtTZXJ2aWNlQ3JlYXRlUmVxdWVzdBIqCgRzaW5rGAEgASgLMhQud2VyYm90LnYxLkF1ZGl0U2lua0IGukgDyAEBEhkKBnNlY3JldBgCIAEoCUIJukgGcgQYgIABIlQKHkF1ZGl0U2lua1NlcnZpY2VDcmVhdGVSZXNwb25zZRIiCgRzaW5rGAEgASgLMhQud2VyYm90LnYxLkF1ZGl0U2luaxIOCgZzZWNyZXQYAiABKAkiZgodQXVkaXRTaW5rU2VydmljZVVwZGF0ZVJlcXVlc3QSKgoEc2luaxgBIAEoCzIULndlcmJvdC52MS5BdWRpdFNpbmtCBrpIA8gBARIZCgZzZWNyZXQYAiABKAlCCbpIBnIEGICAASJECh5BdWRpdFNpbmtTZXJ2aWNlVXBkYXRlUmVzcG9uc2USIgoEc2luaxgBIAEoCzIULndlcmJvdC52MS5BdWRpdFNpbmsiNQodQXVkaXRTaW5rU2VydmljZURlbGV0ZVJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIiAKHkF1ZGl0U2lua1NlcnZpY2VEZWxldGVSZXNwb25zZSIzChtBdWRpdFNpbmtTZXJ2aWNlVGVzdFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIkAKHEF1ZGl0U2lua1NlcnZpY2VUZXN0UmVzcG9uc2USEQoJZGVsaXZlcmVkGAEgASgIEg0KBWVycm9yGAIgASgJImYKHEF1ZGl0U2lua1NlcnZpY2VSZXNldFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEjAKBGZyb20YAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQEiQwodQXVkaXRTaW5rU2VydmljZVJlc2V0UmVzcG9uc2USIgoEc2luaxgBIAEoCzIULndlcmJvdC52MS5BdWRpdFNpbmsiJgokQXVkaXRTaW5rU2VydmljZUxpc3RTaW5rS2luZHNSZXF1ZXN0IlAKJUF1ZGl0U2lua1NlcnZpY2VMaXN0U2lua0tpbmRzUmVzcG9uc2USJwoFa2luZHMYASADKAsyGC53ZXJib3QudjEuQXVkaXRTaW5rS2luZDKeAQoMQXVkaXRTZXJ2aWNlEkkKCkxpc3RFdmVudHMSHC53ZXJib3QudjEuTGlzdEV2ZW50c1JlcXVlc3QaHS53ZXJib3QudjEuTGlzdEV2ZW50c1Jlc3BvbnNlEkMKCEdldEV2ZW50Ehoud2VyYm90LnYxLkdldEV2ZW50UmVxdWVzdBobLndlcmJvdC52MS5HZXRFdmVudFJlc3BvbnNlMrEFChBBdWRpdFNpbmtTZXJ2aWNlElcKBExpc3QSJi53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZUxpc3RSZXF1ZXN0Gicud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VMaXN0UmVzcG9uc2USXQoGQ3JlYXRlEigud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VDcmVhdGVSZXF1ZXN0Gikud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VDcmVhdGVSZXNwb25zZRJdCgZVcGRhdGUSKC53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZVVwZGF0ZVJlcXVlc3QaKS53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZVVwZGF0ZVJlc3BvbnNlEl0KBkRlbGV0ZRIoLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlRGVsZXRlUmVxdWVzdBopLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlRGVsZXRlUmVzcG9uc2USVwoEVGVzdBImLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlVGVzdFJlcXVlc3QaJy53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZVRlc3RSZXNwb25zZRJaCgVSZXNldBInLndlcmJvdC52MS5BdWRpdFNpbmtTZXJ2aWNlUmVzZXRSZXF1ZXN0Gigud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VSZXNldFJlc3BvbnNlEnIKDUxpc3RTaW5rS2luZHMSLy53ZXJib3QudjEuQXVkaXRTaW5rU2VydmljZUxpc3RTaW5rS2luZHNSZXF1ZXN0GjAud2VyYm90LnYxLkF1ZGl0U2lua1NlcnZpY2VMaXN0U2lua0tpbmRzUmVzcG9uc2VCkQEKDWNvbS53ZXJib3QudjFCCkF1ZGl0UHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * actor_user_id and ip are empty when the event has no user or address.
@@ -203,7 +203,8 @@ export const GetEventResponseSchema: GenMessage<GetEventResponse> = /*@__PURE__*
 /**
  * AuditSink is one export destination. id, has_secret, last_success_at,
  * last_error, failing_since, lag_seconds and created_at are output only;
- * kind never changes after Create.
+ * kind never changes after Create. webhook, syslog and otlp are the core
+ * kinds; any other registered kind is a module kind.
  *
  * @generated from message werbot.v1.AuditSink
  */
@@ -234,6 +235,8 @@ export type AuditSink = Message<"werbot.v1.AuditSink"> & {
   categories: string[];
 
   /**
+   * config of a core kind; a module kind sends it empty and uses config_json.
+   *
    * @generated from field: werbot.v1.AuditSinkConfig config = 6;
    */
   config?: AuditSinkConfig | undefined;
@@ -277,6 +280,13 @@ export type AuditSink = Message<"werbot.v1.AuditSink"> & {
    * @generated from field: google.protobuf.Timestamp created_at = 13;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * the JSON object configuring a module kind; empty for a core kind
+   *
+   * @generated from field: string config_json = 14;
+   */
+  configJson: string;
 };
 
 /**
@@ -285,6 +295,36 @@ export type AuditSink = Message<"werbot.v1.AuditSink"> & {
  */
 export const AuditSinkSchema: GenMessage<AuditSink> = /*@__PURE__*/
   messageDesc(file_werbot_v1_audit, 5);
+
+/**
+ * AuditSinkKind is a registered sink kind: the formats it takes and the
+ * license feature it needs (empty for a core kind).
+ *
+ * @generated from message werbot.v1.AuditSinkKind
+ */
+export type AuditSinkKind = Message<"werbot.v1.AuditSinkKind"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: repeated string formats = 2;
+   */
+  formats: string[];
+
+  /**
+   * @generated from field: string feature = 3;
+   */
+  feature: string;
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkKind.
+ * Use `create(AuditSinkKindSchema)` to create a new message.
+ */
+export const AuditSinkKindSchema: GenMessage<AuditSinkKind> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 6);
 
 /**
  * AuditSinkConfig: url for webhook and otlp; address (host[:port], port
@@ -326,7 +366,7 @@ export type AuditSinkConfig = Message<"werbot.v1.AuditSinkConfig"> & {
  * Use `create(AuditSinkConfigSchema)` to create a new message.
  */
 export const AuditSinkConfigSchema: GenMessage<AuditSinkConfig> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 6);
+  messageDesc(file_werbot_v1_audit, 7);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceListRequest
@@ -339,7 +379,7 @@ export type AuditSinkServiceListRequest = Message<"werbot.v1.AuditSinkServiceLis
  * Use `create(AuditSinkServiceListRequestSchema)` to create a new message.
  */
 export const AuditSinkServiceListRequestSchema: GenMessage<AuditSinkServiceListRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 7);
+  messageDesc(file_werbot_v1_audit, 8);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceListResponse
@@ -356,11 +396,12 @@ export type AuditSinkServiceListResponse = Message<"werbot.v1.AuditSinkServiceLi
  * Use `create(AuditSinkServiceListResponseSchema)` to create a new message.
  */
 export const AuditSinkServiceListResponseSchema: GenMessage<AuditSinkServiceListResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 8);
+  messageDesc(file_werbot_v1_audit, 9);
 
 /**
  * secret: webhook "whsec_<base64 of 24-64 bytes>" (empty: generated),
- * syslog the PEM client certificate and key, otlp a JSON object of headers.
+ * syslog the PEM client certificate and key, otlp a JSON object of headers,
+ * a module kind what the kind documents.
  *
  * @generated from message werbot.v1.AuditSinkServiceCreateRequest
  */
@@ -381,7 +422,7 @@ export type AuditSinkServiceCreateRequest = Message<"werbot.v1.AuditSinkServiceC
  * Use `create(AuditSinkServiceCreateRequestSchema)` to create a new message.
  */
 export const AuditSinkServiceCreateRequestSchema: GenMessage<AuditSinkServiceCreateRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 9);
+  messageDesc(file_werbot_v1_audit, 10);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceCreateResponse
@@ -405,12 +446,12 @@ export type AuditSinkServiceCreateResponse = Message<"werbot.v1.AuditSinkService
  * Use `create(AuditSinkServiceCreateResponseSchema)` to create a new message.
  */
 export const AuditSinkServiceCreateResponseSchema: GenMessage<AuditSinkServiceCreateResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 10);
+  messageDesc(file_werbot_v1_audit, 11);
 
 /**
  * An empty secret keeps the stored one; a new webhook secret keeps the
- * previous one valid for 24 hours. A new url of an otlp sink with headers
- * needs the headers again.
+ * previous one valid for 24 hours. A new url of an otlp sink with headers,
+ * or a new config_json of a module sink with a secret, needs the secret again.
  *
  * @generated from message werbot.v1.AuditSinkServiceUpdateRequest
  */
@@ -431,7 +472,7 @@ export type AuditSinkServiceUpdateRequest = Message<"werbot.v1.AuditSinkServiceU
  * Use `create(AuditSinkServiceUpdateRequestSchema)` to create a new message.
  */
 export const AuditSinkServiceUpdateRequestSchema: GenMessage<AuditSinkServiceUpdateRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 11);
+  messageDesc(file_werbot_v1_audit, 12);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceUpdateResponse
@@ -448,7 +489,7 @@ export type AuditSinkServiceUpdateResponse = Message<"werbot.v1.AuditSinkService
  * Use `create(AuditSinkServiceUpdateResponseSchema)` to create a new message.
  */
 export const AuditSinkServiceUpdateResponseSchema: GenMessage<AuditSinkServiceUpdateResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 12);
+  messageDesc(file_werbot_v1_audit, 13);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceDeleteRequest
@@ -465,7 +506,7 @@ export type AuditSinkServiceDeleteRequest = Message<"werbot.v1.AuditSinkServiceD
  * Use `create(AuditSinkServiceDeleteRequestSchema)` to create a new message.
  */
 export const AuditSinkServiceDeleteRequestSchema: GenMessage<AuditSinkServiceDeleteRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 13);
+  messageDesc(file_werbot_v1_audit, 14);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceDeleteResponse
@@ -478,7 +519,7 @@ export type AuditSinkServiceDeleteResponse = Message<"werbot.v1.AuditSinkService
  * Use `create(AuditSinkServiceDeleteResponseSchema)` to create a new message.
  */
 export const AuditSinkServiceDeleteResponseSchema: GenMessage<AuditSinkServiceDeleteResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 14);
+  messageDesc(file_werbot_v1_audit, 15);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceTestRequest
@@ -495,7 +536,7 @@ export type AuditSinkServiceTestRequest = Message<"werbot.v1.AuditSinkServiceTes
  * Use `create(AuditSinkServiceTestRequestSchema)` to create a new message.
  */
 export const AuditSinkServiceTestRequestSchema: GenMessage<AuditSinkServiceTestRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 15);
+  messageDesc(file_werbot_v1_audit, 16);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceTestResponse
@@ -517,7 +558,7 @@ export type AuditSinkServiceTestResponse = Message<"werbot.v1.AuditSinkServiceTe
  * Use `create(AuditSinkServiceTestResponseSchema)` to create a new message.
  */
 export const AuditSinkServiceTestResponseSchema: GenMessage<AuditSinkServiceTestResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 16);
+  messageDesc(file_werbot_v1_audit, 17);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceResetRequest
@@ -539,7 +580,7 @@ export type AuditSinkServiceResetRequest = Message<"werbot.v1.AuditSinkServiceRe
  * Use `create(AuditSinkServiceResetRequestSchema)` to create a new message.
  */
 export const AuditSinkServiceResetRequestSchema: GenMessage<AuditSinkServiceResetRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 17);
+  messageDesc(file_werbot_v1_audit, 18);
 
 /**
  * @generated from message werbot.v1.AuditSinkServiceResetResponse
@@ -556,7 +597,37 @@ export type AuditSinkServiceResetResponse = Message<"werbot.v1.AuditSinkServiceR
  * Use `create(AuditSinkServiceResetResponseSchema)` to create a new message.
  */
 export const AuditSinkServiceResetResponseSchema: GenMessage<AuditSinkServiceResetResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_audit, 18);
+  messageDesc(file_werbot_v1_audit, 19);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceListSinkKindsRequest
+ */
+export type AuditSinkServiceListSinkKindsRequest = Message<"werbot.v1.AuditSinkServiceListSinkKindsRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceListSinkKindsRequest.
+ * Use `create(AuditSinkServiceListSinkKindsRequestSchema)` to create a new message.
+ */
+export const AuditSinkServiceListSinkKindsRequestSchema: GenMessage<AuditSinkServiceListSinkKindsRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 20);
+
+/**
+ * @generated from message werbot.v1.AuditSinkServiceListSinkKindsResponse
+ */
+export type AuditSinkServiceListSinkKindsResponse = Message<"werbot.v1.AuditSinkServiceListSinkKindsResponse"> & {
+  /**
+   * @generated from field: repeated werbot.v1.AuditSinkKind kinds = 1;
+   */
+  kinds: AuditSinkKind[];
+};
+
+/**
+ * Describes the message werbot.v1.AuditSinkServiceListSinkKindsResponse.
+ * Use `create(AuditSinkServiceListSinkKindsResponseSchema)` to create a new message.
+ */
+export const AuditSinkServiceListSinkKindsResponseSchema: GenMessage<AuditSinkServiceListSinkKindsResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_audit, 21);
 
 /**
  * AuditService is the read-only event journal of an organization (owner and admin only).
@@ -644,6 +715,17 @@ export const AuditSinkService: GenService<{
     methodKind: "unary";
     input: typeof AuditSinkServiceResetRequestSchema;
     output: typeof AuditSinkServiceResetResponseSchema;
+  },
+  /**
+   * ListSinkKinds lists every registered sink kind by kind, whatever the
+   * license grants: the core kinds and those of the modules.
+   *
+   * @generated from rpc werbot.v1.AuditSinkService.ListSinkKinds
+   */
+  listSinkKinds: {
+    methodKind: "unary";
+    input: typeof AuditSinkServiceListSinkKindsRequestSchema;
+    output: typeof AuditSinkServiceListSinkKindsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_audit, 1);

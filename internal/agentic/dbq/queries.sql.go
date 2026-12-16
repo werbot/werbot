@@ -60,6 +60,7 @@ SELECT a.sponsor_user_id, a.status, a.limits,
     agent_locked(a.org_id, a.id, a.sponsor_user_id, NULL)::bool AS locked
 FROM agent a
 WHERE a.org_id = $1 AND a.id = $2
+FOR KEY SHARE OF a
 `
 
 type AgentGateParams struct {
@@ -76,6 +77,8 @@ type AgentGateRow struct {
 
 // The agent's state for a new run. locked: an active lock of the agent, its
 // sponsor (agents_of_user or user) or all agents (agent_locked, no run).
+// KEY SHARE is the lock the run's foreign key takes, taken before
+// LockRunSession: agent before cli_session, as a freeze locks them.
 func (q *Queries) AgentGate(ctx context.Context, arg AgentGateParams) (AgentGateRow, error) {
 	row := q.db.QueryRow(ctx, agentGate, arg.OrgID, arg.AgentID)
 	var i AgentGateRow
@@ -115,10 +118,10 @@ func (q *Queries) AlertNames(ctx context.Context, arg AlertNamesParams) (AlertNa
 }
 
 const alertRecipients = `-- name: AlertRecipients :many
-SELECT DISTINCT u.email
+SELECT DISTINCT u.id AS user_id, u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND (m.user_id = $2 OR m.role IN ('owner', 'admin'))
+WHERE m.org_id = $1 AND (m.user_id = $2 OR m.role IN ('owner', 'admin')) AND m.disabled_at IS NULL
 ORDER BY u.email
 `
 
@@ -127,20 +130,26 @@ type AlertRecipientsParams struct {
 	SponsorUserID uuid.UUID
 }
 
-// The emails of the sponsor and of every owner and admin, each once.
-func (q *Queries) AlertRecipients(ctx context.Context, arg AlertRecipientsParams) ([]string, error) {
+type AlertRecipientsRow struct {
+	UserID uuid.UUID
+	Email  string
+}
+
+// The user ids and emails of the sponsor and of every owner and admin,
+// each once; a disabled member gets none.
+func (q *Queries) AlertRecipients(ctx context.Context, arg AlertRecipientsParams) ([]AlertRecipientsRow, error) {
 	rows, err := q.db.Query(ctx, alertRecipients, arg.OrgID, arg.SponsorUserID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []AlertRecipientsRow
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var i AlertRecipientsRow
+		if err := rows.Scan(&i.UserID, &i.Email); err != nil {
 			return nil, err
 		}
-		items = append(items, email)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -219,6 +228,73 @@ type EndRunParams struct {
 func (q *Queries) EndRun(ctx context.Context, arg EndRunParams) error {
 	_, err := q.db.Exec(ctx, endRun, arg.EndReason, arg.OrgID, arg.ID)
 	return err
+}
+
+const endSessionRuns = `-- name: EndSessionRuns :many
+UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = 'cli_session_revoked'
+WHERE cli_session_id = ANY($1::uuid[]) AND status IN ('running', 'paused')
+RETURNING org_id, id, cli_session_id::uuid AS cli_session_id
+`
+
+type EndSessionRunsRow struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	CliSessionID uuid.UUID
+}
+
+// Ends every running or paused run opened by one of the CLI sessions
+// cli_session_ids, which the caller just revoked.
+func (q *Queries) EndSessionRuns(ctx context.Context, cliSessionIds []uuid.UUID) ([]EndSessionRunsRow, error) {
+	rows, err := q.db.Query(ctx, endSessionRuns, cliSessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndSessionRunsRow
+	for rows.Next() {
+		var i EndSessionRunsRow
+		if err := rows.Scan(&i.OrgID, &i.ID, &i.CliSessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const endSponsorRuns = `-- name: EndSponsorRuns :many
+UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = $1::text
+WHERE org_id = $2 AND sponsor_user_id = $3 AND status IN ('running', 'paused')
+RETURNING id
+`
+
+type EndSponsorRunsParams struct {
+	EndReason     string
+	OrgID         uuid.UUID
+	SponsorUserID uuid.UUID
+}
+
+// Ends every running or paused run of a sponsor (deprovision).
+func (q *Queries) EndSponsorRuns(ctx context.Context, arg EndSponsorRunsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, endSponsorRuns, arg.EndReason, arg.OrgID, arg.SponsorUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const expireRuns = `-- name: ExpireRuns :many
@@ -367,7 +443,8 @@ type InsertRunParams struct {
 	MaxDurationSecs float64
 }
 
-// cli_session_id: the MCP client session that opened the run, NULL otherwise.
+// cli_session_id: the CLI session that opened the run (an MCP client's, or the
+// subject of a token exchange), NULL otherwise.
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (AgentRun, error) {
 	row := q.db.QueryRow(ctx, insertRun,
 		arg.OrgID,
@@ -630,6 +707,27 @@ func (q *Queries) LockRun(ctx context.Context, arg LockRunParams) (AgentRun, err
 	return i, err
 }
 
+const lockRunSession = `-- name: LockRunSession :one
+SELECT id FROM cli_session
+WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL AND expires_at > now()
+FOR SHARE
+`
+
+type LockRunSessionParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// The live CLI session a new run is opened from, FOR SHARE: a revoke in
+// flight (its UPDATE) makes the run wait and then find the session revoked
+// (no row); a revoke after it waits for the run and ends it.
+func (q *Queries) LockRunSession(ctx context.Context, arg LockRunSessionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockRunSession, arg.OrgID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockSession = `-- name: LockSession :one
 SELECT agent_id::uuid AS agent_id FROM cli_session
 WHERE org_id = $1 AND id = $2 AND revoked_at IS NULL AND expires_at > now()
@@ -649,6 +747,28 @@ func (q *Queries) LockSession(ctx context.Context, arg LockSessionParams) (uuid.
 	var agent_id uuid.UUID
 	err := row.Scan(&agent_id)
 	return agent_id, err
+}
+
+const lockSessionAgent = `-- name: LockSessionAgent :one
+SELECT a.id FROM cli_session c
+JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
+WHERE c.org_id = $1 AND c.id = $2
+FOR KEY SHARE OF a
+`
+
+type LockSessionAgentParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// The agent of the session of LockSession, FOR KEY SHARE (the lock a run's
+// foreign key takes) before it: agent before cli_session, as a freeze locks
+// them. No row: no such session or no agent.
+func (q *Queries) LockSessionAgent(ctx context.Context, arg LockSessionAgentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockSessionAgent, arg.OrgID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const openRunSessions = `-- name: OpenRunSessions :one
@@ -975,7 +1095,7 @@ JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
     SELECT id FROM agent_run WHERE org_id = c.org_id AND cli_session_id = c.id
     ORDER BY started_at DESC, id DESC LIMIT 1)
 JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
-LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id
+LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id AND m.disabled_at IS NULL
 WHERE c.org_id = $1 AND c.id = $2 AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.agent_id IS NOT NULL AND c.client_id <> 'werbot-cli'
 `
@@ -998,7 +1118,7 @@ type SessionRunRow struct {
 // The latest run of a live MCP client session of an agent (not revoked, not
 // expired) with its agent's state as RunGate gives it; live: running and not
 // expired, paused: paused and not expired; sponsor_role: the run sponsor's
-// role, ” when no longer a member. No row: no usable session or no run.
+// role, ” when no longer an enabled member. No row: no usable session or no run.
 func (q *Queries) SessionRun(ctx context.Context, arg SessionRunParams) (SessionRunRow, error) {
 	row := q.db.QueryRow(ctx, sessionRun, arg.OrgID, arg.ID)
 	var i SessionRunRow

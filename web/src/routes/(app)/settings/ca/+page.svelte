@@ -3,6 +3,7 @@
 	import { Skeleton } from '#lib/ui/index.js';
 	import { cas } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
+	import { listKeyStores, type KeyStoreOption } from '#lib/ext/keystores.js';
 	import type { OrgCA } from '#lib/gen/werbot/v1/ca_pb.js';
 	import CaCard from '#lib/hosts/CaCard.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
@@ -10,14 +11,15 @@
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// target first, then host; ListCAs creates both on first use
+	// user, target, host, then the OAuth key for owners of the first organization; ListCAs creates them on first use
 	let list = $state<OrgCA[]>([]);
+	let stores = $state<KeyStoreOption[]>([]);
 	let loaded = $state(false);
 	let failed = $state(false);
 
 	async function load() {
 		try {
-			({ cas: list } = await cas.listCAs({}));
+			[{ cas: list }, stores] = await Promise.all([cas.listCAs({}), listKeyStores()]);
 			failed = false;
 			loaded = true;
 		} catch (e) {
@@ -38,7 +40,7 @@
 	{:else}
 		<div class="cards">
 			{#each list as _, i (list[i].purpose)}
-				<CaCard bind:ca={list[i]} />
+				<CaCard bind:ca={list[i]} {stores} />
 			{/each}
 		</div>
 	{/if}

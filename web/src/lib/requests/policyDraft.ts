@@ -14,6 +14,9 @@ export interface PolicyDraft extends SelectorDraft {
 	requireReason: boolean;
 	fourEyes: boolean;
 	breakGlass: boolean;
+	chatApprove: boolean;
+	/** the Cedar auto-approval condition of a manual policy; empty: none */
+	autoCondition: string;
 }
 
 /** the plain init object (no $typeName), so it also fills an update request */
@@ -29,7 +32,9 @@ export function toDraft(p?: ApprovalPolicy): PolicyDraft {
 		maxDuration: formatDuration(p?.maxDuration),
 		requireReason: p?.requireReason ?? true,
 		fourEyes: p?.fourEyes ?? false,
-		breakGlass: p?.breakGlass ?? false
+		breakGlass: p?.breakGlass ?? false,
+		chatApprove: p?.chatApprove ?? false,
+		autoCondition: p?.autoCondition ?? ''
 	};
 }
 
@@ -46,6 +51,9 @@ export function fromDraft(d: PolicyDraft): PolicyInput | null {
 		maxDuration,
 		requireReason: d.requireReason,
 		fourEyes: d.fourEyes,
-		breakGlass: d.breakGlass
+		breakGlass: d.breakGlass,
+		chatApprove: d.chatApprove,
+		// "" removes the condition on update; only a manual policy keeps one
+		autoCondition: d.mode === 'manual' ? d.autoCondition.trim() : ''
 	};
 }

@@ -151,7 +151,7 @@ func serveStream(ctx context.Context, p *Pipeline, st relayStream, r OpenRequest
 // are dropped.
 func cancelOnEnd(st relayStream, cancel context.CancelCauseFunc) {
 	for {
-		if _, _, _, err := st.Read(); err != nil {
+		if _, _, _, _, err := st.Read(); err != nil {
 			cancel(endCauseOf(err))
 			return
 		}

@@ -28,13 +28,13 @@ func TestP50(t *testing.T) {
 		}
 		return d
 	}
-	assert.Zero(t, p50(nil))
-	assert.Equal(t, 3*time.Millisecond, p50(msList(5, 1, 3, 2, 4))) // ceil(2.5) = 3rd
-	assert.Equal(t, 2*time.Millisecond, p50(msList(4, 1, 3, 2)))    // ceil(2) = 2nd
-	assert.Equal(t, 7*time.Millisecond, p50(msList(7)))             // one value
-	assert.Equal(t, 5*time.Millisecond, p99(msList(5, 1, 3, 2, 4))) // p99 unchanged
+	assert.Zero(t, P50(nil))
+	assert.Equal(t, 3*time.Millisecond, P50(msList(5, 1, 3, 2, 4))) // ceil(2.5) = 3rd
+	assert.Equal(t, 2*time.Millisecond, P50(msList(4, 1, 3, 2)))    // ceil(2) = 2nd
+	assert.Equal(t, 7*time.Millisecond, P50(msList(7)))             // one value
+	assert.Equal(t, 5*time.Millisecond, P99(msList(5, 1, 3, 2, 4))) // p99 unchanged
 	in := msList(5, 1, 3)
-	p50(in)
+	P50(in)
 	assert.Equal(t, msList(5, 1, 3), in, "input not sorted in place")
 }
 
@@ -82,14 +82,14 @@ func TestOverhead(t *testing.T) {
 		calls++
 		return []time.Duration{4, 2, 3}[(calls-1)/(l6Warmup+n)] * time.Millisecond
 	}
-	p50, p99, k := overhead(t, direct, proxied, n, 0, 2*time.Millisecond)
+	p50, p99, k := Overhead(t, direct, proxied, n, 0, 2*time.Millisecond)
 	assert.Equal(t, 2, k)
 	assert.Equal(t, time.Millisecond, p99, "the second attempt is within budget")
 	assert.Equal(t, time.Millisecond, p50)
 	assert.Equal(t, 2*(l6Warmup+n), calls, "no third attempt")
 
 	calls = 0
-	p50, p99, k = overhead(t, direct, proxied, n, 500*time.Microsecond, time.Hour)
+	p50, p99, k = Overhead(t, direct, proxied, n, 500*time.Microsecond, time.Hour)
 	assert.Equal(t, 2, k)
 	assert.Equal(t, time.Millisecond, p99, "no attempt within the p50 budget: the lowest added p99")
 	assert.Equal(t, time.Millisecond, p50)

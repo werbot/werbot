@@ -60,6 +60,9 @@ const (
 	// AccessRequestServiceReviewBreakGlassProcedure is the fully-qualified name of the
 	// AccessRequestService's ReviewBreakGlass RPC.
 	AccessRequestServiceReviewBreakGlassProcedure = "/werbot.v1.AccessRequestService/ReviewBreakGlass"
+	// AccessRequestServiceExplainCommandProcedure is the fully-qualified name of the
+	// AccessRequestService's ExplainCommand RPC.
+	AccessRequestServiceExplainCommandProcedure = "/werbot.v1.AccessRequestService/ExplainCommand"
 )
 
 // AccessRequestServiceClient is a client for the werbot.v1.AccessRequestService service.
@@ -79,6 +82,10 @@ type AccessRequestServiceClient interface {
 	RevokeGrant(context.Context, *connect.Request[v1.RevokeGrantRequest]) (*connect.Response[v1.RevokeGrantResponse], error)
 	// Owner and admin mark a break-glass grant of another user reviewed.
 	ReviewBreakGlass(context.Context, *connect.Request[v1.ReviewBreakGlassRequest]) (*connect.Response[v1.ReviewBreakGlassResponse], error)
+	// Explains a command or plan approval in plain language through the
+	// organization's LLM; only who may decide it asks. The first explanation is
+	// stored and returned cached afterwards.
+	ExplainCommand(context.Context, *connect.Request[v1.ExplainCommandRequest]) (*connect.Response[v1.ExplainCommandResponse], error)
 }
 
 // NewAccessRequestServiceClient constructs a client for the werbot.v1.AccessRequestService service.
@@ -146,6 +153,12 @@ func NewAccessRequestServiceClient(httpClient connect.HTTPClient, baseURL string
 			connect.WithSchema(accessRequestServiceMethods.ByName("ReviewBreakGlass")),
 			connect.WithClientOptions(opts...),
 		),
+		explainCommand: connect.NewClient[v1.ExplainCommandRequest, v1.ExplainCommandResponse](
+			httpClient,
+			baseURL+AccessRequestServiceExplainCommandProcedure,
+			connect.WithSchema(accessRequestServiceMethods.ByName("ExplainCommand")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -160,6 +173,7 @@ type accessRequestServiceClient struct {
 	listGrants       *connect.Client[v1.ListGrantsRequest, v1.ListGrantsResponse]
 	revokeGrant      *connect.Client[v1.RevokeGrantRequest, v1.RevokeGrantResponse]
 	reviewBreakGlass *connect.Client[v1.ReviewBreakGlassRequest, v1.ReviewBreakGlassResponse]
+	explainCommand   *connect.Client[v1.ExplainCommandRequest, v1.ExplainCommandResponse]
 }
 
 // CreateRequest calls werbot.v1.AccessRequestService.CreateRequest.
@@ -207,6 +221,11 @@ func (c *accessRequestServiceClient) ReviewBreakGlass(ctx context.Context, req *
 	return c.reviewBreakGlass.CallUnary(ctx, req)
 }
 
+// ExplainCommand calls werbot.v1.AccessRequestService.ExplainCommand.
+func (c *accessRequestServiceClient) ExplainCommand(ctx context.Context, req *connect.Request[v1.ExplainCommandRequest]) (*connect.Response[v1.ExplainCommandResponse], error) {
+	return c.explainCommand.CallUnary(ctx, req)
+}
+
 // AccessRequestServiceHandler is an implementation of the werbot.v1.AccessRequestService service.
 type AccessRequestServiceHandler interface {
 	// Asks for access to one resource or to the resources matching a label selector.
@@ -224,6 +243,10 @@ type AccessRequestServiceHandler interface {
 	RevokeGrant(context.Context, *connect.Request[v1.RevokeGrantRequest]) (*connect.Response[v1.RevokeGrantResponse], error)
 	// Owner and admin mark a break-glass grant of another user reviewed.
 	ReviewBreakGlass(context.Context, *connect.Request[v1.ReviewBreakGlassRequest]) (*connect.Response[v1.ReviewBreakGlassResponse], error)
+	// Explains a command or plan approval in plain language through the
+	// organization's LLM; only who may decide it asks. The first explanation is
+	// stored and returned cached afterwards.
+	ExplainCommand(context.Context, *connect.Request[v1.ExplainCommandRequest]) (*connect.Response[v1.ExplainCommandResponse], error)
 }
 
 // NewAccessRequestServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -287,6 +310,12 @@ func NewAccessRequestServiceHandler(svc AccessRequestServiceHandler, opts ...con
 		connect.WithSchema(accessRequestServiceMethods.ByName("ReviewBreakGlass")),
 		connect.WithHandlerOptions(opts...),
 	)
+	accessRequestServiceExplainCommandHandler := connect.NewUnaryHandler(
+		AccessRequestServiceExplainCommandProcedure,
+		svc.ExplainCommand,
+		connect.WithSchema(accessRequestServiceMethods.ByName("ExplainCommand")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AccessRequestService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AccessRequestServiceCreateRequestProcedure:
@@ -307,6 +336,8 @@ func NewAccessRequestServiceHandler(svc AccessRequestServiceHandler, opts ...con
 			accessRequestServiceRevokeGrantHandler.ServeHTTP(w, r)
 		case AccessRequestServiceReviewBreakGlassProcedure:
 			accessRequestServiceReviewBreakGlassHandler.ServeHTTP(w, r)
+		case AccessRequestServiceExplainCommandProcedure:
+			accessRequestServiceExplainCommandHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -350,4 +381,8 @@ func (UnimplementedAccessRequestServiceHandler) RevokeGrant(context.Context, *co
 
 func (UnimplementedAccessRequestServiceHandler) ReviewBreakGlass(context.Context, *connect.Request[v1.ReviewBreakGlassRequest]) (*connect.Response[v1.ReviewBreakGlassResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AccessRequestService.ReviewBreakGlass is not implemented"))
+}
+
+func (UnimplementedAccessRequestServiceHandler) ExplainCommand(context.Context, *connect.Request[v1.ExplainCommandRequest]) (*connect.Response[v1.ExplainCommandResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AccessRequestService.ExplainCommand is not implemented"))
 }

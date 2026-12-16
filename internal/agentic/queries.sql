@@ -12,13 +12,25 @@ WHERE org_id = @org_id AND sponsor_user_id = @sponsor_user_id AND name = @name;
 -- name: AgentGate :one
 -- The agent's state for a new run. locked: an active lock of the agent, its
 -- sponsor (agents_of_user or user) or all agents (agent_locked, no run).
+-- KEY SHARE is the lock the run's foreign key takes, taken before
+-- LockRunSession: agent before cli_session, as a freeze locks them.
 SELECT a.sponsor_user_id, a.status, a.limits,
     agent_locked(a.org_id, a.id, a.sponsor_user_id, NULL)::bool AS locked
 FROM agent a
-WHERE a.org_id = @org_id AND a.id = @agent_id;
+WHERE a.org_id = @org_id AND a.id = @agent_id
+FOR KEY SHARE OF a;
+
+-- name: LockRunSession :one
+-- The live CLI session a new run is opened from, FOR SHARE: a revoke in
+-- flight (its UPDATE) makes the run wait and then find the session revoked
+-- (no row); a revoke after it waits for the run and ends it.
+SELECT id FROM cli_session
+WHERE org_id = @org_id AND id = @id AND revoked_at IS NULL AND expires_at > now()
+FOR SHARE;
 
 -- name: InsertRun :one
--- cli_session_id: the MCP client session that opened the run, NULL otherwise.
+-- cli_session_id: the CLI session that opened the run (an MCP client's, or the
+-- subject of a token exchange), NULL otherwise.
 INSERT INTO agent_run (org_id, agent_id, sponsor_user_id, client, reason, status, max_actions, max_concurrent, cli_session_id, expires_at)
 VALUES (@org_id, @agent_id, @sponsor_user_id, @client, @reason, 'running', @max_actions, @max_concurrent, sqlc.narg(cli_session_id)::uuid,
     now() + make_interval(secs => @max_duration_secs::float8))
@@ -97,11 +109,12 @@ JOIN users u ON u.id = r.sponsor_user_id
 WHERE r.org_id = @org_id AND r.id = @id;
 
 -- name: AlertRecipients :many
--- The emails of the sponsor and of every owner and admin, each once.
-SELECT DISTINCT u.email
+-- The user ids and emails of the sponsor and of every owner and admin,
+-- each once; a disabled member gets none.
+SELECT DISTINCT u.id AS user_id, u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = @org_id AND (m.user_id = @sponsor_user_id OR m.role IN ('owner', 'admin'))
+WHERE m.org_id = @org_id AND (m.user_id = @sponsor_user_id OR m.role IN ('owner', 'admin')) AND m.disabled_at IS NULL
 ORDER BY u.email;
 
 -- name: ToolCallGate :one
@@ -212,7 +225,7 @@ LIMIT 1000;
 -- The latest run of a live MCP client session of an agent (not revoked, not
 -- expired) with its agent's state as RunGate gives it; live: running and not
 -- expired, paused: paused and not expired; sponsor_role: the run sponsor's
--- role, '' when no longer a member. No row: no usable session or no run.
+-- role, '' when no longer an enabled member. No row: no usable session or no run.
 SELECT sqlc.embed(r), a.status AS agent_status, a.limits AS agent_limits,
     (r.status = 'running' AND r.expires_at > now())::bool AS live,
     (r.status = 'paused' AND r.expires_at > now())::bool AS paused,
@@ -223,9 +236,18 @@ JOIN agent_run r ON r.org_id = c.org_id AND r.agent_id = c.agent_id AND r.id = (
     SELECT id FROM agent_run WHERE org_id = c.org_id AND cli_session_id = c.id
     ORDER BY started_at DESC, id DESC LIMIT 1)
 JOIN agent a ON a.id = r.agent_id AND a.org_id = r.org_id
-LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id
+LEFT JOIN membership m ON m.org_id = r.org_id AND m.user_id = r.sponsor_user_id AND m.disabled_at IS NULL
 WHERE c.org_id = @org_id AND c.id = @id AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.agent_id IS NOT NULL AND c.client_id <> 'werbot-cli';
+
+-- name: LockSessionAgent :one
+-- The agent of the session of LockSession, FOR KEY SHARE (the lock a run's
+-- foreign key takes) before it: agent before cli_session, as a freeze locks
+-- them. No row: no such session or no agent.
+SELECT a.id FROM cli_session c
+JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
+WHERE c.org_id = @org_id AND c.id = @id
+FOR KEY SHARE OF a;
 
 -- name: LockSession :one
 -- The session of SessionRun, locked: concurrent first calls queue here, so
@@ -234,3 +256,16 @@ SELECT agent_id::uuid AS agent_id FROM cli_session
 WHERE org_id = @org_id AND id = @id AND revoked_at IS NULL AND expires_at > now()
   AND agent_id IS NOT NULL AND client_id <> 'werbot-cli'
 FOR NO KEY UPDATE;
+
+-- name: EndSessionRuns :many
+-- Ends every running or paused run opened by one of the CLI sessions
+-- cli_session_ids, which the caller just revoked.
+UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = 'cli_session_revoked'
+WHERE cli_session_id = ANY(@cli_session_ids::uuid[]) AND status IN ('running', 'paused')
+RETURNING org_id, id, cli_session_id::uuid AS cli_session_id;
+
+-- name: EndSponsorRuns :many
+-- Ends every running or paused run of a sponsor (deprovision).
+UPDATE agent_run SET status = 'ended', ended_at = now(), end_reason = @end_reason::text
+WHERE org_id = @org_id AND sponsor_user_id = @sponsor_user_id AND status IN ('running', 'paused')
+RETURNING id;

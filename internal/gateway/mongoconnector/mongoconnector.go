@@ -6,6 +6,7 @@ package mongoconnector
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -42,6 +43,10 @@ func (Connector) Kinds() []gateway.Kind { return []gateway.Kind{gateway.KindStre
 // DialsTarget marks the connector as dialing through Session.Dial.
 func (Connector) DialsTarget() {}
 
+// FiltersOutput marks every reply document as passing the session's output
+// filter, value by value (relay.go).
+func (Connector) FiltersOutput() {}
+
 var (
 	errNoUsername      = errors.New("mongodb: username is not set")
 	errNoAgentUsername = errors.New("mongodb: agent_username is not set")
@@ -66,7 +71,11 @@ func (Connector) Serve(ctx context.Context, s *gateway.Session) error {
 		Options: sqlclass.Options{SecretTables: cfg.GetSecretTables()}, Metrics: s.Metrics})
 	defer g.Close()
 	c := newSession(s, cfg, h, g)
-	up, err := c.dial(ctx, h.Limits != nil, s.Secret)
+	var up *upstream
+	err = gateway.LoginWithRefetch(ctx, s, func(sec gateway.Secret) (lerr error) { // a refused password is refetched once
+		up, lerr = c.dial(ctx, h.Limits != nil, sec)
+		return lerr
+	})
 	if err != nil {
 		c.unreachable()
 		if ctx.Err() != nil {
@@ -97,20 +106,27 @@ func resourceConfig(r gateway.Resource) (*mongodbv1.Config, error) {
 	return &cfg, nil
 }
 
-// dial logs in to the database with sec: a person as the resource's
-// username, an agent as its agent_username. A password needs the name
-// (Ruling G20); a client certificate or an empty secret needs none.
+// dial logs in to the database with sec: as its username (an issued
+// credential has one), else a person as the resource's username, an agent
+// as its agent_username. A password needs the name (Ruling G20); a client
+// certificate or an empty secret needs none. A refused login keeps
+// matching gateway.ErrTargetAuth.
 func (c *session) dial(ctx context.Context, agent bool, sec gateway.Secret) (*upstream, error) {
 	user, missing := c.cfg.GetUsername(), errNoUsername
 	if agent {
 		user, missing = c.cfg.GetAgentUsername(), errNoAgentUsername
 	}
+	user = cmp.Or(sec.Username, user)
 	if user == "" && len(sec.Value) > 0 && connector.CredentialKind(sec.Kind) != connector.CredentialClientCert {
 		return nil, missing
 	}
 	up, err := dialUpstream(ctx, c.s.Dial, c.cfg, user, sec)
 	if err != nil {
-		return nil, fmt.Errorf("mongodb: connection failed: %s", c.s.Secret.Redact(err.Error()))
+		failed := fmt.Errorf("mongodb: connection failed: %s", sec.Redact(err.Error()))
+		if errors.Is(err, gateway.ErrTargetAuth) {
+			return nil, targetAuth{failed}
+		}
+		return nil, failed
 	}
 	return up, nil
 }

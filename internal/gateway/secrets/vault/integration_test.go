@@ -198,7 +198,7 @@ func TestIntegrationValueNotCached(t *testing.T) {
 }
 
 // TestIntegrationStoreDown: a store that hangs or drops connections is
-// unavailable within FetchTimeout; once it is back, values flow again.
+// unavailable within secrets.FetchTimeout; once it is back, values flow again.
 func TestIntegrationStoreDown(t *testing.T) {
 	eachStand(t, func(t *testing.T, s *stand) {
 		want := rand.Text()
@@ -216,14 +216,14 @@ func TestIntegrationStoreDown(t *testing.T) {
 		start := time.Now()
 		_, err = fetch(t, p, st, a, "secret/down#password", want)
 		require.ErrorIs(t, err, secrets.ErrUnavailable)
-		require.Less(t, time.Since(start), FetchTimeout+time.Second)
+		require.Less(t, time.Since(start), secrets.FetchTimeout+time.Second)
 
 		px.set(down)
 		start = time.Now()
 		_, err = fetch(t, p, st, a, "secret/down#password", want)
 		require.ErrorIs(t, err, secrets.ErrUnavailable)
 		require.ErrorIs(t, p.Ping(t.Context(), st, a), secrets.ErrUnavailable)
-		require.Less(t, time.Since(start), FetchTimeout)
+		require.Less(t, time.Since(start), secrets.FetchTimeout)
 
 		px.set(forward)
 		v, err = fetch(t, p, st, a, "secret/down#password", want)

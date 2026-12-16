@@ -10,8 +10,9 @@ import (
 )
 
 // createTx runs a new access request inside the transaction: policy lookup, then an
-// instant approval (auto, break-glass) or a pending request with mail to approvers.
-func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings) error {
+// instant approval (auto, break-glass, auto conditions holding on attrs) or
+// a pending request with mail to approvers.
+func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings, attrs map[string]any) error {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
 		return err
@@ -29,7 +30,11 @@ func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval
 	}
 	a.PolicyID = &t.PolicyID
 	if a.BreakGlass || t.Auto {
-		return s.createApproved(ctx, st, tx, e, a, ts)
+		return s.createApproved(ctx, st, tx, e, a, ts, nil)
+	}
+	ms, _ := e.matches(*a)
+	if byCondition, ok := s.autoByCondition(ms, attrs); ok {
+		return s.createApproved(ctx, st, tx, e, a, ts, byCondition)
 	}
 	return s.createPending(ctx, st, tx, e, a, t, set)
 }
@@ -59,18 +64,21 @@ func requestTerms(e evaluator, a Approval) (terms, error) {
 	return t, nil
 }
 
-// createPending stores a as pending, audits it and mails its approvers.
+// createPending stores a as pending, audits it, runs the hooks, tells the
+// channels and mails its approvers.
 func (s *Service) createPending(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, t terms, set Settings) error {
-	to := e.approvers(*a, t)
-	if len(to) == 0 {
-		return failed("no one can approve this request")
-	}
-	stored, err := insert(ctx, st, *a, StatusPending, set.RequestPendingTTL)
+	to, err := s.storePending(ctx, st, tx, e, a, e.approvers(*a, t), set.RequestPendingTTL)
 	if err != nil {
 		return err
 	}
-	*a = stored
-	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a)); err != nil {
+	s.setView(e, a)
+	if err := audit(ctx, tx, a.OrgID, a.RequesterID, "access.request.create", "approval", a.ID, createData(*a, nil)); err != nil {
+		return err
+	}
+	if to, err = s.started(ctx, st, tx, a, to); err != nil {
+		return err
+	}
+	if err := s.pendingEvent(ctx, tx, *a, to); err != nil {
 		return err
 	}
 	return s.mail(ctx, tx, to, "access_request", s.requestMail(e, *a, a.Duration))

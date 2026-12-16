@@ -160,3 +160,48 @@ func TestDeleteSecretStoreInUseOrgScoped(t *testing.T) {
 
 	assert.NoError(t, e.svc.DeleteSecretStore(e.ctx, e.p, a.ID), "org B refs and a main-2 ref do not hold main of org A")
 }
+
+// TestUpdateStoreKeepsSecret: the stored secret of a non-vault store stays
+// only with the same method, address, ca_pem and auth_config (C18); vault
+// keeps the P3 rule and text.
+func TestUpdateStoreKeepsSecret(t *testing.T) {
+	e := storeSetup(t)
+	e.svc.License = grant(true, true)
+	s, err := e.svc.CreateSecretStore(e.ctx, e.p, e.fake("main", "key"))
+	require.NoError(t, err)
+	ct, _ := e.sealed(t, s.ID)
+	same := e.fake("main", "key")
+	same.AuthSecret = ""
+	same.PoolIDs = []uuid.UUID{e.f.GatewayID, e.f.OtherGatewayID}
+	_, err = e.svc.UpdateSecretStore(e.ctx, e.p, s.ID, same)
+	require.NoError(t, err, "control: same settings keep the secret")
+
+	for name, mutate := range map[string]func(*credential.SecretStoreInput){
+		"address":     func(in *credential.SecretStoreInput) { in.Address = "https://other.example" },
+		"ca_pem":      func(in *credential.SecretStoreInput) { in.CAPEM = string(certKey(t)) },
+		"auth_config": func(in *credential.SecretStoreInput) { in.AuthConfig = map[string]string{"audience": "other"} },
+		"method":      func(in *credential.SecretStoreInput) { in.AuthMethod = "password" },
+	} {
+		in := same
+		mutate(&in)
+		_, err := e.svc.UpdateSecretStore(e.ctx, e.p, s.ID, in)
+		assert.ErrorIs(t, err, credential.ErrSecretNeeded, name)
+	}
+	kept, _ := e.sealed(t, s.ID)
+	assert.Equal(t, ct, kept)
+
+	vlt := e.approle()
+	vlt.Name = "vlt"
+	v, err := e.svc.CreateSecretStore(e.ctx, e.p, vlt)
+	require.NoError(t, err)
+	vct, _ := e.sealed(t, v.ID)
+	in := vlt
+	in.AuthSecret, in.AuthConfig = "", map[string]string{"role_id": "r2"}
+	_, err = e.svc.UpdateSecretStore(e.ctx, e.p, v.ID, in)
+	require.NoError(t, err, "vault: a new role_id keeps the secret (P3)")
+	in.Address = "https://evil.example"
+	_, err = e.svc.UpdateSecretStore(e.ctx, e.p, v.ID, in)
+	assert.EqualError(t, err, "invalid argument: changing the address or ca_pem needs the auth secret again")
+	kept, _ = e.sealed(t, v.ID)
+	assert.Equal(t, vct, kept)
+}

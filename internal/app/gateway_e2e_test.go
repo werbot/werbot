@@ -19,6 +19,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/connectortest"
+	"github.com/werbot/werbot/internal/tunnel"
 )
 
 // The server type "echo" is registered in echo_type_test.go; this is its gateway connector.
@@ -219,12 +220,18 @@ func TestE2EHostKeyRepinnedAfterClear(t *testing.T) {
 	require.Eventually(t, func() bool { return connected() && pinned() }, 5*time.Second, 100*time.Millisecond)
 
 	// Once the snapshot carries the pin, a connection makes no pin call: a row
-	// removed behind the server's back stays removed.
+	// removed behind the server's back stays removed. A connection that pinned
+	// again waits out the debounce: the snapshot its pin triggers is built
+	// before the next DELETE, or it would be built without the pin again.
 	require.Eventually(t, func() bool {
 		_, err := s.pool.Exec(context.Background(), "DELETE FROM resource_host_key WHERE resource_id = $1", id)
 		require.NoError(t, err)
-		return connected() && !pinned()
-	}, 5*time.Second, 100*time.Millisecond)
+		if connected() && !pinned() {
+			return true
+		}
+		time.Sleep(2 * tunnel.SnapshotDebounce)
+		return false
+	}, settle, 100*time.Millisecond)
 }
 
 func TestE2EEchoViaForward(t *testing.T) {

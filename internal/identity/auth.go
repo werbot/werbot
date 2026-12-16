@@ -12,12 +12,13 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// Login checks email and password in the user's first organization. A user
-// without a second factor gets a session (LoginResult.Token); a user with one
-// gets an mfa_token for CompleteMFA and no session. Unknown email, wrong
-// password, a user without a password and no membership all return
-// errInvalidCredentials; the password
-// is verified in every case. Past the login rate limit it returns
+// Login checks email and password in the user's first enabled organization.
+// A user without a second factor gets a session (LoginResult.Token); a user
+// with one gets an mfa_token for CompleteMFA and no session. Unknown email,
+// wrong password, a user without a password and no membership all return
+// errInvalidCredentials; the password is verified in every case. Only with
+// the right password, a user whose every membership is disabled gets
+// ErrMembershipDisabled. Past the login rate limit it returns
 // apperr.ErrResourceExhausted before the check.
 func (s *Service) Login(ctx context.Context, email, password, userAgent string) (LoginResult, error) {
 	u, found, err := s.loginUser(ctx, normalizeEmail(email))
@@ -33,6 +34,9 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 	}
 	if !found || !ok || u.PasswordHash == "" || u.OrgID == nil {
 		return LoginResult{}, errInvalidCredentials
+	}
+	if u.Disabled {
+		return LoginResult{}, ErrMembershipDisabled
 	}
 	return s.finishLogin(ctx, u.ID, *u.OrgID, userAgent)
 }

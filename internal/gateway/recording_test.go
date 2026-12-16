@@ -28,6 +28,12 @@ func (f *fakeControl) FinishRecording(context.Context, recorder.Manifest) error 
 	return f.upErr
 }
 
+func (f *fakeControl) ModuleCall(context.Context, string, []byte) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return nil, f.upErr
+}
+
 // newTestSpool is a running spool in a temp dir with fast retries.
 func newTestSpool(t testing.TB, up recorder.Uploader) *recorder.Spool {
 	t.Helper()

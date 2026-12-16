@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/connector"
 )
 
@@ -68,6 +69,7 @@ func (r recordedOutput) Write(p []byte) (int, error) {
 type frame struct {
 	data       []byte
 	cols, rows int
+	cmd        *gatewayv1.ModeratorCommand
 	err        error
 }
 
@@ -81,16 +83,31 @@ type fakeStream struct {
 	mu     sync.Mutex
 	out    bytes.Buffer
 	sizes  []Window
+	cmds   []*gatewayv1.ModeratorCommand
 	reason string
 }
 
-func (s *fakeStream) Read() ([]byte, int, int, error) {
+func (s *fakeStream) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 	select {
 	case f := <-s.in:
-		return f.data, f.cols, f.rows, f.err
+		return f.data, f.cols, f.rows, f.cmd, f.err
 	case <-s.ctx.Done():
-		return nil, 0, 0, s.ctx.Err()
+		return nil, 0, 0, nil, s.ctx.Err()
 	}
+}
+
+func (s *fakeStream) Command(c *gatewayv1.ModeratorCommand) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cmds = append(s.cmds, c)
+	return nil
+}
+
+// commands are the moderator events the stream got so far.
+func (s *fakeStream) commands() []*gatewayv1.ModeratorCommand {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]*gatewayv1.ModeratorCommand(nil), s.cmds...)
 }
 
 func (s *fakeStream) Write(p []byte) error {

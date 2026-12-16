@@ -11,6 +11,9 @@ service SessionService {
   rpc VerifyRecording(VerifyRecordingRequest) returns (VerifyRecordingResponse);
   // Owner and admin terminate any session of the organization, a member only their own.
   rpc TerminateSession(TerminateSessionRequest) returns (TerminateSessionResponse);
+  // A moderator of a moderated live session, never its owner, gets a moderate
+  // stream ticket after a fresh MFA; the session's module decides who moderates.
+  rpc ModerateSession(ModerateSessionRequest) returns (ModerateSessionResponse);
 }
 
 enum SessionStatus {
@@ -91,3 +94,12 @@ message TerminateSessionRequest {
   }];
 }
 message TerminateSessionResponse {}
+
+message ModerateSessionRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+// ticket_id is a moderate stream ticket valid for 30s, for
+// GET /api/sessions/{id}/moderate?ticket=<ticket_id>.
+message ModerateSessionResponse {
+  string ticket_id = 1;
+}

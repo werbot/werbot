@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"connectrpc.com/validate"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -19,16 +20,19 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // caRig serves AuthService and CAService behind Middleware with the
-// validation interceptor, as serve does; alice is an owner, bob a member.
+// validation interceptor, as serve does; in org, alice is an owner, bob a
+// member and carol an admin.
 type caRig struct {
-	client     werbotv1connect.CAServiceClient
-	alice, bob *http.Cookie
-	svc        *Service
-	pool       *pgxpool.Pool
+	client            werbotv1connect.CAServiceClient
+	alice, bob, carol *http.Cookie
+	svc               *Service
+	pool              *pgxpool.Pool
+	org               uuid.UUID
 }
 
 func newCARig(t *testing.T) caRig {
@@ -37,18 +41,24 @@ func newCARig(t *testing.T) caRig {
 	org := seedOrg(t, pool, "Acme")
 	seedUser(t, pool, org, "alice", principal.RoleOwner)
 	seedUser(t, pool, org, "bob", principal.RoleMember)
+	seedUser(t, pool, org, "carol", principal.RoleAdmin)
 	opts := connect.WithInterceptors(validate.NewInterceptor())
 	mux := http.NewServeMux()
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(NewHandler(svc), opts))
 	mux.Handle(werbotv1connect.NewCAServiceHandler(NewCAHandler(svc), opts))
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, svc.cfg.Box)) // made at bootstrap; owners list it
 	srv := httptest.NewServer(Middleware(svc, nil)(mux))
 	t.Cleanup(srv.Close)
 	auth := werbotv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
-	bobRes, err := auth.Login(context.Background(), connect.NewRequest(&werbotv1.LoginRequest{Email: "bob@example.com", Password: testPassword}))
-	require.NoError(t, err)
-	bob, err := http.ParseSetCookie(bobRes.Header().Get("Set-Cookie"))
-	require.NoError(t, err)
-	return caRig{client: werbotv1connect.NewCAServiceClient(srv.Client(), srv.URL), alice: login(t, auth), bob: bob, svc: svc, pool: pool}
+	cookie := func(login string) *http.Cookie {
+		res, err := auth.Login(context.Background(), connect.NewRequest(&werbotv1.LoginRequest{Email: login + "@example.com", Password: testPassword}))
+		require.NoError(t, err)
+		c, err := http.ParseSetCookie(res.Header().Get("Set-Cookie"))
+		require.NoError(t, err)
+		return c
+	}
+	return caRig{client: werbotv1connect.NewCAServiceClient(srv.Client(), srv.URL), alice: login(t, auth), bob: cookie("bob"), carol: cookie("carol"),
+		svc: svc, pool: pool, org: org}
 }
 
 func TestCAServiceRPC(t *testing.T) {
@@ -67,15 +77,15 @@ func TestCAServiceRPC(t *testing.T) {
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	_, err = client.FinishRotation(ctx, withCookie(&werbotv1.FinishRotationRequest{Purpose: CAPurposeHost, Force: true}, bob.Name, bob.Value))
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
-	_, err = client.StartRotation(ctx, as(alice, "user"))
+	_, err = client.StartRotation(ctx, as(alice, "foo"))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 
 	list, err := client.ListCAs(ctx, withCookie(&werbotv1.ListCAsRequest{}, alice.Name, alice.Value))
 	require.NoError(t, err)
-	require.Len(t, list.Msg.GetCas(), 2)
-	assert.Equal(t, CAPurposeTarget, list.Msg.GetCas()[0].GetPurpose())
-	assert.Equal(t, CAPurposeHost, list.Msg.GetCas()[1].GetPurpose())
-	assert.Nil(t, list.Msg.GetCas()[1].GetRotationStartedAt())
+	require.Len(t, list.Msg.GetCas(), 4)
+	assert.Equal(t, CAPurposeTarget, list.Msg.GetCas()[1].GetPurpose())
+	assert.Equal(t, CAPurposeHost, list.Msg.GetCas()[2].GetPurpose())
+	assert.Nil(t, list.Msg.GetCas()[2].GetRotationStartedAt())
 
 	start, err := client.StartRotation(ctx, as(alice, CAPurposeHost))
 	require.NoError(t, err)
@@ -113,7 +123,8 @@ func TestCAServiceNoPrivateKeys(t *testing.T) {
 	}
 
 	rows, err := r.pool.Query(ctx, `SELECT ciphertext, key_id FROM org_ca
-		UNION ALL SELECT next_ciphertext, next_key_id FROM org_ca WHERE next_ciphertext IS NOT NULL`)
+		UNION ALL SELECT next_ciphertext, next_key_id FROM org_ca WHERE next_ciphertext IS NOT NULL
+		UNION ALL SELECT ciphertext, key_id FROM oauth_signing_key`)
 	require.NoError(t, err)
 	type sealed struct {
 		Ct    []byte
@@ -132,5 +143,5 @@ func TestCAServiceNoPrivateKeys(t *testing.T) {
 			}
 		}
 	}
-	assert.Len(t, keys, 3, "target current and next, host current")
+	assert.Len(t, keys, 5, "user, target and host current, target next, the AS key")
 }

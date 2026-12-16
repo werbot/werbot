@@ -91,7 +91,7 @@
 	{:else if !loaded}
 		<Skeleton variant="text" lines={4} />
 	{:else if list.length === 0}
-		<EmptyState icon="shield" title={m.mfa_rules_empty()}>
+		<EmptyState icon="mobile_code" title={m.mfa_rules_empty()}>
 			{#snippet actions()}
 				<Button variant="solid" size={40} iconLeft="plus" onclick={() => edit()}>{m.mfa_rules_new()}</Button>
 			{/snippet}
@@ -109,7 +109,7 @@
 			{#each list as rule (rule.id)}
 				<tr>
 					<td>
-						<CellLead icon="shield">
+						<CellLead icon="mobile_code">
 							<button class="row-name" onclick={() => edit(rule)}>{rule.name}</button>
 						</CellLead>
 					</td>

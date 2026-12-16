@@ -59,8 +59,37 @@ func TestProxyPrefixes(t *testing.T) {
 	}
 
 	n := calls.Load()
-	code, _, _ := do(t, http.MethodPost, web.URL+"/werbot.v2.X/Y", map[string]string{"Content-Type": "application/json"}, "{}")
+	code, _, _ := do(t, http.MethodPost, web.URL+"/werbotx.X/Y", map[string]string{"Content-Type": "application/json"}, "{}")
 	assert.Equal(t, http.StatusNotFound, code)
 	assert.Equal(t, n, calls.Load(), "upstream must not be called")
 	assert.EqualValues(t, 4, n)
+}
+
+// TestWebProxiesModulePrefix: module Connect services (/werbot.ee.v1.) go to
+// the API server, with the Connect error when it is down; /werbotx is a UI route.
+func TestWebProxiesModulePrefix(t *testing.T) {
+	var uri atomic.Value
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		uri.Store(r.URL.RequestURI())
+		_, _ = io.WriteString(w, "api")
+	}))
+	defer upstream.Close()
+	ui := fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}
+	web := newWeb(t, webui.Config{APIURL: upstream.URL}, ui, nil)
+	json := map[string]string{"Content-Type": "application/json"}
+
+	_, _, body := do(t, http.MethodPost, web.URL+"/werbot.ee.v1.X/Y", json, "{}")
+	assert.Equal(t, "api", body)
+	assert.Equal(t, "/werbot.ee.v1.X/Y", uri.Load())
+
+	code, _, body := do(t, http.MethodGet, web.URL+"/werbotx", map[string]string{"Accept": "text/html"}, "")
+	assert.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "<html>app</html>", body, "not proxied")
+	assert.Equal(t, "/werbot.ee.v1.X/Y", uri.Load())
+
+	down := newWeb(t, webui.Config{APIURL: "http://127.0.0.1:1"}, nil, nil)
+	code, hdr, body := do(t, http.MethodPost, down.URL+"/werbot.ee.v1.X/Y", json, "{}")
+	assert.Equal(t, http.StatusServiceUnavailable, code)
+	assert.Equal(t, "application/json", hdr.Get("Content-Type"))
+	assert.Equal(t, `{"code":"unavailable","message":"api unavailable"}`, body)
 }

@@ -97,18 +97,19 @@ func (p *Pipeline) commandChecker(req AccessRequest, r OpenRequest, s *Session) 
 	base.Action, _ = typ.ExecAction()
 	return func(ctx context.Context, command, cwd, home string, notice io.Writer) (CommandCheck, error) {
 		defer p.active.hold(s.ID)()
-		_, got, err := p.authorizeCommand(ctx, p.ctl.Policy(), base, commandInput{command, cwd, home}, notice)
+		_, got, err := p.authorizeCommand(ctx, p.ctl.Policy(), base, commandInput{Text: command, Cwd: cwd, Home: home, Redact: s.redactSent}, notice)
 		if err != nil {
-			p.denyCommand(err, s.ID, r, got)
+			p.denyCommand(err, s, r, got)
 			return CommandCheck{}, err
 		}
 		return CommandCheck{Classes: got.Classes, Paths: got.Paths}, nil
 	}
 }
 
-// denyCommand reports a refused console line of session id in the next
-// heartbeat; like a refused Open, ErrNotReady is not reported.
-func (p *Pipeline) denyCommand(err error, id uuid.UUID, r OpenRequest, req AccessRequest) {
+// denyCommand reports a refused console line of session s, without its
+// credential, in the next heartbeat; like a refused Open, ErrNotReady is not
+// reported.
+func (p *Pipeline) denyCommand(err error, s *Session, r OpenRequest, req AccessRequest) {
 	reason := denialReason(err)
 	if reason == "" {
 		return
@@ -117,7 +118,8 @@ func (p *Pipeline) denyCommand(err error, id uuid.UUID, r OpenRequest, req Acces
 	if cd, ok := errors.AsType[*CommandDeniedError](err); ok {
 		reasons = cd.Reasons
 	}
-	p.denials.add(newCommandDenial(reason, id, r, req, reasons))
+	req.Command, req.Paths = s.redactSent(req.Command), s.redactSentAll(req.Paths)
+	p.denials.add(newCommandDenial(reason, s.ID, r, req, reasons))
 }
 
 // Bounds of the decision in a console denial (Denial in tunnel.proto).
@@ -150,10 +152,17 @@ func truncateAll(values []string, n, size int) []string {
 
 // result is the result of s for the session end: an exec's exit status and
 // output hash; a console's last line run, the classes and paths of every
-// line; a querylog session's accepted lines; nil for any other session.
+// line; a querylog session's accepted lines; nil for any other session. The
+// command and paths go without the session's credential.
 func (s *Session) result() *recorder.SessionResult {
-	if !s.Console || s.Command == "" {
-		return withQueries(s.outcome.result(), s.Recording)
+	var r *recorder.SessionResult
+	if s.Console && s.Command != "" {
+		r = &recorder.SessionResult{Command: s.Command, Classes: s.Classes, Paths: s.Paths}
+	} else {
+		r = withQueries(s.outcome.result(), s.Recording)
 	}
-	return &recorder.SessionResult{Command: s.Command, Classes: s.Classes, Paths: s.Paths}
+	if r != nil {
+		r.Command, r.Paths = s.redactSent(r.Command), s.redactSentAll(r.Paths)
+	}
+	return r
 }

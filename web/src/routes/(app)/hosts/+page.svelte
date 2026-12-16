@@ -67,7 +67,7 @@
 	{:else if !loaded}
 		<Skeleton variant="text" lines={6} />
 	{:else if list.length === 0}
-		<EmptyState icon="security" title={m.hosts_empty()}>
+		<EmptyState icon="security_ip" title={m.hosts_empty()}>
 			{#snippet actions()}
 				<Button variant="solid" size={40} iconLeft="key" onclick={toTokens}>{m.hosts_tokens_link()}</Button>
 			{/snippet}
@@ -85,7 +85,7 @@
 			{#each list as h (h.id)}
 				<tr>
 					<td>
-						<CellLead icon="security">
+						<CellLead icon="security_ip">
 							{h.hostname}
 							{#snippet sub()}{h.principals.join(', ')}{/snippet}
 						</CellLead>

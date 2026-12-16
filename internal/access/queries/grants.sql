@@ -29,3 +29,9 @@ UPDATE access_grant SET revoked_at = now() WHERE id = @id AND org_id = @org_id;
 
 -- name: ReviewGrant :exec
 UPDATE access_grant SET needs_review = false WHERE id = @id AND org_id = @org_id;
+
+-- name: RevokeApprovalGrants :many
+-- Every live grant of an approval ends now (a module revokes them).
+UPDATE access_grant SET revoked_at = now()
+WHERE org_id = @org_id AND approval_id = @approval_id AND revoked_at IS NULL AND expires_at > now()
+RETURNING id, user_id, resource_id;

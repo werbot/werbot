@@ -52,9 +52,15 @@ func TestExportWorkerRetryAfter(t *testing.T) {
 	assert.Equal(t, other, snoozeOn(other))
 	assert.NoError(t, snoozeOn(nil))
 	w := &exportWorker{}
-	assert.Equal(t, 2*time.Minute, w.Timeout(nil))
 	next := w.NextRetry(&river.Job[ExportArgs]{JobRow: &rivertype.JobRow{Attempt: 2}})
 	assert.WithinDuration(t, time.Now().Add(10*time.Second), next, time.Second)
+}
+
+// TestExportWorkerTimeout: one job covers runBudget plus the longest kind
+// Timeout (5m30s) and stays below RescueStuckJobsAfter (Ruling C9).
+func TestExportWorkerTimeout(t *testing.T) {
+	assert.Equal(t, 7*time.Minute, (&exportWorker{}).Timeout(nil))
+	assert.Less(t, 7*time.Minute, jobs.RescueStuckJobsAfter)
 }
 
 // scheduleEnv is a runEnv with a River client to insert jobs; the client

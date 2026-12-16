@@ -62,6 +62,9 @@ type proxy struct {
 	errs      chan error // Serve results
 	dialErr   error      // when set, Session.Dial refuses with it
 	hooks     gateway.SessionHooks
+	// prepare runs on the session before Serve, as the pipeline's gates do
+	// (restrictions, GateWait); its error is the Serve result.
+	prepare func(ctx context.Context, s *gateway.Session) error
 }
 
 func serveProxy(ctx context.Context, t testing.TB, res gateway.Resource, secret gateway.Secret, opts ...func(*proxy)) *proxy {
@@ -111,7 +114,13 @@ func (p *proxy) serve(ctx context.Context, res gateway.Resource, secret gateway.
 			io.Reader
 			io.WriteCloser
 		}{br, conn},
-		Dial: p.dial, Recording: p.recording,
+		Dial: p.dial, Recording: p.recording, PreSession: out.State,
+	}
+	if p.prepare != nil {
+		if err := p.prepare(ctx, s); err != nil {
+			p.errs <- err
+			return
+		}
 	}
 	p.errs <- Connector{}.Serve(gateway.WithHooks(ctx, p.hooks), s)
 }

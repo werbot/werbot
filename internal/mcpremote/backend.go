@@ -133,7 +133,8 @@ func readFrames(pipe relay.Pipe, stdout, stderr io.Writer) (int, error) {
 	}
 }
 
-// pipeReader reads the data frames of a Pipe as bytes; windows are dropped.
+// pipeReader reads the data frames of a Pipe as bytes; windows and
+// moderator frames are dropped.
 type pipeReader struct {
 	p   relay.Pipe
 	buf []byte
@@ -141,7 +142,7 @@ type pipeReader struct {
 
 func (r *pipeReader) Read(b []byte) (int, error) {
 	for len(r.buf) == 0 {
-		d, cols, _, err := r.p.Read()
+		d, cols, _, _, err := r.p.Read()
 		if err != nil {
 			return 0, err
 		}

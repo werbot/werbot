@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -97,13 +98,16 @@ func relay(c net.Conn, addr string) {
 // passes when the gateway's median throughput is at least budget × the
 // reference's: the gateway is held to what a minimal relay in the same run
 // achieves, not to the direct path, which a relay hop never matches when
-// the host's CPU is the bound.
+// the host's CPU is the bound. The gateway runs in the test's process: a
+// collection before each read keeps one read's garbage out of the next
+// one's time.
 func Stream(t testing.TB, n, samples int, budget float64, direct, ref, gw func() error) (bool, string) {
 	t.Helper()
 	ops := [3]func() error{direct, ref, gw}
 	var ds [3][]time.Duration
 	for i := range samples + 1 {
 		for k, op := range ops {
+			runtime.GC()
 			t0 := time.Now()
 			if err := op(); err != nil {
 				t.Fatalf("stream operation failed: %v", err)

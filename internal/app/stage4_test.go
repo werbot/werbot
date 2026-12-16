@@ -30,6 +30,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 	"github.com/werbot/werbot/internal/policy"
+	"github.com/werbot/werbot/internal/system"
 )
 
 // stage4 is newServices on a test database with its three Connect handlers.
@@ -55,6 +56,8 @@ func stage4Of(t *testing.T, pool *pgxpool.Pool, logger *slog.Logger) stage4 {
 	require.NoError(t, err)
 	d, err := newServices(context.Background(), config.Config{DataDir: t.TempDir()}, pool, box, ca, nil, metrics.NewRegistry(), logger)
 	require.NoError(t, err)
+	require.NoError(t, d.newJobs(pool, logger))
+	d.Licenses = system.NewLicenses(system.LicenseConfig{Pool: pool}) // not loaded: no license
 	return stage4{d: d, pool: pool, res: inventory.NewHandler(d.Inventory, d.Credential, accessibleResources{d.Policy}, d.Gateways, d.Access), acc: access.NewHandler(d.Access), pol: policy.NewHandler(d.Policy)}
 }
 

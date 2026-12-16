@@ -45,18 +45,32 @@ const (
 	// SecretStoreServiceDeleteSecretStoreProcedure is the fully-qualified name of the
 	// SecretStoreService's DeleteSecretStore RPC.
 	SecretStoreServiceDeleteSecretStoreProcedure = "/werbot.v1.SecretStoreService/DeleteSecretStore"
+	// SecretStoreServiceListSecretStoreKindsProcedure is the fully-qualified name of the
+	// SecretStoreService's ListSecretStoreKinds RPC.
+	SecretStoreServiceListSecretStoreKindsProcedure = "/werbot.v1.SecretStoreService/ListSecretStoreKinds"
+	// SecretStoreServiceGetWorkloadIdentityProcedure is the fully-qualified name of the
+	// SecretStoreService's GetWorkloadIdentity RPC.
+	SecretStoreServiceGetWorkloadIdentityProcedure = "/werbot.v1.SecretStoreService/GetWorkloadIdentity"
 )
 
 // SecretStoreServiceClient is a client for the werbot.v1.SecretStoreService service.
 type SecretStoreServiceClient interface {
 	ListSecretStores(context.Context, *connect.Request[v1.ListSecretStoresRequest]) (*connect.Response[v1.ListSecretStoresResponse], error)
 	CreateSecretStore(context.Context, *connect.Request[v1.CreateSecretStoreRequest]) (*connect.Response[v1.CreateSecretStoreResponse], error)
-	// The name never changes; an empty auth_secret keeps the stored one for
-	// the same approle or token method at the same address and ca_pem.
+	// The name and the kind never change; an empty auth_secret keeps the
+	// stored one while the settings it belongs to stay (vault: the same
+	// method at the same address and ca_pem; other kinds also the same
+	// auth_config).
 	UpdateSecretStore(context.Context, *connect.Request[v1.UpdateSecretStoreRequest]) (*connect.Response[v1.UpdateSecretStoreResponse], error)
 	// Refused with FailedPrecondition "secret store is in use" while a
 	// credential of the organization refers to the store.
 	DeleteSecretStore(context.Context, *connect.Request[v1.DeleteSecretStoreRequest]) (*connect.Response[v1.DeleteSecretStoreResponse], error)
+	// The store kinds this server offers, by kind, with their login methods;
+	// a kind with a feature needs that feature licensed.
+	ListSecretStoreKinds(context.Context, *connect.Request[v1.ListSecretStoreKindsRequest]) (*connect.Response[v1.ListSecretStoreKindsResponse], error)
+	// The organization's workload CA (created on first use) and, while the
+	// server signs workload JWTs, their issuer and JWKS URL.
+	GetWorkloadIdentity(context.Context, *connect.Request[v1.GetWorkloadIdentityRequest]) (*connect.Response[v1.GetWorkloadIdentityResponse], error)
 }
 
 // NewSecretStoreServiceClient constructs a client for the werbot.v1.SecretStoreService service. By
@@ -94,15 +108,29 @@ func NewSecretStoreServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(secretStoreServiceMethods.ByName("DeleteSecretStore")),
 			connect.WithClientOptions(opts...),
 		),
+		listSecretStoreKinds: connect.NewClient[v1.ListSecretStoreKindsRequest, v1.ListSecretStoreKindsResponse](
+			httpClient,
+			baseURL+SecretStoreServiceListSecretStoreKindsProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("ListSecretStoreKinds")),
+			connect.WithClientOptions(opts...),
+		),
+		getWorkloadIdentity: connect.NewClient[v1.GetWorkloadIdentityRequest, v1.GetWorkloadIdentityResponse](
+			httpClient,
+			baseURL+SecretStoreServiceGetWorkloadIdentityProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("GetWorkloadIdentity")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // secretStoreServiceClient implements SecretStoreServiceClient.
 type secretStoreServiceClient struct {
-	listSecretStores  *connect.Client[v1.ListSecretStoresRequest, v1.ListSecretStoresResponse]
-	createSecretStore *connect.Client[v1.CreateSecretStoreRequest, v1.CreateSecretStoreResponse]
-	updateSecretStore *connect.Client[v1.UpdateSecretStoreRequest, v1.UpdateSecretStoreResponse]
-	deleteSecretStore *connect.Client[v1.DeleteSecretStoreRequest, v1.DeleteSecretStoreResponse]
+	listSecretStores     *connect.Client[v1.ListSecretStoresRequest, v1.ListSecretStoresResponse]
+	createSecretStore    *connect.Client[v1.CreateSecretStoreRequest, v1.CreateSecretStoreResponse]
+	updateSecretStore    *connect.Client[v1.UpdateSecretStoreRequest, v1.UpdateSecretStoreResponse]
+	deleteSecretStore    *connect.Client[v1.DeleteSecretStoreRequest, v1.DeleteSecretStoreResponse]
+	listSecretStoreKinds *connect.Client[v1.ListSecretStoreKindsRequest, v1.ListSecretStoreKindsResponse]
+	getWorkloadIdentity  *connect.Client[v1.GetWorkloadIdentityRequest, v1.GetWorkloadIdentityResponse]
 }
 
 // ListSecretStores calls werbot.v1.SecretStoreService.ListSecretStores.
@@ -125,16 +153,34 @@ func (c *secretStoreServiceClient) DeleteSecretStore(ctx context.Context, req *c
 	return c.deleteSecretStore.CallUnary(ctx, req)
 }
 
+// ListSecretStoreKinds calls werbot.v1.SecretStoreService.ListSecretStoreKinds.
+func (c *secretStoreServiceClient) ListSecretStoreKinds(ctx context.Context, req *connect.Request[v1.ListSecretStoreKindsRequest]) (*connect.Response[v1.ListSecretStoreKindsResponse], error) {
+	return c.listSecretStoreKinds.CallUnary(ctx, req)
+}
+
+// GetWorkloadIdentity calls werbot.v1.SecretStoreService.GetWorkloadIdentity.
+func (c *secretStoreServiceClient) GetWorkloadIdentity(ctx context.Context, req *connect.Request[v1.GetWorkloadIdentityRequest]) (*connect.Response[v1.GetWorkloadIdentityResponse], error) {
+	return c.getWorkloadIdentity.CallUnary(ctx, req)
+}
+
 // SecretStoreServiceHandler is an implementation of the werbot.v1.SecretStoreService service.
 type SecretStoreServiceHandler interface {
 	ListSecretStores(context.Context, *connect.Request[v1.ListSecretStoresRequest]) (*connect.Response[v1.ListSecretStoresResponse], error)
 	CreateSecretStore(context.Context, *connect.Request[v1.CreateSecretStoreRequest]) (*connect.Response[v1.CreateSecretStoreResponse], error)
-	// The name never changes; an empty auth_secret keeps the stored one for
-	// the same approle or token method at the same address and ca_pem.
+	// The name and the kind never change; an empty auth_secret keeps the
+	// stored one while the settings it belongs to stay (vault: the same
+	// method at the same address and ca_pem; other kinds also the same
+	// auth_config).
 	UpdateSecretStore(context.Context, *connect.Request[v1.UpdateSecretStoreRequest]) (*connect.Response[v1.UpdateSecretStoreResponse], error)
 	// Refused with FailedPrecondition "secret store is in use" while a
 	// credential of the organization refers to the store.
 	DeleteSecretStore(context.Context, *connect.Request[v1.DeleteSecretStoreRequest]) (*connect.Response[v1.DeleteSecretStoreResponse], error)
+	// The store kinds this server offers, by kind, with their login methods;
+	// a kind with a feature needs that feature licensed.
+	ListSecretStoreKinds(context.Context, *connect.Request[v1.ListSecretStoreKindsRequest]) (*connect.Response[v1.ListSecretStoreKindsResponse], error)
+	// The organization's workload CA (created on first use) and, while the
+	// server signs workload JWTs, their issuer and JWKS URL.
+	GetWorkloadIdentity(context.Context, *connect.Request[v1.GetWorkloadIdentityRequest]) (*connect.Response[v1.GetWorkloadIdentityResponse], error)
 }
 
 // NewSecretStoreServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -168,6 +214,18 @@ func NewSecretStoreServiceHandler(svc SecretStoreServiceHandler, opts ...connect
 		connect.WithSchema(secretStoreServiceMethods.ByName("DeleteSecretStore")),
 		connect.WithHandlerOptions(opts...),
 	)
+	secretStoreServiceListSecretStoreKindsHandler := connect.NewUnaryHandler(
+		SecretStoreServiceListSecretStoreKindsProcedure,
+		svc.ListSecretStoreKinds,
+		connect.WithSchema(secretStoreServiceMethods.ByName("ListSecretStoreKinds")),
+		connect.WithHandlerOptions(opts...),
+	)
+	secretStoreServiceGetWorkloadIdentityHandler := connect.NewUnaryHandler(
+		SecretStoreServiceGetWorkloadIdentityProcedure,
+		svc.GetWorkloadIdentity,
+		connect.WithSchema(secretStoreServiceMethods.ByName("GetWorkloadIdentity")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.SecretStoreService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SecretStoreServiceListSecretStoresProcedure:
@@ -178,6 +236,10 @@ func NewSecretStoreServiceHandler(svc SecretStoreServiceHandler, opts ...connect
 			secretStoreServiceUpdateSecretStoreHandler.ServeHTTP(w, r)
 		case SecretStoreServiceDeleteSecretStoreProcedure:
 			secretStoreServiceDeleteSecretStoreHandler.ServeHTTP(w, r)
+		case SecretStoreServiceListSecretStoreKindsProcedure:
+			secretStoreServiceListSecretStoreKindsHandler.ServeHTTP(w, r)
+		case SecretStoreServiceGetWorkloadIdentityProcedure:
+			secretStoreServiceGetWorkloadIdentityHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -201,4 +263,12 @@ func (UnimplementedSecretStoreServiceHandler) UpdateSecretStore(context.Context,
 
 func (UnimplementedSecretStoreServiceHandler) DeleteSecretStore(context.Context, *connect.Request[v1.DeleteSecretStoreRequest]) (*connect.Response[v1.DeleteSecretStoreResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.SecretStoreService.DeleteSecretStore is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) ListSecretStoreKinds(context.Context, *connect.Request[v1.ListSecretStoreKindsRequest]) (*connect.Response[v1.ListSecretStoreKindsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.SecretStoreService.ListSecretStoreKinds is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) GetWorkloadIdentity(context.Context, *connect.Request[v1.GetWorkloadIdentityRequest]) (*connect.Response[v1.GetWorkloadIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.SecretStoreService.GetWorkloadIdentity is not implemented"))
 }

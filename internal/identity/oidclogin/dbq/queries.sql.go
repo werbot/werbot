@@ -123,6 +123,24 @@ func (q *Queries) GetIdP(ctx context.Context, id uuid.UUID) (IdpOidc, error) {
 	return i, err
 }
 
+const getIdPLinkUser = `-- name: GetIdPLinkUser :one
+SELECT user_id FROM user_idp_link WHERE idp_id = $1 AND subject = $2 AND org_id = $3
+`
+
+type GetIdPLinkUserParams struct {
+	IdpID   uuid.UUID
+	Subject string
+	OrgID   uuid.UUID
+}
+
+// The member linked to subject at the IdP; the link goes with the membership.
+func (q *Queries) GetIdPLinkUser(ctx context.Context, arg GetIdPLinkUserParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getIdPLinkUser, arg.IdpID, arg.Subject, arg.OrgID)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const getOrgIdP = `-- name: GetOrgIdP :one
 SELECT id, org_id, name, issuer, client_id, client_secret_ciphertext, key_id, scopes, claims_mapping, allow_signup, enabled, created_by, created_at FROM idp_oidc WHERE id = $1 AND org_id = $2
 `
@@ -325,6 +343,37 @@ func (q *Queries) UpdateLink(ctx context.Context, arg UpdateLinkParams) error {
 		arg.IdpID,
 		arg.Subject,
 		arg.OrgID,
+	)
+	return err
+}
+
+const upsertIdPLink = `-- name: UpsertIdPLink :exec
+INSERT INTO user_idp_link (user_id, idp_id, org_id, subject, refresh_ciphertext, key_id, last_checked_at)
+VALUES ($1, $2, $3, $4, $5, $6, now())
+ON CONFLICT (idp_id, subject) DO UPDATE SET
+    refresh_ciphertext = COALESCE(EXCLUDED.refresh_ciphertext, user_idp_link.refresh_ciphertext),
+    key_id = CASE WHEN EXCLUDED.refresh_ciphertext IS NULL THEN user_idp_link.key_id ELSE EXCLUDED.key_id END,
+    last_checked_at = now()
+`
+
+type UpsertIdPLinkParams struct {
+	UserID            uuid.UUID
+	IdpID             uuid.UUID
+	OrgID             uuid.UUID
+	Subject           string
+	RefreshCiphertext []byte
+	KeyID             *string
+}
+
+// A login without a refresh token keeps the stored one.
+func (q *Queries) UpsertIdPLink(ctx context.Context, arg UpsertIdPLinkParams) error {
+	_, err := q.db.Exec(ctx, upsertIdPLink,
+		arg.UserID,
+		arg.IdpID,
+		arg.OrgID,
+		arg.Subject,
+		arg.RefreshCiphertext,
+		arg.KeyID,
 	)
 	return err
 }

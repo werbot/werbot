@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	relayv1 "github.com/werbot/werbot/gen/werbot/relay/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
@@ -47,13 +48,14 @@ var (
 	errPipeClosed = errors.New("relay: stream closed")
 )
 
-// Pipe is one browser stream: Read returns data, or a window size when cols
-// > 0; a close by the other side is an error with a CloseReason() string
-// method. Close is idempotent.
+// Pipe is one browser stream: Read returns data, a window size when cols
+// > 0 or a moderator command or event when cmd != nil; a close by the other
+// side is an error with a CloseReason() string method. Close is idempotent.
 type Pipe interface {
-	Read() (data []byte, cols, rows int, err error)
+	Read() (data []byte, cols, rows int, cmd *gatewayv1.ModeratorCommand, err error)
 	Write(p []byte) error
 	Resize(cols, rows int) error
+	Command(c *gatewayv1.ModeratorCommand) error
 	Close(reason string) error
 }
 
@@ -84,23 +86,25 @@ type framePipe struct {
 	closed bool
 }
 
-// Read returns the next data, an in-bounds resize or the close; other
-// frames are skipped.
-func (p *framePipe) Read() ([]byte, int, int, error) {
+// Read returns the next data, an in-bounds resize, a moderator frame or the
+// close; other frames are skipped.
+func (p *framePipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 	for {
 		f, err := p.recv()
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, 0, 0, nil, err
 		}
 		switch f := f.GetFrame().(type) {
 		case *relayv1.PipeFrame_Data:
-			return f.Data, 0, 0, nil
+			return f.Data, 0, 0, nil, nil
 		case *relayv1.PipeFrame_Resize:
 			if c, r := int(f.Resize.GetCols()), int(f.Resize.GetRows()); inWindow(c, r) {
-				return nil, c, r, nil
+				return nil, c, r, nil, nil
 			}
+		case *relayv1.PipeFrame_Moderator:
+			return nil, 0, 0, f.Moderator, nil
 		case *relayv1.PipeFrame_Close:
-			return nil, 0, 0, CloseError{Reason: f.Close}
+			return nil, 0, 0, nil, CloseError{Reason: f.Close}
 		}
 	}
 }
@@ -120,6 +124,10 @@ func (p *framePipe) Write(b []byte) error {
 func (p *framePipe) Resize(cols, rows int) error {
 	return p.put(&relayv1.PipeFrame{Frame: &relayv1.PipeFrame_Resize{
 		Resize: &relayv1.Resize{Cols: int32(cols), Rows: int32(rows)}}}, false) //nolint:gosec // Read bounds windows
+}
+
+func (p *framePipe) Command(c *gatewayv1.ModeratorCommand) error {
+	return p.put(&relayv1.PipeFrame{Frame: &relayv1.PipeFrame_Moderator{Moderator: c}}, false)
 }
 
 func (p *framePipe) Close(reason string) error {

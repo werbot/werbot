@@ -59,7 +59,13 @@ func open(ctx context.Context, url string, tune func(*pgxpool.Config)) (*pgxpool
 
 // Migrate applies all pending goose migrations from fsys (table goose_db_version).
 func Migrate(ctx context.Context, sqlDB *sql.DB, fsys fs.FS) error {
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, fsys)
+	return MigrateTable(ctx, sqlDB, fsys, "goose_db_version")
+}
+
+// MigrateTable applies all pending goose migrations from fsys and records
+// them in the version table table.
+func MigrateTable(ctx context.Context, sqlDB *sql.DB, fsys fs.FS, table string) error {
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, fsys, goose.WithTableName(table))
 	if err != nil {
 		return fmt.Errorf("goose provider: %w", err)
 	}

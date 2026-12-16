@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
@@ -67,6 +68,7 @@ func (f *fakeTickets) Consume(_ context.Context, id uuid.UUID) (Ticket, error) {
 type frame struct {
 	data       []byte
 	cols, rows int
+	cmd        *gatewayv1.ModeratorCommand
 	close      *string
 }
 
@@ -87,7 +89,7 @@ func memPair() (*memPipe, *memPipe) {
 	return &memPipe{in: ba, out: ab, gone: gone, end: end, fail: fail}, &memPipe{in: ab, out: ba, gone: gone, end: end, fail: fail}
 }
 
-func (p *memPipe) Read() ([]byte, int, int, error) {
+func (p *memPipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 	var f frame
 	select {
 	case f = <-p.in:
@@ -95,13 +97,13 @@ func (p *memPipe) Read() ([]byte, int, int, error) {
 		select {
 		case f = <-p.in:
 		case <-p.gone:
-			return nil, 0, 0, io.ErrUnexpectedEOF
+			return nil, 0, 0, nil, io.ErrUnexpectedEOF
 		}
 	}
 	if f.close != nil {
-		return nil, 0, 0, CloseError{Reason: *f.close}
+		return nil, 0, 0, nil, CloseError{Reason: *f.close}
 	}
-	return f.data, f.cols, f.rows, nil
+	return f.data, f.cols, f.rows, f.cmd, nil
 }
 
 func (p *memPipe) put(f frame) error {
@@ -121,6 +123,9 @@ func (p *memPipe) put(f frame) error {
 
 func (p *memPipe) Write(b []byte) error        { return p.put(frame{data: bytes.Clone(b)}) } // a real pipe sends before Write returns
 func (p *memPipe) Resize(cols, rows int) error { return p.put(frame{cols: cols, rows: rows}) }
+func (p *memPipe) Command(c *gatewayv1.ModeratorCommand) error {
+	return p.put(frame{cmd: c})
+}
 func (p *memPipe) Close(reason string) error {
 	if err := p.put(frame{close: &reason}); err != nil && !errors.Is(err, errPipeClosed) {
 		return err
@@ -244,7 +249,7 @@ func readClose(t *testing.T, p Pipe) string {
 // the stream ended without one.
 func closeReason(p Pipe) string {
 	for {
-		_, _, _, err := p.Read()
+		_, _, _, _, err := p.Read()
 		if err == nil {
 			continue
 		}

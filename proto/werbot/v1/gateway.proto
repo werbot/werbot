@@ -15,6 +15,7 @@ message Gateway {
   string ssh_address = 7; // host:port clients dial; empty until set
   string host_key = 8;    // pool host key in authorized_keys format
   string ws_url = 9;      // WebSocket endpoint clients dial; empty until set
+  bool degraded = 10;     // online instances report different module sets
 }
 
 message GatewayInstance {
@@ -27,6 +28,7 @@ message GatewayInstance {
   google.protobuf.Timestamp cert_expires_at = 7;
   string client_ip = 8;
   google.protobuf.Timestamp created_at = 9;
+  repeated string modules = 10; // modules the instance initialized, ascending
 }
 
 message JoinToken {

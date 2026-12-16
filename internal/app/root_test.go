@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/cli"
 )
 
 func TestRootHelpListsCommands(t *testing.T) {
@@ -50,4 +52,21 @@ func TestRoleRejectsExtraArgs(t *testing.T) {
 		err := Run(context.Background(), []string{role, "x"}, env(nil), io.Discard)
 		assert.ErrorContains(t, err, "unknown command", role)
 	}
+}
+
+// TestRootUsesBinaryName: the root command takes the name werbot.Main got,
+// so werbot-ee --help says werbot-ee; without a name it stays werbot-server.
+func TestRootUsesBinaryName(t *testing.T) {
+	help := func(ctx context.Context) string {
+		var out bytes.Buffer
+		require.NoError(t, Run(ctx, []string{"--help"}, env(nil), &out))
+		return out.String()
+	}
+	assert.Contains(t, help(context.Background()), "werbot-server [command]", "positive control: the default name")
+	for _, name := range []string{"werbot-server", "werbot-ee"} {
+		out := help(cli.WithName(context.Background(), name))
+		assert.Contains(t, out, name+" [command]")
+		assert.Contains(t, out, name+" [command] --help")
+	}
+	assert.NotContains(t, help(cli.WithName(context.Background(), "werbot-ee")), "werbot-server")
 }

@@ -1,10 +1,41 @@
 -- name: GetSigningKey :one
-SELECT ciphertext, key_id FROM oauth_signing_key WHERE id = 1;
+SELECT * FROM oauth_signing_key WHERE id = 1;
 
 -- name: InsertSigningKey :exec
-INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk)
-VALUES (1, @ciphertext, @key_id, @public_jwk)
+-- Concurrent first uses race here: the first insert wins, the rest re-read.
+INSERT INTO oauth_signing_key (id, ciphertext, key_id, public_jwk, crypto_ciphertext, crypto_key_id)
+VALUES (1, @ciphertext, @key_id::text, @public_jwk, @crypto_ciphertext, @crypto_key_id::text)
 ON CONFLICT (id) DO NOTHING;
+
+-- name: SetSigningCryptoKey :exec
+-- Backfills the op CryptoKey once; a concurrent backfill of the same value is a no-op.
+UPDATE oauth_signing_key SET crypto_ciphertext = @crypto_ciphertext, crypto_key_id = @crypto_key_id::text
+WHERE id = 1 AND crypto_ciphertext IS NULL;
+
+-- name: LockSigningKey :one
+SELECT * FROM oauth_signing_key WHERE id = 1 FOR UPDATE;
+
+-- name: StartSigningKeyRotation :one
+-- The organization of a key store key holds both keys (one org_id per row).
+UPDATE oauth_signing_key SET next_ciphertext = @next_ciphertext, next_key_id = sqlc.narg(next_key_id),
+    next_key_store = sqlc.narg(next_key_store), next_key_ref = sqlc.narg(next_key_ref), next_public_jwk = @next_public_jwk,
+    org_id = coalesce(sqlc.narg(org_id), org_id), rotation_state = 'rotating', rotation_started_at = @started_at::timestamptz
+WHERE id = 1
+RETURNING *;
+
+-- name: FinishSigningKeyRotation :one
+-- The next key becomes the current one; the old key is dropped, and so is
+-- the organization once no key is in a key store.
+UPDATE oauth_signing_key SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id,
+    key_store = next_key_store, key_ref = next_key_ref, public_jwk = next_public_jwk,
+    org_id = CASE WHEN next_key_ref IS NULL THEN NULL ELSE org_id END,
+    next_ciphertext = NULL, next_key_id = NULL, next_key_store = NULL, next_key_ref = NULL, next_public_jwk = NULL,
+    rotation_state = 'standby', rotation_started_at = NULL
+WHERE id = 1 AND rotation_state = 'rotating'
+RETURNING *;
+
+-- name: NotifySigningKeyChanged :exec
+SELECT pg_notify(@channel::text, '');
 
 -- name: CreateAuthRequest :one
 -- Also drops requests that ended over an hour ago (no cleanup job).
@@ -97,11 +128,12 @@ UPDATE oauth_device_code SET status = 'denied'
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: GetLiveCLISession :one
--- The session of a refresh token, if live under the current settings.
--- agent_id with client_id werbot-cli: an agent profile; with a URL
--- client_id: an MCP client session.
+-- The session of a refresh token, if live under the current settings and
+-- its member enabled. agent_id with client_id werbot-cli: an agent profile;
+-- with a URL client_id: an MCP client session.
 SELECT c.id, c.org_id, c.user_id, c.client_id, c.agent_id FROM cli_session c
 JOIN org_setting s ON s.org_id = c.org_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 WHERE c.refresh_hash = @refresh_hash AND c.revoked_at IS NULL AND c.expires_at > now()
   AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now();
 
@@ -127,11 +159,11 @@ WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL
 RETURNING org_id;
 
 -- name: LiveCLISessionMember :one
--- A token exchange subject: its werbot-cli session is live and its user a
--- member; an agent profile also names its agent. An MCP client session is
--- never a subject.
+-- A token exchange subject: its werbot-cli session is live and its user an
+-- enabled member; an agent profile also names its agent. An MCP client
+-- session is never a subject.
 SELECT c.id, c.agent_id, a.name AS agent_name FROM cli_session c
-JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 LEFT JOIN agent a ON a.id = c.agent_id AND a.org_id = c.org_id
 WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND c.client_id = 'werbot-cli'
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now();

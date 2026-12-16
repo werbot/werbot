@@ -25,13 +25,13 @@ const (
 
 // SecretStore is an external secret store offered to the caller's pool. It
 // holds no login material: the gateway asks for it with GetSecretStoreAuth
-// (approle, token) or IssueWorkloadJWT (jwt).
+// (secret material), IssueWorkloadJWT (jwt) or IssueWorkloadCert (cert).
 type SecretStore struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// unique in the organization; the store of a vault:// reference
+	// unique in the organization; the store of a <scheme>://<store>/... reference
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// "vault"
+	// "vault" or another kind of the server
 	Kind    string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	Address string `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
 	// "" sends no namespace header
@@ -40,9 +40,9 @@ type SecretStore struct {
 	CaPem string `protobuf:"bytes,6,opt,name=ca_pem,json=caPem,proto3" json:"ca_pem,omitempty"`
 	// KV mount -> version (1 or 2); other mounts are detected
 	KvMounts map[string]int32 `protobuf:"bytes,7,rep,name=kv_mounts,json=kvMounts,proto3" json:"kv_mounts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	// "jwt", "kubernetes", "approle" or "token"
+	// a login method of the kind
 	AuthMethod string `protobuf:"bytes,8,opt,name=auth_method,json=authMethod,proto3" json:"auth_method,omitempty"`
-	// role, role_id, mount, audience; never a secret
+	// the method's settings (vault: role, role_id, mount, audience); never a secret
 	AuthConfig map[string]string `protobuf:"bytes,9,rep,name=auth_config,json=authConfig,proto3" json:"auth_config,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// the resources of the pool with a reference to this store, ascending
 	ResourceIds   []string `protobuf:"bytes,10,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
@@ -157,10 +157,14 @@ type SecretFetch struct {
 	Store string                 `protobuf:"bytes,1,opt,name=store,proto3" json:"store,omitempty"`
 	Mount string                 `protobuf:"bytes,2,opt,name=mount,proto3" json:"mount,omitempty"`
 	Path  string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
-	// the KV v2 version of the reference; 0 is the latest
+	// the KV v2 version of a vault reference; 0 is the latest
 	Version int32 `protobuf:"varint,4,opt,name=version,proto3" json:"version,omitempty"`
 	// "" for a fetched value, else the refusal
-	Error         string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	// the value was read again after the target refused the first one
+	Refetch bool `protobuf:"varint,6,opt,name=refetch,proto3" json:"refetch,omitempty"`
+	// the version of a reference of another kind; "" is the current one
+	VersionId     string `protobuf:"bytes,7,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -230,8 +234,22 @@ func (x *SecretFetch) GetError() string {
 	return ""
 }
 
-// GetSecretStoreAuthRequest asks for the login secret of an approle or token
-// store offered to the caller's pool.
+func (x *SecretFetch) GetRefetch() bool {
+	if x != nil {
+		return x.Refetch
+	}
+	return false
+}
+
+func (x *SecretFetch) GetVersionId() string {
+	if x != nil {
+		return x.VersionId
+	}
+	return ""
+}
+
+// GetSecretStoreAuthRequest asks for the login secret of a store offered to
+// the caller's pool whose method logs in with a secret.
 type GetSecretStoreAuthRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	StoreId       string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
@@ -276,7 +294,8 @@ func (x *GetSecretStoreAuthRequest) GetStoreId() string {
 	return ""
 }
 
-// GetSecretStoreAuthResponse holds the secret_id (approle) or the Vault token (token).
+// GetSecretStoreAuthResponse holds the secret (vault: the secret_id of
+// approle or the token of token).
 type GetSecretStoreAuthResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Secret        string                 `protobuf:"bytes,1,opt,name=secret,proto3" json:"secret,omitempty"`
@@ -421,6 +440,116 @@ func (x *IssueWorkloadJWTResponse) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// IssueWorkloadCertRequest asks for a client certificate of the caller for
+// a store offered to its pool whose method logs in with a certificate. The
+// CSR's key must be ECDSA P-256; its subject is ignored.
+type IssueWorkloadCertRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreId       string                 `protobuf:"bytes,1,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"`
+	CsrDer        []byte                 `protobuf:"bytes,2,opt,name=csr_der,json=csrDer,proto3" json:"csr_der,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueWorkloadCertRequest) Reset() {
+	*x = IssueWorkloadCertRequest{}
+	mi := &file_gateway_v1_tunnel_secrets_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueWorkloadCertRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueWorkloadCertRequest) ProtoMessage() {}
+
+func (x *IssueWorkloadCertRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gateway_v1_tunnel_secrets_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueWorkloadCertRequest.ProtoReflect.Descriptor instead.
+func (*IssueWorkloadCertRequest) Descriptor() ([]byte, []int) {
+	return file_gateway_v1_tunnel_secrets_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *IssueWorkloadCertRequest) GetStoreId() string {
+	if x != nil {
+		return x.StoreId
+	}
+	return ""
+}
+
+func (x *IssueWorkloadCertRequest) GetCsrDer() []byte {
+	if x != nil {
+		return x.CsrDer
+	}
+	return nil
+}
+
+// IssueWorkloadCertResponse holds the PEM certificate signed by the
+// organization's workload CA.
+type IssueWorkloadCertResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	CertPem []byte                 `protobuf:"bytes,1,opt,name=cert_pem,json=certPem,proto3" json:"cert_pem,omitempty"`
+	// when the certificate expires
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueWorkloadCertResponse) Reset() {
+	*x = IssueWorkloadCertResponse{}
+	mi := &file_gateway_v1_tunnel_secrets_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueWorkloadCertResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueWorkloadCertResponse) ProtoMessage() {}
+
+func (x *IssueWorkloadCertResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gateway_v1_tunnel_secrets_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueWorkloadCertResponse.ProtoReflect.Descriptor instead.
+func (*IssueWorkloadCertResponse) Descriptor() ([]byte, []int) {
+	return file_gateway_v1_tunnel_secrets_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *IssueWorkloadCertResponse) GetCertPem() []byte {
+	if x != nil {
+		return x.CertPem
+	}
+	return nil
+}
+
+func (x *IssueWorkloadCertResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
 var File_gateway_v1_tunnel_secrets_proto protoreflect.FileDescriptor
 
 const file_gateway_v1_tunnel_secrets_proto_rawDesc = "" +
@@ -446,13 +575,16 @@ const file_gateway_v1_tunnel_secrets_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\x1a=\n" +
 	"\x0fAuthConfigEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfb\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd5\x02\n" +
 	"\vSecretFetch\x12.\n" +
 	"\x05store\x18\x01 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-z0-9-]{1,63}$R\x05store\x12\x1e\n" +
 	"\x05mount\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\x05mount\x12\x1c\n" +
 	"\x04path\x18\x03 \x01(\tB\b\xbaH\x05r\x03(\x80\x04R\x04path\x12!\n" +
 	"\aversion\x18\x04 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\aversion\x12[\n" +
-	"\x05error\x18\x05 \x01(\tBE\xbaHBr@R\x00R\x1ccredential store unavailableR\x1ecredential reference not foundR\x05error\"@\n" +
+	"\x05error\x18\x05 \x01(\tBE\xbaHBr@R\x00R\x1ccredential store unavailableR\x1ecredential reference not foundR\x05error\x12\x18\n" +
+	"\arefetch\x18\x06 \x01(\bR\arefetch\x12>\n" +
+	"\n" +
+	"version_id\x18\a \x01(\tB\x1f\xbaH\x1cr\x1a2\x18^[A-Za-z0-9._:-]{0,128}$R\tversionId\"@\n" +
 	"\x19GetSecretStoreAuthRequest\x12#\n" +
 	"\bstore_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\astoreId\"4\n" +
 	"\x1aGetSecretStoreAuthResponse\x12\x16\n" +
@@ -461,6 +593,14 @@ const file_gateway_v1_tunnel_secrets_proto_rawDesc = "" +
 	"\bstore_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\astoreId\"g\n" +
 	"\x18IssueWorkloadJWTResponse\x12\x10\n" +
 	"\x03jwt\x18\x01 \x01(\tR\x03jwt\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"d\n" +
+	"\x18IssueWorkloadCertRequest\x12#\n" +
+	"\bstore_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\astoreId\x12#\n" +
+	"\acsr_der\x18\x02 \x01(\fB\n" +
+	"\xbaH\az\x05\x10\x01\x18\x80 R\x06csrDer\"q\n" +
+	"\x19IssueWorkloadCertResponse\x12\x19\n" +
+	"\bcert_pem\x18\x01 \x01(\fR\acertPem\x129\n" +
 	"\n" +
 	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAtB\xa0\x01\n" +
 	"\x0ecom.gateway.v1B\x12TunnelSecretsProtoP\x01Z1github.com/werbot/werbot/gen/gateway/v1;gatewayv1\xa2\x02\x03GXX\xaa\x02\n" +
@@ -479,7 +619,7 @@ func file_gateway_v1_tunnel_secrets_proto_rawDescGZIP() []byte {
 	return file_gateway_v1_tunnel_secrets_proto_rawDescData
 }
 
-var file_gateway_v1_tunnel_secrets_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_gateway_v1_tunnel_secrets_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_gateway_v1_tunnel_secrets_proto_goTypes = []any{
 	(*SecretStore)(nil),                // 0: gateway.v1.SecretStore
 	(*SecretFetch)(nil),                // 1: gateway.v1.SecretFetch
@@ -487,19 +627,22 @@ var file_gateway_v1_tunnel_secrets_proto_goTypes = []any{
 	(*GetSecretStoreAuthResponse)(nil), // 3: gateway.v1.GetSecretStoreAuthResponse
 	(*IssueWorkloadJWTRequest)(nil),    // 4: gateway.v1.IssueWorkloadJWTRequest
 	(*IssueWorkloadJWTResponse)(nil),   // 5: gateway.v1.IssueWorkloadJWTResponse
-	nil,                                // 6: gateway.v1.SecretStore.KvMountsEntry
-	nil,                                // 7: gateway.v1.SecretStore.AuthConfigEntry
-	(*timestamppb.Timestamp)(nil),      // 8: google.protobuf.Timestamp
+	(*IssueWorkloadCertRequest)(nil),   // 6: gateway.v1.IssueWorkloadCertRequest
+	(*IssueWorkloadCertResponse)(nil),  // 7: gateway.v1.IssueWorkloadCertResponse
+	nil,                                // 8: gateway.v1.SecretStore.KvMountsEntry
+	nil,                                // 9: gateway.v1.SecretStore.AuthConfigEntry
+	(*timestamppb.Timestamp)(nil),      // 10: google.protobuf.Timestamp
 }
 var file_gateway_v1_tunnel_secrets_proto_depIdxs = []int32{
-	6, // 0: gateway.v1.SecretStore.kv_mounts:type_name -> gateway.v1.SecretStore.KvMountsEntry
-	7, // 1: gateway.v1.SecretStore.auth_config:type_name -> gateway.v1.SecretStore.AuthConfigEntry
-	8, // 2: gateway.v1.IssueWorkloadJWTResponse.expires_at:type_name -> google.protobuf.Timestamp
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	8,  // 0: gateway.v1.SecretStore.kv_mounts:type_name -> gateway.v1.SecretStore.KvMountsEntry
+	9,  // 1: gateway.v1.SecretStore.auth_config:type_name -> gateway.v1.SecretStore.AuthConfigEntry
+	10, // 2: gateway.v1.IssueWorkloadJWTResponse.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 3: gateway.v1.IssueWorkloadCertResponse.expires_at:type_name -> google.protobuf.Timestamp
+	4,  // [4:4] is the sub-list for method output_type
+	4,  // [4:4] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_gateway_v1_tunnel_secrets_proto_init() }
@@ -513,7 +656,7 @@ func file_gateway_v1_tunnel_secrets_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gateway_v1_tunnel_secrets_proto_rawDesc), len(file_gateway_v1_tunnel_secrets_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

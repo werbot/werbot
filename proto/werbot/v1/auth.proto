@@ -23,9 +23,14 @@ service AuthService {
   rpc BeginStepUp(BeginStepUpRequest) returns (BeginStepUpResponse);
   // Finishes a step-up of the caller's credential (session or CLI token).
   rpc CompleteStepUp(CompleteStepUpRequest) returns (CompleteStepUpResponse);
-  // Public: the enabled OIDC identity providers of the installation, for the
-  // login page (start at /api/oidc/{id}/start).
+  // Public: the enabled identity providers of the installation, for the
+  // login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+  // (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
   rpc ListIdentityProviders(AuthServiceListIdentityProvidersRequest) returns (AuthServiceListIdentityProvidersResponse);
+  // Public: checks login and password at a form identity provider (password
+  // true in ListIdentityProviders). Answers like Login: the session cookie,
+  // or, for a user with a second factor, the mfa_token for CompleteMFA.
+  rpc LoginExternal(LoginExternalRequest) returns (LoginExternalResponse);
 }
 
 message GetSetupStateRequest {}
@@ -123,4 +128,24 @@ message AuthServiceListIdentityProvidersResponse {
 message IdentityProviderRef {
   string id = 1;
   string name = 2;
+  // "oidc", or the kind of a module connector ("saml", "ldap").
+  string kind = 3;
+  // Signs in with a login and password form (LoginExternal), not a redirect.
+  bool password = 4;
+}
+
+message LoginExternalRequest {
+  string idp_id = 1 [(buf.validate.field).string.uuid = true];
+  string login = 2 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
+  string password = 3 [(buf.validate.field).string = {min_len: 1, max_len: 1024}];
+}
+message LoginExternalResponse {
+  // Set when the user has a second factor: no session cookie was set.
+  bool mfa_required = 1;
+  // Single use, 5 minutes; a wrong factor does not spend it.
+  string mfa_token = 2;
+  // Subset of "webauthn", "totp", "recovery", in that order.
+  repeated string methods = 3;
+  // JSON of the WebAuthn assertion options when methods has "webauthn".
+  bytes webauthn_options = 4;
 }

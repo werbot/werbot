@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ed25519"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -41,8 +42,7 @@ const (
 // and they must neither reach the network nor hold River's Stop. The embedded
 // gateway looks for the first organization every 100ms instead of 5s.
 func TestMain(m *testing.M) {
-	feedsConfig.BlocklistURL = "http://127.0.0.1:1/"
-	feedsConfig.GeoIPURL = "http://127.0.0.1:1/%s"
+	DisableFeedDownloads()
 	orgPollInterval = 100 * time.Millisecond
 	os.Exit(m.Run())
 }
@@ -79,9 +79,8 @@ func testServeOpts(t *testing.T, cfg config.Config, pool *pgxpool.Pool) serveOpt
 	require.NoError(t, err)
 	signer, err := session.LoadSigner(context.Background(), pool, box)
 	require.NoError(t, err)
-	key, err := oauth.LoadSigningKey(context.Background(), pool, box)
-	require.NoError(t, err)
-	return serveOpts{CA: ca, Signer: signer, OAuthKey: key, Box: box}
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, box))
+	return serveOpts{CA: ca, Signer: signer, Box: box}
 }
 
 func env(kv map[string]string) func(string) string {
@@ -107,25 +106,25 @@ func get(t *testing.T, url string) (int, string) {
 	return res.StatusCode, string(body)
 }
 
-// startServe runs serve in a goroutine, waits for /healthz and returns a stop
-// func that cancels ctx and asserts serve returns nil within 10s.
+// startServe runs serve in a goroutine, waits for /healthz (waitHealthz) and
+// returns a stop func that cancels ctx and asserts serve returns nil within 10s.
 func startServe(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, logger *slog.Logger) (stop func()) {
+	t.Helper()
+	return startServeKeys(t, cfg, pool, modules, ui, logger, nil)
+}
+
+// startServeKeys is startServe trusting the license issuers keys.
+func startServeKeys(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, logger *slog.Logger,
+	keys map[string]ed25519.PublicKey) (stop func()) {
 	t.Helper()
 	withTestDefaults(t, &cfg)
 	o := testServeOpts(t, cfg, pool)
+	o.LicenseKeys = keys
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
 		done <- serve(ctx, cfg, logger, pool, modules, ui, o)
 	}()
-	require.Eventually(t, func() bool {
-		res, err := http.Get("http://" + cfg.HTTPAddr + "/healthz")
-		if err != nil {
-			return false
-		}
-		_ = res.Body.Close()
-		return res.StatusCode == http.StatusOK
-	}, 5*time.Second, 20*time.Millisecond)
 	stopped := false
 	stop = func() {
 		if stopped {
@@ -141,6 +140,7 @@ func startServe(t *testing.T, cfg config.Config, pool *pgxpool.Pool, modules []s
 		}
 	}
 	t.Cleanup(stop)
+	waitHealthz(t, cfg.HTTPAddr, done)
 	return stop
 }
 
@@ -220,22 +220,6 @@ func TestServeMetrics(t *testing.T) {
 	assert.Regexp(t, regexp.MustCompile(`(?m)^werbot_db_pool_total_conns [1-9][0-9]*$`), out)
 
 	code, _ = get(t, "http://"+cfg.HTTPAddr+"/metrics")
-	assert.Equal(t, http.StatusNotFound, code)
-}
-
-func TestServeSkipsUnentitledModule(t *testing.T) {
-	pool, _ := dbtest.New(t)
-	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	modules := []sdk.Module{
-		{Name: "free", Init: func(_ context.Context, h sdk.Host) error { h.Handle("/x/free", ok); return nil }},
-		{Name: "paid", Feature: "saml", Init: func(_ context.Context, h sdk.Host) error { h.Handle("/x/paid", ok); return nil }},
-	}
-	cfg := config.Config{HTTPAddr: freeAddr(t), WebEmbedded: true}
-	startServe(t, cfg, pool, modules, fstest.MapFS{}, slog.New(slog.DiscardHandler))
-
-	code, _ := get(t, "http://"+cfg.HTTPAddr+"/x/free")
-	assert.Equal(t, http.StatusOK, code)
-	code, _ = get(t, "http://"+cfg.HTTPAddr+"/x/paid")
 	assert.Equal(t, http.StatusNotFound, code)
 }
 

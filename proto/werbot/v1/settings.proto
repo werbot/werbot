@@ -74,6 +74,17 @@ message OrgSettings {
   google.protobuf.Duration recording_retention = 11 [(buf.validate.field).duration = {
     gte: {}
   }];
+  // Base URL of an OpenAI-compatible chat API, e.g. "https://api.openai.com/v1"; empty: none.
+  string llm_base_url = 12 [(buf.validate.field).string.max_len = 2048];
+  // Model name sent to the LLM; empty: none.
+  string llm_model = 13 [
+    (buf.validate.field).string.pattern = "^[A-Za-z0-9._:/@-]{1,128}$",
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+  // LLM API key; write-only: answers always leave it empty. Empty with the path in update_mask removes the key.
+  string llm_api_key = 14 [(buf.validate.field).string.max_bytes = 4096];
+  // Read-only: llm_base_url, llm_model and a key are set.
+  bool llm_configured = 15;
 }
 
 message GetSettingsRequest {}

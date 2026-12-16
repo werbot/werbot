@@ -4,6 +4,8 @@ Werbot is configured only through environment variables. Every `werbot-server ga
 
 Variables that are `required` make the process refuse to start when they are empty. The tables below list every variable the code reads.
 
+Some settings belong to an organization, not to the process: owners and admins change them on **Organization, Settings** or through `SettingsService`. Among them is the LLM endpoint for command explanations ([llm.md](llm.md)); it has no environment variable. The Enterprise license is stored in the database too ([enterprise.md](enterprise.md#license)).
+
 ## Server (`werbot-server server`, `werbot-server migrate`)
 
 | Variable | Default | Description |
@@ -35,6 +37,8 @@ Variables that are `required` make the process refuse to start when they are emp
 | `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK` | `false` | See [Embedded gateway](#embedded-gateway). |
 | `WERBOT_GEOIP_URL` | `https://download.db-ip.com/free/dbip-country-lite-%s.mmdb.gz` | Country database for country rules; see [GeoIP database](#geoip-database). |
 | `WERBOT_AUDIT_RETENTION` | empty (keep forever) | How long audit events and query events are kept: a Go duration of at least `720h`, for example `8760h`; any other value fails the start. Data is dropped in whole calendar months (UTC), also when an audit export sink has not delivered it yet. |
+| `WERBOT_KMS_AWS_ENDPOINT` | empty (the region's AWS KMS host) | Enterprise: the endpoint of every `aws_kms` key store client, for a FIPS endpoint (`https://kms-fips.<region>.amazonaws.com`) or a VPC interface endpoint without private DNS. An `https://` base URL without path, query or credentials; `http://` only for a loopback IP (`127.0.0.0/8`, `::1`; not a host name, `localhost` included). Any other value fails the start. Set the same value on every server of a cluster: each server signs with the stores. |
+| `WERBOT_SAFEHTTP_ALLOW` | empty | Comma-separated CIDRs, IP addresses and host names of internal systems that modules may call; see [Private addresses for modules](#private-addresses-for-modules). An entry that is none of these fails the start. |
 
 ### Embedded gateway
 
@@ -43,6 +47,16 @@ Variables that are `required` make the process refuse to start when they are emp
 Because it runs inside the server process, it refuses by default target addresses on the server's own host: loopback (`127.0.0.0/8`, `::1`), link-local including cloud metadata (`169.254.0.0/16`, `fe80::/10`), multicast (including interface-local `ff01::/16`), unspecified (`0.0.0.0`, `::`), and every address the host of `WERBOT_DATABASE_URL` resolves to. The check runs on the resolved address when a session opens (the user gets `Access denied`, audited as `target_not_allowed`) and again on every connect. It covers `telnet`, `tcp` and `udp` sessions and health probes, not `ssh` resources: they keep their own dial, so a loopback `ssh` resource connects while its health shows `unhealthy` with the refusal. Other addresses of the host and its LAN stay reachable: restrict them with resource endpoints and access bindings.
 
 `WERBOT_LOCAL_POOL_ALLOW_LOOPBACK=true` turns the check off, which a same-host database or target needs. Standalone gateways are not affected. With `true` the embedded gateway may also send the server pod's Kubernetes service account token to a secret store that uses the [`kubernetes` method](vault.md#kubernetes). The embedded gateway enrolls again by itself when its certificate expires.
+
+### Private addresses for modules
+
+Enterprise modules call the systems an organization admin names, such as Jira or ServiceNow, through one HTTP client that refuses every special-purpose address: loopback, private networks, link-local and the like. `WERBOT_SAFEHTTP_ALLOW` lets the operator of the server open some of them for that client, so a Jira Data Center or ServiceNow instance on the internal network can be reached. Only the operator sets it, never an organization admin, because an open address is open for every organization of the server.
+
+- A CIDR (`10.20.0.0/16`) or an IP address (`10.20.0.7`) lets the client connect to the addresses inside it, whatever host name the URL uses.
+- A host name (`jira.corp.example`) lets the client connect to any address that name resolves to, but only for URLs whose host is that name (ignoring case).
+- Link-local addresses (`169.254.0.0/16`, `fe80::/10`), the cloud metadata addresses `fd00:ec2::254` and `100.100.100.200`, unspecified (`0.0.0.0`, `::`) and multicast addresses stay refused even when an entry covers them, also when a listed host name resolves to them.
+
+The list applies only to the module client (`Host.SafeHTTP` of the [module sdk](api-stability.md)). The server's own fetches of OAuth client metadata documents and upstream MCP servers ignore it. List only the hosts or networks the modules need: every organization admin can point a module at them.
 
 ## Gateway (`werbot-server gateway`)
 

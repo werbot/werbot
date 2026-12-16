@@ -136,15 +136,16 @@ func (h *Handler) CompleteStepUp(ctx context.Context, req *connect.Request[werbo
 	return connect.NewResponse(&werbotv1.CompleteStepUpResponse{}), nil
 }
 
-// ListIdentityProviders is public: the login page offers the enabled IdPs.
+// ListIdentityProviders is public: the login page offers the enabled IdPs,
+// OIDC and those of the licensed module connectors.
 func (h *Handler) ListIdentityProviders(ctx context.Context, _ *connect.Request[werbotv1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[werbotv1.AuthServiceListIdentityProvidersResponse], error) {
-	refs, err := h.svc.IdentityProviders(ctx)
+	idps, err := h.svc.LoginProviders(ctx)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	res := &werbotv1.AuthServiceListIdentityProvidersResponse{}
-	for _, r := range refs {
-		res.Providers = append(res.Providers, &werbotv1.IdentityProviderRef{Id: r.ID.String(), Name: r.Name})
+	for _, p := range idps {
+		res.Providers = append(res.Providers, &werbotv1.IdentityProviderRef{Id: p.ID.String(), Name: p.Name, Kind: p.Kind, Password: p.Password})
 	}
 	return connect.NewResponse(res), nil
 }

@@ -785,6 +785,96 @@ func (*TerminateSessionResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_session_proto_rawDescGZIP(), []int{9}
 }
 
+type ModerateSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModerateSessionRequest) Reset() {
+	*x = ModerateSessionRequest{}
+	mi := &file_werbot_v1_session_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModerateSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModerateSessionRequest) ProtoMessage() {}
+
+func (x *ModerateSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_session_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModerateSessionRequest.ProtoReflect.Descriptor instead.
+func (*ModerateSessionRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_session_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ModerateSessionRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// ticket_id is a moderate stream ticket valid for 30s, for
+// GET /api/sessions/{id}/moderate?ticket=<ticket_id>.
+type ModerateSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TicketId      string                 `protobuf:"bytes,1,opt,name=ticket_id,json=ticketId,proto3" json:"ticket_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModerateSessionResponse) Reset() {
+	*x = ModerateSessionResponse{}
+	mi := &file_werbot_v1_session_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModerateSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModerateSessionResponse) ProtoMessage() {}
+
+func (x *ModerateSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_session_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModerateSessionResponse.ProtoReflect.Descriptor instead.
+func (*ModerateSessionResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_session_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ModerateSessionResponse) GetTicketId() string {
+	if x != nil {
+		return x.TicketId
+	}
+	return ""
+}
+
 var File_werbot_v1_session_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_session_proto_rawDesc = "" +
@@ -853,17 +943,22 @@ const file_werbot_v1_session_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12\"\n" +
 	"\x06reason\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x06reason\"\x1a\n" +
-	"\x18TerminateSessionResponse*d\n" +
+	"\x18TerminateSessionResponse\"2\n" +
+	"\x16ModerateSessionRequest\x12\x18\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"6\n" +
+	"\x17ModerateSessionResponse\x12\x1b\n" +
+	"\tticket_id\x18\x01 \x01(\tR\bticketId*d\n" +
 	"\rSessionStatus\x12\x1e\n" +
 	"\x1aSESSION_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SESSION_STATUS_ACTIVE\x10\x01\x12\x18\n" +
-	"\x14SESSION_STATUS_ENDED\x10\x022\xff\x02\n" +
+	"\x14SESSION_STATUS_ENDED\x10\x022\xd9\x03\n" +
 	"\x0eSessionService\x12O\n" +
 	"\fListSessions\x12\x1e.werbot.v1.ListSessionsRequest\x1a\x1f.werbot.v1.ListSessionsResponse\x12e\n" +
 	"\n" +
 	"GetSession\x12*.werbot.v1.SessionServiceGetSessionRequest\x1a+.werbot.v1.SessionServiceGetSessionResponse\x12X\n" +
 	"\x0fVerifyRecording\x12!.werbot.v1.VerifyRecordingRequest\x1a\".werbot.v1.VerifyRecordingResponse\x12[\n" +
-	"\x10TerminateSession\x12\".werbot.v1.TerminateSessionRequest\x1a#.werbot.v1.TerminateSessionResponseB\x93\x01\n" +
+	"\x10TerminateSession\x12\".werbot.v1.TerminateSessionRequest\x1a#.werbot.v1.TerminateSessionResponse\x12X\n" +
+	"\x0fModerateSession\x12!.werbot.v1.ModerateSessionRequest\x1a\".werbot.v1.ModerateSessionResponseB\x93\x01\n" +
 	"\rcom.werbot.v1B\fSessionProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -880,7 +975,7 @@ func file_werbot_v1_session_proto_rawDescGZIP() []byte {
 }
 
 var file_werbot_v1_session_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_werbot_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_werbot_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_werbot_v1_session_proto_goTypes = []any{
 	(SessionStatus)(0),                       // 0: werbot.v1.SessionStatus
 	(*Recording)(nil),                        // 1: werbot.v1.Recording
@@ -893,14 +988,16 @@ var file_werbot_v1_session_proto_goTypes = []any{
 	(*VerifyRecordingResponse)(nil),          // 8: werbot.v1.VerifyRecordingResponse
 	(*TerminateSessionRequest)(nil),          // 9: werbot.v1.TerminateSessionRequest
 	(*TerminateSessionResponse)(nil),         // 10: werbot.v1.TerminateSessionResponse
-	(*timestamppb.Timestamp)(nil),            // 11: google.protobuf.Timestamp
+	(*ModerateSessionRequest)(nil),           // 11: werbot.v1.ModerateSessionRequest
+	(*ModerateSessionResponse)(nil),          // 12: werbot.v1.ModerateSessionResponse
+	(*timestamppb.Timestamp)(nil),            // 13: google.protobuf.Timestamp
 }
 var file_werbot_v1_session_proto_depIdxs = []int32{
-	11, // 0: werbot.v1.Session.started_at:type_name -> google.protobuf.Timestamp
-	11, // 1: werbot.v1.Session.ended_at:type_name -> google.protobuf.Timestamp
+	13, // 0: werbot.v1.Session.started_at:type_name -> google.protobuf.Timestamp
+	13, // 1: werbot.v1.Session.ended_at:type_name -> google.protobuf.Timestamp
 	1,  // 2: werbot.v1.Session.recording:type_name -> werbot.v1.Recording
-	11, // 3: werbot.v1.ListSessionsRequest.from:type_name -> google.protobuf.Timestamp
-	11, // 4: werbot.v1.ListSessionsRequest.to:type_name -> google.protobuf.Timestamp
+	13, // 3: werbot.v1.ListSessionsRequest.from:type_name -> google.protobuf.Timestamp
+	13, // 4: werbot.v1.ListSessionsRequest.to:type_name -> google.protobuf.Timestamp
 	0,  // 5: werbot.v1.ListSessionsRequest.status:type_name -> werbot.v1.SessionStatus
 	2,  // 6: werbot.v1.ListSessionsResponse.sessions:type_name -> werbot.v1.Session
 	2,  // 7: werbot.v1.SessionServiceGetSessionResponse.session:type_name -> werbot.v1.Session
@@ -908,12 +1005,14 @@ var file_werbot_v1_session_proto_depIdxs = []int32{
 	5,  // 9: werbot.v1.SessionService.GetSession:input_type -> werbot.v1.SessionServiceGetSessionRequest
 	7,  // 10: werbot.v1.SessionService.VerifyRecording:input_type -> werbot.v1.VerifyRecordingRequest
 	9,  // 11: werbot.v1.SessionService.TerminateSession:input_type -> werbot.v1.TerminateSessionRequest
-	4,  // 12: werbot.v1.SessionService.ListSessions:output_type -> werbot.v1.ListSessionsResponse
-	6,  // 13: werbot.v1.SessionService.GetSession:output_type -> werbot.v1.SessionServiceGetSessionResponse
-	8,  // 14: werbot.v1.SessionService.VerifyRecording:output_type -> werbot.v1.VerifyRecordingResponse
-	10, // 15: werbot.v1.SessionService.TerminateSession:output_type -> werbot.v1.TerminateSessionResponse
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
+	11, // 12: werbot.v1.SessionService.ModerateSession:input_type -> werbot.v1.ModerateSessionRequest
+	4,  // 13: werbot.v1.SessionService.ListSessions:output_type -> werbot.v1.ListSessionsResponse
+	6,  // 14: werbot.v1.SessionService.GetSession:output_type -> werbot.v1.SessionServiceGetSessionResponse
+	8,  // 15: werbot.v1.SessionService.VerifyRecording:output_type -> werbot.v1.VerifyRecordingResponse
+	10, // 16: werbot.v1.SessionService.TerminateSession:output_type -> werbot.v1.TerminateSessionResponse
+	12, // 17: werbot.v1.SessionService.ModerateSession:output_type -> werbot.v1.ModerateSessionResponse
+	13, // [13:18] is the sub-list for method output_type
+	8,  // [8:13] is the sub-list for method input_type
 	8,  // [8:8] is the sub-list for extension type_name
 	8,  // [8:8] is the sub-list for extension extendee
 	0,  // [0:8] is the sub-list for field type_name
@@ -930,7 +1029,7 @@ func file_werbot_v1_session_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_session_proto_rawDesc), len(file_werbot_v1_session_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

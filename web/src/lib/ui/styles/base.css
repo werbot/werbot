@@ -30,3 +30,10 @@
 .miso-scroll::-webkit-scrollbar-thumb:hover {
 	background: var(--miso-scroll-major);
 }
+
+/* A form that dims its whole disabled fieldset once, also for controls without
+   a disabled look of their own (toggle, segmented, chips); the controls with
+   one skip it inside (FilledField, FilledSelect, Checkbox). */
+.miso-dim-fieldset:disabled {
+	opacity: 0.6;
+}

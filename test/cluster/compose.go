@@ -26,6 +26,23 @@ var standDir = func() string {
 	return filepath.Dir(file)
 }()
 
+// binDir holds everything the harness writes: builds and certificates.
+// CLUSTER_BIN_DIR moves it out of the package directory (EE stands use this
+// module read-only from the module cache); compose mounts it through the same
+// variable, which every compose call gets as this absolute path.
+var binDir = resolveBinDir(os.Getenv("CLUSTER_BIN_DIR"))
+
+// resolveBinDir is dir made absolute, or .bin of the package when dir is empty.
+func resolveBinDir(dir string) string {
+	if dir == "" {
+		return filepath.Join(standDir, ".bin")
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
+}
+
 // Project is the compose project: COMPOSE_PROJECT_NAME (`make e2e-cluster` sets it) or werbot-cluster.
 func Project() string {
 	if p := os.Getenv("COMPOSE_PROJECT_NAME"); p != "" {
@@ -66,17 +83,20 @@ func (s *Stand) ComposeIn(ctx context.Context, stdin string, args ...string) (st
 }
 
 // command is docker compose args on both compose files of the stand (the
-// phase-3 targets are under the profile p3) with the Up interpolation
-// environment and env over it. down always covers the profile p3: an earlier
-// phase-3 run never leaves its containers behind.
+// phase-3 targets are under the profile p3) and Options.Files after them,
+// with the Up interpolation environment and env over it. down always covers
+// the profile p3: an earlier phase-3 run never leaves its containers behind.
 func (s *Stand) command(ctx context.Context, env map[string]string, args []string) *exec.Cmd {
 	full := []string{"compose", "-p", s.project, "-f", filepath.Join(standDir, "docker-compose.yaml"),
 		"-f", filepath.Join(standDir, "..", "targets", "phase3.yaml")}
+	for _, f := range s.files {
+		full = append(full, "-f", f)
+	}
 	if len(args) > 0 && args[0] == "down" {
 		full = append(full, "--profile", "p3")
 	}
 	cmd := exec.CommandContext(ctx, "docker", append(full, args...)...) //nolint:gosec // fixed binary, arguments from the harness
-	cmd.Env = os.Environ()
+	cmd.Env = append(os.Environ(), "CLUSTER_BIN_DIR="+binDir)
 	for _, m := range []map[string]string{s.env, env} {
 		for k, v := range m {
 			cmd.Env = append(cmd.Env, k+"="+v)
@@ -157,18 +177,28 @@ func (s *Stand) inspect(ctx context.Context, service string) (Container, error) 
 
 // CertDir holds the stand's certificates (p3stand.WriteCerts): the servers
 // and gateways mount it at /certs and trust its ca.pem.
-var CertDir = filepath.Join(standDir, ".bin", "certs")
+var CertDir = filepath.Join(binDir, "certs")
 
-// buildTargets builds the static echo target (ruling C5) and SSH target
-// (stage 16 ruling G3) for the docker server's architecture into .bin, and
-// writes the certificates before any container that trusts them starts.
-func buildTargets(ctx context.Context) error {
+// buildStand builds into the bin directory what the stand mounts and runs
+// before Up starts any container.
+func buildStand(ctx context.Context) error {
 	env, err := linuxEnv(ctx)
 	if err != nil {
 		return err
 	}
+	if err := buildTargets(ctx, env); err != nil {
+		return err
+	}
+	return buildWerbot(ctx) // werbot connect on this host (scenario 14, L1)
+}
+
+// buildTargets builds the static echo target (ruling C5) and SSH target
+// (stage 16 ruling G3) with env (linuxEnv: the docker server's architecture)
+// into the bin directory, and writes the certificates before any container
+// that trusts them starts.
+func buildTargets(ctx context.Context, env []string) error {
 	for _, name := range []string{"echotarget", "sshtarget"} {
-		if err := goBuild(ctx, env, filepath.Join(standDir, ".bin", name), "./internal/e2e/"+name); err != nil {
+		if err := goBuild(ctx, env, filepath.Join(binDir, name), "./internal/e2e/"+name); err != nil {
 			return err
 		}
 	}
@@ -176,13 +206,13 @@ func buildTargets(ctx context.Context) error {
 }
 
 // BuildWerbotLinux builds werbot for the docker server's architecture into
-// .bin/werbot-linux, the binary the phase-3 hosts mount.
+// werbot-linux of the bin directory, the binary the phase-3 hosts mount.
 func BuildWerbotLinux(ctx context.Context) error {
 	env, err := linuxEnv(ctx)
 	if err != nil {
 		return err
 	}
-	return goBuild(ctx, env, filepath.Join(standDir, ".bin", "werbot-linux"), "./cmd/werbot")
+	return goBuild(ctx, env, filepath.Join(binDir, "werbot-linux"), "./cmd/werbot")
 }
 
 // linuxEnv is the build environment of a static binary for the docker server's architecture.
@@ -194,7 +224,8 @@ func linuxEnv(ctx context.Context) ([]string, error) {
 	return []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=" + strings.TrimSpace(string(arch))}, nil
 }
 
-// goBuild builds pkg of this module into out with env added to the environment.
+// goBuild builds pkg of this module into out with env added to the
+// environment; the module directory is only read.
 func goBuild(ctx context.Context, env []string, out, pkg string) error {
 	cmd := exec.CommandContext(ctx, "go", "build", "-o", out, pkg) //nolint:gosec // fixed binary, package and output from the harness
 	cmd.Dir = filepath.Join(standDir, "..", "..")

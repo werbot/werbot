@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/connector/postgres"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // fixedSettings pin every connection setting the PG* environment of the
@@ -44,7 +45,7 @@ func dialConfig(cfg *postgresv1.Config, secret gateway.Secret, user string, para
 	case connector.CredentialClientCert:
 		clientCert = secret.Value
 	}
-	tlsCfg, err := dbproxy.ClientTLS(cfg.GetSslmode(), cfg.GetCaPem(), cfg.GetHost(), clientCert)
+	tlsCfg, err := sdkgw.ClientTLS(cfg.GetSslmode(), cfg.GetCaPem(), cfg.GetHost(), clientCert)
 	if err != nil {
 		return nil, err
 	}
@@ -103,6 +104,15 @@ func connect(ctx context.Context, pc *pgconn.Config) (*pgconn.HijackedConn, *pgc
 		return nil, nil, err
 	}
 	return hc, canceler, nil
+}
+
+// targetAuth marks the database's refusal of the credential (SQLSTATE 28P01
+// or 28000) as gateway.ErrTargetAuth; any other error stays as it is.
+func targetAuth(err error) error {
+	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && (pe.Code == "28P01" || pe.Code == "28000") {
+		return fmt.Errorf("%w: %w", gateway.ErrTargetAuth, err)
+	}
+	return err
 }
 
 // connectFailed tells the client that the database login failed: a database

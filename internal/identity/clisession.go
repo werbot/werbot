@@ -65,7 +65,8 @@ func (s *Service) ListCLISessions(ctx context.Context, p principal.Principal, us
 // RevokeCLISession ends session id: the caller's own, or any in the
 // organization for an owner or admin. The next request with its access token
 // and its refresh token are refused. A session that is not there, not the
-// caller's or already revoked is ErrNotFound.
+// caller's or already revoked is ErrNotFound. The agent runs the session
+// opened end with it.
 func (s *Service) RevokeCLISession(ctx context.Context, p principal.Principal, id uuid.UUID, reason string) error {
 	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		n, err := newStore(tx).RevokeCLISession(ctx, dbq.RevokeCLISessionParams{
@@ -77,9 +78,12 @@ func (s *Service) RevokeCLISession(ctx context.Context, p principal.Principal, i
 		if n == 0 {
 			return fmt.Errorf("cli session not found: %w", apperr.ErrNotFound)
 		}
-		return auditlog.Write(ctx, tx, auditlog.Event{
+		if err := auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "cli_session.revoke",
 			TargetType: "cli_session", TargetID: id.String(), IP: clientip.From(ctx), Data: map[string]any{"reason": reason},
-		})
+		}); err != nil {
+			return err
+		}
+		return s.endSessionRuns(ctx, tx, []uuid.UUID{id}, reason)
 	})
 }

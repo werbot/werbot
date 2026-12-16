@@ -23,8 +23,8 @@ const WorkloadJWTTTL = 5 * time.Minute
 const defaultAudience = "vault"
 
 var (
-	errNoAuthSecret = fmt.Errorf("secret store has no auth secret: %w", apperr.ErrFailedPrecondition)
-	errNotJWT       = fmt.Errorf("secret store does not log in with jwt: %w", apperr.ErrFailedPrecondition)
+	errNoAuthSecret  = fmt.Errorf("secret store has no auth secret: %w", apperr.ErrFailedPrecondition)
+	errWrongMaterial = fmt.Errorf("secret store does not log in with this material: %w", apperr.ErrFailedPrecondition)
 )
 
 // SnapshotStore is a store offered to a pool, with the resources of that
@@ -57,15 +57,16 @@ func (s *Service) SnapshotStores(ctx context.Context, orgID, poolID uuid.UUID) (
 	return out, nil
 }
 
-// StoreAuthSecret opens the auth secret of an approle or token store of
-// orgID offered to poolID, for a gateway of that pool only. Another pool's
-// or organization's store is NotFound; another method FailedPrecondition.
+// StoreAuthSecret opens the auth secret of a store of orgID offered to
+// poolID whose method logs in with a secret, for a gateway of that pool
+// only. Another pool's or organization's store is NotFound; another
+// material FailedPrecondition.
 func (s *Service) StoreAuthSecret(ctx context.Context, orgID, poolID, storeID uuid.UUID) (string, error) {
-	row, err := s.poolStore(ctx, orgID, poolID, storeID)
+	row, err := s.poolStore(ctx, orgID, poolID, storeID, secrets.MaterialSecret)
 	if err != nil {
 		return "", err
 	}
-	if row.KeyID == nil { // a table check: only approle and token hold one
+	if row.KeyID == nil {
 		return "", errNoAuthSecret
 	}
 	plain, err := s.box.Open(row.AuthSecretCiphertext, *row.KeyID)
@@ -75,22 +76,24 @@ func (s *Service) StoreAuthSecret(ctx context.Context, orgID, poolID, storeID uu
 	return string(plain), nil
 }
 
-// WorkloadAudience is the aud of the workload JWT for a jwt store of orgID
-// offered to poolID: auth_config.audience, else vault. The errors are those
+// WorkloadStore is store storeID of orgID offered to poolID when its method
+// logs in with material m (a workload JWT or certificate). A vault jwt store
+// without auth_config.audience gets the vault default. The errors are those
 // of StoreAuthSecret.
-func (s *Service) WorkloadAudience(ctx context.Context, orgID, poolID, storeID uuid.UUID) (string, error) {
-	row, err := s.poolStore(ctx, orgID, poolID, storeID)
+func (s *Service) WorkloadStore(ctx context.Context, orgID, poolID, storeID uuid.UUID, m secrets.Material) (secrets.Store, error) {
+	row, err := s.poolStore(ctx, orgID, poolID, storeID, m)
 	if err != nil {
-		return "", err
+		return secrets.Store{}, err
 	}
-	if row.AuthMethod != "jwt" {
-		return "", errNotJWT
-	}
-	cfg, err := decodeObject[string](row.AuthConfig)
+	store, err := withMaps(secrets.Store{ID: storeID, Name: row.Name, Kind: row.Kind, Address: row.Address,
+		Namespace: row.Namespace, CAPEM: row.CaPem, AuthMethod: row.AuthMethod}, row.KvMounts, row.AuthConfig)
 	if err != nil {
-		return "", err
+		return secrets.Store{}, err
 	}
-	return cmp.Or(cfg["audience"], defaultAudience), nil
+	if store.Kind == vaultKind && m == secrets.MaterialJWT {
+		store.AuthConfig["audience"] = cmp.Or(store.AuthConfig["audience"], defaultAudience)
+	}
+	return store, nil
 }
 
 // WorkloadClaims are the claims of the workload JWT of a gateway instance;
@@ -104,8 +107,23 @@ func WorkloadClaims(issuer string, orgID, poolID, instanceID uuid.UUID, audience
 	}
 }
 
-// poolStore reads store storeID of orgID when it is offered to poolID.
-func (s *Service) poolStore(ctx context.Context, orgID, poolID, storeID uuid.UUID) (dbq.GetPoolSecretStoreRow, error) {
+// PoolClaims are the claims of the workload JWT of a gateway instance for
+// a store of a kind other than vault: the subject is the pool, the instance
+// a claim of its own; times are unix seconds and exp is iat + WorkloadJWTTTL.
+func PoolClaims(issuer string, orgID, poolID, instanceID uuid.UUID, audience string, now time.Time) map[string]any {
+	iat := now.Unix()
+	return map[string]any{
+		"iss": issuer, "sub": "gateway:" + poolID.String(), "aud": audience,
+		"werbot_pool": poolID.String(), "werbot_org": orgID.String(), "werbot_instance": instanceID.String(),
+		"iat": iat, "exp": iat + int64(WorkloadJWTTTL/time.Second), "jti": uuid.Must(uuid.NewV7()).String(),
+	}
+}
+
+// poolStore reads store storeID of orgID when it is offered to poolID and
+// its method logs in with material m; a kind missing from this binary has
+// no material. A licensed kind needs its feature enforced (ErrNotLicensed);
+// an expired license keeps working.
+func (s *Service) poolStore(ctx context.Context, orgID, poolID, storeID uuid.UUID, m secrets.Material) (dbq.GetPoolSecretStoreRow, error) {
 	var row dbq.GetPoolSecretStoreRow
 	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {
 		row, err = newStore(r).GetPoolSecretStore(ctx, dbq.GetPoolSecretStoreParams{ID: storeID, OrgID: orgID, PoolID: poolID})
@@ -114,5 +132,12 @@ func (s *Service) poolStore(ctx context.Context, orgID, poolID, storeID uuid.UUI
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, errNoStore
 	}
-	return row, err
+	if err != nil {
+		return row, err
+	}
+	d, err := describe(row.Kind)
+	if err != nil || d.AuthMethods()[row.AuthMethod] != m {
+		return row, errWrongMaterial
+	}
+	return row, s.enforced(d)
 }

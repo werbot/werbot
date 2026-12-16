@@ -75,9 +75,10 @@ func (p *Pipeline) sendQueryDenial(d queryDenial) {
 }
 
 // queryDenialOf is the in-session denial of an operation of s: its text
-// without the session credential, cut to the wire bounds.
+// without the session credential (redactSent, as its approval and querylog
+// line), cut to the wire bounds.
 func queryDenialOf(s *Session, in ApprovalInput) *gatewayv1.Denial {
-	d := newDenial("denied", s.User.ID, "", s.Resource.Name, s.Kind, s.Secret.Redact(in.Command), s.ClientIP)
+	d := newDenial("denied", s.User.ID, "", s.Resource.Name, s.Kind, s.redactSent(in.Command), s.ClientIP)
 	d.SessionId, d.Classes = s.ID.String(), in.Classes
 	d.Reasons = denialReasons(in.Reasons)
 	if a := s.User.Agent; a != nil {

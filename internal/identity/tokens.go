@@ -29,9 +29,13 @@ var tokenTTL = map[string]time.Duration{
 }
 
 // tokenClaims is what a token grants; empty fields are stored as NULL.
+// LoginMethod and IdPID name the external login an mfa_login token finishes;
+// its Role is no grant but the role the login's mapping gave, for the audit.
 type tokenClaims struct {
 	OrgID, UserID *uuid.UUID
 	Email, Role   string
+	LoginMethod   string
+	IdPID         *uuid.UUID //nolint:revive // name fixed by contract
 }
 
 // issueToken stores a new token of kind and returns its raw value, which
@@ -44,7 +48,8 @@ func issueToken(ctx context.Context, st Store, kind string, c tokenClaims) (stri
 	raw, hash := newSecret()
 	err := st.CreateOneTimeToken(ctx, dbq.CreateOneTimeTokenParams{
 		TokenHash: hash, Kind: kind, OrgID: c.OrgID, UserID: c.UserID,
-		Email: nullable(c.Email), Role: nullable(c.Role), TtlSeconds: ttl.Seconds(),
+		Email: nullable(c.Email), Role: nullable(c.Role), LoginMethod: nullable(c.LoginMethod), IdpID: c.IdPID,
+		TtlSeconds: ttl.Seconds(),
 	})
 	if err != nil {
 		return "", err

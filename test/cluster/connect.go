@@ -31,9 +31,9 @@ import (
 const connectReady = 30 * time.Second
 
 // werbotBin is the host build of werbot (Up), used for werbot connect.
-var werbotBin = filepath.Join(standDir, ".bin", "werbot")
+var werbotBin = filepath.Join(binDir, "werbot")
 
-// buildWerbot builds werbot for this host into .bin.
+// buildWerbot builds werbot for this host into the bin directory.
 func buildWerbot(ctx context.Context) error { return goBuild(ctx, nil, werbotBin, "./cmd/werbot") }
 
 // Connect is a running werbot connect.

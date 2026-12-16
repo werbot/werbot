@@ -3,6 +3,8 @@ package oidclogin
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -20,7 +23,7 @@ func TestOIDCLoginAppliesMapping(t *testing.T) {
 	ctx := context.Background()
 	bob := s.bob()
 	ops := dbtest.Team(t, s.pool, s.org)
-	s.idp.Mapping = []MappingRule{{Claim: "groups", Regex: "ops", TeamID: &ops}, {Claim: "groups", Regex: "ops", Role: "admin"}}
+	s.idp.Mapping = []identity.ClaimMapping{{Claim: "groups", Regex: "ops", TeamID: &ops}, {Claim: "groups", Regex: "ops", Role: "admin"}}
 	_, err := s.store.Update(ctx, s.admin, s.idp)
 	require.NoError(t, err)
 	s.op.SetUser("sub-bob", map[string]any{"email": "bob@example.com", "email_verified": true, "groups": []string{"ops"}})
@@ -150,4 +153,35 @@ func TestOIDCIdPDownRefusesLogin(t *testing.T) {
 	var sessions int
 	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT count(*) FROM user_session WHERE id = $1", first.SessionID).Scan(&sessions))
 	assert.Equal(t, 1, sessions, "an unreachable IdP revokes nothing")
+}
+
+// The auth.login data of an OIDC login is the one of stage 14: the role is
+// listed only when the mapping changed it.
+func TestOIDCParityAuditData(t *testing.T) {
+	s := newStand(t)
+	s.bob()
+	s.op.SetUser("sub-bob", map[string]any{"email": "bob@example.com", "email_verified": true, "groups": []string{"ops"}})
+	lastData := func() string {
+		var data string
+		require.NoError(t, s.pool.QueryRow(context.Background(),
+			"SELECT data::text FROM audit_event WHERE action = 'auth.login' ORDER BY created_at DESC LIMIT 1").Scan(&data))
+		return data
+	}
+
+	_, ok := s.session(s.login("/", nil))
+	require.True(t, ok)
+	assert.JSONEq(t, `{"idp_id": "`+s.idp.ID.String()+`", "method": "oidc"}`, lastData())
+
+	s.idp.Mapping = []identity.ClaimMapping{{Claim: "groups", Regex: "ops", Role: "admin"}}
+	_, err := s.store.Update(context.Background(), s.admin, s.idp)
+	require.NoError(t, err)
+	_, ok = s.session(s.login("/", nil))
+	require.True(t, ok)
+	assert.JSONEq(t, `{"idp_id": "`+s.idp.ID.String()+`", "method": "oidc", "role": "admin"}`, lastData())
+}
+
+// A refresh token Link cannot seal is logged as step seal.
+func TestFailStepSeal(t *testing.T) {
+	assert.Equal(t, "seal", failStep(fmt.Errorf("login: %w", fmt.Errorf("%w: %w", errSeal, errors.New("box")))))
+	assert.Equal(t, "login", failStep(errors.New("db down")))
 }

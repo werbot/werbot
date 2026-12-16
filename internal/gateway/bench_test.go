@@ -156,3 +156,37 @@ func BenchmarkExecDecision(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkDecideBindings decides a connect against a snapshot of n user
+// bindings, all but one naming other users: the principal index skips them.
+func BenchmarkDecideBindings(b *testing.B) {
+	for _, n := range []int{1, 20000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			user, res := uuid.New(), uuid.NewString()
+			uid := cedar.NewEntityUID("Werbot::Resource", cedar.String(res))
+			ents := cedar.EntityMap{uid: {UID: uid, Attributes: cedar.NewRecord(cedar.RecordMap{"name": cedar.String("r0"), "type": cedar.String("ssh")})}}
+			s := &gatewayv1.Snapshot{Version: "bench", Resources: []*gatewayv1.Resource{{Id: res, Name: "r0", Type: "ssh", ConfigJson: []byte(`{}`)}}}
+			var sb strings.Builder
+			for i := range n {
+				subject := uuid.NewString()
+				if i == 0 {
+					subject = user.String()
+				}
+				fmt.Fprintf(&sb, "@id(\"binding:%d\")\npermit (principal == Werbot::User::%q, action, resource)\nwhen { [Werbot::Resource::%q].contains(resource) };\n\n", i, subject, res)
+			}
+			s.CedarPolicies = sb.String()
+			var err error
+			s.EntitiesJson, err = json.Marshal(ents)
+			require.NoError(b, err)
+			p, err := CompilePolicy(s)
+			require.NoError(b, err)
+			r0, ok := p.Resource("r0")
+			require.True(b, ok)
+			r := AccessRequest{User: User{ID: user, TeamIDs: []uuid.UUID{uuid.New()}}, Resource: r0, IP: netip.MustParseAddr("192.0.2.1")}
+			require.True(b, p.Decide(r).Allow)
+			for b.Loop() {
+				p.Decide(r)
+			}
+		})
+	}
+}

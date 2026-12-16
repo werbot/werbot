@@ -151,18 +151,31 @@ func parseErr(b []byte) (code uint16, state, msg []byte, ok bool) {
 	return code, []byte("HY000"), b[3:], true
 }
 
-// columnType is the type of the column definition def: past six
-// length-encoded strings, the fixed fields (length 0x0c, charset, column
-// length) precede it.
-func columnType(def []byte) (byte, bool) {
-	for range 6 {
-		var ok bool
-		if _, def, ok = lenencBytes(def); !ok {
-			return 0, false
+// field is what a row hook knows of a column of a result set: its name,
+// type and whether it is UNSIGNED.
+type field struct {
+	name     string
+	typ      byte
+	unsigned bool
+}
+
+// fieldOf reads the column definition def: past six length-encoded strings
+// (the fifth its name), the fixed fields (length 0x0c, charset, column
+// length) precede its type and flags.
+func fieldOf(def []byte) (field, bool) {
+	var name []byte
+	for i := range 6 {
+		s, rest, ok := lenencBytes(def)
+		if !ok {
+			return field{}, false
 		}
+		if i == 4 {
+			name = s
+		}
+		def = rest
 	}
-	if len(def) < 8 || def[0] != 0x0c {
-		return 0, false
+	if len(def) < 10 || def[0] != 0x0c {
+		return field{}, false
 	}
-	return def[7], true
+	return field{name: string(name), typ: def[7], unsigned: binary.LittleEndian.Uint16(def[8:10])&mysql.UNSIGNED_FLAG != 0}, true
 }

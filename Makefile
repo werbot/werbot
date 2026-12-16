@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking compat e2e-upgrade
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -29,6 +29,13 @@ sqlc:
 API_BASE ?= $(shell git describe --tags --abbrev=0 --match 'v1.*' 2>/dev/null)
 api-breaking:
 	go tool -modfile=tools/go.mod buf breaking --against '.git#$(if $(API_BASE),tag=$(API_BASE),branch=origin/main)'
+
+# sdk v1 compatibility (docs/sdk.md#compatibility) against the newest v1.* tag whose docs/sdk.md says "Status: v1 (frozen)".
+# apidiff: the golang.org/x/exp commit of 2026-11-09 (the version go.sum already has).
+APIDIFF_VERSION ?= v0.0.0-20261109185158-a52e3aef5920
+APIDIFF ?= go run golang.org/x/exp/cmd/apidiff@$(APIDIFF_VERSION)
+sdk-apidiff:
+	APIDIFF='$(APIDIFF)' scripts/sdk-apidiff.sh
 
 web:
 	cd web && bun install --frozen-lockfile && VITE_WERBOT_VERSION=$(VERSION) bun run build
@@ -83,6 +90,17 @@ e2e-vault:
 	[ $$rc -eq 0 ] || $(VAULT_STAND) logs --no-color; \
 	$(VAULT_STAND) down -v; exit $$rc
 
+S3LOCK_STAND = docker compose -p werbot-s3lock -f deploy/e2e/s3lock.yaml
+
+# S3 Object Lock tests of internal/session/recstore against SeaweedFS 4.48 on
+# 127.0.0.1:18333 (needs the free port); every run creates its own buckets; the
+# stand is always removed with its volume, its logs printed on failure
+test-s3lock:
+	$(S3LOCK_STAND) up -d --wait || { $(S3LOCK_STAND) logs --no-color; $(S3LOCK_STAND) down -v; exit 1; }
+	WERBOT_TEST_S3LOCK=http://127.0.0.1:18333 go test -race -count=1 -run 'S3Lock|ObjectLock' -v ./internal/session/recstore/; rc=$$?; \
+	[ $$rc -eq 0 ] || $(S3LOCK_STAND) logs --no-color; \
+	$(S3LOCK_STAND) down -v; exit $$rc
+
 # connector tests against the databases stand (needs free ports 15432, 13306,
 # 13307, 6380, 6381, 27018 and 9201; the mysql client matrix runs docker run);
 # DB picks the databases (postgres mysql redis mongo es, default all) and only
@@ -124,16 +142,21 @@ compat:
 	[ $$rc -eq 0 ] || GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) $(COMPAT) logs --no-color --timestamps > test/compat/compose.log; \
 	$(COMPAT) down -v --remove-orphans; exit $$rc
 
-UPGRADE_FROM ?= $(shell git tag --list 'v0.*' --sort=-v:refname | grep -v -- - | head -1)
+# v1.1.1: the last release before phase 4; TestUpgradeFromPreviousMinor checks
+# that transition (org_ssh_ca -> org_ca, 00680). The upgrade test of a later
+# release moves this pin. UPGRADE_FROM=v0.2.0 runs the beta tests.
+UPGRADE_FROM ?= v1.1.1
+# a beta (v0.*) image has only /werbot: it runs the beta tests; a v1 release runs the previous-minor test
+UPGRADE_RUN = $(if $(filter v0.%,$(UPGRADE_FROM)),Beta,PreviousMinor)
 # compose needs the stand's required variables even for logs and down; the values do not matter there
 UPGRADE = WERBOT_VERSION=$(UPGRADE_FROM) GATEWAY_VERSION=$(UPGRADE_FROM) POSTGRES_PASSWORD=- WERBOT_SECRET_KEY=- docker compose -p werbot-upgrade -f deploy/docker-compose.yaml -f test/upgrade/docker-compose.override.yaml
 
-# beta -> release candidate with data (test/upgrade, docs/upgrading.md): the
+# previous release or beta -> release candidate with data (test/upgrade, docs/upgrading.md): the
 # candidate image is built from this tree; on failure the logs go to
 # test/upgrade/compose.log; the stand is always removed at the end
 e2e-upgrade:
 	docker build -f deploy/Dockerfile -t ghcr.io/werbot/werbot:candidate .
-	UPGRADE_FROM=$(UPGRADE_FROM) go test -tags upgrade -count=1 -timeout 30m -v ./test/upgrade/... ; rc=$$?; \
+	UPGRADE_FROM=$(UPGRADE_FROM) go test -tags upgrade -count=1 -timeout 30m -v -run '$(UPGRADE_RUN)' ./test/upgrade/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
 	$(UPGRADE) down -v --remove-orphans; exit $$rc
 
@@ -189,7 +212,7 @@ load:
 # FUZZ_SHARD=i/n runs only the targets of shard i of n (see scripts/shard.sh).
 FUZZTIME ?= 30s
 FUZZ_SHARD ?=
-FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame ./internal/gateway/pgconnector:FuzzPGMessage ./internal/platform/sqlclass/pg:FuzzSQLClass ./internal/platform/sqlclass/mysql:FuzzSQLClass ./internal/gateway/mysqlconnector:FuzzMySQLPacket ./internal/connector/mongodb:FuzzOPMSG ./internal/gateway/redisconnector:FuzzRESP ./internal/identity/oauth:FuzzCIMD ./internal/mcpremote:FuzzMCPJSONRPC ./internal/gateway/mcpconnector:FuzzMCPJSONRPC ./internal/gateway/sftpproxy:FuzzPacket ./internal/session:FuzzQuerylogChunk ./internal/audit/export:FuzzCEFEscape ./sdk/secrets:FuzzParseRef
+FUZZ_TARGETS = ./internal/platform/shellclass:FuzzClassify ./internal/platform/shellclass:FuzzAnalyze ./internal/platform/sshdgram:FuzzReadFrame ./internal/tunnel:FuzzStreamFrame ./internal/gateway/pgconnector:FuzzPGMessage ./internal/platform/sqlclass/pg:FuzzSQLClass ./internal/platform/sqlclass/mysql:FuzzSQLClass ./internal/gateway/mysqlconnector:FuzzMySQLPacket ./internal/connector/mongodb:FuzzOPMSG ./internal/gateway/redisconnector:FuzzRESP ./internal/identity/oauth:FuzzCIMD ./internal/mcpremote:FuzzMCPJSONRPC ./internal/gateway/mcpconnector:FuzzMCPJSONRPC ./internal/gateway/sftpproxy:FuzzPacket ./internal/session:FuzzQuerylogChunk ./internal/audit/export:FuzzCEFEscape ./sdk/secrets:FuzzParseRef ./internal/platform/license:FuzzParse ./internal/audit/export:FuzzLEEF ./internal/relay:FuzzModeratorText ./internal/connector/mongodb:FuzzFilterDoc ./internal/policy:FuzzValidateApprovalCondition
 fuzz:
 	@for t in $$(printf '%s\n' $(FUZZ_TARGETS) | sh scripts/shard.sh $(FUZZ_SHARD)); do pkg=$${t%%:*}; fn=$${t##*:}; echo "== $$fn"; \
 	  go test -run '^$$' -fuzz "^$$fn$$" -fuzztime $(FUZZTIME) $$pkg || exit 1; done
@@ -204,7 +227,7 @@ deps:
 # Hot-path budgets (TestHotPath* of each package) against the test database
 # on localhost:27432 (make dev-db); run alone, other load skews them, so the
 # packages run one at a time (-p 1).
-HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/
+HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/ ./internal/connector/mongodb/
 bench-hot:
 	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
 

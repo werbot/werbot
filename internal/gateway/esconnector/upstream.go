@@ -30,7 +30,8 @@ var (
 // written and its reply read on the caller's goroutine. The connection is
 // dialled when there is none and dropped when a reply leaves it unusable
 // (Connection: close, a body not read to its end, a cancel, an error) or the
-// database closed it while it was idle. No request is sent twice.
+// database closed it while it was idle. No request is sent twice, except
+// one the session resends after a refused login (session.RoundTrip).
 type upstream struct {
 	dial func(context.Context) (net.Conn, error)
 	nc   net.Conn

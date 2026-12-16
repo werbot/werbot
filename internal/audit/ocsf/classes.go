@@ -115,24 +115,39 @@ func classify(n *export.Native) mapping {
 	return mapping{apiActivity, activityOther}
 }
 
-// sessionActions are mapped by the resource type and session kind; the
-// activity is the action's index in each class's list.
+// sessionActions are mapped by the resource type and session kind: the
+// mapping of action i is entry i of its sessionClasses row.
 var sessionActions = []string{"session.start", "session.end", "session.terminate"}
+
+// sessionMappings are the mappings of the session actions of one resource
+// type, by action index.
+type sessionMappings [3]mapping
+
+var datastoreSession = sessionMappings{{datastoreActivity, 3}, {datastoreActivity, activityOther}, {datastoreActivity, activityOther}}
+
+// sessionClasses map sessions by resource type ("ssh stream": an ssh
+// stream session, a tunnel); networkSession maps every other type.
+var (
+	sessionClasses = map[string]sessionMappings{
+		"ssh":        {{sshActivity, 1}, {sshActivity, 2}, {sshActivity, 3}},
+		"ssh stream": {{tunnelActivity, 1}, {tunnelActivity, 2}, {tunnelActivity, activityOther}},
+		"postgres":   datastoreSession, "mysql": datastoreSession, "redis": datastoreSession,
+		"mongodb": datastoreSession, "elasticsearch": datastoreSession,
+		"mcp": {{apiActivity, activityOther}, {apiActivity, activityOther}, {apiActivity, activityOther}},
+	}
+	networkSession = sessionMappings{{networkActivity, 1}, {networkActivity, 2}, {networkActivity, 3}}
+)
 
 // sessionMapping maps session action i of n.
 func sessionMapping(n *export.Native, i int) mapping {
-	switch n.Target.ResourceType {
-	case "ssh":
-		if n.SessionKind == "stream" {
-			return mapping{tunnelActivity, [...]int{1, 2, activityOther}[i]}
-		}
-		return mapping{sshActivity, [...]int{1, 2, 3}[i]}
-	case "postgres", "mysql", "redis", "mongodb", "elasticsearch":
-		return mapping{datastoreActivity, [...]int{3, activityOther, activityOther}[i]}
-	case "mcp":
-		return mapping{apiActivity, activityOther}
+	key := n.Target.ResourceType
+	if key == "ssh" && n.SessionKind == "stream" {
+		key = "ssh stream"
 	}
-	return mapping{networkActivity, [...]int{1, 2, 3}[i]}
+	if ms, ok := sessionClasses[key]; ok {
+		return ms[i]
+	}
+	return networkSession[i]
 }
 
 // queryMapping maps a query event to the class export.NameOf names: SFTP

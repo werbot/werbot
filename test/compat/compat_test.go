@@ -52,7 +52,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	// a missing release image fails the pull of gw1 and gw2 in Up: the run fails, it never skips
-	if st, err = cluster.Up(ctx, cluster.Options{Env: map[string]string{"GATEWAY_IMAGE": "ghcr.io/werbot/werbot:" + from}}); err != nil {
+	if st, err = cluster.Up(ctx, cluster.Options{Env: map[string]string{"GATEWAY_IMAGE": gatewayImage(from)}}); err != nil {
 		fmt.Fprintf(os.Stderr, "compat stand: %v\n%s", err, keep)
 		_ = os.RemoveAll(home)
 		os.Exit(1)

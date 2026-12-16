@@ -110,13 +110,15 @@ WHERE id = @id AND org_id = @org_id
 RETURNING cert_serial, (revoked_at = now())::bool AS revoked_now;
 
 -- name: ListSSHHosts :many
--- renew_pending: a CA of the organization is rotating and this live host was
--- not renewed since the rotation started (the hosts FinishRotation waits for).
+-- renew_pending: a target or host CA of the organization is rotating and this
+-- live host was not renewed since the rotation started (the hosts
+-- FinishRotation waits for; hosts hold no user CA key).
 SELECT h.id, h.hostname, h.principals, h.host_key_fingerprint, h.cert_serial, h.cert_expires_at,
        h.ca_generation, h.last_renewed_at, h.resource_id, h.revoked_at, h.enrolled_at,
        (h.revoked_at IS NULL AND h.cert_expires_at > now() AND EXISTS (
            SELECT 1 FROM org_ca c
-           WHERE c.org_id = h.org_id AND c.rotation_state = 'rotating' AND h.last_renewed_at < c.rotation_started_at
+           WHERE c.org_id = h.org_id AND c.purpose IN ('target', 'host') AND c.rotation_state = 'rotating'
+               AND h.last_renewed_at < c.rotation_started_at
        ))::bool AS renew_pending
 FROM ssh_host h
 WHERE h.org_id = @org_id
@@ -143,7 +145,7 @@ FOR UPDATE;
 SELECT DISTINCT u.email
 FROM membership m
 JOIN users u ON u.id = m.user_id
-WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin')
+WHERE m.org_id = @org_id AND m.role IN ('owner', 'admin') AND m.disabled_at IS NULL
 ORDER BY u.email;
 
 -- name: MarkSSHHostsNoticed :exec

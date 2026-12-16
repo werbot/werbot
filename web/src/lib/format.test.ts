@@ -48,3 +48,11 @@ test('fmtDay names the month', () => {
 	expect(fmtDay(timestampFromMs(Date.UTC(2026, 3, 11, 12)), 'en')).toBe('Apr 11, 2026');
 	expect(fmtDay(undefined)).toBe('—');
 });
+
+test('fmtDay in a time zone picks the day there', () => {
+	// 2027-01-31 23:30 UTC is already Feb 1 in Tokyo; host time zone does not matter
+	const lateUTC = timestampFromMs(Date.UTC(2027, 0, 31, 23, 30));
+	expect(fmtDay(lateUTC, 'en', 'UTC')).toBe('Jan 31, 2027');
+	expect(fmtDay(lateUTC, 'en', 'Asia/Tokyo')).toBe('Feb 1, 2027');
+	expect(fmtDay(timestampFromMs(Date.UTC(2027, 1, 1, 0, 30)), 'en', 'UTC')).toBe('Feb 1, 2027');
+});

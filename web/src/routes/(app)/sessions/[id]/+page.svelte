@@ -16,6 +16,8 @@
 	import QueryLogTable from '#lib/sessions/QueryLogTable.svelte';
 	import { isMe } from '#lib/me.js';
 	import { canControlSession } from '#lib/sessions/access.js';
+	import { roleName, visiblePanels } from '#lib/features.js';
+	import { sessionPanels } from '#lib/ext/panels.js';
 	import TerminateDrawer from '#lib/sessions/TerminateDrawer.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -27,6 +29,7 @@
 
 	const control = $derived(!!session && canControlSession(page.data.session?.role, page.data.session?.user?.login, session.userLogin));
 
+	const panels = $derived(visiblePanels(sessionPanels, page.data.features, roleName(page.data.session.role)));
 	const querylog = $derived(session?.recordFormat === 'querylog');
 	const finished = $derived(!!session?.recording?.finished);
 
@@ -80,6 +83,9 @@
 				{:else if session.recording?.chunks}
 					<CastPlayer src={`/api/recordings/${session.id}.cast`} noPty={session.kind === 'exec'} onverified={(v) => (verified = v)} onerror={() => (playerFailed = true)} onretry={() => (playerFailed = false)} />
 				{/if}
+				{#each panels as panel (panel)}
+					<panel.component item={session} />
+				{/each}
 			</div>
 			<aside class="detail__props">
 				<PropertyRow label={m.sessions_col_user()}>

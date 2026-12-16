@@ -140,7 +140,7 @@ func verifyAll(t testing.TB, st *cluster.Stand, sessions []*werbotv1.Session) in
 func reportRSS(t testing.TB, load string, samples []sample, service string, budget func(int64) int64) {
 	t.Helper()
 	result, n, over := rssRow(samples, service, budget)
-	report(t, load, "RSS "+service, "≤ budget", result, n > 0 && over == 0)
+	Report(t, load, "RSS "+service, "≤ budget", result, n > 0 && over == 0)
 }
 
 // rssRow is the RSS result of service: the highest sample with its budget at
@@ -174,7 +174,7 @@ const pgLimit = cluster.PoolMaxConns + 2
 func reportPG(t testing.TB, load string, samples []sample) {
 	t.Helper()
 	result, pass := pgRow(samples)
-	report(t, load, "Postgres connections server1 / server2", fmt.Sprintf("≤ %d", pgLimit), result, pass)
+	Report(t, load, "Postgres connections server1 / server2", fmt.Sprintf("≤ %d", pgLimit), result, pass)
 }
 
 // pgRow is the PG result: a replica without a single sample fails (each holds
@@ -209,8 +209,8 @@ func reportSlow(t testing.TB, load string, st *cluster.Stand) {
 	t.Helper()
 	out, err := st.Compose(context.Background(), "logs", "--no-color", "postgres")
 	if err != nil {
-		report(t, load, "slow statements (≥ 250 ms)", "reference", err.Error(), false)
+		Report(t, load, "slow statements (≥ 250 ms)", "reference", err.Error(), false)
 		return
 	}
-	report(t, load, "slow statements (≥ 250 ms)", "reference", fmt.Sprint(strings.Count(out, "duration:")), true)
+	Report(t, load, "slow statements (≥ 250 ms)", "reference", fmt.Sprint(strings.Count(out, "duration:")), true)
 }

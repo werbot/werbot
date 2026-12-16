@@ -121,7 +121,8 @@ func accept(ctx context.Context, s *gateway.Session, defaultDB string, check fun
 		}
 		return nil
 	}
-	c, err := srv().NewCustomizedConn(&greetingConn{streamConn: streamConn{s.Stream}}, anyUser{onAuth}, useDB{check: checked, db: &db})
+	g := &greetingConn{streamConn: streamConn{s.Stream}, untracked: gateway.HooksFrom(ctx).Filter != nil}
+	c, err := srv().NewCustomizedConn(g, anyUser{onAuth}, useDB{check: checked, db: &db})
 	stop()
 	if err != nil {
 		return nil, loginError(ctx, err, checkErr, connectErr)
@@ -147,16 +148,22 @@ func loginError(ctx context.Context, err, checkErr, connectErr error) error {
 // the first go-mysql writes on the stream: go-mysql's server cannot set the
 // flag, and clients such as go-sql-driver send it only when the server has
 // it. The gateway relays texts as they are; mirrorCaps passes the client's
-// own flag on to the database.
+// own flag on to the database. A filtered session's greeting (untracked)
+// does not advertise CLIENT_SESSION_TRACK: the session state of OK packets
+// is not filtered, so the database never sends it (Ruling T4-pre).
 type greetingConn struct {
 	streamConn
-	sent bool
+	sent      bool
+	untracked bool
 }
 
 func (g *greetingConn) Write(p []byte) (int, error) {
 	if !g.sent {
 		g.sent = true
 		multiStatements(p)
+		if g.untracked {
+			untrack(p)
+		}
 	}
 	return g.streamConn.Write(p)
 }
@@ -165,15 +172,32 @@ func (g *greetingConn) Write(p []byte) (int, error) {
 // bytes of p, a handshake v10 packet with its header; any other p stays
 // as it is.
 func multiStatements(p []byte) {
+	if i := upperCaps(p); i >= 0 {
+		p[i] |= byte(mysql.CLIENT_MULTI_STATEMENTS >> 16)
+	}
+}
+
+// untrack clears CLIENT_SESSION_TRACK in the upper capability bytes of p,
+// a handshake v10 packet with its header; any other p stays as it is.
+func untrack(p []byte) {
+	if i := upperCaps(p); i >= 0 {
+		p[i] &^= byte(mysql.CLIENT_SESSION_TRACK >> 16)
+	}
+}
+
+// upperCaps is the index of the first upper capability byte of p, a
+// handshake v10 packet with its header; -1 for any other p.
+func upperCaps(p []byte) int {
 	if len(p) < 5 || p[4] != 10 {
-		return
+		return -1
 	}
 	v := bytes.IndexByte(p[5:], 0)
 	if v < 0 {
-		return
+		return -1
 	}
 	// version, NUL, connection id, scramble part 1, filler, caps, charset, status
 	if i := 5 + v + 1 + 4 + 8 + 1 + 2 + 1 + 2; i < len(p) {
-		p[i] |= byte(mysql.CLIENT_MULTI_STATEMENTS >> 16)
+		return i
 	}
+	return -1
 }

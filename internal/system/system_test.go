@@ -21,7 +21,7 @@ import (
 func TestGetVersion(t *testing.T) {
 	version.Version, version.Commit, version.BuildDate = "1.2.3", "abc", "2026-11-06"
 	mux := http.NewServeMux()
-	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(config.DefaultGeoIPURL)))
+	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: config.DefaultGeoIPURL})))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	res, err := werbotv1connect.NewSystemServiceClient(srv.Client(), srv.URL).
@@ -43,7 +43,7 @@ func TestGetVersionGeoIPAttribution(t *testing.T) {
 		"https://geo.example.com/country.mmdb?token=x":      false,
 	} {
 		mux := http.NewServeMux()
-		mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(u)))
+		mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: u})))
 		srv := httptest.NewServer(mux)
 		res, err := werbotv1connect.NewSystemServiceClient(srv.Client(), srv.URL).
 			GetVersion(context.Background(), connect.NewRequest(&werbotv1.GetVersionRequest{}))
@@ -56,7 +56,7 @@ func TestGetVersionGeoIPAttribution(t *testing.T) {
 func newClient(t *testing.T) werbotv1connect.SystemServiceClient {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New("")))
+	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{})))
 	srv := httptest.NewServer(clientip.Middleware(nil)(mux))
 	t.Cleanup(srv.Close)
 	return werbotv1connect.NewSystemServiceClient(srv.Client(), srv.URL)

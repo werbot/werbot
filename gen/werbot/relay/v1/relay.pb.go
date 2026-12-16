@@ -8,6 +8,7 @@ package relayv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v1 "github.com/werbot/werbot/gen/gateway/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -122,6 +123,7 @@ type PipeFrame struct {
 	//	*PipeFrame_Data
 	//	*PipeFrame_Resize
 	//	*PipeFrame_Close
+	//	*PipeFrame_Moderator
 	Frame         isPipeFrame_Frame `protobuf_oneof:"frame"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -200,6 +202,15 @@ func (x *PipeFrame) GetClose() string {
 	return ""
 }
 
+func (x *PipeFrame) GetModerator() *v1.ModeratorCommand {
+	if x != nil {
+		if x, ok := x.Frame.(*PipeFrame_Moderator); ok {
+			return x.Moderator
+		}
+	}
+	return nil
+}
+
 type isPipeFrame_Frame interface {
 	isPipeFrame_Frame()
 }
@@ -221,6 +232,10 @@ type PipeFrame_Close struct {
 	Close string `protobuf:"bytes,4,opt,name=close,proto3,oneof"`
 }
 
+type PipeFrame_Moderator struct {
+	Moderator *v1.ModeratorCommand `protobuf:"bytes,5,opt,name=moderator,proto3,oneof"`
+}
+
 func (*PipeFrame_TicketId) isPipeFrame_Frame() {}
 
 func (*PipeFrame_Data) isPipeFrame_Frame() {}
@@ -228,6 +243,8 @@ func (*PipeFrame_Data) isPipeFrame_Frame() {}
 func (*PipeFrame_Resize) isPipeFrame_Frame() {}
 
 func (*PipeFrame_Close) isPipeFrame_Frame() {}
+
+func (*PipeFrame_Moderator) isPipeFrame_Frame() {}
 
 // Resize is a terminal window size in cells.
 type Resize struct {
@@ -286,16 +303,17 @@ var File_werbot_relay_v1_relay_proto protoreflect.FileDescriptor
 
 const file_werbot_relay_v1_relay_proto_rawDesc = "" +
 	"\n" +
-	"\x1bwerbot/relay/v1/relay.proto\x12\x0fwerbot.relay.v1\x1a\x1bbuf/validate/validate.proto\"?\n" +
+	"\x1bwerbot/relay/v1/relay.proto\x12\x0fwerbot.relay.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egateway/v1/tunnel_stream.proto\"?\n" +
 	"\vPipeRequest\x120\n" +
 	"\x05frame\x18\x01 \x01(\v2\x1a.werbot.relay.v1.PipeFrameR\x05frame\"@\n" +
 	"\fPipeResponse\x120\n" +
-	"\x05frame\x18\x01 \x01(\v2\x1a.werbot.relay.v1.PipeFrameR\x05frame\"\xa7\x01\n" +
+	"\x05frame\x18\x01 \x01(\v2\x1a.werbot.relay.v1.PipeFrameR\x05frame\"\xe5\x01\n" +
 	"\tPipeFrame\x12'\n" +
 	"\tticket_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x00R\bticketId\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04data\x121\n" +
 	"\x06resize\x18\x03 \x01(\v2\x17.werbot.relay.v1.ResizeH\x00R\x06resize\x12\x1f\n" +
-	"\x05close\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18 H\x00R\x05closeB\a\n" +
+	"\x05close\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18 H\x00R\x05close\x12<\n" +
+	"\tmoderator\x18\x05 \x01(\v2\x1c.gateway.v1.ModeratorCommandH\x00R\tmoderatorB\a\n" +
 	"\x05frame\"0\n" +
 	"\x06Resize\x12\x12\n" +
 	"\x04cols\x18\x01 \x01(\x05R\x04cols\x12\x12\n" +
@@ -319,22 +337,24 @@ func file_werbot_relay_v1_relay_proto_rawDescGZIP() []byte {
 
 var file_werbot_relay_v1_relay_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_werbot_relay_v1_relay_proto_goTypes = []any{
-	(*PipeRequest)(nil),  // 0: werbot.relay.v1.PipeRequest
-	(*PipeResponse)(nil), // 1: werbot.relay.v1.PipeResponse
-	(*PipeFrame)(nil),    // 2: werbot.relay.v1.PipeFrame
-	(*Resize)(nil),       // 3: werbot.relay.v1.Resize
+	(*PipeRequest)(nil),         // 0: werbot.relay.v1.PipeRequest
+	(*PipeResponse)(nil),        // 1: werbot.relay.v1.PipeResponse
+	(*PipeFrame)(nil),           // 2: werbot.relay.v1.PipeFrame
+	(*Resize)(nil),              // 3: werbot.relay.v1.Resize
+	(*v1.ModeratorCommand)(nil), // 4: gateway.v1.ModeratorCommand
 }
 var file_werbot_relay_v1_relay_proto_depIdxs = []int32{
 	2, // 0: werbot.relay.v1.PipeRequest.frame:type_name -> werbot.relay.v1.PipeFrame
 	2, // 1: werbot.relay.v1.PipeResponse.frame:type_name -> werbot.relay.v1.PipeFrame
 	3, // 2: werbot.relay.v1.PipeFrame.resize:type_name -> werbot.relay.v1.Resize
-	0, // 3: werbot.relay.v1.RelayService.Pipe:input_type -> werbot.relay.v1.PipeRequest
-	1, // 4: werbot.relay.v1.RelayService.Pipe:output_type -> werbot.relay.v1.PipeResponse
-	4, // [4:5] is the sub-list for method output_type
-	3, // [3:4] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4, // 3: werbot.relay.v1.PipeFrame.moderator:type_name -> gateway.v1.ModeratorCommand
+	0, // 4: werbot.relay.v1.RelayService.Pipe:input_type -> werbot.relay.v1.PipeRequest
+	1, // 5: werbot.relay.v1.RelayService.Pipe:output_type -> werbot.relay.v1.PipeResponse
+	5, // [5:6] is the sub-list for method output_type
+	4, // [4:5] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_werbot_relay_v1_relay_proto_init() }
@@ -347,6 +367,7 @@ func file_werbot_relay_v1_relay_proto_init() {
 		(*PipeFrame_Data)(nil),
 		(*PipeFrame_Resize)(nil),
 		(*PipeFrame_Close)(nil),
+		(*PipeFrame_Moderator)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

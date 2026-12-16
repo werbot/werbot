@@ -22,7 +22,21 @@ message StreamFrame {
     bytes data = 2;
     Resize resize = 3;
     StreamClose close = 4;
+    ModeratorCommand moderator = 5;
   }
+}
+
+// ModeratorCommand is one frame of a moderated session in either direction:
+// to the gateway a command of a moderator ("pause", "resume", "terminate"),
+// from the gateway an event for the moderators ("state", "joined", "left",
+// "waiting", "started", "paused", "resumed") with the moderator's login, the
+// moderators present and the session state ("waiting", "running", "paused").
+message ModeratorCommand {
+  string type = 1;
+  string reason = 2 [(buf.validate.field).string.max_len = 256];
+  string user = 3;
+  int32 moderators = 4;
+  string state = 5;
 }
 
 message StreamOpen {
@@ -56,8 +70,9 @@ message Terminate {
 }
 
 // WebTicket is the stream ticket AuthenticateUser resolved: mode "web" opens
-// a terminal on resource, "observe" watches session_id, "exec" runs command
-// and "stream" opens target for an agent run; client_ip is the browser's.
+// a terminal on resource, "observe" watches session_id, "moderate" moderates
+// session_id, "exec" runs command and "stream" opens target for an agent run;
+// client_ip is the browser's.
 message WebTicket {
   string mode = 1;
   string resource = 2;
@@ -65,7 +80,7 @@ message WebTicket {
   int32 cols = 4;
   int32 rows = 5;
   string client_ip = 6;
-  // Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe.
+  // Pipeline kind: "terminal" for web, "exec", "stream"; empty for observe and moderate.
   string kind = 7;
   string agent_run_id = 8;
   string command = 9;

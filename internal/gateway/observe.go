@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
@@ -26,10 +28,12 @@ var errObserverLimit = errors.New("observer limit")
 var closedEvents = func() chan ObserveEvent { c := make(chan ObserveEvent); close(c); return c }()
 
 // ObserveEvent is output of a watched terminal session, or its window when
-// Window.Cols > 0.
+// Window.Cols > 0; for a moderator also a querylog line as Data, or an event
+// of its gated session when Control is not nil.
 type ObserveEvent struct {
-	Data   []byte
-	Window Window
+	Data    []byte
+	Window  Window
+	Control *gatewayv1.ModeratorCommand
 }
 
 // Observe watches the terminal session sessionID until it ends or cancel is
@@ -73,6 +77,7 @@ func (p *Pipeline) recording(id uuid.UUID, r OpenRequest, recorded bool, format 
 type observedSink struct {
 	RecordingSink
 	drops *metrics.Counter
+	mods  atomic.Pointer[gateRun] // the moderators' gates; nil without moderators
 
 	mu  sync.Mutex
 	win Window                         // the current window
@@ -104,12 +109,20 @@ func (o *observedSink) leave(ch chan ObserveEvent) {
 	}
 }
 
-// Output records p, then hands one copy to every observer with room for it.
+// Output records p, then hands one copy to every observer with room for it
+// and one to the moderators.
 func (o *observedSink) Output(p []byte) {
 	o.RecordingSink.Output(p)
 	if len(p) == 0 {
 		return
 	}
+	o.output(p)
+	if g := o.mods.Load(); g != nil {
+		g.toModerators(ObserveEvent{Data: bytes.Clone(p)})
+	}
+}
+
+func (o *observedSink) output(p []byte) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	var c []byte // copied once and only for an observer with room: a full one costs nothing
@@ -125,12 +138,20 @@ func (o *observedSink) Output(p []byte) {
 	}
 }
 
-// Resize records the window and tells every observer with room for it.
+// Resize records the window and tells every observer with room for it and
+// the moderators.
 func (o *observedSink) Resize(cols, rows int) {
 	o.RecordingSink.Resize(cols, rows)
+	o.resize(Window{Cols: cols, Rows: rows})
+	if g := o.mods.Load(); g != nil { // after the window changed: a moderator joining meanwhile gets it either way
+		g.toModerators(ObserveEvent{Window: Window{Cols: cols, Rows: rows}})
+	}
+}
+
+func (o *observedSink) resize(w Window) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.win = Window{Cols: cols, Rows: rows}
+	o.win = w
 	for ch := range o.obs {
 		select {
 		case ch <- ObserveEvent{Window: o.win}:
@@ -138,6 +159,13 @@ func (o *observedSink) Resize(cols, rows int) {
 			o.drops.Inc()
 		}
 	}
+}
+
+// window is the current window.
+func (o *observedSink) window() Window {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.win
 }
 
 // Close ends every observer, then closes the recording.

@@ -38,18 +38,18 @@ type flakyStore struct {
 	down atomic.Bool
 }
 
-func (s *flakyStore) Put(ctx context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) error {
+func (s *flakyStore) Put(ctx context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) (string, error) {
 	if s.down.Load() {
-		return errors.New("store down")
+		return "", errors.New("store down")
 	}
 	return s.RecordingStore.Put(ctx, orgID, sessionID, seq, gz)
 }
 
-func (s *flakyStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int) (io.ReadCloser, error) {
+func (s *flakyStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int, version string) (io.ReadCloser, error) {
 	if s.down.Load() {
 		return nil, errors.New("store down")
 	}
-	return s.RecordingStore.Get(ctx, orgID, sessionID, seq)
+	return s.RecordingStore.Get(ctx, orgID, sessionID, seq, version)
 }
 
 // ingestUploader is the server side of the gateway tunnel for one instance:
@@ -89,6 +89,11 @@ func (u *ingestUploader) FinishRecording(ctx context.Context, m recorder.Manifes
 	return apperr.ToConnect(u.rec.FinishRecording(ctx, u.orgID, u.instanceID, m.SessionID, m.Chunks, m.Bytes, m.FinalHash))
 }
 
+// ModuleCall: this rig spools no reports.
+func (u *ingestUploader) ModuleCall(context.Context, string, []byte) ([]byte, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("no reports"))
+}
+
 // countingSink counts the chunks a recorder hands to the spool.
 type countingSink struct {
 	*recorder.Spool
@@ -123,7 +128,7 @@ func newOutageRig(t *testing.T) *outageRig {
 	require.NoError(t, err)
 	g := &outageRig{pool: pool, f: f, sid: f.StartSession(t, pool, f.MemberID),
 		store: &flakyStore{RecordingStore: recstore.NewFS(t.TempDir())}, sessions: session.New(pool)}
-	g.rec = session.NewRecordings(pool, g.store, "fs", signer, nil)
+	g.rec = session.NewRecordings(pool, g.store, "fs", signer, nil, nil)
 	g.up = &ingestUploader{rec: g.rec, sessions: g.sessions, orgID: f.OrgID, instanceID: f.InstanceID}
 	sp, err := recorder.OpenSpool(t.TempDir(), g.up,
 		recorder.SpoolOptions{RetryMin: 10 * time.Millisecond, RetryMax: 50 * time.Millisecond}, slog.New(slog.DiscardHandler))

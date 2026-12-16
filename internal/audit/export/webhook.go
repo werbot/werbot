@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	sdkaudit "github.com/werbot/werbot/sdk/audit"
 )
 
 // webhook posts a batch as a JSON array signed per Standard Webhooks.
@@ -36,11 +38,9 @@ func openWebhook(c Config, s Secret) (Sink, error) {
 			return nil, err
 		}
 	}
-	tc, err := tlsConfig(c.CAPEM)
-	if err != nil {
+	if w.client, err = sdkaudit.HTTPClient(c.CAPEM, DeliveryTimeout); err != nil {
 		return nil, err
 	}
-	w.client = newHTTPClient(tc)
 	return w, nil
 }
 

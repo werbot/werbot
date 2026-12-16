@@ -3,6 +3,7 @@ package policy
 import (
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,7 +11,9 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/policy/dbq"
+	"github.com/werbot/werbot/sdk"
 )
 
 // CustomPolicyInput describes a custom Cedar policy text.
@@ -65,9 +68,44 @@ func (s *Service) ListCustomPolicies(ctx context.Context, orgID uuid.UUID) ([]Cu
 // CreateCustomPolicy adds a custom policy to orgID; a permit in it widens access.
 func (s *Service) CreateCustomPolicy(ctx context.Context, orgID uuid.UUID, in CustomPolicyInput) (CustomPolicy, error) {
 	return s.writeCustomPolicy(ctx, orgID, in, "custom_policy.create", func(st Store, actor uuid.UUID) (dbq.CustomPolicy, error) {
-		return st.CreateCustomPolicy(ctx, dbq.CreateCustomPolicyParams{OrgID: orgID, Name: in.Name, Cedar: in.Cedar, Enabled: in.Enabled,
-			CreatedBy: &actor})
+		return insertCustomPolicy(ctx, st, orgID, actor, in)
 	})
+}
+
+// CreateCustomTx adds a custom policy to p.OrgID inside tx, a transaction of
+// the caller, and audits custom_policy.create as p with in.AuditData; the
+// core keys name and enabled win. The insert runs in a savepoint, so a
+// refusal leaves tx usable; a rollback of tx removes the policy and its event.
+func (s *Service) CreateCustomTx(ctx context.Context, tx pgx.Tx, p principal.Principal, in sdk.CustomPolicyInput) (uuid.UUID, error) {
+	pol := CustomPolicyInput{Name: in.Name, Cedar: in.Cedar, Enabled: in.Enabled}
+	if err := pol.validate(); err != nil {
+		return uuid.Nil, err
+	}
+	var id uuid.UUID
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+		return applyTx(ctx, sp, p.OrgID, p.UserID, func(st Store, actor uuid.UUID) (change, error) {
+			row, err := insertCustomPolicy(ctx, st, p.OrgID, actor, pol)
+			if err != nil {
+				return change{}, err
+			}
+			id = row.ID
+			c := customPolicyChange("custom_policy.create", row)
+			data := make(map[string]any, len(in.AuditData)+len(c.Data))
+			maps.Copy(data, in.AuditData)
+			maps.Copy(data, c.Data)
+			c.Data = data
+			return c, nil
+		})
+	})
+	if err = writeErr("custom policy", err); err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+func insertCustomPolicy(ctx context.Context, st Store, orgID, actor uuid.UUID, in CustomPolicyInput) (dbq.CustomPolicy, error) {
+	return st.CreateCustomPolicy(ctx, dbq.CreateCustomPolicyParams{OrgID: orgID, Name: in.Name, Cedar: in.Cedar, Enabled: in.Enabled,
+		CreatedBy: &actor})
 }
 
 // UpdateCustomPolicy replaces the custom policy id as a whole.

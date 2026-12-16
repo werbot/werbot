@@ -12,6 +12,8 @@ import (
 	logsv1 "go.opentelemetry.io/proto/otlp/logs/v1"
 	resourcev1 "go.opentelemetry.io/proto/otlp/resource/v1"
 	"google.golang.org/protobuf/proto"
+
+	sdkaudit "github.com/werbot/werbot/sdk/audit"
 )
 
 // otlpSink posts a batch to <url>/v1/logs as OTLP/HTTP protobuf. LogsData
@@ -34,11 +36,11 @@ func openOTLP(c Config, s Secret) (Sink, error) {
 			return nil, errHeaders
 		}
 	}
-	tc, err := tlsConfig(c.CAPEM)
+	client, err := sdkaudit.HTTPClient(c.CAPEM, DeliveryTimeout)
 	if err != nil {
 		return nil, err
 	}
-	return &otlpSink{url: u.JoinPath("v1", "logs").String(), client: newHTTPClient(tc), headers: s.Headers}, nil
+	return &otlpSink{url: u.JoinPath("v1", "logs").String(), client: client, headers: s.Headers}, nil
 }
 
 func (o *otlpSink) Deliver(ctx context.Context, batch []Record) error {
@@ -67,7 +69,7 @@ func logsData(batch []Record, now time.Time) *logsv1.LogsData {
 			ObservedTimeUnixNano: uint64(now.UnixNano()),
 			SeverityNumber:       severityNumber(r.Severity),
 			Body:                 str(string(r.Body)),
-			EventName:            r.Name,
+			EventName:            r.Class,
 			Attributes:           []*commonv1.KeyValue{{Key: "werbot.event.id", Value: str(r.ID.String())}},
 		}
 	}

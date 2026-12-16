@@ -28,12 +28,12 @@ type SecretStore struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // "vault"
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // "vault" or a kind of ListSecretStoreKinds
 	Address       string                 `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
 	Namespace     string                 `protobuf:"bytes,5,opt,name=namespace,proto3" json:"namespace,omitempty"` // "": none
 	CaPem         string                 `protobuf:"bytes,6,opt,name=ca_pem,json=caPem,proto3" json:"ca_pem,omitempty"`
 	KvMounts      map[string]int32       `protobuf:"bytes,7,rep,name=kv_mounts,json=kvMounts,proto3" json:"kv_mounts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // mount: KV version 1 or 2; others are detected
-	AuthMethod    string                 `protobuf:"bytes,8,opt,name=auth_method,json=authMethod,proto3" json:"auth_method,omitempty"`                                                                      // "jwt" | "kubernetes" | "approle" | "token"
+	AuthMethod    string                 `protobuf:"bytes,8,opt,name=auth_method,json=authMethod,proto3" json:"auth_method,omitempty"`                                                                      // a login method of the kind
 	AuthConfig    map[string]string      `protobuf:"bytes,9,rep,name=auth_config,json=authConfig,proto3" json:"auth_config,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	HasAuthSecret bool                   `protobuf:"varint,10,opt,name=has_auth_secret,json=hasAuthSecret,proto3" json:"has_auth_secret,omitempty"`
 	PoolIds       []string               `protobuf:"bytes,11,rep,name=pool_ids,json=poolIds,proto3" json:"pool_ids,omitempty"` // the pools whose gateways may use the store
@@ -236,19 +236,21 @@ func (x *ListSecretStoresResponse) GetStores() []*SecretStore {
 	return nil
 }
 
-// auth_secret: the secret_id (approle) or the Vault token (token); jwt and
-// kubernetes take none.
+// auth_secret: the secret of a method whose material is "secret" (vault:
+// the secret_id of approle or the token of token); other methods take none.
 type CreateSecretStoreRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Address       string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	CaPem         string                 `protobuf:"bytes,4,opt,name=ca_pem,json=caPem,proto3" json:"ca_pem,omitempty"`
-	KvMounts      map[string]int32       `protobuf:"bytes,5,rep,name=kv_mounts,json=kvMounts,proto3" json:"kv_mounts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	AuthMethod    string                 `protobuf:"bytes,6,opt,name=auth_method,json=authMethod,proto3" json:"auth_method,omitempty"`
-	AuthConfig    map[string]string      `protobuf:"bytes,7,rep,name=auth_config,json=authConfig,proto3" json:"auth_config,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	AuthSecret    string                 `protobuf:"bytes,8,opt,name=auth_secret,json=authSecret,proto3" json:"auth_secret,omitempty"`
-	PoolIds       []string               `protobuf:"bytes,9,rep,name=pool_ids,json=poolIds,proto3" json:"pool_ids,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Name       string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Address    string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	Namespace  string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	CaPem      string                 `protobuf:"bytes,4,opt,name=ca_pem,json=caPem,proto3" json:"ca_pem,omitempty"`
+	KvMounts   map[string]int32       `protobuf:"bytes,5,rep,name=kv_mounts,json=kvMounts,proto3" json:"kv_mounts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	AuthMethod string                 `protobuf:"bytes,6,opt,name=auth_method,json=authMethod,proto3" json:"auth_method,omitempty"`
+	AuthConfig map[string]string      `protobuf:"bytes,7,rep,name=auth_config,json=authConfig,proto3" json:"auth_config,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	AuthSecret string                 `protobuf:"bytes,8,opt,name=auth_secret,json=authSecret,proto3" json:"auth_secret,omitempty"`
+	PoolIds    []string               `protobuf:"bytes,9,rep,name=pool_ids,json=poolIds,proto3" json:"pool_ids,omitempty"`
+	// "" is vault
+	Kind          string `protobuf:"bytes,10,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -344,6 +346,13 @@ func (x *CreateSecretStoreRequest) GetPoolIds() []string {
 		return x.PoolIds
 	}
 	return nil
+}
+
+func (x *CreateSecretStoreRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
 }
 
 type CreateSecretStoreResponse struct {
@@ -624,6 +633,311 @@ func (*DeleteSecretStoreResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_secret_store_proto_rawDescGZIP(), []int{8}
 }
 
+type ListSecretStoreKindsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSecretStoreKindsRequest) Reset() {
+	*x = ListSecretStoreKindsRequest{}
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSecretStoreKindsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSecretStoreKindsRequest) ProtoMessage() {}
+
+func (x *ListSecretStoreKindsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSecretStoreKindsRequest.ProtoReflect.Descriptor instead.
+func (*ListSecretStoreKindsRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_secret_store_proto_rawDescGZIP(), []int{9}
+}
+
+type ListSecretStoreKindsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kinds         []*SecretStoreKind     `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSecretStoreKindsResponse) Reset() {
+	*x = ListSecretStoreKindsResponse{}
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSecretStoreKindsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSecretStoreKindsResponse) ProtoMessage() {}
+
+func (x *ListSecretStoreKindsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSecretStoreKindsResponse.ProtoReflect.Descriptor instead.
+func (*ListSecretStoreKindsResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_secret_store_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListSecretStoreKindsResponse) GetKinds() []*SecretStoreKind {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
+}
+
+// SecretStoreKind is a store kind of this server.
+type SecretStoreKind struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// the reference scheme: <scheme>://<store>/...
+	Scheme string `protobuf:"bytes,2,opt,name=scheme,proto3" json:"scheme,omitempty"`
+	// the license feature the kind needs; "" for a core kind
+	Feature string `protobuf:"bytes,3,opt,name=feature,proto3" json:"feature,omitempty"`
+	// by name
+	AuthMethods   []*SecretStoreAuthMethod `protobuf:"bytes,4,rep,name=auth_methods,json=authMethods,proto3" json:"auth_methods,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecretStoreKind) Reset() {
+	*x = SecretStoreKind{}
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecretStoreKind) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecretStoreKind) ProtoMessage() {}
+
+func (x *SecretStoreKind) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecretStoreKind.ProtoReflect.Descriptor instead.
+func (*SecretStoreKind) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_secret_store_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SecretStoreKind) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *SecretStoreKind) GetScheme() string {
+	if x != nil {
+		return x.Scheme
+	}
+	return ""
+}
+
+func (x *SecretStoreKind) GetFeature() string {
+	if x != nil {
+		return x.Feature
+	}
+	return ""
+}
+
+func (x *SecretStoreKind) GetAuthMethods() []*SecretStoreAuthMethod {
+	if x != nil {
+		return x.AuthMethods
+	}
+	return nil
+}
+
+// SecretStoreAuthMethod is a login method of a kind and what it logs in
+// with: "jwt", "secret", "sa_token" or "cert".
+type SecretStoreAuthMethod struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Material      string                 `protobuf:"bytes,2,opt,name=material,proto3" json:"material,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecretStoreAuthMethod) Reset() {
+	*x = SecretStoreAuthMethod{}
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecretStoreAuthMethod) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecretStoreAuthMethod) ProtoMessage() {}
+
+func (x *SecretStoreAuthMethod) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecretStoreAuthMethod.ProtoReflect.Descriptor instead.
+func (*SecretStoreAuthMethod) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_secret_store_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SecretStoreAuthMethod) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SecretStoreAuthMethod) GetMaterial() string {
+	if x != nil {
+		return x.Material
+	}
+	return ""
+}
+
+type GetWorkloadIdentityRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWorkloadIdentityRequest) Reset() {
+	*x = GetWorkloadIdentityRequest{}
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWorkloadIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWorkloadIdentityRequest) ProtoMessage() {}
+
+func (x *GetWorkloadIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWorkloadIdentityRequest.ProtoReflect.Descriptor instead.
+func (*GetWorkloadIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_secret_store_proto_rawDescGZIP(), []int{13}
+}
+
+type GetWorkloadIdentityResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// the PEM certificate of the organization's workload CA
+	CaPem string `protobuf:"bytes,1,opt,name=ca_pem,json=caPem,proto3" json:"ca_pem,omitempty"`
+	// the iss of workload JWTs; "" while the server signs none
+	Issuer string `protobuf:"bytes,2,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	// the JWKS URL of workload JWTs; "" while the server signs none
+	JwksUri       string `protobuf:"bytes,3,opt,name=jwks_uri,json=jwksUri,proto3" json:"jwks_uri,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWorkloadIdentityResponse) Reset() {
+	*x = GetWorkloadIdentityResponse{}
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWorkloadIdentityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWorkloadIdentityResponse) ProtoMessage() {}
+
+func (x *GetWorkloadIdentityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_secret_store_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWorkloadIdentityResponse.ProtoReflect.Descriptor instead.
+func (*GetWorkloadIdentityResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_secret_store_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GetWorkloadIdentityResponse) GetCaPem() string {
+	if x != nil {
+		return x.CaPem
+	}
+	return ""
+}
+
+func (x *GetWorkloadIdentityResponse) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *GetWorkloadIdentityResponse) GetJwksUri() string {
+	if x != nil {
+		return x.JwksUri
+	}
+	return ""
+}
+
 var File_werbot_v1_secret_store_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_secret_store_proto_rawDesc = "" +
@@ -654,22 +968,23 @@ const file_werbot_v1_secret_store_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x19\n" +
 	"\x17ListSecretStoresRequest\"J\n" +
 	"\x18ListSecretStoresResponse\x12.\n" +
-	"\x06stores\x18\x01 \x03(\v2\x16.werbot.v1.SecretStoreR\x06stores\"\x86\x05\n" +
+	"\x06stores\x18\x01 \x03(\v2\x16.werbot.v1.SecretStoreR\x06stores\"\xb3\x05\n" +
 	"\x18CreateSecretStoreRequest\x12,\n" +
 	"\x04name\x18\x01 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-z0-9-]{1,63}$R\x04name\x12$\n" +
 	"\aaddress\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x10R\aaddress\x12&\n" +
 	"\tnamespace\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\tnamespace\x12 \n" +
 	"\x06ca_pem\x18\x04 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x04R\x05caPem\x12X\n" +
-	"\tkv_mounts\x18\x05 \x03(\v21.werbot.v1.CreateSecretStoreRequest.KvMountsEntryB\b\xbaH\x05\x9a\x01\x02\x10@R\bkvMounts\x12G\n" +
-	"\vauth_method\x18\x06 \x01(\tB&\xbaH#r!R\x03jwtR\n" +
-	"kubernetesR\aapproleR\x05tokenR\n" +
+	"\tkv_mounts\x18\x05 \x03(\v21.werbot.v1.CreateSecretStoreRequest.KvMountsEntryB\b\xbaH\x05\x9a\x01\x02\x10@R\bkvMounts\x12>\n" +
+	"\vauth_method\x18\x06 \x01(\tB\x1d\xbaH\x1ar\x182\x16^[a-z][a-z0-9_]{0,31}$R\n" +
 	"authMethod\x12T\n" +
 	"\vauth_config\x18\a \x03(\v23.werbot.v1.CreateSecretStoreRequest.AuthConfigEntryR\n" +
 	"authConfig\x12)\n" +
 	"\vauth_secret\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80 R\n" +
 	"authSecret\x12,\n" +
-	"\bpool_ids\x18\t \x03(\tB\x11\xbaH\x0e\x92\x01\v\b\x01\x10@\"\x05r\x03\xb0\x01\x01R\apoolIds\x1a;\n" +
+	"\bpool_ids\x18\t \x03(\tB\x11\xbaH\x0e\x92\x01\v\b\x01\x10@\"\x05r\x03\xb0\x01\x01R\apoolIds\x124\n" +
+	"\x04kind\x18\n" +
+	" \x01(\tB \xbaH\x1dr\x1b2\x19^([a-z][a-z0-9_]{0,31})?$R\x04kind\x1a;\n" +
 	"\rKvMountsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\x1a=\n" +
@@ -677,16 +992,15 @@ const file_werbot_v1_secret_store_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"I\n" +
 	"\x19CreateSecretStoreResponse\x12,\n" +
-	"\x05store\x18\x01 \x01(\v2\x16.werbot.v1.SecretStoreR\x05store\"\xf2\x04\n" +
+	"\x05store\x18\x01 \x01(\v2\x16.werbot.v1.SecretStoreR\x05store\"\xe9\x04\n" +
 	"\x18UpdateSecretStoreRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12$\n" +
 	"\aaddress\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x10R\aaddress\x12&\n" +
 	"\tnamespace\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\tnamespace\x12 \n" +
 	"\x06ca_pem\x18\x04 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x04R\x05caPem\x12X\n" +
-	"\tkv_mounts\x18\x05 \x03(\v21.werbot.v1.UpdateSecretStoreRequest.KvMountsEntryB\b\xbaH\x05\x9a\x01\x02\x10@R\bkvMounts\x12G\n" +
-	"\vauth_method\x18\x06 \x01(\tB&\xbaH#r!R\x03jwtR\n" +
-	"kubernetesR\aapproleR\x05tokenR\n" +
+	"\tkv_mounts\x18\x05 \x03(\v21.werbot.v1.UpdateSecretStoreRequest.KvMountsEntryB\b\xbaH\x05\x9a\x01\x02\x10@R\bkvMounts\x12>\n" +
+	"\vauth_method\x18\x06 \x01(\tB\x1d\xbaH\x1ar\x182\x16^[a-z][a-z0-9_]{0,31}$R\n" +
 	"authMethod\x12T\n" +
 	"\vauth_config\x18\a \x03(\v23.werbot.v1.UpdateSecretStoreRequest.AuthConfigEntryR\n" +
 	"authConfig\x12)\n" +
@@ -703,12 +1017,30 @@ const file_werbot_v1_secret_store_proto_rawDesc = "" +
 	"\x05store\x18\x01 \x01(\v2\x16.werbot.v1.SecretStoreR\x05store\"4\n" +
 	"\x18DeleteSecretStoreRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x1b\n" +
-	"\x19DeleteSecretStoreResponse2\x91\x03\n" +
+	"\x19DeleteSecretStoreResponse\"\x1d\n" +
+	"\x1bListSecretStoreKindsRequest\"P\n" +
+	"\x1cListSecretStoreKindsResponse\x120\n" +
+	"\x05kinds\x18\x01 \x03(\v2\x1a.werbot.v1.SecretStoreKindR\x05kinds\"\x9c\x01\n" +
+	"\x0fSecretStoreKind\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06scheme\x18\x02 \x01(\tR\x06scheme\x12\x18\n" +
+	"\afeature\x18\x03 \x01(\tR\afeature\x12C\n" +
+	"\fauth_methods\x18\x04 \x03(\v2 .werbot.v1.SecretStoreAuthMethodR\vauthMethods\"G\n" +
+	"\x15SecretStoreAuthMethod\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
+	"\bmaterial\x18\x02 \x01(\tR\bmaterial\"\x1c\n" +
+	"\x1aGetWorkloadIdentityRequest\"g\n" +
+	"\x1bGetWorkloadIdentityResponse\x12\x15\n" +
+	"\x06ca_pem\x18\x01 \x01(\tR\x05caPem\x12\x16\n" +
+	"\x06issuer\x18\x02 \x01(\tR\x06issuer\x12\x19\n" +
+	"\bjwks_uri\x18\x03 \x01(\tR\ajwksUri2\xe0\x04\n" +
 	"\x12SecretStoreService\x12[\n" +
 	"\x10ListSecretStores\x12\".werbot.v1.ListSecretStoresRequest\x1a#.werbot.v1.ListSecretStoresResponse\x12^\n" +
 	"\x11CreateSecretStore\x12#.werbot.v1.CreateSecretStoreRequest\x1a$.werbot.v1.CreateSecretStoreResponse\x12^\n" +
 	"\x11UpdateSecretStore\x12#.werbot.v1.UpdateSecretStoreRequest\x1a$.werbot.v1.UpdateSecretStoreResponse\x12^\n" +
-	"\x11DeleteSecretStore\x12#.werbot.v1.DeleteSecretStoreRequest\x1a$.werbot.v1.DeleteSecretStoreResponseB\x97\x01\n" +
+	"\x11DeleteSecretStore\x12#.werbot.v1.DeleteSecretStoreRequest\x1a$.werbot.v1.DeleteSecretStoreResponse\x12g\n" +
+	"\x14ListSecretStoreKinds\x12&.werbot.v1.ListSecretStoreKindsRequest\x1a'.werbot.v1.ListSecretStoreKindsResponse\x12d\n" +
+	"\x13GetWorkloadIdentity\x12%.werbot.v1.GetWorkloadIdentityRequest\x1a&.werbot.v1.GetWorkloadIdentityResponseB\x97\x01\n" +
 	"\rcom.werbot.v1B\x10SecretStoreProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -724,49 +1056,61 @@ func file_werbot_v1_secret_store_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_secret_store_proto_rawDescData
 }
 
-var file_werbot_v1_secret_store_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_werbot_v1_secret_store_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_werbot_v1_secret_store_proto_goTypes = []any{
-	(*SecretStore)(nil),               // 0: werbot.v1.SecretStore
-	(*ListSecretStoresRequest)(nil),   // 1: werbot.v1.ListSecretStoresRequest
-	(*ListSecretStoresResponse)(nil),  // 2: werbot.v1.ListSecretStoresResponse
-	(*CreateSecretStoreRequest)(nil),  // 3: werbot.v1.CreateSecretStoreRequest
-	(*CreateSecretStoreResponse)(nil), // 4: werbot.v1.CreateSecretStoreResponse
-	(*UpdateSecretStoreRequest)(nil),  // 5: werbot.v1.UpdateSecretStoreRequest
-	(*UpdateSecretStoreResponse)(nil), // 6: werbot.v1.UpdateSecretStoreResponse
-	(*DeleteSecretStoreRequest)(nil),  // 7: werbot.v1.DeleteSecretStoreRequest
-	(*DeleteSecretStoreResponse)(nil), // 8: werbot.v1.DeleteSecretStoreResponse
-	nil,                               // 9: werbot.v1.SecretStore.KvMountsEntry
-	nil,                               // 10: werbot.v1.SecretStore.AuthConfigEntry
-	nil,                               // 11: werbot.v1.CreateSecretStoreRequest.KvMountsEntry
-	nil,                               // 12: werbot.v1.CreateSecretStoreRequest.AuthConfigEntry
-	nil,                               // 13: werbot.v1.UpdateSecretStoreRequest.KvMountsEntry
-	nil,                               // 14: werbot.v1.UpdateSecretStoreRequest.AuthConfigEntry
-	(*timestamppb.Timestamp)(nil),     // 15: google.protobuf.Timestamp
+	(*SecretStore)(nil),                  // 0: werbot.v1.SecretStore
+	(*ListSecretStoresRequest)(nil),      // 1: werbot.v1.ListSecretStoresRequest
+	(*ListSecretStoresResponse)(nil),     // 2: werbot.v1.ListSecretStoresResponse
+	(*CreateSecretStoreRequest)(nil),     // 3: werbot.v1.CreateSecretStoreRequest
+	(*CreateSecretStoreResponse)(nil),    // 4: werbot.v1.CreateSecretStoreResponse
+	(*UpdateSecretStoreRequest)(nil),     // 5: werbot.v1.UpdateSecretStoreRequest
+	(*UpdateSecretStoreResponse)(nil),    // 6: werbot.v1.UpdateSecretStoreResponse
+	(*DeleteSecretStoreRequest)(nil),     // 7: werbot.v1.DeleteSecretStoreRequest
+	(*DeleteSecretStoreResponse)(nil),    // 8: werbot.v1.DeleteSecretStoreResponse
+	(*ListSecretStoreKindsRequest)(nil),  // 9: werbot.v1.ListSecretStoreKindsRequest
+	(*ListSecretStoreKindsResponse)(nil), // 10: werbot.v1.ListSecretStoreKindsResponse
+	(*SecretStoreKind)(nil),              // 11: werbot.v1.SecretStoreKind
+	(*SecretStoreAuthMethod)(nil),        // 12: werbot.v1.SecretStoreAuthMethod
+	(*GetWorkloadIdentityRequest)(nil),   // 13: werbot.v1.GetWorkloadIdentityRequest
+	(*GetWorkloadIdentityResponse)(nil),  // 14: werbot.v1.GetWorkloadIdentityResponse
+	nil,                                  // 15: werbot.v1.SecretStore.KvMountsEntry
+	nil,                                  // 16: werbot.v1.SecretStore.AuthConfigEntry
+	nil,                                  // 17: werbot.v1.CreateSecretStoreRequest.KvMountsEntry
+	nil,                                  // 18: werbot.v1.CreateSecretStoreRequest.AuthConfigEntry
+	nil,                                  // 19: werbot.v1.UpdateSecretStoreRequest.KvMountsEntry
+	nil,                                  // 20: werbot.v1.UpdateSecretStoreRequest.AuthConfigEntry
+	(*timestamppb.Timestamp)(nil),        // 21: google.protobuf.Timestamp
 }
 var file_werbot_v1_secret_store_proto_depIdxs = []int32{
-	9,  // 0: werbot.v1.SecretStore.kv_mounts:type_name -> werbot.v1.SecretStore.KvMountsEntry
-	10, // 1: werbot.v1.SecretStore.auth_config:type_name -> werbot.v1.SecretStore.AuthConfigEntry
-	15, // 2: werbot.v1.SecretStore.created_at:type_name -> google.protobuf.Timestamp
+	15, // 0: werbot.v1.SecretStore.kv_mounts:type_name -> werbot.v1.SecretStore.KvMountsEntry
+	16, // 1: werbot.v1.SecretStore.auth_config:type_name -> werbot.v1.SecretStore.AuthConfigEntry
+	21, // 2: werbot.v1.SecretStore.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: werbot.v1.ListSecretStoresResponse.stores:type_name -> werbot.v1.SecretStore
-	11, // 4: werbot.v1.CreateSecretStoreRequest.kv_mounts:type_name -> werbot.v1.CreateSecretStoreRequest.KvMountsEntry
-	12, // 5: werbot.v1.CreateSecretStoreRequest.auth_config:type_name -> werbot.v1.CreateSecretStoreRequest.AuthConfigEntry
+	17, // 4: werbot.v1.CreateSecretStoreRequest.kv_mounts:type_name -> werbot.v1.CreateSecretStoreRequest.KvMountsEntry
+	18, // 5: werbot.v1.CreateSecretStoreRequest.auth_config:type_name -> werbot.v1.CreateSecretStoreRequest.AuthConfigEntry
 	0,  // 6: werbot.v1.CreateSecretStoreResponse.store:type_name -> werbot.v1.SecretStore
-	13, // 7: werbot.v1.UpdateSecretStoreRequest.kv_mounts:type_name -> werbot.v1.UpdateSecretStoreRequest.KvMountsEntry
-	14, // 8: werbot.v1.UpdateSecretStoreRequest.auth_config:type_name -> werbot.v1.UpdateSecretStoreRequest.AuthConfigEntry
+	19, // 7: werbot.v1.UpdateSecretStoreRequest.kv_mounts:type_name -> werbot.v1.UpdateSecretStoreRequest.KvMountsEntry
+	20, // 8: werbot.v1.UpdateSecretStoreRequest.auth_config:type_name -> werbot.v1.UpdateSecretStoreRequest.AuthConfigEntry
 	0,  // 9: werbot.v1.UpdateSecretStoreResponse.store:type_name -> werbot.v1.SecretStore
-	1,  // 10: werbot.v1.SecretStoreService.ListSecretStores:input_type -> werbot.v1.ListSecretStoresRequest
-	3,  // 11: werbot.v1.SecretStoreService.CreateSecretStore:input_type -> werbot.v1.CreateSecretStoreRequest
-	5,  // 12: werbot.v1.SecretStoreService.UpdateSecretStore:input_type -> werbot.v1.UpdateSecretStoreRequest
-	7,  // 13: werbot.v1.SecretStoreService.DeleteSecretStore:input_type -> werbot.v1.DeleteSecretStoreRequest
-	2,  // 14: werbot.v1.SecretStoreService.ListSecretStores:output_type -> werbot.v1.ListSecretStoresResponse
-	4,  // 15: werbot.v1.SecretStoreService.CreateSecretStore:output_type -> werbot.v1.CreateSecretStoreResponse
-	6,  // 16: werbot.v1.SecretStoreService.UpdateSecretStore:output_type -> werbot.v1.UpdateSecretStoreResponse
-	8,  // 17: werbot.v1.SecretStoreService.DeleteSecretStore:output_type -> werbot.v1.DeleteSecretStoreResponse
-	14, // [14:18] is the sub-list for method output_type
-	10, // [10:14] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	11, // 10: werbot.v1.ListSecretStoreKindsResponse.kinds:type_name -> werbot.v1.SecretStoreKind
+	12, // 11: werbot.v1.SecretStoreKind.auth_methods:type_name -> werbot.v1.SecretStoreAuthMethod
+	1,  // 12: werbot.v1.SecretStoreService.ListSecretStores:input_type -> werbot.v1.ListSecretStoresRequest
+	3,  // 13: werbot.v1.SecretStoreService.CreateSecretStore:input_type -> werbot.v1.CreateSecretStoreRequest
+	5,  // 14: werbot.v1.SecretStoreService.UpdateSecretStore:input_type -> werbot.v1.UpdateSecretStoreRequest
+	7,  // 15: werbot.v1.SecretStoreService.DeleteSecretStore:input_type -> werbot.v1.DeleteSecretStoreRequest
+	9,  // 16: werbot.v1.SecretStoreService.ListSecretStoreKinds:input_type -> werbot.v1.ListSecretStoreKindsRequest
+	13, // 17: werbot.v1.SecretStoreService.GetWorkloadIdentity:input_type -> werbot.v1.GetWorkloadIdentityRequest
+	2,  // 18: werbot.v1.SecretStoreService.ListSecretStores:output_type -> werbot.v1.ListSecretStoresResponse
+	4,  // 19: werbot.v1.SecretStoreService.CreateSecretStore:output_type -> werbot.v1.CreateSecretStoreResponse
+	6,  // 20: werbot.v1.SecretStoreService.UpdateSecretStore:output_type -> werbot.v1.UpdateSecretStoreResponse
+	8,  // 21: werbot.v1.SecretStoreService.DeleteSecretStore:output_type -> werbot.v1.DeleteSecretStoreResponse
+	10, // 22: werbot.v1.SecretStoreService.ListSecretStoreKinds:output_type -> werbot.v1.ListSecretStoreKindsResponse
+	14, // 23: werbot.v1.SecretStoreService.GetWorkloadIdentity:output_type -> werbot.v1.GetWorkloadIdentityResponse
+	18, // [18:24] is the sub-list for method output_type
+	12, // [12:18] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_secret_store_proto_init() }
@@ -780,7 +1124,7 @@ func file_werbot_v1_secret_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_secret_store_proto_rawDesc), len(file_werbot_v1_secret_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

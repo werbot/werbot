@@ -1,0 +1,27 @@
+# S3 Object Lock stand for the recstore integration tests (make test-s3lock,
+# CI job s3-lock): SeaweedFS 4.48 on 127.0.0.1:18333 with one static S3
+# identity. Every test run creates its own buckets with Object Lock; the stand
+# is removed with its volume afterwards. Object Lock retention in COMPLIANCE
+# mode cannot be shortened or removed: use this stand only, never a real
+# bucket. Test only.
+name: werbot-s3lock
+
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json"]
+    configs: [{ source: s3, target: /etc/seaweedfs/s3.json }]
+    volumes: ["seaweedfs-data:/data"]
+    ports:
+      - "127.0.0.1:18333:8333"
+    healthcheck: # the S3 API answers (403 without credentials)
+      test: ["CMD-SHELL", "wget -q -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+configs:
+  s3: # credentials of TestS3ObjectLockIntegration (internal/session/recstore)
+    content: '{"identities":[{"name":"werbot","credentials":[{"accessKey":"werbot","secretKey":"werbot-s3lock-secret"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
+
+volumes: { seaweedfs-data: {} }

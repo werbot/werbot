@@ -14,11 +14,12 @@ import (
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore"
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 func read(t *testing.T, s session.RecordingStore, org, sess uuid.UUID, seq int) string {
 	t.Helper()
-	rc, err := s.Get(t.Context(), org, sess, seq)
+	rc, err := s.Get(t.Context(), org, sess, seq, "")
 	require.NoError(t, err)
 	defer rc.Close()
 	b, err := io.ReadAll(rc)
@@ -26,17 +27,34 @@ func read(t *testing.T, s session.RecordingStore, org, sess uuid.UUID, seq int) 
 	return string(b)
 }
 
+// put stores chunk seq and returns its version.
+func put(t *testing.T, s session.RecordingStore, org, sess uuid.UUID, seq int, body string) string {
+	t.Helper()
+	v, err := s.Put(t.Context(), org, sess, seq, []byte(body))
+	require.NoError(t, err)
+	return v
+}
+
+// chunks lists chunks 0 … n-1 of the session by key.
+func chunks(org, sess uuid.UUID, n int) []recordings.Object {
+	objects := make([]recordings.Object, n)
+	for seq := range objects {
+		objects[seq].Key = session.ChunkKey(org, sess, seq)
+	}
+	return objects
+}
+
 func runSuite(t *testing.T, s session.RecordingStore) (org, sess uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()
 	org, sess = uuid.New(), uuid.New()
-	require.NoError(t, s.Put(ctx, org, sess, 0, []byte("a")))
-	require.NoError(t, s.Put(ctx, org, sess, 0, []byte("b")))
+	put(t, s, org, sess, 0, "a")
+	put(t, s, org, sess, 0, "b")
 	assert.Equal(t, "b", read(t, s, org, sess, 0))
 
-	_, err := s.Get(ctx, org, sess, 1)
+	_, err := s.Get(ctx, org, sess, 1, "")
 	require.ErrorIs(t, err, fs.ErrNotExist)
-	_, err = s.Get(ctx, uuid.New(), sess, 0)
+	_, err = s.Get(ctx, uuid.New(), sess, 0, "")
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	return org, sess
 }
@@ -45,7 +63,7 @@ func TestFS(t *testing.T) {
 	root := t.TempDir()
 	org, sess := runSuite(t, recstore.NewFS(root))
 
-	p := filepath.Join(root, recstore.Key(org, sess, 0))
+	p := filepath.Join(root, session.ChunkKey(org, sess, 0))
 	fi, err := os.Stat(p)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), fi.Mode().Perm())
@@ -59,9 +77,11 @@ func TestFS(t *testing.T) {
 
 func TestFSRejectsBadKey(t *testing.T) {
 	s := recstore.NewFS(t.TempDir())
-	require.Error(t, s.Put(t.Context(), uuid.New(), uuid.New(), -1, []byte("x")))
-	require.Error(t, s.Put(t.Context(), uuid.Nil, uuid.New(), 0, []byte("x")))
-	_, err := s.Get(t.Context(), uuid.New(), uuid.Nil, 0)
+	_, err := s.Put(t.Context(), uuid.New(), uuid.New(), -1, []byte("x"))
+	require.Error(t, err)
+	_, err = s.Put(t.Context(), uuid.Nil, uuid.New(), 0, []byte("x"))
+	require.Error(t, err)
+	_, err = s.Get(t.Context(), uuid.New(), uuid.Nil, 0, "")
 	require.Error(t, err)
 }
 
@@ -70,12 +90,12 @@ func checkS3Fake(t *testing.T, cfg config.RecordingsS3, f *fakeS3) {
 	s, err := recstore.NewS3(t.Context(), cfg)
 	require.NoError(t, err)
 	org, sess := runSuite(t, s)
-	assert.Contains(t, f.requests(), "PUT /werbot-test/"+recstore.Key(org, sess, 0))
+	assert.Contains(t, f.lines(), "PUT /werbot-test/"+session.ChunkKey(org, sess, 0))
 	assert.False(t, f.sawAWSChunked())
 }
 
 func TestS3Fake(t *testing.T) {
-	f := newFakeS3(t, "werbot-test")
+	f := newFakeS3(t)
 	checkS3Fake(t, config.RecordingsS3{
 		Endpoint: f.URL, Bucket: "werbot-test", Region: "us-east-1", AccessKey: "ak", SecretKey: "sk",
 	}, f)
@@ -91,7 +111,7 @@ func TestS3FakeDefaultCredentials(t *testing.T) {
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 	t.Setenv("AWS_PROFILE", "")      // a developer profile is missing from the empty config
 	t.Setenv("AWS_ENDPOINT_URL", "") // must not redirect calls away from the fake
-	f := newFakeS3(t, "werbot-test")
+	f := newFakeS3(t)
 	checkS3Fake(t, config.RecordingsS3{Endpoint: f.URL, Bucket: "werbot-test", Region: "us-east-1"}, f)
 }
 
@@ -118,8 +138,8 @@ func TestOpenDefaultsToFS(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "fs", kind)
 	org, sess := uuid.New(), uuid.New()
-	require.NoError(t, s.Put(t.Context(), org, sess, 0, []byte("x")))
-	assert.FileExists(t, filepath.Join(dir, "recordings", recstore.Key(org, sess, 0)))
+	put(t, s, org, sess, 0, "x")
+	assert.FileExists(t, filepath.Join(dir, "recordings", session.ChunkKey(org, sess, 0)))
 }
 
 // checkDelete puts 3 chunks of a session and one of another, deletes the
@@ -129,17 +149,17 @@ func checkDelete(t *testing.T, s session.RecordingStore) {
 	ctx := t.Context()
 	org, sess, other := uuid.New(), uuid.New(), uuid.New()
 	for seq := range 3 {
-		require.NoError(t, s.Put(ctx, org, sess, seq, []byte("x")))
+		put(t, s, org, sess, seq, "x")
 	}
-	require.NoError(t, s.Put(ctx, org, other, 0, []byte("y")))
-	require.NoError(t, s.Delete(ctx, org, sess, 3))
+	put(t, s, org, other, 0, "y")
+	require.NoError(t, s.Delete(ctx, org, sess, chunks(org, sess, 4)))
 	for seq := range 3 {
-		_, err := s.Get(ctx, org, sess, seq)
+		_, err := s.Get(ctx, org, sess, seq, "")
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	}
 	assert.Equal(t, "y", read(t, s, org, other, 0))
-	require.NoError(t, s.Delete(ctx, org, sess, 3), "nothing left to delete")
-	require.Error(t, s.Delete(ctx, uuid.Nil, sess, 3))
+	require.NoError(t, s.Delete(ctx, org, sess, chunks(org, sess, 4)), "nothing left to delete")
+	require.Error(t, s.Delete(ctx, uuid.Nil, sess, chunks(org, sess, 4)))
 }
 
 func TestStoreDelete(t *testing.T) {
@@ -147,10 +167,11 @@ func TestStoreDelete(t *testing.T) {
 		root := t.TempDir()
 		s := recstore.NewFS(root)
 		checkDelete(t, s)
-		require.NoError(t, recstore.NewFS(filepath.Join(root, "missing")).Delete(t.Context(), uuid.New(), uuid.New(), 1))
+		org, sess := uuid.New(), uuid.New()
+		require.NoError(t, recstore.NewFS(filepath.Join(root, "missing")).Delete(t.Context(), org, sess, chunks(org, sess, 2)))
 	})
 	t.Run("s3", func(t *testing.T) {
-		f := newFakeS3(t, "werbot-test")
+		f := newFakeS3(t)
 		s, err := recstore.NewS3(t.Context(), config.RecordingsS3{
 			Endpoint: f.URL, Bucket: "werbot-test", Region: "us-east-1", AccessKey: "ak", SecretKey: "sk",
 		})
@@ -159,12 +180,12 @@ func TestStoreDelete(t *testing.T) {
 
 		// 1500 chunks (plus the one a rolled-back ingest may have left) take two requests of at most 1000 keys.
 		org, sess := uuid.New(), uuid.New()
-		require.NoError(t, s.Put(t.Context(), org, sess, 1500, []byte("z")))
-		before := len(f.requests())
-		require.NoError(t, s.Delete(t.Context(), org, sess, 1500))
-		assert.Equal(t, []string{"POST /werbot-test", "POST /werbot-test"}, f.requests()[before:])
+		put(t, s, org, sess, 1500, "z")
+		before := len(f.lines())
+		require.NoError(t, s.Delete(t.Context(), org, sess, chunks(org, sess, 1501)))
+		assert.Equal(t, []string{"POST /werbot-test", "POST /werbot-test"}, f.lines()[before:])
 		assert.Equal(t, []int{1000, 501}, f.deleteSizes()[len(f.deleteSizes())-2:])
-		_, err = s.Get(t.Context(), org, sess, 1500)
+		_, err = s.Get(t.Context(), org, sess, 1500, "")
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	})
 }

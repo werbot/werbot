@@ -50,12 +50,12 @@ func l6ExportThroughput(t *testing.T) {
 	}
 	stop()
 	all := <-samples
-	report(t, "L6", "export: events delivered", fmt.Sprint(len(want)), fmt.Sprintf("%d of %d", len(want)-d.left(), len(want)), d.left() == 0)
-	report(t, "L6", "export rate (one sink)", fmt.Sprintf("≥ %d events/s", exportRate), fmt.Sprintf("%.0f events/s", d.rate()),
+	Report(t, "L6", "export: events delivered", fmt.Sprint(len(want)), fmt.Sprintf("%d of %d", len(want)-d.left(), len(want)), d.left() == 0)
+	Report(t, "L6", "export rate (one sink)", fmt.Sprintf("≥ %d events/s", exportRate), fmt.Sprintf("%.0f events/s", d.rate()),
 		d.left() == 0 && d.rate() >= exportRate)
 	assert.Zero(t, rcv.Rejected(), "every delivery is signed with the sink's secret")
-	reportRSS(t, "L6", all, "server1", serverBudget)
-	reportRSS(t, "L6", all, "server2", serverBudget)
+	reportRSS(t, "L6", all, "server1", ServerBudget)
+	reportRSS(t, "L6", all, "server2", ServerBudget)
 }
 
 // exportSink creates a disabled OCSF webhook sink of the audit category to

@@ -193,11 +193,11 @@ func peer(t testing.TB, g *fakeGateway) *memPipe {
 func nextFrame(t *testing.T, p Pipe) frame {
 	t.Helper()
 	return within(t, func() frame {
-		d, cols, rows, err := p.Read()
+		d, cols, rows, cmd, err := p.Read()
 		if err != nil {
 			reason := reasonOf(err)
 			return frame{close: &reason}
 		}
-		return frame{data: d, cols: cols, rows: rows}
+		return frame{data: d, cols: cols, rows: rows, cmd: cmd}
 	})
 }

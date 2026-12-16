@@ -189,7 +189,7 @@ SELECT m.role, c.agent_id, o.require_mfa,
         OR EXISTS (SELECT 1 FROM webauthn_credential w WHERE w.user_id = c.user_id))::bool AS has_factor,
     v.verified_at AS mfa_at
 FROM cli_session c
-JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
+JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 JOIN org_setting o ON o.org_id = c.org_id
 LEFT JOIN mfa_verification v ON v.user_id = c.user_id AND v.org_id = c.org_id AND v.binding = 'cli:' || c.id::text
 WHERE c.id = $1 AND c.org_id = $2 AND c.user_id = $3 AND c.revoked_at IS NULL
@@ -212,7 +212,7 @@ type GetCLISessionRoleRow struct {
 }
 
 // A Bearer request: the live cli_session of the token, its agent, the
-// member's role and the user's MFA state as for a cookie, with the newest
+// enabled member's role and the user's MFA state as for a cookie, with the newest
 // second factor verified for this cli_session.
 func (q *Queries) GetCLISessionRole(ctx context.Context, arg GetCLISessionRoleParams) (GetCLISessionRoleRow, error) {
 	row := q.db.QueryRow(ctx, getCLISessionRole, arg.ID, arg.OrgID, arg.UserID)
@@ -248,21 +248,30 @@ func (q *Queries) GetLoginFactors(ctx context.Context, userID uuid.UUID) (GetLog
 }
 
 const getMFALoginToken = `-- name: GetMFALoginToken :one
-SELECT org_id::uuid AS org_id, user_id::uuid AS user_id FROM one_time_token
+SELECT org_id::uuid AS org_id, user_id::uuid AS user_id, login_method, idp_id FROM one_time_token
 WHERE token_hash = $1 AND kind = 'mfa_login' AND used_at IS NULL AND expires_at > now()
     AND org_id IS NOT NULL AND user_id IS NOT NULL
 `
 
 type GetMFALoginTokenRow struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+	OrgID       uuid.UUID
+	UserID      uuid.UUID
+	LoginMethod *string
+	IdpID       *uuid.UUID
 }
 
-// Reads an open mfa_token without spending it (consumeToken spends it).
+// Reads an open mfa_token without spending it (consumeToken spends it);
+// login_method and idp_id name the external login it finishes, NULL for a
+// password login.
 func (q *Queries) GetMFALoginToken(ctx context.Context, tokenHash []byte) (GetMFALoginTokenRow, error) {
 	row := q.db.QueryRow(ctx, getMFALoginToken, tokenHash)
 	var i GetMFALoginTokenRow
-	err := row.Scan(&i.OrgID, &i.UserID)
+	err := row.Scan(
+		&i.OrgID,
+		&i.UserID,
+		&i.LoginMethod,
+		&i.IdpID,
+	)
 	return i, err
 }
 
@@ -299,7 +308,7 @@ SELECT s.id, s.user_id, s.org_id, m.role, s.last_seen_at < now() - interval '1 m
     (EXISTS (SELECT 1 FROM totp_secret t WHERE t.user_id = s.user_id AND t.confirmed_at IS NOT NULL)
         OR EXISTS (SELECT 1 FROM webauthn_credential w WHERE w.user_id = s.user_id))::bool AS has_factor
 FROM user_session s
-JOIN membership m ON m.org_id = s.org_id AND m.user_id = s.user_id
+JOIN membership m ON m.org_id = s.org_id AND m.user_id = s.user_id AND m.disabled_at IS NULL
 JOIN org_setting o ON o.org_id = s.org_id
 WHERE s.token_hash = $1 AND s.expires_at > now()
 `
@@ -315,7 +324,7 @@ type GetSessionByTokenRow struct {
 	HasFactor  bool
 }
 
-// A cookie request: the live session, the member's role and the user's MFA
+// A cookie request: the live session, the enabled member's role and the user's MFA
 // state (the session's last second factor, the organization's requirement,
 // whether the user has a factor; recovery codes alone are no factor).
 func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetSessionByTokenRow, error) {

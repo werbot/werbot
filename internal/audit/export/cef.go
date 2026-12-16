@@ -35,7 +35,7 @@ func FormatCEF(version string) Format {
 			return Record{}, err
 		}
 		writeCEFExtension(&b, n, msg)
-		return Record{ID: n.ID, Time: n.Time, Name: name, Severity: sev, Body: []byte(b.String())}, nil
+		return NewRecord(n, name, sev, []byte(b.String())), nil
 	}
 }
 

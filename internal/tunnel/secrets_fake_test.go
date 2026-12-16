@@ -22,8 +22,11 @@ type storesFake struct {
 	jwt    string
 	exp    time.Time
 	err    error
+	cert   []byte
 	auths  []storeCall
 	jwts   []storeCall
+	certs  []storeCall
+	csrs   [][]byte
 }
 
 func (s *storesFake) AuthSecret(_ context.Context, g Gateway, storeID uuid.UUID) (string, error) {
@@ -38,4 +41,12 @@ func (s *storesFake) WorkloadJWT(_ context.Context, g Gateway, storeID uuid.UUID
 	defer s.mu.Unlock()
 	s.jwts = append(s.jwts, storeCall{g, storeID})
 	return s.jwt, s.exp, s.err
+}
+
+func (s *storesFake) WorkloadCert(_ context.Context, g Gateway, storeID uuid.UUID, csrDER []byte) ([]byte, time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.certs = append(s.certs, storeCall{g, storeID})
+	s.csrs = append(s.csrs, csrDER)
+	return s.cert, s.exp, s.err
 }

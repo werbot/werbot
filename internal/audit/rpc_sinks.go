@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"connectrpc.com/connect"
@@ -133,6 +134,18 @@ func (h *SinkHandler) Reset(ctx context.Context, req *connect.Request[werbotv1.A
 	return connect.NewResponse(&werbotv1.AuditSinkServiceResetResponse{Sink: sinkToProto(s)}), nil
 }
 
+// ListSinkKinds lists every registered sink kind by kind.
+func (h *SinkHandler) ListSinkKinds(ctx context.Context, _ *connect.Request[werbotv1.AuditSinkServiceListSinkKindsRequest]) (*connect.Response[werbotv1.AuditSinkServiceListSinkKindsResponse], error) {
+	if _, err := sinkManager(ctx); err != nil {
+		return nil, err
+	}
+	res := &werbotv1.AuditSinkServiceListSinkKindsResponse{}
+	for _, k := range h.sinks.ListSinkKinds() {
+		res.Kinds = append(res.Kinds, &werbotv1.AuditSinkKind{Kind: k.Kind, Formats: k.Formats, Feature: string(k.Feature)})
+	}
+	return connect.NewResponse(res), nil
+}
+
 func sinkID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(s)
 	if err != nil {
@@ -145,15 +158,17 @@ func sinkID(s string) (uuid.UUID, error) {
 func sinkFromProto(m *werbotv1.AuditSink) Sink {
 	c := m.GetConfig()
 	return Sink{Name: m.GetName(), Kind: m.GetKind(), Format: m.GetFormat(), Categories: m.GetCategories(), Enabled: m.GetEnabled(),
-		Config: export.Config{URL: c.GetUrl(), Address: c.GetAddress(), TLS: c.GetTls(), CAPEM: c.GetCaPem(), MaxOctets: int(c.GetMaxOctets())}}
+		Config:     export.Config{URL: c.GetUrl(), Address: c.GetAddress(), TLS: c.GetTls(), CAPEM: c.GetCaPem(), MaxOctets: int(c.GetMaxOctets())},
+		ConfigJSON: json.RawMessage(m.GetConfigJson())}
 }
 
-// sinkToProto is s with has_secret, never a secret.
+// sinkToProto is s with has_secret, never a secret; config_json only for a
+// module kind.
 func sinkToProto(s Sink) *werbotv1.AuditSink {
 	return &werbotv1.AuditSink{Id: s.ID.String(), Name: s.Name, Kind: s.Kind, Format: s.Format, Categories: s.Categories,
 		Config: &werbotv1.AuditSinkConfig{Url: s.Config.URL, Address: s.Config.Address, Tls: s.Config.TLS, CaPem: s.Config.CAPEM,
 			MaxOctets: int32(s.Config.MaxOctets)}, //nolint:gosec // bounded by the proto rule
-		Enabled: s.Enabled, HasSecret: s.HasSecret, LastSuccessAt: timestamp(s.LastSuccessAt), LastError: s.LastError,
+		ConfigJson: string(s.ConfigJSON), Enabled: s.Enabled, HasSecret: s.HasSecret, LastSuccessAt: timestamp(s.LastSuccessAt), LastError: s.LastError,
 		FailingSince: timestamp(s.FailingSince), LagSeconds: s.LagSeconds, CreatedAt: timestamppb.New(s.CreatedAt)}
 }
 

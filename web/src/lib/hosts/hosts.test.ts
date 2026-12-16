@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { expect, test } from 'vitest';
 import { OrgCASchema } from '#lib/gen/werbot/v1/ca_pb.js';
-import { certExpiresSoon, enrollCommand, joinTokenRequest, labelsValid, rotationNeedsForce, targetCaKeys } from './hosts';
+import { caText, certExpiresSoon, enrollCommand, joinTokenRequest, labelsValid, rotationNeedsForce, targetCaKeys } from './hosts';
 
 const DAY = 86_400_000;
 const now = new Date('2026-11-30T12:00:00Z');
@@ -25,6 +25,29 @@ test('finish needs force only with pending hosts inside the 72 h grace', () => {
 	expect(rotationNeedsForce(ca(0, -DAY), now)).toBe(false);
 	expect(rotationNeedsForce(ca(2, -4 * DAY), now)).toBe(false);
 	expect(rotationNeedsForce(ca(2), now)).toBe(false);
+});
+
+test('finish needs force per purpose until the previous key can no longer be in use', () => {
+	const started = new Date('2027-01-01T00:00:00Z');
+	const ca = (purpose: string, rotationState: string, hostsPending = 0) =>
+		create(OrgCASchema, { purpose, rotationState, hostsPending, rotationStartedAt: timestampFromDate(started) });
+	const t = (iso: string) => new Date(iso);
+	expect(rotationNeedsForce(ca('user', 'standby'), t('2027-01-01T00:30:00Z'))).toBe(false);
+	expect(rotationNeedsForce(ca('user', 'rotating'), t('2027-01-01T01:00:59Z'))).toBe(true);
+	expect(rotationNeedsForce(ca('user', 'rotating'), t('2027-01-01T01:01:00Z'))).toBe(false);
+	expect(rotationNeedsForce(ca('oauth', 'rotating'), t('2027-01-01T00:15:59Z'))).toBe(true);
+	expect(rotationNeedsForce(ca('oauth', 'rotating'), t('2027-01-01T00:16:00Z'))).toBe(false);
+	expect(rotationNeedsForce(ca('host', 'rotating', 2), t('2027-01-03T23:59:59Z'))).toBe(true);
+	expect(rotationNeedsForce(ca('host', 'rotating', 2), t('2027-01-04T00:00:00Z'))).toBe(false);
+	expect(rotationNeedsForce(ca('host', 'rotating', 0), t('2027-01-01T00:01:00Z'))).toBe(false);
+	expect(rotationNeedsForce(ca('target', 'rotating', 1), t('2027-01-02T00:00:00Z'))).toBe(true);
+});
+
+test('CA texts follow the purpose; an unknown purpose reads as the host CA', () => {
+	expect(caText('user').name()).toBe('User CA');
+	expect(caText('oauth').name()).toBe('OAuth signing key');
+	expect(caText('target').force(3)).toContain('3 hosts');
+	expect(caText('other').name()).toBe('Host CA');
 });
 
 test('labels need key=value pairs', () => {

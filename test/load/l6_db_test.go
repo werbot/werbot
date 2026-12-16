@@ -54,12 +54,12 @@ func l6DatabaseOverhead(t *testing.T) {
 	stop()
 	wg.Wait()
 	all := <-samples
-	report(t, "L6", fmt.Sprintf("background operations failed (%d sessions × 3 at 20/s)", *l6Sessions), "0",
+	Report(t, "L6", fmt.Sprintf("background operations failed (%d sessions × 3 at 20/s)", *l6Sessions), "0",
 		fmt.Sprintf("%d of %d", failed.Load(), done.Load()), failed.Load() == 0 && done.Load() > 0)
 	reportRSS(t, "L6", all, "gw1", gwL6Budget)
 	reportRSS(t, "L6", all, "gw2", gwL6Budget)
-	reportRSS(t, "L6", all, "server1", serverBudget)
-	reportRSS(t, "L6", all, "server2", serverBudget)
+	reportRSS(t, "L6", all, "server1", ServerBudget)
+	reportRSS(t, "L6", all, "server2", ServerBudget)
 }
 
 // dbRows measures one database: a direct session and one through gw1.
@@ -87,13 +87,13 @@ func dbRows(t *testing.T, db l6DB) {
 			continue
 		}
 		name := db.resource + " " + r.row
-		p50, p99, k := overhead(t, timed(t, name+" direct", r.d), timed(t, name+" through Werbot", r.v), *l6Samples, r.max50, r.max99)
+		p50, p99, k := Overhead(t, timed(t, name+" direct", r.d), timed(t, name+" through Werbot", r.v), *l6Samples, r.max50, r.max99)
 		criterion, result := "p99 ≤ "+ms(r.max99), "p99 "+ms(p99)
 		if r.max50 > 0 {
 			criterion, result = fmt.Sprintf("≤ %s / %s", ms(r.max50), ms(r.max99)), fmt.Sprintf("%s / %s", ms(p50), ms(p99))
 		}
 		result += ", " + attemptOf(k)
-		report(t, "L6", name+" added p50 / p99", criterion, result, (r.max50 == 0 || p50 <= r.max50) && p99 <= r.max99)
+		Report(t, "L6", name+" added p50 / p99", criterion, result, (r.max50 == 0 || p50 <= r.max50) && p99 <= r.max99)
 	}
 	streamRow(t, db, d, openL6(t, db, through(st.Dial(t, nginxAddr(2201), "alice+"+db.resource), target), db.user, ""))
 	connectRow(t, db.resource+" connect added p99", connectP99,
@@ -118,7 +118,7 @@ func streamRow(t *testing.T, db l6DB, d, v *l6Conn) {
 		rates[i] = fmt.Sprintf("%s %.0f MB/s", names[i], db.streamBytes/1e6/m.Seconds())
 	}
 	sh := refShare(med)
-	report(t, "L6", fmt.Sprintf("%s stream (Werbot / %s)", db.resource, names[len(names)-2]), fmt.Sprintf("≥ %.0f %%", 100*streamShare),
+	Report(t, "L6", fmt.Sprintf("%s stream (Werbot / %s)", db.resource, names[len(names)-2]), fmt.Sprintf("≥ %.0f %%", 100*streamShare),
 		fmt.Sprintf("%.1f %% (%s), %s", 100*sh, strings.Join(rates, ", "), attemptOf(k)), sh >= streamShare)
 }
 
@@ -148,8 +148,8 @@ func tcpRef(t *testing.T, db l6DB) *l6Conn {
 
 // connectRow reports the added connect p99 of proxied over direct, l6Connects of each per attempt.
 func connectRow(t *testing.T, row string, budget time.Duration, direct, proxied func(context.Context) error) {
-	_, p99, k := overhead(t, timed(t, row+" (direct)", direct), timed(t, row+" (Werbot)", proxied), l6Connects, 0, budget)
-	report(t, "L6", row, "≤ "+ms(budget), ms(p99)+", "+attemptOf(k), p99 <= budget)
+	_, p99, k := Overhead(t, timed(t, row+" (direct)", direct), timed(t, row+" (Werbot)", proxied), l6Connects, 0, budget)
+	Report(t, "L6", row, "≤ "+ms(budget), ms(p99)+", "+attemptOf(k), p99 <= budget)
 }
 
 // openL6 opens a session of db; Cleanup closes it.

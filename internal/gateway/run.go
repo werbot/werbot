@@ -22,11 +22,15 @@ func Serve(ctx context.Context, cfg Config, ln net.Listener, logger *slog.Logger
 	return serve(ctx, cfg, ln, nil, nil, logger)
 }
 
-// Run listens on cfg.SSHAddr and, when set, cfg.HTTPAddr and cfg.WSAddr, then serves until ctx ends.
+// Run listens on cfg.SSHAddr (unless cfg.SSHListener is set) and, when set, cfg.HTTPAddr
+// and cfg.WSAddr, then serves until ctx ends. It closes every listener when it returns.
 func Run(ctx context.Context, cfg Config, logger *slog.Logger) error {
-	sshLn, err := net.Listen("tcp", cfg.SSHAddr)
-	if err != nil {
-		return fmt.Errorf("gateway ssh listen: %w", err)
+	var err error
+	sshLn := cfg.SSHListener
+	if sshLn == nil {
+		if sshLn, err = net.Listen("tcp", cfg.SSHAddr); err != nil {
+			return fmt.Errorf("gateway ssh listen: %w", err)
+		}
 	}
 	var httpLn net.Listener
 	if cfg.HTTPAddr != "" {
@@ -81,9 +85,10 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 		return err
 	}
 	tc := newTunnelClient(st, roots, certs, cfg.Metrics, logger)
+	cfg.Runtime.bind(tc)
 	// Gauge, not GaugeFunc: the embedded gateway runs serve again on the same registry
 	gauge := cfg.Metrics.Gauge("werbot_gateway_spool_bytes", "Unsent recording bytes in the gateway spool.")
-	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Gauge: gauge}, logger)
+	sp, err := recorder.OpenSpool(filepath.Join(cfg.DataDir, "spool"), tc, recorder.SpoolOptions{Gauge: gauge, Metrics: cfg.Metrics}, logger)
 	if err != nil {
 		return err
 	}
@@ -95,8 +100,10 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 	}
 	p = newPipeline(tc, cfg, logger)
 	p.spool = sp
+	cfg.Runtime.bindReports(sp, p.cfg.SpoolMax)
+	cfg.Runtime.bindPipeline(p)
 	tc.onTerminate = func(id uuid.UUID) { p.active.Terminate(id, "terminated") } // a gateway cut: no exit status
-	tc.onSnapshot = p.snapshotApplied
+	tc.onSnapshot, tc.onModules = p.snapshotApplied, p.modulesApplied
 	startWebFront(tc, p, logger)
 	spoolCtx, stopSpool := context.WithCancel(context.WithoutCancel(ctx))
 	spoolDone := make(chan struct{})

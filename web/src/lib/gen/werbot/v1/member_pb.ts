@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/member.proto.
  */
 export const file_werbot_v1_member: GenFile = /*@__PURE__*/
-  fileDesc("ChZ3ZXJib3QvdjEvbWVtYmVyLnByb3RvEgl3ZXJib3QudjEidQoGTWVtYmVyEh0KBHVzZXIYASABKAsyDy53ZXJib3QudjEuVXNlchIdCgRyb2xlGAIgASgOMg8ud2VyYm90LnYxLlJvbGUSLQoJam9pbmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJmCgZJbnZpdGUSDQoFZW1haWwYASABKAkSHQoEcm9sZRgCIAEoDjIPLndlcmJvdC52MS5Sb2xlEi4KCmV4cGlyZXNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3RNZW1iZXJzUmVxdWVzdCJdChNMaXN0TWVtYmVyc1Jlc3BvbnNlEiIKB21lbWJlcnMYASADKAsyES53ZXJib3QudjEuTWVtYmVyEiIKB2ludml0ZXMYAiADKAsyES53ZXJib3QudjEuSW52aXRlIlsKE0ludml0ZU1lbWJlclJlcXVlc3QSGQoFZW1haWwYASABKAlCCrpIB3IFGP4BYAESKQoEcm9sZRgCIAEoDjIPLndlcmJvdC52MS5Sb2xlQgq6SAeCAQQQASAAIhYKFEludml0ZU1lbWJlclJlc3BvbnNlIqMBChNBY2NlcHRJbnZpdGVSZXF1ZXN0EhkKBXRva2VuGAEgASgJQgq6SAdyBRABGIABEjMKBWxvZ2luGAIgASgJQiS6SCHYAQFyHDIaXlthLXowLTldW2EtejAtOV8tXXsxLDMxfSQSGwoEbmFtZRgDIAEoCUINukgK2AEBcgUQARiAARIfCghwYXNzd29yZBgEIAEoCUINukgK2AEBcgUQARiAAiIWChRBY2NlcHRJbnZpdGVSZXNwb25zZSJfChdVcGRhdGVNZW1iZXJSb2xlUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABARIpCgRyb2xlGAIgASgOMg8ud2VyYm90LnYxLlJvbGVCCrpIB4IBBBABIAAiGgoYVXBkYXRlTWVtYmVyUm9sZVJlc3BvbnNlIjAKE1JlbW92ZU1lbWJlclJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQEiFgoUUmVtb3ZlTWVtYmVyUmVzcG9uc2UyrQMKDU1lbWJlclNlcnZpY2USTAoLTGlzdE1lbWJlcnMSHS53ZXJib3QudjEuTGlzdE1lbWJlcnNSZXF1ZXN0Gh4ud2VyYm90LnYxLkxpc3RNZW1iZXJzUmVzcG9uc2USTwoMSW52aXRlTWVtYmVyEh4ud2VyYm90LnYxLkludml0ZU1lbWJlclJlcXVlc3QaHy53ZXJib3QudjEuSW52aXRlTWVtYmVyUmVzcG9uc2USTwoMQWNjZXB0SW52aXRlEh4ud2VyYm90LnYxLkFjY2VwdEludml0ZVJlcXVlc3QaHy53ZXJib3QudjEuQWNjZXB0SW52aXRlUmVzcG9uc2USWwoQVXBkYXRlTWVtYmVyUm9sZRIiLndlcmJvdC52MS5VcGRhdGVNZW1iZXJSb2xlUmVxdWVzdBojLndlcmJvdC52MS5VcGRhdGVNZW1iZXJSb2xlUmVzcG9uc2USTwoMUmVtb3ZlTWVtYmVyEh4ud2VyYm90LnYxLlJlbW92ZU1lbWJlclJlcXVlc3QaHy53ZXJib3QudjEuUmVtb3ZlTWVtYmVyUmVzcG9uc2VCkgEKDWNvbS53ZXJib3QudjFCC01lbWJlclByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
+  fileDesc("ChZ3ZXJib3QvdjEvbWVtYmVyLnByb3RvEgl3ZXJib3QudjEivwEKBk1lbWJlchIdCgR1c2VyGAEgASgLMg8ud2VyYm90LnYxLlVzZXISHQoEcm9sZRgCIAEoDjIPLndlcmJvdC52MS5Sb2xlEi0KCWpvaW5lZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZGlzYWJsZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD2Rpc2FibGVkX3JlYXNvbhgFIAEoCSJmCgZJbnZpdGUSDQoFZW1haWwYASABKAkSHQoEcm9sZRgCIAEoDjIPLndlcmJvdC52MS5Sb2xlEi4KCmV4cGlyZXNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3RNZW1iZXJzUmVxdWVzdCJdChNMaXN0TWVtYmVyc1Jlc3BvbnNlEiIKB21lbWJlcnMYASADKAsyES53ZXJib3QudjEuTWVtYmVyEiIKB2ludml0ZXMYAiADKAsyES53ZXJib3QudjEuSW52aXRlIlsKE0ludml0ZU1lbWJlclJlcXVlc3QSGQoFZW1haWwYASABKAlCCrpIB3IFGP4BYAESKQoEcm9sZRgCIAEoDjIPLndlcmJvdC52MS5Sb2xlQgq6SAeCAQQQASAAIhYKFEludml0ZU1lbWJlclJlc3BvbnNlIqMBChNBY2NlcHRJbnZpdGVSZXF1ZXN0EhkKBXRva2VuGAEgASgJQgq6SAdyBRABGIABEjMKBWxvZ2luGAIgASgJQiS6SCHYAQFyHDIaXlthLXowLTldW2EtejAtOV8tXXsxLDMxfSQSGwoEbmFtZRgDIAEoCUINukgK2AEBcgUQARiAARIfCghwYXNzd29yZBgEIAEoCUINukgK2AEBcgUQARiAAiIWChRBY2NlcHRJbnZpdGVSZXNwb25zZSJfChdVcGRhdGVNZW1iZXJSb2xlUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABARIpCgRyb2xlGAIgASgOMg8ud2VyYm90LnYxLlJvbGVCCrpIB4IBBBABIAAiGgoYVXBkYXRlTWVtYmVyUm9sZVJlc3BvbnNlIjAKE1JlbW92ZU1lbWJlclJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQEiFgoUUmVtb3ZlTWVtYmVyUmVzcG9uc2UiNAoXUmVhY3RpdmF0ZU1lbWJlclJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQEiGgoYUmVhY3RpdmF0ZU1lbWJlclJlc3BvbnNlMooECg1NZW1iZXJTZXJ2aWNlEkwKC0xpc3RNZW1iZXJzEh0ud2VyYm90LnYxLkxpc3RNZW1iZXJzUmVxdWVzdBoeLndlcmJvdC52MS5MaXN0TWVtYmVyc1Jlc3BvbnNlEk8KDEludml0ZU1lbWJlchIeLndlcmJvdC52MS5JbnZpdGVNZW1iZXJSZXF1ZXN0Gh8ud2VyYm90LnYxLkludml0ZU1lbWJlclJlc3BvbnNlEk8KDEFjY2VwdEludml0ZRIeLndlcmJvdC52MS5BY2NlcHRJbnZpdGVSZXF1ZXN0Gh8ud2VyYm90LnYxLkFjY2VwdEludml0ZVJlc3BvbnNlElsKEFVwZGF0ZU1lbWJlclJvbGUSIi53ZXJib3QudjEuVXBkYXRlTWVtYmVyUm9sZVJlcXVlc3QaIy53ZXJib3QudjEuVXBkYXRlTWVtYmVyUm9sZVJlc3BvbnNlEk8KDFJlbW92ZU1lbWJlchIeLndlcmJvdC52MS5SZW1vdmVNZW1iZXJSZXF1ZXN0Gh8ud2VyYm90LnYxLlJlbW92ZU1lbWJlclJlc3BvbnNlElsKEFJlYWN0aXZhdGVNZW1iZXISIi53ZXJib3QudjEuUmVhY3RpdmF0ZU1lbWJlclJlcXVlc3QaIy53ZXJib3QudjEuUmVhY3RpdmF0ZU1lbWJlclJlc3BvbnNlQpIBCg1jb20ud2VyYm90LnYxQgtNZW1iZXJQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
 
 /**
  * @generated from message werbot.v1.Member
@@ -35,6 +35,20 @@ export type Member = Message<"werbot.v1.Member"> & {
    * @generated from field: google.protobuf.Timestamp joined_at = 3;
    */
   joinedAt?: Timestamp | undefined;
+
+  /**
+   * Set only for a disabled membership (SCIM, SSF or an IdP recheck).
+   *
+   * @generated from field: google.protobuf.Timestamp disabled_at = 4;
+   */
+  disabledAt?: Timestamp | undefined;
+
+  /**
+   * The source that disabled the membership ("scim", "ssf", "idp"); "" when enabled.
+   *
+   * @generated from field: string disabled_reason = 5;
+   */
+  disabledReason: string;
 };
 
 /**
@@ -252,6 +266,36 @@ export const RemoveMemberResponseSchema: GenMessage<RemoveMemberResponse> = /*@_
   messageDesc(file_werbot_v1_member, 11);
 
 /**
+ * @generated from message werbot.v1.ReactivateMemberRequest
+ */
+export type ReactivateMemberRequest = Message<"werbot.v1.ReactivateMemberRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+};
+
+/**
+ * Describes the message werbot.v1.ReactivateMemberRequest.
+ * Use `create(ReactivateMemberRequestSchema)` to create a new message.
+ */
+export const ReactivateMemberRequestSchema: GenMessage<ReactivateMemberRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_member, 12);
+
+/**
+ * @generated from message werbot.v1.ReactivateMemberResponse
+ */
+export type ReactivateMemberResponse = Message<"werbot.v1.ReactivateMemberResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.ReactivateMemberResponse.
+ * Use `create(ReactivateMemberResponseSchema)` to create a new message.
+ */
+export const ReactivateMemberResponseSchema: GenMessage<ReactivateMemberResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_member, 13);
+
+/**
  * @generated from service werbot.v1.MemberService
  */
 export const MemberService: GenService<{
@@ -294,6 +338,17 @@ export const MemberService: GenService<{
     methodKind: "unary";
     input: typeof RemoveMemberRequestSchema;
     output: typeof RemoveMemberResponseSchema;
+  },
+  /**
+   * ReactivateMember enables a membership a SCIM, SSF or IdP source disabled:
+   * owner or admin (an admin never reactivates an owner), with a fresh MFA.
+   *
+   * @generated from rpc werbot.v1.MemberService.ReactivateMember
+   */
+  reactivateMember: {
+    methodKind: "unary";
+    input: typeof ReactivateMemberRequestSchema;
+    output: typeof ReactivateMemberResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_member, 0);

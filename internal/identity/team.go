@@ -80,32 +80,24 @@ func (s *Service) ListTeams(ctx context.Context) ([]Team, error) {
 
 // CreateTeam creates an empty team; a name already used is ErrAlreadyExists.
 func (s *Service) CreateTeam(ctx context.Context, name string) (Team, error) {
-	name, err := teamName(name)
-	if err != nil {
-		return Team{}, err
-	}
 	var t Team
-	err = s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
-		r, err := newStore(tx).CreateTeam(ctx, dbq.CreateTeamParams{OrgID: p.OrgID, Name: name})
+	err := s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
+		r, name, err := createTeam(ctx, newStore(tx), p.OrgID, name)
 		if err != nil {
 			return err
 		}
 		t = Team{ID: r.ID, Name: name, CreatedAt: r.CreatedAt}
 		return writeTeamAudit(ctx, tx, "team.create", p, t.ID, map[string]any{"name": name})
 	})
-	return t, teamErr(err)
+	return t, err
 }
 
 // RenameTeam renames a team of the caller's organization.
 func (s *Service) RenameTeam(ctx context.Context, id uuid.UUID, name string) (Team, error) {
-	name, err := teamName(name)
-	if err != nil {
-		return Team{}, err
-	}
 	var t Team
-	err = s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
+	err := s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
 		st := newStore(tx)
-		r, err := st.RenameTeam(ctx, dbq.RenameTeamParams{ID: id, OrgID: p.OrgID, Name: name})
+		r, err := renameTeam(ctx, st, p.OrgID, id, name)
 		if err != nil {
 			return err
 		}
@@ -114,49 +106,46 @@ func (s *Service) RenameTeam(ctx context.Context, id uuid.UUID, name string) (Te
 			return err
 		}
 		t = Team{ID: r.ID, Name: r.Name, MemberUserIDs: members, CreatedAt: r.CreatedAt}
-		return writeTeamAudit(ctx, tx, "team.rename", p, id, map[string]any{"name": name})
+		return writeTeamAudit(ctx, tx, "team.rename", p, id, map[string]any{"name": r.Name})
 	})
-	return t, teamErr(err)
+	return t, err
 }
 
 // DeleteTeam deletes a team of the caller's organization with its memberships.
 func (s *Service) DeleteTeam(ctx context.Context, id uuid.UUID) error {
-	return teamErr(s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
-		name, err := newStore(tx).DeleteTeam(ctx, dbq.DeleteTeamParams{ID: id, OrgID: p.OrgID})
+	return s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
+		name, err := deleteTeam(ctx, newStore(tx), p.OrgID, id)
 		if err != nil {
 			return err
 		}
 		return writeTeamAudit(ctx, tx, "team.delete", p, id, map[string]any{"name": name})
-	}))
+	})
 }
 
 // AddTeamMember adds a member of the caller's organization to a team. An
 // unknown team or a user outside the organization is ErrNotFound.
 func (s *Service) AddTeamMember(ctx context.Context, teamID, userID uuid.UUID) error {
-	err := s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
-		if err := newStore(tx).AddTeamMember(ctx, dbq.AddTeamMemberParams{TeamID: teamID, OrgID: p.OrgID, UserID: userID}); err != nil {
+	return s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
+		changed, err := setTeamMember(ctx, newStore(tx), p.OrgID, teamID, userID, true)
+		if err != nil {
 			return err
+		}
+		if !changed {
+			return fmt.Errorf("already in the team: %w", apperr.ErrAlreadyExists)
 		}
 		return writeTeamAudit(ctx, tx, "team.member_add", p, teamID, map[string]any{"user_id": userID})
 	})
-	switch {
-	case isForeignKeyViolation(err):
-		return fmt.Errorf("team or member not found: %w", apperr.ErrNotFound)
-	case isUniqueViolation(err):
-		return fmt.Errorf("already in the team: %w", apperr.ErrAlreadyExists)
-	}
-	return err
 }
 
 // RemoveTeamMember removes a user from a team; a missing membership is ErrNotFound.
 func (s *Service) RemoveTeamMember(ctx context.Context, teamID, userID uuid.UUID) error {
 	return s.teamTx(ctx, func(p principal.Principal, tx pgx.Tx) error {
-		n, err := newStore(tx).RemoveTeamMember(ctx, dbq.RemoveTeamMemberParams{TeamID: teamID, OrgID: p.OrgID, UserID: userID})
+		changed, err := setTeamMember(ctx, newStore(tx), p.OrgID, teamID, userID, false)
+		if errors.Is(err, apperr.ErrNotFound) || err == nil && !changed {
+			return fmt.Errorf("team member not found: %w", apperr.ErrNotFound)
+		}
 		if err != nil {
 			return err
-		}
-		if n == 0 {
-			return fmt.Errorf("team member not found: %w", apperr.ErrNotFound)
 		}
 		return writeTeamAudit(ctx, tx, "team.member_remove", p, teamID, map[string]any{"user_id": userID})
 	})

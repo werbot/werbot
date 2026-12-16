@@ -68,6 +68,7 @@ func TestRunAskpass(t *testing.T) {
 }
 
 func TestRunConnectUsage(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no CLI profile of the developer
 	ctx := context.Background()
 	getenv := func(kv map[string]string) func(string) string { return func(k string) string { return kv[k] } }
 	err := Run(ctx, []string{"connect", "pg"}, noEnv, io.Discard)

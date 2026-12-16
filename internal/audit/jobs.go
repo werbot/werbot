@@ -9,6 +9,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/platform/jobs"
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // PartitionsArgs is the audit.partitions job (EnsurePartitions).
@@ -61,10 +62,11 @@ func (w *retentionWorker) Timeout(*river.Job[RetentionArgs]) time.Duration { ret
 
 // RegisterJobs adds the audit.partitions and audit.retention workers and
 // returns their daily periodic jobs for jobs.NewClient; audit.partitions also
-// runs at start. retention is config.AuditRetention (0 keeps everything).
-func RegisterJobs(workers *river.Workers, pool *pgxpool.Pool, retention time.Duration, logger *slog.Logger) []*river.PeriodicJob {
+// runs at start. retention is config.AuditRetention (0 keeps everything);
+// holds returns the legal hold windows that keep months (nil: none).
+func RegisterJobs(workers *river.Workers, pool *pgxpool.Pool, retention time.Duration, holds func(context.Context) ([]recordings.Window, error), logger *slog.Logger) []*river.PeriodicJob {
 	river.AddWorker(workers, &partitionsWorker{pool: pool})
-	river.AddWorker(workers, &retentionWorker{r: NewRetention(pool, retention, logger)})
+	river.AddWorker(workers, &retentionWorker{r: NewRetention(pool, retention, holds, logger)})
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(dailySchedule,
 			func() (river.JobArgs, *river.InsertOpts) { return PartitionsArgs{}, nil },

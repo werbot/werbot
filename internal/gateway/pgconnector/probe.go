@@ -14,7 +14,7 @@ import (
 
 	postgresv1 "github.com/werbot/werbot/gen/werbot/connector/postgres/v1"
 	"github.com/werbot/werbot/internal/gateway"
-	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // Probe checks that the database of r answers a login: it dials through
@@ -52,7 +52,7 @@ func (Connector) Probe(ctx context.Context, r gateway.Resource, dial func(ctx co
 
 // probeTLS starts TLS on conn unless sslmode is disable; the server must accept it.
 func probeTLS(ctx context.Context, conn net.Conn, cfg *postgresv1.Config) (net.Conn, error) {
-	tc, err := dbproxy.ClientTLS(cfg.GetSslmode(), cfg.GetCaPem(), cfg.GetHost(), nil)
+	tc, err := sdkgw.ClientTLS(cfg.GetSslmode(), cfg.GetCaPem(), cfg.GetHost(), nil)
 	if err != nil || tc == nil {
 		return conn, err
 	}

@@ -11,12 +11,10 @@ import (
 	"path"
 
 	"github.com/google/uuid"
-)
 
-// Key is the object key shared by the FS and S3 stores.
-func Key(orgID, sessionID uuid.UUID, seq int) string {
-	return fmt.Sprintf("%s/%s/%08d.gz", orgID, sessionID, seq)
-}
+	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/sdk/recordings"
+)
 
 func checkKey(orgID, sessionID uuid.UUID, seq int) error {
 	if orgID == uuid.Nil || sessionID == uuid.Nil || seq < 0 {
@@ -31,11 +29,24 @@ type FS struct{ root string }
 // NewFS returns an FS store rooted at root; the directory is created on first Put.
 func NewFS(root string) *FS { return &FS{root: root} }
 
-// Put writes the chunk to a temp file, syncs it and renames it over the final name.
-func (f *FS) Put(_ context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) (err error) {
-	if err = checkKey(orgID, sessionID, seq); err != nil {
-		return err
+// Put writes the chunk to a temp file, syncs it and renames it over the final
+// name. The file system keeps no versions: the version is "".
+func (f *FS) Put(_ context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) (string, error) {
+	if err := checkKey(orgID, sessionID, seq); err != nil {
+		return "", err
 	}
+	return "", f.write(session.ChunkKey(orgID, sessionID, seq), gz)
+}
+
+// PutManifest writes manifest.json of the session like a chunk.
+func (f *FS) PutManifest(_ context.Context, orgID, sessionID uuid.UUID, body []byte) (string, error) {
+	if err := checkKey(orgID, sessionID, 0); err != nil {
+		return "", err
+	}
+	return "", f.write(session.ManifestKey(orgID, sessionID), body)
+}
+
+func (f *FS) write(key string, body []byte) (err error) {
 	if err = os.MkdirAll(f.root, 0o700); err != nil {
 		return fmt.Errorf("recordings dir: %w", err)
 	}
@@ -45,17 +56,16 @@ func (f *FS) Put(_ context.Context, orgID, sessionID uuid.UUID, seq int, gz []by
 	}
 	defer r.Close()
 
-	key := Key(orgID, sessionID, seq)
 	dir := path.Dir(key)
 	if err = r.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("recording chunk %s: %w", key, err)
+		return fmt.Errorf("recording object %s: %w", key, err)
 	}
 	tmp := path.Join(dir, "."+uuid.NewString()+".tmp")
 	w, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fmt.Errorf("recording chunk %s: %w", key, err)
+		return fmt.Errorf("recording object %s: %w", key, err)
 	}
-	_, err = w.Write(gz)
+	_, err = w.Write(body)
 	if err == nil {
 		err = w.Sync()
 	}
@@ -65,10 +75,10 @@ func (f *FS) Put(_ context.Context, orgID, sessionID uuid.UUID, seq int, gz []by
 	}
 	if err != nil {
 		_ = r.Remove(tmp)
-		return fmt.Errorf("recording chunk %s: %w", key, err)
+		return fmt.Errorf("recording object %s: %w", key, err)
 	}
 	if err = syncDir(r, dir); err != nil { // makes the rename durable: the gateway drops its copy on success
-		return fmt.Errorf("recording chunk %s: %w", key, err)
+		return fmt.Errorf("recording object %s: %w", key, err)
 	}
 	return nil
 }
@@ -81,8 +91,8 @@ func syncDir(r *os.Root, name string) error {
 	return errors.Join(d.Sync(), d.Close())
 }
 
-// Get opens the chunk file; a missing file wraps fs.ErrNotExist.
-func (f *FS) Get(_ context.Context, orgID, sessionID uuid.UUID, seq int) (io.ReadCloser, error) {
+// Get opens the chunk file; the version is ignored, a missing file wraps fs.ErrNotExist.
+func (f *FS) Get(_ context.Context, orgID, sessionID uuid.UUID, seq int, _ string) (io.ReadCloser, error) {
 	if err := checkKey(orgID, sessionID, seq); err != nil {
 		return nil, err
 	}
@@ -91,7 +101,7 @@ func (f *FS) Get(_ context.Context, orgID, sessionID uuid.UUID, seq int) (io.Rea
 		return nil, fmt.Errorf("recordings dir: %w", err)
 	}
 	defer r.Close()
-	key := Key(orgID, sessionID, seq)
+	key := session.ChunkKey(orgID, sessionID, seq)
 	file, err := r.Open(key)
 	if err != nil {
 		return nil, fmt.Errorf("recording chunk %s: %w", key, err)
@@ -99,8 +109,9 @@ func (f *FS) Get(_ context.Context, orgID, sessionID uuid.UUID, seq int) (io.Rea
 	return file, nil
 }
 
-// Delete removes the session directory <org>/<session> through the root.
-func (f *FS) Delete(_ context.Context, orgID, sessionID uuid.UUID, _ int) error {
+// Delete removes the whole session directory <org>/<session> through the
+// root; the file system keeps no versions, so the object list is not needed.
+func (f *FS) Delete(_ context.Context, orgID, sessionID uuid.UUID, _ []recordings.Object) error {
 	if err := checkKey(orgID, sessionID, 0); err != nil {
 		return err
 	}
@@ -112,7 +123,7 @@ func (f *FS) Delete(_ context.Context, orgID, sessionID uuid.UUID, _ int) error 
 		return fmt.Errorf("recordings dir: %w", err)
 	}
 	defer r.Close()
-	dir := path.Dir(Key(orgID, sessionID, 0))
+	dir := path.Dir(session.ChunkKey(orgID, sessionID, 0))
 	if err = r.RemoveAll(dir); err != nil {
 		return fmt.Errorf("recording %s: %w", dir, err)
 	}

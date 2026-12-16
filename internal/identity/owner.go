@@ -11,7 +11,8 @@ import (
 )
 
 // ensureNotLastOwner fails with ErrFailedPrecondition when userID is the only
-// owner of orgID. It locks the owner rows until the transaction ends, so two
+// enabled owner of orgID (a disabled owner never counts as the remaining
+// one). It locks the owner rows until the transaction ends, so two
 // concurrent changes cannot both remove the last owners.
 func ensureNotLastOwner(ctx context.Context, st Store, orgID, userID uuid.UUID) error {
 	owners, err := st.LockOrgOwners(ctx, orgID)
@@ -25,7 +26,7 @@ func ensureNotLastOwner(ctx context.Context, st Store, orgID, userID uuid.UUID) 
 }
 
 // ensureNotSoleOwner fails with ErrFailedPrecondition when userID is the only
-// owner of any organization, so deleting the user cannot orphan one. It locks
+// enabled owner of any organization, so deleting the user cannot orphan one. It locks
 // the owner rows of those organizations until the transaction ends.
 func ensureNotSoleOwner(ctx context.Context, st Store, userID uuid.UUID) error {
 	rows, err := st.LockUserOwnedOrgs(ctx, userID)

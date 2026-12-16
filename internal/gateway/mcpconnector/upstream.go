@@ -16,7 +16,7 @@ import (
 
 	mcpv1 "github.com/werbot/werbot/gen/werbot/connector/mcp/v1"
 	"github.com/werbot/werbot/internal/gateway"
-	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // Headers of a client request the upstream gets; Mcp-Param-* go too.
@@ -45,7 +45,7 @@ func newClient(dial dialFunc, cfg *mcpv1.Config) (*http.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	tc, err := dbproxy.ClientTLS("verify-full", cfg.GetCaPem(), u.Hostname(), nil)
+	tc, err := sdkgw.ClientTLS("verify-full", cfg.GetCaPem(), u.Hostname(), nil)
 	if err != nil {
 		return nil, err
 	}

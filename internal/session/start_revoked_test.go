@@ -1,0 +1,130 @@
+package session
+
+import (
+	"context"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
+)
+
+// revokeSessions runs TerminateUserSessions for the env's member in its own
+// transaction; inTx runs inside it, before the commit.
+func (e env) revokeSessions(t *testing.T, inTx func()) {
+	t.Helper()
+	require.NoError(t, dbx.InOrg(bg, e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
+		if err := e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "session_revoked"); err != nil {
+			return err
+		}
+		inTx()
+		return nil
+	}))
+}
+
+// A revoke of the member's sessions ends the open ones and refuses a session
+// whose user was authenticated at or before it, so one still in flight
+// (authenticated, not yet recorded) does not survive; a session authenticated
+// after the revoke, or without an authentication time (an older gateway), starts.
+func TestStartAfterSessionsRevoked(t *testing.T) {
+	e := setup(t)
+	st := Start{OrgID: e.org, UserID: e.user, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a, ClientIP: netip.MustParseAddr("10.0.0.1")}
+	sessions := func() (n int) {
+		require.NoError(t, e.pool.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
+		return n
+	}
+
+	now := func() time.Time { // the database clock, as AuthenticateUser stamps it
+		at, err := e.svc.Now(bg)
+		require.NoError(t, err)
+		return at
+	}
+	st.AuthAt = now()
+	_, err := e.svc.Start(bg, st)
+	require.NoError(t, err, "no revoke yet")
+
+	e.revokeSessions(t, func() {})
+	_, err = e.svc.Start(bg, st)
+	require.ErrorIs(t, err, ErrSessionsRevoked)
+	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
+	assert.Equal(t, 1, sessions(), "a refused start records nothing")
+
+	st.AuthAt = now()
+	_, err = e.svc.Start(bg, st)
+	require.NoError(t, err, "authenticated after the revoke")
+	st.AuthAt = time.Time{}
+	_, err = e.svc.Start(bg, st)
+	require.NoError(t, err, "no authentication time")
+	assert.Equal(t, 3, sessions())
+}
+
+// A start that races a revoke waits for the revoke's commit and then sees
+// it: the session the revoke could not end yet is refused, not recorded.
+func TestStartWaitsForConcurrentRevoke(t *testing.T) {
+	e := setup(t)
+	at, err := e.svc.Now(bg)
+	require.NoError(t, err)
+	st := Start{OrgID: e.org, UserID: e.user, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a,
+		ClientIP: netip.MustParseAddr("10.0.0.1"), AuthAt: at}
+	done := make(chan error, 1)
+	e.revokeSessions(t, func() {
+		go func() { _, err := e.svc.Start(bg, st); done <- err }()
+		select {
+		case err := <-done:
+			t.Fatalf("the start did not wait for the revoke: %v", err)
+		case <-time.After(300 * time.Millisecond):
+		}
+	})
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, ErrSessionsRevoked)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the start never ended")
+	}
+}
+
+// The revoke paths lock the membership, then the user's agent runs
+// (Deprovision, RevokeSessions); Start takes them in the same order
+// (checkRevoked before p.Guard, whose agent guard locks the run). A start
+// racing a revoke therefore never deadlocks: both commit, and the revoke ends
+// the session the start recorded.
+func TestStartLockOrderMatchesRevoke(t *testing.T) {
+	e := setup(t)
+	run := dbtest.AgentRun(t, e.pool, e.org, dbtest.Agent(t, e.pool, e.org, e.user, "claude"), 10, 2)
+	at, err := e.svc.Now(bg)
+	require.NoError(t, err)
+	locked := make(chan struct{})
+	st := Start{OrgID: e.org, UserID: e.user, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a,
+		ClientIP: netip.MustParseAddr("10.0.0.1"), AuthAt: at, Guard: func(ctx context.Context, tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "SELECT 1 FROM agent_run WHERE id = $1 FOR UPDATE", run); err != nil {
+				return err
+			}
+			close(locked)
+			time.Sleep(500 * time.Millisecond) // the revoke runs meanwhile
+			return nil
+		}}
+	revoked := make(chan error, 1)
+	go func() {
+		<-locked
+		revoked <- dbx.InOrg(bg, e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
+			if err := e.svc.TerminateUserSessions(bg, tx, e.org, e.user, "session_revoked"); err != nil {
+				return err
+			}
+			_, err := tx.Exec(bg, "UPDATE agent_run SET expires_at = expires_at WHERE id = $1", run)
+			return err
+		})
+	}()
+	id, err := e.svc.Start(bg, st)
+	require.NoError(t, err, "the start commits")
+	require.NoError(t, <-revoked, "the revoke commits")
+	var requested bool
+	require.NoError(t, e.pool.QueryRow(bg, "SELECT terminate_requested_at IS NOT NULL FROM session WHERE id = $1", id).Scan(&requested))
+	assert.True(t, requested, "the revoke ends the session the start recorded")
+}

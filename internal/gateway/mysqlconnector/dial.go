@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	connmysql "github.com/werbot/werbot/internal/connector/mysql"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	sdkgw "github.com/werbot/werbot/sdk/gateway"
 )
 
 // dialTimeout bounds a login to the database: the dial and its handshake.
@@ -58,7 +60,7 @@ func dialDB(ctx context.Context, dial client.Dialer, cfg *mysqlv1.Config, l dbLo
 	case connector.CredentialClientCert:
 		clientCert = l.Secret.Value
 	}
-	tlsCfg, err := dbproxy.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), cfg.GetHost(), clientCert)
+	tlsCfg, err := sdkgw.ClientTLS(cfg.GetTlsMode(), cfg.GetCaPem(), cfg.GetHost(), clientCert)
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +110,15 @@ func mirrorCaps(caps uint32) client.Option {
 // collation repeats the client's collation id.
 func collation(id uint8) client.Option {
 	return func(c *client.Conn) error { return c.SetCollation(cmp.Or(collations[id], collations[serverCollation])) }
+}
+
+// targetAuth marks the database's refusal of the credential (ERR 1045,
+// ER_ACCESS_DENIED_ERROR) as gateway.ErrTargetAuth; any other error stays.
+func targetAuth(err error) error {
+	if me, ok := errors.AsType[*mysql.MyError](err); ok && me.Code == mysql.ER_ACCESS_DENIED_ERROR {
+		return fmt.Errorf("%w: %w", gateway.ErrTargetAuth, err)
+	}
+	return err
 }
 
 // connectFailed is the client's ERR for a failed database login: 1105

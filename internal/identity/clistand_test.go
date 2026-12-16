@@ -2,12 +2,15 @@ package identity
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/x509"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -35,11 +38,12 @@ type cliStand struct {
 func newCLIStand(t *testing.T) cliStand {
 	t.Helper()
 	svc, pool, q := newTestService(t)
-	key, err := oauth.LoadSigningKey(context.Background(), pool, svc.cfg.Box)
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, svc.cfg.Box))
+	keys, err := oauth.LoadKeys(context.Background(), pool, svc.cfg.Box, nil)
 	require.NoError(t, err)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	prov, err := oauth.New(pool, key, svc, nil, oauth.Config{Issuer: "http://" + ln.Addr().String(), WebURL: svc.cfg.WebURL})
+	prov, err := oauth.New(pool, keys, svc, nil, oauth.Config{Issuer: "http://" + ln.Addr().String(), WebURL: svc.cfg.WebURL})
 	require.NoError(t, err)
 	h := NewHandler(svc)
 	mux := http.NewServeMux()
@@ -51,7 +55,20 @@ func newCLIStand(t *testing.T) cliStand {
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: clientip.Middleware(nil)(Middleware(svc, prov)(mux))}} //nolint:gosec // test server
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return cliStand{svc: svc, pool: pool, q: q, prov: prov, key: key, srv: srv}
+	return cliStand{svc: svc, pool: pool, q: q, prov: prov, key: keys.Signing(time.Now()), srv: srv}
+}
+
+// signingPriv is the built-in AS key of the stand, opened from its row.
+func (s cliStand) signingPriv(t *testing.T) *ecdsa.PrivateKey {
+	t.Helper()
+	var ct []byte
+	var keyID string
+	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT ciphertext, key_id FROM oauth_signing_key").Scan(&ct, &keyID))
+	der, err := s.svc.cfg.Box.Open(ct, keyID)
+	require.NoError(t, err)
+	priv, err := x509.ParsePKCS8PrivateKey(der)
+	require.NoError(t, err)
+	return priv.(*ecdsa.PrivateKey)
 }
 
 func whoamiHandler(w http.ResponseWriter, r *http.Request) {

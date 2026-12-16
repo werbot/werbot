@@ -42,6 +42,9 @@ const (
 	// SystemServiceGetClientIPProcedure is the fully-qualified name of the SystemService's GetClientIP
 	// RPC.
 	SystemServiceGetClientIPProcedure = "/werbot.v1.SystemService/GetClientIP"
+	// SystemServiceGetFeaturesProcedure is the fully-qualified name of the SystemService's GetFeatures
+	// RPC.
+	SystemServiceGetFeaturesProcedure = "/werbot.v1.SystemService/GetFeatures"
 )
 
 // SystemServiceClient is a client for the werbot.v1.SystemService service.
@@ -49,6 +52,9 @@ type SystemServiceClient interface {
 	GetVersion(context.Context, *connect.Request[v1.GetVersionRequest]) (*connect.Response[v1.GetVersionResponse], error)
 	ListCountries(context.Context, *connect.Request[v1.ListCountriesRequest]) (*connect.Response[v1.ListCountriesResponse], error)
 	GetClientIP(context.Context, *connect.Request[v1.GetClientIPRequest]) (*connect.Response[v1.GetClientIPResponse], error)
+	// Returns the edition and the licensed features; any signed-in member,
+	// not agent tokens.
+	GetFeatures(context.Context, *connect.Request[v1.GetFeaturesRequest]) (*connect.Response[v1.GetFeaturesResponse], error)
 }
 
 // NewSystemServiceClient constructs a client for the werbot.v1.SystemService service. By default,
@@ -80,6 +86,12 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(systemServiceMethods.ByName("GetClientIP")),
 			connect.WithClientOptions(opts...),
 		),
+		getFeatures: connect.NewClient[v1.GetFeaturesRequest, v1.GetFeaturesResponse](
+			httpClient,
+			baseURL+SystemServiceGetFeaturesProcedure,
+			connect.WithSchema(systemServiceMethods.ByName("GetFeatures")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -88,6 +100,7 @@ type systemServiceClient struct {
 	getVersion    *connect.Client[v1.GetVersionRequest, v1.GetVersionResponse]
 	listCountries *connect.Client[v1.ListCountriesRequest, v1.ListCountriesResponse]
 	getClientIP   *connect.Client[v1.GetClientIPRequest, v1.GetClientIPResponse]
+	getFeatures   *connect.Client[v1.GetFeaturesRequest, v1.GetFeaturesResponse]
 }
 
 // GetVersion calls werbot.v1.SystemService.GetVersion.
@@ -105,11 +118,19 @@ func (c *systemServiceClient) GetClientIP(ctx context.Context, req *connect.Requ
 	return c.getClientIP.CallUnary(ctx, req)
 }
 
+// GetFeatures calls werbot.v1.SystemService.GetFeatures.
+func (c *systemServiceClient) GetFeatures(ctx context.Context, req *connect.Request[v1.GetFeaturesRequest]) (*connect.Response[v1.GetFeaturesResponse], error) {
+	return c.getFeatures.CallUnary(ctx, req)
+}
+
 // SystemServiceHandler is an implementation of the werbot.v1.SystemService service.
 type SystemServiceHandler interface {
 	GetVersion(context.Context, *connect.Request[v1.GetVersionRequest]) (*connect.Response[v1.GetVersionResponse], error)
 	ListCountries(context.Context, *connect.Request[v1.ListCountriesRequest]) (*connect.Response[v1.ListCountriesResponse], error)
 	GetClientIP(context.Context, *connect.Request[v1.GetClientIPRequest]) (*connect.Response[v1.GetClientIPResponse], error)
+	// Returns the edition and the licensed features; any signed-in member,
+	// not agent tokens.
+	GetFeatures(context.Context, *connect.Request[v1.GetFeaturesRequest]) (*connect.Response[v1.GetFeaturesResponse], error)
 }
 
 // NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -137,6 +158,12 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(systemServiceMethods.ByName("GetClientIP")),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemServiceGetFeaturesHandler := connect.NewUnaryHandler(
+		SystemServiceGetFeaturesProcedure,
+		svc.GetFeatures,
+		connect.WithSchema(systemServiceMethods.ByName("GetFeatures")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemServiceGetVersionProcedure:
@@ -145,6 +172,8 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 			systemServiceListCountriesHandler.ServeHTTP(w, r)
 		case SystemServiceGetClientIPProcedure:
 			systemServiceGetClientIPHandler.ServeHTTP(w, r)
+		case SystemServiceGetFeaturesProcedure:
+			systemServiceGetFeaturesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -164,4 +193,8 @@ func (UnimplementedSystemServiceHandler) ListCountries(context.Context, *connect
 
 func (UnimplementedSystemServiceHandler) GetClientIP(context.Context, *connect.Request[v1.GetClientIPRequest]) (*connect.Response[v1.GetClientIPResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.SystemService.GetClientIP is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) GetFeatures(context.Context, *connect.Request[v1.GetFeaturesRequest]) (*connect.Response[v1.GetFeaturesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.SystemService.GetFeatures is not implemented"))
 }

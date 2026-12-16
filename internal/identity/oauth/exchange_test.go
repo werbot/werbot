@@ -40,7 +40,7 @@ func newAgents(expires time.Duration) *fakeAgents {
 	return &fakeAgents{agentID: uuid.New(), runID: uuid.New(), expires: expires}
 }
 
-func (f *fakeAgents) StartAgentRun(_ context.Context, org, user uuid.UUID, name, client, reason string) (uuid.UUID, uuid.UUID, time.Time, error) {
+func (f *fakeAgents) StartAgentRun(_ context.Context, org, user uuid.UUID, name, client, reason string, _ *uuid.UUID) (uuid.UUID, uuid.UUID, time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, startCall{org, user, name, client, reason})
@@ -235,4 +235,21 @@ func TestTokenExchangeClientAuth(t *testing.T) {
 	require.NoError(t, err)
 	_ = res.Body.Close()
 	assert.Equal(t, http.StatusUnauthorized, res.StatusCode, "introspection")
+}
+
+// TestExchangeRejectsDisabledMember: the sponsor's live CLI session no
+// longer exchanges once its member is disabled, and no run starts.
+func TestExchangeRejectsDisabledMember(t *testing.T) {
+	ag := newAgents(time.Hour)
+	s := newAgentStand(t, ag)
+	subject := sponsorToken(t, s, s.fx.MemberID)
+	require.Equal(t, http.StatusOK, postToken(t, s, exchangeForm(subject), "").Status, "positive control")
+	calls := ag.count()
+
+	_, err := s.pool.Exec(context.Background(), "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", s.fx.MemberID)
+	require.NoError(t, err)
+	res := postToken(t, s, exchangeForm(subject), "")
+	assert.Equal(t, "invalid_grant", res.Error, res.Description)
+	assert.Empty(t, res.AccessToken)
+	assert.Equal(t, calls, ag.count())
 }

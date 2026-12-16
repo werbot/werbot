@@ -26,6 +26,9 @@ type item struct {
 	entry dbproxy.Entry
 	start time.Time
 	made  *atomic.Int32 // a Parse's or Bind's: the name it made
+	// desc is what a filtered Describe's reply describes, or a filtered
+	// Execute's portal; stmtDesc the Execute's statement (rowsDesc).
+	desc, stmtDesc *rowDesc
 
 	dataRows, tagRows, bytes int64        // DataRow count, CommandComplete rows, data bytes
 	copyIn                   atomic.Int64 // COPY FROM bytes the client sent

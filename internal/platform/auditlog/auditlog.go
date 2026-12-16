@@ -28,6 +28,14 @@ type Event struct {
 
 var actorKinds = []string{"user", "gateway", "system"}
 
+// ActorKind is "user" for an actor, "system" for none.
+func ActorKind(actor *uuid.UUID) string {
+	if actor == nil {
+		return "system"
+	}
+	return "user"
+}
+
 // columns is the audit_event insert of Write and InsertFrom.
 const columns = "INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id, ip, data)"
 
@@ -51,13 +59,14 @@ func InsertFrom(e Event, from, column, key string, first int) (sql string, args 
 	if args, err = values(e); err != nil {
 		return "", nil, err
 	}
-	p := make([]string, len(args)+1)
+	args = append(args, key)
+	p := make([]string, len(args))
 	for i := range p {
 		p[i] = "$" + strconv.Itoa(first+i)
 	}
 	sql = columns + " SELECT " + strings.Join(p[:7], ", ") + ", " + p[7] + "::jsonb || jsonb_build_object(" + p[8] +
 		"::text, " + from + "." + column + "::text) FROM " + from
-	return sql, append(args, key), nil
+	return sql, args, nil
 }
 
 // values checks e and returns the values of columns in order.

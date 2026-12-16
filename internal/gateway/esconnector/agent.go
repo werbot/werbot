@@ -1,7 +1,6 @@
 package esconnector
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -25,21 +24,28 @@ func (e limitError) Error() string {
 // errEncoded is a reply a masked session cannot read to mask.
 var errEncoded = errors.New("elasticsearch: an encoded reply cannot be masked")
 
-// bound is the longest reply of the session; -1 for none (a person
-// without masking: the reply streams through).
+// bound is the longest reply of the session: the smallest of the agent's
+// limit, maxBody when masked and dbproxy.MaxFilterBuffer under an output
+// filter (Ruling C17); -1 for none (a person without masking or filter:
+// the reply streams through).
 func (c *session) bound() int64 {
-	switch {
-	case c.h.Limits != nil:
-		return c.h.Limits.MaxResultBytes
-	case c.h.Mask != nil:
-		return maxBody
+	b := int64(-1)
+	if c.h.Filter != nil {
+		b = dbproxy.MaxFilterBuffer
 	}
-	return -1
+	if c.h.Mask != nil {
+		b = maxBody
+	}
+	if c.h.Limits != nil && (b < 0 || c.h.Limits.MaxResultBytes < b) {
+		b = c.h.Limits.MaxResultBytes
+	}
+	return b
 }
 
 // response passes the database's reply on: without the gateway's mark
 // (Ruling G9), refused when its length passes the session's bound, masked
-// whole for a masked session (owner O5), else counted as it streams (and
+// and filtered whole for a masked or filtered session (owner O5, Ruling
+// C17), else counted as it streams (and
 // cut at the bound). A reply to HEAD has no body to bound or mask. Its
 // querylog line is written when its body closes.
 func (x *exchange) response(res *http.Response) error {
@@ -48,9 +54,9 @@ func (x *exchange) response(res *http.Response) error {
 	limit := x.c.bound()
 	head := res.Request.Method == http.MethodHead
 	if limit >= 0 && res.ContentLength > limit && !head {
-		return limitError(limit)
+		return x.c.over(limit)
 	}
-	if x.c.h.Mask != nil && !head {
+	if (x.c.h.Mask != nil || x.c.h.Filter != nil) && !head {
 		if err := x.mask(res, limit); err != nil {
 			return err
 		}
@@ -59,25 +65,30 @@ func (x *exchange) response(res *http.Response) error {
 	return nil
 }
 
-// mask replaces the body of res by its masked bytes; a reply past limit,
-// before or after masking, is refused.
+// mask replaces the body of res by its bytes masked, then filtered
+// (filtered); a reply past limit, before or after, is refused (over).
 func (x *exchange) mask(res *http.Response, limit int64) error {
 	if ce := res.Header.Get("Content-Encoding"); ce != "" && !strings.EqualFold(ce, "identity") {
-		return errEncoded
+		return x.refused(res, x.c.encoded(ce))
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil {
 		return err
 	}
 	if int64(len(b)) > limit { // never a cut reply as a whole one: masking may shrink it
-		return limitError(limit)
+		return x.c.over(limit)
 	}
-	if b = x.c.h.Mask(b); int64(len(b)) > limit {
-		return limitError(limit)
+	if x.c.h.Mask != nil {
+		b = x.c.h.Mask(b)
+	}
+	if b, err = x.c.filtered(res.Header.Get("Content-Type"), b); err != nil {
+		return x.refused(res, err)
+	}
+	if int64(len(b)) > limit {
+		return x.c.over(limit)
 	}
 	_ = res.Body.Close()
-	res.Body, res.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
-	res.Header.Set("Content-Length", strconv.Itoa(len(b)))
+	setBody(res, b)
 	return nil
 }
 

@@ -71,3 +71,33 @@ func wellFormed(t *testing.T, r sqlclass.Result) {
 		}
 	}
 }
+
+// FuzzFilterDoc feeds arbitrary bytes to FilterDoc with a cell that changes
+// nothing and one that grows every value holding a digit: no input panics,
+// an unchanged document is the same slice, a valid document within
+// MaxFilterDepth (what ReadMessage accepts) is filtered into a valid
+// document.
+func FuzzFilterDoc(f *testing.F) {
+	f.Add(doc(f, bson.D{{Key: "name", Value: "bob"}, {Key: "card", Value: testPAN}, {Key: "n", Value: int64(42)},
+		{Key: "tags", Value: bson.A{testPAN, bson.D{{Key: "email", Value: testEmail}}}}, {Key: "f", Value: 1.5}}))
+	f.Add(doc(f, bson.D{{Key: "a", Value: bson.A{bson.JavaScript("x1"), bson.Symbol("1"), bson.Binary{Data: []byte("1")},
+		bson.CodeWithScope{Code: "c", Scope: bson.D{{Key: "k", Value: "1"}}}, bson.Regex{Pattern: "1"}, bson.DateTime(1), bson.Null{}}}}))
+	f.Add(nested(MaxFilterDepth, true))
+	f.Add(nested(MaxFilterDepth+1, false))
+	grow := func(_ string, v []byte) ([]byte, error) { return bytes.ReplaceAll(v, []byte("1"), []byte("[n]")), nil }
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if out, err := FilterDoc(b, identity); err == nil && !sameSlice(out, b) {
+			t.Fatal("an unchanged document is not the same slice")
+		}
+		out, err := FilterDoc(b, grow)
+		if !validDocument(b, 1) { // not a valid document
+			return
+		}
+		if err != nil {
+			t.Fatalf("a valid document is not filtered: %v", err)
+		}
+		if !validDocument(out, 1) {
+			t.Fatalf("filtered into an invalid document %x", out)
+		}
+	})
+}

@@ -105,19 +105,22 @@ func foldedKeys(obj map[string]json.RawMessage, key string) []string {
 	return out
 }
 
-// relay sends the client the upstream's answer res to m: a person's as it
-// arrives, an agent's POST answer through agentAnswer.
+// relay sends the client the upstream's answer res to m: an agent's POST
+// answer through agentAnswer, any other under an output filter through
+// filteredCopy, else as it arrives.
 func (c *session) relay(w http.ResponseWriter, r *http.Request, res *http.Response, m *Message) (int64, error) {
-	if !c.agent || m == nil {
-		return copyResponse(w, res), nil
+	switch {
+	case c.agent && m != nil:
+		return c.agentAnswer(w, r, res, m)
+	case c.h.Filter != nil:
+		return c.filteredCopy(w, res, m)
 	}
-	return c.agentAnswer(w, r, res, m)
+	return copyResponse(w, res), nil
 }
 
 // agentAnswer sends an agent the answer res to its message m: to a
 // notification only the status and headers; to a request only the response
-// to it, as one JSON message (agentRead), a tools/call result through
-// agentResult. A 404 to a request with Mcp-Session-Id (the upstream lost
+// to it, as one JSON message (agentRead) through agentData. A 404 to a request with Mcp-Session-Id (the upstream lost
 // the session) reaches it bare, with no body; another status other than 2xx, an unread or too large answer
 // answer m with agentError.
 func (c *session) agentAnswer(w http.ResponseWriter, r *http.Request, res *http.Response, m *Message) (int64, error) {
@@ -143,8 +146,9 @@ func (c *session) agentAnswer(w http.ResponseWriter, r *http.Request, res *http.
 		agentError(w, m, http.StatusBadGateway, err)
 		return 0, err
 	}
-	if call {
-		data = c.agentResult(data)
+	if data, err = c.agentData(data, m); err != nil {
+		agentError(w, m, http.StatusBadGateway, err)
+		return 0, err
 	}
 	res.Header.Set("Content-Type", "application/json")
 	writeHeader(w, res)

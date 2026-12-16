@@ -5,13 +5,15 @@
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
+import type { ModeratorCommand } from "../../../gateway/v1/tunnel_stream_pb";
+import { file_gateway_v1_tunnel_stream } from "../../../gateway/v1/tunnel_stream_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file werbot/relay/v1/relay.proto.
  */
 export const file_werbot_relay_v1_relay: GenFile = /*@__PURE__*/
-  fileDesc("Cht3ZXJib3QvcmVsYXkvdjEvcmVsYXkucHJvdG8SD3dlcmJvdC5yZWxheS52MSI4CgtQaXBlUmVxdWVzdBIpCgVmcmFtZRgBIAEoCzIaLndlcmJvdC5yZWxheS52MS5QaXBlRnJhbWUiOQoMUGlwZVJlc3BvbnNlEikKBWZyYW1lGAEgASgLMhoud2VyYm90LnJlbGF5LnYxLlBpcGVGcmFtZSKIAQoJUGlwZUZyYW1lEh0KCXRpY2tldF9pZBgBIAEoCUIIukgFcgOwAQFIABIOCgRkYXRhGAIgASgMSAASKQoGcmVzaXplGAMgASgLMhcud2VyYm90LnJlbGF5LnYxLlJlc2l6ZUgAEhgKBWNsb3NlGAQgASgJQge6SARyAhggSABCBwoFZnJhbWUiJAoGUmVzaXplEgwKBGNvbHMYASABKAUSDAoEcm93cxgCIAEoBTJXCgxSZWxheVNlcnZpY2USRwoEUGlwZRIcLndlcmJvdC5yZWxheS52MS5QaXBlUmVxdWVzdBodLndlcmJvdC5yZWxheS52MS5QaXBlUmVzcG9uc2UoATABQrUBChNjb20ud2VyYm90LnJlbGF5LnYxQgpSZWxheVByb3RvUAFaNGdpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3JlbGF5L3YxO3JlbGF5djGiAgNXUliqAg9XZXJib3QuUmVsYXkuVjHKAg9XZXJib3RcUmVsYXlcVjHiAhtXZXJib3RcUmVsYXlcVjFcR1BCTWV0YWRhdGHqAhFXZXJib3Q6OlJlbGF5OjpWMWIGcHJvdG8z", [file_buf_validate_validate]);
+  fileDesc("Cht3ZXJib3QvcmVsYXkvdjEvcmVsYXkucHJvdG8SD3dlcmJvdC5yZWxheS52MSI4CgtQaXBlUmVxdWVzdBIpCgVmcmFtZRgBIAEoCzIaLndlcmJvdC5yZWxheS52MS5QaXBlRnJhbWUiOQoMUGlwZVJlc3BvbnNlEikKBWZyYW1lGAEgASgLMhoud2VyYm90LnJlbGF5LnYxLlBpcGVGcmFtZSK7AQoJUGlwZUZyYW1lEh0KCXRpY2tldF9pZBgBIAEoCUIIukgFcgOwAQFIABIOCgRkYXRhGAIgASgMSAASKQoGcmVzaXplGAMgASgLMhcud2VyYm90LnJlbGF5LnYxLlJlc2l6ZUgAEhgKBWNsb3NlGAQgASgJQge6SARyAhggSAASMQoJbW9kZXJhdG9yGAUgASgLMhwuZ2F0ZXdheS52MS5Nb2RlcmF0b3JDb21tYW5kSABCBwoFZnJhbWUiJAoGUmVzaXplEgwKBGNvbHMYASABKAUSDAoEcm93cxgCIAEoBTJXCgxSZWxheVNlcnZpY2USRwoEUGlwZRIcLndlcmJvdC5yZWxheS52MS5QaXBlUmVxdWVzdBodLndlcmJvdC5yZWxheS52MS5QaXBlUmVzcG9uc2UoATABQrUBChNjb20ud2VyYm90LnJlbGF5LnYxQgpSZWxheVByb3RvUAFaNGdpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3JlbGF5L3YxO3JlbGF5djGiAgNXUliqAg9XZXJib3QuUmVsYXkuVjHKAg9XZXJib3RcUmVsYXlcVjHiAhtXZXJib3RcUmVsYXlcVjFcR1BCTWV0YWRhdGHqAhFXZXJib3Q6OlJlbGF5OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_gateway_v1_tunnel_stream]);
 
 /**
  * PipeRequest is a frame from the bridging replica.
@@ -87,6 +89,12 @@ export type PipeFrame = Message<"werbot.relay.v1.PipeFrame"> & {
      */
     value: string;
     case: "close";
+  } | {
+    /**
+     * @generated from field: gateway.v1.ModeratorCommand moderator = 5;
+     */
+    value: ModeratorCommand;
+    case: "moderator";
   } | { case: undefined; value?: undefined };
 };
 

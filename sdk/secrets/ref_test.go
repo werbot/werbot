@@ -107,6 +107,12 @@ func FuzzParseRef(f *testing.F) {
 	for _, s := range invalidRefs {
 		f.Add(s)
 	}
+	for s := range validSchemeRefs {
+		f.Add(s)
+	}
+	for _, s := range invalidSchemeRefs {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, s string) {
 		r, err := ParseRef(s)
 		if err != nil {
@@ -148,4 +154,102 @@ func TestStoreRules(t *testing.T) {
 	for _, bad := range []string{"", "vault.example", "unix:///run/vault.sock", "ftp://v.example", "https://", "https://u:p@v.example", "https://u@v.example", "://x"} {
 		assert.False(t, ValidAddress(bad), bad)
 	}
+}
+
+// validSchemeRefs use the "fake" scheme TestMain registers.
+var validSchemeRefs = map[string]Ref{
+	"fake://main/a/b#k?version=AWSPREVIOUS": {Scheme: "fake", Store: "main", Path: "a/b", Key: "k", VersionID: "AWSPREVIOUS"},
+	"fake://main/arn:aws:secretsmanager:eu-west-1:123456789012:secret:db-AbCd": {
+		Scheme: "fake", Store: "main", Path: "arn:aws:secretsmanager:eu-west-1:123456789012:secret:db-AbCd",
+	},
+	"fake://main/secret/app/db#password":               {Scheme: "fake", Store: "main", Path: "secret/app/db", Key: "password"},
+	"fake://k8s-1/p":                                   {Scheme: "fake", Store: "k8s-1", Path: "p"},
+	"fake://m/p?version=3":                             {Scheme: "fake", Store: "m", Path: "p", VersionID: "3"},
+	"fake://m/p#key with space?version=a.b_c:d-e":      {Scheme: "fake", Store: "m", Path: "p", Key: "key with space", VersionID: "a.b_c:d-e"},
+	"fake://m/p#k?version=" + strings.Repeat("v", 128): {Scheme: "fake", Store: "m", Path: "p", Key: "k", VersionID: strings.Repeat("v", 128)},
+}
+
+var invalidSchemeRefs = []string{
+	"nope://main/p",
+	"Fake://main/p",
+	"1ake://main/p",
+	"fake0123456789abc://main/p",
+	"://main/p",
+	"fake:/main/p",
+	"fake://Main/p",
+	"fake://main/",
+	"fake://main",
+	"fake:///p",
+	"fake://main//p",
+	"fake://main/./p",
+	"fake://main/a/../p",
+	"fake://main/a b",
+	"fake://main/p\xff",
+	"fake://main/p#",
+	"fake://main/p#k#x",
+	"fake://main/p#k\x00",
+	"fake://main/p?version=",
+	"fake://main/p?version=a/b",
+	"fake://main/p?version=a#k",
+	"fake://main/p?ver=1",
+	"fake://main/p?version=1&x=2",
+	"fake://main/p#k?version=" + strings.Repeat("v", 129),
+	"fake://" + strings.Repeat("a", 64) + "/p",
+	"fake://main/" + strings.Repeat("p", 513),
+	"fake://main/p#" + strings.Repeat("k", 257),
+	"fake://main/p#" + strings.Repeat("k", 1025-len("fake://main/p#")),
+}
+
+func TestParseRefSchemes(t *testing.T) {
+	for s, want := range validSchemeRefs {
+		got, err := ParseRef(s)
+		require.NoError(t, err, s)
+		assert.Equal(t, want, got, s)
+	}
+}
+
+func TestParseRefRejectsSchemes(t *testing.T) {
+	for _, s := range invalidSchemeRefs {
+		_, err := ParseRef(s)
+		assert.ErrorIs(t, err, ErrNotFound, "%q", s)
+	}
+	for _, s := range invalidRefs {
+		_, err := ParseRef(s)
+		assert.ErrorIs(t, err, ErrNotFound, "%q", s)
+	}
+}
+
+// The vault grammar does not depend on the registry, and a vault reference
+// keeps Scheme "" (Ruling C4).
+func TestParseRefVaultUnchanged(t *testing.T) {
+	isolate(t)
+	for s, want := range validRefs {
+		got, err := ParseRef(s)
+		require.NoError(t, err, s)
+		assert.Equal(t, want, got, s)
+		assert.Empty(t, got.Scheme, s)
+		assert.True(t, strings.HasPrefix(got.String(), "vault://"), s)
+		named := got
+		named.Scheme = "vault"
+		back, err := ParseRef(named.String())
+		assert.False(t, err == nil && back == named, "a Scheme vault ref does not round-trip: %q", s)
+	}
+}
+
+func TestRefSchemeStringRoundTrip(t *testing.T) {
+	for s := range validSchemeRefs {
+		r, err := ParseRef(s)
+		require.NoError(t, err)
+		assert.Equal(t, s, r.String())
+		back, err := ParseRef(r.String())
+		require.NoError(t, err)
+		assert.Equal(t, r, back)
+	}
+}
+
+func TestRefPinned(t *testing.T) {
+	assert.True(t, Ref{Version: 3}.Pinned())
+	assert.True(t, Ref{Scheme: "fake", VersionID: "x"}.Pinned())
+	assert.False(t, Ref{}.Pinned())
+	assert.False(t, Ref{Scheme: "fake", Key: "k"}.Pinned())
 }

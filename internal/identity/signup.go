@@ -10,11 +10,16 @@ import (
 )
 
 // signupLogin derives the login of a user an IdP provisions from the local
-// part of email (users.login CHECK ^[a-z0-9][a-z0-9_-]{1,31}$): lowercased,
-// other characters as "-", leading non-alphanumerics dropped, cut to 28
-// (room for a "-NNN" suffix); shorter than 2 gives "user".
+// part of email, or from all of a hint without "@" (users.login CHECK
+// ^[a-z0-9][a-z0-9_-]{1,31}$): lowercased, other characters as "-", leading
+// non-alphanumerics dropped, cut to 28 (room for a "-NNN" suffix); shorter
+// than 2 gives "user".
 func signupLogin(email string) string {
-	local := strings.ToLower(email[:max(strings.LastIndexByte(email, '@'), 0)])
+	local := email
+	if at := strings.LastIndexByte(email, '@'); at >= 0 {
+		local = email[:at]
+	}
+	local = strings.ToLower(local)
 	login := strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
 			return r

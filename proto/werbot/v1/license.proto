@@ -1,0 +1,57 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+// The Werbot Enterprise license of the installation. GetLicense: any owner;
+// SetLicense and DeleteLicense: owners of the installation's first
+// organization, with a fresh second factor.
+service LicenseService {
+  rpc GetLicense(GetLicenseRequest) returns (GetLicenseResponse);
+  // Verifies and stores a license token, replacing the current license.
+  rpc SetLicense(SetLicenseRequest) returns (SetLicenseResponse);
+  rpc DeleteLicense(DeleteLicenseRequest) returns (DeleteLicenseResponse);
+}
+
+// The installed license, without its token or signature. With status "none"
+// fields 1-6 are empty.
+message License {
+  string license_id = 1;
+  string customer = 2;
+  google.protobuf.Timestamp issued_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  repeated string features = 5;
+  LicenseLimits limits = 6;
+  // none, valid, warning, grace or expired.
+  string status = 7;
+  // The audience a license for this installation must name.
+  string installation_id = 8;
+}
+
+// Limits on active people and agents; 0 means no limit.
+message LicenseLimits {
+  int32 active_users = 1;
+  int32 active_agents = 2;
+}
+
+message GetLicenseRequest {}
+message GetLicenseResponse {
+  License license = 1;
+  // The caller may set and delete the license: an owner of the
+  // installation's first organization.
+  bool can_manage = 2;
+}
+
+message SetLicenseRequest {
+  string token = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_bytes: 16384
+  }];
+}
+message SetLicenseResponse {
+  License license = 1;
+}
+
+message DeleteLicenseRequest {}
+message DeleteLicenseResponse {}

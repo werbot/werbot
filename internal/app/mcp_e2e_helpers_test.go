@@ -21,6 +21,7 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	mcpv1 "github.com/werbot/werbot/gen/werbot/connector/mcp/v1"
@@ -75,6 +76,31 @@ func (s *stack) mcpVia(t *testing.T, port uint32) (cs *mcp.ClientSession, closeA
 	}
 	t.Cleanup(closeAll)
 	return cs, closeAll
+}
+
+// endedSessions waits up to 20s until every session of resource has ended
+// and returns them. werbot connect opens one channel, so one gateway
+// session, per TCP connection, and an HTTP client may dial a second one
+// while the SSE body of the last answer is still being read.
+func endedSessions(t *testing.T, s *stack, resource uuid.UUID) []uuid.UUID {
+	t.Helper()
+	var ids []uuid.UUID
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		rows, err := s.pool.Query(context.Background(), `SELECT id, ended_at IS NOT NULL FROM session WHERE resource_id = $1`, resource)
+		require.NoError(c, err)
+		defer rows.Close()
+		ids = ids[:0]
+		for rows.Next() {
+			var id uuid.UUID
+			var ended bool
+			require.NoError(c, rows.Scan(&id, &ended))
+			assert.True(c, ended, "session %s has not ended", id)
+			ids = append(ids, id)
+		}
+		require.NoError(c, rows.Err())
+		assert.NotEmpty(c, ids)
+	}, 20*time.Second, 100*time.Millisecond)
+	return ids
 }
 
 // toolNames lists the tools of cs by name.

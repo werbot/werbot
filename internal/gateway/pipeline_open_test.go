@@ -219,13 +219,17 @@ func TestProbeCredentialRefResolved(t *testing.T) {
 	sec, version, err := e.p.health.readonly.cred(t.Context(), uuid.New(), 3, slotAgentReadonly)
 	require.NoError(t, err)
 	require.EqualValues(t, 7, version)
-	if !bytes.Equal(sec.Value, []byte(valueMarker)) {
+	secs, failed, err := e.p.health.readonly.resolve(t.Context(), []Secret{sec})
+	require.NoError(t, err)
+	require.Equal(t, -1, failed)
+	if !bytes.Equal(secs[0].Value, []byte(valueMarker)) {
 		t.Fatal("the probe credential is not the resolved value")
 	}
 	store.set(func(f *storeFake) { f.err = sdksecrets.ErrUnavailable })
-	sec, _, err = e.p.health.readonly.cred(t.Context(), uuid.New(), 3, slotAgentReadonly)
+	secs, failed, err = e.p.health.readonly.resolve(t.Context(), []Secret{sec})
 	require.ErrorIs(t, err, sdksecrets.ErrUnavailable)
-	require.Empty(t, sec.Value)
+	require.Zero(t, failed)
+	require.Empty(t, secs)
 	require.NotContains(t, e.log.String(), "session: credential reference failed", "a check has no session")
 }
 

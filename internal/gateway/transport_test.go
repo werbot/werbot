@@ -61,7 +61,7 @@ func TestOpenPassesTransport(t *testing.T) {
 func TestStartSessionSendsTransport(t *testing.T) {
 	f := &webTunnel{}
 	c := newWebTunnel(t, f)
-	_, _, err := c.StartSession(t.Context(), testUserID, uuid.New(), netip.MustParseAddr("192.0.2.7"), KindExec, "", "ls", nil, nil,
+	_, err := c.StartSession(t.Context(), testUserID, uuid.New(), netip.MustParseAddr("192.0.2.7"), KindExec, "", "ls", nil, nil,
 		startArgs{Front: "ssh", Transport: "ws"})
 	require.NoError(t, err)
 	assert.Equal(t, "ws", f.starts[0].GetTransport())

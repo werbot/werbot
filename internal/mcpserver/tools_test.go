@@ -106,3 +106,18 @@ func TestArgumentsMasked(t *testing.T) {
 	assert.Equal(t, map[string]any{"resource": "srv", "command": "ls"}, calls[0].Arguments.AsMap())
 	assert.Equal(t, "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", calls[0].Traceparent)
 }
+
+// TestRequestAccessTicket: the ticket argument reaches CreateRequest as it
+// is (the server checks it); without it the request names none.
+func TestRequestAccessTicket(t *testing.T) {
+	a := newFakeAPI(t)
+	a.resources = []*werbotv1.AccessibleResource{{Id: "0b5a7c1e-6a8f-4f53-9a51-111111111111", Name: "db", Requestable: true}}
+	cs := startRun(t, Options{Profile: a.profile()}).sdk(t)
+
+	decode[requestOutput](t, callTool(t, cs, "request_access", map[string]any{"resource": "db", "reason": "x"}))
+	decode[requestOutput](t, callTool(t, cs, "request_access", map[string]any{"resource": "db", "reason": "x", "ticket": "OPS-12"}))
+	created := state(a, func() []*werbotv1.CreateRequestRequest { return slices.Clone(a.created) })
+	require.Len(t, created, 2)
+	assert.Empty(t, created[0].GetTicket(), "no argument: no ticket")
+	assert.Equal(t, "OPS-12", created[1].GetTicket())
+}

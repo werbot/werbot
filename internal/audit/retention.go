@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // monthTable is a monthly table of audit_event or query_event. Names are
@@ -33,12 +34,15 @@ var monthTable = regexp.MustCompile(`^(audit_event|query_event)_(\d{6})$`)
 type Retention struct {
 	pool      *pgxpool.Pool
 	retention time.Duration
+	holds     func(context.Context) ([]recordings.Window, error)
 	logger    *slog.Logger
 }
 
 // NewRetention returns the retention of pool; retention 0 keeps everything.
-func NewRetention(pool *pgxpool.Pool, retention time.Duration, logger *slog.Logger) *Retention {
-	return &Retention{pool: pool, retention: retention, logger: logger}
+// holds returns the legal hold windows of every organization: a month that
+// intersects one is kept, the tables being shared; nil has no windows.
+func NewRetention(pool *pgxpool.Pool, retention time.Duration, holds func(context.Context) ([]recordings.Window, error), logger *slog.Logger) *Retention {
+	return &Retention{pool: pool, retention: retention, holds: holds, logger: logger}
 }
 
 // organizationLockTimeout bounds every wait of retention for a lock: the
@@ -47,12 +51,20 @@ func NewRetention(pool *pgxpool.Pool, retention time.Duration, logger *slog.Logg
 // audit write) queues behind the wait (Ruling T9-c).
 const organizationLockTimeout = "1s"
 
-// Run drops every monthly table that ended at or before now - retention. It
-// also finishes the tables an interrupted run left detach-pending or
-// detached (Ruling G6).
+// Run drops every monthly table that ended at or before now - retention and
+// intersects no hold window; when the windows cannot be read it drops
+// nothing. It also finishes the tables an interrupted run left
+// detach-pending or detached (Ruling G6).
 func (r *Retention) Run(ctx context.Context, now time.Time) error {
 	if r.retention == 0 {
 		return nil
+	}
+	var windows []recordings.Window
+	if r.holds != nil {
+		var err error
+		if windows, err = r.holds(ctx); err != nil {
+			return fmt.Errorf("audit retention: hold windows: %w", err)
+		}
 	}
 	var tables []string
 	if err := dbx.System(ctx, r.pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
@@ -67,12 +79,24 @@ func (r *Retention) Run(ctx context.Context, now time.Time) error {
 		if !ok || end.After(cutoff) {
 			continue
 		}
+		if held(windows, end.AddDate(0, -1, 0), end) {
+			r.logger.Info("audit retention: partition kept for a legal hold", "table", name)
+			continue
+		}
 		if err := r.drop(ctx, parent, name); err != nil {
 			return fmt.Errorf("audit retention: %s: %w", name, err)
 		}
 		r.logger.Info("audit retention: partition dropped", "table", name)
 	}
 	return nil
+}
+
+// held reports whether a window intersects the month [start, end); a zero
+// From (the earliest time) or To is an open bound.
+func held(windows []recordings.Window, start, end time.Time) bool {
+	return slices.ContainsFunc(windows, func(w recordings.Window) bool {
+		return w.From.Before(end) && (w.To.IsZero() || w.To.After(start))
+	})
 }
 
 // monthEnd returns the parent of a monthly table and the end of its month.

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"os/exec"
 	"path"
@@ -23,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/clientauth"
 	"github.com/werbot/werbot/internal/mcpserver"
 	"github.com/werbot/werbot/internal/mcpserver/dbquery"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -120,6 +122,29 @@ func (s *Stand) inviteToken(t testing.TB, email string) string {
 	var data map[string]string
 	require.NoError(t, json.Unmarshal(plain, &data))
 	return path.Base(data["url"]) // <web url>/invite/<token>
+}
+
+// ProfileHTTP is a client that sends the CLI access token of the profile
+// in home (a profile from Login) as Bearer, refreshing it as the CLI does.
+// EE stands use it and AgentHTTP: the CLI tokens live in an internal package.
+func ProfileHTTP(t testing.TB, home string) *http.Client {
+	t.Helper()
+	p, err := clientauth.Current(home, func(string) string { return "" })
+	require.NoError(t, err)
+	return p.HTTPClient()
+}
+
+// AgentHTTP exchanges the CLI profile in home (a profile from Login) for a
+// run of agent and returns a client that sends the run token as Bearer, as
+// werbot agent run does; Cleanup ends the run.
+func AgentHTTP(t testing.TB, home, agent, reason string) *http.Client {
+	t.Helper()
+	p, err := clientauth.Current(home, func(string) string { return "" })
+	require.NoError(t, err)
+	run, err := p.ExchangeAgent(context.Background(), agent, agentClient, reason)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = run.End(context.Background()) })
+	return run.HTTPClient()
 }
 
 // Agent is one run of werbot mcp --agent with the go-sdk client agentClient on its stdio.

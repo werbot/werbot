@@ -1,23 +1,16 @@
 package export
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/binary"
 	"encoding/pem"
-	"io"
 	"math/big"
 	"net"
-	"net/http"
-	"net/http/httptest"
-	"net/netip"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -91,79 +84,6 @@ func (ca *testCA) issue(t *testing.T, usage x509.ExtKeyUsage) (tls.Certificate, 
 	return cert, string(both)
 }
 
-// resolveTo makes every DNS name resolve to the IPv4 address ip (and no
-// IPv6 address) until the test ends. The test must not run in parallel.
-func resolveTo(t *testing.T, ip netip.Addr) {
-	old := net.DefaultResolver
-	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
-		c, s := net.Pipe()
-		go answerDNS(s, ip)
-		return c, nil
-	}}
-	t.Cleanup(func() { net.DefaultResolver = old })
-}
-
-// answerDNS answers one DNS-over-TCP query: an A query gets ip, any other
-// type an empty answer.
-func answerDNS(c net.Conn, ip netip.Addr) {
-	defer c.Close()
-	var n [2]byte
-	if _, err := io.ReadFull(c, n[:]); err != nil {
-		return
-	}
-	q := make([]byte, binary.BigEndian.Uint16(n[:]))
-	if _, err := io.ReadFull(c, q); err != nil {
-		return
-	}
-	end := 12
-	for q[end] != 0 {
-		end += int(q[end]) + 1
-	}
-	end += 5 // root label, type, class
-	resp := append([]byte{q[0], q[1], 0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0}, q[12:end]...)
-	if binary.BigEndian.Uint16(q[end-4:]) == 1 {
-		resp[7] = 1
-		resp = append(resp, 0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4)
-		resp = append(resp, ip.AsSlice()...)
-	}
-	_, _ = c.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(resp))), resp...)) //nolint:gosec // a DNS answer here is under 100 bytes
-}
-
-func TestSinkDialRefusesSpecial(t *testing.T) {
-	for _, host := range []string{"169.254.169.254", "[fe80::1]", "0.0.0.0", "224.0.0.1", "[ff02::1]", "[::]"} {
-		for _, cfg := range []SinkConfig{
-			{Kind: "webhook", Config: Config{URL: "https://" + host + ":443/"}, Secret: Secret{Current: NewWebhookSecret()}},
-			{Kind: "otlp", Config: Config{URL: "https://" + host + ":4318"}},
-			{Kind: "syslog", Config: Config{Address: host + ":6514", TLS: true}},
-		} {
-			if err := deliverOne(t, cfg); err == nil || !strings.Contains(err.Error(), "is not allowed") {
-				t.Fatalf("%s %s: err = %v, want a refused dial", cfg.Kind, host, err)
-			}
-		}
-	}
-
-	resolveTo(t, netip.MustParseAddr("169.254.169.254"))
-	cfg := SinkConfig{Kind: "webhook", Config: Config{URL: "https://metadata.werbot.test/"}, Secret: Secret{Current: NewWebhookSecret()}}
-	if err := deliverOne(t, cfg); err == nil || !strings.Contains(err.Error(), "169.254.169.254 is not allowed") {
-		t.Fatalf("name resolving to a link-local address: err = %v", err)
-	}
-
-	for _, addr := range []string{"127.0.0.1:1", "[::1]:1", "10.1.2.3:443", "192.168.0.1:6514", "172.16.0.1:4318", "8.8.8.8:443"} {
-		if err := refuseSpecial("tcp", addr, nil); err != nil {
-			t.Fatalf("refuseSpecial(%s) = %v, want nil", addr, err)
-		}
-	}
-}
-
-func deliverOne(t *testing.T, cfg SinkConfig) error {
-	t.Helper()
-	s, err := Open(cfg)
-	if err != nil {
-		t.Fatalf("Open(%s): %v", cfg.Kind, err)
-	}
-	return s.Deliver(t.Context(), recs(1))
-}
-
 func TestOpenPlaintextLoopbackOnly(t *testing.T) {
 	secret := Secret{Current: NewWebhookSecret()}
 	for _, cfg := range []SinkConfig{
@@ -189,49 +109,6 @@ func TestOpenPlaintextLoopbackOnly(t *testing.T) {
 		if _, err := Open(cfg); err != nil {
 			t.Fatalf("Open(%+v) = %v, want nil", cfg.Config, err)
 		}
-	}
-}
-
-func TestSinkIgnoresProxyEnv(t *testing.T) {
-	ca := newCA(t)
-	leaf, _ := ca.issue(t, x509.ExtKeyUsageServerAuth)
-	var hits atomic.Int32
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{leaf}}
-	srv.StartTLS()
-	defer srv.Close()
-
-	proxy, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer proxy.Close()
-	var proxied atomic.Int32
-	go func() {
-		for {
-			c, err := proxy.Accept()
-			if err != nil {
-				return
-			}
-			proxied.Add(1)
-			_ = c.Close()
-		}
-	}()
-	t.Setenv("HTTPS_PROXY", "http://"+proxy.Addr().String())
-	t.Setenv("HTTP_PROXY", "http://"+proxy.Addr().String())
-	t.Setenv("NO_PROXY", "")
-	resolveTo(t, netip.MustParseAddr("127.0.0.1"))
-
-	cfg := SinkConfig{Kind: "webhook", Config: Config{URL: strings.Replace(srv.URL, "127.0.0.1", "sink.werbot.test", 1), CAPEM: ca.pem},
-		Secret: Secret{Current: NewWebhookSecret()}}
-	if err := deliverOne(t, cfg); err != nil {
-		t.Fatalf("Deliver: %v", err)
-	}
-	if hits.Load() != 1 || proxied.Load() != 0 {
-		t.Fatalf("sink hits = %d, proxy connections = %d; want 1 and 0", hits.Load(), proxied.Load())
 	}
 }
 

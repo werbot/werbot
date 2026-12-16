@@ -3,9 +3,11 @@ package oauth
 import (
 	"context"
 	"errors"
+	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
@@ -21,11 +23,21 @@ var errNoFlow = errors.New("oauth: flow not supported")
 // URL clients ("": none served).
 type storage struct {
 	pool        *pgxpool.Pool
-	key         *SigningKey
+	keys        *Keys
 	client      cliClient
 	agents      Agents
 	idpCheck    func(ctx context.Context, orgID, userID uuid.UUID) error
+	endRuns     func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
 	mcpResource string
+}
+
+// endSessionRuns ends the agent runs of the CLI session id that tx revoked
+// for revokeReason (Config.EndSessionRuns).
+func (s *storage) endSessionRuns(ctx context.Context, tx pgx.Tx, id uuid.UUID, revokeReason string) error {
+	if s.endRuns == nil {
+		return nil
+	}
+	return s.endRuns(ctx, tx, []uuid.UUID{id}, revokeReason)
 }
 
 // The device grant is advertised only while storage implements this.
@@ -34,16 +46,25 @@ var _ op.DeviceAuthorizationStorage = (*storage)(nil)
 // Health implements op.Storage.
 func (s *storage) Health(ctx context.Context) error { return s.pool.Ping(ctx) }
 
-// SigningKey implements op.AuthStorage.
-func (s *storage) SigningKey(context.Context) (op.SigningKey, error) { return s.key, nil }
+// SigningKey implements op.AuthStorage: the key that signs now.
+func (s *storage) SigningKey(context.Context) (op.SigningKey, error) {
+	return s.keys.Signing(time.Now()), nil
+}
 
 // SignatureAlgorithms implements op.AuthStorage: ES256 only.
 func (*storage) SignatureAlgorithms(context.Context) ([]jose.SignatureAlgorithm, error) {
 	return []jose.SignatureAlgorithm{jose.ES256}, nil
 }
 
-// KeySet implements op.AuthStorage: the public signing key (JWKS).
-func (s *storage) KeySet(context.Context) ([]op.Key, error) { return []op.Key{publicKey{s.key}}, nil }
+// KeySet implements op.AuthStorage: the public signing keys (JWKS).
+func (s *storage) KeySet(context.Context) ([]op.Key, error) {
+	all := s.keys.All()
+	set := make([]op.Key, len(all))
+	for i, k := range all {
+		set[i] = publicKey{k}
+	}
+	return set, nil
+}
 
 // GetClientByClientID implements op.OPStorage: werbot-cli, and client_id
 // URLs while MCP is served. A URL client is never fetched here: on

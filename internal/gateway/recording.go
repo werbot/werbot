@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"sync/atomic"
 
 	"github.com/google/uuid"
@@ -36,18 +37,27 @@ func (nopSink) Close(context.Context) error { return nil }
 // NopRecording discards everything; the default until recording ships.
 func NopRecording(uuid.UUID, int, int, string) RecordingSink { return nopSink{} }
 
-// queryCounter counts the Event lines its sink accepted: the session's queries.
+// queryCounter counts the Event lines its sink accepted: the session's
+// queries; with moderators present each goes to them as recorded, a JSON
+// line ending in a newline.
 type queryCounter struct {
 	RecordingSink
-	n atomic.Int64
+	n    atomic.Int64
+	mods atomic.Pointer[gateRun] // the moderators' gates; nil without moderators
 }
 
 func (q *queryCounter) Event(v any) error {
 	err := q.RecordingSink.Event(v)
-	if err == nil {
-		q.n.Add(1)
+	if err != nil {
+		return err
 	}
-	return err
+	q.n.Add(1)
+	if g := q.mods.Load(); g != nil {
+		if line, err := json.Marshal(v); err == nil { // the sink took it: it marshals
+			g.toModerators(ObserveEvent{Data: append(line, '\n')}) // one JSON line; a stream frame may split it
+		}
+	}
+	return nil
 }
 
 // withQueries is r plus the accepted lines of a querylog recording rec, also

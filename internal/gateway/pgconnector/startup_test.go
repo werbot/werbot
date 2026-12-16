@@ -66,7 +66,10 @@ func TestPreSessionSSLThenStartup(t *testing.T) {
 	out, w, err := preSession(t, baseConfig(), sslRequest(t), startupMsg(t, map[string]string{"user": "x"}))
 	require.NoError(t, err)
 	assert.Equal(t, []byte("N"), w)
-	assert.Equal(t, gateway.PreSessionResult{DBName: "main"}, out)
+	assert.Equal(t, "main", out.DBName)
+	m, ok := out.State.(*pgproto3.StartupMessage)
+	require.True(t, ok, "the StartupMessage is the state for GateWait")
+	assert.Equal(t, map[string]string{"user": "x"}, m.Parameters)
 
 	gss := encode(t, &pgproto3.GSSEncRequest{})
 	out, w, err = preSession(t, baseConfig(), gss, sslRequest(t), startupMsg(t, map[string]string{"user": "x", "database": "other"}))

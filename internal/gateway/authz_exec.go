@@ -244,7 +244,7 @@ func (p *Policy) evaluate(r AccessRequest, agent *cedar.Entity) (cedar.Decision,
 			"sftp_op":          cedar.String(r.SFTPOp),
 		}),
 	}
-	return cedar.Authorize(p.policies, getter, req)
+	return p.index.Authorize(getter, req)
 }
 
 // noMFA is context.mfa_age of a request without a second factor: no rule's
@@ -286,4 +286,13 @@ func stringSet(values []string) cedar.Set {
 		out[i] = cedar.String(v)
 	}
 	return cedar.NewSet(out...)
+}
+
+// cliSession is id as context.cli_session_id: uuid.Nil (no CLI session) is "",
+// which no cli_session lock matches.
+func cliSession(id uuid.UUID) string {
+	if id == uuid.Nil {
+		return ""
+	}
+	return id.String()
 }

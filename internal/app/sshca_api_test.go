@@ -79,10 +79,11 @@ func TestSSHCAServicesAgentTokens(t *testing.T) {
 
 	list, err := cas.ListCAs(ctx, withBearer(&werbotv1.ListCAsRequest{}, r.token))
 	require.NoError(t, err, "the owner's CLI token")
-	assert.Len(t, list.Msg.GetCas(), 2)
+	var purposes []string
 	for _, ca := range list.Msg.GetCas() {
-		assert.Contains(t, []string{"host", "target"}, ca.GetPurpose())
+		purposes = append(purposes, ca.GetPurpose())
 	}
+	assert.Equal(t, []string{"user", "target", "host", "oauth"}, purposes, "the owner of the first organization sees the AS key too")
 	_, err = hosts.ListHosts(ctx, connect.NewRequest(&werbotv1.HostServiceListHostsRequest{}))
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "admin methods need a principal")
 	_, err = hosts.BeginRenew(ctx, connect.NewRequest(&werbotv1.HostServiceBeginRenewRequest{HostId: "x"}))

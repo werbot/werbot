@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	sdkaudit "github.com/werbot/werbot/sdk/audit"
 )
 
 // Sink delivers one batch in order; nil means the receiver has every record.
@@ -50,17 +52,14 @@ const DeliveryTimeout = 15 * time.Second
 var ErrGone = errors.New("sink gone: 410")
 
 // RetryAfterError is a 429 or 503 answer with Retry-After in seconds.
-type RetryAfterError struct{ After time.Duration }
-
-func (e *RetryAfterError) Error() string { return fmt.Sprintf("sink asked to retry after %s", e.After) }
+type RetryAfterError = sdkaudit.RetryAfterError
 
 // Fixed texts for configs and secrets that do not parse: errors never hold
 // the input (Ruling G10).
 var (
-	ErrConfig     = errors.New("sink config cannot be opened")
-	ErrSecret     = errors.New("sink secret cannot be opened")
-	errClientCert = errors.New("client certificate is invalid")
-	errHeaders    = errors.New("headers are invalid")
+	ErrConfig  = errors.New("sink config cannot be opened")
+	ErrSecret  = errors.New("sink secret cannot be opened")
+	errHeaders = errors.New("headers are invalid")
 )
 
 // Open checks cfg and returns its sink; a config or secret that cannot be
@@ -75,6 +74,22 @@ func Open(cfg SinkConfig) (Sink, error) {
 		return openOTLP(cfg.Config, cfg.Secret)
 	}
 	return nil, fmt.Errorf("unknown sink kind %q", cfg.Kind)
+}
+
+// syslogSink sends through sdkaudit.SendSyslog, the syslog transport every
+// syslog-based kind shares.
+type syslogSink struct{ cfg sdkaudit.SyslogConfig }
+
+func openSyslog(c Config, s Secret) (Sink, error) {
+	cfg := sdkaudit.SyslogConfig{Address: c.Address, CAPEM: c.CAPEM, TLS: c.TLS, MaxOctets: c.MaxOctets, ClientCertPEM: s.ClientCertPEM}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return syslogSink{cfg: cfg}, nil
+}
+
+func (s syslogSink) Deliver(ctx context.Context, batch []Record) error {
+	return sdkaudit.SendSyslog(ctx, s.cfg, batch)
 }
 
 // send runs req and maps the answer; the URL (it may hold a token) and the
