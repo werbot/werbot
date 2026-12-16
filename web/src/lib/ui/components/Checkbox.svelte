@@ -42,7 +42,7 @@
 	);
 </script>
 
-<label class={['miso-checkbox', rest.disabled && 'miso-checkbox--disabled']}>
+<label class="miso-checkbox">
 	<input {...rest} type="checkbox" bind:checked bind:indeterminate />
 	<span
 		class={[
@@ -71,7 +71,8 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 
-	.miso-checkbox--disabled {
+	/* :disabled also covers a box a parent <fieldset disabled> turns off; a .miso-dim-fieldset dims it already */
+	.miso-checkbox:has(> input:disabled):not(:global(.miso-dim-fieldset:disabled) *) {
 		opacity: 0.5;
 		cursor: default;
 	}

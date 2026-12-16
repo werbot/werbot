@@ -88,10 +88,10 @@
 
 <form {id} onsubmit={submit}>
 	{#if locked}<Banner tone="warning">{m.audit_export_kind_unlicensed()}</Banner>{/if}
-	<fieldset class="all" disabled={locked}>
+	<fieldset class="all miso-dim-fieldset" disabled={locked}>
 		<FormField label={m.audit_export_name()} hint={m.audit_export_name_hint()} bind:value={draft.name} required maxlength={63} pattern="[a-z0-9][a-z0-9\-]*" />
 		<FieldRow even>
-			<FilledSelect label={m.audit_export_kind()} options={kindOptions} disabled={!!sinkId && !locked} bind:value={() => draft.kind, (k) => (draft = withKind(draft, k, kinds))} />
+			<FilledSelect label={m.audit_export_kind()} options={kindOptions} disabled={!!sinkId} bind:value={() => draft.kind, (k) => (draft = withKind(draft, k, kinds))} />
 			<FilledSelect label={m.audit_export_format()} options={formats} bind:value={draft.format} />
 		</FieldRow>
 
@@ -164,11 +164,6 @@
 
 	.all {
 		gap: var(--miso-sp-12);
-	}
-
-	/* the controls' own disabled look, once for the whole form (the kind select is not dimmed twice) */
-	.all:disabled {
-		opacity: 0.6;
 	}
 
 	legend {

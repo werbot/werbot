@@ -74,13 +74,13 @@
 
 <form {id} onsubmit={submit}>
 	{#if locked}<Banner tone="warning">{m.secretstores_kind_locked()}</Banner>{/if}
-	<fieldset class="all" disabled={locked}>
+	<fieldset class="all miso-dim-fieldset" disabled={locked}>
 		{#if !existing}
 			<FormField label={m.secretstores_name()} hint={m.secretstores_name_hint()} bind:value={draft.name} required maxlength={63} pattern="[a-z0-9\-]+" />
 		{/if}
 		<!-- the drawer fits without scrolling (owner UI rule): short fields share rows -->
 		<FieldRow even>
-			<FilledSelect label={m.secretstores_kind()} options={kindOptions} disabled={!!existing && !locked} bind:value={() => draft.kind, (k) => (draft = withKind(draft, k, kinds))} />
+			<FilledSelect label={m.secretstores_kind()} options={kindOptions} disabled={!!existing} bind:value={() => draft.kind, (k) => (draft = withKind(draft, k, kinds))} />
 			<FilledSelect label={m.secretstores_auth_method()} options={methods} bind:value={draft.method} />
 		</FieldRow>
 		<FormField
@@ -194,11 +194,6 @@
 
 	.all {
 		gap: var(--miso-sp-12);
-	}
-
-	/* the controls' own disabled look, once for the whole form (the kind select is not dimmed twice) */
-	.all:disabled {
-		opacity: 0.6;
 	}
 
 	legend {

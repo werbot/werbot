@@ -51,8 +51,7 @@
 		'miso-filled',
 		compact && 'miso-filled--compact',
 		multiline && 'miso-filled--area',
-		error && 'miso-filled--error',
-		rest.disabled && 'miso-filled--disabled'
+		error && 'miso-filled--error'
 	]}
 >
 	{#if icon}
@@ -114,7 +113,8 @@
 		background: var(--miso-cont-top);
 	}
 
-	.miso-filled--disabled {
+	/* :disabled also covers a field a parent <fieldset disabled> turns off; a .miso-dim-fieldset dims it already */
+	.miso-filled:has(> input:disabled, > textarea:disabled):not(:global(.miso-dim-fieldset:disabled) *) {
 		opacity: 0.6;
 	}
 

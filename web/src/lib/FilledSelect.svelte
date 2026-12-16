@@ -47,7 +47,7 @@
 
 <svelte:window onkeydowncapture={onkeydown} />
 
-<div class={['fsel', current?.icon && 'fsel--icon', disabled && 'fsel--disabled']} bind:clientWidth={width}>
+<div class={['fsel', current?.icon && 'fsel--icon']} bind:clientWidth={width}>
 	<Dropdown bind:open>
 		{#snippet trigger({ toggle })}
 			<button {id} type="button" class="fsel__control" onclick={() => ((query = ''), toggle())} {disabled}>
@@ -109,7 +109,8 @@
 		box-shadow: var(--miso-brd-focus);
 	}
 
-	.fsel--disabled {
+	/* :disabled also covers a select a parent <fieldset disabled> turns off; a .miso-dim-fieldset dims it already */
+	.fsel:has(.fsel__control:disabled):not(:global(.miso-dim-fieldset:disabled) *) {
 		opacity: 0.6;
 	}
 
