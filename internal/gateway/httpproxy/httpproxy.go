@@ -59,6 +59,9 @@ type Config struct {
 	// keys named password, secret, token or key and the session's credential
 	// values masked; at most MaxLogBody).
 	LogBodies bool
+	// AllowWebSocket lets a WebSocket upgrade through (site allow_websocket);
+	// without it the upgrade is refused before the upstream is called.
+	AllowWebSocket bool
 }
 
 // Proxy is an http.Handler serving one session's requests to its upstream.
@@ -145,7 +148,8 @@ type inbound struct {
 	origin    origin // the client's
 	path      string // the canonical path when Proxy.canon
 	assertion string
-	err       string // what the querylog line says went wrong
+	err       string     // what the querylog line says went wrong
+	frames    *frameConn // the frames of an upgraded connection
 }
 
 type inboundKey struct{}
@@ -157,6 +161,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var done func()
 		w, r, done = p.logged(w, r, in)
 		defer done()
+	}
+	if in.err = p.refusal(r); in.err != "" {
+		http.Error(w, in.err, http.StatusForbidden)
+		return
 	}
 	if p.canon {
 		var ok bool
@@ -196,6 +204,7 @@ func (p *Proxy) rewrite(pr *httputil.ProxyRequest) {
 	if !p.cfg.PassAuthorization || localToken(h.Values("Authorization")) {
 		h.Del("Authorization")
 	}
+	p.rewriteOrigin(pr)
 	pr.SetXForwarded()
 	if p.clientIP != "" {
 		h.Set("X-Forwarded-For", p.clientIP)
@@ -223,8 +232,13 @@ func localToken(values []string) bool {
 // redirects to the upstream's origin back to the client's.
 func (p *Proxy) modifyResponse(resp *http.Response) error {
 	dropWerbotSetCookies(resp.Header)
-	if p.guard != nil && resp.StatusCode != http.StatusSwitchingProtocols { // an upgraded body is a ReadWriteCloser
-		resp.Body = &watchBody{ReadCloser: resp.Body, ctx: resp.Request.Context(), in: resp.Request.Context().Value(inboundKey{}).(*inbound)}
+	if in := resp.Request.Context().Value(inboundKey{}).(*inbound); resp.StatusCode == http.StatusSwitchingProtocols {
+		if rwc, ok := resp.Body.(io.ReadWriteCloser); ok && p.guard != nil { // an upgraded body is a ReadWriteCloser
+			in.frames = &frameConn{ReadWriteCloser: rwc}
+			resp.Body = in.frames
+		}
+	} else if p.guard != nil {
+		resp.Body = &watchBody{ReadCloser: resp.Body, ctx: resp.Request.Context(), in: in}
 	}
 	loc := resp.Header.Get("Location")
 	if loc == "" {

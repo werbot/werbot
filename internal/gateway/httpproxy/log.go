@@ -255,8 +255,11 @@ func (p *Proxy) logRequest(r *http.Request, in *inbound, rl *requestLog) {
 	e.Host, e.Query = dbproxy.LogText(maskAll(r.Host, p.secrets)), dbproxy.LogText(maskAll(maskQuery(r.URL.RawQuery), p.secrets))
 	e.Status, e.RespBytes, e.Error = cmp.Or(rl.w.status, http.StatusOK), rl.w.n, in.err
 	e.DurationUS = max(1, time.Since(rl.start).Microseconds())
-	if in.err == errAmbiguousPath {
+	if in.err == errAmbiguousPath || refused(in.err) {
 		e.Decision = "deny"
+	}
+	if in.frames != nil { // the upgrade ran; ReverseProxy hijacked the connection and wrote the 101 itself
+		e.Status, e.FramesIn, e.FramesOut = http.StatusSwitchingProtocols, in.frames.in.n.Load(), in.frames.out.n.Load()
 	}
 	if rl.tap != nil {
 		e.ReqBytes = rl.tap.n
