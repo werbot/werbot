@@ -23,7 +23,9 @@
 		flex-direction: column;
 		align-items: center;
 		box-sizing: border-box;
-		min-height: 100vh;
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
 		padding: 64px 16px;
 		background: var(--miso-cont-mid);
 	}
