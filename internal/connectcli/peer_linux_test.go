@@ -17,7 +17,9 @@ import (
 // loopback TCP connection from this process is this process's uid, and Listen
 // passes them.
 func TestPeerUIDLinux(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "run", "s.sock")
+	dir := filepath.Join(t.TempDir(), "run") // t.TempDir itself is 0755: Listen refuses it
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	path := filepath.Join(dir, "s.sock")
 	for _, spec := range []ListenSpec{{Network: "unix", Addr: path}, {Network: "tcp", Addr: "127.0.0.1:0"}} {
 		raw, err := net.Listen(spec.Network, spec.Addr)
 		require.NoError(t, err)

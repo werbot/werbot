@@ -119,8 +119,8 @@ func (g *guard) Accept() (net.Conn, error) {
 		}
 		switch reason := peerRefusal(c); {
 		case reason != "":
+			g.reject(reason) // before the client can see the end
 			_ = c.Close()
-			g.reject(reason)
 		case g.spec.Token != "":
 			return &httpConn{Conn: c, g: g}, nil
 		case !g.spec.Once || g.claim():
@@ -229,9 +229,9 @@ func (c *httpConn) check() error {
 			_ = c.Close()
 			return
 		}
+		c.g.reject(reason) // before the client can see the end
 		_, _ = io.WriteString(c.Conn, forbidden)
 		_ = c.Close()
-		c.g.reject(reason)
 	})
 	return c.err
 }
