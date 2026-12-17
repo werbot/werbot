@@ -1,0 +1,25 @@
+syntax = "proto3";
+package werbot.connector.site.v1;
+
+// Config is a web application behind the gateway, reached through the apps
+// domain of its pool.
+message Config {
+  // https://… | http://… | h2c://…: host required, no userinfo, query or fragment, ≤ 2048 bytes
+  string upstream = 1;
+  // PEM CA certificates that verify the upstream (≤ 16384 bytes); empty: system roots
+  string ca_pem = 2;
+  // https only; not with ca_pem
+  bool tls_skip_verify = 3;
+  // subdomain of the apps domain; empty: the resource name; one DNS label
+  string slug = 4;
+  // send X-Werbot-Jwt-Assertion upstream
+  bool jwt = 5;
+  // claims added to the assertion, a subset of {email, groups}; needs jwt
+  repeated string jwt_claims = 6;
+  // pass the client's Authorization header upstream
+  bool pass_authorization = 7;
+  // log request bodies in the query log
+  bool log_bodies = 8;
+  // allow WebSocket upgrades
+  bool allow_websocket = 9;
+}

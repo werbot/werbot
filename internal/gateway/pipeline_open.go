@@ -14,6 +14,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/connector/site"
 	"github.com/werbot/werbot/internal/gateway/recorder"
 	"github.com/werbot/werbot/internal/gateway/secrets"
 	sdksecrets "github.com/werbot/werbot/sdk/secrets"
@@ -162,7 +163,7 @@ func fetchResult(err error) string {
 }
 
 // usable refuses a value of a kind the connectors parse (key, certificate,
-// headers) that does not parse; the resolver never passes the error on.
+// headers, basic, cookie) that does not parse; the resolver never passes the error on.
 func usable(kind string, v []byte) error {
 	var err error
 	switch connector.CredentialKind(kind) {
@@ -175,6 +176,10 @@ func usable(kind string, v []byte) error {
 		if err = json.Unmarshal(v, &h); err == nil && len(h) == 0 {
 			err = errors.New("no headers")
 		}
+	case connector.CredentialBasic:
+		_, err = site.ParseBasic(v)
+	case connector.CredentialCookie:
+		_, err = site.ParseCookie(v)
 	}
 	return err
 }

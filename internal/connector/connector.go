@@ -41,6 +41,10 @@ const (
 	// CredentialSSHCA stores no value: the gateway signs in with a session key
 	// and a short-lived certificate of the organization's target CA (ssh).
 	CredentialSSHCA CredentialKind = "ssh_ca"
+	// CredentialBasic is a JSON object {username, password} sent upstream as HTTP Basic (site).
+	CredentialBasic CredentialKind = "basic"
+	// CredentialCookie is a Cookie header value whose pairs the gateway sets upstream (site).
+	CredentialCookie CredentialKind = "cookie"
 )
 
 // Recording formats of a type: asciicast for terminals, querylog (NDJSON, one
@@ -59,10 +63,11 @@ const (
 	KindExec     Kind = "exec"
 	KindStream   Kind = "stream"
 	KindDatagram Kind = "datagram"
+	KindHTTP     Kind = "http"
 )
 
 // allowedKinds grows together with the gateway entry of a new kind.
-var allowedKinds = []Kind{KindTerminal, KindExec, KindStream, KindDatagram}
+var allowedKinds = []Kind{KindTerminal, KindExec, KindStream, KindDatagram, KindHTTP}
 
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
 

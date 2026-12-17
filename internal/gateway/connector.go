@@ -28,6 +28,7 @@ const (
 	KindExec     = connector.KindExec
 	KindStream   = connector.KindStream
 	KindDatagram = connector.KindDatagram
+	KindHTTP     = connector.KindHTTP
 )
 
 // Datagrams are the datagrams of one session. flow numbers a client flow (its
@@ -212,8 +213,12 @@ func redact(text, kind string, values [][]byte) string {
 
 // Values are the values of the credential that must never be shown,
 // longest first: each header value of a headers credential (a JSON object
-// of strings), else the whole value; none when it is empty.
+// of strings, a basic or cookie credential by httpValues), else the whole
+// value; none when it is empty.
 func (s Secret) Values() [][]byte {
+	if out, ok := httpValues(connector.CredentialKind(s.Kind), s.Value); ok {
+		return out
+	}
 	var pairs map[string]string
 	if s.Kind == "headers" && json.Unmarshal(s.Value, &pairs) == nil {
 		out := make([][]byte, 0, len(pairs))

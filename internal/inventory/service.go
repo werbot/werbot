@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -53,6 +54,8 @@ func notFound(err error) error {
 		return invalid("preset not found")
 	case errors.Is(err, pgx.ErrNoRows), isForeignKeyViolation(err):
 		return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+	case isConstraintViolation(err, "resource_subdomain"):
+		return fmt.Errorf("site slug already used in this pool: %w", apperr.ErrAlreadyExists)
 	case isUniqueViolation(err):
 		return fmt.Errorf("resource name already used: %w", apperr.ErrAlreadyExists)
 	}
@@ -125,6 +128,9 @@ func (s *Service) createResource(ctx context.Context, st Store, tx pgx.Tx, orgID
 		return Resource{}, err
 	}
 	cfg, err := validateConfig(t, in.Config)
+	if err == nil {
+		err = checkSubdomain(in.Config, in.Name)
+	}
 	if err != nil {
 		return Resource{}, err
 	}
@@ -169,6 +175,9 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 		}
 		cfg, err := updatedConfig(ctx, st, orgID, cur, in.Config)
 		if err != nil {
+			return err
+		}
+		if err := checkSubdomain(cmp.Or(in.Config, cur.Config), in.Name); err != nil {
 			return err
 		}
 		gw, err := pickGateway(ctx, st, orgID, in.GatewayID)

@@ -52,7 +52,7 @@ The tunnel between a gateway instance and the server, package `gateway.v1` (`pro
 
 ### Resource configs
 
-The `config` of each resource type is a message of its connector package ([connectors.md](connectors.md)): `werbot.connector.ssh.v1`, `werbot.connector.tcp.v1`, `werbot.connector.udp.v1`, `werbot.connector.telnet.v1`, `werbot.connector.postgres.v1`, `werbot.connector.mysql.v1`, `werbot.connector.redis.v1`, `werbot.connector.mongodb.v1`, `werbot.connector.elasticsearch.v1`, `werbot.connector.mcp.v1`, and the shared types of `werbot.connector.v1`.
+The `config` of each resource type is a message of its connector package ([connectors.md](connectors.md)): `werbot.connector.ssh.v1`, `werbot.connector.tcp.v1`, `werbot.connector.udp.v1`, `werbot.connector.telnet.v1`, `werbot.connector.postgres.v1`, `werbot.connector.mysql.v1`, `werbot.connector.redis.v1`, `werbot.connector.mongodb.v1`, `werbot.connector.elasticsearch.v1`, `werbot.connector.mcp.v1`, `werbot.connector.site.v1`, and the shared types of `werbot.connector.v1`.
 
 ### Go packages
 
