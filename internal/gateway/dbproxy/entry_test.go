@@ -111,3 +111,19 @@ func TestJournalEntry(t *testing.T) {
 	assert.Len(t, e.Text, 4096+len("…"))
 	assert.Empty(t, e.Full, "a text past sqlclass.MaxText is not kept")
 }
+
+// An http request line carries its fields as snake_case keys after the
+// small ones; empty fields are left out; the other kinds keep their lines.
+func TestEntryMarshalHTTP(t *testing.T) {
+	e := dbproxy.Entry{
+		T: time.Second, Kind: "request", Text: "GET /api/health", Decision: "allow", DurationUS: 340,
+		Method: "GET", Host: "grafana.apps.example.test", Path: "/api/health", Query: "a=***", Status: 200,
+		ReqBytes: 12, RespBytes: 34, FramesIn: 3, FramesOut: 2, Body: `{"n":1}`,
+	}
+	assert.Equal(t, `{"t":1,"kind":"request","decision":"allow","duration_us":340,"command":"GET /api/health",`+
+		`"method":"GET","host":"grafana.apps.example.test","path":"/api/health","query":"a=***","status":200,`+
+		`"req_bytes":12,"resp_bytes":34,"frames_in":3,"frames_out":2,"body":"{\"n\":1}"}`, marshal(t, e))
+	assert.Equal(t, `{"t":0,"kind":"request","command":"GET /","method":"GET","path":"/","status":204}`,
+		marshal(t, dbproxy.Entry{Kind: "request", Text: "GET /", Method: "GET", Path: "/", Status: 204}), "empty fields are omitted")
+	assert.Equal(t, `{"t":0,"kind":"query","sql":"select 1"}`, marshal(t, dbproxy.Entry{Kind: "query", Text: "select 1"}), "a database line has no http keys")
+}

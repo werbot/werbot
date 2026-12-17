@@ -168,3 +168,15 @@ func TestSessionQueriesFormatAPI(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "asciicast", sum.RecordFormat)
 }
+
+// An http request line, with the fields of a site session, is ingested as
+// one row: its command is the text; the http fields are not columns.
+func TestQuerylogIngestHTTP(t *testing.T) {
+	line := `{"t":2,"kind":"request","decision":"allow","duration_us":340,"command":"GET /api/health","method":"GET",` +
+		`"host":"grafana.apps.example.test","path":"/api/health","query":"a=***","status":200,"resp_bytes":10,"frames_in":3,"body":"x"}`
+	e := ingestChunks(t, queryLine(1, "SELECT 1"), line+"\n")
+	assert.Equal(t, []string{"SELECT 1", "GET /api/health"}, e.texts(t))
+	var kind, decision string
+	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT kind, decision FROM query_event WHERE text = 'GET /api/health'").Scan(&kind, &decision))
+	assert.Equal(t, [2]string{"request", "allow"}, [2]string{kind, decision})
+}

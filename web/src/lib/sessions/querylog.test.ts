@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { decisionTone, distinct, fileColumns, filterQueryLog, parseQueryLog, queryLogPage, verifiedBanner, type QueryLogEntry } from './querylog';
+import { decisionTone, distinct, fileColumns, filterQueryLog, httpColumns, parseQueryLog, queryLogPage, verifiedBanner, type QueryLogEntry } from './querylog';
 
 const e = (o: Partial<QueryLogEntry>): QueryLogEntry => ({ t: 0, kind: 'query', ...o });
 
@@ -60,4 +60,11 @@ test('decisionTone colors allow, approval and deny', () => {
 	expect(decisionTone('deny')).toBe('alert');
 	expect(decisionTone(undefined)).toBe('ghost');
 	expect(decisionTone('constructor')).toBe('ghost');
+});
+
+test('httpColumns shows method, status, path and the frames of a WebSocket', () => {
+	const line = e({ kind: 'request', command: 'GET /api/health', method: 'GET', path: '/api/health', status: 200, frames_in: 3, frames_out: 2 });
+	expect(httpColumns(line)).toEqual({ method: 'GET', status: '200', path: '/api/health', frames: '3 / 2' });
+	expect(httpColumns(e({ kind: 'request', command: 'GET /', method: 'GET', path: '/', status: 204 }))).toEqual({ method: 'GET', status: '204', path: '/', frames: '' });
+	expect(filterQueryLog([line, e({ sql: 'select 1' })], { text: 'health' })).toEqual([line]);
 });

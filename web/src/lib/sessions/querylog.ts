@@ -18,6 +18,17 @@ export type QueryLogEntry = {
 	duration_us?: number;
 	error?: string;
 	sha256?: string;
+	// an http request line of a site session (the text is `command`: "<METHOD> <path>")
+	method?: string;
+	host?: string;
+	path?: string;
+	query?: string;
+	status?: number;
+	req_bytes?: number;
+	resp_bytes?: number;
+	frames_in?: number;
+	frames_out?: number;
+	body?: string;
 };
 
 export type QueryLogFilter = { kind?: string; decision?: string; text?: string; errorsOnly?: boolean };
@@ -53,6 +64,16 @@ export function fileColumns(e: QueryLogEntry): { op: string; paths: string; byte
 		paths: at < 0 ? '' : text.slice(at + 1),
 		bytes: String(e.bytes ?? ''),
 		sha256: e.sha256?.slice(0, 12) ?? ''
+	};
+}
+
+/** The columns of an http request line: method, status, path and, for a WebSocket, the frames in / out; absent values are empty. */
+export function httpColumns(e: QueryLogEntry): { method: string; status: string; path: string; frames: string } {
+	return {
+		method: e.method ?? '',
+		status: String(e.status ?? ''),
+		path: e.path ?? '',
+		frames: e.frames_in === undefined && e.frames_out === undefined ? '' : `${e.frames_in ?? 0} / ${e.frames_out ?? 0}`
 	};
 }
 

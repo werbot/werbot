@@ -163,3 +163,39 @@ func BenchmarkGuardLog(b *testing.B) {
 	}
 	g.Close()
 }
+
+// A Guard without a dialect (an http session, a tool-call session) allows
+// and writes its lines without classes, even for a text a dialect would classify.
+func TestGuardLogNilDialect(t *testing.T) {
+	sink := &spySink{}
+	g := dbproxy.NewGuard(&gateway.Session{Recording: sink}, gateway.SessionHooks{}, dbproxy.GuardConfig{Type: "site"})
+	v, err := g.Check(context.Background(), dbproxy.Op{Kind: "request", Text: "GET /"})
+	require.NoError(t, err)
+	assert.True(t, v.Allow)
+	assert.Empty(t, v.Classes)
+	g.Log(dbproxy.Entry{Kind: "request", Text: "DELETE FROM t", Decision: "allow"})
+	g.Close()
+	require.Len(t, sink.entries, 1)
+	assert.Nil(t, sink.entries[0].Classes)
+	assert.Nil(t, sink.entries[0].Tables)
+}
+
+// Concurrent requests of one http session call only Log (Check is not
+// concurrent): every line is written once.
+func TestGuardConcurrentRequests(t *testing.T) {
+	sink := &spySink{}
+	g := dbproxy.NewGuard(&gateway.Session{Recording: sink}, gateway.SessionHooks{}, dbproxy.GuardConfig{Type: "site"})
+	var wg sync.WaitGroup
+	for i := range 64 {
+		wg.Go(func() { g.Log(dbproxy.Entry{Kind: "request", Text: "GET /r/" + strconv.Itoa(i), Decision: "allow"}) })
+	}
+	wg.Wait()
+	g.Close()
+	got := sink.texts()
+	require.Len(t, got, 64)
+	want := make([]string, 64)
+	for i := range want {
+		want[i] = "GET /r/" + strconv.Itoa(i)
+	}
+	assert.ElementsMatch(t, want, got, "no line lost or repeated")
+}

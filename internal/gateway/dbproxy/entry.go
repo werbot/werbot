@@ -22,6 +22,15 @@ type Entry struct {
 	Rows, Bytes, DurationUS   int64
 	Error                     string
 	SHA256                    string // hex; of a whole file transfer
+	// The http request line (kind "request" of a site session): the client's
+	// Host, the path as the proxy used it, the query with its values masked,
+	// the answer's status, the bytes of both bodies, the WebSocket frames of
+	// each direction and the request body when the session logs bodies.
+	Method, Host, Path, Query string
+	Status                    int
+	ReqBytes, RespBytes       int64
+	FramesIn, FramesOut       int64
+	Body                      string
 	// Full is the operation text the writer classifies when Classes is
 	// empty and Text is a cut of it; never written.
 	Full string
@@ -50,6 +59,16 @@ type line struct {
 	Params     []string `json:"params,omitempty"`
 	Statement  string   `json:"statement,omitempty"`
 	PolicyIDs  []string `json:"policy_ids,omitempty"`
+	Method     string   `json:"method,omitempty"`
+	Host       string   `json:"host,omitempty"`
+	Path       string   `json:"path,omitempty"`
+	Query      string   `json:"query,omitempty"`
+	Status     int      `json:"status,omitempty"`
+	ReqBytes   int64    `json:"req_bytes,omitempty"`
+	RespBytes  int64    `json:"resp_bytes,omitempty"`
+	FramesIn   int64    `json:"frames_in,omitempty"`
+	FramesOut  int64    `json:"frames_out,omitempty"`
+	Body       string   `json:"body,omitempty"`
 }
 
 // MarshalJSON writes the querylog line: t in seconds to the microsecond, the
@@ -61,6 +80,8 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 		T: float64(e.T.Round(time.Microsecond).Microseconds()) / 1e6, Kind: e.Kind, DB: e.DB, Params: e.Params,
 		Statement: LogText(e.Statement), Classes: e.Classes, Tables: e.Tables, Decision: e.Decision, PolicyIDs: e.PolicyIDs,
 		Rows: e.Rows, Bytes: e.Bytes, DurationUS: e.DurationUS, Error: e.Error, SHA256: e.SHA256,
+		Method: e.Method, Host: e.Host, Path: e.Path, Query: e.Query, Status: e.Status,
+		ReqBytes: e.ReqBytes, RespBytes: e.RespBytes, FramesIn: e.FramesIn, FramesOut: e.FramesOut, Body: e.Body,
 	}
 	switch e.Kind {
 	case "command", "request", "tool_call", "file":
@@ -73,12 +94,14 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 
 // redacted is e with redact applied to the texts a user or the database
 // wrote: the operation text, the statement name, the parameters, the
-// database, the tables (new slices) and the error.
+// database, the tables (new slices), the error and the http host, path,
+// query and body.
 //
 // ponytail: a value cut by the 4096-byte journal bound keeps its head;
 // redact before the cut if a credential longer than a line tail matters.
 func (e Entry) redacted(redact func(string) string) Entry {
 	e.Text, e.Statement, e.DB, e.Error = redact(e.Text), redact(e.Statement), redact(e.DB), redact(e.Error)
+	e.Host, e.Path, e.Query, e.Body = redact(e.Host), redact(e.Path), redact(e.Query), redact(e.Body)
 	e.Params, e.Tables = redactEach(e.Params, redact), redactEach(e.Tables, redact)
 	return e
 }

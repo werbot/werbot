@@ -53,7 +53,12 @@ type Config struct {
 	// refused and the upstream gets the canonical path; nil (L2): the path
 	// passes as sent, unless Upstream has a path other than "/": then it is
 	// canonical too, so a request never leaves that path. Close closes it.
+	// Without a Guard a session that has a recording gets a log-only one.
 	Guard *dbproxy.Guard
+	// LogBodies puts the request body in its querylog line (JSON and form
+	// keys named password, secret, token or key and the session's credential
+	// values masked; at most MaxLogBody).
+	LogBodies bool
 }
 
 // Proxy is an http.Handler serving one session's requests to its upstream.
@@ -65,8 +70,14 @@ type Proxy struct {
 	canon    bool     // request paths are canonical: a Guard or a non-root upstream path
 	inj      injected
 	clientIP string
-	tr       *http.Transport
-	rp       *httputil.ReverseProxy
+	guard    *dbproxy.Guard // writes the querylog line of every request; nil: none
+	t0       time.Time      // the proxy's start, the zero of the lines' times
+	secrets  []string       // the credential values of the injection
+	// longestSecret is the length of the longest credential value: the
+	// logged body is read that far past MaxLogBody so a value at the cut is masked whole.
+	longestSecret int
+	tr            *http.Transport
+	rp            *httputil.ReverseProxy
 }
 
 // New is the proxy of s to cfg.Upstream. Every connection to the upstream
@@ -97,6 +108,7 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 	}
 	p := &Proxy{cfg: cfg, target: &target, canon: cfg.Guard != nil || strings.Trim(target.Path, "/") != "", origin: originOf(&target), inj: inj, tr: tr,
 		strip: slices.AppendSeq(slices.Clone(cfg.StripExtra), maps.Keys(inj.set))}
+	p.initLog(s)
 	if s.ClientIP.IsValid() {
 		p.clientIP = s.ClientIP.String()
 	}
@@ -133,6 +145,7 @@ type inbound struct {
 	origin    origin // the client's
 	path      string // the canonical path when Proxy.canon
 	assertion string
+	err       string // what the querylog line says went wrong
 }
 
 type inboundKey struct{}
@@ -140,9 +153,15 @@ type inboundKey struct{}
 // ServeHTTP proxies r to the upstream.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := &inbound{origin: origin{scheme: "http", host: r.Host}}
+	if p.guard != nil {
+		var done func()
+		w, r, done = p.logged(w, r, in)
+		defer done()
+	}
 	if p.canon {
 		var ok bool
 		if in.path, ok = CanonicalPath(r.URL.EscapedPath()); !ok {
+			in.err = errAmbiguousPath
 			http.Error(w, errAmbiguousPath, http.StatusBadRequest)
 			return
 		}
@@ -153,6 +172,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if p.cfg.JWT {
 		a, err := p.cfg.Assertion()
 		if err != nil {
+			in.err = errNotReady
 			http.Error(w, errNotReady, http.StatusServiceUnavailable)
 			return
 		}
@@ -203,6 +223,9 @@ func localToken(values []string) bool {
 // redirects to the upstream's origin back to the client's.
 func (p *Proxy) modifyResponse(resp *http.Response) error {
 	dropWerbotSetCookies(resp.Header)
+	if p.guard != nil && resp.StatusCode != http.StatusSwitchingProtocols { // an upgraded body is a ReadWriteCloser
+		resp.Body = &watchBody{ReadCloser: resp.Body, ctx: resp.Request.Context(), in: resp.Request.Context().Value(inboundKey{}).(*inbound)}
+	}
 	loc := resp.Header.Get("Location")
 	if loc == "" {
 		return nil
@@ -219,15 +242,16 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 
 // unavailable answers 502 for any upstream failure; the error is not
 // shown nor logged (it names only the upstream address).
-func unavailable(w http.ResponseWriter, _ *http.Request, _ error) {
+func unavailable(w http.ResponseWriter, r *http.Request, _ error) {
+	r.Context().Value(inboundKey{}).(*inbound).err = errUnavailable
 	http.Error(w, errUnavailable, http.StatusBadGateway)
 }
 
 // Close closes the idle upstream connections and the Guard.
 func (p *Proxy) Close() error {
 	p.tr.CloseIdleConnections()
-	if p.cfg.Guard != nil {
-		p.cfg.Guard.Close()
+	if p.guard != nil {
+		p.guard.Close()
 	}
 	return nil
 }
