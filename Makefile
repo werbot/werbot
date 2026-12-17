@@ -60,6 +60,7 @@ KEYCLOAK = docker compose -f deploy/e2e/keycloak.yaml
 # SSO tests against the Keycloak stand (needs make dev-db); the stand is
 # always removed at the end
 e2e-sso:
+	$(KEYCLOAK) down -v --remove-orphans
 	$(KEYCLOAK) up -d --wait || { $(KEYCLOAK) down -v; exit 1; }
 	go test -race -count=1 -run Keycloak -v ./internal/app/ -args -keycloak=http://127.0.0.1:18180; rc=$$?; \
 	$(KEYCLOAK) down -v; exit $$rc
@@ -70,6 +71,7 @@ AUDIT_STAND = docker compose -p werbot-audit-export -f deploy/e2e/audit-export.y
 # dev-db and free ports 14318, 16514, 26514); the stand is always removed at
 # the end, its logs printed on failure
 e2e-audit:
+	$(AUDIT_STAND) down -v --remove-orphans
 	sh deploy/e2e/audit-export/gencerts.sh
 	$(AUDIT_STAND) up -d --build --wait || { $(AUDIT_STAND) logs --no-color; $(AUDIT_STAND) down -v; exit 1; }
 	go test -race -count=1 -run '^TestAuditExport' -v ./internal/app/ -args -audit-export=$(CURDIR)/deploy/e2e/audit-export; rc=$$?; \
@@ -84,6 +86,7 @@ VAULT_STAND = docker compose -p werbot-vault -f deploy/e2e/vault.yaml
 # host.docker.internal); the stand is always removed at the end, its logs
 # printed on failure
 e2e-vault:
+	$(VAULT_STAND) down -v --remove-orphans
 	$(VAULT_STAND) up -d --wait || { $(VAULT_STAND) logs --no-color; $(VAULT_STAND) down -v; exit 1; }
 	go test -race -count=1 -run Integration -v ./internal/gateway/secrets/vault/ -args -openbao=http://127.0.0.1:18200 -vault=http://127.0.0.1:18201; rc=$$?; \
 	go test -race -count=1 -run '^TestE2EVault' -v ./internal/app/ -args -openbao=http://127.0.0.1:18200 || rc=1; \
@@ -96,6 +99,7 @@ S3LOCK_STAND = docker compose -p werbot-s3lock -f deploy/e2e/s3lock.yaml
 # 127.0.0.1:18333 (needs the free port); every run creates its own buckets; the
 # stand is always removed with its volume, its logs printed on failure
 test-s3lock:
+	$(S3LOCK_STAND) down -v --remove-orphans
 	$(S3LOCK_STAND) up -d --wait || { $(S3LOCK_STAND) logs --no-color; $(S3LOCK_STAND) down -v; exit 1; }
 	WERBOT_TEST_S3LOCK=http://127.0.0.1:18333 go test -race -count=1 -run 'S3Lock|ObjectLock' -v ./internal/session/recstore/; rc=$$?; \
 	[ $$rc -eq 0 ] || $(S3LOCK_STAND) logs --no-color; \
@@ -120,6 +124,7 @@ CLUSTER_LOGS = $(CLUSTER) logs --no-color --timestamps
 # the tests are listed from the sources, as go test -list starts the stand)
 CLUSTER_SHARD ?=
 e2e-cluster:
+	$(CLUSTER) down -v --remove-orphans
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	run=$$(grep -h '^func Test[A-Za-z0-9_]*(t \*testing.T)' test/cluster/*.go | sed 's/^func \(Test[A-Za-z0-9_]*\).*/\1/' | sort | sh scripts/shard.sh $(CLUSTER_SHARD) | paste -sd'|' -); \
 	if [ -n "$(CLUSTER_SHARD)" ]; then [ -n "$$run" ] || { echo "no cluster tests in shard $(CLUSTER_SHARD)"; exit 1; }; run="^($$run)\$$"; else run=; fi; \
@@ -137,6 +142,7 @@ COMPAT = docker compose -p werbot-compat -f test/cluster/docker-compose.yaml -f 
 # fails the run); on failure the logs go to test/compat/compose.log; the stand
 # is always removed at the end
 compat:
+	$(COMPAT) down -v --remove-orphans
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	COMPOSE_PROJECT_NAME=werbot-compat GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) COMPAT_FROM=$(COMPAT_FROM) go test -tags compat -count=1 -timeout 30m -v ./test/compat/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) $(COMPAT) logs --no-color --timestamps > test/compat/compose.log; \
@@ -155,6 +161,7 @@ UPGRADE = WERBOT_VERSION=$(UPGRADE_FROM) GATEWAY_VERSION=$(UPGRADE_FROM) POSTGRE
 # candidate image is built from this tree; on failure the logs go to
 # test/upgrade/compose.log; the stand is always removed at the end
 e2e-upgrade:
+	$(UPGRADE) down -v --remove-orphans
 	docker build -f deploy/Dockerfile -t ghcr.io/werbot/werbot:candidate .
 	UPGRADE_FROM=$(UPGRADE_FROM) go test -tags upgrade -count=1 -timeout 30m -v -run '$(UPGRADE_RUN)' ./test/upgrade/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
@@ -167,6 +174,7 @@ REDTEAM_RUN ?=
 # project; on failure the logs go to test/redteam/compose.log; the stand is
 # always removed at the end
 redteam-go:
+	$(REDTEAM) down -v --remove-orphans
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	COMPOSE_PROJECT_NAME=werbot-redteam go test -tags redteam -count=1 -timeout 75m -v $(if $(REDTEAM_RUN),-run '$(REDTEAM_RUN)') ./test/redteam/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(REDTEAM) logs --no-color --timestamps > test/redteam/compose.log; \
@@ -178,6 +186,7 @@ SSHD = docker compose -p werbot-sshd -f test/cluster/docker-compose.yaml -f test
 # project; on failure the stand logs go to test/cluster/compose.log; the stand
 # is always removed at the end (the sshd containers remove themselves)
 e2e-sshd:
+	$(SSHD) down -v --remove-orphans
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	COMPOSE_PROJECT_NAME=werbot-sshd go test -tags sshd -count=1 -timeout 25m -v -run TestSSHD ./test/sshd/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(SSHD) logs --no-color --timestamps > $(CLUSTER_LOG); \
@@ -187,6 +196,7 @@ e2e-sshd:
 # :18080 (needs make dev-db and a free port 18080); the Keycloak stand is always removed
 redteam-sso: build
 	docker compose -f deploy/docker-compose.test.yaml exec -T testdb psql -U postgres -c 'DROP DATABASE IF EXISTS werbot_redteam WITH (FORCE)' -c 'CREATE DATABASE werbot_redteam'
+	$(KEYCLOAK) down -v --remove-orphans
 	$(KEYCLOAK) up -d --wait || { $(KEYCLOAK) down -v; exit 1; }
 	cd web && bunx playwright install chromium && WERBOT_E2E_DATABASE_URL='postgres://postgres:password@localhost:27432/werbot_redteam?sslmode=disable' bunx playwright test -c playwright.redteam.config.ts; rc=$$?; \
 	cd .. && $(KEYCLOAK) down -v; exit $$rc
@@ -203,6 +213,7 @@ load:
 	@[ "$$(uname -s)" = Linux ] || { echo "load tests need Linux (/proc)"; exit 1; }
 	docker build -f deploy/Dockerfile -t werbot:cluster .
 	@rm -f $(CLUSTER_LOG); rc=0; for l in $(LOAD_TESTS); do \
+	  $(CLUSTER) down -v --remove-orphans; \
 	  COMPOSE_PROJECT_NAME=$(CLUSTER_PROJECT) go test -tags load -count=1 -timeout 2h -v -run "^Test$$l$$" ./test/load/ -args $(LOAD_ARGS) || \
 	    { rc=1; echo "== $$l" >> $(CLUSTER_LOG); $(CLUSTER_LOGS) >> $(CLUSTER_LOG); }; \
 	  $(CLUSTER) down -v --remove-orphans; \
