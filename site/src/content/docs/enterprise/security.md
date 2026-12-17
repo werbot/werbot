@@ -9,24 +9,24 @@ How to check that an Enterprise release is genuine, what a release contains and 
 
 ## Verifying releases
 
-Every Enterprise release is signed keyless with cosign through GitHub OIDC, by the release workflow of the source repository `werbot/werbot-enterprise`. There is no signing key: nothing to leak, rotate or distribute. The signing identity is that workflow at the release tag, and each signature is recorded in the public Sigstore transparency log (Rekor) under that identity. The workflow builds the web UI in a separate job without `id-token`, so no bun or npm code runs in the job that signs.
+Every Enterprise release is signed keyless with cosign through GitHub OIDC, by the release workflow of the source repository `werbot/werbot-ee` (named `werbot/werbot-enterprise` up to v1.2.0, so the regexp below accepts both names). There is no signing key: nothing to leak, rotate or distribute. The signing identity is that workflow at the release tag, and each signature is recorded in the public Sigstore transparency log (Rekor) under that identity. The workflow builds the web UI in a separate job without `id-token`, so no bun or npm code runs in the job that signs.
 
 From the release in [werbot/werbot-ee-releases](https://github.com/werbot/werbot-ee-releases/releases) download `checksums.txt`, `checksums.txt.sigstore.json` and the archive for your architecture, then:
 
 ```sh
 cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/werbot/werbot-enterprise/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
+  --certificate-identity-regexp '^https://github\.com/werbot/werbot-(enterprise|ee)/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 cosign verify \
-  --certificate-identity-regexp '^https://github\.com/werbot/werbot-enterprise/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
+  --certificate-identity-regexp '^https://github\.com/werbot/werbot-(enterprise|ee)/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/werbot/werbot-ee:v1.2.0
 ```
 
-Check `ghcr.io/werbot/werbot-ee:v1.2.0-pkcs11` the same way. Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signatures are stored in the new bundle format. To pin one release exactly, replace the regexp by `--certificate-identity https://github.com/werbot/werbot-enterprise/.github/workflows/release.yml@refs/tags/v1.2.0`.
+Check `ghcr.io/werbot/werbot-ee:v1.2.0-pkcs11` the same way. Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signatures are stored in the new bundle format. To pin one release exactly, replace the regexp by the identity of that release, for v1.2.0 `--certificate-identity https://github.com/werbot/werbot-enterprise/.github/workflows/release.yml@refs/tags/v1.2.0`.
 
 ### With the release's trusted root
 
@@ -36,7 +36,7 @@ The archives can also be verified with the trusted root published in the same re
 cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
   --trusted-root trusted_root.json \
-  --certificate-identity-regexp '^https://github\.com/werbot/werbot-enterprise/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
+  --certificate-identity-regexp '^https://github\.com/werbot/werbot-(enterprise|ee)/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --check --ignore-missing checksums.txt
