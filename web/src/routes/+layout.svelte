@@ -35,4 +35,11 @@
 	:global(body) {
 		margin: 0;
 	}
+
+	/* the banner takes its height out of the viewport, so the pages below never add a page scroll */
+	.miso-app {
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+	}
 </style>

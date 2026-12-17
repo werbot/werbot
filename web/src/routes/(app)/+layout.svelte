@@ -66,7 +66,8 @@
 	.shell {
 		display: grid;
 		grid-template-columns: 64px 1fr;
-		height: 100dvh;
+		flex: 1;
+		min-height: 0;
 	}
 
 	main {
