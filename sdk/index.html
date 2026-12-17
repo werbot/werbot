@@ -1,0 +1,507 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Go SDK | Werbot</title><link rel="canonical" href="https://docs.werbot.com/sdk/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.8"/><meta name="generator" content="Starlight v0.42.10"/><meta property="og:title" content="Go SDK"/><meta property="og:type" content="article"/><meta property="og:url" content="https://docs.werbot.com/sdk/"/><meta property="og:locale" content="en"/><meta property="og:site_name" content="Werbot"/><meta name="twitter:card" content="summary_large_image"/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.BABrjbrQ.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/" class="site-title sl-flex astro-6rvad3va"><span class="astro-6rvad3va" translate="no">Werbot</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CEQMXGVG.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"><a href="https://github.com/werbot/werbot" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="0wzyi0z" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/install/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Install</span></a></li><li class="astro-rmhv4bp6"><a href="/configuration/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Configuration</span></a></li><li class="astro-rmhv4bp6"><a href="/upgrading/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Upgrading</span></a></li><li class="astro-rmhv4bp6"><a href="/api-stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API stability</span></a></li><li class="astro-rmhv4bp6"><a href="/sdk/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Go SDK</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Access</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/jit/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Just-in-time access</span></a></li><li class="astro-rmhv4bp6"><a href="/policies/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Command policies</span></a></li><li class="astro-rmhv4bp6"><a href="/ssh-hardening/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Hardening SSH targets</span></a></li><li class="astro-rmhv4bp6"><a href="/ssh-ca/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SSH CA for targets</span></a></li><li class="astro-rmhv4bp6"><a href="/mfa/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Multi-factor authentication</span></a></li><li class="astro-rmhv4bp6"><a href="/llm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Command explanations (LLM)</span></a></li><li class="astro-rmhv4bp6"><a href="/sso/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Single sign-on (OpenID Connect)</span></a></li><li class="astro-rmhv4bp6"><a href="/cli/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot CLI</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Agents</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/agents/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">AI agents</span></a></li><li class="astro-rmhv4bp6"><a href="/mcp-remote/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Remote MCP</span></a></li><li class="astro-rmhv4bp6"><a href="/mcp-proxy/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">MCP proxy</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Sessions</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/web-terminal/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Web terminal, live view and terminate</span></a></li><li class="astro-rmhv4bp6"><a href="/connect/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot connect</span></a></li><li class="astro-rmhv4bp6"><a href="/sftp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SFTP and SCP</span></a></li><li class="astro-rmhv4bp6"><a href="/databases/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Databases</span></a></li><li class="astro-rmhv4bp6"><a href="/redis/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Redis</span></a></li><li class="astro-rmhv4bp6"><a href="/mongodb/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">MongoDB</span></a></li><li class="astro-rmhv4bp6"><a href="/elasticsearch/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Elasticsearch</span></a></li><li class="astro-rmhv4bp6"><a href="/vnet/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">werbot connect --vnet</span></a></li><li class="astro-rmhv4bp6"><a href="/connectors/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connectors</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Operations</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/gateway/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Gateways</span></a></li><li class="astro-rmhv4bp6"><a href="/web/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Web UI</span></a></li><li class="astro-rmhv4bp6"><a href="/scaling/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Scaling and high availability</span></a></li><li class="astro-rmhv4bp6"><a href="/audit-export/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Audit export</span></a></li><li class="astro-rmhv4bp6"><a href="/vault/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Vault and OpenBao</span></a></li><li class="astro-rmhv4bp6"><a href="/failure-modes/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Failure modes</span></a></li><li class="astro-rmhv4bp6"><a href="/security/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Security</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Enterprise</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/enterprise/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Werbot Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/access-reviews/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Access reviews</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/ai/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">AI assistant</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/api-stability/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">API stability</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/approval-chains/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Approval chains</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/chatops/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Chat approvals</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/compliance-reports/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Compliance reports</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/dynamic-db-users/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Dynamic database users</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/install/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Install</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/itsm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Ticket systems</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/kms/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Key stores (KMS and HSM)</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/license/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">License</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/moderation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Moderated sessions</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/oncall/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">On-call</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/pii/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">PII masking</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/policy-simulation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Policy simulation</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/rotation/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Password rotation</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/scim/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SCIM provisioning</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/secrets/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Secret stores</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/security/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Security</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/siem/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SIEM sinks</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/ssf/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Shared Signals</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/sso-ldap/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">LDAP and Active Directory</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/sso-saml/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">SAML</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/upgrading/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Upgrading</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li><li class="astro-rmhv4bp6"><a href="/enterprise/worm/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Recording retention (WORM)</span><span class="sl-badge default small  astro-rmhv4bp6 astro-f4zorn72">Enterprise</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Migration</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/migrate-from-boundary/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Migrate from HashiCorp Boundary</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Contributing</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/development/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Development</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"><a href="https://github.com/werbot/werbot" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#packages" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Packages</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#modules" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Modules</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#licensing" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Licensing</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#host-services" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Host services</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#extension-points" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Extension points</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#hot-path-rules" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Hot path rules</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#contract-types" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Contract types</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#implemented-by-werbot" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Implemented by Werbot</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#implemented-by-modules" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Implemented by modules</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#compatibility" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Compatibility</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#testing-modules" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Testing modules</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#packages" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Packages</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#modules" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Modules</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#licensing" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Licensing</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#host-services" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Host services</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#extension-points" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Extension points</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#hot-path-rules" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Hot path rules</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#contract-types" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Contract types</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#implemented-by-werbot" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Implemented by Werbot</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#implemented-by-modules" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Implemented by modules</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#compatibility" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Compatibility</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#testing-modules" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Testing modules</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">Go SDK</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><p>Status: v1 (frozen)</p>
+<p>The <code dir="auto">sdk</code> packages are the contract between the Werbot core and the modules built into a server binary (Werbot Enterprise is such a build, <a href="/enterprise/">enterprise.md</a>). They are licensed Apache-2.0 (<code dir="auto">sdk/LICENSE</code>); the core is AGPL-3.0. From the first release that carries this page the packages below are frozen for <code dir="auto">1.x</code>: a minor release only adds to them (<a href="#compatibility">Compatibility</a>). A module is a Go package that calls <code dir="auto">Register</code> in <code dir="auto">init</code> and is linked into a binary that runs <code dir="auto">werbot.Main</code> (<code dir="auto">pkg/werbot</code>, <a href="/api-stability/#go-packages">api-stability.md</a>).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="packages">Packages</h2><a class="sl-anchor-link" href="#packages"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Packages”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Holds</th>
+<th>Imports</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">github.com/werbot/werbot/sdk</code></td>
+<td>the module registry, <code dir="auto">Host</code>, <code dir="auto">GatewayHost</code>, the service and extension interfaces and their types</td>
+<td>stdlib, <code dir="auto">pgx</code>, <code dir="auto">uuid</code>, <code dir="auto">x/crypto/ssh</code>, <code dir="auto">sdk/*</code></td>
+</tr>
+<tr>
+<td><code dir="auto">github.com/werbot/werbot/sdk/gateway</code></td>
+<td>the session types of gateway hooks, <code dir="auto">GateControl</code>, <code dir="auto">ClientTLS</code></td>
+<td>stdlib, <code dir="auto">uuid</code></td>
+</tr>
+<tr>
+<td><code dir="auto">github.com/werbot/werbot/sdk/secrets</code></td>
+<td>the secret store registry and contract</td>
+<td>stdlib</td>
+</tr>
+<tr>
+<td><code dir="auto">github.com/werbot/werbot/sdk/audit</code></td>
+<td>the audit sink record and transport</td>
+<td>stdlib, <code dir="auto">uuid</code></td>
+</tr>
+<tr>
+<td><code dir="auto">github.com/werbot/werbot/sdk/recordings</code></td>
+<td>the recording lock contract</td>
+<td>stdlib, <code dir="auto">uuid</code></td>
+</tr>
+<tr>
+<td><code dir="auto">github.com/werbot/werbot/sdk/sdktest</code></td>
+<td>fakes for module tests (<a href="#testing-modules">Testing modules</a>); outside the freeze</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>There is no <code dir="auto">sdk/connector</code> package: connectors are part of the core (<a href="/connectors/">connectors.md</a>).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="modules">Modules</h2><a class="sl-anchor-link" href="#modules"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Modules”</span></a></div>
+<ul>
+<li><code dir="auto">Module</code>: <code dir="auto">Name</code> (at most 31 bytes, <code dir="auto">^[a-z](_?[a-z0-9])*$</code>, unique; the module queue is <code dir="auto">ee_&lt;Name&gt;</code>), <code dir="auto">Features</code> (the grant of the module is the OR of their grants; empty means an OSS module, always granted), <code dir="auto">Migrations</code> (a <code dir="auto">migrations/</code> directory of goose SQL files, applied at every start with the version table <code dir="auto">goose_db_version_ee_&lt;Name&gt;</code>, also without a license; tables start with <code dir="auto">ee_</code>), <code dir="auto">Workers</code> (0 means 2), <code dir="auto">MailTemplates</code> (registered as <code dir="auto">&lt;Name&gt;.&lt;key&gt;</code>), <code dir="auto">Init</code> (not nil) and <code dir="auto">InitGateway</code> (nil: a server-only module; its ctx lives until the gateway stops). <code dir="auto">Module.Feature</code> is deprecated: a non-empty value joins <code dir="auto">Features</code>.</li>
+<li><code dir="auto">Register(m)</code> panics on a duplicate or invalid name, a missing <code dir="auto">Init</code> and an unknown feature; <code dir="auto">Modules()</code> returns the registered modules sorted by name. <code dir="auto">RegisterUI(fsys)</code> registers the web UI overlay once; <code dir="auto">UI()</code> returns it or nil.</li>
+<li><code dir="auto">Host.Handle</code> mounts a handler only from <code dir="auto">Init</code>, on <code dir="auto">/werbot.ee.v1.&lt;Service&gt;/</code> (Connect) or <code dir="auto">/api/ee/&lt;Name&gt;/</code> (HTTP). The prefixes belong to modules; the services and routes under them are not part of this contract.</li>
+<li>Job kinds are <code dir="auto">&lt;Name&gt;.&lt;kind&gt;</code> and share River’s kind namespace with the core: a kind the core uses (<code dir="auto">license.check</code>, <code dir="auto">license.usage</code>, <code dir="auto">notify.channel</code>) fails <code dir="auto">Init</code>.</li>
+<li><code dir="auto">Mail</code> (with <code dir="auto">MailTemplate</code> text and HTML) is queued with <code dir="auto">Host.Mail</code> in a transaction and sent only if it commits. <code dir="auto">AuditEvent</code> is written with <code dir="auto">Host.Audit</code> in the module’s transaction. <code dir="auto">InsertOpts</code> tunes <code dir="auto">Jobs.Insert</code> (<code dir="auto">ScheduledAt</code>, <code dir="auto">MaxAttempts</code>).</li>
+<li><code dir="auto">Implemented</code> (and <code dir="auto">gateway.Implemented</code>, <code dir="auto">recordings.Implemented</code>, <code dir="auto">secrets.Implemented</code>) is embedded by the Werbot implementations of the interfaces in <a href="#implemented-by-werbot">Implemented by Werbot</a> and by test fakes of them.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="licensing">Licensing</h2><a class="sl-anchor-link" href="#licensing"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Licensing”</span></a></div>
+<ul>
+<li><code dir="auto">Feature</code> keys (<code dir="auto">Features()</code> lists them): <code dir="auto">FeatureSAML</code>, <code dir="auto">FeatureLDAP</code>, <code dir="auto">FeatureSCIM</code>, <code dir="auto">FeatureSSF</code>, <code dir="auto">FeatureApprovalChains</code>, <code dir="auto">FeatureOnCall</code>, <code dir="auto">FeatureChatOps</code>, <code dir="auto">FeatureITSM</code>, <code dir="auto">FeatureSIEM</code>, <code dir="auto">FeatureCloudSecrets</code>, <code dir="auto">FeatureDynamicDBUsers</code>, <code dir="auto">FeatureRotation</code>, <code dir="auto">FeatureModeratedSessions</code>, <code dir="auto">FeaturePIIMasking</code>, <code dir="auto">FeatureWORM</code>, <code dir="auto">FeatureKMS</code>, <code dir="auto">FeatureAccessReviews</code>, <code dir="auto">FeatureComplianceReports</code>, <code dir="auto">FeaturePolicySimulation</code>, <code dir="auto">FeatureAIAssistant</code>.</li>
+<li><code dir="auto">Grant</code> is what the license allows for a feature (<code dir="auto">Host.License</code>, <code dir="auto">GatewayHost.License</code>): <code dir="auto">Enforce</code> (the feature works: protections and background work run) and <code dir="auto">Configure</code> (its settings may change; false once the grace period ends). <code dir="auto">Host.Entitled</code> is deprecated: <code dir="auto">Entitled(f)</code> is <code dir="auto">License(Feature(f)).Enforce</code>.</li>
+<li>No grant, no background work: a module without a grant registers its handlers (they answer <code dir="auto">PermissionDenied</code> <code dir="auto">feature not licensed</code>) but starts no jobs, subscriptions, connections or goroutines. <code dir="auto">Host.OnLicenseChange</code> (from <code dir="auto">Init</code>) runs after every license change; the core starts and stops <code dir="auto">Jobs.Periodic</code> work and leaders itself.</li>
+<li>An RPC that changes settings carries the method option <code dir="auto">(werbot.ee.v1.mutating) = true</code>: while the license is expired (<code dir="auto">Configure</code> false) the core answers it <code dir="auto">FailedPrecondition</code> <code dir="auto">license expired</code> before the handler. Deleting and disabling stay allowed: such methods have no option and check <code dir="auto">Configure</code> in the handler (narrowing only, <a href="/enterprise/#states">enterprise.md</a>).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="host-services">Host services</h2><a class="sl-anchor-link" href="#host-services"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Host services”</span></a></div>
+<p><code dir="auto">Host</code> is what <code dir="auto">Init</code> gets; every method is usable from <code dir="auto">Init</code> on. “Init only” methods panic when called later.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Use</th>
+<th>Without a grant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">Host.DB</code>, <code dir="auto">Host.Audit</code>, <code dir="auto">Host.Seal</code>, <code dir="auto">Host.Open</code>, <code dir="auto">Host.Logger</code>, <code dir="auto">Host.Metrics</code>, <code dir="auto">Host.WebURL</code>, <code dir="auto">Host.AuditRetention</code></td>
+<td>the server’s pool, audit in tx, the server’s secret key, logs, <code dir="auto">/metrics</code>, <code dir="auto">WERBOT_WEB_URL</code>, <code dir="auto">WERBOT_AUDIT_RETENTION</code> (0 keeps events forever)</td>
+<td>work</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.Handle</code>, <code dir="auto">Host.Subscribe</code> (Init only)</td>
+<td>mount a handler; NOTIFY on a channel <code dir="auto">^[a-z][a-z0-9_]{0,62}$</code> over the shared LISTEN connection; the payload is not authenticated, the callback must not block</td>
+<td>handlers answer <code dir="auto">feature not licensed</code>; subscriptions start with the grant</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.License</code>, <code dir="auto">Host.Entitled</code>, <code dir="auto">Host.OnLicenseChange</code></td>
+<td>the grant of a feature; a callback after license changes</td>
+<td>work</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.Jobs</code>, <code dir="auto">Host.Leader</code></td>
+<td>River jobs on <code dir="auto">ee_&lt;Name&gt;</code>; a cluster-wide singleton</td>
+<td>stopped</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.Mail</code>, <code dir="auto">Host.Notify</code>, <code dir="auto">Host.NotifyChannels</code>, <code dir="auto">Host.Allow</code></td>
+<td>mail and NOTIFY after commit; notify every enforced approval channel; a fixed-window rate limit</td>
+<td>work</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.Auth</code>, <code dir="auto">Host.Identity</code>, <code dir="auto">Host.Approvals</code>, <code dir="auto">Host.Access</code>, <code dir="auto">Host.Policy</code>, <code dir="auto">Host.Credentials</code>, <code dir="auto">Host.Recordings</code>, <code dir="auto">Host.LLM</code>, <code dir="auto">Host.Sessions</code>, <code dir="auto">Host.SearchAudit</code></td>
+<td>the core services below; <code dir="auto">SearchAudit</code> runs with the caller’s rights</td>
+<td>work; only licensed code calls them</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.SafeHTTP</code></td>
+<td>the client for URLs outside parties name: refuses special-purpose addresses except those the operator lists in <code dir="auto">WERBOT_SAFEHTTP_ALLOW</code> (<a href="/configuration/#private-addresses-for-modules">configuration.md</a>); link-local, unspecified, multicast and metadata stay refused; no proxy, TLS 1.2+, 30 s, redirects come back as responses</td>
+<td>works</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.IssueWorkloadJWT</code></td>
+<td>a 5-minute ES256 JWT of the server’s OAuth key (JWKS <code dir="auto">/oauth/keys</code>), <code dir="auto">sub</code> <code dir="auto">module:&lt;subject&gt;</code>; refuses an empty audience, <code dir="auto">werbot-api</code> and the public or web URL (<code dir="auto">sdk: audience not allowed</code>), a subject outside <code dir="auto">^[a-z0-9][a-z0-9_.:-]{0,127}$</code> (<code dir="auto">sdk: invalid subject</code>); <code dir="auto">sdk: workload jwt not served</code> without the OAuth key</td>
+<td>works</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.SnapshotChanged</code>, <code dir="auto">Host.KeyStoreInUse</code></td>
+<td>rebuild the pool snapshots of an organization after commit; whether a CA or OAuth key lives in a key store kind</td>
+<td>work</td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">GatewayHost</code> is what <code dir="auto">InitGateway</code> gets: <code dir="auto">GatewayHost.License</code>, <code dir="auto">GatewayHost.Logger</code>, <code dir="auto">GatewayHost.Metrics</code>, <code dir="auto">GatewayHost.SnapshotPart</code> (the module’s part of the last snapshot), <code dir="auto">GatewayHost.OnSnapshot</code> (InitGateway only; runs after each snapshot while the module is enforced, must not block; an error makes the module unavailable on that gateway), <code dir="auto">GatewayHost.Call</code> (a server handler of <code dir="auto">Host.HandleGatewayCall</code>, at most 1 MiB, fails while the tunnel is down), <code dir="auto">GatewayHost.Report</code> (like <code dir="auto">Call</code> without an answer, spooled on disk and retried), <code dir="auto">GatewayHost.Resource</code> and <code dir="auto">GatewayHost.Credential</code> (from the snapshot and the server’s module route), <code dir="auto">GatewayHost.Owner</code> (one online instance owns a key), <code dir="auto">GatewayHost.DialSSH</code> (pinned host key or host certificate, never trust on first use; <code dir="auto">host key not pinned</code>) and <code dir="auto">GatewayHost.DialTarget</code> (dials like a session). A handler of <code dir="auto">Host.HandleGatewayCall</code> gets the <code dir="auto">GatewayCaller</code> (<code dir="auto">OrgID</code>, <code dir="auto">PoolID</code>, <code dir="auto">InstanceID</code> from the client certificate) and must scope its data to them.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="extension-points">Extension points</h2><a class="sl-anchor-link" href="#extension-points"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Extension points”</span></a></div>
+<p>Each extension point is called from one place in the core; without a registered hook the core makes no call. A hook is called only while its feature is enforced, after the hooks of modules with a lower <code dir="auto">Name</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Add with</th>
+<th>Called</th>
+<th>Error or panic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">Host.AddAuthConnector</code> (Init)</td>
+<td>browser and password logins, <code dir="auto">idp.recheck</code> of kind <code dir="auto">Kind()</code>; kinds <code dir="auto">^[a-z][a-z0-9_]{0,31}$</code>, <code dir="auto">oidc</code> and <code dir="auto">password</code> reserved</td>
+<td>login refused</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddApprovalRule</code> (Init)</td>
+<td>creation, votes and eligibility of approvals whose policy names the rule; names <code dir="auto">^[a-z][a-z0-9_]{0,31}$</code>, <code dir="auto">core</code> reserved</td>
+<td>approval refused (<code dir="auto">approval rule unavailable</code> without the grant)</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddApprovalHook</code> (Init)</td>
+<td>in the creation tx of every approval while the module is granted</td>
+<td>a <code dir="auto">*connect.Error</code> with <code dir="auto">InvalidArgument</code>, <code dir="auto">FailedPrecondition</code> or <code dir="auto">Unavailable</code> reaches the client; else <code dir="auto">approval hook failed</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddApprovalChannel</code> (Init)</td>
+<td><code dir="auto">Host.NotifyChannels</code> and approval changes; kinds <code dir="auto">^[a-z]{1,16}$</code>, <code dir="auto">ViaUI</code> and <code dir="auto">ViaOnCall</code> reserved</td>
+<td>logged, retried by the job</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddAuditSink</code> (Init)</td>
+<td>export of every sink of the <code dir="auto">AuditSinkKind</code></td>
+<td>batch retried; <code dir="auto">audit.RetryAfterError</code> sets the wait</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddSnapshotPart</code> (Init)</td>
+<td>snapshot build of every pool</td>
+<td>part left out, module unavailable on the pool</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.HandleGatewayCall</code> (Init)</td>
+<td><code dir="auto">GatewayHost.Call</code> and <code dir="auto">GatewayHost.Report</code> of <code dir="auto">&lt;Name&gt;.&lt;method&gt;</code></td>
+<td><code dir="auto">Internal</code> <code dir="auto">module call failed</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddSessionRequirement</code> (Init)</td>
+<td>every session and module credential read of a resource</td>
+<td>session refused</td>
+</tr>
+<tr>
+<td><code dir="auto">GatewayHost.AddCredentialIssuer</code> (InitGateway)</td>
+<td>once per session of its <code dir="auto">Types</code> after the server started it</td>
+<td>session refused</td>
+</tr>
+<tr>
+<td><code dir="auto">GatewayHost.AddSessionGate</code> (InitGateway)</td>
+<td>once per session before it starts</td>
+<td>session refused or ended</td>
+</tr>
+<tr>
+<td><code dir="auto">GatewayHost.AddOutputFilter</code> (InitGateway)</td>
+<td>once per session; its filter on every output stream</td>
+<td>session refused</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddTextMasker</code> (Init)</td>
+<td>every text the server sends to an LLM</td>
+<td>nothing sent</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddKeyStore</code> (Init)</td>
+<td>CA and OAuth key creation and signing; kinds <code dir="auto">^[a-z][a-z0-9_]{0,31}$</code>; keys are made only while the feature is configurable, signed once and checked before use; <code dir="auto">KeySignTimeout</code> per sign, signatures never cached</td>
+<td>key not used</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddRecordingLock</code> (Init)</td>
+<td><code dir="auto">OnFinish</code> of every finished recording while enforced; <code dir="auto">Held</code> and <code dir="auto">HoldWindows</code> always</td>
+<td>data kept</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddPolicyContext</code> (Init)</td>
+<td>once per new approval, outside any tx, within <code dir="auto">PolicyContextTimeout</code></td>
+<td>its attributes dropped</td>
+</tr>
+<tr>
+<td><code dir="auto">Host.AddSessionHook</code> (Init)</td>
+<td>once per closed session, in a savepoint of the closing tx</td>
+<td>its writes rolled back</td>
+</tr>
+<tr>
+<td><code dir="auto">secrets.Register</code> (package <code dir="auto">init</code>)</td>
+<td>every reference of the provider’s kind</td>
+<td>session refused</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="hot-path-rules">Hot path rules</h2><a class="sl-anchor-link" href="#hot-path-rules"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Hot path rules”</span></a></div>
+<ul>
+<li>Gateway hooks (<code dir="auto">GatewayHost.AddCredentialIssuer</code>, <code dir="auto">GatewayHost.AddSessionGate</code>, <code dir="auto">GatewayHost.AddOutputFilter</code>) run in the pipeline input → view → connector once per session or output stream; with no hook there is no call.</li>
+<li>A hook error on the data path ends the session (fail closed); it never skips the hook.</li>
+<li>The latency budgets of the hot path hold with modules enabled: <code dir="auto">make bench-hot</code> checks them.</li>
+<li><code dir="auto">SessionFilter.Stream</code> writes as it reads; it holds back only the tail that can still start a match and writes it on <code dir="auto">Close</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="contract-types">Contract types</h2><a class="sl-anchor-link" href="#contract-types"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Contract types”</span></a></div>
+<ul>
+<li>Auth and identity: <code dir="auto">Principal</code>, <code dir="auto">IdPRef</code>, <code dir="auto">ExternalIdentity</code>, <code dir="auto">ClaimMapping</code>, <code dir="auto">ExternalLink</code>, <code dir="auto">IdPInfo</code>, <code dir="auto">RecheckResult</code>, <code dir="auto">LoginResult</code>, <code dir="auto">ProvisionInput</code>, reasons <code dir="auto">ReasonSCIM</code>, <code dir="auto">ReasonSSF</code>, <code dir="auto">ReasonIdP</code>, <code dir="auto">ReasonInactive</code>; errors <code dir="auto">ErrNotSupported</code>, <code dir="auto">ErrInvalidCredentials</code>, <code dir="auto">ErrNotFound</code>, <code dir="auto">ErrAlreadyExists</code>, <code dir="auto">ErrInvalidArgument</code>, <code dir="auto">ErrLastOwner</code>.</li>
+<li>Approvals: <code dir="auto">Approval</code> (with <code dir="auto">Ticket</code>, <code dir="auto">Title</code>, <code dir="auto">Reason</code>, <code dir="auto">URL</code>, <code dir="auto">PolicyIDs</code>, <code dir="auto">GrantsUntil</code>, <code dir="auto">Classes</code>, <code dir="auto">BreakGlass</code>, <code dir="auto">ResourceLabels</code>, <code dir="auto">RecentDenials</code>, <code dir="auto">Risk</code>), <code dir="auto">Vote</code>, <code dir="auto">Evaluation</code>, <code dir="auto">Subjects</code>, <code dir="auto">ValidRuleName</code>, votes <code dir="auto">VoteApprove</code>, <code dir="auto">VoteDeny</code>, vias <code dir="auto">ViaUI</code>, <code dir="auto">ViaOnCall</code>, states <code dir="auto">ApprovalPending</code>, <code dir="auto">ApprovalApproved</code>, <code dir="auto">ApprovalDenied</code>, <code dir="auto">ApprovalExpired</code>, errors <code dir="auto">ErrNotEligible</code>, <code dir="auto">ErrNotPending</code>. In <code dir="auto">ApprovalHook.OnCreate</code> of an access request <code dir="auto">PolicyIDs</code> lists every matching policy, in <code dir="auto">Approvals.Get</code> the approval’s policy; <code dir="auto">Title</code> is set for access requests only. A channel vote counts only where every manual policy of the approval allows chat approval (<code dir="auto">chat_approve</code>), else <code dir="auto">ErrNotEligible</code>. <code dir="auto">Approvals.RevokeGrants</code> ends the live grants of an approval as the system (audit <code dir="auto">access.grant.revoke</code>; a source matches <code dir="auto">^[a-z]{1,16}$</code>) and returns how many it ended.</li>
+<li>Channels: <code dir="auto">Notification</code> with kinds <code dir="auto">NotifyApproval</code>, <code dir="auto">NotifyBreakGlass</code>, <code dir="auto">NotifyAgentDangerous</code>, <code dir="auto">NotifyDenial</code>, <code dir="auto">NotifyModeration</code>; never put a secret in one.</li>
+<li>Access management (<a href="/enterprise/#access-management-services">enterprise.md</a>): <code dir="auto">AccessScope</code>, <code dir="auto">AccessItem</code>, <code dir="auto">ResourceSelector</code>, kinds <code dir="auto">ItemBinding</code>, <code dir="auto">ItemTeamMember</code>, <code dir="auto">ItemGrant</code>, <code dir="auto">ItemAgentSponsorship</code>; <code dir="auto">PolicyDraft</code> with <code dir="auto">PolicyDraftCustom</code>, <code dir="auto">PolicyDraftCommandRule</code>, <code dir="auto">PolicyDraftMFARule</code>, <code dir="auto">PolicyDraftResourceRules</code>, <code dir="auto">PolicyDraftBinding</code>; <code dir="auto">AccessRequest</code> with <code dir="auto">OpConnect</code>, <code dir="auto">OpExec</code>, <code dir="auto">OpQuery</code>; <code dir="auto">Decision</code>, <code dir="auto">RecordedDecision</code>, <code dir="auto">Outcome</code>, <code dir="auto">Simulation</code>, <code dir="auto">SimulationChange</code> with <code dir="auto">BecameAllowed</code>, <code dir="auto">BecameDenied</code>, <code dir="auto">ObligationsChanged</code>; <code dir="auto">CustomPolicyInput</code>.</li>
+<li>AI assistant (<a href="/enterprise/#ai-assistant-services">enterprise.md</a>): <code dir="auto">LLMMessage</code>, <code dir="auto">LLMReply</code>, <code dir="auto">ErrLLMNotConfigured</code>, <code dir="auto">ErrLLMUnavailable</code>, <code dir="auto">SessionInfo</code>, <code dir="auto">SessionEvent</code>, <code dir="auto">AuditFilter</code>, <code dir="auto">AuditRecord</code>, <code dir="auto">PolicyContextTimeout</code>.</li>
+<li>Gateway services: <code dir="auto">MaxSnapshotPart</code> (4 MiB), <code dir="auto">RequirementQuery</code>, <code dir="auto">Requirement</code>, <code dir="auto">CredentialInfo</code>, <code dir="auto">ErrCredentialChanged</code>, <code dir="auto">ErrInvalidCredential</code>, <code dir="auto">TextMasker</code>, <code dir="auto">KeySignTimeout</code> (5 s), <code dir="auto">AuditSinkKind</code> (<code dir="auto">Timeout</code> at most 5m30s, 0 means 15 s; <code dir="auto">MaxBatch</code> 0 means 500; <code dir="auto">MaxBatchBytes</code> 0 means 1 MiB; formats among <code dir="auto">ocsf</code>, <code dir="auto">native</code>, <code dir="auto">cef</code>, <code dir="auto">leef</code>).</li>
+<li><code dir="auto">sdk/gateway</code>: <code dir="auto">gateway.Secret</code> (<code dir="auto">LogValue</code> redacts it), <code dir="auto">gateway.Resource</code>, <code dir="auto">gateway.User</code>, <code dir="auto">gateway.Session</code> with kinds <code dir="auto">gateway.KindTerminal</code>, <code dir="auto">gateway.KindExec</code>, <code dir="auto">gateway.KindStream</code>, <code dir="auto">gateway.KindDatagram</code>; <code dir="auto">gateway.GateEvent</code> with <code dir="auto">gateway.GateJoined</code>, <code dir="auto">gateway.GateLeft</code>, <code dir="auto">gateway.GatePause</code>, <code dir="auto">gateway.GateResume</code>, <code dir="auto">gateway.GateTerminate</code>; <code dir="auto">gateway.ClientTLS</code> (the database TLS settings of the connectors).</li>
+<li><code dir="auto">sdk/secrets</code>: <code dir="auto">secrets.Store</code>, <code dir="auto">secrets.Ref</code> (<code dir="auto">Scheme</code>, <code dir="auto">VersionID</code>, <code dir="auto">Pinned</code>), <code dir="auto">secrets.ParseRef</code>, <code dir="auto">secrets.Register</code>, <code dir="auto">secrets.Lookup</code>, <code dir="auto">secrets.LookupScheme</code>, <code dir="auto">secrets.Kinds</code>, <code dir="auto">secrets.Material</code> with <code dir="auto">secrets.MaterialJWT</code>, <code dir="auto">secrets.MaterialSecret</code>, <code dir="auto">secrets.MaterialSAToken</code>, <code dir="auto">secrets.MaterialCert</code>, <code dir="auto">secrets.RetryHint</code>, <code dir="auto">secrets.Result</code>, <code dir="auto">secrets.ErrUnavailable</code>, <code dir="auto">secrets.ErrNotFound</code>, <code dir="auto">secrets.FetchTimeout</code>, <code dir="auto">secrets.RefetchTimeout</code>, checks <code dir="auto">secrets.ValidStoreName</code>, <code dir="auto">secrets.ValidMount</code>, <code dir="auto">secrets.ValidNamespace</code>, <code dir="auto">secrets.ValidAddress</code>. A reference of a scheme other than <code dir="auto">vault://</code> parses only when a <code dir="auto">secrets.Describer</code> registered it; <code dir="auto">secrets.Register</code> panics on an empty or taken scheme.</li>
+<li><code dir="auto">sdk/audit</code>: <code dir="auto">audit.Record</code>, <code dir="auto">audit.SinkConfig</code> (with <code dir="auto">Format</code>), <code dir="auto">audit.RetryAfterError</code> (text <code dir="auto">sink asked to retry after &lt;d&gt;</code>), <code dir="auto">audit.SyslogConfig</code>, <code dir="auto">audit.SendSyslog</code>, <code dir="auto">audit.HTTPClient</code>. Both senders apply the sink network policy: no proxy, no unspecified, link-local or multicast address after DNS, TLS 1.2+, redirects as responses, no keep-alive.</li>
+<li><code dir="auto">sdk/recordings</code>: <code dir="auto">recordings.Object</code>, <code dir="auto">recordings.Recording</code>, <code dir="auto">recordings.Filter</code>, <code dir="auto">recordings.Window</code> (a zero <code dir="auto">From</code> or <code dir="auto">To</code> is open), <code dir="auto">recordings.LockConfig</code>, <code dir="auto">recordings.ModeGovernance</code>, <code dir="auto">recordings.ModeCompliance</code>, <code dir="auto">recordings.ErrLockUnsupported</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="implemented-by-werbot">Implemented by Werbot</h2><a class="sl-anchor-link" href="#implemented-by-werbot"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Implemented by Werbot”</span></a></div>
+<p>Only the core implements these 21 interfaces. Each has an unexported method of its package, so no other package can implement it, and a minor release may add methods to it. Werbot’s implementations and fakes embed the package’s marker (<code dir="auto">Implemented</code>); a module only calls them.</p>
+<table>
+<thead>
+<tr>
+<th>Interface</th>
+<th>Methods</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">Host</code></td>
+<td><code dir="auto">DB</code>, <code dir="auto">Handle</code>, <code dir="auto">Entitled</code>, <code dir="auto">Subscribe</code>, <code dir="auto">License</code>, <code dir="auto">OnLicenseChange</code>, <code dir="auto">Jobs</code>, <code dir="auto">Leader</code>, <code dir="auto">Auth</code>, <code dir="auto">Audit</code>, <code dir="auto">Seal</code>, <code dir="auto">Open</code>, <code dir="auto">Mail</code>, <code dir="auto">Notify</code>, <code dir="auto">NotifyChannels</code>, <code dir="auto">Allow</code>, <code dir="auto">Logger</code>, <code dir="auto">Metrics</code>, <code dir="auto">AddAuthConnector</code>, <code dir="auto">AddApprovalRule</code>, <code dir="auto">AddApprovalHook</code>, <code dir="auto">AddApprovalChannel</code>, <code dir="auto">AddAuditSink</code>, <code dir="auto">Identity</code>, <code dir="auto">Approvals</code>, <code dir="auto">WebURL</code>, <code dir="auto">SafeHTTP</code>, <code dir="auto">IssueWorkloadJWT</code>, <code dir="auto">AddSnapshotPart</code>, <code dir="auto">SnapshotChanged</code>, <code dir="auto">AddSessionRequirement</code>, <code dir="auto">Credentials</code>, <code dir="auto">HandleGatewayCall</code>, <code dir="auto">AddTextMasker</code>, <code dir="auto">AddKeyStore</code>, <code dir="auto">KeyStoreInUse</code>, <code dir="auto">AddRecordingLock</code>, <code dir="auto">Recordings</code>, <code dir="auto">Access</code>, <code dir="auto">Policy</code>, <code dir="auto">AuditRetention</code>, <code dir="auto">LLM</code>, <code dir="auto">AddSessionHook</code>, <code dir="auto">Sessions</code>, <code dir="auto">SearchAudit</code>, <code dir="auto">AddPolicyContext</code></td>
+</tr>
+<tr>
+<td><code dir="auto">GatewayHost</code></td>
+<td><code dir="auto">License</code>, <code dir="auto">Logger</code>, <code dir="auto">Metrics</code>, <code dir="auto">SnapshotPart</code>, <code dir="auto">OnSnapshot</code>, <code dir="auto">Call</code>, <code dir="auto">Report</code>, <code dir="auto">AddCredentialIssuer</code>, <code dir="auto">AddSessionGate</code>, <code dir="auto">AddOutputFilter</code>, <code dir="auto">Resource</code>, <code dir="auto">Credential</code>, <code dir="auto">Owner</code>, <code dir="auto">DialSSH</code>, <code dir="auto">DialTarget</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Auth</code></td>
+<td><code dir="auto">Principal</code>, <code dir="auto">RequireRole</code>, <code dir="auto">RequireFreshMFA</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Identity</code></td>
+<td><code dir="auto">ExternalLogin</code>, <code dir="auto">Deprovision</code>, <code dir="auto">Reactivate</code>, <code dir="auto">RevokeSessions</code>, <code dir="auto">Provision</code>, <code dir="auto">ApplyRoleMapping</code>, <code dir="auto">CreateTeam</code>, <code dir="auto">RenameTeam</code>, <code dir="auto">DeleteTeam</code>, <code dir="auto">SetTeamMember</code>, <code dir="auto">UserByVerifiedEmail</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Approvals</code></td>
+<td><code dir="auto">Decide</code> (refuses <code dir="auto">ui</code> and <code dir="auto">oncall</code>), <code dir="auto">AddVote</code> (refuses <code dir="auto">ui</code>), <code dir="auto">Get</code>, <code dir="auto">AddApprovers</code>, <code dir="auto">ResolveSubjects</code>, <code dir="auto">SetPolicyRule</code>, <code dir="auto">RevokeGrants</code>, <code dir="auto">View</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Access</code></td>
+<td><code dir="auto">Items</code>, <code dir="auto">Revoke</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Policy</code></td>
+<td><code dir="auto">Evaluate</code>, <code dir="auto">Simulate</code>, <code dir="auto">Schema</code>, <code dir="auto">Validate</code>, <code dir="auto">CreateCustom</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Sessions</code></td>
+<td><code dir="auto">Get</code>, <code dir="auto">Events</code></td>
+</tr>
+<tr>
+<td><code dir="auto">LLM</code></td>
+<td><code dir="auto">Configured</code>, <code dir="auto">Chat</code>, <code dir="auto">Mask</code>, <code dir="auto">ApprovalText</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Credentials</code></td>
+<td><code dir="auto">Info</code>, <code dir="auto">Replace</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Jobs</code></td>
+<td><code dir="auto">AddWorker</code>, <code dir="auto">Periodic</code>, <code dir="auto">Insert</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Leader</code></td>
+<td><code dir="auto">Run</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Metrics</code></td>
+<td><code dir="auto">Counter</code>, <code dir="auto">Gauge</code>, <code dir="auto">Histogram</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Counter</code></td>
+<td><code dir="auto">Inc</code>, <code dir="auto">Add</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Gauge</code></td>
+<td><code dir="auto">Set</code>, <code dir="auto">Add</code></td>
+</tr>
+<tr>
+<td><code dir="auto">Histogram</code></td>
+<td><code dir="auto">Observe</code></td>
+</tr>
+<tr>
+<td><code dir="auto">gateway.GateControl</code></td>
+<td><code dir="auto">Wait</code>, <code dir="auto">Start</code>, <code dir="auto">Pause</code>, <code dir="auto">Resume</code>, <code dir="auto">Terminate</code>, <code dir="auto">CanWait</code>, <code dir="auto">Events</code></td>
+</tr>
+<tr>
+<td><code dir="auto">recordings.Store</code></td>
+<td><code dir="auto">Kind</code>, <code dir="auto">LockConfig</code>, <code dir="auto">Retain</code>, <code dir="auto">LegalHold</code>, <code dir="auto">Find</code></td>
+</tr>
+<tr>
+<td><code dir="auto">secrets.Auth</code></td>
+<td><code dir="auto">Login</code></td>
+</tr>
+<tr>
+<td><code dir="auto">secrets.WorkloadIdentity</code></td>
+<td><code dir="auto">JWT</code>, <code dir="auto">Certificate</code> (optional part of the gateway’s auth, type-asserted)</td>
+</tr>
+<tr>
+<td><code dir="auto">secrets.Dialer</code></td>
+<td><code dir="auto">DialContext</code> (optional part of the gateway’s auth, type-asserted)</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="implemented-by-modules">Implemented by modules</h2><a class="sl-anchor-link" href="#implemented-by-modules"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Implemented by modules”</span></a></div>
+<p>Modules implement these 18 interfaces; their method sets are frozen in v1.</p>
+<table>
+<thead>
+<tr>
+<th>Interface</th>
+<th>Methods</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">AuthConnector</code></td>
+<td><code dir="auto">Kind</code>, <code dir="auto">Feature</code>, <code dir="auto">List</code>, <code dir="auto">Begin</code>, <code dir="auto">Finish</code>, <code dir="auto">Password</code>, <code dir="auto">Recheck</code>, <code dir="auto">StaleLinks</code></td>
+</tr>
+<tr>
+<td><code dir="auto">ApprovalRule</code></td>
+<td><code dir="auto">Name</code>, <code dir="auto">Feature</code>, <code dir="auto">Snapshot</code>, <code dir="auto">Evaluate</code>, <code dir="auto">Eligible</code></td>
+</tr>
+<tr>
+<td><code dir="auto">ApprovalHook</code></td>
+<td><code dir="auto">OnCreate</code></td>
+</tr>
+<tr>
+<td><code dir="auto">ApprovalChannel</code></td>
+<td><code dir="auto">Kind</code>, <code dir="auto">Feature</code>, <code dir="auto">Notify</code></td>
+</tr>
+<tr>
+<td><code dir="auto">SnapshotPart</code></td>
+<td><code dir="auto">Name</code>, <code dir="auto">Build</code></td>
+</tr>
+<tr>
+<td><code dir="auto">PolicyContext</code></td>
+<td><code dir="auto">Name</code>, <code dir="auto">Feature</code>, <code dir="auto">Approval</code></td>
+</tr>
+<tr>
+<td><code dir="auto">SessionHook</code></td>
+<td><code dir="auto">Feature</code>, <code dir="auto">OnEnd</code></td>
+</tr>
+<tr>
+<td><code dir="auto">SessionRequirement</code></td>
+<td><code dir="auto">Feature</code>, <code dir="auto">Require</code></td>
+</tr>
+<tr>
+<td><code dir="auto">CredentialIssuer</code></td>
+<td><code dir="auto">Feature</code>, <code dir="auto">Types</code>, <code dir="auto">Applies</code>, <code dir="auto">Issue</code></td>
+</tr>
+<tr>
+<td><code dir="auto">SessionGate</code></td>
+<td><code dir="auto">Feature</code>, <code dir="auto">Applies</code>, <code dir="auto">Admit</code></td>
+</tr>
+<tr>
+<td><code dir="auto">OutputFilter</code></td>
+<td><code dir="auto">Feature</code>, <code dir="auto">Session</code></td>
+</tr>
+<tr>
+<td><code dir="auto">SessionFilter</code></td>
+<td><code dir="auto">Stream</code>, <code dir="auto">Cell</code>, <code dir="auto">JSON</code></td>
+</tr>
+<tr>
+<td><code dir="auto">KeyStore</code></td>
+<td><code dir="auto">Kind</code>, <code dir="auto">Feature</code>, <code dir="auto">Create</code>, <code dir="auto">Signer</code></td>
+</tr>
+<tr>
+<td><code dir="auto">recordings.LockHook</code></td>
+<td><code dir="auto">OnFinish</code>, <code dir="auto">Held</code>, <code dir="auto">HoldWindows</code></td>
+</tr>
+<tr>
+<td><code dir="auto">secrets.Provider</code></td>
+<td><code dir="auto">Kind</code>, <code dir="auto">Fetch</code></td>
+</tr>
+<tr>
+<td><code dir="auto">secrets.Describer</code></td>
+<td><code dir="auto">Scheme</code>, <code dir="auto">Feature</code>, <code dir="auto">AuthMethods</code>, <code dir="auto">ValidateStore</code>, <code dir="auto">ValidateRef</code></td>
+</tr>
+<tr>
+<td><code dir="auto">secrets.Retryable</code></td>
+<td><code dir="auto">Refetch</code></td>
+</tr>
+<tr>
+<td><code dir="auto">secrets.BatchFetcher</code></td>
+<td><code dir="auto">FetchBatch</code></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="compatibility">Compatibility</h2><a class="sl-anchor-link" href="#compatibility"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Compatibility”</span></a></div>
+<ul>
+<li>Within v1 the packages only grow: no exported name is removed or renamed, and no signature or meaning changes.</li>
+<li>A minor release may add methods to the interfaces in <a href="#implemented-by-werbot">Implemented by Werbot</a>.</li>
+<li>The interfaces in <a href="#implemented-by-modules">Implemented by modules</a> never change. New behaviour comes as a separate optional interface that the core type-asserts, like <code dir="auto">secrets.Retryable</code> and <code dir="auto">secrets.BatchFetcher</code>.</li>
+<li>Deprecated names (<code dir="auto">Module.Feature</code>, <code dir="auto">Host.Entitled</code>) keep working; removal needs a new major version of the core module.</li>
+<li><code dir="auto">make sdk-apidiff</code> checks this with <code dir="auto">apidiff -incompatible</code> against the newest <code dir="auto">v1.*</code> tag whose <code dir="auto">docs/sdk.md</code> says <code dir="auto">Status: v1 (frozen)</code>; CI runs it on every pull request.</li>
+<li>A Werbot Enterprise <code dir="auto">vX.Y.*</code> release is built on the core <code dir="auto">vX.Y.*</code> release.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="testing-modules">Testing modules</h2><a class="sl-anchor-link" href="#testing-modules"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Testing modules”</span></a></div>
+<ul>
+<li><code dir="auto">github.com/werbot/werbot/pkg/werbot/werbottest</code> starts a real server on a test database with a test license (<code dir="auto">Start</code>, <code dir="auto">Options</code>, <code dir="auto">Server.SetLicense</code>, <code dir="auto">Server.DeleteLicense</code>, <code dir="auto">Server.RunJob</code>, <code dir="auto">ServeConnector</code>); only tests import it.</li>
+<li><code dir="auto">github.com/werbot/werbot/sdk/sdktest</code> has <code dir="auto">NewGatewayHost</code> (a fake <code dir="auto">GatewayHost</code> that records reports, gates and filters) and <code dir="auto">NewGateControl</code> (a fake <code dir="auto">gateway.GateControl</code>).</li>
+<li>A test fake of an interface in <a href="#implemented-by-werbot">Implemented by Werbot</a> embeds the marker of its package (<code dir="auto">sdk.Implemented</code>, <code dir="auto">gateway.Implemented</code>, <code dir="auto">recordings.Implemented</code> or <code dir="auto">secrets.Implemented</code>); otherwise it does not compile.</li>
+<li><code dir="auto">werbottest</code> and <code dir="auto">sdktest</code> are outside the freeze: they may change in a minor release.</li>
+</ul>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"><a href="https://github.com/werbot/werbot/blob/main/docs/sdk.md" class="sl-flex print:hidden astro-qlekgd3o"><svg aria-hidden="true" class="astro-qlekgd3o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/api-stability/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">API stability</span></span></a><a href="/jit/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Just-in-time access</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
