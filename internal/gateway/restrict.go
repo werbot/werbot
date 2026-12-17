@@ -65,7 +65,7 @@ func forwardsPort(r OpenRequest, typ connector.Type) bool {
 // IsFileTransfer reports whether command transfers files: the sftp
 // subsystem (connector.SFTPCommand), or a first word scp, sftp-server or
 // rsync, with or without a path.
-// ponytail: the first word only (no "env NAME=… scp"); any other exec of a
+// Limit: the first word only (no "env NAME=… scp"); any other exec of a
 // gated session is the gate's to refuse.
 func IsFileTransfer(command string) bool {
 	if command == connector.SFTPCommand {

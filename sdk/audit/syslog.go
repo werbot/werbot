@@ -19,7 +19,7 @@ import (
 // syslogDialTimeout bounds the dial and the TLS handshake of SendSyslog.
 const syslogDialTimeout = 15 * time.Second
 
-// ponytail: errPlaintext twins the text of errPlaintext in
+// errPlaintext twins the text of errPlaintext in
 // internal/audit/export (sdk may not import internal); keep both equal.
 var (
 	errPlaintext  = errors.New("plain-text sinks are allowed only on a loopback host")
@@ -198,8 +198,8 @@ func printable(s string, n int) string {
 }
 
 // cut is s cut to at most n bytes on a rune boundary.
-// ponytail: twin of cut in internal/audit/export (sdk may not import
-// internal); one shared helper if a third copy appears.
+// It twins cut in internal/audit/export: sdk may not import internal and
+// deliberately does not export it (sdk v1 is frozen).
 func cut(s string, n int) string {
 	if len(s) <= n {
 		return s
