@@ -38,12 +38,17 @@ func (b *binding) serveTCP(ctx context.Context) {
 	}
 }
 
-// forward relays conn and a direct-tcpip channel both ways. An end of input
+// forward relays conn and a direct-tcpip channel both ways, once conn passed
+// the token check of an HTTP port (admitted). An end of input
 // on one side is passed on as a half-close. Once the gateway's side ended, the
 // forward ends when conn's side ended too or the gateway closed the channel;
 // a dropped link or the end of ctx ends it at once.
 func (b *binding) forward(ctx context.Context, conn net.Conn) {
-	defer conn.Close() //nolint:errcheck // closed either way
+	defer conn.Close()                                          //nolint:errcheck // closed either way
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })() // also ends a pending token check
+	if !admitted(conn) {
+		return
+	}
 	ch, reqs, err := b.openChannel(ctx, "direct-tcpip", conn.RemoteAddr())
 	if err != nil {
 		if ctx.Err() == nil {
@@ -51,7 +56,7 @@ func (b *binding) forward(ctx context.Context, conn net.Conn) {
 		}
 		return
 	}
-	defer context.AfterFunc(ctx, func() { _ = conn.Close(); _ = ch.Close() })()
+	defer context.AfterFunc(ctx, func() { _ = ch.Close() })()
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	closed := make(chan struct{})

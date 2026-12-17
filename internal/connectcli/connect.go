@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -20,8 +22,10 @@ import (
 )
 
 // Run opens a local port for each spec in cfg and serves it until ctx ends,
-// then returns nil. A failure to open a port, a refused resource or a changed
-// gateway host key returns an error; gateway texts go to stderr as they are.
+// then returns nil; with cfg.Exec, until the command ends, with its result (an
+// *exec.ExitError carries its exit code). A failure to open a port, a refused
+// resource or a changed gateway host key returns an error; gateway texts go to
+// stderr as they are.
 func Run(ctx context.Context, cfg Config, stdout, stderr io.Writer) error {
 	stderr = &lockedWriter{w: stderr}
 	ctx, cancel := context.WithCancel(ctx)
@@ -33,14 +37,14 @@ func Run(ctx context.Context, cfg Config, stdout, stderr io.Writer) error {
 	defer closeAuth()
 	var wg sync.WaitGroup
 	defer func() { cancel(); wg.Wait() }() // every port closed, every goroutine done
-	fail := make(chan error, len(cfg.Specs))
+	fail := make(chan error, len(cfg.Specs)+1)
 	ep := Endpoint{SSHAddress: cfg.Gateway, WSURL: cfg.WSURL}
 	for _, sp := range cfg.Specs {
 		conf := &ssh.ClientConfig{
 			User: cfg.Login + "+" + sp.Resource, Auth: []ssh.AuthMethod{auth, cfg.mfaAuth(stderr)},
 			HostKeyCallback: hostKeyCallback(cfg.KnownHosts), ClientVersion: "SSH-2.0-Werbot_connect_" + strings.ReplaceAll(version.Version, "-", "_"),
 		}
-		b, err := open(ctx, ep, conf, sp, stdout, stderr)
+		b, err := open(ctx, ep, conf, sp, cfg, stdout, stderr)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -52,6 +56,9 @@ func Run(ctx context.Context, cfg Config, stdout, stderr io.Writer) error {
 				fail <- err
 			}
 		})
+		if cfg.Exec != "" { // the only spec (LoadConfig)
+			wg.Go(func() { fail <- b.runExec(ctx, cfg, stdout, stderr) })
+		}
 	}
 	select {
 	case <-ctx.Done():
@@ -67,17 +74,18 @@ type binding struct {
 	target uint32
 	ln     net.Listener   // tcp
 	pc     net.PacketConn // udp
+	token  string         // session token of an http resource's port
 	stderr io.Writer
 }
 
 // open connects as <login>+<resource>, asks the gateway for the resource,
 // opens the local port and prints where it listens.
-func open(ctx context.Context, ep Endpoint, conf *ssh.ClientConfig, sp Spec, stdout, stderr io.Writer) (*binding, error) {
+func open(ctx context.Context, ep Endpoint, conf *ssh.ClientConfig, sp Spec, cfg Config, stdout, stderr io.Writer) (*binding, error) {
 	c, err := DialSSH(ctx, ep, conf)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", sp.Resource, err)
 	}
-	b, err := setup(ctx, c, sp, stdout, stderr)
+	b, err := setup(ctx, c, sp, cfg, stdout, stderr)
 	if err != nil {
 		_ = c.Close()
 		return nil, err
@@ -103,8 +111,10 @@ func RequestResource(c *ssh.Client) (info sshdgram.ResourceInfo, refusal string,
 	return info, "", nil
 }
 
-// setup reads the resource info through c and opens the local port.
-func setup(ctx context.Context, c *ssh.Client, sp Spec, stdout, stderr io.Writer) (*binding, error) {
+// setup reads the resource info through c and opens the local port: with a
+// session token for a resource of the http kind, closing after one
+// connection with cfg.Once; refused local connections are told on stderr.
+func setup(ctx context.Context, c *ssh.Client, sp Spec, cfg Config, stdout, stderr io.Writer) (*binding, error) {
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
 	info, refusal, err := RequestResource(c)
@@ -123,23 +133,59 @@ func setup(ctx context.Context, c *ssh.Client, sp Spec, stdout, stderr io.Writer
 	if err != nil {
 		return nil, err
 	}
-	local := sp.LocalPort
-	if local == 0 {
-		local = DefaultLocalPort(target)
+	local := cmp.Or(sp.LocalPort, DefaultLocalPort(target))
+	spec := ListenSpec{Once: cfg.Once, OnReject: func(reason string) {
+		_, _ = fmt.Fprintf(stderr, "%s: local connection refused: %s\n", sp.Resource, reason)
+	}}
+	if slices.Contains(info.Kinds, "http") {
+		spec.Token = NewToken()
 	}
-	ln, pc, err := listen(udp, local, sp.Resource)
+	ln, pc, err := listen(ctx, udp, local, spec, sp.Resource)
 	if err != nil {
 		return nil, err
 	}
+	b := &binding{target: uint32(target), ln: ln, pc: pc, token: spec.Token, stderr: stderr}
+	b.announce(stdout, sp.Resource, info.Type, local, cfg.Exec == "")
+	return b, nil
+}
+
+// announce prints where the local port of resource listens: for an http
+// resource its URL and, unless --exec takes the token, a curl line with it.
+func (b *binding) announce(w io.Writer, resource, typ string, port uint16, showToken bool) {
+	if b.token != "" {
+		_, _ = fmt.Fprintf(w, "%s → http://127.0.0.1:%d (http)\n", resource, port)
+		if showToken {
+			_, _ = fmt.Fprintf(w, "curl -H \"%s: %s\" http://127.0.0.1:%d/\n", SessionHeader, b.token, port)
+		}
+		return
+	}
 	proto := "tcp"
-	if udp {
+	if b.pc != nil {
 		proto = "udp"
 	}
-	_, _ = fmt.Fprintf(stdout, "%s → 127.0.0.1:%d (%s)\n", sp.Resource, local, proto)
-	if info.Type == "mcp" {
-		_, _ = fmt.Fprintf(stdout, "MCP: http://127.0.0.1:%d/mcp\n", local)
+	_, _ = fmt.Fprintf(w, "%s → 127.0.0.1:%d (%s)\n", resource, port, proto)
+	if typ == "mcp" {
+		_, _ = fmt.Fprintf(w, "MCP: http://127.0.0.1:%d/mcp\n", port)
 	}
-	return &binding{target: uint32(target), ln: ln, pc: pc, stderr: stderr}, nil
+}
+
+// runExec runs cfg.Exec, split on spaces, with the URL and the token of b's
+// http port in its environment only.
+func (b *binding) runExec(ctx context.Context, cfg Config, stdout, stderr io.Writer) error {
+	argv := strings.Fields(cfg.Exec)
+	switch {
+	case b.token == "":
+		return errExecOne
+	case len(argv) == 0:
+		return errors.New("--exec: the command is empty")
+	}
+	c := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the command is the user's own
+	c.Env = append(os.Environ(), "WERBOT_SITE_URL=http://"+b.ln.Addr().String(), "WERBOT_SITE_TOKEN="+b.token)
+	c.Stdin, c.Stdout, c.Stderr = cfg.Stdin, stdout, stderr
+	if c.Stdin == nil {
+		c.Stdin = os.Stdin
+	}
+	return c.Run()
 }
 
 // serve runs the link and the local port until ctx ends or the link fails.

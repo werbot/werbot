@@ -10,16 +10,16 @@ werbot connect --gateway gw.example.com --login alice pg
 psql -h 127.0.0.1 -p 5432
 ```
 
-It opens a local port per resource on `127.0.0.1` and prints `<resource> → 127.0.0.1:<port> (tcp|udp)`; for an `mcp` resource also `MCP: http://127.0.0.1:<port>/mcp`, the URL for the MCP client ([mcp-proxy.md](mcp-proxy.md#people)).
+It opens a local port per resource on `127.0.0.1` and prints `<resource> → 127.0.0.1:<port> (tcp|udp)`; for an `mcp` resource also `MCP: http://127.0.0.1:<port>/mcp`, the URL for the MCP client ([mcp-proxy.md](mcp-proxy.md#people)). A resource with the `http` kind (`site`) gets a port with a session token instead: see [Sites](#sites).
 
 Variables and flags `WERBOT_CONNECT_GATEWAY` (`--gateway`, required, `host[:port]`, port defaults to `2222`, or a `ws://`/`wss://` URL: see [WebSocket](#websocket)) and `WERBOT_CONNECT_LOGIN` (`--login`, required): see [configuration.md](configuration.md#client-werbot-connect-werbot-login).
 
-Other flags: `-i <key>` (otherwise the ssh-agent at `SSH_AUTH_SOCK` when it answers, otherwise `~/.ssh/id_ed25519`; an encrypted key file fails with `key <path> is encrypted; load it into ssh-agent`; the agent is never forwarded) and `--known-hosts <path>` (default `~/.ssh/known_hosts`).
+Other flags: `-i <key>` (otherwise the ssh-agent at `SSH_AUTH_SOCK` when it answers, otherwise `~/.ssh/id_ed25519`; an encrypted key file fails with `key <path> is encrypted; load it into ssh-agent`; the agent is never forwarded), `--known-hosts <path>` (default `~/.ssh/known_hosts`), `--once` (each TCP port closes after its first connection; the connection keeps working) and `--exec <command>` ([Sites](#sites)).
 
 - Each resource gets its own SSH connection as `<login>+<resource>`. The client asks `resource@werbot.com` for the resource and opens a UDP port when it has the `datagram` kind, otherwise a TCP port for `stream` (otherwise `Resource <resource> does not support port access`).
 - Target port: `:<target_port>`, or the only port of the resource. A resource without ports, with several ports or with a range needs `:<target_port>` (`resource web has several ports (8000-8002); use web:<port>`).
 - Local port: `<local_port>`, or the target port, plus 10000 below 1024 (`23` becomes `10023`, `53` becomes `10053`). A busy port fails with `local port <n> is busy; use <free>:<resource>`.
-- The port listens on `127.0.0.1` only, but, as with `ssh -L`, every local user of the machine can connect to it.
+- The port listens on `127.0.0.1` only. On Linux a TCP connection from a process of another user is closed (the peer uid of the client socket, from `/proc/net/tcp` and `tcp6`); elsewhere, as with `ssh -L`, every local user of the machine can connect to it. A refused connection opens no gateway session and prints `<resource>: local connection refused: <reason>` (`peer uid <n>`, ...). UDP ports have no connections and get no peer check.
 - Each TCP connection opens its own `direct-tcpip` channel (one gateway session, one access check) and passes half-closes on.
 - A UDP port uses one `datagram@werbot.com` channel where each client address is a flow (at most 32; a new address beyond them is dropped until a flow has had no traffic for 2 minutes). The client frees a flow after 2 minutes whatever the resource's `flow_idle`: with `flow_idle` above 2 minutes and many client addresses, the gateway still holds the old flows, so its 32-flow cap can drop new flows until they age out.
 - After a refused or failed channel open, datagrams are dropped for a backoff of 1 s doubling up to 30 s, and the same text is printed once.
@@ -31,6 +31,26 @@ Examples:
 werbot connect pg                       # TCP: psql -h 127.0.0.1 -p 5432
 werbot connect router                   # Telnet resource (port 23): telnet 127.0.0.1 10023
 werbot connect dns                      # UDP (port 53): dig @127.0.0.1 -p 10053 example.com
+```
+
+<a id="sites"></a>
+
+## Sites
+
+A `site` resource (the `http` kind) gets a local port that takes HTTP only from the clients that hold its session token, so that other processes and web pages in a browser cannot use it:
+
+```sh
+werbot connect grafana
+grafana → http://127.0.0.1:10443 (http)
+curl -H "X-Werbot-Session: wls_…" http://127.0.0.1:10443/
+```
+
+- The token is `wls_` and 32 random bytes in base64url (47 characters), new for every run. The first request of each connection carries it in `X-Werbot-Session: <token>` or `Authorization: Bearer <token>` (for CLIs that send only a bearer token). Its `Host` must be the port on `127.0.0.1`, `localhost` or `[::1]`, and its `Origin`, when present, the same `http://` origin. The token is compared in constant time.
+- Any other connection, HTTP/2 with prior knowledge included, gets `HTTP/1.1 403 Forbidden` with `werbot: invalid local session token` and is closed before it reaches the gateway. The request header is read up to 64 KiB, within 10 s, and passed on unchanged (a connection that sends nothing is closed after 10 s or when `werbot connect` ends); later requests on the connection are not checked again. The gateway strips both token headers before the site.
+- `--exec <command>` runs the command (split on spaces, no shell quoting) with `WERBOT_SITE_URL` (`http://127.0.0.1:<port>`) and `WERBOT_SITE_TOKEN` in its environment, needs exactly one `http` resource (`--exec needs exactly one http resource`), does not print the token, and exits with the command's exit code; the port closes with it. For shell syntax, put the commands in a script.
+
+```sh
+werbot connect --exec ./export-dashboards.sh grafana   # the script reads WERBOT_SITE_URL and WERBOT_SITE_TOKEN
 ```
 
 ## With werbot login

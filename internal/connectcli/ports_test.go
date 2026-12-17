@@ -31,7 +31,7 @@ func TestTargetPort(t *testing.T) {
 func TestListenBusy(t *testing.T) {
 	for _, udp := range []bool{false, true} {
 		port := freePortNum(t)
-		ln, pc, err := listen(udp, port, "pg")
+		ln, pc, err := listen(t.Context(), udp, port, ListenSpec{}, "pg")
 		require.NoError(t, err)
 		if udp {
 			assert.Nil(t, ln)
@@ -40,7 +40,7 @@ func TestListenBusy(t *testing.T) {
 			assert.Nil(t, pc)
 			assert.Equal(t, "127.0.0.1:"+strconv.Itoa(int(port)), ln.Addr().String())
 		}
-		_, _, err = listen(udp, port, "pg")
+		_, _, err = listen(t.Context(), udp, port, ListenSpec{}, "pg")
 		assert.Regexp(t, `^local port `+strconv.Itoa(int(port))+` is busy; use \d+:pg$`, err, "udp=%v", udp)
 		if udp {
 			_ = pc.Close()

@@ -1,6 +1,7 @@
 package connectcli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -43,10 +44,10 @@ func targetPort(sp Spec, ports []sshdgram.Port) (uint16, error) {
 // wsaeaddrinuse is WSAEADDRINUSE: Windows reports a busy port with it, not EADDRINUSE.
 const wsaeaddrinuse = syscall.Errno(10048)
 
-// listen opens the local port of resource on 127.0.0.1 only: a TCP listener,
-// or with udp a packet socket. Every local listener of werbot connect is
-// created here. A busy port fails with a free one to use instead.
-func listen(udp bool, port uint16, resource string) (net.Listener, net.PacketConn, error) {
+// listen opens the local port of resource on 127.0.0.1 only: a TCP listener
+// of Listen with spec, or with udp a packet socket. Every local port of werbot
+// connect is opened here. A busy port fails with a free one to use instead.
+func listen(ctx context.Context, udp bool, port uint16, spec ListenSpec, resource string) (net.Listener, net.PacketConn, error) {
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port)))
 	var ln net.Listener
 	var pc net.PacketConn
@@ -54,7 +55,8 @@ func listen(udp bool, port uint16, resource string) (net.Listener, net.PacketCon
 	if udp {
 		pc, err = net.ListenPacket("udp", addr)
 	} else {
-		ln, err = net.Listen("tcp", addr)
+		spec.Network, spec.Addr = "tcp", addr
+		ln, err = Listen(ctx, spec)
 	}
 	if errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, wsaeaddrinuse) {
 		return nil, nil, fmt.Errorf("local port %d is busy; use %s:%s", port, freePort(udp), resource)
@@ -64,7 +66,7 @@ func listen(udp bool, port uint16, resource string) (net.Listener, net.PacketCon
 
 // freePort is a port the OS picks as free now, or "<port>" if it cannot.
 func freePort(udp bool) string {
-	ln, pc, err := listen(udp, 0, "")
+	ln, pc, err := listen(context.Background(), udp, 0, ListenSpec{}, "")
 	if err != nil {
 		return "<port>"
 	}
