@@ -75,12 +75,9 @@ type Proxy struct {
 	clientIP string
 	guard    *dbproxy.Guard // writes the querylog line of every request; nil: none
 	t0       time.Time      // the proxy's start, the zero of the lines' times
-	secrets  []string       // the credential values of the injection
-	// longestSecret is the length of the longest credential value: the
-	// logged body is read that far past MaxLogBody so a value at the cut is masked whole.
-	longestSecret int
-	tr            *http.Transport
-	rp            *httputil.ReverseProxy
+	secrets  secretSet      // the credential values of the injection, for the log
+	tr       *http.Transport
+	rp       *httputil.ReverseProxy
 }
 
 // New is the proxy of s to cfg.Upstream. Every connection to the upstream
@@ -106,7 +103,7 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 		DialContext: s.Dial, TLSClientConfig: cfg.TLS,
 		MaxIdleConnsPerHost: 16, IdleConnTimeout: 90 * time.Second, Protocols: protocols,
 	}
-	if target.Port() == defaultPort(target.Scheme) { // Host without the default port; the dial adds it back
+	if target.Port() == site.DefaultPort(target.Scheme) { // Host without the default port; the dial adds it back
 		target.Host = strings.TrimSuffix(target.Host, ":"+target.Port())
 	}
 	p := &Proxy{cfg: cfg, target: &target, canon: cfg.Guard != nil || strings.Trim(target.Path, "/") != "", origin: originOf(&target), inj: inj, tr: tr,
@@ -279,14 +276,5 @@ func originOf(u *url.URL) origin {
 		return origin{}
 	}
 	scheme := strings.ToLower(u.Scheme)
-	return origin{scheme: scheme, host: net.JoinHostPort(strings.ToLower(u.Hostname()), cmp.Or(u.Port(), defaultPort(scheme)))}
-}
-
-// defaultPort is the port of a scheme the transport speaks: 443 for https,
-// else 80.
-func defaultPort(scheme string) string {
-	if scheme == site.SchemeHTTPS {
-		return "443"
-	}
-	return "80"
+	return origin{scheme: scheme, host: net.JoinHostPort(strings.ToLower(u.Hostname()), cmp.Or(u.Port(), site.DefaultPort(scheme)))}
 }

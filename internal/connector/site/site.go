@@ -97,7 +97,7 @@ func Upstream(c *sitev1.Config) (*url.URL, error) {
 	if err != nil || u.User != nil || !connector.ValidHost(u.Hostname()) {
 		return nil, bad
 	}
-	def := defaultPort(u.Scheme)
+	def := DefaultPort(u.Scheme)
 	port := cmp.Or(u.Port(), def)
 	if n, err := strconv.ParseUint(port, 10, 16); def == "" || err != nil || n == 0 {
 		return nil, bad
@@ -106,8 +106,9 @@ func Upstream(c *sitev1.Config) (*url.URL, error) {
 	return u, nil
 }
 
-// defaultPort is the port of scheme without one; "" for an unknown scheme.
-func defaultPort(scheme string) string {
+// DefaultPort is the port of scheme without one: 443 for https, 80 for http
+// and h2c; "" for an unknown scheme.
+func DefaultPort(scheme string) string {
 	switch scheme {
 	case SchemeHTTPS:
 		return "443"

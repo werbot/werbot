@@ -155,3 +155,10 @@ func TestReservedCookieName(t *testing.T) {
 		assert.False(t, ReservedCookieName(name), name)
 	}
 }
+
+func TestDefaultPort(t *testing.T) {
+	assert.Equal(t, "443", DefaultPort(SchemeHTTPS))
+	assert.Equal(t, "80", DefaultPort(SchemeHTTP))
+	assert.Equal(t, "80", DefaultPort(SchemeH2C))
+	assert.Empty(t, DefaultPort("ftp"))
+}
