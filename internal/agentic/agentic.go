@@ -107,7 +107,7 @@ func New(pool *pgxpool.Pool, emails EmailQueue, cfg Config) *Service {
 	return &Service{pool: pool, emails: emails, cfg: cfg}
 }
 
-func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(Store, pgx.Tx) error) error {
+func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
 

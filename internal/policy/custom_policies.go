@@ -67,7 +67,7 @@ func (s *Service) ListCustomPolicies(ctx context.Context, orgID uuid.UUID) ([]Cu
 
 // CreateCustomPolicy adds a custom policy to orgID; a permit in it widens access.
 func (s *Service) CreateCustomPolicy(ctx context.Context, orgID uuid.UUID, in CustomPolicyInput) (CustomPolicy, error) {
-	return s.writeCustomPolicy(ctx, orgID, in, "custom_policy.create", func(st Store, actor uuid.UUID) (dbq.CustomPolicy, error) {
+	return s.writeCustomPolicy(ctx, orgID, in, "custom_policy.create", func(st *dbq.Queries, actor uuid.UUID) (dbq.CustomPolicy, error) {
 		return insertCustomPolicy(ctx, st, orgID, actor, in)
 	})
 }
@@ -83,7 +83,7 @@ func (s *Service) CreateCustomTx(ctx context.Context, tx pgx.Tx, p principal.Pri
 	}
 	var id uuid.UUID
 	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-		return applyTx(ctx, sp, p.OrgID, p.UserID, func(st Store, actor uuid.UUID) (change, error) {
+		return applyTx(ctx, sp, p.OrgID, p.UserID, func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 			row, err := insertCustomPolicy(ctx, st, p.OrgID, actor, pol)
 			if err != nil {
 				return change{}, err
@@ -103,26 +103,26 @@ func (s *Service) CreateCustomTx(ctx context.Context, tx pgx.Tx, p principal.Pri
 	return id, nil
 }
 
-func insertCustomPolicy(ctx context.Context, st Store, orgID, actor uuid.UUID, in CustomPolicyInput) (dbq.CustomPolicy, error) {
+func insertCustomPolicy(ctx context.Context, st *dbq.Queries, orgID, actor uuid.UUID, in CustomPolicyInput) (dbq.CustomPolicy, error) {
 	return st.CreateCustomPolicy(ctx, dbq.CreateCustomPolicyParams{OrgID: orgID, Name: in.Name, Cedar: in.Cedar, Enabled: in.Enabled,
 		CreatedBy: &actor})
 }
 
 // UpdateCustomPolicy replaces the custom policy id as a whole.
 func (s *Service) UpdateCustomPolicy(ctx context.Context, orgID, id uuid.UUID, in CustomPolicyInput) (CustomPolicy, error) {
-	return s.writeCustomPolicy(ctx, orgID, in, "custom_policy.update", func(st Store, _ uuid.UUID) (dbq.CustomPolicy, error) {
+	return s.writeCustomPolicy(ctx, orgID, in, "custom_policy.update", func(st *dbq.Queries, _ uuid.UUID) (dbq.CustomPolicy, error) {
 		return st.UpdateCustomPolicy(ctx, dbq.UpdateCustomPolicyParams{OrgID: orgID, ID: id, Name: in.Name, Cedar: in.Cedar, Enabled: in.Enabled})
 	})
 }
 
 // writeCustomPolicy validates in and runs write in one audited transaction.
 func (s *Service) writeCustomPolicy(ctx context.Context, orgID uuid.UUID, in CustomPolicyInput, action string,
-	write func(Store, uuid.UUID) (dbq.CustomPolicy, error)) (CustomPolicy, error) {
+	write func(*dbq.Queries, uuid.UUID) (dbq.CustomPolicy, error)) (CustomPolicy, error) {
 	if err := in.validate(); err != nil {
 		return CustomPolicy{}, err
 	}
 	var out CustomPolicy
-	err := s.apply(ctx, orgID, "custom policy", func(st Store, actor uuid.UUID) (change, error) {
+	err := s.apply(ctx, orgID, "custom policy", func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 		row, err := write(st, actor)
 		out = toCustomPolicy(row)
 		return customPolicyChange(action, row), err
@@ -132,7 +132,7 @@ func (s *Service) writeCustomPolicy(ctx context.Context, orgID uuid.UUID, in Cus
 
 // DeleteCustomPolicy removes the custom policy id.
 func (s *Service) DeleteCustomPolicy(ctx context.Context, orgID, id uuid.UUID) error {
-	return s.apply(ctx, orgID, "custom policy", func(st Store, _ uuid.UUID) (change, error) {
+	return s.apply(ctx, orgID, "custom policy", func(st *dbq.Queries, _ uuid.UUID) (change, error) {
 		row, err := st.DeleteCustomPolicy(ctx, dbq.DeleteCustomPolicyParams{OrgID: orgID, ID: id})
 		return customPolicyChange("custom_policy.delete", row), err
 	})

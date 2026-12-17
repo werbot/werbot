@@ -164,7 +164,7 @@ func (s *Service) ListCommandRules(ctx context.Context, orgID uuid.UUID) ([]Comm
 
 // CreateCommandRule adds a command rule to orgID.
 func (s *Service) CreateCommandRule(ctx context.Context, orgID uuid.UUID, in CommandRuleInput) (CommandRule, error) {
-	return s.writeCommandRule(ctx, orgID, in, "command_rule.create", func(st Store, arg dbq.UpdateCommandRuleParams, actor uuid.UUID) (dbq.CommandRule, error) {
+	return s.writeCommandRule(ctx, orgID, in, "command_rule.create", func(st *dbq.Queries, arg dbq.UpdateCommandRuleParams, actor uuid.UUID) (dbq.CommandRule, error) {
 		return st.CreateCommandRule(ctx, dbq.CreateCommandRuleParams{OrgID: arg.OrgID, Name: arg.Name, Subjects: arg.Subjects,
 			ResourceSelector: arg.ResourceSelector, Classes: arg.Classes, Effect: arg.Effect, Message: arg.Message, CreatedBy: &actor})
 	})
@@ -172,7 +172,7 @@ func (s *Service) CreateCommandRule(ctx context.Context, orgID uuid.UUID, in Com
 
 // UpdateCommandRule replaces the command rule id as a whole.
 func (s *Service) UpdateCommandRule(ctx context.Context, orgID, id uuid.UUID, in CommandRuleInput) (CommandRule, error) {
-	return s.writeCommandRule(ctx, orgID, in, "command_rule.update", func(st Store, arg dbq.UpdateCommandRuleParams, _ uuid.UUID) (dbq.CommandRule, error) {
+	return s.writeCommandRule(ctx, orgID, in, "command_rule.update", func(st *dbq.Queries, arg dbq.UpdateCommandRuleParams, _ uuid.UUID) (dbq.CommandRule, error) {
 		arg.ID = id
 		return st.UpdateCommandRule(ctx, arg)
 	})
@@ -180,7 +180,7 @@ func (s *Service) UpdateCommandRule(ctx context.Context, orgID, id uuid.UUID, in
 
 // writeCommandRule validates in and runs write with its row in one audited transaction.
 func (s *Service) writeCommandRule(ctx context.Context, orgID uuid.UUID, in CommandRuleInput, action string,
-	write func(Store, dbq.UpdateCommandRuleParams, uuid.UUID) (dbq.CommandRule, error)) (CommandRule, error) {
+	write func(*dbq.Queries, dbq.UpdateCommandRuleParams, uuid.UUID) (dbq.CommandRule, error)) (CommandRule, error) {
 	if err := in.validate(); err != nil {
 		return CommandRule{}, err
 	}
@@ -190,7 +190,7 @@ func (s *Service) writeCommandRule(ctx context.Context, orgID uuid.UUID, in Comm
 		return CommandRule{}, err
 	}
 	var out CommandRule
-	err = s.apply(ctx, orgID, "command rule", func(st Store, actor uuid.UUID) (change, error) {
+	err = s.apply(ctx, orgID, "command rule", func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 		if err := checkRefs(ctx, st, orgID, in.Subjects, in.Selector); err != nil {
 			return change{}, err
 		}
@@ -206,7 +206,7 @@ func (s *Service) writeCommandRule(ctx context.Context, orgID uuid.UUID, in Comm
 
 // DeleteCommandRule removes the command rule id.
 func (s *Service) DeleteCommandRule(ctx context.Context, orgID, id uuid.UUID) error {
-	return s.apply(ctx, orgID, "command rule", func(st Store, _ uuid.UUID) (change, error) {
+	return s.apply(ctx, orgID, "command rule", func(st *dbq.Queries, _ uuid.UUID) (change, error) {
 		row, err := st.DeleteCommandRule(ctx, dbq.DeleteCommandRuleParams{OrgID: orgID, ID: id})
 		return commandRuleChange("command_rule.delete", row), err
 	})
@@ -246,7 +246,7 @@ func (s *Service) CreateClassRule(ctx context.Context, orgID uuid.UUID, pattern 
 		return ClassRule{}, fmt.Errorf("%w: %w", apperr.ErrInvalidArgument, err)
 	}
 	var out ClassRule
-	err := s.apply(ctx, orgID, "class rule", func(st Store, actor uuid.UUID) (change, error) {
+	err := s.apply(ctx, orgID, "class rule", func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 		row, err := st.CreateClassRule(ctx, dbq.CreateClassRuleParams{OrgID: orgID, Pattern: pattern, Classes: classes, CreatedBy: &actor})
 		out = toClassRule(row)
 		return classRuleChange("class_rule.create", row), err
@@ -256,7 +256,7 @@ func (s *Service) CreateClassRule(ctx context.Context, orgID uuid.UUID, pattern 
 
 // DeleteClassRule removes the class rule id.
 func (s *Service) DeleteClassRule(ctx context.Context, orgID, id uuid.UUID) error {
-	return s.apply(ctx, orgID, "class rule", func(st Store, _ uuid.UUID) (change, error) {
+	return s.apply(ctx, orgID, "class rule", func(st *dbq.Queries, _ uuid.UUID) (change, error) {
 		row, err := st.DeleteClassRule(ctx, dbq.DeleteClassRuleParams{OrgID: orgID, ID: id})
 		return classRuleChange("class_rule.delete", row), err
 	})

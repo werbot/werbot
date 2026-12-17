@@ -45,7 +45,7 @@ type CA struct {
 
 // toCA converts row, counting the hosts a target or host CA rotation still
 // waits for.
-func toCA(ctx context.Context, st Store, row dbq.OrgCa) (CA, error) {
+func toCA(ctx context.Context, st *dbq.Queries, row dbq.OrgCa) (CA, error) {
 	ca := CA{Purpose: row.Purpose, Generation: int(row.Generation), PublicKey: row.PublicKey,
 		RotationState: row.RotationState, RotationStartedAt: row.RotationStartedAt}
 	if row.NextPublicKey != nil {
@@ -140,7 +140,7 @@ func (s *Service) StartRotation(ctx context.Context, p principal.Principal, purp
 	if err != nil {
 		return CA{}, err
 	}
-	ca, err := s.rotate(ctx, p, purpose, "ca.rotation.start", func(st Store, locked CA) (dbq.OrgCa, map[string]any, error) {
+	ca, err := s.rotate(ctx, p, purpose, "ca.rotation.start", func(st *dbq.Queries, locked CA) (dbq.OrgCa, map[string]any, error) {
 		if locked.RotationState == rotationRotating {
 			return dbq.OrgCa{}, nil, errRotating
 		}
@@ -164,7 +164,7 @@ func (s *Service) FinishRotation(ctx context.Context, p principal.Principal, pur
 	if purpose == CAPurposeOAuth {
 		return s.finishOAuthRotation(ctx, p, force)
 	}
-	return s.rotate(ctx, p, purpose, "ca.rotation.finish", func(st Store, locked CA) (dbq.OrgCa, map[string]any, error) {
+	return s.rotate(ctx, p, purpose, "ca.rotation.finish", func(st *dbq.Queries, locked CA) (dbq.OrgCa, map[string]any, error) {
 		if err := finishRefusal(locked, force); err != nil {
 			return dbq.OrgCa{}, nil, err
 		}
@@ -200,7 +200,7 @@ func finishRefusal(locked CA, force bool) error {
 
 // rotationStep changes the locked CA and returns the changed row and the
 // audit data beyond purpose and generation.
-type rotationStep func(st Store, locked CA) (dbq.OrgCa, map[string]any, error)
+type rotationStep func(st *dbq.Queries, locked CA) (dbq.OrgCa, map[string]any, error)
 
 // rotate runs step on the CA of purpose locked FOR UPDATE and audits action
 // with the resulting generation, in one transaction of the caller's

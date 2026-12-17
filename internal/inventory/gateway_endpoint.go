@@ -80,7 +80,7 @@ func validateWSURL(s string) error {
 // Update replaces both addresses clients dial for the pool; "" resets one. Owners and admins only.
 func (g *Gateways) Update(ctx context.Context, id uuid.UUID, sshAddress, wsURL string) (Gateway, error) {
 	var out Gateway
-	err := g.admin(ctx, func(p principal.Principal, st Store, tx pgx.Tx) error {
+	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		if err := errors.Join(validAddress(sshAddress), validateWSURL(wsURL)); err != nil {
 			return err
 		}

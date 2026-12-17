@@ -161,7 +161,7 @@ func (u *Upstream) ListConnections(ctx context.Context, p principal.Principal) (
 		return nil, err
 	}
 	var rows []dbq.ListUpstreamTokensRow
-	err = u.s.tx(ctx, p.OrgID, func(st Store, _ pgx.Tx) (err error) {
+	err = u.s.tx(ctx, p.OrgID, func(st *dbq.Queries, _ pgx.Tx) (err error) {
 		rows, err = st.ListUpstreamTokens(ctx, dbq.ListUpstreamTokensParams{OrgID: p.OrgID, UserID: p.UserID})
 		return err
 	})
@@ -185,7 +185,7 @@ func (u *Upstream) ListConnections(ctx context.Context, p principal.Principal) (
 
 // Disconnect deletes p's token for the resource; none stored is not an error.
 func (u *Upstream) Disconnect(ctx context.Context, p principal.Principal, resourceID uuid.UUID) error {
-	return u.s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
+	return u.s.tx(ctx, p.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		n, err := st.DeleteUpstreamToken(ctx, dbq.DeleteUpstreamTokenParams{OrgID: p.OrgID, UserID: p.UserID, ResourceID: resourceID})
 		if err != nil || n == 0 {
 			return err

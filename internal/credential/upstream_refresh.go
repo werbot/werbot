@@ -90,7 +90,7 @@ func (u *Upstream) ensure(ctx context.Context, key dbq.GetUpstreamTokenParams, r
 		// Detached: once the server answered, the old refresh token is spent;
 		// a caller that goes away must not lose the new one before COMMIT.
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTxTimeout)
-		err = u.s.tx(rctx, key.OrgID, func(st Store, tx pgx.Tx) (err error) {
+		err = u.s.tx(rctx, key.OrgID, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 			out, row, err = u.locked(rctx, st, tx, key, pl, force)
 			return err
 		})
@@ -124,7 +124,7 @@ func (u *Upstream) plan(ctx context.Context, key dbq.GetUpstreamTokenParams, row
 
 // locked re-reads the row under its lock and refreshes it with pl unless
 // another call already did; it uses tx only.
-func (u *Upstream) locked(ctx context.Context, st Store, tx pgx.Tx, key dbq.GetUpstreamTokenParams, pl refreshPlan, force bool) (issued, dbq.GetUpstreamTokenRow, error) {
+func (u *Upstream) locked(ctx context.Context, st *dbq.Queries, tx pgx.Tx, key dbq.GetUpstreamTokenParams, pl refreshPlan, force bool) (issued, dbq.GetUpstreamTokenRow, error) {
 	lr, err := st.LockUpstreamToken(ctx, dbq.LockUpstreamTokenParams(key))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return issued{}, dbq.GetUpstreamTokenRow{}, ErrUpstreamNotConnected
@@ -146,7 +146,7 @@ func (u *Upstream) locked(ctx context.Context, st Store, tx pgx.Tx, key dbq.GetU
 
 // refreshRow posts the row's refresh token under its lock and stores the
 // answer; a refused grant deletes the row with its audit event.
-func (u *Upstream) refreshRow(ctx context.Context, st Store, tx pgx.Tx, key dbq.GetUpstreamTokenParams, pl refreshPlan, r dbq.GetUpstreamTokenRow, force bool) (issued, error) {
+func (u *Upstream) refreshRow(ctx context.Context, st *dbq.Queries, tx pgx.Tx, key dbq.GetUpstreamTokenParams, pl refreshPlan, r dbq.GetUpstreamTokenRow, force bool) (issued, error) {
 	if r.RefreshCiphertext == nil {
 		return issued{}, ErrUpstreamNotConnected
 	}

@@ -9,7 +9,7 @@ import (
 )
 
 // newStore binds the queries to db: a dbx transaction or a dbx.Read.
-func newStore(db dbq.DBTX) Store { return dbq.New(db) }
+func newStore(db dbq.DBTX) *dbq.Queries { return dbq.New(db) }
 
 // isForeignKeyViolation reports SQLSTATE 23503.
 func isForeignKeyViolation(err error) bool {

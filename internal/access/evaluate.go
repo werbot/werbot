@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -32,7 +33,7 @@ type evaluator struct {
 	eligible func(a Approval, user uuid.UUID) (bool, error)
 }
 
-func loadEvaluator(ctx context.Context, st Store, orgID uuid.UUID) (evaluator, error) {
+func loadEvaluator(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) (evaluator, error) {
 	e := evaluator{names: map[uuid.UUID]string{}, members: map[uuid.UUID]member{}}
 	prows, err := st.ListApprovalPolicies(ctx, orgID)
 	if err != nil {

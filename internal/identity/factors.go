@@ -43,7 +43,7 @@ func (s *Service) ListFactors(ctx context.Context, p principal.Principal) ([]Fac
 	return fs, err
 }
 
-func listFactors(ctx context.Context, st Store, userID uuid.UUID) ([]Factor, error) {
+func listFactors(ctx context.Context, st *dbq.Queries, userID uuid.UUID) ([]Factor, error) {
 	keys, err := st.ListWebAuthnFactors(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (s *Service) DeleteFactor(ctx context.Context, p principal.Principal, id st
 	})
 }
 
-func deleteFactor(ctx context.Context, st Store, userID uuid.UUID, kind string, keyID uuid.UUID) (int64, error) {
+func deleteFactor(ctx context.Context, st *dbq.Queries, userID uuid.UUID, kind string, keyID uuid.UUID) (int64, error) {
 	switch kind {
 	case factorTOTP:
 		return st.DeleteTOTPSecret(ctx, userID)
@@ -112,7 +112,7 @@ func deleteFactor(ctx context.Context, st Store, userID uuid.UUID, kind string, 
 // keepRequiredFactor refuses a state where p has no factor left although
 // org_setting.require_mfa asks one of p's role ("all", or "admins" for owners
 // and admins).
-func keepRequiredFactor(ctx context.Context, st Store, p principal.Principal) error {
+func keepRequiredFactor(ctx context.Context, st *dbq.Queries, p principal.Principal) error {
 	has, err := st.HasFactor(ctx, p.UserID)
 	if err != nil || has {
 		return err

@@ -81,7 +81,7 @@ func (x sdkApprovals) Decide(ctx context.Context, approvalID, actorUserID uuid.U
 	if err != nil {
 		return err
 	}
-	return sdkErr(x.s.tx(ctx, a.OrgID, actorUserID, func(st Store, tx pgx.Tx) error {
+	return sdkErr(x.s.tx(ctx, a.OrgID, actorUserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		_, err := x.s.voteOn(ctx, st, tx, a.OrgID, actorUserID, approvalID, in, set)
 		return err
 	}))
@@ -89,7 +89,7 @@ func (x sdkApprovals) Decide(ctx context.Context, approvalID, actorUserID uuid.U
 
 // voteOn is vote on approval id of orgID, which exists: a user who does
 // not see it may not vote on it.
-func (s *Service) voteOn(ctx context.Context, st Store, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
+func (s *Service) voteOn(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, user, id uuid.UUID, in voteInput, set Settings) (Approval, error) {
 	out, err := s.vote(ctx, st, tx, orgID, user, id, in, set)
 	if errors.Is(err, errNotFound) {
 		return Approval{}, errCannotDecide
@@ -139,7 +139,7 @@ func (s *Service) autoVote(ctx context.Context, tx pgx.Tx, org, id uuid.UUID, v 
 
 // grantSettings are the grant limits of orgID, read with st: the settings
 // source would take a second connection while the caller's tx holds one.
-func grantSettings(ctx context.Context, st Store, orgID uuid.UUID) (Settings, error) {
+func grantSettings(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) (Settings, error) {
 	r, err := st.GrantSettings(ctx, orgID)
 	return Settings{GrantDefaultTTL: time.Duration(r.GrantDefaultTtlSecs) * time.Second,
 		GrantMaxTTL: time.Duration(r.GrantMaxTtlSecs) * time.Second}, err
@@ -249,7 +249,7 @@ func (s *Service) voteOf(decision, comment, via string) (voteInput, error) {
 
 // txOrg is the organization of approval id when it is the organization of
 // the transaction of st.
-func txOrg(ctx context.Context, st Store, id uuid.UUID) (uuid.UUID, error) {
+func txOrg(ctx context.Context, st *dbq.Queries, id uuid.UUID) (uuid.UUID, error) {
 	org, err := st.ApprovalOrg(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, errApprovalNotFound

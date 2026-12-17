@@ -159,7 +159,7 @@ func (h *Hosts) prepare(ctx context.Context, e *enrollment) error {
 
 // read finds the token, its organization and the host of the key; a known
 // host keeps its serial, a new one draws one.
-func (h *Hosts) read(ctx context.Context, st Store, e *enrollment) error {
+func (h *Hosts) read(ctx context.Context, st *dbq.Queries, e *enrollment) error {
 	tok, err := st.FindHostJoinToken(ctx, hostTokenHash(e.in.Token))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrInvalidJoinToken
@@ -183,7 +183,7 @@ func (h *Hosts) read(ctx context.Context, st Store, e *enrollment) error {
 
 // drawSerial picks a serial no host of the organization holds, drawing
 // again once on a collision (G5).
-func (h *Hosts) drawSerial(ctx context.Context, st Store, e *enrollment) error {
+func (h *Hosts) drawSerial(ctx context.Context, st *dbq.Queries, e *enrollment) error {
 	for range 2 {
 		e.serial = h.serial()
 		taken, err := st.SSHHostSerialTaken(ctx, dbq.SSHHostSerialTakenParams{OrgID: e.tok.OrgID, CertSerial: int64(e.serial)}) //nolint:gosec // 63-bit serial

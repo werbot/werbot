@@ -40,7 +40,7 @@ type tokenClaims struct {
 
 // issueToken stores a new token of kind and returns its raw value, which
 // exists nowhere else: the database keeps only its hash.
-func issueToken(ctx context.Context, st Store, kind string, c tokenClaims) (string, error) {
+func issueToken(ctx context.Context, st *dbq.Queries, kind string, c tokenClaims) (string, error) {
 	ttl, ok := tokenTTL[kind]
 	if !ok {
 		return "", fmt.Errorf("unknown token kind %q", kind)
@@ -60,7 +60,7 @@ func issueToken(ctx context.Context, st Store, kind string, c tokenClaims) (stri
 // consumeToken marks the token used and returns its claims. Run it in the
 // transaction of the effect: if the effect fails, the token is not spent.
 // An unknown, wrong-kind, used or expired token is ErrNotFound.
-func consumeToken(ctx context.Context, st Store, kind, raw string) (tokenClaims, error) {
+func consumeToken(ctx context.Context, st *dbq.Queries, kind, raw string) (tokenClaims, error) {
 	row, err := st.ConsumeOneTimeToken(ctx, dbq.ConsumeOneTimeTokenParams{TokenHash: hashSecret(raw), Kind: kind})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return tokenClaims{}, fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)

@@ -38,7 +38,7 @@ func toHost(r dbq.ListSSHHostsRow) Host {
 // List returns the hosts of p's organization, oldest first.
 func (h *Hosts) List(ctx context.Context, p principal.Principal) ([]Host, error) {
 	var out []Host
-	err := h.admin(ctx, p, func(st Store, _ pgx.Tx) error {
+	err := h.admin(ctx, p, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListSSHHosts(ctx, p.OrgID)
 		for _, r := range rows {
 			out = append(out, toHost(r))
@@ -52,7 +52,7 @@ func (h *Hosts) List(ctx context.Context, p principal.Principal) ([]Host, error)
 // snapshot, and the host can neither renew nor enroll again. Revoking twice
 // keeps the first time and audits only the first.
 func (h *Hosts) Revoke(ctx context.Context, p principal.Principal, id uuid.UUID) error {
-	return h.admin(ctx, p, func(st Store, tx pgx.Tx) error {
+	return h.admin(ctx, p, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := st.RevokeSSHHost(ctx, dbq.RevokeSSHHostParams{ID: id, OrgID: p.OrgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errHostNotFound

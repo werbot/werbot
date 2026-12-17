@@ -6,13 +6,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
 // createTx runs a new access request inside the transaction: policy lookup, then an
 // instant approval (auto, break-glass, auto conditions holding on attrs) or
 // a pending request with mail to approvers.
-func (s *Service) createTx(ctx context.Context, st Store, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings, attrs map[string]any) error {
+func (s *Service) createTx(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a *Approval, in CreateRequestInput, set Settings, attrs map[string]any) error {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
 		return err
@@ -66,7 +67,7 @@ func requestTerms(e evaluator, a Approval) (terms, error) {
 
 // createPending stores a as pending, audits it, runs the hooks, tells the
 // channels and mails its approvers.
-func (s *Service) createPending(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a *Approval, t terms, set Settings) error {
+func (s *Service) createPending(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a *Approval, t terms, set Settings) error {
 	to, err := s.storePending(ctx, st, tx, e, a, e.approvers(*a, t), set.RequestPendingTTL)
 	if err != nil {
 		return err

@@ -57,7 +57,7 @@ func (s *Service) Deny(ctx context.Context, orgID uuid.UUID, ds []Denial) error 
 // writeDenial audits one denial: "session.command_denied" for a command refused
 // inside a session of orgID (skipped when the session is not one of orgID),
 // else "session.deny".
-func writeDenial(ctx context.Context, tx pgx.Tx, st Store, orgID uuid.UUID, d Denial, ids map[string]string, members []uuid.UUID) error {
+func writeDenial(ctx context.Context, tx pgx.Tx, st *dbq.Queries, orgID uuid.UUID, d Denial, ids map[string]string, members []uuid.UUID) error {
 	target, ok := ids[d.Resource]
 	if !ok {
 		target = d.Resource

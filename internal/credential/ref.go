@@ -37,7 +37,7 @@ func (s *Service) setRef(ctx context.Context, arg dbq.UpsertCredentialParams, re
 	}
 	canonical := r.String()
 	arg.Ref = &canonical
-	return s.write(ctx, arg, func(st Store) error { return s.refStoreAllows(ctx, st, arg.OrgID, arg.ResourceID, r) })
+	return s.write(ctx, arg, func(st *dbq.Queries) error { return s.refStoreAllows(ctx, st, arg.OrgID, arg.ResourceID, r) })
 }
 
 // checkRefKind refuses a kind without a value check and the kinds the server
@@ -54,7 +54,7 @@ func checkRefKind(kind connector.CredentialKind) error {
 
 // refStoreAllows checks that the store of r exists in orgID, is offered to
 // the pool of resourceID and allows r (refAllowed).
-func (s *Service) refStoreAllows(ctx context.Context, st Store, orgID, resourceID uuid.UUID, r secrets.Ref) error {
+func (s *Service) refStoreAllows(ctx context.Context, st *dbq.Queries, orgID, resourceID uuid.UUID, r secrets.Ref) error {
 	pool, err := st.GetResourcePool(ctx, dbq.GetResourcePoolParams{ResourceID: resourceID, OrgID: orgID})
 	if err != nil {
 		return err // no row: notFound
@@ -100,7 +100,7 @@ func (s *Service) refAllowed(row dbq.ShareRefStoreRow, r secrets.Ref) error {
 // ref has no key. Only rows of orgID are read.
 func (s *Service) Refs(ctx context.Context, orgID uuid.UUID, resourceIDs []uuid.UUID) (map[uuid.UUID]map[string]string, error) {
 	out := map[uuid.UUID]map[string]string{}
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListCredentialRefs(ctx, dbq.ListCredentialRefsParams{OrgID: orgID, ResourceIds: resourceIDs})
 		for _, r := range rows {
 			if out[r.ResourceID] == nil {

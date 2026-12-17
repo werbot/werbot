@@ -54,7 +54,7 @@ func terminalRuleChange(action string, r dbq.TerminalRule) change {
 
 // loadTerminal reads the terminal rules of snap.OrgID with their selectors
 // expanded over snap.Resources, by id.
-func loadTerminal(ctx context.Context, st Store, snap *Snapshot) error {
+func loadTerminal(ctx context.Context, st *dbq.Queries, snap *Snapshot) error {
 	rows, err := st.ListTerminalRules(ctx, snap.OrgID)
 	if err != nil {
 		return err
@@ -99,7 +99,7 @@ func (s *Service) CreateTerminalRule(ctx context.Context, orgID uuid.UUID, in Te
 		return TerminalRule{}, err
 	}
 	var out TerminalRule
-	err = s.apply(ctx, orgID, "terminal rule", func(st Store, actor uuid.UUID) (change, error) {
+	err = s.apply(ctx, orgID, "terminal rule", func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 		if err := checkRefs(ctx, st, orgID, in.Subjects, in.Selector); err != nil {
 			return change{}, err
 		}
@@ -116,7 +116,7 @@ func (s *Service) CreateTerminalRule(ctx context.Context, orgID uuid.UUID, in Te
 
 // DeleteTerminalRule removes the terminal rule id.
 func (s *Service) DeleteTerminalRule(ctx context.Context, orgID, id uuid.UUID) error {
-	return s.apply(ctx, orgID, "terminal rule", func(st Store, _ uuid.UUID) (change, error) {
+	return s.apply(ctx, orgID, "terminal rule", func(st *dbq.Queries, _ uuid.UUID) (change, error) {
 		row, err := st.DeleteTerminalRule(ctx, dbq.DeleteTerminalRuleParams{OrgID: orgID, ID: id})
 		return terminalRuleChange("terminal_rule.delete", row), err
 	})

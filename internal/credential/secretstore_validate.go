@@ -116,7 +116,7 @@ func sameSettings(cur dbq.LockSecretStoreRow, store secrets.Store) error {
 }
 
 // checkPools refuses pools that are not all distinct pools of org.
-func checkPools(ctx context.Context, st Store, org uuid.UUID, ids []uuid.UUID) error {
+func checkPools(ctx context.Context, st *dbq.Queries, org uuid.UUID, ids []uuid.UUID) error {
 	n, err := st.CountOrgPools(ctx, dbq.CountOrgPoolsParams{OrgID: org, Ids: ids})
 	if err != nil {
 		return err

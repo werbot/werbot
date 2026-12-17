@@ -119,7 +119,7 @@ func (s *Service) externalSession(ctx context.Context, tx pgx.Tx, ref IdPRef, us
 }
 
 // externalUser finds or provisions the member of id, which ref links to no user.
-func externalUser(ctx context.Context, st Store, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
+func externalUser(ctx context.Context, st *dbq.Queries, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
 	if !id.EmailVerified || id.Email == "" { // an unverified email never links nor signs up
 		return uuid.Nil, ErrNoAccount
 	}
@@ -135,7 +135,7 @@ func externalUser(ctx context.Context, st Store, ref IdPRef, id ExternalIdentity
 }
 
 // signupUser creates a member without a password (owner decision O2).
-func signupUser(ctx context.Context, st Store, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
+func signupUser(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
 	login, err := uniqueLogin(ctx, st, signupLogin(email))
 	if err != nil {
 		return uuid.Nil, err
@@ -180,7 +180,7 @@ func (s *Service) revokeUserSessionsTx(ctx context.Context, tx pgx.Tx, orgID, us
 // revokeSessions ends the cookie sessions of userID in orgID and revokes its
 // CLI sessions with reason, leaving their agent runs to the caller; n counts
 // both, cli are the revoked CLI sessions.
-func revokeSessions(ctx context.Context, st Store, orgID, userID uuid.UUID, reason string) (n int64, cli []uuid.UUID, err error) {
+func revokeSessions(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID, reason string) (n int64, cli []uuid.UUID, err error) {
 	if n, err = st.DeleteOrgUserSessions(ctx, dbq.DeleteOrgUserSessionsParams{OrgID: orgID, UserID: userID}); err != nil {
 		return 0, nil, err
 	}

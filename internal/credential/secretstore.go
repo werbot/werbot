@@ -58,7 +58,7 @@ var (
 // ListSecretStores returns the stores of the organization of p by name.
 func (s *Service) ListSecretStores(ctx context.Context, p principal.Principal) ([]SecretStore, error) {
 	var out []SecretStore
-	err := s.tx(ctx, p.OrgID, func(st Store, _ pgx.Tx) (err error) {
+	err := s.tx(ctx, p.OrgID, func(st *dbq.Queries, _ pgx.Tx) (err error) {
 		out, err = listStores(ctx, st, p.OrgID, nil)
 		return err
 	})
@@ -79,7 +79,7 @@ func (s *Service) CreateSecretStore(ctx context.Context, p principal.Principal, 
 		return SecretStore{}, invalid("auth secret is required")
 	}
 	var out SecretStore
-	err = s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, p.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		if err := checkPools(ctx, st, p.OrgID, in.PoolIDs); err != nil {
 			return err
 		}
@@ -103,7 +103,7 @@ func (s *Service) CreateSecretStore(ctx context.Context, p principal.Principal, 
 // empty AuthSecret keeps the stored one (keepSecret) (secret_store.update).
 func (s *Service) UpdateSecretStore(ctx context.Context, p principal.Principal, id uuid.UUID, in SecretStoreInput) (SecretStore, error) {
 	var out SecretStore
-	err := s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		cur, err := st.LockSecretStore(ctx, dbq.LockSecretStoreParams{ID: id, OrgID: p.OrgID})
 		if err != nil {
 			return err
@@ -136,7 +136,7 @@ func (s *Service) UpdateSecretStore(ctx context.Context, p principal.Principal, 
 // credential of the organization refers to it (secret_store.delete). It
 // needs no license and works for a kind missing from this binary.
 func (s *Service) DeleteSecretStore(ctx context.Context, p principal.Principal, id uuid.UUID) error {
-	return storeErr(s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
+	return storeErr(s.tx(ctx, p.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		cur, err := st.LockSecretStore(ctx, dbq.LockSecretStoreParams{ID: id, OrgID: p.OrgID})
 		if err != nil {
 			return err
@@ -156,7 +156,7 @@ func (s *Service) DeleteSecretStore(ctx context.Context, p principal.Principal, 
 	}))
 }
 
-func listStores(ctx context.Context, st Store, org uuid.UUID, id *uuid.UUID) ([]SecretStore, error) {
+func listStores(ctx context.Context, st *dbq.Queries, org uuid.UUID, id *uuid.UUID) ([]SecretStore, error) {
 	rows, err := st.ListSecretStores(ctx, dbq.ListSecretStoresParams{OrgID: org, ID: id})
 	if err != nil {
 		return nil, err
@@ -173,7 +173,7 @@ func listStores(ctx context.Context, st Store, org uuid.UUID, id *uuid.UUID) ([]
 	return out, nil
 }
 
-func getStore(ctx context.Context, st Store, org, id uuid.UUID) (SecretStore, error) {
+func getStore(ctx context.Context, st *dbq.Queries, org, id uuid.UUID) (SecretStore, error) {
 	ss, err := listStores(ctx, st, org, &id)
 	if err == nil && len(ss) == 0 {
 		err = pgx.ErrNoRows

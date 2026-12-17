@@ -29,7 +29,7 @@ func (s *Service) Decide(ctx context.Context, p principal.Principal, id uuid.UUI
 		return Approval{}, err
 	}
 	var out Approval
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) (err error) {
+	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 		out, err = s.vote(ctx, st, tx, p.OrgID, p.UserID, id, voteInput{Approve: approve, Comment: comment, Via: sdk.ViaUI}, set)
 		return err
 	})
@@ -120,7 +120,7 @@ func approvedDuration(a Approval, e evaluator, set Settings) (time.Duration, err
 
 // announce tells the outcome of a decision: NOTIFY for a command, grants and
 // mail for an access request; a plan needs neither (step match reads it).
-func (s *Service) announce(ctx context.Context, st Store, tx pgx.Tx, e evaluator, a, out Approval, ts []target, approve bool, comment string) error {
+func (s *Service) announce(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a, out Approval, ts []target, approve bool, comment string) error {
 	switch a.Kind {
 	case KindPlan:
 		return nil
@@ -140,7 +140,7 @@ func (s *Service) announce(ctx context.Context, st Store, tx pgx.Tx, e evaluator
 }
 
 // decide runs the guarded update; with no row it tells an expired request from a decided one.
-func decide(ctx context.Context, st Store, arg dbq.DecideApprovalParams) (Approval, error) {
+func decide(ctx context.Context, st *dbq.Queries, arg dbq.DecideApprovalParams) (Approval, error) {
 	row, err := st.DecideApproval(ctx, arg)
 	if errors.Is(err, pgx.ErrNoRows) {
 		state, serr := st.GetApprovalState(ctx, dbq.GetApprovalStateParams{ID: arg.ID, OrgID: arg.OrgID})

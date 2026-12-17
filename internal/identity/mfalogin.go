@@ -76,7 +76,7 @@ func (s *Service) finishLogin(ctx context.Context, userID, orgID uuid.UUID, user
 // beginMFALogin issues the mfa_token of c's user when the user has a second
 // factor (TOTP or passkey), and returns the factors offerFactors lists after
 // the commit; the token is empty when the user has none.
-func beginMFALogin(ctx context.Context, st Store, c tokenClaims) (string, dbq.GetLoginFactorsRow, error) {
+func beginMFALogin(ctx context.Context, st *dbq.Queries, c tokenClaims) (string, dbq.GetLoginFactorsRow, error) {
 	f, err := st.GetLoginFactors(ctx, *c.UserID)
 	if err != nil || (!f.HasTotp && !f.HasPasskey) {
 		return "", f, err

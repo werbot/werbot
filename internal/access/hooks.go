@@ -32,7 +32,7 @@ var hookCodes = []connect.Code{connect.CodeInvalidArgument, connect.CodeFailedPr
 // and returns whom of to to mail. A hook may decide a (then no one) or add
 // approvers to its step (AddApprovers mails them; they count as
 // approvers). A pending approval no one can approve is refused.
-func (s *Service) started(ctx context.Context, st Store, tx pgx.Tx, a *Approval, to []member) ([]member, error) {
+func (s *Service) started(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a *Approval, to []member) ([]member, error) {
 	if hooks := s.ActiveHooks(); len(hooks) > 0 {
 		if err := runHooks(ctx, tx, hooks, *a); err != nil {
 			return nil, err
@@ -52,7 +52,7 @@ func (s *Service) started(ctx context.Context, st Store, tx pgx.Tx, a *Approval,
 
 // reload reads a again with its votes and added approvers; its plan steps
 // stay.
-func reload(ctx context.Context, st Store, a *Approval) error {
+func reload(ctx context.Context, st *dbq.Queries, a *Approval) error {
 	row, err := st.GetApproval(ctx, dbq.GetApprovalParams{ID: a.ID, OrgID: a.OrgID})
 	if err != nil {
 		return err

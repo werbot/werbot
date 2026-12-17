@@ -77,7 +77,7 @@ func (s *Service) ListRuns(ctx context.Context, p principal.Principal, f RunFilt
 	arg := dbq.ListRunsParams{OrgID: p.OrgID, SponsorUserID: ownSponsor(p), AgentID: f.AgentID, Status: f.Status,
 		RowOffset: int32((page - 1) * size), RowLimit: int32(size + 1)} //nolint:gosec // page <= maxPage, size <= maxRunPage
 	var out []RunView
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) (err error) {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) (err error) {
 		out, err = listRuns(ctx, st, arg)
 		return err
 	})
@@ -92,7 +92,7 @@ func (s *Service) ListRuns(ctx context.Context, p principal.Principal, f RunFilt
 // ErrNotFound).
 func (s *Service) Timeline(ctx context.Context, p principal.Principal, runID uuid.UUID) (Timeline, error) {
 	var out Timeline
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		run, err := visibleRun(ctx, st, p, runID)
 		if err != nil {
 			return err
@@ -106,7 +106,7 @@ func (s *Service) Timeline(ctx context.Context, p principal.Principal, runID uui
 // StopRun ends a run p may see: as client_exit for its own run token, else
 // as ended_by_user.
 func (s *Service) StopRun(ctx context.Context, p principal.Principal, runID uuid.UUID) error {
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		_, err := visibleRun(ctx, st, p, runID)
 		return err
 	})
@@ -122,7 +122,7 @@ func (s *Service) StopRun(ctx context.Context, p principal.Principal, runID uuid
 
 // visibleRun reads run runID of p's organization; ErrNotFound when it is
 // missing or p may not see it.
-func visibleRun(ctx context.Context, st Store, p principal.Principal, runID uuid.UUID) (RunView, error) {
+func visibleRun(ctx context.Context, st *dbq.Queries, p principal.Principal, runID uuid.UUID) (RunView, error) {
 	rs, err := listRuns(ctx, st, dbq.ListRunsParams{OrgID: p.OrgID, ID: &runID, RowLimit: 1})
 	if err != nil {
 		return RunView{}, err
@@ -133,7 +133,7 @@ func visibleRun(ctx context.Context, st Store, p principal.Principal, runID uuid
 	return rs[0], nil
 }
 
-func listRuns(ctx context.Context, st Store, arg dbq.ListRunsParams) ([]RunView, error) {
+func listRuns(ctx context.Context, st *dbq.Queries, arg dbq.ListRunsParams) ([]RunView, error) {
 	rows, err := st.ListRuns(ctx, arg)
 	if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func listRuns(ctx context.Context, st Store, arg dbq.ListRunsParams) ([]RunView,
 }
 
 // timeline reads the tool calls, sessions, approvals and denials of run.
-func timeline(ctx context.Context, st Store, orgID uuid.UUID, run RunView) (Timeline, error) {
+func timeline(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, run RunView) (Timeline, error) {
 	out := Timeline{Run: run}
 	var err error
 	if out.ToolCalls, err = st.RunToolCalls(ctx, dbq.RunToolCallsParams{OrgID: orgID, RunID: run.ID}); err != nil {
@@ -163,7 +163,7 @@ func timeline(ctx context.Context, st Store, orgID uuid.UUID, run RunView) (Time
 }
 
 // runDenials reads the session.deny events of run runID.
-func runDenials(ctx context.Context, st Store, orgID, runID uuid.UUID) ([]RunDenial, error) {
+func runDenials(ctx context.Context, st *dbq.Queries, orgID, runID uuid.UUID) ([]RunDenial, error) {
 	rows, err := st.RunDenials(ctx, dbq.RunDenialsParams{OrgID: &orgID, RunID: runID.String()})
 	if err != nil {
 		return nil, err

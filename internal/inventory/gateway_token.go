@@ -53,7 +53,7 @@ func parseJoinToken(token string) (hash []byte, fingerprint string, ok bool) {
 }
 
 // issueJoinToken stores a new token of gatewayID (ErrNotFound outside orgID) and audits it.
-func (g *Gateways) issueJoinToken(ctx context.Context, st Store, tx pgx.Tx, a actor, orgID, gatewayID uuid.UUID,
+func (g *Gateways) issueJoinToken(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a actor, orgID, gatewayID uuid.UUID,
 	ttl time.Duration, maxUses int32,
 ) (id uuid.UUID, token string, expiresAt time.Time, err error) {
 	token, hash, err := g.newJoinToken()
@@ -97,7 +97,7 @@ func (g *Gateways) CreateJoinToken(ctx context.Context, gatewayID uuid.UUID, ttl
 		token     string
 		expiresAt time.Time
 	)
-	err := g.admin(ctx, func(p principal.Principal, st Store, tx pgx.Tx) (err error) {
+	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) (err error) {
 		id, token, expiresAt, err = g.issueJoinToken(ctx, st, tx, userActor(ctx, p), p.OrgID, gatewayID, ttl, uses)
 		return err
 	})
@@ -110,7 +110,7 @@ func (g *Gateways) CreateJoinToken(ctx context.Context, gatewayID uuid.UUID, ttl
 // ListJoinTokens returns the tokens of a pool, oldest first.
 func (g *Gateways) ListJoinTokens(ctx context.Context, gatewayID uuid.UUID) ([]JoinToken, error) {
 	var out []JoinToken
-	err := g.admin(ctx, func(p principal.Principal, st Store, _ pgx.Tx) error {
+	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListJoinTokens(ctx, dbq.ListJoinTokensParams{GatewayID: gatewayID, OrgID: p.OrgID})
 		for _, r := range rows {
 			out = append(out, JoinToken{ID: r.ID, MaxUses: int(r.MaxUses), Uses: int(r.Uses), ExpiresAt: r.ExpiresAt,
@@ -124,7 +124,7 @@ func (g *Gateways) ListJoinTokens(ctx context.Context, gatewayID uuid.UUID) ([]J
 // RevokeJoinToken stops a token from enrolling; revoking twice keeps the
 // first time and audits only the first.
 func (g *Gateways) RevokeJoinToken(ctx context.Context, id uuid.UUID) error {
-	return g.admin(ctx, func(p principal.Principal, st Store, tx pgx.Tx) error {
+	return g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		row, err := st.RevokeJoinToken(ctx, dbq.RevokeJoinTokenParams{ID: id, OrgID: p.OrgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("join token not found: %w", apperr.ErrNotFound)
@@ -161,7 +161,7 @@ func (g *Gateways) CreateSystemJoinToken(ctx context.Context, orgID uuid.UUID) (
 }
 
 // createSystemPool creates the pool "local"; a concurrent creator may win the race.
-func (g *Gateways) createSystemPool(ctx context.Context, st Store, tx pgx.Tx, sys actor, orgID uuid.UUID) (uuid.UUID, error) {
+func (g *Gateways) createSystemPool(ctx context.Context, st *dbq.Queries, tx pgx.Tx, sys actor, orgID uuid.UUID) (uuid.UUID, error) {
 	ct, keyID, err := g.newHostKey()
 	if err != nil {
 		return uuid.Nil, err

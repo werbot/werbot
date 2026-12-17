@@ -30,7 +30,7 @@ func (s *Service) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.
 
 // checkEnabled refuses userID when its membership of orgID is disabled; no
 // membership is not refused here.
-func checkEnabled(ctx context.Context, st Store, orgID, userID uuid.UUID) error {
+func checkEnabled(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
 	r, err := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

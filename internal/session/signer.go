@@ -42,7 +42,7 @@ func LoadSigner(ctx context.Context, pool *pgxpool.Pool, box *secretbox.Box) (*S
 	return s, nil
 }
 
-func createSigningKey(ctx context.Context, st Store, box *secretbox.Box) (dbq.GetSigningKeyRow, error) {
+func createSigningKey(ctx context.Context, st *dbq.Queries, box *secretbox.Box) (dbq.GetSigningKeyRow, error) {
 	pub, priv, err := ed25519.GenerateKey(crand.Reader)
 	if err != nil {
 		return dbq.GetSigningKeyRow{}, err

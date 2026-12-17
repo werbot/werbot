@@ -90,7 +90,7 @@ func (s *Service) IssueUserCert(ctx context.Context, p principal.Principal, pub 
 // certificate's principal. A disabled member is ErrMembershipDisabled;
 // anything else is ErrNotFound.
 func (s *Service) AuthenticateCert(ctx context.Context, orgID uuid.UUID, id sshca.Identity) (UserRef, error) {
-	return s.lookupRef(orgID, func(st Store) (dbq.LookupLoginUserRow, error) {
+	return s.lookupRef(orgID, func(st *dbq.Queries) (dbq.LookupLoginUserRow, error) {
 		r, err := st.LookupCertUser(ctx, dbq.LookupCertUserParams{ID: id.CLISessionID, OrgID: orgID, UserID: id.UserID, Login: id.Login})
 		return dbq.LookupLoginUserRow(r), err
 	})

@@ -57,7 +57,7 @@ func checkRole(p principal.Principal, role string) error {
 // change an owner. Owner rows are locked first, as ensureNotLastOwner does,
 // so concurrent role changes take their locks in one order. Under that lock
 // an owner principal must still be an owner: the session role may be stale.
-func lockTarget(ctx context.Context, st Store, p principal.Principal, userID uuid.UUID) (string, error) {
+func lockTarget(ctx context.Context, st *dbq.Queries, p principal.Principal, userID uuid.UUID) (string, error) {
 	owners, err := st.LockOrgOwners(ctx, p.OrgID)
 	if err != nil {
 		return "", err
@@ -253,7 +253,7 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent st
 
 // inviteSession opens the session of an invitee who is not signed in; a user
 // with a second factor gets none ("").
-func (s *Service) inviteSession(ctx context.Context, st Store, userID, orgID uuid.UUID, userAgent string) (string, error) {
+func (s *Service) inviteSession(ctx context.Context, st *dbq.Queries, userID, orgID uuid.UUID, userAgent string) (string, error) {
 	has, err := st.HasFactor(ctx, userID)
 	if err != nil || has {
 		return "", err
@@ -264,7 +264,7 @@ func (s *Service) inviteSession(ctx context.Context, st Store, userID, orgID uui
 // inviteeUser returns the user with email after checking in.Password (a user
 // without a password never passes), or creates one from in when no user has
 // that email.
-func (s *Service) inviteeUser(ctx context.Context, st Store, email string, in AcceptInput) (uuid.UUID, error) {
+func (s *Service) inviteeUser(ctx context.Context, st *dbq.Queries, email string, in AcceptInput) (uuid.UUID, error) {
 	u, err := st.GetLoginUser(ctx, email)
 	if err == nil {
 		if err := inviteePassword(ctx, u.PasswordHash, in.Password); err != nil {

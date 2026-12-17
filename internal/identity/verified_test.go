@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -91,7 +92,7 @@ func TestResetPasswordVerifiesEmail(t *testing.T) {
 		org := seedOrg(t, pool, "Acme")
 		alice := seedUser(t, pool, org, "alice", principal.RoleOwner)
 		var raw string
-		require.NoError(t, inOrg(t, pool, org, alice, func(st Store) (err error) {
+		require.NoError(t, inOrg(t, pool, org, alice, func(st *dbq.Queries) (err error) {
 			raw, err = issueToken(context.Background(), st, tokenPasswordReset, tokenClaims{UserID: &alice})
 			return err
 		}))

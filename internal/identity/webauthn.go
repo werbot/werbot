@@ -62,7 +62,7 @@ func (u passkeyUser) WebAuthnName() string                       { return u.name
 func (u passkeyUser) WebAuthnDisplayName() string                { return u.name }
 func (u passkeyUser) WebAuthnCredentials() []webauthn.Credential { return u.creds }
 
-func loadPasskeys(ctx context.Context, st Store, userID uuid.UUID) (passkeyUser, error) {
+func loadPasskeys(ctx context.Context, st *dbq.Queries, userID uuid.UUID) (passkeyUser, error) {
 	rows, err := st.ListWebAuthnCredentials(ctx, userID)
 	u := passkeyUser{id: userID, ids: make(map[string]uuid.UUID, len(rows))}
 	for _, r := range rows {
@@ -218,7 +218,7 @@ func (s *Service) FinishWebAuthnLogin(ctx context.Context, tx pgx.Tx, orgID, use
 	return id, nil
 }
 
-func (s *Service) verifyAssertion(ctx context.Context, st Store, userID uuid.UUID, session webauthn.SessionData, parsed *protocol.ParsedCredentialAssertionData) (uuid.UUID, int64, error) {
+func (s *Service) verifyAssertion(ctx context.Context, st *dbq.Queries, userID uuid.UUID, session webauthn.SessionData, parsed *protocol.ParsedCredentialAssertionData) (uuid.UUID, int64, error) {
 	u, err := loadPasskeys(ctx, st, userID)
 	if err != nil {
 		return uuid.Nil, 0, err
@@ -232,7 +232,7 @@ func (s *Service) verifyAssertion(ctx context.Context, st Store, userID uuid.UUI
 
 // useCredential refuses a locked passkey and stores its new sign count; a
 // concurrent assertion that stored a higher count first is ErrInvalidCode.
-func useCredential(ctx context.Context, st Store, orgID, id uuid.UUID, count int64) error {
+func useCredential(ctx context.Context, st *dbq.Queries, orgID, id uuid.UUID, count int64) error {
 	locked, err := st.MFADeviceLocked(ctx, dbq.MFADeviceLockedParams{OrgID: orgID, ID: id})
 	if err != nil {
 		return err

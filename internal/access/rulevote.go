@@ -76,7 +76,7 @@ func decided(approve bool) string {
 // apply carries out v on the locked approval after a vote: a next step, an
 // expiry or a decision by by (nil: the system; an approved access request
 // gets its grant duration in l.a).
-func (s *Service) apply(ctx context.Context, st Store, tx pgx.Tx, l *locked, by *uuid.UUID, comment string, v verdict, set Settings) (Approval, error) {
+func (s *Service) apply(ctx context.Context, st *dbq.Queries, tx pgx.Tx, l *locked, by *uuid.UUID, comment string, v verdict, set Settings) (Approval, error) {
 	a := l.a
 	switch v.Status {
 	case StatusPending:
@@ -100,7 +100,7 @@ func (s *Service) apply(ctx context.Context, st Store, tx pgx.Tx, l *locked, by 
 }
 
 // expireStep expires a as the approval.expire job would.
-func (s *Service) expireStep(ctx context.Context, st Store, tx pgx.Tx, a Approval) (Approval, error) {
+func (s *Service) expireStep(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a Approval) (Approval, error) {
 	row, err := st.ExpireApproval(ctx, dbq.ExpireApprovalParams{ID: a.ID, OrgID: a.OrgID})
 	if err != nil {
 		return Approval{}, err
@@ -115,7 +115,7 @@ func (s *Service) expireStep(ctx context.Context, st Store, tx pgx.Tx, a Approva
 // tell announces out after a vote that changed it to the channels, then:
 // a new step mails whom v notifies; a decision grants, mails or sends
 // NOTIFY; an expiry mails the requester of an access request, like the job.
-func (s *Service) tell(ctx context.Context, st Store, tx pgx.Tx, l locked, out Approval, v verdict) error {
+func (s *Service) tell(ctx context.Context, st *dbq.Queries, tx pgx.Tx, l locked, out Approval, v verdict) error {
 	if out.Status == StatusPending && out.Step == l.a.Step {
 		return nil
 	}

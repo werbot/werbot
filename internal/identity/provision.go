@@ -45,7 +45,7 @@ func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in 
 }
 
 // createProvisioned creates the user email of in without a password.
-func createProvisioned(ctx context.Context, st Store, email string, in ProvisionInput) (uuid.UUID, error) {
+func createProvisioned(ctx context.Context, st *dbq.Queries, email string, in ProvisionInput) (uuid.UUID, error) {
 	login, err := uniqueLogin(ctx, st, signupLogin(cmp.Or(strings.TrimSpace(in.LoginHint), email)))
 	if err != nil {
 		return uuid.Nil, err

@@ -60,7 +60,7 @@ func (s *Service) ReportMCPTools(ctx context.Context, orgID, gatewayID, resource
 		return nil, invalid("duplicate tool name")
 	}
 	out := make([]ToolPin, 0, len(tools))
-	err := s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		cur, err := lockToolPins(ctx, st, orgID, gatewayID, resourceID)
 		if err != nil {
 			return err
@@ -94,7 +94,7 @@ func duplicateName(tools []ToolReport) bool {
 
 // lockToolPins locks the resource of a report, which must be an mcp resource
 // of the organization served by gatewayID, and reads its pins.
-func lockToolPins(ctx context.Context, st Store, orgID, gatewayID, resourceID uuid.UUID) (map[string]dbq.ResourceToolPinsRow, error) {
+func lockToolPins(ctx context.Context, st *dbq.Queries, orgID, gatewayID, resourceID uuid.UUID) (map[string]dbq.ResourceToolPinsRow, error) {
 	typ, err := st.LockReportedResource(ctx, dbq.LockReportedResourceParams{ID: resourceID, OrgID: orgID, GatewayID: &gatewayID})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && typ != mcp.TypeName {
 		return nil, fmt.Errorf("%w: not an mcp resource of this gateway", apperr.ErrPermissionDenied)
@@ -111,7 +111,7 @@ func lockToolPins(ctx context.Context, st Store, orgID, gatewayID, resourceID uu
 }
 
 // reportTool pins one reported tool against its stored pin in cur.
-func reportTool(ctx context.Context, st Store, tx pgx.Tx, orgID, resourceID uuid.UUID, cur map[string]dbq.ResourceToolPinsRow, t ToolReport) (ToolPin, error) {
+func reportTool(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, resourceID uuid.UUID, cur map[string]dbq.ResourceToolPinsRow, t ToolReport) (ToolPin, error) {
 	pin := ToolPin{ResourceID: resourceID, Tool: t.Name, Hash: t.Hash, Status: PinApproved}
 	old, ok := cur[t.Name]
 	switch {
@@ -135,7 +135,7 @@ func reportTool(ctx context.Context, st Store, tx pgx.Tx, orgID, resourceID uuid
 // ListToolPins returns the pins of a resource of the organization by tool.
 func (s *Service) ListToolPins(ctx context.Context, orgID, resourceID uuid.UUID) ([]ToolPin, error) {
 	var out []ToolPin
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListToolPins(ctx, dbq.ListToolPinsParams{ResourceID: resourceID, OrgID: orgID})
 		out = toolPins(rows)
 		return err
@@ -157,7 +157,7 @@ func (s *Service) DecideToolPin(ctx context.Context, p principal.Principal, reso
 		return ToolPin{}, invalid("unknown pin status %q", status)
 	}
 	var out ToolPin
-	err := s.tx(ctx, p.OrgID, func(st Store, tx pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		key := dbq.GetToolPinForUpdateParams{ResourceID: resourceID, OrgID: p.OrgID, Tool: tool}
 		cur, err := st.GetToolPinForUpdate(ctx, key)
 		if err != nil {
@@ -185,7 +185,7 @@ func (s *Service) DecideToolPin(ctx context.Context, p principal.Principal, reso
 // resources pool gatewayID serves, by resource and tool.
 func (s *Service) SnapshotToolPins(ctx context.Context, orgID, gatewayID uuid.UUID) ([]ToolPin, error) {
 	var out []ToolPin
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.PoolToolPins(ctx, dbq.PoolToolPinsParams{OrgID: orgID, GatewayID: &gatewayID})
 		for _, r := range rows {
 			out = append(out, ToolPin{ResourceID: r.ResourceID, Tool: r.Tool, Hash: r.Hash, Status: r.Status})
@@ -198,7 +198,7 @@ func (s *Service) SnapshotToolPins(ctx context.Context, orgID, gatewayID uuid.UU
 // ApprovedToolPins returns the approved pins of the organization by resource and tool.
 func (s *Service) ApprovedToolPins(ctx context.Context, orgID uuid.UUID) ([]ToolPin, error) {
 	var out []ToolPin
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ApprovedToolPins(ctx, orgID)
 		out = toolPins(rows)
 		return err

@@ -74,7 +74,7 @@ func New(pool *pgxpool.Pool, emails EmailQueue, settings SettingsSource, cfg Con
 	return &Service{pool: pool, emails: emails, settings: settings, cfg: cfg}
 }
 
-func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(Store, pgx.Tx) error) error {
+func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
 
@@ -106,7 +106,7 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 		}
 	}
 	var out Binding
-	err = s.tx(ctx, orgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, orgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := st.CreateBinding(ctx, arg)
 		if err != nil {
 			return err
@@ -141,7 +141,7 @@ func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, orgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, orgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		return deleteBinding(ctx, st, tx, dbq.DeleteBindingParams{ID: id, OrgID: orgID}, &p.UserID, nil)
 	})
 }
@@ -152,7 +152,7 @@ func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 func (s *Service) List(ctx context.Context, orgID uuid.UUID, resourceID *uuid.UUID) ([]Binding, error) {
 	p, _ := principal.From(ctx)
 	var out []Binding
-	err := s.tx(ctx, orgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListBindings(ctx, dbq.ListBindingsParams{OrgID: orgID, ResourceID: resourceID})
 		if err != nil {
 			return err

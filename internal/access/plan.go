@@ -118,7 +118,7 @@ func (s *Service) newPlan(ctx context.Context, a Approval, runEnd time.Time) (Ap
 	if _, err := s.contextFor(ctx, &a); err != nil {
 		return Approval{}, err
 	}
-	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st *dbq.Queries, tx pgx.Tx) error {
 		return s.createPlan(ctx, st, tx, &a, min(set.RequestPendingTTL, time.Until(runEnd)))
 	})
 	if err != nil {
@@ -170,7 +170,7 @@ func (s *Service) planTargets(ctx context.Context, p principal.Principal, steps 
 	}
 	var run dbq.PlanRunRow
 	byName := map[string]dbq.ResourcesByNameRow{}
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) (err error) {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) (err error) {
 		run, err = st.PlanRun(ctx, dbq.PlanRunParams{ID: *p.RunID, OrgID: p.OrgID, AgentID: *p.AgentID})
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !run.Live) {
 			return failed("agent run is not active")

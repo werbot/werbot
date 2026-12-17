@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
@@ -14,7 +15,7 @@ import (
 // enabled owner of orgID (a disabled owner never counts as the remaining
 // one). It locks the owner rows until the transaction ends, so two
 // concurrent changes cannot both remove the last owners.
-func ensureNotLastOwner(ctx context.Context, st Store, orgID, userID uuid.UUID) error {
+func ensureNotLastOwner(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
 	owners, err := st.LockOrgOwners(ctx, orgID)
 	if err != nil {
 		return err
@@ -28,7 +29,7 @@ func ensureNotLastOwner(ctx context.Context, st Store, orgID, userID uuid.UUID) 
 // ensureNotSoleOwner fails with ErrFailedPrecondition when userID is the only
 // enabled owner of any organization, so deleting the user cannot orphan one. It locks
 // the owner rows of those organizations until the transaction ends.
-func ensureNotSoleOwner(ctx context.Context, st Store, userID uuid.UUID) error {
+func ensureNotSoleOwner(ctx context.Context, st *dbq.Queries, userID uuid.UUID) error {
 	rows, err := st.LockUserOwnedOrgs(ctx, userID)
 	if err != nil {
 		return err

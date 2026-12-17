@@ -125,7 +125,7 @@ func (r *Recordings) IngestChunk(ctx context.Context, orgID, instanceID, session
 // appendChunk counts chunk seq on the recording row and, for a querylog
 // recording, enqueues its querylog.ingest in the same transaction: a chunk is
 // accepted if and only if its job exists.
-func (r *Recordings) appendChunk(ctx context.Context, tx pgx.Tx, st Store, format string, seq int, arg dbq.AppendRecordingChunkParams) error {
+func (r *Recordings) appendChunk(ctx context.Context, tx pgx.Tx, st *dbq.Queries, format string, seq int, arg dbq.AppendRecordingChunkParams) error {
 	if err := st.AppendRecordingChunk(ctx, arg); err != nil {
 		return err
 	}
@@ -209,7 +209,7 @@ func (r *Recordings) manifestObject(manifest, sig []byte) []byte {
 }
 
 // checkInstance denies access to a session not served by instanceID of orgID.
-func checkInstance(ctx context.Context, st Store, orgID, instanceID, sessionID uuid.UUID) error {
+func checkInstance(ctx context.Context, st *dbq.Queries, orgID, instanceID, sessionID uuid.UUID) error {
 	ok, err := st.SessionOfInstanceExists(ctx, dbq.SessionOfInstanceExistsParams{ID: sessionID, OrgID: orgID, InstanceID: instanceID})
 	if err != nil {
 		return err

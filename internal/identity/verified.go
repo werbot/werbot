@@ -22,7 +22,7 @@ func markEmailVerified(ctx context.Context, tx pgx.Tx, userID uuid.UUID, email s
 
 // joinInvited makes userID a member as the invite c says and verifies the
 // invited email; an existing membership is ErrAlreadyExists.
-func joinInvited(ctx context.Context, tx pgx.Tx, st Store, userID uuid.UUID, c tokenClaims) error {
+func joinInvited(ctx context.Context, tx pgx.Tx, st *dbq.Queries, userID uuid.UUID, c tokenClaims) error {
 	err := st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: *c.OrgID, UserID: userID, Role: c.Role})
 	if isUniqueViolation(err) {
 		return fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)

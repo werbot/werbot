@@ -62,7 +62,7 @@ func (s *Service) RemoveTeamMemberTx(ctx context.Context, tx pgx.Tx, orgID, team
 }
 
 // createTeam creates the team name, trimmed and checked, in orgID.
-func createTeam(ctx context.Context, st Store, orgID uuid.UUID, name string) (dbq.CreateTeamRow, string, error) {
+func createTeam(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, name string) (dbq.CreateTeamRow, string, error) {
 	name, err := teamName(name)
 	if err != nil {
 		return dbq.CreateTeamRow{}, "", err
@@ -71,7 +71,7 @@ func createTeam(ctx context.Context, st Store, orgID uuid.UUID, name string) (db
 	return r, name, teamErr(err)
 }
 
-func renameTeam(ctx context.Context, st Store, orgID, teamID uuid.UUID, name string) (dbq.RenameTeamRow, error) {
+func renameTeam(ctx context.Context, st *dbq.Queries, orgID, teamID uuid.UUID, name string) (dbq.RenameTeamRow, error) {
 	name, err := teamName(name)
 	if err != nil {
 		return dbq.RenameTeamRow{}, err
@@ -81,14 +81,14 @@ func renameTeam(ctx context.Context, st Store, orgID, teamID uuid.UUID, name str
 }
 
 // deleteTeam deletes the team and returns its name.
-func deleteTeam(ctx context.Context, st Store, orgID, teamID uuid.UUID) (string, error) {
+func deleteTeam(ctx context.Context, st *dbq.Queries, orgID, teamID uuid.UUID) (string, error) {
 	name, err := st.DeleteTeam(ctx, dbq.DeleteTeamParams{ID: teamID, OrgID: orgID})
 	return name, teamErr(err)
 }
 
 // setTeamMember adds or removes userID; changed reports whether a row did.
 // The team and the member must exist in orgID, checked before any write.
-func setTeamMember(ctx context.Context, st Store, orgID, teamID, userID uuid.UUID, member bool) (changed bool, err error) {
+func setTeamMember(ctx context.Context, st *dbq.Queries, orgID, teamID, userID uuid.UUID, member bool) (changed bool, err error) {
 	ok, err := st.TeamAndMemberExist(ctx, dbq.TeamAndMemberExistParams{TeamID: teamID, OrgID: orgID, UserID: userID})
 	if err != nil {
 		return false, err

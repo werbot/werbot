@@ -20,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/policy/dbq"
 )
 
 // ResourceSource lists the resources of an organization.
@@ -195,7 +196,7 @@ func (s *Service) loadSources(ctx context.Context, orgID uuid.UUID, snap *Snapsh
 
 // readOrg reads the resource, exec, path, terminal and MFA rules of snap.OrgID into snap and
 // checks a valid ip against the blocklist.
-func readOrg(ctx context.Context, st Store, ip netip.Addr, snap *Snapshot) (blocked bool, err error) {
+func readOrg(ctx context.Context, st *dbq.Queries, ip netip.Addr, snap *Snapshot) (blocked bool, err error) {
 	if snap.Rules, err = listRules(ctx, st, snap.OrgID, nil); err != nil {
 		return false, err
 	}
@@ -210,7 +211,7 @@ func readOrg(ctx context.Context, st Store, ip netip.Addr, snap *Snapshot) (bloc
 
 // loadExec reads the command rules (selectors expanded over snap.Resources,
 // by id), the class rules (by pattern) and the enabled custom policies.
-func loadExec(ctx context.Context, st Store, snap *Snapshot) error {
+func loadExec(ctx context.Context, st *dbq.Queries, snap *Snapshot) error {
 	rules, err := st.ListCommandRules(ctx, snap.OrgID)
 	if err != nil {
 		return err

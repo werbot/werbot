@@ -14,7 +14,7 @@ import (
 // startRun starts a run of agent agentID inside tx (audit agent.run.start):
 // the shared body of StartRun and RunForSession. cliSessionID is the CLI
 // session that opens the run (nil: none); its revoke ends the run.
-func startRun(ctx context.Context, st Store, tx pgx.Tx, orgID, agentID uuid.UUID, client, reason string, cliSessionID *uuid.UUID) (Run, error) {
+func startRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, agentID uuid.UUID, client, reason string, cliSessionID *uuid.UUID) (Run, error) {
 	g, err := st.AgentGate(ctx, dbq.AgentGateParams{OrgID: orgID, AgentID: agentID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Run{}, errAgentNotFound
@@ -51,7 +51,7 @@ func startRun(ctx context.Context, st Store, tx pgx.Tx, orgID, agentID uuid.UUID
 // lockRunSession locks the CLI session cliSessionID (nil: none) the run is
 // opened from until tx ends, so a revoke of it either ends the run or makes
 // this start fail: a session revoked meanwhile is errSessionGone.
-func lockRunSession(ctx context.Context, st Store, orgID uuid.UUID, cliSessionID *uuid.UUID) error {
+func lockRunSession(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, cliSessionID *uuid.UUID) error {
 	if cliSessionID == nil {
 		return nil
 	}

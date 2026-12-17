@@ -88,7 +88,7 @@ func NewGateways(pool *pgxpool.Pool, ca CertIssuer, box *secretbox.Box) *Gateway
 }
 
 // admin runs fn in the caller's organization; only owners and admins pass.
-func (g *Gateways) admin(ctx context.Context, fn func(principal.Principal, Store, pgx.Tx) error) error {
+func (g *Gateways) admin(ctx context.Context, fn func(principal.Principal, *dbq.Queries, pgx.Tx) error) error {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 	if err != nil {
 		return err
@@ -127,7 +127,7 @@ func (g *Gateways) newHostKey() (ciphertext []byte, keyID string, err error) {
 
 // poolCreated hands unassigned resources to the first pool of the organization and audits the pool.
 // The lock waits for transactions that saved a resource without a pool (see pickGateway).
-func poolCreated(ctx context.Context, st Store, tx pgx.Tx, a actor, orgID, id uuid.UUID, name string) error {
+func poolCreated(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a actor, orgID, id uuid.UUID, name string) error {
 	if err := st.LockOrgPools(ctx, orgID); err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func (g *Gateways) Create(ctx context.Context, name string) (Gateway, error) {
 		return Gateway{}, invalid("gateway name must be 1 to %d characters", maxGatewayName)
 	}
 	var out Gateway
-	err := g.admin(ctx, func(p principal.Principal, st Store, tx pgx.Tx) error {
+	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		ct, keyID, err := g.newHostKey()
 		if err != nil {
 			return err
@@ -207,7 +207,7 @@ func degraded(instances []Instance) bool {
 // List returns the pools of the organization by name with their instances.
 func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 	var out []Gateway
-	err := g.admin(ctx, func(p principal.Principal, st Store, _ pgx.Tx) error {
+	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, _ pgx.Tx) error {
 		pools, err := st.ListGateways(ctx, p.OrgID)
 		if err != nil {
 			return err
@@ -238,7 +238,7 @@ func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 // Delete removes a pool with its instances and join tokens; a pool that
 // still serves resources is ErrFailedPrecondition.
 func (g *Gateways) Delete(ctx context.Context, id uuid.UUID) error {
-	return g.admin(ctx, func(p principal.Principal, st Store, tx pgx.Tx) error {
+	return g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		n, err := st.DeleteGateway(ctx, dbq.DeleteGatewayParams{ID: id, OrgID: p.OrgID})
 		if isConstraintViolation(err, "resource_gateway_fk") { // RESTRICT: SQLSTATE 23001
 			return fmt.Errorf("%w: gateway still serves resources", apperr.ErrFailedPrecondition)
@@ -255,7 +255,7 @@ func (g *Gateways) Delete(ctx context.Context, id uuid.UUID) error {
 
 // DeleteInstance removes one instance; its certificate stops authenticating.
 func (g *Gateways) DeleteInstance(ctx context.Context, id uuid.UUID) error {
-	return g.admin(ctx, func(p principal.Principal, st Store, tx pgx.Tx) error {
+	return g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		gatewayID, err := st.DeleteInstance(ctx, dbq.DeleteInstanceParams{ID: id, OrgID: p.OrgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("gateway instance not found: %w", apperr.ErrNotFound)

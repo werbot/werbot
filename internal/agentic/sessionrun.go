@@ -34,7 +34,7 @@ func (s *Service) RunForSession(ctx context.Context, orgID, cliSessionID uuid.UU
 		return run, err
 	}
 	var runID uuid.UUID
-	err = s.tx(ctx, orgID, uuid.Nil, func(st Store, tx pgx.Tx) (err error) {
+	err = s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 		runID, err = openSessionRun(ctx, st, tx, orgID, cliSessionID, client)
 		return err
 	})
@@ -72,7 +72,7 @@ func (s *Service) latestSessionRun(ctx context.Context, orgID, cliSessionID uuid
 // openSessionRun is the slow path inside tx: lock the agent and the
 // session, re-read its latest run (a concurrent call may have started one)
 // and start a run when none is live. It returns the id of the live run.
-func openSessionRun(ctx context.Context, st Store, tx pgx.Tx, orgID, cliSessionID uuid.UUID, client string) (uuid.UUID, error) {
+func openSessionRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, cliSessionID uuid.UUID, client string) (uuid.UUID, error) {
 	agentID, err := lockSession(ctx, st, orgID, cliSessionID)
 	if err != nil {
 		return uuid.Nil, err
@@ -94,7 +94,7 @@ func openSessionRun(ctx context.Context, st Store, tx pgx.Tx, orgID, cliSessionI
 // the session (LockSession), and returns the agent: agent before
 // cli_session, as a freeze locks them. A session that is gone is
 // errSessionGone.
-func lockSession(ctx context.Context, st Store, orgID, cliSessionID uuid.UUID) (uuid.UUID, error) {
+func lockSession(ctx context.Context, st *dbq.Queries, orgID, cliSessionID uuid.UUID) (uuid.UUID, error) {
 	_, err := st.LockSessionAgent(ctx, dbq.LockSessionAgentParams{OrgID: orgID, ID: cliSessionID})
 	agentID := uuid.Nil
 	if err == nil {

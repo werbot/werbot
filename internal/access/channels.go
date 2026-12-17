@@ -98,7 +98,7 @@ type ChannelView struct {
 func (s *Service) ChannelView(ctx context.Context, orgID, id uuid.UUID, kind string) (ChannelView, error) {
 	var a Approval
 	var e evaluator
-	err := s.tx(ctx, orgID, uuid.Nil, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, _ pgx.Tx) error {
 		row, err := st.GetApproval(ctx, dbq.GetApprovalParams{ID: id, OrgID: orgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errApprovalNotFound

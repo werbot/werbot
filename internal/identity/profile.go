@@ -15,7 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-func readProfile(ctx context.Context, st Store, p principal.Principal) (User, error) {
+func readProfile(ctx context.Context, st *dbq.Queries, p principal.Principal) (User, error) {
 	r, err := st.GetProfile(ctx, p.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, apperr.ErrUnauthenticated

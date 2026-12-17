@@ -47,7 +47,7 @@ func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, n
 		return Agent{}, err
 	}
 	var out Agent
-	err := s.tx(ctx, orgID, sponsorID, func(st Store, tx pgx.Tx) error {
+	err := s.tx(ctx, orgID, sponsorID, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := st.InsertAgent(ctx, dbq.InsertAgentParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name,
 			Limits: []byte("{}"), CreatedBy: &sponsorID})
 		created := err == nil
@@ -80,7 +80,7 @@ func (s *Service) StartRun(ctx context.Context, a Agent, client, reason string, 
 		return Run{}, err
 	}
 	var out Run
-	err := s.tx(ctx, a.OrgID, a.SponsorID, func(st Store, tx pgx.Tx) (err error) {
+	err := s.tx(ctx, a.OrgID, a.SponsorID, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 		out, err = startRun(ctx, st, tx, a.OrgID, a.ID, client, reason, cliSessionID)
 		return err
 	})
@@ -157,7 +157,7 @@ func (s *Service) EndRun(ctx context.Context, orgID, runID uuid.UUID, reason str
 	if p, ok := principal.From(ctx); ok {
 		kind, actor, user = "user", &p.UserID, p.UserID
 	}
-	return s.tx(ctx, orgID, user, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, orgID, user, func(st *dbq.Queries, tx pgx.Tx) error {
 		run, err := lockRun(ctx, st, orgID, runID)
 		if err != nil || run.Status == "ended" {
 			return err
@@ -176,7 +176,7 @@ func (s *Service) ResumeRun(ctx context.Context, p principal.Principal, runID uu
 	if err := person(p); err != nil {
 		return err
 	}
-	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		run, err := lockRun(ctx, st, p.OrgID, runID)
 		if err != nil {
 			return err
@@ -195,7 +195,7 @@ func (s *Service) ResumeRun(ctx context.Context, p principal.Principal, runID uu
 }
 
 // lockRun reads a run of orgID FOR UPDATE; a missing run is ErrNotFound.
-func lockRun(ctx context.Context, st Store, orgID, runID uuid.UUID) (dbq.AgentRun, error) {
+func lockRun(ctx context.Context, st *dbq.Queries, orgID, runID uuid.UUID) (dbq.AgentRun, error) {
 	run, err := st.LockRun(ctx, dbq.LockRunParams{OrgID: orgID, ID: runID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return run, errRunNotFound
@@ -208,7 +208,7 @@ func lockRun(ctx context.Context, st Store, orgID, runID uuid.UUID) (dbq.AgentRu
 func (s *Service) AgentsForSnapshot(ctx context.Context, orgID uuid.UUID) ([]SnapshotAgent, []uuid.UUID, error) {
 	var agents []SnapshotAgent
 	var blocked []uuid.UUID
-	err := s.tx(ctx, orgID, uuid.Nil, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.SnapshotAgents(ctx, orgID)
 		if err != nil {
 			return err

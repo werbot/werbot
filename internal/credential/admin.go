@@ -66,7 +66,7 @@ func (s *Service) typeAccepts(ctx context.Context, orgID, resourceID uuid.UUID, 
 // orgID are read.
 func (s *Service) Admins(ctx context.Context, orgID uuid.UUID, resourceIDs []uuid.UUID) (map[uuid.UUID]connector.CredentialKind, map[uuid.UUID]string, error) {
 	kinds, names := map[uuid.UUID]connector.CredentialKind{}, map[uuid.UUID]string{}
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListCredentialAdmins(ctx, dbq.ListCredentialAdminsParams{OrgID: orgID, ResourceIds: resourceIDs})
 		for _, r := range rows {
 			kinds[r.ResourceID], names[r.ResourceID] = connector.CredentialKind(r.Kind), r.Username

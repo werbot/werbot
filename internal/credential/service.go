@@ -36,7 +36,7 @@ type Service struct {
 func New(pool *pgxpool.Pool, box *secretbox.Box) *Service { return &Service{pool: pool, box: box} }
 
 // tx runs fn in orgID as the caller (uuid.Nil without a principal).
-func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(Store, pgx.Tx) error) error {
+func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
 	p, _ := principal.From(ctx)
 	return dbx.InOrg(ctx, s.pool, orgID, p.UserID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
@@ -61,7 +61,7 @@ func audit(ctx context.Context, tx pgx.Tx, action string, c dbq.UpsertCredential
 
 // markAgentReadonly sets the verification status of the agent_readonly slot
 // (pending after Set, none after Clear); the primary slot has none.
-func markAgentReadonly(ctx context.Context, st Store, orgID, resourceID uuid.UUID, slot, status string) error {
+func markAgentReadonly(ctx context.Context, st *dbq.Queries, orgID, resourceID uuid.UUID, slot, status string) error {
 	if slot != SlotAgentReadonly {
 		return nil
 	}
@@ -101,8 +101,8 @@ func (s *Service) setValue(ctx context.Context, arg dbq.UpsertCredentialParams, 
 // write stores arg (a sealed value or a ref; the other is cleared), marks the
 // agent_readonly slot pending and audits credential.set in one transaction;
 // check runs first in it.
-func (s *Service) write(ctx context.Context, arg dbq.UpsertCredentialParams, check func(Store) error) error {
-	return notFound(s.tx(ctx, arg.OrgID, func(st Store, tx pgx.Tx) error {
+func (s *Service) write(ctx context.Context, arg dbq.UpsertCredentialParams, check func(*dbq.Queries) error) error {
+	return notFound(s.tx(ctx, arg.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		if check != nil {
 			if err := check(st); err != nil {
 				return err
@@ -128,7 +128,7 @@ func (s *Service) Clear(ctx context.Context, orgID, resourceID uuid.UUID, slot s
 	if err := checkSlot(slot); err != nil {
 		return err
 	}
-	return s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		key := dbq.GetCredentialParams{ResourceID: resourceID, OrgID: orgID, Slot: slot}
 		cur, err := st.GetCredential(ctx, key)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -155,7 +155,7 @@ func (s *Service) Kinds(ctx context.Context, orgID uuid.UUID, resourceIDs []uuid
 		return nil, err
 	}
 	out := map[uuid.UUID]connector.CredentialKind{}
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListCredentialKinds(ctx, dbq.ListCredentialKindsParams{OrgID: orgID, Slot: slot, ResourceIds: resourceIDs})
 		for _, r := range rows {
 			out[r.ResourceID] = connector.CredentialKind(r.Kind)

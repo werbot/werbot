@@ -38,7 +38,7 @@ type SnapshotStore struct {
 // store without pools is offered to none.
 func (s *Service) SnapshotStores(ctx context.Context, orgID, poolID uuid.UUID) ([]SnapshotStore, error) {
 	var rows []dbq.ListPoolSecretStoresRow
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) (err error) {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) (err error) {
 		rows, err = st.ListPoolSecretStores(ctx, dbq.ListPoolSecretStoresParams{OrgID: orgID, PoolID: poolID})
 		return err
 	})

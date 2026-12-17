@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
@@ -40,7 +41,7 @@ func signupLogin(email string) string {
 const maxLoginSuffix = 100
 
 // uniqueLogin is base, or base with the first free "-N" suffix.
-func uniqueLogin(ctx context.Context, st Store, base string) (string, error) {
+func uniqueLogin(ctx context.Context, st *dbq.Queries, base string) (string, error) {
 	login := base
 	for n := 2; n <= maxLoginSuffix; n++ {
 		taken, err := st.LoginTaken(ctx, login)

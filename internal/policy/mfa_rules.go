@@ -64,7 +64,7 @@ func mfaRuleChange(action string, r dbq.MfaRule) change {
 
 // loadMFA reads the MFA rules of snap.OrgID with their selectors expanded
 // over snap.Resources, by name.
-func loadMFA(ctx context.Context, st Store, snap *Snapshot) error {
+func loadMFA(ctx context.Context, st *dbq.Queries, snap *Snapshot) error {
 	rows, err := st.ListMFARules(ctx, snap.OrgID)
 	if err != nil {
 		return err
@@ -101,7 +101,7 @@ func (s *Service) ListMFARules(ctx context.Context, orgID uuid.UUID) ([]MFARule,
 
 // CreateMFARule adds an MFA rule to orgID.
 func (s *Service) CreateMFARule(ctx context.Context, orgID uuid.UUID, in MFARuleInput) (MFARule, error) {
-	return s.writeMFARule(ctx, orgID, in, "mfa_rule.create", func(st Store, arg dbq.UpdateMFARuleParams, actor uuid.UUID) (dbq.MfaRule, error) {
+	return s.writeMFARule(ctx, orgID, in, "mfa_rule.create", func(st *dbq.Queries, arg dbq.UpdateMFARuleParams, actor uuid.UUID) (dbq.MfaRule, error) {
 		return st.CreateMFARule(ctx, dbq.CreateMFARuleParams{OrgID: arg.OrgID, Name: arg.Name, Subjects: arg.Subjects,
 			ResourceSelector: arg.ResourceSelector, MaxAge: arg.MaxAge, Strength: arg.Strength, CreatedBy: &actor})
 	})
@@ -109,7 +109,7 @@ func (s *Service) CreateMFARule(ctx context.Context, orgID uuid.UUID, in MFARule
 
 // UpdateMFARule replaces the MFA rule id as a whole.
 func (s *Service) UpdateMFARule(ctx context.Context, orgID, id uuid.UUID, in MFARuleInput) (MFARule, error) {
-	return s.writeMFARule(ctx, orgID, in, "mfa_rule.update", func(st Store, arg dbq.UpdateMFARuleParams, _ uuid.UUID) (dbq.MfaRule, error) {
+	return s.writeMFARule(ctx, orgID, in, "mfa_rule.update", func(st *dbq.Queries, arg dbq.UpdateMFARuleParams, _ uuid.UUID) (dbq.MfaRule, error) {
 		arg.ID = id
 		return st.UpdateMFARule(ctx, arg)
 	})
@@ -117,7 +117,7 @@ func (s *Service) UpdateMFARule(ctx context.Context, orgID, id uuid.UUID, in MFA
 
 // writeMFARule validates in and runs write with its row in one audited transaction.
 func (s *Service) writeMFARule(ctx context.Context, orgID uuid.UUID, in MFARuleInput, action string,
-	write func(Store, dbq.UpdateMFARuleParams, uuid.UUID) (dbq.MfaRule, error)) (MFARule, error) {
+	write func(*dbq.Queries, dbq.UpdateMFARuleParams, uuid.UUID) (dbq.MfaRule, error)) (MFARule, error) {
 	if err := in.validate(); err != nil {
 		return MFARule{}, err
 	}
@@ -128,7 +128,7 @@ func (s *Service) writeMFARule(ctx context.Context, orgID uuid.UUID, in MFARuleI
 		return MFARule{}, err
 	}
 	var out MFARule
-	err = s.apply(ctx, orgID, "mfa rule", func(st Store, actor uuid.UUID) (change, error) {
+	err = s.apply(ctx, orgID, "mfa rule", func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 		if err := checkRefs(ctx, st, orgID, in.Subjects, in.Selector); err != nil {
 			return change{}, err
 		}
@@ -144,7 +144,7 @@ func (s *Service) writeMFARule(ctx context.Context, orgID uuid.UUID, in MFARuleI
 
 // DeleteMFARule removes the MFA rule id.
 func (s *Service) DeleteMFARule(ctx context.Context, orgID, id uuid.UUID) error {
-	return s.apply(ctx, orgID, "mfa rule", func(st Store, _ uuid.UUID) (change, error) {
+	return s.apply(ctx, orgID, "mfa rule", func(st *dbq.Queries, _ uuid.UUID) (change, error) {
 		row, err := st.DeleteMFARule(ctx, dbq.DeleteMFARuleParams{OrgID: orgID, ID: id})
 		return mfaRuleChange("mfa_rule.delete", row), err
 	})

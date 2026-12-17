@@ -140,7 +140,7 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 
 // writeLLMKey seals key into org_setting, or removes the stored key when key
 // is "", and returns the audit value: "set" or "cleared", never the key.
-func (s *Service) writeLLMKey(ctx context.Context, st Store, orgID uuid.UUID, key string) (string, error) {
+func (s *Service) writeLLMKey(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, key string) (string, error) {
 	if key == "" {
 		return "cleared", st.SetOrgLLMKey(ctx, dbq.SetOrgLLMKeyParams{OrgID: orgID})
 	}

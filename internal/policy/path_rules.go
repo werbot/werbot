@@ -86,7 +86,7 @@ func pathRuleChange(action string, r dbq.PathRule) change {
 
 // loadPaths reads the path and terminal rules of snap.OrgID with their
 // selectors expanded over snap.Resources, by id.
-func loadPaths(ctx context.Context, st Store, snap *Snapshot) error {
+func loadPaths(ctx context.Context, st *dbq.Queries, snap *Snapshot) error {
 	paths, err := st.ListPathRules(ctx, snap.OrgID)
 	if err != nil {
 		return err
@@ -123,7 +123,7 @@ func (s *Service) ListPathRules(ctx context.Context, orgID uuid.UUID) ([]PathRul
 
 // CreatePathRule adds a path rule to orgID.
 func (s *Service) CreatePathRule(ctx context.Context, orgID uuid.UUID, in PathRuleInput) (PathRule, error) {
-	return s.writePathRule(ctx, orgID, in, "path_rule.create", func(st Store, arg dbq.UpdatePathRuleParams, actor uuid.UUID) (dbq.PathRule, error) {
+	return s.writePathRule(ctx, orgID, in, "path_rule.create", func(st *dbq.Queries, arg dbq.UpdatePathRuleParams, actor uuid.UUID) (dbq.PathRule, error) {
 		return st.CreatePathRule(ctx, dbq.CreatePathRuleParams{OrgID: arg.OrgID, Name: arg.Name, Subjects: arg.Subjects,
 			ResourceSelector: arg.ResourceSelector, Paths: arg.Paths, Access: arg.Access, Effect: arg.Effect, Message: arg.Message, CreatedBy: &actor})
 	})
@@ -131,7 +131,7 @@ func (s *Service) CreatePathRule(ctx context.Context, orgID uuid.UUID, in PathRu
 
 // UpdatePathRule replaces the path rule id as a whole.
 func (s *Service) UpdatePathRule(ctx context.Context, orgID, id uuid.UUID, in PathRuleInput) (PathRule, error) {
-	return s.writePathRule(ctx, orgID, in, "path_rule.update", func(st Store, arg dbq.UpdatePathRuleParams, _ uuid.UUID) (dbq.PathRule, error) {
+	return s.writePathRule(ctx, orgID, in, "path_rule.update", func(st *dbq.Queries, arg dbq.UpdatePathRuleParams, _ uuid.UUID) (dbq.PathRule, error) {
 		arg.ID = id
 		return st.UpdatePathRule(ctx, arg)
 	})
@@ -139,7 +139,7 @@ func (s *Service) UpdatePathRule(ctx context.Context, orgID, id uuid.UUID, in Pa
 
 // writePathRule validates in and runs write with its row in one audited transaction.
 func (s *Service) writePathRule(ctx context.Context, orgID uuid.UUID, in PathRuleInput, action string,
-	write func(Store, dbq.UpdatePathRuleParams, uuid.UUID) (dbq.PathRule, error)) (PathRule, error) {
+	write func(*dbq.Queries, dbq.UpdatePathRuleParams, uuid.UUID) (dbq.PathRule, error)) (PathRule, error) {
 	if err := in.validate(); err != nil {
 		return PathRule{}, err
 	}
@@ -149,7 +149,7 @@ func (s *Service) writePathRule(ctx context.Context, orgID uuid.UUID, in PathRul
 		return PathRule{}, err
 	}
 	var out PathRule
-	err = s.apply(ctx, orgID, "path rule", func(st Store, actor uuid.UUID) (change, error) {
+	err = s.apply(ctx, orgID, "path rule", func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 		if err := checkRefs(ctx, st, orgID, in.Subjects, in.Selector); err != nil {
 			return change{}, err
 		}
@@ -165,7 +165,7 @@ func (s *Service) writePathRule(ctx context.Context, orgID uuid.UUID, in PathRul
 
 // DeletePathRule removes the path rule id.
 func (s *Service) DeletePathRule(ctx context.Context, orgID, id uuid.UUID) error {
-	return s.apply(ctx, orgID, "path rule", func(st Store, _ uuid.UUID) (change, error) {
+	return s.apply(ctx, orgID, "path rule", func(st *dbq.Queries, _ uuid.UUID) (change, error) {
 		row, err := st.DeletePathRule(ctx, dbq.DeletePathRuleParams{OrgID: orgID, ID: id})
 		return pathRuleChange("path_rule.delete", row), err
 	})

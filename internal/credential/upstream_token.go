@@ -111,7 +111,7 @@ type stored struct {
 }
 
 // save seals and upserts a token row inside tx; it returns the stored expiry.
-func (u *Upstream) save(ctx context.Context, st Store, r stored) (time.Time, error) {
+func (u *Upstream) save(ctx context.Context, st *dbq.Queries, r stored) (time.Time, error) {
 	access, keyID, err := u.s.box.Seal([]byte(r.access))
 	if err != nil {
 		return time.Time{}, fmt.Errorf("credential: seal: %w", err)

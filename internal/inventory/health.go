@@ -68,7 +68,7 @@ func (s *Service) ReportHealth(ctx context.Context, orgID, instanceID uuid.UUID,
 		arg.Errors = append(arg.Errors, truncate(h.Error, maxHealthError))
 		arg.CheckedAts = append(arg.CheckedAts, h.CheckedAt)
 	}
-	return s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		if err := st.UpsertResourceHealth(ctx, arg); err != nil {
 			return err
 		}
@@ -79,7 +79,7 @@ func (s *Service) ReportHealth(ctx context.Context, orgID, instanceID uuid.UUID,
 // setAgentReadonly stores the agent_readonly checks of hs that match the
 // current check version and ended after the stored one, and audits each
 // change of status or detail.
-func setAgentReadonly(ctx context.Context, st Store, tx pgx.Tx, orgID, instanceID uuid.UUID, hs []Health) error {
+func setAgentReadonly(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, instanceID uuid.UUID, hs []Health) error {
 	arg := dbq.SetAgentReadonlyCheckedParams{OrgID: orgID, InstanceID: instanceID}
 	for _, h := range hs {
 		if h.AgentReadonlyStatus == "" {

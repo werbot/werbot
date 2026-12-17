@@ -26,7 +26,7 @@ const (
 // createSession stores a new session for userID in orgID and returns its
 // token; a membership that is disabled or missing is ErrMembershipDisabled.
 // Every cookie session opens here.
-func (s *Service) createSession(ctx context.Context, st Store, userID, orgID uuid.UUID, userAgent string) (string, error) {
+func (s *Service) createSession(ctx context.Context, st *dbq.Queries, userID, orgID uuid.UUID, userAgent string) (string, error) {
 	raw, hash := newSecret()
 	var ip *netip.Addr
 	if a := clientip.From(ctx); a.IsValid() {

@@ -164,7 +164,7 @@ func verifyRenewal(hostID uuid.UUID, nonce, signature []byte, hostKey ssh.Public
 // was signed under (Ruling T4-a) and the host is still the one read: not
 // revoked, same key, serial and principals. Otherwise the signed certificate
 // is discarded. Lock order: org_ca rows, then the host row.
-func saveRenewal(ctx context.Context, st Store, tx pgx.Tx, hostID uuid.UUID, host dbq.GetSSHHostForRenewRow, out Renewal, gen int) error {
+func saveRenewal(ctx context.Context, st *dbq.Queries, tx pgx.Tx, hostID uuid.UUID, host dbq.GetSSHHostForRenewRow, out Renewal, gen int) error {
 	if err := checkCAs(ctx, st, host.OrgID, out.Certificate, out.TargetCAKeys, out.HostCAKeys); err != nil {
 		return err
 	}

@@ -124,7 +124,7 @@ func (s *Service) CreateTerminalTicket(ctx context.Context, p principal.Principa
 // random online instance of its pool serving its type. An unknown resource
 // is apperr.ErrNotFound, one without a pool or an online instance
 // apperr.ErrUnavailable.
-func resourceTarget(ctx context.Context, st Store, orgID uuid.UUID, resource string, arg *dbq.InsertStreamTicketParams) error {
+func resourceTarget(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, resource string, arg *dbq.InsertStreamTicketParams) error {
 	t, err := st.TerminalTarget(ctx, dbq.TerminalTargetParams{OrgID: orgID, Name: resource})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
@@ -141,7 +141,7 @@ func resourceTarget(ctx context.Context, st Store, orgID uuid.UUID, resource str
 
 // insertTicket stores arg as a ticket of p from the request's client address
 // and cookie session (deleted with it), valid for StreamTicketTTL.
-func insertTicket(ctx context.Context, st Store, p principal.Principal, arg dbq.InsertStreamTicketParams) (StreamTicket, error) {
+func insertTicket(ctx context.Context, st *dbq.Queries, p principal.Principal, arg dbq.InsertStreamTicketParams) (StreamTicket, error) {
 	arg.OrgID, arg.UserID, arg.TtlSecs = p.OrgID, p.UserID, StreamTicketTTL.Seconds()
 	if p.SessionID != uuid.Nil {
 		arg.UserSessionID = &p.SessionID

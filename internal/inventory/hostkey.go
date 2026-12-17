@@ -17,7 +17,7 @@ import (
 // clear notify the organization's gateways: their snapshots carry the pin.
 func (s *Service) PinHostKey(ctx context.Context, orgID, resourceID uuid.UUID, key ssh.PublicKey) error {
 	fp := ssh.FingerprintSHA256(key)
-	return notFound(s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	return notFound(s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		n, err := st.InsertHostKey(ctx, dbq.InsertHostKeyParams{
 			ResourceID: resourceID, OrgID: orgID, KeyType: key.Type(),
 			PublicKey: string(ssh.MarshalAuthorizedKey(key)), FingerprintSha256: fp})
@@ -43,7 +43,7 @@ func (s *Service) PinHostKey(ctx context.Context, orgID, resourceID uuid.UUID, k
 
 // ClearHostKey forgets the pinned key so the next connection pins anew.
 func (s *Service) ClearHostKey(ctx context.Context, orgID, resourceID uuid.UUID) error {
-	return notFound(s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	return notFound(s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		if _, err := s.get(ctx, st, orgID, resourceID); err != nil {
 			return err
 		}

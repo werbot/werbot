@@ -29,7 +29,7 @@ func distinct(ids []uuid.UUID) int {
 }
 
 // checkRefs refuses users, teams and resources of another organization.
-func checkRefs(ctx context.Context, st Store, orgID uuid.UUID, s Subjects, sel Selector) error {
+func checkRefs(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, s Subjects, sel Selector) error {
 	n, err := st.CountRuleRefs(ctx, dbq.CountRuleRefsParams{OrgID: orgID, ResourceIds: sel.ResourceIDs, UserIds: s.Users, TeamIds: s.Teams})
 	if err != nil {
 		return err

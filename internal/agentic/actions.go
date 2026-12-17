@@ -92,7 +92,7 @@ func (s *Service) RecordDenial(ctx context.Context, orgID, runID uuid.UUID, d De
 	if len(d.Command) > maxCommand {
 		return false, fmt.Errorf("command must be at most %d bytes: %w", maxCommand, apperr.ErrInvalidArgument)
 	}
-	err = s.tx(ctx, orgID, uuid.Nil, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, tx pgx.Tx) error {
 		run, err := lockRun(ctx, st, orgID, runID)
 		if err != nil {
 			return err
@@ -109,7 +109,7 @@ func (s *Service) RecordDenial(ctx context.Context, orgID, runID uuid.UUID, d De
 }
 
 // countDenial adds one denial to the locked run and reports whether it is paused.
-func countDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun) (bool, error) {
+func countDenial(ctx context.Context, st *dbq.Queries, tx pgx.Tx, run dbq.AgentRun) (bool, error) {
 	n, status := run.DenialsInRow+1, run.Status
 	pause := status == "running" && n >= PauseAfterDenials
 	if pause {
@@ -131,7 +131,7 @@ func countDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun) (bo
 // id when the name matches a resource of the organization, else the name.
 // ponytail: a copy of session.writeDenial kept so count, audit and alert commit
 // in one tx; route it through session.Deny once that atomicity is not needed.
-func writeDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
+func writeDenial(ctx context.Context, st *dbq.Queries, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
 	target := d.Resource
 	id, err := st.ResourceIDByName(ctx, dbq.ResourceIDByNameParams{OrgID: run.OrgID, Name: d.Resource})
 	switch {
@@ -149,7 +149,7 @@ func writeDenial(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun, d D
 // alert queues agent_alert to the sponsor and every owner and admin, once per
 // email, when d has a secrets or egress class, and agent_dangerous for the
 // approval channels when d has a destructive or secrets class.
-func (s *Service) alert(ctx context.Context, st Store, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
+func (s *Service) alert(ctx context.Context, st *dbq.Queries, tx pgx.Tx, run dbq.AgentRun, d Denial) error {
 	mail, chat := hasClass(d.Classes, alertClasses), s.cfg.Channels != nil && hasClass(d.Classes, dangerClasses)
 	if !mail && !chat {
 		return nil

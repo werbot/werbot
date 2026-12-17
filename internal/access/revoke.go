@@ -25,7 +25,7 @@ func (s *Service) RevokeBindingTx(ctx context.Context, tx pgx.Tx, orgID, subject
 
 // deleteBinding deletes the binding of arg and audits it with extra by
 // actor; no row is ErrNotFound.
-func deleteBinding(ctx context.Context, st Store, tx pgx.Tx, arg dbq.DeleteBindingParams, actor *uuid.UUID, extra map[string]any) error {
+func deleteBinding(ctx context.Context, st *dbq.Queries, tx pgx.Tx, arg dbq.DeleteBindingParams, actor *uuid.UUID, extra map[string]any) error {
 	row, err := st.DeleteBinding(ctx, arg)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("binding not found: %w", apperr.ErrNotFound)

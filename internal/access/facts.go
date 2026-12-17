@@ -30,7 +30,7 @@ func (s *Service) contextFor(ctx context.Context, a *Approval) (map[string]any, 
 		return nil, nil
 	}
 	view := a.sdk()
-	if err := s.tx(ctx, a.OrgID, a.RequesterID, func(_ Store, tx pgx.Tx) error {
+	if err := s.tx(ctx, a.OrgID, a.RequesterID, func(_ *dbq.Queries, tx pgx.Tx) error {
 		return approvalFacts(ctx, dbq.New(tx), *a, &view)
 	}); err != nil {
 		return nil, err

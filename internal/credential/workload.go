@@ -118,7 +118,7 @@ func csrKey(der []byte) (*ecdsa.PublicKey, error) {
 // only the insert is audited, by actor. The key stays sealed.
 func (s *Service) workloadCA(ctx context.Context, orgID uuid.UUID, actor auditlog.Event) (dbq.GetWorkloadCARow, error) {
 	var row dbq.GetWorkloadCARow
-	err := s.tx(ctx, orgID, func(st Store, tx pgx.Tx) (err error) {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) (err error) {
 		if row, err = st.GetWorkloadCA(ctx, orgID); !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -132,7 +132,7 @@ func (s *Service) workloadCA(ctx context.Context, orgID uuid.UUID, actor auditlo
 }
 
 // createCA inserts a new CA of orgID unless one exists by now and audits the insert.
-func (s *Service) createCA(ctx context.Context, st Store, tx pgx.Tx, orgID uuid.UUID, actor auditlog.Event) error {
+func (s *Service) createCA(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID uuid.UUID, actor auditlog.Event) error {
 	certPEM, keyDER, err := newCA(orgID, time.Now())
 	if err != nil {
 		return err

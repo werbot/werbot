@@ -45,7 +45,7 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 			return Approval{}, err
 		}
 	}
-	err = s.tx(ctx, in.OrgID, in.UserID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, in.OrgID, in.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		found, ok, err := existing(ctx, st, a)
 		if err != nil || ok {
 			a = found
@@ -62,7 +62,7 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 
 // existingCommand is existing in a transaction of its own.
 func (s *Service) existingCommand(ctx context.Context, a Approval) (found Approval, ok bool, err error) {
-	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st Store, _ pgx.Tx) error {
+	err = s.tx(ctx, a.OrgID, a.RequesterID, func(st *dbq.Queries, _ pgx.Tx) error {
 		found, ok, err = existing(ctx, st, a)
 		return err
 	})
@@ -71,7 +71,7 @@ func (s *Service) existingCommand(ctx context.Context, a Approval) (found Approv
 
 // existing is the approval that already decides command a: an approved plan
 // step of its run (matchPlan) or an approval to reuse (reuseCommand).
-func existing(ctx context.Context, st Store, a Approval) (Approval, bool, error) {
+func existing(ctx context.Context, st *dbq.Queries, a Approval) (Approval, bool, error) {
 	if plan, ok, err := matchPlan(ctx, st, a); err != nil || ok {
 		return plan, ok, err
 	}
@@ -83,7 +83,7 @@ func existing(ctx context.Context, st Store, a Approval) (Approval, bool, error)
 // and command. The found one moves to a's instance, so its decision reaches
 // the asking gateway. ok is false for a person's command on a resource whose
 // type runs no queries, or when none is found.
-func reuseCommand(ctx context.Context, st Store, a Approval) (_ Approval, ok bool, err error) {
+func reuseCommand(ctx context.Context, st *dbq.Queries, a Approval) (_ Approval, ok bool, err error) {
 	if a.AgentRunID == nil {
 		if ok, err := queryResource(ctx, st, a); !ok || err != nil {
 			return a, false, err
@@ -104,7 +104,7 @@ func reuseCommand(ctx context.Context, st Store, a Approval) (_ Approval, ok boo
 
 // queryResource reports whether the resource of a has a type that runs
 // queries (connector.Type.QueryAction); an unknown resource or type has none.
-func queryResource(ctx context.Context, st Store, a Approval) (bool, error) {
+func queryResource(ctx context.Context, st *dbq.Queries, a Approval) (bool, error) {
 	typ, err := st.ResourceType(ctx, dbq.ResourceTypeParams{OrgID: a.OrgID, ID: *a.ResourceID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -128,7 +128,7 @@ func runsQueries(typ string) bool {
 // createCommand stores a as a new pending command approval of a member on a
 // resource of the organization, runs the hooks, tells the channels and mails
 // its approvers.
-func (s *Service) createCommand(ctx context.Context, st Store, tx pgx.Tx, a Approval, reasons []string, ttl time.Duration) (Approval, error) {
+func (s *Service) createCommand(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a Approval, reasons []string, ttl time.Duration) (Approval, error) {
 	e, err := loadEvaluator(ctx, st, a.OrgID)
 	if err != nil {
 		return a, err
@@ -179,7 +179,7 @@ func (s *Service) GetApproval(ctx context.Context, orgID, id uuid.UUID) (Approva
 // DecidedCommands returns the command approvals of instanceID approved or denied after since, oldest first.
 func (s *Service) DecidedCommands(ctx context.Context, orgID, instanceID uuid.UUID, since time.Time) ([]Approval, error) {
 	var out []Approval
-	err := s.tx(ctx, orgID, uuid.Nil, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.DecidedCommands(ctx, dbq.DecidedCommandsParams{OrgID: orgID, GatewayInstanceID: instanceID, Since: since})
 		if err != nil {
 			return err

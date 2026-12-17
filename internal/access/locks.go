@@ -66,7 +66,7 @@ func requireManager(p principal.Principal) error {
 // ActiveLocks returns the unexpired locks of orgID by id, for the policy snapshot.
 func (s *Service) ActiveLocks(ctx context.Context, orgID uuid.UUID) ([]Lock, error) {
 	var out []Lock
-	err := s.tx(ctx, orgID, uuid.Nil, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, uuid.Nil, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ActiveLocks(ctx, orgID)
 		for _, r := range rows {
 			out = append(out, toLock(r).Lock)
@@ -82,7 +82,7 @@ func (s *Service) ListLocks(ctx context.Context, p principal.Principal) ([]LockV
 		return nil, err
 	}
 	var out []LockView
-	err := s.tx(ctx, p.OrgID, p.UserID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListLocks(ctx, p.OrgID)
 		for _, r := range rows {
 			out = append(out, toLock(r))
@@ -103,7 +103,7 @@ func (s *Service) CreateLock(ctx context.Context, p principal.Principal, in Lock
 		return Lock{}, err
 	}
 	var out Lock
-	err = s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := st.CreateLock(ctx, dbq.CreateLockParams{OrgID: p.OrgID, TargetType: in.TargetType, TargetID: in.TargetID,
 			Reason: reason, ExpiresSecs: in.ExpiresIn.Seconds(), CreatedBy: p.UserID})
 		if errors.Is(err, pgx.ErrNoRows) { // the guarded INSERT matched no target
@@ -127,7 +127,7 @@ func (s *Service) DeleteLock(ctx context.Context, p principal.Principal, id uuid
 	if err := requireManager(p); err != nil {
 		return err
 	}
-	return s.tx(ctx, p.OrgID, p.UserID, func(st Store, tx pgx.Tx) error {
+	return s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := st.DeleteLock(ctx, dbq.DeleteLockParams{ID: id, OrgID: p.OrgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("lock not found: %w", apperr.ErrNotFound)

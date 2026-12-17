@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/werbot/werbot/internal/credential/dbq"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -97,7 +98,7 @@ func (u *Upstream) complete(ctx context.Context, p principal.Principal, st upstr
 	}
 	row := stored{org: st.Org, user: st.User, resource: st.Resource, clientID: st.ClientID, issuer: st.Issuer,
 		access: t.AccessToken, refresh: t.RefreshToken, expiresIn: t.ExpiresIn, scopes: strings.Fields(scope)}
-	return res.Name, notFound(u.s.tx(ctx, st.Org, func(s Store, tx pgx.Tx) error {
+	return res.Name, notFound(u.s.tx(ctx, st.Org, func(s *dbq.Queries, tx pgx.Tx) error {
 		if _, err := u.save(ctx, s, row); err != nil {
 			return err
 		}

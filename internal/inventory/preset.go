@@ -101,7 +101,7 @@ func presetAudit(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, action string,
 // ListPresets returns the presets of the organization by name.
 func (s *Service) ListPresets(ctx context.Context, orgID uuid.UUID) ([]Preset, error) {
 	var out []Preset
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		rows, err := st.ListResourcePresets(ctx, orgID)
 		for _, r := range rows {
 			p, cerr := toPreset(r)
@@ -118,7 +118,7 @@ func (s *Service) ListPresets(ctx context.Context, orgID uuid.UUID) ([]Preset, e
 // GetPreset returns one preset of the organization.
 func (s *Service) GetPreset(ctx context.Context, orgID, id uuid.UUID) (Preset, error) {
 	var out Preset
-	err := s.tx(ctx, orgID, func(st Store, _ pgx.Tx) error {
+	err := s.tx(ctx, orgID, func(st *dbq.Queries, _ pgx.Tx) error {
 		r, err := st.GetResourcePreset(ctx, dbq.GetResourcePresetParams{ID: id, OrgID: orgID})
 		if err != nil {
 			return err
@@ -140,7 +140,7 @@ func (s *Service) CreatePreset(ctx context.Context, orgID uuid.UUID, in PresetIn
 	}
 	p, _ := principal.From(ctx)
 	var out Preset
-	err = s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		r, err := st.CreateResourcePreset(ctx, dbq.CreateResourcePresetParams{OrgID: orgID, Name: in.Name, BaseType: in.BaseType,
 			DisplayName: in.DisplayName, Icon: in.Icon, DefaultPorts: ports, Category: in.Category, LaunchHint: in.LaunchHint, CreatedBy: &p.UserID})
 		if err != nil {
@@ -164,7 +164,7 @@ func (s *Service) UpdatePreset(ctx context.Context, orgID, id uuid.UUID, in Pres
 		return Preset{}, err
 	}
 	var out Preset
-	err = s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	err = s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		cur, err := st.GetResourcePreset(ctx, dbq.GetResourcePresetParams{ID: id, OrgID: orgID})
 		if err != nil {
 			return err
@@ -187,7 +187,7 @@ func (s *Service) UpdatePreset(ctx context.Context, orgID, id uuid.UUID, in Pres
 
 // DeletePreset removes a preset no resource uses.
 func (s *Service) DeletePreset(ctx context.Context, orgID, id uuid.UUID) error {
-	return presetErr(s.tx(ctx, orgID, func(st Store, tx pgx.Tx) error {
+	return presetErr(s.tx(ctx, orgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		n, err := st.DeleteResourcePreset(ctx, dbq.DeleteResourcePresetParams{ID: id, OrgID: orgID})
 		if err != nil {
 			return err

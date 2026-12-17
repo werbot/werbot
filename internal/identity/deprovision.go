@@ -79,7 +79,7 @@ type lockedMember struct{ disabled, lastOwner bool }
 
 // lockMember locks the enabled owners of orgID, then userID's membership:
 // the order of lockTarget, so concurrent owner changes cannot deadlock.
-func lockMember(ctx context.Context, st Store, orgID, userID uuid.UUID) (lockedMember, error) {
+func lockMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (lockedMember, error) {
 	owners, err := st.LockOrgOwners(ctx, orgID)
 	if err != nil {
 		return lockedMember{}, err
@@ -217,7 +217,7 @@ func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, u
 
 // enableMember enables userID's disabled membership in orgID and then runs
 // audit; an enabled member is left as is and not audited.
-func enableMember(ctx context.Context, st Store, orgID, userID uuid.UUID, audit func() error) error {
+func enableMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID, audit func() error) error {
 	n, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: orgID, UserID: userID})
 	if err != nil || n == 0 {
 		return err
