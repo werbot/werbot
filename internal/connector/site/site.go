@@ -51,6 +51,14 @@ const (
 // cookiePrefixes (lowercase) start the names of the cookies the gateway owns.
 var cookiePrefixes = []string{"__host-werbot", "__secure-werbot", "werbot"}
 
+// ReservedCookieName reports whether a cookie name starts like a Werbot
+// cookie, ignoring case: such a cookie is the gateway's, never a
+// credential's, a client's to the upstream or the upstream's to the browser.
+func ReservedCookieName(name string) bool {
+	name = strings.ToLower(name)
+	return slices.ContainsFunc(cookiePrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
+}
+
 var slugRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func init() {
@@ -207,7 +215,7 @@ func ParseCookie(v []byte) ([]*http.Cookie, error) {
 		return nil, errors.New("site: cookie must have 1 to 32 name=value pairs")
 	}
 	for _, c := range cookies {
-		if name := strings.ToLower(c.Name); slices.ContainsFunc(cookiePrefixes, func(p string) bool { return strings.HasPrefix(name, p) }) {
+		if ReservedCookieName(c.Name) {
 			return nil, errors.New("site: cookie name is reserved")
 		}
 	}

@@ -146,3 +146,12 @@ func TestSubdomain(t *testing.T) {
 		assert.ErrorContains(t, err, "set slug", name)
 	}
 }
+
+func TestReservedCookieName(t *testing.T) {
+	for _, name := range []string{"__Host-werbot_app", "__host-WERBOT_state", "__Secure-werbot_x", "werbot", "WERBOT_z"} {
+		assert.True(t, ReservedCookieName(name), name)
+	}
+	for _, name := range []string{"theme", "sid", "__Host-app", "my_werbot", ""} {
+		assert.False(t, ReservedCookieName(name), name)
+	}
+}
