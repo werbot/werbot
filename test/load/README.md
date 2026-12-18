@@ -239,6 +239,28 @@ Trial run on the owner's Linux host (owner decision O2) with a reduced profile, 
 
 The two prod-redis misses of this trial were closed by the release-gate run above (the stream row now held to a tcp resource; the repeated row passed), thresholds unchanged. A profile of gw1 (stage 26) puts them on the SSH entry, not the redis connector: one SSH session moves about 650 MB/s (write syscalls and AES-GCM per packet of at most 32 KiB), and a plain `tcp` resource through the same entry reaches the same share. The mysql stream row sits at the edge of run-to-run noise (87–101 % across runs).
 
+## Apps: https front
+
+`make load LOAD_TESTS=Apps`. The stand adds `test/targets/apps.yaml` (the https front `:8443` of the gateways and an upstream; only for this test). One gateway instance holds `-load.app-sessions` http sessions (default 1000, one app login each) and serves `-load.app-rate` requests a second (default 2000) for `-load.app-duration` (default 1m), once straight to the upstream and once through the front.
+
+| Load | Metric | Criterion |
+|---|---|---|
+| Apps | failed requests | 0 |
+| Apps | added p99 at 2000 req/s, 1000 sessions | ≤ 5 ms |
+| Apps | gateway RSS | ≤ 200 MB + 256 kB a session (456 MB at 1000) |
+
+### Apps stand and results
+
+Run of 2026-12-18 (finished 16:33 UTC), default profile, exit code 0. Host: 8 vCPU AMD EPYC-Milan, 30 GiB RAM, kernel 7.0.0-48-generic, Docker 29.1.3, Compose 2.40.3, Go 1.27.5. Command: `ulimit -n 65536; make load LOAD_TESTS=Apps`.
+
+| Run | Commit | Failed requests | Added p99 (direct / front) | Gateway RSS (start / after open / after load) | Pass |
+|---|---|---|---|---|---|
+| 1 | ed499a2a | 0 | 4.847 ms | max 642.9 MB | FAIL (RSS) |
+| 2 | K1c-f round 1 (not committed) | 0 | 4.896 ms | max 264.8 MB | PASS |
+| 3 | f2c4dcf1 | 0 (0 direct, 0 through the front) | 4.934 ms (0.452 / 5.386 ms) | 63.9 / 151.1 / 267.6 MB | PASS |
+
+Run 1 missed the RSS budget: the database guard of each gateway session allocated a 1024-entry channel of values, about 393 kB a session. The channel now holds pointers (8bb5fc24).
+
 ## Stand
 
 | Field | Value |
