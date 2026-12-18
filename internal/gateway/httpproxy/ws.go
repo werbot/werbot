@@ -47,14 +47,19 @@ func originChecked(r *http.Request) bool {
 }
 
 // ownOrigin reports whether r has no Origin, or one whose host and port are
-// those it was sent to.
+// those it was sent to, with its scheme: https on the https front, http on
+// a local port.
 func ownOrigin(r *http.Request) bool {
 	origins := r.Header["Origin"]
 	if len(origins) != 1 {
 		return len(origins) == 0
 	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
 	u, err := url.Parse(origins[0])
-	return err == nil && strings.EqualFold(u.Host, r.Host)
+	return err == nil && strings.EqualFold(u.Scheme, scheme) && strings.EqualFold(u.Host, r.Host)
 }
 
 // isUpgrade reports whether r asks to switch protocols.

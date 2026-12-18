@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +20,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/nextpath"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/session/dbq"
 )
@@ -111,7 +111,7 @@ func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID)
 // its pool and the state, audited as app.open. Next is a path of the
 // application, else "/".
 func (s *Service) OpenApp(ctx context.Context, p principal.Principal, in OpenAppInput) (string, error) {
-	next := appNext(in.Next)
+	next := nextpath.Safe(in.Next)
 	if in.State != "" {
 		if !stateRe.MatchString(in.State) {
 			return "", errAppState
@@ -157,16 +157,6 @@ func (s *Service) issueAppCode(ctx context.Context, tx pgx.Tx, p principal.Princ
 		OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "app.open",
 		TargetType: "resource", TargetID: in.ResourceID.String(), Data: map[string]any{"resource_id": in.ResourceID.String()},
 	})
-}
-
-// appNext is next when it is a path from the root of the application (not
-// another origin, no control characters), else "/".
-func appNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, `/\`) ||
-		strings.ContainsFunc(next, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return "/"
-	}
-	return next
 }
 
 // randomToken is 32 random bytes in base64url without padding (43 chars).

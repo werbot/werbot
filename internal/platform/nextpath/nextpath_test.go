@@ -1,4 +1,4 @@
-package oidclogin
+package nextpath
 
 import (
 	"testing"
@@ -6,12 +6,12 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestSafeNext shares the cases of web/src/lib/next.test.ts.
-func TestSafeNext(t *testing.T) {
+// TestSafe shares the cases of web/src/lib/next.test.ts.
+func TestSafe(t *testing.T) {
 	for _, s := range []string{"/cli/authorize?id=1", "/", "/a", "/a?b=1", "/oauth/authorize?x=1"} {
-		assert.Equal(t, s, SafeNext(s), s)
+		assert.Equal(t, s, Safe(s), s)
 	}
 	for _, s := range []string{"//evil.com", "/\\evil.com", "https://evil.com", "evil.com", "/\tevil", "/a\nb", "/a\x7f", ""} {
-		assert.Equal(t, "/", SafeNext(s), "%q", s)
+		assert.Equal(t, "/", Safe(s), "%q", s)
 	}
 }

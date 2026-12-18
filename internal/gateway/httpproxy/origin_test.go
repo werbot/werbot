@@ -77,3 +77,21 @@ func TestUpgradeConnectionTokenList(t *testing.T) {
 	assert.Equal(t, errUpgrade+"\n", do(on, h2c).Body.String(), "another protocol")
 	assert.Zero(t, u.calls())
 }
+
+// The Origin of a checked request must also have the scheme the request
+// came in with: https on the https front, http on a local port.
+func TestOriginScheme(t *testing.T) {
+	u := newUpstream(t, nil)
+	p, _ := loggedProxy(t, u, Config{})
+	require.Equal(t, http.StatusOK, do(p, withOrigin(http.MethodPost, appOrigin)).Code, "the front's own https origin")
+	w := do(p, withOrigin(http.MethodPost, "http://grafana.apps.example.test"))
+	assert.Equal(t, http.StatusForbidden, w.Code, "the same host over http")
+
+	local := func(origin string) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:10443/api/x", strings.NewReader("a=1"))
+		r.Header.Set("Origin", origin)
+		return r
+	}
+	require.Equal(t, http.StatusOK, do(p, local("http://127.0.0.1:10443")).Code, "a local port's own http origin")
+	assert.Equal(t, http.StatusForbidden, do(p, local("https://127.0.0.1:10443")).Code, "a local port over https")
+}

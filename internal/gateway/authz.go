@@ -33,27 +33,6 @@ type User struct {
 	AuthAt        time.Time // when the server authenticated the user, by its clock; zero: an older server
 }
 
-// Resource is a resource of the pool as the snapshot lists it.
-type Resource struct {
-	ID                       uuid.UUID
-	Name, Type               string
-	Config                   []byte        // protojson of the connector config
-	IdleTimeout, MaxDuration time.Duration // 0: the gateway's Config values
-	HostKeySHA256            string        // fingerprint of the pinned target host key; empty: none
-	AgentReadonly            string        // check status of the agent_readonly credential; "": an older server
-	ConfigVersion            int64         // updated_at in microseconds of the configuration (GetProbeCredential)
-}
-
-// Endpoint is where a stream or datagram of the resource may connect, from its
-// config; false means the type has none (or is unknown here).
-func (r Resource) Endpoint() (connector.Endpoint, bool, error) {
-	t, ok := connector.Lookup(r.Type)
-	if !ok {
-		return connector.Endpoint{}, false, nil
-	}
-	return t.EndpointOf(r.Config)
-}
-
 // AccessRequest asks whether User may perform Action on Resource; a zero Time
 // means now, Port is the target port of a stream or datagram (0: terminal or exec).
 type AccessRequest struct {
@@ -115,6 +94,7 @@ type Policy struct {
 	maskOutput  string                              // "": an older server, agents
 	mcpPins     map[uuid.UUID]map[string]MCPToolPin // tool pins by resource and tool
 	custom      []actionScope                       // of the custom policies
+	apps        map[string]Resource                 // KindHTTP resources by their label under the apps domain
 }
 
 // CompilePolicy parses a snapshot; any malformed part is an error.
@@ -141,6 +121,7 @@ func CompilePolicy(s *gatewayv1.Snapshot) (*Policy, error) {
 	if p.resources, err = compileResources(s.GetResources()); err != nil {
 		return nil, err
 	}
+	p.apps = appRoutes(p.resources)
 	if p.mcpPins, err = compileMCPToolPins(s.GetMcpToolPins()); err != nil {
 		return nil, err
 	}

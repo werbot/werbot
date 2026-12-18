@@ -100,7 +100,7 @@ func TestWebSocketOrigin(t *testing.T) {
 	c, _, err := dial("")
 	require.NoError(t, err)
 	echo(c)
-	c, _, err = dial("https://" + strings.TrimPrefix(srv.URL, "http://"))
+	c, _, err = dial(srv.URL) // the front's own origin: scheme, host and port
 	require.NoError(t, err)
 	echo(c)
 	before := u.calls()
@@ -238,7 +238,7 @@ func TestWebSocketOriginRewritten(t *testing.T) {
 		u := newUpstream(t, echoWS)
 		p, _ := loggedProxy(t, u, Config{AllowWebSocket: true, Upstream: mustURL(t, upstreamURL)})
 		srv, _ := wsFront(t, p)
-		h := http.Header{"Origin": {"https://" + strings.TrimPrefix(srv.URL, "http://")}}
+		h := http.Header{"Origin": {srv.URL}}
 		c, _, err := dialWS(t.Context(), wsURL(srv), h)
 		require.NoError(t, err, upstreamURL)
 		require.NoError(t, c.Close(websocket.StatusNormalClosure, ""))

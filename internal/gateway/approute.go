@@ -9,15 +9,20 @@ import (
 // label reaches: one whose gateway connector serves KindHTTP and whose slug
 // (config "slug"), else name, is label. The caller lowercases the host label.
 func (p *Policy) AppRoute(label string) (Resource, bool) {
-	if label == "" {
-		return Resource{}, false
-	}
-	for _, r := range p.resources {
-		if c, ok := LookupConnector(r.Type); ok && slices.Contains(c.Kinds(), KindHTTP) && routeLabel(r) == label {
-			return r, true
+	r, ok := p.apps[label]
+	return r, ok
+}
+
+// appRoutes are the KindHTTP resources of a snapshot by their label, built
+// once when it compiles.
+func appRoutes(rs []Resource) map[string]Resource {
+	out := map[string]Resource{}
+	for _, r := range rs {
+		if c, ok := LookupConnector(r.Type); ok && slices.Contains(c.Kinds(), KindHTTP) {
+			out[routeLabel(r)] = r
 		}
 	}
-	return Resource{}, false
+	return out
 }
 
 // routeLabel is the label of r under the apps domain: its slug, else its name.

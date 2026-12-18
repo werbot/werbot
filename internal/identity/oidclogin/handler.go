@@ -15,6 +15,7 @@ import (
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/platform/nextpath"
 )
 
 // Login cookies besides rp's "state" and "pkce"; all live 10 minutes on /api/oidc/.
@@ -68,7 +69,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 	}
 	nonce := random()
 	if err := errors.Join(h.cookies.SetCookie(w, nonceCookie, nonce),
-		h.cookies.SetCookie(w, nextCookie, SafeNext(r.URL.Query().Get("next")))); err != nil {
+		h.cookies.SetCookie(w, nextCookie, nextpath.Safe(r.URL.Query().Get("next")))); err != nil {
 		h.fail(w, r, idp, "cookie", err)
 		return
 	}
@@ -142,14 +143,4 @@ func random() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
-}
-
-// SafeNext mirrors web/src/lib/next.ts: a path from the root of this origin
-// without "//", "/\" or control characters; anything else is "/".
-func SafeNext(s string) string {
-	if !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.HasPrefix(s, "/\\") ||
-		strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return "/"
-	}
-	return s
 }
