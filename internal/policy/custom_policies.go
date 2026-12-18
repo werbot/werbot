@@ -82,7 +82,7 @@ func (s *Service) CreateCustomTx(ctx context.Context, tx pgx.Tx, p principal.Pri
 		return uuid.Nil, err
 	}
 	var id uuid.UUID
-	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { //nolint:forbidigo // savepoint on the caller's tx, not a pool
 		return applyTx(ctx, sp, p.OrgID, p.UserID, func(st *dbq.Queries, actor uuid.UUID) (change, error) {
 			row, err := insertCustomPolicy(ctx, st, p.OrgID, actor, pol)
 			if err != nil {

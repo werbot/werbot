@@ -115,7 +115,7 @@ func (x sdkApprovals) AddVote(ctx context.Context, tx pgx.Tx, approvalID uuid.UU
 	if err != nil {
 		return err
 	}
-	return sdkErr(pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { // a savepoint
+	return sdkErr(pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { //nolint:forbidigo // savepoint on the caller's tx, not a pool
 		return x.s.autoVote(ctx, sp, org, approvalID, v, in, set)
 	}))
 }
@@ -217,7 +217,7 @@ func (sdkApprovals) SetPolicyRule(ctx context.Context, tx pgx.Tx, orgID, policyI
 		return sdkErr(invalid("invalid approval rule name %q", rule))
 	}
 	var n int64
-	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) (err error) {
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) (err error) { //nolint:forbidigo // savepoint on the caller's tx, not a pool
 		n, err = newStore(sp).SetPolicyRule(ctx, dbq.SetPolicyRuleParams{Rule: rule, ID: policyID, OrgID: orgID})
 		return err
 	})

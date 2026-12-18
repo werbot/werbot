@@ -3,8 +3,23 @@ run:
   build-tags: [cluster, load, redteam, sshd, compat, upgrade] # test/ builds only with these tags
 linters:
   default: none
-  enable: [bodyclose, depguard, gocritic, gosec, govet, ineffassign, misspell, nolintlint, revive, sqlclosecheck, staticcheck, unconvert, unparam, unused, whitespace]
+  enable: [bodyclose, depguard, forbidigo, gocritic, gosec, govet, ineffassign, misspell, nolintlint, revive, sqlclosecheck, staticcheck, unconvert, unparam, unused, whitespace]
   settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^pgxpool\.Pool\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom|Acquire|AcquireFunc|AcquireAllIdle)$
+          pkg: ^github\.com/jackc/pgx/v5/pgxpool$
+          msg: "werbot-db-direct: use dbx.InOrg or dbx.System"
+        - pattern: ^pgx\.(BeginFunc|BeginTxFunc)$|^pgx\.Conn\.(Begin|BeginTx|Exec|Query|QueryRow|SendBatch|CopyFrom)$
+          pkg: ^github\.com/jackc/pgx/v5$
+          msg: "werbot-db-direct: use dbx.InOrg or dbx.System"
+        - pattern: ^stdlib\.OpenDBFromPool$
+          pkg: ^github\.com/jackc/pgx/v5/stdlib$
+          msg: "werbot-db-direct: use dbx.InOrg or dbx.System"
+        - pattern: ^dbx\.(System|SystemAsync)$
+          pkg: ^github\.com/werbot/werbot/internal/platform/dbx$
+          msg: "werbot-system-callers: package is not in system_callers"
     depguard:
       rules:
         sdk:
@@ -507,5 +522,38 @@ linters:
           files: ["**/*.go", "!**/internal/policy/custom.go", "!**/*_test.go"]
           deny:
             - { pkg: github.com/cedar-policy/cedar-go/x/exp, desc: experimental cedar-go APIs only in internal/policy/custom.go and tests }
+  exclusions:
+    rules:
+      # werbot-db-direct: the database layer, migrations, the LISTEN connection, goose at bootstrap, tests and test harnesses
+      - { path: '(^internal/platform/(dbx|db)/|^migrations/|^internal/platform/pgnotify/|^internal/app/bootstrap\.go$|_test\.go$|^pkg/werbot/werbottest/|^test/)', text: werbot-db-direct }
+      # Ruling C18: advisory lock connection of the module leader, reads no data
+      - { path: ^internal/modules/leader\.go$, text: werbot-db-direct }
+      # Ruling C8: DETACH CONCURRENTLY runs outside a transaction
+      - { path: ^internal/audit/retention\.go$, text: werbot-db-direct }
+      # Ruling C18: e2e seed binaries
+      - { path: ^internal/e2e/, text: werbot-db-direct }
+      # tests open test-local system transactions; TestSystemCallersList skips tests too
+      - { path: _test\.go$, text: werbot-system-callers }
+      # system_callers:begin
+      # One line per package directory; the comment lists exactly the dbx.Reason constants it passes.
+      # TestSystemCallersList (internal/platform/dbx/callers_test.go) checks this block against the code both ways.
+      # A new caller or reason needs a plan Task-5 row or a ruling (stage 42, Ruling C17).
+      # internal/access ReasonModule: sdkApprovals.Get until Task 7 moves it to InOrg (Ruling C17).
+      - { path: '^internal/access/[^/]+$', text: werbot-system-callers } # ReasonMaintenance ReasonModule
+      - { path: '^internal/agentic/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
+      - { path: '^internal/app/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
+      - { path: '^internal/audit/[^/]+$', text: werbot-system-callers } # ReasonPartitions ReasonRetention
+      - { path: '^internal/audit/export/[^/]+$', text: werbot-system-callers } # ReasonFanout
+      - { path: '^internal/identity/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonSetup ReasonSession ReasonInstance ReasonMaintenance
+      - { path: '^internal/identity/oauth/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonBootstrap ReasonMaintenance
+      - { path: '^internal/identity/oidclogin/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonMaintenance
+      - { path: '^internal/inventory/[^/]+$', text: werbot-system-callers } # ReasonEnroll ReasonMaintenance ReasonTunnel
+      - { path: '^internal/platform/rate/[^/]+$', text: werbot-system-callers } # ReasonRate
+      - { path: '^internal/platform/tlsca/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
+      - { path: '^internal/policy/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
+      - { path: '^internal/relay/[^/]+$', text: werbot-system-callers } # ReasonCluster ReasonMaintenance
+      - { path: '^internal/session/[^/]+$', text: werbot-system-callers } # ReasonBootstrap ReasonMaintenance ReasonRetention ReasonCluster ReasonSession
+      - { path: '^internal/system/[^/]+$', text: werbot-system-callers } # ReasonInstance ReasonUsage
+      # system_callers:end
 formatters:
   enable: [goimports]
