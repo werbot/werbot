@@ -51,6 +51,9 @@ type Host interface {
 	// caller of ctx (Auth().Principal; none: no user). uuid.Nil is an error
 	// before any transaction.
 	InOrg(ctx context.Context, orgID uuid.UUID, fn func(pgx.Tx) error) error
+	// InOrgReadOnly is InOrg in one REPEATABLE READ READ ONLY transaction,
+	// for multi-query reads that must see one snapshot.
+	InOrgReadOnly(ctx context.Context, orgID uuid.UUID, fn func(pgx.Tx) error) error
 	// System runs fn in a transaction that sees every organization. reason is
 	// "module:<Name>:<why>" with why matching ^[a-z_]{1,32}$; any other is
 	// the error sdk: invalid System reason "<reason>", before a transaction.

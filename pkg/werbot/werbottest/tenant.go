@@ -94,6 +94,12 @@ func InOrg(ctx context.Context, pool *pgxpool.Pool, org, user uuid.UUID, fn func
 	return dbx.InOrg(ctx, pool, org, user, fn)
 }
 
+// InOrgReadOnly is dbx.InOrgReadOnly for the fakes of Host.InOrgReadOnly:
+// InOrg in one read-only repeatable-read transaction (one snapshot).
+func InOrgReadOnly(ctx context.Context, pool *pgxpool.Pool, org, user uuid.UUID, fn func(pgx.Tx) error) error {
+	return dbx.InOrgReadOnly(ctx, pool, org, user, fn)
+}
+
 // System is dbx.System with the module reason for the fakes of Host.System
 // in module tests: fn runs as werbot_system and sees every organization.
 func System(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {

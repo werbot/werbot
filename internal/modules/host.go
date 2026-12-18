@@ -72,6 +72,12 @@ func (m *module) InOrg(ctx context.Context, orgID uuid.UUID, fn func(pgx.Tx) err
 	return dbx.InOrg(ctx, m.host.cfg.Pool, orgID, p.UserID, fn)
 }
 
+// InOrgReadOnly is InOrg in a read-only repeatable-read transaction.
+func (m *module) InOrgReadOnly(ctx context.Context, orgID uuid.UUID, fn func(pgx.Tx) error) error {
+	p, _ := principal.From(ctx)
+	return dbx.InOrgReadOnly(ctx, m.host.cfg.Pool, orgID, p.UserID, fn)
+}
+
 // systemWhy is the part of a module's System reason after "module:<Name>:".
 var systemWhy = regexp.MustCompile(`^[a-z_]{1,32}$`)
 

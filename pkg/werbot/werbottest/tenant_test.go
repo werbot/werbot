@@ -18,7 +18,8 @@ import (
 
 // TestWerbottestRLS: the server logs in as the non-superuser test login and
 // serves its owner; Server.Pool runs as werbot_system; InOrg and System run
-// as werbot_app in an organization and as werbot_system.
+// as werbot_app in an organization and as werbot_system; InOrgReadOnly is
+// InOrg in a read-only repeatable-read transaction.
 func TestWerbottestRLS(t *testing.T) {
 	s := Start(t, Options{})
 	ctx := context.Background()
@@ -44,6 +45,12 @@ func TestWerbottestRLS(t *testing.T) {
 		return tx.QueryRow(ctx, "SELECT current_user, current_setting('werbot.org_id')").Scan(&got[0], &got[1])
 	}))
 	assert.Equal(t, [2]string{"werbot_app", a.ID.String()}, got)
+	var ro [5]string
+	require.NoError(t, InOrgReadOnly(ctx, s.Pool, a.ID, a.Member, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT current_user, current_setting('werbot.org_id'), current_setting('werbot.user_id'),
+			current_setting('transaction_isolation'), current_setting('transaction_read_only')`).Scan(&ro[0], &ro[1], &ro[2], &ro[3], &ro[4])
+	}))
+	assert.Equal(t, [5]string{"werbot_app", a.ID.String(), a.Member.String(), "repeatable read", "on"}, ro, "InOrgReadOnly")
 	require.NoError(t, System(ctx, s.Pool, func(tx pgx.Tx) error { return tx.QueryRow(ctx, "SELECT current_user").Scan(&role) }))
 	assert.Equal(t, "werbot_system", role)
 }
