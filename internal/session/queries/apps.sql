@@ -87,3 +87,12 @@ FROM session s
 WHERE s.id = @session_id AND s.org_id = @org_id AND a.id = s.app_session_id AND a.org_id = s.org_id
   AND a.revoked_at IS NULL
 RETURNING a.id, a.resource_id;
+
+-- name: LiveAppSessionOf :one
+-- Whether app session id is live (not revoked, not expired) for the user,
+-- resource, pool and agent run (none for a person) of a session to start.
+SELECT EXISTS (
+    SELECT 1 FROM app_session
+    WHERE id = @id AND org_id = @org_id AND user_id = @user_id AND resource_id = @resource_id AND gateway_id = @gateway_id
+      AND agent_run_id IS NOT DISTINCT FROM sqlc.narg(agent_run_id)::uuid AND revoked_at IS NULL AND expires_at > now()
+)::bool AS live;

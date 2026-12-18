@@ -1,0 +1,137 @@
+package tunnel
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+)
+
+// Apps opens and checks the app sessions of the https front and serves the
+// apps certificate of a pool. Every call is for the caller's pool.
+type Apps interface {
+	// RedeemCode spends a login code with its state for resourceID and
+	// returns the new app session and its token.
+	RedeemCode(ctx context.Context, gw Gateway, resourceID uuid.UUID, code, state string) (AppRef, string, error)
+	// RedeemToken returns the app session of an access token (Werbot-Token).
+	RedeemToken(ctx context.Context, gw Gateway, resourceID uuid.UUID, raw string) (AppRef, error)
+	// Check returns the live app session of a token hash with its user.
+	Check(ctx context.Context, gw Gateway, tokenHash [32]byte) (AppRef, error)
+	// TLS returns the wildcard certificate, its key and the apps domain.
+	TLS(ctx context.Context, gw Gateway) (certPEM, keyPEM []byte, domain string, err error)
+}
+
+// AppRef is an app session: its user (set by Check, with the agent run of an
+// agent's token), the binding of its MFA ("web:<user_session>" or
+// "cli:<cli_session>") and when it ends.
+type AppRef struct {
+	ID, ResourceID uuid.UUID
+	User           User
+	Binding        string
+	ExpiresAt      time.Time
+}
+
+var (
+	errAppsOff        = connect.NewError(connect.CodeUnimplemented, errors.New("apps are not served"))
+	errAppRefused     = connect.NewError(connect.CodePermissionDenied, errors.New("app login refused"))
+	errNoAppSession   = connect.NewError(connect.CodeNotFound, errors.New("app session not found"))
+	errAppTokenLength = invalid("token_hash")
+)
+
+// RedeemAppCode opens an app session of a resource of the caller's pool
+// from a login code with its state, or from an access token. Any refusal is
+// PermissionDenied; the code, the state and the tokens are never logged.
+func (h *Handler) RedeemAppCode(ctx context.Context, req *connect.Request[gatewayv1.RedeemAppCodeRequest]) (*connect.Response[gatewayv1.RedeemAppCodeResponse], error) {
+	g, err := h.appsCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resourceID, err := parseID(req.Msg.GetResourceId(), "resource_id")
+	if err != nil {
+		return nil, err
+	}
+	var ref AppRef
+	var token string
+	switch by := req.Msg.GetBy().(type) {
+	case *gatewayv1.RedeemAppCodeRequest_Code:
+		ref, token, err = h.d.Apps.RedeemCode(ctx, g, resourceID, by.Code, req.Msg.GetState())
+	case *gatewayv1.RedeemAppCodeRequest_AccessToken:
+		ref, err = h.d.Apps.RedeemToken(ctx, g, resourceID, by.AccessToken)
+	default:
+		return nil, invalid("by")
+	}
+	if err != nil {
+		return nil, h.appErr(ctx, "redeem app code", err, errAppRefused)
+	}
+	return connect.NewResponse(&gatewayv1.RedeemAppCodeResponse{SessionId: ref.ID.String(), Token: token,
+		ExpiresAt: timestamppb.New(ref.ExpiresAt)}), nil
+}
+
+// CheckAppSession resolves a live app session of the caller's pool by the
+// SHA-256 of its token, with its user as AuthenticateUser answers; anything
+// else is NotFound.
+func (h *Handler) CheckAppSession(ctx context.Context, req *connect.Request[gatewayv1.CheckAppSessionRequest]) (*connect.Response[gatewayv1.CheckAppSessionResponse], error) {
+	g, err := h.appsCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var hash [32]byte
+	if copy(hash[:], req.Msg.GetTokenHash()) != len(hash) {
+		return nil, errAppTokenLength
+	}
+	ip, err := parseIP(req.Msg.GetClientIp())
+	if err != nil {
+		return nil, err
+	}
+	at, err := h.d.Sessions.Now(ctx) // read first, as AuthenticateUser does
+	if err != nil {
+		return nil, h.fail(ctx, "authentication time", err)
+	}
+	ref, err := h.d.Apps.Check(ctx, g, hash)
+	if err != nil {
+		return nil, h.appErr(ctx, "check app session", err, errNoAppSession)
+	}
+	user := userAnswer(ref.User, h.d.Country(ip), at)
+	if err := h.setMFAAge(ctx, g, ref.User, ref.Binding, user); err != nil {
+		return nil, h.fail(ctx, "mfa age", err)
+	}
+	return connect.NewResponse(&gatewayv1.CheckAppSessionResponse{SessionId: ref.ID.String(), User: user,
+		ResourceId: ref.ResourceID.String(), ExpiresAt: timestamppb.New(ref.ExpiresAt)}), nil
+}
+
+// GetGatewayTLSCert returns the apps domain, certificate and key of the
+// caller's pool, and the web URL; only the pool's own instances get them.
+func (h *Handler) GetGatewayTLSCert(ctx context.Context, _ *connect.Request[gatewayv1.GetGatewayTLSCertRequest]) (*connect.Response[gatewayv1.GetGatewayTLSCertResponse], error) {
+	g, err := h.appsCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	certPEM, keyPEM, domain, err := h.d.Apps.TLS(ctx, g)
+	if err != nil {
+		return nil, h.fail(ctx, "apps certificate", err)
+	}
+	return connect.NewResponse(&gatewayv1.GetGatewayTLSCertResponse{CertPem: string(certPEM), KeyPem: string(keyPEM),
+		Domain: domain, WebUrl: h.d.WebURL}), nil
+}
+
+// appsCaller is the caller of an app call; Unimplemented without Apps.
+func (h *Handler) appsCaller(ctx context.Context) (Gateway, error) {
+	g, err := caller(ctx)
+	if err == nil && h.d.Apps == nil {
+		err = errAppsOff
+	}
+	return g, err
+}
+
+// appErr is refusal for a domain error of op, Internal (logged) for any other.
+func (h *Handler) appErr(ctx context.Context, op string, err, refusal error) error {
+	if ce := h.fail(ctx, op, err); connect.CodeOf(ce) == connect.CodeInternal || connect.CodeOf(ce) == connect.CodeUnavailable {
+		return ce
+	}
+	return refusal
+}

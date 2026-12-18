@@ -113,6 +113,11 @@ type fakeControl struct {
 	approvals  *fakeApprovals // the approval calls, fakes_approval_test.go
 }
 
+// CheckAppSession knows no app session.
+func (*fakeControl) CheckAppSession(context.Context, [32]byte, netip.Addr) (AppSession, error) {
+	return AppSession{}, connect.NewError(connect.CodeNotFound, nil)
+}
+
 func (f *fakeControl) AuthenticateUser(_ context.Context, id Identity, ip netip.Addr) (User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

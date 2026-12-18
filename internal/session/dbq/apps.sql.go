@@ -205,6 +205,39 @@ func (q *Queries) InsertAppTokenSession(ctx context.Context, arg InsertAppTokenS
 	return i, err
 }
 
+const liveAppSessionOf = `-- name: LiveAppSessionOf :one
+SELECT EXISTS (
+    SELECT 1 FROM app_session
+    WHERE id = $1 AND org_id = $2 AND user_id = $3 AND resource_id = $4 AND gateway_id = $5
+      AND agent_run_id IS NOT DISTINCT FROM $6::uuid AND revoked_at IS NULL AND expires_at > now()
+)::bool AS live
+`
+
+type LiveAppSessionOfParams struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	UserID     uuid.UUID
+	ResourceID uuid.UUID
+	GatewayID  uuid.UUID
+	AgentRunID *uuid.UUID
+}
+
+// Whether app session id is live (not revoked, not expired) for the user,
+// resource, pool and agent run (none for a person) of a session to start.
+func (q *Queries) LiveAppSessionOf(ctx context.Context, arg LiveAppSessionOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, liveAppSessionOf,
+		arg.ID,
+		arg.OrgID,
+		arg.UserID,
+		arg.ResourceID,
+		arg.GatewayID,
+		arg.AgentRunID,
+	)
+	var live bool
+	err := row.Scan(&live)
+	return live, err
+}
+
 const redeemAppLoginCode = `-- name: RedeemAppLoginCode :one
 WITH c AS (
     UPDATE app_login_code l SET used_at = now()

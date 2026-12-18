@@ -58,3 +58,19 @@ func (s *Service) authenticateBearer(ctx context.Context, bearer BearerVerifier,
 		AgentID: c.AgentID, RunID: c.RunID,
 	}, mfaState{RequireMFA: row.RequireMfa, HasFactor: row.HasFactor, FreshAt: row.MfaAt}, nil
 }
+
+// AuthenticateAccessToken resolves a raw CLI or agent run access token (not
+// a header) as authenticateBearer does: a refusal is ErrUnauthenticated, a
+// store failure is returned as is. A user who must enroll a second factor
+// first (the API's EnrollmentRequired; an agent's sponsor) is
+// ErrPermissionDenied.
+func (s *Service) AuthenticateAccessToken(ctx context.Context, v BearerVerifier, raw string) (principal.Principal, error) {
+	p, st, err := s.authenticateBearer(ctx, v, "Bearer "+raw)
+	if err != nil {
+		return principal.Principal{}, err
+	}
+	if !st.HasFactor && mfaRequired(st.RequireMFA, p) {
+		return principal.Principal{}, fmt.Errorf("%w: %w", errEnrollmentRequired, apperr.ErrPermissionDenied)
+	}
+	return p, nil
+}

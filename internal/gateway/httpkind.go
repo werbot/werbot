@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"net/http"
-	"net/netip"
 	"sync"
 	"time"
 
@@ -29,12 +28,6 @@ type AppSession struct {
 	User       User
 	ResourceID uuid.UUID
 	Expires    time.Time
-}
-
-// appControl is the part of the control plane that checks app sessions; a
-// control plane without it refuses every http session.
-type appControl interface {
-	CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) (AppSession, error)
 }
 
 // HTTPSession is the http side of a KindHTTP session. The front serves the

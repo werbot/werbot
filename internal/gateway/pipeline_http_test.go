@@ -81,12 +81,6 @@ func TestOpenHTTPFailClosed(t *testing.T) {
 	_, err = e.p.Open(ctx, e.req("nowhere"))
 	require.ErrorIs(t, err, ErrDenied, "an unknown resource")
 	assert.Zero(t, e.ctl.startCalls)
-
-	var ok bool
-	e.p.ctl, ok = e.f, true // a control plane without app sessions
-	require.True(t, ok)
-	_, err = e.p.Open(ctx, e.req("web"))
-	require.ErrorIs(t, err, ErrNotReady)
 }
 
 // The app token never leaves the gateway in a denial or a log.

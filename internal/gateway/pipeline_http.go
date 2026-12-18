@@ -42,8 +42,7 @@ func (p *Pipeline) openApp(ctx context.Context, r OpenRequest) (*Session, error)
 // appSession checks the token of r for the resource it asks for.
 func (p *Pipeline) appSession(ctx context.Context, r OpenRequest) (AppSession, error) {
 	pol := p.ctl.Policy()
-	ac, ok := p.ctl.(appControl)
-	if pol == nil || !p.ctl.Connected() || !ok {
+	if pol == nil || !p.ctl.Connected() {
 		return AppSession{}, ErrNotReady
 	}
 	res, ok := pol.Resource(r.Resource)
@@ -57,7 +56,7 @@ func (p *Pipeline) appSession(ctx context.Context, r OpenRequest) (AppSession, e
 	if _, ok := c.(HTTPConnector); !ok {
 		return AppSession{}, ErrUnsupportedKind
 	}
-	app, err := ac.CheckAppSession(ctx, sha256.Sum256([]byte(r.Identity.Value)), r.ClientIP)
+	app, err := p.ctl.CheckAppSession(ctx, sha256.Sum256([]byte(r.Identity.Value)), r.ClientIP)
 	if err != nil {
 		return AppSession{}, controlErr(err)
 	}

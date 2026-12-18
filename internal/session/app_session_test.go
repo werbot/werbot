@@ -154,12 +154,11 @@ func TestCheckAppSession(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrNotFound, "an expired session (expired at %s)", short.ExpiresAt)
 }
 
-// appSessionOf starts a session of the app session's user and links it,
-// as StartSession does with app_session_id (T7).
+// appSessionOf starts an http session linked to the app session.
 func (e appEnv) appSessionOf(t *testing.T, s AppSession) uuid.UUID {
 	t.Helper()
-	id := e.f.StartSession(t, e.pool, s.UserID)
-	e.exec(t, "UPDATE session SET app_session_id = $1 WHERE id = $2", s.ID, id)
+	id, err := e.svc.Start(t.Context(), e.httpStart(s))
+	require.NoError(t, err)
 	return id
 }
 

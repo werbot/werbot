@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -66,16 +67,22 @@ func (h *Handler) AuthenticateUser(ctx context.Context, req *connect.Request[gat
 	if wt != nil {
 		ip = wt.ClientIP
 	}
+	res := userAnswer(u, h.d.Country(ip), at)
+	res.Web = webTicketOf(wt)
+	if err := h.setMFAAge(ctx, g, u, mfaBinding(req.Msg, wt), res); err != nil {
+		return nil, h.fail(ctx, "mfa age", err)
+	}
+	return connect.NewResponse(res), nil
+}
+
+// userAnswer is u as AuthenticateUser answers it, without its MFA age.
+func userAnswer(u User, country string, at time.Time) *gatewayv1.AuthenticateUserResponse {
 	teams := make([]string, len(u.TeamIDs))
 	for i, id := range u.TeamIDs {
 		teams[i] = id.String()
 	}
-	res := &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
-		Country: h.d.Country(ip), Agent: agentInfo(u), Web: webTicketOf(wt), AuthenticatedAt: timestamppb.New(at)}
-	if err := h.setMFAAge(ctx, g, req.Msg, u, wt, res); err != nil {
-		return nil, h.fail(ctx, "mfa age", err)
-	}
-	return connect.NewResponse(res), nil
+	return &gatewayv1.AuthenticateUserResponse{UserId: u.ID.String(), Login: u.Login, TeamIds: teams,
+		Country: country, Agent: agentInfo(u), AuthenticatedAt: timestamppb.New(at)}
 }
 
 // userBy resolves the identity m names; the web ticket is set only for one.
@@ -186,7 +193,10 @@ func sessionStartOf(g Gateway, m *gatewayv1.StartSessionRequest) (s SessionStart
 	if s.AgentRunID, err = optionalID(m.GetAgentRunId(), "agent_run_id"); err != nil {
 		return s, err
 	}
-	s.ToolCallID, err = optionalID(m.GetToolCallId(), "tool_call_id")
+	if s.ToolCallID, err = optionalID(m.GetToolCallId(), "tool_call_id"); err != nil {
+		return s, err
+	}
+	s.AppSessionID, err = optionalID(m.GetAppSessionId(), "app_session_id")
 	return s, err
 }
 

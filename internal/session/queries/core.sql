@@ -219,7 +219,7 @@ DELETE FROM stream_ticket WHERE expires_at < now() - make_interval(secs => @afte
 
 -- name: OpenSession :one
 -- A session of the organization with whether instance_id serves it and has ended.
-SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip,
+SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip, app_session_id,
        coalesce(gateway_instance_id = @instance_id::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
 FROM session
 WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS NOT NULL;

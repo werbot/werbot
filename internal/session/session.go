@@ -24,13 +24,14 @@ type Start struct {
 	OrgID, UserID, ResourceID, GatewayID, InstanceID uuid.UUID
 	ClientIP                                         netip.Addr
 	Kind, Target                                     string     // Kind "" is "terminal"
-	Front                                            string     // "ssh" | "web"; "" is "ssh"
+	Front                                            string     // "ssh" | "web" | "https"; "" is "ssh"
 	Transport                                        string     // "tcp" | "ws" | "internal"; "" is "tcp"
 	Command                                          string     // exec only; "" is NULL
 	Classes                                          []string   // exec only; nil is NULL
 	Paths                                            []string   // nil is NULL
 	AgentRunID                                       *uuid.UUID // an agent's session
 	ToolCallID                                       *uuid.UUID // stored only when it is a tool call of AgentRunID
+	AppSessionID                                     *uuid.UUID // an https session's live app session of the same user, resource, pool and run
 	DBName                                           string     // the database a client asked for; "" adds no audit key
 	// AuthAt is when the server authenticated the session's user for the
 	// connection that asks for it (zero: unknown, an older gateway); a session

@@ -853,7 +853,7 @@ func (q *Queries) OpenAgentSession(ctx context.Context, arg OpenAgentSessionPara
 }
 
 const openSession = `-- name: OpenSession :one
-SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip,
+SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip, app_session_id,
        coalesce(gateway_instance_id = $1::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
 FROM session
 WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL
@@ -866,12 +866,13 @@ type OpenSessionParams struct {
 }
 
 type OpenSessionRow struct {
-	UserID      uuid.UUID
-	ResourceID  uuid.UUID
-	AgentRunID  *uuid.UUID
-	ClientIp    netip.Addr
-	OwnInstance bool
-	Ended       bool
+	UserID       uuid.UUID
+	ResourceID   uuid.UUID
+	AgentRunID   *uuid.UUID
+	ClientIp     netip.Addr
+	AppSessionID *uuid.UUID
+	OwnInstance  bool
+	Ended        bool
 }
 
 // A session of the organization with whether instance_id serves it and has ended.
@@ -883,6 +884,7 @@ func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenS
 		&i.ResourceID,
 		&i.AgentRunID,
 		&i.ClientIp,
+		&i.AppSessionID,
 		&i.OwnInstance,
 		&i.Ended,
 	)
