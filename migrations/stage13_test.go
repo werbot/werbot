@@ -26,7 +26,7 @@ func insertTicket(ctx context.Context, pool *pgxpool.Pool, org uuid.UUID, mode s
 // a session exactly when it observes and a resource exactly when it opens a
 // web terminal; 00180–00182 go down and up.
 func TestMigrations13(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	sid := f.StartSession(t, pool, f.MemberID)

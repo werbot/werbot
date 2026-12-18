@@ -122,14 +122,15 @@ func TestFirstOrganizationRetriesDBErrors(t *testing.T) {
 	ctx := context.Background()
 	var org uuid.UUID
 	require.NoError(t, pool.QueryRow(ctx, "INSERT INTO organization (name) VALUES ('Acme') RETURNING id").Scan(&org))
-	_, err := pool.Exec(ctx, "ALTER TABLE organization RENAME TO organization_away")
+	owner := dbtest.OwnerPool(t, pool)
+	_, err := owner.Exec(ctx, "ALTER TABLE organization RENAME TO organization_away")
 	require.NoError(t, err)
 	logs := &syncBuffer{}
 	got := make(chan uuid.UUID, 1)
 	go func() { got <- firstOrganization(ctx, pool, slog.New(slog.NewTextHandler(logs, nil))) }()
 	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "organization lookup failed") },
 		5*time.Second, 20*time.Millisecond)
-	_, err = pool.Exec(ctx, "ALTER TABLE organization_away RENAME TO organization")
+	_, err = owner.Exec(ctx, "ALTER TABLE organization_away RENAME TO organization")
 	require.NoError(t, err)
 	select {
 	case id := <-got:

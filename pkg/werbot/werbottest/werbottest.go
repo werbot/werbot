@@ -32,6 +32,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/app"
 	"github.com/werbot/werbot/internal/modules"
+	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/license"
@@ -70,11 +71,15 @@ type Server struct {
 }
 
 // DB is a fresh database with the core migrations and those of the modules
-// registered in sdk.
+// registered in sdk. The module migrations run as werbot_owner on a
+// db.OpenBootstrap pool, as in bootstrap; the returned pool runs as werbot_app.
 func DB(t testing.TB) *pgxpool.Pool {
 	t.Helper()
-	pool, _ := dbtest.New(t)
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	pool, url := dbtest.New(t)
+	owner, err := db.OpenBootstrap(context.Background(), url)
+	require.NoError(t, err)
+	defer owner.Close()
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	require.NoError(t, modules.Migrate(context.Background(), sqlDB, sdk.Modules()))
 	return pool

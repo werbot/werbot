@@ -13,7 +13,7 @@ import (
 // TestMigrationGatewayInstanceModules: 00462 adds gateway_instance.modules,
 // empty by default, and goes down and up again.
 func TestMigrationGatewayInstanceModules(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	var empty bool

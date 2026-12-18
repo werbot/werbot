@@ -13,6 +13,7 @@ import (
 
 	"github.com/werbot/werbot/internal/audit/dbq"
 	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
@@ -64,7 +65,7 @@ func TestRunSingleExecutor(t *testing.T) {
 		t.Fatal("no delivery")
 	}
 	var withXID int
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
+	require.NoError(t, dbtest.LoginPool(t, e.pool).QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
 		WHERE datname = current_database() AND backend_xid IS NOT NULL`).Scan(&withXID))
 	assert.Zero(t, withXID, "a Run waiting on its receiver holds no xid (Ruling G11)")
 	start := time.Now()
@@ -83,7 +84,8 @@ func TestRunCrashRedelivers(t *testing.T) {
 	e := newRunEnv(t)
 	h := newHook(t)
 	sink := e.webhookSink(t, h, "ocsf")
-	_, err := e.pool.Exec(t.Context(), `
+	owner := dbtest.OwnerPool(t, e.pool)
+	_, err := owner.Exec(t.Context(), `
 		CREATE FUNCTION crash() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'crash'; END $$;
 		CREATE TRIGGER crash BEFORE UPDATE OF cursor_id ON audit_sink FOR EACH ROW WHEN (OLD.cursor_id IS DISTINCT FROM NEW.cursor_id) EXECUTE FUNCTION crash()`)
 	require.NoError(t, err)
@@ -98,7 +100,7 @@ func TestRunCrashRedelivers(t *testing.T) {
 	require.NotNil(t, s.LastError, "a database failure is recorded, so the sink still alerts")
 	assert.Equal(t, "export: database error (SQLSTATE P0001)", *s.LastError)
 	assert.NotNil(t, s.FailingSince)
-	_, err = e.pool.Exec(t.Context(), "DROP TRIGGER crash ON audit_sink")
+	_, err = owner.Exec(t.Context(), "DROP TRIGGER crash ON audit_sink")
 	require.NoError(t, err)
 
 	require.NoError(t, Run(t.Context(), e.deps, e.org, sink))

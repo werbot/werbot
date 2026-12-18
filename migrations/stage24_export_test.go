@@ -21,7 +21,7 @@ import (
 // at least a day; both go with their organization; 00401–00402 go down to
 // 00400 and up again.
 func TestMigrationsAuditExport(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 

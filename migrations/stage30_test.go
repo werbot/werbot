@@ -28,7 +28,7 @@ func violates(t *testing.T, err error, code, constraint string) {
 // approval_vote and approval_approver check their values, go with their
 // approval and organization; down removes all of it and up adds it again.
 func TestMigrationApprovalVote(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	pr := provider22(t, pool)

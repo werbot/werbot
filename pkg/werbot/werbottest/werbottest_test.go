@@ -161,7 +161,13 @@ func (s *Server) lastQueue(t *testing.T, kind string) string {
 }
 
 func TestDB(t *testing.T) {
-	assert.True(t, (&Server{Pool: DB(t)}).tableExists(t, "ee_compat"), "module migrations ran")
+	pool := DB(t)
+	assert.True(t, (&Server{Pool: pool}).tableExists(t, "ee_compat"), "module migrations ran")
+	var owner, user string
+	require.NoError(t, pool.QueryRow(context.Background(),
+		"SELECT tableowner::text, current_user::text FROM pg_tables WHERE tablename = 'ee_compat'").Scan(&owner, &user))
+	assert.Equal(t, "werbot_owner", owner, "module migrations run as werbot_owner")
+	assert.Equal(t, "werbot_app", user)
 }
 
 // tableExists reports whether the table name exists in the server's database.

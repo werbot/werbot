@@ -21,7 +21,7 @@ const insertApproval = `INSERT INTO approval (org_id, kind, requester_user_id, r
 	VALUES ($1, 'access', $2, $3, %s, now() + interval '1 hour')`
 
 func TestMigrations10(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()

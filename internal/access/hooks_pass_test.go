@@ -66,7 +66,7 @@ type outbox struct{ pool *pgxpool.Pool }
 
 func newOutbox(t *testing.T, pool *pgxpool.Pool) outbox {
 	t.Helper()
-	_, err := pool.Exec(bg, "CREATE TABLE test_outbox (kind text NOT NULL)")
+	_, err := dbtest.OwnerPool(t, pool).Exec(bg, "CREATE TABLE test_outbox (kind text NOT NULL)")
 	require.NoError(t, err)
 	return outbox{pool}
 }

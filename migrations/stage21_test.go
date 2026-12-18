@@ -18,7 +18,7 @@ import (
 // TestMigrations21: remote MCP columns, composite same-org keys, plan approvals
 // and internal stream tickets; 00340–00342 go down to 00320 and up again.
 func TestMigrations21(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "a21")

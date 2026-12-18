@@ -14,7 +14,7 @@ import (
 )
 
 func TestMigrationsStage9(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()
@@ -55,7 +55,7 @@ func TestMigrationsStage9(t *testing.T) {
 }
 
 func TestOrgSettingBackfill(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()

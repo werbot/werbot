@@ -109,9 +109,10 @@ func TestStartRotationAfterLock(t *testing.T) {
 		ca, err := svc.StartRotation(ctx, f.Principal(f.OwnerID), CAPurposeHost, "")
 		done <- result{ca, err}
 	}()
+	login := dbtest.LoginPool(t, pool) // sees the wait events of the app connections
 	require.Eventually(t, func() bool {
 		var n int
-		err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+		err := login.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
 		return err == nil && n == 1
 	}, 5*time.Second, 10*time.Millisecond, "StartRotation does not wait for the CA row lock")

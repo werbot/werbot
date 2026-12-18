@@ -39,7 +39,7 @@ func insertChallenge(ctx context.Context, pool *pgxpool.Pool, org, user uuid.UUI
 // ranges, the defaults hold, an mfa_login token is accepted, and 00200–00205
 // go down to 00182 (with such a token stored) and up again.
 func TestMigrations14(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 

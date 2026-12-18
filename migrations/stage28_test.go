@@ -6,14 +6,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // TestMigration00480: one_time_token gains login_method and idp_id, NULL by
 // default; down drops both and up adds them again.
 func TestMigration00480(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	const cols = `SELECT count(*) FROM information_schema.columns
 		WHERE table_name = 'one_time_token' AND column_name IN ('login_method', 'idp_id') AND is_nullable = 'YES'`

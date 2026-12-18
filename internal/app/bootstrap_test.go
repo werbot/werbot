@@ -21,7 +21,7 @@ import (
 func TestBootstrapConcurrentRiverMigrate(t *testing.T) {
 	pool, url := dbtest.New(t)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+	_, err := dbtest.LoginPool(t, pool).Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
 	require.NoError(t, err)
 
 	getenv := env(map[string]string{"WERBOT_DATABASE_URL": url, "WERBOT_PUBLIC_URL": testPublicURL, "WERBOT_SECRET_KEY": testSecretKey})
@@ -45,7 +45,7 @@ func TestBootstrapConcurrentRiverMigrate(t *testing.T) {
 func TestBootstrapConcurrent(t *testing.T) {
 	pool, url := dbtest.New(t)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+	_, err := dbtest.LoginPool(t, pool).Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
 	require.NoError(t, err)
 
 	bctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -73,7 +73,7 @@ func emptySchemaLocked(t *testing.T) (pool *pgxpool.Pool, url string, unlock fun
 	t.Helper()
 	pool, url = dbtest.New(t)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+	_, err := dbtest.LoginPool(t, pool).Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
 	require.NoError(t, err)
 	conn, err := pool.Acquire(ctx)
 	require.NoError(t, err)

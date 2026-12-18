@@ -14,7 +14,7 @@ import (
 // kind name and adds the leef format; cef stays syslog only. Down deletes
 // module-kind and leef sinks and restores the phase 3 checks.
 func TestMigrationAuditSinkKindRegistry(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	pr := provider22(t, pool)

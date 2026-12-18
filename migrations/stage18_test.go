@@ -18,7 +18,7 @@ import (
 // none and accepts none, pending, ok, has_write and error only;
 // agent_readonly_detail defaults to empty; 00280 goes down to 00262 and up again.
 func TestMigrations18AgentReadonly(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -58,7 +58,7 @@ func TestMigrations18AgentReadonly(t *testing.T) {
 // TestMigrations18AgentReadonlyCheckedAt: resource.agent_readonly_checked_at
 // starts NULL; 00281 goes down to 00280 and up again.
 func TestMigrations18AgentReadonlyCheckedAt(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 

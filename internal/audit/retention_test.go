@@ -22,12 +22,14 @@ var (
 	jan20 = time.Date(2020, 1, 20, 0, 0, 0, 0, time.UTC)
 )
 
-type retEnv struct{ pool *pgxpool.Pool }
+// retEnv runs retention on pool (werbot_app); its SQL runs on sys
+// (werbot_system) and its schema changes on owner (werbot_owner).
+type retEnv struct{ pool, sys, owner *pgxpool.Pool }
 
 func newRetEnv(t *testing.T) retEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := retEnv{pool: pool}
+	e := retEnv{pool: pool, sys: dbtest.SystemPool(t, pool), owner: dbtest.OwnerPool(t, pool)}
 	for _, parent := range []string{"audit_event", "query_event"} {
 		e.exec(t, "SELECT werbot_month_partitions($1, '2020-01-15+00', '2020-02-15+00')", parent)
 	}
@@ -36,7 +38,7 @@ func newRetEnv(t *testing.T) retEnv {
 
 func (e retEnv) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), sql, args...)
+	_, err := e.sys.Exec(t.Context(), sql, args...)
 	require.NoError(t, err)
 }
 

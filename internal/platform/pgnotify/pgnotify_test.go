@@ -50,8 +50,9 @@ func TestListenDeliversAndReconnects(t *testing.T) {
 
 	// pg_stat_activity is cluster-wide: look at this database only.
 	const listenPID = `SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'LISTEN%'`
+	login := dbtest.LoginPool(t, pool) // sees and ends the listen connection
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM (`+listenPID+`) s`).Scan(&n))
+	require.NoError(t, login.QueryRow(ctx, `SELECT count(*) FROM (`+listenPID+`) s`).Scan(&n))
 	require.Equal(t, 1, n)
 	require.Zero(t, pool.Stat().AcquiredConns(), "listen connection must live outside the pool")
 
@@ -73,8 +74,8 @@ func TestListenDeliversAndReconnects(t *testing.T) {
 	require.Equal(t, "", recv(t, geo))
 
 	var pid int
-	require.NoError(t, pool.QueryRow(ctx, listenPID).Scan(&pid))
-	_, err = pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, pid)
+	require.NoError(t, login.QueryRow(ctx, listenPID).Scan(&pid))
+	_, err = login.Exec(ctx, `SELECT pg_terminate_backend($1)`, pid)
 	require.NoError(t, err)
 	waitReconnects(2, 10*time.Second)
 	require.Equal(t, int32(1), losses.Load(), "a dropped connection is reported before the reconnect")

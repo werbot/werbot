@@ -141,7 +141,7 @@ func TestPolicyParity(t *testing.T) {
 	// the rule (deny "nl") would let a client from US in.
 	t.Run("broken policy", func(t *testing.T) {
 		require.NoError(t, s.d.Policy.SetRules(ctx, org, policy.ResourceRules{ResourceID: p.srv}))
-		_, err := s.pool.Exec(ctx, "ALTER TABLE resource_country_rule DROP CONSTRAINT resource_country_rule_country_check")
+		_, err := dbtest.OwnerPool(t, s.pool).Exec(ctx, "ALTER TABLE resource_country_rule DROP CONSTRAINT resource_country_rule_country_check")
 		require.NoError(t, err)
 		_, err = s.pool.Exec(ctx, "INSERT INTO resource_country_rule (org_id, resource_id, country, effect) VALUES ($1, $2, 'nl', 'deny')",
 			org, p.srv)

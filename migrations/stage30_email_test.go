@@ -13,7 +13,7 @@ import (
 // TestMigrationEmailVerified: users gain a nullable email_verified_at that
 // no existing user has (no backfill); down drops it and up adds it again.
 func TestMigrationEmailVerified(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	dbtest.Seed(t, pool)
 	const col = `SELECT count(*) FROM information_schema.columns WHERE table_name = 'users'

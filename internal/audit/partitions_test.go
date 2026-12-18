@@ -33,11 +33,13 @@ func partitions(t *testing.T, pool *pgxpool.Pool, parent string) []string {
 	return names
 }
 
-// dropLast drops the partitions of the month three ahead of both tables.
+// dropLast drops the partitions of the month three ahead of both tables as
+// their owner.
 func dropLast(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	owner := dbtest.OwnerPool(t, pool)
 	for _, parent := range []string{"audit_event", "query_event"} {
-		_, err := pool.Exec(t.Context(), "DROP TABLE "+monthNames(t, pool, parent)[3])
+		_, err := owner.Exec(t.Context(), "DROP TABLE "+monthNames(t, pool, parent)[3])
 		require.NoError(t, err)
 	}
 }

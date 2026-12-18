@@ -59,6 +59,7 @@ func checkChain(t *testing.T, bodies []json.RawMessage, stored []byte) {
 
 type runEnv struct {
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // werbot_system: test SQL
 	org  uuid.UUID
 	box  *secretbox.Box
 	deps Deps
@@ -71,7 +72,7 @@ func newRunEnv(t *testing.T) *runEnv {
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
 	logs := &bytes.Buffer{}
-	return &runEnv{pool: pool, org: dbtest.Org(t, pool), box: box, logs: logs, deps: Deps{
+	return &runEnv{pool: pool, sys: dbtest.SystemPool(t, pool), org: dbtest.Org(t, pool), box: box, logs: logs, deps: Deps{
 		Pool: pool, Box: box, Formats: map[string]Format{"native": FormatNative, "ocsf": chainFormat},
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	}}

@@ -17,7 +17,7 @@ import (
 // own organization; deleting the agent deletes the row (never a session of a
 // person); 00164 goes down and up.
 func TestCLISessionAgentFK(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	other := dbtest.Seed(t, pool)

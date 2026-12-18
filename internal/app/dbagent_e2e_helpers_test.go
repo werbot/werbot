@@ -40,7 +40,8 @@ type pgTarget struct {
 // granted SELECT on orders to the agent role (%s is the agent role).
 func newPGTarget(t *testing.T, grants ...string) pgTarget {
 	t.Helper()
-	pool, url := dbtest.New(t)
+	app, url := dbtest.New(t)
+	pool := dbtest.LoginPool(t, app) // the primary role is the login itself
 	pc, err := pgconn.ParseConfig(url)
 	require.NoError(t, err)
 	ro, roPass := dbtest.Role(t, "")

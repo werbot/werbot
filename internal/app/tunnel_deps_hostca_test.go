@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
@@ -95,7 +96,7 @@ func TestSnapshotHostCADenyAll(t *testing.T) {
 	gw, _ := s.gatewayPool(ctx, t, owner)
 	host := s.enrollHost(ctx, t, p)
 	require.NoError(t, s.d.Hosts.Revoke(ctx, p, host.HostID))
-	_, err := s.pool.Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
+	_, err := dbtest.OwnerPool(t, s.pool).Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
 	require.NoError(t, err)
 	_, err = s.pool.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
 	require.NoError(t, err)

@@ -16,7 +16,7 @@ import (
 // and after it; down deletes moderate tickets and restores the stage 21
 // checks under their names.
 func TestMigrationStreamTicketModerate(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	sess := f.StartSession(t, pool, f.MemberID)

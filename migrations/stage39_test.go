@@ -7,8 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // decisionHistoryIndexes are the 00700 indexes by parent table.
@@ -31,7 +29,7 @@ func partitionIndexOf(t *testing.T, pool *pgxpool.Pool, idx, part string) int {
 // monthly partition, also one created later, has them; down drops them and
 // up adds them again.
 func TestMigration00700(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	pr := provider22(t, pool)
 	_, err := pool.Exec(ctx, `SELECT werbot_month_partitions('audit_event', now() + interval '6 months', now() + interval '6 months'),

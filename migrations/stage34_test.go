@@ -39,7 +39,7 @@ func constraintDefs(t *testing.T, pool *pgxpool.Pool, table string) map[string]s
 // secret ⇔ key_id; down refuses while non-vault stores or refs exist, else
 // restores the phase 3 checks under their names.
 func TestMigrations34(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	pr := provider22(t, pool)
@@ -133,7 +133,7 @@ SELECT 1;
 // keeps a table created by the connector track's 01141 and its down leaves
 // the table while 01141 is applied.
 func TestWorkloadCATable(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 

@@ -19,7 +19,7 @@ import (
 const insertAgent = `INSERT INTO agent (org_id, sponsor_user_id, name, status) VALUES ($1, $2, $3, $4)`
 
 func TestMigrations12UpDown(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()

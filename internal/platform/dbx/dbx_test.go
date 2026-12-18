@@ -107,3 +107,81 @@ func TestTxPoolExhaustedIsUnavailable(t *testing.T) {
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(apperr.ToConnect(err)))
 	assert.Less(t, time.Since(start), time.Second)
 }
+
+// TestPoolDoesNotLeakOrgContext runs the helpers one after another on the one
+// connection of a db.Open pool: each transaction gets its own role and
+// context, and a plain query after any of them — failed and panicking ones
+// included — runs as werbot_app without context.
+func TestPoolDoesNotLeakOrgContext(t *testing.T) {
+	_, url := dbtest.New(t)
+	ctx := context.Background()
+	pool, err := db.Open(ctx, url+"&pool_max_conns=1")
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	a, b, user := uuid.New(), uuid.New(), uuid.New()
+	var pid uint32
+	plain := func(after string) {
+		t.Helper()
+		conn, err := pool.Acquire(ctx)
+		require.NoError(t, err)
+		defer conn.Release()
+		if pid == 0 {
+			pid = conn.Conn().PgConn().PID()
+		}
+		require.Equal(t, pid, conn.Conn().PgConn().PID(), "one connection throughout")
+		assert.Equal(t, txState{"werbot_app", "", ""}, state(t, conn), "after %s", after)
+	}
+	in := func(org uuid.UUID) (got txState) {
+		require.NoError(t, dbx.InOrg(ctx, pool, org, user, func(tx pgx.Tx) error { got = state(t, tx); return nil }))
+		return got
+	}
+
+	assert.Equal(t, txState{"werbot_app", a.String(), user.String()}, in(a))
+	var sys txState
+	require.NoError(t, dbx.System(ctx, pool, dbx.ReasonMaintenance, func(tx pgx.Tx) error { sys = state(t, tx); return nil }))
+	assert.Equal(t, txState{"werbot_system", "", ""}, sys)
+	assert.Equal(t, txState{"werbot_app", b.String(), user.String()}, in(b), "InOrg(B) sees only B's context")
+	plain("InOrg, System, InOrg")
+
+	boom := errors.New("boom")
+	assert.ErrorIs(t, dbx.System(ctx, pool, dbx.ReasonMaintenance, func(pgx.Tx) error { return boom }), boom)
+	plain("a failed System")
+	assert.Panics(t, func() {
+		_ = dbx.System(ctx, pool, dbx.ReasonMaintenance, func(pgx.Tx) error { panic(boom) })
+	})
+	plain("a panicking System")
+
+	var n int
+	assert.Error(t, dbx.SystemAsync(pool, dbx.ReasonMaintenance, func(r *dbx.Read) error {
+		return r.QueryRow(ctx, "SELECT 1 / 0").Scan(&n)
+	}))
+	plain("a failed SystemAsync")
+	assert.Panics(t, func() {
+		_ = dbx.SystemAsync(pool, dbx.ReasonMaintenance, func(r *dbx.Read) error {
+			r.QueryRow(ctx, "SELECT 1") // the batch is open when fn panics
+			panic(boom)
+		})
+	})
+	plain("a panicking SystemAsync")
+
+	assert.ErrorIs(t, dbx.InOrg(ctx, pool, a, user, func(pgx.Tx) error { return boom }), boom)
+	plain("a failed InOrg")
+	assert.Panics(t, func() {
+		_ = dbx.InOrg(ctx, pool, a, user, func(pgx.Tx) error { panic(boom) })
+	})
+	plain("a panicking InOrg")
+	assert.Error(t, dbx.ReadInOrg(pool, a, user, func(r *dbx.Read) error {
+		return r.QueryRow(ctx, "SELECT 1 / 0").Scan(&n)
+	}))
+	plain("a failed ReadInOrg")
+	assert.Error(t, dbx.WriteInOrgAsync(pool, a, user, func(r *dbx.Read) error {
+		return r.QueryRow(ctx, "SELECT 1 / 0").Scan(&n)
+	}))
+	plain("a failed WriteInOrgAsync")
+	require.NoError(t, dbx.ReadInOrg(pool, b, user, func(r *dbx.Read) error { return r.QueryRow(ctx, "SELECT 1").Scan(&n) }))
+	plain("a ReadInOrg")
+	require.NoError(t, dbx.WriteInOrgAsync(pool, b, user, func(r *dbx.Read) error { return r.QueryRow(ctx, "SELECT 1").Scan(&n) }))
+	plain("a WriteInOrgAsync")
+	assert.Equal(t, txState{"werbot_app", a.String(), user.String()}, in(a))
+	plain("InOrg after the failures")
+}

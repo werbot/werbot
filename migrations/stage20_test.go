@@ -16,7 +16,7 @@ import (
 // TestMigrations20: credential.kind accepts api_key and rejects other unknown
 // kinds; 00320 goes down to 00281 dropping api_key rows and up again.
 func TestMigrations20(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 

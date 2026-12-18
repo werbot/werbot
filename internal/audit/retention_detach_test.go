@@ -20,11 +20,13 @@ import (
 )
 
 // waitLock waits until a statement of this database LIKE query waits for a lock.
+// It reads pg_stat_activity as the login (dbtest.LoginPool).
 func (e retEnv) waitLock(t *testing.T, query, msg string) {
 	t.Helper()
+	login := dbtest.LoginPool(t, e.pool)
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, e.pool.QueryRow(t.Context(),
+		require.NoError(t, login.QueryRow(t.Context(),
 			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
 			 AND query LIKE $1 AND wait_event_type = 'Lock'`, query).Scan(&n))
 		return n > 0
@@ -140,6 +142,8 @@ func TestRetentionResumesDetach(t *testing.T) {
 	conn, err := pgx.ConnectConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	defer conn.Close(context.Background())
+	_, err = conn.Exec(t.Context(), "SET ROLE werbot_owner")
+	require.NoError(t, err)
 	_, err = conn.Exec(t.Context(), "ALTER TABLE audit_event DETACH PARTITION audit_event_202001 CONCURRENTLY")
 	pe, ok := errors.AsType[*pgconn.PgError](err)
 	require.True(t, ok, "the detach waits for the reader and times out: %v", err)
@@ -149,7 +153,8 @@ func TestRetentionResumesDetach(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(t.Context(),
 		"SELECT inhdetachpending FROM pg_inherits WHERE inhrelid = 'audit_event_202001'::regclass").Scan(&pending))
 	require.True(t, pending)
-	e.exec(t, "ALTER TABLE query_event DETACH PARTITION query_event_202001")
+	_, err = e.owner.Exec(t.Context(), "ALTER TABLE query_event DETACH PARTITION query_event_202001")
+	require.NoError(t, err)
 
 	// FINALIZE, unlike a DROP of the pending partition, lets writers go on.
 	reader = e.holdParent(t)

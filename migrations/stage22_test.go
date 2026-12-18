@@ -35,7 +35,7 @@ func count22(t *testing.T, pool *pgxpool.Pool, sql string) (n int) {
 // go with their resource and member, a pin change notifies the organization,
 // and 00360–00362 go down to 00342 and up again.
 func TestMigrations22(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	hash := make([]byte, 32)
@@ -125,7 +125,7 @@ func TestMigrations22(t *testing.T) {
 // oauth_client_secret; 00362 goes down dropping their rows and refusing the
 // kinds, and up again.
 func TestMigrationCredentialKindMCP(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	other := dbtest.Resource(t, pool, f.OrgID, "other", nil)

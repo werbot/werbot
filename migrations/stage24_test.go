@@ -94,7 +94,7 @@ func relkind(t *testing.T, pool *pgxpool.Pool, table string) (k string) {
 // one xid, partitions by month from the first data month to now + 3 months,
 // keeps both HEAD indexes and adds the (org_id, xid, id) index.
 func TestAuditEventPartitionMigration(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	pr := provider22(t, pool)
 	_, err := pr.DownTo(ctx, 399)
@@ -127,7 +127,7 @@ func TestAuditEventPartitionMigration(t *testing.T) {
 
 // TestAuditEventPartitionMigrationEmpty: an empty table gets the partitions of the current month … +3.
 func TestAuditEventPartitionMigrationEmpty(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	pr := provider22(t, pool)
 	_, err := pr.DownTo(ctx, 399)
@@ -141,7 +141,7 @@ func TestAuditEventPartitionMigrationEmpty(t *testing.T) {
 // TestAuditEventPartitionDown: Down restores the plain 00002 table with its
 // rows and both HEAD indexes; 00163 Down finds its index and Up partitions again.
 func TestAuditEventPartitionDown(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	pr := provider22(t, pool)
 	_, err := pool.Exec(ctx, `SELECT werbot_month_partitions('audit_event', now() - interval '100 days', now());
@@ -198,7 +198,7 @@ func TestAuditlogWriteAfterPartitioning(t *testing.T) {
 func TestMonthPartitionsUTC(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	ctx := context.Background()
-	conn, err := pool.Acquire(ctx)
+	conn, err := dbtest.SystemPool(t, pool).Acquire(ctx)
 	require.NoError(t, err)
 	defer conn.Release()
 	_, err = conn.Exec(ctx, "SET TimeZone = 'Asia/Tokyo'")
@@ -226,7 +226,7 @@ func TestMonthPartitionsDoNotBlockWrites(t *testing.T) {
 	_, err = reader.Exec(ctx, "SELECT 1 FROM audit_event LIMIT 1") // ACCESS SHARE until rollback
 	require.NoError(t, err)
 
-	creator, err := pool.Begin(ctx)
+	creator, err := dbtest.SystemPool(t, pool).Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = creator.Rollback(ctx) }()
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)

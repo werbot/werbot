@@ -22,7 +22,7 @@ import (
 // together or not at all; disabling notifies werbot_org_changed; down drops
 // both columns and up adds them again.
 func TestMigration00500(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	const cols = `SELECT count(*) FROM information_schema.columns

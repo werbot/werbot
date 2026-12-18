@@ -17,7 +17,7 @@ import (
 // ws and internal only, gateway.ws_url defaults to "", and 00220 goes down to
 // 00205 and up again with web sessions backfilled to internal.
 func TestMigrations15Transport(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -64,7 +64,7 @@ func TestMigrations15Transport(t *testing.T) {
 // tcp and udp base types only, a preset in use cannot be deleted, a resource
 // cannot point at a preset of another organization, and 00221 goes down and up.
 func TestMigrations15Preset(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	other := dbtest.Org(t, pool)

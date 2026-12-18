@@ -26,7 +26,7 @@ func TestRetentionDropDoesNotBlockWrites(t *testing.T) {
 	e.auditAt(t, a, "member.remove", jan20)
 	reader := e.hold(t, "SELECT 1 FROM organization LIMIT 1")
 	done := e.runAsync(t)
-	e.waitLock(t, "DROP TABLE %", "retention waits for organization in the DROP")
+	e.waitLock(t, "SELECT werbot_drop_month_partition(%", "retention waits for organization in the DROP")
 	e.deliverAll(t, s)
 	for range 3 {
 		e.writeWithin(t, a, 2*time.Second)

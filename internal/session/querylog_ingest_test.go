@@ -194,7 +194,7 @@ func TestQuerylogIngestTruncates(t *testing.T) {
 // the job's completion; River's retry inserts each line once.
 func TestQuerylogIngestNoDuplicates(t *testing.T) {
 	e := newIngestEnv(t)
-	_, err := e.pool.Exec(t.Context(), `CREATE SEQUENCE fail_once;
+	_, err := dbtest.OwnerPool(t, e.pool).Exec(t.Context(), `CREATE SEQUENCE fail_once;
 		CREATE FUNCTION fail_once() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN IF nextval('fail_once') = 1 THEN RAISE EXCEPTION 'injected failure before commit'; END IF; RETURN NEW; END $$;
 		CREATE TRIGGER fail_once BEFORE UPDATE ON river_job FOR EACH ROW WHEN (NEW.state = 'completed') EXECUTE FUNCTION fail_once()`)

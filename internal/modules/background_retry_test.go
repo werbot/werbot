@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // started reports whether module bg's background work is on.
@@ -28,7 +30,8 @@ func TestRetryStartsFailedModule(t *testing.T) {
 	require.True(t, e.started(), "positive control: the first start")
 	e.set(unlicense)
 	e.host.Apply(t.Context()) // pauses ee_bg
-	_, err := e.pool.Exec(t.Context(), `CREATE FUNCTION refuse_resume() RETURNS trigger LANGUAGE plpgsql AS $$
+	owner := dbtest.OwnerPool(t, e.pool)
+	_, err := owner.Exec(t.Context(), `CREATE FUNCTION refuse_resume() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN RAISE EXCEPTION 'resume refused'; END $$;
 		CREATE TRIGGER refuse_resume BEFORE UPDATE ON river_queue FOR EACH ROW
 		WHEN (OLD.paused_at IS NOT NULL AND NEW.paused_at IS NULL) EXECUTE FUNCTION refuse_resume()`)
@@ -43,7 +46,7 @@ func TestRetryStartsFailedModule(t *testing.T) {
 	assert.False(t, e.p.leading.Load(), "no leader")
 	assert.Equal(t, "available", e.jobState(t, id))
 
-	_, err = e.pool.Exec(t.Context(), `DROP TRIGGER refuse_resume ON river_queue`)
+	_, err = owner.Exec(t.Context(), `DROP TRIGGER refuse_resume ON river_queue`)
 	require.NoError(t, err)
 	e.host.Retry(t.Context())
 	require.True(t, e.started())

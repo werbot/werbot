@@ -39,7 +39,7 @@ func insertHost(pool *pgxpool.Pool, org uuid.UUID, fp string, serial int64, prin
 // resource, token, creator and host, credential.kind accepts ssh_ca, and
 // 00380–00382 go down to 00379 and up again.
 func TestMigrations23(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	p := []string{"10.0.0.5"}

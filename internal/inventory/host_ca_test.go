@@ -13,6 +13,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 func TestRenewDuringRotation(t *testing.T) {
@@ -104,6 +105,7 @@ func TestEnrollRotationStartedMeanwhile(t *testing.T) {
 func (e hostEnv) rotationBehindLock(t *testing.T) (hook func(), done <-chan error) {
 	ch := make(chan error, 1)
 	next := keyLine(e.ca.nextKey(t).PublicKey())
+	login := dbtest.LoginPool(t, e.pool) // sees the lock waits of the app connections
 	return func() {
 		ctx := context.Background()
 		tx, err := e.pool.Begin(ctx)
@@ -116,7 +118,7 @@ func (e hostEnv) rotationBehindLock(t *testing.T) (hook func(), done <-chan erro
 			ch <- err
 			return
 		}
-		go func() { ch <- commitOnceWaited(ctx, e.pool, tx) }()
+		go func() { ch <- commitOnceWaited(ctx, login, tx) }()
 	}, ch
 }
 

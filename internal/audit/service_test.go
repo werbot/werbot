@@ -21,6 +21,7 @@ import (
 
 type env struct {
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // werbot_system: test SQL
 	svc  *audit.Service
 	a, b dbtest.Fixture
 }
@@ -28,7 +29,7 @@ type env struct {
 func newEnv(t *testing.T) env {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	return env{pool: pool, svc: audit.New(audit.NewPostgres(pool)), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool)}
+	return env{pool: pool, sys: dbtest.SystemPool(t, pool), svc: audit.New(audit.NewPostgres(pool)), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool)}
 }
 
 // write stores one event of org f at created, with the actor user (nil for none), and returns its id.
@@ -39,7 +40,7 @@ func (e env) write(t *testing.T, f dbtest.Fixture, actor *uuid.UUID, action, tar
 			Action: action, TargetType: targetType, TargetID: targetID, Data: map[string]any{"k": "v"}})
 	}))
 	// audit_event is partitioned by month: created may fall in a month without a partition yet.
-	_, err := e.pool.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', $1, $1)", created)
+	_, err := e.sys.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', $1, $1)", created)
 	require.NoError(t, err)
 	var id uuid.UUID
 	require.NoError(t, e.pool.QueryRow(t.Context(),

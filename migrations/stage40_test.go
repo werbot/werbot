@@ -17,7 +17,7 @@ import (
 // a module rule only; old rows get NULL; down removes both and up adds them
 // again.
 func TestMigrationApprovalRisk(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	pr := provider22(t, pool)

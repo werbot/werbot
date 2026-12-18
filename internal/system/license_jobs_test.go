@@ -159,7 +159,8 @@ func TestLicenseCheckWithoutLicense(t *testing.T) {
 func TestLicenseUsage(t *testing.T) {
 	e := newJobEnv(t)
 	ctx := context.Background()
-	e.exec(t, "SELECT werbot_month_partitions('audit_event', now() - interval '60 days', now())")
+	_, err := dbtest.SystemPool(t, e.pool).Exec(ctx, "SELECT werbot_month_partitions('audit_event', now() - interval '60 days', now())")
+	require.NoError(t, err)
 	org2 := dbtest.Org(t, e.pool)
 	e.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'owner')", org2, e.f.OwnerID)
 	only2 := dbtest.User(t, e.pool, org2, "member")

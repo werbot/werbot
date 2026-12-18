@@ -15,7 +15,7 @@ import (
 // chat_approve that existing policies get as false; down drops it and up
 // adds it again.
 func TestMigrationApprovalPolicyChat(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	pr := provider22(t, pool)

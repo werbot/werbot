@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/migrations"
 )
@@ -24,7 +25,8 @@ func TestUserCAAfterMigration(t *testing.T) {
 	org := seedOrg(t, s.pool, "Acme")
 	alice := seedUser(t, s.pool, org, "alice", principal.RoleMember)
 
-	sqlDB := stdlib.OpenDBFromPool(s.pool)
+	owner := dbtest.OwnerPool(t, s.pool) // below 00760 only the owner has rights on the tables
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	pr, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)
@@ -36,7 +38,7 @@ func TestUserCAAfterMigration(t *testing.T) {
 	require.NoError(t, err)
 	sshPub, err := ssh.NewPublicKey(pk)
 	require.NoError(t, err)
-	_, err = s.pool.Exec(ctx, "INSERT INTO org_ssh_ca (org_id, ciphertext, key_id, public_key) VALUES ($1, $2, $3, $4)",
+	_, err = owner.Exec(ctx, "INSERT INTO org_ssh_ca (org_id, ciphertext, key_id, public_key) VALUES ($1, $2, $3, $4)",
 		org, ct, keyID, authorizedLine(sshPub))
 	require.NoError(t, err)
 	_, err = pr.Up(ctx)

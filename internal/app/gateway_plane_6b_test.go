@@ -161,7 +161,7 @@ func TestSnapshotMembersVersion(t *testing.T) {
 	assert.Nil(t, member(removed, bob), "a removed user is absent from members")
 
 	// A policy that does not compile still carries the members.
-	_, err = s.pool.Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
+	_, err = dbtest.OwnerPool(t, s.pool).Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
 	require.NoError(t, err)
 	_, err = s.pool.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
 	require.NoError(t, err)

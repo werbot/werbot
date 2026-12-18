@@ -14,7 +14,7 @@ import (
 
 func TestMigrateModules(t *testing.T) {
 	pool, _ := dbtest.New(t)
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(dbtest.OwnerPool(t, pool)) // module migrations run as werbot_owner
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	ctx := t.Context()
 	count := func(sql string) int {

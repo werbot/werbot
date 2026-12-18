@@ -14,7 +14,7 @@ import (
 // TestMigrationLLMSettings: 00461 adds the org_setting LLM fields with their
 // checks and approval.explanation, and goes down and up again.
 func TestMigrationLLMSettings(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	org := f.OrgID.String()

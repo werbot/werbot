@@ -9,24 +9,32 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
+// insertID runs sql as werbot_system and returns the id it returns.
 func insertID(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	if err := pool.QueryRow(context.Background(), sql, args...).Scan(&id); err != nil {
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), sql, args...).Scan(&id)
+	}); err != nil {
 		t.Fatalf("dbtest: %v", err)
 	}
 	return id
 }
 
+// exec runs sql as werbot_system.
 func exec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {
 	t.Helper()
-	if _, err := pool.Exec(context.Background(), sql, args...); err != nil {
+	if err := asSystem(pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), sql, args...)
+		return err
+	}); err != nil {
 		t.Fatalf("dbtest: %v", err)
 	}
 }

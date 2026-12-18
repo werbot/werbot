@@ -63,7 +63,7 @@ func TestTokenGuard(t *testing.T) {
 func TestTokenLimitStoreErrorDenies(t *testing.T) {
 	s := newStand(t)
 	dr := startDevice(t, s.srv)
-	_, err := s.pool.Exec(context.Background(), "DROP TABLE rate_limit")
+	_, err := dbtest.OwnerPool(t, s.pool).Exec(context.Background(), "DROP TABLE rate_limit")
 	require.NoError(t, err)
 	tr := poll(t, s.srv, dr.DeviceCode)
 	assert.Equal(t, http.StatusInternalServerError, tr.Status)

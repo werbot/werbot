@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,15 @@ import (
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/migrations"
 )
+
+// ownerDB is a fresh database whose pool runs as werbot_owner: tests that
+// migrate down and up change the schema, and below 00760 only the owner has
+// rights on the tables (dbtest fixtures then write as the owner too).
+func ownerDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := dbtest.New(t)
+	return dbtest.OwnerPool(t, pool)
+}
 
 func TestOrganizationIDIsUUIDv7(t *testing.T) {
 	pool, _ := dbtest.New(t)
@@ -51,7 +61,7 @@ func TestUUIDKeysDefaultToUUIDv7(t *testing.T) {
 }
 
 func TestRecordingMigrationsDownUp(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()
@@ -73,7 +83,7 @@ func TestRecordingMigrationsDownUp(t *testing.T) {
 }
 
 func TestMigrations6b(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()

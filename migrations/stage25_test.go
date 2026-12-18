@@ -34,7 +34,7 @@ func upsertCredential(pool *pgxpool.Pool, f dbtest.Fixture, resource uuid.UUID, 
 // organization; 00421 goes down only without refs or value-less rows; 00420–00421
 // go down to 00402 and up again.
 func TestMigrations25(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	_, err := provider22(t, pool).DownTo(ctx, 580) // the phase 3 checks; 00600 opens them (stage34_test.go)
@@ -90,7 +90,7 @@ func TestMigrations25(t *testing.T) {
 // and a vault:// ref (ssh_ca may hold neither); rows from before 00421 keep
 // their value.
 func TestCredentialValueXorRef(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 

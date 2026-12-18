@@ -11,6 +11,7 @@ import (
 
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // A token exchange that starts a run while a revoke of its subject session
@@ -35,7 +36,8 @@ func TestStartRunWaitsForSubjectRevoke(t *testing.T) {
 		_, err := svc.StartRun(bg, a, "werbot-agent", "", &session)
 		done <- err
 	}()
-	require.Eventually(t, func() bool { return len(done) > 0 || lockWaits(t, pool) > 0 },
+	login := dbtest.LoginPool(t, pool)
+	require.Eventually(t, func() bool { return len(done) > 0 || lockWaits(t, login) > 0 },
 		10*time.Second, 10*time.Millisecond, "the exchange ends or waits on a row lock")
 	require.NoError(t, revoke.Commit(bg))
 
@@ -90,7 +92,8 @@ func freezeDuring(t *testing.T, svc *agentic.Service, pool *pgxpool.Pool, agent,
 
 	done := make(chan error, 1)
 	go func() { done <- start() }()
-	require.Eventually(t, func() bool { return len(done) > 0 || lockWaits(t, pool) > 0 },
+	login := dbtest.LoginPool(t, pool)
+	require.Eventually(t, func() bool { return len(done) > 0 || lockWaits(t, login) > 0 },
 		10*time.Second, 10*time.Millisecond, "the start ends or waits on a row lock")
 	_, err = freeze.Exec(bg, "UPDATE cli_session SET revoked_at = now() WHERE id = $1", session)
 	require.NoError(t, err, "the freeze revokes the session without a deadlock")
@@ -109,7 +112,8 @@ func running(t *testing.T, pool *pgxpool.Pool, session uuid.UUID) (n int) {
 	return n
 }
 
-// lockWaits counts the backends of the test database waiting on a lock.
+// lockWaits counts the backends of the test database waiting on a lock; pool
+// is a dbtest.LoginPool, which sees the wait events of the app connections.
 func lockWaits(t *testing.T, pool *pgxpool.Pool) (n int) {
 	t.Helper()
 	require.NoError(t, pool.QueryRow(bg, `SELECT count(*) FROM pg_stat_activity

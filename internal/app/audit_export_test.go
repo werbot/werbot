@@ -108,7 +108,7 @@ func TestBootstrapEnsuresPartitions(t *testing.T) {
 		return ok
 	}
 	for _, parent := range []string{"audit_event", "query_event"} {
-		_, err := pool.Exec(ctx, "DROP TABLE "+last(parent))
+		_, err := dbtest.OwnerPool(t, pool).Exec(ctx, "DROP TABLE "+last(parent))
 		require.NoError(t, err)
 	}
 	_, err := bootstrap(ctx, url, nil, nil)

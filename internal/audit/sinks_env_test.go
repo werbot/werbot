@@ -30,6 +30,7 @@ import (
 // same database and box.
 type sinkEnv struct {
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // werbot_system: test SQL
 	a, b  dbtest.Fixture
 	box   *secretbox.Box
 	sinks *audit.Sinks
@@ -44,7 +45,7 @@ func newSinkEnv(t *testing.T) sinkEnv {
 	require.NoError(t, err)
 	logs := &bytes.Buffer{}
 	formats := audit.Formats("test")
-	return sinkEnv{pool: pool, a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool), box: box, logs: logs,
+	return sinkEnv{pool: pool, sys: dbtest.SystemPool(t, pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool), box: box, logs: logs,
 		sinks: audit.NewSinks(pool, box, formats, export.NewRegistry(export.CoreKinds()...), nil),
 		deps:  export.Deps{Pool: pool, Box: box, Formats: formats, Logger: slog.New(slog.NewTextHandler(logs, nil))}}
 }
@@ -81,7 +82,7 @@ func (e sinkEnv) event(t *testing.T, action string) uuid.UUID {
 // backdate moves event id to at, creating at's month partition first.
 func (e sinkEnv) backdate(t *testing.T, id uuid.UUID, at time.Time) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', $1, $1)", at)
+	_, err := e.sys.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', $1, $1)", at)
 	require.NoError(t, err)
 	_, err = e.pool.Exec(t.Context(), "UPDATE audit_event SET created_at = $1 WHERE id = $2", at, id)
 	require.NoError(t, err)
@@ -90,7 +91,7 @@ func (e sinkEnv) backdate(t *testing.T, id uuid.UUID, at time.Time) {
 // query writes one query event of org a at created and returns its xid.
 func (e sinkEnv) query(t *testing.T, created time.Time) uint64 {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), "SELECT werbot_month_partitions('query_event', $1, $1)", created)
+	_, err := e.sys.Exec(t.Context(), "SELECT werbot_month_partitions('query_event', $1, $1)", created)
 	require.NoError(t, err)
 	var xid uint64
 	require.NoError(t, e.pool.QueryRow(t.Context(),

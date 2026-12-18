@@ -61,7 +61,7 @@ func rotateCA(pool *pgxpool.Pool, org uuid.UUID, purpose string, ct, keyID, stor
 // its rotation; 00682 adds recording versions and retention; down restores
 // org_ssh_ca byte for byte and the phase 3 checks under their names.
 func TestMigrationsStage38(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	other := dbtest.Org(t, pool)
@@ -197,7 +197,7 @@ func TestMigrationsStage38(t *testing.T) {
 // while an OAuth key (current or next) is in a key store or the OAuth key
 // rotates; the refused down changes nothing.
 func TestDowngradeRefusedWithKeyStoreKeys(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	pool := ownerDB(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	pr := provider22(t, pool)

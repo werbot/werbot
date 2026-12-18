@@ -17,10 +17,17 @@ import (
 // "WERBOT" + 1; other project advisory keys share the prefix with the next number.
 const BootstrapLock int64 = 0x574552424f540001
 
-// Open connects a pool and pings it. statement_timeout defaults to 30s and
-// jit to off unless the URL sets them; pool size comes from pool_max_conns in the URL.
+// Open connects a pool and pings it. Every connection runs as werbot_app
+// with no organization context: work goes through dbx.InOrg or dbx.System,
+// which set the role and the context per transaction. statement_timeout
+// defaults to 30s and jit to off unless the URL sets them; pool size comes
+// from pool_max_conns in the URL.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return open(ctx, url, func(cfg *pgxpool.Config) {
+		cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+			_, err := conn.Exec(ctx, "SET ROLE werbot_app")
+			return err
+		}
 		if _, ok := cfg.ConnConfig.RuntimeParams["statement_timeout"]; !ok {
 			cfg.ConnConfig.RuntimeParams["statement_timeout"] = "30s"
 		}

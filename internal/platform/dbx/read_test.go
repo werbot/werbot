@@ -75,9 +75,7 @@ func TestReadInOrgErrorRollsBack(t *testing.T) {
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "22012", pgErr.Code, "division by zero")
 
-	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM organization").Scan(&n))
-	assert.Zero(t, n, "the insert of the failed statement is rolled back")
+	assert.Zero(t, orgCount(t, pool, "o"), "the insert of the failed statement is rolled back")
 	assert.Equal(t, pid, backendPID(t, pool), "ROLLBACK keeps the connection: the pool does not replace it")
 }
 

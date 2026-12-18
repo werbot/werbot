@@ -19,6 +19,7 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/tunnel"
 )
@@ -99,7 +100,7 @@ func TestSnapshotBuildDenyAllOnCompileError(t *testing.T) {
 	s := newStage4(t, slog.New(slog.DiscardHandler))
 	ctx, org, owner := s.org(t, "owner")
 	gw, _ := s.gatewayPool(ctx, t, owner)
-	_, err := s.pool.Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
+	_, err := dbtest.OwnerPool(t, s.pool).Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
 	require.NoError(t, err)
 	_, err = s.pool.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
 	require.NoError(t, err)

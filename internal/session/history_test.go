@@ -17,8 +17,9 @@ import (
 func historySetup(t *testing.T) env {
 	t.Helper()
 	e := setup(t)
-	e.exec(t, `SELECT werbot_month_partitions('audit_event', now() - interval '1 day', now()),
+	_, err := dbtest.SystemPool(t, e.pool).Exec(bg, `SELECT werbot_month_partitions('audit_event', now() - interval '1 day', now()),
 		werbot_month_partitions('query_event', now() - interval '1 day', now())`)
+	require.NoError(t, err)
 	return e
 }
 

@@ -108,7 +108,5 @@ func TestInOrgRollsBackOnError(t *testing.T) {
 		return boom
 	})
 	require.ErrorIs(t, err, boom)
-	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM organization").Scan(&n))
-	assert.Zero(t, n)
+	assert.Zero(t, orgCount(t, pool, "o"))
 }

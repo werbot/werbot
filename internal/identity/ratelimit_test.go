@@ -98,7 +98,7 @@ func TestRateAllowStoreErrorDenies(t *testing.T) {
 	svc, pool, q := newTestService(t)
 	seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleOwner)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, "DROP TABLE rate_limit")
+	_, err := dbtest.OwnerPool(t, pool).Exec(ctx, "DROP TABLE rate_limit")
 	require.NoError(t, err)
 
 	_, err = svc.Login(ipCtx("203.0.113.30"), "alice@example.com", testPassword, "test")
