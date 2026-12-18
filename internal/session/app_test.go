@@ -102,9 +102,9 @@ func TestOpenAppLoginURL(t *testing.T) {
 	assert.Equal(t, "https://grafana.apps.example.test/.werbot/login?next=%2Fd%2Fx", got)
 
 	slugged := e.siteResource(t, "graphs", "metrics")
-	origin, err := e.svc.AppOrigin(t.Context(), e.f.OrgID, slugged)
+	got, err = e.svc.OpenApp(t.Context(), e.browser(), OpenAppInput{ResourceID: slugged})
 	require.NoError(t, err)
-	assert.Equal(t, "https://metrics.apps.example.test", origin)
+	assert.Equal(t, "https://metrics.apps.example.test/.werbot/login?next=%2F", got, "the slug is the subdomain")
 
 	for _, next := range []string{"", "relative", "//other.example.test/x", `/\other.example.test`, "/a\nb"} {
 		got, err := e.svc.OpenApp(t.Context(), e.browser(), OpenAppInput{ResourceID: e.site, Next: next})
@@ -117,9 +117,10 @@ func TestOpenAppLoginURL(t *testing.T) {
 	_, err = e.svc.OpenApp(t.Context(), e.browser(), OpenAppInput{ResourceID: e.f.ResourceID})
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 	assert.EqualError(t, err, "resource is not an application: invalid argument")
-	_, err = e.svc.AppOrigin(t.Context(), e.f.OrgID, uuid.New())
+	_, err = e.svc.OpenApp(t.Context(), e.browser(), OpenAppInput{ResourceID: uuid.New()})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
-	_, err = e.svc.AppOrigin(t.Context(), dbtest.Seed(t, e.pool).OrgID, e.site)
+	other := dbtest.Seed(t, e.pool)
+	_, err = e.svc.OpenApp(t.Context(), other.Principal(other.MemberID), OpenAppInput{ResourceID: e.site})
 	require.ErrorIs(t, err, apperr.ErrNotFound, "a resource of another organization")
 	e.exec(t, "UPDATE gateway SET apps_domain = '' WHERE id = $1", e.f.GatewayID)
 	_, err = e.svc.OpenApp(t.Context(), e.browser(), OpenAppInput{ResourceID: e.site})

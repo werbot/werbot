@@ -74,17 +74,6 @@ var (
 	stateRe         = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 )
 
-// AppOrigin is the origin of an application of the organization:
-// https://<slug or name>.<apps domain of its pool>.
-func (s *Service) AppOrigin(ctx context.Context, orgID, resourceID uuid.UUID) (string, error) {
-	var origin string
-	err := dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) (err error) {
-		origin, _, err = appOrigin(ctx, dbq.New(tx), orgID, resourceID)
-		return err
-	})
-	return origin, err
-}
-
 // appOrigin is the origin and pool of an application; a resource of
 // another organization is not found.
 func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID) (string, uuid.UUID, error) {

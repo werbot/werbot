@@ -23,9 +23,6 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// AppsCertWarn is how long before its expiry the UI warns about the wildcard certificate.
-const AppsCertWarn = 30 * 24 * time.Hour
-
 // Bounds of the PEM inputs and of the domain, repeated in gateway.proto and
 // in the CHECK of gateway.apps_domain (migration 01000).
 const (
@@ -53,17 +50,11 @@ type AppsTLS struct {
 	NotAfter time.Time
 }
 
-// ValidateAppsCert checks that certPEM (a chain, leaf first) and keyPEM are
-// a pair, that the leaf covers *.<domain> and has not expired at now, and
-// returns the leaf's expiry. Errors are ErrInvalidArgument and never carry
-// the key.
-func ValidateAppsCert(domain string, certPEM, keyPEM []byte, now time.Time) (notAfter time.Time, err error) {
-	_, notAfter, err = parseAppsCert(domain, certPEM, keyPEM, now)
-	return notAfter, err
-}
-
-// parseAppsCert is ValidateAppsCert that also returns the DER chain of the
-// pair, leaf first: only these are stored, never the submitted PEM.
+// parseAppsCert checks that certPEM (a chain, leaf first) and keyPEM are a
+// pair, that the leaf covers *.<domain> and has not expired at now, and
+// returns the DER chain of the pair, leaf first (only these are stored,
+// never the submitted PEM) and the leaf's expiry. Errors are
+// ErrInvalidArgument and never carry the key.
 func parseAppsCert(domain string, certPEM, keyPEM []byte, now time.Time) (chain [][]byte, notAfter time.Time, err error) {
 	switch {
 	case len(domain) > maxAppsDomain || !appsDomainRe.MatchString(domain):

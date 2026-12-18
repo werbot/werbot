@@ -42,13 +42,14 @@ func appsCert(t *testing.T, notAfter time.Time, dns ...string) (certPEM, keyPEM 
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kder})
 }
 
-func TestValidateAppsCert(t *testing.T) {
+func TestParseAppsCert(t *testing.T) {
 	now := time.Now()
 	notAfter := now.Add(90 * 24 * time.Hour).Truncate(time.Second)
 	cert, key := appsCert(t, notAfter, "*."+appsDomain)
-	got, err := inventory.ValidateAppsCert(appsDomain, cert, key, now)
+	chain, got, err := inventory.ParseAppsCert(appsDomain, cert, key, now)
 	require.NoError(t, err, "positive control")
 	assert.True(t, notAfter.Equal(got))
+	assert.Len(t, chain, 1, "the leaf")
 
 	_, otherKey := appsCert(t, notAfter, "*."+appsDomain)
 	expired, expiredKey := appsCert(t, now.Add(-time.Minute), "*."+appsDomain)
@@ -72,7 +73,7 @@ func TestValidateAppsCert(t *testing.T) {
 		"domain past 253 byte": {strings.Repeat(strings.Repeat("a", 63)+".", 4) + "test", cert, key, "invalid apps domain"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := inventory.ValidateAppsCert(c.domain, c.cert, c.key, now)
+			_, _, err := inventory.ParseAppsCert(c.domain, c.cert, c.key, now)
 			require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 			assert.ErrorContains(t, err, c.want)
 			assert.NotContains(t, err.Error(), "PRIVATE KEY", "the key is never in an error")

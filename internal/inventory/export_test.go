@@ -15,5 +15,8 @@ func PickGateway(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (*uuid.UUID, e
 // GCSchedule is the gateway.gc schedule.
 var GCSchedule = gcSchedule
 
+// ParseAppsCert is parseAppsCert.
+var ParseAppsCert = parseAppsCert
+
 // NotFound is notFound.
 var NotFound = notFound
