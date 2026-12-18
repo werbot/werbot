@@ -16,6 +16,8 @@ message Gateway {
   string host_key = 8;    // pool host key in authorized_keys format
   string ws_url = 9;      // WebSocket endpoint clients dial; empty until set
   bool degraded = 10;     // online instances report different module sets
+  string apps_domain = 13; // apps domain of the pool (<slug>.<apps_domain>); empty until set
+  google.protobuf.Timestamp apps_cert_not_after = 14; // expiry of the wildcard certificate; unset without one
 }
 
 message GatewayInstance {
@@ -51,6 +53,9 @@ service GatewayService {
   rpc ListJoinTokens(ListJoinTokensRequest) returns (ListJoinTokensResponse);
   rpc RevokeJoinToken(RevokeJoinTokenRequest) returns (RevokeJoinTokenResponse);
   rpc DeleteGatewayInstance(DeleteGatewayInstanceRequest) returns (DeleteGatewayInstanceResponse);
+  // Owner or admin with a fresh MFA.
+  rpc SetAppsDomain(SetAppsDomainRequest) returns (SetAppsDomainResponse);
+  rpc DeleteAppsCert(DeleteAppsCertRequest) returns (DeleteAppsCertResponse);
 }
 
 // GatewayEnrollService is public: the join token authorizes the call.
@@ -119,6 +124,24 @@ message DeleteGatewayInstanceRequest {
   string id = 1 [(buf.validate.field).string.uuid = true];
 }
 message DeleteGatewayInstanceResponse {}
+
+message SetAppsDomainRequest {
+  string gateway_id = 1 [(buf.validate.field).string.uuid = true];
+  // Apps domain of the pool; the certificate must cover *.<domain>.
+  string domain = 2 [(buf.validate.field).string = {min_len: 1, max_len: 253}];
+  // Certificate chain, leaf first.
+  string cert_pem = 3 [(buf.validate.field).string = {min_len: 1, max_bytes: 65536}];
+  // Private key of the leaf; sealed on the server, never returned.
+  string key_pem = 4 [(buf.validate.field).string = {min_len: 1, max_bytes: 16384}, debug_redact = true];
+}
+message SetAppsDomainResponse {
+  Gateway gateway = 1;
+}
+
+message DeleteAppsCertRequest {
+  string gateway_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message DeleteAppsCertResponse {}
 
 message EnrollRequest {
   string join_token = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];

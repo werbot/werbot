@@ -49,20 +49,6 @@ type CertIssuer interface {
 	Fingerprint() string
 }
 
-// Gateway is a pool of gateway instances sharing one SSH host key.
-type Gateway struct {
-	ID, OrgID  uuid.UUID
-	Name       string
-	Online     bool     // at least one instance is online
-	Connectors []string // common to every online instance
-	CreatedAt  time.Time
-	Instances  []Instance // by created_at
-	SSHAddress string     // host:port clients dial; "" until set
-	HostKey    string     // authorized_keys line of the pool host key
-	WSURL      string     // ws:// or wss:// URL clients dial; "" until set
-	Degraded   bool       // online instances report different module sets
-}
-
 // Instance is one gateway process of a pool.
 type Instance struct {
 	ID, GatewayID, OrgID          uuid.UUID
@@ -207,12 +193,16 @@ func degraded(instances []Instance) bool {
 // List returns the pools of the organization by name with their instances.
 func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 	var out []Gateway
-	err := g.admin(ctx, func(p principal.Principal, st Store, _ pgx.Tx) error {
+	err := g.admin(ctx, func(p principal.Principal, st Store, tx pgx.Tx) error {
 		pools, err := st.ListGateways(ctx, p.OrgID)
 		if err != nil {
 			return err
 		}
 		rows, err := st.ListInstances(ctx, p.OrgID)
+		if err != nil {
+			return err
+		}
+		apps, err := loadApps(ctx, tx, p.OrgID)
 		if err != nil {
 			return err
 		}
@@ -226,6 +216,7 @@ func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 				return err
 			}
 			gw.Instances = byPool[r.ID]
+			gw.AppsDomain, gw.AppsCertNotAfter = apps[r.ID].domain, apps[r.ID].notAfter
 			gw.Online, gw.Connectors = poolStatus(gw.Instances)
 			gw.Degraded = degraded(gw.Instances)
 			out = append(out, gw)

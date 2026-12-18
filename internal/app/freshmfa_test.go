@@ -51,6 +51,8 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.GatewayServiceCreateJoinTokenProcedure,
 		werbotv1connect.GatewayServiceCreateGatewayProcedure,
 		werbotv1connect.GatewayServiceDeleteGatewayProcedure,
+		werbotv1connect.GatewayServiceSetAppsDomainProcedure,
+		werbotv1connect.GatewayServiceDeleteAppsCertProcedure,
 		werbotv1connect.MemberServiceUpdateMemberRoleProcedure,
 		werbotv1connect.MemberServiceRemoveMemberProcedure,
 		werbotv1connect.MemberServiceInviteMemberProcedure,
@@ -129,6 +131,35 @@ func TestFreshMFAProceduresCA(t *testing.T) {
 // Setting and deleting the license need a fresh MFA; reading it does not.
 func TestFreshMFAProceduresLicense(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_license_proto.Services().ByName("LicenseService"), "SetLicense", "DeleteLicense")
+}
+
+// Creating and deleting a pool or a join token and setting or deleting the
+// apps domain need a fresh MFA; listing, updating the addresses, revoking a
+// token and deleting an instance do not.
+func TestFreshMFAProceduresGateway(t *testing.T) {
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_gateway_proto.Services().ByName("GatewayService"),
+		"CreateGateway", "DeleteGateway", "CreateJoinToken", "SetAppsDomain", "DeleteAppsCert")
+}
+
+// SetAppsDomain 6 min after the factor is refused before it reads the
+// certificate; 1 min after, the call reaches the validation.
+func TestSetAppsDomainRequiresFreshMFA(t *testing.T) {
+	r := startAgentRig(t)
+	ctx := context.Background()
+	enrollTOTP(t, newMFAClients(r.web, r.base))
+	mfaAgo := func(d string) {
+		_, err := r.pool.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
+		require.NoError(t, err)
+	}
+	set := func() error {
+		_, err := werbotv1connect.NewGatewayServiceClient(r.web, r.base).SetAppsDomain(ctx, connect.NewRequest(&werbotv1.SetAppsDomainRequest{
+			GatewayId: uuid.NewString(), Domain: "apps.example.test", CertPem: "not a certificate", KeyPem: "not a key"}))
+		return err
+	}
+	mfaAgo("6 minutes")
+	assertDenied(t, set(), "mfa required", "6 min after the factor")
+	mfaAgo("1 minute")
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(set()), "the gate passes, the certificate is checked")
 }
 
 // Revoking a host and creating or revoking a join token need a fresh MFA;

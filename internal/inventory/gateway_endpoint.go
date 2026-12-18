@@ -94,17 +94,8 @@ func (g *Gateways) Update(ctx context.Context, id uuid.UUID, sshAddress, wsURL s
 		if err := userActor(ctx, p).audit(ctx, tx, p.OrgID, "gateway.update", "gateway", id, map[string]any{"ssh_address": sshAddress, "ws_url": wsURL}); err != nil {
 			return err
 		}
-		rows, err := st.ListGateways(ctx, p.OrgID)
-		if err != nil {
-			return err
-		}
-		for _, r := range rows {
-			if r.ID == id {
-				out, err = g.toGateway(r)
-				return err
-			}
-		}
-		return errGatewayNotFound
+		out, err = g.gatewayView(ctx, st, tx, p.OrgID, id)
+		return err
 	})
 	return out, err
 }

@@ -203,3 +203,40 @@ func violationFields(err error) []string {
 	}
 	return out
 }
+
+func TestListGatewaysAppsFields(t *testing.T) {
+	e := gwRPCSetup(t)
+	pool := e.newPool(t, "edge")
+	list := func() *werbotv1.Gateway {
+		res, err := e.admin.ListGateways(context.Background(), connect.NewRequest(&werbotv1.ListGatewaysRequest{}))
+		require.NoError(t, err)
+		require.Len(t, res.Msg.GetGateways(), 1)
+		return res.Msg.GetGateways()[0]
+	}
+	g := list()
+	assert.Empty(t, g.GetAppsDomain())
+	assert.Nil(t, g.GetAppsCertNotAfter(), "no certificate: the field is not set")
+
+	notAfter := time.Now().Add(90 * 24 * time.Hour).Truncate(time.Second)
+	cert, key := appsCert(t, notAfter, "*."+appsDomain)
+	res, err := e.admin.SetAppsDomain(context.Background(), connect.NewRequest(&werbotv1.SetAppsDomainRequest{
+		GatewayId: pool.ID.String(), Domain: appsDomain, CertPem: string(cert), KeyPem: string(key)}))
+	require.NoError(t, err)
+	assert.Equal(t, appsDomain, res.Msg.GetGateway().GetAppsDomain())
+	assert.NotContains(t, res.Msg.String(), "PRIVATE KEY", "the answer carries no key")
+	g = list()
+	assert.Equal(t, appsDomain, g.GetAppsDomain())
+	assert.True(t, notAfter.Equal(g.GetAppsCertNotAfter().AsTime()))
+	upd, err := e.admin.UpdateGateway(context.Background(), connect.NewRequest(&werbotv1.UpdateGatewayRequest{Id: pool.ID.String(), SshAddress: "h:22"}))
+	require.NoError(t, err)
+	assert.Equal(t, appsDomain, upd.Msg.GetGateway().GetAppsDomain(), "an update keeps showing the apps fields")
+
+	_, err = e.member.SetAppsDomain(context.Background(), connect.NewRequest(&werbotv1.SetAppsDomainRequest{
+		GatewayId: pool.ID.String(), Domain: appsDomain, CertPem: string(cert), KeyPem: string(key)}))
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	_, err = e.admin.DeleteAppsCert(context.Background(), connect.NewRequest(&werbotv1.DeleteAppsCertRequest{GatewayId: pool.ID.String()}))
+	require.NoError(t, err)
+	assert.Empty(t, list().GetAppsDomain())
+	_, err = e.admin.SetAppsDomain(context.Background(), connect.NewRequest(&werbotv1.SetAppsDomainRequest{GatewayId: "x", Domain: appsDomain, CertPem: "c", KeyPem: "k"}))
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "the gateway id is validated")
+}
