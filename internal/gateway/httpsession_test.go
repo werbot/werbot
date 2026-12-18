@@ -37,26 +37,26 @@ func TestHTTPSessionIdle(t *testing.T) {
 	s, err := e.p.Open(t.Context(), e.req("web"))
 	require.NoError(t, err)
 	_, done := e.run(t, s)
+	c := e.p.active.countersOf(s.ID)
+	require.NotNil(t, c)
+	idleAfter := func(mark int64) time.Time { return c.started.Add(time.Duration(mark) + 400*time.Millisecond) }
 
-	for range 8 { // two idle periods of requests: the session stays
-		time.Sleep(100 * time.Millisecond)
-		require.Equal(t, http.StatusOK, getPath(s.HTTP.Handler, "/empty").Code) // no bytes: the request itself is activity
-		e.p.active.expire(time.Now())
-		select {
-		case <-done:
-			t.Fatal("the session ended while requests came")
-		default:
-		}
+	before := c.last.Load()
+	require.Equal(t, http.StatusOK, getPath(s.HTTP.Handler, "/empty").Code) // no bytes: the request itself is activity
+	after := c.last.Load()
+	require.Greater(t, after, before, "the request marks the session's activity")
+	at := idleAfter(before) // without the request the session would idle out now
+	e.p.active.mu.Lock()
+	idled := e.p.active.sessions[s.ID].idledOut(at)
+	e.p.active.mu.Unlock()
+	require.False(t, idled, "the session is not idle although a request came")
+	e.p.active.expire(at)
+	e.p.active.expire(idleAfter(after))
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the idle session did not end")
 	}
-	require.Eventually(t, func() bool {
-		e.p.active.expire(time.Now())
-		select {
-		case <-done:
-			return true
-		default:
-			return false
-		}
-	}, 5*time.Second, 50*time.Millisecond)
 	assert.Equal(t, []string{"idle_timeout"}, e.waitEnds(t, s.ID))
 }
 
@@ -155,11 +155,10 @@ func TestHTTPRequestCarriesActivity(t *testing.T) {
 	c := e.p.active.countersOf(s.ID)
 	require.NotNil(t, c)
 
-	var before, after int64
+	var after int64
 	theWebHandler.mu.Lock()
 	theWebHandler.onServe = func(r *http.Request) {
-		before = c.last.Load()
-		time.Sleep(20 * time.Millisecond) // the request's own mark is behind us
+		c.last.Store(0) // the request's own mark is behind us: activity only at the session's start
 		Touch(r.Context())
 		after = c.last.Load()
 	}
@@ -167,7 +166,7 @@ func TestHTTPRequestCarriesActivity(t *testing.T) {
 	t.Cleanup(func() { theWebHandler.mu.Lock(); theWebHandler.onServe = nil; theWebHandler.mu.Unlock() })
 
 	assert.Equal(t, http.StatusOK, getPath(s.HTTP.Handler, "/empty").Code)
-	assert.Greater(t, after, before, "Touch on the request's context marks the session's activity")
+	assert.Positive(t, after, "Touch on the request's context marks the session's activity")
 
 	assert.NotPanics(t, func() { Touch(t.Context()) })
 	var n int

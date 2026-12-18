@@ -84,14 +84,14 @@ func TestSiteWebSocketActivity(t *testing.T) {
 	if resp != nil && resp.Body != nil {
 		_ = resp.Body.Close()
 	}
-	time.Sleep(50 * time.Millisecond)
-	before := count()
+	before := count() // the handshake has no data frame
 	for range 3 {
 		require.NoError(t, c.Write(ctx, websocket.MessageText, []byte("hi")))
 		_, _, err = c.Read(ctx)
 		require.NoError(t, err)
 	}
-	assert.GreaterOrEqual(t, count()-before, 6, "every data frame, both ways, is activity")
+	require.Eventually(t, func() bool { return count()-before >= 6 }, 5*time.Second, 5*time.Millisecond,
+		"every data frame, both ways, is activity")
 	require.NoError(t, c.Close(websocket.StatusNormalClosure, ""))
 	require.NoError(t, hd.(io.Closer).Close())
 }

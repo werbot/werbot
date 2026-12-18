@@ -72,3 +72,26 @@ func TestStartAppSession(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "a revoked app session")
 	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM session WHERE app_session_id IS NOT NULL"), "a refusal opens no session")
 }
+
+// An http session or one from the https front always names its app
+// session, and only an http session names one: Start refuses any other
+// combination as InvalidArgument and opens no session.
+func TestStartAppSessionRequired(t *testing.T) {
+	e := newAppEnv(t)
+	s, _ := e.login(t)
+	refused := map[string]func(*Start){
+		"http without an app session":  func(p *Start) { p.AppSessionID, p.Front = nil, "web" },
+		"https without an app session": func(p *Start) { p.AppSessionID, p.Kind = nil, "stream" },
+		"an app session on a stream":   func(p *Start) { p.Kind, p.Front = "stream", "ssh" },
+		"an https stream":              func(p *Start) { p.Kind = "stream" },
+	}
+	for name, edit := range refused {
+		p := e.httpStart(s)
+		edit(&p)
+		_, err := e.svc.Start(t.Context(), p)
+		require.ErrorIs(t, err, apperr.ErrInvalidArgument, name)
+	}
+	assert.Zero(t, e.count(t, "SELECT count(*) FROM session"), "no session opened")
+	_, err := e.svc.Start(t.Context(), e.httpStart(s))
+	require.NoError(t, err, "positive control: an http session with its app session")
+}

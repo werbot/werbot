@@ -16,13 +16,15 @@ import (
 	"github.com/werbot/werbot/internal/tunnel"
 )
 
-// siteSession starts an https session of MemberID on resource, linked to
-// an app session of a new login when linked.
+// siteSession starts a session of MemberID on resource: an https session
+// linked to an app session of a new login when linked, else a stream (as
+// werbot connect opens one).
 func (s appsStage) siteSession(t *testing.T, resource uuid.UUID, linked bool) (session, app uuid.UUID) {
 	t.Helper()
 	st := s.httpStart(s.f.MemberID, uuid.Nil)
-	st.ResourceID, st.AppSessionID = resource, nil
+	st.ResourceID, st.AppSessionID, st.Kind, st.Front, st.Transport = resource, nil, "stream", "", ""
 	if linked {
+		st.Kind, st.Front, st.Transport = "http", "https", "internal"
 		ref, _, err := s.d.Apps.RedeemCode(context.Background(), s.gw(), resource, s.code(t, resource), appsTestState)
 		require.NoError(t, err)
 		app, st.AppSessionID = ref.ID, &ref.ID

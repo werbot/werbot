@@ -43,8 +43,9 @@ func newAppsStage(t *testing.T) appsStage {
 	svc := s.stage4.d
 	p, err := oauth.New(s.pool, svc.MCP.keys, svc.Identity, nil, oauth.Config{Issuer: testIssuer, WebURL: testIssuer})
 	require.NoError(t, err)
-	svc.MCP.bearer, svc.MCP.webURL = p, appsWebURL
+	svc.MCP.webURL = appsWebURL
 	s.d = newTunnelDeps(svc, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
+	s.d.Apps = newTunnelApps(svc, p)
 	gw, err := svc.Gateways.Create(s.owner(), "edge") // a seeded pool has no host key to show
 	require.NoError(t, err)
 	s.f.GatewayID, s.f.InstanceID = gw.ID, dbtest.Instance(t, s.pool, s.f.OrgID, gw.ID)

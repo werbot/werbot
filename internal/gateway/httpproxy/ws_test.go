@@ -5,12 +5,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/gateway"
 )
 
 // echoWS accepts a WebSocket and echoes every message until the client closes.
@@ -247,4 +250,26 @@ func TestWebSocketOriginRewritten(t *testing.T) {
 		require.NotEqual(t, http.StatusForbidden, do(p, r).Code)
 		assert.Equal(t, "https://other.example.test", u.last(t).Header.Get("Origin"), upstreamURL)
 	}
+}
+
+// A WebSocket's frames are the activity of its session whether or not the
+// session is recorded: a proxy without a query log still touches it.
+func TestWebSocketActivityWithoutLog(t *testing.T) {
+	p := proxyTo(t, newUpstream(t, echoWS), Config{AllowWebSocket: true})
+	require.Nil(t, p.guard, "a session without a recording has no query log")
+	var touches atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p.ServeHTTP(w, r.WithContext(gateway.WithActivity(r.Context(), func() { touches.Add(1) })))
+	}))
+	t.Cleanup(srv.Close)
+	ctx := t.Context()
+
+	c, _, err := dialWS(ctx, wsURL(srv), nil)
+	require.NoError(t, err)
+	require.NoError(t, c.Write(ctx, websocket.MessageText, []byte("hi")))
+	_, _, err = c.Read(ctx)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return touches.Load() >= 2 }, 5*time.Second, 5*time.Millisecond,
+		"the client's frame and the echo touch the session")
+	require.NoError(t, c.Close(websocket.StatusNormalClosure, ""))
 }

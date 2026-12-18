@@ -65,7 +65,8 @@ func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 	return id, nil
 }
 
-// defaults sets the empty Kind, Front and Transport of p and refuses an unknown Front or Transport.
+// defaults sets the empty Kind, Front and Transport of p and refuses an unknown Front or Transport
+// and an app session where it does not belong (appSessionArgs).
 func (p *Start) defaults() error {
 	if p.Kind == "" {
 		p.Kind = "terminal"
@@ -82,7 +83,7 @@ func (p *Start) defaults() error {
 	if p.Transport != "tcp" && p.Transport != "ws" && p.Transport != "internal" {
 		return fmt.Errorf("invalid session transport %q: %w", p.Transport, apperr.ErrInvalidArgument)
 	}
-	return nil
+	return p.appSessionArgs()
 }
 
 // insertSession inserts the session of p and its session.start audit row in one statement.

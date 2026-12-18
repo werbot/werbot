@@ -40,7 +40,6 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		SecretStores: tunnelSecretStores{s.Credential, s.MCP},
 		ModuleCalls:  tunnelModuleCalls{s},
 		Requirements: tunnelRequirements{s},
-		Apps:         tunnelApps{sessions: s.Sessions, gateways: s.Gateways, ids: s.Identity, agents: s.Agents, bearer: s.MCP.bearer},
 		WebURL:       s.MCP.webURL,
 		Country:      s.Policy.Country,
 		Metrics:      reg,

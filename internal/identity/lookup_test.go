@@ -36,6 +36,12 @@ func TestLookupSSHKeyAndLogin(t *testing.T) {
 	assert.Equal(t, want, got)
 	_, err = svc.LookupLogin(bg, org2, "alice")
 	assert.ErrorIs(t, err, apperr.ErrNotFound)
+
+	got, err = svc.LookupUser(bg, org1, alice)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	_, err = svc.LookupUser(bg, org2, alice)
+	assert.ErrorIs(t, err, apperr.ErrNotFound)
 }
 
 // The lookup returns the member's teams in the organization, sorted, as
@@ -71,6 +77,9 @@ func TestLookupCarriesTeams(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, got.TeamIDs)
 	got, err = svc.LookupLogin(bg, org1, "alice")
+	require.NoError(t, err)
+	assert.Equal(t, want, got.TeamIDs)
+	got, err = svc.LookupUser(bg, org1, alice)
 	require.NoError(t, err)
 	assert.Equal(t, want, got.TeamIDs)
 	teams, err := svc.UserTeams(bg, org1, alice)

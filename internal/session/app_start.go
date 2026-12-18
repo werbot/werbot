@@ -10,6 +10,17 @@ import (
 	"github.com/werbot/werbot/internal/session/dbq"
 )
 
+// appSessionArgs refuses an http session or an https front without an app
+// session, and an app session on any other kind (defence in depth: the
+// gateway opens http sessions only from an app session).
+func (p *Start) appSessionArgs() error {
+	needs := p.Kind == "http" || p.Front == "https"
+	if needs != (p.AppSessionID != nil) || p.AppSessionID != nil && p.Kind != "http" {
+		return fmt.Errorf("app session required exactly for an http session: %w", apperr.ErrInvalidArgument)
+	}
+	return nil
+}
+
 var errAppSessionLink = fmt.Errorf("app session not live for this session: %w", apperr.ErrPermissionDenied)
 
 // checkAppSession refuses p when it names an app session that is not live

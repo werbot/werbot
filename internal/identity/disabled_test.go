@@ -49,6 +49,7 @@ func TestDisabledMemberEntryPoints(t *testing.T) {
 		"Membership":       func() error { _, err := s.svc.Membership(ctx, org, alice); return err },
 		"LookupSSHKey":     func() error { _, err := s.svc.LookupSSHKey(ctx, org, k.FingerprintSHA256); return err },
 		"LookupLogin":      func() error { _, err := s.svc.LookupLogin(ctx, org, "alice"); return err },
+		"LookupUser":       func() error { _, err := s.svc.LookupUser(ctx, org, alice); return err },
 		"AuthenticateCert": func() error { _, err := s.svc.AuthenticateCert(ctx, org, cert); return err },
 	}
 	for name, f := range lookups {

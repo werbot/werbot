@@ -37,6 +37,7 @@ type routes struct {
 	mcp      *mcpremote.Endpoint
 	host     *hostmodules.Host
 	subs     *subscriptions
+	bearer   identity.BearerVerifier // access tokens of app sessions (the tunnel's RedeemAppCode)
 }
 
 // poolMetrics is serve's metrics registry with the database pool gauges.
@@ -75,7 +76,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	if err != nil {
 		return routes{}, err
 	}
-	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), keys: r.keys, issuer: cfg.PublicURL, webURL: cfg.WebURL, bearer: bearer}
+	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), keys: r.keys, issuer: cfg.PublicURL, webURL: cfg.WebURL}
 	s.Credential.WorkloadIssuer = s.MCP.workloadIssuer()
 	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
 	mux.Handle("/.well-known/oauth-protected-resource", resourceMeta)
@@ -94,7 +95,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	} else {
 		mux.Handle("/", http.NotFoundHandler())
 	}
-	r.mcp = mcp
+	r.mcp, r.bearer = mcp, bearer
 	r.handler = clientip.Middleware(cfg.TrustedProxies)(withMCP(mcp, identity.Middleware(s.Identity, bearer)(agentRoutes(mux))))
 	return r, nil
 }

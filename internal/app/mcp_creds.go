@@ -15,7 +15,6 @@ import (
 	"github.com/werbot/werbot/internal/connector/mcp"
 	"github.com/werbot/werbot/internal/connector/site"
 	"github.com/werbot/werbot/internal/credential"
-	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -39,13 +38,11 @@ var (
 // mcpCreds issues the upstream credentials of mcp sessions: members' OAuth
 // access tokens through up, assertions signed by keys with iss = issuer.
 // webURL is, with issuer, an own URL no workload JWT may name as audience.
-// bearer verifies the access tokens of app sessions (nil: none are taken).
 type mcpCreds struct {
 	up     *credential.Upstream
 	keys   *oauth.Keys
 	issuer string
 	webURL string
-	bearer identity.BearerVerifier
 }
 
 // workloadIssuer is the iss of workload JWTs, "" when none are signed.

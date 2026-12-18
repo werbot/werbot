@@ -17,12 +17,17 @@ import (
 // disabled member ErrMembershipDisabled. One statement returns the member
 // with its teams, in one round trip.
 func (s *Service) lookupRef(orgID uuid.UUID, q func(Store) (dbq.LookupLoginUserRow, error)) (UserRef, error) {
+	return s.lookupRow(orgID, func(db dbq.DBTX) (dbq.LookupLoginUserRow, error) { return q(newStore(db)) })
+}
+
+// lookupRow is lookupRef for a query outside Store.
+func (s *Service) lookupRow(orgID uuid.UUID, q func(dbq.DBTX) (dbq.LookupLoginUserRow, error)) (UserRef, error) {
 	var (
 		ref      UserRef
 		disabled bool
 	)
 	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) error {
-		r, err := q(newStore(rd))
+		r, err := q(rd)
 		ref, disabled = UserRef{UserID: r.ID, Login: r.Login, Role: r.Role, TeamIDs: r.TeamIds}, r.Disabled
 		return err
 	})
@@ -47,6 +52,14 @@ func (s *Service) LookupSSHKey(ctx context.Context, orgID uuid.UUID, fingerprint
 func (s *Service) LookupLogin(ctx context.Context, orgID uuid.UUID, login string) (UserRef, error) {
 	return s.lookupRef(orgID, func(st Store) (dbq.LookupLoginUserRow, error) {
 		return st.LookupLoginUser(ctx, dbq.LookupLoginUserParams{OrgID: orgID, Login: login})
+	})
+}
+
+// LookupUser returns member userID of orgID.
+func (s *Service) LookupUser(ctx context.Context, orgID, userID uuid.UUID) (UserRef, error) {
+	return s.lookupRow(orgID, func(db dbq.DBTX) (dbq.LookupLoginUserRow, error) {
+		r, err := dbq.New(db).LookupUserByID(ctx, dbq.LookupUserByIDParams{OrgID: orgID, UserID: userID})
+		return dbq.LookupLoginUserRow(r), err
 	})
 }
 

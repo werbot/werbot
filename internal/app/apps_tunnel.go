@@ -26,6 +26,12 @@ type tunnelApps struct {
 	bearer   identity.BearerVerifier
 }
 
+// newTunnelApps is the app sessions of s for the tunnel, with access tokens
+// verified by bearer.
+func newTunnelApps(s *services, bearer identity.BearerVerifier) tunnelApps {
+	return tunnelApps{sessions: s.Sessions, gateways: s.Gateways, ids: s.Identity, agents: s.Agents, bearer: bearer}
+}
+
 func (a tunnelApps) RedeemCode(ctx context.Context, gw tunnel.Gateway, resourceID uuid.UUID, code, state string) (tunnel.AppRef, string, error) {
 	s, token, err := a.sessions.RedeemAppCode(ctx, gw.OrgID, gw.ID, resourceID, code, state)
 	if err != nil {
@@ -102,13 +108,9 @@ func (a tunnelApps) Check(ctx context.Context, gw tunnel.Gateway, tokenHash [32]
 	return ref, nil
 }
 
-// member is userID of orgID with its login and teams.
+// member is userID of orgID with its login and teams; a disabled member is refused.
 func (a tunnelApps) member(ctx context.Context, orgID, userID uuid.UUID) (tunnel.User, error) {
-	c, err := a.ids.UserClaims(ctx, orgID, userID)
-	if err != nil {
-		return tunnel.User{}, err
-	}
-	return tunnelUser(a.ids.LookupLogin(ctx, orgID, c.Login))
+	return tunnelUser(a.ids.LookupUser(ctx, orgID, userID))
 }
 
 func (a tunnelApps) TLS(ctx context.Context, gw tunnel.Gateway) ([]byte, []byte, string, error) {

@@ -1079,6 +1079,42 @@ func (q *Queries) LookupSSHKeyUser(ctx context.Context, arg LookupSSHKeyUserPara
 	return i, err
 }
 
+const lookupUserByID = `-- name: LookupUserByID :one
+SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
+       (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
+        WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
+FROM users u
+JOIN membership m ON m.user_id = u.id AND m.org_id = $1
+WHERE u.id = $2
+`
+
+type LookupUserByIDParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+type LookupUserByIDRow struct {
+	ID       uuid.UUID
+	Login    string
+	Role     string
+	Disabled bool
+	TeamIds  []uuid.UUID
+}
+
+// ponytail: team sub-select as LookupSSHKeyUser (RLS note there).
+func (q *Queries) LookupUserByID(ctx context.Context, arg LookupUserByIDParams) (LookupUserByIDRow, error) {
+	row := q.db.QueryRow(ctx, lookupUserByID, arg.OrgID, arg.UserID)
+	var i LookupUserByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Login,
+		&i.Role,
+		&i.Disabled,
+		&i.TeamIds,
+	)
+	return i, err
+}
+
 const removeTeamMember = `-- name: RemoveTeamMember :execrows
 DELETE FROM team_member WHERE team_id = $1 AND org_id = $2 AND user_id = $3
 `

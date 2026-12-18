@@ -86,7 +86,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		go func() { errc <- srv.Serve(l.http[i]) }()
 	}
 	plane := make(chan error, 1)
-	go func() { plane <- runGatewayPlane(pctx, l.gateway, cfg, s, hub, reg, logger) }()
+	go func() { plane <- runGatewayPlane(pctx, l.gateway, cfg, s, r.bearer, hub, reg, logger) }()
 	relayDone := startRelay(pctx, s.Relay, l.relay, errc)
 	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, s.Licenses.Changed, r.keys.Reload, r.subs, logger)
 	gctx, gcancel := context.WithCancel(ctx)
