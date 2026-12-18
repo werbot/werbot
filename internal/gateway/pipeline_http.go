@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/werbot/werbot/internal/connector/site"
 )
@@ -58,12 +61,21 @@ func (p *Pipeline) appSession(ctx context.Context, r OpenRequest) (AppSession, e
 	}
 	app, err := p.ctl.CheckAppSession(ctx, sha256.Sum256([]byte(r.Identity.Value)), r.ClientIP)
 	if err != nil {
-		return AppSession{}, controlErr(err)
+		return AppSession{}, appCheckErr(err)
 	}
 	if app.ResourceID != res.ID {
 		return AppSession{}, ErrDenied
 	}
 	return app, nil
+}
+
+// appCheckErr is controlErr of a refused CheckAppSession; NotFound (no live
+// app session of the token) also wraps ErrNoAppSession.
+func appCheckErr(err error) error {
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return fmt.Errorf("%w: %w: %w", ErrDenied, ErrNoAppSession, err)
+	}
+	return controlErr(err)
 }
 
 // withHTTP is c for a session: for KindHTTP the connector that makes the

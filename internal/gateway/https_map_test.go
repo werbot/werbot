@@ -34,8 +34,9 @@ func init() {
 }
 
 // TestHTTPSOpenErrorMapping: the pipeline's open errors reach the front as
-// its three refusals; a tunnel call that cannot reach the server is not a
-// refusal.
+// its refusals; no live app session is ErrAppSessionEnded, only from a
+// CheckAppSession answer; a tunnel call that cannot reach the server is not
+// a refusal.
 func TestHTTPSOpenErrorMapping(t *testing.T) {
 	for _, tc := range []struct {
 		err, want error
@@ -48,6 +49,9 @@ func TestHTTPSOpenErrorMapping(t *testing.T) {
 		{controlErr(connect.NewError(connect.CodeUnavailable, nil)), httpsfront.ErrNotReady},
 		{ErrBusy, httpsfront.ErrBusy},
 		{ErrSpoolMax, httpsfront.ErrBusy},
+		{appCheckErr(connect.NewError(connect.CodeNotFound, nil)), httpsfront.ErrAppSessionEnded},
+		{appCheckErr(connect.NewError(connect.CodePermissionDenied, nil)), httpsfront.ErrDenied},
+		{appCheckErr(connect.NewError(connect.CodeUnavailable, nil)), httpsfront.ErrNotReady},
 	} {
 		assert.Equal(t, tc.want, openErr(tc.err), tc.err.Error())
 	}
@@ -58,6 +62,7 @@ func TestHTTPSOpenErrorMapping(t *testing.T) {
 		{connect.NewError(connect.CodeUnavailable, nil), httpsfront.ErrNotReady},
 		{connect.NewError(connect.CodeDeadlineExceeded, nil), httpsfront.ErrNotReady},
 		{connect.NewError(connect.CodeNotFound, nil), httpsfront.ErrDenied},
+		{appCheckErr(connect.NewError(connect.CodeNotFound, nil)), httpsfront.ErrAppSessionEnded},
 		{connect.NewError(connect.CodePermissionDenied, nil), httpsfront.ErrDenied},
 		{errAppAnswer, httpsfront.ErrDenied},
 	} {

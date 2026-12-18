@@ -90,7 +90,8 @@ func (c *fakeControl) redeemed() []Redeem {
 }
 
 // fakeSessions opens a session per call whose handler answers "app <name>";
-// a token other than one starting "app-token-" is refused.
+// a token starting "ended-" has no live app session, any other token not
+// starting "app-token-" is refused.
 type fakeSessions struct {
 	mu       sync.Mutex
 	opens    []string // "<resource name> <token>"
@@ -120,6 +121,9 @@ func (s *fakeSessions) Open(_ context.Context, rt Route, token string, _ netip.A
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.opens = append(s.opens, rt.Name+" "+token)
+	if strings.HasPrefix(token, "ended-") {
+		return Session{}, ErrAppSessionEnded
+	}
 	if len(token) < len("app-token-") || token[:len("app-token-")] != "app-token-" {
 		return Session{}, ErrDenied
 	}

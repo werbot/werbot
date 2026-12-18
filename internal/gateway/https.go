@@ -90,8 +90,10 @@ func (a httpsApps) RedeemAppCode(ctx context.Context, r httpsfront.Redeem) (stri
 
 // CheckAppSession checks a live session's app session on the server again.
 func (a httpsApps) CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) error {
-	_, err := a.p.ctl.CheckAppSession(ctx, tokenHash, ip)
-	return callErr(err)
+	if _, err := a.p.ctl.CheckAppSession(ctx, tokenHash, ip); err != nil {
+		return callErr(appCheckErr(err))
+	}
+	return nil
 }
 
 // Open opens the KindHTTP session of token on rt and runs it until it ends
@@ -137,18 +139,23 @@ func openErr(err error) error {
 		return httpsfront.ErrBusy
 	case errors.Is(err, ErrNotReady):
 		return httpsfront.ErrNotReady
+	case errors.Is(err, ErrNoAppSession):
+		return httpsfront.ErrAppSessionEnded
 	}
 	return httpsfront.ErrDenied
 }
 
 // callErr is the front's error for a tunnel call: an unreachable server is
-// ErrNotReady, any other error a refusal.
+// ErrNotReady, no live app session ErrAppSessionEnded, any other error a
+// refusal.
 func callErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
 	case unreachable(err):
 		return httpsfront.ErrNotReady
+	case errors.Is(err, ErrNoAppSession):
+		return httpsfront.ErrAppSessionEnded
 	}
 	return httpsfront.ErrDenied
 }

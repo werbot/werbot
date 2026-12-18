@@ -20,8 +20,9 @@ func (e *env) checks() int {
 }
 
 // TestSessionCache: a live session is checked on the server again only once
-// CheckTTL passed since its open or last check; a refusal ends it, deletes
-// the cookie and sends the browser to the login.
+// CheckTTL passed since its open or last check; an app session the server
+// no longer has ends it, deletes the cookie and sends the browser to the
+// login.
 func TestSessionCache(t *testing.T) {
 	e := newEnv(t, nil)
 	for range 10 {
@@ -37,10 +38,10 @@ func TestSessionCache(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Equal(t, 1, e.checks(), "one check after CheckTTL")
 
-	e.ctl.set(func(c *fakeControl) { c.checkErr = ErrDenied })
+	e.ctl.set(func(c *fakeControl) { c.checkErr = ErrAppSessionEnded })
 	e.clock.add(CheckTTL)
 	resp, _ = e.get(t, appURL+"/d", "Cookie", appCookie("app-token-1"), "Accept", html)
-	require.Equal(t, http.StatusFound, resp.StatusCode, "a refused check sends the browser to the login")
+	require.Equal(t, http.StatusFound, resp.StatusCode, "an ended app session sends the browser to the login")
 	assert.Equal(t, "/.werbot/login?next=%2Fd", resp.Header.Get("Location"))
 	assert.Equal(t, -1, cookieOf(t, resp, CookieName).MaxAge, "the cookie is deleted")
 	_, ends, calls := e.sessions.snapshot()
@@ -54,6 +55,25 @@ func TestSessionCache(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode, "an API client gets 401")
 	assert.Equal(t, "werbot: authentication required\n", body)
 	assert.Equal(t, -1, cookieOf(t, resp, CookieName).MaxAge)
+}
+
+// TestRecheckDenied: a check the server refuses for any reason other than
+// an ended app session ends the session and answers 403 (fail-closed); the
+// cookie stays, a navigation does not go to the login.
+func TestRecheckDenied(t *testing.T) {
+	e := newEnv(t, nil)
+	resp, _ := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
+	require.Equal(t, http.StatusOK, resp.StatusCode, "positive control: the app answers")
+
+	e.ctl.set(func(c *fakeControl) { c.checkErr = ErrDenied })
+	e.clock.add(CheckTTL)
+	resp, body := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"), "Accept", html)
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+	assert.Equal(t, "werbot: access denied\n", body)
+	assert.Empty(t, resp.Header.Values("Set-Cookie"), "the cookie stays")
+	_, ends, calls := e.sessions.snapshot()
+	assert.Equal(t, []error{ErrDenied}, ends, "the session ends")
+	assert.Equal(t, 1, calls, "the refused request never reaches the app")
 }
 
 // TestSessionCacheOutage: a check that cannot reach the server answers 503

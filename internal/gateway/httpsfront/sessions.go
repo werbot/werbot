@@ -83,8 +83,10 @@ func (f *Front) session(ctx context.Context, rt Route, tok token, ip netip.Addr)
 
 // recheck checks the app session of e on the server once CheckTTL passed
 // since the last check. The requests that find it due share one check and
-// each waits only as long as its own context. A refusal ends the session
-// (ErrAppSessionEnded); an unreachable server keeps it (ErrNotReady).
+// each waits only as long as its own context. An app session the server no
+// longer has ends the session (ErrAppSessionEnded: the browser logs in
+// again); any other refusal ends it too and answers ErrDenied; an
+// unreachable server keeps it (ErrNotReady).
 func (f *Front) recheck(ctx context.Context, e *entry, hash [32]byte, ip netip.Addr) error {
 	e.mu.Lock()
 	if f.now().Sub(e.checked) < CheckTTL {
@@ -114,9 +116,12 @@ func (f *Front) check(e *entry, fl *flight, hash [32]byte, ip netip.Addr) {
 	case err == nil:
 	case errors.Is(err, ErrNotReady):
 		err = ErrNotReady
-	default:
+	case errors.Is(err, ErrAppSessionEnded):
 		e.s.End(ErrAppSessionEnded)
 		err = ErrAppSessionEnded
+	default:
+		e.s.End(ErrDenied)
+		err = ErrDenied
 	}
 	e.mu.Lock()
 	if err == nil {

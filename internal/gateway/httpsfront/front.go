@@ -49,8 +49,11 @@ var (
 	ErrBusy     = errors.New("werbot: gateway is busy, try again later")
 	// ErrLogout is the cause a session ends with on /.werbot/logout.
 	ErrLogout = errors.New("app logout")
-	// ErrAppSessionEnded is the cause a session ends with when the server
-	// refuses its app session on a check.
+	// ErrAppSessionEnded: the server no longer has the app session of a
+	// token (logged out, terminated, expired, unknown to this pool, or its
+	// member or agent run may no longer act). An open or a check answers
+	// it; the front deletes the cookie and asks for a login. It is also the
+	// cause the session of such a check ends with.
 	ErrAppSessionEnded = errors.New("app session ended")
 	// ErrUnknownApp: a host that names no application of the pool.
 	ErrUnknownApp = errors.New("werbot: unknown application")
@@ -83,7 +86,9 @@ type Control interface {
 	// server is unreachable.
 	RedeemAppCode(ctx context.Context, r Redeem) (token string, expires time.Time, err error)
 	// CheckAppSession checks the app session of a token hash; errors wrap
-	// ErrNotReady when the server is unreachable, else it ended.
+	// ErrNotReady when the server is unreachable, ErrAppSessionEnded when
+	// the server no longer has the app session; any other error is a
+	// refusal.
 	CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) error
 }
 
@@ -94,8 +99,8 @@ type Session struct {
 	End     func(cause error)
 }
 
-// Sessions opens gateway http sessions; errors wrap ErrDenied, ErrNotReady or
-// ErrBusy.
+// Sessions opens gateway http sessions; errors wrap ErrAppSessionEnded (no
+// live app session of the token), ErrDenied, ErrNotReady or ErrBusy.
 type Sessions interface {
 	Open(ctx context.Context, rt Route, token string, ip netip.Addr) (Session, error)
 }

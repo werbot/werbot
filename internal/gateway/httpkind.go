@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -20,6 +21,14 @@ var (
 	ErrLogout          error = endCause("logout")
 	ErrAppSessionEnded error = causeRevoked
 )
+
+// ErrNoAppSession is a token the server has no live app session for (NotFound
+// on CheckAppSession: logged out, terminated, expired, never issued, issued
+// for another pool or organization, a disabled member, or an agent run that
+// may no longer act). An
+// open refused with it also wraps ErrDenied; the https front asks for a
+// login instead of answering 403.
+var ErrNoAppSession = errors.New("no live app session")
 
 // AppSession is what the server knows of an app session token: the session,
 // its user, the resource it was opened for and when it ends.

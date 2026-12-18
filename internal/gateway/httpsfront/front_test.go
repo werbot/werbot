@@ -110,6 +110,29 @@ func TestOpenRefusals(t *testing.T) {
 	assert.Zero(t, calls)
 }
 
+// TestOpenAppSessionEnded: a token whose app session the server no longer
+// has (logged out, terminated, expired) gets its cookie deleted; a
+// navigation goes to the login, any other request gets 401. A token the
+// gateway refuses for another reason still gets 403 (TestOpenRefusals).
+func TestOpenAppSessionEnded(t *testing.T) {
+	e := newEnv(t, nil)
+	resp, _ := e.get(t, appURL+"/x", "Cookie", appCookie("app-token-1"), "Accept", html)
+	require.Equal(t, http.StatusOK, resp.StatusCode, "positive control: a live app session")
+
+	resp, _ = e.get(t, appURL+"/x?y=1", "Cookie", appCookie("ended-1"), "Accept", html)
+	assert.Equal(t, http.StatusFound, resp.StatusCode)
+	assert.Equal(t, "/.werbot/login?next=%2Fx%3Fy%3D1", resp.Header.Get("Location"))
+	assert.Equal(t, -1, cookieOf(t, resp, CookieName).MaxAge, "the cookie is deleted")
+
+	resp, body := e.get(t, appURL+"/x", "Cookie", appCookie("ended-1"))
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	assert.Equal(t, "werbot: authentication required\n", body)
+	assert.Equal(t, -1, cookieOf(t, resp, CookieName).MaxAge)
+	_, ends, calls := e.sessions.snapshot()
+	assert.Empty(t, ends)
+	assert.Equal(t, 1, calls, "an ended app session never reaches the app")
+}
+
 // TestServeWithoutCertificate: a front with no certificate loaded answers
 // 503 and reaches no session.
 func TestServeWithoutCertificate(t *testing.T) {

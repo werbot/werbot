@@ -69,12 +69,14 @@ func TestOpenHTTPFailClosed(t *testing.T) {
 	}
 	_, err = e.p.Open(ctx, e.req("web"))
 	require.ErrorIs(t, err, ErrDenied, "an unknown app session")
+	require.ErrorIs(t, err, ErrNoAppSession, "no live app session")
 
 	e.ctl.check = func([32]byte, netip.Addr) (AppSession, error) {
 		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rdenied"], Expires: time.Now().Add(time.Hour)}, nil
 	}
 	_, err = e.p.Open(ctx, e.req("denied"))
 	require.ErrorIs(t, err, ErrDenied, "the PDP refuses site.connect")
+	require.NotErrorIs(t, err, ErrNoAppSession, "a live app session the policy refuses")
 
 	_, err = e.p.Open(ctx, e.req("bare"))
 	require.ErrorIs(t, err, ErrUnsupportedKind, "a type without Handler")
