@@ -11,6 +11,7 @@ import { ConfigSchema as RedisConfigSchema } from '#lib/gen/werbot/connector/red
 import { ConfigSchema as MongodbConfigSchema } from '#lib/gen/werbot/connector/mongodb/v1/mongodb_pb.js';
 import { ConfigSchema as ElasticsearchConfigSchema } from '#lib/gen/werbot/connector/elasticsearch/v1/elasticsearch_pb.js';
 import { ConfigSchema as McpConfigSchema, type ToolClassRule } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
+import { ConfigSchema as SiteConfigSchema } from '#lib/gen/werbot/connector/site/v1/site_pb.js';
 import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 import SshConfigForm from './SshConfigForm.svelte';
 import TelnetConfigForm from './TelnetConfigForm.svelte';
@@ -22,6 +23,7 @@ import RedisConfigForm from './RedisConfigForm.svelte';
 import MongoConfigForm from './MongoConfigForm.svelte';
 import ElasticsearchConfigForm from './ElasticsearchConfigForm.svelte';
 import McpConfigForm from './McpConfigForm.svelte';
+import SiteConfigForm from './SiteConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 import { parsePorts } from './ports';
 import { splitList } from '#lib/resources/agentCredential.js';
@@ -40,7 +42,8 @@ export const configForms: Record<string, Component<ConfigFormProps>> = {
 	redis: RedisConfigForm,
 	mongodb: MongoConfigForm,
 	elasticsearch: ElasticsearchConfigForm,
-	mcp: McpConfigForm
+	mcp: McpConfigForm,
+	site: SiteConfigForm
 };
 
 export function configFormFor(type: string): Component<ConfigFormProps> {
@@ -240,4 +243,28 @@ export function mcpConfigValue(v: McpFields): ConfigValue {
 export function mcpLocalPort(url: string): number {
 	const port = Number(new URL(url).port) || 443;
 	return port < 1024 ? port + 10000 : port;
+}
+
+export type SiteFields = {
+	upstream: string;
+	caPem: string;
+	tlsSkipVerify: boolean;
+	slug: string;
+	jwt: boolean;
+	/** comma separated: email, groups */
+	jwtClaims: string;
+	passAuthorization: boolean;
+	logBodies: boolean;
+	allowWebsocket: boolean;
+};
+
+/** What a new site resource starts with besides empty fields. */
+export const siteDefaults = { allowWebsocket: true };
+
+// Throws on an upstream that is not https, http or h2c with a host; jwt_claims are sent only with jwt, as the server requires.
+export function siteConfigValue(v: SiteFields): ConfigValue {
+	const u = new URL(v.upstream);
+	if (!['https:', 'http:', 'h2c:'].includes(u.protocol) || !u.hostname) throw new Error('invalid upstream');
+	const { upstream, caPem, tlsSkipVerify, slug, jwt, passAuthorization, logBodies, allowWebsocket } = v;
+	return { config: anyPack(SiteConfigSchema, create(SiteConfigSchema, { upstream, caPem, tlsSkipVerify, slug: slug.trim(), jwt, jwtClaims: jwt ? splitList(v.jwtClaims) : [], passAuthorization, logBodies, allowWebsocket })) };
 }

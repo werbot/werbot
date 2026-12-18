@@ -13,6 +13,7 @@
 		fileColumns,
 		filterQueryLog,
 		httpColumns,
+		httpDetails,
 		parseQueryLog,
 		queryLogPage,
 		verifiedBanner,
@@ -144,7 +145,14 @@
 							{@const h = httpColumns(e)}
 							<td>{h.method}</td>
 							<td>{h.status}</td>
-							<td class="text">{@render clamp(i, h.path)}</td>
+							<td class="text">
+								{@render clamp(i, h.path)}
+								{#if open === i}
+									{#each httpDetails(e) as d (d.key)}
+										<div class="more">{d.key === 'query' ? m.querylog_col_query() : m.querylog_col_body()}: <code>{d.text}</code></div>
+									{/each}
+								{/if}
+							</td>
 							<td>{h.frames}</td>
 						{:else}
 							<td>{e.kind}</td>

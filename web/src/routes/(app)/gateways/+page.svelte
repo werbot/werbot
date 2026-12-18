@@ -156,6 +156,7 @@
 			pool={current}
 			bind:creating={tokenOpen}
 			bind:instanceMenu
+			ondeleteCert={() => ask(m.gateways_apps_delete(), m.gateways_apps_delete_confirm(), () => gateways.deleteAppsCert({ gatewayId: current.id }))}
 			ondeleteInstance={(i) =>
 				ask(m.gateways_instance_delete(), m.gateways_instance_delete_confirm(), () => gateways.deleteGatewayInstance({ id: i.id }))}
 		/>

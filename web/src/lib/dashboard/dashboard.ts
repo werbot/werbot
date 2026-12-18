@@ -1,8 +1,13 @@
-import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
+import type { AccessibleResource, Resource } from '#lib/gen/werbot/v1/resource_pb.js';
 
 // a card is pending until its call settles; a failed call only breaks its own card,
 // which then offers to retry that call
 export type Slot<T> = { state: 'loading' } | { state: 'error'; retry: () => void } | { state: 'ok'; value: T };
+
+/** The resources of an accessible-resources slot that have this kind; a loading or failed slot passes through. */
+export function onlyKind(slot: Slot<AccessibleResource[]>, kind: string): Slot<AccessibleResource[]> {
+	return slot.state === 'ok' ? { state: 'ok', value: slot.value.filter((r) => r.kinds.includes(kind)) } : slot;
+}
 
 // one page of active sessions is the most the counter can show
 export const ACTIVE_PAGE = 200;

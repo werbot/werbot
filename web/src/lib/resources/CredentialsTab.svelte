@@ -12,6 +12,7 @@
 	import AgentCredential from './AgentCredential.svelte';
 	import CredentialRef from './CredentialRef.svelte';
 	import { refAllowed, refError } from './credentialRef.js';
+	import { credentialBytes } from './credentialValue.js';
 	import { hasQuery } from './agentCredential.js';
 	import { adminShown } from './adminCredential.js';
 	import TargetCaHint from '#lib/hosts/TargetCaHint.svelte';
@@ -25,7 +26,9 @@
 		api_key: m.cred_kind_api_key,
 		headers: m.cred_kind_headers,
 		oauth_client_secret: m.cred_kind_oauth_client_secret,
-		ssh_ca: m.cred_kind_ssh_ca
+		ssh_ca: m.cred_kind_ssh_ca,
+		basic: m.cred_kind_basic,
+		cookie: m.cred_kind_cookie
 	};
 	const setLabels: Record<string, () => string> = {
 		password: m.cred_set_password,
@@ -34,13 +37,16 @@
 		api_key: m.cred_set_api_key,
 		headers: m.cred_set_headers,
 		oauth_client_secret: m.cred_set_oauth_client_secret,
-		ssh_ca: m.cred_set_ssh_ca
+		ssh_ca: m.cred_set_ssh_ca,
+		basic: m.cred_set_basic,
+		cookie: m.cred_set_cookie
 	};
 	const label = (kind: string) => (labels[kind] ?? (() => kind))();
 
 	let picked = $state('');
 	const kind = $derived(picked || type?.credentialKinds[0] || '');
 	let value = $state('');
+	let username = $state('');
 	let mode = $state('value');
 	let ref = $state('');
 	const byRef = $derived(refAllowed(kind) && mode === 'ref');
@@ -64,7 +70,7 @@
 	}
 
 	async function run(action: () => Promise<unknown>, fail?: (e: unknown) => unknown) {
-		if (await change(action, fail)) value = ref = fileName = fileValue = fileError = '';
+		if (await change(action, fail)) value = username = ref = fileName = fileValue = fileError = '';
 	}
 
 	async function readKeyFile(file: File) {
@@ -91,9 +97,7 @@
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
 		if (byRef) return run(() => resources.setCredential({ resourceId: resource.id, kind, ref: ref.trim() }), refError);
-		// ssh_ca stores no value: the request carries an empty one
-		const bytes = kind === 'ssh_ca' ? new Uint8Array() : new TextEncoder().encode(value);
-		return run(() => resources.setCredential({ resourceId: resource.id, kind, value: bytes }));
+		return run(() => resources.setCredential({ resourceId: resource.id, kind, value: credentialBytes(kind, value, username) }));
 	};
 </script>
 
@@ -119,6 +123,12 @@
 		{:else if kind === 'headers'}
 			<!-- a JSON object of header names and values; the server checks names and refuses reserved ones -->
 			<Textarea label={label(kind)} bind:value rows={4} autocomplete="off" spellcheck="false" placeholder={'{"X-Api-Key": "…"}'} required />
+		{:else if kind === 'basic'}
+			<FilledField label={m.cred_username()} bind:value={username} autocomplete="off" maxlength={256} required />
+			<FilledField type="password" label={m.cred_kind_password()} bind:value autocomplete="new-password" />
+		{:else if kind === 'cookie'}
+			<!-- a Cookie header value; the server refuses reserved names -->
+			<Textarea label={label(kind)} bind:value rows={3} autocomplete="off" spellcheck="false" placeholder={m.cred_cookie_hint()} required />
 		{:else}
 			<FilledField type="password" label={label(kind)} bind:value autocomplete="new-password" required />
 		{/if}

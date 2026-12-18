@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { decisionTone, distinct, fileColumns, filterQueryLog, httpColumns, parseQueryLog, queryLogPage, verifiedBanner, type QueryLogEntry } from './querylog';
+import { decisionTone, distinct, fileColumns, filterQueryLog, httpColumns, httpDetails, parseQueryLog, queryLogPage, verifiedBanner, type QueryLogEntry } from './querylog';
 
 const e = (o: Partial<QueryLogEntry>): QueryLogEntry => ({ t: 0, kind: 'query', ...o });
 
@@ -67,4 +67,12 @@ test('httpColumns shows method, status, path and the frames of a WebSocket', () 
 	expect(httpColumns(line)).toEqual({ method: 'GET', status: '200', path: '/api/health', frames: '3 / 2' });
 	expect(httpColumns(e({ kind: 'request', command: 'GET /', method: 'GET', path: '/', status: 204 }))).toEqual({ method: 'GET', status: '204', path: '/', frames: '' });
 	expect(filterQueryLog([line, e({ sql: 'select 1' })], { text: 'health' })).toEqual([line]);
+});
+
+test('httpDetails lists the masked query and the logged body of a request line, only when present', () => {
+	expect(httpDetails(e({ kind: 'request', method: 'POST', path: '/api', query: 'a=*&b=*', body: '{"x":1}' }))).toEqual([
+		{ key: 'query', text: 'a=*&b=*' },
+		{ key: 'body', text: '{"x":1}' }
+	]);
+	expect(httpDetails(e({ kind: 'request', method: 'GET', path: '/' }))).toEqual([]);
 });

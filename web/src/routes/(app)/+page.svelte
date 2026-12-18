@@ -16,6 +16,7 @@
 	import { serverInfo } from '#lib/version.js';
 	import FailingBanner from '#lib/auditsinks/FailingBanner.svelte';
 	import { failingNames } from '#lib/auditsinks/sink.js';
+	import AppsCard from '#lib/dashboard/AppsCard.svelte';
 	import DashCounters from '#lib/dashboard/DashCounters.svelte';
 	import EventsCard from '#lib/dashboard/EventsCard.svelte';
 	import HealthCard from '#lib/dashboard/HealthCard.svelte';
@@ -24,7 +25,7 @@
 	import PoolsCard from '#lib/dashboard/PoolsCard.svelte';
 	import SessionsCard from '#lib/dashboard/SessionsCard.svelte';
 	import TerminalsCard from '#lib/dashboard/TerminalsCard.svelte';
-	import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, type Slot } from '#lib/dashboard/dashboard.js';
+	import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, onlyKind, type Slot } from '#lib/dashboard/dashboard.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -52,6 +53,7 @@
 	let events = $state<Slot<AuditEvent[]>>(loading);
 	let keys = $state<Slot<SSHKey[]>>(loading);
 	let terminals = $state<Slot<AccessibleResource[]>>(loading);
+	let appList = $state<Slot<AccessibleResource[]>>(loading);
 	let mcp = $state<Slot<MCPConnection[]>>(loading);
 	const loadMcp = () => load(() => mcpUpstream.listConnections({}).then((r) => r.connections), (s) => (mcp = s));
 
@@ -72,9 +74,13 @@
 		const list = (status: SessionStatus, pageSize: number) => () => sessions.listSessions({ status, pageSize }).then((r) => r.sessions);
 		load(list(SessionStatus.ACTIVE, ACTIVE_PAGE), (s) => (active = s));
 		load(list(SessionStatus.UNSPECIFIED, 5), (s) => (recent = s));
+		// one call feeds both cards; a retry refills both
 		load(
-			() => resources.listAccessibleResources({}).then((r) => r.resources.filter((x) => x.allowed && x.kinds.includes('terminal'))),
-			(s) => (terminals = s)
+			() => resources.listAccessibleResources({}).then((r) => r.resources.filter((x) => x.allowed)),
+			(s) => {
+				terminals = onlyKind(s, 'terminal');
+				appList = onlyKind(s, 'http');
+			}
 		);
 		if (manager) {
 			load(() => resources.listResources({}).then((r) => r.resources), (s) => (res = s));
@@ -116,6 +122,7 @@
 <div class="grid">
 	<SessionsCard {recent} />
 	<TerminalsCard accessible={terminals} />
+	{#if appList.state === 'error' || (appList.state === 'ok' && appList.value.length)}<AppsCard accessible={appList} />{/if}
 	{#if manager}
 		<HealthCard resources={res} />
 		<PoolsCard {pools} />

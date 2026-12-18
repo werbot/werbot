@@ -77,6 +77,14 @@ export function httpColumns(e: QueryLogEntry): { method: string; status: string;
 	};
 }
 
+/** The detail rows of an http request line shown when it is opened: the query (values already masked by the gateway) and the logged body; absent ones are left out. */
+export function httpDetails(e: QueryLogEntry): { key: 'query' | 'body'; text: string }[] {
+	return [
+		{ key: 'query' as const, text: e.query ?? '' },
+		{ key: 'body' as const, text: e.body ?? '' }
+	].filter((d) => d.text);
+}
+
 const decisionTones: Record<string, BadgeTone> = { allow: 'accent', approval: 'upcoming', deny: 'alert' };
 
 /** The badge tone of a decision; an unknown or absent one is ghost. */

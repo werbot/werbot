@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Gateway, GatewayInstance } from '#lib/gen/werbot/v1/gateway_pb.js';
-import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
-import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, unhealthy } from './dashboard';
+import type { AccessibleResource, Resource } from '#lib/gen/werbot/v1/resource_pb.js';
+import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, onlyKind, unhealthy, type Slot } from './dashboard';
 
 const res = (name: string, error?: string) => ({ name, health: error === undefined ? undefined : { error } }) as Resource;
 const pool = (online: boolean) => ({ online }) as Gateway;
@@ -32,4 +32,16 @@ test('the mcp callback notice keeps only plain names and error codes', () => {
 	expect(q('mcp_connected=%3Cb%3EJira')).toEqual({ connected: '', error: '' });
 	expect(q('mcp_error=access_denied')).toEqual({ connected: '', error: 'access_denied' });
 	expect(q('mcp_error=no%20way')).toEqual({ connected: '', error: 'server_error' });
+});
+
+const acc = (name: string, kinds: string[]) => ({ name, kinds }) as AccessibleResource;
+
+test('onlyKind keeps the resources of one kind and passes loading and error through', () => {
+	const ok: Slot<AccessibleResource[]> & { state: 'ok' } = { state: 'ok', value: [acc('a', ['terminal']), acc('b', ['http', 'stream']), acc('c', ['terminal', 'http'])] };
+	expect(onlyKind(ok, 'terminal')).toEqual({ state: 'ok', value: [ok.value[0], ok.value[2]] });
+	expect(onlyKind(ok, 'http')).toEqual({ state: 'ok', value: [ok.value[1], ok.value[2]] });
+	const loading = { state: 'loading' } as const;
+	const failed = { state: 'error', retry: () => {} } as const;
+	expect(onlyKind(loading, 'http')).toBe(loading);
+	expect(onlyKind(failed, 'http')).toBe(failed);
 });
