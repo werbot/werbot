@@ -82,6 +82,35 @@ type AgentToolCall struct {
 	Source      string
 }
 
+type AppLoginCode struct {
+	CodeHash      []byte
+	StateHash     []byte
+	OrgID         uuid.UUID
+	UserID        uuid.UUID
+	ResourceID    uuid.UUID
+	GatewayID     uuid.UUID
+	UserSessionID uuid.UUID
+	ExpiresAt     time.Time
+	UsedAt        *time.Time
+	CreatedAt     time.Time
+}
+
+type AppSession struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	UserID        uuid.UUID
+	ResourceID    uuid.UUID
+	GatewayID     uuid.UUID
+	TokenHash     []byte
+	UserSessionID *uuid.UUID
+	CliSessionID  *uuid.UUID
+	AgentRunID    *uuid.UUID
+	CreatedAt     time.Time
+	LastSeenAt    time.Time
+	ExpiresAt     time.Time
+	RevokedAt     *time.Time
+}
+
 type Approval struct {
 	ID                uuid.UUID
 	OrgID             uuid.UUID
@@ -283,6 +312,7 @@ type Gateway struct {
 	CreatedAt         time.Time
 	SshAddress        string
 	WsUrl             string
+	AppsDomain        string
 }
 
 type GatewayInstance struct {
@@ -312,6 +342,16 @@ type GatewayJoinToken struct {
 	RevokedAt *time.Time
 	CreatedBy *uuid.UUID
 	CreatedAt time.Time
+}
+
+type GatewayTlsCert struct {
+	GatewayID     uuid.UUID
+	OrgID         uuid.UUID
+	CertPem       string
+	KeyCiphertext []byte
+	KeyID         string
+	NotAfter      time.Time
+	UpdatedAt     time.Time
 }
 
 type GeoipDb struct {
@@ -792,6 +832,7 @@ type Session struct {
 	TerminateReason      *string
 	Transport            string
 	Queries              int64
+	AppSessionID         *uuid.UUID
 }
 
 type SigningKey struct {
