@@ -39,13 +39,13 @@ func ServerBudget(streams int64) int64 { return 300_000_000 + 64_000*streams }
 // (Linux: /proc of the docker host).
 func RSS(t testing.TB, st *cluster.Stand, service string) int64 {
 	t.Helper()
-	rss, err := procRSS(st.Container(t, service).PID)
+	rss, err := ProcRSS(st.Container(t, service).PID)
 	require.NoError(t, err)
 	return rss
 }
 
-// procRSS is the VmRSS of pid, the main process of a container (docker inspect).
-func procRSS(pid int) (int64, error) {
+// ProcRSS is the VmRSS of pid, the main process of a container (docker inspect).
+func ProcRSS(pid int) (int64, error) {
 	if pid <= 0 {
 		return 0, fmt.Errorf("pid %d: not running", pid)
 	}

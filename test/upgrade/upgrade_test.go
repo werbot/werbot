@@ -214,7 +214,7 @@ func (s *stand) postgresSession(t *testing.T, alice api, sd *seed) {
 	require.NoError(t, err)
 	bind(t, alice, me.Msg.GetUser().GetId(), id)
 	addr := s.addr(t, "gateway", 2222)
-	require.NoError(t, poll(startMax, func(ctx context.Context) error {
+	require.NoError(t, Poll(startMax, func(ctx context.Context) error {
 		c, err := sd.dial(addr, "alice+pg")
 		if err != nil {
 			return err
@@ -235,7 +235,7 @@ func (s *stand) postgresSession(t *testing.T, alice api, sd *seed) {
 		var one int
 		return conn.QueryRow(ctx, "SELECT 1").Scan(&one)
 	}))
-	require.NoError(t, poll(uploadDrain, func(context.Context) error {
+	require.NoError(t, Poll(uploadDrain, func(context.Context) error {
 		n := s.psql(t, `SELECT count(*) FROM recording r JOIN session ss ON ss.id = r.session_id
 			WHERE ss.resource_id = '`+id+`' AND r.format = 'querylog' AND r.bytes > 0`) // id from the API
 		if n == "0" {

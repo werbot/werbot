@@ -251,9 +251,3 @@ type Exec struct {
 	Stdout, Stderr io.Writer
 	SetExitStatus  func(code int)
 }
-
-// Front accepts users on a listener and hands their sessions to the pipeline.
-type Front interface {
-	Name() string
-	Serve(ctx context.Context, ln net.Listener, p *Pipeline) error
-}

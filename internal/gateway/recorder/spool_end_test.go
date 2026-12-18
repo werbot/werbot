@@ -1,9 +1,11 @@
 package recorder_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -61,4 +63,22 @@ func TestSpoolEndKeepsSecretFetches(t *testing.T) {
 	runSpool(t, openSpool(t, dir, up, 0))
 	require.Eventually(t, func() bool { return up.result(id) != nil }, 5*time.Second, 5*time.Millisecond)
 	require.Equal(t, fetches, up.result(id).SecretFetches)
+}
+
+// PendingEnds lists undelivered ends in ascending id order, whatever order
+// they were ended in.
+func TestSpoolPendingEndsAscending(t *testing.T) {
+	down := &fakeUploader{}
+	down.down.Store(true)
+	sp := openSpool(t, t.TempDir(), down, 0)
+	ids := make([]uuid.UUID, 5)
+	for i := range ids {
+		ids[i] = uuid.New()
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(b[:], a[:]) }) // descending
+	for _, id := range ids {
+		require.NoError(t, sp.End(id, "error", nil, nil))
+	}
+	slices.Reverse(ids)
+	require.Equal(t, ids, sp.PendingEnds())
 }

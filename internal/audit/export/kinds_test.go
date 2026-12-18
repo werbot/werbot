@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	sdkaudit "github.com/werbot/werbot/sdk/audit"
+	"github.com/werbot/werbot/sdk/sdktest/testca"
 )
 
 func TestCoreKindsShape(t *testing.T) {
@@ -36,8 +37,8 @@ func TestCoreKindsShape(t *testing.T) {
 // export.Config and export.Secret and answers with the texts of the P3
 // Sinks API; the texts never hold the input.
 func TestCoreKindValidate(t *testing.T) {
-	ca := newCA(t)
-	_, leafPEM := ca.issue(t, x509.ExtKeyUsageClientAuth)
+	ca := testca.New(t)
+	_, leafPEM := ca.Issue(t, x509.ExtKeyUsageClientAuth)
 	certOnly, _, _ := strings.Cut(leafPEM, "-----BEGIN EC PRIVATE KEY")
 	short := "whsec_" + "AAAAAAAAAAAAAAAAAAAAAA==" // 16 bytes
 	kinds := NewRegistry(CoreKinds()...)
@@ -47,7 +48,7 @@ func TestCoreKindValidate(t *testing.T) {
 		config, secret   []byte
 	}{
 		{"webhook ok", "webhook", "", js(Config{URL: "https://h/"}), js(Secret{Current: NewWebhookSecret()})},
-		{"syslog ok", "syslog", "", js(Config{Address: "h", TLS: true, CAPEM: ca.pem}), js(Secret{ClientCertPEM: leafPEM})},
+		{"syslog ok", "syslog", "", js(Config{Address: "h", TLS: true, CAPEM: ca.PEM}), js(Secret{ClientCertPEM: leafPEM})},
 		{"otlp ok", "otlp", "", js(Config{URL: "https://h"}), nil},
 		{"webhook without url", "webhook", "sink url must be https://host or http:// to a loopback host", js(Config{}), js(Secret{Current: NewWebhookSecret()})},
 		{"webhook userinfo", "webhook", "credentials in url are not allowed; use the secret", js(Config{URL: (&url.URL{Scheme: "https", Host: "h", User: url.UserPassword("u", "p0ss")}).String()}), js(Secret{Current: NewWebhookSecret()})},

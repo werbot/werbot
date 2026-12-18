@@ -76,7 +76,7 @@ func webEchoPair(tb testing.TB) (via, bare *chanStream) {
 	wf := newWebFront(benchWebControl{user: e.f.user, wt: streamTicket("pg", ""), st: via}, e.p.log)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); _ = wf.Serve(ctx, nil, e.p) }()
+	go func() { defer close(done); _ = wf.Serve(ctx, e.p) }()
 	go func() {
 		for {
 			select {

@@ -224,7 +224,7 @@ func serveWeb(t testing.TB, e *pipeEnv) *webEnv {
 	w := &webEnv{pipeEnv: e, ctl: ctl, wf: newWebFront(ctl, e.p.log)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); _ = w.wf.Serve(ctx, nil, e.p) }()
+	go func() { defer close(done); _ = w.wf.Serve(ctx, e.p) }()
 	t.Cleanup(func() { cancel(); <-done })
 	return w
 }

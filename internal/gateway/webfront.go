@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"net"
 	"slices"
 	"sync"
 	"time"
@@ -45,17 +44,13 @@ type webFront struct {
 	seen map[uuid.UUID]time.Time // ticket ids taken, by when
 }
 
-var _ Front = (*webFront)(nil)
-
 func newWebFront(ctl webControl, logger *slog.Logger) *webFront {
 	return &webFront{ctl: ctl, opens: make(chan uuid.UUID, webQueue), log: logger, seen: map[uuid.UUID]time.Time{}}
 }
 
-func (*webFront) Name() string { return "web" }
-
 // Serve serves every enqueued ticket in its own goroutine until ctx ends,
 // then waits for them; it needs no listener. Its streams end with ctx.
-func (f *webFront) Serve(ctx context.Context, _ net.Listener, p *Pipeline) error {
+func (f *webFront) Serve(ctx context.Context, p *Pipeline) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for {

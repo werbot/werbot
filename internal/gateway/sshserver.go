@@ -38,13 +38,9 @@ type sshFront struct {
 	closed chan struct{} // closed once srv is closed, after the pipeline stopped
 }
 
-var _ Front = (*sshFront)(nil)
-
 func newSSHFront(cfg Config, hostKey gossh.Signer, logger *slog.Logger) *sshFront {
 	return &sshFront{cfg: cfg, hostKey: hostKey, log: logger, handshakeTimeout: 30 * time.Second, keepalive: 30 * time.Second}
 }
-
-func (*sshFront) Name() string { return "ssh" }
 
 // Serve accepts SSH connections on ln until ctx ends, then closes ln. It may run
 // on several listeners at once: they share one server. A failed listener closes

@@ -247,7 +247,7 @@ func auditIDs(t testing.TB, a api) []string {
 func waitVerified(t testing.TB, a api, resource string) string {
 	t.Helper()
 	var id string
-	require.NoError(t, poll(uploadDrain, func(ctx context.Context) error {
+	require.NoError(t, Poll(uploadDrain, func(ctx context.Context) error {
 		res, err := a.Sessions.ListSessions(ctx, connect.NewRequest(&werbotv1.ListSessionsRequest{ResourceId: resource}))
 		if err != nil {
 			return err

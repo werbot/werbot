@@ -176,7 +176,7 @@ func cookieOf(h http.Header) (cookie string) {
 // waitInstance waits until pool has an online instance that reports version.
 func waitInstance(t testing.TB, a api, pool, version string) {
 	t.Helper()
-	require.NoError(t, poll(startMax, func(ctx context.Context) error {
+	require.NoError(t, Poll(startMax, func(ctx context.Context) error {
 		res, err := a.Gateways.ListGateways(ctx, connect.NewRequest(&werbotv1.ListGatewaysRequest{}))
 		if err != nil {
 			return err
@@ -190,25 +190,6 @@ func waitInstance(t testing.TB, a api, pool, version string) {
 		}
 		return fmt.Errorf("pool %s: no online instance of version %q", pool, version)
 	}))
-}
-
-// poll calls cond every 500 ms until it returns nil or timeout passes; then it returns cond's last error.
-func poll(timeout time.Duration, cond func(context.Context) error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	tick := time.NewTicker(500 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		err := cond(ctx)
-		if err == nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("after %s: %w", timeout, err)
-		case <-tick.C:
-		}
-	}
 }
 
 // dial opens an SSH connection to the pool at addr as user with alice's key.
@@ -233,7 +214,7 @@ func (s *stand) sshID(t testing.TB, sd *seed) {
 	t.Helper()
 	addr := s.addr(t, "gateway", 2222)
 	var out []byte
-	require.NoError(t, poll(startMax, func(context.Context) error {
+	require.NoError(t, Poll(startMax, func(context.Context) error {
 		c, err := sd.dial(addr, "alice+web")
 		if err != nil {
 			return err

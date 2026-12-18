@@ -188,7 +188,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 // serveFronts serves front on every non-nil listener of lns until ctx ends. The
 // first listener to fail starts the drain (which ends ctx in serve); serveFronts
 // waits for every listener and returns their errors.
-func serveFronts(ctx context.Context, front Front, p *Pipeline, lns ...net.Listener) error {
+func serveFronts(ctx context.Context, front *sshFront, p *Pipeline, lns ...net.Listener) error {
 	errs := make(chan error, len(lns))
 	n := 0
 	for _, ln := range lns {
@@ -233,5 +233,5 @@ func waitEnds(sp *recorder.Spool, d time.Duration) {
 func startWebFront(tc *tunnelClient, p *Pipeline, logger *slog.Logger) {
 	wf := newWebFront(tc, logger)
 	tc.onOpenStream = wf.enqueue
-	go func() { _ = wf.Serve(p.stop, nil, p) }()
+	go func() { _ = wf.Serve(p.stop, p) }()
 }
