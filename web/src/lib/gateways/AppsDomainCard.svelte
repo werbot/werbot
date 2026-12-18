@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { Banner, Button, Textarea, toast } from '#lib/ui/index.js';
+	import { Banner, Button, toast } from '#lib/ui/index.js';
 	import FormField from '#lib/FormField.svelte';
 	import { gateways } from '#lib/api.js';
 	import { failToast, serverText } from '#lib/errors.js';
@@ -43,8 +43,8 @@
 	{/if}
 	<form onsubmit={save}>
 		<FormField label={m.gateways_apps_domain()} bind:value={domain} placeholder="apps.example.com" maxlength={253} required />
-		<Textarea label={m.gateways_apps_cert()} bind:value={certPem} rows={4} spellcheck="false" autocomplete="off" placeholder="-----BEGIN CERTIFICATE-----" required />
-		<Textarea label={m.gateways_apps_key()} bind:value={keyPem} rows={4} spellcheck="false" autocomplete="off" placeholder="-----BEGIN PRIVATE KEY-----" required />
+		<FormField label={m.gateways_apps_cert()} bind:value={certPem} multiline rows={4} spellcheck="false" autocomplete="off" placeholder="-----BEGIN CERTIFICATE-----" required />
+		<FormField label={m.gateways_apps_key()} bind:value={keyPem} multiline rows={4} spellcheck="false" autocomplete="off" placeholder="-----BEGIN PRIVATE KEY-----" required />
 		<div class="wb-actions">
 			<Button size={40} type="submit" variant="solid">{m.gateways_apps_save()}</Button>
 			<Button size={40} type="button" scheme="w" variant="plain" disabled={!notAfter} onclick={ondelete}>{m.gateways_apps_delete()}</Button>

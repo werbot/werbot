@@ -11,6 +11,7 @@
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { ConfigSchema as SshConfigSchema } from '#lib/gen/werbot/connector/ssh/v1/ssh_pb.js';
 	import { ConfigSchema as McpConfigSchema } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
+	import { connectHints } from '#lib/resources/connectHints.js';
 	import { mcpLocalPort } from '#lib/resources/forms/index.js';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
@@ -45,20 +46,17 @@
 	// Connect hints by connector kinds: terminal or exec sessions, stream forwarding, datagram access.
 	const hints = $derived.by(() => {
 		const kinds = types.find((t) => t.name === resource?.type)?.kinds ?? [];
-		const args = { login: page.data.session?.user?.login ?? '', resource: resource?.name ?? '' };
 		// an ssh resource without port forwarding refuses every stream
 		const ssh = resource?.config && anyIs(resource.config, SshConfigSchema) ? anyUnpack(resource.config, SshConfigSchema) : undefined;
-		const stream = kinds.includes('stream') && (!ssh || ssh.portForwarding);
-		const out: string[] = [];
-		if (wsOnly) {
-			if (kinds.includes('terminal') || kinds.includes('exec')) out.push(m.resources_connect_hint_ws_ssh(args));
-			if (stream || kinds.includes('datagram')) out.push(m.resources_connect_hint_ws_connect(args));
-			return out;
-		}
-		if (kinds.includes('terminal') || kinds.includes('exec')) out.push(m.resources_connect_hint_terminal(args));
-		if (stream) out.push(m.resources_connect_hint_stream(args));
-		if (stream || kinds.includes('datagram')) out.push(m.resources_connect_hint_connect(args));
-		if (resource?.type === 'ssh') out.push(m.resources_connect_hint_sftp(args), m.resources_connect_hint_scp(args));
+		const out = connectHints({
+			login: page.data.session?.user?.login ?? '',
+			resource: resource?.name ?? '',
+			type: resource?.type ?? '',
+			kinds,
+			stream: kinds.includes('stream') && (!ssh || ssh.portForwarding),
+			wsOnly
+		});
+		if (wsOnly) return out;
 		if (resource?.type === 'mysql') {
 			out.push(launchHint('mysql -h {host} -P {port} --ssl-mode=DISABLED', '127.0.0.1', 3306));
 			out.push(launchHint('mariadb -h {host} -P {port} --skip-ssl', '127.0.0.1', 3306));

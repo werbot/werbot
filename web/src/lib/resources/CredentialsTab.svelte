@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { Badge, Button, FilledField, Textarea, toast } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
+	import FormField from '#lib/FormField.svelte';
 	import { resources } from '#lib/api.js';
 	import { errorMessage, failToast } from '#lib/errors.js';
 	import KeyFileDrop from '#lib/KeyFileDrop.svelte';
@@ -128,7 +129,7 @@
 			<FilledField type="password" label={m.cred_kind_password()} bind:value autocomplete="new-password" />
 		{:else if kind === 'cookie'}
 			<!-- a Cookie header value; the server refuses reserved names -->
-			<Textarea label={label(kind)} bind:value rows={3} autocomplete="off" spellcheck="false" placeholder={m.cred_cookie_hint()} required />
+			<FormField label={label(kind)} bind:value multiline rows={3} autocomplete="off" spellcheck="false" placeholder={m.cred_cookie_hint()} required />
 		{:else}
 			<FilledField type="password" label={label(kind)} bind:value autocomplete="new-password" required />
 		{/if}

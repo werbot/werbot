@@ -4,7 +4,7 @@ import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
 import { loginAsOwner } from './support/auth';
 import { openNew } from './support/resources';
-import { removeNamed } from './support/rpc';
+import { removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
 const POOL = 'e2e-apps-pool';
@@ -43,7 +43,8 @@ test('apps domain card, site form and open page', async ({ page }) => {
 	await drawer.getByLabel(en.gateways_apps_domain).fill('apps.e2e.test');
 	await drawer.getByLabel(en.gateways_apps_cert).fill(cert);
 	await drawer.getByLabel(en.gateways_apps_key).fill(key);
-	await drawer.getByRole('button', { name: en.gateways_apps_save, exact: true }).click();
+	const card = drawer.getByRole('region', { name: en.gateways_apps_title });
+	await card.getByRole('button', { name: en.gateways_apps_save, exact: true }).click();
 	await expect(drawer.getByText(en.gateways_apps_not_after.split('{')[0].trim())).toBeVisible();
 	await expect(drawer.getByLabel(en.gateways_apps_key)).toHaveValue('');
 	await shot(page, 'screens/apps/pool-apps-domain.png');
@@ -66,6 +67,10 @@ test('apps domain card, site form and open page', async ({ page }) => {
 	await expect(page.getByText(en.cred_set_basic)).toBeVisible();
 	await expect(page.getByLabel(en.cred_kind_password, { exact: true })).toHaveValue('');
 	await shot(page, 'screens/apps/site-credential.png');
+
+	// the owner may open the application only with an access binding to it
+	const { user } = await rpc(page, 'werbot.v1.AuthService/GetSession', {});
+	await rpc(page, 'werbot.v1.AccessService/CreateBinding', { subjectType: 'user', subjectId: user.id, resourceId: id });
 
 	// the login redirect of an application lands here: the open page sends the browser to the application's callback
 	const callback = page.waitForRequest((r) => new RegExp(`^https://${APP}\\.apps\\.e2e\\.test/\\.werbot/callback\\?code=`).test(r.url()));
