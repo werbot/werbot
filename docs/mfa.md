@@ -118,7 +118,7 @@ The guarded actions:
 - access requests: approve, deny, revoke a grant, review a break-glass access; a break-glass request itself;
 - approval policies, locks, bindings: create, update, delete;
 - command, class, folder, terminal, custom Cedar and MFA rules, resource rules: create, update, delete;
-- gateways and join tokens: create, delete;
+- gateways and join tokens: create, delete; apps domain of a pool: set, delete;
 - members: invite, change role, remove; team members: add, remove;
 - resource credentials: set, clear, clear the host key;
 - organization settings;

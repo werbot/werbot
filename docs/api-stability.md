@@ -93,7 +93,7 @@ The tools of `werbot mcp` and of the remote endpoint: `list_resources`, `ssh_exe
 
 ### Records and events
 
-- Query log lines: the keys and kinds of [databases.md](databases.md#query-log), including the `file` kind with `sha256` ([sftp.md](sftp.md#query-log)).
+- Query log lines: the keys and kinds of [databases.md](databases.md#query-log), including the `file` kind with `sha256` ([sftp.md](sftp.md#query-log)) and the `request` kind with its HTTP keys ([apps.md](apps.md#query-log)).
 - Audit export: the `native`, `ocsf` (OCSF 1.9.0) and `cef` formats ([audit-export.md](audit-export.md#formats)) and the webhook signature ([audit-export.md](audit-export.md#webhook-signature)).
 
 ## Deprecation

@@ -211,6 +211,8 @@ A refused, unknown or menu-login request gets `false` without payload, so it rev
 
 **UDP.** A `udp` resource is reached only through `werbot connect`. The gateway opens one target socket per client flow on its first datagram. Limits: 32 flows per session (datagrams of the 33rd flow are dropped, the session continues) and 8192 bytes per datagram (a larger one, either way, is dropped). A session with 32 flows holds about 512 KiB of memory (an 8 KiB buffer and a reader goroutine per flow). A flow without traffic for the resource's `flow_idle` (default `2m`) closes and reopens on its next datagram. An ICMP port-unreachable from the target is ignored. Drops count in `werbot_gateway_datagrams_dropped_total{reason="flows"|"size"}`.
 
+**Site.** A `site` resource is a web application behind the `https` front of the gateway (`WERBOT_GATEWAY_HTTPS_ADDR`, the apps domain and certificate of the pool): see [apps.md](apps.md).
+
 ## Channel checks
 
 Every channel is checked when it opens:

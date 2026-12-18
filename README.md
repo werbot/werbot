@@ -84,7 +84,7 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/resources.png" alt="Resources">
-      <p><b>Every kind of target.</b> SSH, telnet, TCP and UDP, PostgreSQL, MySQL and MariaDB, Redis, MongoDB, Elasticsearch and MCP servers, with labels, health checks and a web terminal (<a href="docs/connect.md">connect.md</a>).</p>
+      <p><b>Every kind of target.</b> SSH, telnet, TCP and UDP, PostgreSQL, MySQL and MariaDB, Redis, MongoDB, Elasticsearch, MCP servers and web applications, with labels, health checks and a web terminal (<a href="docs/connect.md">connect.md</a>).</p>
     </td>
   </tr>
 </table>
@@ -92,6 +92,10 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
 ### Databases
 
 `postgres`, `mysql` (MySQL and MariaDB), `redis`, `mongodb` and `elasticsearch` resources: people use their own clients through `werbot connect`, and the gateway decides every query by its classes under the policy (command rules, approvals) and writes it to a query log with replay. AI agents log in only with a separate read-only credential (`agent_readonly`) whose rights the gateway verifies ([docs/databases.md](docs/databases.md)).
+
+### Web applications
+
+A `site` resource puts a web application (Grafana, an admin panel, an internal API) behind a gateway at `https://<slug>.<apps domain>`. People sign in to Werbot once and open it from the dashboard; the gateway checks the policy, adds the user's JWT or the resource's credential, removes headers the application could trust, and writes every request to a query log. Scripts use `werbot connect` or a token ([docs/apps.md](docs/apps.md)).
 
 ### MCP
 
@@ -163,7 +167,7 @@ All pages are on the documentation site: https://docs.werbot.com.
 | Start | [install](docs/install.md) · [configuration](docs/configuration.md) · [upgrading](docs/upgrading.md) · [api-stability](docs/api-stability.md) · [sdk](docs/sdk.md) |
 | Access | [jit](docs/jit.md) · [policies](docs/policies.md) · [ssh-hardening](docs/ssh-hardening.md) · [ssh-ca](docs/ssh-ca.md) · [mfa](docs/mfa.md) · [llm](docs/llm.md) · [sso](docs/sso.md) · [cli](docs/cli.md) |
 | Agents | [agents](docs/agents.md) · [mcp-remote](docs/mcp-remote.md) · [mcp-proxy](docs/mcp-proxy.md) |
-| Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
+| Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [apps](docs/apps.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
 | Databases | [databases](docs/databases.md) (PostgreSQL, MySQL, MariaDB) · [redis](docs/redis.md) · [mongodb](docs/mongodb.md) · [elasticsearch](docs/elasticsearch.md) |
 | Operations | [gateway](docs/gateway.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
 | Enterprise | [enterprise](docs/enterprise.md) (editions, modules, license) |

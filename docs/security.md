@@ -64,11 +64,16 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.2.0 --format '{{ json 
 
 ## Local port
 
-`werbot connect` listens on `127.0.0.1` only, but every local process and every local user of the computer can connect to its ports, as with `ssh -L`. Such a connection acts with your access: your login, your bindings and grants, your approvals. `werbot connect --vnet` exposes the resource addresses to every local process in the same way, containers that the host NATs included ([vnet.md](vnet.md#security)).
+`werbot connect` listens on `127.0.0.1` only. A connection to a local port acts with your access: your login, your bindings and grants, your approvals. What else on the computer can use the port depends on its kind ([connect.md](connect.md)):
 
-- Run `werbot connect` only on a computer that you do not share, and stop it when you are done.
+- **TCP ports on Linux** close a connection from a process of another user (the peer uid of the socket must be yours), so `sudo psql` or another user's process is refused. On macOS and Windows every local user can still connect, as with `ssh -L`.
+- **`site` ports** (the `http` kind) take HTTP only from a client that sends the session token of this run, `wls_…` (`X-Werbot-Session` or `Authorization: Bearer`). It is random for each run, compared in constant time and removed before the request reaches the application. The `Host` must be the port on `127.0.0.1`, `localhost` or `[::1]` and an `Origin` the same origin, so a browser page of another site cannot use the port. Any other connection gets `403` and is closed at once, before it reaches the gateway; the token stops working when the run ends. `--exec` gives the token to one command only, in its environment ([connect.md](connect.md#sites)).
+- **UDP ports** have no connections and no peer check.
 - The local port of an `elasticsearch` resource refuses every request with an `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode` header, so a browser page cannot use it ([elasticsearch.md](elasticsearch.md#connect)).
 - The local port of an `mcp` resource accepts a request without `Origin` or with an `Origin` whose host is `127.0.0.1`, `localhost` or `[::1]`, on any port. A page from another site cannot use it, but a page served from this computer (a local development server, for example) can ([mcp-proxy.md](mcp-proxy.md#people)).
+- `werbot connect --vnet` exposes the resource addresses to every local process, containers that the host NATs included ([vnet.md](vnet.md#security)).
+
+Run `werbot connect` on a computer that you do not share when a port has no token, and stop it when you are done. Web applications in the browser need no local port: they go through the gateway [front](apps.md#sign-in) with their own login.
 
 ## Gateway join tokens
 

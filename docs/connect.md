@@ -37,7 +37,7 @@ werbot connect dns                      # UDP (port 53): dig @127.0.0.1 -p 10053
 
 ## Sites
 
-A `site` resource (the `http` kind) gets a local port that takes HTTP only from the clients that hold its session token, so that other processes and web pages in a browser cannot use it:
+A `site` resource (the `http` kind, see [apps.md](apps.md) for the browser) gets a local port that takes HTTP only from the clients that hold its session token, so that other processes and web pages in a browser cannot use it:
 
 ```sh
 werbot connect grafana

@@ -175,6 +175,7 @@ A line is a JSON object; empty fields are left out except `t` and `kind`:
 | `duration_us` | Time until the answer, in microseconds. |
 | `error` | `<SQLSTATE>: <message>` of the database error when the operation failed, for example `22012: division by zero`. |
 | `sha256` | `file` only: SHA-256 of a whole file transfer, hex. |
+| `method`, `host`, `path`, `query`, `status`, `req_bytes`, `resp_bytes`, `frames_in`, `frames_out`, `body` | `request` only (a `site` web application): the request and its answer, see [apps.md](apps.md#query-log). |
 
 In the extended protocol there is one line per statement that reached the database: a successful `Parse` writes none, a failed `Parse` writes a `parse` line, and a failed `Bind` writes an `execute` line. After an error the database skips every message up to the next `Sync`, so the statements it skipped get no line. An error at `Sync` (for example a deferred constraint at the implicit commit) writes an `execute` line with no text and that error. A `Sync` sent during `COPY FROM STDIN` is ignored by the database and gets no line. A fast-path function call is a `query` line with the text `fastpath function <oid>`.
 

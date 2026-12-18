@@ -126,6 +126,15 @@ Only owners create, change and delete OIDC identity providers ([sso.md](sso.md))
 - **Scripts and automation.** A script that changes identity providers with an admin's session or token must use an owner's.
 - **No migration**, no new environment variable and no new dependency in the server.
 
+### Web applications and local ports
+
+The release adds the `site` resource type (web applications at `https://<slug>.<apps domain>`, [apps.md](apps.md)) and changes `werbot connect`. Check these before you upgrade:
+
+- **Upgrade the server first.** A gateway that is newer than its server asks the server for the apps certificate and gets `Unimplemented`: its `https` front (`WERBOT_GATEWAY_HTTPS_ADDR`) then runs without a certificate, accepts no TLS handshake and logs one line for each change of state. It starts serving after the server is upgraded, within a minute; nothing else on the gateway is affected. A gateway newer than the server stays unsupported ([Gateways](#gateways)).
+- **Migrations.** The server applies `01000` to `01003` at start. They apply also when a migration with a higher number is already in the database (migrations run out of order), so no manual step is needed. They add the apps domain of a pool, app sessions and login codes, the session kinds `http` and front `https`, the credential kinds `basic` and `cookie`, and a unique subdomain per pool (`01003`; it cannot fail on an existing database, since resource names are already unique). After later migrations `goose down` below `01000` does nothing; downgrade by restoring the backup ([Downgrade](#downgrade)).
+- **Nothing changes for existing resources and the default pools.** The `https` front is off until `WERBOT_GATEWAY_HTTPS_ADDR` is set and a pool has an apps domain.
+- **`werbot connect` on Linux.** A TCP port now closes a connection from a process of another user, so a client started with `sudo` or by another account (for example `sudo psql -h 127.0.0.1`) is refused: run the client as the user that runs `werbot connect`. Other systems are not affected ([security.md](security.md#local-port)).
+
 ## Backup
 
 Back up before every upgrade. For the Docker Compose quick start, run in its directory (`werbot/`, with `docker-compose.yaml`):
