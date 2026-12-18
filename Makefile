@@ -1,4 +1,4 @@
-.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade
+.PHONY: build test lint dev-db proto sqlc web e2e e2e-network e2e-sso e2e-audit e2e-vault test-s3lock e2e-cluster e2e-sshd e2e-databases redteam redteam-go redteam-sso load fuzz bench-hot site release-check release-snapshot deps api-breaking sdk-apidiff compat e2e-upgrade tenancy
 
 VERSION ?= dev
 GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
@@ -241,6 +241,11 @@ deps:
 HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./internal/gateway/dbproxy/ ./internal/gateway/mysqlconnector/ ./internal/platform/sqlclass/mysql/ ./internal/gateway/redisconnector/ ./internal/gateway/mongoconnector/ ./internal/gateway/esconnector/ ./internal/gateway/mcpconnector/ ./internal/gateway/ ./internal/mcpserver/ ./internal/agentic/ ./internal/relay/ ./internal/mcpremote/ ./internal/identity/ ./internal/gateway/sshconnector/ ./internal/app/ ./internal/gateway/secrets/vault/ ./internal/connector/mongodb/ ./internal/platform/dbx/
 bench-hot:
 	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
+
+# Cross-tenant isolation of every werbot.v1 RPC (test/tenancy) against the
+# test database on localhost:27432 (make dev-db).
+tenancy:
+	go test -count=1 -timeout 10m ./test/tenancy/...
 
 # docs site (site/): Starlight pages synced from docs/; SITE_REF is the git ref the links to repo files point at
 SITE_REF ?= main

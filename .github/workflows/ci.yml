@@ -140,7 +140,7 @@ jobs:
       - if: matrix.part == 'app'
         run: go test -count=1 -timeout 20m -skip '^TestExecDecisionP99$' ./internal/app/
       - if: matrix.part == 'rest'
-        run: go list ./... | grep -v '/internal/app$' | xargs go test -count=1 -skip '^TestExecDecisionP99$'
+        run: go list ./... | grep -v -e '/internal/app$' -e '/test/tenancy$' | xargs go test -count=1 -skip '^TestExecDecisionP99$'
       # The latency budget runs alone: the other packages' tests would share its CPU.
       - if: matrix.part == 'rest'
         run: go test -count=1 -run '^TestExecDecisionP99$' -v ./internal/gateway/
@@ -264,6 +264,33 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test -count=1 -run '^(TestRLS|TestEmptyContext|TestPoolDoesNotLeak|TestCopyFrom|TestTruncate|TestSystemCallersList|TestUserRLSPolicy|TestOrganizationPolicy|TestOneTimeTokenPolicy|TestSystemOnlyTables|TestExemptTablesReadOnlyForApp|TestAuditEventNullOrgHidden|TestPartitionPolicies|TestUpgradeTransfersOwnershipAndEnablesRLS)' ./migrations/ ./internal/app/ ./internal/platform/dbx/ ./internal/platform/db/...
+
+  # cross-tenant isolation: every werbot.v1 RPC as organization A with the
+  # object ids of organization B (test/tenancy, stage 42)
+  tenancy:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 27432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make tenancy
 
   # connector tests against the databases stand, one runner per database so
   # only its stand services run next to its tests; make e2e-databases brings

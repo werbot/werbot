@@ -33,6 +33,9 @@ type Tenant struct {
 	Preset, PathRule, TerminalRule     uuid.UUID // resource_preset, path_rule, terminal_rule
 	IDP, AuditSink, SecretStore        uuid.UUID // idp_oidc, audit_sink, secret_store
 	Host, HostJoinToken                uuid.UUID // ssh_host, host_join_token
+	AgentProfile, ToolCall             uuid.UUID // the Agent's cli_session (Member's), an agent_tool_call of AgentRun
+	ClassRule, AuditEvent              uuid.UUID // command_class_rule, audit_event
+	MFAFactor, MFAChallenge            uuid.UUID // Owner's webauthn_credential and step-up mfa_challenge
 }
 
 // IDs returns every non-zero id of tn, the organization's first.
@@ -59,6 +62,7 @@ func NewTenant(t testing.TB, pool *pgxpool.Pool, name string) Tenant {
 		b.infra(&tn)
 		b.access(&tn)
 		b.rules(&tn)
+		b.mfa(&tn)
 		return b.err
 	}); err != nil {
 		t.Fatalf("dbtest: tenant %s: %v", tn.Name, err)
@@ -106,6 +110,11 @@ func (b *builder) people(tn *Tenant) {
 	b.id(&tn.CLISession, `INSERT INTO cli_session (org_id, user_id, client_id, hostname, refresh_hash, expires_at, absolute_expires_at)
 		VALUES ($1, $2, 'werbot-cli', $3, $4, now() + interval '1 day', now() + interval '30 days') RETURNING id`,
 		tn.ID, tn.Member, b.name, []byte(uuid.NewString()))
+	b.id(&tn.AgentProfile, `INSERT INTO cli_session (org_id, user_id, client_id, hostname, refresh_hash, agent_id, expires_at, absolute_expires_at)
+		VALUES ($1, $2, 'werbot-cli', $3, $4, $5, now() + interval '1 day', now() + interval '30 days') RETURNING id`,
+		tn.ID, tn.Member, b.name, []byte(uuid.NewString()), tn.Agent)
+	b.id(&tn.ToolCall, "INSERT INTO agent_tool_call (org_id, run_id, tool, status) VALUES ($1, $2, $3, 'running') RETURNING id",
+		tn.ID, tn.AgentRun, b.name)
 }
 
 func (b *builder) infra(tn *Tenant) {
@@ -148,6 +157,8 @@ func (b *builder) access(tn *Tenant) {
 		VALUES ($1, $2, 'https://idp.example.test', $2, '\x00', 'test') RETURNING id`, tn.ID, b.name)
 	b.id(&tn.AuditSink, `INSERT INTO audit_sink (org_id, name, kind, format, categories)
 		VALUES ($1, $2, 'webhook', 'native', '{audit}') RETURNING id`, tn.ID, b.name)
+	b.id(&tn.AuditEvent, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id)
+		VALUES ($1, $2, 'user', 'resource.update', 'resource', $3) RETURNING id`, tn.ID, tn.Member, tn.Resource.String())
 }
 
 func (b *builder) rules(tn *Tenant) {
@@ -162,6 +173,14 @@ func (b *builder) rules(tn *Tenant) {
 		", '{/etc}', 'write', 'deny') RETURNING id", tn.ID, b.name)
 	b.id(&tn.TerminalRule, "INSERT INTO terminal_rule (org_id, name, subjects, resource_selector, mode) VALUES ("+sel+
 		", 'deny') RETURNING id", tn.ID, b.name)
+	b.id(&tn.ClassRule, "INSERT INTO command_class_rule (org_id, pattern, classes) VALUES ($1, $2, '{read}') RETURNING id", tn.ID, b.name)
 	b.id(&tn.Preset, `INSERT INTO resource_preset (org_id, name, base_type, display_name, default_ports, category)
 		VALUES ($1, 'p' || $3::text, 'tcp', $2, '[]', 'databases') RETURNING id`, tn.ID, b.name, b.name[len(b.name)-8:])
+}
+
+func (b *builder) mfa(tn *Tenant) {
+	b.id(&tn.MFAFactor, `INSERT INTO webauthn_credential (user_id, name, credential_id, public_key, aaguid)
+		VALUES ($1, $2, $3, '\x00', '\x00') RETURNING id`, tn.Owner, b.name, []byte(uuid.NewString()))
+	b.id(&tn.MFAChallenge, `INSERT INTO mfa_challenge (org_id, user_id, code, binding, strength, expires_at)
+		VALUES ($1, $2, '000000', 'web', 'any', now() + interval '1 hour') RETURNING id`, tn.ID, tn.Owner)
 }

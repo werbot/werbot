@@ -138,6 +138,8 @@ var tenantTable = map[string]string{
 	"CommandRule": "command_rule", "CustomPolicy": "custom_policy", "MFARule": "mfa_rule", "Preset": "resource_preset",
 	"PathRule": "path_rule", "TerminalRule": "terminal_rule", "IDP": "idp_oidc", "AuditSink": "audit_sink",
 	"SecretStore": "secret_store", "Host": "ssh_host", "HostJoinToken": "host_join_token",
+	"AgentProfile": "cli_session", "ToolCall": "agent_tool_call", "ClassRule": "command_class_rule",
+	"AuditEvent": "audit_event", "MFAChallenge": "mfa_challenge",
 }
 
 func TestNewTenant(t *testing.T) {
@@ -171,6 +173,9 @@ func TestNewTenant(t *testing.T) {
 			case f.Name == "SSHKey":
 				require.NoError(t, sys.QueryRow(ctx,
 					"SELECT m.org_id FROM user_ssh_key k JOIN membership m USING (user_id) WHERE k.id = $1", id).Scan(&org))
+			case f.Name == "MFAFactor":
+				require.NoError(t, sys.QueryRow(ctx,
+					"SELECT m.org_id FROM webauthn_credential k JOIN membership m USING (user_id) WHERE k.id = $1", id).Scan(&org))
 			default: // ID
 				org = id
 			}

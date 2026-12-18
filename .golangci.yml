@@ -503,9 +503,10 @@ linters:
           deny:
             - { pkg: github.com/werbot/werbot/pkg/werbot/license, desc: the license facade is for tools outside the core; core code uses internal/platform/license }
         werbottest-tests-only:
-          files: ["**/*.go", "!**/*_test.go", "!**/pkg/werbot/werbottest/**"]
+          files: ["**/*.go", "!**/*_test.go", "!**/pkg/werbot/werbottest/**", "!**/test/tenancy/**"]
           deny:
             - { pkg: github.com/werbot/werbot/pkg/werbot/werbottest, desc: the werbottest harness is for tests only }
+            - { pkg: github.com/werbot/werbot/test/tenancy, desc: the tenancy harness is for tests only }
         sdktest-tests-only:
           files: ["**/*.go", "!**/*_test.go", "!**/sdk/sdktest/**"]
           deny:
