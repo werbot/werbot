@@ -68,7 +68,7 @@ func digestScope(t *testing.T, srv *werbottest.Server, e Env) {
 		_, err := srv.Pool.Exec(ctx, "INSERT INTO query_event (org_id, session_id, t, kind) VALUES ($1, $2, now(), 'query')", tn.ID, tn.Session)
 		require.NoError(t, err)
 	}
-	before := digest(t, srv.Pool, e.B.ID)
+	before := Digest(t, srv.Pool, e.B.ID)
 	for _, table := range []string{"organization", "resource", "audit_event", "query_event", "user_ssh_key", "users"} {
 		require.NotEmpty(t, before[table], "control: B's %s rows are in the digest", table)
 	}
@@ -87,9 +87,9 @@ func digestScope(t *testing.T, srv *werbottest.Server, e Env) {
 		}
 	}
 	write(e.A)
-	require.NoError(t, changed(before, digest(t, srv.Pool, e.B.ID)), "A's writes")
+	require.NoError(t, Changed(before, Digest(t, srv.Pool, e.B.ID)), "A's writes")
 	write(e.B)
-	assert.EqualError(t, changed(before, digest(t, srv.Pool, e.B.ID)),
+	assert.EqualError(t, Changed(before, Digest(t, srv.Pool, e.B.ID)),
 		"tenancy: B's data changed in one_time_token, resource, river_job, user_ssh_key, users")
 }
 

@@ -20,11 +20,11 @@ const digestTables = `SELECT c.relname::text, bool_or(a.attname = 'org_id'), boo
 // members are the users of the organization $1.
 const members = "(SELECT user_id FROM membership WHERE org_id = $1)"
 
-// digest is the md5 of the rows of organization org by table, read through
+// Digest is the md5 of the rows of organization org by table, read through
 // sys (werbot_system): its organization row, its members' users rows, every
 // row with its org_id, its members' rows without an organization (org_id
 // NULL or no org_id column) and its River jobs (args org_id).
-func digest(t testing.TB, sys *pgxpool.Pool, org uuid.UUID) map[string]string {
+func Digest(t testing.TB, sys *pgxpool.Pool, org uuid.UUID) map[string]string {
 	t.Helper()
 	ctx := t.Context()
 	where := [][2]string{{"organization", "id = $1"}, {"users", "id IN " + members},

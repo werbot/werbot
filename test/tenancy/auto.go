@@ -67,7 +67,7 @@ func autoErr(t testing.TB, e Env, m protoreflect.MethodDescriptor, templateJSON 
 // the control. Every case's calls go through it.
 func check(t testing.TB, e Env, m protoreflect.MethodDescriptor, p probe, attack, control *dynamicpb.Message) error {
 	t.Helper()
-	before := digest(t, e.Srv.Pool, e.B.ID)
+	before := Digest(t, e.Srv.Pool, e.B.ID)
 	got := call(t, e.Srv, p, m, attack)
 	ctl := call(t, e.Srv, p, m, control)
 	for _, o := range []outcome{got, ctl} {
@@ -75,7 +75,7 @@ func check(t testing.TB, e Env, m protoreflect.MethodDescriptor, p probe, attack
 			p.answer(t, o.body)
 		}
 	}
-	return autoCheck(got, ctl, before, digest(t, e.Srv.Pool, e.B.ID), traceOf(e))
+	return autoCheck(got, ctl, before, Digest(t, e.Srv.Pool, e.B.ID), traceOf(e))
 }
 
 // outcome is the answer to a call: its error, else its protojson.
@@ -101,7 +101,7 @@ func traceOf(e Env) trace {
 // autoCheck decides Auto: attack is the answer with B's ids, control the
 // answer with A's ids, before and after B's digest around both calls.
 func autoCheck(attack, control outcome, before, after map[string]string, b trace) error {
-	return errors.Join(attackErr(attack, b), changed(before, after), controlErr(control))
+	return errors.Join(attackErr(attack, b), Changed(before, after), controlErr(control))
 }
 
 func attackErr(o outcome, b trace) error {
@@ -121,7 +121,9 @@ func attackErr(o outcome, b trace) error {
 	return nil
 }
 
-func changed(before, after map[string]string) error {
+// Changed names the tables whose digest differs between before and after
+// (Digest maps), or returns nil when none does.
+func Changed(before, after map[string]string) error {
 	var diff []string
 	for k := range maps.Keys(before) {
 		if v, ok := after[k]; !ok || v != before[k] {
