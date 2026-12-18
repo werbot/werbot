@@ -75,6 +75,7 @@ The balancer also needs enough file descriptors for the sessions it relays (the 
 
 Connect directly, or through PgBouncer in **session mode** only: transaction and statement mode break `LISTEN` and River.
 
+- Roles and row-level security: [database-roles.md](database-roles.md). A transaction switches its role and sets its organization in the round trip of its `BEGIN`, so row-level security adds no round trip and no connection. The overhead budget is 50 µs at p99 over a plain `BEGIN` (`TestHotPathInOrg`, 5000 pairs, best of 3); `make bench-hot` checks it.
 - Pool size per replica: `pool_max_conns` in `WERBOT_DATABASE_URL`.
 - Connection budget: `replicas × (pool_max_conns + 2) ≤ max_connections` (the 2 are the `LISTEN` connection and the start-up work). Example: 3 × (20 + 2) = 66 ≤ 100.
 - Audit export: the `export` queue runs 4 workers per replica (shared by the export of sinks and the query log ingest), and an export job holds one pool connection while it delivers (up to 15 s per batch for the core kinds, up to the kind's timeout for a module kind). A module kind that waits for the SIEM's acknowledgement (Splunk HEC with indexer acknowledgement) holds its worker and connection for that wait, up to 5 minutes 30 seconds, so a few slow SIEM sinks can fill the queue of a replica. Count these 4 connections in `pool_max_conns` and set it to at least 10 per replica. Each sink has one executor across all replicas ([audit-export.md](audit-export.md#delivery-guarantees)).
@@ -145,6 +146,7 @@ Prometheus text format. The listeners are not published outside:
 | `werbot_snapshot_pushes_total` | server | Policy snapshots sent to gateways. |
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |
+| `werbot_db_system_tx_total{reason}` | server | Database transactions run as `werbot_system`, outside one organization ([database-roles.md](database-roles.md#organization-context)); `reason` is the reason the code gives, for example `login`, `maintenance` or `module` (every `Host.System` of a module). |
 | `werbot_user_certs_issued_total` | server | SSH user certificates issued to `werbot` CLI sessions. |
 | `werbot_key_store_sign_seconds{kind}` | server | Time of a signature with a CA or OAuth key in a key store, the store call included (histogram; `kind` is the store kind, [ssh-ca.md](ssh-ca.md#ca-keys-in-a-key-store)). |
 | `werbot_key_store_sign_errors_total{kind}` | server | Signatures with a key store key that failed: store error, timeout, kind not registered or not licensed. |

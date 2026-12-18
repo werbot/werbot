@@ -37,6 +37,7 @@
 - **Just-in-time access.** Request a resource for 2 hours with a reason; approvers decide, break-glass is audited, locks end sessions within 2 seconds.
 - **Proof of what happened.** Sessions are recorded with a signed hash chain, queries go to a query log, and audit events stream to your SIEM.
 - **Self-hosted and open.** One binary or Docker Compose with PostgreSQL. AGPL-3.0 core, Apache-2.0 SDK, API and web UI.
+- **Organizations kept apart in the database.** PostgreSQL row-level security in every edition shows each transaction only the rows of its organization; it needs PostgreSQL 18.7 or newer ([docs/database-roles.md](docs/database-roles.md)).
 
 ## Quick start (5 minutes)
 
@@ -165,7 +166,7 @@ All pages are on the documentation site: https://docs.werbot.com.
 | Agents | [agents](docs/agents.md) · [mcp-remote](docs/mcp-remote.md) · [mcp-proxy](docs/mcp-proxy.md) |
 | Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
 | Databases | [databases](docs/databases.md) (PostgreSQL, MySQL, MariaDB) · [redis](docs/redis.md) · [mongodb](docs/mongodb.md) · [elasticsearch](docs/elasticsearch.md) |
-| Operations | [gateway](docs/gateway.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
+| Operations | [gateway](docs/gateway.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [database-roles](docs/database-roles.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
 | Enterprise | [enterprise](docs/enterprise.md) (editions, modules, license) |
 | Migration | [migrate-from-boundary](docs/migrate-from-boundary.md) |
 

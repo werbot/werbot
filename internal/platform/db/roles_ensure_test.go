@@ -1,10 +1,14 @@
 package db_test
 
 import (
+	"io"
 	"strings"
 	"testing"
 	"testing/fstest"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +33,8 @@ func TestEnsureRolesWithoutMembership(t *testing.T) {
 
 // A login without CREATEROLE that owns its database and whose membership a
 // DBA granted elsewhere: EnsureRoles grants schema public itself. A login
-// that does not own the database cannot, and gets ErrRolesMissing.
+// that does not own the database cannot, and gets ErrRolesMissing until the
+// DBA's roles SQL has granted schema public in that database.
 func TestEnsureRolesSchemaGrantsWithoutCreateRole(t *testing.T) {
 	user, dbName, url := loginDB(t, "")
 	_, other, _ := loginDB(t, "")
@@ -43,9 +48,45 @@ func TestEnsureRolesSchemaGrantsWithoutCreateRole(t *testing.T) {
 
 	// The same login in a database another login owns, schema never granted.
 	_, foreign, _ := loginDB(t, "")
-	err := db.EnsureRoles(t.Context(), openPool(t, strings.Replace(url, "/"+dbName+"?", "/"+foreign+"?", 1)))
+	foreignPool := openPool(t, strings.Replace(url, "/"+dbName+"?", "/"+foreign+"?", 1))
+	err := db.EnsureRoles(t.Context(), foreignPool)
 	require.ErrorIs(t, err, db.ErrRolesMissing)
 	assert.Contains(t, err.Error(), "schema public")
+
+	member(t, user, foreign) // the DBA's roles SQL, run in that database
+	require.NoError(t, db.EnsureRoles(t.Context(), foreignPool))
+}
+
+// After EnsureRoles the login holds no privilege on the tables it owned: the
+// reads of a dump (LOCK TABLE, COPY TO) as the login itself, without SET
+// ROLE, are refused with 42501; the same reads succeed before.
+func TestLoginReadsNoTableAfterTransfer(t *testing.T) {
+	user, dbName, url := loginDB(t, "")
+	pool := openPool(t, url)
+	_, err := pool.Exec(t.Context(), "CREATE TABLE t_data (x int)")
+	require.NoError(t, err)
+	lock := func() error {
+		return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+			_, err := tx.Exec(t.Context(), "LOCK TABLE t_data IN ACCESS SHARE MODE")
+			return err
+		})
+	}
+	copyTo := func() error {
+		return pool.AcquireFunc(t.Context(), func(c *pgxpool.Conn) error {
+			_, err := c.Conn().PgConn().CopyTo(t.Context(), io.Discard, "COPY t_data TO STDOUT")
+			return err
+		})
+	}
+	require.NoError(t, lock(), "control: the owner locks its table")
+	require.NoError(t, copyTo(), "control: the owner copies its table")
+
+	member(t, user, dbName)
+	require.NoError(t, db.EnsureRoles(t.Context(), pool))
+	for name, read := range map[string]func() error{"LOCK TABLE": lock, "COPY TO": copyTo} {
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, read(), &pgErr, name)
+		assert.Equal(t, "42501", pgErr.Code, name)
+	}
 }
 
 // Every object of public the login owns moves to werbot_owner, except

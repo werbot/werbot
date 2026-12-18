@@ -126,6 +126,19 @@ Only owners create, change and delete OIDC identity providers ([sso.md](sso.md))
 - **Scripts and automation.** A script that changes identity providers with an admin's session or token must use an owner's.
 - **No migration**, no new environment variable and no new dependency in the server.
 
+### Database roles and row-level security
+
+This release keeps the rows of each organization apart in PostgreSQL with row-level security, in every edition ([database-roles.md](database-roles.md)). Check these changes before you upgrade:
+
+- **PostgreSQL 18.7.** The server refuses to start on PostgreSQL older than 18 and logs a warning on 18.0 to 18.6 (`postgresql older than 18.7 (CVE-2026-120154)`). Check the version with `SHOW server_version;` and update PostgreSQL to the newest 18.x first.
+- **Database roles.** The first start creates the roles `werbot_owner`, `werbot_app` and `werbot_system` when the login of `WERBOT_DATABASE_URL` may create roles. The compose files in `deploy/` log in as the PostgreSQL superuser, so they need nothing more. Otherwise print the SQL with the new binary before the upgrade, `werbot-server migrate --print-roles-sql` (Enterprise: `werbot-ee migrate --print-roles-sql`), and have a database administrator run it once ([Without CREATEROLE](database-roles.md#without-createrole)). Without the roles the new server does not start: `database roles missing: run "werbot-server migrate --print-roles-sql"`.
+- **Stop every server replica.** At its first start the new server gives every object the login owns in schema `public` to `werbot_owner`. From then on the login holds no table privilege of its own. A replica of an earlier release does not switch roles: with a login that is not a superuser it fails on its queries. Stop every replica before you start the new version, as always ([Upgrade a cluster](#upgrade-a-cluster)).
+- **Migrations.** `00760` grants the roles their rights and adds the functions that put row-level security on a table. `00761` turns it on for every table and partition except the installation tables (the table in [Policies](database-roles.md#policies)), existing data included; it changes no rows. In Enterprise, each module's migration `00002_rls` (`00003_rls` for `links`, `pagerduty` and `worm`) does the same for the module's `ee_*` tables at the same start, and `worm` gives each `ee_legal_hold_session` row the organization of its hold. `00762` adds the organization to `notify.channel` jobs that are not finished yet. They run at server start as usual. A row without an organization (`org_id` is `NULL`), such as an installation audit event, is visible only to installation work.
+- **Queued jobs.** A job of an organization now names it in its arguments (`org_id`). `audit.export`, `querylog.ingest` and `recording.lock` jobs carry it already, and `00762` adds it to queued `notify.channel` jobs. Any other queued job of an organization without it is cancelled with `tenancy: job without org`; the server logs `job without org` with the job's `kind` and `id`. In Enterprise, queued `worm.hold_apply`, `worm.hold_release` and `itsm.sync` jobs get `org_id` from their hold or ticket; a hold job whose hold is gone is cancelled the same way, and an `itsm.sync` job whose ticket is gone is logged and changes nothing. Check the log after the first start.
+- **Backups.** The backup commands below run `pg_dump` as the compose superuser and keep working. From the first start on, the login of `WERBOT_DATABASE_URL` holds no table privilege of its own: a backup that reads the tables as that login, when it is not a superuser, gets `permission denied`. Run `pg_dump` as a superuser, as the commands below do, and check a backup made with any other role by restoring it.
+- **Downgrade.** Restore the backup made before the upgrade, as always ([Downgrade](#downgrade)). The roles stay in the PostgreSQL cluster; an earlier release does not use them.
+- **No new environment variable** and no new dependency in the server. Gateways and `werbot-server web` do not connect to the database and need no change.
+
 ## Backup
 
 Back up before every upgrade. For the Docker Compose quick start, run in its directory (`werbot/`, with `docker-compose.yaml`):
@@ -208,7 +221,7 @@ Replace the `werbot-server` file and restart the process. Replace `werbot` on cl
 
 ## Migrations
 
-`werbot-server server` applies migrations (schema and River job queue) at start, under an advisory lock, so replicas do not race. To run them by hand: `werbot-server migrate`.
+`werbot-server server` applies migrations (schema and River job queue) at start, under an advisory lock, so replicas do not race. To run them by hand: `werbot-server migrate`. Both prepare the database roles first ([database-roles.md](database-roles.md#what-the-server-does-at-start)).
 
 ## Downgrade
 

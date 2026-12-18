@@ -135,6 +135,7 @@ Start the local database first: `make dev-db`. The fast checks run on any machin
 | `make test` | Go unit and integration tests | `make dev-db` |
 | `(cd web && bun run test:unit)` | Vitest unit tests of the web UI | Bun |
 | `make lint` | linters | Go, Bun |
+| `make tenancy` | cross-tenant cases of every `werbot.v1` RPC (`test/tenancy`); CI job `tenancy` | `make dev-db` (localhost:27432) |
 | `make e2e` | Playwright browser e2e | `make dev-db`, Go, ssh, ssh-keygen |
 | `make e2e-network` | SSH, telnet, TCP and UDP through a gateway pool, then the CLI | Docker |
 | `make e2e-databases` | connector tests against real databases | Docker, free ports |
@@ -145,7 +146,7 @@ Start the local database first: `make dev-db`. The fast checks run on any machin
 | `make compat` | a gateway of the previous release against the current server | Docker |
 | `make redteam` | red-team scenarios (Go and browser SSO) | `make dev-db`, Docker |
 | `make load` | load tests L1–L6 (manual) | Linux, Docker, Go |
-| `make bench-hot` | hot-path budgets of the database connectors | `make dev-db` |
+| `make bench-hot` | hot-path budgets of the database connectors and of `dbx.InOrg` | `make dev-db` |
 | `make fuzz` | Go fuzz targets | Go |
 | `make api-breaking` | API stability check | buf |
 | `make deps` | govulncheck and the license allow-list | Go |
@@ -203,9 +204,9 @@ Stand description and the latest results: [`test/load/README.md`](../test/load/R
 
 ### Benchmarks and fuzzing
 
-`make bench-hot`: hot-path budgets of the database connectors (TestHotPath* in HOT_PKGS) against `make dev-db`; run alone.
+`make bench-hot`: hot-path budgets of the database connectors and of `dbx.InOrg` (TestHotPath* in HOT_PKGS) against `make dev-db`; run alone.
 
-`make bench-hot` runs the `TestHotPath*` budgets of `internal/gateway/pgconnector`, `internal/platform/sqlclass/pg`, `internal/gateway/dbproxy`, `internal/gateway/mysqlconnector`, `internal/platform/sqlclass/mysql`, `internal/gateway/redisconnector`, `internal/gateway/mongoconnector`, `internal/gateway/esconnector` and `internal/gateway/secrets/vault` with `HOT_BUDGET=1` (without it the tests skip), one package at a time (`-p 1`) so one package's load does not skew another's tails. `TestHotPathBudget` (PostgreSQL), `TestHotPathMySQL` and the Redis, MongoDB and Elasticsearch `TestHotPath*` tests (against in-process fake servers; their `stream` scenario skips here and runs in `make e2e-databases` against the stand's database) interleave direct and proxied operations (`TestHotPathBudget` against the test database, `TestHotPathMySQL` against the in-process `mysqltest` server), 200 warm-up and 5 000 measured each; `simple` (`select 1`) and `prepared` add at most 0.1 ms at p50 and 0.5 ms at p99, `stream` (64 MiB of 1 KiB rows, median of 5) keeps at least 90 % of the direct bytes/s (MySQL: of a minimal relay to the same server in the same run), and 200 `connect`s add at most 30 ms at p99. `TestHotPathVaultFetchCachedToken` reads a credential reference with a warm Vault token against an in-memory KV v2: at most 1 ms per read, with 0 logins and 1 request per read. Each scenario passes on the best of 3 attempts. The `stream` scenario runs on Linux only: elsewhere a loopback relay is bound by syscalls. CI runs it as the blocking `bench` job on every push and pull request.
+`make bench-hot` runs the `TestHotPath*` budgets of the packages in `HOT_PKGS` ([Makefile](../Makefile)) with `HOT_BUDGET=1` (without it the tests skip), one package at a time (`-p 1`) so one package's load does not skew another's tails. `TestHotPathBudget` (PostgreSQL), `TestHotPathMySQL` and the Redis, MongoDB and Elasticsearch `TestHotPath*` tests (against in-process fake servers; their `stream` scenario skips here and runs in `make e2e-databases` against the stand's database) interleave direct and proxied operations (`TestHotPathBudget` against the test database, `TestHotPathMySQL` against the in-process `mysqltest` server), 200 warm-up and 5 000 measured each; `simple` (`select 1`) and `prepared` add at most 0.1 ms at p50 and 0.5 ms at p99, `stream` (64 MiB of 1 KiB rows, median of 5) keeps at least 90 % of the direct bytes/s (MySQL: of a minimal relay to the same server in the same run), and 200 `connect`s add at most 30 ms at p99. `TestHotPathVaultFetchCachedToken` reads a credential reference with a warm Vault token against an in-memory KV v2: at most 1 ms per read, with 0 logins and 1 request per read. Each scenario passes on the best of 3 attempts. The `stream` scenario runs on Linux only: elsewhere a loopback relay is bound by syscalls. CI runs it as the blocking `bench` job on every push and pull request. `TestHotPathInOrg` (`internal/platform/dbx`) times 5 000 pairs of empty transactions, a plain `BEGIN` and a `dbx.InOrg`: the p99 of `InOrg` is at most 50 µs higher, best of 3 ([scaling.md](scaling.md#postgresql)).
 
 `make fuzz`: Go fuzz targets of the command classifier, the SQL classifiers (PostgreSQL and MySQL), the datagram frame, the stream frame, the PostgreSQL and MySQL protocol relays, the MongoDB wire messages, the Redis RESP reader and reply copier and the `vault://` credential reference parser; `make fuzz FUZZ_SHARD=2/4` runs the second of 4 shards of the targets (CI runs the 4 shards as the `fuzz` job matrix).
 
