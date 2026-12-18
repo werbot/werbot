@@ -72,6 +72,7 @@ An instance of a gateway pool. `WERBOT_LOG_LEVEL` and `WERBOT_LOG_FORMAT` apply 
 | `WERBOT_GATEWAY_NAME` | `--name` | OS hostname | Instance hostname shown in the pool. |
 | `WERBOT_GATEWAY_IDLE_TIMEOUT` | `--idle-timeout` | `5m` | Ends a session without traffic in either direction (`idle_timeout`) unless its resource sets `idle_timeout`, and closes an SSH connection that runs no session for this long (keepalives do not count; typing in the resource menu does). A running session keeps its connection open; `0` disables both. |
 | `WERBOT_GATEWAY_HTTP_ADDR` | `--http-addr` | empty (disabled) | Listen address for `/readyz` and `/metrics`. |
+| `WERBOT_GATEWAY_HTTPS_ADDR` | `--https-addr` | empty (disabled) | Listen address of the https front for web applications (`<slug>.<apps domain>`, usually `:443`). It serves the pool's apps certificate from the server; a server without apps support leaves it without a certificate (upgrade the server first). |
 | `WERBOT_GATEWAY_DRAIN_TIMEOUT` | `--drain-timeout` | `30s` | On SIGTERM, how long running sessions may continue before they end with `gateway_shutdown`; `0` ends them at once. |
 | `WERBOT_GATEWAY_SPOOL_MAX` | `--spool-max` | `1GiB` | Size cap of the recording spool: bytes or a `KiB`, `MiB`, `GiB` suffix (powers of 1024); must be above 0. |
 | `WERBOT_GATEWAY_MAX_SESSIONS` | `--max-sessions` | `10000` | Concurrent session limit, 1-10000; above it users get `Gateway is busy, try again later`. |
@@ -81,12 +82,12 @@ An instance of a gateway pool. `WERBOT_LOG_LEVEL` and `WERBOT_LOG_FORMAT` apply 
 | `WERBOT_GATEWAY_WS_TLS_KEY` | `--ws-tls-key` | empty | PEM private key file for the WebSocket input; set together with `WERBOT_GATEWAY_WS_TLS_CERT`. |
 | `WERBOT_GATEWAY_TRUSTED_PROXIES` | `--trusted-proxies` | empty | Comma-separated CIDRs whose `X-Forwarded-For` the WebSocket input trusts for the client address; any other source is identified by its TCP address. It does not affect the SSH port. |
 
-The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADDR` and `WERBOT_GATEWAY_WS_ADDR`; it connects out to the server tunnel. The flag `--insecure-enroll` has no variable. WebSocket input: see [gateway.md](gateway.md#websocket-input).
+The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADDR`, `WERBOT_GATEWAY_WS_ADDR` and `WERBOT_GATEWAY_HTTPS_ADDR`; it connects out to the server tunnel. The flag `--insecure-enroll` has no variable. WebSocket input: see [gateway.md](gateway.md#websocket-input).
 
 ### Readiness, drain and limits
 
 - `/readyz` (on `WERBOT_GATEWAY_HTTP_ADDR`) returns 200 only while the tunnel is up with a policy snapshot (a planned reconnect for `rebalance` or a server `shutdown` keeps it for up to 5s), a session slot is free and no drain runs.
-- On SIGTERM `/readyz` returns 503 at once and the SSH port stops accepting connections. Sessions continue for `WERBOT_GATEWAY_DRAIN_TIMEOUT`; the rest end with `gateway_shutdown`.
+- On SIGTERM `/readyz` returns 503 at once and the SSH and https ports stop accepting connections. Sessions continue for `WERBOT_GATEWAY_DRAIN_TIMEOUT`; the rest end with `gateway_shutdown`.
 - At `WERBOT_GATEWAY_MAX_SESSIONS` new sessions are refused and `/readyz` returns 503.
 - Without the server or a policy snapshot the gateway refuses new sessions (`Gateway is not ready, try again later`) and closes that SSH connection after 30 s; running sessions continue. A connection must authenticate within 30 s.
 - `WERBOT_GATEWAY_SPOOL_MAX` caps the recording spool. While the unsent spool is at the cap, new sessions of recorded kinds get `Gateway is busy, try again later` (every SSH terminal or exec session is recorded, so in practice all new SSH sessions); unrecorded ones (`tcp`, `udp`, `ssh -L`) still open and running sessions continue. The `WERBOT_GATEWAY_DATA_DIR` volume must hold the cap plus headroom. While the spool cannot write (disk full or not writable), new recorded sessions get the same answer and the same metric, and each running session ends with `recording_unavailable` at its next chunk flush (within about 10 s); a command that ends sooner can stay unrecorded.

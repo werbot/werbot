@@ -3,6 +3,7 @@ package httpsfront
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -70,6 +71,10 @@ func (f *Front) callback(w http.ResponseWriter, r *http.Request, rt Route) {
 	q := r.URL.Query()
 	token, expires, err := f.ctl.RedeemAppCode(r.Context(), Redeem{Code: q.Get("code"), State: sc.Value, ResourceID: rt.ResourceID, ClientIP: clientIP(r)})
 	maxAge := int(expires.Sub(f.now()) / time.Second)
+	if errors.Is(err, ErrNotReady) {
+		http.Error(w, ErrNotReady.Error(), http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil || token == "" || maxAge <= 0 {
 		loginExpired(w)
 		return
@@ -93,7 +98,7 @@ func loginExpired(w http.ResponseWriter) {
 // deletes the cookie and returns to Werbot.
 func (f *Front) logout(w http.ResponseWriter, r *http.Request, rt Route, st *certState) {
 	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
-		if s, err := f.session(r.Context(), rt, c.Value, clientIP(r)); err == nil {
+		if s, err := f.session(r.Context(), rt, token{value: c.Value}, clientIP(r)); err == nil {
 			s.End(ErrLogout)
 		}
 	}

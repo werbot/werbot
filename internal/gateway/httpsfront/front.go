@@ -25,14 +25,20 @@ import (
 )
 
 const (
+	// Name is the front's name in the sessions it opens.
+	Name = "https"
 	// CookieName holds the app session token in the browser.
 	CookieName = "__Host-werbot_app"
 	// StateCookie binds a login to the browser that started it.
 	StateCookie = "__Host-werbot_state"
 	// CertRefresh is how often the pool certificate is fetched again.
 	CertRefresh = time.Minute
+	// CertRetry is how soon a failed certificate load runs again.
+	CertRetry = 10 * time.Second
 	// StateTTL is the lifetime of the state cookie.
 	StateTTL = 60 * time.Second
+	// CheckTTL is how long a live session goes without a check on the server.
+	CheckTTL = 30 * time.Second
 )
 
 // Errors of Sessions.Open the front maps to answers; their texts are the
@@ -43,27 +49,42 @@ var (
 	ErrBusy     = errors.New("werbot: gateway is busy, try again later")
 	// ErrLogout is the cause a session ends with on /.werbot/logout.
 	ErrLogout = errors.New("app logout")
+	// ErrAppSessionEnded is the cause a session ends with when the server
+	// refuses its app session on a check.
+	ErrAppSessionEnded = errors.New("app session ended")
+	// ErrUnknownApp: a host that names no application of the pool.
+	ErrUnknownApp = errors.New("werbot: unknown application")
+	// errUnauthenticated: no token, or one the server does not redeem.
+	errUnauthenticated = errors.New("werbot: authentication required")
 )
 
-// Route is the resource a host label names.
+// Route is the resource a host label names. Bearer: its connector takes
+// the app session token as Authorization: Bearer (BearerAppToken).
 type Route struct {
 	ResourceID uuid.UUID
 	Name       string
+	Bearer     bool
 }
 
-// Redeem is a login code the browser brings back from Werbot.
+// Redeem is a login code the browser brings back from Werbot with its state,
+// or an access token (AccessToken; Werbot-Token) to open an app session with.
 type Redeem struct {
-	Code, State string
-	ResourceID  uuid.UUID
-	ClientIP    netip.Addr
+	Code, State, AccessToken string
+	ResourceID               uuid.UUID
+	ClientIP                 netip.Addr
 }
 
 // Control is the Werbot server as the front sees it.
 type Control interface {
 	// TLS is the apps domain of the pool and its certificate.
 	TLS(ctx context.Context) (TLSState, error)
-	// RedeemAppCode spends a login code for an app session token.
+	// RedeemAppCode spends a login code for an app session token, or opens
+	// the app session of an access token. Errors wrap ErrNotReady when the
+	// server is unreachable.
 	RedeemAppCode(ctx context.Context, r Redeem) (token string, expires time.Time, err error)
+	// CheckAppSession checks the app session of a token hash; errors wrap
+	// ErrNotReady when the server is unreachable, else it ended.
+	CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) error
 }
 
 // Session is a live gateway http session of one app token.
@@ -83,27 +104,33 @@ type Sessions interface {
 type Front struct {
 	ctl      Control
 	sessions Sessions
-	route    func(label string) (Route, bool)
+	route    func(label string) (Route, error)
 	log      *slog.Logger
 	now      func() time.Time
 	base     context.Context // Serve's context: sessions outlive requests
 
-	cert     atomic.Pointer[certState]
-	certMu   sync.Mutex
-	certNext time.Time
+	cert        atomic.Pointer[certState]
+	certTimeout time.Duration // bounds a certificate load
+	certMu      sync.Mutex
+	certNext    time.Time
+	certErr     string // the last load error logged; "": loaded
 
 	liveMu sync.Mutex
 	live   map[sessionKey]*entry
 }
 
-// New is a front whose hosts route through route.
-func New(ctl Control, s Sessions, route func(label string) (Route, bool), logger *slog.Logger) *Front {
-	return &Front{ctl: ctl, sessions: s, route: route, log: logger, now: time.Now, live: map[sessionKey]*entry{}}
+// New is a front whose hosts route through route: it answers ErrUnknownApp
+// for a label of no application, ErrNotReady without a policy snapshot.
+func New(ctl Control, s Sessions, route func(label string) (Route, error), logger *slog.Logger) *Front {
+	return &Front{ctl: ctl, sessions: s, route: route, log: logger, now: time.Now, certTimeout: 5 * time.Second, live: map[sessionKey]*entry{}}
 }
 
 // Serve answers https on ln until ctx ends; the first certificate load runs
-// before the first connection.
-func (f *Front) Serve(ctx context.Context, ln net.Listener) error {
+// before the first connection. When ctx ends new connections are refused at
+// once and running requests go on until they end or stop ends (the
+// gateway's drain is over): then every connection is closed, also one whose
+// client stopped reading.
+func (f *Front) Serve(ctx, stop context.Context, ln net.Listener) error {
 	f.base = ctx
 	f.certNext = f.now().Add(CertRefresh)
 	f.refreshCert(ctx)
@@ -119,11 +146,18 @@ func (f *Front) Serve(ctx context.Context, ln net.Listener) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(f.log.Handler(), slog.LevelDebug),
 	}
-	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })
-	defer stop()
+	shut := make(chan struct{})
+	unwatch := context.AfterFunc(ctx, func() {
+		defer close(shut)
+		_ = srv.Shutdown(stop) // until the running requests end or stop does
+		_ = srv.Close()
+	})
 	if err := srv.ServeTLS(ln, "", ""); !errors.Is(err, http.ErrServerClosed) {
+		unwatch()
+		_ = srv.Close()
 		return err
 	}
+	<-shut
 	return nil
 }
 
@@ -135,9 +169,9 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, ErrNotReady.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	rt, ok := f.routeHost(r.Host, st.domain)
-	if !ok {
-		http.Error(w, "werbot: unknown application", http.StatusNotFound)
+	rt, err := f.routeHost(r.Host, st.domain)
+	if err != nil {
+		openError(w, err)
 		return
 	}
 	if sub, ok := namespace(r.URL.Path); ok {
@@ -147,19 +181,21 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.serveApp(w, r, rt)
 }
 
-// serveApp sends the request to the app session of the cookie; without one
-// a browser goes to the login and any other client gets 401.
+// serveApp sends the request to the app session of its token; without one,
+// or after the server ended its session, a browser goes to the login and
+// any other client gets 401.
 func (f *Front) serveApp(w http.ResponseWriter, r *http.Request, rt Route) {
-	c, err := r.Cookie(CookieName)
-	if err != nil || c.Value == "" {
-		if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
-			http.Redirect(w, r, "/.werbot/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
-			return
-		}
-		http.Error(w, "werbot: authentication required", http.StatusUnauthorized)
+	tok, ok := tokenOf(r, rt)
+	if !ok {
+		unauthenticated(w, r)
 		return
 	}
-	s, err := f.session(r.Context(), rt, c.Value, clientIP(r))
+	s, err := f.session(r.Context(), rt, tok, clientIP(r))
+	if errors.Is(err, ErrAppSessionEnded) {
+		http.SetCookie(w, werbotCookie(CookieName, "", -1))
+		unauthenticated(w, r)
+		return
+	}
 	if err != nil {
 		openError(w, err)
 		return
@@ -167,9 +203,23 @@ func (f *Front) serveApp(w http.ResponseWriter, r *http.Request, rt Route) {
 	s.Handler.ServeHTTP(w, r)
 }
 
+// unauthenticated sends a browser's GET to the login; any other request
+// gets 401.
+func unauthenticated(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
+		http.Redirect(w, r, "/.werbot/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		return
+	}
+	http.Error(w, errUnauthenticated.Error(), http.StatusUnauthorized)
+}
+
 // openError answers a failed session open.
 func openError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, ErrUnknownApp):
+		http.Error(w, ErrUnknownApp.Error(), http.StatusNotFound)
+	case errors.Is(err, errUnauthenticated):
+		http.Error(w, errUnauthenticated.Error(), http.StatusUnauthorized)
 	case errors.Is(err, ErrDenied):
 		http.Error(w, ErrDenied.Error(), http.StatusForbidden)
 	case errors.Is(err, ErrBusy):

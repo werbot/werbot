@@ -3,7 +3,10 @@ package httpsfront
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"net/netip"
+	"sync"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -19,6 +22,17 @@ type entry struct {
 	ready chan struct{}
 	s     Session
 	err   error
+
+	mu      sync.Mutex
+	checked time.Time // the last check of its app session on the server
+	flight  *flight   // the check in progress; nil: none
+}
+
+// flight is a check of an app session on the server that the requests
+// finding it due share.
+type flight struct {
+	done chan struct{}
+	err  error // read after done is closed
 }
 
 // ended reports whether e is opened and its session is over or failed.
@@ -40,24 +54,78 @@ func (e *entry) ended() bool {
 }
 
 // session is the live gateway session of the token on rt; the requests of
-// one token share it, and the first one opens it.
-func (f *Front) session(ctx context.Context, rt Route, token string, ip netip.Addr) (Session, error) {
-	k := sessionKey{resource: rt.ResourceID, token: sha256.Sum256([]byte(token))}
+// one token share it, and the first one opens it. A session last checked
+// CheckTTL ago is checked on the server again.
+func (f *Front) session(ctx context.Context, rt Route, tok token, ip netip.Addr) (Session, error) {
+	k := sessionKey{resource: rt.ResourceID, token: sha256.Sum256([]byte(tok.value))}
 	f.liveMu.Lock()
 	e, ok := f.live[k]
 	if !ok || e.ended() {
 		f.sweep()
 		e = &entry{ready: make(chan struct{})}
 		f.live[k] = e
-		go f.open(e, rt, token, ip)
+		go f.open(e, rt, tok, ip)
 	}
 	f.liveMu.Unlock()
 	select {
 	case <-e.ready:
-		return e.s, e.err
 	case <-ctx.Done():
 		return Session{}, ctx.Err()
 	}
+	if e.err != nil {
+		return Session{}, e.err
+	}
+	if err := f.recheck(ctx, e, k.token, ip); err != nil {
+		return Session{}, err
+	}
+	return e.s, nil
+}
+
+// recheck checks the app session of e on the server once CheckTTL passed
+// since the last check. The requests that find it due share one check and
+// each waits only as long as its own context. A refusal ends the session
+// (ErrAppSessionEnded); an unreachable server keeps it (ErrNotReady).
+func (f *Front) recheck(ctx context.Context, e *entry, hash [32]byte, ip netip.Addr) error {
+	e.mu.Lock()
+	if f.now().Sub(e.checked) < CheckTTL {
+		e.mu.Unlock()
+		return nil
+	}
+	fl := e.flight
+	if fl == nil {
+		fl = &flight{done: make(chan struct{})}
+		e.flight = fl
+		go f.check(e, fl, hash, ip)
+	}
+	e.mu.Unlock()
+	select {
+	case <-fl.done:
+		return fl.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// check runs the check of fl. It outlives the requests and the front's
+// context: a client that goes away, or the drain, is no refusal.
+func (f *Front) check(e *entry, fl *flight, hash [32]byte, ip netip.Addr) {
+	err := f.ctl.CheckAppSession(context.WithoutCancel(f.base), hash, ip)
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrNotReady):
+		err = ErrNotReady
+	default:
+		e.s.End(ErrAppSessionEnded)
+		err = ErrAppSessionEnded
+	}
+	e.mu.Lock()
+	if err == nil {
+		e.checked = f.now()
+	}
+	e.flight = nil
+	e.mu.Unlock()
+	fl.err = err
+	close(fl.done)
 }
 
 // sweep forgets the sessions that are over; the caller holds liveMu.
@@ -71,14 +139,34 @@ func (f *Front) sweep() {
 	}
 }
 
-// open opens the session of e. A session without a handler is ended at
-// once: nothing could serve it.
-func (f *Front) open(e *entry, rt Route, token string, ip netip.Addr) {
-	s, err := f.sessions.Open(f.base, rt, token, ip)
+// open opens the session of e: an access token is redeemed first. A session
+// without a handler is ended at once: nothing could serve it.
+func (f *Front) open(e *entry, rt Route, tok token, ip netip.Addr) {
+	var s Session
+	err := f.redeemHeader(rt, tok, ip)
+	if err == nil {
+		s, err = f.sessions.Open(f.base, rt, tok.value, ip)
+	}
 	if err == nil && s.Handler == nil {
 		s.End(ErrNotReady)
 		err = ErrNotReady
 	}
-	e.s, e.err = s, err
+	e.s, e.err, e.checked = s, err, f.now()
 	close(e.ready)
+}
+
+// redeemHeader opens the app session of a TokenHeader token on the server;
+// a refusal is errUnauthenticated.
+func (f *Front) redeemHeader(rt Route, tok token, ip netip.Addr) error {
+	if !tok.header {
+		return nil
+	}
+	_, _, err := f.ctl.RedeemAppCode(f.base, Redeem{AccessToken: tok.value, ResourceID: rt.ResourceID, ClientIP: ip})
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrNotReady):
+		return ErrNotReady
+	}
+	return errUnauthenticated
 }

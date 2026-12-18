@@ -1,11 +1,15 @@
 package httpsfront
 
 import (
+	"crypto/tls"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -110,7 +114,7 @@ func TestOpenRefusals(t *testing.T) {
 // 503 and reaches no session.
 func TestServeWithoutCertificate(t *testing.T) {
 	s := &fakeSessions{}
-	f := New(&fakeControl{}, s, func(string) (Route, bool) { return grafana, true }, slog.New(slog.DiscardHandler))
+	f := New(&fakeControl{}, s, func(string) (Route, error) { return grafana, nil }, slog.New(slog.DiscardHandler))
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, appURL+"/", nil)
 	r.Header.Set("Cookie", appCookie("app-token-1"))
 	w := httptest.NewRecorder()
@@ -119,4 +123,81 @@ func TestServeWithoutCertificate(t *testing.T) {
 	assert.Equal(t, ErrNotReady.Error()+"\n", w.Body.String())
 	opens, _, _ := s.snapshot()
 	assert.Empty(t, opens)
+}
+
+// TestHeaderLimit: request headers over the 64 KiB limit (net/http adds a
+// few KiB of read slop) get 431 over HTTP/1.1 and a refused request over
+// HTTP/2; neither reaches the app.
+func TestHeaderLimit(t *testing.T) {
+	e := newEnv(t, nil)
+	h1 := e.client()
+	h1.Transport.(*http.Transport).ForceAttemptHTTP2 = false
+	send := func(c *http.Client, size int) (int, error) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, appURL+"/", nil)
+		require.NoError(t, err)
+		req.Header.Set("Cookie", appCookie("app-token-1"))
+		req.Header.Set("X-Big", strings.Repeat("a", size))
+		resp, err := c.Do(req)
+		if err != nil {
+			return 0, err
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode, nil
+	}
+	code, err := send(h1, 32<<10)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, code, "positive control: headers under the limit")
+	code, err = send(h1, 80<<10)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusRequestHeaderFieldsTooLarge, code)
+	_, err = send(e.client(), 80<<10)
+	require.Error(t, err, "HTTP/2 refuses the request")
+	_, _, calls := e.sessions.snapshot()
+	assert.Equal(t, 1, calls)
+}
+
+// TestNoSnapshotNotReady: a pool without a policy snapshot answers 503, not
+// an unknown application.
+func TestNoSnapshotNotReady(t *testing.T) {
+	e := newEnv(t, nil)
+	resp, _ := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
+	require.Equal(t, http.StatusOK, resp.StatusCode, "positive control: the routed app")
+	e.mu.Lock()
+	e.unready = true
+	e.mu.Unlock()
+	resp, body := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	assert.Equal(t, "werbot: gateway is not ready, try again later\n", body)
+}
+
+// TestStopClosesStuckRequests: after the stop the front waits for running
+// requests only until its stop context ends; then it closes them, even one
+// whose client stopped reading.
+func TestStopClosesStuckRequests(t *testing.T) {
+	e := newEnv(t, nil)
+	flooding := make(chan struct{})
+	e.sessions.mu.Lock()
+	e.sessions.flooding = flooding
+	e.sessions.mu.Unlock()
+	c, err := tls.Dial("tcp", e.addr, &tls.Config{ServerName: "grafana." + domain, RootCAs: e.ca.pool, NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12})
+	require.NoError(t, err)
+	defer c.Close()
+	_, err = io.WriteString(c, "GET /flood HTTP/1.1\r\nHost: grafana."+domain+"\r\nCookie: "+appCookie("app-token-1")+"\r\n\r\n")
+	require.NoError(t, err)
+	<-flooding // the client never reads
+
+	e.stop()
+	select {
+	case <-e.done:
+		t.Fatal("positive control: the stop waits for a running request")
+	case <-time.After(200 * time.Millisecond):
+	}
+	e.stopAll()
+	select {
+	case err := <-e.done:
+		require.NoError(t, err)
+		e.done = closedErr()
+	case <-time.After(5 * time.Second):
+		t.Fatal("a client that stopped reading holds the front")
+	}
 }

@@ -7,13 +7,13 @@ import (
 )
 
 // routeHost is the route of a host with one label under domain.
-func (f *Front) routeHost(host, domain string) (Route, bool) {
+func (f *Front) routeHost(host, domain string) (Route, error) {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
 	label, ok := strings.CutSuffix(strings.ToLower(host), "."+domain)
 	if !ok || label == "" || strings.Contains(label, ".") {
-		return Route{}, false
+		return Route{}, ErrUnknownApp
 	}
 	return f.route(label)
 }

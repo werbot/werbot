@@ -61,12 +61,26 @@ func (ca *testCA) wildcard(t *testing.T, serial int64, notAfter time.Time) (cert
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kder})
 }
 
+// state is a TLS state with a wildcard certificate of serial, valid until
+// notAfter.
+func (ca *testCA) state(t *testing.T, serial int64, notAfter time.Time) TLSState {
+	t.Helper()
+	certPEM, keyPEM := ca.wildcard(t, serial, notAfter)
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	require.NoError(t, err)
+	return TLSState{Domain: domain, WebURL: webURL, Cert: pair}
+}
+
+// dialer is a TLS client of the front with the SNI of grafana.
+func (e *env) dialer() *tls.Dialer {
+	return &tls.Dialer{Config: &tls.Config{ServerName: "grafana." + domain, RootCAs: e.ca.pool, NextProtos: []string{"h2", "http/1.1"}, MinVersion: tls.VersionTLS12}}
+}
+
 // handshake connects to the front with the SNI of grafana and returns the
 // state of the connection.
 func (e *env) handshake(t *testing.T) (tls.ConnectionState, error) {
 	t.Helper()
-	d := tls.Dialer{Config: &tls.Config{ServerName: "grafana." + domain, RootCAs: e.ca.pool, NextProtos: []string{"h2", "http/1.1"}, MinVersion: tls.VersionTLS12}}
-	c, err := d.DialContext(t.Context(), "tcp", e.addr)
+	c, err := e.dialer().DialContext(t.Context(), "tcp", e.addr)
 	if err != nil {
 		return tls.ConnectionState{}, err
 	}
@@ -93,8 +107,7 @@ func TestTLSCertFromServer(t *testing.T) {
 	}
 
 	// a certificate changed on the server is served after the next refresh
-	cert, key := e.ca.wildcard(t, 3, time.Now().Add(time.Hour))
-	e.ctl.setState(TLSState{Domain: domain, WebURL: webURL, CertPEM: cert, KeyPEM: key}, nil)
+	e.ctl.setState(e.ca.state(t, 3, time.Now().Add(time.Hour)), nil)
 	e.clock.add(CertRefresh - time.Second)
 	cs, err = e.handshake(t)
 	require.NoError(t, err)
@@ -112,8 +125,7 @@ func TestTLSCertFromServer(t *testing.T) {
 	assert.EqualValues(t, 3, cs.PeerCertificates[0].SerialNumber.Int64())
 
 	// an expired certificate is served, and the client's verification fails
-	cert, key = e.ca.wildcard(t, 4, time.Now().Add(-time.Minute))
-	e.ctl.setState(TLSState{Domain: domain, WebURL: webURL, CertPEM: cert, KeyPEM: key}, nil)
+	e.ctl.setState(e.ca.state(t, 4, time.Now().Add(-time.Minute)), nil)
 	e.clock.add(CertRefresh)
 	_, err = e.handshake(t)
 	var invalid *tls.CertificateVerificationError
@@ -122,12 +134,12 @@ func TestTLSCertFromServer(t *testing.T) {
 
 func TestTLSWithoutCertificate(t *testing.T) {
 	ctl := &fakeControl{tlsErr: errors.New("apps domain is not configured")}
-	f := New(ctl, &fakeSessions{}, func(string) (Route, bool) { return Route{}, false }, slog.New(slog.DiscardHandler))
+	f := New(ctl, &fakeSessions{}, func(string) (Route, error) { return Route{}, ErrUnknownApp }, slog.New(slog.DiscardHandler))
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
-	go func() { done <- f.Serve(ctx, ln) }()
+	go func() { done <- f.Serve(ctx, ctx, ln) }()
 	defer func() { cancel(); require.NoError(t, <-done) }()
 	e := &env{ca: newCA(t), addr: ln.Addr().String()}
 	_, err = e.handshake(t)
@@ -147,9 +159,8 @@ func (s *syncBuffer) Write(p []byte) (int, error) {
 }
 func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
 
-// TestTLSKeyNeverLogged: the pool key appears in no log line and no error,
-// when its certificate loads, when it does not pair with the certificate and
-// when a handshake fails.
+// TestTLSKeyNeverLogged: the pool key appears in no log line of a load, a
+// failed load or a failed handshake, and in no handshake error.
 func TestTLSKeyNeverLogged(t *testing.T) {
 	logs := &syncBuffer{}
 	prev := slog.Default()
@@ -157,31 +168,25 @@ func TestTLSKeyNeverLogged(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	e := newEnv(t, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	key := e.ctl.state.KeyPEM
-	_, err := e.handshake(t)
+	certPEM, keyPEM := e.ca.wildcard(t, 9, time.Now().Add(time.Hour))
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	require.NoError(t, err)
+	e.ctl.setState(TLSState{Domain: domain, WebURL: webURL, Cert: pair}, nil)
+	e.clock.add(CertRefresh)
+	cs, err := e.handshake(t)
 	require.NoError(t, err, "positive control: the pair loads")
+	require.EqualValues(t, 9, cs.PeerCertificates[0].SerialNumber.Int64())
 
-	_, otherKey := e.ca.wildcard(t, 9, time.Now().Add(time.Hour))
-	e.ctl.setState(TLSState{Domain: domain, WebURL: webURL, CertPEM: e.ctl.state.CertPEM, KeyPEM: otherKey}, nil)
+	e.ctl.setState(TLSState{Domain: domain, Cert: tls.Certificate{PrivateKey: pair.PrivateKey}}, nil)
 	e.clock.add(CertRefresh)
 	_, err = e.handshake(t)
-	require.NoError(t, err, "a key that does not pair keeps the previous certificate")
-	_, parseErr := parseState(TLSState{Domain: domain, CertPEM: e.ctl.state.CertPEM, KeyPEM: otherKey})
-	require.Error(t, parseErr)
-	_, keyAsCertErr := parseState(TLSState{Domain: domain, CertPEM: key, KeyPEM: key})
-	require.Error(t, keyAsCertErr)
-
+	require.NoError(t, err, "a state without a certificate keeps the previous one")
 	_, handshakeErr := (&env{ca: newCA(t), addr: e.addr}).handshake(t)
 	require.Error(t, handshakeErr, "a client that does not trust the CA")
 
 	require.Contains(t, logs.String(), "certificate", "the failed load is logged")
-	for _, k := range [][]byte{key, otherKey} {
-		body := pemBody(k)
-		assert.NotContains(t, logs.String(), body)
-		for _, err := range []error{parseErr, keyAsCertErr, handshakeErr} {
-			assert.NotContains(t, err.Error(), body)
-		}
-	}
+	assert.NotContains(t, logs.String(), pemBody(keyPEM))
+	assert.NotContains(t, handshakeErr.Error(), pemBody(keyPEM))
 }
 
 // pemBody is the first base64 line of a PEM block.

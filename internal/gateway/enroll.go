@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -191,3 +192,31 @@ func enroll(ctx context.Context, cfg Config, hc *http.Client, connectors []strin
 	}
 	return st, cs, nil
 }
+
+// errNoIdentity means dataDir has never held a complete identity.
+var errNoIdentity = errors.New("no instance identity")
+
+// identityError reports why dataDir holds no usable instance identity: none was saved,
+// its gateway.json is corrupt, or its client certificate does not load or has expired.
+// nil means enrolled.
+func identityError(dataDir string) error {
+	if _, err := os.Stat(filepath.Join(dataDir, stateFile)); err != nil {
+		return errNoIdentity
+	}
+	st, cs, err := loadIdentity(dataDir)
+	if err != nil {
+		return err
+	}
+	if st.GatewayID == uuid.Nil || st.InstanceID == uuid.Nil {
+		return fmt.Errorf("%s has no gateway_id or instance_id", stateFile)
+	}
+	if exp := cs.Leaf().NotAfter; !time.Now().Before(exp) {
+		return fmt.Errorf("gateway certificate expired at %s", exp.UTC().Format(time.RFC3339))
+	}
+	return nil
+}
+
+// Enrolled reports whether dataDir holds a usable instance identity: a corrupt
+// gateway.json or an expired or unloadable certificate counts as not enrolled, so the
+// instance enrolls again.
+func Enrolled(dataDir string) bool { return identityError(dataDir) == nil }

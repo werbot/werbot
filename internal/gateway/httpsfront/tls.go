@@ -8,10 +8,10 @@ import (
 )
 
 // TLSState is the apps domain of the pool, the web address of Werbot and the
-// pool certificate with its key in PEM.
+// pool certificate with its key.
 type TLSState struct {
-	Domain, WebURL  string
-	CertPEM, KeyPEM []byte
+	Domain, WebURL string
+	Cert           tls.Certificate
 }
 
 // certState is a loaded TLSState.
@@ -20,42 +20,65 @@ type certState struct {
 	cert           *tls.Certificate
 }
 
-// The errors of a load never carry the PEM they were given.
 var (
 	errNoDomain = errors.New("apps domain is not set")
-	errBadPair  = errors.New("apps certificate and key do not form a pair")
 	errNoCert   = errors.New("no apps certificate")
 )
 
-// parseState loads s.
-func parseState(s TLSState) (*certState, error) {
+// loadState checks s and loads it.
+func loadState(s TLSState) (*certState, error) {
 	if s.Domain == "" {
 		return nil, errNoDomain
 	}
-	pair, err := tls.X509KeyPair(s.CertPEM, s.KeyPEM)
-	if err != nil {
-		return nil, errBadPair
+	if len(s.Cert.Certificate) == 0 || s.Cert.PrivateKey == nil {
+		return nil, errNoCert
 	}
-	return &certState{domain: strings.ToLower(s.Domain), webURL: strings.TrimSuffix(s.WebURL, "/"), cert: &pair}, nil
+	c := s.Cert
+	return &certState{domain: strings.ToLower(s.Domain), webURL: strings.TrimSuffix(s.WebURL, "/"), cert: &c}, nil
 }
 
-// refreshCert fetches and loads the state; on failure the previous one stays.
+// refreshCert fetches and loads the state within certTimeout; on failure the
+// previous one stays and the next load runs after CertRetry.
 func (f *Front) refreshCert(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, f.certTimeout)
+	defer cancel()
 	s, err := f.ctl.TLS(ctx)
 	var st *certState
 	if err == nil {
-		st, err = parseState(s)
+		st, err = loadState(s)
 	}
+	f.logCert(err)
 	if err != nil {
-		f.log.Warn("https front: apps certificate not loaded, the previous one stays", "err", err)
+		f.certMu.Lock()
+		f.certNext = f.now().Add(CertRetry)
+		f.certMu.Unlock()
 		return
 	}
 	f.cert.Store(st)
 }
 
+// logCert logs a change of the load result: once when loads start to fail
+// or fail another way, once when they work again.
+func (f *Front) logCert(err error) {
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	f.certMu.Lock()
+	changed := msg != f.certErr
+	f.certErr = msg
+	f.certMu.Unlock()
+	switch {
+	case !changed:
+	case err != nil:
+		f.log.Warn("https front: apps certificate not loaded, the previous one stays", "err", err)
+	default:
+		f.log.Info("https front: apps certificate loaded")
+	}
+}
+
 // getCertificate serves the loaded certificate. The handshake that finds the
-// state older than CertRefresh fetches it again; concurrent ones keep the
-// current one meanwhile.
+// state due fetches it again; concurrent ones keep the current one meanwhile.
 func (f *Front) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	f.certMu.Lock()
 	now := f.now()

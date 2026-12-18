@@ -197,3 +197,19 @@ func TestWerbotMethods(t *testing.T) {
 	resp, _ = e.get(t, appURL+"/.werbot/callback?code=c1", "Cookie", state)
 	assert.Equal(t, http.StatusSeeOther, resp.StatusCode, "the code was not spent by the refused POST")
 }
+
+// TestCallbackOutage: a code the server cannot redeem for an outage answers
+// 503, not a login that expired; the code stays unspent.
+func TestCallbackOutage(t *testing.T) {
+	e := newEnv(t, nil)
+	state := e.login(t)
+	e.issue("c1", state)
+	e.ctl.set(func(c *fakeControl) { c.redeemErr = ErrNotReady })
+	resp, body := e.get(t, appURL+"/.werbot/callback?code=c1", "Cookie", state)
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	assert.Equal(t, "werbot: gateway is not ready, try again later\n", body)
+
+	e.ctl.set(func(c *fakeControl) { c.redeemErr = nil })
+	resp, _ = e.get(t, appURL+"/.werbot/callback?code=c1", "Cookie", state)
+	assert.Equal(t, http.StatusSeeOther, resp.StatusCode, "the code was not spent")
+}
