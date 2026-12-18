@@ -35,7 +35,8 @@ func count22(t *testing.T, pool *pgxpool.Pool, sql string) (n int) {
 // go with their resource and member, a pin change notifies the organization,
 // and 00360–00362 go down to 00342 and up again.
 func TestMigrations22(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	hash := make([]byte, 32)
@@ -111,7 +112,7 @@ func TestMigrations22(t *testing.T) {
 	})
 
 	t.Run("goose down and up", func(t *testing.T) {
-		p := provider22(t, pool)
+		p := provider22(t, owner)
 		_, err := p.DownTo(ctx, 342)
 		require.NoError(t, err)
 		assert.Zero(t, count22(t, pool, `SELECT count(*) FROM pg_class WHERE relname IN ('mcp_upstream_token', 'mcp_tool_pin')`))
@@ -125,7 +126,8 @@ func TestMigrations22(t *testing.T) {
 // oauth_client_secret; 00362 goes down dropping their rows and refusing the
 // kinds, and up again.
 func TestMigrationCredentialKindMCP(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	other := dbtest.Resource(t, pool, f.OrgID, "other", nil)
@@ -141,7 +143,7 @@ func TestMigrationCredentialKindMCP(t *testing.T) {
 	pgCode(t, insert(third, "bogus"), "23514")
 	require.NoError(t, insert(third, "password"))
 
-	p := provider22(t, pool)
+	p := provider22(t, owner)
 	_, err := p.DownTo(ctx, 361)
 	require.NoError(t, err)
 	assert.Equal(t, 1, count22(t, pool, `SELECT count(*) FROM credential`), "rows of the two kinds are gone, others stay")

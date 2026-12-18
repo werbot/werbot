@@ -39,7 +39,8 @@ func insertHost(pool *pgxpool.Pool, org uuid.UUID, fp string, serial int64, prin
 // resource, token, creator and host, credential.kind accepts ssh_ca, and
 // 00380–00382 go down to 00379 and up again.
 func TestMigrations23(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	p := []string{"10.0.0.5"}
@@ -135,7 +136,7 @@ func TestMigrations23(t *testing.T) {
 		require.NoError(t, cred("ssh_ca"))
 		require.NoError(t, cred("password"))
 
-		pr := provider22(t, pool)
+		pr := provider22(t, owner)
 		_, err := pr.DownTo(ctx, 379)
 		require.NoError(t, err)
 		assert.Zero(t, count22(t, pool, `SELECT count(*) FROM pg_class WHERE relname IN ('org_ca', 'host_join_token', 'ssh_host', 'host_renew_nonce')`))

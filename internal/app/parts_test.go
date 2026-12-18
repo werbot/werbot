@@ -96,6 +96,15 @@ func TestPartFailureKeepsCoreSnapshot(t *testing.T) {
 	require.NoError(t, sys.QueryRow(context.Background(), "SELECT id FROM organization").Scan(&org))
 	partsPart.fail.Store(true)
 	seen, watched := partsSeen.Load(), watchSeen.Load()
+	// The failed part reaches the gateway first, so the next snapshot differs
+	// from it only by the member change: a refresh still pending from the
+	// license change may build before the member insert commits and would
+	// otherwise count as its snapshot.
+	_, err = sys.Exec(context.Background(), "SELECT pg_notify('werbot_org_changed', $1::text)", org)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return watchSeen.Load() > watched }, licenseWait, 50*time.Millisecond,
+		"the snapshot without the part arrives")
+	watched = watchSeen.Load()
 	member := dbtest.User(t, pool, org, "member") // a core change while the part fails
 	require.Eventually(t, func() bool { return watchSeen.Load() > watched }, licenseWait, 50*time.Millisecond,
 		"the snapshot still arrives")

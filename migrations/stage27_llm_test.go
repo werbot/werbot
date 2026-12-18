@@ -14,7 +14,8 @@ import (
 // TestMigrationLLMSettings: 00461 adds the org_setting LLM fields with their
 // checks and approval.explanation, and goes down and up again.
 func TestMigrationLLMSettings(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	org := f.OrgID.String()
@@ -35,7 +36,7 @@ func TestMigrationLLMSettings(t *testing.T) {
 	assert.Equal(t, 1, count22(t, pool, `SELECT count(*) FROM information_schema.columns
 		WHERE table_name = 'approval' AND column_name = 'explanation' AND is_nullable = 'YES'`))
 
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	_, err := pr.DownTo(ctx, 460)
 	require.NoError(t, err)
 	assert.Zero(t, count22(t, pool, `SELECT count(*) FROM information_schema.columns

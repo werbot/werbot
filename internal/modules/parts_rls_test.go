@@ -21,9 +21,6 @@ import (
 func TestBuildPartsUnderRLS(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	ctx := t.Context()
-	// The policy 00761 puts on resource (idempotent).
-	_, err := dbtest.OwnerPool(t, pool).Exec(ctx, "SELECT werbot_org_rls('resource')")
-	require.NoError(t, err)
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
 	var orgs int
 	require.NoError(t, dbtest.SystemPool(t, pool).QueryRow(ctx, "SELECT count(DISTINCT org_id) FROM resource").Scan(&orgs))

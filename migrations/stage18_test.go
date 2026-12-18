@@ -18,7 +18,8 @@ import (
 // none and accepts none, pending, ok, has_write and error only;
 // agent_readonly_detail defaults to empty; 00280 goes down to 00262 and up again.
 func TestMigrations18AgentReadonly(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -39,7 +40,7 @@ func TestMigrations18AgentReadonly(t *testing.T) {
 	pgCode(t, err, "23514")
 	assert.Contains(t, err.Error(), "resource_agent_readonly_status_check")
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)
@@ -58,7 +59,8 @@ func TestMigrations18AgentReadonly(t *testing.T) {
 // TestMigrations18AgentReadonlyCheckedAt: resource.agent_readonly_checked_at
 // starts NULL; 00281 goes down to 00280 and up again.
 func TestMigrations18AgentReadonlyCheckedAt(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -66,7 +68,7 @@ func TestMigrations18AgentReadonlyCheckedAt(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "SELECT agent_readonly_checked_at FROM resource WHERE id = $1", f.ResourceID).Scan(&at))
 	assert.Nil(t, at)
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)

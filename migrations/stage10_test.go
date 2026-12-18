@@ -21,9 +21,10 @@ const insertApproval = `INSERT INTO approval (org_id, kind, requester_user_id, r
 	VALUES ($1, 'access', $2, $3, %s, now() + interval '1 hour')`
 
 func TestMigrations10(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)

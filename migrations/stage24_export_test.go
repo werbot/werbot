@@ -21,7 +21,8 @@ import (
 // at least a day; both go with their organization; 00401–00402 go down to
 // 00400 and up again.
 func TestMigrationsAuditExport(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -126,7 +127,7 @@ func TestMigrationsAuditExport(t *testing.T) {
 	})
 
 	t.Run("goose down and up", func(t *testing.T) {
-		pr := provider22(t, pool)
+		pr := provider22(t, owner)
 		_, err := pr.DownTo(ctx, 400)
 		require.NoError(t, err)
 		assert.Zero(t, count22(t, pool, `SELECT count(*) FROM pg_class WHERE relname LIKE 'query_event%' OR relname LIKE 'audit_sink%'`))

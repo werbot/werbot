@@ -16,12 +16,13 @@ import (
 // and after it; down deletes moderate tickets and restores the stage 21
 // checks under their names.
 func TestMigrationStreamTicketModerate(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	sess := f.StartSession(t, pool, f.MemberID)
 	run := dbtest.AgentRun(t, pool, f.OrgID, dbtest.Agent(t, pool, f.OrgID, f.MemberID, "a36"), 10, 2)
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	ticket := func(mode string, session, resource, runID *uuid.UUID, command *string) error {
 		_, err := pool.Exec(ctx, `INSERT INTO stream_ticket (org_id, mode, session_id, resource_id, user_id, gateway_instance_id,
 			target_server_id, expires_at, agent_run_id, command)

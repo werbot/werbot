@@ -26,11 +26,12 @@ func insertSlotCredential(pool *pgxpool.Pool, f dbtest.Fixture, resource uuid.UU
 // carries a login name; down deletes admin rows and restores the two-slot
 // check without the username column.
 func TestMigrationCredentialSlotAdmin(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	res := dbtest.Resource(t, pool, f.OrgID, "admin", nil)
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 
 	_, err := pr.DownTo(ctx, 601)
 	require.NoError(t, err)

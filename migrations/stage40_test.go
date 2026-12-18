@@ -17,10 +17,11 @@ import (
 // a module rule only; old rows get NULL; down removes both and up adds them
 // again.
 func TestMigrationApprovalRisk(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	const (
 		cols = `SELECT count(*) FROM information_schema.columns WHERE (table_name = 'approval' AND column_name = 'risk')
 			OR (table_name = 'approval_policy' AND column_name = 'auto_condition')`

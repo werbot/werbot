@@ -39,10 +39,11 @@ func constraintDefs(t *testing.T, pool *pgxpool.Pool, table string) map[string]s
 // secret ⇔ key_id; down refuses while non-vault stores or refs exist, else
 // restores the phase 3 checks under their names.
 func TestMigrations34(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 
 	_, err := pr.DownTo(ctx, 580)
 	require.NoError(t, err)
@@ -133,7 +134,8 @@ SELECT 1;
 // keeps a table created by the connector track's 01141 and its down leaves
 // the table while 01141 is applied.
 func TestWorkloadCATable(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -150,11 +152,11 @@ func TestWorkloadCATable(t *testing.T) {
 	var schema string
 	require.NoError(t, pool.QueryRow(ctx, columns).Scan(&schema))
 
-	_, err = provider22(t, pool).DownTo(ctx, 600)
+	_, err = provider22(t, owner).DownTo(ctx, 600)
 	require.NoError(t, err)
 	assert.Zero(t, count22(t, pool, `SELECT count(*) FROM pg_class WHERE relname = 'workload_ca'`), "down drops the table without 01141")
 
-	pr := providerWith1141(t, pool)
+	pr := providerWith1141(t, owner)
 	_, err = pr.ApplyVersion(ctx, 1141, true)
 	require.NoError(t, err)
 	require.NoError(t, workloadCAInsert(pool, f.OrgID))

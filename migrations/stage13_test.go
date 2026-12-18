@@ -26,7 +26,8 @@ func insertTicket(ctx context.Context, pool *pgxpool.Pool, org uuid.UUID, mode s
 // a session exactly when it observes and a resource exactly when it opens a
 // web terminal; 00180–00182 go down and up.
 func TestMigrations13(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	sid := f.StartSession(t, pool, f.MemberID)
@@ -49,7 +50,7 @@ func TestMigrations13(t *testing.T) {
 	_, err = pool.Exec(ctx, `INSERT INTO server_instance (id, hostname, internal_url) VALUES ($1, 'core-1', 'https://core-1:8444')`, uuid.New())
 	require.NoError(t, err)
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)

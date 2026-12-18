@@ -39,7 +39,8 @@ func insertChallenge(ctx context.Context, pool *pgxpool.Pool, org, user uuid.UUI
 // ranges, the defaults hold, an mfa_login token is accepted, and 00200–00205
 // go down to 00182 (with such a token stored) and up again.
 func TestMigrations14(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 
@@ -104,7 +105,7 @@ func TestMigrations14(t *testing.T) {
 		f.MemberID).Scan(&lastStep))
 	assert.Zero(t, lastStep)
 
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(owner)
 	defer func() { _ = sqlDB.Close() }()
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	require.NoError(t, err)

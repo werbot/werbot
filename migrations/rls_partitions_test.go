@@ -98,7 +98,10 @@ func TestMigration00760DownUp(t *testing.T) {
 	assert.Equal(t, [5]bool{false, false, true, false, false}, scan())
 	assert.Zero(t, one[int](t, d.login, "SELECT count(*) FROM pg_default_acl WHERE defaclrole = 'werbot_owner'::regrole"))
 
-	_, err = p.Up(t.Context())
+	_, err = p.UpTo(t.Context(), 760)
 	require.NoError(t, err)
 	assert.Equal(t, [5]bool{true, true, false, true, false}, scan(), "up again; the partition made before stays without RLS until 00761")
+	_, err = p.Up(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, up, scan(), "00761 gives it row-level security")
 }

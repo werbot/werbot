@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -69,10 +71,13 @@ func monthNames(parent string, from time.Time, months int) (names []string) {
 	return names
 }
 
-// snapshotAudit copies the pre-00400 columns of audit_event into audit_snap.
-func snapshotAudit(t *testing.T, pool *pgxpool.Pool) {
+// snapshotAudit copies the pre-00400 columns of audit_event into audit_snap:
+// owner creates the table, pool copies the rows (ownerDB, rowsPool).
+func snapshotAudit(t *testing.T, owner, pool *pgxpool.Pool) {
 	t.Helper()
-	_, err := pool.Exec(context.Background(), "DROP TABLE IF EXISTS audit_snap; CREATE TABLE audit_snap AS SELECT "+auditColumns+" FROM audit_event")
+	_, err := owner.Exec(context.Background(), "DROP TABLE IF EXISTS audit_snap; CREATE TABLE audit_snap AS SELECT "+auditColumns+" FROM audit_event WITH NO DATA")
+	require.NoError(t, err)
+	_, err = pool.Exec(context.Background(), "INSERT INTO audit_snap SELECT "+auditColumns+" FROM audit_event")
 	require.NoError(t, err)
 }
 
@@ -107,7 +112,7 @@ func TestAuditEventPartitionMigration(t *testing.T) {
 	require.NoError(t, err)
 	var first time.Time
 	require.NoError(t, pool.QueryRow(ctx, "SELECT min(created_at) FROM audit_event").Scan(&first))
-	snapshotAudit(t, pool)
+	snapshotAudit(t, pool, pool)
 
 	_, err = pr.UpTo(ctx, 400)
 	require.NoError(t, err)
@@ -141,14 +146,15 @@ func TestAuditEventPartitionMigrationEmpty(t *testing.T) {
 // TestAuditEventPartitionDown: Down restores the plain 00002 table with its
 // rows and both HEAD indexes; 00163 Down finds its index and Up partitions again.
 func TestAuditEventPartitionDown(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
-	pr := provider22(t, pool)
+	pr := provider22(t, owner)
 	_, err := pool.Exec(ctx, `SELECT werbot_month_partitions('audit_event', now() - interval '100 days', now());
 		INSERT INTO audit_event (actor_kind, action, data, created_at)
 		SELECT 'system', 'test.down', jsonb_build_object('g', g), now() - make_interval(days => g * 20) FROM generate_series(1, 5) g`)
 	require.NoError(t, err)
-	snapshotAudit(t, pool)
+	snapshotAudit(t, owner, pool)
 
 	_, err = pr.DownTo(ctx, 399)
 	require.NoError(t, err)
@@ -171,16 +177,16 @@ func TestAuditlogWriteAfterPartitioning(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
-	tx, err := pool.Begin(ctx)
-	require.NoError(t, err)
-	defer func() { _ = tx.Rollback(ctx) }()
-	require.NoError(t, auditlog.Write(ctx, tx, auditlog.Event{OrgID: &f.OrgID, ActorUserID: &f.OwnerID, ActorKind: "user",
-		Action: "session.start", TargetType: "session", TargetID: "s1"}))
 	var part, want string
 	var sameXID bool
-	require.NoError(t, tx.QueryRow(ctx, `SELECT tableoid::regclass::text, 'audit_event_' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMM'),
-		xid = pg_current_xact_id() FROM audit_event WHERE org_id = $1 AND action = 'session.start'`, f.OrgID).Scan(&part, &want, &sameXID))
-	require.NoError(t, tx.Commit(ctx))
+	require.NoError(t, dbx.InOrg(ctx, pool, f.OrgID, f.OwnerID, func(tx pgx.Tx) error {
+		if err := auditlog.Write(ctx, tx, auditlog.Event{OrgID: &f.OrgID, ActorUserID: &f.OwnerID, ActorKind: "user",
+			Action: "session.start", TargetType: "session", TargetID: "s1"}); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT tableoid::regclass::text, 'audit_event_' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMM'),
+			xid = pg_current_xact_id() FROM audit_event WHERE org_id = $1 AND action = 'session.start'`, f.OrgID).Scan(&part, &want, &sameXID)
+	}))
 	assert.Equal(t, want, part)
 	assert.True(t, sameXID, "xid is the writing transaction's")
 

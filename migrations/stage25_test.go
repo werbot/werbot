@@ -34,10 +34,11 @@ func upsertCredential(pool *pgxpool.Pool, f dbtest.Fixture, resource uuid.UUID, 
 // organization; 00421 goes down only without refs or value-less rows; 00420–00421
 // go down to 00402 and up again.
 func TestMigrations25(t *testing.T) {
-	pool := ownerDB(t)
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
-	_, err := provider22(t, pool).DownTo(ctx, 580) // the phase 3 checks; 00600 opens them (stage34_test.go)
+	_, err := provider22(t, owner).DownTo(ctx, 580) // the phase 3 checks; 00600 opens them (stage34_test.go)
 	require.NoError(t, err)
 
 	t.Run("secret_store checks", func(t *testing.T) {
@@ -59,7 +60,7 @@ func TestMigrations25(t *testing.T) {
 	})
 
 	t.Run("00421 down refuses while refs exist", func(t *testing.T) {
-		pr := provider22(t, pool)
+		pr := provider22(t, owner)
 		ref := dbtest.Resource(t, pool, f.OrgID, "ref", nil)
 		require.NoError(t, upsertCredential(pool, f, ref, "password", nil, nil, "vault://main/kv/app#password"))
 		_, err := pr.DownTo(ctx, 420)

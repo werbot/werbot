@@ -238,6 +238,33 @@ jobs:
           go-version-file: go.mod
       - run: make bench-hot
 
+  # row-level security: the catalog check of every table and partition and
+  # the negative tests of the policies (stage 42)
+  rls-catalog:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 27432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -run '^(TestRLS|TestEmptyContext|TestPoolDoesNotLeak|TestCopyFrom|TestTruncate|TestSystemCallersList|TestUserRLSPolicy|TestOrganizationPolicy|TestOneTimeTokenPolicy|TestSystemOnlyTables|TestExemptTablesReadOnlyForApp|TestAuditEventNullOrgHidden|TestPartitionPolicies|TestUpgradeTransfersOwnershipAndEnablesRLS)' ./migrations/ ./internal/app/ ./internal/platform/dbx/ ./internal/platform/db/...
+
   # connector tests against the databases stand, one runner per database so
   # only its stand services run next to its tests; make e2e-databases brings
   # them up and down, the last step removes them after a cancelled run
