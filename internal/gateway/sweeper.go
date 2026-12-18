@@ -121,7 +121,7 @@ func (a *activeSessions) reevaluated(id uuid.UUID, version string, req AccessReq
 		a.cancelLocked(id, causeRevoked)
 	default:
 		t.req, t.version = req, version
-		t.idle, t.max = limits(req.Resource, cfg)
+		t.idle, t.max = limits(req.Resource, t.kind, cfg)
 	}
 }
 
@@ -147,11 +147,15 @@ func recheck(pol *Policy, e evaluation, now time.Time) (AccessRequest, bool) {
 	return req, allow && commandAllowed(pol, req, e.kind) && forwardAllowed(pol, req)
 }
 
-// limits are the idle timeout and max duration of a session on r.
-func limits(r Resource, cfg Config) (idle, maxDur time.Duration) {
+// limits are the idle timeout and max duration of a kind of session on r; an
+// http session without an idle timeout of its resource idles out after HTTPIdleTimeout.
+func limits(r Resource, kind Kind, cfg Config) (idle, maxDur time.Duration) {
 	idle, maxDur = r.IdleTimeout, r.MaxDuration
 	if idle == 0 {
 		idle = cfg.IdleTimeout
+		if kind == KindHTTP {
+			idle = HTTPIdleTimeout
+		}
 	}
 	if maxDur == 0 {
 		maxDur = cfg.MaxDuration

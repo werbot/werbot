@@ -63,6 +63,9 @@ type SessionHooks struct {
 	// (oauth or assertion); nil for any other session. The caller replaces
 	// its secret.
 	RefreshCredential func(ctx context.Context) (Secret, error)
+	// Assertion is a new JWT assertion for the user of the session (NewAssertion
+	// caches it); nil for any session but a site's.
+	Assertion func(ctx context.Context) (Secret, error)
 	// ReportMCPTools reports the tools of the session's mcp resource and
 	// returns their pins.
 	ReportMCPTools func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error)
@@ -126,6 +129,7 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 			return p.resolve(ctx, s, sec) // fetched again for this write, never cached
 		},
 		RefreshCredential: p.refreshCredential(s),
+		Assertion:         p.assertionHook(s),
 		ReportMCPTools: func(ctx context.Context, tools []MCPTool) ([]MCPToolPin, error) {
 			return p.ctl.ReportMCPTools(ctx, s.Resource.ID, tools)
 		},

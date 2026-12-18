@@ -30,6 +30,9 @@ import (
 // A session gate that refuses (ErrGateDenied) ends it gate_denied before
 // any issuer runs.
 func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
+	if r.Kind == KindHTTP && r.app == nil {
+		return p.openApp(ctx, r)
+	}
 	if err := p.active.reserve(p.cfg.MaxSessions); err != nil {
 		p.deny(ctx, r, AccessRequest{}, err)
 		return nil, p.reject(err)

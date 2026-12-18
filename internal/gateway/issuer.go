@@ -178,7 +178,7 @@ func (p *Pipeline) sdkSession(s *Session) sdkgw.Session {
 // sdkResource is a copy of r for a module; Category and Kinds are those of
 // its type.
 func (p *Pipeline) sdkResource(r Resource) sdkgw.Resource {
-	_, maxDur := limits(r, p.cfg)
+	_, maxDur := limits(r, "", p.cfg)
 	typ, _ := connector.Lookup(r.Type)
 	kinds := make([]string, len(typ.Kinds))
 	for i, k := range typ.Kinds {

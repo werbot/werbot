@@ -117,7 +117,7 @@ func (p *Pipeline) denyLater(r OpenRequest, user uuid.UUID, err error) {
 // fingerprint is the key fingerprint a denial of id reports; a web identity's
 // value is its stream ticket, which never leaves the gateway in a denial.
 func (id Identity) fingerprint() string {
-	if id.Method == "web-ticket" {
+	if id.Method == "web-ticket" || id.Method == "app-session" {
 		return ""
 	}
 	return id.Value

@@ -31,4 +31,5 @@ type OpenRequest struct {
 	// Action is the action the session runs: "" the one of its kind; the
 	// type's SFTPAction only for an exec of connector.SFTPCommand (sftpCheck).
 	Action string
+	app    *AppSession // KindHTTP: the app session openApp checked
 }

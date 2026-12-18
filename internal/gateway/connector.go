@@ -171,6 +171,8 @@ type Session struct {
 	Dial      func(ctx context.Context, network, address string) (net.Conn, error)
 	Recording RecordingSink     // a no-op sink for kinds the type does not record
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
+	// HTTP is the http side of a KindHTTP session; nil for any other.
+	HTTP *HTTPSession
 	// Restrictions are what a gated or filtered session may not do
 	// (RestrictAll).
 	Restrictions Restrictions

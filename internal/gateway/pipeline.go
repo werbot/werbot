@@ -183,7 +183,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	id, secret := st.ID, st.Secret
 	rec := p.recording(id, r, recorded, recordFormat(r, typ))
 	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), parts: parts, started: time.Now(), rec: rec}
-	t.idle, t.max = limits(res, p.cfg)
+	t.idle, t.max = limits(res, r.Kind, p.cfg)
 	p.track(id, t) // reported in heartbeats from now on, so the server keeps the session
 	s := &Session{
 		ID: id, Kind: r.Kind, Front: r.Front, User: u, Resource: res, Secret: secret, ClientIP: r.ClientIP, Target: r.Target, Stream: stream,
@@ -208,9 +208,11 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	sctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	meter{p.active.bind(s.ID, cancel), p.meters}.wrap(s)
+	c = p.withHTTP(s, c)
 	p.bindFilter(s, cancel)
 	s.trackOutcome()
 	panicked, err := p.serve(sctx, s, c, cancel)
+	s.HTTP.markReady() // a session that never reached Serve (handler panic, gate refusal)
 	cancel(errServed)
 	reason := s.ended(sctx, err)
 	if panicked { // also after a client cancel or drain
