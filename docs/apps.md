@@ -31,6 +31,8 @@ Applications live under one domain per pool, for example `apps.example.com`, so 
 2. Start the front: set `WERBOT_GATEWAY_HTTPS_ADDR` (usually `:443`, [configuration.md](configuration.md#gateway-werbot-server-gateway)).
 3. Open the pool under **Gateways** and set the apps domain with a wildcard certificate chain (leaf first, PEM) and its key, or call `GatewayService.SetAppsDomain`. The server checks that the key matches, that the leaf covers `*.<domain>` and that it has not expired; the key is sealed with `WERBOT_SECRET_KEY` and never shown again. Owners and admins only, with [fresh MFA](mfa.md#fresh-mfa-for-admin-actions). `DeleteAppsCert` removes the domain and the certificate.
 
+The front takes the client address from the TCP peer: it reads no PROXY protocol and trusts no forwarded header. Publish it on 443 directly, or behind a layer 4 pass-through that keeps the client address; behind a load balancer that terminates the connection, network and country rules and `X-Forwarded-For` see the balancer's address.
+
 A gateway fetches the certificate from the server at start and then about once a minute, so a replaced certificate is served within a minute and no restart. When a fetch fails the gateway keeps the last certificate and logs one line for each change of state. The UI warns 30 days before the certificate expires. Certificates are not issued by Werbot: bring one from your CA (ACME or cert-manager integration is a later release).
 
 A gateway without a certificate (the server has none for the pool, or is older than the gateway: [upgrading.md](upgrading.md#web-applications-and-local-ports)) accepts no TLS handshake on the front.
@@ -41,7 +43,9 @@ A gateway without a certificate (the server has none for the pool, or is older t
 2. Werbot checks the user and the policy for the resource and sends the browser back to `/.werbot/callback` with a one-time login code. The code lives 60 seconds, works once and only with the state cookie of the browser that started the login, for this application and this pool. Without the cookie the code is not sent and stays unspent.
 3. The gateway redeems the code, sets the session cookie `__Host-werbot_app` (`Secure`, `HttpOnly`, `SameSite=Lax`) and redirects to the page the user asked for. The cookie is the gateway's own: the application never sees it.
 
-A session ends after 1 hour without requests, at the maximum duration of the resource, on `/.werbot/logout` (also from the application: any link to it), when an owner or admin terminates it ([web-terminal.md](web-terminal.md#terminate)), or when the user is disabled or leaves the organization, or the CLI session of a token ends. This reaches every gateway instance within 30 seconds. After that the next request of the browser goes to the login (an unknown, foreign or ended cookie too, which the gateway deletes); another client gets `401`. A removed binding or a changed policy does not end the session: from the next policy snapshot the request is a policy denial and answers `403`.
+An [MFA rule](mfa.md#mfa-rules) that covers the application applies when the user opens it, as for any resource. The front cannot ask for a factor: when the factor of the browser's Werbot session is older than the rule allows (or too weak), the request gets `403`. Step up in Werbot, then open the application again. A token (`Werbot-Token`) uses the step-up of its CLI session the same way.
+
+A session ends after 1 hour without requests, at the maximum duration of the resource, on `/.werbot/logout` (also from the application: any link to it; the logout always revokes the app session on the server, and when the server is unreachable it answers `503` and keeps the cookie, so the user can try again), when an owner or admin terminates it ([web-terminal.md](web-terminal.md#terminate)), or when the user is disabled or leaves the organization, or the CLI session of a token ends. This reaches every gateway instance within 30 seconds: a running session is checked on the server at most every 30 seconds, so it can outlive its `expires_at` or its end by up to that long. After that the next request of the browser goes to the login (an unknown, foreign or ended cookie too, which the gateway deletes); another client gets `401`. A removed binding or a changed policy does not end the session: from the next policy snapshot the request is a policy denial and answers `403`.
 
 An application belongs to one organization: a code, session or token of another organization never opens it.
 
@@ -106,7 +110,7 @@ A site session is recorded as a query log: one line of kind `request` for each r
 
 | Key | Meaning |
 | --- | --- |
-| `command` | Method and path as the gateway sent them to the upstream. |
+| `command` | The method and the path of the client's request, without the query, never with the upstream's path prefix. The path is as the client sent it, or with dot segments resolved when the upstream path is not `/`. Credential values are masked. |
 | `method`, `host`, `path`, `query` | The request. The values of the query are masked. |
 | `status` | The answer status. |
 | `req_bytes`, `resp_bytes` | Body bytes of the request and the answer. |
@@ -124,6 +128,7 @@ An agent run token works the same way for its sponsor, but needs an own `permit`
 
 | What | What the user sees |
 | --- | --- |
+| Repeated refused login codes or `Werbot-Token` values from one client address (cookies and logout are not counted) | `429 werbot: too many failed attempts, try again later` with `Retry-After`; the client waits. |
 | The server is unreachable | A session is checked on the server every 30 seconds: it goes on for that time, then its requests get `503 werbot: gateway is not ready, try again later` until the server is back (fail-closed). A new login is refused the same way. |
 | A session ends | For about 200 ms requests of that session get `503` while it drains; then the login. |
 | A new application or binding | The front may refuse it for a moment (`403` or `404`) until the policy snapshot reaches the gateway; retry. |
