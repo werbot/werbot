@@ -107,7 +107,7 @@ DELETE FROM user_ssh_key WHERE id = @id AND user_id = @user_id RETURNING fingerp
 
 -- name: LookupSSHKeyUser :one
 -- team_ids is NULL when the member is in no team, as UserTeams returns no rows.
--- ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
+-- The team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); team_member is filtered by werbot.org_id only.
 SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
@@ -117,7 +117,7 @@ JOIN membership m ON m.user_id = u.id AND m.org_id = @org_id
 WHERE k.fingerprint_sha256 = @fingerprint_sha256;
 
 -- name: LookupLoginUser :one
--- ponytail: team sub-select as LookupSSHKeyUser (RLS note there).
+-- Team sub-select as LookupSSHKeyUser (RLS note there).
 SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
@@ -158,17 +158,14 @@ SELECT id FROM agent WHERE org_id = @org_id AND sponsor_user_id = @user_id ORDER
 -- name: LockUserMemberships :exec
 -- The user's memberships in every organization, FOR UPDATE before
 -- LockUserAgents: membership before agent, as RemoveMember locks them.
--- ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
 SELECT 1 FROM membership WHERE user_id = @user_id ORDER BY org_id FOR UPDATE;
 
 -- name: LockUserAgents :exec
 -- LockMemberAgents for every organization, before DeleteUser.
--- ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
 SELECT id FROM agent WHERE sponsor_user_id = @user_id ORDER BY org_id, id FOR UPDATE;
 
 -- name: LockUserOwnedOrgs :many
 -- Enabled owners of every organization the user owns, locked in (org_id, user_id) order.
--- ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
 SELECT m.org_id, m.user_id FROM membership m
 WHERE m.role = 'owner' AND m.disabled_at IS NULL AND m.org_id IN (SELECT o.org_id FROM membership o WHERE o.user_id = @user_id AND o.role = 'owner')
 ORDER BY m.org_id, m.user_id FOR UPDATE OF m;
@@ -284,7 +281,7 @@ WHERE user_id = @user_id AND id <> @keep_id AND revoked_at IS NULL
 RETURNING id;
 
 -- name: LookupCertUser :one
--- An SSH certificate: its live cli_session, the member, the principal login. ponytail: team sub-select as LookupLoginUser.
+-- An SSH certificate: its live cli_session, the member, the principal login. Team sub-select as LookupLoginUser.
 SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
         WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids

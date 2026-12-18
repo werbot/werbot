@@ -909,7 +909,6 @@ SELECT id FROM agent WHERE sponsor_user_id = $1 ORDER BY org_id, id FOR UPDATE
 `
 
 // LockMemberAgents for every organization, before DeleteUser.
-// ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
 func (q *Queries) LockUserAgents(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockUserAgents, userID)
 	return err
@@ -921,7 +920,6 @@ SELECT 1 FROM membership WHERE user_id = $1 ORDER BY org_id FOR UPDATE
 
 // The user's memberships in every organization, FOR UPDATE before
 // LockUserAgents: membership before agent, as RemoveMember locks them.
-// ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
 func (q *Queries) LockUserMemberships(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockUserMemberships, userID)
 	return err
@@ -939,7 +937,6 @@ type LockUserOwnedOrgsRow struct {
 }
 
 // Enabled owners of every organization the user owns, locked in (org_id, user_id) order.
-// ponytail: reads other orgs inside the caller's InOrg tx; stage 42 RLS must allow it.
 func (q *Queries) LockUserOwnedOrgs(ctx context.Context, userID uuid.UUID) ([]LockUserOwnedOrgsRow, error) {
 	rows, err := q.db.Query(ctx, lockUserOwnedOrgs, userID)
 	if err != nil {
@@ -986,7 +983,7 @@ type LookupCertUserRow struct {
 	TeamIds  []uuid.UUID
 }
 
-// An SSH certificate: its live cli_session, the member, the principal login. ponytail: team sub-select as LookupLoginUser.
+// An SSH certificate: its live cli_session, the member, the principal login. Team sub-select as LookupLoginUser.
 func (q *Queries) LookupCertUser(ctx context.Context, arg LookupCertUserParams) (LookupCertUserRow, error) {
 	row := q.db.QueryRow(ctx, lookupCertUser,
 		arg.ID,
@@ -1027,7 +1024,7 @@ type LookupLoginUserRow struct {
 	TeamIds  []uuid.UUID
 }
 
-// ponytail: team sub-select as LookupSSHKeyUser (RLS note there).
+// Team sub-select as LookupSSHKeyUser (RLS note there).
 func (q *Queries) LookupLoginUser(ctx context.Context, arg LookupLoginUserParams) (LookupLoginUserRow, error) {
 	row := q.db.QueryRow(ctx, lookupLoginUser, arg.OrgID, arg.Login)
 	var i LookupLoginUserRow
@@ -1065,7 +1062,7 @@ type LookupSSHKeyUserRow struct {
 }
 
 // team_ids is NULL when the member is in no team, as UserTeams returns no rows.
-// ponytail: the team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); stage 42 RLS on team_member must allow it.
+// The team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); team_member is filtered by werbot.org_id only.
 func (q *Queries) LookupSSHKeyUser(ctx context.Context, arg LookupSSHKeyUserParams) (LookupSSHKeyUserRow, error) {
 	row := q.db.QueryRow(ctx, lookupSSHKeyUser, arg.OrgID, arg.FingerprintSha256)
 	var i LookupSSHKeyUserRow

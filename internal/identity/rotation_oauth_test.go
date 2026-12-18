@@ -130,3 +130,19 @@ func TestOAuthRotationOwnerOnly(t *testing.T) {
 	_, _, data = lastAudit(t, r.pool, r.org, "ca.rotation.finish")
 	assert.JSONEq(t, fmt.Sprintf(`{"purpose": "oauth", "generation": %d, "force": true, "key_store": "test"}`, before.Generation+1), data)
 }
+
+// TestRequireFirstOrgOwner: only an owner of the first organization manages
+// the installation; an owner of a later organization and an admin of the
+// first one are refused.
+func TestRequireFirstOrgOwner(t *testing.T) {
+	svc, pool, _ := newTestService(t)
+	first, second := seedOrg(t, pool, "First"), seedOrg(t, pool, "Second")
+	as := func(org uuid.UUID, login, role string) principal.Principal {
+		return principal.Principal{UserID: seedUser(t, pool, org, login, role), OrgID: org, Role: role}
+	}
+	ctx := context.Background()
+
+	require.NoError(t, svc.RequireFirstOrgOwner(ctx, as(first, "alice", principal.RoleOwner)), "positive control: an owner of the first organization")
+	assert.ErrorIs(t, svc.RequireFirstOrgOwner(ctx, as(second, "dave", principal.RoleOwner)), apperr.ErrPermissionDenied, "an owner of another organization")
+	assert.ErrorIs(t, svc.RequireFirstOrgOwner(ctx, as(first, "carol", principal.RoleAdmin)), apperr.ErrPermissionDenied, "an admin")
+}

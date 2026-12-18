@@ -15,10 +15,11 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// provision runs Provision of in for orgID in its own transaction.
+// provision runs Provision of in for orgID in its own werbot_system
+// transaction: Provision finds and creates users outside the organization.
 func provision(t *testing.T, svc *Service, pool *pgxpool.Pool, orgID uuid.UUID, in ProvisionInput) (id uuid.UUID, created bool, err error) {
 	t.Helper()
-	err = dbx.InOrg(context.Background(), pool, orgID, uuid.Nil, func(tx pgx.Tx) (err error) {
+	err = dbx.System(context.Background(), pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
 		id, created, err = svc.Provision(context.Background(), tx, orgID, in)
 		return err
 	})

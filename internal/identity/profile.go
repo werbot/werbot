@@ -39,8 +39,8 @@ func (s *Service) Profile(ctx context.Context) (User, error) {
 
 // UpdateProfile sets the caller's name and email. A new email needs the
 // current password; it ends the caller's other sessions and voids the reset
-// links sent to the old address. An email used by another user is
-// ErrAlreadyExists.
+// links sent to the old address, in every organization of the user (see
+// profileTx). An email used by another user is ErrAlreadyExists.
 func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPassword string) (User, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -51,7 +51,7 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 		return User{}, err
 	}
 	var u User
-	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	err = s.profileTx(ctx, p, newEmail != nil, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		if err := st.UpdateProfile(ctx, dbq.UpdateProfileParams{ID: p.UserID, Name: name, Email: newEmail}); err != nil {
 			return err
@@ -77,6 +77,16 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 		return User{}, fmt.Errorf("email already in use: %w", apperr.ErrAlreadyExists)
 	}
 	return u, err
+}
+
+// profileTx runs fn, a profile update of p, in p's organization; an email
+// change ends the user's sessions in every organization, so it runs as
+// werbot_system and every statement of fn is keyed by p's user.
+func (s *Service) profileTx(ctx context.Context, p principal.Principal, emailChanged bool, fn func(pgx.Tx) error) error {
+	if emailChanged {
+		return dbx.System(ctx, s.pool, dbx.ReasonSession, fn)
+	}
+	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, fn)
 }
 
 // checkEmailChange returns &email when it differs from the caller's email and
@@ -106,7 +116,9 @@ func (s *Service) checkEmailChange(ctx context.Context, p principal.Principal, e
 
 // ChangePassword sets a new password after checking the current one and
 // signs the user out everywhere except the current session: other cookie
-// sessions end and CLI sessions are revoked (password_reset).
+// sessions end and CLI sessions are revoked (password_reset) in every
+// organization of the user, so the transaction runs as werbot_system and
+// every statement is keyed by the caller's user.
 func (s *Service) ChangePassword(ctx context.Context, current, next string) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -115,7 +127,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 	if err := validatePassword(next); err != nil {
 		return err
 	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		hash, err := st.GetPasswordHash(ctx, p.UserID)
 		if err != nil {
@@ -141,13 +153,15 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 }
 
 // RequestAccountDeletion emails the caller a confirmation link. The sole
-// owner of any organization cannot delete the account.
+// owner of any organization cannot delete the account; the check reads every
+// organization of the user, so the transaction runs as werbot_system and
+// every statement is keyed by the caller's user.
 func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return err
 	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		if err := ensureNotSoleOwner(ctx, st, p.UserID); err != nil {
 			return err
@@ -169,13 +183,18 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 }
 
 // ConfirmAccountDeletion deletes the caller's account with a token from
-// RequestAccountDeletion. Another user's token is ErrNotFound and stays unspent.
+// RequestAccountDeletion. It checks and locks the user's rows in every
+// organization, so the transaction runs as werbot_system and every statement
+// is keyed by the caller's user, except ConsumeOneTimeToken: it looks the
+// token up by the presented value, and the c.UserID == p.UserID check then
+// refuses another user's token with the same ErrNotFound as an unknown one,
+// rolling back so that token stays unspent.
 func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return err
 	}
-	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		c, err := consumeToken(ctx, st, tokenAccountDeletion, token)
 		if err != nil {

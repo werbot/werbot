@@ -25,6 +25,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
@@ -130,12 +131,15 @@ func loadKeys(t *testing.T, pool *pgxpool.Pool) *oauth.Keys {
 	return keys
 }
 
-// dbUsers is oauth.Users over the membership table (*identity.Service in the server).
+// dbUsers is oauth.Users over the membership table (*identity.Service in the
+// server), read in the organization as Service.Membership does.
 type dbUsers struct{ pool *pgxpool.Pool }
 
 func (u dbUsers) Membership(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
 	var role string
-	err := u.pool.QueryRow(ctx, "SELECT role FROM membership WHERE org_id = $1 AND user_id = $2", orgID, userID).Scan(&role)
+	err := dbx.ReadInOrg(u.pool, orgID, userID, func(rd *dbx.Read) error {
+		return rd.QueryRow(ctx, "SELECT role FROM membership WHERE org_id = $1 AND user_id = $2", orgID, userID).Scan(&role)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", apperr.ErrNotFound
 	}

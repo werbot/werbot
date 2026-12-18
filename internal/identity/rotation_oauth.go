@@ -22,14 +22,15 @@ var errNotFirstOrgOwner = fmt.Errorf("only owners of the first organization mana
 // RequireFirstOrgOwner refuses callers other than owners of the first
 // organization, who manage the installation: the AS key signs for the whole
 // installation (a key store key of it lives in that organization's stores),
-// and the license covers it.
+// and the license covers it. The first organization is found among all of
+// them, so the read runs as werbot_system.
 func (s *Service) RequireFirstOrgOwner(ctx context.Context, p principal.Principal) error {
 	if p.Role != principal.RoleOwner {
 		return errNotFirstOrgOwner
 	}
 	var first bool
-	err := dbx.ReadInOrg(s.pool, p.OrgID, p.UserID, func(rd *dbx.Read) (err error) {
-		first, err = newStore(rd).IsFirstOrganization(ctx, p.OrgID)
+	err := dbx.System(ctx, s.pool, dbx.ReasonInstance, func(tx pgx.Tx) (err error) {
+		first, err = newStore(tx).IsFirstOrganization(ctx, p.OrgID)
 		return err
 	})
 	switch {
@@ -107,12 +108,12 @@ func (s *Service) finishOAuthRotation(ctx context.Context, p principal.Principal
 	})
 }
 
-// rotateOAuth runs step on the AS key and audits action in p's
-// organization, in one transaction.
+// rotateOAuth runs step on the AS key, an installation row written only as
+// werbot_system, and audits action in p's organization, in one transaction.
 func (s *Service) rotateOAuth(ctx context.Context, p principal.Principal, action string,
 	step func(pgx.Tx) (oauth.KeyState, map[string]any, error)) (CA, error) {
 	var ca CA
-	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+	err := dbx.System(ctx, s.pool, dbx.ReasonInstance, func(tx pgx.Tx) error {
 		k, data, err := step(tx)
 		if err != nil {
 			return err
