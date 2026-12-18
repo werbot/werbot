@@ -100,16 +100,14 @@
 </script>
 
 <form class:capped={!!initial} onsubmit={submit}>
-	{#snippet nameField()}<FilledField label={m.resources_name()} bind:value={name} required maxlength={63} />{/snippet}
-	{#if pools.length > 1}
-		<!-- one row for both: the wizard step fits without scrolling -->
-		<FieldRow even>
-			{@render nameField()}
+	<!-- one row for both: the wizard step fits without scrolling. The row stays the same element when the pools arrive,
+	     so the name being typed keeps its focus -->
+	<div class={['name-row', pools.length > 1 && 'name-row--pool']}>
+		<FilledField label={m.resources_name()} bind:value={name} required maxlength={63} />
+		{#if pools.length > 1}
 			<FilledSelect label={m.resources_gateway_label()} options={pools.map((p) => ({ value: p.id, label: p.name }))} bind:value={gatewayId} />
-		</FieldRow>
-	{:else}
-		{@render nameField()}
-	{/if}
+		{/if}
+	</div>
 	{#if initial}<FilledField label={m.resources_type()} value={initial.type} disabled />{/if}
 	{#if type}
 		{#key typeName}
@@ -132,6 +130,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--miso-sp-12);
+	}
+
+	.name-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--miso-sp-12);
+		align-items: start;
+	}
+
+	@media (min-width: 601px) {
+		.name-row--pool {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 
 	form.capped {
