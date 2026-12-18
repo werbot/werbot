@@ -3,6 +3,7 @@ package dbproxy_test
 import (
 	"context"
 	"net/http/httptest"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -139,6 +140,29 @@ func TestCheckNoAlloc(t *testing.T) {
 	defer g.Close()
 	ctx, op := context.Background(), dbproxy.Op{Kind: "query", Text: strings.Repeat("x", 200)}
 	assert.Zero(t, testing.AllocsPerRun(1000, func() { _, _ = g.Check(ctx, op) }))
+}
+
+// An idle Guard holds little heap: its querylog queue costs per queued
+// line, not per slot of its depth. Every http and database session has
+// one, so a value queue of logBuffer entries (about 384 kB) would exceed
+// the per-session memory budget (256 kB) by itself.
+func TestGuardIdleHeap(t *testing.T) {
+	const guards, bound = 64, 32 << 10
+	reg := metrics.NewRegistry()
+	gs := make([]*dbproxy.Guard, guards)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range gs {
+		gs[i] = dbproxy.NewGuard(&gateway.Session{Recording: &spySink{}}, gateway.SessionHooks{}, dbproxy.GuardConfig{Type: "postgres", Metrics: reg})
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	per := (after.HeapAlloc - min(before.HeapAlloc, after.HeapAlloc)) / guards
+	for _, g := range gs {
+		g.Close()
+	}
+	assert.Less(t, per, uint64(bound), "heap per idle Guard")
 }
 
 // BenchmarkGuardCheck: ≤ 200 ns/op, 0 allocs (values table, Ruling C8).

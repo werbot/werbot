@@ -11,7 +11,9 @@ import (
 	"github.com/werbot/werbot/internal/platform/sqlclass"
 )
 
-// logBuffer is how many querylog entries wait for the recording before Log blocks.
+// logBuffer is how many querylog entries wait for the recording before Log
+// blocks. The queue holds pointers: an idle Guard costs 8 bytes a slot, not
+// an Entry (about 384 bytes) a slot, and every session has one.
 const logBuffer = 1024
 
 // GuardConfig configures a Guard; Type labels its metrics and names its
@@ -52,7 +54,7 @@ type Guard struct {
 
 	mu     sync.RWMutex // held for reading by Log, for writing by Close
 	closed bool
-	ch     chan Entry
+	ch     chan *Entry
 	done   chan struct{} // closed when the writer has written every entry
 }
 
@@ -77,7 +79,7 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 			"Querylog writes that waited for a full buffer.", "type", cfg.Type),
 		hits: reg.Counter("werbot_gateway_query_cache_hits_total",
 			"Operation texts whose classes came from the shared class cache.", "type", cfg.Type),
-		ch:   make(chan Entry, logBuffer),
+		ch:   make(chan *Entry, logBuffer),
 		done: make(chan struct{}),
 	}
 	if cfg.Broken != nil {
@@ -88,8 +90,8 @@ func NewGuard(s *gateway.Session, h gateway.SessionHooks, cfg GuardConfig) *Guar
 	go func() {
 		defer close(g.done)
 		for e := range g.ch {
-			g.logClasses(&e)
-			g.record(s.Recording, e)
+			g.logClasses(e)
+			g.record(s.Recording, *e)
 		}
 	}()
 	return g
@@ -156,10 +158,10 @@ func (g *Guard) Log(e Entry) {
 		return
 	}
 	select {
-	case g.ch <- e:
+	case g.ch <- &e:
 	default:
 		g.blocked.Inc()
-		g.ch <- e
+		g.ch <- &e
 	}
 }
 
