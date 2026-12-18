@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/sdk"
 )
@@ -45,27 +46,28 @@ func (h *Host) BuildParts(ctx context.Context, orgID, poolID uuid.UUID) (parts m
 	if len(mods) == 0 {
 		return nil, nil, nil
 	}
-	tx, err := h.cfg.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	err = dbx.InOrgReadOnly(ctx, h.cfg.Pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
+		for _, m := range mods {
+			b, ok, err := m.buildPart(ctx, tx, orgID, poolID)
+			switch {
+			case err != nil:
+				return err
+			case !ok:
+				h.cfg.Logger.ErrorContext(ctx, "snapshot part failed", "part", m.m.Name, "org_id", orgID, "gateway_id", poolID)
+				h.cfg.Metrics.Counter("werbot_snapshot_part_errors_total", "Snapshot parts left out of a snapshot because they failed, by part.",
+					"part", m.m.Name).Inc()
+				failed = append(failed, m.m.Name)
+			case b != nil:
+				if parts == nil {
+					parts = map[string][]byte{}
+				}
+				parts[m.m.Name] = b
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }() // read only: nothing to commit
-	for _, m := range mods {
-		b, ok, err := m.buildPart(ctx, tx, orgID, poolID)
-		switch {
-		case err != nil:
-			return nil, nil, err
-		case !ok:
-			h.cfg.Logger.ErrorContext(ctx, "snapshot part failed", "part", m.m.Name, "org_id", orgID, "gateway_id", poolID)
-			h.cfg.Metrics.Counter("werbot_snapshot_part_errors_total", "Snapshot parts left out of a snapshot because they failed, by part.",
-				"part", m.m.Name).Inc()
-			failed = append(failed, m.m.Name)
-		case b != nil:
-			if parts == nil {
-				parts = map[string][]byte{}
-			}
-			parts[m.m.Name] = b
-		}
 	}
 	return parts, failed, nil
 }

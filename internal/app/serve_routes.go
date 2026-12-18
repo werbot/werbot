@@ -20,6 +20,7 @@ import (
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/system"
@@ -39,9 +40,11 @@ type routes struct {
 	subs     *subscriptions
 }
 
-// poolMetrics is serve's metrics registry with the database pool gauges.
+// poolMetrics is serve's metrics registry with the database pool gauges and
+// the system transaction counters.
 func poolMetrics(pool *pgxpool.Pool) *metrics.Registry {
 	reg := metrics.NewRegistry()
+	dbx.Instrument(reg)
 	reg.GaugeFunc("werbot_db_pool_acquired_conns", "Database pool connections in use.",
 		func() int64 { return int64(pool.Stat().AcquiredConns()) })
 	reg.GaugeFunc("werbot_db_pool_total_conns", "Database pool connections open.",

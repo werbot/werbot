@@ -12,6 +12,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/session/dbq"
 	"github.com/werbot/werbot/sdk"
 )
@@ -57,8 +58,7 @@ func (s *Service) DecisionHistory(ctx context.Context, orgID uuid.UUID, from, to
 	if !to.After(from) || perSource < 1 {
 		return nil, false, fmt.Errorf("decision history needs from before to and a limit of at least 1: %w", apperr.ErrInvalidArgument)
 	}
-	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	err = pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+	err = dbx.InOrgReadOnly(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, historyTimeout); err != nil {
 			return err
 		}

@@ -22,7 +22,7 @@ const setContext = "SELECT set_config('werbot.org_id', $1, true), set_config('we
 const asyncCommit = "SET LOCAL synchronous_commit TO off"
 
 // ReadInOrg runs the one statement of fn like InOrg, in one round trip: BEGIN,
-// the organization context, the statement and COMMIT go as one pipelined
+// the role, the organization context, the statement and COMMIT go as one pipelined
 // batch, under the context of the QueryRow call. fn makes exactly one QueryRow
 // call on r (a sqlc DBTX) and scans it; the statement's errors, pgx.ErrNoRows
 // included, come from Scan as in a Tx. A failed statement rolls back. Use it
@@ -31,7 +31,7 @@ func ReadInOrg(pool *pgxpool.Pool, org, user uuid.UUID, fn func(r *Read) error) 
 	if org == uuid.Nil {
 		return ErrNoOrg
 	}
-	return oneStatement(pool, fn, orgContext(org, user))
+	return oneStatement(pool, fn, orgContext(org, user)...)
 }
 
 // WriteInOrgAsync runs the one write statement of fn like ReadInOrg, with an
@@ -41,16 +41,17 @@ func WriteInOrgAsync(pool *pgxpool.Pool, org, user uuid.UUID, fn func(r *Read) e
 	if org == uuid.Nil {
 		return ErrNoOrg
 	}
-	return oneStatement(pool, fn, orgContext(org, user), stmt{sql: asyncCommit})
+	return oneStatement(pool, fn, append(orgContext(org, user), stmt{sql: asyncCommit})...)
 }
 
-// SystemAsync runs the one write statement of fn like WriteInOrgAsync,
-// without organization context (System).
+// SystemAsync runs the one write statement of fn like WriteInOrgAsync, as
+// werbot_system without organization context; it is logged and counted like
+// System.
 func SystemAsync(pool *pgxpool.Pool, reason Reason, fn func(r *Read) error) error {
-	if reason == "" {
-		return errors.New("dbx: system reason required")
+	if err := systemTx(reason); err != nil {
+		return err
 	}
-	return oneStatement(pool, fn, stmt{sql: asyncCommit})
+	return oneStatement(pool, fn, stmt{sql: "SET LOCAL ROLE werbot_system"}, stmt{sql: asyncCommit})
 }
 
 // stmt is a statement a Read queues after BEGIN, before its own.
@@ -59,8 +60,9 @@ type stmt struct {
 	args []any
 }
 
-func orgContext(org, user uuid.UUID) stmt {
-	return stmt{sql: setContext, args: []any{org.String(), user.String()}}
+// orgContext is the role and the context of InOrg as two statements.
+func orgContext(org, user uuid.UUID) []stmt {
+	return []stmt{{sql: "SET LOCAL ROLE werbot_app"}, {sql: setContext, args: []any{org.String(), userID(user)}}}
 }
 
 // oneStatement runs fn on a Read whose batch queues pre before the statement.

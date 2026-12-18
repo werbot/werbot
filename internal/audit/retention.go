@@ -136,10 +136,13 @@ func (r *Retention) drop(ctx context.Context, parent, name string) error {
 			if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '"+organizationLockTimeout+"'"); err != nil {
 				return err
 			}
+			// As werbot_system: system_all lets writeGaps read the table
+			// under FORCE ROW LEVEL SECURITY, and the drop goes through the
+			// SECURITY DEFINER function (Ruling C8).
 			if err := writeGaps(ctx, tx, name, stream, sinks); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, "DROP TABLE "+pgx.Identifier{name}.Sanitize())
+			_, err := tx.Exec(ctx, "SELECT werbot_drop_month_partition($1)", name)
 			return err
 		})
 	})
@@ -150,7 +153,8 @@ func (r *Retention) drop(ctx context.Context, parent, name string) error {
 func (r *Retention) detach(ctx context.Context, parent, name string) error {
 	// Ruling R13: DETACH … CONCURRENTLY cannot run in a transaction block, so
 	// it is the one statement outside dbx (system work, ReasonRetention). Its
-	// own connection carries the lock timeout as a session setting.
+	// own connection carries the lock timeout as a session setting and runs
+	// as werbot_owner, the owner of the parent (Ruling C8); it reads no rows.
 	cfg := r.pool.Config().ConnConfig.Copy()
 	cfg.RuntimeParams["lock_timeout"] = organizationLockTimeout
 	conn, err := pgx.ConnectConfig(ctx, cfg)
@@ -158,6 +162,9 @@ func (r *Retention) detach(ctx context.Context, parent, name string) error {
 		return err
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
+	if _, err := conn.Exec(ctx, "SET ROLE werbot_owner"); err != nil {
+		return err
+	}
 	pending, err := dbq.New(conn).DetachPending(ctx, name)
 	if err != nil || len(pending) == 0 {
 		return err

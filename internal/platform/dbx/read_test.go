@@ -42,10 +42,10 @@ func TestReadInOrgOneRoundTrip(t *testing.T) {
 	assert.Equal(t, org.String(), o)
 	assert.Equal(t, user.String(), u)
 	sent := log.reset()
-	require.Len(t, sent, 4, "one batch: BEGIN, the context, the statement, COMMIT: %q", sent)
+	require.Len(t, sent, 5, "one batch: BEGIN, the role, the context, the statement, COMMIT: %q", sent)
 	assert.Equal(t, "batch:BEGIN", sent[0])
-	assert.Contains(t, sent[1], "set_config('werbot.org_id', $1, true)")
-	assert.Equal(t, "batch:COMMIT", sent[3])
+	assert.Contains(t, sent[2], "set_config('werbot.org_id', $1, true)")
+	assert.Equal(t, "batch:COMMIT", sent[4])
 
 	// committed and is_local: the next transaction on the one connection sees nothing.
 	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -142,8 +142,8 @@ func TestWriteAsync(t *testing.T) {
 	assert.Equal(t, org.String(), o)
 	assert.Equal(t, "off", mode)
 	sent := log.reset()
-	require.Len(t, sent, 5, "one batch: BEGIN, the context, the async commit, the statement, COMMIT: %q", sent)
-	assert.Equal(t, "batch:SET LOCAL synchronous_commit TO off", sent[2])
+	require.Len(t, sent, 6, "one batch: BEGIN, the role, the context, the async commit, the statement, COMMIT: %q", sent)
+	assert.Equal(t, "batch:SET LOCAL synchronous_commit TO off", sent[3])
 
 	require.NoError(t, dbx.SystemAsync(pool, dbx.ReasonRate, func(r *dbx.Read) error {
 		return r.QueryRow(ctx, "SELECT current_setting('werbot.org_id', true), current_setting('synchronous_commit')").Scan(&o, &mode)

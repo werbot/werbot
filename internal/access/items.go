@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/access/dbq"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -46,8 +47,7 @@ func (s *Service) Items(ctx context.Context, orgID uuid.UUID, sc sdk.AccessScope
 		return nil, err
 	}
 	var out []sdk.AccessItem
-	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	err := pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+	err := dbx.InOrgReadOnly(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		v, err := loadItemView(ctx, q, orgID, sc)
 		if err != nil {
