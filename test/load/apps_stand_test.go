@@ -4,16 +4,10 @@ package load
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"fmt"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"testing"
@@ -29,6 +23,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/gateway/httpsfront"
+	"github.com/werbot/werbot/test/wildcard"
 )
 
 // The stand side of TestApps: the upstream, the apps domain, the site
@@ -58,22 +53,10 @@ func startApp(t *testing.T) appUpstream {
 // certificate and returns a pool that trusts it.
 func setAppsDomain(t *testing.T) *x509.CertPool {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	certPEM, keyPEM, err := wildcard.Pair(appsDomain, time.Now())
 	require.NoError(t, err)
-	now := time.Now()
-	tpl := &x509.Certificate{
-		SerialNumber: big.NewInt(now.UnixNano()), Subject: pkix.Name{CommonName: "*." + appsDomain}, DNSNames: []string{"*." + appsDomain},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour),
-		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
-	require.NoError(t, err)
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	require.NoError(t, err)
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	_, err = st.Edge.Gateways.SetAppsDomain(t.Context(), connect.NewRequest(&werbotv1.SetAppsDomainRequest{
-		GatewayId: st.PoolID.String(), Domain: appsDomain, CertPem: string(certPEM),
-		KeyPem: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})),
+		GatewayId: st.PoolID.String(), Domain: appsDomain, CertPem: string(certPEM), KeyPem: string(keyPEM),
 	}))
 	require.NoError(t, err)
 	pool := x509.NewCertPool()

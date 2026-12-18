@@ -2,16 +2,10 @@ package app
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"io"
 	"log/slog"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -31,13 +25,14 @@ import (
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/httpsfront"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/test/wildcard"
 )
 
 // e2eAppsDomain is the apps domain of the pool "gw" in the apps e2e tests.
 const e2eAppsDomain = "apps.test"
 
 // appsStack is the e2e stack whose pool "gw" has the apps domain apps.test
-// with a certificate of a CA made in the test, and gateway instances run
+// with a self-signed wildcard certificate made in the test, and gateway instances run
 // from WERBOT_GATEWAY_* with WERBOT_GATEWAY_HTTPS_ADDR set (fronts).
 type appsStack struct {
 	*stack
@@ -52,42 +47,16 @@ type appsStack struct {
 func startApps(t *testing.T) *appsStack {
 	t.Helper()
 	s, hc := startStackEnv(t, nil)
-	certPEM, keyPEM, roots := appsCert(t)
-	_, err := s.api.gws.SetAppsDomain(context.Background(), connect.NewRequest(&werbotv1.SetAppsDomainRequest{
+	certPEM, keyPEM, err := wildcard.Pair(e2eAppsDomain, time.Now())
+	require.NoError(t, err)
+	roots := x509.NewCertPool()
+	require.True(t, roots.AppendCertsFromPEM(certPEM))
+	_, err = s.api.gws.SetAppsDomain(context.Background(), connect.NewRequest(&werbotv1.SetAppsDomainRequest{
 		GatewayId: s.gatewayID.String(), Domain: e2eAppsDomain, CertPem: string(certPEM), KeyPem: string(keyPEM)}))
 	require.NoError(t, err)
 	a := &appsStack{stack: s, roots: roots, web: hc, apps: werbotv1connect.NewAppServiceClient(hc, s.url)}
 	a.runFront(t, s.token)
 	return a
-}
-
-// appsCert is a wildcard certificate for *.apps.test with its key and the
-// pool of the CA made in the test that issued it.
-func appsCert(t *testing.T) (certPEM, keyPEM []byte, roots *x509.CertPool) {
-	t.Helper()
-	newKey := func() *ecdsa.PrivateKey {
-		k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		require.NoError(t, err)
-		return k
-	}
-	caKey, key := newKey(), newKey()
-	now := time.Now()
-	caTpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "apps e2e CA"}, IsCA: true,
-		BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour)}
-	caDER, err := x509.CreateCertificate(rand.Reader, caTpl, caTpl, &caKey.PublicKey, caKey)
-	require.NoError(t, err)
-	ca, err := x509.ParseCertificate(caDER)
-	require.NoError(t, err)
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "*." + e2eAppsDomain},
-		DNSNames: []string{"*." + e2eAppsDomain}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
-		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, tpl, ca, &key.PublicKey, caKey)
-	require.NoError(t, err)
-	kder, err := x509.MarshalPKCS8PrivateKey(key)
-	require.NoError(t, err)
-	roots = x509.NewCertPool()
-	roots.AddCert(ca)
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kder}), roots
 }
 
 // runFront runs a gateway instance of "gw" enrolling with token, configured
@@ -137,7 +106,7 @@ func (a *appsStack) addSite(t *testing.T, name string, cfg *sitev1.Config) uuid.
 }
 
 // browser is an HTTP/1.1 client of front i with jar (nil: a new one): every
-// *.apps.test host dials that front, which it trusts by the test CA. It
+// *.apps.test host dials that front, which it trusts by its certificate. It
 // does not follow redirects; it sends Accept: text/html as a browser does.
 func (a *appsStack) browser(t *testing.T, i int, jar http.CookieJar) *http.Client {
 	t.Helper()
