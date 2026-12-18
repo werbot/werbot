@@ -31,14 +31,14 @@ func TestE2EAgentExecRead(t *testing.T) {
 
 	ctx, run := context.Background(), s.agentRun(t)
 	var call uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT id FROM agent_tool_call WHERE run_id = $1 AND tool = 'ssh_exec' AND status = 'ok'",
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id FROM agent_tool_call WHERE run_id = $1 AND tool = 'ssh_exec' AND status = 'ok'",
 		run).Scan(&call))
 	want := sha256.Sum256([]byte("Linux\n"))
 	require.EventuallyWithT(t, func(c *assert.CollectT) { // the gateway ends the session after the client saw the result
 		var toolCall uuid.UUID
 		var code *int
 		var sum []byte
-		require.NoError(c, s.pool.QueryRow(ctx, `SELECT tool_call_id, exit_code, output_sha256 FROM session
+		require.NoError(c, s.sys.QueryRow(ctx, `SELECT tool_call_id, exit_code, output_sha256 FROM session
 			WHERE agent_run_id = $1 AND command = 'uname'`, run).Scan(&toolCall, &code, &sum))
 		assert.Equal(c, call, toolCall)
 		if assert.NotNil(c, code) {
@@ -58,7 +58,7 @@ func TestE2EAgentExecRead(t *testing.T) {
 
 	m.close(t)
 	var status, reason string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT status, end_reason FROM agent_run WHERE id = $1", run).Scan(&status, &reason))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT status, end_reason FROM agent_run WHERE id = $1", run).Scan(&status, &reason))
 	assert.Equal(t, "ended", status)
 	assert.Equal(t, "client_exit", reason)
 }
@@ -121,7 +121,7 @@ func TestE2EAgentLimitExceeded(t *testing.T) {
 	assert.Equal(t, "Agent limit exceeded", out.Message)
 
 	var actions, denials int
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT actions, denials_in_row FROM agent_run WHERE id = $1",
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT actions, denials_in_row FROM agent_run WHERE id = $1",
 		s.agentRun(t)).Scan(&actions, &denials))
 	assert.Equal(t, 2, actions)
 	assert.Zero(t, denials, "a limit refusal is not a denial")

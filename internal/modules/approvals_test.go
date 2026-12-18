@@ -178,6 +178,7 @@ func TestAddApprovalChannel(t *testing.T) {
 // gets its queue ee_<name> served while granted.
 func TestChannelModuleQueue(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	logger := slog.New(slog.DiscardHandler)
 	var g atomic.Pointer[grants]
 	g.Store(&grants{})
@@ -197,7 +198,7 @@ func TestChannelModuleQueue(t *testing.T) {
 	t.Cleanup(func() { cancel(); _ = client.Stop(context.Background()) })
 	require.NoError(t, host.Start(ctx, client))
 	queue := func(name string) (n int) {
-		require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM river_queue WHERE name = $1 AND paused_at IS NULL`, name).Scan(&n))
+		require.NoError(t, sys.QueryRow(t.Context(), `SELECT count(*) FROM river_queue WHERE name = $1 AND paused_at IS NULL`, name).Scan(&n))
 		return n
 	}
 
@@ -220,6 +221,7 @@ func (fixedSettings) AccessSettings(context.Context, uuid.UUID) (access.Settings
 // Host.Approvals().Decide check chat approval, granted or not.
 func TestHostChannelGatesChatVotes(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	acc := access.New(pool, &dbtest.Mails{}, fixedSettings{}, access.Config{})
 	var h sdk.Host
@@ -232,7 +234,7 @@ func TestHostChannelGatesChatVotes(t *testing.T) {
 	err = h.Approvals().Decide(t.Context(), a.ID, f.AdminID, sdk.VoteApprove, "", "slack")
 	require.ErrorIs(t, err, sdk.ErrNotEligible)
 	assert.ErrorContains(t, err, "chat approval is disabled by policy")
-	_, err = pool.Exec(t.Context(), "UPDATE approval_policy SET chat_approve = true WHERE id = $1", pol)
+	_, err = sys.Exec(t.Context(), "UPDATE approval_policy SET chat_approve = true WHERE id = $1", pol)
 	require.NoError(t, err)
 	require.NoError(t, h.Approvals().Decide(t.Context(), a.ID, f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: chat approval on")
 }

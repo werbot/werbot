@@ -94,6 +94,7 @@ var stage39ReadableColumns = map[string]string{
 // with their own SQL: renaming one or changing its type breaks them.
 func TestModuleReadableSchema(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	want := map[string]string{
 		"resource.id": "uuid", "resource.org_id": "uuid", "resource.name": "text", "resource.type": "text", "resource.gateway_id": "uuid",
 		"session.id": "uuid", "session.org_id": "uuid", "session.resource_id": "uuid", "session.gateway_id": "uuid",
@@ -112,7 +113,7 @@ func TestModuleReadableSchema(t *testing.T) {
 	for col := range want {
 		tables[strings.SplitN(col, ".", 2)[0]] = true
 	}
-	rows, err := pool.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
+	rows, err := sys.Query(context.Background(), `SELECT table_name || '.' || column_name, data_type FROM information_schema.columns
 		WHERE table_schema = current_schema() AND table_name = ANY($1)`, slices.Collect(maps.Keys(tables)))
 	require.NoError(t, err)
 	got := map[string]string{}

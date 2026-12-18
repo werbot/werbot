@@ -111,7 +111,7 @@ func TestPolicyParityAgents(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, table := range []string{"command_rule", "path_rule"} {
-				_, err := s.pool.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = $1", org)
+				_, err := s.sys.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = $1", org)
 				require.NoError(t, err)
 			}
 			var edit func(*policy.Snapshot)

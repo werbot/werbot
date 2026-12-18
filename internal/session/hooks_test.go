@@ -93,7 +93,7 @@ func TestSessionEndHook(t *testing.T) {
 	lost := e.open(t, nil, 0)
 	other := dbtest.Org(t, e.pool)
 	var otherLost uuid.UUID
-	require.NoError(t, e.pool.QueryRow(bg, `INSERT INTO session (org_id, client_ip) VALUES ($1, '10.0.0.2') RETURNING id`,
+	require.NoError(t, e.sys.QueryRow(bg, `INSERT INTO session (org_id, client_ip) VALUES ($1, '10.0.0.2') RETURNING id`,
 		other).Scan(&otherLost))
 	_, err = e.svc.EndLost(bg, time.Minute)
 	require.NoError(t, err)
@@ -181,7 +181,7 @@ func insertMark(ctx context.Context, tx pgx.Tx, org uuid.UUID, action string) er
 
 func (e env) marks(t *testing.T, action string) (n int) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT count(*) FROM audit_event WHERE action = $1", action).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT count(*) FROM audit_event WHERE action = $1", action).Scan(&n))
 	return n
 }
 

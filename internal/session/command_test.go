@@ -23,12 +23,12 @@ func TestStartStoresCommandClasses(t *testing.T) {
 
 	var cmd *string
 	var classes []string
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT command, classes FROM session WHERE id = $1", execID).Scan(&cmd, &classes))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT command, classes FROM session WHERE id = $1", execID).Scan(&cmd, &classes))
 	require.NotNil(t, cmd)
 	assert.Equal(t, "ls -la", *cmd)
 	assert.Equal(t, []string{"read"}, classes)
 
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT command, classes FROM session WHERE id = $1", termID).Scan(&cmd, &classes))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT command, classes FROM session WHERE id = $1", termID).Scan(&cmd, &classes))
 	assert.Nil(t, cmd, "terminal has no command")
 	assert.Nil(t, classes)
 }

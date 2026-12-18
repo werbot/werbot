@@ -29,16 +29,18 @@ func ownerDB(t *testing.T) *pgxpool.Pool {
 
 func TestOrganizationIDIsUUIDv7(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	var version int
-	require.NoError(t, pool.QueryRow(context.Background(),
+	require.NoError(t, sys.QueryRow(context.Background(),
 		"INSERT INTO organization (name) VALUES ('acme') RETURNING uuid_extract_version(id)").Scan(&version))
 	assert.Equal(t, 7, version)
 }
 
 func TestUUIDKeysDefaultToUUIDv7(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
-	rows, err := pool.Query(ctx, `SELECT table_name, column_default FROM information_schema.columns
+	rows, err := sys.Query(ctx, `SELECT table_name, column_default FROM information_schema.columns
 		WHERE table_schema = 'public' AND column_name = 'id' AND data_type = 'uuid'`)
 	require.NoError(t, err)
 	defaults := map[string]string{}
@@ -55,7 +57,7 @@ func TestUUIDKeysDefaultToUUIDv7(t *testing.T) {
 	}
 
 	var version int
-	require.NoError(t, pool.QueryRow(ctx,
+	require.NoError(t, sys.QueryRow(ctx,
 		"INSERT INTO audit_event (actor_kind, action) VALUES ('system', 'test') RETURNING uuid_extract_version(id)").Scan(&version))
 	assert.Equal(t, 7, version)
 }
@@ -135,6 +137,7 @@ func TestMigrations6b(t *testing.T) {
 
 func TestBindingPortsCheck(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	org := dbtest.Org(t, pool)
 	res := dbtest.Resource(t, pool, org, "db", nil)
@@ -144,11 +147,11 @@ func TestBindingPortsCheck(t *testing.T) {
 		seventeen[i] = fmt.Sprintf(`"[%d,%d]"`, i+1, i+1)
 	}
 	for _, ok := range []string{`{}`, `{"[5432,5432]"}`, `{"[1,65535]"}`, "{" + strings.Join(seventeen[:16], ",") + "}"} {
-		_, err := pool.Exec(ctx, q, org, uuid.New(), res, ok)
+		_, err := sys.Exec(ctx, q, org, uuid.New(), res, ok)
 		require.NoError(t, err, ok)
 	}
 	for _, bad := range []string{`{empty}`, `{NULL}`, `{"[0,5)"}`, `{"[65535,65537)"}`, `{"(,5)"}`, "{" + strings.Join(seventeen, ",") + "}"} {
-		_, err := pool.Exec(ctx, q, org, uuid.New(), res, bad)
+		_, err := sys.Exec(ctx, q, org, uuid.New(), res, bad)
 		var pgErr *pgconn.PgError
 		require.ErrorAs(t, err, &pgErr, bad)
 		assert.Equal(t, "23514", pgErr.Code, bad)

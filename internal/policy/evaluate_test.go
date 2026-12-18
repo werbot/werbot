@@ -129,7 +129,7 @@ func TestEvaluateContext(t *testing.T) {
 	_, err := e.svc.CreateMFARule(e.ctx, e.org, MFARuleInput{Name: "mfa", Subjects: Subjects{AllUsers: true},
 		Selector: Selector{ResourceIDs: []uuid.UUID{mfa, pgMFA}}, MaxAge: 5 * time.Minute, Strength: "any"})
 	require.NoError(t, err)
-	_, err = e.pool.Exec(context.Background(), "INSERT INTO ip_blocklist (cidr, source) VALUES ('203.0.113.0/24', 'test')")
+	_, err = e.sys.Exec(context.Background(), "INSERT INTO ip_blocklist (cidr, source) VALUES ('203.0.113.0/24', 'test')")
 	require.NoError(t, err)
 	g, err := OpenGeoIP(geoiptest.MMDB(netip.MustParsePrefix("10.0.0.0/8"), "DE"))
 	require.NoError(t, err)
@@ -174,7 +174,7 @@ func liveState(t *testing.T, e env) (rows, version string) {
 	t.Helper()
 	for _, table := range []string{"custom_policy", "command_rule", "mfa_rule", "access_binding", "resource_network_rule", "audit_event"} {
 		var s string
-		require.NoError(t, e.pool.QueryRow(context.Background(),
+		require.NoError(t, e.sys.QueryRow(context.Background(),
 			fmt.Sprintf("SELECT coalesce(json_agg(t ORDER BY t::text), '[]')::text FROM %s t WHERE org_id = $1", table), e.org).Scan(&s))
 		rows += table + s
 	}
@@ -193,7 +193,7 @@ func TestEvaluateDoesNotTouchLive(t *testing.T) {
 	e := setup(t)
 	r := e.resource(t, e.org)
 	e.bind(e.org, e.owner, r)
-	_, err := e.pool.Exec(context.Background(), "INSERT INTO access_binding (org_id, subject_type, subject_id, resource_id, created_by) VALUES ($1, 'user', $2, $3, $2)",
+	_, err := e.sys.Exec(context.Background(), "INSERT INTO access_binding (org_id, subject_type, subject_id, resource_id, created_by) VALUES ($1, 'user', $2, $3, $2)",
 		e.org, e.owner, r)
 	require.NoError(t, err)
 	rule, err := e.svc.CreateCommandRule(e.ctx, e.org, noRm(r))

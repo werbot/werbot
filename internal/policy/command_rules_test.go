@@ -16,7 +16,7 @@ import (
 // auditData returns the data of the audit events of action, as JSON texts.
 func auditData(t *testing.T, e env, action string) []string {
 	t.Helper()
-	rows, err := e.pool.Query(context.Background(), "SELECT data::text FROM audit_event WHERE org_id = $1 AND action = $2 ORDER BY id", e.org, action)
+	rows, err := e.sys.Query(context.Background(), "SELECT data::text FROM audit_event WHERE org_id = $1 AND action = $2 ORDER BY id", e.org, action)
 	require.NoError(t, err)
 	var out []string
 	for rows.Next() {

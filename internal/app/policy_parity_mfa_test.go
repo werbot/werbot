@@ -45,7 +45,7 @@ func TestPolicyParityMFA(t *testing.T) {
 	methods := []string{"totp", "webauthn", ""}
 	for _, rules := range [][]string{nil, {"any"}, {"webauthn"}, {"any", "webauthn"}} {
 		t.Run(fmt.Sprint(rules), func(t *testing.T) {
-			_, err := s.pool.Exec(ctx, "DELETE FROM mfa_rule WHERE org_id = $1", org)
+			_, err := s.sys.Exec(ctx, "DELETE FROM mfa_rule WHERE org_id = $1", org)
 			require.NoError(t, err)
 			for _, strength := range rules {
 				rule(strength, time.Minute)

@@ -145,7 +145,7 @@ func TestProposePlanValidation(t *testing.T) {
 	assert.ErrorIs(t, err, apperr.ErrFailedPrecondition, "a run of another agent")
 
 	_, live := e.agentRun(t, e.f.MemberID, "live")
-	_, err = access.New(e.pool, e.q, e.set, access.Config{}).ProposePlan(bg, live, access.PlanInput{Steps: one})
+	_, err = access.New(e.app, e.q, e.set, access.Config{}).ProposePlan(bg, live, access.PlanInput{Steps: one})
 	assert.ErrorIs(t, err, apperr.ErrUnavailable, "no evaluator")
 	assert.Equal(t, 1, approvals(t, e.pool), "only the plan of 262 144 bytes")
 }

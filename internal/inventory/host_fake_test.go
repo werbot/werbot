@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
@@ -28,7 +29,8 @@ import (
 type fakeHostCA struct {
 	target, host ssh.Signer
 	pool         *pgxpool.Pool
-	signers      sync.Map // authorized_keys line -> ssh.Signer
+	sys          *pgxpool.Pool // werbot_system: test SQL
+	signers      sync.Map      // authorized_keys line -> ssh.Signer
 	onSign       func()
 	barrier      *sync.WaitGroup
 }
@@ -43,7 +45,7 @@ func newSigner(t *testing.T) ssh.Signer {
 }
 
 func newFakeHostCA(t *testing.T, pool *pgxpool.Pool) *fakeHostCA {
-	f := &fakeHostCA{target: newSigner(t), host: newSigner(t), pool: pool}
+	f := &fakeHostCA{target: newSigner(t), host: newSigner(t), pool: pool, sys: dbtest.SystemPool(t, pool)}
 	f.signers.Store(keyLine(f.host.PublicKey()), f.host)
 	return f
 }
@@ -56,7 +58,7 @@ func keyLine(pub ssh.PublicKey) string {
 // identity.ensureCA it inserts only when no row exists, so it never waits
 // for an uncommitted rotation of an existing row.
 func (f *fakeHostCA) ensure(ctx context.Context, org uuid.UUID) error {
-	_, err := f.pool.Exec(ctx, `INSERT INTO org_ca (org_id, purpose, ciphertext, key_id, public_key)
+	_, err := f.sys.Exec(ctx, `INSERT INTO org_ca (org_id, purpose, ciphertext, key_id, public_key)
 		SELECT $1, v.purpose, '\x00', 'fake', v.key FROM (VALUES ('target', $2::text), ('host', $3::text)) AS v(purpose, key)
 		WHERE NOT EXISTS (SELECT 1 FROM org_ca WHERE org_id = $1) ON CONFLICT DO NOTHING`,
 		org, keyLine(f.target.PublicKey()), keyLine(f.host.PublicKey()))
@@ -84,7 +86,7 @@ func (f *fakeHostCA) SignHostCert(ctx context.Context, org uuid.UUID, pub ssh.Pu
 	}
 	var gen int
 	var key string
-	if err := f.pool.QueryRow(ctx, `SELECT generation + (next_public_key IS NOT NULL)::int, coalesce(next_public_key, public_key)
+	if err := f.sys.QueryRow(ctx, `SELECT generation + (next_public_key IS NOT NULL)::int, coalesce(next_public_key, public_key)
 		FROM org_ca WHERE org_id = $1 AND purpose = 'host'`, org).Scan(&gen, &key); err != nil {
 		return nil, 0, err
 	}
@@ -101,7 +103,7 @@ func (f *fakeHostCA) CAKeys(ctx context.Context, org uuid.UUID) (target, host []
 	if err := f.ensure(ctx, org); err != nil {
 		return nil, nil, err
 	}
-	rows, err := f.pool.Query(ctx, "SELECT purpose, public_key, next_public_key FROM org_ca WHERE org_id = $1", org)
+	rows, err := f.sys.Query(ctx, "SELECT purpose, public_key, next_public_key FROM org_ca WHERE org_id = $1", org)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -133,7 +135,7 @@ func (f *fakeHostCA) startRotation(t *testing.T, org uuid.UUID, purpose string) 
 	defer cancel()
 	require.NoError(t, f.ensure(ctx, org))
 	next := f.nextKey(t)
-	_, err := f.pool.Exec(ctx, rotateSQL, org, purpose, keyLine(next.PublicKey()))
+	_, err := f.sys.Exec(ctx, rotateSQL, org, purpose, keyLine(next.PublicKey()))
 	require.NoError(t, err, "no org_ca row is locked while signing")
 	return next
 }
@@ -144,7 +146,7 @@ func (f *fakeHostCA) finishRotation(t *testing.T, org uuid.UUID, purpose string)
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err := f.pool.Exec(ctx, `UPDATE org_ca SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id,
+	_, err := f.sys.Exec(ctx, `UPDATE org_ca SET generation = generation + 1, ciphertext = next_ciphertext, key_id = next_key_id,
 		public_key = next_public_key, next_ciphertext = NULL, next_key_id = NULL, next_public_key = NULL,
 		rotation_state = 'standby', rotation_started_at = NULL WHERE org_id = $1 AND purpose = $2`, org, purpose)
 	require.NoError(t, err, "no org_ca row is locked while signing")
@@ -173,7 +175,7 @@ func (e hostEnv) ownerP() principal.Principal {
 func (e hostEnv) count(t *testing.T, sql string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), sql, args...).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), sql, args...).Scan(&n))
 	return n
 }
 

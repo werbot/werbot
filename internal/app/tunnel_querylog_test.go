@@ -20,7 +20,7 @@ func TestTunnelSessionsQuerylog(t *testing.T) {
 	s := newStage4(t, slog.New(slog.DiscardHandler))
 	f := dbtest.Seed(t, s.pool)
 	ctx := context.Background()
-	_, err := s.pool.Exec(ctx, "UPDATE resource SET type = 'postgres' WHERE id = $1", f.ResourceID)
+	_, err := s.sys.Exec(ctx, "UPDATE resource SET type = 'postgres' WHERE id = $1", f.ResourceID)
 	require.NoError(t, err)
 	d := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	id, err := d.Sessions.Start(ctx, tunnel.SessionStart{OrgID: f.OrgID, GatewayID: f.GatewayID, InstanceID: f.InstanceID,
@@ -29,13 +29,13 @@ func TestTunnelSessionsQuerylog(t *testing.T) {
 	require.NoError(t, d.Recordings.Begin(ctx, f.OrgID, id))
 
 	var dbName, format string
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT data->>'db_name' FROM audit_event
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT data->>'db_name' FROM audit_event
 		WHERE action = 'session.start' AND data->>'session_id' = $1`, id.String()).Scan(&dbName))
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT format FROM recording WHERE session_id = $1", id).Scan(&format))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT format FROM recording WHERE session_id = $1", id).Scan(&format))
 	assert.Equal(t, [2]string{"app", "querylog"}, [2]string{dbName, format})
 
 	require.NoError(t, d.Sessions.End(ctx, f.OrgID, f.InstanceID, id, "closed", nil, &tunnel.SessionResult{Queries: 5}))
 	var queries int64
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", id).Scan(&queries))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", id).Scan(&queries))
 	assert.Equal(t, int64(5), queries)
 }

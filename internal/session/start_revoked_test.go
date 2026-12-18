@@ -37,7 +37,7 @@ func TestStartAfterSessionsRevoked(t *testing.T) {
 	e := setup(t)
 	st := Start{OrgID: e.org, UserID: e.user, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a, ClientIP: netip.MustParseAddr("10.0.0.1")}
 	sessions := func() (n int) {
-		require.NoError(t, e.pool.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
+		require.NoError(t, e.sys.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
 		return n
 	}
 
@@ -125,6 +125,6 @@ func TestStartLockOrderMatchesRevoke(t *testing.T) {
 	require.NoError(t, err, "the start commits")
 	require.NoError(t, <-revoked, "the revoke commits")
 	var requested bool
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT terminate_requested_at IS NOT NULL FROM session WHERE id = $1", id).Scan(&requested))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT terminate_requested_at IS NOT NULL FROM session WHERE id = $1", id).Scan(&requested))
 	assert.True(t, requested, "the revoke ends the session the start recorded")
 }

@@ -128,6 +128,6 @@ func (m *mfaStack) kiDial(t *testing.T, key gossh.Signer, answer func(id, prompt
 // expire ends challenge id now, as its 60s would.
 func (m *mfaStack) expire(t *testing.T, id string) {
 	t.Helper()
-	_, err := m.pool.Exec(context.Background(), "UPDATE mfa_challenge SET expires_at = now() WHERE id = $1", id)
+	_, err := m.sys.Exec(context.Background(), "UPDATE mfa_challenge SET expires_at = now() WHERE id = $1", id)
 	require.NoError(t, err)
 }

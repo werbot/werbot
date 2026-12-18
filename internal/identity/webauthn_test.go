@@ -239,7 +239,7 @@ func TestWebAuthnNotCountedTowardMFALimit(t *testing.T) {
 func TestWebAuthnDisabledForIPHost(t *testing.T) {
 	var logs bytes.Buffer
 	svc, pool, _ := newTestService(t)
-	svc = New(pool, nil, Config{WebURL: "http://127.0.0.1:1", Box: svc.cfg.Box,
+	svc = New(svc.pool, nil, Config{WebURL: "http://127.0.0.1:1", Box: svc.cfg.Box,
 		Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	assert.Equal(t, 1, strings.Count(logs.String(), "level=WARN"), logs.String())
 	assert.Contains(t, logs.String(), "passkeys")

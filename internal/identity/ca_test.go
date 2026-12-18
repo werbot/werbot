@@ -48,7 +48,7 @@ func TestOrgCALazyOnce(t *testing.T) {
 	for i := range targets {
 		wg.Go(func() { // a fresh Service each: replicas with empty caches
 			var err error
-			targets[i], hosts[i], err = New(pool, nil, svc.cfg).CAKeys(ctx, org)
+			targets[i], hosts[i], err = New(svc.pool, nil, svc.cfg).CAKeys(ctx, org)
 			assert.NoError(t, err)
 		})
 	}

@@ -74,6 +74,7 @@ func newTestBox(t *testing.T) *secretbox.Box {
 
 func TestHostServices(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	ctx := t.Context()
 	var logs bytes.Buffer
@@ -97,11 +98,11 @@ func TestHostServices(t *testing.T) {
 		}))
 		var kind, data string
 		var org *uuid.UUID
-		require.NoError(t, pool.QueryRow(ctx, "SELECT actor_kind, data::text, org_id FROM audit_event WHERE action = 't.change'").Scan(&kind, &data, &org))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT actor_kind, data::text, org_id FROM audit_event WHERE action = 't.change'").Scan(&kind, &data, &org))
 		assert.Equal(t, "user", kind)
 		assert.JSONEq(t, `{"n": 7}`, data)
 		assert.Equal(t, &f.OrgID, org)
-		require.NoError(t, pool.QueryRow(ctx, "SELECT actor_kind, org_id FROM audit_event WHERE action = 't.tick'").Scan(&kind, &org))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT actor_kind, org_id FROM audit_event WHERE action = 't.tick'").Scan(&kind, &org))
 		assert.Equal(t, "system", kind)
 		assert.Nil(t, org, "uuid.Nil: no organization")
 	})
@@ -172,7 +173,7 @@ func TestHostServices(t *testing.T) {
 				Template: "alert", Data: map[string]string{"what": "db"}})
 		}))
 		var owner string
-		require.NoError(t, pool.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", f.OwnerID).Scan(&owner))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", f.OwnerID).Scan(&owner))
 		assert.ElementsMatch(t, []string{"x@example.com", owner}, mails.To(name+".alert"), "each address once; only owners")
 		assert.Error(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, To: []string{"x@example.com"}, Template: "nope"})
@@ -191,10 +192,11 @@ func TestHostServices(t *testing.T) {
 // and never the disabled one.
 func TestHostMailSkipsDisabled(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	ctx := t.Context()
 	off := dbtest.User(t, pool, f.OrgID, principal.RoleOwner)
-	_, err := pool.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", off)
+	_, err := sys.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", off)
 	require.NoError(t, err)
 	mails := &dbtest.Mails{}
 	h := keepHost(t, Config{Pool: pool, Box: newTestBox(t), Metrics: metrics.NewRegistry(), Emails: mails}, sdk.Module{Name: "td",
@@ -204,7 +206,7 @@ func TestHostMailSkipsDisabled(t *testing.T) {
 		return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, ToRoles: []string{principal.RoleOwner}, Template: "alert"})
 	}))
 	email := func(id uuid.UUID) (e string) {
-		require.NoError(t, pool.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
 		return e
 	}
 	assert.Equal(t, []string{email(f.OwnerID)}, mails.To("td.alert"), "the enabled owner only")

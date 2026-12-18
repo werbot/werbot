@@ -25,7 +25,7 @@ func TestE2EExecDeniedWithMessage(t *testing.T) {
 	s.denyDestructive(t, srv)
 	ctx := context.Background()
 	started := func() (n int) { // attempts before the rule reached the gateway ran
-		require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM session WHERE command = 'rm -rf /'").Scan(&n))
+		require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM session WHERE command = 'rm -rf /'").Scan(&n))
 		return n
 	}
 	before := started()
@@ -39,7 +39,7 @@ func TestE2EExecDeniedWithMessage(t *testing.T) {
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var n int
-		require.NoError(c, s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'session.deny'
+		require.NoError(c, s.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'session.deny'
 			AND target_type = 'resource' AND target_id = $1 AND data->>'reason' = 'denied' AND data->>'target' = 'rm -rf /'`,
 			srv.String()).Scan(&n))
 		assert.Positive(c, n)
@@ -75,12 +75,12 @@ func TestE2EExecApprovalApproved(t *testing.T) {
 
 	var command string
 	var classes []string
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT command, classes FROM session WHERE resource_id = $1 AND command IS NOT NULL
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT command, classes FROM session WHERE resource_id = $1 AND command IS NOT NULL
 		ORDER BY started_at DESC LIMIT 1`, srv).Scan(&command, &classes))
 	assert.Equal(t, "hostname", command)
 	assert.Equal(t, []string{"write"}, classes, "the class rule replaces the built-in class")
 	var kind string
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT data->>'kind' FROM audit_event
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT data->>'kind' FROM audit_event
 		WHERE action = 'access.request.approve' AND target_id = $1`, id).Scan(&kind))
 	assert.Equal(t, "command", kind)
 }
@@ -88,9 +88,9 @@ func TestE2EExecApprovalApproved(t *testing.T) {
 func TestE2EExecApprovalTimeout(t *testing.T) {
 	s, _, _ := approvalStack(t)
 	ctx := context.Background()
-	_, err := s.pool.Exec(ctx, "UPDATE org_setting SET command_approval_ttl = '30 seconds'") // the lowest allowed
+	_, err := s.sys.Exec(ctx, "UPDATE org_setting SET command_approval_ttl = '30 seconds'") // the lowest allowed
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = s.pool.Exec(ctx, "UPDATE org_setting SET command_approval_ttl = DEFAULT") })
+	t.Cleanup(func() { _, _ = s.sys.Exec(ctx, "UPDATE org_setting SET command_approval_ttl = DEFAULT") })
 
 	start := time.Now()
 	stdout, stderr, code := s.execSplit(t, "hostname")
@@ -120,7 +120,7 @@ func TestE2EMaskOutput(t *testing.T) {
 	}, settle, 100*time.Millisecond)
 
 	var sid string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT id::text FROM session WHERE command = $1 ORDER BY started_at DESC LIMIT 1",
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id::text FROM session WHERE command = $1 ORDER BY started_at DESC LIMIT 1",
 		cmd).Scan(&sid))
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url+"/api/recordings/"+sid+".cast", nil)

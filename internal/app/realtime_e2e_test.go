@@ -35,7 +35,7 @@ func TestE2EWebTerminal(t *testing.T) {
 	_, reason := sessionEnd(t, s.pool, uuid.MustParse(s.alice), srv)
 	assert.Equal(t, "closed", reason)
 	var front, kind, ip string
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT front, kind, host(client_ip) FROM session WHERE id = $1",
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT front, kind, host(client_ip) FROM session WHERE id = $1",
 		sid).Scan(&front, &kind, &ip))
 	assert.Equal(t, []string{"web", "terminal", "127.0.0.1"}, []string{front, kind, ip})
 	assert.Contains(t, s.recording(t, sid.String()), "echo hi", "the web session is recorded and verified")

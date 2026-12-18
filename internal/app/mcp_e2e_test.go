@@ -96,7 +96,7 @@ func TestMCPProxyAgentCatalog(t *testing.T) {
 	require.False(t, res.IsError, toolText(res))
 	assert.Equal(t, "issue", toolText(res))
 	var status string
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT status FROM agent_tool_call WHERE run_id = $1 AND tool = 'jira__get_issue'",
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT status FROM agent_tool_call WHERE run_id = $1 AND tool = 'jira__get_issue'",
 		s.agentRun(t)).Scan(&status))
 	assert.Equal(t, "ok", status)
 	m.close(t)

@@ -32,7 +32,7 @@ func (s agentStage) pg(t *testing.T) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
 	var id uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO resource (org_id, name, type, category, config, gateway_id)
+	require.NoError(t, s.sys.QueryRow(ctx, `INSERT INTO resource (org_id, name, type, category, config, gateway_id)
 		VALUES ($1, 'pg', 'postgres', 'databases', '{"host":"db","database":"shop","username":"app","secretTables":["public.secrets"]}', $2)
 		RETURNING id`, s.f.OrgID, s.f.GatewayID).Scan(&id))
 	require.NoError(t, s.stage4.d.Credential.Set(ctx, s.f.OrgID, id, credential.SlotPrimary, connector.CredentialPassword, primaryPW))
@@ -128,7 +128,7 @@ func newWriteEnv(t *testing.T) writeEnv {
 
 func (e writeEnv) startSession(t *testing.T, run *uuid.UUID) (id uuid.UUID) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id,
+	require.NoError(t, e.sys.QueryRow(context.Background(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id,
 		gateway_instance_id, client_ip, kind, target, agent_run_id) VALUES ($1, $2, $3, $4, $5, '10.0.0.1', 'stream', 'db:5432', $6) RETURNING id`,
 		e.f.OrgID, e.f.MemberID, e.pg, e.f.GatewayID, e.f.InstanceID, run).Scan(&id))
 	return id
@@ -137,7 +137,7 @@ func (e writeEnv) startSession(t *testing.T, run *uuid.UUID) (id uuid.UUID) {
 // approval inserts a command approval of run on resource through instance, decided ago when not pending.
 func (e writeEnv) approval(t *testing.T, run, resource, instance uuid.UUID, sha []byte, status string, ago time.Duration) (id uuid.UUID) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(), `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id,
+	require.NoError(t, e.sys.QueryRow(context.Background(), `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id,
 		resource_id, command, command_sha256, status, decided_at, expires_at, gateway_instance_id)
 		VALUES ($1, 'command', $2, $3, $4, 'UPDATE t SET a = 1', $5, $6::text,
 		        CASE WHEN $6::text = 'pending' THEN NULL ELSE now() - make_interval(secs => $7::float8) END, now() + interval '1 hour', $8)
@@ -213,7 +213,7 @@ func TestGetProbeCredential(t *testing.T) {
 	pg := s.pg(t)
 	gw := tunnel.Gateway{ID: s.f.GatewayID, InstanceID: s.f.InstanceID, OrgID: s.f.OrgID}
 	config := func(id uuid.UUID) (v int64) { // resource.updated_at in microseconds
-		require.NoError(t, s.pool.QueryRow(ctx, "SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM resource WHERE id = $1", id).Scan(&v))
+		require.NoError(t, s.sys.QueryRow(ctx, "SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM resource WHERE id = $1", id).Scan(&v))
 		return v
 	}
 	old := config(pg)
@@ -223,7 +223,7 @@ func TestGetProbeCredential(t *testing.T) {
 		t.Fatal("the probe did not get the agent_readonly credential")
 	}
 	var cred, res time.Time
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT c.updated_at, r.updated_at FROM resource r
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT c.updated_at, r.updated_at FROM resource r
 		JOIN credential c ON c.resource_id = r.id AND c.slot = 'agent_readonly' WHERE r.id = $1`, pg).Scan(&cred, &res))
 	assert.Equal(t, max(cred.UnixMicro(), res.UnixMicro()), version)
 

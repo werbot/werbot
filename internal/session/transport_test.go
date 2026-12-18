@@ -23,7 +23,7 @@ func TestStartStoresTransport(t *testing.T) {
 		id, err := start(transport)
 		require.NoError(t, err, transport)
 		var stored, audited string
-		require.NoError(t, e.pool.QueryRow(bg, `SELECT s.transport, a.data->>'transport' FROM session s
+		require.NoError(t, e.sys.QueryRow(bg, `SELECT s.transport, a.data->>'transport' FROM session s
 			JOIN audit_event a ON a.action = 'session.start' AND a.data->>'session_id' = s.id::text WHERE s.id = $1`, id).Scan(&stored, &audited))
 		assert.Equal(t, want, stored, transport)
 		assert.Equal(t, want, audited, transport)
@@ -32,6 +32,6 @@ func TestStartStoresTransport(t *testing.T) {
 	_, err := start("udp")
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 	var n int
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
 	assert.Equal(t, 4, n, "an unknown transport starts no session")
 }

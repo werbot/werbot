@@ -40,7 +40,7 @@ func TestUserCALazyOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range keys {
 		wg.Go(func() { // a fresh Service each: replicas with empty caches
-			ca, err := New(pool, nil, svc.cfg).UserCA(ctx, org)
+			ca, err := New(svc.pool, nil, svc.cfg).UserCA(ctx, org)
 			if assert.NoError(t, err) {
 				keys[i] = authorizedLine(ca.PublicKey())
 			}

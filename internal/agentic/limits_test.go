@@ -69,6 +69,7 @@ func TestAgentDBLimits(t *testing.T) {
 	}
 
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 2)
 	got, err := svc.CheckRun(bg, f.OrgID, run)
@@ -76,13 +77,13 @@ func TestAgentDBLimits(t *testing.T) {
 	assert.Equal(t, [4]int64{1000, 1 << 20, int64(30 * time.Second), 1000},
 		[4]int64{int64(got.MaxRows), got.MaxResultBytes, int64(got.StatementTimeout), int64(got.MaxQueries)}, "no limits: the defaults")
 
-	exec(t, pool, `UPDATE agent SET limits = '{"max_rows": 50, "max_result_bytes": 2048, "statement_timeout": 5, "max_queries": 3}' WHERE id = $1`, agent)
+	exec(t, sys, `UPDATE agent SET limits = '{"max_rows": 50, "max_result_bytes": 2048, "statement_timeout": 5, "max_queries": 3}' WHERE id = $1`, agent)
 	got, err = svc.CheckRun(bg, f.OrgID, run)
 	require.NoError(t, err)
 	assert.Equal(t, [4]int64{50, 2048, int64(5 * time.Second), 3},
 		[4]int64{int64(got.MaxRows), got.MaxResultBytes, int64(got.StatementTimeout), int64(got.MaxQueries)}, "the agent's limits")
 
-	exec(t, pool, `UPDATE agent SET limits = '{"max_rows": 100001}' WHERE id = $1`, agent)
+	exec(t, sys, `UPDATE agent SET limits = '{"max_rows": 100001}' WHERE id = $1`, agent)
 	_, err = svc.CheckRun(bg, f.OrgID, run)
 	require.Error(t, err, "stored limits out of range refuse the run")
 }

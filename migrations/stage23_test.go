@@ -156,6 +156,7 @@ func TestMigrations23(t *testing.T) {
 // target CA, other host CA columns or a renewal.
 func TestStage23Triggers(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	host := f.SSHHost(t, pool, 5, time.Now(), time.Now().Add(time.Hour))
@@ -183,13 +184,13 @@ func TestStage23Triggers(t *testing.T) {
 	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
-		_, err := pool.Exec(ctx, sql, args...)
+		_, err := sys.Exec(ctx, sql, args...)
 		require.NoError(t, err)
 	}
 
-	require.NoError(t, insertCA(pool, f.OrgID, "host", "standby", ""))
+	require.NoError(t, insertCA(sys, f.OrgID, "host", "standby", ""))
 	expect("insert host CA", true)
-	require.NoError(t, insertCA(pool, f.OrgID, "target", "standby", ""))
+	require.NoError(t, insertCA(sys, f.OrgID, "target", "standby", ""))
 	expect("insert target CA", false)
 	exec(`UPDATE org_ca SET created_at = now() - interval '1 day' WHERE org_id = $1 AND purpose = 'host'`, f.OrgID)
 	expect("host CA created_at", false)

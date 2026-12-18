@@ -66,7 +66,7 @@ func TestRunShutdownClosesStreams(t *testing.T) {
 	require.NoError(t, c.stops[0]())
 	assert.Equal(t, ReasonError, readClose(t, p))
 	assert.Equal(t, ReasonError, readClose(t, gw))
-	_, ok := lastSeen(t, c.pool, b.cfg.InstanceID)
+	_, ok := lastSeen(t, c.sys, b.cfg.InstanceID)
 	assert.False(t, ok, "row removed on exit")
 	_, err = b.Observe(context.Background(), principal.Principal{}, uuid.New())
 	assert.ErrorIs(t, err, apperr.ErrUnavailable)

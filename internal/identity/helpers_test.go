@@ -29,12 +29,18 @@ var testPasswordHash = sync.OnceValue(func() string {
 
 func newTestService(t *testing.T) (*Service, *pgxpool.Pool, *dbtest.Mails) {
 	t.Helper()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
 	q := &dbtest.Mails{}
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
 	cfg := Config{WebURL: "https://werbot.test", SecureCookies: true, Box: box, Metrics: metrics.NewRegistry()}
-	return New(pool, q, cfg), pool, q
+	return New(app, q, cfg), dbtest.SystemPool(t, app), q
+}
+
+// sysOf is the werbot_system pool of the database of svc: raw SQL of a test.
+func sysOf(t testing.TB, svc *Service) *pgxpool.Pool {
+	t.Helper()
+	return dbtest.SystemPool(t, svc.pool)
 }
 
 func seedOrg(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {

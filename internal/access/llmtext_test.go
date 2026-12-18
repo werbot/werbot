@@ -51,7 +51,7 @@ func TestMaskForLLM(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, got, "a secrets error returns no text")
 
-	bare := access.New(x.pool, x.q, x.set, access.Config{})
+	bare := access.New(x.app, x.q, x.set, access.Config{})
 	got, err = bare.MaskForLLM(bg, x.f.OrgID, nil, text)
 	require.Error(t, err)
 	assert.Empty(t, got, "without Mask and Secrets nothing is masked, so no text")

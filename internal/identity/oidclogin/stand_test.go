@@ -23,7 +23,8 @@ import (
 // stand is werbot's OIDC routes in front of an oidctest.OP.
 type stand struct {
 	t     *testing.T
-	pool  *pgxpool.Pool
+	app   *pgxpool.Pool // werbot_app: for a Service or a job client of the test
+	pool  *pgxpool.Pool // werbot_system: raw SQL
 	box   *secretbox.Box
 	op    *oidctest.OP
 	srv   *httptest.Server
@@ -37,15 +38,16 @@ type stand struct {
 
 func newStand(t *testing.T) *stand {
 	t.Helper()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
-	s := &stand{t: t, pool: pool, box: box, op: oidctest.NewOP(t), store: NewStore(pool, box), org: dbtest.Org(t, pool)}
+	s := &stand{t: t, app: app, pool: pool, box: box, op: oidctest.NewOP(t), store: NewStore(app, box), org: dbtest.Org(t, pool)}
 	s.admin = principal.Principal{OrgID: s.org, UserID: dbtest.User(t, pool, s.org, principal.RoleAdmin), Role: principal.RoleAdmin}
 	var h http.Handler
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
 	t.Cleanup(s.srv.Close)
-	s.svc = identity.New(pool, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box})
+	s.svc = identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box})
 	s.cfg = Config{WebURL: s.srv.URL, HashKey: bytes.Repeat([]byte{1}, 32), BlockKey: bytes.Repeat([]byte{2}, 32), HTTPClient: s.op.Client()}
 	h = Handler(s.svc, s.store, s.cfg)
 	s.idp, err = s.store.Create(context.Background(), s.admin, IdP{Name: "corp", Issuer: s.op.URL, ClientID: oidctest.ClientID,

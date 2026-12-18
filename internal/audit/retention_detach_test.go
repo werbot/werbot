@@ -62,7 +62,7 @@ func (e retEnv) holdParent(t *testing.T) pgx.Tx {
 // hold opens a transaction that runs sql and keeps its locks until it ends.
 func (e retEnv) hold(t *testing.T, sql string, args ...any) pgx.Tx {
 	t.Helper()
-	tx, err := e.pool.Begin(context.Background())
+	tx, err := e.sys.Begin(context.Background())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	_, err = tx.Exec(t.Context(), sql, args...)
@@ -150,7 +150,7 @@ func TestRetentionResumesDetach(t *testing.T) {
 	require.Equal(t, "55P03", pe.Code)
 	require.NoError(t, reader.Rollback(t.Context()))
 	var pending bool
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT inhdetachpending FROM pg_inherits WHERE inhrelid = 'audit_event_202001'::regclass").Scan(&pending))
 	require.True(t, pending)
 	_, err = e.owner.Exec(t.Context(), "ALTER TABLE query_event DETACH PARTITION query_event_202001")

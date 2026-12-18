@@ -90,7 +90,7 @@ func TestStoreRefsAnyScheme(t *testing.T) {
 	}
 	res1 := e.f.ResourceID
 	res2 := dbtest.Resource(t, e.pool, e.f.OrgID, "db2", nil)
-	_, err := e.pool.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", e.f.GatewayID, res2)
+	_, err := e.sys.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", e.f.GatewayID, res2)
 	require.NoError(t, err)
 	require.NoError(t, e.svc.SetRef(e.ctx, e.f.OrgID, res1, credential.SlotPrimary, connector.CredentialPassword, "fake://mainx/db#k"))
 	require.NoError(t, e.svc.SetRef(e.ctx, e.f.OrgID, res2, credential.SlotPrimary, connector.CredentialPassword, "vault://vlt/secret/app#k"))

@@ -31,7 +31,7 @@ func remoteStack(t *testing.T) (*stack, uuid.UUID, *remoteReplica) {
 // mcpSessionOf is the MCP client session of alice's agent "claude-code".
 func (s *stack) mcpSessionOf(t *testing.T) (session, agent uuid.UUID, clientID string) {
 	t.Helper()
-	require.NoError(t, s.pool.QueryRow(context.Background(), `SELECT c.id, c.agent_id, c.client_id FROM cli_session c
+	require.NoError(t, s.sys.QueryRow(context.Background(), `SELECT c.id, c.agent_id, c.client_id FROM cli_session c
 		JOIN agent a ON a.id = c.agent_id WHERE a.name = 'claude-code' AND a.sponsor_user_id = $1`, s.alice).Scan(&session, &agent, &clientID))
 	return session, agent, clientID
 }
@@ -75,7 +75,7 @@ func TestE2ERemoteMCPFlow(t *testing.T) {
 	session, agent, clientID := s.mcpSessionOf(t)
 	assert.Equal(t, r.clientID, clientID)
 	var run uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT id FROM agent_run WHERE cli_session_id = $1", session).Scan(&run))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id FROM agent_run WHERE cli_session_id = $1", session).Scan(&run))
 	assert.Equal(t, 1, s.count(t, "SELECT count(*) FROM agent_run WHERE agent_id = $1", agent), "one run of the session")
 	assert.Equal(t, 3, s.count(t, "SELECT count(*) FROM agent_tool_call WHERE run_id = $1 AND source = 'server'", run))
 	assert.Equal(t, 0, s.count(t, "SELECT count(*) FROM agent_tool_call WHERE run_id = $1 AND source <> 'server'", run))
@@ -131,7 +131,7 @@ func TestE2ERemoteMCPRunGates(t *testing.T) {
 	_, agent, _ := s.mcpSessionOf(t)
 	ctx := context.Background()
 	exec := func(sql string) {
-		_, err := s.pool.Exec(ctx, sql, agent)
+		_, err := s.sys.Exec(ctx, sql, agent)
 		require.NoError(t, err)
 	}
 	before := s.gatewaySessions(t, agent)

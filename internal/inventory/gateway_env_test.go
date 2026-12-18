@@ -56,7 +56,7 @@ func (e gwEnv) newPool(t *testing.T, name string) inventory.Gateway {
 func (e gwEnv) count(t *testing.T, sql string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), sql, args...).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), sql, args...).Scan(&n))
 	return n
 }
 
@@ -65,7 +65,7 @@ func (e gwEnv) poolKey(t *testing.T, gatewayID uuid.UUID) gossh.Signer {
 	t.Helper()
 	var ct []byte
 	var keyID string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT host_key_ciphertext, host_key_key_id FROM gateway WHERE id = $1", gatewayID).Scan(&ct, &keyID))
 	assert.Equal(t, e.box.KeyID(), keyID)
 	plain, err := e.box.Open(ct, keyID)

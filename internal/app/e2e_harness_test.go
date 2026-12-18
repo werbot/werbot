@@ -51,6 +51,7 @@ type apiClients struct {
 // instance (gateway.Serve) and an in-process SSH target.
 type stack struct {
 	pool      *pgxpool.Pool
+	sys       *pgxpool.Pool // raw test SQL runs as werbot_system
 	api       apiClients
 	key       gossh.Signer // alice's key, added with AddSSHKey
 	gatewayID uuid.UUID
@@ -88,7 +89,7 @@ func startStackEnv(t *testing.T, extra func(httpAddr string) map[string]string, 
 		maps.Copy(vars, extra(httpAddr))
 	}
 	r := startRun(t, []string{"server"}, env(vars)).healthy(t)
-	s := &stack{pool: pool, url: r.api, target: sshtest.StartTarget(t, "target-secret", nil, opts...)}
+	s := &stack{pool: pool, sys: dbtest.SystemPool(t, pool), url: r.api, target: sshtest.StartTarget(t, "target-secret", nil, opts...)}
 	ctx := context.Background()
 
 	hc, _ := jarClient(t, http.DefaultTransport)
@@ -294,7 +295,7 @@ func instanceClient(t *testing.T, dataDir string) gatewayv1connect.TunnelService
 func (s *stack) count(t *testing.T, query string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, s.pool.QueryRow(context.Background(), query, args...).Scan(&n))
+	require.NoError(t, s.sys.QueryRow(context.Background(), query, args...).Scan(&n))
 	return n
 }
 

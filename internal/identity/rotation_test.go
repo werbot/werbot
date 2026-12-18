@@ -224,7 +224,7 @@ func TestListCAs(t *testing.T) {
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
 
-	require.NoError(t, oauth.EnsureSigningKey(ctx, pool, svc.cfg.Box)) // made at bootstrap
+	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box)) // made at bootstrap
 	cas, err := svc.ListCAs(ctx, owner)
 	require.NoError(t, err)
 	require.Len(t, cas, 4)
@@ -232,7 +232,7 @@ func TestListCAs(t *testing.T) {
 	require.NoError(t, err)
 	user, err := svc.UserCAPublicKeys(ctx, f.OrgID)
 	require.NoError(t, err)
-	as, err := oauth.ReadState(ctx, pool)
+	as, err := oauth.ReadState(ctx, svc.pool)
 	require.NoError(t, err)
 	assert.Equal(t, []CA{
 		{Purpose: CAPurposeUser, Generation: 1, PublicKey: user[0], RotationState: "standby"},

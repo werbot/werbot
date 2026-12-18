@@ -40,7 +40,7 @@ func (e gwEnv) enroll(t *testing.T, tok, host string) inventory.Enrollment {
 func (e gwEnv) uses(t *testing.T, tok string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT uses FROM gateway_join_token WHERE token_hash = sha256($1::bytea)", []byte(secret(tok))).Scan(&n))
 	return n
 }
@@ -60,7 +60,7 @@ func TestEnrollCreatesInstance(t *testing.T) {
 	assert.WithinDuration(t, time.Now().Add(inventory.CertTTL), cert.NotAfter, time.Minute)
 
 	var serial, host, ip string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT cert_serial, hostname, host(client_ip) FROM gateway_instance WHERE id = $1", en.InstanceID).Scan(&serial, &host, &ip))
 	assert.Equal(t, cert.SerialNumber.Text(16), serial)
 	assert.Equal(t, "gw-a", host)
@@ -82,7 +82,7 @@ func TestEnrollCreatesInstance(t *testing.T) {
 	var orgID uuid.UUID
 	var actor *uuid.UUID
 	var raw []byte
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT actor_kind, actor_user_id, org_id, data FROM audit_event WHERE action = 'gateway.instance.enroll' AND target_id = $1",
 		en.InstanceID.String()).Scan(&kind, &actor, &orgID, &raw))
 	assert.Equal(t, "gateway", kind)
@@ -135,7 +135,7 @@ func TestEnrollRejects(t *testing.T) {
 
 	expiredID, expired, _, err := e.gw.CreateJoinToken(e.ctx, g.ID, 0, 0)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(context.Background(), "UPDATE gateway_join_token SET expires_at = now() - interval '1 second' WHERE id = $1", expiredID)
+	_, err = e.sys.Exec(context.Background(), "UPDATE gateway_join_token SET expires_at = now() - interval '1 second' WHERE id = $1", expiredID)
 	require.NoError(t, err)
 	revokedID, revoked, _, err := e.gw.CreateJoinToken(e.ctx, g.ID, 0, 0)
 	require.NoError(t, err)

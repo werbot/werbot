@@ -102,7 +102,7 @@ func TestSnapshotBuildDenyAllOnCompileError(t *testing.T) {
 	gw, _ := s.gatewayPool(ctx, t, owner)
 	_, err := dbtest.OwnerPool(t, s.pool).Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
 	require.NoError(t, err)
-	_, err = s.pool.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
+	_, err = s.sys.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
 	require.NoError(t, err)
 
 	snap, err := buildSnapshot(context.Background(), newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Snapshots, org, gw)
@@ -125,7 +125,7 @@ func TestSnapshotUserCAKeys(t *testing.T) {
 	snap, err := buildSnapshot(context.Background(), b, org, gw)
 	require.NoError(t, err)
 	var stored string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT public_key FROM org_ca WHERE org_id = $1 AND purpose = 'user'", org).Scan(&stored))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT public_key FROM org_ca WHERE org_id = $1 AND purpose = 'user'", org).Scan(&stored))
 	assert.Equal(t, []string{stored}, snap.GetUserCaKeys())
 	want, err := s.d.Identity.UserCAPublicKeys(ctx, org)
 	require.NoError(t, err)
@@ -146,7 +146,7 @@ func TestSessionStartRequiresMember(t *testing.T) {
 	_, otherOrg, stranger := s.org(t, "owner")
 	require.NotEqual(t, org, otherOrg)
 	var instance uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO gateway_instance (gateway_id, org_id, hostname, cert_serial, cert_expires_at)
+	require.NoError(t, s.sys.QueryRow(ctx, `INSERT INTO gateway_instance (gateway_id, org_id, hostname, cert_serial, cert_expires_at)
 		VALUES ($1, $2, 'h', 'ab', now() + interval '1 hour') RETURNING id`, gw, org).Scan(&instance))
 	sessions := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Sessions
 	start := tunnel.SessionStart{OrgID: org, GatewayID: gw, InstanceID: instance, ResourceID: uuid.MustParse(ids[0]),
@@ -159,14 +159,14 @@ func TestSessionStartRequiresMember(t *testing.T) {
 		require.ErrorIs(t, err, apperr.ErrNotFound, name)
 	}
 	var n int
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM session`).Scan(&n))
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT count(*) FROM session`).Scan(&n))
 	assert.Zero(t, n, "no session row for a non-member")
 
 	start.UserID = owner
 	id, err := sessions.Start(context.Background(), start)
 	require.NoError(t, err)
 	var user uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT user_id FROM session WHERE id = $1`, id).Scan(&user))
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT user_id FROM session WHERE id = $1`, id).Scan(&user))
 	assert.Equal(t, owner, user)
 }
 

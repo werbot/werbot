@@ -24,6 +24,7 @@ import (
 // pool, notifies werbot_org_changed and the next request goes to the database.
 func TestTunnelAuthCacheDroppedOnDelete(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	httpAddr := freeAddr(t)
 	cfg := config.Config{HTTPAddr: httpAddr, MetricsAddr: freeAddr(t), GatewayAddr: freeAddr(t), Env: "development",
 		PublicURL: "http://" + httpAddr, WebEmbedded: true}
@@ -54,9 +55,9 @@ func TestTunnelAuthCacheDroppedOnDelete(t *testing.T) {
 	cached := func(e enrolled) {
 		t.Helper()
 		var serial string
-		require.NoError(t, pool.QueryRow(ctx, "SELECT cert_serial FROM gateway_instance WHERE id = $1", e.res.GetInstanceId()).Scan(&serial))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT cert_serial FROM gateway_instance WHERE id = $1", e.res.GetInstanceId()).Scan(&serial))
 		setSerial := func(s string) {
-			_, err := pool.Exec(ctx, "UPDATE gateway_instance SET cert_serial = $2 WHERE id = $1", e.res.GetInstanceId(), s)
+			_, err := sys.Exec(ctx, "UPDATE gateway_instance SET cert_serial = $2 WHERE id = $1", e.res.GetInstanceId(), s)
 			require.NoError(t, err)
 		}
 		require.Eventually(t, func() bool {

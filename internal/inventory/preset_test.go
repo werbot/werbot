@@ -54,7 +54,7 @@ func (e presetEnv) create(t *testing.T, req *werbotv1.CreateResourcePresetReques
 
 func (e presetEnv) auditCount(t *testing.T, action string) (n int) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM audit_event WHERE action = $1 AND target_type = 'resource_preset' AND actor_user_id = $2", action, e.owner).Scan(&n))
 	return n
 }

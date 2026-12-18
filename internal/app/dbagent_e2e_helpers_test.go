@@ -171,7 +171,7 @@ func (s *stack) pendingQuery(t *testing.T, sql string) string {
 	t.Helper()
 	var id string
 	require.Eventually(t, func() bool {
-		return s.pool.QueryRow(context.Background(), `SELECT id::text FROM approval WHERE status = 'pending'
+		return s.sys.QueryRow(context.Background(), `SELECT id::text FROM approval WHERE status = 'pending'
 			AND command LIKE '-- database: %' AND right(command, length($1) + 1) = E'\n' || $1`, sql).Scan(&id) == nil
 	}, 5*time.Second, 50*time.Millisecond)
 	return id

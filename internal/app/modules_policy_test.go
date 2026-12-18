@@ -21,13 +21,14 @@ import (
 // recorded decisions.
 func TestModuleHostPolicy(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	var host sdk.Host
 	mods := []sdk.Module{{Name: "policywire", Init: func(_ context.Context, h sdk.Host) error { host = h; return nil }}}
 	startServe(t, config.Config{HTTPAddr: freeAddr(t), AuditRetention: 8760 * time.Hour}, pool, mods, fstest.MapFS{}, slog.New(slog.DiscardHandler))
 	assert.Equal(t, 8760*time.Hour, host.AuditRetention())
 
-	_, err := pool.Exec(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, started_at)
+	_, err := sys.Exec(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, started_at)
 		VALUES ($1, $2, $3, $4, $5, '10.0.0.1', now() - interval '1 minute')`, f.OrgID, f.MemberID, f.ResourceID, f.GatewayID, f.InstanceID)
 	require.NoError(t, err)
 	sim, err := host.Policy().Simulate(t.Context(), f.OrgID, nil, time.Now().Add(-time.Hour), time.Now().Add(time.Minute))

@@ -38,6 +38,7 @@ var auditExportDir = flag.String("audit-export", "", "absolute directory of the 
 type auditStand struct {
 	dir   string
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // raw test SQL runs as werbot_system
 	org   uuid.UUID
 	web   *http.Client
 	base  string
@@ -52,13 +53,14 @@ func startAuditStand(t *testing.T) *auditStand {
 		t.Skip("no -audit-export: run make e2e-audit")
 	}
 	pool, _ := dbtest.New(t)
-	a := &auditStand{dir: *auditExportDir, pool: pool, out: t.TempDir()}
+	sys := dbtest.SystemPool(t, pool)
+	a := &auditStand{dir: *auditExportDir, pool: pool, sys: dbtest.SystemPool(t, pool), out: t.TempDir()}
 	a.serve(t)
 	a.web, _ = jarClient(t, http.DefaultTransport)
 	ctx := context.Background()
 	_, err := werbotv1connect.NewAuthServiceClient(a.web, a.base).Setup(ctx, connect.NewRequest(ownerSetup))
 	require.NoError(t, err)
-	require.NoError(t, pool.QueryRow(ctx, "SELECT id FROM organization").Scan(&a.org))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT id FROM organization").Scan(&a.org))
 
 	ca := a.file(t, "ca.pem")
 	all := []string{"audit", "sessions", "queries", "tool_calls"}
@@ -141,7 +143,7 @@ func (a *auditStand) load(t *testing.T, n int) []string {
 	t.Helper()
 	ctx := context.Background()
 	var mark time.Time
-	require.NoError(t, a.pool.QueryRow(ctx, "SELECT now()").Scan(&mark))
+	require.NoError(t, a.sys.QueryRow(ctx, "SELECT now()").Scan(&mark))
 	teams := werbotv1connect.NewTeamServiceClient(a.web, a.base)
 	for i := range n / 10 {
 		_, err := teams.CreateTeam(ctx, connect.NewRequest(&werbotv1.CreateTeamRequest{Name: "team-" + strconv.Itoa(i) + "-" + uuid.NewString()[:8]}))
@@ -158,7 +160,7 @@ func (a *auditStand) load(t *testing.T, n int) []string {
 			return nil
 		}))
 	}
-	rows, err := a.pool.Query(ctx, "SELECT id::text FROM audit_event WHERE org_id = $1 AND created_at >= $2 ORDER BY xid, id", a.org, mark)
+	rows, err := a.sys.Query(ctx, "SELECT id::text FROM audit_event WHERE org_id = $1 AND created_at >= $2 ORDER BY xid, id", a.org, mark)
 	require.NoError(t, err)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

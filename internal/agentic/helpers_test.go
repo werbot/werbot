@@ -32,9 +32,9 @@ type event struct {
 }
 
 // events lists the audit events of action in insertion order.
-func events(t *testing.T, pool *pgxpool.Pool, action string) []event {
+func events(t *testing.T, sys *pgxpool.Pool, action string) []event {
 	t.Helper()
-	rows, err := pool.Query(bg,
+	rows, err := sys.Query(bg,
 		"SELECT actor_user_id, actor_kind, target_id, data FROM audit_event WHERE action = $1 ORDER BY id", action)
 	require.NoError(t, err)
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (event, error) {
@@ -50,9 +50,9 @@ func events(t *testing.T, pool *pgxpool.Pool, action string) []event {
 }
 
 // exec runs sql in the test database.
-func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+func exec(t *testing.T, sys *pgxpool.Pool, sql string, args ...any) {
 	t.Helper()
-	_, err := pool.Exec(bg, sql, args...)
+	_, err := sys.Exec(bg, sql, args...)
 	require.NoError(t, err)
 }
 
@@ -64,24 +64,24 @@ type runState struct {
 	Ended        bool
 }
 
-func stateOf(t *testing.T, pool *pgxpool.Pool, runID uuid.UUID) runState {
+func stateOf(t *testing.T, sys *pgxpool.Pool, runID uuid.UUID) runState {
 	t.Helper()
 	var s runState
-	require.NoError(t, pool.QueryRow(bg,
+	require.NoError(t, sys.QueryRow(bg,
 		"SELECT status, denials_in_row, end_reason, ended_at IS NOT NULL FROM agent_run WHERE id = $1", runID).
 		Scan(&s.Status, &s.DenialsInRow, &s.EndReason, &s.Ended))
 	return s
 }
 
 // pause sets run to paused with denials denials in a row.
-func pause(t *testing.T, pool *pgxpool.Pool, runID uuid.UUID, denials int) {
+func pause(t *testing.T, sys *pgxpool.Pool, runID uuid.UUID, denials int) {
 	t.Helper()
-	exec(t, pool, "UPDATE agent_run SET status = 'paused', denials_in_row = $2 WHERE id = $1", runID, denials)
+	exec(t, sys, "UPDATE agent_run SET status = 'paused', denials_in_row = $2 WHERE id = $1", runID, denials)
 }
 
 // end sets run to ended ago (a Postgres interval text) with reason client_exit.
-func end(t *testing.T, pool *pgxpool.Pool, runID uuid.UUID, ago string) {
+func end(t *testing.T, sys *pgxpool.Pool, runID uuid.UUID, ago string) {
 	t.Helper()
-	exec(t, pool, "UPDATE agent_run SET status = 'ended', ended_at = now() - $2::interval, end_reason = 'client_exit' WHERE id = $1",
+	exec(t, sys, "UPDATE agent_run SET status = 'ended', ended_at = now() - $2::interval, end_reason = 'client_exit' WHERE id = $1",
 		runID, ago)
 }

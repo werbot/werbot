@@ -171,11 +171,12 @@ func TestRunServerUnreachableDB(t *testing.T) {
 
 func TestRunMigrateTwice(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	getenv := env(map[string]string{"WERBOT_DATABASE_URL": url, "WERBOT_PUBLIC_URL": testPublicURL, "WERBOT_SECRET_KEY": testSecretKey})
 	require.NoError(t, Run(context.Background(), []string{"migrate"}, getenv, io.Discard))
 	require.NoError(t, Run(context.Background(), []string{"migrate"}, getenv, io.Discard))
 	var ok bool
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT to_regclass('river_job') IS NOT NULL").Scan(&ok))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT to_regclass('river_job') IS NOT NULL").Scan(&ok))
 	assert.True(t, ok)
 }
 

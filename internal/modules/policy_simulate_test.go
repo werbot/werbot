@@ -90,7 +90,7 @@ func TestCompare(t *testing.T) {
 // twice against a blocklist of 50 000 networks and reports the peak heap.
 func BenchmarkSimulate(b *testing.B) {
 	w := newPolicyWorld(b)
-	_, err := w.pool.Exec(b.Context(), `INSERT INTO ip_blocklist (cidr, source)
+	_, err := w.sys.Exec(b.Context(), `INSERT INTO ip_blocklist (cidr, source)
 		SELECT format('11.%s.%s.0/24', i / 256, i % 256)::cidr, 'bench' FROM generate_series(0, 49999) i`)
 	require.NoError(b, err)
 	h := hostPolicy{policy: w.cfg.Policy, history: w.cfg.History}

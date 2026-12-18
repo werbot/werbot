@@ -54,7 +54,7 @@ func (e env) history(t *testing.T) []Recorded {
 func (e env) agentOf(t *testing.T, run uuid.UUID) *uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT agent_id FROM agent_run WHERE id = $1", run).Scan(&id))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT agent_id FROM agent_run WHERE id = $1", run).Scan(&id))
 	return &id
 }
 
@@ -102,7 +102,7 @@ func TestHistorySessions(t *testing.T) {
 func (e env) queryEvent(t *testing.T, org, session uuid.UUID, kind, decision string, at time.Time) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(bg, `INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, decision)
+	require.NoError(t, e.sys.QueryRow(bg, `INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, decision)
 		VALUES ($1, $2, $3, $4, $4 || ' text', 'app', '{read}', $5) RETURNING id`, org, session, at, kind, decision).Scan(&id))
 	return id
 }

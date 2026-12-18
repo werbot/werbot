@@ -68,6 +68,7 @@ func TestSubscriptionsHandlers(t *testing.T) {
 
 func TestServeModuleSubscribe(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	freeCh, paidCh := make(chan string, 4), make(chan string, 4)
 	var freeHost sdk.Host
 	initCalled := false
@@ -89,7 +90,7 @@ func TestServeModuleSubscribe(t *testing.T) {
 	var got string
 	require.Eventually(t, func() bool {
 		for _, n := range [][2]string{{"werbot_test_paid", "x"}, {"werbot_test_free", "hello"}} {
-			_, err := pool.Exec(t.Context(), "SELECT pg_notify($1, $2)", n[0], n[1])
+			_, err := sys.Exec(t.Context(), "SELECT pg_notify($1, $2)", n[0], n[1])
 			if err != nil {
 				return false
 			}

@@ -160,7 +160,7 @@ func (v *vaultStack) fetchAudit(t *testing.T, sid, resource uuid.UUID) map[strin
 	var raw []byte
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var actor, target string
-		require.NoError(c, v.pool.QueryRow(context.Background(), `SELECT data, actor_kind, target_type || ':' || target_id FROM audit_event
+		require.NoError(c, v.sys.QueryRow(context.Background(), `SELECT data, actor_kind, target_type || ':' || target_id FROM audit_event
 			WHERE action = 'secret.fetch' AND data->>'session_id' = $1`, sid.String()).Scan(&raw, &actor, &target))
 		assert.Equal(c, [2]string{"gateway", "resource:" + resource.String()}, [2]string{actor, target})
 	}, 20*time.Second, 100*time.Millisecond)
@@ -173,7 +173,7 @@ func (v *vaultStack) fetchAudit(t *testing.T, sid, resource uuid.UUID) map[strin
 func (v *vaultStack) endReason(t *testing.T, sid uuid.UUID) string {
 	t.Helper()
 	var reason string
-	require.NoError(t, v.pool.QueryRow(context.Background(), "SELECT end_reason FROM session WHERE id = $1", sid).Scan(&reason))
+	require.NoError(t, v.sys.QueryRow(context.Background(), "SELECT end_reason FROM session WHERE id = $1", sid).Scan(&reason))
 	return reason
 }
 

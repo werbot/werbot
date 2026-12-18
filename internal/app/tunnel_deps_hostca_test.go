@@ -66,7 +66,7 @@ func TestSnapshotHostCA(t *testing.T) {
 	assert.Empty(t, snap.GetHostCaKeys())
 	assert.Empty(t, snap.GetRevokedHostSerials())
 	var n int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM org_ca WHERE org_id = $1 AND purpose IN ('target', 'host')", org).Scan(&n))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM org_ca WHERE org_id = $1 AND purpose IN ('target', 'host')", org).Scan(&n))
 	assert.Zero(t, n, "a snapshot build creates no CA")
 
 	host := s.enrollHost(ctx, t, p)
@@ -98,7 +98,7 @@ func TestSnapshotHostCADenyAll(t *testing.T) {
 	require.NoError(t, s.d.Hosts.Revoke(ctx, p, host.HostID))
 	_, err := dbtest.OwnerPool(t, s.pool).Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
 	require.NoError(t, err)
-	_, err = s.pool.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
+	_, err = s.sys.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
 	require.NoError(t, err)
 
 	snap, err := buildSnapshot(context.Background(), newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Snapshots, org, gw)

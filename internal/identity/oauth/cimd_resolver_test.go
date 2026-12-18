@@ -24,7 +24,8 @@ import (
 // Expires - Date, within 5 minutes and 24 hours; a cached document is not
 // fetched again until it expires.
 func TestCIMDResolveAndCache(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	ctx := context.Background()
 	date := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	for name, c := range map[string]struct {
@@ -46,7 +47,7 @@ func TestCIMDResolveAndCache(t *testing.T) {
 		"bad expires": {http.Header{"Date": {date.Format(http.TimeFormat)}, "Expires": {"0"}}, 5 * time.Minute},
 	} {
 		doc := cimdServer(t, validDoc, c.headers)
-		r := doc.resolver(pool)
+		r := doc.resolver(app)
 		md, err := r.Resolve(ctx, doc.clientID)
 		require.NoError(t, err, name)
 		assert.Equal(t, doc.clientID, md.ClientID, name)
@@ -61,7 +62,7 @@ func TestCIMDResolveAndCache(t *testing.T) {
 	}
 
 	doc := cimdServer(t, validDoc, nil)
-	r := doc.resolver(pool)
+	r := doc.resolver(app)
 	_, err := r.Resolve(ctx, doc.clientID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, "UPDATE oauth_client_metadata SET expires_at = now() - interval '1 second' WHERE client_id = $1", doc.clientID)
@@ -88,7 +89,8 @@ func TestCIMDResolveCLI(t *testing.T) {
 // TestCIMDNoRedirects: a redirect is an error and its Location is never
 // requested, even with a client that would follow it.
 func TestCIMDNoRedirects(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	var second atomic.Int32
 	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		second.Add(1)
@@ -99,7 +101,7 @@ func TestCIMDNoRedirects(t *testing.T) {
 	doc.answer(http.StatusFound, nil)
 
 	follows := doc.Client() // default CheckRedirect: follows up to 10 redirects
-	r := oauth.NewCIMDResolver(pool, follows, nil)
+	r := oauth.NewCIMDResolver(app, follows, nil)
 	_, err := r.Resolve(context.Background(), doc.clientID)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apperr.ErrInvalidArgument)
@@ -111,7 +113,8 @@ func TestCIMDNoRedirects(t *testing.T) {
 // document is an error; the row records it (document NULL, error set,
 // expired) and the next Resolve fetches again.
 func TestCIMDRejects(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	ctx := context.Background()
 	big := func(id string) []byte {
 		b := cimdDoc(id, map[string]any{"client_name": "x"})
@@ -132,7 +135,7 @@ func TestCIMDRejects(t *testing.T) {
 	} {
 		doc := cimdServer(t, validDoc, nil)
 		doc.answer(c.status, c.body(doc.clientID))
-		r := doc.resolver(pool)
+		r := doc.resolver(app)
 		_, err := r.Resolve(ctx, doc.clientID)
 		require.Error(t, err, name)
 		assert.ErrorIs(t, err, apperr.ErrInvalidArgument, name)
@@ -155,12 +158,12 @@ func TestCIMDRejects(t *testing.T) {
 		b := cimdDoc(id, nil)
 		return append(b, bytes.Repeat([]byte(" "), oauth.CIMDMaxBytes-len(b))...)
 	}, nil)
-	_, err := doc.resolver(pool).Resolve(ctx, doc.clientID)
+	_, err := doc.resolver(app).Resolve(ctx, doc.clientID)
 	require.NoError(t, err)
 
 	// A failure after an expired good document drops it; a later success caches again.
 	doc = cimdServer(t, validDoc, nil)
-	r := doc.resolver(pool)
+	r := doc.resolver(app)
 	_, err = r.Resolve(ctx, doc.clientID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, "UPDATE oauth_client_metadata SET expires_at = now() WHERE client_id = $1", doc.clientID)

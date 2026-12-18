@@ -18,7 +18,7 @@ func TestKeyStoreInUse(t *testing.T) {
 	svc, pool, f := rotationStand(t) // f is the first organization
 	svc.cfg.KeyStores = newStoreRig(t).reg
 	ctx := context.Background()
-	require.NoError(t, oauth.EnsureSigningKey(ctx, pool, svc.cfg.Box))
+	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box))
 	g := dbtest.Seed(t, pool)
 	inUse := func(org uuid.UUID, kind string) bool {
 		t.Helper()

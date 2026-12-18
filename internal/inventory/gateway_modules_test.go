@@ -22,7 +22,7 @@ func TestHeartbeatModules(t *testing.T) {
 
 	require.NoError(t, e.gw.Heartbeat(context.Background(), en.InstanceID, "v", nil, []string{"pii", "moderation", "pii"}))
 	var stored []string
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT modules FROM gateway_instance WHERE id = $1", en.InstanceID).Scan(&stored))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT modules FROM gateway_instance WHERE id = $1", en.InstanceID).Scan(&stored))
 	assert.Equal(t, []string{"moderation", "pii"}, stored)
 	list, err := e.gw.List(e.ctx)
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestPoolDegraded(t *testing.T) {
 	e := gwSetup(t)
 	g := e.newPool(t, "edge")
 	set := func(id uuid.UUID, modules []string, ago string) {
-		_, err := e.pool.Exec(context.Background(),
+		_, err := e.sys.Exec(context.Background(),
 			`UPDATE gateway_instance SET modules = $2, last_seen_at = now() - $3::interval WHERE id = $1`, id, modules, ago)
 		require.NoError(t, err)
 	}
@@ -71,7 +71,7 @@ func TestGatewayRPCModules(t *testing.T) {
 	e := gwRPCSetup(t)
 	g := e.newPool(t, "edge")
 	for _, mods := range [][]string{{"pii"}, {}} {
-		_, err := e.pool.Exec(context.Background(), `UPDATE gateway_instance SET modules = $2, last_seen_at = now() WHERE id = $1`,
+		_, err := e.sys.Exec(context.Background(), `UPDATE gateway_instance SET modules = $2, last_seen_at = now() WHERE id = $1`,
 			dbtest.Instance(t, e.pool, e.org, g.ID), mods)
 		require.NoError(t, err)
 	}

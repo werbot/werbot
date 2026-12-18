@@ -47,7 +47,7 @@ func (f *fakeEmails) take() []sentEmail {
 func userEmail(t *testing.T, e hostEnv, id uuid.UUID) string {
 	t.Helper()
 	var email string
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT email FROM users WHERE id = $1", id).Scan(&email))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT email FROM users WHERE id = $1", id).Scan(&email))
 	return email
 }
 
@@ -75,7 +75,7 @@ func TestNotifyExpiring(t *testing.T) {
 	assert.Equal(t, 1, n)
 	want := map[string]string{"url": "https://werbot.test/hosts", "hosts": "web-1.example", "expires_at": ""}
 	var exp time.Time
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT cert_expires_at FROM ssh_host WHERE id = $1", web1).Scan(&exp))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT cert_expires_at FROM ssh_host WHERE id = $1", web1).Scan(&exp))
 	want["expires_at"] = exp.UTC().Format(time.RFC3339)
 	assert.ElementsMatch(t, []sentEmail{
 		{userEmail(t, e, e.owner), "host_cert_expiring", want},

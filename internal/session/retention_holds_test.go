@@ -22,7 +22,7 @@ import (
 func (e recEnv) retentionEvents(t *testing.T, org uuid.UUID) []map[string]any {
 	t.Helper()
 	var data []map[string]any
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(data ORDER BY created_at, id), '[]') FROM audit_event
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(data ORDER BY created_at, id), '[]') FROM audit_event
 		WHERE org_id = $1 AND action = 'recording.retention'`, org).Scan(&data))
 	return data
 }
@@ -161,7 +161,7 @@ func TestRetentionContinuesAfterFailure(t *testing.T) {
 	assert.Equal(t, 1, rows)
 	assert.Equal(t, `werbot_recording_retention_skipped_total{reason="failed"} 1`, skipped(t, reg, "failed"))
 	var failed int
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT coalesce(sum((data->>'failed')::int), 0) FROM audit_event
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT coalesce(sum((data->>'failed')::int), 0) FROM audit_event
 		WHERE org_id = $1 AND action = 'recording.retention'`, e.f.OrgID).Scan(&failed))
 	assert.Equal(t, 1, failed)
 
@@ -174,6 +174,6 @@ func TestRetentionContinuesAfterFailure(t *testing.T) {
 func (e recEnv) hasNoRecording(t *testing.T, sid uuid.UUID) bool {
 	t.Helper()
 	var ok bool
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT NOT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", sid).Scan(&ok))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT NOT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", sid).Scan(&ok))
 	return ok
 }

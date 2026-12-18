@@ -19,7 +19,7 @@ func (e *runEnv) age(t *testing.T, id uuid.UUID, ago time.Duration) time.Time {
 	_, err := e.sys.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', now() - $1::interval, now())", ago.String())
 	require.NoError(t, err)
 	var at time.Time
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"UPDATE audit_event SET created_at = now() - $2::interval WHERE id = $1 RETURNING created_at", id, ago.String()).Scan(&at))
 	return at.UTC()
 }

@@ -19,6 +19,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/license"
 	"github.com/werbot/werbot/internal/system"
 )
@@ -63,8 +64,9 @@ func TestSnapshotLicense(t *testing.T) {
 // by testLicenseKey a year before expiresAt.
 func licenseFor(t *testing.T, pool *pgxpool.Pool, features []string, expiresAt time.Time) license.Payload {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	var aud string
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT id::text FROM installation").Scan(&aud))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT id::text FROM installation").Scan(&aud))
 	return license.Payload{V: 1, ID: "lic-" + uuid.NewString()[:8], KID: "test", Customer: "Acme", Aud: aud,
 		IssuedAt: expiresAt.AddDate(-1, 0, 0), ExpiresAt: expiresAt, Features: features}
 }
@@ -82,11 +84,12 @@ func signLicense(t *testing.T, pool *pgxpool.Pool, features []string, expiresAt 
 // and notifies the replicas.
 func storeLicense(t *testing.T, pool *pgxpool.Pool, features []string, expiresAt time.Time) {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	p := licenseFor(t, pool, features, expiresAt)
 	payload, err := json.Marshal(p)
 	require.NoError(t, err)
 	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	require.NoError(t, pgx.BeginFunc(ctx, sys, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "DELETE FROM license"); err != nil {
 			return err
 		}
@@ -125,8 +128,9 @@ func ownerOf(t *testing.T, base string) *http.Client {
 // leaderLocks counts the granted advisory locks of the leader compat/main.
 func leaderLocks(t *testing.T, pool *pgxpool.Pool) int {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	var n int
-	require.NoError(t, pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks
+	require.NoError(t, sys.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks
 		WHERE locktype = 'advisory' AND objsubid = 1 AND granted
 		  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
 		  AND ((classid::bigint << 32) | objid::bigint) = hashtextextended('werbot_leader:' || $1, 0)`, compatLeaderKey).Scan(&n))
@@ -136,8 +140,9 @@ func leaderLocks(t *testing.T, pool *pgxpool.Pool) int {
 // queuePaused reports whether the queue ee_compat exists and is paused.
 func queuePaused(t *testing.T, pool *pgxpool.Pool) bool {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	var paused bool
-	require.NoError(t, pool.QueryRow(context.Background(),
+	require.NoError(t, sys.QueryRow(context.Background(),
 		"SELECT coalesce(bool_and(paused_at IS NOT NULL), false) FROM river_queue WHERE name = 'ee_compat'").Scan(&paused))
 	return paused
 }

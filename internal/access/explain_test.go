@@ -127,7 +127,7 @@ func testMask(p []byte, secrets [][]byte) []byte {
 func newExplainEnv(t *testing.T, maskers ...access.ExplainMasker) *explainEnv {
 	t.Helper()
 	x := &explainEnv{planEnv: newPlanEnv(t), llm: newFakeLLM(t), configured: true, secrets: map[uuid.UUID][][]byte{}}
-	x.svc = access.New(x.pool, x.q, x.set, access.Config{WebURL: "https://werbot.test", Plans: x.plans,
+	x.svc = access.New(x.app, x.q, x.set, access.Config{WebURL: "https://werbot.test", Plans: x.plans,
 		LLM: x, Secrets: x, Mask: testMask, Maskers: maskers})
 	return x
 }

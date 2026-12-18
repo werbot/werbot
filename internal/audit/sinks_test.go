@@ -42,7 +42,7 @@ func TestCreateSink(t *testing.T) {
 	assert.Equal(t, uuid.Nil, r.CursorID)
 	assert.Equal(t, uuid.Nil, r.QueryCursorID)
 	var createdBy uuid.UUID
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT created_by FROM audit_sink WHERE id = $1", s.ID).Scan(&createdBy))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT created_by FROM audit_sink WHERE id = $1", s.ID).Scan(&createdBy))
 	assert.Equal(t, e.a.AdminID, createdBy)
 
 	assert.Equal(t, []map[string]any{{"name": "siem", "kind": "webhook", "format": "native", "categories": []any{"audit"}}},
@@ -127,7 +127,7 @@ func TestDeleteSink(t *testing.T) {
 	require.ErrorIs(t, e.sinks.Delete(t.Context(), e.admin(), s.ID), apperr.ErrNotFound)
 
 	var n int
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_sink WHERE id = $1", s.ID).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT count(*) FROM audit_sink WHERE id = $1", s.ID).Scan(&n))
 	assert.Zero(t, n)
 	assert.Equal(t, []map[string]any{{"name": "gone"}}, e.audits(t, "audit_sink.delete"))
 	e.event(t, "member.invite")

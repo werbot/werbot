@@ -117,7 +117,7 @@ func TestUpdateMCPURLDisconnects(t *testing.T) {
 	require.NoError(t, err)
 	sealed, keyID, err := box.Seal([]byte("tok-marker"))
 	require.NoError(t, err)
-	_, err = s.pool.Exec(context.Background(), `INSERT INTO mcp_upstream_token
+	_, err = s.sys.Exec(context.Background(), `INSERT INTO mcp_upstream_token
 		(org_id, user_id, resource_id, client_id, issuer, access_ciphertext, key_id, expires_at)
 		VALUES ($1, $2, $3, 'werbot', 'https://as.example', $4, $5, now() + interval '1 hour')`, org, owner, res.ID, sealed, keyID)
 	require.NoError(t, err)

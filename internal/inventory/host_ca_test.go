@@ -106,9 +106,10 @@ func (e hostEnv) rotationBehindLock(t *testing.T) (hook func(), done <-chan erro
 	ch := make(chan error, 1)
 	next := keyLine(e.ca.nextKey(t).PublicKey())
 	login := dbtest.LoginPool(t, e.pool) // sees the lock waits of the app connections
+	sys := dbtest.SystemPool(t, e.pool)
 	return func() {
 		ctx := context.Background()
-		tx, err := e.pool.Begin(ctx)
+		tx, err := sys.Begin(ctx)
 		if err == nil {
 			if _, err = tx.Exec(ctx, rotateSQL, e.org, "host", next); err != nil {
 				_ = tx.Rollback(ctx)

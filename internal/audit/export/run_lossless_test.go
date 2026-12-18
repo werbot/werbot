@@ -25,7 +25,7 @@ func TestRunReverseCommitOrder(t *testing.T) {
 	h := newHook(t)
 	sink := e.webhookSink(t, h, "native")
 	ctx := t.Context()
-	a, err := e.pool.Begin(ctx)
+	a, err := e.sys.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = a.Rollback(ctx) }()
 	_, err = a.Exec(ctx, "SELECT pg_current_xact_id()")
@@ -153,7 +153,7 @@ func TestRunDeliversOwnGap(t *testing.T) {
 
 func writeQueryCommitted(t *testing.T, e *runEnv) (id uuid.UUID) {
 	t.Helper()
-	require.NoError(t, pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+	require.NoError(t, pgx.BeginFunc(t.Context(), e.sys, func(tx pgx.Tx) error {
 		id, _ = writeQuery(t, tx, e.org)
 		return nil
 	}))
@@ -188,9 +188,9 @@ func TestRunOtherOrgArgs(t *testing.T) {
 	readWant(t, e.pool, e.org, StreamAudit, 1)
 
 	other := uuid.New()
-	_, err := e.pool.Exec(t.Context(), "INSERT INTO organization (id, name) VALUES ($1, 'other')", other)
+	_, err := e.sys.Exec(t.Context(), "INSERT INTO organization (id, name) VALUES ($1, 'other')", other)
 	require.NoError(t, err)
-	commitEvent(t, e.pool, &other, auditlog.Event{Action: "member.invite"})
+	commitEvent(t, e.sys, &other, auditlog.Event{Action: "member.invite"})
 	readWant(t, e.pool, other, StreamAudit, 1)
 	require.NoError(t, Run(t.Context(), e.deps, other, sink))
 	assert.Empty(t, h.all())
@@ -218,7 +218,7 @@ func TestResetWaitDoesNotHoldExport(t *testing.T) {
 	}()
 	require.Eventually(t, func() bool {
 		var n int
-		_ = e.pool.QueryRow(ctx, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").Scan(&n)
+		_ = e.sys.QueryRow(ctx, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").Scan(&n)
 		return n > 0
 	}, 5*time.Second, 10*time.Millisecond, "the reset waits")
 

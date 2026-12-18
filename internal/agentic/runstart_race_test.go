@@ -20,11 +20,12 @@ import (
 // session.
 func TestStartRunWaitsForSubjectRevoke(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	a, err := svc.EnsureAgent(bg, f.OrgID, f.MemberID, "claude")
 	require.NoError(t, err)
 	session := f.MCPSession(t, pool, f.MemberID, a.ID)
 
-	revoke, err := pool.Begin(bg)
+	revoke, err := sys.Begin(bg)
 	require.NoError(t, err)
 	defer revoke.Rollback(bg) //nolint:errcheck // a no-op after Commit
 	_, err = revoke.Exec(bg, "UPDATE cli_session SET revoked_at = now() WHERE id = $1", session)
@@ -42,7 +43,7 @@ func TestStartRunWaitsForSubjectRevoke(t *testing.T) {
 	require.NoError(t, revoke.Commit(bg))
 
 	assert.ErrorIs(t, <-done, apperr.ErrUnauthenticated, "the exchange sees the revoked session")
-	assert.Zero(t, running(t, pool, session), "no run stays running on a revoked session")
+	assert.Zero(t, running(t, sys, session), "no run stays running on a revoked session")
 }
 
 // A freeze in flight (the agent locked FOR UPDATE, then its sessions
@@ -52,6 +53,7 @@ func TestStartRunWaitsForSubjectRevoke(t *testing.T) {
 // frozen.
 func TestStartRunWaitsForAgentFreeze(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	a, err := svc.EnsureAgent(bg, f.OrgID, f.MemberID, "claude")
 	require.NoError(t, err)
 	session := f.MCPSession(t, pool, f.MemberID, a.ID)
@@ -60,7 +62,7 @@ func TestStartRunWaitsForAgentFreeze(t *testing.T) {
 		return err
 	})
 	assert.ErrorIs(t, err, apperr.ErrPermissionDenied, "the exchange sees the agent frozen")
-	assert.Zero(t, running(t, pool, session), "no run stays running on a revoked session")
+	assert.Zero(t, running(t, sys, session), "no run stays running on a revoked session")
 }
 
 // The same freeze while an MCP client's first call opens the run of its
@@ -69,13 +71,14 @@ func TestStartRunWaitsForAgentFreeze(t *testing.T) {
 // session revoked.
 func TestRunForSessionWaitsForAgentFreeze(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent, session := mcpSession(t, pool, f)
 	err := freezeDuring(t, svc, pool, agent, session, func() error {
 		_, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 		return err
 	})
 	assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "the call sees the session revoked")
-	assert.Zero(t, running(t, pool, session), "no run stays running on a revoked session")
+	assert.Zero(t, running(t, sys, session), "no run stays running on a revoked session")
 }
 
 // freezeDuring runs start while a freeze of agent is in flight: the agent
@@ -84,7 +87,7 @@ func TestRunForSessionWaitsForAgentFreeze(t *testing.T) {
 // it returns start's error.
 func freezeDuring(t *testing.T, svc *agentic.Service, pool *pgxpool.Pool, agent, session uuid.UUID, start func() error) error {
 	t.Helper()
-	freeze, err := pool.Begin(bg)
+	freeze, err := dbtest.SystemPool(t, pool).Begin(bg)
 	require.NoError(t, err)
 	defer freeze.Rollback(bg) //nolint:errcheck // a no-op after Commit
 	_, err = freeze.Exec(bg, "SELECT 1 FROM agent WHERE id = $1 FOR UPDATE", agent)
@@ -105,9 +108,9 @@ func freezeDuring(t *testing.T, svc *agentic.Service, pool *pgxpool.Pool, agent,
 }
 
 // running counts the running runs opened by session.
-func running(t *testing.T, pool *pgxpool.Pool, session uuid.UUID) (n int) {
+func running(t *testing.T, sys *pgxpool.Pool, session uuid.UUID) (n int) {
 	t.Helper()
-	require.NoError(t, pool.QueryRow(bg, "SELECT count(*) FROM agent_run WHERE cli_session_id = $1 AND status = 'running'",
+	require.NoError(t, sys.QueryRow(bg, "SELECT count(*) FROM agent_run WHERE cli_session_id = $1 AND status = 'running'",
 		session).Scan(&n))
 	return n
 }

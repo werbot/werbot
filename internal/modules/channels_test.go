@@ -58,6 +58,7 @@ func (c *fakeChannel) Notify(_ context.Context, n sdk.Notification) (string, err
 // access request of the member that admins approve from chat.
 type chanEnv struct {
 	pool   *pgxpool.Pool
+	sys    *pgxpool.Pool // werbot_system: test SQL
 	f      dbtest.Fixture
 	acc    *access.Service
 	host   *Host
@@ -71,7 +72,7 @@ type chanEnv struct {
 func startChannels(t *testing.T, g grants) *chanEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := &chanEnv{pool: pool, f: dbtest.Seed(t, pool), reg: metrics.NewRegistry(),
+	e := &chanEnv{pool: pool, sys: dbtest.SystemPool(t, pool), f: dbtest.Seed(t, pool), reg: metrics.NewRegistry(),
 		ch: &fakeChannel{stubChannel: stubChannel{"a", sdk.FeatureChatOps}, got: make(chan sdk.Notification, 4)}}
 	e.grant.Store(&g)
 	e.acc = access.New(pool, &dbtest.Mails{}, fixedSettings{}, access.Config{WebURL: "https://werbot.test"})
@@ -92,7 +93,7 @@ func startChannels(t *testing.T, g grants) *chanEnv {
 	require.NoError(t, e.host.Start(ctx, e.client))
 
 	pol := e.f.ApprovalPolicy(t, pool, "prod", access.ModeManual, `{"resource_ids": ["`+e.f.ResourceID.String()+`"]}`, `{"all_users": true}`, `{}`)
-	_, err = pool.Exec(t.Context(), "UPDATE approval_policy SET chat_approve = true WHERE id = $1", pol)
+	_, err = e.sys.Exec(t.Context(), "UPDATE approval_policy SET chat_approve = true WHERE id = $1", pol)
 	require.NoError(t, err)
 	e.a, err = e.acc.CreateRequest(t.Context(), e.f.Principal(e.f.MemberID), access.CreateRequestInput{ResourceID: &e.f.ResourceID,
 		Duration: time.Hour, Reason: "deploy"})
@@ -125,7 +126,7 @@ func (e *chanEnv) state(t *testing.T, id int64, state string) {
 	t.Helper()
 	assert.Eventually(t, func() bool {
 		var s string
-		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT state FROM river_job WHERE id = $1", id).Scan(&s))
+		require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT state FROM river_job WHERE id = $1", id).Scan(&s))
 		return s == state
 	}, 5*time.Second, 50*time.Millisecond, "job %d %s", id, state)
 }
@@ -161,7 +162,7 @@ func TestEnqueueChannelsGrant(t *testing.T) {
 	e.enqueue(t, e.host, e.notification())
 	var queue, approval, title, text string
 	var attempts int
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT queue, max_attempts, args->>'approval_id', args->'n'->>'Title',
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT queue, max_attempts, args->>'approval_id', args->'n'->>'Title',
 		args->'n'->>'Text' FROM river_job WHERE kind = 'notify.channel'`).Scan(&queue, &attempts, &approval, &title, &text))
 	assert.Equal(t, []any{"ee_a", notifyAttempts, e.a.ID.String()}, []any{queue, attempts, approval})
 	assert.Empty(t, title+text, "an approval's job keeps no text")
@@ -171,7 +172,7 @@ func TestEnqueueChannelsGrant(t *testing.T) {
 	empty := New(Config{Logger: slog.New(slog.DiscardHandler), Mutating: map[string]bool{}}, nil)
 	e.enqueue(t, empty, e.notification())
 	var n int
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'notify.channel'`).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'notify.channel'`).Scan(&n))
 	assert.Equal(t, 1, n, "no job for a channel without its feature, none without channels")
 }
 
@@ -201,7 +202,7 @@ func TestNotifyChannelWorkerRefreshes(t *testing.T) {
 // pings no one while the approval is still pending.
 func TestNotifyChannelWorkerStaleStep(t *testing.T) {
 	e := startChannels(t, chatops)
-	_, err := e.pool.Exec(t.Context(), "UPDATE approval SET step = 1 WHERE id = $1", e.a.ID)
+	_, err := e.sys.Exec(t.Context(), "UPDATE approval SET step = 1 WHERE id = $1", e.a.ID)
 	require.NoError(t, err)
 	for _, c := range []struct {
 		step int
@@ -248,7 +249,7 @@ func TestNotifyChannelWorkerPanics(t *testing.T) {
 	id := e.insert(t, NotifyChannelArgs{Channel: "a", N: e.notification(), ApprovalID: &e.a.ID})
 	e.state(t, id, "retryable")
 	var msg string
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT errors[1]->>'error' FROM river_job WHERE id = $1", id).Scan(&msg))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT errors[1]->>'error' FROM river_job WHERE id = $1", id).Scan(&msg))
 	assert.Equal(t, `approval channel "a" panicked: channel bug`, msg)
 
 	e.ch.answer.Store(answerOK)

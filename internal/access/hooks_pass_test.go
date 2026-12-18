@@ -101,11 +101,12 @@ func creationRows(t *testing.T, pool *pgxpool.Pool) (n [3]int) {
 // its code and text, and the creation leaves nothing behind: no approval,
 // grant, audit event, mail or channel event (auto, manual, break-glass).
 func TestApprovalHookErrorAbortsCreate(t *testing.T) {
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	f := dbtest.Seed(t, pool)
 	o := newOutbox(t, pool)
 	set := &fakeSettings{access.Settings{GrantDefaultTTL: 8 * time.Hour, GrantMaxTTL: 24 * time.Hour, RequestPendingTTL: time.Hour}}
-	svc := access.New(pool, o, set, access.Config{WebURL: "https://werbot.test", Channels: outboxChannels{o}})
+	svc := access.New(app, o, set, access.Config{WebURL: "https://werbot.test", Channels: outboxChannels{o}})
 	auto := dbtest.Resource(t, pool, f.OrgID, "auto", nil)
 	f.ApprovalPolicy(t, pool, "manual", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
 	pol := f.ApprovalPolicy(t, pool, "glass", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)

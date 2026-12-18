@@ -55,6 +55,8 @@ func New(t testing.TB) (pool *pgxpool.Pool, url string) {
 	if err != nil {
 		t.Fatalf("dbtest: open %s: %v", conf.Database, err)
 	}
+	owners.Store(pool, t)
+	t.Cleanup(func() { owners.Delete(pool) })
 	t.Cleanup(pool.Close)
 	return pool, url
 }

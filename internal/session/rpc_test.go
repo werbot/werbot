@@ -147,7 +147,7 @@ func TestTerminateSessionRPC(t *testing.T) {
 
 	require.NoError(t, call("member", sid, "done"))
 	require.NoError(t, call("admin", other.String(), "maintenance"))
-	_, err = e.pool.Exec(ctx, "UPDATE session SET ended_at = now(), end_reason = 'terminated' WHERE id = $1", e.sid)
+	_, err = e.sys.Exec(ctx, "UPDATE session SET ended_at = now(), end_reason = 'terminated' WHERE id = $1", e.sid)
 	require.NoError(t, err)
 	assert.Equal(t, connect.CodeFailedPrecondition, term("admin", sid, "maintenance"))
 }

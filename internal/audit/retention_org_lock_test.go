@@ -50,7 +50,7 @@ func TestRetentionDetachDoesNotBlockOrganization(t *testing.T) {
 	e.waitDetach(t)
 	for range 3 {
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-		_, err := e.pool.Exec(ctx, "UPDATE organization SET name = name WHERE id = $1", b)
+		_, err := e.sys.Exec(ctx, "UPDATE organization SET name = name WHERE id = $1", b)
 		cancel()
 		require.NoError(t, err, "an organization write must not wait for retention")
 	}

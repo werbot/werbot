@@ -18,7 +18,7 @@ func TestGC(t *testing.T) {
 	e := gwSetup(t)
 	g := e.newPool(t, "edge")
 	exec := func(sql string, args ...any) {
-		_, err := e.pool.Exec(context.Background(), sql, args...)
+		_, err := e.sys.Exec(context.Background(), sql, args...)
 		require.NoError(t, err)
 	}
 	stale := dbtest.Instance(t, e.pool, e.org, g.ID)

@@ -39,6 +39,7 @@ func box(t *testing.T, cur []byte, prev ...[]byte) *secretbox.Box {
 
 type env struct {
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // werbot_system: test SQL
 	ctx  context.Context
 	org  uuid.UUID
 	res  uuid.UUID
@@ -50,12 +51,12 @@ func setup(t *testing.T) env {
 	org := dbtest.Org(t, pool)
 	owner := dbtest.User(t, pool, org, "owner")
 	ctx := principal.With(context.Background(), principal.Principal{UserID: owner, OrgID: org, Role: "owner"})
-	return env{pool, ctx, org, dbtest.Resource(t, pool, org, "web-1", nil)}
+	return env{pool, dbtest.SystemPool(t, pool), ctx, org, dbtest.Resource(t, pool, org, "web-1", nil)}
 }
 
 func (e env) keyID(t *testing.T) (id string, ciphertext []byte) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT key_id, ciphertext FROM credential WHERE resource_id = $1", e.res).Scan(&id, &ciphertext))
 	return id, ciphertext
 }
@@ -171,7 +172,7 @@ func TestAuditHasNoSecret(t *testing.T) {
 	require.NoError(t, svc.Clear(e.ctx, e.org, e.res, credential.SlotPrimary))
 	var n int
 	var data string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*), coalesce(string_agg(data::text, ' '), '') FROM audit_event WHERE action IN ('credential.set', 'credential.clear') AND data->>'resource_id' = $1 AND data->>'kind' = 'password'",
 		e.res.String()).Scan(&n, &data))
 	assert.Equal(t, 2, n)
@@ -223,7 +224,7 @@ func TestCredentialPrimarySlot(t *testing.T) {
 	e := setup(t)
 	svc := credential.New(e.pool, box(t, key(1)))
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("one")))
-	_, err := e.pool.Exec(context.Background(), `INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, slot)
+	_, err := e.sys.Exec(context.Background(), `INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, slot)
 		VALUES ($1, $2, 'password', '\x00', 'k', 'agent_readonly')`, e.org, e.res)
 	require.NoError(t, err)
 
@@ -236,11 +237,11 @@ func TestCredentialPrimarySlot(t *testing.T) {
 
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("two")))
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT count(*) FROM credential WHERE slot = 'primary'").Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT count(*) FROM credential WHERE slot = 'primary'").Scan(&n))
 	assert.Equal(t, 1, n, "Set updates the primary row")
 
 	require.NoError(t, svc.Clear(e.ctx, e.org, e.res, credential.SlotPrimary))
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT count(*) FROM credential").Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT count(*) FROM credential").Scan(&n))
 	assert.Equal(t, 1, n, "Clear removes only the primary slot")
 }
 

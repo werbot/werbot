@@ -175,7 +175,7 @@ func TestBearerStoreFailureUnavailable(t *testing.T) {
 	mux.HandleFunc("/whoami", whoamiHandler)
 	srv := httptest.NewServer(Middleware(s.svc, s.prov)(mux)) // built after the logger is set
 	t.Cleanup(srv.Close)
-	s.pool.Close() // the cli_session lookup now fails with a store error, not "no session"
+	s.svc.pool.Close() // the cli_session lookup now fails with a store error, not "no session"
 
 	auth := werbotv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
 	_, err := auth.GetSession(context.Background(), bearer(&werbotv1.GetSessionRequest{}, tr.AccessToken))

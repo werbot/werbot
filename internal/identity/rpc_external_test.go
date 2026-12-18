@@ -106,8 +106,8 @@ func TestListIdentityProvidersMerged(t *testing.T) {
 		return c
 	}
 	svc, client, org := newConnectorService(t, saml, ldap)
-	oidc := seedProvider(t, svc.pool, org, "Azure", true)
-	seedProvider(t, svc.pool, org, "Old", false)
+	oidc := seedProvider(t, sysOf(t, svc), org, "Azure", true)
+	seedProvider(t, sysOf(t, svc), org, "Old", false)
 
 	res, err := client.ListIdentityProviders(context.Background(), connect.NewRequest(&werbotv1.AuthServiceListIdentityProvidersRequest{}))
 	require.NoError(t, err, "no session needed")
@@ -135,22 +135,22 @@ func TestLoginExternal(t *testing.T) {
 	p, err := svc.AuthenticateSession(context.Background(), c.Value)
 	require.NoError(t, err)
 	assert.Equal(t, alice, p.UserID)
-	assert.Equal(t, map[string]any{"idp_id": idpID.String(), "method": "ldap"}, lastLoginData(t, svc.pool))
+	assert.Equal(t, map[string]any{"idp_id": idpID.String(), "method": "ldap"}, lastLoginData(t, sysOf(t, svc)))
 
 	secret := dbtest.Fixture{}.TOTP(t, svc.pool, svc.cfg.Box, alice)
-	before := sessionsOf(t, svc.pool, alice)
+	before := sessionsOf(t, sysOf(t, svc), alice)
 	res, err = loginExternal(client, idpID, "alice", testPassword)
 	require.NoError(t, err)
 	assert.True(t, res.Msg.GetMfaRequired())
 	assert.Equal(t, []string{"totp"}, res.Msg.GetMethods())
 	assert.Empty(t, res.Header().Get("Set-Cookie"), "no session before the second factor")
-	assert.Equal(t, before, sessionsOf(t, svc.pool, alice))
+	assert.Equal(t, before, sessionsOf(t, sysOf(t, svc), alice))
 	done, err := client.CompleteMFA(context.Background(), connect.NewRequest(&werbotv1.CompleteMFARequest{
 		MfaToken: res.Msg.GetMfaToken(), Proof: &werbotv1.CompleteMFARequest_TotpCode{TotpCode: codeAt(t, secret, currentStep())}}))
 	require.NoError(t, err)
 	assert.Contains(t, done.Header().Get("Set-Cookie"), "__Host-werbot_session=")
-	assert.Equal(t, before+1, sessionsOf(t, svc.pool, alice))
-	assert.Equal(t, map[string]any{"idp_id": idpID.String(), "method": "ldap", "mfa": "totp"}, lastLoginData(t, svc.pool))
+	assert.Equal(t, before+1, sessionsOf(t, sysOf(t, svc), alice))
+	assert.Equal(t, map[string]any{"idp_id": idpID.String(), "method": "ldap", "mfa": "totp"}, lastLoginData(t, sysOf(t, svc)))
 }
 
 func TestLoginExternalUniformError(t *testing.T) {
@@ -211,13 +211,13 @@ func TestLoginExternalNoAccount(t *testing.T) {
 
 	_, err := loginExternal(client, idpID, "alice", testPassword)
 	require.NoError(t, err, "control: a member signs in")
-	before := countRows(t, svc.pool, "SELECT count(*) FROM user_session")
+	before := countRows(t, sysOf(t, svc), "SELECT count(*) FROM user_session")
 	res, err := loginExternal(client, idpID, "nobody", testPassword)
 	assert.Nil(t, res)
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	assert.Equal(t, "permission_denied: no linked account: permission denied", err.Error())
-	assert.Equal(t, before, countRows(t, svc.pool, "SELECT count(*) FROM user_session"), "no session")
-	assert.Zero(t, countRows(t, svc.pool, "SELECT count(*) FROM users WHERE email = 'nobody@example.com'"), "no signup")
+	assert.Equal(t, before, countRows(t, sysOf(t, svc), "SELECT count(*) FROM user_session"), "no session")
+	assert.Zero(t, countRows(t, sysOf(t, svc), "SELECT count(*) FROM users WHERE email = 'nobody@example.com'"), "no signup")
 }
 
 func TestLoginExternalRedirectIdPNotFound(t *testing.T) {
@@ -267,7 +267,7 @@ func TestListIdentityProvidersConnectorDown(t *testing.T) {
 		return &formConnectorFake{kind: "saml", idps: []sdk.IdPInfo{{ID: uuid.New(), Name: "Corp"}}, listErr: errors.New("saml: store down")}
 	}
 	svc, client, org := newConnectorService(t, down, func(org uuid.UUID) sdk.AuthConnector { return directory(org, ldapID) })
-	oidc := seedProvider(t, svc.pool, org, "Azure", true)
+	oidc := seedProvider(t, sysOf(t, svc), org, "Azure", true)
 	var logs bytes.Buffer
 	svc.cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 	conn, _ := svc.Connector("saml")
@@ -294,6 +294,6 @@ func TestListIdentityProvidersConnectorDown(t *testing.T) {
 func userID(t *testing.T, svc *Service, login string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, svc.pool.QueryRow(context.Background(), "SELECT id FROM users WHERE login = $1", login).Scan(&id))
+	require.NoError(t, sysOf(t, svc).QueryRow(context.Background(), "SELECT id FROM users WHERE login = $1", login).Scan(&id))
 	return id
 }

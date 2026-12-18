@@ -14,13 +14,14 @@ import (
 
 func TestMigrateModules(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	sqlDB := stdlib.OpenDBFromPool(dbtest.OwnerPool(t, pool)) // module migrations run as werbot_owner
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	ctx := t.Context()
 	count := func(sql string) int {
 		t.Helper()
 		var n int
-		require.NoError(t, pool.QueryRow(ctx, sql).Scan(&n))
+		require.NoError(t, sys.QueryRow(ctx, sql).Scan(&n))
 		return n
 	}
 	core := count("SELECT count(*) FROM goose_db_version")

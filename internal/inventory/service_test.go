@@ -28,6 +28,7 @@ import (
 type env struct {
 	svc   *inventory.Service
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // werbot_system: test SQL
 	ctx   context.Context
 	org   uuid.UUID
 	owner uuid.UUID
@@ -39,7 +40,7 @@ func setup(t *testing.T) env {
 	org := dbtest.Org(t, pool)
 	owner := dbtest.User(t, pool, org, "owner")
 	ctx := principal.With(context.Background(), principal.Principal{UserID: owner, OrgID: org, Role: "owner"})
-	return env{inventory.New(pool), pool, ctx, org, owner}
+	return env{inventory.New(pool), pool, dbtest.SystemPool(t, pool), ctx, org, owner}
 }
 
 func sshCfg(host string) *sshv1.Config { return &sshv1.Config{Host: host, Login: "root"} }
@@ -64,7 +65,7 @@ func TestCreateGetRoundTrip(t *testing.T) {
 	assert.Nil(t, got.HostKey)
 
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM audit_event WHERE action = 'resource.create' AND target_id = $1 AND actor_user_id = $2",
 		r.ID.String(), e.owner).Scan(&n))
 	assert.Equal(t, 1, n)
@@ -207,7 +208,7 @@ func TestPinHostKeyTOFU(t *testing.T) {
 	assert.Equal(t, k2.Type(), got.HostKey.KeyType)
 
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM audit_event WHERE action IN ('resource.host_key.pin','resource.host_key.clear') AND target_id = $1",
 		r.ID.String()).Scan(&n))
 	assert.Equal(t, 3, n)

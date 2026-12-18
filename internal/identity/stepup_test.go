@@ -29,13 +29,13 @@ func stepUpUser(t *testing.T) (*Service, principal.Principal) {
 func sessionMFAAt(t *testing.T, svc *Service, p principal.Principal) *time.Time {
 	t.Helper()
 	var at *time.Time
-	require.NoError(t, svc.pool.QueryRow(context.Background(), "SELECT mfa_at FROM user_session WHERE id = $1", p.SessionID).Scan(&at))
+	require.NoError(t, sysOf(t, svc).QueryRow(context.Background(), "SELECT mfa_at FROM user_session WHERE id = $1", p.SessionID).Scan(&at))
 	return at
 }
 
 func TestCompleteStepUpCookie(t *testing.T) {
 	svc, p := stepUpUser(t)
-	pool := svc.pool
+	pool := sysOf(t, svc)
 	ctx := context.Background()
 	secret := dbtest.Fixture{}.TOTP(t, pool, svc.cfg.Box, p.UserID)
 	step := currentStep()
@@ -134,12 +134,12 @@ func TestFailedAttemptCountSurvivesRollback(t *testing.T) {
 	secret := dbtest.Fixture{}.TOTP(t, svc.pool, svc.cfg.Box, p.UserID)
 	attempts := func() int {
 		t.Helper()
-		return countRows(t, svc.pool, "SELECT coalesce(sum(count), 0) FROM rate_limit WHERE key = $1", "mfa:"+p.UserID.String())
+		return countRows(t, sysOf(t, svc), "SELECT coalesce(sum(count), 0) FROM rate_limit WHERE key = $1", "mfa:"+p.UserID.String())
 	}
 
 	require.ErrorIs(t, svc.CompleteStepUp(context.Background(), p, MFAProof{TOTP: wrongCode(t, secret, currentStep())}), ErrInvalidCode)
 	assert.Equal(t, 1, attempts(), "the failed attempt stays counted")
-	assert.Zero(t, countRows(t, svc.pool, "SELECT count(*) FROM mfa_verification"), "its effect rolled back")
+	assert.Zero(t, countRows(t, sysOf(t, svc), "SELECT count(*) FROM mfa_verification"), "its effect rolled back")
 	assert.Nil(t, sessionMFAAt(t, svc, p))
 }
 
@@ -148,7 +148,7 @@ func TestFailedAttemptCountSurvivesRollback(t *testing.T) {
 func TestEnrollmentFreshensSession(t *testing.T) {
 	ctx := context.Background()
 	verified := func(svc *Service, binding, method string) int {
-		return countRows(t, svc.pool, "SELECT count(*) FROM mfa_verification WHERE binding = $1 AND method = $2", binding, method)
+		return countRows(t, sysOf(t, svc), "SELECT count(*) FROM mfa_verification WHERE binding = $1 AND method = $2", binding, method)
 	}
 
 	svc, p := stepUpUser(t)

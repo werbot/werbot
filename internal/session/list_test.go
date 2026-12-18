@@ -19,6 +19,7 @@ import (
 // started an hour apart in that order) and org B with one session.
 type listEnv struct {
 	pool    *pgxpool.Pool
+	sys     *pgxpool.Pool // werbot_system: test SQL
 	svc     *session.Service
 	a, b    dbtest.Fixture
 	ids     [3]uuid.UUID // member, otherMember, admin
@@ -29,11 +30,11 @@ type listEnv struct {
 func newListEnv(t *testing.T) listEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := listEnv{pool: pool, svc: session.New(pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool),
+	e := listEnv{pool: pool, sys: dbtest.SystemPool(t, pool), svc: session.New(pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool),
 		started: time.Now().Add(-10 * time.Hour).Truncate(time.Second)}
 	for i, u := range []uuid.UUID{e.a.MemberID, e.a.OtherMemberID, e.a.AdminID} {
 		e.ids[i] = e.a.StartSession(t, pool, u)
-		_, err := pool.Exec(t.Context(), "UPDATE session SET started_at = $2 WHERE id = $1", e.ids[i], e.started.Add(time.Duration(i)*time.Hour))
+		_, err := e.sys.Exec(t.Context(), "UPDATE session SET started_at = $2 WHERE id = $1", e.ids[i], e.started.Add(time.Duration(i)*time.Hour))
 		require.NoError(t, err)
 	}
 	e.idB = e.b.StartSession(t, pool, e.b.MemberID)
@@ -83,7 +84,7 @@ func TestListSessionsFilters(t *testing.T) {
 		require.NoError(t, err)
 		return ids(items)
 	}
-	_, err := e.pool.Exec(t.Context(), "UPDATE session SET ended_at = now(), end_reason = 'client_closed' WHERE id = $1", e.ids[1])
+	_, err := e.sys.Exec(t.Context(), "UPDATE session SET ended_at = now(), end_reason = 'client_closed' WHERE id = $1", e.ids[1])
 	require.NoError(t, err)
 
 	assert.Equal(t, []uuid.UUID{e.ids[1]}, list(session.ListFilter{UserID: &e.a.OtherMemberID}))
@@ -140,7 +141,7 @@ func TestListSessionsInvalid(t *testing.T) {
 
 func TestListSessionsKeepsDeletedHistory(t *testing.T) {
 	e := newListEnv(t)
-	_, err := e.pool.Exec(t.Context(), "DELETE FROM resource WHERE id = $1", e.a.ResourceID)
+	_, err := e.sys.Exec(t.Context(), "DELETE FROM resource WHERE id = $1", e.a.ResourceID)
 	require.NoError(t, err)
 	items, _, err := e.svc.ListSessions(t.Context(), e.a.Principal(e.a.OwnerID), session.ListFilter{})
 	require.NoError(t, err)
@@ -186,7 +187,7 @@ func TestListSessionsPageSize(t *testing.T) {
 
 func TestListSessionsTiebreak(t *testing.T) {
 	e := newListEnv(t)
-	_, err := e.pool.Exec(t.Context(), "UPDATE session SET started_at = $1 WHERE org_id = $2", e.started, e.a.OrgID)
+	_, err := e.sys.Exec(t.Context(), "UPDATE session SET started_at = $1 WHERE org_id = $2", e.started, e.a.OrgID)
 	require.NoError(t, err)
 	items, _, err := e.svc.ListSessions(t.Context(), e.a.Principal(e.a.OwnerID), session.ListFilter{})
 	require.NoError(t, err)
@@ -197,13 +198,13 @@ func TestListSessionsTiebreak(t *testing.T) {
 
 func TestListSessionsDeletedUserAndGateway(t *testing.T) {
 	e := newListEnv(t)
-	_, err := e.pool.Exec(t.Context(), "DELETE FROM users WHERE id = $1", e.a.MemberID)
+	_, err := e.sys.Exec(t.Context(), "DELETE FROM users WHERE id = $1", e.a.MemberID)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "UPDATE resource SET gateway_id = NULL WHERE id = $1", e.a.ResourceID)
+	_, err = e.sys.Exec(t.Context(), "UPDATE resource SET gateway_id = NULL WHERE id = $1", e.a.ResourceID)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "DELETE FROM gateway_instance WHERE gateway_id = $1", e.a.GatewayID)
+	_, err = e.sys.Exec(t.Context(), "DELETE FROM gateway_instance WHERE gateway_id = $1", e.a.GatewayID)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "DELETE FROM gateway WHERE id = $1", e.a.GatewayID)
+	_, err = e.sys.Exec(t.Context(), "DELETE FROM gateway WHERE id = $1", e.a.GatewayID)
 	require.NoError(t, err)
 	s, err := e.svc.GetSession(t.Context(), e.a.Principal(e.a.OwnerID), e.ids[0])
 	require.NoError(t, err)
@@ -228,7 +229,7 @@ func TestListSessionsNonAdminRoleSeesOwn(t *testing.T) {
 func TestListSessionsFrontLive(t *testing.T) {
 	e := newListEnv(t)
 	exec := func(sql string, args ...any) {
-		_, err := e.pool.Exec(t.Context(), sql, args...)
+		_, err := e.sys.Exec(t.Context(), sql, args...)
 		require.NoError(t, err)
 	}
 	exec("UPDATE session SET front = 'web' WHERE id = $1", e.ids[0])

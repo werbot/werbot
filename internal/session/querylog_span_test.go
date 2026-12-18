@@ -73,7 +73,7 @@ func TestQuerylogIngestSpanningLine(t *testing.T) {
 		t.Run("next chunk missing, "+name, func(t *testing.T) {
 			e := newIngestEnv(t)
 			e.chunk(t, stream[:chunkRaw])
-			_, err := e.pool.Exec(t.Context(), tc.setup, e.sid)
+			_, err := e.sys.Exec(t.Context(), tc.setup, e.sid)
 			require.NoError(t, err)
 			e.start(t)
 			e.waitJob(t, 0, tc.state)
@@ -124,7 +124,7 @@ func TestQuerylogIngestOversizedLine(t *testing.T) {
 	row := func(e *ingestEnv, text string) (r [4]any) {
 		var kind, errText string
 		var classes, tables []string
-		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT kind, classes, tables, error FROM query_event WHERE text = $1",
+		require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT kind, classes, tables, error FROM query_event WHERE text = $1",
 			text).Scan(&kind, &classes, &tables, &errText))
 		return [4]any{kind, classes, tables, errText}
 	}

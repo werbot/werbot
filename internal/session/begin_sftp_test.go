@@ -23,9 +23,9 @@ func init() {
 // asExec turns the session of e into an exec of command on a resource of type typ.
 func (e recEnv) asExec(t *testing.T, typ, command string) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), "UPDATE resource SET type = $2 WHERE id = $1", e.f.ResourceID, typ)
+	_, err := e.sys.Exec(t.Context(), "UPDATE resource SET type = $2 WHERE id = $1", e.f.ResourceID, typ)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "UPDATE session SET kind = 'exec', command = $2 WHERE id = $1", e.sid, command)
+	_, err = e.sys.Exec(t.Context(), "UPDATE session SET kind = 'exec', command = $2 WHERE id = $1", e.sid, command)
 	require.NoError(t, err)
 }
 
@@ -54,7 +54,7 @@ func TestRecordingsBeginSFTP(t *testing.T) {
 	}
 
 	terminal := newRecEnv(t) // a terminal running internal:sftp is no SFTP session
-	_, err := terminal.pool.Exec(t.Context(), "UPDATE session SET command = $2 WHERE id = $1", terminal.sid, connector.SFTPCommand)
+	_, err := terminal.sys.Exec(t.Context(), "UPDATE session SET command = $2 WHERE id = $1", terminal.sid, connector.SFTPCommand)
 	require.NoError(t, err)
 	require.NoError(t, terminal.begin(t))
 	_, _, _, ok = terminal.recording(t)

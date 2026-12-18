@@ -33,6 +33,7 @@ type agentRig struct {
 	web   *http.Client
 	token string
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // raw test SQL runs as werbot_system
 }
 
 // startAgentRig serves werbot with the registered modules (unlicensed) on a
@@ -43,7 +44,7 @@ func startAgentRig(t *testing.T) *agentRig {
 	// development: cookie without Secure, which the jar sends over plain http.
 	cfg := config.Config{HTTPAddr: freeAddr(t), Env: "development", WebEmbedded: false}
 	startServe(t, cfg, pool, sdk.Modules(), nil, slog.New(slog.DiscardHandler))
-	r := &agentRig{base: "http://" + cfg.HTTPAddr, pool: pool}
+	r := &agentRig{base: "http://" + cfg.HTTPAddr, pool: pool, sys: dbtest.SystemPool(t, pool)}
 	r.web, _ = jarClient(t, http.DefaultTransport)
 	ctx := context.Background()
 	_, err := werbotv1connect.NewAuthServiceClient(r.web, r.base).Setup(ctx, connect.NewRequest(ownerSetup))

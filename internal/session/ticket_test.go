@@ -24,6 +24,7 @@ import (
 // and otherMember, and org B.
 type ticketEnv struct {
 	pool          *pgxpool.Pool
+	sys           *pgxpool.Pool // werbot_system: test SQL
 	svc           *session.Service
 	a, b          dbtest.Fixture
 	mine, foreign uuid.UUID // sessions of a.MemberID and a.OtherMemberID
@@ -32,7 +33,7 @@ type ticketEnv struct {
 func newTicketEnv(t *testing.T) ticketEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := ticketEnv{pool: pool, svc: session.New(pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool)}
+	e := ticketEnv{pool: pool, sys: dbtest.SystemPool(t, pool), svc: session.New(pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool)}
 	e.mine, e.foreign = e.a.StartSession(t, pool, e.a.MemberID), e.a.StartSession(t, pool, e.a.OtherMemberID)
 	e.a.OnlineInstance(t, pool, e.a.InstanceID, "ssh")
 	return e
@@ -51,7 +52,7 @@ func ipCtx(t *testing.T) context.Context {
 func (e ticketEnv) count(t *testing.T, sql string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(t.Context(), sql, args...).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(t.Context(), sql, args...).Scan(&n))
 	return n
 }
 
@@ -63,7 +64,7 @@ func (e ticketEnv) observeAudits(t *testing.T) int {
 
 func (e ticketEnv) expire(t *testing.T, id uuid.UUID, ago string) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), "UPDATE stream_ticket SET expires_at = now() - $2::interval WHERE id = $1", id, ago)
+	_, err := e.sys.Exec(t.Context(), "UPDATE stream_ticket SET expires_at = now() - $2::interval WHERE id = $1", id, ago)
 	require.NoError(t, err)
 }
 
@@ -96,7 +97,7 @@ func TestCreateObserveTicket(t *testing.T) {
 		ip       netip.Addr
 		ttl      float64
 	)
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT mode, gateway_instance_id, target_server_id, client_ip,
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT mode, gateway_instance_id, target_server_id, client_ip,
 		extract(epoch FROM expires_at - now())::float8 FROM stream_ticket WHERE id = $1`, tk.ID).Scan(&mode, &inst, &tg, &ip, &ttl))
 	assert.Equal(t, "observe", mode)
 	assert.Equal(t, []uuid.UUID{e.a.InstanceID, target}, []uuid.UUID{inst, tg})
@@ -105,7 +106,7 @@ func TestCreateObserveTicket(t *testing.T) {
 	assert.LessOrEqual(t, ttl, 31.0)
 
 	var data map[string]any
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT data FROM audit_event WHERE action = 'session.observe'
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT data FROM audit_event WHERE action = 'session.observe'
 		AND target_type = 'session' AND target_id = $1 AND actor_user_id = $2`, e.foreign.String(), e.a.OwnerID).Scan(&data))
 	assert.Equal(t, map[string]any{"session_id": e.foreign.String()}, data)
 
@@ -135,10 +136,10 @@ func TestCreateObserveTicketNotLive(t *testing.T) {
 	e := newTicketEnv(t)
 	ctx, owner := t.Context(), e.a.Principal(e.a.OwnerID)
 	require.NoError(t, e.svc.End(ctx, e.a.OrgID, e.a.InstanceID, e.mine, "closed", nil, nil))
-	_, err := e.pool.Exec(ctx, "UPDATE session SET kind = 'exec', command = 'id' WHERE id = $1", e.foreign)
+	_, err := e.sys.Exec(ctx, "UPDATE session SET kind = 'exec', command = 'id' WHERE id = $1", e.foreign)
 	require.NoError(t, err)
 	orphan := e.a.StartSession(t, e.pool, e.a.AdminID)
-	_, err = e.pool.Exec(ctx, "UPDATE session SET gateway_instance_id = NULL WHERE id = $1", orphan)
+	_, err = e.sys.Exec(ctx, "UPDATE session SET gateway_instance_id = NULL WHERE id = $1", orphan)
 	require.NoError(t, err)
 
 	for name, id := range map[string]uuid.UUID{"ended": e.mine, "exec": e.foreign, "no instance": orphan} {
@@ -204,7 +205,7 @@ func TestCreateTerminalTicket(t *testing.T) {
 	_, err = e.svc.CreateTerminalTicket(ctx, owner, "nopool", 80, 24, uuid.New())
 	require.ErrorIs(t, err, apperr.ErrUnavailable, "resource without a pool")
 
-	_, err = e.pool.Exec(ctx, "UPDATE gateway_instance SET last_seen_at = now() - interval '46 seconds' WHERE gateway_id = $1", e.a.GatewayID)
+	_, err = e.sys.Exec(ctx, "UPDATE gateway_instance SET last_seen_at = now() - interval '46 seconds' WHERE gateway_id = $1", e.a.GatewayID)
 	require.NoError(t, err)
 	_, err = e.svc.CreateTerminalTicket(ctx, owner, "web", 80, 24, uuid.New())
 	require.ErrorIs(t, err, apperr.ErrUnavailable, "pool offline")
@@ -256,7 +257,7 @@ func TestLookupStreamTicket(t *testing.T) {
 	ctx := t.Context()
 	tk := e.terminal(t, e.a.MemberID)
 	var login string
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", e.a.MemberID).Scan(&login))
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", e.a.MemberID).Scan(&login))
 
 	for range 2 {
 		got, err := e.svc.LookupStreamTicket(ctx, e.a.OrgID, e.a.InstanceID, tk.ID)

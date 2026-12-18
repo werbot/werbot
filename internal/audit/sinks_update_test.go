@@ -115,7 +115,7 @@ func TestUpdateSinkURLNeedsSecret(t *testing.T) {
 func TestUpdateSinkReenableClearsFailing(t *testing.T) {
 	e := newSinkEnv(t)
 	s, _ := e.create(t, webhook("flaky", "https://h.example.com"), "")
-	_, err := e.pool.Exec(t.Context(), `UPDATE audit_sink SET failing_since = now() - interval '2 hours',
+	_, err := e.sys.Exec(t.Context(), `UPDATE audit_sink SET failing_since = now() - interval '2 hours',
 		alerted_at = now(), last_error = 'webhook: status 500' WHERE id = $1`, s.ID)
 	require.NoError(t, err)
 
@@ -129,7 +129,7 @@ func TestUpdateSinkReenableClearsFailing(t *testing.T) {
 	assert.Nil(t, got.FailingSince)
 	assert.Equal(t, "webhook: status 500", got.LastError, "the last error stays visible")
 	var alerted *time.Time
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT alerted_at FROM audit_sink WHERE id = $1", s.ID).Scan(&alerted))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT alerted_at FROM audit_sink WHERE id = $1", s.ID).Scan(&alerted))
 	assert.Nil(t, alerted)
 }
 
@@ -143,7 +143,7 @@ func TestTestSink(t *testing.T) {
 		Config: export.Config{URL: r.srv.URL}, Enabled: true}, "")
 	before, beforeO := e.row(t, s.ID), e.row(t, o.ID)
 	var events int
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_event").Scan(&events))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT count(*) FROM audit_event").Scan(&events))
 
 	failure, err := e.sinks.Test(t.Context(), e.admin(), s.ID)
 	require.NoError(t, err)
@@ -164,7 +164,7 @@ func TestTestSink(t *testing.T) {
 	assert.Equal(t, before, e.row(t, s.ID))
 	assert.Equal(t, beforeO, e.row(t, o.ID), "the OCSF chain is a temporary copy")
 	var after int
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_event").Scan(&after))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT count(*) FROM audit_event").Scan(&after))
 	assert.Equal(t, events, after, "Test writes no audit")
 	_, err = e.sinks.Test(t.Context(), e.b.Principal(e.b.AdminID), s.ID)
 	require.ErrorIs(t, err, apperr.ErrNotFound)
@@ -223,7 +223,7 @@ func TestForeignSinkTakesNoLock(t *testing.T) {
 func TestStoredSecretUnreadable(t *testing.T) {
 	e := newSinkEnv(t)
 	s, _ := e.create(t, webhook("hook", "https://h.example.com"), "")
-	_, err := e.pool.Exec(t.Context(), "UPDATE audit_sink SET secret_ciphertext = '\\x00' WHERE id = $1", s.ID)
+	_, err := e.sys.Exec(t.Context(), "UPDATE audit_sink SET secret_ciphertext = '\\x00' WHERE id = $1", s.ID)
 	require.NoError(t, err)
 
 	_, err = e.sinks.Update(t.Context(), e.admin(), s, "")

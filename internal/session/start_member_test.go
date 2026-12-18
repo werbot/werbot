@@ -17,7 +17,7 @@ import (
 func TestStartRequiresMember(t *testing.T) {
 	e := setup(t)
 	count := func(sql string) (n int) {
-		require.NoError(t, e.pool.QueryRow(bg, sql).Scan(&n))
+		require.NoError(t, e.sys.QueryRow(bg, sql).Scan(&n))
 		return n
 	}
 	st := Start{OrgID: e.org, ResourceID: e.res, GatewayID: e.gw, InstanceID: e.a, ClientIP: netip.MustParseAddr("10.0.0.1")}
@@ -48,7 +48,7 @@ func TestStartStoresFront(t *testing.T) {
 			ClientIP: netip.MustParseAddr("10.0.0.1"), Front: front})
 	}
 	stored := func(id uuid.UUID) (front string, audit *string) {
-		require.NoError(t, e.pool.QueryRow(bg, `SELECT s.front, a.data->>'front' FROM session s
+		require.NoError(t, e.sys.QueryRow(bg, `SELECT s.front, a.data->>'front' FROM session s
 			JOIN audit_event a ON a.action = 'session.start' AND a.data->>'session_id' = s.id::text WHERE s.id = $1`, id).Scan(&front, &audit))
 		return front, audit
 	}
@@ -71,6 +71,6 @@ func TestStartStoresFront(t *testing.T) {
 	_, err = start("tcp")
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 	var n int
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
 	assert.Equal(t, 3, n, "an unknown front starts no session")
 }

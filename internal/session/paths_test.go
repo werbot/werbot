@@ -23,7 +23,7 @@ func (e env) start(t *testing.T, paths []string) uuid.UUID {
 
 func (e env) stored(t *testing.T, id uuid.UUID) (cmd *string, classes, paths []string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT command, classes, paths FROM session WHERE id = $1", id).Scan(&cmd, &classes, &paths))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT command, classes, paths FROM session WHERE id = $1", id).Scan(&cmd, &classes, &paths))
 	return cmd, classes, paths
 }
 
@@ -79,17 +79,17 @@ func TestDenyCommandDenied(t *testing.T) {
 	require.NoError(t, e.svc.Deny(bg, e.org, []Denial{d, foreign, plain}))
 
 	var n int
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT count(*) FROM audit_event WHERE org_id = $1 AND action = 'session.deny'`, e.org).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(bg, `SELECT count(*) FROM audit_event WHERE org_id = $1 AND action = 'session.deny'`, e.org).Scan(&n))
 	assert.Equal(t, 1, n, "a denial without a session stays session.deny")
 
 	var kind, typ, target, data string
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT actor_kind, target_type, target_id, data::text FROM audit_event
+	require.NoError(t, e.sys.QueryRow(bg, `SELECT actor_kind, target_type, target_id, data::text FROM audit_event
 		WHERE org_id = $1 AND action = 'session.command_denied'`, e.org).Scan(&kind, &typ, &target, &data))
 	assert.Equal(t, [3]string{"gateway", "session", id.String()}, [3]string{kind, typ, target})
 	assert.JSONEq(t, `{"command":"cat /etc/hosts","classes":["read"],"paths":["/etc/hosts"],"reasons":["path:r1"],"reason":"denied",
 		"at":"2026-11-21T10:00:00Z"}`, data)
 
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT count(*) FROM audit_event WHERE action = 'session.command_denied'`).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(bg, `SELECT count(*) FROM audit_event WHERE action = 'session.command_denied'`).Scan(&n))
 	assert.Equal(t, 1, n, "a session of another organization writes no event")
 }
 

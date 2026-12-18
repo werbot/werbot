@@ -41,6 +41,7 @@ var quietModule = sdk.Module{Name: "chat", Features: []sdk.Feature{sdk.FeatureCh
 type channelRig struct {
 	s     *services
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // raw test SQL runs as werbot_system
 	f     dbtest.Fixture
 	mails *dbtest.Mails
 }
@@ -48,7 +49,7 @@ type channelRig struct {
 func newChannelRig(t *testing.T, mods ...sdk.Module) channelRig {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	r := channelRig{s: &services{}, pool: pool, f: dbtest.Seed(t, pool), mails: &dbtest.Mails{}}
+	r := channelRig{s: &services{}, pool: pool, sys: dbtest.SystemPool(t, pool), f: dbtest.Seed(t, pool), mails: &dbtest.Mails{}}
 	r.s.Access = access.New(pool, r.mails, fixedSettings{}, access.Config{WebURL: "https://werbot.test", Channels: accessChannels{r.s}})
 	r.f.ApprovalPolicy(t, pool, "prod", access.ModeManual, `{"resource_ids": ["`+r.f.ResourceID.String()+`"]}`, `{"all_users": true}`, `{}`)
 	logger := slog.New(slog.DiscardHandler)
@@ -81,7 +82,7 @@ func (r channelRig) request(t *testing.T, reason string) access.Approval {
 
 func (r channelRig) jobs(t *testing.T) (n int) {
 	t.Helper()
-	require.NoError(t, r.pool.QueryRow(t.Context(), "SELECT count(*) FROM river_job WHERE kind = 'notify.channel'").Scan(&n))
+	require.NoError(t, r.sys.QueryRow(t.Context(), "SELECT count(*) FROM river_job WHERE kind = 'notify.channel'").Scan(&n))
 	return n
 }
 
@@ -105,7 +106,7 @@ func TestNotifyChannelArgsNoText(t *testing.T) {
 		ResourceID: r.f.ResourceID, InstanceID: r.f.InstanceID, Command: "echo command-marker-2"})
 	require.NoError(t, err)
 	require.Equal(t, 2, r.jobs(t), "positive control: one job per approval")
-	rows, err := r.pool.Query(t.Context(), "SELECT args::text, args->>'approval_id' FROM river_job WHERE kind = 'notify.channel'")
+	rows, err := r.sys.Query(t.Context(), "SELECT args::text, args->>'approval_id' FROM river_job WHERE kind = 'notify.channel'")
 	require.NoError(t, err)
 	var ids []string
 	for rows.Next() {
@@ -131,7 +132,7 @@ func TestAgentDangerousJob(t *testing.T) {
 	require.NoError(t, err)
 	var args, kind, title, url string
 	var approval *string
-	require.NoError(t, r.pool.QueryRow(t.Context(), `SELECT args::text, args->'n'->>'Kind', args->'n'->>'Title', args->'n'->>'URL',
+	require.NoError(t, r.sys.QueryRow(t.Context(), `SELECT args::text, args->'n'->>'Kind', args->'n'->>'Title', args->'n'->>'URL',
 		args->>'approval_id' FROM river_job WHERE kind = 'notify.channel'`).Scan(&args, &kind, &title, &url, &approval))
 	assert.Equal(t, []any{sdk.NotifyAgentDangerous, "Agent denied", "https://werbot.test/agents/runs/" + run.String()}, []any{kind, title, url})
 	assert.Contains(t, args, "claude was denied on web [destructive]")

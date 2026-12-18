@@ -84,7 +84,7 @@ func (e sinkEnv) backdate(t *testing.T, id uuid.UUID, at time.Time) {
 	t.Helper()
 	_, err := e.sys.Exec(t.Context(), "SELECT werbot_month_partitions('audit_event', $1, $1)", at)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "UPDATE audit_event SET created_at = $1 WHERE id = $2", at, id)
+	_, err = e.sys.Exec(t.Context(), "UPDATE audit_event SET created_at = $1 WHERE id = $2", at, id)
 	require.NoError(t, err)
 }
 
@@ -94,7 +94,7 @@ func (e sinkEnv) query(t *testing.T, created time.Time) uint64 {
 	_, err := e.sys.Exec(t.Context(), "SELECT werbot_month_partitions('query_event', $1, $1)", created)
 	require.NoError(t, err)
 	var xid uint64
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"INSERT INTO query_event (org_id, session_id, t, kind, created_at) VALUES ($1, $2, $3, 'query', $3) RETURNING xid",
 		e.a.OrgID, uuid.New(), created).Scan(&xid))
 	return xid
@@ -122,7 +122,7 @@ type sinkRow struct {
 func (e sinkEnv) row(t *testing.T, id uuid.UUID) sinkRow {
 	t.Helper()
 	var r sinkRow
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		`SELECT cursor_xid, query_cursor_xid, cursor_id, query_cursor_id, chain_hash, secret_ciphertext, key_id
 		 FROM audit_sink WHERE id = $1`, id).
 		Scan(&r.CursorXID, &r.QueryCursorXID, &r.CursorID, &r.QueryCursorID, &r.Chain, &r.Ciphertext, &r.KeyID))
@@ -144,14 +144,14 @@ func (e sinkEnv) secret(t *testing.T, id uuid.UUID) export.Secret {
 func (e sinkEnv) xmin(t *testing.T) uint64 {
 	t.Helper()
 	var x uint64
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT pg_snapshot_xmin(pg_current_snapshot())").Scan(&x))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT pg_snapshot_xmin(pg_current_snapshot())").Scan(&x))
 	return x
 }
 
 // audits returns the data of org a's audit events of action, oldest first.
 func (e sinkEnv) audits(t *testing.T, action string) []map[string]any {
 	t.Helper()
-	rows, err := e.pool.Query(t.Context(), "SELECT data FROM audit_event WHERE org_id = $1 AND action = $2 ORDER BY id", e.a.OrgID, action)
+	rows, err := e.sys.Query(t.Context(), "SELECT data FROM audit_event WHERE org_id = $1 AND action = $2 ORDER BY id", e.a.OrgID, action)
 	require.NoError(t, err)
 	out, err := pgx.CollectRows(rows, pgx.RowTo[map[string]any])
 	require.NoError(t, err)

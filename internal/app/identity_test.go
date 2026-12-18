@@ -107,8 +107,9 @@ func webClient(t *testing.T, apiAddr string) (werbotv1connect.AuthServiceClient,
 
 func latestSessionIP(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	var ip string
-	require.NoError(t, pool.QueryRow(context.Background(),
+	require.NoError(t, sys.QueryRow(context.Background(),
 		"SELECT host(ip) FROM user_session ORDER BY created_at DESC LIMIT 1").Scan(&ip))
 	return ip
 }
@@ -118,6 +119,7 @@ func TestWebLoginThroughProxy(t *testing.T) {
 	login := &werbotv1.LoginRequest{Email: ownerSetup.GetEmail(), Password: ownerPassword}
 
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	cfg := config.Config{HTTPAddr: freeAddr(t), Env: "development", WebEmbedded: false, TrustedProxies: loopback}
 	startServe(t, cfg, pool, nil, fstest.MapFS{}, slog.New(slog.DiscardHandler))
 	auth, jar, webURL := webClient(t, cfg.HTTPAddr)
@@ -141,7 +143,7 @@ func TestWebLoginThroughProxy(t *testing.T) {
 
 	assert.Equal(t, "198.51.100.7", latestSessionIP(t, pool))
 	var auditIP string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT host(ip) FROM audit_event WHERE action = 'auth.login'").Scan(&auditIP))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT host(ip) FROM audit_event WHERE action = 'auth.login'").Scan(&auditIP))
 	assert.Equal(t, "198.51.100.7", auditIP)
 
 	// Server without web's subnet in WERBOT_TRUSTED_PROXIES sees web's own address.
@@ -202,6 +204,7 @@ func (b *syncBuffer) String() string {
 
 func TestServeResetEmailArgsAreSealed(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	cfg := config.Config{HTTPAddr: freeAddr(t), Env: "development", WebEmbedded: true}
 	startServe(t, cfg, pool, nil, fstest.MapFS{}, slog.New(slog.DiscardHandler))
 	auth := werbotv1connect.NewAuthServiceClient(http.DefaultClient, "http://"+cfg.HTTPAddr)
@@ -213,7 +216,7 @@ func TestServeResetEmailArgsAreSealed(t *testing.T) {
 	require.NoError(t, err)
 
 	var args string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT args::text FROM river_job WHERE kind = 'send_email'").Scan(&args))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT args::text FROM river_job WHERE kind = 'send_email'").Scan(&args))
 	assert.NotContains(t, args, "reset-password/")
 }
 

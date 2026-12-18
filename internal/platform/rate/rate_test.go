@@ -39,6 +39,7 @@ func TestRateAllow(t *testing.T) {
 
 func TestRateWindowRollover(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	ok, err := rate.Allow(ctx, pool, "k", 1, time.Minute)
 	require.NoError(t, err)
@@ -47,7 +48,7 @@ func TestRateWindowRollover(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, ok)
 
-	_, err = pool.Exec(ctx, "UPDATE rate_limit SET window_start = window_start - interval '1 minute'")
+	_, err = sys.Exec(ctx, "UPDATE rate_limit SET window_start = window_start - interval '1 minute'")
 	require.NoError(t, err)
 	ok, err = rate.Allow(ctx, pool, "k", 1, time.Minute)
 	require.NoError(t, err)
@@ -123,15 +124,16 @@ func TestRateCountSurvivesCallerRollback(t *testing.T) {
 
 func TestRateGC(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, `INSERT INTO rate_limit (key, window_start, count) VALUES
+	_, err := sys.Exec(ctx, `INSERT INTO rate_limit (key, window_start, count) VALUES
 		('old', now() - interval '2 hours 1 minute', 1), ('fresh', now() - interval '1 hour 59 minutes', 1)`)
 	require.NoError(t, err)
 	n, err := rate.GC(ctx, pool, rate.GCOlderThan)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
 	var key string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT key FROM rate_limit").Scan(&key))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT key FROM rate_limit").Scan(&key))
 	assert.Equal(t, "fresh", key)
 
 	assert.Equal(t, 2*time.Hour, rate.GCOlderThan)
@@ -145,6 +147,7 @@ func TestRateGC(t *testing.T) {
 // synchronous commits (SET LOCAL ends with the transaction).
 func TestRateAllowAsync(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	ok, err := rate.Allow(ctx, pool, "mcp:k", 12, time.Minute)
 	require.NoError(t, err)
@@ -167,7 +170,7 @@ func TestRateAllowAsync(t *testing.T) {
 	wg.Wait()
 	assert.Equal(t, int32(10), allowed.Load(), "the two earlier calls count")
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count FROM rate_limit WHERE key = 'mcp:k'").Scan(&n))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count FROM rate_limit WHERE key = 'mcp:k'").Scan(&n))
 	assert.Equal(t, 52, n)
 
 	canceled, cancel := context.WithCancel(ctx)

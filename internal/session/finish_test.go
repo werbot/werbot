@@ -14,7 +14,7 @@ import (
 func (e recEnv) signature(t *testing.T) []byte {
 	t.Helper()
 	var sig []byte
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT manifest_signature FROM recording WHERE session_id = $1", e.sid).Scan(&sig))
 	return sig
 }
@@ -22,7 +22,7 @@ func (e recEnv) signature(t *testing.T) []byte {
 func (e recEnv) finishEvents(t *testing.T) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT count(*) FROM audit_event WHERE action = 'recording.finish' AND target_id = $1", e.sid.String()).Scan(&n))
 	return n
 }
@@ -45,7 +45,7 @@ func TestIngestAndFinish(t *testing.T) {
 	require.NoError(t, e.finish(t, 3, sumLen(gz), hashes[2]))
 	var final, sig []byte
 	var verified bool
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT final_hash, manifest_signature, verified_at IS NOT NULL FROM recording WHERE session_id = $1", e.sid).
 		Scan(&final, &sig, &verified))
 	assert.Equal(t, hashes[2], final)
@@ -54,7 +54,7 @@ func TestIngestAndFinish(t *testing.T) {
 
 	var kind, target string
 	var raw []byte
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT actor_kind, target_type, data FROM audit_event WHERE action = 'recording.finish'").Scan(&kind, &target, &raw))
 	assert.Equal(t, "gateway", kind)
 	assert.Equal(t, "session", target)

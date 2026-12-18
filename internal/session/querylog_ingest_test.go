@@ -87,7 +87,7 @@ func (e *ingestEnv) waitJob(t *testing.T, chunk int, state string) (id int64) {
 	t.Helper()
 	require.Eventually(t, func() bool {
 		var got string
-		err := e.pool.QueryRow(context.Background(), `SELECT id, state FROM river_job
+		err := e.sys.QueryRow(context.Background(), `SELECT id, state FROM river_job
 			WHERE kind = 'querylog.ingest' AND (args->>'chunk')::int = $1`, chunk).Scan(&id, &got)
 		return err == nil && got == state
 	}, 15*time.Second, 20*time.Millisecond, "job of chunk %d never %s", chunk, state)
@@ -96,14 +96,14 @@ func (e *ingestEnv) waitJob(t *testing.T, chunk int, state string) (id int64) {
 
 func (e *ingestEnv) count(t *testing.T, query string) (n int) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(t.Context(), query).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(t.Context(), query).Scan(&n))
 	return n
 }
 
 // texts returns the text of every query_event row in t order.
 func (e *ingestEnv) texts(t *testing.T) []string {
 	t.Helper()
-	rows, err := e.pool.Query(t.Context(), "SELECT text FROM query_event ORDER BY t")
+	rows, err := e.sys.Query(t.Context(), "SELECT text FROM query_event ORDER BY t")
 	require.NoError(t, err)
 	texts, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
@@ -126,7 +126,7 @@ func TestIngestChunkEnqueuesQuerylog(t *testing.T) {
 	var kind, queue string
 	var args map[string]any
 	var maxAttempts int
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT kind, queue, args, max_attempts FROM river_job").
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT kind, queue, args, max_attempts FROM river_job").
 		Scan(&kind, &queue, &args, &maxAttempts))
 	assert.Equal(t, [3]any{"querylog.ingest", jobs.QueueExport, math.MaxInt16}, [3]any{kind, queue, maxAttempts})
 	assert.Equal(t, map[string]any{"org_id": e.f.OrgID.String(), "session_id": e.sid.String(), "chunk": float64(0)}, args)
@@ -160,7 +160,7 @@ func TestQuerylogIngest(t *testing.T) {
 		Offset           float64
 		SameOrg          bool
 	}
-	rows, err := e.pool.Query(t.Context(), `SELECT q.kind, q.text, q.db, q.classes, q.tables, q.decision, q.rows,
+	rows, err := e.sys.Query(t.Context(), `SELECT q.kind, q.text, q.db, q.classes, q.tables, q.decision, q.rows,
 		q.duration_us, q.error, extract(epoch FROM q.t - s.started_at)::float8, q.org_id = s.org_id
 		FROM query_event q JOIN session s ON s.id = q.session_id ORDER BY q.t`)
 	require.NoError(t, err)
@@ -222,7 +222,7 @@ func TestQuerylogIngestSkipsBadLines(t *testing.T) {
 func TestQuerylogIngestRecordingGone(t *testing.T) {
 	e := newIngestEnv(t)
 	e.chunk(t, session.QuerylogSample)
-	_, err := e.pool.Exec(t.Context(), "DELETE FROM recording WHERE session_id = $1", e.sid)
+	_, err := e.sys.Exec(t.Context(), "DELETE FROM recording WHERE session_id = $1", e.sid)
 	require.NoError(t, err)
 	e.start(t)
 	e.waitJob(t, 0, "completed")
@@ -230,7 +230,7 @@ func TestQuerylogIngestRecordingGone(t *testing.T) {
 
 	f := newIngestEnv(t) // the recording exists; only the job's org is foreign
 	f.chunk(t, session.QuerylogSample)
-	_, err = f.pool.Exec(t.Context(), "DELETE FROM river_job")
+	_, err = f.sys.Exec(t.Context(), "DELETE FROM river_job")
 	require.NoError(t, err)
 	foreign := dbtest.Seed(t, f.pool)
 	_, err = f.client.Insert(t.Context(), session.QuerylogIngestArgs{Org: foreign.OrgID, SessionID: f.sid, Chunk: 0}, nil)

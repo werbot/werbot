@@ -79,7 +79,7 @@ func TestWebhookIDTracksBody(t *testing.T) {
 	require.Error(t, e.runUntil(t, sink, func(err error) bool { return err != nil }))
 	_, _, first := h.take()
 
-	_, err := e.pool.Exec(t.Context(), "UPDATE audit_sink SET format = 'ocsf' WHERE id = $1", sink)
+	_, err := e.sys.Exec(t.Context(), "UPDATE audit_sink SET format = 'ocsf' WHERE id = $1", sink)
 	require.NoError(t, err)
 	h.status.Store(http.StatusOK)
 	require.NoError(t, Run(t.Context(), e.deps, e.org, sink))

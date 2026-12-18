@@ -114,13 +114,14 @@ func newCIMDStand(t *testing.T) cimdStand {
 // domains of allowed (nil: none).
 func newCIMDStandWith(t *testing.T, allowed func(context.Context, uuid.UUID) ([]string, error)) cimdStand {
 	t.Helper()
-	pool, _ := dbtest.New(t)
-	keys := loadKeys(t, pool)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
+	keys := loadKeys(t, app)
 	doc := cimdServer(t, validDoc, nil)
 	agents := newAgents(time.Hour)
 	agents.limits = &werbotv1.AgentLimits{MaxActions: 7, MaxConcurrent: 2}
-	p, srv := serveWith(t, pool, keys, agents, "", oauth.NewCIMDResolver(pool, doc.testHTTPClient(), allowed))
+	p, srv := serveWith(t, app, keys, agents, "", oauth.NewCIMDResolver(app, doc.testHTTPClient(), allowed))
 	fx := dbtest.Seed(t, pool)
 	agents.agentID = dbtest.Agent(t, pool, fx.OrgID, fx.MemberID, "claude-code")
-	return cimdStand{stand: stand{p: p, keys: keys, key: keys.Signing(time.Now()), pool: pool, srv: srv, fx: fx}, doc: doc, resource: srv.URL + "/mcp", agents: agents}
+	return cimdStand{stand: stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: fx}, doc: doc, resource: srv.URL + "/mcp", agents: agents}
 }

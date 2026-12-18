@@ -71,7 +71,7 @@ func TestPolicyParityExec(t *testing.T) {
 		}, command: "curl https://example.com", want: policy.Decision{Message: "no egress"}},
 		{name: "custom eval error", setup: func() {
 			// passes the validator, fails at evaluation; stored directly since the API trial evaluation refuses it
-			_, err := s.pool.Exec(ctx, "INSERT INTO custom_policy (org_id, name, cedar) VALUES ($1, 'overflow', $2)", org,
+			_, err := s.sys.Exec(ctx, "INSERT INTO custom_policy (org_id, name, cedar) VALUES ($1, 'overflow', $2)", org,
 				`forbid (principal, action == Werbot::Action::"ssh.exec", resource) when { context.hour + 9223372036854775807 > 0 };`)
 			require.NoError(t, err)
 		}, command: "ls", want: policy.Decision{}},
@@ -79,7 +79,7 @@ func TestPolicyParityExec(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, table := range []string{"command_rule", "custom_policy"} {
-				_, err := s.pool.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = $1", org)
+				_, err := s.sys.Exec(ctx, "DELETE FROM "+table+" WHERE org_id = $1", org)
 				require.NoError(t, err)
 			}
 			if tc.setup != nil {

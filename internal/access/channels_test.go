@@ -75,9 +75,9 @@ type channelEnv struct {
 
 func newChannelEnv(t *testing.T) channelEnv {
 	t.Helper()
-	_, pool, f, q, set := newTestService(t)
+	app, pool, f, q, set := newTestBase(t)
 	ch := &fakeChannels{}
-	svc := access.New(pool, q, set, access.Config{WebURL: "https://werbot.test", Channels: ch,
+	svc := access.New(app, q, set, access.Config{WebURL: "https://werbot.test", Channels: ch,
 		Plans: &fakePlans{query: map[uuid.UUID]bool{}, hidden: map[uuid.UUID]bool{}}})
 	pol := f.ApprovalPolicy(t, pool, "prod", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
 	return channelEnv{svc, pool, f, ch, pol}

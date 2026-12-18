@@ -241,7 +241,7 @@ func TestListConnectionsAndDisconnect(t *testing.T) {
 	require.NoError(t, up.Disconnect(e.ctx(e.user), e.user, e.jira))
 	assert.Zero(t, e.rows(t))
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'mcp_upstream.disconnect'
+	require.NoError(t, e.sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'mcp_upstream.disconnect'
 		AND actor_kind = 'user' AND actor_user_id = $1 AND data->>'resource_id' = $2`, e.user.UserID, e.jira.String()).Scan(&n))
 	assert.Equal(t, 1, n)
 	require.NoError(t, up.Disconnect(e.ctx(e.user), e.user, e.jira), "nothing to delete is not an error")

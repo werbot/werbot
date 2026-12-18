@@ -199,14 +199,14 @@ func TestOrphanedKeyStoreKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{host[0], next}, keys, "the orphaned key is not used")
 
-	require.NoError(t, oauth.EnsureSigningKey(ctx, pool, svc.cfg.Box))
+	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box))
 	err = raced(CAPurposeOAuth, func() {
 		_, err := svc.StartRotation(ctx, owner, CAPurposeOAuth, "") // built in: no store call
 		require.NoError(t, err)
 	})
 	require.EqualError(t, err, "rotation already in progress: failed precondition")
 	assert.Equal(t, 2, strings.Count(log.String(), `msg="orphaned key store key" kind=test ref=`), "the AS key's orphan too")
-	as, err := oauth.ReadState(ctx, pool)
+	as, err := oauth.ReadState(ctx, svc.pool)
 	require.NoError(t, err)
 	assert.Empty(t, as.NextKeyStore, "the orphaned AS key is not used")
 }

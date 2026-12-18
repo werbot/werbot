@@ -37,15 +37,16 @@ type storeStand struct {
 
 func newStoreStand(t *testing.T) storeStand {
 	t.Helper()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	st := keystoretest.New("test")
 	stores := keystore.NewRegistry(metrics.NewRegistry())
 	require.NoError(t, stores.Add(st, func() (bool, bool) { return true, true }))
-	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, testBox(t)))
-	keys, err := oauth.LoadKeys(context.Background(), pool, testBox(t), stores)
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), app, testBox(t)))
+	keys, err := oauth.LoadKeys(context.Background(), app, testBox(t), stores)
 	require.NoError(t, err)
-	p, srv := serveProvider(t, pool, keys, nil, "")
-	s := stand{p: p, keys: keys, key: keys.Signing(time.Now()), pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
+	p, srv := serveProvider(t, app, keys, nil, "")
+	s := stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
 	return storeStand{stand: s, st: st, stores: stores}
 }
 
@@ -143,7 +144,7 @@ func TestOAuthKeyRotation(t *testing.T) {
 	assert.Equal(t, oauth.KeyState{Generation: 2, PublicJWK: st.PublicJWK, KeyStore: "test", RotationState: "standby"}, st)
 	require.NoError(t, s.keys.Reload(ctx))
 	assert.Equal(t, []string{kids[1]}, jwksKids(t, s.srv.URL))
-	read, err := oauth.ReadState(ctx, s.pool)
+	read, err := oauth.ReadState(ctx, s.app)
 	require.NoError(t, err)
 	assert.Equal(t, st, read)
 
@@ -184,14 +185,14 @@ func TestOAuthRotationBackToBuiltin(t *testing.T) {
 // through werbot_oauth_key_changed.
 func TestOAuthKeysReloadOnNotify(t *testing.T) {
 	s := newStoreStand(t)
-	b, err := oauth.LoadKeys(context.Background(), s.pool, testBox(t), s.stores)
+	b, err := oauth.LoadKeys(context.Background(), s.app, testBox(t), s.stores)
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	listening := make(chan struct{}, 1)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = pgnotify.Listen(ctx, s.pool, map[string]func(string){pgnotify.OAuthKeyChanged: func(string) { _ = b.Reload(ctx) }},
+		_ = pgnotify.Listen(ctx, s.app, map[string]func(string){pgnotify.OAuthKeyChanged: func(string) { _ = b.Reload(ctx) }},
 			func() { listening <- struct{}{} }, func() {})
 	}()
 	t.Cleanup(func() {

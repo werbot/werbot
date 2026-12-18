@@ -102,7 +102,7 @@ func TestRunPanicRecorded(t *testing.T) {
 	h := newHook(t)
 	sink := e.webhookSink(t, h, "native")
 	before := e.state(t, sink)
-	commitEvent(t, e.pool, &e.org, auditlog.Event{Action: "member.invite"})
+	commitEvent(t, e.sys, &e.org, auditlog.Event{Action: "member.invite"})
 
 	err := e.runUntil(t, sink, func(err error) bool { return err != nil })
 	require.EqualError(t, err, "export: internal error")

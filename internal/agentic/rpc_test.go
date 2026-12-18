@@ -31,6 +31,7 @@ func req[T any](m *T) *connect.Request[T] { return connect.NewRequest(m) }
 // manage any; limits are checked; changes are audited.
 func TestAgentRPCRoles(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	h := agentic.NewHandler(svc, nil)
 	member, admin := as(f, f.MemberID), as(f, f.AdminID)
 
@@ -44,7 +45,7 @@ func TestAgentRPCRoles(t *testing.T) {
 	assert.Equal(t, "active", a.GetStatus())
 	assert.Equal(t, int32(20), a.GetLimits().GetMaxActions())
 	assert.Equal(t, 10*time.Minute, a.GetLimits().GetMaxDuration().AsDuration())
-	assert.Len(t, events(t, pool, "agent.create"), 1)
+	assert.Len(t, events(t, sys, "agent.create"), 1)
 	_, err = h.CreateAgent(member, req(&werbotv1.CreateAgentRequest{Name: "claude"}))
 	assert.Equal(t, connect.CodeAlreadyExists, connect.CodeOf(err))
 	_, err = h.CreateAgent(member, req(&werbotv1.CreateAgentRequest{Name: "codex", SponsorUserId: f.OtherMemberID.String()}))
@@ -69,7 +70,7 @@ func TestAgentRPCRoles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, upd.Msg.GetAgent().GetLimits().GetMaxActions(), "0: the default")
 	assert.Equal(t, "frozen", upd.Msg.GetAgent().GetStatus(), "status empty: unchanged")
-	ev := events(t, pool, "agent.update")
+	ev := events(t, sys, "agent.update")
 	require.Len(t, ev, 2)
 	assert.Equal(t, "frozen", ev[0].Data["status"])
 	assert.Equal(t, &f.MemberID, ev[0].Actor)
@@ -92,23 +93,24 @@ func TestAgentRPCRoles(t *testing.T) {
 // keeps their sessions without the run and is audited.
 func TestDeleteAgentCascades(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	_, err := svc.RecordToolCall(bg, agentPrincipal(f, agent, run), agentic.ToolCallInput{Tool: "ssh_exec"})
 	require.NoError(t, err)
 	session := f.StartSession(t, pool, f.MemberID)
-	exec(t, pool, "UPDATE session SET agent_run_id = $2 WHERE id = $1", session, run)
+	exec(t, sys, "UPDATE session SET agent_run_id = $2 WHERE id = $1", session, run)
 
 	_, err = agentic.NewHandler(svc, nil).DeleteAgent(as(f, f.MemberID), req(&werbotv1.DeleteAgentRequest{Id: agent.String()}))
 	require.NoError(t, err)
 	var runs, calls int
 	var linked *uuid.UUID
-	require.NoError(t, pool.QueryRow(bg, "SELECT (SELECT count(*) FROM agent_run), (SELECT count(*) FROM agent_tool_call), "+
+	require.NoError(t, sys.QueryRow(bg, "SELECT (SELECT count(*) FROM agent_run), (SELECT count(*) FROM agent_tool_call), "+
 		"(SELECT agent_run_id FROM session WHERE id = $1)", session).Scan(&runs, &calls, &linked))
 	assert.Zero(t, runs)
 	assert.Zero(t, calls)
 	assert.Nil(t, linked, "the session stays, without its run")
-	ev := events(t, pool, "agent.delete")
+	ev := events(t, sys, "agent.delete")
 	require.Len(t, ev, 1)
 	assert.Equal(t, agent.String(), ev[0].TargetID)
 	assert.Equal(t, "claude", ev[0].Data["name"])
@@ -119,6 +121,7 @@ func TestDeleteAgentCascades(t *testing.T) {
 // sponsor's run.
 func TestEndResumeRunRPC(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	byUser, byAgent, paused := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4),
@@ -128,23 +131,24 @@ func TestEndResumeRunRPC(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "another sponsor's run")
 	_, err = h.EndRun(as(f, f.MemberID), req(&werbotv1.EndRunRequest{Id: byUser.String()}))
 	require.NoError(t, err)
-	assert.Equal(t, "ended_by_user", *stateOf(t, pool, byUser).EndReason)
+	assert.Equal(t, "ended_by_user", *stateOf(t, sys, byUser).EndReason)
 	_, err = h.EndRun(principal.With(bg, agentPrincipal(f, agent, byAgent)), req(&werbotv1.EndRunRequest{Id: byAgent.String()}))
 	require.NoError(t, err)
-	assert.Equal(t, "client_exit", *stateOf(t, pool, byAgent).EndReason)
+	assert.Equal(t, "client_exit", *stateOf(t, sys, byAgent).EndReason)
 
-	pause(t, pool, paused, 5)
+	pause(t, sys, paused, 5)
 	_, err = h.ResumeRun(as(f, f.OtherMemberID), req(&werbotv1.ResumeRunRequest{Id: paused.String()}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 	_, err = h.ResumeRun(as(f, f.MemberID), req(&werbotv1.ResumeRunRequest{Id: paused.String()}))
 	require.NoError(t, err)
-	assert.Equal(t, runState{Status: "running"}, stateOf(t, pool, paused))
+	assert.Equal(t, runState{Status: "running"}, stateOf(t, sys, paused))
 }
 
 // TestAgentTokenScopedToRun: a run token reads and ends only its own run,
 // never another run of its sponsor; it never manages agents or lists runs.
 func TestAgentTokenScopedToRun(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.AdminID, "claude")
 	own, sibling := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4), dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
@@ -159,7 +163,7 @@ func TestAgentTokenScopedToRun(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "another run of the sponsor")
 	_, err = h.EndRun(ctx, req(&werbotv1.EndRunRequest{Id: sibling.String()}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "another run of the sponsor")
-	assert.Equal(t, "running", stateOf(t, pool, sibling).Status)
+	assert.Equal(t, "running", stateOf(t, sys, sibling).Status)
 
 	_, err = h.ListAgents(ctx, req(&werbotv1.ListAgentsRequest{}))
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
@@ -175,6 +179,7 @@ func TestAgentTokenScopedToRun(t *testing.T) {
 // token; arguments above 16 KiB of JSON are refused.
 func TestToolCallRPCRequiresAgentToken(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
@@ -189,7 +194,7 @@ func TestToolCallRPCRequiresAgentToken(t *testing.T) {
 	require.NoError(t, err)
 	rec, err := h.RecordToolCall(ctx, req(&werbotv1.RecordToolCallRequest{Tool: "ssh_exec", Arguments: args}))
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"resource": "web", "command": "uptime"}, toolCallOf(t, pool, uuid.MustParse(rec.Msg.GetId())).Arguments)
+	assert.Equal(t, map[string]any{"resource": "web", "command": "uptime"}, toolCallOf(t, sys, uuid.MustParse(rec.Msg.GetId())).Arguments)
 	_, err = h.FinishToolCall(ctx, req(&werbotv1.FinishToolCallRequest{Id: rec.Msg.GetId(), Status: "ok"}))
 	require.NoError(t, err)
 
@@ -239,15 +244,16 @@ func TestAgentLimitsRPCDB(t *testing.T) {
 // person's token is not restricted.
 func TestProposePlanAgentProcedure(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	ctx := principal.With(bg, agentPrincipal(f, agent, run))
 	require.NoError(t, callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure))
 	require.NoError(t, callThrough(as(f, f.MemberID), svc, werbotv1connect.AgentServiceProposePlanProcedure))
 
-	_, err := pool.Exec(bg, "UPDATE agent_run SET status = 'paused' WHERE id = $1", run)
+	_, err := sys.Exec(bg, "UPDATE agent_run SET status = 'paused' WHERE id = $1", run)
 	require.NoError(t, err)
 	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure)), "paused")
-	end(t, pool, run, "1 second")
+	end(t, sys, run, "1 second")
 	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(callThrough(ctx, svc, werbotv1connect.AgentServiceProposePlanProcedure)), "ended")
 }

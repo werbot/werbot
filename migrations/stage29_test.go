@@ -64,14 +64,15 @@ func TestMigration00500(t *testing.T) {
 // to approve returns an enabled member and never a disabled one.
 func TestPeopleQueriesSkipDisabled(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	owner2 := dbtest.User(t, pool, f.OrgID, principal.RoleOwner)
 	email := func(id uuid.UUID) (e string) {
-		require.NoError(t, pool.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", id).Scan(&e))
 		return e
 	}
-	_, err := pool.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id IN ($1, $2)", owner2, f.MemberID)
+	_, err := sys.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id IN ($1, $2)", owner2, f.MemberID)
 	require.NoError(t, err)
 	on, off := []string{email(f.OwnerID), email(f.AdminID)}, []string{email(owner2), email(f.MemberID)}
 

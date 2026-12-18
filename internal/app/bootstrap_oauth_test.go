@@ -16,11 +16,12 @@ import (
 // the server's bootstrap makes one, with its sealed CryptoKey, once.
 func TestBootstrapEnsuresSigningKey(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
 	keys := func() (n int) {
-		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM oauth_signing_key WHERE crypto_ciphertext IS NOT NULL").Scan(&n))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM oauth_signing_key WHERE crypto_ciphertext IS NOT NULL").Scan(&n))
 		return n
 	}
 

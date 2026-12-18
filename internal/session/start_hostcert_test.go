@@ -26,7 +26,7 @@ func TestStartRequiresHostCertCapability(t *testing.T) {
 		return err
 	}
 	sessions := func() (n int) {
-		require.NoError(t, e.pool.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
+		require.NoError(t, e.sys.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
 		return n
 	}
 

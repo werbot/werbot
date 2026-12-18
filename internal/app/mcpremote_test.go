@@ -114,6 +114,7 @@ func TestMCPMountOutsideIdentity(t *testing.T) {
 // lets any through.
 func TestCIMDDomainsFailClosed(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	ctx := context.Background()
 	ids := identity.New(pool, nil, identity.Config{})
@@ -121,7 +122,7 @@ func TestCIMDDomainsFailClosed(t *testing.T) {
 	const client = "https://app.example.com/cimd.json"
 	require.NoError(t, r.Allowed(ctx, f.OrgID, client), "no domains: any client")
 
-	_, err := pool.Exec(ctx, "UPDATE org_setting SET mcp_allowed_client_domains = '{example.com}' WHERE org_id = $1", f.OrgID)
+	_, err := sys.Exec(ctx, "UPDATE org_setting SET mcp_allowed_client_domains = '{example.com}' WHERE org_id = $1", f.OrgID)
 	require.NoError(t, err)
 	require.NoError(t, r.Allowed(ctx, f.OrgID, client), "a subdomain of a listed domain")
 	require.Error(t, r.Allowed(ctx, f.OrgID, "https://evil.test/cimd.json"), "a domain off the list")
@@ -146,13 +147,13 @@ func TestMCPRunsRole(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "member", info.Role, "a new run: the role from identity")
 	assert.NotEqual(t, uuid.Nil, info.RunID)
-	_, err = s.pool.Exec(ctx, "UPDATE membership SET role = 'admin' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	_, err = s.sys.Exec(ctx, "UPDATE membership SET role = 'admin' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 	require.NoError(t, err)
 	live, err := runs.RunForSession(ctx, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.Equal(t, mcpremote.RunInfo{RunID: info.RunID, Role: "admin"}, live, "the live run's read carries the current role")
 
-	_, err = s.pool.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	_, err = s.sys.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 	require.NoError(t, err)
 	_, err = runs.RunForSession(ctx, f.OrgID, session, "claude-code")
 	require.Error(t, err)

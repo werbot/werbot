@@ -151,7 +151,7 @@ func TestE2EVaultPostgresQuerylog(t *testing.T) {
 	var leaked int
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var rows int
-		require.NoError(c, v.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE strpos(text || db || error, $2) > 0
+		require.NoError(c, v.sys.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE strpos(text || db || error, $2) > 0
 			OR strpos(text || db || error, $3) > 0) FROM query_event WHERE session_id = $1`, sid, secret, v.marker).Scan(&rows, &leaked))
 		assert.Positive(c, rows)
 	}, 20*time.Second, 200*time.Millisecond)
@@ -181,12 +181,12 @@ func TestE2EVaultSecretNotLeaked(t *testing.T) {
 	v.fetchAudit(t, sid, res)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var n int
-		require.NoError(c, v.pool.QueryRow(context.Background(), "SELECT count(*) FROM recording WHERE session_id = $1", sid).Scan(&n))
+		require.NoError(c, v.sys.QueryRow(context.Background(), "SELECT count(*) FROM recording WHERE session_id = $1", sid).Scan(&n))
 		assert.Equal(c, 1, n)
 	}, 20*time.Second, 200*time.Millisecond)
 
 	var leaked int
-	require.NoError(t, v.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
+	require.NoError(t, v.sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
 		WHERE strpos(data::text, $1) > 0 OR data::text ~ 'eyJ[A-Za-z0-9_-]{8,}\.eyJ'`, v.marker).Scan(&leaked))
 	if leaked != 0 {
 		t.Fatal("the password or a JWT reached audit_event.data")

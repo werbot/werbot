@@ -68,12 +68,12 @@ func TestReportHealthAndState(t *testing.T) {
 	assert.Equal(t, "dial: refused", got.Error, "the error of the freshest failure")
 	assert.NotNil(t, got.CheckedAt)
 
-	_, err := h.pool.Exec(context.Background(), "UPDATE resource_health SET checked_at = now() - interval '4 minutes'")
+	_, err := h.sys.Exec(context.Background(), "UPDATE resource_health SET checked_at = now() - interval '4 minutes'")
 	require.NoError(t, err)
 	assert.Equal(t, inventory.HealthUnknown, h.state(t).State, "older than 3 min")
 
 	h.report(t, h.inst[0], true, "", 0)
-	_, err = h.pool.Exec(context.Background(), "UPDATE gateway_instance SET last_seen_at = now() - interval '2 minutes' WHERE id = $1", h.inst[0])
+	_, err = h.sys.Exec(context.Background(), "UPDATE gateway_instance SET last_seen_at = now() - interval '2 minutes' WHERE id = $1", h.inst[0])
 	require.NoError(t, err)
 	h.report(t, h.inst[1], false, "down", 0)
 	assert.Equal(t, inventory.HealthUnhealthy, h.state(t).State, "an offline instance does not count")
@@ -107,7 +107,7 @@ func TestOnlineInstances(t *testing.T) {
 	require.NoError(t, err)
 	assert.ElementsMatch(t, h.inst, ids)
 
-	_, err = h.pool.Exec(ctx, "UPDATE gateway_instance SET last_seen_at = now() - interval '46 seconds' WHERE id = $1", h.inst[0])
+	_, err = h.sys.Exec(ctx, "UPDATE gateway_instance SET last_seen_at = now() - interval '46 seconds' WHERE id = $1", h.inst[0])
 	require.NoError(t, err)
 	ids, err = h.gw.OnlineInstances(ctx, h.gwPool.ID)
 	require.NoError(t, err)

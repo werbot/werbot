@@ -150,7 +150,7 @@ func TestSSORateLimited(t *testing.T) {
 	res := s.start(s.browser(), "/")
 	require.Equal(t, "https://idp.test/sso", res.Location, "control")
 	for range identity.LoginPerIP - 1 {
-		_, err := rate.Allow(context.Background(), s.pool, "login:ip:invalid IP", identity.LoginPerIP, time.Minute)
+		_, err := rate.Allow(context.Background(), s.app, "login:ip:invalid IP", identity.LoginPerIP, time.Minute)
 		require.NoError(t, err)
 	}
 

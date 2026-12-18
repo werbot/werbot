@@ -91,7 +91,7 @@ func TestAuditExportCollectorAndSyslog(t *testing.T) {
 // sinkState is the cursors and failing_since of every sink.
 func (a *auditStand) sinkState(t *testing.T) (cursors string, failing int) {
 	t.Helper()
-	require.NoError(t, a.pool.QueryRow(context.Background(), `SELECT
+	require.NoError(t, a.sys.QueryRow(context.Background(), `SELECT
 		string_agg(id || ' ' || cursor_xid || ' ' || cursor_id || ' ' || query_cursor_xid || ' ' || query_cursor_id, ',' ORDER BY id),
 		count(*) FILTER (WHERE failing_since IS NOT NULL) FROM audit_sink`).Scan(&cursors, &failing))
 	return cursors, failing
@@ -101,7 +101,7 @@ func (a *auditStand) sinkState(t *testing.T) (cursors string, failing int) {
 func (a *auditStand) exportJobs(t *testing.T, state string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, a.pool.QueryRow(context.Background(),
+	require.NoError(t, a.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM river_job WHERE kind = 'audit.export' AND state = $1::river_job_state", state).Scan(&n))
 	return n
 }
@@ -110,7 +110,7 @@ func (a *auditStand) exportJobs(t *testing.T, state string) int {
 func (a *auditStand) caughtUp(t *testing.T, id string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, a.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_sink s
+	require.NoError(t, a.sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_sink s
 		WHERE (s.cursor_xid, s.cursor_id) >= (SELECT xid, id FROM audit_event WHERE id = $1::uuid)`, id).Scan(&n))
 	return n
 }

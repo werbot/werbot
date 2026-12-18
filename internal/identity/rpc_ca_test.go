@@ -46,7 +46,7 @@ func newCARig(t *testing.T) caRig {
 	mux := http.NewServeMux()
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(NewHandler(svc), opts))
 	mux.Handle(werbotv1connect.NewCAServiceHandler(NewCAHandler(svc), opts))
-	require.NoError(t, oauth.EnsureSigningKey(context.Background(), pool, svc.cfg.Box)) // made at bootstrap; owners list it
+	require.NoError(t, oauth.EnsureSigningKey(context.Background(), svc.pool, svc.cfg.Box)) // made at bootstrap; owners list it
 	srv := httptest.NewServer(Middleware(svc, nil)(mux))
 	t.Cleanup(srv.Close)
 	auth := werbotv1connect.NewAuthServiceClient(srv.Client(), srv.URL)

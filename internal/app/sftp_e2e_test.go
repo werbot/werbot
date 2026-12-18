@@ -65,7 +65,7 @@ func TestE2ESFTPPutGet(t *testing.T) {
 	sid := e.sftpSessions(t, 1)[0]
 	var format string
 	var queries int
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT r.format, s.queries FROM session s JOIN recording r ON r.session_id = s.id
+	require.NoError(t, e.sys.QueryRow(ctx, `SELECT r.format, s.queries FROM session s JOIN recording r ON r.session_id = s.id
 		WHERE s.id = $1`, sid).Scan(&format, &queries))
 	assert.Equal(t, "querylog", format)
 	lines := e.fileLog(t, sid, string(secret))
@@ -102,7 +102,7 @@ func TestE2ESCPUsesSFTP(t *testing.T) {
 	assert.FileExists(t, filepath.Join(e.home, "upload", "f.txt"))
 	e.sftpSessions(t, 1)
 	var execs int
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM session WHERE resource_id = $1 AND command LIKE 'scp %'", e.srv).Scan(&execs))
 	assert.Zero(t, execs)
 }
@@ -117,7 +117,7 @@ func TestE2ESCPLegacyExecPath(t *testing.T) {
 	require.Zero(t, code, "stderr: %s", stderr)
 	assert.FileExists(t, filepath.Join(e.home, "upload", "f.txt"))
 	var command string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT command FROM session WHERE resource_id = $1 AND command LIKE 'scp %'", e.srv).Scan(&command))
 	assert.True(t, strings.HasPrefix(command, "scp -t "), "scp -O is an exec of scp -t: %q", command)
 
@@ -132,7 +132,7 @@ func TestE2ESCPLegacyExecPath(t *testing.T) {
 	assert.Contains(t, stderr, "path outside allowed folders")
 	assert.NoFileExists(t, filepath.Join(e.other, "f.txt"))
 	var execs int
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM session WHERE resource_id = $1 AND command LIKE 'scp %'", e.srv).Scan(&execs))
 	assert.Equal(t, 1, execs, "the refused exec starts no session")
 }
@@ -168,7 +168,7 @@ func TestE2ESFTPAgentDenied(t *testing.T) {
 		assert.Positive(c, e.auditCount(c, "session.deny", "agent_run_id", agent.RunID.String()))
 	}, 20*time.Second, 200*time.Millisecond)
 	var sessions int
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT count(*) FROM session WHERE agent_run_id = $1 AND command = 'internal:sftp'",
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT count(*) FROM session WHERE agent_run_id = $1 AND command = 'internal:sftp'",
 		agent.RunID).Scan(&sessions))
 	assert.Zero(t, sessions, "a refused subsystem opens no session")
 }

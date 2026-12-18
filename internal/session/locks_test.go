@@ -67,7 +67,7 @@ func TestLocks(t *testing.T) {
 func (e *lockEnv) retainUntil(t *testing.T) *time.Time {
 	t.Helper()
 	var until *time.Time
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT retain_until FROM recording WHERE session_id = $1", e.sid).Scan(&until))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT retain_until FROM recording WHERE session_id = $1", e.sid).Scan(&until))
 	return until
 }
 
@@ -92,7 +92,7 @@ func TestRecordingLockJob(t *testing.T) {
 		e := newLockEnv(t)
 		e.locks.Add(&fakeHook{until: t0}, on)
 		e.finished(t)
-		_, err := e.pool.Exec(t.Context(), "UPDATE recording SET retain_until = $2 WHERE session_id = $1", e.sid, t0.Add(72*time.Hour))
+		_, err := e.sys.Exec(t.Context(), "UPDATE recording SET retain_until = $2 WHERE session_id = $1", e.sid, t0.Add(72*time.Hour))
 		require.NoError(t, err)
 		e.runLockJob(t, "completed")
 		assert.True(t, t0.Add(72*time.Hour).Equal(*e.retainUntil(t)))

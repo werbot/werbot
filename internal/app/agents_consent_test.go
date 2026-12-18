@@ -20,6 +20,7 @@ import (
 // (FailedPrecondition) and other errors pass through.
 func TestOAuthAgentsConsent(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	ctx := context.Background()
 	a := oauthAgents{agents: agentic.New(pool, &dbtest.Mails{}, agentic.Config{}), logger: slog.New(slog.DiscardHandler)}
@@ -33,7 +34,7 @@ func TestOAuthAgentsConsent(t *testing.T) {
 	require.NoError(t, err)
 	var stored string
 	var sponsor uuid.UUID
-	require.NoError(t, pool.QueryRow(ctx, "SELECT name, sponsor_user_id FROM agent WHERE id = $1", id).Scan(&stored, &sponsor))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT name, sponsor_user_id FROM agent WHERE id = $1", id).Scan(&stored, &sponsor))
 	assert.Equal(t, "claude-code-", stored)
 	assert.Equal(t, f.MemberID, sponsor)
 	again, err := a.EnsureAgent(ctx, f.OrgID, f.MemberID, "[Claude Code]")
@@ -43,14 +44,14 @@ func TestOAuthAgentsConsent(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, id, other, "another sponsor gets their own")
 
-	_, err = pool.Exec(ctx, `UPDATE agent SET limits = '{"max_actions": 7, "max_concurrent": 2}' WHERE id = $1`, id)
+	_, err = sys.Exec(ctx, `UPDATE agent SET limits = '{"max_actions": 7, "max_concurrent": 2}' WHERE id = $1`, id)
 	require.NoError(t, err)
 	_, limits, err = a.PreviewAgent(ctx, f.OrgID, f.MemberID, "[Claude Code]")
 	require.NoError(t, err)
 	assert.EqualValues(t, 7, limits.GetMaxActions())
 	assert.EqualValues(t, 2, limits.GetMaxConcurrent())
 
-	_, err = pool.Exec(ctx, "UPDATE agent SET status = 'frozen' WHERE id = $1", id)
+	_, err = sys.Exec(ctx, "UPDATE agent SET status = 'frozen' WHERE id = $1", id)
 	require.NoError(t, err)
 	frozen, err := a.EnsureAgent(ctx, f.OrgID, f.MemberID, "[Claude Code]")
 	require.ErrorIs(t, err, apperr.ErrFailedPrecondition)

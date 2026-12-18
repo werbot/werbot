@@ -18,7 +18,7 @@ func TestInstanceModules(t *testing.T) {
 	e := gwSetup(t)
 	ctx := context.Background()
 	inst := dbtest.Instance(t, e.pool, e.org, e.newPool(t, "edge").ID)
-	_, err := e.pool.Exec(ctx, "UPDATE gateway_instance SET modules = '{dyncreds}' WHERE id = $1", inst)
+	_, err := e.sys.Exec(ctx, "UPDATE gateway_instance SET modules = '{dyncreds}' WHERE id = $1", inst)
 	require.NoError(t, err)
 
 	mods, err := e.gw.InstanceModules(ctx, e.org, inst)

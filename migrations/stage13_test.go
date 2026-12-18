@@ -73,25 +73,26 @@ func TestMigrations13(t *testing.T) {
 // violation (23503); deleting the session or instance deletes the ticket.
 func TestStreamTicketCrossOrgRejected(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
 	sidA, sidB := a.StartSession(t, pool, a.MemberID), b.StartSession(t, pool, b.MemberID)
 
-	pgCode(t, insertTicket(ctx, pool, a.OrgID, "observe", &sidB, nil, a.OwnerID, a.InstanceID), "23503")
-	pgCode(t, insertTicket(ctx, pool, a.OrgID, "observe", &sidA, nil, a.OwnerID, b.InstanceID), "23503")
-	pgCode(t, insertTicket(ctx, pool, a.OrgID, "web", nil, &b.ResourceID, a.MemberID, a.InstanceID), "23503")
-	pgCode(t, insertTicket(ctx, pool, a.OrgID, "web", nil, &a.ResourceID, b.MemberID, a.InstanceID), "23503")
+	pgCode(t, insertTicket(ctx, sys, a.OrgID, "observe", &sidB, nil, a.OwnerID, a.InstanceID), "23503")
+	pgCode(t, insertTicket(ctx, sys, a.OrgID, "observe", &sidA, nil, a.OwnerID, b.InstanceID), "23503")
+	pgCode(t, insertTicket(ctx, sys, a.OrgID, "web", nil, &b.ResourceID, a.MemberID, a.InstanceID), "23503")
+	pgCode(t, insertTicket(ctx, sys, a.OrgID, "web", nil, &a.ResourceID, b.MemberID, a.InstanceID), "23503")
 
-	require.NoError(t, insertTicket(ctx, pool, a.OrgID, "observe", &sidA, nil, a.OwnerID, a.InstanceID))
-	require.NoError(t, insertTicket(ctx, pool, a.OrgID, "web", nil, &a.ResourceID, a.MemberID, a.OtherInstanceID))
+	require.NoError(t, insertTicket(ctx, sys, a.OrgID, "observe", &sidA, nil, a.OwnerID, a.InstanceID))
+	require.NoError(t, insertTicket(ctx, sys, a.OrgID, "web", nil, &a.ResourceID, a.MemberID, a.OtherInstanceID))
 	count := func() (n int) {
-		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM stream_ticket WHERE org_id = $1", a.OrgID).Scan(&n))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM stream_ticket WHERE org_id = $1", a.OrgID).Scan(&n))
 		return n
 	}
-	_, err := pool.Exec(ctx, "DELETE FROM session WHERE id = $1", sidA)
+	_, err := sys.Exec(ctx, "DELETE FROM session WHERE id = $1", sidA)
 	require.NoError(t, err)
 	assert.Equal(t, 1, count(), "the observe ticket goes with its session")
-	_, err = pool.Exec(ctx, "DELETE FROM gateway_instance WHERE id = $1", a.OtherInstanceID)
+	_, err = sys.Exec(ctx, "DELETE FROM gateway_instance WHERE id = $1", a.OtherInstanceID)
 	require.NoError(t, err)
 	assert.Zero(t, count(), "the web ticket goes with its instance")
 }

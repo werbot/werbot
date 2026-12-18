@@ -39,10 +39,11 @@ func (h *sessionHook) OnEnd(_ context.Context, _ pgx.Tx, s sdk.SessionInfo) erro
 // in the organization asked for only.
 func TestHostSessions(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	h := keepHost(t, Config{Pool: pool, History: session.New(pool)}, sdk.Module{Name: "t"})
 	id := f.StartSession(t, pool, f.MemberID)
-	_, err := pool.Exec(t.Context(), "UPDATE session SET kind = 'exec', command = 'uptime' WHERE id = $1", id)
+	_, err := sys.Exec(t.Context(), "UPDATE session SET kind = 'exec', command = 'uptime' WHERE id = $1", id)
 	require.NoError(t, err)
 
 	s, err := h.Sessions().Get(t.Context(), f.OrgID, id)
@@ -93,14 +94,14 @@ func TestHostSessionHookLicense(t *testing.T) {
 }
 
 // auditAt inserts an audit event of orgID by actor (nil: system) at.
-func auditAt(t *testing.T, pool *pgxpool.Pool, orgID uuid.UUID, actor *uuid.UUID, action string, at time.Time) uuid.UUID {
+func auditAt(t *testing.T, sys *pgxpool.Pool, orgID uuid.UUID, actor *uuid.UUID, action string, at time.Time) uuid.UUID {
 	t.Helper()
 	kind := "system"
 	if actor != nil {
 		kind = "user"
 	}
 	var id uuid.UUID
-	require.NoError(t, pool.QueryRow(t.Context(), `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type,
+	require.NoError(t, sys.QueryRow(t.Context(), `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type,
 		target_id, data, created_at) VALUES ($1, $2, $3, $4, 'resource', 'r1', '{"secret": "kept out"}', $5) RETURNING id`,
 		orgID, actor, kind, action, at).Scan(&id))
 	return id
@@ -117,15 +118,16 @@ func recordIDs(rs []sdk.AuditRecord) (ids []uuid.UUID) {
 // asker's organization only, never an agent token or a member.
 func TestHostSearchAudit(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	g := dbtest.Seed(t, pool)
 	h := keepHost(t, Config{Pool: pool, Audit: audit.New(audit.NewPostgres(pool))}, sdk.Module{Name: "t"})
 	ctx := t.Context()
 	t0 := time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
-	start := auditAt(t, pool, f.OrgID, &f.AdminID, "session.start", t0)
-	end := auditAt(t, pool, f.OrgID, nil, "session.end", t0.Add(time.Minute))
-	login := auditAt(t, pool, f.OrgID, &f.MemberID, "user.login", t0.Add(2*time.Minute))
-	foreign := auditAt(t, pool, g.OrgID, &g.AdminID, "session.start", t0)
+	start := auditAt(t, sys, f.OrgID, &f.AdminID, "session.start", t0)
+	end := auditAt(t, sys, f.OrgID, nil, "session.end", t0.Add(time.Minute))
+	login := auditAt(t, sys, f.OrgID, &f.MemberID, "user.login", t0.Add(2*time.Minute))
+	foreign := auditAt(t, sys, g.OrgID, &g.AdminID, "session.start", t0)
 	admin := as(ctx, f.OrgID, f.AdminID, principal.RoleAdmin)
 
 	rs, err := h.SearchAudit(admin, sdk.AuditFilter{Limit: 50})
@@ -146,7 +148,7 @@ func TestHostSearchAudit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{login}, recordIDs(rs))
 	var memberLogin string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", f.MemberID).Scan(&memberLogin))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", f.MemberID).Scan(&memberLogin))
 	rs, err = h.SearchAudit(admin, sdk.AuditFilter{Actor: strings.ToUpper(memberLogin), Limit: 50})
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{login}, recordIDs(rs), "actor by login, any case")
@@ -180,9 +182,9 @@ func TestHostPolicyValidate(t *testing.T) {
 }
 
 // customRows counts the custom policies named name and their create events.
-func customRows(t *testing.T, pool *pgxpool.Pool, name string) (policies, events int) {
+func customRows(t *testing.T, sys *pgxpool.Pool, name string) (policies, events int) {
 	t.Helper()
-	require.NoError(t, pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM custom_policy WHERE name = $1),
+	require.NoError(t, sys.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM custom_policy WHERE name = $1),
 		(SELECT count(*) FROM audit_event WHERE action = 'custom_policy.create' AND data->>'name' = $1)`, name).Scan(&policies, &events))
 	return policies, events
 }
@@ -193,6 +195,7 @@ func customRows(t *testing.T, pool *pgxpool.Pool, name string) (policies, events
 func TestHostPolicyCreateCustom(t *testing.T) {
 	w := newPolicyWorld(t)
 	pool, f := w.pool, w.f
+	sys := dbtest.SystemPool(t, pool)
 	pol := w.policy(t)
 	ctx := t.Context()
 	dbtest.Fixture{}.TOTP(t, pool, newTestBox(t), f.AdminID)
@@ -217,14 +220,14 @@ func TestHostPolicyCreateCustom(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, uuid.Nil, id)
 	var data map[string]any
-	require.NoError(t, pool.QueryRow(ctx, `SELECT data FROM audit_event WHERE action = 'custom_policy.create'
+	require.NoError(t, sys.QueryRow(ctx, `SELECT data FROM audit_event WHERE action = 'custom_policy.create'
 		AND actor_user_id = $1`, f.AdminID).Scan(&data))
 	assert.Equal(t, "d1", data["draft_id"], "module data joins the event")
 	assert.Equal(t, [2]any{"ai-draft", true}, [2]any{data["name"], data["enabled"]}, "core keys win")
 
 	_, err = create(fresh, sdk.CustomPolicyInput{Name: "rolled-back", Cedar: cedar}, false)
 	require.NoError(t, err)
-	p, e := customRows(t, pool, "rolled-back")
+	p, e := customRows(t, sys, "rolled-back")
 	assert.Equal(t, [2]int{0, 0}, [2]int{p, e}, "a rollback of the module tx leaves no row and no event")
 
 	_, err = create(fresh, sdk.CustomPolicyInput{Name: "bad", Cedar: `@id("x") forbid (principal, action, resource);`}, true)
@@ -241,6 +244,6 @@ func TestHostPolicyCreateCustom(t *testing.T) {
 		require.Error(t, err, name)
 		assert.Contains(t, []connect.Code{connect.CodePermissionDenied, connect.CodeUnauthenticated}, connect.CodeOf(err), name)
 	}
-	p, e = customRows(t, pool, "refused")
+	p, e = customRows(t, sys, "refused")
 	assert.Equal(t, [2]int{0, 0}, [2]int{p, e}, "a refusal writes nothing, even when the module commits")
 }

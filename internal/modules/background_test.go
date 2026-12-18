@@ -39,6 +39,7 @@ type bgProbe struct {
 // bgEnv is module bg on a started River client and NOTIFY listener.
 type bgEnv struct {
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // werbot_system: test SQL
 	host  *Host
 	jobs  sdk.Jobs
 	grant atomic.Pointer[grants]
@@ -75,7 +76,7 @@ func (e *bgEnv) bgModule() sdk.Module {
 func startBG(t *testing.T, g grants) *bgEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := &bgEnv{pool: pool}
+	e := &bgEnv{pool: pool, sys: dbtest.SystemPool(t, pool)}
 	e.set(g)
 	logger := slog.New(slog.DiscardHandler)
 	subs := map[string]func(string){}
@@ -124,18 +125,18 @@ func (e *bgEnv) insert(t *testing.T) int64 {
 func (e *bgEnv) jobState(t *testing.T, id int64) string {
 	t.Helper()
 	var state string
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT state FROM river_job WHERE id = $1`, id).Scan(&state))
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT state FROM river_job WHERE id = $1`, id).Scan(&state))
 	return state
 }
 
 func (e *bgEnv) tickRows(t *testing.T) (n int) {
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'bg.tick'`).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'bg.tick'`).Scan(&n))
 	return n
 }
 
 func (e *bgEnv) notify(t *testing.T) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), `SELECT pg_notify($1, 'x')`, bgChannel)
+	_, err := e.sys.Exec(t.Context(), `SELECT pg_notify($1, 'x')`, bgChannel)
 	require.NoError(t, err)
 }
 
@@ -144,7 +145,7 @@ func (e *bgEnv) queue(t *testing.T) (exists, paused bool) {
 	t.Helper()
 	var n int
 	var p *bool
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*), bool_or(paused_at IS NOT NULL)
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT count(*), bool_or(paused_at IS NOT NULL)
 		FROM river_queue WHERE name = 'ee_bg'`).Scan(&n, &p))
 	return n == 1, p != nil && *p
 }

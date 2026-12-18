@@ -43,7 +43,7 @@ func TestCreateCustomTx(t *testing.T) {
 	assert.Equal(t, []string{`{"name": "from draft", "enabled": true, "draft_id": "d1"}`}, auditData(t, e, "custom_policy.create"),
 		"AuditData joins the event; the core keys win")
 	var target string
-	require.NoError(t, e.pool.QueryRow(e.ctx, "SELECT target_id FROM audit_event WHERE org_id = $1 AND action = 'custom_policy.create'",
+	require.NoError(t, e.sys.QueryRow(e.ctx, "SELECT target_id FROM audit_event WHERE org_id = $1 AND action = 'custom_policy.create'",
 		e.org).Scan(&target))
 	assert.Equal(t, id.String(), target)
 }

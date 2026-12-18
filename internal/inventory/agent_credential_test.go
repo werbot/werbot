@@ -65,7 +65,7 @@ func TestSetCredentialSlotRPC(t *testing.T) {
 		{pgID, "primary"}: connector.CredentialPassword, {pgID, "agent_readonly"}: connector.CredentialClientCert}, creds.m)
 
 	// credential.Service.Set marks the status in its transaction (internal/credential); here the column is set directly.
-	_, err = e.pool.Exec(context.Background(), "UPDATE resource SET agent_readonly_status = 'has_write', agent_readonly_detail = 'INSERT on db.public.t' WHERE id = $1", pgID)
+	_, err = e.sys.Exec(context.Background(), "UPDATE resource SET agent_readonly_status = 'has_write', agent_readonly_detail = 'INSERT on db.public.t' WHERE id = $1", pgID)
 	require.NoError(t, err)
 	get, err := h.GetResource(e.ctx, connect.NewRequest(&werbotv1.GetResourceRequest{Id: pg}))
 	require.NoError(t, err)
@@ -104,12 +104,12 @@ func TestUpdateResourceResetsAgentReadonly(t *testing.T) {
 		return res.Msg.GetResource()
 	}
 	for _, status := range []string{"ok", "has_write", "error", "pending"} {
-		_, err := e.pool.Exec(context.Background(),
+		_, err := e.sys.Exec(context.Background(),
 			"UPDATE resource SET agent_readonly_status = $2, agent_readonly_detail = 'finding', updated_at = now() - interval '1 minute' WHERE id = $1",
 			pg, status)
 		require.NoError(t, err)
 		var before time.Time
-		require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT updated_at FROM resource WHERE id = $1", pg).Scan(&before))
+		require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT updated_at FROM resource WHERE id = $1", pg).Scan(&before))
 
 		r := update(pg, "pg")
 		assert.Equal(t, "pending", r.GetAgentReadonlyStatus(), status)

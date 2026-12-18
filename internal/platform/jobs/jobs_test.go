@@ -52,10 +52,11 @@ func (w *blockWorker) Work(ctx context.Context, _ *river.Job[blockArgs]) error {
 
 func TestMigrateIdempotent(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	require.NoError(t, jobs.Migrate(ctx, pool))
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM river_job").Scan(&n))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM river_job").Scan(&n))
 	assert.Equal(t, 0, n)
 }
 
@@ -82,6 +83,7 @@ func TestClientRunsJob(t *testing.T) {
 
 func TestEmailQueueDoesNotStarveDefault(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	ping := &pingWorker{done: make(chan string, 1)}
 	block := &blockWorker{started: make(chan struct{}, 3), release: make(chan struct{})}
@@ -122,7 +124,7 @@ func TestEmailQueueDoesNotStarveDefault(t *testing.T) {
 
 	// The ping job may still be finishing: wait until only email jobs run.
 	running := func() map[string]int {
-		rows, err := pool.Query(ctx, "SELECT queue, count(*) FROM river_job WHERE state = 'running' GROUP BY queue")
+		rows, err := sys.Query(ctx, "SELECT queue, count(*) FROM river_job WHERE state = 'running' GROUP BY queue")
 		require.NoError(t, err)
 		got, err := pgx.CollectRows(rows, pgx.RowToMap)
 		require.NoError(t, err)
@@ -201,6 +203,7 @@ func TestExportQueueRunsJobs(t *testing.T) { assertQueueRunsJobs(t, jobs.QueueEx
 // longer than RescueStuckJobsAfter runs again, well before River's 1 h default.
 func TestClientRescuesStuckJob(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	ping := &pingWorker{done: make(chan string, 1)}
 	workers := river.NewWorkers()
@@ -209,7 +212,7 @@ func TestClientRescuesStuckJob(t *testing.T) {
 	require.NoError(t, err)
 	res, err := client.Insert(ctx, pingArgs{Msg: "stuck"}, nil)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE river_job SET state = 'running', attempt = 1, attempted_by = '{dead-replica}',
+	_, err = sys.Exec(ctx, `UPDATE river_job SET state = 'running', attempt = 1, attempted_by = '{dead-replica}',
 		attempted_at = now() - $2::interval WHERE id = $1`, res.Job.ID, (jobs.RescueStuckJobsAfter + time.Minute).String())
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
@@ -243,6 +246,7 @@ func (w *waitWorker) Work(ctx context.Context, _ *river.Job[waitArgs]) error {
 // the rescuer, and Stop returns (Ruling T11-c).
 func TestStopCancelsRunningJobs(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	w := &waitWorker{started: make(chan struct{}, 1)}
 	workers := river.NewWorkers()
@@ -260,6 +264,6 @@ func TestStopCancelsRunningJobs(t *testing.T) {
 	require.NoError(t, client.Stop(sctx), "Stop returns once the job is cancelled")
 	assert.Less(t, time.Since(start), jobs.SoftStopTimeout+2*time.Second)
 	var state string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT state FROM river_job WHERE id = $1", res.Job.ID).Scan(&state))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT state FROM river_job WHERE id = $1", res.Job.ID).Scan(&state))
 	assert.Equal(t, "available", state)
 }

@@ -73,7 +73,7 @@ func TestApprovalFacts(t *testing.T) {
 func TestApprovalFactsPlan(t *testing.T) {
 	pe := newPlanEnv(t)
 	pc := &testContext{name: "risk", attrs: map[string]any{}}
-	svc := access.New(pe.pool, pe.q, pe.set, access.Config{WebURL: "https://werbot.test", Plans: pe.plans, EvalCondition: fakeEval})
+	svc := access.New(pe.app, pe.q, pe.set, access.Config{WebURL: "https://werbot.test", Plans: pe.plans, EvalCondition: fakeEval})
 	svc.AddPolicyContext(pc, func() bool { return true }, func() {})
 	dbtest.Resource(t, pe.pool, pe.f.OrgID, "db", map[string]string{"team": "db"})
 	_, err := pe.pool.Exec(bg, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action) VALUES ($1, $2, 'user', 'session.deny')`,

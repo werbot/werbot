@@ -25,12 +25,13 @@ import (
 func idpStand(t *testing.T) (stand, *oidctest.OP) {
 	t.Helper()
 	ctx := context.Background()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	fx := dbtest.Seed(t, pool)
 	box := testBox(t)
-	keys := loadKeys(t, pool)
+	keys := loadKeys(t, app)
 	op := oidctest.NewOP(t)
-	store := oidclogin.NewStore(pool, box)
+	store := oidclogin.NewStore(app, box)
 	idp, err := store.Create(ctx, fx.Principal(fx.OwnerID), oidclogin.IdP{Name: "corp", Issuer: op.URL,
 		ClientID: oidctest.ClientID, ClientSecret: oidctest.ClientSecret, Scopes: oidclogin.DefaultScopes, Enabled: true})
 	require.NoError(t, err)
@@ -40,19 +41,19 @@ func idpStand(t *testing.T) (stand, *oidctest.OP) {
 		VALUES ($1, $2, $3, 'sub-m', $4, $5)`, fx.MemberID, idp.ID, fx.OrgID, sealed, keyID)
 	require.NoError(t, err)
 
-	svc := identity.New(pool, &dbtest.Mails{}, identity.Config{WebURL: testWebURL, Box: box})
+	svc := identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: testWebURL, Box: box})
 	cfg := oidclogin.Config{WebURL: testWebURL, HTTPClient: op.Client()}
 	check := func(ctx context.Context, orgID, userID uuid.UUID) error {
 		return oidclogin.RecheckUser(ctx, store, svc, cfg, orgID, userID)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	p, err := oauth.New(pool, keys, dbUsers{pool}, nil, oauth.Config{Issuer: "http://" + ln.Addr().String(), WebURL: testWebURL, IdPCheck: check})
+	p, err := oauth.New(app, keys, dbUsers{pool}, nil, oauth.Config{Issuer: "http://" + ln.Addr().String(), WebURL: testWebURL, IdPCheck: check})
 	require.NoError(t, err)
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{Handler: clientip.Middleware(nil)(p.Handler())}} //nolint:gosec // test server
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), pool: pool, srv: srv, fx: fx}, op
+	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: fx}, op
 }
 
 func TestCLIRefreshRechecksIdP(t *testing.T) {

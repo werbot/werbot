@@ -52,19 +52,19 @@ func (e jobEnv) store(t *testing.T, edit func(*license.Payload)) {
 
 func (e jobEnv) email(t *testing.T, id uuid.UUID) (email string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT email FROM users WHERE id = $1", id).Scan(&email))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT email FROM users WHERE id = $1", id).Scan(&email))
 	return email
 }
 
 func (e jobEnv) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	_, err := e.pool.Exec(context.Background(), sql, args...)
+	_, err := e.sys.Exec(context.Background(), sql, args...)
 	require.NoError(t, err)
 }
 
 func (e jobEnv) state(t *testing.T) (state string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT state FROM license").Scan(&state))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT state FROM license").Scan(&state))
 	return state
 }
 
@@ -189,7 +189,7 @@ func TestLicenseUsage(t *testing.T) {
 	require.NoError(t, e.jobs.Usage(ctx), "no license")
 	var users, agents int
 	var at time.Time
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT active_users, active_agents, usage_at FROM installation").Scan(&users, &agents, &at))
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT active_users, active_agents, usage_at FROM installation").Scan(&users, &agents, &at))
 	assert.Equal(t, [2]int{3, 2}, [2]int{users, agents}, "distinct people and agents within 30 days, every organization")
 	assert.True(t, at.Equal(e.now), "usage_at")
 	assert.Empty(t, e.mails(), "no limits without a license")
@@ -261,7 +261,7 @@ func TestLicenseJobsRunOnStart(t *testing.T) {
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		var state string
 		var used bool
-		err := e.pool.QueryRow(context.Background(), `SELECT l.state, i.usage_at IS NOT NULL
+		err := e.sys.QueryRow(context.Background(), `SELECT l.state, i.usage_at IS NOT NULL
 			FROM license l, installation i`).Scan(&state, &used)
 		assert.NoError(c, err)
 		assert.Equal(c, "warning", state)

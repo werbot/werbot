@@ -83,7 +83,7 @@ func runGeoIP(e jobsEnv) error {
 // stored returns the month and data of the geoip_db row.
 func stored(t *testing.T, e jobsEnv) (month string, data []byte) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT month::text, data FROM geoip_db WHERE id = 1").Scan(&month, &data))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT month::text, data FROM geoip_db WHERE id = 1").Scan(&month, &data))
 	return month, data
 }
 
@@ -99,7 +99,7 @@ func noNotification(t *testing.T, conn *pgx.Conn) {
 func withStoredDE(t *testing.T, e jobsEnv) []byte {
 	t.Helper()
 	de := geoiptest.MMDB(netip.MustParsePrefix("10.0.0.0/8"), "DE")
-	_, err := e.pool.Exec(context.Background(), "INSERT INTO geoip_db (id, month, data) VALUES (1, '2026-10-01', $1)", de)
+	_, err := e.sys.Exec(context.Background(), "INSERT INTO geoip_db (id, month, data) VALUES (1, '2026-10-01', $1)", de)
 	require.NoError(t, err)
 	require.NoError(t, e.svc.ReloadGeoIP(context.Background()))
 	return de
@@ -193,7 +193,7 @@ func TestGeoIPRefreshSkipsCurrentMonth(t *testing.T) {
 	f := &geoFeed{}
 	e := newJobsEnv(t).serve(t, f.ServeHTTP)
 	de := geoiptest.MMDB(netip.MustParsePrefix("10.0.0.0/8"), "DE")
-	_, err := e.pool.Exec(context.Background(), "INSERT INTO geoip_db (id, month, data) VALUES (1, '2026-11-01', $1)", de)
+	_, err := e.sys.Exec(context.Background(), "INSERT INTO geoip_db (id, month, data) VALUES (1, '2026-11-01', $1)", de)
 	require.NoError(t, err)
 	require.NoError(t, runGeoIP(e))
 	assert.Empty(t, f.asked())
@@ -206,7 +206,7 @@ func TestGeoIPRefreshFailsWhenNothingPublished(t *testing.T) {
 	assert.Error(t, runGeoIP(e))
 	assert.Equal(t, []string{pathNov, pathOct}, f.asked())
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), "SELECT count(*) FROM geoip_db").Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT count(*) FROM geoip_db").Scan(&n))
 	assert.Zero(t, n)
 }
 

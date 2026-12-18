@@ -35,6 +35,7 @@ func TestManifestCanonical(t *testing.T) {
 func TestLoadSignerPersists(t *testing.T) {
 	ctx := context.Background()
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	box, err := secretbox.New(key(t), nil)
 	require.NoError(t, err)
 
@@ -45,9 +46,9 @@ func TestLoadSignerPersists(t *testing.T) {
 	assert.Equal(t, s1.PublicKey(), s2.PublicKey())
 
 	var ct []byte
-	require.NoError(t, pool.QueryRow(ctx, `SELECT ciphertext FROM signing_key`).Scan(&ct))
+	require.NoError(t, sys.QueryRow(ctx, `SELECT ciphertext FROM signing_key`).Scan(&ct))
 	var keyID string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT key_id FROM signing_key`).Scan(&keyID))
+	require.NoError(t, sys.QueryRow(ctx, `SELECT key_id FROM signing_key`).Scan(&keyID))
 	seed, err := box.Open(ct, keyID)
 	require.NoError(t, err)
 	assert.Len(t, seed, 32)
@@ -104,12 +105,13 @@ func TestLoadSignerConcurrent(t *testing.T) {
 func TestLoadSignerRejectsForeignPublicKey(t *testing.T) {
 	ctx := context.Background()
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	box, err := secretbox.New(key(t), nil)
 	require.NoError(t, err)
 	_, err = session.LoadSigner(ctx, pool, box)
 	require.NoError(t, err)
 
-	_, err = pool.Exec(ctx, `UPDATE signing_key SET public_key = $1`, key(t))
+	_, err = sys.Exec(ctx, `UPDATE signing_key SET public_key = $1`, key(t))
 	require.NoError(t, err)
 	_, err = session.LoadSigner(ctx, pool, box)
 	require.ErrorContains(t, err, "does not match")

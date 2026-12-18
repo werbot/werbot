@@ -42,13 +42,13 @@ func TestSetRef(t *testing.T) {
 	require.NoError(t, e.svc.SetRef(e.ctx, e.f.OrgID, res, credential.SlotPrimary, connector.CredentialPassword, appRef+"?version=3"))
 	var ciphertext []byte
 	var keyID *string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT ciphertext, key_id FROM credential WHERE resource_id = $1 AND slot = 'primary'", res).Scan(&ciphertext, &keyID))
 	assert.Nil(t, ciphertext, "a ref replaces the value")
 	assert.Nil(t, keyID)
 
 	otherPool := dbtest.Resource(t, e.pool, e.f.OrgID, "db", nil)
-	_, err = e.pool.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", e.f.OtherGatewayID, otherPool)
+	_, err = e.sys.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", e.f.OtherGatewayID, otherPool)
 	require.NoError(t, err)
 	noPool := dbtest.Resource(t, e.pool, e.f.OrgID, "nopool", nil)
 	kv1 := e.jwt("kv1")
@@ -111,18 +111,18 @@ func TestSetRefAgentSlot(t *testing.T) {
 	_, err := e.svc.CreateSecretStore(e.ctx, e.p, e.approle())
 	require.NoError(t, err)
 	ctx := context.Background()
-	_, err = e.pool.Exec(ctx, "UPDATE resource SET agent_readonly_status = 'has_write', agent_readonly_detail = 'old' WHERE id = $1", e.f.ResourceID)
+	_, err = e.sys.Exec(ctx, "UPDATE resource SET agent_readonly_status = 'has_write', agent_readonly_detail = 'old' WHERE id = $1", e.f.ResourceID)
 	require.NoError(t, err)
 
 	require.NoError(t, e.svc.SetRef(e.ctx, e.f.OrgID, e.f.ResourceID, credential.SlotAgentReadonly, connector.CredentialPassword, appRef))
 	var status, detail string
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT agent_readonly_status, agent_readonly_detail FROM resource WHERE id = $1",
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT agent_readonly_status, agent_readonly_detail FROM resource WHERE id = $1",
 		e.f.ResourceID).Scan(&status, &detail))
 	assert.Equal(t, "pending", status)
 	assert.Empty(t, detail)
 
 	var data map[string]any
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT data FROM audit_event WHERE action = 'credential.set' AND target_id = $1",
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT data FROM audit_event WHERE action = 'credential.set' AND target_id = $1",
 		e.f.ResourceID.String()).Scan(&data))
 	assert.Equal(t, map[string]any{"resource_id": e.f.ResourceID.String(), "slot": credential.SlotAgentReadonly,
 		"kind": "password", "ref": appRef}, data)
@@ -160,7 +160,7 @@ func TestRefsOrgFilter(t *testing.T) {
 // ssh_ca row) reveals as not found (Ruling C7).
 func TestRevealNoValue(t *testing.T) {
 	e := storeSetup(t)
-	_, err := e.pool.Exec(context.Background(),
+	_, err := e.sys.Exec(context.Background(),
 		"INSERT INTO credential (org_id, resource_id, kind, slot) VALUES ($1, $2, 'ssh_ca', 'primary')", e.f.OrgID, e.f.ResourceID)
 	require.NoError(t, err)
 	_, err = e.svc.Reveal(e.ctx, e.f.OrgID, e.f.ResourceID, credential.SlotPrimary)

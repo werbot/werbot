@@ -129,7 +129,7 @@ func TestResourceRejectsForeignGateway(t *testing.T) {
 		require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 		assert.Contains(t, err.Error(), "gateway not found")
 	}
-	_, err := e.pool.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", poolB, r.ID)
+	_, err := e.sys.Exec(context.Background(), "UPDATE resource SET gateway_id = $1 WHERE id = $2", poolB, r.ID)
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "23503", pgErr.Code, "the database rejects a pool of another organization")
@@ -141,7 +141,7 @@ func TestListGateways(t *testing.T) {
 	g := e.newPool(t, "edge")
 	idle := e.newPool(t, "idle")
 	set := func(id uuid.UUID, host string, connectors []string, ago string, ip string) {
-		_, err := e.pool.Exec(context.Background(),
+		_, err := e.sys.Exec(context.Background(),
 			`UPDATE gateway_instance SET hostname = $2, connectors = $3, last_seen_at = now() - $4::interval, client_ip = $5
 			 WHERE id = $1`, id, host, connectors, ago, ip)
 		require.NoError(t, err)
@@ -179,7 +179,7 @@ func TestListGateways(t *testing.T) {
 	assert.False(t, list[1].Online)
 	assert.Empty(t, list[1].Instances)
 
-	_, err = e.pool.Exec(context.Background(), "UPDATE gateway_instance SET last_seen_at = now() - interval '1 minute'")
+	_, err = e.sys.Exec(context.Background(), "UPDATE gateway_instance SET last_seen_at = now() - interval '1 minute'")
 	require.NoError(t, err)
 	list, err = e.gw.List(e.ctx)
 	require.NoError(t, err)
@@ -207,7 +207,7 @@ func TestDeleteGateway(t *testing.T) {
 	// Deleting an organization cascades past the RESTRICT of its own resources.
 	g2 := e.newPool(t, "edge")
 	e.create(t, "web", nil)
-	_, err = e.pool.Exec(context.Background(), "DELETE FROM organization WHERE id = $1", e.org)
+	_, err = e.sys.Exec(context.Background(), "DELETE FROM organization WHERE id = $1", e.org)
 	require.NoError(t, err)
 	assert.Equal(t, 0, e.count(t, "SELECT count(*) FROM gateway WHERE id = $1", g2.ID))
 }

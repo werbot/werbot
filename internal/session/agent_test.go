@@ -25,7 +25,7 @@ func (e env) agentRun(t *testing.T, name string) uuid.UUID {
 func (e env) toolCall(t *testing.T, run uuid.UUID) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(bg, `INSERT INTO agent_tool_call (org_id, run_id, tool, status)
+	require.NoError(t, e.sys.QueryRow(bg, `INSERT INTO agent_tool_call (org_id, run_id, tool, status)
 		VALUES ($1, $2, 'ssh_exec', 'running') RETURNING id`, e.org, run).Scan(&id))
 	return id
 }
@@ -49,7 +49,7 @@ func TestStartGuardRunsBeforeInsert(t *testing.T) {
 	})
 	require.ErrorIs(t, err, refused)
 	var n int
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT count(*) FROM session").Scan(&n))
 	assert.Zero(t, n, "a refused guard leaves no session")
 
 	id, err := e.startAgent(&run, nil, func(ctx context.Context, tx pgx.Tx) error {
@@ -59,7 +59,7 @@ func TestStartGuardRunsBeforeInsert(t *testing.T) {
 	require.NoError(t, err)
 	var stored *uuid.UUID
 	var actions int
-	require.NoError(t, e.pool.QueryRow(bg, `SELECT s.agent_run_id, r.actions FROM session s, agent_run r
+	require.NoError(t, e.sys.QueryRow(bg, `SELECT s.agent_run_id, r.actions FROM session s, agent_run r
 		WHERE s.id = $1 AND r.id = $2`, id, run).Scan(&stored, &actions))
 	assert.Equal(t, &run, stored)
 	assert.Equal(t, 1, actions, "the guard's write commits with the session")
@@ -72,7 +72,7 @@ func TestStartSessionToolCall(t *testing.T) {
 	own, foreign := e.toolCall(t, run), e.toolCall(t, other)
 	toolCallOf := func(id uuid.UUID) *uuid.UUID {
 		var tc *uuid.UUID
-		require.NoError(t, e.pool.QueryRow(bg, "SELECT tool_call_id FROM session WHERE id = $1", id).Scan(&tc))
+		require.NoError(t, e.sys.QueryRow(bg, "SELECT tool_call_id FROM session WHERE id = $1", id).Scan(&tc))
 		return tc
 	}
 	id, err := e.startAgent(&run, &own, nil)
@@ -91,7 +91,7 @@ func TestStartSessionToolCall(t *testing.T) {
 func TestEndSessionExecResult(t *testing.T) {
 	e := setup(t)
 	result := func(id uuid.UUID) (exit *int32, sum []byte, command *string) {
-		require.NoError(t, e.pool.QueryRow(bg, "SELECT exit_code, output_sha256, command FROM session WHERE id = $1", id).
+		require.NoError(t, e.sys.QueryRow(bg, "SELECT exit_code, output_sha256, command FROM session WHERE id = $1", id).
 			Scan(&exit, &sum, &command))
 		return exit, sum, command
 	}
@@ -121,7 +121,7 @@ func TestDenyAgentRunID(t *testing.T) {
 		{UserID: &e.user, Resource: "web", Kind: "exec", Target: "rm -rf /", Reason: "denied", AgentRunID: &run},
 		{UserID: &e.user, Resource: "web", Kind: "exec", Target: "ls", Reason: "denied"},
 	}))
-	rows, err := e.pool.Query(bg, `SELECT data->>'agent_run_id' FROM audit_event WHERE org_id = $1 AND action = 'session.deny' ORDER BY id`, e.org)
+	rows, err := e.sys.Query(bg, `SELECT data->>'agent_run_id' FROM audit_event WHERE org_id = $1 AND action = 'session.deny' ORDER BY id`, e.org)
 	require.NoError(t, err)
 	got, err := pgx.CollectRows(rows, pgx.RowTo[*string])
 	require.NoError(t, err)

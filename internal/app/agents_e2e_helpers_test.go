@@ -131,7 +131,7 @@ func (s *stack) createAgent(t *testing.T, name string, limits *werbotv1.AgentLim
 func (s *stack) agentRun(t *testing.T) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, s.pool.QueryRow(context.Background(),
+	require.NoError(t, s.sys.QueryRow(context.Background(),
 		"SELECT r.id FROM agent_run r JOIN agent a ON a.id = r.agent_id WHERE a.name = 'e2e'").Scan(&id))
 	return id
 }

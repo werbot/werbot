@@ -46,10 +46,10 @@ func TestPolicyParityDisabled(t *testing.T) {
 		assert.Equal(t, allow, gw, name+" connect gateway")
 	}
 	decide("positive control", true)
-	_, err = s.pool.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", user)
+	_, err = s.sys.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", user)
 	require.NoError(t, err)
 	decide("disabled", false)
-	_, err = s.pool.Exec(ctx, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE user_id = $1", user)
+	_, err = s.sys.Exec(ctx, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE user_id = $1", user)
 	require.NoError(t, err)
 	decide("enabled again", true)
 }

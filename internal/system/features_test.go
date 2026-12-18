@@ -49,7 +49,7 @@ func TestGetFeatures(t *testing.T) {
 	_, err = e.set(e.as(e.f.OwnerID), e.token(t, nil))
 	require.NoError(t, err)
 	require.NoError(t, e.lic.Load(context.Background()))
-	_, err = e.pool.Exec(context.Background(), "UPDATE installation SET active_users = 3, active_agents = 1, usage_at = now()")
+	_, err = e.sys.Exec(context.Background(), "UPDATE installation SET active_users = 3, active_agents = 1, usage_at = now()")
 	require.NoError(t, err)
 	got, err := getFeatures(member, ee)
 	require.NoError(t, err)

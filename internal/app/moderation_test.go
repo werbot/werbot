@@ -119,7 +119,7 @@ func TestModerateRequiresFreshMFA(t *testing.T) {
 	ctx := context.Background()
 	enrollTOTP(t, newMFAClients(r.web, r.base))
 	mfaAgo := func(d string) {
-		_, err := r.pool.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
+		_, err := r.sys.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
 		require.NoError(t, err)
 	}
 	sessions := werbotv1connect.NewSessionServiceClient(r.web, r.base)
@@ -134,7 +134,7 @@ func TestModerateRequiresFreshMFA(t *testing.T) {
 	_, err = sessions.ModerateSession(ctx, connect.NewRequest(req))
 	assertDenied(t, err, "mfa required", "6 min after the factor")
 	var n int
-	require.NoError(t, r.pool.QueryRow(ctx, "SELECT count(*) FROM stream_ticket").Scan(&n))
+	require.NoError(t, r.sys.QueryRow(ctx, "SELECT count(*) FROM stream_ticket").Scan(&n))
 	assert.Zero(t, n, "no ticket")
 
 	_, err = werbotv1connect.NewSessionServiceClient(http.DefaultClient, r.base).ModerateSession(ctx, withBearer(req, r.runToken(t, "claude")))

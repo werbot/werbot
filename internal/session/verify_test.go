@@ -73,7 +73,7 @@ func TestVerifyReorderedChunks(t *testing.T) {
 
 func TestVerifyTamperedRow(t *testing.T) {
 	e, _ := finishedEnv(t)
-	_, err := e.pool.Exec(t.Context(), "UPDATE recording SET bytes = bytes + 1 WHERE session_id = $1", e.sid)
+	_, err := e.sys.Exec(t.Context(), "UPDATE recording SET bytes = bytes + 1 WHERE session_id = $1", e.sid)
 	require.NoError(t, err)
 	assert.Equal(t, session.Verification{Reason: session.ReasonSignatureInvalid}, e.verify(t))
 }

@@ -21,11 +21,12 @@ import (
 // license; an owner of a later organization reads it with can_manage false.
 func TestLicenseManagedByFirstOrganization(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	r := startLicensed(t, dbURL)
 	ctx := context.Background()
 	first := werbotv1connect.NewLicenseServiceClient(ownerOf(t, r.api), r.api)
 	id := dbtest.User(t, pool, dbtest.Org(t, pool), principal.RoleOwner)
-	_, err := pool.Exec(ctx, `UPDATE users SET email = 'later@example.com',
+	_, err := sys.Exec(ctx, `UPDATE users SET email = 'later@example.com',
 		password_hash = (SELECT password_hash FROM users WHERE login = $2) WHERE id = $1`, id, ownerSetup.GetLogin())
 	require.NoError(t, err)
 	hc, _ := jarClient(t, http.DefaultTransport)
@@ -53,6 +54,6 @@ func TestLicenseManagedByFirstOrganization(t *testing.T) {
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	assert.ErrorContains(t, err, refused)
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM license").Scan(&n))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM license").Scan(&n))
 	assert.Equal(t, 1, n, "refused calls keep the license")
 }

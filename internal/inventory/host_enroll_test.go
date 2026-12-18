@@ -38,7 +38,7 @@ type hostRow struct {
 func (e hostEnv) host(t *testing.T, id uuid.UUID) hostRow {
 	t.Helper()
 	var r hostRow
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT principals, cert_serial, last_renewed_at, resource_id FROM ssh_host WHERE id = $1", id).
 		Scan(&r.principals, &r.serial, &r.renewed, &r.resourceID))
 	return r
@@ -51,7 +51,7 @@ func (e hostEnv) uses(t *testing.T, id uuid.UUID) int {
 func (e hostEnv) enrollAudit(t *testing.T, hostID uuid.UUID) (kind string, data map[string]any) {
 	t.Helper()
 	var raw []byte
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT actor_kind, data FROM audit_event WHERE action = 'host.enroll' AND target_type = 'ssh_host' AND target_id = $1 ORDER BY id DESC LIMIT 1",
 		hostID.String()).Scan(&kind, &raw))
 	require.NoError(t, json.Unmarshal(raw, &data))
@@ -115,7 +115,7 @@ func TestEnrollHostRejects(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, e.hosts.RevokeJoinToken(e.ctx, e.ownerP(), revokedTok[0].ID))
 	expiredTok, expired := e.joinToken(t, nil, 0)
-	_, err = e.pool.Exec(ctx, "UPDATE host_join_token SET expires_at = now() - interval '1 second' WHERE id = $1", expiredTok.ID)
+	_, err = e.sys.Exec(ctx, "UPDATE host_join_token SET expires_at = now() - interval '1 second' WHERE id = $1", expiredTok.ID)
 	require.NoError(t, err)
 	_, single := e.joinToken(t, nil, 1)
 	firstKey := hostKey(t)
@@ -166,7 +166,7 @@ func TestEnrollHostRejects(t *testing.T) {
 	key := hostKey(t)
 	en, err := e.enroll(t, enrollIn(raw, key, "web-3"))
 	require.NoError(t, err)
-	_, err = e.pool.Exec(ctx, "UPDATE ssh_host SET revoked_at = now() WHERE id = $1", en.HostID)
+	_, err = e.sys.Exec(ctx, "UPDATE ssh_host SET revoked_at = now() WHERE id = $1", en.HostID)
 	require.NoError(t, err)
 	_, err = e.enroll(t, enrollIn(raw, key, "web-3"))
 	require.ErrorIs(t, err, inventory.ErrHostRevoked)
@@ -193,7 +193,7 @@ func TestEnrollPrincipalTaken(t *testing.T) {
 	_, err = e.enroll(t, inA)
 	require.NoError(t, err, "the same host keeps its principals")
 
-	_, err = e.pool.Exec(ctx, "UPDATE ssh_host SET revoked_at = now() WHERE id = $1", a.HostID)
+	_, err = e.sys.Exec(ctx, "UPDATE ssh_host SET revoked_at = now() WHERE id = $1", a.HostID)
 	require.NoError(t, err)
 	_, err = e.enroll(t, enrollIn(raw, keyB, "web-2", "web-1"))
 	require.NoError(t, err, "a revoked host frees its principals")

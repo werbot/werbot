@@ -76,7 +76,8 @@ func (*queryCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEnd
 // is not called, and the request runs the statements of a request without
 // providers: no facts, no read transaction.
 func TestPolicyContextInactive(t *testing.T) {
-	pool, url := dbtest.New(t)
+	app, url := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	f := dbtest.Seed(t, pool)
 	f.ApprovalPolicy(t, pool, "prod", access.ModeManual, onResource(f.ResourceID), allUsers, noOne)
 	cfg, err := pgxpool.ParseConfig(url)
@@ -112,7 +113,7 @@ func TestPolicyContextInactive(t *testing.T) {
 func TestPolicyContextCommandReuse(t *testing.T) {
 	pe := newPlanEnv(t)
 	pc := &testContext{name: "risk", attrs: map[string]any{"risk": 20}}
-	svc := access.New(pe.pool, pe.q, pe.set, access.Config{WebURL: "https://werbot.test", Plans: pe.plans, EvalCondition: fakeEval})
+	svc := access.New(pe.app, pe.q, pe.set, access.Config{WebURL: "https://werbot.test", Plans: pe.plans, EvalCondition: fakeEval})
 	svc.AddPolicyContext(pc, func() bool { return true }, func() {})
 
 	first, err := svc.RequestCommandApproval(bg, pe.command(pe.f.ResourceID, "systemctl restart nginx"))

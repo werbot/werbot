@@ -21,7 +21,7 @@ import (
 
 func setRequireMFA(t *testing.T, svc *Service, mode string) {
 	t.Helper()
-	_, err := svc.pool.Exec(context.Background(), "UPDATE org_setting SET require_mfa = $1", mode)
+	_, err := sysOf(t, svc).Exec(context.Background(), "UPDATE org_setting SET require_mfa = $1", mode)
 	require.NoError(t, err)
 }
 

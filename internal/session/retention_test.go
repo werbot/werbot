@@ -22,7 +22,7 @@ import (
 
 func (e recEnv) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), sql, args...)
+	_, err := e.sys.Exec(t.Context(), sql, args...)
 	require.NoError(t, err)
 }
 
@@ -40,7 +40,7 @@ func (e recEnv) recorded(t *testing.T, f dbtest.Fixture, ago string) uuid.UUID {
 func (e recEnv) kept(t *testing.T, org, sid uuid.UUID) bool {
 	t.Helper()
 	var ok bool
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", sid).Scan(&ok))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", sid).Scan(&ok))
 	_, err := e.store.Get(t.Context(), org, sid, 0, "")
 	assert.Equal(t, ok, err == nil, "row and objects go together")
 	return ok
@@ -66,14 +66,14 @@ func TestRecordingRetention(t *testing.T) {
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	}
 	var sessions int
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT count(*) FROM session WHERE id = $1", e.sid).Scan(&sessions))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT count(*) FROM session WHERE id = $1", e.sid).Scan(&sessions))
 	assert.Equal(t, 1, sessions, "the session stays")
 	assert.True(t, e.kept(t, e.f.OrgID, young))
 	assert.True(t, e.kept(t, b.OrgID, otherOrg))
 	assert.Equal(t, http.StatusNotFound, e.replay(t, e.as(e.f.OwnerID), castPath(e.sid)).Code)
 
 	var data []map[string]any
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		`SELECT coalesce(jsonb_agg(data), '[]') FROM audit_event
 		 WHERE org_id = $1 AND action = 'recording.retention' AND actor_kind = 'system'`, e.f.OrgID).Scan(&data))
 	require.Len(t, data, 1)
@@ -163,10 +163,10 @@ func (e recEnv) expiredMany(t *testing.T) {
 
 func (e recEnv) retentionCounts(t *testing.T) (counts []int, rows int) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT coalesce(array_agg((data->>'count')::int ORDER BY created_at, id), '{}') FROM audit_event WHERE org_id = $1 AND action = 'recording.retention'",
 		e.f.OrgID).Scan(&counts))
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT count(*) FROM recording WHERE org_id = $1", e.f.OrgID).Scan(&rows))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT count(*) FROM recording WHERE org_id = $1", e.f.OrgID).Scan(&rows))
 	return counts, rows
 }
 

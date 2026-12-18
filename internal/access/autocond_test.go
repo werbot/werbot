@@ -78,8 +78,8 @@ type ctxEnv struct {
 // newCtxEnv registers pcs, active, on a Service with fakeEval.
 func newCtxEnv(t *testing.T, pcs ...*testContext) *ctxEnv {
 	t.Helper()
-	_, pool, f, q, set := newTestService(t)
-	e := &ctxEnv{svc: access.New(pool, q, set, access.Config{WebURL: "https://werbot.test", EvalCondition: fakeEval}),
+	app, pool, f, q, set := newTestBase(t)
+	e := &ctxEnv{svc: access.New(app, q, set, access.Config{WebURL: "https://werbot.test", EvalCondition: fakeEval}),
 		pool: pool, f: f, q: q, failures: map[string]int{}}
 	for _, pc := range pcs {
 		e.svc.AddPolicyContext(pc, func() bool { return true }, func() { e.mu.Lock(); e.failures[pc.name]++; e.mu.Unlock() })

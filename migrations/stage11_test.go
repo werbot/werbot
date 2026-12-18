@@ -76,6 +76,7 @@ func TestMigrationsStage11(t *testing.T) {
 
 func TestStage11TriggersNotify(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	conn, err := pool.Acquire(ctx)
@@ -90,7 +91,7 @@ func TestStage11TriggersNotify(t *testing.T) {
 		`INSERT INTO custom_policy (org_id, name, cedar) VALUES ($1, 'x', 'forbid(principal, action, resource);')`,
 		`UPDATE org_setting SET mask_output = 'none' WHERE org_id = $1`,
 	} {
-		_, err = pool.Exec(ctx, q, f.OrgID)
+		_, err = sys.Exec(ctx, q, f.OrgID)
 		require.NoError(t, err)
 	}
 

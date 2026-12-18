@@ -48,7 +48,7 @@ func TestE2EAdminActionNeedsFreshMFA(t *testing.T) {
 	_, err = c.auth.CompleteMFA(ctx, connect.NewRequest(&werbotv1.CompleteMFARequest{MfaToken: res.Msg.GetMfaToken(),
 		Proof: &werbotv1.CompleteMFARequest_TotpCode{TotpCode: totpAt(t, secret, 0)}}))
 	require.NoError(t, err)
-	_, err = m.pool.Exec(ctx, "UPDATE user_session SET mfa_at = now() - interval '6 minutes' WHERE mfa_at IS NOT NULL")
+	_, err = m.sys.Exec(ctx, "UPDATE user_session SET mfa_at = now() - interval '6 minutes' WHERE mfa_at IS NOT NULL")
 	require.NoError(t, err)
 
 	gws := werbotv1connect.NewGatewayServiceClient(hc, m.url)
@@ -67,7 +67,7 @@ func TestE2EWebTerminalMFA(t *testing.T) {
 	m := mfaSSH(t)
 	secret := enrollTOTP(t, m.web)
 	// the enrollment made the session fresh: age it past the rule's max_age
-	_, err := m.pool.Exec(context.Background(), "UPDATE mfa_verification SET verified_at = now() - interval '1 hour'")
+	_, err := m.sys.Exec(context.Background(), "UPDATE mfa_verification SET verified_at = now() - interval '1 hour'")
 	require.NoError(t, err)
 
 	code, reason := m.dialWeb(t, m.web, "/api/terminal?resource=srv&cols=100&rows=30").closeStatus()

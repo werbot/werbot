@@ -48,7 +48,7 @@ func TestPolicyParity(t *testing.T) {
 	team := dbtest.Team(t, s.pool, org, user)
 	for _, r := range []struct{ name, typ string }{{"srv", "ssh"}, {"odd", "noconnect"}} {
 		id := dbtest.Resource(t, s.pool, org, r.name, nil)
-		_, err := s.pool.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = $3 WHERE id = $1", id, p.gw, r.typ)
+		_, err := s.sys.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = $3 WHERE id = $1", id, p.gw, r.typ)
 		require.NoError(t, err)
 		s.bind(ctx, t, &werbotv1.CreateBindingRequest{SubjectType: "team", SubjectId: team.String(), ResourceId: id.String()})
 		if r.name == "srv" {
@@ -91,10 +91,10 @@ func TestPolicyParity(t *testing.T) {
 			rules := tc.rules
 			rules.ResourceID = p.srv
 			require.NoError(t, s.d.Policy.SetRules(ctx, org, rules))
-			_, err := s.pool.Exec(ctx, "DELETE FROM ip_blocklist")
+			_, err := s.sys.Exec(ctx, "DELETE FROM ip_blocklist")
 			require.NoError(t, err)
 			if tc.blocked != "" {
-				_, err = s.pool.Exec(ctx, "INSERT INTO ip_blocklist (cidr, source) VALUES ($1, 'test')", tc.blocked)
+				_, err = s.sys.Exec(ctx, "INSERT INTO ip_blocklist (cidr, source) VALUES ($1, 'test')", tc.blocked)
 				require.NoError(t, err)
 			}
 			when := tc.time
@@ -112,10 +112,10 @@ func TestPolicyParity(t *testing.T) {
 	// on both sides and as the ranges say; port 0 (terminal, exec) passes.
 	t.Run("ports", func(t *testing.T) {
 		require.NoError(t, s.d.Policy.SetRules(ctx, org, policy.ResourceRules{ResourceID: p.srv}))
-		_, err := s.pool.Exec(ctx, "DELETE FROM ip_blocklist")
+		_, err := s.sys.Exec(ctx, "DELETE FROM ip_blocklist")
 		require.NoError(t, err)
 		id := dbtest.Resource(t, s.pool, org, "pg", nil)
-		_, err = s.pool.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'ssh' WHERE id = $1", id, p.gw)
+		_, err = s.sys.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'ssh' WHERE id = $1", id, p.gw)
 		require.NoError(t, err)
 		s.bind(ctx, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: user.String(), ResourceId: id.String(),
 			Ports: []*connectorv1.PortRange{{Port: 8000, EndPort: 8100}, {Port: 5432}}})
@@ -143,7 +143,7 @@ func TestPolicyParity(t *testing.T) {
 		require.NoError(t, s.d.Policy.SetRules(ctx, org, policy.ResourceRules{ResourceID: p.srv}))
 		_, err := dbtest.OwnerPool(t, s.pool).Exec(ctx, "ALTER TABLE resource_country_rule DROP CONSTRAINT resource_country_rule_country_check")
 		require.NoError(t, err)
-		_, err = s.pool.Exec(ctx, "INSERT INTO resource_country_rule (org_id, resource_id, country, effect) VALUES ($1, $2, 'nl', 'deny')",
+		_, err = s.sys.Exec(ctx, "INSERT INTO resource_country_rule (org_id, resource_id, country, effect) VALUES ($1, $2, 'nl', 'deny')",
 			org, p.srv)
 		require.NoError(t, err)
 		d, err := s.d.Policy.CheckAccess(ctx, org, user, p.srv, v4, monday10, 0)
@@ -224,7 +224,7 @@ func TestPolicyParitySFTP(t *testing.T) {
 	p := agentParity{parity: parity{s: s, org: org, user: user, gw: dbtest.Gateway(t, s.pool, org, "gw"),
 		snaps: newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Snapshots}, agent: uuid.New(), run: uuid.New()}
 	p.srv = dbtest.Resource(t, s.pool, org, "srv", nil)
-	_, err := s.pool.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'ssh' WHERE id = $1", p.srv, p.gw)
+	_, err := s.sys.Exec(ctx, "UPDATE resource SET gateway_id = $2, type = 'ssh' WHERE id = $1", p.srv, p.gw)
 	require.NoError(t, err)
 	s.bind(ctx, t, &werbotv1.CreateBindingRequest{SubjectType: "user", SubjectId: user.String(), ResourceId: p.srv.String()})
 	people, onSrv := policy.Subjects{AllUsers: true}, []uuid.UUID{p.srv}

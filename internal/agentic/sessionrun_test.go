@@ -23,14 +23,15 @@ func mcpSession(t testing.TB, pool *pgxpool.Pool, f dbtest.Fixture) (agent, sess
 	return agent, f.MCPSession(t, pool, f.MemberID, agent)
 }
 
-func runCount(t testing.TB, pool *pgxpool.Pool, session uuid.UUID) (n int) {
+func runCount(t testing.TB, sys *pgxpool.Pool, session uuid.UUID) (n int) {
 	t.Helper()
-	require.NoError(t, pool.QueryRow(bg, "SELECT count(*) FROM agent_run WHERE cli_session_id = $1", session).Scan(&n))
+	require.NoError(t, sys.QueryRow(bg, "SELECT count(*) FROM agent_run WHERE cli_session_id = $1", session).Scan(&n))
 	return n
 }
 
 func TestRunForSessionStartsOnce(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent, session := mcpSession(t, pool, f)
 
 	run, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
@@ -40,16 +41,16 @@ func TestRunForSessionStartsOnce(t *testing.T) {
 	assert.Equal(t, "running", run.Status)
 	assert.Equal(t, agentic.DefaultMaxRows, run.MaxRows, "the database limits of CheckRun")
 	var linked uuid.UUID
-	require.NoError(t, pool.QueryRow(bg, "SELECT cli_session_id FROM agent_run WHERE id = $1", run.ID).Scan(&linked))
+	require.NoError(t, sys.QueryRow(bg, "SELECT cli_session_id FROM agent_run WHERE id = $1", run.ID).Scan(&linked))
 	assert.Equal(t, session, linked)
-	started := events(t, pool, "agent.run.start")
+	started := events(t, sys, "agent.run.start")
 	require.Len(t, started, 1)
 	assert.Equal(t, session.String(), started[0].Data["cli_session_id"])
 
 	again, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.Equal(t, run.ID, again.ID, "a live run is reused")
-	assert.Equal(t, 1, runCount(t, pool, session))
+	assert.Equal(t, 1, runCount(t, sys, session))
 }
 
 // The live run's read carries its sponsor's current role, none while the
@@ -58,6 +59,7 @@ func TestRunForSessionStartsOnce(t *testing.T) {
 // and starts no run.
 func TestRunForSessionSponsorRole(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	_, session := mcpSession(t, pool, f)
 	run, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
@@ -67,26 +69,27 @@ func TestRunForSessionSponsorRole(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, run.ID, live.ID)
 	assert.Equal(t, "member", live.SponsorRole)
-	exec(t, pool, "UPDATE membership SET role = 'admin' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	exec(t, sys, "UPDATE membership SET role = 'admin' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 	live, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.Equal(t, "admin", live.SponsorRole, "read at every call")
 
-	exec(t, pool, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	exec(t, sys, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 	live, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.Equal(t, run.ID, live.ID)
 	assert.Empty(t, live.SponsorRole, "a disabled sponsor has no role: the caller asks Membership")
-	exec(t, pool, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	exec(t, sys, "UPDATE membership SET disabled_at = NULL, disabled_reason = NULL WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 
-	exec(t, pool, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
+	exec(t, sys, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", f.OrgID, f.MemberID)
 	_, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.ErrorIs(t, err, apperr.ErrUnauthenticated)
-	assert.Zero(t, runCount(t, pool, session))
+	assert.Zero(t, runCount(t, sys, session))
 }
 
 func TestRunForSessionConcurrent(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	pool2, err := pgxpool.New(bg, url)
 	require.NoError(t, err)
@@ -112,56 +115,59 @@ func TestRunForSessionConcurrent(t *testing.T) {
 		seen[id] = true
 	}
 	assert.Len(t, seen, 1, "every caller got the one run")
-	assert.Equal(t, 1, runCount(t, pool, session))
+	assert.Equal(t, 1, runCount(t, sys, session))
 }
 
 func TestRunForSessionAfterEnd(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	_, session := mcpSession(t, pool, f)
 	first, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 
-	end(t, pool, first.ID, "1 minute")
+	end(t, sys, first.ID, "1 minute")
 	second, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.NotEqual(t, first.ID, second.ID, "an ended run gets a new one")
-	assert.Equal(t, "ended", stateOf(t, pool, first.ID).Status)
+	assert.Equal(t, "ended", stateOf(t, sys, first.ID).Status)
 
-	exec(t, pool, "UPDATE agent_run SET expires_at = now() - interval '1 second' WHERE id = $1", second.ID)
+	exec(t, sys, "UPDATE agent_run SET expires_at = now() - interval '1 second' WHERE id = $1", second.ID)
 	third, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.NotEqual(t, second.ID, third.ID, "an expired run gets a new one")
-	assert.Equal(t, "running", stateOf(t, pool, second.ID).Status, "the old run is left as it is")
-	assert.Equal(t, 3, runCount(t, pool, session))
+	assert.Equal(t, "running", stateOf(t, sys, second.ID).Status, "the old run is left as it is")
+	assert.Equal(t, 3, runCount(t, sys, session))
 }
 
 func TestRunForSessionPausedNotReplaced(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	_, session := mcpSession(t, pool, f)
 	run, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
-	pause(t, pool, run.ID, agentic.PauseAfterDenials)
+	pause(t, sys, run.ID, agentic.PauseAfterDenials)
 
 	_, err = svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.ErrorIs(t, err, agentic.ErrRunNotActive)
 	assert.ErrorContains(t, err, "agent run is paused")
-	assert.Equal(t, 1, runCount(t, pool, session), "no new run")
+	assert.Equal(t, 1, runCount(t, sys, session), "no new run")
 
 	require.NoError(t, svc.ResumeRun(bg, f.Principal(f.MemberID), run.ID))
 	again, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.Equal(t, run.ID, again.ID, "a resumed run is the session's again")
 
-	pause(t, pool, run.ID, agentic.PauseAfterDenials)
-	exec(t, pool, "UPDATE agent_run SET expires_at = now() - interval '1 second' WHERE id = $1", run.ID)
+	pause(t, sys, run.ID, agentic.PauseAfterDenials)
+	exec(t, sys, "UPDATE agent_run SET expires_at = now() - interval '1 second' WHERE id = $1", run.ID)
 	fresh, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
 	assert.NotEqual(t, run.ID, fresh.ID, "a paused run past its expiry gets a new run")
-	assert.Equal(t, 2, runCount(t, pool, session))
+	assert.Equal(t, 2, runCount(t, sys, session))
 }
 
 func TestRunForSessionRejects(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent, session := mcpSession(t, pool, f)
 	call := func(org, id uuid.UUID) error {
 		_, err := svc.RunForSession(bg, org, id, "claude-code")
@@ -171,16 +177,16 @@ func TestRunForSessionRejects(t *testing.T) {
 	assert.ErrorIs(t, call(f.OrgID, uuid.New()), apperr.ErrUnauthenticated, "unknown session")
 	assert.ErrorIs(t, call(dbtest.Seed(t, pool).OrgID, session), apperr.ErrUnauthenticated, "another organization")
 	noAgent := f.MCPSession(t, pool, f.MemberID, agent)
-	exec(t, pool, "UPDATE cli_session SET agent_id = NULL WHERE id = $1", noAgent)
+	exec(t, sys, "UPDATE cli_session SET agent_id = NULL WHERE id = $1", noAgent)
 	assert.ErrorIs(t, call(f.OrgID, noAgent), apperr.ErrUnauthenticated, "a session without an agent")
-	exec(t, pool, "UPDATE cli_session SET expires_at = now() - interval '1 second' WHERE id = $1", noAgent)
+	exec(t, sys, "UPDATE cli_session SET expires_at = now() - interval '1 second' WHERE id = $1", noAgent)
 	assert.ErrorIs(t, call(f.OrgID, noAgent), apperr.ErrUnauthenticated, "an expired session")
 	profile := f.MCPSession(t, pool, f.MemberID, agent)
-	exec(t, pool, "UPDATE cli_session SET client_id = 'werbot-cli' WHERE id = $1", profile)
+	exec(t, sys, "UPDATE cli_session SET client_id = 'werbot-cli' WHERE id = $1", profile)
 	assert.ErrorIs(t, call(f.OrgID, profile), apperr.ErrUnauthenticated, "an agent profile session")
-	assert.Zero(t, runCount(t, pool, profile), "a profile session gets no run")
+	assert.Zero(t, runCount(t, sys, profile), "a profile session gets no run")
 	exchanged := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 1)
-	exec(t, pool, "UPDATE agent_run SET cli_session_id = $1 WHERE id = $2", profile, exchanged)
+	exec(t, sys, "UPDATE agent_run SET cli_session_id = $1 WHERE id = $2", profile, exchanged)
 	assert.ErrorIs(t, call(f.OrgID, profile), apperr.ErrUnauthenticated, "a profile session with a run it exchanged")
 	_, err := svc.RunForSession(bg, f.OrgID, session, "")
 	assert.ErrorIs(t, err, apperr.ErrInvalidArgument, "an empty client")
@@ -188,28 +194,29 @@ func TestRunForSessionRejects(t *testing.T) {
 	for target, id := range map[string]*uuid.UUID{"agent": &agent, "agents_of_user": &f.MemberID, "all_agents": nil} {
 		lock := f.Lock(t, pool, target, id)
 		assert.ErrorIs(t, call(f.OrgID, session), apperr.ErrPermissionDenied, "lock "+target)
-		exec(t, pool, "DELETE FROM lock WHERE id = $1", lock)
+		exec(t, sys, "DELETE FROM lock WHERE id = $1", lock)
 	}
-	assert.Zero(t, runCount(t, pool, session), "a refused call leaves no run")
+	assert.Zero(t, runCount(t, sys, session), "a refused call leaves no run")
 
-	exec(t, pool, "UPDATE agent SET status = 'frozen' WHERE id = $1", agent)
+	exec(t, sys, "UPDATE agent SET status = 'frozen' WHERE id = $1", agent)
 	assert.ErrorIs(t, call(f.OrgID, session), apperr.ErrPermissionDenied, "a frozen agent")
-	exec(t, pool, "UPDATE agent SET status = 'active' WHERE id = $1", agent)
+	exec(t, sys, "UPDATE agent SET status = 'active' WHERE id = $1", agent)
 
 	run, err := svc.RunForSession(bg, f.OrgID, session, "claude-code")
 	require.NoError(t, err)
-	exec(t, pool, "UPDATE agent SET status = 'frozen' WHERE id = $1", agent)
+	exec(t, sys, "UPDATE agent SET status = 'frozen' WHERE id = $1", agent)
 	assert.ErrorIs(t, call(f.OrgID, session), apperr.ErrPermissionDenied, "a frozen agent with a live run")
-	exec(t, pool, "UPDATE agent SET status = 'active' WHERE id = $1", agent)
+	exec(t, sys, "UPDATE agent SET status = 'active' WHERE id = $1", agent)
 	f.Lock(t, pool, "agent_run", &run.ID)
 	assert.ErrorIs(t, call(f.OrgID, session), apperr.ErrPermissionDenied, "a locked live run")
 
-	exec(t, pool, "UPDATE cli_session SET revoked_at = now() WHERE id = $1", session)
+	exec(t, sys, "UPDATE cli_session SET revoked_at = now() WHERE id = $1", session)
 	assert.ErrorIs(t, call(f.OrgID, session), apperr.ErrUnauthenticated, "a revoked session with a live run")
 }
 
 func TestPreviewAgent(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	want := agentic.Limits{MaxActions: agentic.DefaultMaxActions, MaxDuration: agentic.DefaultMaxDuration,
 		MaxConcurrent: agentic.DefaultMaxConcurrent, MaxRows: agentic.DefaultMaxRows, MaxResultBytes: agentic.DefaultMaxResultBytes,
 		StatementTimeout: agentic.DefaultStatementTimeout, MaxQueries: agentic.DefaultMaxQueries}
@@ -218,11 +225,11 @@ func TestPreviewAgent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, got, "no agent: the defaults")
 	var n int
-	require.NoError(t, pool.QueryRow(bg, "SELECT count(*) FROM agent").Scan(&n))
+	require.NoError(t, sys.QueryRow(bg, "SELECT count(*) FROM agent").Scan(&n))
 	assert.Zero(t, n, "a preview creates nothing")
 
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
-	exec(t, pool, `UPDATE agent SET limits = '{"max_actions": 7, "max_duration": 600}' WHERE id = $1`, agent)
+	exec(t, sys, `UPDATE agent SET limits = '{"max_actions": 7, "max_duration": 600}' WHERE id = $1`, agent)
 	got, err = svc.PreviewAgent(bg, f.OrgID, f.MemberID, "claude")
 	require.NoError(t, err)
 	assert.Equal(t, 7, got.MaxActions)

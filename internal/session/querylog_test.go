@@ -22,9 +22,9 @@ import (
 // asStream turns the session of e into a stream session on a resource of type typ.
 func (e recEnv) asStream(t *testing.T, typ string) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), "UPDATE resource SET type = $2 WHERE id = $1", e.f.ResourceID, typ)
+	_, err := e.sys.Exec(t.Context(), "UPDATE resource SET type = $2 WHERE id = $1", e.f.ResourceID, typ)
 	require.NoError(t, err)
-	_, err = e.pool.Exec(t.Context(), "UPDATE session SET kind = 'stream' WHERE id = $1", e.sid)
+	_, err = e.sys.Exec(t.Context(), "UPDATE session SET kind = 'stream' WHERE id = $1", e.sid)
 	require.NoError(t, err)
 }
 
@@ -33,7 +33,7 @@ func (e recEnv) recording(t *testing.T) (format, store string, chunks int, ok bo
 	t.Helper()
 	ok = e.hasRecording(t)
 	if ok {
-		require.NoError(t, e.pool.QueryRow(t.Context(),
+		require.NoError(t, e.sys.QueryRow(t.Context(),
 			"SELECT format, store, chunks FROM recording WHERE session_id = $1", e.sid).Scan(&format, &store, &chunks))
 	}
 	return format, store, chunks, ok
@@ -63,7 +63,7 @@ func TestBeginQuerylog(t *testing.T) {
 	assert.False(t, ok, "asciicast recordings start with the first chunk")
 
 	notRecorded := newRecEnv(t) // a postgres resource, a kind its type does not record
-	_, err := notRecorded.pool.Exec(t.Context(), "UPDATE resource SET type = 'postgres' WHERE id = $1", notRecorded.f.ResourceID)
+	_, err := notRecorded.sys.Exec(t.Context(), "UPDATE resource SET type = 'postgres' WHERE id = $1", notRecorded.f.ResourceID)
 	require.NoError(t, err)
 	require.NoError(t, notRecorded.begin(t))
 	_, _, _, ok = notRecorded.recording(t)
@@ -113,7 +113,7 @@ func TestReplayQuerylog(t *testing.T) {
 	assert.Equal(t, string(lines[0])+string(lines[1]), w.Body.String())
 
 	var size int64
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT bytes FROM recording WHERE session_id = $1", e.sid).Scan(&size))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT bytes FROM recording WHERE session_id = $1", e.sid).Scan(&size))
 	require.NoError(t, e.finish(t, 2, size, last))
 	w = e.replay(t, e.as(e.f.OwnerID), querylogPath(e.sid))
 	require.Equal(t, http.StatusOK, w.Code)
@@ -148,7 +148,7 @@ func TestReplayQuerylog(t *testing.T) {
 // without a recording has an empty format.
 func TestSessionQueriesFormatAPI(t *testing.T) {
 	e, _, _ := querylogEnv(t)
-	_, err := e.pool.Exec(t.Context(), "UPDATE session SET queries = 7 WHERE id = $1", e.sid)
+	_, err := e.sys.Exec(t.Context(), "UPDATE session SET queries = 7 WHERE id = $1", e.sid)
 	require.NoError(t, err)
 	bare := e.f.StartSession(t, e.pool, e.f.MemberID)
 	c := rpcClient(t, e, map[string]principal.Principal{"admin": e.f.Principal(e.f.AdminID)})

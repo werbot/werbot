@@ -139,7 +139,7 @@ func (s *stack) liveSession(t *testing.T, front string, resource uuid.UUID) uuid
 	t.Helper()
 	var id uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		require.NoError(c, s.pool.QueryRow(context.Background(), `SELECT id FROM session WHERE front = $1 AND resource_id = $2
+		require.NoError(c, s.sys.QueryRow(context.Background(), `SELECT id FROM session WHERE front = $1 AND resource_id = $2
 			AND kind = 'terminal' AND ended_at IS NULL AND gateway_instance_id IS NOT NULL`, front, resource).Scan(&id))
 	}, wsWait, 50*time.Millisecond)
 	return id

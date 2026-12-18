@@ -106,14 +106,15 @@ func TestHostIdentityMapsErrors(t *testing.T) {
 // organization by email in their transaction; an unverified one is no match.
 func TestHostIdentityUserByVerifiedEmail(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	svc := identity.New(pool, nil, identity.Config{Logger: slog.New(slog.DiscardHandler)})
 	id := keepHost(t, Config{Pool: pool, Identity: svc}, sdk.Module{Name: "t"}).Identity()
-	_, err := pool.Exec(t.Context(), "UPDATE users SET email_verified_at = now() WHERE id = $1", f.MemberID)
+	_, err := sys.Exec(t.Context(), "UPDATE users SET email_verified_at = now() WHERE id = $1", f.MemberID)
 	require.NoError(t, err)
 	lookup := func(userID uuid.UUID) (got uuid.UUID, ok bool) {
 		var email string
-		require.NoError(t, pool.QueryRow(t.Context(), "SELECT email FROM users WHERE id = $1", userID).Scan(&email))
+		require.NoError(t, sys.QueryRow(t.Context(), "SELECT email FROM users WHERE id = $1", userID).Scan(&email))
 		require.NoError(t, dbx.InOrg(t.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) (err error) {
 			got, ok, err = id.UserByVerifiedEmail(t.Context(), tx, f.OrgID, email)
 			return err

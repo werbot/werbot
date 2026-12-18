@@ -61,6 +61,7 @@ func (f fakeAccessible) AccessibleResources(context.Context, uuid.UUID, uuid.UUI
 // resource jira behind an mcptest.AuthServer and its Upstream.
 type upEnv struct {
 	pool        *pgxpool.Pool
+	sys         *pgxpool.Pool // werbot_system: test SQL
 	url         string
 	box         *secretbox.Box
 	svc         *credential.Service
@@ -78,7 +79,7 @@ func upSetup(t *testing.T) *upEnv {
 	member := func() principal.Principal {
 		return principal.Principal{UserID: dbtest.User(t, pool, org, "member"), OrgID: org, Role: "member", SessionID: uuid.New()}
 	}
-	e := &upEnv{pool: pool, url: dbURL, box: box(t, key(7)), as: mcptest.NewAuthServer(t), org: org, user: member(), other: member()}
+	e := &upEnv{pool: pool, sys: dbtest.SystemPool(t, pool), url: dbURL, box: box(t, key(7)), as: mcptest.NewAuthServer(t), org: org, user: member(), other: member()}
 	e.svc = credential.New(pool, e.box)
 	e.jira = dbtest.Resource(t, pool, org, "jira", nil)
 	e.res = fakeResources{e.jira: {ID: e.jira, Name: "jira", URL: e.as.ResourceURL(), AuthMode: "oauth", Scopes: []string{"read", "write"}}}
@@ -142,7 +143,7 @@ func (e *upEnv) connect(t *testing.T) {
 func (e *upEnv) rows(t *testing.T) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT count(*) FROM mcp_upstream_token WHERE user_id = $1 AND resource_id = $2", e.user.UserID, e.jira).Scan(&n))
 	return n
 }
@@ -150,7 +151,7 @@ func (e *upEnv) rows(t *testing.T) int {
 // expire sets the member's token to expire in expiresIn, last written a minute ago.
 func (e *upEnv) expire(t *testing.T, expiresIn time.Duration) {
 	t.Helper()
-	_, err := e.pool.Exec(context.Background(),
+	_, err := e.sys.Exec(context.Background(),
 		"UPDATE mcp_upstream_token SET expires_at = now() + make_interval(secs => $1), updated_at = now() - interval '1 minute'", expiresIn.Seconds())
 	require.NoError(t, err)
 }

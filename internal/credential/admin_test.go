@@ -22,7 +22,7 @@ const adminMarker = "pw-marker-admin"
 func auditData(t *testing.T, e storeEnv, res uuid.UUID, action string) string {
 	t.Helper()
 	var data string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT coalesce(string_agg(data::text, ' '), '') FROM audit_event WHERE action = $1 AND data->>'resource_id' = $2",
 		action, res.String()).Scan(&data))
 	return data

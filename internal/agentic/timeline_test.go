@@ -19,6 +19,7 @@ import (
 // sponsor's run, an admin reads any.
 func TestGetRunTimeline(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	h := agentic.NewHandler(svc, nil)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
@@ -28,10 +29,10 @@ func TestGetRunTimeline(t *testing.T) {
 	second, err := svc.RecordToolCall(bg, p, agentic.ToolCallInput{Tool: "list_resources"})
 	require.NoError(t, err)
 	session := f.StartSession(t, pool, f.MemberID)
-	exec(t, pool, `UPDATE session SET agent_run_id = $2, tool_call_id = $3, command = 'uptime', classes = '{read}', exit_code = 0,
+	exec(t, sys, `UPDATE session SET agent_run_id = $2, tool_call_id = $3, command = 'uptime', classes = '{read}', exit_code = 0,
 		output_sha256 = sha256('out'), ended_at = now(), end_reason = 'closed' WHERE id = $1`, session, run, first)
 	var approval uuid.UUID
-	require.NoError(t, pool.QueryRow(bg, `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, command,
+	require.NoError(t, sys.QueryRow(bg, `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, command,
 		classes, status, decided_by, decided_at, expires_at) VALUES ($1, 'command', $2, $3, $4, 'rm -rf /tmp/x', '{destructive}',
 		'denied', $5, now(), now() + interval '5 minutes') RETURNING id`, f.OrgID, f.MemberID, run, f.ResourceID, f.AdminID).Scan(&approval))
 	_, err = svc.RecordDenial(bg, f.OrgID, run, agentic.Denial{Resource: "web", Command: "cat /etc/shadow",
@@ -85,6 +86,7 @@ func TestGetRunTimeline(t *testing.T) {
 // (default 50, next_page 0 at the end); a member lists only own runs.
 func TestListRunsRPC(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	h := agentic.NewHandler(svc, nil)
 	claude := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	codex := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "codex")
@@ -94,7 +96,7 @@ func TestListRunsRPC(t *testing.T) {
 		runs = append(runs, dbtest.AgentRun(t, pool, f.OrgID, claude, 10, 4))
 	}
 	ended := dbtest.AgentRun(t, pool, f.OrgID, codex, 10, 4)
-	end(t, pool, ended, "1 minute")
+	end(t, sys, ended, "1 minute")
 	dbtest.AgentRun(t, pool, f.OrgID, foreign, 10, 4)
 
 	ids := func(m *werbotv1.ListRunsResponse) (out []string) {
@@ -125,10 +127,11 @@ func TestListRunsRPC(t *testing.T) {
 
 func TestTimelinePlanApproval(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	run := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 4)
 	for _, kind := range []string{"command", "plan"} {
-		exec(t, pool, `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, command, classes, status, expires_at)
+		exec(t, sys, `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, resource_id, command, classes, status, expires_at)
 			VALUES ($1, $2, $3, $4, $5, 'x', '{}', 'pending', now() + interval '5 minutes')`, f.OrgID, kind, f.MemberID, run, f.ResourceID)
 	}
 	res, err := agentic.NewHandler(svc, nil).GetRun(as(f, f.MemberID), req(&werbotv1.GetRunRequest{Id: run.String()}))

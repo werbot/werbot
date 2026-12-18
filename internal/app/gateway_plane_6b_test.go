@@ -57,7 +57,7 @@ func TestHeartbeatCountersDenialsHealth(t *testing.T) {
 
 	var counters [4]int64
 	require.Eventually(t, func() bool {
-		require.NoError(t, s.pool.QueryRow(ctx, `SELECT bytes_up, bytes_down, datagrams_up, datagrams_down FROM session WHERE id = $1`, sid).
+		require.NoError(t, s.sys.QueryRow(ctx, `SELECT bytes_up, bytes_down, datagrams_up, datagrams_down FROM session WHERE id = $1`, sid).
 			Scan(&counters[0], &counters[1], &counters[2], &counters[3]))
 		return counters[0] == 10
 	}, 5*time.Second, 20*time.Millisecond)
@@ -65,7 +65,7 @@ func TestHeartbeatCountersDenialsHealth(t *testing.T) {
 
 	var target, data string
 	require.Eventually(t, func() bool {
-		return s.pool.QueryRow(ctx, `SELECT target_id, data::text FROM audit_event WHERE action = 'session.deny'`).Scan(&target, &data) == nil
+		return s.sys.QueryRow(ctx, `SELECT target_id, data::text FROM audit_event WHERE action = 'session.deny'`).Scan(&target, &data) == nil
 	}, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, res.String(), target)
 	assert.JSONEq(t, `{"kind":"stream","target":"web:5432","reason":"target_not_allowed","key_fingerprint":"","at":"`+at.Format(time.RFC3339)+`"}`, data)
@@ -73,7 +73,7 @@ func TestHeartbeatCountersDenialsHealth(t *testing.T) {
 	var ok bool
 	var errText string
 	require.Eventually(t, func() bool {
-		return s.pool.QueryRow(ctx, `SELECT ok, error FROM resource_health WHERE resource_id = $1 AND gateway_instance_id = $2`, res, instance).
+		return s.sys.QueryRow(ctx, `SELECT ok, error FROM resource_health WHERE resource_id = $1 AND gateway_instance_id = $2`, res, instance).
 			Scan(&ok, &errText) == nil
 	}, 5*time.Second, 20*time.Millisecond)
 	assert.False(t, ok)
@@ -83,7 +83,7 @@ func TestHeartbeatCountersDenialsHealth(t *testing.T) {
 		Counters: &gatewayv1.SessionCounters{SessionId: sid, BytesUp: 15, BytesDown: 5, DatagramsUp: 3, DatagramsDown: 4}}))
 	require.NoError(t, err)
 	var reason string
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT end_reason, bytes_up, bytes_down, datagrams_up, datagrams_down FROM session WHERE id = $1`, sid).
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT end_reason, bytes_up, bytes_down, datagrams_up, datagrams_down FROM session WHERE id = $1`, sid).
 		Scan(&reason, &counters[0], &counters[1], &counters[2], &counters[3]))
 	assert.Equal(t, "idle_timeout", reason)
 	assert.Equal(t, [4]int64{15, 20, 3, 4}, counters, "final counters never lower the stored ones")
@@ -93,7 +93,7 @@ func TestSnapshotResourceTimeouts(t *testing.T) {
 	s := newStage4(t, slog.New(slog.DiscardHandler))
 	ctx, org, owner := s.org(t, "owner")
 	gw, ids := s.gatewayPool(ctx, t, owner)
-	_, err := s.pool.Exec(ctx, `UPDATE resource SET idle_timeout = '10 minutes', max_duration = '2 hours' WHERE id = $1`, ids[0])
+	_, err := s.sys.Exec(ctx, `UPDATE resource SET idle_timeout = '10 minutes', max_duration = '2 hours' WHERE id = $1`, ids[0])
 	require.NoError(t, err)
 
 	snap, err := buildSnapshot(context.Background(), newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Snapshots, org, gw)
@@ -163,7 +163,7 @@ func TestSnapshotMembersVersion(t *testing.T) {
 	// A policy that does not compile still carries the members.
 	_, err = dbtest.OwnerPool(t, s.pool).Exec(ctx, `ALTER TABLE access_binding DROP CONSTRAINT access_binding_subject_type_check`)
 	require.NoError(t, err)
-	_, err = s.pool.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
+	_, err = s.sys.Exec(ctx, `UPDATE access_binding SET subject_type = 'robot' WHERE org_id = $1`, org)
 	require.NoError(t, err)
 	denyAll := build()
 	assert.Empty(t, denyAll.GetCedarPolicies())

@@ -109,6 +109,7 @@ func (c *countingSink) Append(sid uuid.UUID, seq int, hash, gz []byte) error {
 // seeded organization; sid is an open session of f.MemberID.
 type outageRig struct {
 	pool     *pgxpool.Pool
+	sys      *pgxpool.Pool // raw test SQL runs as werbot_system
 	f        dbtest.Fixture
 	sid      uuid.UUID
 	store    *flakyStore
@@ -126,7 +127,7 @@ func newOutageRig(t *testing.T) *outageRig {
 	require.NoError(t, err)
 	signer, err := session.LoadSigner(t.Context(), pool, box)
 	require.NoError(t, err)
-	g := &outageRig{pool: pool, f: f, sid: f.StartSession(t, pool, f.MemberID),
+	g := &outageRig{pool: pool, sys: dbtest.SystemPool(t, pool), f: f, sid: f.StartSession(t, pool, f.MemberID),
 		store: &flakyStore{RecordingStore: recstore.NewFS(t.TempDir())}, sessions: session.New(pool)}
 	g.rec = session.NewRecordings(pool, g.store, "fs", signer, nil, nil)
 	g.up = &ingestUploader{rec: g.rec, sessions: g.sessions, orgID: f.OrgID, instanceID: f.InstanceID}
@@ -162,7 +163,7 @@ func (g *outageRig) verified(t *testing.T) bool {
 // not require: it also runs inside require.Eventually, off the test goroutine.
 func (g *outageRig) endReason(t *testing.T) string {
 	var reason *string
-	err := g.pool.QueryRow(t.Context(), "SELECT end_reason FROM session WHERE id = $1", g.sid).Scan(&reason)
+	err := g.sys.QueryRow(t.Context(), "SELECT end_reason FROM session WHERE id = $1", g.sid).Scan(&reason)
 	if !assert.NoError(t, err) || reason == nil {
 		return ""
 	}
@@ -203,7 +204,7 @@ func TestRecordingSurvivesServerOutage(t *testing.T) {
 	assert.Positive(t, g.sink.Pending(g.sid))
 
 	// the server's heartbeat check sees the session in the gateway's pending ends
-	_, err := g.pool.Exec(t.Context(), "UPDATE session SET started_at = now() - interval '2 minutes' WHERE id = $1", g.sid)
+	_, err := g.sys.Exec(t.Context(), "UPDATE session SET started_at = now() - interval '2 minutes' WHERE id = $1", g.sid)
 	require.NoError(t, err)
 	n, err := g.sessions.EndMissing(t.Context(), g.f.OrgID, g.f.InstanceID, g.sink.PendingEnds(), "gateway_lost")
 	require.NoError(t, err)
@@ -229,13 +230,13 @@ func TestRecordingSurvivesStoreOutage(t *testing.T) {
 	require.Eventually(t, func() bool { return g.endReason(t) == "closed" }, 5*time.Second, 20*time.Millisecond)
 	assert.Positive(t, g.sink.Pending(g.sid))
 	var exists bool
-	require.NoError(t, g.pool.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", g.sid).Scan(&exists))
+	require.NoError(t, g.sys.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", g.sid).Scan(&exists))
 	assert.False(t, exists)
 
 	g.store.down.Store(false)
 	require.Eventually(t, func() bool { return g.verified(t) && g.sink.Total() == 0 }, 5*time.Second, 20*time.Millisecond)
 	var chunks int64
-	require.NoError(t, g.pool.QueryRow(t.Context(), "SELECT chunks FROM recording WHERE session_id = $1", g.sid).Scan(&chunks))
+	require.NoError(t, g.sys.QueryRow(t.Context(), "SELECT chunks FROM recording WHERE session_id = $1", g.sid).Scan(&chunks))
 	assert.Equal(t, g.sink.n.Load(), chunks)
 }
 

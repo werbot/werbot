@@ -30,7 +30,7 @@ func TestSnapshotCarriesConfigVersion(t *testing.T) {
 				snap = r.GetConfigVersion()
 			}
 		}
-		require.NoError(t, s.pool.QueryRow(ctx, "SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM resource WHERE id = $1", pg).Scan(&db))
+		require.NoError(t, s.sys.QueryRow(ctx, "SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM resource WHERE id = $1", pg).Scan(&db))
 		return snap, db
 	}
 	snap, db := version()
@@ -49,7 +49,7 @@ func TestProbeCredentialPrimarySlot(t *testing.T) {
 	s := newAgentStage(t)
 	ctx := context.Background()
 	var cache uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO resource (org_id, name, type, category, config, gateway_id)
+	require.NoError(t, s.sys.QueryRow(ctx, `INSERT INTO resource (org_id, name, type, category, config, gateway_id)
 		VALUES ($1, 'cache', 'redis', 'databases', '{"host":"cache","username":"app","agentUsername":"agent"}', $2)
 		RETURNING id`, s.f.OrgID, s.f.GatewayID).Scan(&cache))
 	require.NoError(t, s.stage4.d.Credential.Set(ctx, s.f.OrgID, cache, credential.SlotPrimary, connector.CredentialPassword, primaryPW))
@@ -57,7 +57,7 @@ func TestProbeCredentialPrimarySlot(t *testing.T) {
 	pg := s.pg(t)
 	gw := tunnel.Gateway{ID: s.f.GatewayID, InstanceID: s.f.InstanceID, OrgID: s.f.OrgID}
 	config := func(id uuid.UUID) (v int64) {
-		require.NoError(t, s.pool.QueryRow(ctx, "SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM resource WHERE id = $1", id).Scan(&v))
+		require.NoError(t, s.sys.QueryRow(ctx, "SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM resource WHERE id = $1", id).Scan(&v))
 		return v
 	}
 

@@ -29,17 +29,17 @@ func TestTerminateUserSessions(t *testing.T) {
 	run := dbtest.AgentRun(t, e.pool, e.a.OrgID, dbtest.Agent(t, e.pool, e.a.OrgID, e.a.MemberID, "claude"), 10, 2)
 	agentSess := e.a.StartSession(t, e.pool, e.a.OtherMemberID)
 	inB := e.b.StartSession(t, e.pool, e.b.MemberID)
-	_, err := e.pool.Exec(ctx, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", e.b.OrgID, e.a.MemberID)
+	_, err := e.sys.Exec(ctx, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", e.b.OrgID, e.a.MemberID)
 	require.NoError(t, err)
 	sameUserInB := e.b.StartSession(t, e.pool, e.a.MemberID)
 	for q, id := range map[string]uuid.UUID{
 		"UPDATE session SET gateway_instance_id = NULL WHERE id = $1":              web,
 		"UPDATE session SET ended_at = now(), end_reason = 'closed' WHERE id = $1": closed,
 	} {
-		_, err := e.pool.Exec(ctx, q, id)
+		_, err := e.sys.Exec(ctx, q, id)
 		require.NoError(t, err)
 	}
-	_, err = e.pool.Exec(ctx, "UPDATE session SET agent_run_id = $2 WHERE id = $1", agentSess, run)
+	_, err = e.sys.Exec(ctx, "UPDATE session SET agent_run_id = $2 WHERE id = $1", agentSess, run)
 	require.NoError(t, err)
 	terminate := func(fail bool) error {
 		return dbx.InOrg(ctx, e.pool, e.a.OrgID, uuid.Nil, func(tx pgx.Tx) error {
@@ -73,7 +73,7 @@ func TestTerminateUserSessions(t *testing.T) {
 		assert.Nil(t, at, name)
 	}
 	system := func() (n int) {
-		require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event
+		require.NoError(t, e.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event
 			WHERE action = 'session.terminate' AND actor_kind = 'system' AND actor_user_id IS NULL`).Scan(&n))
 		return n
 	}

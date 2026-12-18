@@ -87,7 +87,7 @@ func TestESThroughPipeline(t *testing.T) {
 	assert.Equal(t, []string{"deny", "deny", "allow"}, decisions)
 	assert.True(t, slices.Contains(lines[1].Classes, "secrets"), "GET /_search touches the secret indices")
 	var leaked int
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
 	if leaked != 0 {
 		t.Fatal("the resource password reached the audit log")
 	}

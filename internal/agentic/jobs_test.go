@@ -15,14 +15,15 @@ import (
 
 func TestExpireRuns(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	agent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "claude")
 	running, paused, future, ended := dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 2), dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 2),
 		dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 2), dbtest.AgentRun(t, pool, f.OrgID, agent, 10, 2)
 	other := dbtest.Seed(t, pool)
 	otherRun := dbtest.AgentRun(t, pool, other.OrgID, dbtest.Agent(t, pool, other.OrgID, other.MemberID, "claude"), 10, 2)
-	pause(t, pool, paused, 3)
-	end(t, pool, ended, "1 minute")
-	exec(t, pool, "UPDATE agent_run SET expires_at = now() - interval '1 second' WHERE id = ANY($1)",
+	pause(t, sys, paused, 3)
+	end(t, sys, ended, "1 minute")
+	exec(t, sys, "UPDATE agent_run SET expires_at = now() - interval '1 second' WHERE id = ANY($1)",
 		[]uuid.UUID{running, paused, ended, otherRun})
 
 	n, err := svc.ExpireRuns(bg)
@@ -30,15 +31,15 @@ func TestExpireRuns(t *testing.T) {
 	assert.EqualValues(t, 3, n, "running and paused runs past expires_at in every organization")
 	expired := "expired"
 	for _, id := range []uuid.UUID{running, paused, otherRun} {
-		s := stateOf(t, pool, id)
+		s := stateOf(t, sys, id)
 		assert.Equal(t, "ended", s.Status)
 		assert.Equal(t, &expired, s.EndReason)
 		assert.True(t, s.Ended)
 	}
-	assert.Equal(t, "running", stateOf(t, pool, future).Status)
-	assert.Equal(t, "client_exit", *stateOf(t, pool, ended).EndReason)
+	assert.Equal(t, "running", stateOf(t, sys, future).Status)
+	assert.Equal(t, "client_exit", *stateOf(t, sys, ended).EndReason)
 
-	got := events(t, pool, "agent.run.end")
+	got := events(t, sys, "agent.run.end")
 	require.Len(t, got, 3)
 	for _, e := range got {
 		assert.Nil(t, e.Actor)

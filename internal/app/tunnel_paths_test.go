@@ -88,7 +88,7 @@ func TestDenyAllSnapshotHasNoPathRules(t *testing.T) {
 	r, err := s.d.Policy.CreatePathRule(ctx, f.OrgID, policy.PathRuleInput{Name: "app", Subjects: policy.Subjects{AllUsers: true},
 		Selector: policy.Selector{ResourceIDs: []uuid.UUID{f.ResourceID}}, Paths: []string{"~/app/**"}, Access: "any", Effect: "only"})
 	require.NoError(t, err)
-	_, err = s.pool.Exec(ctx, "UPDATE path_rule SET paths = ARRAY['app/**'] WHERE id = $1", r.ID) // a relative glob
+	_, err = s.sys.Exec(ctx, "UPDATE path_rule SET paths = ARRAY['app/**'] WHERE id = $1", r.ID) // a relative glob
 	require.NoError(t, err)
 	snap, err := buildSnapshot(ctx, newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Snapshots, f.OrgID, f.GatewayID)
 	require.NoError(t, err)
@@ -108,13 +108,13 @@ func TestTunnelSessionsPathsResultDenial(t *testing.T) {
 		Paths: []string{"/srv"}})
 	require.NoError(t, err)
 	var paths []string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT paths FROM session WHERE id = $1", id).Scan(&paths))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT paths FROM session WHERE id = $1", id).Scan(&paths))
 	assert.Equal(t, []string{"/srv"}, paths)
 
 	require.NoError(t, sessions.Deny(ctx, f.OrgID, []tunnel.Denial{{SessionID: &id, Resource: "db", Kind: "terminal",
 		Target: "cat /etc/hosts", Reason: "denied", Classes: []string{"read"}, Paths: []string{"/etc/hosts"}, Reasons: []string{"path:r1"}}}))
 	var data string
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT data::text FROM audit_event WHERE org_id = $1 AND action = 'session.command_denied'
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT data::text FROM audit_event WHERE org_id = $1 AND action = 'session.command_denied'
 		AND target_id = $2`, f.OrgID, id.String()).Scan(&data))
 	assert.JSONEq(t, `{"command":"cat /etc/hosts","classes":["read"],"paths":["/etc/hosts"],"reasons":["path:r1"],"reason":"denied"}`, data)
 
@@ -122,7 +122,7 @@ func TestTunnelSessionsPathsResultDenial(t *testing.T) {
 		&tunnel.SessionResult{Command: "cp a b", Classes: []string{"read", "write"}, Paths: []string{"/srv/a", "/srv/b"}}))
 	var command string
 	var classes []string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT command, classes, paths FROM session WHERE id = $1", id).Scan(&command, &classes, &paths))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT command, classes, paths FROM session WHERE id = $1", id).Scan(&command, &classes, &paths))
 	assert.Equal(t, [3]any{"cp a b", []string{"read", "write"}, []string{"/srv/a", "/srv/b"}}, [3]any{command, classes, paths})
 }
 

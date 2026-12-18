@@ -36,7 +36,7 @@ func TestAccessAdapters(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 8*time.Hour, a.Duration, "grant_default_ttl of the organization")
 	var n int
-	require.NoError(t, s.pool.QueryRow(ctx,
+	require.NoError(t, s.sys.QueryRow(ctx,
 		"SELECT count(*) FROM river_job WHERE kind = 'send_email' AND args->>'template' = 'access_request'").Scan(&n))
 	assert.Equal(t, 2, n, "owner and admin")
 }
@@ -50,7 +50,7 @@ func TestPolicySnapshotGrantsAndLocks(t *testing.T) {
 	f.Grant(t, s.pool, f.MemberID, f.ResourceID, -time.Hour) // expired: not in the snapshot
 	l := f.Lock(t, s.pool, "user", &f.MemberID)
 	var exp time.Time
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT expires_at FROM access_grant WHERE id = $1", g).Scan(&exp))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT expires_at FROM access_grant WHERE id = $1", g).Scan(&exp))
 
 	snap, err := s.d.Policy.Snapshot(ctx, f.OrgID)
 	require.NoError(t, err)

@@ -30,10 +30,11 @@ type targetStand struct {
 
 func newTargetStand(t testing.TB, config string) targetStand {
 	t.Helper()
-	pool, _ := dbtest.New(t)
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
-	svc := New(pool, nil, Config{Box: box})
+	svc := New(app, nil, Config{Box: box})
 	f := dbtest.Seed(t, pool)
 	s := targetStand{svc: svc, pool: pool, f: f}
 	s.exec(t, "UPDATE resource SET config = $2 WHERE id = $1", f.ResourceID, config)

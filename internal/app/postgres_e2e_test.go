@@ -59,16 +59,16 @@ func TestPostgresThroughGateway(t *testing.T) {
 	assert.Equal(t, map[string]int{"query": 4, "execute": 3, "cancel": 1}, kinds)
 	var queries int64
 	var dbName, format string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", sid).Scan(&queries))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT queries FROM session WHERE id = $1", sid).Scan(&queries))
 	assert.EqualValues(t, len(lines), queries, "session.queries counts the querylog lines")
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT data->>'db_name' FROM audit_event
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT data->>'db_name' FROM audit_event
 		WHERE action = 'session.start' AND data->>'session_id' = $1`, sid.String()).Scan(&dbName))
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT format FROM recording WHERE session_id = $1", sid).Scan(&format))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT format FROM recording WHERE session_id = $1", sid).Scan(&format))
 	assert.Equal(t, [2]string{pc.Database, "querylog"}, [2]string{dbName, format})
 	assert.Equal(t, 1, sessionCount(t, s, res), "the cancel request opened no session")
 
 	var leaked int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
 	gwLog := logs.String()
 	if gwLog == "" {
 		t.Fatal("the gateway log is not captured")
@@ -164,7 +164,7 @@ func (s *stack) loggedGateway(t *testing.T) *syncBuffer {
 func sessionCount(t *testing.T, s *stack, resource uuid.UUID) int {
 	t.Helper()
 	var n int
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT count(*) FROM session WHERE resource_id = $1", resource).Scan(&n))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT count(*) FROM session WHERE resource_id = $1", resource).Scan(&n))
 	return n
 }
 
@@ -173,7 +173,7 @@ func endedSession(t *testing.T, s *stack, resource uuid.UUID) uuid.UUID {
 	t.Helper()
 	var sid uuid.UUID
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		require.NoError(c, s.pool.QueryRow(context.Background(),
+		require.NoError(c, s.sys.QueryRow(context.Background(),
 			"SELECT id FROM session WHERE resource_id = $1 AND ended_at IS NOT NULL", resource).Scan(&sid))
 	}, 20*time.Second, 100*time.Millisecond)
 	return sid

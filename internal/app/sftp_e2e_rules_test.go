@@ -116,7 +116,7 @@ func (e sftpEnv) pendingApproval(t *testing.T, text string) string {
 	t.Helper()
 	var id string
 	require.Eventually(t, func() bool {
-		return e.pool.QueryRow(context.Background(),
+		return e.sys.QueryRow(context.Background(),
 			"SELECT id::text FROM approval WHERE status = 'pending' AND command = $1", text).Scan(&id) == nil
 	}, 10*time.Second, 50*time.Millisecond)
 	return id
@@ -165,7 +165,7 @@ func TestE2ESFTPRevokedMidSession(t *testing.T) {
 	var reason string
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var at *time.Time
-		require.NoError(c, e.pool.QueryRow(context.Background(), `SELECT ended_at, coalesce(end_reason, '') FROM session
+		require.NoError(c, e.sys.QueryRow(context.Background(), `SELECT ended_at, coalesce(end_reason, '') FROM session
 			WHERE resource_id = $1 AND command = 'internal:sftp'`, e.srv).Scan(&at, &reason))
 		require.NotNil(c, at, "session still open")
 		endedAt = *at

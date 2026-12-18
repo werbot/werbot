@@ -63,7 +63,7 @@ func TestE2ECLIDeviceLoginAndSSH(t *testing.T) {
 	s.certReady(t, home, p)
 
 	var all, alice int
-	require.NoError(t, s.pool.QueryRow(context.Background(),
+	require.NoError(t, s.sys.QueryRow(context.Background(),
 		"SELECT count(*), count(*) FILTER (WHERE user_id = $2) FROM session WHERE resource_id = $1", srv, s.alice).Scan(&all, &alice))
 	assert.Positive(t, all)
 	assert.Equal(t, all, alice, "the certificate session belongs to alice")
@@ -123,9 +123,9 @@ func TestE2EOtherOrgCertRejected(t *testing.T) {
 	_, _ = rand.Read(hash)
 	var sid uuid.UUID
 	var loginB string
-	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO cli_session (org_id, user_id, client_id, refresh_hash, expires_at, absolute_expires_at)
+	require.NoError(t, s.sys.QueryRow(ctx, `INSERT INTO cli_session (org_id, user_id, client_id, refresh_hash, expires_at, absolute_expires_at)
 		VALUES ($1, $2, 'werbot-cli', $3, now() + interval '1 hour', now() + interval '1 day') RETURNING id`, orgB, userB, hash).Scan(&sid))
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", userB).Scan(&loginB))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", userB).Scan(&loginB))
 
 	key := newSigner(t)
 	own, err := ids.IssueUserCert(ctx, principal.Principal{OrgID: orgB, UserID: userB, CLISessionID: sid,
@@ -183,7 +183,7 @@ func TestE2ERefreshReuseRevokes(t *testing.T) {
 	require.ErrorIs(t, tokenAfter(), clientauth.ErrLoginRequired, "the old refresh token again")
 
 	var reason string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT revoke_reason FROM cli_session").Scan(&reason))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT revoke_reason FROM cli_session").Scan(&reason))
 	assert.Equal(t, "refresh_reuse", reason)
 	_, _, err = s.dial(s.gwSSH, "alice+srv", signer)
 	require.ErrorContains(t, err, "unable to authenticate")

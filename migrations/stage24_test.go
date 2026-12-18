@@ -197,6 +197,7 @@ func TestAuditlogWriteAfterPartitioning(t *testing.T) {
 // TestMonthPartitionsUTC: months are UTC whatever the session time zone, and a repeated call is a no-op.
 func TestMonthPartitionsUTC(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	conn, err := dbtest.SystemPool(t, pool).Acquire(ctx)
 	require.NoError(t, err)
@@ -212,13 +213,14 @@ func TestMonthPartitionsUTC(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, conn.QueryRow(ctx, "SELECT pg_get_expr(relpartbound, oid) FROM pg_class WHERE relname = 'audit_event_203101'").Scan(&bound))
 	assert.Equal(t, "FOR VALUES FROM ('2031-01-01 00:00:00+00') TO ('2031-02-01 00:00:00+00')", bound)
-	assert.Zero(t, count22(t, pool, "SELECT count(*) FROM pg_class WHERE relname = 'audit_event_203102'"))
+	assert.Zero(t, count22(t, sys, "SELECT count(*) FROM pg_class WHERE relname = 'audit_event_203102'"))
 }
 
 // TestMonthPartitionsDoNotBlockWrites: creating a partition waits for no
 // reader and blocks no writer of audit_event while its transaction is open.
 func TestMonthPartitionsDoNotBlockWrites(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	reader, err := pool.Begin(ctx)
 	require.NoError(t, err)
@@ -236,8 +238,8 @@ func TestMonthPartitionsDoNotBlockWrites(t *testing.T) {
 
 	ictx, icancel := context.WithTimeout(ctx, time.Second)
 	defer icancel()
-	_, err = pool.Exec(ictx, "INSERT INTO audit_event (actor_kind, action) VALUES ('system', 'test.write')")
+	_, err = sys.Exec(ictx, "INSERT INTO audit_event (actor_kind, action) VALUES ('system', 'test.write')")
 	require.NoError(t, err, "a write must not wait for partition creation")
 	require.NoError(t, creator.Commit(ctx))
-	assert.Equal(t, 1, count22(t, pool, "SELECT count(*) FROM pg_inherits WHERE inhrelid = to_regclass('audit_event_203206')"))
+	assert.Equal(t, 1, count22(t, sys, "SELECT count(*) FROM pg_inherits WHERE inhrelid = to_regclass('audit_event_203206')"))
 }

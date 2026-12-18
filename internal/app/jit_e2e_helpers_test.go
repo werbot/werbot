@@ -53,9 +53,9 @@ func (s *stack) addMember(t *testing.T, login string) (gossh.Signer, jitClients,
 	t.Helper()
 	ctx := context.Background()
 	var org uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT org_id FROM membership WHERE user_id = $1", s.alice).Scan(&org))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT org_id FROM membership WHERE user_id = $1", s.alice).Scan(&org))
 	id := dbtest.User(t, s.pool, org, principal.RoleMember)
-	_, err := s.pool.Exec(ctx, `UPDATE users SET login = $2, email = $2 || '@example.com',
+	_, err := s.sys.Exec(ctx, `UPDATE users SET login = $2, email = $2 || '@example.com',
 		password_hash = (SELECT password_hash FROM users WHERE login = 'alice') WHERE id = $1`, id, login)
 	require.NoError(t, err)
 	c := signIn(t, s.url, login+"@example.com")
@@ -126,9 +126,10 @@ func shellOn(t *testing.T, c *gossh.Client) (wait func() error) {
 // end and returns its end time and reason.
 func sessionEnd(t *testing.T, pool *pgxpool.Pool, user, resource uuid.UUID) (endedAt time.Time, reason string) {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var at *time.Time
-		err := pool.QueryRow(context.Background(), `SELECT ended_at, coalesce(end_reason, '') FROM session
+		err := sys.QueryRow(context.Background(), `SELECT ended_at, coalesce(end_reason, '') FROM session
 			WHERE user_id = $1 AND resource_id = $2 ORDER BY started_at DESC LIMIT 1`, user, resource).Scan(&at, &reason)
 		if err == pgx.ErrNoRows {
 			c.Errorf("no session")

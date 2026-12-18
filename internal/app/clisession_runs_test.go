@@ -65,7 +65,7 @@ func TestRevokedCLISessionEndsRuns(t *testing.T) {
 		code, _, oauthErr := r.exchangeAs(t, access, "ops")
 		require.Equal(t, http.StatusOK, code, oauthErr)
 		var run uuid.UUID
-		require.NoError(t, r.pool.QueryRow(ctx, `SELECT r.id FROM agent_run r JOIN agent a ON a.id = r.agent_id
+		require.NoError(t, r.sys.QueryRow(ctx, `SELECT r.id FROM agent_run r JOIN agent a ON a.id = r.agent_id
 			WHERE a.name = 'ops' AND r.status = 'running'`).Scan(&run), "positive control: a live run")
 
 		_, err := r.profiles().RevokeAgentProfile(ctx, connect.NewRequest(&werbotv1.RevokeAgentProfileRequest{Id: prof.GetId()}))
@@ -79,13 +79,14 @@ func TestRevokedCLISessionEndsRuns(t *testing.T) {
 // agent.run.end by the system naming the session and the revoke.
 func requireRunEnded(t *testing.T, pool *pgxpool.Pool, run, session uuid.UUID, revokeReason string) {
 	t.Helper()
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	var status, reason string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT status, coalesce(end_reason, '') FROM agent_run WHERE id = $1", run).Scan(&status, &reason))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT status, coalesce(end_reason, '') FROM agent_run WHERE id = $1", run).Scan(&status, &reason))
 	assert.Equal(t, "ended", status)
 	assert.Equal(t, "cli_session_revoked", reason)
 	var data map[string]any
-	require.NoError(t, pool.QueryRow(ctx, `SELECT data FROM audit_event WHERE action = 'agent.run.end'
+	require.NoError(t, sys.QueryRow(ctx, `SELECT data FROM audit_event WHERE action = 'agent.run.end'
 		AND target_id = $1 AND actor_kind = 'system'`, run.String()).Scan(&data))
 	assert.Equal(t, map[string]any{"reason": "cli_session_revoked", "cli_session_id": session.String(),
 		"revoke_reason": revokeReason}, data)
@@ -107,6 +108,6 @@ func TestDeprovisionEndsRunsAsSponsorDisabled(t *testing.T) {
 		return s.d.Identity.Deprovision(ctx, tx, f.OrgID, f.MemberID, identity.ReasonSCIM, "scim:test")
 	}))
 	var status, reason string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT status, coalesce(end_reason, '') FROM agent_run WHERE id = $1", run.ID).Scan(&status, &reason))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT status, coalesce(end_reason, '') FROM agent_run WHERE id = $1", run.ID).Scan(&status, &reason))
 	assert.Equal(t, []string{"ended", "sponsor_disabled"}, []string{status, reason})
 }

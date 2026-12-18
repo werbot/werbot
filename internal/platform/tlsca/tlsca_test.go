@@ -129,6 +129,7 @@ func TestLoadOrCreateIsStable(t *testing.T) {
 
 func TestLoadOrCreateUnderBootstrapLock(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	box := testBox(t, 1)
 	cas := make([]*CA, 2)
@@ -153,7 +154,7 @@ func TestLoadOrCreateUnderBootstrapLock(t *testing.T) {
 		t.Fatal("fingerprints differ")
 	}
 	var n int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM ca_key").Scan(&n); err != nil || n != 1 {
+	if err := sys.QueryRow(ctx, "SELECT count(*) FROM ca_key").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("ca_key rows = %d, %v", n, err)
 	}
 }

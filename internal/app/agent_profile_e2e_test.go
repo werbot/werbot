@@ -46,7 +46,7 @@ func TestE2EAgentProfileIsolated(t *testing.T) {
 	m := s.startMCP(t, mcpserver.Options{Profile: ap})
 	assert.Equal(t, "ok", m.exec(t, "uname").Status)
 	var sessions int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM session WHERE agent_run_id = $1", s.agentRun(t)).Scan(&sessions))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM session WHERE agent_run_id = $1", s.agentRun(t)).Scan(&sessions))
 	assert.Equal(t, 1, sessions)
 
 	token, err := ap.Token(ctx)
@@ -70,7 +70,7 @@ func TestE2EAgentProfileIsolated(t *testing.T) {
 		Id: list.Msg.GetProfiles()[0].GetAgentId(), Status: "frozen"}))
 	require.NoError(t, err)
 	var revoked int
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'agent.profile.revoke'
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT count(*) FROM audit_event WHERE action = 'agent.profile.revoke'
 		AND data->>'reason' = 'agent_frozen'`).Scan(&revoked))
 	assert.Equal(t, 1, revoked, "freezing the agent revokes its live profile")
 }

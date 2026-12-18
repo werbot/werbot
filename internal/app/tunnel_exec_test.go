@@ -62,7 +62,7 @@ func TestSnapshotCarriesStage11(t *testing.T) {
 		_, err = s.d.Policy.CreateClassRule(ctx, f.OrgID, p, []string{"write"})
 		require.NoError(t, err)
 	}
-	_, err = s.pool.Exec(ctx, "UPDATE org_setting SET mask_output = 'all' WHERE org_id = $1", f.OrgID)
+	_, err = s.sys.Exec(ctx, "UPDATE org_setting SET mask_output = 'all' WHERE org_id = $1", f.OrgID)
 	require.NoError(t, err)
 
 	first := build()
@@ -79,7 +79,7 @@ func TestSnapshotCarriesStage11(t *testing.T) {
 	assert.False(t, proto.Equal(first, second), "a class rule changes the version")
 	assert.Len(t, second.GetClassRules(), 3)
 
-	_, err = s.pool.Exec(ctx, "UPDATE custom_policy SET cedar = 'permit (' WHERE id = $1", custom.ID)
+	_, err = s.sys.Exec(ctx, "UPDATE custom_policy SET cedar = 'permit (' WHERE id = $1", custom.ID)
 	require.NoError(t, err)
 	denyAll := build()
 	assert.Empty(t, denyAll.GetCedarPolicies())
@@ -99,7 +99,7 @@ func TestTunnelSessionsStartCommand(t *testing.T) {
 	require.NoError(t, err)
 	var command string
 	var classes []string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT command, classes FROM session WHERE id = $1", id).Scan(&command, &classes))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT command, classes FROM session WHERE id = $1", id).Scan(&command, &classes))
 	assert.Equal(t, "ls -la", command)
 	assert.Equal(t, []string{"read"}, classes)
 }

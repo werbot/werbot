@@ -82,7 +82,7 @@ func TestOAuthRotationOwnerOnly(t *testing.T) {
 	ctx := context.Background()
 	second := seedOrg(t, r.pool, "Second")
 	dave := principal.Principal{UserID: seedUser(t, r.pool, second, "dave", principal.RoleOwner), OrgID: second, Role: principal.RoleOwner}
-	before, err := oauth.ReadState(ctx, r.pool)
+	before, err := oauth.ReadState(ctx, r.svc.pool)
 	require.NoError(t, err)
 
 	res, err := r.client.StartRotation(ctx, startReq(r.alice, CAPurposeOAuth, "test"))
@@ -116,7 +116,7 @@ func TestOAuthRotationOwnerOnly(t *testing.T) {
 	cas, err := r.svc.ListCAs(ctx, dave)
 	require.NoError(t, err)
 	assert.Len(t, cas, 3, "the AS key is listed only to owners of the first organization")
-	state, err := oauth.ReadState(ctx, r.pool)
+	state, err := oauth.ReadState(ctx, r.svc.pool)
 	require.NoError(t, err)
 	assert.Equal(t, "test", state.NextKeyStore, "refusals change nothing")
 

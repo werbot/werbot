@@ -18,7 +18,7 @@ import (
 func (e recEnv) stored(t *testing.T, f dbtest.Fixture, user, resource uuid.UUID, started, ended time.Time, versions []string, manifest *string, signed bool) uuid.UUID {
 	t.Helper()
 	var sid uuid.UUID
-	require.NoError(t, e.pool.QueryRow(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, client_ip, kind, started_at, ended_at, end_reason)
+	require.NoError(t, e.sys.QueryRow(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, client_ip, kind, started_at, ended_at, end_reason)
 		VALUES ($1, $2, $3, $4, '10.0.0.1', 'terminal', $5, $6, 'closed') RETURNING id`, f.OrgID, user, resource, f.GatewayID, started, ended).Scan(&sid))
 	var sig []byte
 	if signed {

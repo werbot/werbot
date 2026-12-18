@@ -95,16 +95,17 @@ func TestQuerylogIngestTimeoutBelowRescue(t *testing.T) {
 // the current month through three ahead (Ruling C19).
 func TestBootstrapEnsuresPartitions(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	last := func(parent string) string {
 		var name string
-		require.NoError(t, pool.QueryRow(ctx, `SELECT $1 || '_' || to_char((now() AT TIME ZONE 'UTC') + interval '3 months', 'YYYYMM')`,
+		require.NoError(t, sys.QueryRow(ctx, `SELECT $1 || '_' || to_char((now() AT TIME ZONE 'UTC') + interval '3 months', 'YYYYMM')`,
 			parent).Scan(&name))
 		return name
 	}
 	exists := func(name string) bool {
 		var ok bool
-		require.NoError(t, pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", name).Scan(&ok))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", name).Scan(&ok))
 		return ok
 	}
 	for _, parent := range []string{"audit_event", "query_event"} {
@@ -124,7 +125,7 @@ func TestQuerylogIngestWired(t *testing.T) {
 	s := newStage4(t, slog.New(slog.DiscardHandler))
 	f := dbtest.Seed(t, s.pool)
 	ctx := context.Background()
-	_, err := s.pool.Exec(ctx, "UPDATE resource SET type = 'postgres' WHERE id = $1", f.ResourceID)
+	_, err := s.sys.Exec(ctx, "UPDATE resource SET type = 'postgres' WHERE id = $1", f.ResourceID)
 	require.NoError(t, err)
 	d := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler))
 	id, err := d.Sessions.Start(ctx, tunnel.SessionStart{OrgID: f.OrgID, GatewayID: f.GatewayID, InstanceID: f.InstanceID,
@@ -143,7 +144,7 @@ func TestQuerylogIngestWired(t *testing.T) {
 	t.Cleanup(func() { _ = s.d.Jobs.Stop(context.Background()) })
 	assert.Eventually(t, func() bool {
 		var text string
-		err := s.pool.QueryRow(ctx, "SELECT text FROM query_event WHERE session_id = $1", id).Scan(&text)
+		err := s.sys.QueryRow(ctx, "SELECT text FROM query_event WHERE session_id = $1", id).Scan(&text)
 		return err == nil && text == "SELECT 1"
 	}, 10*time.Second, 50*time.Millisecond)
 }

@@ -19,7 +19,7 @@ import (
 // readonlyState is resource.agent_readonly_status and _detail of e.res.
 func (e env) readonlyState(t *testing.T) (status, detail string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT agent_readonly_status, agent_readonly_detail FROM resource WHERE id = $1", e.res).Scan(&status, &detail))
 	return status, detail
 }
@@ -58,10 +58,10 @@ func TestSetAgentCredentialMarksPending(t *testing.T) {
 	status, _ := e.readonlyState(t)
 	assert.Equal(t, "none", status, "the primary slot keeps none")
 
-	_, err := e.pool.Exec(ctx, "UPDATE resource SET agent_readonly_status = 'has_write', agent_readonly_detail = 'old finding' WHERE id = $1", e.res)
+	_, err := e.sys.Exec(ctx, "UPDATE resource SET agent_readonly_status = 'has_write', agent_readonly_detail = 'old finding' WHERE id = $1", e.res)
 	require.NoError(t, err)
 	var updated time.Time
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT updated_at FROM resource WHERE id = $1", e.res).Scan(&updated))
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT updated_at FROM resource WHERE id = $1", e.res).Scan(&updated))
 
 	notified := listenOrgChanged(t, e.pool)
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotAgentReadonly, connector.CredentialPassword, []byte("agent-pw")))
@@ -70,7 +70,7 @@ func TestSetAgentCredentialMarksPending(t *testing.T) {
 	assert.Empty(t, detail)
 	assert.Equal(t, e.org.String(), <-notified, "the snapshot of the organization is rebuilt")
 	var after time.Time
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT updated_at FROM resource WHERE id = $1", e.res).Scan(&after))
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT updated_at FROM resource WHERE id = $1", e.res).Scan(&after))
 	assert.Equal(t, updated, after, "a status write keeps resource.updated_at")
 
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("primary-pw2")))
@@ -108,7 +108,7 @@ func TestCredentialSlotsIndependent(t *testing.T) {
 		t.Fatal("the agent_readonly slot returned another credential")
 	}
 	var micros int64
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM credential WHERE resource_id = $1 AND slot = 'agent_readonly'",
 		e.res).Scan(&micros))
 	assert.Equal(t, micros, agent.Version, "Version is updated_at in microseconds")

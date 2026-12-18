@@ -16,7 +16,7 @@ func TestTerminalTicketUserSession(t *testing.T) {
 	e := newTicketEnv(t)
 	ctx := t.Context()
 	var sid uuid.UUID
-	require.NoError(t, e.pool.QueryRow(ctx, `INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
+	require.NoError(t, e.sys.QueryRow(ctx, `INSERT INTO user_session (token_hash, user_id, org_id, expires_at)
 		VALUES ($1, $2, $3, now() + interval '1 hour') RETURNING id`, []byte(uuid.NewString()), e.a.MemberID, e.a.OrgID).Scan(&sid))
 	p := e.a.Principal(e.a.MemberID)
 	p.SessionID = sid
@@ -32,7 +32,7 @@ func TestTerminalTicketUserSession(t *testing.T) {
 	assert.Equal(t, &sid, spent.UserSessionID)
 	assert.Nil(t, e.terminal(t, e.a.MemberID).UserSessionID, "no cookie session")
 
-	_, err = e.pool.Exec(ctx, "DELETE FROM user_session WHERE id = $1", sid)
+	_, err = e.sys.Exec(ctx, "DELETE FROM user_session WHERE id = $1", sid)
 	require.NoError(t, err)
 	_, err = e.svc.LookupStreamTicket(ctx, e.a.OrgID, e.a.InstanceID, tk.ID)
 	require.ErrorIs(t, err, apperr.ErrNotFound, "the ticket goes with its session")

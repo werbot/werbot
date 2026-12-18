@@ -16,6 +16,7 @@ import (
 
 func TestEnsureAgentIdempotent(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 
 	a, err := svc.EnsureAgent(bg, f.OrgID, f.MemberID, "claude")
 	require.NoError(t, err)
@@ -25,7 +26,7 @@ func TestEnsureAgentIdempotent(t *testing.T) {
 	assert.Equal(t, agentic.Agent{ID: a.ID, OrgID: f.OrgID, SponsorID: f.MemberID, Name: "claude", Kind: "interactive",
 		Status: "active", CreatedAt: a.CreatedAt}, a)
 
-	created := events(t, pool, "agent.create")
+	created := events(t, sys, "agent.create")
 	require.Len(t, created, 1, "only the insert is audited")
 	assert.Equal(t, event{Actor: &f.MemberID, ActorKind: "user", TargetID: a.ID.String(),
 		Data: map[string]any{"name": "claude", "sponsor_user_id": f.MemberID.String()}}, created[0])
@@ -40,11 +41,12 @@ func TestEnsureAgentIdempotent(t *testing.T) {
 	}
 	_, err = svc.EnsureAgent(bg, f.OrgID, uuid.New(), "claude")
 	assert.ErrorIs(t, err, apperr.ErrNotFound, "sponsor outside the organization")
-	assert.Len(t, events(t, pool, "agent.create"), 2)
+	assert.Len(t, events(t, sys, "agent.create"), 2)
 }
 
 func TestStartRunDefaultsAndOverrides(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	a, err := svc.EnsureAgent(bg, f.OrgID, f.MemberID, "claude")
 	require.NoError(t, err)
 
@@ -55,24 +57,24 @@ func TestStartRunDefaultsAndOverrides(t *testing.T) {
 		ExpiresAt: run.ExpiresAt, StartedAt: run.StartedAt}, run)
 	assert.WithinDuration(t, run.StartedAt.Add(time.Hour), run.ExpiresAt, time.Second)
 
-	started := events(t, pool, "agent.run.start")
+	started := events(t, sys, "agent.run.start")
 	require.Len(t, started, 1)
 	assert.Equal(t, event{Actor: &f.MemberID, ActorKind: "user", TargetID: run.ID.String(),
 		Data: map[string]any{"agent_id": a.ID.String(), "client": "claude-code", "reason": "deploy fix"}}, started[0])
 
-	exec(t, pool, `UPDATE agent SET limits = '{"max_actions": 5, "max_duration": 600, "max_concurrent": 1}' WHERE id = $1`, a.ID)
+	exec(t, sys, `UPDATE agent SET limits = '{"max_actions": 5, "max_duration": 600, "max_concurrent": 1}' WHERE id = $1`, a.ID)
 	limited, err := svc.StartRun(bg, a, "claude-code", "", nil)
 	require.NoError(t, err)
 	assert.Equal(t, 5, limited.MaxActions)
 	assert.Equal(t, 1, limited.MaxConcurrent)
 	assert.WithinDuration(t, limited.StartedAt.Add(10*time.Minute), limited.ExpiresAt, time.Second)
 
-	exec(t, pool, `UPDATE agent SET limits = '{"max_actions": 20000}' WHERE id = $1`, a.ID)
+	exec(t, sys, `UPDATE agent SET limits = '{"max_actions": 20000}' WHERE id = $1`, a.ID)
 	_, err = svc.StartRun(bg, a, "claude-code", "", nil)
 	require.Error(t, err, "stored limits out of range fail closed")
 	assert.NotErrorIs(t, err, apperr.ErrInvalidArgument, "an internal error, not the caller's input")
 
-	exec(t, pool, `UPDATE agent SET limits = '{"max_actions": 7}' WHERE id = $1`, a.ID)
+	exec(t, sys, `UPDATE agent SET limits = '{"max_actions": 7}' WHERE id = $1`, a.ID)
 	got, err := svc.CheckRun(bg, f.OrgID, limited.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 5, got.MaxActions, "a limits change never alters a started run")
@@ -80,31 +82,32 @@ func TestStartRunDefaultsAndOverrides(t *testing.T) {
 
 func TestStartRunRefusesFrozenOrLocked(t *testing.T) {
 	svc, pool, f := newTestService(t)
+	sys := dbtest.SystemPool(t, pool)
 	a, err := svc.EnsureAgent(bg, f.OrgID, f.MemberID, "claude")
 	require.NoError(t, err)
 	runs := func() int {
 		var n int
-		require.NoError(t, pool.QueryRow(bg, "SELECT count(*) FROM agent_run").Scan(&n))
+		require.NoError(t, sys.QueryRow(bg, "SELECT count(*) FROM agent_run").Scan(&n))
 		return n
 	}
 
-	exec(t, pool, "UPDATE agent SET status = 'frozen' WHERE id = $1", a.ID)
+	exec(t, sys, "UPDATE agent SET status = 'frozen' WHERE id = $1", a.ID)
 	_, err = svc.StartRun(bg, a, "claude-code", "", nil)
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
 	assert.ErrorContains(t, err, "agent is frozen")
-	exec(t, pool, "UPDATE agent SET status = 'active' WHERE id = $1", a.ID)
+	exec(t, sys, "UPDATE agent SET status = 'active' WHERE id = $1", a.ID)
 
 	for target, id := range map[string]*uuid.UUID{"agent": &a.ID, "agents_of_user": &f.MemberID, "user": &f.MemberID, "all_agents": nil} {
 		lock := f.Lock(t, pool, target, id)
 		_, err = svc.StartRun(bg, a, "claude-code", "", nil)
 		require.ErrorIs(t, err, apperr.ErrPermissionDenied, target)
 		assert.ErrorContains(t, err, "agent is locked", target)
-		exec(t, pool, "DELETE FROM lock WHERE id = $1", lock)
+		exec(t, sys, "DELETE FROM lock WHERE id = $1", lock)
 	}
 	assert.Zero(t, runs(), "a refused start leaves no run")
 
 	expired := f.Lock(t, pool, "agent", &a.ID)
-	exec(t, pool, "UPDATE lock SET expires_at = now() - interval '1 minute' WHERE id = $1", expired)
+	exec(t, sys, "UPDATE lock SET expires_at = now() - interval '1 minute' WHERE id = $1", expired)
 	otherAgent := dbtest.Agent(t, pool, f.OrgID, f.MemberID, "codex")
 	f.Lock(t, pool, "agent", &otherAgent)
 	f.Lock(t, pool, "user", &f.OtherMemberID)

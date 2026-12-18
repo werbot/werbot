@@ -134,12 +134,13 @@ func localPool(t *testing.T, gws werbotv1connect.GatewayServiceClient, want int,
 
 func TestServerWithGatewayEnrollsLocal(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	dataDir := t.TempDir()
 	ctx := context.Background()
 	r := startReplica(t, url, dataDir).healthy(t)
 
 	var pools int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM gateway").Scan(&pools))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM gateway").Scan(&pools))
 	assert.Zero(t, pools, "no pool before Setup")
 
 	hc, _ := jarClient(t, http.DefaultTransport)
@@ -170,6 +171,7 @@ func TestServerWithGatewayEnrollsLocal(t *testing.T) {
 
 func TestTwoReplicasJoinLocal(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	// Both start at once: bootstrap, the CA and the pool "local" race.
 	a, b := startReplica(t, url, t.TempDir()), startReplica(t, url, t.TempDir())
@@ -191,6 +193,6 @@ func TestTwoReplicasJoinLocal(t *testing.T) {
 		assert.Equal(t, int32(1), tok.GetMaxUses())
 	}
 	var keys int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM ca_key").Scan(&keys))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM ca_key").Scan(&keys))
 	assert.Equal(t, 1, keys)
 }

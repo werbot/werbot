@@ -44,6 +44,7 @@ func (h blockingHandler) Handle(ctx context.Context, r slog.Record) error {
 // without ctx and stopped (10s) only after HTTP Shutdown.
 func TestServeRunningJobSurvivesCancel(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	cfg := config.Config{HTTPAddr: freeAddr(t), WebEmbedded: true}
 	withTestDefaults(t, &cfg)
 	o := testServeOpts(t, cfg, pool)
@@ -94,6 +95,6 @@ func TestServeRunningJobSurvivesCancel(t *testing.T) {
 
 	assert.NoError(t, ctxErr, "running job context must not be cancelled with serve's ctx")
 	var state string
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT state::text FROM river_job WHERE kind = 'send_email'").Scan(&state))
+	require.NoError(t, sys.QueryRow(context.Background(), "SELECT state::text FROM river_job WHERE kind = 'send_email'").Scan(&state))
 	assert.Equal(t, "completed", state)
 }

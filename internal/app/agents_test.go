@@ -139,6 +139,7 @@ func TestAccessibleResourcesAgentRPC(t *testing.T) {
 // any other failure an error without its cause.
 func TestOAuthAgentsStartRun(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	a := oauthAgents{agents: agentic.New(pool, &dbtest.Mails{}, agentic.Config{}), logger: slog.New(slog.DiscardHandler)}
 
@@ -147,11 +148,11 @@ func TestOAuthAgentsStartRun(t *testing.T) {
 	assert.NotEqual(t, uuid.Nil, runID)
 	assert.False(t, expires.IsZero())
 	revoked := f.MCPSession(t, pool, f.MemberID, agentID)
-	_, err = pool.Exec(context.Background(), "UPDATE cli_session SET revoked_at = now() WHERE id = $1", revoked)
+	_, err = sys.Exec(context.Background(), "UPDATE cli_session SET revoked_at = now() WHERE id = $1", revoked)
 	require.NoError(t, err)
 	_, _, _, err = a.StartAgentRun(context.Background(), f.OrgID, f.MemberID, "claude", "claude-code", "", &revoked)
 	require.ErrorIs(t, err, apperr.ErrUnauthenticated, "a revoked subject session")
-	_, err = pool.Exec(context.Background(), "UPDATE agent SET status = 'frozen' WHERE id = $1", agentID)
+	_, err = sys.Exec(context.Background(), "UPDATE agent SET status = 'frozen' WHERE id = $1", agentID)
 	require.NoError(t, err)
 	_, _, _, err = a.StartAgentRun(context.Background(), f.OrgID, f.MemberID, "claude", "claude-code", "", nil)
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)

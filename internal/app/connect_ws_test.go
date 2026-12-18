@@ -73,7 +73,7 @@ func TestConnectOverWebSocket(t *testing.T) {
 		require.NoError(t, c.Close())
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			var transport, ip string
-			require.NoError(c, s.pool.QueryRow(context.Background(),
+			require.NoError(c, s.sys.QueryRow(context.Background(),
 				`SELECT transport, host(client_ip) FROM session WHERE resource_id = $1 AND kind = 'stream'`, pg).Scan(&transport, &ip))
 			assert.Equal(c, "ws", transport)
 			assert.Equal(c, "127.0.0.1", ip, "no trusted proxy in front: the TCP peer")

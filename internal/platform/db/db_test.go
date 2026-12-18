@@ -45,7 +45,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() }) // до pool.Close из dbtest: иначе Close ждёт соединения sqlDB
 	require.NoError(t, db.Migrate(context.Background(), sqlDB, migrations.FS))
 	var n int
-	require.NoError(t, pool.QueryRow(context.Background(), "SELECT count(*) FROM organization").Scan(&n))
+	require.NoError(t, dbtest.SystemPool(t, pool).QueryRow(context.Background(), "SELECT count(*) FROM organization").Scan(&n))
 	assert.Equal(t, 0, n)
 }
 

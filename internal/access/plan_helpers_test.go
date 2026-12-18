@@ -47,7 +47,8 @@ func canonical(query string) string { return "-- database: app\n" + query }
 // planEnv is a Service with plans and a running run of an agent of MemberID.
 type planEnv struct {
 	svc   *access.Service
-	pool  *pgxpool.Pool
+	app   *pgxpool.Pool // werbot_app: for a Service of the test
+	pool  *pgxpool.Pool // werbot_system: raw SQL
 	f     dbtest.Fixture
 	q     *dbtest.Mails
 	set   *fakeSettings
@@ -58,10 +59,10 @@ type planEnv struct {
 
 func newPlanEnv(t *testing.T) planEnv {
 	t.Helper()
-	_, pool, f, q, set := newTestService(t)
+	app, pool, f, q, set := newTestBase(t)
 	plans := &fakePlans{query: map[uuid.UUID]bool{}, hidden: map[uuid.UUID]bool{}}
-	e := planEnv{svc: access.New(pool, q, set, access.Config{WebURL: "https://werbot.test", Plans: plans}),
-		pool: pool, f: f, q: q, set: set, plans: plans}
+	e := planEnv{svc: access.New(app, q, set, access.Config{WebURL: "https://werbot.test", Plans: plans}),
+		app: app, pool: pool, f: f, q: q, set: set, plans: plans}
 	e.run, e.p = e.agentRun(t, f.MemberID, "claude")
 	return e
 }

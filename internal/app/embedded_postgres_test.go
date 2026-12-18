@@ -49,7 +49,7 @@ func TestEmbeddedGatewayRefusesPostgresOnServerDB(t *testing.T) {
 	// readiness probes before the snapshot had the resource are plain denials
 	require.Eventually(t, func() bool {
 		var n int
-		err := s.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'session.deny'
+		err := s.sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event WHERE action = 'session.deny'
 			AND target_id = $1 AND data->>'kind' = 'stream' AND data->>'reason' = 'target_not_allowed'`, res.String()).Scan(&n)
 		return err == nil && n == 1
 	}, 25*time.Second, 200*time.Millisecond, "a target_not_allowed denial of the stream")
@@ -77,7 +77,7 @@ func embeddedStack(t *testing.T, pool *pgxpool.Pool, url string, localTargets bo
 	require.NoError(t, err)
 	me, err := auth.GetSession(ctx, connect.NewRequest(&werbotv1.GetSessionRequest{}))
 	require.NoError(t, err)
-	s := &stack{pool: pool, url: r.api, gwSSH: sshAddr, alice: me.Msg.GetUser().GetId(), api: apiClients{
+	s := &stack{pool: pool, sys: dbtest.SystemPool(t, pool), url: r.api, gwSSH: sshAddr, alice: me.Msg.GetUser().GetId(), api: apiClients{
 		keys: werbotv1connect.NewSSHKeyServiceClient(hc, r.api), res: werbotv1connect.NewResourceServiceClient(hc, r.api),
 		acc: werbotv1connect.NewAccessServiceClient(hc, r.api), gws: werbotv1connect.NewGatewayServiceClient(hc, r.api),
 	}}

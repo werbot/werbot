@@ -18,9 +18,10 @@ import (
 // InsertFrom writes the row Write writes, once per source row, with the key added to data.
 func TestInsertFromMatchesWrite(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	org, u := uuid.New(), uuid.New()
-	_, err := pool.Exec(ctx, "INSERT INTO organization (id, name) VALUES ($1, 'acme')", org)
+	_, err := sys.Exec(ctx, "INSERT INTO organization (id, name) VALUES ($1, 'acme')", org)
 	require.NoError(t, err)
 	e := auditlog.Event{OrgID: &org, ActorUserID: &u, ActorKind: "user", Action: "x.write", TargetType: "resource",
 		TargetID: "r1", IP: netip.MustParseAddr("203.0.113.7"), Data: map[string]any{"kind": "k"}}
@@ -38,7 +39,7 @@ func TestInsertFromMatchesWrite(t *testing.T) {
 		return err
 	}))
 
-	rows, err := pool.Query(ctx, `SELECT action, org_id = $1 AND actor_user_id = $2 AND actor_kind = 'user' AND target_type = 'resource'
+	rows, err := sys.Query(ctx, `SELECT action, org_id = $1 AND actor_user_id = $2 AND actor_kind = 'user' AND target_type = 'resource'
 		AND target_id = 'r1' AND host(ip) = '203.0.113.7', data - 'row_id', data->>'row_id' FROM audit_event ORDER BY action, data->>'row_id'`, org, u)
 	require.NoError(t, err)
 	type row struct {

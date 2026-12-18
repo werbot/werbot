@@ -23,6 +23,7 @@ import (
 func BenchmarkExportWebhook(b *testing.B) {
 	const events = 10_000
 	pool, _ := dbtest.New(b)
+	sys := dbtest.SystemPool(b, pool)
 	ctx := b.Context()
 	org := dbtest.Org(b, pool)
 	var got atomic.Int64
@@ -43,12 +44,12 @@ func BenchmarkExportWebhook(b *testing.B) {
 		b.Fatal(err)
 	}
 	var sink uuid.UUID
-	if err := pool.QueryRow(ctx, `INSERT INTO audit_sink (org_id, name, kind, format, categories, config, secret_ciphertext, key_id)
+	if err := sys.QueryRow(ctx, `INSERT INTO audit_sink (org_id, name, kind, format, categories, config, secret_ciphertext, key_id)
 		VALUES ($1, 'bench', 'webhook', 'ocsf', '{audit,sessions}', jsonb_build_object('url', $2::text), $3, $4) RETURNING id`,
 		org, srv.URL, ct, kid).Scan(&sink); err != nil {
 		b.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO audit_event (org_id, actor_kind, action, target_type, target_id, data)
+	if _, err := sys.Exec(ctx, `INSERT INTO audit_event (org_id, actor_kind, action, target_type, target_id, data)
 		SELECT $1, 'system', 'member.invite', 'user', g::text, jsonb_build_object('role', 'member', 'n', g)
 		FROM generate_series(1, $2::int) g`, org, events); err != nil {
 		b.Fatal(err)
@@ -58,7 +59,7 @@ func BenchmarkExportWebhook(b *testing.B) {
 	}}
 
 	for b.Loop() {
-		if _, err := pool.Exec(ctx, `UPDATE audit_sink SET cursor_xid = '1', cursor_id = '00000000-0000-0000-0000-000000000000',
+		if _, err := sys.Exec(ctx, `UPDATE audit_sink SET cursor_xid = '1', cursor_id = '00000000-0000-0000-0000-000000000000',
 			chain_hash = NULL, chain_event_id = NULL WHERE id = $1`, sink); err != nil {
 			b.Fatal(err)
 		}

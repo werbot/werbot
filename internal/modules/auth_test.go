@@ -150,6 +150,7 @@ func TestLicensedConnectorWrapper(t *testing.T) {
 
 func TestHostIdentityExternalLogin(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	f := dbtest.Seed(t, pool)
 	svc := identity.New(pool, nil, identity.Config{Logger: slog.New(slog.DiscardHandler)})
 	var got sdk.Identity
@@ -168,7 +169,7 @@ func TestHostIdentityExternalLogin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, f.MemberID, p.UserID)
 	var data string
-	require.NoError(t, pool.QueryRow(t.Context(), `SELECT data::text FROM audit_event WHERE action = 'auth.login' AND actor_user_id = $1`,
+	require.NoError(t, sys.QueryRow(t.Context(), `SELECT data::text FROM audit_event WHERE action = 'auth.login' AND actor_user_id = $1`,
 		f.MemberID).Scan(&data))
 	assert.JSONEq(t, `{"method":"saml","idp_id":"`+idpID.String()+`"}`, data)
 }

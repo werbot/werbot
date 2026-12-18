@@ -25,6 +25,7 @@ import (
 
 type licEnv struct {
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // werbot_system: test SQL
 	f    dbtest.Fixture
 	priv ed25519.PrivateKey
 	now  time.Time
@@ -39,7 +40,7 @@ func newLicEnv(t *testing.T) licEnv {
 	pool, _ := dbtest.New(t)
 	pub, priv, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
-	e := licEnv{pool: pool, f: dbtest.Seed(t, pool), priv: priv, now: time.Now().UTC().Truncate(time.Second), logs: &bytes.Buffer{}}
+	e := licEnv{pool: pool, sys: dbtest.SystemPool(t, pool), f: dbtest.Seed(t, pool), priv: priv, now: time.Now().UTC().Truncate(time.Second), logs: &bytes.Buffer{}}
 	e.lic = system.NewLicenses(system.LicenseConfig{Pool: pool, Keys: map[string]ed25519.PublicKey{"test": pub},
 		Now: func() time.Time { return e.now }, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
 	require.NoError(t, e.lic.Load(context.Background()))
@@ -76,7 +77,7 @@ func (e licEnv) set(ctx context.Context, token string) (*connect.Response[werbot
 
 func (e licEnv) count(t *testing.T, sql string, args ...any) (n int) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(context.Background(), sql, args...).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), sql, args...).Scan(&n))
 	return n
 }
 
@@ -141,7 +142,7 @@ func TestSetLicenseRejects(t *testing.T) {
 	owner := e.as(e.f.OwnerID)
 	_, err := e.set(owner, e.token(t, nil))
 	require.NoError(t, err, "control: the owner uploads a good token")
-	_, err = e.pool.Exec(context.Background(), "DELETE FROM license")
+	_, err = e.sys.Exec(context.Background(), "DELETE FROM license")
 	require.NoError(t, err)
 
 	_, other, err := ed25519.GenerateKey(nil)

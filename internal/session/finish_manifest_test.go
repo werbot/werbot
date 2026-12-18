@@ -52,7 +52,7 @@ func (e *lockEnv) finished(t *testing.T) {
 
 func (e *lockEnv) versions(t *testing.T) (chunks []string, manifest *string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT chunk_versions, manifest_version FROM recording WHERE session_id = $1", e.sid).Scan(&chunks, &manifest))
 	return chunks, manifest
 }
@@ -60,7 +60,7 @@ func (e *lockEnv) versions(t *testing.T) (chunks []string, manifest *string) {
 func (e *lockEnv) lockJobs(t *testing.T) []map[string]any {
 	t.Helper()
 	var args []map[string]any
-	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(args), '[]') FROM river_job
+	require.NoError(t, e.sys.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(args), '[]') FROM river_job
 		WHERE kind = 'recording.lock' AND queue = $1`, jobs.QueueMaintenance).Scan(&args))
 	return args
 }
@@ -75,13 +75,13 @@ func TestIngestStoresVersions(t *testing.T) {
 	fsEnv := newRecEnv(t) // the file system keeps no versions
 	fsEnv.ingestAll(t, gz, hashes)
 	var fsVersions []string
-	require.NoError(t, fsEnv.pool.QueryRow(t.Context(), "SELECT chunk_versions FROM recording WHERE session_id = $1", fsEnv.sid).Scan(&fsVersions))
+	require.NoError(t, fsEnv.sys.QueryRow(t.Context(), "SELECT chunk_versions FROM recording WHERE session_id = $1", fsEnv.sid).Scan(&fsVersions))
 	assert.Equal(t, []string{"", "", ""}, fsVersions)
 
 	// a recording started before versions were kept gets none for later chunks
 	legacy := newLockEnv(t)
 	legacy.ingestAll(t, gz[:2], hashes[:2])
-	_, err := legacy.pool.Exec(t.Context(), "UPDATE recording SET chunk_versions = '{}' WHERE session_id = $1", legacy.sid)
+	_, err := legacy.sys.Exec(t.Context(), "UPDATE recording SET chunk_versions = '{}' WHERE session_id = $1", legacy.sid)
 	require.NoError(t, err)
 	require.NoError(t, legacy.ingest(t, 2, hashes[2], gz[2]))
 	got, _ = legacy.versions(t)
@@ -178,7 +178,7 @@ func (e *lockEnv) runLockJob(t *testing.T, state string) {
 	t.Cleanup(func() { _ = e.client.Stop(context.WithoutCancel(t.Context())) })
 	require.Eventually(t, func() bool {
 		var got string
-		err := e.pool.QueryRow(context.Background(), "SELECT state FROM river_job WHERE kind = 'recording.lock'").Scan(&got)
+		err := e.sys.QueryRow(context.Background(), "SELECT state FROM river_job WHERE kind = 'recording.lock'").Scan(&got)
 		return err == nil && got == state
 	}, 15*time.Second, 20*time.Millisecond, "recording.lock never %s", state)
 }

@@ -98,7 +98,7 @@ func (e env) auditOf(t *testing.T, org uuid.UUID, action, targetType, targetID, 
 // startedAt is the start of session id.
 func (e env) startedAt(t *testing.T, id uuid.UUID) (at time.Time) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(bg, "SELECT started_at FROM session WHERE id = $1", id).Scan(&at))
+	require.NoError(t, e.sys.QueryRow(bg, "SELECT started_at FROM session WHERE id = $1", id).Scan(&at))
 	return at
 }
 

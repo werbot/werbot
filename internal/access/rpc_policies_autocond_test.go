@@ -34,7 +34,7 @@ func fakeValidate(cond string) error {
 func condSetup(t *testing.T) (env, *access.ApprovalPolicyHandler) {
 	t.Helper()
 	e := setup(t)
-	e.svc = access.New(e.pool, nil, nil, access.Config{ValidateCondition: fakeValidate})
+	e.svc = access.New(e.app, nil, nil, access.Config{ValidateCondition: fakeValidate})
 	return e, access.NewApprovalPolicyHandler(e.svc)
 }
 

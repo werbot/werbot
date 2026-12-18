@@ -35,6 +35,7 @@ func (c *fakeChannels) EnqueueTx(_ context.Context, _ pgx.Tx, ev agentic.Channel
 // transaction; other classes tell them nothing.
 func TestAgentDangerousEvent(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	mails, ch := &dbtest.Mails{}, &fakeChannels{}
 	svc := agentic.New(pool, mails, agentic.Config{WebURL: "https://werbot.test", Channels: ch})
 	f := dbtest.Seed(t, pool)
@@ -70,5 +71,5 @@ func TestAgentDangerousEvent(t *testing.T) {
 	ch.fail = true
 	_, err := svc.RecordDenial(bg, f.OrgID, run, agentic.Denial{Resource: "web", Command: "id", Classes: []string{"destructive"}})
 	require.Error(t, err)
-	assert.Equal(t, runState{Status: "running", DenialsInRow: 4}, stateOf(t, pool, run), "the event is part of the denial's transaction")
+	assert.Equal(t, runState{Status: "running", DenialsInRow: 4}, stateOf(t, sys, run), "the event is part of the denial's transaction")
 }

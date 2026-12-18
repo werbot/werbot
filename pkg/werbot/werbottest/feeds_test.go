@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // hostGuard records the host of every request and refuses any host but
@@ -47,9 +49,10 @@ func TestStartDownloadsNoFeeds(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = g.next }) // runs after the server stopped
 	s := Start(t, Options{})
 
+	sys := dbtest.SystemPool(t, s.Pool)
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, s.Pool.QueryRow(context.Background(), `SELECT count(DISTINCT kind) FROM river_job
+		require.NoError(t, sys.QueryRow(context.Background(), `SELECT count(DISTINCT kind) FROM river_job
 			WHERE kind IN ('blocklist.refresh', 'geoip.refresh') AND (state = 'completed' OR errors IS NOT NULL)`).Scan(&n))
 		return n == 2
 	}, 30*time.Second, 100*time.Millisecond, "both feed jobs finished an attempt")

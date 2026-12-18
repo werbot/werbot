@@ -60,7 +60,7 @@ func TestCreateInternalTicket(t *testing.T) {
 	assert.Equal(t, p.RunID, stream.AgentRunID)
 
 	var ttl float64
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT extract(epoch FROM expires_at - now())::float8 FROM stream_ticket WHERE id = $1", exec.ID).Scan(&ttl))
 	assert.Greater(t, ttl, 29.0)
 	assert.LessOrEqual(t, ttl, 31.0)
@@ -109,7 +109,7 @@ func TestCreateInternalTicketRefusesPrincipal(t *testing.T) {
 // withRun updates the run of p with set and returns p.
 func (e ticketEnv) withRun(t *testing.T, p principal.Principal, set string) principal.Principal {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), "UPDATE agent_run SET "+set+" WHERE id = $1", *p.RunID)
+	_, err := e.sys.Exec(t.Context(), "UPDATE agent_run SET "+set+" WHERE id = $1", *p.RunID)
 	require.NoError(t, err)
 	return p
 }
@@ -143,7 +143,7 @@ func TestCreateInternalTicketInvalid(t *testing.T) {
 	_, err := e.svc.CreateInternalTicket(t.Context(), p, session.InternalTicket{Mode: "exec", Resource: "missing", Command: "id"}, uuid.New())
 	require.ErrorIs(t, err, apperr.ErrNotFound)
 
-	_, err = e.pool.Exec(t.Context(), "UPDATE gateway_instance SET last_seen_at = now() - interval '46 seconds' WHERE gateway_id = $1", e.a.GatewayID)
+	_, err = e.sys.Exec(t.Context(), "UPDATE gateway_instance SET last_seen_at = now() - interval '46 seconds' WHERE gateway_id = $1", e.a.GatewayID)
 	require.NoError(t, err)
 	_, err = e.svc.CreateInternalTicket(t.Context(), p, session.InternalTicket{Mode: "exec", Resource: "web", Command: "id"}, uuid.New())
 	require.ErrorIs(t, err, apperr.ErrUnavailable, "all instances offline")

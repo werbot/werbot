@@ -23,6 +23,7 @@ const sentinel = "sentinel"
 // a listener on the terminate channel.
 type termEnv struct {
 	pool          *pgxpool.Pool
+	sys           *pgxpool.Pool // werbot_system: test SQL
 	svc           *session.Service
 	a, b          dbtest.Fixture
 	mine, foreign uuid.UUID // sessions of a.MemberID and a.OtherMemberID
@@ -32,7 +33,7 @@ type termEnv struct {
 func newTermEnv(t *testing.T) termEnv {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	e := termEnv{pool: pool, svc: session.New(pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool)}
+	e := termEnv{pool: pool, sys: dbtest.SystemPool(t, pool), svc: session.New(pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool)}
 	e.mine, e.foreign = e.a.StartSession(t, pool, e.a.MemberID), e.a.StartSession(t, pool, e.a.OtherMemberID)
 	e.notes = listenAll(t, pool, pgnotify.SessionTerminate)
 	return e
@@ -65,7 +66,7 @@ func listenAll(t *testing.T, pool *pgxpool.Pool, channel string) <-chan string {
 // collects up to it (notifications arrive in commit order).
 func (e termEnv) sent(t *testing.T) []string {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), "SELECT pg_notify($1, $2)", pgnotify.SessionTerminate, sentinel)
+	_, err := e.sys.Exec(t.Context(), "SELECT pg_notify($1, $2)", pgnotify.SessionTerminate, sentinel)
 	require.NoError(t, err)
 	var got []string
 	for {
@@ -86,7 +87,7 @@ func (e termEnv) note(id uuid.UUID) string { return e.a.InstanceID.String() + ":
 // requested returns the stored terminate request of id.
 func (e termEnv) requested(t *testing.T, id uuid.UUID) (at *time.Time, reason *string) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT terminate_requested_at, terminate_reason FROM session WHERE id = $1", id).Scan(&at, &reason))
 	return at, reason
 }
@@ -94,7 +95,7 @@ func (e termEnv) requested(t *testing.T, id uuid.UUID) (at *time.Time, reason *s
 // audits returns the reasons of the session.terminate events of id.
 func (e termEnv) audits(t *testing.T, id uuid.UUID) []string {
 	t.Helper()
-	rows, err := e.pool.Query(t.Context(), `SELECT data->>'reason' FROM audit_event
+	rows, err := e.sys.Query(t.Context(), `SELECT data->>'reason' FROM audit_event
 		WHERE action = 'session.terminate' AND target_type = 'session' AND target_id = $1 ORDER BY created_at`, id.String())
 	require.NoError(t, err)
 	var out []string
@@ -193,7 +194,7 @@ func TestTerminateTwice(t *testing.T) {
 // A session whose instance is gone gets the request but no NOTIFY.
 func TestTerminateWithoutInstance(t *testing.T) {
 	e := newTermEnv(t)
-	_, err := e.pool.Exec(t.Context(), "UPDATE session SET gateway_instance_id = NULL WHERE id = $1", e.mine)
+	_, err := e.sys.Exec(t.Context(), "UPDATE session SET gateway_instance_id = NULL WHERE id = $1", e.mine)
 	require.NoError(t, err)
 	require.NoError(t, e.svc.TerminateSession(t.Context(), e.a.Principal(e.a.OwnerID), e.mine, "maintenance"))
 	assert.Empty(t, e.sent(t))
@@ -210,7 +211,7 @@ func TestPendingTerminations(t *testing.T) {
 	owner := e.a.Principal(e.a.OwnerID)
 	ended := e.a.StartSession(t, e.pool, e.a.AdminID)
 	other := e.a.StartSession(t, e.pool, e.a.OwnerID)
-	_, err := e.pool.Exec(ctx, "UPDATE session SET gateway_id = $2, gateway_instance_id = $3 WHERE id = $1",
+	_, err := e.sys.Exec(ctx, "UPDATE session SET gateway_id = $2, gateway_instance_id = $3 WHERE id = $1",
 		other, e.a.OtherGatewayID, e.a.OtherInstanceID)
 	require.NoError(t, err)
 	idB := e.b.StartSession(t, e.pool, e.b.MemberID)

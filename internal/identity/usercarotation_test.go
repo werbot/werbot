@@ -16,7 +16,7 @@ import (
 // signs once oauth.RotationSettle has passed, and both keys are trusted.
 func TestUserCANoStaleCache(t *testing.T) {
 	a, pool, _ := newTestService(t)
-	b := New(pool, nil, a.cfg)
+	b := New(a.pool, nil, a.cfg)
 	ctx := context.Background()
 	org := seedOrg(t, pool, "Acme")
 	signer := func() string {

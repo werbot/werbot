@@ -144,7 +144,7 @@ func parityWorld(t *testing.T) (w policyWorld, pg, agent uuid.UUID) {
 	w = newPolicyWorld(t)
 	agent = dbtest.Agent(t, w.pool, w.f.OrgID, w.f.MemberID, "a1")
 	pg = dbtest.Resource(t, w.pool, w.f.OrgID, "pg", nil)
-	_, err := w.pool.Exec(t.Context(), "UPDATE resource SET type = 'postgres' WHERE id = $1", pg)
+	_, err := w.sys.Exec(t.Context(), "UPDATE resource SET type = 'postgres' WHERE id = $1", pg)
 	require.NoError(t, err)
 	src := paritySources{agents: []policy.SnapshotAgent{{ID: agent, SponsorID: w.f.MemberID, Status: "active"}}}
 	src.policySources = policySources{res: []policy.SnapshotResource{{ID: w.f.ResourceID, Name: "web", Type: "ssh"}, {ID: pg, Name: "pg", Type: "postgres"}},
@@ -163,14 +163,14 @@ func seedParityHistory(t *testing.T, w policyWorld, pg, agent uuid.UUID) time.Ti
 	t.Helper()
 	at := time.Now().Add(-time.Hour).Truncate(time.Second)
 	var sess uuid.UUID
-	require.NoError(t, w.pool.QueryRow(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id,
+	require.NoError(t, w.sys.QueryRow(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id,
 		client_ip, started_at, kind) VALUES ($1, $2, $3, $4, $5, '10.0.0.1', $6, 'stream') RETURNING id`,
 		w.f.OrgID, w.f.MemberID, pg, w.f.GatewayID, w.f.InstanceID, at.Add(-time.Minute)).Scan(&sess))
-	_, err := w.pool.Exec(t.Context(), `INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, decision)
+	_, err := w.sys.Exec(t.Context(), `INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, decision)
 		VALUES ($1, $2, $3, 'query', 'SELECT 1', 'app', '{read}', 'allow')`, w.f.OrgID, sess, at.Add(time.Second))
 	require.NoError(t, err)
 	run := dbtest.AgentRun(t, w.pool, w.f.OrgID, agent, 10, 4)
-	_, err = w.pool.Exec(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id,
+	_, err = w.sys.Exec(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id,
 		client_ip, started_at, kind, command, agent_run_id) VALUES ($1, $2, $3, $4, $5, '10.0.0.1', $6, 'exec', 'uptime', $7)`,
 		w.f.OrgID, w.f.MemberID, w.f.ResourceID, w.f.GatewayID, w.f.InstanceID, at.Add(time.Second), run)
 	require.NoError(t, err)
@@ -184,7 +184,7 @@ func seedParityHistory(t *testing.T, w policyWorld, pg, agent uuid.UUID) time.Ti
 		w.startSession(t, w.f.MemberID, at, "exec", connector.SFTPCommand)
 	}
 	for _, reason := range []string{"denied", "denied", "busy"} {
-		_, err := w.pool.Exec(t.Context(), `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id, data, created_at)
+		_, err := w.sys.Exec(t.Context(), `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id, data, created_at)
 			VALUES ($1, $2, 'user', 'session.deny', 'resource', $3, jsonb_build_object('reason', $4::text, 'kind', 'terminal'), $5)`,
 			w.f.OrgID, w.f.OtherMemberID, w.f.ResourceID.String(), reason, at)
 		require.NoError(t, err)

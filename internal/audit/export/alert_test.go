@@ -46,13 +46,13 @@ func (f *fakeEmails) take() []sentEmail {
 func (e *runEnv) email(t *testing.T, user uuid.UUID) string {
 	t.Helper()
 	var s string
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT email FROM users WHERE id = $1", user).Scan(&s))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT email FROM users WHERE id = $1", user).Scan(&s))
 	return s
 }
 
 func (e *runEnv) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	_, err := e.pool.Exec(t.Context(), sql, args...)
+	_, err := e.sys.Exec(t.Context(), sql, args...)
 	require.NoError(t, err)
 }
 
@@ -78,7 +78,7 @@ func TestScheduleAlertsAfterHour(t *testing.T) {
 	s := e.state(t, failing)
 	require.NotNil(t, s.AlertedAt)
 	var name string
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT name FROM audit_sink WHERE id = $1", failing).Scan(&name))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT name FROM audit_sink WHERE id = $1", failing).Scan(&name))
 	want := map[string]string{"url": "https://werbot.test/settings/audit-export", "sink": name,
 		"since": s.FailingSince.UTC().Format(time.RFC3339), "error": "webhook: status 500 <b>"}
 	assert.ElementsMatch(t, []sentEmail{

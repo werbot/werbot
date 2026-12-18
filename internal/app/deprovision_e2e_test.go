@@ -84,7 +84,7 @@ func TestE2EDisabledMemberNewChannelDenied(t *testing.T) {
 	require.Equal(t, "second\n", out, "control: a second channel works while enabled")
 
 	called := time.Now()
-	_, err = s.pool.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", bob)
+	_, err = s.sys.Exec(ctx, "UPDATE membership SET disabled_at = now(), disabled_reason = 'scim' WHERE user_id = $1", bob)
 	require.NoError(t, err)
 	closedWithin(t, wait, 5*time.Second)
 	endedAt, reason := s.sessionEndOf(t, sid)
@@ -102,7 +102,7 @@ func (s *stack) sessionEndOf(t *testing.T, sid uuid.UUID) (endedAt time.Time, re
 	t.Helper()
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var at *time.Time
-		require.NoError(c, s.pool.QueryRow(context.Background(), "SELECT ended_at, coalesce(end_reason, '') FROM session WHERE id = $1",
+		require.NoError(c, s.sys.QueryRow(context.Background(), "SELECT ended_at, coalesce(end_reason, '') FROM session WHERE id = $1",
 			sid).Scan(&at, &reason))
 		require.NotNil(c, at, "session still open")
 		endedAt = *at
@@ -114,7 +114,7 @@ func (s *stack) sessionEndOf(t *testing.T, sid uuid.UUID) (endedAt time.Time, re
 func (s *stack) orgID(t *testing.T) uuid.UUID {
 	t.Helper()
 	var org uuid.UUID
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT org_id FROM membership WHERE user_id = $1", s.alice).Scan(&org))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT org_id FROM membership WHERE user_id = $1", s.alice).Scan(&org))
 	return org
 }
 

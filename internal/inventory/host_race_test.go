@@ -134,7 +134,7 @@ func TestEnrollHostChangedMeanwhile(t *testing.T) {
 	tok, raw := e.joinToken(t, nil, 0)
 	exec := func(sql string, args ...any) func() {
 		return func() {
-			_, err := e.pool.Exec(ctx, sql, args...)
+			_, err := e.sys.Exec(ctx, sql, args...)
 			require.NoError(t, err)
 		}
 	}

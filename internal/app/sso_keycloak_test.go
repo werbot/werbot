@@ -158,7 +158,7 @@ func ssoLogin(t *testing.T, s *stack, idp, user string) *http.Client {
 // member reads the role of the user with email and the number of their teams.
 func member(t *testing.T, s *stack, email string) (role string, teams int) {
 	t.Helper()
-	require.NoError(t, s.pool.QueryRow(context.Background(), `SELECT m.role, (SELECT count(*) FROM team_member tm WHERE tm.user_id = u.id)
+	require.NoError(t, s.sys.QueryRow(context.Background(), `SELECT m.role, (SELECT count(*) FROM team_member tm WHERE tm.user_id = u.id)
 		FROM users u JOIN membership m ON m.user_id = u.id WHERE u.email = $1`, email).Scan(&role, &teams))
 	return role, teams
 }
@@ -201,11 +201,11 @@ func TestKeycloakDisabledUserRevoked(t *testing.T) {
 	_, err := clientauth.Login(ctx, t.TempDir(), s.url, clientauth.LoginOptions{OpenBrowser: b.approveLoopback(t)})
 	require.NoError(t, err)
 	var bob string
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT id::text FROM users WHERE email = 'sso-bob@example.com'").Scan(&bob))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT id::text FROM users WHERE email = 'sso-bob@example.com'").Scan(&bob))
 	svc := s.services(t)
 	recheck := func() {
 		t.Helper()
-		_, err := s.pool.Exec(ctx, "UPDATE user_idp_link SET last_checked_at = now() - interval '2 hours'")
+		_, err := s.sys.Exec(ctx, "UPDATE user_idp_link SET last_checked_at = now() - interval '2 hours'")
 		require.NoError(t, err)
 		require.NoError(t, oidclogin.Recheck(ctx, svc.IdPs, svc.Identity, svc.OIDC))
 	}

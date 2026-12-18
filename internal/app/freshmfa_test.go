@@ -197,7 +197,7 @@ func TestEnrollmentGateAgentToken(t *testing.T) {
 	r := startAgentRig(t)
 	ctx := context.Background()
 	run := r.runToken(t, "claude")
-	_, err := r.pool.Exec(ctx, "UPDATE org_setting SET require_mfa = 'all'")
+	_, err := r.sys.Exec(ctx, "UPDATE org_setting SET require_mfa = 'all'")
 	require.NoError(t, err)
 
 	_, err = werbotv1connect.NewResourceServiceClient(http.DefaultClient, r.base).ListAccessibleResources(ctx,
@@ -213,7 +213,7 @@ func TestChatApproveEnableRequiresFreshMFA(t *testing.T) {
 	ctx := context.Background()
 	enrollTOTP(t, newMFAClients(r.web, r.base))
 	mfaAgo := func(d string) {
-		_, err := r.pool.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
+		_, err := r.sys.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
 		require.NoError(t, err)
 	}
 	pols := werbotv1connect.NewApprovalPolicyServiceClient(r.web, r.base)
@@ -229,7 +229,7 @@ func TestChatApproveEnableRequiresFreshMFA(t *testing.T) {
 		return err
 	}
 	stored := func() (on bool) {
-		require.NoError(t, r.pool.QueryRow(ctx, "SELECT chat_approve FROM approval_policy WHERE id = $1", id).Scan(&on))
+		require.NoError(t, r.sys.QueryRow(ctx, "SELECT chat_approve FROM approval_policy WHERE id = $1", id).Scan(&on))
 		return on
 	}
 

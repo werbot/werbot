@@ -61,7 +61,7 @@ func withRequirement(t *testing.T, s agentStage, r *answerReq, pg uuid.UUID) fun
 	s.exec(t, "UPDATE gateway_instance SET modules = '{dyn}' WHERE id IN ($1, $2)", s.f.InstanceID, s.f.OtherInstanceID)
 	require.NoError(t, s.stage4.d.Credential.SetAdmin(context.Background(), s.f.OrgID, pg, "wb_admin", connector.CredentialPassword, adminPW, ""))
 	return func(id uuid.UUID) (v int64) {
-		require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM resource WHERE id = $1", id).Scan(&v))
+		require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT (extract(epoch FROM updated_at) * 1000000)::bigint FROM resource WHERE id = $1", id).Scan(&v))
 		return v
 	}
 }
@@ -103,7 +103,7 @@ func TestGetProbeCredentialAdmin(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrNotFound, "Required alone reveals nothing")
 
 	var leaked int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE data::text LIKE '%' || $1 || '%'", string(adminPW)).Scan(&leaked))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE data::text LIKE '%' || $1 || '%'", string(adminPW)).Scan(&leaked))
 	assert.Zero(t, leaked)
 }
 
@@ -166,7 +166,7 @@ func TestCredentialVersionMatchesProbe(t *testing.T) {
 	moved, movedInfo := versions()
 	assert.Equal(t, moved, movedInfo)
 	assert.Greater(t, moved, probe)
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.sys, func(tx pgx.Tx) error {
 		return s.stage4.d.Credential.Replace(ctx, tx, s.f.OrgID, s.f.GatewayID, pg, credential.SlotPrimary, []byte("x"), probe)
 	})
 	require.ErrorIs(t, err, sdk.ErrCredentialChanged)

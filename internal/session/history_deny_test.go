@@ -97,7 +97,7 @@ func TestHistoryOrgScoped(t *testing.T) {
 	e := historySetup(t)
 	other := dbtest.Org(t, e.pool)
 	gw := dbtest.Gateway(t, e.pool, other, "edge")
-	o := env{svc: e.svc, pool: e.pool, org: other, user: dbtest.User(t, e.pool, other, "member"),
+	o := env{svc: e.svc, pool: e.pool, sys: e.sys, org: other, user: dbtest.User(t, e.pool, other, "member"),
 		res: dbtest.Resource(t, e.pool, other, "web", nil), gw: gw, a: dbtest.Instance(t, e.pool, other, gw)}
 	o.exec(t, "UPDATE resource SET type = 'postgres' WHERE org_id = $1", other)
 	sess := o.begin(t, Start{DBName: "app"})

@@ -109,7 +109,7 @@ func TestReportMCPToolsChanged(t *testing.T) {
 	assert.Nil(t, p.DecidedAt)
 
 	var kind, data string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT actor_kind, data::text FROM audit_event WHERE action = 'mcp.tool.changed' AND target_type = 'resource' AND target_id = $1",
 		e.res.ID.String()).Scan(&kind, &data))
 	assert.Equal(t, "gateway", kind)
@@ -196,7 +196,7 @@ func TestDecideToolPin(t *testing.T) {
 	assert.NotNil(t, p.DecidedAt)
 	assert.Equal(t, inventory.PinApproved, e.pin(t, "search").Status)
 	var data string
-	require.NoError(t, e.pool.QueryRow(context.Background(),
+	require.NoError(t, e.sys.QueryRow(context.Background(),
 		"SELECT data::text FROM audit_event WHERE action = 'mcp.tool.approve' AND target_id = $1 AND actor_user_id = $2",
 		e.res.ID.String(), e.owner).Scan(&data))
 	assert.JSONEq(t, `{"tool":"search","hash":"`+hex.EncodeToString(next.Hash)+`"}`, data)

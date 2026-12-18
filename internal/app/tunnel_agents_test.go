@@ -42,7 +42,7 @@ func (s agentStage) run(t *testing.T, sponsor uuid.UUID, name string, maxActions
 
 func (s agentStage) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	_, err := s.pool.Exec(context.Background(), sql, args...)
+	_, err := s.sys.Exec(context.Background(), sql, args...)
 	require.NoError(t, err)
 }
 
@@ -53,9 +53,9 @@ func (s agentStage) certIdentity(t *testing.T, user uuid.UUID) sshca.Identity {
 	_, _ = rand.Read(hash)
 	id := sshca.Identity{OrgID: s.f.OrgID, UserID: user}
 	ctx := context.Background()
-	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO cli_session (org_id, user_id, client_id, refresh_hash, expires_at, absolute_expires_at)
+	require.NoError(t, s.sys.QueryRow(ctx, `INSERT INTO cli_session (org_id, user_id, client_id, refresh_hash, expires_at, absolute_expires_at)
 		VALUES ($1, $2, 'werbot-cli', $3, now() + interval '1 hour', now() + interval '1 day') RETURNING id`, s.f.OrgID, user, hash).Scan(&id.CLISessionID))
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", user).Scan(&id.Login))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT login FROM users WHERE id = $1", user).Scan(&id.Login))
 	return id
 }
 
@@ -102,7 +102,7 @@ func (s agentStage) startExec(user uuid.UUID, run *uuid.UUID) (uuid.UUID, error)
 // sessionsOf counts the sessions of run.
 func (s agentStage) sessionsOf(t *testing.T, run uuid.UUID) (n int) {
 	t.Helper()
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT count(*) FROM session WHERE agent_run_id = $1", run).Scan(&n))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT count(*) FROM session WHERE agent_run_id = $1", run).Scan(&n))
 	return n
 }
 
@@ -117,7 +117,7 @@ func TestStartSessionCountsAction(t *testing.T) {
 	_, err := s.startExec(s.f.MemberID, &run)
 	require.NoError(t, err)
 	var actions int
-	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT actions FROM agent_run WHERE id = $1", run).Scan(&actions))
+	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT actions FROM agent_run WHERE id = $1", run).Scan(&actions))
 	assert.Equal(t, 1, actions)
 
 	_, err = s.startExec(s.f.MemberID, &run)
@@ -177,7 +177,7 @@ func TestRecordDenialRPC(t *testing.T) {
 		assert.Equal(t, i == 4, paused, "denial %d", i+1)
 	}
 	var n int
-	require.NoError(t, s.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
+	require.NoError(t, s.sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
 		WHERE action = 'session.deny' AND data->>'agent_run_id' = $1`, run.String()).Scan(&n))
 	assert.Equal(t, 5, n)
 

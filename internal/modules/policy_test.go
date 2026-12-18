@@ -42,6 +42,7 @@ func (policySources) UserTeams(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UU
 // is Host.Policy over the real policy and session services.
 type policyWorld struct {
 	pool *pgxpool.Pool
+	sys  *pgxpool.Pool // werbot_system: test SQL
 	f    dbtest.Fixture
 	cfg  Config
 }
@@ -53,7 +54,7 @@ func newPolicyWorld(t testing.TB) policyWorld {
 	src := policySources{res: []policy.SnapshotResource{{ID: f.ResourceID, Name: "web", Type: "ssh"}},
 		binds: []policy.Binding{{ID: uuid.New(), SubjectType: "user", SubjectID: f.MemberID, ResourceID: &f.ResourceID}}}
 	svc := policy.New(policy.Deps{Pool: pool, Resources: src, Bindings: src, Teams: src, Logger: slog.New(slog.DiscardHandler)})
-	return policyWorld{pool: pool, f: f, cfg: Config{Pool: pool, Policy: svc, History: session.New(pool)}}
+	return policyWorld{pool: pool, sys: dbtest.SystemPool(t, pool), f: f, cfg: Config{Pool: pool, Policy: svc, History: session.New(pool)}}
 }
 
 // policy is Host.Policy of a module on w.
@@ -74,7 +75,7 @@ func forbid(t testing.TB, user uuid.UUID) sdk.PolicyDraft {
 // startSession inserts a session of user on the fixture resource started at.
 func (w policyWorld) startSession(t testing.TB, user uuid.UUID, at time.Time, kind, command string) {
 	t.Helper()
-	_, err := w.pool.Exec(context.Background(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id,
+	_, err := w.sys.Exec(context.Background(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id,
 		client_ip, started_at, kind, command) VALUES ($1, $2, $3, $4, $5, '10.0.0.1', $6, $7, $8)`,
 		w.f.OrgID, user, w.f.ResourceID, w.f.GatewayID, w.f.InstanceID, at, kind, command)
 	require.NoError(t, err)
@@ -132,7 +133,7 @@ func TestHostPolicySimulate(t *testing.T) {
 		}
 	}
 	var drafted int
-	require.NoError(t, w.pool.QueryRow(t.Context(), "SELECT count(*) FROM custom_policy").Scan(&drafted))
+	require.NoError(t, w.sys.QueryRow(t.Context(), "SELECT count(*) FROM custom_policy").Scan(&drafted))
 	assert.Zero(t, drafted, "the draft is never stored")
 
 	_, err = pol.Simulate(t.Context(), w.f.OrgID, drafts, to.Add(-SimulateMaxWindow), to)
@@ -147,7 +148,7 @@ func TestHostPolicySimulate(t *testing.T) {
 // SimulatePerSource records is cut to its newest and the simulation says so.
 func TestHostPolicySimulateTruncated(t *testing.T) {
 	w := newPolicyWorld(t)
-	_, err := w.pool.Exec(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, started_at)
+	_, err := w.sys.Exec(t.Context(), `INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, started_at)
 		SELECT $1, $2, $3, $4, $5, '10.0.0.1', now() - i * interval '1 second' FROM generate_series(1, $6::int) i`,
 		w.f.OrgID, w.f.MemberID, w.f.ResourceID, w.f.GatewayID, w.f.InstanceID, SimulatePerSource+1)
 	require.NoError(t, err)

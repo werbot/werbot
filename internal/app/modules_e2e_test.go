@@ -96,6 +96,7 @@ func TestGrantGainedAndLostAtRuntime(t *testing.T) {
 
 func TestExpiredLicenseFreezesConfiguration(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	r := startLicensed(t, dbURL)
 	hc := ownerOf(t, r.api)
 	storeLicense(t, pool, []string{"saml"}, time.Now().Add(-15*24*time.Hour))
@@ -113,7 +114,7 @@ func TestExpiredLicenseFreezesConfiguration(t *testing.T) {
 	insertJob(t, pool, system.LicenseCheckArgs{})
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
+		require.NoError(t, sys.QueryRow(context.Background(), `SELECT count(*) FROM audit_event
 			WHERE action = 'license.state' AND data->>'from' = 'valid' AND data->>'to' = 'expired'`).Scan(&n))
 		return n == 1
 	}, licenseWait, 100*time.Millisecond, "license.check records the expiry")

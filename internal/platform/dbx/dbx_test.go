@@ -28,10 +28,11 @@ func setting(ctx context.Context, q interface {
 
 func TestSystemTx(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	count := func() int {
 		var n int
-		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM organization").Scan(&n))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM organization").Scan(&n))
 		return n
 	}
 	insert := func(tx pgx.Tx) error {

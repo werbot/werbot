@@ -31,6 +31,7 @@ import (
 // ticket resolves to nothing.
 func TestTunnelUsersByWebTicket(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := t.Context()
 	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
 	a.OnlineInstance(t, pool, a.InstanceID, "ssh")
@@ -40,7 +41,7 @@ func TestTunnelUsersByWebTicket(t *testing.T) {
 
 	web, err := sessions.CreateTerminalTicket(ctx, a.Principal(a.MemberID), "web", 120, 40, uuid.New())
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "UPDATE stream_ticket SET client_ip = '203.0.113.7' WHERE id = $1", web.ID)
+	_, err = sys.Exec(ctx, "UPDATE stream_ticket SET client_ip = '203.0.113.7' WHERE id = $1", web.ID)
 	require.NoError(t, err)
 	u, wt, err := users.ByWebTicket(ctx, a.OrgID, a.InstanceID, web.ID)
 	require.NoError(t, err)
@@ -66,12 +67,12 @@ func TestTunnelUsersByWebTicket(t *testing.T) {
 		require.ErrorIs(t, err, apperr.ErrNotFound, name)
 	}
 
-	_, err = pool.Exec(ctx, "UPDATE stream_ticket SET expires_at = now() - interval '1 second' WHERE id = $1", web.ID)
+	_, err = sys.Exec(ctx, "UPDATE stream_ticket SET expires_at = now() - interval '1 second' WHERE id = $1", web.ID)
 	require.NoError(t, err)
 	_, _, err = users.ByWebTicket(ctx, a.OrgID, a.InstanceID, web.ID)
 	require.ErrorIs(t, err, apperr.ErrNotFound, "expired")
 
-	_, err = pool.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", a.OrgID, a.OwnerID)
+	_, err = sys.Exec(ctx, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", a.OrgID, a.OwnerID)
 	require.NoError(t, err)
 	_, _, err = users.ByWebTicket(ctx, a.OrgID, a.InstanceID, observe.ID)
 	require.ErrorIs(t, err, apperr.ErrNotFound, "removed member")
@@ -82,6 +83,7 @@ func TestTunnelUsersByWebTicket(t *testing.T) {
 // the row when it stops.
 func TestRelayWiring(t *testing.T) {
 	pool, dbURL := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	httpAddr, metricsAddr, internalAddr := freeAddr(t), freeAddr(t), freeAddr(t)
 	internalURL := "https://" + internalAddr
 	r := startRun(t, []string{"server"}, env(map[string]string{
@@ -91,7 +93,7 @@ func TestRelayWiring(t *testing.T) {
 	})).healthy(t)
 	rows := func() []string {
 		var urls []string
-		rs, err := pool.Query(t.Context(), "SELECT internal_url FROM server_instance")
+		rs, err := sys.Query(t.Context(), "SELECT internal_url FROM server_instance")
 		require.NoError(t, err)
 		for rs.Next() {
 			var u string
@@ -122,7 +124,7 @@ func TestRealtimeRoutesRefuseAgentTokens(t *testing.T) {
 	sid := uuid.NewString()
 	audit := func() int {
 		var n int
-		require.NoError(t, r.pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_event WHERE action LIKE 'session.%'").Scan(&n))
+		require.NoError(t, r.sys.QueryRow(t.Context(), "SELECT count(*) FROM audit_event WHERE action LIKE 'session.%'").Scan(&n))
 		return n
 	}
 	before := audit()
@@ -136,7 +138,7 @@ func TestRealtimeRoutesRefuseAgentTokens(t *testing.T) {
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 
 	var tickets int
-	require.NoError(t, r.pool.QueryRow(t.Context(), "SELECT count(*) FROM stream_ticket").Scan(&tickets))
+	require.NoError(t, r.sys.QueryRow(t.Context(), "SELECT count(*) FROM stream_ticket").Scan(&tickets))
 	assert.Zero(t, tickets)
 	assert.Equal(t, before, audit())
 }
@@ -164,13 +166,13 @@ func TestTunnelSessionsStartKeepsFront(t *testing.T) {
 	ctx, org, owner := s.org(t, "owner")
 	gw, ids := s.gatewayPool(ctx, t, owner)
 	var instance uuid.UUID
-	require.NoError(t, s.pool.QueryRow(ctx, `INSERT INTO gateway_instance (gateway_id, org_id, hostname, cert_serial, cert_expires_at)
+	require.NoError(t, s.sys.QueryRow(ctx, `INSERT INTO gateway_instance (gateway_id, org_id, hostname, cert_serial, cert_expires_at)
 		VALUES ($1, $2, 'h', 'ab', now() + interval '1 hour') RETURNING id`, gw, org).Scan(&instance))
 	sessions := newTunnelDeps(s.d, metrics.NewRegistry(), slog.New(slog.DiscardHandler)).Sessions
 	id, err := sessions.Start(context.Background(), tunnel.SessionStart{OrgID: org, UserID: owner, GatewayID: gw, InstanceID: instance,
 		ResourceID: uuid.MustParse(ids[0]), ClientIP: netip.MustParseAddr("203.0.113.7"), Kind: "terminal", Front: "web"})
 	require.NoError(t, err)
 	var front string
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT front FROM session WHERE id = $1`, id).Scan(&front))
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT front FROM session WHERE id = $1`, id).Scan(&front))
 	assert.Equal(t, "web", front)
 }

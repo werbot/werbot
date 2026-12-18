@@ -207,7 +207,7 @@ func TestRecheckJob(t *testing.T) {
 	workers := river.NewWorkers()
 	periodic := RegisterJobs(workers, s.store, s.svc, s.cfg)
 	require.Len(t, periodic, 1)
-	c, err := jobs.NewClient(s.pool, workers, periodic, nil)
+	c, err := jobs.NewClient(s.app, workers, periodic, nil)
 	require.NoError(t, err)
 	assert.True(t, c.PeriodicJobs().RemoveByID("idp.recheck"))
 }

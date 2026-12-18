@@ -68,6 +68,7 @@ func TestMigrationsStage11b(t *testing.T) {
 
 func TestStage11bTriggersNotify(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	conn, err := pool.Acquire(ctx)
@@ -82,7 +83,7 @@ func TestStage11bTriggersNotify(t *testing.T) {
 		`INSERT INTO terminal_rule (org_id, name, subjects, resource_selector, mode) VALUES ($1, 'x', '{}', '{}', 'console')`,
 		`DELETE FROM terminal_rule WHERE org_id = $1`,
 	} {
-		_, err = pool.Exec(ctx, q, f.OrgID)
+		_, err = sys.Exec(ctx, q, f.OrgID)
 		require.NoError(t, err)
 	}
 

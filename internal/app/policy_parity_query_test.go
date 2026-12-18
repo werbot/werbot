@@ -91,7 +91,7 @@ func TestPolicyParityQuery(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.pool.Exec(ctx, "DELETE FROM command_rule WHERE org_id = $1", org)
+			_, err := s.sys.Exec(ctx, "DELETE FROM command_rule WHERE org_id = $1", org)
 			require.NoError(t, err)
 			if tc.setup != nil {
 				tc.setup()

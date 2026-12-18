@@ -24,10 +24,10 @@ import (
 func (e writeEnv) plan(t *testing.T, run, resource uuid.UUID, sha []byte, status, decision string, ttl int) (id uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
-	require.NoError(t, e.pool.QueryRow(ctx, `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, status, decided_at, expires_at)
+	require.NoError(t, e.sys.QueryRow(ctx, `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, status, decided_at, expires_at)
 		VALUES ($1, 'plan', $2, $3, $4::text, CASE WHEN $4::text = 'pending' THEN NULL ELSE now() END, now() + make_interval(secs => $5))
 		RETURNING id`, e.f.OrgID, e.f.MemberID, run, status, ttl).Scan(&id))
-	_, err := e.pool.Exec(ctx, `INSERT INTO approval_plan_step (approval_id, idx, org_id, resource_id, text, sha256, classes, decision)
+	_, err := e.sys.Exec(ctx, `INSERT INTO approval_plan_step (approval_id, idx, org_id, resource_id, text, sha256, classes, decision)
 		VALUES ($1, 0, $2, $3, 'UPDATE t SET a = 1', $4, '{write}', $5)`, id, e.f.OrgID, resource, sha, decision)
 	require.NoError(t, err)
 	return id
@@ -77,6 +77,7 @@ func TestWriteCredentialPlan(t *testing.T) {
 // sponsors it. Every other run is NotFound.
 func TestByWebTicketAgentRun(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	f.OnlineInstance(t, pool, f.InstanceID, "ssh")
@@ -104,7 +105,7 @@ func TestByWebTicketAgentRun(t *testing.T) {
 		require.ErrorIs(t, err, apperr.ErrNotFound, name)
 	}
 	exec := func(sql string, args ...any) {
-		_, err := pool.Exec(ctx, sql, args...)
+		_, err := sys.Exec(ctx, sql, args...)
 		require.NoError(t, err)
 	}
 	exec("UPDATE stream_ticket SET user_id = $1 WHERE id = $2", f.OwnerID, tk.ID)

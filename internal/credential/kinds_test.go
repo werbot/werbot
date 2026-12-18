@@ -110,7 +110,7 @@ func (e storeEnv) fake(name, method string) credential.SecretStoreInput {
 func (e storeEnv) count(t *testing.T, query string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(context.Background(), query, args...).Scan(&n))
+	require.NoError(t, e.sys.QueryRow(context.Background(), query, args...).Scan(&n))
 	return n
 }
 
@@ -201,7 +201,7 @@ func TestUnknownKindStoreCleanup(t *testing.T) {
 	e := storeSetup(t)
 	s, err := e.svc.CreateSecretStore(e.ctx, e.p, e.jwt("main"))
 	require.NoError(t, err)
-	_, err = e.pool.Exec(context.Background(), "UPDATE secret_store SET kind = 'gone' WHERE id = $1", s.ID)
+	_, err = e.sys.Exec(context.Background(), "UPDATE secret_store SET kind = 'gone' WHERE id = $1", s.ID)
 	require.NoError(t, err)
 
 	list, err := e.svc.ListSecretStores(e.ctx, e.p)

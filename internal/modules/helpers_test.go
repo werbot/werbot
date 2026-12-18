@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -66,12 +67,13 @@ func sessionCtx(t *testing.T, pool *pgxpool.Pool, orgID, userID uuid.UUID, mfaAg
 	t.Helper()
 	token := uuid.NewString()
 	hash := sha256.Sum256([]byte(token))
+	sys := dbtest.SystemPool(t, pool)
 	var mfaAt *time.Time
 	if mfaAgo >= 0 {
 		at := time.Now().Add(-mfaAgo)
 		mfaAt = &at
 	}
-	_, err := pool.Exec(t.Context(), `INSERT INTO user_session (token_hash, user_id, org_id, expires_at, mfa_at)
+	_, err := sys.Exec(t.Context(), `INSERT INTO user_session (token_hash, user_id, org_id, expires_at, mfa_at)
 		VALUES ($1, $2, $3, now() + interval '1 hour', $4)`, hash[:], userID, orgID, mfaAt)
 	require.NoError(t, err)
 	var got context.Context

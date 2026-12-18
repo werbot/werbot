@@ -153,7 +153,7 @@ func TestE2EBreakGlassIsRecorded(t *testing.T) {
 
 	var sid string
 	var mark bool
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT data->>'session_id', (data->>'break_glass')::bool FROM audit_event
+	require.NoError(t, s.sys.QueryRow(ctx, `SELECT data->>'session_id', (data->>'break_glass')::bool FROM audit_event
 		WHERE action = 'session.start' AND actor_user_id = $1 ORDER BY created_at DESC LIMIT 1`, bobID).Scan(&sid, &mark))
 	assert.True(t, mark, "session.start of a break-glass session is marked")
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -163,7 +163,7 @@ func TestE2EBreakGlassIsRecorded(t *testing.T) {
 	}, 15*time.Second, 100*time.Millisecond)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		var sent int
-		require.NoError(c, s.pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'send_email'
+		require.NoError(c, s.sys.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'send_email'
 			AND args->>'template' = 'break_glass' AND args->>'to' = 'alice@example.com' AND state = 'completed'`).Scan(&sent))
 		assert.Equal(c, 1, sent, "the owner got the break-glass email (log mailer in development)")
 	}, 15*time.Second, 100*time.Millisecond)

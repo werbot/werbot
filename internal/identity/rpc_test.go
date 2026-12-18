@@ -145,7 +145,7 @@ func TestMiddlewareStoreFailureIsUnavailable(t *testing.T) {
 	t.Cleanup(srv.Close)
 	client := werbotv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
 	c := login(t, client)
-	pool.Close() // the session lookup now fails with a store error, not "no session"
+	svc.pool.Close() // the session lookup now fails with a store error, not "no session"
 
 	_, err := client.GetSession(context.Background(), withCookie(&werbotv1.GetSessionRequest{}, c.Name, c.Value))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))

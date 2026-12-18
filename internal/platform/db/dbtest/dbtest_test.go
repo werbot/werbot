@@ -48,7 +48,50 @@ func rolePoolTest(t *testing.T, open func(testing.TB, *pgxpool.Pool) *pgxpool.Po
 	assert.Equal(t, "werbot_app", currentUser(t, pool), "the source pool is untouched")
 }
 
-func TestSystemPool(t *testing.T) { rolePoolTest(t, dbtest.SystemPool, "werbot_system") }
+// TestSystemPool: the pool runs as werbot_system with 2 connections at most
+// and leaves the source pool alone; its lifetime is TestSystemPoolShared.
+func TestSystemPool(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	p := dbtest.SystemPool(t, pool)
+	assert.Equal(t, "werbot_system", currentUser(t, p))
+	assert.EqualValues(t, 2, p.Config().MaxConns)
+	assert.Equal(t, "werbot_app", currentUser(t, pool), "the source pool is untouched")
+}
+
+// TestSystemPoolShared: calls with the same pool share one system pool; it
+// closes with the test that made the app pool, not with the first caller.
+func TestSystemPoolShared(t *testing.T) {
+	var first *pgxpool.Pool
+	t.Run("owner", func(t *testing.T) {
+		app, _ := dbtest.New(t)
+		t.Run("first call in a subtest", func(t *testing.T) {
+			first = dbtest.SystemPool(t, app)
+		})
+		assert.Same(t, first, dbtest.SystemPool(t, app))
+		assert.Equal(t, "werbot_system", currentUser(t, first), "open after the subtest ended")
+	})
+	assert.Error(t, first.Ping(t.Context()), "closed with the test that made the app pool")
+
+	t.Run("later test", func(t *testing.T) {
+		app, _ := dbtest.New(t)
+		second := dbtest.SystemPool(t, app)
+		assert.NotSame(t, first, second)
+		assert.Equal(t, "werbot_system", currentUser(t, second))
+	})
+
+	// An app pool not made by New: the pool closes with the caller.
+	_, url := dbtest.New(t)
+	other, err := db.Open(t.Context(), url)
+	require.NoError(t, err)
+	t.Cleanup(other.Close)
+	var foreign *pgxpool.Pool
+	t.Run("pool not made by New", func(t *testing.T) {
+		foreign = dbtest.SystemPool(t, other)
+		assert.Same(t, foreign, dbtest.SystemPool(t, other))
+		assert.Equal(t, "werbot_system", currentUser(t, foreign))
+	})
+	assert.Error(t, foreign.Ping(t.Context()), "closed with the caller")
+}
 
 func TestOwnerPool(t *testing.T) { rolePoolTest(t, dbtest.OwnerPool, "werbot_owner") }
 

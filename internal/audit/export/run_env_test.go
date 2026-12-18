@@ -99,7 +99,7 @@ func (e *runEnv) addSink(t *testing.T, kind, format string, cats []string, cfg C
 func (e *runEnv) insertSink(t *testing.T, kind, format string, cats []string, cfg, ct []byte, kid *string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		`INSERT INTO audit_sink (org_id, name, kind, format, categories, config, secret_ciphertext, key_id)
 		 VALUES ($1, 's-' || left(md5(random()::text), 8), $2, $3, $4, $5, $6, $7) RETURNING id`,
 		e.org, kind, format, cats, cfg, ct, kid).Scan(&id))
@@ -129,7 +129,7 @@ func (e *runEnv) event(t *testing.T, action string) uuid.UUID {
 func (e *runEnv) events(t *testing.T, es ...auditlog.Event) []uuid.UUID {
 	t.Helper()
 	ids := make([]uuid.UUID, len(es))
-	require.NoError(t, pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+	require.NoError(t, pgx.BeginFunc(t.Context(), e.sys, func(tx pgx.Tx) error {
 		for i, ev := range es {
 			ids[i], _ = writeEvent(t, tx, &e.org, ev)
 		}
@@ -164,7 +164,7 @@ type sinkState struct {
 func (e *runEnv) state(t *testing.T, id uuid.UUID) sinkState {
 	t.Helper()
 	var s sinkState
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		`SELECT cursor_xid, cursor_id, chain_hash, chain_event_id, last_error, last_success_at, failing_since, alerted_at,
 		        enabled, query_cursor_id FROM audit_sink WHERE id = $1`, id).
 		Scan(&s.CursorXID, &s.CursorID, &s.Chain, &s.ChainEvent, &s.LastError, &s.Success, &s.FailingSince, &s.AlertedAt,

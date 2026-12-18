@@ -76,6 +76,7 @@ func (s *flakyStore) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq in
 // recEnv is one seeded organization with an open session of f.MemberID on f.InstanceID.
 type recEnv struct {
 	pool   *pgxpool.Pool
+	sys    *pgxpool.Pool // werbot_system: test SQL
 	f      dbtest.Fixture
 	signer *session.Signer
 	store  *flakyStore
@@ -92,7 +93,7 @@ func newRecEnv(t *testing.T) recEnv {
 	signer, err := session.LoadSigner(t.Context(), pool, box)
 	require.NoError(t, err)
 	store := &flakyStore{RecordingStore: recstore.NewFS(t.TempDir())}
-	return recEnv{pool: pool, f: f, signer: signer, store: store,
+	return recEnv{pool: pool, sys: dbtest.SystemPool(t, pool), f: f, signer: signer, store: store,
 		rec: session.NewRecordings(pool, store, "fs", signer, nil, nil), sid: f.StartSession(t, pool, f.MemberID)}
 }
 
@@ -116,7 +117,7 @@ func (e recEnv) finish(t *testing.T, chunks int, size int64, finalHash []byte) e
 // row returns the recording row of sid.
 func (e recEnv) row(t *testing.T, sid uuid.UUID) (chunks int, size int64, lastHash []byte) {
 	t.Helper()
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT chunks, bytes, last_hash FROM recording WHERE session_id = $1", sid).Scan(&chunks, &size, &lastHash))
 	return chunks, size, lastHash
 }
@@ -124,7 +125,7 @@ func (e recEnv) row(t *testing.T, sid uuid.UUID) (chunks int, size int64, lastHa
 func (e recEnv) hasRecording(t *testing.T) bool {
 	t.Helper()
 	var ok bool
-	require.NoError(t, e.pool.QueryRow(t.Context(),
+	require.NoError(t, e.sys.QueryRow(t.Context(),
 		"SELECT EXISTS (SELECT 1 FROM recording WHERE session_id = $1)", e.sid).Scan(&ok))
 	return ok
 }
@@ -143,18 +144,18 @@ func (e recEnv) object(t *testing.T, seq int) ([]byte, error) {
 func TestRecordingDefaults(t *testing.T) {
 	e := newRecEnv(t)
 	ctx := t.Context()
-	_, err := e.pool.Exec(ctx, "INSERT INTO recording (session_id, org_id, store) VALUES ($1, $2, 'fs')", e.sid, e.f.OrgID)
+	_, err := e.sys.Exec(ctx, "INSERT INTO recording (session_id, org_id, store) VALUES ($1, $2, 'fs')", e.sid, e.f.OrgID)
 	require.NoError(t, err)
 	chunks, size, last := e.row(t, e.sid)
 	assert.Equal(t, 0, chunks)
 	assert.Equal(t, int64(0), size)
 	assert.Equal(t, hashchain.Genesis(), last)
 
-	_, err = e.pool.Exec(ctx, `UPDATE recording SET last_hash = '\x00' WHERE session_id = $1`, e.sid)
+	_, err = e.sys.Exec(ctx, `UPDATE recording SET last_hash = '\x00' WHERE session_id = $1`, e.sid)
 	require.ErrorContains(t, err, "check constraint")
 
 	var absent bool
-	require.NoError(t, e.pool.QueryRow(ctx, "SELECT to_regclass('recording_chunk') IS NULL").Scan(&absent))
+	require.NoError(t, e.sys.QueryRow(ctx, "SELECT to_regclass('recording_chunk') IS NULL").Scan(&absent))
 	assert.True(t, absent)
 }
 

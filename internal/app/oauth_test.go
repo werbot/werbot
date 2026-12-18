@@ -28,11 +28,12 @@ import (
 
 func TestBootstrapCreatesSigningKeyOnlyForServer(t *testing.T) {
 	pool, url := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	countKeys := func() int {
 		var n int
-		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM oauth_signing_key").Scan(&n))
+		require.NoError(t, sys.QueryRow(ctx, "SELECT count(*) FROM oauth_signing_key").Scan(&n))
 		return n
 	}
 	getenv := env(map[string]string{"WERBOT_DATABASE_URL": url, "WERBOT_PUBLIC_URL": testPublicURL, "WERBOT_SECRET_KEY": testSecretKey})

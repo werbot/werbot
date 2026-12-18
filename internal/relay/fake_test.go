@@ -186,6 +186,7 @@ func (g *fakeGateway) bridge(r *Relay, id uuid.UUID) *memPipe {
 // tune runs on each before it starts.
 type cluster struct {
 	pool  *pgxpool.Pool
+	sys   *pgxpool.Pool // werbot_system: test SQL
 	ca    *tlsca.CA
 	tk    *fakeTickets
 	rs    []*Relay
@@ -195,7 +196,7 @@ type cluster struct {
 func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 	t.Helper()
 	pool, _ := dbtest.New(t)
-	c := &cluster{pool: pool, ca: newCA(t), tk: &fakeTickets{org: uuid.New(), inst: uuid.New(), m: map[uuid.UUID]Ticket{}}}
+	c := &cluster{pool: pool, sys: dbtest.SystemPool(t, pool), ca: newCA(t), tk: &fakeTickets{org: uuid.New(), inst: uuid.New(), m: map[uuid.UUID]Ticket{}}}
 	for i := range n {
 		r := newRelay(t, pool, c.ca)
 		r.tickets = c.tk

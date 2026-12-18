@@ -21,7 +21,7 @@ import (
 func (s mcpStage) session(t *testing.T, user, resource uuid.UUID, run *uuid.UUID) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, s.pool.QueryRow(context.Background(), `INSERT INTO session
+	require.NoError(t, s.sys.QueryRow(context.Background(), `INSERT INTO session
 		(org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, agent_run_id)
 		VALUES ($1, $2, $3, $4, $5, '10.0.0.1', $6) RETURNING id`,
 		s.f.OrgID, user, resource, s.f.GatewayID, s.f.InstanceID, run).Scan(&id))

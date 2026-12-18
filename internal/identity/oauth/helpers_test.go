@@ -100,7 +100,8 @@ type stand struct {
 	p    *oauth.Provider
 	keys *oauth.Keys
 	key  *oauth.SigningKey
-	pool *pgxpool.Pool
+	app  *pgxpool.Pool // werbot_app: for a provider of the test
+	pool *pgxpool.Pool // werbot_system: raw SQL
 	srv  *httptest.Server
 	fx   dbtest.Fixture
 }
@@ -113,10 +114,11 @@ func newStand(t *testing.T) stand {
 // newAgentStand is a stand whose provider exchanges tokens through agents.
 func newAgentStand(t *testing.T, agents oauth.Agents) stand {
 	t.Helper()
-	pool, _ := dbtest.New(t)
-	keys := loadKeys(t, pool)
-	p, srv := serveProvider(t, pool, keys, agents, "")
-	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
+	app, _ := dbtest.New(t)
+	pool := dbtest.SystemPool(t, app)
+	keys := loadKeys(t, app)
+	p, srv := serveProvider(t, app, keys, agents, "")
+	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
 }
 
 // loadKeys creates the built-in signing key of pool (testBox) once and loads it.

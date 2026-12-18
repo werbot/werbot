@@ -125,6 +125,7 @@ func TestSetCredentialSSHCAAPI(t *testing.T) {
 // server log, the answers or the audit data (preflight §7 #58).
 func TestHostAPILogsNoSecrets(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	logs := &syncBuffer{}
 	cfg := config.Config{HTTPAddr: freeAddr(t), Env: "development"}
 	startServe(t, cfg, pool, nil, nil, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
@@ -162,7 +163,7 @@ func TestHostAPILogsNoSecrets(t *testing.T) {
 	require.ErrorContains(t, err, "invalid renewal")
 
 	var audit string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT coalesce(string_agg(data::text, ' '), '') FROM audit_event").Scan(&audit))
+	require.NoError(t, sys.QueryRow(ctx, "SELECT coalesce(string_agg(data::text, ' '), '') FROM audit_event").Scan(&audit))
 	out := logs.String() + env.Out.(*syncBuffer).String() + audit + refusal.Error() + err.Error()
 	for name, secret := range map[string]string{"join token": token, "refused token": bad, "nonce": base64.StdEncoding.EncodeToString(nonce),
 		"nonce (hex)": hex.EncodeToString(nonce), "signature": base64.StdEncoding.EncodeToString(sig.Blob)} {

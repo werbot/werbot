@@ -21,6 +21,7 @@ import (
 // arrives), and the key notifications during it give exactly one more reload.
 func TestOAuthKeysReloadNonBlocking(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx, cancel := context.WithCancel(t.Context())
 	var calls, licenses atomic.Int32
 	release := make(chan struct{})
@@ -43,7 +44,7 @@ func TestOAuthKeysReloadNonBlocking(t *testing.T) {
 
 	notify := func(channel string) {
 		t.Helper()
-		_, err := pool.Exec(context.WithoutCancel(ctx), "SELECT pg_notify($1, '')", channel)
+		_, err := sys.Exec(context.WithoutCancel(ctx), "SELECT pg_notify($1, '')", channel)
 		require.NoError(t, err)
 	}
 	notify(pgnotify.OAuthKeyChanged)

@@ -159,15 +159,16 @@ func TestMigrationCredentialKindMCP(t *testing.T) {
 // references a resource of another.
 func TestMCPCrossOrgRejected(t *testing.T) {
 	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
 	ctx := context.Background()
 	f := dbtest.Seed(t, pool)
 	other := dbtest.Org(t, pool)
 	user := dbtest.User(t, pool, other, "member")
 
-	_, err := pool.Exec(ctx, `INSERT INTO mcp_upstream_token (org_id, user_id, resource_id, client_id, issuer, access_ciphertext, key_id, expires_at)
+	_, err := sys.Exec(ctx, `INSERT INTO mcp_upstream_token (org_id, user_id, resource_id, client_id, issuer, access_ciphertext, key_id, expires_at)
 		VALUES ($1, $2, $3, 'c', 'https://as.example', '\x00', 'k', now())`, other, user, f.ResourceID)
 	pgCode(t, err, "23503")
-	_, err = pool.Exec(ctx, `INSERT INTO mcp_tool_pin (org_id, resource_id, tool, hash, status) VALUES ($1, $2, 't', $3, 'approved')`,
+	_, err = sys.Exec(ctx, `INSERT INTO mcp_tool_pin (org_id, resource_id, tool, hash, status) VALUES ($1, $2, 't', $3, 'approved')`,
 		other, f.ResourceID, make([]byte, 32))
 	pgCode(t, err, "23503")
 }

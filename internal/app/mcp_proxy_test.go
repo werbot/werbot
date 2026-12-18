@@ -84,7 +84,7 @@ func TestListProxyTools(t *testing.T) {
 	require.Len(t, got, 2, "a resource the agent may not connect to lists no tools")
 	assert.Equal(t, "jira", got[0].Resource)
 
-	_, err = s.pool.Exec(ctx, "INSERT INTO lock (org_id, target_type, target_id, reason) VALUES ($1, 'agent', $2, 'test')", org, agent)
+	_, err = s.sys.Exec(ctx, "INSERT INTO lock (org_id, target_type, target_id, reason) VALUES ($1, 'agent', $2, 'test')", org, agent)
 	require.NoError(t, err)
 	assert.Empty(t, list(), "a locked agent lists nothing")
 }

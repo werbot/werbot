@@ -61,7 +61,7 @@ func startOAuthRig(t *testing.T) *oauthRig {
 	require.NoError(t, err)
 	tok, err := s.api.gws.CreateJoinToken(ctx, connect.NewRequest(&werbotv1.CreateJoinTokenRequest{GatewayId: gw.Msg.GetGateway().GetId(), MaxUses: 1}))
 	require.NoError(t, err)
-	r.b = &stack{url: replica.url, pool: s.pool, key: s.key, gatewayID: uuid.MustParse(gw.Msg.GetGateway().GetId())}
+	r.b = &stack{url: replica.url, pool: s.pool, sys: s.sys, key: s.key, gatewayID: uuid.MustParse(gw.Msg.GetGateway().GetId())}
 	r.b.gwSSH, _, err = r.b.startGateway(t, tok.Msg.GetToken())
 	require.NoError(t, err)
 	_, err = s.api.gws.UpdateGateway(ctx, connect.NewRequest(&werbotv1.UpdateGatewayRequest{Id: r.b.gatewayID.String(), SshAddress: r.b.gwSSH}))
@@ -109,7 +109,7 @@ func (r *oauthRig) bearer() string {
 // age makes every upstream token last written a minute ago, so a forced refresh runs.
 func (r *oauthRig) age(t *testing.T) {
 	t.Helper()
-	_, err := r.s.pool.Exec(context.Background(), "UPDATE mcp_upstream_token SET updated_at = now() - interval '1 minute'")
+	_, err := r.s.sys.Exec(context.Background(), "UPDATE mcp_upstream_token SET updated_at = now() - interval '1 minute'")
 	require.NoError(t, err)
 }
 
@@ -190,7 +190,7 @@ func TestMCPProxyAgentNotConnected(t *testing.T) {
 	}
 	var status string
 	var denials, errs int
-	require.NoError(t, r.s.pool.QueryRow(context.Background(), `SELECT status, denials_in_row,
+	require.NoError(t, r.s.sys.QueryRow(context.Background(), `SELECT status, denials_in_row,
 		(SELECT count(*) FROM agent_tool_call WHERE run_id = r.id AND status = 'error') FROM agent_run r WHERE r.id = $1`,
 		r.s.agentRun(t)).Scan(&status, &denials, &errs))
 	assert.Equal(t, "running", status)

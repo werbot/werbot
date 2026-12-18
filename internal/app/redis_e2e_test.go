@@ -59,7 +59,7 @@ func TestRedisThroughPipeline(t *testing.T) {
 	}
 	assert.Equal(t, []string{"deny", "allow"}, decisions)
 	var leaked int
-	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
+	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
 	if leaked != 0 {
 		t.Fatal("the resource password reached the audit log")
 	}

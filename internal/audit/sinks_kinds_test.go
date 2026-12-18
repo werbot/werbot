@@ -165,7 +165,7 @@ func TestCreateModuleSink(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "tok-s3cret", string(plain), "the raw secret, not export.Secret JSON")
 	var stored string
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT config::text FROM audit_sink WHERE id = $1", s.ID).Scan(&stored))
+	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT config::text FROM audit_sink WHERE id = $1", s.ID).Scan(&stored))
 	assert.JSONEq(t, `{"url": "https://siem.example.test", "n": 1}`, stored)
 	assert.Equal(t, []map[string]any{{"name": "siem", "kind": "fake_siem", "format": "ocsf", "categories": []any{"audit"}}},
 		e.audits(t, "audit_sink.create"))
@@ -237,7 +237,7 @@ func TestUpdateModuleSinkKeepsSecret(t *testing.T) {
 // listed with its config_json and can be deleted; nothing else.
 func TestUnknownKindSinkCleanup(t *testing.T) {
 	e := newKindEnv(t)
-	_, err := e.pool.Exec(t.Context(), `INSERT INTO audit_sink (org_id, name, kind, format, categories, config)
+	_, err := e.sys.Exec(t.Context(), `INSERT INTO audit_sink (org_id, name, kind, format, categories, config)
 		VALUES ($1, 'gone', 'gone_siem', 'ocsf', '{audit}', '{"x": 1}')`, e.a.OrgID)
 	require.NoError(t, err)
 	list, err := e.sinks.List(t.Context(), e.admin())
