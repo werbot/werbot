@@ -1,0 +1,142 @@
+package gateway
+
+import (
+	"log/slog"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// siteDouble stands in for the gateway connector of the real "site" type in
+// these pipeline tests (the real one imports this package): it has the same
+// registration traits, checked on the real connector in
+// siteconnector.TestSiteConnectorTraits: kinds http and stream, TargetDialer,
+// HTTPConnector, no FiltersOutput.
+type siteDouble struct{ webConn }
+
+func (siteDouble) Type() string  { return "site" }
+func (siteDouble) Kinds() []Kind { return []Kind{KindHTTP, KindStream} }
+func (siteDouble) DialsTarget()  {}
+
+func init() { RegisterConnector(siteDouble{webConn{h: theWebHandler}}) }
+
+// newSiteEnv is an http pipeline with the site resource "app", upstream http://192.0.2.10:80.
+func newSiteEnv(t *testing.T) *httpEnv {
+	t.Helper()
+	e := newHTTPEnv(t)
+	e.setSite(t, pipePolicies, "http://192.0.2.10:80")
+	return e
+}
+
+// setSite makes "app" (type site) the app session's resource under policies.
+func (e *httpEnv) setSite(t *testing.T, policies, upstream string) {
+	t.Helper()
+	e.m["rapp"] = uuid.New()
+	pol := compileTest(t, e.m, policies, nil, res{"rapp", "app", "site"}, res{"rfake", "fake", "fake"})
+	for i := range pol.resources {
+		if pol.resources[i].Name == "app" {
+			pol.resources[i].Config = []byte(`{"upstream":"` + upstream + `"}`)
+		}
+	}
+	e.f.setPolicy(pol)
+	e.ctl.check = func([32]byte, netip.Addr) (AppSession, error) {
+		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rapp"], Expires: time.Now().Add(time.Hour)}, nil
+	}
+}
+
+// A PII rule on a site is refused before the server starts it: the type has
+// no FiltersOutput marker, for http and for stream sessions alike.
+func TestSitePIIUnsupported(t *testing.T) {
+	spy := &filterSpy{}
+	e := newSiteEnv(t)
+	e.p.cfg.Runtime = NewRuntime(e.reg, slog.New(slog.DiscardHandler))
+	e.p.cfg.Runtime.AddOutputFilter(spy.filter())
+
+	s, err := e.p.Open(t.Context(), e.req("app")) // positive control: no rule applies
+	require.NoError(t, err)
+	assert.Nil(t, s.filter)
+	e.p.abort(s)
+
+	spy.tags()
+	starts := e.ctl.startCalls
+	_, err = e.p.Open(t.Context(), e.req("app"))
+	require.ErrorIs(t, err, ErrFilterUnsupported)
+	assert.Equal(t, starts, e.ctl.startCalls, "not started")
+	requireDenials(t, e.p, "pii_unsupported")
+}
+
+// A session-gate rule on a site is refused: an http session cannot wait for
+// a moderator.
+func TestSiteGateRefused(t *testing.T) {
+	e := newSiteEnv(t)
+	g := &testGate{on: "app", admit: scripted(steps(doWait(waitLine)))}
+	e.p.cfg.Runtime = NewRuntime(e.reg, slog.New(slog.DiscardHandler))
+	e.p.cfg.Runtime.AddGate(g.gate())
+	_, err := e.p.Open(t.Context(), e.req("app"))
+	require.ErrorIs(t, err, ErrGateDenied)
+	assert.Equal(t, "gate_denied", e.onlyEnd(t).reason, "the started session ends gate_denied; nothing runs")
+}
+
+// With DenyLocalTargets a site whose upstream is a local address is refused
+// before StartSession; another upstream passes.
+func TestSiteDeniesLocalUpstreamEmbedded(t *testing.T) {
+	e := newSiteEnv(t)
+	e.p.guard = localGuard{deny: true}
+	s, err := e.p.Open(t.Context(), e.req("app"))
+	require.NoError(t, err, "positive control: a public upstream")
+	e.p.abort(s)
+
+	starts := e.ctl.startCalls
+	for _, up := range []string{"http://127.0.0.1:8080", "http://[::1]:8080", "http://169.254.169.254:80"} {
+		e.setSite(t, pipePolicies, up)
+		_, err = e.p.Open(t.Context(), e.req("app"))
+		require.ErrorIs(t, err, ErrTargetNotAllowed, up)
+	}
+	assert.Equal(t, starts, e.ctl.startCalls, "StartSession is not called")
+	requireDenials(t, e.p, "target_not_allowed", "target_not_allowed", "target_not_allowed")
+
+	e.p.guard = localGuard{} // a standalone gateway may reach a local upstream
+	e.setSite(t, pipePolicies, "http://127.0.0.1:8080")
+	s, err = e.p.Open(t.Context(), e.req("app"))
+	require.NoError(t, err)
+	e.p.abort(s)
+}
+
+// An agent has no baseline permit for site.connect: it needs its own permit.
+func TestSiteAgentNeedsPolicy(t *testing.T) {
+	agent := func(e *httpEnv) {
+		e.f.with(func(f *fakeControl) {
+			f.user = User{ID: e.m["u1"], Login: "alice", Agent: &Agent{ID: e.m["a1"], RunID: e.m["run1"], AuthAt: time.Now()}}
+		})
+	}
+	open := func(t *testing.T, policies string) (*httpEnv, error) {
+		e := newSiteEnv(t)
+		e.m["a1"], e.m["run1"] = uuid.New(), uuid.New()
+		s := testSnapshot(t, e.m, policies, nil, res{"rapp", "app", "site"})
+		s.Resources[0].ConfigJson = []byte(`{"upstream":"http://192.0.2.10:80"}`)
+		withAgents(t, s, e.m, testAgent{"a1", "u1", "active"})
+		pol, err := CompilePolicy(s)
+		require.NoError(t, err)
+		e.f.setPolicy(pol)
+		agent(e)
+		e.ctl.check = func([32]byte, netip.Addr) (AppSession, error) {
+			return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rapp"], Expires: time.Now().Add(time.Hour)}, nil
+		}
+		sess, err := e.p.Open(t.Context(), e.req("app"))
+		if err == nil {
+			e.p.abort(sess)
+		}
+		return e, err
+	}
+	baseline := pipePolicies + agentBaseline(nil, "site")
+	e, err := open(t, baseline)
+	require.ErrorIs(t, err, ErrDenied, "the baseline permits an agent exec only")
+	assert.Zero(t, e.ctl.startCalls)
+
+	_, err = open(t, baseline+`permit (principal is Werbot::Agent, action == Werbot::Action::"site.connect", resource);`)
+	require.NoError(t, err, "its own permit opens the session")
+}

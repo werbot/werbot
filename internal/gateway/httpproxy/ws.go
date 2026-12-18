@@ -147,20 +147,30 @@ func (c *frameCounter) finishHeader() {
 
 // frameConn is the upgraded connection to the upstream with its frames
 // counted: what is written to it came from the client, what is read from it
-// from the upstream.
+// from the upstream. touch (may be nil) is called for every read or write
+// that completed a data frame: frames are the activity of the session.
 type frameConn struct {
 	io.ReadWriteCloser
 	in, out frameCounter
+	touch   func()
 }
 
 func (c *frameConn) Read(p []byte) (int, error) {
 	n, err := c.ReadWriteCloser.Read(p)
-	c.out.feed(p[:n])
+	c.count(&c.out, p[:n])
 	return n, err
 }
 
 func (c *frameConn) Write(p []byte) (int, error) {
 	n, err := c.ReadWriteCloser.Write(p)
-	c.in.feed(p[:n])
+	c.count(&c.in, p[:n])
 	return n, err
+}
+
+func (c *frameConn) count(fc *frameCounter, p []byte) {
+	before := fc.n.Load()
+	fc.feed(p)
+	if c.touch != nil && fc.n.Load() != before {
+		c.touch()
+	}
 }

@@ -157,7 +157,7 @@ func (h *httpServing) wrap(sctx context.Context, hd http.Handler) http.Handler {
 		defer cancel(nil)
 		defer context.AfterFunc(sctx, func() { cancel(context.Cause(sctx)) })()
 		h.m.touch()
-		r = r.WithContext(ctx)
+		r = r.WithContext(WithActivity(ctx, h.m.touch))
 		if r.Body != nil {
 			r.Body = struct {
 				io.Reader
@@ -182,6 +182,23 @@ func (w *meteredWriter) Write(p []byte) (int, error) {
 }
 
 func (w *meteredWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+type activityKey struct{}
+
+// WithActivity is ctx carrying touch, the mark of activity of its session;
+// the handler of an http session sets it on every request.
+func WithActivity(ctx context.Context, touch func()) context.Context {
+	return context.WithValue(ctx, activityKey{}, touch)
+}
+
+// Touch marks the session of the request context active, restarting its
+// idle timeout: the frames of an upgraded connection call it, since the
+// request itself is long over. It does nothing without a session behind ctx.
+func Touch(ctx context.Context) {
+	if touch, _ := ctx.Value(activityKey{}).(func()); touch != nil {
+		touch()
+	}
+}
 
 // assertionHook is the hook of a site session: a new assertion from the server.
 func (p *Pipeline) assertionHook(s *Session) func(ctx context.Context) (Secret, error) {

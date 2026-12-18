@@ -1,9 +1,11 @@
 package httpproxy
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // frame builds one frame of opcode op with n payload bytes, masked or not.
@@ -65,3 +67,30 @@ func TestFrameCounterSplits(t *testing.T) {
 		assert.EqualValues(t, 1, c.n.Load(), "cut %d", cut)
 	}
 }
+
+// A frameConn calls touch for the reads and writes that complete a data
+// frame, and not for control frames or partial headers.
+func TestFrameConnTouch(t *testing.T) {
+	text := []byte{0x81, 0x02, 'h', 'i'}
+	ping := []byte{0x89, 0x00}
+	var touches int
+	c := &frameConn{ReadWriteCloser: nopRWC{bytes.NewReader(append(append([]byte{}, ping...), text...))}, touch: func() { touches++ }}
+	buf := make([]byte, len(ping))
+	_, err := c.Read(buf)
+	require.NoError(t, err)
+	assert.Zero(t, touches, "a control frame is not activity")
+	_, err = c.Read(make([]byte, 1)) // half a header
+	require.NoError(t, err)
+	assert.Zero(t, touches, "a partial header is not activity")
+	_, err = c.Read(make([]byte, 8))
+	require.NoError(t, err)
+	assert.Equal(t, 1, touches)
+	_, err = c.Write(text)
+	require.NoError(t, err)
+	assert.Equal(t, 2, touches, "the client's frames count too")
+}
+
+type nopRWC struct{ *bytes.Reader }
+
+func (nopRWC) Write(p []byte) (int, error) { return len(p), nil }
+func (nopRWC) Close() error                { return nil }

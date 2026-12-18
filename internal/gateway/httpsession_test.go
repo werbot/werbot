@@ -143,3 +143,34 @@ func TestHTTPSessionCountsBytes(t *testing.T) {
 	assert.EqualValues(t, 4, c.bytesDown.Load(), "pong")
 	assert.Contains(t, e.metrics(t), `werbot_gateway_session_bytes_total{direction="down"} 4`)
 }
+
+// The request context carries the session's activity mark: Touch from a
+// handler (an upgraded connection's frames) restarts the idle timeout; with
+// no session behind the context it does nothing.
+func TestHTTPRequestCarriesActivity(t *testing.T) {
+	e := newHTTPEnv(t)
+	s, err := e.p.Open(t.Context(), e.req("web"))
+	require.NoError(t, err)
+	e.run(t, s)
+	c := e.p.active.countersOf(s.ID)
+	require.NotNil(t, c)
+
+	var before, after int64
+	theWebHandler.mu.Lock()
+	theWebHandler.onServe = func(r *http.Request) {
+		before = c.last.Load()
+		time.Sleep(20 * time.Millisecond) // the request's own mark is behind us
+		Touch(r.Context())
+		after = c.last.Load()
+	}
+	theWebHandler.mu.Unlock()
+	t.Cleanup(func() { theWebHandler.mu.Lock(); theWebHandler.onServe = nil; theWebHandler.mu.Unlock() })
+
+	assert.Equal(t, http.StatusOK, getPath(s.HTTP.Handler, "/empty").Code)
+	assert.Greater(t, after, before, "Touch on the request's context marks the session's activity")
+
+	assert.NotPanics(t, func() { Touch(t.Context()) })
+	var n int
+	Touch(WithActivity(t.Context(), func() { n++ }))
+	assert.Equal(t, 1, n)
+}

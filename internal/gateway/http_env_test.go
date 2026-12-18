@@ -42,9 +42,16 @@ type webHandler struct {
 	mu      sync.Mutex
 	onClose func()
 	panics  atomic.Bool // Handler panics
+	onServe func(*http.Request)
 }
 
 func (h *webHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	on := h.onServe
+	h.mu.Unlock()
+	if on != nil {
+		on(r)
+	}
 	if r.URL.Path == "/hang" {
 		<-r.Context().Done()
 		return

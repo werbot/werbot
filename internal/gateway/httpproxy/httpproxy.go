@@ -231,7 +231,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	dropWerbotSetCookies(resp.Header)
 	if in := resp.Request.Context().Value(inboundKey{}).(*inbound); resp.StatusCode == http.StatusSwitchingProtocols {
 		if rwc, ok := resp.Body.(io.ReadWriteCloser); ok && p.guard != nil { // an upgraded body is a ReadWriteCloser
-			in.frames = &frameConn{ReadWriteCloser: rwc}
+			in.frames = &frameConn{ReadWriteCloser: rwc, touch: func() { gateway.Touch(resp.Request.Context()) }}
 			resp.Body = in.frames
 		}
 	} else if p.guard != nil {
