@@ -113,6 +113,11 @@ func (a tunnelApps) member(ctx context.Context, orgID, userID uuid.UUID) (tunnel
 	return tunnelUser(a.ids.LookupUser(ctx, orgID, userID))
 }
 
+// Revoke revokes the app session of a token hash in the pool (logout).
+func (a tunnelApps) Revoke(ctx context.Context, gw tunnel.Gateway, tokenHash [32]byte) (bool, error) {
+	return a.sessions.RevokeAppSession(ctx, gw.OrgID, gw.ID, tokenHash)
+}
+
 func (a tunnelApps) TLS(ctx context.Context, gw tunnel.Gateway) ([]byte, []byte, string, error) {
 	t, err := a.gateways.AppsTLS(ctx, gw.OrgID, gw.ID)
 	return t.CertPEM, t.KeyPEM, t.Domain, err

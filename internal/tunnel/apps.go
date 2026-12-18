@@ -22,6 +22,9 @@ type Apps interface {
 	RedeemToken(ctx context.Context, gw Gateway, resourceID uuid.UUID, raw string) (AppRef, error)
 	// Check returns the live app session of a token hash with its user.
 	Check(ctx context.Context, gw Gateway, tokenHash [32]byte) (AppRef, error)
+	// Revoke revokes the app session of a token hash (logout) and reports
+	// whether one was live; none is no error.
+	Revoke(ctx context.Context, gw Gateway, tokenHash [32]byte) (bool, error)
 	// TLS returns the wildcard certificate, its key and the apps domain.
 	TLS(ctx context.Context, gw Gateway) (certPEM, keyPEM []byte, domain string, err error)
 }
@@ -102,6 +105,24 @@ func (h *Handler) CheckAppSession(ctx context.Context, req *connect.Request[gate
 	}
 	return connect.NewResponse(&gatewayv1.CheckAppSessionResponse{SessionId: ref.ID.String(), User: user,
 		ResourceId: ref.ResourceID.String(), ExpiresAt: timestamppb.New(ref.ExpiresAt)}), nil
+}
+
+// RevokeAppSession revokes the app session of a token hash in the caller's
+// pool (logout); idempotent. The hash is never logged.
+func (h *Handler) RevokeAppSession(ctx context.Context, req *connect.Request[gatewayv1.RevokeAppSessionRequest]) (*connect.Response[gatewayv1.RevokeAppSessionResponse], error) {
+	g, err := h.appsCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var hash [32]byte
+	if copy(hash[:], req.Msg.GetTokenHash()) != len(hash) {
+		return nil, errAppTokenLength
+	}
+	revoked, err := h.d.Apps.Revoke(ctx, g, hash)
+	if err != nil {
+		return nil, h.fail(ctx, "revoke app session", err)
+	}
+	return connect.NewResponse(&gatewayv1.RevokeAppSessionResponse{Revoked: revoked}), nil
 }
 
 // GetGatewayTLSCert returns the apps domain, certificate and key of the

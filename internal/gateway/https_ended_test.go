@@ -1,10 +1,10 @@
 package gateway
 
 import (
+	"crypto/sha256"
 	"net/http"
 	"net/netip"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -22,7 +22,7 @@ func (e *httpsEnv) setCheck(err error) {
 		if err != nil {
 			return AppSession{}, err
 		}
-		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.webID, Expires: time.Now().Add(time.Hour)}, nil
+		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.webID}, nil
 	}
 }
 
@@ -82,4 +82,39 @@ func TestHTTPSCheckAppSessionEnded(t *testing.T) {
 	assert.ErrorIs(t, check(errAppAnswer), httpsfront.ErrDenied, "an answer the gateway cannot trust")
 	e.ctl.check = func([32]byte, netip.Addr) (AppSession, error) { return AppSession{}, nil }
 	assert.NoError(t, a.CheckAppSession(t.Context(), [32]byte{}, netip.Addr{}))
+}
+
+// TestFrontLogoutAfterPolicyDenial: logout revokes the app session on the
+// server even while the policy refuses the application; the cookie then
+// goes to the login, also once the policy allows the application again.
+func TestFrontLogoutAfterPolicyDenial(t *testing.T) {
+	e := newHTTPSEnv(t, nil)
+	tun := e.tun
+	live := e.ctl.check
+	e.ctl.am.Lock()
+	e.ctl.check = func(hash [32]byte, ip netip.Addr) (AppSession, error) { // the server: a revoked app session is gone
+		if tun.isRevoked(hash) {
+			return AppSession{}, connect.NewError(connect.CodeNotFound, nil)
+		}
+		return live(hash, ip)
+	}
+	e.ctl.am.Unlock()
+	resp, _ := e.get(t, "/", appToken)
+	require.Equal(t, http.StatusOK, resp.StatusCode, "positive control: the app answers")
+
+	allowed := compileTest(t, e.m, pipePolicies, nil, res{"rweb", "web", "webapp"})
+	e.f.setPolicy(compileTest(t, e.m, pipePolicies+`
+forbid (principal, action, resource == Werbot::Resource::"rweb");`, nil, res{"rweb", "web", "webapp"}))
+	resp, _ = e.get(t, "/", "app-token-denied")
+	require.Equal(t, http.StatusForbidden, resp.StatusCode, "the policy refuses the application")
+
+	resp, _ = e.get(t, "/.werbot/logout", "app-token-denied")
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	assert.Contains(t, resp.Header.Get("Set-Cookie"), "Max-Age=0")
+	assert.True(t, tun.isRevoked(sha256.Sum256([]byte("app-token-denied"))), "the app session is revoked on the server")
+
+	e.f.setPolicy(allowed)
+	nav := e.navigate(t, "/", "app-token-denied")
+	assert.Equal(t, http.StatusFound, nav.StatusCode, "the revoked cookie goes to the login")
+	assert.Equal(t, "/.werbot/login?next=%2F", nav.Header.Get("Location"))
 }

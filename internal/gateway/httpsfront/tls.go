@@ -23,6 +23,8 @@ type certState struct {
 var (
 	errNoDomain = errors.New("apps domain is not set")
 	errNoCert   = errors.New("no apps certificate")
+	// errServerName: a handshake whose server name is no app of the domain.
+	errServerName = errors.New("server name is not under the apps domain")
 )
 
 // loadState checks s and loads it.
@@ -77,8 +79,10 @@ func (f *Front) logCert(err error) {
 	}
 }
 
-// getCertificate serves the loaded certificate. The handshake that finds the
-// state due fetches it again; concurrent ones keep the current one meanwhile.
+// getCertificate serves the loaded certificate to a server name one label
+// under the apps domain; any other name, or none, fails the handshake. The
+// handshake that finds the state due fetches it again; concurrent ones keep
+// the current one meanwhile.
 func (f *Front) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	f.certMu.Lock()
 	now := f.now()
@@ -93,6 +97,9 @@ func (f *Front) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, er
 	st := f.cert.Load()
 	if st == nil {
 		return nil, errNoCert
+	}
+	if _, ok := appLabel(hello.ServerName, st.domain); !ok {
+		return nil, errServerName
 	}
 	return st.cert, nil
 }

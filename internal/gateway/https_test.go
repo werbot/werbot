@@ -27,6 +27,7 @@ import (
 // "web" is the application https://web.apps.example.test.
 type httpsEnv struct {
 	*httpEnv
+	tun    *appsTunnel // the tunnel newHTTPSEnv made; nil for one of the test
 	addr   string
 	roots  *x509.CertPool
 	logs   *syncBuffer
@@ -39,11 +40,12 @@ type httpsEnv struct {
 func newHTTPSEnv(t *testing.T, tun gatewayv1connect.TunnelServiceHandler) *httpsEnv {
 	t.Helper()
 	certPEM, keyPEM := testAppsPair(t)
-	if tun == nil {
-		tun = &appsTunnel{tls: &gatewayv1.GetGatewayTLSCertResponse{CertPem: certPEM, KeyPem: keyPEM,
-			Domain: "apps.example.test", WebUrl: "https://werbot.example.test"}}
-	}
 	e := &httpsEnv{httpEnv: newHTTPEnv(t), roots: x509.NewCertPool(), logs: &syncBuffer{}}
+	if tun == nil {
+		e.tun = &appsTunnel{tls: &gatewayv1.GetGatewayTLSCertResponse{CertPem: certPEM, KeyPem: keyPEM,
+			Domain: "apps.example.test", WebUrl: "https://werbot.example.test"}}
+		tun = e.tun
+	}
 	block, _ := pem.Decode([]byte(certPEM))
 	leaf, err := x509.ParseCertificate(block.Bytes)
 	require.NoError(t, err)

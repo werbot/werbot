@@ -88,6 +88,13 @@ WHERE s.id = @session_id AND s.org_id = @org_id AND a.id = s.app_session_id AND 
   AND a.revoked_at IS NULL
 RETURNING a.id, a.resource_id;
 
+-- name: RevokeAppSessionByToken :one
+-- Revokes the app session of a token hash in the pool; no row when there is
+-- none (unknown, another pool's or organization's, or already revoked).
+UPDATE app_session SET revoked_at = now()
+WHERE token_hash = @token_hash AND org_id = @org_id AND gateway_id = @gateway_id AND revoked_at IS NULL
+RETURNING id, resource_id;
+
 -- name: LiveAppSessionOf :one
 -- Whether app session id is live (not revoked, not expired) for the user,
 -- resource, pool and agent run (none for a person) of a session to start.

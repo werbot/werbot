@@ -1,6 +1,7 @@
 package httpsfront
 
 import (
+	"crypto/sha256"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -126,6 +127,10 @@ func TestCallbackRequiresStateCookie(t *testing.T) {
 	assert.Equal(t, http.StatusSeeOther, resp.StatusCode, "the code was not spent by the refusals")
 }
 
+// TestLogout: logout revokes the app session of the cookie on the server,
+// ends its live session on this instance with ErrLogout, deletes the cookie
+// and returns to Werbot; it never opens a session. A revoke that does not
+// reach the server answers 503 and keeps the cookie.
 func TestLogout(t *testing.T) {
 	e := newEnv(t, nil)
 	resp, _ := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
@@ -138,13 +143,20 @@ func TestLogout(t *testing.T) {
 	assert.Equal(t, []error{ErrLogout}, ends, "the live session ends with logout")
 	assert.Len(t, opens, 1)
 
-	// without a live session the token's session is opened to end it
 	resp, _ = e.get(t, appURL+"/.werbot/logout", "Cookie", appCookie("app-token-2"))
-	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode, "without a live session")
 	opens, ends, calls := e.sessions.snapshot()
-	assert.Equal(t, []string{"grafana app-token-1", "grafana app-token-2"}, opens)
-	assert.Equal(t, []error{ErrLogout, ErrLogout}, ends)
+	assert.Equal(t, []string{"grafana app-token-1"}, opens, "logout opens no session")
+	assert.Equal(t, []error{ErrLogout}, ends)
 	assert.Equal(t, 1, calls, "logout reaches no app")
+	assert.Equal(t, [][32]byte{sha256.Sum256([]byte("app-token-1")), sha256.Sum256([]byte("app-token-2"))}, e.ctl.revoked(),
+		"both app sessions are revoked on the server")
+
+	e.ctl.set(func(c *fakeControl) { c.revokeErr = ErrNotReady })
+	resp, body := e.get(t, appURL+"/.werbot/logout", "Cookie", appCookie("app-token-3"))
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	assert.Equal(t, "werbot: gateway is not ready, try again later\n", body)
+	assert.Empty(t, resp.Header.Values("Set-Cookie"), "the cookie stays for another logout")
 }
 
 // TestAppSecretsNeverLogged: the state, the login code and the app token

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/netip"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -16,8 +15,6 @@ func TestOpenHTTPSession(t *testing.T) {
 	s, err := e.p.Open(t.Context(), e.req("web"))
 	require.NoError(t, err)
 	require.NotNil(t, s.HTTP)
-	assert.Equal(t, appToken, s.HTTP.Token)
-	assert.False(t, s.HTTP.Expires.IsZero())
 
 	assert.Equal(t, [][32]byte{e.hashOf(appToken)}, e.ctl.hashes, "the server gets the SHA-256 of the token")
 	require.Len(t, e.ctl.started, 1)
@@ -42,7 +39,7 @@ func TestOpenHTTPResourceMismatch(t *testing.T) {
 	starts := e.ctl.startCalls
 
 	e.ctl.check = func([32]byte, netip.Addr) (AppSession, error) {
-		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rfake"], Expires: time.Now().Add(time.Hour)}, nil
+		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rfake"]}, nil
 	}
 	_, err = e.p.Open(t.Context(), e.req("web"))
 	require.ErrorIs(t, err, ErrDenied)
@@ -72,7 +69,7 @@ func TestOpenHTTPFailClosed(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoAppSession, "no live app session")
 
 	e.ctl.check = func([32]byte, netip.Addr) (AppSession, error) {
-		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rdenied"], Expires: time.Now().Add(time.Hour)}, nil
+		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rdenied"]}, nil
 	}
 	_, err = e.p.Open(ctx, e.req("denied"))
 	require.ErrorIs(t, err, ErrDenied, "the PDP refuses site.connect")

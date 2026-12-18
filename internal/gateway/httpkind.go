@@ -31,19 +31,16 @@ var (
 var ErrNoAppSession = errors.New("no live app session")
 
 // AppSession is what the server knows of an app session token: the session,
-// its user, the resource it was opened for and when it ends.
+// its user and the resource it was opened for.
 type AppSession struct {
 	ID         uuid.UUID
 	User       User
 	ResourceID uuid.UUID
-	Expires    time.Time
 }
 
 // HTTPSession is the http side of a KindHTTP session. The front serves the
 // requests of its token with Handler once Ready is closed.
 type HTTPSession struct {
-	Token   string        // the app session token; never logged
-	Expires time.Time     // app_session.expires_at
 	Ready   chan struct{} // closed by Run when Handler is set, or on any exit of Run without one
 	Handler http.Handler  // read after <-Ready; nil: the session did not start
 

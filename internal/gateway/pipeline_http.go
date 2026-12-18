@@ -38,7 +38,7 @@ func (p *Pipeline) openApp(ctx context.Context, r OpenRequest) (*Session, error)
 	if err != nil {
 		return nil, err
 	}
-	s.HTTP = &HTTPSession{Token: r.Identity.Value, Expires: app.Expires, Ready: make(chan struct{})}
+	s.HTTP = &HTTPSession{Ready: make(chan struct{})}
 	return s, nil
 }
 

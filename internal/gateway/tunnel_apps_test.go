@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net/netip"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -37,6 +38,7 @@ type appsTunnel struct {
 	tls     *gatewayv1.GetGatewayTLSCertResponse
 	checks  []*gatewayv1.CheckAppSessionRequest
 	redeems []*gatewayv1.RedeemAppCodeRequest
+	revokes [][32]byte // RevokeAppSession calls; a hash is revoked once
 }
 
 func answer[T any](m *T) (*connect.Response[T], error) {
@@ -60,6 +62,22 @@ func (f *appsTunnel) RedeemAppCode(_ context.Context, r *connect.Request[gateway
 	return answer(f.redeem)
 }
 
+func (f *appsTunnel) RevokeAppSession(_ context.Context, r *connect.Request[gatewayv1.RevokeAppSessionRequest]) (*connect.Response[gatewayv1.RevokeAppSessionResponse], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	h := [32]byte(r.Msg.GetTokenHash())
+	revoked := !slices.Contains(f.revokes, h)
+	f.revokes = append(f.revokes, h)
+	return connect.NewResponse(&gatewayv1.RevokeAppSessionResponse{Revoked: revoked}), nil
+}
+
+// isRevoked reports whether the app session of hash was revoked.
+func (f *appsTunnel) isRevoked(hash [32]byte) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.revokes, hash)
+}
+
 func (f *appsTunnel) GetGatewayTLSCert(context.Context, *connect.Request[gatewayv1.GetGatewayTLSCertRequest]) (*connect.Response[gatewayv1.GetGatewayTLSCertResponse], error) {
 	return answer(f.tls)
 }
@@ -80,7 +98,6 @@ func TestTunnelCheckAppSession(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, app, s.ID)
 	assert.Equal(t, res, s.ResourceID)
-	assert.True(t, s.Expires.Equal(exp))
 	assert.Equal(t, testUserID, s.User.ID)
 	assert.Equal(t, []uuid.UUID{team}, s.User.TeamIDs)
 	assert.Equal(t, int64(42), s.User.MFAAgeSeconds)
@@ -176,6 +193,21 @@ func TestTunnelGetGatewayTLSCertCall(t *testing.T) {
 	slog.New(slog.NewTextHandler(&logs, nil)).Error("apps", "error", err)
 	assert.NotContains(t, logs.String(), "PRIVATE KEY")
 	assert.NotContains(t, err.Error(), otherKey[40:80])
+}
+
+// RevokeAppSession sends the token's hash, never the token, and answers
+// whether an app session was live.
+func TestTunnelRevokeAppSession(t *testing.T) {
+	f := &appsTunnel{}
+	c := newAgentTunnel(t, f)
+	hash := sha256.Sum256([]byte("app-token-value"))
+	revoked, err := c.RevokeAppSession(t.Context(), hash)
+	require.NoError(t, err)
+	assert.True(t, revoked)
+	revoked, err = c.RevokeAppSession(t.Context(), hash)
+	require.NoError(t, err)
+	assert.False(t, revoked, "already revoked")
+	assert.Equal(t, [][32]byte{hash, hash}, f.revokes)
 }
 
 // StartSession sends the app session of an http session; none for others.

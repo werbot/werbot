@@ -138,7 +138,7 @@ func newHTTPEnv(t *testing.T) *httpEnv {
 	e.webID = e.m["rweb"]
 	e.ctl = &appCtl{fakeControl: e.f}
 	e.ctl.check = func(_ [32]byte, _ netip.Addr) (AppSession, error) {
-		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.webID, Expires: time.Now().Add(time.Hour)}, nil
+		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.webID}, nil
 	}
 	e.p.ctl = e.ctl
 	e.p.cfg.Recording = func(id uuid.UUID, _, _ int, format string) RecordingSink {

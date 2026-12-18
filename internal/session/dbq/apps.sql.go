@@ -298,6 +298,32 @@ func (q *Queries) RedeemAppLoginCode(ctx context.Context, arg RedeemAppLoginCode
 	return i, err
 }
 
+const revokeAppSessionByToken = `-- name: RevokeAppSessionByToken :one
+UPDATE app_session SET revoked_at = now()
+WHERE token_hash = $1 AND org_id = $2 AND gateway_id = $3 AND revoked_at IS NULL
+RETURNING id, resource_id
+`
+
+type RevokeAppSessionByTokenParams struct {
+	TokenHash []byte
+	OrgID     uuid.UUID
+	GatewayID uuid.UUID
+}
+
+type RevokeAppSessionByTokenRow struct {
+	ID         uuid.UUID
+	ResourceID uuid.UUID
+}
+
+// Revokes the app session of a token hash in the pool; no row when there is
+// none (unknown, another pool's or organization's, or already revoked).
+func (q *Queries) RevokeAppSessionByToken(ctx context.Context, arg RevokeAppSessionByTokenParams) (RevokeAppSessionByTokenRow, error) {
+	row := q.db.QueryRow(ctx, revokeAppSessionByToken, arg.TokenHash, arg.OrgID, arg.GatewayID)
+	var i RevokeAppSessionByTokenRow
+	err := row.Scan(&i.ID, &i.ResourceID)
+	return i, err
+}
+
 const revokeSessionAppSession = `-- name: RevokeSessionAppSession :one
 UPDATE app_session a SET revoked_at = now()
 FROM session s

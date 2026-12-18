@@ -96,6 +96,13 @@ func (a httpsApps) CheckAppSession(ctx context.Context, tokenHash [32]byte, ip n
 	return nil
 }
 
+// RevokeAppSession revokes the app session of a token hash on the server
+// (logout of the front).
+func (a httpsApps) RevokeAppSession(ctx context.Context, tokenHash [32]byte) (bool, error) {
+	revoked, err := a.tc.RevokeAppSession(ctx, tokenHash)
+	return revoked, callErr(err)
+}
+
 // Open opens the KindHTTP session of token on rt and runs it until it ends
 // (End, the drain); its handler is set once it started.
 func (a httpsApps) Open(ctx context.Context, rt httpsfront.Route, token string, ip netip.Addr) (httpsfront.Session, error) {

@@ -64,6 +64,9 @@ service TunnelService {
   // GetGatewayTLSCert returns the apps domain and wildcard certificate of the
   // caller's pool.
   rpc GetGatewayTLSCert(GetGatewayTLSCertRequest) returns (GetGatewayTLSCertResponse);
+  // RevokeAppSession revokes the app session of the SHA-256 of a token in the
+  // caller's pool (logout of the https front); idempotent.
+  rpc RevokeAppSession(RevokeAppSessionRequest) returns (RevokeAppSessionResponse);
 }
 
 message ConnectRequest {
@@ -542,4 +545,15 @@ message GetGatewayTLSCertResponse {
   string key_pem = 2 [debug_redact = true];
   string domain = 3;
   string web_url = 4;
+}
+
+message RevokeAppSessionRequest {
+  // SHA-256 of the app session token
+  bytes token_hash = 1 [(buf.validate.field).bytes.len = 32, debug_redact = true];
+}
+
+// RevokeAppSessionResponse tells whether a live app session was revoked;
+// false: none (unknown, another pool's, or already revoked).
+message RevokeAppSessionResponse {
+  bool revoked = 1;
 }

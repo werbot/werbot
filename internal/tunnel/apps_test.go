@@ -21,11 +21,12 @@ import (
 
 // fakeApps answers the app calls with ref, token and err and records them.
 type fakeApps struct {
-	mu    sync.Mutex
-	ref   AppRef
-	token string
-	err   error
-	calls []appCall
+	mu      sync.Mutex
+	ref     AppRef
+	token   string
+	revoked bool // the answer of Revoke
+	err     error
+	calls   []appCall
 }
 
 // appCall is one call: the caller and what it named.
@@ -56,6 +57,11 @@ func (a *fakeApps) RedeemToken(_ context.Context, g Gateway, resourceID uuid.UUI
 
 func (a *fakeApps) Check(_ context.Context, g Gateway, hash [32]byte) (AppRef, error) {
 	return a.record(appCall{op: "check", g: g, hash: hash})
+}
+
+func (a *fakeApps) Revoke(_ context.Context, g Gateway, hash [32]byte) (bool, error) {
+	_, err := a.record(appCall{op: "revoke", g: g, hash: hash})
+	return a.revoked, err
 }
 
 func (a *fakeApps) TLS(_ context.Context, g Gateway) ([]byte, []byte, string, error) {
@@ -213,5 +219,7 @@ func TestAppsUnimplemented(t *testing.T) {
 	wantCode(t, err, connect.CodeUnimplemented, "")
 	_, err = g.client.RedeemAppCode(ctx, connect.NewRequest(&gatewayv1.RedeemAppCodeRequest{
 		By: &gatewayv1.RedeemAppCodeRequest_Code{Code: appCode}, State: appState, ResourceId: uuid.NewString(), ClientIp: "203.0.113.7"}))
+	wantCode(t, err, connect.CodeUnimplemented, "")
+	_, err = g.client.RevokeAppSession(ctx, connect.NewRequest(&gatewayv1.RevokeAppSessionRequest{TokenHash: hash[:]}))
 	wantCode(t, err, connect.CodeUnimplemented, "")
 }

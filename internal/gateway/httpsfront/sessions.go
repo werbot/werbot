@@ -58,15 +58,10 @@ func (e *entry) ended() bool {
 // CheckTTL ago is checked on the server again.
 func (f *Front) session(ctx context.Context, rt Route, tok token, ip netip.Addr) (Session, error) {
 	k := sessionKey{resource: rt.ResourceID, token: sha256.Sum256([]byte(tok.value))}
-	f.liveMu.Lock()
-	e, ok := f.live[k]
-	if !ok || e.ended() {
-		f.sweep()
-		e = &entry{ready: make(chan struct{})}
-		f.live[k] = e
-		go f.open(e, rt, tok, ip)
+	e, err := f.entryOf(k, rt, tok, ip)
+	if err != nil {
+		return Session{}, err
 	}
-	f.liveMu.Unlock()
 	select {
 	case <-e.ready:
 	case <-ctx.Done():
@@ -79,6 +74,25 @@ func (f *Front) session(ctx context.Context, rt Route, tok token, ip netip.Addr)
 		return Session{}, err
 	}
 	return e.s, nil
+}
+
+// entryOf is the live entry of k, or a new one whose open starts; a new
+// access token (TokenHeader) first takes an attempt of its client's budget
+// (errTooMany past it).
+func (f *Front) entryOf(k sessionKey, rt Route, tok token, ip netip.Addr) (*entry, error) {
+	f.liveMu.Lock()
+	defer f.liveMu.Unlock()
+	if e, ok := f.live[k]; ok && !e.ended() {
+		return e, nil
+	}
+	if tok.header && !f.fails.take(ip, f.now()) {
+		return nil, errTooMany
+	}
+	f.sweep()
+	e := &entry{ready: make(chan struct{})}
+	f.live[k] = e
+	go f.open(e, rt, tok, ip)
+	return e, nil
 }
 
 // recheck checks the app session of e on the server once CheckTTL passed
@@ -133,6 +147,26 @@ func (f *Front) check(e *entry, fl *flight, hash [32]byte, ip netip.Addr) {
 	close(fl.done)
 }
 
+// endLive ends the live session of the token hash on rt on this instance,
+// if there is one, with cause; one still opening is waited for as long as
+// ctx allows.
+func (f *Front) endLive(ctx context.Context, rt Route, hash [32]byte, cause error) {
+	f.liveMu.Lock()
+	e, ok := f.live[sessionKey{resource: rt.ResourceID, token: hash}]
+	f.liveMu.Unlock()
+	if !ok {
+		return
+	}
+	select {
+	case <-e.ready:
+	case <-ctx.Done():
+		return
+	}
+	if e.err == nil {
+		e.s.End(cause)
+	}
+}
+
 // sweep forgets the sessions that are over; the caller holds liveMu.
 // ponytail: a scan of the live sessions per open; opens are once per token
 // and session, index by end time if that shows in profiles.
@@ -161,12 +195,14 @@ func (f *Front) open(e *entry, rt Route, tok token, ip netip.Addr) {
 }
 
 // redeemHeader opens the app session of a TokenHeader token on the server;
-// a refusal is errUnauthenticated.
+// a refusal is errUnauthenticated and is charged to the attempt session
+// reserved for it.
 func (f *Front) redeemHeader(rt Route, tok token, ip netip.Addr) error {
 	if !tok.header {
 		return nil
 	}
 	_, _, err := f.ctl.RedeemAppCode(f.base, Redeem{AccessToken: tok.value, ResourceID: rt.ResourceID, ClientIP: ip})
+	f.fails.done(ip, f.now(), err != nil && !errors.Is(err, ErrNotReady)) // session took the attempt
 	switch {
 	case err == nil:
 		return nil

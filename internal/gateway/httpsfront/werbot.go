@@ -2,6 +2,7 @@ package httpsfront
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -68,8 +69,14 @@ func (f *Front) callback(w http.ResponseWriter, r *http.Request, rt Route) {
 		loginExpired(w)
 		return
 	}
+	ip := clientIP(r)
+	if !f.fails.take(ip, f.now()) {
+		tooMany(w)
+		return
+	}
 	q := r.URL.Query()
-	token, expires, err := f.ctl.RedeemAppCode(r.Context(), Redeem{Code: q.Get("code"), State: sc.Value, ResourceID: rt.ResourceID, ClientIP: clientIP(r)})
+	token, expires, err := f.ctl.RedeemAppCode(r.Context(), Redeem{Code: q.Get("code"), State: sc.Value, ResourceID: rt.ResourceID, ClientIP: ip})
+	f.fails.done(ip, f.now(), err != nil && !errors.Is(err, ErrNotReady))
 	maxAge := int(expires.Sub(f.now()) / time.Second)
 	if errors.Is(err, ErrNotReady) {
 		http.Error(w, ErrNotReady.Error(), http.StatusServiceUnavailable)
@@ -94,13 +101,18 @@ func loginExpired(w http.ResponseWriter) {
 	http.Error(w, "werbot: login expired, open the application from Werbot again", http.StatusForbidden)
 }
 
-// logout ends the session of the cookie (opening it if no request has yet),
-// deletes the cookie and returns to Werbot.
+// logout revokes the app session of the cookie on the server, ends its live
+// session on this instance, deletes the cookie and returns to Werbot; it
+// opens no session. A revoke that does not reach the server answers 503 and
+// keeps the cookie, so the browser can log out again.
 func (f *Front) logout(w http.ResponseWriter, r *http.Request, rt Route, st *certState) {
 	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
-		if s, err := f.session(r.Context(), rt, token{value: c.Value}, clientIP(r)); err == nil {
-			s.End(ErrLogout)
+		hash := sha256.Sum256([]byte(c.Value))
+		if _, err := f.ctl.RevokeAppSession(r.Context(), hash); err != nil {
+			http.Error(w, ErrNotReady.Error(), http.StatusServiceUnavailable)
+			return
 		}
+		f.endLive(r.Context(), rt, hash, ErrLogout)
 	}
 	http.SetCookie(w, werbotCookie(CookieName, "", -1))
 	http.Redirect(w, r, st.webURL+"/", http.StatusSeeOther)

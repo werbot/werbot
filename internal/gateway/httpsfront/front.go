@@ -90,6 +90,9 @@ type Control interface {
 	// the server no longer has the app session; any other error is a
 	// refusal.
 	CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) error
+	// RevokeAppSession revokes the app session of a token hash (logout) and
+	// reports whether one was live; none is no error.
+	RevokeAppSession(ctx context.Context, tokenHash [32]byte) (revoked bool, err error)
 }
 
 // Session is a live gateway http session of one app token.
@@ -122,6 +125,8 @@ type Front struct {
 
 	liveMu sync.Mutex
 	live   map[sessionKey]*entry
+
+	fails failures // refused login attempts per client IP
 }
 
 // New is a front whose hosts route through route: it answers ErrUnknownApp
@@ -229,6 +234,8 @@ func openError(w http.ResponseWriter, err error) {
 		http.Error(w, ErrDenied.Error(), http.StatusForbidden)
 	case errors.Is(err, ErrBusy):
 		http.Error(w, ErrBusy.Error(), http.StatusServiceUnavailable)
+	case errors.Is(err, errTooMany):
+		tooMany(w)
 	default:
 		http.Error(w, ErrNotReady.Error(), http.StatusServiceUnavailable)
 	}

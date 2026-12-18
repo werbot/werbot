@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -130,6 +131,30 @@ func TestTLSCertFromServer(t *testing.T) {
 	_, err = e.handshake(t)
 	var invalid *tls.CertificateVerificationError
 	require.ErrorAs(t, err, &invalid)
+}
+
+// TestTLSServerNameUnderDomain: the pool certificate is served only for a
+// server name that is one label under the apps domain, routed or not and in
+// any case; any other name, or none, fails the handshake. The Host of a
+// request is never compared with it (HTTP/2 connection reuse).
+func TestTLSServerNameUnderDomain(t *testing.T) {
+	e := newEnv(t, nil)
+	for _, name := range []string{"grafana." + domain, "GRAFANA." + domain, "other." + domain} {
+		d := tls.Dialer{Config: &tls.Config{ServerName: name, RootCAs: e.ca.pool, MinVersion: tls.VersionTLS12}}
+		c, err := d.DialContext(t.Context(), "tcp", e.addr)
+		require.NoError(t, err, name)
+		_ = c.Close()
+	}
+	for _, name := range []string{"", domain, "a.grafana." + domain, "grafana.example.test", "grafana" + domain, "." + domain, "grafana." + domain + ".example.test"} {
+		d := tls.Dialer{Config: &tls.Config{ServerName: name, InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}} //nolint:gosec // the server's refusal is under test
+		c, err := d.DialContext(t.Context(), "tcp", e.addr)
+		if err == nil {
+			_ = c.Close()
+		}
+		assert.Error(t, err, "server name %q", name)
+	}
+	resp, _ := e.get(t, appURL+"/", "Host", "wiki."+domain, "Cookie", appCookie("app-token-1"))
+	assert.Equal(t, http.StatusOK, resp.StatusCode, "a request for another app on the same connection's name")
 }
 
 func TestTLSWithoutCertificate(t *testing.T) {

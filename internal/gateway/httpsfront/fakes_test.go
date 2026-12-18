@@ -14,18 +14,40 @@ import (
 // fakeControl serves the TLS state and redeems codes like the server: a
 // code works once, only with its state.
 type fakeControl struct {
-	mu        sync.Mutex
-	state     TLSState
-	tlsErr    error
-	tlsHits   int
-	tlsBlock  bool              // TLS waits for its context to end
-	codes     map[string]string // code → state
-	redeems   []Redeem
-	redeemErr error // every redeem fails with it
-	expires   time.Time
-	checks    int           // CheckAppSession calls
-	checkErr  error         // CheckAppSession answer
-	checkGate chan struct{} // non-nil: CheckAppSession waits for it to close
+	mu         sync.Mutex
+	state      TLSState
+	tlsErr     error
+	tlsHits    int
+	tlsBlock   bool              // TLS waits for its context to end
+	codes      map[string]string // code → state
+	redeems    []Redeem
+	redeemErr  error // every redeem fails with it
+	expires    time.Time
+	checks     int           // CheckAppSession calls
+	checkErr   error         // CheckAppSession answer
+	checkGate  chan struct{} // non-nil: CheckAppSession waits for it to close
+	revokes    [][32]byte    // RevokeAppSession calls
+	revokeErr  error         // RevokeAppSession answer
+	revokeNil  bool          // RevokeAppSession finds no live app session
+	redeemGate chan struct{} // non-nil: RedeemAppCode waits for it to close
+}
+
+// RevokeAppSession records the hash and answers revoked (not with
+// revokeNil), or revokeErr.
+func (c *fakeControl) RevokeAppSession(_ context.Context, hash [32]byte) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.revokeErr != nil {
+		return false, c.revokeErr
+	}
+	c.revokes = append(c.revokes, hash)
+	return !c.revokeNil, nil
+}
+
+func (c *fakeControl) revoked() [][32]byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([][32]byte(nil), c.revokes...)
 }
 
 func (c *fakeControl) TLS(ctx context.Context) (TLSState, error) {
@@ -60,6 +82,12 @@ func (c *fakeControl) set(f func(c *fakeControl)) {
 }
 
 func (c *fakeControl) RedeemAppCode(_ context.Context, r Redeem) (string, time.Time, error) {
+	c.mu.Lock()
+	gate := c.redeemGate
+	c.mu.Unlock()
+	if gate != nil {
+		<-gate
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.redeems = append(c.redeems, r)

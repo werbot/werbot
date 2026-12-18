@@ -51,7 +51,7 @@ func appSessionOf(m *gatewayv1.CheckAppSessionResponse) (AppSession, error) {
 	if ierr != nil || rerr != nil || m.GetExpiresAt() == nil {
 		return AppSession{}, errAppAnswer
 	}
-	return AppSession{ID: id, User: u, ResourceID: res, Expires: m.GetExpiresAt().AsTime()}, nil
+	return AppSession{ID: id, User: u, ResourceID: res}, nil
 }
 
 // RedeemAppCode spends a login code with the state of its browser for
@@ -81,6 +81,18 @@ func (c *tunnelClient) redeemApp(ctx context.Context, r *gatewayv1.RedeemAppCode
 		return uuid.Nil, "", time.Time{}, errAppAnswer
 	}
 	return id, resp.Msg.GetToken(), resp.Msg.GetExpiresAt().AsTime(), nil
+}
+
+// RevokeAppSession revokes the app session of a token hash in this
+// instance's pool (logout) and reports whether one was live.
+func (c *tunnelClient) RevokeAppSession(ctx context.Context, tokenHash [32]byte) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
+	defer cancel()
+	resp, err := c.conn.Load().rpc.RevokeAppSession(ctx, connect.NewRequest(&gatewayv1.RevokeAppSessionRequest{TokenHash: tokenHash[:]}))
+	if err != nil {
+		return false, err
+	}
+	return resp.Msg.GetRevoked(), nil
 }
 
 // GetGatewayTLSCert returns the apps certificate of this instance's pool,

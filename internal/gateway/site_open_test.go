@@ -44,7 +44,7 @@ func (e *httpEnv) setSite(t *testing.T, policies, upstream string) {
 	}
 	e.f.setPolicy(pol)
 	e.ctl.check = func([32]byte, netip.Addr) (AppSession, error) {
-		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rapp"], Expires: time.Now().Add(time.Hour)}, nil
+		return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rapp"]}, nil
 	}
 }
 
@@ -124,7 +124,7 @@ func TestSiteAgentNeedsPolicy(t *testing.T) {
 		e.f.setPolicy(pol)
 		agent(e)
 		e.ctl.check = func([32]byte, netip.Addr) (AppSession, error) {
-			return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rapp"], Expires: time.Now().Add(time.Hour)}, nil
+			return AppSession{ID: e.appID, User: e.f.user, ResourceID: e.m["rapp"]}, nil
 		}
 		sess, err := e.p.Open(t.Context(), e.req("app"))
 		if err == nil {

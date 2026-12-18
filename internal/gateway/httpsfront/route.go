@@ -11,11 +11,18 @@ func (f *Front) routeHost(host, domain string) (Route, error) {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	label, ok := strings.CutSuffix(strings.ToLower(host), "."+domain)
-	if !ok || label == "" || strings.Contains(label, ".") {
+	label, ok := appLabel(host, domain)
+	if !ok {
 		return Route{}, ErrUnknownApp
 	}
 	return f.route(label)
+}
+
+// appLabel is the label of name when name is one label under domain,
+// ignoring case.
+func appLabel(name, domain string) (string, bool) {
+	label, ok := strings.CutSuffix(strings.ToLower(name), "."+domain)
+	return label, ok && label != "" && !strings.Contains(label, ".")
 }
 
 // namespace reports whether p, once cleaned, is under /.werbot and returns
