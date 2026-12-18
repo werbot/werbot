@@ -534,12 +534,15 @@ linters:
       - { path: ^internal/e2e/, text: werbot-db-direct }
       # tests open test-local system transactions; TestSystemCallersList skips tests too
       - { path: _test\.go$, text: werbot-system-callers }
+      # Ruling T7: the werbottest harness opens test system transactions (werbottest.System); TestSystemCallersList skips it too
+      - { path: ^pkg/werbot/werbottest/tenant\.go$, text: werbot-system-callers }
+      # Ruling T7: sdkcompat keeps every v1 Host method compiling, the deprecated Host.DB included
+      - { path: ^test/sdkcompat/, linters: [staticcheck], text: 'sdk\.Host\)\.DB is deprecated' }
       # system_callers:begin
       # One line per package directory; the comment lists exactly the dbx.Reason constants it passes.
       # TestSystemCallersList (internal/platform/dbx/callers_test.go) checks this block against the code both ways.
       # A new caller or reason needs a plan Task-5 row or a ruling (stage 42, Ruling C17).
-      # internal/access ReasonModule: sdkApprovals.Get until Task 7 moves it to InOrg (Ruling C17).
-      - { path: '^internal/access/[^/]+$', text: werbot-system-callers } # ReasonMaintenance ReasonModule
+      - { path: '^internal/access/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
       - { path: '^internal/agentic/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
       - { path: '^internal/app/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
       - { path: '^internal/audit/[^/]+$', text: werbot-system-callers } # ReasonPartitions ReasonRetention
@@ -548,6 +551,7 @@ linters:
       - { path: '^internal/identity/oauth/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonBootstrap ReasonMaintenance
       - { path: '^internal/identity/oidclogin/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonMaintenance
       - { path: '^internal/inventory/[^/]+$', text: werbot-system-callers } # ReasonEnroll ReasonMaintenance ReasonTunnel
+      - { path: '^internal/modules/[^/]+$', text: werbot-system-callers } # ReasonModule
       - { path: '^internal/platform/rate/[^/]+$', text: werbot-system-callers } # ReasonRate
       - { path: '^internal/platform/tlsca/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
       - { path: '^internal/policy/[^/]+$', text: werbot-system-callers } # ReasonMaintenance

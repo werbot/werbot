@@ -45,7 +45,21 @@ type Module struct {
 // Host is the shared infrastructure the core hands to a module in Init. Only
 // the core implements Host: a minor release may add methods to it.
 type Host interface {
+	// Deprecated: the pool runs as werbot_app with an empty organization context and sees no rows; use InOrg or System.
 	DB() *pgxpool.Pool
+	// InOrg runs fn in a transaction in orgID (row-level security) as the
+	// caller of ctx (Auth().Principal; none: no user). uuid.Nil is an error
+	// before any transaction.
+	InOrg(ctx context.Context, orgID uuid.UUID, fn func(pgx.Tx) error) error
+	// System runs fn in a transaction that sees every organization. reason is
+	// "module:<Name>:<why>" with why matching ^[a-z_]{1,32}$; any other is
+	// the error sdk: invalid System reason "<reason>", before a transaction.
+	System(ctx context.Context, reason string, fn func(pgx.Tx) error) error
+	// WithOrg returns ctx in orgID for the Host services that take no tx and
+	// no orgID (Approvals().Get, Decide, RevokeGrants) outside a request or
+	// an organization's job: they use the principal's organization, else
+	// this one (a job's org_id), else fail.
+	WithOrg(ctx context.Context, orgID uuid.UUID) context.Context
 	// Handle mounts h on pattern. Call it only from Init. pattern has no
 	// HTTP method and starts with /werbot.ee.v1. (Connect) or
 	// /api/ee/<Name>/ (HTTP). The core answers before h while the module is

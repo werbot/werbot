@@ -52,7 +52,7 @@ func TestApprovalsView(t *testing.T) {
 	_, _, err = e.svc.Approvals().View(bg, req.ID)
 	assert.ErrorIs(t, err, sdk.ErrNotFound, "no principal")
 
-	got, err := e.svc.Approvals().Get(bg, req.ID)
+	got, err := e.svc.Approvals().Get(orgOf(e.f), req.ID)
 	require.NoError(t, err)
 	assert.Equal(t, new(42), got.Risk)
 	assert.Equal(t, []map[string]string{{"env": "prod"}}, got.ResourceLabels)

@@ -2,12 +2,20 @@ package modules
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
+	"strings"
 	"sync/atomic"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/tenancy"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -56,6 +64,33 @@ func grantOf(mod sdk.Module, license func(sdk.Feature) sdk.Grant) sdk.Grant {
 }
 
 func (m *module) DB() *pgxpool.Pool { return m.host.cfg.Pool }
+
+// InOrg runs fn as werbot_app in orgID, as the user of the principal of ctx
+// (none: no user).
+func (m *module) InOrg(ctx context.Context, orgID uuid.UUID, fn func(pgx.Tx) error) error {
+	p, _ := principal.From(ctx)
+	return dbx.InOrg(ctx, m.host.cfg.Pool, orgID, p.UserID, fn)
+}
+
+// systemWhy is the part of a module's System reason after "module:<Name>:".
+var systemWhy = regexp.MustCompile(`^[a-z_]{1,32}$`)
+
+// System runs fn as werbot_system under dbx.ReasonModule after it checks
+// and logs the module's own reason.
+func (m *module) System(ctx context.Context, reason string, fn func(pgx.Tx) error) error {
+	why, ok := strings.CutPrefix(reason, "module:"+m.m.Name+":")
+	if !ok || !systemWhy.MatchString(why) {
+		return fmt.Errorf("sdk: invalid System reason %q", reason)
+	}
+	m.logger.Debug("db system tx", "reason", reason)
+	return dbx.System(ctx, m.host.cfg.Pool, dbx.ReasonModule, fn)
+}
+
+// WithOrg is tenancy.WithOrg: the organization of the Host services that
+// take neither a tx nor an organization.
+func (m *module) WithOrg(ctx context.Context, orgID uuid.UUID) context.Context {
+	return tenancy.WithOrg(ctx, orgID)
+}
 
 func (m *module) License(f sdk.Feature) sdk.Grant {
 	enforce, configure := m.host.cfg.Grant(string(f))

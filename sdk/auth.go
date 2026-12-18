@@ -147,7 +147,9 @@ type Identity interface {
 	// orgID; an existing membership keeps its role and stays disabled when
 	// it is (Reactivate enables it). created reports a new user, which has
 	// no password: it signs in only through an identity provider. An email
-	// without a local part and a domain is ErrInvalidArgument.
+	// without a local part and a domain is ErrInvalidArgument. It looks up
+	// users of the whole installation: call it with the tx of
+	// Host.System("module:<Name>:provision").
 	Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error)
 	// ApplyRoleMapping sets the role of userID in ref.OrgID from the role
 	// rules of ref.Mapping over groups: the highest match, "member" when no

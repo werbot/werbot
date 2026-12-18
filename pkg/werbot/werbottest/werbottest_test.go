@@ -155,7 +155,7 @@ func TestRecheckUnlicensedSkipped(t *testing.T) {
 func (s *Server) lastQueue(t *testing.T, kind string) string {
 	t.Helper()
 	var queue string
-	require.NoError(t, dbtest.SystemPool(t, s.Pool).QueryRow(context.Background(),
+	require.NoError(t, s.Pool.QueryRow(context.Background(),
 		"SELECT queue FROM river_job WHERE kind = $1 ORDER BY id DESC LIMIT 1", kind).Scan(&queue))
 	return queue
 }

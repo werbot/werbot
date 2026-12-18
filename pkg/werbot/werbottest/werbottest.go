@@ -63,11 +63,14 @@ type Options struct {
 
 // Server is one werbot-server started by Start.
 type Server struct {
-	URL            string        // http://127.0.0.1:<port>
-	Pool           *pgxpool.Pool // its database
-	Client         *http.Client  // signed in as the owner
+	URL string // http://127.0.0.1:<port>
+	// Pool is its database as werbot_system: the SQL of tests sees and
+	// writes every organization. The server itself runs as werbot_app.
+	Pool           *pgxpool.Pool
+	Client         *http.Client // signed in as the owner
 	OrgID, OwnerID uuid.UUID
 	GatewaySSHAddr string // the SSH address of the embedded gateway; "" without Options.Gateway
+	secretKey      string // WERBOT_SECRET_KEY of the server
 }
 
 // DB is a fresh database with the core migrations and those of the modules
@@ -115,7 +118,7 @@ func Start(t testing.TB, opts Options) *Server {
 		}
 	})
 	vars, stopped := r.vars, r.stopped
-	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: pool}
+	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: dbtest.SystemPool(t, pool), secretKey: vars["WERBOT_SECRET_KEY"]}
 	s.setup(t)
 	if opts.Gateway {
 		s.GatewaySSHAddr = vars["WERBOT_GATEWAY_SSH_ADDR"]
@@ -187,7 +190,7 @@ func (s *Server) SetLicense(t testing.TB, features []sdk.Feature, expiresAt time
 		p.Features = append(p.Features, string(f))
 	}
 	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, dbtest.SystemPool(t, s.Pool), func(tx pgx.Tx) error {
+	require.NoError(t, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, "SELECT id::text FROM installation").Scan(&p.Aud); err != nil {
 			return err
 		}
@@ -210,12 +213,12 @@ func (s *Server) SetLicense(t testing.TB, features []sdk.Feature, expiresAt time
 func (s *Server) DeleteLicense(t testing.TB) {
 	t.Helper()
 	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, dbtest.SystemPool(t, s.Pool), func(tx pgx.Tx) error { return changeLicense(ctx, tx, "") }))
+	require.NoError(t, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return changeLicense(ctx, tx, "") }))
 	s.waitLicense(t, license.StatusNone, nil)
 }
 
 // changeLicense deletes the license, runs insert (none: "") and notifies
-// every replica in tx, a werbot_system tx: werbot_app only reads license.
+// every replica in tx, a tx of Server.Pool: werbot_app only reads license.
 func changeLicense(ctx context.Context, tx pgx.Tx, insert string, args ...any) error {
 	_, err := tx.Exec(ctx, "DELETE FROM license")
 	if err == nil && insert != "" {

@@ -47,7 +47,11 @@ type Jobs interface {
 	// starts (startup or a new grant), then every interval. Call it only from
 	// Init.
 	Periodic(kind string, every time.Duration, args any)
-	// Insert enqueues kind with args in tx.
+	// Insert enqueues kind with args in tx. The JSON of args names the
+	// job's organization in the key "org_id" (a non-nil uuid): the worker
+	// runs in it (WithOrg). Only a kind of Periodic, which runs over the
+	// whole installation, may go without it; any other is refused with
+	// "sdk: job args without org".
 	Insert(ctx context.Context, tx pgx.Tx, kind string, args any, opts InsertOpts) error
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()

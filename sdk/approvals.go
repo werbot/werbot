@@ -131,16 +131,19 @@ type ApprovalHook interface {
 // Approvals are the core approval services a module may use. Only the core
 // implements Approvals: a minor release may add methods to it.
 type Approvals interface {
-	// Decide votes as actorUserID with via (not ViaUI or ViaOnCall). It
-	// uses its own connection: never call it from a hook or rule while the
+	// Decide votes as actorUserID with via (not ViaUI or ViaOnCall) on an
+	// approval of the caller's organization (as in Get). It uses its own
+	// connection: never call it from a hook or rule while the
 	// core holds its tx; use AddVote there.
 	Decide(ctx context.Context, approvalID, actorUserID uuid.UUID, decision, comment, via string) error
 	// AddVote votes v as the system in tx, on an approval of tx's
 	// organization; it uses no other connection.
 	AddVote(ctx context.Context, tx pgx.Tx, approvalID uuid.UUID, v Vote) error
-	// Get returns an approval of any organization. It uses its own
-	// connection: never call it from a hook or rule while the core holds
-	// its tx.
+	// Get returns an approval of the caller's organization: the principal's
+	// of ctx, else the one of Host.WithOrg or of the job; without one it
+	// fails, another organization's approval is ErrNotFound. It uses its
+	// own connection: never call it from a hook or rule while the core
+	// holds its tx.
 	Get(ctx context.Context, approvalID uuid.UUID) (Approval, error)
 	// AddApprovers adds userIDs to the current step of the approval.
 	AddApprovers(ctx context.Context, tx pgx.Tx, approvalID uuid.UUID, userIDs []uuid.UUID, source string) error
@@ -151,9 +154,10 @@ type Approvals interface {
 	// writes its audit event.
 	SetPolicyRule(ctx context.Context, tx pgx.Tx, orgID, policyID uuid.UUID, rule string) error
 	// RevokeGrants ends the unrevoked, unexpired grants of an approval of
-	// any organization now, each audited as access.grant.revoke by the
-	// system with reason (at most 1024 characters) and source (matches
-	// ^[a-z]{1,16}$), and returns how many it ended; a repeat ends none.
+	// the caller's organization (as in Get) now, each audited as
+	// access.grant.revoke by the system with reason (at most 1024
+	// characters) and source (matches ^[a-z]{1,16}$), and returns how many
+	// it ended; a repeat ends none.
 	// It uses its own connection: never call it from a hook or rule while
 	// the core holds its tx.
 	RevokeGrants(ctx context.Context, approvalID uuid.UUID, reason, source string) (int, error)

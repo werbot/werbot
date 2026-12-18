@@ -58,8 +58,8 @@ func (s *Service) sdkOf(row dbq.GetApprovalAnyOrgRow) (sdk.Approval, error) {
 	return a.sdk(), nil
 }
 
-// RevokeGrants ends the live grants of approval approvalID of any
-// organization; see RevokeApprovalGrants.
+// RevokeGrants ends the live grants of approval approvalID of the caller's
+// organization (Get); see RevokeApprovalGrants.
 func (x sdkApprovals) RevokeGrants(ctx context.Context, approvalID uuid.UUID, reason, source string) (int, error) {
 	a, err := x.Get(ctx, approvalID)
 	if err != nil {

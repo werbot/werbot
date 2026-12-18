@@ -120,7 +120,7 @@ func TestHostApprovals(t *testing.T) {
 	var h sdk.Host
 	newTestHost(t, Config{Access: access.New(pool, nil, nil, access.Config{})}, grants{},
 		sdk.Module{Name: "m", Init: func(_ context.Context, host sdk.Host) error { h = host; return nil }})
-	_, err := h.Approvals().Get(t.Context(), uuid.New())
+	_, err := h.Approvals().Get(h.WithOrg(t.Context(), f.OrgID), uuid.New())
 	require.ErrorIs(t, err, sdk.ErrNotFound)
 	var got []uuid.UUID
 	require.NoError(t, dbx.InOrg(t.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) (err error) {
@@ -231,10 +231,10 @@ func TestHostChannelGatesChatVotes(t *testing.T) {
 		Duration: time.Hour, Reason: "x"})
 	require.NoError(t, err)
 
-	err = h.Approvals().Decide(t.Context(), a.ID, f.AdminID, sdk.VoteApprove, "", "slack")
+	err = h.Approvals().Decide(h.WithOrg(t.Context(), f.OrgID), a.ID, f.AdminID, sdk.VoteApprove, "", "slack")
 	require.ErrorIs(t, err, sdk.ErrNotEligible)
 	assert.ErrorContains(t, err, "chat approval is disabled by policy")
 	_, err = sys.Exec(t.Context(), "UPDATE approval_policy SET chat_approve = true WHERE id = $1", pol)
 	require.NoError(t, err)
-	require.NoError(t, h.Approvals().Decide(t.Context(), a.ID, f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: chat approval on")
+	require.NoError(t, h.Approvals().Decide(h.WithOrg(t.Context(), f.OrgID), a.ID, f.AdminID, sdk.VoteApprove, "", "slack"), "positive control: chat approval on")
 }

@@ -15,6 +15,8 @@ import (
 	"github.com/werbot/werbot/internal/access/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/tenancy"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -145,13 +147,20 @@ func grantSettings(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) (Setti
 		GrantMaxTTL: time.Duration(r.GrantMaxTtlSecs) * time.Second}, err
 }
 
-// Get returns approval id of any organization with its title, URL, policy,
-// the end of its live grants, its risk and, while a policy context provider
-// is active, its facts.
+// Get returns approval id of the caller's organization (callerOrg) with its
+// title, URL, policy, the end of its live grants, its risk and, while a
+// policy context provider is active, its facts.
 func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approval, error) {
+	org, user, err := callerOrg(ctx)
+	if err != nil {
+		return sdk.Approval{}, err
+	}
 	var out sdk.Approval
-	err := dbx.System(ctx, x.s.pool, dbx.ReasonModule, func(tx pgx.Tx) error {
+	err = dbx.InOrg(ctx, x.s.pool, org, user, func(tx pgx.Tx) error {
 		row, err := newStore(tx).GetApprovalAnyOrg(ctx, approvalID)
+		if err == nil && row.Approval.OrgID != org {
+			err = pgx.ErrNoRows
+		}
 		if err != nil {
 			return err
 		}
@@ -164,6 +173,19 @@ func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approv
 		return sdk.Approval{}, sdkErr(errApprovalNotFound)
 	}
 	return out, err
+}
+
+// callerOrg is the organization and user of a module call that takes no tx
+// and no organization: the principal's, else the organization of ctx (a
+// job's org_id or Host.WithOrg) without a user; none is dbx.ErrNoOrg.
+func callerOrg(ctx context.Context) (org, user uuid.UUID, err error) {
+	if p, ok := principal.From(ctx); ok {
+		return p.OrgID, p.UserID, nil
+	}
+	if org, ok := tenancy.OrgFrom(ctx); ok {
+		return org, uuid.Nil, nil
+	}
+	return uuid.Nil, uuid.Nil, dbx.ErrNoOrg
 }
 
 // AddApprovers adds the enabled members among userIDs, but the requester,
