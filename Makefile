@@ -160,7 +160,7 @@ e2e-upgrade:
 	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
 	$(UPGRADE) down -v --remove-orphans; exit $$rc
 
-REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
+REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml -f test/targets/apps.yaml --profile p3
 REDTEAM_RUN ?=
 
 # red-team scenarios (test/redteam) on the cluster stand under their own

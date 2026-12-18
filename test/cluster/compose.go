@@ -192,12 +192,12 @@ func buildStand(ctx context.Context) error {
 	return buildWerbot(ctx) // werbot connect on this host (scenario 14, L1)
 }
 
-// buildTargets builds the static echo target (ruling C5) and SSH target
-// (stage 16 ruling G3) with env (linuxEnv: the docker server's architecture)
-// into the bin directory, and writes the certificates before any container
-// that trusts them starts.
+// buildTargets builds the static echo target (ruling C5), SSH target
+// (stage 16 ruling G3) and web application (test/targets/apps.yaml) with
+// env (linuxEnv: the docker server's architecture) into the bin directory,
+// and writes the certificates before any container that trusts them starts.
 func buildTargets(ctx context.Context, env []string) error {
-	for _, name := range []string{"echotarget", "sshtarget"} {
+	for _, name := range []string{"echotarget", "sshtarget", "httpecho"} {
 		if err := goBuild(ctx, env, filepath.Join(binDir, name), "./internal/e2e/"+name); err != nil {
 			return err
 		}

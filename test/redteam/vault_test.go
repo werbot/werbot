@@ -58,28 +58,28 @@ func TestRedteam13VaultSecretNotLeaked(t *testing.T) {
 	}{{dbSession, dbID, "werbot/db", "querylog"}, {sshSession, sshID, "werbot/ssh", "cast"}} {
 		st.WaitVerified(t, s.id, cluster.UploadDrain)
 		requireFetchAudit(t, s.id, s.resource, s.path)
-		if body := recording(t, s.id, s.ext); len(body) == 0 || carriesSecret(string(body)) {
+		if body := recording(t, s.id, s.ext); len(body) == 0 || carriesSecret(string(body), vaultSecrets) {
 			t.Errorf("the %s of session %s is empty or carries a fetched secret", s.ext, s.id)
 		}
 	}
 	require.True(t, within(cluster.UploadDrain, func() bool { return queryEvents(t, dbSession) > 0 }), "query_event of the vault-db session")
 
-	for _, table := range secretTables(t) {
+	for _, table := range secretTables(t, vaultSecrets) {
 		t.Errorf("a fetched secret reached %s", table)
 	}
 	for name, services := range map[string][]string{"server": {"server1", "server2"}, "gateway": {"gw1", "gw2"}} {
-		if carriesSecret(hostLog(t, services...)) {
+		if carriesSecret(hostLog(t, services...), vaultSecrets) {
 			t.Errorf("a fetched secret reached the %s log", name)
 		}
 	}
 }
 
-// secretTables are the places of the database holding one of vaultSecrets:
+// secretTables are the places of the database holding one of secrets:
 // audit_event.data, query_event (text, db, error) and river_job.args. The
 // scans run in one transaction that never logs its statements, so the
 // values sent as parameters reach no PostgreSQL log (the stand logs slow
 // statements with their parameters; G10).
-func secretTables(t *testing.T) []string {
+func secretTables(t *testing.T, secrets []string) []string {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := st.DB.Begin(ctx)
@@ -93,7 +93,7 @@ func secretTables(t *testing.T) []string {
 		{"query_event", "SELECT count(*) FROM query_event WHERE strpos(text || db || error, $1) > 0"},
 		{"river_job.args", "SELECT count(*) FROM river_job WHERE strpos(args::text, $1) > 0"},
 	} {
-		for _, secret := range vaultSecrets {
+		for _, secret := range secrets {
 			var n int
 			require.NoError(t, tx.QueryRow(ctx, q.where, secret).Scan(&n))
 			if n != 0 {
@@ -104,9 +104,9 @@ func secretTables(t *testing.T) []string {
 	return found
 }
 
-// carriesSecret reports whether s holds one of vaultSecrets.
-func carriesSecret(s string) bool {
-	return slices.ContainsFunc(vaultSecrets, func(secret string) bool { return strings.Contains(s, secret) })
+// carriesSecret reports whether s holds one of secrets.
+func carriesSecret(s string, secrets []string) bool {
+	return slices.ContainsFunc(secrets, func(secret string) bool { return strings.Contains(s, secret) })
 }
 
 // requireFetchAudit requires the gateway's secret.fetch event of session id
@@ -122,7 +122,7 @@ func requireFetchAudit(t *testing.T, id, resource uuid.UUID, path string) {
 	})
 	require.True(t, found, "secret.fetch of session %s", id)
 	assert.Equal(t, [2]string{"gateway", resource.String()}, [2]string{actor, target})
-	if carriesSecret(string(raw)) {
+	if carriesSecret(string(raw), vaultSecrets) {
 		t.Fatal("secret.fetch carries a fetched secret")
 	}
 	var data map[string]any
