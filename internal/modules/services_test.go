@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -87,14 +88,17 @@ func TestHostServices(t *testing.T) {
 	}})
 
 	t.Run("audit", func(t *testing.T) {
-		require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		require.NoError(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			require.NoError(t, h.Audit(ctx, tx, sdk.AuditEvent{OrgID: f.OrgID, ActorUserID: &f.OwnerID, Action: "t.change",
 				TargetType: "t", TargetID: "1", Data: struct {
 					N int `json:"n"`
 				}{7}}))
-			require.NoError(t, h.Audit(ctx, tx, sdk.AuditEvent{Action: "t.tick"}))
 			assert.Error(t, h.Audit(ctx, tx, sdk.AuditEvent{Action: "t.bad", Data: []int{1}}), "data must be an object")
 			return nil
+		}))
+		// An event of no organization is written in a system tx (Host.System).
+		require.NoError(t, dbx.System(ctx, pool, dbx.ReasonModule, func(tx pgx.Tx) error {
+			return h.Audit(ctx, tx, sdk.AuditEvent{Action: "t.tick"})
 		}))
 		var kind, data string
 		var org *uuid.UUID
@@ -168,21 +172,21 @@ func TestHostServices(t *testing.T) {
 	})
 
 	t.Run("mail", func(t *testing.T) {
-		require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		require.NoError(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, To: []string{"x@example.com", "x@example.com"}, ToRoles: []string{principal.RoleOwner},
 				Template: "alert", Data: map[string]string{"what": "db"}})
 		}))
 		var owner string
 		require.NoError(t, sys.QueryRow(ctx, "SELECT email FROM users WHERE id = $1", f.OwnerID).Scan(&owner))
 		assert.ElementsMatch(t, []string{"x@example.com", owner}, mails.To(name+".alert"), "each address once; only owners")
-		assert.Error(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		assert.Error(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, To: []string{"x@example.com"}, Template: "nope"})
 		}))
 		many := make([]string, 51)
 		for i := range many {
 			many[i] = uuid.NewString() + "@example.com"
 		}
-		assert.Error(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		assert.Error(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, To: many, Template: "alert"})
 		}), "over 50 addresses")
 	})
@@ -202,7 +206,7 @@ func TestHostMailSkipsDisabled(t *testing.T) {
 	h := keepHost(t, Config{Pool: pool, Box: newTestBox(t), Metrics: metrics.NewRegistry(), Emails: mails}, sdk.Module{Name: "td",
 		MailTemplates: map[string]sdk.MailTemplate{"alert": {Subject: "a", HTML: `{{define "content"}}a{{end}}`}}})
 
-	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	require.NoError(t, dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 		return h.Mail(ctx, tx, sdk.Mail{OrgID: f.OrgID, ToRoles: []string{principal.RoleOwner}, Template: "alert"})
 	}))
 	email := func(id uuid.UUID) (e string) {

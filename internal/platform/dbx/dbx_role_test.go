@@ -124,21 +124,24 @@ func TestSystemMetric(t *testing.T) {
 func TestRollbackOnError(t *testing.T) {
 	pool, _ := tracedPool(t)
 	ctx := context.Background()
-	insert := func(name string) func(pgx.Tx) error {
+	// insert adds the organization id named name: werbot_app may write only
+	// the organization of its context.
+	insert := func(id uuid.UUID, name string) func(pgx.Tx) error {
 		return func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, "INSERT INTO organization (name) VALUES ($1)", name)
+			_, err := tx.Exec(ctx, "INSERT INTO organization (id, name) VALUES ($1, $2)", id, name)
 			return err
 		}
 	}
-	require.NoError(t, dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, insert("kept")), "control: a commit")
+	kept := uuid.New()
+	require.NoError(t, dbx.InOrg(ctx, pool, kept, uuid.Nil, insert(kept, "kept")), "control: a commit")
 	require.Equal(t, 1, orgCount(t, pool, "kept"))
 
-	boom := errors.New("boom")
-	failing := func(tx pgx.Tx) error { require.NoError(t, insert("rolled")(tx)); return boom }
-	require.ErrorIs(t, dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, failing), boom)
+	boom, org := errors.New("boom"), uuid.New()
+	failing := func(tx pgx.Tx) error { require.NoError(t, insert(org, "rolled")(tx)); return boom }
+	require.ErrorIs(t, dbx.InOrg(ctx, pool, org, uuid.Nil, failing), boom)
 	require.ErrorIs(t, dbx.System(ctx, pool, dbx.ReasonMaintenance, failing), boom)
-	panicking := func(tx pgx.Tx) error { require.NoError(t, insert("rolled")(tx)); panic("boom") }
-	assert.PanicsWithValue(t, "boom", func() { _ = dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, panicking) })
+	panicking := func(tx pgx.Tx) error { require.NoError(t, insert(org, "rolled")(tx)); panic("boom") }
+	assert.PanicsWithValue(t, "boom", func() { _ = dbx.InOrg(ctx, pool, org, uuid.Nil, panicking) })
 	assert.PanicsWithValue(t, "boom", func() { _ = dbx.System(ctx, pool, dbx.ReasonMaintenance, panicking) })
 	assert.Zero(t, orgCount(t, pool, "rolled"))
 	assert.Zero(t, pool.Stat().AcquiredConns(), "every connection went back")

@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/sdk"
@@ -203,14 +205,20 @@ func TestHostPolicyCreateCustom(t *testing.T) {
 	const cedar = writeForbid
 	// create runs CreateCustom in a module tx; commit commits it whatever
 	// CreateCustom answered, like a module that ignores the error.
-	create := func(ctx context.Context, in sdk.CustomPolicyInput, commit bool) (uuid.UUID, error) {
+	create := func(ctx context.Context, in sdk.CustomPolicyInput, commit bool) (id uuid.UUID, err error) {
 		t.Helper()
-		tx, err := pool.Begin(ctx)
-		require.NoError(t, err)
-		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-		id, err := pol.CreateCustom(ctx, tx, in)
+		rollback := errors.New("rollback")
+		txErr := dbx.InOrg(ctx, pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+			id, err = pol.CreateCustom(ctx, tx, in)
+			if commit {
+				return nil
+			}
+			return rollback
+		})
 		if commit {
-			require.NoError(t, tx.Commit(ctx), "the refusal leaves tx usable")
+			require.NoError(t, txErr, "the refusal leaves tx usable")
+		} else {
+			require.ErrorIs(t, txErr, rollback, "fn ran and rolled the tx back")
 		}
 		return id, err
 	}

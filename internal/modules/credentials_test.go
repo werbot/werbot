@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/sdk"
 )
@@ -49,7 +51,7 @@ func TestCredentialsInfoReplace(t *testing.T) {
 	require.ErrorIs(t, err, sdk.ErrNotFound, "no credential in the slot")
 
 	run := func(gw sdk.GatewayCaller, version int64) error {
-		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return dbx.InOrg(ctx, pool, gw.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 			return creds.Replace(ctx, tx, gw, f.ResourceID, credential.SlotPrimary, []byte("new-pw"), version)
 		})
 	}

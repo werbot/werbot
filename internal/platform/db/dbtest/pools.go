@@ -76,10 +76,11 @@ func rolePool(t testing.TB, pool *pgxpool.Pool, role string) *pgxpool.Pool {
 	return p
 }
 
-// systemBegin starts a transaction as werbot_system, except on an OwnerPool:
-// tests that migrate below 00760, where werbot_system has no rights, seed as
-// the owner.
-const systemBegin = "BEGIN; SELECT set_config('role', 'werbot_system', true) WHERE current_user <> 'werbot_owner'"
+// systemBegin starts a transaction as werbot_system, also on an OwnerPool
+// once werbot_system has rights (00760): row-level security binds the owner
+// too. Tests that migrate below 00760 seed on an OwnerPool as the owner.
+const systemBegin = "BEGIN; SELECT set_config('role', 'werbot_system', true) WHERE current_user <> 'werbot_owner'" +
+	" OR has_table_privilege('werbot_system', 'organization', 'INSERT')"
 
 // asSystem runs fn in one transaction as werbot_system (see systemBegin):
 // fixtures write the rows of any organization.

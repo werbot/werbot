@@ -47,11 +47,14 @@ func TestHostIdentityMapsErrors(t *testing.T) {
 		return dbx.InOrg(t.Context(), pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error { return fn(t.Context(), tx) })
 	}
 
+	// Provision finds and creates users outside the organization: the
+	// caller's tx is a system tx (Host.System).
+	require.NoError(t, dbx.System(t.Context(), pool, dbx.ReasonModule, func(tx pgx.Tx) error {
+		_, _, err := id.Provision(t.Context(), tx, f.OrgID, sdk.ProvisionInput{Email: "new@example.com"})
+		return err
+	}), "positive control")
 	var team uuid.UUID
 	require.NoError(t, inTx(func(ctx context.Context, tx pgx.Tx) (err error) {
-		if _, _, err = id.Provision(ctx, tx, f.OrgID, sdk.ProvisionInput{Email: "new@example.com"}); err != nil {
-			return err
-		}
 		team, err = id.CreateTeam(ctx, tx, f.OrgID, "ops")
 		return err
 	}), "positive control")

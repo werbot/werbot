@@ -102,8 +102,9 @@ func TestInOrgRollsBackOnError(t *testing.T) {
 	pool, _ := tracedPool(t)
 	ctx := context.Background()
 	boom := errors.New("boom")
-	err := dbx.InOrg(ctx, pool, uuid.New(), uuid.Nil, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO organization (name) VALUES ('o')")
+	org := uuid.New()
+	err := dbx.InOrg(ctx, pool, org, uuid.Nil, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO organization (id, name) VALUES ($1, 'o')", org)
 		require.NoError(t, err)
 		return boom
 	})

@@ -66,10 +66,11 @@ func TestReadInOrgErrorRollsBack(t *testing.T) {
 	pool, _ := tracedPool(t)
 	ctx := context.Background()
 	pid := backendPID(t, pool)
-	err := dbx.ReadInOrg(pool, uuid.New(), uuid.Nil, func(r *dbx.Read) error {
+	org := uuid.New()
+	err := dbx.ReadInOrg(pool, org, uuid.Nil, func(r *dbx.Read) error {
 		var n int
-		return r.QueryRow(ctx, `WITH o AS (INSERT INTO organization (name) VALUES ('o') RETURNING id)
-			SELECT 1 / (count(*) - 1) FROM o`).Scan(&n)
+		return r.QueryRow(ctx, `WITH o AS (INSERT INTO organization (id, name) VALUES ($1, 'o') RETURNING id)
+			SELECT 1 / (count(*) - 1) FROM o`, org).Scan(&n)
 	})
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)

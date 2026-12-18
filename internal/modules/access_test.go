@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -68,7 +69,7 @@ func (w accessWorld) count(t *testing.T, sql string, args ...any) (n int) {
 // revoke runs Host.Access.Revoke of the member's right in a module tx.
 func (w accessWorld) revoke(t *testing.T, kind string, target uuid.UUID, actor *uuid.UUID, reason string) error {
 	t.Helper()
-	return pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+	return dbx.InOrg(t.Context(), w.pool, w.f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
 		return w.acc.Revoke(t.Context(), tx, w.f.OrgID, kind, w.f.MemberID, target, actor, reason)
 	})
 }
@@ -143,13 +144,16 @@ func TestRevokeItemInModuleTx(t *testing.T) {
 	w := newAccessWorld(t)
 	f := w.f
 	before := w.count(t, "SELECT count(*) FROM audit_event")
-	tx, err := w.pool.Begin(t.Context())
-	require.NoError(t, err)
-	for kind, target := range map[string]uuid.UUID{sdk.ItemBinding: w.binding, sdk.ItemGrant: w.grant,
-		sdk.ItemTeamMember: w.team, sdk.ItemAgentSponsorship: w.agent} {
-		require.NoError(t, w.acc.Revoke(t.Context(), tx, f.OrgID, kind, f.MemberID, target, &f.AdminID, "r"), kind)
-	}
-	require.NoError(t, tx.Rollback(context.WithoutCancel(t.Context())))
+	rollback := errors.New("rollback")
+	// A failed require inside fn still rolls the tx back (deferred in
+	// dbx.InOrg), so the pool closes and the test fails fast.
+	require.ErrorIs(t, dbx.InOrg(t.Context(), w.pool, f.OrgID, uuid.Nil, func(tx pgx.Tx) error {
+		for kind, target := range map[string]uuid.UUID{sdk.ItemBinding: w.binding, sdk.ItemGrant: w.grant,
+			sdk.ItemTeamMember: w.team, sdk.ItemAgentSponsorship: w.agent} {
+			require.NoError(t, w.acc.Revoke(t.Context(), tx, f.OrgID, kind, f.MemberID, target, &f.AdminID, "r"), kind)
+		}
+		return rollback
+	}), rollback)
 
 	items, err := w.acc.Items(t.Context(), f.OrgID, sdk.AccessScope{})
 	require.NoError(t, err)

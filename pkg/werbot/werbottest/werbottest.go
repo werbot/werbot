@@ -187,7 +187,7 @@ func (s *Server) SetLicense(t testing.TB, features []sdk.Feature, expiresAt time
 		p.Features = append(p.Features, string(f))
 	}
 	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	require.NoError(t, pgx.BeginFunc(ctx, dbtest.SystemPool(t, s.Pool), func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, "SELECT id::text FROM installation").Scan(&p.Aud); err != nil {
 			return err
 		}
@@ -210,12 +210,12 @@ func (s *Server) SetLicense(t testing.TB, features []sdk.Feature, expiresAt time
 func (s *Server) DeleteLicense(t testing.TB) {
 	t.Helper()
 	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return changeLicense(ctx, tx, "") }))
+	require.NoError(t, pgx.BeginFunc(ctx, dbtest.SystemPool(t, s.Pool), func(tx pgx.Tx) error { return changeLicense(ctx, tx, "") }))
 	s.waitLicense(t, license.StatusNone, nil)
 }
 
 // changeLicense deletes the license, runs insert (none: "") and notifies
-// every replica in tx.
+// every replica in tx, a werbot_system tx: werbot_app only reads license.
 func changeLicense(ctx context.Context, tx pgx.Tx, insert string, args ...any) error {
 	_, err := tx.Exec(ctx, "DELETE FROM license")
 	if err == nil && insert != "" {
