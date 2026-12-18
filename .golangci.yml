@@ -248,6 +248,13 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/cli$, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/clientauth, desc: relay talks to domains through its own interfaces }
             - { pkg: github.com/werbot/werbot/internal/mcpserver, desc: relay talks to domains through its own interfaces }
+        tenancy:
+          files: ["**/internal/tenancy/*.go", "**/internal/tenancy/**/*.go"]
+          list-mode: lax # the allow list below wins over the internal deny; unlisted packages pass
+          allow:
+            - github.com/werbot/werbot/internal/tenancy # its own tests
+          deny:
+            - { pkg: github.com/werbot/werbot/internal, desc: tenancy imports no internal package (River and uuid only) }
         mcpremote:
           files: ["**/internal/mcpremote/*.go", "**/internal/mcpremote/**/*.go"]
           deny:

@@ -167,7 +167,7 @@ func TestGrantLossStopsLeadersDespiteBusyModule(t *testing.T) {
 	tx, err := pool.Begin(t.Context())
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	require.NoError(t, busyJobs.Insert(t.Context(), tx, "bga.block", nil, sdk.InsertOpts{}))
+	require.NoError(t, busyJobs.Insert(t.Context(), tx, "bga.block", map[string]string{"org_id": "00000000-0000-7000-8000-000000000001"}, sdk.InsertOpts{}))
 	require.NoError(t, tx.Commit(t.Context()))
 	select {
 	case <-started:

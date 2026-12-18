@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
+	"github.com/werbot/werbot/internal/tenancy"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -113,6 +114,7 @@ func (j moduleJobs) Periodic(kind string, every time.Duration, args any) {
 	if err != nil {
 		panic(`sdk: periodic job "` + kind + `": ` + err.Error())
 	}
+	j.m.bg.periodicKinds = append(j.m.bg.periodicKinds, kind)
 	opts := &river.InsertOpts{Queue: j.m.queue()}
 	// RunOnStart: a daily job runs when the background starts (a restart or
 	// a new grant), not a whole interval later
@@ -122,7 +124,9 @@ func (j moduleJobs) Periodic(kind string, every time.Duration, args any) {
 }
 
 // Insert enqueues kind on the module queue in tx, granted or not: an
-// unlicensed queue is not served.
+// unlicensed queue is not served. args name their organization in the JSON
+// key org_id (tenancy.ArgsOrg); only a periodic kind of the module may go
+// without one.
 func (j moduleJobs) Insert(ctx context.Context, tx pgx.Tx, kind string, args any, opts sdk.InsertOpts) error {
 	if err := j.m.checkKind(kind); err != nil {
 		return err
@@ -131,6 +135,9 @@ func (j moduleJobs) Insert(ctx context.Context, tx pgx.Tx, kind string, args any
 	if err != nil {
 		return err
 	}
+	if _, ok := tenancy.ArgsOrg(raw); !ok && !slices.Contains(j.m.bg.periodicKinds, kind) {
+		return errors.New("sdk: job args without org")
+	}
 	client := j.m.bg.client.Load()
 	if client == nil {
 		return errors.New("sdk: Jobs.Insert before the server started")
@@ -138,4 +145,17 @@ func (j moduleJobs) Insert(ctx context.Context, tx pgx.Tx, kind string, args any
 	_, err = client.InsertTx(ctx, tx, moduleArgs{kind: kind, raw: raw},
 		&river.InsertOpts{Queue: j.m.queue(), ScheduledAt: opts.ScheduledAt, MaxAttempts: opts.MaxAttempts})
 	return err
+}
+
+// SystemJobKinds are the periodic job kinds of the modules (Jobs.Periodic):
+// with tenancy.SystemJobs, the kinds tenancy.Middleware runs without an
+// organization. Call it after Init.
+func (h *Host) SystemJobKinds() map[string]bool {
+	kinds := map[string]bool{}
+	for _, m := range h.mods {
+		for _, k := range m.bg.periodicKinds {
+			kinds[k] = true
+		}
+	}
+	return kinds
 }

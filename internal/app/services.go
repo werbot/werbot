@@ -30,7 +30,6 @@ import (
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/config"
-	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/rate"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -245,25 +244,6 @@ func (s *services) grant(f sdk.Feature) sdk.Grant {
 	}
 	enforce, configure := s.Licenses.Grant(string(f))
 	return sdk.Grant{Enforce: enforce, Configure: configure}
-}
-
-// newJobs creates the River client (not started) of the workers and
-// periodic jobs registered so far. Nothing is enqueued before it.
-func (s *services) newJobs(pool *pgxpool.Pool, logger *slog.Logger) (err error) {
-	s.Jobs, err = jobs.NewClient(pool, s.workers, s.periodic, logger)
-	return err
-}
-
-// emailQueue is notify's queue on s.Jobs for identity and the audit export,
-// which are built before the River client: the client takes identity's
-// idp.recheck worker.
-type emailQueue struct {
-	s   *services
-	box *secretbox.Box
-}
-
-func (q emailQueue) EnqueueTx(ctx context.Context, tx pgx.Tx, to, template string, data map[string]string) error {
-	return notify.NewQueue(q.s.Jobs, q.box).EnqueueTx(ctx, tx, to, template, data)
 }
 
 // oidcConfig is the OIDC login config; the cookie keys derive from WERBOT_SECRET_KEY.

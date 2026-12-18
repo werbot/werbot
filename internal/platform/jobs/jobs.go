@@ -11,6 +11,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
+	"github.com/riverqueue/river/rivertype"
 )
 
 const (
@@ -72,13 +73,15 @@ func SchemaVersion() int {
 }
 
 // NewClient builds a River client over pool. A job's queue comes from its
-// args' InsertOpts; without it, QueueDefault.
-func NewClient(pool *pgxpool.Pool, workers *river.Workers, periodic []*river.PeriodicJob, logger *slog.Logger) (*river.Client[pgx.Tx], error) {
+// args' InsertOpts; without it, QueueDefault. mw wrap every job in order
+// (river.Config.Middleware).
+func NewClient(pool *pgxpool.Pool, workers *river.Workers, periodic []*river.PeriodicJob, logger *slog.Logger, mw ...rivertype.Middleware) (*river.Client[pgx.Tx], error) {
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:       queues,
 		Workers:      workers,
 		PeriodicJobs: periodic,
 		Logger:       logger,
+		Middleware:   mw,
 		// Sealed e-mails and other done jobs go after 1h, not the 24h default.
 		CompletedJobRetentionPeriod: time.Hour,
 		RescueStuckJobsAfter:        RescueStuckJobsAfter,

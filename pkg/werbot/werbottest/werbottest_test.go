@@ -122,7 +122,7 @@ func TestWerbottestRunJob(t *testing.T) {
 	s := Start(t, Options{})
 	assert.Equal(t, "available", s.RunJob(t, "compat.job", nil, 2*time.Second), "no grant: the queue is not served")
 	s.SetLicense(t, []sdk.Feature{sdk.FeatureSAML}, time.Now().AddDate(1, 0, 0))
-	assert.Equal(t, "completed", s.RunJob(t, "compat.job", map[string]int{"n": 1}, 10*time.Second))
+	assert.Equal(t, "completed", s.RunJob(t, "compat.job", map[string]any{"n": 1, "org_id": uuid.New()}, 10*time.Second))
 }
 
 func TestRunJobCoreRecheck(t *testing.T) {
@@ -131,7 +131,7 @@ func TestRunJobCoreRecheck(t *testing.T) {
 	assert.Equal(t, "completed", s.RunJob(t, "idp.recheck", struct{}{}, 10*time.Second))
 	assert.Equal(t, "idp", s.lastQueue(t, "idp.recheck"), "the core kind runs in the core queue")
 	assert.EqualValues(t, 1, compatStale.Load(), "the core worker rechecks the connector links")
-	assert.Equal(t, "completed", s.RunJob(t, "compat.job", nil, 10*time.Second))
+	assert.Equal(t, "completed", s.RunJob(t, "compat.job", map[string]uuid.UUID{"org_id": uuid.New()}, 10*time.Second))
 	assert.Equal(t, "ee_compat", s.lastQueue(t, "compat.job"), "a module kind runs in ee_<module>")
 }
 

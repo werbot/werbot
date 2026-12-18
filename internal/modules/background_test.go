@@ -109,13 +109,13 @@ func startBG(t *testing.T, g grants) *bgEnv {
 	return e
 }
 
-// insert enqueues bg.work with {"n":1} and returns its id.
+// insert enqueues bg.work with {"n":1} of an organization and returns its id.
 func (e *bgEnv) insert(t *testing.T) int64 {
 	t.Helper()
 	tx, err := e.pool.Begin(t.Context())
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	require.NoError(t, e.jobs.Insert(t.Context(), tx, "bg.work", map[string]int{"n": 1}, sdk.InsertOpts{}))
+	require.NoError(t, e.jobs.Insert(t.Context(), tx, "bg.work", map[string]any{"n": 1, "org_id": "00000000-0000-7000-8000-000000000001"}, sdk.InsertOpts{}))
 	var id int64
 	require.NoError(t, tx.QueryRow(t.Context(), `SELECT max(id) FROM river_job WHERE kind = 'bg.work'`).Scan(&id))
 	require.NoError(t, tx.Commit(t.Context()))
@@ -210,7 +210,7 @@ func TestBackgroundStartsOnGrant(t *testing.T) {
 	e.set(granted)
 	e.host.Apply(t.Context())
 	e.running(t, id)
-	assert.JSONEq(t, `{"n":1}`, string(e.p.args.Load().(json.RawMessage)), "worker gets the inserted args")
+	assert.JSONEq(t, `{"n":1,"org_id":"00000000-0000-7000-8000-000000000001"}`, string(e.p.args.Load().(json.RawMessage)), "worker gets the inserted args")
 	assert.Equal(t, int32(1), e.p.hooks.Load(), "license hook ran once")
 }
 

@@ -28,8 +28,10 @@ type channel struct {
 // channel. A notification about an approval carries only its organization,
 // kind and recipients, with the approval and the step it was sent for; the
 // worker reads the rest when it runs, so no text of the approval is stored
-// in the job.
+// in the job. Org is N.OrgID, the organization the job runs in
+// (tenancy.Middleware).
 type NotifyChannelArgs struct {
+	Org        uuid.UUID        `json:"org_id"`
 	Channel    string           `json:"channel"`
 	N          sdk.Notification `json:"n"`
 	ApprovalID *uuid.UUID       `json:"approval_id,omitempty"`
@@ -43,9 +45,9 @@ func (NotifyChannelArgs) Kind() string { return "notify.channel" }
 // enforced, on the queue of the channel's module; with no such channel it
 // queues nothing.
 func (h *Host) EnqueueChannels(ctx context.Context, tx pgx.Tx, n sdk.Notification) error {
-	args := NotifyChannelArgs{N: n}
+	args := NotifyChannelArgs{Org: n.OrgID, N: n}
 	if a := n.Approval; a != nil {
-		args = NotifyChannelArgs{N: sdk.Notification{OrgID: n.OrgID, Kind: n.Kind, Recipients: n.Recipients}, ApprovalID: &a.ID, Step: a.Step}
+		args = NotifyChannelArgs{Org: n.OrgID, N: sdk.Notification{OrgID: n.OrgID, Kind: n.Kind, Recipients: n.Recipients}, ApprovalID: &a.ID, Step: a.Step}
 	}
 	for _, kind := range slices.Sorted(maps.Keys(h.channels)) {
 		c := h.channels[kind]

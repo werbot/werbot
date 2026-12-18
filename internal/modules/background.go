@@ -28,6 +28,9 @@ type background struct {
 	periodic []*river.PeriodicJob
 	leaders  []leaderFn
 	hooks    []func(ctx context.Context)
+	// periodicKinds are the kinds of periodic: system kinds, which Jobs.Insert
+	// takes without an organization.
+	periodicKinds []string
 
 	client atomic.Pointer[river.Client[pgx.Tx]] // set by Start
 
