@@ -1,0 +1,25 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+
+// AppService opens applications (resources of a type served over http, such
+// as site) in the browser. Any member of the organization may call it; agent
+// tokens may not.
+service AppService {
+  // OpenApp returns the URL that opens an application: its login page, or,
+  // with a state, its callback with a one-time login code.
+  rpc OpenApp(OpenAppRequest) returns (OpenAppResponse);
+}
+
+message OpenAppRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  // A path of the application to land on; anything else means "/".
+  string next = 2 [(buf.validate.field).string.max_bytes = 2048];
+  // The login state of the browser (43 characters, base64url); empty: the
+  // URL of the login page. Only a browser session may send one.
+  string state = 3 [(buf.validate.field).string.max_bytes = 128];
+}
+message OpenAppResponse {
+  string url = 1;
+}

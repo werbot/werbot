@@ -14,6 +14,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `AccessRequestService` | `access_request.proto` |
 | `AgentService` | `agent.proto` |
 | `AgentProfileService` | `agent_profile.proto` |
+| `AppService` | `app.proto` |
 | `ApprovalPolicyService` | `approval_policy.proto` |
 | `AuditService` | `audit.proto` |
 | `AuditSinkService` | `audit.proto` |

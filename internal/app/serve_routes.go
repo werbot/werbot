@@ -117,6 +117,7 @@ func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterp
 	mux.Handle(werbotv1connect.NewMFAServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewMFAChallengeServiceHandler(idh, opts))
 	s.mount(mux, opts)
+	mountApps(mux, s, opts)
 	ws := s.Relay.WebSocketHandler() // inside identity.Middleware and agentRoutes, like every route of mux
 	mux.Handle("GET /api/terminal", ws)
 	mux.Handle("GET /api/sessions/{id}/live", ws)
