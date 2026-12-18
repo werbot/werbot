@@ -376,19 +376,28 @@ func (q *Queries) GetSigningKey(ctx context.Context) (GetSigningKeyRow, error) {
 	return i, err
 }
 
+const insertQueryEvents = `-- name: InsertQueryEvents :execrows
+INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us, error)
+SELECT $1::uuid, $2::uuid, e.t, e.kind, e.text, e.db, e.classes, e.tables, e.decision, e.rows, e.duration_us, e.error
+FROM jsonb_to_recordset($3::jsonb) AS e(t timestamptz, kind text, text text, db text, classes text[], tables text[],
+    decision text, rows bigint, duration_us bigint, error text)
+`
+
 type InsertQueryEventsParams struct {
-	OrgID      uuid.UUID
-	SessionID  uuid.UUID
-	T          time.Time
-	Kind       string
-	Text       string
-	Db         string
-	Classes    []string
-	Tables     []string
-	Decision   string
-	Rows       int64
-	DurationUs int64
-	Error      string
+	OrgID     uuid.UUID
+	SessionID uuid.UUID
+	Events    []byte
+}
+
+// The rows of one querylog chunk of a session, events a JSON array of
+// queryEvent objects; a JSON array becomes a text[] column. Not COPY, which
+// row-level security refuses (Ruling C7).
+func (q *Queries) InsertQueryEvents(ctx context.Context, arg InsertQueryEventsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertQueryEvents, arg.OrgID, arg.SessionID, arg.Events)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertSigningKey = `-- name: InsertSigningKey :exec

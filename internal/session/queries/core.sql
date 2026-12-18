@@ -232,9 +232,14 @@ FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.session_id = @session_id AND r.org_id = @org_id;
 
--- name: InsertQueryEvents :copyfrom
+-- name: InsertQueryEvents :execrows
+-- The rows of one querylog chunk of a session, events a JSON array of
+-- queryEvent objects; a JSON array becomes a text[] column. Not COPY, which
+-- row-level security refuses (Ruling C7).
 INSERT INTO query_event (org_id, session_id, t, kind, text, db, classes, tables, decision, rows, duration_us, error)
-VALUES (@org_id, @session_id, @t, @kind, @text, @db, @classes, @tables, @decision, @rows, @duration_us, @error);
+SELECT @org_id::uuid, @session_id::uuid, e.t, e.kind, e.text, e.db, e.classes, e.tables, e.decision, e.rows, e.duration_us, e.error
+FROM jsonb_to_recordset(@events::jsonb) AS e(t timestamptz, kind text, text text, db text, classes text[], tables text[],
+    decision text, rows bigint, duration_us bigint, error text);
 
 -- name: RecordSessionsRevoked :exec
 -- Records when the member's sessions were revoked, by the database clock

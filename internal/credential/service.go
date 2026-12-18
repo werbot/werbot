@@ -100,9 +100,20 @@ func (s *Service) setValue(ctx context.Context, arg dbq.UpsertCredentialParams, 
 
 // write stores arg (a sealed value or a ref; the other is cleared), marks the
 // agent_readonly slot pending and audits credential.set in one transaction;
-// check runs first in it.
+// check runs first in it, after the resource is found in the organization
+// (the upsert of another organization's row fails row-level security, not
+// its WHERE) and, in the admin slot, its type takes arg.Kind.
 func (s *Service) write(ctx context.Context, arg dbq.UpsertCredentialParams, check func(*dbq.Queries) error) error {
 	return notFound(s.tx(ctx, arg.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
+		typ, err := st.GetResourceType(ctx, dbq.GetResourceTypeParams{ResourceID: arg.ResourceID, OrgID: arg.OrgID})
+		if err != nil {
+			return err
+		}
+		if arg.Slot == SlotAdmin {
+			if err := typeAccepts(typ, connector.CredentialKind(arg.Kind)); err != nil {
+				return err
+			}
+		}
 		if check != nil {
 			if err := check(st); err != nil {
 				return err

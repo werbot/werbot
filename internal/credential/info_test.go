@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -30,10 +31,11 @@ func poolEnv(t *testing.T) (env, *credential.Service, uuid.UUID) {
 	return e, svc, gw
 }
 
-// replace runs Replace in its own transaction.
+// replace runs Replace in its own transaction of the organization, as the
+// module host's.
 func replace(t *testing.T, e env, svc *credential.Service, gw uuid.UUID, slot string, value []byte, version int64) error {
 	t.Helper()
-	return pgx.BeginFunc(context.Background(), e.pool, func(tx pgx.Tx) error {
+	return dbx.InOrg(context.Background(), e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
 		return svc.Replace(context.Background(), tx, e.org, gw, e.res, slot, value, version)
 	})
 }
@@ -134,14 +136,13 @@ func TestReplaceLocksResource(t *testing.T) {
 		})
 	}
 
-	tx, err := e.pool.Begin(ctx)
-	require.NoError(t, err)
-	defer func() { _ = tx.Rollback(ctx) }()
-	require.NoError(t, svc.Replace(ctx, tx, e.org, gw, e.res, credential.SlotPrimary, []byte("new-pw"), info.Version))
-	var pgErr *pgconn.PgError
-	require.ErrorAs(t, edit(), &pgErr, "the edit waits for Replace")
-	assert.Equal(t, "55P03", pgErr.Code)
-	require.NoError(t, tx.Commit(ctx))
+	require.NoError(t, dbx.InOrg(ctx, e.pool, e.org, uuid.Nil, func(tx pgx.Tx) error {
+		require.NoError(t, svc.Replace(ctx, tx, e.org, gw, e.res, credential.SlotPrimary, []byte("new-pw"), info.Version))
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, edit(), &pgErr, "the edit waits for Replace")
+		assert.Equal(t, "55P03", pgErr.Code)
+		return nil
+	}))
 
 	require.NoError(t, edit(), "after the commit the edit goes through")
 	require.ErrorIs(t, replace(t, e, svc, gw, credential.SlotPrimary, []byte("x"), info.Version), sdk.ErrCredentialChanged)
