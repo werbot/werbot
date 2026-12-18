@@ -21,6 +21,7 @@ import (
 type Service struct {
 	pool  *pgxpool.Pool
 	hooks []endHook
+	apps  appTTLs // zero: AppCodeTTL and AppIdleTimeout; tests shorten them
 }
 
 // New returns a Service over pool.
@@ -180,6 +181,9 @@ func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reas
 			return err
 		}
 		if err := auditEnd(ctx, tx, "gateway", orgID, res, id, reason); err != nil {
+			return err
+		}
+		if err := revokeAppSession(ctx, tx, orgID, id, reason); err != nil {
 			return err
 		}
 		s.runEndHooks(ctx, tx, orgID, id)
