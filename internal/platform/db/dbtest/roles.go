@@ -20,14 +20,27 @@ func Role(t testing.TB, attrs string) (name, password string) {
 	return name, password
 }
 
+// Database creates, as the superuser, an empty database owned by the login
+// role owner and returns its URL for owner with password. t.Cleanup drops it
+// (close its pools first: they are cleaned up earlier when opened later).
+func Database(t testing.TB, owner, password string) (name, url string) {
+	t.Helper()
+	name = "werbot_db_" + strings.ToLower(rand.Text())
+	Exec(t, "CREATE DATABASE "+name+" OWNER "+pgx.Identifier{owner}.Sanitize())
+	t.Cleanup(func() { Exec(t, "DROP DATABASE IF EXISTS "+name) })
+	cfg := cluster
+	cfg.User, cfg.Password, cfg.Database = owner, password, name
+	return name, cfg.URL()
+}
+
 // Exec runs each statement as the superuser in database postgres.
 func Exec(t testing.TB, sql ...string) {
 	t.Helper()
-	execIn(t, "postgres", sql...)
+	ExecIn(t, "postgres", sql...)
 }
 
-// execIn runs each statement as the superuser in database db.
-func execIn(t testing.TB, db string, sql ...string) {
+// ExecIn runs each statement as the superuser in database db.
+func ExecIn(t testing.TB, db string, sql ...string) {
 	t.Helper()
 	cfg, err := pgx.ParseConfig(cluster.URL())
 	if err != nil {
@@ -69,7 +82,7 @@ func dropRole(t testing.TB, name string) {
 		return
 	}
 	for _, db := range dbs {
-		execIn(t, db, "DROP OWNED BY "+name)
+		ExecIn(t, db, "DROP OWNED BY "+name)
 	}
 	Exec(t, "DROP ROLE IF EXISTS "+name)
 }

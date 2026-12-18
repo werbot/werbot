@@ -66,17 +66,7 @@ func NewRootCommand(env cli.Env, opts Options) *cobra.Command {
 				return webui.Run(cmd.Context(), cfg, uiFS(), logging.New(env.Stdout, cfg.LogLevel, cfg.LogFormat))
 			},
 		},
-		&cobra.Command{
-			Use: "migrate", Short: "Apply database migrations", Args: cobra.NoArgs,
-			RunE: func(cmd *cobra.Command, _ []string) error {
-				cfg, err := config.Load(env.Getenv)
-				if err != nil {
-					return err
-				}
-				_, err = bootstrap(cmd.Context(), cfg.DatabaseURL, nil, sdk.Modules())
-				return err
-			},
-		},
+		migrateCommand(env),
 		cli.VersionCommand(env),
 		&cobra.Command{
 			Use: "healthcheck", Short: "Probe /healthz of the local server", Args: cobra.NoArgs,

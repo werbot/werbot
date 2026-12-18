@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver for pgtestdb
+	"github.com/jackc/pgx/v5/stdlib" // also registers the "pgx" database/sql driver for pgtestdb
 	"github.com/peterldowns/pgtestdb"
 
 	"github.com/werbot/werbot/internal/platform/db"
@@ -21,6 +22,7 @@ import (
 )
 
 // cluster is the superuser login to the test cluster that New and Role use.
+// Test databases belong to testRole, which pgtestdb creates once.
 var cluster = pgtestdb.Config{
 	DriverName: "pgx",
 	Host:       "localhost",
@@ -28,7 +30,20 @@ var cluster = pgtestdb.Config{
 	User:       "postgres",
 	Password:   "password",
 	Options:    "sslmode=disable",
+	TestRole:   &testRole,
 }
+
+// testRole is the login of every test database: no superuser and no
+// CREATEROLE, a member of the werbot roles like a production login.
+var testRole = pgtestdb.Role{
+	Username:     "werbot_test",
+	Password:     "werbot_test",
+	Capabilities: "NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS",
+}
+
+// rolesLock serializes RolesSQL across test processes: roles are
+// cluster-wide. "WERBOT" + 4 (db.BootstrapLock is + 1).
+const rolesLock int64 = 0x574552424f540004
 
 // New creates a database from a pgtestdb template with migrations.FS applied
 // and returns a db.Open pool (statement_timeout 30s, as in production) and its URL.
@@ -46,9 +61,9 @@ func New(t testing.TB) (pool *pgxpool.Pool, url string) {
 
 type migrator struct{}
 
-// Hash covers names and contents of every migration, the River schema
-// version and the UTC month, so any change rebuilds the template and a new
-// month brings the partitions of now … +3 months.
+// Hash covers names and contents of every migration, the roles SQL, the
+// River schema version and the UTC month, so any change rebuilds the
+// template and a new month brings the partitions of now … +3 months.
 func (migrator) Hash() (string, error) {
 	entries, err := fs.ReadDir(migrations.FS, ".")
 	if err != nil {
@@ -63,19 +78,71 @@ func (migrator) Hash() (string, error) {
 		_, _ = fmt.Fprintf(h, "%s\x00%d\x00", e.Name(), len(data))
 		_, _ = h.Write(data)
 	}
-	_, _ = fmt.Fprintf(h, "river:%d\x00%s", jobs.SchemaVersion(), time.Now().UTC().Format("2006-01"))
+	_, _ = fmt.Fprintf(h, "%s\x00river:%d\x00%s", db.RolesSQL(testRole.Username), jobs.SchemaVersion(), time.Now().UTC().Format("2006-01"))
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// Migrate runs without db.WithLock: pgtestdb serializes template creation.
-func (migrator) Migrate(ctx context.Context, sqlDB *sql.DB, cfg pgtestdb.Config) error {
-	if err := db.Migrate(ctx, sqlDB, migrations.FS); err != nil {
+// Migrate prepares the template as bootstrap does, without db.WithLock
+// (pgtestdb serializes template creation): the superuser runs RolesSQL for
+// testRole in the template, then db.EnsureRoles, and the migrations run as
+// werbot_owner on a db.OpenBootstrap pool.
+func (migrator) Migrate(ctx context.Context, _ *sql.DB, cfg pgtestdb.Config) error {
+	if err := clusterRoles(ctx, cfg.Database, testRole.Username); err != nil {
 		return err
 	}
-	pool, err := pgxpool.New(ctx, cfg.URL())
+	pool, err := db.OpenBootstrap(ctx, cfg.URL())
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
+	if err := db.EnsureRoles(ctx, pool); err != nil {
+		return err
+	}
+	pool.Reset()
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	err = db.Migrate(ctx, sqlDB, migrations.FS)
+	if cerr := sqlDB.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
 	return jobs.Migrate(ctx, pool)
+}
+
+// RolesIn runs db.RolesSQL(login) as the superuser in database dbName under
+// the lock of the template migrator: the roles are cluster-wide, so two test
+// processes never create them at once.
+func RolesIn(t testing.TB, dbName, login string) {
+	t.Helper()
+	if err := clusterRoles(context.Background(), dbName, login); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// clusterRoles runs db.RolesSQL(login) as the superuser in database dbName,
+// under rolesLock held in database postgres (advisory locks are per database).
+func clusterRoles(ctx context.Context, dbName, login string) error {
+	lock, err := pgx.Connect(ctx, cluster.URL())
+	if err != nil {
+		return fmt.Errorf("dbtest: admin login: %w", err)
+	}
+	defer func() { _ = lock.Close(context.WithoutCancel(ctx)) }()
+	if _, err := lock.Exec(ctx, "SELECT pg_advisory_lock($1)", rolesLock); err != nil {
+		return fmt.Errorf("dbtest: roles lock: %w", err)
+	}
+	cfg, err := pgx.ParseConfig(cluster.URL())
+	if err != nil {
+		return err
+	}
+	cfg.Database = dbName
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("dbtest: admin login to %s: %w", dbName, err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	if _, err := conn.Exec(ctx, db.RolesSQL(login)); err != nil {
+		return fmt.Errorf("dbtest: roles: %w", err)
+	}
+	return nil
 }

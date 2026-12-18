@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
 )
@@ -32,13 +33,25 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 }
 
 // OpenBootstrap is Open for bootstrap only: statement_timeout is always 0
-// and MaxConns is always 2, overriding the URL. Close it after bootstrap.
+// and MaxConns is always 2, overriding the URL. Each connection runs as
+// werbot_owner once the role exists and the login may SET ROLE to it, else
+// as the login (EnsureRoles has not run yet); bootstrap calls Reset after
+// EnsureRoles. Close it after bootstrap.
 func OpenBootstrap(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return open(ctx, url, func(cfg *pgxpool.Config) {
 		cfg.ConnConfig.RuntimeParams["statement_timeout"] = "0"
 		cfg.MaxConns = 2
+		cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+			_, err := conn.Exec(ctx, ownerRoleSQL)
+			return err
+		}
 	})
 }
+
+// ownerRoleSQL switches the session to werbot_owner when it exists and the
+// login may SET ROLE to it; otherwise it changes nothing.
+const ownerRoleSQL = `SELECT set_config('role', rolname, false) FROM pg_roles
+	WHERE rolname = 'werbot_owner' AND pg_has_role(oid, 'SET')`
 
 func open(ctx context.Context, url string, tune func(*pgxpool.Config)) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
