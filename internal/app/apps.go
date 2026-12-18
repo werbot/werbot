@@ -18,7 +18,8 @@ import (
 
 // appAccess is session.AccessChecker over the policy: the user may open an
 // application they may connect to. A denial is ErrNotFound, as for a
-// resource of another organization.
+// resource of another organization; one that only a fresh second factor
+// lifts passes: the gateway decides it with the factor of the login.
 type appAccess struct{ policy *policy.Service }
 
 func (a appAccess) CheckConnect(ctx context.Context, orgID, userID, resourceID uuid.UUID, ip netip.Addr) error {
@@ -26,7 +27,7 @@ func (a appAccess) CheckConnect(ctx context.Context, orgID, userID, resourceID u
 	if err != nil {
 		return err
 	}
-	if !d.Allow {
+	if !policy.Reachable(d) {
 		return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	}
 	return nil
