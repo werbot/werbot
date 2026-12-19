@@ -10,10 +10,12 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
 // TestInstanceModules: the modules of an instance of the organization; an
-// instance of another organization and an unknown one are NotFound.
+// instance of another organization and an unknown one are NotFound; no
+// organization is refused before any read.
 func TestInstanceModules(t *testing.T) {
 	e := gwSetup(t)
 	ctx := context.Background()
@@ -30,4 +32,6 @@ func TestInstanceModules(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrNotFound, "an instance of another organization")
 	_, err = e.gw.InstanceModules(ctx, e.org, uuid.New())
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	_, err = e.gw.InstanceModules(ctx, uuid.Nil, inst)
+	require.ErrorIs(t, err, dbx.ErrNoOrg, "read in the organization, never installation-wide")
 }

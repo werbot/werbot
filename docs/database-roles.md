@@ -101,7 +101,7 @@ A job of an organization names it in the `org_id` key of its JSON arguments. The
 
 ## What RLS covers
 
-RLS covers every way the product reaches the database: the API, the web UI, the CLI, agents, gateways (through the server) and modules. An organization that names objects of another organization in a request gets nothing of them. These cases are outside RLS and are handled as follows:
+RLS covers every way the product reaches the database: the API, the web UI, the CLI, agents, gateways (through the server) and modules. An organization that names objects of another organization in a request gets nothing of them. The login of `WERBOT_DATABASE_URL` can `SET ROLE` to `werbot_owner`, `werbot_app` and `werbot_system`, so RLS contains the queries of the server's own code paths, not arbitrary SQL run inside the server process (for example, a module that still uses the deprecated `Host.DB()`). These cases are outside RLS and are handled as follows:
 
 - **Database administrators.** A superuser, a role with `BYPASSRLS` or anyone with direct access to the database reads every row; RLS protects product access, not the database from its administrators. Keep the credentials of `WERBOT_DATABASE_URL` as secret as `WERBOT_SECRET_KEY`. The compose files log in as the PostgreSQL superuser of their container; the policies still apply to the server, because every pool connection runs `SET ROLE`.
 - **References between organizations.** Constraint checks (unique keys, foreign keys) see every row. Composite foreign keys that carry `org_id` (`(resource_id, org_id)` → `resource (id, org_id)`) keep a row from referring to another organization's row.

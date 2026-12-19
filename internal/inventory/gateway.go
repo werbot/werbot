@@ -270,9 +270,10 @@ func (g *Gateways) DeleteInstance(ctx context.Context, id uuid.UUID) error {
 
 // InstanceModules returns the modules an instance of orgID runs, as its last
 // heartbeat sent them; an instance of another organization is NotFound.
+// orgID is the authenticated instance's (tunnel.Gateway), never request input.
 func (g *Gateways) InstanceModules(ctx context.Context, orgID, instanceID uuid.UUID) ([]string, error) {
 	var mods []string
-	err := dbx.System(ctx, g.pool, dbx.ReasonTunnel, func(tx pgx.Tx) (err error) {
+	err := dbx.InOrg(ctx, g.pool, orgID, uuid.Nil, func(tx pgx.Tx) (err error) {
 		mods, err = newStore(tx).InstanceModules(ctx, dbq.InstanceModulesParams{ID: instanceID, OrgID: orgID})
 		return err
 	})

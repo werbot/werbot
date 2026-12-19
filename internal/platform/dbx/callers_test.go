@@ -29,7 +29,9 @@ var reasonArg = map[string]int{"System": 2, "SystemAsync": 1}
 
 // skipDirs hold test harnesses that open test-local system transactions.
 // Only this test skips them: the werbot-system-callers lint rule still
-// covers their non-test files.
+// covers their non-test files, except pkg/werbot/werbottest/tenant.go
+// (werbottest.System), which .golangci.yml excludes from that rule (Ruling
+// T7) and which is reviewed by hand.
 var skipDirs = []string{"internal/platform/db/dbtest", "pkg/werbot/werbottest", "test"}
 
 // callerLine is one entry of the system_callers block of .golangci.yml: the
