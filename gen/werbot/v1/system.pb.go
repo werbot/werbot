@@ -376,7 +376,8 @@ func (*GetFeaturesRequest) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_system_proto_rawDescGZIP(), []int{7}
 }
 
-// With status "none" fields 3-5 are empty.
+// With status "none" fields 3-5 are empty. Only instance admins get
+// expires_at, limits and usage.
 type GetFeaturesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// community or enterprise (a build with modules).

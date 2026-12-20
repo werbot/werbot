@@ -115,7 +115,7 @@ func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterp
 	mux.Handle("/readyz", httpserver.Ready(pool.Ping, draining))
 	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL, Enterprise: enterprise,
 		Licenses: s.Licenses, LLMConfigured: s.llmConfigured}), opts))
-	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses, s.Identity.RequireFirstOrgOwner), opts))
+	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses), opts))
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewProfileServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewSSHKeyServiceHandler(idh, opts))

@@ -61,7 +61,7 @@ func GenerateKey(box *secretbox.Box) (NewKey, error) {
 	return NewKey{Ciphertext: ct, KeyID: keyID, Public: &priv.PublicKey}, nil
 }
 
-// KeyState is the AS key as owners see it: public keys and where they are.
+// KeyState is the AS key as instance admins see it: public keys and where they are.
 type KeyState struct {
 	Generation               int
 	PublicJWK, NextPublicJWK json.RawMessage

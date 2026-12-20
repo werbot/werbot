@@ -160,19 +160,6 @@ func (q *Queries) InsertOrgCA(ctx context.Context, arg InsertOrgCAParams) error 
 	return err
 }
 
-const isFirstOrganization = `-- name: IsFirstOrganization :one
-SELECT coalesce((SELECT id = $1::uuid FROM organization ORDER BY created_at LIMIT 1), false)::bool
-`
-
-// The first organization by creation time (Setup creates it; the embedded
-// gateway joins it) runs the installation.
-func (q *Queries) IsFirstOrganization(ctx context.Context, orgID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, isFirstOrganization, orgID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const keyStoreInUse = `-- name: KeyStoreInUse :one
 SELECT (EXISTS (SELECT 1 FROM org_ca c WHERE c.org_id = $1::uuid AND $2::text IN (c.key_store, c.next_key_store))
     OR EXISTS (SELECT 1 FROM oauth_signing_key k WHERE k.org_id = $1::uuid AND $2::text IN (k.key_store, k.next_key_store)))::bool

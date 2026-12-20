@@ -45,7 +45,7 @@ func newLicEnv(t *testing.T) licEnv {
 		Now: func() time.Time { return e.now }, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
 	require.NoError(t, e.lic.Load(context.Background()))
 	require.NotEqual(t, uuid.Nil, e.lic.InstallationID())
-	e.h = system.NewLicenseHandler(e.lic, firstOrgOwner(e.f.OrgID))
+	e.h = system.NewLicenseHandler(e.lic)
 	return e
 }
 
@@ -67,8 +67,11 @@ func (e licEnv) token(t *testing.T, edit func(*license.Payload)) string {
 	return tok
 }
 
+// as is the context of a user of e.f; the owner is the instance admin.
 func (e licEnv) as(userID uuid.UUID) context.Context {
-	return principal.With(context.Background(), e.f.Principal(userID))
+	p := e.f.Principal(userID)
+	p.InstanceAdmin = userID == e.f.OwnerID
+	return principal.With(context.Background(), p)
 }
 
 func (e licEnv) set(ctx context.Context, token string) (*connect.Response[werbotv1.SetLicenseResponse], error) {
@@ -122,9 +125,9 @@ func TestSetLicense(t *testing.T) {
 	assert.Equal(t, int32(2), got.GetLimits().GetActiveAgents())
 	assert.True(t, e.now.AddDate(1, 0, 0).Equal(got.GetExpiresAt().AsTime()))
 	assert.Equal(t, 1, e.count(t, "SELECT count(*) FROM license WHERE id = 'lic-1' AND state = 'valid' AND kid = 'test' AND uploaded_by = $1", e.f.OwnerID))
-	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM audit_event WHERE action = 'license.set' AND org_id = $1
-		AND actor_user_id = $2 AND target_type = 'license' AND target_id = 'lic-1' AND data->>'license_id' = 'lic-1'
-		AND data->>'customer' = 'Acme' AND data->'features' = '["saml"]'`, e.f.OrgID, e.f.OwnerID))
+	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM audit_event WHERE action = 'license.set' AND org_id IS NULL
+		AND actor_user_id = $1 AND target_type = 'license' AND target_id = 'lic-1' AND data->>'license_id' = 'lic-1'
+		AND data->>'customer' = 'Acme' AND data->'features' = '["saml"]'`, e.f.OwnerID))
 	assert.Empty(t, next())
 	assert.Equal(t, "lic-1", e.lic.Current().Payload.ID, "the writing replica reads its own upload")
 	assert.Equal(t, license.StatusValid, e.lic.Current().Status)
@@ -150,6 +153,7 @@ func TestSetLicenseRejects(t *testing.T) {
 	foreign, err := license.Sign(e.payload(), other)
 	require.NoError(t, err)
 	agent := e.f.Principal(e.f.OwnerID)
+	agent.InstanceAdmin = true
 	run := uuid.New()
 	agent.AgentID, agent.RunID = &run, &run
 
@@ -192,8 +196,8 @@ func TestDeleteLicense(t *testing.T) {
 	require.NoError(t, del(e.as(e.f.OwnerID)))
 	assert.Zero(t, e.count(t, "SELECT count(*) FROM license"))
 	assert.Equal(t, license.StatusNone, e.lic.Current().Status, "the writing replica reads its own delete")
-	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM audit_event WHERE action = 'license.delete' AND org_id = $1
-		AND actor_user_id = $2 AND target_id = 'lic-1' AND data->>'license_id' = 'lic-1'`, e.f.OrgID, e.f.OwnerID))
+	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM audit_event WHERE action = 'license.delete' AND org_id IS NULL
+		AND actor_user_id = $1 AND target_id = 'lic-1' AND data->>'license_id' = 'lic-1'`, e.f.OwnerID))
 	assert.Empty(t, next())
 
 	assertCode(t, del(e.as(e.f.OwnerID)), connect.CodeNotFound, "")

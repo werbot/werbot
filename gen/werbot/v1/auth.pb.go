@@ -597,8 +597,10 @@ type GetSessionResponse struct {
 	// The organization requires a second factor the user has not enrolled:
 	// only enrollment works until then.
 	MfaEnrollmentRequired bool `protobuf:"varint,4,opt,name=mfa_enrollment_required,json=mfaEnrollmentRequired,proto3" json:"mfa_enrollment_required,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The user manages the installation: its license and the OAuth signing key.
+	InstanceAdmin bool `protobuf:"varint,5,opt,name=instance_admin,json=instanceAdmin,proto3" json:"instance_admin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetSessionResponse) Reset() {
@@ -655,6 +657,13 @@ func (x *GetSessionResponse) GetRole() Role {
 func (x *GetSessionResponse) GetMfaEnrollmentRequired() bool {
 	if x != nil {
 		return x.MfaEnrollmentRequired
+	}
+	return false
+}
+
+func (x *GetSessionResponse) GetInstanceAdmin() bool {
+	if x != nil {
+		return x.InstanceAdmin
 	}
 	return false
 }
@@ -1378,12 +1387,13 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\x13CompleteMFAResponse\"\x0f\n" +
 	"\rLogoutRequest\"\x10\n" +
 	"\x0eLogoutResponse\"\x13\n" +
-	"\x11GetSessionRequest\"\xd3\x01\n" +
+	"\x11GetSessionRequest\"\xfa\x01\n" +
 	"\x12GetSessionResponse\x12#\n" +
 	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\x12;\n" +
 	"\forganization\x18\x02 \x01(\v2\x17.werbot.v1.OrganizationR\forganization\x12#\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x0f.werbot.v1.RoleR\x04role\x126\n" +
-	"\x17mfa_enrollment_required\x18\x04 \x01(\bR\x15mfaEnrollmentRequired\"?\n" +
+	"\x17mfa_enrollment_required\x18\x04 \x01(\bR\x15mfaEnrollmentRequired\x12%\n" +
+	"\x0einstance_admin\x18\x05 \x01(\bR\rinstanceAdmin\"?\n" +
 	"\x1bRequestPasswordResetRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\"\x1e\n" +

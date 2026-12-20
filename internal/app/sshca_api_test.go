@@ -83,7 +83,7 @@ func TestSSHCAServicesAgentTokens(t *testing.T) {
 	for _, ca := range list.Msg.GetCas() {
 		purposes = append(purposes, ca.GetPurpose())
 	}
-	assert.Equal(t, []string{"user", "target", "host", "oauth"}, purposes, "the owner of the first organization sees the AS key too")
+	assert.Equal(t, []string{"user", "target", "host", "oauth"}, purposes, "the owner, an instance admin, sees the AS key too")
 	_, err = hosts.ListHosts(ctx, connect.NewRequest(&werbotv1.HostServiceListHostsRequest{}))
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "admin methods need a principal")
 	_, err = hosts.BeginRenew(ctx, connect.NewRequest(&werbotv1.HostServiceBeginRenewRequest{HostId: "x"}))

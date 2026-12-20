@@ -27,8 +27,9 @@ const (
 const licensePage = "/settings/license"
 
 // Check records the license state at now: a change is audited in every
-// organization and reloads every replica. Owners hear of a change to
-// warning, grace or expired, and again every MailEvery in warning or grace.
+// organization and reloads every replica. The instance admins (mail) hear of
+// a change to warning, grace or expired, and again every MailEvery in warning
+// or grace.
 // No license, or one that does not verify, is left alone.
 func (l *Licenses) Check(ctx context.Context) error {
 	now := l.cfg.Now()
@@ -49,7 +50,7 @@ func (l *Licenses) Check(ctx context.Context) error {
 		}
 		data := map[string]string{"status": string(st), "expires_at": day(p.ExpiresAt),
 			"grace_ends_at": day(p.ExpiresAt.Add(license.Grace)), "url": l.cfg.WebURL + licensePage}
-		if err := l.mailOwners(ctx, tx, "license_expiring", data); err != nil {
+		if err := l.mail(ctx, tx, "license_expiring", data); err != nil {
 			return err
 		}
 		return dbq.New(tx).MarkLicenseNotified(ctx, now)
@@ -57,8 +58,8 @@ func (l *Licenses) Check(ctx context.Context) error {
 }
 
 // Usage counts the people and agents active within UsageWindow into the
-// installation row. Owners hear of usage over a license limit at most once
-// every MailEvery; access is never blocked.
+// installation row. The instance admins (mail) hear of usage over a license
+// limit at most once every MailEvery; access is never blocked.
 func (l *Licenses) Usage(ctx context.Context) error {
 	now := l.cfg.Now()
 	return dbx.System(ctx, l.cfg.Pool, dbx.ReasonUsage, func(tx pgx.Tx) error {
@@ -75,7 +76,7 @@ func (l *Licenses) Usage(ctx context.Context) error {
 		data := map[string]string{"active_users": strconv.Itoa(int(u.ActiveUsers)), "limit_users": limitText(p.Limits.ActiveUsers),
 			"active_agents": strconv.Itoa(int(u.ActiveAgents)), "limit_agents": limitText(p.Limits.ActiveAgents),
 			"url": l.cfg.WebURL + licensePage}
-		if err := l.mailOwners(ctx, tx, "license_over_limit", data); err != nil {
+		if err := l.mail(ctx, tx, "license_over_limit", data); err != nil {
 			return err
 		}
 		return dbq.New(tx).MarkLicenseOverLimitNotified(ctx, now)
@@ -126,9 +127,10 @@ func recordState(ctx context.Context, tx pgx.Tx, row dbq.LockLicenseRow, st lice
 	return q.NotifyLicenseChanged(ctx)
 }
 
-// mailOwners queues template to every owner of the installation in tx.
-func (l *Licenses) mailOwners(ctx context.Context, tx pgx.Tx, template string, data map[string]string) error {
-	emails, err := dbq.New(tx).OwnerEmails(ctx)
+// mail queues template in tx to the enabled instance admins: it tells what
+// GetFeatures hides from others. An installation without any mails its owners.
+func (l *Licenses) mail(ctx context.Context, tx pgx.Tx, template string, data map[string]string) error {
+	emails, err := dbq.New(tx).LicenseMailEmails(ctx)
 	if err != nil {
 		return err
 	}
@@ -140,7 +142,7 @@ func (l *Licenses) mailOwners(ctx context.Context, tx pgx.Tx, template string, d
 	return nil
 }
 
-// expiryMailDue reports whether owners hear of the license state st.
+// expiryMailDue reports whether a mail tells of the license state st.
 func expiryMailDue(st license.Status, changed bool, last *time.Time, now time.Time) bool {
 	switch st {
 	case license.StatusWarning, license.StatusGrace:

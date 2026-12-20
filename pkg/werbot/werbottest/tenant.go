@@ -19,6 +19,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
@@ -47,6 +48,19 @@ func (s *Server) ClientAs(t testing.TB, tn Tenant, user uuid.UUID) *http.Client 
 	require.NoError(t, err)
 	jar.SetCookies(u, []*http.Cookie{{Name: "werbot_session", Value: token, Path: "/"}}) //nolint:gosec // a client cookie: attributes are for responses
 	return &http.Client{Jar: jar}
+}
+
+// AsInstanceAdmin is the context of a request of Server.Client: the owner,
+// whom Setup made an instance admin, in the session Setup opened.
+func (s *Server) AsInstanceAdmin(t testing.TB) context.Context {
+	t.Helper()
+	p := principal.Principal{UserID: s.OwnerID, OrgID: s.OrgID, AuthMethod: principal.AuthMethodCookie}
+	require.NoError(t, s.Pool.QueryRow(context.Background(), `SELECT s.id, s.mfa_at, m.role, u.instance_admin FROM user_session s
+		JOIN membership m USING (org_id, user_id) JOIN users u ON u.id = s.user_id
+		WHERE s.user_id = $1 AND s.org_id = $2 ORDER BY s.created_at LIMIT 1`,
+		s.OwnerID, s.OrgID).Scan(&p.SessionID, &p.MFAAt, &p.Role, &p.InstanceAdmin))
+	require.True(t, p.InstanceAdmin, "the owner is an instance admin")
+	return principal.With(context.Background(), p)
 }
 
 // BearerAs is a client whose requests carry an access token of user of tn

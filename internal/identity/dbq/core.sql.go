@@ -13,6 +13,32 @@ import (
 	"github.com/google/uuid"
 )
 
+const createInstanceAdmin = `-- name: CreateInstanceAdmin :one
+INSERT INTO users (email, login, name, password_hash, instance_admin)
+VALUES ($1, $2, $3, $4, true)
+RETURNING id
+`
+
+type CreateInstanceAdminParams struct {
+	Email        string
+	Login        string
+	Name         string
+	PasswordHash string
+}
+
+// The first user, made by Setup: the only query that writes instance_admin.
+func (q *Queries) CreateInstanceAdmin(ctx context.Context, arg CreateInstanceAdminParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createInstanceAdmin,
+		arg.Email,
+		arg.Login,
+		arg.Name,
+		arg.PasswordHash,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createMembership = `-- name: CreateMembership :exec
 INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, $3)
 `

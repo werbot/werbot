@@ -39,7 +39,7 @@ func newCARig(t *testing.T) caRig {
 	t.Helper()
 	svc, pool, _ := newTestService(t)
 	org := seedOrg(t, pool, "Acme")
-	seedUser(t, pool, org, "alice", principal.RoleOwner)
+	setInstanceAdmin(t, pool, seedUser(t, pool, org, "alice", principal.RoleOwner), true)
 	seedUser(t, pool, org, "bob", principal.RoleMember)
 	seedUser(t, pool, org, "carol", principal.RoleAdmin)
 	opts := connect.WithInterceptors(validate.NewInterceptor())

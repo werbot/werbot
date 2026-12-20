@@ -223,6 +223,7 @@ func TestListCAs(t *testing.T) {
 	svc, pool, f := rotationStand(t)
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
+	owner.InstanceAdmin = true
 
 	require.NoError(t, oauth.EnsureSigningKey(ctx, svc.pool, svc.cfg.Box)) // made at bootstrap
 	cas, err := svc.ListCAs(ctx, owner)
@@ -258,7 +259,7 @@ func TestListCAs(t *testing.T) {
 
 	cas, err = svc.ListCAs(ctx, f.Principal(f.AdminID))
 	require.NoError(t, err)
-	require.Len(t, cas, 3, "only owners see the AS key")
+	require.Len(t, cas, 3, "only instance admins see the AS key")
 	assert.Equal(t, "rotating", cas[0].RotationState)
 	assert.Equal(t, 0, cas[0].HostsPending, "hosts hold no user CA key")
 	assert.Equal(t, 0, cas[1].HostsPending, "a CA in standby has nothing pending")

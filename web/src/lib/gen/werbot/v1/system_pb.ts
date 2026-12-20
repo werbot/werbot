@@ -160,7 +160,8 @@ export const GetFeaturesRequestSchema: GenMessage<GetFeaturesRequest> = /*@__PUR
   messageDesc(file_werbot_v1_system, 7);
 
 /**
- * With status "none" fields 3-5 are empty.
+ * With status "none" fields 3-5 are empty. Only instance admins get
+ * expires_at, limits and usage.
  *
  * @generated from message werbot.v1.GetFeaturesResponse
  */

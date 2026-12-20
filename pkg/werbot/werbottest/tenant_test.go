@@ -14,6 +14,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // TestWerbottestRLS: the server logs in as the non-superuser test login and
@@ -87,6 +88,22 @@ func TestNewOrgClients(t *testing.T) {
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "not an agent procedure")
 
 	assert.True(t, fails(t, func(tb testing.TB) { s.BearerAs(tb, a, a.Member, b.AgentRun) }), "a run of another organization makes no token")
+}
+
+// TestWerbottestAsInstanceAdmin: AsInstanceAdmin is the context of the
+// owner's browser session, with the flag Setup gave the owner.
+func TestWerbottestAsInstanceAdmin(t *testing.T) {
+	s := Start(t, Options{})
+	s.ClientAs(t, Tenant{ID: s.OrgID}, s.OwnerID) // a second session of the owner
+	p, err := principal.Require(s.AsInstanceAdmin(t))
+	require.NoError(t, err)
+	assert.NotEqual(t, uuid.Nil, p.SessionID)
+	assert.Equal(t, principal.Principal{UserID: s.OwnerID, OrgID: s.OrgID, Role: principal.RoleOwner, SessionID: p.SessionID,
+		AuthMethod: principal.AuthMethodCookie, InstanceAdmin: true}, p)
+
+	_, err = s.Pool.Exec(t.Context(), "UPDATE users SET instance_admin = false WHERE id = $1", s.OwnerID)
+	require.NoError(t, err)
+	assert.True(t, fails(t, func(tb testing.TB) { s.AsInstanceAdmin(tb) }), "an owner without the flag is no instance admin")
 }
 
 // failTB is t that records a failure of a helper instead of failing t.

@@ -68,7 +68,8 @@ func (s *Service) authenticate(ctx context.Context, rawToken string) (p principa
 		if err != nil {
 			return err
 		}
-		p = principal.Principal{UserID: row.UserID, OrgID: row.OrgID, Role: row.Role, SessionID: row.ID, AuthMethod: principal.AuthMethodCookie, MFAAt: row.MfaAt}
+		p = principal.Principal{UserID: row.UserID, OrgID: row.OrgID, Role: row.Role, SessionID: row.ID, AuthMethod: principal.AuthMethodCookie,
+			MFAAt: row.MfaAt, InstanceAdmin: row.InstanceAdmin}
 		mfa = mfaState{RequireMFA: row.RequireMfa, HasFactor: row.HasFactor, FreshAt: row.MfaAt}
 		if !row.Stale {
 			return nil

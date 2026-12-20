@@ -54,8 +54,9 @@ func (s *Service) NeedsSetup(ctx context.Context) (bool, error) {
 	return !has, err
 }
 
-// Setup creates the first organization, its owner and a session, and returns
-// the session token. Once any user exists it fails with ErrFailedPrecondition.
+// Setup creates the first organization, its owner, who is the instance admin,
+// and a session, and returns the session token. Once any user exists it fails
+// with ErrFailedPrecondition.
 func (s *Service) Setup(ctx context.Context, in SetupInput, userAgent string) (string, error) {
 	if err := validateLogin(in.Login); err != nil {
 		return "", err
@@ -88,7 +89,7 @@ func (s *Service) Setup(ctx context.Context, in SetupInput, userAgent string) (s
 		if err := st.CreateOrgSetting(ctx, orgID); err != nil {
 			return err
 		}
-		userID, err := st.CreateUser(ctx, dbq.CreateUserParams{
+		userID, err := st.CreateInstanceAdmin(ctx, dbq.CreateInstanceAdminParams{
 			Email: normalizeEmail(in.Email), Login: in.Login, Name: in.Name, PasswordHash: hash,
 		})
 		if err != nil {

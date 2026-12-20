@@ -36,7 +36,8 @@ message GetClientIPResponse {
 }
 
 message GetFeaturesRequest {}
-// With status "none" fields 3-5 are empty.
+// With status "none" fields 3-5 are empty. Only instance admins get
+// expires_at, limits and usage.
 message GetFeaturesResponse {
   // community or enterprise (a build with modules).
   string edition = 1;

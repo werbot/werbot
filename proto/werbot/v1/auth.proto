@@ -85,6 +85,8 @@ message GetSessionResponse {
   // The organization requires a second factor the user has not enrolled:
   // only enrollment works until then.
   bool mfa_enrollment_required = 4;
+  // The user manages the installation: its license and the OAuth signing key.
+  bool instance_admin = 5;
 }
 
 message RequestPasswordResetRequest {

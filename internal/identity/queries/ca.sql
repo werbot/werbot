@@ -63,8 +63,3 @@ WHERE org_id = @org_id AND revoked_at IS NULL AND cert_expires_at > now() AND la
 -- key store kind.
 SELECT (EXISTS (SELECT 1 FROM org_ca c WHERE c.org_id = @org_id::uuid AND @kind::text IN (c.key_store, c.next_key_store))
     OR EXISTS (SELECT 1 FROM oauth_signing_key k WHERE k.org_id = @org_id::uuid AND @kind::text IN (k.key_store, k.next_key_store)))::bool;
-
--- name: IsFirstOrganization :one
--- The first organization by creation time (Setup creates it; the embedded
--- gateway joins it) runs the installation.
-SELECT coalesce((SELECT id = @org_id::uuid FROM organization ORDER BY created_at LIMIT 1), false)::bool;

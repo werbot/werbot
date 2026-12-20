@@ -107,6 +107,37 @@ func (q *Queries) InstallationUsage(ctx context.Context) (InstallationUsageRow, 
 	return i, err
 }
 
+const licenseMailEmails = `-- name: LicenseMailEmails :many
+SELECT DISTINCT u.email
+FROM membership m
+JOIN users u ON u.id = m.user_id
+WHERE m.disabled_at IS NULL AND (u.instance_admin OR m.role = 'owner' AND NOT EXISTS (
+    SELECT 1 FROM membership am JOIN users a ON a.id = am.user_id WHERE a.instance_admin AND am.disabled_at IS NULL))
+ORDER BY u.email
+`
+
+// Instance admins with an enabled membership; without any, so that an expiring
+// license does not go unnoticed, the enabled owners of every organization.
+func (q *Queries) LicenseMailEmails(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, licenseMailEmails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockInstallation = `-- name: LockInstallation :one
 SELECT id FROM installation FOR UPDATE
 `
@@ -191,35 +222,6 @@ func (q *Queries) OrganizationIDs(ctx context.Context) ([]uuid.UUID, error) {
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const ownerEmails = `-- name: OwnerEmails :many
-SELECT DISTINCT u.email
-FROM membership m
-JOIN users u ON u.id = m.user_id
-WHERE m.role = 'owner' AND m.disabled_at IS NULL
-ORDER BY u.email
-`
-
-// Enabled owners of every organization: in phase 4 an owner manages the license.
-func (q *Queries) OwnerEmails(ctx context.Context) ([]string, error) {
-	rows, err := q.db.Query(ctx, ownerEmails)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
-			return nil, err
-		}
-		items = append(items, email)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

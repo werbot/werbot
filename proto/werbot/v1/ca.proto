@@ -5,9 +5,9 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 // CAService shows and rotates the organization's user, target and host SSH
-// CAs, owners and admins only, and the installation's OAuth AS key, owners of
-// the first organization only. A new key is built in or made in a key store
-// of the organization. Private keys never leave the server.
+// CAs, owners and admins only, and the installation's OAuth AS key, only for
+// owners and admins who are instance admins. A new key is built in or made in
+// a key store of the organization. Private keys never leave the server.
 service CAService {
   rpc ListCAs(ListCAsRequest) returns (ListCAsResponse);
   rpc StartRotation(StartRotationRequest) returns (StartRotationResponse);
@@ -37,7 +37,7 @@ message OrgCA {
 
 message ListCAsRequest {}
 message ListCAsResponse {
-  // user, target, host, then oauth (owners of the first organization only)
+  // user, target, host, then oauth (instance admins only)
   repeated OrgCA cas = 1;
 }
 

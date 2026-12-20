@@ -56,7 +56,7 @@ func TestUserCAAfterMigration(t *testing.T) {
 	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM org_ca WHERE org_id = $1 AND purpose = 'user'", org).Scan(&n))
 	assert.Equal(t, 1, n, "no second user CA")
 
-	cas, err := s.svc.ListCAs(ctx, principal.Principal{OrgID: org, UserID: alice, Role: principal.RoleOwner})
+	cas, err := s.svc.ListCAs(ctx, principal.Principal{OrgID: org, UserID: alice, Role: principal.RoleOwner, InstanceAdmin: true})
 	require.NoError(t, err)
 	var purposes []string
 	for _, ca := range cas {

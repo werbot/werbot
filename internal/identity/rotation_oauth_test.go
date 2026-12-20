@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -72,21 +73,28 @@ func TestCAServicePurposes(t *testing.T) {
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 }
 
-// TestOAuthRotationOwnerOnly: the AS key of the installation rotates only for
-// owners of the first organization, into that organization's key stores,
-// audited there.
-func TestOAuthRotationOwnerOnly(t *testing.T) {
-	r := newCARig(t) // r.org is the first organization
+// TestOAuthCARequiresInstanceAdmin: an instance admin who manages the current
+// organization sees the AS key of the installation and rotates it, into that
+// organization's key stores, audited there. An owner or admin without the
+// flag, an instance admin who is only a member and an agent run of an
+// instance admin do neither.
+func TestOAuthCARequiresInstanceAdmin(t *testing.T) {
+	r := newCARig(t) // alice, an owner, is the instance admin
 	rig := newStoreRig(t)
 	r.svc.cfg.KeyStores = rig.reg
 	ctx := context.Background()
-	second := seedOrg(t, r.pool, "Second")
-	dave := principal.Principal{UserID: seedUser(t, r.pool, second, "dave", principal.RoleOwner), OrgID: second, Role: principal.RoleOwner}
+	dave := principal.Principal{UserID: seedUser(t, r.pool, r.org, "dave", principal.RoleOwner), OrgID: r.org, Role: principal.RoleOwner}
+	listed := func(p principal.Principal) bool {
+		t.Helper()
+		cas, err := r.svc.ListCAs(ctx, p)
+		require.NoError(t, err)
+		return slices.ContainsFunc(cas, func(ca CA) bool { return ca.Purpose == CAPurposeOAuth })
+	}
 	before, err := oauth.ReadState(ctx, r.svc.pool)
 	require.NoError(t, err)
 
 	res, err := r.client.StartRotation(ctx, startReq(r.alice, CAPurposeOAuth, "test"))
-	require.NoError(t, err, "positive control: an owner of the first organization")
+	require.NoError(t, err, "positive control: an instance admin who owns the organization")
 	ca := res.Msg.GetCa()
 	assert.Equal(t, CAPurposeOAuth, ca.GetPurpose())
 	assert.Equal(t, "rotating", ca.GetRotationState())
@@ -95,7 +103,7 @@ func TestOAuthRotationOwnerOnly(t *testing.T) {
 	assert.Equal(t, "EC P-256", jwkCurve(t, ca.GetNextPublicKey()))
 	var keyOrg uuid.UUID
 	require.NoError(t, r.pool.QueryRow(ctx, "SELECT org_id FROM oauth_signing_key").Scan(&keyOrg))
-	assert.Equal(t, r.org, keyOrg, "the store key is the first organization's")
+	assert.Equal(t, r.org, keyOrg, "the store key is of the organization of the session")
 	_, tgt, data := lastAudit(t, r.pool, r.org, "ca.rotation.start")
 	assert.Equal(t, "oauth_signing_key:oauth", tgt)
 	assert.JSONEq(t, fmt.Sprintf(`{"purpose": "oauth", "generation": %d, "key_store": "test"}`, before.Generation), data)
@@ -107,15 +115,24 @@ func TestOAuthRotationOwnerOnly(t *testing.T) {
 
 	_, err = r.client.StartRotation(ctx, startReq(r.carol, CAPurposeOAuth, ""))
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "an admin")
+	assert.ErrorContains(t, err, "instance admin required")
 	_, err = r.client.FinishRotation(ctx, finishReq(r.carol, CAPurposeOAuth, true))
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "an admin")
-	_, err = r.svc.StartRotation(ctx, dave, CAPurposeOAuth, "")
-	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "an owner of another organization")
-	_, err = r.svc.FinishRotation(ctx, dave, CAPurposeOAuth, true)
-	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "an owner of another organization")
-	cas, err := r.svc.ListCAs(ctx, dave)
-	require.NoError(t, err)
-	assert.Len(t, cas, 3, "the AS key is listed only to owners of the first organization")
+	admin, member, agent := dave, dave, dave
+	admin.InstanceAdmin, admin.Role = true, principal.RoleAdmin
+	member.InstanceAdmin, member.Role = true, principal.RoleMember
+	agent.InstanceAdmin, agent.AgentID, agent.RunID = true, new(uuid.New()), new(uuid.New())
+	for name, p := range map[string]principal.Principal{"owner": dave, "member": member, "agent": agent} {
+		_, err = r.svc.StartRotation(ctx, p, CAPurposeOAuth, "")
+		require.ErrorIs(t, err, apperr.ErrPermissionDenied, name)
+		_, err = r.svc.FinishRotation(ctx, p, CAPurposeOAuth, true)
+		require.ErrorIs(t, err, apperr.ErrPermissionDenied, name)
+	}
+	assert.True(t, listed(admin), "control: an admin with the flag")
+	assert.False(t, listed(dave), "an owner without the flag")
+	assert.False(t, listed(agent), "an agent run")
+	_, err = r.svc.ListCAs(ctx, member)
+	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "a member with the flag")
 	state, err := oauth.ReadState(ctx, r.svc.pool)
 	require.NoError(t, err)
 	assert.Equal(t, "test", state.NextKeyStore, "refusals change nothing")
@@ -129,20 +146,4 @@ func TestOAuthRotationOwnerOnly(t *testing.T) {
 	assert.Equal(t, ca.GetNextPublicKey(), fin.Msg.GetCa().GetPublicKey())
 	_, _, data = lastAudit(t, r.pool, r.org, "ca.rotation.finish")
 	assert.JSONEq(t, fmt.Sprintf(`{"purpose": "oauth", "generation": %d, "force": true, "key_store": "test"}`, before.Generation+1), data)
-}
-
-// TestRequireFirstOrgOwner: only an owner of the first organization manages
-// the installation; an owner of a later organization and an admin of the
-// first one are refused.
-func TestRequireFirstOrgOwner(t *testing.T) {
-	svc, pool, _ := newTestService(t)
-	first, second := seedOrg(t, pool, "First"), seedOrg(t, pool, "Second")
-	as := func(org uuid.UUID, login, role string) principal.Principal {
-		return principal.Principal{UserID: seedUser(t, pool, org, login, role), OrgID: org, Role: role}
-	}
-	ctx := context.Background()
-
-	require.NoError(t, svc.RequireFirstOrgOwner(ctx, as(first, "alice", principal.RoleOwner)), "positive control: an owner of the first organization")
-	assert.ErrorIs(t, svc.RequireFirstOrgOwner(ctx, as(second, "dave", principal.RoleOwner)), apperr.ErrPermissionDenied, "an owner of another organization")
-	assert.ErrorIs(t, svc.RequireFirstOrgOwner(ctx, as(first, "carol", principal.RoleAdmin)), apperr.ErrPermissionDenied, "an admin")
 }

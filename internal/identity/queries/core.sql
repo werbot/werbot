@@ -12,6 +12,12 @@ INSERT INTO users (email, login, name, password_hash)
 VALUES (@email, @login, @name, @password_hash)
 RETURNING id;
 
+-- name: CreateInstanceAdmin :one
+-- The first user, made by Setup: the only query that writes instance_admin.
+INSERT INTO users (email, login, name, password_hash, instance_admin)
+VALUES (@email, @login, @name, @password_hash, true)
+RETURNING id;
+
 -- name: CreateMembership :exec
 INSERT INTO membership (org_id, user_id, role) VALUES (@org_id, @user_id, @role);
 

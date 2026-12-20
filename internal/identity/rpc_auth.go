@@ -75,9 +75,11 @@ func (h *Handler) Logout(ctx context.Context, _ *connect.Request[werbotv1.Logout
 	return res, nil
 }
 
-// GetSession returns the caller's user, organization and role.
+// GetSession returns the caller's user, organization, role and instance admin
+// flag.
 func (h *Handler) GetSession(ctx context.Context, _ *connect.Request[werbotv1.GetSessionRequest]) (*connect.Response[werbotv1.GetSessionResponse], error) {
-	if _, err := principal.Require(ctx); err != nil {
+	p, err := principal.Require(ctx)
+	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	info, err := h.svc.CurrentSession(ctx)
@@ -89,6 +91,7 @@ func (h *Handler) GetSession(ctx context.Context, _ *connect.Request[werbotv1.Ge
 		Organization:          &werbotv1.Organization{Id: info.OrgID.String(), Name: info.OrgName},
 		Role:                  roleToProto(info.Role),
 		MfaEnrollmentRequired: EnrollmentRequired(ctx),
+		InstanceAdmin:         p.InstanceAdmin,
 	}), nil
 }
 

@@ -184,11 +184,12 @@ func (q *Queries) DeleteWebAuthnCredential(ctx context.Context, arg DeleteWebAut
 }
 
 const getCLISessionRole = `-- name: GetCLISessionRole :one
-SELECT m.role, c.agent_id, o.require_mfa,
+SELECT m.role, c.agent_id, o.require_mfa, u.instance_admin,
     (EXISTS (SELECT 1 FROM totp_secret t WHERE t.user_id = c.user_id AND t.confirmed_at IS NOT NULL)
         OR EXISTS (SELECT 1 FROM webauthn_credential w WHERE w.user_id = c.user_id))::bool AS has_factor,
     v.verified_at AS mfa_at
 FROM cli_session c
+JOIN users u ON u.id = c.user_id
 JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id AND m.disabled_at IS NULL
 JOIN org_setting o ON o.org_id = c.org_id
 LEFT JOIN mfa_verification v ON v.user_id = c.user_id AND v.org_id = c.org_id AND v.binding = 'cli:' || c.id::text
@@ -204,16 +205,17 @@ type GetCLISessionRoleParams struct {
 }
 
 type GetCLISessionRoleRow struct {
-	Role       string
-	AgentID    *uuid.UUID
-	RequireMfa string
-	HasFactor  bool
-	MfaAt      *time.Time
+	Role          string
+	AgentID       *uuid.UUID
+	RequireMfa    string
+	InstanceAdmin bool
+	HasFactor     bool
+	MfaAt         *time.Time
 }
 
 // A Bearer request: the live cli_session of the token, its agent, the
-// enabled member's role and the user's MFA state as for a cookie, with the newest
-// second factor verified for this cli_session.
+// enabled member's role, the instance admin flag and the user's MFA state as
+// for a cookie, with the newest second factor verified for this cli_session.
 func (q *Queries) GetCLISessionRole(ctx context.Context, arg GetCLISessionRoleParams) (GetCLISessionRoleRow, error) {
 	row := q.db.QueryRow(ctx, getCLISessionRole, arg.ID, arg.OrgID, arg.UserID)
 	var i GetCLISessionRoleRow
@@ -221,6 +223,7 @@ func (q *Queries) GetCLISessionRole(ctx context.Context, arg GetCLISessionRolePa
 		&i.Role,
 		&i.AgentID,
 		&i.RequireMfa,
+		&i.InstanceAdmin,
 		&i.HasFactor,
 		&i.MfaAt,
 	)
@@ -305,28 +308,32 @@ func (q *Queries) GetRequireMFA(ctx context.Context, orgID uuid.UUID) (string, e
 
 const getSessionByToken = `-- name: GetSessionByToken :one
 SELECT s.id, s.user_id, s.org_id, m.role, s.last_seen_at < now() - interval '1 minute' AS stale, s.mfa_at, o.require_mfa,
+    u.instance_admin,
     (EXISTS (SELECT 1 FROM totp_secret t WHERE t.user_id = s.user_id AND t.confirmed_at IS NOT NULL)
         OR EXISTS (SELECT 1 FROM webauthn_credential w WHERE w.user_id = s.user_id))::bool AS has_factor
 FROM user_session s
+JOIN users u ON u.id = s.user_id
 JOIN membership m ON m.org_id = s.org_id AND m.user_id = s.user_id AND m.disabled_at IS NULL
 JOIN org_setting o ON o.org_id = s.org_id
 WHERE s.token_hash = $1 AND s.expires_at > now()
 `
 
 type GetSessionByTokenRow struct {
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	OrgID      uuid.UUID
-	Role       string
-	Stale      bool
-	MfaAt      *time.Time
-	RequireMfa string
-	HasFactor  bool
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	OrgID         uuid.UUID
+	Role          string
+	Stale         bool
+	MfaAt         *time.Time
+	RequireMfa    string
+	InstanceAdmin bool
+	HasFactor     bool
 }
 
-// A cookie request: the live session, the enabled member's role and the user's MFA
-// state (the session's last second factor, the organization's requirement,
-// whether the user has a factor; recovery codes alone are no factor).
+// A cookie request: the live session, the enabled member's role, the instance
+// admin flag and the user's MFA state (the session's last second factor, the
+// organization's requirement, whether the user has a factor; recovery codes
+// alone are no factor).
 func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetSessionByTokenRow, error) {
 	row := q.db.QueryRow(ctx, getSessionByToken, tokenHash)
 	var i GetSessionByTokenRow
@@ -338,6 +345,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetS
 		&i.Stale,
 		&i.MfaAt,
 		&i.RequireMfa,
+		&i.InstanceAdmin,
 		&i.HasFactor,
 	)
 	return i, err

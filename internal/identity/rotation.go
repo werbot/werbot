@@ -66,9 +66,9 @@ func toCA(ctx context.Context, st *dbq.Queries, row dbq.OrgCa) (CA, error) {
 }
 
 // caAdmin refuses callers other than owners and admins, purposes other
-// than the CA ones and, for the AS key, callers other than owners of the
-// first organization (RequireFirstOrgOwner).
-func (s *Service) caAdmin(ctx context.Context, p principal.Principal, purpose string) error {
+// than the CA ones and, for the AS key, which signs for the whole
+// installation, callers other than instance admins.
+func caAdmin(ctx context.Context, p principal.Principal, purpose string) error {
 	if !p.Manager() {
 		return apperr.ErrPermissionDenied
 	}
@@ -76,14 +76,14 @@ func (s *Service) caAdmin(ctx context.Context, p principal.Principal, purpose st
 	case CAPurposeUser, CAPurposeTarget, CAPurposeHost:
 		return nil
 	case CAPurposeOAuth:
-		return s.RequireFirstOrgOwner(ctx, p)
+		return principal.RequireInstanceAdmin(principal.With(ctx, p))
 	}
 	return fmt.Errorf("unknown CA purpose: %w", apperr.ErrInvalidArgument)
 }
 
 // ListCAs returns the caller's organization's user, target and host CAs, in
-// that order, creating them on first use, then the AS key for owners of the
-// first organization; owners and admins only.
+// that order, creating them on first use, then the AS key for instance
+// admins; owners and admins only.
 func (s *Service) ListCAs(ctx context.Context, p principal.Principal) ([]CA, error) {
 	if !p.Manager() {
 		return nil, apperr.ErrPermissionDenied
@@ -121,7 +121,7 @@ func (s *Service) ListCAs(ctx context.Context, p principal.Principal) ([]CA, err
 // keys and next-generation host certificates. The next key is built in when
 // keyStore is "", else made in the organization's key store keyStore.
 func (s *Service) StartRotation(ctx context.Context, p principal.Principal, purpose, keyStore string) (CA, error) {
-	if err := s.caAdmin(ctx, p, purpose); err != nil {
+	if err := caAdmin(ctx, p, purpose); err != nil {
 		return CA{}, err
 	}
 	if purpose == CAPurposeOAuth {
@@ -158,7 +158,7 @@ func (s *Service) StartRotation(ctx context.Context, p principal.Principal, purp
 // (target CA) or a next-generation certificate (host CA) and loses access
 // once the old key is dropped.
 func (s *Service) FinishRotation(ctx context.Context, p principal.Principal, purpose string, force bool) (CA, error) {
-	if err := s.caAdmin(ctx, p, purpose); err != nil {
+	if err := caAdmin(ctx, p, purpose); err != nil {
 		return CA{}, err
 	}
 	if purpose == CAPurposeOAuth {

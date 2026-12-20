@@ -171,6 +171,7 @@ func TestOrphanedKeyStoreKey(t *testing.T) {
 	svc.cfg.Logger = slog.New(slog.NewTextHandler(&log, nil))
 	ctx := context.Background()
 	owner := f.Principal(f.OwnerID)
+	owner.InstanceAdmin = true // rotates the AS key too
 	_, host, err := svc.CAKeys(ctx, f.OrgID)
 	require.NoError(t, err)
 	_, err = svc.StartRotation(ctx, owner, CAPurposeTarget, "test")

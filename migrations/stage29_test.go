@@ -77,7 +77,7 @@ func TestPeopleQueriesSkipDisabled(t *testing.T) {
 	require.NoError(t, err)
 	on, off := []string{email(f.OwnerID), email(f.AdminID)}, []string{email(owner2), email(f.MemberID)}
 
-	owners, err := systemdbq.New(sys).OwnerEmails(ctx)
+	owners, err := systemdbq.New(sys).LicenseMailEmails(ctx) // no instance admin: the owners
 	require.NoError(t, err)
 	sinks, err := auditdbq.New(sys).SinkManagerEmails(ctx, f.OrgID)
 	require.NoError(t, err)

@@ -11,7 +11,7 @@
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// user, target, host, then the OAuth key for owners of the first organization; ListCAs creates them on first use
+	// user, target, host, then the OAuth key for instance admins; ListCAs creates them on first use
 	let list = $state<OrgCA[]>([]);
 	let stores = $state<KeyStoreOption[]>([]);
 	let loaded = $state(false);

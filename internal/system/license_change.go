@@ -100,10 +100,10 @@ func (l *Licenses) Delete(ctx context.Context, p principal.Principal) error {
 	return nil
 }
 
-// auditChange audits a license change in the subject's organization and
-// notifies every replica.
+// auditChange audits a license change by p as an event of the installation
+// and notifies every replica.
 func auditChange(ctx context.Context, tx pgx.Tx, p principal.Principal, action, licenseID string, data map[string]any) error {
-	if err := auditlog.Write(ctx, tx, auditlog.Event{OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user",
+	if err := auditlog.Write(ctx, tx, auditlog.Event{ActorUserID: &p.UserID, ActorKind: "user",
 		Action: action, TargetType: "license", TargetID: licenseID, IP: clientip.From(ctx), Data: data}); err != nil {
 		return err
 	}

@@ -42,3 +42,22 @@ func TestIsAgentManager(t *testing.T) {
 	assert.True(t, principal.Principal{Role: principal.RoleAdmin}.Manager())
 	assert.False(t, principal.Principal{Role: principal.RoleMember}.Manager())
 }
+
+// TestRequireInstanceAdmin: the flag alone decides, whatever the role, and
+// an agent run token never passes, even with the flag.
+func TestRequireInstanceAdmin(t *testing.T) {
+	assert.ErrorIs(t, principal.RequireInstanceAdmin(t.Context()), apperr.ErrUnauthenticated)
+	for _, role := range []string{principal.RoleOwner, principal.RoleAdmin, principal.RoleMember} {
+		p := principal.Principal{UserID: uuid.New(), OrgID: uuid.New(), Role: role, InstanceAdmin: true}
+		require.NoError(t, principal.RequireInstanceAdmin(principal.With(t.Context(), p)), "positive control: %s", role)
+
+		agent := p
+		agent.AgentID, agent.RunID = new(uuid.New()), new(uuid.New())
+		p.InstanceAdmin = false
+		for name, p := range map[string]principal.Principal{"no flag": p, "agent": agent} {
+			err := principal.RequireInstanceAdmin(principal.With(t.Context(), p))
+			assert.ErrorIs(t, err, apperr.ErrPermissionDenied, "%s: %s", role, name)
+			assert.EqualError(t, err, "instance admin required: permission denied")
+		}
+	}
+}

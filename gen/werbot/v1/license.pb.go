@@ -219,8 +219,8 @@ func (*GetLicenseRequest) Descriptor() ([]byte, []int) {
 type GetLicenseResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	License *License               `protobuf:"bytes,1,opt,name=license,proto3" json:"license,omitempty"`
-	// The caller may set and delete the license: an owner of the
-	// installation's first organization.
+	// Always true: every caller GetLicense admits may set and delete the
+	// license.
 	CanManage     bool `protobuf:"varint,2,opt,name=can_manage,json=canManage,proto3" json:"can_manage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

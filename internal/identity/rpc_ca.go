@@ -31,7 +31,7 @@ func caToProto(ca CA) *werbotv1.OrgCA {
 }
 
 // ListCAs returns the user, target and host CAs, creating them on first
-// use, and the AS key for owners of the first organization.
+// use, and the AS key for instance admins.
 func (h *CAHandler) ListCAs(ctx context.Context, _ *connect.Request[werbotv1.ListCAsRequest]) (*connect.Response[werbotv1.ListCAsResponse], error) {
 	p, err := principal.Require(ctx)
 	if err != nil {

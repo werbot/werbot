@@ -23,7 +23,9 @@ func init() {
 	autos("AuthService", "GetSession", "Logout")
 	public("SystemService", "no session", "GetVersion", "ListCountries", "GetClientIP")
 	autos("SystemService", "GetFeatures")
-	public("LicenseService", "instance-level; stage 43 → RequireInstanceAdmin", "DeleteLicense", "GetLicense", "SetLicense")
+	Case("/werbot.v1.LicenseService/DeleteLicense", licenseOnly(""))
+	Case("/werbot.v1.LicenseService/GetLicense", licenseOnly(""))
+	Case("/werbot.v1.LicenseService/SetLicense", licenseOnly(`{"token": "x"}`))
 
 	public("MemberService", "invite token", "AcceptInvite")
 	autos("MemberService", "ListMembers", "ReactivateMember", "RemoveMember")

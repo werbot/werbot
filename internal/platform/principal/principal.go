@@ -3,6 +3,7 @@ package principal
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -29,7 +30,8 @@ const (
 // token; the other is the zero UUID. AgentID and RunID are set together, only
 // for an agent run token: UserID is then the agent's sponsor. MFAAt is when
 // the cookie session last passed a second factor (nil: never; always nil for
-// a Bearer token).
+// a Bearer token). InstanceAdmin is users.instance_admin: the user manages the
+// installation (RequireInstanceAdmin); never set for an agent run token.
 type Principal struct {
 	UserID, OrgID  uuid.UUID
 	Role           string
@@ -38,6 +40,7 @@ type Principal struct {
 	CLISessionID   uuid.UUID
 	AgentID, RunID *uuid.UUID
 	MFAAt          *time.Time
+	InstanceAdmin  bool
 }
 
 // IsAgent reports whether p is an agent run token.
@@ -78,4 +81,19 @@ func RequireRole(ctx context.Context, roles ...string) (Principal, error) {
 		return Principal{}, apperr.ErrPermissionDenied
 	}
 	return p, nil
+}
+
+// RequireInstanceAdmin refuses a caller who does not manage the installation:
+// apperr.ErrUnauthenticated without a principal, apperr.ErrPermissionDenied
+// without the flag and for an agent run token. The role in the organization
+// does not matter.
+func RequireInstanceAdmin(ctx context.Context) error {
+	p, err := Require(ctx)
+	if err != nil {
+		return err
+	}
+	if !p.InstanceAdmin || p.IsAgent() {
+		return fmt.Errorf("instance admin required: %w", apperr.ErrPermissionDenied)
+	}
+	return nil
 }

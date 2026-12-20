@@ -2,45 +2,17 @@ package identity
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/oauth"
-	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // CAPurposeOAuth names the installation's OAuth AS key among the CAs.
 const CAPurposeOAuth = "oauth"
-
-var errNotFirstOrgOwner = fmt.Errorf("only owners of the first organization manage the installation: %w", apperr.ErrPermissionDenied)
-
-// RequireFirstOrgOwner refuses callers other than owners of the first
-// organization, who manage the installation: the AS key signs for the whole
-// installation (a key store key of it lives in that organization's stores),
-// and the license covers it. The first organization is found among all of
-// them, so the read runs as werbot_system.
-func (s *Service) RequireFirstOrgOwner(ctx context.Context, p principal.Principal) error {
-	if p.Role != principal.RoleOwner {
-		return errNotFirstOrgOwner
-	}
-	var first bool
-	err := dbx.System(ctx, s.pool, dbx.ReasonInstance, func(tx pgx.Tx) (err error) {
-		first, err = newStore(tx).IsFirstOrganization(ctx, p.OrgID)
-		return err
-	})
-	switch {
-	case err != nil:
-		return err
-	case !first:
-		return errNotFirstOrgOwner
-	}
-	return nil
-}
 
 // toOAuthCA is the AS key as a CA: its public keys are JWK JSON.
 func toOAuthCA(k oauth.KeyState) CA {
@@ -50,11 +22,8 @@ func toOAuthCA(k oauth.KeyState) CA {
 
 // withOAuthCA appends the AS key to cas when p may manage it.
 func (s *Service) withOAuthCA(ctx context.Context, p principal.Principal, cas []CA) ([]CA, error) {
-	if err := s.RequireFirstOrgOwner(ctx, p); err != nil {
-		if errors.Is(err, errNotFirstOrgOwner) {
-			return cas, nil
-		}
-		return nil, err
+	if caAdmin(ctx, p, CAPurposeOAuth) != nil {
+		return cas, nil
 	}
 	k, err := oauth.ReadState(ctx, s.pool)
 	if err != nil {
