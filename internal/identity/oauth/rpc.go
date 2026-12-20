@@ -44,7 +44,7 @@ func (h *ConsentHandler) GetAuthRequest(ctx context.Context, req *connect.Reques
 		return nil, apperr.ToConnect(err)
 	}
 	res := &werbotv1.GetAuthRequestResponse{ClientId: info.ClientID, ClientHostname: info.Hostname, Scopes: info.Scopes,
-		ClientName: info.ClientName, ClientUri: info.ClientURI, AgentName: info.AgentName, Limits: info.Limits}
+		ClientName: info.ClientName, ClientUri: info.ClientURI, AgentName: info.AgentName, Limits: info.Limits, OrgHint: info.OrgHint}
 	if info.IP.IsValid() {
 		res.ClientIp = info.IP.String()
 	}
@@ -87,7 +87,7 @@ func (h *ConsentHandler) LookupDeviceCode(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	res := &werbotv1.LookupDeviceCodeResponse{ClientId: info.ClientID, ClientHostname: info.Hostname, Scopes: info.Scopes}
+	res := &werbotv1.LookupDeviceCodeResponse{ClientId: info.ClientID, ClientHostname: info.Hostname, Scopes: info.Scopes, OrgHint: info.OrgHint}
 	if info.IP.IsValid() {
 		res.ClientIp = info.IP.String()
 	}

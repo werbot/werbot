@@ -105,13 +105,13 @@ func (s *storage) CreateAuthRequest(ctx context.Context, req *oidc.AuthRequest, 
 	}
 	hostname := ri.hostname
 	if a.ClientKind == ClientKindCIMD {
-		hostname = cleanHostname(ri.cimd.ClientName) // the cli_session's hostname
+		hostname = cleanText(ri.cimd.ClientName, maxHostname) // the cli_session's hostname
 	}
 	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		var err error
 		a.ID, err = dbq.New(tx).CreateAuthRequest(ctx, dbq.CreateAuthRequestParams{
 			ClientID: a.ClientID, ClientKind: a.ClientKind, Resource: a.Resource, RedirectUri: req.RedirectURI,
-			CodeChallenge: req.CodeChallenge, Scopes: a.Scopes, State: req.State, ClientHostname: hostname, ClientIp: ri.ipPtr(),
+			CodeChallenge: req.CodeChallenge, Scopes: a.Scopes, State: req.State, ClientHostname: hostname, ClientIp: ri.ipPtr(), OrgHint: ri.orgHint,
 		})
 		return err
 	})

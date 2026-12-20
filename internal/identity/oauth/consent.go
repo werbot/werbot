@@ -19,10 +19,13 @@ import (
 // ClientInfo is what the consent page shows about a pending sign-in. A URL
 // client also has its document's name and URI and the agent consent
 // creates (name, limits); its Hostname is the host of its redirect_uri.
+// OrgHint is the organization the client asked for, "" for none: unverified
+// text of the request.
 type ClientInfo struct {
 	ClientID, Hostname string
 	IP                 netip.Addr
 	Scopes             []string
+	OrgHint            string
 
 	ClientName, ClientURI, AgentName string
 	Limits                           *werbotv1.AgentLimits
@@ -39,38 +42,33 @@ func requireCookie(p principal.Principal) error {
 	return nil
 }
 
-// GetAuthRequest returns the pending (unapproved, live) request id.
+// GetAuthRequest returns the pending (unapproved, live) request id. A URL
+// client's agent is described only in the organization the client asked for:
+// elsewhere the answer is the stored request (Hostname is the client's name;
+// ClientName, ClientURI, AgentName and Limits are empty), so that the page
+// gets the hint even where the caller's organization refuses the client.
 func (p *Provider) GetAuthRequest(ctx context.Context, pr principal.Principal, id uuid.UUID) (ClientInfo, error) {
 	if err := requireCookie(pr); err != nil {
 		return ClientInfo{}, err
 	}
-	r, err := p.pendingRequest(ctx, id)
+	r, err := p.pendingRequest(ctx, pr, id)
 	switch {
 	case err != nil:
 		return ClientInfo{}, err
-	case r.ClientKind == ClientKindCIMD:
+	case r.ClientKind == ClientKindCIMD && matchOrgHint(r.OrgHint, pr.OrgID, r.OrgName) == nil:
 		return p.describeCIMD(ctx, pr, r)
 	}
 	return clientInfo(r), nil
 }
 
-// pendingRequest reads the pending request id.
-func (p *Provider) pendingRequest(ctx context.Context, id uuid.UUID) (dbq.GetPendingAuthRequestRow, error) {
+// pendingRequest reads the pending request id for the caller.
+func (p *Provider) pendingRequest(ctx context.Context, pr principal.Principal, id uuid.UUID) (dbq.GetPendingAuthRequestRow, error) {
 	return p.pendingRow(ctx, errNoRequest, func(q *dbq.Queries) (dbq.GetPendingAuthRequestRow, error) {
-		return q.GetPendingAuthRequest(ctx, id)
+		return q.GetPendingAuthRequest(ctx, dbq.GetPendingAuthRequestParams{ID: id, CallerOrgID: pr.OrgID})
 	})
 }
 
-// pending reads a pending sign-in for the consent page; no row is notFound.
-func (p *Provider) pending(ctx context.Context, notFound error, get func(*dbq.Queries) (dbq.GetPendingAuthRequestRow, error)) (ClientInfo, error) {
-	r, err := p.pendingRow(ctx, notFound, get)
-	if err != nil {
-		return ClientInfo{}, err
-	}
-	return clientInfo(r), nil
-}
-
-// pendingRow runs get; no row is notFound.
+// pendingRow reads a pending sign-in; no row is notFound.
 func (p *Provider) pendingRow(ctx context.Context, notFound error, get func(*dbq.Queries) (dbq.GetPendingAuthRequestRow, error)) (dbq.GetPendingAuthRequestRow, error) {
 	var r dbq.GetPendingAuthRequestRow
 	err := dbx.System(ctx, p.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
@@ -86,7 +84,7 @@ func (p *Provider) pendingRow(ctx context.Context, notFound error, get func(*dbq
 
 // clientInfo is what the consent page shows of a pending row as stored.
 func clientInfo(r dbq.GetPendingAuthRequestRow) ClientInfo {
-	info := ClientInfo{ClientID: r.ClientID, Hostname: r.ClientHostname, Scopes: r.Scopes}
+	info := ClientInfo{ClientID: r.ClientID, Hostname: r.ClientHostname, Scopes: r.Scopes, OrgHint: r.OrgHint}
 	if r.ClientIp != nil {
 		info.IP = *r.ClientIp
 	}
@@ -94,7 +92,8 @@ func clientInfo(r dbq.GetPendingAuthRequestRow) ClientInfo {
 }
 
 // ApproveAuthRequest binds the pending request id to the caller and returns
-// the URL that hands the CLI its code (op's callback, through WebURL). A URL
+// the URL that hands the CLI its code (op's callback, through WebURL). A
+// request for another organization is refused and stays pending. A URL
 // client's consent also binds the agent it acts as (approveCIMD).
 func (p *Provider) ApproveAuthRequest(ctx context.Context, pr principal.Principal, id uuid.UUID) (string, error) {
 	if err := requireCookie(pr); err != nil {
@@ -103,8 +102,11 @@ func (p *Provider) ApproveAuthRequest(ctx context.Context, pr principal.Principa
 	if _, err := p.users.Membership(ctx, pr.OrgID, pr.UserID); err != nil {
 		return "", err
 	}
-	r, err := p.pendingRequest(ctx, id)
+	r, err := p.pendingRequest(ctx, pr, id)
 	if err != nil {
+		return "", err
+	}
+	if err := matchOrgHint(r.OrgHint, pr.OrgID, r.OrgName); err != nil {
 		return "", err
 	}
 	if r.ClientKind == ClientKindCIMD {

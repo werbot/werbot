@@ -40,8 +40,8 @@ SELECT pg_notify(@channel::text, '');
 -- name: CreateAuthRequest :one
 -- Also drops requests that ended over an hour ago (no cleanup job).
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
-VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @client_hostname, @client_ip, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, org_hint, expires_at)
+VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @client_hostname, @client_ip, @org_hint, now() + interval '10 minutes')
 RETURNING id;
 
 -- name: GetAuthRequest :one
@@ -64,8 +64,11 @@ DELETE FROM oauth_auth_request WHERE id = @id;
 
 -- name: GetPendingAuthRequest :one
 -- client_hostname of a URL client is its client_name (CreateAuthRequest).
-SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri FROM oauth_auth_request
-WHERE id = @id AND user_id IS NULL AND expires_at > now();
+-- org_name: the caller's organization, for matchOrgHint.
+SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri, org_hint,
+       coalesce((SELECT o.name FROM organization o WHERE o.id = @caller_org_id::uuid), '')::text AS org_name
+FROM oauth_auth_request r
+WHERE r.id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: ApproveAuthRequest :execrows
 -- agent_id: the agent a URL client acts as; NULL for werbot-cli.
@@ -94,8 +97,8 @@ RETURNING id;
 -- name: CreateDeviceCode :exec
 -- Also drops codes that ended over an hour ago (no cleanup job).
 WITH gc AS (DELETE FROM oauth_device_code WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_device_code (device_code_hash, user_code, client_id, scopes, client_hostname, client_ip, expires_at)
-VALUES (@device_code_hash, @user_code, @client_id, @scopes, @client_hostname, @client_ip, @expires_at);
+INSERT INTO oauth_device_code (device_code_hash, user_code, client_id, scopes, client_hostname, client_ip, org_hint, expires_at)
+VALUES (@device_code_hash, @user_code, @client_id, @scopes, @client_hostname, @client_ip, @org_hint, @expires_at);
 
 -- name: PollDeviceCode :one
 -- prev_poll_at is the poll before this one (slow_down under 5 s).
@@ -116,7 +119,10 @@ WHERE id = @id AND status = 'approved' AND expires_at > now()
 RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id;
 
 -- name: GetPendingDeviceCode :one
-SELECT client_id, client_hostname, client_ip, scopes FROM oauth_device_code
+-- Same columns as GetPendingAuthRequest; a device code is always werbot-cli's.
+SELECT client_id, client_hostname, client_ip, scopes, ''::text AS client_kind, ''::text AS redirect_uri, org_hint,
+       coalesce((SELECT o.name FROM organization o WHERE o.id = @caller_org_id::uuid), '')::text AS org_name
+FROM oauth_device_code
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: ApproveDeviceCode :execrows

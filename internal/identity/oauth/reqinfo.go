@@ -22,14 +22,15 @@ const (
 )
 
 // reqInfo is what the storage needs from the HTTP request op is serving:
-// the CLI's reported hostname and its address, and the approved device code
-// a poll found (op hands the token step only a *op.DeviceAuthorizationState).
-// A token exchange also carries werbot_client and werbot_reason, and its
-// grant from the validate step to the token step. resources are the
-// resource parameters (RFC 8707); cimd is the document of a URL client on
-// /oauth/authorize.
+// the CLI's reported hostname, its address and the organization it asks for
+// (werbot_org), and the approved device code a poll found (op hands the
+// token step only a *op.DeviceAuthorizationState). A token exchange also
+// carries werbot_client and werbot_reason, and its grant from the validate
+// step to the token step. resources are the resource parameters (RFC 8707);
+// cimd is the document of a URL client on /oauth/authorize.
 type reqInfo struct {
 	hostname       string
+	orgHint        string
 	ip             netip.Addr
 	device         *deviceGrant
 	exchange       bool
@@ -73,7 +74,10 @@ func withReqInfo(clients ClientResolver, next http.Handler) http.Handler {
 			http.Error(w, "invalid request", status)
 			return
 		}
-		ri := &reqInfo{hostname: cleanHostname(r.Form.Get("werbot_hostname")), ip: clientip.From(r.Context()), resources: r.Form["resource"]}
+		ri := &reqInfo{
+			hostname: cleanText(r.Form.Get("werbot_hostname"), maxHostname), orgHint: cleanText(r.Form.Get("werbot_org"), maxOrgHint),
+			ip: clientip.From(r.Context()), resources: r.Form["resource"],
+		}
 		if r.URL.Path == "/oauth/authorize" {
 			var status int
 			if ri.cimd, status = authorizeTarget(r.Context(), clients, r.Form); status != 0 {
@@ -167,12 +171,12 @@ func exchangeInfo(r *http.Request, ri *reqInfo) {
 	}
 }
 
-// cleanHostname drops control characters and keeps at most maxHostname
-// bytes of valid UTF-8.
-func cleanHostname(s string) string {
+// cleanText drops control characters and keeps at most limit bytes of valid
+// UTF-8.
+func cleanText(s string, limit int) string {
 	s = dropControl(s)
-	if len(s) > maxHostname {
-		s = s[:maxHostname]
+	if len(s) > limit {
+		s = s[:limit]
 	}
 	return strings.ToValidUTF8(s, "")
 }

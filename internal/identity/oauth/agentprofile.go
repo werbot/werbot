@@ -64,7 +64,7 @@ func (p *Provider) CreateAgentProfile(ctx context.Context, pr principal.Principa
 		return AgentProfile{}, "", err
 	}
 	raw, hash := newRefreshToken()
-	out := AgentProfile{AgentID: agentID, SponsorID: pr.UserID, Label: cleanHostname(label)}
+	out := AgentProfile{AgentID: agentID, SponsorID: pr.UserID, Label: cleanText(label, maxHostname)}
 	err := dbx.InOrg(ctx, p.pool, pr.OrgID, pr.UserID, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		name, ttl, err := lockProfileAgent(ctx, q, pr, agentID, ttl)

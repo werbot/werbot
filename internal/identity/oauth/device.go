@@ -42,7 +42,7 @@ func (s *storage) StoreDeviceAuthorization(ctx context.Context, clientID, device
 	return dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		return dbq.New(tx).CreateDeviceCode(ctx, dbq.CreateDeviceCodeParams{
 			DeviceCodeHash: hashSecret(deviceCode), UserCode: userCode, ClientID: clientID, Scopes: scopes,
-			ClientHostname: ri.hostname, ClientIp: ri.ipPtr(), ExpiresAt: expires,
+			ClientHostname: ri.hostname, ClientIp: ri.ipPtr(), OrgHint: ri.orgHint, ExpiresAt: expires,
 		})
 	})
 }
@@ -111,19 +111,36 @@ func (p *Provider) LookupDeviceCode(ctx context.Context, pr principal.Principal,
 	if err != nil {
 		return ClientInfo{}, err
 	}
-	return p.pending(ctx, errNoDevice, func(q *dbq.Queries) (dbq.GetPendingAuthRequestRow, error) {
-		r, err := q.GetPendingDeviceCode(ctx, code)
-		return dbq.GetPendingAuthRequestRow{ClientID: r.ClientID, ClientHostname: r.ClientHostname, ClientIp: r.ClientIp, Scopes: r.Scopes}, err
+	r, err := p.pendingDevice(ctx, pr, code)
+	if err != nil {
+		return ClientInfo{}, err
+	}
+	return clientInfo(r), nil
+}
+
+// pendingDevice reads the pending device code for the caller.
+func (p *Provider) pendingDevice(ctx context.Context, pr principal.Principal, code string) (dbq.GetPendingAuthRequestRow, error) {
+	return p.pendingRow(ctx, errNoDevice, func(q *dbq.Queries) (dbq.GetPendingAuthRequestRow, error) {
+		r, err := q.GetPendingDeviceCode(ctx, dbq.GetPendingDeviceCodeParams{UserCode: code, CallerOrgID: pr.OrgID})
+		return dbq.GetPendingAuthRequestRow(r), err
 	})
 }
 
-// ApproveDeviceCode binds the pending code to the caller; the next poll gets tokens.
+// ApproveDeviceCode binds the pending code to the caller; the next poll gets
+// tokens. A code for another organization is refused and stays pending.
 func (p *Provider) ApproveDeviceCode(ctx context.Context, pr principal.Principal, userCode string) error {
 	code, err := consentUserCode(pr, userCode)
 	if err != nil {
 		return err
 	}
 	if _, err := p.users.Membership(ctx, pr.OrgID, pr.UserID); err != nil {
+		return err
+	}
+	r, err := p.pendingDevice(ctx, pr, code)
+	if err != nil {
+		return err
+	}
+	if err := matchOrgHint(r.OrgHint, pr.OrgID, r.OrgName); err != nil {
 		return err
 	}
 	return p.update(ctx, errNoDevice, func(q *dbq.Queries) (int64, error) {

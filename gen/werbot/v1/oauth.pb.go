@@ -79,7 +79,13 @@ type GetAuthRequestResponse struct {
 	// The agent consent creates for a metadata-document client; empty for the CLI.
 	AgentName string `protobuf:"bytes,7,opt,name=agent_name,json=agentName,proto3" json:"agent_name,omitempty"`
 	// Limits of that agent; unset for the CLI.
-	Limits        *AgentLimits `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	Limits *AgentLimits `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
+	// The organization (name or id) the client asked for (werbot_org); not
+	// verified, empty for none. Approval works only in that organization. For a
+	// metadata-document client the answer in any other organization has
+	// client_name, client_uri, agent_name and limits empty and the client's own
+	// name in client_hostname: read the request again after switching.
+	OrgHint       string `protobuf:"bytes,9,opt,name=org_hint,json=orgHint,proto3" json:"org_hint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -168,6 +174,13 @@ func (x *GetAuthRequestResponse) GetLimits() *AgentLimits {
 		return x.Limits
 	}
 	return nil
+}
+
+func (x *GetAuthRequestResponse) GetOrgHint() string {
+	if x != nil {
+		return x.OrgHint
+	}
+	return ""
 }
 
 type ApproveAuthRequestRequest struct {
@@ -396,8 +409,10 @@ type LookupDeviceCodeResponse struct {
 	ClientHostname string                 `protobuf:"bytes,2,opt,name=client_hostname,json=clientHostname,proto3" json:"client_hostname,omitempty"`
 	ClientIp       string                 `protobuf:"bytes,3,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	Scopes         []string               `protobuf:"bytes,4,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// As in GetAuthRequestResponse.
+	OrgHint       string `protobuf:"bytes,5,opt,name=org_hint,json=orgHint,proto3" json:"org_hint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LookupDeviceCodeResponse) Reset() {
@@ -456,6 +471,13 @@ func (x *LookupDeviceCodeResponse) GetScopes() []string {
 		return x.Scopes
 	}
 	return nil
+}
+
+func (x *LookupDeviceCodeResponse) GetOrgHint() string {
+	if x != nil {
+		return x.OrgHint
+	}
+	return ""
 }
 
 type ApproveDeviceCodeRequest struct {
@@ -624,7 +646,7 @@ const file_werbot_v1_oauth_proto_rawDesc = "" +
 	"\n" +
 	"\x15werbot/v1/oauth.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15werbot/v1/agent.proto\"1\n" +
 	"\x15GetAuthRequestRequest\x12\x18\n" +
-	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\xa2\x02\n" +
+	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\xbd\x02\n" +
 	"\x16GetAuthRequestResponse\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12'\n" +
 	"\x0fclient_hostname\x18\x02 \x01(\tR\x0eclientHostname\x12\x1b\n" +
@@ -636,7 +658,8 @@ const file_werbot_v1_oauth_proto_rawDesc = "" +
 	"client_uri\x18\x06 \x01(\tR\tclientUri\x12\x1d\n" +
 	"\n" +
 	"agent_name\x18\a \x01(\tR\tagentName\x12.\n" +
-	"\x06limits\x18\b \x01(\v2\x16.werbot.v1.AgentLimitsR\x06limits\"5\n" +
+	"\x06limits\x18\b \x01(\v2\x16.werbot.v1.AgentLimitsR\x06limits\x12\x19\n" +
+	"\borg_hint\x18\t \x01(\tR\aorgHint\"5\n" +
 	"\x19ApproveAuthRequestRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"?\n" +
 	"\x1aApproveAuthRequestResponse\x12!\n" +
@@ -646,12 +669,13 @@ const file_werbot_v1_oauth_proto_rawDesc = "" +
 	"\x17DenyAuthRequestResponse\x12!\n" +
 	"\fredirect_url\x18\x01 \x01(\tR\vredirectUrl\"?\n" +
 	"\x17LookupDeviceCodeRequest\x12$\n" +
-	"\tuser_code\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18\x10R\buserCode\"\x95\x01\n" +
+	"\tuser_code\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18\x10R\buserCode\"\xb0\x01\n" +
 	"\x18LookupDeviceCodeResponse\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12'\n" +
 	"\x0fclient_hostname\x18\x02 \x01(\tR\x0eclientHostname\x12\x1b\n" +
 	"\tclient_ip\x18\x03 \x01(\tR\bclientIp\x12\x16\n" +
-	"\x06scopes\x18\x04 \x03(\tR\x06scopes\"@\n" +
+	"\x06scopes\x18\x04 \x03(\tR\x06scopes\x12\x19\n" +
+	"\borg_hint\x18\x05 \x01(\tR\aorgHint\"@\n" +
 	"\x18ApproveDeviceCodeRequest\x12$\n" +
 	"\tuser_code\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18\x10R\buserCode\"\x1b\n" +
 	"\x19ApproveDeviceCodeResponse\"=\n" +

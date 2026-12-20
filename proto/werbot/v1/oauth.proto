@@ -33,6 +33,12 @@ message GetAuthRequestResponse {
   string agent_name = 7;
   // Limits of that agent; unset for the CLI.
   AgentLimits limits = 8;
+  // The organization (name or id) the client asked for (werbot_org); not
+  // verified, empty for none. Approval works only in that organization. For a
+  // metadata-document client the answer in any other organization has
+  // client_name, client_uri, agent_name and limits empty and the client's own
+  // name in client_hostname: read the request again after switching.
+  string org_hint = 9;
 }
 
 message ApproveAuthRequestRequest {
@@ -57,6 +63,8 @@ message LookupDeviceCodeResponse {
   string client_hostname = 2;
   string client_ip = 3;
   repeated string scopes = 4;
+  // As in GetAuthRequestResponse.
+  string org_hint = 5;
 }
 
 message ApproveDeviceCodeRequest {

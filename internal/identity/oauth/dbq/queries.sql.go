@@ -198,8 +198,8 @@ func (q *Queries) CreateAgentProfile(ctx context.Context, arg CreateAgentProfile
 
 const createAuthRequest = `-- name: CreateAuthRequest :one
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, org_hint, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + interval '10 minutes')
 RETURNING id
 `
 
@@ -213,6 +213,7 @@ type CreateAuthRequestParams struct {
 	State          string
 	ClientHostname string
 	ClientIp       *netip.Addr
+	OrgHint        string
 }
 
 // Also drops requests that ended over an hour ago (no cleanup job).
@@ -227,6 +228,7 @@ func (q *Queries) CreateAuthRequest(ctx context.Context, arg CreateAuthRequestPa
 		arg.State,
 		arg.ClientHostname,
 		arg.ClientIp,
+		arg.OrgHint,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -269,8 +271,8 @@ func (q *Queries) CreateCLISession(ctx context.Context, arg CreateCLISessionPara
 
 const createDeviceCode = `-- name: CreateDeviceCode :exec
 WITH gc AS (DELETE FROM oauth_device_code WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_device_code (device_code_hash, user_code, client_id, scopes, client_hostname, client_ip, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO oauth_device_code (device_code_hash, user_code, client_id, scopes, client_hostname, client_ip, org_hint, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateDeviceCodeParams struct {
@@ -280,6 +282,7 @@ type CreateDeviceCodeParams struct {
 	Scopes         []string
 	ClientHostname string
 	ClientIp       *netip.Addr
+	OrgHint        string
 	ExpiresAt      time.Time
 }
 
@@ -292,6 +295,7 @@ func (q *Queries) CreateDeviceCode(ctx context.Context, arg CreateDeviceCodePara
 		arg.Scopes,
 		arg.ClientHostname,
 		arg.ClientIp,
+		arg.OrgHint,
 		arg.ExpiresAt,
 	)
 	return err
@@ -533,9 +537,16 @@ func (q *Queries) GetLiveCLISession(ctx context.Context, refreshHash []byte) (Ge
 }
 
 const getPendingAuthRequest = `-- name: GetPendingAuthRequest :one
-SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri FROM oauth_auth_request
-WHERE id = $1 AND user_id IS NULL AND expires_at > now()
+SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri, org_hint,
+       coalesce((SELECT o.name FROM organization o WHERE o.id = $1::uuid), '')::text AS org_name
+FROM oauth_auth_request r
+WHERE r.id = $2 AND user_id IS NULL AND expires_at > now()
 `
+
+type GetPendingAuthRequestParams struct {
+	CallerOrgID uuid.UUID
+	ID          uuid.UUID
+}
 
 type GetPendingAuthRequestRow struct {
 	ClientID       string
@@ -544,11 +555,14 @@ type GetPendingAuthRequestRow struct {
 	Scopes         []string
 	ClientKind     string
 	RedirectUri    string
+	OrgHint        string
+	OrgName        string
 }
 
 // client_hostname of a URL client is its client_name (CreateAuthRequest).
-func (q *Queries) GetPendingAuthRequest(ctx context.Context, id uuid.UUID) (GetPendingAuthRequestRow, error) {
-	row := q.db.QueryRow(ctx, getPendingAuthRequest, id)
+// org_name: the caller's organization, for matchOrgHint.
+func (q *Queries) GetPendingAuthRequest(ctx context.Context, arg GetPendingAuthRequestParams) (GetPendingAuthRequestRow, error) {
+	row := q.db.QueryRow(ctx, getPendingAuthRequest, arg.CallerOrgID, arg.ID)
 	var i GetPendingAuthRequestRow
 	err := row.Scan(
 		&i.ClientID,
@@ -557,30 +571,48 @@ func (q *Queries) GetPendingAuthRequest(ctx context.Context, id uuid.UUID) (GetP
 		&i.Scopes,
 		&i.ClientKind,
 		&i.RedirectUri,
+		&i.OrgHint,
+		&i.OrgName,
 	)
 	return i, err
 }
 
 const getPendingDeviceCode = `-- name: GetPendingDeviceCode :one
-SELECT client_id, client_hostname, client_ip, scopes FROM oauth_device_code
-WHERE user_code = $1 AND status = 'pending' AND expires_at > now()
+SELECT client_id, client_hostname, client_ip, scopes, ''::text AS client_kind, ''::text AS redirect_uri, org_hint,
+       coalesce((SELECT o.name FROM organization o WHERE o.id = $1::uuid), '')::text AS org_name
+FROM oauth_device_code
+WHERE user_code = $2 AND status = 'pending' AND expires_at > now()
 `
+
+type GetPendingDeviceCodeParams struct {
+	CallerOrgID uuid.UUID
+	UserCode    string
+}
 
 type GetPendingDeviceCodeRow struct {
 	ClientID       string
 	ClientHostname string
 	ClientIp       *netip.Addr
 	Scopes         []string
+	ClientKind     string
+	RedirectUri    string
+	OrgHint        string
+	OrgName        string
 }
 
-func (q *Queries) GetPendingDeviceCode(ctx context.Context, userCode string) (GetPendingDeviceCodeRow, error) {
-	row := q.db.QueryRow(ctx, getPendingDeviceCode, userCode)
+// Same columns as GetPendingAuthRequest; a device code is always werbot-cli's.
+func (q *Queries) GetPendingDeviceCode(ctx context.Context, arg GetPendingDeviceCodeParams) (GetPendingDeviceCodeRow, error) {
+	row := q.db.QueryRow(ctx, getPendingDeviceCode, arg.CallerOrgID, arg.UserCode)
 	var i GetPendingDeviceCodeRow
 	err := row.Scan(
 		&i.ClientID,
 		&i.ClientHostname,
 		&i.ClientIp,
 		&i.Scopes,
+		&i.ClientKind,
+		&i.RedirectUri,
+		&i.OrgHint,
+		&i.OrgName,
 	)
 	return i, err
 }
