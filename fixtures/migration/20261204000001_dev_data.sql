@@ -3,7 +3,7 @@
 -- (table goose_db_version_test), never by the server.
 --
 -- Every user signs in with the password "werbot-password":
---   owner@example.com (owner), admin@example.com (admin),
+--   owner@example.com (owner, instance admin), admin@example.com (admin),
 --   alice, bob, carol, dave, eve @example.com (members).
 --
 -- Resources have no credentials, and there are no gateway pools beyond the
@@ -25,6 +25,9 @@ INSERT INTO users (id, email, login, name, password_hash, created_at) VALUES
 ('fe000000-0000-7000-8000-000000000105', 'carol@example.com', 'carol', 'Carol King', '$argon2id$v=19$m=65536,t=3,p=2$d2VyYm90LWZpeHR1cmVzIQ$+Q53FPSi33t1J9qcG2uvKmbHJRncudDu8fzsceElO+k', now() - interval '26 days'),
 ('fe000000-0000-7000-8000-000000000106', 'dave@example.com', 'dave', 'Dave Grohl', '$argon2id$v=19$m=65536,t=3,p=2$d2VyYm90LWZpeHR1cmVzIQ$+Q53FPSi33t1J9qcG2uvKmbHJRncudDu8fzsceElO+k', now() - interval '25 days'),
 ('fe000000-0000-7000-8000-000000000107', 'eve@example.com', 'eve', 'Eve Online', '$argon2id$v=19$m=65536,t=3,p=2$d2VyYm90LWZpeHR1cmVzIQ$+Q53FPSi33t1J9qcG2uvKmbHJRncudDu8fzsceElO+k', now() - interval '24 days');
+
+-- Migration 00780 ran before these rows existed.
+UPDATE users SET instance_admin = true WHERE id = 'fe000000-0000-7000-8000-000000000101';
 
 INSERT INTO membership (org_id, user_id, role) VALUES
 ('fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000101', 'owner'),
