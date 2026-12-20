@@ -320,6 +320,28 @@ func (q *Queries) GetCertSubject(ctx context.Context, arg GetCertSubjectParams) 
 	return i, err
 }
 
+const getInviteNames = `-- name: GetInviteNames :one
+SELECT o.name AS org_name, u.name AS inviter FROM organization o, users u WHERE o.id = $1 AND u.id = $2
+`
+
+type GetInviteNamesParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+type GetInviteNamesRow struct {
+	OrgName string
+	Inviter string
+}
+
+// The names of an owner invitation: the inviter is no member of the organization.
+func (q *Queries) GetInviteNames(ctx context.Context, arg GetInviteNamesParams) (GetInviteNamesRow, error) {
+	row := q.db.QueryRow(ctx, getInviteNames, arg.OrgID, arg.UserID)
+	var i GetInviteNamesRow
+	err := row.Scan(&i.OrgName, &i.Inviter)
+	return i, err
+}
+
 const getLoginUser = `-- name: GetLoginUser :one
 SELECT u.id, u.password_hash, m.org_id, (m.disabled_at IS NOT NULL)::bool AS disabled
 FROM users u LEFT JOIN membership m ON m.user_id = u.id
@@ -803,6 +825,41 @@ func (q *Queries) ListTeams(ctx context.Context, orgID uuid.UUID) ([]ListTeamsRo
 	return items, nil
 }
 
+const lockInstanceAdmins = `-- name: LockInstanceAdmins :many
+SELECT u.id, EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.disabled_at IS NULL)::bool AS can_sign_in
+FROM users u
+WHERE u.instance_admin AND EXISTS (SELECT 1 FROM users c WHERE c.id = $1 AND c.instance_admin)
+ORDER BY u.id FOR NO KEY UPDATE OF u
+`
+
+type LockInstanceAdminsRow struct {
+	ID        uuid.UUID
+	CanSignIn bool
+}
+
+// Every instance admin when user_id is one, else no row and no lock. One who
+// cannot sign in (no enabled membership) does not count as the remaining one.
+// NO KEY: rows that refer to the other admins are still inserted meanwhile.
+func (q *Queries) LockInstanceAdmins(ctx context.Context, userID uuid.UUID) ([]LockInstanceAdminsRow, error) {
+	rows, err := q.db.Query(ctx, lockInstanceAdmins, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockInstanceAdminsRow
+	for rows.Next() {
+		var i LockInstanceAdminsRow
+		if err := rows.Scan(&i.ID, &i.CanSignIn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockMemberAgents = `-- name: LockMemberAgents :exec
 SELECT id FROM agent WHERE org_id = $1 AND sponsor_user_id = $2 ORDER BY id FOR UPDATE
 `
@@ -940,15 +997,30 @@ func (q *Queries) LockUserAgents(ctx context.Context, userID uuid.UUID) error {
 	return err
 }
 
-const lockUserMemberships = `-- name: LockUserMemberships :exec
-SELECT 1 FROM membership WHERE user_id = $1 ORDER BY org_id FOR UPDATE
+const lockUserMemberships = `-- name: LockUserMemberships :many
+SELECT org_id FROM membership WHERE user_id = $1 ORDER BY org_id FOR UPDATE
 `
 
 // The user's memberships in every organization, FOR UPDATE before
 // LockUserAgents: membership before agent, as RemoveMember locks them.
-func (q *Queries) LockUserMemberships(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, lockUserMemberships, userID)
-	return err
+func (q *Queries) LockUserMemberships(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockUserMemberships, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var org_id uuid.UUID
+		if err := rows.Scan(&org_id); err != nil {
+			return nil, err
+		}
+		items = append(items, org_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockUserOwnedOrgs = `-- name: LockUserOwnedOrgs :many

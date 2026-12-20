@@ -413,6 +413,94 @@ func (q *Queries) ListEnabledSinks(ctx context.Context) ([]ListEnabledSinksRow, 
 	return items, nil
 }
 
+const listInstanceAuditEvents = `-- name: ListInstanceAuditEvents :many
+SELECT e.id, e.actor_user_id, coalesce(u.login, '')::text AS actor_login, e.actor_kind, e.action,
+       e.target_type, e.target_id, e.ip, e.data, e.created_at,
+       (count(*) OVER ())::int AS total
+FROM audit_event e
+LEFT JOIN users u ON u.id = e.actor_user_id
+WHERE e.org_id IS NULL
+  AND ($1::text = '' OR e.action = $1 OR starts_with(e.action, $1 || '.'))
+  AND ($2::uuid IS NULL OR e.actor_user_id = $2)
+  AND ($3::text = '' OR lower(u.login) = lower($3) OR u.email = lower($3))
+  AND ($4::text = '' OR e.target_type = $4)
+  AND ($5::text = '' OR e.target_id = $5)
+  AND ($6::timestamptz IS NULL OR e.created_at >= $6)
+  AND ($7::timestamptz IS NULL OR e.created_at < $7)
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT $9::int OFFSET $8::int
+`
+
+type ListInstanceAuditEventsParams struct {
+	Action      string
+	ActorUserID *uuid.UUID
+	Actor       string
+	TargetType  string
+	TargetID    string
+	FromTs      *time.Time
+	ToTs        *time.Time
+	RowOffset   int32
+	RowLimit    int32
+}
+
+type ListInstanceAuditEventsRow struct {
+	ID          uuid.UUID
+	ActorUserID *uuid.UUID
+	ActorLogin  string
+	ActorKind   string
+	Action      string
+	TargetType  string
+	TargetID    string
+	Ip          *netip.Addr
+	Data        []byte
+	CreatedAt   time.Time
+	Total       int32
+}
+
+// The events of the installation: those without an organization, never one of
+// an organization. The columns are those of ListAuditEvents; actor is any user.
+func (q *Queries) ListInstanceAuditEvents(ctx context.Context, arg ListInstanceAuditEventsParams) ([]ListInstanceAuditEventsRow, error) {
+	rows, err := q.db.Query(ctx, listInstanceAuditEvents,
+		arg.Action,
+		arg.ActorUserID,
+		arg.Actor,
+		arg.TargetType,
+		arg.TargetID,
+		arg.FromTs,
+		arg.ToTs,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInstanceAuditEventsRow
+	for rows.Next() {
+		var i ListInstanceAuditEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorUserID,
+			&i.ActorLogin,
+			&i.ActorKind,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Ip,
+			&i.Data,
+			&i.CreatedAt,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMonthTables = `-- name: ListMonthTables :many
 SELECT relname::text AS name
 FROM pg_catalog.pg_class

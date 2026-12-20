@@ -54,7 +54,7 @@ func (h *Handler) ListEvents(ctx context.Context, req *connect.Request[werbotv1.
 	}
 	res := &werbotv1.ListEventsResponse{NextPage: int32(next), Total: int32(total)} //nolint:gosec // a page number and a row count
 	for _, e := range events {
-		pe, err := toProto(e)
+		pe, err := ToProto(e)
 		if err != nil {
 			return nil, apperr.ToConnect(err)
 		}
@@ -77,14 +77,15 @@ func (h *Handler) GetEvent(ctx context.Context, req *connect.Request[werbotv1.Ge
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	pe, err := toProto(e)
+	pe, err := ToProto(e)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.GetEventResponse{Event: pe}), nil
 }
 
-func toProto(e Event) (*werbotv1.AuditEvent, error) {
+// ToProto converts e to its API message.
+func ToProto(e Event) (*werbotv1.AuditEvent, error) {
 	data, err := structpb.NewStruct(e.Data)
 	if err != nil {
 		return nil, fmt.Errorf("audit: event data: %w", err)

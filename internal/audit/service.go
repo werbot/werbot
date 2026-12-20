@@ -35,6 +35,23 @@ func (s *Service) ListEventsPage(ctx context.Context, p principal.Principal, f F
 	if !canRead(p) {
 		return nil, 0, 0, fmt.Errorf("audit journal is for owners and admins: %w", apperr.ErrPermissionDenied)
 	}
+	return listPage(f, func(f Filter) ([]Event, int, error) { return s.store.ListEvents(ctx, p.OrgID, f) })
+}
+
+// ListInstanceEvents is ListEvents over the events of the installation: those
+// without an organization. Only an instance admin may read.
+func (s *Service) ListInstanceEvents(ctx context.Context, p principal.Principal, f Filter) ([]Event, int, error) {
+	if err := principal.RequireInstanceAdmin(principal.With(ctx, p)); err != nil {
+		return nil, 0, err
+	}
+	events, next, _, err := listPage(f, func(f Filter) ([]Event, int, error) { return s.store.ListInstanceEvents(ctx, f) })
+	return events, next, err
+}
+
+// listPage runs list with f checked and normalized; it returns the events of
+// the page, the next page number (0 after the last) and the number of events
+// matching f.
+func listPage(f Filter, list func(Filter) ([]Event, int, error)) ([]Event, int, int, error) {
 	if f.Page < 0 || f.Page > maxPage || f.PageSize < 0 || (f.From != nil && f.To != nil && !f.To.After(*f.From)) {
 		return nil, 0, 0, fmt.Errorf("invalid audit filter: %w", apperr.ErrInvalidArgument)
 	}
@@ -42,7 +59,7 @@ func (s *Service) ListEventsPage(ctx context.Context, p principal.Principal, f F
 	if f.PageSize == 0 {
 		f.PageSize = defaultPageSize
 	}
-	events, total, err := s.store.ListEvents(ctx, p.OrgID, f)
+	events, total, err := list(f)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("audit: list: %w", err)
 	}

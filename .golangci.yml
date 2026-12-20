@@ -586,7 +586,7 @@ linters:
       - { path: '^internal/access/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
       - { path: '^internal/agentic/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
       - { path: '^internal/app/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
-      - { path: '^internal/audit/[^/]+$', text: werbot-system-callers } # ReasonPartitions ReasonRetention
+      - { path: '^internal/audit/[^/]+$', text: werbot-system-callers } # ReasonPartitions ReasonRetention ReasonInstance
       - { path: '^internal/audit/export/[^/]+$', text: werbot-system-callers } # ReasonFanout
       - { path: '^internal/identity/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonSetup ReasonSession ReasonInstance ReasonMaintenance
       - { path: '^internal/identity/oauth/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonBootstrap ReasonMaintenance

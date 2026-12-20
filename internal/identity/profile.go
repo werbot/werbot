@@ -153,9 +153,10 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 }
 
 // RequestAccountDeletion emails the caller a confirmation link. The sole
-// owner of any organization cannot delete the account; the check reads every
-// organization of the user, so the transaction runs as werbot_system and
-// every statement is keyed by the caller's user.
+// owner of any organization and the last instance admin cannot delete the
+// account; the checks read every organization of the user, so the
+// transaction runs as werbot_system and every statement is keyed by the
+// caller's user.
 func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -163,7 +164,7 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 	}
 	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
 		st := newStore(tx)
-		if err := ensureNotSoleOwner(ctx, st, p.UserID); err != nil {
+		if err := ensureDeletable(ctx, st, p.UserID); err != nil {
 			return err
 		}
 		u, err := readProfile(ctx, st, p)
@@ -203,16 +204,7 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 		if c.UserID == nil || *c.UserID != p.UserID {
 			return fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
 		}
-		if err := ensureNotSoleOwner(ctx, st, p.UserID); err != nil {
-			return err
-		}
-		if err := st.LockUserMemberships(ctx, p.UserID); err != nil {
-			return err
-		}
-		if err := st.LockUserAgents(ctx, p.UserID); err != nil {
-			return err
-		}
-		if err := st.DeleteUser(ctx, p.UserID); err != nil {
+		if _, err := deleteAccount(ctx, st, p.UserID); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, "profile.delete", p.OrgID, p.UserID)

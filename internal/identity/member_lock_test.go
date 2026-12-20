@@ -2,11 +2,13 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -66,6 +68,29 @@ func TestAccountDeletionWaitsForMemberRemoval(t *testing.T) {
 		lock("SELECT 1 FROM membership WHERE org_id = $1 AND user_id = $2 FOR UPDATE", org, bob),
 		lock("SELECT 1 FROM agent WHERE org_id = $1 AND sponsor_user_id = $2 ORDER BY id FOR UPDATE", org, bob)))
 	assert.Zero(t, count(t, pool, "SELECT count(*) FROM users WHERE id = $1", bob))
+}
+
+// An instance admin accepts an invitation while the account is being deleted
+// (the admin rows locked, as deleteAccount does first): the acceptance waits
+// for the user row before it refers to it, so the deletion ends without a
+// deadlock and the acceptance then finds no account to join.
+func TestAcceptInviteDuringAccountDeletion(t *testing.T) {
+	s := newAdminStand(t)
+	other := seedOrg(t, s.pool, "Other")
+	var raw string
+	require.NoError(t, pgx.BeginFunc(t.Context(), s.pool, func(tx pgx.Tx) (err error) {
+		raw, err = issueToken(t.Context(), newStore(tx), tokenInvite, tokenClaims{OrgID: &other, Email: "alice@example.com", Role: principal.RoleMember})
+		return err
+	}))
+
+	err := lockedDuring(t, s.pool, func() error { _, err := s.svc.AcceptInvite(s.ctx, AcceptInput{Token: raw}, "test"); return err },
+		"the deletion ends without a deadlock",
+		func(tx pgx.Tx) error { return ensureNotLastInstanceAdmin(t.Context(), newStore(tx), s.alice) },
+		func(tx pgx.Tx) error { _, err := s.svc.DeleteUser(t.Context(), tx, "alice@example.com"); return err })
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, "23503", pgErr.Code, "the account is gone; a deadlock would be 40P01")
+	assert.Zero(t, count(t, s.pool, "SELECT count(*) FROM users WHERE id = $1", s.alice))
 }
 
 // agentSession seeds an agent of user and a live MCP session bound to it.

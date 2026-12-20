@@ -14,7 +14,6 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
-	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // setupLock serializes Setup across replicas: "WERBOT" + 2, next after db.BootstrapLock.
@@ -82,20 +81,14 @@ func (s *Service) Setup(ctx context.Context, in SetupInput, userAgent string) (s
 		if err != nil {
 			return err
 		}
-		orgID, err := st.CreateOrganization(ctx, in.OrganizationName)
-		if err != nil {
-			return err
-		}
-		if err := st.CreateOrgSetting(ctx, orgID); err != nil {
-			return err
-		}
 		userID, err := st.CreateInstanceAdmin(ctx, dbq.CreateInstanceAdminParams{
 			Email: normalizeEmail(in.Email), Login: in.Login, Name: in.Name, PasswordHash: hash,
 		})
 		if err != nil {
 			return err
 		}
-		if err := st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: orgID, UserID: userID, Role: principal.RoleOwner}); err != nil {
+		orgID, err := s.CreateOrganization(ctx, tx, in.OrganizationName, userID)
+		if err != nil {
 			return err
 		}
 		if token, err = s.createSession(ctx, st, userID, orgID, userAgent); err != nil {

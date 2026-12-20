@@ -50,6 +50,10 @@ JOIN users u ON u.id = m.user_id
 JOIN organization o ON o.id = m.org_id
 WHERE m.org_id = @org_id AND m.user_id = @user_id;
 
+-- name: GetInviteNames :one
+-- The names of an owner invitation: the inviter is no member of the organization.
+SELECT o.name AS org_name, u.name AS inviter FROM organization o, users u WHERE o.id = @org_id AND u.id = @user_id;
+
 -- name: GetResetUser :one
 -- The reset audit goes to the user's first organization, if any; a user without a password gets no reset.
 SELECT u.id, u.name, m.org_id
@@ -92,6 +96,15 @@ DELETE FROM user_session WHERE user_id = @user_id AND id <> @keep_id;
 -- The enabled owners: a disabled owner never counts as the remaining one.
 -- Fixed lock order (user_id) keeps concurrent owner changes deadlock-free.
 SELECT user_id FROM membership WHERE org_id = @org_id AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR UPDATE;
+
+-- name: LockInstanceAdmins :many
+-- Every instance admin when user_id is one, else no row and no lock. One who
+-- cannot sign in (no enabled membership) does not count as the remaining one.
+-- NO KEY: rows that refer to the other admins are still inserted meanwhile.
+SELECT u.id, EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.disabled_at IS NULL)::bool AS can_sign_in
+FROM users u
+WHERE u.instance_admin AND EXISTS (SELECT 1 FROM users c WHERE c.id = @user_id AND c.instance_admin)
+ORDER BY u.id FOR NO KEY UPDATE OF u;
 
 -- name: DeleteUser :exec
 DELETE FROM users WHERE id = @id;
@@ -161,10 +174,10 @@ DELETE FROM membership WHERE org_id = @org_id AND user_id = @user_id;
 -- run start lock agent before cli_session.
 SELECT id FROM agent WHERE org_id = @org_id AND sponsor_user_id = @user_id ORDER BY id FOR UPDATE;
 
--- name: LockUserMemberships :exec
+-- name: LockUserMemberships :many
 -- The user's memberships in every organization, FOR UPDATE before
 -- LockUserAgents: membership before agent, as RemoveMember locks them.
-SELECT 1 FROM membership WHERE user_id = @user_id ORDER BY org_id FOR UPDATE;
+SELECT org_id FROM membership WHERE user_id = @user_id ORDER BY org_id FOR UPDATE;
 
 -- name: LockUserAgents :exec
 -- LockMemberAgents for every organization, before DeleteUser.

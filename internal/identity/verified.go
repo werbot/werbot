@@ -20,17 +20,19 @@ func markEmailVerified(ctx context.Context, tx pgx.Tx, userID uuid.UUID, email s
 	return dbq.New(tx).MarkEmailVerified(ctx, dbq.MarkEmailVerifiedParams{ID: userID, Email: email})
 }
 
-// joinInvited makes userID a member as the invite c says and verifies the
-// invited email; an existing membership is ErrAlreadyExists.
+// joinInvited verifies the invited email of userID and makes the user a
+// member as the invite c says; an existing membership is ErrAlreadyExists. The
+// user row changes first: a membership refers to it, and an account deletion
+// between the two steps would deadlock (ensureNotLastInstanceAdmin).
 func joinInvited(ctx context.Context, tx pgx.Tx, st *dbq.Queries, userID uuid.UUID, c tokenClaims) error {
+	if err := markEmailVerified(ctx, tx, userID, c.Email); err != nil {
+		return err
+	}
 	err := st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: *c.OrgID, UserID: userID, Role: c.Role})
 	if isUniqueViolation(err) {
 		return fmt.Errorf("already a member: %w", apperr.ErrAlreadyExists)
 	}
-	if err != nil {
-		return err
-	}
-	return markEmailVerified(ctx, tx, userID, c.Email)
+	return err
 }
 
 // UserByVerifiedEmail returns the enabled member of orgID whose verified
