@@ -127,7 +127,7 @@ func (c *checker) party(ctx context.Context, id uuid.UUID) (rp.RelyingParty, err
 	if !ok {
 		var idp IdP
 		if idp, p.err = c.store.Get(ctx, id); p.err == nil {
-			p.rp, p.err = relyingParty(ctx, c.cfg, idp)
+			p.rp, _, p.err = relyingParty(ctx, c.cfg, idp)
 		}
 		c.parties[id] = p
 	}

@@ -49,6 +49,9 @@ type OP struct {
 	tokenTail string  // raw JSON members appended to every JSON token answer
 	tokenType string  // the Content-Type of JSON token answers; "" application/json
 	method    string
+	issParam  string // the iss parameter of /authorize answers: SetIssParam
+	issFlag   bool   // discovery advertises the iss parameter
+	exchanges int    // requests to /token
 	codes     map[string]grant
 	access    map[string]string // access token → subject
 	refreshes map[string]string // refresh token → subject
@@ -132,6 +135,9 @@ func (o *OP) SetUserinfo(raw string) { o.mu.Lock(); o.rawInfo = &raw; o.mu.Unloc
 // ChallengeMethod is the code_challenge_method of the last /authorize.
 func (o *OP) ChallengeMethod() string { o.mu.Lock(); defer o.mu.Unlock(); return o.method }
 
+// TokenRequests is the number of requests /token got.
+func (o *OP) TokenRequests() int { o.mu.Lock(); defer o.mu.Unlock(); return o.exchanges }
+
 func (o *OP) unlessDown(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		o.mu.Lock()
@@ -146,18 +152,26 @@ func (o *OP) unlessDown(next http.Handler) http.Handler {
 }
 
 func (o *OP) discovery(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	doc := map[string]any{
 		"issuer": o.URL, "authorization_endpoint": o.URL + "/authorize", "token_endpoint": o.URL + "/token",
 		"userinfo_endpoint": o.URL + "/userinfo", "jwks_uri": o.URL + "/jwks",
 		"response_types_supported": []string{"code"}, "subject_types_supported": []string{"public"},
 		"id_token_signing_alg_values_supported": []string{"RS256"}, "code_challenge_methods_supported": []string{"S256"},
-	})
+	}
+	o.mu.Lock()
+	if o.issFlag {
+		doc["authorization_response_iss_parameter_supported"] = true
+	}
+	o.mu.Unlock()
+	writeJSON(w, http.StatusOK, doc)
 }
 
 func (o *OP) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	code := random()
+	answer := url.Values{"code": {code}, "state": {q.Get("state")}}
 	o.mu.Lock()
+	o.addIss(answer)
 	o.method = q.Get("code_challenge_method")
 	o.codes[code] = grant{sub: o.sub, nonce: q.Get("nonce"), challenge: q.Get("code_challenge")}
 	o.mu.Unlock()
@@ -166,11 +180,14 @@ func (o *OP) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad redirect_uri", http.StatusBadRequest)
 		return
 	}
-	to.RawQuery = url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()
+	to.RawQuery = answer.Encode()
 	http.Redirect(w, r, to.String(), http.StatusFound) //nolint:gosec // test OP: the client's redirect_uri
 }
 
 func (o *OP) token(w http.ResponseWriter, r *http.Request) {
+	o.mu.Lock()
+	o.exchanges++
+	o.mu.Unlock()
 	id, secret, ok := r.BasicAuth()
 	if !ok {
 		id, secret = r.PostFormValue("client_id"), r.PostFormValue("client_secret")

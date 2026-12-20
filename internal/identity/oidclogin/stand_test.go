@@ -94,16 +94,24 @@ func (s *stand) get(c *http.Client, u string) reply {
 func (s *stand) login(next string, beforeCallback func(*url.URL)) reply {
 	s.t.Helper()
 	c := s.browser()
+	cb := s.authorize(c, next)
+	if beforeCallback != nil {
+		beforeCallback(cb)
+	}
+	return s.get(c, cb.String())
+}
+
+// authorize runs start → OP /authorize for next in c. It returns the
+// callback URL the OP sends the browser to.
+func (s *stand) authorize(c *http.Client, next string) *url.URL {
+	s.t.Helper()
 	res := s.get(c, s.srv.URL+"/api/oidc/"+s.idp.ID.String()+"/start?next="+url.QueryEscape(next))
 	require.Equal(s.t, http.StatusFound, res.StatusCode)
 	res = s.get(c, res.Location)
 	require.Equal(s.t, http.StatusFound, res.StatusCode, "OP /authorize")
 	cb, err := url.Parse(res.Location)
 	require.NoError(s.t, err)
-	if beforeCallback != nil {
-		beforeCallback(cb)
-	}
-	return s.get(c, cb.String())
+	return cb
 }
 
 // session is the principal of the session cookie res sets; ok is false without one.

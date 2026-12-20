@@ -61,7 +61,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	party, err := h.party(r.Context(), idp)
+	party, _, err := h.party(r.Context(), idp)
 	if err != nil {
 		h.fail(w, r, idp, "discovery", err)
 		return
@@ -78,6 +78,8 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 
 // callback checks the state cookie before anything else: a foreign or
 // missing state, a missing nonce cookie, a PKCE or nonce mismatch are 400.
+// A response of another issuer goes back to the login page before the code
+// is exchanged.
 func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 	state, err := h.cookies.CheckQueryCookie(r, "state")
 	if err != nil {
@@ -99,7 +101,7 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, loginFailed, http.StatusFound)
 		return
 	}
-	party, err := h.party(r.Context(), idp,
+	party, issRequired, err := h.party(r.Context(), idp,
 		rp.WithVerifierOpts(rp.WithNonce(func(context.Context) string { return nonce })),
 		rp.WithErrorHandler(func(w http.ResponseWriter, r *http.Request, _, _, _ string) {
 			http.Redirect(w, r, loginFailed, http.StatusFound)
@@ -109,29 +111,39 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, idp, "discovery", err)
 		return
 	}
+	if err := checkIss(r.URL.Query(), idp.Issuer, issRequired); err != nil {
+		h.fail(w, r, idp, "issuer", err)
+		return
+	}
 	rp.CodeExchangeHandler(h.finish(idp), party)(w, r)
 }
 
 // party runs discovery of idp (no cache: an unreachable IdP refuses the login).
-func (h *handler) party(ctx context.Context, idp IdP, opts ...rp.Option) (rp.RelyingParty, error) {
+func (h *handler) party(ctx context.Context, idp IdP, opts ...rp.Option) (_ rp.RelyingParty, issRequired bool, _ error) {
 	return relyingParty(ctx, h.cfg, idp, append(opts, rp.WithPKCE(h.cookies))...)
 }
 
 // relyingParty runs discovery of idp over the client of cfg, its ID tokens
-// guarded by idTokenGuard.
-func relyingParty(ctx context.Context, cfg Config, idp IdP, opts ...rp.Option) (rp.RelyingParty, error) {
+// guarded by idTokenGuard. issRequired: discovery advertises the iss parameter.
+func relyingParty(ctx context.Context, cfg Config, idp IdP, opts ...rp.Option) (_ rp.RelyingParty, issRequired bool, _ error) {
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
-	opts = append(opts, rp.WithHTTPClient(guardIDTokens(client)))
-	return rp.NewRelyingPartyOIDC(ctx, idp.Issuer, idp.ClientID, idp.ClientSecret, cfg.redirectURI(), idp.Scopes, opts...)
+	client, guard := guardIDTokens(client)
+	opts = append(opts, rp.WithHTTPClient(client))
+	party, err := rp.NewRelyingPartyOIDC(ctx, idp.Issuer, idp.ClientID, idp.ClientSecret, cfg.redirectURI(), idp.Scopes, opts...)
+	return party, guard.issRequired.Load(), err
 }
 
-// fail logs why the login of idp stopped (never a token or secret) and
-// sends the browser back to the login page.
+// fail logs why the login of idp stopped (never a token or secret), deletes
+// the login cookies, so the attempt cannot be continued, and sends the
+// browser back to the login page.
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, idp IdP, step string, err error) {
 	slog.Default().Warn("oidc login failed", "idp_id", idp.ID, "step", step, "err", err)
+	for _, name := range []string{"state", "pkce", nonceCookie, nextCookie} {
+		h.cookies.DeleteCookie(w, name)
+	}
 	http.Redirect(w, r, loginFailed, http.StatusFound)
 }
 

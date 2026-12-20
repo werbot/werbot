@@ -30,6 +30,10 @@ The Werbot server fetches the issuer URL (discovery, token and userinfo endpoint
 
 The IdP list on the login page is public: it shows the `id` and `name` of every enabled IdP of the installation, before any sign-in.
 
+### Issuer check
+
+The callback compares the `iss` parameter of the IdP's answer with the issuer set in Werbot before it exchanges the code (RFC 9207). The two must be equal character by character. An answer with another issuer is refused: the browser returns to the login page with `Sign-in with the identity provider failed.`, no session is opened, and the server logs `oidc login failed` with the `idp_id` and the step `issuer`. An answer without `iss` is refused in the same way when the discovery document of the IdP has `authorization_response_iss_parameter_supported: true`. An IdP that neither sends `iss` nor advertises it works as before. In Keycloak, keep the client switch **Exclude Issuer From Authentication Response** off: with it on, Keycloak leaves `iss` out.
+
 ## Claims mapping
 
 The mapping (`claims_mapping` in the API) is a list of rules stored with the IdP. In the web UI, open it from the row menu of the IdP on **Settings, Single sign-on** (**Claim mapping**); the IdP drawer holds the connection fields only.
