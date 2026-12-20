@@ -37,6 +37,15 @@ service AuthService {
   // session cookie, or, for a user with a second factor, the mfa_token for
   // CompleteMFA.
   rpc LoginExternal(LoginExternalRequest) returns (LoginExternalResponse);
+  // The organizations the caller may open. A session or CLI token that is
+  // limited to one organization gets only that one, with restricted.
+  rpc ListMyOrganizations(ListMyOrganizationsRequest) returns (ListMyOrganizationsResponse);
+  // Opens another organization of the caller: sets the cookie of a new session
+  // there and ends the current one. Browser sessions only. FailedPrecondition:
+  // "organization requires sso" (sign in with one of the organization's
+  // sso_methods), "mfa required" (CompleteStepUp first) or "sign in again to
+  // open another organization" (restricted).
+  rpc SwitchOrganization(SwitchOrganizationRequest) returns (SwitchOrganizationResponse);
 }
 
 message GetSetupStateRequest {}
@@ -176,3 +185,29 @@ message LoginExternalResponse {
   // JSON of the WebAuthn assertion options when methods has "webauthn".
   bytes webauthn_options = 4;
 }
+
+message ListMyOrganizationsRequest {}
+message ListMyOrganizationsResponse {
+  // By name.
+  repeated MyOrganization organizations = 1;
+  // OrganizationService/CreateOrganization is open to the caller.
+  bool can_create_organization = 2;
+  // The identity provider that opened the session does not speak for the
+  // caller's email domain: the session stays in its organization.
+  bool restricted = 3;
+}
+message MyOrganization {
+  string id = 1;
+  string name = 2;
+  Role role = 3;
+  // "active".
+  string state = 4;
+  // Set when the caller may open the organization only through its identity
+  // providers: SwitchOrganization refuses it.
+  repeated LoginMethod sso_methods = 6;
+}
+
+message SwitchOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message SwitchOrganizationResponse {}

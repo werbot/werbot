@@ -3,13 +3,19 @@ package tenancy
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"net/http"
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/pkg/werbot/werbottest"
 )
 
@@ -20,6 +26,10 @@ func init() {
 	public("AuthService", "no session", "GetSetupState", "Setup", "StartLogin", "Login", "RequestPasswordReset", "ResetPassword",
 		"CompleteMFA", "LoginExternal")
 	autos("AuthService", "GetSession", "ListIdentityProviders", "Logout")
+	Case("/werbot.v1.AuthService/ListMyOrganizations", spec{answer: func(t testing.TB, e Env, body string) {
+		assert.Contains(t, body, e.A.ID.String(), "control: A")
+	}}.run)
+	Case("/werbot.v1.AuthService/SwitchOrganization", switchOrganization)
 	public("SystemService", "no session", "GetVersion", "ListCountries", "GetClientIP")
 	autos("SystemService", "GetFeatures")
 	Case("/werbot.v1.LicenseService/DeleteLicense", licenseOnly(""))
@@ -66,6 +76,28 @@ func init() {
 	Case("/werbot.v1.IdentityProviderService/UpdateIdentityProvider", spec{tmpl: func(testing.TB, Env, werbottest.Tenant) string {
 		return `{"name": "` + uuid.NewString()[:8] + `", "enabled": true, ` + idp + `}`
 	}}.run)
+}
+
+// switchOrganization: B is NotFound to A's owner, whose session goes on and
+// opens another organization of theirs.
+func switchOrganization(t *testing.T, e Env, m protoreflect.MethodDescriptor) {
+	t.Helper()
+	own := e.Srv.NewOrg(t, "own")
+	_, err := e.Srv.Pool.Exec(t.Context(), "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'member')", own.ID, e.A.Owner)
+	require.NoError(t, err)
+	spec{seed: func(_ testing.TB, e Env, _ werbottest.Tenant, isB bool) map[string]uuid.UUID {
+		if isB {
+			return map[string]uuid.UUID{"org_id": e.B.ID}
+		}
+		return map[string]uuid.UUID{"org_id": own.ID}
+	}}.run(t, e, m)
+
+	hc := e.Srv.ClientAs(t, e.A, e.A.Owner)
+	got := call(t, e.Srv, probe{as: func(testing.TB) *http.Client { return hc }}, m, request(t, m, "", map[string]uuid.UUID{"org_id": e.B.ID}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(got.err))
+	s, err := werbotv1connect.NewAuthServiceClient(hc, e.Srv.URL).GetSession(t.Context(), connect.NewRequest(&werbotv1.GetSessionRequest{}))
+	require.NoError(t, err, "the session goes on")
+	assert.Equal(t, e.A.ID.String(), s.Msg.GetOrganization().GetId())
 }
 
 func member(method string, s spec) { Case("/werbot.v1.MemberService/"+method, s.run) }

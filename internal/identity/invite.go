@@ -57,7 +57,7 @@ func (s *Service) InviteOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, e
 	}
 	names, err := newStore(tx).GetInviteNames(ctx, dbq.GetInviteNamesParams{OrgID: orgID, UserID: p.UserID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("organization not found: %w", apperr.ErrNotFound)
+		return errOrgNotFound
 	}
 	if err != nil {
 		return err

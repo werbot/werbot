@@ -4,6 +4,15 @@ One installation can hold several organizations. Each has its own members, resou
 
 A session works in one organization. A password login opens the organization the user joined first, among those where the membership is not disabled. Sign-in through an identity provider is described in [sso.md](sso.md), the login of the CLI in [cli.md](cli.md).
 
+`AuthService/SwitchOrganization` (`{"orgId": "…"}`) opens another of the user's organizations in the same browser, for example one they just created or joined. `AuthService/ListMyOrganizations` lists them. The browser gets a new session there and the current one ends. Open terminals, database connections and other sessions through a gateway go on. The switch needs no password, but it is refused with
+
+- `organization requires sso`, if the organization lets the user's role sign in only through its identity provider: sign in with it;
+- `mfa required`, if the user has a second factor and the session has not passed one: confirm it, then switch;
+- `sign in again to open another organization`, if an identity provider opened the session and its organization has not verified the domain of the user's email: sign in another way, or have the domain verified and sign in again;
+- `membership disabled`, if the user's membership there is disabled: an owner or admin of that organization can reactivate it, an owner's only an owner.
+
+A CLI token stays in the organization it was issued for.
+
 ## Instance admins
 
 An instance admin runs the installation: its organizations and settings, user accounts and the license ([enterprise.md](enterprise.md)). This is a flag on the user account, separate from the roles owner, admin and member.

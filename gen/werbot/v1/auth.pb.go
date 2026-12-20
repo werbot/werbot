@@ -1515,6 +1515,265 @@ func (x *LoginExternalResponse) GetWebauthnOptions() []byte {
 	return nil
 }
 
+type ListMyOrganizationsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMyOrganizationsRequest) Reset() {
+	*x = ListMyOrganizationsRequest{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMyOrganizationsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMyOrganizationsRequest) ProtoMessage() {}
+
+func (x *ListMyOrganizationsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMyOrganizationsRequest.ProtoReflect.Descriptor instead.
+func (*ListMyOrganizationsRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{28}
+}
+
+type ListMyOrganizationsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// By name.
+	Organizations []*MyOrganization `protobuf:"bytes,1,rep,name=organizations,proto3" json:"organizations,omitempty"`
+	// OrganizationService/CreateOrganization is open to the caller.
+	CanCreateOrganization bool `protobuf:"varint,2,opt,name=can_create_organization,json=canCreateOrganization,proto3" json:"can_create_organization,omitempty"`
+	// The identity provider that opened the session does not speak for the
+	// caller's email domain: the session stays in its organization.
+	Restricted    bool `protobuf:"varint,3,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMyOrganizationsResponse) Reset() {
+	*x = ListMyOrganizationsResponse{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMyOrganizationsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMyOrganizationsResponse) ProtoMessage() {}
+
+func (x *ListMyOrganizationsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMyOrganizationsResponse.ProtoReflect.Descriptor instead.
+func (*ListMyOrganizationsResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ListMyOrganizationsResponse) GetOrganizations() []*MyOrganization {
+	if x != nil {
+		return x.Organizations
+	}
+	return nil
+}
+
+func (x *ListMyOrganizationsResponse) GetCanCreateOrganization() bool {
+	if x != nil {
+		return x.CanCreateOrganization
+	}
+	return false
+}
+
+func (x *ListMyOrganizationsResponse) GetRestricted() bool {
+	if x != nil {
+		return x.Restricted
+	}
+	return false
+}
+
+type MyOrganization struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Role  Role                   `protobuf:"varint,3,opt,name=role,proto3,enum=werbot.v1.Role" json:"role,omitempty"`
+	// "active".
+	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// Set when the caller may open the organization only through its identity
+	// providers: SwitchOrganization refuses it.
+	SsoMethods    []*LoginMethod `protobuf:"bytes,6,rep,name=sso_methods,json=ssoMethods,proto3" json:"sso_methods,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MyOrganization) Reset() {
+	*x = MyOrganization{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MyOrganization) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MyOrganization) ProtoMessage() {}
+
+func (x *MyOrganization) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MyOrganization.ProtoReflect.Descriptor instead.
+func (*MyOrganization) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *MyOrganization) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MyOrganization) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MyOrganization) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *MyOrganization) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *MyOrganization) GetSsoMethods() []*LoginMethod {
+	if x != nil {
+		return x.SsoMethods
+	}
+	return nil
+}
+
+type SwitchOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SwitchOrganizationRequest) Reset() {
+	*x = SwitchOrganizationRequest{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SwitchOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SwitchOrganizationRequest) ProtoMessage() {}
+
+func (x *SwitchOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SwitchOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*SwitchOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *SwitchOrganizationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type SwitchOrganizationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SwitchOrganizationResponse) Reset() {
+	*x = SwitchOrganizationResponse{}
+	mi := &file_werbot_v1_auth_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SwitchOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SwitchOrganizationResponse) ProtoMessage() {}
+
+func (x *SwitchOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_auth_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SwitchOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*SwitchOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_auth_proto_rawDescGZIP(), []int{32}
+}
+
 var File_werbot_v1_auth_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_auth_proto_rawDesc = "" +
@@ -1614,7 +1873,24 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\fmfa_required\x18\x01 \x01(\bR\vmfaRequired\x12\x1b\n" +
 	"\tmfa_token\x18\x02 \x01(\tR\bmfaToken\x12\x18\n" +
 	"\amethods\x18\x03 \x03(\tR\amethods\x12)\n" +
-	"\x10webauthn_options\x18\x04 \x01(\fR\x0fwebauthnOptions2\xb5\b\n" +
+	"\x10webauthn_options\x18\x04 \x01(\fR\x0fwebauthnOptions\"\x1c\n" +
+	"\x1aListMyOrganizationsRequest\"\xb6\x01\n" +
+	"\x1bListMyOrganizationsResponse\x12?\n" +
+	"\rorganizations\x18\x01 \x03(\v2\x19.werbot.v1.MyOrganizationR\rorganizations\x126\n" +
+	"\x17can_create_organization\x18\x02 \x01(\bR\x15canCreateOrganization\x12\x1e\n" +
+	"\n" +
+	"restricted\x18\x03 \x01(\bR\n" +
+	"restricted\"\xa8\x01\n" +
+	"\x0eMyOrganization\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
+	"\x04role\x18\x03 \x01(\x0e2\x0f.werbot.v1.RoleR\x04role\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x127\n" +
+	"\vsso_methods\x18\x06 \x03(\v2\x16.werbot.v1.LoginMethodR\n" +
+	"ssoMethods\"<\n" +
+	"\x19SwitchOrganizationRequest\x12\x1f\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x1c\n" +
+	"\x1aSwitchOrganizationResponse2\xfe\t\n" +
 	"\vAuthService\x12R\n" +
 	"\rGetSetupState\x12\x1f.werbot.v1.GetSetupStateRequest\x1a .werbot.v1.GetSetupStateResponse\x12:\n" +
 	"\x05Setup\x12\x17.werbot.v1.SetupRequest\x1a\x18.werbot.v1.SetupResponse\x12I\n" +
@@ -1630,7 +1906,9 @@ const file_werbot_v1_auth_proto_rawDesc = "" +
 	"\vBeginStepUp\x12\x1d.werbot.v1.BeginStepUpRequest\x1a\x1e.werbot.v1.BeginStepUpResponse\x12U\n" +
 	"\x0eCompleteStepUp\x12 .werbot.v1.CompleteStepUpRequest\x1a!.werbot.v1.CompleteStepUpResponse\x12\x80\x01\n" +
 	"\x15ListIdentityProviders\x122.werbot.v1.AuthServiceListIdentityProvidersRequest\x1a3.werbot.v1.AuthServiceListIdentityProvidersResponse\x12R\n" +
-	"\rLoginExternal\x12\x1f.werbot.v1.LoginExternalRequest\x1a .werbot.v1.LoginExternalResponseB\x90\x01\n" +
+	"\rLoginExternal\x12\x1f.werbot.v1.LoginExternalRequest\x1a .werbot.v1.LoginExternalResponse\x12d\n" +
+	"\x13ListMyOrganizations\x12%.werbot.v1.ListMyOrganizationsRequest\x1a&.werbot.v1.ListMyOrganizationsResponse\x12a\n" +
+	"\x12SwitchOrganization\x12$.werbot.v1.SwitchOrganizationRequest\x1a%.werbot.v1.SwitchOrganizationResponseB\x90\x01\n" +
 	"\rcom.werbot.v1B\tAuthProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -1646,7 +1924,7 @@ func file_werbot_v1_auth_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_auth_proto_rawDescData
 }
 
-var file_werbot_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_werbot_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_werbot_v1_auth_proto_goTypes = []any{
 	(*GetSetupStateRequest)(nil),                     // 0: werbot.v1.GetSetupStateRequest
 	(*GetSetupStateResponse)(nil),                    // 1: werbot.v1.GetSetupStateResponse
@@ -1676,47 +1954,59 @@ var file_werbot_v1_auth_proto_goTypes = []any{
 	(*IdentityProviderRef)(nil),                      // 25: werbot.v1.IdentityProviderRef
 	(*LoginExternalRequest)(nil),                     // 26: werbot.v1.LoginExternalRequest
 	(*LoginExternalResponse)(nil),                    // 27: werbot.v1.LoginExternalResponse
-	(*User)(nil),                                     // 28: werbot.v1.User
-	(*Organization)(nil),                             // 29: werbot.v1.Organization
-	(Role)(0),                                        // 30: werbot.v1.Role
+	(*ListMyOrganizationsRequest)(nil),               // 28: werbot.v1.ListMyOrganizationsRequest
+	(*ListMyOrganizationsResponse)(nil),              // 29: werbot.v1.ListMyOrganizationsResponse
+	(*MyOrganization)(nil),                           // 30: werbot.v1.MyOrganization
+	(*SwitchOrganizationRequest)(nil),                // 31: werbot.v1.SwitchOrganizationRequest
+	(*SwitchOrganizationResponse)(nil),               // 32: werbot.v1.SwitchOrganizationResponse
+	(*User)(nil),                                     // 33: werbot.v1.User
+	(*Organization)(nil),                             // 34: werbot.v1.Organization
+	(Role)(0),                                        // 35: werbot.v1.Role
 }
 var file_werbot_v1_auth_proto_depIdxs = []int32{
 	6,  // 0: werbot.v1.StartLoginResponse.methods:type_name -> werbot.v1.LoginMethod
-	28, // 1: werbot.v1.GetSessionResponse.user:type_name -> werbot.v1.User
-	29, // 2: werbot.v1.GetSessionResponse.organization:type_name -> werbot.v1.Organization
-	30, // 3: werbot.v1.GetSessionResponse.role:type_name -> werbot.v1.Role
+	33, // 1: werbot.v1.GetSessionResponse.user:type_name -> werbot.v1.User
+	34, // 2: werbot.v1.GetSessionResponse.organization:type_name -> werbot.v1.Organization
+	35, // 3: werbot.v1.GetSessionResponse.role:type_name -> werbot.v1.Role
 	25, // 4: werbot.v1.AuthServiceListIdentityProvidersResponse.providers:type_name -> werbot.v1.IdentityProviderRef
-	0,  // 5: werbot.v1.AuthService.GetSetupState:input_type -> werbot.v1.GetSetupStateRequest
-	2,  // 6: werbot.v1.AuthService.Setup:input_type -> werbot.v1.SetupRequest
-	4,  // 7: werbot.v1.AuthService.StartLogin:input_type -> werbot.v1.StartLoginRequest
-	7,  // 8: werbot.v1.AuthService.Login:input_type -> werbot.v1.LoginRequest
-	9,  // 9: werbot.v1.AuthService.CompleteMFA:input_type -> werbot.v1.CompleteMFARequest
-	11, // 10: werbot.v1.AuthService.Logout:input_type -> werbot.v1.LogoutRequest
-	13, // 11: werbot.v1.AuthService.GetSession:input_type -> werbot.v1.GetSessionRequest
-	15, // 12: werbot.v1.AuthService.RequestPasswordReset:input_type -> werbot.v1.RequestPasswordResetRequest
-	17, // 13: werbot.v1.AuthService.ResetPassword:input_type -> werbot.v1.ResetPasswordRequest
-	19, // 14: werbot.v1.AuthService.BeginStepUp:input_type -> werbot.v1.BeginStepUpRequest
-	21, // 15: werbot.v1.AuthService.CompleteStepUp:input_type -> werbot.v1.CompleteStepUpRequest
-	23, // 16: werbot.v1.AuthService.ListIdentityProviders:input_type -> werbot.v1.AuthServiceListIdentityProvidersRequest
-	26, // 17: werbot.v1.AuthService.LoginExternal:input_type -> werbot.v1.LoginExternalRequest
-	1,  // 18: werbot.v1.AuthService.GetSetupState:output_type -> werbot.v1.GetSetupStateResponse
-	3,  // 19: werbot.v1.AuthService.Setup:output_type -> werbot.v1.SetupResponse
-	5,  // 20: werbot.v1.AuthService.StartLogin:output_type -> werbot.v1.StartLoginResponse
-	8,  // 21: werbot.v1.AuthService.Login:output_type -> werbot.v1.LoginResponse
-	10, // 22: werbot.v1.AuthService.CompleteMFA:output_type -> werbot.v1.CompleteMFAResponse
-	12, // 23: werbot.v1.AuthService.Logout:output_type -> werbot.v1.LogoutResponse
-	14, // 24: werbot.v1.AuthService.GetSession:output_type -> werbot.v1.GetSessionResponse
-	16, // 25: werbot.v1.AuthService.RequestPasswordReset:output_type -> werbot.v1.RequestPasswordResetResponse
-	18, // 26: werbot.v1.AuthService.ResetPassword:output_type -> werbot.v1.ResetPasswordResponse
-	20, // 27: werbot.v1.AuthService.BeginStepUp:output_type -> werbot.v1.BeginStepUpResponse
-	22, // 28: werbot.v1.AuthService.CompleteStepUp:output_type -> werbot.v1.CompleteStepUpResponse
-	24, // 29: werbot.v1.AuthService.ListIdentityProviders:output_type -> werbot.v1.AuthServiceListIdentityProvidersResponse
-	27, // 30: werbot.v1.AuthService.LoginExternal:output_type -> werbot.v1.LoginExternalResponse
-	18, // [18:31] is the sub-list for method output_type
-	5,  // [5:18] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	30, // 5: werbot.v1.ListMyOrganizationsResponse.organizations:type_name -> werbot.v1.MyOrganization
+	35, // 6: werbot.v1.MyOrganization.role:type_name -> werbot.v1.Role
+	6,  // 7: werbot.v1.MyOrganization.sso_methods:type_name -> werbot.v1.LoginMethod
+	0,  // 8: werbot.v1.AuthService.GetSetupState:input_type -> werbot.v1.GetSetupStateRequest
+	2,  // 9: werbot.v1.AuthService.Setup:input_type -> werbot.v1.SetupRequest
+	4,  // 10: werbot.v1.AuthService.StartLogin:input_type -> werbot.v1.StartLoginRequest
+	7,  // 11: werbot.v1.AuthService.Login:input_type -> werbot.v1.LoginRequest
+	9,  // 12: werbot.v1.AuthService.CompleteMFA:input_type -> werbot.v1.CompleteMFARequest
+	11, // 13: werbot.v1.AuthService.Logout:input_type -> werbot.v1.LogoutRequest
+	13, // 14: werbot.v1.AuthService.GetSession:input_type -> werbot.v1.GetSessionRequest
+	15, // 15: werbot.v1.AuthService.RequestPasswordReset:input_type -> werbot.v1.RequestPasswordResetRequest
+	17, // 16: werbot.v1.AuthService.ResetPassword:input_type -> werbot.v1.ResetPasswordRequest
+	19, // 17: werbot.v1.AuthService.BeginStepUp:input_type -> werbot.v1.BeginStepUpRequest
+	21, // 18: werbot.v1.AuthService.CompleteStepUp:input_type -> werbot.v1.CompleteStepUpRequest
+	23, // 19: werbot.v1.AuthService.ListIdentityProviders:input_type -> werbot.v1.AuthServiceListIdentityProvidersRequest
+	26, // 20: werbot.v1.AuthService.LoginExternal:input_type -> werbot.v1.LoginExternalRequest
+	28, // 21: werbot.v1.AuthService.ListMyOrganizations:input_type -> werbot.v1.ListMyOrganizationsRequest
+	31, // 22: werbot.v1.AuthService.SwitchOrganization:input_type -> werbot.v1.SwitchOrganizationRequest
+	1,  // 23: werbot.v1.AuthService.GetSetupState:output_type -> werbot.v1.GetSetupStateResponse
+	3,  // 24: werbot.v1.AuthService.Setup:output_type -> werbot.v1.SetupResponse
+	5,  // 25: werbot.v1.AuthService.StartLogin:output_type -> werbot.v1.StartLoginResponse
+	8,  // 26: werbot.v1.AuthService.Login:output_type -> werbot.v1.LoginResponse
+	10, // 27: werbot.v1.AuthService.CompleteMFA:output_type -> werbot.v1.CompleteMFAResponse
+	12, // 28: werbot.v1.AuthService.Logout:output_type -> werbot.v1.LogoutResponse
+	14, // 29: werbot.v1.AuthService.GetSession:output_type -> werbot.v1.GetSessionResponse
+	16, // 30: werbot.v1.AuthService.RequestPasswordReset:output_type -> werbot.v1.RequestPasswordResetResponse
+	18, // 31: werbot.v1.AuthService.ResetPassword:output_type -> werbot.v1.ResetPasswordResponse
+	20, // 32: werbot.v1.AuthService.BeginStepUp:output_type -> werbot.v1.BeginStepUpResponse
+	22, // 33: werbot.v1.AuthService.CompleteStepUp:output_type -> werbot.v1.CompleteStepUpResponse
+	24, // 34: werbot.v1.AuthService.ListIdentityProviders:output_type -> werbot.v1.AuthServiceListIdentityProvidersResponse
+	27, // 35: werbot.v1.AuthService.LoginExternal:output_type -> werbot.v1.LoginExternalResponse
+	29, // 36: werbot.v1.AuthService.ListMyOrganizations:output_type -> werbot.v1.ListMyOrganizationsResponse
+	32, // 37: werbot.v1.AuthService.SwitchOrganization:output_type -> werbot.v1.SwitchOrganizationResponse
+	23, // [23:38] is the sub-list for method output_type
+	8,  // [8:23] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_auth_proto_init() }
@@ -1740,7 +2030,7 @@ func file_werbot_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_auth_proto_rawDesc), len(file_werbot_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   28,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

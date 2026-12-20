@@ -147,15 +147,19 @@ func (h *Handler) StartLogin(ctx context.Context, req *connect.Request[werbotv1.
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	res := &werbotv1.StartLoginResponse{}
+	return connect.NewResponse(&werbotv1.StartLoginResponse{Methods: methodsToProto(methods)}), nil
+}
+
+func methodsToProto(methods []LoginMethod) []*werbotv1.LoginMethod {
+	out := make([]*werbotv1.LoginMethod, 0, len(methods))
 	for _, m := range methods {
 		p := &werbotv1.LoginMethod{Kind: m.Kind, Name: m.Name, IdpKind: m.IdPKind, Password: m.Password}
 		if m.IdPID != uuid.Nil {
 			p.IdpId = m.IdPID.String()
 		}
-		res.Methods = append(res.Methods, p)
+		out = append(out, p)
 	}
-	return connect.NewResponse(res), nil
+	return out
 }
 
 // ListIdentityProviders is public: the enabled providers, OIDC and those of
@@ -171,4 +175,40 @@ func (h *Handler) ListIdentityProviders(ctx context.Context, _ *connect.Request[
 		res.Providers = append(res.Providers, &werbotv1.IdentityProviderRef{Id: p.IdPID.String(), Name: p.Name, Kind: p.IdPKind, Password: p.Password})
 	}
 	return connect.NewResponse(res), nil
+}
+
+// ListMyOrganizations lists the organizations the caller may open.
+func (h *Handler) ListMyOrganizations(ctx context.Context, _ *connect.Request[werbotv1.ListMyOrganizationsRequest]) (*connect.Response[werbotv1.ListMyOrganizationsResponse], error) {
+	mine, err := h.svc.ListMyOrganizations(ctx)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	res := &werbotv1.ListMyOrganizationsResponse{CanCreateOrganization: mine.CanCreate, Restricted: mine.Restricted}
+	for _, o := range mine.Organizations {
+		res.Organizations = append(res.Organizations, &werbotv1.MyOrganization{
+			Id: o.ID.String(), Name: o.Name, Role: roleToProto(o.Role), State: o.State, SsoMethods: methodsToProto(o.SSOMethods),
+		})
+	}
+	return connect.NewResponse(res), nil
+}
+
+// SwitchOrganization sets the cookie of the new session, as Login does; the
+// current organization keeps the session and the cookie.
+func (h *Handler) SwitchOrganization(ctx context.Context, req *connect.Request[werbotv1.SwitchOrganizationRequest]) (*connect.Response[werbotv1.SwitchOrganizationResponse], error) {
+	if _, err := principal.Require(ctx); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	id, err := parseID(req.Msg.GetOrgId())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	token, err := h.svc.SwitchOrganization(ctx, id, req.Header().Get("User-Agent"))
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	res := connect.NewResponse(&werbotv1.SwitchOrganizationResponse{})
+	if token != "" {
+		res.Header().Add("Set-Cookie", h.sessionCookie(token, sessionMaxAge))
+	}
+	return res, nil
 }

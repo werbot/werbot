@@ -65,6 +65,12 @@ const (
 	// AuthServiceLoginExternalProcedure is the fully-qualified name of the AuthService's LoginExternal
 	// RPC.
 	AuthServiceLoginExternalProcedure = "/werbot.v1.AuthService/LoginExternal"
+	// AuthServiceListMyOrganizationsProcedure is the fully-qualified name of the AuthService's
+	// ListMyOrganizations RPC.
+	AuthServiceListMyOrganizationsProcedure = "/werbot.v1.AuthService/ListMyOrganizations"
+	// AuthServiceSwitchOrganizationProcedure is the fully-qualified name of the AuthService's
+	// SwitchOrganization RPC.
+	AuthServiceSwitchOrganizationProcedure = "/werbot.v1.AuthService/SwitchOrganization"
 )
 
 // AuthServiceClient is a client for the werbot.v1.AuthService service.
@@ -101,6 +107,15 @@ type AuthServiceClient interface {
 	// session cookie, or, for a user with a second factor, the mfa_token for
 	// CompleteMFA.
 	LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error)
+	// The organizations the caller may open. A session or CLI token that is
+	// limited to one organization gets only that one, with restricted.
+	ListMyOrganizations(context.Context, *connect.Request[v1.ListMyOrganizationsRequest]) (*connect.Response[v1.ListMyOrganizationsResponse], error)
+	// Opens another organization of the caller: sets the cookie of a new session
+	// there and ends the current one. Browser sessions only. FailedPrecondition:
+	// "organization requires sso" (sign in with one of the organization's
+	// sso_methods), "mfa required" (CompleteStepUp first) or "sign in again to
+	// open another organization" (restricted).
+	SwitchOrganization(context.Context, *connect.Request[v1.SwitchOrganizationRequest]) (*connect.Response[v1.SwitchOrganizationResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the werbot.v1.AuthService service. By default, it
@@ -192,6 +207,18 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("LoginExternal")),
 			connect.WithClientOptions(opts...),
 		),
+		listMyOrganizations: connect.NewClient[v1.ListMyOrganizationsRequest, v1.ListMyOrganizationsResponse](
+			httpClient,
+			baseURL+AuthServiceListMyOrganizationsProcedure,
+			connect.WithSchema(authServiceMethods.ByName("ListMyOrganizations")),
+			connect.WithClientOptions(opts...),
+		),
+		switchOrganization: connect.NewClient[v1.SwitchOrganizationRequest, v1.SwitchOrganizationResponse](
+			httpClient,
+			baseURL+AuthServiceSwitchOrganizationProcedure,
+			connect.WithSchema(authServiceMethods.ByName("SwitchOrganization")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -210,6 +237,8 @@ type authServiceClient struct {
 	completeStepUp        *connect.Client[v1.CompleteStepUpRequest, v1.CompleteStepUpResponse]
 	listIdentityProviders *connect.Client[v1.AuthServiceListIdentityProvidersRequest, v1.AuthServiceListIdentityProvidersResponse]
 	loginExternal         *connect.Client[v1.LoginExternalRequest, v1.LoginExternalResponse]
+	listMyOrganizations   *connect.Client[v1.ListMyOrganizationsRequest, v1.ListMyOrganizationsResponse]
+	switchOrganization    *connect.Client[v1.SwitchOrganizationRequest, v1.SwitchOrganizationResponse]
 }
 
 // GetSetupState calls werbot.v1.AuthService.GetSetupState.
@@ -277,6 +306,16 @@ func (c *authServiceClient) LoginExternal(ctx context.Context, req *connect.Requ
 	return c.loginExternal.CallUnary(ctx, req)
 }
 
+// ListMyOrganizations calls werbot.v1.AuthService.ListMyOrganizations.
+func (c *authServiceClient) ListMyOrganizations(ctx context.Context, req *connect.Request[v1.ListMyOrganizationsRequest]) (*connect.Response[v1.ListMyOrganizationsResponse], error) {
+	return c.listMyOrganizations.CallUnary(ctx, req)
+}
+
+// SwitchOrganization calls werbot.v1.AuthService.SwitchOrganization.
+func (c *authServiceClient) SwitchOrganization(ctx context.Context, req *connect.Request[v1.SwitchOrganizationRequest]) (*connect.Response[v1.SwitchOrganizationResponse], error) {
+	return c.switchOrganization.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the werbot.v1.AuthService service.
 type AuthServiceHandler interface {
 	GetSetupState(context.Context, *connect.Request[v1.GetSetupStateRequest]) (*connect.Response[v1.GetSetupStateResponse], error)
@@ -311,6 +350,15 @@ type AuthServiceHandler interface {
 	// session cookie, or, for a user with a second factor, the mfa_token for
 	// CompleteMFA.
 	LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error)
+	// The organizations the caller may open. A session or CLI token that is
+	// limited to one organization gets only that one, with restricted.
+	ListMyOrganizations(context.Context, *connect.Request[v1.ListMyOrganizationsRequest]) (*connect.Response[v1.ListMyOrganizationsResponse], error)
+	// Opens another organization of the caller: sets the cookie of a new session
+	// there and ends the current one. Browser sessions only. FailedPrecondition:
+	// "organization requires sso" (sign in with one of the organization's
+	// sso_methods), "mfa required" (CompleteStepUp first) or "sign in again to
+	// open another organization" (restricted).
+	SwitchOrganization(context.Context, *connect.Request[v1.SwitchOrganizationRequest]) (*connect.Response[v1.SwitchOrganizationResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -398,6 +446,18 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("LoginExternal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceListMyOrganizationsHandler := connect.NewUnaryHandler(
+		AuthServiceListMyOrganizationsProcedure,
+		svc.ListMyOrganizations,
+		connect.WithSchema(authServiceMethods.ByName("ListMyOrganizations")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceSwitchOrganizationHandler := connect.NewUnaryHandler(
+		AuthServiceSwitchOrganizationProcedure,
+		svc.SwitchOrganization,
+		connect.WithSchema(authServiceMethods.ByName("SwitchOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceGetSetupStateProcedure:
@@ -426,6 +486,10 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceListIdentityProvidersHandler.ServeHTTP(w, r)
 		case AuthServiceLoginExternalProcedure:
 			authServiceLoginExternalHandler.ServeHTTP(w, r)
+		case AuthServiceListMyOrganizationsProcedure:
+			authServiceListMyOrganizationsHandler.ServeHTTP(w, r)
+		case AuthServiceSwitchOrganizationProcedure:
+			authServiceSwitchOrganizationHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -485,4 +549,12 @@ func (UnimplementedAuthServiceHandler) ListIdentityProviders(context.Context, *c
 
 func (UnimplementedAuthServiceHandler) LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.LoginExternal is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) ListMyOrganizations(context.Context, *connect.Request[v1.ListMyOrganizationsRequest]) (*connect.Response[v1.ListMyOrganizationsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.ListMyOrganizations is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) SwitchOrganization(context.Context, *connect.Request[v1.SwitchOrganizationRequest]) (*connect.Response[v1.SwitchOrganizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.SwitchOrganization is not implemented"))
 }
