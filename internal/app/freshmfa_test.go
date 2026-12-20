@@ -16,6 +16,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/agentic"
 )
 
 func TestFreshMFAProcedures(t *testing.T) {
@@ -81,6 +82,9 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.LicenseServiceSetLicenseProcedure,
 		werbotv1connect.LicenseServiceDeleteLicenseProcedure,
 		werbotv1connect.SessionServiceModerateSessionProcedure,
+		werbotv1connect.OrganizationServiceAddDomainProcedure,
+		werbotv1connect.OrganizationServiceVerifyDomainProcedure,
+		werbotv1connect.OrganizationServiceDeleteDomainProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -154,6 +158,16 @@ func TestFreshMFAProceduresSecretStore(t *testing.T) {
 // terminating sessions do not.
 func TestFreshMFAProceduresSession(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_session_proto.Services().ByName("SessionService"), "ModerateSession")
+}
+
+// Adding, verifying and deleting an organization domain need a fresh MFA;
+// listing them does not. An agent run token calls none of them.
+func TestDomainProceduresNeedFreshMFA(t *testing.T) {
+	svc := werbotv1.File_werbot_v1_organization_proto.Services().ByName("OrganizationService")
+	assertFreshMFAMethods(t, svc, "AddDomain", "VerifyDomain", "DeleteDomain")
+	for proc := range agentic.AgentProcedures {
+		assert.NotContains(t, proc, svc.FullName())
+	}
 }
 
 func assertDenied(t *testing.T, err error, text, name string) {

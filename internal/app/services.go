@@ -29,6 +29,7 @@ import (
 	"github.com/werbot/werbot/internal/inventory"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/notify"
+	"github.com/werbot/werbot/internal/orgdomain"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/rate"
@@ -47,17 +48,19 @@ import (
 // port. An empty GeoIPURL takes cfg.GeoIPURL.
 var feedsConfig = policy.DefaultJobsConfig()
 
-// noFeeds makes DisableFeedDownloads write feedsConfig once.
+// noFeeds makes DisableFeedDownloads write feedsConfig and lookupTXT once.
 var noFeeds sync.Once
 
 // DisableFeedDownloads points the feed jobs (blocklist.refresh,
 // geoip.refresh) of every server this process starts afterwards at a closed
-// local port, so a test server never downloads a feed. Only test harnesses
-// call it, before they start a server.
+// local port, so a test server never downloads a feed, and turns their DNS
+// lookups of domain challenges off (noTXT). Only test harnesses call it,
+// before they start a server.
 func DisableFeedDownloads() {
 	noFeeds.Do(func() {
 		const closed = "http://127.0.0.1:1/"
 		feedsConfig.BlocklistURL, feedsConfig.GeoIPURL = closed, closed+"%s"
+		lookupTXT = noTXT
 	})
 }
 
@@ -143,6 +146,7 @@ type services struct {
 	CA         *tlsca.CA
 	Gateways   *inventory.Gateways
 	Hosts      *inventory.Hosts
+	Domains    *orgdomain.Service
 	Sessions   *session.Service
 	Recordings *session.Recordings
 	Audit      *audit.Service
@@ -179,7 +183,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		return nil, err
 	}
 	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
-		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool),
+		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.grant
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)
@@ -256,7 +260,7 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
 // PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
-// CAService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
+// CAService, OrganizationService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
 // connector (/api/sso/) login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
@@ -273,6 +277,7 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewAgentServiceHandler(newAgentHandler(s), opts...))
 	mux.Handle(werbotv1connect.NewIdentityProviderServiceHandler(oidclogin.NewIdentityProviderHandler(s.IdPs, s.OIDC), opts...))
 	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))
+	mux.Handle(werbotv1connect.NewOrganizationServiceHandler(organizationService{orgdomain.NewHandler(s.Domains)}, opts...))
 	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
 	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))

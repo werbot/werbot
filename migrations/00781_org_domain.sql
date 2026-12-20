@@ -1,6 +1,7 @@
 -- +goose Up
 -- Email domains of an organization. It proves one with token in a DNS TXT
--- record; verified_at NULL: not proven, checked_at: the last DNS check.
+-- record; verified_at NULL: not proven, checked_at: the last DNS check that
+-- found the record.
 -- Several organizations may claim a domain, one holds it verified.
 CREATE TABLE org_domain (
     id uuid PRIMARY KEY DEFAULT uuidv7(),

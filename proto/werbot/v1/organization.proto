@@ -1,0 +1,52 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+// The caller's organization. Its email domains: owner and admin only. A
+// domain counts once the organization proved it with a DNS TXT record:
+// "_werbot-challenge.<domain>" holding "werbot-verify=<token>".
+service OrganizationService {
+  // Lists the domains by name.
+  rpc ListDomains(ListDomainsRequest) returns (ListDomainsResponse);
+  // Adds a domain, not yet verified, with a new token; at most 20 per organization.
+  rpc AddDomain(AddDomainRequest) returns (AddDomainResponse);
+  // Looks the TXT record up and marks the domain verified. One organization
+  // holds a domain verified. At most 30 calls a minute per organization.
+  rpc VerifyDomain(VerifyDomainRequest) returns (VerifyDomainResponse);
+  rpc DeleteDomain(DeleteDomainRequest) returns (DeleteDomainResponse);
+}
+
+message OrgDomain {
+  string id = 1;
+  string domain = 2; // lower case, punycode
+  string token = 3;
+  google.protobuf.Timestamp verified_at = 4; // unset: not verified
+  google.protobuf.Timestamp checked_at = 5; // the last DNS check that found the record; unset: none yet
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message ListDomainsRequest {}
+message ListDomainsResponse {
+  repeated OrgDomain domains = 1;
+}
+
+message AddDomainRequest {
+  string domain = 1 [(buf.validate.field).string.max_len = 253];
+}
+message AddDomainResponse {
+  OrgDomain domain = 1;
+}
+
+message VerifyDomainRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message VerifyDomainResponse {
+  OrgDomain domain = 1;
+}
+
+message DeleteDomainRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message DeleteDomainResponse {}

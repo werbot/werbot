@@ -33,6 +33,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 | `MFAService` | `mfa.proto` |
 | `MFAChallengeService` | `mfa.proto` |
 | `OAuthConsentService` | `oauth.proto` |
+| `OrganizationService` | `organization.proto` |
 | `PolicyService` | `policy.proto` |
 | `ResourcePresetService` | `preset.proto` |
 | `ProfileService` | `profile.proto` |

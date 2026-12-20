@@ -20,7 +20,7 @@ import (
 // Sizes of the frozen proto surface; when one changes, update
 // docs/api-stability.md and this number.
 const (
-	werbotServices = 33 // services of werbot.v1
+	werbotServices = 34 // services of werbot.v1
 	tunnelRPCs     = 24 // rpcs of gateway.v1 TunnelService
 )
 

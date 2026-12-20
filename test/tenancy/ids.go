@@ -42,7 +42,7 @@ func idMap(tn werbottest.Tenant) map[string]uuid.UUID {
 		"ResourcePresetService.id": tn.Preset, "HostService.id": tn.Host, "IdentityProviderService.id": tn.IDP,
 		"CLISessionService.id": tn.CLISession, "AccessService.id": tn.Binding, "SSHKeyService.id": tn.SSHKey,
 		"AgentProfileService.id": tn.AgentProfile, "AuditService.id": tn.AuditEvent, "MFAService.id": tn.MFAFactor,
-		"MFAChallengeService.id": tn.MFAChallenge,
+		"MFAChallengeService.id": tn.MFAChallenge, "OrganizationService.id": tn.DomainID,
 
 		"AgentService.GetRun.id": tn.AgentRun, "AgentService.EndRun.id": tn.AgentRun, "AgentService.ResumeRun.id": tn.AgentRun,
 		"AgentService.FinishToolCall.id": tn.ToolCall, "AccessRequestService.RevokeGrant.id": tn.Grant,
