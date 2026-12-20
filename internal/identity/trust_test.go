@@ -32,6 +32,14 @@ func verifyDomain(t *testing.T, pool *pgxpool.Pool, orgID uuid.UUID, domain stri
 	require.NoError(t, err)
 }
 
+// accountState is every user, membership and audit event.
+func accountState(t *testing.T, pool *pgxpool.Pool) (out []string) {
+	t.Helper()
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT array_agg(x ORDER BY x) FROM (SELECT m::text AS x FROM membership m
+		UNION ALL SELECT u::text FROM users u UNION ALL SELECT a::text FROM audit_event a) s`).Scan(&out))
+	return out
+}
+
 func TestEmailDomain(t *testing.T) {
 	for email, want := range map[string]string{
 		"bob@corp.example.test": "corp.example.test", `"a@b"@corp.example.test`: "corp.example.test",
@@ -51,24 +59,19 @@ func TestProvisionForeignUser(t *testing.T) {
 	users := map[string]uuid.UUID{}
 	for _, login := range []string{"foreign", "both", "free", "loose", "admin"} {
 		users[login] = seedUser(t, pool, b, login, principal.RoleAdmin)
+		setEmailVerified(t, pool, users[login])
 	}
 	join(t, pool, a, users["both"], principal.RoleMember)
 	setInstanceAdmin(t, pool, users["admin"], true)
 	_, err := pool.Exec(t.Context(), "DELETE FROM membership WHERE user_id = ANY($1)", []uuid.UUID{users["free"], users["loose"], users["admin"]})
 	require.NoError(t, err)
-	state := func() (out []string) {
-		t.Helper()
-		require.NoError(t, pool.QueryRow(t.Context(), `SELECT array_agg(x ORDER BY x) FROM (
-			SELECT m::text AS x FROM membership m UNION ALL SELECT u::text FROM users u) s`).Scan(&out))
-		return out
-	}
 	refused := func(login, why string) {
 		t.Helper()
-		before := state()
+		before := accountState(t, pool)
 		id, created, err := provision(t, svc, pool, a, ProvisionInput{Email: login + "@example.com"})
 		require.ErrorIs(t, err, apperr.ErrAlreadyExists, why)
 		assert.Equal(t, []any{uuid.Nil, false}, []any{id, created}, why)
-		assert.Equal(t, before, state(), why)
+		assert.Equal(t, before, accountState(t, pool), why)
 	}
 	links := func(login, why string) {
 		t.Helper()
@@ -129,6 +132,7 @@ func TestProvisionAtTheSameTime(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	a, b, c := seedOrg(t, pool, "A"), seedOrg(t, pool, "B"), seedOrg(t, pool, "C")
 	free, foreign := seedUser(t, pool, c, "free", principal.RoleMember), seedUser(t, pool, c, "foreign", principal.RoleMember)
+	setEmailVerified(t, pool, free)
 	_, err := pool.Exec(t.Context(), "DELETE FROM membership WHERE user_id = $1", free)
 	require.NoError(t, err)
 
@@ -160,7 +164,7 @@ func TestProvisionAtTheSameTime(t *testing.T) {
 func TestProvisionInOrgTx(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	a, b := seedOrg(t, pool, "A"), seedOrg(t, pool, "B")
-	seedUser(t, pool, b, "bob", principal.RoleMember)
+	setEmailVerified(t, pool, seedUser(t, pool, b, "bob", principal.RoleMember))
 	in := ProvisionInput{Email: "bob@example.com"}
 	err := dbx.InOrg(t.Context(), svc.pool, a, uuid.Nil, func(tx pgx.Tx) error {
 		_, _, err := svc.Provision(t.Context(), tx, a, in)

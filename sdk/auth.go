@@ -148,9 +148,11 @@ type Identity interface {
 	// it is (Reactivate enables it). Unless orgID verified the domain of the
 	// email, a user who belongs only to other organizations, an instance admin
 	// outside orgID, and a user without an organization or a new one whose
-	// email domain another organization verified are ErrAlreadyExists. created
-	// reports a new user, which has no password: it signs in only through an
-	// identity provider.
+	// email domain another organization verified are ErrAlreadyExists. A user
+	// outside orgID with a password who never proved the address (by an
+	// invitation, a password reset or a trusted identity provider) is
+	// ErrAlreadyExists even with the verified domain. created reports a new
+	// user, which has no password: it signs in only through an identity provider.
 	// An email without a local part and a domain is ErrInvalidArgument. It
 	// looks up users of the whole installation: call it with the tx of
 	// Host.System("module:<Name>:provision").

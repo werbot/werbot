@@ -21,10 +21,11 @@ type ProvisionInput = sdk.ProvisionInput
 
 // Provision returns the user with in.Email and makes it a member of orgID in
 // the caller's tx; an existing membership keeps its role and state. A user
-// the organization may not link, or an account it may not create (emailTrust),
-// is ErrAlreadyExists before anything is written. A new user (created) has no
-// password, as an IdP signup: its login comes from in.LoginHint, else from the
-// email; its name is in.Name, else the email. The caller audits.
+// the organization may not link, also one with a password who never proved the
+// address, or an account it may not create (emailTrust), is ErrAlreadyExists
+// before anything is written. A new user (created) has no password, as an IdP
+// signup: its login comes from in.LoginHint, else from the email; its name is
+// in.Name, else the email. The caller audits.
 func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error) {
 	email := normalizeEmail(in.Email)
 	if at := strings.LastIndexByte(email, '@'); at < 1 || at == len(email)-1 || len(email) > 254 {

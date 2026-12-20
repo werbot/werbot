@@ -13,7 +13,9 @@ import (
 // emailTrust is what an organization may say about an email through its
 // identity provider or SCIM: whether it or another one verified the domain of
 // the email, and whether the user with that email is its member, a member of
-// another organization, an instance admin. Accounts are shared by the
+// another organization, an instance admin, and whether the address is unproved:
+// the user has a password, with which anyone could have set it, and never proved
+// the mailbox (markEmailVerified). Accounts are shared by the
 // organizations of the installation, so one organization acts on the account
 // of another's member only by its verified domain (owner decision O2 of stage 43).
 type emailTrust dbq.GetEmailTrustRow
@@ -30,9 +32,10 @@ func trustEmail(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email str
 func (t emailTrust) mayCreate() bool { return !t.DomainElsewhere }
 
 // mayLink reports whether the organization may make the existing user its
-// member. A user without an organization follows the rule of a new account.
+// member. An unproved address may belong to someone else than the account. A
+// user without an organization follows the rule of a new account.
 func (t emailTrust) mayLink() bool {
-	return t.Member || t.DomainHere || !t.OtherMembership && !t.InstanceAdmin && t.mayCreate()
+	return t.Member || !t.Unproved && (t.DomainHere || !t.OtherMembership && !t.InstanceAdmin && t.mayCreate())
 }
 
 // mayVerify reports whether the organization's word verifies the user's email

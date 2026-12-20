@@ -65,6 +65,7 @@ func TestProvisionExistingUser(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	org, other := seedOrg(t, pool, "acme"), seedOrg(t, pool, "other")
 	bob := seedUser(t, pool, other, "bob", principal.RoleAdmin)
+	setEmailVerified(t, pool, bob)
 	verifyDomain(t, pool, org, "example.com")
 	dave := seedUser(t, pool, org, "dave", principal.RoleAdmin)
 
