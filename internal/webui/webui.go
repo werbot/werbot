@@ -97,6 +97,23 @@ func proxied(path string) bool {
 	return path == mcpPath || slices.ContainsFunc(apiPrefixes, func(p string) bool { return strings.HasPrefix(path, p) })
 }
 
+// protect refuses cross-origin changing requests to next. It trusts no origin:
+// browsers call the API on the origin that served them the UI. /mcp passes,
+// the API server checks its Origin itself.
+func protect(next http.Handler) (http.Handler, error) {
+	protected, err := httpserver.CrossOrigin(next)
+	if err != nil {
+		return nil, err
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == mcpPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+		protected.ServeHTTP(w, r)
+	}), nil
+}
+
 // Handler serves /healthz, /readyz, proxies apiPrefixes and /mcp to cfg.APIURL and
 // serves the UI from ui for everything else.
 func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry, logger *slog.Logger) (http.Handler, error) {
@@ -152,7 +169,11 @@ func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry,
 		}
 		spa.ServeHTTP(w, r)
 	})
-	return clientip.Middleware(cfg.TrustedProxies)(mux), nil
+	protected, err := protect(mux)
+	if err != nil {
+		return nil, err
+	}
+	return clientip.Middleware(cfg.TrustedProxies)(protected), nil
 }
 
 // Run serves Handler on cfg.Addr (and /metrics on cfg.MetricsAddr when set)

@@ -62,6 +62,26 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.2.0 --format '{{ json 
 - **Audit export.** Delivery is at least once: a retry can send an event again, so a receiver deduplicates by the event id. The export never drops an event; only retention (which writes `export.gap`) or an audited Reset skips events. Syslog has no delivery acknowledgement: a batch counts as delivered once it is written and the receiver closes the connection without an error ([audit-export.md](audit-export.md#delivery-guarantees)).
 - **Vault and OpenBao.** The server stores only the `vault://` reference and never sees the value. A gateway reads the value for each session and keeps it in that session's memory only: it is never cached, written to disk, logged, audited, recorded or put in the query log ([vault.md](vault.md#how-it-works)).
 
+## Cross-origin requests
+
+The server and `werbot-server web` refuse with `403` every changing request (any method but `GET`, `HEAD` and `OPTIONS`) that a browser sends from another origin. They read the `Sec-Fetch-Site` header, and compare `Origin` with `Host` when a browser does not send it. The refused request reaches no service. Another subdomain of the same site is another origin.
+
+- **Clients that are no browser.** The CLI, agents, gateways, SCIM clients and webhooks send neither header and are not affected.
+- **Trusted origins.** The server also takes requests from the origins of `WERBOT_PUBLIC_URL` and `WERBOT_WEB_URL`. With a [separate web UI](configuration.md#separate-web-ui) set `WERBOT_WEB_URL` to the address users open. `werbot-server web` trusts only its own origin: a proxy in front of it must keep the `Host` header, which is compared when a browser sends no `Sec-Fetch-Site` (plain `http://`, older browsers).
+- **`/mcp`.** The MCP endpoint does its own `Origin` check and reads no cookie ([mcp-remote.md](mcp-remote.md)).
+- **`/oauth/authorize`.** OAuth clients open it with `GET`; a cross-origin `POST` gets `403`.
+
+These paths take requests from any origin. Each checks the caller itself and none uses the session:
+
+| Path | Caller | Check |
+|---|---|---|
+| `/api/sso/{kind}/callback` | the browser, posted from the identity provider's page (SAML) | the signed answer of the identity provider |
+| `/api/ee/scim/v2/` | SCIM clients | the SCIM token |
+| `/api/ee/ssf/` | Shared Signals transmitters | the push token and the signed event |
+| `/api/ee/teams/messages` | Microsoft Teams | the token of the bot service |
+| `/api/ee/telegram/webhook/` | Telegram | the webhook secret |
+| `/api/ee/itsm/jira/webhook/` | Jira | the HMAC signature |
+
 ## Local port
 
 `werbot connect` listens on `127.0.0.1` only, but every local process and every local user of the computer can connect to its ports, as with `ssh -L`. Such a connection acts with your access: your login, your bindings and grants, your approvals. `werbot connect --vnet` exposes the resource addresses to every local process in the same way, containers that the host NATs included ([vnet.md](vnet.md#security)).
