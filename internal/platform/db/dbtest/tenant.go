@@ -107,14 +107,14 @@ func (b *builder) people(tn *Tenant) {
 	b.id(&tn.Team, `WITH t AS (INSERT INTO team (org_id, name) VALUES ($1, $2) RETURNING id),
 		m AS (INSERT INTO team_member (team_id, org_id, user_id) SELECT id, $1, $3 FROM t)
 		SELECT id FROM t`, tn.ID, b.name, tn.Member)
-	b.id(&tn.SSHKey, `INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256)
-		VALUES ($1, $2, 'ssh-ed25519 test', 'SHA256:' || $3::text) RETURNING id`, tn.Member, b.name, uuid.NewString())
+	b.id(&tn.SSHKey, `INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256, bound_org_id)
+		VALUES ($1, $2, 'ssh-ed25519 test', 'SHA256:' || $3::text, NULL) RETURNING id`, tn.Member, b.name, uuid.NewString())
 	b.id(&tn.Agent, "INSERT INTO agent (org_id, sponsor_user_id, name, created_by) VALUES ($1, $2, $3, $2) RETURNING id",
 		tn.ID, tn.Member, b.name)
 	b.id(&tn.AgentRun, `INSERT INTO agent_run (org_id, agent_id, sponsor_user_id, client, status, max_actions, max_concurrent, expires_at)
 		VALUES ($1, $2, $3, 'test', 'running', 10, 1, now() + interval '1 hour') RETURNING id`, tn.ID, tn.Agent, tn.Member)
-	b.id(&tn.CLISession, `INSERT INTO cli_session (org_id, user_id, client_id, hostname, refresh_hash, expires_at, absolute_expires_at)
-		VALUES ($1, $2, 'werbot-cli', $3, $4, now() + interval '1 day', now() + interval '30 days') RETURNING id`,
+	b.id(&tn.CLISession, `INSERT INTO cli_session (org_id, user_id, client_id, hostname, refresh_hash, expires_at, absolute_expires_at, idp_bound)
+		VALUES ($1, $2, 'werbot-cli', $3, $4, now() + interval '1 day', now() + interval '30 days', false) RETURNING id`,
 		tn.ID, tn.Member, b.name, []byte(uuid.NewString()))
 	b.id(&tn.AgentProfile, `INSERT INTO cli_session (org_id, user_id, client_id, hostname, refresh_hash, agent_id, expires_at, absolute_expires_at)
 		VALUES ($1, $2, 'werbot-cli', $3, $4, $5, now() + interval '1 day', now() + interval '30 days') RETURNING id`,

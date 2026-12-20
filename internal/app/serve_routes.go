@@ -55,9 +55,10 @@ func poolMetrics(pool *pgxpool.Pool) *metrics.Registry {
 // handlerOptions are the options of every public Connect handler.
 func handlerOptions(s *services, logger *slog.Logger) connect.HandlerOption {
 	return connect.WithHandlerOptions(
-		// RequireFreshMFA comes last: agent tokens keep RestrictAgentTokens' answers.
+		// RequireFreshMFA comes last: agent tokens keep RestrictAgentTokens'
+		// answers, and no factor is asked for a change GuardSharedAccount refuses.
 		connect.WithInterceptors(validate.NewInterceptor(), logInternalErrors(logger), agentic.RestrictAgentTokens(s.Agents),
-			identity.RequireFreshMFA(freshMFAProcedures())),
+			identity.GuardSharedAccount(s.Identity), identity.RequireFreshMFA(freshMFAProcedures())),
 		connect.WithReadMaxBytes(1<<20), // public RPCs: no body is read past 1 MiB
 	)
 }

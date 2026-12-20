@@ -81,3 +81,33 @@ func TestCreateOwnOrganizationRateLimited(t *testing.T) {
 		assert.NoError(t, err, "an instance admin has no limit")
 	}
 }
+
+// TestCreateOwnOrganizationBound: a session bound to its organization creates
+// none, also when every user may and for an instance admin, and the refusal
+// counts for nothing; the same users create one in another session.
+func TestCreateOwnOrganizationBound(t *testing.T) {
+	s := newStand(t)
+	a := s.NewOrg(t, "a")
+	s.letUsersCreate(t)
+	s.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", a.Owner)
+	users := map[string]uuid.UUID{"member": a.Member, "instance admin": a.Owner}
+	clients := map[string]*http.Client{}
+	for who, user := range users {
+		clients[who] = s.ClientAs(t, a, user)
+	}
+	s.exec(t, "UPDATE user_session SET idp_bound = true WHERE org_id = $1", a.ID)
+	orgs, audits := s.count(t, "organization"), s.count(t, "audit_event")
+	for who, hc := range clients {
+		_, err := s.create(t, hc, "Bound")
+		assertCode(t, connect.CodeFailedPrecondition, "sign in again to open another organization", err, who)
+	}
+	assert.Equal(t, orgs, s.count(t, "organization"))
+	assert.Equal(t, audits, s.count(t, "audit_event"))
+	assert.Zero(t, s.count(t, "rate_limit WHERE key LIKE 'org_create:%'"))
+
+	for who, user := range users {
+		_, err := s.create(t, s.ClientAs(t, a, user), "Free")
+		require.NoError(t, err, "control: %s", who)
+	}
+	assert.Equal(t, orgs+2, s.count(t, "organization"))
+}

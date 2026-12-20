@@ -75,9 +75,9 @@ func (q *Queries) CreateOrganization(ctx context.Context, name string) (uuid.UUI
 }
 
 const createSSHKey = `-- name: CreateSSHKey :one
-INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256)
-VALUES ($1, $2, $3, $4)
-RETURNING id, name, public_key, fingerprint_sha256, created_at
+INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256, bound_org_id)
+VALUES ($1, $2, $3, $4, $5::uuid)
+RETURNING id, name, public_key, fingerprint_sha256, created_at, bound_org_id
 `
 
 type CreateSSHKeyParams struct {
@@ -85,6 +85,7 @@ type CreateSSHKeyParams struct {
 	Name              string
 	PublicKey         string
 	FingerprintSha256 string
+	BoundOrgID        *uuid.UUID
 }
 
 type CreateSSHKeyRow struct {
@@ -93,14 +94,18 @@ type CreateSSHKeyRow struct {
 	PublicKey         string
 	FingerprintSha256 string
 	CreatedAt         time.Time
+	BoundOrgID        *uuid.UUID
 }
 
+// bound_org_id: the only organization the key signs in to, NULL for every
+// organization of the user.
 func (q *Queries) CreateSSHKey(ctx context.Context, arg CreateSSHKeyParams) (CreateSSHKeyRow, error) {
 	row := q.db.QueryRow(ctx, createSSHKey,
 		arg.UserID,
 		arg.Name,
 		arg.PublicKey,
 		arg.FingerprintSha256,
+		arg.BoundOrgID,
 	)
 	var i CreateSSHKeyRow
 	err := row.Scan(
@@ -109,30 +114,39 @@ func (q *Queries) CreateSSHKey(ctx context.Context, arg CreateSSHKeyParams) (Cre
 		&i.PublicKey,
 		&i.FingerprintSha256,
 		&i.CreatedAt,
+		&i.BoundOrgID,
 	)
 	return i, err
 }
 
 const createSession = `-- name: CreateSession :execrows
-INSERT INTO user_session (token_hash, user_id, org_id, expires_at, ip, user_agent)
-SELECT $1, m.user_id, m.org_id, now() + interval '7 days', $2, $3
-FROM membership m WHERE m.org_id = $4 AND m.user_id = $5 AND m.disabled_at IS NULL
+INSERT INTO user_session (token_hash, user_id, org_id, expires_at, ip, user_agent, idp_bound)
+SELECT $1, m.user_id, m.org_id, now() + interval '7 days', $2, $3,
+    $4::text IS NOT NULL AND EXISTS (SELECT 1 FROM organization o WHERE o.id <> m.org_id)
+    AND NOT EXISTS (SELECT 1 FROM org_domain d WHERE d.org_id = m.org_id AND d.domain = $4 AND d.verified_at IS NOT NULL)
+FROM membership m WHERE m.org_id = $5 AND m.user_id = $6 AND m.disabled_at IS NULL
 `
 
 type CreateSessionParams struct {
 	TokenHash []byte
 	Ip        *netip.Addr
 	UserAgent string
+	IdpDomain *string
 	OrgID     uuid.UUID
 	UserID    uuid.UUID
 }
 
 // No row is inserted unless the membership exists and is enabled.
+// idp_domain: the domain of the user's email when an identity provider of the
+// organization opens the session, else NULL. idp_bound (migration 00783): such
+// a session while there is another organization, unless this one verified the
+// domain. Runs as werbot_system: werbot_app sees no other organization.
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, createSession,
 		arg.TokenHash,
 		arg.Ip,
 		arg.UserAgent,
+		arg.IdpDomain,
 		arg.OrgID,
 		arg.UserID,
 	)
@@ -609,6 +623,26 @@ func (q *Queries) IsMemberEmail(ctx context.Context, arg IsMemberEmailParams) (b
 	return exists, err
 }
 
+const isSharedAccount = `-- name: IsSharedAccount :one
+SELECT (EXISTS (SELECT 1 FROM membership WHERE user_id = $1 AND org_id <> $2)
+    OR EXISTS (SELECT 1 FROM users WHERE id = $1 AND instance_admin))::bool AS shared
+`
+
+type IsSharedAccountParams struct {
+	UserID uuid.UUID
+	OrgID  uuid.UUID
+}
+
+// Whether the account is not org_id's alone: the user is a member, also a
+// disabled one, of another organization, or an instance admin. Only
+// werbot_system sees the other organizations.
+func (q *Queries) IsSharedAccount(ctx context.Context, arg IsSharedAccountParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isSharedAccount, arg.UserID, arg.OrgID)
+	var shared bool
+	err := row.Scan(&shared)
+	return shared, err
+}
+
 const listCLISessions = `-- name: ListCLISessions :many
 SELECT id, user_id, client_id, hostname, ip, created_at, last_used_at, expires_at, absolute_expires_at
 FROM cli_session
@@ -752,8 +786,15 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgID uuid.UUID) ([]ListOr
 }
 
 const listSSHKeys = `-- name: ListSSHKeys :many
-SELECT id, name, public_key, fingerprint_sha256, created_at FROM user_ssh_key WHERE user_id = $1 ORDER BY created_at, id
+SELECT id, name, public_key, fingerprint_sha256, created_at, bound_org_id FROM user_ssh_key
+WHERE user_id = $1 AND ($2::uuid IS NULL OR bound_org_id IS NULL OR bound_org_id = $2)
+ORDER BY created_at, id
 `
+
+type ListSSHKeysParams struct {
+	UserID    uuid.UUID
+	OnlyOrgID *uuid.UUID
+}
 
 type ListSSHKeysRow struct {
 	ID                uuid.UUID
@@ -761,10 +802,12 @@ type ListSSHKeysRow struct {
 	PublicKey         string
 	FingerprintSha256 string
 	CreatedAt         time.Time
+	BoundOrgID        *uuid.UUID
 }
 
-func (q *Queries) ListSSHKeys(ctx context.Context, userID uuid.UUID) ([]ListSSHKeysRow, error) {
-	rows, err := q.db.Query(ctx, listSSHKeys, userID)
+// With only_org_id no key bound to another organization.
+func (q *Queries) ListSSHKeys(ctx context.Context, arg ListSSHKeysParams) ([]ListSSHKeysRow, error) {
+	rows, err := q.db.Query(ctx, listSSHKeys, arg.UserID, arg.OnlyOrgID)
 	if err != nil {
 		return nil, err
 	}
@@ -778,6 +821,7 @@ func (q *Queries) ListSSHKeys(ctx context.Context, userID uuid.UUID) ([]ListSSHK
 			&i.PublicKey,
 			&i.FingerprintSha256,
 			&i.CreatedAt,
+			&i.BoundOrgID,
 		); err != nil {
 			return nil, err
 		}
@@ -1177,7 +1221,7 @@ SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
 FROM user_ssh_key k
 JOIN users u ON u.id = k.user_id
 JOIN membership m ON m.user_id = u.id AND m.org_id = $1
-WHERE k.fingerprint_sha256 = $2
+WHERE k.fingerprint_sha256 = $2 AND (k.bound_org_id IS NULL OR k.bound_org_id = m.org_id)
 `
 
 type LookupSSHKeyUserParams struct {
@@ -1193,6 +1237,7 @@ type LookupSSHKeyUserRow struct {
 	TeamIds  []uuid.UUID
 }
 
+// A key bound to another organization (bound_org_id) is no key here.
 // team_ids is NULL when the member is in no team, as UserTeams returns no rows.
 // The team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); team_member is filtered by werbot.org_id only.
 func (q *Queries) LookupSSHKeyUser(ctx context.Context, arg LookupSSHKeyUserParams) (LookupSSHKeyUserRow, error) {
@@ -1446,7 +1491,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) er
 
 const updateSSHKey = `-- name: UpdateSSHKey :one
 UPDATE user_ssh_key SET name = $1 WHERE id = $2 AND user_id = $3
-RETURNING id, name, public_key, fingerprint_sha256, created_at
+RETURNING id, name, public_key, fingerprint_sha256, created_at, bound_org_id
 `
 
 type UpdateSSHKeyParams struct {
@@ -1461,6 +1506,7 @@ type UpdateSSHKeyRow struct {
 	PublicKey         string
 	FingerprintSha256 string
 	CreatedAt         time.Time
+	BoundOrgID        *uuid.UUID
 }
 
 func (q *Queries) UpdateSSHKey(ctx context.Context, arg UpdateSSHKeyParams) (UpdateSSHKeyRow, error) {
@@ -1472,6 +1518,7 @@ func (q *Queries) UpdateSSHKey(ctx context.Context, arg UpdateSSHKeyParams) (Upd
 		&i.PublicKey,
 		&i.FingerprintSha256,
 		&i.CreatedAt,
+		&i.BoundOrgID,
 	)
 	return i, err
 }

@@ -204,3 +204,80 @@ func TestMigration00782(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 5, count22(t, pool, columns43))
 }
+
+// TestMigration00783: open sessions, pending sign-ins and stored SSH keys are
+// not bound to an organization; a row written without idp_bound is. A bound key
+// goes with its organization. Down drops the columns with every bound row, so
+// that no later up finds them free, and keeps the others and agent profiles.
+func TestMigration00783(t *testing.T) {
+	owner := ownerDB(t)
+	pool := rowsPool(t, owner)
+	pr := provider22(t, owner)
+	_, err := pr.DownTo(t.Context(), 782)
+	require.NoError(t, err)
+	org, other := dbtest.Org(t, pool), dbtest.Org(t, pool)
+	user := dbtest.User(t, pool, org, principal.RoleOwner)
+	const hash = "uuid_send(gen_random_uuid())"
+	inserts := map[string]string{
+		"user_session": "INSERT INTO user_session (token_hash, org_id, user_id, expires_at) VALUES (" + hash + ", $1, $2, now() + interval '1 day')",
+		"cli_session": `INSERT INTO cli_session (refresh_hash, org_id, user_id, client_id, expires_at, absolute_expires_at)
+			VALUES (` + hash + `, $1, $2, 'werbot-cli', now() + interval '1 day', now() + interval '1 day')`,
+		"oauth_auth_request": `INSERT INTO oauth_auth_request (org_id, user_id, client_id, redirect_uri, code_challenge, scopes, expires_at)
+			VALUES ($1, $2, 'c', 'http://127.0.0.1/cb', 'x', '{}', now() + interval '1 hour')`,
+		"oauth_device_code": `INSERT INTO oauth_device_code (device_code_hash, org_id, user_id, user_code, client_id, scopes, expires_at)
+			VALUES (` + hash + `, $1, $2, gen_random_uuid()::text, 'c', '{}', now() + interval '1 hour')`,
+	}
+	insert := func(tbl string) {
+		t.Helper()
+		_, err := pool.Exec(t.Context(), inserts[tbl], org, user)
+		require.NoError(t, err, tbl)
+	}
+	for tbl := range inserts {
+		insert(tbl)
+	}
+	_, err = pool.Exec(t.Context(), "INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256) VALUES ($1, 'old', 'k', 'f1')", user)
+	require.NoError(t, err)
+
+	_, err = pr.UpTo(t.Context(), 783)
+	require.NoError(t, err)
+	for tbl := range inserts {
+		assert.Equal(t, []bool{false}, one[[]bool](t, pool, "SELECT array_agg(idp_bound) FROM "+tbl), "%s: a row from before", tbl)
+		insert(tbl)
+		assert.Equal(t, []bool{false, true}, one[[]bool](t, pool, "SELECT array_agg(idp_bound ORDER BY idp_bound) FROM "+tbl),
+			"%s: a writer that forgets the column", tbl)
+	}
+
+	assert.True(t, one[bool](t, pool, "SELECT bound_org_id IS NULL FROM user_ssh_key"))
+	const key = "INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256, bound_org_id) VALUES ($1, 'new', 'k', 'f2', $2)"
+	_, err = pool.Exec(t.Context(), key, user, uuid.New())
+	assert.Equal(t, "23503", sqlState(err), "no such organization")
+	_, err = pool.Exec(t.Context(), key, user, other)
+	require.NoError(t, err, "control")
+	_, err = pool.Exec(t.Context(), "DELETE FROM organization WHERE id = $1", other)
+	require.NoError(t, err)
+	assert.Equal(t, "old", one[string](t, pool, "SELECT string_agg(name, ',') FROM user_ssh_key"))
+
+	const columns = `SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND column_name IN ('idp_bound', 'bound_org_id')`
+	require.Equal(t, 5, count22(t, pool, columns))
+	_, err = pool.Exec(t.Context(), key, user, org)
+	require.NoError(t, err)
+	agent := dbtest.Agent(t, pool, org, user, "ci")
+	profile := one[uuid.UUID](t, pool, `INSERT INTO cli_session (refresh_hash, org_id, user_id, agent_id, client_id, expires_at, absolute_expires_at)
+		VALUES ('\x01', $1, $2, $3, 'werbot-cli', now(), now()) RETURNING id`, org, user, agent)
+	_, err = pool.Exec(t.Context(), `INSERT INTO cli_session (refresh_hash, org_id, user_id, agent_id, client_id, expires_at, absolute_expires_at)
+		VALUES ('\x02', $1, $2, $3, 'https://client.example.test/c.json', now(), now())`, org, user, agent)
+	require.NoError(t, err, "a bound MCP client session")
+	free := map[string][]uuid.UUID{}
+	for tbl := range inserts {
+		free[tbl] = one[[]uuid.UUID](t, pool, "SELECT array_agg(id) FROM "+tbl+" WHERE NOT idp_bound")
+		require.Len(t, free[tbl], 1, "control: %s has a free row and bound ones", tbl)
+	}
+	free["cli_session"] = append(free["cli_session"], profile)
+	_, err = pr.DownTo(t.Context(), 782)
+	require.NoError(t, err)
+	assert.Zero(t, count22(t, pool, columns))
+	for tbl := range inserts {
+		assert.ElementsMatch(t, free[tbl], one[[]uuid.UUID](t, pool, "SELECT array_agg(id) FROM "+tbl), tbl)
+	}
+	assert.Equal(t, "old", one[string](t, pool, "SELECT string_agg(name, ',') FROM user_ssh_key"))
+}

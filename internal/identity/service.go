@@ -91,7 +91,7 @@ func (s *Service) Setup(ctx context.Context, in SetupInput, userAgent string) (s
 		if err != nil {
 			return err
 		}
-		if token, err = s.createSession(ctx, st, userID, orgID, userAgent); err != nil {
+		if token, err = s.createSession(ctx, st, userID, orgID, false, userAgent); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, "auth.setup", orgID, userID)

@@ -14,23 +14,26 @@ import (
 )
 
 const approveAuthRequest = `-- name: ApproveAuthRequest :execrows
-UPDATE oauth_auth_request SET user_id = $1, org_id = $2, agent_id = $3::uuid
-WHERE id = $4 AND user_id IS NULL AND expires_at > now()
+UPDATE oauth_auth_request SET user_id = $1, org_id = $2, agent_id = $3::uuid, idp_bound = $4
+WHERE id = $5 AND user_id IS NULL AND expires_at > now()
 `
 
 type ApproveAuthRequestParams struct {
-	UserID  *uuid.UUID
-	OrgID   *uuid.UUID
-	AgentID *uuid.UUID
-	ID      uuid.UUID
+	UserID   *uuid.UUID
+	OrgID    *uuid.UUID
+	AgentID  *uuid.UUID
+	IdpBound bool
+	ID       uuid.UUID
 }
 
-// agent_id: the agent a URL client acts as; NULL for werbot-cli.
+// agent_id: the agent a URL client acts as; NULL for werbot-cli. idp_bound is
+// the approving session's; the cli_session of the request gets it.
 func (q *Queries) ApproveAuthRequest(ctx context.Context, arg ApproveAuthRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, approveAuthRequest,
 		arg.UserID,
 		arg.OrgID,
 		arg.AgentID,
+		arg.IdpBound,
 		arg.ID,
 	)
 	if err != nil {
@@ -40,18 +43,24 @@ func (q *Queries) ApproveAuthRequest(ctx context.Context, arg ApproveAuthRequest
 }
 
 const approveDeviceCode = `-- name: ApproveDeviceCode :execrows
-UPDATE oauth_device_code SET status = 'approved', user_id = $1, org_id = $2
-WHERE user_code = $3 AND status = 'pending' AND expires_at > now()
+UPDATE oauth_device_code SET status = 'approved', user_id = $1, org_id = $2, idp_bound = $3
+WHERE user_code = $4 AND status = 'pending' AND expires_at > now()
 `
 
 type ApproveDeviceCodeParams struct {
 	UserID   *uuid.UUID
 	OrgID    *uuid.UUID
+	IdpBound bool
 	UserCode string
 }
 
 func (q *Queries) ApproveDeviceCode(ctx context.Context, arg ApproveDeviceCodeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, approveDeviceCode, arg.UserID, arg.OrgID, arg.UserCode)
+	result, err := q.db.Exec(ctx, approveDeviceCode,
+		arg.UserID,
+		arg.OrgID,
+		arg.IdpBound,
+		arg.UserCode,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -61,7 +70,7 @@ func (q *Queries) ApproveDeviceCode(ctx context.Context, arg ApproveDeviceCodePa
 const consumeAuthRequest = `-- name: ConsumeAuthRequest :one
 DELETE FROM oauth_auth_request
 WHERE id = $1 AND code_hash = $2 AND user_id IS NOT NULL AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip, agent_id
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, agent_id, idp_bound
 `
 
 type ConsumeAuthRequestParams struct {
@@ -76,6 +85,7 @@ type ConsumeAuthRequestRow struct {
 	ClientHostname string
 	ClientIp       *netip.Addr
 	AgentID        *uuid.UUID
+	IdpBound       bool
 }
 
 // Of concurrent exchanges of one code exactly one deletes the row.
@@ -89,6 +99,7 @@ func (q *Queries) ConsumeAuthRequest(ctx context.Context, arg ConsumeAuthRequest
 		&i.ClientHostname,
 		&i.ClientIp,
 		&i.AgentID,
+		&i.IdpBound,
 	)
 	return i, err
 }
@@ -96,7 +107,7 @@ func (q *Queries) ConsumeAuthRequest(ctx context.Context, arg ConsumeAuthRequest
 const consumeDeviceCode = `-- name: ConsumeDeviceCode :one
 UPDATE oauth_device_code SET status = 'used'
 WHERE id = $1 AND status = 'approved' AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id, idp_bound
 `
 
 type ConsumeDeviceCodeRow struct {
@@ -106,6 +117,7 @@ type ConsumeDeviceCodeRow struct {
 	ClientHostname string
 	ClientIp       *netip.Addr
 	AgentID        *uuid.UUID
+	IdpBound       bool
 }
 
 // Of concurrent polls of one approved code exactly one marks it used.
@@ -120,6 +132,7 @@ func (q *Queries) ConsumeDeviceCode(ctx context.Context, id uuid.UUID) (ConsumeD
 		&i.ClientHostname,
 		&i.ClientIp,
 		&i.AgentID,
+		&i.IdpBound,
 	)
 	return i, err
 }
@@ -174,7 +187,8 @@ type CreateAgentProfileRow struct {
 	AbsoluteExpiresAt time.Time
 }
 
-// Idle past cli_session_ttl or older than ttl, the profile ends.
+// Idle past cli_session_ttl or older than ttl, the profile ends. idp_bound
+// keeps its default, bound: a profile only starts runs of its agent.
 func (q *Queries) CreateAgentProfile(ctx context.Context, arg CreateAgentProfileParams) (CreateAgentProfileRow, error) {
 	row := q.db.QueryRow(ctx, createAgentProfile,
 		arg.UserID,
@@ -236,9 +250,9 @@ func (q *Queries) CreateAuthRequest(ctx context.Context, arg CreateAuthRequestPa
 }
 
 const createCLISession = `-- name: CreateCLISession :one
-INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, expires_at, absolute_expires_at)
-SELECT s.org_id, $1, $2, $3, $4, $5, $6::uuid, now() + s.cli_session_ttl, now() + s.cli_session_max
-FROM org_setting s WHERE s.org_id = $7
+INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, idp_bound, expires_at, absolute_expires_at)
+SELECT s.org_id, $1, $2, $3, $4, $5, $6::uuid, $7, now() + s.cli_session_ttl, now() + s.cli_session_max
+FROM org_setting s WHERE s.org_id = $8
 RETURNING id
 `
 
@@ -249,11 +263,12 @@ type CreateCLISessionParams struct {
 	Ip          *netip.Addr
 	RefreshHash []byte
 	AgentID     *uuid.UUID
+	IdpBound    bool
 	OrgID       uuid.UUID
 }
 
 // Lifetimes come from the organization's settings; no row, no session.
-// agent_id: an MCP client session.
+// agent_id: an MCP client session. idp_bound: of the session that approved it.
 func (q *Queries) CreateCLISession(ctx context.Context, arg CreateCLISessionParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createCLISession,
 		arg.UserID,
@@ -262,6 +277,7 @@ func (q *Queries) CreateCLISession(ctx context.Context, arg CreateCLISessionPara
 		arg.Ip,
 		arg.RefreshHash,
 		arg.AgentID,
+		arg.IdpBound,
 		arg.OrgID,
 	)
 	var id uuid.UUID

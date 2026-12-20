@@ -144,7 +144,7 @@ func (p *Provider) ApproveDeviceCode(ctx context.Context, pr principal.Principal
 		return err
 	}
 	return p.update(ctx, errNoDevice, func(q *dbq.Queries) (int64, error) {
-		return q.ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID})
+		return q.ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID, IdpBound: pr.IdPBound})
 	})
 }
 

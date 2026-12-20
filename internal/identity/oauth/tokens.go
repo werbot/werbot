@@ -84,7 +84,7 @@ func (s *storage) openSession(ctx context.Context, flow string, consume func(*db
 		}
 		id, err = q.CreateCLISession(ctx, dbq.CreateCLISessionParams{
 			OrgID: *row.OrgID, UserID: *row.UserID, ClientID: row.ClientID, Hostname: row.ClientHostname,
-			Ip: row.ClientIp, RefreshHash: hash, AgentID: row.AgentID,
+			Ip: row.ClientIp, RefreshHash: hash, AgentID: row.AgentID, IdpBound: row.IdpBound,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("organization %s has no settings", *row.OrgID)

@@ -38,9 +38,9 @@ INSERT INTO membership (org_id, user_id, role) VALUES
 ('fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000106', 'member'),
 ('fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000107', 'member');
 
-INSERT INTO user_ssh_key (id, user_id, name, public_key, fingerprint_sha256) VALUES
-('fe000000-0000-7000-8000-000000000f01', 'fe000000-0000-7000-8000-000000000101', 'owner laptop', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE2okwzaeRw93g8hM15PLVzUBh40i8+5IoG1lF87xTej', 'SHA256:n9EtbjTYcqYqPqelylmA3RWMHEzeutNbFIiquKUbvyc'),
-('fe000000-0000-7000-8000-000000000f02', 'fe000000-0000-7000-8000-000000000103', 'alice workstation', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPjNIGcXfdxtNv80YWfx/93aeVYq1w5CATuSxvGt4XBZ', 'SHA256:7PEIN1Zsu6T9QMsNE/0de995bQTmoypfkbCLu7LsKdY');
+INSERT INTO user_ssh_key (id, user_id, name, public_key, fingerprint_sha256, bound_org_id) VALUES
+('fe000000-0000-7000-8000-000000000f01', 'fe000000-0000-7000-8000-000000000101', 'owner laptop', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE2okwzaeRw93g8hM15PLVzUBh40i8+5IoG1lF87xTej', 'SHA256:n9EtbjTYcqYqPqelylmA3RWMHEzeutNbFIiquKUbvyc', NULL),
+('fe000000-0000-7000-8000-000000000f02', 'fe000000-0000-7000-8000-000000000103', 'alice workstation', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPjNIGcXfdxtNv80YWfx/93aeVYq1w5CATuSxvGt4XBZ', 'SHA256:7PEIN1Zsu6T9QMsNE/0de995bQTmoypfkbCLu7LsKdY', NULL);
 
 INSERT INTO team (id, org_id, name) VALUES
 ('fe000000-0000-7000-8000-000000000201', 'fe000000-0000-7000-8000-000000000001', 'devops'),
@@ -267,10 +267,10 @@ FROM generate_series(1, 30) n
 JOIN agent a ON a.id = ('fe000000-0000-7000-8000-00000000060' || (1 + n % 5))::uuid;
 
 -- CLI sessions of the owner, an agent profile of deploy-bot
-INSERT INTO cli_session (id, org_id, user_id, client_id, hostname, ip, refresh_hash, created_at, last_used_at, expires_at, absolute_expires_at, agent_id) VALUES
-('fe000000-0000-7000-8000-000000000e11', 'fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000101', 'werbot-cli', 'olivia-mbp', '192.0.2.1', sha256('fixture-cli-1'), now() - interval '2 days', now() - interval '1 hour', now() + interval '5 days', now() + interval '28 days', NULL),
-('fe000000-0000-7000-8000-000000000e12', 'fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000101', 'werbot-cli', 'build-box', '192.0.2.50', sha256('fixture-cli-2'), now() - interval '6 days', now() - interval '3 days', now() + interval '1 day', now() + interval '24 days', NULL),
-('fe000000-0000-7000-8000-000000000e13', 'fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000103', 'werbot-cli', 'ci-runner-1', '192.0.2.60', sha256('fixture-cli-3'), now() - interval '1 day', now() - interval '2 hours', now() + interval '6 days', now() + interval '29 days', 'fe000000-0000-7000-8000-000000000601');
+INSERT INTO cli_session (id, org_id, user_id, client_id, hostname, ip, refresh_hash, created_at, last_used_at, expires_at, absolute_expires_at, agent_id, idp_bound) VALUES
+('fe000000-0000-7000-8000-000000000e11', 'fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000101', 'werbot-cli', 'olivia-mbp', '192.0.2.1', sha256('fixture-cli-1'), now() - interval '2 days', now() - interval '1 hour', now() + interval '5 days', now() + interval '28 days', NULL, false),
+('fe000000-0000-7000-8000-000000000e12', 'fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000101', 'werbot-cli', 'build-box', '192.0.2.50', sha256('fixture-cli-2'), now() - interval '6 days', now() - interval '3 days', now() + interval '1 day', now() + interval '24 days', NULL, false),
+('fe000000-0000-7000-8000-000000000e13', 'fe000000-0000-7000-8000-000000000001', 'fe000000-0000-7000-8000-000000000103', 'werbot-cli', 'ci-runner-1', '192.0.2.60', sha256('fixture-cli-3'), now() - interval '1 day', now() - interval '2 hours', now() + interval '6 days', now() + interval '29 days', 'fe000000-0000-7000-8000-000000000601', false);
 
 -- enrolled SSH hosts: one expiring soon, one revoked
 INSERT INTO ssh_host (id, org_id, hostname, principals, host_key, host_key_fingerprint, cert_serial, cert_expires_at, ca_generation, last_renewed_at, resource_id, join_token_id, revoked_at, enrolled_at) VALUES

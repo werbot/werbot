@@ -30,7 +30,7 @@ func sessionIn(t *testing.T, svc *Service, pool *pgxpool.Pool, userID, orgID uui
 	t.Helper()
 	ctx := context.Background()
 	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) (err error) {
-		token, err = svc.createSession(ctx, newStore(tx), userID, orgID, "test")
+		token, err = svc.createSession(ctx, newStore(tx), userID, orgID, false, "test")
 		return err
 	}))
 	return token

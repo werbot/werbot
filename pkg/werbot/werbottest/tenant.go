@@ -39,8 +39,8 @@ func (s *Server) ClientAs(t testing.TB, tn Tenant, user uuid.UUID) *http.Client 
 	t.Helper()
 	token := rand.Text()
 	hash := sha256.Sum256([]byte(token))
-	_, err := s.Pool.Exec(context.Background(), `INSERT INTO user_session (token_hash, user_id, org_id, expires_at, mfa_at)
-		VALUES ($1, $2, $3, now() + interval '1 day', now())`, hash[:], user, tn.ID)
+	_, err := s.Pool.Exec(context.Background(), `INSERT INTO user_session (token_hash, user_id, org_id, expires_at, mfa_at, idp_bound)
+		VALUES ($1, $2, $3, now() + interval '1 day', now(), false)`, hash[:], user, tn.ID)
 	require.NoError(t, err)
 	jar, err := cookiejar.New(nil)
 	require.NoError(t, err)
@@ -71,7 +71,7 @@ func (s *Server) BearerAs(t testing.TB, tn Tenant, user, run uuid.UUID) *http.Cl
 	ctx := context.Background()
 	var session uuid.UUID
 	require.NoError(t, s.Pool.QueryRow(ctx, `INSERT INTO cli_session (org_id, user_id, client_id, hostname, refresh_hash,
-		expires_at, absolute_expires_at) VALUES ($1, $2, $3, 'werbottest', $4, now() + interval '1 day', now() + interval '30 days')
+		expires_at, absolute_expires_at, idp_bound) VALUES ($1, $2, $3, 'werbottest', $4, now() + interval '1 day', now() + interval '30 days', false)
 		RETURNING id`, tn.ID, user, oauth.ClientCLI, []byte(rand.Text())).Scan(&session))
 	now := time.Now()
 	claims := map[string]any{"iss": s.URL, "sub": user.String(), "aud": []string{oauth.Audience}, "jti": session.String(),

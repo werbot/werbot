@@ -14,14 +14,23 @@ import (
 	"github.com/werbot/werbot/internal/platform/rate"
 )
 
+// errBoundSession refuses a session bound to its organization
+// (Principal.IdPBound). The text is that of a refused switch of organization
+// (identity); domains do not import each other.
+var errBoundSession = fmt.Errorf("sign in again to open another organization: %w", apperr.ErrFailedPrecondition)
+
 // CreateOwnOrganization creates the organization name with the caller as its
 // owner and returns its id (organization.create in it, instance.org.create).
 // Others than instance admins need org_creation = OrgCreationUsers and create
-// at most OrgCreateLimit organizations in an OrgCreateWindow.
+// at most OrgCreateLimit organizations in an OrgCreateWindow. A session that
+// acts only in its organization creates none, whoever the user is.
 func (s *Service) CreateOwnOrganization(ctx context.Context, name string) (uuid.UUID, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return uuid.Nil, err
+	}
+	if p.IdPBound {
+		return uuid.Nil, errBoundSession
 	}
 	if principal.RequireInstanceAdmin(ctx) != nil {
 		if err := s.admitUser(ctx, p.UserID); err != nil {

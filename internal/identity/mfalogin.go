@@ -82,7 +82,7 @@ func (s *Service) passwordSession(ctx context.Context, tx pgx.Tx, userID, orgID 
 	if res.MFAToken, f, err = beginMFALogin(ctx, st, tokenClaims{OrgID: &orgID, UserID: &userID}); err != nil || res.MFAToken != "" {
 		return res, f, err
 	}
-	if res.Token, err = s.createSession(ctx, st, userID, orgID, userAgent); err != nil {
+	if res.Token, err = s.createSession(ctx, st, userID, orgID, false, userAgent); err != nil {
 		return res, f, err
 	}
 	return res, f, writeLoginAudit(ctx, tx, orgID, userID, map[string]any{"method": "password"})
@@ -172,10 +172,11 @@ func (s *Service) mfaSession(ctx context.Context, tx pgx.Tx, who dbq.GetMFALogin
 	if err != nil {
 		return "", err
 	}
-	if who.LoginMethod == nil {
-		err = lockPasswordLogin(ctx, st, who.OrgID, who.UserID)
-	} else {
+	viaIDP := who.LoginMethod != nil
+	if viaIDP {
 		_, err = lockLoginMember(ctx, st, who.OrgID, who.UserID)
+	} else {
+		err = lockPasswordLogin(ctx, st, who.OrgID, who.UserID)
 	}
 	if err != nil {
 		return "", err
@@ -183,7 +184,7 @@ func (s *Service) mfaSession(ctx context.Context, tx pgx.Tx, who dbq.GetMFALogin
 	if err = s.checkProof(ctx, tx, who, mfaRef(mfaToken), proof, method); err != nil {
 		return "", err
 	}
-	token, err := s.createSession(ctx, st, who.UserID, who.OrgID, userAgent)
+	token, err := s.createSession(ctx, st, who.UserID, who.OrgID, viaIDP, userAgent)
 	if err != nil {
 		return "", err
 	}

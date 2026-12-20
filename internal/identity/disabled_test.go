@@ -183,7 +183,7 @@ func TestCreateSessionRefusesDisabled(t *testing.T) {
 	ctx := context.Background()
 	open := func(orgID uuid.UUID) error {
 		return dbx.System(ctx, pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-			_, err := svc.createSession(ctx, newStore(tx), p.UserID, orgID, "ua")
+			_, err := svc.createSession(ctx, newStore(tx), p.UserID, orgID, false, "ua")
 			return err
 		})
 	}

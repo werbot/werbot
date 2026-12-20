@@ -184,7 +184,7 @@ func (q *Queries) DeleteWebAuthnCredential(ctx context.Context, arg DeleteWebAut
 }
 
 const getCLISessionRole = `-- name: GetCLISessionRole :one
-SELECT m.role, c.agent_id, o.require_mfa, u.instance_admin,
+SELECT m.role, c.agent_id, o.require_mfa, (u.instance_admin AND NOT c.idp_bound)::bool AS instance_admin, c.idp_bound,
     (EXISTS (SELECT 1 FROM totp_secret t WHERE t.user_id = c.user_id AND t.confirmed_at IS NOT NULL)
         OR EXISTS (SELECT 1 FROM webauthn_credential w WHERE w.user_id = c.user_id))::bool AS has_factor,
     v.verified_at AS mfa_at
@@ -209,13 +209,15 @@ type GetCLISessionRoleRow struct {
 	AgentID       *uuid.UUID
 	RequireMfa    string
 	InstanceAdmin bool
+	IdpBound      bool
 	HasFactor     bool
 	MfaAt         *time.Time
 }
 
-// A Bearer request: the live cli_session of the token, its agent, the
-// enabled member's role, the instance admin flag and the user's MFA state as
-// for a cookie, with the newest second factor verified for this cli_session.
+// A Bearer request: the live cli_session of the token, its agent and
+// idp_bound, the enabled member's role, the user's instance admin flag (never
+// in a bound session) and MFA state as for a cookie, with the newest second
+// factor verified for this cli_session.
 func (q *Queries) GetCLISessionRole(ctx context.Context, arg GetCLISessionRoleParams) (GetCLISessionRoleRow, error) {
 	row := q.db.QueryRow(ctx, getCLISessionRole, arg.ID, arg.OrgID, arg.UserID)
 	var i GetCLISessionRoleRow
@@ -224,6 +226,7 @@ func (q *Queries) GetCLISessionRole(ctx context.Context, arg GetCLISessionRolePa
 		&i.AgentID,
 		&i.RequireMfa,
 		&i.InstanceAdmin,
+		&i.IdpBound,
 		&i.HasFactor,
 		&i.MfaAt,
 	)
@@ -308,7 +311,7 @@ func (q *Queries) GetRequireMFA(ctx context.Context, orgID uuid.UUID) (string, e
 
 const getSessionByToken = `-- name: GetSessionByToken :one
 SELECT s.id, s.user_id, s.org_id, m.role, s.last_seen_at < now() - interval '1 minute' AS stale, s.mfa_at, o.require_mfa,
-    u.instance_admin,
+    (u.instance_admin AND NOT s.idp_bound)::bool AS instance_admin, s.idp_bound,
     (EXISTS (SELECT 1 FROM totp_secret t WHERE t.user_id = s.user_id AND t.confirmed_at IS NOT NULL)
         OR EXISTS (SELECT 1 FROM webauthn_credential w WHERE w.user_id = s.user_id))::bool AS has_factor
 FROM user_session s
@@ -327,13 +330,15 @@ type GetSessionByTokenRow struct {
 	MfaAt         *time.Time
 	RequireMfa    string
 	InstanceAdmin bool
+	IdpBound      bool
 	HasFactor     bool
 }
 
-// A cookie request: the live session, the enabled member's role, the instance
-// admin flag and the user's MFA state (the session's last second factor, the
-// organization's requirement, whether the user has a factor; recovery codes
-// alone are no factor).
+// A cookie request: the live session and whether it is bound to its
+// organization (idp_bound), the enabled member's role, the user's instance
+// admin flag (never in a bound session) and MFA state (the session's last
+// second factor, the organization's requirement, whether the user has a
+// factor; recovery codes alone are no factor).
 func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetSessionByTokenRow, error) {
 	row := q.db.QueryRow(ctx, getSessionByToken, tokenHash)
 	var i GetSessionByTokenRow
@@ -346,6 +351,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetS
 		&i.MfaAt,
 		&i.RequireMfa,
 		&i.InstanceAdmin,
+		&i.IdpBound,
 		&i.HasFactor,
 	)
 	return i, err

@@ -71,8 +71,9 @@ FROM oauth_auth_request r
 WHERE r.id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: ApproveAuthRequest :execrows
--- agent_id: the agent a URL client acts as; NULL for werbot-cli.
-UPDATE oauth_auth_request SET user_id = @user_id, org_id = @org_id, agent_id = sqlc.narg(agent_id)::uuid
+-- agent_id: the agent a URL client acts as; NULL for werbot-cli. idp_bound is
+-- the approving session's; the cli_session of the request gets it.
+UPDATE oauth_auth_request SET user_id = @user_id, org_id = @org_id, agent_id = sqlc.narg(agent_id)::uuid, idp_bound = @idp_bound
 WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: DenyAuthRequest :execrows
@@ -84,13 +85,13 @@ WHERE id = @id AND user_id IS NULL AND expires_at > now();
 -- Of concurrent exchanges of one code exactly one deletes the row.
 DELETE FROM oauth_auth_request
 WHERE id = @id AND code_hash = @code_hash AND user_id IS NOT NULL AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip, agent_id;
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, agent_id, idp_bound;
 
 -- name: CreateCLISession :one
 -- Lifetimes come from the organization's settings; no row, no session.
--- agent_id: an MCP client session.
-INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, expires_at, absolute_expires_at)
-SELECT s.org_id, @user_id, @client_id, @hostname, @ip, @refresh_hash, sqlc.narg(agent_id)::uuid, now() + s.cli_session_ttl, now() + s.cli_session_max
+-- agent_id: an MCP client session. idp_bound: of the session that approved it.
+INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, idp_bound, expires_at, absolute_expires_at)
+SELECT s.org_id, @user_id, @client_id, @hostname, @ip, @refresh_hash, sqlc.narg(agent_id)::uuid, @idp_bound, now() + s.cli_session_ttl, now() + s.cli_session_max
 FROM org_setting s WHERE s.org_id = @org_id
 RETURNING id;
 
@@ -116,7 +117,7 @@ RETURNING d.id, d.status, d.scopes, d.user_id, d.org_id, d.expires_at, (d.expire
 -- Same columns as ConsumeAuthRequest.
 UPDATE oauth_device_code SET status = 'used'
 WHERE id = @id AND status = 'approved' AND expires_at > now()
-RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id;
+RETURNING user_id, org_id, client_id, client_hostname, client_ip, NULL::uuid AS agent_id, idp_bound;
 
 -- name: GetPendingDeviceCode :one
 -- Same columns as GetPendingAuthRequest; a device code is always werbot-cli's.
@@ -126,7 +127,7 @@ FROM oauth_device_code
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: ApproveDeviceCode :execrows
-UPDATE oauth_device_code SET status = 'approved', user_id = @user_id, org_id = @org_id
+UPDATE oauth_device_code SET status = 'approved', user_id = @user_id, org_id = @org_id, idp_bound = @idp_bound
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: DenyDeviceCode :execrows
@@ -193,7 +194,8 @@ WHERE c.org_id = @org_id AND c.agent_id = @agent_id::uuid AND c.client_id = 'wer
   AND c.expires_at > now() AND c.absolute_expires_at > now() AND c.created_at + s.cli_session_max > now();
 
 -- name: CreateAgentProfile :one
--- Idle past cli_session_ttl or older than ttl, the profile ends.
+-- Idle past cli_session_ttl or older than ttl, the profile ends. idp_bound
+-- keeps its default, bound: a profile only starts runs of its agent.
 INSERT INTO cli_session (org_id, user_id, client_id, hostname, ip, refresh_hash, agent_id, expires_at, absolute_expires_at)
 SELECT s.org_id, @user_id, 'werbot-cli', @hostname, @ip, @refresh_hash, @agent_id::uuid,
        least(now() + s.cli_session_ttl, now() + make_interval(secs => @ttl_secs::float8)),

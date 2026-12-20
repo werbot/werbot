@@ -226,6 +226,7 @@ type CliSession struct {
 	RevokedAt         *time.Time
 	RevokeReason      *string
 	AgentID           *uuid.UUID
+	IdpBound          bool
 }
 
 type CommandClassRule struct {
@@ -497,6 +498,7 @@ type OauthAuthRequest struct {
 	ClientKind     string
 	AgentID        *uuid.UUID
 	OrgHint        string
+	IdpBound       bool
 }
 
 type OauthClientMetadatum struct {
@@ -522,6 +524,7 @@ type OauthDeviceCode struct {
 	ExpiresAt      time.Time
 	CreatedAt      time.Time
 	OrgHint        string
+	IdpBound       bool
 }
 
 type OauthSigningKey struct {
@@ -921,6 +924,7 @@ type UserSession struct {
 	Ip         *netip.Addr
 	UserAgent  string
 	MfaAt      *time.Time
+	IdpBound   bool
 }
 
 type UserSshKey struct {
@@ -930,6 +934,7 @@ type UserSshKey struct {
 	PublicKey         string
 	FingerprintSha256 string
 	CreatedAt         time.Time
+	BoundOrgID        *uuid.UUID
 }
 
 type WebauthnCeremony struct {

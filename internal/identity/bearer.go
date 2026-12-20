@@ -55,7 +55,7 @@ func (s *Service) authenticateBearer(ctx context.Context, bearer BearerVerifier,
 	}
 	p := principal.Principal{
 		UserID: c.UserID, OrgID: c.OrgID, Role: row.Role, AuthMethod: principal.AuthMethodOAuth, CLISessionID: c.CLISessionID,
-		AgentID: c.AgentID, RunID: c.RunID,
+		AgentID: c.AgentID, RunID: c.RunID, IdPBound: row.IdpBound,
 	}
 	p.InstanceAdmin = row.InstanceAdmin && !p.IsAgent() // an agent run never manages the installation
 	return p, mfaState{RequireMFA: row.RequireMfa, HasFactor: row.HasFactor, FreshAt: row.MfaAt}, nil

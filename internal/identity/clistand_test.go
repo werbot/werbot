@@ -99,6 +99,12 @@ func (s cliStand) postForm(t *testing.T, path string, form url.Values, out any) 
 // cliLogin signs userID of orgID in over the device flow: one cli_session.
 func (s cliStand) cliLogin(t *testing.T, orgID, userID uuid.UUID) cliTokens {
 	t.Helper()
+	return s.cliLoginAs(t, principal.Principal{UserID: userID, OrgID: orgID, AuthMethod: principal.AuthMethodCookie})
+}
+
+// cliLoginAs is cliLogin approved in the session of browser.
+func (s cliStand) cliLoginAs(t *testing.T, browser principal.Principal) cliTokens {
+	t.Helper()
 	var dr struct {
 		DeviceCode string `json:"device_code"`
 		UserCode   string `json:"user_code"`
@@ -106,7 +112,6 @@ func (s cliStand) cliLogin(t *testing.T, orgID, userID uuid.UUID) cliTokens {
 	require.Equal(t, http.StatusOK, s.postForm(t, "/oauth/device_authorization", url.Values{
 		"client_id": {oauth.ClientCLI}, "scope": {"openid offline_access"}, "werbot_hostname": {"laptop"},
 	}, &dr))
-	browser := principal.Principal{UserID: userID, OrgID: orgID, AuthMethod: principal.AuthMethodCookie}
 	require.NoError(t, s.prov.ApproveDeviceCode(context.Background(), browser, dr.UserCode))
 	var tr cliTokens
 	require.Equal(t, http.StatusOK, s.postForm(t, "/oauth/token", url.Values{

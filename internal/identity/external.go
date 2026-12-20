@@ -119,7 +119,7 @@ func verifyExternalEmail(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID
 // externalSession opens the session of userID in tx and writes auth.login
 // {method: ref.Kind, idp_id[, role]}; role is the role the mapping gave.
 func (s *Service) externalSession(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, role, userAgent string) (string, error) {
-	token, err := s.createSession(ctx, newStore(tx), userID, ref.OrgID, userAgent)
+	token, err := s.createSession(ctx, newStore(tx), userID, ref.OrgID, true, userAgent)
 	if err != nil {
 		return "", err
 	}

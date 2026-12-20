@@ -35,8 +35,14 @@ LIMIT 1;
 
 -- name: CreateSession :execrows
 -- No row is inserted unless the membership exists and is enabled.
-INSERT INTO user_session (token_hash, user_id, org_id, expires_at, ip, user_agent)
-SELECT @token_hash, m.user_id, m.org_id, now() + interval '7 days', @ip, @user_agent
+-- idp_domain: the domain of the user's email when an identity provider of the
+-- organization opens the session, else NULL. idp_bound (migration 00783): such
+-- a session while there is another organization, unless this one verified the
+-- domain. Runs as werbot_system: werbot_app sees no other organization.
+INSERT INTO user_session (token_hash, user_id, org_id, expires_at, ip, user_agent, idp_bound)
+SELECT @token_hash, m.user_id, m.org_id, now() + interval '7 days', @ip, @user_agent,
+    sqlc.narg(idp_domain)::text IS NOT NULL AND EXISTS (SELECT 1 FROM organization o WHERE o.id <> m.org_id)
+    AND NOT EXISTS (SELECT 1 FROM org_domain d WHERE d.org_id = m.org_id AND d.domain = sqlc.narg(idp_domain) AND d.verified_at IS NOT NULL)
 FROM membership m WHERE m.org_id = @org_id AND m.user_id = @user_id AND m.disabled_at IS NULL;
 
 -- name: ExtendSession :exec
@@ -113,21 +119,27 @@ ORDER BY u.id FOR NO KEY UPDATE OF u;
 DELETE FROM users WHERE id = @id;
 
 -- name: ListSSHKeys :many
-SELECT id, name, public_key, fingerprint_sha256, created_at FROM user_ssh_key WHERE user_id = @user_id ORDER BY created_at, id;
+-- With only_org_id no key bound to another organization.
+SELECT id, name, public_key, fingerprint_sha256, created_at, bound_org_id FROM user_ssh_key
+WHERE user_id = @user_id AND (sqlc.narg(only_org_id)::uuid IS NULL OR bound_org_id IS NULL OR bound_org_id = sqlc.narg(only_org_id))
+ORDER BY created_at, id;
 
 -- name: CreateSSHKey :one
-INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256)
-VALUES (@user_id, @name, @public_key, @fingerprint_sha256)
-RETURNING id, name, public_key, fingerprint_sha256, created_at;
+-- bound_org_id: the only organization the key signs in to, NULL for every
+-- organization of the user.
+INSERT INTO user_ssh_key (user_id, name, public_key, fingerprint_sha256, bound_org_id)
+VALUES (@user_id, @name, @public_key, @fingerprint_sha256, sqlc.narg(bound_org_id)::uuid)
+RETURNING id, name, public_key, fingerprint_sha256, created_at, bound_org_id;
 
 -- name: UpdateSSHKey :one
 UPDATE user_ssh_key SET name = @name WHERE id = @id AND user_id = @user_id
-RETURNING id, name, public_key, fingerprint_sha256, created_at;
+RETURNING id, name, public_key, fingerprint_sha256, created_at, bound_org_id;
 
 -- name: DeleteSSHKey :one
 DELETE FROM user_ssh_key WHERE id = @id AND user_id = @user_id RETURNING fingerprint_sha256;
 
 -- name: LookupSSHKeyUser :one
+-- A key bound to another organization (bound_org_id) is no key here.
 -- team_ids is NULL when the member is in no team, as UserTeams returns no rows.
 -- The team sub-select runs with werbot.user_id unset (uuid.Nil: the tunnel's ReadInOrg has no user); team_member is filtered by werbot.org_id only.
 SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
@@ -136,7 +148,7 @@ SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
 FROM user_ssh_key k
 JOIN users u ON u.id = k.user_id
 JOIN membership m ON m.user_id = u.id AND m.org_id = @org_id
-WHERE k.fingerprint_sha256 = @fingerprint_sha256;
+WHERE k.fingerprint_sha256 = @fingerprint_sha256 AND (k.bound_org_id IS NULL OR k.bound_org_id = m.org_id);
 
 -- name: LookupLoginUser :one
 -- Team sub-select as LookupSSHKeyUser (RLS note there).
@@ -282,6 +294,13 @@ SELECT llm_base_url, llm_model, llm_api_key_ciphertext, llm_key_id FROM org_sett
 
 -- name: GetMemberRole :one
 SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership WHERE org_id = @org_id AND user_id = @user_id;
+
+-- name: IsSharedAccount :one
+-- Whether the account is not org_id's alone: the user is a member, also a
+-- disabled one, of another organization, or an instance admin. Only
+-- werbot_system sees the other organizations.
+SELECT (EXISTS (SELECT 1 FROM membership WHERE user_id = @user_id AND org_id <> @org_id)
+    OR EXISTS (SELECT 1 FROM users WHERE id = @user_id AND instance_admin))::bool AS shared;
 
 -- name: LockLoginMember :one
 -- The user FOR KEY SHARE, then the membership FOR SHARE (lock order:

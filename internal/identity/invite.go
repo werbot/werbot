@@ -148,7 +148,7 @@ func (s *Service) inviteSession(ctx context.Context, st *dbq.Queries, userID uui
 	if err != nil || has {
 		return "", err
 	}
-	return s.createSession(ctx, st, userID, *c.OrgID, userAgent)
+	return s.createSession(ctx, st, userID, *c.OrgID, false, userAgent)
 }
 
 // inviteeUser returns the user with email after checking in.Password (a user

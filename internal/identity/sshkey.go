@@ -29,17 +29,20 @@ const (
 	maxKeyName = 128       // user_ssh_key.name CHECK
 )
 
-// SSHKey is a public key a user signs in to the gateway with.
+// SSHKey is a public key a user signs in to the gateway with. BoundOrgID is
+// the only organization it signs in to, nil for every organization of the user.
 type SSHKey struct {
 	ID                uuid.UUID
 	Name              string
 	PublicKey         string
 	FingerprintSHA256 string
 	CreatedAt         time.Time
+	BoundOrgID        *uuid.UUID
 }
 
 func keyFromRow(r dbq.ListSSHKeysRow) SSHKey {
-	return SSHKey{ID: r.ID, Name: r.Name, PublicKey: r.PublicKey, FingerprintSHA256: r.FingerprintSha256, CreatedAt: r.CreatedAt}
+	return SSHKey{ID: r.ID, Name: r.Name, PublicKey: r.PublicKey, FingerprintSHA256: r.FingerprintSha256, CreatedAt: r.CreatedAt,
+		BoundOrgID: r.BoundOrgID}
 }
 
 // keyName trims name and checks the 1..maxKeyName rune range of the DB CHECK.
@@ -88,7 +91,17 @@ func writeKeyAudit(ctx context.Context, tx pgx.Tx, action string, p principal.Pr
 	})
 }
 
-// ListSSHKeys returns the caller's keys.
+// boundOrg is the only organization the session of p acts in, nil when it is
+// not bound (Principal.IdPBound).
+func boundOrg(p principal.Principal) *uuid.UUID {
+	if p.IdPBound {
+		return &p.OrgID
+	}
+	return nil
+}
+
+// ListSSHKeys returns the caller's keys; a session bound to its organization
+// does not see the keys bound to another one.
 func (s *Service) ListSSHKeys(ctx context.Context) ([]SSHKey, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -96,7 +109,7 @@ func (s *Service) ListSSHKeys(ctx context.Context) ([]SSHKey, error) {
 	}
 	var keys []SSHKey
 	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		rows, err := newStore(tx).ListSSHKeys(ctx, p.UserID)
+		rows, err := newStore(tx).ListSSHKeys(ctx, dbq.ListSSHKeysParams{UserID: p.UserID, OnlyOrgID: boundOrg(p)})
 		for _, r := range rows {
 			keys = append(keys, keyFromRow(r))
 		}
@@ -106,7 +119,9 @@ func (s *Service) ListSSHKeys(ctx context.Context) ([]SSHKey, error) {
 }
 
 // AddSSHKey stores publicKey for the caller. An empty name becomes the key's
-// comment or "key"; a key already stored by anyone is ErrAlreadyExists.
+// comment or "key"; a key already stored by anyone is ErrAlreadyExists. A key
+// added in a session bound to its organization (Principal.IdPBound) signs in
+// to that organization only: its identity provider vouches for no other.
 func (s *Service) AddSSHKey(ctx context.Context, name, publicKey string) (SSHKey, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -132,6 +147,7 @@ func (s *Service) AddSSHKey(ctx context.Context, name, publicKey string) (SSHKey
 			UserID: p.UserID, Name: name,
 			PublicKey:         sshca.AuthorizedKey(key),
 			FingerprintSha256: ssh.FingerprintSHA256(key),
+			BoundOrgID:        boundOrg(p),
 		})
 		if err != nil {
 			return err

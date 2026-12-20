@@ -31,7 +31,10 @@ const (
 // for an agent run token: UserID is then the agent's sponsor. MFAAt is when
 // the cookie session last passed a second factor (nil: never; always nil for
 // a Bearer token). InstanceAdmin is users.instance_admin: the user manages the
-// installation (RequireInstanceAdmin); never set for an agent run token.
+// installation (RequireInstanceAdmin); never set for an agent run token nor
+// with IdPBound. IdPBound: an identity provider that does not speak for the
+// user's email domain opened the session, or the one that approved the CLI
+// session: the caller acts in OrgID only (migration 00783).
 type Principal struct {
 	UserID, OrgID  uuid.UUID
 	Role           string
@@ -41,6 +44,7 @@ type Principal struct {
 	AgentID, RunID *uuid.UUID
 	MFAAt          *time.Time
 	InstanceAdmin  bool
+	IdPBound       bool //nolint:revive // name fixed by contract
 }
 
 // IsAgent reports whether p is an agent run token.

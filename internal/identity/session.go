@@ -25,9 +25,19 @@ const (
 
 // createSession stores a new session for userID in orgID and returns its
 // token; a membership that is disabled or missing is ErrMembershipDisabled.
-// Every cookie session opens here.
-func (s *Service) createSession(ctx context.Context, st *dbq.Queries, userID, orgID uuid.UUID, userAgent string) (string, error) {
+// Every cookie session opens here. viaIDP: the identity provider of orgID
+// vouched for the user, who is locked by tx of st; the session may then be
+// bound to orgID (CreateSession).
+func (s *Service) createSession(ctx context.Context, st *dbq.Queries, userID, orgID uuid.UUID, viaIDP bool, userAgent string) (string, error) {
 	raw, hash := newSecret()
+	var domain *string
+	if viaIDP {
+		u, err := st.GetProfile(ctx, userID)
+		if err != nil {
+			return "", err
+		}
+		domain = new(emailDomain(u.Email))
+	}
 	var ip *netip.Addr
 	if a := clientip.From(ctx); a.IsValid() {
 		ip = &a
@@ -38,6 +48,7 @@ func (s *Service) createSession(ctx context.Context, st *dbq.Queries, userID, or
 	n, err := st.CreateSession(ctx, dbq.CreateSessionParams{
 		TokenHash: hash, UserID: userID, OrgID: orgID, Ip: ip,
 		UserAgent: strings.ToValidUTF8(userAgent, ""), // the cut or the client may leave invalid UTF-8
+		IdpDomain: domain,
 	})
 	if err != nil {
 		return "", err
@@ -69,7 +80,7 @@ func (s *Service) authenticate(ctx context.Context, rawToken string) (p principa
 			return err
 		}
 		p = principal.Principal{UserID: row.UserID, OrgID: row.OrgID, Role: row.Role, SessionID: row.ID, AuthMethod: principal.AuthMethodCookie,
-			MFAAt: row.MfaAt, InstanceAdmin: row.InstanceAdmin}
+			MFAAt: row.MfaAt, InstanceAdmin: row.InstanceAdmin, IdPBound: row.IdpBound}
 		mfa = mfaState{RequireMFA: row.RequireMfa, HasFactor: row.HasFactor, FreshAt: row.MfaAt}
 		if !row.Stale {
 			return nil

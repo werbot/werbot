@@ -113,7 +113,7 @@ func (p *Provider) ApproveAuthRequest(ctx context.Context, pr principal.Principa
 		return p.approveCIMD(ctx, pr, id, r)
 	}
 	return p.decide(ctx, id, func(q *dbq.Queries) (int64, error) {
-		return q.ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID})
+		return q.ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID, IdpBound: pr.IdPBound})
 	})
 }
 
