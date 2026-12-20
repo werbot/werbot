@@ -17,7 +17,7 @@ func TestRiverArgsBackfill(t *testing.T) {
 	pool := ownerDB(t)
 	ctx := t.Context()
 	p := provider22(t, pool)
-	_, err := p.Down(ctx) // 00762: no data change
+	_, err := p.DownTo(ctx, 761) // 00762: no data change
 	require.NoError(t, err)
 
 	a, b := uuid.New(), uuid.New()

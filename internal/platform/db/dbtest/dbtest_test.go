@@ -6,12 +6,14 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
 func currentUser(t *testing.T, pool *pgxpool.Pool) string {
@@ -139,7 +141,7 @@ var tenantTable = map[string]string{
 	"PathRule": "path_rule", "TerminalRule": "terminal_rule", "IDP": "idp_oidc", "AuditSink": "audit_sink",
 	"SecretStore": "secret_store", "Host": "ssh_host", "HostJoinToken": "host_join_token",
 	"AgentProfile": "cli_session", "ToolCall": "agent_tool_call", "ClassRule": "command_class_rule",
-	"AuditEvent": "audit_event", "MFAChallenge": "mfa_challenge",
+	"AuditEvent": "audit_event", "MFAChallenge": "mfa_challenge", "DomainID": "org_domain",
 }
 
 func TestNewTenant(t *testing.T) {
@@ -195,4 +197,23 @@ func TestNewTenant(t *testing.T) {
 		assert.True(t, strings.HasPrefix(orgName, tn.Name))
 	}
 	assert.Empty(t, dbtest.Tenant{}.IDs())
+}
+
+// TestFixtureOrgDomain: every tenant has a verified domain of its own, which
+// another organization does not see.
+func TestFixtureOrgDomain(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	a, b := dbtest.NewTenant(t, pool, "a"), dbtest.NewTenant(t, pool, "b")
+	assert.Regexp(t, `^[0-9a-f]{8}\.example\.test$`, a.DomainName)
+	assert.NotEqual(t, a.DomainName, b.DomainName)
+	count := func(tn dbtest.Tenant) (n int) {
+		t.Helper()
+		require.NoError(t, dbx.InOrg(t.Context(), pool, a.ID, a.Owner, func(tx pgx.Tx) error {
+			return tx.QueryRow(t.Context(), `SELECT count(*) FROM org_domain
+				WHERE id = $1 AND domain = $2 AND verified_at IS NOT NULL AND checked_at IS NOT NULL`, tn.DomainID, tn.DomainName).Scan(&n)
+		}))
+		return n
+	}
+	require.Equal(t, 1, count(a), "control: own domain")
+	assert.Zero(t, count(b))
 }

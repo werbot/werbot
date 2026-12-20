@@ -363,6 +363,7 @@ type Installation struct {
 	ActiveUsers  int32
 	ActiveAgents int32
 	UsageAt      *time.Time
+	OrgCreation  string
 }
 
 type IpBlocklist struct {
@@ -495,6 +496,7 @@ type OauthAuthRequest struct {
 	Resource       *string
 	ClientKind     string
 	AgentID        *uuid.UUID
+	OrgHint        string
 }
 
 type OauthClientMetadatum struct {
@@ -519,6 +521,7 @@ type OauthDeviceCode struct {
 	LastPollAt     *time.Time
 	ExpiresAt      time.Time
 	CreatedAt      time.Time
+	OrgHint        string
 }
 
 type OauthSigningKey struct {
@@ -575,6 +578,16 @@ type OrgCa struct {
 	NextKeyRef        *string
 }
 
+type OrgDomain struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Domain     string
+	Token      string
+	VerifiedAt *time.Time
+	CheckedAt  *time.Time
+	CreatedAt  time.Time
+}
+
 type OrgSetting struct {
 	OrgID                   uuid.UUID
 	CliSessionTtl           pgtype.Interval
@@ -593,6 +606,7 @@ type OrgSetting struct {
 	LlmModel                string
 	LlmApiKeyCiphertext     []byte
 	LlmKeyID                *string
+	SsoEnforced             bool
 }
 
 type Organization struct {
@@ -882,6 +896,7 @@ type User struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	EmailVerifiedAt *time.Time
+	InstanceAdmin   bool
 }
 
 type UserIdpLink struct {

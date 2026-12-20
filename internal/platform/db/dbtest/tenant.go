@@ -36,6 +36,9 @@ type Tenant struct {
 	AgentProfile, ToolCall             uuid.UUID // the Agent's cli_session (Member's), an agent_tool_call of AgentRun
 	ClassRule, AuditEvent              uuid.UUID // command_class_rule, audit_event
 	MFAFactor, MFAChallenge            uuid.UUID // Owner's webauthn_credential and step-up mfa_challenge
+
+	DomainID   uuid.UUID
+	DomainName string // the verified org_domain "<8 hex>.example.test"
 }
 
 // IDs returns every non-zero id of tn, the organization's first.
@@ -95,6 +98,9 @@ func (b *builder) people(tn *Tenant) {
 	b.id(&tn.ID, `WITH o AS (INSERT INTO organization (name) VALUES ($1) RETURNING id),
 		s AS (INSERT INTO org_setting (org_id) SELECT id FROM o)
 		SELECT id FROM o`, b.name)
+	tn.DomainName = b.name[len(b.name)-8:] + ".example.test"
+	b.id(&tn.DomainID, `INSERT INTO org_domain (org_id, domain, token, verified_at, checked_at)
+		VALUES ($1, $2, $3, now(), now()) RETURNING id`, tn.ID, tn.DomainName, (rand.Text() + rand.Text())[:43])
 	b.user(&tn.Owner, tn.ID, principal.RoleOwner)
 	b.user(&tn.Admin, tn.ID, principal.RoleAdmin)
 	b.user(&tn.Member, tn.ID, principal.RoleMember)
