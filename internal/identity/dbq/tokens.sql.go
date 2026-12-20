@@ -127,15 +127,17 @@ func (q *Queries) ListInvites(ctx context.Context, orgID uuid.UUID) ([]ListInvit
 
 const voidUserTokens = `-- name: VoidUserTokens :exec
 UPDATE one_time_token SET used_at = now()
-WHERE user_id = $1::uuid AND kind = $2 AND used_at IS NULL
+WHERE user_id = $1::uuid AND kind = $2 AND used_at IS NULL AND ($3::uuid IS NULL OR org_id = $3)
 `
 
 type VoidUserTokensParams struct {
 	UserID uuid.UUID
 	Kind   string
+	OrgID  *uuid.UUID
 }
 
+// With org_id only those of that organization.
 func (q *Queries) VoidUserTokens(ctx context.Context, arg VoidUserTokensParams) error {
-	_, err := q.db.Exec(ctx, voidUserTokens, arg.UserID, arg.Kind)
+	_, err := q.db.Exec(ctx, voidUserTokens, arg.UserID, arg.Kind, arg.OrgID)
 	return err
 }

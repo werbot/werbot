@@ -23,10 +23,10 @@ import (
 // account), membership (the owners, then the member), agent, then the other
 // rows of the user. A transaction that inserts a row referring to a user, or
 // changes the user, after it locked a later row of that user locks the user
-// first: lockLoginMember, consumeToken, externalUser, linkExternal, joinInvited,
-// lockPassword, Provision, storePasskey and GenerateRecoveryCodes here, openSession and
-// lockCaller in the oauth package, a session start and a break-glass request in
-// internal/session and internal/access.
+// first: lockLoginMember, lockMFALogin, consumeToken, externalUser, linkExternal,
+// joinInvited, lockPassword, Provision, storePasskey and GenerateRecoveryCodes
+// here, openSession and lockCaller in the oauth package, a session start and a
+// break-glass request in internal/session and internal/access.
 //
 // How strong the lock on the user is:
 //   - FOR UPDATE: the deletion;

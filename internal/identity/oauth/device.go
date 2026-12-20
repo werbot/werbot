@@ -102,7 +102,7 @@ func (s *storage) exchangeDevice(ctx context.Context) (string, string, time.Time
 	if d == nil {
 		return "", "", time.Time{}, oidc.ErrInvalidGrant()
 	}
-	return s.openSession(ctx, "device", d.userID, func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
+	return s.openSession(ctx, "device", d.orgID, d.userID, func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
 		r, err := q.ConsumeDeviceCode(ctx, d.id)
 		return dbq.ConsumeAuthRequestRow(r), err
 	})
@@ -150,7 +150,8 @@ func (p *Provider) ApproveDeviceCode(ctx context.Context, pr principal.Principal
 		if err := lockCaller(ctx, q, pr); err != nil {
 			return 0, err
 		}
-		return q.ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID, IdpBound: pr.IdPBound})
+		return q.ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID,
+			IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
 	})
 }
 

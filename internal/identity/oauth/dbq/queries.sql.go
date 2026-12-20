@@ -14,26 +14,30 @@ import (
 )
 
 const approveAuthRequest = `-- name: ApproveAuthRequest :execrows
-UPDATE oauth_auth_request SET user_id = $1, org_id = $2, agent_id = $3::uuid, idp_bound = $4
-WHERE id = $5 AND user_id IS NULL AND expires_at > now()
+UPDATE oauth_auth_request SET user_id = $1, org_id = $2, agent_id = $3::uuid, idp_bound = $4,
+    approved_session = $5
+WHERE id = $6 AND user_id IS NULL AND expires_at > now()
 `
 
 type ApproveAuthRequestParams struct {
-	UserID   *uuid.UUID
-	OrgID    *uuid.UUID
-	AgentID  *uuid.UUID
-	IdpBound bool
-	ID       uuid.UUID
+	UserID    *uuid.UUID
+	OrgID     *uuid.UUID
+	AgentID   *uuid.UUID
+	IdpBound  bool
+	SessionID *uuid.UUID
+	ID        uuid.UUID
 }
 
 // agent_id: the agent a URL client acts as; NULL for werbot-cli. idp_bound is
-// the approving session's; the cli_session of the request gets it.
+// the approving session's; the cli_session of the request gets it. The code
+// goes with session_id, the approving session.
 func (q *Queries) ApproveAuthRequest(ctx context.Context, arg ApproveAuthRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, approveAuthRequest,
 		arg.UserID,
 		arg.OrgID,
 		arg.AgentID,
 		arg.IdpBound,
+		arg.SessionID,
 		arg.ID,
 	)
 	if err != nil {
@@ -43,22 +47,26 @@ func (q *Queries) ApproveAuthRequest(ctx context.Context, arg ApproveAuthRequest
 }
 
 const approveDeviceCode = `-- name: ApproveDeviceCode :execrows
-UPDATE oauth_device_code SET status = 'approved', user_id = $1, org_id = $2, idp_bound = $3
-WHERE user_code = $4 AND status = 'pending' AND expires_at > now()
+UPDATE oauth_device_code SET status = 'approved', user_id = $1, org_id = $2, idp_bound = $3,
+    approved_session = $4
+WHERE user_code = $5 AND status = 'pending' AND expires_at > now()
 `
 
 type ApproveDeviceCodeParams struct {
-	UserID   *uuid.UUID
-	OrgID    *uuid.UUID
-	IdpBound bool
-	UserCode string
+	UserID    *uuid.UUID
+	OrgID     *uuid.UUID
+	IdpBound  bool
+	SessionID *uuid.UUID
+	UserCode  string
 }
 
+// The code goes with session_id, as in ApproveAuthRequest.
 func (q *Queries) ApproveDeviceCode(ctx context.Context, arg ApproveDeviceCodeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, approveDeviceCode,
 		arg.UserID,
 		arg.OrgID,
 		arg.IdpBound,
+		arg.SessionID,
 		arg.UserCode,
 	)
 	if err != nil {
@@ -690,7 +698,7 @@ func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyPara
 }
 
 const isSessionLive = `-- name: IsSessionLive :one
-SELECT (EXISTS (SELECT 1 FROM user_session s WHERE s.id = $1 AND s.user_id = $2)
+SELECT (EXISTS (SELECT 1 FROM user_session s WHERE s.id = $1 AND s.user_id = $2 FOR KEY SHARE)
     OR EXISTS (SELECT 1 FROM cli_session c WHERE c.id = $3 AND c.user_id = $2 AND c.revoked_at IS NULL))::bool AS live
 `
 
@@ -701,7 +709,8 @@ type IsSessionLiveParams struct {
 }
 
 // Whether the browser or the CLI session of a caller has not ended since the
-// request was authenticated.
+// request was authenticated. The browser session stays locked as by the foreign
+// key of the code it approves: one that is just ending is waited for.
 func (q *Queries) IsSessionLive(ctx context.Context, arg IsSessionLiveParams) (bool, error) {
 	row := q.db.QueryRow(ctx, isSessionLive, arg.SessionID, arg.UserID, arg.CliSessionID)
 	var live bool
@@ -800,6 +809,28 @@ func (q *Queries) LiveCLISessionMember(ctx context.Context, arg LiveCLISessionMe
 	return i, err
 }
 
+const lockMember = `-- name: LockMember :one
+WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $2::uuid FOR SHARE)
+SELECT m.user_id FROM u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = $1 AND m.disabled_at IS NULL FOR SHARE OF m
+`
+
+type LockMemberParams struct {
+	OrgID  uuid.UUID
+	UserID *uuid.UUID
+}
+
+// The user, then the membership, before the rows that refer to them (lock
+// order: identity.ensureDeletable); a disabled or missing one is no row. A new
+// password, a revoke of the member's sessions, the removal and the deletion of
+// the account wait for this transaction, other sign-ins of the user do not.
+func (q *Queries) LockMember(ctx context.Context, arg LockMemberParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockMember, arg.OrgID, arg.UserID)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const lockProfileAgent = `-- name: LockProfileAgent :one
 SELECT a.name, a.sponsor_user_id, a.status, extract(epoch FROM s.cli_session_max)::bigint AS max_secs
 FROM agent a JOIN org_setting s ON s.org_id = a.org_id
@@ -861,18 +892,6 @@ func (q *Queries) LockSigningKey(ctx context.Context) (OauthSigningKey, error) {
 		&i.CryptoKeyID,
 	)
 	return i, err
-}
-
-const lockUserShared = `-- name: LockUserShared :exec
-SELECT id FROM users WHERE id = $1::uuid FOR SHARE
-`
-
-// The user before the rows that refer to it (lock order:
-// identity.ensureDeletable): a new password and the deletion of the account
-// wait for this transaction, other sign-ins of the user do not.
-func (q *Queries) LockUserShared(ctx context.Context, id *uuid.UUID) error {
-	_, err := q.db.Exec(ctx, lockUserShared, id)
-	return err
 }
 
 const logoutCLISession = `-- name: LogoutCLISession :one

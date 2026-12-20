@@ -57,11 +57,7 @@ func (s *Service) ListMyOrganizations(ctx context.Context) (MyOrganizations, err
 	var rows []dbq.ListUserOrganizationsRow
 	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
 		st := newStore(tx)
-		arg := dbq.ListUserOrganizationsParams{UserID: p.UserID}
-		if p.IdPBound {
-			arg.OnlyOrgID = &p.OrgID
-		}
-		if rows, err = st.ListUserOrganizations(ctx, arg); err != nil {
+		if rows, err = st.ListUserOrganizations(ctx, dbq.ListUserOrganizationsParams{UserID: p.UserID, OnlyOrgID: boundOrg(p)}); err != nil {
 			return err
 		}
 		out.CanCreate, err = mayCreateOrganization(ctx, st, p)

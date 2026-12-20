@@ -133,7 +133,7 @@ func sessionProfile(ctx context.Context, home, server string, tok tokenResponse,
 	if p.OrgID, err = uuid.Parse(sess.Msg.GetOrganization().GetId()); err != nil {
 		return nil, fmt.Errorf("read the session: organization id: %w", err)
 	}
-	if !orgMatches(org, p.OrgID, sess.Msg.GetOrganization().GetName()) {
+	if org != "" && !OrgMatches(org, p.OrgID, sess.Msg.GetOrganization().GetName()) {
 		_ = p.revoke(context.WithoutCancel(ctx))
 		return nil, errors.New("the server signed in to another organization than the requested one")
 	}
@@ -154,12 +154,9 @@ func checkOrg(org string) error {
 	return nil
 }
 
-// orgMatches reads the hint as the server does: an id in any spelling matches
-// only the id, anything else the name in any case; no hint matches everything.
-func orgMatches(hint string, id uuid.UUID, name string) bool {
-	if hint == "" {
-		return true
-	}
+// OrgMatches reads the hint as the server does: an id in any spelling matches
+// only the id, anything else the name in any case.
+func OrgMatches(hint string, id uuid.UUID, name string) bool {
 	if want, err := uuid.Parse(hint); err == nil {
 		return want == id
 	}

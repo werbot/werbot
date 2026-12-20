@@ -13,15 +13,26 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteApprovedCodes = `-- name: DeleteApprovedCodes :exec
-WITH r AS (DELETE FROM oauth_auth_request WHERE user_id = $1::uuid)
+const deleteApprovedAuthRequests = `-- name: DeleteApprovedAuthRequests :exec
+DELETE FROM oauth_auth_request WHERE user_id = $1::uuid
+`
+
+// The CLI sign-ins user_id approved that wait for their exchange. Those of an
+// ended session are gone with it (approved_session). Deleted, not expired: an
+// exchange that waits for this transaction began before its now(). The loopback
+// codes go before the device codes (DeleteApprovedDeviceCodes), in the order of
+// the cascade from user_session.
+func (q *Queries) DeleteApprovedAuthRequests(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteApprovedAuthRequests, userID)
+	return err
+}
+
+const deleteApprovedDeviceCodes = `-- name: DeleteApprovedDeviceCodes :exec
 DELETE FROM oauth_device_code WHERE user_id = $1::uuid AND status = 'approved'
 `
 
-// The CLI sign-ins user_id approved that wait for their exchange. Deleted, not
-// expired: an exchange that waits for this transaction began before its now().
-func (q *Queries) DeleteApprovedCodes(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteApprovedCodes, userID)
+func (q *Queries) DeleteApprovedDeviceCodes(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteApprovedDeviceCodes, userID)
 	return err
 }
 

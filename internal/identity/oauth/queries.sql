@@ -72,8 +72,10 @@ WHERE r.id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: ApproveAuthRequest :execrows
 -- agent_id: the agent a URL client acts as; NULL for werbot-cli. idp_bound is
--- the approving session's; the cli_session of the request gets it.
-UPDATE oauth_auth_request SET user_id = @user_id, org_id = @org_id, agent_id = sqlc.narg(agent_id)::uuid, idp_bound = @idp_bound
+-- the approving session's; the cli_session of the request gets it. The code
+-- goes with session_id, the approving session.
+UPDATE oauth_auth_request SET user_id = @user_id, org_id = @org_id, agent_id = sqlc.narg(agent_id)::uuid, idp_bound = @idp_bound,
+    approved_session = @session_id
 WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: DenyAuthRequest :execrows
@@ -81,16 +83,20 @@ WHERE id = @id AND user_id IS NULL AND expires_at > now();
 UPDATE oauth_auth_request SET expires_at = now()
 WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
--- name: LockUserShared :exec
--- The user before the rows that refer to it (lock order:
--- identity.ensureDeletable): a new password and the deletion of the account
--- wait for this transaction, other sign-ins of the user do not.
-SELECT id FROM users WHERE id = sqlc.narg(id)::uuid FOR SHARE;
+-- name: LockMember :one
+-- The user, then the membership, before the rows that refer to them (lock
+-- order: identity.ensureDeletable); a disabled or missing one is no row. A new
+-- password, a revoke of the member's sessions, the removal and the deletion of
+-- the account wait for this transaction, other sign-ins of the user do not.
+WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = sqlc.narg(user_id)::uuid FOR SHARE)
+SELECT m.user_id FROM u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = @org_id AND m.disabled_at IS NULL FOR SHARE OF m;
 
 -- name: IsSessionLive :one
 -- Whether the browser or the CLI session of a caller has not ended since the
--- request was authenticated.
-SELECT (EXISTS (SELECT 1 FROM user_session s WHERE s.id = @session_id AND s.user_id = @user_id)
+-- request was authenticated. The browser session stays locked as by the foreign
+-- key of the code it approves: one that is just ending is waited for.
+SELECT (EXISTS (SELECT 1 FROM user_session s WHERE s.id = @session_id AND s.user_id = @user_id FOR KEY SHARE)
     OR EXISTS (SELECT 1 FROM cli_session c WHERE c.id = @cli_session_id AND c.user_id = @user_id AND c.revoked_at IS NULL))::bool AS live;
 
 -- name: ConsumeAuthRequest :one
@@ -139,7 +145,9 @@ FROM oauth_device_code
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: ApproveDeviceCode :execrows
-UPDATE oauth_device_code SET status = 'approved', user_id = @user_id, org_id = @org_id, idp_bound = @idp_bound
+-- The code goes with session_id, as in ApproveAuthRequest.
+UPDATE oauth_device_code SET status = 'approved', user_id = @user_id, org_id = @org_id, idp_bound = @idp_bound,
+    approved_session = @session_id
 WHERE user_code = @user_code AND status = 'pending' AND expires_at > now();
 
 -- name: DenyDeviceCode :execrows

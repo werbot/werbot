@@ -86,16 +86,20 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 
 // endOtherSignIns ends in every organization of userID what a new password or
 // email leaves besides the browser sessions: the logins that wait for their
-// second factor, the approved codes of a CLI and the CLI sessions but keep
-// (uuid.Nil: none is kept), revoked with reason, with the agent runs they
-// opened. The caller holds the user's row by LockUser, for which every sign-in
-// waits.
+// second factor, the CLI codes that a session which stays has approved (the
+// others went with theirs) and the CLI sessions but keep (uuid.Nil: none is
+// kept), revoked with reason, with the agent runs they opened. Loopback codes,
+// device codes, logins and CLI sessions are in the order of revokeSessions. The
+// caller holds the user's row by LockUser, for which every sign-in waits.
 func (s *Service) endOtherSignIns(ctx context.Context, tx pgx.Tx, userID, keep uuid.UUID, reason string) error {
 	st := newStore(tx)
-	if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenMFALogin}); err != nil {
+	if err := st.DeleteApprovedAuthRequests(ctx, userID); err != nil {
 		return err
 	}
-	if err := st.DeleteApprovedCodes(ctx, userID); err != nil {
+	if err := st.DeleteApprovedDeviceCodes(ctx, userID); err != nil {
+		return err
+	}
+	if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenMFALogin}); err != nil {
 		return err
 	}
 	cli, err := st.RevokeUserCLISessions(ctx, dbq.RevokeUserCLISessionsParams{Reason: reason, UserID: userID, KeepID: keep})

@@ -116,7 +116,8 @@ func (p *Provider) ApproveAuthRequest(ctx context.Context, pr principal.Principa
 		if err := lockCaller(ctx, q, pr); err != nil {
 			return 0, err
 		}
-		return q.ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID, IdpBound: pr.IdPBound})
+		return q.ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID,
+			IdpBound: pr.IdPBound, SessionID: &pr.SessionID})
 	})
 }
 
@@ -129,12 +130,15 @@ func (p *Provider) DenyAuthRequest(ctx context.Context, pr principal.Principal, 
 	return p.decide(ctx, id, func(q *dbq.Queries) (int64, error) { return q.DenyAuthRequest(ctx, id) })
 }
 
-// lockCaller locks pr's user for a transaction that opens a CLI session or
-// approves one, and refuses a caller whose own session has ended since the
-// request was authenticated. A new password ends what it finds, so it waits for
-// the transaction; a transaction that waited for it finds no session.
+// lockCaller locks pr's user and membership for a transaction that opens a CLI
+// session or approves one, and refuses a caller whose own session has ended, or
+// whose membership is disabled, since the request was authenticated. A new
+// password or a revoke ends what it finds, so it waits for the transaction; a
+// transaction that waited for it finds no session.
 func lockCaller(ctx context.Context, q *dbq.Queries, pr principal.Principal) error {
-	if err := q.LockUserShared(ctx, &pr.UserID); err != nil {
+	if _, err := q.LockMember(ctx, dbq.LockMemberParams{OrgID: pr.OrgID, UserID: &pr.UserID}); errors.Is(err, pgx.ErrNoRows) {
+		return apperr.ErrUnauthenticated
+	} else if err != nil {
 		return err
 	}
 	live, err := q.IsSessionLive(ctx, dbq.IsSessionLiveParams{SessionID: pr.SessionID, CliSessionID: pr.CLISessionID, UserID: pr.UserID})

@@ -14,8 +14,9 @@ WHERE token_hash = @token_hash AND kind = @kind AND used_at IS NULL AND expires_
 RETURNING org_id, user_id, email, role;
 
 -- name: VoidUserTokens :exec
+-- With org_id only those of that organization.
 UPDATE one_time_token SET used_at = now()
-WHERE user_id = @user_id::uuid AND kind = @kind AND used_at IS NULL;
+WHERE user_id = @user_id::uuid AND kind = @kind AND used_at IS NULL AND (sqlc.narg(org_id)::uuid IS NULL OR org_id = sqlc.narg(org_id));
 
 -- name: ListInvites :many
 SELECT email::text, role::text, expires_at FROM one_time_token

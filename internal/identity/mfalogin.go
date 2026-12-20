@@ -130,10 +130,10 @@ func mfaRef(mfaToken string) string { return hex.EncodeToString(hashSecret(mfaTo
 // mfaToken and opens a session that has passed a second factor (mfa_at =
 // now()); auth.login names the token's login method and IdP. An unknown, used
 // or expired token is ErrNotFound, also one issued before a new password
-// or email (endOtherSignIns). A TOTP or recovery code attempt counts
-// against mfa:<user_id> first (WebAuthn does not). A wrong factor is
-// ErrInvalidCode: the token stays usable and auth.mfa.fail is written. The
-// token of a password login is ErrSSORequired when the organization turned
+// or email (endOtherSignIns) or a revoke (revokeSessions). A TOTP or recovery
+// code attempt counts against mfa:<user_id> first (WebAuthn does not). A wrong
+// factor is ErrInvalidCode: the token stays usable and auth.mfa.fail is written.
+// The token of a password login is ErrSSORequired when the organization turned
 // sso_enforced on since, or the owner lost the role.
 func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAProof, userAgent string) (string, error) {
 	method, err := proof.method()
@@ -167,29 +167,40 @@ func (s *Service) CompleteMFA(ctx context.Context, mfaToken string, proof MFAPro
 	return token, err
 }
 
-// mfaSession is CompleteMFA's effect in tx: it spends the token, locks the
-// membership, checks the factor of the token's user and opens the session; a
-// passkey or TOTP check is recorded as mfa_verification of the session
-// (web:<id>).
+// lockMFALogin locks the user, as consumeToken does, then the membership of the
+// login that mfaToken finishes: before the token, which a revoke reaches in
+// that order. A token that ended before the user was locked is errInvalidToken.
+func lockMFALogin(ctx context.Context, st *dbq.Queries, who dbq.GetMFALoginTokenRow, mfaToken string) error {
+	if err := st.LockUser(ctx, who.UserID); err != nil {
+		return err
+	}
+	if _, err := tokenUser(ctx, st, tokenMFALogin, mfaToken); err != nil {
+		return err
+	}
+	if who.LoginMethod == nil {
+		return lockPasswordLogin(ctx, st, who.OrgID, who.UserID)
+	}
+	_, err := lockLoginMember(ctx, st, who.OrgID, who.UserID)
+	return err
+}
+
+// mfaSession is CompleteMFA's effect in tx: it locks the user and the
+// membership, spends the token, checks the factor of the token's user and opens
+// the session; a passkey or TOTP check is recorded as mfa_verification of the
+// session (web:<id>).
 func (s *Service) mfaSession(ctx context.Context, tx pgx.Tx, who dbq.GetMFALoginTokenRow, mfaToken string, proof MFAProof, method, userAgent string) (string, error) {
 	st := newStore(tx)
-	claims, err := consumeToken(ctx, st, tokenMFALogin, mfaToken)
-	if err != nil {
+	if err := lockMFALogin(ctx, st, who, mfaToken); err != nil {
 		return "", err
 	}
-	viaIDP := who.LoginMethod != nil
-	if viaIDP {
-		_, err = lockLoginMember(ctx, st, who.OrgID, who.UserID)
-	} else {
-		err = lockPasswordLogin(ctx, st, who.OrgID, who.UserID)
-	}
+	claims, err := spendToken(ctx, st, tokenMFALogin, mfaToken)
 	if err != nil {
 		return "", err
 	}
 	if err = s.checkProof(ctx, tx, who, mfaRef(mfaToken), proof, method); err != nil {
 		return "", err
 	}
-	token, err := s.createSession(ctx, st, who.UserID, who.OrgID, viaIDP, userAgent)
+	token, err := s.createSession(ctx, st, who.UserID, who.OrgID, who.LoginMethod != nil, userAgent)
 	if err != nil {
 		return "", err
 	}

@@ -119,15 +119,12 @@ func orgSwitchCommand(env Env) *cobra.Command {
 	return cmd
 }
 
-// findOrg picks the organization arg names: an id in any spelling uuid.Parse
-// takes matches only the id, anything else the name in any case, as the
-// server reads --org. A name shared by several organizations is ambiguous.
+// findOrg picks the organization arg names, as the server reads --org
+// (clientauth.OrgMatches). A name shared by several organizations is ambiguous.
 func findOrg(res *werbotv1.ListMyOrganizationsResponse, arg string) (*werbotv1.MyOrganization, error) {
 	var found []*werbotv1.MyOrganization
-	id, idErr := uuid.Parse(arg)
 	for _, o := range res.GetOrganizations() {
-		if oid, err := uuid.Parse(o.GetId()); idErr == nil && err == nil && oid == id ||
-			idErr != nil && strings.EqualFold(o.GetName(), arg) {
+		if id, err := uuid.Parse(o.GetId()); err == nil && clientauth.OrgMatches(arg, id, o.GetName()) {
 			found = append(found, o)
 		}
 	}

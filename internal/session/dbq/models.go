@@ -481,24 +481,25 @@ type MfaVerification struct {
 }
 
 type OauthAuthRequest struct {
-	ID             uuid.UUID
-	ClientID       string
-	RedirectUri    string
-	CodeChallenge  string
-	Scopes         []string
-	State          string
-	ClientHostname string
-	ClientIp       *netip.Addr
-	UserID         *uuid.UUID
-	OrgID          *uuid.UUID
-	CodeHash       []byte
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
-	Resource       *string
-	ClientKind     string
-	AgentID        *uuid.UUID
-	OrgHint        string
-	IdpBound       bool
+	ID              uuid.UUID
+	ClientID        string
+	RedirectUri     string
+	CodeChallenge   string
+	Scopes          []string
+	State           string
+	ClientHostname  string
+	ClientIp        *netip.Addr
+	UserID          *uuid.UUID
+	OrgID           *uuid.UUID
+	CodeHash        []byte
+	ExpiresAt       time.Time
+	CreatedAt       time.Time
+	Resource        *string
+	ClientKind      string
+	AgentID         *uuid.UUID
+	OrgHint         string
+	IdpBound        bool
+	ApprovedSession *uuid.UUID
 }
 
 type OauthClientMetadatum struct {
@@ -510,21 +511,22 @@ type OauthClientMetadatum struct {
 }
 
 type OauthDeviceCode struct {
-	ID             uuid.UUID
-	DeviceCodeHash []byte
-	UserCode       string
-	ClientID       string
-	Scopes         []string
-	ClientHostname string
-	ClientIp       *netip.Addr
-	UserID         *uuid.UUID
-	OrgID          *uuid.UUID
-	Status         string
-	LastPollAt     *time.Time
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
-	OrgHint        string
-	IdpBound       bool
+	ID              uuid.UUID
+	DeviceCodeHash  []byte
+	UserCode        string
+	ClientID        string
+	Scopes          []string
+	ClientHostname  string
+	ClientIp        *netip.Addr
+	UserID          *uuid.UUID
+	OrgID           *uuid.UUID
+	Status          string
+	LastPollAt      *time.Time
+	ExpiresAt       time.Time
+	CreatedAt       time.Time
+	OrgHint         string
+	IdpBound        bool
+	ApprovedSession *uuid.UUID
 }
 
 type OauthSigningKey struct {

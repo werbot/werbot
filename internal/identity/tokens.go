@@ -85,6 +85,11 @@ func consumeToken(ctx context.Context, st *dbq.Queries, kind, raw string) (token
 			return tokenClaims{}, err
 		}
 	}
+	return spendToken(ctx, st, kind, raw)
+}
+
+// spendToken is consumeToken for a caller that has locked the token's user.
+func spendToken(ctx context.Context, st *dbq.Queries, kind, raw string) (tokenClaims, error) {
 	row, err := st.ConsumeOneTimeToken(ctx, dbq.ConsumeOneTimeTokenParams{TokenHash: hashSecret(raw), Kind: kind})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return tokenClaims{}, errInvalidToken

@@ -179,17 +179,23 @@ func (s *Service) SetSessionCookie(w http.ResponseWriter, token string) {
 	http.SetCookie(w, newSessionCookie(token, sessionMaxAge, s.cfg.SecureCookies))
 }
 
-// RevokeUserSessions ends the cookie sessions of userID in orgID and revokes
-// its CLI sessions with reason.
+// RevokeUserSessions ends the sessions of userID in orgID as revokeSessions
+// does. Without the membership nothing is left to end.
 func (s *Service) RevokeUserSessions(ctx context.Context, orgID, userID uuid.UUID, reason string) error {
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error {
-		_, err := s.revokeUserSessionsTx(ctx, tx, orgID, userID, reason)
+		_, err := lockMember(ctx, newStore(tx), orgID, userID)
+		if errors.Is(err, errNoMember) {
+			return nil
+		}
+		if err == nil {
+			_, err = s.revokeUserSessionsTx(ctx, tx, orgID, userID, reason)
+		}
 		return err
 	})
 }
 
-// revokeUserSessionsTx is RevokeUserSessions in tx, ending the agent runs of
-// the revoked CLI sessions; n counts the sessions it ended.
+// revokeUserSessionsTx is revokeSessions that also ends the agent runs of the
+// revoked CLI sessions; n counts the sessions it ended.
 func (s *Service) revokeUserSessionsTx(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) (int64, error) {
 	n, cli, err := revokeSessions(ctx, newStore(tx), orgID, userID, reason)
 	if err != nil {
@@ -198,11 +204,18 @@ func (s *Service) revokeUserSessionsTx(ctx context.Context, tx pgx.Tx, orgID, us
 	return n, s.endSessionRuns(ctx, tx, cli, reason)
 }
 
-// revokeSessions ends the cookie sessions of userID in orgID and revokes its
-// CLI sessions with reason, leaving their agent runs to the caller; n counts
-// both, cli are the revoked CLI sessions.
+// revokeSessions ends the cookie sessions of userID in orgID, with the CLI
+// codes they approved (approved_session), and the logins that wait for their
+// second factor there, and revokes the CLI sessions with reason, leaving their
+// agent runs to the caller; n counts the cookie and CLI sessions, cli are the
+// revoked CLI sessions. The CLI sessions come last: an exchange under way holds
+// its code, so its session is there when they are looked up. The caller holds
+// the membership (lockMember), for which every sign-in waits.
 func revokeSessions(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID, reason string) (n int64, cli []uuid.UUID, err error) {
 	if n, err = st.DeleteOrgUserSessions(ctx, dbq.DeleteOrgUserSessionsParams{OrgID: orgID, UserID: userID}); err != nil {
+		return 0, nil, err
+	}
+	if err = st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenMFALogin, OrgID: &orgID}); err != nil {
 		return 0, nil, err
 	}
 	cli, err = st.RevokeOrgUserCLISessions(ctx, dbq.RevokeOrgUserCLISessionsParams{Reason: reason, OrgID: orgID, UserID: userID})

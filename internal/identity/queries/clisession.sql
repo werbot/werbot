@@ -28,8 +28,13 @@ JOIN users u ON u.id = c.user_id
 WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND u.login = @login
   AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now();
 
--- name: DeleteApprovedCodes :exec
--- The CLI sign-ins user_id approved that wait for their exchange. Deleted, not
--- expired: an exchange that waits for this transaction began before its now().
-WITH r AS (DELETE FROM oauth_auth_request WHERE user_id = @user_id::uuid)
+-- name: DeleteApprovedAuthRequests :exec
+-- The CLI sign-ins user_id approved that wait for their exchange. Those of an
+-- ended session are gone with it (approved_session). Deleted, not expired: an
+-- exchange that waits for this transaction began before its now(). The loopback
+-- codes go before the device codes (DeleteApprovedDeviceCodes), in the order of
+-- the cascade from user_session.
+DELETE FROM oauth_auth_request WHERE user_id = @user_id::uuid;
+
+-- name: DeleteApprovedDeviceCodes :exec
 DELETE FROM oauth_device_code WHERE user_id = @user_id::uuid AND status = 'approved';
