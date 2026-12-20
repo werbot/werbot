@@ -85,6 +85,23 @@ func writeSSOEnforced(ctx context.Context, st *dbq.Queries, p principal.Principa
 	return st.DeleteNonOwnerSessions(ctx, dbq.DeleteNonOwnerSessionsParams{OrgID: p.OrgID, KeepID: p.SessionID})
 }
 
+// ErrSSORequired refuses a session that no identity provider vouched for in an
+// organization that lets the member's role sign in only through its own.
+var ErrSSORequired = fmt.Errorf("organization requires sso: %w", apperr.ErrFailedPrecondition)
+
+// lockPasswordLogin is lockLoginMember for a session a password opens: a member
+// who must use the identity provider of orgID is ErrSSORequired.
+func lockPasswordLogin(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
+	role, err := lockLoginMember(ctx, st, orgID, userID)
+	if err != nil {
+		return err
+	}
+	if sso, err := ssoRequired(ctx, st, orgID, role); err != nil || !sso {
+		return err
+	}
+	return ErrSSORequired
+}
+
 // ssoRequired reports whether a member of orgID with role may open a session
 // there only through the identity provider. It holds the setting until the
 // transaction ends: ask before the session is created, in its transaction.

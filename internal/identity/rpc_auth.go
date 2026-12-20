@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -139,8 +140,27 @@ func (h *Handler) CompleteStepUp(ctx context.Context, req *connect.Request[werbo
 	return connect.NewResponse(&werbotv1.CompleteStepUpResponse{}), nil
 }
 
-// ListIdentityProviders is public: the login page offers the enabled IdPs,
-// OIDC and those of the licensed module connectors.
+// StartLogin is public and answers the same for known and unknown emails: the
+// ways to sign in depend on the domain of the email.
+func (h *Handler) StartLogin(ctx context.Context, req *connect.Request[werbotv1.StartLoginRequest]) (*connect.Response[werbotv1.StartLoginResponse], error) {
+	methods, err := h.svc.StartLogin(ctx, req.Msg.GetEmail())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	res := &werbotv1.StartLoginResponse{}
+	for _, m := range methods {
+		p := &werbotv1.LoginMethod{Kind: m.Kind, Name: m.Name, IdpKind: m.IdPKind, Password: m.Password}
+		if m.IdPID != uuid.Nil {
+			p.IdpId = m.IdPID.String()
+		}
+		res.Methods = append(res.Methods, p)
+	}
+	return connect.NewResponse(res), nil
+}
+
+// ListIdentityProviders is public: the enabled providers, OIDC and those of
+// the licensed module connectors, of the caller's organization, or without a
+// session of the only one.
 func (h *Handler) ListIdentityProviders(ctx context.Context, _ *connect.Request[werbotv1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[werbotv1.AuthServiceListIdentityProvidersResponse], error) {
 	idps, err := h.svc.LoginProviders(ctx)
 	if err != nil {
@@ -148,7 +168,7 @@ func (h *Handler) ListIdentityProviders(ctx context.Context, _ *connect.Request[
 	}
 	res := &werbotv1.AuthServiceListIdentityProvidersResponse{}
 	for _, p := range idps {
-		res.Providers = append(res.Providers, &werbotv1.IdentityProviderRef{Id: p.ID.String(), Name: p.Name, Kind: p.Kind, Password: p.Password})
+		res.Providers = append(res.Providers, &werbotv1.IdentityProviderRef{Id: p.IdPID.String(), Name: p.Name, Kind: p.IdPKind, Password: p.Password})
 	}
 	return connect.NewResponse(res), nil
 }

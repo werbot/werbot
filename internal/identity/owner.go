@@ -23,9 +23,9 @@ import (
 // account), membership (the owners, then the member), agent, then the other
 // rows of the user. A transaction that inserts a row referring to a user, or
 // changes the user, after it locked a later row of that user locks the user
-// first: consumeToken, linkExternal, joinInvited, Provision, storePasskey and
-// GenerateRecoveryCodes here, a session start and a break-glass request in
-// internal/session and internal/access.
+// first: lockLoginMember, consumeToken, linkExternal, joinInvited, Provision,
+// storePasskey and GenerateRecoveryCodes here, a session start and a
+// break-glass request in internal/session and internal/access.
 //
 // Older paths lock a child row first, so a deletion of the same account can
 // deadlock with them, and PostgreSQL rolls one of the two back. Among them:

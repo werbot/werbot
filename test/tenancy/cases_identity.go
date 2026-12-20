@@ -17,10 +17,9 @@ import (
 // identity providers. Methods before a session are public; the rest run as
 // A's owner unless the object is a member's (SSH keys).
 func init() {
-	public("AuthService", "no session", "GetSetupState", "Setup", "Login", "RequestPasswordReset", "ResetPassword",
+	public("AuthService", "no session", "GetSetupState", "Setup", "StartLogin", "Login", "RequestPasswordReset", "ResetPassword",
 		"CompleteMFA", "LoginExternal")
-	public("AuthService", "instance-wide until stage 43", "ListIdentityProviders")
-	autos("AuthService", "GetSession", "Logout")
+	autos("AuthService", "GetSession", "ListIdentityProviders", "Logout")
 	public("SystemService", "no session", "GetVersion", "ListCountries", "GetClientIP")
 	autos("SystemService", "GetFeatures")
 	Case("/werbot.v1.LicenseService/DeleteLicense", licenseOnly(""))

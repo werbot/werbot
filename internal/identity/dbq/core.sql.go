@@ -344,7 +344,8 @@ func (q *Queries) GetInviteNames(ctx context.Context, arg GetInviteNamesParams) 
 
 const getLoginUser = `-- name: GetLoginUser :one
 SELECT u.id, u.password_hash, m.org_id, (m.disabled_at IS NOT NULL)::bool AS disabled
-FROM users u LEFT JOIN membership m ON m.user_id = u.id
+FROM users u LEFT JOIN membership m ON m.user_id = u.id AND (m.role = 'owner'
+    OR NOT EXISTS (SELECT 1 FROM org_setting s WHERE s.org_id = m.org_id AND s.sso_enforced))
 WHERE lower(u.email) = $1
 ORDER BY (m.disabled_at IS NOT NULL), m.created_at
 LIMIT 1
@@ -357,8 +358,10 @@ type GetLoginUserRow struct {
 	Disabled     bool
 }
 
-// The user's first enabled membership (by created_at) is the organization of
-// the session; disabled is set when every membership of the user is disabled.
+// The user's first enabled membership (by created_at) a password may open a
+// session in is the organization of the session: with sso_enforced only an
+// owner's counts. disabled is set when every such membership is disabled. A
+// user without one is still found.
 func (q *Queries) GetLoginUser(ctx context.Context, email string) (GetLoginUserRow, error) {
 	row := q.db.QueryRow(ctx, getLoginUser, email)
 	var i GetLoginUserRow
@@ -860,6 +863,33 @@ func (q *Queries) LockInstanceAdmins(ctx context.Context, userID uuid.UUID) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockLoginMember = `-- name: LockLoginMember :one
+WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $2 FOR KEY SHARE)
+SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled
+FROM u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = $1 FOR SHARE OF m
+`
+
+type LockLoginMemberParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+type LockLoginMemberRow struct {
+	Role     string
+	Disabled bool
+}
+
+// The user FOR KEY SHARE, then the membership FOR SHARE (lock order:
+// ensureDeletable): a change of the role, the removal and the deletion of the
+// account wait for the session, parallel logins of the user do not.
+func (q *Queries) LockLoginMember(ctx context.Context, arg LockLoginMemberParams) (LockLoginMemberRow, error) {
+	row := q.db.QueryRow(ctx, lockLoginMember, arg.OrgID, arg.UserID)
+	var i LockLoginMemberRow
+	err := row.Scan(&i.Role, &i.Disabled)
+	return i, err
 }
 
 const lockMemberAgents = `-- name: LockMemberAgents :exec

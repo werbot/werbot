@@ -28,17 +28,18 @@ func (s *Service) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.
 	return ids, err
 }
 
-// checkEnabled refuses userID when its membership of orgID is disabled; no
-// membership is not refused here.
-func checkEnabled(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
-	r, err := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
+// lockLoginMember returns the role of userID in orgID for a session about to
+// open there; a disabled or missing membership is ErrMembershipDisabled. It
+// holds the user and the membership until the transaction ends. Every sign-in
+// locks in this order: lockLoginMember, ssoRequired, the second factor,
+// createSession.
+func lockLoginMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (string, error) {
+	r, err := st.LockLoginMember(ctx, dbq.LockLoginMemberParams{OrgID: orgID, UserID: userID})
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
+	case errors.Is(err, pgx.ErrNoRows) || err == nil && r.Disabled:
+		return "", ErrMembershipDisabled
 	case err != nil:
-		return err
-	case r.Disabled:
-		return ErrMembershipDisabled
+		return "", err
 	}
-	return nil
+	return r.Role, nil
 }

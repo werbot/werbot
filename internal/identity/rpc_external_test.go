@@ -9,11 +9,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -23,72 +21,6 @@ import (
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/sdk"
 )
-
-// formConnectorFake is an AuthConnector of kind listing idps in every
-// organization, or failing with listErr; Password answers with password and
-// counts the calls.
-type formConnectorFake struct {
-	kind     string
-	idps     []sdk.IdPInfo
-	listErr  error
-	password func(login, password string) (IdPRef, ExternalIdentity, error)
-	calls    int
-}
-
-func (f *formConnectorFake) Kind() string         { return f.kind }
-func (f *formConnectorFake) Feature() sdk.Feature { return sdk.FeatureLDAP }
-func (f *formConnectorFake) List(context.Context, uuid.UUID) ([]sdk.IdPInfo, error) {
-	if f.listErr != nil {
-		return nil, f.listErr
-	}
-	return f.idps, nil
-}
-func (f *formConnectorFake) Begin(context.Context, uuid.UUID, http.ResponseWriter, *http.Request) error {
-	return sdk.ErrNotSupported
-}
-func (f *formConnectorFake) Finish(context.Context, *http.Request) (IdPRef, ExternalIdentity, error) {
-	return IdPRef{}, ExternalIdentity{}, sdk.ErrNotSupported
-}
-func (f *formConnectorFake) Password(_ context.Context, _ uuid.UUID, login, password string) (IdPRef, ExternalIdentity, error) {
-	f.calls++
-	return f.password(login, password)
-}
-func (f *formConnectorFake) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult, error) {
-	return sdk.RecheckResult{}, sdk.ErrNotSupported
-}
-func (f *formConnectorFake) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
-	return nil, nil
-}
-
-// directory is an ldap form connector of the IdP idpID in orgID: the login
-// "alice" with testPassword is alice@example.com (verified), "nobody" with
-// testPassword a directory user without a Werbot account; anything else is
-// refused.
-func directory(orgID, idpID uuid.UUID) *formConnectorFake {
-	ref := IdPRef{OrgID: orgID, IdPID: idpID, Kind: "oidc",
-		Lookup: func(context.Context, string) (uuid.UUID, bool, error) { return uuid.Nil, false, nil },
-		Link:   func(context.Context, pgx.Tx, uuid.UUID, string) error { return nil }}
-	return &formConnectorFake{kind: "ldap", idps: []sdk.IdPInfo{{ID: idpID, Name: "Directory", Password: true}},
-		password: func(login, password string) (IdPRef, ExternalIdentity, error) {
-			if password != testPassword || (login != "alice" && login != "nobody") {
-				return IdPRef{}, ExternalIdentity{}, fmt.Errorf("ldap: bind %s: %w", login, sdk.ErrInvalidCredentials)
-			}
-			return ref, externalIn("dn:"+login, login+"@example.com"), nil
-		}}
-}
-
-// newConnectorService is newTestService with conns registered, an
-// organization with the member alice and the AuthService client of it.
-func newConnectorService(t *testing.T, conns ...func(org uuid.UUID) sdk.AuthConnector) (*Service, werbotv1connect.AuthServiceClient, uuid.UUID) {
-	t.Helper()
-	svc, pool, _ := newTestService(t)
-	org := seedOrg(t, pool, "Acme")
-	seedUser(t, pool, org, "alice", "member")
-	for _, c := range conns {
-		require.NoError(t, svc.cfg.Connectors.Add(c(org)))
-	}
-	return svc, newAuthClient(t, svc), org
-}
 
 func loginExternal(client werbotv1connect.AuthServiceClient, idpID uuid.UUID, login, password string) (*connect.Response[werbotv1.LoginExternalResponse], error) {
 	return client.LoginExternal(context.Background(), connect.NewRequest(&werbotv1.LoginExternalRequest{
@@ -174,7 +106,7 @@ func TestLoginExternalUniformError(t *testing.T) {
 		return IdPRef{}, ExternalIdentity{}, fmt.Errorf("feature not licensed: %w", apperr.ErrPermissionDenied)
 	}
 	_, err = loginExternal(client, idpID, "alice", testPassword)
-	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "a permission error stays (license gone after List)")
+	assert.Equal(t, "not_found: identity provider not found: not found", err.Error(), "an unlicensed connector is hidden")
 	assert.Empty(t, logs.String())
 
 	conn.(*formConnectorFake).password = func(string, string) (IdPRef, ExternalIdentity, error) {
@@ -237,6 +169,71 @@ func TestLoginExternalRedirectIdPNotFound(t *testing.T) {
 		assert.Equal(t, "not_found: identity provider not found: not found", err.Error())
 	}
 	assert.Equal(t, 1, ldap.calls, "Password runs only for the form IdP")
+}
+
+// noListFake is a connector whose List must not be called.
+type noListFake struct {
+	*formConnectorFake
+	t *testing.T
+}
+
+func (f noListFake) List(context.Context, uuid.UUID) ([]sdk.IdPInfo, error) {
+	f.t.Error("List called")
+	return nil, nil
+}
+
+// TestLoginExternalManyOrgs: the form finds the provider of whatever
+// organization and connector has it without listing any, past a connector
+// without a license, without password logins and without the id.
+func TestLoginExternalManyOrgs(t *testing.T) {
+	ldapID := uuid.New()
+	svc, client, _ := newConnectorService(t)
+	pool := sysOf(t, svc)
+	other := seedOrg(t, pool, "Other")
+	join(t, pool, other, userID(t, svc, "alice"), "member")
+	unlicensed := directory(other, ldapID)
+	unlicensed.kind, unlicensed.password = "a_unlicensed", func(string, string) (IdPRef, ExternalIdentity, error) {
+		return IdPRef{}, ExternalIdentity{}, fmt.Errorf("feature not licensed: %w", apperr.ErrPermissionDenied)
+	}
+	elsewhere, ldap := directory(other, uuid.New()), directory(other, ldapID)
+	elsewhere.kind = "b_elsewhere"
+	for _, f := range []*formConnectorFake{unlicensed, elsewhere, {kind: "c_redirect"}, ldap} {
+		require.NoError(t, svc.cfg.Connectors.Add(noListFake{f, t}))
+	}
+
+	res, err := loginExternal(client, ldapID, "alice", testPassword)
+	require.NoError(t, err)
+	c, err := http.ParseSetCookie(res.Header().Get("Set-Cookie"))
+	require.NoError(t, err)
+	p, err := svc.AuthenticateSession(t.Context(), c.Value)
+	require.NoError(t, err)
+	assert.Equal(t, other, p.OrgID, "the organization of the provider")
+	assert.Equal(t, map[string]any{"idp_id": ldapID.String(), "method": "ldap"}, lastLoginData(t, pool))
+	assert.Equal(t, []int{0, 1}, []int{elsewhere.calls, ldap.calls})
+	_, err = loginExternal(client, uuid.New(), "alice", testPassword)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "no connector has the id")
+}
+
+// TestLoginExternalFailingConnector: a connector that fails does not hide the
+// provider of the next one; without another the provider is unavailable.
+func TestLoginExternalFailingConnector(t *testing.T) {
+	ldapID, brokenID := uuid.New(), uuid.New()
+	svc, client, _ := newConnectorService(t, func(org uuid.UUID) sdk.AuthConnector { return directory(org, ldapID) })
+	var logs bytes.Buffer
+	svc.cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	require.NoError(t, svc.cfg.Connectors.Add(&formConnectorFake{kind: "a_broken", idps: []sdk.IdPInfo{{ID: ldapID}, {ID: brokenID}},
+		password: func(string, string) (IdPRef, ExternalIdentity, error) {
+			return IdPRef{}, ExternalIdentity{}, errors.New("store down")
+		}}))
+
+	res, err := loginExternal(client, ldapID, "alice", testPassword)
+	require.NoError(t, err)
+	assert.NotEmpty(t, res.Header().Get("Set-Cookie"))
+	assert.Contains(t, logs.String(), "kind=a_broken")
+	_, err = loginExternal(client, ldapID, "alice", "wrong password")
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "the answer of the connector that has it")
+	_, err = loginExternal(client, brokenID, "alice", testPassword)
+	assert.EqualError(t, err, "unavailable: identity provider unavailable: unavailable")
 }
 
 func TestLoginExternalRateLimited(t *testing.T) {

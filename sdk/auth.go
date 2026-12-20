@@ -228,7 +228,8 @@ type AuthConnector interface {
 	// it vouched for.
 	Finish(ctx context.Context, r *http.Request) (IdPRef, ExternalIdentity, error)
 	// Password checks login and password at the identity provider idpID,
-	// or returns ErrNotSupported.
+	// or returns ErrNotSupported. An unknown or disabled idpID is
+	// ErrNotFound: the core then asks the next connector.
 	Password(ctx context.Context, idpID uuid.UUID, login, password string) (IdPRef, ExternalIdentity, error)
 	// Recheck returns the current state of subject at idpID.
 	Recheck(ctx context.Context, idpID uuid.UUID, subject string) (RecheckResult, error)

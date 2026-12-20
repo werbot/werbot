@@ -30,12 +30,6 @@ type (
 // ErrNoAccount answers an IdP login that matches no member and may not create one.
 var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenied)
 
-// ProviderRef names an enabled identity provider on the login page.
-type ProviderRef struct {
-	ID   uuid.UUID
-	Name string
-}
-
 // ExternalLogin opens a session for the user id that ref vouched for: the
 // user ref.Lookup finds for the subject; else the member with the verified
 // email; else, with AllowSignup and a verified email, a new member without a
@@ -84,15 +78,15 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 
 // linkExternal links userID to the subject of id through ref.Link in tx and
 // syncs the mapping of ref; it returns the role the mapping gave, if any. A
-// disabled member is refused before anything is written. The user is locked
-// and the email verified before the link: the link, the mapping and the
-// session refer to the user and the membership (lock order: ensureDeletable).
+// disabled member is refused before anything is written. The user and the
+// membership are locked and the email verified before the link: the link, the
+// mapping and the session refer to them (lock order: ensureDeletable).
 func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, id ExternalIdentity) (string, error) {
 	st := newStore(tx)
 	if err := st.LockUser(ctx, userID); err != nil {
 		return "", err
 	}
-	if err := checkEnabled(ctx, st, ref.OrgID, userID); err != nil {
+	if _, err := lockLoginMember(ctx, st, ref.OrgID, userID); err != nil {
 		return "", err
 	}
 	if err := verifyExternalEmail(ctx, tx, ref.OrgID, userID, id); err != nil {
@@ -215,17 +209,4 @@ func revokeSessions(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUI
 		return 0, nil, err
 	}
 	return n + int64(len(cli)), cli, nil
-}
-
-// IdentityProviders lists every enabled IdP of the installation for the login page.
-func (s *Service) IdentityProviders(ctx context.Context) ([]ProviderRef, error) {
-	var out []ProviderRef
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
-		rows, err := newStore(tx).ListEnabledIdPs(ctx)
-		for _, r := range rows {
-			out = append(out, ProviderRef{ID: r.ID, Name: r.Name})
-		}
-		return err
-	})
-	return out, err
 }

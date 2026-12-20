@@ -22,10 +22,13 @@ RETURNING id;
 INSERT INTO membership (org_id, user_id, role) VALUES (@org_id, @user_id, @role);
 
 -- name: GetLoginUser :one
--- The user's first enabled membership (by created_at) is the organization of
--- the session; disabled is set when every membership of the user is disabled.
+-- The user's first enabled membership (by created_at) a password may open a
+-- session in is the organization of the session: with sso_enforced only an
+-- owner's counts. disabled is set when every such membership is disabled. A
+-- user without one is still found.
 SELECT u.id, u.password_hash, m.org_id, (m.disabled_at IS NOT NULL)::bool AS disabled
-FROM users u LEFT JOIN membership m ON m.user_id = u.id
+FROM users u LEFT JOIN membership m ON m.user_id = u.id AND (m.role = 'owner'
+    OR NOT EXISTS (SELECT 1 FROM org_setting s WHERE s.org_id = m.org_id AND s.sso_enforced))
 WHERE lower(u.email) = @email
 ORDER BY (m.disabled_at IS NOT NULL), m.created_at
 LIMIT 1;
@@ -279,6 +282,15 @@ SELECT llm_base_url, llm_model, llm_api_key_ciphertext, llm_key_id FROM org_sett
 
 -- name: GetMemberRole :one
 SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership WHERE org_id = @org_id AND user_id = @user_id;
+
+-- name: LockLoginMember :one
+-- The user FOR KEY SHARE, then the membership FOR SHARE (lock order:
+-- ensureDeletable): a change of the role, the removal and the deletion of the
+-- account wait for the session, parallel logins of the user do not.
+WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = @user_id FOR KEY SHARE)
+SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled
+FROM u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = @org_id FOR SHARE OF m;
 
 -- name: ListCLISessions :many
 -- Agent profiles are listed with their agent; MCP client sessions here.

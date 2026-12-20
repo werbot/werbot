@@ -28,11 +28,53 @@ Default scopes: `openid email profile`. A list you set replaces the default and 
 
 The Werbot server fetches the issuer URL (discovery, token and userinfo endpoints). Only owners can set it. The issuer must use `https://`; `http://` is accepted only when `WERBOT_ENV=development`. The issuer URL may carry no query and no fragment.
 
-The IdP list on the login page is public: it shows the `id` and `name` of every enabled IdP of the installation, before any sign-in.
+The `id`, `name` and kind of an enabled IdP are public, before any sign-in: for everybody in an installation with one organization, for everybody who enters an address of a [verified domain](#verified-domains) in an installation with several.
 
 ### Issuer check
 
 The callback compares the `iss` parameter of the IdP's answer with the issuer set in Werbot before it exchanges the code (RFC 9207). The two must be equal character by character. An answer with another issuer is refused: the browser returns to the login page with `Sign-in with the identity provider failed.`, no session is opened, and the server logs `oidc login failed` with the `idp_id` and the step `issuer`. An answer without `iss` is refused in the same way when the discovery document of the IdP has `authorization_response_iss_parameter_supported: true`. An IdP that neither sends `iss` nor advertises it works as before. In Keycloak, keep the client switch **Exclude Issuer From Authentication Response** off: with it on, Keycloak leaves `iss` out.
+
+## Sign-in by email address
+
+`AuthService/StartLogin` (`{"email": "bob@example.com"}`) answers how to sign in with an address. It picks the organization by the domain of the address:
+
+1. the organization that [verified the domain](#verified-domains);
+2. otherwise the only organization of the installation. With one organization, its IdPs need no domain;
+3. otherwise none.
+
+| Organization | Answer |
+| --- | --- |
+| It has enabled IdPs | The IdPs, by name, and the password. |
+| It has enabled IdPs and [requires SSO](#requiring-sso) | The IdPs only. |
+| It has none, or there is no such organization | The password only. |
+
+The answer is the same whether or not the address has an account, and Werbot reads no account to give it. It does tell an outsider that some organization verified the domain, and the names of its IdPs. `StartLogin` counts in `login:ip:<ip>` (100 per minute) together with the login that follows, so a sign-in takes two.
+
+A password opens a session in the organization the user joined first, among those where the membership is enabled and the password may be used.
+
+`AuthService/ListIdentityProviders` answers without a session only in an installation with one organization. With a session it lists the IdPs of the current organization.
+
+### Verified domains
+
+An owner or admin proves that a domain belongs to the organization (`OrganizationService`, with a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions)):
+
+1. `AddDomain` (`{"domain": "example.com"}`) returns a token.
+2. Publish the TXT record `_werbot-challenge.example.com` with the value `werbot-verify=<token>`.
+3. `VerifyDomain` looks the record up.
+
+Keep the record. Werbot looks it up once a day, and after 7 days without it the domain is no longer verified (audit event `org_domain.unverify`). Running sessions stay; the next sign-in follows the new state.
+
+Several organizations may add the same domain, but only one can hold it verified. A verified domain does not cover its subdomains: add each one. Domains of public email services, such as `gmail.com`, are refused. An organization has at most 20 domains.
+
+### Requiring SSO
+
+With the setting `sso_enforced` (`SettingsService/UpdateSettings`) the members of an organization sign in to it only through its IdPs. It can be turned on only while the organization has an enabled IdP.
+
+- A password opens no session in the organization for an admin or a member: not on the login page, not with the second factor of a login that began before the change, and not by accepting an invitation. The login answers as for a wrong password, or opens another organization of the user that allows passwords.
+- Turning it on ends the browser sessions of admins and members in the organization, also those opened through an IdP, except the session that made the change. CLI sessions run until they expire.
+- **Owners keep the password.** When the IdP is down, or the last one was disabled or deleted, members cannot sign in. An owner signs in with the password and turns the setting off. Keep an owner with a password and a second factor. An owner who loses the role also loses the browser sessions in the organization.
+
+With several organizations, a member whose address is outside the verified domains is not offered the IdP. Give such a member the direct link: `<WERBOT_WEB_URL>/api/oidc/<idp_id>/start`, or `<WERBOT_WEB_URL>/api/sso/<kind>/<idp_id>/start` for a SAML [connector](#external-connectors-enterprise). An LDAP provider has no such link: only a verified domain brings the member to its form.
 
 ## Claims mapping
 
@@ -136,12 +178,12 @@ See [failure-modes.md](failure-modes.md).
 
 ## External connectors (Enterprise)
 
-Werbot Enterprise adds SAML and LDAP/Active Directory identity providers as module connectors (`sdk.AuthConnector`, [enterprise.md](enterprise.md)). They share the sign-in path of OIDC: [linking](#provisioning-and-linking), the [claims mapping](#claims-mapping), the cookie session and `auth.login` (`internal/identity/external.go:50`). An unlicensed connector shows no button, and a connector whose provider list fails is skipped; the other providers stay (`internal/identity/sso.go:76-79`).
+Werbot Enterprise adds SAML and LDAP/Active Directory identity providers as module connectors (`sdk.AuthConnector`, [enterprise.md](enterprise.md)). They share the sign-in path of OIDC: [linking](#provisioning-and-linking), the [claims mapping](#claims-mapping), the cookie session and `auth.login` (`internal/identity/external.go`). An unlicensed connector shows no button, and a connector whose provider list fails is skipped; the other providers stay (`orgIdPs` in `internal/identity/sso_enforced.go`).
 
-`ListIdentityProviders` gives each provider a `kind` (`oidc`, `saml`, `ldap`) and `password` (`proto/werbot/v1/auth.proto:128`). The login page picks the way in by these fields (`web/src/lib/sso/login.ts`):
+`ListIdentityProviders` gives each provider a `kind` (`oidc`, `saml`, `ldap`) and `password` (`proto/werbot/v1/auth.proto`); `StartLogin` has the same as `idp_kind` and `password`. The login page picks the way in by these fields (`web/src/lib/sso/login.ts`):
 
 - **Redirect** (`password` false, SAML): a full page load of `GET /api/sso/<kind>/<idp_id>/start?next=<path>`; the IdP answers at `GET` or `POST /api/sso/<kind>/callback` (`internal/identity/sso/handler.go:55-57`). OIDC keeps its own `/api/oidc/` routes. The path to return to waits in the cookie `werbot_sso_next` (path `/api/sso/`, 10 minutes). The callback body is limited to 512 KiB. Werbot asks no second factor after a redirect login, as for OIDC.
-- **Form** (`password` true, LDAP): the page asks for the login and the password of the directory and calls `AuthService.LoginExternal` (`internal/identity/rpc_external.go:16`). A user with a Werbot factor gets an `mfa_token` and passes the same second step as a password login; `CompleteMFA` opens the session and writes `auth.login` with `mfa` (`internal/identity/mfalogin.go:116`; the token is issued in `internal/identity/external.go:70-75`).
+- **Form** (`password` true, LDAP): the page asks for the login and the password of the directory and calls `AuthService.LoginExternal` (`internal/identity/rpc_external.go:16`). A user with a Werbot factor gets an `mfa_token` and passes the same second step as a password login; `CompleteMFA` opens the session and writes `auth.login` with `mfa` (`internal/identity/mfalogin.go`; the token is issued in `internal/identity/external.go`).
 
 Answers:
 
@@ -150,13 +192,13 @@ The form messages are the ones the Connect client receives, with the core suffix
 | Case | Redirect (`start`) | Form (`LoginExternal`) |
 | --- | --- | --- |
 | Unknown kind or provider, or no redirect login | `404` | `NotFound` `identity provider not found: not found` |
-| Feature not licensed | `403` `feature not licensed` | `NotFound` `identity provider not found: not found`: an unlicensed provider is not listed (`internal/modules/auth.go:47`) |
+| Feature not licensed | `403` `feature not licensed` | `NotFound` `identity provider not found: not found`: an unlicensed connector is passed over (`internal/identity/sso.go`) |
 | Wrong login or password, user refused by the directory | - | `Unauthenticated` `invalid credentials: unauthenticated` |
 | IdP or directory unreachable | redirect to `/login?error=sso` | `Unavailable` `identity provider unavailable: unavailable` |
 | No account to link or create | redirect to `/login?error=sso` | `PermissionDenied` `no linked account: permission denied` |
 | Too many attempts | redirect to `/login?error=sso` | `ResourceExhausted` `too many requests` |
 
-The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go:96`). Werbot never logs the password or the IdP answer, only the reason of a failure.
+The login page shows `/login?error=sso` as the toast `Sign-in with the identity provider failed.`, the same as for OIDC. `start`, the callback and `LoginExternal` count in `login:ip:<ip>` (100 per minute); `LoginExternal` also counts in `login:ipemail:<ip>:<login>` (10 per minute, login lower-cased; `internal/identity/sso.go`). Werbot never logs the password or the IdP answer, only the reason of a failure.
 
 ### Recheck of connector links
 

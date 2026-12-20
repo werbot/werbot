@@ -26,10 +26,6 @@ RETURNING team_id;
 DELETE FROM team_member WHERE org_id = @org_id AND user_id = @user_id AND team_id = ANY(@team_ids::uuid[])
 RETURNING team_id;
 
--- name: ListEnabledIdPs :many
--- Every enabled IdP of the installation (Community has one organization).
-SELECT id, name FROM idp_oidc WHERE enabled ORDER BY name, id;
-
 -- name: DeleteOrgUserSessions :execrows
 DELETE FROM user_session WHERE org_id = @org_id AND user_id = @user_id;
 

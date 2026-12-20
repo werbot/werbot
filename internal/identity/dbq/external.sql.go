@@ -80,36 +80,6 @@ func (q *Queries) GetMemberByEmail(ctx context.Context, arg GetMemberByEmailPara
 	return id, err
 }
 
-const listEnabledIdPs = `-- name: ListEnabledIdPs :many
-SELECT id, name FROM idp_oidc WHERE enabled ORDER BY name, id
-`
-
-type ListEnabledIdPsRow struct {
-	ID   uuid.UUID
-	Name string
-}
-
-// Every enabled IdP of the installation (Community has one organization).
-func (q *Queries) ListEnabledIdPs(ctx context.Context) ([]ListEnabledIdPsRow, error) {
-	rows, err := q.db.Query(ctx, listEnabledIdPs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListEnabledIdPsRow
-	for rows.Next() {
-		var i ListEnabledIdPsRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const loginTaken = `-- name: LoginTaken :one
 SELECT EXISTS (SELECT 1 FROM users WHERE login = $1)
 `

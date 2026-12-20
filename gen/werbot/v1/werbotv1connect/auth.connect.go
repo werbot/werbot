@@ -38,6 +38,8 @@ const (
 	AuthServiceGetSetupStateProcedure = "/werbot.v1.AuthService/GetSetupState"
 	// AuthServiceSetupProcedure is the fully-qualified name of the AuthService's Setup RPC.
 	AuthServiceSetupProcedure = "/werbot.v1.AuthService/Setup"
+	// AuthServiceStartLoginProcedure is the fully-qualified name of the AuthService's StartLogin RPC.
+	AuthServiceStartLoginProcedure = "/werbot.v1.AuthService/StartLogin"
 	// AuthServiceLoginProcedure is the fully-qualified name of the AuthService's Login RPC.
 	AuthServiceLoginProcedure = "/werbot.v1.AuthService/Login"
 	// AuthServiceCompleteMFAProcedure is the fully-qualified name of the AuthService's CompleteMFA RPC.
@@ -69,6 +71,10 @@ const (
 type AuthServiceClient interface {
 	GetSetupState(context.Context, *connect.Request[v1.GetSetupStateRequest]) (*connect.Response[v1.GetSetupStateResponse], error)
 	Setup(context.Context, *connect.Request[v1.SetupRequest]) (*connect.Response[v1.SetupResponse], error)
+	// Public: the ways to sign in with an email, asked before the password. The
+	// answer depends on the domain of the email and is the same whether or not an
+	// account exists.
+	StartLogin(context.Context, *connect.Request[v1.StartLoginRequest]) (*connect.Response[v1.StartLoginResponse], error)
 	// Checks the password. A user with a second factor gets no session yet:
 	// mfa_token and the methods to finish the login with CompleteMFA.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
@@ -85,13 +91,15 @@ type AuthServiceClient interface {
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// Finishes a step-up of the caller's credential (session or CLI token).
 	CompleteStepUp(context.Context, *connect.Request[v1.CompleteStepUpRequest]) (*connect.Response[v1.CompleteStepUpResponse], error)
-	// Public: the enabled identity providers of the installation, for the
-	// login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+	// Public: the enabled identity providers of the caller's organization, or,
+	// without a session, of the only organization of the installation (none when
+	// it has several): OIDC (start at /api/oidc/{id}/start), redirect connectors
 	// (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
 	ListIdentityProviders(context.Context, *connect.Request[v1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[v1.AuthServiceListIdentityProvidersResponse], error)
 	// Public: checks login and password at a form identity provider (password
-	// true in ListIdentityProviders). Answers like Login: the session cookie,
-	// or, for a user with a second factor, the mfa_token for CompleteMFA.
+	// true in StartLogin and ListIdentityProviders). Answers like Login: the
+	// session cookie, or, for a user with a second factor, the mfa_token for
+	// CompleteMFA.
 	LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error)
 }
 
@@ -116,6 +124,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+AuthServiceSetupProcedure,
 			connect.WithSchema(authServiceMethods.ByName("Setup")),
+			connect.WithClientOptions(opts...),
+		),
+		startLogin: connect.NewClient[v1.StartLoginRequest, v1.StartLoginResponse](
+			httpClient,
+			baseURL+AuthServiceStartLoginProcedure,
+			connect.WithSchema(authServiceMethods.ByName("StartLogin")),
 			connect.WithClientOptions(opts...),
 		),
 		login: connect.NewClient[v1.LoginRequest, v1.LoginResponse](
@@ -185,6 +199,7 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 type authServiceClient struct {
 	getSetupState         *connect.Client[v1.GetSetupStateRequest, v1.GetSetupStateResponse]
 	setup                 *connect.Client[v1.SetupRequest, v1.SetupResponse]
+	startLogin            *connect.Client[v1.StartLoginRequest, v1.StartLoginResponse]
 	login                 *connect.Client[v1.LoginRequest, v1.LoginResponse]
 	completeMFA           *connect.Client[v1.CompleteMFARequest, v1.CompleteMFAResponse]
 	logout                *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
@@ -205,6 +220,11 @@ func (c *authServiceClient) GetSetupState(ctx context.Context, req *connect.Requ
 // Setup calls werbot.v1.AuthService.Setup.
 func (c *authServiceClient) Setup(ctx context.Context, req *connect.Request[v1.SetupRequest]) (*connect.Response[v1.SetupResponse], error) {
 	return c.setup.CallUnary(ctx, req)
+}
+
+// StartLogin calls werbot.v1.AuthService.StartLogin.
+func (c *authServiceClient) StartLogin(ctx context.Context, req *connect.Request[v1.StartLoginRequest]) (*connect.Response[v1.StartLoginResponse], error) {
+	return c.startLogin.CallUnary(ctx, req)
 }
 
 // Login calls werbot.v1.AuthService.Login.
@@ -261,6 +281,10 @@ func (c *authServiceClient) LoginExternal(ctx context.Context, req *connect.Requ
 type AuthServiceHandler interface {
 	GetSetupState(context.Context, *connect.Request[v1.GetSetupStateRequest]) (*connect.Response[v1.GetSetupStateResponse], error)
 	Setup(context.Context, *connect.Request[v1.SetupRequest]) (*connect.Response[v1.SetupResponse], error)
+	// Public: the ways to sign in with an email, asked before the password. The
+	// answer depends on the domain of the email and is the same whether or not an
+	// account exists.
+	StartLogin(context.Context, *connect.Request[v1.StartLoginRequest]) (*connect.Response[v1.StartLoginResponse], error)
 	// Checks the password. A user with a second factor gets no session yet:
 	// mfa_token and the methods to finish the login with CompleteMFA.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
@@ -277,13 +301,15 @@ type AuthServiceHandler interface {
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// Finishes a step-up of the caller's credential (session or CLI token).
 	CompleteStepUp(context.Context, *connect.Request[v1.CompleteStepUpRequest]) (*connect.Response[v1.CompleteStepUpResponse], error)
-	// Public: the enabled identity providers of the installation, for the
-	// login page: OIDC (start at /api/oidc/{id}/start), redirect connectors
+	// Public: the enabled identity providers of the caller's organization, or,
+	// without a session, of the only organization of the installation (none when
+	// it has several): OIDC (start at /api/oidc/{id}/start), redirect connectors
 	// (start at /api/sso/{kind}/{id}/start) and form connectors (LoginExternal).
 	ListIdentityProviders(context.Context, *connect.Request[v1.AuthServiceListIdentityProvidersRequest]) (*connect.Response[v1.AuthServiceListIdentityProvidersResponse], error)
 	// Public: checks login and password at a form identity provider (password
-	// true in ListIdentityProviders). Answers like Login: the session cookie,
-	// or, for a user with a second factor, the mfa_token for CompleteMFA.
+	// true in StartLogin and ListIdentityProviders). Answers like Login: the
+	// session cookie, or, for a user with a second factor, the mfa_token for
+	// CompleteMFA.
 	LoginExternal(context.Context, *connect.Request[v1.LoginExternalRequest]) (*connect.Response[v1.LoginExternalResponse], error)
 }
 
@@ -304,6 +330,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		AuthServiceSetupProcedure,
 		svc.Setup,
 		connect.WithSchema(authServiceMethods.ByName("Setup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceStartLoginHandler := connect.NewUnaryHandler(
+		AuthServiceStartLoginProcedure,
+		svc.StartLogin,
+		connect.WithSchema(authServiceMethods.ByName("StartLogin")),
 		connect.WithHandlerOptions(opts...),
 	)
 	authServiceLoginHandler := connect.NewUnaryHandler(
@@ -372,6 +404,8 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceGetSetupStateHandler.ServeHTTP(w, r)
 		case AuthServiceSetupProcedure:
 			authServiceSetupHandler.ServeHTTP(w, r)
+		case AuthServiceStartLoginProcedure:
+			authServiceStartLoginHandler.ServeHTTP(w, r)
 		case AuthServiceLoginProcedure:
 			authServiceLoginHandler.ServeHTTP(w, r)
 		case AuthServiceCompleteMFAProcedure:
@@ -407,6 +441,10 @@ func (UnimplementedAuthServiceHandler) GetSetupState(context.Context, *connect.R
 
 func (UnimplementedAuthServiceHandler) Setup(context.Context, *connect.Request[v1.SetupRequest]) (*connect.Response[v1.SetupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.Setup is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) StartLogin(context.Context, *connect.Request[v1.StartLoginRequest]) (*connect.Response[v1.StartLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AuthService.StartLogin is not implemented"))
 }
 
 func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error) {
