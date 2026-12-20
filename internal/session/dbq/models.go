@@ -579,13 +579,14 @@ type OrgCa struct {
 }
 
 type OrgDomain struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	Domain     string
-	Token      string
-	VerifiedAt *time.Time
-	CheckedAt  *time.Time
-	CreatedAt  time.Time
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	Domain       string
+	Token        string
+	VerifiedAt   *time.Time
+	CheckedAt    *time.Time
+	MissingSince *time.Time
+	CreatedAt    time.Time
 }
 
 type OrgSetting struct {

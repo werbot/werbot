@@ -76,7 +76,7 @@ func parseID(s string) (uuid.UUID, error) {
 
 func toProto(d Domain) *werbotv1.OrgDomain {
 	return &werbotv1.OrgDomain{Id: d.ID.String(), Domain: d.Domain, Token: d.Token, VerifiedAt: timestamp(d.VerifiedAt),
-		CheckedAt: timestamp(d.CheckedAt), CreatedAt: timestamppb.New(d.CreatedAt)}
+		CheckedAt: timestamp(d.CheckedAt), MissingSince: timestamp(d.MissingSince), CreatedAt: timestamppb.New(d.CreatedAt)}
 }
 
 // timestamp is t, unset for nil.

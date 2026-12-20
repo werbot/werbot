@@ -223,6 +223,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, rate.RegisterJobs(workers, pool)...)
 	periodic = append(periodic, identity.RegisterMFAJobs(workers, pool)...)
 	periodic = append(periodic, oauth.RegisterJobs(workers, pool)...)
+	periodic = append(periodic, orgdomain.RegisterJobs(workers, s.Domains)...)
 	s.Connectors = identity.NewConnectors()
 	s.Identity = identity.New(pool, emailQueue{s, box}, identity.Config{
 		WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg, Connectors: s.Connectors, KeyStores: s.registries.KeyStores,

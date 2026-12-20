@@ -178,7 +178,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 func toDomain(r dbq.OrgDomain) Domain {
-	return Domain{ID: r.ID, Domain: r.Domain, Token: r.Token, VerifiedAt: r.VerifiedAt, CheckedAt: r.CheckedAt, CreatedAt: r.CreatedAt}
+	return Domain{ID: r.ID, Domain: r.Domain, Token: r.Token, VerifiedAt: r.VerifiedAt, CheckedAt: r.CheckedAt, MissingSince: r.MissingSince, CreatedAt: r.CreatedAt}
 }
 
 func audit(ctx context.Context, tx pgx.Tx, p principal.Principal, action string, id uuid.UUID, domain string) error {

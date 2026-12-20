@@ -105,8 +105,10 @@ func TestInstanceAdminNotWritableByApp(t *testing.T) {
 
 // TestMigration00781: a domain is lower case, its token 43 characters, and
 // an organization lists it once; several organizations may claim a domain,
-// one holds it verified. An organization sees and writes only its own
-// domains, and its deletion takes them along; down drops the table.
+// one holds it verified. The job's check times start empty (missing_since is
+// the start of a row of misses) and the due index serves its order. An
+// organization sees and writes only its own domains, and its deletion takes
+// them along; down drops the table.
 func TestMigration00781(t *testing.T) {
 	d := newRLSDB(t)
 	sys := dbtest.SystemPool(t, d.login)
@@ -125,6 +127,10 @@ func TestMigration00781(t *testing.T) {
 		assert.Equal(t, "23514", sqlState(sysExec(insert, a.ID, bad[0], bad[1])), "%v", bad)
 	}
 	assert.Equal(t, "23505", sqlState(sysExec(insert, a.ID, "acme.example.test", token)))
+	const times = "SELECT checked_at IS NULL AND missing_since IS NULL FROM org_domain WHERE org_id = $1 AND domain = 'acme.example.test'"
+	assert.True(t, one[bool](t, sys, times, a.ID), "a new domain has no check yet")
+	assert.Equal(t, "YES", one[string](t, sys, "SELECT is_nullable FROM information_schema.columns WHERE table_name = 'org_domain' AND column_name = 'missing_since'"))
+	assert.Contains(t, one[string](t, sys, "SELECT indexdef FROM pg_indexes WHERE indexname = 'org_domain_due_idx'"), "(checked_at NULLS FIRST, id)")
 
 	require.NoError(t, sysExec(insert, b.ID, "acme.example.test", token), "both organizations claim the domain")
 	require.NoError(t, sysExec(verify, a.ID))
@@ -133,13 +139,17 @@ func TestMigration00781(t *testing.T) {
 	require.NoError(t, sysExec("UPDATE org_domain SET verified_at = NULL WHERE org_id = $1", a.ID))
 	require.NoError(t, sysExec(verify, b.ID), "free again once A lost it")
 
-	for _, sql := range []string{"UPDATE org_domain SET verified_at = NULL WHERE id = $1", "DELETE FROM org_domain WHERE id = $1"} {
+	for _, sql := range []string{"UPDATE org_domain SET verified_at = NULL WHERE id = $1", "UPDATE org_domain SET missing_since = now() WHERE id = $1",
+		"DELETE FROM org_domain WHERE id = $1"} {
 		n, err := d.inOrg(t, a.ID, a.Owner, sql, b.DomainID)
 		require.NoError(t, err)
 		assert.Zero(t, n, sql)
 	}
 	_, err := d.inOrg(t, a.ID, a.Owner, insert, a.ID, "own.example.test", token)
 	require.NoError(t, err, "control: own domain")
+	n, err := d.inOrg(t, a.ID, a.Owner, "UPDATE org_domain SET missing_since = now() WHERE domain = 'own.example.test'")
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, n, "control: own row")
 	_, err = d.inOrg(t, a.ID, a.Owner, insert, b.ID, "foreign.example.test", token)
 	assert.Equal(t, "42501", sqlState(err))
 	_, err = d.inOrg(t, a.ID, a.Owner, "UPDATE org_domain SET org_id = $1 WHERE id = $2", b.ID, a.DomainID)

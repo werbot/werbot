@@ -23,8 +23,12 @@ message OrgDomain {
   string domain = 2; // lower case, punycode
   string token = 3;
   google.protobuf.Timestamp verified_at = 4; // unset: not verified
-  google.protobuf.Timestamp checked_at = 5; // the last DNS check that found the record; unset: none yet
+  google.protobuf.Timestamp checked_at = 5; // the last daily check, or the VerifyDomain that found the record; unset: none yet
   google.protobuf.Timestamp created_at = 6;
+  // Since when the checks of a verified domain find no record or get no
+  // answer from DNS; unset while the record is found. The verification ends
+  // 7 days after it.
+  google.protobuf.Timestamp missing_since = 7;
 }
 
 message ListDomainsRequest {}

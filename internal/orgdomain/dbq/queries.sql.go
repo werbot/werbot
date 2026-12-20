@@ -7,12 +7,13 @@ package dbq
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const addDomain = `-- name: AddDomain :one
-INSERT INTO org_domain (org_id, domain, token) VALUES ($1, $2, $3) RETURNING id, org_id, domain, token, verified_at, checked_at, created_at
+INSERT INTO org_domain (org_id, domain, token) VALUES ($1, $2, $3) RETURNING id, org_id, domain, token, verified_at, checked_at, missing_since, created_at
 `
 
 type AddDomainParams struct {
@@ -31,6 +32,7 @@ func (q *Queries) AddDomain(ctx context.Context, arg AddDomainParams) (OrgDomain
 		&i.Token,
 		&i.VerifiedAt,
 		&i.CheckedAt,
+		&i.MissingSince,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -64,7 +66,7 @@ func (q *Queries) DeleteDomain(ctx context.Context, arg DeleteDomainParams) (str
 }
 
 const getDomain = `-- name: GetDomain :one
-SELECT id, org_id, domain, token, verified_at, checked_at, created_at FROM org_domain WHERE id = $1 AND org_id = $2
+SELECT id, org_id, domain, token, verified_at, checked_at, missing_since, created_at FROM org_domain WHERE id = $1 AND org_id = $2
 `
 
 type GetDomainParams struct {
@@ -82,13 +84,14 @@ func (q *Queries) GetDomain(ctx context.Context, arg GetDomainParams) (OrgDomain
 		&i.Token,
 		&i.VerifiedAt,
 		&i.CheckedAt,
+		&i.MissingSince,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const listDomains = `-- name: ListDomains :many
-SELECT id, org_id, domain, token, verified_at, checked_at, created_at FROM org_domain WHERE org_id = $1 ORDER BY domain
+SELECT id, org_id, domain, token, verified_at, checked_at, missing_since, created_at FROM org_domain WHERE org_id = $1 ORDER BY domain
 `
 
 func (q *Queries) ListDomains(ctx context.Context, orgID uuid.UUID) ([]OrgDomain, error) {
@@ -107,7 +110,54 @@ func (q *Queries) ListDomains(ctx context.Context, orgID uuid.UUID) ([]OrgDomain
 			&i.Token,
 			&i.VerifiedAt,
 			&i.CheckedAt,
+			&i.MissingSince,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDue = `-- name: ListDue :many
+SELECT id, domain, token, checked_at FROM org_domain
+WHERE verified_at IS NOT NULL AND (checked_at IS NULL OR checked_at <= $1::timestamptz)
+ORDER BY checked_at NULLS FIRST, id LIMIT $2
+`
+
+type ListDueParams struct {
+	Due      time.Time
+	PageSize int32
+}
+
+type ListDueRow struct {
+	ID        uuid.UUID
+	Domain    string
+	Token     string
+	CheckedAt *time.Time
+}
+
+// The job (dbx.System): verified domains of every organization whose last
+// check is at least RecheckEvery old, never checked first, then the oldest.
+// Every lookup moves checked_at, so the next page starts from the top.
+func (q *Queries) ListDue(ctx context.Context, arg ListDueParams) ([]ListDueRow, error) {
+	rows, err := q.db.Query(ctx, listDue, arg.Due, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDueRow
+	for rows.Next() {
+		var i ListDueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Domain,
+			&i.Token,
+			&i.CheckedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -130,10 +180,68 @@ func (q *Queries) LockOrgDomains(ctx context.Context, orgID uuid.UUID) error {
 	return err
 }
 
+const markFound = `-- name: MarkFound :execrows
+UPDATE org_domain SET checked_at = $1::timestamptz, missing_since = NULL
+WHERE id = $2 AND verified_at IS NOT NULL AND checked_at IS NOT DISTINCT FROM $3::timestamptz
+`
+
+type MarkFoundParams struct {
+	Now  time.Time
+	ID   uuid.UUID
+	Read *time.Time
+}
+
+// The job found the record. The writes of the job apply only to the row as
+// it was read (checked_at @read): a domain verified again, checked by another
+// run, unverified or deleted meanwhile keeps what that change wrote.
+func (q *Queries) MarkFound(ctx context.Context, arg MarkFoundParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markFound, arg.Now, arg.ID, arg.Read)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markMissing = `-- name: MarkMissing :one
+UPDATE org_domain SET checked_at = $1::timestamptz,
+    verified_at = CASE WHEN missing_since <= $2::timestamptz THEN NULL ELSE verified_at END,
+    missing_since = CASE WHEN missing_since <= $2::timestamptz THEN NULL ELSE coalesce(missing_since, $1::timestamptz) END
+WHERE id = $3 AND verified_at IS NOT NULL AND checked_at IS NOT DISTINCT FROM $4::timestamptz
+RETURNING org_id, domain, (verified_at IS NULL)::boolean AS lost
+`
+
+type MarkMissingParams struct {
+	Now    time.Time
+	Cutoff time.Time
+	ID     uuid.UUID
+	Read   *time.Time
+}
+
+type MarkMissingRow struct {
+	OrgID  uuid.UUID
+	Domain string
+	Lost   bool
+}
+
+// The job found no record or got no answer: the row of misses starts now, and
+// once it is UnverifyAfter old (@cutoff) the verification ends. Same guard as
+// MarkFound. lost: the verification ended.
+func (q *Queries) MarkMissing(ctx context.Context, arg MarkMissingParams) (MarkMissingRow, error) {
+	row := q.db.QueryRow(ctx, markMissing,
+		arg.Now,
+		arg.Cutoff,
+		arg.ID,
+		arg.Read,
+	)
+	var i MarkMissingRow
+	err := row.Scan(&i.OrgID, &i.Domain, &i.Lost)
+	return i, err
+}
+
 const markVerified = `-- name: MarkVerified :one
-UPDATE org_domain SET verified_at = coalesce(verified_at, now()), checked_at = now()
+UPDATE org_domain SET verified_at = coalesce(verified_at, now()), checked_at = now(), missing_since = NULL
 WHERE id = $1 AND org_id = $2
-RETURNING id, org_id, domain, token, verified_at, checked_at, created_at
+RETURNING id, org_id, domain, token, verified_at, checked_at, missing_since, created_at
 `
 
 type MarkVerifiedParams struct {
@@ -153,6 +261,7 @@ func (q *Queries) MarkVerified(ctx context.Context, arg MarkVerifiedParams) (Org
 		&i.Token,
 		&i.VerifiedAt,
 		&i.CheckedAt,
+		&i.MissingSince,
 		&i.CreatedAt,
 	)
 	return i, err

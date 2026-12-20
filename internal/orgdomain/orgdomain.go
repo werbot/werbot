@@ -20,18 +20,21 @@ import (
 const (
 	MaxPerOrg     = 20                 // domains of one organization
 	RecheckEvery  = 24 * time.Hour     // of a verified domain
-	UnverifyAfter = 7 * 24 * time.Hour // without the TXT record
+	UnverifyAfter = 7 * 24 * time.Hour // since the first check that found no TXT record
 	LookupTimeout = 5 * time.Second
 	VerifyPerOrg  = 30 // checks (Verify) of one organization a minute
 )
 
 // Domain is an email domain of an organization; VerifiedAt is nil until its
-// TXT record was found, CheckedAt is the last check that found it.
+// TXT record was found, CheckedAt is the last lookup by the job, or the Verify
+// that found the record (nil: never) and MissingSince the first check of the
+// row of checks that found no record or got no answer, nil while the record
+// is found.
 type Domain struct {
-	ID                    uuid.UUID
-	Domain, Token         string
-	VerifiedAt, CheckedAt *time.Time
-	CreatedAt             time.Time
+	ID                                  uuid.UUID
+	Domain, Token                       string
+	VerifiedAt, CheckedAt, MissingSince *time.Time
+	CreatedAt                           time.Time
 }
 
 // Normalize returns the stored form of s: trimmed, lower case, without the

@@ -24,13 +24,17 @@ const (
 )
 
 type OrgDomain struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Domain        string                 `protobuf:"bytes,2,opt,name=domain,proto3" json:"domain,omitempty"` // lower case, punycode
-	Token         string                 `protobuf:"bytes,3,opt,name=token,proto3" json:"token,omitempty"`
-	VerifiedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=verified_at,json=verifiedAt,proto3" json:"verified_at,omitempty"` // unset: not verified
-	CheckedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`    // the last DNS check that found the record; unset: none yet
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Domain     string                 `protobuf:"bytes,2,opt,name=domain,proto3" json:"domain,omitempty"` // lower case, punycode
+	Token      string                 `protobuf:"bytes,3,opt,name=token,proto3" json:"token,omitempty"`
+	VerifiedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=verified_at,json=verifiedAt,proto3" json:"verified_at,omitempty"` // unset: not verified
+	CheckedAt  *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`    // the last daily check, or the VerifyDomain that found the record; unset: none yet
+	CreatedAt  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Since when the checks of a verified domain find no record or get no
+	// answer from DNS; unset while the record is found. The verification ends
+	// 7 days after it.
+	MissingSince  *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=missing_since,json=missingSince,proto3" json:"missing_since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -103,6 +107,13 @@ func (x *OrgDomain) GetCheckedAt() *timestamppb.Timestamp {
 func (x *OrgDomain) GetCreatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *OrgDomain) GetMissingSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.MissingSince
 	}
 	return nil
 }
@@ -447,7 +458,7 @@ var File_werbot_v1_organization_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_organization_proto_rawDesc = "" +
 	"\n" +
-	"\x1cwerbot/v1/organization.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfc\x01\n" +
+	"\x1cwerbot/v1/organization.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbd\x02\n" +
 	"\tOrgDomain\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06domain\x18\x02 \x01(\tR\x06domain\x12\x14\n" +
@@ -457,7 +468,8 @@ const file_werbot_v1_organization_proto_rawDesc = "" +
 	"\n" +
 	"checked_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x129\n" +
 	"\n" +
-	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x14\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12?\n" +
+	"\rmissing_since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\fmissingSince\"\x14\n" +
 	"\x12ListDomainsRequest\"E\n" +
 	"\x13ListDomainsResponse\x12.\n" +
 	"\adomains\x18\x01 \x03(\v2\x14.werbot.v1.OrgDomainR\adomains\"4\n" +
@@ -509,22 +521,23 @@ var file_werbot_v1_organization_proto_depIdxs = []int32{
 	9,  // 0: werbot.v1.OrgDomain.verified_at:type_name -> google.protobuf.Timestamp
 	9,  // 1: werbot.v1.OrgDomain.checked_at:type_name -> google.protobuf.Timestamp
 	9,  // 2: werbot.v1.OrgDomain.created_at:type_name -> google.protobuf.Timestamp
-	0,  // 3: werbot.v1.ListDomainsResponse.domains:type_name -> werbot.v1.OrgDomain
-	0,  // 4: werbot.v1.AddDomainResponse.domain:type_name -> werbot.v1.OrgDomain
-	0,  // 5: werbot.v1.VerifyDomainResponse.domain:type_name -> werbot.v1.OrgDomain
-	1,  // 6: werbot.v1.OrganizationService.ListDomains:input_type -> werbot.v1.ListDomainsRequest
-	3,  // 7: werbot.v1.OrganizationService.AddDomain:input_type -> werbot.v1.AddDomainRequest
-	5,  // 8: werbot.v1.OrganizationService.VerifyDomain:input_type -> werbot.v1.VerifyDomainRequest
-	7,  // 9: werbot.v1.OrganizationService.DeleteDomain:input_type -> werbot.v1.DeleteDomainRequest
-	2,  // 10: werbot.v1.OrganizationService.ListDomains:output_type -> werbot.v1.ListDomainsResponse
-	4,  // 11: werbot.v1.OrganizationService.AddDomain:output_type -> werbot.v1.AddDomainResponse
-	6,  // 12: werbot.v1.OrganizationService.VerifyDomain:output_type -> werbot.v1.VerifyDomainResponse
-	8,  // 13: werbot.v1.OrganizationService.DeleteDomain:output_type -> werbot.v1.DeleteDomainResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	9,  // 3: werbot.v1.OrgDomain.missing_since:type_name -> google.protobuf.Timestamp
+	0,  // 4: werbot.v1.ListDomainsResponse.domains:type_name -> werbot.v1.OrgDomain
+	0,  // 5: werbot.v1.AddDomainResponse.domain:type_name -> werbot.v1.OrgDomain
+	0,  // 6: werbot.v1.VerifyDomainResponse.domain:type_name -> werbot.v1.OrgDomain
+	1,  // 7: werbot.v1.OrganizationService.ListDomains:input_type -> werbot.v1.ListDomainsRequest
+	3,  // 8: werbot.v1.OrganizationService.AddDomain:input_type -> werbot.v1.AddDomainRequest
+	5,  // 9: werbot.v1.OrganizationService.VerifyDomain:input_type -> werbot.v1.VerifyDomainRequest
+	7,  // 10: werbot.v1.OrganizationService.DeleteDomain:input_type -> werbot.v1.DeleteDomainRequest
+	2,  // 11: werbot.v1.OrganizationService.ListDomains:output_type -> werbot.v1.ListDomainsResponse
+	4,  // 12: werbot.v1.OrganizationService.AddDomain:output_type -> werbot.v1.AddDomainResponse
+	6,  // 13: werbot.v1.OrganizationService.VerifyDomain:output_type -> werbot.v1.VerifyDomainResponse
+	8,  // 14: werbot.v1.OrganizationService.DeleteDomain:output_type -> werbot.v1.DeleteDomainResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_organization_proto_init() }

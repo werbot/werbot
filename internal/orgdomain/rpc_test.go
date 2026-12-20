@@ -79,3 +79,21 @@ func TestDomainRequestRules(t *testing.T) {
 	assert.NoError(t, protovalidate.Validate(&werbotv1.DeleteDomainRequest{Id: id}))
 	assert.Error(t, protovalidate.Validate(&werbotv1.DeleteDomainRequest{Id: "x"}))
 }
+
+// TestRPCMissingSince: a domain in a row of misses shows since when; one
+// whose record is found shows none.
+func TestRPCMissingSince(t *testing.T) {
+	s := newStand(t)
+	h := orgdomain.NewHandler(s.svc)
+	owner := ownerOf(t, s.a)
+	now := clock()
+	list := func() *werbotv1.OrgDomain {
+		res, err := h.ListDomains(owner, connect.NewRequest(&werbotv1.ListDomainsRequest{}))
+		require.NoError(t, err)
+		require.Len(t, res.Msg.GetDomains(), 1)
+		return res.Msg.GetDomains()[0]
+	}
+	assert.Nil(t, list().GetMissingSince(), "control: no miss")
+	s.state(t, s.a.DomainID, now, 2*day, 3*day)
+	assert.Equal(t, now.Add(-3*day), list().GetMissingSince().AsTime().Local())
+}
