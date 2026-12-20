@@ -65,7 +65,7 @@ func (q *Queries) DeleteOrgUserSessions(ctx context.Context, arg DeleteOrgUserSe
 
 const getMemberByEmail = `-- name: GetMemberByEmail :one
 SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = $1 AND lower(u.email) = $2
+WHERE m.org_id = $1 AND lower(u.email) = $2 FOR NO KEY UPDATE OF u
 `
 
 type GetMemberByEmailParams struct {
@@ -73,6 +73,8 @@ type GetMemberByEmailParams struct {
 	Email string
 }
 
+// The user stays locked as by LockUser, so the email cannot move away after the
+// match; one whose email changed meanwhile is no row.
 func (q *Queries) GetMemberByEmail(ctx context.Context, arg GetMemberByEmailParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getMemberByEmail, arg.OrgID, arg.Email)
 	var id uuid.UUID

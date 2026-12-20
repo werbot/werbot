@@ -11,6 +11,70 @@ import (
 	"github.com/google/uuid"
 )
 
+const lockInstanceAdmins = `-- name: LockInstanceAdmins :many
+SELECT u.id, EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.disabled_at IS NULL)::bool AS can_sign_in
+FROM users u
+WHERE u.instance_admin AND EXISTS (SELECT 1 FROM users c WHERE c.id = $1 AND c.instance_admin)
+ORDER BY u.id FOR NO KEY UPDATE OF u
+`
+
+type LockInstanceAdminsRow struct {
+	ID        uuid.UUID
+	CanSignIn bool
+}
+
+// Every instance admin when user_id is one, else no row and no lock. One who
+// cannot sign in (no enabled membership) does not count as the remaining one.
+// NO KEY: rows that refer to the other admins are still inserted meanwhile.
+func (q *Queries) LockInstanceAdmins(ctx context.Context, userID uuid.UUID) ([]LockInstanceAdminsRow, error) {
+	rows, err := q.db.Query(ctx, lockInstanceAdmins, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockInstanceAdminsRow
+	for rows.Next() {
+		var i LockInstanceAdminsRow
+		if err := rows.Scan(&i.ID, &i.CanSignIn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockLoginMember = `-- name: LockLoginMember :one
+WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $2 FOR SHARE)
+SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled
+FROM u JOIN membership m ON m.user_id = u.id
+WHERE m.org_id = $1 FOR SHARE OF m
+`
+
+type LockLoginMemberParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+type LockLoginMemberRow struct {
+	Role     string
+	Disabled bool
+}
+
+// The user, then the membership, both FOR SHARE (lock order: ensureDeletable):
+// a change of the account (a new password) or of the role, the removal and the
+// deletion of the account wait for the session, parallel logins of the user do
+// not. A transaction that changes the user later takes LockUser first: of two
+// that upgrade this lock one deadlocks.
+func (q *Queries) LockLoginMember(ctx context.Context, arg LockLoginMemberParams) (LockLoginMemberRow, error) {
+	row := q.db.QueryRow(ctx, lockLoginMember, arg.OrgID, arg.UserID)
+	var i LockLoginMemberRow
+	err := row.Scan(&i.Role, &i.Disabled)
+	return i, err
+}
+
 const lockUser = `-- name: LockUser :exec
 SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE
 `

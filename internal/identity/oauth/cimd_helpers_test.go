@@ -121,7 +121,7 @@ func newCIMDStandWith(t *testing.T, allowed func(context.Context, uuid.UUID) ([]
 	agents := newAgents(time.Hour)
 	agents.limits = &werbotv1.AgentLimits{MaxActions: 7, MaxConcurrent: 2}
 	p, srv := serveWith(t, app, keys, agents, "", oauth.NewCIMDResolver(app, doc.testHTTPClient(), allowed))
-	fx := dbtest.Seed(t, pool)
+	fx := seedFixture(t, pool)
 	agents.agentID = dbtest.Agent(t, pool, fx.OrgID, fx.MemberID, "claude-code")
 	return cimdStand{stand: stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: fx}, doc: doc, resource: srv.URL + "/mcp", agents: agents}
 }

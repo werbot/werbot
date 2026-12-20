@@ -23,16 +23,27 @@ import (
 // account), membership (the owners, then the member), agent, then the other
 // rows of the user. A transaction that inserts a row referring to a user, or
 // changes the user, after it locked a later row of that user locks the user
-// first: lockLoginMember, consumeToken, linkExternal, joinInvited, Provision,
-// storePasskey and GenerateRecoveryCodes here, a session start and a
-// break-glass request in internal/session and internal/access.
+// first: lockLoginMember, consumeToken, externalUser, linkExternal, joinInvited,
+// lockPassword, Provision, storePasskey and GenerateRecoveryCodes here, openSession and
+// lockCaller in the oauth package, a session start and a break-glass request in
+// internal/session and internal/access.
+//
+// How strong the lock on the user is:
+//   - FOR UPDATE: the deletion;
+//   - FOR NO KEY UPDATE (LockUser): whatever changes the user later, such as a
+//     new password or email, a provider login or an accepted invitation;
+//   - FOR SHARE: what opens a session or approves one (a password login, a switch,
+//     the consent and exchange of a CLI login, a new agent profile). It and
+//     a new password wait for each other, so whichever comes second sees what
+//     the first did. Never change the user under it alone: two such
+//     transactions deadlock;
+//   - FOR KEY SHARE: a session start and a break-glass request, which wait for
+//     the deletion only.
 //
 // Older paths lock a child row first, so a deletion of the same account can
 // deadlock with them, and PostgreSQL rolls one of the two back. Among them:
-//   - agent before membership: a new agent profile;
 //   - a factor, ceremony or challenge before membership: the confirmation of a TOTP
 //     enrollment, a step-up, an MFA challenge;
-//   - the code before membership: the code and device exchange of a CLI login;
 //   - the approval before user and membership: a decision;
 //   - the SCIM user before membership: a SCIM update or delete (Enterprise).
 func ensureDeletable(ctx context.Context, st *dbq.Queries, userID uuid.UUID) error {

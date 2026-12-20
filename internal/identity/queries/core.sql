@@ -95,8 +95,8 @@ UPDATE users SET name = @name, email = coalesce(sqlc.narg(email), email), update
     email_verified_at = CASE WHEN coalesce(sqlc.narg(email), email) = email THEN email_verified_at END
 WHERE id = @id;
 
--- name: GetPasswordHash :one
-SELECT password_hash FROM users WHERE id = @id;
+-- name: GetCredentials :one
+SELECT email, password_hash FROM users WHERE id = @id;
 
 -- name: DeleteOtherUserSessions :exec
 DELETE FROM user_session WHERE user_id = @user_id AND id <> @keep_id;
@@ -105,15 +105,6 @@ DELETE FROM user_session WHERE user_id = @user_id AND id <> @keep_id;
 -- The enabled owners: a disabled owner never counts as the remaining one.
 -- Fixed lock order (user_id) keeps concurrent owner changes deadlock-free.
 SELECT user_id FROM membership WHERE org_id = @org_id AND role = 'owner' AND disabled_at IS NULL ORDER BY user_id FOR UPDATE;
-
--- name: LockInstanceAdmins :many
--- Every instance admin when user_id is one, else no row and no lock. One who
--- cannot sign in (no enabled membership) does not count as the remaining one.
--- NO KEY: rows that refer to the other admins are still inserted meanwhile.
-SELECT u.id, EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.disabled_at IS NULL)::bool AS can_sign_in
-FROM users u
-WHERE u.instance_admin AND EXISTS (SELECT 1 FROM users c WHERE c.id = @user_id AND c.instance_admin)
-ORDER BY u.id FOR NO KEY UPDATE OF u;
 
 -- name: DeleteUser :exec
 DELETE FROM users WHERE id = @id;
@@ -301,42 +292,3 @@ SELECT role, (disabled_at IS NOT NULL)::bool AS disabled FROM membership WHERE o
 -- werbot_system sees the other organizations.
 SELECT (EXISTS (SELECT 1 FROM membership WHERE user_id = @user_id AND org_id <> @org_id)
     OR EXISTS (SELECT 1 FROM users WHERE id = @user_id AND instance_admin))::bool AS shared;
-
--- name: LockLoginMember :one
--- The user FOR KEY SHARE, then the membership FOR SHARE (lock order:
--- ensureDeletable): a change of the role, the removal and the deletion of the
--- account wait for the session, parallel logins of the user do not.
-WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = @user_id FOR KEY SHARE)
-SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled
-FROM u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = @org_id FOR SHARE OF m;
-
--- name: ListCLISessions :many
--- Agent profiles are listed with their agent; MCP client sessions here.
-SELECT id, user_id, client_id, hostname, ip, created_at, last_used_at, expires_at, absolute_expires_at
-FROM cli_session
-WHERE org_id = @org_id AND user_id = @user_id AND revoked_at IS NULL AND (agent_id IS NULL OR client_id <> 'werbot-cli')
-  AND expires_at > now() AND absolute_expires_at > now()
-ORDER BY created_at DESC;
-
--- name: RevokeCLISession :execrows
--- A manager revokes any session of the organization, others only their own.
-UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
-WHERE id = @id AND org_id = @org_id AND revoked_at IS NULL AND (@manager::bool OR user_id = @user_id);
-
--- name: RevokeUserCLISessions :many
--- A new password or email ends the user's CLI sessions in every organization but keep_id.
-UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
-WHERE user_id = @user_id AND id <> @keep_id AND revoked_at IS NULL
-RETURNING id;
-
--- name: LookupCertUser :one
--- An SSH certificate: its live cli_session, the member, the principal login. Team sub-select as LookupLoginUser.
-SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
-       (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
-        WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
-FROM cli_session c
-JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
-JOIN users u ON u.id = c.user_id
-WHERE c.id = @id AND c.org_id = @org_id AND c.user_id = @user_id AND u.login = @login
-  AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now();

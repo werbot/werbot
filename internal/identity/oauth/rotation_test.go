@@ -46,7 +46,7 @@ func newStoreStand(t *testing.T) storeStand {
 	keys, err := oauth.LoadKeys(context.Background(), app, testBox(t), stores)
 	require.NoError(t, err)
 	p, srv := serveProvider(t, app, keys, nil, "")
-	s := stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
+	s := stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: seedFixture(t, pool)}
 	return storeStand{stand: s, st: st, stores: stores}
 }
 

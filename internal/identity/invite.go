@@ -151,16 +151,16 @@ func (s *Service) inviteSession(ctx context.Context, st *dbq.Queries, userID uui
 	return s.createSession(ctx, st, userID, *c.OrgID, false, userAgent)
 }
 
-// inviteeUser returns the user with email after checking in.Password (a user
-// without a password never passes), or creates one from in when no user has
-// that email.
+// inviteeUser returns the user with email, locked, after checking in.Password
+// (a user without a password never passes), or creates one from in when no user
+// has that email.
 func (s *Service) inviteeUser(ctx context.Context, st *dbq.Queries, email string, in AcceptInput) (uuid.UUID, error) {
 	u, err := st.GetLoginUser(ctx, email)
 	if err == nil {
 		if err := inviteePassword(ctx, u.PasswordHash, in.Password); err != nil {
 			return uuid.Nil, err
 		}
-		return u.ID, nil
+		return u.ID, lockPassword(ctx, st, u.ID, credentials{Email: email, PasswordHash: u.PasswordHash}, errInvalidCredentials)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, err

@@ -113,6 +113,9 @@ func (p *Provider) ApproveAuthRequest(ctx context.Context, pr principal.Principa
 		return p.approveCIMD(ctx, pr, id, r)
 	}
 	return p.decide(ctx, id, func(q *dbq.Queries) (int64, error) {
+		if err := lockCaller(ctx, q, pr); err != nil {
+			return 0, err
+		}
 		return q.ApproveAuthRequest(ctx, dbq.ApproveAuthRequestParams{ID: id, UserID: &pr.UserID, OrgID: &pr.OrgID, IdpBound: pr.IdPBound})
 	})
 }
@@ -124,6 +127,21 @@ func (p *Provider) DenyAuthRequest(ctx context.Context, pr principal.Principal, 
 		return "", err
 	}
 	return p.decide(ctx, id, func(q *dbq.Queries) (int64, error) { return q.DenyAuthRequest(ctx, id) })
+}
+
+// lockCaller locks pr's user for a transaction that opens a CLI session or
+// approves one, and refuses a caller whose own session has ended since the
+// request was authenticated. A new password ends what it finds, so it waits for
+// the transaction; a transaction that waited for it finds no session.
+func lockCaller(ctx context.Context, q *dbq.Queries, pr principal.Principal) error {
+	if err := q.LockUserShared(ctx, &pr.UserID); err != nil {
+		return err
+	}
+	live, err := q.IsSessionLive(ctx, dbq.IsSessionLiveParams{SessionID: pr.SessionID, CliSessionID: pr.CLISessionID, UserID: pr.UserID})
+	if err == nil && !live {
+		return apperr.ErrUnauthenticated
+	}
+	return err
 }
 
 // decide runs the update of a pending request; no row is ErrNotFound.

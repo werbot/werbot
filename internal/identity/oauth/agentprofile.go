@@ -67,6 +67,9 @@ func (p *Provider) CreateAgentProfile(ctx context.Context, pr principal.Principa
 	out := AgentProfile{AgentID: agentID, SponsorID: pr.UserID, Label: cleanText(label, maxHostname)}
 	err := dbx.InOrg(ctx, p.pool, pr.OrgID, pr.UserID, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
+		if err := lockCaller(ctx, q, pr); err != nil {
+			return err
+		}
 		name, ttl, err := lockProfileAgent(ctx, q, pr, agentID, ttl)
 		if err != nil {
 			return err

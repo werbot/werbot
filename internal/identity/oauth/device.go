@@ -30,7 +30,10 @@ var (
 
 // deviceGrant is the approved code a poll found: the token step of the same
 // request consumes it.
-type deviceGrant struct{ id, orgID uuid.UUID }
+type deviceGrant struct {
+	id, orgID uuid.UUID
+	userID    *uuid.UUID
+}
 
 // StoreDeviceAuthorization implements op.DeviceAuthorizationStorage; the
 // scopes follow the loopback rule (offline_access required).
@@ -64,7 +67,7 @@ func (s *storage) GetDeviceAuthorizatonState(ctx context.Context, clientID, devi
 		// zero Expires: already past
 	case r.Status == "approved" && r.OrgID != nil: // approve always sets org_id; without it, stay pending
 		st.Done, st.Subject, st.Audience = true, r.UserID.String(), []string{Audience}
-		requestInfo(ctx).device = &deviceGrant{id: r.ID, orgID: *r.OrgID}
+		requestInfo(ctx).device = &deviceGrant{id: r.ID, orgID: *r.OrgID, userID: r.UserID}
 	default: // pending
 		st.Expires = r.ExpiresAt
 	}
@@ -99,7 +102,7 @@ func (s *storage) exchangeDevice(ctx context.Context) (string, string, time.Time
 	if d == nil {
 		return "", "", time.Time{}, oidc.ErrInvalidGrant()
 	}
-	return s.openSession(ctx, "device", func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
+	return s.openSession(ctx, "device", d.userID, func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
 		r, err := q.ConsumeDeviceCode(ctx, d.id)
 		return dbq.ConsumeAuthRequestRow(r), err
 	})
@@ -144,6 +147,9 @@ func (p *Provider) ApproveDeviceCode(ctx context.Context, pr principal.Principal
 		return err
 	}
 	return p.update(ctx, errNoDevice, func(q *dbq.Queries) (int64, error) {
+		if err := lockCaller(ctx, q, pr); err != nil {
+			return 0, err
+		}
 		return q.ApproveDeviceCode(ctx, dbq.ApproveDeviceCodeParams{UserCode: code, UserID: &pr.UserID, OrgID: &pr.OrgID, IdpBound: pr.IdPBound})
 	})
 }

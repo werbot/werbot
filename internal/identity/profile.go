@@ -46,13 +46,18 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 	if err != nil {
 		return User{}, err
 	}
-	newEmail, err := s.checkEmailChange(ctx, p, normalizeEmail(email), currentPassword)
+	newEmail, was, err := s.checkEmailChange(ctx, p, normalizeEmail(email), currentPassword)
 	if err != nil {
 		return User{}, err
 	}
 	var u User
 	err = s.profileTx(ctx, p, newEmail != nil, func(tx pgx.Tx) error {
 		st := newStore(tx)
+		if newEmail != nil {
+			if err := lockPassword(ctx, st, p.UserID, was, errWrongPassword); err != nil {
+				return err
+			}
+		}
 		if err := st.UpdateProfile(ctx, dbq.UpdateProfileParams{ID: p.UserID, Name: name, Email: newEmail}); err != nil {
 			return err
 		}
@@ -83,10 +88,10 @@ func (s *Service) endOldEmail(ctx context.Context, tx pgx.Tx, p principal.Princi
 	if err := st.DeleteOtherUserSessions(ctx, dbq.DeleteOtherUserSessionsParams{UserID: p.UserID, KeepID: p.SessionID}); err != nil {
 		return err
 	}
-	if err := st.VoidPasswordResetTokens(ctx, p.UserID); err != nil {
+	if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: p.UserID, Kind: tokenPasswordReset}); err != nil {
 		return err
 	}
-	return s.revokeOtherCLISessions(ctx, tx, p.UserID, p.CLISessionID, "email_changed")
+	return s.endOtherSignIns(ctx, tx, p.UserID, p.CLISessionID, "email_changed")
 }
 
 // profileTx runs fn, a profile update of p, in p's organization; an email
@@ -100,28 +105,28 @@ func (s *Service) profileTx(ctx context.Context, p principal.Principal, emailCha
 }
 
 // checkEmailChange returns &email when it differs from the caller's email and
-// password is the current one, or nil when the email stays. The password is
-// verified outside any transaction: argon2 holds no connection.
-func (s *Service) checkEmailChange(ctx context.Context, p principal.Principal, email, password string) (*string, error) {
-	var hash string
-	changed := false
-	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		u, err := readProfile(ctx, st, p)
-		if err != nil || u.Email == email {
-			return err
-		}
-		changed = true
-		hash, err = st.GetPasswordHash(ctx, p.UserID)
+// password is the current one, or nil when the email stays. was are the
+// credentials it compared with.
+func (s *Service) checkEmailChange(ctx context.Context, p principal.Principal, email, password string) (newEmail *string, was credentials, err error) {
+	was, err = s.credentials(ctx, p)
+	if err != nil || was.Email == email {
+		return nil, was, err
+	}
+	return &email, was, checkCurrentPassword(ctx, was.PasswordHash, password)
+}
+
+// credentials reads those of p. The caller checks the password outside any
+// transaction (argon2 holds no connection), and the transaction that relies on
+// the answer calls lockPassword.
+func (s *Service) credentials(ctx context.Context, p principal.Principal) (c credentials, err error) {
+	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) (err error) {
+		c, err = newStore(tx).GetCredentials(ctx, p.UserID)
 		return err
 	})
-	if err != nil || !changed {
-		return nil, err
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = apperr.ErrUnauthenticated
 	}
-	if err := checkCurrentPassword(ctx, hash, password); err != nil {
-		return nil, err
-	}
-	return &email, nil
+	return c, err
 }
 
 // ChangePassword sets a new password after checking the current one and
@@ -137,16 +142,20 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 	if err := validatePassword(next); err != nil {
 		return err
 	}
+	was, err := s.credentials(ctx, p)
+	if err != nil {
+		return err
+	}
+	if err := checkCurrentPassword(ctx, was.PasswordHash, current); err != nil {
+		return err
+	}
+	hash, err := hashPassword(ctx, next)
+	if err != nil {
+		return err
+	}
 	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
 		st := newStore(tx)
-		hash, err := st.GetPasswordHash(ctx, p.UserID)
-		if err != nil {
-			return err
-		}
-		if err := checkCurrentPassword(ctx, hash, current); err != nil {
-			return err
-		}
-		if hash, err = hashPassword(ctx, next); err != nil {
+		if err := lockPassword(ctx, st, p.UserID, was, errWrongPassword); err != nil {
 			return err
 		}
 		if err := st.UpdateUserPassword(ctx, dbq.UpdateUserPasswordParams{ID: p.UserID, PasswordHash: hash}); err != nil {
@@ -155,7 +164,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 		if err := st.DeleteOtherUserSessions(ctx, dbq.DeleteOtherUserSessionsParams{UserID: p.UserID, KeepID: p.SessionID}); err != nil {
 			return err
 		}
-		if err := s.revokeOtherCLISessions(ctx, tx, p.UserID, p.CLISessionID, "password_reset"); err != nil {
+		if err := s.endOtherSignIns(ctx, tx, p.UserID, p.CLISessionID, "password_reset"); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, "profile.password_change", p.OrgID, p.UserID)

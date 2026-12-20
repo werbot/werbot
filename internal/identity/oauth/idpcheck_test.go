@@ -27,7 +27,7 @@ func idpStand(t *testing.T) (stand, *oidctest.OP) {
 	ctx := context.Background()
 	app, _ := dbtest.New(t)
 	pool := dbtest.SystemPool(t, app)
-	fx := dbtest.Seed(t, pool)
+	fx := seedFixture(t, pool)
 	box := testBox(t)
 	keys := loadKeys(t, app)
 	op := oidctest.NewOP(t)

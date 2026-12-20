@@ -108,7 +108,7 @@ func TestPasswordLoginDuringPolicyChange(t *testing.T) {
 		t.Run(name+", login first", func(t *testing.T) {
 			s := newSignInStand(t, c.role, c.sso, false)
 			require.NoError(t, lockedDuring(t, s.pool, func() error { return c.commit(s) }, "", func(tx pgx.Tx) error {
-				res, _, err := s.svc.passwordSession(t.Context(), tx, s.bob, s.org, "test")
+				res, _, err := s.svc.passwordSession(t.Context(), tx, s.bob, s.org, credentials{Email: "bob@example.com", PasswordHash: testPasswordHash()}, "test")
 				return opened(res.Token, err)
 			}, nothing))
 			assert.Equal(t, 1, loginAudits(t, s.pool)-1, "control: the login committed") // olga's is the other
@@ -153,38 +153,39 @@ func TestSecondFactorDuringPolicyChange(t *testing.T) {
 	}
 }
 
-// TestParallelLoginsDoNotWait: a login ends while another one of the same user,
-// by password or through a provider, is still open.
+// TestParallelLoginsDoNotWait: a password login ends while another one of the
+// same user is still open.
 func TestParallelLoginsDoNotWait(t *testing.T) {
-	for name, first := range map[string]func(*testing.T, signInStand, pgx.Tx) error{
-		"password": func(t *testing.T, s signInStand, tx pgx.Tx) error {
-			res, _, err := s.svc.passwordSession(t.Context(), tx, s.bob, s.org, "test")
-			return opened(res.Token, err)
-		},
-		"provider": func(t *testing.T, s signInStand, tx pgx.Tx) error {
-			ref := linkRef(s.pool, s.org, seedProvider(t, s.pool, s.org, "Second", true))
+	s := newSignInStand(t, principal.RoleMember, false, false)
+	tx, err := s.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer tx.Rollback(context.WithoutCancel(t.Context())) //nolint:errcheck // a no-op after Commit
+	res, _, err := s.svc.passwordSession(t.Context(), tx, s.bob, s.org, credentials{Email: "bob@example.com", PasswordHash: testPasswordHash()}, "test")
+	require.NoError(t, opened(res.Token, err))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	res, err = s.svc.Login(ctx, "bob@example.com", testPassword, "test")
+	require.NoError(t, err, "the second login waits for the first")
+	assert.NotEmpty(t, res.Token)
+	require.NoError(t, tx.Commit(t.Context()))
+	assert.Equal(t, 2, sessionsOf(t, s.pool, s.bob))
+}
+
+// TestPasswordLoginDuringProviderLogin: a provider login may change the user
+// (LockUser), so a password login waits for the end of its transaction; then
+// both have their session.
+func TestPasswordLoginDuringProviderLogin(t *testing.T) {
+	s := newSignInStand(t, principal.RoleMember, false, false)
+	ref := linkRef(s.pool, s.org, seedProvider(t, s.pool, s.org, "Second", true))
+	require.NoError(t, lockedDuring(t, s.pool, func() error { _, err := s.login(); return err }, "",
+		func(tx pgx.Tx) error {
 			if _, err := s.svc.linkExternal(t.Context(), tx, ref, s.bob, externalIn("sub-bob", "bob@example.com")); err != nil {
 				return err
 			}
 			return opened(s.svc.externalSession(t.Context(), tx, ref, s.bob, "", "test"))
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := newSignInStand(t, principal.RoleMember, false, false)
-			tx, err := s.pool.Begin(t.Context())
-			require.NoError(t, err)
-			defer tx.Rollback(context.WithoutCancel(t.Context())) //nolint:errcheck // a no-op after Commit
-			require.NoError(t, first(t, s, tx))
-
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			res, err := s.svc.Login(ctx, "bob@example.com", testPassword, "test")
-			require.NoError(t, err, "the second login waits for the first")
-			assert.NotEmpty(t, res.Token)
-			require.NoError(t, tx.Commit(t.Context()))
-			assert.Equal(t, 2, sessionsOf(t, s.pool, s.bob))
-		})
-	}
+		}, nothing))
+	assert.Equal(t, 2, sessionsOf(t, s.pool, s.bob))
 }
 
 // TestParallelProviderLoginsChangeRole: two provider logins of one user whose

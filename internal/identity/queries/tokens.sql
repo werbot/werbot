@@ -13,9 +13,9 @@ UPDATE one_time_token SET used_at = now()
 WHERE token_hash = @token_hash AND kind = @kind AND used_at IS NULL AND expires_at > now()
 RETURNING org_id, user_id, email, role;
 
--- name: VoidPasswordResetTokens :exec
+-- name: VoidUserTokens :exec
 UPDATE one_time_token SET used_at = now()
-WHERE user_id = @user_id::uuid AND kind = 'password_reset' AND used_at IS NULL;
+WHERE user_id = @user_id::uuid AND kind = @kind AND used_at IS NULL;
 
 -- name: ListInvites :many
 SELECT email::text, role::text, expires_at FROM one_time_token

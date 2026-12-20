@@ -1,6 +1,8 @@
 -- name: GetMemberByEmail :one
+-- The user stays locked as by LockUser, so the email cannot move away after the
+-- match; one whose email changed meanwhile is no row.
 SELECT u.id FROM users u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = @org_id AND lower(u.email) = @email;
+WHERE m.org_id = @org_id AND lower(u.email) = @email FOR NO KEY UPDATE OF u;
 
 -- name: LoginTaken :one
 SELECT EXISTS (SELECT 1 FROM users WHERE login = @login);

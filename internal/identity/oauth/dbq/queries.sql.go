@@ -689,6 +689,26 @@ func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyPara
 	return err
 }
 
+const isSessionLive = `-- name: IsSessionLive :one
+SELECT (EXISTS (SELECT 1 FROM user_session s WHERE s.id = $1 AND s.user_id = $2)
+    OR EXISTS (SELECT 1 FROM cli_session c WHERE c.id = $3 AND c.user_id = $2 AND c.revoked_at IS NULL))::bool AS live
+`
+
+type IsSessionLiveParams struct {
+	SessionID    uuid.UUID
+	UserID       uuid.UUID
+	CliSessionID uuid.UUID
+}
+
+// Whether the browser or the CLI session of a caller has not ended since the
+// request was authenticated.
+func (q *Queries) IsSessionLive(ctx context.Context, arg IsSessionLiveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isSessionLive, arg.SessionID, arg.UserID, arg.CliSessionID)
+	var live bool
+	err := row.Scan(&live)
+	return live, err
+}
+
 const listAgentProfiles = `-- name: ListAgentProfiles :many
 SELECT c.id, a.id AS agent_id, a.name AS agent_name, c.user_id, c.hostname, c.created_at, c.last_used_at, c.expires_at, c.absolute_expires_at
 FROM cli_session c
@@ -841,6 +861,18 @@ func (q *Queries) LockSigningKey(ctx context.Context) (OauthSigningKey, error) {
 		&i.CryptoKeyID,
 	)
 	return i, err
+}
+
+const lockUserShared = `-- name: LockUserShared :exec
+SELECT id FROM users WHERE id = $1::uuid FOR SHARE
+`
+
+// The user before the rows that refer to it (lock order:
+// identity.ensureDeletable): a new password and the deletion of the account
+// wait for this transaction, other sign-ins of the user do not.
+func (q *Queries) LockUserShared(ctx context.Context, id *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUserShared, id)
+	return err
 }
 
 const logoutCLISession = `-- name: LogoutCLISession :one

@@ -153,13 +153,8 @@ func (s *Service) switchSession(ctx context.Context, tx pgx.Tx, p principal.Prin
 }
 
 // lockSwitchTarget is lockPasswordLogin that tells a missing membership from a
-// disabled one. LockUser comes first: a new password or email ends the sessions
-// of the user it sees, so it waits for a switch, or the switch for it. Password
-// logins wait for neither.
+// disabled one.
 func lockSwitchTarget(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) error {
-	if err := st.LockUser(ctx, userID); err != nil {
-		return err
-	}
 	err := lockPasswordLogin(ctx, st, orgID, userID)
 	if errors.Is(err, ErrMembershipDisabled) {
 		if _, merr := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID}); errors.Is(merr, pgx.ErrNoRows) {

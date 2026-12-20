@@ -52,7 +52,7 @@ func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 			return "", "", time.Time{}, errInvalidTarget()
 		}
 		// Of concurrent exchanges of one code exactly one deletes the row.
-		return s.openSession(ctx, "loopback", func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
+		return s.openSession(ctx, "loopback", req.UserID, func(q *dbq.Queries) (dbq.ConsumeAuthRequestRow, error) {
 			return q.ConsumeAuthRequest(ctx, dbq.ConsumeAuthRequestParams{ID: req.ID, CodeHash: req.codeHash})
 		})
 	case *op.DeviceAuthorizationState:
@@ -67,14 +67,17 @@ func (s *storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 	}
 }
 
-// openSession consumes an approved grant and opens its cli_session, audited
-// as cli.login of flow, in one transaction; a grant already consumed (or
-// ended) is invalid_grant.
-func (s *storage) openSession(ctx context.Context, flow string, consume func(*dbq.Queries) (dbq.ConsumeAuthRequestRow, error)) (string, string, time.Time, error) {
+// openSession consumes a grant that userID approved and opens its cli_session,
+// audited as cli.login of flow, in one transaction; a grant already consumed
+// (or ended, by a new password too) is invalid_grant.
+func (s *storage) openSession(ctx context.Context, flow string, userID *uuid.UUID, consume func(*dbq.Queries) (dbq.ConsumeAuthRequestRow, error)) (string, string, time.Time, error) {
 	raw, hash := newRefreshToken()
 	var id uuid.UUID
 	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
+		if err := q.LockUserShared(ctx, userID); err != nil {
+			return err
+		}
 		row, err := consume(q)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return oidc.ErrInvalidGrant().WithDescription("invalid code")

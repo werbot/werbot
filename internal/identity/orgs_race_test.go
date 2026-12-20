@@ -201,3 +201,21 @@ func TestLoginDuringSwitch(t *testing.T) {
 	require.NoError(t, tx.Commit(t.Context()))
 	assert.Equal(t, 2, sessionsOf(t, s.pool, s.bob))
 }
+
+// TestSwitchesOfTwoSessionsDoNotWait: nor does a switch of another session of
+// the user.
+func TestSwitchesOfTwoSessionsDoNotWait(t *testing.T) {
+	s := newSwitchStand(t, principal.RoleMember, false)
+	other := sessionOf(t, s.svc, sessionIn(t, s.svc, s.pool, s.bob, s.p.OrgID))
+	tx, err := s.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer tx.Rollback(context.WithoutCancel(t.Context())) //nolint:errcheck // a no-op after Commit
+	require.NoError(t, s.hold(tx))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	_, err = s.svc.SwitchOrganization(principal.With(ctx, other), s.org, "test")
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(t.Context()))
+	assert.Equal(t, 2, sessionsOf(t, s.pool, s.bob))
+}

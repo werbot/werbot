@@ -81,6 +81,18 @@ WHERE id = @id AND user_id IS NULL AND expires_at > now();
 UPDATE oauth_auth_request SET expires_at = now()
 WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
+-- name: LockUserShared :exec
+-- The user before the rows that refer to it (lock order:
+-- identity.ensureDeletable): a new password and the deletion of the account
+-- wait for this transaction, other sign-ins of the user do not.
+SELECT id FROM users WHERE id = sqlc.narg(id)::uuid FOR SHARE;
+
+-- name: IsSessionLive :one
+-- Whether the browser or the CLI session of a caller has not ended since the
+-- request was authenticated.
+SELECT (EXISTS (SELECT 1 FROM user_session s WHERE s.id = @session_id AND s.user_id = @user_id)
+    OR EXISTS (SELECT 1 FROM cli_session c WHERE c.id = @cli_session_id AND c.user_id = @user_id AND c.revoked_at IS NULL))::bool AS live;
+
 -- name: ConsumeAuthRequest :one
 -- Of concurrent exchanges of one code exactly one deletes the row.
 DELETE FROM oauth_auth_request

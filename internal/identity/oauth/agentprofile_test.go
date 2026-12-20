@@ -19,7 +19,7 @@ import (
 // newProfile creates a profile of agent for the member, its sponsor.
 func newProfile(t *testing.T, s stand, agent uuid.UUID) (oauth.AgentProfile, string) {
 	t.Helper()
-	prof, token, err := s.p.CreateAgentProfile(context.Background(), s.fx.Principal(s.fx.MemberID), agent, 0, "build-box")
+	prof, token, err := s.p.CreateAgentProfile(context.Background(), cookieAs(s.fx, s.fx.MemberID), agent, 0, "build-box")
 	require.NoError(t, err)
 	return prof, token
 }
@@ -32,7 +32,7 @@ func TestCreateAgentProfile(t *testing.T) {
 	ctx := context.Background()
 	agent := dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.MemberID, "ops")
 
-	prof, token, err := s.p.CreateAgentProfile(ctx, s.fx.Principal(s.fx.MemberID), agent, 2*time.Hour, "build-box\x00")
+	prof, token, err := s.p.CreateAgentProfile(ctx, cookieAs(s.fx, s.fx.MemberID), agent, 2*time.Hour, "build-box\x00")
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(token, "wrt_"), token)
 	assert.Equal(t, agent, prof.AgentID)
@@ -75,7 +75,7 @@ func TestCreateAgentProfile(t *testing.T) {
 func TestCreateAgentProfileLimits(t *testing.T) {
 	s := newStand(t)
 	ctx := context.Background()
-	p := s.fx.Principal(s.fx.MemberID)
+	p := cookieAs(s.fx, s.fx.MemberID)
 	agent := dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.MemberID, "ops")
 
 	first, _ := newProfile(t, s, agent)
@@ -113,13 +113,13 @@ func TestCreateAgentProfileLimits(t *testing.T) {
 func TestAgentProfileRoles(t *testing.T) {
 	s := newStand(t)
 	ctx := context.Background()
-	member, other, admin := s.fx.Principal(s.fx.MemberID), s.fx.Principal(s.fx.OtherMemberID), s.fx.Principal(s.fx.AdminID)
+	member, other, admin := cookieAs(s.fx, s.fx.MemberID), cookieAs(s.fx, s.fx.OtherMemberID), cookieAs(s.fx, s.fx.AdminID)
 	agent := dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.MemberID, "ops")
 	foreign := dbtest.Agent(t, s.pool, s.fx.OrgID, s.fx.OtherMemberID, "ops")
 
 	prof, _ := newProfile(t, s, agent)
 	for name, p := range map[string]uuid.UUID{"another member": s.fx.OtherMemberID, "admin": s.fx.AdminID, "owner": s.fx.OwnerID} {
-		_, _, err := s.p.CreateAgentProfile(ctx, s.fx.Principal(p), agent, 0, "")
+		_, _, err := s.p.CreateAgentProfile(ctx, cookieAs(s.fx, p), agent, 0, "")
 		assert.ErrorIs(t, err, apperr.ErrNotFound, name)
 	}
 	_, _, err := s.p.CreateAgentProfile(ctx, member, uuid.New(), 0, "")
@@ -171,7 +171,7 @@ func TestCreateAgentProfileLimitConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 2 * oauth.MaxAgentProfiles {
 		wg.Go(func() {
-			_, _, _ = s.p.CreateAgentProfile(context.Background(), s.fx.Principal(s.fx.MemberID), agent, 0, "")
+			_, _, _ = s.p.CreateAgentProfile(context.Background(), cookieAs(s.fx, s.fx.MemberID), agent, 0, "")
 		})
 	}
 	wg.Wait()

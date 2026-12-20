@@ -334,6 +334,22 @@ func (q *Queries) GetCertSubject(ctx context.Context, arg GetCertSubjectParams) 
 	return i, err
 }
 
+const getCredentials = `-- name: GetCredentials :one
+SELECT email, password_hash FROM users WHERE id = $1
+`
+
+type GetCredentialsRow struct {
+	Email        string
+	PasswordHash string
+}
+
+func (q *Queries) GetCredentials(ctx context.Context, id uuid.UUID) (GetCredentialsRow, error) {
+	row := q.db.QueryRow(ctx, getCredentials, id)
+	var i GetCredentialsRow
+	err := row.Scan(&i.Email, &i.PasswordHash)
+	return i, err
+}
+
 const getInviteNames = `-- name: GetInviteNames :one
 SELECT o.name AS org_name, u.name AS inviter FROM organization o, users u WHERE o.id = $1 AND u.id = $2
 `
@@ -486,17 +502,6 @@ func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSe
 	return i, err
 }
 
-const getPasswordHash = `-- name: GetPasswordHash :one
-SELECT password_hash FROM users WHERE id = $1
-`
-
-func (q *Queries) GetPasswordHash(ctx context.Context, id uuid.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, getPasswordHash, id)
-	var password_hash string
-	err := row.Scan(&password_hash)
-	return password_hash, err
-}
-
 const getProfile = `-- name: GetProfile :one
 SELECT id, email, login, name, created_at FROM users WHERE id = $1
 `
@@ -641,62 +646,6 @@ func (q *Queries) IsSharedAccount(ctx context.Context, arg IsSharedAccountParams
 	var shared bool
 	err := row.Scan(&shared)
 	return shared, err
-}
-
-const listCLISessions = `-- name: ListCLISessions :many
-SELECT id, user_id, client_id, hostname, ip, created_at, last_used_at, expires_at, absolute_expires_at
-FROM cli_session
-WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL AND (agent_id IS NULL OR client_id <> 'werbot-cli')
-  AND expires_at > now() AND absolute_expires_at > now()
-ORDER BY created_at DESC
-`
-
-type ListCLISessionsParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-}
-
-type ListCLISessionsRow struct {
-	ID                uuid.UUID
-	UserID            uuid.UUID
-	ClientID          string
-	Hostname          string
-	Ip                *netip.Addr
-	CreatedAt         time.Time
-	LastUsedAt        time.Time
-	ExpiresAt         time.Time
-	AbsoluteExpiresAt time.Time
-}
-
-// Agent profiles are listed with their agent; MCP client sessions here.
-func (q *Queries) ListCLISessions(ctx context.Context, arg ListCLISessionsParams) ([]ListCLISessionsRow, error) {
-	rows, err := q.db.Query(ctx, listCLISessions, arg.OrgID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListCLISessionsRow
-	for rows.Next() {
-		var i ListCLISessionsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.ClientID,
-			&i.Hostname,
-			&i.Ip,
-			&i.CreatedAt,
-			&i.LastUsedAt,
-			&i.ExpiresAt,
-			&i.AbsoluteExpiresAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listMembers = `-- name: ListMembers :many
@@ -872,68 +821,6 @@ func (q *Queries) ListTeams(ctx context.Context, orgID uuid.UUID) ([]ListTeamsRo
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockInstanceAdmins = `-- name: LockInstanceAdmins :many
-SELECT u.id, EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.disabled_at IS NULL)::bool AS can_sign_in
-FROM users u
-WHERE u.instance_admin AND EXISTS (SELECT 1 FROM users c WHERE c.id = $1 AND c.instance_admin)
-ORDER BY u.id FOR NO KEY UPDATE OF u
-`
-
-type LockInstanceAdminsRow struct {
-	ID        uuid.UUID
-	CanSignIn bool
-}
-
-// Every instance admin when user_id is one, else no row and no lock. One who
-// cannot sign in (no enabled membership) does not count as the remaining one.
-// NO KEY: rows that refer to the other admins are still inserted meanwhile.
-func (q *Queries) LockInstanceAdmins(ctx context.Context, userID uuid.UUID) ([]LockInstanceAdminsRow, error) {
-	rows, err := q.db.Query(ctx, lockInstanceAdmins, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []LockInstanceAdminsRow
-	for rows.Next() {
-		var i LockInstanceAdminsRow
-		if err := rows.Scan(&i.ID, &i.CanSignIn); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const lockLoginMember = `-- name: LockLoginMember :one
-WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $2 FOR KEY SHARE)
-SELECT m.role, (m.disabled_at IS NOT NULL)::bool AS disabled
-FROM u JOIN membership m ON m.user_id = u.id
-WHERE m.org_id = $1 FOR SHARE OF m
-`
-
-type LockLoginMemberParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-}
-
-type LockLoginMemberRow struct {
-	Role     string
-	Disabled bool
-}
-
-// The user FOR KEY SHARE, then the membership FOR SHARE (lock order:
-// ensureDeletable): a change of the role, the removal and the deletion of the
-// account wait for the session, parallel logins of the user do not.
-func (q *Queries) LockLoginMember(ctx context.Context, arg LockLoginMemberParams) (LockLoginMemberRow, error) {
-	row := q.db.QueryRow(ctx, lockLoginMember, arg.OrgID, arg.UserID)
-	var i LockLoginMemberRow
-	err := row.Scan(&i.Role, &i.Disabled)
-	return i, err
 }
 
 const lockMemberAgents = `-- name: LockMemberAgents :exec
@@ -1133,51 +1020,6 @@ func (q *Queries) LockUserOwnedOrgs(ctx context.Context, userID uuid.UUID) ([]Lo
 	return items, nil
 }
 
-const lookupCertUser = `-- name: LookupCertUser :one
-SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
-       (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
-        WHERE tm.org_id = m.org_id AND tm.user_id = u.id)::uuid[] AS team_ids
-FROM cli_session c
-JOIN membership m ON m.org_id = c.org_id AND m.user_id = c.user_id
-JOIN users u ON u.id = c.user_id
-WHERE c.id = $1 AND c.org_id = $2 AND c.user_id = $3 AND u.login = $4
-  AND c.revoked_at IS NULL AND c.expires_at > now() AND c.absolute_expires_at > now()
-`
-
-type LookupCertUserParams struct {
-	ID     uuid.UUID
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-	Login  string
-}
-
-type LookupCertUserRow struct {
-	ID       uuid.UUID
-	Login    string
-	Role     string
-	Disabled bool
-	TeamIds  []uuid.UUID
-}
-
-// An SSH certificate: its live cli_session, the member, the principal login. Team sub-select as LookupLoginUser.
-func (q *Queries) LookupCertUser(ctx context.Context, arg LookupCertUserParams) (LookupCertUserRow, error) {
-	row := q.db.QueryRow(ctx, lookupCertUser,
-		arg.ID,
-		arg.OrgID,
-		arg.UserID,
-		arg.Login,
-	)
-	var i LookupCertUserRow
-	err := row.Scan(
-		&i.ID,
-		&i.Login,
-		&i.Role,
-		&i.Disabled,
-		&i.TeamIds,
-	)
-	return i, err
-}
-
 const lookupLoginUser = `-- name: LookupLoginUser :one
 SELECT u.id, u.login, m.role, (m.disabled_at IS NOT NULL)::bool AS disabled,
        (SELECT array_agg(tm.team_id ORDER BY tm.team_id) FROM team_member tm
@@ -1292,67 +1134,6 @@ func (q *Queries) RenameTeam(ctx context.Context, arg RenameTeamParams) (RenameT
 	var i RenameTeamRow
 	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
-}
-
-const revokeCLISession = `-- name: RevokeCLISession :execrows
-UPDATE cli_session SET revoked_at = now(), revoke_reason = $1::text
-WHERE id = $2 AND org_id = $3 AND revoked_at IS NULL AND ($4::bool OR user_id = $5)
-`
-
-type RevokeCLISessionParams struct {
-	Reason  string
-	ID      uuid.UUID
-	OrgID   uuid.UUID
-	Manager bool
-	UserID  uuid.UUID
-}
-
-// A manager revokes any session of the organization, others only their own.
-func (q *Queries) RevokeCLISession(ctx context.Context, arg RevokeCLISessionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeCLISession,
-		arg.Reason,
-		arg.ID,
-		arg.OrgID,
-		arg.Manager,
-		arg.UserID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const revokeUserCLISessions = `-- name: RevokeUserCLISessions :many
-UPDATE cli_session SET revoked_at = now(), revoke_reason = $1::text
-WHERE user_id = $2 AND id <> $3 AND revoked_at IS NULL
-RETURNING id
-`
-
-type RevokeUserCLISessionsParams struct {
-	Reason string
-	UserID uuid.UUID
-	KeepID uuid.UUID
-}
-
-// A new password or email ends the user's CLI sessions in every organization but keep_id.
-func (q *Queries) RevokeUserCLISessions(ctx context.Context, arg RevokeUserCLISessionsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, revokeUserCLISessions, arg.Reason, arg.UserID, arg.KeepID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const setOrgLLMKey = `-- name: SetOrgLLMKey :exec

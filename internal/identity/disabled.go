@@ -32,7 +32,8 @@ func (s *Service) DisabledMembers(ctx context.Context, orgID uuid.UUID) ([]uuid.
 // open there; a disabled or missing membership is ErrMembershipDisabled. It
 // holds the user and the membership until the transaction ends. Every sign-in
 // locks in this order: lockLoginMember, ssoRequired, the second factor,
-// createSession.
+// createSession. One that a password opens calls recheckPassword too. The lock
+// is shared: to change the user later in the transaction, take LockUser first.
 func lockLoginMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID) (string, error) {
 	r, err := st.LockLoginMember(ctx, dbq.LockLoginMemberParams{OrgID: orgID, UserID: userID})
 	switch {

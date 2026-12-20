@@ -96,10 +96,15 @@ func (s cliStand) postForm(t *testing.T, path string, form url.Values, out any) 
 	return res.StatusCode
 }
 
-// cliLogin signs userID of orgID in over the device flow: one cli_session.
+// cliLogin signs userID of orgID in over the device flow, approved in a
+// browser session that ends then: one cli_session.
 func (s cliStand) cliLogin(t *testing.T, orgID, userID uuid.UUID) cliTokens {
 	t.Helper()
-	return s.cliLoginAs(t, principal.Principal{UserID: userID, OrgID: orgID, AuthMethod: principal.AuthMethodCookie})
+	browser := sessionOf(t, s.svc, sessionIn(t, s.svc, s.pool, userID, orgID))
+	tr := s.cliLoginAs(t, browser)
+	_, err := s.pool.Exec(context.Background(), "DELETE FROM user_session WHERE id = $1", browser.SessionID)
+	require.NoError(t, err)
+	return tr
 }
 
 // cliLoginAs is cliLogin approved in the session of browser.

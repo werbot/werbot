@@ -119,7 +119,7 @@ func newAgentStand(t *testing.T, agents oauth.Agents) stand {
 	pool := dbtest.SystemPool(t, app)
 	keys := loadKeys(t, app)
 	p, srv := serveProvider(t, app, keys, agents, "")
-	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: dbtest.Seed(t, pool)}
+	return stand{p: p, keys: keys, key: keys.Signing(time.Now()), app: app, pool: pool, srv: srv, fx: seedFixture(t, pool)}
 }
 
 // loadKeys creates the built-in signing key of pool (testBox) once and loads it.
@@ -146,10 +146,21 @@ func (u dbUsers) Membership(ctx context.Context, orgID, userID uuid.UUID) (strin
 	return role, err
 }
 
-// cookieAs is a browser (cookie) principal of userID.
+// seedFixture is dbtest.Seed whose users are signed in: the id of a user is
+// also the id of the browser session (cookieAs).
+func seedFixture(t *testing.T, pool *pgxpool.Pool) dbtest.Fixture {
+	t.Helper()
+	fx := dbtest.Seed(t, pool)
+	_, err := pool.Exec(context.Background(), `INSERT INTO user_session (id, token_hash, user_id, org_id, expires_at)
+		SELECT user_id, uuid_send(user_id), user_id, org_id, now() + interval '1 day' FROM membership`)
+	require.NoError(t, err)
+	return fx
+}
+
+// cookieAs is the browser (cookie) principal of userID, a user of fx.
 func cookieAs(fx dbtest.Fixture, userID uuid.UUID) principal.Principal {
 	p := fx.Principal(userID)
-	p.AuthMethod = principal.AuthMethodCookie
+	p.AuthMethod, p.SessionID = principal.AuthMethodCookie, userID
 	return p
 }
 

@@ -130,7 +130,8 @@ func (s *Service) externalSession(ctx context.Context, tx pgx.Tx, ref IdPRef, us
 	return token, writeLoginAudit(ctx, tx, ref.OrgID, userID, data)
 }
 
-// externalUser finds or provisions the member of id, which ref links to no user.
+// externalUser finds or provisions the member of id, which ref links to no
+// user. A member found by the email is locked (GetMemberByEmail).
 func externalUser(ctx context.Context, st *dbq.Queries, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
 	if !id.EmailVerified || id.Email == "" { // an unverified email never links nor signs up
 		return uuid.Nil, ErrNoAccount

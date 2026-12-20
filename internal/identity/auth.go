@@ -22,7 +22,8 @@ import (
 // ErrMembershipDisabled. Past the login rate limit it returns
 // apperr.ErrResourceExhausted before the check.
 func (s *Service) Login(ctx context.Context, email, password, userAgent string) (LoginResult, error) {
-	u, found, err := s.loginUser(ctx, normalizeEmail(email))
+	email = normalizeEmail(email)
+	u, found, err := s.loginUser(ctx, email)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -39,7 +40,7 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 	if u.Disabled {
 		return LoginResult{}, ErrMembershipDisabled
 	}
-	return s.finishLogin(ctx, u.ID, *u.OrgID, userAgent)
+	return s.finishLogin(ctx, u.ID, *u.OrgID, credentials{Email: email, PasswordHash: u.PasswordHash}, userAgent)
 }
 
 // loginUser counts the attempt and finds the user of email; found is false
