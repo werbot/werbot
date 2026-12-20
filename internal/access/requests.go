@@ -174,6 +174,11 @@ func (s *Service) CreateRequest(ctx context.Context, p principal.Principal, in C
 // it and then runs the hooks; byCondition are the policies whose auto
 // condition approved it.
 func (s *Service) createApproved(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a *Approval, ts []target, byCondition []uuid.UUID) error {
+	if a.BreakGlass {
+		if err := st.LockRequester(ctx, a.RequesterID); err != nil {
+			return err
+		}
+	}
 	stored, err := insert(ctx, st, *a, StatusApproved, a.Duration)
 	if err != nil {
 		return err

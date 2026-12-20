@@ -110,7 +110,7 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent st
 			return err
 		}
 		if c.OrgID == nil {
-			return fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
+			return errInvalidToken
 		}
 		userID := p.UserID
 		if signedIn {

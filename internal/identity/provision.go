@@ -20,28 +20,45 @@ import (
 type ProvisionInput = sdk.ProvisionInput
 
 // Provision returns the user with in.Email and makes it a member of orgID in
-// the caller's tx; an existing membership keeps its role and state. A new
-// user (created) has no password, as an IdP signup: its login comes from
-// in.LoginHint, else from the email; its name is in.Name, else the email.
-// The caller audits.
+// the caller's tx; an existing membership keeps its role and state. A user
+// the organization may not link, or an account it may not create (emailTrust),
+// is ErrAlreadyExists before anything is written. A new user (created) has no
+// password, as an IdP signup: its login comes from in.LoginHint, else from the
+// email; its name is in.Name, else the email. The caller audits.
 func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error) {
 	email := normalizeEmail(in.Email)
 	if at := strings.LastIndexByte(email, '@'); at < 1 || at == len(email)-1 || len(email) > 254 {
 		return uuid.Nil, false, fmt.Errorf("a valid email is required: %w", apperr.ErrInvalidArgument)
 	}
 	st := newStore(tx)
-	userID, err = st.UserIDByEmail(ctx, email)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		created = true
+	userID, created, err = provisionTarget(ctx, st, orgID, email)
+	if err == nil && created {
 		userID, err = createProvisioned(ctx, st, email, in)
-	case err != nil:
-		return uuid.Nil, false, err
 	}
 	if err != nil {
 		return uuid.Nil, false, err
 	}
 	return userID, created, st.JoinOrg(ctx, dbq.JoinOrgParams{OrgID: orgID, UserID: userID})
+}
+
+// provisionTarget finds the user with email that orgID may make its member;
+// create: nobody has the email and orgID may create the account. The user
+// stays locked, so two organizations cannot both take over a user without one,
+// and the email cannot move to another account after the check.
+func provisionTarget(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) (userID uuid.UUID, create bool, err error) {
+	userID, err = st.LockUserByEmail(ctx, email)
+	create = errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !create {
+		return uuid.Nil, false, err
+	}
+	t, err := trustEmail(ctx, st, orgID, email)
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	if create && !t.mayCreate() || !create && !t.mayLink() {
+		return uuid.Nil, false, fmt.Errorf("email already in use: %w", apperr.ErrAlreadyExists)
+	}
+	return userID, create, nil
 }
 
 // createProvisioned creates the user email of in without a password.

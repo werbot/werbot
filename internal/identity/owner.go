@@ -2,10 +2,12 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
 	"github.com/werbot/werbot/internal/platform/apperr"
@@ -13,13 +15,35 @@ import (
 
 // ensureDeletable fails with ErrFailedPrecondition when the account of userID
 // must stay: it is the last instance admin or the only owner of an
-// organization. The admins are locked before the memberships, as an accepted
-// invitation changes the user row before it inserts the membership. An
-// external login (linkExternal) inserts the link, which refers to both, before
-// it changes the user row: it can deadlock with a deletion, and PostgreSQL
-// then rolls one of the two back.
+// organization; ErrNotFound: the account is gone. It locks what the answer
+// depends on until the transaction ends, so no membership of the user appears
+// between the checks and the deletion.
+//
+// Lock order: users (in a deletion the instance admins by id, then the
+// account), membership (the owners, then the member), agent, then the other
+// rows of the user. A transaction that inserts a row referring to a user, or
+// changes the user, after it locked a later row of that user locks the user
+// first: consumeToken, linkExternal, joinInvited, Provision, storePasskey and
+// GenerateRecoveryCodes here, a session start and a break-glass request in
+// internal/session and internal/access.
+//
+// Older paths lock a child row first, so a deletion of the same account can
+// deadlock with them, and PostgreSQL rolls one of the two back. Among them:
+//   - agent before membership: a new agent profile;
+//   - a factor, ceremony or challenge before membership: the confirmation of a TOTP
+//     enrollment, a step-up, an MFA challenge;
+//   - the code before membership: the code and device exchange of a CLI login;
+//   - the approval before user and membership: a decision;
+//   - the SCIM user before membership: a SCIM update or delete (Enterprise).
 func ensureDeletable(ctx context.Context, st *dbq.Queries, userID uuid.UUID) error {
 	if err := ensureNotLastInstanceAdmin(ctx, st, userID); err != nil {
+		return err
+	}
+	_, err := st.LockUserForDeletion(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("user not found: %w", apperr.ErrNotFound)
+	}
+	if err != nil {
 		return err
 	}
 	return ensureNotSoleOwner(ctx, st, userID)

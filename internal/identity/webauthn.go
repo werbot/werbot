@@ -136,6 +136,9 @@ func (s *Service) FinishWebAuthnRegistration(ctx context.Context, p principal.Pr
 
 func (s *Service) storePasskey(ctx context.Context, tx pgx.Tx, p principal.Principal, name string, parsed *protocol.ParsedCredentialCreationData) (Factor, error) {
 	st := newStore(tx)
+	if err := st.LockUser(ctx, p.UserID); err != nil { // lock order: ensureDeletable
+		return Factor{}, err
+	}
 	session, err := useCeremony(ctx, st, ceremony{orgID: p.OrgID, userID: p.UserID, kind: "register"})
 	if err != nil {
 		return Factor{}, err

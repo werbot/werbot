@@ -123,14 +123,21 @@ func lockedDuring(t *testing.T, pool *pgxpool.Pool, op func() error, why string,
 
 	done := make(chan error, 1)
 	go func() { done <- op() }()
+	endsOrWaits(t, pool, done)
+	require.NoError(t, second(tx), why)
+	require.NoError(t, tx.Commit(bg))
+	return <-done
+}
+
+// endsOrWaits returns once the operation that sends its result to done has
+// ended or some transaction of the database of pool waits on a lock.
+func endsOrWaits(t *testing.T, pool *pgxpool.Pool, done <-chan error) {
+	t.Helper()
 	login := dbtest.LoginPool(t, pool) // sees the wait events of the app connections
 	require.Eventually(t, func() bool {
 		return len(done) > 0 || count(t, login, `SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
 	}, 10*time.Second, 10*time.Millisecond, "the operation ends or waits on a row lock")
-	require.NoError(t, second(tx), why)
-	require.NoError(t, tx.Commit(bg))
-	return <-done
 }
 
 // lock is a locking statement with args for lockedDuring.

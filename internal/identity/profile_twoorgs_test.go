@@ -131,6 +131,42 @@ func TestAccountDeletionTwoOrgs(t *testing.T) {
 	}
 }
 
+// TestUpdateEmailRevokesCLISessions: a new email revokes the user's CLI
+// sessions in every organization with the reason email_changed and ends their
+// agent runs; the session of the caller and another user's stay, and a name
+// change alone revokes none.
+func TestUpdateEmailRevokesCLISessions(t *testing.T) {
+	s := newCLIStand(t)
+	acme, other := seedOrg(t, s.pool, "Acme"), seedOrg(t, s.pool, "Other")
+	alice := seedUser(t, s.pool, acme, "alice", principal.RoleOwner)
+	bob := seedUser(t, s.pool, other, "bob", principal.RoleOwner)
+	join(t, s.pool, other, alice, principal.RoleMember)
+	token := s.cliLogin(t, acme, alice).AccessToken
+	s.cliLogin(t, other, alice)
+	s.cliLogin(t, other, bob)
+	ends := recordRunEnds(s.svc)
+	cli := principal.With(t.Context(), s.asBearer(t, token, principal.RoleOwner))
+	browser, _ := loginCtx(t, s.svc, "alice")
+	live := map[[2]uuid.UUID]string{{alice, acme}: "", {alice, other}: "", {bob, other}: ""}
+
+	_, err := s.svc.UpdateProfile(browser, "Alice New", "alice@example.com", "")
+	require.NoError(t, err)
+	require.Equal(t, live, cliRevokes(t, s.pool), "a name change")
+
+	_, err = s.svc.UpdateProfile(cli, "Alice New", "alice.new@example.com", testPassword)
+	require.NoError(t, err)
+	live[[2]uuid.UUID{alice, other}] = "email_changed"
+	assert.Equal(t, live, cliRevokes(t, s.pool), "from a CLI session: every one but its own")
+
+	require.Len(t, ends.ids, 1, "the run of the revoked CLI session ends")
+	assert.Equal(t, []string{"email_changed"}, ends.reasons)
+
+	_, err = s.svc.UpdateProfile(browser, "Alice New", "alice@example.com", testPassword)
+	require.NoError(t, err)
+	live[[2]uuid.UUID{alice, acme}] = "email_changed"
+	assert.Equal(t, live, cliRevokes(t, s.pool), "from the browser: every one")
+}
+
 // lockNoWait tries to lock the membership of userID in orgID without
 // waiting and returns the SQLSTATE of the refusal ("" when it got the lock).
 func lockNoWait(t *testing.T, pool *pgxpool.Pool, orgID, userID uuid.UUID) string {

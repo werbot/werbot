@@ -48,6 +48,9 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if err := ensureDeletable(ctx, st, userID); err != nil {
+		return uuid.Nil, err
+	}
 	orgs, err := deleteAccount(ctx, st, userID)
 	if err != nil {
 		return uuid.Nil, err
@@ -60,13 +63,11 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid
 	return userID, nil
 }
 
-// deleteAccount deletes userID unless ensureDeletable refuses and returns the
-// organizations that lost the member. It locks the memberships, then the
-// agents, of every organization before the cascade reaches them.
+// deleteAccount deletes userID, whom ensureDeletable let go in the same
+// transaction, and returns the organizations that lost the member. It locks
+// the memberships, then the agents, of every organization before the cascade
+// reaches them.
 func deleteAccount(ctx context.Context, st *dbq.Queries, userID uuid.UUID) ([]uuid.UUID, error) {
-	if err := ensureDeletable(ctx, st, userID); err != nil {
-		return nil, err
-	}
 	orgs, err := st.LockUserMemberships(ctx, userID)
 	if err != nil {
 		return nil, err

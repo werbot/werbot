@@ -13,17 +13,16 @@ import (
 )
 
 // markEmailVerified records in tx that the owner of userID proved the mailbox
-// of email: an accepted invite, a password reset or a login whose identity
-// provider vouched for the email. It marks nothing when users.email is no
-// longer email.
+// of email by an accepted invite or a password reset, or that an identity
+// provider whose organization may say so (emailTrust.mayVerify) vouched for
+// the email. It marks nothing when users.email is no longer email.
 func markEmailVerified(ctx context.Context, tx pgx.Tx, userID uuid.UUID, email string) error {
 	return dbq.New(tx).MarkEmailVerified(ctx, dbq.MarkEmailVerifiedParams{ID: userID, Email: email})
 }
 
 // joinInvited verifies the invited email of userID and makes the user a
 // member as the invite c says; an existing membership is ErrAlreadyExists. The
-// user row changes first: a membership refers to it, and an account deletion
-// between the two steps would deadlock (ensureNotLastInstanceAdmin).
+// user row changes first, then the membership (lock order: ensureDeletable).
 func joinInvited(ctx context.Context, tx pgx.Tx, st *dbq.Queries, userID uuid.UUID, c tokenClaims) error {
 	if err := markEmailVerified(ctx, tx, userID, c.Email); err != nil {
 		return err

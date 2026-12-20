@@ -61,6 +61,12 @@ WHERE id = @id AND org_id = @org_id AND requester_user_id = @requester_user_id A
   AND (sqlc.narg(agent_run_id)::uuid IS NULL OR agent_run_id = sqlc.narg(agent_run_id)::uuid)
 RETURNING id;
 
+-- name: LockRequester :exec
+-- The requester before the approval, which locks the membership: a break-glass
+-- grant refers to the user too (created_by), and the deletion of an account
+-- locks the user, then the membership.
+SELECT id FROM users WHERE id = @id FOR KEY SHARE;
+
 -- name: CreateGrants :many
 -- One grant per resource; a break-glass grant needs a review.
 INSERT INTO access_grant (org_id, approval_id, user_id, resource_id, expires_at, break_glass, needs_review, created_by)

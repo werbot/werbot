@@ -612,6 +612,18 @@ func (q *Queries) ListTargets(ctx context.Context, orgID uuid.UUID) ([]ListTarge
 	return items, nil
 }
 
+const lockRequester = `-- name: LockRequester :exec
+SELECT id FROM users WHERE id = $1 FOR KEY SHARE
+`
+
+// The requester before the approval, which locks the membership: a break-glass
+// grant refers to the user too (created_by), and the deletion of an account
+// locks the user, then the membership.
+func (q *Queries) LockRequester(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockRequester, id)
+	return err
+}
+
 const notifyApprovalDecided = `-- name: NotifyApprovalDecided :exec
 SELECT pg_notify('werbot_approval_decided', $1::text)
 `

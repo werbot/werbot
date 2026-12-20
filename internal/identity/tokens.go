@@ -57,13 +57,37 @@ func issueToken(ctx context.Context, st *dbq.Queries, kind string, c tokenClaims
 	return raw, nil
 }
 
+// errInvalidToken answers an unknown, wrong-kind, used or expired token.
+var errInvalidToken = fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
+
+// tokenUser returns the user a live token names, nil for none, without
+// spending the token or locking anything; any other token is errInvalidToken.
+func tokenUser(ctx context.Context, st *dbq.Queries, kind, raw string) (*uuid.UUID, error) {
+	id, err := st.GetTokenUser(ctx, dbq.GetTokenUserParams{TokenHash: hashSecret(raw), Kind: kind})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errInvalidToken
+	}
+	return id, err
+}
+
 // consumeToken marks the token used and returns its claims. Run it in the
 // transaction of the effect: if the effect fails, the token is not spent.
-// An unknown, wrong-kind, used or expired token is ErrNotFound.
+// The user of the token is locked first (lock order: ensureDeletable), as the
+// effect changes the account or refers to it. An unknown, wrong-kind, used or
+// expired token is errInvalidToken and locks nobody.
 func consumeToken(ctx context.Context, st *dbq.Queries, kind, raw string) (tokenClaims, error) {
+	userID, err := tokenUser(ctx, st, kind, raw)
+	if err != nil {
+		return tokenClaims{}, err
+	}
+	if userID != nil {
+		if err := st.LockUser(ctx, *userID); err != nil {
+			return tokenClaims{}, err
+		}
+	}
 	row, err := st.ConsumeOneTimeToken(ctx, dbq.ConsumeOneTimeTokenParams{TokenHash: hashSecret(raw), Kind: kind})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return tokenClaims{}, fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
+		return tokenClaims{}, errInvalidToken
 	}
 	if err != nil {
 		return tokenClaims{}, err

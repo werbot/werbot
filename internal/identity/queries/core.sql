@@ -294,8 +294,8 @@ UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
 WHERE id = @id AND org_id = @org_id AND revoked_at IS NULL AND (@manager::bool OR user_id = @user_id);
 
 -- name: RevokeUserCLISessions :many
--- A new password ends the user's CLI sessions in every organization but keep_id.
-UPDATE cli_session SET revoked_at = now(), revoke_reason = 'password_reset'
+-- A new password or email ends the user's CLI sessions in every organization but keep_id.
+UPDATE cli_session SET revoked_at = now(), revoke_reason = @reason::text
 WHERE user_id = @user_id AND id <> @keep_id AND revoked_at IS NULL
 RETURNING id;
 

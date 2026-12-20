@@ -3,14 +3,12 @@ package identity
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
-	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
@@ -64,7 +62,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 			return err
 		}
 		if c.UserID == nil {
-			return fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
+			return errInvalidToken
 		}
 		if err := st.UpdateUserPassword(ctx, dbq.UpdateUserPasswordParams{ID: *c.UserID, PasswordHash: hash}); err != nil {
 			return err
@@ -75,7 +73,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err := st.DeleteUserSessions(ctx, *c.UserID); err != nil {
 			return err
 		}
-		if err := s.revokePasswordCLISessions(ctx, tx, st, dbq.RevokeUserCLISessionsParams{UserID: *c.UserID}); err != nil {
+		if err := s.revokeOtherCLISessions(ctx, tx, *c.UserID, uuid.Nil, "password_reset"); err != nil {
 			return err
 		}
 		orgID, err := resetOrg(ctx, st, *c.UserID)
@@ -86,14 +84,15 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 	})
 }
 
-// revokePasswordCLISessions revokes the CLI sessions of a password change or
-// reset and ends the agent runs they opened.
-func (s *Service) revokePasswordCLISessions(ctx context.Context, tx pgx.Tx, st *dbq.Queries, arg dbq.RevokeUserCLISessionsParams) error {
-	cli, err := st.RevokeUserCLISessions(ctx, arg)
+// revokeOtherCLISessions revokes the CLI sessions of userID in every
+// organization but keep (uuid.Nil: none is kept) with reason and ends the
+// agent runs they opened.
+func (s *Service) revokeOtherCLISessions(ctx context.Context, tx pgx.Tx, userID, keep uuid.UUID, reason string) error {
+	cli, err := newStore(tx).RevokeUserCLISessions(ctx, dbq.RevokeUserCLISessionsParams{Reason: reason, UserID: userID, KeepID: keep})
 	if err != nil {
 		return err
 	}
-	return s.endSessionRuns(ctx, tx, cli, "password_reset")
+	return s.endSessionRuns(ctx, tx, cli, reason)
 }
 
 // resetOrg is the organization the reset audit of userID goes to: the user's

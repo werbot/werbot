@@ -65,11 +65,12 @@ func TestProvisionExistingUser(t *testing.T) {
 	svc, pool, _ := newTestService(t)
 	org, other := seedOrg(t, pool, "acme"), seedOrg(t, pool, "other")
 	bob := seedUser(t, pool, other, "bob", principal.RoleAdmin)
+	verifyDomain(t, pool, org, "example.com")
 	dave := seedUser(t, pool, org, "dave", principal.RoleAdmin)
 
 	id, created, err := provision(t, svc, pool, org, ProvisionInput{Email: "BOB@example.com", Name: "ignored"})
 	require.NoError(t, err)
-	assert.Equal(t, []any{bob, false}, []any{id, created}, "the user of another organization joins")
+	assert.Equal(t, []any{bob, false}, []any{id, created}, "the user of another organization joins by the verified domain")
 	assert.Equal(t, principal.RoleMember, roleOf(t, pool, org, bob))
 	assert.Equal(t, principal.RoleAdmin, roleOf(t, pool, other, bob), "the other membership stays")
 	assert.Equal(t, "bob", userRow(t, pool, bob)[2], "the user is not changed")

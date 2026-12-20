@@ -145,10 +145,14 @@ type Identity interface {
 	RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, reason string) error
 	// Provision returns the user with in.Email and makes it a member of
 	// orgID; an existing membership keeps its role and stays disabled when
-	// it is (Reactivate enables it). created reports a new user, which has
-	// no password: it signs in only through an identity provider. An email
-	// without a local part and a domain is ErrInvalidArgument. It looks up
-	// users of the whole installation: call it with the tx of
+	// it is (Reactivate enables it). Unless orgID verified the domain of the
+	// email, a user who belongs only to other organizations, an instance admin
+	// outside orgID, and a user without an organization or a new one whose
+	// email domain another organization verified are ErrAlreadyExists. created
+	// reports a new user, which has no password: it signs in only through an
+	// identity provider.
+	// An email without a local part and a domain is ErrInvalidArgument. It
+	// looks up users of the whole installation: call it with the tx of
 	// Host.System("module:<Name>:provision").
 	Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error)
 	// ApplyRoleMapping sets the role of userID in ref.OrgID from the role

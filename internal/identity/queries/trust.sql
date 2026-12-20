@@ -1,0 +1,9 @@
+-- name: GetEmailTrust :one
+-- What organization org_id may say about the user with email; domain is the
+-- domain of email. Only werbot_system sees the domains and memberships of the
+-- other organizations: run it under dbx.System.
+SELECT EXISTS (SELECT 1 FROM org_domain d WHERE d.domain = @domain AND d.verified_at IS NOT NULL AND d.org_id = @org_id) AS domain_here,
+    EXISTS (SELECT 1 FROM org_domain d WHERE d.domain = @domain AND d.verified_at IS NOT NULL AND d.org_id <> @org_id) AS domain_elsewhere,
+    EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = @email AND m.org_id = @org_id) AS member,
+    EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = @email AND m.org_id <> @org_id) AS other_membership,
+    EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = @email AND u.instance_admin) AS instance_admin;

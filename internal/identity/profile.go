@@ -38,9 +38,9 @@ func (s *Service) Profile(ctx context.Context) (User, error) {
 }
 
 // UpdateProfile sets the caller's name and email. A new email needs the
-// current password; it ends the caller's other sessions and voids the reset
-// links sent to the old address, in every organization of the user (see
-// profileTx). An email used by another user is ErrAlreadyExists.
+// current password; it ends the caller's other cookie and CLI sessions and
+// voids the reset links sent to the old address, in every organization of the
+// user (see profileTx). An email used by another user is ErrAlreadyExists.
 func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPassword string) (User, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -58,10 +58,7 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 		}
 		var data map[string]any
 		if newEmail != nil {
-			if err := st.DeleteOtherUserSessions(ctx, dbq.DeleteOtherUserSessionsParams{UserID: p.UserID, KeepID: p.SessionID}); err != nil {
-				return err
-			}
-			if err := st.VoidPasswordResetTokens(ctx, p.UserID); err != nil {
+			if err := s.endOldEmail(ctx, tx, p); err != nil {
 				return err
 			}
 			data = map[string]any{"email_changed": true}
@@ -77,6 +74,19 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 		return User{}, fmt.Errorf("email already in use: %w", apperr.ErrAlreadyExists)
 	}
 	return u, err
+}
+
+// endOldEmail ends in tx what p's old email opened: every session but the
+// current one (CLI sessions: email_changed) and the open reset links.
+func (s *Service) endOldEmail(ctx context.Context, tx pgx.Tx, p principal.Principal) error {
+	st := newStore(tx)
+	if err := st.DeleteOtherUserSessions(ctx, dbq.DeleteOtherUserSessionsParams{UserID: p.UserID, KeepID: p.SessionID}); err != nil {
+		return err
+	}
+	if err := st.VoidPasswordResetTokens(ctx, p.UserID); err != nil {
+		return err
+	}
+	return s.revokeOtherCLISessions(ctx, tx, p.UserID, p.CLISessionID, "email_changed")
 }
 
 // profileTx runs fn, a profile update of p, in p's organization; an email
@@ -145,7 +155,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 		if err := st.DeleteOtherUserSessions(ctx, dbq.DeleteOtherUserSessionsParams{UserID: p.UserID, KeepID: p.SessionID}); err != nil {
 			return err
 		}
-		if err := s.revokePasswordCLISessions(ctx, tx, st, dbq.RevokeUserCLISessionsParams{UserID: p.UserID, KeepID: p.CLISessionID}); err != nil {
+		if err := s.revokeOtherCLISessions(ctx, tx, p.UserID, p.CLISessionID, "password_reset"); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, "profile.password_change", p.OrgID, p.UserID)
@@ -186,10 +196,11 @@ func (s *Service) RequestAccountDeletion(ctx context.Context) error {
 // ConfirmAccountDeletion deletes the caller's account with a token from
 // RequestAccountDeletion. It checks and locks the user's rows in every
 // organization, so the transaction runs as werbot_system and every statement
-// is keyed by the caller's user, except ConsumeOneTimeToken: it looks the
-// token up by the presented value, and the c.UserID == p.UserID check then
-// refuses another user's token with the same ErrNotFound as an unknown one,
-// rolling back so that token stays unspent.
+// is keyed by the caller's user, except the token queries: they look the token
+// up by the presented value. Another user's token gets the same answer as an
+// unknown one, before anything is locked or spent. The account is locked
+// before the token is spent (lock order: ensureDeletable); a second call with
+// the token waits there and then finds no account.
 func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) error {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -197,12 +208,18 @@ func (s *Service) ConfirmAccountDeletion(ctx context.Context, token string) erro
 	}
 	return dbx.System(ctx, s.pool, dbx.ReasonSession, func(tx pgx.Tx) error {
 		st := newStore(tx)
-		c, err := consumeToken(ctx, st, tokenAccountDeletion, token)
+		owner, err := tokenUser(ctx, st, tokenAccountDeletion, token)
 		if err != nil {
 			return err
 		}
-		if c.UserID == nil || *c.UserID != p.UserID {
-			return fmt.Errorf("invalid or expired token: %w", apperr.ErrNotFound)
+		if owner == nil || *owner != p.UserID {
+			return errInvalidToken
+		}
+		if err := ensureDeletable(ctx, st, p.UserID); err != nil {
+			return err
+		}
+		if _, err := consumeToken(ctx, st, tokenAccountDeletion, token); err != nil {
+			return err
 		}
 		if _, err := deleteAccount(ctx, st, p.UserID); err != nil {
 			return err

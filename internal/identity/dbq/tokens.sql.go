@@ -75,6 +75,24 @@ func (q *Queries) CreateOneTimeToken(ctx context.Context, arg CreateOneTimeToken
 	return err
 }
 
+const getTokenUser = `-- name: GetTokenUser :one
+SELECT user_id FROM one_time_token
+WHERE token_hash = $1 AND kind = $2 AND used_at IS NULL AND expires_at > now()
+`
+
+type GetTokenUserParams struct {
+	TokenHash []byte
+	Kind      string
+}
+
+// The user of a live token (NULL for an invitation), without spending it.
+func (q *Queries) GetTokenUser(ctx context.Context, arg GetTokenUserParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getTokenUser, arg.TokenHash, arg.Kind)
+	var user_id *uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const listInvites = `-- name: ListInvites :many
 SELECT email::text, role::text, expires_at FROM one_time_token
 WHERE org_id = $1::uuid AND kind = 'invite' AND used_at IS NULL AND expires_at > now()

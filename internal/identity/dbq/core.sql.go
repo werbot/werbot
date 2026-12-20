@@ -1248,19 +1248,20 @@ func (q *Queries) RevokeCLISession(ctx context.Context, arg RevokeCLISessionPara
 }
 
 const revokeUserCLISessions = `-- name: RevokeUserCLISessions :many
-UPDATE cli_session SET revoked_at = now(), revoke_reason = 'password_reset'
-WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+UPDATE cli_session SET revoked_at = now(), revoke_reason = $1::text
+WHERE user_id = $2 AND id <> $3 AND revoked_at IS NULL
 RETURNING id
 `
 
 type RevokeUserCLISessionsParams struct {
+	Reason string
 	UserID uuid.UUID
 	KeepID uuid.UUID
 }
 
-// A new password ends the user's CLI sessions in every organization but keep_id.
+// A new password or email ends the user's CLI sessions in every organization but keep_id.
 func (q *Queries) RevokeUserCLISessions(ctx context.Context, arg RevokeUserCLISessionsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, revokeUserCLISessions, arg.UserID, arg.KeepID)
+	rows, err := q.db.Query(ctx, revokeUserCLISessions, arg.Reason, arg.UserID, arg.KeepID)
 	if err != nil {
 		return nil, err
 	}

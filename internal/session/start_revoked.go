@@ -19,9 +19,12 @@ var ErrSessionsRevoked = fmt.Errorf("sessions revoked: %w", apperr.ErrPermission
 // revokedSince reads whether the member's sessions were revoked at or after
 // $3 and holds the membership row FOR SHARE until the start commits: a
 // concurrent revoke, which updates that row, either commits first and is seen
-// here, or waits and then ends the session this start records.
-const revokedSince = `SELECT coalesce(sessions_revoked_at >= $3, false) FROM membership
-	WHERE org_id = $1 AND user_id = $2 FOR SHARE`
+// here, or waits and then ends the session this start records. The user row is
+// locked before it, as the session refers to the user and the deletion of an
+// account locks the user, then the membership.
+const revokedSince = `WITH u AS MATERIALIZED (SELECT id FROM users WHERE id = $2 FOR KEY SHARE)
+	SELECT coalesce(m.sessions_revoked_at >= $3, false) FROM u JOIN membership m ON m.user_id = u.id
+	WHERE m.org_id = $1 FOR SHARE OF m`
 
 // checkRevoked refuses p when its user was authenticated (p.AuthAt) at or
 // before the member's last sessions revoke; no AuthAt checks nothing, and a

@@ -84,10 +84,18 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 
 // linkExternal links userID to the subject of id through ref.Link in tx and
 // syncs the mapping of ref; it returns the role the mapping gave, if any. A
-// disabled member is refused before the link. A verified email of id that is
-// the user's email verifies it.
+// disabled member is refused before anything is written. The user is locked
+// and the email verified before the link: the link, the mapping and the
+// session refer to the user and the membership (lock order: ensureDeletable).
 func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userID uuid.UUID, id ExternalIdentity) (string, error) {
-	if err := checkEnabled(ctx, newStore(tx), ref.OrgID, userID); err != nil {
+	st := newStore(tx)
+	if err := st.LockUser(ctx, userID); err != nil {
+		return "", err
+	}
+	if err := checkEnabled(ctx, st, ref.OrgID, userID); err != nil {
+		return "", err
+	}
+	if err := verifyExternalEmail(ctx, tx, ref.OrgID, userID, id); err != nil {
 		return "", err
 	}
 	if err := ref.Link(ctx, tx, userID, id.Subject); isUniqueViolation(err) { // linked to another subject of the IdP
@@ -95,13 +103,23 @@ func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userI
 	} else if err != nil {
 		return "", err
 	}
-	if id.EmailVerified { // an IdP-vouched email verifies the user's own email only
-		if err := markEmailVerified(ctx, tx, userID, normalizeEmail(id.Email)); err != nil {
-			return "", err
-		}
-	}
 	diff, err := s.syncMapping(ctx, tx, ref.OrgID, userID, ref.Mapping, mappingClaims(id))
 	return diff.Role, err
+}
+
+// verifyExternalEmail marks the email of userID verified when the identity
+// provider of orgID vouched for that email and the organization is trusted
+// with it; otherwise the login goes on without the mark.
+func verifyExternalEmail(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, id ExternalIdentity) error {
+	if !id.EmailVerified {
+		return nil
+	}
+	email := normalizeEmail(id.Email)
+	t, err := trustEmail(ctx, newStore(tx), orgID, email)
+	if err != nil || !t.mayVerify() {
+		return err
+	}
+	return markEmailVerified(ctx, tx, userID, email)
 }
 
 // externalSession opens the session of userID in tx and writes auth.login
@@ -134,8 +152,16 @@ func externalUser(ctx context.Context, st *dbq.Queries, ref IdPRef, id ExternalI
 	return signupUser(ctx, st, ref.OrgID, id.Name, email)
 }
 
-// signupUser creates a member without a password (owner decision O2).
+// signupUser creates a member without a password (owner decision O2). An
+// email whose domain another organization verified is ErrNoAccount.
 func signupUser(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
+	t, err := trustEmail(ctx, st, orgID, email)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if !t.mayCreate() {
+		return uuid.Nil, ErrNoAccount
+	}
 	login, err := uniqueLogin(ctx, st, signupLogin(email))
 	if err != nil {
 		return uuid.Nil, err
