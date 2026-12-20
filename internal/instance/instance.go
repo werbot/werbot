@@ -1,0 +1,68 @@
+// Package instance is the installation above its organizations: instance
+// admins list and create organizations, change the installation settings,
+// read its audit events and delete accounts (InstanceService), and users
+// create organizations of their own when the settings let them.
+package instance
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/platform/principal"
+)
+
+// Who may create an organization (Settings.OrgCreation).
+const (
+	OrgCreationAdmins = "admins" // instance admins
+	OrgCreationUsers  = "users"  // every signed-in user
+)
+
+// OrgCreateLimit is how many organizations a user who is no instance admin
+// may create in one OrgCreateWindow.
+const (
+	OrgCreateLimit  = 5
+	OrgCreateWindow = time.Hour
+)
+
+// Pages of ListOrganizations.
+const (
+	defaultPageSize = 50
+	maxPageSize     = 200
+	maxPage         = 10_000_000 // as the proto rule; maxPage*maxPageSize fits int32
+)
+
+// stateActive is the state of every organization.
+const stateActive = "active"
+
+// Orgs is identity's side of the organizations: each function works in the
+// caller's werbot_system transaction and leaves the check of the caller and
+// the installation audit to this package.
+type Orgs interface {
+	CreateOrganization(ctx context.Context, tx pgx.Tx, name string, ownerUserID uuid.UUID) (uuid.UUID, error)
+	InviteOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) error
+	DeleteUser(ctx context.Context, tx pgx.Tx, email string) (uuid.UUID, error)
+}
+
+// Audit reads the events of the installation: those without an organization.
+type Audit interface {
+	ListInstanceEvents(ctx context.Context, p principal.Principal, action string, from, to *time.Time, page, pageSize int) ([]*werbotv1.AuditEvent, int, error)
+}
+
+// Organization is what an instance admin sees of an organization: metadata,
+// never its data. Active30d are the people with an audit event in it in the
+// last 30 days.
+type Organization struct {
+	ID                 uuid.UUID
+	Name, State        string
+	CreatedAt          time.Time
+	Members, Active30d int64
+}
+
+// Settings are the settings of the installation.
+type Settings struct {
+	OrgCreation string // OrgCreationAdmins | OrgCreationUsers
+}

@@ -85,6 +85,9 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.OrganizationServiceAddDomainProcedure,
 		werbotv1connect.OrganizationServiceVerifyDomainProcedure,
 		werbotv1connect.OrganizationServiceDeleteDomainProcedure,
+		werbotv1connect.InstanceServiceCreateOrganizationProcedure,
+		werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure,
+		werbotv1connect.InstanceServiceDeleteUserProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -161,10 +164,22 @@ func TestFreshMFAProceduresSession(t *testing.T) {
 }
 
 // Adding, verifying and deleting an organization domain need a fresh MFA;
-// listing them does not. An agent run token calls none of them.
+// listing them and creating an organization do not. An agent run token calls
+// none of them.
 func TestDomainProceduresNeedFreshMFA(t *testing.T) {
 	svc := werbotv1.File_werbot_v1_organization_proto.Services().ByName("OrganizationService")
 	assertFreshMFAMethods(t, svc, "AddDomain", "VerifyDomain", "DeleteDomain")
+	for proc := range agentic.AgentProcedures {
+		assert.NotContains(t, proc, svc.FullName())
+	}
+}
+
+// Creating an organization for somebody, changing the installation settings
+// and deleting a user need a fresh MFA; the lists do not. An agent run token
+// calls none of them.
+func TestInstanceProceduresNeedFreshMFA(t *testing.T) {
+	svc := werbotv1.File_werbot_v1_instance_proto.Services().ByName("InstanceService")
+	assertFreshMFAMethods(t, svc, "CreateOrganization", "UpdateInstanceSettings", "DeleteUser")
 	for proc := range agentic.AgentProcedures {
 		assert.NotContains(t, proc, svc.FullName())
 	}

@@ -1,0 +1,90 @@
+syntax = "proto3";
+package werbot.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "werbot/v1/audit.proto";
+
+// The installation: its organizations, settings, audit events and user
+// accounts. Every method is for instance admins; the role in an organization
+// gives no access. The answers carry metadata of organizations, never their
+// data.
+service InstanceService {
+  // Lists the organizations, oldest first.
+  rpc ListOrganizations(ListOrganizationsRequest) returns (ListOrganizationsResponse);
+  // Creates an organization and invites its owner by email. The caller does
+  // not become a member.
+  rpc CreateOrganization(InstanceServiceCreateOrganizationRequest) returns (InstanceServiceCreateOrganizationResponse);
+  rpc GetInstanceSettings(GetInstanceSettingsRequest) returns (GetInstanceSettingsResponse);
+  rpc UpdateInstanceSettings(UpdateInstanceSettingsRequest) returns (UpdateInstanceSettingsResponse);
+  // Lists the audit events that belong to no organization, newest first.
+  rpc ListInstanceAudit(ListInstanceAuditRequest) returns (ListInstanceAuditResponse);
+  // Deletes a user account in every organization. FailedPrecondition for the
+  // sole owner of an organization and for the last instance admin.
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse);
+}
+
+message InstanceOrganization {
+  string id = 1;
+  string name = 2;
+  string state = 3; // "active"
+  google.protobuf.Timestamp created_at = 4;
+  int64 members = 6;
+  int64 active_30d = 7; // users with an audit event in the organization in the last 30 days
+}
+
+message InstanceSettings {
+  // Who may create an organization: "admins" (instance admins) or "users"
+  // (every signed-in user).
+  string org_creation = 1;
+}
+
+message ListOrganizationsRequest {
+  int32 page = 1 [(buf.validate.field).int32 = {gte: 0, lte: 10000000}];
+  int32 page_size = 2 [(buf.validate.field).int32.gte = 0]; // 0: 50; above 200 is clamped to 200
+}
+message ListOrganizationsResponse {
+  repeated InstanceOrganization organizations = 1;
+  int32 next_page = 2; // 0: no further pages
+}
+
+message InstanceServiceCreateOrganizationRequest {
+  string name = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
+  string owner_email = 2 [(buf.validate.field).string = {email: true, max_len: 254}];
+}
+message InstanceServiceCreateOrganizationResponse {
+  InstanceOrganization organization = 1;
+}
+
+message GetInstanceSettingsRequest {}
+message GetInstanceSettingsResponse {
+  InstanceSettings settings = 1;
+}
+
+message UpdateInstanceSettingsRequest {
+  InstanceSettings settings = 1 [(buf.validate.field).required = true];
+  // Field names of settings to write, e.g. "org_creation".
+  google.protobuf.FieldMask update_mask = 2 [(buf.validate.field).required = true];
+}
+message UpdateInstanceSettingsResponse {
+  InstanceSettings settings = 1;
+}
+
+message ListInstanceAuditRequest {
+  // A domain ("instance") matches every "instance.*"; a full action matches itself.
+  string action = 1 [(buf.validate.field).string.max_len = 64];
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+  int32 page = 4 [(buf.validate.field).int32 = {gte: 0, lte: 10000000}];
+  int32 page_size = 5 [(buf.validate.field).int32.gte = 0]; // 0: 50; above 200 is clamped to 200
+}
+message ListInstanceAuditResponse {
+  repeated AuditEvent events = 1;
+  int32 next_page = 2; // 0: no further pages
+}
+
+message DeleteUserRequest {
+  string email = 1 [(buf.validate.field).string = {email: true, max_len: 254}];
+}
+message DeleteUserResponse {}

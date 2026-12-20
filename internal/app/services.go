@@ -261,7 +261,7 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
 // PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
-// CAService, OrganizationService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
+// CAService, OrganizationService, InstanceService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
 // connector (/api/sso/) login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
@@ -278,7 +278,7 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewAgentServiceHandler(newAgentHandler(s), opts...))
 	mux.Handle(werbotv1connect.NewIdentityProviderServiceHandler(oidclogin.NewIdentityProviderHandler(s.IdPs, s.OIDC), opts...))
 	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))
-	mux.Handle(werbotv1connect.NewOrganizationServiceHandler(organizationService{orgdomain.NewHandler(s.Domains)}, opts...))
+	s.mountOrganizations(mux, opts...)
 	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
 	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))

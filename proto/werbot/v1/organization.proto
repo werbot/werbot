@@ -3,11 +3,16 @@ package werbot.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import "werbot/v1/user.proto";
 
-// The caller's organization. Its email domains: owner and admin only. A
-// domain counts once the organization proved it with a DNS TXT record:
-// "_werbot-challenge.<domain>" holding "werbot-verify=<token>".
+// The caller's organization and new ones. Email domains: owner and admin
+// only. A domain counts once the organization proved it with a DNS TXT
+// record: "_werbot-challenge.<domain>" holding "werbot-verify=<token>".
 service OrganizationService {
+  // Creates an organization owned by the caller. Who may: the org_creation
+  // setting of the installation. At most 5 an hour per user; instance admins
+  // have no limit.
+  rpc CreateOrganization(CreateOrganizationRequest) returns (CreateOrganizationResponse);
   // Lists the domains by name.
   rpc ListDomains(ListDomainsRequest) returns (ListDomainsResponse);
   // Adds a domain, not yet verified, with a new token; at most 20 per organization.
@@ -16,6 +21,13 @@ service OrganizationService {
   // holds a domain verified. At most 30 calls a minute per organization.
   rpc VerifyDomain(VerifyDomainRequest) returns (VerifyDomainResponse);
   rpc DeleteDomain(DeleteDomainRequest) returns (DeleteDomainResponse);
+}
+
+message CreateOrganizationRequest {
+  string name = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
+}
+message CreateOrganizationResponse {
+  Organization organization = 1;
 }
 
 message OrgDomain {

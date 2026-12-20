@@ -33,6 +33,9 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// OrganizationServiceCreateOrganizationProcedure is the fully-qualified name of the
+	// OrganizationService's CreateOrganization RPC.
+	OrganizationServiceCreateOrganizationProcedure = "/werbot.v1.OrganizationService/CreateOrganization"
 	// OrganizationServiceListDomainsProcedure is the fully-qualified name of the OrganizationService's
 	// ListDomains RPC.
 	OrganizationServiceListDomainsProcedure = "/werbot.v1.OrganizationService/ListDomains"
@@ -49,6 +52,10 @@ const (
 
 // OrganizationServiceClient is a client for the werbot.v1.OrganizationService service.
 type OrganizationServiceClient interface {
+	// Creates an organization owned by the caller. Who may: the org_creation
+	// setting of the installation. At most 5 an hour per user; instance admins
+	// have no limit.
+	CreateOrganization(context.Context, *connect.Request[v1.CreateOrganizationRequest]) (*connect.Response[v1.CreateOrganizationResponse], error)
 	// Lists the domains by name.
 	ListDomains(context.Context, *connect.Request[v1.ListDomainsRequest]) (*connect.Response[v1.ListDomainsResponse], error)
 	// Adds a domain, not yet verified, with a new token; at most 20 per organization.
@@ -70,6 +77,12 @@ func NewOrganizationServiceClient(httpClient connect.HTTPClient, baseURL string,
 	baseURL = strings.TrimRight(baseURL, "/")
 	organizationServiceMethods := v1.File_werbot_v1_organization_proto.Services().ByName("OrganizationService").Methods()
 	return &organizationServiceClient{
+		createOrganization: connect.NewClient[v1.CreateOrganizationRequest, v1.CreateOrganizationResponse](
+			httpClient,
+			baseURL+OrganizationServiceCreateOrganizationProcedure,
+			connect.WithSchema(organizationServiceMethods.ByName("CreateOrganization")),
+			connect.WithClientOptions(opts...),
+		),
 		listDomains: connect.NewClient[v1.ListDomainsRequest, v1.ListDomainsResponse](
 			httpClient,
 			baseURL+OrganizationServiceListDomainsProcedure,
@@ -99,10 +112,16 @@ func NewOrganizationServiceClient(httpClient connect.HTTPClient, baseURL string,
 
 // organizationServiceClient implements OrganizationServiceClient.
 type organizationServiceClient struct {
-	listDomains  *connect.Client[v1.ListDomainsRequest, v1.ListDomainsResponse]
-	addDomain    *connect.Client[v1.AddDomainRequest, v1.AddDomainResponse]
-	verifyDomain *connect.Client[v1.VerifyDomainRequest, v1.VerifyDomainResponse]
-	deleteDomain *connect.Client[v1.DeleteDomainRequest, v1.DeleteDomainResponse]
+	createOrganization *connect.Client[v1.CreateOrganizationRequest, v1.CreateOrganizationResponse]
+	listDomains        *connect.Client[v1.ListDomainsRequest, v1.ListDomainsResponse]
+	addDomain          *connect.Client[v1.AddDomainRequest, v1.AddDomainResponse]
+	verifyDomain       *connect.Client[v1.VerifyDomainRequest, v1.VerifyDomainResponse]
+	deleteDomain       *connect.Client[v1.DeleteDomainRequest, v1.DeleteDomainResponse]
+}
+
+// CreateOrganization calls werbot.v1.OrganizationService.CreateOrganization.
+func (c *organizationServiceClient) CreateOrganization(ctx context.Context, req *connect.Request[v1.CreateOrganizationRequest]) (*connect.Response[v1.CreateOrganizationResponse], error) {
+	return c.createOrganization.CallUnary(ctx, req)
 }
 
 // ListDomains calls werbot.v1.OrganizationService.ListDomains.
@@ -127,6 +146,10 @@ func (c *organizationServiceClient) DeleteDomain(ctx context.Context, req *conne
 
 // OrganizationServiceHandler is an implementation of the werbot.v1.OrganizationService service.
 type OrganizationServiceHandler interface {
+	// Creates an organization owned by the caller. Who may: the org_creation
+	// setting of the installation. At most 5 an hour per user; instance admins
+	// have no limit.
+	CreateOrganization(context.Context, *connect.Request[v1.CreateOrganizationRequest]) (*connect.Response[v1.CreateOrganizationResponse], error)
 	// Lists the domains by name.
 	ListDomains(context.Context, *connect.Request[v1.ListDomainsRequest]) (*connect.Response[v1.ListDomainsResponse], error)
 	// Adds a domain, not yet verified, with a new token; at most 20 per organization.
@@ -144,6 +167,12 @@ type OrganizationServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewOrganizationServiceHandler(svc OrganizationServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	organizationServiceMethods := v1.File_werbot_v1_organization_proto.Services().ByName("OrganizationService").Methods()
+	organizationServiceCreateOrganizationHandler := connect.NewUnaryHandler(
+		OrganizationServiceCreateOrganizationProcedure,
+		svc.CreateOrganization,
+		connect.WithSchema(organizationServiceMethods.ByName("CreateOrganization")),
+		connect.WithHandlerOptions(opts...),
+	)
 	organizationServiceListDomainsHandler := connect.NewUnaryHandler(
 		OrganizationServiceListDomainsProcedure,
 		svc.ListDomains,
@@ -170,6 +199,8 @@ func NewOrganizationServiceHandler(svc OrganizationServiceHandler, opts ...conne
 	)
 	return "/werbot.v1.OrganizationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case OrganizationServiceCreateOrganizationProcedure:
+			organizationServiceCreateOrganizationHandler.ServeHTTP(w, r)
 		case OrganizationServiceListDomainsProcedure:
 			organizationServiceListDomainsHandler.ServeHTTP(w, r)
 		case OrganizationServiceAddDomainProcedure:
@@ -186,6 +217,10 @@ func NewOrganizationServiceHandler(svc OrganizationServiceHandler, opts ...conne
 
 // UnimplementedOrganizationServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedOrganizationServiceHandler struct{}
+
+func (UnimplementedOrganizationServiceHandler) CreateOrganization(context.Context, *connect.Request[v1.CreateOrganizationRequest]) (*connect.Response[v1.CreateOrganizationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrganizationService.CreateOrganization is not implemented"))
+}
 
 func (UnimplementedOrganizationServiceHandler) ListDomains(context.Context, *connect.Request[v1.ListDomainsRequest]) (*connect.Response[v1.ListDomainsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrganizationService.ListDomains is not implemented"))

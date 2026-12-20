@@ -3,13 +3,50 @@ package app
 import (
 	"context"
 	"net"
+	"net/http"
+	"time"
 
+	"connectrpc.com/connect"
+
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/audit"
+	"github.com/werbot/werbot/internal/instance"
 	"github.com/werbot/werbot/internal/orgdomain"
+	"github.com/werbot/werbot/internal/platform/principal"
 )
 
 // organizationService serves OrganizationService from the handlers of the
 // domains that share it.
-type organizationService struct{ *orgdomain.Handler }
+type organizationService struct {
+	*orgdomain.Handler
+	*instance.OrgHandler
+}
+
+// mountOrganizations registers OrganizationService and InstanceService on mux.
+func (s *services) mountOrganizations(mux *http.ServeMux, opts ...connect.HandlerOption) {
+	inst := instance.New(s.pool, s.Identity, instanceAudit{s.Audit})
+	mux.Handle(werbotv1connect.NewOrganizationServiceHandler(
+		organizationService{orgdomain.NewHandler(s.Domains), instance.NewOrgHandler(inst)}, opts...))
+	mux.Handle(werbotv1connect.NewInstanceServiceHandler(instance.NewHandler(inst), opts...))
+}
+
+// instanceAudit is the audit journal as an instance.Audit.
+type instanceAudit struct{ svc *audit.Service }
+
+func (a instanceAudit) ListInstanceEvents(ctx context.Context, p principal.Principal, action string, from, to *time.Time, page, pageSize int) ([]*werbotv1.AuditEvent, int, error) {
+	events, next, err := a.svc.ListInstanceEvents(ctx, p, audit.Filter{Action: action, From: from, To: to, Page: page, PageSize: pageSize})
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]*werbotv1.AuditEvent, len(events))
+	for i, e := range events {
+		if out[i], err = audit.ToProto(e); err != nil {
+			return nil, 0, err
+		}
+	}
+	return out, next, nil
+}
 
 // lookupTXT answers the domain challenges; DisableFeedDownloads replaces it
 // with noTXT.

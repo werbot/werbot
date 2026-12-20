@@ -1,0 +1,63 @@
+package instance
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/internal/instance/dbq"
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rate"
+)
+
+// CreateOwnOrganization creates the organization name with the caller as its
+// owner and returns its id (organization.create in it, instance.org.create).
+// Others than instance admins need org_creation = OrgCreationUsers and create
+// at most OrgCreateLimit organizations in an OrgCreateWindow.
+func (s *Service) CreateOwnOrganization(ctx context.Context, name string) (uuid.UUID, error) {
+	p, err := principal.Require(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if principal.RequireInstanceAdmin(ctx) != nil {
+		if err := s.admitUser(ctx, p.UserID); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	var id uuid.UUID
+	err = s.system(ctx, func(tx pgx.Tx, _ *dbq.Queries) (err error) {
+		if id, err = s.orgs.CreateOrganization(ctx, tx, name, p.UserID); err != nil {
+			return err
+		}
+		if err := audit(ctx, tx, p, auditlog.Event{OrgID: &id, Action: "organization.create", TargetType: "organization",
+			TargetID: id.String(), Data: map[string]any{"name": name}}); err != nil {
+			return err
+		}
+		return auditOrgCreate(ctx, tx, p, id, name)
+	})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+// admitUser applies org_creation, then counts one creation of user
+// (rate.Allow commits on its own); a store error refuses too.
+func (s *Service) admitUser(ctx context.Context, user uuid.UUID) error {
+	set, err := s.settings(ctx)
+	if err != nil {
+		return err
+	}
+	if set.OrgCreation != OrgCreationUsers {
+		return fmt.Errorf("organization creation is restricted to instance admins: %w", apperr.ErrPermissionDenied)
+	}
+	ok, err := rate.Allow(ctx, s.pool, "org_create:"+user.String(), OrgCreateLimit, OrgCreateWindow)
+	if err == nil && !ok {
+		err = fmt.Errorf("too many organizations created, try again later: %w", apperr.ErrResourceExhausted)
+	}
+	return err
+}
