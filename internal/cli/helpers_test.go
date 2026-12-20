@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,6 +48,9 @@ type harness struct {
 	opened        string // the URL given to OpenBrowser
 	cancelRunning context.CancelFunc
 	su            *fakeStepUp // answers BeginStepUp and CompleteStepUp when set
+	orgs          *werbotv1.ListMyOrganizationsResponse
+	session       atomic.Pointer[werbotv1.GetSessionResponse] // overrides the GetSession answer when set
+	token         http.HandlerFunc                            // answers /oauth/token when set; else every refresh is refused
 }
 
 func newHarness(t *testing.T) *harness {
@@ -57,7 +61,11 @@ func newHarness(t *testing.T) *harness {
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(h))
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(h))
 	mux.Handle(werbotv1connect.NewCertServiceHandler(h))
-	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, _ *http.Request) { // every refresh is refused
+	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
+		if h.token != nil {
+			h.token(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
@@ -127,9 +135,19 @@ func (h *harness) GetSession(context.Context, *connect.Request[werbotv1.GetSessi
 	if h.unauth {
 		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
 	}
+	if s := h.session.Load(); s != nil {
+		return connect.NewResponse(s), nil
+	}
 	return connect.NewResponse(&werbotv1.GetSessionResponse{
 		User: &werbotv1.User{Login: "alice"}, Organization: &werbotv1.Organization{Name: "Acme"},
 	}), nil
+}
+
+func (h *harness) ListMyOrganizations(context.Context, *connect.Request[werbotv1.ListMyOrganizationsRequest]) (*connect.Response[werbotv1.ListMyOrganizationsResponse], error) {
+	if h.unauth {
+		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
+	}
+	return connect.NewResponse(h.orgs), nil
 }
 
 func (h *harness) ListAccessibleResources(context.Context, *connect.Request[werbotv1.ListAccessibleResourcesRequest]) (*connect.Response[werbotv1.ListAccessibleResourcesResponse], error) {

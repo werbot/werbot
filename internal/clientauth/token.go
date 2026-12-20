@@ -37,6 +37,9 @@ func (p *Profile) Token(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if disk.OrgID != p.OrgID || disk.UserID != p.UserID {
+		return "", ErrProfileChanged // taking its tokens would write them next to this process's organization
+	}
 	p.AccessToken, p.RefreshToken, p.AccessExpiry = disk.AccessToken, disk.RefreshToken, disk.AccessExpiry
 	if time.Until(p.AccessExpiry) > refreshBefore {
 		return p.AccessToken, nil

@@ -2,12 +2,15 @@ package connectcli
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -98,6 +101,37 @@ func TestConnectKeyRefusedOnRedial(t *testing.T) {
 	f.drop()
 	err := r.wait(t)
 	assert.ErrorContains(t, err, "pg: ssh: handshake failed: ssh: unable to authenticate")
+}
+
+// A signer that fails for good ends Run on a redial; an ordinary signer error is retried.
+func TestConnectSignerFinalOnRedial(t *testing.T) {
+	port := freePortNum(t)
+	f, cfg := testSetup(t, tcpInfo, strconv.Itoa(int(port))+":pg")
+	raw, err := os.ReadFile(cfg.Identity)
+	require.NoError(t, err)
+	key, err := gossh.ParsePrivateKey(raw)
+	require.NoError(t, err)
+	cfg.Identity = ""
+	var fail atomic.Pointer[error]
+	cfg.Signer = func(context.Context) (gossh.Signer, error) {
+		if e := fail.Load(); e != nil {
+			return nil, *e
+		}
+		return key, nil
+	}
+	r := startRun(t, cfg)
+	r.ready(t, "pg", port, "tcp")
+
+	retry := errors.New("issue a certificate: unavailable")
+	fail.Store(&retry)
+	f.drop()
+	require.Eventually(t, func() bool { return strings.Contains(r.stderr.String(), "reconnect failed") }, 5*time.Second, 5*time.Millisecond)
+
+	final := fmt.Errorf("%w: start the command again", ErrSignerFinal)
+	fail.Store(&final)
+	err = r.wait(t)
+	assert.ErrorIs(t, err, ErrSignerFinal)
+	assert.ErrorContains(t, err, "start the command again")
 }
 
 // A gateway key that changed between two connections ends Run.

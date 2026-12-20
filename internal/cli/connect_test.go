@@ -7,11 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/clientauth"
 	"github.com/werbot/werbot/internal/connectcli"
 	"github.com/werbot/werbot/internal/vnet"
 )
@@ -127,4 +130,23 @@ func TestConnectVNetFlags(t *testing.T) {
 	assert.Equal(t, "vnet", conn.Specs[0].Resource)
 	assert.ErrorContains(t, h.run("connect", "--vnet=true"), "flag provided but not defined: -vnet")
 	assert.Nil(t, got.Profile, "connect --vnet never ran")
+}
+
+// A profile replaced by a login to another organization ends the connect link instead of a retry loop.
+func TestProfileSignerFinalWhenProfileChanged(t *testing.T) {
+	h := newHarness(t)
+	running, err := clientauth.Current(h.home, h.env.Getenv)
+	require.NoError(t, err)
+	sign := profileSigner(running, h.home)
+	_, err = sign(t.Context()) // positive control: its own certificate
+	require.NoError(t, err)
+
+	other := &clientauth.Profile{Server: running.Server, Login: "alice", UserID: running.UserID, OrgID: uuid.New(), AccessToken: "a", RefreshToken: "r", AccessExpiry: time.Now().Add(time.Hour)}
+	require.NoError(t, other.Save(h.home))
+	require.NoError(t, removeCert(h))
+	running.AccessExpiry = time.Now().Add(-time.Minute)
+	_, err = sign(t.Context())
+	require.ErrorIs(t, err, clientauth.ErrProfileChanged)
+	assert.ErrorIs(t, err, connectcli.ErrSignerFinal)
+	assert.ErrorContains(t, err, "start the command again")
 }

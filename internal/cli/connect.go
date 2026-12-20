@@ -74,7 +74,7 @@ func connectConfig(ctx context.Context, env Env, args []string) (connectcli.Conf
 		return cfg, err
 	}
 	if !hasFlag(args, "i") {
-		cfg.Signer = func(ctx context.Context) (ssh.Signer, error) { return p.Signer(ctx, home) }
+		cfg.Signer = profileSigner(p, home)
 	}
 	pending, ownHosts := hostOf(cfg.Gateway) == pendingGateway, !hasFlag(args, "known-hosts")
 	if !pending && !ownHosts {
@@ -225,4 +225,16 @@ func vnetPrefix(value *string) (netip.Prefix, error) {
 		return p, fmt.Errorf("--vnet-prefix: %w", err)
 	}
 	return p, nil
+}
+
+// profileSigner signs with the profile; when a login to another organization or
+// user replaced the profile, no redial can fix it and the link ends (ErrSignerFinal).
+func profileSigner(p *clientauth.Profile, home string) func(context.Context) (ssh.Signer, error) {
+	return func(ctx context.Context) (ssh.Signer, error) {
+		s, err := p.Signer(ctx, home)
+		if errors.Is(err, clientauth.ErrProfileChanged) {
+			err = fmt.Errorf("%w: %w", connectcli.ErrSignerFinal, err)
+		}
+		return s, err
+	}
 }

@@ -31,7 +31,7 @@ func (p *Profile) Signer(ctx context.Context, home string) (ssh.Signer, error) {
 		return nil, err
 	}
 	certPath := filepath.Join(dir, "id_ed25519-cert.pub")
-	cert := readCert(certPath, key.PublicKey())
+	cert := p.savedCert(certPath, key.PublicKey())
 	if cert != nil && time.Until(validBefore(cert)) >= sshca.RenewBefore {
 		return ssh.NewCertSigner(cert, key)
 	}
@@ -50,6 +50,20 @@ func (p *Profile) Signer(ctx context.Context, home string) (ssh.Signer, error) {
 		return nil, err
 	}
 	return ssh.NewCertSigner(fresh, key)
+}
+
+// savedCert is readCert when the certificate was issued for the organization and
+// user of the profile; one of another login counts as none, so renewing it ends
+// in ErrProfileChanged.
+func (p *Profile) savedCert(path string, pub ssh.PublicKey) *ssh.Certificate {
+	cert := readCert(path, pub)
+	if cert == nil {
+		return nil
+	}
+	if id, err := sshca.Parse(cert); err != nil || id.OrgID != p.OrgID || id.UserID != p.UserID {
+		return nil
+	}
+	return cert
 }
 
 func validBefore(c *ssh.Certificate) time.Time {

@@ -70,6 +70,8 @@ func TestAgentRunChildEnv(t *testing.T) {
 	assert.NotContains(t, h.out.String(), "sponsor-refresh")
 }
 
+// The marker comes from a builtin, not from `touch`: bash 3.2 as sh (macOS) holds an interrupt
+// that arrives while a foreground command runs and then execs sleep, which outlives the 2 s below.
 func TestAgentRunInterrupt(t *testing.T) {
 	h := newHarness(t)
 	f := useAgentServer(t, h)
@@ -77,7 +79,7 @@ func TestAgentRunInterrupt(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		done <- h.runCtx(ctx, "agent", "run", "--agent", "ops", "--", "sh", "-c", "touch "+marker+"; exec sleep 30")
+		done <- h.runCtx(ctx, "agent", "run", "--agent", "ops", "--", "sh", "-c", ": > "+marker+"; exec sleep 30")
 	}()
 	require.Eventually(t, func() bool { _, err := os.Stat(marker); return err == nil }, 10*time.Second, 10*time.Millisecond)
 	cancel()

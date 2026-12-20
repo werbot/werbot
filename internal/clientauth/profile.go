@@ -132,13 +132,18 @@ func Profiles(home string) ([]*Profile, error) {
 	return ps, nil
 }
 
-// Save writes the profile and makes it the current one.
+// Save writes the profile and makes it the current one. The current mark goes
+// first: when a write fails, profile.json is either the previous profile or
+// the new one in full, never the new one beside a failed Save.
 func (p *Profile) Save(home string) error {
 	p.home = home
-	if err := p.write(); err != nil {
+	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
 	}
-	return WriteFile(filepath.Join(home, "current"), []byte(p.Server))
+	if err := WriteFile(filepath.Join(home, "current"), []byte(p.Server)); err != nil {
+		return err
+	}
+	return p.write()
 }
 
 // write stores profile.json under a 0700 directory.

@@ -18,6 +18,9 @@ import (
 // errHostKeyMismatch is a gateway host key unlike the one in known_hosts.
 var errHostKeyMismatch = errors.New("host key mismatch")
 
+// ErrSignerFinal marks a Config.Signer error that a retry cannot fix: a redial ends with it.
+var ErrSignerFinal = errors.New("cannot sign in again")
+
 // auth is cfg.Signer when set, else authMethod of cfg.Identity.
 func (c Config) auth(ctx context.Context) (ssh.AuthMethod, func(), error) {
 	if c.Signer == nil {

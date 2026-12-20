@@ -35,6 +35,7 @@ type fakeAS struct {
 	srv            *httptest.Server
 	ca             ssh.Signer
 	userID, orgID  uuid.UUID
+	orgName        string // name of orgID in GetSession
 	authorizeQuery url.Values
 
 	mu            sync.Mutex
@@ -45,6 +46,7 @@ type fakeAS struct {
 	refresh       string
 	lastBearer    string
 	revoked       string
+	revokes       []string      // every revoked token, in order
 	authorizeErr  string        // non-empty: /oauth/authorize answers with this error
 	refreshErr    string        // non-empty: refresh grants answer with this error
 	refreshDelay  time.Duration // widens the race window of concurrent refreshes
@@ -175,6 +177,7 @@ func (as *fakeAS) revoke(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	as.mu.Lock()
 	as.revoked = r.PostForm.Get("token") + " " + r.PostForm.Get("token_type_hint")
+	as.revokes = append(as.revokes, r.PostForm.Get("token"))
 	as.mu.Unlock()
 	w.WriteHeader(http.StatusOK)
 }
@@ -196,7 +199,7 @@ func (as *fakeAS) GetSession(_ context.Context, req *connect.Request[werbotv1.Ge
 	}
 	return connect.NewResponse(&werbotv1.GetSessionResponse{
 		User:         &werbotv1.User{Id: as.userID.String(), Login: "alice"},
-		Organization: &werbotv1.Organization{Id: as.orgID.String()},
+		Organization: &werbotv1.Organization{Id: as.orgID.String(), Name: as.orgName},
 	}), nil
 }
 

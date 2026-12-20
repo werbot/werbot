@@ -11,6 +11,7 @@ werbot login --server https://werbot.example.com
 The CLI opens the browser (the authorization code flow with PKCE and a redirect to `127.0.0.1`). The browser shows a consent page; approve it. On success the CLI prints `Logged in to <server> as <login>; certificate valid until <time>`. If the browser cannot be opened the URL is printed.
 
 - `--device` uses the device flow (RFC 8628) for a machine without a browser: the CLI prints a code and a URL to open on another device.
+- `--org <name|id>` signs in to one of your organizations: the consent page opens that organization and refuses another one with `organization mismatch` (the request stays usable). An id matches only an id (any spelling of a UUID); anything else matches the name, in any case. See [Organizations](#organizations).
 - The server comes from `--server`, else `WERBOT_SERVER`, else the server of the last login. When none is set and stdin is a terminal, the command asks `Server URL [<last>]: ` on stderr (`Server URL: ` without a last login); an empty answer keeps the last server. Without a server the command fails with `--server is required`.
 - Use an `https://` server URL in production. Over `http://` the tokens travel in clear text ([security.md](security.md#cli-sessions-and-user-certificates)).
 
@@ -40,6 +41,8 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 | `werbot requests` | Your access requests; `--to-approve` lists the pending requests you can decide. `--json`: one JSON document `{"requests":[…]}` ([JSON output](#json-output)). |
 | `werbot approve <id>`, `werbot deny <id>` | Decide a request; `--comment` adds a note for the requester. |
 | `werbot status` | Server, user, organization, token expiry and certificate; renews a certificate close to expiry. `--json`: one JSON document ([JSON output](#json-output)). `--all`: every saved human profile, checked online without renewing certificates; a table `SERVER LOGIN TOKEN EXPIRES CERTIFICATE STATE`, or with `--json` `{"profiles":[…]}`. |
+| `werbot org list` | Table `ID NAME ROLE` of your organizations; `*` marks the one of the current profile. `--json`: one JSON document `{"organizations":[…],"restricted":false}` ([JSON output](#json-output)). |
+| `werbot org switch <name\|id>` | Logs in again to another of your organizations ([Organizations](#organizations)). `--device` uses the device flow. |
 | `werbot logout` | Revokes the session on the server and removes the profile. |
 | `werbot mcp` | Serves MCP on stdio as an agent of your account ([AI agents](#ai-agents)). |
 | `werbot agent run -- <cmd>` | Runs a program with `ssh` set up for an agent run ([AI agents](#ai-agents)). |
@@ -50,6 +53,26 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 `ssh`, `ssh-config` and `connect` use only the resources you can open. `werbot ssh` to a resource you can only request fails with `resource <r> is not accessible; run werbot request <r>`.
 
 A resource without a gateway address fails with `gateway address for <resource> is not set; ask an admin to set it on the Gateways page` ([gateway.md](gateway.md#ssh-address)).
+
+## Organizations
+
+A profile works in one organization. A person who belongs to several ([organizations.md](organizations.md)) lists them and switches with the CLI:
+
+```console
+$ werbot org list
+   ID                                    NAME    ROLE
+*  019a3c4e-7d1f-7a2b-9c3d-5e6f7a8b9c0d  Acme    owner
+   019a3c4e-8e20-7b3c-8d4e-6f7a8b9c0d1e  Beta    member
+$ werbot org switch Beta
+```
+
+- `org switch` asks the server for your organizations, picks the one you named (an id, or a name in any case; a name that two of your organizations share is refused with `organization name "<x>" is ambiguous, use the id`) and runs a new login that names its id, as `werbot login --org` does. When the new login succeeds the profile of the server becomes the profile of the new organization, the previous refresh token is revoked and the next command issues a new certificate. If the login fails or is canceled, the previous profile keeps working.
+- A name that is not in the list fails with `not a member of organization "<x>"`. Naming the organization you are in prints `Already in organization "<x>"` and does nothing.
+- The browser applies the sign-in rules of the target organization: a required identity provider and a required second factor.
+- `login --org` refuses a value over 128 bytes or with control characters before anything is sent, so an organization whose name is longer than 128 bytes is chosen there by its id (`org switch` sends the id itself, whatever the name). A name that looks like an id is chosen by its id in both; `werbot org list` prints the ids. If the server signs in to another organization than the one asked for, the login fails, the new token is revoked and the old profile stays.
+- After a switch, run `werbot ssh-config` again: the block in your SSH config lists the resources of the previous organization, and its certificate is issued at the next `werbot` command. A `werbot connect` that started before the switch does not move to the new organization: when it has to reconnect and renew its certificate it ends with `the saved profile now belongs to another organization or user (a login ran meanwhile); start the command again`. A running `werbot mcp` keeps the run it already started; start it again to work in the new organization.
+- `org list` prints a character that a terminal would act on or hide (tab, newline, escape, direction marks) in a name as `?`; `--json` keeps the name exact.
+- A session opened through an identity provider that does not speak for your email domain stays in its organization ([organizations.md](organizations.md)). `org list` then shows that one organization and prints `This session is restricted to its organization; run werbot login --org <name|id> to open another.` on stderr; `org switch` to another organization fails with `not a member of organization` and the same advice, and `werbot login --org <name|id>` opens it through a new browser login.
 
 ## Access requests
 
@@ -199,6 +222,14 @@ Exit codes: `0` on success; `1` with the message on any error. `status` also exi
 ```
 
 `state` is `ok`, `expired` (the session is revoked or expired: run `werbot login --server <url>`) or `error` (any other failure, text in `error`). `organization` is set only when `state` is `ok`. A profile whose server check fails is reported with state `error`; an unreadable profile file fails the command; no profiles print `{"profiles":[]}`.
+
+`werbot org list --json` prints:
+
+```json
+{"organizations":[{"id":"019a…","name":"Acme","role":"owner","state":"active","current":true}],"restricted":false}
+```
+
+`role` is `owner`, `admin` or `member`. `state` is `active`; more values may be added. `current` marks the organization of the profile. `restricted` is `true` when the session cannot leave its organization; the explanation goes to stderr in both outputs.
 
 ## Windows
 

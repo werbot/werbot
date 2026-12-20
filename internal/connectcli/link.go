@@ -163,11 +163,11 @@ func (l *link) redial(ctx context.Context) (*ssh.Client, error) {
 	}
 }
 
-// final reports a dial error that a retry cannot fix: a changed host key or a
-// refused key. The gateway checks keys also while it is not ready, so a refusal
+// final reports a dial error that a retry cannot fix: a changed host key, a
+// refused key or a signer that gave up (ErrSignerFinal). The gateway checks keys also while it is not ready, so a refusal
 // is its answer, not an outage; x/crypto has no sentinel error for it.
 func final(err error) bool {
-	return errors.Is(err, errHostKeyMismatch) || strings.Contains(err.Error(), "ssh: unable to authenticate")
+	return errors.Is(err, errHostKeyMismatch) || errors.Is(err, ErrSignerFinal) || strings.Contains(err.Error(), "ssh: unable to authenticate")
 }
 
 // Keepalive sends keepalive@openssh.com every interval until ctx ends and
