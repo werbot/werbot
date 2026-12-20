@@ -237,7 +237,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced
 FROM org_setting WHERE org_id = @org_id;
 
 -- name: LockOrgSettings :one
@@ -249,7 +249,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced
 FROM org_setting WHERE org_id = @org_id FOR UPDATE;
 
 -- name: UpdateOrgSettings :exec

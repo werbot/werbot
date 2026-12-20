@@ -85,6 +85,9 @@ message OrgSettings {
   string llm_api_key = 14 [(buf.validate.field).string.max_bytes = 4096];
   // Read-only: llm_base_url, llm_model and a key are set.
   bool llm_configured = 15;
+  // Members other than owners sign in only through the organization's identity provider; turning it on needs an enabled one
+  // and ends the other cookie sessions of those members in the organization.
+  bool sso_enforced = 18;
 }
 
 message GetSettingsRequest {}

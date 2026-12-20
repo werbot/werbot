@@ -110,7 +110,8 @@ func (s *Service) ListMembers(ctx context.Context) ([]Member, []Invite, error) {
 	return members, invites, err
 }
 
-// UpdateMemberRole sets the role of userID in the caller's organization.
+// UpdateMemberRole sets the role of userID in the caller's organization. While
+// sso_enforced is on, a former owner's cookie sessions there end.
 func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role string) error {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 	if err != nil {
@@ -131,6 +132,9 @@ func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role s
 			}
 		}
 		if err := st.UpdateMemberRole(ctx, dbq.UpdateMemberRoleParams{OrgID: p.OrgID, UserID: userID, Role: role}); err != nil {
+			return err
+		}
+		if err := endFormerOwnerSessions(ctx, st, p.OrgID, userID, from, role); err != nil {
 			return err
 		}
 		return writeMemberAudit(ctx, tx, "member.role_update", p.OrgID, p.UserID, userID, map[string]any{"from": from, "to": role})

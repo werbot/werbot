@@ -424,7 +424,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced
 FROM org_setting WHERE org_id = $1
 `
 
@@ -443,6 +443,7 @@ type GetOrgSettingsRow struct {
 	LlmBaseUrl              string
 	LlmModel                string
 	LlmKeySet               bool
+	SsoEnforced             bool
 }
 
 func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSettingsRow, error) {
@@ -463,6 +464,7 @@ func (q *Queries) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (GetOrgSe
 		&i.LlmBaseUrl,
 		&i.LlmModel,
 		&i.LlmKeySet,
+		&i.SsoEnforced,
 	)
 	return i, err
 }
@@ -935,7 +937,7 @@ SELECT extract(epoch FROM cli_session_ttl)::bigint AS cli_session_ttl_secs,
        extract(epoch FROM command_approval_ttl)::bigint AS command_approval_ttl_secs,
        lock_mode, mask_output, require_mfa, mcp_allowed_client_domains,
        coalesce(trunc(extract(epoch FROM recording_retention)), 0)::bigint AS recording_retention_secs,
-       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set
+       llm_base_url, llm_model, (llm_api_key_ciphertext IS NOT NULL)::bool AS llm_key_set, sso_enforced
 FROM org_setting WHERE org_id = $1 FOR UPDATE
 `
 
@@ -954,6 +956,7 @@ type LockOrgSettingsRow struct {
 	LlmBaseUrl              string
 	LlmModel                string
 	LlmKeySet               bool
+	SsoEnforced             bool
 }
 
 func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrgSettingsRow, error) {
@@ -974,6 +977,7 @@ func (q *Queries) LockOrgSettings(ctx context.Context, orgID uuid.UUID) (LockOrg
 		&i.LlmBaseUrl,
 		&i.LlmModel,
 		&i.LlmKeySet,
+		&i.SsoEnforced,
 	)
 	return i, err
 }
