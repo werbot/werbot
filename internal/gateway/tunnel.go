@@ -58,7 +58,7 @@ type tunnelClient struct {
 	mfaWaits  approvals                 // the waits for MFA confirmations, by challenge id
 	// the stream's commands, set before Run; they run on the stream goroutine and
 	// must not block. nil: the command is ignored
-	onOpenStream func(ticketID uuid.UUID)
+	onOpenStream func(streamOpen)
 	onTerminate  func(sessionID uuid.UUID)
 	onSnapshot   func(s *gatewayv1.Snapshot) // a snapshot that compiled, before its Policy is stored
 	onModules    func(s *gatewayv1.Snapshot) // the same snapshot once its Policy is stored: the module callbacks

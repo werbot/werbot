@@ -61,6 +61,16 @@ func (c *tunnelClient) command(name, id string, hook func(uuid.UUID)) {
 	}
 }
 
+// openStream runs onOpenStream for o; an unreadable client_ip is the invalid address.
+func (c *tunnelClient) openStream(o *gatewayv1.OpenStream) {
+	c.command("open_stream", o.GetTicketId(), func(ticket uuid.UUID) {
+		if c.onOpenStream != nil {
+			ip, _ := netip.ParseAddr(o.GetClientIp())
+			c.onOpenStream(streamOpen{Ticket: ticket, Kind: o.GetKind(), ClientIP: ip})
+		}
+	})
+}
+
 // AuthenticateWebTicket resolves the user and the stream ticket of an
 // open_stream; the server reads the ticket, it does not spend it. An
 // unreachable server is ErrNotReady; an agent's answer is refused unless

@@ -21,7 +21,7 @@ import (
 // tool call it serves (zero for a person's session).
 type startArgs struct {
 	Front           string
-	Transport       string // "tcp" | "ws" | "internal"
+	Transport       string // "tcp" | "ws" | "internal" | "relay"
 	RunID, ToolCall uuid.UUID
 	DBName          string    // "": none
 	AuthAt          time.Time // zero: unknown, not sent

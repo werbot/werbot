@@ -196,7 +196,7 @@ func TestWebFrontBadTicket(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWebEnv(t, 10)
 		ticket := uuid.New() // unknown, spent, expired or of another instance: the server finds none
-		w.wf.enqueue(ticket)
+		w.wf.enqueue(streamOpen{Ticket: ticket})
 		synctest.Wait()
 		auths, opens := w.ctl.calls()
 		assert.Equal(t, 1, auths)

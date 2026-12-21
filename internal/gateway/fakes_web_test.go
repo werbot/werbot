@@ -248,7 +248,7 @@ func (w *webEnv) add(wt WebTicket) uuid.UUID {
 // stream enqueues ticket and returns the stream opened for it, within two seconds.
 func (w *webEnv) stream(t *testing.T, ticket uuid.UUID) *fakeStream {
 	t.Helper()
-	w.wf.enqueue(ticket)
+	w.wf.enqueue(streamOpen{Ticket: ticket})
 	select {
 	case s := <-w.ctl.opened:
 		return s

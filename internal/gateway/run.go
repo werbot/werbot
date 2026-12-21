@@ -64,13 +64,13 @@ func listenWS(cfg Config) (net.Listener, error) {
 }
 
 // serve enrolls (or loads the identity), keeps the tunnel and serves SSH on sshLn
-// and wsLn (nil: off; never behind the PROXY protocol), /readyz, /metrics on httpLn
-// (nil: off) until ctx ends, a listener fails or the tunnel stops for good
-// (expired certificate). Session ends and recordings go through the spool in
-// DataDir/spool. On stop it drains: new sessions are refused at once, running ones
-// get cfg.DrainTimeout, and the spool gets up to 10s to deliver their ends; what is
-// left stays on disk for the next start. The tunnel error, if any, is returned after
-// the drain.
+// and wsLn (nil: off; never behind the PROXY protocol) and on the streams the server
+// relays, /readyz, /metrics on httpLn (nil: off) until ctx ends, a listener fails or
+// the tunnel stops for good (expired certificate). Session ends and recordings go
+// through the spool in DataDir/spool. On stop it drains: new sessions are refused at
+// once, running ones get cfg.DrainTimeout, and the spool gets up to 10s to deliver
+// their ends; what is left stays on disk for the next start. The tunnel error, if
+// any, is returned after the drain.
 func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, logger *slog.Logger) error {
 	defer closeAll(sshLn, httpLn, wsLn) // closed twice on the normal path
 	if cfg.Metrics == nil {
@@ -104,7 +104,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 	cfg.Runtime.bindPipeline(p)
 	tc.onTerminate = func(id uuid.UUID) { p.active.Terminate(id, "terminated") } // a gateway cut: no exit status
 	tc.onSnapshot, tc.onModules = p.snapshotApplied, p.modulesApplied
-	startWebFront(tc, p, logger)
+	relayLn := startWebFront(tc, p, logger)
 	spoolCtx, stopSpool := context.WithCancel(context.WithoutCancel(ctx))
 	spoolDone := make(chan struct{})
 	go func() {
@@ -159,7 +159,7 @@ func serve(ctx context.Context, cfg Config, sshLn, httpLn, wsLn net.Listener, lo
 		close(drained)
 	}()
 	logger.Info("gateway: serving", "ssh_addr", sshLn.Addr().String(), "instance_id", st.InstanceID)
-	err = serveFronts(frontCtx, newSSHFront(cfg, hostKey, logger), p, wrapListener(sshLn, cfg.ProxyProtocol), wsLn)
+	err = serveFronts(frontCtx, newSSHFront(cfg, hostKey, logger), p, wrapListener(sshLn, cfg.ProxyProtocol), wsLn, relayLn)
 	<-drained
 	stopSweep()
 	<-sweepDone
@@ -229,9 +229,11 @@ func waitEnds(sp *recorder.Spool, d time.Duration) {
 // startWebFront serves the browser streams the server announces on tc until
 // the pipeline stops: through the drain a new ticket is refused (ErrNotReady),
 // running web sessions end like SSH ones. Its sessions end before the spool
-// closes: the drain waits for them.
-func startWebFront(tc *tunnelClient, p *Pipeline, logger *slog.Logger) {
+// closes: the drain waits for them. The returned listener has the relayed SSH
+// connections.
+func startWebFront(tc *tunnelClient, p *Pipeline, logger *slog.Logger) net.Listener {
 	wf := newWebFront(tc, logger)
 	tc.onOpenStream = wf.enqueue
 	go func() { _ = wf.Serve(p.stop, p) }()
+	return wf.relay
 }

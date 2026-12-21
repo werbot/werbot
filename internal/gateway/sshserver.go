@@ -88,10 +88,14 @@ func (f *sshFront) newServer(p *Pipeline) *ssh.Server {
 		RequestHandlers:   map[string]ssh.RequestHandler{sshdgram.ResourceRequest: h.resourceInfo, tcpipForward: h.remoteForward, cancelTCPIPForward: h.cancelRemoteForward},
 		SubsystemHandlers: map[string]ssh.SubsystemHandler{"sftp": h.sftp}, // any other name is refused at request level
 		ConnCallback: func(ctx ssh.Context, conn net.Conn) net.Conn {
-			ctx.SetValue(transportKey{}, transportOf(conn))
+			transport, timeout := transportOf(conn), f.handshakeTimeout
+			if transport == transportRelay {
+				timeout = min(timeout, relayHandshakeTimeout)
+			}
+			ctx.SetValue(transportKey{}, transport)
 			idle := newConnIdle(conn, f.cfg.IdleTimeout)
 			ctx.SetValue(connIdleKey{}, idle)
-			return newHandshakeConn(ctx, conn, f.handshakeTimeout, func() { idle.stop(); h.authFailed(ctx) })
+			return newHandshakeConn(ctx, conn, timeout, func() { idle.stop(); h.authFailed(ctx) })
 		},
 		ServerConfigCallback: h.verified,
 	}

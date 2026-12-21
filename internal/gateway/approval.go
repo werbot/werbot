@@ -87,7 +87,7 @@ func (c *tunnelClient) dispatch(msg *gatewayv1.ConnectResponse) {
 		c.mfaWaits.deliver(m.GetChallengeId())
 	}
 	if o := msg.GetOpenStream(); o != nil {
-		c.command("open_stream", o.GetTicketId(), c.onOpenStream)
+		c.openStream(o)
 	}
 	if t := msg.GetTerminate(); t != nil {
 		c.command("terminate", t.GetSessionId(), c.onTerminate)

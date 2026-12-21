@@ -88,7 +88,7 @@ func webEchoPair(tb testing.TB) (via, bare *chanStream) {
 		}
 	}()
 	tb.Cleanup(func() { _ = via.Close(""); _ = bare.Close(""); cancel(); <-done })
-	wf.enqueue(uuid.New())
+	wf.enqueue(streamOpen{Ticket: uuid.New()})
 	for deadline := time.Now().Add(2 * time.Second); len(e.p.active.ids()) == 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			tb.Fatal("no stream session")

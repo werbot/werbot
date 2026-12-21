@@ -86,7 +86,7 @@ func TestWebFrontDedupTicket(t *testing.T) {
 		w := newWebEnv(t, 10)
 		ticket := w.add(terminalTicket("fake"))
 		st := w.stream(t, ticket)
-		w.wf.enqueue(ticket) // the same open_stream from a second Connect stream
+		w.wf.enqueue(streamOpen{Ticket: ticket}) // the same open_stream from a second Connect stream
 		assert.Equal(t, "closed", st.closedWith(t))
 		synctest.Wait()
 		_, opens := w.ctl.calls()
@@ -132,9 +132,9 @@ func TestWebFrontQueueFull(t *testing.T) {
 	logs := &syncBuffer{}
 	f := newWebFront(nil, slog.New(slog.NewTextHandler(logs, nil)))
 	for range webQueue {
-		f.enqueue(uuid.New())
+		f.enqueue(streamOpen{Ticket: uuid.New()})
 	}
-	f.enqueue(uuid.New()) // never blocks the tunnel
+	f.enqueue(streamOpen{Ticket: uuid.New()}) // never blocks the tunnel
 	assert.Len(t, f.opens, webQueue)
 	assert.Contains(t, logs.String(), "web stream dropped")
 }

@@ -22,7 +22,7 @@ type OpenRequest struct {
 	Handshake *Handshake
 	ToolCall  uuid.UUID // an agent's tool call (sshca.EnvToolCall); uuid.Nil: none
 	MFA       MFAStep
-	Transport string // "tcp" | "ws" | "internal" (the web terminal); "": tcp
+	Transport string // "tcp" | "ws" | "internal" (the web terminal) | "relay"; "": tcp
 	// RemoteForward: KindStream from tcpip-forward, Target "<bind_host>:<bind_port>".
 	RemoteForward bool
 	// Accept accepts the KindStream channel before StartSession, for a connector
