@@ -17,7 +17,8 @@ SELECT EXISTS (SELECT 1 FROM org_domain d WHERE d.domain = $1 AND d.verified_at 
     EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = $3 AND m.org_id = $2) AS member,
     EXISTS (SELECT 1 FROM membership m JOIN users u ON u.id = m.user_id WHERE lower(u.email) = $3 AND m.org_id <> $2) AS other_membership,
     EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = $3 AND u.instance_admin) AS instance_admin,
-    EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = $3 AND u.password_hash <> '' AND u.email_verified_at IS NULL) AS unproved,
+    EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = $3 AND u.email_verified_at IS NULL
+        AND (u.password_hash <> '' OR EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id AND m.org_id <> $2))) AS unproved,
     (SELECT count(*) FROM (SELECT 1 FROM organization LIMIT 2) o) = 1 AS only_org
 `
 

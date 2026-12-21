@@ -12,9 +12,10 @@ import (
 )
 
 // TestProvisionUnprovedAddress: an organization links the account of someone
-// who is not its member only when the address is proved or the account has no
-// password, with which its holder could have chosen the address. A refusal
-// writes nothing.
+// who is not its member only when the address is proved, or the account has
+// neither a password, with which its holder could have chosen the address, nor
+// a membership in another organization, whose provider could have. Such an
+// account comes by an invitation. A refusal writes nothing.
 func TestProvisionUnprovedAddress(t *testing.T) {
 	for name, tc := range map[string]struct {
 		domain, former bool // A verified the domain; bob is in no organization
@@ -53,7 +54,21 @@ func TestProvisionUnprovedAddress(t *testing.T) {
 				assert.Equal(t, []any{user, false}, []any{id, created}, why)
 				assert.Equal(t, principal.RoleMember, memberRole(t, pool, a, user), why)
 			}
-			links("carol@example.com", carol, "control: no password, not proved")
+			if tc.former {
+				links("carol@example.com", carol, "control: no password, no other organization")
+			} else {
+				before = accountState(t, pool)
+				_, _, err = provision(t, svc, pool, a, ProvisionInput{Email: "carol@example.com"})
+				require.ErrorIs(t, err, apperr.ErrAlreadyExists, "no password, a member of B, not proved")
+				assert.Equal(t, before, accountState(t, pool), "a refusal writes nothing")
+				seedUser(t, pool, a, "alice", principal.RoleOwner)
+				alice, _ := loginCtx(t, svc, "alice")
+				raw := invite(alice, t, svc, mails, "carol@example.com", principal.RoleMember)
+				carolCtx := principal.With(t.Context(), sessionOf(t, svc, sessionIn(t, svc, pool, carol, b)))
+				_, err = svc.AcceptInvite(carolCtx, AcceptInput{Token: raw}, "test")
+				require.NoError(t, err)
+				links("carol@example.com", carol, "control: a member of A by an invitation")
+			}
 			require.NoError(t, svc.RequestPasswordReset(t.Context(), "dave@example.com"))
 			raw := mails.Of("password_reset")[0].Data["url"][len(resetURLPrefix):]
 			require.NoError(t, svc.ResetPassword(t.Context(), raw, nextPassword))

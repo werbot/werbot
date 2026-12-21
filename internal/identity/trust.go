@@ -14,8 +14,9 @@ import (
 // identity provider or SCIM: whether it or another one verified the domain of
 // the email, and whether the user with that email is its member, a member of
 // another organization, an instance admin, whether the address is unproved:
-// the user has a password, with which anyone could have set it, and never proved
-// the mailbox (markEmailVerified), and whether the organization is the only one
+// the user never proved the mailbox (markEmailVerified) and has a password, with
+// which anyone could have set it, or a membership in another organization, whose
+// provider could have, and whether the organization is the only one
 // of the installation. Accounts are shared by the
 // organizations of the installation, so one organization acts on the account
 // of another's member only by its verified domain (owner decision O2 of stage 43).
