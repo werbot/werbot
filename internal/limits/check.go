@@ -1,0 +1,93 @@
+package limits
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/werbot/werbot/internal/limits/dbq"
+	"github.com/werbot/werbot/sdk"
+)
+
+// windowDays is how many UTC days, today included, somebody active or new
+// takes a place.
+const windowDays = 30
+
+// Check is CheckSubject for something that is not known yet.
+func (o Org) Check(ctx context.Context, tx pgx.Tx, l sdk.Limit) error {
+	return o.CheckSubject(ctx, tx, l, uuid.Nil)
+}
+
+// CheckSubject returns a *LimitError when no place is left under l for one
+// more; subjectID passes if it was active in the last 30 days. After any
+// other error the creation must not go on either. A limit that counts
+// nothing is nil.
+//
+// The creation belongs in tx after the check: a lock on the organization and
+// the limit holds back other checks until tx ends. Two rules keep creations
+// from waiting for each other for ever: check before the insert and before
+// any other lock another creation may hold (LockOrgPools), and check one
+// limit per transaction. tx is READ COMMITTED, as dbx opens it: the count
+// sees what the holder of the lock before committed.
+func (o Org) CheckSubject(ctx context.Context, tx pgx.Tx, l sdk.Limit, subjectID uuid.UUID) error {
+	return o.check(ctx, tx, time.Now(), l, subjectID)
+}
+
+func (o Org) check(ctx context.Context, tx pgx.Tx, now time.Time, l sdk.Limit, subjectID uuid.UUID) error {
+	count := counters[l]
+	if count == nil {
+		return nil
+	}
+	limit, limited, err := o.Value(ctx, tx, l)
+	if err != nil || !limited {
+		return err
+	}
+	q := dbq.New(tx)
+	if err := q.LockLimit(ctx, fmt.Sprintf("werbot_limit:%s:%s", o.id, l)); err != nil {
+		return fmt.Errorf("limits: lock %s: %w", l, err)
+	}
+	used, known, err := count(ctx, q, now, o.id, subjectID)
+	if err != nil {
+		return fmt.Errorf("limits: count %s: %w", l, err)
+	}
+	if known || used < limit {
+		return nil
+	}
+	return &LimitError{l}
+}
+
+// counter counts the places taken in orgID; known means that subjectID is
+// active and holds one of them.
+type counter func(ctx context.Context, q *dbq.Queries, now time.Time, orgID, subjectID uuid.UUID) (used int64, known bool, err error)
+
+// counters are the limits a creation is checked against.
+var counters = map[sdk.Limit]counter{
+	sdk.LimitActiveHumans: func(ctx context.Context, q *dbq.Queries, now time.Time, orgID, subjectID uuid.UUID) (int64, bool, error) {
+		firstDay, since := window(now)
+		row, err := q.CountHumans(ctx, dbq.CountHumansParams{OrgID: orgID, Subject: subjectID, FirstDay: firstDay, Since: since})
+		return row.Used, row.Known, err
+	},
+	sdk.LimitActiveAgents: func(ctx context.Context, q *dbq.Queries, now time.Time, orgID, subjectID uuid.UUID) (int64, bool, error) {
+		firstDay, since := window(now)
+		row, err := q.CountAgents(ctx, dbq.CountAgentsParams{OrgID: orgID, Subject: subjectID, FirstDay: firstDay, Since: since})
+		return row.Used, row.Known, err
+	},
+	sdk.LimitGatewayPools: func(ctx context.Context, q *dbq.Queries, _ time.Time, orgID, _ uuid.UUID) (int64, bool, error) {
+		used, err := q.CountPools(ctx, orgID)
+		return used, false, err
+	},
+	sdk.LimitRelayConnections: func(ctx context.Context, q *dbq.Queries, _ time.Time, orgID, _ uuid.UUID) (int64, bool, error) {
+		used, err := q.CountRelaySessions(ctx, orgID)
+		return used, false, err
+	},
+}
+
+// window returns the first UTC day of the window that ends on the day of now
+// and the time since when somebody is new.
+func window(now time.Time) (firstDay pgtype.Date, since time.Time) {
+	return pgtype.Date{Time: now.UTC().AddDate(0, 0, 1-windowDays), Valid: true}, now.Add(-windowDays * day)
+}

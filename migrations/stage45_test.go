@@ -1,6 +1,7 @@
 package migrations_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -163,4 +164,52 @@ func TestMigrationUsageDaily(t *testing.T) {
 	_, err := sys.Exec(t.Context(), "DELETE FROM organization WHERE id = $1", a)
 	require.NoError(t, err)
 	assert.Equal(t, 1, count22(t, sys, "SELECT count(*) FROM usage_daily"), "only the row of B")
+}
+
+// TestMigrationOrgLimit: org_limit takes only a known form of key, a value of
+// at least 0 and a name of who set it; a transaction of B neither sees nor
+// writes a row of A, and the rows go with their organization. Down drops the
+// table.
+func TestMigrationOrgLimit(t *testing.T) {
+	owner := ownerDB(t)
+	pr := provider22(t, owner)
+	tables := func() int { return count22(t, owner, "SELECT count(*) FROM pg_class WHERE relname = 'org_limit'") }
+	assert.Equal(t, 1, tables())
+	_, err := pr.DownTo(t.Context(), 820)
+	require.NoError(t, err)
+	assert.Zero(t, tables())
+	_, err = pr.UpTo(t.Context(), 821)
+	require.NoError(t, err)
+	assert.Equal(t, 1, tables(), "up again")
+
+	d := newRLSDB(t)
+	a, b := dbtest.Org(t, d.login), dbtest.Org(t, d.login)
+	insert := func(in, org uuid.UUID, limit string, value int, setBy string) error {
+		_, err := d.inOrg(t, in, uuid.Nil, `INSERT INTO org_limit (org_id, "limit", value, set_by) VALUES ($1, $2, $3, $4)`, org, limit, value, setBy)
+		return err
+	}
+	require.NoError(t, insert(a, a, "gateway_pools", 0, "x"))
+	require.NoError(t, insert(a, a, "active_humans", 5, strings.Repeat("x", 128)))
+	violates(t, insert(a, a, "gateway_pools", 1, "x"), "23505", "org_limit_pkey")
+	violates(t, insert(a, a, "api_rate", -1, "x"), "23514", "org_limit_value_check")
+	violates(t, insert(a, a, "Bad", 1, "x"), "23514", "org_limit_limit_check")
+	violates(t, insert(a, a, "api_rate", 1, ""), "23514", "org_limit_set_by_check")
+	violates(t, insert(a, a, "api_rate", 1, strings.Repeat("x", 129)), "23514", "org_limit_set_by_check")
+
+	const count = "SELECT count(*) FROM org_limit"
+	assert.Equal(t, 2, d.countInOrg(t, a, uuid.Nil, count))
+	assert.Zero(t, d.countInOrg(t, b, uuid.Nil, count))
+	assert.Equal(t, "42501", sqlState(insert(b, a, "api_rate", 1, "x")), "B writes no row of A")
+	for _, sql := range []string{"UPDATE org_limit SET value = 100", "DELETE FROM org_limit"} {
+		n, err := d.inOrg(t, b, uuid.Nil, sql)
+		require.NoError(t, err)
+		assert.Zero(t, n, sql)
+	}
+	assert.Equal(t, 5, d.countInOrg(t, a, uuid.Nil, "SELECT sum(value)::int FROM org_limit"))
+
+	require.NoError(t, insert(b, b, "api_rate", 1, "x"))
+	sys := dbtest.SystemPool(t, d.login)
+	_, err = sys.Exec(t.Context(), "DELETE FROM organization WHERE id = $1", a)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count22(t, sys, count), "only the row of B")
 }

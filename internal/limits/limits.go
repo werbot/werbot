@@ -1,0 +1,125 @@
+package limits
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/internal/limits/dbq"
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/sdk"
+)
+
+// day is the unit of the retention limits.
+const day = 24 * time.Hour
+
+// LimitError is the refusal of a creation: errors.Is finds
+// sdk.ErrLimitReached and apperr.ErrFailedPrecondition.
+type LimitError struct{ Limit sdk.Limit }
+
+func (e *LimitError) Error() string {
+	return fmt.Sprintf("%s: %s", sdk.ErrLimitReached, e.Limit)
+}
+
+// Unwrap returns the two sentinels.
+func (e *LimitError) Unwrap() []error {
+	return []error{sdk.ErrLimitReached, apperr.ErrFailedPrecondition}
+}
+
+// Service gives the limits of organizations (For). A nil Service has none.
+type Service struct {
+	plans   *Plans
+	ignored sync.Map // ignoredKey → struct{}: the warnings given
+}
+
+type ignoredKey struct {
+	org   uuid.UUID
+	limit sdk.Limit
+}
+
+// New returns the limits set by plans and by org_limit.
+func New(plans *Plans) *Service { return &Service{plans: plans} }
+
+// Org is an organization with the limits of its plan, as For found them. The
+// zero Org has no limits, whatever org_limit says; a nil Service and an
+// unknown plan give one.
+type Org struct {
+	svc    *Service // nil: no limits
+	id     uuid.UUID
+	limits map[sdk.Limit]int64
+	err    error // the caller of For gave up: no limit can be read
+}
+
+// For asks for the plan of orgID, which can take 2 s. Call it once per
+// operation and before the transaction starts: the source of plans may need
+// a connection of the same pool, and creations that hold them all while they
+// wait would leave the plan unknown and themselves without a limit. When ctx
+// has ended, every method of the Org that needs a limit returns its error.
+func (s *Service) For(ctx context.Context, orgID uuid.UUID) Org {
+	if s == nil {
+		return Org{}
+	}
+	plan, known := s.plans.Get(ctx, orgID)
+	if err := ctx.Err(); err != nil {
+		return Org{svc: s, err: fmt.Errorf("limits: read plan: %w", err)}
+	}
+	if !known {
+		return Org{}
+	}
+	return Org{svc: s, id: orgID, limits: plan.Limits}
+}
+
+// Value returns the limit l: the smaller of the plan and org_limit. limited
+// is false when neither sets one. A value of a counting limit is at least 0,
+// one of a retention limit at least 1. As in every method of Org, tx runs in
+// the same organization or as werbot_system.
+func (o Org) Value(ctx context.Context, tx pgx.Tx, l sdk.Limit) (value int64, limited bool, err error) {
+	if o.svc == nil || o.err != nil {
+		return 0, false, o.err
+	}
+	values, err := dbq.New(tx).GetOrgLimit(ctx, dbq.GetOrgLimitParams{OrgID: o.id, LimitKey: string(l)})
+	if err != nil {
+		return 0, false, fmt.Errorf("limits: read %s: %w", l, err)
+	}
+	if v, ok := o.limits[l]; ok {
+		values = append(values, v)
+	}
+	if l == sdk.LimitAuditRetentionDays || l == sdk.LimitRecordingRetentionDays {
+		values = slices.DeleteFunc(values, func(v int64) bool { return o.svc.ignore(ctx, o.id, l, v) })
+	}
+	if len(values) == 0 {
+		return 0, false, nil
+	}
+	return max(slices.Min(values), 0), true, nil
+}
+
+// ignore reports a retention below 1 day: a wrong value never deletes data.
+// It warns once per organization and limit.
+func (s *Service) ignore(ctx context.Context, orgID uuid.UUID, l sdk.Limit, days int64) bool {
+	if days >= 1 {
+		return false
+	}
+	if _, warned := s.ignored.LoadOrStore(ignoredKey{orgID, l}, struct{}{}); !warned {
+		s.plans.logger.WarnContext(ctx, "plan retention ignored", "org_id", orgID, "limit", l, "value", days)
+	}
+	return true
+}
+
+// Retention returns the shorter of setting and the retention limit l; 0
+// keeps for ever. With an error it returns setting: delete nothing then.
+func (o Org) Retention(ctx context.Context, tx pgx.Tx, l sdk.Limit, setting time.Duration) (time.Duration, error) {
+	days, limited, err := o.Value(ctx, tx, l)
+	if err != nil || !limited || days > math.MaxInt64/int64(day) { // longer than a Duration holds: no limit
+		return setting, err
+	}
+	if keep := time.Duration(days) * day; setting == 0 || keep < setting {
+		return keep, nil
+	}
+	return setting, nil
+}

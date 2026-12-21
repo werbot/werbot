@@ -596,6 +596,14 @@ type OrgDomain struct {
 	CreatedAt    time.Time
 }
 
+type OrgLimit struct {
+	OrgID     uuid.UUID
+	Limit     string
+	Value     int64
+	SetBy     string
+	UpdatedAt time.Time
+}
+
 type OrgSetting struct {
 	OrgID                   uuid.UUID
 	CliSessionTtl           pgtype.Interval
