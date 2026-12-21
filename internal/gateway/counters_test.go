@@ -43,6 +43,18 @@ func roundTrip(t *testing.T, c net.Conn, msg []byte) {
 	require.Equal(t, msg, got)
 }
 
+// waitBytes waits until the gateway has counted up bytes up and down bytes down
+// of s. The client reads an echo as soon as the stream delivers it, before the
+// writer that carried it has returned and counted it, so a heartbeat right after
+// roundTrip could miss the down bytes.
+func (e *pipeEnv) waitBytes(t *testing.T, s *Session, up, down int64) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		c := e.p.active.countersOf(s.ID)
+		return c != nil && c.bytesUp.Load() == up && c.bytesDown.Load() == down
+	}, 5*time.Second, time.Millisecond, "counted bytes of %s", s.ID)
+}
+
 // endCounters is the counters the delivered EndSession of id carried.
 func (f *fakeControl) endCounters(id uuid.UUID) *gatewayv1.SessionCounters {
 	f.mu.Lock()
@@ -74,9 +86,11 @@ func TestHeartbeatCountersEveryFourth(t *testing.T) {
 	a, ca, _ := e.runStream(t, "pg:5432")
 	b, cb, _ := e.runStream(t, "pg:5432")
 	roundTrip(t, ca, []byte("hi"))
+	e.waitBytes(t, a, 2, 2)
 	for i := 1; i <= 8; i++ {
 		if i == 5 {
 			roundTrip(t, cb, []byte("hello"))
+			e.waitBytes(t, b, 5, 5)
 		}
 		hb := e.p.heartbeat()
 		requireValid(t, hb)
