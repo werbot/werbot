@@ -25,13 +25,19 @@ func (q *Queries) EmailInUse(ctx context.Context, email string) (bool, error) {
 
 const getPendingEmail = `-- name: GetPendingEmail :one
 SELECT email::text FROM one_time_token
-WHERE user_id = $1::uuid AND kind = 'email_change' AND used_at IS NULL AND expires_at > now()
+WHERE user_id = $1::uuid AND org_id = $2::uuid AND kind = 'email_change' AND used_at IS NULL AND expires_at > now()
 ORDER BY created_at DESC LIMIT 1
 `
 
-// The new email of the user's live change link, if any (a new request voids the older).
-func (q *Queries) GetPendingEmail(ctx context.Context, userID uuid.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, getPendingEmail, userID)
+type GetPendingEmailParams struct {
+	UserID uuid.UUID
+	OrgID  uuid.UUID
+}
+
+// The new email of the user's live change link asked for in org_id, if any (a
+// new request voids the older). The filter holds under werbot_system too.
+func (q *Queries) GetPendingEmail(ctx context.Context, arg GetPendingEmailParams) (string, error) {
+	row := q.db.QueryRow(ctx, getPendingEmail, arg.UserID, arg.OrgID)
 	var email string
 	err := row.Scan(&email)
 	return email, err

@@ -14,12 +14,21 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
+// readProfile reads p's user with the new email of the change link asked for
+// in p's organization: a link of another organization is not shown.
 func readProfile(ctx context.Context, st *dbq.Queries, p principal.Principal) (User, error) {
 	r, err := st.GetProfile(ctx, p.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, apperr.ErrUnauthenticated
 	}
-	return User{ID: r.ID, Email: r.Email, Login: r.Login, Name: r.Name, CreatedAt: r.CreatedAt}, err
+	if err != nil {
+		return User{}, err
+	}
+	pending, err := st.GetPendingEmail(ctx, dbq.GetPendingEmailParams{UserID: p.UserID, OrgID: p.OrgID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return User{ID: r.ID, Email: r.Email, Login: r.Login, Name: r.Name, CreatedAt: r.CreatedAt, PendingEmail: pending}, err
 }
 
 // Profile returns the caller's user.
@@ -60,15 +69,15 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 		if err := st.UpdateProfile(ctx, dbq.UpdateProfileParams{ID: p.UserID, Name: name}); err != nil {
 			return err
 		}
-		if u, err = readProfile(ctx, st, p); err != nil {
-			return err
-		}
 		var data map[string]any
 		if newEmail != nil {
-			if err := s.requestEmailChange(ctx, tx, p, u.Name, *newEmail); err != nil {
+			if err := s.requestEmailChange(ctx, tx, p, name, *newEmail); err != nil {
 				return err
 			}
 			data = map[string]any{"email_change_requested": true}
+		}
+		if u, err = readProfile(ctx, st, p); err != nil {
+			return err
 		}
 		return auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "profile.update", IP: clientip.From(ctx), Data: data,

@@ -43,3 +43,23 @@ func TestEmailChangeLinkEndsWithMembership(t *testing.T) {
 		})
 	}
 }
+
+// pendingOf is the new email the profile of ctx's caller shows as waiting.
+func pendingOf(ctx context.Context, t *testing.T, svc *Service) string {
+	t.Helper()
+	u, err := svc.Profile(ctx)
+	require.NoError(t, err)
+	return u.PendingEmail
+}
+
+// TestEmailChangePendingOnlyInItsOrganization: the waiting address shows in a
+// session of the organization the change was asked in, not in a session of
+// the user's other organization; the link works from anywhere.
+func TestEmailChangePendingOnlyInItsOrganization(t *testing.T) {
+	s := newPasswordStand(t)
+	home := principal.With(context.Background(), sessionOf(t, s.svc, sessionIn(t, s.svc, s.pool, s.bob, s.home)))
+	requestEmailChange(s.ctx, t, s.svc, s.mails, nextEmail) // asked in s.org
+
+	assert.Equal(t, nextEmail, pendingOf(s.ctx, t, s.svc), "the organization of the request")
+	assert.Empty(t, pendingOf(home, t, s.svc), "another organization of the user")
+}

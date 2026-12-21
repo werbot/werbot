@@ -19,11 +19,7 @@ func (h *Handler) GetProfile(ctx context.Context, _ *connect.Request[werbotv1.Ge
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	pending, err := h.svc.PendingEmail(ctx)
-	if err != nil {
-		return nil, apperr.ToConnect(err)
-	}
-	return connect.NewResponse(&werbotv1.GetProfileResponse{User: userToProto(u), PendingEmail: pending}), nil
+	return connect.NewResponse(&werbotv1.GetProfileResponse{User: userToProto(u), PendingEmail: u.PendingEmail}), nil
 }
 
 // UpdateProfile sets the caller's name; a new email needs the current
@@ -36,11 +32,7 @@ func (h *Handler) UpdateProfile(ctx context.Context, req *connect.Request[werbot
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	pending, err := h.svc.PendingEmail(ctx)
-	if err != nil {
-		return nil, apperr.ToConnect(err)
-	}
-	return connect.NewResponse(&werbotv1.UpdateProfileResponse{User: userToProto(u), PendingEmail: pending}), nil
+	return connect.NewResponse(&werbotv1.UpdateProfileResponse{User: userToProto(u), PendingEmail: u.PendingEmail}), nil
 }
 
 // ChangePassword sets a new password and ends the caller's other sessions.

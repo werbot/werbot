@@ -39,6 +39,7 @@ type User struct {
 	ID                 uuid.UUID
 	Email, Login, Name string
 	CreatedAt          time.Time
+	PendingEmail       string // a new email waiting for its link (readProfile only); "" for none
 }
 
 // SessionInfo describes the current session's user, organization and role.

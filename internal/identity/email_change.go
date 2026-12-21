@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -96,22 +95,4 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, token string) error {
 		return errEmailInUse
 	}
 	return err
-}
-
-// PendingEmail returns the new email of the caller's waiting change link, ""
-// for none. The link of another organization's session is not seen.
-func (s *Service) PendingEmail(ctx context.Context) (string, error) {
-	p, err := principal.Require(ctx)
-	if err != nil {
-		return "", err
-	}
-	var email string
-	err = dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) (err error) {
-		email, err = newStore(tx).GetPendingEmail(ctx, p.UserID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			err = nil
-		}
-		return err
-	})
-	return email, err
 }

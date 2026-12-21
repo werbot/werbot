@@ -63,9 +63,7 @@ func TestEmailChangeWaitsForLink(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Alice New", "alice@example.com"}, []string{u.Name, u.Email}, "the name changes at once, the email waits")
 	assert.Equal(t, []string{"new@example.com"}, q.To("email_change"), "the link goes to the new address only")
-	pending, err := svc.PendingEmail(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, "new@example.com", pending)
+	assert.Equal(t, "new@example.com", pendingOf(ctx, t, svc))
 	_, err = svc.AuthenticateSession(bg, other)
 	require.NoError(t, err, "other sessions stay until the link")
 	_, err = svc.Login(bg, "alice@example.com", testPassword, "test")
@@ -86,9 +84,7 @@ func TestEmailChangeWaitsForLink(t *testing.T) {
 	require.ErrorIs(t, err, errInvalidCredentials)
 	_, err = svc.Login(bg, "new@example.com", testPassword, "test")
 	require.NoError(t, err)
-	pending, err = svc.PendingEmail(principal.With(bg, principal.Principal{UserID: alice, OrgID: acme}))
-	require.NoError(t, err)
-	assert.Empty(t, pending, "nothing waits after the link")
+	assert.Empty(t, pendingOf(principal.With(bg, principal.Principal{UserID: alice, OrgID: acme}), t, svc), "nothing waits after the link")
 	assert.Equal(t, 1, count(t, pool, `SELECT count(*) FROM audit_event WHERE action = 'profile.update' AND org_id = $1
 		AND data = '{"email_changed": true}'`, acme))
 }
@@ -220,9 +216,7 @@ func TestEmailChangeRequestChecks(t *testing.T) {
 		assert.Equal(t, errEmailInUse.Error(), err.Error(), "one answer for both refusals: %s", email)
 	}
 	assert.Equal(t, []string{"alice@acme.example"}, q.To("email_change"))
-	pending, err := svc.PendingEmail(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, "alice@acme.example", pending, "a refused request keeps the waiting link")
+	assert.Equal(t, "alice@acme.example", pendingOf(ctx, t, svc), "a refused request keeps the waiting link")
 	require.NoError(t, svc.ConfirmEmailChange(context.Background(), raw), "the own organization's domain at the link")
 	assert.Equal(t, "alice@acme.example", emailOf(t, pool, alice))
 }
