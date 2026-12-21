@@ -3,11 +3,15 @@ package tunnel
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
+
+// streamOpenTimeout bounds the ticket read before open_stream.
+const streamOpenTimeout = 2 * time.Second
 
 // ctlKind is what a control message asks a Connect stream to send.
 type ctlKind uint8
@@ -24,6 +28,8 @@ const (
 type ctlMsg struct {
 	kind ctlKind
 	id   uuid.UUID
+	to   *stream               // the stream of the queue, set by Hub.enqueue
+	open *gatewayv1.OpenStream // openStream only: what to send, nil until the ticket was read
 }
 
 // StreamOpen queues open_stream for payload "<instance_id>:<ticket_id>" on
@@ -74,6 +80,7 @@ func (h *Hub) enqueue(inst uuid.UUID, m ctlMsg, overflowCloses bool) (overflow b
 			if inst != uuid.Nil && s.gw.InstanceID != inst {
 				continue
 			}
+			m.to = s
 			select {
 			case s.ctl <- m:
 			default:
@@ -93,14 +100,45 @@ func (hd *Handler) sendControl(ctx context.Context, st *connectStream, g Gateway
 	case approvalDecided:
 		return hd.sendDecision(ctx, st, g, m.id)
 	case openStream:
-		return st.Send(&gatewayv1.ConnectResponse{Msg: &gatewayv1.ConnectResponse_OpenStream{
-			OpenStream: &gatewayv1.OpenStream{TicketId: m.id.String()}}})
+		if m.open == nil {
+			go hd.readOpenStream(ctx, m) // a slow read must not hold back a terminate, decision or snapshot
+			return nil
+		}
+		return st.Send(&gatewayv1.ConnectResponse{Msg: &gatewayv1.ConnectResponse_OpenStream{OpenStream: m.open}})
 	case terminate:
 		return sendTerminate(st, m.id)
 	case mfaConfirmed:
 		return sendMFAConfirmed(st, m.id)
 	default:
 		return hd.resendTerminations(ctx, st, g)
+	}
+}
+
+// readOpenStream reads the ticket of m and queues its open_stream on the same
+// stream: of a relay ticket with that kind and the client's address, of any
+// other with the ticket only. A ticket that cannot be read within
+// streamOpenTimeout and the life of the stream (ctx), or that finds the queue
+// full, is dropped: the client's wait times out.
+func (hd *Handler) readOpenStream(ctx context.Context, m ctlMsg) {
+	ctx, cancel := context.WithTimeout(ctx, streamOpenTimeout)
+	defer cancel()
+	g := m.to.gw
+	mode, clientIP, err := hd.d.Sessions.StreamOpenInfo(ctx, g.OrgID, g.InstanceID, m.id)
+	if err != nil {
+		hd.log.Warn("tunnel: stream open dropped", "instance_id", g.InstanceID, "error", err)
+		return
+	}
+	m.open = &gatewayv1.OpenStream{TicketId: m.id.String()}
+	if mode == "relay" {
+		m.open.Kind = gatewayv1.OpenStreamKind_OPEN_STREAM_KIND_RELAY
+		if clientIP.IsValid() {
+			m.open.ClientIp = clientIP.String()
+		}
+	}
+	select {
+	case m.to.ctl <- m: // never closed: a message for an ended stream is garbage
+	default:
+		hd.log.Warn("tunnel: stream open dropped", "instance_id", g.InstanceID)
 	}
 }
 

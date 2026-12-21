@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -78,6 +79,13 @@ type bridger struct{ r *relay.Relay }
 
 func (b bridger) Bridge(ctx context.Context, gw tunnel.Gateway, ticketID uuid.UUID, p tunnel.Pipe) error {
 	return b.r.Bridge(relay.WithCaller(ctx, gw.OrgID, gw.InstanceID), ticketID, p)
+}
+
+// StreamOpenInfo is the mode and client address of an unexpired stream ticket
+// of orgID addressed to instanceID; any other ticket is apperr.ErrNotFound.
+func (s tunnelSessions) StreamOpenInfo(ctx context.Context, orgID, instanceID, ticketID uuid.UUID) (string, netip.Addr, error) {
+	t, err := s.LookupStreamTicket(ctx, orgID, instanceID, ticketID)
+	return t.Mode, t.ClientIP, err
 }
 
 // ByWebTicket resolves an unexpired stream ticket of orgID addressed to

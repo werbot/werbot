@@ -119,3 +119,8 @@ func TestTunnelDepsTargetCerts(t *testing.T) {
 func TestHostCertCapabilityMatches(t *testing.T) {
 	assert.Equal(t, session.HostCertCapability, gateway.HostCertCapability)
 }
+
+// The gateway reports the capability the server's relay tickets ask for.
+func TestRelayCapabilityMatches(t *testing.T) {
+	assert.Equal(t, session.RelayCapability, gateway.RelayCapability)
+}

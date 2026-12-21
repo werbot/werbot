@@ -971,6 +971,29 @@ func (q *Queries) RecordSessionsRevoked(ctx context.Context, arg RecordSessionsR
 	return err
 }
 
+const relayInstance = `-- name: RelayInstance :one
+SELECT gi.id
+FROM gateway g
+JOIN gateway_instance gi ON gi.gateway_id = g.id AND gi.org_id = g.org_id
+WHERE g.id = $1 AND g.org_id = $2 AND g.relay
+  AND gi.last_seen_at > now() - interval '45 seconds' AND $3::text = ANY (gi.connectors)
+ORDER BY random() LIMIT 1
+`
+
+type RelayInstanceParams struct {
+	GatewayID  uuid.UUID
+	OrgID      uuid.UUID
+	Capability string
+}
+
+// A random online instance of a relayed pool that accepts relayed SSH streams.
+func (q *Queries) RelayInstance(ctx context.Context, arg RelayInstanceParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, relayInstance, arg.GatewayID, arg.OrgID, arg.Capability)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const requestTerminate = `-- name: RequestTerminate :exec
 UPDATE session
 SET terminate_requested_at = now(), terminate_reason = $1::text

@@ -25,7 +25,7 @@ type Start struct {
 	ClientIP                                         netip.Addr
 	Kind, Target                                     string     // Kind "" is "terminal"
 	Front                                            string     // "ssh" | "web"; "" is "ssh"
-	Transport                                        string     // "tcp" | "ws" | "internal"; "" is "tcp"
+	Transport                                        string     // "tcp" | "ws" | "internal" | "relay"; "" is "tcp"
 	Command                                          string     // exec only; "" is NULL
 	Classes                                          []string   // exec only; nil is NULL
 	Paths                                            []string   // nil is NULL

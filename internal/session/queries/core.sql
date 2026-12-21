@@ -178,6 +178,15 @@ SELECT r.id AS resource_id,
 FROM resource r
 WHERE r.org_id = @org_id AND r.name = @name;
 
+-- name: RelayInstance :one
+-- A random online instance of a relayed pool that accepts relayed SSH streams.
+SELECT gi.id
+FROM gateway g
+JOIN gateway_instance gi ON gi.gateway_id = g.id AND gi.org_id = g.org_id
+WHERE g.id = @gateway_id AND g.org_id = @org_id AND g.relay
+  AND gi.last_seen_at > now() - interval '45 seconds' AND @capability::text = ANY (gi.connectors)
+ORDER BY random() LIMIT 1;
+
 -- name: InsertStreamTicket :one
 INSERT INTO stream_ticket (org_id, mode, session_id, resource_id, user_id, cols, rows,
                            gateway_instance_id, target_server_id, client_ip, user_session_id,

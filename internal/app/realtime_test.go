@@ -176,3 +176,31 @@ func TestTunnelSessionsStartKeepsFront(t *testing.T) {
 	require.NoError(t, s.sys.QueryRow(ctx, `SELECT front FROM session WHERE id = $1`, id).Scan(&front))
 	assert.Equal(t, "web", front)
 }
+
+// The tunnel reads the mode and client address of a ticket only for the
+// organization and instance it was issued to.
+func TestTunnelSessionsStreamOpenInfo(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	sys := dbtest.SystemPool(t, pool)
+	ctx := t.Context()
+	a, b := dbtest.Seed(t, pool), dbtest.Seed(t, pool)
+	a.OnlineInstance(t, pool, a.InstanceID, "ssh", session.RelayCapability)
+	sessions := tunnelSessions{Service: session.New(pool)}
+	tk, err := sessions.CreateRelayTicket(ctx, a.Principal(a.MemberID), a.GatewayID, uuid.New())
+	require.NoError(t, err)
+	_, err = sys.Exec(ctx, "UPDATE stream_ticket SET client_ip = '203.0.113.7' WHERE id = $1", tk.ID)
+	require.NoError(t, err)
+
+	mode, ip, err := sessions.StreamOpenInfo(ctx, a.OrgID, a.InstanceID, tk.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "relay", mode)
+	assert.Equal(t, netip.MustParseAddr("203.0.113.7"), ip)
+
+	for name, c := range map[string][2]uuid.UUID{
+		"another organization": {b.OrgID, a.InstanceID},
+		"another instance":     {a.OrgID, a.OtherInstanceID},
+	} {
+		_, _, err := sessions.StreamOpenInfo(ctx, c[0], c[1], tk.ID)
+		require.ErrorIs(t, err, apperr.ErrNotFound, name)
+	}
+}

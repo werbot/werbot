@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,7 +76,7 @@ func (p *Start) defaults() error {
 	if p.Transport == "" {
 		p.Transport = "tcp"
 	}
-	if p.Transport != "tcp" && p.Transport != "ws" && p.Transport != "internal" {
+	if !slices.Contains([]string{"tcp", "ws", "internal", "relay"}, p.Transport) {
 		return fmt.Errorf("invalid session transport %q: %w", p.Transport, apperr.ErrInvalidArgument)
 	}
 	return nil
