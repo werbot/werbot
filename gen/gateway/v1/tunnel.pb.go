@@ -3259,7 +3259,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x0fmfa_age_seconds\x18\a \x01(\x03R\rmfaAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"mfa_method\x18\b \x01(\tR\tmfaMethod\x12E\n" +
-	"\x10authenticated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\xc9\x05\n" +
+	"\x10authenticated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\xd0\x05\n" +
 	"\x13StartSessionRequest\x12!\n" +
 	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12)\n" +
 	"\vresource_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
@@ -3277,8 +3277,8 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"toolCallId\x12(\n" +
 	"\x05front\x18\n" +
 	" \x01(\tB\x12\xbaH\x0f\xd8\x01\x01r\n" +
-	"R\x03sshR\x03webR\x05front\x129\n" +
-	"\ttransport\x18\v \x01(\tB\x1b\xbaH\x18\xd8\x01\x01r\x13R\x03tcpR\x02wsR\binternalR\ttransport\x12 \n" +
+	"R\x03sshR\x03webR\x05front\x12@\n" +
+	"\ttransport\x18\v \x01(\tB\"\xbaH\x1f\xd8\x01\x01r\x1aR\x03tcpR\x02wsR\binternalR\x05relayR\ttransport\x12 \n" +
 	"\adb_name\x18\f \x01(\tB\a\xbaH\x04r\x02(?R\x06dbName\x12E\n" +
 	"\x10authenticated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\xdb\x01\n" +
 	"\x14StartSessionResponse\x12\x1d\n" +

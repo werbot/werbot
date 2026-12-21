@@ -111,6 +111,7 @@ message AccessibleResource {
   // and agent decision allows, and those it allows after an approval.
   repeated string allowed_classes = 20;
   repeated string approval_classes = 21;
+  string relay_url = 22; // WebSocket URL of the pool's relay; empty without a pool or when relay is off
 }
 
 message ListAccessibleResourcesRequest {}

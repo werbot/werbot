@@ -316,7 +316,7 @@ message StartSessionRequest {
   string tool_call_id = 9 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   string front = 10 [(buf.validate.field).string = {in: ["ssh", "web"]}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   // client transport; empty is tcp
-  string transport = 11 [(buf.validate.field).string = {in: ["tcp", "ws", "internal"]}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
+  string transport = 11 [(buf.validate.field).string = {in: ["tcp", "ws", "internal", "relay"]}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   // a database session: the database the client asked for (the gateway truncates)
   string db_name = 12 [(buf.validate.field).string.max_bytes = 63];
   // AuthenticateUserResponse.authenticated_at of the connection the session

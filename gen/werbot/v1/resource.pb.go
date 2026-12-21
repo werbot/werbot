@@ -672,6 +672,7 @@ type AccessibleResource struct {
 	// and agent decision allows, and those it allows after an approval.
 	AllowedClasses  []string `protobuf:"bytes,20,rep,name=allowed_classes,json=allowedClasses,proto3" json:"allowed_classes,omitempty"`
 	ApprovalClasses []string `protobuf:"bytes,21,rep,name=approval_classes,json=approvalClasses,proto3" json:"approval_classes,omitempty"`
+	RelayUrl        string   `protobuf:"bytes,22,opt,name=relay_url,json=relayUrl,proto3" json:"relay_url,omitempty"` // WebSocket URL of the pool's relay; empty without a pool or when relay is off
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -788,6 +789,13 @@ func (x *AccessibleResource) GetApprovalClasses() []string {
 		return x.ApprovalClasses
 	}
 	return nil
+}
+
+func (x *AccessibleResource) GetRelayUrl() string {
+	if x != nil {
+		return x.RelayUrl
+	}
+	return ""
 }
 
 type ListAccessibleResourcesRequest struct {
@@ -1793,7 +1801,7 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1a\n" +
 	"\x18ListResourceTypesRequest\"J\n" +
 	"\x19ListResourceTypesResponse\x12-\n" +
-	"\x05types\x18\x01 \x03(\v2\x17.werbot.v1.ResourceTypeR\x05types\"\xc3\x03\n" +
+	"\x05types\x18\x01 \x03(\v2\x17.werbot.v1.ResourceTypeR\x05types\"\xe0\x03\n" +
 	"\x12AccessibleResource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -1808,7 +1816,8 @@ const file_werbot_v1_resource_proto_rawDesc = "" +
 	"\aallowed\x18\n" +
 	" \x01(\bR\aallowed\x12'\n" +
 	"\x0fallowed_classes\x18\x14 \x03(\tR\x0eallowedClasses\x12)\n" +
-	"\x10approval_classes\x18\x15 \x03(\tR\x0fapprovalClasses\x1a9\n" +
+	"\x10approval_classes\x18\x15 \x03(\tR\x0fapprovalClasses\x12\x1b\n" +
+	"\trelay_url\x18\x16 \x01(\tR\brelayUrl\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\" \n" +

@@ -55,3 +55,16 @@ func TestRequestValidationRealtime(t *testing.T) {
 	assert.NoError(t, protovalidate.Validate(frame(&gatewayv1.StreamFrame{Frame: &gatewayv1.StreamFrame_Data{
 		Data: make([]byte, 64<<10)}})), "data has no rule")
 }
+
+// TestStartSessionTransportValidation: the client transport is one of the four
+// known ones or empty (tcp).
+func TestStartSessionTransportValidation(t *testing.T) {
+	id := "0190a000-0000-7000-8000-000000000001"
+	start := func(transport string) *gatewayv1.StartSessionRequest {
+		return &gatewayv1.StartSessionRequest{UserId: id, ResourceId: id, ClientIp: "203.0.113.7", Kind: "terminal", Transport: transport}
+	}
+	for _, transport := range []string{"", "tcp", "ws", "internal", "relay"} {
+		assert.NoError(t, protovalidate.Validate(start(transport)), transport)
+	}
+	assert.Error(t, protovalidate.Validate(start("quic")))
+}

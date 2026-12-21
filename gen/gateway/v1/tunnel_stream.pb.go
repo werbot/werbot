@@ -22,6 +22,56 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// OpenStreamKind is the input of the gateway an OpenStream is for.
+// 2 is taken by OPEN_STREAM_KIND_APPS (connectors track).
+type OpenStreamKind int32
+
+const (
+	// The browser input; the mode comes from AuthenticateUserResponse.web.mode.
+	OpenStreamKind_OPEN_STREAM_KIND_UNSPECIFIED OpenStreamKind = 0
+	// An SSH connection relayed by the server.
+	OpenStreamKind_OPEN_STREAM_KIND_RELAY OpenStreamKind = 1
+)
+
+// Enum value maps for OpenStreamKind.
+var (
+	OpenStreamKind_name = map[int32]string{
+		0: "OPEN_STREAM_KIND_UNSPECIFIED",
+		1: "OPEN_STREAM_KIND_RELAY",
+	}
+	OpenStreamKind_value = map[string]int32{
+		"OPEN_STREAM_KIND_UNSPECIFIED": 0,
+		"OPEN_STREAM_KIND_RELAY":       1,
+	}
+)
+
+func (x OpenStreamKind) Enum() *OpenStreamKind {
+	p := new(OpenStreamKind)
+	*p = x
+	return p
+}
+
+func (x OpenStreamKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OpenStreamKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_gateway_v1_tunnel_stream_proto_enumTypes[0].Descriptor()
+}
+
+func (OpenStreamKind) Type() protoreflect.EnumType {
+	return &file_gateway_v1_tunnel_stream_proto_enumTypes[0]
+}
+
+func (x OpenStreamKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OpenStreamKind.Descriptor instead.
+func (OpenStreamKind) EnumDescriptor() ([]byte, []int) {
+	return file_gateway_v1_tunnel_stream_proto_rawDescGZIP(), []int{0}
+}
+
 // StreamRequest is a frame from the gateway on TunnelService.Stream; the
 // first one opens the stream with its ticket.
 type StreamRequest struct {
@@ -469,10 +519,12 @@ func (x *StreamClose) GetReason() string {
 }
 
 // OpenStream asks the receiving instance to open TunnelService.Stream for a
-// ticket; the stream kind comes from AuthenticateUserResponse.web.mode.
+// ticket.
 type OpenStream struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TicketId      string                 `protobuf:"bytes,1,opt,name=ticket_id,json=ticketId,proto3" json:"ticket_id,omitempty"`
+	Kind          OpenStreamKind         `protobuf:"varint,3,opt,name=kind,proto3,enum=gateway.v1.OpenStreamKind" json:"kind,omitempty"`
+	ClientIp      string                 `protobuf:"bytes,4,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"` // relay only: the address of the SSH client
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -510,6 +562,20 @@ func (*OpenStream) Descriptor() ([]byte, []int) {
 func (x *OpenStream) GetTicketId() string {
 	if x != nil {
 		return x.TicketId
+	}
+	return ""
+}
+
+func (x *OpenStream) GetKind() OpenStreamKind {
+	if x != nil {
+		return x.Kind
+	}
+	return OpenStreamKind_OPEN_STREAM_KIND_UNSPECIFIED
+}
+
+func (x *OpenStream) GetClientIp() string {
+	if x != nil {
+		return x.ClientIp
 	}
 	return ""
 }
@@ -828,10 +894,12 @@ const file_gateway_v1_tunnel_stream_proto_rawDesc = "" +
 	"\x04cols\x18\x01 \x01(\x05R\x04cols\x12\x12\n" +
 	"\x04rows\x18\x02 \x01(\x05R\x04rows\".\n" +
 	"\vStreamClose\x12\x1f\n" +
-	"\x06reason\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18 R\x06reason\"5\n" +
+	"\x06reason\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18 R\x06reason\"\x82\x01\n" +
 	"\n" +
 	"OpenStream\x12\x1b\n" +
-	"\tticket_id\x18\x01 \x01(\tR\bticketIdJ\x04\b\x02\x10\x03R\x04mode\"B\n" +
+	"\tticket_id\x18\x01 \x01(\tR\bticketId\x12.\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x1a.gateway.v1.OpenStreamKindR\x04kind\x12\x1b\n" +
+	"\tclient_ip\x18\x04 \x01(\tR\bclientIpJ\x04\b\x02\x10\x03R\x04mode\"B\n" +
 	"\tTerminate\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
@@ -856,7 +924,10 @@ const file_gateway_v1_tunnel_stream_proto_rawDesc = "" +
 	"\x06stdout\x18\x01 \x01(\fH\x00R\x06stdout\x12\x18\n" +
 	"\x06stderr\x18\x02 \x01(\fH\x00R\x06stderr\x12\x1d\n" +
 	"\texit_code\x18\x03 \x01(\x05H\x00R\bexitCodeB\a\n" +
-	"\x05frameB\x9f\x01\n" +
+	"\x05frame*N\n" +
+	"\x0eOpenStreamKind\x12 \n" +
+	"\x1cOPEN_STREAM_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16OPEN_STREAM_KIND_RELAY\x10\x01B\x9f\x01\n" +
 	"\x0ecom.gateway.v1B\x11TunnelStreamProtoP\x01Z1github.com/werbot/werbot/gen/gateway/v1;gatewayv1\xa2\x02\x03GXX\xaa\x02\n" +
 	"Gateway.V1\xca\x02\n" +
 	"Gateway\\V1\xe2\x02\x16Gateway\\V1\\GPBMetadata\xea\x02\vGateway::V1b\x06proto3"
@@ -873,32 +944,35 @@ func file_gateway_v1_tunnel_stream_proto_rawDescGZIP() []byte {
 	return file_gateway_v1_tunnel_stream_proto_rawDescData
 }
 
+var file_gateway_v1_tunnel_stream_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_gateway_v1_tunnel_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_gateway_v1_tunnel_stream_proto_goTypes = []any{
-	(*StreamRequest)(nil),    // 0: gateway.v1.StreamRequest
-	(*StreamResponse)(nil),   // 1: gateway.v1.StreamResponse
-	(*StreamFrame)(nil),      // 2: gateway.v1.StreamFrame
-	(*ModeratorCommand)(nil), // 3: gateway.v1.ModeratorCommand
-	(*StreamOpen)(nil),       // 4: gateway.v1.StreamOpen
-	(*Resize)(nil),           // 5: gateway.v1.Resize
-	(*StreamClose)(nil),      // 6: gateway.v1.StreamClose
-	(*OpenStream)(nil),       // 7: gateway.v1.OpenStream
-	(*Terminate)(nil),        // 8: gateway.v1.Terminate
-	(*WebTicket)(nil),        // 9: gateway.v1.WebTicket
-	(*ExecFrame)(nil),        // 10: gateway.v1.ExecFrame
+	(OpenStreamKind)(0),      // 0: gateway.v1.OpenStreamKind
+	(*StreamRequest)(nil),    // 1: gateway.v1.StreamRequest
+	(*StreamResponse)(nil),   // 2: gateway.v1.StreamResponse
+	(*StreamFrame)(nil),      // 3: gateway.v1.StreamFrame
+	(*ModeratorCommand)(nil), // 4: gateway.v1.ModeratorCommand
+	(*StreamOpen)(nil),       // 5: gateway.v1.StreamOpen
+	(*Resize)(nil),           // 6: gateway.v1.Resize
+	(*StreamClose)(nil),      // 7: gateway.v1.StreamClose
+	(*OpenStream)(nil),       // 8: gateway.v1.OpenStream
+	(*Terminate)(nil),        // 9: gateway.v1.Terminate
+	(*WebTicket)(nil),        // 10: gateway.v1.WebTicket
+	(*ExecFrame)(nil),        // 11: gateway.v1.ExecFrame
 }
 var file_gateway_v1_tunnel_stream_proto_depIdxs = []int32{
-	2, // 0: gateway.v1.StreamRequest.frame:type_name -> gateway.v1.StreamFrame
-	2, // 1: gateway.v1.StreamResponse.frame:type_name -> gateway.v1.StreamFrame
-	4, // 2: gateway.v1.StreamFrame.open:type_name -> gateway.v1.StreamOpen
-	5, // 3: gateway.v1.StreamFrame.resize:type_name -> gateway.v1.Resize
-	6, // 4: gateway.v1.StreamFrame.close:type_name -> gateway.v1.StreamClose
-	3, // 5: gateway.v1.StreamFrame.moderator:type_name -> gateway.v1.ModeratorCommand
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	3, // 0: gateway.v1.StreamRequest.frame:type_name -> gateway.v1.StreamFrame
+	3, // 1: gateway.v1.StreamResponse.frame:type_name -> gateway.v1.StreamFrame
+	5, // 2: gateway.v1.StreamFrame.open:type_name -> gateway.v1.StreamOpen
+	6, // 3: gateway.v1.StreamFrame.resize:type_name -> gateway.v1.Resize
+	7, // 4: gateway.v1.StreamFrame.close:type_name -> gateway.v1.StreamClose
+	4, // 5: gateway.v1.StreamFrame.moderator:type_name -> gateway.v1.ModeratorCommand
+	0, // 6: gateway.v1.OpenStream.kind:type_name -> gateway.v1.OpenStreamKind
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_gateway_v1_tunnel_stream_proto_init() }
@@ -923,13 +997,14 @@ func file_gateway_v1_tunnel_stream_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gateway_v1_tunnel_stream_proto_rawDesc), len(file_gateway_v1_tunnel_stream_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_gateway_v1_tunnel_stream_proto_goTypes,
 		DependencyIndexes: file_gateway_v1_tunnel_stream_proto_depIdxs,
+		EnumInfos:         file_gateway_v1_tunnel_stream_proto_enumTypes,
 		MessageInfos:      file_gateway_v1_tunnel_stream_proto_msgTypes,
 	}.Build()
 	File_gateway_v1_tunnel_stream_proto = out.File

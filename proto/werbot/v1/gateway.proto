@@ -16,6 +16,8 @@ message Gateway {
   string host_key = 8;    // pool host key in authorized_keys format
   string ws_url = 9;      // WebSocket endpoint clients dial; empty until set
   bool degraded = 10;     // online instances report different module sets
+  bool relay = 11;        // clients may reach the pool through the server
+  string relay_url = 12;  // WebSocket URL of the relay; empty when relay is off
 }
 
 message GatewayInstance {
@@ -29,6 +31,7 @@ message GatewayInstance {
   string client_ip = 8;
   google.protobuf.Timestamp created_at = 9;
   repeated string modules = 10; // modules the instance initialized, ascending
+  string version_status = 11;   // "ok", "deprecated" or "unsupported"
 }
 
 message JoinToken {
@@ -76,6 +79,8 @@ message UpdateGatewayRequest {
   string ssh_address = 2 [(buf.validate.field).string.max_bytes = 300];
   // "" resets; otherwise ws:// or wss:// URL. Both addresses are replaced on every call.
   string ws_url = 3 [(buf.validate.field).string.max_bytes = 2048];
+  // Unset: unchanged.
+  optional bool relay = 4;
 }
 message UpdateGatewayResponse {
   Gateway gateway = 1;

@@ -284,6 +284,7 @@ type Gateway struct {
 	CreatedAt         time.Time
 	SshAddress        string
 	WsUrl             string
+	Relay             bool
 }
 
 type GatewayInstance struct {
@@ -359,12 +360,13 @@ type IdpOidc struct {
 }
 
 type Installation struct {
-	ID           uuid.UUID
-	CreatedAt    time.Time
-	ActiveUsers  int32
-	ActiveAgents int32
-	UsageAt      *time.Time
-	OrgCreation  string
+	ID                uuid.UUID
+	CreatedAt         time.Time
+	ActiveUsers       int32
+	ActiveAgents      int32
+	UsageAt           *time.Time
+	OrgCreation       string
+	GatewayMinVersion string
 }
 
 type IpBlocklist struct {

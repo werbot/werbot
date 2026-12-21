@@ -36,6 +36,8 @@ type Gateway struct {
 	HostKey       string                 `protobuf:"bytes,8,opt,name=host_key,json=hostKey,proto3" json:"host_key,omitempty"`          // pool host key in authorized_keys format
 	WsUrl         string                 `protobuf:"bytes,9,opt,name=ws_url,json=wsUrl,proto3" json:"ws_url,omitempty"`                // WebSocket endpoint clients dial; empty until set
 	Degraded      bool                   `protobuf:"varint,10,opt,name=degraded,proto3" json:"degraded,omitempty"`                     // online instances report different module sets
+	Relay         bool                   `protobuf:"varint,11,opt,name=relay,proto3" json:"relay,omitempty"`                           // clients may reach the pool through the server
+	RelayUrl      string                 `protobuf:"bytes,12,opt,name=relay_url,json=relayUrl,proto3" json:"relay_url,omitempty"`      // WebSocket URL of the relay; empty when relay is off
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -140,6 +142,20 @@ func (x *Gateway) GetDegraded() bool {
 	return false
 }
 
+func (x *Gateway) GetRelay() bool {
+	if x != nil {
+		return x.Relay
+	}
+	return false
+}
+
+func (x *Gateway) GetRelayUrl() string {
+	if x != nil {
+		return x.RelayUrl
+	}
+	return ""
+}
+
 type GatewayInstance struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -151,7 +167,8 @@ type GatewayInstance struct {
 	CertExpiresAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=cert_expires_at,json=certExpiresAt,proto3" json:"cert_expires_at,omitempty"`
 	ClientIp      string                 `protobuf:"bytes,8,opt,name=client_ip,json=clientIp,proto3" json:"client_ip,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	Modules       []string               `protobuf:"bytes,10,rep,name=modules,proto3" json:"modules,omitempty"` // modules the instance initialized, ascending
+	Modules       []string               `protobuf:"bytes,10,rep,name=modules,proto3" json:"modules,omitempty"`                                  // modules the instance initialized, ascending
+	VersionStatus string                 `protobuf:"bytes,11,opt,name=version_status,json=versionStatus,proto3" json:"version_status,omitempty"` // "ok", "deprecated" or "unsupported"
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -254,6 +271,13 @@ func (x *GatewayInstance) GetModules() []string {
 		return x.Modules
 	}
 	return nil
+}
+
+func (x *GatewayInstance) GetVersionStatus() string {
+	if x != nil {
+		return x.VersionStatus
+	}
+	return ""
 }
 
 type JoinToken struct {
@@ -522,7 +546,9 @@ type UpdateGatewayRequest struct {
 	// "" resets; otherwise host:port.
 	SshAddress string `protobuf:"bytes,2,opt,name=ssh_address,json=sshAddress,proto3" json:"ssh_address,omitempty"`
 	// "" resets; otherwise ws:// or wss:// URL. Both addresses are replaced on every call.
-	WsUrl         string `protobuf:"bytes,3,opt,name=ws_url,json=wsUrl,proto3" json:"ws_url,omitempty"`
+	WsUrl string `protobuf:"bytes,3,opt,name=ws_url,json=wsUrl,proto3" json:"ws_url,omitempty"`
+	// Unset: unchanged.
+	Relay         *bool `protobuf:"varint,4,opt,name=relay,proto3,oneof" json:"relay,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -576,6 +602,13 @@ func (x *UpdateGatewayRequest) GetWsUrl() string {
 		return x.WsUrl
 	}
 	return ""
+}
+
+func (x *UpdateGatewayRequest) GetRelay() bool {
+	if x != nil && x.Relay != nil {
+		return *x.Relay
+	}
+	return false
 }
 
 type UpdateGatewayResponse struct {
@@ -1237,7 +1270,7 @@ var File_werbot_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\n" +
-	"\x17werbot/v1/gateway.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc9\x02\n" +
+	"\x17werbot/v1/gateway.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfc\x02\n" +
 	"\aGateway\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -1253,7 +1286,9 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\bhost_key\x18\b \x01(\tR\ahostKey\x12\x15\n" +
 	"\x06ws_url\x18\t \x01(\tR\x05wsUrl\x12\x1a\n" +
 	"\bdegraded\x18\n" +
-	" \x01(\bR\bdegraded\"\x83\x03\n" +
+	" \x01(\bR\bdegraded\x12\x14\n" +
+	"\x05relay\x18\v \x01(\bR\x05relay\x12\x1b\n" +
+	"\trelay_url\x18\f \x01(\tR\brelayUrl\"\xaa\x03\n" +
 	"\x0fGatewayInstance\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x18\n" +
@@ -1269,7 +1304,8 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x18\n" +
 	"\amodules\x18\n" +
-	" \x03(\tR\amodules\"\x9a\x02\n" +
+	" \x03(\tR\amodules\x12%\n" +
+	"\x0eversion_status\x18\v \x01(\tR\rversionStatus\"\x9a\x02\n" +
 	"\tJoinToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bmax_uses\x18\x02 \x01(\x05R\amaxUses\x12\x12\n" +
@@ -1288,12 +1324,14 @@ const file_werbot_v1_gateway_proto_rawDesc = "" +
 	"\agateway\x18\x01 \x01(\v2\x12.werbot.v1.GatewayR\agateway\"\x15\n" +
 	"\x13ListGatewaysRequest\"F\n" +
 	"\x14ListGatewaysResponse\x12.\n" +
-	"\bgateways\x18\x01 \x03(\v2\x12.werbot.v1.GatewayR\bgateways\"|\n" +
+	"\bgateways\x18\x01 \x03(\v2\x12.werbot.v1.GatewayR\bgateways\"\xa1\x01\n" +
 	"\x14UpdateGatewayRequest\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12)\n" +
 	"\vssh_address\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\xac\x02R\n" +
 	"sshAddress\x12\x1f\n" +
-	"\x06ws_url\x18\x03 \x01(\tB\b\xbaH\x05r\x03(\x80\x10R\x05wsUrl\"E\n" +
+	"\x06ws_url\x18\x03 \x01(\tB\b\xbaH\x05r\x03(\x80\x10R\x05wsUrl\x12\x19\n" +
+	"\x05relay\x18\x04 \x01(\bH\x00R\x05relay\x88\x01\x01B\b\n" +
+	"\x06_relay\"E\n" +
 	"\x15UpdateGatewayResponse\x12,\n" +
 	"\agateway\x18\x01 \x01(\v2\x12.werbot.v1.GatewayR\agateway\"0\n" +
 	"\x14DeleteGatewayRequest\x12\x18\n" +
@@ -1443,6 +1481,7 @@ func file_werbot_v1_gateway_proto_init() {
 	if File_werbot_v1_gateway_proto != nil {
 		return
 	}
+	file_werbot_v1_gateway_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
