@@ -253,10 +253,9 @@ func TestWebSocketOriginRewritten(t *testing.T) {
 }
 
 // A WebSocket's frames are the activity of its session whether or not the
-// session is recorded: a proxy without a query log still touches it.
+// session is recorded: a proxy whose recording keeps nothing still touches it.
 func TestWebSocketActivityWithoutLog(t *testing.T) {
 	p := proxyTo(t, newUpstream(t, echoWS), Config{AllowWebSocket: true})
-	require.Nil(t, p.guard, "a session without a recording has no query log")
 	var touches atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.ServeHTTP(w, r.WithContext(gateway.WithActivity(r.Context(), func() { touches.Add(1) })))

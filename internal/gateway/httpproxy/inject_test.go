@@ -68,7 +68,7 @@ func TestInjectionInvalidSecret(t *testing.T) {
 		{Kind: "cookie", Value: []byte("__Host-werbot_app=" + marker)},
 		{Kind: "api_key", Value: []byte(marker + "\r\nX-Injected: 1")},
 	} {
-		_, err := New(s, Config{Upstream: mustURL(t, "http://app.example.test:80"), Injection: InjectionFor(sec)})
+		_, err := New(s, Config{Guard: freeGuard(t, s), Upstream: mustURL(t, "http://app.example.test:80"), Injection: InjectionFor(sec)})
 		require.Error(t, err, sec.Kind)
 		assert.NotContains(t, err.Error(), marker, sec.Kind)
 	}
@@ -90,7 +90,7 @@ func TestClientCertToUpstream(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			tc, err := UpstreamTLS(up, ca.pem, false, c.sec)
 			require.NoError(t, err)
-			p, err := New(s, Config{Upstream: up, TLS: tc, Injection: InjectionFor(c.sec)})
+			p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: up, TLS: tc, Injection: InjectionFor(c.sec)})
 			require.NoError(t, err)
 			defer func() { require.NoError(t, p.Close()) }()
 			assert.Equal(t, c.want, do(p, get("/")).Code)
@@ -119,7 +119,7 @@ func TestUpstreamTLSVerify(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			tc, err := UpstreamTLS(up, c.caPEM, c.skip, gateway.Secret{})
 			require.NoError(t, err)
-			p, err := New(s, Config{Upstream: up, TLS: tc})
+			p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: up, TLS: tc})
 			require.NoError(t, err)
 			defer func() { require.NoError(t, p.Close()) }()
 			w := do(p, get("/"))
@@ -130,7 +130,7 @@ func TestUpstreamTLSVerify(t *testing.T) {
 		})
 	}
 	// Without a TLS config the transport still verifies against the system roots.
-	p, err := New(s, Config{Upstream: up})
+	p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: up})
 	require.NoError(t, err)
 	defer func() { require.NoError(t, p.Close()) }()
 	assert.Equal(t, http.StatusBadGateway, do(p, get("/")).Code)
@@ -163,6 +163,6 @@ func TestJWTHeader(t *testing.T) {
 	assert.Equal(t, before, u.calls(), "the upstream was called without an assertion")
 
 	s, _ := session(u.srv)
-	_, err := New(s, Config{Upstream: mustURL(t, "http://app.example.test:80"), JWT: true})
+	_, err := New(s, Config{Guard: freeGuard(t, s), Upstream: mustURL(t, "http://app.example.test:80"), JWT: true})
 	assert.Error(t, err, "JWT without Assertion")
 }

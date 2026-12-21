@@ -88,7 +88,7 @@ func maskQuery(raw string) string {
 func logBody(set secretSet, contentType string, b []byte) string {
 	mt, _, _ := mime.ParseMediaType(contentType)
 	switch {
-	case mt == "application/json" || strings.HasSuffix(mt, "+json"):
+	case isJSON(mt):
 		return jsonBody(b, set)
 	case mt == "application/x-www-form-urlencoded":
 		return formBody(b, set)
@@ -100,6 +100,11 @@ func logBody(set secretSet, contentType string, b []byte) string {
 		return text
 	}
 	return ""
+}
+
+// isJSON reports a JSON media type.
+func isJSON(mediaType string) bool {
+	return mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")
 }
 
 func jsonBody(b []byte, set secretSet) string {

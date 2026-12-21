@@ -28,8 +28,9 @@ func loggedProxy(t *testing.T, u *upstream, cfg Config) (*Proxy, *connectortest.
 	s, _ := session(u.srv)
 	s.Recording, s.Resource = rec, gateway.Resource{Type: "site"}
 	if cfg.Upstream == nil {
-		cfg.Upstream = mustURL(t, "http://app.example.test:80")
+		cfg.Upstream = plainUpstream()
 	}
+	cfg.Guard = siteGuard(s, gateway.SessionHooks{}, "")
 	p, err := New(s, cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, p.Close()) })
@@ -215,13 +216,6 @@ func TestMaskQuery(t *testing.T) {
 	}
 }
 
-func TestSessionWithoutRecordingLogsNothing(t *testing.T) {
-	u := newUpstream(t, nil)
-	p := proxyTo(t, u, Config{})
-	require.Equal(t, http.StatusOK, do(p, get("/")).Code)
-	assert.Nil(t, p.guard)
-}
-
 // A credential value that crosses the cut of a long body is masked whole,
 // not left as a prefix.
 func TestLogBodySecretAtCut(t *testing.T) {
@@ -266,7 +260,7 @@ func TestLoggedAnswerStreams(t *testing.T) {
 }
 
 // The log never changes what the proxy does: a session with a recording, a
-// root upstream and no Guard passes a path as sent and the line says allow.
+// root upstream and no rule passes a path as sent and the line says allow.
 func TestLogOnlyGuardKeepsPath(t *testing.T) {
 	u := newUpstream(t, nil)
 	p, rec := loggedProxy(t, u, Config{})

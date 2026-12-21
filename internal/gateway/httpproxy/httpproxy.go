@@ -49,12 +49,20 @@ type Config struct {
 	// local port token; an injected credential replaces it.
 	PassAuthorization bool
 	StripExtra        []string // headers stripped besides DefaultStrip
-	// Guard is the L3 guard of the session: with one, an ambiguous path is
-	// refused and the upstream gets the canonical path; nil (L2): the path
-	// passes as sent, unless Upstream has a path other than "/": then it is
-	// canonical too, so a request never leaves that path. Close closes it.
-	// Without a Guard a session that has a recording gets a log-only one.
+	// Guard checks every request before the upstream is called and writes its
+	// querylog line; New refuses a session without one. A request it checks needs a
+	// path with one reading, and the upstream gets that canonical path. While no
+	// rule applies to the session (Guard.Free) the path passes as sent, unless
+	// Upstream has a path other than "/": then it is canonical too, so a
+	// request never leaves that path. A target that is no path is refused in
+	// every session. Close closes the Guard.
 	Guard *dbproxy.Guard
+	// Hooks are the hooks the Guard was built with: with Limits the session is
+	// an agent's, whose request does not wait for an approval.
+	Hooks gateway.SessionHooks
+	// BodyField is the JSON body field a rule needs to classify a request of
+	// method and canonical path, "" for none; nil reads no body for the rules.
+	BodyField func(method, path string) string
 	// LogBodies puts the request body in its querylog line (JSON and form
 	// keys named password, secret, token or key and the session's credential
 	// values masked; at most MaxLogBody).
@@ -70,10 +78,10 @@ type Proxy struct {
 	target   *url.URL // Upstream with the scheme the transport speaks
 	origin   origin   // of the upstream, for Location
 	strip    []string // StripExtra and the injected header names
-	canon    bool     // request paths are canonical: a Guard or a non-root upstream path
+	canon    bool     // every request path is canonical: a non-root upstream path
 	inj      injected
 	clientIP string
-	guard    *dbproxy.Guard // writes the querylog line of every request; nil: none
+	guard    *dbproxy.Guard // checks every request and writes its querylog line
 	t0       time.Time      // the proxy's start, the zero of the lines' times
 	secrets  secretSet      // the credential values of the injection, for the log
 	tr       *http.Transport
@@ -82,10 +90,14 @@ type Proxy struct {
 
 // New is the proxy of s to cfg.Upstream. Every connection to the upstream
 // goes through s.Dial (the pipeline's guarded dialer, 10 s timeout); a
-// session without one is refused. The error never contains the credential.
+// session without one or without a Guard is refused. The error never contains
+// the credential.
 func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 	if s.Dial == nil {
 		return nil, errors.New("httpproxy: the session has no dialer")
+	}
+	if cfg.Guard == nil {
+		return nil, errors.New("httpproxy: the session has no guard")
 	}
 	if cfg.JWT && cfg.Assertion == nil {
 		return nil, errors.New("httpproxy: jwt needs an assertion")
@@ -106,9 +118,9 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 	if target.Port() == site.DefaultPort(target.Scheme) { // Host without the default port; the dial adds it back
 		target.Host = strings.TrimSuffix(target.Host, ":"+target.Port())
 	}
-	p := &Proxy{cfg: cfg, target: &target, canon: cfg.Guard != nil || strings.Trim(target.Path, "/") != "", origin: originOf(&target), inj: inj, tr: tr,
-		strip: slices.AppendSeq(slices.Clone(cfg.StripExtra), maps.Keys(inj.set))}
-	p.initLog(s)
+	p := &Proxy{cfg: cfg, target: &target, canon: strings.Trim(target.Path, "/") != "", origin: originOf(&target), inj: inj, tr: tr,
+		strip: slices.AppendSeq(slices.Clone(cfg.StripExtra), maps.Keys(inj.set)),
+		guard: cfg.Guard, t0: time.Now(), secrets: newSecretSet(cfg)}
 	if s.ClientIP.IsValid() {
 		p.clientIP = s.ClientIP.String()
 	}
@@ -143,33 +155,28 @@ func protocolsOf(target *url.URL) (*http.Protocols, error) {
 // inbound is what a request carries from ServeHTTP to the rewrites.
 type inbound struct {
 	origin    origin // the client's
-	path      string // the canonical path when Proxy.canon
+	path      string // the canonical path; "": it goes out as sent
+	text      string // the operation text of a checked request; "": not checked
+	verdict   dbproxy.Verdict
+	approved  bool // it goes out on an approval
 	assertion string
 	err       string     // what the querylog line says went wrong
+	denied    bool       // refused by the gateway: the line says deny
 	frames    *frameConn // the frames of an upgraded connection
 }
 
+// deny marks the querylog line of a request the gateway refuses with msg.
+func (in *inbound) deny(msg string) { in.err, in.denied = msg, true }
+
 type inboundKey struct{}
 
-// ServeHTTP proxies r to the upstream.
+// ServeHTTP proxies r to the upstream once it is admitted.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := &inbound{origin: origin{scheme: "http", host: r.Host}}
-	if p.guard != nil {
-		var done func()
-		w, r, done = p.logged(w, r, in)
-		defer done()
-	}
-	if in.err = p.refusal(r); in.err != "" {
-		http.Error(w, in.err, http.StatusForbidden)
+	w, r, done := p.logged(w, r, in)
+	defer done()
+	if !p.admit(w, r, in) {
 		return
-	}
-	if p.canon {
-		var ok bool
-		if in.path, ok = CanonicalPath(r.URL.EscapedPath()); !ok {
-			in.err = errAmbiguousPath
-			http.Error(w, errAmbiguousPath, http.StatusBadRequest)
-			return
-		}
 	}
 	if r.TLS != nil {
 		in.origin.scheme = "https"
@@ -186,17 +193,21 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), inboundKey{}, in)))
 }
 
-// rewrite builds the outbound request: the canonical path (Proxy.canon),
+// rewrite builds the outbound request: the canonical path of a request that has one,
 // the upstream URL and Host, the stripped headers and cookies, the
 // X-Forwarded-* of the client, then the credential and the assertion.
 func (p *Proxy) rewrite(pr *httputil.ProxyRequest) {
 	in := pr.In.Context().Value(inboundKey{}).(*inbound)
-	if p.canon {
+	if in.path != "" {
 		pr.Out.URL.Path, pr.Out.URL.RawPath = in.path, ""
 	}
+	pr.Out.URL.Opaque = "" // the transport would send it in place of the path
 	pr.SetURL(p.target)
 	h := pr.Out.Header
 	Strip(h, p.strip)
+	if in.text != "" {
+		p.rewriteChecked(pr, in)
+	}
 	rewriteCookies(h, p.inj.cookies)
 	if !p.cfg.PassAuthorization || localToken(h.Values("Authorization")) {
 		h.Del("Authorization")
@@ -234,7 +245,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 			in.frames = &frameConn{ReadWriteCloser: rwc, touch: func() { gateway.Touch(resp.Request.Context()) }}
 			resp.Body = in.frames
 		}
-	} else if p.guard != nil {
+	} else {
 		resp.Body = &watchBody{ReadCloser: resp.Body, ctx: resp.Request.Context(), in: in}
 	}
 	loc := resp.Header.Get("Location")
@@ -261,9 +272,7 @@ func unavailable(w http.ResponseWriter, r *http.Request, _ error) {
 // Close closes the idle upstream connections and the Guard.
 func (p *Proxy) Close() error {
 	p.tr.CloseIdleConnections()
-	if p.guard != nil {
-		p.guard.Close()
-	}
+	p.guard.Close()
 	return nil
 }
 

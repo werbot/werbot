@@ -77,9 +77,6 @@ func (p *Proxy) rewriteOrigin(pr *httputil.ProxyRequest) {
 	}
 }
 
-// refused reports whether err is a refusal of an upgrade.
-func refused(err string) bool { return err == errWebSocket || err == errUpgrade || err == errOrigin }
-
 // frameCounter counts the data frames (text, binary, continuation) of a
 // WebSocket byte stream of RFC 6455, whatever the sizes of the reads that
 // feed it; control frames are not counted. It keeps the state of a header

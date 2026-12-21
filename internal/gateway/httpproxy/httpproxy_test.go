@@ -12,7 +12,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -48,11 +47,23 @@ func TestLocationRewrite(t *testing.T) {
 	assert.Equal(t, "http://127.0.0.1:10443/login", do(p, r).Header().Get("Location"))
 }
 
-// newGuard is a log-only Guard of a site session.
+// newGuard is the Guard of a site session with rules, all of which allow.
 func newGuard(t *testing.T) *dbproxy.Guard {
 	t.Helper()
-	s := &gateway.Session{Recording: gateway.NopRecording(uuid.Nil, 0, 0, "")}
-	return dbproxy.NewGuard(s, gateway.SessionHooks{}, dbproxy.GuardConfig{Type: "site"})
+	return siteGuard(&gateway.Session{}, gateway.SessionHooks{PDP: &policy{rule: allowAll}}, "")
+}
+
+// A proxy without a Guard would check nothing: it is not built.
+func TestNilGuardRefused(t *testing.T) {
+	u := newUpstream(t, nil)
+	s, _ := session(u.srv)
+	cfg := Config{Upstream: plainUpstream(), Guard: freeGuard(t, s)}
+	p, err := New(s, cfg)
+	require.NoError(t, err, "positive control")
+	require.NoError(t, p.Close())
+	cfg.Guard = nil
+	_, err = New(s, cfg)
+	require.Error(t, err)
 }
 
 func TestAmbiguousPathWithGuard(t *testing.T) {
@@ -74,7 +85,7 @@ func TestAmbiguousPathWithGuard(t *testing.T) {
 	}
 	assert.Equal(t, before, u.calls(), "an ambiguous path reached the upstream")
 
-	// Without a Guard (L2) the path is not parsed: it reaches the upstream as sent.
+	// Without a rule the path is not parsed: it reaches the upstream as sent.
 	plain := proxyTo(t, u, Config{})
 	require.Equal(t, http.StatusOK, do(plain, get("/a%2Fb")).Code)
 	assert.Equal(t, "/a%2Fb", u.last(t).RequestURI)
@@ -83,7 +94,7 @@ func TestAmbiguousPathWithGuard(t *testing.T) {
 func TestProxyDialsThroughSession(t *testing.T) {
 	u := newUpstream(t, nil)
 	s, d := session(u.srv)
-	p, err := New(s, Config{Upstream: mustURL(t, "http://app.example.test:80")})
+	p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: mustURL(t, "http://app.example.test:80")})
 	require.NoError(t, err)
 	defer func() { require.NoError(t, p.Close()) }()
 	require.Equal(t, http.StatusOK, do(p, get("/")).Code)
@@ -94,7 +105,7 @@ func TestProxyDialsThroughSession(t *testing.T) {
 	refused := &gateway.Session{Dial: func(context.Context, string, string) (net.Conn, error) {
 		return nil, fmt.Errorf("%w: 127.0.0.1 is a local address", gateway.ErrTargetNotAllowed)
 	}}
-	p2, err := New(refused, Config{Upstream: mustURL(t, "http://app.example.test:80")})
+	p2, err := New(refused, Config{Guard: freeGuard(t, refused), Upstream: mustURL(t, "http://app.example.test:80")})
 	require.NoError(t, err)
 	defer func() { require.NoError(t, p2.Close()) }()
 	before := u.calls()
@@ -103,9 +114,9 @@ func TestProxyDialsThroughSession(t *testing.T) {
 	assert.Equal(t, "werbot: upstream unavailable\n", w.Body.String())
 	assert.Equal(t, before, u.calls())
 
-	_, err = New(&gateway.Session{}, Config{Upstream: mustURL(t, "http://app.example.test:80")})
+	_, err = New(&gateway.Session{}, Config{Guard: freeGuard(t, &gateway.Session{}), Upstream: mustURL(t, "http://app.example.test:80")})
 	assert.Error(t, err, "a session without Dial must not fall back to a direct dial")
-	_, err = New(s, Config{Upstream: mustURL(t, "ftp://app.example.test:21")})
+	_, err = New(s, Config{Guard: freeGuard(t, s), Upstream: mustURL(t, "ftp://app.example.test:21")})
 	assert.Error(t, err)
 }
 
@@ -139,7 +150,7 @@ func TestProxySecretNotLogged(t *testing.T) {
 	s := &gateway.Session{Dial: func(context.Context, string, string) (net.Conn, error) {
 		return nil, fmt.Errorf("dial app.example.test:80: connection refused")
 	}}
-	p, err := New(s, Config{Upstream: mustURL(t, "http://app.example.test:80"), Injection: InjectionFor(sec)})
+	p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: mustURL(t, "http://app.example.test:80"), Injection: InjectionFor(sec)})
 	require.NoError(t, err)
 	defer func() { require.NoError(t, p.Close()) }()
 
@@ -176,7 +187,7 @@ func TestUpstreamHostHeader(t *testing.T) {
 			up := mustURL(t, c.upstream)
 			tc, err := UpstreamTLS(up, ca.pem, false, gateway.Secret{})
 			require.NoError(t, err)
-			p, err := New(s, Config{Upstream: up, TLS: tc})
+			p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: up, TLS: tc})
 			require.NoError(t, err)
 			defer func() { require.NoError(t, p.Close()) }()
 			require.Equal(t, http.StatusOK, do(p, get("/")).Code)
@@ -189,13 +200,13 @@ func TestUpstreamHostHeader(t *testing.T) {
 }
 
 // TestUpstreamPathIsRoot: with an upstream path other than "/", every
-// request path is resolved (also without a Guard); one that would leave the
+// request path is resolved (also without a rule); one that would leave the
 // upstream path is refused with 400 before the upstream, one inside it
 // reaches the upstream resolved. A root upstream passes the path as sent.
 func TestUpstreamPathIsRoot(t *testing.T) {
 	u := newUpstream(t, nil)
 	s, _ := session(u.srv)
-	p, err := New(s, Config{Upstream: mustURL(t, "http://app.example.test:80/base/")})
+	p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: mustURL(t, "http://app.example.test:80/base/")})
 	require.NoError(t, err)
 	defer func() { require.NoError(t, p.Close()) }()
 
@@ -213,9 +224,9 @@ func TestUpstreamPathIsRoot(t *testing.T) {
 	}
 	assert.Equal(t, before, u.calls(), "a path above the upstream path reached the upstream")
 
-	// A root upstream (path "" or "/") without a Guard passes the path as sent.
+	// A root upstream (path "" or "/") without a rule passes the path as sent.
 	for _, root := range []string{"http://app.example.test:80", "http://app.example.test:80/"} {
-		rp, err := New(s, Config{Upstream: mustURL(t, root)})
+		rp, err := New(s, Config{Guard: freeGuard(t, s), Upstream: mustURL(t, root)})
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, do(rp, get("/a/../b")).Code)
 		assert.Equal(t, "/a/../b", u.last(t).RequestURI, root)

@@ -5,46 +5,45 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 
-	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/connector/site/sitequery"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/platform/shellclass"
 )
 
 const errTruncated = "truncated"
 
-// initLog sets up the querylog of the proxy: its Guard, or, for a session
-// that has a recording and no Guard, a log-only one (it checks nothing,
-// writes one line per request and masks the session's credential values in
-// them).
-func (p *Proxy) initLog(s *gateway.Session) {
-	p.guard, p.t0 = p.cfg.Guard, time.Now()
-	p.secrets = newSecretSet(p.cfg)
-	if p.guard != nil || s.Recording == nil {
-		return
-	}
-	hooks := gateway.SessionHooks{}
-	if len(p.secrets.long) > 0 {
-		hooks.Redact = p.secrets.text
-	}
-	p.guard = dbproxy.NewGuard(s, hooks, dbproxy.GuardConfig{Type: s.Resource.Type, Metrics: s.Metrics})
-}
+// opaqueClasses are the classes of a request without an operation text.
+var opaqueClasses = []string{string(shellclass.Opaque)}
 
-// bodyTap counts the request body and keeps its first max bytes.
+// bodyTap counts the request body and keeps its first max bytes. The
+// transport may still read it when the answer is done.
 type bodyTap struct {
 	io.ReadCloser
-	n   int64
 	max int
+	mu  sync.Mutex // guards n and buf
+	n   int64
 	buf []byte
 }
 
 func (t *bodyTap) Read(p []byte) (int, error) {
 	n, err := t.ReadCloser.Read(p)
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if room := t.max - len(t.buf); room > 0 && n > 0 {
 		t.buf = append(t.buf, p[:min(n, room)]...)
 	}
 	t.n += int64(n)
 	return n, err
+}
+
+// seen is the bytes read so far and the first of them.
+func (t *bodyTap) seen() (n int64, head []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.n, t.buf
 }
 
 // countWriter records the status and the body bytes of the answer. It
@@ -114,23 +113,41 @@ func (p *Proxy) logged(w http.ResponseWriter, r *http.Request, in *inbound) (htt
 
 func (p *Proxy) logRequest(r *http.Request, in *inbound, rl *requestLog) {
 	// credential values are masked before any cut, so none is left half at one
-	path := p.secrets.text(cmp.Or(in.path, r.URL.EscapedPath()))
-	e := dbproxy.JournalEntry("request", dbproxy.Op{Text: r.Method + " " + path}, dbproxy.Verdict{}, rl.start.Sub(p.t0))
+	path := p.secrets.text(cmp.Or(in.path, r.URL.EscapedPath(), r.URL.Opaque))
+	e := dbproxy.JournalEntry("request", dbproxy.Op{Text: r.Method + " " + path}, in.verdict, rl.start.Sub(p.t0))
+	if e.Full = p.operationText(r, in); e.Full == "" {
+		e.Classes = opaqueClasses
+	}
 	e.Method, e.Path = r.Method, dbproxy.LogText(path)
 	e.Host, e.Query = dbproxy.LogText(p.secrets.text(r.Host)), dbproxy.LogText(p.secrets.text(maskQuery(r.URL.RawQuery)))
 	e.Status, e.RespBytes, e.Error = cmp.Or(rl.w.status, http.StatusOK), rl.w.n, in.err
 	e.DurationUS = max(1, time.Since(rl.start).Microseconds())
-	if in.err == errAmbiguousPath || refused(in.err) {
+	if in.denied {
 		e.Decision = "deny"
 	}
 	if in.frames != nil { // the upgrade ran; ReverseProxy hijacked the connection and wrote the 101 itself
 		e.Status, e.FramesIn, e.FramesOut = http.StatusSwitchingProtocols, in.frames.in.n.Load(), in.frames.out.n.Load()
 	}
 	if rl.tap != nil {
-		e.ReqBytes = rl.tap.n
+		n, head := rl.tap.seen()
+		e.ReqBytes = n
 		if p.cfg.LogBodies {
-			e.Body = logBody(p.secrets, r.Header.Get("Content-Type"), rl.tap.buf)
+			e.Body = logBody(p.secrets, r.Header.Get("Content-Type"), head)
 		}
 	}
 	p.guard.Log(e)
+}
+
+// operationText is the text the writer classifies the line of r by: the
+// checked one, else the text of the request as it came; "" for a target
+// without one canonical path. It never enters the line.
+func (p *Proxy) operationText(r *http.Request, in *inbound) string {
+	if in.text != "" {
+		return in.text
+	}
+	path, ok := CanonicalPath(r.URL.EscapedPath())
+	if !ok || pathless(r) {
+		return ""
+	}
+	return sitequery.Text(p.request(r, path))
 }

@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -41,7 +40,7 @@ func newProxyBench(tb testing.TB) *proxyBench {
 	tb.Cleanup(up.Close)
 	s, _ := session(up)
 	s.Recording = gateway.NopRecording(uuid.Nil, 0, 0, "")
-	p, err := New(s, Config{Upstream: &url.URL{Scheme: "http", Host: "app.example.test:80"},
+	p, err := New(s, Config{Upstream: plainUpstream(), Guard: siteGuard(s, gateway.SessionHooks{PDP: &policy{}}, ""),
 		Injection: InjectionFor(gateway.Secret{Kind: "basic", Value: []byte(`{"username":"user","password":"bench-credential"}`)})}) // masking is measured
 	require.NoError(tb, err)
 	front := httptest.NewServer(p)

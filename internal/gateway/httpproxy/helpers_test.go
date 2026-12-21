@@ -93,6 +93,9 @@ func session(srv *httptest.Server) (*gateway.Session, *dialer) {
 	return &gateway.Session{Dial: d.dial, ClientIP: netip.MustParseAddr("198.51.100.7")}, d
 }
 
+// plainUpstream is the URL of a plain upstream at the root.
+func plainUpstream() *url.URL { return &url.URL{Scheme: "http", Host: "app.example.test:80"} }
+
 // mustURL parses s.
 func mustURL(t *testing.T, s string) *url.URL {
 	t.Helper()
@@ -105,7 +108,10 @@ func mustURL(t *testing.T, s string) *url.URL {
 func proxyTo(t *testing.T, u *upstream, cfg Config) *Proxy {
 	t.Helper()
 	s, _ := session(u.srv)
-	cfg.Upstream = mustURL(t, "http://app.example.test:80")
+	cfg.Upstream = plainUpstream()
+	if cfg.Guard == nil {
+		cfg.Guard = freeGuard(t, s)
+	}
 	p, err := New(s, cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, p.Close()) })

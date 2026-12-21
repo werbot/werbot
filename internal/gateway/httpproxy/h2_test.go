@@ -60,7 +60,7 @@ func TestHTTP2Upstream(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			u := newH2Upstream(t, ca, c.h2)
 			s, _ := session(u.srv)
-			p, err := New(s, Config{Upstream: up, TLS: tc})
+			p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: up, TLS: tc})
 			require.NoError(t, err)
 			defer func() { require.NoError(t, p.Close()) }()
 			require.Equal(t, http.StatusOK, do(p, get("/")).Code)
@@ -73,7 +73,7 @@ func TestH2CUpstream(t *testing.T) {
 	u := newH2CUpstream(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	s, _ := session(u.srv)
 	for scheme, major := range map[string]int{"http": 1, "h2c": 2} {
-		p, err := New(s, Config{Upstream: mustURL(t, scheme+"://app.example.test:80")})
+		p, err := New(s, Config{Guard: freeGuard(t, s), Upstream: mustURL(t, scheme+"://app.example.test:80")})
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, do(p, get("/")).Code, scheme)
 		assert.Equal(t, major, u.last(t).ProtoMajor, scheme)

@@ -16,7 +16,9 @@ import (
 
 	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	"github.com/werbot/werbot/internal/connector/site"
+	"github.com/werbot/werbot/internal/connector/site/sitequery"
 	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
 	"github.com/werbot/werbot/internal/gateway/httpproxy"
 	"github.com/werbot/werbot/internal/gateway/httpstream"
 )
@@ -67,8 +69,8 @@ func (c *Connector) Serve(ctx context.Context, s *gateway.Session) error {
 	return httpstream.Serve(ctx, s.Stream, srv)
 }
 
-// newProxy builds the proxy of the session's resource. The errors name no
-// credential.
+// newProxy builds the proxy of the session's resource, with the Guard that
+// checks each of its requests. The errors name no credential.
 func newProxy(ctx context.Context, s *gateway.Session) (*httpproxy.Proxy, error) {
 	var c sitev1.Config
 	if err := protojson.Unmarshal(s.Resource.Config, &c); err != nil {
@@ -77,11 +79,24 @@ func newProxy(ctx context.Context, s *gateway.Session) (*httpproxy.Proxy, error)
 	if err := site.Validate(&c); err != nil {
 		return nil, fmt.Errorf("site: %w", err)
 	}
+	classifier, ok := sitequery.ForPreset(c.GetPreset())
+	if !ok {
+		return nil, fmt.Errorf("site: unknown preset %q", c.GetPreset())
+	}
 	cfg, err := proxyConfig(ctx, s, &c)
 	if err != nil {
 		return nil, err
 	}
-	return httpproxy.New(s, cfg)
+	cfg.Hooks, cfg.BodyField = gateway.HooksFrom(ctx), classifier.BodyField
+	// The presets share operation texts, not classes: each has its own cache.
+	cfg.Guard = dbproxy.NewGuard(s, cfg.Hooks, dbproxy.GuardConfig{Type: site.TypeName, Cache: "site:" + c.GetPreset(),
+		Dialect: classifier, Metrics: s.Metrics})
+	p, err := httpproxy.New(s, cfg)
+	if err != nil {
+		cfg.Guard.Close()
+		return nil, err
+	}
+	return p, nil
 }
 
 // proxyConfig is the proxy's configuration of a validated resource config
