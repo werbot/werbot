@@ -3,6 +3,7 @@
 	import { Button, SettingsCard, Skeleton, Toggle, toast } from '#lib/ui/index.js';
 	import { settings } from '#lib/api.js';
 	import { failToast } from '#lib/errors.js';
+	import { enforceError } from './ssoEnforced.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -34,7 +35,7 @@
 			show(res.settings?.ssoEnforced ?? false);
 			toast({ tone: 'success', text: m.settings_saved() });
 		} catch (err) {
-			failToast(err);
+			failToast(enforceError(err));
 		}
 	}
 
@@ -48,7 +49,7 @@
 		<Skeleton variant="text" lines={2} />
 	{:else}
 		<form onsubmit={save}>
-			<Toggle bind:checked={value}>{m.settings_sso_enforced()}</Toggle>
+			<Toggle bind:checked={value}>{m.settings_sso_enforced_toggle()}</Toggle>
 			<p class="hint">{m.settings_sso_enforced_hint()}</p>
 			<div><Button size={40} type="submit" variant="solid" disabled={value === saved}>{m.settings_save()}</Button></div>
 		</form>

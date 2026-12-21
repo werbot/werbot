@@ -136,7 +136,7 @@
 				{/if}
 				{#if emailChanged}
 					<FieldRow even>
-						<FilledField type="password" label={m.profile_email_password()} bind:value={emailPassword} required autocomplete="current-password" />
+						<FormField type="password" label={m.profile_password_current()} hint={m.profile_email_password()} bind:value={emailPassword} required autocomplete="current-password" />
 					</FieldRow>
 				{/if}
 				<div><Button size={40} type="submit" variant="solid" disabled={!profileChanged || (emailChanged && !emailPassword)}>{m.profile_save()}</Button></div>

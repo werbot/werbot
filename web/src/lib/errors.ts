@@ -30,15 +30,19 @@ export function failToast(e: unknown): void {
 	toast({ tone: 'alert', text: typeof e === 'string' ? e : errorMessage(e) });
 }
 
-/** An InvalidArgument error keeps its full server text (for example a glob or a Cedar position); any other error passes unchanged to failToast. */
-export function serverText(e: unknown): unknown {
+// the text the server gives for an error of code, without the ": <code>" its sentinel appends; '' when it gives none
+function reason(e: unknown, code: Code, suffix: RegExp): string {
 	const c = ConnectError.from(e);
-	return c.code === Code.InvalidArgument && c.rawMessage ? c.rawMessage : e;
+	return c.code === code ? c.rawMessage.replace(suffix, '') : '';
+}
+
+/** An InvalidArgument error shows the text the server gives (for example a glob or a Cedar position), without the ": invalid argument" suffix; any other error passes unchanged to failToast. */
+export function serverText(e: unknown): unknown {
+	return reason(e, Code.InvalidArgument, /: invalid argument$/) || e;
 }
 
 /** A FailedPrecondition error shows the reason the server gives ("last instance admin"), first letter upper case; any other error passes unchanged to failToast. */
 export function refusal(e: unknown): unknown {
-	const c = ConnectError.from(e);
-	const reason = c.rawMessage.replace(/: failed precondition$/, '');
-	return c.code === Code.FailedPrecondition && reason ? reason[0].toUpperCase() + reason.slice(1) : e;
+	const text = reason(e, Code.FailedPrecondition, /: failed precondition$/);
+	return text ? text[0].toUpperCase() + text.slice(1) : e;
 }

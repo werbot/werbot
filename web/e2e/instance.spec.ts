@@ -40,7 +40,7 @@ test.describe('org creation', () => {
 			await page.goto('/instance/organizations');
 			await page.getByRole('button', { name: en.instance_orgs_create, exact: true }).click();
 			const dialog = page.getByRole('dialog', { name: en.instance_orgs_create });
-			await dialog.getByLabel(en.field_name, { exact: true }).fill(name);
+			await dialog.getByLabel(en.org_create_name, { exact: true }).fill(name);
 			await dialog.getByLabel(en.instance_orgs_owner_email, { exact: true }).fill(`pw-instance-${RUN}@example.com`);
 			await dialog.getByRole('button', { name: en.instance_orgs_create, exact: true }).click();
 			await expect(page.getByText(en.instance_orgs_created)).toBeVisible();

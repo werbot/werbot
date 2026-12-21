@@ -40,7 +40,7 @@
 			<p class="orgs__note">{m.org_switch_restricted()}</p>
 		{:else}
 			{#each mine.organizations as org (org.id)}
-				<MenuItem icon="office" iconSize={20} selected={org.id === current} onclick={() => pick(org)}><bdi>{org.name}</bdi></MenuItem>
+				<MenuItem icon="office" iconSize={20} selected={org.id === current} onclick={() => pick(org)}><bdi title={org.name}>{org.name}</bdi></MenuItem>
 			{/each}
 			{#if mine.canCreateOrganization}
 				<MenuItem icon="plus" iconSize={20} onclick={oncreate}>{m.org_create()}</MenuItem>

@@ -15,6 +15,9 @@
 	import { PAGE_SIZE, pageHref, pageParam } from '#lib/pager.js';
 	import { m } from '#lib/paraglide/messages.js';
 
+	// a state the page knows a word for; any other shows as the server sends it
+	const stateLabel = (s: string) => (s === 'active' ? m.instance_orgs_state_active() : s);
+
 	let list = $state<InstanceOrganization[]>([]);
 	let next = $state(0);
 	let loaded = $state(false);
@@ -87,12 +90,12 @@
 			{#each list as o (o.id)}
 				<tr>
 					<td>
-						<CellLead icon="workspace">
+						<CellLead icon="office">
 							<span class="name">{o.name}</span>
 							{#snippet sub()}<span class="id">{o.id}</span>{/snippet}
 						</CellLead>
 					</td>
-					<td><Label variant="soft">{o.state}</Label></td>
+					<td><Label variant="soft">{stateLabel(o.state)}</Label></td>
 					<td class="num">{o.members}</td>
 					<td class="num">{o.active30d}</td>
 					<td class="muted">{fmtDay(o.createdAt)}</td>
@@ -105,7 +108,7 @@
 
 <Modal bind:open={creating} title={m.instance_orgs_create()} width={480}>
 	<form id="create-org" onsubmit={create}>
-		<FormField label={m.field_name()} maxlength={128} bind:value={name} required />
+		<FormField label={m.org_create_name()} maxlength={128} bind:value={name} required />
 		<FormField type="email" label={m.instance_orgs_owner_email()} hint={m.instance_orgs_owner_hint()} maxlength={254} bind:value={ownerEmail} required />
 	</form>
 	{#snippet footer()}
@@ -129,7 +132,8 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	.num {
+	/* :global(.miso-table) outweighs the Table's left-aligned th */
+	:global(.miso-table) .num {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
 	}

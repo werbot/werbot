@@ -14,6 +14,7 @@
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { PAGE_SIZE, pageHref, pageParam } from '#lib/pager.js';
 	import { dayStart, dayString } from '#lib/period.js';
+	import { eventDetails } from '#lib/audit/details.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const keys = ['action', 'from', 'to'] as const;
@@ -34,8 +35,6 @@
 	let loaded = $state(false);
 
 	const day = (v: string) => (v ? new Date(`${v}T00:00`) : null);
-	// the event's data in one line: the organization's name, the deleted address, the licence
-	const details = (ev: AuditEvent) => Object.entries(ev.data ?? {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join(' · ');
 
 	$effect(() => {
 		action = query.action;
@@ -122,7 +121,7 @@
 					<td>
 						<span class="target">
 							{#if ev.targetType}<Label variant="soft">{ev.targetType}</Label>{/if}
-							<span>{details(ev)}</span>
+							<span>{eventDetails(ev.data)}</span>
 						</span>
 					</td>
 					<td class="muted"><Ago ts={ev.createdAt} /></td>

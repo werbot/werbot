@@ -24,8 +24,21 @@ test('a refusal shows the reason the server gives', () => {
 	// any other error passes unchanged
 	const denied = new ConnectError('nope', Code.PermissionDenied);
 	expect(refusal(denied)).toBe(denied);
-	// after serverText an invalid argument is its text already
-	expect(refusal(serverText(new ConnectError('invalid domain: invalid argument', Code.InvalidArgument)))).toBe('invalid domain: invalid argument');
+	// after serverText an invalid argument is its reason already
+	expect(refusal(serverText(new ConnectError('invalid domain: invalid argument', Code.InvalidArgument)))).toBe('invalid domain');
 	const bare = new ConnectError('', Code.FailedPrecondition);
 	expect(refusal(bare)).toBe(bare);
+});
+
+test('an invalid argument shows the text the server gives, without the code', () => {
+	expect(serverText(new ConnectError('invalid domain: invalid argument', Code.InvalidArgument))).toBe('invalid domain');
+	// a reason the server gives with a position keeps it
+	expect(serverText(new ConnectError('policy: line 2: unexpected token', Code.InvalidArgument))).toBe('policy: line 2: unexpected token');
+	// only the trailing code goes
+	expect(serverText(new ConnectError('invalid argument count: invalid argument', Code.InvalidArgument))).toBe('invalid argument count');
+	expect(serverText(new ConnectError('field x: invalid argument in path', Code.InvalidArgument))).toBe('field x: invalid argument in path');
+	const other = new ConnectError('nope', Code.NotFound);
+	expect(serverText(other)).toBe(other);
+	const bare = new ConnectError('', Code.InvalidArgument);
+	expect(serverText(bare)).toBe(bare);
 });
