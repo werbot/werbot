@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -77,21 +78,51 @@ func validateWSURL(s string) error {
 	return nil
 }
 
-// Update replaces both addresses clients dial for the pool; "" resets one. Owners and admins only.
-func (g *Gateways) Update(ctx context.Context, id uuid.UUID, sshAddress, wsURL string) (Gateway, error) {
+// RelayURL is the WebSocket URL of the SSH relay of a pool on the server at
+// webURL (https becomes wss, http ws; the scheme's case does not matter and a
+// path of webURL stays in front of /v1/ssh/; userinfo, query and fragment
+// are dropped); "" when webURL is not an http(s) URL with a host.
+func RelayURL(webURL string, poolID uuid.UUID) string {
+	u, err := url.Parse(webURL)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	scheme := map[string]string{"https": "wss", "http": "ws"}[u.Scheme]
+	if scheme == "" {
+		return ""
+	}
+	return (&url.URL{Scheme: scheme, Host: u.Host, Path: strings.TrimRight(u.Path, "/") + "/v1/ssh/" + poolID.String()}).String()
+}
+
+// relayURL is the relay URL clients dial for the pool, "" while its relay is off.
+func (g *Gateways) relayURL(id uuid.UUID, relay bool) string {
+	if !relay {
+		return ""
+	}
+	return RelayURL(g.webURL, id)
+}
+
+// Update replaces both addresses clients dial for the pool; "" resets one.
+// A nil relay keeps the switch; otherwise it is set and written to the audit event.
+// Owners and admins only.
+func (g *Gateways) Update(ctx context.Context, id uuid.UUID, sshAddress, wsURL string, relay *bool) (Gateway, error) {
 	var out Gateway
 	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		if err := errors.Join(validAddress(sshAddress), validateWSURL(wsURL)); err != nil {
 			return err
 		}
-		n, err := st.UpdateGatewayAddresses(ctx, dbq.UpdateGatewayAddressesParams{ID: id, OrgID: p.OrgID, SshAddress: sshAddress, WsUrl: wsURL})
+		n, err := st.UpdateGateway(ctx, dbq.UpdateGatewayParams{ID: id, OrgID: p.OrgID, SshAddress: sshAddress, WsUrl: wsURL, Relay: relay})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return errGatewayNotFound
 		}
-		if err := userActor(ctx, p).audit(ctx, tx, p.OrgID, "gateway.update", "gateway", id, map[string]any{"ssh_address": sshAddress, "ws_url": wsURL}); err != nil {
+		data := map[string]any{"ssh_address": sshAddress, "ws_url": wsURL}
+		if relay != nil {
+			data["relay"] = *relay
+		}
+		if err := userActor(ctx, p).audit(ctx, tx, p.OrgID, "gateway.update", "gateway", id, data); err != nil {
 			return err
 		}
 		rows, err := st.ListGateways(ctx, p.OrgID)
@@ -114,5 +145,6 @@ func (g *Gateways) toGateway(r dbq.ListGatewaysRow) (Gateway, error) {
 	if err != nil {
 		return Gateway{}, err
 	}
-	return Gateway{ID: r.ID, OrgID: r.OrgID, Name: r.Name, CreatedAt: r.CreatedAt, SSHAddress: r.SshAddress, WSURL: r.WsUrl, HostKey: key}, nil
+	return Gateway{ID: r.ID, OrgID: r.OrgID, Name: r.Name, CreatedAt: r.CreatedAt, SSHAddress: r.SshAddress, WSURL: r.WsUrl, HostKey: key,
+		Relay: r.Relay, RelayURL: g.relayURL(r.ID, r.Relay)}, nil
 }

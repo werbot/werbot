@@ -93,7 +93,7 @@ func (q *Queries) AuthenticateInstance(ctx context.Context, arg AuthenticateInst
 const createGateway = `-- name: CreateGateway :one
 INSERT INTO gateway (org_id, name, host_key_ciphertext, host_key_key_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, created_at
+RETURNING id, created_at, relay
 `
 
 type CreateGatewayParams struct {
@@ -106,6 +106,7 @@ type CreateGatewayParams struct {
 type CreateGatewayRow struct {
 	ID        uuid.UUID
 	CreatedAt time.Time
+	Relay     bool
 }
 
 func (q *Queries) CreateGateway(ctx context.Context, arg CreateGatewayParams) (CreateGatewayRow, error) {
@@ -116,7 +117,7 @@ func (q *Queries) CreateGateway(ctx context.Context, arg CreateGatewayParams) (C
 		arg.HostKeyKeyID,
 	)
 	var i CreateGatewayRow
-	err := row.Scan(&i.ID, &i.CreatedAt)
+	err := row.Scan(&i.ID, &i.CreatedAt, &i.Relay)
 	return i, err
 }
 
@@ -711,7 +712,7 @@ func (q *Queries) InstanceModules(ctx context.Context, arg InstanceModulesParams
 }
 
 const listGateways = `-- name: ListGateways :many
-SELECT id, org_id, name, created_at, ssh_address, ws_url, host_key_ciphertext, host_key_key_id
+SELECT id, org_id, name, created_at, ssh_address, ws_url, relay, host_key_ciphertext, host_key_key_id
 FROM gateway WHERE org_id = $1 ORDER BY name
 `
 
@@ -722,6 +723,7 @@ type ListGatewaysRow struct {
 	CreatedAt         time.Time
 	SshAddress        string
 	WsUrl             string
+	Relay             bool
 	HostKeyCiphertext []byte
 	HostKeyKeyID      string
 }
@@ -742,6 +744,7 @@ func (q *Queries) ListGateways(ctx context.Context, orgID uuid.UUID) ([]ListGate
 			&i.CreatedAt,
 			&i.SshAddress,
 			&i.WsUrl,
+			&i.Relay,
 			&i.HostKeyCiphertext,
 			&i.HostKeyKeyID,
 		); err != nil {
@@ -1247,21 +1250,25 @@ func (q *Queries) SpendJoinToken(ctx context.Context, tokenHash []byte) (SpendJo
 	return i, err
 }
 
-const updateGatewayAddresses = `-- name: UpdateGatewayAddresses :execrows
-UPDATE gateway SET ssh_address = $1, ws_url = $2 WHERE id = $3 AND org_id = $4
+const updateGateway = `-- name: UpdateGateway :execrows
+UPDATE gateway SET ssh_address = $1, ws_url = $2, relay = coalesce($3::boolean, relay)
+WHERE id = $4 AND org_id = $5
 `
 
-type UpdateGatewayAddressesParams struct {
+type UpdateGatewayParams struct {
 	SshAddress string
 	WsUrl      string
+	Relay      *bool
 	ID         uuid.UUID
 	OrgID      uuid.UUID
 }
 
-func (q *Queries) UpdateGatewayAddresses(ctx context.Context, arg UpdateGatewayAddressesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateGatewayAddresses,
+// A null relay keeps the column.
+func (q *Queries) UpdateGateway(ctx context.Context, arg UpdateGatewayParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateGateway,
 		arg.SshAddress,
 		arg.WsUrl,
+		arg.Relay,
 		arg.ID,
 		arg.OrgID,
 	)

@@ -35,7 +35,7 @@ func gwSetup(t *testing.T) gwEnv {
 	require.NoError(t, err)
 	ca, err := tlsca.LoadOrCreate(context.Background(), tlsca.PostgresStore(e.pool), box)
 	require.NoError(t, err)
-	return gwEnv{e, inventory.NewGateways(e.pool, ca, box), ca, box}
+	return gwEnv{e, inventory.NewGateways(e.pool, ca, box, "https://web.example"), ca, box}
 }
 
 // otherOrg returns an owner context of a new organization.

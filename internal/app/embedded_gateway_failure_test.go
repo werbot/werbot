@@ -153,7 +153,7 @@ func embeddedSetup(t *testing.T) (*pgxpool.Pool, config.Config, *inventory.Gatew
 	o := testServeOpts(t, cfg, pool)
 	_, err := sys.Exec(context.Background(), "INSERT INTO organization (name) VALUES ('Acme')")
 	require.NoError(t, err)
-	return pool, cfg, inventory.NewGateways(pool, o.CA, o.Box)
+	return pool, cfg, inventory.NewGateways(pool, o.CA, o.Box, cfg.WebURL)
 }
 
 func TestEmbeddedGatewayRetriesEnrollment(t *testing.T) {

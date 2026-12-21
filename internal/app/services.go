@@ -183,7 +183,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		return nil, err
 	}
 	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
-		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
+		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.grant
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)

@@ -61,6 +61,8 @@ type Gateway struct {
 	SSHAddress string     // host:port clients dial; "" until set
 	HostKey    string     // authorized_keys line of the pool host key
 	WSURL      string     // ws:// or wss:// URL clients dial; "" until set
+	Relay      bool       // clients may reach the pool through the server
+	RelayURL   string     // WebSocket URL of the relay; "" while Relay is off
 	Degraded   bool       // online instances report different module sets
 }
 
@@ -79,14 +81,16 @@ type Instance struct {
 
 // Gateways manages gateway pools, their instances and join tokens.
 type Gateways struct {
-	pool *pgxpool.Pool
-	ca   CertIssuer
-	box  *secretbox.Box
+	pool   *pgxpool.Pool
+	ca     CertIssuer
+	box    *secretbox.Box
+	webURL string // WERBOT_WEB_URL: the relay URL of a pool starts with it
 }
 
-// NewGateways creates Gateways; box seals the pool host keys.
-func NewGateways(pool *pgxpool.Pool, ca CertIssuer, box *secretbox.Box) *Gateways {
-	return &Gateways{pool: pool, ca: ca, box: box}
+// NewGateways creates Gateways; box seals the pool host keys, webURL is
+// WERBOT_WEB_URL (RelayURL).
+func NewGateways(pool *pgxpool.Pool, ca CertIssuer, box *secretbox.Box, webURL string) *Gateways {
+	return &Gateways{pool: pool, ca: ca, box: box, webURL: webURL}
 }
 
 // admin runs fn in the caller's organization; only owners and admins pass.
@@ -158,7 +162,7 @@ func (g *Gateways) Create(ctx context.Context, name string) (Gateway, error) {
 		if err != nil {
 			return err
 		}
-		out = Gateway{ID: row.ID, OrgID: p.OrgID, Name: name, CreatedAt: row.CreatedAt}
+		out = Gateway{ID: row.ID, OrgID: p.OrgID, Name: name, CreatedAt: row.CreatedAt, Relay: row.Relay, RelayURL: g.relayURL(row.ID, row.Relay)}
 		return poolCreated(ctx, st, tx, userActor(ctx, p), p.OrgID, row.ID, name)
 	})
 	return out, err

@@ -51,6 +51,6 @@ func TestUpdateGateway(t *testing.T) {
 	_, err := e.admin.UpdateGateway(context.Background(), connect.NewRequest(&werbotv1.UpdateGatewayRequest{Id: "x"}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "validation")
 	otherCtx, _ := e.otherOrg(t)
-	_, err = e.gw.Update(otherCtx, g.ID, "gw:22", "")
+	_, err = e.gw.Update(otherCtx, g.ID, "gw:22", "", nil)
 	assert.ErrorIs(t, err, apperr.ErrNotFound, "pool of another org")
 }

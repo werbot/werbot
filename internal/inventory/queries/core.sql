@@ -118,7 +118,7 @@ SELECT pg_advisory_xact_lock_shared(1464160834, hashtext(CAST(@org_id::uuid AS t
 -- name: CreateGateway :one
 INSERT INTO gateway (org_id, name, host_key_ciphertext, host_key_key_id)
 VALUES (@org_id, @name, @host_key_ciphertext, @host_key_key_id)
-RETURNING id, created_at;
+RETURNING id, created_at, relay;
 
 -- name: CreateGatewayIfAbsent :one
 -- No row when the pool already exists.
@@ -137,11 +137,13 @@ WHERE r.org_id = @org_id AND r.gateway_id IS NULL
   AND (SELECT count(*) FROM gateway g WHERE g.org_id = @org_id) = 1;
 
 -- name: ListGateways :many
-SELECT id, org_id, name, created_at, ssh_address, ws_url, host_key_ciphertext, host_key_key_id
+SELECT id, org_id, name, created_at, ssh_address, ws_url, relay, host_key_ciphertext, host_key_key_id
 FROM gateway WHERE org_id = @org_id ORDER BY name;
 
--- name: UpdateGatewayAddresses :execrows
-UPDATE gateway SET ssh_address = @ssh_address, ws_url = @ws_url WHERE id = @id AND org_id = @org_id;
+-- name: UpdateGateway :execrows
+-- A null relay keeps the column.
+UPDATE gateway SET ssh_address = @ssh_address, ws_url = @ws_url, relay = coalesce(sqlc.narg('relay')::boolean, relay)
+WHERE id = @id AND org_id = @org_id;
 
 -- name: DeleteGateway :execrows
 DELETE FROM gateway WHERE id = @id AND org_id = @org_id;

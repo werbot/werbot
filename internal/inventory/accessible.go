@@ -78,7 +78,8 @@ func (h *Handler) ListAccessibleResources(ctx context.Context, _ *connect.Reques
 			}
 		}
 		if r.GatewayID != nil {
-			out.SshAddress, out.WsUrl, out.HostKey = pools[*r.GatewayID].SSHAddress, pools[*r.GatewayID].WSURL, pools[*r.GatewayID].HostKey
+			pool := pools[*r.GatewayID]
+			out.SshAddress, out.WsUrl, out.RelayUrl, out.HostKey = pool.SSHAddress, pool.WSURL, pool.RelayURL, pool.HostKey
 		}
 		res.Resources = append(res.Resources, out)
 	}
