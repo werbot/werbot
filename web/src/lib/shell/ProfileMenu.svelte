@@ -1,8 +1,12 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { Avatar, Icon, MenuItem } from '#lib/ui/index.js';
+	import OrgCreateModal from '#lib/orgs/OrgCreateModal.svelte';
+	import OrgSwitcher from '#lib/orgs/OrgSwitcher.svelte';
+	import { onOrgSwitched } from '#lib/orgs/switch.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -16,6 +20,10 @@
 	let { open = $bindable(), user, onlogout, trigger }: Props = $props();
 
 	const close = () => (open = false);
+	let creating = $state(false);
+
+	// another tab switched the organization: this one acts there from its next request
+	onMount(() => onOrgSwitched(() => location.reload()));
 
 	// the backdrop leaves the rail clickable: a rail click navigates, so the menu must not stay open
 	afterNavigate(close);
@@ -49,6 +57,13 @@
 		</header>
 
 		<div class="pfm__menu" role="menu">
+			<OrgSwitcher
+				onpick={close}
+				oncreate={() => {
+					close();
+					creating = true;
+				}}
+			/>
 			<div class="pfm__group">
 				<MenuItem icon="person" iconSize={20} href="/profile" onclick={close}>{m.nav_profile()}</MenuItem>
 				<MenuItem icon="key" iconSize={20} href="/profile/keys" onclick={close}>{m.nav_keys()}</MenuItem>
@@ -73,6 +88,8 @@
 		</div>
 	</div>
 {/if}
+
+{#if creating}<OrgCreateModal onclose={() => (creating = false)} />{/if}
 
 <style>
 	.pfm__backdrop {
