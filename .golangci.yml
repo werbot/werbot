@@ -627,7 +627,7 @@ linters:
       # A new caller or reason needs a plan Task-5 row or a ruling (stage 42, Ruling C17).
       - { path: '^internal/access/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
       - { path: '^internal/agentic/[^/]+$', text: werbot-system-callers } # ReasonMaintenance
-      - { path: '^internal/app/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
+      - { path: '^internal/app/[^/]+$', text: werbot-system-callers } # ReasonBootstrap ReasonFanout
       - { path: '^internal/audit/[^/]+$', text: werbot-system-callers } # ReasonPartitions ReasonRetention ReasonInstance
       - { path: '^internal/audit/export/[^/]+$', text: werbot-system-callers } # ReasonFanout
       - { path: '^internal/identity/[^/]+$', text: werbot-system-callers } # ReasonLogin ReasonSetup ReasonSession ReasonInstance ReasonMaintenance

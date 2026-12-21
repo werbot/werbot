@@ -134,6 +134,29 @@ func TestRenderHostCertExpiring(t *testing.T) {
 	assert.Error(t, err, "every field is required")
 }
 
+func TestRenderGatewayVersionNotice(t *testing.T) {
+	data := map[string]string{"url": "https://w.example.test/gateways", "org": "Acme <1>", "server": "1.5.0", "minimum": "1.3",
+		"instances": "edge/web-1 1.3.0 (deprecated); dc/<db> 1.1.0 (unsupported)"}
+	subj, html, err := Render("gateway_version_notice", data)
+	require.NoError(t, err)
+	assert.Equal(t, "Werbot gateway update needed", subj)
+	for _, b := range []string{`href="https://w.example.test/gateways"`, "Acme &lt;1&gt;", "edge/web-1 1.3.0 (deprecated)",
+		"dc/&lt;db&gt; 1.1.0 (unsupported)", "Werbot 1.5.0", "older than 1.3"} {
+		assert.Contains(t, html, b)
+	}
+	assert.NotContains(t, html, "<db>", "instance names are escaped")
+	for key := range data {
+		partial := map[string]string{}
+		for k, v := range data {
+			if k != key {
+				partial[k] = v
+			}
+		}
+		_, _, err = Render("gateway_version_notice", partial)
+		assert.Error(t, err, "%s is required", key)
+	}
+}
+
 func TestRenderUnknownTemplate(t *testing.T) {
 	_, _, err := Render("nope", nil)
 	assert.ErrorContains(t, err, "unknown template")

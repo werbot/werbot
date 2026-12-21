@@ -1,0 +1,4 @@
+{{define "content"}}<p>These gateways of <strong>{{.org}}</strong> run an outdated Werbot version: {{.instances}}.</p>
+<p>Update each of them to Werbot {{.server}}. The version shown is the one a gateway last reported to the server. This server refuses gateways older than {{.minimum}} when they connect.</p>
+<p><a href="{{.url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Review gateways</a></p>
+{{end}}

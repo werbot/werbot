@@ -23,7 +23,7 @@ var SystemJobs = map[string]bool{
 	"approval.expire": true, "agent_run.expire": true, "stream_ticket.gc": true, "server_instance.gc": true, "rate_limit.gc": true,
 	"mfa.gc": true, "idp.recheck": true, "oauth_client_metadata.gc": true, "host_cert.expiry": true, "audit.export.schedule": true,
 	"audit.partitions": true, "audit.retention": true, "recording.retention": true, "license.check": true, "license.usage": true,
-	"org_domain.check": true,
+	"org_domain.check": true, "gateway.version_fanout": true,
 }
 
 type orgKey struct{}
