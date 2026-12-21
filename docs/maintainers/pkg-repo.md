@@ -10,7 +10,7 @@ Runbook for the `deb` and `rpm` repositories that `install.sh` and the Linux tab
 - the GitHub environment, the bucket, the DNS name and the secrets exist (steps 4 to 6),
 - the rehearsal of step 7 installed `werbot` from the rehearsal repository on a clean Debian and a clean Rocky.
 
-Without them the command of the Linux tab does not work. Docker and Helm do not depend on this page. `release.yml` enforces what it can know: the job `pkg-key` stops a stable tag before anything is published while `deploy/pkg/werbot.asc` is empty, is not a public key or holds fewer than two valid signing subkeys (a pre-release tag only warns). It cannot read the secrets, so whether `PKG_GPG_KEY` belongs to that file is checked by the job `pkg-repo` (after the release) and, before the tag, by the rehearsal of step 7. A missing secret makes `pkg-repo` end green with a warning; run it again when the secrets exist.
+Without them the command of the Linux tab does not work. Docker and Helm do not depend on this page. `release.yml` enforces what it can know: the job `pkg-key` stops a stable tag before anything is published while `deploy/pkg/werbot.asc` is empty, is not a public key or holds fewer than two valid signing subkeys (a pre-release tag only warns). It cannot read the secrets, so whether `PKG_GPG_KEY` belongs to that file is checked by the job `pkg-repo` (after the release) and, before the tag, by the rehearsal of step 7. A missing secret fails `pkg-repo`. The release itself is out by then, but the Linux command of its servers finds no package until you set the secrets and run the job again.
 
 ## What you need
 
@@ -252,7 +252,7 @@ Failures:
 - The job fails during the upload: clients refuse the repository (they fail closed) until the signed files are there. Run the job again at once; it rebuilds everything from the bucket and the release.
 - Two releases follow each other: the second run waits. GitHub keeps one waiting run per group and a newer run replaces it, so a middle release can be dropped. Run its job again: the repository only grows. After a change of the key file rerun only the newest tag: a rerun of an older tag publishes the `werbot.asc` of that tag as `gpg.key`.
 - The step 3 text says a deb or an rpm of the bucket is wrong: somebody changed the bucket, or a key was replaced. Do not run again; find out first (compare with the GitHub release, `pkg-repo-upkeep.md` for a revoked key).
-- A secret or the key file is missing: `pkg-repo` ends green with a warning; the release is not affected.
+- A secret is missing: `pkg-repo` fails before it changes anything. The release and its images are out already. Set the secret (step 6) and run the job again.
 
 The bucket grows by about four packages per release and the job downloads all of it. Keep the packages of at least the last three minor releases (`pkg-repo-upkeep.md`, "Pruning").
 

@@ -668,6 +668,9 @@ jobs:
           args: release --snapshot --clean --skip=sign
       - run: docker run --rm "ghcr.io/werbot/werbot:v$(jq -r .version dist/metadata.json)-amd64" version
       - run: shellcheck -s sh deploy/pkg-repo.sh deploy/pkg-publish.sh deploy/pkg/*.sh
+      # the file is empty until the owner makes the key; release.yml stops a stable tag then
+      - name: Public key of the package repository is valid
+        run: "[ ! -s deploy/pkg/werbot.asc ] || sh deploy/pkg-repo.sh --check-key deploy/pkg/werbot.asc"
       - name: Packages hold both binaries, the unit and working scripts
         run: make pkg-check
       # e2e-install installs these files instead of building them a second time

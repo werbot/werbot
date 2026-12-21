@@ -172,7 +172,7 @@ func up(ctx context.Context) (*stand, error) {
 		return nil, err
 	}
 	_ = s.down() // what an earlier run left: its database would hold its pools
-	// s comes back with an error too: the caller removes what compose started
+	// s comes back with an error too: the caller decides what happens to the containers compose started
 	if out, err := s.compose(ctx, "up", "-d", "--wait", "postgres", "server"); err != nil {
 		return s, fmt.Errorf("compose up: %w\n%s\n%s", err, out, s.serverLog())
 	}
