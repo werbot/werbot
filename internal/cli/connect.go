@@ -121,12 +121,6 @@ func sharedEndpoint(rs []*werbotv1.AccessibleResource, specs []connectcli.Spec) 
 	return eps[0], nil
 }
 
-// sharedGateway is sharedEndpoint for an agent run, which has no relay client yet.
-func sharedGateway(rs []*werbotv1.AccessibleResource, specs []connectcli.Spec) (sshAddress, wsURL string, err error) {
-	ep, err := sharedEndpoint(rs, specs)
-	return ep.SSHAddress, ep.WSURL, err
-}
-
 func hostOf(addr string) string {
 	h, _, _ := net.SplitHostPort(addr)
 	return h

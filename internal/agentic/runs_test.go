@@ -35,24 +35,25 @@ func TestCheckRun(t *testing.T) {
 		_, err := svc.CheckRun(bg, f.OrgID, id)
 		require.ErrorIs(t, err, agentic.ErrRunNotActive, name)
 		assert.ErrorIs(t, err, apperr.ErrFailedPrecondition, name)
-		assert.ErrorContains(t, err, "agent run is not active", name)
+		assert.Regexp(t, "^agent run is not active", err, name) // werbot agent run looks for these starts
 	}
 
 	_, err = svc.CheckRun(bg, dbtest.Seed(t, pool).OrgID, id)
 	require.ErrorIs(t, err, apperr.ErrNotFound, "run of another organization")
+	assert.Regexp(t, "^agent run not found", err)
 
 	locked := newRun()
 	f.Lock(t, pool, "agent_run", &locked)
 	_, err = svc.CheckRun(bg, f.OrgID, locked)
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
-	assert.ErrorContains(t, err, "agent is locked")
+	assert.Regexp(t, "^agent is locked", err)
 	_, err = svc.CheckRun(bg, f.OrgID, id)
 	require.NoError(t, err, "a lock of another run does not apply")
 
 	exec(t, sys, "UPDATE agent SET status = 'frozen' WHERE id = $1", agent)
 	_, err = svc.CheckRun(bg, f.OrgID, id)
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
-	assert.ErrorContains(t, err, "agent is frozen")
+	assert.Regexp(t, "^agent is frozen", err)
 }
 
 func TestEndRunIdempotent(t *testing.T) {

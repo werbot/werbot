@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -19,15 +18,6 @@ import (
 	"github.com/werbot/werbot/internal/clientauth"
 	"github.com/werbot/werbot/internal/connectcli"
 )
-
-// gatewayAddr splits the ssh_address of r into host and port.
-func gatewayAddr(r *werbotv1.AccessibleResource) (host, port string, err error) {
-	addr := r.GetSshAddress()
-	if addr == "" {
-		return "", "", errNoAddress(r)
-	}
-	return net.SplitHostPort(addr) // the server stores host:port only
-}
 
 // errNoAddress is the error for a resource whose pool has no address.
 func errNoAddress(r *werbotv1.AccessibleResource) error {
@@ -81,20 +71,6 @@ func sshArgs(dir, exe string, srv sshServer, r *werbotv1.AccessibleResource, log
 	}
 	args = append(args, login+"+"+r.GetName()+"@"+srv.resourceHost(r.GetName()))
 	return append(args, command...), nil
-}
-
-// hostLines are the address lines of a Host block of an agent run for r: the
-// gateway host and port, or for a WebSocket-only pool the resource name, the
-// host key alias and the ProxyCommand proxy.
-func hostLines(r *werbotv1.AccessibleResource, proxy string) (string, error) {
-	if wsOnly(r) {
-		return fmt.Sprintf("  HostName %s\n  HostKeyAlias %s\n  ProxyCommand %s\n", r.GetName(), hostKeyAlias(r), proxy), nil
-	}
-	host, port, err := gatewayAddr(r)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("  HostName %s\n  Port %s\n", host, port), nil
 }
 
 // hostKeyAlias is the known_hosts name of the gateway host key of r.

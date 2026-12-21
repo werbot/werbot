@@ -120,11 +120,6 @@ func (t signInTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return res, signInError(err)
 }
 
-// wsOnly reports that the pool of r is reachable over WebSocket only.
-func wsOnly(r *werbotv1.AccessibleResource) bool {
-	return r.GetSshAddress() == "" && r.GetWsUrl() != ""
-}
-
 // proxyCommand is the OpenSSH ProxyCommand "<exe> proxy <arg>": both words
 // quoted for the shell of goos and every % doubled, as ssh expands %-tokens.
 func proxyCommand(exe, arg, goos string) string {

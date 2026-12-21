@@ -74,7 +74,7 @@ func TestRelayRefusesInactiveRun(t *testing.T) {
 			for _, id := range []string{pool, uuid.NewString()} {
 				_, status, body = relayOpen(t, run.HTTPClient(), s.url, id, "")
 				assert.Equal(t, http.StatusForbidden, status)
-				assert.Contains(t, body, c.body)
+				assert.True(t, strings.HasPrefix(body, c.body), body) // werbot agent run looks for the start
 			}
 			assert.Equal(t, issued, tickets(), "no ticket")
 			assert.Equal(t, counted, opens(), "the relay, which counts an open before it takes a slot, is not reached")
