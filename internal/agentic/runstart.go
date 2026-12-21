@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/agentic/dbq"
+	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/clientip"
 )
 
 // startRun starts a run of agent agentID inside tx (audit agent.run.start):
@@ -45,7 +47,10 @@ func startRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, agentID uu
 	if cliSessionID != nil {
 		data["cli_session_id"] = *cliSessionID
 	}
-	return run, audit(ctx, tx, orgID, "user", &g.SponsorUserID, "agent.run.start", "agent_run", run.ID, data)
+	// Not audit: the agent of the run is active, not the sponsor the row names.
+	return run, auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorUserID: &g.SponsorUserID, ActorKind: "user",
+		Action: "agent.run.start", TargetType: "agent_run", TargetID: run.ID.String(), IP: clientip.From(ctx), Data: data,
+		ActorAgentID: &agentID})
 }
 
 // lockRunSession locks the CLI session cliSessionID (nil: none) the run is

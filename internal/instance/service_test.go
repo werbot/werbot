@@ -25,16 +25,10 @@ func TestListOrganizationsMetadata(t *testing.T) {
 	s.exec(t, "UPDATE organization SET created_at = now() - interval '1 year' WHERE id = $1", b.ID)
 	s.exec(t, "UPDATE membership SET disabled_at = now(), disabled_reason = 'test' WHERE org_id = $1 AND user_id = $2", a.ID, a.Member)
 	s.exec(t, "DELETE FROM membership WHERE org_id = $1 AND user_id = $2", b.ID, b.Member)
-	s.exec(t, "SELECT werbot_month_partitions('audit_event', now() - interval '40 days', now())")
-	s.exec(t, "DELETE FROM audit_event WHERE org_id = ANY($1)", []uuid.UUID{a.ID, b.ID})
-	for _, e := range []struct {
-		actor *uuid.UUID
-		kind  string
-		days  int
-	}{{&a.Owner, "user", 0}, {&a.Owner, "user", 1}, {&a.Admin, "user", 29}, {&a.Member, "user", 31}, {&a.Member, "gateway", 0}, {nil, "system", 0}} {
-		s.exec(t, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id, created_at)
-			VALUES ($1, $2, $3, 'test.active', '', '', now() - make_interval(days => $4))`, a.ID, e.actor, e.kind, e.days)
-	}
+	s.exec(t, "DELETE FROM usage_daily WHERE org_id = ANY($1)", []uuid.UUID{a.ID, b.ID})
+	s.active(t, a.ID, "human", a.Owner, 0)
+	s.active(t, a.ID, "human", a.Owner, 1)
+	s.active(t, a.ID, "human", a.Admin, 29)
 	list := func(page, size int32) *werbotv1.ListOrganizationsResponse {
 		t.Helper()
 		res, err := s.api.ListOrganizations(t.Context(), connect.NewRequest(&werbotv1.ListOrganizationsRequest{Page: page, PageSize: size}))
@@ -66,6 +60,30 @@ func TestListOrganizationsMetadata(t *testing.T) {
 	s.exec(t, "INSERT INTO organization (name) SELECT 'many' FROM generate_series(1, 200)")
 	assert.Len(t, list(0, 0).GetOrganizations(), 50, "the default page")
 	assert.Len(t, list(0, 1000).GetOrganizations(), 200, "the largest page")
+}
+
+// TestListOrganizationsActiveFromUsage: active_30d is the people of the
+// organization with a usage_daily row on the last 30 UTC days; agents, older
+// rows, other organizations and audit events without a row do not count.
+func TestListOrganizationsActiveFromUsage(t *testing.T) {
+	s := newStand(t)
+	a, b := s.NewOrg(t, "a"), s.NewOrg(t, "b")
+	s.exec(t, "DELETE FROM usage_daily WHERE org_id = ANY($1)", []uuid.UUID{a.ID, b.ID})
+	s.active(t, a.ID, "human", a.Owner, 1)
+	s.active(t, a.ID, "human", a.Admin, 29)
+	s.active(t, a.ID, "human", a.Member, 30)
+	s.active(t, a.ID, "agent", uuid.New(), 1)
+	s.exec(t, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_type, target_id)
+		VALUES ($1, $2, 'user', 'test.active', '', ''), ($3, $4, 'user', 'test.active', '', '')`, a.ID, a.Member, b.ID, b.Member)
+
+	res, err := s.api.ListOrganizations(t.Context(), connect.NewRequest(&werbotv1.ListOrganizationsRequest{}))
+	require.NoError(t, err)
+	got := map[string]int64{}
+	for _, o := range res.Msg.GetOrganizations() {
+		got[o.GetId()] = o.GetActive_30D()
+	}
+	assert.EqualValues(t, 2, got[a.ID.String()])
+	assert.EqualValues(t, 0, got[b.ID.String()])
 }
 
 // TestListOrganizationsSameTime: organizations created at the same moment are

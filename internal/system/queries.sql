@@ -48,11 +48,10 @@ WHERE m.disabled_at IS NULL AND (u.instance_admin OR m.role = 'owner' AND NOT EX
 ORDER BY u.email;
 
 -- name: UpdateInstallationUsage :one
--- Counts people who signed in or opened a session and agents that started a
--- run since @since. The created_at predicate prunes audit_event partitions.
+-- Counts the people and agents with a usage_daily row on the last 30 UTC days,
+-- today included, each once across organizations.
 UPDATE installation SET
-    active_users = (SELECT count(DISTINCT a.actor_user_id) FROM audit_event a
-                    WHERE a.action IN ('auth.login', 'session.start') AND a.created_at >= @since),
-    active_agents = (SELECT count(DISTINCT r.agent_id) FROM agent_run r WHERE r.started_at >= @since),
+    active_users = (SELECT count(DISTINCT u.subject_id) FROM usage_daily u WHERE u.kind = 'human' AND u.day > sqlc.arg(today)::date - 30),
+    active_agents = (SELECT count(DISTINCT u.subject_id) FROM usage_daily u WHERE u.kind = 'agent' AND u.day > sqlc.arg(today)::date - 30),
     usage_at = @usage_at::timestamptz
 RETURNING active_users, active_agents;

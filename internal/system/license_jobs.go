@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/platform/auditlog"
@@ -16,12 +17,8 @@ import (
 	"github.com/werbot/werbot/internal/system/dbq"
 )
 
-const (
-	// MailEvery is the shortest time between two mails of one kind.
-	MailEvery = 7 * 24 * time.Hour
-	// UsageWindow is how far back a person or an agent counts as active.
-	UsageWindow = 30 * 24 * time.Hour
-)
+// MailEvery is the shortest time between two mails of one kind.
+const MailEvery = 7 * 24 * time.Hour
 
 // licensePage is the web page the license mails link to.
 const licensePage = "/settings/license"
@@ -57,15 +54,16 @@ func (l *Licenses) Check(ctx context.Context) error {
 	})
 }
 
-// Usage counts the people and agents active within UsageWindow into the
-// installation row. The instance admins (mail) hear of usage over a license
-// limit at most once every MailEvery; access is never blocked.
+// Usage counts the people and agents active in the last 30 UTC days
+// (usage_daily) into the installation row. The instance admins (mail) hear of
+// usage over a license limit at most once every MailEvery; access is never
+// blocked.
 func (l *Licenses) Usage(ctx context.Context) error {
 	now := l.cfg.Now()
 	return dbx.System(ctx, l.cfg.Pool, dbx.ReasonUsage, func(tx pgx.Tx) error {
 		// installation before license, the lock order of Set and Delete
 		u, err := dbq.New(tx).UpdateInstallationUsage(ctx, dbq.UpdateInstallationUsageParams{
-			Since: now.Add(-UsageWindow), UsageAt: now})
+			Today: pgtype.Date{Time: now.UTC(), Valid: true}, UsageAt: now})
 		if err != nil {
 			return err
 		}

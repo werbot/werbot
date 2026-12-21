@@ -41,7 +41,7 @@ func TestLicenseMailRecipients(t *testing.T) {
 				want = append(want, e.email(t, people[who]))
 			}
 			for _, id := range []uuid.UUID{e.f.OwnerID, e.f.MemberID} { // two active people, over the limit
-				e.exec(t, "INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action) VALUES ($1, $2, 'user', 'auth.login')", e.f.OrgID, id)
+				e.exec(t, "INSERT INTO usage_daily (org_id, day, kind, subject_id) VALUES ($1, $2, 'human', $3)", e.f.OrgID, e.now, id)
 			}
 			e.store(t, func(l *license.Payload) {
 				l.ExpiresAt, l.Limits = e.now.AddDate(0, 0, 20), license.Limits{ActiveUsers: 1}

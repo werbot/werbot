@@ -86,7 +86,7 @@ func (p *Start) defaults() error {
 func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 	args := []any{p.OrgID, p.UserID, p.ResourceID, p.GatewayID, p.InstanceID, p.ClientIP, p.Kind, p.Target, p.Command, p.Classes, p.Paths,
 		p.AgentRunID, p.ToolCallID, p.Front, p.Transport}
-	data, err := startData(ctx, tx, p)
+	data, agent, err := startData(ctx, tx, p)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -102,13 +102,17 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, errNotMember
 	}
-	return id, err
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, recordStart(ctx, tx, p, agent)
 }
 
 // startData is the session.start audit data of p: its kind, target and transport, front
 // "web" for a web session, the database asked for and break_glass under an active break-glass grant.
-// Its query also refuses an instance that does not check the resource's host certificates.
-func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, error) {
+// Its query also refuses an instance that does not check the resource's host certificates
+// and returns the agent of p's run, nil without one.
+func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, *uuid.UUID, error) {
 	data := map[string]any{"kind": p.Kind, "target": p.Target, "transport": p.Transport}
 	if p.Front == "web" {
 		data["front"] = p.Front
@@ -117,17 +121,19 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, error) 
 		data["db_name"] = p.DBName
 	}
 	var breakGlass, noHostCert bool
-	err := tx.QueryRow(ctx, startChecks, p.OrgID, p.UserID, p.ResourceID, p.InstanceID, HostCertCapability).Scan(&breakGlass, &noHostCert)
+	var agent *uuid.UUID
+	err := tx.QueryRow(ctx, startChecks, p.OrgID, p.UserID, p.ResourceID, p.InstanceID, HostCertCapability, p.AgentRunID).
+		Scan(&breakGlass, &noHostCert, &agent)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if noHostCert {
-		return nil, ErrHostCertUnsupported
+		return nil, nil, ErrHostCertUnsupported
 	}
 	if breakGlass {
 		data["break_glass"] = true
 	}
-	return data, nil
+	return data, agent, nil
 }
 
 // startSession inserts the session, only for a member of the organization (no

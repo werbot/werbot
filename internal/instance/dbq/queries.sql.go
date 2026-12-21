@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getOrgCreation = `-- name: GetOrgCreation :one
@@ -26,15 +27,16 @@ func (q *Queries) GetOrgCreation(ctx context.Context) (string, error) {
 const listOrganizations = `-- name: ListOrganizations :many
 SELECT o.id, o.name, o.created_at,
     (SELECT count(*) FROM membership m WHERE m.org_id = o.id) AS members,
-    (SELECT count(DISTINCT a.actor_user_id) FROM audit_event a
-     WHERE a.org_id = o.id AND a.actor_kind = 'user' AND a.created_at >= now() - interval '30 days') AS active_30d
+    (SELECT count(DISTINCT u.subject_id) FROM usage_daily u
+     WHERE u.org_id = o.id AND u.kind = 'human' AND u.day > $1::date - 30) AS active_30d
 FROM (SELECT id, name, created_at FROM organization
-      WHERE $1::uuid IS NULL OR id = $1
-      ORDER BY created_at, id LIMIT $3 OFFSET $2) o
+      WHERE $2::uuid IS NULL OR id = $2
+      ORDER BY created_at, id LIMIT $4 OFFSET $3) o
 ORDER BY o.created_at, o.id
 `
 
 type ListOrganizationsParams struct {
+	Today     pgtype.Date
 	ID        *uuid.UUID
 	RowOffset int32
 	RowLimit  int32
@@ -49,11 +51,16 @@ type ListOrganizationsRow struct {
 }
 
 // A page of the organizations, oldest first, or only the one with @id. A
-// member counts whether disabled or not. Active users are the people with an
-// audit event in the organization; the page is taken first, so they are
-// counted only for its rows.
+// member counts whether disabled or not. Active users are the people with a
+// usage_daily row on the last 30 UTC days, today included; the page is taken
+// first, so they are counted only for its rows.
 func (q *Queries) ListOrganizations(ctx context.Context, arg ListOrganizationsParams) ([]ListOrganizationsRow, error) {
-	rows, err := q.db.Query(ctx, listOrganizations, arg.ID, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listOrganizations,
+		arg.Today,
+		arg.ID,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

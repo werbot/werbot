@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/instance/dbq"
@@ -74,6 +76,7 @@ func (s *Service) ListOrganizations(ctx context.Context, page, pageSize int) ([]
 }
 
 func organizations(ctx context.Context, q *dbq.Queries, arg dbq.ListOrganizationsParams) ([]Organization, error) {
+	arg.Today = pgtype.Date{Time: time.Now().UTC(), Valid: true}
 	rows, err := q.ListOrganizations(ctx, arg)
 	out := make([]Organization, len(rows))
 	for i, r := range rows {

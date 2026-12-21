@@ -53,8 +53,8 @@ type Audit interface {
 }
 
 // Organization is what an instance admin sees of an organization: metadata,
-// never its data. Active30d are the people with an audit event in it in the
-// last 30 days.
+// never its data. Active30d are the people active in it on the last 30
+// UTC days (usage_daily).
 type Organization struct {
 	ID                 uuid.UUID
 	Name, State        string

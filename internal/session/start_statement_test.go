@@ -59,7 +59,7 @@ func TestStartWritesSessionAndAuditInOneStatement(t *testing.T) {
 	id, err := New(pool).Start(bg, Start{OrgID: org, UserID: user, ResourceID: res, GatewayID: gw, InstanceID: inst,
 		ClientIP: netip.MustParseAddr("10.0.0.7"), Kind: "stream", Target: "db:5432"})
 	require.NoError(t, err)
-	assert.Equal(t, 4, trace.take(), "BEGIN, the break-glass check, the insert, COMMIT")
+	assert.Equal(t, 5, trace.take(), "BEGIN, the break-glass check, the insert, the usage row of the first session of the day, COMMIT")
 
 	sys := dbtest.SystemPool(t, setupPool)
 	var a struct {

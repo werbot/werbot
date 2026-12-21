@@ -159,32 +159,23 @@ func TestLicenseCheckWithoutLicense(t *testing.T) {
 func TestLicenseUsage(t *testing.T) {
 	e := newJobEnv(t)
 	ctx := context.Background()
-	_, err := dbtest.SystemPool(t, e.pool).Exec(ctx, "SELECT werbot_month_partitions('audit_event', now() - interval '60 days', now())")
-	require.NoError(t, err)
 	org2 := dbtest.Org(t, e.pool)
 	e.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'owner')", org2, e.f.OwnerID)
 	only2 := dbtest.User(t, e.pool, org2, "member")
-	login := func(org, user uuid.UUID, action string, days int) {
-		e.exec(t, `INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, created_at)
-			VALUES ($1, $2, 'user', $3, $4)`, org, user, action, e.now.AddDate(0, 0, -days))
+	active := func(org uuid.UUID, kind string, subject uuid.UUID, days int) {
+		e.exec(t, "INSERT INTO usage_daily (org_id, day, kind, subject_id) VALUES ($1, $2, $3, $4)",
+			org, e.now.AddDate(0, 0, -days), kind, subject)
 	}
-	login(e.f.OrgID, e.f.OwnerID, "auth.login", 1)
-	login(org2, e.f.OwnerID, "auth.login", 2) // the same person in another organization
-	login(org2, only2, "session.start", 3)
-	login(e.f.OrgID, e.f.AdminID, "session.start", 29)
-	login(e.f.OrgID, e.f.MemberID, "auth.login", 31)
-	login(e.f.OrgID, e.f.OtherMemberID, "member.invite", 1)
-	run := func(agent uuid.UUID, days int) {
-		id := dbtest.AgentRun(t, e.pool, e.f.OrgID, agent, 10, 1)
-		e.exec(t, "UPDATE agent_run SET started_at = $2 WHERE id = $1", id, e.now.AddDate(0, 0, -days))
-	}
-	a1 := dbtest.Agent(t, e.pool, e.f.OrgID, e.f.OwnerID, "a1")
-	a2 := dbtest.Agent(t, e.pool, e.f.OrgID, e.f.OwnerID, "a2")
-	a3 := dbtest.Agent(t, e.pool, e.f.OrgID, e.f.OwnerID, "a3")
-	run(a1, 2)
-	run(a1, 3)
-	run(a2, 40)
-	run(a3, 5)
+	active(e.f.OrgID, "human", e.f.OwnerID, 1)
+	active(org2, "human", e.f.OwnerID, 2) // the same person in another organization
+	active(org2, "human", only2, 3)
+	active(e.f.OrgID, "human", e.f.AdminID, 29)
+	active(e.f.OrgID, "human", e.f.MemberID, 30) // the window is today and the 29 days before
+	a1, a2, a3 := uuid.New(), uuid.New(), uuid.New()
+	active(e.f.OrgID, "agent", a1, 2)
+	active(e.f.OrgID, "agent", a1, 3)
+	active(e.f.OrgID, "agent", a2, 40)
+	active(e.f.OrgID, "agent", a3, 5)
 
 	require.NoError(t, e.jobs.Usage(ctx), "no license")
 	var users, agents int
@@ -221,6 +212,18 @@ func TestLicenseUsage(t *testing.T) {
 	e.store(t, func(p *license.Payload) { p.Limits = license.Limits{} })
 	require.NoError(t, e.jobs.Usage(ctx))
 	assert.Empty(t, e.mails(), "0 is no limit")
+
+	// The days are UTC days of the job's clock, in whatever zone it tells the time.
+	y, m, d := e.now.Date()
+	for _, step := range []struct {
+		later int
+		want  [2]int
+	}{{0, [2]int{3, 2}}, {1, [2]int{2, 2}}, {100, [2]int{0, 0}}} {
+		*e.clock = time.Date(y, m, d+step.later, 23, 0, 0, 0, time.UTC).In(time.FixedZone("east", 14*60*60))
+		require.NoError(t, e.jobs.Usage(ctx))
+		require.NoError(t, e.sys.QueryRow(ctx, "SELECT active_users, active_agents FROM installation").Scan(&users, &agents))
+		assert.Equal(t, step.want, [2]int{users, agents}, "%d days later", step.later)
+	}
 }
 
 func TestLicenseJobs(t *testing.T) {

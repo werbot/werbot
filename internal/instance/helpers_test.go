@@ -57,6 +57,13 @@ func (s stand) exec(t *testing.T, sql string, args ...any) {
 	require.NoError(t, err)
 }
 
+// active marks subject active in org days ago.
+func (s stand) active(t *testing.T, org uuid.UUID, kind string, subject uuid.UUID, days int) {
+	t.Helper()
+	s.exec(t, `INSERT INTO usage_daily (org_id, day, kind, subject_id)
+		VALUES ($1, (now() AT TIME ZONE 'UTC')::date - $4::int, $2, $3)`, org, kind, subject, days)
+}
+
 func (s stand) count(t *testing.T, from string, args ...any) (n int) {
 	t.Helper()
 	require.NoError(t, s.Pool.QueryRow(t.Context(), "SELECT count(*) FROM "+from, args...).Scan(&n))
