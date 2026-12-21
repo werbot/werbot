@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -11,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -67,6 +65,15 @@ func (a ticketsAdapter) ClaimModerate(ctx context.Context, p principal.Principal
 	return t.InstanceID, err
 }
 
+func (a ticketsAdapter) CheckRelay(ctx context.Context, p principal.Principal, poolID uuid.UUID) error {
+	return a.s.CheckRelayPool(ctx, p, poolID)
+}
+
+func (a ticketsAdapter) CreateRelay(ctx context.Context, p principal.Principal, poolID, target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	t, err := a.s.CreateRelayTicket(ctx, p, poolID, target)
+	return t.ID, t.InstanceID, err
+}
+
 func (a ticketsAdapter) Consume(ctx context.Context, ticketID uuid.UUID) (relay.Ticket, error) {
 	t, err := a.s.ConsumeStreamTicket(ctx, ticketID)
 	return relay.Ticket{ID: t.ID, OrgID: t.OrgID, UserID: t.UserID, InstanceID: t.InstanceID, TargetServerID: t.TargetServerID,
@@ -120,7 +127,7 @@ func (u tunnelUsers) ByWebTicket(ctx context.Context, orgID, instanceID, ticketI
 func (u tunnelUsers) ticketRun(ctx context.Context, t session.StreamTicket) (*tunnel.AgentRef, error) {
 	run, err := u.agents.CheckRun(ctx, t.OrgID, *t.AgentRunID)
 	switch {
-	case errors.Is(err, agentic.ErrRunNotActive), errors.Is(err, apperr.ErrPermissionDenied), errors.Is(err, apperr.ErrNotFound):
+	case runRefused(err):
 		return nil, fmt.Errorf("stream ticket run: %w", apperr.ErrNotFound)
 	case err != nil:
 		return nil, err

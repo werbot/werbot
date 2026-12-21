@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -42,7 +43,8 @@ func Ready(addr string) int {
 }
 
 // Metric reads the series name{labels} from http://addr/metrics; labels are
-// key, value pairs in registration order. A missing series fails the test: werbot
+// key, value pairs in registration order, without them it is the sum of the
+// name's series. A missing series fails the test: werbot
 // exports every series the stand reads at startup, so absence means a wrong name or label.
 func Metric(t testing.TB, addr, name string, labels ...string) int64 {
 	t.Helper()
@@ -70,16 +72,31 @@ func ReadMetric(addr, name string, labels ...string) (int64, error) {
 	if res.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("GET %s/metrics: %s", addr, res.Status)
 	}
-	sc := bufio.NewScanner(res.Body)
+	sum, found, err := sumSeries(res.Body, func(id string) bool {
+		return id == series || len(labels) == 0 && strings.HasPrefix(id, name+"{")
+	})
+	if err == nil && !found {
+		err = fmt.Errorf("%s: %w %s", addr, ErrNoSeries, series)
+	}
+	return sum, err
+}
+
+// sumSeries adds the values of the series match takes from a metrics page and
+// reports whether there was one.
+func sumSeries(page io.Reader, match func(id string) bool) (sum int64, found bool, err error) {
+	sc := bufio.NewScanner(page)
 	for sc.Scan() {
-		if v, ok := strings.CutPrefix(sc.Text(), series+" "); ok {
-			return strconv.ParseInt(v, 10, 64)
+		id, value, ok := strings.CutLast(sc.Text(), " ")
+		if !ok || !match(id) {
+			continue
 		}
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return 0, false, err
+		}
+		sum, found = sum+n, true
 	}
-	if err := sc.Err(); err != nil {
-		return 0, err
-	}
-	return 0, fmt.Errorf("%s: %w %s", addr, ErrNoSeries, series)
+	return sum, found, sc.Err()
 }
 
 // connectDB opens a pool to the stand's Postgres. Every new connection resolves

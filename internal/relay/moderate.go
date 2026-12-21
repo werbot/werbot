@@ -30,7 +30,7 @@ var moderatorCommands = map[string]bool{"pause": true, "resume": true, "terminat
 // possibly on another replica: the ticket is readdressed to this replica,
 // then its gateway opens the stream like Observe.
 func (r *Relay) Moderate(ctx context.Context, p principal.Principal, sessionID, ticketID uuid.UUID) (Pipe, error) {
-	return r.open(ctx, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
+	return r.open(ctx, slotWeb, func(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
 		instanceID, err := r.tickets.ClaimModerate(ctx, p, sessionID, ticketID, target)
 		return ticketID, instanceID, err
 	})

@@ -117,15 +117,49 @@ func (a accessibleResources) AgentResources(ctx context.Context, orgID, agentID 
 }
 
 // agentRoutes answers 403 "not allowed for agent tokens" to a run token on
-// every route that is not a Connect procedure (recordings, the SPA, OAuth
-// endpoints); agentic.RestrictAgentTokens decides the procedures. It runs
-// inside identity.Middleware, which sets the principal.
+// every route that is neither a Connect procedure nor the SSH relay
+// (recordings, the SPA, OAuth endpoints); agentic.RestrictAgentTokens decides
+// the procedures. It runs inside identity.Middleware, which sets the principal.
 func agentRoutes(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p, ok := principal.From(r.Context()); ok && p.IsAgent() && !strings.HasPrefix(r.URL.Path, "/werbot.v1.") {
+		if p, ok := principal.From(r.Context()); ok && p.IsAgent() &&
+			!strings.HasPrefix(r.URL.Path, "/werbot.v1.") && !strings.HasPrefix(r.URL.Path, "/v1/ssh/") {
 			http.Error(w, "not allowed for agent tokens", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// liveRuns lets a run token through to next only while its run may act
+// (agentic.CheckRun), as agentic.RestrictAgentTokens does for the procedures
+// that act for the run: 403 for a run that may not, 503 when the check fails.
+// Other principals pass.
+func liveRuns(agents *agentic.Service, logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, _ := principal.From(r.Context())
+		if !p.IsAgent() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if p.AgentID == nil || p.RunID == nil {
+			http.Error(w, "not allowed for agent tokens", http.StatusForbidden)
+			return
+		}
+		switch _, err := agents.CheckRun(r.Context(), p.OrgID, *p.RunID); {
+		case err == nil:
+			next.ServeHTTP(w, r)
+		case runRefused(err):
+			http.Error(w, err.Error(), http.StatusForbidden)
+		default:
+			logger.WarnContext(r.Context(), "agent run not checked", "org_id", p.OrgID, "err", err)
+			http.Error(w, "try again later", http.StatusServiceUnavailable)
+		}
+	})
+}
+
+// runRefused reports whether err of agentic.CheckRun says that the run may not
+// act; any other error is a failed check.
+func runRefused(err error) bool {
+	return errors.Is(err, agentic.ErrRunNotActive) || errors.Is(err, apperr.ErrPermissionDenied) || errors.Is(err, apperr.ErrNotFound)
 }

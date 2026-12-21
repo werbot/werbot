@@ -83,7 +83,7 @@ func TestBridgeAfterCloseAllClosesWithError(t *testing.T) {
 		id, _, _ := c.tk.add(target.cfg.InstanceID)
 		waiter := make(chan *stream, 1)
 		target.mu.Lock()
-		target.waits[id] = waiter
+		target.waits[id] = clientWait{ch: waiter, kind: slotWeb}
 		target.mu.Unlock()
 		gw, p := memPair()
 		ctx := WithCaller(context.Background(), c.tk.org, c.tk.inst)

@@ -141,8 +141,8 @@ Prometheus text format. The listeners are not published outside:
 | Metric | Process | Meaning |
 | --- | --- | --- |
 | `werbot_tunnel_streams` | server | Open gateway tunnel streams on this replica (gauge). |
-| `werbot_relay_streams` | server | Browser streams and bridges for other replicas held by this replica (gauge; limit 1000). |
-| `werbot_relay_rejected_total{reason}` | server | Browser streams refused by this replica; `reason` is `origin`, `limit`, `timeout`, `ticket` or `unavailable`. |
+| `werbot_relay_streams{kind}` | server | Streams and bridges for other replicas held by this replica (gauge; both kinds together at most 1000); `kind` is `web` for browser and agent streams, `ssh` for relayed SSH connections. |
+| `werbot_relay_rejected_total{reason}` | server | Streams refused by this replica; `reason` is `origin`, `limit`, `timeout`, `ticket` or `unavailable`, for an SSH relay also `rate`, `auth`, `not_found` or `plan_limit`. |
 | `werbot_snapshot_pushes_total` | server | Policy snapshots sent to gateways. |
 | `werbot_db_pool_acquired_conns` | server | Database pool connections in use (gauge). |
 | `werbot_db_pool_total_conns` | server | Database pool connections open (gauge). |

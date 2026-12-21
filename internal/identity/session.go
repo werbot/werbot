@@ -121,7 +121,7 @@ func (s *Service) CurrentSession(ctx context.Context) (SessionInfo, error) {
 // Middleware puts the principal of a valid session cookie or, when bearer is
 // set, of a CLI access token (Authorization: Bearer) into the request
 // context, with the caller's MFA state; a caller who must enroll a second
-// factor first is refused on /api/ paths (mfaGate). With an Authorization
+// factor first is refused on /api/ and SSH relay paths (mfaGate). With an Authorization
 // header the cookie is never read, even when the token is bad. A missing or
 // invalid credential is not an error: the request goes on without a subject
 // and handlers decide with principal.Require. A failed lookup (database

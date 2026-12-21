@@ -138,19 +138,24 @@ func (r *Relay) serveLive(w http.ResponseWriter, req *http.Request) {
 	})
 }
 
-// wsKind is what a browser stream carries each way.
+// wsKind is what a client's stream carries each way.
 type wsKind uint8
 
 const (
 	kindTerminal wsKind = iota // keystrokes and resizes in; output out
 	kindLive                   // nothing in; output and window sizes out
 	kindModerate               // moderator commands in; output, window sizes and moderation events out
+	kindSSH                    // bytes both ways, nothing else
 )
+
+// watches reports whether k only watches a session: it gets the window sizes
+// and sends no bytes.
+func (k wsKind) watches() bool { return k == kindLive || k == kindModerate }
 
 // serveWS upgrades the request, opens its stream and pumps both ways until
 // either side ends; a stream that fails to open closes with errorCode.
 func (r *Relay) serveWS(w http.ResponseWriter, req *http.Request, kind wsKind, open func(context.Context) (Pipe, error)) {
-	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{InsecureSkipVerify: true}) // Origin checked by WebSocketHandler
+	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{InsecureSkipVerify: true}) // Origin checked by WebSocketHandler, no matter to SSHHandler
 	if err != nil {
 		return // Accept answered the request
 	}
@@ -198,10 +203,10 @@ func toBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind
 		case cmd != nil && kind == kindModerate:
 			err = conn.Write(ctx, websocket.MessageText, moderationText(cmd))
 		case cmd != nil:
-		case cols > 0 && kind != kindTerminal:
+		case cols > 0 && kind.watches():
 			b, _ := json.Marshal(resizeMsg{Type: "resize", Cols: cols, Rows: rows}) // ints only: never fails
 			err = conn.Write(ctx, websocket.MessageText, b)
-		case cols > 0: // a terminal's browser sets its own window
+		case cols > 0: // a terminal's browser sets its own window, an SSH client in the SSH session
 		default:
 			err = conn.Write(ctx, websocket.MessageBinary, d)
 		}
@@ -213,30 +218,33 @@ func toBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind
 
 // fromBrowser copies the terminal's keystrokes and in-bounds resizes, or a
 // moderator's commands, to the stream until the browser goes; a live view
-// drops all browser input, and malformed text is skipped.
+// drops all browser input, and malformed text is skipped. An SSH client sends
+// its connection's bytes, any text is skipped.
 func fromBrowser(ctx context.Context, conn *websocket.Conn, pipe Pipe, kind wsKind) {
 	for {
 		typ, b, err := conn.Read(ctx)
-		if err != nil {
-			return
-		}
-		switch {
-		case kind == kindModerate && typ == websocket.MessageText:
-			if c, ok := parseModeratorText(b); ok {
-				err = pipe.Command(c)
-			}
-		case kind != kindTerminal:
-		case typ == websocket.MessageBinary:
-			err = pipe.Write(b)
-		default:
-			if cols, rows, ok := parseResize(b); ok {
-				err = pipe.Resize(cols, rows)
-			}
-		}
-		if err != nil {
+		if err != nil || forward(pipe, kind, typ, b) != nil {
 			return
 		}
 	}
+}
+
+// forward sends one message of the client to the stream.
+func forward(pipe Pipe, kind wsKind, typ websocket.MessageType, b []byte) error {
+	switch {
+	case kind == kindModerate && typ == websocket.MessageText:
+		if c, ok := parseModeratorText(b); ok {
+			return pipe.Command(c)
+		}
+	case kind.watches():
+	case typ == websocket.MessageBinary:
+		return pipe.Write(b)
+	case kind == kindTerminal:
+		if cols, rows, ok := parseResize(b); ok {
+			return pipe.Resize(cols, rows)
+		}
+	}
+	return nil
 }
 
 // parseResize reads a resize message with an in-bounds window.

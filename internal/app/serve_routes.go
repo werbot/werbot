@@ -129,4 +129,5 @@ func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterp
 	mux.Handle("GET /api/terminal", ws)
 	mux.Handle("GET /api/sessions/{id}/live", ws)
 	mux.Handle("GET /api/sessions/{id}/moderate", ws)
+	mux.Handle("GET /v1/ssh/{pool_id}", liveRuns(s.Agents, s.Logger, s.Relay.SSHHandler()))
 }

@@ -85,16 +85,20 @@ func parseAPIURL(s string) (*url.URL, error) {
 // Connect services.
 const connectPrefix = "/werbot."
 
-// apiPrefixes are the paths proxied to the API server: Connect, /api/ and the
-// OAuth authorization server of the CLI.
-var apiPrefixes = []string{connectPrefix, "/api/", "/oauth/", "/.well-known/"}
+// apiPrefixes are the paths proxied to the API server: Connect, /api/, the
+// OAuth authorization server of the CLI and the SSH relay.
+var apiPrefixes = []string{connectPrefix, "/api/", "/oauth/", "/.well-known/", "/v1/ssh/"}
 
-// mcpPath is the remote MCP endpoint of the API server: proxied as this exact path only.
-const mcpPath = "/mcp"
+// mcpPath is the remote MCP endpoint of the API server and installPath its
+// gateway install script: each is proxied as this exact path only.
+const (
+	mcpPath     = "/mcp"
+	installPath = "/install.sh"
+)
 
 // proxied reports whether path goes to the API server.
 func proxied(path string) bool {
-	return path == mcpPath || slices.ContainsFunc(apiPrefixes, func(p string) bool { return strings.HasPrefix(path, p) })
+	return path == mcpPath || path == installPath || slices.ContainsFunc(apiPrefixes, func(p string) bool { return strings.HasPrefix(path, p) })
 }
 
 // protect refuses cross-origin changing requests to next. It trusts no origin:
@@ -114,7 +118,7 @@ func protect(next http.Handler) (http.Handler, error) {
 	}), nil
 }
 
-// Handler serves /healthz, /readyz, proxies apiPrefixes and /mcp to cfg.APIURL and
+// Handler serves /healthz, /readyz, proxies apiPrefixes, /mcp and /install.sh to cfg.APIURL and
 // serves the UI from ui for everything else.
 func Handler(cfg Config, ui fs.FS, draining *atomic.Bool, reg *metrics.Registry, logger *slog.Logger) (http.Handler, error) {
 	api, err := parseAPIURL(cfg.APIURL)

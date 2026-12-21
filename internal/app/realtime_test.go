@@ -106,7 +106,7 @@ func TestRelayWiring(t *testing.T) {
 	require.Eventually(t, func() bool { return len(rows()) == 1 }, 10*time.Second, 50*time.Millisecond)
 	assert.Equal(t, []string{internalURL}, rows())
 	_, body := get(t, "http://"+metricsAddr+"/metrics")
-	assert.Contains(t, body, "\nwerbot_relay_streams 0\n")
+	assert.Contains(t, body, "\nwerbot_relay_streams{kind=\"ssh\"} 0\nwerbot_relay_streams{kind=\"web\"} 0\n")
 	r.stop()
 	assert.Empty(t, rows(), "a stopped replica removes its row")
 }

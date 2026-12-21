@@ -31,7 +31,9 @@ type fakeTickets struct {
 	org, inst uuid.UUID
 	mu        sync.Mutex
 	m         map[uuid.UUID]Ticket
-	err       error // Create* fails with it when set
+	err       error     // Create* fails with it when set
+	pool      uuid.UUID // the only pool CheckRelay finds; zero: any
+	checkErr  error     // CheckRelay fails with it when set
 }
 
 func (f *fakeTickets) add(target uuid.UUID) (uuid.UUID, uuid.UUID, error) {
@@ -97,7 +99,11 @@ func (p *memPipe) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) 
 		select {
 		case f = <-p.in:
 		case <-p.gone:
-			return nil, 0, 0, nil, io.ErrUnexpectedEOF
+			select {
+			case f = <-p.in: // the close frame came together with the end
+			default:
+				return nil, 0, 0, nil, io.ErrUnexpectedEOF
+			}
 		}
 	}
 	if f.close != nil {
@@ -212,6 +218,12 @@ func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 // metric is the value of one series of r's registry; 0 when absent.
 func metric(t testing.TB, r *Relay, series string) int64 {
 	t.Helper()
+	return metricOr(t, r, series, 0)
+}
+
+// metricOr is metric with the value of an absent series.
+func metricOr(t testing.TB, r *Relay, series string, absent int64) int64 {
+	t.Helper()
 	rec := httptest.NewRecorder()
 	r.reg.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
 	for line := range strings.Lines(rec.Body.String()) {
@@ -221,10 +233,13 @@ func metric(t testing.TB, r *Relay, series string) int64 {
 			return n
 		}
 	}
-	return 0
+	return absent
 }
 
-func streams(t testing.TB, r *Relay) int64 { return metric(t, r, "werbot_relay_streams") }
+// streams is every slot r holds, of both kinds.
+func streams(t testing.TB, r *Relay) int64 {
+	return metric(t, r, `werbot_relay_streams{kind="web"}`) + metric(t, r, `werbot_relay_streams{kind="ssh"}`)
+}
 
 func rejected(t *testing.T, r *Relay, reason string) int64 {
 	return metric(t, r, `werbot_relay_rejected_total{reason="`+reason+`"}`)
