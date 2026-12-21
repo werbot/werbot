@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { createCredential, getAssertion } from './webauthn.js';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { dismissToast, toasts } from '#lib/ui/index.js';
+import { m } from '#lib/paraglide/messages.js';
+import { createCredential, failPasskey, getAssertion } from './webauthn.js';
 
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const json = (b: Uint8Array) => JSON.parse(new TextDecoder().decode(b));
@@ -36,4 +39,11 @@ test('getAssertion passes the parsed request options', async () => {
 test('a dismissed prompt (no credential) is an error', async () => {
 	const { creds } = stub(null);
 	await expect(getAssertion(bytes({ publicKey: {} }), creds)).rejects.toThrow();
+});
+
+test('a passkey refusal shows the server reason, a browser error the passkey text', () => {
+	failPasskey(new ConnectError('this sign-in cannot change an account shared with another organization: failed precondition', Code.FailedPrecondition));
+	failPasskey(new DOMException('cancelled', 'NotAllowedError'));
+	expect(toasts.map((t) => t.text)).toEqual(['This sign-in cannot change an account shared with another organization', m.mfa_passkey_failed()]);
+	[...toasts].forEach((t) => dismissToast(t.id));
 });

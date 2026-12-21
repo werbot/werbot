@@ -1,0 +1,141 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { Button, EmptyState, Label, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
+	import { instance } from '#lib/api.js';
+	import { failToast, refusal, serverText } from '#lib/errors.js';
+	import type { InstanceOrganization } from '#lib/gen/werbot/v1/instance_pb.js';
+	import CellLead from '#lib/CellLead.svelte';
+	import FormField from '#lib/FormField.svelte';
+	import LoadFailed from '#lib/LoadFailed.svelte';
+	import Pager from '#lib/Pager.svelte';
+	import PageBody from '#lib/shell/PageBody.svelte';
+	import PageHeader from '#lib/shell/PageHeader.svelte';
+	import { fmtDay } from '#lib/format.js';
+	import { PAGE_SIZE, pageHref, pageParam } from '#lib/pager.js';
+	import { m } from '#lib/paraglide/messages.js';
+
+	let list = $state<InstanceOrganization[]>([]);
+	let next = $state(0);
+	let loaded = $state(false);
+	let failed = $state(false);
+	// Retry and a new organization bump it to re-run the load effect
+	let attempt = $state(0);
+	let creating = $state(false);
+	let name = $state('');
+	let ownerEmail = $state('');
+	const pageNo = $derived(pageParam(page.url));
+
+	$effect(() => {
+		void attempt;
+		let stale = false;
+		instance.listOrganizations({ page: pageNo, pageSize: PAGE_SIZE }).then(
+			(r) => {
+				if (stale) return;
+				({ organizations: list, nextPage: next } = r);
+				// a page past the last (a stale link) falls back to the first
+				if (list.length === 0 && pageNo > 1) goto(pageHref(page.url, 1), { replace: true, reset: false });
+				failed = false;
+				loaded = true;
+			},
+			(e) => {
+				if (stale) return;
+				failed = true;
+				failToast(e);
+			}
+		);
+		return () => (stale = true);
+	});
+
+	async function create(e: SubmitEvent) {
+		e.preventDefault();
+		try {
+			await instance.createOrganization({ name: name.trim(), ownerEmail: ownerEmail.trim() });
+			toast({ tone: 'success', text: m.instance_orgs_created() });
+			creating = false;
+			name = ownerEmail = '';
+			attempt++;
+		} catch (err) {
+			failToast(refusal(serverText(err)));
+		}
+	}
+</script>
+
+{#snippet createButton()}
+	<Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.instance_orgs_create()}</Button>
+{/snippet}
+
+<PageHeader title={m.instance_orgs_title()}>
+	{#snippet toolbar()}{@render createButton()}{/snippet}
+</PageHeader>
+<PageBody flush>
+	{#if failed}
+		<LoadFailed onretry={() => attempt++} />
+	{:else if !loaded}
+		<Skeleton variant="text" lines={6} />
+	{:else if list.length === 0}
+		<EmptyState icon="office" title={m.instance_orgs_empty()} />
+	{:else}
+		<Table>
+			{#snippet header()}
+				<th>{m.field_name()}</th>
+				<th>{m.instance_orgs_state()}</th>
+				<th class="num">{m.instance_orgs_members()}</th>
+				<th class="num">{m.instance_orgs_active()}</th>
+				<th>{m.instance_orgs_created_at()}</th>
+			{/snippet}
+			{#each list as o (o.id)}
+				<tr>
+					<td>
+						<CellLead icon="workspace">
+							<span class="name">{o.name}</span>
+							{#snippet sub()}<span class="id">{o.id}</span>{/snippet}
+						</CellLead>
+					</td>
+					<td><Label variant="soft">{o.state}</Label></td>
+					<td class="num">{o.members}</td>
+					<td class="num">{o.active30d}</td>
+					<td class="muted">{fmtDay(o.createdAt)}</td>
+				</tr>
+			{/each}
+		</Table>
+	{/if}
+	<Pager {next} />
+</PageBody>
+
+<Modal bind:open={creating} title={m.instance_orgs_create()} width={480}>
+	<form id="create-org" onsubmit={create}>
+		<FormField label={m.field_name()} maxlength={128} bind:value={name} required />
+		<FormField type="email" label={m.instance_orgs_owner_email()} hint={m.instance_orgs_owner_hint()} maxlength={254} bind:value={ownerEmail} required />
+	</form>
+	{#snippet footer()}
+		<Button size={40} scheme="g" variant="plain" onclick={() => (creating = false)}>{m.common_cancel()}</Button>
+		<Button size={40} type="submit" form="create-org" variant="solid">{m.instance_orgs_create()}</Button>
+	{/snippet}
+</Modal>
+
+<style>
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--miso-sp-12);
+	}
+
+	.name {
+		font-weight: 600;
+	}
+
+	.id {
+		font-variant-numeric: tabular-nums;
+	}
+
+	.num {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.muted {
+		color: var(--miso-txt-secondary);
+		white-space: nowrap;
+	}
+</style>

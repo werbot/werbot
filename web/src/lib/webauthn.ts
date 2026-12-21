@@ -1,5 +1,5 @@
 import { ConnectError } from '@connectrpc/connect';
-import { failToast } from '#lib/errors.js';
+import { failToast, refusal } from '#lib/errors.js';
 import { m } from '#lib/paraglide/messages.js';
 
 const text = new TextEncoder();
@@ -27,7 +27,7 @@ export async function getAssertion(options: Uint8Array, creds: CredentialsContai
 
 /** A server error shows its own text; a dismissed or failed browser prompt shows the passkey message. */
 export function failPasskey(e: unknown): void {
-	failToast(e instanceof ConnectError ? e : m.mfa_passkey_failed());
+	failToast(e instanceof ConnectError ? refusal(e) : m.mfa_passkey_failed());
 }
 
 export const passkeysSupported = (): boolean => typeof PublicKeyCredential !== 'undefined';

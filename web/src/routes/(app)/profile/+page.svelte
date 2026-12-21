@@ -11,7 +11,7 @@
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { members, profile } from '#lib/api.js';
-	import { failToast } from '#lib/errors.js';
+	import { failToast, refusal } from '#lib/errors.js';
 	import { fmtDay } from '#lib/format.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -56,7 +56,7 @@
 			emailPassword = '';
 			toast({ tone: 'success', text: m.common_saved() });
 		} catch (e) {
-			failToast(e);
+			failToast(refusal(e));
 			if (ConnectError.from(e).code === Code.InvalidArgument) await refreshSavedEmail();
 		}
 	}
@@ -68,7 +68,7 @@
 			toast({ tone: 'success', text: m.common_saved() });
 			current = next = '';
 		} catch (e) {
-			failToast(e);
+			failToast(refusal(e));
 		}
 	}
 
@@ -98,7 +98,7 @@
 			await profile.requestAccountDeletion({});
 			toast({ tone: 'success', text: m.profile_delete_sent() });
 		} catch (e) {
-			failToast(ConnectError.from(e).code === Code.FailedPrecondition ? m.profile_delete_last_owner() : e);
+			failToast(refusal(e));
 		}
 	}
 </script>

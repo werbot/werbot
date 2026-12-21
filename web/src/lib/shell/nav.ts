@@ -5,7 +5,7 @@ import { settingsSections } from '#lib/ext/settings.js';
 import { visible } from '#lib/features.js';
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 
-export type SectionId = 'dashboard' | 'access' | 'organization' | 'profile';
+export type SectionId = 'dashboard' | 'access' | 'organization' | 'instance' | 'profile';
 export interface NavItem {
 	href: string;
 	label: () => string;
@@ -42,8 +42,11 @@ const section = (id: SectionId, label: () => string, icon: IconName, items: NavI
 	return { id, label, icon, href: grouped[0]?.href ?? '/', items: grouped };
 };
 
-/** the menu of a user: role is owner, admin or member; extension items (#lib/ext) show where features and role allow */
-export function navSections(manager: boolean, features: Pick<GetFeaturesResponse, 'features'>, role: string): NavSection[] {
+/**
+ * the menu of a user: role is owner, admin or member; extension items (#lib/ext) show where features and role allow;
+ * the instance section is an instance admin's, whatever the role in the organization
+ */
+export function navSections(manager: boolean, features: Pick<GetFeaturesResponse, 'features'>, role: string, instanceAdmin = false): NavSection[] {
 	const ext = navItems.filter((i) => visible(i, features, role));
 	const extIn = (id: SectionId) => ext.filter((i) => (i.section ?? 'access') === id);
 	const settingsExt = settingsSections.filter((i) => visible(i, features, role)).map((i) => ({ ...i, group: i.group ?? m.nav_group_security }));
@@ -84,6 +87,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 						{ href: '/members', label: m.nav_members, icon: 'people', group: m.nav_group_people },
 						{ href: '/teams', label: m.nav_teams, icon: 'workspace', group: m.nav_group_people },
 						{ href: '/settings/sso', label: m.nav_sso, icon: 'enter', group: m.nav_group_security },
+						{ href: '/settings/domains', label: m.domains_title, icon: 'globe', group: m.nav_group_security },
 						{ href: '/settings/ca', label: m.ca_title, icon: 'locker', group: m.nav_group_security },
 						{ href: '/settings/audit-export', label: m.audit_export_title, icon: 'output', group: m.nav_group_security },
 						{ href: '/settings/secret-stores', label: m.secretstores_title, icon: 'lock-fill', group: m.nav_group_security },
@@ -91,6 +95,17 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 						...settingsExt,
 						{ href: '/settings', label: m.nav_settings, icon: 'gear', group: m.nav_group_general },
 						...extIn('organization')
+					])
+				]
+			: []),
+		...(instanceAdmin
+			? [
+					section('instance', m.instance_title, 'roles/super_admin-empty', [
+						{ href: '/instance/organizations', label: m.instance_orgs_title, icon: 'office' },
+						{ href: '/instance/settings', label: m.instance_settings_title, icon: 'workspace_add' },
+						{ href: '/instance/audit', label: m.instance_audit_title, icon: 'notepad' },
+						{ href: '/instance/users', label: m.instance_users_title, icon: 'person_remove' },
+						...extIn('instance')
 					])
 				]
 			: []),

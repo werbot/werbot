@@ -35,3 +35,10 @@ export function serverText(e: unknown): unknown {
 	const c = ConnectError.from(e);
 	return c.code === Code.InvalidArgument && c.rawMessage ? c.rawMessage : e;
 }
+
+/** A FailedPrecondition error shows the reason the server gives ("last instance admin"), first letter upper case; any other error passes unchanged to failToast. */
+export function refusal(e: unknown): unknown {
+	const c = ConnectError.from(e);
+	const reason = c.rawMessage.replace(/: failed precondition$/, '');
+	return c.code === Code.FailedPrecondition && reason ? reason[0].toUpperCase() + reason.slice(1) : e;
+}
