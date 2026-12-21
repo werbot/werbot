@@ -99,6 +99,9 @@ func TestPolicyContextInactive(t *testing.T) {
 		assert.Nil(t, a.Risk)
 		return counter.n.Load()
 	}
+	for range 2 { // the first two events of a person on a day cost a usage statement
+		statements(false, nil)
+	}
 	base := statements(false, nil)
 	activePC := &testContext{name: "risk", attrs: map[string]any{}}
 	assert.Greater(t, statements(true, activePC), base, "control: an active provider costs the facts")

@@ -48,6 +48,25 @@ linters:
             - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: platform must not import domains }
             - { pkg: github.com/werbot/werbot/internal/instance, desc: platform must not import domains }
             - { pkg: github.com/werbot/werbot/internal/relay, desc: platform must not import the relay }
+        accounting:
+          files: ["**/internal/usage/*.go", "**/internal/usage/**/*.go", "**/internal/limits/*.go", "**/internal/limits/**/*.go"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/app, desc: accounting must not import the composition root }
+            - { pkg: github.com/werbot/werbot/internal/tunnel, desc: accounting must not import the tunnel handler }
+            - { pkg: github.com/werbot/werbot/internal/identity, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/inventory, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/credential, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/policy, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/access, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/session, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/audit, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/notify, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/gateway, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/system, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/agentic, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/orgdomain, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/instance, desc: accounting must not import domains }
+            - { pkg: github.com/werbot/werbot/internal/relay, desc: accounting must not import the relay }
         system:
           files: ["**/internal/system/*.go", "**/internal/system/**/*.go"]
           deny:
@@ -643,6 +662,7 @@ linters:
       - { path: '^internal/relay/[^/]+$', text: werbot-system-callers } # ReasonCluster ReasonMaintenance
       - { path: '^internal/session/[^/]+$', text: werbot-system-callers } # ReasonBootstrap ReasonMaintenance ReasonRetention ReasonCluster ReasonSession
       - { path: '^internal/system/[^/]+$', text: werbot-system-callers } # ReasonInstance ReasonUsage
+      - { path: '^internal/usage/[^/]+$', text: werbot-system-callers } # ReasonUsage
       # system_callers:end
 formatters:
   enable: [goimports]

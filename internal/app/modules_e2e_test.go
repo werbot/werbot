@@ -245,20 +245,23 @@ func TestServeFailsWhenModuleCannotStart(t *testing.T) {
 	assert.Error(t, err, "nothing listens")
 }
 
-// A module job kind a core worker has (license.check) fails serve at Init:
-// the license jobs are registered before the modules.
+// A module job kind a core worker has (license.check, usage.prune) fails
+// serve at Init: the core jobs are registered before the modules.
 func TestServeRefusesCoreJobKind(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	cfg := config.Config{HTTPAddr: freeAddr(t)}
 	withTestDefaults(t, &cfg)
-	mods := []sdk.Module{{Name: "license", Init: func(_ context.Context, h sdk.Host) error {
-		h.Jobs().AddWorker("license.check", func(context.Context, json.RawMessage) error { return nil })
-		return nil
-	}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	err := serve(ctx, cfg, slog.New(slog.DiscardHandler), pool, mods, nil, testServeOpts(t, cfg, pool))
-	require.ErrorContains(t, err, `module "license": init: sdk: job kind "license.check"`)
+	for _, kind := range []string{"license.check", "usage.prune"} {
+		name, _, _ := strings.Cut(kind, ".")
+		mods := []sdk.Module{{Name: name, Init: func(_ context.Context, h sdk.Host) error {
+			h.Jobs().AddWorker(kind, func(context.Context, json.RawMessage) error { return nil })
+			return nil
+		}}}
+		err := serve(ctx, cfg, slog.New(slog.DiscardHandler), pool, mods, nil, testServeOpts(t, cfg, pool))
+		require.ErrorContains(t, err, `module "`+name+`": init: sdk: job kind "`+kind+`"`)
+	}
 }
 
 // compatCall posts an empty Connect JSON request to CompatService/method.

@@ -895,6 +895,13 @@ type TotpSecret struct {
 	LastStep    int64
 }
 
+type UsageDaily struct {
+	OrgID     uuid.UUID
+	Day       pgtype.Date
+	Kind      string
+	SubjectID uuid.UUID
+}
+
 type User struct {
 	ID              uuid.UUID
 	Email           string

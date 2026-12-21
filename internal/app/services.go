@@ -41,6 +41,7 @@ import (
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore"
 	"github.com/werbot/werbot/internal/system"
+	"github.com/werbot/werbot/internal/usage"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -221,6 +222,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, agentic.RegisterJobs(workers, s.Agents)...)
 	periodic = append(periodic, relay.RegisterJobs(workers, s.Relay)...)
 	periodic = append(periodic, rate.RegisterJobs(workers, pool)...)
+	periodic = append(periodic, usage.RegisterJobs(workers, pool)...)
 	periodic = append(periodic, identity.RegisterMFAJobs(workers, pool)...)
 	periodic = append(periodic, oauth.RegisterJobs(workers, pool)...)
 	periodic = append(periodic, orgdomain.RegisterJobs(workers, s.Domains)...)
