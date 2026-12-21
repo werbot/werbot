@@ -7,13 +7,16 @@ import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
 import { loginAsOwner } from './support/auth';
 import { openNew } from './support/resources';
-import { removeNamed } from './support/rpc';
+import { removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
 const procs: ChildProcess[] = [];
 test.afterAll(() => procs.forEach((p) => p.kill()));
-// a failed step leaves the WebSocket pool behind
-test.afterEach(({ page }) => removeNamed(page, 'GatewayService', 'Gateway', 'gateways', 'e2e-ws-pool'));
+// a failed step leaves its pools and the resource behind, and the resource specs count on a single pool
+test.afterEach(async ({ page }) => {
+	await removeNamed(page, 'ResourceService', 'Resource', 'resources', 'e2e-pool-res');
+	for (const name of ['e2e-pool', 'e2e-pool-2', 'e2e-drawer-pool', 'e2e-ws-pool']) await removeNamed(page, 'GatewayService', 'Gateway', 'gateways', name);
+});
 
 async function createPool(page: Page, name: string) {
 	await page.getByRole('button', { name: en.gateways_create }).click();
@@ -111,6 +114,12 @@ test('pool with two instances, join token and revocation', async ({ page, baseUR
 	await pickPool('e2e-pool');
 	await page.getByRole('button', { name: en.resources_save, exact: true }).click();
 	await expect(page).toHaveURL(/\/resources\/[0-9a-f-]{36}$/);
+	// a new pool has the relay on and no SSH address: only the client reaches it
+	await expect(page.locator('code', { hasText: /^werbot ssh e2e-pool-res$/ })).toBeVisible();
+	await expect(page.getByText('<gateway-host>')).toHaveCount(0);
+	const { gateways } = await rpc(page, 'werbot.v1.GatewayService/ListGateways', {});
+	await rpc(page, 'werbot.v1.GatewayService/UpdateGateway', { id: gateways.find((g: { name: string }) => g.name === 'e2e-pool').id, sshAddress: '127.0.0.1:2222' });
+	await page.reload();
 	await expect(page.locator('code', { hasText: /^ssh \S+\+e2e-pool-res@/ })).toBeVisible(); // the sftp and scp hints name it too
 
 	await pickPool('e2e-pool-2');

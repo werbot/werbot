@@ -194,6 +194,9 @@ test('ssh resource with a host certificate, an agent login and the ssh_ca creden
 
 test('tcp resource with ports, port binding, hints and health', async ({ page }) => {
 	await loginAsOwner(page);
+	// the ssh -L hint needs the SSH address of the pool; without one only the client reaches it
+	const { gateways } = await rpc(page, 'werbot.v1.GatewayService/ListGateways', {});
+	await rpc(page, 'werbot.v1.GatewayService/UpdateGateway', { id: gateways.find((g: { name: string }) => g.name === 'local').id, sshAddress: '127.0.0.1:2222' });
 	await openNew(page, 'tcp');
 	await page.getByLabel(en.resources_name).fill('e2e-tcp');
 	await page.getByLabel(en.resources_ssh_host, { exact: true }).fill('10.0.0.6');

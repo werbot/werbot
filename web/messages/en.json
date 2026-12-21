@@ -1328,5 +1328,19 @@
 	"keys_bound_org_hint": "Added through the identity provider of {org}: the key signs in to that organization only.",
 	"domains_added": "Added",
 	"domains_done": "Done",
-	"auth_sso_form_org": "Your login and password go to the directory of the organization {org}."
+	"auth_sso_form_org": "Your login and password go to the directory of the organization {org}.",
+	"gateways_relay_label": "SSH relay",
+	"gateways_relay_hint": "Users connect to the pool through this server, so the gateway host needs no inbound port. They need a Werbot login and an SSH key, and the access rules apply. Turning it off refuses new connections and leaves open ones alone. It starts turned off for pools created before version 1.3.",
+	"gateways_relay_url_label": "Relay URL",
+	"gateways_relay_url_copy": "Copy relay URL",
+	"gateways_relay_url_copy_failed": "Copy failed, select the URL and copy it",
+	"gateways_version_refused": "Refused",
+	"gateways_version_deprecated": "Deprecated",
+	"gateways_version_unknown": "unknown",
+	"gateways_version_title": "Some gateways run an old version",
+	"gateways_version_refused_text": "Refused now. This server accepts only newer gateways. It refuses these when they connect, so the resources behind them cannot be reached through them. A gateway that is connected now works until it reconnects, for example after a restart.",
+	"gateways_version_deprecated_text": "Still working. These gateways connect today. The next minor release of this server will refuse them.",
+	"gateways_version_line": "{host} in pool {pool}, version {version}",
+	"gateways_version_docs": "Which gateway versions work with this server",
+	"gateways_version_foot": "Update each of them to the version of this server. The version shown is the last one the server accepted from a gateway: a refused gateway may run another one now."
 }

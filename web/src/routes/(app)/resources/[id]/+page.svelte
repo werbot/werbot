@@ -23,6 +23,7 @@
 	import RulesTab from '#lib/resources/RulesTab.svelte';
 	import SettingsTab from '#lib/resources/SettingsTab.svelte';
 	import { firstPort, launchHint } from '#lib/resources/presets.js';
+	import { clientOnly } from '#lib/gateways/relay.js';
 	import { hasTerminal, terminalHref } from '#lib/terminal/socket.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -39,8 +40,8 @@
 		if (!preset?.launchHint || !resource) return '';
 		return launchHint(preset.launchHint, '127.0.0.1', firstPort(resource.configJson) || preset.defaultPorts[0]?.port || 0);
 	});
-	// a pool with only a WebSocket URL has no ssh host to show
-	const wsOnly = $derived(!!pool?.wsUrl && !pool.sshAddress);
+	// a pool with no SSH address, only a WebSocket URL or the relay, has no ssh host to show
+	const wsOnly = $derived(clientOnly(pool));
 
 	// Connect hints by connector kinds: terminal or exec sessions, stream forwarding, datagram access.
 	const hints = $derived.by(() => {
@@ -50,15 +51,16 @@
 		const ssh = resource?.config && anyIs(resource.config, SshConfigSchema) ? anyUnpack(resource.config, SshConfigSchema) : undefined;
 		const stream = kinds.includes('stream') && (!ssh || ssh.portForwarding);
 		const out: string[] = [];
+		// without an SSH address only the client reaches the pool; the local client hints below hold for both
 		if (wsOnly) {
 			if (kinds.includes('terminal') || kinds.includes('exec')) out.push(m.resources_connect_hint_ws_ssh(args));
 			if (stream || kinds.includes('datagram')) out.push(m.resources_connect_hint_ws_connect(args));
-			return out;
+		} else {
+			if (kinds.includes('terminal') || kinds.includes('exec')) out.push(m.resources_connect_hint_terminal(args));
+			if (stream) out.push(m.resources_connect_hint_stream(args));
+			if (stream || kinds.includes('datagram')) out.push(m.resources_connect_hint_connect(args));
+			if (resource?.type === 'ssh') out.push(m.resources_connect_hint_sftp(args), m.resources_connect_hint_scp(args));
 		}
-		if (kinds.includes('terminal') || kinds.includes('exec')) out.push(m.resources_connect_hint_terminal(args));
-		if (stream) out.push(m.resources_connect_hint_stream(args));
-		if (stream || kinds.includes('datagram')) out.push(m.resources_connect_hint_connect(args));
-		if (resource?.type === 'ssh') out.push(m.resources_connect_hint_sftp(args), m.resources_connect_hint_scp(args));
 		if (resource?.type === 'mysql') {
 			out.push(launchHint('mysql -h {host} -P {port} --ssl-mode=DISABLED', '127.0.0.1', 3306));
 			out.push(launchHint('mariadb -h {host} -P {port} --skip-ssl', '127.0.0.1', 3306));

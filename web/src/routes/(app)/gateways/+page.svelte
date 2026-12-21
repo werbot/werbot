@@ -13,6 +13,8 @@
 	import OnlineBar from '#lib/gateways/OnlineBar.svelte';
 	import { connectorTypes } from '#lib/gateways/connectors.js';
 	import PoolDetails from '#lib/gateways/PoolDetails.svelte';
+	import VersionNotice from '#lib/gateways/VersionNotice.svelte';
+	import { outdated } from '#lib/gateways/versions.js';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -71,6 +73,7 @@
 	}
 
 	const current = $derived(list.find((p) => p.id === open));
+	const old = $derived(outdated(list));
 
 	const shown = keepLast(() => current);
 
@@ -116,6 +119,7 @@
 			{/snippet}
 		</EmptyState>
 	{:else}
+		{#if old.length}<VersionNotice list={old} />{/if}
 		<Table>
 			{#snippet header()}
 				<th>{m.gateways_col_name()}</th>
@@ -154,6 +158,7 @@
 		<div class="actions">{@render moreMenu(current, 'drawer')}</div>
 		<PoolDetails
 			pool={current}
+			reload={refresh}
 			bind:creating={tokenOpen}
 			bind:instanceMenu
 			ondeleteInstance={(i) =>

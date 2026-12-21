@@ -6,6 +6,7 @@
 	import CellLead from '#lib/CellLead.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import { fmtShort as fmt } from '#lib/format.js';
+	import { versionTone } from './versions.js';
 
 	// id of the instance whose menu is open; the drawer guard reads it so Escape closes only the menu
 	let { instances, ondelete, menu = $bindable('') }: { instances: GatewayInstance[]; ondelete: (i: GatewayInstance) => void; menu?: string } = $props();
@@ -25,6 +26,7 @@
 			<th></th>
 		{/snippet}
 		{#each instances as i (i.id)}
+			{@const tone = versionTone(i.versionStatus)}
 			<tr>
 				<td>
 					<CellLead icon="desktop">
@@ -32,7 +34,12 @@
 						{#snippet sub()}{[i.clientIp, i.version].filter(Boolean).join(' · ')}{/snippet}
 					</CellLead>
 				</td>
-				<td><Badge tone={i.online ? 'accent' : 'ghost'}>{i.online ? m.gateways_online() : m.gateways_offline()}</Badge></td>
+				<td>
+					<Badge tone={i.online ? 'accent' : 'ghost'}>{i.online ? m.gateways_online() : m.gateways_offline()}</Badge>
+					{#if tone}
+						<Badge {tone}>{i.versionStatus === 'unsupported' ? m.gateways_version_refused() : m.gateways_version_deprecated()}</Badge>
+					{/if}
+				</td>
 				<td class="muted">{i.modules.join(', ') || '—'}</td>
 				<td class="muted"><Ago ts={i.lastSeenAt} /></td>
 				<td class="muted">{fmt(i.certExpiresAt)}</td>

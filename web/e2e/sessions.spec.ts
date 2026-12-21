@@ -92,6 +92,8 @@ test('sftp session shows file operations', async ({ page }) => {
 		const { gateways } = await rpc(page, 'werbot.v1.GatewayService/ListGateways', {});
 		const local = gateways.find((g: { name: string }) => g.name === 'local');
 		expect(local).toBeTruthy();
+		// the hints of an ssh resource need the address of its pool; another spec may not have set it
+		await rpc(page, 'werbot.v1.GatewayService/UpdateGateway', { id: local.id, sshAddress: '127.0.0.1:2222' });
 		const { resource } = await rpc(page, 'werbot.v1.ResourceService/CreateResource', {
 			name: 'e2e-sftp',
 			type: 'ssh',

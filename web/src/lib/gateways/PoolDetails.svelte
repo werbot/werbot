@@ -8,6 +8,7 @@
 	import type { Gateway, GatewayInstance, JoinToken } from '#lib/gen/werbot/v1/gateway_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import InstancesTable from './InstancesTable.svelte';
+	import RelaySwitch from './RelaySwitch.svelte';
 	import { connectorTypes } from './connectors.js';
 	import TokenDialog from './TokenDialog.svelte';
 	import TokensTable from './TokensTable.svelte';
@@ -16,9 +17,10 @@
 	let {
 		pool,
 		ondeleteInstance,
+		reload,
 		creating = $bindable(false),
 		instanceMenu = $bindable('')
-	}: { pool: Gateway; ondeleteInstance: (i: GatewayInstance) => void; creating?: boolean; instanceMenu?: string } = $props();
+	}: { pool: Gateway; ondeleteInstance: (i: GatewayInstance) => void; reload: () => Promise<void>; creating?: boolean; instanceMenu?: string } = $props();
 
 	let tokens = $state<JoinToken[]>([]);
 	let failed = $state(false);
@@ -91,6 +93,7 @@
 				<Button scheme="g" variant="ghost" size={28} icon="content_copy" aria-label={m.gateways_host_key_copy()} onclick={copyHostKey} />
 			</Tooltip>
 		</PropertyRow>
+		<RelaySwitch {pool} {reload} />
 	</div>
 	<form class="address" onsubmit={saveAddress}>
 		<FormField label={m.gateways_ssh_address_label()} hint={m.gateways_ssh_address_hint()} placeholder="gw.example.com:2222" bind:value={address} maxlength={300} />
