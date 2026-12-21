@@ -144,6 +144,7 @@ func TestCheckAppSession(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrNotFound, "a revoked CLI session")
 
 	e.svc.apps.idle = time.Second
+	e.exec(t, "UPDATE app_session SET last_seen_at = now() WHERE id = $1", s.ID) // the statements above may take over a second under load
 	_, err = e.svc.CheckAppSession(t.Context(), e.f.OrgID, e.f.GatewayID, h)
 	require.NoError(t, err, "a session seen within the idle timeout")
 	time.Sleep(1100 * time.Millisecond)
