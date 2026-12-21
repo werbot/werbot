@@ -181,6 +181,7 @@ func (s sessionPDP) with(r AccessRequest) AccessRequest {
 	b.Action, b.Command, b.Classes, b.ApprovalGranted = r.Action, r.Command, r.Classes, r.ApprovalGranted
 	b.DBName, b.Tables, b.WriteTables, b.Tool, b.Args = r.DBName, r.Tables, r.WriteTables, r.Tool, r.Args
 	b.Paths, b.PathHits, b.PathOutside, b.SFTPOp = r.Paths, r.PathHits, r.PathOutside, r.SFTPOp
+	b.Query = r.Query
 	return b
 }
 

@@ -87,6 +87,12 @@ type Type struct {
 	// ReadonlyPrimary: the agent_readonly check of the type also reads the
 	// primary credential.
 	ReadonlyPrimary bool
+	// AgentPrimary: agents use the primary credential, not the agent_readonly
+	// one, because every query is checked at L3; it requires a query action.
+	AgentPrimary bool
+	// QueryContext are the context fields of the query action besides the
+	// shared ones: name to Cedar type (String, Bool, Long or Set<String>).
+	QueryContext map[string]string
 }
 
 var (
@@ -154,7 +160,7 @@ func checkActions(t Type) string {
 	if slices.Contains(t.Kinds, KindTerminal) && !slices.Contains(t.Actions, t.Name+".shell") {
 		return fmt.Sprintf("terminal kind needs action %q", t.Name+".shell")
 	}
-	return checkRecordFormat(t)
+	return cmp.Or(checkRecordFormat(t), checkQuery(t))
 }
 
 func checkRecordFormat(t Type) string {

@@ -71,6 +71,9 @@ type AccessRequest struct {
 	Args cedar.Record
 	// SFTPOp is the operation of an sftp action (context.sftp_op); "" otherwise.
 	SFTPOp string
+	// Query holds the QueryContext fields of a query request
+	// (connector.QueryFields); a missing one is its zero value.
+	Query map[string]any
 }
 
 // Policy is a compiled snapshot: the local policy decision point.
