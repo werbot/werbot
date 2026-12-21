@@ -40,6 +40,19 @@ func tunnelHosts(publicURL string) []string {
 	return []string{u.Hostname(), "localhost", "127.0.0.1", "::1"}
 }
 
+// tunnelHTTP2 keeps a stream whose client stopped reading from blocking the
+// other calls of its gateway: Go's defaults, 1 MiB per stream and per
+// connection, let one such stream fill the connection. Here it holds at most
+// 256 KiB, and the connection has room for 256 of them, more than the 250
+// streams Go serves at once on it. Go documents a smaller range (less than
+// 4 MiB) for the connection but accepts this value, and
+// TestTunnelReceiveWindows guards it. The gateway sizes the write buffer of
+// each open stream by MaxReadFrameSize: 512 KiB at Go's default, 16 KiB here.
+func tunnelHTTP2() *http.HTTP2Config {
+	return &http.HTTP2Config{MaxReceiveBufferPerStream: 256 << 10, MaxReceiveBufferPerConnection: 64 << 20,
+		MaxReadFrameSize: 16 << 10}
+}
+
 // runGatewayPlane serves TunnelService over mTLS (HTTP/2 only) on ln and runs
 // the pool list ticker until ctx ends, then shuts the server down within 10s.
 // Streams must be closed with hub.Shutdown first, or the shutdown waits for them.
@@ -59,7 +72,7 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 	defer stopRun()
 	var protos http.Protocols
 	protos.SetHTTP2(true)
-	srv := &http.Server{Handler: mux, TLSConfig: tlsCfg, Protocols: &protos, ReadHeaderTimeout: 10 * time.Second,
+	srv := &http.Server{Handler: mux, TLSConfig: tlsCfg, Protocols: &protos, ReadHeaderTimeout: 10 * time.Second, HTTP2: tunnelHTTP2(),
 		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelDebug)} // failed handshakes of port scanners
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(ln, "", "") }()
