@@ -42,6 +42,36 @@ archives:
     files: [LICENSE, README.md]
     builds_info: { mtime: "{{ .CommitDate }}" }
 
+# deb and rpm of both binaries (the client for `host enroll`, the server for the gateway role), linux
+# amd64 and arm64: werbot_<version>_<arch>.deb and werbot-<version>-1.<arch>.rpm. deploy/pkg-repo.sh turns
+# them into pkg.werbot.com. The id is no build id: dockers_v2 takes the packages of its ids into the
+# image context. The rpm files are signed by pkg-repo.sh, the deb repository by its Release file.
+nfpms:
+  - id: packages
+    package_name: werbot
+    ids: [werbot, werbot-server]
+    formats: [deb, rpm]
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: Werbot
+    homepage: https://werbot.com
+    maintainer: Werbot <support@werbot.com>
+    description: Werbot access server, gateway and CLI
+    license: AGPL-3.0-only
+    bindir: /usr/bin
+    mtime: "{{ .CommitDate }}"
+    # ca-certificates: TLS to the server. useradd and groupadd of deploy/pkg/preinstall.sh come from passwd (deb)
+    # and shadow-utils (rpm); both are in every standard image, the dependency makes it a promise
+    overrides:
+      deb: { dependencies: [ca-certificates, passwd] }
+      rpm: { dependencies: [ca-certificates, shadow-utils] }
+    contents:
+      - { src: deploy/pkg/werbot-gateway.service, dst: /usr/lib/systemd/system/werbot-gateway.service, file_info: { mode: 0644 } }
+      - { dst: /etc/werbot, type: dir, file_info: { mode: 0750 } } # gateway.env is written by install.sh, not owned by the package
+    scripts:
+      preinstall: deploy/pkg/preinstall.sh
+      postinstall: deploy/pkg/postinstall.sh
+      preremove: deploy/pkg/preremove.sh
+
 checksum: { name_template: checksums.txt }
 
 sboms:

@@ -637,6 +637,20 @@ jobs:
           version: v2.20.0
           args: release --snapshot --clean --skip=sign
       - run: docker run --rm "ghcr.io/werbot/werbot:v$(jq -r .version dist/metadata.json)-amd64" version
+      - run: shellcheck -s sh deploy/pkg-repo.sh deploy/pkg-publish.sh deploy/pkg/*.sh
+      - name: Packages hold both binaries, the unit and working scripts
+        run: make pkg-check
+      # e2e-install installs these files instead of building them a second time
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+      - name: Repository builds, is verified like a client and refuses tampered copies
+        run: make pkg-repo-local
       - name: Compose files are valid
         working-directory: deploy
         run: |

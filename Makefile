@@ -278,6 +278,40 @@ SITE_REF ?= main
 site:
 	SITE_REF=$(SITE_REF) site/sync.sh && cd site && bun install --frozen-lockfile && bun --bun run build
 
+# deb and rpm packages (nfpms of .goreleaser.yaml) of a snapshot build, into dist/: no images, SBOMs,
+# archives or signatures. Like release-snapshot it needs bun for the UI (the `before` hook of goreleaser).
+# PKG_CONFIG is the goreleaser config; a mutation check points it at a changed copy.
+.PHONY: packages pkg-tools pkg-check pkg-repo-local
+PKG_CONFIG ?= .goreleaser.yaml
+packages:
+	$(GORELEASER) release --config $(PKG_CONFIG) --snapshot --clean --skip=docker,sbom,archive,sign
+
+# The checks of the packages and of the repository build run in a tool image (apt-ftparchive, createrepo_c,
+# rpmsign and gpg are not on a developer machine) and, with the package scripts, only in throwaway containers.
+# PKG_SRC is the directory of the package scripts and checks, PKG_REPO_SH and PKG_PUBLISH_SH the scripts under test;
+# a mutation check points them at a changed copy.
+PKG_TOOLS ?= werbot-pkg-tools
+PKG_SRC ?= deploy/pkg
+PKG_REPO_SH ?= deploy/pkg-repo.sh
+PKG_PUBLISH_SH ?= deploy/pkg-publish.sh
+pkg-tools:
+	docker build -q -t $(PKG_TOOLS) - < test/install/Dockerfile.repo
+
+# Behaviour of the package scripts, the order of the upload script, then (make packages first) the content of the
+# four packages in dist/.
+pkg-check: pkg-tools
+	@ls dist/*.deb dist/*.rpm >/dev/null 2>&1 || { echo "pkg-check: no packages in dist/: run make packages first" >&2; exit 1; }
+	docker run --rm -v "$(abspath $(PKG_SRC)):/pkg:ro" $(PKG_TOOLS) sh /pkg/check-scripts.sh /pkg
+	docker run --rm -v "$(abspath $(PKG_SRC)):/pkg:ro" -v "$(abspath $(PKG_PUBLISH_SH)):/pkg-publish.sh:ro" $(PKG_TOOLS) sh /pkg/check-publish.sh /pkg-publish.sh
+	docker run --rm -v "$(CURDIR)/dist:/dist:ro" -v "$(abspath $(PKG_SRC)):/pkg:ro" $(PKG_TOOLS) sh /pkg/check-packages.sh /dist /pkg
+
+# make packages first. Builds the repository from dist/*.deb and dist/*.rpm with a throwaway key into dist/repo
+# (gpg.key included), checks it the way apt and rpm do and checks that tampered or wrongly signed copies are refused.
+pkg-repo-local: pkg-tools
+	@ls dist/*.deb dist/*.rpm >/dev/null 2>&1 || { echo "pkg-repo-local: no packages in dist/: run make packages first" >&2; exit 1; }
+	docker run --rm -e OWNER=$$(id -u):$$(id -g) -v "$(CURDIR)/dist:/dist" -v "$(abspath $(PKG_SRC)):/pkg:ro" \
+		-v "$(abspath $(PKG_REPO_SH)):/pkg-repo.sh:ro" $(PKG_TOOLS) sh /pkg/check-repo.sh /dist /pkg-repo.sh
+
 release-check:
 	$(GORELEASER) check
 

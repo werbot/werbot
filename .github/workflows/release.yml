@@ -35,8 +35,28 @@ jobs:
           path: web/build
           if-no-files-found: error
 
+  # A stable tag needs the public key of the package repository (docs/maintainers/pkg-repo.md): the install command of
+  # the gateway wizard and the pkg-repo job depend on it, and it has to stop the tag before the release is published.
+  # A pre-release tag only warns. The secret of the signing key is not visible here: pkg-repo checks that it fits.
+  pkg-key:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Public key of the package repository
+        run: |
+          out=$(sh deploy/pkg-repo.sh --check-key deploy/pkg/werbot.asc 2>&1) && exit 0
+          why=$(printf '%s\n' "$out" | tail -n 1) # the reason is the last line, gpg may print others first
+          case "$GITHUB_REF_NAME" in
+          *-*) echo "::warning::$why" ;;
+          *) echo "::error::$why"; exit 1 ;;
+          esac
+
   release:
-    needs: web
+    needs: [web, pkg-key]
     runs-on: ubuntu-latest
     permissions:
       contents: write # GitHub release
@@ -194,3 +214,108 @@ jobs:
         if: failure()
         working-directory: deploy
         run: docker compose logs --no-color
+
+  # The deb and rpm repositories of pkg.werbot.com (docs/maintainers/pkg-repo.md). Stable tags only, after
+  # smoke: it has verified the signed checksums.txt, which also lists the packages checked below. Without the
+  # key, the public key file or a bucket secret the job ends with a warning and the release stays as it is.
+  # One run at a time. GitHub keeps one waiting run per group and a newer one replaces it (the key
+  # `queue: max` would keep all of them; actionlint 1.7.12 does not know it), so run a replaced release
+  # again: the repository only grows, a run adds the packages of its own tag and rebuilds the metadata.
+  pkg-repo:
+    needs: [release, smoke]
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    concurrency:
+      group: pkg-repo
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Signing key and bucket are configured
+        id: gate
+        env: # only whether a secret is set, never its value
+          HAVE_KEY: ${{ secrets.PKG_GPG_KEY != '' }}
+          HAVE_S3: ${{ secrets.PKG_S3_ENDPOINT != '' && secrets.PKG_S3_BUCKET != '' && secrets.PKG_S3_ACCESS_KEY_ID != '' && secrets.PKG_S3_SECRET_ACCESS_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" != true ]; then
+            echo "::warning::PKG_GPG_KEY is not set, pkg.werbot.com is not updated"
+          elif [ ! -s deploy/pkg/werbot.asc ]; then
+            echo "::warning::deploy/pkg/werbot.asc (the public key) is empty or missing, pkg.werbot.com is not updated"
+          elif [ "$HAVE_S3" != true ]; then
+            echo "::warning::PKG_S3_ENDPOINT, PKG_S3_BUCKET, PKG_S3_ACCESS_KEY_ID or PKG_S3_SECRET_ACCESS_KEY is not set, pkg.werbot.com is not updated"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install the repository tools
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends apt-utils createrepo-c rpm gnupg
+      - name: Download the packages of the release
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # only this step
+        run: |
+          mkdir pkgs
+          cd pkgs
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p checksums.txt -p "werbot_${TAG#v}_*.deb" -p "werbot-${TAG#v}-*.rpm"
+          set -- *.deb
+          [ "$#" -eq 2 ] || { echo "::error::want 2 deb files, found: $*"; exit 1; }
+          set -- *.rpm
+          [ "$#" -eq 2 ] || { echo "::error::want 2 rpm files, found: $*"; exit 1; }
+          for f in *.deb *.rpm; do
+            grep -qF "  $f" checksums.txt || { echo "::error::$f is not in checksums.txt"; exit 1; }
+          done
+          sha256sum --check --ignore-missing checksums.txt
+      - name: Fetch the repository as it stands
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.PKG_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.PKG_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1 # S3-compatible stores ignore it, the CLI wants one
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required # newer CLI checksums break some S3-compatible stores
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          PKG_S3_ENDPOINT: ${{ secrets.PKG_S3_ENDPOINT }}
+          PKG_S3_BUCKET: ${{ secrets.PKG_S3_BUCKET }}
+        run: aws --endpoint-url "$PKG_S3_ENDPOINT" s3 sync "s3://$PKG_S3_BUCKET" repo --only-show-errors # an empty bucket is a first run
+      - name: Fetch the checksums of the releases that are in the repository
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # only this step
+        run: | # the GitHub releases are what pkg-repo.sh trusts, not the bucket
+          mkdir sums
+          sh deploy/pkg-repo.sh --versions repo > sums/versions # the versions of every deb and rpm; stops on a file that is no package
+          while read -r v; do
+            gh release download "v$v" -R "$GITHUB_REPOSITORY" -p checksums.txt -O "sums/$v.txt"
+          done < sums/versions
+      - name: Add the packages and sign the metadata
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          PKG_GPG_KEY: ${{ secrets.PKG_GPG_KEY }} # the first signing subkey, no passphrase
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\n' "$PKG_GPG_KEY" | gpg --batch --import
+          # the fingerprint of the secret subkey; the primary key is not here, only its public part
+          subkey=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^ssb:/ { s = 1; next } s && /^fpr:/ { print $10; exit }')
+          [ -n "$subkey" ] || { echo "::error::PKG_GPG_KEY holds no secret subkey"; exit 1; }
+          sh deploy/pkg-repo.sh pkgs repo "$subkey" deploy/pkg/werbot.asc sums
+      - name: Publish
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.PKG_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.PKG_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          PKG_S3_ENDPOINT: ${{ secrets.PKG_S3_ENDPOINT }}
+          PKG_S3_BUCKET: ${{ secrets.PKG_S3_BUCKET }}
+        run: sh deploy/pkg-publish.sh repo "s3://$PKG_S3_BUCKET" # packages first, metadata second, nothing deleted
