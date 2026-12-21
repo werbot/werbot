@@ -13,17 +13,25 @@ import (
 	"github.com/werbot/werbot/internal/connector"
 )
 
-func TestSiteTypeRegistered(t *testing.T) {
+func TestSiteTypeL3(t *testing.T) {
 	ty, ok := connector.Lookup("site")
 	require.True(t, ok)
 	assert.Equal(t, connector.CategoryApplications, ty.Category)
-	assert.Equal(t, "L2", ty.Level)
+	assert.Equal(t, "L3", ty.Level)
+	assert.True(t, ty.AgentPrimary)
+	action, ok := ty.QueryAction()
+	assert.True(t, ok)
+	assert.Equal(t, "site.query", action)
+	assert.Equal(t, map[string]string{
+		"method": "String", "host": "String", "path": "String", "raw_path": "String", "query_keys": "Set<String>",
+		"content_type": "String", "content_length": "Long", "is_websocket": "Bool", "grpc_method": "String",
+	}, ty.QueryContext)
 	assert.Equal(t, []connector.Kind{connector.KindHTTP, connector.KindStream}, ty.Kinds)
 	assert.Equal(t, []connector.Kind{connector.KindHTTP, connector.KindStream}, ty.Recorded)
 	assert.Equal(t, connector.RecordQuerylog, ty.RecordFormat)
 	assert.Equal(t, []connector.CredentialKind{connector.CredentialBasic, connector.CredentialAPIKey,
 		connector.CredentialHeaders, connector.CredentialCookie, connector.CredentialClientCert}, ty.Credentials)
-	assert.Equal(t, []string{"site.connect"}, ty.Actions)
+	assert.Equal(t, []string{"site.connect", "site.query"}, ty.Actions)
 	assert.IsType(t, &sitev1.Config{}, ty.NewConfig())
 }
 

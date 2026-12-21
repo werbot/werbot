@@ -35,7 +35,8 @@ type Config struct {
 	Slug string `protobuf:"bytes,4,opt,name=slug,proto3" json:"slug,omitempty"`
 	// send X-Werbot-Jwt-Assertion upstream
 	Jwt bool `protobuf:"varint,5,opt,name=jwt,proto3" json:"jwt,omitempty"`
-	// claims added to the assertion, a subset of {email, groups}; needs jwt
+	// claims added to the assertion, a subset of {email, groups}; needs jwt or a
+	// preset of mode "jwt"
 	JwtClaims []string `protobuf:"bytes,6,rep,name=jwt_claims,json=jwtClaims,proto3" json:"jwt_claims,omitempty"`
 	// pass the client's Authorization header upstream
 	PassAuthorization bool `protobuf:"varint,7,opt,name=pass_authorization,json=passAuthorization,proto3" json:"pass_authorization,omitempty"`
@@ -43,8 +44,18 @@ type Config struct {
 	LogBodies bool `protobuf:"varint,8,opt,name=log_bodies,json=logBodies,proto3" json:"log_bodies,omitempty"`
 	// allow WebSocket upgrades
 	AllowWebsocket bool `protobuf:"varint,9,opt,name=allow_websocket,json=allowWebsocket,proto3" json:"allow_websocket,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// built-in application preset; empty: none
+	Preset string `protobuf:"bytes,10,opt,name=preset,proto3" json:"preset,omitempty"`
+	// the admin accepts that the application trusts an identity header; required
+	// by a preset of mode "header"
+	HeaderSsoAck bool `protobuf:"varint,11,opt,name=header_sso_ack,json=headerSsoAck,proto3" json:"header_sso_ack,omitempty"`
+	// the application accepts the identity header from the gateway's addresses
+	// only; a preset of header_check "allowlist"
+	HeaderSsoAllowlist bool `protobuf:"varint,12,opt,name=header_sso_allowlist,json=headerSsoAllowlist,proto3" json:"header_sso_allowlist,omitempty"`
+	// application roles by team, the first match wins; at most 32
+	RoleRules     []*RoleRule `protobuf:"bytes,13,rep,name=role_rules,json=roleRules,proto3" json:"role_rules,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Config) Reset() {
@@ -140,11 +151,201 @@ func (x *Config) GetAllowWebsocket() bool {
 	return false
 }
 
+func (x *Config) GetPreset() string {
+	if x != nil {
+		return x.Preset
+	}
+	return ""
+}
+
+func (x *Config) GetHeaderSsoAck() bool {
+	if x != nil {
+		return x.HeaderSsoAck
+	}
+	return false
+}
+
+func (x *Config) GetHeaderSsoAllowlist() bool {
+	if x != nil {
+		return x.HeaderSsoAllowlist
+	}
+	return false
+}
+
+func (x *Config) GetRoleRules() []*RoleRule {
+	if x != nil {
+		return x.RoleRules
+	}
+	return nil
+}
+
+// RoleRule gives the members of a team a role in the application.
+type RoleRule struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TeamId        string                 `protobuf:"bytes,1,opt,name=team_id,json=teamId,proto3" json:"team_id,omitempty"` // UUID, lower case, 36 characters
+	Role          string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`                   // 1–64 printable characters
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoleRule) Reset() {
+	*x = RoleRule{}
+	mi := &file_werbot_connector_site_v1_site_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoleRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoleRule) ProtoMessage() {}
+
+func (x *RoleRule) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_connector_site_v1_site_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoleRule.ProtoReflect.Descriptor instead.
+func (*RoleRule) Descriptor() ([]byte, []int) {
+	return file_werbot_connector_site_v1_site_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RoleRule) GetTeamId() string {
+	if x != nil {
+		return x.TeamId
+	}
+	return ""
+}
+
+func (x *RoleRule) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+// PresetInfo describes a built-in preset to a client.
+type PresetInfo struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	SsoMode           string                 `protobuf:"bytes,1,opt,name=sso_mode,json=ssoMode,proto3" json:"sso_mode,omitempty"`                               // jwt | header | oidc | token
+	MinVersion        string                 `protobuf:"bytes,2,opt,name=min_version,json=minVersion,proto3" json:"min_version,omitempty"`                      // of the application
+	PaidEdition       string                 `protobuf:"bytes,3,opt,name=paid_edition,json=paidEdition,proto3" json:"paid_edition,omitempty"`                   // edition the sign-on needs
+	Roles             []string               `protobuf:"bytes,4,rep,name=roles,proto3" json:"roles,omitempty"`                                                  // of role_rules; empty: any
+	UnavailableReason string                 `protobuf:"bytes,5,opt,name=unavailable_reason,json=unavailableReason,proto3" json:"unavailable_reason,omitempty"` // empty: available
+	Upstream          string                 `protobuf:"bytes,6,opt,name=upstream,proto3" json:"upstream,omitempty"`                                            // fixed origin of the API, or empty
+	CredentialKind    string                 `protobuf:"bytes,7,opt,name=credential_kind,json=credentialKind,proto3" json:"credential_kind,omitempty"`
+	HeaderCheck       string                 `protobuf:"bytes,8,opt,name=header_check,json=headerCheck,proto3" json:"header_check,omitempty"`                   // secret | allowlist | none, in mode "header"
+	CredentialHeaders []string               `protobuf:"bytes,9,rep,name=credential_headers,json=credentialHeaders,proto3" json:"credential_headers,omitempty"` // of a "headers" credential
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *PresetInfo) Reset() {
+	*x = PresetInfo{}
+	mi := &file_werbot_connector_site_v1_site_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PresetInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PresetInfo) ProtoMessage() {}
+
+func (x *PresetInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_connector_site_v1_site_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PresetInfo.ProtoReflect.Descriptor instead.
+func (*PresetInfo) Descriptor() ([]byte, []int) {
+	return file_werbot_connector_site_v1_site_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PresetInfo) GetSsoMode() string {
+	if x != nil {
+		return x.SsoMode
+	}
+	return ""
+}
+
+func (x *PresetInfo) GetMinVersion() string {
+	if x != nil {
+		return x.MinVersion
+	}
+	return ""
+}
+
+func (x *PresetInfo) GetPaidEdition() string {
+	if x != nil {
+		return x.PaidEdition
+	}
+	return ""
+}
+
+func (x *PresetInfo) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *PresetInfo) GetUnavailableReason() string {
+	if x != nil {
+		return x.UnavailableReason
+	}
+	return ""
+}
+
+func (x *PresetInfo) GetUpstream() string {
+	if x != nil {
+		return x.Upstream
+	}
+	return ""
+}
+
+func (x *PresetInfo) GetCredentialKind() string {
+	if x != nil {
+		return x.CredentialKind
+	}
+	return ""
+}
+
+func (x *PresetInfo) GetHeaderCheck() string {
+	if x != nil {
+		return x.HeaderCheck
+	}
+	return ""
+}
+
+func (x *PresetInfo) GetCredentialHeaders() []string {
+	if x != nil {
+		return x.CredentialHeaders
+	}
+	return nil
+}
+
 var File_werbot_connector_site_v1_site_proto protoreflect.FileDescriptor
 
 const file_werbot_connector_site_v1_site_proto_rawDesc = "" +
 	"\n" +
-	"#werbot/connector/site/v1/site.proto\x12\x18werbot.connector.site.v1\"\x9f\x02\n" +
+	"#werbot/connector/site/v1/site.proto\x12\x18werbot.connector.site.v1\"\xd2\x03\n" +
 	"\x06Config\x12\x1a\n" +
 	"\bupstream\x18\x01 \x01(\tR\bupstream\x12\x15\n" +
 	"\x06ca_pem\x18\x02 \x01(\tR\x05caPem\x12&\n" +
@@ -156,7 +357,28 @@ const file_werbot_connector_site_v1_site_proto_rawDesc = "" +
 	"\x12pass_authorization\x18\a \x01(\bR\x11passAuthorization\x12\x1d\n" +
 	"\n" +
 	"log_bodies\x18\b \x01(\bR\tlogBodies\x12'\n" +
-	"\x0fallow_websocket\x18\t \x01(\bR\x0eallowWebsocketB\xea\x01\n" +
+	"\x0fallow_websocket\x18\t \x01(\bR\x0eallowWebsocket\x12\x16\n" +
+	"\x06preset\x18\n" +
+	" \x01(\tR\x06preset\x12$\n" +
+	"\x0eheader_sso_ack\x18\v \x01(\bR\fheaderSsoAck\x120\n" +
+	"\x14header_sso_allowlist\x18\f \x01(\bR\x12headerSsoAllowlist\x12A\n" +
+	"\n" +
+	"role_rules\x18\r \x03(\v2\".werbot.connector.site.v1.RoleRuleR\troleRules\"7\n" +
+	"\bRoleRule\x12\x17\n" +
+	"\ateam_id\x18\x01 \x01(\tR\x06teamId\x12\x12\n" +
+	"\x04role\x18\x02 \x01(\tR\x04role\"\xc7\x02\n" +
+	"\n" +
+	"PresetInfo\x12\x19\n" +
+	"\bsso_mode\x18\x01 \x01(\tR\assoMode\x12\x1f\n" +
+	"\vmin_version\x18\x02 \x01(\tR\n" +
+	"minVersion\x12!\n" +
+	"\fpaid_edition\x18\x03 \x01(\tR\vpaidEdition\x12\x14\n" +
+	"\x05roles\x18\x04 \x03(\tR\x05roles\x12-\n" +
+	"\x12unavailable_reason\x18\x05 \x01(\tR\x11unavailableReason\x12\x1a\n" +
+	"\bupstream\x18\x06 \x01(\tR\bupstream\x12'\n" +
+	"\x0fcredential_kind\x18\a \x01(\tR\x0ecredentialKind\x12!\n" +
+	"\fheader_check\x18\b \x01(\tR\vheaderCheck\x12-\n" +
+	"\x12credential_headers\x18\t \x03(\tR\x11credentialHeadersB\xea\x01\n" +
 	"\x1ccom.werbot.connector.site.v1B\tSiteProtoP\x01Z<github.com/werbot/werbot/gen/werbot/connector/site/v1;sitev1\xa2\x02\x03WCS\xaa\x02\x18Werbot.Connector.Site.V1\xca\x02\x18Werbot\\Connector\\Site\\V1\xe2\x02$Werbot\\Connector\\Site\\V1\\GPBMetadata\xea\x02\x1bWerbot::Connector::Site::V1b\x06proto3"
 
 var (
@@ -171,16 +393,19 @@ func file_werbot_connector_site_v1_site_proto_rawDescGZIP() []byte {
 	return file_werbot_connector_site_v1_site_proto_rawDescData
 }
 
-var file_werbot_connector_site_v1_site_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_werbot_connector_site_v1_site_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_werbot_connector_site_v1_site_proto_goTypes = []any{
-	(*Config)(nil), // 0: werbot.connector.site.v1.Config
+	(*Config)(nil),     // 0: werbot.connector.site.v1.Config
+	(*RoleRule)(nil),   // 1: werbot.connector.site.v1.RoleRule
+	(*PresetInfo)(nil), // 2: werbot.connector.site.v1.PresetInfo
 }
 var file_werbot_connector_site_v1_site_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: werbot.connector.site.v1.Config.role_rules:type_name -> werbot.connector.site.v1.RoleRule
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_werbot_connector_site_v1_site_proto_init() }
@@ -194,7 +419,7 @@ func file_werbot_connector_site_v1_site_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_connector_site_v1_site_proto_rawDesc), len(file_werbot_connector_site_v1_site_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

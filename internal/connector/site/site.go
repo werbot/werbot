@@ -69,12 +69,18 @@ func init() {
 		NewConfig:    func() proto.Message { return &sitev1.Config{} },
 		Validate:     Validate,
 		Credentials:  []connector.CredentialKind{connector.CredentialBasic, connector.CredentialAPIKey, connector.CredentialHeaders, connector.CredentialCookie, connector.CredentialClientCert},
-		Actions:      []string{"site.connect"},
-		Level:        "L2",
+		Actions:      []string{"site.connect", "site.query"},
+		Level:        "L3",
 		Kinds:        kinds,
 		Recorded:     kinds,
 		RecordFormat: connector.RecordQuerylog,
 		Endpoint:     Endpoint,
+		// Every request is checked at L3, so agents need no read-only account.
+		AgentPrimary: true,
+		QueryContext: map[string]string{
+			"method": "String", "host": "String", "path": "String", "raw_path": "String", "query_keys": "Set<String>",
+			"content_type": "String", "content_length": "Long", "is_websocket": "Bool", "grpc_method": "String",
+		},
 	})
 }
 
@@ -134,6 +140,9 @@ func Validate(m proto.Message) error {
 	if c.GetSlug() != "" && !slugRe.MatchString(c.GetSlug()) {
 		return errors.New("site: invalid slug")
 	}
+	if err := validatePreset(c); err != nil {
+		return err
+	}
 	return validateClaims(c)
 }
 
@@ -163,10 +172,10 @@ func validateTLS(c *sitev1.Config, scheme string) error {
 }
 
 // validateClaims checks jwt_claims: a subset of {email, groups}, each once,
-// only with jwt.
+// only where the assertion is sent.
 func validateClaims(c *sitev1.Config) error {
 	claims := c.GetJwtClaims()
-	if len(claims) > 0 && !c.GetJwt() {
+	if len(claims) > 0 && !UsesJWT(c) {
 		return errors.New("site: jwt_claims need jwt")
 	}
 	for i, cl := range claims {

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/connector/site/v1/site.proto.
  */
 export const file_werbot_connector_site_v1_site: GenFile = /*@__PURE__*/
-  fileDesc("CiN3ZXJib3QvY29ubmVjdG9yL3NpdGUvdjEvc2l0ZS5wcm90bxIYd2VyYm90LmNvbm5lY3Rvci5zaXRlLnYxIrsBCgZDb25maWcSEAoIdXBzdHJlYW0YASABKAkSDgoGY2FfcGVtGAIgASgJEhcKD3Rsc19za2lwX3ZlcmlmeRgDIAEoCBIMCgRzbHVnGAQgASgJEgsKA2p3dBgFIAEoCBISCgpqd3RfY2xhaW1zGAYgAygJEhoKEnBhc3NfYXV0aG9yaXphdGlvbhgHIAEoCBISCgpsb2dfYm9kaWVzGAggASgIEhcKD2FsbG93X3dlYnNvY2tldBgJIAEoCELqAQocY29tLndlcmJvdC5jb25uZWN0b3Iuc2l0ZS52MUIJU2l0ZVByb3RvUAFaPGdpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L2Nvbm5lY3Rvci9zaXRlL3YxO3NpdGV2MaICA1dDU6oCGFdlcmJvdC5Db25uZWN0b3IuU2l0ZS5WMcoCGFdlcmJvdFxDb25uZWN0b3JcU2l0ZVxWMeICJFdlcmJvdFxDb25uZWN0b3JcU2l0ZVxWMVxHUEJNZXRhZGF0YeoCG1dlcmJvdDo6Q29ubmVjdG9yOjpTaXRlOjpWMWIGcHJvdG8z");
+  fileDesc("CiN3ZXJib3QvY29ubmVjdG9yL3NpdGUvdjEvc2l0ZS5wcm90bxIYd2VyYm90LmNvbm5lY3Rvci5zaXRlLnYxIrkCCgZDb25maWcSEAoIdXBzdHJlYW0YASABKAkSDgoGY2FfcGVtGAIgASgJEhcKD3Rsc19za2lwX3ZlcmlmeRgDIAEoCBIMCgRzbHVnGAQgASgJEgsKA2p3dBgFIAEoCBISCgpqd3RfY2xhaW1zGAYgAygJEhoKEnBhc3NfYXV0aG9yaXphdGlvbhgHIAEoCBISCgpsb2dfYm9kaWVzGAggASgIEhcKD2FsbG93X3dlYnNvY2tldBgJIAEoCBIOCgZwcmVzZXQYCiABKAkSFgoOaGVhZGVyX3Nzb19hY2sYCyABKAgSHAoUaGVhZGVyX3Nzb19hbGxvd2xpc3QYDCABKAgSNgoKcm9sZV9ydWxlcxgNIAMoCzIiLndlcmJvdC5jb25uZWN0b3Iuc2l0ZS52MS5Sb2xlUnVsZSIpCghSb2xlUnVsZRIPCgd0ZWFtX2lkGAEgASgJEgwKBHJvbGUYAiABKAki0QEKClByZXNldEluZm8SEAoIc3NvX21vZGUYASABKAkSEwoLbWluX3ZlcnNpb24YAiABKAkSFAoMcGFpZF9lZGl0aW9uGAMgASgJEg0KBXJvbGVzGAQgAygJEhoKEnVuYXZhaWxhYmxlX3JlYXNvbhgFIAEoCRIQCgh1cHN0cmVhbRgGIAEoCRIXCg9jcmVkZW50aWFsX2tpbmQYByABKAkSFAoMaGVhZGVyX2NoZWNrGAggASgJEhoKEmNyZWRlbnRpYWxfaGVhZGVycxgJIAMoCULqAQocY29tLndlcmJvdC5jb25uZWN0b3Iuc2l0ZS52MUIJU2l0ZVByb3RvUAFaPGdpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L2Nvbm5lY3Rvci9zaXRlL3YxO3NpdGV2MaICA1dDU6oCGFdlcmJvdC5Db25uZWN0b3IuU2l0ZS5WMcoCGFdlcmJvdFxDb25uZWN0b3JcU2l0ZVxWMeICJFdlcmJvdFxDb25uZWN0b3JcU2l0ZVxWMVxHUEJNZXRhZGF0YeoCG1dlcmJvdDo6Q29ubmVjdG9yOjpTaXRlOjpWMWIGcHJvdG8z");
 
 /**
  * Config is a web application behind the gateway, reached through the apps
@@ -55,7 +55,8 @@ export type Config = Message<"werbot.connector.site.v1.Config"> & {
   jwt: boolean;
 
   /**
-   * claims added to the assertion, a subset of {email, groups}; needs jwt
+   * claims added to the assertion, a subset of {email, groups}; needs jwt or a
+   * preset of mode "jwt"
    *
    * @generated from field: repeated string jwt_claims = 6;
    */
@@ -81,6 +82,36 @@ export type Config = Message<"werbot.connector.site.v1.Config"> & {
    * @generated from field: bool allow_websocket = 9;
    */
   allowWebsocket: boolean;
+
+  /**
+   * built-in application preset; empty: none
+   *
+   * @generated from field: string preset = 10;
+   */
+  preset: string;
+
+  /**
+   * the admin accepts that the application trusts an identity header; required
+   * by a preset of mode "header"
+   *
+   * @generated from field: bool header_sso_ack = 11;
+   */
+  headerSsoAck: boolean;
+
+  /**
+   * the application accepts the identity header from the gateway's addresses
+   * only; a preset of header_check "allowlist"
+   *
+   * @generated from field: bool header_sso_allowlist = 12;
+   */
+  headerSsoAllowlist: boolean;
+
+  /**
+   * application roles by team, the first match wins; at most 32
+   *
+   * @generated from field: repeated werbot.connector.site.v1.RoleRule role_rules = 13;
+   */
+  roleRules: RoleRule[];
 };
 
 /**
@@ -89,4 +120,107 @@ export type Config = Message<"werbot.connector.site.v1.Config"> & {
  */
 export const ConfigSchema: GenMessage<Config> = /*@__PURE__*/
   messageDesc(file_werbot_connector_site_v1_site, 0);
+
+/**
+ * RoleRule gives the members of a team a role in the application.
+ *
+ * @generated from message werbot.connector.site.v1.RoleRule
+ */
+export type RoleRule = Message<"werbot.connector.site.v1.RoleRule"> & {
+  /**
+   * UUID, lower case, 36 characters
+   *
+   * @generated from field: string team_id = 1;
+   */
+  teamId: string;
+
+  /**
+   * 1–64 printable characters
+   *
+   * @generated from field: string role = 2;
+   */
+  role: string;
+};
+
+/**
+ * Describes the message werbot.connector.site.v1.RoleRule.
+ * Use `create(RoleRuleSchema)` to create a new message.
+ */
+export const RoleRuleSchema: GenMessage<RoleRule> = /*@__PURE__*/
+  messageDesc(file_werbot_connector_site_v1_site, 1);
+
+/**
+ * PresetInfo describes a built-in preset to a client.
+ *
+ * @generated from message werbot.connector.site.v1.PresetInfo
+ */
+export type PresetInfo = Message<"werbot.connector.site.v1.PresetInfo"> & {
+  /**
+   * jwt | header | oidc | token
+   *
+   * @generated from field: string sso_mode = 1;
+   */
+  ssoMode: string;
+
+  /**
+   * of the application
+   *
+   * @generated from field: string min_version = 2;
+   */
+  minVersion: string;
+
+  /**
+   * edition the sign-on needs
+   *
+   * @generated from field: string paid_edition = 3;
+   */
+  paidEdition: string;
+
+  /**
+   * of role_rules; empty: any
+   *
+   * @generated from field: repeated string roles = 4;
+   */
+  roles: string[];
+
+  /**
+   * empty: available
+   *
+   * @generated from field: string unavailable_reason = 5;
+   */
+  unavailableReason: string;
+
+  /**
+   * fixed origin of the API, or empty
+   *
+   * @generated from field: string upstream = 6;
+   */
+  upstream: string;
+
+  /**
+   * @generated from field: string credential_kind = 7;
+   */
+  credentialKind: string;
+
+  /**
+   * secret | allowlist | none, in mode "header"
+   *
+   * @generated from field: string header_check = 8;
+   */
+  headerCheck: string;
+
+  /**
+   * of a "headers" credential
+   *
+   * @generated from field: repeated string credential_headers = 9;
+   */
+  credentialHeaders: string[];
+};
+
+/**
+ * Describes the message werbot.connector.site.v1.PresetInfo.
+ * Use `create(PresetInfoSchema)` to create a new message.
+ */
+export const PresetInfoSchema: GenMessage<PresetInfo> = /*@__PURE__*/
+  messageDesc(file_werbot_connector_site_v1_site, 2);
 
