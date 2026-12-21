@@ -61,7 +61,7 @@ func relayRefusal(res *http.Response, err error) error {
 var relayAnswers = map[int]string{
 	http.StatusUnauthorized:       "the server did not accept the login, it expired or was revoked; run werbot login (401)",
 	http.StatusForbidden:          "the server requires a second factor; add one in the web UI and try again (403)",
-	http.StatusNotFound:           "no access to this gateway through the server, its relay is off, or no gateway is online (404)",
+	http.StatusNotFound:           "no access to this gateway through the server, its relay is off, or no gateway that supports the relay is online (404)",
 	http.StatusTooManyRequests:    "too many relayed connections; try again later (429)",
 	http.StatusServiceUnavailable: "the server cannot open the relay now; try again later (503)",
 }

@@ -86,7 +86,7 @@ func TestDialRelayErrors(t *testing.T) {
 		{401, "unauthenticated", "", "the server did not accept the login, it expired or was revoked; run werbot login (401)"},
 		{403, "mfa enrollment required\n", "", "the server requires a second factor; add one in the web UI and try again (403)"},
 		{403, testToken, "", "the server refused this login (403)"},
-		{404, "not found", "", "no access to this gateway through the server, its relay is off, or no gateway is online (404)"},
+		{404, "not found", "", "no access to this gateway through the server, its relay is off, or no gateway that supports the relay is online (404)"},
 		{429, testToken, "60", "too many connections; try again in 60 seconds (429)"},
 		{429, testToken, "soon", "too many relayed connections; try again later (429)"},
 		{429, testToken, "", "too many relayed connections; try again later (429)"},

@@ -103,7 +103,9 @@ func sshConfig(dir string, srv sshServer, login string, rs []*werbotv1.Accessibl
 }
 
 // writeKnownHosts rewrites path with the host key of every gateway in rs, once
-// each, under the address the client checks it for (connectcli.HostKeyAddr).
+// each, under the address the client checks it for (connectcli.HostKeyAddr). A
+// pool with a relay and an address keeps the name of its relay as a second one:
+// a config printed while it had the relay alone has that HostKeyAlias.
 func writeKnownHosts(path string, rs []*werbotv1.AccessibleResource) error {
 	var lines []string
 	for _, r := range rs {
@@ -114,7 +116,11 @@ func writeKnownHosts(path string, rs []*werbotv1.AccessibleResource) error {
 		if err != nil {
 			return fmt.Errorf("host key of %s: %w", r.GetName(), err)
 		}
-		line := knownhosts.Line([]string{hostKeyAlias(r)}, key)
+		names := []string{hostKeyAlias(r)}
+		if relay := connectcli.HostKeyAddr(connectcli.Endpoint{RelayURL: r.GetRelayUrl()}); relay != "" {
+			names = append(names, knownhosts.Normalize(relay))
+		}
+		line := knownhosts.Line(slices.Compact(names), key)
 		if !slices.Contains(lines, line) {
 			lines = append(lines, line)
 		}

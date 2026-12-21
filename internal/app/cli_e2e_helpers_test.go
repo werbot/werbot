@@ -1,18 +1,26 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"net"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/cli"
 	"github.com/werbot/werbot/internal/clientauth"
 )
 
@@ -123,4 +131,45 @@ func run(c *gossh.Client, cmd string) (string, error) {
 	defer sess.Close() //nolint:errcheck // closed by the server after exit
 	b, err := sess.Output(cmd)
 	return string(b), err
+}
+
+// openSSH is the system's ssh with a config that werbot ssh-config printed.
+type openSSH struct{ config, dest string }
+
+// run runs "echo hi" on srv and returns the output, stderr included.
+func (o openSSH) run(t *testing.T) (string, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "ssh_config")
+	require.NoError(t, os.WriteFile(path, []byte(o.config), 0o600))
+	out, err := exec.CommandContext(t.Context(), "ssh", "-F", path, "-o", "BatchMode=yes", o.dest, "echo", "hi").CombinedOutput() //nolint:gosec // test temp config and loopback host
+	return string(out), err
+}
+
+// openSSHWorks runs "echo hi" on srv with the profile of home, through the
+// config of werbot ssh-config, which it returns, and through werbot ssh.
+func (s *stack) openSSHWorks(t *testing.T, home string) openSSH {
+	t.Helper()
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("ssh is not in PATH")
+	}
+	self, err := os.Executable()
+	require.NoError(t, err)
+	bin := t.TempDir()
+	require.NoError(t, os.Symlink(self, filepath.Join(bin, "werbot")))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("WERBOT_HOME", home) // ssh hands it to its ProxyCommand
+	host, _, err := net.SplitHostPort(strings.TrimPrefix(s.url, "http://"))
+	require.NoError(t, err)
+
+	var cfg, stdout bytes.Buffer
+	getenv := env(map[string]string{"WERBOT_HOME": home})
+	require.NoError(t, cli.Run(t.Context(), []string{"ssh-config"}, getenv, &cfg))
+	c := openSSH{config: cfg.String(), dest: "srv." + host}
+	out, err := c.run(t)
+	require.NoError(t, err, "%s\nconfig:\n%s", out, c.config)
+	assert.Equal(t, "hi\n", out)
+
+	require.NoError(t, cli.Run(t.Context(), []string{"ssh", "srv", "--", "echo", "hi"}, getenv, &stdout))
+	assert.Equal(t, "hi\n", stdout.String())
+	return c
 }

@@ -21,7 +21,7 @@ import (
 
 const (
 	// relayPlacements bounds the dials that look for gw1: a ticket picks a
-	// random instance (1 in 2 each time), and every dial counts against the 30
+	// random instance (1 in 2 each time), and every dial counts against alice's
 	// opens per minute of the relay.
 	relayPlacements = 24
 	relayDial       = 15 * time.Second // one login over the relay

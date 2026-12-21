@@ -52,7 +52,7 @@ func fuzzServer(f *testing.F, own uuid.UUID) (srv *httptest.Server, limited *ato
 		Config{InstanceID: uuid.New()}, slog.New(slog.DiscardHandler))
 	r.registered.Store(true)
 	limited = &atomic.Bool{}
-	r.allow = func(context.Context, string) (bool, error) { return !limited.Load(), nil }
+	r.allow = func(context.Context, string, int) (bool, error) { return !limited.Load(), nil }
 	anyone, member := sshRoute(r, nil), sshRoute(r, &cli)
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("Authorization") == fuzzToken { // identity.Middleware sets the principal of a valid token

@@ -68,7 +68,7 @@ func TestProxyRelayRefused(t *testing.T) {
 	h := newHarness(t)
 	h.resources[0].SshAddress, h.resources[0].RelayUrl = "", "ws"+strings.TrimPrefix(h.srv.URL, "http")+"/v1/ssh/"+uuid.NewString()
 	err := h.run("proxy", "db") // the harness has no relay: 404
-	assert.ErrorContains(t, err, "no gateway is online (404)")
+	assert.ErrorContains(t, err, "no gateway that supports the relay is online (404)")
 	assert.NotContains(t, err.Error(), "Bearer")
 	assert.NotContains(t, err.Error(), "access\"")
 }

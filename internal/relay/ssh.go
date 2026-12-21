@@ -14,10 +14,12 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
-// Opens of SSH relays allowed per client address.
+// Opens of SSH relays allowed per client address within RelayOpenWindow: for
+// each user with a token, and for all requests without one together.
 const (
-	RelayOpenLimit  = 30
-	RelayOpenWindow = time.Minute
+	RelayUserOpenLimit = 120
+	RelayOpenLimit     = 30
+	RelayOpenWindow    = time.Minute
 )
 
 var errNoClientIP = errors.New("no client address")
@@ -41,8 +43,8 @@ func (r *Relay) SSHHandler() http.Handler {
 		if !r.countOpen(w, req) {
 			return
 		}
-		p, ok := principal.From(req.Context())
-		if !ok || p.AuthMethod != principal.AuthMethodOAuth {
+		p, ok := tokenPrincipal(req.Context())
+		if !ok {
 			r.reject("auth")
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
@@ -57,15 +59,26 @@ func (r *Relay) SSHHandler() http.Handler {
 	})
 }
 
-// countOpen counts the open for the client's address and reports whether it
-// may go on; otherwise it answered.
+// tokenPrincipal is the principal of a CLI or run token; false for any other
+// request. A run token is its sponsor's: it has the sponsor's UserID.
+func tokenPrincipal(ctx context.Context) (principal.Principal, bool) {
+	p, ok := principal.From(ctx)
+	return p, ok && p.AuthMethod == principal.AuthMethodOAuth
+}
+
+// countOpen counts the open for the client's address, with a token for its
+// user there, and reports whether it may go on; otherwise it answered.
 func (r *Relay) countOpen(w http.ResponseWriter, req *http.Request) bool {
 	ip := clientip.From(req.Context())
 	if !ip.IsValid() { // the network rules would have nothing to decide on
 		r.unavailable(w, errNoClientIP)
 		return false
 	}
-	ok, err := r.allow(req.Context(), "relay:"+ip.String())
+	key, limit := "relay:"+ip.String(), RelayOpenLimit
+	if p, ok := tokenPrincipal(req.Context()); ok {
+		key, limit = key+":"+p.UserID.String(), RelayUserOpenLimit
+	}
+	ok, err := r.allow(req.Context(), key, limit)
 	if err != nil {
 		r.unavailable(w, err)
 		return false

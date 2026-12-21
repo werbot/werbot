@@ -103,7 +103,7 @@ type Relay struct {
 	mux     *http.ServeMux            // internal listener routes, behind internalHandler
 	tr      *http.Transport           // client of the other replicas' listeners
 	// allow counts an SSH open under key: rate.Allow; the fuzz test has no database
-	allow func(ctx context.Context, key string) (bool, error)
+	allow func(ctx context.Context, key string, limit int) (bool, error)
 
 	key ed25519.PrivateKey // client key of this replica, in memory only
 	csr []byte             // its CSR, signed again on every TLS handshake
@@ -143,8 +143,8 @@ func New(pool *pgxpool.Pool, ca *tlsca.CA, tickets Tickets, cfg Config, logger *
 	for _, kind := range []string{slotWeb, slotSSH} {
 		r.slots[kind] = r.reg.Gauge("werbot_relay_streams", "SSH and browser streams and remote bridges held by this replica.", "kind", kind)
 	}
-	r.allow = func(ctx context.Context, key string) (bool, error) {
-		return rate.Allow(ctx, pool, key, RelayOpenLimit, RelayOpenWindow)
+	r.allow = func(ctx context.Context, key string, limit int) (bool, error) {
+		return rate.Allow(ctx, pool, key, limit, RelayOpenWindow)
 	}
 	r.tr = r.transport()
 	path, pipes := relayv1connect.NewRelayServiceHandler(pipeService{r},

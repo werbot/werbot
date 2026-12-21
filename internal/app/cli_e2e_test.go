@@ -6,9 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -204,31 +202,8 @@ func TestE2ERefreshReuseRevokes(t *testing.T) {
 }
 
 func TestE2EOpenSSHConfig(t *testing.T) {
-	if _, err := exec.LookPath("ssh"); err != nil {
-		t.Skip("ssh is not in PATH")
-	}
 	s, _ := cliStack(t)
 	home, p := s.cliLogin(t, false)
 	s.certReady(t, home, p)
-	ctx, getenv := context.Background(), env(map[string]string{"WERBOT_HOME": home})
-	self, err := os.Executable()
-	require.NoError(t, err)
-	bin := t.TempDir()
-	require.NoError(t, os.Symlink(self, filepath.Join(bin, "werbot")))
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("WERBOT_HOME", home) // ssh hands it to its ProxyCommand
-
-	var cfg bytes.Buffer
-	require.NoError(t, cli.Run(ctx, []string{"ssh-config"}, getenv, &cfg))
-	path := filepath.Join(t.TempDir(), "ssh_config")
-	require.NoError(t, os.WriteFile(path, cfg.Bytes(), 0o600))
-	host, _, err := net.SplitHostPort(strings.TrimPrefix(s.url, "http://"))
-	require.NoError(t, err)
-	out, err := exec.CommandContext(ctx, "ssh", "-F", path, "-o", "BatchMode=yes", "srv."+host, "echo", "hi").CombinedOutput() //nolint:gosec // test temp config and loopback host
-	require.NoError(t, err, "%s\nconfig:\n%s", out, cfg.String())
-	assert.Equal(t, "hi\n", string(out))
-
-	var stdout bytes.Buffer
-	require.NoError(t, cli.Run(ctx, []string{"ssh", "srv", "--", "echo", "hi"}, getenv, &stdout))
-	assert.Equal(t, "hi\n", stdout.String())
+	s.openSSHWorks(t, home)
 }

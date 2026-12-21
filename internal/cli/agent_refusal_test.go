@@ -38,7 +38,7 @@ func TestRunRelayClientRefusals(t *testing.T) {
 		{403, "agent is frozen: permission denied", "the server refused the agent run: the agent is frozen (403)", true},
 		{403, "agent is locked: permission denied", "the server refused the agent run: the agent or the run is locked (403)", true},
 		{403, "blocked by a proxy", "the server refused this login (403)", false},
-		{404, "not found", "no gateway is online (404)", false},
+		{404, "not found", "no gateway that supports the relay is online (404)", false},
 		{503, "try again later", "try again later (503)", false},
 	} {
 		status, body = tc.status, tc.body

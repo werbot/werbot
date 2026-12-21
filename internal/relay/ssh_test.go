@@ -63,20 +63,6 @@ func TestRelayUnauthenticated(t *testing.T) {
 	assert.EqualValues(t, 3, rejected(t, r, "auth"))
 }
 
-// Every open counts for its address, also one without a token: over the limit
-// it learns only that.
-func TestRelayCountsBeforeAuth(t *testing.T) {
-	r, spy := idleSSH(t, nil)
-	keys, within := []string{}, true
-	r.allow = func(_ context.Context, key string) (bool, error) { keys = append(keys, key); return within, nil }
-	srv := serveSSH(t, r, nil)
-	assert.Equal(t, http.StatusUnauthorized, refusedSSH(t, srv, uuid.NewString()).status)
-	assert.Equal(t, []string{"relay:" + sshIP}, keys)
-	within = false
-	assert.Equal(t, http.StatusTooManyRequests, refusedSSH(t, srv, uuid.NewString()).status)
-	assert.Empty(t, spy.list())
-}
-
 // A pool the caller cannot reach answers like one that cannot exist, issues
 // no ticket and tells no gateway.
 func TestRelayRejectsForeignPool(t *testing.T) {
@@ -112,35 +98,10 @@ func TestRelayCheckFails(t *testing.T) {
 	assert.NotContains(t, got.body, "db down")
 	assert.Equal(t, []string{"check " + pool.String()}, spy.list(), "no ticket")
 
-	r.allow = func(context.Context, string) (bool, error) { return false, errors.New("db down") }
+	r.allow = func(context.Context, string, int) (bool, error) { return false, errors.New("db down") }
 	got = refusedSSH(t, serveSSH(t, r, &cli), pool.String())
 	assert.Equal(t, http.StatusServiceUnavailable, got.status, "an uncounted open is refused")
 	assert.Len(t, spy.list(), 1)
-}
-
-// The 31st open of an address within a minute is refused before the pool is
-// looked up; another address goes on.
-func TestRelayRateLimitPerIP(t *testing.T) {
-	c, spy, g := wsRelay(t, nil)
-	b := c.rs[0]
-	srv := serveSSH(t, b, &cli)
-	// 29 opens are counted already, in this window and the next: the test may cross into it
-	_, err := c.sys.Exec(t.Context(), `INSERT INTO rate_limit (key, window_start, count)
-		SELECT 'relay:' || $1, date_trunc('minute', now()) + n * interval '1 minute', 29 FROM generate_series(0, 1) n`, sshIP)
-	require.NoError(t, err)
-
-	mustSSH(t, srv, uuid.New())
-	take(t, g.ids)
-	n := len(spy.list())
-	got := refusedSSH(t, srv, uuid.NewString())
-	assert.Equal(t, http.StatusTooManyRequests, got.status)
-	assert.Equal(t, "60", got.header.Get("Retry-After"))
-	assert.Len(t, spy.list(), n, "no pool lookup, no ticket")
-	assert.EqualValues(t, 1, rejected(t, b, "rate"))
-
-	c2, _, err := dialSSH(t, srv, uuid.NewString(), "203.0.113.8") //nolint:bodyclose // websocket.Dial owns the body
-	require.NoError(t, err, "another address")
-	_ = c2.CloseNow()
 }
 
 // Without a client address the network rules have nothing to decide on: the

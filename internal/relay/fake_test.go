@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -213,36 +211,6 @@ func newCluster(t testing.TB, n int, tune func(i int, r *Relay)) *cluster {
 		c.stops = append(c.stops, start(t, r))
 	}
 	return c
-}
-
-// metric is the value of one series of r's registry; 0 when absent.
-func metric(t testing.TB, r *Relay, series string) int64 {
-	t.Helper()
-	return metricOr(t, r, series, 0)
-}
-
-// metricOr is metric with the value of an absent series.
-func metricOr(t testing.TB, r *Relay, series string, absent int64) int64 {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	r.reg.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
-	for line := range strings.Lines(rec.Body.String()) {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), series+" "); ok {
-			n, err := strconv.ParseInt(v, 10, 64)
-			require.NoError(t, err)
-			return n
-		}
-	}
-	return absent
-}
-
-// streams is every slot r holds, of both kinds.
-func streams(t testing.TB, r *Relay) int64 {
-	return metric(t, r, `werbot_relay_streams{kind="web"}`) + metric(t, r, `werbot_relay_streams{kind="ssh"}`)
-}
-
-func rejected(t *testing.T, r *Relay, reason string) int64 {
-	return metric(t, r, `werbot_relay_rejected_total{reason="`+reason+`"}`)
 }
 
 // readData is the next frame of p, within wait; it must be data.

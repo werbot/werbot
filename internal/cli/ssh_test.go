@@ -127,12 +127,16 @@ func TestSSHConfigProxyAll(t *testing.T) {
 		{Name: "lab", Kinds: kinds, RelayUrl: relayGateway, HostKey: line},
 		{Name: "lost", Kinds: kinds, HostKey: line},
 	}
-	aliases := []string{"[gw.example.com]:2222", "plain.example.com", "[gw.example.com]:443", "werbot-relay-7c1f1bb0-5a0f-4a55-9d3a-0a2f3c4d5e6f"}
+	const relay = "werbot-relay-7c1f1bb0-5a0f-4a55-9d3a-0a2f3c4d5e6f"
+	aliases := []string{"[gw.example.com]:2222", "plain.example.com", "[gw.example.com]:443", relay}
 	got := sshConfig("dir", testServer, "alice", rs)
 	var known strings.Builder
 	for i, alias := range aliases {
 		name := rs[i].GetName()
 		assert.Contains(t, got, "Host "+name+".werbot.example.com\n  HostName "+name+".werbot.example.com\n  HostKeyAlias "+alias+"\n  ProxyCommand werbot proxy --server https://werbot.example.com "+name+"\n  User alice+"+name+"\n")
+		if alias != relay {
+			alias += "," + relay // for a config printed before the pool got the address
+		}
 		known.WriteString(alias + " " + line)
 	}
 	assert.Equal(t, len(aliases), strings.Count(got, "ProxyCommand"))
