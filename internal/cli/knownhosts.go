@@ -27,16 +27,17 @@ func hostKeyAlias(r *werbotv1.AccessibleResource) string {
 // knownHosts is a known_hosts with the host key of the gateway of every resource
 // in rs of srv, under two names: the address of the pool (werbot connect,
 // agent runs, configs of werbot 1.2) and the name of the resource (werbot ssh
-// and ssh-config).
+// and ssh-config). A resource whose name breaks the server's rule (resourceName)
+// has no line: the name goes into the file as it is.
 func knownHosts(srv sshServer, rs []*werbotv1.AccessibleResource) ([]byte, error) {
 	var b bytes.Buffer
 	for _, r := range rs {
-		if connectcli.HostKeyAddr(endpoint(r)) == "" || r.GetHostKey() == "" {
+		if connectcli.HostKeyAddr(endpoint(r)) == "" || r.GetHostKey() == "" || !resourceName.MatchString(r.GetName()) {
 			continue
 		}
 		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(r.GetHostKey()))
 		if err != nil {
-			return nil, fmt.Errorf("host key of %s: %w", printable(r.GetName()), err)
+			return nil, fmt.Errorf("host key of %s: %w", r.GetName(), err)
 		}
 		b.WriteString(knownhosts.Line([]string{hostKeyAlias(r), srv.hostKeyName(r.GetName())}, key) + "\n")
 	}

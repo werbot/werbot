@@ -12,6 +12,8 @@ Runbook for the `deb` and `rpm` repositories that `install.sh` and the Linux tab
 
 Without them the command of the Linux tab does not work. Docker and Helm do not depend on this page. `release.yml` enforces what it can know: the job `pkg-key` stops a stable tag before anything is published while `deploy/pkg/werbot.asc` is empty, is not a public key or holds fewer than two valid signing subkeys (a pre-release tag only warns). It cannot read the secrets, so whether `PKG_GPG_KEY` belongs to that file is checked by the job `pkg-repo` (after the release) and, before the tag, by the rehearsal of step 7. A missing secret fails `pkg-repo`. The release itself is out by then, but the Linux command of its servers finds no package until you set the secrets and run the job again.
 
+The repository holds stable versions only, so a release candidate server (`1.3.0-rc.N`) cannot test the one-command Linux install: its `install.sh` asks for the newest package, which is the previous stable one or none. Test the install after the stable tag, or on the candidate tree with `make packages pkg-check pkg-repo-local` and the rehearsal of step 7.
+
 ## What you need
 
 - A machine that stays offline for step 1 and 2 (a laptop that you disconnect is enough) with GnuPG 2.2 or newer and a dedicated GnuPG directory, as the commands use, not your daily keyring.

@@ -5,9 +5,11 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,17 +183,47 @@ func TestKnownHostsKeyChange(t *testing.T) {
 	assert.Contains(t, h.errOut.String(), ssh.FingerprintSHA256(last), "ssh-config announces it too")
 }
 
-// A resource name of the server cannot draw on the terminal or add a line to
-// what werbot says about its key.
+// A broken host key is an error that names the resource. What werbot says about
+// a key change cannot draw on the terminal or add a line, whatever name it gets.
 func TestKnownHostsMessagesPrintable(t *testing.T) {
-	const name = "db\x1b[31m\nweb"
-	_, err := knownHosts(testServer, []*werbotv1.AccessibleResource{{Name: name, SshAddress: "gw:22", HostKey: "broken"}})
-	require.ErrorContains(t, err, "host key of db?[31m?web: ")
+	_, err := knownHosts(testServer, []*werbotv1.AccessibleResource{{Name: "db", SshAddress: "gw:22", HostKey: "broken"}})
+	require.ErrorContains(t, err, "host key of db: ")
 
+	const name = "db\x1b[31m\nweb"
 	var said strings.Builder
 	alias := testServer.hostKeyName(name)
 	announceKeyChanges(&said, testServer, []*werbotv1.AccessibleResource{{Name: name}}, map[string][]string{alias: {"A"}}, map[string][]string{alias: {"B"}})
 	assert.Equal(t, "werbot: the gateway key of db?[31m?web changed: A before, B now\n", said.String())
+}
+
+// A name the server cannot have (a line break, a comma, a space) adds no line
+// and no name to known_hosts, whatever it carries; the other resources keep
+// theirs, and an announced key change is still only of a resource that has a line.
+func TestKnownHostsSkipsNamesTheServerCannotHave(t *testing.T) {
+	good := func(name, addr string, key ssh.PublicKey) *werbotv1.AccessibleResource {
+		return &werbotv1.AccessibleResource{Name: name, SshAddress: addr, HostKey: string(ssh.MarshalAuthorizedKey(key))}
+	}
+	build := func(key ssh.PublicKey) []*werbotv1.AccessibleResource {
+		rs := []*werbotv1.AccessibleResource{good("db", "gw1:22", key), good("web", "gw2:22", key)}
+		for i, bad := range []string{"x\n* ssh-ed25519 AAAA", "a,b", "a b", "BIG"} {
+			rs = append(rs, good(bad, "bad"+strings.Repeat("x", i+1)+":22", key))
+		}
+		return rs
+	}
+	first, second := newPub(t), newPub(t)
+	before, now := build(first), build(second)
+
+	old, err := knownHosts(testServer, before)
+	require.NoError(t, err)
+	hosts, err := knownHosts(testServer, now)
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(string(hosts), "\n"), "a line for db and web only")
+	assert.ElementsMatch(t, []string{hostKeyAlias(now[0]), testServer.hostKeyName("db"), hostKeyAlias(now[1]), testServer.hostKeyName("web")},
+		slices.Collect(maps.Keys(hostKeys(hosts))))
+
+	var said strings.Builder
+	announceKeyChanges(&said, testServer, now, hostKeys(old), hostKeys(hosts))
+	assert.Equal(t, "werbot: the gateway key of db, web changed: "+ssh.FingerprintSHA256(first)+" before, "+ssh.FingerprintSHA256(second)+" now\n", said.String())
 }
 
 // A reader never sees a half of known_hosts: the file is replaced, and one that
