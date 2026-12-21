@@ -200,7 +200,7 @@ func (r *Relay) keepAlive(ctx context.Context, host string, srv *http.Server, er
 			r.closeAll()
 			sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
-			_ = srv.Shutdown(sctx)
+			_ = httpserver.Shutdown(sctx, srv)
 			<-errc
 			return nil
 		}

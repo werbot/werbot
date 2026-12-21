@@ -214,7 +214,7 @@ func Run(ctx context.Context, cfg Config, ui fs.FS, logger *slog.Logger) error {
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	for _, s := range servers {
-		if serr := s.Shutdown(sctx); serr != nil {
+		if serr := httpserver.Shutdown(sctx, s); serr != nil {
 			logger.Error("server shutdown", "addr", s.Addr, "error", serr)
 		}
 	}

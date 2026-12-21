@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/internal/tunnel"
@@ -90,7 +91,7 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 	}
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	err = srv.Shutdown(sctx)
+	err = httpserver.Shutdown(sctx, srv)
 	if serr := <-errc; !errors.Is(serr, http.ErrServerClosed) && err == nil {
 		err = serr
 	}

@@ -3,6 +3,7 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"sync/atomic"
@@ -38,6 +39,25 @@ func Listen(servers []*http.Server) ([]net.Listener, error) {
 		lns = append(lns, ln)
 	}
 	return lns, nil
+}
+
+// shutdownRetry is how long Shutdown waits before it tells the connections
+// again.
+const shutdownRetry = 500 * time.Millisecond
+
+// Shutdown is srv.Shutdown until ctx ends, called again every shutdownRetry.
+// One call sends GOAWAY only to the HTTP/2 connections it finds when it starts
+// and never closes one by itself: a client whose handshake ends a moment later
+// would hold it until ctx ends. The next call finds that connection.
+func Shutdown(ctx context.Context, srv *http.Server) error {
+	for {
+		try, cancel := context.WithTimeout(ctx, shutdownRetry)
+		err := srv.Shutdown(try)
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+			return err
+		}
+	}
 }
 
 // Health is the liveness probe: always 200. It never pings the DB and ignores drain.

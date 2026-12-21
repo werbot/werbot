@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/werbot/werbot/internal/platform/config"
@@ -101,10 +102,11 @@ func (r *running) wait(ctx context.Context) (err error) {
 
 // stop shuts down what serve started, once /readyz drains and the embedded
 // gateway's context ended: it lets the embedded gateway drain its sessions
-// (it still needs the tunnel), closes the tunnel streams, ends pctx, waits
-// for the relay (its browser streams close and its replica row goes), shuts
-// the HTTP servers down, waits for the gateway tunnel, the NOTIFY listener
-// and the license reloader, and stops River, each within 10s.
+// (it still needs the tunnel), closes the tunnel streams, ends pctx (the
+// gateway tunnel starts to shut down), waits for the relay (its browser streams
+// close and its replica row goes), shuts the HTTP servers down, all at once,
+// waits for the gateway tunnel, the NOTIFY listener and the license reloader,
+// and stops River, each within 10s.
 func (r *running) stop(ctx context.Context, pcancel context.CancelFunc, s *services, gatewayAddr string, logger *slog.Logger) {
 	if !r.embeddedDone {
 		if gerr := <-r.embedded; gerr != nil {
@@ -116,11 +118,15 @@ func (r *running) stop(ctx context.Context, pcancel context.CancelFunc, s *servi
 	<-r.relayDone // its WebSockets closed and its row removed
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	var servers sync.WaitGroup
 	for _, srv := range r.servers {
-		if serr := srv.Shutdown(sctx); serr != nil {
-			logger.Error("server shutdown", "addr", srv.Addr, "error", serr)
-		}
+		servers.Go(func() {
+			if serr := httpserver.Shutdown(sctx, srv); serr != nil {
+				logger.Error("server shutdown", "addr", srv.Addr, "error", serr)
+			}
+		})
 	}
+	servers.Wait()
 	if !r.planeDone {
 		if perr := <-r.plane; perr != nil {
 			logger.Error("gateway tunnel shutdown", "addr", gatewayAddr, "error", perr)
