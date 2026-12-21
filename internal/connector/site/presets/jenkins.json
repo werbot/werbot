@@ -4,10 +4,10 @@
   "sso_mode": "jwt",
   "inject": {"credential": "none"},
   "path_rules": [
-    {"glob": "/script", "class": "admin"},
-    {"glob": "/scriptText", "class": "admin"},
-    {"glob": "/**/script", "class": "admin"},
-    {"glob": "/**/scriptText", "class": "admin"},
+    {"glob": "/script/**", "class": "admin"},
+    {"glob": "/scriptText/**", "class": "admin"},
+    {"glob": "/**/script/**", "class": "admin"},
+    {"glob": "/**/scriptText/**", "class": "admin"},
     {"glob": "/manage**", "class": "admin"}
   ],
   "default_port": 8080,

@@ -185,7 +185,7 @@ func TestPresetPathRules(t *testing.T) {
 		"rancher":        rancher,
 		"rancher-oidc":   rancher,
 		"argocd":         {"POST /api/v1/applications/*/sync admin", "* /api/v1/account/*/token admin"},
-		"jenkins":        {"* /script admin", "* /scriptText admin", "* /**/script admin", "* /**/scriptText admin", "* /manage** admin"},
+		"jenkins":        {"* /script/** admin", "* /scriptText/** admin", "* /**/script/** admin", "* /**/scriptText/** admin", "* /manage** admin"},
 		"gitea":          {"* /api/v1/admin/** admin", "* /admin/** admin", "* /-/admin/** admin"},
 		"hetzner": {
 			"POST /v1/servers/*/actions/{reset_password,enable_rescue,request_console} secrets",

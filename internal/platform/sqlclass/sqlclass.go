@@ -33,6 +33,7 @@ const (
 // Options tune one classification.
 type Options struct {
 	SecretTables []string // globs over "schema.table" (path.Match)
+	Preset       string   // application preset of a "site" resource, "" is none
 }
 
 // Result is the classification of one text. Classes are ascending and never
