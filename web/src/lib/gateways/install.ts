@@ -6,9 +6,12 @@ const release = (version: string) => /^\d+\.\d+\.\d+$/.test(version);
 // any other version (dev, snapshots, none) has neither, and only the Community image has `latest`
 const tag = (version: string) => (release(version) || /^\d+\.\d+\.\d+-rc\.\d+$/.test(version) ? `v${version}` : undefined);
 
-/** The Linux command; hostToken also registers the machine as an SSH host of the pool. */
-export const installCommand = (webURL: string, token: string, hostToken?: string): string =>
-	`curl -fsSL ${webURL}/install.sh | sudo sh -s -- --token ${token}${hostToken ? ` --with-host ${hostToken}` : ''}`;
+// the rule of check_server in deploy/install.sh: over plain http only from this machine
+const installable = /^(https:\/\/.|http:\/\/(localhost|\[::1\]|127\.[\d.]*)(:\d*)?(\/|$))/;
+
+/** The Linux command; hostToken also registers the machine as an SSH host of the pool. undefined: install.sh refuses this server address. */
+export const installCommand = (webURL: string, token: string, hostToken?: string): string | undefined =>
+	installable.test(webURL) ? `curl -fsSL ${webURL}/install.sh | sudo sh -s -- --token ${token}${hostToken ? ` --with-host ${hostToken}` : ''}` : undefined;
 
 /** undefined: no public image fits the version (Enterprise development build). */
 export function dockerCommand(webURL: string, token: string, version: string, edition?: string): string | undefined {

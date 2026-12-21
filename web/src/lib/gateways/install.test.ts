@@ -9,6 +9,36 @@ test('the Linux command passes the token, and the host token only when asked', (
 	expect(installCommand(web, token, 'wht_xyz')).toBe('curl -fsSL https://werbot.example.com/install.sh | sudo sh -s -- --token wjt_abc --with-host wht_xyz');
 });
 
+// the addresses of TestInstallScriptPlainHTTP (internal/app): the script refuses what has no command here
+test('the Linux command exists for https, and for plain http only when the server is on a loopback address', () => {
+	for (const url of [
+		'https://ui.example.test',
+		'https://ui.example.test/werbot',
+		'http://127.0.0.1:8080',
+		'http://127.0.0.1',
+		'http://localhost',
+		'http://localhost:8080',
+		'http://[::1]',
+		'http://[::1]:8080/werbot'
+	]) {
+		expect(installCommand(url, token), url).toBe(`curl -fsSL ${url}/install.sh | sudo sh -s -- --token wjt_abc`);
+	}
+	for (const url of [
+		'http://ui.example.test',
+		'http://ui.example.test/127.0.0.1',
+		'http://127.0.0.1.example.test',
+		'http://localhost.example.test',
+		'http://localhost@ui.example.com',
+		'http://localhost:x@ui.example.com',
+		'http://10.0.0.1:8080',
+		'http://[::2]',
+		''
+	]) {
+		expect(installCommand(url, token), url).toBeUndefined();
+		expect(installCommand(url, token, 'wht_xyz'), url).toBeUndefined();
+	}
+});
+
 const run = 'docker run -d --name werbot-gateway --restart unless-stopped -v werbot-gateway:/var/lib/werbot -e WERBOT_GATEWAY_SERVER_URL=https://werbot.example.com -e WERBOT_GATEWAY_JOIN_TOKEN=wjt_abc';
 const helm = 'helm install werbot-gateway oci://ghcr.io/werbot/charts/werbot-gateway';
 const sets = '--set serverURL=https://werbot.example.com --set joinToken=wjt_abc';

@@ -165,7 +165,7 @@ read_files() {
 	is_token wjt_ "$token" || die "$token_file holds no gateway token (wjt_...)"
 	key=$WERBOT_KEY
 	[ -z "$repo_key" ] || key=$(cat "$repo_key") || die "cannot read $repo_key"
-	[ "$key" != "${key#*-----BEGIN PGP PUBLIC KEY BLOCK-----}" ] || die "$repo_key holds no public key in ASCII armor"
+	[ "$key" != "${key#*-----BEGIN PGP PUBLIC KEY BLOCK-----}" ] || die "${repo_key:-the key of this server} holds no public key in ASCII armor"
 }
 
 # check_identity: a gateway with an identity ignores the token. Token (after the dot) and ca.crt name the

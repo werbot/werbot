@@ -14,7 +14,7 @@ curl -fsSL https://werbot.example.com/install.sh | sudo sh -s -- --token wjt_...
 
 Every Werbot server serves `/install.sh` with its own address (`WERBOT_WEB_URL`), its version and the public key of the package repository filled in. Read it first if you like: `curl -fsSL https://werbot.example.com/install.sh | less`.
 
-The machine needs systemd, root, and Debian or Ubuntu (`apt`) or Rocky, RHEL, CentOS or Fedora (`dnf`), on `amd64` or `arm64`. The script is tested on Debian 13, Ubuntu 24.04 and Rocky 9. The server address must be `https://`; `http://` is accepted only for a loopback host. Any other system stops at `unsupported distribution`: use [Docker](#docker).
+The machine needs systemd, root, and Debian or Ubuntu (`apt`) or Rocky, RHEL, CentOS or Fedora (`dnf`), on `amd64` or `arm64`. The script is tested on Debian 13, Ubuntu 24.04 and Rocky 9. The server address must be `https://`; `http://` is accepted only for a loopback host, and for any other `http://` address the Linux tab shows no command. Any other system stops at `unsupported distribution`: use [Docker](#docker).
 
 The script checks everything it can before it changes anything. Then it:
 
@@ -74,7 +74,7 @@ The script never lowers the version silently: when a newer `werbot` is installed
 
 ## Packages
 
-The script installs the package `werbot` from the repository at `https://pkg.werbot.com`. You can do the same by hand. Each rpm and the repository metadata are signed, and a deb is checked by its hash in the signed index; compare the fingerprints of the key with [security.md](security.md#package-signing) before you trust it.
+The script installs the package `werbot` from the repository at `https://pkg.werbot.com`. You can do the same by hand, with the version of your server in place of `1.3.0`. Each rpm and the repository metadata are signed, and a deb is checked by its hash in the signed index; compare the fingerprints of the key with [security.md](security.md#package-signing) before you trust it.
 
 ```sh
 # Debian, Ubuntu
@@ -82,7 +82,7 @@ curl -fsSLO https://pkg.werbot.com/gpg.key
 gpg --show-keys --fingerprint gpg.key              # compare it
 sudo install -D -m 0644 gpg.key /etc/apt/keyrings/werbot.asc
 echo 'deb [signed-by=/etc/apt/keyrings/werbot.asc] https://pkg.werbot.com/apt stable main' | sudo tee /etc/apt/sources.list.d/werbot.list
-sudo apt-get update && sudo apt-get install werbot
+sudo apt-get update && sudo apt-get install werbot=1.3.0
 ```
 
 ```sh
@@ -92,7 +92,7 @@ gpg --show-keys --fingerprint gpg.key              # compare it
 sudo install -D -m 0644 gpg.key /etc/pki/rpm-gpg/RPM-GPG-KEY-werbot
 ```
 
-Then write `/etc/yum.repos.d/werbot.repo` and run `sudo dnf install werbot`:
+Then write `/etc/yum.repos.d/werbot.repo` and run `sudo dnf install werbot-1.3.0`:
 
 ```ini
 [werbot]
@@ -104,7 +104,7 @@ repo_gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-werbot
 ```
 
-The package holds `/usr/bin/werbot-server`, `/usr/bin/werbot`, the unit `werbot-gateway.service` and the directory `/etc/werbot`. It depends on `ca-certificates` and on the tools that make the user (`passwd` on Debian and Ubuntu, `shadow-utils` on Rocky), and it creates the user `werbot`. It does not start the service. Its version is the server version, for example `1.3.0`. Packages exist from 1.3.0 on. The repository keeps every release, so later an older gateway of your N-2 window installs by name (`apt-get install werbot=1.3.0`). For a gateway of 1.1 or 1.2 use [Docker](#docker).
+The package holds `/usr/bin/werbot-server`, `/usr/bin/werbot`, the unit `werbot-gateway.service` and the directory `/etc/werbot`. It depends on `ca-certificates` and on the tools that make the user (`passwd` on Debian and Ubuntu, `shadow-utils` on Rocky), and it creates the user `werbot`. It does not start the service. Its version is the server version, for example `1.3.0`. Packages exist from 1.3.0 on. The repository keeps every release, so an older version of your N-2 window stays installable too. For an Enterprise server take the newest package of its minor release: `apt-cache madison werbot` or `dnf list --showduplicates werbot` lists the versions. For a gateway of 1.1 or 1.2 use [Docker](#docker).
 
 To start the gateway, write the environment file, then enable the unit. The unit has `EnvironmentFile=/etc/werbot/gateway.env` and sets the data directory `/var/lib/werbot/gateway` itself:
 
@@ -114,6 +114,15 @@ sudo systemctl enable --now werbot-gateway
 ```
 
 Remove the token line when the instance shows online. Other settings of the gateway ([configuration.md](configuration.md#gateway-werbot-server-gateway)) go into the same file. The unit stops within `TimeoutStopSec=60`: the drain of 30 s plus up to 20 s for cancelled sessions and the recording spool. A longer `WERBOT_GATEWAY_DRAIN_TIMEOUT` needs a drop-in with a larger value.
+
+A command without a version installs the newest release, and so does a system-wide `apt upgrade` or `dnf upgrade`. It can move the gateway past the servers, which is not supported ([gateway.md](gateway.md#versions)), and it restarts a running gateway. To keep the version, hold the package:
+
+```sh
+sudo apt-mark hold werbot            # Debian, Ubuntu
+sudo dnf versionlock add werbot      # Rocky, RHEL, CentOS, Fedora
+```
+
+On Rocky, RHEL and CentOS `versionlock` comes with the package `python3-dnf-plugin-versionlock`. Lift the hold before every [upgrade](#upgrade), also one with the script: it does not override a hold, so it fails or keeps the installed version.
 
 The packages hold the Community gateway. A pool with Enterprise modules needs [Docker](#docker) or [Helm](#helm): an Enterprise server makes the script install the Community package, and sessions that need a module are then refused. The pool shows as degraded only when it also has online Enterprise instances ([enterprise.md](enterprise.md#mixed-gateway-pools)).
 
@@ -173,9 +182,25 @@ The chart starts a `StatefulSet` of gateways and, for `joinToken`, a Secret. It 
 
 Upgrade the servers first, then the gateways one instance at a time ([upgrading.md](upgrading.md#upgrade-a-cluster)). A gateway runs the server's version or one of the two minor releases before it ([gateway.md](gateway.md#versions)).
 
-- Script: run the command again with a token (every run needs one; an enrolled machine does not spend it). Add `--version` for another version than the server's. It restarts the gateway.
-- Packages: `sudo apt-get install --only-upgrade werbot` or `sudo dnf upgrade werbot`. The package restarts a running gateway.
+- Script: run the command again with a token (every run needs one; an enrolled machine does not spend it). Add `--version` for another version than the server's. It restarts the gateway. If you hold the package, lift the hold first.
+- Packages: install the version of the servers by name, as below. The package restarts a running gateway.
 - Docker: pull the new image, `docker stop -t 60 werbot-gateway && docker rm werbot-gateway`, then run the command again with the same volume. The identity needs no token.
 - Helm: `helm upgrade werbot-gateway oci://ghcr.io/werbot/charts/werbot-gateway --version <version> --reuse-values`. On Enterprise leave out `--version`, as the install does, and add `--set image.tag=v<server version>`.
+
+Packages, with servers on 1.4.0; leave out the first and the last command if you do not [hold](#packages) the package:
+
+```sh
+# Debian, Ubuntu
+sudo apt-mark unhold werbot
+sudo apt-get update && sudo apt-get install werbot=1.4.0
+sudo apt-mark hold werbot
+```
+
+```sh
+# Rocky, RHEL, CentOS, Fedora
+sudo dnf versionlock delete werbot
+sudo dnf install --refresh werbot-1.4.0
+sudo dnf versionlock add werbot
+```
 
 Every restart ends the sessions that are still open on that instance after the drain time.

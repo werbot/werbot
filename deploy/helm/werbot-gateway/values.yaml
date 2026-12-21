@@ -3,8 +3,8 @@ serverURL: ""
 
 # Pool join token of the Gateways page. Set exactly one of joinToken and existingSecret.
 # The token is spent on the first start; the identity then stays on the volume. A new token is needed
-# when the volume is lost, when a pod was down for more than 24 hours (the certificate expired) and
-# for every replica after the first when the token is single use. helm uninstall keeps the volume:
+# when the volume is lost, when a pod was down until its certificate expired (8 to 24 hours, depending
+# on its last renewal) and for every replica after the first when the token is single use. helm uninstall keeps the volume:
 # a reinstall uses the old identity and ignores the new token (kubectl delete pvc -l app.kubernetes.io/instance=<release> first).
 joinToken: ""
 # Name of a Secret that holds the token under the key WERBOT_GATEWAY_JOIN_TOKEN.

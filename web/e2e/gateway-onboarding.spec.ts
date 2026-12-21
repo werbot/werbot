@@ -1,7 +1,7 @@
-import { create, toBinary, type DescMessage, type MessageInitShape } from '@bufbuild/protobuf';
+import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape } from '@bufbuild/protobuf';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
-import { ListGatewaysResponseSchema } from '../src/lib/gen/werbot/v1/gateway_pb';
+import { CreateGatewayResponseSchema, ListGatewaysResponseSchema } from '../src/lib/gen/werbot/v1/gateway_pb';
 import { ListResourcesResponseSchema } from '../src/lib/gen/werbot/v1/resource_pb';
 import { GetFeaturesResponseSchema, GetVersionResponseSchema } from '../src/lib/gen/werbot/v1/system_pb';
 import { loginAsOwner } from './support/auth';
@@ -99,6 +99,26 @@ test('wizard creates pool and shows install command', async ({ page }) => {
 	await page.getByRole('button', { name: en.gateways_new_done }).click();
 	await expect(page).toHaveURL(/\/gateways$/);
 	await expect(page.getByRole('button', { name: POOL, exact: true })).toBeVisible();
+});
+
+test('plain-http server shows no Linux command', async ({ page }) => {
+	await loginAsOwner(page);
+	// the real pool, as a server with WERBOT_WEB_URL=http://ui.example.test returns it
+	await page.route('**/werbot.v1.GatewayService/CreateGateway', async (r) => {
+		const res = fromBinary(CreateGatewayResponseSchema, await (await r.fetch()).body());
+		if (res.gateway) res.gateway.relayUrl = `ws://ui.example.test/v1/ssh/${res.gateway.id}`;
+		await r.fulfill(proto(CreateGatewayResponseSchema, res));
+	});
+	await fillWizard(page, true);
+
+	await expect(page.getByRole('tab', { name: en.gateways_new_tab_linux })).toHaveAttribute('aria-selected', 'true');
+	await expect(page.getByText(en.gateways_new_linux_http)).toBeVisible();
+	await expect(page.locator('code')).toHaveCount(0);
+	await shot(page, '11-plain-http');
+	// the token is there: Docker names the same server, with its own note
+	await page.getByRole('tab', { name: en.gateways_new_tab_docker }).click();
+	await expect(page.locator('code', { hasText: /^docker run / })).toContainText('-e WERBOT_GATEWAY_SERVER_URL=http://ui.example.test -e WERBOT_GATEWAY_JOIN_TOKEN=wjt_');
+	await expect(page.getByText(en.gateways_new_http_note)).toBeVisible();
 });
 
 test('wizard waits for gateway', async ({ page }) => {

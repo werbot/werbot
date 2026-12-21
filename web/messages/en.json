@@ -1355,6 +1355,7 @@
 	"gateways_new_tab_kubernetes": "Kubernetes",
 	"gateways_new_linux_hint": "Run this on the Linux machine. It installs the gateway package and starts the service. It needs systemd and sudo.",
 	"gateways_new_linux_host_hint": "The same command registers the machine as an SSH host.",
+	"gateways_new_linux_http": "There is no Linux command because the address of this server starts with http://. The installation would send the token in clear text. Set WERBOT_WEB_URL of the server to an https:// address first.",
 	"gateways_new_ee_title": "The Linux packages hold the Community gateway",
 	"gateways_new_ee_note": "A pool with Enterprise modules needs Docker or Kubernetes.",
 	"gateways_new_docker_hint": "Run this on a machine with Docker. The volume keeps the identity of the gateway.",

@@ -24,6 +24,7 @@
 	];
 	// a gateway in a container accepts http:// only for loopback, and that is the container
 	const insecure = $derived(webURL.startsWith('http://'));
+	const linux = $derived(installCommand(webURL, token, hostToken));
 </script>
 
 {#snippet container(command: string | undefined, hint: string, retry: string)}
@@ -51,8 +52,12 @@
 				{/snippet}
 			</InfoBlock>
 		{/if}
-		<p class="hint">{m.gateways_new_linux_hint()}{hostToken ? ` ${m.gateways_new_linux_host_hint()}` : ''}</p>
-		<CopyKey value={installCommand(webURL, token, hostToken)} label={m.gateways_copy()} failed={m.gateways_copy_failed()} />
+		{#if linux}
+			<p class="hint">{m.gateways_new_linux_hint()}{hostToken ? ` ${m.gateways_new_linux_host_hint()}` : ''}</p>
+			<CopyKey value={linux} label={m.gateways_copy()} failed={m.gateways_copy_failed()} />
+		{:else}
+			<p class="hint">{m.gateways_new_linux_http()}</p>
+		{/if}
 	{:else if tab === 'docker'}
 		{@render container(dockerCommand(webURL, token, version, edition), m.gateways_new_docker_hint(), m.gateways_new_docker_retry())}
 	{:else}

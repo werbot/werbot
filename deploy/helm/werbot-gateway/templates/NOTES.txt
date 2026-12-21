@@ -8,7 +8,7 @@ Check that the pod is running and the instance appears under Gateways in the Wer
 The join token is spent on the first start. The instance identity stays on the volume
 data-{{ include "werbot-gateway.fullname" . }}-0, so keep it. A new token is needed when:
   - the volume is lost;
-  - a pod was down for more than 24 hours (its certificate expired);
+  - a pod was down until its certificate expired (8 to 24 hours, depending on its last renewal);
   - helm uninstall and a new install keep the old volume: the old identity is used and the new token
     is ignored, so the pod does not join the new pool. Delete the volume first:
       kubectl --namespace {{ .Release.Namespace }} delete pvc -l app.kubernetes.io/instance={{ .Release.Name }}

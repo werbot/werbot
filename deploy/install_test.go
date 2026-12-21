@@ -151,6 +151,10 @@ func TestInstallKeyFile(t *testing.T) {
 	code, out = m.run(`read_files; echo "$key"`)
 	assert.Equal(t, 0, code, out)
 	assert.Contains(t, out, "BLOCK-----\nx\n")
+	m.setup = "token_file='' repo_key='' WERBOT_KEY='not a key'"
+	code, out = m.run("read_files")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, out, "install.sh: the key of this server holds no public key in ASCII armor")
 }
 
 // werbot host enroll reloads sshd: one that is down or has a broken
