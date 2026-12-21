@@ -24,6 +24,7 @@ func (c *tunnelClient) stream(ctx context.Context, heartbeat func() *gatewayv1.H
 	c.mu.Lock()
 	c.cancelStream = cancel
 	c.mu.Unlock()
+	c.announced = false
 	st := c.conn.Load().rpc.Connect(ctx)
 	// The HTTP/2 transport ignores cancellation while it waits on the request body;
 	// ending the body lets it abort the stream, which unblocks Receive and a pending Send.

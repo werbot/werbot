@@ -52,6 +52,7 @@ type tunnelClient struct {
 	pool      atomic.Pointer[[]uuid.UUID] // online instances of the pool; nil until the server sent them
 	changed   chan struct{}               // capacity 1: a new Policy was stored
 	connected atomic.Bool
+	announced bool                      // "tunnel: connected" was logged for this stream; stream goroutine only
 	graceEnd  atomic.Int64              // unix nanoseconds: Connected stays true until then after a planned close
 	downAt    atomic.Pointer[time.Time] // connected last became false; the start time before that
 	approvals approvals                 // the waits for approval decisions
@@ -141,10 +142,14 @@ func (c *tunnelClient) setConnected(v bool) {
 		c.downAt.Store(&now)
 	}
 	c.connected.Store(v)
-	if v {
-		c.gauge.Set(1)
-	} else {
+	if !v {
 		c.gauge.Set(0)
+		return
+	}
+	c.gauge.Set(1)
+	if !c.announced { // deploy/install.sh waits for this line
+		c.announced = true
+		c.log.Info("tunnel: connected")
 	}
 }
 

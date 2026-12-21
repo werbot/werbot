@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/validate"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/deploy"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/identity"
@@ -23,6 +24,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
+	"github.com/werbot/werbot/internal/platform/version"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/sdk"
 )
@@ -107,13 +109,15 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	return r, nil
 }
 
-// mountCore mounts the health probes, the core Connect services, the
-// services' own routes and the relay's WebSockets.
+// mountCore mounts the health probes, the gateway install script, the core
+// Connect services, the services' own routes and the relay's WebSockets.
 func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterprise bool, s *services, draining *atomic.Bool,
 	opts connect.HandlerOption) {
 	idh := identity.NewHandler(s.Identity)
 	mux.Handle("/healthz", httpserver.Health())
 	mux.Handle("/readyz", httpserver.Ready(pool.Ping, draining))
+	// no method: POST would reach the SPA on "/"
+	mux.Handle("/install.sh", installScriptHandler(cfg.WebURL, installVersion(version.Version, enterprise), deploy.PackageKey))
 	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL, Enterprise: enterprise,
 		Licenses: s.Licenses, LLMConfigured: s.llmConfigured}), opts))
 	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses), opts))
