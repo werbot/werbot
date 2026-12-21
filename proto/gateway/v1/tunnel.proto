@@ -131,8 +131,8 @@ message Denial {
   // a console line denied inside this session (target: the line) and its decision
   string session_id = 10 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   repeated string classes = 11 [(buf.validate.field).repeated = {
-    max_items: 7
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    max_items: 8
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   repeated string paths = 12 [(buf.validate.field).repeated = {max_items: 16, items: {string: {max_bytes: 1024}}}];
   repeated string reasons = 13 [(buf.validate.field).repeated = {max_items: 16, items: {string: {max_bytes: 128}}}];
@@ -318,8 +318,8 @@ message StartSessionRequest {
   // exec only: the authorized command (the gateway truncates) and its classes
   string command = 6 [(buf.validate.field).string.max_bytes = 65536];
   repeated string classes = 7 [(buf.validate.field).repeated = {
-    max_items: 7
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    max_items: 8
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   // the paths the authorized command touches
   repeated string paths = 15 [(buf.validate.field).repeated = {max_items: 256, items: {string: {max_bytes: 1024}}}];
@@ -415,8 +415,8 @@ message EndSessionRequest {
   // console only: the last checked command (the gateway truncates), its classes and paths
   string command = 8 [(buf.validate.field).string.max_bytes = 65536];
   repeated string classes = 9 [(buf.validate.field).repeated = {
-    max_items: 7
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    max_items: 8
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   repeated string paths = 10 [(buf.validate.field).repeated = {max_items: 256, items: {string: {max_bytes: 1024}}}];
   // querylog recording: the lines the gateway accepted

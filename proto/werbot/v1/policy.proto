@@ -117,9 +117,9 @@ message CreateCommandRuleRequest {
   ResourceSelector resource_selector = 3;
   repeated string classes = 4 [(buf.validate.field).repeated = {
     min_items: 1
-    max_items: 7
+    max_items: 8
     unique: true
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   string effect = 5 [(buf.validate.field).string = {in: ["allow", "deny", "approval"]}];
   string message = 6 [(buf.validate.field).string.max_len = 256];
@@ -136,9 +136,9 @@ message UpdateCommandRuleRequest {
   ResourceSelector resource_selector = 4;
   repeated string classes = 5 [(buf.validate.field).repeated = {
     min_items: 1
-    max_items: 7
+    max_items: 8
     unique: true
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
   string effect = 6 [(buf.validate.field).string = {in: ["allow", "deny", "approval"]}];
   string message = 7 [(buf.validate.field).string.max_len = 256];
@@ -171,9 +171,9 @@ message CreateClassRuleRequest {
   string pattern = 1 [(buf.validate.field).string = {min_len: 1, max_bytes: 255}];
   repeated string classes = 2 [(buf.validate.field).repeated = {
     min_items: 1
-    max_items: 7
+    max_items: 8
     unique: true
-    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque"]}}
+    items: {string: {in: ["read", "write", "destructive", "privilege", "secrets", "egress", "opaque", "admin"]}}
   }];
 }
 message CreateClassRuleResponse {

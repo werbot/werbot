@@ -48,7 +48,7 @@ message Session {
   int64 datagrams_up = 16;
   int64 datagrams_down = 17;
   string command = 18; // exec only; cut at 64 KiB
-  repeated string classes = 19; // exec only: read | write | destructive | privilege | secrets | egress | opaque
+  repeated string classes = 19; // exec only: read | write | destructive | privilege | secrets | egress | opaque | admin
   string front = 20; // ssh | web
   bool live = 21; // an open terminal session that can be watched or terminated
   int64 queries = 22; // querylog lines of the session; output only

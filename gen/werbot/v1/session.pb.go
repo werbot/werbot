@@ -153,7 +153,7 @@ type Session struct {
 	DatagramsUp   int64                  `protobuf:"varint,16,opt,name=datagrams_up,json=datagramsUp,proto3" json:"datagrams_up,omitempty"`
 	DatagramsDown int64                  `protobuf:"varint,17,opt,name=datagrams_down,json=datagramsDown,proto3" json:"datagrams_down,omitempty"`
 	Command       string                 `protobuf:"bytes,18,opt,name=command,proto3" json:"command,omitempty"`                               // exec only; cut at 64 KiB
-	Classes       []string               `protobuf:"bytes,19,rep,name=classes,proto3" json:"classes,omitempty"`                               // exec only: read | write | destructive | privilege | secrets | egress | opaque
+	Classes       []string               `protobuf:"bytes,19,rep,name=classes,proto3" json:"classes,omitempty"`                               // exec only: read | write | destructive | privilege | secrets | egress | opaque | admin
 	Front         string                 `protobuf:"bytes,20,opt,name=front,proto3" json:"front,omitempty"`                                   // ssh | web
 	Live          bool                   `protobuf:"varint,21,opt,name=live,proto3" json:"live,omitempty"`                                    // an open terminal session that can be watched or terminated
 	Queries       int64                  `protobuf:"varint,22,opt,name=queries,proto3" json:"queries,omitempty"`                              // querylog lines of the session; output only

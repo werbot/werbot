@@ -40,7 +40,7 @@ const (
 	maxScopes      = 32
 	maxRules       = 100
 	maxPattern     = 128
-	maxRuleClasses = 7
+	maxRuleClasses = 8
 	maxCAPEM       = 16384
 )
 
@@ -157,7 +157,7 @@ func Audience(c *mcpv1.Config) string {
 }
 
 // validateToolClasses checks at most 100 rules: a path.Match pattern of 1–128
-// bytes and 1–7 command classes each.
+// bytes and 1–8 command classes each.
 func validateToolClasses(rules []*mcpv1.ToolClassRule) error {
 	if len(rules) > maxRules {
 		return errors.New("mcp: at most 100 tool_classes")

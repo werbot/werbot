@@ -1,5 +1,5 @@
 // Package shellclass sorts a shell command line into risk classes (read,
-// write, destructive, privilege, secrets, egress, opaque). It parses the
+// write, destructive, privilege, secrets, egress, opaque, admin). It parses the
 // command with mvdan.cc/sh and walks the syntax tree; anything it cannot
 // parse or does not recognise is opaque (fail-closed).
 package shellclass
@@ -17,7 +17,8 @@ import (
 // Class is a risk class of a shell command.
 type Class string
 
-// The seven classes.
+// The eight classes. Only query dialects yield Admin: the shell table never
+// does, though a class rule may name it.
 const (
 	Read        Class = "read"
 	Write       Class = "write"
@@ -26,6 +27,7 @@ const (
 	Secrets     Class = "secrets"
 	Egress      Class = "egress"
 	Opaque      Class = "opaque"
+	Admin       Class = "admin"
 )
 
 const (
@@ -34,7 +36,7 @@ const (
 )
 
 // classOrder lists the classes in ascending order; bit i of a set stands for classOrder[i].
-var classOrder = [...]Class{Destructive, Egress, Opaque, Privilege, Read, Secrets, Write}
+var classOrder = [...]Class{Admin, Destructive, Egress, Opaque, Privilege, Read, Secrets, Write}
 
 // set is a bit set of classes.
 type set uint8
@@ -57,10 +59,10 @@ func (s set) list() []Class {
 	return out
 }
 
-// Classes lists the seven classes in ascending order.
+// Classes lists the eight classes in ascending order.
 func Classes() []Class { return slices.Clone(classOrder[:]) }
 
-// Valid reports whether c is one of the seven classes.
+// Valid reports whether c is one of the eight classes.
 func Valid(c Class) bool { return slices.Contains(classOrder[:], c) }
 
 // Override assigns classes to commands whose normalized argv0 (and, after a

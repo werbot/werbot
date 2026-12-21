@@ -132,7 +132,7 @@ func (x *Config) GetCaPem() string {
 }
 
 // ToolClassRule gives the tools matching pattern (path.Match, 1–128 bytes)
-// 1 to 7 command classes.
+// 1 to 8 command classes.
 type ToolClassRule struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Pattern       string                 `protobuf:"bytes,1,opt,name=pattern,proto3" json:"pattern,omitempty"`

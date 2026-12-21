@@ -3627,7 +3627,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\n" +
 	"bytes_down\x18\x03 \x01(\x03R\tbytesDown\x12!\n" +
 	"\fdatagrams_up\x18\x04 \x01(\x03R\vdatagramsUp\x12%\n" +
-	"\x0edatagrams_down\x18\x05 \x01(\x03R\rdatagramsDown\"\x98\x06\n" +
+	"\x0edatagrams_down\x18\x05 \x01(\x03R\rdatagramsDown\"\x9f\x06\n" +
 	"\x06Denial\x12$\n" +
 	"\auser_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x121\n" +
 	"\x0fkey_fingerprint\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\x0ekeyFingerprint\x12#\n" +
@@ -3643,8 +3643,8 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"agentRunId\x12*\n" +
 	"\n" +
 	"session_id\x18\n" +
-	" \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\tsessionId\x12d\n" +
-	"\aclasses\x18\v \x03(\tBJ\xbaHG\x92\x01D\x10\a\"@r>R\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\aclasses\x12%\n" +
+	" \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\tsessionId\x12k\n" +
+	"\aclasses\x18\v \x03(\tBQ\xbaHN\x92\x01K\x10\b\"GrER\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\x05adminR\aclasses\x12%\n" +
 	"\x05paths\x18\f \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\x10\"\x05r\x03(\x80\bR\x05paths\x12)\n" +
 	"\areasons\x18\r \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\x10\"\x05r\x03(\x80\x01R\areasons\"\xcc\x03\n" +
 	"\x0eResourceHealth\x12)\n" +
@@ -3760,7 +3760,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x0fmfa_age_seconds\x18\a \x01(\x03R\rmfaAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"mfa_method\x18\b \x01(\tR\tmfaMethod\x12E\n" +
-	"\x10authenticated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\x89\x06\n" +
+	"\x10authenticated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\x90\x06\n" +
 	"\x13StartSessionRequest\x12!\n" +
 	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12)\n" +
 	"\vresource_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
@@ -3768,8 +3768,8 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\tclient_ip\x18\x03 \x01(\tB\t\xbaH\x06r\x04(@p\x01R\bclientIp\x12A\n" +
 	"\x04kind\x18\x04 \x01(\tB-\xbaH*r(R\bterminalR\x04execR\x06streamR\bdatagramR\x04httpR\x04kind\x12 \n" +
 	"\x06target\x18\x05 \x01(\tB\b\xbaH\x05r\x03(\xac\x02R\x06target\x12#\n" +
-	"\acommand\x18\x06 \x01(\tB\t\xbaH\x06r\x04(\x80\x80\x04R\acommand\x12d\n" +
-	"\aclasses\x18\a \x03(\tBJ\xbaHG\x92\x01D\x10\a\"@r>R\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\aclasses\x12&\n" +
+	"\acommand\x18\x06 \x01(\tB\t\xbaH\x06r\x04(\x80\x80\x04R\acommand\x12k\n" +
+	"\aclasses\x18\a \x03(\tBQ\xbaHN\x92\x01K\x10\b\"GrER\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\x05adminR\aclasses\x12&\n" +
 	"\x05paths\x18\x0f \x03(\tB\x10\xbaH\r\x92\x01\n" +
 	"\x10\x80\x02\"\x05r\x03(\x80\bR\x05paths\x12-\n" +
 	"\fagent_run_id\x18\b \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
@@ -3824,7 +3824,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"credential\x18\x01 \x01(\v2\x16.gateway.v1.CredentialR\n" +
 	"credential\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xe3\x05\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xea\x05\n" +
 	"\x11EndSessionRequest\x12'\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12\xea\x01\n" +
@@ -3834,8 +3834,8 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\texit_code\x18\x04 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12/\n" +
 	"\routput_sha256\x18\x05 \x01(\fB\n" +
 	"\xbaH\a\xd8\x01\x01z\x02h R\foutputSha256\x12#\n" +
-	"\acommand\x18\b \x01(\tB\t\xbaH\x06r\x04(\x80\x80\x04R\acommand\x12d\n" +
-	"\aclasses\x18\t \x03(\tBJ\xbaHG\x92\x01D\x10\a\"@r>R\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\aclasses\x12&\n" +
+	"\acommand\x18\b \x01(\tB\t\xbaH\x06r\x04(\x80\x80\x04R\acommand\x12k\n" +
+	"\aclasses\x18\t \x03(\tBQ\xbaHN\x92\x01K\x10\b\"GrER\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\x05adminR\aclasses\x12&\n" +
 	"\x05paths\x18\n" +
 	" \x03(\tB\x10\xbaH\r\x92\x01\n" +
 	"\x10\x80\x02\"\x05r\x03(\x80\bR\x05paths\x12!\n" +

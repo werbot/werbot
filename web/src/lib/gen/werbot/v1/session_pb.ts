@@ -143,7 +143,7 @@ export type Session = Message<"werbot.v1.Session"> & {
   command: string;
 
   /**
-   * exec only: read | write | destructive | privilege | secrets | egress | opaque
+   * exec only: read | write | destructive | privilege | secrets | egress | opaque | admin
    *
    * @generated from field: repeated string classes = 19;
    */
