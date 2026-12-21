@@ -6,7 +6,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/netip"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -16,87 +15,20 @@ import (
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 )
 
-// stream is one open Connect stream: a one-snapshot and a one-pool-list
-// mailbox (a newer value replaces an unsent one) and a close signal from the hub.
-type stream struct {
-	gw     Gateway
-	serial string
-	wake   chan struct{} // capacity 1
-	done   chan struct{}
-	ctl    chan ctlMsg // control messages, capacity ControlQueueSize
-
-	mu      sync.Mutex
-	pending *gatewayv1.Snapshot
-	pool    *gatewayv1.PoolInstances
-	gen     uint64 // newest build generation offered
-	err     error  // why the hub closed the stream
-}
-
-// offer puts snap in the mailbox unless a newer build was already offered.
-func (s *stream) offer(snap *gatewayv1.Snapshot, gen uint64) {
-	s.mu.Lock()
-	if gen < s.gen {
-		s.mu.Unlock()
-		return
-	}
-	s.gen, s.pending = gen, snap
-	s.mu.Unlock()
-	s.signal()
-}
-
-// offerPool puts the pool list in the mailbox; the Connect loop sends it.
-func (s *stream) offerPool(p *gatewayv1.PoolInstances) {
-	s.mu.Lock()
-	s.pool = p
-	s.mu.Unlock()
-	s.signal()
-}
-
-func (s *stream) signal() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-}
-
-// take empties the mailbox.
-func (s *stream) take() (*gatewayv1.Snapshot, *gatewayv1.PoolInstances) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	snap, pool := s.pending, s.pool
-	s.pending, s.pool = nil, nil
-	return snap, pool
-}
-
-// close ends the stream with err; the first call wins.
-func (s *stream) close(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.err == nil {
-		s.err = err
-		close(s.done)
-	}
-}
-
-func (s *stream) closeErr() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.err
-}
-
-// Connect sends the pool snapshot at once and after every change, the pool's
-// online instances after the first snapshot and on every Run tick, and takes
-// heartbeats. It ends with CodeUnavailable on max age ("rebalance"), silence
-// ("heartbeat timeout") or hub shutdown ("shutdown").
+// Connect waits for the first heartbeat and refuses a gateway version the
+// server does not accept with CodeFailedPrecondition. Then it sends the pool
+// snapshot at once and after every change, the pool's online instances after
+// the first snapshot and on every Run tick, and takes heartbeats. It ends with
+// CodeUnavailable on max age ("rebalance"), silence ("heartbeat timeout") or
+// hub shutdown ("shutdown").
 func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1.ConnectRequest, gatewayv1.ConnectResponse]) error {
 	g, err := caller(ctx)
 	if err != nil {
 		return err
 	}
-	serial, _ := ctx.Value(serialKey).(string)
-	s, err := hd.hub.register(g, serial)
+	s, first, err := hd.admit(ctx, st, g)
 	if err != nil {
-		return err
+		return streamEnd(err)
 	}
 	defer hd.hub.unregister(s)
 	hd.streams.Add(1)
@@ -114,7 +46,7 @@ func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1
 	var lastBeat atomic.Int64
 	lastBeat.Store(time.Now().UnixNano())
 	received := make(chan error, 1)
-	go func() { received <- hd.receive(ctx, st, s, &lastBeat) }()
+	go func() { received <- hd.receive(ctx, st, s, first, &lastBeat) }()
 
 	maxAge := time.Duration(float64(hd.hub.maxAge) * (1 + StreamMaxAgeJitter*(2*rand.Float64()-1))) //nolint:gosec // jitter, not security
 	age := time.NewTimer(maxAge)
@@ -158,18 +90,26 @@ func (hd *Handler) Connect(ctx context.Context, st *connect.BidiStream[gatewayv1
 			}
 			beat.Reset(hd.hub.hbTimeout - idle)
 		case err := <-received:
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			return err
+			return streamEnd(err)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
 }
 
-// receive handles heartbeats until the gateway closes its side.
-func (hd *Handler) receive(ctx context.Context, st *connect.BidiStream[gatewayv1.ConnectRequest, gatewayv1.ConnectResponse], s *stream, lastBeat *atomic.Int64) error {
+// streamEnd is the result of a stream whose Receive failed with err: a gateway
+// that closed its side ended it normally.
+func streamEnd(err error) error {
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
+// receive handles first, which admit received, and then heartbeats until the
+// gateway closes its side.
+func (hd *Handler) receive(ctx context.Context, st *connectStream, s *stream, first *gatewayv1.Heartbeat, lastBeat *atomic.Int64) error {
+	hd.heartbeat(ctx, s, first)
 	for {
 		msg, err := st.Receive()
 		if err != nil {

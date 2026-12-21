@@ -20,6 +20,8 @@ type Gateways interface {
 	// Heartbeat marks the instance online with its version, connectors and initialized modules.
 	Heartbeat(ctx context.Context, instanceID uuid.UUID, version string, connectors, modules []string) error
 	Renew(ctx context.Context, instanceID uuid.UUID, csrDER []byte) ([]byte, error)
+	// CheckVersion refuses (ErrFailedPrecondition) a gateway version the server does not accept.
+	CheckVersion(ctx context.Context, orgID uuid.UUID, version string) error
 }
 
 // Users resolves SSH clients to organization members.

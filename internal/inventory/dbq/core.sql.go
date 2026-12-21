@@ -471,6 +471,17 @@ func (q *Queries) GetGatewayIDByName(ctx context.Context, arg GetGatewayIDByName
 	return id, err
 }
 
+const getGatewayMinVersion = `-- name: GetGatewayMinVersion :one
+SELECT gateway_min_version FROM installation
+`
+
+func (q *Queries) GetGatewayMinVersion(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, getGatewayMinVersion)
+	var gateway_min_version string
+	err := row.Scan(&gateway_min_version)
+	return gateway_min_version, err
+}
+
 const getHostKeyFingerprint = `-- name: GetHostKeyFingerprint :one
 SELECT fingerprint_sha256 FROM resource_host_key WHERE resource_id = $1 AND org_id = $2
 `

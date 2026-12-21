@@ -55,7 +55,8 @@ func (g *Gateways) issue(csrDER []byte, gatewayID, instanceID uuid.UUID) ([]byte
 }
 
 // Enroll spends one use of the join token and registers a new instance of its
-// pool. Any failure after the spend rolls it back.
+// pool. Any failure after the spend rolls it back, also a gateway version the
+// server does not accept, which only the holder of a valid token learns.
 func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, error) {
 	hash, fingerprint, ok := parseJoinToken(r.JoinToken)
 	if !ok {
@@ -82,6 +83,9 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 			return ErrInvalidJoinToken
 		}
 		if err != nil {
+			return err
+		}
+		if err := checkEnrollVersion(ctx, st, r); err != nil {
 			return err
 		}
 		instanceID, err := uuid.NewV7()

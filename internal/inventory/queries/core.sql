@@ -170,6 +170,9 @@ SELECT i.id, i.gateway_id, i.org_id, i.hostname, i.version, i.cert_serial, i.con
 FROM gateway_instance i
 WHERE i.id = @id AND i.gateway_id = @gateway_id AND @cert_serial IN (i.cert_serial, i.prev_cert_serial);
 
+-- name: GetGatewayMinVersion :one
+SELECT gateway_min_version FROM installation;
+
 -- name: CreateInstance :exec
 INSERT INTO gateway_instance (id, gateway_id, org_id, hostname, cert_serial, cert_expires_at, version, connectors, client_ip)
 VALUES (@id, @gateway_id, @org_id, @hostname, @cert_serial, @cert_expires_at, @version, @connectors, @client_ip);

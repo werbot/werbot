@@ -39,7 +39,7 @@ func gatewayToProto(g Gateway) *werbotv1.Gateway {
 	for i, in := range g.Instances {
 		pi := &werbotv1.GatewayInstance{Id: in.ID.String(), Hostname: in.Hostname, Version: in.Version, Connectors: in.Connectors,
 			Modules: in.Modules, Online: in.Online, LastSeenAt: tsPtr(in.LastSeenAt), CertExpiresAt: timestamppb.New(in.CertExpiresAt),
-			CreatedAt: timestamppb.New(in.CreatedAt)}
+			CreatedAt: timestamppb.New(in.CreatedAt), VersionStatus: string(in.VersionStatus)}
 		if in.ClientIP.IsValid() {
 			pi.ClientIp = in.ClientIP.String()
 		}

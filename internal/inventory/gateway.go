@@ -24,6 +24,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
+	"github.com/werbot/werbot/internal/platform/version"
 )
 
 // Gateway pool limits and defaults.
@@ -73,6 +74,7 @@ type Instance struct {
 	CertExpiresAt, CreatedAt      time.Time
 	LastSeenAt                    *time.Time
 	Online                        bool
+	VersionStatus                 version.Status // set by List
 }
 
 // Gateways manages gateway pools, their instances and join tokens.
@@ -216,9 +218,15 @@ func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 		if err != nil {
 			return err
 		}
+		policy, err := versionPolicy(ctx, st)
+		if err != nil {
+			return err
+		}
 		byPool := map[uuid.UUID][]Instance{}
 		for _, r := range rows {
-			byPool[r.GatewayID] = append(byPool[r.GatewayID], toInstance(r))
+			in := toInstance(r)
+			in.VersionStatus = policy.Status(in.Version)
+			byPool[r.GatewayID] = append(byPool[r.GatewayID], in)
 		}
 		for _, r := range pools {
 			gw, err := g.toGateway(r)

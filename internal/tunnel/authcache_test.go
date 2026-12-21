@@ -167,3 +167,44 @@ func TestAuthCacheInFlightCheckNotStored(t *testing.T) {
 		t.Fatal("a check under the previous serial was cached")
 	}
 }
+
+// An instance revoked while the server waits for its first heartbeat gets no
+// snapshot: before the stream is registered its notification finds nothing to
+// close, and until it arrives the cache still answers for the instance.
+func TestConnectRevokedWhileWaiting(t *testing.T) {
+	for name, c := range map[string]struct{ listening, notifyFirst bool }{
+		"notified before registration": {true, true},
+		"notified after registration":  {true, false},
+		"listen down":                  {false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := cachedBench(t)
+			if !c.listening {
+				b.hub.ListenLost()
+			}
+			g := b.instance(t, b.org, uuid.New())
+			cached := func() bool { _, _, ok := b.hub.auth.get(g.ID, g.InstanceID, g.serial); return ok }
+			st := g.opened(t, b)
+			if c.listening {
+				eventually(t, cached, "the cached check")
+			}
+			b.f.with(func(f *fake) { f.authErr[g.InstanceID] = apperr.ErrUnauthenticated })
+			if c.notifyFirst {
+				b.hub.OrgChanged(b.org.String())
+			}
+			if got := cached(); got != (c.listening && !c.notifyFirst) {
+				t.Fatalf("cached = %v before the heartbeat", got)
+			}
+			if err := st.Send(&gatewayv1.ConnectRequest{Msg: &gatewayv1.ConnectRequest_Heartbeat{Heartbeat: &gatewayv1.Heartbeat{Version: "1.5.0"}}}); err != nil {
+				t.Fatal(err)
+			}
+			m, err := st.Receive()
+			if m.GetSnapshot() != nil {
+				t.Fatal("a revoked instance got a snapshot")
+			}
+			wantCode(t, err, connect.CodeUnauthenticated, "")
+			eventually(t, func() bool { return heldStreams(b.hub) == 0 }, "the stream to leave the hub")
+			wantNothingDone(t, b, g.ID)
+		})
+	}
+}
