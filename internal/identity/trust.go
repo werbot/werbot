@@ -13,9 +13,10 @@ import (
 // emailTrust is what an organization may say about an email through its
 // identity provider or SCIM: whether it or another one verified the domain of
 // the email, and whether the user with that email is its member, a member of
-// another organization, an instance admin, and whether the address is unproved:
+// another organization, an instance admin, whether the address is unproved:
 // the user has a password, with which anyone could have set it, and never proved
-// the mailbox (markEmailVerified). Accounts are shared by the
+// the mailbox (markEmailVerified), and whether the organization is the only one
+// of the installation. Accounts are shared by the
 // organizations of the installation, so one organization acts on the account
 // of another's member only by its verified domain (owner decision O2 of stage 43).
 type emailTrust dbq.GetEmailTrustRow
@@ -39,12 +40,9 @@ func (t emailTrust) mayLink() bool {
 }
 
 // mayVerify reports whether the organization's word verifies the user's email
-// for the whole installation: never against the organization that verified the
-// domain. The only organization of an installation always may: there is no
-// other membership and no other domain.
-func (t emailTrust) mayVerify() bool {
-	return t.DomainHere || !t.OtherMembership && !t.DomainElsewhere
-}
+// for the whole installation: only by the domain it verified, or as the only
+// organization (owner decision O4 of stage 43).
+func (t emailTrust) mayVerify() bool { return t.DomainHere || t.OnlyOrg }
 
 // emailDomain is the domain of the normalized email as org_domain stores one:
 // punycode, without the root dot. A verified domain does not cover its subdomains.

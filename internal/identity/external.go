@@ -103,7 +103,8 @@ func (s *Service) linkExternal(ctx context.Context, tx pgx.Tx, ref IdPRef, userI
 
 // verifyExternalEmail marks the email of userID verified when the identity
 // provider of orgID vouched for that email and the organization is trusted
-// with it; otherwise the login goes on without the mark.
+// with it; otherwise the login goes on without the mark. It runs after the
+// user lock, so an organization created while the login waited counts.
 func verifyExternalEmail(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, id ExternalIdentity) error {
 	if !id.EmailVerified {
 		return nil

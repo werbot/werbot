@@ -178,9 +178,8 @@ func TestProvisionInOrgTx(t *testing.T) {
 }
 
 // TestExternalLoginEmailVerifiedTrust: an identity provider verifies the
-// user's email only for the only organization, by the verified domain or when
-// the user is in no other organization and no other one verified the domain;
-// without the trust the login works.
+// user's email only for the only organization or by the verified domain of its
+// own; without the trust the login works.
 func TestExternalLoginEmailVerifiedTrust(t *testing.T) {
 	for name, tc := range map[string]struct {
 		second, member bool   // a second organization exists; bob is its member
@@ -189,7 +188,8 @@ func TestExternalLoginEmailVerifiedTrust(t *testing.T) {
 	}{
 		"only organization":                       {want: true},
 		"only organization, verified domain":      {domain: "here", want: true},
-		"two, no other membership":                {second: true, want: true},
+		"two, no other membership":                {second: true},
+		"two, no other membership, domain here":   {second: true, domain: "here", want: true},
 		"two, no other membership, elsewhere":     {second: true, domain: "elsewhere"},
 		"two, other membership":                   {second: true, member: true},
 		"two, other membership, domain here":      {second: true, member: true, domain: "here", want: true},

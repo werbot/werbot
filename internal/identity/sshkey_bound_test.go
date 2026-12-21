@@ -31,6 +31,7 @@ func TestBoundKeyStaysInOrganization(t *testing.T) {
 	for name, enter := range map[string]func(t *testing.T, s accountStand, acme, other uuid.UUID, ctx context.Context){
 		"provisioned by the verified domain": func(t *testing.T, s accountStand, _, other uuid.UUID, _ context.Context) {
 			t.Helper()
+			setEmailVerified(t, s.pool, userIDByLogin(t, s.pool, "alice")) // as a reset would: Acme's provider proves nothing
 			verifyDomain(t, s.pool, other, "example.com")
 			_, created, err := provision(t, s.svc, s.pool, other, ProvisionInput{Email: "alice@example.com"})
 			require.NoError(t, err)
