@@ -29,6 +29,17 @@ cosign verify \
 
 Expected output: `Verified OK`, `<archive>: OK` and `The cosign claims were validated`. Use cosign 3.x: the image signature is stored in the new bundle format, and cosign 2.x prints `no signatures found` for it. To pin one release exactly, replace the regexp by `--certificate-identity https://github.com/werbot/werbot/.github/workflows/release.yml@refs/tags/v1.2.0`.
 
+The Helm chart of the gateway ([gateway-install.md](gateway-install.md#helm)) is signed the same way, with the identity of the release workflow. Its tag is the version without `v`:
+
+```sh
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/werbot/werbot/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/werbot/charts/werbot-gateway:1.3.0
+```
+
+`helm verify` does not apply: the chart has no provenance file, only the cosign signature.
+
 ## SBOM
 
 Each archive has an SPDX SBOM in the release assets: `*.tar.gz.sbom.json` and `*.zip.sbom.json`. The image SBOM:
@@ -37,9 +48,25 @@ Each archive has an SPDX SBOM in the release assets: `*.tar.gz.sbom.json` and `*
 docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.2.0 --format '{{ json .SBOM }}'
 ```
 
+## Package signing
+
+Each rpm and the metadata of both repositories at `https://pkg.werbot.com` are signed with one GnuPG key; a deb is checked by its hash in the signed index. Its primary key (RSA 4096) is kept offline. Two signing subkeys sign: CI holds only the first, so the second can take over without any action on your machines. `https://pkg.werbot.com/gpg.key` holds the primary key and both subkeys.
+
+Fingerprints, as `gpg --show-keys --fingerprint gpg.key` prints them:
+
+- Primary key (certifies, kept offline): not published yet.
+- First signing subkey (signs the releases): not published yet.
+- Second signing subkey (the reserve): not published yet.
+
+They are added here and on the website before the first release that ships the packages.
+
+Compare the fingerprints of `gpg.key` with these before you trust the key. `dnf` shows the fingerprint of a signing subkey when it imports a key, `gpg` shows all three. `apt-get` and `dnf` then refuse a package or an index that this key did not sign ([gateway-install.md](gateway-install.md#packages)). How the key is made, kept and rotated: [pkg-repo.md](maintainers/pkg-repo.md) and [pkg-repo-upkeep.md](maintainers/pkg-repo-upkeep.md). `install.sh` downloads no key: the server serves it with the public key of its own release inside, so the key and the script come from one place.
+
+Running `curl | sh` trusts two parties: your Werbot server, which serves the script over TLS, and the package repository whose key the script carries. A compromised server could serve another script. Run the command only against a server you trust, read the script first (`curl -fsSL <server>/install.sh | less`), or install the packages by hand after you compared the fingerprint. The script refuses an `http://` server unless it is on loopback, and it never turns a signature check off. Where its token can be seen: [gateway-install.md](gateway-install.md#where-the-token-can-be-seen).
+
 ## Threat model
 
-- User traffic goes straight to a gateway. Its SSH port is the only thing open on the resource network.
+- User traffic goes straight to a gateway. Its SSH port is the only thing open on the resource network. With the [relay](#ssh-relay) on, users may also come through the server, and the gateway needs no inbound port.
 - The server never connects to a gateway. Each gateway instance holds one outbound mTLS connection to the server.
 - Credentials are issued per session and only for resources of that instance's pool. A gateway does not cache them: without the server, new sessions are refused.
 - Recordings are protected by a hash chain and a manifest signed by the server.
@@ -90,6 +117,18 @@ These paths take requests from any origin. Each checks the caller itself and non
 - The local port of an `elasticsearch` resource refuses every request with an `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode` header, so a browser page cannot use it ([elasticsearch.md](elasticsearch.md#connect)).
 - The local port of an `mcp` resource accepts a request without `Origin` or with an `Origin` whose host is `127.0.0.1`, `localhost` or `[::1]`, on any port. A page from another site cannot use it, but a page served from this computer (a local development server, for example) can ([mcp-proxy.md](mcp-proxy.md#people)).
 
+## SSH relay
+
+With the [relay](gateway.md#relay) on, `GET /v1/ssh/{pool_id}` carries the SSH connection of a client through the server to a gateway of the pool.
+
+- **End to end.** The server forwards the bytes of the SSH session and does not decrypt them. The gateway authenticates the client, checks MFA and the policy, and records the session as for a direct connection, with the transport `relay`. The client gets the host key of the gateway from the same server, so this protects against the network and a wrong gateway, not against a compromised server ([cli.md](cli.md#openssh-config)).
+- **Bearer only.** The route opens for the Bearer token of a CLI login or of an agent run. A cookie, an MCP token or no token gets `401`. An agent run is checked at every open: an ended, paused, frozen or locked run gets `403`. A caller who still has to enroll a second factor gets `403` too, as on the API.
+- **One answer.** A pool of another organization, an unknown or malformed id, a pool with the relay off and a pool with no online instance that serves the relay (capability `ssh-relay`) all get the same `404 not found`, so the answer tells nothing about pools.
+- **Tickets.** The server asks one online instance to accept the connection with a ticket that is valid for 30 s, works once and carries the client address. The relay writes no audit event of its own; every session over it is audited.
+- **Limits.** Opens per minute, streams per replica and the login time: [gateway.md](gateway.md#relay).
+- **Client address.** The gateway sees the client address the server saw, for IP, country and network rules, the audit and the limits. Set `WERBOT_TRUSTED_PROXIES` when a proxy sits in front of the server or of `werbot-server web`; without it every client has the proxy address, so the rules judge the proxy and the requests without a token share one limit ([configuration.md](configuration.md#behind-a-reverse-proxy)).
+- **Firewalls.** A firewall in front of the gateway no longer limits who can try to log in ([gateway.md](gateway.md#relay)): access rules decide. Turn the relay off for a pool that must stay behind its firewall.
+
 ## Gateway join tokens
 
 A pool join token is reusable: `expires_in` from 1h to 8760h (default 24h) and `max_uses` from 1 to 1000 (default 10). A leaked token, before it is revoked, compromises one instance: a foreign instance receives the pool's host key and the resource credentials of the pool during user connections.
@@ -102,7 +141,7 @@ Mitigations:
 - Delete an unknown instance (Delete instance): this closes its tunnel.
 - Audit event `gateway.instance.enroll` carries the token id.
 
-A wrong, expired, revoked and exhausted token give the same refusal. The system join token of `--with-gateway` has max uses 1.
+A wrong, expired, revoked and exhausted token give the same refusal. The system join token of `--with-gateway` has max uses 1. The token of the Add gateway page works once and for one hour; the install command carries it in its arguments ([gateway-install.md](gateway-install.md#where-the-token-can-be-seen)).
 
 ## CLI sessions and user certificates
 

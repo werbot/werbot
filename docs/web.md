@@ -3,7 +3,7 @@
 ## Topologies
 
 - **All-in-one (default).** `werbot-server server` serves the UI itself on `WERBOT_HTTP_ADDR`, next to the API.
-- **Separate web.** `werbot-server web` runs on its own host and domain. It serves the UI and proxies the paths `/werbot.` (the Connect API: the core `/werbot.v1.` and the Enterprise modules' `/werbot.ee.v1.`, [enterprise.md](enterprise.md#modules)), `/api/` (recording replay and module routes under `/api/ee/`), `/oauth/` and `/.well-known/` (the CLI's OAuth authorization server) and exactly `/mcp` (the remote MCP endpoint, [mcp-remote.md](mcp-remote.md)) to the server, so the browser sees one origin and no CORS is needed. The server's `Set-Cookie` passes unchanged and becomes a cookie of the web domain.
+- **Separate web.** `werbot-server web` runs on its own host and domain. It serves the UI and proxies the paths `/werbot.` (the Connect API: the core `/werbot.v1.` and the Enterprise modules' `/werbot.ee.v1.`, [enterprise.md](enterprise.md#modules)), `/api/` (recording replay and module routes under `/api/ee/`), `/oauth/` and `/.well-known/` (the CLI's OAuth authorization server), `/v1/ssh/` (the [SSH relay](gateway.md#relay)), and exactly `/mcp` (the remote MCP endpoint, [mcp-remote.md](mcp-remote.md)) and `/install.sh` (the [gateway install script](gateway-install.md#install)) to the server, so the browser sees one origin and no CORS is needed. The server's `Set-Cookie` passes unchanged and becomes a cookie of the web domain.
 
 `werbot-server web` keeps no state, never connects to PostgreSQL and does not get `WERBOT_SECRET_KEY` or `WERBOT_DATABASE_URL`. Run as many replicas as you need behind an L7 load balancer.
 
@@ -28,7 +28,7 @@ Terminate TLS on the load balancer or ingress in front of web. Web removes incom
 ## Configure server
 
 - `WERBOT_WEB_EMBEDDED=false`: the server serves only the API, `/api/`, `/healthz` and `/readyz`; UI paths answer 404.
-- `WERBOT_WEB_URL` = the public UI address that users open, for example `https://ui.example.com`. Links in emails (invites, password resets) use it, and the server takes changing browser requests from its origin. Over plain `http://` browsers send no `Sec-Fetch-Site`, so the origin decides: with another address, or a proxy in front of web that changes the `Host` header, every change in the UI gets `403` ([security.md](security.md#cross-origin-requests)).
+- `WERBOT_WEB_URL` = the public UI address that users open, for example `https://ui.example.com`. Links in emails (invites, password resets) use it, the relay URL of a pool and the install command of the Add gateway page start with it, and the server takes changing browser requests from its origin. Over plain `http://` browsers send no `Sec-Fetch-Site`, so the origin decides: with another address, or a proxy in front of web that changes the `Host` header, every change in the UI gets `403` ([security.md](security.md#cross-origin-requests)).
 - `WERBOT_PUBLIC_URL` stays the server address: gateways build the tunnel address from it. They enroll at `--server` (`WERBOT_GATEWAY_SERVER_URL`), and the start command in the UI passes the web domain there ([gateway.md](gateway.md#firewall)).
 - Put the subnet of the web replicas into `WERBOT_TRUSTED_PROXIES` of the server. Otherwise audit and IP rules see the address of web, and an "allowed CIDRs" rule denies everyone.
 - Open the server HTTP port only to web and the gateways.

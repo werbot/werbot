@@ -48,10 +48,19 @@ werbot connect --gateway wss://gw.example.com/v1/ssh --login alice pg
 ```
 
 - `--gateway wss://host[:port][/path]` (or `ws://`) uses only the WebSocket; the path defaults to `/v1/ssh` only when the URL has none (`wss://gw.example.com/` keeps `/`), the port to `443` (`wss`) or `80` (`ws`).
-- With `werbot login` the client takes the pool's `ssh_address` and `ws_url` from the profile. It dials the SSH address first (5 s), then the WebSocket URL (10 s). A pool with only a `ws_url` goes straight to the WebSocket. When both fail: `gateway unreachable: ssh <addr>: <err>; websocket <url>: <err>`. The choice is made again on every reconnect.
+- With `werbot login` the client takes the pool's `ssh_address`, `ws_url` and `relay_url` from the profile and tries them in this order, 3 s each ([Relay](#relay)). A pool with only a `ws_url` goes straight to the WebSocket. When all fail: `gateway unreachable: ssh <addr>: <err>; websocket <url>: <err>` and the error of the relay. The choice is made again on every reconnect.
 - `HTTPS_PROXY` (and `HTTP_PROXY`, `NO_PROXY`) apply to the WebSocket: `wss://` goes through the proxy's `CONNECT`. A `ws://` URL through a plain HTTP proxy fails; use `wss://`.
 - The gateway host key is checked inside SSH as described in [Host keys](#host-keys): under the SSH address when the pool has one, else under the URL's `host:port` (`[gw.example.com]:443` in `known_hosts`). A balancer that terminates TLS cannot stand in for the gateway.
-- OpenSSH and `werbot ssh` reach a WebSocket-only pool through [`werbot proxy`](cli.md#openssh-config).
+- OpenSSH and `werbot ssh` reach a pool without an SSH address through [`werbot proxy`](cli.md#openssh-config).
+
+## Relay
+
+When the pool's [relay](gateway.md#relay) is on, the client can reach it through the server. The pool needs no SSH address and no open port. The relay at `relay_url` is the last way of the order above, so a pool with a reachable address keeps using it.
+
+- The client signs in to the relay with the token of `werbot login`. SSH runs inside unchanged: the gateway checks the certificate, the second factor and the policy, and the host key is checked as in [Host keys](#host-keys). It has the name `werbot-relay-<pool id>` only when the pool has neither an SSH address nor a WebSocket URL; otherwise it keeps the name of that address.
+- The client follows no redirect of the relay. It uses a `ws://` relay URL only when the profile server is `http://` too, so the token never leaves an `https://` server in clear text.
+- A refusal prints one line: `the server did not accept the login, it expired or was revoked; run werbot login (401)`, `the server requires a second factor; add one in the web UI and try again (403)`, `no access to this gateway through the server, its relay is off, or no gateway that supports the relay is online (404)`, `too many connections; try again in <n> seconds (429)` (`too many relayed connections; try again later (429)` without a `Retry-After`), `the server cannot open the relay now; try again later (503)`, or `the server refused this login (403)` for any other refusal, for example an ended, paused or frozen run under `werbot mcp` (`werbot agent run` names the reason: [agents.md](agents.md)).
+- A relayed connection must log in within 10 s (30 s on the SSH port). When it ends sooner than 30 s after it opened, the client prints `the gateway closed the relayed connection; if you were logging in, the login must finish within 10 seconds`. The time of a second-factor prompt has its own limit. Limits: [gateway.md](gateway.md#relay).
 
 ## Virtual network
 

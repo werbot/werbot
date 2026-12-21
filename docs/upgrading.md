@@ -6,7 +6,7 @@ Werbot follows semantic versioning from `v1.0.0`:
 
 - A `1.x` release keeps the public API compatible. An incompatible change of `werbot.v1` comes only in a new package `werbot.v2`, after the old part was deprecated for two minor releases ([api-stability.md](api-stability.md)).
 - The server applies its database migrations at start ([Migrations](#migrations)); there is no manual step.
-- A gateway runs the server's version N or the previous minor release N-1 ([Version skew](api-stability.md#version-skew)). Upgrade the servers first, then the gateways one instance at a time.
+- A gateway runs the server's version N or one of the two previous minor releases, N-1 or N-2 ([Version skew](api-stability.md#version-skew), [Gateway versions](gateway.md#versions)). Upgrade the servers first, then the gateways one instance at a time, each to the version of the servers. A gateway older than N-2 goes first, to the version the servers run now: [1.2 → 1.3](#12--13-ssh-relay-gateway-versions-and-packages).
 - Security fixes go to the current and the previous minor release. `0.x` releases are not supported ([security.md](security.md#supported-versions)).
 
 ## Release notes
@@ -157,6 +157,20 @@ This release lets one installation hold several organizations, with instance adm
 - **Migrations.** `00780` to `00785` add the instance admin flag and `org_creation`, `org_domain`, `sso_enforced`, the restricted flag of sessions with the organization of SSH keys added in them, the approving session of CLI logins, and email change links. They run at server start as usual. The new job `org_domain.check` runs every hour and at start. Rolling `00783` back by hand signs out restricted sessions and deletes the SSH keys bound to an organization.
 - **API.** New: `InstanceService`; `OrganizationService` `CreateOrganization` and the domain methods; `AuthService` `StartLogin`, `ListMyOrganizations`, `SwitchOrganization` and `ConfirmEmailChange` (public); `pending_email` in the profile answers; CLI `werbot login --org`, `werbot org list` and `werbot org switch`. All are additions. One answer changes: `ListIdentityProviders` without a session lists providers only when the installation has one organization; the login page uses `StartLogin`. No new environment variable and no new dependency.
 
+### 1.2 → 1.3: SSH relay, gateway versions and packages
+
+This release adds the SSH relay, a version policy for gateways, and one-command gateway installs ([gateway.md](gateway.md#relay), [gateway-install.md](gateway-install.md)). Check these changes before you upgrade:
+
+- **Gateways of 1.0: update them before the servers, and never past the servers.** Server 1.3 accepts gateways of 1.1, 1.2 and 1.3 and refuses every 1.0 gateway when it connects. A gateway newer than its server is not supported, so do not update a gateway to 1.3 while a server is older. An order that works from every start: with servers on 1.0, update the servers to 1.1 first, then the gateways to 1.1. With servers on 1.1 or 1.2, update the gateways to the version of the servers. Then update the servers to 1.3, and last the gateways to 1.3 one instance at a time. Gateways of 1.1 and 1.2 need no step before the servers; for them the order stays servers first.
+- **If you update the servers first anyway.** A refused gateway keeps its running sessions, as with a broken tunnel, but the server cannot end them (a `strict` organization ends them after 60 s). The server marks them ended with `gateway_lost` within about 2.5 minutes although they still run. Its recordings and session ends still arrive.
+- **Keeping 1.0 gateways for a while.** After the server upgrade run `UPDATE installation SET gateway_min_version = '1.0.0'` as the database superuser, for the compose files with `docker compose exec -T postgres psql -U werbot -d werbot -c "UPDATE installation SET gateway_min_version = '1.0.0'"`. Another login needs `SET ROLE werbot_system;` first; the application role only reads the table. Refused gateways connect on their next try and show as `deprecated`. Werbot does not test 1.0 gateways with 1.3. When they are updated, set the value back with `UPDATE installation SET gateway_min_version = ''`. A part of the version above 2147483647 makes the server ignore the whole setting.
+- **The relay is off for existing pools.** Pools that exist at the upgrade keep `relay` off, so the upgrade opens no new way to a gateway. New pools have it on. Turn it on per pool ([gateway.md](gateway.md#relay)). Clients need `werbot` 1.3 or newer for it. If you roll back below migration `00800` and upgrade again, the relay is off for every pool.
+- **Mail about old gateways.** Owners get an email at most every 7 days when a gateway seen in the last 7 days runs a version that is refused now or will be refused by the next minor release.
+- **Migrations.** `00800` adds `gateway.relay` and the transport `relay` of sessions; `00801` adds `installation.gateway_min_version`. `00800` checks the table `session` once, so on a very large table the first start takes a little longer. They run at server start as usual.
+- **Agent runs.** The wait of up to 2 seconds for a free session slot works only with gateways of 1.3 or newer; older ones refuse at once, as before ([agents.md](agents.md#werbot-agent-run)).
+- **Printed SSH configs.** A block of `werbot ssh-config` from 1.2 keeps working while the address of its pool stays. Print it again to use the relay ([cli.md](cli.md#openssh-config)). The new blocks need `werbot` in the `PATH` of `ssh`.
+- **Stop time.** The stop times of the 1.2 files left out the relay between replicas, which needs up to 13 s. The compose files of 1.3 wait 90 s (`deploy/docker-compose.yaml` and the demo, built-in gateway), 60 s (standalone gateways) and 40 s (server of the cluster example). A compose file, systemd unit or pod spec of your own needs `stop_grace_period`, `TimeoutStopSec` or `terminationGracePeriodSeconds` to match ([install.md](install.md#docker-compose), [scaling.md](scaling.md#kubernetes)).
+
 ## Backup
 
 Back up before every upgrade. For the Docker Compose quick start, run in its directory (`werbot/`, with `docker-compose.yaml`):
@@ -203,7 +217,7 @@ docker compose pull && docker compose up -d --wait
 
 1. Stop the server and `werbot-server web`, then make the [backup](#backup) of the database and the data volume (recordings) while only Postgres runs.
 2. Set the new `WERBOT_VERSION` and start. From `v1.1.0` on, take `docker-compose.yaml` of the new tag first: the beta file runs `/werbot healthcheck`, which the new image no longer serves ([1.0 → 1.1](#10--11-client-and-server-binaries)). The server applies the migrations of every release since the beta at start; read the [release notes](#release-notes) for what they change.
-3. Standalone gateways of the beta keep running and reconnect to the new server (N-1). They serve what they served before; the new resource types and features of the release notes need upgraded gateways.
+3. Standalone gateways of the beta keep running and reconnect to a server of 1.0, 1.1 or 1.2. A server of 1.3 or later refuses them: upgrade to 1.2 first, then the gateways (step 4), then follow [1.2 → 1.3](#12--13-ssh-relay-gateway-versions-and-packages). They serve what they served before; the new resource types and features of the release notes need upgraded gateways.
 4. Upgrade the gateways one instance at a time (see [Gateways](#gateways)).
 
 Old passwords, recordings, audit events and credentials stay valid; every existing credential becomes the `primary` credential of its resource.
@@ -212,11 +226,11 @@ Old passwords, recordings, audit events and credentials stay valid; every existi
 
 Use this order for a setup with several server replicas, `werbot-server web` and standalone gateways:
 
-1. Stop every server replica and `werbot-server web`. Replicas of different versions do not run together. Gateways keep running; they cannot open new sessions until a server is back.
+1. Stop every server replica and `werbot-server web`. Replicas of different versions do not run together. Gateways keep running; they cannot open new sessions until a server is back. Relayed SSH connections end when the servers stop: give the pool an SSH address if its sessions must outlive a server restart ([gateway.md](gateway.md#relay)).
 2. Make a [backup](#backup).
 3. Start the new server version. One replica applies migrations under an advisory lock; the others wait.
 4. Start `werbot-server web` of the same version. A different version makes the UI show a version-mismatch banner.
-5. Upgrade the gateways one instance at a time: stop the instance, start the new version, and wait until it shows online under Gateways before the next one. Sessions on the stopped instance end, so plan a window per instance.
+5. Upgrade the gateways one instance at a time, each to the version of the servers: stop the instance, start the new version, and wait until it shows online under Gateways before the next one. Sessions on the stopped instance end, so plan a window per instance.
 
 For the example in `deploy/`, stop the server and web only (a plain `stop` with the `gateways` profile would stop the gateways and Postgres too, and the backup would fail):
 
@@ -266,7 +280,7 @@ Everything written after the backup is lost. Start the gateways with the previou
 
 ## Gateways
 
-A gateway runs the server's version or the previous minor release ([Version skew](api-stability.md#version-skew)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time (see [Upgrade a cluster](#upgrade-a-cluster)). An instance keeps its identity and pool host key in its data directory, so a new version needs no new join token. A standalone gateway offline for more than 24h needs a new join token ([configuration.md](configuration.md#gateway-werbot-server-gateway)).
+A gateway runs the server's version or one of the two previous minor releases ([Gateway versions](gateway.md#versions)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time (see [Upgrade a cluster](#upgrade-a-cluster)). Gateways installed from packages, Docker or Helm: [gateway-install.md](gateway-install.md#upgrade). An instance keeps its identity and pool host key in its data directory, so a new version needs no new join token. A standalone gateway offline until its certificate has expired (8 to 24 hours, depending on its last renewal) needs a new join token ([configuration.md](configuration.md#gateway-werbot-server-gateway)).
 
 ## Web
 

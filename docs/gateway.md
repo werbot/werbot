@@ -4,10 +4,10 @@ A gateway is the bastion users connect to. This guide covers pools, enrollment, 
 
 ## How it works
 
-- Users connect by SSH straight to a gateway (port `2222`). The gateway opens the session to the resource.
+- Users connect by SSH straight to a gateway (port `2222`), or through the server when the [relay](#relay) is on. The gateway opens the session to the resource.
 - Each gateway instance holds one outbound mTLS connection (the tunnel) to the server. The server never connects to a gateway and needs no route to the resource network.
 - A gateway in the UI is a **pool**. A resource belongs to exactly one pool. Every `werbot-server gateway` process is an **instance** of a pool, and all instances of a pool share one SSH host key.
-- The gateway gets credentials per session from the server and does not cache them. Without the server, new sessions are refused with `Gateway is not ready, try again later` and that SSH connection closes after 30 s; running sessions continue.
+- The gateway gets credentials per session from the server and does not cache them. Without the server, new sessions are refused with `Gateway is not ready, try again later` and that SSH connection closes after 30 s; running sessions continue (relayed ones end with the server, see [Relay](#relay)).
 - A credential can be a reference (`vault://` or the scheme of another store kind) instead of a value: the gateway then reads the value itself from the organization's secret store, once per session (once more when the target refuses the value: [rotation](connectors.md#secret-store-references)). Each instance holds its own store token in memory and renews it; it does not log in per session ([vault.md](vault.md), [connectors.md](connectors.md#secret-store-references)). It proves who it is to a store with a [workload identity](#workload-identity).
 - `werbot-server server --with-gateway` runs an instance of the system pool `local` inside the server process ([Embedded gateway](#embedded-gateway)).
 
@@ -15,7 +15,8 @@ A gateway is the bastion users connect to. This guide covers pools, enrollment, 
 
 | From | To | Port | Purpose |
 | --- | --- | --- | --- |
-| Users | Gateway | TCP `2222` (`WERBOT_GATEWAY_SSH_ADDR`) | SSH sessions. |
+| Users | Gateway | TCP `2222` (`WERBOT_GATEWAY_SSH_ADDR`) | SSH sessions. Not needed for a pool that is reached through the relay only. |
+| Users | Server or web | HTTPS (`WERBOT_WEB_URL`) | SSH sessions through the relay ([Relay](#relay)). |
 | Gateway | Server or web | `--server` / `WERBOT_GATEWAY_SERVER_URL` (HTTPS) | Enrollment. The start command in the UI passes the UI address: the server, or the `werbot-server web` domain, which proxies enrollment to the server. |
 | Gateway | Server | TCP `8443` (`WERBOT_GATEWAY_ADDR`) | Tunnel, mTLS. TCP passthrough only: a proxy must not terminate TLS, and the external port must equal the port of `WERBOT_GATEWAY_ADDR`. |
 | Gateway | Resources | Their SSH, Telnet, TCP or UDP ports | Sessions and health checks. |
@@ -23,7 +24,7 @@ A gateway is the bastion users connect to. This guide covers pools, enrollment, 
 | Secret store with a JWT login | Server | Port of `WERBOT_PUBLIC_URL` | The JWKS `<WERBOT_PUBLIC_URL>/oauth/keys` ([vault.md](vault.md#jwt), [Workload identity](#workload-identity)). |
 | Monitoring | Gateway | Port of `WERBOT_GATEWAY_HTTP_ADDR`, when set | `/readyz` and `/metrics`. Never open it to users. |
 
-The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADDR`. The tunnel address is `https://<host of WERBOT_PUBLIC_URL>:<port of WERBOT_GATEWAY_ADDR>`, so `WERBOT_PUBLIC_URL` of the server must be a name or IP the gateway host reaches, not `localhost`.
+The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADDR`. The tunnel address is `https://<host of WERBOT_PUBLIC_URL>:<port of WERBOT_GATEWAY_ADDR>`, so `WERBOT_PUBLIC_URL` of the server must be a name or IP the gateway host reaches, not `localhost`. A gateway saves the tunnel address when it enrolls (`tunnel_url` in `gateway.json`) and does not read it again, so after you change `WERBOT_PUBLIC_URL` or the port of `WERBOT_GATEWAY_ADDR`, every enrolled gateway keeps dialing the old address until you remove its saved identity and enroll it with a new join token ([Enroll a gateway](#enroll-a-gateway)).
 
 The tunnel shares that host name with the UI, so the name must resolve straight to the server, not to a TLS-terminating proxy. Behind Cloudflare set its DNS record to DNS only (grey cloud) and terminate TLS on your own proxy ([install.md](install.md#remote-access)). Otherwise enrollment works, but the instance stays offline and logs `tunnel: stream failed … x509: certificate signed by unknown authority`.
 
@@ -31,12 +32,12 @@ The tunnel shares that host name with the UI, so the name must resolve straight 
 
 Owners and admins manage pools on the **Gateways** page.
 
-1. **Create the pool.** Click **Create pool** and enter a pool name. The first pool of an organization (a created one or the system pool `local`) is assigned to resources without a pool. With more than one pool, the resource form shows a pool select.
-2. **Create a join token.** In the pool click **Create join token** and set **Expires in** (hours, 1 to 8760, default 24) and **Max uses** (1 to 1000, default 10). The UI shows the token `wjt_…` once, inside the start command `WERBOT_GATEWAY_JOIN_TOKEN=<token> werbot-server gateway --server <UI address>`. It is not shown again.
+1. **Add the pool.** Click **Add gateway**, enter a pool name and click **Create pool**. The page prints a command for Linux, Docker and Kubernetes with a token for one gateway ([gateway-install.md](gateway-install.md)). The first pool of an organization (a created one or the system pool `local`) is assigned to resources without a pool. With more than one pool, the resource form shows a pool select.
+2. **Create a join token** for several instances or a Compose file. In the pool click **Create join token** and set **Expires in** (hours, 1 to 8760, default 24) and **Max uses** (1 to 1000, default 10). The UI shows the token `wjt_…` once, inside the start command `WERBOT_GATEWAY_JOIN_TOKEN=<token> werbot-server gateway --server <UI address>`. It is not shown again.
 3. **Start an instance on each host.** With Docker Compose:
 
    ```sh
-   export WERBOT_VERSION=v1.2.0   # the server's version
+   export WERBOT_VERSION=v1.3.0   # the server's version
    mkdir werbot-gateway && cd werbot-gateway
    curl -fsSLO https://raw.githubusercontent.com/werbot/werbot/$WERBOT_VERSION/deploy/docker-compose.gateway.yaml
    cat > .env <<EOF
@@ -69,7 +70,7 @@ The data directory (`WERBOT_GATEWAY_DATA_DIR`; in `docker-compose.gateway.yaml`,
 
 An instance certificate lives 24 h and is renewed after 16 h. Until the renewed certificate is first used, the previous one stays valid, so a lost renewal reply does not lock the instance out.
 
-A saved identity whose certificate has expired or no longer loads counts as not enrolled. That happens when the instance was offline for more than 24 h or crashed during a renewal. The next enrollment overwrites it, so a standalone gateway then needs a new join token in `WERBOT_GATEWAY_JOIN_TOKEN`; a spent token fails at start with `invalid join token`. An instance whose certificate expires while running stops with `gateway certificate expired`.
+A saved identity whose certificate has expired or no longer loads counts as not enrolled. That happens when the instance was offline until its certificate expired (8 to 24 hours, depending on its last renewal) or crashed during a renewal. The next enrollment overwrites it, so a standalone gateway then needs a new join token in `WERBOT_GATEWAY_JOIN_TOKEN`; a spent token fails at start with `invalid join token`. An instance whose certificate expires while running stops with `gateway certificate expired`.
 
 ## Workload identity
 
@@ -146,7 +147,7 @@ Limits: input and its echo are never filtered, and what a filter does not recogn
 
 The SSH address of a pool is the `host:port` that users and the [werbot CLI](cli.md) connect to: the DNS name of the instances or of their load balancer, for example `gw.example.com:2222`. An owner or admin sets it on the Gateways page (pool details, SSH address) or with `GatewayService/UpdateGateway` (`{"id": "<pool id>", "sshAddress": "gw.example.com:2222"}`); an empty value resets it. The port must be 1 to 65535.
 
-The pool details also show the pool host key, and the API returns it with the pool (`host_key`) and with each resource from `ListAccessibleResources`. `werbot ssh`, `werbot ssh-config` and `werbot connect` write it to the profile's `known_hosts` under the SSH address, so `ssh-keyscan` is no longer needed. Until the address is set, the CLI fails for the pool's resources with `gateway address for <resource> is not set`.
+The pool details also show the pool host key, and the API returns it with the pool (`host_key`) and with each resource from `ListAccessibleResources`. `werbot ssh`, `werbot ssh-config` and `werbot connect` write it to the profile's `known_hosts`, so `ssh-keyscan` is no longer needed. A pool needs no address while its [relay](#relay) is on. A pool with neither fails for its resources with `gateway address for <resource> is not set`.
 
 ## PROXY protocol
 
@@ -248,14 +249,39 @@ Recorded: `ssh` terminal and exec sessions, `telnet` terminal and stream session
 
 - `WERBOT_GATEWAY_HTTP_ADDR` enables `/readyz` and `/metrics`. `/readyz` answers 200 while the tunnel is up with a policy snapshot, a session slot is free and no drain runs.
 - The compose files have no Docker healthcheck for gateways: the distroless image has no curl, and `werbot-server healthcheck` checks only a server. Balancers and Kubernetes read `/readyz`.
-- On SIGTERM the gateway stops accepting connections, and running sessions continue for `WERBOT_GATEWAY_DRAIN_TIMEOUT` (default `30s`); the rest end with `gateway_shutdown`. Hence `stop_grace_period: 40s` in compose.
+- On SIGTERM the gateway stops accepting connections, and running sessions continue for `WERBOT_GATEWAY_DRAIN_TIMEOUT` (default `30s`); the rest end with `gateway_shutdown`. Cancelled sessions get up to 10 s more and the spool up to 10 s to deliver their ends, so a stop takes up to 50 s with the default. The package unit, the chart and the compose files of a standalone gateway wait 60 s.
 - Above `WERBOT_GATEWAY_MAX_SESSIONS` (default 10000) new sessions get `Gateway is busy, try again later`. The same answer comes while the unsent spool is at `WERBOT_GATEWAY_SPOOL_MAX` (default `1GiB`); that cap affects recorded sessions, and every SSH terminal or exec session is recorded. Details: [configuration.md](configuration.md#readiness-drain-and-limits).
 - Set `ulimit -n` to at least 4 × `WERBOT_GATEWAY_MAX_SESSIONS`; compose sets `nofile` to 65536.
 
 ## Embedded gateway
 
-`werbot-server server --with-gateway` joins the system pool `local` of the first organization (by creation time) with a system join token (max uses 1) per replica, so it needs no token from you. It waits for Setup, checking for an organization every 5 s. Its SSH port is bound when the server starts, before `/readyz` answers 200; connections wait until the instance is enrolled. Before the instance is enrolled, database and enrollment errors are logged and retried: the wait doubles up to 5 minutes, with a new system token each time. A busy SSH port or a failure after enrollment stops the server. On shutdown the gateway drains its sessions before the server closes the tunnel, so allow `WERBOT_GATEWAY_DRAIN_TIMEOUT` plus about 40 s for the stop (compose: [install.md](install.md#docker-compose)). Its target restrictions: [configuration.md](configuration.md#embedded-gateway).
+`werbot-server server --with-gateway` joins the system pool `local` of the first organization (by creation time) with a system join token (max uses 1) per replica, so it needs no token from you. It waits for Setup, checking for an organization every 5 s. Its SSH port is bound when the server starts, before `/readyz` answers 200; connections wait until the instance is enrolled. Before the instance is enrolled, database and enrollment errors are logged and retried: the wait doubles up to 5 minutes, with a new system token each time. A busy SSH port or a failure after enrollment stops the server. On shutdown the gateway drains its sessions before the server closes the tunnel, so allow `WERBOT_GATEWAY_DRAIN_TIMEOUT` plus about 60 s for the stop (compose: [install.md](install.md#docker-compose)). Its target restrictions: [configuration.md](configuration.md#embedded-gateway).
 
-## Upgrading
+## Relay
 
-A gateway runs the server's version N or the previous minor release N-1 ([Version skew](api-stability.md#version-skew)); a gateway newer than the server is not supported. Upgrade the servers first, then the gateways one instance at a time: [upgrading.md](upgrading.md#upgrade-a-cluster).
+With the SSH relay on, clients reach the SSH input of a pool through the server. The gateway needs no inbound port, and the pool needs no SSH address. `werbot ssh`, `connect`, `proxy` and agent runs try it after the SSH address and the WebSocket URL ([connect.md](connect.md#relay)).
+
+- **Switch.** Owners and admins turn it on or off in the pool details (**SSH relay**) or with `GatewayService/UpdateGateway` and `{"id": "<pool id>", "sshAddress": "<address>", "wsUrl": "<url>", "relay": false}`. The call replaces both addresses, so send the current ones too; leave `relay` out to keep the switch. New pools have it on. Pools that existed before 1.3 stay off until you turn it on. Turning it off refuses new connections with the same `404` as for any pool a caller cannot reach; open ones go on. The pool shows its **Relay URL**, `wss://<host of WERBOT_WEB_URL>/v1/ssh/<pool id>` (`relay_url`, empty while the relay is off).
+- **Who.** Only a client signed in with `werbot login` or an agent run: the request needs its Bearer token. A request without a token, or with a cookie, gets `401`. The SSH session runs between the client and the gateway, which checks the certificate, the second factor and the policy as for a direct connection ([security.md](security.md#ssh-relay)).
+- **Firewall.** A firewall in front of the gateway no longer limits who reaches the pool: every member of the organization who is signed in and passes the server's front end can open a connection, and the gateway then decides. Rules by IP, country or network and the audit see the client address the server saw. Behind a proxy set `WERBOT_TRUSTED_PROXIES`, or every client has the address of the proxy and those rules judge the proxy.
+- **Version.** Clients need `werbot` 1.3 or newer: an older one knows no relay and fails on a pool without an address with `gateway address for <resource> is not set`. An instance serves the relay when it reports the capability `ssh-relay` (gateway 1.3 or newer). A pool with no such instance online answers `404`; in a mixed pool the new instances serve it.
+- **Limits.** Per client address, 120 opens a minute for each signed-in user and 30 for requests without a token (they get `401`). Past it the answer is `429` with `Retry-After: 60`. A replica holds 1000 streams, shared with web terminals. A gateway that stops answering frees its slot after about 30 s, a client after 30 to 60 s. Every connection takes one more hop. For many short `ssh` calls from one address (Ansible, CI behind one NAT) share connections with `ControlMaster` ([cli.md](cli.md#openssh-config)), or give the pool an `ssh_address` or `ws_url`, which are tried first.
+- **Server restarts.** Relayed SSH connections end when their server replica stops. Give the pool an SSH address if its sessions must outlive a server restart.
+- **Stop time.** A server replica can need up to 33 s to stop, so Docker's default of 10 s is too short for a container. The compose files set a longer time ([install.md](install.md#docker-compose)).
+
+## Versions
+
+A server accepts gateways of its own minor release and the two before it: server 1.3 accepts 1.1, 1.2 and 1.3. A gateway newer than the server is not supported. Each instance has a status on the Gateways page and as `GatewayInstance.version_status`:
+
+| Status | Meaning |
+| --- | --- |
+| `ok` | Accepted. |
+| `deprecated` | Accepted now. The next minor release of the server refuses it: update it. |
+| `unsupported` | Refused: below the minimum, or a version that cannot be read (a `dev` build against a release server). |
+
+- **Refusal.** `Enroll` and `Connect` answer `gateway version 1.0 unsupported, minimum 1.1`. The text shows the version as `major.minor`, so a refused 1.4.2 reads `1.4` next to a minimum of `1.4.3`. A refused enrollment spends no token use. A refused gateway retries after 1 s at first, later about every 30 s. Its recordings and session ends still arrive, because those calls check the certificate and not the version; the server may already have marked the session `gateway_lost`, and that reason stays. A gateway that is already connected is not cut: its sessions go on, and it is refused when it connects again. The page shows the last version the server accepted from a gateway, which a refused gateway may no longer run.
+- **Letter.** Owners get one email at most every 7 days for the instances seen in the last 7 days that are not `ok`. It names the ones refused now and the ones refused after the next minor release.
+- **Minimum.** The default minimum is `major.(minor-2).0` of the server. To change it, set `installation.gateway_min_version` (`x.y.z`; empty is the default) with SQL as the database superuser, or as `werbot_system` after `SET ROLE werbot_system;` (the login of `WERBOT_DATABASE_URL` is refused with `permission denied for table installation`); no API writes it. With the compose files: `docker compose exec -T postgres psql -U werbot -d werbot -c "UPDATE installation SET gateway_min_version = '1.0.0'"`. A value that is not `x.y.z` is rejected by the database, and a part above 2147483647 makes the server ignore the whole setting and use the default minimum. An enrollment sees it at once, a connected gateway at its next connect (up to about 36 minutes). A minimum above the server's own version also refuses its embedded gateway.
+- **Development builds.** A server without a release version and without a minimum accepts every gateway. A release server refuses a `dev` gateway. With a minimum set, a development server refuses every `dev` gateway, its embedded one included.
+
+Upgrade the servers first, then the gateways one instance at a time, each to the version of the servers: [upgrading.md](upgrading.md#upgrade-a-cluster). Gateways older than two minors go first, to the version the servers run now: [upgrading.md](upgrading.md#12--13-ssh-relay-gateway-versions-and-packages).

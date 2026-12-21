@@ -9,7 +9,7 @@ services:
     image: ghcr.io/werbot/werbot:${WERBOT_VERSION:?set WERBOT_VERSION in .env, e.g. v1.2.0}
     command: ["gateway"]
     restart: unless-stopped
-    stop_grace_period: 40s # gateway drain (30s) + 10s
+    stop_grace_period: 60s # gateway drain (30s) + 20s for the sessions + 10s margin
     ulimits: { nofile: 65536 } # >= 4 x WERBOT_GATEWAY_MAX_SESSIONS
     logging: *logging
     env_file: .env # WERBOT_GATEWAY_JOIN_TOKEN: the pool token, needed only for the first enrollment

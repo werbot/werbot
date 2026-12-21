@@ -186,7 +186,7 @@ Usage over a limit never blocks anyone. The same recipients get an email at most
 
 Run one edition per gateway pool. Modules that work on the gateway run only in `werbot-ee gateway`. Each gateway instance reports the modules it initialized in its heartbeat, and the Gateways page shows them per instance.
 
-When the online instances of a pool report different module sets, for example some run `werbot-server gateway` and some `werbot-ee gateway`, the pool is **degraded**: the Gateways page shows a badge and the API sets `Gateway.degraded` ([gateway.md](gateway.md#several-instances)). Replace or upgrade the odd instances. A session that requires a module opens only on an instance that runs it ([gateway.md](gateway.md#enterprise-modules)): any other instance refuses it and does not move it to another instance.
+When the online instances of a pool report different module sets, for example some run `werbot-server gateway` and some `werbot-ee gateway`, the pool is **degraded**: the Gateways page shows a badge and the API sets `Gateway.degraded` ([gateway.md](gateway.md#several-instances)). Replace or upgrade the odd instances. A session that requires a module opens only on an instance that runs it ([gateway.md](gateway.md#enterprise-modules)): any other instance refuses it and does not move it to another instance. The Linux packages and `install.sh` hold the Community gateway, so a pool with Enterprise modules starts its instances with Docker or Helm and the image `ghcr.io/werbot/werbot-ee` ([gateway-install.md](gateway-install.md#docker)).
 
 ## Command explanations
 

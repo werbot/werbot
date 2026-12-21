@@ -16,7 +16,7 @@ All state lives in PostgreSQL:
 - One-time start-up work runs under an advisory lock.
 - The River leader schedules periodic jobs and any replica runs them.
 
-Redis and NATS are not needed. The default all-in-one mode (`werbot-server server`, one address for API and UI) is the single-replica case of the same design. There is no Helm chart. A one-host example is in [Cluster example](#cluster-example).
+Redis and NATS are not needed. The default all-in-one mode (`werbot-server server`, one address for API and UI) is the single-replica case of the same design. The server has no Helm chart; the gateway has one ([gateway-install.md](gateway-install.md#helm)). A one-host example is in [Cluster example](#cluster-example).
 
 ## Load balancing
 
@@ -32,22 +32,22 @@ The L4 idle timeout of the balancer must be longer than `WERBOT_GATEWAY_IDLE_TIM
 
 ### WebSocket streams
 
-The web terminal and the live view use WebSockets on `/api/terminal` and `/api/sessions/<id>/live` ([web-terminal.md](web-terminal.md)). The L7 balancer in front of the server (or of `werbot-server web`) must:
+The web terminal and the live view use WebSockets on `/api/terminal` and `/api/sessions/<id>/live` ([web-terminal.md](web-terminal.md)), and the SSH relay uses `/v1/ssh/<pool_id>` ([gateway.md](gateway.md#relay)). The L7 balancer in front of the server (or of `werbot-server web`) must:
 
 - pass `Upgrade` and `Connection` (nginx: `proxy_http_version 1.1;`, `proxy_set_header Upgrade $http_upgrade;`, `proxy_set_header Connection $connection_upgrade;` with `map $http_upgrade $connection_upgrade { default upgrade; '' close; }`);
 - keep an idle connection at least 60 seconds: the server pings every browser connection every 30 seconds (nginx: `proxy_read_timeout 1h;`, as in the example `nginx.cluster.conf`);
-- pass `Origin` and the session cookie unchanged. `Origin` must equal the origin of `WERBOT_WEB_URL`.
+- pass `Origin` and the session cookie unchanged. `Origin` must equal the origin of `WERBOT_WEB_URL` (the relay takes a Bearer token and ignores both).
 
 Any replica may take the WebSocket; no sticky sessions are needed.
 
 ### Internal listener
 
-When a browser lands on replica A and the gateway holds its tunnel on replica C, A bridges the stream to C over the internal listener.
+When a browser or a relayed SSH client lands on replica A and the gateway holds its tunnel on replica C, A bridges the stream to C over the internal listener.
 
 - `WERBOT_INTERNAL_ADDR` (default `:8444`) is an mTLS-only listener (TLS 1.3, HTTP/2). It accepts only client certificates that the internal CA issued to a registered replica. Keep it on the private network; it needs no balancer.
 - `WERBOT_INTERNAL_URL` is the address the other replicas dial. Its host is in the certificate of the listener, and it must resolve and be reachable from every replica. The default is `https://<os hostname>:<port>`. Replicas started by compose `deploy.replicas` report the container id as hostname; it resolves on a user-defined network, so the example works as is. Set the variable explicitly when the hostname does not resolve from the other replicas, and always on Kubernetes: use the pod IP, for example `https://$(POD_IP):8444`.
 - With one replica nothing crosses the network, and no replica-to-replica connectivity is needed.
-- Each replica holds at most 1000 streams (browser WebSockets plus bridges for other replicas). A browser whose own replica is full gets close code `4008`; when only the replica bridging the stream is full, the browser waits and gets `1011` (`error`) after 10 s.
+- Each replica holds at most 1000 streams (browser WebSockets, relayed SSH connections and bridges for other replicas). A browser whose own replica is full gets close code `4008`; when only the replica bridging the stream is full, the browser waits and gets `1011` (`error`) after 10 s.
 - PostgreSQL connections do not change: the signals use the existing `LISTEN` connection.
 
 ### MCP affinity
@@ -118,9 +118,9 @@ A pool is a name in the UI and the `gateway_id` of a resource; its processes are
 ## Kubernetes
 
 - **web:** a `Deployment` without PVC and secrets. `readinessProbe` `httpGet /readyz` and `livenessProbe` `httpGet /healthz` on the port of `WERBOT_WEB_ADDR`.
-- **server:** a `Deployment`. `readinessProbe` `httpGet /readyz` and `livenessProbe` `httpGet /healthz` on the port of `WERBOT_HTTP_ADDR` (liveness does not ping the database, so a PostgreSQL failover does not restart pods). Use `lifecycle.preStop.sleep.seconds: 10` (Kubernetes 1.30 or newer; the distroless image has no shell, so `exec: sleep` does not work) so the endpoint leaves the balancer first, and `terminationGracePeriodSeconds: 40` (preStop 10 s + HTTP shutdown 10 s + River 10 s + margin).
-- **gateway:** a `StatefulSet` with `volumeClaimTemplates` on `WERBOT_GATEWAY_DATA_DIR` (instance identity, pool host key, recording spool). Without a PVC a restart loses unsent chunks: that recording fails `Verify` and the UI shows it. A recreated pod with the same PVC does not spend a token. Set `WERBOT_GATEWAY_HTTP_ADDR` and use `readinessProbe` `httpGet /readyz` on it, with the same `preStop`. `terminationGracePeriodSeconds` must be at least 10 + `WERBOT_GATEWAY_DRAIN_TIMEOUT` + 10 (60 with the default `30s`).
-- **Services:** SSH is a `LoadBalancer` with L4 and PROXY protocol; the server tunnel is L4 without it.
+- **server:** a `Deployment`. `readinessProbe` `httpGet /readyz` and `livenessProbe` `httpGet /healthz` on the port of `WERBOT_HTTP_ADDR` (liveness does not ping the database, so a PostgreSQL failover does not restart pods). Use `lifecycle.preStop.sleep.seconds: 10` (Kubernetes 1.30 or newer; the distroless image has no shell, so `exec: sleep` does not work) so the endpoint leaves the balancer first, and `terminationGracePeriodSeconds: 50` (preStop 10 s + relay 13 s + HTTP shutdown 10 s + River 10 s + margin).
+- **gateway:** the [chart](gateway-install.md#helm), or a `StatefulSet` of your own with `volumeClaimTemplates` on `WERBOT_GATEWAY_DATA_DIR` (instance identity, pool host key, recording spool). Without a PVC a restart loses unsent chunks: that recording fails `Verify` and the UI shows it. A recreated pod with the same PVC does not spend a token. Set `WERBOT_GATEWAY_HTTP_ADDR` and use `readinessProbe` `httpGet /readyz` on it, with the same `preStop`. `terminationGracePeriodSeconds` must be at least 10 (preStop) + `WERBOT_GATEWAY_DRAIN_TIMEOUT` + 20, plus a margin (70 with the default `30s`).
+- **Services:** SSH is a `LoadBalancer` with L4 and PROXY protocol; the server tunnel is L4 without it. A pool reached through the [relay](gateway.md#relay) needs no Service.
 
 ## Resources
 
@@ -170,7 +170,7 @@ Prometheus text format. The listeners are not published outside:
 
 ## Upgrades
 
-Server replicas run the same version N: stop every replica, then start the new version. A gateway runs N or the previous minor release N-1 ([Version skew](api-stability.md#version-skew)), so upgrade the servers first, then the gateways one instance at a time. Order: [upgrading.md](upgrading.md#upgrade-a-cluster).
+Server replicas run the same version N: stop every replica, then start the new version. A gateway runs N, N-1 or N-2 ([Version skew](api-stability.md#version-skew)), so upgrade the servers first, then the gateways one instance at a time, each to the version of the servers (a gateway older than N-2 goes first, to the version the servers run now). Order: [upgrading.md](upgrading.md#upgrade-a-cluster).
 
 ## Cluster example
 
@@ -190,7 +190,7 @@ It needs Docker Compose 2.23.1 or newer. The example and the `test/cluster` test
 4. Append the S3 keys: `echo "WERBOT_RECORDINGS_S3_ACCESS_KEY=$(openssl rand -hex 12)" >> .env` and `echo "WERBOT_RECORDINGS_S3_SECRET_KEY=$(openssl rand -hex 24)" >> .env`.
 5. Start: `docker compose -f docker-compose.cluster.yaml up -d --wait`.
 6. Open the UI (on this host `http://localhost:8080`; from another machine see [install.md](install.md#remote-access)) and complete Setup.
-7. Gateways, Create pool, Create join token with `max uses` of 2 or more. Append `WERBOT_GATEWAY_JOIN_TOKEN=<token>` to `.env`.
+7. Gateways, Add gateway: name the pool and ignore the printed commands. Open the pool and Create join token with `max uses` of 2 or more. Append `WERBOT_GATEWAY_JOIN_TOKEN=<token>` to `.env`.
 8. Start the gateways: `docker compose -f docker-compose.cluster.yaml --profile gateways up -d --wait`. Both instances show online.
 9. Connect: `ssh -p 2222 <login>@<host>`.
 

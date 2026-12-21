@@ -18,7 +18,7 @@ Some settings belong to an organization, not to the process: owners and admins c
 | `WERBOT_METRICS_ADDR` | empty (disabled) | Listen address for `/metrics`; see [Metrics](#metrics). |
 | `WERBOT_WEB_EMBEDDED` | `true` | Serve the UI from the server. |
 | `WERBOT_PUBLIC_URL` | required | Public `http(s)://` address of the server, for example `https://werbot.example.com`. |
-| `WERBOT_WEB_URL` | `WERBOT_PUBLIC_URL` | Public address of the UI, the one users open; base for links in emails. Changing browser requests from other origins are refused ([security.md](security.md#cross-origin-requests)). |
+| `WERBOT_WEB_URL` | `WERBOT_PUBLIC_URL` | Public address of the UI, the one users open; base for links in emails, for the relay URL of a pool ([gateway.md](gateway.md#relay)) and for the install command of the Add gateway page. Changing browser requests from other origins are refused ([security.md](security.md#cross-origin-requests)). |
 | `WERBOT_TRUSTED_PROXIES` | empty | Comma-separated CIDRs whose `X-Forwarded-For` is trusted. |
 | `WERBOT_SMTP_HOST` | empty | SMTP server. Empty: emails go to the log only (the full text, with links, only when `WERBOT_ENV=development`), and a new email on Profile is refused: its link must reach the new address. |
 | `WERBOT_SMTP_PORT` | `587` | SMTP port, 1-65535. |
@@ -90,7 +90,7 @@ The gateway listens only on the SSH port and, when set, `WERBOT_GATEWAY_HTTP_ADD
 - At `WERBOT_GATEWAY_MAX_SESSIONS` new sessions are refused and `/readyz` returns 503.
 - Without the server or a policy snapshot the gateway refuses new sessions (`Gateway is not ready, try again later`) and closes that SSH connection after 30 s; running sessions continue. A connection must authenticate within 30 s.
 - `WERBOT_GATEWAY_SPOOL_MAX` caps the recording spool. While the unsent spool is at the cap, new sessions of recorded kinds get `Gateway is busy, try again later` (every SSH terminal or exec session is recorded, so in practice all new SSH sessions); unrecorded ones (`tcp`, `udp`, `ssh -L`) still open and running sessions continue. The `WERBOT_GATEWAY_DATA_DIR` volume must hold the cap plus headroom. While the spool cannot write (disk full or not writable), new recorded sessions get the same answer and the same metric, and each running session ends with `recording_unavailable` at its next chunk flush (within about 10 s); a command that ends sooner can stay unrecorded.
-- The instance renews its 24h certificate after 16h; until the renewed certificate is first used, the previous one stays valid. A saved identity whose certificate has expired or no longer loads counts as not enrolled, and the next enrollment overwrites it. An instance whose certificate expires while running stops (`gateway certificate expired`). A standalone gateway offline for more than 24h needs a new join token in `WERBOT_GATEWAY_JOIN_TOKEN`; a spent token fails at start with `invalid join token`.
+- The instance renews its 24h certificate after 16h; until the renewed certificate is first used, the previous one stays valid. A saved identity whose certificate has expired or no longer loads counts as not enrolled, and the next enrollment overwrites it. An instance whose certificate expires while running stops (`gateway certificate expired`). A standalone gateway offline until its certificate has expired (8 to 24 hours, depending on its last renewal) needs a new join token in `WERBOT_GATEWAY_JOIN_TOKEN`; a spent token fails at start with `invalid join token`.
 
 ## Web (`werbot-server web`)
 
@@ -151,7 +151,7 @@ The connection formula for several replicas and PgBouncer: [scaling.md](scaling.
 
 Set `WERBOT_TRUSTED_PROXIES` to the CIDRs of the proxies, so the client IP in sessions and audit comes from `X-Forwarded-For`. Set `WERBOT_PUBLIC_URL` with `https://`. The host of `WERBOT_PUBLIC_URL` and the port of `WERBOT_GATEWAY_ADDR` form the tunnel address `https://<host>:<port>` that gateways receive at enrollment. The tunnel uses mTLS that ends on the replica: put an L4 (TCP passthrough) load balancer in front of it with the same external port; a TLS-terminating proxy breaks the tunnel. The API port works behind any HTTP load balancer.
 
-Without a trusted proxy the server sees the address of the proxy as the client IP, so every user shares one IP. Then the [login and token rate limits](mfa.md#rate-limits) per IP count all users together and sessions and audit show the proxy address. Set `WERBOT_TRUSTED_PROXIES` whenever a proxy sits in front.
+Without a trusted proxy the server sees the address of the proxy as the client IP, so every user shares one IP. Then the [login and token rate limits](mfa.md#rate-limits) per IP count all users together and sessions and audit show the proxy address. The [SSH relay](gateway.md#relay) hands this address to the gateway, so its IP and network rules judge the proxy too. Set `WERBOT_TRUSTED_PROXIES` whenever a proxy sits in front.
 
 ## Separate web UI
 

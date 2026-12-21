@@ -50,7 +50,7 @@ The public API of the server, package `werbot.v1` (`proto/werbot/v1`), served ov
 
 ### gateway.v1
 
-The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of the previous minor release keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`, `IssueWorkloadCert`, `ModuleCall`.
+The tunnel between a gateway instance and the server, package `gateway.v1` (`proto/gateway/v1`): `TunnelService` and its messages. It is frozen like `werbot.v1`, so a gateway of either of the two previous minor releases keeps working ([Version skew](#version-skew)). Methods: `Connect`, `AuthenticateUser`, `StartSession`, `EndSession`, `PinHostKey`, `RenewCertificate`, `UploadRecordingChunk`, `FinishRecording`, `RequestApproval`, `GetApproval`, `RecordDenial`, `Stream`, `CreateMFAChallenge`, `VerifyMFATOTP`, `GetMFAChallenge`, `GetWriteCredential`, `GetProbeCredential`, `ReportMCPTools`, `RefreshCredential`, `SignTargetCert`, `GetSecretStoreAuth`, `IssueWorkloadJWT`, `IssueWorkloadCert`, `ModuleCall`.
 
 ### Resource configs
 
@@ -87,6 +87,7 @@ The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported n
 - `GET /api/sso/<kind>/<idp_id>/start?next=<path>` and `GET` or `POST /api/sso/<kind>/callback`: the browser login through a module connector (`AuthConnector`; [sso.md](sso.md)). A failed login redirects to `/login?error=sso`.
 - Module namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/` belong to modules. The prefixes are reserved; the services and routes under them are not covered here.
 - `/v1/ssh` on a gateway: the WebSocket input for `werbot connect` ([gateway.md](gateway.md#websocket-input)).
+- `GET /v1/ssh/{pool_id}` on the server: the SSH relay WebSocket, opened with a Bearer token of the CLI or an agent run ([gateway.md](gateway.md#relay)).
 
 ### MCP tools
 
@@ -108,7 +109,7 @@ The tools of `werbot mcp` and of the remote endpoint: `list_resources`, `ssh_exe
 ## Version skew
 
 - Server replicas run the same version N. The upgrade order is in [upgrading.md](upgrading.md#upgrade-a-cluster).
-- A gateway runs N or N-1, the previous minor release of the server. A gateway newer than the server is not supported: upgrade the servers first.
+- A gateway runs N, N-1 or N-2: the server's minor release or one of the two before it. The server refuses an older gateway when it connects ([gateway.md](gateway.md#versions)). A gateway newer than the server is not supported: upgrade the servers first. The SSH relay needs `werbot` 1.3 or newer on the client.
 - `werbot-server web` runs the same version as the server.
 - A client of `werbot.v1` from an older `1.x` release (the `werbot` CLI, scripts, MCP clients) works with a newer server.
 

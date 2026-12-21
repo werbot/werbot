@@ -14,7 +14,7 @@ x-gateway: &gateway
   command: ["gateway", "--insecure-enroll"]
   profiles: ["gateways"]
   restart: unless-stopped
-  stop_grace_period: 40s # gateway drain (30s) + 10s
+  stop_grace_period: 60s # gateway drain (30s) + 20s for the sessions + 10s margin
   ulimits: { nofile: 65536 } # >= 4 x WERBOT_GATEWAY_MAX_SESSIONS
   logging: *logging
   networks: [edge]
@@ -57,7 +57,7 @@ services:
     command: ["server"] # no --with-gateway: the gateways are a separate pool
     deploy: { replicas: 2 }
     restart: unless-stopped
-    stop_grace_period: 30s
+    stop_grace_period: 40s # relay 13s + HTTP 10s + River 10s: 33s worst case + margin
     logging: *logging
     depends_on: { postgres: { condition: service_healthy }, seaweedfs: { condition: service_healthy } }
     env_file: .env

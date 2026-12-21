@@ -14,7 +14,7 @@ import (
 
 // When the page count changes, update README.md, site/astro.config.mjs and this list.
 var docPages = []string{
-	"agents", "api-stability", "audit-export", "cli", "configuration", "connect", "connectors", "database-roles", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "install", "jit", "llm", "mcp-proxy", "mcp-remote", "mfa",
+	"agents", "api-stability", "audit-export", "cli", "configuration", "connect", "connectors", "database-roles", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "gateway-install", "install", "jit", "llm", "mcp-proxy", "mcp-remote", "mfa",
 	"migrate-from-boundary", "mongodb", "organizations", "policies", "redis", "scaling", "sdk", "security", "sftp", "ssh-ca", "ssh-hardening", "sso", "upgrading", "vault", "vnet",
 	"web-terminal", "web",
 }
@@ -31,7 +31,9 @@ var stableAnchors = map[string][]string{
 	"migrate-from-boundary.md": {"mapping"},
 	"api-stability.md":         {"stable-surface", "deprecation", "version-skew", "not-covered"},
 	"sdk.md":                   {"implemented-by-werbot", "implemented-by-modules", "compatibility"},
-	"security.md":              {"threat-model", "supported-versions", "local-port"},
+	"security.md":              {"threat-model", "supported-versions", "local-port", "package-signing"},
+	"gateway.md":               {"relay", "versions"},
+	"gateway-install.md":       {"install", "packages", "docker", "helm", "upgrade"},
 	"failure-modes.md":         {"failure-matrix"},
 	"scaling.md":               {"mcp-affinity"},
 	"upgrading.md":             {"backup", "upgrade-a-cluster", "downgrade"},

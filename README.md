@@ -61,7 +61,7 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
 > [!NOTE]
 > On a remote server the login over plain `http://<ip>:8080` does not work (the session cookie is `Secure`): use an SSH tunnel or a TLS proxy, see [docs/install.md](docs/install.md#remote-access).
 
-**Connect a client.** Set the SSH address of the pool (Gateways page, pool details; `localhost:2222` for the quick start above), add a resource and bind it to yourself. Then run `werbot login --server http://localhost:8080` on your computer and continue with [docs/cli.md](docs/cli.md).
+**Connect a client.** Add a resource and bind it to yourself. A new pool is reached through the server (the SSH relay), so it needs no SSH address; set one in the pool details (Gateways page; `localhost:2222` for the quick start above) for direct connections. Then run `werbot login --server http://localhost:8080` on your computer and continue with [docs/cli.md](docs/cli.md).
 
 **Connect an AI agent.** Claude Code, Codex and Cursor connect through `werbot mcp`: they run commands and SQL queries (`db_query`, through a verified read-only database credential) as a run of your account, under a read-only baseline, with no SSH key or password of their own ([docs/agents.md](docs/agents.md)).
 
@@ -151,7 +151,7 @@ Sessions go through a gateway, which checks every command and records the sessio
 ## Other ways to install
 
 - Binary and systemd: [docs/install.md](docs/install.md#binary).
-- Gateway on another host: [docs/gateway.md](docs/gateway.md).
+- Gateway on another host: one command on the Gateways page, **Add gateway**; the options are in [docs/gateway-install.md](docs/gateway-install.md), the model in [docs/gateway.md](docs/gateway.md).
 - Web UI on its own host and domain: [docs/web.md](docs/web.md).
 - Several server replicas and gateway pools: [docs/scaling.md](docs/scaling.md#cluster-example).
 
@@ -168,7 +168,7 @@ All pages are on the documentation site: https://docs.werbot.com.
 | Agents | [agents](docs/agents.md) · [mcp-remote](docs/mcp-remote.md) · [mcp-proxy](docs/mcp-proxy.md) |
 | Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
 | Databases | [databases](docs/databases.md) (PostgreSQL, MySQL, MariaDB) · [redis](docs/redis.md) · [mongodb](docs/mongodb.md) · [elasticsearch](docs/elasticsearch.md) |
-| Operations | [gateway](docs/gateway.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [database-roles](docs/database-roles.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
+| Operations | [gateway](docs/gateway.md) · [gateway-install](docs/gateway-install.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [database-roles](docs/database-roles.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
 | Enterprise | [enterprise](docs/enterprise.md) (editions, modules, license) |
 | Migration | [migrate-from-boundary](docs/migrate-from-boundary.md) |
 

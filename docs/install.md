@@ -30,11 +30,11 @@ What runs (project `werbot`):
 | --- | --- |
 | `8080` | Web UI and API, `/healthz` and `/readyz`. |
 | `2222` | SSH to the built-in gateway (pool `local`, available after Setup). |
-| `8443` | mTLS tunnel for gateways on other hosts ([gateway.md](gateway.md)). |
+| `8443` | mTLS tunnel for gateways on other hosts ([gateway.md](gateway.md), [gateway-install.md](gateway-install.md)). |
 
 - `docker compose config` and `up` refuse an empty `WERBOT_VERSION`, `WERBOT_SECRET_KEY` or `POSTGRES_PASSWORD` and name the generate command.
 - Keep `.env` and a copy of `WERBOT_SECRET_KEY`: it decrypts stored credentials, and a backup is useless without it ([upgrading.md](upgrading.md#backup)).
-- The `werbot` service stops within `stop_grace_period: 70s`: the built-in gateway drains its sessions (`WERBOT_GATEWAY_DRAIN_TIMEOUT`, `30s`), then the server stops.
+- The `werbot` service stops within `stop_grace_period: 90s`: the built-in gateway drains its sessions (`WERBOT_GATEWAY_DRAIN_TIMEOUT`, `30s`, plus up to 20 s for sessions that ignore the drain), then the relay, the HTTP servers and the job queue stop (up to 33 s).
 - The image is public and needs no login. If `docker compose up` fails with `denied` from `ghcr.io`, Docker sends a stale stored login: run `docker logout ghcr.io` and retry.
 - Pin `WERBOT_VERSION` to a release tag. Upgrades: [upgrading.md](upgrading.md#upgrade-with-docker-compose).
 - More settings (SMTP, trusted proxies, S3 for recordings) go into `.env`: [configuration.md](configuration.md).
@@ -127,7 +127,7 @@ WorkingDirectory=/var/lib/werbot
 ExecStart=/usr/local/bin/werbot-server server --with-gateway
 Restart=on-failure
 LimitNOFILE=65536
-TimeoutStopSec=70
+TimeoutStopSec=90
 
 [Install]
 WantedBy=multi-user.target
@@ -138,11 +138,11 @@ sudo systemctl daemon-reload && sudo systemctl enable --now werbot
 curl -fsS localhost:8080/healthz   # ok
 ```
 
-`WorkingDirectory` holds `./data` (`WERBOT_DATA_DIR`: the built-in gateway and file-system recordings). `TimeoutStopSec=70` leaves time for the gateway drain, and `LimitNOFILE=65536` covers the default session limit ([scaling.md](scaling.md#resources)). Back up `/etc/werbot/werbot.env`: it holds `WERBOT_SECRET_KEY`. The [Remote access](#remote-access) rules apply here too.
+`WorkingDirectory` holds `./data` (`WERBOT_DATA_DIR`: the built-in gateway and file-system recordings). `TimeoutStopSec=90` leaves time for the gateway drain and the stop of the server, and `LimitNOFILE=65536` covers the default session limit ([scaling.md](scaling.md#resources)). Back up `/etc/werbot/werbot.env`: it holds `WERBOT_SECRET_KEY`. The [Remote access](#remote-access) rules apply here too.
 
 ## Next steps
 
-- Gateways on other hosts and pools: [gateway.md](gateway.md).
+- Gateways on other hosts and pools: [gateway.md](gateway.md); to start one: [gateway-install.md](gateway-install.md).
 - The web UI on its own host and domain: [web.md](web.md).
 - All variables: [configuration.md](configuration.md).
 - Upgrades and backups: [upgrading.md](upgrading.md).
