@@ -17,5 +17,7 @@ web/e2e/.server.log
 /test/cluster/.bin/
 /test/compat/compose-*.log
 /test/upgrade/compose.log
+/test/install/compose.log
+/test/install/machines.log
 /test/redteam/compose.log
 /dist/

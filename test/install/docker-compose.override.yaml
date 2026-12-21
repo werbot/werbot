@@ -1,0 +1,49 @@
+# Install stand (make e2e-install): the server and its database of deploy/e2e/docker-compose.yaml under the
+# project werbot-install. The server's address is a loopback address, the only kind a gateway takes over
+# plain http: the install machines (docker run, same network) reach it through socat on their own loopback.
+# INSTALL_PORT is the same port on the host, on the machines' loopback and in both URLs.
+# server2 with its own database (and so its own CA) is the other server of the tests that move a gateway; it
+# starts only when such a test asks for it. Its web port INSTALL_PORT2 is used the same way, its tunnel port is 8445.
+services:
+  server:
+    image: ${INSTALL_IMAGE:-werbot-install:local}
+    environment:
+      WERBOT_PUBLIC_URL: http://127.0.0.1:${INSTALL_PORT:-8080}
+      WERBOT_WEB_URL: http://127.0.0.1:${INSTALL_PORT:-8080}
+    ports: !override
+      - "127.0.0.1:${INSTALL_PORT:-8080}:8080"
+
+  postgres2:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: werbot
+      POSTGRES_PASSWORD: werbot
+      POSTGRES_DB: werbot
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U werbot -d werbot"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [public]
+
+  server2:
+    image: ${INSTALL_IMAGE:-werbot-install:local}
+    command: ["server"]
+    environment:
+      WERBOT_ENV: development
+      WERBOT_DATABASE_URL: postgres://werbot:werbot@postgres2:5432/werbot?sslmode=disable
+      WERBOT_PUBLIC_URL: http://127.0.0.1:${INSTALL_PORT2:-8081}
+      WERBOT_WEB_URL: http://127.0.0.1:${INSTALL_PORT2:-8081}
+      WERBOT_SECRET_KEY: c2Vjb25kLXNlcnZlci10ZXN0LW9ubHkta2V5LTMyYnk= # test-only
+      WERBOT_GATEWAY_ADDR: ":8445" # 8444 is the replica listener
+      WERBOT_DATA_DIR: /home/nonroot/data
+    ports:
+      - "127.0.0.1:${INSTALL_PORT2:-8081}:8080"
+    depends_on:
+      postgres2:
+        condition: service_healthy
+    networks: [public]
+
+networks:
+  public:
+    ipam: !reset {}

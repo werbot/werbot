@@ -184,6 +184,24 @@ e2e-upgrade:
 	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
 	$(UPGRADE) down -v --remove-orphans; exit $$rc
 
+# deploy/install.sh on clean Debian, Ubuntu and Rocky machines with systemd (test/install), against the server of
+# this tree and a local signed repository (dist/repo) built from dist/*.deb and dist/*.rpm: make packages builds
+# them when dist/ has none (CI downloads those of release-snapshot; delete dist/*.deb to build again). The server
+# image is built from this tree; on failure the logs go to test/install/compose.log and
+# machines.log (journals of the machines); the stand and every machine
+# are always removed at the end.
+.PHONY: e2e-install
+INSTALL_STAND = docker compose -p werbot-install -f deploy/e2e/docker-compose.yaml -f test/install/docker-compose.override.yaml
+e2e-install:
+	@ls dist/*.deb dist/*.rpm >/dev/null 2>&1 || $(MAKE) packages
+	$(MAKE) pkg-repo-local
+	@echo "e2e-install: packages $$(cd dist && ls *.deb *.rpm | tr '\n' ' ')"
+	docker build -f deploy/Dockerfile -t werbot-install:local .
+	go test -tags install -count=1 -timeout 30m -v ./test/install/... ; rc=$$?; \
+	[ $$rc -eq 0 ] || $(INSTALL_STAND) logs --no-color --timestamps > test/install/compose.log; \
+	docker ps -aq --filter name=^werbot-install-m- | xargs -r docker rm -f -v >/dev/null; \
+	$(INSTALL_STAND) down -v --remove-orphans; exit $$rc
+
 REDTEAM = docker compose -p werbot-redteam -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
 REDTEAM_RUN ?=
 

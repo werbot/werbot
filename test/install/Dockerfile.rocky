@@ -1,0 +1,8 @@
+# A clean Rocky Linux 9 machine with systemd for the install tests (test/install); see Dockerfile.debian.
+# curl is there as curl-minimal.
+FROM rockylinux:9
+RUN dnf -y install systemd ca-certificates openssh-server socat gnupg2 hostname \
+ && dnf clean all \
+ && systemctl enable sshd
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
