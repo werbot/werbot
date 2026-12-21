@@ -78,11 +78,9 @@ func Login(ctx context.Context, home, server string, opts LoginOptions) (*Profil
 	if err != nil {
 		return nil, err
 	}
-	p, err := sessionProfile(ctx, home, server, tok, opts.Org)
-	if err != nil {
-		return nil, err
-	}
-	old, err := replaceProfile(ctx, home, p)
+	p := &Profile{Server: server, home: home}
+	p.setTokens(tok)
+	old, err := adoptSession(ctx, p, opts.Org)
 	if err != nil {
 		_ = p.revoke(context.WithoutCancel(ctx)) // the new session would be lost; a canceled login still ends it
 		return nil, err
@@ -114,30 +112,37 @@ func replaceProfile(ctx context.Context, home string, p *Profile) (*Profile, err
 	return old, p.Save(home)
 }
 
-// sessionProfile reads who the token belongs to and returns the profile of that
-// session. When org is set (a name or an id, as the server reads it) and the
-// session belongs to another organization, the new token is revoked and the
-// login fails: a server that ignores werbot_org must not pass for success.
-func sessionProfile(ctx context.Context, home, server string, tok tokenResponse, org string) (*Profile, error) {
-	p := &Profile{Server: server, home: home}
-	p.setTokens(tok)
-	sess, err := werbotv1connect.NewAuthServiceClient(p.HTTPClient(), server).
+// adoptSession fills p from the session its token belongs to and saves it as
+// the profile of its server. It returns the profile it replaced, nil when there
+// was none. On an error Login revokes p, so every failure ends the new session.
+func adoptSession(ctx context.Context, p *Profile, org string) (*Profile, error) {
+	if err := readSession(ctx, p, org); err != nil {
+		return nil, err
+	}
+	return replaceProfile(ctx, p.home, p)
+}
+
+// readSession reads who the token of p belongs to. When org is set (a name or
+// an id, as the server reads it) and the session belongs to another
+// organization, the login fails: a server that ignores werbot_org must not
+// pass for success.
+func readSession(ctx context.Context, p *Profile, org string) error {
+	sess, err := werbotv1connect.NewAuthServiceClient(p.HTTPClient(), p.Server).
 		GetSession(ctx, connect.NewRequest(&werbotv1.GetSessionRequest{}))
 	if err != nil {
-		return nil, fmt.Errorf("read the session: %w", err)
+		return fmt.Errorf("read the session: %w", err)
 	}
 	p.Login = sess.Msg.GetUser().GetLogin()
 	if p.UserID, err = uuid.Parse(sess.Msg.GetUser().GetId()); err != nil {
-		return nil, fmt.Errorf("read the session: user id: %w", err)
+		return fmt.Errorf("read the session: user id: %w", err)
 	}
 	if p.OrgID, err = uuid.Parse(sess.Msg.GetOrganization().GetId()); err != nil {
-		return nil, fmt.Errorf("read the session: organization id: %w", err)
+		return fmt.Errorf("read the session: organization id: %w", err)
 	}
 	if org != "" && !OrgMatches(org, p.OrgID, sess.Msg.GetOrganization().GetName()) {
-		_ = p.revoke(context.WithoutCancel(ctx))
-		return nil, errors.New("the server signed in to another organization than the requested one")
+		return errors.New("the server signed in to another organization than the requested one")
 	}
-	return p, nil
+	return nil
 }
 
 // maxOrgBytes is the longest werbot_org the server keeps; it cuts a longer value.
