@@ -125,9 +125,10 @@ func (s *Service) CurrentSession(ctx context.Context) (SessionInfo, error) {
 // header the cookie is never read, even when the token is bad. A missing or
 // invalid credential is not an error: the request goes on without a subject
 // and handlers decide with principal.Require. A failed lookup (database
-// down, pool timeout) is logged and answers Connect calls with Unavailable,
-// so clients retry instead of going to the login page; other paths (the SPA)
-// are served without a subject.
+// down, pool timeout) is logged and answers Connect calls with Unavailable
+// and the SSH relay under /v1/ssh/ with 503, so clients retry instead of
+// going to the login page or, on a run of an agent, ending for good on 401;
+// other paths (the SPA) are served without a subject.
 func Middleware(s *Service, bearer BearerVerifier) func(http.Handler) http.Handler {
 	logger := s.logger()
 	errw := connect.NewErrorWriter()
@@ -145,14 +146,28 @@ func Middleware(s *Service, bearer BearerVerifier) func(http.Handler) http.Handl
 				return
 			case !errors.Is(err, apperr.ErrUnauthenticated):
 				logger.Warn("session lookup failed", "err", err) // no path: SPA paths carry one-time tokens
-				if strings.HasPrefix(r.URL.Path, "/werbot.") {
-					_ = errw.Write(w, r, apperr.ToConnect(apperr.ErrUnavailable))
+				if refuseUnavailable(w, r, errw) {
 					return
 				}
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// refuseUnavailable answers a failed credential lookup on the paths whose
+// clients retry only on "unavailable": Connect calls and the SSH relay. It
+// reports whether it answered.
+func refuseUnavailable(w http.ResponseWriter, r *http.Request, errw *connect.ErrorWriter) bool {
+	switch path := r.URL.Path; {
+	case strings.HasPrefix(path, "/werbot."):
+		_ = errw.Write(w, r, apperr.ToConnect(apperr.ErrUnavailable))
+	case strings.HasPrefix(path, "/v1/ssh/"):
+		http.Error(w, "try again later", http.StatusServiceUnavailable)
+	default:
+		return false
+	}
+	return true
 }
 
 // credential resolves the request's Bearer token or, without an
