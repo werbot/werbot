@@ -58,19 +58,29 @@ var subjects = map[string]func(d map[string]string) string{
 	"agent_alert": func(d map[string]string) string {
 		return "Werbot: agent " + d["agent"] + " attempted " + d["classes"] + " on " + d["resource"]
 	},
-	"host_cert_expiring":     func(map[string]string) string { return "Werbot: SSH host certificates expire soon" },
-	"gateway_version_notice": func(map[string]string) string { return "Werbot gateway update needed" },
-	"audit_sink_failing":     func(d map[string]string) string { return "Audit export is failing: " + d["sink"] },
+	"host_cert_expiring": func(map[string]string) string { return "Werbot: SSH host certificates expire soon" },
+	"gateway_version_notice": func(d map[string]string) string {
+		if d["refused"] != "" {
+			return "Werbot gateways refused: update needed"
+		}
+		return "Werbot gateway update needed"
+	},
+	"audit_sink_failing": func(d map[string]string) string { return "Audit export is failing: " + d["sink"] },
 	"license_expiring": func(d map[string]string) string {
 		return "Werbot Enterprise license " + d["status"] + ": expires " + d["expires_at"]
 	},
 	"license_over_limit": func(map[string]string) string { return "Werbot Enterprise license limits exceeded" },
 }
 
+// funcs are the functions of the core templates. lines splits a value of the
+// data map, which holds strings only, into the items of a list.
+var funcs = template.FuncMap{"lines": func(s string) []string { return strings.Split(s, "\n") }}
+
 var templates = func() map[string]*template.Template {
 	m := make(map[string]*template.Template, len(subjects))
 	for name := range subjects {
-		m[name] = template.Must(template.ParseFS(templateFS, "templates/base.html", "templates/"+name+".html")).Option("missingkey=error")
+		m[name] = template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/"+name+".html")).
+			Option("missingkey=error")
 	}
 	return m
 }()

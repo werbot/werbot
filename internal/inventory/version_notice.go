@@ -93,20 +93,20 @@ func (n *VersionNotices) send(ctx context.Context, st *dbq.Queries, tx pgx.Tx, o
 
 // write queues the letter to each active owner and records it in the audit
 // log; without an owner it does neither.
-func (n *VersionNotices) write(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID uuid.UUID, minimum string, outdated []string) (int, error) {
+func (n *VersionNotices) write(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID uuid.UUID, minimum string, outdated []outdatedInstance) (int, error) {
 	owners, err := st.OrgOwnerEmails(ctx, orgID)
 	if err != nil || len(owners) == 0 {
 		return 0, err
 	}
-	data := map[string]string{"org": owners[0].OrgName, "server": version.Version, "minimum": minimum,
-		"instances": strings.Join(outdated, "; "), "url": n.webURL + "/gateways"}
+	data := map[string]string{"org": owners[0].OrgName, "server": version.Version, "minimum": minimum, "url": n.webURL + "/gateways",
+		"refused": letterLines(outdated, version.StatusUnsupported), "working": letterLines(outdated, version.StatusDeprecated)}
 	for _, o := range owners {
 		if err := n.emails.EnqueueTx(ctx, tx, o.Email, "gateway_version_notice", data); err != nil {
 			return 0, err
 		}
 	}
 	return len(owners), auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorKind: "system", Action: versionNoticeAction,
-		TargetType: "organization", TargetID: orgID.String(), Data: map[string]any{"instances": outdated, "minimum": minimum}})
+		TargetType: "organization", TargetID: orgID.String(), Data: map[string]any{"instances": auditLines(outdated), "minimum": minimum}})
 }
 
 // OutdatedOrgs reads the page organizations in order of id after the given
@@ -133,20 +133,47 @@ func OutdatedOrgs(ctx context.Context, tx pgx.Tx, after uuid.UUID, page int32) (
 	return outdated, rows[len(rows)-1].OrgID, len(rows) == int(page), nil
 }
 
-// outdatedInstances lists "<pool>/<host> <version> (<status>)" of the
-// instances of orgID seen within VersionNoticeEvery that the policy does not rate ok.
-func outdatedInstances(ctx context.Context, st *dbq.Queries, policy version.GatewayPolicy, orgID uuid.UUID) ([]string, error) {
+// outdatedInstance is an instance of an organization the policy does not rate ok.
+type outdatedInstance struct {
+	pool, host, version string
+	status              version.Status
+}
+
+// outdatedInstances lists the instances of orgID seen within VersionNoticeEvery
+// that the policy does not rate ok; a missing version reads "unknown".
+func outdatedInstances(ctx context.Context, st *dbq.Queries, policy version.GatewayPolicy, orgID uuid.UUID) ([]outdatedInstance, error) {
 	rows, err := st.VersionNoticeInstances(ctx, dbq.VersionNoticeInstancesParams{OrgID: orgID, WindowSeconds: VersionNoticeEvery.Seconds()})
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []outdatedInstance
 	for _, r := range rows {
 		if status := policy.Status(r.Version); status != version.StatusOK {
-			out = append(out, fmt.Sprintf("%s/%s %s (%s)", r.Pool, r.Hostname, cmp.Or(r.Version, "unknown"), status))
+			out = append(out, outdatedInstance{r.Pool, r.Hostname, cmp.Or(r.Version, "unknown"), status})
 		}
 	}
 	return out, nil
+}
+
+// letterLines is one line "<host> in pool <pool>, version <version>" per
+// instance with the given status, for the list in the letter.
+func letterLines(in []outdatedInstance, status version.Status) string {
+	var lines []string
+	for _, o := range in {
+		if o.status == status {
+			lines = append(lines, fmt.Sprintf("%s in pool %s, version %s", o.host, o.pool, o.version))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// auditLines is "<pool>/<host> <version> (<status>)" per instance, for the audit event.
+func auditLines(in []outdatedInstance) []string {
+	lines := make([]string, len(in))
+	for i, o := range in {
+		lines[i] = fmt.Sprintf("%s/%s %s (%s)", o.pool, o.host, o.version, o.status)
+	}
+	return lines
 }
 
 // VersionNoticeArgs is the gateway.version_notice job of one organization.

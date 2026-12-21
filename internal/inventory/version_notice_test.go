@@ -113,11 +113,12 @@ func TestVersionNotice(t *testing.T) {
 	assert.ElementsMatch(t, []string{"owner@a.example.test", "owner2@a.example.test"}, e.mails.To("gateway_version_notice"),
 		"the active owners of the organization only")
 	data := e.mails.Of("gateway_version_notice")[0].Data
-	assert.Equal(t, "dc/db-1 dev (unsupported); edge/web-1 1.3.0 (deprecated); edge/web-3 1.2.0 (unsupported)", data["instances"],
-		"pool and host, version, rating; ok and stale instances and other organizations left out")
+	assert.Equal(t, "db-1 in pool dc, version dev\nweb-3 in pool edge, version 1.2.0", data["refused"],
+		"refused now: host, pool, version; ok and stale instances and other organizations left out")
+	assert.Equal(t, "web-1 in pool edge, version 1.3.0", data["working"], "refused with the next minor release")
 	assert.Equal(t, map[string]string{"org": "test", "server": "1.5.0", "minimum": "1.3", "url": noticeWebURL + "/gateways"},
 		map[string]string{"org": data["org"], "server": data["server"], "minimum": data["minimum"], "url": data["url"]})
-	assert.NotContains(t, data["instances"], "foreign")
+	assert.NotContains(t, data["refused"]+data["working"], "foreign")
 
 	var kind, target, targetID string
 	var ev map[string]any
@@ -128,7 +129,8 @@ func TestVersionNotice(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &ev))
 	assert.Equal(t, []string{"system", "organization", e.org.String()}, []string{kind, target, targetID})
 	assert.Equal(t, "1.3", ev["minimum"])
-	assert.Len(t, ev["instances"], 3)
+	assert.Equal(t, []any{"dc/db-1 dev (unsupported)", "edge/web-1 1.3.0 (deprecated)", "edge/web-3 1.2.0 (unsupported)"}, ev["instances"],
+		"the audit event keeps pool/host, version and rating")
 
 	e.mails.Reset()
 	assert.Zero(t, e.send(t, e.org), "no second letter within a week")
@@ -142,7 +144,7 @@ func TestVersionNotice(t *testing.T) {
 	e.mails.Reset()
 	assert.Equal(t, 1, e.send(t, other), "the other organization has its own letter")
 	assert.Equal(t, []string{"owner@b.example.test"}, e.mails.To("gateway_version_notice"))
-	assert.Equal(t, "foreign/x-1 1.1.0 (unsupported)", e.mails.Of("gateway_version_notice")[0].Data["instances"])
+	assert.Equal(t, "x-1 in pool foreign, version 1.1.0", e.mails.Of("gateway_version_notice")[0].Data["refused"])
 	_, err = e.n.Send(context.Background(), uuid.Nil)
 	assert.Error(t, err, "no organization, no letter")
 }
@@ -184,7 +186,19 @@ func TestVersionNoticeNamesServerVersion(t *testing.T) {
 	data := e.mails.Of("gateway_version_notice")[0].Data
 	assert.Equal(t, "1.5.0", data["server"])
 	assert.Equal(t, "1.0", data["minimum"])
-	assert.Equal(t, "edge/web-1 1.3.0 (deprecated)", data["instances"])
+	assert.Equal(t, "web-1 in pool edge, version 1.3.0", data["working"])
+	assert.Empty(t, data["refused"], "a group without gateways stays empty")
+}
+
+// A gateway that never reported a version is rated unsupported, so it lands in
+// the group of refused gateways and its version reads "unknown".
+func TestVersionNoticeUnknownVersion(t *testing.T) {
+	e := noticeSetup(t)
+	e.instance(t, e.org, dbtest.Gateway(t, e.pool, e.org, "edge"), "web-1", "", "1 hour")
+	assert.Equal(t, 1, e.send(t, e.org))
+	data := e.mails.Of("gateway_version_notice")[0].Data
+	assert.Equal(t, "web-1 in pool edge, version unknown", data["refused"])
+	assert.Empty(t, data["working"])
 }
 
 // failingEmails queues like dbtest.Mails and fails at the call number failAt.
