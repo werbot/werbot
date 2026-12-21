@@ -80,6 +80,43 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }} # an rc tag on the same commit sorts first otherwise
 
+  # The chart goes to ghcr.io/werbot/charts for tags without a suffix; it needs no secret of the owner.
+  # Its package is private until the owner makes it public once (GitHub: Packages, werbot-gateway, Change visibility).
+  helm:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+      id-token: write # cosign keyless via GitHub OIDC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+      - run: make helm-check
+      - name: Package, push and sign the chart
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # only this step
+          ACTOR: ${{ github.actor }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          v="${TAG#v}"
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          printf '%s' "$GH_TOKEN" | cosign login ghcr.io -u "$ACTOR" --password-stdin
+          helm package deploy/helm/werbot-gateway --version "$v" --app-version "$v" --destination "$RUNNER_TEMP/chart"
+          # Helm 3 prints the digest to stderr, Helm 4 to stdout
+          helm push "$RUNNER_TEMP/chart/werbot-gateway-$v.tgz" oci://ghcr.io/werbot/charts > "$RUNNER_TEMP/push.log" 2>&1 \
+            || { cat "$RUNNER_TEMP/push.log"; exit 1; }
+          cat "$RUNNER_TEMP/push.log"
+          digest=$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/push.log")
+          case "$digest" in sha256:*) ;; *) echo "::error::the chart was pushed WITHOUT a signature: helm push printed no digest. Do not announce it; fix the job and run it again"; exit 1 ;; esac
+          cosign sign --yes "ghcr.io/werbot/charts/werbot-gateway@$digest"
+
   smoke:
     needs: release
     runs-on: ubuntu-latest
