@@ -21,8 +21,9 @@ var errUnreadable = errors.New("spool: chunk file unreadable")
 // Run delivers the spool until ctx ends, then returns nil. Every pass first sends
 // the module reports in order, then the pending
 // EndSession calls, so a server whose recording store is down does not hold back
-// session ends; then it uploads each session's chunks in order and finishes the
-// closed ones. A failed pass is retried after a doubling pause.
+// session ends; then it uploads each session's chunks in order, with the ends that
+// arrive meanwhile between two chunks, and finishes the closed ones. A failed pass
+// is retried after a doubling pause.
 //
 // ponytail: one sequential uploader (about one 64 KiB chunk per round trip).
 // Stage 7a drained 300 recorded sessions in 5 s (host-scaled L1); upload
@@ -64,25 +65,9 @@ func jitter(d time.Duration) time.Duration {
 // pass makes one delivery round and returns its first failure. It stops when the
 // server is out of reach; a session that fails otherwise waits for the next pass.
 func (s *Spool) pass(ctx context.Context) error {
-	first := s.sendReports(ctx)
-	if unreachable(first) {
-		return first
-	}
-	for _, id := range s.PendingEnds() {
-		s.mu.Lock()
-		e, ok := s.ends[id]
-		s.mu.Unlock()
-		if !ok {
-			continue
-		}
-		if err := s.up.EndSession(ctx, id, e.reason, e.counters, e.result); err != nil {
-			if !refused(err) {
-				return err
-			}
-			s.reject(id, err)
-			continue
-		}
-		s.endDelivered(id)
+	first, err := s.sendEnds(ctx, true)
+	if err != nil {
+		return err
 	}
 	s.mu.Lock()
 	ids := sortedKeys(s.sessions)
@@ -104,9 +89,13 @@ func (s *Spool) pass(ctx context.Context) error {
 }
 
 // upload sends the unsent chunks of a session, then finishes a closed recording
-// whose end is delivered and removes its directory.
+// whose end is delivered and removes its directory. New session ends go out
+// before each chunk: they never wait for a long recording.
 func (s *Spool) upload(ctx context.Context, id uuid.UUID) error {
 	for {
+		if err := s.sendNewEnds(ctx); err != nil {
+			return err
+		}
 		s.mu.Lock()
 		ss := s.sessions[id]
 		if ss == nil {
@@ -125,20 +114,25 @@ func (s *Spool) upload(ctx context.Context, id uuid.UUID) error {
 		if !st.Closed || ended {
 			return nil
 		}
-		if st.Chunks > 0 {
-			hash, err := hex.DecodeString(st.FinalHash)
-			if err != nil {
-				return fmt.Errorf("%w: final hash: %w", errUnreadable, err)
-			}
-			if err := s.up.FinishRecording(ctx, Manifest{SessionID: id, Chunks: st.Chunks, Bytes: st.Bytes, FinalHash: hash}); err != nil {
-				return err
-			}
-		}
-		s.mu.Lock()
-		s.removeLocked(id)
-		s.mu.Unlock()
-		return nil
+		return s.finish(ctx, id, st)
 	}
+}
+
+// finish closes the recording of a session on the server and removes its directory.
+func (s *Spool) finish(ctx context.Context, id uuid.UUID, st state) error {
+	if st.Chunks > 0 {
+		hash, err := hex.DecodeString(st.FinalHash)
+		if err != nil {
+			return fmt.Errorf("%w: final hash: %w", errUnreadable, err)
+		}
+		if err := s.up.FinishRecording(ctx, Manifest{SessionID: id, Chunks: st.Chunks, Bytes: st.Bytes, FinalHash: hash}); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.removeLocked(id)
+	return nil
 }
 
 // uploadChunk sends chunk seq; AlreadyExists means an earlier attempt got through.

@@ -11,7 +11,36 @@ import (
 
 // session serves a session channel and exits with the status of its command;
 // returning closes the channel, which also ends the connector's input relay.
-func (h *sshHandler) session(s ssh.Session) { exitWith(s, h.serveSession(s)) }
+// A drain waits for the exit status, but not for a user in the menu.
+func (h *sshHandler) session(s ssh.Session) {
+	pty, winch, isPty := s.Pty()
+	ptyRead(s.Context())
+	resize := windowChanges(winch) // first: winch must drain on every path
+	resource, code := h.resourceOf(s, isPty)
+	if resource != "" {
+		defer h.p.active.front()()
+		code = h.serveSession(s, resource, pty, isPty, resize)
+	}
+	exitWith(s, code)
+}
+
+// resourceOf is the resource of the login of s, or the one its user chooses in
+// the menu; "" and the exit code when the session ends here.
+func (h *sshHandler) resourceOf(s ssh.Session, isPty bool) (string, int) {
+	u := handshakeUser(s.Context())
+	if u == nil {
+		say(s, openText(h.p.reject(ErrNotReady), "", "", nil))
+		return "", 1
+	}
+	if _, resource, _ := ParseLogin(s.User()); resource != "" { // checked at the handshake
+		return resource, 0
+	}
+	if !isPty || s.RawCommand() != "" {
+		say(s, usageText)
+		return "", 1
+	}
+	return h.menu(s, *u)
+}
 
 // exitWith ends s with exit status code. A session the gateway ended (code
 // -1) has no status: the channel closes first, so the library's Exit(0)
@@ -45,26 +74,8 @@ func exitStatus(s *Session, code int32) int {
 // context is the channel's, canceled when the client closes the channel or goes
 // away (a target PTY ignores EOF); drain cancels the session through the
 // pipeline, not through it.
-func (h *sshHandler) serveSession(s ssh.Session) int {
+func (h *sshHandler) serveSession(s ssh.Session, resource string, pty ssh.Pty, isPty bool, resize <-chan Window) int {
 	sctx := s.Context()
-	pty, winch, isPty := s.Pty()
-	ptyRead(sctx)
-	resize := windowChanges(winch) // first: winch must drain on every path
-	if handshakeUser(sctx) == nil {
-		say(s, openText(h.p.reject(ErrNotReady), "", "", nil))
-		return 1
-	}
-	_, resource, _ := ParseLogin(s.User()) // checked at the handshake
-	if resource == "" {
-		if !isPty || s.RawCommand() != "" {
-			say(s, usageText)
-			return 1
-		}
-		var code int
-		if resource, code = h.menu(s, *handshakeUser(sctx)); resource == "" {
-			return code
-		}
-	}
 	r := h.sessionRequest(s, resource, pty, isPty)
 	defer session(sctx)() // from Open on: the idle limit never closes a wait for an approval
 	stop := keepalive(sctx, h.keepalive)

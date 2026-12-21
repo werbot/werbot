@@ -90,7 +90,7 @@ type Spool struct {
 	opts  SpoolOptions
 	log   *slog.Logger
 	wake  chan struct{} // any new work
-	ended chan struct{} // a new session end: also cuts a retry pause short
+	ended chan struct{} // a new session end: overtakes an upload and cuts a retry pause short
 	total atomic.Int64
 	// writeFailed: the last write or mkdir failed (disk full or not writable);
 	// set under mu, read without it on every Pipeline.Open
@@ -110,7 +110,7 @@ type Spool struct {
 	shut        bool                   // Shutdown ran: the directory may belong to a new Spool
 	reports     []spooledReport        // reports/ not delivered yet, by seq
 	reportSeq   int64                  // the seq of the next report
-	reportFails int                    // consecutive failed attempts of the first report; Run only
+	reportFails int                    // consecutive passes that failed the first report; Run only
 }
 
 // errShutdown is a write to a spool after Shutdown.

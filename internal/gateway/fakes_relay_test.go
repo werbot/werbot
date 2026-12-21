@@ -45,6 +45,7 @@ func (s *sshStream) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error
 }
 
 func (s *sshStream) Write(p []byte) error {
+	s.lagged()
 	select {
 	case s.sent <- bytes.Clone(p): // the tunnel marshals p before Write returns
 		return nil

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,6 +80,7 @@ type fakeStream struct {
 	ctx    context.Context
 	in     chan frame
 	closed chan struct{}
+	slow   atomic.Int64 // how long a Write or Close of the gateway takes, a time.Duration
 
 	mu     sync.Mutex
 	out    bytes.Buffer
@@ -110,7 +112,21 @@ func (s *fakeStream) commands() []*gatewayv1.ModeratorCommand {
 	return append([]*gatewayv1.ModeratorCommand(nil), s.cmds...)
 }
 
+// lagged waits as long as slow says, at most until the stream ends.
+func (s *fakeStream) lagged() {
+	d := time.Duration(s.slow.Load())
+	if d == 0 {
+		return
+	}
+	select {
+	case <-time.After(d):
+	case <-s.closed:
+	case <-s.ctx.Done():
+	}
+}
+
 func (s *fakeStream) Write(p []byte) error {
+	s.lagged()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.out.Write(p)
@@ -125,6 +141,7 @@ func (s *fakeStream) Resize(cols, rows int) error {
 }
 
 func (s *fakeStream) Close(reason string) error {
+	s.lagged()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.reason == "" {

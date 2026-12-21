@@ -20,7 +20,11 @@ func sftpAction() string {
 // sftp serves the sftp subsystem as an exec of connector.SFTPCommand on
 // ssh.sftp. gliderlabs accepted the request before the handler runs, so a
 // refusal is a text on stderr and exit status 1: stdout is the protocol.
-func (h *sshHandler) sftp(s ssh.Session) { exitWith(s, h.serveSFTP(s)) }
+// A drain waits for the exit status.
+func (h *sshHandler) sftp(s ssh.Session) {
+	defer h.p.active.front()()
+	exitWith(s, h.serveSFTP(s))
+}
 
 // serveSFTP opens and runs the SFTP session of s like an exec without a PTY
 // and returns its exit status, -1 when the gateway ended it.

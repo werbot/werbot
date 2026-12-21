@@ -1,6 +1,7 @@
 package recorder
 
 import (
+	"context"
 	"encoding/json"
 	"path"
 
@@ -98,4 +99,49 @@ func (s *Spool) PendingEnds() []uuid.UUID {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return sortedKeys(s.ends)
+}
+
+// sendEnds delivers the module reports, then the pending ends in ascending order.
+// Only ends spooled before the reports are read go out, so none overtakes its
+// session's reports. err stops the pass: the server is out of reach or fails an
+// end. reports is the failure of a report that holds back no end; countReports is
+// as in sendReports.
+func (s *Spool) sendEnds(ctx context.Context, countReports bool) (reports, err error) {
+	ids := s.PendingEnds()
+	reports = s.sendReports(ctx, countReports)
+	if unreachable(reports) {
+		return nil, reports
+	}
+	for _, id := range ids {
+		s.mu.Lock()
+		e, ok := s.ends[id]
+		s.mu.Unlock()
+		if !ok {
+			continue
+		}
+		if err := s.up.EndSession(ctx, id, e.reason, e.counters, e.result); err != nil {
+			if !refused(err) {
+				return reports, err
+			}
+			s.reject(id, err)
+			continue
+		}
+		s.endDelivered(id)
+	}
+	return reports, nil
+}
+
+// sendNewEnds is sendEnds when an end was spooled since the last pass began or the
+// last call. It fails only when the server is out of reach; what failed otherwise
+// stays pending for the next pass, which End has woken.
+func (s *Spool) sendNewEnds(ctx context.Context) error {
+	select {
+	case <-s.ended:
+	default:
+		return nil
+	}
+	if _, err := s.sendEnds(ctx, false); unreachable(err) {
+		return err
+	}
+	return nil
 }

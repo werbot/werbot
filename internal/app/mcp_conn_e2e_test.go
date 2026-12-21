@@ -84,7 +84,13 @@ func TestE2EAgentLeavesDrainingGateway(t *testing.T) {
 	}})
 
 	running := make(chan struct{})
-	go func() { defer close(running); m.exec(t, "sleep 3") }()
+	go func() {
+		defer close(running)
+		out := m.exec(t, "sleep 3")
+		if assert.NotNil(t, out.ExitCode, "%+v", out) {
+			assert.Zero(t, *out.ExitCode)
+		}
+	}()
 	require.Eventually(t, func() bool {
 		return s.count(t, "SELECT count(*) FROM session WHERE command = 'sleep 3' AND ended_at IS NULL") == 1
 	}, 10*time.Second, 20*time.Millisecond)
@@ -106,8 +112,6 @@ func TestE2EAgentLeavesDrainingGateway(t *testing.T) {
 		assert.Equal(t, 1, s.count(t, "SELECT count(*) FROM session WHERE command = $1 AND agent_run_id IS NOT NULL", command))
 	}
 	<-running
-	// By the session, not by the answer: a gateway that ends its drain may close
-	// the connection before the exit status of the last command left it.
 	require.Eventually(t, func() bool {
 		return s.count(t, "SELECT count(*) FROM session WHERE command = 'sleep 3' AND end_reason = 'closed' AND exit_code = 0") == 1
 	}, 10*time.Second, 50*time.Millisecond, "the command on the old connection ran to its end")
