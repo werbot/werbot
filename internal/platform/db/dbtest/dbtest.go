@@ -2,12 +2,14 @@
 package dbtest
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"os"
 	"testing"
 	"time"
 
@@ -26,7 +28,7 @@ import (
 var cluster = pgtestdb.Config{
 	DriverName: "pgx",
 	Host:       "localhost",
-	Port:       "27432", // werbot-test (make dev-db); unusual port so other projects cannot hold it
+	Port:       cmp.Or(os.Getenv("TESTDB_PORT"), "27432"), // werbot-test (make dev-db); unusual port so other projects cannot hold it
 	User:       "postgres",
 	Password:   "password",
 	Options:    "sslmode=disable",
