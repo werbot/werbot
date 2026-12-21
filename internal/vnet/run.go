@@ -20,6 +20,7 @@ import (
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
+	"github.com/werbot/werbot/internal/connectcli"
 )
 
 // system is what Run takes from the OS; tests replace it.
@@ -53,7 +54,9 @@ func Run(ctx context.Context, opts Options) error {
 // opens MFA URLs in a browser (nil prints them only).
 func gatewayDialerOf(opts Options) Dialer {
 	p, home := opts.Profile, opts.Home
-	return newGatewayDialer(p.Login, func(ctx context.Context) (ssh.Signer, error) { return p.Signer(ctx, home) }, opts.Open)
+	d := newGatewayDialer(p.Login, func(ctx context.Context) (ssh.Signer, error) { return p.Signer(ctx, home) }, opts.Open)
+	d.relay = connectcli.RelayClient(p.Server, p.HTTPClient())
+	return d
 }
 
 func run(ctx context.Context, opts Options, sys system) error {

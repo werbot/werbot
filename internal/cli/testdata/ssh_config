@@ -1,7 +1,9 @@
 # werbot ssh-config for target.localhost; the certificate is renewed by werbot ssh, ssh-config, connect and status
 Host db.target.localhost
-  HostName gw.example.com
-  Port 2222
+  HostName db.target.localhost
+  Port 8080
+  HostKeyAlias [gw.example.com]:2222
+  ProxyCommand werbot proxy --server http://target.localhost:8080 db
   User alice+db
   IdentityFile home/srv/id_ed25519
   CertificateFile home/srv/id_ed25519-cert.pub

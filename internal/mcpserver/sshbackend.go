@@ -114,14 +114,17 @@ func (b *sshBackend) connect(ctx context.Context, resource string) (*ssh.Client,
 	return b.dialSSH(ctx, run, r)
 }
 
-// dialSSH connects to the gateway of r (its ssh_address, else its WebSocket
-// URL) as <login>+<resource> with the run certificate, trusting only the pool
+// dialSSH connects to the gateway of r (its ssh_address, its WebSocket URL or
+// the server's relay) as <login>+<resource> with the run certificate, trusting only the pool
 // host key the server listed.
 func (b *sshBackend) dialSSH(ctx context.Context, run *clientauth.AgentProfile, r *werbotv1.AccessibleResource) (*ssh.Client, error) {
-	ep := connectcli.Endpoint{SSHAddress: r.GetSshAddress(), WSURL: r.GetWsUrl()}
+	ep := connectcli.Endpoint{SSHAddress: r.GetSshAddress(), WSURL: r.GetWsUrl(), RelayURL: r.GetRelayUrl()}
 	hostKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(r.GetHostKey()))
-	if ep == (connectcli.Endpoint{}) || err != nil {
+	if connectcli.HostKeyAddr(ep) == "" || err != nil {
 		return nil, fmt.Errorf("resource %s has no gateway address or host key", r.GetName())
+	}
+	if ep.RelayURL != "" {
+		ep.HTTPClient = connectcli.RelayClient(run.Server, run.HTTPClient())
 	}
 	conn, err := b.opts.Dial(ctx, ep)
 	if err != nil {

@@ -53,6 +53,11 @@ func accessLabel(r *werbotv1.AccessibleResource) string {
 	return "request"
 }
 
+// gatewayLabel is the first address of the pool of r, in the order of connectcli.Dial.
+func gatewayLabel(r *werbotv1.AccessibleResource) string {
+	return cmp.Or(r.GetSshAddress(), r.GetWsUrl(), r.GetRelayUrl())
+}
+
 func lsCommand(env Env) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
@@ -69,7 +74,7 @@ func lsCommand(env Env) *cobra.Command {
 			if asJSON {
 				out := make([]lsJSON, 0, len(rs))
 				for _, r := range rs {
-					out = append(out, lsJSON{r.GetName(), r.GetType(), append([]string{}, r.GetKinds()...), cmp.Or(r.GetSshAddress(), r.GetWsUrl()), accessLabel(r), r.GetRequestable()})
+					out = append(out, lsJSON{r.GetName(), r.GetType(), append([]string{}, r.GetKinds()...), gatewayLabel(r), accessLabel(r), r.GetRequestable()})
 				}
 				return writeJSON(env.Stdout, map[string]any{"resources": out})
 			}
@@ -80,7 +85,7 @@ func lsCommand(env Env) *cobra.Command {
 			w := tabwriter.NewWriter(env.Stdout, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "NAME\tTYPE\tKINDS\tGATEWAY\tACCESS")
 			for _, r := range rs {
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.GetName(), r.GetType(), strings.Join(r.GetKinds(), ","), cmp.Or(r.GetSshAddress(), r.GetWsUrl()), accessLabel(r))
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.GetName(), r.GetType(), strings.Join(r.GetKinds(), ","), gatewayLabel(r), accessLabel(r))
 			}
 			return w.Flush()
 		},

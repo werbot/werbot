@@ -1,5 +1,5 @@
 // Package connectcli is the werbot connect client: it opens local TCP and UDP
-// ports that reach Werbot resources through the gateway (SSH, else WebSocket).
+// ports that reach Werbot resources through the gateway (SSH, else WebSocket, else the server's relay).
 // It knows only SSH and the resource@werbot.com answer, not the server or its domains.
 package connectcli
 
@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -44,6 +45,10 @@ type Config struct {
 	// answers MFA prompts (nil: os.Stdin).
 	OpenBrowser func(string) error
 	Stdin       io.Reader
+	// RelayURL is the server's relay to the gateway and HTTPClient (see
+	// RelayClient) signs in to it; neither has a flag or a variable.
+	RelayURL   string
+	HTTPClient *http.Client
 }
 
 // Spec is one [<local_port>:]<resource>[:<target_port>] argument; 0 means not given.

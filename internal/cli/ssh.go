@@ -24,19 +24,32 @@ import (
 func gatewayAddr(r *werbotv1.AccessibleResource) (host, port string, err error) {
 	addr := r.GetSshAddress()
 	if addr == "" {
-		return "", "", fmt.Errorf("gateway address for %s is not set; ask an admin to set it on the Gateways page", r.GetName())
+		return "", "", errNoAddress(r)
 	}
 	return net.SplitHostPort(addr) // the server stores host:port only
 }
 
-// serverHost is the host name of the server URL, without the port.
-func serverHost(server string) (string, error) {
+// errNoAddress is the error for a resource whose pool has no address.
+func errNoAddress(r *werbotv1.AccessibleResource) error {
+	return fmt.Errorf("gateway address for %s is not set; ask an admin to set it on the Gateways page", r.GetName())
+}
+
+// sshServer is a Werbot server as part of ssh destinations: its URL, and the
+// host and port of the URL ("" without one).
+type sshServer struct{ url, host, port string }
+
+func newSSHServer(server string) (sshServer, error) {
 	u, err := url.Parse(server)
 	if err != nil {
-		return "", err
+		return sshServer{}, err
 	}
-	return u.Hostname(), nil
+	return sshServer{server, u.Hostname(), u.Port()}, nil
 }
+
+// resourceHost is the host ssh is told for resource. ssh never dials it, but shares a
+// connection (ControlPath) between equal hosts, ports and users: resources of
+// one name on two servers must differ, so the port of the server goes with it.
+func (s sshServer) resourceHost(resource string) string { return resource + "." + s.host }
 
 // find returns the accessible resource called name.
 func find(rs []*werbotv1.AccessibleResource, name string) (*werbotv1.AccessibleResource, error) {
@@ -49,29 +62,28 @@ func find(rs []*werbotv1.AccessibleResource, name string) (*werbotv1.AccessibleR
 }
 
 // sshArgs is the ssh argv for resource r with the profile key, certificate and
-// known_hosts in dir; a WebSocket-only pool is reached through exe proxy.
-func sshArgs(dir, exe string, r *werbotv1.AccessibleResource, login string, command []string) ([]string, error) {
+// known_hosts in dir; exe proxy finds the way to the pool.
+func sshArgs(dir, exe string, srv sshServer, r *werbotv1.AccessibleResource, login string, command []string) ([]string, error) {
+	if connectcli.HostKeyAddr(endpoint(r)) == "" {
+		return nil, errNoAddress(r)
+	}
 	args := []string{
 		"-i", filepath.Join(dir, "id_ed25519"),
 		"-o", "CertificateFile=" + filepath.Join(dir, "id_ed25519-cert.pub"),
 		"-o", "UserKnownHostsFile=" + filepath.Join(dir, "known_hosts"),
 		"-o", "StrictHostKeyChecking=yes",
 		"-o", "IdentitiesOnly=yes",
+		"-o", "ProxyCommand=" + resourceProxy(exe, srv.url, r.GetName(), runtime.GOOS),
+		"-o", "HostKeyAlias=" + hostKeyAlias(r),
 	}
-	user := login + "+" + r.GetName() + "@"
-	if wsOnly(r) {
-		args = append(args, "-o", "ProxyCommand="+proxyCommand(exe, r.GetName(), runtime.GOOS), "-o", "HostKeyAlias="+hostKeyAlias(r), user+r.GetName())
-		return append(args, command...), nil
+	if srv.port != "" {
+		args = append(args, "-p", srv.port)
 	}
-	host, port, err := gatewayAddr(r)
-	if err != nil {
-		return nil, err
-	}
-	args = append(args, "-p", port, user+host)
+	args = append(args, login+"+"+r.GetName()+"@"+srv.resourceHost(r.GetName()))
 	return append(args, command...), nil
 }
 
-// hostLines are the address lines of an OpenSSH Host block for r: the
+// hostLines are the address lines of a Host block of an agent run for r: the
 // gateway host and port, or for a WebSocket-only pool the resource name, the
 // host key alias and the ProxyCommand proxy.
 func hostLines(r *werbotv1.AccessibleResource, proxy string) (string, error) {
@@ -90,21 +102,25 @@ func hostKeyAlias(r *werbotv1.AccessibleResource) string {
 	return knownhosts.Normalize(connectcli.HostKeyAddr(endpoint(r)))
 }
 
-// sshConfig is an OpenSSH config block for every resource reachable with ssh.
-func sshConfig(dir, serverHost, login string, rs []*werbotv1.AccessibleResource) string {
+// sshConfig is an OpenSSH config block for every resource reachable with ssh;
+// werbot proxy finds the way to the pool on each connection.
+func sshConfig(dir string, srv sshServer, login string, rs []*werbotv1.AccessibleResource) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# werbot ssh-config for %s; the certificate is renewed by werbot ssh, ssh-config, connect and status\n", serverHost)
+	fmt.Fprintf(&b, "# werbot ssh-config for %s; the certificate is renewed by werbot ssh, ssh-config, connect and status\n", srv.host)
+	port := ""
+	if srv.port != "" {
+		port = "  Port " + srv.port + "\n"
+	}
 	for _, r := range rs {
 		if !slices.ContainsFunc(r.GetKinds(), func(k string) bool { return k == "terminal" || k == "exec" || k == "stream" }) {
 			continue
 		}
-		lines, err := hostLines(r, "werbot proxy %h")
-		if err != nil {
+		if connectcli.HostKeyAddr(endpoint(r)) == "" {
 			fmt.Fprintf(&b, "# %s: gateway address is not set\n", r.GetName())
 			continue
 		}
-		fmt.Fprintf(&b, "Host %s.%s\n%s  User %s+%s\n  IdentityFile %s\n  CertificateFile %s\n  UserKnownHostsFile %s\n  IdentitiesOnly yes\n",
-			r.GetName(), serverHost, lines, login, r.GetName(),
+		fmt.Fprintf(&b, "Host %[1]s\n  HostName %[1]s\n%s  HostKeyAlias %s\n  ProxyCommand %s\n  User %s+%s\n  IdentityFile %s\n  CertificateFile %s\n  UserKnownHostsFile %s\n  IdentitiesOnly yes\n",
+			srv.resourceHost(r.GetName()), port, hostKeyAlias(r), resourceProxy("werbot", srv.url, r.GetName(), runtime.GOOS), login, r.GetName(),
 			filepath.Join(dir, "id_ed25519"), filepath.Join(dir, "id_ed25519-cert.pub"), filepath.Join(dir, "known_hosts"))
 	}
 	return b.String()
@@ -153,8 +169,12 @@ func sshCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			srv, err := newSSHServer(p.Server)
+			if err != nil {
+				return err
+			}
 			dir := clientauth.Dir(home, p.Server)
-			argv, err := sshArgs(dir, self, r, p.Login, args[1:])
+			argv, err := sshArgs(dir, self, srv, r, p.Login, args[1:])
 			if err != nil {
 				return err
 			}
@@ -192,11 +212,11 @@ func sshConfigCommand(env Env) *cobra.Command {
 			if err := writeKnownHosts(filepath.Join(dir, "known_hosts"), rs); err != nil {
 				return err
 			}
-			host, err := serverHost(p.Server)
+			srv, err := newSSHServer(p.Server)
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprint(env.Stdout, sshConfig(dir, host, p.Login, rs))
+			_, err = fmt.Fprint(env.Stdout, sshConfig(dir, srv, p.Login, rs))
 			return err
 		},
 	}

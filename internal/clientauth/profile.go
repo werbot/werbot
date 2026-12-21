@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 )
 
 // Profile is one logged-in server: <home>/<server-host>/profile.json (0600).
@@ -29,8 +30,9 @@ type Profile struct {
 	// Agent is set on an agent profile: its token only exchanges for this agent.
 	Agent string `json:"agent,omitempty"`
 
-	home string
-	mu   sync.Mutex // guards the token fields across goroutines of one process
+	home      string
+	mu        sync.Mutex // guards the token fields across goroutines of one process; never held during a request
+	refreshes singleflight.Group
 }
 
 // Home is WERBOT_HOME, else <user home>/.werbot.

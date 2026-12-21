@@ -109,7 +109,7 @@ func TestProxyNotAskpass(t *testing.T) {
 		t.Skip("POSIX shell")
 	}
 	exe := filepath.Join(t.TempDir(), "werbot")
-	argv, err := sshArgs(t.TempDir(), exe, &werbotv1.AccessibleResource{Name: "pg", WsUrl: "wss://gw.example.com/v1/ssh"}, "alice", nil)
+	argv, err := sshArgs(t.TempDir(), exe, testServer, &werbotv1.AccessibleResource{Name: "pg", WsUrl: "wss://gw.example.com/v1/ssh"}, "alice", nil)
 	require.NoError(t, err)
 	var cmd string
 	for _, a := range argv {
@@ -119,7 +119,7 @@ func TestProxyNotAskpass(t *testing.T) {
 	}
 	require.NotEmpty(t, cmd, "werbot ssh gives ssh a ProxyCommand for a WebSocket-only pool")
 	args := runProxyCommand(t, exe, cmd)
-	assert.Equal(t, []string{"proxy", "pg"}, args)
+	assert.Equal(t, []string{"proxy", "--server", testServer.url, "pg"}, args)
 	askpassEnv := map[string]string{"SSH_ASKPASS": exe, "SSH_ASKPASS_REQUIRE": "force"}
 	assert.False(t, IsAskpass(args, func(k string) string { return askpassEnv[k] }, exe))
 }

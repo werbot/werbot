@@ -14,7 +14,8 @@ func resourcesOf(list []*werbotv1.AccessibleResource) []Resource {
 	var out []Resource
 	for _, a := range list {
 		id, err := uuid.Parse(a.GetId())
-		r := Resource{ID: id, Name: a.GetName(), Kinds: a.GetKinds(), SSHAddress: a.GetSshAddress(), WSURL: a.GetWsUrl(), HostKey: a.GetHostKey()}
+		r := Resource{ID: id, Name: a.GetName(), Kinds: a.GetKinds(),
+			SSHAddress: a.GetSshAddress(), WSURL: a.GetWsUrl(), RelayURL: a.GetRelayUrl(), HostKey: a.GetHostKey()}
 		if err == nil && a.GetAllowed() && protos(r) != nil {
 			out = append(out, r)
 		}

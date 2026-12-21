@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -27,6 +28,19 @@ import (
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
 )
+
+// init makes the test binary werbot proxy: ssh runs it as the ProxyCommand of
+// werbot ssh (this binary's path) and of werbot ssh-config (werbot in PATH).
+func init() {
+	if len(os.Args) < 3 || os.Args[1] != "proxy" {
+		return
+	}
+	if err := cli.Run(context.Background(), os.Args[1:], os.Getenv, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "werbot:", err)
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
 
 // cliStack is a stack whose pool has an SSH address and a resource "srv"
 // bound to alice.
@@ -197,6 +211,12 @@ func TestE2EOpenSSHConfig(t *testing.T) {
 	home, p := s.cliLogin(t, false)
 	s.certReady(t, home, p)
 	ctx, getenv := context.Background(), env(map[string]string{"WERBOT_HOME": home})
+	self, err := os.Executable()
+	require.NoError(t, err)
+	bin := t.TempDir()
+	require.NoError(t, os.Symlink(self, filepath.Join(bin, "werbot")))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("WERBOT_HOME", home) // ssh hands it to its ProxyCommand
 
 	var cfg bytes.Buffer
 	require.NoError(t, cli.Run(ctx, []string{"ssh-config"}, getenv, &cfg))

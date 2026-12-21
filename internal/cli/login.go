@@ -109,7 +109,7 @@ type statusJSON struct {
 }
 
 func newStatusJSON(home string, p *clientauth.Profile) statusJSON {
-	s := statusJSON{Server: p.Server, Login: p.Login, TokenExpires: p.AccessExpiry.UTC().Format(time.RFC3339), State: "ok", Agent: p.Agent}
+	s := statusJSON{Server: p.Server, Login: p.Login, TokenExpires: p.TokenExpiry().UTC().Format(time.RFC3339), State: "ok", Agent: p.Agent}
 	if until, ok := certExpiryAt(certPath(home, p)); ok {
 		s.CertificateExpires = until.Format(time.RFC3339)
 	}
@@ -152,7 +152,7 @@ func statusCommand(env Env) *cobra.Command {
 			}
 			_, err = fmt.Fprintf(env.Stdout, "Server: %s\nUser: %s\nOrganization: %s\nToken expires: %s\nCertificate: %s\n",
 				p.Server, sess.Msg.GetUser().GetLogin(), sess.Msg.GetOrganization().GetName(),
-				p.AccessExpiry.Format(time.RFC3339), certStatus(certPath(home, p)))
+				p.TokenExpiry().Format(time.RFC3339), certStatus(certPath(home, p)))
 			return errors.Join(renewErr, err)
 		},
 	}

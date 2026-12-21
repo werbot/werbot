@@ -20,10 +20,10 @@ const TTL = 60
 
 // Resource is one accessible resource as vnet sees it.
 type Resource struct {
-	ID                         uuid.UUID
-	Name                       string
-	Kinds                      []string
-	SSHAddress, WSURL, HostKey string
+	ID                                   uuid.UUID
+	Name                                 string
+	Kinds                                []string
+	SSHAddress, WSURL, RelayURL, HostKey string
 }
 
 // reserved counts the network address, IfaceAddr, DNSAddr and broadcast.

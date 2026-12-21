@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -31,6 +32,7 @@ type gatewayDialer struct {
 	login  string
 	signer func(context.Context) (ssh.Signer, error)
 	kbd    ssh.KeyboardInteractiveChallenge // one prompt at a time for all connections
+	relay  *http.Client                     // signs in to the server's relay
 	out    io.Writer                        // dial failures, refusals and channel messages for the user
 	ctx    context.Context                  // detached from callers; Close cancels it
 	cancel context.CancelFunc
@@ -42,7 +44,7 @@ type gatewayDialer struct {
 }
 
 // clientKey changes when the pool of a resource or its key changes.
-type clientKey struct{ name, sshAddress, wsURL, hostKey string }
+type clientKey struct{ name, sshAddress, wsURL, relayURL, hostKey string }
 
 // client is a connection being dialed (ready open) or dialed (c or err set).
 type client struct {
@@ -97,7 +99,9 @@ func (d *gatewayDialer) open(ctx context.Context, r Resource, typ string, port u
 	return nil, err
 }
 
-func keyOf(r Resource) clientKey { return clientKey{r.Name, r.SSHAddress, r.WSURL, r.HostKey} }
+func keyOf(r Resource) clientKey {
+	return clientKey{r.Name, r.SSHAddress, r.WSURL, r.RelayURL, r.HostKey}
+}
 
 // client is the connection of r, dialed if needed. The dial is detached from
 // ctx: a caller that gives up leaves it to finish for the next one.
@@ -157,7 +161,7 @@ func (d *gatewayDialer) forget(k clientKey, c *ssh.Client) {
 	}
 }
 
-// dial connects over SSH or WebSocket and checks the pool host key.
+// dial connects over SSH, WebSocket or the relay and checks the pool host key.
 func (d *gatewayDialer) dial(r Resource) (*ssh.Client, error) {
 	hk, _, _, _, err := ssh.ParseAuthorizedKey([]byte(r.HostKey))
 	if err != nil {
@@ -175,7 +179,7 @@ func (d *gatewayDialer) dial(r Resource) (*ssh.Client, error) {
 		HostKeyCallback: ssh.FixedHostKey(hk),
 		ClientVersion:   "SSH-2.0-Werbot_vnet_" + strings.ReplaceAll(version.Version, "-", "_"),
 	}
-	return connectcli.DialSSH(d.ctx, connectcli.Endpoint{SSHAddress: r.SSHAddress, WSURL: r.WSURL}, conf)
+	return connectcli.DialSSH(d.ctx, connectcli.Endpoint{SSHAddress: r.SSHAddress, WSURL: r.WSURL, RelayURL: r.RelayURL, HTTPClient: d.relay}, conf)
 }
 
 // Close closes every connection and stops dials in progress.

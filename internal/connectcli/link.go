@@ -48,7 +48,7 @@ func newLink(c *ssh.Client, ep Endpoint, conf *ssh.ClientConfig, resource string
 }
 
 // DialSSH opens an SSH connection to ep, checking the host key for
-// HostKeyAddr(ep) on either transport; a cancel of ctx aborts it.
+// HostKeyAddr(ep) on every transport; a cancel of ctx aborts it.
 func DialSSH(ctx context.Context, ep Endpoint, conf *ssh.ClientConfig) (*ssh.Client, error) {
 	conn, err := Dial(ctx, ep)
 	if err != nil {

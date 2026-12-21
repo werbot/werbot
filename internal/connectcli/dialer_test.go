@@ -145,11 +145,9 @@ func TestDialFallsBackToWebSocket(t *testing.T) {
 	assert.EqualValues(t, 2, ws.hits.Load())
 }
 
-// An SSH address that does not answer gives way to the WebSocket URL after sshDialTimeout.
+// An SSH address that does not answer gives way to the WebSocket URL after dialTimeout.
 func TestDialFallsBackAfterTimeout(t *testing.T) {
-	old := sshDialTimeout
-	sshDialTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { sshDialTimeout = old })
+	setDialTimeout(t, 200*time.Millisecond)
 	ws := startWSGateway(t, false)
 	start := time.Now()
 	c, err := Dial(t.Context(), Endpoint{SSHAddress: "192.0.2.1:2222", WSURL: ws.url("")}) // TEST-NET-1

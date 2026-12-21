@@ -34,7 +34,7 @@ func Run(ctx context.Context, cfg Config, stdout, stderr io.Writer) error {
 	var wg sync.WaitGroup
 	defer func() { cancel(); wg.Wait() }() // every port closed, every goroutine done
 	fail := make(chan error, len(cfg.Specs))
-	ep := Endpoint{SSHAddress: cfg.Gateway, WSURL: cfg.WSURL}
+	ep := Endpoint{SSHAddress: cfg.Gateway, WSURL: cfg.WSURL, RelayURL: cfg.RelayURL, HTTPClient: cfg.HTTPClient}
 	for _, sp := range cfg.Specs {
 		conf := &ssh.ClientConfig{
 			User: cfg.Login + "+" + sp.Resource, Auth: []ssh.AuthMethod{auth, cfg.mfaAuth(stderr)},

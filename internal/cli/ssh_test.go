@@ -16,10 +16,12 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 )
 
+var testServer = sshServer{url: "https://werbot.example.com", host: "werbot.example.com"}
+
 func TestSSHArgs(t *testing.T) {
-	dir := filepath.Join("home", "srv")
+	dir, exe := filepath.Join("home", "srv"), "/usr/local/bin/werbot"
 	r := &werbotv1.AccessibleResource{Name: "db", SshAddress: "gw.example.com:2222"}
-	got, err := sshArgs(dir, "/usr/local/bin/werbot", r, "alice", []string{"uptime", "-a"})
+	got, err := sshArgs(dir, exe, testServer, r, "alice", []string{"uptime", "-a"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"-i", filepath.Join(dir, "id_ed25519"),
@@ -27,14 +29,16 @@ func TestSSHArgs(t *testing.T) {
 		"-o", "UserKnownHostsFile=" + filepath.Join(dir, "known_hosts"),
 		"-o", "StrictHostKeyChecking=yes",
 		"-o", "IdentitiesOnly=yes",
-		"-p", "2222", "alice+db@gw.example.com", "uptime", "-a",
+		"-o", "ProxyCommand=/usr/local/bin/werbot proxy --server https://werbot.example.com db",
+		"-o", "HostKeyAlias=[gw.example.com]:2222",
+		"alice+db@db.werbot.example.com", "uptime", "-a",
 	}, got)
 
-	got, err = sshArgs(dir, "/usr/local/bin/werbot", &werbotv1.AccessibleResource{Name: "db", SshAddress: "[2001:db8::1]:22"}, "alice", nil)
+	got, err = sshArgs(dir, exe, testServer, &werbotv1.AccessibleResource{Name: "db", SshAddress: "[2001:db8::1]:22"}, "alice", nil)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"-p", "22", "alice+db@2001:db8::1"}, got[len(got)-3:])
+	assert.Equal(t, []string{"HostKeyAlias=2001:db8::1", "alice+db@db.werbot.example.com"}, got[len(got)-2:])
 
-	_, err = sshArgs(dir, "/usr/local/bin/werbot", &werbotv1.AccessibleResource{Name: "db"}, "alice", nil)
+	_, err = sshArgs(dir, exe, testServer, &werbotv1.AccessibleResource{Name: "db"}, "alice", nil)
 	assert.EqualError(t, err, "gateway address for db is not set; ask an admin to set it on the Gateways page")
 }
 
@@ -62,10 +66,10 @@ func TestSSHConfig(t *testing.T) {
 		{Name: "metrics", Kinds: []string{"datagram"}, SshAddress: "gw.example.com:2222"},
 		{Name: "lost", Kinds: []string{"terminal"}},
 	}
-	got := sshConfig(filepath.Join("home", "srv"), "target.localhost", "alice", rs)
+	got := sshConfig(filepath.Join("home", "srv"), sshServer{"http://target.localhost:8080", "target.localhost", "8080"}, "alice", rs)
 	want, err := os.ReadFile(filepath.Join("testdata", "ssh_config"))
 	require.NoError(t, err)
-	assert.Equal(t, strings.ReplaceAll(string(want), "/", string(filepath.Separator)), got)
+	assert.Equal(t, strings.ReplaceAll(string(want), "home/srv/", filepath.Join("home", "srv")+string(filepath.Separator)), got)
 }
 
 func TestSSHConfigCommand(t *testing.T) {
@@ -100,34 +104,56 @@ func TestSSHExitCode(t *testing.T) {
 	assert.Equal(t, 3, ee.ExitCode())
 	got, rerr := os.ReadFile(argv) //nolint:gosec // test temp file
 	require.NoError(t, rerr)
-	assert.Contains(t, string(got), "-p 2222 alice+db@gw.example.com uptime -a")
+	assert.Contains(t, string(got), "-o HostKeyAlias=[gw.example.com]:2222 -p "+h.srv.URL[strings.LastIndex(h.srv.URL, ":")+1:]+" alice+db@db.127.0.0.1 uptime -a")
 	_, serr := os.Stat(filepath.Join(h.dir, "known_hosts"))
 	assert.NoError(t, serr)
 }
 
 const wsGateway = "wss://gw.example.com/v1/ssh"
 
-// A pool with only a WebSocket URL is reached through werbot proxy; its host
-// key is known under the URL's host:port.
-func TestSSHConfigWebSocketOnly(t *testing.T) {
+const relayGateway = "wss://werbot.example.com/v1/ssh/7c1f1bb0-5a0f-4a55-9d3a-0a2f3c4d5e6f"
+
+// Every resource is reached through werbot proxy. The host key alias is the
+// pool's address as known_hosts has it, also when the relay is on: a config
+// printed earlier keeps finding its key.
+func TestSSHConfigProxyAll(t *testing.T) {
+	key := newPub(t)
+	line := string(ssh.MarshalAuthorizedKey(key))
+	kinds := []string{"terminal"}
 	rs := []*werbotv1.AccessibleResource{
-		{Name: "pg", Kinds: []string{"stream"}, WsUrl: wsGateway},
-		{Name: "db", Kinds: []string{"terminal"}, SshAddress: "gw.example.com:2222", WsUrl: wsGateway},
+		{Name: "db", Kinds: kinds, SshAddress: "gw.example.com:2222", WsUrl: wsGateway, RelayUrl: relayGateway, HostKey: line},
+		{Name: "std", Kinds: kinds, SshAddress: "plain.example.com:22", RelayUrl: relayGateway, HostKey: line},
+		{Name: "pg", Kinds: kinds, WsUrl: wsGateway, RelayUrl: relayGateway, HostKey: line},
+		{Name: "lab", Kinds: kinds, RelayUrl: relayGateway, HostKey: line},
+		{Name: "lost", Kinds: kinds, HostKey: line},
 	}
-	got := sshConfig("dir", "werbot.example.com", "alice", rs)
-	assert.Contains(t, got, "Host pg.werbot.example.com\n  HostName pg\n  HostKeyAlias [gw.example.com]:443\n  ProxyCommand werbot proxy %h\n  User alice+pg\n")
-	assert.Contains(t, got, "Host db.werbot.example.com\n  HostName gw.example.com\n  Port 2222\n  User alice+db\n")
-	assert.Equal(t, 1, strings.Count(got, "ProxyCommand"), "a pool with an ssh_address gets no ProxyCommand")
+	aliases := []string{"[gw.example.com]:2222", "plain.example.com", "[gw.example.com]:443", "werbot-relay-7c1f1bb0-5a0f-4a55-9d3a-0a2f3c4d5e6f"}
+	got := sshConfig("dir", testServer, "alice", rs)
+	var known strings.Builder
+	for i, alias := range aliases {
+		name := rs[i].GetName()
+		assert.Contains(t, got, "Host "+name+".werbot.example.com\n  HostName "+name+".werbot.example.com\n  HostKeyAlias "+alias+"\n  ProxyCommand werbot proxy --server https://werbot.example.com "+name+"\n  User alice+"+name+"\n")
+		known.WriteString(alias + " " + line)
+	}
+	assert.Equal(t, len(aliases), strings.Count(got, "ProxyCommand"))
+	assert.NotContains(t, got, "  Port ")
+	assert.Contains(t, got, "# lost: gateway address is not set\n")
+
+	path := filepath.Join(t.TempDir(), "known_hosts")
+	require.NoError(t, writeKnownHosts(path, rs))
+	raw, err := os.ReadFile(path) //nolint:gosec // test temp file
+	require.NoError(t, err)
+	assert.Equal(t, known.String(), string(raw))
 }
 
 func TestSSHArgsWebSocketOnly(t *testing.T) {
 	exe := filepath.Join("opt", "werbot")
-	got, err := sshArgs("dir", exe, &werbotv1.AccessibleResource{Name: "pg", WsUrl: wsGateway}, "alice", []string{"id"})
+	got, err := sshArgs("dir", exe, testServer, &werbotv1.AccessibleResource{Name: "pg", WsUrl: wsGateway}, "alice", []string{"id"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{
-		"-o", "ProxyCommand=" + proxyCommand(exe, "pg", runtime.GOOS),
+		"-o", "ProxyCommand=" + resourceProxy(exe, testServer.url, "pg", runtime.GOOS),
 		"-o", "HostKeyAlias=[gw.example.com]:443",
-		"alice+pg@pg", "id",
+		"alice+pg@pg.werbot.example.com", "id",
 	}, got[len(got)-6:])
 	assert.NotContains(t, got, "-p")
 }
