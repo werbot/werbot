@@ -85,7 +85,7 @@ func TestConnectUsesPoolWSURL(t *testing.T) {
 	assert.Equal(t, "wss://gw.example.com/v1/ssh", got.WSURL)
 	raw, err := os.ReadFile(got.KnownHosts)
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), "[gw.example.com]:443 ssh-ed25519 ")
+	assert.Contains(t, string(raw), "[gw.example.com]:443,"+hostKeyName(h.srv.URL, "db")+" ssh-ed25519 ")
 }
 
 // captureVNet replaces runVNet and returns the options it was given.

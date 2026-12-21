@@ -102,6 +102,18 @@ func TestAgentRunStartFailure(t *testing.T) {
 	noRunDirs(t, h.home)
 }
 
+// The ssh config of a run leaves out what werbot ssh-config leaves out.
+func TestAgentRunRefusesUnsafeNames(t *testing.T) {
+	h := newHarness(t)
+	useAgentServer(t, h)
+	h.resources = append(h.resources, &werbotv1.AccessibleResource{Name: "web\n  ProxyCommand other", Type: "ssh", Allowed: true,
+		SshAddress: "gw.example.com:2222", HostKey: h.resources[0].HostKey})
+	require.NoError(t, h.run("agent", "run", "--agent", "ops", "--", "sh", "-c", `cat "$(dirname "$(dirname "$(command -v ssh)")")/ssh_config"`))
+	assert.Contains(t, h.out.String(), "Host db\n")
+	assert.NotContains(t, h.out.String(), "web")
+	assert.Contains(t, h.errOut.String(), `werbot: resource "web?  ProxyCommand other" is left out: `)
+}
+
 func TestAgentRunLocalPorts(t *testing.T) {
 	h := newHarness(t)
 	useAgentServer(t, h)

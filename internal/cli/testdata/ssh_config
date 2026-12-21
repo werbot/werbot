@@ -2,11 +2,12 @@
 Host db.target.localhost
   HostName db.target.localhost
   Port 8080
-  HostKeyAlias [gw.example.com]:2222
-  ProxyCommand werbot proxy --server http://target.localhost:8080 db
+  HostKeyAlias [werbot-resource-db.target.localhost]:8080
+  ProxyCommand werbot proxy --server http://target.localhost:8080 --org 7c1f1bb0-5a0f-4a55-9d3a-0a2f3c4d5e6f db
   User alice+db
   IdentityFile home/srv/id_ed25519
   CertificateFile home/srv/id_ed25519-cert.pub
   UserKnownHostsFile home/srv/known_hosts
+  StrictHostKeyChecking yes
   IdentitiesOnly yes
 # lost: gateway address is not set

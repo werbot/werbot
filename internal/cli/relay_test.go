@@ -117,7 +117,7 @@ func TestSharedGatewayRelay(t *testing.T) {
 	require.NotNil(t, got.HTTPClient)
 	raw, err := os.ReadFile(got.KnownHosts)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(string(raw), "werbot-relay-"), string(raw))
+	assert.Contains(t, string(raw), "\nwerbot-relay-")
 
 	h.resources[1].RelayUrl = relayGateway
 	assert.EqualError(t, h.run("connect", "db", "pg"), "resources db, pg are behind different gateways; use --gateway")

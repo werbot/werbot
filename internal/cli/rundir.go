@@ -20,7 +20,15 @@ func writeRunDir(dir string, a *clientauth.AgentProfile, res []*werbotv1.Accessi
 	if err := a.WriteKey(dir); err != nil {
 		return err
 	}
-	if err := writeKnownHosts(filepath.Join(dir, "known_hosts"), res); err != nil {
+	srv, err := newSSHServer(a.Server)
+	if err != nil {
+		return err
+	}
+	hosts, err := knownHosts(srv, res)
+	if err != nil {
+		return err
+	}
+	if err := clientauth.WriteFile(filepath.Join(dir, "known_hosts"), hosts); err != nil {
 		return err
 	}
 	exe, err := os.Executable()

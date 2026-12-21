@@ -91,7 +91,7 @@ func serveRun(ctx context.Context, env Env, run *clientauth.AgentProfile, dir st
 	if err != nil {
 		return err
 	}
-	sel, specs, err := selectResources(res.Msg.GetResources(), names)
+	sel, specs, err := selectResources(wellNamed(env.Stderr, res.Msg.GetResources()), names)
 	if err != nil {
 		return err
 	}

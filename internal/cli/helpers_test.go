@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -167,6 +168,14 @@ func (h *harness) IssueUserCert(context.Context, *connect.Request[werbotv1.Issue
 		return nil, err
 	}
 	return connect.NewResponse(&werbotv1.IssueUserCertResponse{Certificate: string(ssh.MarshalAuthorizedKey(cert))}), nil
+}
+
+// portOf is the port of a test server's URL.
+func portOf(server string) string { return server[strings.LastIndex(server, ":")+1:] }
+
+// hostKeyName is the known_hosts name of resource on a test server.
+func hostKeyName(server, resource string) string {
+	return "[werbot-resource-" + resource + ".127.0.0.1]:" + portOf(server)
 }
 
 // logout forgets the current server, as before the first login.

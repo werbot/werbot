@@ -108,11 +108,16 @@ func orgSwitchCommand(env Env) *cobra.Command {
 			}
 			// Login revokes the previous refresh token only after the new login succeeded.
 			opts := clientauth.LoginOptions{Out: env.Stdout, OpenBrowser: env.OpenBrowser, Device: device, Org: target.GetId()}
-			if _, err := clientauth.Login(cmd.Context(), home, p.Server, opts); err != nil {
+			if p, err = clientauth.Login(cmd.Context(), home, p.Server, opts); err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(env.Stdout, "Switched to organization %q on %s\n", target.GetName(), p.Server)
-			return err
+			if _, err := fmt.Fprintf(env.Stdout, "Switched to organization %q on %s\n", target.GetName(), p.Server); err != nil {
+				return err
+			}
+			if _, err := p.Signer(cmd.Context(), home); err != nil { // a printed ssh config works at once
+				return fmt.Errorf("the switch is done, but there is no ssh certificate yet; run werbot status to get one: %w", err)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&device, "device", false, "log in with a code entered in a browser on another device")

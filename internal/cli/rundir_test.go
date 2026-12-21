@@ -54,7 +54,7 @@ func TestRunDirLayout(t *testing.T) {
 		assert.Contains(t, cfg, want)
 	}
 	assert.NotContains(t, cfg, "Host pg", "only ssh resources get a block")
-	assert.Contains(t, read("known_hosts"), "[gw.example.com]:2222 "+strings.TrimSpace(string(ssh.MarshalAuthorizedKey(h.hostKey))))
+	assert.Contains(t, read("known_hosts"), "[gw.example.com]:2222,"+hostKeyName(run.Server, "srv")+" "+strings.TrimSpace(string(ssh.MarshalAuthorizedKey(h.hostKey))))
 	wrapper := read(filepath.Join("bin", "ssh"))
 	assert.Contains(t, wrapper, "#!/bin/sh")
 	assert.Contains(t, wrapper, "exec '/usr/bin/ssh' -F '"+filepath.Join(dir, "ssh_config")+"' \"$@\"")
@@ -115,5 +115,5 @@ func TestRunSSHConfigWebSocketOnly(t *testing.T) {
 	assert.NotContains(t, cfg, "%h")
 	raw, err = os.ReadFile(filepath.Join(dir, "known_hosts")) //nolint:gosec // test temp dir
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), "[gw.example.com]:443 ssh-ed25519 ")
+	assert.Contains(t, string(raw), "[gw.example.com]:443,"+hostKeyName(run.Server, "db")+" ssh-ed25519 ")
 }

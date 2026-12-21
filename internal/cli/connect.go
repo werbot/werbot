@@ -93,7 +93,7 @@ func connectConfig(ctx context.Context, env Env, args []string) (connectcli.Conf
 	}
 	if ownHosts {
 		cfg.KnownHosts = filepath.Join(clientauth.Dir(home, p.Server), "known_hosts")
-		err = writeKnownHosts(cfg.KnownHosts, rs)
+		err = writeKnownHosts(env.Stderr, cfg.KnownHosts, p, rs)
 	}
 	return cfg, err
 }

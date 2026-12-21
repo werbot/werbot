@@ -125,7 +125,8 @@ func TestOrgSwitch(t *testing.T) {
 			assert.Equal(t, target.Id, p.OrgID.String(), "the profile is the one of the new organization")
 			assert.Equal(t, "refresh-new", p.RefreshToken)
 			assert.Contains(t, h.out.String(), `Switched to organization "Beta"`)
-			assert.NoFileExists(t, h.dir+"/id_ed25519-cert.pub", "the certificate named the old session")
+			assert.Equal(t, 1, h.issued, "the old certificate is gone, the new session has its own")
+			assert.FileExists(t, h.dir+"/id_ed25519-cert.pub")
 		})
 	}
 }
@@ -206,6 +207,26 @@ func TestOrgSwitchFailureKeepsProfile(t *testing.T) {
 	assert.Equal(t, old.OrgID, p.OrgID)
 	assert.FileExists(t, h.dir+"/id_ed25519-cert.pub")
 	require.NoError(t, h.run("status"), "the old session still works")
+}
+
+// A switch whose certificate fails says that the switch is done, and werbot
+// status, which it names, gets the certificate.
+func TestOrgSwitchWithoutCertificate(t *testing.T) {
+	h, _ := orgHarness(t)
+	h.certFail = true
+	err := h.run("org", "switch", "Beta")
+	require.ErrorContains(t, err, "the switch is done, but there is no ssh certificate yet; run werbot status to get one: ")
+	assert.Contains(t, h.out.String(), `Switched to organization "Beta"`)
+	p, err := clientauth.Current(h.home, h.env.Getenv)
+	require.NoError(t, err)
+	assert.Equal(t, h.orgs.Organizations[1].Id, p.OrgID.String())
+	assert.NoFileExists(t, h.dir+"/id_ed25519-cert.pub")
+
+	h.certFail = false
+	require.NoError(t, h.run("org", "switch", "Beta"))
+	assert.NoFileExists(t, h.dir+"/id_ed25519-cert.pub", "a second switch does not help")
+	require.NoError(t, h.run("status"))
+	assert.FileExists(t, h.dir+"/id_ed25519-cert.pub")
 }
 
 func TestOrgRefusesAgentProfile(t *testing.T) {
