@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { groupHeading, itemFor, navSections as sections, sectionFor } from './nav';
+import { groupHeading, itemFor, navSections as sections, sectionFor, type NavSection, type SectionId } from './nav';
 
 // stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
 vi.mock('#lib/ext/nav.js', () => ({
@@ -81,6 +81,14 @@ test('nested paths', () => {
 
 test('unknown path', () => {
 	expect(sectionFor(navSections(true), '/nope').id).toBe('dashboard');
+});
+
+// an extension page may sit under the prefix of another section's item (EE /settings/license): the longest match wins
+test('the longest matching item picks the section', () => {
+	const s = (id: SectionId, href: string): NavSection => ({ id, label: () => id, icon: 'person', href, items: [{ href, label: () => id, icon: 'person' }] });
+	const both = [s('organization', '/settings'), s('instance', '/settings/license')];
+	expect(sectionFor(both, '/settings/license').id).toBe('instance');
+	expect(sectionFor(both, '/settings/sso').id).toBe('organization');
 });
 
 test('extension items join their section when licensed', () => {

@@ -135,6 +135,8 @@ export function itemFor(section: NavSection, pathname: string): NavItem | undefi
 		.sort((a, b) => b.href.length - a.href.length)[0];
 }
 
+/** the section of the longest matching item: an extension page under another section's prefix (EE /settings/license) opens its own section */
 export function sectionFor(sections: NavSection[], pathname: string): NavSection {
-	return sections.find((s) => itemFor(s, pathname)) ?? sections[0];
+	const depth = (s: NavSection) => itemFor(s, pathname)?.href.length ?? 0;
+	return sections.reduce((best, s) => (depth(s) > depth(best) ? s : best), sections[0]);
 }
