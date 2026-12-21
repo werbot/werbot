@@ -9,8 +9,9 @@
 	import type { LoginExternalResponse, LoginResponse } from '#lib/gen/werbot/v1/auth_pb.js';
 	import LoginMfaStep from '#lib/mfa/LoginMfaStep.svelte';
 	import { safeNext } from '#lib/next.js';
+	import { isolate } from '#lib/orgs/switch.js';
 	import { isSSOError } from '#lib/sso/login.js';
-	import { loginChoice, passwordShown, type LoginChoice } from '#lib/sso/startLogin.js';
+	import { linkedFormProvider, loginChoice, passwordShown, type LoginChoice } from '#lib/sso/startLogin.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let email = $state('');
@@ -24,10 +25,10 @@
 	let returned = $state(false);
 	// set once the password was right and a second factor is due
 	let challenge = $state<LoginResponse | LoginExternalResponse | null>(null);
-	// a form identity provider (LDAP) whose login and password form is open;
-	// /login?idp=<id> opens it directly, without a name
-	const idp = page.url.searchParams.get('idp');
-	let external = $state<{ id: string; name: string } | null>(idp ? { id: idp, name: '' } : null);
+	// a form identity provider (LDAP) whose login and password form is open: from
+	// a step 2 button, or from a /login?idp=<id> link to a provider of one of the
+	// signed-in user's organizations, which names that organization too
+	let external = $state<{ id: string; name: string; org?: string } | null>(null);
 
 	const next = $derived(safeNext(page.url.searchParams.get('next')));
 	const withPassword = $derived(choice !== null && passwordShown(choice, ownerLink));
@@ -66,6 +67,8 @@
 
 	onMount(() => {
 		if (isSSOError(page.url.searchParams.get('error'))) failToast(m.auth_oidc_failed());
+		// any other link opens nothing and says nothing (linkedFormProvider)
+		linkedFormProvider(page.url.searchParams.get('idp'), () => auth.listMyOrganizations({})).then((p) => p && (external = p));
 	});
 </script>
 
@@ -79,7 +82,8 @@
 	/>
 {:else if external}
 	<form onsubmit={submit}>
-		<h1>{external.name ? m.auth_sso_with({ name: external.name }) : m.auth_login_title()}</h1>
+		<h1>{m.auth_sso_with({ name: external.name })}</h1>
+		{#if external.org}<p class="org">{m.auth_sso_form_org({ org: isolate(external.org) })}</p>{/if}
 		<FilledField label={m.field_login()} bind:value={login} required maxlength={256} autocomplete="username" autocapitalize="off" spellcheck={false} />
 		<FilledField type="password" label={m.field_password()} bind:value={password} required maxlength={1024} autocomplete="current-password" />
 		<Button type="submit" variant="solid" size={48}>{m.auth_login_submit()}</Button>
@@ -122,6 +126,12 @@
 {/if}
 
 <style>
+	.org {
+		margin: 0;
+		font: var(--miso-font-ui-12-reg);
+		color: var(--miso-txt-secondary);
+	}
+
 	/* the public layout styles `.forgot` links; the same look for these buttons */
 	button.forgot {
 		background: none;

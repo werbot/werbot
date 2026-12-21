@@ -68,15 +68,24 @@ test.describe.serial('identity', () => {
 		await expect(password).toHaveCount(0);
 		await expect(email).toBeEditable();
 
-		// a form provider link opens its login form, Back returns to the email
-		await page.goto(`/login?idp=${randomUUID()}`);
-		await expect(page.getByLabel(en.field_login, { exact: true })).toBeVisible();
-		await page.getByRole('button', { name: en.auth_mfa_back, exact: true }).click();
-		await expect(email).toBeVisible();
-
-		await page.goto('/login?next=%2Fprofile');
 		await loginWithNext(page, bob);
 		await expect(page).toHaveURL('/profile');
+	});
+
+	// a form provider link opens a form only for a provider of the signed-in user's organizations
+	test('idp link of an unknown provider opens no form', async ({ page }) => {
+		const link = `/login?idp=${randomUUID()}`;
+		// without a session, then with one whose organizations have no such provider
+		for (const signedIn of [false, true]) {
+			if (signedIn) await loginAsOwner(page);
+			// the page decides once ListMyOrganizations answers
+			const answered = page.waitForResponse('**/werbot.v1.AuthService/ListMyOrganizations');
+			await page.goto(link);
+			expect((await answered).ok()).toBe(signedIn);
+			await expect(page.getByLabel(en.field_email, { exact: true })).toBeVisible();
+			await expect(page.getByLabel(en.field_login, { exact: true })).toHaveCount(0);
+			await expect(page.locator('.miso-toast')).toHaveCount(0);
+		}
 	});
 
 	test('create team and logout', async ({ page }) => {

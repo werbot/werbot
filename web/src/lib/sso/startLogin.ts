@@ -31,3 +31,35 @@ export function loginChoice(methods: Method[], next: string | null): LoginChoice
 export function passwordShown(choice: LoginChoice, ownerLink: boolean): boolean {
 	return choice.password || ownerLink;
 }
+
+/** A form provider a /login?idp=<id> link opens: its name and organization go on the form. */
+export interface FormProvider {
+	id: string;
+	name: string;
+	org: string;
+}
+
+type OrgMethods = { name: string; ssoMethods: Method[] };
+
+/**
+ * The form provider that id names among the organizations of the signed-in
+ * user (ListMyOrganizations lists them where the user must sign in through
+ * them: the switch to such an organization links here). Without a session, or
+ * for any other id, null: the page shows the email step and says nothing, so
+ * the link neither sends a password to an unnamed directory nor tells whether
+ * the id exists.
+ */
+export async function linkedFormProvider(id: string | null, mine: () => Promise<{ organizations: OrgMethods[] }>): Promise<FormProvider | null> {
+	if (!id) return null;
+	let orgs: OrgMethods[];
+	try {
+		orgs = (await mine()).organizations;
+	} catch {
+		return null;
+	}
+	for (const o of orgs) {
+		const p = o.ssoMethods.find((m) => m.password && m.idpId === id);
+		if (p) return { id, name: p.name, org: o.name };
+	}
+	return null;
+}

@@ -1323,5 +1323,6 @@
 	"keys_bound_org": "Only {org}",
 	"keys_bound_org_hint": "Added through the identity provider of {org}: the key signs in to that organization only.",
 	"domains_added": "Added",
-	"domains_done": "Done"
+	"domains_done": "Done",
+	"auth_sso_form_org": "Your login and password go to the directory of the organization {org}."
 }

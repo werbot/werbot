@@ -61,7 +61,11 @@ async function attempt(orgId: string, deps: SwitchDeps): Promise<unknown> {
 	}
 }
 
-/** Where an identity provider of the organization signs the user in, coming back to next. */
+/**
+ * Where an identity provider of the organization signs the user in, coming back
+ * to next. A form provider's link opens its form only for a signed-in user
+ * whose organizations list it, as here (linkedFormProvider in #lib/sso/startLogin).
+ */
 function ssoHref(sso: Org['ssoMethods'][number], next: string): string {
 	if (!sso.password) return ssoStartHref({ id: sso.idpId, kind: sso.idpKind }, next);
 	return `/login?idp=${encodeURIComponent(sso.idpId)}&next=${encodeURIComponent(safeNext(next))}`;
