@@ -1,0 +1,9 @@
+{
+  "name": "pgadmin",
+  "display_name": "pgAdmin",
+  "sso_mode": "header",
+  "inject": {"credential": "headers", "identity": {"X-Remote-User": "{login}"}, "header_check": "secret", "headers": ["X-Pgadmin-Webserver-Secret"], "secret_header": "X-Pgadmin-Webserver-Secret"},
+  "min_version": "9.18",
+  "default_port": 80,
+  "category": "applications"
+}

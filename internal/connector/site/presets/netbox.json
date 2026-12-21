@@ -1,0 +1,9 @@
+{
+  "name": "netbox",
+  "display_name": "NetBox",
+  "sso_mode": "header",
+  "inject": {"credential": "none", "identity": {"Remote-User": "{login}", "Remote-User-Group": "{role}"}, "header_check": "none"},
+  "role_map": {"target": "header:Remote-User-Group"},
+  "default_port": 8080,
+  "category": "applications"
+}

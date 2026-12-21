@@ -1,0 +1,15 @@
+{
+  "name": "grafana-oauth",
+  "display_name": "Grafana (Generic OAuth)",
+  "sso_mode": "oidc",
+  "inject": {"credential": "none"},
+  "path_rules": [
+    {"methods": ["GET"], "glob": "/api/live/ws", "class": "read"},
+    {"glob": "/api/admin/**", "class": "admin"},
+    {"glob": "/api/datasources/proxy/**", "class": "admin"},
+    {"glob": "/api/serviceaccounts**", "class": "admin"}
+  ],
+  "min_version": "12.4.10 / 13.0.8 / 13.1.5 / 13.2.1",
+  "default_port": 3000,
+  "category": "applications"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "rancher-oidc",
+  "display_name": "Rancher (OIDC)",
+  "sso_mode": "oidc",
+  "inject": {"credential": "none"},
+  "path_rules": [
+    {"glob": "/v3/tokens**", "class": "admin"},
+    {"glob": "/k8s/clusters/**", "class": "admin"}
+  ],
+  "default_port": 443,
+  "category": "applications"
+}

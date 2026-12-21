@@ -1,0 +1,12 @@
+{
+  "name": "portainer-oidc",
+  "display_name": "Portainer (OIDC)",
+  "sso_mode": "oidc",
+  "inject": {"credential": "none"},
+  "paid_edition": "Portainer Business",
+  "path_rules": [
+    {"glob": "/api/endpoints/*/kubernetes/**", "class": "admin"}
+  ],
+  "default_port": 9443,
+  "category": "applications"
+}

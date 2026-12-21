@@ -1,0 +1,33 @@
+{
+  "name": "digitalocean",
+  "display_name": "DigitalOcean API",
+  "sso_mode": "token",
+  "inject": {"credential": "api_key"},
+  "upstream": "https://api.digitalocean.com",
+  "path_rules": [
+    {"methods": ["GET"], "glob": "/v2/kubernetes/clusters/*/{kubeconfig,credentials}", "class": "secrets"},
+    {"methods": ["GET"], "glob": "/v2/databases/*/users", "class": "secrets"},
+    {"methods": ["GET"], "glob": "/v2/databases/*/users/*", "class": "secrets"},
+    {"methods": ["GET"], "glob": "/v2/registries/*/docker-credentials", "class": "secrets"},
+    {"methods": ["GET"], "glob": "/v2/registry/docker-credentials", "class": "secrets"},
+    {"methods": ["POST"], "glob": "/v2/databases/*/users", "class": "secrets"},
+    {"methods": ["POST"], "glob": "/v2/databases/*/users/*/reset_auth", "class": "secrets"},
+    {"methods": ["POST"], "glob": "/v2/droplets/*/actions", "class": "destructive", "json_field": "type", "values": ["rebuild", "restore", "password_reset"]},
+    {"methods": ["DELETE"], "glob": "/v2/droplets", "class": "destructive"},
+    {"methods": ["DELETE"], "glob": "/v2/droplets/**", "class": "destructive"},
+    {"methods": ["DELETE"], "glob": "/v2/volumes/*", "class": "destructive"},
+    {"methods": ["DELETE"], "glob": "/v2/databases/*", "class": "destructive"},
+    {"methods": ["DELETE"], "glob": "/v2/databases/*/pools/*", "class": "destructive"},
+    {"methods": ["PUT", "DELETE"], "glob": "/v2/firewalls/*", "class": "destructive"},
+    {"methods": ["POST", "DELETE"], "glob": "/v2/firewalls/*/rules", "class": "destructive"},
+    {"methods": ["POST", "DELETE"], "glob": "/v2/account/keys", "class": "destructive"},
+    {"methods": ["POST", "DELETE"], "glob": "/v2/account/keys/*", "class": "destructive"},
+    {"methods": ["DELETE"], "glob": "/v2/**", "class": "destructive"}
+  ],
+  "mask_json": ["**.password", "**.root_password", "**.client_key_data", "**.token", "**.kubeconfig", "**.uri", "**.auth", "**.secret_key"],
+  "approval": ["destructive"],
+  "budget": {"per_hour": 5000, "per_minute": 250},
+  "launch_hint": "werbot connect --exec ./do.sh <resource>  # do.sh: doctl --api-url \"$WERBOT_SITE_URL\" --access-token \"$WERBOT_SITE_TOKEN\" compute droplet list",
+  "default_port": 443,
+  "category": "clouds"
+}

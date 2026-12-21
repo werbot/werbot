@@ -1,0 +1,8 @@
+{
+  "name": "harbor",
+  "display_name": "Harbor",
+  "sso_mode": "oidc",
+  "inject": {"credential": "none"},
+  "default_port": 443,
+  "category": "applications"
+}

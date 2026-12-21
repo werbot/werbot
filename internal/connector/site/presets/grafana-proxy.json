@@ -1,0 +1,16 @@
+{
+  "name": "grafana-proxy",
+  "display_name": "Grafana (auth proxy)",
+  "sso_mode": "header",
+  "inject": {"credential": "none", "identity": {"X-WEBAUTH-USER": "{login}", "X-WEBAUTH-ROLE": "{role}"}, "header_check": "allowlist"},
+  "role_map": {"target": "header:X-WEBAUTH-ROLE", "roles": ["Viewer", "Editor", "Admin"], "default": "Viewer"},
+  "path_rules": [
+    {"methods": ["GET"], "glob": "/api/live/ws", "class": "read"},
+    {"glob": "/api/admin/**", "class": "admin"},
+    {"glob": "/api/datasources/proxy/**", "class": "admin"},
+    {"glob": "/api/serviceaccounts**", "class": "admin"}
+  ],
+  "min_version": "12.4.10 / 13.0.8 / 13.1.5 / 13.2.1",
+  "default_port": 3000,
+  "category": "applications"
+}

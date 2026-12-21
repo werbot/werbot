@@ -1,0 +1,16 @@
+{
+  "name": "kibana",
+  "display_name": "Kibana",
+  "sso_mode": "jwt",
+  "inject": {"credential": "headers", "headers": ["ES-Client-Authentication"], "jwt_header": "Authorization"},
+  "path_rules": [
+    {"glob": "/api/security/**", "class": "admin"},
+    {"glob": "/internal/security/**", "class": "admin"},
+    {"glob": "/s/*/api/security/**", "class": "admin"},
+    {"glob": "/s/*/internal/security/**", "class": "admin"}
+  ],
+  "min_version": "8.2",
+  "paid_edition": "Elastic Platinum",
+  "default_port": 5601,
+  "category": "applications"
+}

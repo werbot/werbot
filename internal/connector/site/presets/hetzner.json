@@ -1,0 +1,20 @@
+{
+  "name": "hetzner",
+  "display_name": "Hetzner Cloud API",
+  "sso_mode": "token",
+  "inject": {"credential": "api_key"},
+  "upstream": "https://api.hetzner.cloud",
+  "path_rules": [
+    {"methods": ["POST"], "glob": "/v1/servers/*/actions/{reset_password,enable_rescue,request_console}", "class": "secrets"},
+    {"methods": ["DELETE"], "glob": "/v1/**", "class": "destructive"},
+    {"methods": ["POST"], "glob": "/v1/servers/*/actions/{rebuild,reset,poweroff,change_type,change_protection,attach_iso,create_image}", "class": "destructive"},
+    {"methods": ["POST"], "glob": "/v1/firewalls/*/actions/{set_rules,apply_to_resources,remove_from_resources}", "class": "destructive"},
+    {"methods": ["POST"], "glob": "/v1/storage_boxes/*/actions/{reset_password,rollback_snapshot,update_access_settings}", "class": "destructive"}
+  ],
+  "mask_json": ["**.root_password", "**.password", "**.wss_url"],
+  "approval": ["destructive", "secrets"],
+  "budget": {"per_hour": 3600},
+  "launch_hint": "werbot connect --exec ./hcloud.sh <resource>  # hcloud.sh: HCLOUD_ENDPOINT=\"$WERBOT_SITE_URL/v1\" HCLOUD_TOKEN=\"$WERBOT_SITE_TOKEN\" hcloud server list",
+  "default_port": 443,
+  "category": "clouds"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "argocd",
+  "display_name": "Argo CD",
+  "sso_mode": "oidc",
+  "inject": {"credential": "none"},
+  "path_rules": [
+    {"methods": ["POST"], "glob": "/api/v1/applications/*/sync", "class": "admin"},
+    {"glob": "/api/v1/account/*/token", "class": "admin"}
+  ],
+  "default_port": 443,
+  "category": "applications"
+}
