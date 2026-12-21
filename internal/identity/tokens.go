@@ -19,6 +19,7 @@ const (
 	tokenPasswordReset   = "password_reset"
 	tokenAccountDeletion = "account_deletion"
 	tokenMFALogin        = "mfa_login"
+	tokenEmailChange     = "email_change"
 )
 
 var tokenTTL = map[string]time.Duration{
@@ -26,6 +27,7 @@ var tokenTTL = map[string]time.Duration{
 	tokenPasswordReset:   time.Hour,
 	tokenAccountDeletion: time.Hour,
 	tokenMFALogin:        MFATokenTTL,
+	tokenEmailChange:     time.Hour, // as a password reset
 }
 
 // tokenClaims is what a token grants; empty fields are stored as NULL.

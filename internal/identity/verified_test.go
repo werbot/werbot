@@ -136,10 +136,11 @@ func TestExternalLoginVerifiesEmail(t *testing.T) {
 	assert.True(t, emailVerified(t, pool, userIDByLogin(t, pool, "erin")), "signup with a verified email")
 }
 
-// TestEmailChangeClearsVerified: a new email drops the verification; a name
-// change or the same email in another case keeps it.
-func TestEmailChangeClearsVerified(t *testing.T) {
-	svc, pool, _ := newTestService(t)
+// TestEmailChangeKeepsVerified: a name change, the same email in another case
+// and a request for a new email keep the verification of the current one; the
+// link sets the new email proved (TestEmailChangeWaitsForLink).
+func TestEmailChangeKeepsVerified(t *testing.T) {
+	svc, pool, q := newTestService(t)
 	alice := seedUser(t, pool, seedOrg(t, pool, "Acme"), "alice", principal.RoleOwner)
 	setEmailVerified(t, pool, alice)
 	ctx, _ := loginCtx(t, svc, "alice")
@@ -150,9 +151,8 @@ func TestEmailChangeClearsVerified(t *testing.T) {
 	_, err = svc.UpdateProfile(ctx, "Alice", " ALICE@example.com ", "")
 	require.NoError(t, err)
 	assert.True(t, emailVerified(t, pool, alice), "the same email in another case")
-	_, err = svc.UpdateProfile(ctx, "Alice", "alice.new@example.com", testPassword)
-	require.NoError(t, err)
-	assert.False(t, emailVerified(t, pool, alice), "a new email")
+	requestEmailChange(ctx, t, svc, q, "alice.new@example.com")
+	assert.True(t, emailVerified(t, pool, alice), "a request for a new email")
 }
 
 // TestSetupOwnerUnverified: neither Setup nor SCIM provisioning proves a

@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/auth.proto.
  */
 export const file_werbot_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChR3ZXJib3QvdjEvYXV0aC5wcm90bxIJd2VyYm90LnYxIhYKFEdldFNldHVwU3RhdGVSZXF1ZXN0IiwKFUdldFNldHVwU3RhdGVSZXNwb25zZRITCgtuZWVkc19zZXR1cBgBIAEoCCK6AQoMU2V0dXBSZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEjAKBWxvZ2luGAIgASgJQiG6SB5yHDIaXlthLXowLTldW2EtejAtOV8tXXsxLDMxfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARiAARIcCghwYXNzd29yZBgEIAEoCUIKukgHcgUQDBiAAhIlChFvcmdhbml6YXRpb25fbmFtZRgFIAEoCUIKukgHcgUQARiAASIPCg1TZXR1cFJlc3BvbnNlIi4KEVN0YXJ0TG9naW5SZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABIj0KElN0YXJ0TG9naW5SZXNwb25zZRInCgdtZXRob2RzGAEgAygLMhYud2VyYm90LnYxLkxvZ2luTWV0aG9kIl0KC0xvZ2luTWV0aG9kEgwKBGtpbmQYASABKAkSDgoGaWRwX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSEAoIaWRwX2tpbmQYBCABKAkSEAoIcGFzc3dvcmQYBSABKAgiRwoMTG9naW5SZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEhwKCHBhc3N3b3JkGAIgASgJQgq6SAdyBRABGIACImMKDUxvZ2luUmVzcG9uc2USFAoMbWZhX3JlcXVpcmVkGAEgASgIEhEKCW1mYV90b2tlbhgCIAEoCRIPCgdtZXRob2RzGAMgAygJEhgKEHdlYmF1dGhuX29wdGlvbnMYBCABKAwiugEKEkNvbXBsZXRlTUZBUmVxdWVzdBIdCgltZmFfdG9rZW4YASABKAlCCrpIB3IFEAEYgAESJgoJdG90cF9jb2RlGAIgASgJQhG6SA5yDDIKXlswLTldezZ9JEgAEikKEndlYmF1dGhuX2Fzc2VydGlvbhgDIAEoDEILukgIegYQARiAgAFIABIiCg1yZWNvdmVyeV9jb2RlGAQgASgJQgm6SAZyBBABGEBIAEIOCgVwcm9vZhIFukgCCAEiFQoTQ29tcGxldGVNRkFSZXNwb25zZSIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhMKEUdldFNlc3Npb25SZXF1ZXN0IroBChJHZXRTZXNzaW9uUmVzcG9uc2USHQoEdXNlchgBIAEoCzIPLndlcmJvdC52MS5Vc2VyEi0KDG9yZ2FuaXphdGlvbhgCIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24SHQoEcm9sZRgDIAEoDjIPLndlcmJvdC52MS5Sb2xlEh8KF21mYV9lbnJvbGxtZW50X3JlcXVpcmVkGAQgASgIEhYKDmluc3RhbmNlX2FkbWluGAUgASgIIjgKG1JlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBIZCgVlbWFpbBgBIAEoCUIKukgHcgUY/gFgASIeChxSZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlIlMKFFJlc2V0UGFzc3dvcmRSZXF1ZXN0EhkKBXRva2VuGAEgASgJQgq6SAdyBRABGIABEiAKDG5ld19wYXNzd29yZBgCIAEoCUIKukgHcgUQDBiAAiIXChVSZXNldFBhc3N3b3JkUmVzcG9uc2UiFAoSQmVnaW5TdGVwVXBSZXF1ZXN0IlsKE0JlZ2luU3RlcFVwUmVzcG9uc2USDwoHbWV0aG9kcxgBIAMoCRIYChB3ZWJhdXRobl9vcHRpb25zGAIgASgMEgsKA3VybBgDIAEoCRIMCgRjb2RlGAQgASgJInoKFUNvbXBsZXRlU3RlcFVwUmVxdWVzdBImCgl0b3RwX2NvZGUYASABKAlCEbpIDnIMMgpeWzAtOV17Nn0kSAASKQoSd2ViYXV0aG5fYXNzZXJ0aW9uGAIgASgMQgu6SAh6BhABGICAAUgAQg4KBXByb29mEgW6SAIIASIYChZDb21wbGV0ZVN0ZXBVcFJlc3BvbnNlIikKJ0F1dGhTZXJ2aWNlTGlzdElkZW50aXR5UHJvdmlkZXJzUmVxdWVzdCJdCihBdXRoU2VydmljZUxpc3RJZGVudGl0eVByb3ZpZGVyc1Jlc3BvbnNlEjEKCXByb3ZpZGVycxgBIAMoCzIeLndlcmJvdC52MS5JZGVudGl0eVByb3ZpZGVyUmVmIk8KE0lkZW50aXR5UHJvdmlkZXJSZWYSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRraW5kGAMgASgJEhAKCHBhc3N3b3JkGAQgASgIImkKFExvZ2luRXh0ZXJuYWxSZXF1ZXN0EhgKBmlkcF9pZBgBIAEoCUIIukgFcgOwAQESGQoFbG9naW4YAiABKAlCCrpIB3IFEAEYgAISHAoIcGFzc3dvcmQYAyABKAlCCrpIB3IFEAEYgAgiawoVTG9naW5FeHRlcm5hbFJlc3BvbnNlEhQKDG1mYV9yZXF1aXJlZBgBIAEoCBIRCgltZmFfdG9rZW4YAiABKAkSDwoHbWV0aG9kcxgDIAMoCRIYChB3ZWJhdXRobl9vcHRpb25zGAQgASgMIhwKGkxpc3RNeU9yZ2FuaXphdGlvbnNSZXF1ZXN0IoQBChtMaXN0TXlPcmdhbml6YXRpb25zUmVzcG9uc2USMAoNb3JnYW5pemF0aW9ucxgBIAMoCzIZLndlcmJvdC52MS5NeU9yZ2FuaXphdGlvbhIfChdjYW5fY3JlYXRlX29yZ2FuaXphdGlvbhgCIAEoCBISCgpyZXN0cmljdGVkGAMgASgIIoUBCg5NeU9yZ2FuaXphdGlvbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEh0KBHJvbGUYAyABKA4yDy53ZXJib3QudjEuUm9sZRINCgVzdGF0ZRgEIAEoCRIrCgtzc29fbWV0aG9kcxgGIAMoCzIWLndlcmJvdC52MS5Mb2dpbk1ldGhvZCI1ChlTd2l0Y2hPcmdhbml6YXRpb25SZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEiHAoaU3dpdGNoT3JnYW5pemF0aW9uUmVzcG9uc2Uy/gkKC0F1dGhTZXJ2aWNlElIKDUdldFNldHVwU3RhdGUSHy53ZXJib3QudjEuR2V0U2V0dXBTdGF0ZVJlcXVlc3QaIC53ZXJib3QudjEuR2V0U2V0dXBTdGF0ZVJlc3BvbnNlEjoKBVNldHVwEhcud2VyYm90LnYxLlNldHVwUmVxdWVzdBoYLndlcmJvdC52MS5TZXR1cFJlc3BvbnNlEkkKClN0YXJ0TG9naW4SHC53ZXJib3QudjEuU3RhcnRMb2dpblJlcXVlc3QaHS53ZXJib3QudjEuU3RhcnRMb2dpblJlc3BvbnNlEjoKBUxvZ2luEhcud2VyYm90LnYxLkxvZ2luUmVxdWVzdBoYLndlcmJvdC52MS5Mb2dpblJlc3BvbnNlEkwKC0NvbXBsZXRlTUZBEh0ud2VyYm90LnYxLkNvbXBsZXRlTUZBUmVxdWVzdBoeLndlcmJvdC52MS5Db21wbGV0ZU1GQVJlc3BvbnNlEj0KBkxvZ291dBIYLndlcmJvdC52MS5Mb2dvdXRSZXF1ZXN0Ghkud2VyYm90LnYxLkxvZ291dFJlc3BvbnNlEkkKCkdldFNlc3Npb24SHC53ZXJib3QudjEuR2V0U2Vzc2lvblJlcXVlc3QaHS53ZXJib3QudjEuR2V0U2Vzc2lvblJlc3BvbnNlEmcKFFJlcXVlc3RQYXNzd29yZFJlc2V0EiYud2VyYm90LnYxLlJlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBonLndlcmJvdC52MS5SZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlElIKDVJlc2V0UGFzc3dvcmQSHy53ZXJib3QudjEuUmVzZXRQYXNzd29yZFJlcXVlc3QaIC53ZXJib3QudjEuUmVzZXRQYXNzd29yZFJlc3BvbnNlEkwKC0JlZ2luU3RlcFVwEh0ud2VyYm90LnYxLkJlZ2luU3RlcFVwUmVxdWVzdBoeLndlcmJvdC52MS5CZWdpblN0ZXBVcFJlc3BvbnNlElUKDkNvbXBsZXRlU3RlcFVwEiAud2VyYm90LnYxLkNvbXBsZXRlU3RlcFVwUmVxdWVzdBohLndlcmJvdC52MS5Db21wbGV0ZVN0ZXBVcFJlc3BvbnNlEoABChVMaXN0SWRlbnRpdHlQcm92aWRlcnMSMi53ZXJib3QudjEuQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXF1ZXN0GjMud2VyYm90LnYxLkF1dGhTZXJ2aWNlTGlzdElkZW50aXR5UHJvdmlkZXJzUmVzcG9uc2USUgoNTG9naW5FeHRlcm5hbBIfLndlcmJvdC52MS5Mb2dpbkV4dGVybmFsUmVxdWVzdBogLndlcmJvdC52MS5Mb2dpbkV4dGVybmFsUmVzcG9uc2USZAoTTGlzdE15T3JnYW5pemF0aW9ucxIlLndlcmJvdC52MS5MaXN0TXlPcmdhbml6YXRpb25zUmVxdWVzdBomLndlcmJvdC52MS5MaXN0TXlPcmdhbml6YXRpb25zUmVzcG9uc2USYQoSU3dpdGNoT3JnYW5pemF0aW9uEiQud2VyYm90LnYxLlN3aXRjaE9yZ2FuaXphdGlvblJlcXVlc3QaJS53ZXJib3QudjEuU3dpdGNoT3JnYW5pemF0aW9uUmVzcG9uc2VCkAEKDWNvbS53ZXJib3QudjFCCUF1dGhQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_werbot_v1_user]);
+  fileDesc("ChR3ZXJib3QvdjEvYXV0aC5wcm90bxIJd2VyYm90LnYxIhYKFEdldFNldHVwU3RhdGVSZXF1ZXN0IiwKFUdldFNldHVwU3RhdGVSZXNwb25zZRITCgtuZWVkc19zZXR1cBgBIAEoCCK6AQoMU2V0dXBSZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEjAKBWxvZ2luGAIgASgJQiG6SB5yHDIaXlthLXowLTldW2EtejAtOV8tXXsxLDMxfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARiAARIcCghwYXNzd29yZBgEIAEoCUIKukgHcgUQDBiAAhIlChFvcmdhbml6YXRpb25fbmFtZRgFIAEoCUIKukgHcgUQARiAASIPCg1TZXR1cFJlc3BvbnNlIi4KEVN0YXJ0TG9naW5SZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABIj0KElN0YXJ0TG9naW5SZXNwb25zZRInCgdtZXRob2RzGAEgAygLMhYud2VyYm90LnYxLkxvZ2luTWV0aG9kIl0KC0xvZ2luTWV0aG9kEgwKBGtpbmQYASABKAkSDgoGaWRwX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSEAoIaWRwX2tpbmQYBCABKAkSEAoIcGFzc3dvcmQYBSABKAgiRwoMTG9naW5SZXF1ZXN0EhkKBWVtYWlsGAEgASgJQgq6SAdyBRj+AWABEhwKCHBhc3N3b3JkGAIgASgJQgq6SAdyBRABGIACImMKDUxvZ2luUmVzcG9uc2USFAoMbWZhX3JlcXVpcmVkGAEgASgIEhEKCW1mYV90b2tlbhgCIAEoCRIPCgdtZXRob2RzGAMgAygJEhgKEHdlYmF1dGhuX29wdGlvbnMYBCABKAwiugEKEkNvbXBsZXRlTUZBUmVxdWVzdBIdCgltZmFfdG9rZW4YASABKAlCCrpIB3IFEAEYgAESJgoJdG90cF9jb2RlGAIgASgJQhG6SA5yDDIKXlswLTldezZ9JEgAEikKEndlYmF1dGhuX2Fzc2VydGlvbhgDIAEoDEILukgIegYQARiAgAFIABIiCg1yZWNvdmVyeV9jb2RlGAQgASgJQgm6SAZyBBABGEBIAEIOCgVwcm9vZhIFukgCCAEiFQoTQ29tcGxldGVNRkFSZXNwb25zZSIPCg1Mb2dvdXRSZXF1ZXN0IhAKDkxvZ291dFJlc3BvbnNlIhMKEUdldFNlc3Npb25SZXF1ZXN0IroBChJHZXRTZXNzaW9uUmVzcG9uc2USHQoEdXNlchgBIAEoCzIPLndlcmJvdC52MS5Vc2VyEi0KDG9yZ2FuaXphdGlvbhgCIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24SHQoEcm9sZRgDIAEoDjIPLndlcmJvdC52MS5Sb2xlEh8KF21mYV9lbnJvbGxtZW50X3JlcXVpcmVkGAQgASgIEhYKDmluc3RhbmNlX2FkbWluGAUgASgIIjgKG1JlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBIZCgVlbWFpbBgBIAEoCUIKukgHcgUY/gFgASIeChxSZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlIlMKFFJlc2V0UGFzc3dvcmRSZXF1ZXN0EhkKBXRva2VuGAEgASgJQgq6SAdyBRABGIABEiAKDG5ld19wYXNzd29yZBgCIAEoCUIKukgHcgUQDBiAAiIXChVSZXNldFBhc3N3b3JkUmVzcG9uc2UiNgoZQ29uZmlybUVtYWlsQ2hhbmdlUmVxdWVzdBIZCgV0b2tlbhgBIAEoCUIKukgHcgUQARiAASIcChpDb25maXJtRW1haWxDaGFuZ2VSZXNwb25zZSIUChJCZWdpblN0ZXBVcFJlcXVlc3QiWwoTQmVnaW5TdGVwVXBSZXNwb25zZRIPCgdtZXRob2RzGAEgAygJEhgKEHdlYmF1dGhuX29wdGlvbnMYAiABKAwSCwoDdXJsGAMgASgJEgwKBGNvZGUYBCABKAkiegoVQ29tcGxldGVTdGVwVXBSZXF1ZXN0EiYKCXRvdHBfY29kZRgBIAEoCUIRukgOcgwyCl5bMC05XXs2fSRIABIpChJ3ZWJhdXRobl9hc3NlcnRpb24YAiABKAxCC7pICHoGEAEYgIABSABCDgoFcHJvb2YSBbpIAggBIhgKFkNvbXBsZXRlU3RlcFVwUmVzcG9uc2UiKQonQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXF1ZXN0Il0KKEF1dGhTZXJ2aWNlTGlzdElkZW50aXR5UHJvdmlkZXJzUmVzcG9uc2USMQoJcHJvdmlkZXJzGAEgAygLMh4ud2VyYm90LnYxLklkZW50aXR5UHJvdmlkZXJSZWYiTwoTSWRlbnRpdHlQcm92aWRlclJlZhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBGtpbmQYAyABKAkSEAoIcGFzc3dvcmQYBCABKAgiaQoUTG9naW5FeHRlcm5hbFJlcXVlc3QSGAoGaWRwX2lkGAEgASgJQgi6SAVyA7ABARIZCgVsb2dpbhgCIAEoCUIKukgHcgUQARiAAhIcCghwYXNzd29yZBgDIAEoCUIKukgHcgUQARiACCJrChVMb2dpbkV4dGVybmFsUmVzcG9uc2USFAoMbWZhX3JlcXVpcmVkGAEgASgIEhEKCW1mYV90b2tlbhgCIAEoCRIPCgdtZXRob2RzGAMgAygJEhgKEHdlYmF1dGhuX29wdGlvbnMYBCABKAwiHAoaTGlzdE15T3JnYW5pemF0aW9uc1JlcXVlc3QihAEKG0xpc3RNeU9yZ2FuaXphdGlvbnNSZXNwb25zZRIwCg1vcmdhbml6YXRpb25zGAEgAygLMhkud2VyYm90LnYxLk15T3JnYW5pemF0aW9uEh8KF2Nhbl9jcmVhdGVfb3JnYW5pemF0aW9uGAIgASgIEhIKCnJlc3RyaWN0ZWQYAyABKAgihQEKDk15T3JnYW5pemF0aW9uEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSHQoEcm9sZRgDIAEoDjIPLndlcmJvdC52MS5Sb2xlEg0KBXN0YXRlGAQgASgJEisKC3Nzb19tZXRob2RzGAYgAygLMhYud2VyYm90LnYxLkxvZ2luTWV0aG9kIjUKGVN3aXRjaE9yZ2FuaXphdGlvblJlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABASIcChpTd2l0Y2hPcmdhbml6YXRpb25SZXNwb25zZTLhCgoLQXV0aFNlcnZpY2USUgoNR2V0U2V0dXBTdGF0ZRIfLndlcmJvdC52MS5HZXRTZXR1cFN0YXRlUmVxdWVzdBogLndlcmJvdC52MS5HZXRTZXR1cFN0YXRlUmVzcG9uc2USOgoFU2V0dXASFy53ZXJib3QudjEuU2V0dXBSZXF1ZXN0Ghgud2VyYm90LnYxLlNldHVwUmVzcG9uc2USSQoKU3RhcnRMb2dpbhIcLndlcmJvdC52MS5TdGFydExvZ2luUmVxdWVzdBodLndlcmJvdC52MS5TdGFydExvZ2luUmVzcG9uc2USOgoFTG9naW4SFy53ZXJib3QudjEuTG9naW5SZXF1ZXN0Ghgud2VyYm90LnYxLkxvZ2luUmVzcG9uc2USTAoLQ29tcGxldGVNRkESHS53ZXJib3QudjEuQ29tcGxldGVNRkFSZXF1ZXN0Gh4ud2VyYm90LnYxLkNvbXBsZXRlTUZBUmVzcG9uc2USPQoGTG9nb3V0Ehgud2VyYm90LnYxLkxvZ291dFJlcXVlc3QaGS53ZXJib3QudjEuTG9nb3V0UmVzcG9uc2USSQoKR2V0U2Vzc2lvbhIcLndlcmJvdC52MS5HZXRTZXNzaW9uUmVxdWVzdBodLndlcmJvdC52MS5HZXRTZXNzaW9uUmVzcG9uc2USZwoUUmVxdWVzdFBhc3N3b3JkUmVzZXQSJi53ZXJib3QudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0Gicud2VyYm90LnYxLlJlcXVlc3RQYXNzd29yZFJlc2V0UmVzcG9uc2USUgoNUmVzZXRQYXNzd29yZBIfLndlcmJvdC52MS5SZXNldFBhc3N3b3JkUmVxdWVzdBogLndlcmJvdC52MS5SZXNldFBhc3N3b3JkUmVzcG9uc2USYQoSQ29uZmlybUVtYWlsQ2hhbmdlEiQud2VyYm90LnYxLkNvbmZpcm1FbWFpbENoYW5nZVJlcXVlc3QaJS53ZXJib3QudjEuQ29uZmlybUVtYWlsQ2hhbmdlUmVzcG9uc2USTAoLQmVnaW5TdGVwVXASHS53ZXJib3QudjEuQmVnaW5TdGVwVXBSZXF1ZXN0Gh4ud2VyYm90LnYxLkJlZ2luU3RlcFVwUmVzcG9uc2USVQoOQ29tcGxldGVTdGVwVXASIC53ZXJib3QudjEuQ29tcGxldGVTdGVwVXBSZXF1ZXN0GiEud2VyYm90LnYxLkNvbXBsZXRlU3RlcFVwUmVzcG9uc2USgAEKFUxpc3RJZGVudGl0eVByb3ZpZGVycxIyLndlcmJvdC52MS5BdXRoU2VydmljZUxpc3RJZGVudGl0eVByb3ZpZGVyc1JlcXVlc3QaMy53ZXJib3QudjEuQXV0aFNlcnZpY2VMaXN0SWRlbnRpdHlQcm92aWRlcnNSZXNwb25zZRJSCg1Mb2dpbkV4dGVybmFsEh8ud2VyYm90LnYxLkxvZ2luRXh0ZXJuYWxSZXF1ZXN0GiAud2VyYm90LnYxLkxvZ2luRXh0ZXJuYWxSZXNwb25zZRJkChNMaXN0TXlPcmdhbml6YXRpb25zEiUud2VyYm90LnYxLkxpc3RNeU9yZ2FuaXphdGlvbnNSZXF1ZXN0GiYud2VyYm90LnYxLkxpc3RNeU9yZ2FuaXphdGlvbnNSZXNwb25zZRJhChJTd2l0Y2hPcmdhbml6YXRpb24SJC53ZXJib3QudjEuU3dpdGNoT3JnYW5pemF0aW9uUmVxdWVzdBolLndlcmJvdC52MS5Td2l0Y2hPcmdhbml6YXRpb25SZXNwb25zZUKQAQoNY29tLndlcmJvdC52MUIJQXV0aFByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_werbot_v1_user]);
 
 /**
  * @generated from message werbot.v1.GetSetupStateRequest
@@ -440,6 +440,36 @@ export const ResetPasswordResponseSchema: GenMessage<ResetPasswordResponse> = /*
   messageDesc(file_werbot_v1_auth, 18);
 
 /**
+ * @generated from message werbot.v1.ConfirmEmailChangeRequest
+ */
+export type ConfirmEmailChangeRequest = Message<"werbot.v1.ConfirmEmailChangeRequest"> & {
+  /**
+   * @generated from field: string token = 1;
+   */
+  token: string;
+};
+
+/**
+ * Describes the message werbot.v1.ConfirmEmailChangeRequest.
+ * Use `create(ConfirmEmailChangeRequestSchema)` to create a new message.
+ */
+export const ConfirmEmailChangeRequestSchema: GenMessage<ConfirmEmailChangeRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 19);
+
+/**
+ * @generated from message werbot.v1.ConfirmEmailChangeResponse
+ */
+export type ConfirmEmailChangeResponse = Message<"werbot.v1.ConfirmEmailChangeResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.ConfirmEmailChangeResponse.
+ * Use `create(ConfirmEmailChangeResponseSchema)` to create a new message.
+ */
+export const ConfirmEmailChangeResponseSchema: GenMessage<ConfirmEmailChangeResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_auth, 20);
+
+/**
  * @generated from message werbot.v1.BeginStepUpRequest
  */
 export type BeginStepUpRequest = Message<"werbot.v1.BeginStepUpRequest"> & {
@@ -450,7 +480,7 @@ export type BeginStepUpRequest = Message<"werbot.v1.BeginStepUpRequest"> & {
  * Use `create(BeginStepUpRequestSchema)` to create a new message.
  */
 export const BeginStepUpRequestSchema: GenMessage<BeginStepUpRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 19);
+  messageDesc(file_werbot_v1_auth, 21);
 
 /**
  * @generated from message werbot.v1.BeginStepUpResponse
@@ -489,7 +519,7 @@ export type BeginStepUpResponse = Message<"werbot.v1.BeginStepUpResponse"> & {
  * Use `create(BeginStepUpResponseSchema)` to create a new message.
  */
 export const BeginStepUpResponseSchema: GenMessage<BeginStepUpResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 20);
+  messageDesc(file_werbot_v1_auth, 22);
 
 /**
  * @generated from message werbot.v1.CompleteStepUpRequest
@@ -520,7 +550,7 @@ export type CompleteStepUpRequest = Message<"werbot.v1.CompleteStepUpRequest"> &
  * Use `create(CompleteStepUpRequestSchema)` to create a new message.
  */
 export const CompleteStepUpRequestSchema: GenMessage<CompleteStepUpRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 21);
+  messageDesc(file_werbot_v1_auth, 23);
 
 /**
  * @generated from message werbot.v1.CompleteStepUpResponse
@@ -533,7 +563,7 @@ export type CompleteStepUpResponse = Message<"werbot.v1.CompleteStepUpResponse">
  * Use `create(CompleteStepUpResponseSchema)` to create a new message.
  */
 export const CompleteStepUpResponseSchema: GenMessage<CompleteStepUpResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 22);
+  messageDesc(file_werbot_v1_auth, 24);
 
 /**
  * @generated from message werbot.v1.AuthServiceListIdentityProvidersRequest
@@ -546,7 +576,7 @@ export type AuthServiceListIdentityProvidersRequest = Message<"werbot.v1.AuthSer
  * Use `create(AuthServiceListIdentityProvidersRequestSchema)` to create a new message.
  */
 export const AuthServiceListIdentityProvidersRequestSchema: GenMessage<AuthServiceListIdentityProvidersRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 23);
+  messageDesc(file_werbot_v1_auth, 25);
 
 /**
  * @generated from message werbot.v1.AuthServiceListIdentityProvidersResponse
@@ -563,7 +593,7 @@ export type AuthServiceListIdentityProvidersResponse = Message<"werbot.v1.AuthSe
  * Use `create(AuthServiceListIdentityProvidersResponseSchema)` to create a new message.
  */
 export const AuthServiceListIdentityProvidersResponseSchema: GenMessage<AuthServiceListIdentityProvidersResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 24);
+  messageDesc(file_werbot_v1_auth, 26);
 
 /**
  * IdentityProviderRef names an enabled identity provider.
@@ -601,7 +631,7 @@ export type IdentityProviderRef = Message<"werbot.v1.IdentityProviderRef"> & {
  * Use `create(IdentityProviderRefSchema)` to create a new message.
  */
 export const IdentityProviderRefSchema: GenMessage<IdentityProviderRef> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 25);
+  messageDesc(file_werbot_v1_auth, 27);
 
 /**
  * @generated from message werbot.v1.LoginExternalRequest
@@ -628,7 +658,7 @@ export type LoginExternalRequest = Message<"werbot.v1.LoginExternalRequest"> & {
  * Use `create(LoginExternalRequestSchema)` to create a new message.
  */
 export const LoginExternalRequestSchema: GenMessage<LoginExternalRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 26);
+  messageDesc(file_werbot_v1_auth, 28);
 
 /**
  * @generated from message werbot.v1.LoginExternalResponse
@@ -668,7 +698,7 @@ export type LoginExternalResponse = Message<"werbot.v1.LoginExternalResponse"> &
  * Use `create(LoginExternalResponseSchema)` to create a new message.
  */
 export const LoginExternalResponseSchema: GenMessage<LoginExternalResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 27);
+  messageDesc(file_werbot_v1_auth, 29);
 
 /**
  * @generated from message werbot.v1.ListMyOrganizationsRequest
@@ -681,7 +711,7 @@ export type ListMyOrganizationsRequest = Message<"werbot.v1.ListMyOrganizationsR
  * Use `create(ListMyOrganizationsRequestSchema)` to create a new message.
  */
 export const ListMyOrganizationsRequestSchema: GenMessage<ListMyOrganizationsRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 28);
+  messageDesc(file_werbot_v1_auth, 30);
 
 /**
  * @generated from message werbot.v1.ListMyOrganizationsResponse
@@ -715,7 +745,7 @@ export type ListMyOrganizationsResponse = Message<"werbot.v1.ListMyOrganizations
  * Use `create(ListMyOrganizationsResponseSchema)` to create a new message.
  */
 export const ListMyOrganizationsResponseSchema: GenMessage<ListMyOrganizationsResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 29);
+  messageDesc(file_werbot_v1_auth, 31);
 
 /**
  * @generated from message werbot.v1.MyOrganization
@@ -757,7 +787,7 @@ export type MyOrganization = Message<"werbot.v1.MyOrganization"> & {
  * Use `create(MyOrganizationSchema)` to create a new message.
  */
 export const MyOrganizationSchema: GenMessage<MyOrganization> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 30);
+  messageDesc(file_werbot_v1_auth, 32);
 
 /**
  * @generated from message werbot.v1.SwitchOrganizationRequest
@@ -774,7 +804,7 @@ export type SwitchOrganizationRequest = Message<"werbot.v1.SwitchOrganizationReq
  * Use `create(SwitchOrganizationRequestSchema)` to create a new message.
  */
 export const SwitchOrganizationRequestSchema: GenMessage<SwitchOrganizationRequest> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 31);
+  messageDesc(file_werbot_v1_auth, 33);
 
 /**
  * @generated from message werbot.v1.SwitchOrganizationResponse
@@ -787,7 +817,7 @@ export type SwitchOrganizationResponse = Message<"werbot.v1.SwitchOrganizationRe
  * Use `create(SwitchOrganizationResponseSchema)` to create a new message.
  */
 export const SwitchOrganizationResponseSchema: GenMessage<SwitchOrganizationResponse> = /*@__PURE__*/
-  messageDesc(file_werbot_v1_auth, 32);
+  messageDesc(file_werbot_v1_auth, 34);
 
 /**
  * @generated from service werbot.v1.AuthService
@@ -874,6 +904,17 @@ export const AuthService: GenService<{
     methodKind: "unary";
     input: typeof ResetPasswordRequestSchema;
     output: typeof ResetPasswordResponseSchema;
+  },
+  /**
+   * Sets the new email of a profile change (ProfileService.UpdateProfile);
+   * public: the token from the email sent to the new address is the credential.
+   *
+   * @generated from rpc werbot.v1.AuthService.ConfirmEmailChange
+   */
+  confirmEmailChange: {
+    methodKind: "unary";
+    input: typeof ConfirmEmailChangeRequestSchema;
+    output: typeof ConfirmEmailChangeResponseSchema;
   },
   /**
    * Starts a step-up: a fresh second factor for admin actions. A browser

@@ -27,9 +27,8 @@ func TestProvisionUnprovedAddress(t *testing.T) {
 			svc, pool, mails := newTestService(t)
 			a, b := seedOrg(t, pool, "A"), seedOrg(t, pool, "B")
 			bob, carol := seedUser(t, pool, b, "bob", principal.RoleMember), seedUser(t, pool, b, "carol", principal.RoleMember)
-			setEmailVerified(t, pool, bob) // the old address, not the one bob takes
-			ctx, _ := loginCtx(t, svc, "bob")
-			_, err := svc.UpdateProfile(ctx, "Bob", "dave@example.com", testPassword)
+			// an address set before a new email needed the mailed link: never proved
+			_, err := pool.Exec(t.Context(), "UPDATE users SET email = 'dave@example.com', email_verified_at = NULL WHERE id = $1", bob)
 			require.NoError(t, err)
 			_, err = pool.Exec(t.Context(), "UPDATE users SET password_hash = '' WHERE id = $1", carol)
 			require.NoError(t, err)

@@ -31,13 +31,13 @@ func TestProviderLoginDuringNewEmail(t *testing.T) {
 		s := newPasswordStand(t)
 		require.ErrorIs(t, meet(t, s, linkRef(s.pool, s.org, seedProvider(t, s.pool, s.org, "Corp", true))), ErrNoAccount)
 		assert.Zero(t, links(t, s))
-		assert.Equal(t, 1, sessionsOf(t, s.pool, s.bob), "the session that changed the email")
+		assert.Zero(t, sessionsOf(t, s.pool, s.bob), "the link of the new email ends every session")
 	})
 	t.Run("sign-up allowed", func(t *testing.T) {
 		s := newPasswordStand(t)
 		require.NoError(t, meet(t, s, signupRef(s.pool, s.org, seedProvider(t, s.pool, s.org, "Corp", true))), "a new account has the address")
 		assert.Zero(t, links(t, s))
-		assert.Equal(t, 1, sessionsOf(t, s.pool, s.bob))
+		assert.Zero(t, sessionsOf(t, s.pool, s.bob))
 		assert.Equal(t, 1, count(t, s.pool, "SELECT count(*) FROM users u JOIN user_session s ON s.user_id = u.id WHERE u.email = 'bob@example.com' AND u.id <> $1", s.bob))
 	})
 	t.Run("linked subject", func(t *testing.T) {
@@ -47,7 +47,7 @@ func TestProviderLoginDuringNewEmail(t *testing.T) {
 		require.NoError(t, err, "control: the email finds bob before the change")
 		require.Equal(t, 1, links(t, s))
 		require.NoError(t, meet(t, s, ref))
-		assert.Equal(t, 2, sessionsOf(t, s.pool, s.bob))
+		assert.Equal(t, 1, sessionsOf(t, s.pool, s.bob), "the session of the provider login")
 	})
 }
 

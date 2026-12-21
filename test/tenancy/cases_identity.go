@@ -25,6 +25,7 @@ import (
 func init() {
 	public("AuthService", "no session", "GetSetupState", "Setup", "StartLogin", "Login", "RequestPasswordReset", "ResetPassword",
 		"CompleteMFA", "LoginExternal")
+	public("AuthService", "email change token", "ConfirmEmailChange")
 	autos("AuthService", "GetSession", "ListIdentityProviders", "Logout")
 	Case("/werbot.v1.AuthService/ListMyOrganizations", spec{answer: func(t testing.TB, e Env, body string) {
 		assert.Contains(t, body, e.A.ID.String(), "control: A")

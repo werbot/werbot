@@ -21,6 +21,9 @@ service AuthService {
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
   rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
   rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+  // Sets the new email of a profile change (ProfileService.UpdateProfile);
+  // public: the token from the email sent to the new address is the credential.
+  rpc ConfirmEmailChange(ConfirmEmailChangeRequest) returns (ConfirmEmailChangeResponse);
   // Starts a step-up: a fresh second factor for admin actions. A browser
   // session gets the methods and the passkey options; a CLI token gets the
   // TOTP method and, with a passkey, a challenge URL to confirm in the browser.
@@ -133,6 +136,11 @@ message ResetPasswordRequest {
   string new_password = 2 [(buf.validate.field).string = {min_len: 12, max_len: 256}];
 }
 message ResetPasswordResponse {}
+
+message ConfirmEmailChangeRequest {
+  string token = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
+}
+message ConfirmEmailChangeResponse {}
 
 message BeginStepUpRequest {}
 message BeginStepUpResponse {

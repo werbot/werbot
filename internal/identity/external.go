@@ -206,8 +206,8 @@ func (s *Service) revokeUserSessionsTx(ctx context.Context, tx pgx.Tx, orgID, us
 }
 
 // revokeSessions ends the cookie sessions of userID in orgID, with the CLI
-// codes they approved (approved_session), and the logins that wait for their
-// second factor there, and revokes the CLI sessions with reason, leaving their
+// codes they approved (approved_session), the logins that wait for their
+// second factor there and the email change links asked for there, and revokes the CLI sessions with reason, leaving their
 // agent runs to the caller; n counts the cookie and CLI sessions, cli are the
 // revoked CLI sessions. The CLI sessions come last: an exchange under way holds
 // its code, so its session is there when they are looked up. The caller holds
@@ -217,6 +217,9 @@ func revokeSessions(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUI
 		return 0, nil, err
 	}
 	if err = st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenMFALogin, OrgID: &orgID}); err != nil {
+		return 0, nil, err
+	}
+	if err = st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenEmailChange, OrgID: &orgID}); err != nil {
 		return 0, nil, err
 	}
 	cli, err = st.RevokeOrgUserCLISessions(ctx, dbq.RevokeOrgUserCLISessionsParams{Reason: reason, OrgID: orgID, UserID: userID})

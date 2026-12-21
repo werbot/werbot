@@ -15,16 +15,21 @@ service ProfileService {
 message GetProfileRequest {}
 message GetProfileResponse {
   User user = 1;
+  // The new email that waits for its confirmation link; empty for none.
+  string pending_email = 2;
 }
 
 message UpdateProfileRequest {
   string name = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
   string email = 2 [(buf.validate.field).string = {email: true, max_len: 254}];
-  // Required, and checked, only when email changes.
+  // Required, and checked, only when email changes. A new email takes effect
+  // only when the link mailed to it is followed (AuthService.ConfirmEmailChange).
   string current_password = 3 [(buf.validate.field).string = {max_len: 256}, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
 }
 message UpdateProfileResponse {
   User user = 1;
+  // As GetProfileResponse.pending_email, after the update.
+  string pending_email = 2;
 }
 
 message ChangePasswordRequest {

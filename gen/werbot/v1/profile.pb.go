@@ -59,8 +59,10 @@ func (*GetProfileRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetProfileResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	User  *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	// The new email that waits for its confirmation link; empty for none.
+	PendingEmail  string `protobuf:"bytes,2,opt,name=pending_email,json=pendingEmail,proto3" json:"pending_email,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -102,11 +104,19 @@ func (x *GetProfileResponse) GetUser() *User {
 	return nil
 }
 
+func (x *GetProfileResponse) GetPendingEmail() string {
+	if x != nil {
+		return x.PendingEmail
+	}
+	return ""
+}
+
 type UpdateProfileRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Email string                 `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
-	// Required, and checked, only when email changes.
+	// Required, and checked, only when email changes. A new email takes effect
+	// only when the link mailed to it is followed (AuthService.ConfirmEmailChange).
 	CurrentPassword string `protobuf:"bytes,3,opt,name=current_password,json=currentPassword,proto3" json:"current_password,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -164,8 +174,10 @@ func (x *UpdateProfileRequest) GetCurrentPassword() string {
 }
 
 type UpdateProfileResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	User  *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	// As GetProfileResponse.pending_email, after the update.
+	PendingEmail  string `protobuf:"bytes,2,opt,name=pending_email,json=pendingEmail,proto3" json:"pending_email,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -205,6 +217,13 @@ func (x *UpdateProfileResponse) GetUser() *User {
 		return x.User
 	}
 	return nil
+}
+
+func (x *UpdateProfileResponse) GetPendingEmail() string {
+	if x != nil {
+		return x.PendingEmail
+	}
+	return ""
 }
 
 type ChangePasswordRequest struct {
@@ -452,17 +471,19 @@ var File_werbot_v1_profile_proto protoreflect.FileDescriptor
 const file_werbot_v1_profile_proto_rawDesc = "" +
 	"\n" +
 	"\x17werbot/v1/profile.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14werbot/v1/user.proto\"\x13\n" +
-	"\x11GetProfileRequest\"9\n" +
+	"\x11GetProfileRequest\"^\n" +
 	"\x12GetProfileResponse\x12#\n" +
-	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\"\x90\x01\n" +
+	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\x12#\n" +
+	"\rpending_email\x18\x02 \x01(\tR\fpendingEmail\"\x90\x01\n" +
 	"\x14UpdateProfileRequest\x12\x1e\n" +
 	"\x04name\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\x04name\x12 \n" +
 	"\x05email\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x18\xfe\x01`\x01R\x05email\x126\n" +
-	"\x10current_password\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\x18\x80\x02R\x0fcurrentPassword\"<\n" +
+	"\x10current_password\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\x18\x80\x02R\x0fcurrentPassword\"a\n" +
 	"\x15UpdateProfileResponse\x12#\n" +
-	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\"}\n" +
+	"\x04user\x18\x01 \x01(\v2\x0f.werbot.v1.UserR\x04user\x12#\n" +
+	"\rpending_email\x18\x02 \x01(\tR\fpendingEmail\"}\n" +
 	"\x15ChangePasswordRequest\x125\n" +
 	"\x10current_password\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x0fcurrentPassword\x12-\n" +

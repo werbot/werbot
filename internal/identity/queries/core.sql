@@ -90,10 +90,8 @@ SELECT u.login, EXISTS (SELECT 1 FROM lock l WHERE l.org_id = @org_id AND l.targ
 FROM users u WHERE u.id = @user_id;
 
 -- name: UpdateProfile :exec
--- A NULL email keeps the current one; a new email is not verified.
-UPDATE users SET name = @name, email = coalesce(sqlc.narg(email), email), updated_at = now(),
-    email_verified_at = CASE WHEN coalesce(sqlc.narg(email), email) = email THEN email_verified_at END
-WHERE id = @id;
+-- A new email goes through SetUserEmail.
+UPDATE users SET name = @name, updated_at = now() WHERE id = @id;
 
 -- name: GetCredentials :one
 SELECT email, password_hash FROM users WHERE id = @id;

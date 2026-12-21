@@ -33,7 +33,7 @@ type passwordStand struct {
 func newPasswordStand(t *testing.T) passwordStand {
 	t.Helper()
 	s := passwordStand{cimdStand: newCIMDStand(t), mails: &dbtest.Mails{}}
-	s.svc = identity.New(s.app, s.mails, identity.Config{WebURL: testWebURL, Box: testBox(t)})
+	s.svc = identity.New(s.app, s.mails, identity.Config{WebURL: testWebURL, MailDelivery: true, Box: testBox(t)})
 	require.NoError(t, s.reset(t, oldPassword)())
 	exec(t, s.stand, `INSERT INTO user_session (id, token_hash, user_id, org_id, expires_at)
 		SELECT user_id, uuid_send(user_id), user_id, org_id, now() + interval '1 day' FROM membership WHERE user_id = $1`, s.fx.MemberID)
@@ -191,8 +191,12 @@ func TestApprovedCodesEndWithAccountChange(t *testing.T) {
 			return s.svc.ChangePassword(principal.With(context.Background(), cookieAs(s.fx, s.fx.MemberID)), oldPassword, nextPassword)
 		},
 		"email": func(_ *testing.T, s passwordStand) error {
-			_, err := s.svc.UpdateProfile(principal.With(context.Background(), cookieAs(s.fx, s.fx.MemberID)), "Test", "moved@example.test", oldPassword)
-			return err
+			if _, err := s.svc.UpdateProfile(principal.With(context.Background(), cookieAs(s.fx, s.fx.MemberID)), "Test", "moved@example.test", oldPassword); err != nil {
+				return err
+			}
+			mails := s.mails.Of("email_change")
+			_, raw, _ := strings.Cut(mails[len(mails)-1].Data["url"], "/confirm-email/")
+			return s.svc.ConfirmEmailChange(context.Background(), raw)
 		},
 	} {
 		t.Run(by, func(t *testing.T) {

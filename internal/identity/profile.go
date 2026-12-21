@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -37,10 +36,10 @@ func (s *Service) Profile(ctx context.Context) (User, error) {
 	return u, err
 }
 
-// UpdateProfile sets the caller's name and email. A new email needs the
-// current password; it ends the caller's other cookie and CLI sessions and
-// voids the reset links sent to the old address, in every organization of the
-// user (see profileTx). An email used by another user is ErrAlreadyExists.
+// UpdateProfile sets the caller's name. A new email needs the current
+// password and mail delivery; it changes nothing on the user but mails a link
+// to the new address (requestEmailChange), and only the link sets it
+// (ConfirmEmailChange). An email used by another user is ErrAlreadyExists.
 func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPassword string) (User, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
@@ -58,31 +57,28 @@ func (s *Service) UpdateProfile(ctx context.Context, name, email, currentPasswor
 				return err
 			}
 		}
-		if err := st.UpdateProfile(ctx, dbq.UpdateProfileParams{ID: p.UserID, Name: name, Email: newEmail}); err != nil {
+		if err := st.UpdateProfile(ctx, dbq.UpdateProfileParams{ID: p.UserID, Name: name}); err != nil {
+			return err
+		}
+		if u, err = readProfile(ctx, st, p); err != nil {
 			return err
 		}
 		var data map[string]any
 		if newEmail != nil {
-			if err := s.endOldEmail(ctx, tx, p); err != nil {
+			if err := s.requestEmailChange(ctx, tx, p, u.Name, *newEmail); err != nil {
 				return err
 			}
-			data = map[string]any{"email_changed": true}
-		}
-		if u, err = readProfile(ctx, st, p); err != nil {
-			return err
+			data = map[string]any{"email_change_requested": true}
 		}
 		return auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "profile.update", IP: clientip.From(ctx), Data: data,
 		})
 	})
-	if isUniqueViolation(err) {
-		return User{}, fmt.Errorf("email already in use: %w", apperr.ErrAlreadyExists)
-	}
 	return u, err
 }
 
-// endOldEmail ends in tx what p's old email opened: every session but the
-// current one (CLI sessions: email_changed) and the open reset links.
+// endOldEmail ends in tx what p's old email opened: every session but p's
+// (CLI sessions: email_changed) and the open reset links.
 func (s *Service) endOldEmail(ctx context.Context, tx pgx.Tx, p principal.Principal) error {
 	st := newStore(tx)
 	if err := st.DeleteOtherUserSessions(ctx, dbq.DeleteOtherUserSessionsParams{UserID: p.UserID, KeepID: p.SessionID}); err != nil {
@@ -94,23 +90,26 @@ func (s *Service) endOldEmail(ctx context.Context, tx pgx.Tx, p principal.Princi
 	return s.endOtherSignIns(ctx, tx, p.UserID, p.CLISessionID, "email_changed")
 }
 
-// profileTx runs fn, a profile update of p, in p's organization; an email
-// change ends the user's sessions in every organization, so it runs as
-// werbot_system and every statement of fn is keyed by p's user.
-func (s *Service) profileTx(ctx context.Context, p principal.Principal, emailChanged bool, fn func(pgx.Tx) error) error {
-	if emailChanged {
+// profileTx runs fn, a profile update of p, in p's organization; a new email
+// is checked against every user and the domains of every organization, so it
+// runs as werbot_system and every statement of fn is keyed by p's user.
+func (s *Service) profileTx(ctx context.Context, p principal.Principal, newEmail bool, fn func(pgx.Tx) error) error {
+	if newEmail {
 		return dbx.System(ctx, s.pool, dbx.ReasonSession, fn)
 	}
 	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, fn)
 }
 
-// checkEmailChange returns &email when it differs from the caller's email and
-// password is the current one, or nil when the email stays. was are the
-// credentials it compared with.
+// checkEmailChange returns &email when it differs from the caller's email,
+// mail can reach it and password is the current one, or nil when the email
+// stays. was are the credentials it compared with.
 func (s *Service) checkEmailChange(ctx context.Context, p principal.Principal, email, password string) (newEmail *string, was credentials, err error) {
 	was, err = s.credentials(ctx, p)
 	if err != nil || was.Email == email {
 		return nil, was, err
+	}
+	if !s.cfg.MailDelivery {
+		return nil, was, errNoMailDelivery
 	}
 	return &email, was, checkCurrentPassword(ctx, was.PasswordHash, password)
 }

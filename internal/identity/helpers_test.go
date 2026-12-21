@@ -33,7 +33,7 @@ func newTestService(t *testing.T) (*Service, *pgxpool.Pool, *dbtest.Mails) {
 	q := &dbtest.Mails{}
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
-	cfg := Config{WebURL: "https://werbot.test", SecureCookies: true, Box: box, Metrics: metrics.NewRegistry()}
+	cfg := Config{WebURL: "https://werbot.test", MailDelivery: true, SecureCookies: true, Box: box, Metrics: metrics.NewRegistry()}
 	return New(app, q, cfg), dbtest.SystemPool(t, app), q
 }
 

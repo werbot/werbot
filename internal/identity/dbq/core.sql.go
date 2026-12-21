@@ -1253,20 +1253,17 @@ func (q *Queries) UpdateOrgSettings(ctx context.Context, arg UpdateOrgSettingsPa
 }
 
 const updateProfile = `-- name: UpdateProfile :exec
-UPDATE users SET name = $1, email = coalesce($2, email), updated_at = now(),
-    email_verified_at = CASE WHEN coalesce($2, email) = email THEN email_verified_at END
-WHERE id = $3
+UPDATE users SET name = $1, updated_at = now() WHERE id = $2
 `
 
 type UpdateProfileParams struct {
-	Name  string
-	Email *string
-	ID    uuid.UUID
+	Name string
+	ID   uuid.UUID
 }
 
-// A NULL email keeps the current one; a new email is not verified.
+// A new email goes through SetUserEmail.
 func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) error {
-	_, err := q.db.Exec(ctx, updateProfile, arg.Name, arg.Email, arg.ID)
+	_, err := q.db.Exec(ctx, updateProfile, arg.Name, arg.ID)
 	return err
 }
 

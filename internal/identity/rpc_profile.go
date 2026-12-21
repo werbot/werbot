@@ -19,10 +19,15 @@ func (h *Handler) GetProfile(ctx context.Context, _ *connect.Request[werbotv1.Ge
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.GetProfileResponse{User: userToProto(u)}), nil
+	pending, err := h.svc.PendingEmail(ctx)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.GetProfileResponse{User: userToProto(u), PendingEmail: pending}), nil
 }
 
-// UpdateProfile sets the caller's name and email; a new email needs the current password.
+// UpdateProfile sets the caller's name; a new email needs the current
+// password and is set only by the link mailed to it.
 func (h *Handler) UpdateProfile(ctx context.Context, req *connect.Request[werbotv1.UpdateProfileRequest]) (*connect.Response[werbotv1.UpdateProfileResponse], error) {
 	if _, err := principal.Require(ctx); err != nil {
 		return nil, apperr.ToConnect(err)
@@ -31,7 +36,11 @@ func (h *Handler) UpdateProfile(ctx context.Context, req *connect.Request[werbot
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	return connect.NewResponse(&werbotv1.UpdateProfileResponse{User: userToProto(u)}), nil
+	pending, err := h.svc.PendingEmail(ctx)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.UpdateProfileResponse{User: userToProto(u), PendingEmail: pending}), nil
 }
 
 // ChangePassword sets a new password and ends the caller's other sessions.

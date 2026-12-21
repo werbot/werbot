@@ -131,10 +131,10 @@ func TestAccountDeletionTwoOrgs(t *testing.T) {
 	}
 }
 
-// TestUpdateEmailRevokesCLISessions: a new email revokes the user's CLI
-// sessions in every organization with the reason email_changed and ends their
-// agent runs; the session of the caller and another user's stay, and a name
-// change alone revokes none.
+// TestUpdateEmailRevokesCLISessions: the link of a new email revokes the
+// user's CLI sessions in every organization with the reason email_changed and
+// ends their agent runs; another user's stay, and neither a name change nor the
+// request for a new email revokes any.
 func TestUpdateEmailRevokesCLISessions(t *testing.T) {
 	s := newCLIStand(t)
 	acme, other := seedOrg(t, s.pool, "Acme"), seedOrg(t, s.pool, "Other")
@@ -152,19 +152,15 @@ func TestUpdateEmailRevokesCLISessions(t *testing.T) {
 	_, err := s.svc.UpdateProfile(browser, "Alice New", "alice@example.com", "")
 	require.NoError(t, err)
 	require.Equal(t, live, cliRevokes(t, s.pool), "a name change")
+	raw := requestEmailChange(cli, t, s.svc, s.q, "alice.new@example.com")
+	require.Equal(t, live, cliRevokes(t, s.pool), "a request")
 
-	_, err = s.svc.UpdateProfile(cli, "Alice New", "alice.new@example.com", testPassword)
-	require.NoError(t, err)
-	live[[2]uuid.UUID{alice, other}] = "email_changed"
-	assert.Equal(t, live, cliRevokes(t, s.pool), "from a CLI session: every one but its own")
-
-	require.Len(t, ends.ids, 1, "the run of the revoked CLI session ends")
-	assert.Equal(t, []string{"email_changed"}, ends.reasons)
-
-	_, err = s.svc.UpdateProfile(browser, "Alice New", "alice@example.com", testPassword)
-	require.NoError(t, err)
+	require.NoError(t, s.svc.ConfirmEmailChange(context.Background(), raw))
 	live[[2]uuid.UUID{alice, acme}] = "email_changed"
-	assert.Equal(t, live, cliRevokes(t, s.pool), "from the browser: every one")
+	live[[2]uuid.UUID{alice, other}] = "email_changed"
+	assert.Equal(t, live, cliRevokes(t, s.pool), "the link: every one of alice's")
+	require.Len(t, ends.ids, 2, "the runs of the revoked CLI sessions end")
+	assert.Equal(t, []string{"email_changed"}, ends.reasons)
 }
 
 // lockNoWait tries to lock the membership of userID in orgID without
@@ -185,35 +181,32 @@ func lockNoWait(t *testing.T, pool *pgxpool.Pool, orgID, userID uuid.UUID) strin
 }
 
 // TestUpdateEmailTwoOrgs: a member of two organizations changes the email in
-// one; the user's other cookie sessions end in both, the current one and
-// another user's sessions stay, and the audit event goes to the caller's
-// organization. A name change alone keeps every session.
+// one; the link ends the user's cookie sessions in both, another user's
+// sessions stay, and the audit events go to the caller's organization. A name
+// change alone or the request keeps every session.
 func TestUpdateEmailTwoOrgs(t *testing.T) {
-	svc, pool, _ := newTestService(t)
+	svc, pool, q := newTestService(t)
 	acme, other := seedOrg(t, pool, "Acme"), seedOrg(t, pool, "Other")
 	alice := seedUser(t, pool, acme, "alice", principal.RoleOwner)
 	bob := seedUser(t, pool, other, "bob", principal.RoleOwner)
 	join(t, pool, other, alice, principal.RoleMember)
-	ctx, _ := loginCtx(t, svc, "alice") // session in Acme: the first membership
-	_, aliceAcme := loginCtx(t, svc, "alice")
+	ctx, aliceAcme := loginCtx(t, svc, "alice") // session in Acme: the first membership
 	aliceOther, bobOther := sessionIn(t, svc, pool, alice, other), sessionIn(t, svc, pool, bob, other)
 	bg := context.Background()
 
 	_, err := svc.UpdateProfile(ctx, "Alice New", "alice@example.com", "")
 	require.NoError(t, err)
+	raw := requestEmailChange(ctx, t, svc, q, "alice.new@example.com")
 	_, err = svc.AuthenticateSession(bg, aliceOther)
-	require.NoError(t, err, "positive control: a name change keeps alice's session in Other")
+	require.NoError(t, err, "positive control: a name change and the request keep alice's session in Other")
 
-	_, err = svc.UpdateProfile(ctx, "Alice New", "alice.new@example.com", testPassword)
-	require.NoError(t, err)
+	require.NoError(t, svc.ConfirmEmailChange(bg, raw))
 	for name, token := range map[string]string{"Acme": aliceAcme, "Other": aliceOther} {
 		_, err = svc.AuthenticateSession(bg, token)
-		assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "alice's other session in %s ends", name)
+		assert.ErrorIs(t, err, apperr.ErrUnauthenticated, "alice's session in %s ends", name)
 	}
-	_, err = svc.CurrentSession(ctx)
-	require.NoError(t, err, "the current session stays")
 	_, err = svc.AuthenticateSession(bg, bobOther)
 	require.NoError(t, err, "bob's session stays")
-	assert.Equal(t, 2, count(t, pool, "SELECT count(*) FROM audit_event WHERE action = 'profile.update' AND org_id = $1", acme))
-	assert.Equal(t, 2, count(t, pool, "SELECT count(*) FROM audit_event WHERE action = 'profile.update'"))
+	assert.Equal(t, 3, count(t, pool, "SELECT count(*) FROM audit_event WHERE action = 'profile.update' AND org_id = $1", acme))
+	assert.Equal(t, 3, count(t, pool, "SELECT count(*) FROM audit_event WHERE action = 'profile.update'"))
 }

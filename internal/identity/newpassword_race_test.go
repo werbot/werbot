@@ -60,8 +60,9 @@ var accountChanges = map[string]accountChange{
 	"new password": {email: "bob@example.com", password: nextPassword, left: 1, prepare: func(_ *testing.T, s passwordStand) func() error {
 		return func() error { return s.svc.ChangePassword(s.ctx, testPassword, nextPassword) }
 	}},
-	"new email": {email: nextEmail, password: testPassword, left: 1, prepare: func(_ *testing.T, s passwordStand) func() error {
-		return func() error { _, err := s.svc.UpdateProfile(s.ctx, "bob", nextEmail, testPassword); return err }
+	"new email": {email: nextEmail, password: testPassword, prepare: func(t *testing.T, s passwordStand) func() error {
+		raw := requestEmailChange(s.ctx, t, s.svc, s.mails, nextEmail)
+		return func() error { return s.svc.ConfirmEmailChange(context.Background(), raw) }
 	}},
 }
 
@@ -209,8 +210,11 @@ var credentialChanges = map[string]func(s passwordStand, ctx context.Context) er
 		return s.svc.ChangePassword(ctx, testPassword, "attacker horse battery")
 	},
 	"email": func(s passwordStand, ctx context.Context) error {
-		_, err := s.svc.UpdateProfile(ctx, "bob", "attacker@example.com", testPassword)
-		return err
+		if _, err := s.svc.UpdateProfile(ctx, "bob", "attacker@example.com", testPassword); err != nil {
+			return err
+		}
+		mails := s.mails.Of("email_change")
+		return s.svc.ConfirmEmailChange(context.Background(), strings.TrimPrefix(mails[len(mails)-1].Data["url"], emailChangeURLPrefix))
 	},
 }
 

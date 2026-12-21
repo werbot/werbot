@@ -147,7 +147,7 @@ func TestNewMembershipWaitsForDeletion(t *testing.T) {
 }
 
 // TestTokensDuringAccountDeletion: every use of a token of alice (deletion,
-// reset, second factor) waits for a deletion of the account before it touches
+// reset, email change, second factor) waits for a deletion of the account before it touches
 // the token, so the cascade reaches the token without a deadlock, and then
 // finds no token.
 func TestTokensDuringAccountDeletion(t *testing.T) {
@@ -165,6 +165,10 @@ func TestTokensDuringAccountDeletion(t *testing.T) {
 			s.mails.Reset()
 			raw := requestReset(t, s.svc, s.mails)
 			return func() error { return s.svc.ResetPassword(s.ctx, raw, "new correct horse") }
+		}},
+		"email change": {prepare: func(t *testing.T, s deletionStand) func() error {
+			raw := requestEmailChange(s.ctx, t, s.svc, s.mails, "new@example.com")
+			return func() error { return s.svc.ConfirmEmailChange(context.Background(), raw) }
 		}},
 		"second factor": {prepare: func(t *testing.T, s deletionStand) func() error {
 			secret := dbtest.Fixture{}.TOTP(t, s.pool, s.svc.cfg.Box, s.alice)

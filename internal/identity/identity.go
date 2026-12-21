@@ -20,6 +20,7 @@ import (
 // Config holds identity settings from the server configuration.
 type Config struct {
 	WebURL        string             // base of links in emails (config.WebURL)
+	MailDelivery  bool               // emails reach their recipients (SMTP configured); false: a new email is refused
 	SecureCookies bool               // false only for WERBOT_ENV=development
 	Logger        *slog.Logger       // nil: slog.Default()
 	Box           *secretbox.Box     // seals the organizations' user CAs

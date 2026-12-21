@@ -112,6 +112,14 @@ func (h *Handler) ResetPassword(ctx context.Context, req *connect.Request[werbot
 	return connect.NewResponse(&werbotv1.ResetPasswordResponse{}), nil
 }
 
+// ConfirmEmailChange is public: the one-time token is the credential.
+func (h *Handler) ConfirmEmailChange(ctx context.Context, req *connect.Request[werbotv1.ConfirmEmailChangeRequest]) (*connect.Response[werbotv1.ConfirmEmailChangeResponse], error) {
+	if err := h.svc.ConfirmEmailChange(ctx, req.Msg.GetToken()); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.ConfirmEmailChangeResponse{}), nil
+}
+
 // BeginStepUp starts a step-up of the caller's session or CLI token.
 func (h *Handler) BeginStepUp(ctx context.Context, _ *connect.Request[werbotv1.BeginStepUpRequest]) (*connect.Response[werbotv1.BeginStepUpResponse], error) {
 	p, err := principal.Require(ctx)

@@ -142,7 +142,8 @@ func (s *Service) UpdateMemberRole(ctx context.Context, userID uuid.UUID, role s
 }
 
 // RemoveMember removes userID from the caller's organization; the user's
-// sessions and team memberships there go with it.
+// sessions and team memberships there go with it, and the email change link
+// asked for there is void.
 func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 	if err != nil {
@@ -154,6 +155,9 @@ func (s *Service) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 			return err
 		}
 		if err := ensureNotLastOwner(ctx, st, p.OrgID, userID); err != nil {
+			return err
+		}
+		if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenEmailChange, OrgID: &p.OrgID}); err != nil {
 			return err
 		}
 		if err := st.LockMemberAgents(ctx, dbq.LockMemberAgentsParams{OrgID: p.OrgID, UserID: userID}); err != nil {

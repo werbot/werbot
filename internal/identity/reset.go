@@ -86,7 +86,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 
 // endOtherSignIns ends in every organization of userID what a new password or
 // email leaves besides the browser sessions: the logins that wait for their
-// second factor, the CLI codes that a session which stays has approved (the
+// second factor, the waiting email change links, the CLI codes that a session which stays has approved (the
 // others went with theirs) and the CLI sessions but keep (uuid.Nil: none is
 // kept), revoked with reason, with the agent runs they opened. Loopback codes,
 // device codes, logins and CLI sessions are in the order of revokeSessions. The
@@ -100,6 +100,9 @@ func (s *Service) endOtherSignIns(ctx context.Context, tx pgx.Tx, userID, keep u
 		return err
 	}
 	if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenMFALogin}); err != nil {
+		return err
+	}
+	if err := st.VoidUserTokens(ctx, dbq.VoidUserTokensParams{UserID: userID, Kind: tokenEmailChange}); err != nil {
 		return err
 	}
 	cli, err := st.RevokeUserCLISessions(ctx, dbq.RevokeUserCLISessionsParams{Reason: reason, UserID: userID, KeepID: keep})
