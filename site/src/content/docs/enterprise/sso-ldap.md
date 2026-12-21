@@ -7,7 +7,7 @@ sidebar:
 
 Werbot Enterprise signs users in with the login and password of an LDAP directory: Active Directory, Samba AD or OpenLDAP. It needs a [license](/enterprise/license/) with the feature `ldap`. Directory users share the sign-in rules of OpenID Connect: [linking and new members](/sso/#provisioning-and-linking), the [claims mapping](/sso/#claims-mapping) and the cookie session.
 
-The login page shows **Sign in with {name}** for each enabled directory after the email step, when the organization of the directory verified the domain of the address or is the only organization ([Sign-in by email address](/sso/#sign-in-by-email-address)). Otherwise `<WERBOT_WEB_URL>/login?idp=<idp_id>` opens it. The button opens a form for the directory login and password. Werbot then:
+The login page shows **Sign in with {name}** for each enabled directory after the email step, when the organization of the directory verified the domain of the address or is the only organization ([Sign-in by email address](/sso/#sign-in-by-email-address)). With several organizations, a member whose address is outside the verified domains gets the form only when, already signed in, the member switches into an organization that requires single sign-on. The button opens a form for the directory login and password. Werbot then:
 
 1. connects over TLS and binds with the service account,
 2. searches the user base DN with the user filter and needs exactly one entry,

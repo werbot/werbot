@@ -70,7 +70,7 @@ An instance admin creates an organization for somebody else with `InstanceServic
 
 An instance admin changes it with `InstanceService/UpdateInstanceSettings` (`{"settings": {"orgCreation": "users"}, "updateMask": "orgCreation"}`).
 
-Before you create a second organization, check the accounts of the existing one. SSH keys and second factors added while there was one organization stay valid in every organization the person joins later. An account that an organization's identity provider created for an address under another organization's domain has no password and cannot get one, so the person signs in only through that provider. The organization that verified the domain takes the person in by an invitation accepted from such a session, or by its SCIM (Enterprise). An instance admin can delete the account.
+Before you create a second organization, check the accounts of the existing one. SSH keys and second factors added while there was one organization stay valid in every organization the person joins later. An account that an organization's identity provider created for an address under another organization's domain has no password and cannot get one, so the person signs in only through that provider. The organization that verified the domain takes the person in only by an invitation accepted from such a session; its SCIM (Enterprise) answers `409`. When the organization needs the address, an instance admin deletes the account and the organization provisions the person again.
 
 ## Accounts shared by several organizations
 
