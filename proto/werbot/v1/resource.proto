@@ -5,6 +5,7 @@ import "buf/validate/validate.proto";
 import "google/protobuf/any.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
+import "werbot/connector/site/v1/site.proto";
 import "werbot/connector/v1/ports.proto";
 
 service ResourceService {
@@ -29,13 +30,15 @@ message ResourceType {
   string config_type_url = 6; // "type.googleapis.com/<FullName>"
   repeated string kinds = 7;  // connector.Type.Kinds in registration order: "terminal" | "exec" | "stream"
   // Preset entries only (empty for builtin types): name and category are the
-  // preset's, the rest comes from its base type.
+  // preset's, the rest comes from its base type. preset_id of a built-in site
+  // preset is "builtin:<name>", of an organization preset its UUID.
   string preset_id = 8;
   string base_type = 9;
   string display_name = 10;
   string icon = 11;
   repeated werbot.connector.v1.PortRange default_ports = 12;
   string launch_hint = 13;
+  werbot.connector.site.v1.PresetInfo site_preset = 14; // built-in site presets only
 }
 
 message HostKey {
@@ -88,6 +91,9 @@ message Resource {
   string admin_credential_kind = 22;
   string admin_username = 23;
   string admin_credential_ref = 24;
+  // A site whose preset signs users in with an identity header that nothing
+  // lets the application verify.
+  bool header_sso_unverified = 25;
 }
 
 message ListResourceTypesRequest {}

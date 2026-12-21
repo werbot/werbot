@@ -37,16 +37,10 @@ var (
 	globRe = regexp.MustCompile(`^/([^\[\\{}]|\{[^\[\\{}]*\})*$`)
 )
 
-var (
-	credentialKinds = []string{
-		"none", string(connector.CredentialAPIKey), string(connector.CredentialBasic), string(connector.CredentialHeaders),
-		string(connector.CredentialCookie), string(connector.CredentialClientCert),
-	}
-	categories = []connector.Category{
-		connector.CategoryServers, connector.CategoryDatabases, connector.CategoryApplications,
-		connector.CategoryDesktops, connector.CategoryContainers, connector.CategoryClouds,
-	}
-)
+var credentialKinds = []string{
+	"none", string(connector.CredentialAPIKey), string(connector.CredentialBasic), string(connector.CredentialHeaders),
+	string(connector.CredentialCookie), string(connector.CredentialClientCert),
+}
 
 // invalid names the field of a preset file that is wrong.
 func invalid(field string) error { return errors.New("invalid " + field) }
@@ -82,7 +76,7 @@ func checkCard(p Preset) error {
 		return invalid("sso_mode")
 	case !iconRe.MatchString(p.Icon):
 		return invalid("icon")
-	case !slices.Contains(categories, connector.Category(p.Category)):
+	case !slices.Contains(connector.Categories, connector.Category(p.Category)):
 		return invalid("category")
 	case p.DefaultPort == 0:
 		return invalid("default_port")

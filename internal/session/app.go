@@ -74,6 +74,28 @@ var (
 	stateRe         = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 )
 
+// HeaderSSOCheck reports whether the application resourceID signs users in
+// with an identity header that nothing lets it verify.
+type HeaderSSOCheck func(ctx context.Context, orgID, resourceID uuid.UUID) (bool, error)
+
+// SetHeaderSSOCheck makes OpenApp record on app.open what check reports. Call
+// it before serving.
+func (s *Service) SetHeaderSSOCheck(check HeaderSSOCheck) { s.headerSSO = check }
+
+// openData is the data of app.open: the resource and, when true,
+// header_sso_unverified.
+func (s *Service) openData(ctx context.Context, orgID, resourceID uuid.UUID) (map[string]any, error) {
+	data := map[string]any{"resource_id": resourceID.String()}
+	if s.headerSSO == nil {
+		return data, nil
+	}
+	unverified, err := s.headerSSO(ctx, orgID, resourceID)
+	if unverified {
+		data["header_sso_unverified"] = true
+	}
+	return data, err
+}
+
 // appOrigin is the origin and pool of an application; a resource of
 // another organization is not found.
 func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID) (string, uuid.UUID, error) {
@@ -101,12 +123,18 @@ func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID)
 // application, else "/".
 func (s *Service) OpenApp(ctx context.Context, p principal.Principal, in OpenAppInput) (string, error) {
 	next := nextpath.Safe(in.Next)
+	var data map[string]any // of app.open
 	if in.State != "" {
 		if !stateRe.MatchString(in.State) {
 			return "", errAppState
 		}
 		if p.AuthMethod != principal.AuthMethodCookie || p.SessionID == uuid.Nil {
 			return "", errAppBrowser
+		}
+		// read before the transaction: the check takes connections of its own
+		var err error
+		if data, err = s.openData(ctx, p.OrgID, in.ResourceID); err != nil {
+			return "", err
 		}
 	}
 	var link string
@@ -120,7 +148,7 @@ func (s *Service) OpenApp(ctx context.Context, p principal.Principal, in OpenApp
 			link = origin + "/.werbot/login?" + url.Values{"next": {next}}.Encode()
 			return nil
 		}
-		code, err := s.issueAppCode(ctx, tx, p, in, gatewayID)
+		code, err := s.issueAppCode(ctx, tx, p, in, gatewayID, data)
 		link = origin + "/.werbot/callback?" + url.Values{"code": {code}, "next": {next}}.Encode()
 		return err
 	})
@@ -128,8 +156,8 @@ func (s *Service) OpenApp(ctx context.Context, p principal.Principal, in OpenApp
 }
 
 // issueAppCode stores the hash of a new login code of p for the resource in
-// gatewayID and audits app.open; codes expired over an hour ago go.
-func (s *Service) issueAppCode(ctx context.Context, tx pgx.Tx, p principal.Principal, in OpenAppInput, gatewayID uuid.UUID) (string, error) {
+// gatewayID and audits app.open with data; codes expired over an hour ago go.
+func (s *Service) issueAppCode(ctx context.Context, tx pgx.Tx, p principal.Principal, in OpenAppInput, gatewayID uuid.UUID, data map[string]any) (string, error) {
 	q := dbq.New(tx)
 	if err := q.DeleteStaleAppLoginCodes(ctx, p.OrgID); err != nil {
 		return "", err
@@ -144,7 +172,7 @@ func (s *Service) issueAppCode(ctx context.Context, tx pgx.Tx, p principal.Princ
 	}
 	return code, auditlog.Write(ctx, tx, auditlog.Event{
 		OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "app.open",
-		TargetType: "resource", TargetID: in.ResourceID.String(), Data: map[string]any{"resource_id": in.ResourceID.String()},
+		TargetType: "resource", TargetID: in.ResourceID.String(), Data: data,
 	})
 }
 

@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,9 +24,7 @@ var (
 	presetNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	presetIconRe = regexp.MustCompile(`^[a-z0-9-]{0,64}$`)
 	// presetBaseTypes are the only types a preset may build on.
-	presetBaseTypes  = []string{"tcp", "udp"}
-	presetCategories = []connector.Category{connector.CategoryServers, connector.CategoryDatabases, connector.CategoryApplications,
-		connector.CategoryDesktops, connector.CategoryContainers, connector.CategoryClouds}
+	presetBaseTypes = []string{"tcp", "udp"}
 )
 
 // Preset names a tcp or udp base type with default ports, a category and a launch hint.
@@ -58,7 +57,7 @@ func (in PresetInput) validate() error {
 	if !presetIconRe.MatchString(in.Icon) {
 		return invalid("icon must match %s", presetIconRe)
 	}
-	if !slices.Contains(presetCategories, connector.Category(in.Category)) {
+	if !slices.Contains(connector.Categories, connector.Category(in.Category)) {
 		return invalid("unknown category %q", in.Category)
 	}
 	if utf8.RuneCountInString(in.LaunchHint) > 512 {
@@ -131,7 +130,7 @@ func (s *Service) GetPreset(ctx context.Context, orgID, id uuid.UUID) (Preset, e
 
 // CreatePreset adds a preset and audits it in the same transaction.
 func (s *Service) CreatePreset(ctx context.Context, orgID uuid.UUID, in PresetInput) (Preset, error) {
-	if err := in.validate(); err != nil {
+	if err := cmp.Or(in.validate(), reservedName(in.Name)); err != nil {
 		return Preset{}, err
 	}
 	ports, err := json.Marshal(in.DefaultPorts)

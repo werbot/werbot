@@ -22,6 +22,8 @@ type Service struct {
 	pool  *pgxpool.Pool
 	hooks []endHook
 	apps  appTTLs // zero: AppCodeTTL and AppIdleTimeout; tests shorten them
+	// headerSSO is set by SetHeaderSSOCheck; nil records nothing.
+	headerSSO HeaderSSOCheck
 }
 
 // New returns a Service over pool.

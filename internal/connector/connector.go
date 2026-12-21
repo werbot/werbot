@@ -25,6 +25,9 @@ const (
 	CategoryClouds       Category = "clouds"
 )
 
+// Categories are all resource categories; read only.
+var Categories = []Category{CategoryServers, CategoryDatabases, CategoryApplications, CategoryDesktops, CategoryContainers, CategoryClouds}
+
 // CredentialKind is a kind of secret a type accepts.
 type CredentialKind string
 

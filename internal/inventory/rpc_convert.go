@@ -12,8 +12,10 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/connector/site"
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
@@ -131,6 +133,9 @@ func resourceToProto(r Resource, c credentialView) (*werbotv1.Resource, error) {
 			return nil, err
 		}
 		out.ConfigJson = string(js)
+	}
+	if cfg, ok := r.Config.(*sitev1.Config); ok {
+		out.HeaderSsoUnverified = site.HeaderSSOUnverified(cfg, c.kind)
 	}
 	if r.IdleTimeout != nil {
 		out.IdleTimeout = durationpb.New(*r.IdleTimeout)
