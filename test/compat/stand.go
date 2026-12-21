@@ -1,11 +1,12 @@
 //go:build compat
 
-// Package compat runs the gateways of the previous minor release (N-1,
-// COMPAT_FROM) against the server built from this tree, on the cluster stand
-// of test/cluster: gw1 and gw2 use the release image, the servers and the
-// web replicas werbot:cluster (`make compat`, compose project werbot-compat).
-// Every test starts with begin and runs alone; a refusal is asserted by the
-// client's answer and by session rows or server logs.
+// Package compat runs the gateways of a previous release (COMPAT_FROM: N-1 at
+// COMPAT_RANK 1, N-2 at 2) against the server built from this tree, on the
+// cluster stand of test/cluster: gw1 and gw2 use the release image, the
+// servers and the web replicas werbot:cluster (`make compat`, compose project
+// werbot-compat). A gateway three minors behind (COMPAT_UNSUPPORTED) is
+// refused. Every test starts with begin and runs alone; a refusal is asserted
+// by the client's answer and by session rows, instances, token uses or logs.
 package compat
 
 import (
@@ -47,7 +48,9 @@ var (
 	st      *cluster.Stand // the stand of this process; tests never run in parallel
 	home    string         // alice's WERBOT_HOME: werbot login --device runs in the first begin
 	bob     cluster.API    // bob's API on Edge (admin)
-	release string         // version the N-1 gateways report: COMPAT_FROM without "v" (Ruling C12)
+	release string         // version the gateways under test report: COMPAT_FROM without "v" (Ruling C12)
+	rank    int            // how many minors the gateways are behind the server: 1 or 2 (COMPAT_RANK)
+	gwImage string         // image of gw1 and gw2
 	setup   sync.Once
 	ready   bool // setup finished
 )

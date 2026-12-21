@@ -489,13 +489,14 @@ jobs:
           path: test/cluster/compose.log
           if-no-files-found: ignore
 
-  # the gateways of the previous minor release against the server of this
-  # tree (test/compat); fetch-depth 0: make compat picks COMPAT_FROM from the tags
+  # the gateways of the two previous minor releases against the server of this
+  # tree, and a refused third one (test/compat); fetch-depth 0: make compat
+  # picks the releases from the tags
   compat:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:
@@ -508,7 +509,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: compat-logs
-          path: test/compat/compose.log
+          path: test/compat/compose-*.log
           if-no-files-found: ignore
 
   # previous release and beta -> release candidate with data (test/upgrade)

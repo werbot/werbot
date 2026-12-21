@@ -132,21 +132,38 @@ e2e-cluster:
 	[ $$rc -eq 0 ] || $(CLUSTER_LOGS) > $(CLUSTER_LOG); \
 	$(CLUSTER) down -v --remove-orphans; exit $$rc
 
-# N-1 = the newest tag without a suffix (no rc)
-COMPAT_FROM ?= $(shell git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -1)
+# newest patch of each of the last three minors, newest first (no rc): N-1, N-2, N-3
+COMPAT_MINORS ?= $(shell git tag --list 'v*' --sort=-v:refname | grep -v -- - | awk -F. '!seen[$$1"."$$2]++' | head -3)
+# the server under test is one minor above N-1: N-1 is ok, N-2 deprecated, N-3 refused (without a version the server is a dev build and has no policy)
+COMPAT_SERVER_VERSION ?= $(if $(COMPAT_MINORS),$(shell echo $(firstword $(COMPAT_MINORS)) | awk -F. '{sub(/^v/,"",$$1); printf "%s.%d.0", $$1, $$2+1}'))
+# COMPAT_FROM=vX.Y.Z [COMPAT_RANK=1|2] runs one release; otherwise rank 2 first (it has never run against HEAD), then rank 1
+COMPAT_RANK ?= 1
+COMPAT_RUNS = $(strip $(if $(COMPAT_FROM),$(COMPAT_RANK):$(COMPAT_FROM),$(if $(word 2,$(COMPAT_MINORS)),2:$(word 2,$(COMPAT_MINORS))) $(if $(COMPAT_MINORS),1:$(firstword $(COMPAT_MINORS)))))
+# the tag of the gateway that must be refused (N-3); only the rank 1 run gets it,
+# and the test receives it as COMPAT_UNSUPPORTED, a full image reference
+COMPAT_UNSUPPORTED_TAG ?= $(word 3,$(COMPAT_MINORS))
 COMPAT = docker compose -p werbot-compat -f test/cluster/docker-compose.yaml -f test/targets/phase3.yaml --profile p3
 
-# the gateways of the previous minor release (COMPAT_FROM) against the server
+# the gateways of the previous minor releases (N-1, N-2) against the server
 # built from this tree (test/compat) on the cluster stand under its own
-# project; compose pulls ghcr.io/werbot/werbot:$(COMPAT_FROM) (a missing image
-# fails the run); on failure the logs go to test/compat/compose.log; the stand
-# is always removed at the end
+# project; compose pulls ghcr.io/werbot/werbot:<tag> (a missing image fails
+# the run); the server is built as COMPAT_SERVER_VERSION, which turns its
+# version policy on. Each rank runs on a fresh stand: on failure the logs go
+# to test/compat/compose-<rank>.log; the stand and the extra gateway
+# containers of test/compat are always removed at the end; the exit code is
+# the first failure's.
 compat:
+	@[ -n "$(COMPAT_RUNS)" ] && [ -n "$(COMPAT_SERVER_VERSION)" ] || { echo "compat: no release tag found: fetch the tags" >&2; exit 1; }
 	$(COMPAT) down -v --remove-orphans
-	docker build -f deploy/Dockerfile -t werbot:cluster .
-	COMPOSE_PROJECT_NAME=werbot-compat GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) COMPAT_FROM=$(COMPAT_FROM) go test -tags compat -count=1 -timeout 30m -v ./test/compat/... ; rc=$$?; \
-	[ $$rc -eq 0 ] || GATEWAY_IMAGE=ghcr.io/werbot/werbot:$(COMPAT_FROM) $(COMPAT) logs --no-color --timestamps > test/compat/compose.log; \
-	$(COMPAT) down -v --remove-orphans; exit $$rc
+	docker build -f deploy/Dockerfile --build-arg VERSION=$(COMPAT_SERVER_VERSION) -t werbot:cluster .
+	@rc=0; for run in $(COMPAT_RUNS); do rank=$${run%%:*}; from=$${run#*:}; \
+	  unsupported=; [ $$rank != 1 ] || [ -z "$(COMPAT_UNSUPPORTED_TAG)" ] || unsupported=ghcr.io/werbot/werbot:$(COMPAT_UNSUPPORTED_TAG); \
+	  echo "== compat rank $$rank: gateways $$from, server $(COMPAT_SERVER_VERSION)"; \
+	  COMPOSE_PROJECT_NAME=werbot-compat GATEWAY_IMAGE=ghcr.io/werbot/werbot:$$from COMPAT_FROM=$$from COMPAT_RANK=$$rank COMPAT_SERVER_VERSION=$(COMPAT_SERVER_VERSION) COMPAT_UNSUPPORTED=$$unsupported \
+	    go test -tags compat -count=1 -timeout 30m -v ./test/compat/... ; r=$$?; \
+	  [ $$r -eq 0 ] || GATEWAY_IMAGE=ghcr.io/werbot/werbot:$$from $(COMPAT) logs --no-color --timestamps > test/compat/compose-$$rank.log; \
+	  docker rm -f werbot-compat-ctl werbot-compat-n3 >/dev/null 2>&1; $(COMPAT) down -v --remove-orphans; \
+	  [ $$rc -ne 0 ] || rc=$$r; done; exit $$rc
 
 # v1.1.1: the last release before phase 4; TestUpgradeFromPreviousMinor checks
 # that transition (org_ssh_ca -> org_ca, 00680). The upgrade test of a later
