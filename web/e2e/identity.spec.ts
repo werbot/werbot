@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
-import { BOB as bob, OWNER, loginAsOwner } from './support/auth';
+import { BOB as bob, OWNER, loginAsOwner, loginWithNext } from './support/auth';
 import { latestEmailLink } from './support/mail';
 
 test.describe.serial('identity', () => {
@@ -48,6 +49,34 @@ test.describe.serial('identity', () => {
 		await expect(bobPage.getByRole('heading', { name: en.dashboard_recent_sessions })).toBeVisible();
 		await expect(bobPage.getByRole('heading', { name: en.dashboard_resource_health })).toBeHidden();
 		await ctx.close();
+	});
+
+	test('identifier-first login', async ({ page }) => {
+		await page.goto('/login?next=%2Fprofile');
+		const email = page.getByLabel(en.field_email, { exact: true });
+		const password = page.getByLabel(en.field_password, { exact: true });
+		await expect(password).toHaveCount(0);
+		await email.fill(bob.email);
+		await page.getByRole('button', { name: en.auth_email_continue, exact: true }).click();
+
+		// the email stays in the form for password managers; another email goes back to step one
+		await expect(password).toBeVisible();
+		await expect(email).toHaveValue(bob.email);
+		await expect(email).toHaveAttribute('readonly', '');
+		await expect(email).toHaveAttribute('autocomplete', 'username');
+		await page.getByRole('button', { name: en.auth_other_email, exact: true }).click();
+		await expect(password).toHaveCount(0);
+		await expect(email).toBeEditable();
+
+		// a form provider link opens its login form, Back returns to the email
+		await page.goto(`/login?idp=${randomUUID()}`);
+		await expect(page.getByLabel(en.field_login, { exact: true })).toBeVisible();
+		await page.getByRole('button', { name: en.auth_mfa_back, exact: true }).click();
+		await expect(email).toBeVisible();
+
+		await page.goto('/login?next=%2Fprofile');
+		await loginWithNext(page, bob);
+		await expect(page).toHaveURL('/profile');
 	});
 
 	test('create team and logout', async ({ page }) => {

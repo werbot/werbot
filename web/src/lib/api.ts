@@ -28,6 +28,8 @@ import { HostService } from '#lib/gen/werbot/v1/host_pb.js';
 import { CAService } from '#lib/gen/werbot/v1/ca_pb.js';
 import { SecretStoreService } from '#lib/gen/werbot/v1/secret_store_pb.js';
 import { LicenseService } from '#lib/gen/werbot/v1/license_pb.js';
+import { OrganizationService } from '#lib/gen/werbot/v1/organization_pb.js';
+import { InstanceService } from '#lib/gen/werbot/v1/instance_pb.js';
 import { stepUpInterceptor } from '#lib/stepup.svelte.js';
 
 // Same origin in all-in-one mode and behind `werbot web`.
@@ -67,3 +69,5 @@ export const hosts: Client<typeof HostService> = createClient(HostService, trans
 export const cas: Client<typeof CAService> = createClient(CAService, transport);
 export const secretStores: Client<typeof SecretStoreService> = createClient(SecretStoreService, transport);
 export const license: Client<typeof LicenseService> = createClient(LicenseService, transport);
+export const organizations: Client<typeof OrganizationService> = createClient(OrganizationService, transport);
+export const instance: Client<typeof InstanceService> = createClient(InstanceService, transport);

@@ -147,6 +147,9 @@ test.describe.serial('mfa', () => {
 		const login = await anon.newPage();
 		await login.goto('/login?error=oidc');
 		await expect(login.getByText(en.auth_oidc_failed)).toBeVisible();
+		// the only organization offers its provider for any email, after the email step
+		await login.getByLabel(en.field_email, { exact: true }).fill('someone@example.com');
+		await login.getByRole('button', { name: en.auth_email_continue, exact: true }).click();
 		await expect(login.getByRole('button', { name: en.auth_sso_with.replace('{name}', 'E2E IdP') })).toBeVisible();
 		await anon.close();
 

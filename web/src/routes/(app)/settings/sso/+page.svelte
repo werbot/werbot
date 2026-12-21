@@ -15,6 +15,7 @@
 	import { fromDraft, toDraft, type IdpDraft } from '#lib/sso/idpDraft.js';
 	import MappingDrawer from '#lib/sso/MappingDrawer.svelte';
 	import RequireMfaCard from '#lib/sso/RequireMfaCard.svelte';
+	import SsoEnforcedCard from '#lib/sso/SsoEnforcedCard.svelte';
 	import { canChangeIdentityProviders } from '#lib/sso/access.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -140,6 +141,7 @@
 		</Table>
 	{/if}
 	<RequireMfaCard />
+	<SsoEnforcedCard />
 </PageBody>
 
 <!-- Escape reaches the drawer too: ignore it while a select popup, the delete confirm or a menu is open -->

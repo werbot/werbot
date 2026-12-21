@@ -1258,5 +1258,10 @@
 	"resources_credential_mode_ref": "Reference",
 	"resources_credential_ref": "Reference",
 	"resources_credential_ref_current": "Reference: {ref}",
-	"resources_credential_ref_store": "The secret store does not exist or is not offered to this resource's pool."
+	"resources_credential_ref_store": "The secret store does not exist or is not offered to this resource's pool.",
+	"auth_email_continue": "Continue",
+	"auth_other_email": "Use another email",
+	"auth_owner_password": "Owner? Sign in with your password",
+	"settings_sso_enforced": "Require single sign-on",
+	"settings_sso_enforced_hint": "Admins and members sign in only through an identity provider, and their browser sessions end, except yours; CLI sessions run until they expire. Owners keep the password, so an owner can sign in when the identity provider is unavailable."
 }

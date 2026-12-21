@@ -33,9 +33,11 @@ export async function loginAsOwner(page: Page): Promise<void> {
 	ownerCookies = await page.context().cookies();
 }
 
-// Fills the login form already on screen; the caller checks where `next` leads.
+// Signs in on the login page already on screen: the email, then the password
+// the second step offers; the caller checks where `next` leads.
 export async function loginWithNext(page: Page, user: { email: string; password: string } = OWNER): Promise<void> {
 	await page.getByLabel(en.field_email, { exact: true }).fill(user.email);
+	await page.getByRole('button', { name: en.auth_email_continue, exact: true }).click();
 	await page.getByLabel(en.field_password, { exact: true }).fill(user.password);
 	await page.getByRole('button', { name: en.auth_login_submit, exact: true }).click();
 }
