@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { Code, ConnectError } from '@connectrpc/connect';
-	import { Badge, Button, Drawer, EmptyState, Label, Modal, Skeleton, Table, FilledField, toast } from '#lib/ui/index.js';
+	import { Badge, Button, Drawer, EmptyState, Label, Modal, Skeleton, Table, toast } from '#lib/ui/index.js';
 	import { gateways } from '#lib/api.js';
 	import { keepLast } from '#lib/keepLast.svelte.js';
 	import { failToast } from '#lib/errors.js';
@@ -20,8 +21,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	let list = $state<Gateway[]>([]);
-	let name = $state('');
-	let creating = $state(false);
 	let loaded = $state(false);
 	let menuOpen = $state('');
 	let instanceMenu = $state('');
@@ -40,19 +39,6 @@
 		} catch (e) {
 			if (!failed || manual) failToast(e);
 			failed = true;
-		}
-	}
-
-	async function create(e: SubmitEvent) {
-		e.preventDefault();
-		try {
-			await gateways.createGateway({ name });
-			name = '';
-			creating = false;
-			toast({ tone: 'success', text: m.common_saved() });
-			await refresh();
-		} catch (err) {
-			failToast(err);
 		}
 	}
 
@@ -103,7 +89,7 @@
 <PageHeader title={m.gateways_title()} count={loaded ? list.length : undefined}>
 	{#snippet toolbar()}
 		{#if list.length > 0}
-			<Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.gateways_create()}</Button>
+			<Button variant="solid" size={40} iconLeft="plus" onclick={() => goto('/gateways/new')}>{m.gateways_new_title()}</Button>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -115,7 +101,7 @@
 	{:else if list.length === 0}
 		<EmptyState icon="hub" title={m.gateways_empty()}>
 			{#snippet actions()}
-				<Button variant="solid" size={40} iconLeft="plus" onclick={() => (creating = true)}>{m.gateways_create()}</Button>
+				<Button variant="solid" size={40} iconLeft="plus" onclick={() => goto('/gateways/new')}>{m.gateways_new_title()}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else}
@@ -166,16 +152,6 @@
 		/>
 	{/if}
 </Drawer>
-
-<Modal bind:open={creating} title={m.gateways_create()} width={480}>
-	<form id="pool-create" onsubmit={create}>
-		<FilledField label={m.gateways_name_label()} bind:value={name} required maxlength={63} />
-	</form>
-	{#snippet footer()}
-		<Button size={40} scheme="g" variant="plain" onclick={() => (creating = false)}>{m.common_cancel()}</Button>
-		<Button size={40} type="submit" form="pool-create" variant="solid">{m.gateways_create()}</Button>
-	{/snippet}
-</Modal>
 
 <Modal bind:open={confirming} title={confirm?.title}>
 	{confirm?.text}

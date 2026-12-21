@@ -18,12 +18,10 @@ test.afterEach(async ({ page }) => {
 	for (const name of ['e2e-pool', 'e2e-pool-2', 'e2e-drawer-pool', 'e2e-ws-pool']) await removeNamed(page, 'GatewayService', 'Gateway', 'gateways', name);
 });
 
+// the wizard has its own spec: these tests only need a pool
 async function createPool(page: Page, name: string) {
-	await page.getByRole('button', { name: en.gateways_create }).click();
-	const modal = page.getByRole('dialog', { name: en.gateways_create });
-	await modal.getByLabel(en.gateways_name_label).fill(name);
-	await modal.getByRole('button', { name: en.gateways_create }).click();
-	await expect(modal).toHaveCount(0);
+	await rpc(page, 'werbot.v1.GatewayService/CreateGateway', { name });
+	await page.goto('/gateways');
 }
 
 const poolRow = (page: Page, name: string) => page.getByRole('row', { name: new RegExp(`^${name}\\s`) });
