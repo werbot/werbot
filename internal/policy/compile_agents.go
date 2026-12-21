@@ -27,7 +27,7 @@ func agentEntities(entities cedar.EntityMap, agents []SnapshotAgent) {
 // writeBaseline emits the built-in agent policies of types: connect for an
 // exec, commands of exactly the read class, never a dangerous class, a
 // terminal, an sftp or remote_forward action, a frozen agent, and no blocked
-// run. A database (databaseConnects, queries) opens to agents only with a
+// run. A database (databaseTypes) opens to agents only with a
 // verified agent_readonly credential (db_connect, db_read, db_readonly); the
 // connect is a stream, or the resource info check (empty kind, no channel)
 // db_query makes to learn the port:
@@ -35,9 +35,9 @@ func agentEntities(entities cedar.EntityMap, agents []SnapshotAgent) {
 // it never turns the forbid into an evaluation error that cedar skips. A type
 // with a call action (mcp) opens its stream (and the resource info check the
 // proxy tools make) to agents and its tool calls of exactly the read class
-// (mcp_connect, mcp_read). Every
-// policy but blocked_runs is written even without agents, since an agent may
-// act before the snapshot lists it.
+// (mcp_connect, mcp_read); an AgentPrimary type (site) opens with
+// writeL3Baseline. Every policy but blocked_runs is written even without
+// agents, since an agent may act before the snapshot lists it.
 func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uuid.UUID) {
 	var connect, exec, rf []string
 	for _, t := range types {
@@ -58,13 +58,15 @@ func writeBaseline(b *strings.Builder, types []connector.Type, blockedRuns []uui
 	sftp := sftpActions(types)
 	baseline(b, "sftp", "forbid", agentActions(sftp), "", len(sftp) > 0)
 	baseline(b, "remote_forward", "forbid", agentActions(rf), "", len(rf) > 0)
-	db, query := databaseConnects(types), queryActions(types)
+	databases := databaseTypes(types)
+	db, query := databaseConnects(databases), queryActions(databases)
 	baseline(b, "db_connect", "permit", agentActions(db), `when { (context.kind == "stream" || context.kind == "") && `+agentReadonly+" }", len(db) > 0)
 	baseline(b, "db_read", "permit", agentActions(query), `when { ["read"].containsAll(context.classes) }`, len(query) > 0)
 	baseline(b, "db_readonly", "forbid", agentActions(slices.Concat(db, query)), "unless { "+agentReadonly+" }", len(db)+len(query) > 0)
 	mcp, call := callConnects(types), callActions(types)
 	baseline(b, "mcp_connect", "permit", agentActions(mcp), `when { context.kind == "stream" || context.kind == "" }`, len(mcp) > 0)
 	baseline(b, "mcp_read", "permit", agentActions(call), `when { ["read"].containsAll(context.classes) }`, len(call) > 0)
+	writeL3Baseline(b, types)
 	baseline(b, "frozen", "forbid", anyAgent, `when { principal.status == "frozen" }`, true)
 	baseline(b, "blocked_runs", "forbid", "principal, action, resource",
 		"when { ["+strings.Join(cedarStrings(rpcid.Strings(blockedRuns)), ", ")+"].contains(context.run_id) }", len(blockedRuns) > 0)

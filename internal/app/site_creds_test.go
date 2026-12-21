@@ -37,7 +37,7 @@ func (s appsStage) siteSession(t *testing.T, resource uuid.UUID, linked bool) (s
 // A site with jwt gets a new ES256 assertion of the provider's key: aud
 // urn:werbot:resource:<id>, sub the member, sid its app session (else the
 // session), a 300 s lifetime and only the claims jwt_claims lists; an
-// agent's (with its own permit) names its sponsor, agent and run. A site without jwt is
+// agent's names its sponsor, agent and run while the policy lets it connect. A site without jwt is
 // FailedPrecondition, another pool's instance PermissionDenied.
 func TestRefreshCredentialSiteAssertion(t *testing.T) {
 	s := newAppsStage(t)
@@ -82,17 +82,17 @@ func TestRefreshCredentialSiteAssertion(t *testing.T) {
 	st.ResourceID, st.AgentRunID = email, &run
 	id, err = s.d.Sessions.Start(context.Background(), st)
 	require.NoError(t, err)
-	_, _, err = s.refresh(s.gw(), id)
-	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "an agent without its own permit")
-	_, err = s.stage4.d.Policy.CreateCustomPolicy(s.owner(), s.f.OrgID, policy.CustomPolicyInput{Name: "agents on mail", Enabled: true,
-		Cedar: `permit (principal is Werbot::Agent, action == Werbot::Action::"site.connect", resource == Werbot::Resource::"` + email.String() + `");`})
-	require.NoError(t, err)
 	sec, _, err = s.refresh(s.gw(), id)
-	require.NoError(t, err)
+	require.NoError(t, err, "the agent baseline opens a site")
 	c = s.claims(t, sec.Value)
 	assert.Equal(t, s.f.MemberID.String(), c["sub"], "an agent's names its sponsor")
 	assert.Equal(t, agent.String(), c["agent"])
 	assert.Equal(t, run.String(), c["run"])
+	_, err = s.stage4.d.Policy.CreateCustomPolicy(s.owner(), s.f.OrgID, policy.CustomPolicyInput{Name: "no agents on mail", Enabled: true,
+		Cedar: `forbid (principal is Werbot::Agent, action == Werbot::Action::"site.connect", resource == Werbot::Resource::"` + email.String() + `");`})
+	require.NoError(t, err)
+	_, _, err = s.refresh(s.gw(), id)
+	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "an agent the policy refuses")
 
 	id, _ = s.siteSession(t, s.site, false)
 	_, _, err = s.refresh(s.gw(), id)

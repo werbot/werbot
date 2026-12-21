@@ -65,6 +65,38 @@ forbid (principal, action == Werbot::Action::"mcp.call", resource);`,
 	assert.Equal(t, QueryProfile{Rules: true}, (*Policy)(nil).QueryProfile(AccessRequest{}), "no snapshot fails closed")
 }
 
+// The probe carries every class, so a rule on admin alone gives the subject
+// rules, and so do approval classes of the resource (preset:approval); a
+// resource without them keeps none.
+func TestQueryProfileIncludesAdmin(t *testing.T) {
+	m := newIDs("u1", "pg")
+	const permit = `permit (principal, action, resource);`
+	const admin = permit + `
+@id("command:r1")
+forbid (principal, action == Werbot::Action::"postgres.query", resource) when { context.classes.containsAny(["admin"]) };`
+	const preset = permit + `
+@id("preset:approval")
+@obligation("approval")
+forbid (principal, action in [Werbot::Action::"postgres.query"], resource)
+when { resource has approval_classes && context.classes.containsAny(resource.approval_classes) } unless { context.approval_granted };`
+	for _, tc := range []struct {
+		name, policies string
+		approval       []string
+		want           bool
+	}{
+		{"no rule", permit, nil, false}, {"deny admin", admin, nil, true},
+		{"no approval classes", preset, nil, false}, {"approval classes", preset, []string{"admin"}, true},
+	} {
+		p := compileTest(t, m, tc.policies, nil, res{"pg", "pg", "postgres"})
+		uid := cedar.NewEntityUID("Werbot::Resource", cedar.String(m["pg"].String()))
+		p.entities[uid] = cedar.Entity{UID: uid, Attributes: cedar.NewRecord(cedar.RecordMap{"type": cedar.String("postgres"), "approval_classes": stringSet(tc.approval)})}
+		r, ok := p.Resource("pg")
+		require.True(t, ok)
+		q := AccessRequest{User: User{ID: m["u1"]}, Resource: r, IP: netip.MustParseAddr("10.1.2.3"), Action: "postgres.query", Kind: KindStream}
+		assert.Equal(t, QueryProfile{Rules: tc.want}, p.QueryProfile(q), tc.name)
+	}
+}
+
 // An "in" scope reaches the ancestors of the action: when the snapshot
 // entities give the query action parents, a custom policy "in" any action
 // may apply to it.

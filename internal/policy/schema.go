@@ -16,7 +16,7 @@ const schemaHead = `namespace Werbot {
   entity Team;
   entity User in [Team];
   entity Agent { sponsor: User, status: String };
-  entity Resource { name: String, type: String, agent_readonly: Bool } tags String;
+  entity Resource { name: String, type: String, agent_readonly: Bool, approval_classes: Set<String> } tags String;
   type Context = { ` + sharedFields + ` };
 `
 

@@ -106,8 +106,16 @@ func TestSiteDeniesLocalUpstreamEmbedded(t *testing.T) {
 	e.p.abort(s)
 }
 
-// An agent has no baseline permit for site.connect: it needs its own permit.
-func TestSiteAgentNeedsPolicy(t *testing.T) {
+// siteBaseline is the Cedar the server writes for agents on a site
+// (internal/policy/compile_l3.go).
+const siteBaseline = `
+@id("agent:baseline:l3_connect")
+permit (principal is Werbot::Agent, action in [Werbot::Action::"site.connect"], resource)
+when { ["http", "stream", ""].contains(context.kind) };`
+
+// An agent opens a site by the baseline of its type, no own permit needed;
+// the exec baseline alone opens none.
+func TestSiteAgentBaseline(t *testing.T) {
 	agent := func(e *httpEnv) {
 		e.f.with(func(f *fakeControl) {
 			f.user = User{ID: e.m["u1"], Login: "alice", Agent: &Agent{ID: e.m["a1"], RunID: e.m["run1"], AuthAt: time.Now()}}
@@ -134,9 +142,9 @@ func TestSiteAgentNeedsPolicy(t *testing.T) {
 	}
 	baseline := pipePolicies + agentBaseline(nil, "site")
 	e, err := open(t, baseline)
-	require.ErrorIs(t, err, ErrDenied, "the baseline permits an agent exec only")
+	require.ErrorIs(t, err, ErrDenied, "the exec baseline permits an agent exec only")
 	assert.Zero(t, e.ctl.startCalls)
 
-	_, err = open(t, baseline+`permit (principal is Werbot::Agent, action == Werbot::Action::"site.connect", resource);`)
-	require.NoError(t, err, "its own permit opens the session")
+	_, err = open(t, baseline+siteBaseline)
+	require.NoError(t, err, "the site baseline opens the session")
 }

@@ -52,7 +52,7 @@ func TestCompiledPoliciesTypecheck(t *testing.T) {
 	require.NoError(t, err)
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
-	require.Len(t, list, 17) // binding, three rules, blocklist, twelve agent baseline policies
+	require.Len(t, list, 20) // binding, three rules, blocklist, preset approval, fourteen agent baseline policies
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*ast.Policy)(p.AST())), i)
 	}
@@ -82,7 +82,7 @@ func TestSchemaHasNowAndCLISession(t *testing.T) {
 	require.NoError(t, err)
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
-	require.Len(t, list, 18) // grant, four locks, blocklist, twelve agent baseline policies
+	require.Len(t, list, 21) // grant, four locks, blocklist, preset approval, fourteen agent baseline policies
 	v := validate.New(res)
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*ast.Policy)(p.AST())), i)
@@ -118,7 +118,7 @@ func TestSchemaHasExecContext(t *testing.T) {
 	require.NoError(t, err)
 	list, err := cedar.NewPolicyListFromBytes("werbot.cedar", []byte(text))
 	require.NoError(t, err)
-	require.Len(t, list, 16) // two rules, the agent permit of the approval rule, blocklist, twelve agent baseline policies
+	require.Len(t, list, 19) // two rules, the agent permit of the approval rule, blocklist, preset approval, fourteen agent baseline policies
 	v := validate.New(res)
 	for i, p := range list {
 		assert.NoError(t, v.Policy(fmt.Sprint(i), (*ast.Policy)(p.AST())), i)

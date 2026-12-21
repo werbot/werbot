@@ -52,7 +52,8 @@ type tunnelCredentials struct {
 // needs one. A registered type that accepts no credential kind can have none
 // stored (SetCredential checks the kind, the type never changes): no lookup.
 // An agent's session of a type with a query action gets only the verified
-// agent_readonly credential; an mcp session the upstream one of its member.
+// agent_readonly credential, unless the type is AgentPrimary (site); an mcp
+// session the upstream one of its member.
 func (c tunnelCredentials) Reveal(ctx context.Context, s tunnel.SessionStart, resourceType string) (tunnel.Secret, error) {
 	t, ok := connector.Lookup(resourceType)
 	if ok && len(t.Credentials) == 0 {
@@ -66,7 +67,7 @@ func (c tunnelCredentials) Reveal(ctx context.Context, s tunnel.SessionStart, re
 		sec, _, err := c.mcpSecret(ctx, s, res, false)
 		return sec, err
 	}
-	if _, query := t.QueryAction(); ok && s.AgentRunID != nil && query {
+	if _, query := t.QueryAction(); ok && s.AgentRunID != nil && query && !t.AgentPrimary {
 		return c.agentReadonly(ctx, s.OrgID, s.ResourceID)
 	}
 	return c.primary(ctx, s.OrgID, s.ResourceID)

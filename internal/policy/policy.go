@@ -66,6 +66,11 @@ type SnapshotResource struct {
 	// table globs of a type with a query action.
 	Database     string   `json:"database,omitempty"`
 	SecretTables []string `json:"secret_tables,omitempty"`
+	// Preset is the application preset of a site resource: the rules that
+	// class its requests. ApprovalClasses are the classes whose operations
+	// need an approval on it (preset:approval); Cedar attribute approval_classes.
+	Preset          string   `json:"preset,omitempty"`
+	ApprovalClasses []string `json:"approval_classes,omitempty"`
 }
 
 // Binding is an access binding as stored: one resource or a label selector.
