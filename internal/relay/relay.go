@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/gen/werbot/relay/v1/relayv1connect"
+	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rate"
@@ -146,8 +147,9 @@ func New(pool *pgxpool.Pool, ca *tlsca.CA, tickets Tickets, cfg Config, logger *
 		return rate.Allow(ctx, pool, key, RelayOpenLimit, RelayOpenWindow)
 	}
 	r.tr = r.transport()
-	r.mux.Handle(relayv1connect.NewRelayServiceHandler(pipeService{r},
-		connect.WithReadMaxBytes(pipeReadMaxBytes), connect.WithInterceptors(validate.NewInterceptor())))
+	path, pipes := relayv1connect.NewRelayServiceHandler(pipeService{r},
+		connect.WithReadMaxBytes(pipeReadMaxBytes), connect.WithInterceptors(validate.NewInterceptor()))
+	r.mux.Handle(path, httpserver.KeepWriter(pipes))
 	return r
 }
 

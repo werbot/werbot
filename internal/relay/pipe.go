@@ -82,6 +82,7 @@ func reasonOf(err error) string {
 type framePipe struct {
 	recv   func() (*relayv1.PipeFrame, error)
 	send   func(*relayv1.PipeFrame) error
+	limit  func() // called by Close: the stream ends within httpserver.CloseLimit; nil when its owner sees to that
 	mu     sync.Mutex
 	closed bool
 }
@@ -131,6 +132,9 @@ func (p *framePipe) Command(c *gatewayv1.ModeratorCommand) error {
 }
 
 func (p *framePipe) Close(reason string) error {
+	if p.limit != nil {
+		p.limit() // before put, which waits for a blocked send
+	}
 	err := p.put(&relayv1.PipeFrame{Frame: &relayv1.PipeFrame_Close{Close: reason}}, true)
 	if errors.Is(err, errPipeClosed) {
 		return nil

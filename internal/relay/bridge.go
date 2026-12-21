@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 	relayv1 "github.com/werbot/werbot/gen/werbot/relay/v1"
 	"github.com/werbot/werbot/gen/werbot/relay/v1/relayv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/httpserver"
 )
 
 type callerKey struct{}
@@ -70,12 +72,21 @@ func (r *Relay) Bridge(ctx context.Context, ticketID uuid.UUID, gw Pipe) error {
 func (r *Relay) link(ctx context.Context, url string, ticketID uuid.UUID, gw Pipe) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cs := relayv1connect.NewRelayServiceClient(&http.Client{Transport: r.tr}, url, connect.WithReadMaxBytes(pipeReadMaxBytes)).Pipe(ctx)
+	l := &pair{a: gw}
+	// A pump blocked on gw does not read that the replica's side ended. Until the
+	// limit gw takes the rest of the stream; a slower one reads error instead of
+	// closed, which ends its session the same way, and can miss the last frames.
+	tr := endWatcher{r.tr, func() { time.AfterFunc(httpserver.CloseLimit, func() { _ = l.Close(ReasonError) }) }}
+	cs := relayv1connect.NewRelayServiceClient(&http.Client{Transport: tr}, url, connect.WithReadMaxBytes(pipeReadMaxBytes)).Pipe(ctx)
+	// The end of ctx alone does not wake a Send that waits for the replica's
+	// window once the response has started: net/http does it only when something
+	// else moves on the connection. Closing the response does.
+	context.AfterFunc(ctx, func() { _ = cs.CloseResponse() })
 	remote := &framePipe{
 		recv: func() (*relayv1.PipeFrame, error) { m, err := cs.Receive(); return m.GetFrame(), err },
 		send: func(f *relayv1.PipeFrame) error { return cs.Send(&relayv1.PipeRequest{Frame: f}) },
 	}
-	l := &pair{a: gw, b: remote}
+	l.b = remote
 	if !r.track(l) { // the replica is stopping
 		_ = gw.Close(ReasonError)
 		return
@@ -89,7 +100,9 @@ func (r *Relay) link(ctx context.Context, url string, ticketID uuid.UUID, gw Pip
 	pump(remote, gw, l)
 }
 
-// pair is two joined streams; Close ends both once with one reason.
+// pair is two joined streams; Close ends both once with one reason. a is the
+// gateway's: its limit ends the request Bridge serves, whose context b lives
+// in, so neither side holds up a Close for longer than httpserver.CloseLimit.
 type pair struct {
 	a, b Pipe
 	once sync.Once
@@ -103,13 +116,38 @@ func (l *pair) Close(reason string) error {
 	return nil
 }
 
+// endWatcher runs ended when the stream of a request is over, also while
+// nobody reads the response: the transport then closes the request's body.
+type endWatcher struct {
+	http.RoundTripper
+	ended func()
+}
+
+func (e endWatcher) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.WithContext(req.Context()) // a copy: a RoundTripper must not change the request
+	req.Body = watchedBody{req.Body, e.ended}
+	return e.RoundTripper.RoundTrip(req)
+}
+
+type watchedBody struct {
+	io.ReadCloser
+	closed func()
+}
+
+func (b watchedBody) Close() error {
+	b.closed()
+	return b.ReadCloser.Close()
+}
+
 // pump copies src to dst until src ends, then closes dst with src's close
 // reason (ReasonError without one); src stays open until the other pump
 // closes it. So the gateway stream ends only after the browser replica's
 // side did: a gateway resets its call once it reads the close, which would
 // cut the frames still on their way there, the ticket among them. A failed
 // dst closes the pair with ReasonError at once; src is still read to its
-// end, so the close frame reaches it before the stream is torn down.
+// end, so the close frame reaches it before the stream is torn down. When src
+// ended, a client that reads slowly gets the rest before the close, without a
+// limit; its own replica ends one that stopped reading.
 func pump(src, dst Pipe, l *pair) {
 	failed := false
 	for {
@@ -147,11 +185,18 @@ func (h pipeService) Pipe(ctx context.Context, st *connect.BidiStream[relayv1.Pi
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("first frame must name a ticket"))
 	}
-	h.r.handOff(ctx, id, &framePipe{
-		recv: func() (*relayv1.PipeFrame, error) { m, err := st.Receive(); return m.GetFrame(), err },
-		send: func(f *relayv1.PipeFrame) error { return st.Send(&relayv1.PipeResponse{Frame: f}) },
-	})
+	h.r.handOff(ctx, id, servedPipe(ctx, st))
 	return nil
+}
+
+// servedPipe is the serving end of st, of a request that passed
+// httpserver.KeepWriter.
+func servedPipe(ctx context.Context, st *connect.BidiStream[relayv1.PipeRequest, relayv1.PipeResponse]) *framePipe {
+	return &framePipe{
+		recv:  func() (*relayv1.PipeFrame, error) { m, err := st.Receive(); return m.GetFrame(), err },
+		send:  func(f *relayv1.PipeFrame) error { return st.Send(&relayv1.PipeResponse{Frame: f}) },
+		limit: httpserver.CloseLimiter(ctx),
+	}
 }
 
 // transport is the HTTP/2-only, TLS 1.3 client of the other replicas: it

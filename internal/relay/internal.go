@@ -6,9 +6,11 @@ import (
 	"io"
 	"net"
 	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -39,7 +41,7 @@ func (r *Relay) Stream(ctx context.Context, p principal.Principal, resource, tar
 		return nil, err
 	}
 	local, remote := net.Pipe()
-	c := &streamConn{Conn: local}
+	c := &streamConn{Conn: local, pipe: pipe}
 	go pipeToConn(pipe, remote, &c.end)
 	go connToPipe(remote, pipe)
 	return c, nil
@@ -48,7 +50,15 @@ func (r *Relay) Stream(ctx context.Context, p principal.Principal, resource, tar
 // streamConn is a Stream; its end reads as the gateway's close reason.
 type streamConn struct {
 	net.Conn
-	end atomic.Pointer[CloseError] // set before the far end closes, unless the reason is "closed"
+	pipe Pipe
+	end  atomic.Pointer[CloseError] // set before the far end closes, unless the reason is "closed"
+}
+
+// Close ends the stream after the data written so far, for which the gateway
+// has httpserver.CloseLimit before the limit of the pipe's own Close starts.
+func (c *streamConn) Close() error {
+	time.AfterFunc(httpserver.CloseLimit, func() { _ = c.pipe.Close(ReasonClosed) }) // connToPipe closed it, unless its Write is blocked
+	return c.Conn.Close()
 }
 
 func (c *streamConn) Read(b []byte) (int, error) {

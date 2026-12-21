@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -169,8 +171,10 @@ func (r *Relay) untrack(c closer) {
 	r.mu.Unlock()
 }
 
-// closeAll ends every live stream with ReasonError (shutdown); streams
-// arriving after it are closed the same way.
+// closeAll ends every live stream with ReasonError (shutdown), all at once: a
+// stalled one takes httpserver.CloseLimit. It waits a second longer than that and
+// no more: the reset of a stream does not get through to a gateway whose machine
+// is gone. Streams arriving after it are closed the same way.
 func (r *Relay) closeAll() {
 	r.mu.Lock()
 	r.stopping = true
@@ -179,8 +183,15 @@ func (r *Relay) closeAll() {
 		live = append(live, c)
 	}
 	r.mu.Unlock()
+	var wg sync.WaitGroup
 	for _, c := range live {
-		_ = c.Close(ReasonError)
+		wg.Go(func() { _ = c.Close(ReasonError) })
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(httpserver.CloseLimit + time.Second):
 	}
 }
 
@@ -193,9 +204,9 @@ type stream struct {
 	kind   string // of its slot
 	done   chan struct{}
 	once   sync.Once
-	mu     sync.Mutex
-	reason string // set by Close
-	gone   bool   // the gateway stream's owner returned
+	reason atomic.Pointer[string] // set by Close
+	mu     sync.RWMutex           // read-locked by every call that sends to the gateway stream: Close must reach it during a blocked Write
+	gone   bool                   // the gateway stream's owner returned
 }
 
 // Read fails once the gateway stream ends; after a local Close the error
@@ -206,57 +217,55 @@ func (s *stream) Read() ([]byte, int, int, *gatewayv1.ModeratorCommand, error) {
 		return d, c, rows, cmd, nil
 	}
 	s.finish()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.reason != "" {
-		return nil, 0, 0, nil, CloseError{Reason: s.reason}
+	if r := s.reason.Load(); r != nil {
+		return nil, 0, 0, nil, CloseError{Reason: *r}
 	}
 	return nil, 0, 0, nil, err
 }
 
 func (s *stream) Write(b []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.gone || s.reason != "" {
-		return errPipeClosed
-	}
-	return s.Pipe.Write(b)
+	return s.send(func() error { return s.Pipe.Write(b) })
 }
 
 func (s *stream) Resize(cols, rows int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.gone || s.reason != "" {
-		return errPipeClosed
-	}
-	return s.Pipe.Resize(cols, rows)
+	return s.send(func() error { return s.Pipe.Resize(cols, rows) })
 }
 
 func (s *stream) Command(c *gatewayv1.ModeratorCommand) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.gone || s.reason != "" {
+	return s.send(func() error { return s.Pipe.Command(c) })
+}
+
+// send runs f unless the stream is closed or its owner returned.
+func (s *stream) send(f func() error) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.gone || s.reason.Load() != nil {
 		return errPipeClosed
 	}
-	return s.Pipe.Command(c)
+	return f()
 }
 
 func (s *stream) Close(reason string) error {
-	s.mu.Lock()
 	var err error
-	if s.reason == "" {
-		s.reason = reason
+	if s.reason.CompareAndSwap(nil, &reason) {
+		s.mu.RLock()
 		if !s.gone {
 			err = s.Pipe.Close(reason)
 		}
+		s.mu.RUnlock()
 	}
-	s.mu.Unlock()
 	s.finish()
 	return err
 }
 
-// detach marks the gateway stream's owner gone; nothing reaches it after.
+// detach marks the gateway stream's owner gone; nothing reaches it after. It
+// closes the gateway stream first, which ends a Write still blocked there.
 func (s *stream) detach() {
+	reason := ReasonClosed
+	if r := s.reason.Load(); r != nil {
+		reason = *r
+	}
+	_ = s.Pipe.Close(reason)
 	s.mu.Lock()
 	s.gone = true
 	s.mu.Unlock()
