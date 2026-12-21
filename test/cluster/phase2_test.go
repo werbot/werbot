@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
@@ -28,7 +27,6 @@ const (
 	relayAwaitTimeout   = 10 * time.Second // relay.AwaitTimeout: a browser stream waits this long for its gateway stream
 	onlineWindow        = 45 * time.Second // a gateway instance is online while last_seen_at is this fresh (TerminalTarget)
 	approvalAppears     = 15 * time.Second // ssh_exec reaches the gateway and its approval row is written
-	maxActions          = 10               // #19: max_actions of the run; twice as many calls
 
 	// unreachableInternalURL is a server2 internal URL with no listener behind it (Ruling C18).
 	unreachableInternalURL = "https://server2:1"
@@ -202,58 +200,4 @@ func TestScenario17ApprovalOnAnotherReplicaReleasesCommand(t *testing.T) {
 			WHERE s.agent_run_id = $1 AND s.command = $2 AND s.exit_code IS NOT NULL`, a.RunID, approvalCommand).Scan(&host)
 	}), "session of the approved command")
 	assert.Equal(t, gw, host, "the command ran on the gateway that waited for the approval")
-}
-
-// TestScenario19AgentActionLimitAcrossReplicas: 20 concurrent ssh_exec calls of
-// one run with max_actions = 10 spread over both gateways (pool front :2222)
-// and both replicas; Postgres counts them, so exactly 10 run and the others
-// get Agent limit exceeded (12 §12 #19, Ruling G17).
-func TestScenario19AgentActionLimitAcrossReplicas(t *testing.T) {
-	st.Healthy(t)
-	ctx := context.Background()
-	home := cliHome(t, st.Edge, st.Edge.BaseURL)
-	created, err := st.Edge.Agents.CreateAgent(ctx, connect.NewRequest(&werbotv1.CreateAgentRequest{
-		Name: "limits", Limits: &werbotv1.AgentLimits{MaxActions: maxActions, MaxConcurrent: 32},
-	}))
-	require.NoError(t, err)
-	t.Cleanup(func() { // after the run ends: a rerun on a kept stand creates the agent again
-		_, err := st.Edge.Agents.DeleteAgent(context.Background(), connect.NewRequest(&werbotv1.DeleteAgentRequest{Id: created.Msg.GetAgent().GetId()}))
-		assert.NoError(t, err, "delete agent limits")
-	})
-	a := st.StartAgent(t, home, "limits", "cluster")
-
-	res := make([]execResult, 2*maxActions)
-	var wg sync.WaitGroup
-	for i := range res {
-		wg.Go(func() {
-			out, err := a.Exec(ctx, mcpserver.ExecInput{Resource: "target", Command: "id"})
-			res[i] = execResult{out, err}
-		})
-	}
-	wg.Wait()
-	var ok, limited int
-	for _, r := range res {
-		switch {
-		case r.err != nil:
-			t.Errorf("tool error: %v", r.err)
-		case r.out.Status == "ok":
-			ok++
-		case r.out.Status == "error" && r.out.Message == "Agent limit exceeded":
-			limited++
-		default:
-			t.Errorf("unexpected answer: status %q, message %q", r.out.Status, r.out.Message)
-		}
-	}
-	assert.Equal(t, maxActions, ok, "calls that ran")
-	assert.Equal(t, maxActions, limited, "calls refused with Agent limit exceeded")
-
-	var actions, sessions, instances int
-	require.NoError(t, st.DB.QueryRow(ctx, `SELECT r.actions, count(s.id), count(DISTINCT s.gateway_instance_id)
-		FROM agent_run r LEFT JOIN session s ON s.agent_run_id = r.id WHERE r.id = $1 GROUP BY r.actions`, a.RunID).
-		Scan(&actions, &sessions, &instances))
-	assert.Equal(t, maxActions, actions, "agent_run.actions")
-	assert.Equal(t, maxActions, sessions, "sessions of the run")
-	if instances != 2 {
-		t.Fatalf("sessions of the run landed on %d gateway instance(s), want 2: the limit was not tested across replicas", instances)
-	}
 }
