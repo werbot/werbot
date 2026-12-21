@@ -18,7 +18,7 @@ const (
 	approvalReuse = 10 * time.Minute
 )
 
-// state is what Check and Approve keep for one session.
+// state is what Check and Approve keep for one session, under Guard.checkMu.
 type state struct {
 	version   string // of the PDP snapshot the caches belong to
 	profile   gateway.QueryProfile
@@ -56,24 +56,30 @@ func (g *Guard) probe() gateway.AccessRequest {
 	return gateway.AccessRequest{Action: g.action, Kind: gateway.KindStream}
 }
 
-func (g *Guard) check(op Op, now time.Time) Verdict {
+// check is the Verdict of op; denied reports a deny that Check must record.
+func (g *Guard) check(op Op, now time.Time) (v Verdict, denied bool) {
 	if g.h.PDP == nil {
-		return Verdict{Allow: true}
+		return Verdict{Allow: true}, false
 	}
+	g.checkMu.Lock()
+	defer g.checkMu.Unlock()
 	if g.overLimit(op.Kind) {
-		return Verdict{Message: "query limit " + strconv.Itoa(g.h.Limits.MaxQueries) + " reached"}
+		return Verdict{Message: "query limit " + strconv.Itoa(g.h.Limits.MaxQueries) + " reached"}, false
 	}
 	g.refresh()
 	var st *statement
 	if op.Kind == "parse" {
 		st = g.parsed(op)
 	}
-	if g.h.Limits == nil && !g.profile.Rules && op.Kind != "file" { // a path rule may deny a file op
-		return Verdict{Allow: true}
+	if g.unruled() && op.Kind != "file" { // a path rule may deny a file op
+		return Verdict{Allow: true}, false
 	}
 	c, granted := g.operation(op, st, now)
-	return g.verdict(op.Text, c, g.decide(op, c, granted, now))
+	return verdict(c, g.decide(op, c, granted, now))
 }
+
+// unruled reports a person whose policy has no rule for the operations.
+func (g *Guard) unruled() bool { return g.h.Limits == nil && !g.profile.Rules }
 
 // overLimit counts an agent's query, execute and request and reports one past MaxQueries.
 func (g *Guard) overLimit(kind string) bool {
@@ -120,7 +126,11 @@ func (g *Guard) parsed(op Op) *statement {
 // Forget drops the prepared statement name: the connector closed it, the
 // database refused its Parse, or SQL PREPARE, DEALLOCATE or DISCARD changed
 // the statements. Its executes are opaque until a new Parse of the name.
-func (g *Guard) Forget(name string) { delete(g.stmts, name) }
+func (g *Guard) Forget(name string) {
+	g.checkMu.Lock()
+	defer g.checkMu.Unlock()
+	delete(g.stmts, name)
+}
 
 // operation classifies op; granted reports an execute whose parameters an
 // approval of its statement covers at now. An Opaque op is [opaque], never
@@ -195,12 +205,12 @@ func (g *Guard) sum(s string) [32]byte {
 
 // decide asks the PDP about the operation, through the decision cache unless
 // the profile is text dependent (a custom policy may apply to the guard's
-// action), the classes are transient, an approval is granted or the op is a
-// file op (its decision depends on its paths).
+// action), the classes are transient, an approval is granted, the op has
+// Fields or it is a file op (its decision depends on them or on its paths).
 // ponytail: a file op is decided every time; a cache keyed by classes, path
 // hits, path outside and sftp_op if profiles show the load.
 func (g *Guard) decide(op Op, c *classified, granted bool, now time.Time) gateway.Decision {
-	cached := !granted && op.Kind != "file" && !g.profile.TextDependent && !c.res.Transient
+	cached := !granted && op.Kind != "file" && op.Fields == nil && !g.profile.TextDependent && !c.res.Transient
 	k := decisionKey{c.key, op.DB}
 	if e, ok := g.decisions[k]; cached && ok && now.Sub(e.at) < decisionTTL {
 		return e.d
@@ -220,26 +230,27 @@ func (g *Guard) decide(op Op, c *classified, granted bool, now time.Time) gatewa
 func (g *Guard) request(op Op, classes, tables, writes []string, granted bool) gateway.AccessRequest {
 	r := gateway.AccessRequest{Action: g.action, Kind: gateway.KindStream, Command: op.Text, Classes: classes,
 		Tables: tables, WriteTables: writes, DBName: op.DB, ApprovalGranted: granted,
-		SFTPOp: op.SFTPOp, Paths: op.Paths, PathHits: op.PathHits, PathOutside: op.PathOutside}
+		SFTPOp: op.SFTPOp, Paths: op.Paths, PathHits: op.PathHits, PathOutside: op.PathOutside,
+		Query: op.Fields}
 	if op.Kind == "tool_call" {
 		r.Tool, r.Args = op.Text, op.Args
 	}
 	return r
 }
 
-// verdict is the Verdict of decision d of an operation with text and c; a
-// deny that no approval lifts is reported.
-func (g *Guard) verdict(text string, c *classified, d gateway.Decision) Verdict {
-	v := Verdict{Allow: d.Allow, Classes: c.classes, Tables: c.tables, WriteTables: c.writes, PolicyIDs: d.Reasons}
+// verdict is the Verdict of decision d of an operation of c; denied is a
+// deny that no approval lifts.
+func verdict(c *classified, d gateway.Decision) (v Verdict, denied bool) {
+	v = Verdict{Allow: d.Allow, Classes: c.classes, Tables: c.tables, WriteTables: c.writes, PolicyIDs: d.Reasons}
 	switch {
 	case d.Allow:
 	case len(d.Obligations) == 1 && d.Obligations[0] == gateway.ObligationApproval:
 		v.Obligations, v.Message = d.Obligations, d.Message
 	default:
 		v.Message = denyMessage(d.Message, c.classes)
-		g.denied(text, c.classes, d.Reasons)
+		denied = true
 	}
-	return v
+	return v, denied
 }
 
 // denyMessage is the @message of a deny, else "not allowed (<classes>)".

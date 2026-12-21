@@ -102,6 +102,7 @@ func result(classes []shellclass.Class, tables, writes []string) sqlclass.Result
 
 // env is a Guard on fakes; typ is unique per test so the shared class cache starts empty.
 type env struct {
+	mu       sync.Mutex // of denials and approved: the hooks run in parallel
 	pdp      *fakePDP
 	dialect  *fakeDialect
 	sink     *spySink
@@ -123,9 +124,15 @@ func newEnv(profile gateway.QueryProfile) *env {
 
 func (e *env) hooks() gateway.SessionHooks {
 	return gateway.SessionHooks{PDP: e.pdp, Limits: e.limits, Approver: e.approver,
-		RecordDenial: func(in gateway.ApprovalInput) { e.denials = append(e.denials, in) },
+		RecordDenial: func(in gateway.ApprovalInput) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.denials = append(e.denials, in)
+		},
 		Approve: func(ctx context.Context, in gateway.ApprovalInput, notify func(id, url string, timeout time.Duration) error) error {
+			e.mu.Lock()
 			e.approved = append(e.approved, in)
+			e.mu.Unlock()
 			return e.approve(ctx, in, notify)
 		}}
 }

@@ -204,8 +204,8 @@ func TestGuardLogNilDialect(t *testing.T) {
 	assert.Nil(t, sink.entries[0].Tables)
 }
 
-// Concurrent requests of one http session call only Log (Check is not
-// concurrent): every line is written once.
+// Concurrent requests of one http session log in parallel: every line is
+// written once.
 func TestGuardConcurrentRequests(t *testing.T) {
 	sink := &spySink{}
 	g := dbproxy.NewGuard(&gateway.Session{Recording: sink}, gateway.SessionHooks{}, dbproxy.GuardConfig{Type: "site"})
