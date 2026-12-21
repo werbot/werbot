@@ -38,8 +38,8 @@ type Denial struct {
 // locked first, so parallel starts of one run on any replica count one at a
 // time and never pass max_actions or max_concurrent open sessions. A run of
 // another user, a frozen or locked agent is ErrPermissionDenied; a run that is
-// not running or expired is ErrRunNotActive; a limit is ErrLimitExceeded. An
-// allowed action resets the denial counter.
+// not running or expired is ErrRunNotActive; max_actions is ErrLimitExceeded,
+// max_concurrent ErrTooManyOpen. An allowed action resets the denial counter.
 func (s *Service) CountAction(ctx context.Context, tx pgx.Tx, in ActionInput) error {
 	st := newStore(tx)
 	g, err := st.ActionGate(ctx, dbq.ActionGateParams{OrgID: in.OrgID, ID: in.RunID})
@@ -59,7 +59,7 @@ func (s *Service) CountAction(ctx context.Context, tx pgx.Tx, in ActionInput) er
 		return err
 	}
 	if open >= int64(g.MaxConcurrent) {
-		return ErrLimitExceeded
+		return ErrTooManyOpen
 	}
 	return st.CountAction(ctx, dbq.CountActionParams{OrgID: in.OrgID, ID: in.RunID})
 }

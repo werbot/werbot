@@ -120,6 +120,11 @@ func TestHostCertCapabilityMatches(t *testing.T) {
 	assert.Equal(t, session.HostCertCapability, gateway.HostCertCapability)
 }
 
+// The gateway reports the capability a waiting start asks for.
+func TestRecheckCapabilityMatches(t *testing.T) {
+	assert.Equal(t, session.RecheckCapability, gateway.RecheckCapability)
+}
+
 // The gateway reports the capability the server's relay tickets ask for.
 func TestRelayCapabilityMatches(t *testing.T) {
 	assert.Equal(t, session.RelayCapability, gateway.RelayCapability)

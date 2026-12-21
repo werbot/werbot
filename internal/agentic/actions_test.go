@@ -68,7 +68,7 @@ func TestCountActionConcurrent(t *testing.T) {
 	other := dbtest.AgentRun(t, pool, f.OrgID, dbtest.Agent(t, pool, f.OrgID, f.MemberID, "codex"), 10, 2)
 	require.NoError(t, startSession(svc, pool, f, other, f.MemberID, false), "open sessions of another run do not count")
 
-	require.ErrorIs(t, startSession(svc, pool, f, run, f.MemberID, false), agentic.ErrLimitExceeded, "two open sessions")
+	require.ErrorIs(t, startSession(svc, pool, f, run, f.MemberID, false), agentic.ErrTooManyOpen, "two open sessions")
 	exec(t, sys, `UPDATE session SET ended_at = now(), end_reason = 'closed'
 		WHERE id = (SELECT id FROM session WHERE agent_run_id = $1 ORDER BY id LIMIT 1)`, run)
 	require.NoError(t, startSession(svc, pool, f, run, f.MemberID, false), "one session closed")

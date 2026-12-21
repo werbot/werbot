@@ -98,13 +98,40 @@ func (p *Pipeline) reevaluate(now time.Time, all bool) {
 	}
 }
 
+// stillAllowed asks the current policy again for the session id, just opened,
+// when it was allowed on an older snapshot: the server may let its start wait.
+// A later snapshot finds the session tracked, so the sweeper ends it.
+func (p *Pipeline) stillAllowed(id uuid.UUID) bool {
+	pol := p.ctl.Policy()
+	e, version := p.active.evaluationOf(id)
+	if version == pol.Version() {
+		return true
+	}
+	req, ok := recheck(pol, e, time.Now())
+	p.active.reevaluated(id, pol.Version(), req, ok, p.cfg)
+	return ok
+}
+
+// evaluationOf is the evaluation of session id and the policy version it was
+// last allowed on.
+func (a *activeSessions) evaluationOf(id uuid.UUID) (e evaluation, version string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	t := a.sessions[id] // added by Open
+	return t.evaluation(id), t.version
+}
+
+func (t *tracked) evaluation(id uuid.UUID) evaluation {
+	return evaluation{id: id, req: t.req, kind: t.kind, host: t.host}
+}
+
 func (a *activeSessions) toEvaluate(version string, all bool) []evaluation {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []evaluation
 	for id, t := range a.sessions {
 		if all || t.version != version {
-			out = append(out, evaluation{id: id, req: t.req, kind: t.kind, host: t.host})
+			out = append(out, t.evaluation(id))
 		}
 	}
 	return out

@@ -32,9 +32,11 @@ const (
 	PauseAfterDenials       = 5 // consecutive denials that pause a run
 )
 
-// Errors of a run that refuses an action; both map to FailedPrecondition.
+// Errors of a run that refuses an action; all map to FailedPrecondition.
+// ErrTooManyOpen is the ErrLimitExceeded that passes once a session of the run ends.
 var (
 	ErrLimitExceeded = fmt.Errorf("agent limit exceeded: %w", apperr.ErrFailedPrecondition)
+	ErrTooManyOpen   = fmt.Errorf("too many open sessions: %w", ErrLimitExceeded)
 	ErrRunNotActive  = fmt.Errorf("agent run is not active: %w", apperr.ErrFailedPrecondition)
 )
 

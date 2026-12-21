@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -33,7 +34,7 @@ func newTunnelDeps(s *services, reg *metrics.Registry, logger *slog.Logger) tunn
 		Resources:    tunnelResources{s.Inventory},
 		Credentials:  creds,
 		Snapshots:    tunnelSnapshots{s: s, logger: logger},
-		Sessions:     tunnelSessions{s.Sessions, s.Agents},
+		Sessions:     tunnelSessions{s.Sessions, s.Agents, openWait, make(chan struct{}, maxWaiting)},
 		Recordings:   s.Recordings,
 		Health:       tunnelResources{s.Inventory},
 		Pools:        tunnelGateways{s.Gateways},
@@ -117,21 +118,23 @@ func (r tunnelResources) ReportHealth(ctx context.Context, orgID, instanceID uui
 
 // tunnelSessions adapts session.Service to the tunnel types; Start records
 // sessions only for members of the organization, an agent's only when its run
-// counts the action.
+// counts the action (startAgent).
 type tunnelSessions struct {
 	*session.Service
-	agents *agentic.Service
+	agents   *agentic.Service
+	openWait time.Duration
+	waiting  chan struct{} // the starts that wait
 }
 
 func (s tunnelSessions) Start(ctx context.Context, st tunnel.SessionStart) (uuid.UUID, error) {
-	id, err := s.Service.Start(ctx, session.Start{OrgID: st.OrgID, UserID: st.UserID, ResourceID: st.ResourceID,
+	start := session.Start{OrgID: st.OrgID, UserID: st.UserID, ResourceID: st.ResourceID,
 		GatewayID: st.GatewayID, InstanceID: st.InstanceID, ClientIP: st.ClientIP, Kind: st.Kind, Front: st.Front, Transport: st.Transport, Target: st.Target,
 		Command: st.Command, Classes: st.Classes, Paths: st.Paths, AgentRunID: st.AgentRunID, ToolCallID: st.ToolCallID,
-		DBName: st.DBName, AuthAt: st.AuthAt, Guard: actionGuard(s.agents, st)})
+		DBName: st.DBName, AuthAt: st.AuthAt, Guard: actionGuard(s.agents, st)}
 	if st.AgentRunID == nil {
-		return id, err
+		return s.Service.Start(ctx, start)
 	}
-	return id, actionError(err)
+	return s.startAgent(ctx, start)
 }
 
 func (s tunnelSessions) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *tunnel.Counters, r *tunnel.SessionResult) error {

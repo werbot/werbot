@@ -114,16 +114,21 @@ func LookupConnector(typ string) (Connector, bool) {
 	return c, ok
 }
 
-// connectors lists the registered types, HostCertCapability and RelayCapability
-// in ascending order, for Enroll and heartbeats.
+// RecheckCapability is reported with the connector types: this gateway decides
+// a session again after the server recorded it (stillAllowed), so the server
+// may let the start wait.
+const RecheckCapability = "session-recheck"
+
+// connectors lists the registered types, HostCertCapability, RelayCapability and
+// RecheckCapability in ascending order, for Enroll and heartbeats.
 func connectors() []string {
 	connMu.RLock()
 	defer connMu.RUnlock()
-	out := make([]string, 0, len(connRegs)+2)
+	out := make([]string, 0, len(connRegs)+3)
 	for t := range connRegs {
 		out = append(out, t)
 	}
-	out = append(out, HostCertCapability, RelayCapability)
+	out = append(out, HostCertCapability, RelayCapability, RecheckCapability)
 	slices.Sort(out)
 	return out
 }

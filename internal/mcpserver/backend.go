@@ -32,6 +32,11 @@ type ExecResult struct {
 	Stdout, Stderr io.Reader
 	Wait           func() (exitCode int, err error)
 	Close          func() error
+	// NotReady tells the backend that the gateway refused the command because
+	// it takes no new sessions (it drains, it is busy) and reports whether
+	// another Exec may run the command: it cannot have started and may meet
+	// another gateway. nil: no.
+	NotReady func(ctx context.Context) bool
 }
 
 // AgentAPI is the part of the server API the tools call. stdio passes the

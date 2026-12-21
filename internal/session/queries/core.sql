@@ -178,6 +178,10 @@ SELECT r.id AS resource_id,
 FROM resource r
 WHERE r.org_id = @org_id AND r.name = @name;
 
+-- name: InstanceReports :one
+-- Whether the last heartbeat of the instance had capability; false for a missing one.
+SELECT EXISTS (SELECT 1 FROM gateway_instance WHERE id = @id AND org_id = @org_id AND @capability::text = ANY (connectors));
+
 -- name: RelayInstance :one
 -- A random online instance of a relayed pool that accepts relayed SSH streams.
 SELECT gi.id

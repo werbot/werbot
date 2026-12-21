@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/sshca"
+	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/tunnel"
 )
 
@@ -43,6 +45,58 @@ func actionGuard(agents *agentic.Service, st tunnel.SessionStart) func(context.C
 	}
 	in := agentic.ActionInput{OrgID: st.OrgID, RunID: *st.AgentRunID, UserID: st.UserID}
 	return func(ctx context.Context, tx pgx.Tx) error { return agents.CountAction(ctx, tx, in) }
+}
+
+// openWait is how long the start of an agent's session waits for a slot of
+// max_concurrent, openRetry the pause before each try: a session counts until
+// its gateway has reported the end, which comes after the agent has the result.
+// Together well below the 10 s a gateway gives the call. maxWaiting is how many
+// starts wait at once on this replica: each try takes a database connection.
+const (
+	openWait   = 2 * time.Second
+	openRetry  = 50 * time.Millisecond
+	maxWaiting = 64
+)
+
+// startAgent starts the session of an agent run. One with too many open
+// sessions may wait for a slot (waitOpen), unless maxWaiting others wait or
+// the gateway would not decide the session again afterwards (Rechecks).
+func (s tunnelSessions) startAgent(ctx context.Context, start session.Start) (uuid.UUID, error) {
+	id, err := s.Service.Start(ctx, start)
+	if !errors.Is(err, agentic.ErrTooManyOpen) {
+		return id, actionError(err)
+	}
+	select {
+	case s.waiting <- struct{}{}:
+		defer func() { <-s.waiting }()
+	default:
+		return id, actionError(err)
+	}
+	if ok, _ := s.Rechecks(ctx, start.OrgID, start.InstanceID); !ok { // also after a failed read
+		return id, actionError(err)
+	}
+	id, err = waitOpen(ctx, s.openWait, func() (uuid.UUID, error) { return s.Service.Start(ctx, start) })
+	return id, actionError(err)
+}
+
+// waitOpen runs start again while the run has too many open sessions, for at
+// most wait or until ctx ends; any other outcome is the answer at once. Each
+// try is a transaction of its own that checks and counts anew: between two
+// nothing is locked and a refused one leaves nothing.
+func waitOpen(ctx context.Context, wait time.Duration, start func() (uuid.UUID, error)) (uuid.UUID, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	for {
+		select {
+		case <-ctx.Done():
+			return uuid.Nil, agentic.ErrTooManyOpen
+		case <-time.After(openRetry):
+		}
+		id, err := start()
+		if !errors.Is(err, agentic.ErrTooManyOpen) {
+			return id, err
+		}
+	}
 }
 
 // actionError is the tunnel error of a refused start of an agent: the gateway

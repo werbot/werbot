@@ -154,20 +154,24 @@ func TestRevokeOnSchedule(t *testing.T) {
 	})
 }
 
+// A snapshot that the sweeper handled between the PDP and add withdraws the
+// session at once: the start asks again instead of waiting for the next tick.
 func TestRevokeAppliesToSessionOpenedDuringSnapshot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newPipeEnv(t, 10)
 		startSweeper(t, e.p)
 		revoke := compileV(t, e.m, "v2", `forbid (principal, action, resource);`, res{"rblocker", "blocker", "blocker"})
-		e.f.onStart = func(context.Context) { // the snapshot lands, and the sweeper handles it, between the PDP and add
+		e.f.onStart = func(context.Context) {
 			e.f.setPolicy(revoke)
 			synctest.Wait()
 		}
-		s := e.open(t, "blocker", KindExec)
-		e.runBlocker(t, s)
-		require.Empty(t, e.endedWith(s.ID))
-		time.Sleep(sweepEvery)
-		require.Equal(t, []string{"access_revoked"}, e.endedWith(s.ID), "the next tick re-evaluates a session of an older snapshot")
+		_, err := e.p.Open(t.Context(), e.req("blocker", KindExec))
+		require.ErrorIs(t, err, ErrDenied)
+		synctest.Wait()
+		e.f.with(func(f *fakeControl) {
+			require.Len(t, f.ends, 1)
+			require.Equal(t, "access_revoked", f.ends[0].reason)
+		})
 	})
 }
 

@@ -77,29 +77,41 @@ func (s *server) sshExec(ctx context.Context, in ExecInput) (ExecOutput, string,
 	return out, out.Status, nil
 }
 
-// exec starts command on resource and waits for its end, an approval wait
-// longer than pendingAfter or the deadline of ctx; the command is closed on
-// return.
+// exec runs command on resource (execOnce), once more when the first try met a
+// gateway that takes no new sessions and cannot have started it.
 func (s *server) exec(ctx context.Context, resource, command string, timeout time.Duration) (ExecOutput, error) {
+	out, again, err := s.execOnce(ctx, resource, command, timeout)
+	if again {
+		out, _, err = s.execOnce(ctx, resource, command, timeout)
+	}
+	return out, err
+}
+
+// execOnce starts command on resource and waits for its end, an approval wait
+// longer than pendingAfter or the deadline of ctx; the command is closed on
+// return. again reports that another try may run it (ExecResult.NotReady).
+func (s *server) execOnce(ctx context.Context, resource, command string, timeout time.Duration) (out ExecOutput, again bool, err error) {
 	res, err := s.b.Exec(ctx, resource, command)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		if err == nil {
 			_ = res.Close()
 		}
-		return timedOut(timeout), nil
+		return timedOut(timeout), false, nil
 	}
 	if err != nil {
-		return ExecOutput{}, err
+		return ExecOutput{}, false, err
 	}
 	defer func() { _ = res.Close() }()
 	c := newCapture(resource)
 	done := make(chan exit, 1)
 	go func() { done <- c.collect(res) }()
-	out := c.wait(ctx, done, timeout, s.pendingAfter)
+	out = c.wait(ctx, done, timeout, s.pendingAfter)
 	if out.Status == "pending_approval" || strings.HasSuffix(out.Message, mayHaveRun) { // the approval of a wait
 		out = s.confirmTicket(ctx, out, resource, command)
 	}
-	return out, nil
+	// after an approval wait the refusal stands: another try would ask again
+	again = gatewayFull[out.Message] && out.ApprovalID == "" && res.NotReady != nil && res.NotReady(ctx)
+	return out, again, nil
 }
 
 // confirmTicket checks the approval of a wait that out names against the
@@ -144,16 +156,25 @@ func timedOut(timeout time.Duration) ExecOutput {
 	return ExecOutput{Status: "error", Message: fmt.Sprintf("timed out after %s", timeout)}
 }
 
+// Texts of a gateway that takes no new sessions, while another instance of
+// its pool may.
+const (
+	notReadyText = "Gateway is not ready, try again later"
+	busyText     = "Gateway is busy, try again later"
+)
+
+var gatewayFull = map[string]bool{notReadyText: true, busyText: true}
+
 // gatewayRefusals are the gateway's fixed texts for an exec it refused
 // (gateway.CommandErrorText, agentRunText, openText) and the status each one means.
 var gatewayRefusals = map[string]string{
-	"Access denied":                         "denied",
-	"Approval timed out":                    "denied",
-	"Agent limit exceeded":                  "error",
-	"Agent run is not active":               "error",
-	"Gateway is not ready, try again later": "error",
-	"Gateway is busy, try again later":      "error",
-	"mcp upstream not connected":            "error",
+	"Access denied":              "denied",
+	"Approval timed out":         "denied",
+	"Agent limit exceeded":       "error",
+	"Agent run is not active":    "error",
+	notReadyText:                 "error",
+	busyText:                     "error",
+	"mcp upstream not connected": "error",
 	"Gateway pool is missing a required module, contact your administrator": "error",
 }
 

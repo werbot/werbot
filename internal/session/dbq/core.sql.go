@@ -491,6 +491,24 @@ func (q *Queries) InsertStreamTicket(ctx context.Context, arg InsertStreamTicket
 	return i, err
 }
 
+const instanceReports = `-- name: InstanceReports :one
+SELECT EXISTS (SELECT 1 FROM gateway_instance WHERE id = $1 AND org_id = $2 AND $3::text = ANY (connectors))
+`
+
+type InstanceReportsParams struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Capability string
+}
+
+// Whether the last heartbeat of the instance had capability; false for a missing one.
+func (q *Queries) InstanceReports(ctx context.Context, arg InstanceReportsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, instanceReports, arg.ID, arg.OrgID, arg.Capability)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listSessions = `-- name: ListSessions :many
 SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
        s.kind, s.target, s.front,
