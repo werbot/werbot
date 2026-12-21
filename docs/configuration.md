@@ -18,9 +18,9 @@ Some settings belong to an organization, not to the process: owners and admins c
 | `WERBOT_METRICS_ADDR` | empty (disabled) | Listen address for `/metrics`; see [Metrics](#metrics). |
 | `WERBOT_WEB_EMBEDDED` | `true` | Serve the UI from the server. |
 | `WERBOT_PUBLIC_URL` | required | Public `http(s)://` address of the server, for example `https://werbot.example.com`. |
-| `WERBOT_WEB_URL` | `WERBOT_PUBLIC_URL` | Public address of the UI; base for links in emails. |
+| `WERBOT_WEB_URL` | `WERBOT_PUBLIC_URL` | Public address of the UI, the one users open; base for links in emails. Changing browser requests from other origins are refused ([security.md](security.md#cross-origin-requests)). |
 | `WERBOT_TRUSTED_PROXIES` | empty | Comma-separated CIDRs whose `X-Forwarded-For` is trusted. |
-| `WERBOT_SMTP_HOST` | empty | SMTP server. Empty: emails go to the log only (the full text, with links, only when `WERBOT_ENV=development`). |
+| `WERBOT_SMTP_HOST` | empty | SMTP server. Empty: emails go to the log only (the full text, with links, only when `WERBOT_ENV=development`), and a new email on Profile is refused: its link must reach the new address. |
 | `WERBOT_SMTP_PORT` | `587` | SMTP port, 1-65535. |
 | `WERBOT_SMTP_USERNAME`, `WERBOT_SMTP_PASSWORD` | empty | SMTP credentials. |
 | `WERBOT_SMTP_FROM` | empty | Sender address; required when `WERBOT_SMTP_HOST` is set. |
@@ -155,11 +155,11 @@ Without a trusted proxy the server sees the address of the proxy as the client I
 
 ## Separate web UI
 
-Run `werbot-server server` with `WERBOT_WEB_EMBEDDED=false`: it serves only the API, and `werbot-server web` serves the UI and proxies the API (`WERBOT_WEB_API_URL`). Set `WERBOT_WEB_URL` on the server to the UI address (links in emails; default `WERBOT_PUBLIC_URL`) and `WERBOT_TRUSTED_PROXIES` of the server to the subnet of `werbot-server web` (client IPs in sessions and audit). See [web.md](web.md).
+Run `werbot-server server` with `WERBOT_WEB_EMBEDDED=false`: it serves only the API, and `werbot-server web` serves the UI and proxies the API (`WERBOT_WEB_API_URL`). Set `WERBOT_WEB_URL` on the server to the UI address users open (links in emails and the trusted origin of browser requests; default `WERBOT_PUBLIC_URL`) and `WERBOT_TRUSTED_PROXIES` of the server to the subnet of `werbot-server web` (client IPs in sessions and audit). See [web.md](web.md).
 
 ## Email
 
-An empty `WERBOT_SMTP_HOST` writes emails to the log. With `WERBOT_ENV=development` the log has the full text with links; in production it does not.
+An empty `WERBOT_SMTP_HOST` writes emails to the log. With `WERBOT_ENV=development` the log has the full text with links; in production it does not. Without SMTP a new email on Profile is refused with `email delivery is not configured`, because its confirmation link must reach the new address ([security.md](security.md#email-and-password-changes)); invitations and password resets still go to the log.
 
 On any port but 465 the server requires STARTTLS. With `WERBOT_ENV=development` it uses STARTTLS only when the SMTP server offers it, so a local server such as Mailpit (`make dev-db`, SMTP `localhost:27025`, inbox http://localhost:27825) works without TLS.
 

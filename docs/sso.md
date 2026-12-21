@@ -48,6 +48,8 @@ The callback compares the `iss` parameter of the IdP's answer with the issuer se
 | It has enabled IdPs and [requires SSO](#requiring-sso) | The IdPs only. |
 | It has none, or there is no such organization | The password only. |
 
+The login page asks for the email first and shows this answer: a button for each IdP, the password field, or both ([Web UI](organizations.md#web-ui)).
+
 The answer is the same whether or not the address has an account, and Werbot reads no account to give it. It does tell an outsider that some organization verified the domain, and the names of its IdPs. `StartLogin` counts in `login:ip:<ip>` (100 per minute) together with the login that follows, so a sign-in takes two.
 
 A password opens a session in the organization the user joined first, among those where the membership is enabled and the password may be used.
@@ -62,9 +64,15 @@ An owner or admin proves that a domain belongs to the organization (`Organizatio
 2. Publish the TXT record `_werbot-challenge.example.com` with the value `werbot-verify=<token>`.
 3. `VerifyDomain` looks the record up.
 
-Keep the record. Werbot looks it up once a day, and after 7 days without it the domain is no longer verified (audit event `org_domain.unverify`). Running sessions stay; the next sign-in follows the new state.
+In the web UI this is **Organization, Security, Email domains**: it shows the TXT record to publish, and the state of each domain: **Pending**, **Verified** with the day of the last check, or **Record missing** with the day the record was first missed and the day the verification ends.
+
+Keep the record. Werbot looks it up once a day, and after 7 days without it the domain is no longer verified (audit event `org_domain.unverify`). A lookup without an answer from DNS counts as a miss too; the 7 days count from the first miss. Running sessions stay; the next sign-in follows the new state.
 
 Several organizations may add the same domain, but only one can hold it verified. A verified domain does not cover its subdomains: add each one. Domains of public email services, such as `gmail.com`, are refused. An organization has at most 20 domains.
+
+### Several organizations
+
+An account belongs to the installation, and an IdP speaks for it only where its organization verified the domain of the user's email. With another organization in the installation, a session that an IdP opens without that domain is restricted to its organization: it cannot switch to another one, has no rights of an instance admin, and cannot change an account that another organization shares (profile, email, password, SSH keys, second factors). A person in two organizations who has no password and no verified domain therefore signs in to each organization through its own IdP and cannot change the account at all; a password reset does not help, because it skips accounts without a password ([below](#no-password-for-idp-users)). The way out is to verify the domain. What a restricted session can do, and the other ways out: [organizations.md](organizations.md#accounts-shared-by-several-organizations).
 
 ### Requiring SSO
 
@@ -74,7 +82,7 @@ With the setting `sso_enforced` (`SettingsService/UpdateSettings`) the members o
 - Turning it on ends the browser sessions of admins and members in the organization, also those opened through an IdP, except the session that made the change. CLI sessions run until they expire.
 - **Owners keep the password.** When the IdP is down, or the last one was disabled or deleted, members cannot sign in. An owner signs in with the password and turns the setting off. Keep an owner with a password and a second factor. An owner who loses the role also loses the browser sessions in the organization.
 
-With several organizations, a member whose address is outside the verified domains is not offered the IdP. Give such a member the direct link: `<WERBOT_WEB_URL>/api/oidc/<idp_id>/start`, or `<WERBOT_WEB_URL>/api/sso/<kind>/<idp_id>/start` for a SAML [connector](#external-connectors-enterprise). An LDAP provider has no such link: only a verified domain brings the member to its form.
+With several organizations, a member whose address is outside the verified domains is not offered the IdP. Give such a member the direct link: `<WERBOT_WEB_URL>/api/oidc/<idp_id>/start`, or `<WERBOT_WEB_URL>/api/sso/<kind>/<idp_id>/start` for a SAML [connector](#external-connectors-enterprise). For an LDAP provider, `<WERBOT_WEB_URL>/login?idp=<idp_id>` opens its login form.
 
 ## Claims mapping
 
@@ -114,12 +122,14 @@ The callback links an IdP identity to a Werbot member in this order:
 
 1. The identity (IdP and `sub`) is already linked: the linked member signs in.
 2. The ID token has `email_verified: true` and the email matches a member of the organization: Werbot links them and signs the member in.
-3. The IdP has `allow_signup` on (**Create a member on first sign-in**), the email is verified and no member has it: Werbot creates a member with the role `member` and a login made from the local part of the email.
+3. The IdP has `allow_signup` on (**Create a member on first sign-in**), the email is verified, no user of the installation has it and no other organization verified its domain: Werbot creates a member with the role `member` and a login made from the local part of the email. A user of another organization joins by an invitation, or through SCIM (Enterprise).
 4. Anything else: the login fails with `Sign-in with the identity provider failed.`
 
 Only a verified email links or creates an account. An IdP that omits the `email_verified` claim, such as Entra ID, never links by email and never provisions; users of such an IdP need an account that is linked another way, or a different IdP setup that returns the claim. A user already linked keeps signing in.
 
 A member created by signup has no password (see [Passwords](#no-password-for-idp-users)).
+
+With several organizations, an IdP login marks the user's email as proved only when its organization verified the domain of the address. Otherwise the address stays unproved until the person accepts an invitation, resets the password or follows the link of an email change. Marks set before the upgrade, or while the installation had one organization, stay. SCIM of an organization (Enterprise, `Identity.Provision`) links an existing user who is not yet its member only when the address is proved or the user has no password, and then only when the organization verified the domain, or the user belongs to no organization, is no instance admin and no other organization verified the domain. It creates a new user only when no other organization verified the domain. In every other case it answers `409` and writes nothing. A password reset proves the address.
 
 ## What the IdP decides, and what Werbot still asks
 
@@ -140,12 +150,12 @@ A user created by an IdP has no password. `Login` answers as for a wrong passwor
 Werbot keeps the IdP refresh token of each linked user (sealed with `WERBOT_SECRET_KEY`). The job `idp.recheck` runs every 10 minutes and takes up to 100 links with a refresh token that were not checked for 50 minutes. It marks each link as checked before it asks the IdP, so a link is asked by one caller at a time:
 
 - The IdP accepts the token: the check passes and a new refresh token, when issued, replaces the old one.
-- The IdP answers `invalid_grant` (user disabled or deleted, session ended, token revoked): Werbot ends all cookie sessions of the user, revokes the CLI sessions with the reason `idp`, drops the token and writes the audit event `idp.recheck.revoke`.
+- The IdP answers `invalid_grant` (user disabled or deleted, session ended, token revoked): Werbot ends the cookie sessions of the user in the IdP's organization, revokes the CLI sessions there with the reason `idp`, drops the token and writes the audit event `idp.recheck.revoke`.
 - The IdP is unreachable (network error, timeout, 5xx): nothing changes. Sessions stay, and the link is asked again 50 minutes later. An unreachable IdP does not hold back the links of other IdPs.
 
 The same check runs when a CLI session renews its token ([cli.md](cli.md)) and refreshes only links not checked for 50 minutes. If the IdP refuses, the renewal fails and the sessions of the user are revoked. If the IdP is unreachable, the renewal goes on.
 
-Worst case: a user disabled at the IdP keeps access for up to about 1 hour (the 50 minutes of the check interval plus the 10 minutes between job runs), or until the next CLI renewal that finds the link stale. Short-lived CLI certificates (1 hour) end the rest. To cut access at once, lock the user ([jit.md](jit.md#locks)).
+Worst case: a user disabled at the IdP keeps access for up to about 1 hour (the 50 minutes of the check interval plus the 10 minutes between job runs), or until the next CLI renewal that finds the link stale. Short-lived CLI certificates (1 hour) end the rest. To cut access at once, lock the user ([jit.md](jit.md#locks)). The check ends the sessions in the IdP's organization only: a session the user switched to another organization stays until that organization removes the member or the session expires.
 
 ### No refresh token, no check
 
@@ -168,7 +178,7 @@ Discovery runs on every login and callback; Werbot does not cache it. When the I
 
 - A new SSO login fails and the browser returns to the login page with `Sign-in with the identity provider failed.`
 - Running sessions are not revoked: the hourly check treats an unreachable IdP as no answer.
-- Password login of members who have a password still works.
+- Password login of members who have a password still works, in an organization that [requires SSO](#requiring-sso) only for owners.
 
 See [failure-modes.md](failure-modes.md).
 
@@ -223,7 +233,7 @@ A membership can be disabled without removing the member (`membership.disabled_a
 `identity.Deprovision` (`internal/identity/deprovision.go:103`) runs in one transaction of the caller, and a failed step rolls back all of it:
 
 - It sets `disabled_at` and the reason.
-- It deletes the member's cookie sessions and revokes the CLI sessions, agent profiles and MCP clients included, with the reason `deprovision`.
+- It deletes the member's cookie sessions and revokes the CLI sessions, agent profiles and MCP clients included, with the reason `deprovision`. Approved CLI logins that have not fetched their tokens yet and logins waiting for the second factor end too.
 - It revokes the member's grants and cancels the member's pending requests (`internal/access/deprovision.go:16`).
 - It ends the agent runs the member sponsors with `sponsor_disabled` (`internal/agentic/deprovision.go:16`).
 - It asks the gateways to terminate the member's open sessions (`internal/session/deprovision.go:20`). The request goes out at commit.
@@ -248,7 +258,7 @@ A reactivation on the Members page does not reach the IdP: SCIM still holds the 
 
 | Event | When |
 | --- | --- |
-| `auth.login` | Sign-in; data has `method` (`oidc`, `saml`, `ldap`), `idp_id`, `role` when the role changed and `mfa` after a second factor. |
+| `auth.login` | Sign-in; data has `method` (`oidc`, `saml`, `ldap`; `switch` for a [switch](organizations.md) into the organization), `idp_id`, `role` when the role changed and `mfa` after a second factor. |
 | `idp.recheck.revoke` | The IdP refused a user's refresh token, or a connector reported the last enabled owner inactive, and the sessions were revoked. |
 | `member.deprovision` | SCIM, SSF or `idp.recheck` disabled a member; data has `reason` and `source`. The actor is the system. |
 | `member.reactivate` | A disabled member was enabled again; data has `source` (`ui` for the Members page). |

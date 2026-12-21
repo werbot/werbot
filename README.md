@@ -118,6 +118,8 @@ A resource credential can be a `vault://` reference to HashiCorp Vault or OpenBa
 
 Single sign-on with OpenID Connect ([docs/sso.md](docs/sso.md)), SAML 2.0 and LDAP/Active Directory in the Enterprise edition, SCIM 2.0 provisioning and OpenID Shared Signals (CAEP/RISC) in the Enterprise edition that disable a member and end their sessions within seconds ([docs/sso.md](docs/sso.md#disabling-a-member)), TOTP, passkeys and recovery codes, and MFA rules that ask for a second factor on SSH and in the web terminal ([docs/mfa.md](docs/mfa.md)).
 
+One installation holds several organizations, each with its own members, identity providers and settings. The login page asks for the email first and offers the identity providers of the organization that verified its domain; people switch between their organizations in the web UI and the CLI, and an instance admin runs the installation ([docs/organizations.md](docs/organizations.md)).
+
 ## How it works
 
 ```mermaid

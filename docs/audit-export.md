@@ -1,6 +1,6 @@
 # Audit export
 
-Werbot sends its audit log, session events and the query log of database, SFTP and MCP sessions to your SIEM or log pipeline. Owners and admins manage the export sinks on the web UI page **Organization → Audit export** (`/settings/audit-export`) or through `AuditSinkService`. Creating, changing, deleting a sink and moving its cursor need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) when the user has one.
+Werbot sends its audit log, session events and the query log of database, SFTP and MCP sessions to your SIEM or log pipeline. Owners and admins manage the export sinks on the web UI page **Organization → Audit export** (`/settings/audit-export`) or through `AuditSinkService`. Creating, changing, deleting a sink and moving its cursor need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) when the user has one. A sink exports the events of its organization only: events of the installation (`instance.*`, `license.set`, `license.delete`) belong to no organization, and instance admins read them on **Instance, Audit log** ([organizations.md](organizations.md#audit)).
 
 ## Sinks
 

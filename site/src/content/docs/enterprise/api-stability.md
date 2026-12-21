@@ -33,7 +33,7 @@ The services of the Enterprise modules, package `werbot.ee.v1`, served by `werbo
 | `ScimService` | `scim.proto` | `scim` |
 | `SSFService` | `ssf.proto` | `ssf` |
 
-The license and the edition are core services: `LicenseService` and `SystemService.GetFeatures` of `werbot.v1`.
+The license and the edition are core services: `LicenseService` (instance admins only) and `SystemService.GetFeatures` of `werbot.v1`.
 
 Before a module sees a call, the server checks it in this order:
 
@@ -59,7 +59,7 @@ Paths under `/api/ee/` that providers and browsers call. Each answers `403` `tex
 | `/api/ee/links/callback/<provider>` | `GET` | The provider returns a member here after linking an account; `<provider>` is `slack`, `teams`, `telegram`, `pagerduty`, `jira` or `servicenow` ([Linked accounts](/enterprise/chatops/#linked-accounts)). |
 | `/api/ee/reports/runs/{id}` | `GET` | The download of a compliance report under `/api/ee/reports/` ([Compliance reports](/enterprise/compliance-reports/)). |
 
-SAML and LDAP sign-in go through the core login paths `/api/sso/<kind>/…` ([API stability](/api-stability/#http)).
+SAML and LDAP sign-in go through the core login paths `/api/sso/<kind>/…` ([API stability](/api-stability/#http)). The `POST` paths of SCIM, Shared Signals, Teams, Telegram and Jira above take requests from any origin and check the caller themselves; every other changing request that a browser sends from another origin gets `403` ([Cross-origin requests](/security/#cross-origin-requests)).
 
 ## License format v1
 

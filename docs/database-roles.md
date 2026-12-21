@@ -13,8 +13,8 @@ Werbot keeps the rows of each organization apart inside PostgreSQL with row-leve
 | Role | Login | Rights | Used for |
 | --- | --- | --- | --- |
 | `werbot_owner` | `NOLOGIN NOBYPASSRLS` | Owns every object of schema `public`; `USAGE, CREATE` on `public` | Migrations at start; detaching old audit partitions in retention |
-| `werbot_app` | `NOLOGIN NOBYPASSRLS` | `SELECT, INSERT, UPDATE, DELETE` on tables, `USAGE, SELECT` on sequences, no `TRUNCATE` | All work of an organization; sees only the rows of the organization of its transaction |
-| `werbot_system` | `NOLOGIN NOBYPASSRLS` | The same rights as `werbot_app` | Installation work (sign-in, setup, maintenance jobs, partitions); sees every row through its own policy |
+| `werbot_app` | `NOLOGIN NOBYPASSRLS` | `SELECT, INSERT, UPDATE, DELETE` on tables, except `users`: `SELECT`, `DELETE` and `UPDATE` of named columns, never `instance_admin`, and no `INSERT`; `USAGE, SELECT` on sequences, no `TRUNCATE` | All work of an organization; sees only the rows of the organization of its transaction |
+| `werbot_system` | `NOLOGIN NOBYPASSRLS` | The rights of `werbot_app`, and `INSERT` and `UPDATE` of every column on `users` | Installation work (sign-in, setup, maintenance jobs, partitions); sees every row through its own policy |
 | login of `WERBOT_DATABASE_URL` | yes | Member of the three roles `WITH INHERIT FALSE, SET TRUE` | Holds no table privilege itself: it works only after `SET ROLE` |
 
 `werbot_app` and `werbot_system` are members neither of `werbot_owner` nor of each other, so neither gets the other's policies or the owner's rights. At every start the server checks the roles and refuses to start when one of these holds (the error names the first one):
@@ -75,7 +75,7 @@ Without the roles and without `CREATEROLE`, `werbot-server migrate` writes the s
 Server code reaches the database only through the helpers of `internal/platform/dbx`:
 
 - `InOrg` (and `InOrgReadOnly`, `ReadInOrg`, `WriteInOrgAsync`) sends `BEGIN; SET LOCAL ROLE werbot_app; SELECT set_config('werbot.org_id', …, true), set_config('werbot.user_id', …, true)` in the round trip of `BEGIN`. The organization comes from the caller's session or token, the gateway's pool, the job's `org_id`, or a module's own mapping table, never from the request.
-- `System` (and `SystemAsync`) sends `BEGIN; SET LOCAL ROLE werbot_system` and needs a reason. Each such transaction is logged at debug level (`db system tx`, `reason`) and counted in `werbot_db_system_tx_total{reason}` ([scaling.md](scaling.md#metrics)).
+- `System` (and `SystemAsync`) sends `BEGIN; SET LOCAL ROLE werbot_system` and needs a reason. Each such transaction is logged at debug level (`db system tx`, `reason`) and counted in `werbot_db_system_tx_total{reason}` ([scaling.md](scaling.md#metrics)). The work of instance admins uses the reason `instance` (`internal/instance`, the license, the OAuth signing key, the audit events of the installation), the verified domains use `domains` (`internal/orgdomain`).
 
 The role and the context are local to the transaction: nothing stays on the pool connection after `COMMIT` or `ROLLBACK`. A transaction of `werbot_app` without an organization sees no organization row: its inserts fail with `new row violates row-level security policy` (SQLSTATE `42501`), and its updates and deletes find no row.
 
@@ -86,12 +86,14 @@ Migration `00761` classifies every table of schema `public` and puts `ENABLE` an
 | Tables | `werbot_app` | `werbot_system` |
 | --- | --- | --- |
 | Every table and partition with `org_id`, except the ones below | `org_isolation`: rows whose `org_id` is the transaction's organization | `system_all`: every row |
-| `users`, `user_ssh_key`, `webauthn_credential`, `totp_secret`, `mfa_recovery_code` | `user_read`: the current user's rows and those of members of the current organization; `user_write`: only the current user's rows | `system_all` |
+| `users`, `user_ssh_key`, `webauthn_credential`, `totp_secret`, `mfa_recovery_code` | `user_read`: the current user's rows and those of members of the current organization; `user_write`: only the current user's rows. On `users` it creates no row and changes only the columns granted to it (`migrations/00780_instance_admin.sql`): accounts are created and the instance admin flag is set as `werbot_system`, and a later column that `werbot_app` writes needs its own `GRANT UPDATE (<column>)` | `system_all` |
 | `organization` | `org_self`: the current organization | `system_all` |
 | `one_time_token` | rows of the current organization, or the current user's rows without an organization | `system_all` |
 | `oauth_auth_request`, `oauth_device_code`, `host_renew_nonce` | none | `system_all` |
 | `installation`, `license`, `ca_key`, `oauth_signing_key`, `signing_key`, `server_instance`, `ip_blocklist`, `geoip_db`, `rate_limit`, `oauth_client_metadata`, `goose_db_version`, and the version table of each module (`goose_db_version_ee_<module>`) | read only, no RLS | read and write |
 | `river_*` | read and write, no RLS (the River library writes them) | read and write |
+
+`org_domain` (migration `00781`) is an ordinary organization table. Sign-in, the daily check `org_domain.check` and the rule that one organization holds a domain verified read it across organizations as `werbot_system`.
 
 The tables of modules get their policies from the module's own migrations, with the same functions ([For developers](#for-developers)). `FORCE` applies the policies to the table owner too. The monthly partitions of `audit_event` and `query_event` get the policies when they are created. A row whose `org_id` is `NULL`, such as an installation audit event, is visible to no organization, only to `werbot_system`.
 
@@ -109,7 +111,8 @@ RLS covers every way the product reaches the database: the API, the web UI, the 
 - **`COPY FROM`.** PostgreSQL does not support it on a table with RLS; the server writes such tables with `INSERT`. Only the installation table `ip_blocklist` is loaded with `COPY FROM`, as `werbot_system`.
 - **`TRUNCATE`.** It ignores policies, so neither `werbot_app` nor `werbot_system` has it.
 - **Views and functions.** Every view in `public` must use `security_invoker`. Only `werbot_month_partitions` and `werbot_drop_month_partition` are `SECURITY DEFINER`, with a fixed `search_path`; of the working roles only `werbot_system` may call them.
-- **Installation-wide answers.** A few answers describe the installation, not one organization, and are the same for every organization: the license (`LicenseService`: the owner of any organization reads it, the owner of the first organization sets and deletes it), the identity providers on the sign-in page (`AuthService.ListIdentityProviders`: every enabled provider of the installation, before sign-in), and the license usage in `SystemService.GetFeatures` (active users and agents of the whole installation, for any member).
+- **Installation-wide answers.** A few answers describe the installation, not one organization: the license (`LicenseService`, for [instance admins](organizations.md#instance-admins) only), the state and features of the license in `SystemService.GetFeatures` (the same for every member; its expiry, limits and the usage of the whole installation only for instance admins), and the work of instance admins in `InstanceService` (organizations, installation settings and audit, accounts).
+- **Sign-in across organizations.** Before a session exists, the server reads as `werbot_system`: `AuthService.StartLogin` finds the organization that verified the domain of an address, and the sign-in checks an account against every organization. `AuthService.ListIdentityProviders` answers without a session only in an installation with one organization, and with a session it lists the providers of that session's organization.
 - **Session connections.** A few connections work outside the transaction helpers and read no organization data: the start-up advisory lock (as `werbot_owner` once the roles exist), the `LISTEN` connection and the lock of the module leader (as the login), and the partition detach of audit retention (as `werbot_owner`).
 
 The catalog test `TestRLSCatalog` (`migrations/rls_catalog_test.go`) checks the roles, the policies of every table, views and `SECURITY DEFINER` functions in CI (the `rls-catalog` job, on every code change). Enterprise checks the tables of its modules the same way (`TestModuleTablesHaveRLS`), the version tables `goose_db_version_ee_<module>` included.

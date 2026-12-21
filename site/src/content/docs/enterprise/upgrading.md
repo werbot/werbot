@@ -49,12 +49,12 @@ A new license takes effect on every replica and gateway within seconds, without 
 
 | Change | Effect |
 | --- | --- |
-| `valid` to `warning` or `grace` | Nothing changes for modules or settings. Owners get an email, and owners and admins see a banner. |
+| `valid` to `warning` or `grace` | Nothing changes for modules or settings. The instance admins get an email (without one, the owners of every organization), and owners and admins see a banner. |
 | `grace` to `expired` | Modules keep enforcing what is configured; module settings are frozen ([Frozen settings](/enterprise/license/#frozen-settings)). A change answers `license expired`. |
 | Any state to `none` (deleted, or a token that no longer verifies) | Every module stops: its rules no longer apply, its calls answer `feature not licensed`, and its background work stops. |
 | Upload of a renewed license | Settings can change again, and stopped modules start within seconds. |
 
-Each state change writes the audit event `license.state` in every organization; owners get an email on `warning`, `grace` and `expired`.
+Each state change writes the audit event `license.state` in every organization; the instance admins get an email on `warning`, `grace` and `expired`.
 
 ## Upgrade order
 

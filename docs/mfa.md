@@ -122,7 +122,9 @@ The guarded actions:
 - members: invite, change role, remove; team members: add, remove;
 - resource credentials: set, clear, clear the host key;
 - organization settings;
-- identity providers: create, update, delete ([sso.md](sso.md)).
+- identity providers: create, update, delete ([sso.md](sso.md));
+- verified domains: add, verify, delete ([sso.md](sso.md#verified-domains));
+- the installation: create an organization, change the installation settings, delete an account ([organizations.md](organizations.md)); the Enterprise license: upload, delete.
 
 Changing your own factors also needs a fresh factor once you have one.
 
@@ -168,6 +170,6 @@ Notes:
 
 | Event | When |
 | --- | --- |
-| `auth.login` | A sign-in; data has the method (`password`, `oidc`). |
+| `auth.login` | A sign-in; data has the method (`password`, `oidc`, `saml`, `ldap`, or `switch` for a switch into the organization). |
 | `auth.mfa.fail` | A wrong code or assertion. |
 | `lock.create`, `lock.delete` | A `mfa_device` lock. |

@@ -70,7 +70,7 @@ Pass both files to every later `docker compose` command. The rest of the quick s
 
 ## License
 
-Upload the license on **Organization, License** as an owner of the installation's first organization: [License](/enterprise/license/#upload). Every server replica and gateway picks it up within seconds, without a restart.
+Upload the license on **Instance, License** as an instance admin (the user who completed the setup, or the owners after an upgrade, [Instance admins](/organizations/#instance-admins)): [License](/enterprise/license/#upload). Every server replica and gateway picks it up within seconds, without a restart.
 
 ## Gateways
 

@@ -90,7 +90,7 @@ test('CA cards per role and a user CA rotation with the built-in key', async ({ 
 	// a run that failed mid-rotation leaves the user CA rotating
 	if ((await caOf(page, 'user')).rotationState === 'rotating') await rpc(page, `${CAS}/FinishRotation`, { purpose: 'user', force: true });
 	await page.goto('/settings/ca');
-	// the owner of the first organization also sees the OAuth signing key
+	// the owner is the instance admin of the stand and also sees the OAuth signing key
 	for (const name of [en.ca_user, en.ca_target, en.ca_host, en.ca_oauth]) await expect(page.getByText(name, { exact: true })).toBeVisible();
 	await expect(page.getByText(en.ca_oauth_rotation_hint)).toBeVisible();
 

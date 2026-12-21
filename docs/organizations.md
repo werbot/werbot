@@ -2,7 +2,7 @@
 
 One installation can hold several organizations. Each has its own members, resources, gateways, policies, identity providers, settings and audit log, and PostgreSQL keeps their rows apart ([database-roles.md](database-roles.md)). A person has one account, with one email address and password, and a role in every organization they belong to.
 
-A session works in one organization. A password login opens the organization the user joined first, among those where the membership is not disabled. Sign-in through an identity provider is described in [sso.md](sso.md), the login of the CLI in [cli.md](cli.md).
+A session works in one organization. A password login opens the organization the user joined first, among those where the membership is not disabled and the password is allowed: an organization that [requires SSO](sso.md#requiring-sso) takes it only from owners. Sign-in through an identity provider is described in [sso.md](sso.md), the login of the CLI in [cli.md](cli.md).
 
 `AuthService/SwitchOrganization` (`{"orgId": "…"}`) opens another of the user's organizations in the same browser, for example one they just created or joined. `AuthService/ListMyOrganizations` lists them. The browser gets a new session there and the current one ends. Open terminals, database connections and other sessions through a gateway go on. The switch needs no password, but it is refused with
 
@@ -11,7 +11,16 @@ A session works in one organization. A password login opens the organization the
 - `sign in again to open another organization`, if an identity provider opened the session and its organization has not verified the domain of the user's email: sign in another way, or have the domain verified and sign in again;
 - `membership disabled`, if the user's membership there is disabled: an owner or admin of that organization can reactivate it, an owner's only an owner.
 
-A CLI token stays in the organization it was issued for.
+A CLI token stays in the organization it was issued for; `werbot login --org` and `werbot org switch` open another one ([cli.md](cli.md#organizations)).
+
+## Web UI
+
+- **Login page.** It asks for the email first and then offers what [`StartLogin`](sso.md#sign-in-by-email-address) answers for it: the password field, a button for each identity provider, or both. **Use another email** goes back to the first step. When the organization requires SSO, only the buttons show, with the link **Owner? Sign in with your password**. With one organization the buttons also appear after the email step, no longer on the first one.
+- **Organization switcher.** The profile menu lists the user's organizations and marks the current one; choosing another one switches to it. It is hidden for a user with one organization who may not create another. **Create organization** shows when `org_creation` allows it and opens the new organization. An organization that requires SSO sends the browser to its identity provider, and a missing fresh second factor opens the step-up dialog first. After a switch the other tabs of the browser reload.
+- **Instance.** Instance admins get the section **Instance**: **Organizations** (list and create), **Settings** (`org_creation`), **Audit log** (the events of the installation), **Users** (delete an account) and, in Enterprise, **License**. A user without the flag who opens these pages is sent to the start page.
+- **Email domains.** **Organization, Security, Email domains** (`/settings/domains`) adds, verifies and deletes the organization's [verified domains](sso.md#verified-domains) and shows the TXT record of each.
+
+Organization creation dates and the checked and missing-since days of domains are calendar days in the time zone of the browser, as is the date filter of the audit log. The audit log and the **Added** column of Email domains show how long ago. License dates are UTC days.
 
 ## Instance admins
 
@@ -50,7 +59,7 @@ Keep two instance admins. The account of the last one cannot be deleted (`last i
 
 ## Create an organization
 
-An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it.
+An instance admin creates an organization for somebody else with `InstanceService/CreateOrganization` (`{"name": "Globex", "ownerEmail": "hank@example.com"}`). The owner gets an invitation by email and becomes the owner on accepting it. Until then the organization has no members. The instance admin does not join it. The invitation lives 7 days. If it expires or went to a wrong address, no API invites another owner into that organization or deletes it: create the organization again. The empty one stays in the list.
 
 `OrganizationService/CreateOrganization` (`{"name": "Globex"}`) creates an organization owned by the caller. The setting `org_creation` decides who may call it:
 
@@ -60,6 +69,27 @@ An instance admin creates an organization for somebody else with `InstanceServic
 | `users` | Every signed-in user, at most 5 organizations an hour; then `too many organizations created, try again later`. Instance admins have no limit. |
 
 An instance admin changes it with `InstanceService/UpdateInstanceSettings` (`{"settings": {"orgCreation": "users"}, "updateMask": "orgCreation"}`).
+
+Before you create a second organization, check the accounts of the existing one. SSH keys and second factors added while there was one organization stay valid in every organization the person joins later. An account that an organization's identity provider created for an address under another organization's domain has no password and cannot get one, so the person signs in only through that provider. The organization that verified the domain takes the person in by an invitation accepted from such a session, or by its SCIM (Enterprise). An instance admin can delete the account.
+
+## Accounts shared by several organizations
+
+An account belongs to the installation, and each organization of the person works with the same account. An organization's identity provider therefore speaks for the account only where its organization verified the domain of the user's email ([verified domains](sso.md#verified-domains)). A session that such a provider opens without that domain, while the installation has another organization, is **restricted** to its organization:
+
+- It has no rights of an instance admin, cannot switch (`sign in again to open another organization`) and cannot create an organization. `ListMyOrganizations` returns only its organization with `restricted` true; the switcher shows a note instead of the list. CLI logins approved in it are restricted too.
+- It cannot change the account when the person belongs to another organization or is an instance admin: the profile and the email, the password, account deletion, SSH keys and second factors answer `this sign-in cannot change an account shared with another organization`.
+- An SSH key it adds signs in to its organization only; **Profile, SSH keys** shows it as **Only <organization>**. To use the key elsewhere, delete it and add it again from a session that is not restricted.
+- Second factors stay with the account: a factor added in one organization opens nothing in another, but every password sign-in asks for it ([Lost factors](mfa.md#lost-factors)).
+
+Ways out, for the person or the organization:
+
+- Verify the domain of the person's email in that organization, then sign in again. Domains of public email services, such as `gmail.com`, cannot be verified.
+- Sign in with the password, where the person has one. A person without a password cannot get one: a password reset sends nothing to an account without a password ([sso.md](sso.md#no-password-for-idp-users)).
+- When the organization requires a second factor and the person has none, the restricted session cannot enroll one. Verify the domain, turn `require_mfa` off, or end the person's membership in the other organization. For an instance admin the last way does not help, because the account of an instance admin counts as shared in any case: another owner turns `require_mfa` off, or you take the flag back [with SQL](#make-a-user-an-instance-admin).
+
+An instance admin who is an admin or member, not an owner, of an organization that [requires SSO](sso.md#requiring-sso) and has not verified the domain of that person's email gets only restricted sessions there, so no rights of an instance admin. Verify the domain, or keep instance admins owners: owners keep the password.
+
+Sessions keep what they were opened with. A domain that loses its verification ends no session; the next sign-in follows the new state. A browser session ends 7 days after its last use, so remove the member to end one at once.
 
 ## Delete a user account
 
@@ -89,4 +119,4 @@ Events of the installation belong to no organization. Only instance admins read 
 | `license.set`, `license.delete` | The license was uploaded or removed. |
 | `auth.password_reset_request`, `auth.password_reset` | A user without any membership reset the password. |
 
-The organizations see their side in their own audit log: `organization.create` when a user created it for themselves, `member.invite` for the invited owner, and `member.remove` with the reason `account_deleted` when an account was deleted. The actor of that `member.remove` is the system; the instance admin is named only in the event of the installation.
+The organizations see their side in their own audit log: `organization.create` when a user created it for themselves, `member.invite` for the invited owner, and `member.remove` with the reason `account_deleted` when an account was deleted. The actor of that `member.remove` is the system; the instance admin is named only in the event of the installation. An organization also records `auth.login` with the method `switch` when a user switches into it, and `org_domain.add`, `org_domain.verify`, `org_domain.delete` and `org_domain.unverify` with the `domain`. The system writes `org_domain.unverify` with the `reason` `txt_missing` (no record) or `dns_unavailable` (no answer from DNS).

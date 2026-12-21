@@ -49,9 +49,10 @@ When a person creates an access request under a policy with schedules, Werbot as
 
 - accepting an invite sent to it;
 - resetting the password through a link sent to it;
-- signing in through an identity provider that vouches for it: an OpenID Connect provider that sends `email_verified: true`, or a [SAML](/enterprise/sso-saml/) or [LDAP](/enterprise/sso-ldap/) connector, which treat the email they return as verified.
+- following the link mailed to a new email set on **Profile**;
+- signing in through an identity provider that vouches for it, when its organization verified the domain of the address or is the only organization: an OpenID Connect provider that sends `email_verified: true`, or a [SAML](/enterprise/sso-saml/) or [LDAP](/enterprise/sso-ldap/) connector, which treat the email they return as verified.
 
-Microsoft Entra ID sends no `email_verified` over OpenID Connect, so Entra OIDC sign-ins verify nothing; use a SAML provider for Entra, or let the member reset the password once. The owner created at setup, members created by SCIM, and a member who changed the email on **Profile** are unverified until one of the above.
+Microsoft Entra ID sends no `email_verified` over OpenID Connect, so Entra OIDC sign-ins verify nothing; use a SAML provider for Entra, or let the member reset the password once. The owner created at setup and members created by SCIM are unverified until one of the above. With several organizations, a member whose address only the provider of an organization without that verified domain vouched for does not match by email: link the PagerDuty account, reset the password once, or verify the domain.
 
 **Shift end.** With **Approve a requester on call**, a requester on shift in several schedules is approved until the latest known end. A shift without an end (a permanent on-call) gives no end to the grant, so such a request stays manual.
 

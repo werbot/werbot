@@ -125,13 +125,13 @@ A license is a signed token issued for one installation. It names the customer, 
 
 ### Installation ID
 
-Each installation has an ID, created once when the database is first set up. A license is issued for this ID, and a license for another installation is refused with `license: wrong installation`. The owner finds the ID on the license page of the Enterprise web UI (**Organization, License**) and in the answer of `LicenseService.GetLicense`.
+Each installation has an ID, created once when the database is first set up. A license is issued for this ID, and a license for another installation is refused with `license: wrong installation`. An instance admin finds the ID on the license page of the Enterprise web UI (**Instance, License**) and in the answer of `LicenseService.GetLicense`.
 
 The ID lives in the database. A restored backup or a copy of the database has the same ID and accepts the same license. Use a copy only as a replacement of the installation, not as a second one.
 
 ### Upload and delete
 
-Only owners of the installation's first organization upload or delete the license; other owners read it, and `GetLicense` answers `can_manage` false for them (`internal/system/rpc_license.go:37-52`). Upload and delete need a fresh second factor when the owner has one or the organization requires one for owners ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)). `SetLicense` refuses a token with `InvalidArgument`:
+Only [instance admins](organizations.md#instance-admins) read, upload and delete the license; `LicenseService` refuses everybody else with `instance admin required` (`internal/system/rpc_license.go`), and `GetLicense` always answers `can_manage` true. Upload and delete need a fresh second factor when the instance admin has one or their organization requires one ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)). `SetLicense` refuses a token with `InvalidArgument`:
 
 | Message | Cause |
 | --- | --- |
@@ -161,7 +161,7 @@ The grant of a feature has two parts. **Enforce**: the feature is in the license
 
 After the grace period the settings freeze: a module method that changes settings answers `FailedPrecondition` `license expired`. Everything already configured keeps working: protections, sign-in through the module, exports. An audit sink of a module kind may still be disabled or deleted ([audit-export.md](audit-export.md#sink-kinds)), dynamic database users and password rotation may still be turned off for a resource, moderation rules may still be deleted, PII rules may still be turned off or deleted, and key stores may still be tested and deleted. Retention rules may still be deleted, and legal holds may still be created and released. Upload a new license to unfreeze.
 
-A daily job (`license.check`) records the state. Each change writes the audit event `license.state` in every organization. Owners get an email when the state becomes `warning`, `grace` or `expired`, and again every 7 days in `warning` and `grace`. Owners and admins see a banner in the web UI.
+A daily job (`license.check`) records the state. Each change writes the audit event `license.state` in every organization. The instance admins who can sign in get an email when the state becomes `warning`, `grace` or `expired`, and again every 7 days in `warning` and `grace`; without such an instance admin the owners of every organization get it. The web UI shows a banner: instance admins see the dates, other owners and admins see the state without a date, members see none.
 
 ### Usage and limits
 
@@ -170,15 +170,17 @@ A license may limit active users and active agents (`0` means no limit). A daily
 - an **active user** logged in (`auth.login`) or started a session (`session.start`) within the last 30 days;
 - an **active agent** started a run within the last 30 days.
 
-Usage over a limit never blocks anyone. Owners get an email at most once every 7 days, and owners and admins see a banner.
+Usage over a limit never blocks anyone. The same recipients get an email at most once every 7 days, and instance admins see a banner.
 
 ### Audit
 
 | Event | When |
 | --- | --- |
-| `license.set` | An owner of the first organization uploads a license. |
-| `license.delete` | An owner of the first organization deletes the license. |
+| `license.set` | An instance admin uploads a license. |
+| `license.delete` | An instance admin deletes the license. |
 | `license.state` | The state changes (`data`: `from`, `to`, `license_id`), written by the system in every organization. |
+
+`license.set` and `license.delete` are events of the installation: they appear in no organization's audit log and no audit sink exports them. Instance admins read them on **Instance, Audit log** (`InstanceService/ListInstanceAudit`, [organizations.md](organizations.md#audit)).
 
 ## Mixed gateway pools
 
@@ -193,4 +195,4 @@ Explaining command and plan approvals through an LLM is part of both editions an
 ## Roadmap
 
 - Multi-region: not planned.
-- Multi-org / MSP: planned for a later release.
+- Several organizations in one installation: available ([organizations.md](organizations.md)). Organizations under a parent organization (MSP): planned for a later release.

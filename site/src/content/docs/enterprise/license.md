@@ -9,7 +9,7 @@ Werbot Enterprise modules work only with a license. A license is a signed token 
 
 ## Get a license
 
-1. Sign in as an owner of the installation's first organization (the one created at setup) and open **Organization, License**.
+1. Sign in as an instance admin (the user who completed the setup, or the owners after an upgrade, [Instance admins](/organizations/#instance-admins)) and open **Instance, License**.
 2. Copy the **Installation ID**. A license is issued for this ID and works only on this installation.
 3. Send the ID to Werbot sales or support. You get a license token: one line of text.
 
@@ -17,7 +17,7 @@ The ID is stored in the database. A restored backup or a copy of the database ha
 
 ## Upload
 
-Paste the token into **License token** on the license page and press **Upload**. Werbot asks for your second factor again if you have one or the organization requires one for owners. The page then shows the state, the customer, the expiry date, the licensed features, the limits and the current usage. Every server replica and gateway picks the license up within seconds; nothing needs a restart.
+Paste the token into **License token** on the license page and press **Upload**. Werbot asks for your second factor again if you have one or your organization requires one. The page then shows the state, the customer, the expiry date, the licensed features, the limits and the current usage. Every server replica and gateway picks the license up within seconds; nothing needs a restart.
 
 A token that is refused shows why:
 
@@ -29,7 +29,7 @@ A token that is refused shows why:
 | `license: wrong installation` | The token is for another installation ID. Ask for a token for this ID. |
 | `license: expired` | The expiry date has passed. Ask for a renewal. |
 
-Every owner can see the license page. Only owners of the installation's first organization can upload a license or delete it: the license covers the whole installation. Owners of other organizations see the license read-only, with a note that only owners of the first organization manage it.
+Only instance admins see the license page and upload or delete a license: the license covers the whole installation. Anybody else who opens it sees the note "Only the instance admin manages the license."
 
 ## States
 
@@ -37,15 +37,17 @@ Every owner can see the license page. Only owners of the installation's first or
 | --- | --- | --- |
 | `none` | No license. | Enterprise modules are stopped. Werbot works as the Community edition. |
 | `valid` | More than 30 days before the expiry date. | Everything works. |
-| `warning` | Within 30 days before the expiry date. | Everything works. Owners and admins see a banner; owners get an email every 7 days. |
-| `grace` | Within 14 days after the expiry date. | Everything works. Owners and admins see a banner; owners get an email every 7 days. |
+| `warning` | Within 30 days before the expiry date. | Everything works. Owners and admins see a banner; the instance admins get an email every 7 days. |
+| `grace` | Within 14 days after the expiry date. | Everything works. Owners and admins see a banner; the instance admins get an email every 7 days. |
 | `expired` | 14 days or more after the expiry date. | Modules keep working as configured, but their settings are frozen. |
 
-The banners read:
+The emails go to the instance admins who can sign in; without one, to the owners of every organization. Instance admins see the banners with dates:
 
 - `warning`: "Enterprise license expires on {date}."
 - `grace`: "Enterprise license expired on {date}. Grace period ends on {graceEnd}."
 - `expired`: "Enterprise license expired. Module settings are frozen; access controls keep working."
+
+Other owners and admins see the state without a date: "Enterprise license expires soon." in `warning`, "Enterprise license expired. Module settings stay open during the grace period." in `grace`, and the `expired` text above. Members see no banner.
 
 ## Frozen settings
 
@@ -53,7 +55,7 @@ After the grace period, protections, sign-in through Enterprise modules and expo
 
 ## Limits
 
-A license may limit the number of active users and active agents over the last 30 days. Usage over a limit never blocks anyone: owners and admins see a banner ("Active users {users}/{usersLimit} or agents {agents}/{agentsLimit} exceed the license. Access is not blocked."), and owners get an email at most once every 7 days. Ask for a license with higher limits.
+A license may limit the number of active users and active agents over the last 30 days. Usage over a limit never blocks anyone: instance admins see a banner ("Active users {users}/{usersLimit} or agents {agents}/{agentsLimit} exceed the license. Access is not blocked."), and the recipients of the license emails get an email at most once every 7 days. Ask for a license with higher limits.
 
 ## Delete
 

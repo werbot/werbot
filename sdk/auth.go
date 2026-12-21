@@ -179,9 +179,10 @@ type Identity interface {
 	SetTeamMember(ctx context.Context, tx pgx.Tx, orgID, teamID, userID uuid.UUID, member bool) error
 	// UserByVerifiedEmail returns the enabled member of orgID whose email is
 	// email (any case) and verified: proven by an accepted invite, a
-	// password reset or an identity provider that vouched for it; changing
-	// the email clears the proof. ok is false when no member matches. It
-	// reads in tx, the caller's transaction.
+	// password reset, the link of an email change, or an identity provider
+	// of the organization that verified the domain of the address, or of the
+	// only organization, that vouched for it. ok is false when no member
+	// matches. It reads in tx, the caller's transaction.
 	UserByVerifiedEmail(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, email string) (userID uuid.UUID, ok bool, err error)
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()

@@ -94,11 +94,12 @@ Every approve or deny is a **vote**: one row per person and request in `approval
 
 Modules that match people by email, such as on-call, trust only a **verified** email (`users.email_verified_at`; `Identity.UserByVerifiedEmail` finds the enabled member of the organization with that verified email). An email becomes verified when its owner proves the mailbox:
 
-- accepting an invite sent to it (`internal/identity/verified.go:25`, called by `AcceptInvite`);
-- resetting the password through a link sent to it, while it is still the user's email (`internal/identity/reset.go:72`);
-- signing in through an identity provider that vouches for it and gives the user's own email (`internal/identity/external.go:98`). OIDC providers vouch with the `email_verified` claim; Microsoft Entra ID sends no such claim, so its logins verify nothing. SAML and LDAP connectors treat any email the IdP or directory returns as verified.
+- accepting an invite sent to it (`internal/identity/verified.go:27`, called by `AcceptInvite`);
+- resetting the password through a link sent to it, while it is still the user's email (`internal/identity/reset.go:70`);
+- signing in through an identity provider of the organization that verified the domain of the address, or of the only organization, that vouches for it and gives the user's own email (`internal/identity/external.go:108`). OIDC providers vouch with the `email_verified` claim; Microsoft Entra ID sends no such claim, so its logins verify nothing. SAML and LDAP connectors treat any email the IdP or directory returns as verified.
+- following the link mailed to a new email set on **Profile** (`ConfirmEmailChange`, `internal/identity/email_change.go`).
 
-Changing the email on **Profile** clears the verification (`internal/identity/queries/core.sql:76`). Setup, SCIM provisioning and user creation alone leave it unverified.
+A new email on **Profile** takes effect only through that link, so it is always verified. Setup, SCIM provisioning and user creation alone leave it unverified. Marks set before this rule, or while the installation had one organization, stay.
 
 ### Chat approvals
 
