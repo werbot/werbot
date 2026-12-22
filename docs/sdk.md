@@ -43,10 +43,10 @@ The license says what the installation may do, a plan what one organization may 
 - Use `Host.License(f)` for the installation: what is not done for one organization.
 - Before a handler runs, the core checks the plan of the caller's organization (`Auth().Principal`). On a public path there may be no caller; then the core checks only the license, and the handler calls `Grant` once it knows the organization. A caller signed in to one organization is checked against that one, also on a public path of another.
 - At its extension points the core asks the grant of the organization the work belongs to: approval rules and hooks, approval channels, `List`, `Finish`, `Password` and `StaleLinks` of an auth connector, session hooks, policy context providers, text maskers, session requirements, snapshot parts, gateway calls and reports (the organization of the gateway's pool), audit sinks, secret stores, key stores and the `OnFinish` of recording locks. Gateway hooks follow the grants of the pool's organization in the snapshot. The license alone decides for `Begin` and `Recheck` of an auth connector and for the key of the authorization server in a key store. The core cannot name the organization before `Begin` or `Password`; a connector that knows the organization of its provider asks `Host.Grant` there itself and returns `sdk.ErrNotFound`, as `saml` and `ldap` do. `Held` and `HoldWindows` of recording locks are asked always. For an approval channel the core asks only before `Notify`: `Approvals.Decide` and `AddVote` check no grant of the channel, so a module that takes votes calls `Host.Grant` itself, as the Teams and Telegram modules do.
-- A job with `org_id` whose organization has none of the module's features waits: its worker is not called, and the core tries again every hour. Jobs without an organization, leaders, subscriptions and `Host.OnLicenseChange` follow the license.
+- A job with `org_id` whose organization has none of the module's features waits: its worker is not called, and the core tries again every hour. The exception is a worker of `Jobs.AddCleanupWorker`: its jobs also run while only the plan lacks the module, whatever the state of the plan; the license must still grant the module. Such a worker undoes or repairs what the module left outside of the database, like a lock on an object, and brings nothing new into it; `Host.Grant` can be empty in it. A job that fails is tried again and dropped after its last attempt (`InsertOpts.MaxAttempts`, 25 by default): what it did not clean up by then stays. Jobs without an organization, leaders, subscriptions and `Host.OnLicenseChange` follow the license.
 - `Host.Usage().Active` counts the people and agents active in an organization, and `Host.Limits().Check` says whether a limit of its plan has room: the error is `sdk.ErrLimitReached` (`errors.Is`) when it has none. Refuse the creation on any other error too. Both answer for any organization, so authorize the caller first. `Check` reserves nothing: two calls at the same time can both pass with one place left.
 
-To test this, start the server with `werbottest.Options{Plans: &werbottest.PlanMap{}}`: an organization without an entry has every feature and no limits, and `Server.SetPlan` changes one and returns once the server answers by it. A module that calls `Host.AddOrgPlans` beside `Options.Plans` panics (`sdk: OrgPlans already registered`), which ends the test process.
+To test this, start the server with `werbottest.Options{Plans: &werbottest.PlanMap{}}`: an organization without an entry has every feature and no limits, and `Server.SetPlan` changes one and returns once the server answers by it. A module that calls `Host.AddOrgPlans` beside `Options.Plans` panics (`sdk: OrgPlans already registered`), which ends the test process. `Options.Env` gives one server further variables, such as `WERBOT_RECORDINGS_S3_*` for a fake bucket.
 
 ## Host services
 
@@ -139,7 +139,7 @@ Only the core implements these 23 interfaces. Each has an unexported method of i
 | `Credentials` | `Info`, `Replace` |
 | `Usage` | `Active` |
 | `Limits` | `Check` |
-| `Jobs` | `AddWorker`, `Periodic`, `Insert` |
+| `Jobs` | `AddWorker`, `AddCleanupWorker`, `Periodic`, `Insert` |
 | `Leader` | `Run` |
 | `Metrics` | `Counter`, `Gauge`, `Histogram` |
 | `Counter` | `Inc`, `Add` |

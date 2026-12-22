@@ -50,11 +50,12 @@ func TestRegistrationOnlyInInit(t *testing.T) {
 	require.NotNil(t, h)
 
 	for name, call := range map[string]func(){
-		"AddWorker":       func() { h.Jobs().AddWorker("bg.y", noop) },
-		"Periodic":        func() { h.Jobs().Periodic("bg.y", time.Second, nil) },
-		"Leader.Run":      func() { h.Leader("main").Run(t.Context(), func(context.Context) error { return nil }) },
-		"Subscribe":       func() { h.Subscribe("werbot_x", func(context.Context, string) {}) },
-		"OnLicenseChange": func() { h.OnLicenseChange(func(context.Context) {}) },
+		"AddWorker":        func() { h.Jobs().AddWorker("bg.y", noop) },
+		"AddCleanupWorker": func() { h.Jobs().AddCleanupWorker("bg.y", noop) },
+		"Periodic":         func() { h.Jobs().Periodic("bg.y", time.Second, nil) },
+		"Leader.Run":       func() { h.Leader("main").Run(t.Context(), func(context.Context) error { return nil }) },
+		"Subscribe":        func() { h.Subscribe("werbot_x", func(context.Context, string) {}) },
+		"OnLicenseChange":  func() { h.OnLicenseChange(func(context.Context) {}) },
 	} {
 		assert.PanicsWithValue(t, "sdk: "+name+" called outside Init", call, name)
 	}

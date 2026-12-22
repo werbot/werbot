@@ -42,7 +42,7 @@ type planJobs struct {
 	a, b      uuid.UUID
 
 	mu  sync.Mutex
-	ran []string // the org_id of the args of every bg.work that ran
+	ran []string // the org_id of the args of every job that ran
 }
 
 func startPlanJobs(t *testing.T, g grants) *planJobs {
@@ -64,6 +64,7 @@ func startPlanJobs(t *testing.T, g grants) *planJobs {
 		}
 		e.jobs.AddWorker("bg.work", work)
 		e.jobs.AddWorker("bg.tick", work)
+		e.jobs.AddCleanupWorker("bg.clean", work)
 		e.jobs.Periodic("bg.tick", 24*time.Hour, struct{}{})
 		return nil
 	}}
@@ -83,11 +84,16 @@ func startPlanJobs(t *testing.T, g grants) *planJobs {
 // insert enqueues bg.work of org and returns the job id.
 func (e *planJobs) insert(t *testing.T, org uuid.UUID) (id int64) {
 	t.Helper()
+	return e.insertKind(t, "bg.work", org)
+}
+
+func (e *planJobs) insertKind(t *testing.T, kind string, org uuid.UUID) (id int64) {
+	t.Helper()
 	require.NoError(t, pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		if err := e.jobs.Insert(t.Context(), tx, "bg.work", map[string]any{"org_id": org}, sdk.InsertOpts{}); err != nil {
+		if err := e.jobs.Insert(t.Context(), tx, kind, map[string]any{"org_id": org}, sdk.InsertOpts{}); err != nil {
 			return err
 		}
-		return tx.QueryRow(t.Context(), `SELECT max(id) FROM river_job WHERE kind = 'bg.work'`).Scan(&id)
+		return tx.QueryRow(t.Context(), `SELECT max(id) FROM river_job WHERE kind = $1`, kind).Scan(&id)
 	}))
 	return id
 }

@@ -63,6 +63,12 @@ type Options struct {
 	// that calls Host.AddOrgPlans beside it panics (sdk: OrgPlans already
 	// registered). A *PlanMap can be changed with Server.SetPlan.
 	Plans sdk.OrgPlans
+	// Env adds variables to the environment of this server alone, such as
+	// WERBOT_RECORDINGS_S3_* for a recordings bucket (a fake on loopback:
+	// set the access and secret key too, else the AWS SDK looks for some).
+	// The environment of the process does not change. A variable Start sets
+	// itself (database, keys, addresses) fails the test.
+	Env map[string]string
 }
 
 // Server is one werbot-server started by Start.
@@ -123,6 +129,9 @@ func Start(t testing.TB, opts Options) *Server {
 	r := startServer(t, dbURL, args, log, opts.Plans, func(vars map[string]string) {
 		if opts.LocalTargets {
 			vars["WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"] = "true"
+		}
+		if err := addEnv(vars, opts.Env); err != nil {
+			t.Fatalf("%v", err)
 		}
 	})
 	vars, stopped := r.vars, r.stopped

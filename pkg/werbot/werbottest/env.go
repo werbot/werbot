@@ -3,6 +3,7 @@ package werbottest
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"net"
 	"testing"
 
@@ -23,6 +24,17 @@ func serverEnv(t testing.TB, dbURL string) map[string]string {
 		"WERBOT_INTERNAL_ADDR": internal, "WERBOT_INTERNAL_URL": "https://" + internal,
 		"WERBOT_DATA_DIR": t.TempDir(), "WERBOT_ENV": "development", "WERBOT_GATEWAY_SSH_ADDR": freeAddr(t),
 	}
+}
+
+// addEnv adds env to vars; a variable vars has already is an error.
+func addEnv(vars, env map[string]string) error {
+	for name, value := range env {
+		if _, own := vars[name]; own {
+			return fmt.Errorf("werbottest: Options.Env must not set %s: Start sets it", name)
+		}
+		vars[name] = value
+	}
+	return nil
 }
 
 // freeAddr is a 127.0.0.1 address with a port free a moment ago.

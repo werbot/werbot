@@ -48,6 +48,16 @@ type AuditEvent struct {
 type Jobs interface {
 	// AddWorker registers fn for kind. Call it only from Init.
 	AddWorker(kind string, fn func(ctx context.Context, args json.RawMessage) error)
+	// AddCleanupWorker is AddWorker for a job that cleans up: it also runs
+	// for an organization whose plan lacks the module, in every state of the
+	// plan. The license must still grant the module. An AddWorker job waits
+	// for the plan instead. fn undoes or repairs what the module left outside
+	// of the database (a lock on an object, an account at a vendor) and
+	// brings nothing new into it. Host.Grant can be empty there. A job that
+	// fails is tried again and dropped after its last attempt
+	// (InsertOpts.MaxAttempts, 25 by default): what it did not clean up by
+	// then stays. Call it only from Init.
+	AddCleanupWorker(kind string, fn func(ctx context.Context, args json.RawMessage) error)
 	// Periodic enqueues kind with args when the background of the module
 	// starts (startup or a new grant), then every interval. Call it only from
 	// Init.

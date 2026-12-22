@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -11,12 +12,13 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// compat47 uses the organization keys of stage 47.
+// compat47 uses the organization keys and the cleanup jobs of stage 47.
 func init() {
 	sdk.Register(sdk.Module{Name: "compat47", Init: initServer47})
 }
 
 func initServer47(_ context.Context, h sdk.Host) error {
+	h.Jobs().AddCleanupWorker("compat47.clean", func(context.Context, json.RawMessage) error { return nil })
 	h.Handle("/api/ee/compat47/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := h.Auth().Principal(r.Context())
 		if err == nil {

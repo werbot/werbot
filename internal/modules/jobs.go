@@ -41,19 +41,21 @@ func JobArgs(kind string, raw json.RawMessage) river.JobArgs { return moduleArgs
 const noPlanSnooze = time.Hour
 
 // moduleWorker runs fn only while its module is granted, for a job of an
-// organization to that organization; otherwise it snoozes the job without
-// running module code.
+// organization to that organization, unless it cleans up; otherwise it snoozes
+// the job without running module code.
 type moduleWorker struct {
 	river.WorkerDefaults[moduleArgs]
 	m  *module
 	fn func(ctx context.Context, args json.RawMessage) error
+	// cleanup: the plan of the organization is not asked (AddCleanupWorker).
+	cleanup bool
 }
 
 func (w *moduleWorker) Work(ctx context.Context, job *river.Job[moduleArgs]) error {
 	if !w.m.grant().Enforce {
 		return river.JobSnooze(time.Minute)
 	}
-	if org, ok := tenancy.OrgFrom(ctx); ok && !w.m.orgGrant(ctx, org).Enforce {
+	if org, ok := tenancy.OrgFrom(ctx); ok && !w.cleanup && !w.m.orgGrant(ctx, org).Enforce {
 		return river.JobSnooze(noPlanSnooze)
 	}
 	return w.fn(ctx, job.Args.raw)
@@ -86,11 +88,19 @@ func (j moduleJobs) mustKind(method, kind string) {
 }
 
 func (j moduleJobs) AddWorker(kind string, fn func(ctx context.Context, args json.RawMessage) error) {
-	j.mustKind("AddWorker", kind)
-	if fn == nil {
+	j.register("AddWorker", kind, &moduleWorker{m: j.m, fn: fn})
+}
+
+func (j moduleJobs) AddCleanupWorker(kind string, fn func(ctx context.Context, args json.RawMessage) error) {
+	j.register("AddCleanupWorker", kind, &moduleWorker{m: j.m, fn: fn, cleanup: true})
+}
+
+func (j moduleJobs) register(method, kind string, w *moduleWorker) {
+	j.mustKind(method, kind)
+	if w.fn == nil {
 		panic(`sdk: nil worker for job kind "` + kind + `"`)
 	}
-	if err := addWorker(j.m.host.workers, kind, &moduleWorker{m: j.m, fn: fn}); err != nil {
+	if err := addWorker(j.m.host.workers, kind, w); err != nil {
 		j.m.initErr = cmp.Or(j.m.initErr, err)
 		return
 	}
