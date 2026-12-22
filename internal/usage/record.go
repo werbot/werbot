@@ -12,8 +12,8 @@ import (
 	"github.com/werbot/werbot/internal/usage/dbq"
 )
 
-// SeenCap is how many subjects of a day a replica remembers as recorded.
-const SeenCap = 100_000
+// seenCap is how many subjects of a day a replica remembers as recorded.
+const seenCap = 100_000
 
 // key names a row of usage_daily; day counts UTC days since 1970.
 type key struct {
@@ -53,7 +53,7 @@ func (s *seenSet) note(k key, r dbq.RecordSubjectRow) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	first, ok := s.xid[k]
-	if s.xid == nil || k.day != s.day || !ok && len(s.xid) >= SeenCap {
+	if s.xid == nil || k.day != s.day || !ok && len(s.xid) >= seenCap {
 		s.day, s.xid, ok = k.day, map[key]uint64{}, false
 	}
 	if r.Existed && ok && first != r.Xid {

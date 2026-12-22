@@ -23,15 +23,15 @@ const (
 	errorMemory   = 5 * time.Second // how long a failed source is left alone
 )
 
-// ErrPlansRegistered means a second source of plans.
-var ErrPlansRegistered = errors.New("limits: org plans already registered")
+// errPlansRegistered means a second source of plans.
+var errPlansRegistered = errors.New("limits: org plans already registered")
 
 // errSourcePanic stands for a panic of the source.
 var errSourcePanic = errors.New("limits: plan source panicked")
 
-// DefaultPlan is the plan of every organization when no source is
+// defaultPlan is the plan of every organization when no source is
 // registered: every feature, no limits.
-func DefaultPlan() sdk.Plan {
+func defaultPlan() sdk.Plan {
 	return sdk.Plan{Features: sdk.Features(), State: sdk.PlanActive}
 }
 
@@ -41,7 +41,7 @@ func DefaultPlan() sdk.Plan {
 // an installation gets organizations by the hundred thousand.
 type Plans struct {
 	logger *slog.Logger
-	open   sdk.Plan // DefaultPlan
+	open   sdk.Plan // defaultPlan
 
 	mu        sync.RWMutex // guards the fields below and every field of an entry but slot
 	source    sdk.OrgPlans
@@ -65,15 +65,15 @@ func (e *entry) current() bool { return e.fresh || time.Now().Before(e.retryAt) 
 
 // NewPlans returns an empty cache without a source.
 func NewPlans(logger *slog.Logger) *Plans {
-	return &Plans{logger: logger, open: DefaultPlan(), entries: map[uuid.UUID]*entry{}}
+	return &Plans{logger: logger, open: defaultPlan(), entries: map[uuid.UUID]*entry{}}
 }
 
-// SetSource registers the source of plans; a second one is ErrPlansRegistered.
+// SetSource registers the source of plans; a second one is errPlansRegistered.
 func (p *Plans) SetSource(src sdk.OrgPlans) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.source != nil {
-		return ErrPlansRegistered
+		return errPlansRegistered
 	}
 	p.source = src
 	return nil
@@ -97,7 +97,7 @@ func (p *Plans) HasSource() bool {
 }
 
 // Get returns the plan of orgID; do not change its slice and map. Without a
-// source it is DefaultPlan. When the source fails, Get returns the last known
+// source it is defaultPlan. When the source fails, Get returns the last known
 // plan; false means that none is known. A cached plan costs no allocation;
 // asking the source takes at most 2 s and ends for the caller with ctx.
 func (p *Plans) Get(ctx context.Context, orgID uuid.UUID) (sdk.Plan, bool) {

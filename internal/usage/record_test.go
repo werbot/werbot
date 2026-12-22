@@ -270,11 +270,11 @@ func TestSeenSetBounds(t *testing.T) {
 	assert.True(t, s.committed(next))
 	assert.Len(t, s.xid, 1, "the day before is gone")
 
-	for len(s.xid) < SeenCap {
+	for len(s.xid) < seenCap {
 		s.note(key{subject: uuid.New(), day: 2}, dbq.RecordSubjectRow{Xid: 1, Inserted: true})
 	}
 	confirm(next)
-	assert.Len(t, s.xid, SeenCap, "a known key empties nothing")
+	assert.Len(t, s.xid, seenCap, "a known key empties nothing")
 	s.note(key{subject: uuid.New(), day: 2}, dbq.RecordSubjectRow{Xid: 1, Inserted: true})
 	assert.Len(t, s.xid, 1)
 }

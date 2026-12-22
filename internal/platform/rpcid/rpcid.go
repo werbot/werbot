@@ -1,10 +1,14 @@
-// Package rpcid converts ids between their API text and UUIDs.
+// Package rpcid converts values between their API form and Go: ids and
+// optional times.
 package rpcid
 
 import (
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
@@ -54,4 +58,16 @@ func Strings(ids []uuid.UUID) (out []string) {
 		out = append(out, id.String())
 	}
 	return out
+}
+
+// OptionalTime is nil for an absent timestamp and apperr.ErrInvalidArgument
+// for an out-of-range one.
+func OptionalTime(ts *timestamppb.Timestamp) (*time.Time, error) {
+	if ts == nil {
+		return nil, nil //nolint:nilnil // left out
+	}
+	if err := ts.CheckValid(); err != nil {
+		return nil, fmt.Errorf("invalid timestamp: %w", errors.Join(apperr.ErrInvalidArgument, err))
+	}
+	return new(ts.AsTime()), nil
 }

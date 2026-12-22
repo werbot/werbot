@@ -201,34 +201,52 @@ func TestStartSessionWaitingBound(t *testing.T) {
 }
 
 // Starts that wait at once never open more sessions than the limit; each
-// gets its turn as the others end.
+// gets its turn as the others end. A session stays open until the test ends
+// it, so the outcome does not depend on how fast the machine is.
 func TestStartSessionWaitKeepsLimit(t *testing.T) {
 	const limit, starts = 2, 12
 	s := newAgentStage(t)
-	ctx := context.Background()
 	run := dbtest.AgentRun(t, s.pool, s.f.OrgID, dbtest.Agent(t, s.pool, s.f.OrgID, s.f.MemberID, "a1"), 100, limit)
-	start := s.waiting(t, time.Minute)
-	var mu sync.Mutex
-	most := 0
+	start, probe := s.waiting(t, time.Minute), s.waiting(t, 2*openRetry)
+	ctx, cancel := context.WithCancel(context.Background())
+	type answer struct {
+		id  uuid.UUID
+		err error
+	}
+	answers := make(chan answer, starts)
 	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel()
 	for range starts {
 		wg.Go(func() {
 			id, err := start(ctx, run)
-			if !assert.NoError(t, err) {
-				return
-			}
-			var open int
-			assert.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM session WHERE agent_run_id = $1 AND ended_at IS NULL", run).Scan(&open))
-			mu.Lock()
-			most = max(most, open)
-			mu.Unlock()
-			time.Sleep(20 * time.Millisecond)
-			_, err = s.sys.Exec(ctx, "UPDATE session SET ended_at = now(), end_reason = 'closed' WHERE id = $1", id)
-			assert.NoError(t, err)
+			answers <- answer{id, err}
 		})
 	}
-	wg.Wait()
-	assert.Equal(t, limit, most)
+	var held []uuid.UUID // the open sessions, oldest first
+	started := func() {
+		t.Helper()
+		a := <-answers
+		require.NoError(t, a.err)
+		held = append(held, a.id)
+	}
+	open := func() (n int) {
+		t.Helper()
+		require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM session WHERE agent_run_id = $1 AND ended_at IS NULL", run).Scan(&n))
+		return n
+	}
+	for range limit {
+		started()
+	}
+	_, err := probe(ctx, run) // one more finds no slot, however late the others are
+	assertFailedPrecondition(t, err, "agent limit exceeded")
+	require.Equal(t, limit, open())
+	for range starts - limit {
+		s.exec(t, "UPDATE session SET ended_at = now(), end_reason = 'closed' WHERE id = $1", held[0])
+		held = held[1:]
+		started()
+		require.Equal(t, limit, open())
+	}
 	assert.Equal(t, starts, s.sessionsOf(t, run))
 }
 

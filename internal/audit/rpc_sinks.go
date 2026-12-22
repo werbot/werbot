@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
 // SinkHandler serves AuditSinkService; owner and admin only.
@@ -120,7 +121,7 @@ func (h *SinkHandler) Reset(ctx context.Context, req *connect.Request[werbotv1.A
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	from, err := optionalTime(req.Msg.GetFrom())
+	from, err := rpcid.OptionalTime(req.Msg.GetFrom())
 	if err == nil && from == nil {
 		err = invalid("from is required")
 	}

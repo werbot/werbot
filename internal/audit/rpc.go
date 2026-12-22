@@ -2,9 +2,7 @@ package audit
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -15,6 +13,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
 // Handler serves AuditService.
@@ -42,10 +41,10 @@ func (h *Handler) ListEvents(ctx context.Context, req *connect.Request[werbotv1.
 		}
 		f.ActorUserID = &u
 	}
-	if f.From, err = optionalTime(m.GetFrom()); err != nil {
+	if f.From, err = rpcid.OptionalTime(m.GetFrom()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	if f.To, err = optionalTime(m.GetTo()); err != nil {
+	if f.To, err = rpcid.OptionalTime(m.GetTo()); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	events, next, total, err := h.svc.ListEventsPage(ctx, p, f)
@@ -99,16 +98,4 @@ func ToProto(e Event) (*werbotv1.AuditEvent, error) {
 		out.Ip = e.IP.String()
 	}
 	return out, nil
-}
-
-// optionalTime is nil for an absent timestamp and apperr.ErrInvalidArgument for an out-of-range one.
-func optionalTime(ts *timestamppb.Timestamp) (*time.Time, error) {
-	if ts == nil {
-		return nil, nil //nolint:nilnil // no filter
-	}
-	if err := ts.CheckValid(); err != nil {
-		return nil, fmt.Errorf("invalid timestamp: %w", errors.Join(apperr.ErrInvalidArgument, err))
-	}
-	t := ts.AsTime()
-	return &t, nil
 }

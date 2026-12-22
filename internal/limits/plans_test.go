@@ -140,13 +140,13 @@ func TestPlansSource(t *testing.T) {
 	p, _ := newPlans(t, nil)
 	plan, known := p.Get(t.Context(), a)
 	assert.True(t, known)
-	assert.Equal(t, DefaultPlan(), plan)
+	assert.Equal(t, defaultPlan(), plan)
 	assert.Equal(t, sdk.Plan{Features: sdk.Features(), State: sdk.PlanActive}, plan)
 
 	assert.False(t, p.HasSource())
 	require.NoError(t, p.SetSource(src))
 	assert.True(t, p.HasSource())
-	require.ErrorIs(t, p.SetSource(newSource()), ErrPlansRegistered)
+	require.ErrorIs(t, p.SetSource(newSource()), errPlansRegistered)
 	assert.Equal(t, "a", name(t, p, a), "the first source stays")
 }
 

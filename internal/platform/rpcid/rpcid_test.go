@@ -1,11 +1,14 @@
 package rpcid
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 )
@@ -46,4 +49,17 @@ func TestOneOptionalString(t *testing.T) {
 
 	assert.Empty(t, String(nil))
 	assert.Equal(t, a.String(), String(&a))
+}
+
+func TestOptionalTime(t *testing.T) {
+	at, err := OptionalTime(nil)
+	require.NoError(t, err)
+	assert.Nil(t, at)
+	now := time.Now().UTC()
+	at, err = OptionalTime(timestamppb.New(now))
+	require.NoError(t, err)
+	assert.Equal(t, &now, at)
+	_, err = OptionalTime(&timestamppb.Timestamp{Nanos: -1})
+	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
+	assert.True(t, strings.HasPrefix(err.Error(), "invalid timestamp: "), err)
 }

@@ -2,15 +2,13 @@ package usage
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
 // GetUsage returns the people and agents active in the caller's organization.
@@ -33,25 +31,13 @@ func (s *Service) read(ctx context.Context, req *werbotv1.GetUsageRequest) (repo
 	if err != nil {
 		return report{}, err
 	}
-	from, err := optionalTime(req.GetFrom())
+	from, err := rpcid.OptionalTime(req.GetFrom())
 	if err != nil {
 		return report{}, err
 	}
-	to, err := optionalTime(req.GetTo())
+	to, err := rpcid.OptionalTime(req.GetTo())
 	if err != nil {
 		return report{}, err
 	}
 	return s.report(ctx, p, from, to)
-}
-
-// optionalTime is nil for an absent timestamp and apperr.ErrInvalidArgument
-// for an out-of-range one.
-func optionalTime(ts *timestamppb.Timestamp) (*time.Time, error) {
-	if ts == nil {
-		return nil, nil //nolint:nilnil // left out
-	}
-	if err := ts.CheckValid(); err != nil {
-		return nil, fmt.Errorf("invalid timestamp: %w", errors.Join(apperr.ErrInvalidArgument, err))
-	}
-	return new(ts.AsTime()), nil
 }

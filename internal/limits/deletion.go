@@ -35,7 +35,7 @@ func (s *Service) ForDeletion(ctx context.Context, orgID uuid.UUID) (Org, error)
 	return org, nil
 }
 
-// confirm asks the source for the plan of orgID, past the cache; DefaultPlan
+// confirm asks the source for the plan of orgID, past the cache; defaultPlan
 // without a source. invalidated reports an invalidation since the question.
 // The error names only the kind of a failure: the text of the source may hold
 // secrets.

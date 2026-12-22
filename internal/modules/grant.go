@@ -20,7 +20,7 @@ func (h *Host) Grant(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Gr
 	if !enforce || orgID == uuid.Nil {
 		return sdk.Grant{}
 	}
-	if !h.cfg.Plans.HasSource() { // DefaultPlan lacks a deprecated Module.Feature outside sdk.Features
+	if !h.cfg.Plans.HasSource() { // The plan without a source lacks a deprecated Module.Feature outside sdk.Features
 		return sdk.Grant{Enforce: true, Configure: configure}
 	}
 	plan, known := h.cfg.Plans.Get(ctx, orgID)

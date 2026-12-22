@@ -3,14 +3,13 @@ package instance
 import (
 	"context"
 	"errors"
-	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
 // Handler serves InstanceService.
@@ -65,8 +64,8 @@ func (h *Handler) ListInstanceAudit(ctx context.Context, req *connect.Request[we
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
-	from, fromErr := optionalTime(req.Msg.GetFrom())
-	to, toErr := optionalTime(req.Msg.GetTo())
+	from, fromErr := rpcid.OptionalTime(req.Msg.GetFrom())
+	to, toErr := rpcid.OptionalTime(req.Msg.GetTo())
 	if err := errors.Join(fromErr, toErr); err != nil {
 		return nil, apperr.ToConnect(err)
 	}
@@ -108,16 +107,4 @@ func toProto(o Organization) *werbotv1.InstanceOrganization {
 
 func settingsToProto(s Settings) *werbotv1.InstanceSettings {
 	return &werbotv1.InstanceSettings{OrgCreation: s.OrgCreation}
-}
-
-// optionalTime is nil for an absent timestamp and
-// apperr.ErrInvalidArgument for one out of range.
-func optionalTime(ts *timestamppb.Timestamp) (*time.Time, error) {
-	if ts == nil {
-		return nil, nil //nolint:nilnil // no bound
-	}
-	if err := ts.CheckValid(); err != nil {
-		return nil, fmt.Errorf("invalid timestamp: %w", errors.Join(apperr.ErrInvalidArgument, err))
-	}
-	return new(ts.AsTime()), nil
 }
