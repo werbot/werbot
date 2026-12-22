@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/agentic"
+	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/sshca"
 	"github.com/werbot/werbot/internal/tunnel"
@@ -36,12 +37,14 @@ func agentRef(run agentic.Run) *tunnel.AgentRef {
 }
 
 // actionGuard counts an action of the agent run of st in its start
-// transaction; nil for a person's session.
+// transaction; nil for a person's session. A session with a command passed the
+// policy with it; connector.SFTPCommand only names an SFTP session.
 func actionGuard(agents *agentic.Service, st tunnel.SessionStart) func(context.Context, pgx.Tx) error {
 	if st.AgentRunID == nil {
 		return nil
 	}
-	in := agentic.ActionInput{OrgID: st.OrgID, RunID: *st.AgentRunID, UserID: st.UserID}
+	in := agentic.ActionInput{OrgID: st.OrgID, RunID: *st.AgentRunID, UserID: st.UserID,
+		Command: st.Command != "" && st.Command != connector.SFTPCommand}
 	return func(ctx context.Context, tx pgx.Tx) error { return agents.CountAction(ctx, tx, in) }
 }
 

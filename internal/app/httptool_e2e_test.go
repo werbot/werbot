@@ -165,9 +165,9 @@ func TestHTTPRequestApprovalE2E(t *testing.T) {
 	s.imitate(t, m, limited)
 }
 
-// Five denied requests pause the run, which then sends nothing. An allowed
-// request over the same warm session does not reset the count, a new session
-// of the run does (docs/agents.md).
+// Five denied requests pause the run, which then sends nothing. Neither an
+// allowed request over the same warm session nor a new session of the run
+// resets the count (docs/agents.md).
 func TestHTTPRequestDenialsPauseRun(t *testing.T) {
 	s := startCloud(t)
 	other := s.createResource(t, s.gatewayID, "other", "site", s.up.config(""), "", false)
@@ -187,12 +187,12 @@ func TestHTTPRequestDenialsPauseRun(t *testing.T) {
 			require.Equal(t, "denied", m.request(t, http.MethodDelete, "/v2/droplets/1", "").Status)
 		}
 	}
-	deny(4)
-	inRow("running", 4)
+	deny(2)
+	inRow("running", 2)
 	res := m.call(t, "http_request", map[string]any{"resource": "other", "method": "GET", "path": "/"})
 	require.False(t, res.IsError, toolText(res))
-	inRow("running", 0)
-	deny(2)
+	assert.Equal(t, 2, s.count(t, `SELECT count(*) FROM session WHERE agent_run_id = $1`, run), "the other site is a session of its own")
+	inRow("running", 2)
 	require.Equal(t, "ok", m.request(t, http.MethodGet, "/v2/droplets", "").Status)
 	deny(2)
 	inRow("running", 4)

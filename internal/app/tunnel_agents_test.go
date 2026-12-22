@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -183,4 +184,66 @@ func TestRecordDenialRPC(t *testing.T) {
 
 	_, err := s.d.Agents.RecordDenial(context.Background(), dbtest.Org(t, s.pool), d)
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+}
+
+// Only a start that is an allowed command ends a series of denials: a shell,
+// an SFTP session and a database decide nothing when they open, nor does a
+// site (TestHTTPRequestDenialsPauseRun).
+func TestStartSessionResetsDenials(t *testing.T) {
+	s := newAgentStage(t)
+	for name, c := range map[string]struct {
+		kind, command string
+		left          int
+	}{
+		"exec":             {"exec", "ls", 0},
+		"terminal-command": {"terminal", "ls", 0},
+		"shell":            {"terminal", "", 4},
+		"sftp":             {"exec", connector.SFTPCommand, 4},
+		"database":         {"stream", "", 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, run := s.run(t, s.f.MemberID, name, 10)
+			s.exec(t, "UPDATE agent_run SET denials_in_row = 4 WHERE id = $1", run)
+			_, err := s.d.Sessions.Start(context.Background(), tunnel.SessionStart{OrgID: s.f.OrgID, GatewayID: s.f.GatewayID,
+				InstanceID: s.f.InstanceID, UserID: s.f.MemberID, ResourceID: s.f.ResourceID, ClientIP: netip.MustParseAddr("10.0.0.1"),
+				Kind: c.kind, Command: c.command, AgentRunID: &run})
+			require.NoError(t, err)
+			var actions, denials int
+			require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT actions, denials_in_row FROM agent_run WHERE id = $1", run).Scan(&actions, &denials))
+			assert.Equal(t, [2]int{1, c.left}, [2]int{actions, denials})
+		})
+	}
+}
+
+// A denial of the heartbeat, of a session's start or inside a session, is
+// audited with the run and not counted, so it does not carry a series over the
+// window; a counted one does.
+func TestHeartbeatDenialKeepsNoSeries(t *testing.T) {
+	s := newAgentStage(t)
+	ctx := context.Background()
+	_, run := s.run(t, s.f.MemberID, "a1", 10)
+	count := func() (n int) {
+		t.Helper()
+		_, err := s.d.Agents.RecordDenial(ctx, s.f.OrgID, tunnel.AgentDenial{RunID: run, Resource: "web", Command: "rm -rf /"})
+		require.NoError(t, err)
+		require.NoError(t, s.pool.QueryRow(ctx, "SELECT denials_in_row FROM agent_run WHERE id = $1", run).Scan(&n))
+		return n
+	}
+	session, err := s.startExec(s.f.MemberID, &run)
+	require.NoError(t, err)
+	count()
+	assert.Equal(t, 2, count())
+	s.exec(t, "SELECT werbot_month_partitions('audit_event', now() - interval '1 day', now())")
+	s.exec(t, "UPDATE audit_event SET created_at = created_at - interval '11 minutes' WHERE action = 'session.deny'")
+	start := tunnel.Denial{UserID: &s.f.MemberID, Resource: "web", Kind: "exec", Target: "rm -rf /", Reason: "denied", AgentRunID: &run}
+	inside := start
+	inside.SessionID = &session
+	require.NoError(t, s.d.Sessions.Deny(ctx, s.f.OrgID, []tunnel.Denial{start, inside}))
+	var starts, insides int
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE action = 'session.deny'),
+		count(*) FILTER (WHERE action = 'session.command_denied') FROM audit_event
+		WHERE data->>'agent_run_id' = $1`, run.String()).Scan(&starts, &insides))
+	require.Equal(t, [2]int{3, 1}, [2]int{starts, insides}, "the heartbeat denials name the run too")
+	assert.Equal(t, 1, count())
+	assert.Equal(t, 2, count())
 }

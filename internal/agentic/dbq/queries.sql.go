@@ -185,18 +185,20 @@ func (q *Queries) BlockedRuns(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID
 }
 
 const countAction = `-- name: CountAction :exec
-UPDATE agent_run SET actions = actions + 1, denials_in_row = 0
-WHERE org_id = $1 AND id = $2
+UPDATE agent_run SET actions = actions + 1,
+    denials_in_row = CASE WHEN $1::bool THEN 0 ELSE denials_in_row END
+WHERE org_id = $2 AND id = $3
 `
 
 type CountActionParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	Command bool
+	OrgID   uuid.UUID
+	ID      uuid.UUID
 }
 
-// An allowed action ends a series of denials.
+// An allowed command ends a series of denials; any other new session keeps it.
 func (q *Queries) CountAction(ctx context.Context, arg CountActionParams) error {
-	_, err := q.db.Exec(ctx, countAction, arg.OrgID, arg.ID)
+	_, err := q.db.Exec(ctx, countAction, arg.Command, arg.OrgID, arg.ID)
 	return err
 }
 
@@ -212,6 +214,31 @@ type DeleteAgentParams struct {
 func (q *Queries) DeleteAgent(ctx context.Context, arg DeleteAgentParams) error {
 	_, err := q.db.Exec(ctx, deleteAgent, arg.OrgID, arg.ID)
 	return err
+}
+
+const deniedWithin = `-- name: DeniedWithin :one
+SELECT EXISTS (
+    SELECT 1 FROM audit_event
+    WHERE org_id = $1 AND action = 'session.deny' AND data ? 'agent_run_id'
+      AND data->>'agent_run_id' = $2::text AND NOT data ? 'key_fingerprint'
+      AND created_at >= now() - make_interval(secs => $3::float8)
+)
+`
+
+type DeniedWithinParams struct {
+	OrgID      *uuid.UUID
+	RunID      string
+	WindowSecs float64
+}
+
+// Whether a denial of the run was counted in the last window_secs (index
+// audit_event_agent_run_idx). A denial of the gateway heartbeat is audited, not
+// counted; session.Deny gives it a key_fingerprint, which a counted one never has.
+func (q *Queries) DeniedWithin(ctx context.Context, arg DeniedWithinParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deniedWithin, arg.OrgID, arg.RunID, arg.WindowSecs)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const endRun = `-- name: EndRun :exec

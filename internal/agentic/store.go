@@ -28,6 +28,7 @@ type Store interface {
 	ActionGate(ctx context.Context, arg dbq.ActionGateParams) (dbq.ActionGateRow, error)
 	OpenRunSessions(ctx context.Context, arg dbq.OpenRunSessionsParams) (int64, error)
 	CountAction(ctx context.Context, arg dbq.CountActionParams) error
+	DeniedWithin(ctx context.Context, arg dbq.DeniedWithinParams) (bool, error)
 	SetDenials(ctx context.Context, arg dbq.SetDenialsParams) error
 	ResourceIDByName(ctx context.Context, arg dbq.ResourceIDByNameParams) (uuid.UUID, error)
 	AlertNames(ctx context.Context, arg dbq.AlertNamesParams) (dbq.AlertNamesRow, error)
