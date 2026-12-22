@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Gateway, GatewayInstance } from '#lib/gen/werbot/v1/gateway_pb.js';
 import type { AccessibleResource, Resource } from '#lib/gen/werbot/v1/resource_pb.js';
-import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, onlyKind, unhealthy, type Slot } from './dashboard';
+import { ACTIVE_PAGE, activeLabel, appsOf, mcpCallback, onlineCount, onlyKind, unhealthy, type Slot } from './dashboard';
 
 const res = (name: string, error?: string) => ({ name, health: error === undefined ? undefined : { error } }) as Resource;
 const pool = (online: boolean) => ({ online }) as Gateway;
@@ -44,4 +44,16 @@ test('onlyKind keeps the resources of one kind and passes loading and error thro
 	const failed = { state: 'error', retry: () => {} } as const;
 	expect(onlyKind(loading, 'http')).toBe(loading);
 	expect(onlyKind(failed, 'http')).toBe(failed);
+});
+
+test('the applications card lists http resources and cloud consoles, which have no kinds', () => {
+	const list = [
+		{ name: 'web', type: 'site', kinds: ['stream', 'http'] },
+		{ name: 'shell', type: 'ssh', kinds: ['terminal'] },
+		{ name: 'gcp', type: 'gcp_console', kinds: [] },
+		{ name: 'azure', type: 'azure_portal', kinds: [] }
+	] as unknown as AccessibleResource[];
+	const apps = appsOf({ state: 'ok', value: list });
+	expect(apps.state === 'ok' && apps.value.map((r) => r.name)).toEqual(['web', 'gcp', 'azure']);
+	expect(appsOf({ state: 'loading' })).toEqual({ state: 'loading' });
 });

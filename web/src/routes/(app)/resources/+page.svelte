@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { Badge, Button, EmptyState, Label, Skeleton, Table, TextField } from '#lib/ui/index.js';
 	import { resources } from '#lib/api.js';
+	import { isConsole } from '#lib/apps/console.js';
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
@@ -119,7 +120,9 @@
 					<td>
 						<Badge tone={r.credentialKind ? 'accent' : 'ghost'}>{r.credentialKind || m.resources_cred_none()}</Badge>
 					</td>
-					<td><span class="health"><HealthDot health={r.health} /><Ago ts={r.health?.checkedAt} /></span></td>
+					<td>
+						{#if isConsole(r.type)}—{:else}<span class="health"><HealthDot health={r.health} /><Ago ts={r.health?.checkedAt} /></span>{/if}
+					</td>
 					<td class="more">
 						{#if hasTerminal(types, r.type)}
 							<Button scheme="g" variant="plain" size={28} onclick={() => goto(terminalHref(r.name))}>{m.terminal_open()}</Button>

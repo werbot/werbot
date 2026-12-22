@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { isConsole } from '#lib/apps/console.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AccessibleResource } from '#lib/gen/werbot/v1/resource_pb.js';
 	import DashCard from './DashCard.svelte';
 	import DashRow from './DashRow.svelte';
 	import type { Slot } from './dashboard';
 
-	/** resources the caller may open in the browser as applications (kind http) */
+	/** resources the caller may open in the browser: applications (kind http) and cloud consoles */
 	let { accessible }: { accessible: Slot<AccessibleResource[]> } = $props();
 </script>
 
@@ -18,8 +19,9 @@
 	{#snippet children(list)}
 		<ul>
 			{#each list as r (r.id)}
-				<DashRow href={`/apps/${r.id}/open`} title={r.name} icon="external">
-					{#snippet meta()}<span>{m.apps_open_button()}</span>{/snippet}
+				{@const cloud = isConsole(r.type)}
+				<DashRow href={`/apps/${r.id}/${cloud ? 'console' : 'open'}`} title={r.name} icon={cloud ? 'cloud' : 'external'}>
+					{#snippet meta()}<span>{cloud ? m.apps_open_console() : m.apps_open_button()}</span>{/snippet}
 				</DashRow>
 			{/each}
 		</ul>

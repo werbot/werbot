@@ -6,6 +6,7 @@
 	import FormField from '#lib/FormField.svelte';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import CopyKey from '#lib/hosts/CopyKey.svelte';
+	import CopyValue from './CopyValue.svelte';
 	import type { OIDCClient } from '#lib/gen/werbot/v1/app_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { clientError, createClient, putClient, readClient, saveRequest } from './oidcClient.js';
@@ -95,13 +96,6 @@
 	onMount(load);
 </script>
 
-{#snippet value(label: string, copy: string, text: string)}
-	<div class="value">
-		<span class="cap">{label}</span>
-		<CopyKey line value={text} label={copy} failed={m.idp_oidc_copy_failed()} />
-	</div>
-{/snippet}
-
 {#if visible}
 	<SettingsCard icon="locker" title={m.idp_oidc_title()}>
 		{#if failed}
@@ -115,9 +109,9 @@
 			</div>
 		{:else}
 			<form class="body" onsubmit={save}>
-				{@render value(m.idp_oidc_client_id(), m.idp_oidc_copy_client_id(), client.clientId)}
-				{@render value(m.idp_oidc_issuer(), m.idp_oidc_copy_issuer(), client.issuer)}
-				{@render value(m.idp_oidc_discovery(), m.idp_oidc_copy_discovery(), client.discoveryUrl)}
+				<CopyValue label={m.idp_oidc_client_id()} copy={m.idp_oidc_copy_client_id()} value={client.clientId} />
+				<CopyValue label={m.idp_oidc_issuer()} copy={m.idp_oidc_copy_issuer()} value={client.issuer} />
+				<CopyValue label={m.idp_oidc_discovery()} copy={m.idp_oidc_copy_discovery()} value={client.discoveryUrl} />
 				<FormField
 					label={m.idp_oidc_redirect_uris()}
 					hint={m.idp_oidc_redirect_uris_hint()}
@@ -176,13 +170,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--miso-sp-04);
-	}
-
-	.cap {
-		font: var(--miso-font-ui-11-semi);
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--miso-txt-tertiary);
 	}
 
 	.hint {

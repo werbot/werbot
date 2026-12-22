@@ -25,7 +25,7 @@
 	import PoolsCard from '#lib/dashboard/PoolsCard.svelte';
 	import SessionsCard from '#lib/dashboard/SessionsCard.svelte';
 	import TerminalsCard from '#lib/dashboard/TerminalsCard.svelte';
-	import { ACTIVE_PAGE, activeLabel, mcpCallback, onlineCount, onlyKind, type Slot } from '#lib/dashboard/dashboard.js';
+	import { ACTIVE_PAGE, activeLabel, appsOf, mcpCallback, onlineCount, onlyKind, type Slot } from '#lib/dashboard/dashboard.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -79,7 +79,7 @@
 			() => resources.listAccessibleResources({}).then((r) => r.resources.filter((x) => x.allowed)),
 			(s) => {
 				terminals = onlyKind(s, 'terminal');
-				appList = onlyKind(s, 'http');
+				appList = appsOf(s);
 			}
 		);
 		if (manager) {

@@ -25,6 +25,7 @@ import ElasticsearchConfigForm from './ElasticsearchConfigForm.svelte';
 import McpConfigForm from './McpConfigForm.svelte';
 import SiteConfigForm from './SiteConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
+import { consoleForms } from './consoles';
 import { parsePorts } from './ports';
 import { splitList } from '#lib/resources/agentCredential.js';
 import { CLASSES } from '#lib/policies/classes.js';
@@ -43,7 +44,8 @@ export const configForms: Record<string, Component<ConfigFormProps>> = {
 	mongodb: MongoConfigForm,
 	elasticsearch: ElasticsearchConfigForm,
 	mcp: McpConfigForm,
-	site: SiteConfigForm
+	site: SiteConfigForm,
+	...consoleForms
 };
 
 export function configFormFor(type: string): Component<ConfigFormProps> {

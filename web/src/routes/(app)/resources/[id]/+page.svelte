@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { Badge, Banner, Button, InfoBlock, Skeleton, Tabs } from '#lib/ui/index.js';
 	import { gateways, resources } from '#lib/api.js';
+	import { isConsole } from '#lib/apps/console.js';
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
@@ -27,6 +28,7 @@
 	import SettingsTab from '#lib/resources/SettingsTab.svelte';
 	import LaunchHint from '#lib/resources/LaunchHint.svelte';
 	import OidcClientCard from '#lib/resources/OidcClientCard.svelte';
+	import SamlIdpCard from '#lib/resources/SamlIdpCard.svelte';
 	import { firstPort, isBuiltinPreset, launchHint, presetOf } from '#lib/resources/presets.js';
 	import { hasTerminal, terminalHref } from '#lib/terminal/socket.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -38,6 +40,8 @@
 	// the OIDC client of an application, loaded by its card
 	let oidc = $state<OIDCClient | null>();
 	const manager = $derived(page.data.session?.role === Role.OWNER || page.data.session?.role === Role.ADMIN);
+	// a cloud console: no gateway, so no health, and the SAML identity provider it trusts
+	const cloud = $derived(isConsole(resource?.type));
 	const tabOptions = $derived(resourceTabs(page.params.id ?? '', resource?.type));
 	// tools is a page of its own: ?tab=tools here falls back to settings
 	const tab = $derived(activeTab(page.url, tabOptions.filter((o) => o.value !== 'tools')));
@@ -97,7 +101,7 @@
 
 <PageHeader title={resource?.name ?? ''} breadcrumbs={[{ label: m.resources_title(), href: '/resources' }, { label: resource?.name ?? '' }]}>
 	{#snippet toolbar()}
-		{#if resource}<HealthDot health={resource.health} />{/if}
+		{#if resource && !cloud}<HealthDot health={resource.health} />{/if}
 		{#if preset}<Badge tone="accent">{m.resources_preset_badge({ name: preset.displayName || preset.name })}</Badge>{/if}
 		{#if resource?.headerSsoUnverified}<Badge tone="alert">{m.resources_site_header_sso_unverified()}</Badge>{/if}
 		{#if oidc && !oidc.pkce}<Badge tone="alert">{m.idp_oidc_pkce_off()}</Badge>{/if}
@@ -147,6 +151,9 @@
 		{/if}
 		{#if manager && resource.type === 'site'}
 			<OidcClientCard resourceId={resource.id} visible={tab === 'settings'} bind:client={oidc} />
+		{/if}
+		{#if manager && cloud && tab === 'settings'}
+			<SamlIdpCard owner={page.data.session?.role === Role.OWNER} />
 		{/if}
 	{/if}
 </PageBody>
