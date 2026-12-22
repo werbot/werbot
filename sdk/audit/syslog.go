@@ -70,7 +70,11 @@ func (c SyslogConfig) open() (syslogConn, error) {
 }
 
 // syslogAddr splits "host[:port]" (port 6514 by default) and checks both.
+// It refuses a URL: a dial error would repeat its path and query.
 func syslogAddr(address string) (host, port string, err error) {
+	if strings.ContainsAny(address, "/?#@") {
+		return "", "", errors.New("syslog address must be host[:port]")
+	}
 	host, port, err = net.SplitHostPort(address)
 	if err != nil {
 		host, port = strings.Trim(address, "[]"), "6514"

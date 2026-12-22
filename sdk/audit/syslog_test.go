@@ -182,6 +182,24 @@ func TestSyslogTLS(t *testing.T) {
 	wantFrames(t, g, err)
 }
 
+// TestSyslogAddressIsHostPort: an address with a path, a query or user info is
+// refused before anything is dialed, and the error does not repeat it.
+func TestSyslogAddressIsHostPort(t *testing.T) {
+	for _, address := range []string{"https://h:6514/leak?token=leak", "https://h", "h/leak", "h?leak", "h#leak", "leak@h", "leak:leak@h:6514", "h/leak:6514", "h:6514/leak"} {
+		c := SyslogConfig{Address: address, TLS: true}
+		for _, err := range []error{c.Validate(), SendSyslog(t.Context(), c, recs(1))} {
+			if err == nil || err.Error() != "syslog address must be host[:port]" {
+				t.Errorf("%s: err = %v", address, err)
+			}
+		}
+	}
+	for _, address := range []string{"h", "h.example.test:514", "127.0.0.1", "127.0.0.1:514", "::1", "[::1]", "[::1]:514"} {
+		if err := (SyslogConfig{Address: address, TLS: true}).Validate(); err != nil {
+			t.Errorf("%s: err = %v", address, err)
+		}
+	}
+}
+
 // TestSyslogDeliverHonoursContext: a receiver that reads to the end but
 // never closes holds SendSyslog in the close handshake; cancelling or
 // timing out ctx must end it at once, not after the 15 s delivery bound.
