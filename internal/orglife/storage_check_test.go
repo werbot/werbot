@@ -21,7 +21,7 @@ import (
 
 // TestSetStorageChecksBucket: an object of the organization is written, read and
 // deleted in the bucket under the prefix, as those of a recording are and by its
-// version, then the settings are stored, with the secret under the key of the
+// version, and its empty prefix is listed, then the settings are stored, with the secret under the key of the
 // organization, audited and told to the replicas. B is untouched.
 func TestSetStorageChecksBucket(t *testing.T) {
 	r := newStoresRig(t)
@@ -38,10 +38,17 @@ func TestSetStorageChecksBucket(t *testing.T) {
 	in.Endpoint, in.Prefix = strings.ToUpper(in.Endpoint)+"/", "rec/"
 	out := r.set(t, r.a, in)
 	lines, requests := r.fake.lines()[seen:], r.fake.Requests()[seen:]
-	require.Len(t, lines, 3)
+	require.Len(t, lines, 5)
 	object := lines[0][len("PUT "):]
 	assert.Regexp(t, "^/rec/"+r.a.ID.String()+`/[0-9a-f-]{36}/00000000\.gz$`, object)
-	assert.Equal(t, []string{"PUT " + object, "GET " + object, "POST "}, lines)
+	assert.Equal(t, []string{"PUT " + object, "GET " + object, "POST ", "GET ", "GET "}, lines)
+	for i, listing := range []string{"versions", "list-type"} {
+		query, err := url.ParseQuery(requests[3+i].Query)
+		require.NoError(t, err)
+		assert.True(t, query.Has(listing), listing)
+		assert.Equal(t, strings.TrimSuffix(object[1:], "00000000.gz"), query.Get("prefix"), listing)
+		assert.Equal(t, "10", query.Get("max-keys"), listing)
+	}
 	query, err := url.ParseQuery(requests[1].Query)
 	require.NoError(t, err)
 	require.NotEmpty(t, query.Get("versionId"))

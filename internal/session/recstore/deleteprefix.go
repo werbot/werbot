@@ -34,13 +34,20 @@ var ErrUnfinished = errors.New("ended before it was done, the next call goes on"
 // names anything else ends the call before a deletion of that page. Only what
 // the store confirms counts, and it asks for no governance bypass.
 func (s *S3) DeletePrefix(ctx context.Context, prefix string) (deleted, locked int, err error) {
+	return s.DeletePages(ctx, prefix, 0)
+}
+
+// DeletePages is DeletePrefix with pages of at most maxKeys entries, or of what
+// the store gives when that is 0. A page with more ends the call before a
+// deletion, and of an own bucket no more is read than such a page can have.
+func (s *S3) DeletePages(ctx context.Context, prefix string, maxKeys int32) (deleted, locked int, err error) {
 	full, org, err := deletablePrefix(s.prefix, prefix)
 	if err != nil {
 		return 0, 0, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.deleteLimit)
 	defer cancel()
-	d := &deletion{s: s, prefix: full, org: org, stays: map[version]int{}}
+	d := &deletion{s: s, prefix: full, org: org, maxKeys: maxKeys, stays: map[version]int{}}
 	err = d.run(ctx)
 	if over := ctx.Err(); over != nil && errors.Is(err, over) {
 		err = fmt.Errorf("%w: %w", ErrUnfinished, err)
@@ -68,6 +75,8 @@ type deletion struct {
 	s      *S3
 	prefix string
 	org    uuid.UUID
+
+	maxKeys int32 // of a page; 0: what the store gives
 
 	listed bool // a listing was answered: byKey is settled
 	byKey  bool // the store has no version listing and keeps no versions

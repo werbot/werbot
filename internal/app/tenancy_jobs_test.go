@@ -37,6 +37,7 @@ func TestOrgJobArgsCarryOrg(t *testing.T) {
 		session.QuerylogIngestArgs{Org: a, SessionID: uuid.New()},
 		session.RecordingLockArgs{OrgID: a, SessionID: uuid.New()},
 		orglife.ExportArgs{Org: a, ExportID: uuid.New()},
+		orglife.PurgeOwnArgs{Org: a},
 		hostmodules.NotifyChannelArgs{Org: a, Channel: "x"},
 	} {
 		raw, err := json.Marshal(args)

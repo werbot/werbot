@@ -22,6 +22,26 @@ var (
 	errStuck = errors.New("truncated listing that does not advance")
 )
 
+// deniedError is a listing that the bucket refused, with the permission that the
+// key needs for it.
+type deniedError struct {
+	error
+	right string
+}
+
+func (e *deniedError) Unwrap() error { return e.error }
+
+// MissingRight is the permission by the name that AWS gives it.
+func (e *deniedError) MissingRight() string { return e.right }
+
+// listFailed is codeOnly(err) of a request that needs right.
+func (s *S3) listFailed(err error, right string) error {
+	if httpStatus(err) == http.StatusForbidden {
+		return &deniedError{s.codeOnly(err), right}
+	}
+	return s.codeOnly(err)
+}
+
 // marker is where a page starts: the key and version markers of a version
 // listing, or the continuation token of an object listing. The zero marker is
 // the front.
@@ -38,14 +58,14 @@ type page struct {
 // page that names no version counts only when the object listing names nothing too.
 func (d *deletion) list(ctx context.Context, at marker) (p page, err error) {
 	if !d.byKey {
-		p, err = d.s.versions(ctx, d.prefix, at, !d.listed)
+		p, err = d.versions(ctx, at, !d.listed)
 		if errors.Is(err, errNoVersions) {
 			err = d.s.keepsNoVersions(ctx)
 			d.byKey = err == nil
 		}
 	}
 	if d.byKey {
-		p, err = d.s.objects(ctx, d.prefix, at)
+		p, err = d.objects(ctx, at)
 	}
 	if err == nil {
 		err = d.check(p)
@@ -60,50 +80,68 @@ func (d *deletion) list(ctx context.Context, at marker) (p page, err error) {
 	return p, nil
 }
 
-// check refuses a page that names anything but an object of the organization
-// under the prefix, or a version listing entry without a version: its deletion
+// check refuses a page that is longer than asked for, or names anything but an
+// object of the organization under the prefix, or a version listing entry without a version: its deletion
 // would leave a delete marker and keep the version.
 func (d *deletion) check(p page) error {
 	if len(p.entries) == 0 && p.next != (marker{}) {
 		return errStuck
 	}
+	if d.maxKeys > 0 && len(p.entries) > int(d.maxKeys) {
+		return errors.New("the listing is longer than asked for")
+	}
 	for _, o := range p.entries {
-		v := versionOf(o)
-		if !strings.HasPrefix(v[0], d.prefix) {
-			return errors.New("the listing names a key outside the prefix")
-		}
-		if org, _, ok := ParseKey(v[0]); ok && org != d.org {
-			return errors.New("the listing names a recording of another organization")
-		}
-		if !d.byKey && v[1] == "" {
-			return errors.New("the listing names an object without a version")
+		if err := d.checkEntry(versionOf(o)); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
+func (d *deletion) checkEntry(v version) error {
+	if !strings.HasPrefix(v[0], d.prefix) {
+		return errors.New("the listing names a key outside the prefix")
+	}
+	if org, _, ok := ParseKey(v[0]); ok && org != d.org {
+		return errors.New("the listing names a recording of another organization")
+	}
+	if !d.byKey && v[1] == "" {
+		return errors.New("the listing names an object without a version")
+	}
+	return nil
+}
+
 func (d *deletion) noObjects(ctx context.Context) error {
-	p, err := d.s.objects(ctx, d.prefix, marker{})
+	p, err := d.objects(ctx, marker{})
 	if err == nil && (len(p.entries) > 0 || p.next != (marker{})) {
 		err = errors.New("the version listing is empty, the object listing is not")
 	}
 	return err
 }
 
-// versions lists one page of the versions and delete markers under prefix. An
+// pageKeys is MaxKeys of a listing.
+func (d *deletion) pageKeys() *int32 {
+	if d.maxKeys == 0 {
+		return nil
+	}
+	return &d.maxKeys
+}
+
+// versions lists one page of the versions and delete markers under the prefix. An
 // answer that does not say whether it is truncated is not a listing. errNoVersions
 // answers the first request only: a store that has served a page has the listing.
-func (s *S3) versions(ctx context.Context, prefix string, at marker, first bool) (p page, err error) {
-	ctx, cancel := context.WithTimeout(ctx, s.requestLimit)
+func (d *deletion) versions(ctx context.Context, at marker, first bool) (p page, err error) {
+	ctx, cancel := context.WithTimeout(ctx, d.s.requestLimit)
 	defer cancel()
-	out, err := s.client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
-		Bucket: aws.String(s.bucket), Prefix: aws.String(prefix), KeyMarker: versionID(at[0]), VersionIdMarker: versionID(at[1]),
+	out, err := d.s.client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
+		Bucket: aws.String(d.s.bucket), Prefix: aws.String(d.prefix), MaxKeys: d.pageKeys(),
+		KeyMarker: versionID(at[0]), VersionIdMarker: versionID(at[1]),
 	})
 	switch {
 	case first && notImplemented(err):
 		return page{}, errNoVersions
 	case err != nil:
-		return page{}, s.codeOnly(err)
+		return page{}, d.s.listFailed(err, "s3:ListBucketVersions")
 	case out.IsTruncated == nil:
 		return page{}, errors.New("the answer is not a version listing")
 	}
@@ -117,17 +155,17 @@ func (s *S3) versions(ctx context.Context, prefix string, at marker, first bool)
 	return p, err
 }
 
-// objects lists one page of the objects under prefix. An answer without a key
+// objects lists one page of the objects under the prefix. An answer without a key
 // count is not a listing.
-func (s *S3) objects(ctx context.Context, prefix string, at marker) (p page, err error) {
-	ctx, cancel := context.WithTimeout(ctx, s.requestLimit)
+func (d *deletion) objects(ctx context.Context, at marker) (p page, err error) {
+	ctx, cancel := context.WithTimeout(ctx, d.s.requestLimit)
 	defer cancel()
-	out, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
-		Bucket: aws.String(s.bucket), Prefix: aws.String(prefix), ContinuationToken: versionID(at[0]),
+	out, err := d.s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+		Bucket: aws.String(d.s.bucket), Prefix: aws.String(d.prefix), MaxKeys: d.pageKeys(), ContinuationToken: versionID(at[0]),
 	})
 	switch {
 	case err != nil:
-		return page{}, s.codeOnly(err)
+		return page{}, d.s.listFailed(err, "s3:ListBucket")
 	case out.KeyCount == nil:
 		return page{}, errors.New("the answer is not an object listing")
 	}
@@ -164,7 +202,7 @@ func (s *S3) keepsNoVersions(ctx context.Context) error {
 	case notImplemented(err):
 		return nil
 	case err != nil:
-		return fmt.Errorf("versioning of the bucket: %w", s.codeOnly(err))
+		return fmt.Errorf("versioning of the bucket: %w", s.listFailed(err, "s3:GetBucketVersioning"))
 	case answer.foreign:
 		return errors.New("the answer is not a versioning configuration")
 	case out.Status != "":

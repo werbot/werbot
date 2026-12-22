@@ -84,13 +84,19 @@ func goodAnswer(r *http.Request) string {
 }
 
 // TestOwnBucketAnswerLimit: the client of an own bucket reads at most 64 KiB of
-// an answer, a little more of a deletion of one object, 4 MiB of a listing, and
-// closes it. A longer one is an error of every request, whatever
-// its beginning or its status says: nothing is stored, deleted, locked, missing
-// or empty. No name of an object makes the answer one of GetObject.
+// an answer, a little more of a deletion of one object or of a listing that was
+// asked for few, 4 MiB of any other listing, and closes it. A longer one is an
+// error of every request, whatever its beginning or its status says: nothing is
+// stored, deleted, locked, missing or empty. No name of an object makes the answer
+// one of GetObject.
 func TestOwnBucketAnswerLimit(t *testing.T) {
 	org, sess := uuid.New(), uuid.New()
 	object := recordings.Object{Key: "k?x-id=GetObject", Version: "v&x-id=GetObject"}
+	longer := map[string]int{ // when they succeed
+		"DeletePrefix": pageLimit,            // stops at its first listing
+		"DeletePages":  answerLimit + 40<<10, // of 10 entries, as the check of a bucket
+		"Delete":       answerLimit + 4<<10,  // of one object, as the check of a bucket
+	}
 	for name, f := range map[string]flood{
 		"200 good":  {status: http.StatusOK, head: goodAnswer, fill: ' '},
 		"200 blank": {status: http.StatusOK, head: text(""), fill: ' '},
@@ -115,6 +121,11 @@ func TestOwnBucketAnswerLimit(t *testing.T) {
 					assert.Zero(t, deleted+locked)
 					return err
 				},
+				"DeletePages": func() error {
+					deleted, locked, err := s.DeletePages(t.Context(), org.String()+"/", 10)
+					assert.Zero(t, deleted+locked)
+					return err
+				},
 				"LockConfig": func() error {
 					c, err := s.LockConfig(t.Context())
 					assert.Equal(t, recordings.LockConfig{}, c)
@@ -131,11 +142,8 @@ func TestOwnBucketAnswerLimit(t *testing.T) {
 			for call, run := range calls {
 				f.answers = nil
 				limit := answerLimit
-				switch {
-				case f.status == http.StatusOK && call == "DeletePrefix": // stops at its first listing
-					limit = pageLimit
-				case f.status == http.StatusOK && call == "Delete": // of one object, as the check of a bucket
-					limit += 4 << 10
+				if f.status == http.StatusOK {
+					limit = max(limit, longer[call])
 				}
 				err := run()
 				if assert.Error(t, err, call) {

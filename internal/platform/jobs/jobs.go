@@ -40,8 +40,9 @@ const (
 	// QueueOrgExport runs orglife.export, for up to 6 hours, of organizations
 	// without an own bucket.
 	QueueOrgExport = "org_export"
-	// QueueOrgExportOwn runs orglife.export of organizations with an own bucket; a
-	// slow one cannot hold up the exports of the others.
+	// QueueOrgExportOwn runs orglife.export of organizations with an own bucket and
+	// orglife.purge_own, which deletes old exports there; a slow bucket cannot hold
+	// up the exports of the others or maintenance.
 	QueueOrgExportOwn = "org_export_own"
 )
 

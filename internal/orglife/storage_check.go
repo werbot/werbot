@@ -21,8 +21,13 @@ import (
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
-// checkWait bounds one request of the check of a bucket.
-const checkWait = 5 * time.Second
+const (
+	// checkWait bounds one step of the check of a bucket.
+	checkWait = 5 * time.Second
+	// checkKeys is how many entries the check asks of a listing, whose prefix is
+	// empty: the answer to a caller who waits needs no page of 1000.
+	checkKeys = 10
+)
 
 // hostName is a DNS name in lower case without a dot at the end. Its last label
 // starts with a letter: resolvers read "1.2.3" and "0x1.2.3.4" as addresses.
@@ -100,12 +105,12 @@ func validPrefix(p string) bool {
 	return prefixPath.MatchString(p) && !strings.Contains(p, "..") && p != "./" && fs.ValidPath(strings.TrimSuffix(p, "/"))
 }
 
-// checkError is a failed check of a bucket. It names the request and the code
-// of the failure, never the cause: another party writes that.
-type checkError struct{ request, code string }
+// checkError is a failed check of a bucket. It names the step and the code of
+// the failure, never the cause: another party writes that.
+type checkError struct{ step, code string }
 
 func (e *checkError) Error() string {
-	return "storage check failed: " + e.request + ": " + e.code
+	return "storage check failed: " + e.step + ": " + e.code
 }
 
 func (e *checkError) Unwrap() error { return apperr.ErrInvalidArgument }
@@ -115,7 +120,8 @@ var errOtherContent = errors.New("the object read is not the one written")
 // check writes, reads and deletes an object in the bucket in, each within
 // checkWait, as the first chunk of a recording that no session has: with the
 // version that the bucket gave it, so a key that may not read or delete versions
-// fails here and not at the first replay. Nothing of it stays in the bucket.
+// fails here and not at the first replay. Then it lists the prefix of the object,
+// which is empty: exports are deleted by listing. Nothing of it stays in the bucket.
 // objectLeft: a default retention of the bucket refused the deletion and keeps
 // the object. An object that was written is deleted also when it cannot be read
 // or the caller is gone.
@@ -131,8 +137,8 @@ func (s *Stores) check(ctx context.Context, orgID uuid.UUID, in StorageSettings,
 		return b.Delete(ctx, orgID, id, []recordings.Object{{Key: b.Key(orgID, id, 0), Version: version}})
 	}
 	for _, step := range []struct {
-		request string
-		do      func(context.Context) error
+		name string
+		do   func(context.Context) error
 	}{
 		{"put", func(ctx context.Context) (err error) {
 			version, err = b.Put(ctx, orgID, id, 0, content)
@@ -148,20 +154,36 @@ func (s *Stores) check(ctx context.Context, orgID uuid.UUID, in StorageSettings,
 		{"delete", remove},
 	} {
 		err := s.within(ctx, step.do)
-		if err != nil && step.request == "get" {
+		if err != nil && step.name == "get" {
 			_ = s.within(context.WithoutCancel(ctx), remove) // the caller learns why the check failed
 		}
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
 		if errors.Is(err, recstore.ErrRefused) && s.retains(ctx, own) {
-			return true, nil
+			objectLeft, id, err = true, uuid.New(), nil // only an empty prefix asks for both listings
 		}
 		if err != nil {
-			return false, &checkError{step.request, checkCode(err)}
+			return false, &checkError{step.name, checkCode(err)}
 		}
 	}
-	return false, nil
+	return objectLeft, s.checkList(ctx, own, in.Prefix+orgID.String()+"/"+id.String()+"/")
+}
+
+// checkList deletes by listing under prefix, where nothing is: that takes the
+// listing of the versions and that of the objects, each with a right of its own.
+func (s *Stores) checkList(ctx context.Context, own *recstore.S3, prefix string) error {
+	err := s.within(ctx, func(ctx context.Context) error {
+		_, _, err := own.DeletePages(ctx, prefix, checkKeys)
+		return err
+	})
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		return &checkError{"list", listCode(err)}
+	}
+	return nil
 }
 
 // retains reports whether the bucket b locks every object that is written to it.
@@ -188,6 +210,18 @@ func holds(rc io.ReadCloser, want []byte) error {
 		return errOtherContent
 	}
 	return err
+}
+
+// listCode is checkCode of a listing, with the permission that a refused one
+// needs: the two listings need different ones.
+func listCode(err error) string {
+	if denied, ok := errors.AsType[interface {
+		error
+		MissingRight() string
+	}](err); ok {
+		return checkCode(err) + " (needs " + denied.MissingRight() + ")"
+	}
+	return checkCode(err)
 }
 
 // checkCode is the code of an error of recstore: the S3 code or one word.

@@ -75,7 +75,7 @@ func TestSetStorageNeedsVersions(t *testing.T) {
 		plain.refuseVersion(method)
 		plain.noVersionIDs(t)
 		assert.False(t, r.set(t, r.a, plain.settings()).TestObjectLeft, method)
-		assert.Equal(t, []string{"PUT", "GET", "POST"}, plain.methods(), method)
+		assert.Equal(t, passed, plain.methods(), method)
 		assert.Zero(t, plain.Count(""), method)
 		_, err = r.storage.Delete(owner(t, r.a))
 		require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestSetStorageObjectLeft(t *testing.T) {
 		f.LockXML, f.LockCode = tt.xml, tt.code
 		assert.False(t, r.set(t, r.a, f.settings()).TestObjectLeft, name)
 		assert.Zero(t, f.Count(""), name)
-		assert.Equal(t, []string{"PUT", "GET", "POST"}, f.methods(), name)
+		assert.Equal(t, passed, f.methods(), name)
 
 		f.Intercept = func(_ http.ResponseWriter, q *http.Request) bool {
 			if q.Method == http.MethodGet && q.URL.Query().Has("versionId") { // the bucket locks what is written

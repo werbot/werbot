@@ -214,6 +214,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},
 		cfg.AuditRetention, s.Stores, s.registries.Locks, s.Limits)...)
 	orglife.RegisterReseal(workers, pool, keys, logger)
+	periodic = append(periodic, orglife.RegisterPurge(workers, pool, s.Stores, logger)...)
 	river.AddWorker(workers, orglife.NewExports(pool, keys, s.Stores, s.Recordings, cfg.DataDir, logger))
 	s.workers, s.periodic = workers, periodic
 	return s, nil

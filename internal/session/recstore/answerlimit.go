@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 )
 
 // maxAnswer and maxPage are the most bytes of an answer of an own bucket. A page
 // is a listing of up to 1000 objects, whose keys and versions take up to 3 KiB
-// each. The XML decoder can need more than 50 times the bytes of an answer that is
+// each; one that was asked for fewer has perKey for each of them. The XML decoder can need more than 50 times the bytes of an answer that is
 // made for it, so nothing else gets the limit of a page.
 //
 // The answer to a deletion names each object of the request again, with a code
@@ -20,6 +22,7 @@ const (
 	maxAnswer = 64 << 10
 	maxPage   = 4 << 20
 	perObject = 8
+	perKey    = 4 << 10
 )
 
 // ownClient is the HTTP client of an own bucket. Another party writes the
@@ -65,7 +68,7 @@ func (c ownClient) Do(r *http.Request) (*http.Response, error) {
 	defer res.Body.Close()
 	limit := int64(maxAnswer)
 	if success {
-		limit = successLimit(operation, r.ContentLength)
+		limit = successLimit(operation, r.URL.Query(), r.ContentLength)
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(nil, res.Body, limit))
 	if err != nil {
@@ -78,11 +81,14 @@ func (c ownClient) Do(r *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
-// successLimit is the most bytes of the success of operation, for which sent
-// bytes were sent.
-func successLimit(operation string, sent int64) int64 {
+// successLimit is the most bytes of the success of operation, which was asked
+// with query and for which sent bytes were sent.
+func successLimit(operation string, query url.Values, sent int64) int64 {
 	switch operation {
 	case "ListObjectVersions", "ListObjectsV2":
+		if keys, err := strconv.ParseUint(query.Get("max-keys"), 10, 16); err == nil {
+			return min(maxAnswer+perKey*int64(keys), maxPage)
+		}
 		return maxPage
 	case "DeleteObjects":
 		return min(maxAnswer+perObject*max(sent, 0), maxPage)
