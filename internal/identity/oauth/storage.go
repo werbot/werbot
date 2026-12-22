@@ -3,6 +3,7 @@ package oauth
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -19,8 +20,9 @@ var errNoFlow = errors.New("oauth: flow not supported")
 // storage is the op.Storage (and op.DeviceAuthorizationStorage,
 // op.TokenExchangeStorage) of the provider: keys, the werbot-cli client,
 // health, the agent runs of the token exchange (agents nil: not served),
-// the IdP check of a refresh (idpCheck nil: none) and the MCP resource of
-// URL clients ("": none served).
+// the IdP check of a refresh (idpCheck nil: none), the MCP resource of URL
+// clients ("": none served) and the applications (apps nil: their clients are
+// not served).
 type storage struct {
 	pool        *pgxpool.Pool
 	keys        *Keys
@@ -29,6 +31,7 @@ type storage struct {
 	idpCheck    func(ctx context.Context, orgID, userID uuid.UUID) error
 	endRuns     func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
 	mcpResource string
+	apps        Apps
 }
 
 // endSessionRuns ends the agent runs of the CLI session id that tx revoked
@@ -66,13 +69,16 @@ func (s *storage) KeySet(context.Context) ([]op.Key, error) {
 	return set, nil
 }
 
-// GetClientByClientID implements op.OPStorage: werbot-cli, and client_id
-// URLs while MCP is served. A URL client is never fetched here: on
+// GetClientByClientID implements op.OPStorage: werbot-cli, application
+// clients while they are served, and client_id URLs while MCP is. A URL client is never fetched here: on
 // /oauth/authorize it is the document withReqInfo resolved, elsewhere (the
 // callback, the token endpoint) a client without redirect_uris.
 func (s *storage) GetClientByClientID(ctx context.Context, clientID string) (op.Client, error) {
 	if clientID == ClientCLI {
 		return s.client, nil
+	}
+	if strings.HasPrefix(clientID, AppClientPrefix) {
+		return s.appOpClient(ctx, clientID)
 	}
 	if s.mcpResource == "" {
 		return nil, oidc.ErrInvalidClient().WithDescription("unknown client")

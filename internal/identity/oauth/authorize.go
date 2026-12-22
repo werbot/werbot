@@ -33,7 +33,6 @@ func (*authRequest) GetACR() string                     { return "" }
 func (*authRequest) GetAMR() []string                   { return nil }
 func (*authRequest) GetAuthTime() time.Time             { return time.Time{} }
 func (a *authRequest) GetClientID() string              { return a.ClientID }
-func (*authRequest) GetNonce() string                   { return "" }
 func (a *authRequest) GetRedirectURI() string           { return a.RedirectUri }
 func (*authRequest) GetResponseType() oidc.ResponseType { return oidc.ResponseTypeCode }
 func (*authRequest) GetResponseMode() oidc.ResponseMode { return oidc.ResponseModeQuery }
@@ -41,12 +40,28 @@ func (a *authRequest) GetScopes() []string              { return a.Scopes }
 func (a *authRequest) GetState() string                 { return a.State }
 func (a *authRequest) Done() bool                       { return a.GetAuthRequestRow.Done }
 
+// GetNonce is the nonce of an application's request; other clients' is not stored.
+func (a *authRequest) GetNonce() string {
+	if a.Nonce == nil {
+		return ""
+	}
+	return *a.Nonce
+}
+
+// GetCodeChallenge is nil for an application's request without PKCE.
 func (a *authRequest) GetCodeChallenge() *oidc.CodeChallenge {
+	if a.CodeChallenge == "" {
+		return nil
+	}
 	return &oidc.CodeChallenge{Challenge: a.CodeChallenge, Method: oidc.CodeChallengeMethodS256}
 }
 
-// GetAudience: a URL client's tokens are for its resource (MCPResource).
+// GetAudience: a URL client's tokens are for its resource (MCPResource), an
+// application's for the application alone.
 func (a *authRequest) GetAudience() []string {
+	if a.ClientKind == ClientKindApp {
+		return []string{a.ClientID}
+	}
 	if a.ClientKind == ClientKindCIMD && a.resource() != "" {
 		return []string{a.resource()}
 	}
@@ -90,13 +105,13 @@ func hashSecret(s string) []byte {
 }
 
 // CreateAuthRequest implements op.Storage. op has already checked the client
-// and reqInfo the redirect_uri; here: PKCE S256, the scopes and the resource
-// of the client (checkClientRequest). Errors go to the (valid) redirect_uri.
+// and reqInfo the redirect_uri; here: PKCE (checkPKCE), the scopes and the
+// resource of the client (checkClientRequest). Errors go to the (valid) redirect_uri.
 func (s *storage) CreateAuthRequest(ctx context.Context, req *oidc.AuthRequest, _ string) (op.AuthRequest, error) {
-	if req.CodeChallenge == "" || req.CodeChallengeMethod != oidc.CodeChallengeMethodS256 {
-		return nil, oidc.ErrInvalidRequest().WithDescription("PKCE S256 required")
-	}
 	ri := requestInfo(ctx)
+	if err := checkPKCE(req, ri.app); err != nil {
+		return nil, err
+	}
 	a := &authRequest{GetAuthRequestRow: dbq.GetAuthRequestRow{
 		ClientID: req.ClientID, ClientKind: ClientKindCLI, RedirectUri: req.RedirectURI, CodeChallenge: req.CodeChallenge, State: req.State,
 	}}
@@ -111,7 +126,7 @@ func (s *storage) CreateAuthRequest(ctx context.Context, req *oidc.AuthRequest, 
 		var err error
 		a.ID, err = dbq.New(tx).CreateAuthRequest(ctx, dbq.CreateAuthRequestParams{
 			ClientID: a.ClientID, ClientKind: a.ClientKind, Resource: a.Resource, RedirectUri: req.RedirectURI,
-			CodeChallenge: req.CodeChallenge, Scopes: a.Scopes, State: req.State, ClientHostname: hostname, ClientIp: ri.ipPtr(),
+			CodeChallenge: req.CodeChallenge, Scopes: a.Scopes, State: req.State, ClientHostname: hostname, ClientIp: ri.ipPtr(), Nonce: a.Nonce,
 		})
 		return err
 	})
@@ -121,10 +136,22 @@ func (s *storage) CreateAuthRequest(ctx context.Context, req *oidc.AuthRequest, 
 	return a, nil
 }
 
+// checkPKCE: a challenge with method S256; only an application client whose
+// PKCE rule is off (app) may send neither.
+func checkPKCE(req *oidc.AuthRequest, app *AppClient) error {
+	if req.CodeChallenge != "" && req.CodeChallengeMethod == oidc.CodeChallengeMethodS256 {
+		return nil
+	}
+	if app != nil && !app.PKCE && req.CodeChallenge == "" && req.CodeChallengeMethod == "" {
+		return nil
+	}
+	return oidc.ErrInvalidRequest().WithDescription("PKCE S256 required")
+}
+
 // checkClientRequest sets the scopes, kind and resource of a: werbot-cli
 // has the CLI scopes and no resource; a URL client (resolved by withReqInfo)
 // scope mcp, optionally openid and offline_access (always added), and the
-// resource MCPResource once.
+// resource MCPResource once; an application client as checkAppRequest says.
 func (s *storage) checkClientRequest(ri *reqInfo, req *oidc.AuthRequest, a *authRequest) error {
 	if req.ClientID == ClientCLI {
 		if err := checkScopes(req.Scopes); err != nil {
@@ -135,6 +162,9 @@ func (s *storage) checkClientRequest(ri *reqInfo, req *oidc.AuthRequest, a *auth
 		}
 		a.Scopes = req.Scopes
 		return nil
+	}
+	if ri.app != nil && ri.app.ClientID == req.ClientID {
+		return checkAppRequest(ri, req, a)
 	}
 	if ri.cimd == nil || ri.cimd.ClientID != req.ClientID {
 		return oidc.ErrInvalidClient().WithDescription("unknown client")
@@ -174,25 +204,37 @@ func checkScopes(scopes []string) error {
 }
 
 // AuthRequestByID implements op.Storage. Ended requests are found too: op
-// needs their redirect_uri to report the end.
+// needs their redirect_uri to report the end. An application's request is
+// found only while checkAppCallback lets op redirect to it.
 func (s *storage) AuthRequestByID(ctx context.Context, id string) (op.AuthRequest, error) {
 	uid, err := uuid.Parse(id)
 	if err != nil {
 		return nil, errAuthRequestNotFound
 	}
-	return s.findAuthRequest(ctx, nil, func(q *dbq.Queries) (dbq.GetAuthRequestRow, error) { return q.GetAuthRequest(ctx, uid) })
+	a, err := s.findAuthRequest(ctx, nil, func(q *dbq.Queries) (dbq.GetAuthRequestRow, error) { return q.GetAuthRequest(ctx, uid) })
+	if err == nil {
+		err = s.checkAppCallback(ctx, a)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 // AuthRequestByCode implements op.Storage: a live request by its code's hash.
 func (s *storage) AuthRequestByCode(ctx context.Context, code string) (op.AuthRequest, error) {
 	h := hashSecret(code)
-	return s.findAuthRequest(ctx, h, func(q *dbq.Queries) (dbq.GetAuthRequestRow, error) {
+	a, err := s.findAuthRequest(ctx, h, func(q *dbq.Queries) (dbq.GetAuthRequestRow, error) {
 		r, err := q.GetAuthRequestByCode(ctx, h)
 		return dbq.GetAuthRequestRow(r), err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
-func (s *storage) findAuthRequest(ctx context.Context, codeHash []byte, get func(*dbq.Queries) (dbq.GetAuthRequestRow, error)) (op.AuthRequest, error) {
+func (s *storage) findAuthRequest(ctx context.Context, codeHash []byte, get func(*dbq.Queries) (dbq.GetAuthRequestRow, error)) (*authRequest, error) {
 	a := &authRequest{codeHash: codeHash}
 	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		var err error

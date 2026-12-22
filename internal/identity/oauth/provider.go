@@ -46,6 +46,7 @@ func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config)
 	c := &op.Config{
 		CryptoKey:             keys.CryptoKey(),
 		CodeMethodS256:        true,
+		AuthMethodPost:        true, // application clients; the others have no secret
 		GrantTypeRefreshToken: true,
 		DeviceAuthorization: op.DeviceAuthorizationConfig{
 			Lifetime: 10 * time.Minute, PollInterval: DevicePollInterval,
@@ -67,7 +68,7 @@ func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config)
 	if u, err := url.Parse(cfg.Issuer); err == nil && u.Scheme == "http" {
 		opts = append(opts, op.WithAllowInsecure())
 	}
-	st := &storage{pool: pool, keys: keys, client: cliClient{webURL: cfg.WebURL}, agents: agents, idpCheck: cfg.IdPCheck, endRuns: cfg.EndSessionRuns}
+	st := &storage{pool: pool, keys: keys, client: cliClient{webURL: cfg.WebURL}, agents: agents, idpCheck: cfg.IdPCheck, endRuns: cfg.EndSessionRuns, apps: cfg.Apps}
 	clients := cfg.Clients
 	if cfg.MCPResource != "" && clients != nil {
 		st.mcpResource = cfg.MCPResource
@@ -88,8 +89,9 @@ func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config)
 	// method: no request reaches op's own (unmerged) document.
 	mux.HandleFunc(oidc.DiscoveryEndpoint, meta)
 	mux.HandleFunc("/.well-known/oauth-authorization-server", meta)
+	logins := []string{st.client.LoginURL(""), appClient{webURL: cfg.WebURL}.LoginURL("")}
 	return &Provider{
-		handler: withReqInfo(clients, refuseNonObjectClaims(withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux)))),
+		handler: withReqInfo(clients, st, refuseNonObjectClaims(withIss(cfg.Issuer, logins, limitToken(pool, mux)))),
 		pool:    pool, users: users, agents: agents, clients: clients, webURL: cfg.WebURL, mcpResource: st.mcpResource,
 		apps: cfg.Apps, box: cfg.Box, issuer: cfg.Issuer,
 		verifier: op.NewAccessTokenVerifier(cfg.Issuer, kidKeySet{keys}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),

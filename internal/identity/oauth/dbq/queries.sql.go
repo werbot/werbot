@@ -198,8 +198,8 @@ func (q *Queries) CreateAgentProfile(ctx context.Context, arg CreateAgentProfile
 
 const createAuthRequest = `-- name: CreateAuthRequest :one
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, nonce, client_hostname, client_ip, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + interval '10 minutes')
 RETURNING id
 `
 
@@ -211,6 +211,7 @@ type CreateAuthRequestParams struct {
 	CodeChallenge  string
 	Scopes         []string
 	State          string
+	Nonce          *string
 	ClientHostname string
 	ClientIp       *netip.Addr
 }
@@ -225,6 +226,7 @@ func (q *Queries) CreateAuthRequest(ctx context.Context, arg CreateAuthRequestPa
 		arg.CodeChallenge,
 		arg.Scopes,
 		arg.State,
+		arg.Nonce,
 		arg.ClientHostname,
 		arg.ClientIp,
 	)
@@ -323,12 +325,27 @@ func (q *Queries) DeleteAuthRequest(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const denyAppRequest = `-- name: DenyAppRequest :execrows
+UPDATE oauth_auth_request SET expires_at = now()
+WHERE id = $1 AND client_kind = 'app' AND user_id IS NULL AND expires_at > now()
+`
+
+func (q *Queries) DenyAppRequest(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, denyAppRequest, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const denyAuthRequest = `-- name: DenyAuthRequest :execrows
 UPDATE oauth_auth_request SET expires_at = now()
 WHERE id = $1 AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app'
 `
 
 // The callback then sees an unfinished request: interaction_required.
+// An application's request: DenyAppRequest.
 func (q *Queries) DenyAuthRequest(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, denyAuthRequest, id)
 	if err != nil {
@@ -427,8 +444,30 @@ func (q *Queries) GetAppClient(ctx context.Context, arg GetAppClientParams) (Oid
 	return i, err
 }
 
+const getAppClientByClientID = `-- name: GetAppClientByClientID :one
+SELECT id, org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce, created_at, rotated_at FROM oidc_app_client WHERE client_id = $1
+`
+
+func (q *Queries) GetAppClientByClientID(ctx context.Context, clientID string) (OidcAppClient, error) {
+	row := q.db.QueryRow(ctx, getAppClientByClientID, clientID)
+	var i OidcAppClient
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ResourceID,
+		&i.ClientID,
+		&i.SecretCiphertext,
+		&i.KeyID,
+		&i.RedirectUris,
+		&i.Pkce,
+		&i.CreatedAt,
+		&i.RotatedAt,
+	)
+	return i, err
+}
+
 const getAuthRequest = `-- name: GetAuthRequest :one
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE id = $1
 `
@@ -443,6 +482,7 @@ type GetAuthRequestRow struct {
 	CodeChallenge string
 	Scopes        []string
 	State         string
+	Nonce         *string
 	UserID        *uuid.UUID
 	OrgID         *uuid.UUID
 	Done          bool
@@ -462,6 +502,7 @@ func (q *Queries) GetAuthRequest(ctx context.Context, id uuid.UUID) (GetAuthRequ
 		&i.CodeChallenge,
 		&i.Scopes,
 		&i.State,
+		&i.Nonce,
 		&i.UserID,
 		&i.OrgID,
 		&i.Done,
@@ -470,7 +511,7 @@ func (q *Queries) GetAuthRequest(ctx context.Context, id uuid.UUID) (GetAuthRequ
 }
 
 const getAuthRequestByCode = `-- name: GetAuthRequestByCode :one
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE code_hash = $1 AND expires_at > now()
 `
@@ -485,6 +526,7 @@ type GetAuthRequestByCodeRow struct {
 	CodeChallenge string
 	Scopes        []string
 	State         string
+	Nonce         *string
 	UserID        *uuid.UUID
 	OrgID         *uuid.UUID
 	Done          bool
@@ -503,6 +545,7 @@ func (q *Queries) GetAuthRequestByCode(ctx context.Context, codeHash []byte) (Ge
 		&i.CodeChallenge,
 		&i.Scopes,
 		&i.State,
+		&i.Nonce,
 		&i.UserID,
 		&i.OrgID,
 		&i.Done,
@@ -576,9 +619,29 @@ func (q *Queries) GetLiveCLISession(ctx context.Context, refreshHash []byte) (Ge
 	return i, err
 }
 
+const getPendingAppRequest = `-- name: GetPendingAppRequest :one
+SELECT client_id, redirect_uri, state FROM oauth_auth_request
+WHERE id = $1 AND client_kind = 'app' AND user_id IS NULL AND expires_at > now()
+`
+
+type GetPendingAppRequestRow struct {
+	ClientID    string
+	RedirectUri string
+	State       string
+}
+
+// The pending request of an application client; no row for another kind.
+func (q *Queries) GetPendingAppRequest(ctx context.Context, id uuid.UUID) (GetPendingAppRequestRow, error) {
+	row := q.db.QueryRow(ctx, getPendingAppRequest, id)
+	var i GetPendingAppRequestRow
+	err := row.Scan(&i.ClientID, &i.RedirectUri, &i.State)
+	return i, err
+}
+
 const getPendingAuthRequest = `-- name: GetPendingAuthRequest :one
 SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri FROM oauth_auth_request
 WHERE id = $1 AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app'
 `
 
 type GetPendingAuthRequestRow struct {
@@ -591,6 +654,7 @@ type GetPendingAuthRequestRow struct {
 }
 
 // client_hostname of a URL client is its client_name (CreateAuthRequest).
+// An application's request has no consent page: GetPendingAppRequest.
 func (q *Queries) GetPendingAuthRequest(ctx context.Context, id uuid.UUID) (GetPendingAuthRequestRow, error) {
 	row := q.db.QueryRow(ctx, getPendingAuthRequest, id)
 	var i GetPendingAuthRequestRow

@@ -40,18 +40,18 @@ SELECT pg_notify(@channel::text, '');
 -- name: CreateAuthRequest :one
 -- Also drops requests that ended over an hour ago (no cleanup job).
 WITH gc AS (DELETE FROM oauth_auth_request WHERE expires_at < now() - interval '1 hour')
-INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, client_hostname, client_ip, expires_at)
-VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @client_hostname, @client_ip, now() + interval '10 minutes')
+INSERT INTO oauth_auth_request (client_id, client_kind, resource, redirect_uri, code_challenge, scopes, state, nonce, client_hostname, client_ip, expires_at)
+VALUES (@client_id, @client_kind, @resource, @redirect_uri, @code_challenge, @scopes, @state, @nonce, @client_hostname, @client_ip, now() + interval '10 minutes')
 RETURNING id;
 
 -- name: GetAuthRequest :one
 -- No expiry filter: op needs redirect_uri to report an ended request.
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE id = @id;
 
 -- name: GetAuthRequestByCode :one
-SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, user_id, org_id,
+SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
 FROM oauth_auth_request WHERE code_hash = @code_hash AND expires_at > now();
 
@@ -64,8 +64,10 @@ DELETE FROM oauth_auth_request WHERE id = @id;
 
 -- name: GetPendingAuthRequest :one
 -- client_hostname of a URL client is its client_name (CreateAuthRequest).
+-- An application's request has no consent page: GetPendingAppRequest.
 SELECT client_id, client_hostname, client_ip, scopes, client_kind, redirect_uri FROM oauth_auth_request
-WHERE id = @id AND user_id IS NULL AND expires_at > now();
+WHERE id = @id AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app';
 
 -- name: ApproveAuthRequest :execrows
 -- agent_id: the agent a URL client acts as; NULL for werbot-cli.
@@ -74,8 +76,10 @@ WHERE id = @id AND user_id IS NULL AND expires_at > now();
 
 -- name: DenyAuthRequest :execrows
 -- The callback then sees an unfinished request: interaction_required.
+-- An application's request: DenyAppRequest.
 UPDATE oauth_auth_request SET expires_at = now()
-WHERE id = @id AND user_id IS NULL AND expires_at > now();
+WHERE id = @id AND user_id IS NULL AND expires_at > now()
+  AND client_kind <> 'app';
 
 -- name: ConsumeAuthRequest :one
 -- Of concurrent exchanges of one code exactly one deletes the row.
@@ -262,3 +266,15 @@ RETURNING client_id;
 -- name: DeleteAppClient :one
 DELETE FROM oidc_app_client WHERE resource_id = @resource_id AND org_id = @org_id
 RETURNING client_id;
+
+-- name: GetAppClientByClientID :one
+SELECT * FROM oidc_app_client WHERE client_id = @client_id;
+
+-- name: GetPendingAppRequest :one
+-- The pending request of an application client; no row for another kind.
+SELECT client_id, redirect_uri, state FROM oauth_auth_request
+WHERE id = @id AND client_kind = 'app' AND user_id IS NULL AND expires_at > now();
+
+-- name: DenyAppRequest :execrows
+UPDATE oauth_auth_request SET expires_at = now()
+WHERE id = @id AND client_kind = 'app' AND user_id IS NULL AND expires_at > now();
