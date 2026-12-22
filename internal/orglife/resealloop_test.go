@@ -1,6 +1,7 @@
 package orglife
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -10,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
 // TestResealPace: soon while something is left, then hourly, and daily after a
@@ -94,4 +97,40 @@ func TestKeepResealed(t *testing.T) {
 	}
 	assert.Contains(t, run(), "stored secrets of all organizations are sealed with their own keys")
 	assert.Equal(t, r.box.KeyID(), r.resealedKeyID(t))
+}
+
+// TestKeepResealedFirstLookFails: the jobs that wait for another try run at
+// the first look that goes through, not only when the very first one does.
+// Later looks leave them waiting.
+func TestKeepResealedFirstLookFails(t *testing.T) {
+	r := newRig(t)
+	c := r.client(t, r.keys(t, r.box), slog.New(slog.DiscardHandler))
+	both := func(state string) []string {
+		return []string{r.a.ID.String() + " " + state, r.b.ID.String() + " " + state}
+	}
+	wait := func() {
+		t.Helper()
+		r.exec(t, "UPDATE river_job SET state = 'scheduled', scheduled_at = now() + interval '1 day' WHERE kind = 'orglife.reseal'")
+		require.ElementsMatch(t, both("scheduled"), r.queued(t))
+	}
+	_, err := EnqueueReseal(t.Context(), r.pool, c, r.box.KeyID(), false)
+	require.NoError(t, err)
+	wait()
+
+	log := &bytes.Buffer{}
+	l := looker{pool: r.pool, client: c, keyID: r.box.KeyID(), logger: slog.New(slog.NewTextHandler(log, nil)), now: true}
+	owner := dbtest.OwnerPool(t, r.pool)
+	_, err = owner.Exec(t.Context(), "ALTER TABLE installation RENAME resealed_key_id TO away")
+	require.NoError(t, err)
+	assert.False(t, l.look(t.Context()))
+	assert.Contains(t, log.String(), "cannot tell which stored secrets still have the installation key")
+	assert.ElementsMatch(t, both("scheduled"), r.queued(t), "rolled back")
+	_, err = owner.Exec(t.Context(), "ALTER TABLE installation RENAME away TO resealed_key_id")
+	require.NoError(t, err)
+
+	assert.False(t, l.look(t.Context()))
+	assert.ElementsMatch(t, both("available"), r.queued(t))
+	wait()
+	assert.False(t, l.look(t.Context()))
+	assert.ElementsMatch(t, both("scheduled"), r.queued(t), "the running server lets them wait")
 }

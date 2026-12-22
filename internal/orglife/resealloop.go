@@ -24,25 +24,40 @@ const (
 // It logs what it finds when that changes, and every quietWait while something
 // is left.
 func KeepResealed(ctx context.Context, pool *pgxpool.Pool, client *river.Client[pgx.Tx], keyID string, logger *slog.Logger) {
-	var p pace
-	var said report
-	for now := true; ; {
-		left, err := EnqueueReseal(ctx, pool, client, keyID, now)
-		if ctx.Err() != nil {
-			return
-		}
-		if !errors.Is(err, errElsewhere) {
-			now = false
-			if said.changed(left, err, time.Now()) {
-				said.log(ctx, logger)
-			}
-		}
+	l := looker{pool: pool, client: client, keyID: keyID, logger: logger, now: true}
+	for p := (pace{}); ; {
+		settled := l.look(ctx)
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(p.next(left == 0 && err == nil)):
+		case <-time.After(p.next(settled)):
 		}
 	}
+}
+
+// looker is what KeepResealed keeps between two looks.
+type looker struct {
+	pool   *pgxpool.Pool
+	client *river.Client[pgx.Tx]
+	keyID  string
+	logger *slog.Logger
+	now    bool // no look has gone through since the start
+	said   report
+}
+
+// look calls EnqueueReseal once and reports whether nothing is left.
+func (l *looker) look(ctx context.Context) (settled bool) {
+	left, err := EnqueueReseal(ctx, l.pool, l.client, l.keyID, l.now)
+	if ctx.Err() != nil {
+		return false
+	}
+	if !errors.Is(err, errNoLook) {
+		l.now = false
+	}
+	if !errors.Is(err, errElsewhere) && l.said.changed(left, err, time.Now()) {
+		l.said.log(ctx, l.logger)
+	}
+	return left == 0 && err == nil
 }
 
 // pace is the wait between two looks: a minute that doubles up to an hour

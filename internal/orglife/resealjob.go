@@ -91,8 +91,13 @@ func (w *resealWorker) Work(ctx context.Context, job *river.Job[ResealArgs]) err
 	return river.JobSnooze(resealAgain)
 }
 
-// errElsewhere means that another server is looking for secrets right now.
-var errElsewhere = errors.New("orglife: another server is looking")
+var (
+	// errNoLook means that a look did not go through: it queued and changed
+	// nothing.
+	errNoLook = errors.New("orglife: look for secrets to move")
+	// errElsewhere is the errNoLook of a server while another one is looking.
+	errElsewhere = errors.New("orglife: another server is looking")
+)
 
 // resealLock is the advisory lock of a look: "WERBOT" + 2, after
 // db.BootstrapLock.
@@ -132,7 +137,7 @@ func EnqueueReseal(ctx context.Context, pool *pgxpool.Pool, client *river.Client
 		return err
 	})
 	if err != nil {
-		return 0, fmt.Errorf("orglife: look for secrets to move: %w", err)
+		return 0, fmt.Errorf("%w: %w", errNoLook, err)
 	}
 	return left, unclear
 }
