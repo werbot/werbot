@@ -41,19 +41,20 @@ var (
 )
 
 // EnsureAgent returns the sponsor's agent of that name, creating it on first
-// use (audit agent.create only then). The sponsor must be a member of orgID.
+// use (audit agent.create only then), when the plan has room for one more:
+// else sdk.ErrLimitReached. The sponsor must be a member of orgID.
 func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, name string) (Agent, error) {
 	if err := checkName(name); err != nil {
 		return Agent{}, err
 	}
-	var out Agent
-	err := s.tx(ctx, orgID, sponsorID, func(st *dbq.Queries, tx pgx.Tx) error {
-		row, err := st.InsertAgent(ctx, dbq.InsertAgentParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name,
+	out, err := s.agentByName(ctx, orgID, sponsorID, name)
+	if !errors.Is(err, pgx.ErrNoRows) { // an agent that exists needs no plan
+		return out, err
+	}
+	org := s.cfg.PlanLimits.For(ctx, orgID)
+	err = s.tx(ctx, orgID, sponsorID, func(st *dbq.Queries, tx pgx.Tx) error {
+		row, created, err := insertOrGetAgent(ctx, st, tx, org, dbq.InsertAgentParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name,
 			Limits: []byte("{}"), CreatedBy: &sponsorID})
-		created := err == nil
-		if errors.Is(err, pgx.ErrNoRows) { // the name exists: another call created it
-			row, err = st.GetAgentByName(ctx, dbq.GetAgentByNameParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name})
-		}
 		if err != nil {
 			return err
 		}
@@ -67,6 +68,19 @@ func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, n
 		return Agent{}, errSponsorNotFound
 	}
 	return out, err
+}
+
+// agentByName reads the sponsor's agent of that name; none is pgx.ErrNoRows.
+func (s *Service) agentByName(ctx context.Context, orgID, sponsorID uuid.UUID, name string) (Agent, error) {
+	var row dbq.Agent
+	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
+		row, err = newStore(rd).GetAgentByName(ctx, dbq.GetAgentByNameParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name})
+		return err
+	})
+	if err != nil {
+		return Agent{}, err
+	}
+	return toAgent(row)
 }
 
 // StartRun starts a run of agent a for its sponsor (audit agent.run.start).

@@ -15,6 +15,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/mcpserver"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -38,13 +39,17 @@ type oauthAgents struct {
 
 // StartAgentRun creates the sponsor's agent name on first use and starts a
 // run linked to cliSessionID. A frozen or locked agent stays apperr.ErrPermissionDenied, a
-// session revoked meanwhile apperr.ErrUnauthenticated (both OAuth invalid_grant); any other
+// session revoked meanwhile apperr.ErrUnauthenticated, a new agent the plan has no room for
+// *limits.LimitError without what wraps it (all three OAuth invalid_grant); any other
 // error is logged and answered without details.
 func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string, cliSessionID *uuid.UUID) (agentID, runID uuid.UUID, expiresAt time.Time, err error) {
 	agent, err := a.agents.EnsureAgent(ctx, orgID, userID, name)
 	var run agentic.Run
 	if err == nil {
 		run, err = a.agents.StartRun(ctx, agent, client, reason, cliSessionID)
+	}
+	if limit, ok := errors.AsType[*limits.LimitError](err); ok {
+		return uuid.Nil, uuid.Nil, time.Time{}, limit
 	}
 	switch {
 	case errors.Is(err, apperr.ErrPermissionDenied):

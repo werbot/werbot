@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/agentic/dbq"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
@@ -94,7 +95,8 @@ type Config struct {
 	// revoked (oauth.RevokeAgentProfiles): freezing an agent calls it, then
 	// ends the runs of those sessions; nil only in agentic's unit tests.
 	RevokeProfiles func(ctx context.Context, tx pgx.Tx, orgID, agentID, actor uuid.UUID, reason string) ([]uuid.UUID, error)
-	Channels       ChannelQueue // nil: no approval channels
+	Channels       ChannelQueue    // nil: no approval channels
+	PlanLimits     *limits.Service // nil: no limit of agents
 }
 
 // Service manages the agents and runs of organizations.

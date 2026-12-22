@@ -112,18 +112,10 @@ func (s *Service) PreviewAgent(ctx context.Context, orgID, sponsorID uuid.UUID, 
 	if err := checkName(name); err != nil {
 		return Limits{}, err
 	}
-	var row dbq.Agent
-	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(rd *dbx.Read) (err error) {
-		row, err = newStore(rd).GetAgentByName(ctx, dbq.GetAgentByNameParams{OrgID: orgID, SponsorUserID: sponsorID, Name: name})
-		return err
-	})
+	a, err := s.agentByName(ctx, orgID, sponsorID, name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Limits{}.WithDefaults(), nil
 	}
-	if err != nil {
-		return Limits{}, err
-	}
-	a, err := toAgent(row)
 	if err != nil {
 		return Limits{}, err
 	}

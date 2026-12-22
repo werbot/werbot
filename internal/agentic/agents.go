@@ -76,7 +76,8 @@ func (s *Service) ListAgents(ctx context.Context, p principal.Principal) ([]Agen
 
 // CreateAgent creates an agent (audit agent.create). A member creates only
 // own agents; owner and admin name any member as sponsor. A taken name is
-// ErrAlreadyExists, a sponsor outside the organization ErrNotFound.
+// ErrAlreadyExists, a sponsor outside the organization ErrNotFound, no room
+// left in the plan sdk.ErrLimitReached.
 func (s *Service) CreateAgent(ctx context.Context, p principal.Principal, in CreateAgentInput) (AgentView, error) {
 	if err := person(p); err != nil {
 		return AgentView{}, err
@@ -92,9 +93,10 @@ func (s *Service) CreateAgent(ctx context.Context, p principal.Principal, in Cre
 	if err != nil {
 		return AgentView{}, err
 	}
+	org := s.cfg.PlanLimits.For(ctx, p.OrgID)
 	var out AgentView
 	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
-		row, err := st.InsertAgent(ctx, dbq.InsertAgentParams{OrgID: p.OrgID, SponsorUserID: sponsor, Name: in.Name,
+		row, err := insertAgent(ctx, st, tx, org, dbq.InsertAgentParams{OrgID: p.OrgID, SponsorUserID: sponsor, Name: in.Name,
 			Limits: limits, CreatedBy: &p.UserID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errAgentExists
@@ -117,8 +119,8 @@ func (s *Service) CreateAgent(ctx context.Context, p principal.Principal, in Cre
 
 // UpdateAgent changes the limits or status of an agent p manages (audit
 // agent.update); limits apply to new runs only. Freezing revokes the agent's
-// profiles in the same transaction. Another sponsor's agent is
-// ErrNotFound for a member.
+// profiles in the same transaction, unfreezing needs room in the plan
+// (sdk.ErrLimitReached). Another sponsor's agent is ErrNotFound for a member.
 func (s *Service) UpdateAgent(ctx context.Context, p principal.Principal, in UpdateAgentInput) (AgentView, error) {
 	if err := person(p); err != nil {
 		return AgentView{}, err
@@ -127,10 +129,14 @@ func (s *Service) UpdateAgent(ctx context.Context, p principal.Principal, in Upd
 	if err != nil {
 		return AgentView{}, err
 	}
+	org := s.statusLimits(ctx, p.OrgID, in.Status)
 	var out AgentView
 	err = s.tx(ctx, p.OrgID, p.UserID, func(st *dbq.Queries, tx pgx.Tx) error {
 		row, err := lockAgent(ctx, st, p, in.ID)
 		if err != nil {
+			return err
+		}
+		if err := checkUnfreeze(ctx, tx, org, row, in.Status); err != nil {
 			return err
 		}
 		stored, status := limits, cmp.Or(in.Status, row.Status)

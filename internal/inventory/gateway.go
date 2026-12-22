@@ -2,22 +2,18 @@ package inventory
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/inventory/dbq"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
@@ -85,6 +81,8 @@ type Gateways struct {
 	ca     CertIssuer
 	box    *secretbox.Box
 	webURL string // WERBOT_WEB_URL: the relay URL of a pool starts with it
+
+	PlanLimits *limits.Service // nil: no limit of pools; set before the first Create
 }
 
 // NewGateways creates Gateways; box seals the pool host keys, webURL is
@@ -93,9 +91,14 @@ func NewGateways(pool *pgxpool.Pool, ca CertIssuer, box *secretbox.Box, webURL s
 	return &Gateways{pool: pool, ca: ca, box: box, webURL: webURL}
 }
 
+// gatewayAdmin is the caller when it may manage gateways: an owner or admin.
+func gatewayAdmin(ctx context.Context) (principal.Principal, error) {
+	return principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
+}
+
 // admin runs fn in the caller's organization; only owners and admins pass.
 func (g *Gateways) admin(ctx context.Context, fn func(principal.Principal, *dbq.Queries, pgx.Tx) error) error {
-	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
+	p, err := gatewayAdmin(ctx)
 	if err != nil {
 		return err
 	}
@@ -116,56 +119,6 @@ func userActor(ctx context.Context, p principal.Principal) actor {
 func (a actor) audit(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, action, targetType string, id uuid.UUID, data map[string]any) error {
 	return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorUserID: a.user, ActorKind: a.kind, Action: action,
 		TargetType: targetType, TargetID: id.String(), IP: a.ip, Data: data})
-}
-
-// newHostKey returns a fresh ed25519 pool host key in OpenSSH PEM, sealed.
-func (g *Gateways) newHostKey() (ciphertext []byte, keyID string, err error) {
-	_, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, "", err
-	}
-	blk, err := gossh.MarshalPrivateKey(priv, "")
-	if err != nil {
-		return nil, "", err
-	}
-	return g.box.Seal(pem.EncodeToMemory(blk))
-}
-
-// poolCreated hands unassigned resources to the first pool of the organization and audits the pool.
-// The lock waits for transactions that saved a resource without a pool (see pickGateway).
-func poolCreated(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a actor, orgID, id uuid.UUID, name string) error {
-	if err := st.LockOrgPools(ctx, orgID); err != nil {
-		return err
-	}
-	if _, err := st.AssignUnpooledResources(ctx, dbq.AssignUnpooledResourcesParams{GatewayID: id, OrgID: orgID}); err != nil {
-		return err
-	}
-	return a.audit(ctx, tx, orgID, "gateway.create", "gateway", id, map[string]any{"name": name})
-}
-
-// Create adds a pool with a new host key. The first pool of the organization
-// takes every resource without one.
-func (g *Gateways) Create(ctx context.Context, name string) (Gateway, error) {
-	if n := utf8.RuneCountInString(name); n < 1 || n > maxGatewayName {
-		return Gateway{}, invalid("gateway name must be 1 to %d characters", maxGatewayName)
-	}
-	var out Gateway
-	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
-		ct, keyID, err := g.newHostKey()
-		if err != nil {
-			return err
-		}
-		row, err := st.CreateGateway(ctx, dbq.CreateGatewayParams{OrgID: p.OrgID, Name: name, HostKeyCiphertext: ct, HostKeyKeyID: keyID})
-		if isUniqueViolation(err) {
-			return fmt.Errorf("gateway name already used: %w", apperr.ErrAlreadyExists)
-		}
-		if err != nil {
-			return err
-		}
-		out = Gateway{ID: row.ID, OrgID: p.OrgID, Name: name, CreatedAt: row.CreatedAt, Relay: row.Relay, RelayURL: g.relayURL(row.ID, row.Relay)}
-		return poolCreated(ctx, st, tx, userActor(ctx, p), p.OrgID, row.ID, name)
-	})
-	return out, err
 }
 
 func toInstance(r dbq.ListInstancesRow) Instance {
