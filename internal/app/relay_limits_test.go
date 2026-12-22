@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,7 +20,9 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/limits"
+	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -116,6 +119,35 @@ func TestRelayLimitOfPlan(t *testing.T) {
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.NotErrorIs(t, refused(gone, a), sdk.ErrLimitReached, "a limit that cannot be read is not a full plan")
+}
+
+// TestServicesRelayFollowsOrgPlan: the relay of a server takes its limit from
+// the source of plans, each organization its own. The plan is asked before the
+// pool, so a pool that does not exist tells them apart.
+func TestServicesRelayFollowsOrgPlan(t *testing.T) {
+	s, src := newStage4(t, slog.New(slog.DiscardHandler)), newPlanSource()
+	require.NoError(t, s.d.Plans.SetSource(src))
+	a, b := dbtest.Seed(t, s.pool), dbtest.Seed(t, s.pool)
+	mux := http.NewServeMux()
+	mux.Handle("GET /v1/ssh/{pool_id}", clientip.Middleware(nil)(s.d.Relay.SSHHandler()))
+	open := func(f dbtest.Fixture) (status int, body string) {
+		p := f.Principal(f.MemberID)
+		p.AuthMethod = principal.AuthMethodOAuth
+		req := httptest.NewRequestWithContext(principal.With(t.Context(), p), http.MethodGet, "/v1/ssh/"+uuid.NewString(), nil)
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		return res.Code, res.Body.String()
+	}
+	status, body := open(a)
+	require.Equal(t, http.StatusNotFound, status, "positive control: %s", body)
+
+	src.set(a.OrgID, sdk.Plan{Limits: map[sdk.Limit]int64{sdk.LimitRelayConnections: 0}})
+	s.d.Plans.Invalidate(a.OrgID)
+	status, body = open(a)
+	assert.Equal(t, http.StatusTooManyRequests, status)
+	assert.Equal(t, "plan limit reached: relay_connections\n", body)
+	status, body = open(b)
+	assert.Equal(t, http.StatusNotFound, status, "the plan of A is not the one of B: %s", body)
 }
 
 // secondOrgPool gives the second organization of client a pool with a running

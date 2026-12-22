@@ -42,7 +42,9 @@ var (
 
 // EnsureAgent returns the sponsor's agent of that name, creating it on first
 // use (audit agent.create only then), when the plan has room for one more:
-// else sdk.ErrLimitReached. The sponsor must be a member of orgID.
+// else sdk.ErrLimitReached. The sponsor must be a member of orgID. While a
+// lock would refuse the new agent's runs it is not created: errLocked, as
+// StartRun returns it.
 func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, name string) (Agent, error) {
 	if err := checkName(name); err != nil {
 		return Agent{}, err
@@ -59,6 +61,10 @@ func (s *Service) EnsureAgent(ctx context.Context, orgID, sponsorID uuid.UUID, n
 			return err
 		}
 		if out, err = toAgent(row); err != nil || !created {
+			return err
+		}
+		// After the insert, which waits for the limit: a lock set meanwhile counts.
+		if _, err := openGate(ctx, st, orgID, out.ID); err != nil {
 			return err
 		}
 		return audit(ctx, tx, orgID, "user", &sponsorID, "agent.create", "agent", out.ID,

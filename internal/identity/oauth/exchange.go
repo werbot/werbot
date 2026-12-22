@@ -52,8 +52,9 @@ var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 // answer invalid_grant, any other error is a server error; either way no
 // token is issued.
 // EnsureAgent returns the sponsor's agent of an MCP client's name, creating
-// it on first use; PreviewAgent the name and limits it would have, creating
-// nothing.
+// it on first use, unless a lock holds the sponsor or all agents
+// (apperr.ErrPermissionDenied); PreviewAgent the name and limits it would
+// have, creating nothing.
 type Agents interface {
 	StartAgentRun(ctx context.Context, orgID, userID uuid.UUID, name, client, reason string, cliSessionID *uuid.UUID) (agentID, runID uuid.UUID, expiresAt time.Time, err error)
 	EnsureAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (agentID uuid.UUID, err error)

@@ -17,14 +17,8 @@ import (
 // the shared body of StartRun and RunForSession. cliSessionID is the CLI
 // session that opens the run (nil: none); its revoke ends the run.
 func startRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, agentID uuid.UUID, client, reason string, cliSessionID *uuid.UUID) (Run, error) {
-	g, err := st.AgentGate(ctx, dbq.AgentGateParams{OrgID: orgID, AgentID: agentID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Run{}, errAgentNotFound
-	}
+	g, err := openGate(ctx, st, orgID, agentID)
 	if err != nil {
-		return Run{}, err
-	}
-	if err := gate(g.Status, g.Locked); err != nil {
 		return Run{}, err
 	}
 	if err := lockRunSession(ctx, st, orgID, cliSessionID); err != nil {
@@ -51,6 +45,19 @@ func startRun(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID, agentID uu
 	return run, auditlog.Write(ctx, tx, auditlog.Event{OrgID: &orgID, ActorUserID: &g.SponsorUserID, ActorKind: "user",
 		Action: "agent.run.start", TargetType: "agent_run", TargetID: run.ID.String(), IP: clientip.From(ctx), Data: data,
 		ActorAgentID: &agentID})
+}
+
+// openGate reads the state of agent agentID for a new run and refuses a
+// frozen or locked one.
+func openGate(ctx context.Context, st *dbq.Queries, orgID, agentID uuid.UUID) (dbq.AgentGateRow, error) {
+	g, err := st.AgentGate(ctx, dbq.AgentGateParams{OrgID: orgID, AgentID: agentID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return g, errAgentNotFound
+	}
+	if err != nil {
+		return g, err
+	}
+	return g, gate(g.Status, g.Locked)
 }
 
 // lockRunSession locks the CLI session cliSessionID (nil: none) the run is

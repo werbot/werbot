@@ -65,7 +65,7 @@ func (a oauthAgents) StartAgentRun(ctx context.Context, orgID, userID uuid.UUID,
 
 // EnsureAgent returns the sponsor's agent of an MCP client at consent: one
 // per sponsor and client name (mcpserver.AgentName), created on first use.
-// A frozen agent gets no new client session.
+// A frozen agent gets no new client session, a locked sponsor no new agent.
 func (a oauthAgents) EnsureAgent(ctx context.Context, orgID, userID uuid.UUID, clientName string) (uuid.UUID, error) {
 	agent, err := a.agents.EnsureAgent(ctx, orgID, userID, mcpserver.AgentName("", clientName))
 	switch {

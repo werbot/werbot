@@ -129,7 +129,7 @@ func TestOrgRetentionResumes(t *testing.T) {
 	defer cancel()
 	reads := 0
 	holds := func(ctx context.Context) ([]recordings.Window, error) {
-		if reads++; reads == 5 { // both tables of two days are done
+		if reads++; reads == 9 { // both tables of two days are done, two reads each
 			cancel()
 		}
 		return nil, ctx.Err()
@@ -190,7 +190,7 @@ func TestOrgRetentionGapBound(t *testing.T) {
 	e.plans.days[e.a] = 30
 	reads := 0
 	holds := func(context.Context) ([]recordings.Window, error) {
-		if reads++; reads <= 2 {
+		if reads++; reads <= 4 { // the first day of both tables, before and after its DELETE
 			return []recordings.Window{{OrgID: e.a, From: e.ago(70)}}, nil
 		}
 		return nil, nil

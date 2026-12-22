@@ -90,6 +90,24 @@ func TestOAuthAgentsLimit(t *testing.T) {
 	}
 }
 
+// refused asks the token endpoint for a run of agent name and expects the
+// refusal with these texts.
+func (r *agentRig) refused(t *testing.T, name string, code int, oauthErr, description string) {
+	t.Helper()
+	var out struct {
+		AccessToken string `json:"access_token"`
+		Error       string `json:"error"`
+		Description string `json:"error_description"`
+	}
+	got := r.post(t, "/oauth/token", url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"},
+		"subject_token": {r.token}, "subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"},
+		"scope": {"agent:" + name}, "audience": {oauth.Audience}, "werbot_client": {"claude-code"}}, true, &out)
+	assert.Equal(t, code, got)
+	assert.Equal(t, oauthErr, out.Error)
+	assert.Equal(t, description, out.Description)
+	assert.Empty(t, out.AccessToken)
+}
+
 // TestStartRunAgentLimit: the token endpoint of a running server answers a
 // new agent over the limit with invalid_grant and the text of the refusal; an
 // existing agent gets its run. A run that fails for another reason is a
@@ -99,22 +117,7 @@ func TestStartRunAgentLimit(t *testing.T) {
 	r.runToken(t, "claude") // positive control
 	setOrgLimits(t, r.sys, 1, sdk.LimitActiveAgents)
 
-	refused := func(name string, code int, oauthErr, description string) {
-		t.Helper()
-		var out struct {
-			AccessToken string `json:"access_token"`
-			Error       string `json:"error"`
-			Description string `json:"error_description"`
-		}
-		got := r.post(t, "/oauth/token", url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"},
-			"subject_token": {r.token}, "subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"},
-			"scope": {"agent:" + name}, "audience": {oauth.Audience}, "werbot_client": {"claude-code"}}, true, &out)
-		assert.Equal(t, code, got)
-		assert.Equal(t, oauthErr, out.Error)
-		assert.Equal(t, description, out.Description)
-		assert.Empty(t, out.AccessToken)
-	}
-	refused("codex", http.StatusBadRequest, "invalid_grant", agentLimitText)
+	r.refused(t, "codex", http.StatusBadRequest, "invalid_grant", agentLimitText)
 	assert.Equal(t, 1, countRows(t, r.sys, "SELECT count(*) FROM agent"))
 	assert.Equal(t, 1, countRows(t, r.sys, "SELECT count(*) FROM agent_run"))
 
@@ -122,7 +125,26 @@ func TestStartRunAgentLimit(t *testing.T) {
 
 	_, err := r.sys.Exec(t.Context(), `UPDATE agent SET limits = '{"max_rows": 100001}'`) // out of range: the start fails
 	require.NoError(t, err)
-	refused("claude", http.StatusInternalServerError, "server_error", "agent run not started")
+	r.refused(t, "claude", http.StatusInternalServerError, "server_error", "agent run not started")
+}
+
+// TestStartRunLockedLeavesNoAgent: the token endpoint of a running server
+// answers a locked sponsor's new agent as it does an existing one, and the
+// refused starts take no place of the plan.
+func TestStartRunLockedLeavesNoAgent(t *testing.T) {
+	r := startAgentRig(t)
+	r.runToken(t, "claude") // positive control
+	setOrgLimits(t, r.sys, 3, sdk.LimitActiveAgents)
+	_, err := r.sys.Exec(t.Context(), "INSERT INTO lock (org_id, target_type, target_id, reason) SELECT org_id, 'user', user_id, 'stop' FROM membership")
+	require.NoError(t, err)
+	for _, name := range []string{"claude", "one", "two", "three", "four"} {
+		r.refused(t, name, http.StatusBadRequest, "invalid_grant", "agent is frozen or locked")
+	}
+	assert.Equal(t, 1, countRows(t, r.sys, "SELECT count(*) FROM agent"))
+	assert.Equal(t, 1, countRows(t, r.sys, "SELECT count(*) FROM agent_run"))
+	_, err = r.sys.Exec(t.Context(), "DELETE FROM lock")
+	require.NoError(t, err)
+	r.runToken(t, "one")
 }
 
 // TestExistingAccessNotCut: once the limits are below what the organization

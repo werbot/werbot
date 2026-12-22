@@ -61,9 +61,6 @@ func NewOrgRetention(pool *pgxpool.Pool, setting time.Duration, keep PlanKeep, h
 	return &OrgRetention{pool: pool, setting: setting, keep: keep, holds: holds, logger: logger, slice: orgTurnSlice, limit: orgTurnLimit}
 }
 
-// errPlanLonger means that the term of the plan grew while a day was deleted.
-var errPlanLonger = errors.New("the plan keeps longer now")
-
 // eventTable is audit_event or query_event.
 type eventTable struct {
 	name   string
@@ -179,16 +176,14 @@ func (r *OrgRetention) shorter(d time.Duration) bool {
 // up to cutoff and the holds; deleted is false when none was left.
 func (r *OrgRetention) deleteDays(ctx context.Context, o *orgPass, cutoff func(pgx.Tx) (time.Time, error)) (deleted bool, err error) {
 	for i, table := range eventTables {
-		var windows []recordings.Window
-		if r.holds != nil {
-			if windows, err = r.holds(ctx); err != nil {
-				return false, fmt.Errorf("hold windows: %w", err)
-			}
+		windows, err := r.windows(ctx)
+		if err != nil {
+			return false, err
 		}
 		var n int64
 		pass := o.tables[i]
 		if err := dbx.System(ctx, r.pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
-			n, err = deleteByPlan(ctx, tx, o.id, table, &pass, cutoff, windows)
+			n, err = r.deleteChecked(ctx, tx, o.id, table, &pass, cutoff, windows)
 			return err
 		}); err != nil {
 			return false, fmt.Errorf("%s: %w", table.name, err)
@@ -200,53 +195,34 @@ func (r *OrgRetention) deleteDays(ctx context.Context, o *orgPass, cutoff func(p
 	return deleted, nil
 }
 
-// deleteByPlan is deleteDay up to cutoff. It asks for the cutoff again after
-// the DELETE: a plan that was invalidated or keeps longer by then is an error,
-// which rolls the day and its export.gap back.
-func deleteByPlan(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable, pass *tablePass, cutoff func(pgx.Tx) (time.Time, error), windows []recordings.Window) (int64, error) {
-	before, err := cutoff(tx)
-	if err != nil {
-		return 0, err
-	}
-	n, err := deleteDay(ctx, tx, orgID, table, pass, before, windows)
-	if err != nil || n == 0 {
-		return 0, err
-	}
-	again, err := cutoff(tx)
-	if err == nil && again.Before(before) {
-		err = errPlanLonger
-	}
-	return n, err
-}
-
 // deleteDay deletes the rows of orgID in table of the UTC day of the oldest
 // one, if that is before the time given and no window holds it. The first
 // time in a run it tells the sinks of the organization what they lose, up to
 // the end of the run (Ruling G11). A sink that is reset or gets another
 // category later in the run is not told of the days deleted after that.
-func deleteDay(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable, pass *tablePass, before time.Time, windows []recordings.Window) (int64, error) {
+func deleteDay(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable, pass *tablePass, before time.Time, windows []recordings.Window) (deletedDay, error) {
 	if pass.told && pass.until.Before(before) {
 		before = pass.until
 	}
 	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '"+orgLockTimeout+"'"); err != nil {
-		return 0, err
+		return deletedDay{}, err
 	}
 	oldest, event, err := oldestDay(ctx, tx, orgID, table, before, len(windows) > 0)
 	if err != nil {
-		return 0, err
+		return deletedDay{}, err
 	}
 	before = beforeHolds(windows, orgID, event, before)
 	if !oldest.Before(before) {
-		return 0, nil
+		return deletedDay{}, nil
 	}
 	if !pass.told {
 		sinks, err := dbq.New(tx).ListSinkCursors(ctx)
 		if err != nil {
-			return 0, err
+			return deletedDay{}, err
 		}
 		sinks = slices.DeleteFunc(sinks, func(s dbq.ListSinkCursorsRow) bool { return s.OrgID != orgID })
 		if err := writeGaps(ctx, tx, table.name, table.stream, before, sinks); err != nil {
-			return 0, err
+			return deletedDay{}, err
 		}
 		pass.told, pass.until = true, before
 	}
@@ -256,13 +232,14 @@ func deleteDay(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable
 		to = before
 	}
 	tag, err := tx.Exec(ctx, "DELETE FROM "+table.name+" WHERE org_id = $1 AND created_at >= $2 AND created_at < $3", orgID, from, to)
-	return tag.RowsAffected(), err
+	return deletedDay{rows: tag.RowsAffected(), event: event, to: to}, err
 }
 
 // oldestDay returns when the oldest row of orgID in table was written and, if
 // there are holds, the earliest time of an event written on that UTC day: an
-// event of query_event can be written days after it happened. Without a row
-// before the time given oldest is that time.
+// event of query_event can be written days after it happened. Without holds
+// event is not read and zero. Without a row before the time given oldest is
+// that time.
 func oldestDay(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable, before time.Time, holds bool) (oldest, event time.Time, err error) {
 	err = tx.QueryRow(ctx, "SELECT created_at FROM "+table.name+" WHERE org_id = $1 AND created_at < $2 ORDER BY created_at LIMIT 1",
 		orgID, before).Scan(&oldest)
@@ -270,7 +247,7 @@ func oldestDay(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, table eventTable
 		return before, before, nil
 	}
 	if err != nil || !holds {
-		return oldest, oldest, err
+		return oldest, time.Time{}, err
 	}
 	err = tx.QueryRow(ctx, "SELECT min("+table.at+") FROM "+table.name+" WHERE org_id = $1 AND created_at >= $2 AND created_at < $3",
 		orgID, oldest, utcDay(oldest).Add(day)).Scan(&event)

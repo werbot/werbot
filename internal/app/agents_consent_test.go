@@ -17,7 +17,8 @@ import (
 // TestOAuthAgentsConsent: the consent adapter names the agent of an MCP
 // client by mcpserver.AgentName, one per sponsor and name; PreviewAgent
 // reports an existing agent's limits; a frozen agent is refused
-// (FailedPrecondition) and other errors pass through.
+// (FailedPrecondition), a new one of a locked sponsor too (PermissionDenied),
+// and other errors pass through.
 func TestOAuthAgentsConsent(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	sys := dbtest.SystemPool(t, pool)
@@ -57,6 +58,19 @@ func TestOAuthAgentsConsent(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrFailedPrecondition)
 	assert.ErrorContains(t, err, "agent is frozen")
 	assert.Equal(t, uuid.Nil, frozen)
+
+	b := dbtest.Seed(t, pool)
+	f.Lock(t, pool, "agents_of_user", &f.OwnerID)
+	kept, err := a.EnsureAgent(ctx, f.OrgID, f.OwnerID, "[Claude Code]")
+	require.NoError(t, err, "a lock leaves the consent to an existing agent")
+	assert.Equal(t, other, kept)
+	locked, err := a.EnsureAgent(ctx, f.OrgID, f.OwnerID, "Codex")
+	require.ErrorIs(t, err, apperr.ErrPermissionDenied)
+	require.ErrorContains(t, err, "agent is locked")
+	assert.Equal(t, uuid.Nil, locked)
+	assert.Equal(t, 2, countRows(t, sys, "SELECT count(*) FROM agent WHERE org_id = $1", f.OrgID), "no agent of a locked sponsor")
+	_, err = a.EnsureAgent(ctx, b.OrgID, b.OwnerID, "Codex")
+	require.NoError(t, err, "the lock of A is not the one of B")
 
 	_, err = a.EnsureAgent(ctx, f.OrgID, uuid.New(), "x")
 	require.ErrorIs(t, err, apperr.ErrNotFound, "a sponsor outside the organization: agentic's error")

@@ -169,7 +169,7 @@ func TestOrgRetentionHoldDuringRun(t *testing.T) {
 	e.plans.days[e.a] = 30
 	reads := 0
 	holds := func(context.Context) ([]recordings.Window, error) {
-		if reads++; reads <= 2 { // the first day of both tables
+		if reads++; reads <= 4 { // the first day of both tables, before and after its DELETE
 			return nil, nil
 		}
 		return []recordings.Window{{OrgID: e.a}}, nil
