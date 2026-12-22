@@ -107,11 +107,15 @@ func exportDue(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 
 // GetExport returns one export.
 func (h *ExportHandler) GetExport(ctx context.Context, req *connect.Request[werbotv1.GetExportRequest]) (*connect.Response[werbotv1.GetExportResponse], error) {
+	p, err := principal.RequireRole(ctx, principal.RoleOwner)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
 	id, err := uuid.Parse(req.Msg.GetId())
 	if err != nil {
 		return nil, apperr.ToConnect(invalid("id: not a UUID"))
 	}
-	out, err := h.exports(ctx, "id = $2", id)
+	out, err := h.exports(ctx, p, "id = $2", id)
 	if err == nil && len(out) == 0 {
 		err = apperr.ErrNotFound
 	}
@@ -123,19 +127,19 @@ func (h *ExportHandler) GetExport(ctx context.Context, req *connect.Request[werb
 
 // ListExports returns the newest maxListed exports.
 func (h *ExportHandler) ListExports(ctx context.Context, _ *connect.Request[werbotv1.ListExportsRequest]) (*connect.Response[werbotv1.ListExportsResponse], error) {
-	out, err := h.exports(ctx, "true ORDER BY created_at DESC, id DESC LIMIT $2", maxListed)
+	p, err := principal.RequireRole(ctx, principal.RoleOwner)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	out, err := h.exports(ctx, p, "true ORDER BY created_at DESC, id DESC LIMIT $2", maxListed)
 	if err != nil {
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.ListExportsResponse{Exports: out}), nil
 }
 
-// exports are those of the caller's organization that cond, with arg as $2, selects.
-func (h *ExportHandler) exports(ctx context.Context, cond string, arg any) (out []*werbotv1.OrgExport, err error) {
-	p, err := principal.RequireRole(ctx, principal.RoleOwner)
-	if err != nil {
-		return nil, err
-	}
+// exports are those of the organization of p that cond, with arg as $2, selects.
+func (h *ExportHandler) exports(ctx context.Context, p principal.Principal, cond string, arg any) (out []*werbotv1.OrgExport, err error) {
 	err = dbx.InOrgReadOnly(ctx, h.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, "SELECT "+exportFields+" FROM org_export WHERE org_id = $1 AND "+cond, p.OrgID, arg)
 		if err != nil {

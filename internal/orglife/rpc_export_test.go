@@ -242,6 +242,11 @@ func TestGetExport(t *testing.T) {
 		_, err = get(as(t, r.a, role), h, id)
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), role)
 	}
+	for ctx, want := range map[context.Context]connect.Code{owner(t, r.a): connect.CodeInvalidArgument,
+		as(t, r.a, principal.RoleAdmin): connect.CodePermissionDenied, t.Context(): connect.CodeUnauthenticated} {
+		_, err = h.GetExport(ctx, connect.NewRequest(&werbotv1.GetExportRequest{Id: "x"}))
+		assert.Equal(t, want, connect.CodeOf(err), "who asks comes before what is asked")
+	}
 	r.requireBUntouched(t)
 }
 
