@@ -5,27 +5,22 @@ import (
 	"crypto/hkdf"
 	"crypto/sha256"
 	"log/slog"
-	"net/http"
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
-	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/agentic"
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/audit/export"
-	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/identity/oidclogin"
-	"github.com/werbot/werbot/internal/identity/sso"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/limits"
 	hostmodules "github.com/werbot/werbot/internal/modules"
@@ -64,45 +59,6 @@ func DisableFeedDownloads() {
 		feedsConfig.BlocklistURL, feedsConfig.GeoIPURL = closed, closed+"%s"
 		lookupTXT = noTXT
 	})
-}
-
-// policyResources is the inventory as a policy.ResourceSource.
-type policyResources struct{ inv *inventory.Service }
-
-func (p policyResources) PolicyResources(ctx context.Context, orgID uuid.UUID) ([]policy.SnapshotResource, error) {
-	rs, err := p.inv.List(ctx, orgID, nil)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]policy.SnapshotResource, len(rs))
-	for i, r := range rs {
-		out[i] = policy.SnapshotResource{ID: r.ID, Name: r.Name, Type: r.Type, Labels: r.Labels, Host: endpointHost(r),
-			AgentReadonly: r.AgentReadonlyStatus == "ok"}
-		if c, ok := r.Config.(databaseConfig); ok {
-			out[i].Database = c.GetDatabase()
-		}
-		if c, ok := r.Config.(secretTablesConfig); ok {
-			out[i].SecretTables = c.GetSecretTables()
-		}
-	}
-	return out, nil
-}
-
-// databaseConfig is the config of a type with a default database.
-type databaseConfig interface{ GetDatabase() string }
-
-// secretTablesConfig is the config of a type with secret table globs; a
-// type may have them without a database (mongodb, elasticsearch).
-type secretTablesConfig interface{ GetSecretTables() []string }
-
-// endpointHost is the host of the endpoint of r; "" when its type has none
-// or its config is not decoded.
-func endpointHost(r inventory.Resource) string {
-	t, ok := connector.Lookup(r.Type)
-	if !ok || t.Endpoint == nil || r.Config == nil {
-		return ""
-	}
-	return t.Endpoint(r.Config).Host
 }
 
 // policyBindings is the access service as a policy.BindingSource.
@@ -267,30 +223,4 @@ func oidcConfig(cfg config.Config) oidclogin.Config {
 	hash, _ := hkdf.Key(sha256.New, cfg.SecretKey, nil, "werbot-oidc-hash", 32)
 	block, _ := hkdf.Key(sha256.New, cfg.SecretKey, nil, "werbot-oidc-block", 32)
 	return oidclogin.Config{WebURL: cfg.WebURL, SecureCookies: cfg.Env != "development", HashKey: hash, BlockKey: block}
-}
-
-// mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
-// PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
-// CAService, OrganizationService, InstanceService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
-// connector (/api/sso/) login routes on mux.
-func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
-	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
-	mux.Handle(werbotv1connect.NewResourcePresetServiceHandler(inventory.NewPresetHandler(s.Inventory), opts...))
-	mux.Handle(werbotv1connect.NewAccessServiceHandler(access.NewHandler(s.Access), opts...))
-	mux.Handle(werbotv1connect.NewApprovalPolicyServiceHandler(access.NewApprovalPolicyHandler(s.Access), opts...))
-	mux.Handle(werbotv1connect.NewAccessRequestServiceHandler(access.NewAccessRequestHandler(s.Access), opts...))
-	mux.Handle(werbotv1connect.NewLockServiceHandler(access.NewLockHandler(s.Access), opts...))
-	mux.Handle(werbotv1connect.NewPolicyServiceHandler(policy.NewHandler(s.Policy), opts...))
-	mux.Handle(werbotv1connect.NewSessionServiceHandler(s.sessionHandler(), opts...))
-	mux.Handle(werbotv1connect.NewAuditServiceHandler(audit.NewHandler(s.Audit), opts...))
-	mux.Handle(werbotv1connect.NewAuditSinkServiceHandler(audit.NewSinkHandler(s.Sinks), opts...))
-	mux.Handle(werbotv1connect.NewSecretStoreServiceHandler(credential.NewSecretStoreHandler(s.Credential), opts...))
-	mux.Handle(werbotv1connect.NewAgentServiceHandler(newAgentHandler(s), opts...))
-	mux.Handle(werbotv1connect.NewIdentityProviderServiceHandler(oidclogin.NewIdentityProviderHandler(s.IdPs, s.OIDC), opts...))
-	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))
-	s.mountOrganizations(mux, opts...)
-	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
-	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
-	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))
-	mux.Handle("/api/sso/", sso.Handler(s.Identity, s.pool, s.OIDC))
 }
