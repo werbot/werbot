@@ -36,6 +36,47 @@ func TestDBTestIsNotSuperuser(t *testing.T) {
 	assert.Equal(t, "werbot_app", role)
 }
 
+// failedTB is a test that has failed, for a cleanup that asks, while the real
+// test passes.
+type failedTB struct{ testing.TB }
+
+func (failedTB) Failed() bool { return true }
+
+// TestNewDrops: the database goes with its test, a failed one included;
+// TESTDB_KEEP keeps that of a failed test.
+func TestNewDrops(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	owner := dbtest.LoginPool(t, pool) // the login owns every test database
+	for _, tc := range []struct {
+		name, keep   string
+		failed, kept bool
+	}{
+		{name: "passed"},
+		{name: "failed", failed: true},
+		{name: "passed, TESTDB_KEEP", keep: "1"},
+		{name: "failed, TESTDB_KEEP", keep: "1", failed: true, kept: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("TESTDB_KEEP", tc.keep)
+			var name string
+			t.Run("inner", func(t *testing.T) {
+				var tb testing.TB = t
+				if tc.failed {
+					tb = failedTB{t}
+				}
+				p, _ := dbtest.New(tb)
+				name = p.Config().ConnConfig.Database
+			})
+			var exists bool
+			require.NoError(t, owner.QueryRow(t.Context(),
+				"SELECT EXISTS (SELECT FROM pg_database WHERE datname = $1)", name).Scan(&exists))
+			_, err := owner.Exec(t.Context(), "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize())
+			require.NoError(t, err)
+			assert.Equal(t, tc.kept, exists, "the database is there after its test")
+		})
+	}
+}
+
 // rolePoolTest checks that open gives a pool running as role that closes
 // with the test that opened it.
 func rolePoolTest(t *testing.T, open func(testing.TB, *pgxpool.Pool) *pgxpool.Pool, role string) {

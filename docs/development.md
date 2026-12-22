@@ -132,7 +132,7 @@ Start the local database first: `make dev-db`. The fast checks run on any machin
 
 | Command | What it runs | Needs |
 |---|---|---|
-| `make test` | Go unit and integration tests | `make dev-db`; `TESTDB_PORT` picks another local Postgres |
+| `make test` | Go unit and integration tests | `make dev-db`; `TESTDB_PORT` picks another local Postgres, `TESTDB_KEEP=1` keeps the database of a failed test |
 | `(cd web && bun run test:unit)` | Vitest unit tests of the web UI | Bun |
 | `make lint` | linters | Go, Bun |
 | `make tenancy` | cross-tenant cases of every `werbot.v1` RPC (`test/tenancy`); CI job `tenancy` | `make dev-db` (localhost:27432) |

@@ -51,7 +51,7 @@ const rolesLock int64 = 0x574552424f540004
 // and returns a db.Open pool (statement_timeout 30s, as in production) and its URL.
 func New(t testing.TB) (pool *pgxpool.Pool, url string) {
 	t.Helper()
-	conf := pgtestdb.Custom(t, cluster, migrator{})
+	conf := pgtestdb.Custom(dropTB{t}, cluster, migrator{})
 	url = conf.URL()
 	pool, err := db.Open(context.Background(), url)
 	if err != nil {
@@ -62,6 +62,13 @@ func New(t testing.TB) (pool *pgxpool.Pool, url string) {
 	t.Cleanup(pool.Close)
 	return pool, url
 }
+
+// dropTB hides a failed test from pgtestdb, which keeps the database of one:
+// mutation runs fail on purpose and fill the test server. TESTDB_KEEP (any
+// value) keeps it for a look inside.
+type dropTB struct{ testing.TB }
+
+func (t dropTB) Failed() bool { return os.Getenv("TESTDB_KEEP") != "" && t.TB.Failed() }
 
 type migrator struct{}
 
