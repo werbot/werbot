@@ -26,7 +26,7 @@ When several enabled rules cover a session, it gets the detectors of all of them
 
 **Test on sample** in the editor masks a text of at most 64 KiB with the rule as it stands, without saving anything; in Hash mode it uses a random key, so its labels differ from the sessions'.
 
-Creating, changing and deleting a rule ask for your second factor again and are audited as `pii_rule.create`, `pii_rule.update` and `pii_rule.delete` with the rule's name, mode, detectors and custom detector names (never their expressions). A change applies to sessions that start once the gateways have the new snapshot. A person's running session keeps the rules it started with; an agent's warm `mcp` or `db_query` session closes when the gateway gets the change, and the run's next call opens a new session under the new rules (the run itself goes on). An agent's `ssh_exec` already running finishes with the rules it started with. The API is `werbot.ee.v1.PIIService` (`ListRules`, `CreateRule`, `UpdateRule`, `DeleteRule`, `TestRule`).
+Creating, changing and deleting a rule ask for your second factor again and are audited as `pii_rule.create`, `pii_rule.update` and `pii_rule.delete` with the rule's name, mode, detectors and custom detector names (never their expressions). A change applies to sessions that start once the gateways have the new snapshot. A person's running session keeps the rules it started with. If no rule covered it at its start, it stays unmasked until it ends, even if a new rule, a changed label or a new team member brings it under a rule later, and it may run on a gateway without the module. To end such a session, use **Terminate** on its page. In contrast, an agent's warm `mcp` or `db_query` session closes when the gateway gets the change, and the run's next call opens a new session under the new rules (the run itself goes on). An agent's `ssh_exec` already running finishes with the rules it started with. The API is `werbot.ee.v1.PIIService` (`ListRules`, `CreateRule`, `UpdateRule`, `DeleteRule`, `TestRule`).
 
 ## Detectors
 
@@ -68,7 +68,7 @@ If masking fails during a session (an error, a reply the gateway cannot pass thr
 
 ## Gateways
 
-Once the organization has an enabled rule, its sessions open only on gateway instances that run the module. A pool without one refuses them with `Gateway pool is missing a required module, contact your administrator` ([mixed pools](/enterprise/#mixed-gateway-pools)). A gateway that cannot read the rules refuses the organization's sessions until a later snapshot succeeds; one that cannot get the Hash key refuses the sessions of Hash rules with `PII filter failed`.
+A session that an enabled rule covers opens only on gateway instances that run the module. A pool without one refuses it with `Gateway pool is missing a required module, contact your administrator` ([mixed pools](/enterprise/#mixed-gateway-pools)). PII masking does not limit where other sessions open. A gateway with the module that cannot read the rules refuses the organization's sessions until a later snapshot succeeds; one that cannot get the Hash key refuses the sessions of Hash rules with `PII filter failed`.
 
 Metrics of the gateways: `werbot_ee_pii_matches_total{detector}` (values masked) and `werbot_ee_pii_part_errors_total` (rule sets the gateway could not read). They count, and never hold a value.
 
