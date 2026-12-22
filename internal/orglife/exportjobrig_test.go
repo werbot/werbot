@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertest"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +23,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
+	"github.com/werbot/werbot/internal/tenancy"
 )
 
 // fakeRecordings stands for session.Recordings; internal/app tests the real one.
@@ -84,6 +87,7 @@ type jobRig struct {
 	ofA, ofB ExportArgs
 	stateOfB string // of the last look
 	worker   *Exports
+	river    *river.Client[pgx.Tx] // takes the jobs of worker and runs none
 }
 
 func newJobRig(t *testing.T) *jobRig {
@@ -92,8 +96,23 @@ func newJobRig(t *testing.T) *jobRig {
 		rec: &fakeRecordings{chunks: map[uuid.UUID][]string{}, fail: map[uuid.UUID]error{}}}
 	r.ofA, r.ofB = r.pending(t, r.a), r.pending(t, r.b)
 	r.worker = r.exports(r.stores)
+	r.river = r.newClient(t, r.worker)
 	r.stateOfB = r.state(t, r.b)
 	return r
+}
+
+// newClient is the River client of a server with worker, not started. Its purges do
+// nothing: newPurgeRig has the real ones.
+func (r *jobRig) newClient(t *testing.T, worker *Exports) *river.Client[pgx.Tx] {
+	t.Helper()
+	logger := slog.New(slog.NewTextHandler(r.log, nil))
+	workers := river.NewWorkers()
+	river.AddWorker(workers, worker)
+	river.AddWorker(workers, river.WorkFunc(func(context.Context, *river.Job[PurgeArgs]) error { return nil }))
+	river.AddWorker(workers, river.WorkFunc(func(context.Context, *river.Job[PurgeOwnArgs]) error { return nil }))
+	c, err := jobs.NewClient(r.pool, workers, nil, logger, tenancy.Middleware(tenancy.SystemJobs, logger))
+	require.NoError(t, err)
+	return c
 }
 
 // exports is the worker of the server of stores.
@@ -123,7 +142,7 @@ func (r *jobRig) record(t *testing.T, tn dbtest.Tenant, kind string, chunks ...s
 
 // work runs attempt attempt of the export of a in queue.
 func (r *jobRig) work(ctx context.Context, e *Exports, a ExportArgs, queue string, attempt int) error {
-	return e.Work(ctx, &river.Job[ExportArgs]{JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: 5, Queue: queue}, Args: a})
+	return e.Work(rivertest.WorkContext(ctx, r.river), &river.Job[ExportArgs]{JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: 5, Queue: queue}, Args: a})
 }
 
 // first runs the first attempt in the queue of the installation.

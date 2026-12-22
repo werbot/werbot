@@ -398,7 +398,9 @@ func (UnimplementedOrgStorageServiceHandler) DeleteStorage(context.Context, *con
 type OrgExportServiceClient interface {
 	// Queues an export. Needs a fresh second factor. One export in 24 hours,
 	// failed ones do not count: ResourceExhausted "next export possible at
-	// <RFC 3339 time in UTC>: too many requests".
+	// <RFC 3339 time in UTC>: too many requests". While one is pending or running:
+	// FailedPrecondition "an export of the organization is not finished yet: failed
+	// precondition".
 	StartExport(context.Context, *connect.Request[v1.StartExportRequest]) (*connect.Response[v1.StartExportResponse], error)
 	GetExport(context.Context, *connect.Request[v1.GetExportRequest]) (*connect.Response[v1.GetExportResponse], error)
 	// The newest 100 exports, the newest first.
@@ -463,7 +465,9 @@ func (c *orgExportServiceClient) ListExports(ctx context.Context, req *connect.R
 type OrgExportServiceHandler interface {
 	// Queues an export. Needs a fresh second factor. One export in 24 hours,
 	// failed ones do not count: ResourceExhausted "next export possible at
-	// <RFC 3339 time in UTC>: too many requests".
+	// <RFC 3339 time in UTC>: too many requests". While one is pending or running:
+	// FailedPrecondition "an export of the organization is not finished yet: failed
+	// precondition".
 	StartExport(context.Context, *connect.Request[v1.StartExportRequest]) (*connect.Response[v1.StartExportResponse], error)
 	GetExport(context.Context, *connect.Request[v1.GetExportRequest]) (*connect.Response[v1.GetExportResponse], error)
 	// The newest 100 exports, the newest first.

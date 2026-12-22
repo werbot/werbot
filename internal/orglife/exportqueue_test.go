@@ -2,7 +2,6 @@ package orglife
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -16,18 +15,13 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/jobs"
-	"github.com/werbot/werbot/internal/tenancy"
 	"github.com/werbot/werbot/sdk"
 )
 
 // server starts River as one more server does.
 func (r *jobRig) server(t *testing.T) *river.Client[pgx.Tx] {
 	t.Helper()
-	logger := slog.New(slog.NewTextHandler(r.log, nil))
-	workers := river.NewWorkers()
-	river.AddWorker(workers, r.exports(r.replica(t)))
-	c, err := jobs.NewClient(r.pool, workers, nil, logger, tenancy.Middleware(tenancy.SystemJobs, logger))
-	require.NoError(t, err)
+	c := r.newClient(t, r.exports(r.replica(t)))
 	require.NoError(t, c.Start(context.WithoutCancel(t.Context())))
 	t.Cleanup(func() { _ = c.Stop(context.WithoutCancel(t.Context())) })
 	return c

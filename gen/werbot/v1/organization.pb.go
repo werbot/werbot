@@ -954,10 +954,13 @@ func (x *DeleteStorageResponse) GetRecordingsLeft() int64 {
 }
 
 type OrgExport struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Status      string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"` // pending, running, ready, failed, expired
-	Bytes       int64                  `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"`  // size in the storage, encrypted; 0 until the export is ready
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// pending, running, ready, failed, expired. An export that becomes ready
+	// replaces older ones: they are expired at once. Up to two stay ready: the
+	// newest and, when it is another one, the one with the fewest skipped recordings.
+	Status      string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Bytes       int64                  `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"` // size in the storage, encrypted; 0 until the export is ready
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	ExpiresAt   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`       // end of the download; unset until the export is ready
 	RequestedBy string                 `protobuf:"bytes,6,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"` // user id; empty: the user was deleted
@@ -969,10 +972,13 @@ type OrgExport struct {
 	// archive; its manifest.json lists them with the reasons. Known once the
 	// export is ready.
 	SkippedRecordings int32 `protobuf:"varint,8,opt,name=skipped_recordings,json=skippedRecordings,proto3" json:"skipped_recordings,omitempty"`
-	// Why a failed export failed: too_slow, too_large, key_lost, interrupted, failed
-	// or the code of a storage error: an S3 code or a word such as timeout. Empty
-	// with any other status.
-	FailureCode   string `protobuf:"bytes,9,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
+	// Why a failed export failed: too_slow, too_large, disk_full (of the server),
+	// key_lost, interrupted, failed or the code of a storage error: an S3 code or a
+	// word such as timeout. Empty with any other status.
+	FailureCode string `protobuf:"bytes,9,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
+	// Id of the export that replaced this one when it became ready. Empty unless it
+	// expired before its time.
+	ReplacedBy    string `protobuf:"bytes,10,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1066,6 +1072,13 @@ func (x *OrgExport) GetSkippedRecordings() int32 {
 func (x *OrgExport) GetFailureCode() string {
 	if x != nil {
 		return x.FailureCode
+	}
+	return ""
+}
+
+func (x *OrgExport) GetReplacedBy() string {
+	if x != nil {
+		return x.ReplacedBy
 	}
 	return ""
 }
@@ -1383,7 +1396,7 @@ const file_werbot_v1_organization_proto_rawDesc = "" +
 	"\x10test_object_left\x18\x03 \x01(\bR\x0etestObjectLeft\"\x16\n" +
 	"\x14DeleteStorageRequest\"@\n" +
 	"\x15DeleteStorageResponse\x12'\n" +
-	"\x0frecordings_left\x18\x01 \x01(\x03R\x0erecordingsLeft\"\xd7\x02\n" +
+	"\x0frecordings_left\x18\x01 \x01(\x03R\x0erecordingsLeft\"\xf8\x02\n" +
 	"\tOrgExport\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x14\n" +
@@ -1395,7 +1408,10 @@ const file_werbot_v1_organization_proto_rawDesc = "" +
 	"\frequested_by\x18\x06 \x01(\tR\vrequestedBy\x12!\n" +
 	"\fdownload_url\x18\a \x01(\tR\vdownloadUrl\x12-\n" +
 	"\x12skipped_recordings\x18\b \x01(\x05R\x11skippedRecordings\x12!\n" +
-	"\ffailure_code\x18\t \x01(\tR\vfailureCode\"\x14\n" +
+	"\ffailure_code\x18\t \x01(\tR\vfailureCode\x12\x1f\n" +
+	"\vreplaced_by\x18\n" +
+	" \x01(\tR\n" +
+	"replacedBy\"\x14\n" +
 	"\x12StartExportRequest\"C\n" +
 	"\x13StartExportResponse\x12,\n" +
 	"\x06export\x18\x01 \x01(\v2\x14.werbot.v1.OrgExportR\x06export\",\n" +

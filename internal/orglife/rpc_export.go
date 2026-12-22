@@ -161,13 +161,13 @@ func (h *ExportHandler) exports(ctx context.Context, p principal.Principal, cond
 // exportFields are the columns of scanExport. An export whose time is over is
 // expired at once, also before the job that says so has run.
 const exportFields = `id::text, CASE WHEN status = 'ready' AND expires_at <= now() THEN 'expired' ELSE status END, bytes, created_at, expires_at,
-	coalesce(requested_by::text, ''), skipped_recordings, coalesce(failure_code, '')`
+	coalesce(requested_by::text, ''), skipped_recordings, coalesce(failure_code, ''), coalesce(replaced_by::text, '')`
 
 func scanExport(row pgx.Row) (*werbotv1.OrgExport, error) {
 	x := &werbotv1.OrgExport{}
 	var created time.Time
 	var expires *time.Time
-	if err := row.Scan(&x.Id, &x.Status, &x.Bytes, &created, &expires, &x.RequestedBy, &x.SkippedRecordings, &x.FailureCode); err != nil {
+	if err := row.Scan(&x.Id, &x.Status, &x.Bytes, &created, &expires, &x.RequestedBy, &x.SkippedRecordings, &x.FailureCode, &x.ReplacedBy); err != nil {
 		return nil, err
 	}
 	x.CreatedAt = timestamppb.New(created)

@@ -14,8 +14,9 @@ import (
 
 // upload writes the archive into the object of the export and returns the size of
 // the object and the number of skipped recordings. Every byte goes to the storage
-// sealed and at once, so a large export needs neither memory nor disk. Without the
-// whole archive there is no object.
+// sealed and at once: a bucket gets it in parts, and the archive needs no disk here.
+// The file store has the whole of it on the disk of the server, beside the exports
+// that are ready. Without the whole archive there is no object.
 func (e *Exports) upload(ctx context.Context, a ExportArgs, t *exportTarget, ownQueue bool) (size int64, skipped int, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -28,6 +29,7 @@ func (e *Exports) upload(ctx context.Context, a ExportArgs, t *exportTarget, own
 	go func() {
 		n, err := t.bucket.PutObject(ctx, exportKey(a), archived)
 		_ = archived.CloseWithError(err) // ends the writer
+		cancel()                         // and what it reads now, which has no place to go
 		stored <- result{n, err}
 	}()
 	defer func() {
@@ -38,7 +40,9 @@ func (e *Exports) upload(ctx context.Context, a ExportArgs, t *exportTarget, own
 			err = object.err // it has the error of the writer, and that of the abort
 		}
 	}()
-	skipped, err = e.writeArchive(ctx, a, newArchive(sink, t.aead, a.ExportID, e.tmpDir), ownQueue)
+	x := newArchive(sink, t.aead, a.ExportID, e.tmpDir)
+	x.temp = e.temp
+	skipped, err = e.writeArchive(ctx, a, x, ownQueue)
 	_ = sink.CloseWithError(err)
 	return 0, skipped, err // the size comes with the end of the upload
 }

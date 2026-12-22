@@ -255,7 +255,7 @@ func TestMigrationOrgExport(t *testing.T) {
 		return one[string](t, sys, "SELECT (to_jsonb(e) - 'id' - 'org_id' - 'created_at')::text FROM org_export e WHERE org_id = $1", org)
 	}
 	assert.JSONEq(t, `{"requested_by": "`+alice.String()+`", "status": "pending", "store": null, "enc_key": null, "object_key": null,
-		"bytes": 0, "skipped_recordings": 0, "failure_code": null, "expires_at": null}`, row(a))
+		"bytes": 0, "skipped_recordings": 0, "failure_code": null, "expires_at": null, "replaced_by": null}`, row(a))
 	ofB := row(b)
 
 	const place = "store = 'org:0123456789abcdef0123456789abcdef', enc_key = 'org:00000000', object_key = 'k', expires_at = now()"
@@ -266,7 +266,8 @@ func TestMigrationOrgExport(t *testing.T) {
 	}
 	for _, bad := range []string{"status = 'done'", "status = 'ready'", "status = 'failed'", "failure_code = 'x'", "store = 'gcs'", "store = 'org:x'",
 		"bytes = -1", "skipped_recordings = -1", "status = 'failed', failure_code = ''", "status = 'failed', failure_code = 'https://x/'",
-		"status = 'ready', store = 'fs', enc_key = 'k', object_key = 'k'"} {
+		"status = 'ready', store = 'fs', enc_key = 'k', object_key = 'k'", "replaced_by = gen_random_uuid()",
+		"status = 'expired', replaced_by = id"} {
 		assert.Equal(t, "23514", set(bad), bad)
 	}
 	for _, good := range []string{"status = 'running', store = 'fs'", "status = 'failed', failure_code = 'not an S3 answer'",

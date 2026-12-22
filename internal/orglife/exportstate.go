@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"syscall"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,6 +23,7 @@ import (
 const (
 	failTooSlow  = "too_slow"
 	failTooLarge = "too_large"
+	failDiskFull = "disk_full"
 	failKeyLost  = "key_lost"
 	failOther    = "failed"
 )
@@ -163,34 +165,6 @@ func (e *Exports) unchanged(ctx context.Context, a ExportArgs, t *exportTarget) 
 	return err
 }
 
-// finish makes the export ready. An error can mean that it is, so nothing is
-// deleted after one but errExportGone.
-func (e *Exports) finish(ctx context.Context, a ExportArgs, t *exportTarget, size int64, skipped int) error {
-	return dbx.InOrg(ctx, e.pool, a.Org, uuid.Nil, func(tx pgx.Tx) error {
-		n, err := updateExport(ctx, tx, a, `status = 'ready', store = $3, enc_key = $4, object_key = $5, bytes = $6,
-			skipped_recordings = $7, expires_at = now() + $8::interval`,
-			t.kind, t.keyID, exportKey(a), size, skipped, ExportTTL)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return e.overAlready(ctx, tx, a)
-		}
-		return auditExport(ctx, tx, a, "org_export.ready", map[string]any{"bytes": size, "skipped_recordings": skipped, "complete": skipped == 0})
-	})
-}
-
-// overAlready is errExportGone unless the export is ready: then the object is in
-// use.
-func (e *Exports) overAlready(ctx context.Context, tx pgx.Tx, a ExportArgs) error {
-	var ready bool
-	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM org_export WHERE org_id = $1 AND id = $2 AND status = 'ready')", a.Org, a.ExportID).Scan(&ready)
-	if err == nil && !ready {
-		err = errExportGone
-	}
-	return err
-}
-
 // failExport ends an export that has no result as failed, for the reason code. It
 // is false for one that is over.
 func failExport(ctx context.Context, tx pgx.Tx, a ExportArgs, code string) (bool, error) {
@@ -260,9 +234,16 @@ func (e *Exports) remove(ctx context.Context, b recstore.Bucket, a ExportArgs) (
 	return locked, err
 }
 
-// endsExport reports whether another attempt would end like the one of err.
+// endsExport reports whether another attempt would end like the one of err. On a full
+// disk it would also take the space from the recordings of all once more.
 func endsExport(err error) bool {
-	return errors.Is(err, errTooSlow) || errors.Is(err, errTooLarge) || errors.Is(err, recstore.ErrTooLarge)
+	return isDiskFull(err) || errors.Is(err, errTooSlow) || errors.Is(err, errTooLarge) || errors.Is(err, recstore.ErrTooLarge)
+}
+
+// isDiskFull reports whether a file of this server had no space, a temporary one or
+// the archive in the file store. A bucket without space answers with a code.
+func isDiskFull(err error) bool {
+	return errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
 }
 
 func isKeyLost(err error) bool {
@@ -281,6 +262,8 @@ func failureCode(err error) string {
 		return failTooSlow
 	case errors.Is(err, errTooLarge), errors.Is(err, recstore.ErrTooLarge):
 		return failTooLarge
+	case isDiskFull(err):
+		return failDiskFull
 	case isKeyLost(err):
 		return failKeyLost
 	case answer != nil && answer.ErrorCode() != "":

@@ -4,7 +4,8 @@
 -- and the id of the data key that it is sealed with. They and object_key are
 -- set before the first byte is stored, so a failed export that has them can
 -- have left an object there. skipped_recordings > 0: the export is not complete.
--- failure_code: why it failed, an S3 code or a word of the server.
+-- failure_code: why it failed, an S3 code or a word of the server. replaced_by:
+-- the export that expired this one before its time, by becoming ready.
 CREATE TABLE org_export (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     org_id uuid NOT NULL REFERENCES organization (id) ON DELETE CASCADE,
@@ -18,7 +19,10 @@ CREATE TABLE org_export (
     failure_code text NULL CHECK (failure_code ~ '^[A-Za-z0-9 ._-]{1,64}$'),
     expires_at timestamptz NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
+    replaced_by uuid NULL,
     UNIQUE (id, org_id),
+    FOREIGN KEY (replaced_by, org_id) REFERENCES org_export (id, org_id) ON DELETE SET NULL (replaced_by),
+    CHECK (replaced_by IS NULL OR (status = 'expired' AND replaced_by <> id)),
     CHECK (status <> 'ready' OR (store IS NOT NULL AND enc_key IS NOT NULL AND object_key IS NOT NULL AND expires_at IS NOT NULL)),
     CHECK ((status = 'failed') = (failure_code IS NOT NULL))
 );

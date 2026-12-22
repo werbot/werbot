@@ -88,6 +88,7 @@ type Exports struct {
 	stores  *Stores
 	rec     recordingReader
 	tmpDir  string
+	temp    func(dir string) (tempFile, error) // namelessFile
 	logger  *slog.Logger
 	timeout time.Duration // ExportTimeout
 	pause   time.Duration // recordingPause
@@ -96,7 +97,7 @@ type Exports struct {
 // NewExports returns the worker of orglife.export. dataDir holds its temporary
 // files, one at a time: the largest table, month of events or recording.
 func NewExports(pool *pgxpool.Pool, keys *orgkey.Keys, stores *Stores, rec recordingReader, dataDir string, logger *slog.Logger) *Exports {
-	return &Exports{pool: pool, keys: keys, stores: stores, rec: rec, tmpDir: dataDir, logger: logger,
+	return &Exports{pool: pool, keys: keys, stores: stores, rec: rec, tmpDir: dataDir, temp: namelessFile, logger: logger,
 		timeout: ExportTimeout, pause: recordingPause}
 }
 
@@ -198,6 +199,9 @@ func (e *Exports) move(ctx context.Context, job *river.Job[ExportArgs]) error {
 func (e *Exports) giveUp(ctx context.Context, a ExportArgs, cause error) error {
 	code := failureCode(cause)
 	e.logger.ErrorContext(ctx, "organization export failed", "org_id", a.Org, "export_id", a.ExportID, "code", code, "err", cause)
+	if code == failDiskFull {
+		e.logger.ErrorContext(ctx, "the disk of this server is full: free space in the data directory and its recordings, or keep recordings in a bucket", "directory", e.tmpDir)
+	}
 	if _, err := e.clean(ctx, a); err != nil {
 		e.logger.WarnContext(ctx, "organization export: the storage may still have an object of a failed export",
 			"org_id", a.Org, "export_id", a.ExportID, "err", withoutRows(err))

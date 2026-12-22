@@ -167,7 +167,7 @@ On any port but 465 the server requires STARTTLS. With `WERBOT_ENV=development` 
 
 ## Session recordings
 
-By default recordings go to the file system under `WERBOT_DATA_DIR/recordings`. That works only with one server replica or a shared ReadWriteMany volume. With several replicas use an S3-compatible store (AWS S3, Cloudflare R2, SeaweedFS) through `WERBOT_RECORDINGS_S3_BUCKET` and the related variables. See [scaling.md](scaling.md#session-recordings).
+By default recordings go to the file system under `WERBOT_DATA_DIR/recordings`. That works only with one server replica or a shared ReadWriteMany volume. With several replicas use an S3-compatible store (AWS S3, Cloudflare R2, SeaweedFS) through `WERBOT_RECORDINGS_S3_BUCKET` and the related variables. See [scaling.md](scaling.md#session-recordings). Exports of organizations go to the same storage and can need three times the space of the recordings: [scaling.md](scaling.md#disk-space-for-exports).
 
 ## GeoIP database
 

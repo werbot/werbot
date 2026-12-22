@@ -37,6 +37,7 @@ const readmeStatus = "<!-- status -->"
 // never opens as a whole.
 type archive struct {
 	tmpDir string
+	temp   func(dir string) (tempFile, error) // namelessFile
 	stream io.WriteCloser
 	gz     *gzip.Writer
 	tar    *tar.Writer
@@ -52,7 +53,7 @@ type archive struct {
 func newArchive(dst io.Writer, a cipher.AEAD, exportID uuid.UUID, tmpDir string) *archive {
 	stream := sealStream(dst, a, exportID)
 	gz := gzip.NewWriter(stream)
-	return &archive{tmpDir: tmpDir, stream: stream, gz: gz, tar: tar.NewWriter(gz), room: maxManifest,
+	return &archive{tmpDir: tmpDir, temp: namelessFile, stream: stream, gz: gz, tar: tar.NewWriter(gz), room: maxManifest,
 		paths: map[string]struct{}{readmeName: {}, manifestName: {}}, failed: map[uuid.UUID]struct{}{}}
 }
 
@@ -158,7 +159,7 @@ func status(m *ExportManifest, running int) string {
 
 // store writes the file path to the archive and returns its entry in the manifest.
 func (a *archive) store(path string, write func(io.Writer) error) (f ExportFile, err error) {
-	tmp, err := a.temp()
+	tmp, err := a.temp(a.tmpDir)
 	if err != nil {
 		return f, err
 	}
@@ -190,10 +191,16 @@ func (a *archive) entry(path string, r io.Reader, size int64) error {
 	return err
 }
 
-// temp returns a new file of mode 0600 that has no name any more: whatever ends
-// the server, nothing of the export stays on the disk.
-func (a *archive) temp() (*os.File, error) {
-	f, err := os.CreateTemp(a.tmpDir, "werbot-export-*")
+// tempFile is the content of one file or recording before it goes into the archive.
+type tempFile interface {
+	io.ReadWriteSeeker
+	io.Closer
+}
+
+// namelessFile returns a new file of mode 0600 in dir that has no name any more:
+// whatever ends the server, nothing of the export stays on the disk.
+func namelessFile(dir string) (tempFile, error) {
+	f, err := os.CreateTemp(dir, "werbot-export-*")
 	if err != nil {
 		return nil, fmt.Errorf("orglife: archive: %w", err)
 	}

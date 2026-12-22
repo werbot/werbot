@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/google/uuid"
 )
@@ -31,7 +30,7 @@ func (a *archive) addRecording(sessionID uuid.UUID, manifest []byte, chunks func
 	if a.err != nil {
 		return a.err
 	}
-	tmp, err := a.temp()
+	tmp, err := a.temp(a.tmpDir)
 	if err != nil {
 		a.err = err
 		return a.err
@@ -57,7 +56,7 @@ func (a *archive) addRecording(sessionID uuid.UUID, manifest []byte, chunks func
 
 // spool writes what chunks gives to tmp and returns the sizes. The error is that
 // of chunks; one of its own is in a.err.
-func (a *archive) spool(sessionID uuid.UUID, tmp *os.File, chunks func(add func(seq int, gz []byte) error) error) (sizes []int64, err error) {
+func (a *archive) spool(sessionID uuid.UUID, tmp io.Writer, chunks func(add func(seq int, gz []byte) error) error) (sizes []int64, err error) {
 	err = chunks(func(seq int, gz []byte) error {
 		if a.err != nil {
 			return a.err
@@ -96,7 +95,7 @@ func checkRecording(sessionID uuid.UUID, manifest []byte, sizes []int64) error {
 	return nil
 }
 
-func (a *archive) storeRecording(path string, sessionID uuid.UUID, manifest []byte, chunks *os.File, sizes []int64) error {
+func (a *archive) storeRecording(path string, sessionID uuid.UUID, manifest []byte, chunks io.ReadSeeker, sizes []int64) error {
 	err := a.addListed(path, func(w io.Writer) error {
 		_, err := w.Write(manifest)
 		return err
