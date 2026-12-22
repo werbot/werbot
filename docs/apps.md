@@ -121,7 +121,7 @@ The gateway reads the value for each session. It is never cached, logged, audite
 
 ## WebSocket and HTTP/2
 
-- With `allow_websocket` an upgrade passes when its `Origin` is the application's own; without it, or with a foreign `Origin`, it is refused before the upstream is called. The frames of both directions count as activity (the session does not idle out) and are counted in the query log line (`frames_in`, `frames_out`), not in the byte counters of the session.
+- With `allow_websocket` an upgrade passes when its `Origin` is the application's own; without it, or with a foreign `Origin`, it is refused before the upstream is called. The frames of both directions count as activity (the session does not idle out) and are counted in the query log line (`frames_in`, `frames_out`), not in the byte counters of an http session.
 - The browser can use HTTP/2 or HTTP/1.1 with the front. The gateway speaks HTTP/1.1 or HTTP/2 to an `https` upstream, HTTP/1.1 to `http` and HTTP/2 without TLS to `h2c`. gRPC works through the front to an `https` or `h2c` upstream.
 
 ## Query log
