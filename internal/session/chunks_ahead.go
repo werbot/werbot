@@ -2,6 +2,9 @@ package session
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"runtime/debug"
 	"sync"
 )
 
@@ -35,7 +38,7 @@ func (r *chunkReader) ahead(ctx context.Context, n int) (read chunkRead, stop fu
 		out := make(chan result, 1) // nobody may ask for it any more
 		results[seq%readAhead] = out
 		reads.Go(func() {
-			gz, err := r.read(ctx, seq)
+			gz, err := r.readSafely(ctx, seq)
 			out <- result{gz, err}
 		})
 	}
@@ -50,4 +53,19 @@ func (r *chunkReader) ahead(ctx context.Context, n int) (read chunkRead, stop fu
 		return got.gz, got.err
 	}
 	return read, func() { cancel(); reads.Wait() }
+}
+
+// errReadPanic is a panic while a chunk was read; the log has what it was.
+var errReadPanic = errors.New("internal error while a chunk was read")
+
+// readSafely is read for a goroutine of its own, where nobody else recovers a panic
+// and it would end the server. An own bucket sends the answers that are read here.
+func (r *chunkReader) readSafely(ctx context.Context, seq int) (gz []byte, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			slog.ErrorContext(ctx, "recording: reading a chunk panicked", "org_id", r.orgID, "session_id", r.sessionID, "seq", seq, "panic", p, "stack", string(debug.Stack()))
+			gz, err = nil, errReadPanic
+		}
+	}()
+	return r.read(ctx, seq)
 }

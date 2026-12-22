@@ -2,15 +2,21 @@ package orglife
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
+	"runtime/debug"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/session/recstore"
 )
+
+// errUploadPanic is a panic of the upload; the log has what it was.
+var errUploadPanic = errors.New("orglife: export: internal error of the upload")
 
 // upload writes the archive into the object of the export and returns the size of
 // the object and the number of skipped recordings. Every byte goes to the storage
@@ -27,7 +33,7 @@ func (e *Exports) upload(ctx context.Context, a ExportArgs, t *exportTarget, own
 	}
 	stored := make(chan result, 1)
 	go func() {
-		n, err := t.bucket.PutObject(ctx, exportKey(a), archived)
+		n, err := e.put(ctx, a, t.bucket, archived)
 		_ = archived.CloseWithError(err) // ends the writer
 		cancel()                         // and what it reads now, which has no place to go
 		stored <- result{n, err}
@@ -45,6 +51,19 @@ func (e *Exports) upload(ctx context.Context, a ExportArgs, t *exportTarget, own
 	skipped, err = e.writeArchive(ctx, a, x, ownQueue)
 	_ = sink.CloseWithError(err)
 	return 0, skipped, err // the size comes with the end of the upload
+}
+
+// put stores r as the object of the export. It runs in a goroutine of its own and
+// reads answers of a bucket, so a panic is its error: nobody else would recover it,
+// and it would end the server.
+func (e *Exports) put(ctx context.Context, a ExportArgs, b recstore.Bucket, r io.Reader) (size int64, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			e.logger.ErrorContext(ctx, "organization export: the upload panicked", "org_id", a.Org, "export_id", a.ExportID, "panic", p, "stack", string(debug.Stack()))
+			size, err = 0, errUploadPanic
+		}
+	}()
+	return b.PutObject(ctx, exportKey(a), r)
 }
 
 // writeArchive fills and ends the archive of the organization. The tables come

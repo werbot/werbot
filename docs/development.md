@@ -192,6 +192,14 @@ Start the local database first: `make dev-db`. The fast checks run on any machin
 
 `make test-s3lock` starts the compose project `werbot-s3lock` (SeaweedFS 4.48 on 127.0.0.1:18333, deploy/e2e/s3lock.yaml), runs the recstore Object Lock tests with `WERBOT_TEST_S3LOCK=http://127.0.0.1:18333` (without it they skip; a non-loopback value fails), each run on buckets of its own, and removes the project with its volume, also after a failure. CI runs it as the `s3-lock` job.
 
+`TestExportSmallDisk` fills a disk for real and is skipped without `WERBOT_TEST_SMALL_DIR`, a directory on a file system of its own with 4 to 64 MiB. It is the only test that notices when an export holds on to its disk space. Run it on Linux as root after a change of `internal/orglife/archive*.go` or of the file store:
+
+```bash
+mkdir -p /mnt/werbot-small && mount -t tmpfs -o size=24m tmpfs /mnt/werbot-small
+WERBOT_TEST_SMALL_DIR=/mnt/werbot-small go test -count=1 -v -run TestExportSmallDisk ./internal/orglife/
+umount /mnt/werbot-small
+```
+
 ### Audit export and secret stores
 
 - `make e2e-audit`: audit export e2e against an OTel Collector and rsyslog stand (deploy/e2e/audit-export.yaml): OTLP and syslog over TLS delivery, also across a server restart; needs `make dev-db` and the free ports 14318, 16514 and 26514.

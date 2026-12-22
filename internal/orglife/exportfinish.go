@@ -2,19 +2,33 @@ package orglife
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
-// finish makes the export ready and replaces the older ones with it. An error can mean that it is, so nothing is
-// deleted after one but errExportGone.
+// finish makes the export ready and replaces the older ones with it. An error can
+// mean that it is, so nothing is deleted after one but errExportGone.
+//
+// The deletion of a user takes the exports that the user asked for in an order of
+// its own. When the database ends this transaction because of that, the whole of it
+// is undone, and it is made once more: a new attempt would write the archive again.
 func (e *Exports) finish(ctx context.Context, a ExportArgs, t *exportTarget, size int64, skipped int) error {
+	err := e.makeReady(ctx, a, t, size, skipped)
+	if refused, ok := errors.AsType[*pgconn.PgError](err); ok && refused.Code == "40P01" { // deadlock
+		err = e.makeReady(ctx, a, t, size, skipped)
+	}
+	return err
+}
+
+func (e *Exports) makeReady(ctx context.Context, a ExportArgs, t *exportTarget, size int64, skipped int) error {
 	return dbx.InOrg(ctx, e.pool, a.Org, uuid.Nil, func(tx pgx.Tx) error {
 		// First, as in a start: of two exports that end at once the second sees the first.
 		if _, err := tx.Exec(ctx, "SELECT FROM organization WHERE id = $1 FOR NO KEY UPDATE", a.Org); err != nil {
@@ -32,7 +46,7 @@ func (e *Exports) finish(ctx context.Context, a ExportArgs, t *exportTarget, siz
 		if err := auditExport(ctx, tx, a, "org_export.ready", map[string]any{"bytes": size, "skipped_recordings": skipped, "complete": skipped == 0}); err != nil {
 			return err
 		}
-		return replaceOlder(ctx, tx, a, skipped)
+		return replaceOlder(ctx, tx, a, t, skipped)
 	})
 }
 
@@ -58,12 +72,22 @@ type replacedExport struct {
 // for two: a, which became ready in tx, and the one that skipped the fewest
 // recordings, when a skipped more. So an export that misses recordings never takes
 // the place of a more complete one, and an organization keeps two archives at most.
-// The caller holds the lock of the organization.
-func replaceOlder(ctx context.Context, tx pgx.Tx, a ExportArgs, skipped int) error {
+//
+// One that nobody can open any more has no such place: its key is not that of a, in
+// t, or it lies in an own bucket that was replaced or removed. The storage of the
+// installation counts always, as for the purge: its setting can come back. a itself
+// counts too when its bucket went a moment ago. The caller holds the lock of the
+// organization.
+func replaceOlder(ctx context.Context, tx pgx.Tx, a ExportArgs, t *exportTarget, skipped int) error {
+	own, err := ownPlace(ctx, tx, a.Org)
+	if err != nil {
+		return err
+	}
 	const ready = "org_id = $1 AND status = 'ready' AND expires_at > now()"
 	rows, err := tx.Query(ctx, "UPDATE org_export SET status = 'expired', replaced_by = $2 WHERE "+ready+` AND id <> $2
-		AND id <> (SELECT id FROM org_export WHERE `+ready+` ORDER BY skipped_recordings, id = $2 DESC, expires_at DESC, id DESC LIMIT 1)
-		RETURNING id, store, skipped_recordings`, a.Org, a.ExportID)
+		AND id <> (SELECT id FROM org_export WHERE `+ready+` AND (id = $2 OR (store IN ('fs', 's3') OR store = $3) AND enc_key = $4)
+			ORDER BY skipped_recordings, id = $2 DESC, expires_at DESC, id DESC LIMIT 1)
+		RETURNING id, store, skipped_recordings`, a.Org, a.ExportID, own, t.keyID)
 	if err != nil {
 		return fmt.Errorf("orglife: export: replace older: %w", err)
 	}
@@ -78,6 +102,21 @@ func replaceOlder(ctx context.Context, tx pgx.Tx, a ExportArgs, skipped int) err
 		}
 	}
 	return purgeReplaced(ctx, tx, a.Org, old)
+}
+
+// ownPlace is the store of what lies in the own bucket that org has set, "" without
+// one. It asks the settings alone, in tx: whether the bucket answers, or its secret
+// opens, says nothing about what is in it.
+func ownPlace(ctx context.Context, tx pgx.Tx, org uuid.UUID) (string, error) {
+	var s StorageSettings
+	err := tx.QueryRow(ctx, "SELECT "+settingsColumns+" FROM org_storage WHERE org_id = $1", org).Scan(s.fields()...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("orglife: export: read the own bucket: %w", err)
+	}
+	return s.place(), nil
 }
 
 // purgeReplaced queues the deletion of the objects of old. One that runs already

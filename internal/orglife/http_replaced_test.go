@@ -1,16 +1,19 @@
 package orglife
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/platform/jobs"
+	"github.com/werbot/werbot/internal/session/recstore"
 )
 
 // replacedWhileRead begins a download of the export of A, reads a little of it,
@@ -96,7 +99,7 @@ func TestDownloadOfReplacedExport(t *testing.T) {
 			d := newDownloadRig(t, r.jobRig)
 			go func() {
 				defer close(deleted)
-				assert.Eventually(t, func() bool { return r.fake.Find(place(old), "") == nil }, 60e9, 10e6)
+				assert.Eventually(t, func() bool { return r.fake.Find(place(old), "") == nil }, time.Minute, 10*time.Millisecond)
 			}()
 			length, n, err := d.replacedWhileRead(t, r, old)
 			if c.whole {
@@ -108,4 +111,50 @@ func TestDownloadOfReplacedExport(t *testing.T) {
 			assert.Less(t, n, length)
 		})
 	}
+}
+
+// goneStore is a storage from which the object goes when a reader asks for it.
+type goneStore struct {
+	installBucket
+	gone func()
+}
+
+func (s goneStore) WithPrefix(prefix string) recstore.Bucket {
+	return goneStore{s.installBucket.WithPrefix(prefix), s.gone}
+}
+
+func (s goneStore) GetObject(ctx context.Context, key string) (io.ReadCloser, error) {
+	s.gone()
+	return s.installBucket.GetObject(ctx, key)
+}
+
+// TestDownloadJustReplaced: a request that found the export just before it was
+// replaced and deleted is told that it is not there, not that it is damaged, and so is
+// HEAD after it. An object that is missing while its export is ready is an error.
+func TestDownloadJustReplaced(t *testing.T) {
+	t.Parallel()
+	r := newReplaceRig(t)
+	old := r.next(t, 0)
+	d := newDownloadRig(t, r.jobRig)
+	assert.Equal(t, http.StatusOK, d.request(t, http.MethodHead, old.ExportID.String()).status, "control")
+	last := make(chan ExportArgs, 1)
+	r.stores.install = goneStore{r.install, func() {
+		r.stores.install = r.install
+		last <- r.next(t, 0)
+		r.purge(t)
+	}}
+	res := d.request(t, http.MethodGet, old.ExportID.String())
+	assert.Equal(t, http.StatusNotFound, res.status)
+	assert.Equal(t, "404 page not found\n", string(res.body))
+	assert.Equal(t, http.StatusNotFound, d.request(t, http.MethodHead, old.ExportID.String()).status)
+	assert.NotContains(t, r.log.String(), "level=ERROR")
+
+	ready := <-last
+	_, _, err := r.install.WithPrefix(sealedPrefix).DeletePrefix(t.Context(), exportPrefix(ready))
+	require.NoError(t, err)
+	res = d.request(t, http.MethodGet, ready.ExportID.String())
+	assert.Equal(t, http.StatusInternalServerError, res.status)
+	assert.Equal(t, "the stored export is damaged or missing\n", string(res.body))
+	assert.Contains(t, r.log.String(), "level=ERROR")
+	assert.Empty(t, d.downloads(t))
 }

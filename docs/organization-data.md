@@ -160,7 +160,7 @@ The archive does not have:
 
 - the secrets that Werbot stores: passwords, private keys, tokens, their hashes and the encryption keys. Some settings that can hide a secret are shortened or left out;
 - sign-in sessions, tickets, invitation links and one-time codes, and the error texts of audit sinks and of the health checks of resources;
-- the accounts of the members, except id, email, login, name and creation time. People who have left the organization are not in the list of members: the rows name them by their user id only, though the data of an audit event can have an address, such as that of an invitation;
+- the accounts of the members, except id, email, login, name and creation time. People who have left the organization are not in the list of members: the rows name them by their user id only, though the data of an audit event can have an address, such as that of an invitation, and with Werbot Enterprise a stored compliance report can have their names;
 - the recordings of sessions that were still running when the export listed the recordings. No list in the archive names them;
 - what retention has deleted, before the export or while it was made;
 - a recording that Werbot could not read. The next section is about these.
@@ -206,7 +206,7 @@ The start, the end and each download are in the audit log as `org_export.start`,
 At most two exports of an organization are ready at a time: the one that became ready last, and an earlier one if fewer recordings are missing in it. When a new export becomes ready, Werbot compares it with the ready ones:
 
 - The earlier export is replaced when the new one skipped the same number of recordings or fewer.
-- An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays.
+- An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays. It does not stay when it can no longer be opened: when the data key was replaced, or when it lies in an own bucket that was replaced or removed. An export from before the organization set its first own bucket, or from before its plan stopped using the bucket, can still be downloaded and stays.
 
 A replaced export is shown as **Replaced** with the start time of the export that took its place, and cannot be downloaded any more. An export that fails or is still running replaces nothing.
 
@@ -226,6 +226,7 @@ A server that is killed during the upload can leave parts of it in an S3 bucket,
 
 - An attempt may take 6 hours.
 - `manifest.json` may have 64 MiB, which is enough for about 400,000 recordings.
+- The 6 hours can end before that. Recordings are read one after another, and only the chunks of one recording are read at the same time, so many recordings of a single chunk, such as those of short commands and agents, take the longest. From an S3 storage that needs 50 ms for each answer, about 300,000 of them are read in 6 hours, and with 20 ms about 790,000.
 - In an S3 storage the encrypted file may have 312 GiB (10,000 parts of 32 MiB).
 - The server that makes the export needs free space in `WERBOT_DATA_DIR` for the largest table, the largest month of events or the largest recording of the organization, uncompressed.
 - Without an S3 storage the archives lie in `WERBOT_DATA_DIR` too, on the same disk as the recordings of all organizations. An archive is about as large as all recordings of the organization together. The disk needs room for up to three of each organization that exports: two ready ones and the one that is being written. A replaced one can stay beside them for up to an hour. Use S3 for the recordings of an installation whose organizations export a lot ([scaling.md](scaling.md#disk-space-for-exports)).

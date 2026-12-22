@@ -140,6 +140,11 @@ func (x readyExport) headers(h http.Header) {
 func (d *exportDownload) send(w http.ResponseWriter, r *http.Request, p principal.Principal, x readyExport) {
 	ctx := r.Context()
 	archive, err := d.open(ctx, x)
+	if errors.Is(err, fs.ErrNotExist) { // it may have been replaced and deleted since it was found
+		if _, now := d.find(ctx, x.Org, x.ExportID.String()); now != nil {
+			err = now
+		}
+	}
 	if err != nil {
 		d.refuse(w, r, err)
 		return

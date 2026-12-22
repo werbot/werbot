@@ -2,11 +2,13 @@ package orglife
 
 import (
 	"context"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -117,5 +119,40 @@ func TestExportPauseEnds(t *testing.T) {
 	r.worker.pause, r.worker.timeout = time.Hour, 2*time.Second
 	require.ErrorIs(t, r.first(t), errTooSlow)
 	assert.Equal(t, "failed - - too_slow 0 -", r.columns(t, r.ofA))
+	r.requireBUntouched(t)
+}
+
+// panicStore is a storage whose uploads panic after the first byte.
+type panicStore struct{ installBucket }
+
+func (s panicStore) WithPrefix(prefix string) recstore.Bucket {
+	return panicStore{s.installBucket.WithPrefix(prefix)}
+}
+
+func (panicStore) PutObject(_ context.Context, _ string, r io.Reader) (int64, error) {
+	_, _ = r.Read(make([]byte, 1))
+	panic("broken answer")
+}
+
+// TestExportUploadPanics: a panic of the upload ends the attempt and not the server.
+// The log has it with its stack, the owner and River do not.
+func TestExportUploadPanics(t *testing.T) {
+	t.Parallel()
+	r := newJobRig(t)
+	r.record(t, r.a, "fs", string(noise(7, 3<<20)))
+	r.stores.install = panicStore{r.install}
+	err := r.first(t)
+	require.ErrorIs(t, err, errUploadPanic)
+	require.NotErrorAs(t, err, new(*rivertype.JobCancelError), "tried again")
+	assert.NotContains(t, err.Error(), "broken answer")
+	assert.Contains(t, r.log.String(), "broken answer")
+	assert.Contains(t, r.log.String(), "panicStore.PutObject", "the stack")
+	assert.Contains(t, r.log.String(), r.ofA.ExportID.String())
+	require.Error(t, r.work(t.Context(), r.worker, r.ofA, jobs.QueueOrgExport, 5))
+	assert.Equal(t, "failed - - failed 0 -", r.columns(t, r.ofA))
+
+	r.stores.install = r.install
+	r.ofA = r.pending(t, r.a)
+	require.NoError(t, r.first(t), "control")
 	r.requireBUntouched(t)
 }
