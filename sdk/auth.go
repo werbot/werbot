@@ -123,9 +123,10 @@ type Identity interface {
 	// ExternalLogin signs in the user id that ref vouched for: the user
 	// linked to the subject, else the member with the verified email, else
 	// a new member when ref allows signup. Anything else is a permission
-	// error. The mapping of ref syncs the user's teams and role (an owner
-	// keeps the role). A form login (ref.Password) of a user with a second
-	// factor answers MFAToken instead of Token.
+	// error, or ErrLimitReached when the plan of the organization has no
+	// place left for a new member. The mapping of ref syncs the user's teams
+	// and role (an owner keeps the role). A form login (ref.Password) of a
+	// user with a second factor answers MFAToken instead of Token.
 	ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIdentity, userAgent string) (LoginResult, error)
 	// Deprovision disables the membership of userID in orgID for reason
 	// (ReasonSCIM, ReasonSSF, ReasonIdP or ReasonInactive; source, 1-128 bytes, names the
@@ -138,6 +139,10 @@ type Identity interface {
 	// Reactivate enables a disabled membership; role and teams stay, no
 	// session is restored. An enabled member is left as is. A source outside
 	// 1-128 bytes is ErrInvalidArgument, a user outside orgID ErrNotFound.
+	// Without a place left in the plan of orgID it is ErrLimitReached; call
+	// Host.Grant for orgID before you open tx, as for Provision. Call it before
+	// Deprovision and RevokeSessions, or in a transaction of its own: after
+	// them it can deadlock with another change of the members.
 	Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error
 	// RevokeSessions ends the user's sessions in orgID for reason, as
 	// Deprovision does, and keeps the membership. Another reason is
@@ -156,6 +161,11 @@ type Identity interface {
 	// An email without a local part and a domain is ErrInvalidArgument. It
 	// looks up users of the whole installation: call it with the tx of
 	// Host.System("module:<Name>:provision").
+	// A new member without a place left in the plan of orgID is
+	// ErrLimitReached. Call Host.Grant for orgID before you open tx: a plan
+	// that is not cached is asked for while tx holds a connection, and a
+	// limit that cannot be read in time does not apply. In one transaction it
+	// comes before Deprovision and RevokeSessions, as Reactivate does.
 	Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error)
 	// ApplyRoleMapping sets the role of userID in ref.OrgID from the role
 	// rules of ref.Mapping over groups: the highest match, "member" when no

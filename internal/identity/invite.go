@@ -10,9 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
 // Invite is a pending invitation: not accepted and not expired.
@@ -27,7 +29,9 @@ type AcceptInput struct {
 	Token, Login, Name, Password string
 }
 
-// InviteMember emails an invitation to join the caller's organization with role.
+// InviteMember emails an invitation to join the caller's organization with
+// role, if the plan has a place left. The invitation takes none: AcceptInvite
+// checks again.
 func (s *Service) InviteMember(ctx context.Context, email, role string) error {
 	p, err := principal.RequireRole(ctx, principal.RoleOwner, principal.RoleAdmin)
 	if err != nil {
@@ -37,7 +41,11 @@ func (s *Service) InviteMember(ctx context.Context, email, role string) error {
 		return err
 	}
 	email = normalizeEmail(email)
+	org := s.cfg.PlanLimits.For(ctx, p.OrgID)
 	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+		if err := org.Check(ctx, tx, sdk.LimitActiveHumans); err != nil {
+			return err
+		}
 		inviter, err := newStore(tx).GetSessionInfo(ctx, dbq.GetSessionInfoParams{OrgID: p.OrgID, UserID: p.UserID})
 		if err != nil {
 			return err
@@ -99,35 +107,29 @@ func (s *Service) sendInvite(ctx context.Context, tx pgx.Tx, in invitation) erro
 // each way verifies the invited email. Both get a session in the organization,
 // unless the user has a second factor or the organization lets the invited role
 // sign in only through its identity provider: then token is "" and the user
-// signs in through the login page. Any failure leaves the token unspent.
+// signs in through the login page. A plan without a place left refuses a new
+// member (limits.LimitError). Any failure leaves the token unspent.
 func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent string) (string, error) {
-	p, signedIn := principal.From(ctx)
+	orgID, err := s.inviteOrg(ctx, in.Token)
+	if err != nil {
+		return "", err
+	}
+	org := s.cfg.PlanLimits.For(ctx, orgID)
 	var token string
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
+	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		c, err := consumeToken(ctx, st, tokenInvite, in.Token)
 		if err != nil {
 			return err
 		}
-		if c.OrgID == nil {
+		if c.OrgID == nil || *c.OrgID != orgID { // org has the limits of orgID
 			return errInvalidToken
 		}
-		userID := p.UserID
-		if signedIn {
-			u, err := st.GetProfile(ctx, p.UserID)
-			if err != nil {
-				return err
-			}
-			if u.Email != c.Email {
-				return fmt.Errorf("invite is for another email: %w", apperr.ErrPermissionDenied)
-			}
-		} else if userID, err = s.inviteeUser(ctx, st, c.Email, in); err != nil {
+		userID, err := joinInvitee(ctx, tx, org, c, in)
+		if err != nil {
 			return err
 		}
-		if err := joinInvited(ctx, tx, st, userID, c); err != nil {
-			return err
-		}
-		if !signedIn {
+		if _, signedIn := principal.From(ctx); !signedIn {
 			if token, err = s.inviteSession(ctx, st, userID, c, userAgent); err != nil {
 				return err
 			}
@@ -135,6 +137,44 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput, userAgent st
 		return writeMemberAudit(ctx, tx, "member.accept", *c.OrgID, userID, userID, nil)
 	})
 	return token, err
+}
+
+// inviteOrg is the organization of a live invite token, read before the
+// transaction that accepts it: the plan is asked for in between.
+func (s *Service) inviteOrg(ctx context.Context, raw string) (uuid.UUID, error) {
+	var orgID *uuid.UUID
+	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
+		orgID, err = newStore(tx).GetTokenOrg(ctx, dbq.GetTokenOrgParams{TokenHash: hashSecret(raw), Kind: tokenInvite})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && orgID == nil {
+		return uuid.Nil, errInvalidToken
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return *orgID, nil
+}
+
+// joinInvitee makes the invitee of c a member and returns the user, who is
+// created only after the limit check.
+func joinInvitee(ctx context.Context, tx pgx.Tx, org limits.Org, c tokenClaims, in AcceptInput) (uuid.UUID, error) {
+	st := newStore(tx)
+	userID, create, err := invitee(ctx, st, c.Email, in)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err := checkInvited(ctx, tx, org, userID, c); err != nil {
+		return uuid.Nil, err
+	}
+	if create != nil {
+		if userID, err = st.CreateUser(ctx, *create); isUniqueViolation(err) {
+			return uuid.Nil, fmt.Errorf("login already taken: %w", apperr.ErrAlreadyExists)
+		} else if err != nil {
+			return uuid.Nil, err
+		}
+	}
+	return userID, joinInvited(ctx, tx, st, userID, c)
 }
 
 // inviteSession opens the session of an invitee who is not signed in; a user
@@ -151,36 +191,57 @@ func (s *Service) inviteSession(ctx context.Context, st *dbq.Queries, userID uui
 	return s.createSession(ctx, st, userID, *c.OrgID, false, userAgent)
 }
 
-// inviteeUser returns the user with email, locked, after checking in.Password
-// (a user without a password never passes), or creates one from in when no user
-// has that email.
-func (s *Service) inviteeUser(ctx context.Context, st *dbq.Queries, email string, in AcceptInput) (uuid.UUID, error) {
+// invitee returns the user with the invited email, locked: the signed-in
+// caller, or whoever in.Password proves (a user without a password never
+// passes). When no user has that email it returns the one to create from in.
+func invitee(ctx context.Context, st *dbq.Queries, email string, in AcceptInput) (uuid.UUID, *dbq.CreateUserParams, error) {
+	if p, signedIn := principal.From(ctx); signedIn {
+		return p.UserID, nil, lockSignedInInvitee(ctx, st, p.UserID, email)
+	}
 	u, err := st.GetLoginUser(ctx, email)
-	if err == nil {
-		if err := inviteePassword(ctx, u.PasswordHash, in.Password); err != nil {
-			return uuid.Nil, err
-		}
-		return u.ID, lockPassword(ctx, st, u.ID, credentials{Email: email, PasswordHash: u.PasswordHash}, errInvalidCredentials)
+	if errors.Is(err, pgx.ErrNoRows) {
+		create, err := newInvitee(ctx, email, in)
+		return uuid.Nil, create, err
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, err
+	if err != nil {
+		return uuid.Nil, nil, err
 	}
+	if err := inviteePassword(ctx, u.PasswordHash, in.Password); err != nil {
+		return uuid.Nil, nil, err
+	}
+	return u.ID, nil, lockPassword(ctx, st, u.ID, credentials{Email: email, PasswordHash: u.PasswordHash}, errInvalidCredentials)
+}
+
+// lockSignedInInvitee locks userID, who must own the invited email: the lock
+// comes first, so that the email cannot change after it is compared.
+func lockSignedInInvitee(ctx context.Context, st *dbq.Queries, userID uuid.UUID, email string) error {
+	if err := st.LockUser(ctx, userID); err != nil {
+		return err
+	}
+	u, err := st.GetProfile(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // deleted meanwhile: the foreign key of the membership refuses it
+	}
+	if err == nil && u.Email != email {
+		err = fmt.Errorf("invite is for another email: %w", apperr.ErrPermissionDenied)
+	}
+	return err
+}
+
+// newInvitee is the user in describes, validated, with email.
+func newInvitee(ctx context.Context, email string, in AcceptInput) (*dbq.CreateUserParams, error) {
 	if in.Name == "" {
-		return uuid.Nil, fmt.Errorf("name is required: %w", apperr.ErrInvalidArgument)
+		return nil, fmt.Errorf("name is required: %w", apperr.ErrInvalidArgument)
 	}
 	if err := validateLogin(in.Login); err != nil {
-		return uuid.Nil, err
+		return nil, err
 	}
 	if err := validatePassword(in.Password); err != nil {
-		return uuid.Nil, err
+		return nil, err
 	}
 	hash, err := hashPassword(ctx, in.Password)
 	if err != nil {
-		return uuid.Nil, err
+		return nil, err
 	}
-	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: in.Login, Name: in.Name, PasswordHash: hash})
-	if isUniqueViolation(err) {
-		return uuid.Nil, fmt.Errorf("login already taken: %w", apperr.ErrAlreadyExists)
-	}
-	return id, err
+	return &dbq.CreateUserParams{Email: email, Login: in.Login, Name: in.Name, PasswordHash: hash}, nil
 }

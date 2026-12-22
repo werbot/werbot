@@ -8,6 +8,11 @@ VALUES (@token_hash, @kind, @org_id, @user_id, @email, @role, sqlc.narg('login_m
 SELECT user_id FROM one_time_token
 WHERE token_hash = @token_hash AND kind = @kind AND used_at IS NULL AND expires_at > now();
 
+-- name: GetTokenOrg :one
+-- The organization of a live token, without spending it.
+SELECT org_id FROM one_time_token
+WHERE token_hash = @token_hash AND kind = @kind AND used_at IS NULL AND expires_at > now();
+
 -- name: ConsumeOneTimeToken :one
 UPDATE one_time_token SET used_at = now()
 WHERE token_hash = @token_hash AND kind = @kind AND used_at IS NULL AND expires_at > now()

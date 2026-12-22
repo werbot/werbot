@@ -75,6 +75,24 @@ func (q *Queries) CreateOneTimeToken(ctx context.Context, arg CreateOneTimeToken
 	return err
 }
 
+const getTokenOrg = `-- name: GetTokenOrg :one
+SELECT org_id FROM one_time_token
+WHERE token_hash = $1 AND kind = $2 AND used_at IS NULL AND expires_at > now()
+`
+
+type GetTokenOrgParams struct {
+	TokenHash []byte
+	Kind      string
+}
+
+// The organization of a live token, without spending it.
+func (q *Queries) GetTokenOrg(ctx context.Context, arg GetTokenOrgParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getTokenOrg, arg.TokenHash, arg.Kind)
+	var org_id *uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const getTokenUser = `-- name: GetTokenUser :one
 SELECT user_id FROM one_time_token
 WHERE token_hash = $1 AND kind = $2 AND used_at IS NULL AND expires_at > now()

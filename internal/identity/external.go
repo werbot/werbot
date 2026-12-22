@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -34,7 +36,8 @@ var ErrNoAccount = fmt.Errorf("no linked account: %w", apperr.ErrPermissionDenie
 // user ref.Lookup finds for the subject; else the member with the verified
 // email; else, with AllowSignup and a verified email, a new member without a
 // password. Otherwise it is ErrNoAccount, also when ref.Link refuses the
-// link as a duplicate. A disabled member is ErrMembershipDisabled before
+// link as a duplicate, or a limits.LimitError when the plan has no place left
+// for a new member. A disabled member is ErrMembershipDisabled before
 // anything is written. ref.Link, the mapping of ref, the session and
 // auth.login {method: ref.Kind, idp_id[, role]} share one transaction. A
 // form login (ref.Password) of a user with a second factor commits the link
@@ -50,10 +53,11 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 		res LoginResult
 		f   dbq.GetLoginFactorsRow
 	)
+	org := s.signupLimits(ctx, ref, ok)
 	err = dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
 		st := newStore(tx)
 		if !ok {
-			if userID, err = externalUser(ctx, st, ref, id); err != nil {
+			if userID, err = externalUser(ctx, tx, org, ref, id); err != nil {
 				return err
 			}
 		}
@@ -74,6 +78,15 @@ func (s *Service) ExternalLogin(ctx context.Context, ref IdPRef, id ExternalIden
 		return res, err
 	}
 	return s.offerFactors(ctx, res, ref.OrgID, userID, f)
+}
+
+// signupLimits are the limits for a new member through ref. A login that signs
+// nobody up, such as one of a linked user, needs none and waits for no plan.
+func (s *Service) signupLimits(ctx context.Context, ref IdPRef, linked bool) limits.Org {
+	if linked || !ref.AllowSignup {
+		return limits.Org{}
+	}
+	return s.cfg.PlanLimits.For(ctx, ref.OrgID)
 }
 
 // linkExternal links userID to the subject of id through ref.Link in tx and
@@ -132,31 +145,33 @@ func (s *Service) externalSession(ctx context.Context, tx pgx.Tx, ref IdPRef, us
 }
 
 // externalUser finds or provisions the member of id, which ref links to no
-// user. A member found by the email is locked (GetMemberByEmail).
-func externalUser(ctx context.Context, st *dbq.Queries, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
+// user; org has the limits for a new one. A member found by the email is
+// locked (GetMemberByEmail).
+func externalUser(ctx context.Context, tx pgx.Tx, org limits.Org, ref IdPRef, id ExternalIdentity) (uuid.UUID, error) {
 	if !id.EmailVerified || id.Email == "" { // an unverified email never links nor signs up
 		return uuid.Nil, ErrNoAccount
 	}
 	email := normalizeEmail(id.Email)
-	userID, err := st.GetMemberByEmail(ctx, dbq.GetMemberByEmailParams{OrgID: ref.OrgID, Email: email})
+	userID, err := newStore(tx).GetMemberByEmail(ctx, dbq.GetMemberByEmailParams{OrgID: ref.OrgID, Email: email})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return userID, err
 	}
 	if !ref.AllowSignup {
 		return uuid.Nil, ErrNoAccount
 	}
-	return signupUser(ctx, st, ref.OrgID, id.Name, email)
+	return signupUser(ctx, tx, org, ref.OrgID, id.Name, email)
 }
 
-// signupUser creates a member without a password (owner decision O2). An
-// email whose domain another organization verified is ErrNoAccount.
-func signupUser(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
-	t, err := trustEmail(ctx, st, orgID, email)
-	if err != nil {
+// signupUser creates a member without a password (owner decision O2). An email
+// that may not sign up (checkSignup) is ErrNoAccount also when the plan has no
+// place left: only who would get an account hears of the limit.
+func signupUser(ctx context.Context, tx pgx.Tx, org limits.Org, orgID uuid.UUID, name, email string) (uuid.UUID, error) {
+	st := newStore(tx)
+	if err := checkSignup(ctx, st, orgID, email); err != nil {
 		return uuid.Nil, err
 	}
-	if !t.mayCreate() {
-		return uuid.Nil, ErrNoAccount
+	if err := org.Check(ctx, tx, sdk.LimitActiveHumans); err != nil {
+		return uuid.Nil, err
 	}
 	login, err := uniqueLogin(ctx, st, signupLogin(email))
 	if err != nil {
@@ -166,13 +181,29 @@ func signupUser(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, name, ema
 		name = login
 	}
 	id, err := st.CreateUser(ctx, dbq.CreateUserParams{Email: email, Login: login, Name: name})
-	if isUniqueViolation(err) { // the email belongs to a user outside the organization
+	if isUniqueViolation(err) { // somebody took the email meanwhile
 		return uuid.Nil, ErrNoAccount
 	}
 	if err != nil {
 		return uuid.Nil, err
 	}
 	return id, st.CreateMembership(ctx, dbq.CreateMembershipParams{OrgID: orgID, UserID: id, Role: principal.RoleMember})
+}
+
+// checkSignup refuses with ErrNoAccount an email whose domain another
+// organization verified and one of a user outside orgID.
+func checkSignup(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, email string) error {
+	t, err := trustEmail(ctx, st, orgID, email)
+	if err != nil {
+		return err
+	}
+	if !t.mayCreate() {
+		return ErrNoAccount
+	}
+	if _, err = st.UserIDByEmail(ctx, email); errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	return cmp.Or(err, ErrNoAccount)
 }
 
 // SetSessionCookie sets the session cookie of token on w.

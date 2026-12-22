@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity/dbq"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
@@ -184,16 +185,18 @@ func (s *Service) RevokeSessions(ctx context.Context, tx pgx.Tx, orgID, userID u
 
 // Reactivate enables userID's disabled membership in orgID in the caller's
 // tx and audits member.reactivate by the system. Role and teams stay as
-// they were; no session is restored. An enabled member is left as is.
+// they were; no session is restored. An enabled member is left as is. Without
+// a place left in the plan it is a limits.LimitError; as to the plan, see
+// Provision.
 func (s *Service) Reactivate(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, source string) error {
 	if err := checkSource(source); err != nil {
 		return err
 	}
-	st := newStore(tx)
-	if _, err := lockMember(ctx, st, orgID, userID); err != nil {
+	lock := func(st *dbq.Queries) error {
+		_, err := lockMember(ctx, st, orgID, userID)
 		return err
 	}
-	return enableMember(ctx, st, orgID, userID, func() error {
+	return enableMember(ctx, tx, s.cfg.PlanLimits.For(ctx, orgID), orgID, userID, lock, func() error {
 		return systemMemberAudit(ctx, tx, "member.reactivate", orgID, userID, map[string]any{"source": source})
 	})
 }
@@ -204,22 +207,39 @@ func (s *Service) ReactivateMember(ctx context.Context, p principal.Principal, u
 	if !p.Manager() {
 		return fmt.Errorf("owner or admin only: %w", apperr.ErrPermissionDenied)
 	}
+	org := s.cfg.PlanLimits.For(ctx, p.OrgID)
 	return dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		if _, err := lockTarget(ctx, st, p, userID); err != nil {
+		lock := func(st *dbq.Queries) error {
+			_, err := lockTarget(ctx, st, p, userID)
 			return err
 		}
-		return enableMember(ctx, st, p.OrgID, userID, func() error {
+		return enableMember(ctx, tx, org, p.OrgID, userID, lock, func() error {
 			return writeMemberAudit(ctx, tx, "member.reactivate", p.OrgID, p.UserID, userID, map[string]any{"source": "ui"})
 		})
 	})
 }
 
-// enableMember enables userID's disabled membership in orgID and then runs
-// audit; an enabled member is left as is and not audited.
-func enableMember(ctx context.Context, st *dbq.Queries, orgID, userID uuid.UUID, audit func() error) error {
-	n, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: orgID, UserID: userID})
-	if err != nil || n == 0 {
+// enableMember enables userID's disabled membership in orgID, which lock
+// locks, and then runs audit; an enabled member is left as is and not audited.
+// The place in the plan is checked first because of the lock order, but a
+// refusal counts only once lock let the caller in and the member is disabled.
+func enableMember(ctx context.Context, tx pgx.Tx, org limits.Org, orgID, userID uuid.UUID, lock func(*dbq.Queries) error, audit func() error) error {
+	full := org.CheckSubject(ctx, tx, sdk.LimitActiveHumans, userID)
+	if full != nil && !errors.Is(full, sdk.ErrLimitReached) {
+		return full
+	}
+	st := newStore(tx)
+	if err := lock(st); err != nil {
+		return err
+	}
+	m, err := st.GetMemberRole(ctx, dbq.GetMemberRoleParams{OrgID: orgID, UserID: userID})
+	if err != nil || !m.Disabled {
+		return err
+	}
+	if full != nil {
+		return full
+	}
+	if _, err := st.EnableMembership(ctx, dbq.EnableMembershipParams{OrgID: orgID, UserID: userID}); err != nil {
 		return err
 	}
 	return audit()

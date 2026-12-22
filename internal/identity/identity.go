@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -27,6 +28,7 @@ type Config struct {
 	Metrics       *metrics.Registry  // nil: a private registry
 	Connectors    *Connectors        // external login kinds of the modules; nil: none
 	KeyStores     *keystore.Registry // CA keys in key stores; nil: only built-in keys sign
+	PlanLimits    *limits.Service    // the limits of the organizations' plans; nil: none
 }
 
 // EmailQueue enqueues an email in the caller's transaction.

@@ -23,7 +23,10 @@ type ProvisionInput = sdk.ProvisionInput
 // the caller's tx; an existing membership keeps its role and state. A user
 // the organization may not link, also one with a password who never proved the
 // address, or an account it may not create (emailTrust), is ErrAlreadyExists
-// before anything is written. A new user (created) has no password, as an IdP
+// before anything is written; so is a limits.LimitError, when the plan has no
+// place left for a new member. The plan is the one cached when the module asked
+// for the grant of orgID, before it opened tx: one that is not cached is asked
+// for while tx holds a connection. A new user (created) has no password, as an IdP
 // signup: its login comes from in.LoginHint, else from the email; its name is
 // in.Name, else the email. The caller audits.
 func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in ProvisionInput) (userID uuid.UUID, created bool, err error) {
@@ -31,8 +34,12 @@ func (s *Service) Provision(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, in 
 	if at := strings.LastIndexByte(email, '@'); at < 1 || at == len(email)-1 || len(email) > 254 {
 		return uuid.Nil, false, fmt.Errorf("a valid email is required: %w", apperr.ErrInvalidArgument)
 	}
+	org := s.cfg.PlanLimits.For(ctx, orgID)
 	st := newStore(tx)
 	userID, created, err = provisionTarget(ctx, st, orgID, email)
+	if err == nil {
+		err = checkJoin(ctx, tx, org, orgID, userID)
+	}
 	if err == nil && created {
 		userID, err = createProvisioned(ctx, st, email, in)
 	}
