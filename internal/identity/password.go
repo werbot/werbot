@@ -126,10 +126,20 @@ func inviteePassword(ctx context.Context, hash, password string) error {
 // loginPattern is the users.login CHECK (migrations/00003_users.sql).
 var loginPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,31}$`)
 
-// validateLogin checks login against the users.login CHECK.
+// reservedLogin reports whether no new user may take login: applications receive
+// the login, and these names are their local superusers. Users who already have
+// one keep it.
+func reservedLogin(login string) bool {
+	return login == "admin" || login == "administrator" || login == "root"
+}
+
+// validateLogin checks login against the users.login CHECK and reservedLogin.
 func validateLogin(login string) error {
 	if !loginPattern.MatchString(login) {
 		return fmt.Errorf("login must match %s: %w", loginPattern, apperr.ErrInvalidArgument)
+	}
+	if reservedLogin(login) {
+		return fmt.Errorf("login %q is reserved, choose another: %w", login, apperr.ErrInvalidArgument)
 	}
 	return nil
 }

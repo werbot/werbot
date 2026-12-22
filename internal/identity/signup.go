@@ -39,13 +39,16 @@ func signupLogin(email string) string {
 // maxLoginSuffix bounds the "-2", "-3", … tries of uniqueLogin.
 const maxLoginSuffix = 100
 
-// uniqueLogin is base, or base with the first free "-N" suffix.
+// uniqueLogin is base, or base with the first free "-N" suffix; a reserved
+// login counts as taken.
 func uniqueLogin(ctx context.Context, st Store, base string) (string, error) {
 	login := base
 	for n := 2; n <= maxLoginSuffix; n++ {
-		taken, err := st.LoginTaken(ctx, login)
-		if err != nil || !taken {
-			return login, err
+		if !reservedLogin(login) {
+			taken, err := st.LoginTaken(ctx, login)
+			if err != nil || !taken {
+				return login, err
+			}
 		}
 		login = base + "-" + strconv.Itoa(n)
 	}
