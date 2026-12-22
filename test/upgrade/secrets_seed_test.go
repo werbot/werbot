@@ -30,6 +30,9 @@ type secrets struct {
 	st *stand
 	sd *seed
 	f  *fakes
+	// cookie is alice's session from before the upgrade, used on every server:
+	// signing in for each call would pass 10 logins a minute on a fast host.
+	cookie string
 
 	idp  string // id of the identity provider carol signs in with
 	jira string // id of the mcp resource of alice's upstream token
@@ -53,9 +56,8 @@ type secrets struct {
 // sink, bob's TOTP, and a second organization.
 func (s *stand) seedSecrets(t *testing.T, sd *seed, f *fakes) *secrets {
 	t.Helper()
-	x := &secrets{st: s, sd: sd, f: f}
-	cookie := s.session(t, "werbot", "alice@example.com", alicePassword)
-	alice := s.api(t, cookie)
+	x := &secrets{st: s, sd: sd, f: f, cookie: s.session(t, "werbot", "alice@example.com", alicePassword)}
+	alice := s.api(t, x.cookie)
 	me := userID(t, alice)
 	add := func(name, pool string, cfg *sshv1.Config, cred *werbotv1.SetCredentialRequest) {
 		cred.ResourceId = createResource(t, alice, name, "ssh", pool, nil, cfg, "")
@@ -83,7 +85,7 @@ func (s *stand) seedSecrets(t *testing.T, sd *seed, f *fakes) *secrets {
 	bind(t, alice, me, x.jira)
 	res, err := alice.MCP.Connect(t.Context(), connect.NewRequest(&werbotv1.ConnectRequest{ResourceId: x.jira}))
 	require.NoError(t, err)
-	page, _ := s.browser(t, f, "werbot", cookie).visit(t, res.Msg.GetAuthorizeUrl())
+	page, _ := s.browser(t, f, "werbot", x.cookie).visit(t, res.Msg.GetAuthorizeUrl())
 	require.Equal(t, "jira", page.Query().Get("mcp_connected"), "upstream sign-in ended at %s", page)
 
 	_, err = alice.Stores.GetWorkloadIdentity(t.Context(), connect.NewRequest(&werbotv1.GetWorkloadIdentityRequest{}))

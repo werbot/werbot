@@ -34,6 +34,17 @@ type keyStand struct {
 	st   *stand
 	sd   *seed
 	bulk string // id of the organization with many pools
+	// cookie is alice's session, of signIn. Every server and release here takes
+	// it: a row of the shared database, which needs no installation key and
+	// ends after 7 days without use.
+	cookie string
+}
+
+// signIn signs alice in. The server takes 10 logins of one email from one
+// address in a minute, so works does not sign in: a fast host passes that.
+func (x *keyStand) signIn(t *testing.T) {
+	t.Helper()
+	x.cookie = x.st.session(t, "werbot", "alice@example.com", alicePassword)
 }
 
 // TestUpgradeSealedSecretsKeys upgrades a v1.2 installation that has changed
@@ -83,6 +94,7 @@ func TestUpgradeSealedSecretsKeys(t *testing.T) {
 	x.changeKeys(t, k3, k2, k1, lost)
 	st.run(t, "up", "-d", "--wait", "werbot")
 	assert.Equal(t, want, contents(st.sealedDB(t).waitResealed(t)))
+	x.signIn(t) // on purpose: the password still signs in after the upgrade and the new keys
 	x.works(t, "werbot")
 
 	assert.Equal(t, want, contents(x.inTwoSteps(t, k4, k3, k2, k1, lost)))
@@ -96,6 +108,7 @@ func TestUpgradeSealedSecretsKeys(t *testing.T) {
 	st.restore(t, dump)
 	x.changeKeys(t, k2, k1)
 	st.run(t, "up", "-d", "--wait", "werbot", "gateway")
+	x.signIn(t) // the session in use is newer than the backup
 	x.works(t, "werbot")
 	x.changeKeys(t, k2, k1) // looks at the last logs too
 }
@@ -111,11 +124,11 @@ func (x *keyStand) changeKeys(t *testing.T, current string, previous ...string) 
 // addFresh adds a resource whose password gets the current installation key.
 func (x *keyStand) addFresh(t *testing.T) {
 	t.Helper()
-	cookie := x.st.session(t, "werbot", "alice@example.com", alicePassword)
-	alice := x.st.api(t, cookie)
+	x.signIn(t)
+	alice := x.st.api(t, x.cookie)
 	id := createResource(t, alice, "fresh", "ssh", x.sd.poolID, nil, &sshv1.Config{Host: "sshtarget", Port: 2222, Login: "werbot"}, targetPassword)
 	bind(t, alice, userID(t, alice), id)
-	require.NoError(t, x.st.issueCert(t, "werbot", cookie)) // creates the user CA
+	require.NoError(t, x.st.issueCert(t, "werbot", x.cookie)) // creates the user CA
 }
 
 // addBulk adds an organization with bulkRows pools, by SQL as in addSecond.
@@ -146,14 +159,13 @@ func (x *keyStand) addBulk(t *testing.T, lost string) {
 // keys, the user CA and two passwords.
 func (x *keyStand) works(t *testing.T, service string) {
 	t.Helper()
-	cookie := x.st.session(t, service, "alice@example.com", alicePassword)
-	res, err := x.st.apiOn(t, service, cookie).Gateways.ListGateways(t.Context(), connect.NewRequest(&werbotv1.ListGatewaysRequest{}))
+	res, err := x.st.apiOn(t, service, x.cookie).Gateways.ListGateways(t.Context(), connect.NewRequest(&werbotv1.ListGatewaysRequest{}))
 	require.NoError(t, err, service)
 	require.NotEmpty(t, res.Msg.GetGateways())
 	for _, g := range res.Msg.GetGateways() {
 		assert.NotEmpty(t, g.GetHostKey(), "%s: pool %s", service, g.GetName())
 	}
-	require.NoError(t, x.st.issueCert(t, service, cookie), service)
+	require.NoError(t, x.st.issueCert(t, service, x.cookie), service)
 	for _, resource := range []string{"web", "fresh"} {
 		x.st.sshIDOn(t, x.sd, "gateway", "alice+"+resource) // dial refuses another host key than the first one
 	}

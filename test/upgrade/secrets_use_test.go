@@ -63,7 +63,7 @@ func (x *secrets) renew(t *testing.T) {
 	x.f.upstream.Fail401(1)
 	assert.NotEqual(t, before, x.callUpstream(t), "a refused access token is refreshed with the stored refresh token")
 
-	alice := s.login(t, "alice@example.com", alicePassword)
+	alice := s.api(t, x.cookie)
 	old := caKey(t, alice, "user")
 	_, err := alice.CAs.FinishRotation(t.Context(), connect.NewRequest(&werbotv1.FinishRotationRequest{Purpose: "user", Force: true}))
 	require.NoError(t, err)
@@ -197,7 +197,7 @@ func (x *secrets) explain(t *testing.T, bob api) {
 func (x *secrets) poolKeys(t *testing.T) map[string]string {
 	t.Helper()
 	keys := map[string]string{}
-	for _, a := range []api{x.st.login(t, "alice@example.com", alicePassword), x.st.login(t, "dave@example.com", memberPassword)} {
+	for _, a := range []api{x.st.api(t, x.cookie), x.st.login(t, "dave@example.com", memberPassword)} {
 		res, err := a.Gateways.ListGateways(t.Context(), connect.NewRequest(&werbotv1.ListGatewaysRequest{}))
 		require.NoError(t, err)
 		for _, g := range res.Msg.GetGateways() {
@@ -232,7 +232,7 @@ func (x *secrets) delivered(t *testing.T) {
 // recordingVerifies checks the recording of the session from before the upgrade.
 func (x *secrets) recordingVerifies(t *testing.T) {
 	t.Helper()
-	res, err := x.st.login(t, "alice@example.com", alicePassword).Sessions.VerifyRecording(t.Context(),
+	res, err := x.st.api(t, x.cookie).Sessions.VerifyRecording(t.Context(),
 		connect.NewRequest(&werbotv1.VerifyRecordingRequest{SessionId: x.sd.sessionID}))
 	require.NoError(t, err)
 	assert.True(t, res.Msg.GetVerified(), "recording from before the upgrade: %s", res.Msg.GetReason())

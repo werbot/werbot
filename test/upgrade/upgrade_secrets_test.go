@@ -67,7 +67,7 @@ func TestUpgradeSealedSecrets(t *testing.T) {
 	x.recordingVerifies(t)
 	st.env["GATEWAY_VERSION"] = candidate
 	st.run(t, "up", "-d", "gateway") // its new process logs in to the secret store again
-	waitInstance(t, st.login(t, "alice@example.com", alicePassword), x.sd.poolID, "dev")
+	waitInstance(t, st.api(t, x.cookie), x.sd.poolID, "dev")
 	x.use(t)
 	x.renew(t)
 	assert.Equal(t, unmoved, st.unmoved(t))
@@ -181,7 +181,7 @@ func (x *secrets) beside(t *testing.T, db sealedDB, prev string) {
 	before := db.must(t)
 	since := time.Now().UTC().Format(time.RFC3339)
 	s.run(t, "up", "-d", "--wait", "server2")
-	waitInstance(t, s.login(t, "alice@example.com", alicePassword), x.local, prev)
+	waitInstance(t, s.api(t, x.cookie), x.local, prev)
 	errs := map[string]error{}
 	for name, run := range x.oldServer(t) {
 		errs[name] = run()
@@ -193,7 +193,7 @@ func (x *secrets) beside(t *testing.T, db sealedDB, prev string) {
 	assert.ErrorContains(t, errs[signInAtIDP], "404 /api/oidc/"+x.idp+"/start")
 	x.bob(t, "server2") // the second factor has the installation key: the old server still opens it
 
-	old := s.apiOn(t, "server2", s.session(t, "server2", "alice@example.com", alicePassword))
+	old := s.apiOn(t, "server2", x.cookie)
 	late := createResource(t, old, "late", "ssh", x.sd.poolID, nil, &sshv1.Config{Host: "sshtarget", Port: 2222, Login: "werbot"}, targetPassword)
 	bind(t, old, userID(t, old), late)
 	s.sshIDOn(t, x.sd, "gateway", "alice+late") // the candidate opens a secret that the old server wrote
