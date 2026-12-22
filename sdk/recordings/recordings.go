@@ -71,6 +71,7 @@ type LockHook interface {
 	// Held reports whether the recording must be kept; an error keeps it.
 	Held(ctx context.Context, r Recording) (bool, error)
 	// HoldWindows returns the held time ranges of all organizations.
+	// It must return when ctx ends: retention asks it inside a transaction.
 	HoldWindows(ctx context.Context) ([]Window, error)
 }
 
