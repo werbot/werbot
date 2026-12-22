@@ -16,6 +16,7 @@ import (
 
 	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	"github.com/werbot/werbot/internal/connector/site"
+	"github.com/werbot/werbot/internal/connector/site/presets"
 	"github.com/werbot/werbot/internal/connector/site/sitequery"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
@@ -87,7 +88,8 @@ func newProxy(ctx context.Context, s *gateway.Session) (*httpproxy.Proxy, error)
 	if err != nil {
 		return nil, err
 	}
-	cfg.Hooks, cfg.BodyField = gateway.HooksFrom(ctx), classifier.BodyField
+	preset, _ := presets.Lookup(c.GetPreset()) // no preset masks no field
+	cfg.Hooks, cfg.BodyField, cfg.MaskJSON = gateway.HooksFrom(ctx), classifier.BodyField, preset.MaskJSON
 	// The presets share operation texts, not classes: each has its own cache.
 	cfg.Guard = dbproxy.NewGuard(s, cfg.Hooks, dbproxy.GuardConfig{Type: site.TypeName, Cache: "site:" + c.GetPreset(),
 		Dialect: classifier, Metrics: s.Metrics})

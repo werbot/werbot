@@ -7,7 +7,6 @@ package httpproxy
 import (
 	"cmp"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -36,42 +35,6 @@ const (
 	errUnavailable   = "werbot: upstream unavailable"
 )
 
-// Config configures the proxy of one session.
-type Config struct {
-	Upstream  *url.URL    // from site.Upstream: https, http or h2c, with an explicit port
-	TLS       *tls.Config // of an https upstream (UpstreamTLS); nil: verified against the system roots
-	Injection Injection
-	// JWT sets AssertionHeader to the value of Assertion on every request;
-	// an Assertion error answers 503 without calling the upstream.
-	JWT       bool
-	Assertion func() (string, error)
-	// PassAuthorization lets the client's Authorization through, except a
-	// local port token; an injected credential replaces it.
-	PassAuthorization bool
-	StripExtra        []string // headers stripped besides DefaultStrip
-	// Guard checks every request before the upstream is called and writes its
-	// querylog line; New refuses a session without one. A request it checks needs a
-	// path with one reading, and the upstream gets that canonical path. While no
-	// rule applies to the session (Guard.Free) the path passes as sent, unless
-	// Upstream has a path other than "/": then it is canonical too, so a
-	// request never leaves that path. A target that is no path is refused in
-	// every session. Close closes the Guard.
-	Guard *dbproxy.Guard
-	// Hooks are the hooks the Guard was built with: with Limits the session is
-	// an agent's, whose request does not wait for an approval.
-	Hooks gateway.SessionHooks
-	// BodyField is the JSON body field a rule needs to classify a request of
-	// method and canonical path, "" for none; nil reads no body for the rules.
-	BodyField func(method, path string) string
-	// LogBodies puts the request body in its querylog line (JSON and form
-	// keys named password, secret, token or key and the session's credential
-	// values masked; at most MaxLogBody).
-	LogBodies bool
-	// AllowWebSocket lets a WebSocket upgrade through (site allow_websocket);
-	// without it the upgrade is refused before the upstream is called.
-	AllowWebSocket bool
-}
-
 // Proxy is an http.Handler serving one session's requests to its upstream.
 type Proxy struct {
 	cfg      Config
@@ -84,6 +47,8 @@ type Proxy struct {
 	guard    *dbproxy.Guard // checks every request and writes its querylog line
 	t0       time.Time      // the proxy's start, the zero of the lines' times
 	secrets  secretSet      // the credential values of the injection, for the log
+	hidden   *secretSet     // secrets of an agent's session, for its answers; nil for a person
+	answers  *answerMask    // of an agent's session; nil: the answers stream
 	tr       *http.Transport
 	rp       *httputil.ReverseProxy
 }
@@ -120,13 +85,17 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 	}
 	p := &Proxy{cfg: cfg, target: &target, canon: strings.Trim(target.Path, "/") != "", origin: originOf(&target), inj: inj, tr: tr,
 		strip: slices.AppendSeq(slices.Clone(cfg.StripExtra), maps.Keys(inj.set)),
-		guard: cfg.Guard, t0: time.Now(), secrets: newSecretSet(cfg)}
+		guard: cfg.Guard, t0: time.Now(), secrets: newSecretSet(cfg, inj.cookies),
+		answers: newAnswerMask(cfg.MaskJSON, cfg.Hooks)}
+	if cfg.Hooks.Limits != nil {
+		p.hidden = &p.secrets
+	}
 	if s.ClientIP.IsValid() {
 		p.clientIP = s.ClientIP.String()
 	}
 	p.rp = &httputil.ReverseProxy{
 		Rewrite: p.rewrite, Transport: tr, FlushInterval: -1,
-		ModifyResponse: p.modifyResponse, ErrorHandler: unavailable,
+		ModifyResponse: p.modifyResponse, ErrorHandler: failed,
 		ErrorLog: log.New(io.Discard, "", 0), // the proxy does not log; errors answer 502
 	}
 	return p, nil
@@ -160,6 +129,7 @@ type inbound struct {
 	verdict   dbproxy.Verdict
 	approved  bool // it goes out on an approval
 	assertion string
+	hidden    *secretSet // what the answer to an agent must not show: the credential and the assertion; nil for a person
 	err       string     // what the querylog line says went wrong
 	denied    bool       // refused by the gateway: the line says deny
 	frames    *frameConn // the frames of an upgraded connection
@@ -189,6 +159,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.assertion = a
+	}
+	if p.hidden != nil {
+		in.hidden = p.hidden.with(in.assertion)
+		w = agentWriter{w, in.hidden}
 	}
 	p.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), inboundKey{}, in)))
 }
@@ -223,6 +197,7 @@ func (p *Proxy) rewrite(pr *httputil.ProxyRequest) {
 	if p.cfg.JWT {
 		h.Set(AssertionHeader, in.assertion)
 	}
+	p.answers.request(pr)
 }
 
 // localToken reports whether an Authorization value is a bearer token of
@@ -236,17 +211,26 @@ func localToken(values []string) bool {
 	return false
 }
 
-// modifyResponse keeps the gateway's cookies out of the browser and sends
-// redirects to the upstream's origin back to the client's.
+// modifyResponse masks the body and the headers for an agent, keeps the gateway's cookies out
+// of the browser and sends redirects to the upstream's origin back to the
+// client's.
 func (p *Proxy) modifyResponse(resp *http.Response) error {
+	in := resp.Request.Context().Value(inboundKey{}).(*inbound)
+	if err := p.answers.of(in).apply(resp); err != nil {
+		return err
+	}
+	in.hidden.headers(resp.Header) // before Location is written anew, which may escape a value
 	dropWerbotSetCookies(resp.Header)
-	if in := resp.Request.Context().Value(inboundKey{}).(*inbound); resp.StatusCode == http.StatusSwitchingProtocols {
+	if resp.StatusCode == http.StatusSwitchingProtocols {
+		if in.hidden != nil {
+			resp.Status = "" // ReverseProxy writes the application's text here, and the standard one without it
+		}
 		if rwc, ok := resp.Body.(io.ReadWriteCloser); ok { // an upgraded body is a ReadWriteCloser; its frames are activity, logged or not
 			in.frames = &frameConn{ReadWriteCloser: rwc, touch: func() { gateway.Touch(resp.Request.Context()) }}
 			resp.Body = in.frames
 		}
 	} else {
-		resp.Body = &watchBody{ReadCloser: resp.Body, ctx: resp.Request.Context(), in: in}
+		resp.Body = &watchBody{ReadCloser: resp.Body, resp: resp, in: in}
 	}
 	loc := resp.Header.Get("Location")
 	if loc == "" {
@@ -256,17 +240,9 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	if err != nil || originOf(u) != p.origin {
 		return nil
 	}
-	client := resp.Request.Context().Value(inboundKey{}).(*inbound).origin
-	u.Scheme, u.Host = client.scheme, client.host
+	u.Scheme, u.Host = in.origin.scheme, in.origin.host
 	resp.Header.Set("Location", u.String())
 	return nil
-}
-
-// unavailable answers 502 for any upstream failure; the error is not
-// shown nor logged (it names only the upstream address).
-func unavailable(w http.ResponseWriter, r *http.Request, _ error) {
-	r.Context().Value(inboundKey{}).(*inbound).err = errUnavailable
-	http.Error(w, errUnavailable, http.StatusBadGateway)
 }
 
 // Close closes the idle upstream connections and the Guard.

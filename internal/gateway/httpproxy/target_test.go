@@ -66,10 +66,16 @@ func TestRequestTargetWithoutPath(t *testing.T) {
 			assert.Len(t, pdp.decided(), decided, "the policy was asked")
 
 			front.Close()
-			for _, e := range lines(t, p, rec)[calls:] {
+			served := 0
+			for _, e := range lines(t, p, rec) { // a line may be written after the next request's
+				if e.Error == "" {
+					served++
+					continue
+				}
 				assert.Equal(t, [2]string{"deny", errAmbiguousPath}, [2]string{e.Decision, e.Error}, e.Text)
 				assert.Equal(t, []string{"opaque"}, e.Classes, e.Text)
 			}
+			assert.Equal(t, calls, served, "only the served requests have a line without an error")
 		})
 	}
 }

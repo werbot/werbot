@@ -1,0 +1,49 @@
+package httpproxy
+
+import (
+	"crypto/tls"
+	"net/url"
+
+	"github.com/werbot/werbot/internal/gateway"
+	"github.com/werbot/werbot/internal/gateway/dbproxy"
+)
+
+// Config configures the proxy of one session.
+type Config struct {
+	Upstream  *url.URL    // from site.Upstream: https, http or h2c, with an explicit port
+	TLS       *tls.Config // of an https upstream (UpstreamTLS); nil: verified against the system roots
+	Injection Injection
+	// JWT sets AssertionHeader to the value of Assertion on every request;
+	// an Assertion error answers 503 without calling the upstream.
+	JWT       bool
+	Assertion func() (string, error)
+	// PassAuthorization lets the client's Authorization through, except a
+	// local port token; an injected credential replaces it.
+	PassAuthorization bool
+	StripExtra        []string // headers stripped besides DefaultStrip
+	// Guard checks every request before the upstream is called and writes its
+	// querylog line; New refuses a session without one. A request it checks needs a
+	// path with one reading, and the upstream gets that canonical path. While no
+	// rule applies to the session (Guard.Free) the path passes as sent, unless
+	// Upstream has a path other than "/": then it is canonical too, so a
+	// request never leaves that path. A target that is no path is refused in
+	// every session. Close closes the Guard.
+	Guard *dbproxy.Guard
+	// Hooks are the hooks the Guard was built with: with Limits the session is
+	// an agent's, whose request does not wait for an approval.
+	Hooks gateway.SessionHooks
+	// BodyField is the JSON body field a rule needs to classify a request of
+	// method and canonical path, "" for none; nil reads no body for the rules.
+	BodyField func(method, path string) string
+	// MaskJSON are the paths of the secret JSON fields of the application
+	// (mask_json of its preset): an agent gets them masked, whatever its
+	// policy, and so does the querylog of any session with LogBodies.
+	MaskJSON []string
+	// LogBodies puts the request body in its querylog line (JSON and form
+	// keys named password, secret, token or key and the session's credential
+	// values masked, and the fields of MaskJSON; at most MaxLogBody).
+	LogBodies bool
+	// AllowWebSocket lets a WebSocket upgrade through (site allow_websocket);
+	// without it the upgrade is refused before the upstream is called.
+	AllowWebSocket bool
+}

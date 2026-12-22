@@ -2,7 +2,6 @@ package httpproxy
 
 import (
 	"cmp"
-	"context"
 	"io"
 	"net/http"
 	"sync"
@@ -73,19 +72,26 @@ func (w *countWriter) Write(p []byte) (int, error) {
 func (w *countWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // watchBody marks the request truncated when the upstream's body breaks
-// before its end and the client is still there.
+// before its end and the client is still there. Close masks the trailers for
+// an agent: they are complete then, and ReverseProxy copies them after it.
 type watchBody struct {
 	io.ReadCloser
-	ctx context.Context
-	in  *inbound
+	resp *http.Response
+	in   *inbound
 }
 
 func (b *watchBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
-	if err != nil && err != io.EOF && b.ctx.Err() == nil {
+	if err != nil && err != io.EOF && b.resp.Request.Context().Err() == nil {
 		b.in.err = errTruncated
 	}
 	return n, err
+}
+
+func (b *watchBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.in.hidden.headers(b.resp.Trailer)
+	return err
 }
 
 // requestLog is what one request leaves for its querylog line.
@@ -132,7 +138,7 @@ func (p *Proxy) logRequest(r *http.Request, in *inbound, rl *requestLog) {
 		n, head := rl.tap.seen()
 		e.ReqBytes = n
 		if p.cfg.LogBodies {
-			e.Body = logBody(p.secrets, r.Header.Get("Content-Type"), head)
+			e.Body = logBody(p.secrets, p.cfg.MaskJSON, r.Header.Get("Content-Type"), head)
 		}
 	}
 	p.guard.Log(e)

@@ -3,6 +3,7 @@ package httpproxy
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
@@ -34,6 +35,41 @@ func writeError(w http.ResponseWriter, status int, b ErrorBody) {
 func (in *inbound) refuse(w http.ResponseWriter, status int, b ErrorBody) {
 	in.deny(b.Error)
 	writeError(w, status, b)
+}
+
+// refusedAnswer is why an answer of the upstream is not passed on to an agent.
+type refusedAnswer string
+
+func (e refusedAnswer) Error() string { return string(e) }
+
+// unmaskable refuses an answer in a format whose secrets cannot be found, ""
+// for one without a name; a format too long for a name is the upstream's text
+// and is not repeated.
+func unmaskable(format string) error {
+	if format == "" || len(format) > 64 {
+		format = "unknown"
+	}
+	return refusedAnswer("werbot: response format " + format + " cannot be masked")
+}
+
+// overLimit refuses an answer past the agent's limit of bytes.
+func overLimit(limit int64) error {
+	return refusedAnswer(fmt.Sprintf("werbot: response exceeds agent limit of %d bytes", limit))
+}
+
+// failed answers 502 for a request the upstream did not answer, or not in a
+// way that can be passed on. An upstream error is not shown nor logged (it
+// names only the upstream address); a refused answer, always an agent's, is
+// named without the credential.
+func failed(w http.ResponseWriter, r *http.Request, err error) {
+	in := r.Context().Value(inboundKey{}).(*inbound)
+	if refused, ok := errors.AsType[refusedAnswer](err); ok {
+		in.err = in.hidden.text(refused.Error())
+		writeError(w, http.StatusBadGateway, ErrorBody{Error: in.err})
+		return
+	}
+	in.err = errUnavailable
+	http.Error(w, errUnavailable, http.StatusBadGateway)
 }
 
 // refusePath answers a request whose target has no path with one reading.
