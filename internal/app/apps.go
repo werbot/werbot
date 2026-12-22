@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 )
@@ -55,16 +56,23 @@ func headerSSOCheck(inv *inventory.Service, creds *credential.Service) session.H
 	}
 }
 
-// appService is AppService: opening applications (session) and their OIDC
-// clients (the authorization server).
+// appService is AppService: opening applications and the SAML identity
+// provider (session), and the OIDC clients of applications (the authorization
+// server).
 type appService struct {
 	*session.AppHandler
 	*oauth.AppClientHandler
 }
 
-// mountApps mounts AppService; provider serves the OIDC clients.
-func mountApps(mux *http.ServeMux, s *services, provider *oauth.Provider, opts connect.HandlerOption) {
+// newSAMLProvider is the SAML identity provider; its signing keys are sealed with s.Box.
+func newSAMLProvider(cfg config.Config, s *services) *session.IdP {
+	return session.NewIdP(s.Sessions, session.IdPConfig{PublicURL: cfg.PublicURL, WebURL: cfg.WebURL, Box: s.Box})
+}
+
+// mountApps mounts AppService; provider serves the OIDC clients, idp the SAML
+// identity provider.
+func mountApps(mux *http.ServeMux, s *services, provider *oauth.Provider, idp *session.IdP, opts connect.HandlerOption) {
 	s.Sessions.SetHeaderSSOCheck(headerSSOCheck(s.Inventory, s.Credential))
-	svc := appService{session.NewAppHandler(s.Sessions, appAccess{s.Policy}), oauth.NewAppClientHandler(provider)}
+	svc := appService{session.NewAppHandler(s.Sessions, appAccess{s.Policy}, idp), oauth.NewAppClientHandler(provider)}
 	mux.Handle(werbotv1connect.NewAppServiceHandler(svc, opts))
 }

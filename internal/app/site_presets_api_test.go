@@ -46,7 +46,7 @@ func TestAppOpenAuditHeaderSSO(t *testing.T) {
 	}
 
 	mux := http.NewServeMux()
-	mountApps(mux, s.d, nil, connect.WithInterceptors(validate.NewInterceptor()))
+	mountApps(mux, s.d, nil, nil, connect.WithInterceptors(validate.NewInterceptor()))
 	p := principal.Principal{UserID: a.uid, OrgID: a.org, Role: "owner", AuthMethod: principal.AuthMethodCookie, SessionID: a.session}
 	srv := httptest.NewServer(clientip.Middleware(nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mux.ServeHTTP(w, r.WithContext(principal.With(r.Context(), p)))

@@ -47,6 +47,11 @@ const (
 	// AppServiceDeleteOIDCClientProcedure is the fully-qualified name of the AppService's
 	// DeleteOIDCClient RPC.
 	AppServiceDeleteOIDCClientProcedure = "/werbot.v1.AppService/DeleteOIDCClient"
+	// AppServiceGetSAMLIdPProcedure is the fully-qualified name of the AppService's GetSAMLIdP RPC.
+	AppServiceGetSAMLIdPProcedure = "/werbot.v1.AppService/GetSAMLIdP"
+	// AppServiceRotateSAMLKeyProcedure is the fully-qualified name of the AppService's RotateSAMLKey
+	// RPC.
+	AppServiceRotateSAMLKeyProcedure = "/werbot.v1.AppService/RotateSAMLKey"
 )
 
 // AppServiceClient is a client for the werbot.v1.AppService service.
@@ -63,6 +68,12 @@ type AppServiceClient interface {
 	// RotateOIDCSecret replaces the client secret; the old one stops working at once.
 	RotateOIDCSecret(context.Context, *connect.Request[v1.RotateOIDCSecretRequest]) (*connect.Response[v1.RotateOIDCSecretResponse], error)
 	DeleteOIDCClient(context.Context, *connect.Request[v1.DeleteOIDCClientRequest]) (*connect.Response[v1.DeleteOIDCClientResponse], error)
+	// GetSAMLIdP returns what a service provider needs to trust the SAML
+	// identity provider of the organization; the first call makes its signing
+	// key. Owners and admins.
+	GetSAMLIdP(context.Context, *connect.Request[v1.GetSAMLIdPRequest]) (*connect.Response[v1.GetSAMLIdPResponse], error)
+	// RotateSAMLKey makes the next signing key or puts it to use. Owners.
+	RotateSAMLKey(context.Context, *connect.Request[v1.RotateSAMLKeyRequest]) (*connect.Response[v1.RotateSAMLKeyResponse], error)
 }
 
 // NewAppServiceClient constructs a client for the werbot.v1.AppService service. By default, it uses
@@ -106,6 +117,18 @@ func NewAppServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(appServiceMethods.ByName("DeleteOIDCClient")),
 			connect.WithClientOptions(opts...),
 		),
+		getSAMLIdP: connect.NewClient[v1.GetSAMLIdPRequest, v1.GetSAMLIdPResponse](
+			httpClient,
+			baseURL+AppServiceGetSAMLIdPProcedure,
+			connect.WithSchema(appServiceMethods.ByName("GetSAMLIdP")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateSAMLKey: connect.NewClient[v1.RotateSAMLKeyRequest, v1.RotateSAMLKeyResponse](
+			httpClient,
+			baseURL+AppServiceRotateSAMLKeyProcedure,
+			connect.WithSchema(appServiceMethods.ByName("RotateSAMLKey")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -116,6 +139,8 @@ type appServiceClient struct {
 	setOIDCClient    *connect.Client[v1.SetOIDCClientRequest, v1.SetOIDCClientResponse]
 	rotateOIDCSecret *connect.Client[v1.RotateOIDCSecretRequest, v1.RotateOIDCSecretResponse]
 	deleteOIDCClient *connect.Client[v1.DeleteOIDCClientRequest, v1.DeleteOIDCClientResponse]
+	getSAMLIdP       *connect.Client[v1.GetSAMLIdPRequest, v1.GetSAMLIdPResponse]
+	rotateSAMLKey    *connect.Client[v1.RotateSAMLKeyRequest, v1.RotateSAMLKeyResponse]
 }
 
 // OpenApp calls werbot.v1.AppService.OpenApp.
@@ -143,6 +168,16 @@ func (c *appServiceClient) DeleteOIDCClient(ctx context.Context, req *connect.Re
 	return c.deleteOIDCClient.CallUnary(ctx, req)
 }
 
+// GetSAMLIdP calls werbot.v1.AppService.GetSAMLIdP.
+func (c *appServiceClient) GetSAMLIdP(ctx context.Context, req *connect.Request[v1.GetSAMLIdPRequest]) (*connect.Response[v1.GetSAMLIdPResponse], error) {
+	return c.getSAMLIdP.CallUnary(ctx, req)
+}
+
+// RotateSAMLKey calls werbot.v1.AppService.RotateSAMLKey.
+func (c *appServiceClient) RotateSAMLKey(ctx context.Context, req *connect.Request[v1.RotateSAMLKeyRequest]) (*connect.Response[v1.RotateSAMLKeyResponse], error) {
+	return c.rotateSAMLKey.CallUnary(ctx, req)
+}
+
 // AppServiceHandler is an implementation of the werbot.v1.AppService service.
 type AppServiceHandler interface {
 	// OpenApp returns the URL that opens an application: its login page, or,
@@ -157,6 +192,12 @@ type AppServiceHandler interface {
 	// RotateOIDCSecret replaces the client secret; the old one stops working at once.
 	RotateOIDCSecret(context.Context, *connect.Request[v1.RotateOIDCSecretRequest]) (*connect.Response[v1.RotateOIDCSecretResponse], error)
 	DeleteOIDCClient(context.Context, *connect.Request[v1.DeleteOIDCClientRequest]) (*connect.Response[v1.DeleteOIDCClientResponse], error)
+	// GetSAMLIdP returns what a service provider needs to trust the SAML
+	// identity provider of the organization; the first call makes its signing
+	// key. Owners and admins.
+	GetSAMLIdP(context.Context, *connect.Request[v1.GetSAMLIdPRequest]) (*connect.Response[v1.GetSAMLIdPResponse], error)
+	// RotateSAMLKey makes the next signing key or puts it to use. Owners.
+	RotateSAMLKey(context.Context, *connect.Request[v1.RotateSAMLKeyRequest]) (*connect.Response[v1.RotateSAMLKeyResponse], error)
 }
 
 // NewAppServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -196,6 +237,18 @@ func NewAppServiceHandler(svc AppServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(appServiceMethods.ByName("DeleteOIDCClient")),
 		connect.WithHandlerOptions(opts...),
 	)
+	appServiceGetSAMLIdPHandler := connect.NewUnaryHandler(
+		AppServiceGetSAMLIdPProcedure,
+		svc.GetSAMLIdP,
+		connect.WithSchema(appServiceMethods.ByName("GetSAMLIdP")),
+		connect.WithHandlerOptions(opts...),
+	)
+	appServiceRotateSAMLKeyHandler := connect.NewUnaryHandler(
+		AppServiceRotateSAMLKeyProcedure,
+		svc.RotateSAMLKey,
+		connect.WithSchema(appServiceMethods.ByName("RotateSAMLKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AppService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AppServiceOpenAppProcedure:
@@ -208,6 +261,10 @@ func NewAppServiceHandler(svc AppServiceHandler, opts ...connect.HandlerOption) 
 			appServiceRotateOIDCSecretHandler.ServeHTTP(w, r)
 		case AppServiceDeleteOIDCClientProcedure:
 			appServiceDeleteOIDCClientHandler.ServeHTTP(w, r)
+		case AppServiceGetSAMLIdPProcedure:
+			appServiceGetSAMLIdPHandler.ServeHTTP(w, r)
+		case AppServiceRotateSAMLKeyProcedure:
+			appServiceRotateSAMLKeyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -235,4 +292,12 @@ func (UnimplementedAppServiceHandler) RotateOIDCSecret(context.Context, *connect
 
 func (UnimplementedAppServiceHandler) DeleteOIDCClient(context.Context, *connect.Request[v1.DeleteOIDCClientRequest]) (*connect.Response[v1.DeleteOIDCClientResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.DeleteOIDCClient is not implemented"))
+}
+
+func (UnimplementedAppServiceHandler) GetSAMLIdP(context.Context, *connect.Request[v1.GetSAMLIdPRequest]) (*connect.Response[v1.GetSAMLIdPResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.GetSAMLIdP is not implemented"))
+}
+
+func (UnimplementedAppServiceHandler) RotateSAMLKey(context.Context, *connect.Request[v1.RotateSAMLKeyRequest]) (*connect.Response[v1.RotateSAMLKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.RotateSAMLKey is not implemented"))
 }

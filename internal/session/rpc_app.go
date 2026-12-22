@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
@@ -26,10 +27,14 @@ type AppHandler struct {
 	werbotv1connect.UnimplementedAppServiceHandler
 	s   *Service
 	acc AccessChecker
+	idp *IdP
 }
 
-// NewAppHandler returns the handler of AppService over s; acc decides access.
-func NewAppHandler(s *Service, acc AccessChecker) *AppHandler { return &AppHandler{s: s, acc: acc} }
+// NewAppHandler returns the handler of AppService over s and idp; acc decides
+// access.
+func NewAppHandler(s *Service, acc AccessChecker, idp *IdP) *AppHandler {
+	return &AppHandler{s: s, acc: acc, idp: idp}
+}
 
 // OpenApp checks the caller's access to the application, then returns its
 // login URL or callback URL. The URL carries a login code: it is returned
@@ -51,4 +56,33 @@ func (h *AppHandler) OpenApp(ctx context.Context, req *connect.Request[werbotv1.
 		return nil, apperr.ToConnect(err)
 	}
 	return connect.NewResponse(&werbotv1.OpenAppResponse{Url: link}), nil
+}
+
+// GetSAMLIdP returns the SAML identity provider of the caller's organization.
+func (h *AppHandler) GetSAMLIdP(ctx context.Context, _ *connect.Request[werbotv1.GetSAMLIdPRequest]) (*connect.Response[werbotv1.GetSAMLIdPResponse], error) {
+	p, err := principal.Require(ctx)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	info, err := h.idp.Info(ctx, p)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.GetSAMLIdPResponse{EntityId: info.EntityID, SsoUrl: info.SSOURL, MetadataUrl: info.MetadataURL,
+		CertPem: info.CertPEM, NextCertPem: info.NextCertPEM, CertNotAfter: timestamppb.New(info.CertNotAfter)}), nil
+}
+
+// RotateSAMLKey makes the next signing key of the caller's organization or
+// puts it to use.
+func (h *AppHandler) RotateSAMLKey(ctx context.Context, req *connect.Request[werbotv1.RotateSAMLKeyRequest]) (*connect.Response[werbotv1.RotateSAMLKeyResponse], error) {
+	p, err := principal.Require(ctx)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	info, err := h.idp.RotateKey(ctx, p, req.Msg.GetPromote(), req.Msg.GetNextCertPem())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.RotateSAMLKeyResponse{EntityId: info.EntityID, SsoUrl: info.SSOURL, MetadataUrl: info.MetadataURL,
+		CertPem: info.CertPEM, NextCertPem: info.NextCertPEM, CertNotAfter: timestamppb.New(info.CertNotAfter)}), nil
 }

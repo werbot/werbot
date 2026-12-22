@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/app.proto.
  */
 export const file_werbot_v1_app: GenFile = /*@__PURE__*/
-  fileDesc("ChN3ZXJib3QvdjEvYXBwLnByb3RvEgl3ZXJib3QudjEiYAoOT3BlbkFwcFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEhYKBG5leHQYAiABKAlCCLpIBXIDKIAQEhcKBXN0YXRlGAMgASgJQgi6SAVyAyiAASIeCg9PcGVuQXBwUmVzcG9uc2USCwoDdXJsGAEgASgJIssBCgpPSURDQ2xpZW50EhEKCWNsaWVudF9pZBgBIAEoCRIOCgZpc3N1ZXIYAiABKAkSFQoNcmVkaXJlY3RfdXJpcxgDIAMoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyb3RhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1kaXNjb3ZlcnlfdXJsGAYgASgJEgwKBHBrY2UYByABKAgiNQoUR2V0T0lEQ0NsaWVudFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBIj4KFUdldE9JRENDbGllbnRSZXNwb25zZRIlCgZjbGllbnQYASABKAsyFS53ZXJib3QudjEuT0lEQ0NsaWVudCJ9ChRTZXRPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESKgoNcmVkaXJlY3RfdXJpcxgCIAMoCUITukgQkgENEAoYASIHcgUQASiAEBIRCgRwa2NlGAMgASgISACIAQFCBwoFX3BrY2UiWgoVU2V0T0lEQ0NsaWVudFJlc3BvbnNlEiUKBmNsaWVudBgBIAEoCzIVLndlcmJvdC52MS5PSURDQ2xpZW50EhoKDWNsaWVudF9zZWNyZXQYAiABKAlCA4ABASI4ChdSb3RhdGVPSURDU2VjcmV0UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiNgoYUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlEhoKDWNsaWVudF9zZWNyZXQYASABKAlCA4ABASI4ChdEZWxldGVPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiGgoYRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlMrADCgpBcHBTZXJ2aWNlEkAKB09wZW5BcHASGS53ZXJib3QudjEuT3BlbkFwcFJlcXVlc3QaGi53ZXJib3QudjEuT3BlbkFwcFJlc3BvbnNlElIKDUdldE9JRENDbGllbnQSHy53ZXJib3QudjEuR2V0T0lEQ0NsaWVudFJlcXVlc3QaIC53ZXJib3QudjEuR2V0T0lEQ0NsaWVudFJlc3BvbnNlElIKDVNldE9JRENDbGllbnQSHy53ZXJib3QudjEuU2V0T0lEQ0NsaWVudFJlcXVlc3QaIC53ZXJib3QudjEuU2V0T0lEQ0NsaWVudFJlc3BvbnNlElsKEFJvdGF0ZU9JRENTZWNyZXQSIi53ZXJib3QudjEuUm90YXRlT0lEQ1NlY3JldFJlcXVlc3QaIy53ZXJib3QudjEuUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlElsKEERlbGV0ZU9JRENDbGllbnQSIi53ZXJib3QudjEuRGVsZXRlT0lEQ0NsaWVudFJlcXVlc3QaIy53ZXJib3QudjEuRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlQo8BCg1jb20ud2VyYm90LnYxQghBcHBQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("ChN3ZXJib3QvdjEvYXBwLnByb3RvEgl3ZXJib3QudjEiYAoOT3BlbkFwcFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEhYKBG5leHQYAiABKAlCCLpIBXIDKIAQEhcKBXN0YXRlGAMgASgJQgi6SAVyAyiAASIeCg9PcGVuQXBwUmVzcG9uc2USCwoDdXJsGAEgASgJIssBCgpPSURDQ2xpZW50EhEKCWNsaWVudF9pZBgBIAEoCRIOCgZpc3N1ZXIYAiABKAkSFQoNcmVkaXJlY3RfdXJpcxgDIAMoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyb3RhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1kaXNjb3ZlcnlfdXJsGAYgASgJEgwKBHBrY2UYByABKAgiNQoUR2V0T0lEQ0NsaWVudFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBIj4KFUdldE9JRENDbGllbnRSZXNwb25zZRIlCgZjbGllbnQYASABKAsyFS53ZXJib3QudjEuT0lEQ0NsaWVudCJ9ChRTZXRPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESKgoNcmVkaXJlY3RfdXJpcxgCIAMoCUITukgQkgENEAoYASIHcgUQASiAEBIRCgRwa2NlGAMgASgISACIAQFCBwoFX3BrY2UiWgoVU2V0T0lEQ0NsaWVudFJlc3BvbnNlEiUKBmNsaWVudBgBIAEoCzIVLndlcmJvdC52MS5PSURDQ2xpZW50EhoKDWNsaWVudF9zZWNyZXQYAiABKAlCA4ABASI4ChdSb3RhdGVPSURDU2VjcmV0UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiNgoYUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlEhoKDWNsaWVudF9zZWNyZXQYASABKAlCA4ABASI4ChdEZWxldGVPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiGgoYRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlIhMKEUdldFNBTUxJZFBSZXF1ZXN0IqsBChJHZXRTQU1MSWRQUmVzcG9uc2USEQoJZW50aXR5X2lkGAEgASgJEg8KB3Nzb191cmwYAiABKAkSFAoMbWV0YWRhdGFfdXJsGAMgASgJEhAKCGNlcnRfcGVtGAQgASgJEhUKDW5leHRfY2VydF9wZW0YBSABKAkSMgoOY2VydF9ub3RfYWZ0ZXIYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIs8BChRSb3RhdGVTQU1MS2V5UmVxdWVzdBIPCgdwcm9tb3RlGAEgASgIEh8KDW5leHRfY2VydF9wZW0YAiABKAlCCLpIBXIDKIAgOoQBukiAARp+Cilyb3RhdGVfc2FtbF9rZXkucHJvbW90ZV9uYW1lc19jZXJ0aWZpY2F0ZRIlcHJvbW90ZSBhbmQgbmV4dF9jZXJ0X3BlbSBnbyB0b2dldGhlchoqdGhpcy5wcm9tb3RlID09ICh0aGlzLm5leHRfY2VydF9wZW0gIT0gJycpIq4BChVSb3RhdGVTQU1MS2V5UmVzcG9uc2USEQoJZW50aXR5X2lkGAEgASgJEg8KB3Nzb191cmwYAiABKAkSFAoMbWV0YWRhdGFfdXJsGAMgASgJEhAKCGNlcnRfcGVtGAQgASgJEhUKDW5leHRfY2VydF9wZW0YBSABKAkSMgoOY2VydF9ub3RfYWZ0ZXIYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMs8ECgpBcHBTZXJ2aWNlEkAKB09wZW5BcHASGS53ZXJib3QudjEuT3BlbkFwcFJlcXVlc3QaGi53ZXJib3QudjEuT3BlbkFwcFJlc3BvbnNlElIKDUdldE9JRENDbGllbnQSHy53ZXJib3QudjEuR2V0T0lEQ0NsaWVudFJlcXVlc3QaIC53ZXJib3QudjEuR2V0T0lEQ0NsaWVudFJlc3BvbnNlElIKDVNldE9JRENDbGllbnQSHy53ZXJib3QudjEuU2V0T0lEQ0NsaWVudFJlcXVlc3QaIC53ZXJib3QudjEuU2V0T0lEQ0NsaWVudFJlc3BvbnNlElsKEFJvdGF0ZU9JRENTZWNyZXQSIi53ZXJib3QudjEuUm90YXRlT0lEQ1NlY3JldFJlcXVlc3QaIy53ZXJib3QudjEuUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlElsKEERlbGV0ZU9JRENDbGllbnQSIi53ZXJib3QudjEuRGVsZXRlT0lEQ0NsaWVudFJlcXVlc3QaIy53ZXJib3QudjEuRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlEkkKCkdldFNBTUxJZFASHC53ZXJib3QudjEuR2V0U0FNTElkUFJlcXVlc3QaHS53ZXJib3QudjEuR2V0U0FNTElkUFJlc3BvbnNlElIKDVJvdGF0ZVNBTUxLZXkSHy53ZXJib3QudjEuUm90YXRlU0FNTEtleVJlcXVlc3QaIC53ZXJib3QudjEuUm90YXRlU0FNTEtleVJlc3BvbnNlQo8BCg1jb20ud2VyYm90LnYxQghBcHBQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message werbot.v1.OpenAppRequest
@@ -277,10 +277,145 @@ export const DeleteOIDCClientResponseSchema: GenMessage<DeleteOIDCClientResponse
   messageDesc(file_werbot_v1_app, 10);
 
 /**
+ * @generated from message werbot.v1.GetSAMLIdPRequest
+ */
+export type GetSAMLIdPRequest = Message<"werbot.v1.GetSAMLIdPRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.GetSAMLIdPRequest.
+ * Use `create(GetSAMLIdPRequestSchema)` to create a new message.
+ */
+export const GetSAMLIdPRequestSchema: GenMessage<GetSAMLIdPRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 11);
+
+/**
+ * @generated from message werbot.v1.GetSAMLIdPResponse
+ */
+export type GetSAMLIdPResponse = Message<"werbot.v1.GetSAMLIdPResponse"> & {
+  /**
+   * @generated from field: string entity_id = 1;
+   */
+  entityId: string;
+
+  /**
+   * @generated from field: string sso_url = 2;
+   */
+  ssoUrl: string;
+
+  /**
+   * @generated from field: string metadata_url = 3;
+   */
+  metadataUrl: string;
+
+  /**
+   * The certificate of the key that signs now.
+   *
+   * @generated from field: string cert_pem = 4;
+   */
+  certPem: string;
+
+  /**
+   * The certificate of the next key; empty while no rotation is under way.
+   *
+   * @generated from field: string next_cert_pem = 5;
+   */
+  nextCertPem: string;
+
+  /**
+   * When cert_pem ends.
+   *
+   * @generated from field: google.protobuf.Timestamp cert_not_after = 6;
+   */
+  certNotAfter?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.GetSAMLIdPResponse.
+ * Use `create(GetSAMLIdPResponseSchema)` to create a new message.
+ */
+export const GetSAMLIdPResponseSchema: GenMessage<GetSAMLIdPResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 12);
+
+/**
+ * @generated from message werbot.v1.RotateSAMLKeyRequest
+ */
+export type RotateSAMLKeyRequest = Message<"werbot.v1.RotateSAMLKeyRequest"> & {
+  /**
+   * False: make the next key, in place of one that waits already. The current
+   * key goes on signing and the metadata lists both certificates, so that
+   * every service provider can learn the new one. True: the next key signs
+   * from now on and the old one is gone; FailedPrecondition without a next key.
+   *
+   * @generated from field: bool promote = 1;
+   */
+  promote: boolean;
+
+  /**
+   * With promote: next_cert_pem as GetSAMLIdP returned it, so that a key that
+   * took its place meanwhile is not promoted (FailedPrecondition).
+   *
+   * @generated from field: string next_cert_pem = 2;
+   */
+  nextCertPem: string;
+};
+
+/**
+ * Describes the message werbot.v1.RotateSAMLKeyRequest.
+ * Use `create(RotateSAMLKeyRequestSchema)` to create a new message.
+ */
+export const RotateSAMLKeyRequestSchema: GenMessage<RotateSAMLKeyRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 13);
+
+/**
+ * RotateSAMLKeyResponse has the fields of GetSAMLIdPResponse, after the change.
+ *
+ * @generated from message werbot.v1.RotateSAMLKeyResponse
+ */
+export type RotateSAMLKeyResponse = Message<"werbot.v1.RotateSAMLKeyResponse"> & {
+  /**
+   * @generated from field: string entity_id = 1;
+   */
+  entityId: string;
+
+  /**
+   * @generated from field: string sso_url = 2;
+   */
+  ssoUrl: string;
+
+  /**
+   * @generated from field: string metadata_url = 3;
+   */
+  metadataUrl: string;
+
+  /**
+   * @generated from field: string cert_pem = 4;
+   */
+  certPem: string;
+
+  /**
+   * @generated from field: string next_cert_pem = 5;
+   */
+  nextCertPem: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp cert_not_after = 6;
+   */
+  certNotAfter?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.RotateSAMLKeyResponse.
+ * Use `create(RotateSAMLKeyResponseSchema)` to create a new message.
+ */
+export const RotateSAMLKeyResponseSchema: GenMessage<RotateSAMLKeyResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 14);
+
+/**
  * AppService opens applications (resources of a type served over http, such
- * as site) in the browser and manages their OIDC clients. Any member of the
- * organization may open one, owners and admins manage clients; agent tokens
- * may do neither.
+ * as site) in the browser and manages their OIDC clients and the SAML identity
+ * provider of the organization. Any member of the organization may open one,
+ * owners and admins manage clients; agent tokens may do neither.
  *
  * @generated from service werbot.v1.AppService
  */
@@ -335,6 +470,28 @@ export const AppService: GenService<{
     methodKind: "unary";
     input: typeof DeleteOIDCClientRequestSchema;
     output: typeof DeleteOIDCClientResponseSchema;
+  },
+  /**
+   * GetSAMLIdP returns what a service provider needs to trust the SAML
+   * identity provider of the organization; the first call makes its signing
+   * key. Owners and admins.
+   *
+   * @generated from rpc werbot.v1.AppService.GetSAMLIdP
+   */
+  getSAMLIdP: {
+    methodKind: "unary";
+    input: typeof GetSAMLIdPRequestSchema;
+    output: typeof GetSAMLIdPResponseSchema;
+  },
+  /**
+   * RotateSAMLKey makes the next signing key or puts it to use. Owners.
+   *
+   * @generated from rpc werbot.v1.AppService.RotateSAMLKey
+   */
+  rotateSAMLKey: {
+    methodKind: "unary";
+    input: typeof RotateSAMLKeyRequestSchema;
+    output: typeof RotateSAMLKeyResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_app, 0);

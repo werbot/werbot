@@ -17,6 +17,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
 
@@ -41,13 +42,13 @@ func (f *fakeAccess) CheckConnect(_ context.Context, org, user, res uuid.UUID, _
 func appClient(t *testing.T, e appEnv, acc AccessChecker, users map[string]principal.Principal) werbotv1connect.AppServiceClient {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.Handle(werbotv1connect.NewAppServiceHandler(NewAppHandler(e.svc, acc), connect.WithInterceptors(validate.NewInterceptor())))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle(werbotv1connect.NewAppServiceHandler(NewAppHandler(e.svc, acc, samlProvider(t, e.svc)), connect.WithInterceptors(validate.NewInterceptor())))
+	srv := httptest.NewServer(clientip.Middleware(nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p, ok := users[r.Header.Get("X-User")]; ok {
 			r = r.WithContext(principal.With(r.Context(), p))
 		}
 		mux.ServeHTTP(w, r)
-	}))
+	})))
 	t.Cleanup(srv.Close)
 	return werbotv1connect.NewAppServiceClient(srv.Client(), srv.URL)
 }

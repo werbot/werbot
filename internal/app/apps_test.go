@@ -74,7 +74,7 @@ func (s stage4) appClient(t *testing.T, users map[string]principal.Principal) we
 func (s stage4) appClientWith(t *testing.T, pol *policy.Service, users map[string]principal.Principal) werbotv1connect.AppServiceClient {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.Handle(werbotv1connect.NewAppServiceHandler(session.NewAppHandler(s.d.Sessions, appAccess{pol}), connect.WithInterceptors(validate.NewInterceptor())))
+	mux.Handle(werbotv1connect.NewAppServiceHandler(session.NewAppHandler(s.d.Sessions, appAccess{pol}, nil), connect.WithInterceptors(validate.NewInterceptor())))
 	srv := httptest.NewServer(clientip.Middleware(nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p, ok := users[r.Header.Get("X-User")]; ok {
 			r = r.WithContext(principal.With(r.Context(), p))

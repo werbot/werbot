@@ -86,6 +86,7 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.AppServiceSetOIDCClientProcedure,
 		werbotv1connect.AppServiceRotateOIDCSecretProcedure,
 		werbotv1connect.AppServiceDeleteOIDCClientProcedure,
+		werbotv1connect.AppServiceRotateSAMLKeyProcedure,
 	}
 	got := freshMFAProcedures()
 	assert.Len(t, got, len(want))
@@ -190,10 +191,10 @@ func TestFreshMFAProceduresSession(t *testing.T) {
 	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_session_proto.Services().ByName("SessionService"), "ModerateSession")
 }
 
-// Changing the OIDC client of an application needs a fresh MFA; reading it
-// and opening an application do not.
+// Changing the OIDC client of an application or the SAML signing key needs a
+// fresh MFA; reading them and opening an application do not.
 func TestFreshMFAProceduresApp(t *testing.T) {
-	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_app_proto.Services().ByName("AppService"), "SetOIDCClient", "RotateOIDCSecret", "DeleteOIDCClient")
+	assertFreshMFAMethods(t, werbotv1.File_werbot_v1_app_proto.Services().ByName("AppService"), "SetOIDCClient", "RotateOIDCSecret", "DeleteOIDCClient", "RotateSAMLKey")
 }
 
 func assertDenied(t *testing.T, err error, text, name string) {

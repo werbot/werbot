@@ -601,6 +601,272 @@ func (*DeleteOIDCClientResponse) Descriptor() ([]byte, []int) {
 	return file_werbot_v1_app_proto_rawDescGZIP(), []int{10}
 }
 
+type GetSAMLIdPRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSAMLIdPRequest) Reset() {
+	*x = GetSAMLIdPRequest{}
+	mi := &file_werbot_v1_app_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSAMLIdPRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSAMLIdPRequest) ProtoMessage() {}
+
+func (x *GetSAMLIdPRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSAMLIdPRequest.ProtoReflect.Descriptor instead.
+func (*GetSAMLIdPRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{11}
+}
+
+type GetSAMLIdPResponse struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	EntityId    string                 `protobuf:"bytes,1,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
+	SsoUrl      string                 `protobuf:"bytes,2,opt,name=sso_url,json=ssoUrl,proto3" json:"sso_url,omitempty"`
+	MetadataUrl string                 `protobuf:"bytes,3,opt,name=metadata_url,json=metadataUrl,proto3" json:"metadata_url,omitempty"`
+	// The certificate of the key that signs now.
+	CertPem string `protobuf:"bytes,4,opt,name=cert_pem,json=certPem,proto3" json:"cert_pem,omitempty"`
+	// The certificate of the next key; empty while no rotation is under way.
+	NextCertPem string `protobuf:"bytes,5,opt,name=next_cert_pem,json=nextCertPem,proto3" json:"next_cert_pem,omitempty"`
+	// When cert_pem ends.
+	CertNotAfter  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=cert_not_after,json=certNotAfter,proto3" json:"cert_not_after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSAMLIdPResponse) Reset() {
+	*x = GetSAMLIdPResponse{}
+	mi := &file_werbot_v1_app_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSAMLIdPResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSAMLIdPResponse) ProtoMessage() {}
+
+func (x *GetSAMLIdPResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSAMLIdPResponse.ProtoReflect.Descriptor instead.
+func (*GetSAMLIdPResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetSAMLIdPResponse) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
+	}
+	return ""
+}
+
+func (x *GetSAMLIdPResponse) GetSsoUrl() string {
+	if x != nil {
+		return x.SsoUrl
+	}
+	return ""
+}
+
+func (x *GetSAMLIdPResponse) GetMetadataUrl() string {
+	if x != nil {
+		return x.MetadataUrl
+	}
+	return ""
+}
+
+func (x *GetSAMLIdPResponse) GetCertPem() string {
+	if x != nil {
+		return x.CertPem
+	}
+	return ""
+}
+
+func (x *GetSAMLIdPResponse) GetNextCertPem() string {
+	if x != nil {
+		return x.NextCertPem
+	}
+	return ""
+}
+
+func (x *GetSAMLIdPResponse) GetCertNotAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CertNotAfter
+	}
+	return nil
+}
+
+type RotateSAMLKeyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// False: make the next key, in place of one that waits already. The current
+	// key goes on signing and the metadata lists both certificates, so that
+	// every service provider can learn the new one. True: the next key signs
+	// from now on and the old one is gone; FailedPrecondition without a next key.
+	Promote bool `protobuf:"varint,1,opt,name=promote,proto3" json:"promote,omitempty"`
+	// With promote: next_cert_pem as GetSAMLIdP returned it, so that a key that
+	// took its place meanwhile is not promoted (FailedPrecondition).
+	NextCertPem   string `protobuf:"bytes,2,opt,name=next_cert_pem,json=nextCertPem,proto3" json:"next_cert_pem,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateSAMLKeyRequest) Reset() {
+	*x = RotateSAMLKeyRequest{}
+	mi := &file_werbot_v1_app_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateSAMLKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateSAMLKeyRequest) ProtoMessage() {}
+
+func (x *RotateSAMLKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateSAMLKeyRequest.ProtoReflect.Descriptor instead.
+func (*RotateSAMLKeyRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *RotateSAMLKeyRequest) GetPromote() bool {
+	if x != nil {
+		return x.Promote
+	}
+	return false
+}
+
+func (x *RotateSAMLKeyRequest) GetNextCertPem() string {
+	if x != nil {
+		return x.NextCertPem
+	}
+	return ""
+}
+
+// RotateSAMLKeyResponse has the fields of GetSAMLIdPResponse, after the change.
+type RotateSAMLKeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntityId      string                 `protobuf:"bytes,1,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
+	SsoUrl        string                 `protobuf:"bytes,2,opt,name=sso_url,json=ssoUrl,proto3" json:"sso_url,omitempty"`
+	MetadataUrl   string                 `protobuf:"bytes,3,opt,name=metadata_url,json=metadataUrl,proto3" json:"metadata_url,omitempty"`
+	CertPem       string                 `protobuf:"bytes,4,opt,name=cert_pem,json=certPem,proto3" json:"cert_pem,omitempty"`
+	NextCertPem   string                 `protobuf:"bytes,5,opt,name=next_cert_pem,json=nextCertPem,proto3" json:"next_cert_pem,omitempty"`
+	CertNotAfter  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=cert_not_after,json=certNotAfter,proto3" json:"cert_not_after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateSAMLKeyResponse) Reset() {
+	*x = RotateSAMLKeyResponse{}
+	mi := &file_werbot_v1_app_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateSAMLKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateSAMLKeyResponse) ProtoMessage() {}
+
+func (x *RotateSAMLKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateSAMLKeyResponse.ProtoReflect.Descriptor instead.
+func (*RotateSAMLKeyResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RotateSAMLKeyResponse) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
+	}
+	return ""
+}
+
+func (x *RotateSAMLKeyResponse) GetSsoUrl() string {
+	if x != nil {
+		return x.SsoUrl
+	}
+	return ""
+}
+
+func (x *RotateSAMLKeyResponse) GetMetadataUrl() string {
+	if x != nil {
+		return x.MetadataUrl
+	}
+	return ""
+}
+
+func (x *RotateSAMLKeyResponse) GetCertPem() string {
+	if x != nil {
+		return x.CertPem
+	}
+	return ""
+}
+
+func (x *RotateSAMLKeyResponse) GetNextCertPem() string {
+	if x != nil {
+		return x.NextCertPem
+	}
+	return ""
+}
+
+func (x *RotateSAMLKeyResponse) GetCertNotAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CertNotAfter
+	}
+	return nil
+}
+
 var File_werbot_v1_app_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_app_proto_rawDesc = "" +
@@ -647,14 +913,36 @@ const file_werbot_v1_app_proto_rawDesc = "" +
 	"\x17DeleteOIDCClientRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\"\x1a\n" +
-	"\x18DeleteOIDCClientResponse2\xb0\x03\n" +
+	"\x18DeleteOIDCClientResponse\"\x13\n" +
+	"\x11GetSAMLIdPRequest\"\xee\x01\n" +
+	"\x12GetSAMLIdPResponse\x12\x1b\n" +
+	"\tentity_id\x18\x01 \x01(\tR\bentityId\x12\x17\n" +
+	"\asso_url\x18\x02 \x01(\tR\x06ssoUrl\x12!\n" +
+	"\fmetadata_url\x18\x03 \x01(\tR\vmetadataUrl\x12\x19\n" +
+	"\bcert_pem\x18\x04 \x01(\tR\acertPem\x12\"\n" +
+	"\rnext_cert_pem\x18\x05 \x01(\tR\vnextCertPem\x12@\n" +
+	"\x0ecert_not_after\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\fcertNotAfter\"\xe5\x01\n" +
+	"\x14RotateSAMLKeyRequest\x12\x18\n" +
+	"\apromote\x18\x01 \x01(\bR\apromote\x12,\n" +
+	"\rnext_cert_pem\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80 R\vnextCertPem:\x84\x01\xbaH\x80\x01\x1a~\n" +
+	")rotate_saml_key.promote_names_certificate\x12%promote and next_cert_pem go together\x1a*this.promote == (this.next_cert_pem != '')\"\xf1\x01\n" +
+	"\x15RotateSAMLKeyResponse\x12\x1b\n" +
+	"\tentity_id\x18\x01 \x01(\tR\bentityId\x12\x17\n" +
+	"\asso_url\x18\x02 \x01(\tR\x06ssoUrl\x12!\n" +
+	"\fmetadata_url\x18\x03 \x01(\tR\vmetadataUrl\x12\x19\n" +
+	"\bcert_pem\x18\x04 \x01(\tR\acertPem\x12\"\n" +
+	"\rnext_cert_pem\x18\x05 \x01(\tR\vnextCertPem\x12@\n" +
+	"\x0ecert_not_after\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\fcertNotAfter2\xcf\x04\n" +
 	"\n" +
 	"AppService\x12@\n" +
 	"\aOpenApp\x12\x19.werbot.v1.OpenAppRequest\x1a\x1a.werbot.v1.OpenAppResponse\x12R\n" +
 	"\rGetOIDCClient\x12\x1f.werbot.v1.GetOIDCClientRequest\x1a .werbot.v1.GetOIDCClientResponse\x12R\n" +
 	"\rSetOIDCClient\x12\x1f.werbot.v1.SetOIDCClientRequest\x1a .werbot.v1.SetOIDCClientResponse\x12[\n" +
 	"\x10RotateOIDCSecret\x12\".werbot.v1.RotateOIDCSecretRequest\x1a#.werbot.v1.RotateOIDCSecretResponse\x12[\n" +
-	"\x10DeleteOIDCClient\x12\".werbot.v1.DeleteOIDCClientRequest\x1a#.werbot.v1.DeleteOIDCClientResponseB\x8f\x01\n" +
+	"\x10DeleteOIDCClient\x12\".werbot.v1.DeleteOIDCClientRequest\x1a#.werbot.v1.DeleteOIDCClientResponse\x12I\n" +
+	"\n" +
+	"GetSAMLIdP\x12\x1c.werbot.v1.GetSAMLIdPRequest\x1a\x1d.werbot.v1.GetSAMLIdPResponse\x12R\n" +
+	"\rRotateSAMLKey\x12\x1f.werbot.v1.RotateSAMLKeyRequest\x1a .werbot.v1.RotateSAMLKeyResponseB\x8f\x01\n" +
 	"\rcom.werbot.v1B\bAppProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -670,7 +958,7 @@ func file_werbot_v1_app_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_app_proto_rawDescData
 }
 
-var file_werbot_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_werbot_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_werbot_v1_app_proto_goTypes = []any{
 	(*OpenAppRequest)(nil),           // 0: werbot.v1.OpenAppRequest
 	(*OpenAppResponse)(nil),          // 1: werbot.v1.OpenAppResponse
@@ -683,28 +971,38 @@ var file_werbot_v1_app_proto_goTypes = []any{
 	(*RotateOIDCSecretResponse)(nil), // 8: werbot.v1.RotateOIDCSecretResponse
 	(*DeleteOIDCClientRequest)(nil),  // 9: werbot.v1.DeleteOIDCClientRequest
 	(*DeleteOIDCClientResponse)(nil), // 10: werbot.v1.DeleteOIDCClientResponse
-	(*timestamppb.Timestamp)(nil),    // 11: google.protobuf.Timestamp
+	(*GetSAMLIdPRequest)(nil),        // 11: werbot.v1.GetSAMLIdPRequest
+	(*GetSAMLIdPResponse)(nil),       // 12: werbot.v1.GetSAMLIdPResponse
+	(*RotateSAMLKeyRequest)(nil),     // 13: werbot.v1.RotateSAMLKeyRequest
+	(*RotateSAMLKeyResponse)(nil),    // 14: werbot.v1.RotateSAMLKeyResponse
+	(*timestamppb.Timestamp)(nil),    // 15: google.protobuf.Timestamp
 }
 var file_werbot_v1_app_proto_depIdxs = []int32{
-	11, // 0: werbot.v1.OIDCClient.created_at:type_name -> google.protobuf.Timestamp
-	11, // 1: werbot.v1.OIDCClient.rotated_at:type_name -> google.protobuf.Timestamp
+	15, // 0: werbot.v1.OIDCClient.created_at:type_name -> google.protobuf.Timestamp
+	15, // 1: werbot.v1.OIDCClient.rotated_at:type_name -> google.protobuf.Timestamp
 	2,  // 2: werbot.v1.GetOIDCClientResponse.client:type_name -> werbot.v1.OIDCClient
 	2,  // 3: werbot.v1.SetOIDCClientResponse.client:type_name -> werbot.v1.OIDCClient
-	0,  // 4: werbot.v1.AppService.OpenApp:input_type -> werbot.v1.OpenAppRequest
-	3,  // 5: werbot.v1.AppService.GetOIDCClient:input_type -> werbot.v1.GetOIDCClientRequest
-	5,  // 6: werbot.v1.AppService.SetOIDCClient:input_type -> werbot.v1.SetOIDCClientRequest
-	7,  // 7: werbot.v1.AppService.RotateOIDCSecret:input_type -> werbot.v1.RotateOIDCSecretRequest
-	9,  // 8: werbot.v1.AppService.DeleteOIDCClient:input_type -> werbot.v1.DeleteOIDCClientRequest
-	1,  // 9: werbot.v1.AppService.OpenApp:output_type -> werbot.v1.OpenAppResponse
-	4,  // 10: werbot.v1.AppService.GetOIDCClient:output_type -> werbot.v1.GetOIDCClientResponse
-	6,  // 11: werbot.v1.AppService.SetOIDCClient:output_type -> werbot.v1.SetOIDCClientResponse
-	8,  // 12: werbot.v1.AppService.RotateOIDCSecret:output_type -> werbot.v1.RotateOIDCSecretResponse
-	10, // 13: werbot.v1.AppService.DeleteOIDCClient:output_type -> werbot.v1.DeleteOIDCClientResponse
-	9,  // [9:14] is the sub-list for method output_type
-	4,  // [4:9] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	15, // 4: werbot.v1.GetSAMLIdPResponse.cert_not_after:type_name -> google.protobuf.Timestamp
+	15, // 5: werbot.v1.RotateSAMLKeyResponse.cert_not_after:type_name -> google.protobuf.Timestamp
+	0,  // 6: werbot.v1.AppService.OpenApp:input_type -> werbot.v1.OpenAppRequest
+	3,  // 7: werbot.v1.AppService.GetOIDCClient:input_type -> werbot.v1.GetOIDCClientRequest
+	5,  // 8: werbot.v1.AppService.SetOIDCClient:input_type -> werbot.v1.SetOIDCClientRequest
+	7,  // 9: werbot.v1.AppService.RotateOIDCSecret:input_type -> werbot.v1.RotateOIDCSecretRequest
+	9,  // 10: werbot.v1.AppService.DeleteOIDCClient:input_type -> werbot.v1.DeleteOIDCClientRequest
+	11, // 11: werbot.v1.AppService.GetSAMLIdP:input_type -> werbot.v1.GetSAMLIdPRequest
+	13, // 12: werbot.v1.AppService.RotateSAMLKey:input_type -> werbot.v1.RotateSAMLKeyRequest
+	1,  // 13: werbot.v1.AppService.OpenApp:output_type -> werbot.v1.OpenAppResponse
+	4,  // 14: werbot.v1.AppService.GetOIDCClient:output_type -> werbot.v1.GetOIDCClientResponse
+	6,  // 15: werbot.v1.AppService.SetOIDCClient:output_type -> werbot.v1.SetOIDCClientResponse
+	8,  // 16: werbot.v1.AppService.RotateOIDCSecret:output_type -> werbot.v1.RotateOIDCSecretResponse
+	10, // 17: werbot.v1.AppService.DeleteOIDCClient:output_type -> werbot.v1.DeleteOIDCClientResponse
+	12, // 18: werbot.v1.AppService.GetSAMLIdP:output_type -> werbot.v1.GetSAMLIdPResponse
+	14, // 19: werbot.v1.AppService.RotateSAMLKey:output_type -> werbot.v1.RotateSAMLKeyResponse
+	13, // [13:20] is the sub-list for method output_type
+	6,  // [6:13] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_app_proto_init() }
@@ -719,7 +1017,7 @@ func file_werbot_v1_app_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_app_proto_rawDesc), len(file_werbot_v1_app_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

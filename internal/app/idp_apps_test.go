@@ -24,7 +24,8 @@ import (
 )
 
 // Every method of AppService has a part of the composition behind it: a
-// valid request passes validation and no method answers Unimplemented.
+// valid request passes validation and no method answers Unimplemented. One
+// about a resource finds none, the others answer the owner.
 func TestAppServiceComposed(t *testing.T) {
 	r := startAgentRig(t)
 	svc := werbotv1.File_werbot_v1_app_proto.Services().ByName("AppService")
@@ -36,6 +37,10 @@ func TestAppServiceComposed(t *testing.T) {
 		name := string(methods.Get(i).Name())
 		c := connect.NewClient[structpb.Struct, structpb.Struct](r.web, r.base+"/"+string(svc.FullName())+"/"+name, connect.WithProtoJSON())
 		_, err := c.CallUnary(context.Background(), connect.NewRequest(req))
+		if methods.Get(i).Input().Fields().ByName("resource_id") == nil {
+			require.NoError(t, err, name)
+			continue
+		}
 		require.Error(t, err, "%s: no such resource", name)
 		assert.NotContains(t, []connect.Code{connect.CodeUnimplemented, connect.CodeInvalidArgument}, connect.CodeOf(err), "%s: %v", name, err)
 	}
@@ -145,6 +150,57 @@ func TestAppClientServed(t *testing.T) {
 	assert.Nil(t, kept.GetRotatedAt(), "and its secret")
 	require.NoError(t, rotate())
 	require.NoError(t, remove())
+}
+
+// Served: an owner without a fresh factor reads the SAML identity provider,
+// at the public address of the server, but does not rotate its key; an agent's
+// run token does neither.
+func TestSAMLIdPServed(t *testing.T) {
+	r := startAgentRig(t)
+	ctx := context.Background()
+	run := r.runToken(t, "claude")
+	enrollTOTP(t, newMFAClients(r.web, r.base))
+	mfaAgo := func(d string) {
+		_, err := r.pool.Exec(ctx, "UPDATE user_session SET mfa_at = now() - $1::interval", d)
+		require.NoError(t, err)
+	}
+	apps := werbotv1connect.NewAppServiceClient(r.web, r.base)
+	get := func(c werbotv1connect.AppServiceClient) (*werbotv1.GetSAMLIdPResponse, error) {
+		res, err := c.GetSAMLIdP(ctx, connect.NewRequest(&werbotv1.GetSAMLIdPRequest{}))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg, nil
+	}
+	rotate := func(c werbotv1connect.AppServiceClient, promote string) error {
+		_, err := c.RotateSAMLKey(ctx, connect.NewRequest(&werbotv1.RotateSAMLKeyRequest{Promote: promote != "", NextCertPem: promote}))
+		return err
+	}
+
+	mfaAgo("6 minutes")
+	first, err := get(apps)
+	require.NoError(t, err, "a read needs no fresh factor")
+	var org string
+	require.NoError(t, r.pool.QueryRow(ctx, "SELECT org_id::text FROM saml_idp_key").Scan(&org))
+	assert.Equal(t, testPublicURL+"/saml/"+org+"/metadata", first.GetEntityId())
+	assertDenied(t, rotate(apps, ""), "mfa required", "next, 6 min after the factor")
+
+	mfaAgo("1 minute")
+	require.NoError(t, rotate(apps, ""), "1 min after the factor")
+	next, err := get(apps)
+	require.NoError(t, err)
+	require.NotEmpty(t, next.GetNextCertPem())
+	runs := werbotv1connect.NewAppServiceClient(&http.Client{Transport: headerTransport{"Authorization", "Bearer " + run}}, r.base)
+	_, err = get(runs)
+	assertDenied(t, err, "not allowed for agent tokens", "run token: read")
+	assertDenied(t, rotate(runs, next.GetNextCertPem()), "not allowed for agent tokens", "run token: rotate")
+	mfaAgo("6 minutes")
+	assertDenied(t, rotate(apps, next.GetNextCertPem()), "mfa required", "promote, 6 min after the factor")
+	kept, err := get(apps)
+	require.NoError(t, err)
+	assert.Equal(t, next.GetCertPem(), kept.GetCertPem(), "the refused calls left the key")
+	assert.Equal(t, next.GetNextCertPem(), kept.GetNextCertPem())
+	assert.Equal(t, first.GetCertPem(), kept.GetCertPem())
 }
 
 // The adapter tells the authorization server about a site without a preset:

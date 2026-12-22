@@ -5,9 +5,9 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 // AppService opens applications (resources of a type served over http, such
-// as site) in the browser and manages their OIDC clients. Any member of the
-// organization may open one, owners and admins manage clients; agent tokens
-// may do neither.
+// as site) in the browser and manages their OIDC clients and the SAML identity
+// provider of the organization. Any member of the organization may open one,
+// owners and admins manage clients; agent tokens may do neither.
 service AppService {
   // OpenApp returns the URL that opens an application: its login page, or,
   // with a state, its callback with a one-time login code.
@@ -21,6 +21,12 @@ service AppService {
   // RotateOIDCSecret replaces the client secret; the old one stops working at once.
   rpc RotateOIDCSecret(RotateOIDCSecretRequest) returns (RotateOIDCSecretResponse);
   rpc DeleteOIDCClient(DeleteOIDCClientRequest) returns (DeleteOIDCClientResponse);
+  // GetSAMLIdP returns what a service provider needs to trust the SAML
+  // identity provider of the organization; the first call makes its signing
+  // key. Owners and admins.
+  rpc GetSAMLIdP(GetSAMLIdPRequest) returns (GetSAMLIdPResponse);
+  // RotateSAMLKey makes the next signing key or puts it to use. Owners.
+  rpc RotateSAMLKey(RotateSAMLKeyRequest) returns (RotateSAMLKeyResponse);
 }
 
 message OpenAppRequest {
@@ -93,3 +99,41 @@ message DeleteOIDCClientRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
 }
 message DeleteOIDCClientResponse {}
+
+message GetSAMLIdPRequest {}
+message GetSAMLIdPResponse {
+  string entity_id = 1;
+  string sso_url = 2;
+  string metadata_url = 3;
+  // The certificate of the key that signs now.
+  string cert_pem = 4;
+  // The certificate of the next key; empty while no rotation is under way.
+  string next_cert_pem = 5;
+  // When cert_pem ends.
+  google.protobuf.Timestamp cert_not_after = 6;
+}
+
+message RotateSAMLKeyRequest {
+  option (buf.validate.message).cel = {
+    id: "rotate_saml_key.promote_names_certificate"
+    message: "promote and next_cert_pem go together"
+    expression: "this.promote == (this.next_cert_pem != '')"
+  };
+  // False: make the next key, in place of one that waits already. The current
+  // key goes on signing and the metadata lists both certificates, so that
+  // every service provider can learn the new one. True: the next key signs
+  // from now on and the old one is gone; FailedPrecondition without a next key.
+  bool promote = 1;
+  // With promote: next_cert_pem as GetSAMLIdP returned it, so that a key that
+  // took its place meanwhile is not promoted (FailedPrecondition).
+  string next_cert_pem = 2 [(buf.validate.field).string.max_bytes = 4096];
+}
+// RotateSAMLKeyResponse has the fields of GetSAMLIdPResponse, after the change.
+message RotateSAMLKeyResponse {
+  string entity_id = 1;
+  string sso_url = 2;
+  string metadata_url = 3;
+  string cert_pem = 4;
+  string next_cert_pem = 5;
+  google.protobuf.Timestamp cert_not_after = 6;
+}

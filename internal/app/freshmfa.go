@@ -6,7 +6,7 @@ import "github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 // (contract §3.6, owner decision O4): access decisions, approval policies,
 // locks, policy changes, bindings, gateways, membership, team membership,
 // resource credentials, apps domain and its certificate, oidc clients of
-// applications, mcp tool pin decisions, settings, identity
+// applications, SAML signing key rotation, mcp tool pin decisions, settings, identity
 // providers, CA rotations, host revocations, host join tokens, audit sink
 // changes, secret store changes, license changes and moderating a session. A
 // break-glass access request and the factor changes of MFAService are gated
@@ -79,5 +79,6 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.AppServiceSetOIDCClientProcedure:                       true,
 		werbotv1connect.AppServiceRotateOIDCSecretProcedure:                    true,
 		werbotv1connect.AppServiceDeleteOIDCClientProcedure:                    true,
+		werbotv1connect.AppServiceRotateSAMLKeyProcedure:                       true,
 	}
 }
