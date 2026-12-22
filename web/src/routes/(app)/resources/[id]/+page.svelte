@@ -8,6 +8,8 @@
 	import { failToast } from '#lib/errors.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import type { Gateway } from '#lib/gen/werbot/v1/gateway_pb.js';
+	import type { OIDCClient } from '#lib/gen/werbot/v1/app_pb.js';
+	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 	import type { Resource, ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import { ConfigSchema as SshConfigSchema } from '#lib/gen/werbot/connector/ssh/v1/ssh_pb.js';
 	import { ConfigSchema as McpConfigSchema } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
@@ -24,6 +26,7 @@
 	import RulesTab from '#lib/resources/RulesTab.svelte';
 	import SettingsTab from '#lib/resources/SettingsTab.svelte';
 	import LaunchHint from '#lib/resources/LaunchHint.svelte';
+	import OidcClientCard from '#lib/resources/OidcClientCard.svelte';
 	import { firstPort, isBuiltinPreset, launchHint, presetOf } from '#lib/resources/presets.js';
 	import { hasTerminal, terminalHref } from '#lib/terminal/socket.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -32,6 +35,9 @@
 	let types = $state<ResourceType[]>([]);
 	let pool = $state<Gateway>();
 	let failed = $state(false);
+	// the OIDC client of an application, loaded by its card
+	let oidc = $state<OIDCClient | null>();
+	const manager = $derived(page.data.session?.role === Role.OWNER || page.data.session?.role === Role.ADMIN);
 	const tabOptions = $derived(resourceTabs(page.params.id ?? '', resource?.type));
 	// tools is a page of its own: ?tab=tools here falls back to settings
 	const tab = $derived(activeTab(page.url, tabOptions.filter((o) => o.value !== 'tools')));
@@ -94,6 +100,7 @@
 		{#if resource}<HealthDot health={resource.health} />{/if}
 		{#if preset}<Badge tone="accent">{m.resources_preset_badge({ name: preset.displayName || preset.name })}</Badge>{/if}
 		{#if resource?.headerSsoUnverified}<Badge tone="alert">{m.resources_site_header_sso_unverified()}</Badge>{/if}
+		{#if oidc && !oidc.pkce}<Badge tone="alert">{m.idp_oidc_pkce_off()}</Badge>{/if}
 		{#if resource && hasTerminal(types, resource.type)}
 			<Button scheme="g" variant="plain" size={40} onclick={() => goto(terminalHref(resource!.name))}>{m.terminal_open()}</Button>
 		{/if}
@@ -137,6 +144,9 @@
 					<HostKeyTab bind:resource />
 				{/if}
 			</div>
+		{/if}
+		{#if manager && resource.type === 'site'}
+			<OidcClientCard resourceId={resource.id} visible={tab === 'settings'} bind:client={oidc} />
 		{/if}
 	{/if}
 </PageBody>
