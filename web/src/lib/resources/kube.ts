@@ -119,3 +119,21 @@ export function inClusterHelm(webURL: string, token: string, version: string, ed
 	const list = groups.length ? ` --set-json ${shellWord(`kubernetes.groups=${JSON.stringify(groups)}`)}` : '';
 	return `${command} --set kubernetes.inCluster=true --set https.enabled=true --set service.enabled=true${list}`;
 }
+
+// the warnings of the resource check (internal/gateway/kubeproxy/check.go); the server may send newer ones
+const warnings: Record<string, () => string> = {
+	'excess:*': m.resources_kube_warning_excess_all,
+	'excess:bind': m.resources_kube_warning_excess_bind,
+	'excess:escalate': m.resources_kube_warning_excess_escalate,
+	'excess:nodes/proxy': m.resources_kube_warning_excess_nodes_proxy,
+	legacy_token: m.resources_kube_warning_legacy_token,
+	legacy_impersonation: m.resources_kube_warning_legacy_impersonation,
+	users_unconfirmed: m.resources_kube_warning_users_unconfirmed,
+	requests_unconfirmed: m.resources_kube_warning_requests_unconfirmed
+};
+
+/** What to do about a warning; an unknown code is its own text. */
+export const warningLabel = (code: string): string => (Object.hasOwn(warnings, code) ? warnings[code]() : code);
+
+/** A role limited by name or to namespaces leaves the unconfirmed rights on purpose: a hint, not a fault. */
+export const warningTone = (code: string) => (code === 'users_unconfirmed' || code === 'requests_unconfirmed' ? 'info' : 'warning');

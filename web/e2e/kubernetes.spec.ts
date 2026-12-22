@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { GetResourceResponseSchema } from '../src/lib/gen/werbot/v1/resource_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
+import { answer } from './support/fake';
 import { expectNoModalScroll, openNew } from './support/resources';
 import { removeNamed } from './support/rpc';
 import { choose } from './support/select';
@@ -73,4 +75,31 @@ test('system group requires confirmation', async ({ page }) => {
 	await expect(page.getByText(en.cred_kubeconfig_warning)).toBeVisible();
 	await expect(page.getByLabel(en.cred_kind_kubeconfig, { exact: true })).toBeVisible();
 	await shot(page, 'screens/kubernetes/resource-credentials.png');
+});
+
+test('the kubeconfig form says why Save is disabled', async ({ page }) => {
+	await newCluster(page);
+	await choose(page.getByLabel(en.resources_kube_mode), en.resources_kube_mode_kubeconfig);
+	await expect(save(page)).toBeDisabled();
+	await expect(page.getByText(en.resources_kube_server_required)).toBeVisible();
+	await page.getByLabel(en.resources_kube_server).fill('https://k8s.example.test:6443');
+	await expect(save(page)).toBeEnabled();
+});
+
+// this case and the sessions ones answer the calls themselves: a test has no cluster to check
+test('resource page shows health warnings', async ({ page }) => {
+	await loginAsOwner(page);
+	const id = '019a0000-0000-7000-8000-00000000c001';
+	const warnings = ['excess:bind', 'legacy_token', 'users_unconfirmed', '<b>new_code</b>'];
+	await page.route('**/werbot.v1.ResourceService/GetResource', (r) =>
+		answer(r, GetResourceResponseSchema, { resource: { id, name: NAME, type: 'kubernetes', health: { warnings, version: 'v1.36.1' } } })
+	);
+	await page.goto(`/resources/${id}`);
+	await expect(page.getByText('v1.36.1')).toBeVisible();
+	await expect(page.getByText(en.resources_kube_warning_excess_bind)).toBeVisible();
+	await expect(page.getByText(en.resources_kube_warning_legacy_token)).toBeVisible();
+	await expect(page.getByText(en.resources_kube_warning_users_unconfirmed)).toBeVisible();
+	// an unknown code is text, not markup
+	await expect(page.getByText('<b>new_code</b>')).toBeVisible();
+	await shot(page, 'screens/kubernetes/resource-warnings.png');
 });

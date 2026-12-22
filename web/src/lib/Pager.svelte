@@ -5,7 +5,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	// total: rows matching the filter (the server's total); the page lives in ?page=
-	let { total, size = PAGE_SIZE }: { total: number; size?: number } = $props();
+	// keepScroll: the list scrolls by itself, or other content shares its page
+	let { total, size = PAGE_SIZE, keepScroll = false }: { total: number; size?: number; keepScroll?: boolean } = $props();
 
 	const current = $derived(pageParam(page.url));
 	const last = $derived(Math.max(1, Math.ceil(total / size)));
@@ -16,7 +17,7 @@
 	let nav = $state<HTMLElement>();
 	$effect(() => {
 		void current;
-		nav?.closest('.miso-scroll')?.scrollTo({ top: 0 });
+		if (!keepScroll) nav?.closest('.miso-scroll')?.scrollTo({ top: 0 });
 	});
 </script>
 

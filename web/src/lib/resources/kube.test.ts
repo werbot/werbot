@@ -6,7 +6,7 @@ import { ConfigSchema } from '#lib/gen/werbot/connector/kubernetes/v1/kubernetes
 import { helmCommand } from '#lib/gateways/install.js';
 import { configFormFor } from './forms/index';
 import KubernetesConfigForm from './forms/KubernetesConfigForm.svelte';
-import { caError, groupNames, groupsError, impersonatedGroups, inClusterHelm, kubeConfigValue, serverError, slugError, systemGroups, type KubeFields } from './kube';
+import { caError, groupNames, groupsError, impersonatedGroups, inClusterHelm, kubeConfigValue, serverError, slugError, systemGroups, warningLabel, warningTone, type KubeFields } from './kube';
 
 const TEAM = '0a1b2c3d-0000-4000-8000-000000000001';
 const base: KubeFields = { mode: 'kubeconfig', server: ' https://k8s.example.test:6443 ', caPem: '', slug: ' prod ', groupMap: [], allowSystemGroups: false };
@@ -153,4 +153,24 @@ test('caError: at most 16384 bytes', () => {
 	// bytes, not characters
 	expect(caError('\u00e9'.repeat(8192))).toBeUndefined();
 	expect(caError('\u00e9'.repeat(8192) + 'a')).toBe(m.resources_kube_ca_too_large());
+});
+
+// the codes of internal/gateway/kubeproxy/check.go
+const FAULTS = ['excess:*', 'excess:bind', 'excess:escalate', 'excess:nodes/proxy', 'legacy_token', 'legacy_impersonation'];
+const HINTS = ['users_unconfirmed', 'requests_unconfirmed'];
+
+test('warningLabel: every code of the check has its own sentence', () => {
+	const labels = [...FAULTS, ...HINTS].map(warningLabel);
+	for (const [i, code] of [...FAULTS, ...HINTS].entries()) expect(labels[i], code).not.toBe(code);
+	expect(new Set(labels).size).toBe(labels.length);
+	expect(warningLabel('users_unconfirmed')).toContain('werbot:<login>');
+});
+
+test('warningLabel shows an unknown code as it is', () => {
+	for (const code of ['new_code', 'constructor', '<b>x</b>']) expect(warningLabel(code)).toBe(code);
+});
+
+test('warningTone: the two unconfirmed rights are hints, everything else is a warning', () => {
+	expect(HINTS.map(warningTone)).toEqual(['info', 'info']);
+	expect([...FAULTS, 'new_code'].map(warningTone)).toEqual(Array(FAULTS.length + 1).fill('warning'));
 });

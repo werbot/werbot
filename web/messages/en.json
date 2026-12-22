@@ -1431,5 +1431,19 @@
 	"resources_kube_groups_missing": "Enter at least one group",
 	"resources_kube_groups_too_many": "At most 32 groups",
 	"resources_kube_groups_too_long": "A group has at most 253 characters",
-	"resources_kube_groups_unprintable": "A group has printable characters only"
+	"resources_kube_groups_unprintable": "A group has printable characters only",
+	"sessions_children": "Child sessions",
+	"sessions_col_state": "State",
+	"sessions_parent": "Parent",
+	"sessions_parent_open": "Open parent session",
+	"resources_health_version": "Version",
+	"resources_kube_server_required": "Required to save. Starts with https://",
+	"resources_kube_warning_excess_all": "The gateway account has full rights in the cluster. Bind it to a role that allows impersonation only.",
+	"resources_kube_warning_excess_bind": "The gateway account may bind cluster roles. Remove the bind verb from its role.",
+	"resources_kube_warning_excess_escalate": "The gateway account may raise the rights of roles. Remove the escalate verb from its role.",
+	"resources_kube_warning_excess_nodes_proxy": "The gateway account may reach the kubelet of the nodes. Remove nodes/proxy from its role.",
+	"resources_kube_warning_legacy_token": "The kubeconfig holds a token that never expires. Replace it with a token that has an end date.",
+	"resources_kube_warning_legacy_impersonation": "The gateway account still has the old impersonate verb. Add the constrained impersonation rules first, then remove it. Keep it if the cluster has ConstrainedImpersonation turned off.",
+	"resources_kube_warning_users_unconfirmed": "Hint: the gateway has no right to act as every user. That is fine if its role lists each werbot:<login>. If not, add the rule on users.",
+	"resources_kube_warning_requests_unconfirmed": "Hint: the gateway may not act for users in every namespace. That is fine if you limited its role on purpose. If not, check its impersonate-on rule."
 }

@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { anyIs, anyUnpack } from '@bufbuild/protobuf/wkt';
 	import { page } from '$app/state';
-	import { Badge, Banner, Button, InfoBlock, Skeleton, Tabs } from '#lib/ui/index.js';
+	import { Badge, Banner, Button, InfoBlock, PropertyRow, Skeleton, Tabs } from '#lib/ui/index.js';
 	import { gateways, resources } from '#lib/api.js';
 	import { isConsole } from '#lib/apps/console.js';
 	import { failToast } from '#lib/errors.js';
@@ -15,6 +15,7 @@
 	import { ConfigSchema as SshConfigSchema } from '#lib/gen/werbot/connector/ssh/v1/ssh_pb.js';
 	import { ConfigSchema as McpConfigSchema } from '#lib/gen/werbot/connector/mcp/v1/mcp_pb.js';
 	import { connectHints } from '#lib/resources/connectHints.js';
+	import { warningLabel, warningTone } from '#lib/resources/kube.js';
 	import { mcpLocalPort } from '#lib/resources/forms/index.js';
 	import PageBody from '#lib/shell/PageBody.svelte';
 	import PageHeader from '#lib/shell/PageHeader.svelte';
@@ -120,6 +121,13 @@
 		<Skeleton variant="rect" height={240} />
 	{:else if resource}
 		{#if resource.health?.error}<Banner tone="alert">{m.resources_health_error({ error: resource.health.error })}</Banner>{/if}
+		{#if resource.health?.version || resource.health?.warnings.length}
+			<div class="checks">
+				{#if resource.health.version}<PropertyRow label={m.resources_health_version()}>{resource.health.version}</PropertyRow>{/if}
+				<!-- by index: a gateway may repeat a code -->
+				{#each resource.health.warnings as code, i (i)}<Banner tone={warningTone(code)}>{warningLabel(code)}</Banner>{/each}
+			</div>
+		{/if}
 		{#if hints.length || presetHint}
 			<InfoBlock title={m.resources_connect_title()}>
 				{#each hints as h (h)}<div><code>{h}</code></div>{/each}
@@ -159,6 +167,12 @@
 </PageBody>
 
 <style>
+	.checks {
+		display: flex;
+		flex-direction: column;
+		gap: var(--miso-sp-08);
+	}
+
 	.card {
 		background: var(--miso-cont-top);
 		box-shadow: var(--miso-shadow-cont-minor-outline);

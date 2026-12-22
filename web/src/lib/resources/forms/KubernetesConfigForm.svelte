@@ -70,6 +70,7 @@
 			placeholder="https://k8s.example.com:6443"
 			maxlength={2048}
 			required
+			hint={m.resources_kube_server_required()}
 			onblur={() => (serverLeft = true)}
 			error={serverLeft || server ? serverError(server) : ''}
 		/>
