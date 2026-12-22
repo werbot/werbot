@@ -7,7 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/riverqueue/river/rivertest"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -167,21 +167,75 @@ func planEnds(_ *testing.T, r *replaceRig) {
 	r.allow = func(context.Context, uuid.UUID) error { return sdk.ErrLimitReached }
 }
 
-// TestExportReplacesAfterBucketWent: when the own bucket is removed after the last
-// look at it and before the export is ready, the new export still replaces those that
-// lie there with it, and there are not three.
-func TestExportReplacesAfterBucketWent(t *testing.T) {
+// TestExportBucketGoesAtTheEnd: when the own bucket is removed or replaced after the
+// last look at it and before the export is ready, the export does not become ready
+// where nobody could open it. The older ones stay as they are, nothing of it stays in
+// the bucket that went, and the next attempt makes it in the storage of now.
+func TestExportBucketGoesAtTheEnd(t *testing.T) {
 	t.Parallel()
-	r := newReplaceRig(t)
-	kind := r.own(t)
-	r.queue = jobs.QueueOrgExportOwn
-	r.next(t, 0)
-	r.next(t, 2)
-	require.Len(t, r.ready(t), 2, "control")
-	keyID := one[string](t, r.rig, "SELECT max(enc_key) FROM org_export WHERE org_id = $1", r.a.ID)
-	_, err := r.storage.Delete(owner(t, r.a))
-	require.NoError(t, err)
-	last := r.pending(t, r.a)
-	require.NoError(t, r.worker.finish(rivertest.WorkContext(t.Context(), r.river), last, &exportTarget{kind: kind, keyID: keyID}, 1, 5))
-	assert.Equal(t, []uuid.UUID{last.ExportID}, r.ready(t))
+	remove := func(t *testing.T, r *replaceRig) string {
+		_, err := r.storage.Delete(owner(t, r.a))
+		require.NoError(t, err)
+		return "fs"
+	}
+	replace := func(t *testing.T, r *replaceRig) string {
+		next := newOwnFake(t).settings()
+		r.set(t, r.a, next)
+		return next.place()
+	}
+	for name, c := range map[string]struct {
+		attempt int
+		change  func(*testing.T, *replaceRig) (kind string) // of the storage of now
+		queue   string                                      // of the next attempt
+	}{
+		"removed":               {1, remove, jobs.QueueOrgExport},
+		"replaced":              {1, replace, jobs.QueueOrgExportOwn},
+		"removed, last attempt": {5, remove, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newReplaceRig(t)
+			older := []uuid.UUID{r.next(t, 1).ExportID, r.next(t, 2).ExportID}
+			state := func() string {
+				return one[string](t, r.rig, "SELECT string_agg(e::text, ';' ORDER BY id) FROM org_export e WHERE org_id = $1 AND id = ANY($2)", r.a.ID, older)
+			}
+			before := state()
+			went := r.own(t)
+			r.damage(0)
+			a := r.pending(t, r.a)
+
+			tx, err := r.sys.Begin(t.Context()) // holds finish at its first statement
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+			_, err = tx.Exec(t.Context(), "SELECT FROM organization WHERE id = $1 FOR NO KEY UPDATE", r.a.ID)
+			require.NoError(t, err)
+			ended := make(chan error, 1)
+			go func() { ended <- r.work(t.Context(), r.worker, a, jobs.QueueOrgExportOwn, c.attempt) }()
+			r.waiting(t, 1)
+			assert.Equal(t, 1, r.fake.Count(exportPrefix(a)), "control: the archive is in the bucket")
+			kind := c.change(t, r)
+			require.NoError(t, tx.Commit(t.Context()))
+			err = <-ended
+
+			require.Error(t, err)
+			assert.Equal(t, older, r.ready(t))
+			assert.Equal(t, before, state())
+			assert.Zero(t, r.fake.Count(exportPrefix(a)), "nothing stays in the bucket that went")
+			assert.Zero(t, r.queued(t, "orglife.purge")+r.ownJobs(t, r.a))
+			if c.queue == "" {
+				require.ErrorAs(t, err, new(*rivertype.JobCancelError))
+				assert.Equal(t, "failed - - failed 0 -", r.columns(t, a))
+				assert.Equal(t, `system org_export.failed org_export {"code": "failed"}`, r.audited(t, a))
+				return
+			}
+			require.NotErrorAs(t, err, new(*rivertype.JobCancelError), "tried again")
+			assert.Equal(t, "running "+went+" "+place(a)+" - 0 -", r.columns(t, a))
+			assert.Empty(t, r.audited(t, a))
+			require.NoError(t, r.work(t.Context(), r.worker, a, c.queue, 2))
+			assert.Equal(t, "ready "+kind+" "+place(a)+" - 0 true", r.columns(t, a))
+			r.open(t, a)
+			assert.Equal(t, []uuid.UUID{a.ExportID}, r.ready(t))
+			r.requireBUntouched(t)
+		})
+	}
 }

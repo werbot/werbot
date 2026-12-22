@@ -14,8 +14,13 @@ import (
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
+// errBucketWent means that the own bucket with the new archive was removed or replaced
+// before the export was ready.
+var errBucketWent = errors.New("orglife: export: the own bucket is not the one that is set any more")
+
 // finish makes the export ready and replaces the older ones with it. An error can
-// mean that it is, so nothing is deleted after one but errExportGone.
+// mean that it is, so nothing is deleted after one but errExportGone and
+// errBucketWent.
 //
 // The deletion of a user takes the exports that the user asked for in an order of
 // its own. When the database ends this transaction because of that, the whole of it
@@ -43,10 +48,17 @@ func (e *Exports) makeReady(ctx context.Context, a ExportArgs, t *exportTarget, 
 		if n == 0 {
 			return e.overAlready(ctx, tx, a)
 		}
+		own, err := ownPlace(ctx, tx, a.Org)
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(t.kind, kindOwn) && t.kind != own {
+			return errBucketWent
+		}
 		if err := auditExport(ctx, tx, a, "org_export.ready", map[string]any{"bytes": size, "skipped_recordings": skipped, "complete": skipped == 0}); err != nil {
 			return err
 		}
-		return replaceOlder(ctx, tx, a, t, skipped)
+		return replaceOlder(ctx, tx, a, skipped, own, t.keyID)
 	})
 }
 
@@ -73,21 +85,16 @@ type replacedExport struct {
 // recordings, when a skipped more. So an export that misses recordings never takes
 // the place of a more complete one, and an organization keeps two archives at most.
 //
-// One that nobody can open any more has no such place: its key is not that of a, in
-// t, or it lies in an own bucket that was replaced or removed. The storage of the
-// installation counts always, as for the purge: its setting can come back. a itself
-// counts too when its bucket went a moment ago. The caller holds the lock of the
-// organization.
-func replaceOlder(ctx context.Context, tx pgx.Tx, a ExportArgs, t *exportTarget, skipped int) error {
-	own, err := ownPlace(ctx, tx, a.Org)
-	if err != nil {
-		return err
-	}
+// One that nobody can open any more has no such place: its key is not keyID, that of
+// a, or it lies in an own bucket that is not own, the one that is set. The storage of
+// the installation counts always, as for the purge: its setting can come back. The
+// caller holds the lock of the organization and has seen that a can be opened.
+func replaceOlder(ctx context.Context, tx pgx.Tx, a ExportArgs, skipped int, own, keyID string) error {
 	const ready = "org_id = $1 AND status = 'ready' AND expires_at > now()"
 	rows, err := tx.Query(ctx, "UPDATE org_export SET status = 'expired', replaced_by = $2 WHERE "+ready+` AND id <> $2
-		AND id <> (SELECT id FROM org_export WHERE `+ready+` AND (id = $2 OR (store IN ('fs', 's3') OR store = $3) AND enc_key = $4)
+		AND id <> (SELECT id FROM org_export WHERE `+ready+` AND (store IN ('fs', 's3') OR store = $3) AND enc_key = $4
 			ORDER BY skipped_recordings, id = $2 DESC, expires_at DESC, id DESC LIMIT 1)
-		RETURNING id, store, skipped_recordings`, a.Org, a.ExportID, own, t.keyID)
+		RETURNING id, store, skipped_recordings`, a.Org, a.ExportID, own, keyID)
 	if err != nil {
 		return fmt.Errorf("orglife: export: replace older: %w", err)
 	}

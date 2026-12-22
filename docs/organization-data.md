@@ -195,7 +195,7 @@ A ready export can be downloaded for 7 days or until a newer one [replaces](#a-n
 - Each server sends at most 2 downloads of one organization at once. A third one gets the status 503.
 - The address `/api/exports/<export id>` works only with the browser session of an owner, not with a CLI or agent token.
 
-The server answers 503 with `the export cannot be read now` while the storage does not answer. It answers the same for good when the export lies in an own bucket that was changed or removed: set the old bucket again within the 7 days, or make a new export.
+The server answers 503 with `the export cannot be read now` while the storage does not answer. It answers the same for good when the export lies in an own bucket that was changed or removed: set the old bucket again within the 7 days, or make a new export. It also does so for an export in a former storage of the installation: ask the operator, who can set that storage again.
 
 Two answers with the status 500 do not go away when you try again: `the data key of this export is lost` ([restore the key](#restore-a-lost-key); when it was replaced for good, make a new export) and `the stored export is damaged or missing` (make a new export). The browser shows only that the download failed; the text is in the answer, and the cause is in the server log as `organization export: download failed`.
 
@@ -206,7 +206,7 @@ The start, the end and each download are in the audit log as `org_export.start`,
 At most two exports of an organization are ready at a time: the one that became ready last, and an earlier one if fewer recordings are missing in it. When a new export becomes ready, Werbot compares it with the ready ones:
 
 - The earlier export is replaced when the new one skipped the same number of recordings or fewer.
-- An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays. It does not stay when it can no longer be opened: when the data key was replaced, or when it lies in an own bucket that was replaced or removed. An export from before the organization set its first own bucket, or from before its plan stopped using the bucket, can still be downloaded and stays.
+- An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays. It does not stay when the data key was replaced, or when it lies in an own bucket that was replaced or removed: nobody can open it then. An export from before the organization set its first own bucket, or from before its plan stopped using the bucket, can still be downloaded and stays.
 
 A replaced export is shown as **Replaced** with the start time of the export that took its place, and cannot be downloaded any more. An export that fails or is still running replaces nothing.
 
@@ -226,7 +226,7 @@ A server that is killed during the upload can leave parts of it in an S3 bucket,
 
 - An attempt may take 6 hours.
 - `manifest.json` may have 64 MiB, which is enough for about 400,000 recordings.
-- The 6 hours can end before that. Recordings are read one after another, and only the chunks of one recording are read at the same time, so many recordings of a single chunk, such as those of short commands and agents, take the longest. From an S3 storage that needs 50 ms for each answer, about 300,000 of them are read in 6 hours, and with 20 ms about 790,000.
+- Recordings are read one after another, and only the chunks of one recording are read at the same time. So for many recordings of a single chunk, such as those of short commands and agents, the speed of the storage decides which limit comes first. From an S3 storage that needs 50 ms for each answer, about 300,000 of them are read in 6 hours, and the time ends first. With 20 ms the time would be enough for more than 400,000, and `manifest.json` is full first.
 - In an S3 storage the encrypted file may have 312 GiB (10,000 parts of 32 MiB).
 - The server that makes the export needs free space in `WERBOT_DATA_DIR` for the largest table, the largest month of events or the largest recording of the organization, uncompressed.
 - Without an S3 storage the archives lie in `WERBOT_DATA_DIR` too, on the same disk as the recordings of all organizations. An archive is about as large as all recordings of the organization together. The disk needs room for up to three of each organization that exports: two ready ones and the one that is being written. A replaced one can stay beside them for up to an hour. Use S3 for the recordings of an installation whose organizations export a lot ([scaling.md](scaling.md#disk-space-for-exports)).

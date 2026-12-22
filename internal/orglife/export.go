@@ -165,12 +165,17 @@ func (e *Exports) run(ctx context.Context, job *river.Job[ExportArgs]) error {
 	if err != nil {
 		return err
 	}
-	if err := e.unchanged(ctx, a, t); err != nil {
+	err = e.unchanged(ctx, a, t)
+	unreadable := err != nil
+	if !unreadable {
+		err = e.finish(ctx, a, t, size, skipped)
+		unreadable = errors.Is(err, errBucketWent)
+	}
+	switch {
+	case unreadable:
 		_, removeErr := e.remove(ctx, t.bucket, a) // later its bucket may be out of reach
 		return errors.Join(err, removeErr)
-	}
-	err = e.finish(ctx, a, t, size, skipped)
-	if errors.Is(err, errExportGone) {
+	case errors.Is(err, errExportGone):
 		_, err = e.remove(ctx, t.bucket, a) // the row, if there is one, still has the place
 	}
 	return err
