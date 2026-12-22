@@ -64,7 +64,12 @@ type Host interface {
 	// /api/ee/<Name>/ (HTTP). The core answers before h while the module is not granted
 	// to the organization the caller is signed in to, also on a public path of another
 	// one (without a caller: not licensed, and h checks Grant itself), and refuses
-	// agent tokens and frozen mutating procedures on Connect paths.
+	// agent tokens and frozen mutating procedures on Connect paths. A Connect procedure
+	// with the method option (werbot.ee.v1.without_feature) = true and without mutating
+	// also reaches h when the license grants the module and only the plan of the caller's
+	// organization lacks it: Grant is empty then, and h must only read or remove. The
+	// core decides per module: in a module with several features h asks License for the
+	// feature of the method itself.
 	Handle(pattern string, h http.Handler)
 	// Deprecated: use License. Entitled(f) is License(Feature(f)).Enforce.
 	Entitled(feature string) bool

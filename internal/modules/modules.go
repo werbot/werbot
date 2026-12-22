@@ -62,6 +62,10 @@ type Config struct {
 	// Mutating is the set of frozen procedures "/<service>/<method>"; nil:
 	// MutatingProcedures of the global registries.
 	Mutating map[string]bool
+	// WithoutFeature is the set of procedures also served to an organization
+	// whose plan lacks the feature, unless they are in Mutating; nil:
+	// WithoutFeatureProcedures of the global registries.
+	WithoutFeature map[string]bool
 	// Identity is the identity service behind Host.Identity.
 	Identity *identity.Service
 	// Connectors receive the modules' auth connectors; nil: a private registry.
@@ -130,6 +134,9 @@ func New(cfg Config, mods []sdk.Module) *Host {
 	}
 	if cfg.Mutating == nil {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
+	}
+	if cfg.WithoutFeature == nil {
+		cfg.WithoutFeature = WithoutFeatureProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
 	}
 	if cfg.Plans == nil {
 		cfg.Plans = limits.NewPlans(cfg.Logger)
