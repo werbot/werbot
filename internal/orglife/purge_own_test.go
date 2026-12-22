@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -167,6 +169,22 @@ func TestPurgeUnreadableSettings(t *testing.T) {
 	assert.Equal(t, "expired", r.row(t, a), "control")
 	assert.Zero(t, r.fake.Count(""))
 	r.requireBUntouched(t)
+}
+
+// TestPurgeOwnWithoutDatabase: a deletion that cannot read what is due is no
+// success.
+func TestPurgeOwnWithoutDatabase(t *testing.T) {
+	r := newPurgeRig(t)
+	a := r.made(t, r.a, r.own(t), "expired", "-1 second")
+	closed, err := pgxpool.NewWithConfig(t.Context(), r.pool.Config())
+	require.NoError(t, err)
+	closed.Close()
+	exports := &oldExports{pool: closed, stores: r.stores, logger: r.exports.logger}
+	require.Error(t, (&purgeOwnWorker{exports: exports}).Work(t.Context(), &river.Job[PurgeOwnArgs]{Args: PurgeOwnArgs{Org: r.a.ID}}))
+	assert.Equal(t, "expired object", r.row(t, a))
+	assert.Equal(t, 1, r.fake.Count(""))
+	r.purgeOwn(t, r.a)
+	assert.Equal(t, "expired", r.row(t, a), "control")
 }
 
 // TestPurgeSlowOwnBucket: a bucket that does not answer holds up neither the

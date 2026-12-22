@@ -12,8 +12,9 @@ import (
 
 // maxAnswer and maxPage are the most bytes of an answer of an own bucket. A page
 // is a listing of up to 1000 objects, whose keys and versions take up to 3 KiB
-// each; one that was asked for fewer has perKey for each of them. The XML decoder can need more than 50 times the bytes of an answer that is
-// made for it, so nothing else gets the limit of a page.
+// each; one that was asked for fewer has perKey for each of them. The XML decoder
+// can need more than 50 times the bytes of an answer that is made for it, so
+// nothing else gets the limit of a page.
 //
 // The answer to a deletion names each object of the request again, with a code
 // and a message when it is refused: perObject times the request is enough also

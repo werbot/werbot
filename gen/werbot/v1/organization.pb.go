@@ -969,8 +969,9 @@ type OrgExport struct {
 	// archive; its manifest.json lists them with the reasons. Known once the
 	// export is ready.
 	SkippedRecordings int32 `protobuf:"varint,8,opt,name=skipped_recordings,json=skippedRecordings,proto3" json:"skipped_recordings,omitempty"`
-	// Why a failed export failed: timeout, too_large, key_lost, interrupted, failed
-	// or an S3 error code. Empty with any other status.
+	// Why a failed export failed: too_slow, too_large, key_lost, interrupted, failed
+	// or the code of a storage error: an S3 code or a word such as timeout. Empty
+	// with any other status.
 	FailureCode   string `protobuf:"bytes,9,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

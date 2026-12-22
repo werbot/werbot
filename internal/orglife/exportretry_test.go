@@ -111,6 +111,6 @@ func TestExportPauseEnds(t *testing.T) {
 	r.rec.fail[r.record(t, r.a, "fs", "x")] = apperr.ErrUnavailable
 	r.worker.pause, r.worker.timeout = time.Hour, 2*time.Second
 	require.ErrorIs(t, r.first(t), errTooSlow)
-	assert.Equal(t, "failed - - timeout 0 -", r.columns(t, r.ofA))
+	assert.Equal(t, "failed - - too_slow 0 -", r.columns(t, r.ofA))
 	r.requireBUntouched(t)
 }

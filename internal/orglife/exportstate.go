@@ -20,7 +20,7 @@ import (
 
 // Words of org_export.failure_code beside the codes of recstore.
 const (
-	failTooSlow  = "timeout"
+	failTooSlow  = "too_slow"
 	failTooLarge = "too_large"
 	failKeyLost  = "key_lost"
 	failOther    = "failed"
@@ -55,14 +55,12 @@ func (e *Exports) begin(ctx context.Context, a ExportArgs) (t *exportTarget, err
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows): // an attempt that was cut off after its upload may have left it
-		return nil, e.removeFrom(ctx, e.stores.installKind, a)
+		_, err := e.removeFrom(ctx, e.stores.installKind, a)
+		return nil, err
 	case err != nil:
 		return nil, fmt.Errorf("orglife: export: %w", err)
 	case status != "pending" && status != "running":
 		return nil, nil
-	}
-	if err := e.clean(ctx, a); err != nil {
-		return nil, err
 	}
 	if t, err = e.target(ctx, a); err != nil {
 		return nil, err
@@ -93,11 +91,20 @@ func updateExport(ctx context.Context, tx pgx.Tx, a ExportArgs, set string, args
 	return tag.RowsAffected(), nil
 }
 
-// target is the storage that new recordings go to, and the key.
+// target cleans up and returns the storage that new recordings go to, and the key.
+// A row names one place: a version that a lock keeps lies beside the new object, and
+// in another storage it ends the attempt.
 func (e *Exports) target(ctx context.Context, a ExportArgs) (t *exportTarget, err error) {
+	left, err := e.clean(ctx, a)
+	if err != nil {
+		return nil, err
+	}
 	t = &exportTarget{}
 	if t.kind, err = e.stores.Current(ctx, a.Org); err != nil {
 		return nil, err
+	}
+	if left != "" && left != t.kind {
+		return nil, errors.New("orglife: export: a lock keeps versions of an earlier attempt in another storage")
 	}
 	if t.bucket, err = e.stores.Bucket(ctx, a.Org, t.kind, 1); err != nil {
 		return nil, err
@@ -200,47 +207,57 @@ func auditExport(ctx context.Context, tx pgx.Tx, a ExportArgs, action string, da
 }
 
 // clean deletes what the attempts of an export that is not over stored, and
-// forgets the place.
-func (e *Exports) clean(ctx context.Context, a ExportArgs) error {
+// forgets the place. When a lock keeps some of it the place stays in the row, for
+// the purge, and left is its storage.
+func (e *Exports) clean(ctx context.Context, a ExportArgs) (left string, err error) {
 	var kind string
-	err := dbx.InOrg(ctx, e.pool, a.Org, uuid.Nil, func(tx pgx.Tx) error {
+	err = dbx.InOrg(ctx, e.pool, a.Org, uuid.Nil, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT store FROM org_export
 			WHERE org_id = $1 AND id = $2 AND status IN ('pending', 'running') AND store IS NOT NULL`, a.Org, a.ExportID).Scan(&kind)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return "", nil
 	}
-	if err == nil {
-		err = e.removeFrom(ctx, kind, a)
+	if err != nil {
+		return "", err
 	}
-	if err == nil {
-		_, err = e.update(ctx, a, "store = NULL, enc_key = NULL, object_key = NULL")
+	locked, err := e.removeFrom(ctx, kind, a)
+	if err != nil || locked > 0 {
+		return kind, err
 	}
-	return err
+	_, err = e.update(ctx, a, "store = NULL, enc_key = NULL, object_key = NULL")
+	return "", err
 }
 
-// removeFrom is remove in the storage kind. An own bucket that was removed or
-// replaced keeps what it has.
-func (e *Exports) removeFrom(ctx context.Context, kind string, a ExportArgs) error {
+// bucketRemoved reports whether err of Stores.Bucket says that the organization
+// removed or replaced its own bucket kind, which then keeps what it has for good. A
+// storage that the installation does not use now can come back with its setting.
+func bucketRemoved(kind string, err error) bool {
+	return strings.HasPrefix(kind, kindOwn) && errors.Is(err, apperr.ErrUnavailable)
+}
+
+// removeFrom is remove in the storage kind.
+func (e *Exports) removeFrom(ctx context.Context, kind string, a ExportArgs) (locked int, err error) {
 	b, err := e.stores.Bucket(ctx, a.Org, kind, 1)
 	switch {
-	case errors.Is(err, apperr.ErrUnavailable):
-		e.logger.WarnContext(ctx, "organization export: the storage of an earlier attempt is not configured any more and may have an object of it",
+	case bucketRemoved(kind, err):
+		e.logger.WarnContext(ctx, "organization export: the bucket of an earlier attempt is not configured any more and may have an object of it",
 			"org_id", a.Org, "export_id", a.ExportID)
-		return nil
+		return 0, nil
 	case err != nil:
-		return err
+		return 0, err
 	}
 	return e.remove(ctx, b, a)
 }
 
-func (e *Exports) remove(ctx context.Context, b recstore.Bucket, a ExportArgs) error {
-	_, locked, err := b.DeletePrefix(ctx, exportPrefix(a))
+// remove deletes what is stored for the export in b. locked > 0: something stays.
+func (e *Exports) remove(ctx context.Context, b recstore.Bucket, a ExportArgs) (locked int, err error) {
+	_, locked, err = b.DeletePrefix(ctx, exportPrefix(a))
 	if locked > 0 {
 		e.logger.WarnContext(ctx, "organization export: a lock of the storage keeps versions of an unfinished export",
 			"org_id", a.Org, "export_id", a.ExportID, "versions", locked)
 	}
-	return err
+	return locked, err
 }
 
 // endsExport reports whether another attempt would end like the one of err.

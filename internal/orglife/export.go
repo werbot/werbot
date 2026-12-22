@@ -165,11 +165,12 @@ func (e *Exports) run(ctx context.Context, job *river.Job[ExportArgs]) error {
 		return err
 	}
 	if err := e.unchanged(ctx, a, t); err != nil {
-		return errors.Join(err, e.remove(ctx, t.bucket, a)) // later its bucket may be out of reach
+		_, removeErr := e.remove(ctx, t.bucket, a) // later its bucket may be out of reach
+		return errors.Join(err, removeErr)
 	}
 	err = e.finish(ctx, a, t, size, skipped)
 	if errors.Is(err, errExportGone) {
-		return e.remove(ctx, t.bucket, a)
+		_, err = e.remove(ctx, t.bucket, a) // the row, if there is one, still has the place
 	}
 	return err
 }
@@ -197,7 +198,7 @@ func (e *Exports) move(ctx context.Context, job *river.Job[ExportArgs]) error {
 func (e *Exports) giveUp(ctx context.Context, a ExportArgs, cause error) error {
 	code := failureCode(cause)
 	e.logger.ErrorContext(ctx, "organization export failed", "org_id", a.Org, "export_id", a.ExportID, "code", code, "err", cause)
-	if err := e.clean(ctx, a); err != nil {
+	if _, err := e.clean(ctx, a); err != nil {
 		e.logger.WarnContext(ctx, "organization export: the storage may still have an object of a failed export",
 			"org_id", a.Org, "export_id", a.ExportID, "err", withoutRows(err))
 	}

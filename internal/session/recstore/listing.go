@@ -81,8 +81,8 @@ func (d *deletion) list(ctx context.Context, at marker) (p page, err error) {
 }
 
 // check refuses a page that is longer than asked for, or names anything but an
-// object of the organization under the prefix, or a version listing entry without a version: its deletion
-// would leave a delete marker and keep the version.
+// object of the organization under the prefix, or a version listing entry without
+// a version: its deletion would leave a delete marker and keep the version.
 func (d *deletion) check(p page) error {
 	if len(p.entries) == 0 && p.next != (marker{}) {
 		return errStuck

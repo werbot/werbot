@@ -5,7 +5,6 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertest"
@@ -70,33 +69,43 @@ func TestPurgeOneOrganizationFails(t *testing.T) {
 }
 
 // TestPurgeStorageDoesNotAnswer: a storage of the installation that hangs uses up
-// the time of the purge, but no export stays ready because of it.
+// the time of the purge, but no export stays ready because of it. The time ends
+// here when the storage is asked first.
 func TestPurgeStorageDoesNotAnswer(t *testing.T) {
 	r := newPurgeRig(t)
 	ofA, ofB := r.made(t, r.a, "fs", "ready", "-1 second"), r.made(t, r.b, "fs", "ready", "-1 second")
-	r.stores.install = failingStore{installBucket: r.install, wait: true}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	require.ErrorIs(t, r.exports.purge(rivertest.WorkContext(ctx, r.client)), context.DeadlineExceeded)
+	r.stores.install = failingStore{installBucket: r.install, over: cancel}
+	require.ErrorIs(t, r.exports.purge(rivertest.WorkContext(ctx, r.client)), context.Canceled)
 	assert.Equal(t, "expired object", r.row(t, ofA))
 	assert.Equal(t, "expired object", r.row(t, ofB))
 	assert.Contains(t, r.log.String(), "exports=2")
 }
 
-// TestPurgeStorageOfInstallationChanged: an export in a storage that the
-// installation does not use any more is forgotten with one warning. Nothing is
-// deleted in the present one.
+// TestPurgeStorageOfInstallationChanged: exports in a storage that the installation
+// does not use now keep their place, with one line in the log for a run. Nothing
+// is deleted in the present one. When the setting comes back they go.
 func TestPurgeStorageOfInstallationChanged(t *testing.T) {
 	r := newPurgeRig(t)
-	a := r.made(t, r.a, "fs", "ready", "-1 second")
-	r.exec(t, "UPDATE org_export SET store = 's3' WHERE id = $1", a.ExportID)
-	for range 2 {
+	a, ofB := r.made(t, r.a, "fs", "ready", "-1 second"), r.made(t, r.b, "fs", "ready", "-1 second")
+	r.stores.installKind = "s3"
+	for run := 1; run <= 2; run++ {
 		r.purge(t)
-		assert.Equal(t, "expired", r.row(t, a))
-		assert.Equal(t, []string{"orgs/" + place(a)}, r.stored(t))
-		assert.Equal(t, 1, r.logged(logRemoved))
+		assert.Equal(t, "expired object", r.row(t, a))
+		assert.Equal(t, "expired object", r.row(t, ofB))
+		assert.Len(t, r.stored(t), 2)
+		assert.Equal(t, run, r.logged(logStays))
 	}
-	assert.Zero(t, r.logged(logStays))
+	assert.Zero(t, r.logged(logRemoved))
+	assert.Contains(t, r.log.String(), "exports=2")
+
+	r.stores.installKind = "fs"
+	r.purge(t)
+	assert.Equal(t, "expired", r.row(t, a))
+	assert.Equal(t, "expired", r.row(t, ofB))
+	assert.Empty(t, r.stored(t))
+	assert.Equal(t, 2, r.logged(logStays))
 }
 
 // TestPurgeTwoServers: two servers that purge at once do the same work once.

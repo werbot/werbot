@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
-	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
@@ -174,11 +173,12 @@ func (p *oldExports) deleteObjects(ctx context.Context, stored []storedExport) e
 
 // deleteObject deletes what is stored for e, every version, and then forgets the
 // place. locked > 0 or an error: something may be left, and the place stays. Only
-// a storage that is not configured any more keeps its object for good. Settings or
-// a key that cannot be read do not mean that.
+// an own bucket that was removed or replaced is forgotten with its object. Settings
+// or a key that cannot be read do not mean that, nor does a storage that the
+// installation does not use now.
 func (p *oldExports) deleteObject(ctx context.Context, e storedExport) (locked int, err error) {
 	b, err := p.stores.Bucket(ctx, e.Org, e.store, 1)
-	removed := errors.Is(err, apperr.ErrUnavailable)
+	removed := bucketRemoved(e.store, err)
 	if err == nil {
 		_, locked, err = b.DeletePrefix(ctx, exportPrefix(e.ExportArgs))
 	}
@@ -190,8 +190,8 @@ func (p *oldExports) deleteObject(ctx context.Context, e storedExport) (locked i
 		return err
 	})
 	if err == nil && removed {
-		p.logger.WarnContext(ctx, "the storage of an old export is not configured any more and keeps its object",
-			"org_id", e.Org, "export_id", e.ExportID, "store", e.store)
+		p.logger.WarnContext(ctx, "the own bucket of an old export is not configured any more and keeps its object",
+			"org_id", e.Org, "export_id", e.ExportID)
 	}
 	return 0, err
 }

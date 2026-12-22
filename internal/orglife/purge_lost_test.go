@@ -96,8 +96,12 @@ func TestPurgeWhileAttemptRuns(t *testing.T) {
 	require.Error(t, attempt(second))
 	require.Equal(t, 1, r.fake.Count(exportPrefix(second)), "control: it left one")
 	r.fake.Intercept = nil
-	r.purgeOwn(t, r.a)
-	assert.Equal(t, 1, r.fake.Count(exportPrefix(second)), "the attempt may still run")
+	for _, ago := range []string{"1 minute", "6 hours 9 minutes"} {
+		r.exec(t, "UPDATE river_job SET attempted_at = now() - $1::interval WHERE state = 'discarded'", ago)
+		r.purgeOwn(t, r.a)
+		assert.Equal(t, 1, r.fake.Count(exportPrefix(second)), "the attempt may still run: %s", ago)
+		assert.Equal(t, "failed interrupted object", r.row(t, first), ago)
+	}
 
 	r.exec(t, "UPDATE river_job SET attempted_at = now() - interval '6 hours 11 minutes' WHERE state = 'discarded'")
 	r.purge(t)

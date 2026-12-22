@@ -123,7 +123,7 @@ func TestExportTimeout(t *testing.T) {
 	r.worker.timeout = time.Second
 	r.rec.before = func(ctx context.Context, _ uuid.UUID) { <-ctx.Done() }
 	require.ErrorAs(t, r.first(t), new(*rivertype.JobCancelError))
-	assert.Equal(t, "failed - - timeout 0 -", r.columns(t, r.ofA))
+	assert.Equal(t, "failed - - too_slow 0 -", r.columns(t, r.ofA))
 	assert.Empty(t, r.stored(t))
 	r.requireBUntouched(t)
 
@@ -137,7 +137,7 @@ func TestExportTimeout(t *testing.T) {
 // TestFailureCode: the code is an S3 code or a word of a closed set.
 func TestFailureCode(t *testing.T) {
 	for code, err := range map[string]error{
-		"timeout": errTooSlow, "too_large": errTooLarge, "key_lost": secretbox.ErrUnknownKey, "NoSuchBucket": coded{"NoSuchBucket"}, "failed": errors.New("https://bucket.example.test"),
+		"too_slow": errTooSlow, "timeout": coded{"timeout"}, "too_large": errTooLarge, "key_lost": secretbox.ErrUnknownKey, "NoSuchBucket": coded{"NoSuchBucket"}, "failed": errors.New("https://bucket.example.test"),
 	} {
 		assert.Equal(t, code, failureCode(fmt.Errorf("x: %w", err)))
 	}

@@ -504,8 +504,9 @@ export type OrgExport = Message<"werbot.v1.OrgExport"> & {
   skippedRecordings: number;
 
   /**
-   * Why a failed export failed: timeout, too_large, key_lost, interrupted, failed
-   * or an S3 error code. Empty with any other status.
+   * Why a failed export failed: too_slow, too_large, key_lost, interrupted, failed
+   * or the code of a storage error: an S3 code or a word such as timeout. Empty
+   * with any other status.
    *
    * @generated from field: string failure_code = 9;
    */

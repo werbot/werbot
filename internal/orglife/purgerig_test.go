@@ -111,11 +111,12 @@ func (r *purgeRig) logged(line string) int { return strings.Count(r.log.String()
 // installBucket names the field of failingStore.
 type installBucket = recstore.Bucket
 
-// failingStore refuses to delete below a prefix that names org, or waits.
+// failingStore refuses to delete below a prefix that names org. With over it ends
+// the time of the caller and hangs until then.
 type failingStore struct {
 	installBucket
 	org  string
-	wait bool
+	over context.CancelFunc
 }
 
 // WithPrefix keeps the wrapper: Stores asks for the prefix of sealed objects.
@@ -128,7 +129,8 @@ func (s failingStore) DeletePrefix(ctx context.Context, prefix string) (deleted,
 	if !strings.Contains(prefix, s.org) {
 		return s.installBucket.DeletePrefix(ctx, prefix)
 	}
-	if s.wait {
+	if s.over != nil {
+		s.over()
 		<-ctx.Done()
 		return 0, 0, ctx.Err()
 	}
