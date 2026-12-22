@@ -112,6 +112,17 @@ func TestMaskAgentsModeHumanUnmasked(t *testing.T) {
 	require.Equal(t, "pw="+maskSecret+"\n", client)
 }
 
+// The credentials of the types that run an exec for a person mask as before the
+// mask knew the parts of a credential: the whole value.
+func TestExecMaskValues(t *testing.T) {
+	typ, ok := connector.Lookup("ssh")
+	require.True(t, ok)
+	for _, kind := range typ.Credentials {
+		s := &Session{Secret: Secret{Kind: string(kind), Value: []byte(" " + maskSecret + "\n")}, prior: Secret{Kind: string(kind), Value: []byte("Older-Value!")}}
+		require.Equal(t, [][]byte{s.Secret.Value, s.prior.Value}, s.maskValues(), string(kind))
+	}
+}
+
 // The SSH front sends the exit status after Run, so the held tail of a
 // masked exec reaches the client first.
 func TestMaskFlushBeforeExitStatus(t *testing.T) {

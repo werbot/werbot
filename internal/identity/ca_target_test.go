@@ -187,3 +187,19 @@ func TestSignTargetCertRejects(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotSSHCA)
 	})
 }
+
+// A child session gets no certificate: its parent has the credential. The
+// parent of the same resource and instance does.
+func TestSignTargetCertRefusesChild(t *testing.T) {
+	s := newTargetStand(t, `{"host": "10.0.0.1", "login": "alice"}`)
+	pub, parent := newHostKey(t), s.session
+	s.session = s.f.StartSession(t, s.pool, s.f.MemberID)
+	_, err := s.sign("alice", pub)
+	require.NoError(t, err, "positive control: no child yet")
+	s.exec(t, "UPDATE session SET parent_id = $2 WHERE id = $1", s.session, parent)
+	_, err = s.sign("alice", pub)
+	require.ErrorIs(t, err, apperr.ErrNotFound)
+	s.session = parent
+	_, err = s.sign("alice", pub)
+	require.NoError(t, err, "positive control: the parent")
+}

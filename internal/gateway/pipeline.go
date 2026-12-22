@@ -157,8 +157,8 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	if err := p.sftpCheck(pol, r, typ); err != nil {
 		return nil, req, err
 	}
-	recorded := typ.Records(r.Kind)
-	if err := p.servable(ctx, r.Kind, req.Resource, host, recorded); err != nil {
+	recorded, format := r.recording(typ)
+	if err := p.servable(ctx, r, req.Resource, host, recorded); err != nil {
 		return nil, req, err
 	}
 	if err := p.shellBeforeCommand(pol, req, r, typ); err != nil {
@@ -183,7 +183,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 		return nil, req, err
 	}
 	id, secret := st.ID, st.Secret
-	rec := p.recording(id, r, recorded, recordFormat(r, typ))
+	rec := p.recording(id, r, recorded, format)
 	t := &tracked{req: req, kind: r.Kind, host: host, version: pol.Version(), parts: parts, started: time.Now(), rec: rec}
 	t.idle, t.max = limits(res, r.Kind, p.cfg)
 	p.track(id, t) // reported in heartbeats from now on, so the server keeps the session
@@ -213,9 +213,11 @@ func (p *Pipeline) Run(ctx context.Context, s *Session, c Connector) error {
 	c = p.withHTTP(s, c)
 	p.bindFilter(s, cancel)
 	s.trackOutcome()
+	endChildren := p.withChildren(sctx, s)
 	panicked, err := p.serve(sctx, s, c, cancel)
 	s.HTTP.markReady() // a session that never reached Serve (handler panic, gate refusal)
 	cancel(errServed)
+	endChildren()
 	reason := s.ended(sctx, err)
 	if panicked { // also after a client cancel or drain
 		reason = string(causeInternal)

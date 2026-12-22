@@ -26,7 +26,7 @@ func (p *Pipeline) decide(ctx context.Context, r OpenRequest) (pol *Policy, req 
 			return nil, req, "", ErrDenied
 		}
 	}
-	if req.Resource, ok = pol.Resource(r.Resource); !ok {
+	if req.Resource, ok = pol.requested(r); !ok {
 		return nil, req, "", ErrDenied
 	}
 	if host, req.Port, err = p.target(req.Resource, r); err != nil {
@@ -38,23 +38,35 @@ func (p *Pipeline) decide(ctx context.Context, r OpenRequest) (pol *Policy, req 
 	return pol, req, host, nil
 }
 
-// cliSession is the CLI session r comes from: the one of the user's certificate
-// or of the app session; uuid.Nil: none.
+// requested is the resource r names; a child's is its parent's, whatever its
+// name is now.
+func (p *Policy) requested(r OpenRequest) (Resource, bool) {
+	if r.parent != nil {
+		return p.resourceByID(r.parent.req.Resource.ID)
+	}
+	return p.Resource(r.Resource)
+}
+
+// cliSession is the CLI session r comes from: the one of the user's certificate,
+// of the app session or of the parent; uuid.Nil: none.
 func (r OpenRequest) cliSession() uuid.UUID {
 	switch {
 	case r.Identity.Cert != nil:
 		return r.Identity.Cert.CLISessionID
 	case r.app != nil:
 		return r.app.CLISessionID
+	case r.parent != nil:
+		return r.parent.req.CLISessionID
 	}
 	return uuid.Nil
 }
 
-// servable checks that this gateway can serve kind on res, after the PDP: only
-// an allowed user learns that the spool is full. The host guard runs on the
-// host a TargetDialer dials; an approval keeps it, since the recheck refuses a
-// changed config.
-func (p *Pipeline) servable(ctx context.Context, kind Kind, res Resource, host string, recorded bool) error {
+// servable checks that this gateway can serve r on res, after the PDP: only
+// an allowed user learns that the spool is full. A child is served by the
+// connector of its parent, whose kinds do not name it. The host guard runs on
+// the host a TargetDialer dials; an approval keeps it, since the recheck refuses
+// a changed config.
+func (p *Pipeline) servable(ctx context.Context, r OpenRequest, res Resource, host string, recorded bool) error {
 	if recorded && (p.spool.Total() >= p.cfg.SpoolMax || !p.spool.Writable()) {
 		return ErrSpoolMax
 	}
@@ -62,7 +74,7 @@ func (p *Pipeline) servable(ctx context.Context, kind Kind, res Resource, host s
 	if !ok {
 		return ErrUnsupportedType
 	}
-	if !slices.Contains(c.Kinds(), kind) {
+	if r.parent == nil && !slices.Contains(c.Kinds(), r.Kind) {
 		return ErrUnsupportedKind
 	}
 	if _, dials := c.(TargetDialer); dials {

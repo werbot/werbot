@@ -274,7 +274,7 @@ func (s *Service) UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUI
 }
 
 // OpenAgentSession returns the agent run and resource of open session id of
-// instanceID; a closed session, a person's and another instance's are ErrNotFound.
+// instanceID; a closed session, a child, a person's and another instance's are ErrNotFound.
 func (s *Service) OpenAgentSession(ctx context.Context, orgID, instanceID, id uuid.UUID) (runID, resourceID uuid.UUID, err error) {
 	var row dbq.OpenAgentSessionRow
 	err = dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {

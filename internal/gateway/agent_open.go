@@ -25,6 +25,7 @@ type startArgs struct {
 	RunID, ToolCall uuid.UUID
 	DBName          string    // "": none
 	AppSessionID    uuid.UUID // KindHTTP: the app session; uuid.Nil: none
+	ParentID        uuid.UUID // the session a child belongs to; uuid.Nil: none
 	AuthAt          time.Time // zero: unknown, not sent
 	preState        any       // PreSessionResult.State, for Session.PreSession; not sent
 }
@@ -44,6 +45,9 @@ func startOf(u User, r OpenRequest) startArgs {
 	}
 	if r.app != nil {
 		a.AppSessionID = r.app.ID
+	}
+	if r.parent != nil {
+		a.ParentID = r.parent.id
 	}
 	return a
 }

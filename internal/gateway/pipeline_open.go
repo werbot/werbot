@@ -23,7 +23,8 @@ import (
 // error wraps secrets.ErrUnavailable or ErrNotFound. So does a credential
 // issuer that fails (ErrIssue), after what the others issued is released.
 // A session gate that refuses (ErrGateDenied) ends it gate_denied before
-// any issuer runs.
+// any issuer runs. For a child (Session.Child) no issuer runs: its parent has
+// the credential.
 func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	if r.Kind == KindHTTP && r.app == nil {
 		return p.openApp(ctx, r)
@@ -40,12 +41,16 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 	}
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
 	s.PodIdentity = p.cfg.podIdentity()
+	s.start = startOf(s.User, r)
 	if err := p.resolveOpen(ctx, s); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
 		return nil, err
 	}
 	if err := p.admitSession(ctx, s); err != nil { // ends gate_denied; no denial
 		return nil, err
+	}
+	if r.parent != nil {
+		return s, nil
 	}
 	if err := p.issue(ctx, s); err != nil {
 		p.abort(s) // releases what was issued, ends "error"; no denial
@@ -57,9 +62,13 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 // start records the session of req on the server (startErr maps a
 // refusal) and refuses it when a module it requires is not here.
 func (p *Pipeline) start(ctx context.Context, r OpenRequest, req AccessRequest, args startArgs) (started, error) {
-	st, err := p.ctl.StartSession(ctx, req.User.ID, req.Resource.ID, r.ClientIP, r.Kind, r.Target, req.Command, req.Classes, req.Paths, args)
+	command, refusal := req.Command, startErr
+	if r.parent != nil { // its command also on a type that has no action for commands
+		command, refusal = r.Command, childStartErr
+	}
+	st, err := p.ctl.StartSession(ctx, req.User.ID, req.Resource.ID, r.ClientIP, r.Kind, r.Target, command, req.Classes, req.Paths, args)
 	if err != nil {
-		return started{}, startErr(err)
+		return started{}, refusal(err)
 	}
 	return st, p.requireModules(st)
 }

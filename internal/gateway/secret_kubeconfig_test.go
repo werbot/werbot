@@ -22,13 +22,9 @@ func kubeconfigSecret(user string) Secret {
 		`"users":[{"name":"u","user":{` + user + `}}]}`)}
 }
 
-// Ruling C19: the values inside a kubeconfig are hidden, not only the whole file.
-func TestSecretValuesOfKubeconfig(t *testing.T) {
-	token := uuid.NewString()
-	s := kubeconfigSecret(`"token":"` + token + `"`)
-	require.NoError(t, usable(s.Kind, s.Value))
-	require.True(t, s.Redact("login "+token+" failed") == "login [redacted] failed", "the token stays")
-
+// clientPair is a client certificate and its key.
+func clientPair(t *testing.T) (certPEM, keyPEM []byte) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	tpl := &x509.Certificate{SerialNumber: big.NewInt(1)}
@@ -36,8 +32,17 @@ func TestSecretValuesOfKubeconfig(t *testing.T) {
 	require.NoError(t, err)
 	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
 	require.NoError(t, err)
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+}
+
+// Ruling C19: the values inside a kubeconfig are hidden, not only the whole file.
+func TestSecretValuesOfKubeconfig(t *testing.T) {
+	token := uuid.NewString()
+	s := kubeconfigSecret(`"token":"` + token + `"`)
+	require.NoError(t, usable(s.Kind, s.Value))
+	require.True(t, s.Redact("login "+token+" failed") == "login [redacted] failed", "the token stays")
+
+	certPEM, keyPEM := clientPair(t)
 	stored := base64.StdEncoding.EncodeToString(keyPEM)
 	s = kubeconfigSecret(`"client-certificate-data":"` + base64.StdEncoding.EncodeToString(certPEM) + `","client-key-data":"` + stored + `"`)
 	require.NoError(t, usable(s.Kind, s.Value))

@@ -330,6 +330,7 @@ JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 LEFT JOIN credential c ON c.resource_id = r.id AND c.org_id = r.org_id AND c.slot = 'primary'
 LEFT JOIN org_ca ca ON ca.org_id = s.org_id AND ca.purpose = 'target'
 WHERE s.id = $1 AND s.org_id = $2 AND s.gateway_instance_id = $3::uuid AND s.ended_at IS NULL
+  AND s.parent_id IS NULL
 `
 
 type TargetCertSessionParams struct {
@@ -350,7 +351,8 @@ type TargetCertSessionRow struct {
 	CaPublicKey    *string
 }
 
-// An open session of the instance in the organization, its resource, the kind
+// An open session of the instance in the organization, no child (its parent
+// has the credential), its resource, the kind
 // of its primary credential and the current target CA key (NULL before the
 // first use). One round trip on the connection path.
 func (q *Queries) TargetCertSession(ctx context.Context, arg TargetCertSessionParams) (TargetCertSessionRow, error) {

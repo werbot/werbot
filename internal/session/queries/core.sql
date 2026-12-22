@@ -29,10 +29,11 @@ SELECT user_id FROM membership WHERE org_id = @org_id AND user_id = ANY(@user_id
 SELECT EXISTS (SELECT 1 FROM session WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid);
 
 -- name: OpenAgentSession :one
--- An open session of an agent run served by the instance.
+-- An open session of an agent run served by the instance; a child has no
+-- credential (its parent has it).
 SELECT agent_run_id::uuid AS agent_run_id, resource_id::uuid AS resource_id FROM session
 WHERE id = @id AND org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND ended_at IS NULL
-  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL;
+  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL;
 
 -- name: SessionInOrg :one
 SELECT EXISTS (SELECT 1 FROM session WHERE id = @id AND org_id = @org_id);
@@ -219,11 +220,12 @@ WHERE t.id = @id AND t.org_id = @org_id AND t.gateway_instance_id = @instance_id
 DELETE FROM stream_ticket WHERE expires_at < now() - make_interval(secs => @after_secs::float8);
 
 -- name: OpenSession :one
--- A session of the organization with whether instance_id serves it and has ended.
+-- A session of the organization with whether instance_id serves it and has
+-- ended; a child has no credential (its parent has it).
 SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip, app_session_id,
        coalesce(gateway_instance_id = @instance_id::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
 FROM session
-WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS NOT NULL;
+WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL;
 
 -- name: QuerylogRecording :one
 -- The chunks of a querylog.ingest job's recording and its session's start.

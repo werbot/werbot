@@ -26,7 +26,8 @@ type OpenSession struct {
 
 // OpenSession returns open session id of orgID served by instanceID. A
 // session of another instance is ErrPermissionDenied, an ended one
-// ErrFailedPrecondition, none (or one without its user or resource) ErrNotFound.
+// ErrFailedPrecondition, none (or one without its user or resource, or a child)
+// ErrNotFound.
 func (s *Service) OpenSession(ctx context.Context, orgID, instanceID, id uuid.UUID) (OpenSession, error) {
 	var row dbq.OpenSessionRow
 	err := dbx.ReadInOrg(s.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {

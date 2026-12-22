@@ -173,6 +173,9 @@ type Session struct {
 	Metrics   *metrics.Registry // for connector counters; nil means a private registry
 	// HTTP is the http side of a KindHTTP session; nil for any other.
 	HTTP *HTTPSession
+	// Child opens a child of a KindHTTP or KindStream session (child.go);
+	// nil for any other, a child too.
+	Child ChildOpener
 	// Restrictions are what a gated or filtered session may not do
 	// (RestrictAll).
 	Restrictions Restrictions
@@ -186,6 +189,7 @@ type Session struct {
 	// gate; the connector sets it, Serve then skips what GateWait sent.
 	GateHeld bool
 
+	start     startArgs      // what StartSession recorded of its sign-in, for its children
 	outcome   *execOutcome   // an exec's exit status and output hash, kept by Run
 	fetches   sessionFetches // the credential references Open and the write credential resolved
 	cut       bool           // the gateway ended it (sweeper, lock, cancel, drain), set by Run

@@ -835,7 +835,7 @@ func (q *Queries) ObservableSession(ctx context.Context, arg ObservableSessionPa
 const openAgentSession = `-- name: OpenAgentSession :one
 SELECT agent_run_id::uuid AS agent_run_id, resource_id::uuid AS resource_id FROM session
 WHERE id = $1 AND org_id = $2 AND gateway_instance_id = $3::uuid AND ended_at IS NULL
-  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL
+  AND agent_run_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL
 `
 
 type OpenAgentSessionParams struct {
@@ -849,7 +849,8 @@ type OpenAgentSessionRow struct {
 	ResourceID uuid.UUID
 }
 
-// An open session of an agent run served by the instance.
+// An open session of an agent run served by the instance; a child has no
+// credential (its parent has it).
 func (q *Queries) OpenAgentSession(ctx context.Context, arg OpenAgentSessionParams) (OpenAgentSessionRow, error) {
 	row := q.db.QueryRow(ctx, openAgentSession, arg.ID, arg.OrgID, arg.InstanceID)
 	var i OpenAgentSessionRow
@@ -861,7 +862,7 @@ const openSession = `-- name: OpenSession :one
 SELECT user_id::uuid AS user_id, resource_id::uuid AS resource_id, agent_run_id, client_ip, app_session_id,
        coalesce(gateway_instance_id = $1::uuid, false)::bool AS own_instance, (ended_at IS NOT NULL)::bool AS ended
 FROM session
-WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL
+WHERE id = $2 AND org_id = $3 AND user_id IS NOT NULL AND resource_id IS NOT NULL AND parent_id IS NULL
 `
 
 type OpenSessionParams struct {
@@ -880,7 +881,8 @@ type OpenSessionRow struct {
 	Ended        bool
 }
 
-// A session of the organization with whether instance_id serves it and has ended.
+// A session of the organization with whether instance_id serves it and has
+// ended; a child has no credential (its parent has it).
 func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenSessionRow, error) {
 	row := q.db.QueryRow(ctx, openSession, arg.InstanceID, arg.ID, arg.OrgID)
 	var i OpenSessionRow

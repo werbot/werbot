@@ -5,6 +5,8 @@ import (
 	"hash"
 	"sync"
 
+	"github.com/google/uuid"
+
 	"github.com/werbot/werbot/internal/gateway/recorder"
 )
 
@@ -16,16 +18,23 @@ type execOutcome struct {
 	code *int32
 }
 
-// trackOutcome makes an exec keep its outcome: the recording output passes
-// through the hash, the exit status is kept. Any other session is unchanged.
+// trackOutcome makes an exec, or a terminal that is a child (it runs a command
+// too), keep its outcome: the recording output passes through the hash, the exit
+// status is kept. Any other session is unchanged.
 func (s *Session) trackOutcome() {
-	if s.Exec == nil {
+	var exit *func(code int)
+	switch {
+	case s.Exec != nil:
+		exit = &s.Exec.SetExitStatus
+	case s.Terminal != nil && s.start.ParentID != uuid.Nil:
+		exit = &s.Terminal.SetExitStatus
+	default:
 		return
 	}
 	o := &execOutcome{sum: sha256.New()}
 	s.outcome, s.Recording = o, outcomeSink{s.Recording, o}
-	if set := s.Exec.SetExitStatus; set != nil {
-		s.Exec.SetExitStatus = func(code int) {
+	if set := *exit; set != nil {
+		*exit = func(code int) {
 			o.mu.Lock()
 			c := int32(code) //nolint:gosec // SSH exit statuses fit in 32 bits
 			o.code = &c

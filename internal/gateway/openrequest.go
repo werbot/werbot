@@ -5,6 +5,8 @@ import (
 	"net/netip"
 
 	"github.com/google/uuid"
+
+	"github.com/werbot/werbot/internal/connector"
 )
 
 // OpenRequest is what a front asks the pipeline to open.
@@ -32,4 +34,14 @@ type OpenRequest struct {
 	// type's SFTPAction only for an exec of connector.SFTPCommand (sftpCheck).
 	Action string
 	app    *AppSession // KindHTTP: the app session openApp checked
+	parent *parentRef  // the session it is a child of (Session.Child); nil: none
+}
+
+// recording reports whether the session r opens on typ is recorded, and in
+// which format: a child always, as an asciicast.
+func (r OpenRequest) recording(typ connector.Type) (recorded bool, format string) {
+	if r.parent != nil {
+		return true, connector.RecordAsciicast
+	}
+	return typ.Records(r.Kind), recordFormat(r, typ)
 }

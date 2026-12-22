@@ -33,8 +33,7 @@ func maskExec(s *Session, pol *Policy) (flush func()) {
 	if s.Exec == nil || s.Command == connector.SFTPCommand || !maskEnabled(pol.MaskOutput(), s.User.Agent != nil) {
 		return func() {}
 	}
-	secrets := func() [][]byte { return [][]byte{s.Secret.Value, s.prior.Value} }
-	out, errOut := &lazyMask{w: s.Exec.Stdout, secrets: secrets}, &lazyMask{w: s.Exec.Stderr, secrets: secrets}
+	out, errOut := &lazyMask{w: s.Exec.Stdout, secrets: s.maskValues}, &lazyMask{w: s.Exec.Stderr, secrets: s.maskValues}
 	s.Exec.Stdout, s.Exec.Stderr = out, errOut
 	return func() {
 		_ = out.Close() // the client may be gone
