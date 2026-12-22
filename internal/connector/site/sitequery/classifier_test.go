@@ -60,7 +60,7 @@ func TestPresetRules(t *testing.T) {
 		"GET /api/admin/settings?x=1":   shellclass.Admin,
 		"GET /api/dashboards/uid/x":     shellclass.Read,
 		"GET /api/administrator":        shellclass.Read,
-		"GET /api/live/ws websocket":    shellclass.Read,
+		"GET /api/live/ws websocket":    shellclass.Write,
 		"GET /api/live/other websocket": shellclass.Write,
 	})
 	assertClasses(t, "digitalocean", map[string]shellclass.Class{
@@ -150,13 +150,13 @@ func TestGlobTrailingSlashAndCase(t *testing.T) {
 // A read rule softens a class, so it matches only as written: the tolerance
 // of letter case, trailing slash and tree root is for the other classes.
 func TestReadRuleMatchesAsWritten(t *testing.T) {
-	assertClasses(t, "grafana", map[string]shellclass.Class{
-		"GET /api/live/ws websocket":  shellclass.Read,
-		"GET /api/live/ws/ websocket": shellclass.Write,
-		"GET /API/Live/WS websocket":  shellclass.Write,
-	})
-	c := classifier(t, presets.Rule{Glob: "/a/**", Class: "read"}, presets.Rule{Glob: "/{b,c}", Class: "read"})
+	c := classifier(t, presets.Rule{Glob: "/a/**", Class: "read"}, presets.Rule{Glob: "/{b,c}", Class: "read"},
+		presets.Rule{Methods: []string{"GET"}, Glob: "/live/ws", Class: "read"})
 	for text, want := range map[string]shellclass.Class{
+		"GET /live/ws websocket":  shellclass.Read,
+		"GET /live/ws/ websocket": shellclass.Write,
+		"GET /LIVE/ws websocket":  shellclass.Write,
+
 		"POST /a/x": shellclass.Read,
 		"POST /a/":  shellclass.Read,
 		"POST /a":   shellclass.Write,

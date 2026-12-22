@@ -5,7 +5,6 @@
   "inject": {"credential": "none"},
   "role_map": {"target": "claim:role", "roles": ["Viewer", "Editor", "Admin"], "default": "Viewer"},
   "path_rules": [
-    {"methods": ["GET"], "glob": "/api/live/ws", "class": "read"},
     {"glob": "/api/admin/**", "class": "admin"},
     {"glob": "/api/datasources/proxy/**", "class": "admin"},
     {"glob": "/api/serviceaccounts**", "class": "admin"}

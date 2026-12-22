@@ -172,7 +172,6 @@ func lines(p Preset) []string {
 
 func TestPresetPathRules(t *testing.T) {
 	grafana := []string{
-		"GET /api/live/ws read",
 		"* /api/admin/** admin",
 		"* /api/datasources/proxy/** admin",
 		"* /api/serviceaccounts** admin",
