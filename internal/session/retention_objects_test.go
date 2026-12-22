@@ -34,7 +34,7 @@ func TestRecordingRetentionDeletesRolledBackChunk(t *testing.T) {
 	e.exec(t, "UPDATE session SET ended_at = now() - interval '2 days', end_reason = 'closed' WHERE id = $1", e.sid)
 	store := &deleteLog{RecordingStore: e.store}
 
-	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, time.Now(), nil)
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, nil, time.Now(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 	var want []recordings.Object

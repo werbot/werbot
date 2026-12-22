@@ -14,7 +14,6 @@ import (
 
 	"github.com/werbot/werbot/internal/audit/dbq"
 	"github.com/werbot/werbot/internal/audit/export"
-	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -83,7 +82,7 @@ func (r *Retention) Run(ctx context.Context, now time.Time) error {
 			r.logger.Info("audit retention: partition kept for a legal hold", "table", name)
 			continue
 		}
-		if err := r.drop(ctx, parent, name); err != nil {
+		if err := r.drop(ctx, parent, name, end); err != nil {
 			return fmt.Errorf("audit retention: %s: %w", name, err)
 		}
 		r.logger.Info("audit retention: partition dropped", "table", name)
@@ -116,7 +115,8 @@ func monthEnd(name string) (parent string, end time.Time, ok bool) {
 // transaction writes the gaps and drops it (Rulings C12, G6). The cursors are
 // read once, before the detach: a delivery after it can only make a count
 // larger, so every count is an upper bound, retries included (Ruling T9-c).
-func (r *Retention) drop(ctx context.Context, parent, name string) error {
+// end is the end of the table's month.
+func (r *Retention) drop(ctx context.Context, parent, name string, end time.Time) error {
 	var sinks []dbq.ListSinkCursorsRow
 	if err := dbx.System(ctx, r.pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
 		sinks, err = dbq.New(tx).ListSinkCursors(ctx)
@@ -139,7 +139,7 @@ func (r *Retention) drop(ctx context.Context, parent, name string) error {
 			// As werbot_system: system_all lets writeGaps read the table
 			// under FORCE ROW LEVEL SECURITY, and the drop goes through the
 			// SECURITY DEFINER function (Ruling C8).
-			if err := writeGaps(ctx, tx, name, stream, sinks); err != nil {
+			if err := writeGaps(ctx, tx, name, stream, end, sinks); err != nil {
 				return err
 			}
 			_, err := tx.Exec(ctx, "SELECT werbot_drop_month_partition($1)", name)
@@ -194,73 +194,4 @@ func retryLock(ctx context.Context, fn func() error) error {
 		}
 		wait = min(2*wait, 5*time.Second)
 	}
-}
-
-// gap is the undelivered events of one sink in one table.
-type gap struct {
-	count    int64
-	from, to time.Time
-}
-
-// writeGaps writes export.gap for every sink when table holds events of its
-// categories after its cursor of stream. Every sink is counted before the
-// first write: the write assigns the transaction an xid, which would hold
-// back the export of every sink while the remaining scans run.
-func writeGaps(ctx context.Context, tx pgx.Tx, table string, stream export.Stream, sinks []dbq.ListSinkCursorsRow) error {
-	gaps := make([]gap, len(sinks))
-	for i, s := range sinks {
-		var err error
-		if gaps[i], err = countUndelivered(ctx, tx, table, stream, s); err != nil {
-			return err
-		}
-	}
-	for i, s := range sinks {
-		g := gaps[i]
-		if g.count == 0 {
-			continue
-		}
-		if err := auditlog.Write(ctx, tx, auditlog.Event{
-			OrgID: &s.OrgID, ActorKind: "system", Action: "export.gap", TargetType: "audit_sink", TargetID: s.ID.String(),
-			Data: map[string]any{"sink_id": s.ID, "stream": stream, "from": g.from, "to": g.to, "count": g.count},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// countUndelivered counts the events of s's organization in table after its
-// cursor of stream, by action or kind, and keeps those of its categories.
-func countUndelivered(ctx context.Context, tx pgx.Tx, table string, stream export.Stream, s dbq.ListSinkCursorsRow) (gap, error) {
-	name, xid, id := "action", s.CursorXid, s.CursorID
-	if stream == export.StreamQueries {
-		name, xid, id = "kind", s.QueryCursorXid, s.QueryCursorID
-	}
-	rows, err := tx.Query(ctx, "SELECT "+name+", count(*), min(created_at), max(created_at) FROM "+
-		pgx.Identifier{table}.Sanitize()+" WHERE org_id = $1 AND (xid, id) > ($2::xid8, $3::uuid) GROUP BY "+name,
-		s.OrgID, xid, id)
-	if err != nil {
-		return gap{}, err
-	}
-	var g gap
-	var n string
-	var c int64
-	var from, to time.Time
-	_, err = pgx.ForEachRow(rows, []any{&n, &c, &from, &to}, func() error {
-		if slices.Contains(s.Categories, export.CategoryOf(stream, n)) {
-			g.add(c, from.UTC(), to.UTC())
-		}
-		return nil
-	})
-	return g, err
-}
-
-func (g *gap) add(count int64, from, to time.Time) {
-	if g.count == 0 || from.Before(g.from) {
-		g.from = from
-	}
-	if to.After(g.to) {
-		g.to = to
-	}
-	g.count += count
 }

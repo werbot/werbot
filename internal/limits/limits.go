@@ -54,6 +54,17 @@ type Org struct {
 	id     uuid.UUID
 	limits map[sdk.Limit]int64
 	err    error // the caller of For gave up: no limit can be read
+
+	invalidated func() bool // of ForDeletion: the plan is out of date by now
+}
+
+// Confirmed returns ErrPlanUnconfirmed once the plan of an Org of ForDeletion
+// was invalidated: what was not deleted by then stays.
+func (o Org) Confirmed() error {
+	if o.invalidated != nil && o.invalidated() {
+		return fmt.Errorf("%w: changed meanwhile", ErrPlanUnconfirmed)
+	}
+	return nil
 }
 
 // For asks for the plan of orgID, which can take 2 s. Call it once per
@@ -144,9 +155,13 @@ func (s *Service) ignore(ctx context.Context, orgID uuid.UUID, l sdk.Limit, days
 }
 
 // Retention returns the shorter of setting and the retention limit l; 0
-// keeps for ever. With an error it returns setting: delete nothing then.
+// keeps for ever. With an error it returns setting: delete nothing then. An
+// Org of ForDeletion gives the error of Confirmed.
 func (o Org) Retention(ctx context.Context, tx pgx.Tx, l sdk.Limit, setting time.Duration) (time.Duration, error) {
 	days, limited, err := o.Value(ctx, tx, l)
+	if err == nil {
+		err = o.Confirmed()
+	}
 	if err != nil || !limited || days > math.MaxInt64/int64(day) { // longer than a Duration holds: no limit
 		return setting, err
 	}

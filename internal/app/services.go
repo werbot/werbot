@@ -246,7 +246,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},
-		cfg.AuditRetention, store, s.registries.Locks)...)
+		cfg.AuditRetention, store, s.registries.Locks, s.Limits)...)
 	s.workers, s.periodic = workers, periodic
 	return s, nil
 }

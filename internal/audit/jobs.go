@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -23,7 +24,7 @@ func (PartitionsArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueMaintenance}
 }
 
-// RetentionArgs is the audit.retention job (Retention.Run).
+// RetentionArgs is the audit.retention job (OrgRetention.Run, Retention.Run).
 type RetentionArgs struct{}
 
 // Kind implements river.JobArgs.
@@ -47,11 +48,22 @@ func (w *partitionsWorker) Work(ctx context.Context, _ *river.Job[PartitionsArgs
 
 type retentionWorker struct {
 	river.WorkerDefaults[RetentionArgs]
-	r *Retention
+	r    *Retention
+	orgs *OrgRetention
 }
 
+// orgRetentionBudget is how much of the run the organizations get; the rest is
+// for the month tables.
+const orgRetentionBudget = 6 * time.Minute
+
+// Work runs the retention of the organizations, then that of the installation,
+// whether or not the first one got done.
 func (w *retentionWorker) Work(ctx context.Context, _ *river.Job[RetentionArgs]) error {
-	return w.r.Run(ctx, time.Now())
+	now := time.Now()
+	orgCtx, cancel := context.WithTimeout(ctx, orgRetentionBudget)
+	err := w.orgs.Run(orgCtx, now)
+	cancel()
+	return errors.Join(err, w.r.Run(ctx, now))
 }
 
 // Timeout covers several DETACH … CONCURRENTLY waits (each up to the pool's
@@ -62,11 +74,12 @@ func (w *retentionWorker) Timeout(*river.Job[RetentionArgs]) time.Duration { ret
 
 // RegisterJobs adds the audit.partitions and audit.retention workers and
 // returns their daily periodic jobs for jobs.NewClient; audit.partitions also
-// runs at start. retention is config.AuditRetention (0 keeps everything);
-// holds returns the legal hold windows that keep months (nil: none).
-func RegisterJobs(workers *river.Workers, pool *pgxpool.Pool, retention time.Duration, holds func(context.Context) ([]recordings.Window, error), logger *slog.Logger) []*river.PeriodicJob {
+// runs at start. retention is config.AuditRetention (0 keeps everything) and
+// keep the plans of the organizations, which can keep less (nil: none); holds
+// returns the legal hold windows that keep events (nil: none).
+func RegisterJobs(workers *river.Workers, pool *pgxpool.Pool, retention time.Duration, keep PlanKeep, holds func(context.Context) ([]recordings.Window, error), logger *slog.Logger) []*river.PeriodicJob {
 	river.AddWorker(workers, &partitionsWorker{pool: pool})
-	river.AddWorker(workers, &retentionWorker{r: NewRetention(pool, retention, holds, logger)})
+	river.AddWorker(workers, &retentionWorker{r: NewRetention(pool, retention, holds, logger), orgs: NewOrgRetention(pool, retention, keep, holds, logger)})
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(dailySchedule,
 			func() (river.JobArgs, *river.InsertOpts) { return PartitionsArgs{}, nil },

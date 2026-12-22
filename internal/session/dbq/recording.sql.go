@@ -108,33 +108,65 @@ func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) 
 	return items, nil
 }
 
-const recordingRetentionOrgs = `-- name: RecordingRetentionOrgs :many
-
-SELECT org_id, (now() - recording_retention)::timestamptz AS before
-FROM org_setting
-WHERE recording_retention IS NOT NULL
+const recordingRetentionCutoff = `-- name: RecordingRetentionCutoff :many
+SELECT ($1::timestamptz - k.keep)::timestamptz AS before
+FROM (SELECT least((SELECT recording_retention FROM org_setting WHERE org_id = $2),
+                   make_interval(secs => nullif($3::float8, 0))) AS keep) k
+WHERE k.keep IS NOT NULL
 `
 
-type RecordingRetentionOrgsRow struct {
-	OrgID  uuid.UUID
-	Before time.Time
+type RecordingRetentionCutoffParams struct {
+	Now      time.Time
+	OrgID    uuid.UUID
+	KeepSecs float64
 }
 
-// Recording retention (recording.retention). A system job over every
-// organization with recording_retention set.
-func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]RecordingRetentionOrgsRow, error) {
+// The recordings of the organization that ended before it are due: now minus
+// the shorter of its recording_retention and the plan's keep_secs (0: the plan
+// sets none). No row: neither sets one, recordings are kept for ever.
+func (q *Queries) RecordingRetentionCutoff(ctx context.Context, arg RecordingRetentionCutoffParams) ([]time.Time, error) {
+	rows, err := q.db.Query(ctx, recordingRetentionCutoff, arg.Now, arg.OrgID, arg.KeepSecs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []time.Time
+	for rows.Next() {
+		var before time.Time
+		if err := rows.Scan(&before); err != nil {
+			return nil, err
+		}
+		items = append(items, before)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordingRetentionOrgs = `-- name: RecordingRetentionOrgs :many
+
+SELECT o.id FROM organization o
+WHERE EXISTS (SELECT 1 FROM recording r WHERE r.org_id = o.id)
+ORDER BY random()
+`
+
+// Recording retention (recording.retention). A system job that takes one
+// organization at a time.
+// The organizations with recordings, in random order: none is always the last.
+func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, recordingRetentionOrgs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []RecordingRetentionOrgsRow
+	var items []uuid.UUID
 	for rows.Next() {
-		var i RecordingRetentionOrgsRow
-		if err := rows.Scan(&i.OrgID, &i.Before); err != nil {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -150,17 +182,18 @@ SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
                  WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
-LEFT JOIN org_setting o ON o.org_id = r.org_id
-WHERE s.ended_at IS NOT NULL
-  AND ((r.retain_until IS NOT NULL AND r.retain_until <= $1::timestamptz)
-    OR (r.retain_until IS NULL AND s.ended_at + o.recording_retention < $1::timestamptz))
-  AND (s.ended_at, r.session_id) > ($2::timestamptz, $3::uuid)
+WHERE r.org_id = $1 AND s.ended_at IS NOT NULL
+  AND ((r.retain_until IS NOT NULL AND r.retain_until <= $2::timestamptz)
+    OR (r.retain_until IS NULL AND s.ended_at < $3::timestamptz))
+  AND (s.ended_at, r.session_id) > ($4::timestamptz, $5::uuid)
 ORDER BY s.ended_at, r.session_id
-LIMIT $4::int
+LIMIT $6::int
 `
 
 type RetentionCandidatesParams struct {
+	OrgID        uuid.UUID
 	Now          time.Time
+	Before       *time.Time
 	AfterEnded   time.Time
 	AfterSession uuid.UUID
 	Lim          int32
@@ -179,13 +212,15 @@ type RetentionCandidatesRow struct {
 	Labels          []byte
 }
 
-// One page of the recordings due for deletion at now, of every organization,
+// One page of the recordings of the organization due for deletion at now,
 // after the (ended_at, session_id) cursor: retain_until passed, or no
-// retain_until and the organization's recording_retention elapsed. The
-// columns are those of FindRecordings.
+// retain_until and the session ended before the cutoff (NULL: none is due by
+// age). The columns are those of FindRecordings.
 func (q *Queries) RetentionCandidates(ctx context.Context, arg RetentionCandidatesParams) ([]RetentionCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, retentionCandidates,
+		arg.OrgID,
 		arg.Now,
+		arg.Before,
 		arg.AfterEnded,
 		arg.AfterSession,
 		arg.Lim,

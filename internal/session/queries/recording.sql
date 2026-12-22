@@ -22,19 +22,29 @@ UPDATE recording
 SET retain_until = greatest(coalesce(retain_until, @retain_until::timestamptz), @retain_until::timestamptz)
 WHERE session_id = @session_id AND org_id = @org_id;
 
--- Recording retention (recording.retention). A system job over every
--- organization with recording_retention set.
+-- Recording retention (recording.retention). A system job that takes one
+-- organization at a time.
 
 -- name: RecordingRetentionOrgs :many
-SELECT org_id, (now() - recording_retention)::timestamptz AS before
-FROM org_setting
-WHERE recording_retention IS NOT NULL;
+-- The organizations with recordings, in random order: none is always the last.
+SELECT o.id FROM organization o
+WHERE EXISTS (SELECT 1 FROM recording r WHERE r.org_id = o.id)
+ORDER BY random();
+
+-- name: RecordingRetentionCutoff :many
+-- The recordings of the organization that ended before it are due: now minus
+-- the shorter of its recording_retention and the plan's keep_secs (0: the plan
+-- sets none). No row: neither sets one, recordings are kept for ever.
+SELECT (sqlc.arg('now')::timestamptz - k.keep)::timestamptz AS before
+FROM (SELECT least((SELECT recording_retention FROM org_setting WHERE org_id = @org_id),
+                   make_interval(secs => nullif(@keep_secs::float8, 0))) AS keep) k
+WHERE k.keep IS NOT NULL;
 
 -- name: RetentionCandidates :many
--- One page of the recordings due for deletion at now, of every organization,
+-- One page of the recordings of the organization due for deletion at now,
 -- after the (ended_at, session_id) cursor: retain_until passed, or no
--- retain_until and the organization's recording_retention elapsed. The
--- columns are those of FindRecordings.
+-- retain_until and the session ended before the cutoff (NULL: none is due by
+-- age). The columns are those of FindRecordings.
 SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
        coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
        r.chunks, r.chunk_versions, r.manifest_version,
@@ -42,10 +52,9 @@ SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
                  WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
-LEFT JOIN org_setting o ON o.org_id = r.org_id
-WHERE s.ended_at IS NOT NULL
+WHERE r.org_id = @org_id AND s.ended_at IS NOT NULL
   AND ((r.retain_until IS NOT NULL AND r.retain_until <= sqlc.arg('now')::timestamptz)
-    OR (r.retain_until IS NULL AND s.ended_at + o.recording_retention < sqlc.arg('now')::timestamptz))
+    OR (r.retain_until IS NULL AND s.ended_at < sqlc.narg('before')::timestamptz))
   AND (s.ended_at, r.session_id) > (@after_ended::timestamptz, @after_session::uuid)
 ORDER BY s.ended_at, r.session_id
 LIMIT @lim::int;

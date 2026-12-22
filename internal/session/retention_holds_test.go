@@ -50,7 +50,7 @@ func (e *lockEnv) expire(t *testing.T, until *time.Time) {
 
 func (e *lockEnv) retention(t *testing.T, store session.RecordingStore, reg *metrics.Registry) (int, error) {
 	t.Helper()
-	return session.ApplyRecordingRetention(t.Context(), e.pool, store, e.locks, time.Now(), reg)
+	return session.ApplyRecordingRetention(t.Context(), e.pool, store, e.locks, nil, time.Now(), reg)
 }
 
 func TestRetentionByRule(t *testing.T) {
@@ -154,7 +154,7 @@ func TestRetentionContinuesAfterFailure(t *testing.T) {
 		INSERT INTO recording (session_id, org_id, store) SELECT id, org_id, 'fs' FROM s`, e.f.OrgID)
 	store, reg := &failFirst{RecordingStore: e.store}, metrics.NewRegistry()
 
-	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, time.Now(), reg)
+	n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, nil, time.Now(), reg)
 	require.ErrorContains(t, err, "AccessDenied", "the pass reports the failure for a retry")
 	assert.Equal(t, 149, n, "the walk goes on after the failure")
 	_, rows := e.retentionCounts(t)
@@ -165,7 +165,7 @@ func TestRetentionContinuesAfterFailure(t *testing.T) {
 		WHERE org_id = $1 AND action = 'recording.retention'`, e.f.OrgID).Scan(&failed))
 	assert.Equal(t, 1, failed)
 
-	n, err = session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, time.Now(), reg)
+	n, err = session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, nil, time.Now(), reg)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n, "the next pass tries it again")
 	assert.True(t, e.hasNoRecording(t, store.sid))
