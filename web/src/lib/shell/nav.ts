@@ -93,6 +93,7 @@ export function navSections(manager: boolean, features: Pick<GetFeaturesResponse
 						{ href: '/settings/secret-stores', label: m.secretstores_title, icon: 'lock-fill', group: m.nav_group_security },
 						{ href: '/audit', label: m.nav_audit, icon: 'report_detailed', group: m.nav_group_security },
 						...settingsExt,
+						{ href: '/settings/usage', label: m.settings_usage_title, icon: 'bar_chart', group: m.nav_group_general },
 						{ href: '/settings', label: m.nav_settings, icon: 'gear', group: m.nav_group_general },
 						...extIn('organization')
 					])

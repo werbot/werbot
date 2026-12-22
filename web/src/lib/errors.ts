@@ -1,6 +1,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { toast } from '#lib/ui/index.js';
 import { m } from '#lib/paraglide/messages.js';
+import { limitLabel, planLimitName } from '#lib/limits.js';
 
 // One error-feedback rule for the whole app:
 // - every server error (an action, a load, a public auth form) → failToast(e): a toast, no alert banner;
@@ -22,7 +23,10 @@ const messages: Partial<Record<Code, () => string>> = {
 };
 
 export function errorMessage(e: unknown): string {
-	return (messages[ConnectError.from(e).code] ?? m.error_unknown)();
+	const c = ConnectError.from(e);
+	const limit = c.code === Code.FailedPrecondition ? planLimitName(c.rawMessage) : null;
+	if (limit) return m.error_plan_limit_reached({ limit: limitLabel(limit) });
+	return (messages[c.code] ?? m.error_unknown)();
 }
 
 /** Toasts a server error: an error object goes through errorMessage, a string shows as is. */
@@ -41,8 +45,8 @@ export function serverText(e: unknown): unknown {
 	return reason(e, Code.InvalidArgument, /: invalid argument$/) || e;
 }
 
-/** A FailedPrecondition error shows the reason the server gives ("last instance admin"), first letter upper case; any other error passes unchanged to failToast. */
+/** A FailedPrecondition error shows the reason the server gives ("last instance admin"), first letter upper case; a plan limit and any other error pass unchanged to failToast. */
 export function refusal(e: unknown): unknown {
 	const text = reason(e, Code.FailedPrecondition, /: failed precondition$/);
-	return text ? text[0].toUpperCase() + text.slice(1) : e;
+	return text && !planLimitName(text) ? text[0].toUpperCase() + text.slice(1) : e;
 }

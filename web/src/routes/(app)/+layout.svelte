@@ -7,6 +7,7 @@
 	import { itemFor, navSections, sectionFor } from '#lib/shell/nav.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
+	import { limitBanners } from '#lib/limits.js';
 	import PrimaryMenu from '#lib/shell/PrimaryMenu.svelte';
 	import ContextColumn from '#lib/shell/ContextColumn.svelte';
 	import StepUpDialog from '#lib/StepUpDialog.svelte';
@@ -20,7 +21,10 @@
 	// owner, admin or member: the role names of #lib/features
 	let role = $derived(roleName(data.session.role));
 	let sections = $derived(navSections(manager, data.features, role, data.session.instanceAdmin));
-	let notices = $derived(banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null));
+	let notices = $derived([
+		...limitBanners(data.features, role),
+		...banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null)
+	]);
 	let section = $derived(sectionFor(sections, page.url.pathname));
 	let user = $derived({ name: data.session.user?.name ?? '', email: data.session.user?.email ?? '' });
 

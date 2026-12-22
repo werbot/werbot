@@ -42,3 +42,12 @@ test('an invalid argument shows the text the server gives, without the code', ()
 	const bare = new ConnectError('', Code.InvalidArgument);
 	expect(serverText(bare)).toBe(bare);
 });
+
+test('a plan limit refusal says which limit, also through refusal', () => {
+	const full = new ConnectError('plan limit reached: gateway_pools', Code.FailedPrecondition);
+	expect(refusal(full)).toBe(full);
+	failToast(full);
+	failToast(new ConnectError('plan limit reached: of_a_newer_server', Code.FailedPrecondition));
+	failToast(new ConnectError('plan limit reached: gateway_pools', Code.Internal));
+	expect(toasts.map((t) => t.text)).toEqual(['Plan limit reached: Gateway pools.', 'Plan limit reached: of_a_newer_server.', m.error_unknown()]);
+});
