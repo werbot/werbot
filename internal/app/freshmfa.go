@@ -8,7 +8,8 @@ import "github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 // resource credentials, mcp tool pin decisions, settings, identity
 // providers, CA rotations, host revocations, host join tokens, audit sink
 // changes, secret store changes, license changes, moderating a session,
-// organization domain changes and the changes of an instance admin. A
+// organization domain changes, changes of the own recording bucket and the
+// changes of an instance admin. A
 // break-glass access request and the factor changes of MFAService are gated
 // by the interceptor itself.
 func freshMFAProcedures() map[string]bool {
@@ -77,6 +78,8 @@ func freshMFAProcedures() map[string]bool {
 		werbotv1connect.OrganizationServiceAddDomainProcedure:                  true,
 		werbotv1connect.OrganizationServiceVerifyDomainProcedure:               true,
 		werbotv1connect.OrganizationServiceDeleteDomainProcedure:               true,
+		werbotv1connect.OrgStorageServiceSetStorageProcedure:                   true,
+		werbotv1connect.OrgStorageServiceDeleteStorageProcedure:                true,
 		werbotv1connect.InstanceServiceCreateOrganizationProcedure:             true,
 		werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure:         true,
 		werbotv1connect.InstanceServiceDeleteUserProcedure:                     true,

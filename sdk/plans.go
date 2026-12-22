@@ -19,7 +19,7 @@ const (
 	LimitAuditRetentionDays     Limit = "audit_retention_days"
 	LimitRecordingRetentionDays Limit = "recording_retention_days"
 	LimitRelayConnections       Limit = "relay_connections"
-	LimitOwnStorage             Limit = "own_storage"          // 0 or 1; not checked yet
+	LimitOwnStorage             Limit = "own_storage"          // 0: no own recording bucket; 1: allowed
 	LimitAPIRate                Limit = "api_rate"             // requests per minute; not checked yet
 	LimitStatementTimeoutMS     Limit = "statement_timeout_ms" // milliseconds; not checked yet
 )

@@ -21,6 +21,7 @@ var coreSealed = []SealedColumn{
 	{"org_ca", []string{"ciphertext"}, "key_id"},
 	{"org_ca", []string{"next_ciphertext"}, "next_key_id"},
 	{"org_setting", []string{"llm_api_key_ciphertext"}, "llm_key_id"},
+	{"org_storage", []string{"secret_ciphertext"}, "secret_key_id"},
 	{"secret_store", []string{"auth_secret_ciphertext"}, "key_id"},
 	{"user_idp_link", []string{"refresh_ciphertext"}, "key_id"},
 	{"workload_ca", []string{"ciphertext"}, "key_id"},

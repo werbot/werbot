@@ -13,13 +13,14 @@ import (
 	"github.com/werbot/werbot/internal/identity/oidclogin"
 	"github.com/werbot/werbot/internal/identity/sso"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 )
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
 // PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
-// CAService, OrganizationService, InstanceService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
+// CAService, OrganizationService, OrgStorageService, InstanceService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
 // connector (/api/sso/) login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
@@ -37,6 +38,7 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewIdentityProviderServiceHandler(oidclogin.NewIdentityProviderHandler(s.IdPs, s.OIDC), opts...))
 	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))
 	s.mountOrganizations(mux, opts...)
+	mux.Handle(werbotv1connect.NewOrgStorageServiceHandler(orglife.NewStorageHandler(orglife.NewStorage(s.pool, s.Stores)), opts...))
 	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
 	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))

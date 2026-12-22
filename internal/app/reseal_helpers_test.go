@@ -139,13 +139,20 @@ func storeSecrets(t *testing.T, s mcpStage) orgSecrets {
 // sealedValue is one stored value of an organization.
 type sealedValue struct{ column, ctid, key, plain string }
 
-// sealedValues opens every sealed value of org that the catalog names.
+// movedColumns are the sealed columns that may hold a value of v1.2.0. The table
+// org_storage came later and takes only keys of organizations.
+func movedColumns(t *testing.T, tx pgx.Tx) []orglife.SealedColumn {
+	t.Helper()
+	cols, err := orglife.SealedColumns(t.Context(), tx)
+	require.NoError(t, err)
+	return slices.DeleteFunc(cols, func(c orglife.SealedColumn) bool { return c.Table == "org_storage" })
+}
+
+// sealedValues opens every sealed value of org that movedColumns names.
 func sealedValues(t *testing.T, sys *pgxpool.Pool, keys *orgkey.Keys, org uuid.UUID) (out []sealedValue) {
 	t.Helper()
 	require.NoError(t, dbx.System(t.Context(), sys, dbx.ReasonBootstrap, func(tx pgx.Tx) error {
-		cols, err := orglife.SealedColumns(t.Context(), tx)
-		require.NoError(t, err)
-		for _, c := range cols {
+		for _, c := range movedColumns(t, tx) {
 			for _, name := range c.Ciphertexts {
 				rows, err := tx.Query(t.Context(), fmt.Sprintf("SELECT ctid::text, %s, %s FROM %s WHERE org_id = $1 AND %[2]s IS NOT NULL", name, c.KeyID, c.Table), org)
 				require.NoError(t, err)
@@ -173,9 +180,7 @@ func asV12(t *testing.T, sys *pgxpool.Pool, keys *orgkey.Keys, box *secretbox.Bo
 	t.Helper()
 	sealedValues(t, sys, keys, org) // every column has one
 	require.NoError(t, dbx.System(t.Context(), sys, dbx.ReasonBootstrap, func(tx pgx.Tx) error {
-		cols, err := orglife.SealedColumns(t.Context(), tx)
-		require.NoError(t, err)
-		for _, c := range cols {
+		for _, c := range movedColumns(t, tx) {
 			type row struct {
 				ctid, key string
 				cts       [][]byte
@@ -202,7 +207,7 @@ func asV12(t *testing.T, sys *pgxpool.Pool, keys *orgkey.Keys, box *secretbox.Bo
 				require.NoError(t, err)
 			}
 		}
-		_, err = tx.Exec(t.Context(), "DELETE FROM org_key WHERE org_id = $1", org)
+		_, err := tx.Exec(t.Context(), "DELETE FROM org_key WHERE org_id = $1", org)
 		return err
 	}))
 	keys.ForgetAll()

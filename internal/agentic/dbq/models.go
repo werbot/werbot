@@ -633,6 +633,19 @@ type OrgSetting struct {
 	SsoEnforced             bool
 }
 
+type OrgStorage struct {
+	OrgID            uuid.UUID
+	Endpoint         string
+	Bucket           string
+	Prefix           string
+	Region           string
+	AccessKey        string
+	SecretCiphertext []byte
+	SecretKeyID      string
+	VerifiedAt       time.Time
+	UpdatedAt        time.Time
+}
+
 type Organization struct {
 	ID        uuid.UUID
 	Name      string
@@ -692,6 +705,8 @@ type Recording struct {
 	ChunkVersions     []string
 	ManifestVersion   *string
 	RetainUntil       *time.Time
+	EncVersion        int16
+	EncKey            *string
 }
 
 type Resource struct {

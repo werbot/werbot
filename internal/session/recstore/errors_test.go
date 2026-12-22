@@ -248,3 +248,36 @@ func TestBucketLogSkipsCanceled(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(log.String(), "level=WARN"), log.String())
 	assert.Contains(t, log.String(), "code=timeout")
 }
+
+// tries counts the attempts of a client.
+type tries struct {
+	http.RoundTripper
+	n int
+}
+
+func (c *tries) RoundTrip(r *http.Request) (*http.Response, error) {
+	c.n++
+	return c.RoundTripper.RoundTrip(r)
+}
+
+// TestRefusedAddressOnce: an address that must not be reached is tried once, so
+// that its refusal does not end as a timeout; a failure of the bucket is tried
+// again.
+func TestRefusedAddressOnce(t *testing.T) {
+	f := fakes3.New(t)
+	f.Intercept = func(w http.ResponseWriter, _ *http.Request) bool {
+		fakes3.Error(w, http.StatusServiceUnavailable, "SlowDown")
+		return true
+	}
+	for _, tt := range []struct {
+		client *http.Client
+		code   string
+		many   bool
+	}{{safehttp.NewStreamClient(5 * time.Second), "address not allowed", false}, {f.Client(), "SlowDown", true}} {
+		c := &tries{RoundTripper: tt.client.Transport}
+		tt.client.Transport = c
+		_, err := bucketAt(t, f.URL, tt.client, io.Discard).PutObject(t.Context(), "x", strings.NewReader("x"))
+		require.ErrorContains(t, err, tt.code)
+		assert.Equal(t, tt.many, c.n > 1, "%s: %d attempts", tt.code, c.n)
+	}
+}

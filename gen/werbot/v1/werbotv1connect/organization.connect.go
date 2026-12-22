@@ -23,6 +23,8 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// OrganizationServiceName is the fully-qualified name of the OrganizationService service.
 	OrganizationServiceName = "werbot.v1.OrganizationService"
+	// OrgStorageServiceName is the fully-qualified name of the OrgStorageService service.
+	OrgStorageServiceName = "werbot.v1.OrgStorageService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -48,6 +50,15 @@ const (
 	// OrganizationServiceDeleteDomainProcedure is the fully-qualified name of the OrganizationService's
 	// DeleteDomain RPC.
 	OrganizationServiceDeleteDomainProcedure = "/werbot.v1.OrganizationService/DeleteDomain"
+	// OrgStorageServiceGetStorageProcedure is the fully-qualified name of the OrgStorageService's
+	// GetStorage RPC.
+	OrgStorageServiceGetStorageProcedure = "/werbot.v1.OrgStorageService/GetStorage"
+	// OrgStorageServiceSetStorageProcedure is the fully-qualified name of the OrgStorageService's
+	// SetStorage RPC.
+	OrgStorageServiceSetStorageProcedure = "/werbot.v1.OrgStorageService/SetStorage"
+	// OrgStorageServiceDeleteStorageProcedure is the fully-qualified name of the OrgStorageService's
+	// DeleteStorage RPC.
+	OrgStorageServiceDeleteStorageProcedure = "/werbot.v1.OrgStorageService/DeleteStorage"
 )
 
 // OrganizationServiceClient is a client for the werbot.v1.OrganizationService service.
@@ -236,4 +247,138 @@ func (UnimplementedOrganizationServiceHandler) VerifyDomain(context.Context, *co
 
 func (UnimplementedOrganizationServiceHandler) DeleteDomain(context.Context, *connect.Request[v1.DeleteDomainRequest]) (*connect.Response[v1.DeleteDomainResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrganizationService.DeleteDomain is not implemented"))
+}
+
+// OrgStorageServiceClient is a client for the werbot.v1.OrgStorageService service.
+type OrgStorageServiceClient interface {
+	GetStorage(context.Context, *connect.Request[v1.GetStorageRequest]) (*connect.Response[v1.GetStorageResponse], error)
+	// Writes, reads and deletes a small object in the bucket, then saves the
+	// settings. A failed check is InvalidArgument "storage check failed:
+	// <put|get|delete>: <S3 code or one word>". Refused when the plan limit
+	// own_storage allows no own bucket.
+	SetStorage(context.Context, *connect.Request[v1.SetStorageRequest]) (*connect.Response[v1.SetStorageResponse], error)
+	// Removes the settings; the bucket and its objects stay. New recordings go to
+	// the storage of the installation.
+	DeleteStorage(context.Context, *connect.Request[v1.DeleteStorageRequest]) (*connect.Response[v1.DeleteStorageResponse], error)
+}
+
+// NewOrgStorageServiceClient constructs a client for the werbot.v1.OrgStorageService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewOrgStorageServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) OrgStorageServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	orgStorageServiceMethods := v1.File_werbot_v1_organization_proto.Services().ByName("OrgStorageService").Methods()
+	return &orgStorageServiceClient{
+		getStorage: connect.NewClient[v1.GetStorageRequest, v1.GetStorageResponse](
+			httpClient,
+			baseURL+OrgStorageServiceGetStorageProcedure,
+			connect.WithSchema(orgStorageServiceMethods.ByName("GetStorage")),
+			connect.WithClientOptions(opts...),
+		),
+		setStorage: connect.NewClient[v1.SetStorageRequest, v1.SetStorageResponse](
+			httpClient,
+			baseURL+OrgStorageServiceSetStorageProcedure,
+			connect.WithSchema(orgStorageServiceMethods.ByName("SetStorage")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteStorage: connect.NewClient[v1.DeleteStorageRequest, v1.DeleteStorageResponse](
+			httpClient,
+			baseURL+OrgStorageServiceDeleteStorageProcedure,
+			connect.WithSchema(orgStorageServiceMethods.ByName("DeleteStorage")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// orgStorageServiceClient implements OrgStorageServiceClient.
+type orgStorageServiceClient struct {
+	getStorage    *connect.Client[v1.GetStorageRequest, v1.GetStorageResponse]
+	setStorage    *connect.Client[v1.SetStorageRequest, v1.SetStorageResponse]
+	deleteStorage *connect.Client[v1.DeleteStorageRequest, v1.DeleteStorageResponse]
+}
+
+// GetStorage calls werbot.v1.OrgStorageService.GetStorage.
+func (c *orgStorageServiceClient) GetStorage(ctx context.Context, req *connect.Request[v1.GetStorageRequest]) (*connect.Response[v1.GetStorageResponse], error) {
+	return c.getStorage.CallUnary(ctx, req)
+}
+
+// SetStorage calls werbot.v1.OrgStorageService.SetStorage.
+func (c *orgStorageServiceClient) SetStorage(ctx context.Context, req *connect.Request[v1.SetStorageRequest]) (*connect.Response[v1.SetStorageResponse], error) {
+	return c.setStorage.CallUnary(ctx, req)
+}
+
+// DeleteStorage calls werbot.v1.OrgStorageService.DeleteStorage.
+func (c *orgStorageServiceClient) DeleteStorage(ctx context.Context, req *connect.Request[v1.DeleteStorageRequest]) (*connect.Response[v1.DeleteStorageResponse], error) {
+	return c.deleteStorage.CallUnary(ctx, req)
+}
+
+// OrgStorageServiceHandler is an implementation of the werbot.v1.OrgStorageService service.
+type OrgStorageServiceHandler interface {
+	GetStorage(context.Context, *connect.Request[v1.GetStorageRequest]) (*connect.Response[v1.GetStorageResponse], error)
+	// Writes, reads and deletes a small object in the bucket, then saves the
+	// settings. A failed check is InvalidArgument "storage check failed:
+	// <put|get|delete>: <S3 code or one word>". Refused when the plan limit
+	// own_storage allows no own bucket.
+	SetStorage(context.Context, *connect.Request[v1.SetStorageRequest]) (*connect.Response[v1.SetStorageResponse], error)
+	// Removes the settings; the bucket and its objects stay. New recordings go to
+	// the storage of the installation.
+	DeleteStorage(context.Context, *connect.Request[v1.DeleteStorageRequest]) (*connect.Response[v1.DeleteStorageResponse], error)
+}
+
+// NewOrgStorageServiceHandler builds an HTTP handler from the service implementation. It returns
+// the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewOrgStorageServiceHandler(svc OrgStorageServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	orgStorageServiceMethods := v1.File_werbot_v1_organization_proto.Services().ByName("OrgStorageService").Methods()
+	orgStorageServiceGetStorageHandler := connect.NewUnaryHandler(
+		OrgStorageServiceGetStorageProcedure,
+		svc.GetStorage,
+		connect.WithSchema(orgStorageServiceMethods.ByName("GetStorage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orgStorageServiceSetStorageHandler := connect.NewUnaryHandler(
+		OrgStorageServiceSetStorageProcedure,
+		svc.SetStorage,
+		connect.WithSchema(orgStorageServiceMethods.ByName("SetStorage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orgStorageServiceDeleteStorageHandler := connect.NewUnaryHandler(
+		OrgStorageServiceDeleteStorageProcedure,
+		svc.DeleteStorage,
+		connect.WithSchema(orgStorageServiceMethods.ByName("DeleteStorage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/werbot.v1.OrgStorageService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case OrgStorageServiceGetStorageProcedure:
+			orgStorageServiceGetStorageHandler.ServeHTTP(w, r)
+		case OrgStorageServiceSetStorageProcedure:
+			orgStorageServiceSetStorageHandler.ServeHTTP(w, r)
+		case OrgStorageServiceDeleteStorageProcedure:
+			orgStorageServiceDeleteStorageHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedOrgStorageServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedOrgStorageServiceHandler struct{}
+
+func (UnimplementedOrgStorageServiceHandler) GetStorage(context.Context, *connect.Request[v1.GetStorageRequest]) (*connect.Response[v1.GetStorageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrgStorageService.GetStorage is not implemented"))
+}
+
+func (UnimplementedOrgStorageServiceHandler) SetStorage(context.Context, *connect.Request[v1.SetStorageRequest]) (*connect.Response[v1.SetStorageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrgStorageService.SetStorage is not implemented"))
+}
+
+func (UnimplementedOrgStorageServiceHandler) DeleteStorage(context.Context, *connect.Request[v1.DeleteStorageRequest]) (*connect.Response[v1.DeleteStorageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrgStorageService.DeleteStorage is not implemented"))
 }

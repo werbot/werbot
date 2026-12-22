@@ -1,6 +1,7 @@
-// Package orglife looks after the data of an organization over its life. Today
-// it moves the stored secrets of organizations from the installation key to
-// their own keys (orgkey).
+// Package orglife looks after the data of an organization over its life. It
+// moves the stored secrets of organizations from the installation key to their
+// own keys (orgkey) and knows the storage of their recordings (Stores), which
+// can be a bucket of their own.
 package orglife
 
 import (

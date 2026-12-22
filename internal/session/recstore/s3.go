@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -23,6 +24,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -44,6 +46,16 @@ type S3 struct {
 	requestLimit, deleteLimit time.Duration // of one request of DeletePrefix and of the whole call
 }
 
+// refusedOnce ends the attempts at an address that safehttp refuses: the next
+// one is refused too, and the pauses between them would use up the time of the
+// caller, who would read a timeout.
+var refusedOnce = retry.IsErrorRetryableFunc(func(err error) aws.Ternary {
+	if errors.Is(err, safehttp.ErrAddressNotAllowed) {
+		return aws.FalseTernary
+	}
+	return aws.UnknownTernary
+})
+
 // NewS3 builds the client: static keys when AccessKey is set, else the default
 // AWS credential chain. hc, when not nil, is the HTTP client of a bucket that is
 // not the operator's; it needs static keys, so the credentials of the server
@@ -57,6 +69,9 @@ func NewS3(ctx context.Context, cfg config.RecordingsS3, hc *http.Client, logger
 		o.Region = cfg.Region
 		if hc != nil {
 			o.HTTPClient = hc
+			o.Retryer = retry.NewStandard(func(o *retry.StandardOptions) {
+				o.Retryables = append([]retry.IsErrorRetryable{refusedOnce}, o.Retryables...)
+			})
 		}
 		if cfg.Endpoint != "" {
 			o.BaseEndpoint = aws.String(cfg.Endpoint)
@@ -160,13 +175,18 @@ func (s *S3) get(ctx context.Context, key, version string) (io.ReadCloser, error
 	return &body{ReadCloser: out.Body, s: s, key: key}, nil
 }
 
-// refusal is the error of an object the store did not delete. A key that was not
-// asked for is text of the answer and is not shown.
+// ErrRefused is an object that the store answered not to delete: a lock keeps it,
+// or the access key may not delete it.
+var ErrRefused = errors.New("deletion refused")
+
+// refusal is the error of an object the store did not delete, with its code. A
+// key that was not asked for is text of the answer and is not shown.
 func refusal(asked []recordings.Object, key, code string) error {
+	err := &requestError{code: code, is: ErrRefused}
 	if !slices.ContainsFunc(asked, func(o recordings.Object) bool { return o.Key == key }) {
-		return fmt.Errorf("recstore: delete: %s", code)
+		return fmt.Errorf("recstore: delete: %w", err)
 	}
-	return fmt.Errorf("recstore: delete %s: %s", key, code)
+	return fmt.Errorf("recstore: delete %s: %w", key, err)
 }
 
 // body is the body of a download: an error while it is read carries a code

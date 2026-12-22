@@ -32,6 +32,7 @@ The daily `usage.prune` job deletes days older than 400. Legal holds do not cove
 | `active_agents` | agents active in the last 30 days, and agents created in them that are not frozen | creating an agent (web UI, `werbot agent`, consent), unfreezing one |
 | `gateway_pools` | every pool of the organization, the pool `local` included | creating a pool |
 | `relay_connections` | sessions of any kind opened over a relayed SSH connection (web terminals do not count), and the connections a replica is [relaying](gateway.md#relay) | a new relayed SSH connection |
+| `own_storage` | nothing | at 0: setting or changing an own recording bucket ([below](#own-recording-bucket)); from 1 on nothing |
 | `audit_retention_days`, `recording_retention_days` | nothing | nothing; they [shorten retention](#retention-by-plan) |
 
 The window of 30 days is in UTC days, today included. A limit of 0 allows nothing new. A retention limit below 1 day is ignored, so a wrong value cannot delete data.
@@ -64,6 +65,12 @@ The limit is checked when a relayed connection opens, against two numbers: the o
 
 Every session takes a place, also each of several sessions over one shared connection, so sharing a connection (`ControlMaster`) saves no places. Ten parallel `ssh_exec` calls of one agent fill a limit of 10. A session opened over a connection that is already there is not checked; it counts for the next open. An idle connection takes a place only on its own replica, so with several replicas the limit can be exceeded. The refused open gets `429`, and `werbot` prints `plan limit reached: relay connections of the organization`.
 
+### Own recording bucket
+
+`own_storage` says whether the organization may keep its new recordings in its own S3 bucket. Setting or changing the bucket at 0 is refused with `plan limit reached: own_storage`. The settings can always be removed.
+
+When a plan lowers the limit to 0 while a bucket is set, the settings stay. New recordings go to the storage of the installation. Recordings that began in the bucket go on there and are read from it. With the limit back at 1, new recordings go to the bucket again.
+
 ## Retention by plan
 
 `audit_retention_days` and `recording_retention_days` can only shorten. The organization keeps data for the shorter of the plan's value and the setting: `WERBOT_AUDIT_RETENTION` of the installation for audit and query events, the organization's recording retention (**Settings → Session recordings**) for recordings.
@@ -78,6 +85,6 @@ A plan that shortens retention makes the next daily run delete the organization'
 
 ## Without plans
 
-Without a source of plans every organization has every licensed feature and no limits. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row. Retention follows the settings alone.
+Without a source of plans every organization has every licensed feature and no limits. The usage page shows who was active, and the plan limits table reads **Unlimited** in every row, or **Included** for the own recording bucket. Retention follows the settings alone.
 
 The user and agent limits of a license are a different thing: they never refuse anything ([enterprise.md](enterprise.md#usage-and-limits)).

@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/organization.proto.
  */
 export const file_werbot_v1_organization: GenFile = /*@__PURE__*/
-  fileDesc("Chx3ZXJib3QvdjEvb3JnYW5pemF0aW9uLnByb3RvEgl3ZXJib3QudjEiNQoZQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBIYCgRuYW1lGAEgASgJQgq6SAdyBRABGIABIksKGkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEi0KDG9yZ2FuaXphdGlvbhgBIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24i+gEKCU9yZ0RvbWFpbhIKCgJpZBgBIAEoCRIOCgZkb21haW4YAiABKAkSDQoFdG9rZW4YAyABKAkSLwoLdmVyaWZpZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNoZWNrZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDW1pc3Npbmdfc2luY2UYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3REb21haW5zUmVxdWVzdCI8ChNMaXN0RG9tYWluc1Jlc3BvbnNlEiUKB2RvbWFpbnMYASADKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIiwKEEFkZERvbWFpblJlcXVlc3QSGAoGZG9tYWluGAEgASgJQgi6SAVyAxj9ASI5ChFBZGREb21haW5SZXNwb25zZRIkCgZkb21haW4YASABKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIisKE1ZlcmlmeURvbWFpblJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjwKFFZlcmlmeURvbWFpblJlc3BvbnNlEiQKBmRvbWFpbhgBIAEoCzIULndlcmJvdC52MS5PcmdEb21haW4iKwoTRGVsZXRlRG9tYWluUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiFgoURGVsZXRlRG9tYWluUmVzcG9uc2UysAMKE09yZ2FuaXphdGlvblNlcnZpY2USYQoSQ3JlYXRlT3JnYW5pemF0aW9uEiQud2VyYm90LnYxLkNyZWF0ZU9yZ2FuaXphdGlvblJlcXVlc3QaJS53ZXJib3QudjEuQ3JlYXRlT3JnYW5pemF0aW9uUmVzcG9uc2USTAoLTGlzdERvbWFpbnMSHS53ZXJib3QudjEuTGlzdERvbWFpbnNSZXF1ZXN0Gh4ud2VyYm90LnYxLkxpc3REb21haW5zUmVzcG9uc2USRgoJQWRkRG9tYWluEhsud2VyYm90LnYxLkFkZERvbWFpblJlcXVlc3QaHC53ZXJib3QudjEuQWRkRG9tYWluUmVzcG9uc2USTwoMVmVyaWZ5RG9tYWluEh4ud2VyYm90LnYxLlZlcmlmeURvbWFpblJlcXVlc3QaHy53ZXJib3QudjEuVmVyaWZ5RG9tYWluUmVzcG9uc2USTwoMRGVsZXRlRG9tYWluEh4ud2VyYm90LnYxLkRlbGV0ZURvbWFpblJlcXVlc3QaHy53ZXJib3QudjEuRGVsZXRlRG9tYWluUmVzcG9uc2VCmAEKDWNvbS53ZXJib3QudjFCEU9yZ2FuaXphdGlvblByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
+  fileDesc("Chx3ZXJib3QvdjEvb3JnYW5pemF0aW9uLnByb3RvEgl3ZXJib3QudjEiNQoZQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBIYCgRuYW1lGAEgASgJQgq6SAdyBRABGIABIksKGkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEi0KDG9yZ2FuaXphdGlvbhgBIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24i+gEKCU9yZ0RvbWFpbhIKCgJpZBgBIAEoCRIOCgZkb21haW4YAiABKAkSDQoFdG9rZW4YAyABKAkSLwoLdmVyaWZpZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNoZWNrZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDW1pc3Npbmdfc2luY2UYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3REb21haW5zUmVxdWVzdCI8ChNMaXN0RG9tYWluc1Jlc3BvbnNlEiUKB2RvbWFpbnMYASADKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIiwKEEFkZERvbWFpblJlcXVlc3QSGAoGZG9tYWluGAEgASgJQgi6SAVyAxj9ASI5ChFBZGREb21haW5SZXNwb25zZRIkCgZkb21haW4YASABKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIisKE1ZlcmlmeURvbWFpblJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjwKFFZlcmlmeURvbWFpblJlc3BvbnNlEiQKBmRvbWFpbhgBIAEoCzIULndlcmJvdC52MS5PcmdEb21haW4iKwoTRGVsZXRlRG9tYWluUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiFgoURGVsZXRlRG9tYWluUmVzcG9uc2UiwwEKCk9yZ1N0b3JhZ2USEAoIZW5kcG9pbnQYASABKAkSDgoGYnVja2V0GAIgASgJEg4KBnByZWZpeBgDIAEoCRIOCgZyZWdpb24YBCABKAkSEgoKYWNjZXNzX2tleRgFIAEoCRIvCgt2ZXJpZmllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiEwoRR2V0U3RvcmFnZVJlcXVlc3QiVQoSR2V0U3RvcmFnZVJlc3BvbnNlEiYKB3N0b3JhZ2UYASABKAsyFS53ZXJib3QudjEuT3JnU3RvcmFnZRIXCg9yZWNvcmRpbmdzX2xlZnQYAiABKAMivgEKEVNldFN0b3JhZ2VSZXF1ZXN0EhoKCGVuZHBvaW50GAEgASgJQgi6SAVyAxj/ARIXCgZidWNrZXQYAiABKAlCB7pIBHICGD8SGAoGcHJlZml4GAMgASgJQgi6SAVyAxiAAhIXCgZyZWdpb24YBCABKAlCB7pIBHICGEASHAoKYWNjZXNzX2tleRgFIAEoCUIIukgFcgMYgAESIwoRc2VjcmV0X2FjY2Vzc19rZXkYBiABKAlCCLpIBXIDGIAIIm8KElNldFN0b3JhZ2VSZXNwb25zZRImCgdzdG9yYWdlGAEgASgLMhUud2VyYm90LnYxLk9yZ1N0b3JhZ2USFwoPcmVjb3JkaW5nc19sZWZ0GAIgASgDEhgKEHRlc3Rfb2JqZWN0X2xlZnQYAyABKAgiFgoURGVsZXRlU3RvcmFnZVJlcXVlc3QiMAoVRGVsZXRlU3RvcmFnZVJlc3BvbnNlEhcKD3JlY29yZGluZ3NfbGVmdBgBIAEoAzKwAwoTT3JnYW5pemF0aW9uU2VydmljZRJhChJDcmVhdGVPcmdhbml6YXRpb24SJC53ZXJib3QudjEuQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBolLndlcmJvdC52MS5DcmVhdGVPcmdhbml6YXRpb25SZXNwb25zZRJMCgtMaXN0RG9tYWlucxIdLndlcmJvdC52MS5MaXN0RG9tYWluc1JlcXVlc3QaHi53ZXJib3QudjEuTGlzdERvbWFpbnNSZXNwb25zZRJGCglBZGREb21haW4SGy53ZXJib3QudjEuQWRkRG9tYWluUmVxdWVzdBocLndlcmJvdC52MS5BZGREb21haW5SZXNwb25zZRJPCgxWZXJpZnlEb21haW4SHi53ZXJib3QudjEuVmVyaWZ5RG9tYWluUmVxdWVzdBofLndlcmJvdC52MS5WZXJpZnlEb21haW5SZXNwb25zZRJPCgxEZWxldGVEb21haW4SHi53ZXJib3QudjEuRGVsZXRlRG9tYWluUmVxdWVzdBofLndlcmJvdC52MS5EZWxldGVEb21haW5SZXNwb25zZTL9AQoRT3JnU3RvcmFnZVNlcnZpY2USSQoKR2V0U3RvcmFnZRIcLndlcmJvdC52MS5HZXRTdG9yYWdlUmVxdWVzdBodLndlcmJvdC52MS5HZXRTdG9yYWdlUmVzcG9uc2USSQoKU2V0U3RvcmFnZRIcLndlcmJvdC52MS5TZXRTdG9yYWdlUmVxdWVzdBodLndlcmJvdC52MS5TZXRTdG9yYWdlUmVzcG9uc2USUgoNRGVsZXRlU3RvcmFnZRIfLndlcmJvdC52MS5EZWxldGVTdG9yYWdlUmVxdWVzdBogLndlcmJvdC52MS5EZWxldGVTdG9yYWdlUmVzcG9uc2VCmAEKDWNvbS53ZXJib3QudjFCEU9yZ2FuaXphdGlvblByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
 
 /**
  * @generated from message werbot.v1.CreateOrganizationRequest
@@ -237,6 +237,213 @@ export const DeleteDomainResponseSchema: GenMessage<DeleteDomainResponse> = /*@_
   messageDesc(file_werbot_v1_organization, 10);
 
 /**
+ * The secret access key is never returned.
+ *
+ * @generated from message werbot.v1.OrgStorage
+ */
+export type OrgStorage = Message<"werbot.v1.OrgStorage"> & {
+  /**
+   * https://host[:port]
+   *
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+
+  /**
+   * @generated from field: string bucket = 2;
+   */
+  bucket: string;
+
+  /**
+   * empty or ending in "/"
+   *
+   * @generated from field: string prefix = 3;
+   */
+  prefix: string;
+
+  /**
+   * @generated from field: string region = 4;
+   */
+  region: string;
+
+  /**
+   * @generated from field: string access_key = 5;
+   */
+  accessKey: string;
+
+  /**
+   * the last successful check
+   *
+   * @generated from field: google.protobuf.Timestamp verified_at = 6;
+   */
+  verifiedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 7;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.OrgStorage.
+ * Use `create(OrgStorageSchema)` to create a new message.
+ */
+export const OrgStorageSchema: GenMessage<OrgStorage> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 11);
+
+/**
+ * @generated from message werbot.v1.GetStorageRequest
+ */
+export type GetStorageRequest = Message<"werbot.v1.GetStorageRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.GetStorageRequest.
+ * Use `create(GetStorageRequestSchema)` to create a new message.
+ */
+export const GetStorageRequestSchema: GenMessage<GetStorageRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 12);
+
+/**
+ * @generated from message werbot.v1.GetStorageResponse
+ */
+export type GetStorageResponse = Message<"werbot.v1.GetStorageResponse"> & {
+  /**
+   * unset: recordings go to the storage of the installation
+   *
+   * @generated from field: werbot.v1.OrgStorage storage = 1;
+   */
+  storage?: OrgStorage | undefined;
+
+  /**
+   * Recordings in the own bucket that is set. Without one: those in any earlier
+   * own bucket, unreadable until the settings of their bucket return.
+   *
+   * @generated from field: int64 recordings_left = 2;
+   */
+  recordingsLeft: bigint;
+};
+
+/**
+ * Describes the message werbot.v1.GetStorageResponse.
+ * Use `create(GetStorageResponseSchema)` to create a new message.
+ */
+export const GetStorageResponseSchema: GenMessage<GetStorageResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 13);
+
+/**
+ * @generated from message werbot.v1.SetStorageRequest
+ */
+export type SetStorageRequest = Message<"werbot.v1.SetStorageRequest"> & {
+  /**
+   * public https only
+   *
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+
+  /**
+   * @generated from field: string bucket = 2;
+   */
+  bucket: string;
+
+  /**
+   * @generated from field: string prefix = 3;
+   */
+  prefix: string;
+
+  /**
+   * empty: us-east-1
+   *
+   * @generated from field: string region = 4;
+   */
+  region: string;
+
+  /**
+   * @generated from field: string access_key = 5;
+   */
+  accessKey: string;
+
+  /**
+   * Empty keeps the stored secret, only with the same endpoint, bucket and access_key.
+   *
+   * @generated from field: string secret_access_key = 6;
+   */
+  secretAccessKey: string;
+};
+
+/**
+ * Describes the message werbot.v1.SetStorageRequest.
+ * Use `create(SetStorageRequestSchema)` to create a new message.
+ */
+export const SetStorageRequestSchema: GenMessage<SetStorageRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 14);
+
+/**
+ * @generated from message werbot.v1.SetStorageResponse
+ */
+export type SetStorageResponse = Message<"werbot.v1.SetStorageResponse"> & {
+  /**
+   * @generated from field: werbot.v1.OrgStorage storage = 1;
+   */
+  storage?: OrgStorage | undefined;
+
+  /**
+   * With another endpoint, bucket or prefix than before: recordings in the bucket
+   * that was set, unreadable until its settings return. Else 0.
+   *
+   * @generated from field: int64 recordings_left = 2;
+   */
+  recordingsLeft: bigint;
+
+  /**
+   * The object of the check is still in the bucket: a default retention keeps it.
+   *
+   * @generated from field: bool test_object_left = 3;
+   */
+  testObjectLeft: boolean;
+};
+
+/**
+ * Describes the message werbot.v1.SetStorageResponse.
+ * Use `create(SetStorageResponseSchema)` to create a new message.
+ */
+export const SetStorageResponseSchema: GenMessage<SetStorageResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 15);
+
+/**
+ * @generated from message werbot.v1.DeleteStorageRequest
+ */
+export type DeleteStorageRequest = Message<"werbot.v1.DeleteStorageRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.DeleteStorageRequest.
+ * Use `create(DeleteStorageRequestSchema)` to create a new message.
+ */
+export const DeleteStorageRequestSchema: GenMessage<DeleteStorageRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 16);
+
+/**
+ * @generated from message werbot.v1.DeleteStorageResponse
+ */
+export type DeleteStorageResponse = Message<"werbot.v1.DeleteStorageResponse"> & {
+  /**
+   * in the removed bucket, unreadable until its settings return
+   *
+   * @generated from field: int64 recordings_left = 1;
+   */
+  recordingsLeft: bigint;
+};
+
+/**
+ * Describes the message werbot.v1.DeleteStorageResponse.
+ * Use `create(DeleteStorageResponseSchema)` to create a new message.
+ */
+export const DeleteStorageResponseSchema: GenMessage<DeleteStorageResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 17);
+
+/**
  * The caller's organization and new ones. Email domains: owner and admin
  * only. A domain counts once the organization proved it with a DNS TXT
  * record: "_werbot-challenge.<domain>" holding "werbot-verify=<token>".
@@ -297,4 +504,47 @@ export const OrganizationService: GenService<{
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_organization, 0);
+
+/**
+ * The own S3-compatible bucket of the organization for its new recordings. A
+ * recording stays where it began. Reading: owner and admin; changing: owner
+ * with a fresh second factor.
+ *
+ * @generated from service werbot.v1.OrgStorageService
+ */
+export const OrgStorageService: GenService<{
+  /**
+   * @generated from rpc werbot.v1.OrgStorageService.GetStorage
+   */
+  getStorage: {
+    methodKind: "unary";
+    input: typeof GetStorageRequestSchema;
+    output: typeof GetStorageResponseSchema;
+  },
+  /**
+   * Writes, reads and deletes a small object in the bucket, then saves the
+   * settings. A failed check is InvalidArgument "storage check failed:
+   * <put|get|delete>: <S3 code or one word>". Refused when the plan limit
+   * own_storage allows no own bucket.
+   *
+   * @generated from rpc werbot.v1.OrgStorageService.SetStorage
+   */
+  setStorage: {
+    methodKind: "unary";
+    input: typeof SetStorageRequestSchema;
+    output: typeof SetStorageResponseSchema;
+  },
+  /**
+   * Removes the settings; the bucket and its objects stay. New recordings go to
+   * the storage of the installation.
+   *
+   * @generated from rpc werbot.v1.OrgStorageService.DeleteStorage
+   */
+  deleteStorage: {
+    methodKind: "unary";
+    input: typeof DeleteStorageRequestSchema;
+    output: typeof DeleteStorageResponseSchema;
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_werbot_v1_organization, 1);
 

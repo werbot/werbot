@@ -222,7 +222,7 @@ func TestCheckPlanUnknownSkips(t *testing.T) {
 // TestCheckNothingCounted: a limit that counts nothing needs no query.
 func TestCheckNothingCounted(t *testing.T) {
 	e := newEnv(t)
-	for _, l := range []sdk.Limit{sdk.LimitAuditRetentionDays, sdk.LimitRecordingRetentionDays, sdk.LimitAPIRate, sdk.LimitStatementTimeoutMS, sdk.LimitOwnStorage, "other"} {
+	for _, l := range []sdk.Limit{sdk.LimitAuditRetentionDays, sdk.LimitRecordingRetentionDays, sdk.LimitAPIRate, sdk.LimitStatementTimeoutMS, "other"} {
 		e.limit(e.a.ID, l, 0)
 		require.NoError(t, e.svc.For(t.Context(), e.a.ID).Check(t.Context(), nil, l), l)
 	}

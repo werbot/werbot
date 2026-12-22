@@ -55,8 +55,12 @@ test('a period ends now and counts today', () => {
 test('a known plan shows each limit as a value or Unlimited, an unknown plan shows none', () => {
 	const rows = (planState: string, planLimits: Record<string, bigint> = {}) => limitRows(create(GetFeaturesResponseSchema, { planState, planLimits }));
 	expect(rows('', { gateway_pools: 3n })).toEqual([]);
-	expect(rows('active').map((r) => r.value)).toEqual(Array(LIMITS.length).fill('Unlimited'));
-	const free = rows('free', { gateway_pools: 0n, of_a_newer_server: 7n });
+	expect(rows('active').map((r) => r.value)).toEqual([...Array(LIMITS.length - 1).fill('Unlimited'), 'Included']);
+	const free = rows('free', { gateway_pools: 0n, own_storage: 0n, of_a_newer_server: 7n });
 	expect(free).toHaveLength(LIMITS.length);
-	expect(free.filter((r) => r.value !== 'Unlimited')).toEqual([{ label: 'Gateway pools', value: '0' }]);
+	expect(free.filter((r) => r.value !== 'Unlimited')).toEqual([
+		{ label: 'Gateway pools', value: '0' },
+		{ label: 'Own recording bucket', value: 'Not included' }
+	]);
+	expect(rows('active', { own_storage: 1n }).at(-1)).toEqual({ label: 'Own recording bucket', value: 'Included' });
 });

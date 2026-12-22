@@ -31,6 +31,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/rate"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/tlsca"
 	"github.com/werbot/werbot/internal/platform/version"
@@ -110,6 +111,7 @@ type services struct {
 	Domains    *orgdomain.Service
 	Sessions   *session.Service
 	Recordings *session.Recordings
+	Stores     *orglife.Stores // the storage of each recording
 	Audit      *audit.Service
 	Sinks      *audit.Sinks
 	SinkKinds  *export.Registry // the audit sink kinds: the core ones, then the modules' in Init
@@ -155,6 +157,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.orgGrant
 	s.Gateways.PlanLimits = s.Limits
+	s.Stores = orglife.NewStores(keys, store, kind, safehttp.NewStreamClient(ownBucketConnect), s.allowOwnStorage)
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)

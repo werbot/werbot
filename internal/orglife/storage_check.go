@@ -1,0 +1,207 @@
+package orglife
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/session/recstore"
+	"github.com/werbot/werbot/sdk/recordings"
+)
+
+// checkWait bounds one request of the check of a bucket.
+const checkWait = 5 * time.Second
+
+// hostName is a DNS name in lower case without a dot at the end. Its last label
+// starts with a letter: resolvers read "1.2.3" and "0x1.2.3.4" as addresses.
+var hostName = regexp.MustCompile(`^([a-z0-9_-]+\.)*[a-z][a-z0-9-]*$`)
+
+// The table checks the bucket and the prefix with the same expressions.
+var (
+	bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	prefixPath = regexp.MustCompile(`^[A-Za-z0-9!_.*'()/-]{0,255}/$`)
+	regionName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	accessKey  = regexp.MustCompile(`^[!-~]{1,128}$`)
+)
+
+func invalid(msg string) error { return fmt.Errorf("%s: %w", msg, apperr.ErrInvalidArgument) }
+
+// normalize returns s with its endpoint as scheme and host in lower case and
+// the default region, or an error that starts with the name of the wrong field.
+func (s StorageSettings) normalize() (StorageSettings, error) {
+	var ok bool
+	if s.Endpoint, ok = endpoint(s.Endpoint); !ok {
+		return s, invalid("endpoint: must be https://host or https://host:port")
+	}
+	if s.Region == "" {
+		s.Region = "us-east-1"
+	}
+	switch {
+	case !bucketName.MatchString(s.Bucket):
+		return s, invalid("bucket: must be 3 to 63 of a-z, 0-9, dot and dash, with a letter or digit at both ends")
+	case s.Prefix != "" && !validPrefix(s.Prefix):
+		return s, invalid("prefix: must be a relative path that ends in a slash, at most 256 characters")
+	case !regionName.MatchString(s.Region):
+		return s, invalid("region: must be 1 to 64 letters, digits, dashes and underscores")
+	case !accessKey.MatchString(s.AccessKey):
+		return s, invalid("access_key: must be 1 to 128 printable characters without spaces")
+	}
+	return s, nil
+}
+
+// endpoint is raw as https://host[:port] in lower case, without the default
+// port. The address is a part of the place of a recording, so another spelling of
+// it is brought to this one or refused: ok is false when the host is not one that
+// canonicalHost knows, when the port is empty, starts with 0 or is out of range,
+// and when raw has anything else but a slash at its end, such as a user, a path
+// or a query.
+func endpoint(raw string) (out string, ok bool) {
+	raw = strings.TrimSuffix(raw, "/")
+	u, err := url.Parse(raw)
+	if err != nil || len(raw) > 255 || !strings.EqualFold("https://"+u.Host, raw) || strings.HasSuffix(raw, ":") {
+		return "", false
+	}
+	host, ok := canonicalHost(strings.ToLower(u.Hostname()))
+	port := u.Port()
+	if port == "" || port == "443" {
+		return "https://" + host, ok
+	}
+	_, err = strconv.ParseUint(port, 10, 16)
+	return "https://" + host + ":" + port, ok && err == nil && port[0] != '0'
+}
+
+// canonicalHost is the one spelling of a host in lower case, an IPv6 address in
+// brackets; ok is false for one that is neither an IP address nor a name of
+// hostName, such as an IPv4 address in one number or in hexadecimal numbers.
+func canonicalHost(host string) (out string, ok bool) {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return host, hostName.MatchString(host)
+	}
+	if ip = ip.Unmap(); ip.Is4() {
+		return ip.String(), true
+	}
+	return "[" + ip.String() + "]", true
+}
+
+func validPrefix(p string) bool {
+	return prefixPath.MatchString(p) && !strings.Contains(p, "..") && p != "./" && fs.ValidPath(strings.TrimSuffix(p, "/"))
+}
+
+// checkError is a failed check of a bucket. It names the request and the code
+// of the failure, never the cause: another party writes that.
+type checkError struct{ request, code string }
+
+func (e *checkError) Error() string {
+	return "storage check failed: " + e.request + ": " + e.code
+}
+
+func (e *checkError) Unwrap() error { return apperr.ErrInvalidArgument }
+
+var errOtherContent = errors.New("the object read is not the one written")
+
+// check writes, reads and deletes an object in the bucket in, each within
+// checkWait, as the first chunk of a recording that no session has: with the
+// version that the bucket gave it, so a key that may not read or delete versions
+// fails here and not at the first replay. Nothing of it stays in the bucket.
+// objectLeft: a default retention of the bucket refused the deletion and keeps
+// the object. An object that was written is deleted also when it cannot be read
+// or the caller is gone.
+func (s *Stores) check(ctx context.Context, orgID uuid.UUID, in StorageSettings, secret string) (objectLeft bool, err error) {
+	own, err := s.open(ctx, in, secret)
+	if err != nil {
+		return false, err
+	}
+	b := own.WithPrefix(in.Prefix)
+	id := uuid.New()
+	content, version := []byte("storage check of Werbot "+id.String()), ""
+	remove := func(ctx context.Context) error {
+		return b.Delete(ctx, orgID, id, []recordings.Object{{Key: b.Key(orgID, id, 0), Version: version}})
+	}
+	for _, step := range []struct {
+		request string
+		do      func(context.Context) error
+	}{
+		{"put", func(ctx context.Context) (err error) {
+			version, err = b.Put(ctx, orgID, id, 0, content)
+			return err
+		}},
+		{"get", func(ctx context.Context) error {
+			rc, err := b.Get(ctx, orgID, id, 0, version)
+			if err != nil {
+				return err
+			}
+			return holds(rc, content)
+		}},
+		{"delete", remove},
+	} {
+		err := s.within(ctx, step.do)
+		if err != nil && step.request == "get" {
+			_ = s.within(context.WithoutCancel(ctx), remove) // the caller learns why the check failed
+		}
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		if errors.Is(err, recstore.ErrRefused) && s.retains(ctx, own) {
+			return true, nil
+		}
+		if err != nil {
+			return false, &checkError{step.request, checkCode(err)}
+		}
+	}
+	return false, nil
+}
+
+// retains reports whether the bucket b locks every object that is written to it.
+func (s *Stores) retains(ctx context.Context, b *recstore.S3) bool {
+	var lock recordings.LockConfig
+	err := s.within(ctx, func(ctx context.Context) (err error) {
+		lock, err = b.LockConfig(ctx)
+		return err
+	})
+	return err == nil && lock.DefaultMode != ""
+}
+
+func (s *Stores) within(ctx context.Context, do func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, s.checkWait)
+	defer cancel()
+	return do(ctx)
+}
+
+// holds reads and closes rc, whose content must be want.
+func holds(rc io.ReadCloser, want []byte) error {
+	defer func() { _ = rc.Close() }()
+	got, err := io.ReadAll(io.LimitReader(rc, int64(len(want))+1))
+	if err == nil && !bytes.Equal(got, want) {
+		return errOtherContent
+	}
+	return err
+}
+
+// checkCode is the code of an error of recstore: the S3 code or one word.
+func checkCode(err error) string {
+	switch e, ok := errors.AsType[interface {
+		error
+		ErrorCode() string
+	}](err); {
+	case ok:
+		return e.ErrorCode()
+	case errors.Is(err, fs.ErrNotExist):
+		return "NoSuchKey"
+	case errors.Is(err, errOtherContent):
+		return "content mismatch"
+	}
+	return "request failed"
+}

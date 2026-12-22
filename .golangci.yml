@@ -367,6 +367,7 @@ linters:
           allow:
             - github.com/werbot/werbot/internal/orglife/orgkey
             - github.com/werbot/werbot/internal/platform
+            - github.com/werbot/werbot/internal/session/recstore # the stores of recordings
             - github.com/werbot/werbot/internal/tenancy # its own tests
           deny:
             - { pkg: github.com/werbot/werbot/internal, desc: orglife works on tables and through interfaces it declares; internal/app wires it to domains }

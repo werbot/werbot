@@ -209,6 +209,7 @@ func TestS3DeleteVersions(t *testing.T) {
 
 	err = s.Delete(t.Context(), org, sess, []recordings.Object{k0, k1, manifest})
 	require.EqualError(t, err, "recstore: delete "+k1.Key+": AccessDenied")
+	require.ErrorIs(t, err, recstore.ErrRefused)
 	body := string(f.Requests()[len(f.Requests())-1].Body)
 	for _, o := range []recordings.Object{k0, k1, manifest} {
 		assert.Contains(t, body, "<Key>"+o.Key+"</Key><VersionId>"+o.Version+"</VersionId>")

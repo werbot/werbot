@@ -93,12 +93,13 @@ func (s *stand) fromV12(t *testing.T, dir string) string {
 }
 
 // requireEveryKind checks the seed: the first organization has a value in
-// every sealed column of the catalog, the second one some.
+// every sealed column of the catalog that v1.2.0 has, the second one some.
 func requireEveryKind(t *testing.T, vs []sealedValue, second string) {
 	t.Helper()
 	columns := strings.Fields(st.psql(t, `SELECT DISTINCT c.table_name || '.' || c.column_name FROM information_schema.columns c
 		JOIN pg_policies p ON p.schemaname = c.table_schema AND p.tablename = c.table_name AND p.policyname = 'org_isolation'
-		WHERE c.table_schema = 'public' AND c.column_name ~ '(^|_)ciphertext$'`))
+		WHERE c.table_schema = 'public' AND c.column_name ~ '(^|_)ciphertext$'
+			AND c.table_name <> 'org_storage'`))
 	require.NotEmpty(t, columns)
 	for _, c := range columns {
 		assert.True(t, slices.ContainsFunc(vs, func(v sealedValue) bool { return v.Column == c && v.Org != second }), "the seed has no %s", c)

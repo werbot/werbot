@@ -5,7 +5,7 @@ import type { BannerTone } from '#lib/ui/index.js';
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 import { m } from '#lib/paraglide/messages.js';
 
-export const LIMITS = ['active_humans', 'active_agents', 'gateway_pools', 'audit_retention_days', 'recording_retention_days', 'relay_connections'] as const;
+export const LIMITS = ['active_humans', 'active_agents', 'gateway_pools', 'audit_retention_days', 'recording_retention_days', 'relay_connections', 'own_storage'] as const;
 
 const labels: Record<(typeof LIMITS)[number], () => string> = {
 	active_humans: m.limit_active_humans,
@@ -13,7 +13,8 @@ const labels: Record<(typeof LIMITS)[number], () => string> = {
 	gateway_pools: m.limit_gateway_pools,
 	audit_retention_days: m.limit_audit_retention_days,
 	recording_retention_days: m.limit_recording_retention_days,
-	relay_connections: m.limit_relay_connections
+	relay_connections: m.limit_relay_connections,
+	own_storage: m.limit_own_storage
 };
 
 /** The label of a limit; a limit without one shows its name. */
@@ -39,12 +40,19 @@ export function limitBanners(f: GetFeaturesResponse, role: string): { tone: Bann
 }
 
 /**
- * The limits of the plan, each with its value or Unlimited; none when the plan
+ * The limits of the plan, each with its value or Unlimited (own_storage:
+ * Included or Not included); none when the plan
  * is unknown (no answer, an older server, a source of plans that is down).
  */
 export function limitRows(f: GetFeaturesResponse): { label: string; value: string }[] {
 	if (!f.planState) return [];
-	return LIMITS.map((name) => ({ label: limitLabel(name), value: f.planLimits[name]?.toString() ?? m.usage_unlimited() }));
+	return LIMITS.map((name) => ({ label: limitLabel(name), value: limitValue(name, f.planLimits[name]) }));
+}
+
+// own_storage counts nothing: 0 forbids an own bucket, anything else allows it
+function limitValue(name: (typeof LIMITS)[number], value: bigint | undefined): string {
+	if (name === 'own_storage') return value !== undefined && value <= 0n ? m.usage_not_included() : m.usage_included();
+	return value?.toString() ?? m.usage_unlimited();
 }
 
 /** The last `days` days up to now, today included. */

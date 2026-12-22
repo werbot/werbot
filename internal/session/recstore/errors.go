@@ -22,12 +22,12 @@ import (
 // the credentials, so callers may show, log and store it.
 type requestError struct {
 	code string
-	ctx  error // context.Canceled or DeadlineExceeded, for errors.Is
+	is   error // context.Canceled, DeadlineExceeded or ErrRefused, for errors.Is
 }
 
 func (e *requestError) Error() string     { return e.code }
 func (e *requestError) ErrorCode() string { return e.code }
-func (e *requestError) Unwrap() error     { return e.ctx }
+func (e *requestError) Unwrap() error     { return e.is }
 
 // codeOnly is err of a request of s as a requestError. The installation's bucket
 // logs the whole cause here, the only place that has it: an operator needs the
@@ -36,11 +36,11 @@ func (s *S3) codeOnly(err error) error {
 	e := &requestError{code: shownCode(err)}
 	switch {
 	case errors.Is(err, context.Canceled):
-		e.ctx = context.Canceled
+		e.is = context.Canceled
 	case errors.Is(err, context.DeadlineExceeded):
-		e.ctx = context.DeadlineExceeded
+		e.is = context.DeadlineExceeded
 	}
-	if s.log != nil && e.ctx != context.Canceled {
+	if s.log != nil && e.is != context.Canceled {
 		s.log.Warn("recordings bucket request failed", "code", e.code, "err", err)
 	}
 	return e

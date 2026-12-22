@@ -25,7 +25,8 @@ func (o Org) Check(ctx context.Context, tx pgx.Tx, l sdk.Limit) error {
 // CheckSubject returns a *LimitError when no place is left under l for one
 // more; subjectID passes if it was active in the last 30 days. After any
 // other error the creation must not go on either. A limit that counts
-// nothing is nil.
+// nothing is nil, but for own_storage: it is reached at 0 and passes above,
+// whatever exists, and needs no lock.
 //
 // The creation belongs in tx after the check: a lock on the organization and
 // the limit holds back other checks until tx ends. Two rules keep creations
@@ -39,13 +40,21 @@ func (o Org) CheckSubject(ctx context.Context, tx pgx.Tx, l sdk.Limit, subjectID
 
 func (o Org) check(ctx context.Context, tx pgx.Tx, now time.Time, l sdk.Limit, subjectID uuid.UUID) error {
 	count := counters[l]
-	if count == nil {
+	if count == nil && l != sdk.LimitOwnStorage {
 		return nil
 	}
 	limit, limited, err := o.Value(ctx, tx, l)
-	if err != nil || !limited {
+	switch {
+	case err != nil || !limited, l == sdk.LimitOwnStorage && limit > 0:
 		return err
+	case l == sdk.LimitOwnStorage:
+		return &LimitError{l}
 	}
+	return o.checkCount(ctx, tx, now, l, limit, subjectID, count)
+}
+
+// checkCount returns a *LimitError when count finds limit places taken.
+func (o Org) checkCount(ctx context.Context, tx pgx.Tx, now time.Time, l sdk.Limit, limit int64, subjectID uuid.UUID, count counter) error {
 	q := dbq.New(tx)
 	if err := q.LockLimit(ctx, fmt.Sprintf("werbot_limit:%s:%s", o.id, l)); err != nil {
 		return fmt.Errorf("limits: lock %s: %w", l, err)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -45,6 +46,8 @@ func newRig(t testing.TB) *rig {
 	r := &rig{pool: pool, sys: dbtest.SystemPool(t, pool), box: newBox(t, 1)}
 	require.NoError(t, r.system(t, func(tx pgx.Tx) (err error) {
 		r.cols, err = SealedColumns(t.Context(), tx)
+		// v1.2.0 has no org_storage, and the table takes only keys of organizations
+		r.cols = slices.DeleteFunc(r.cols, func(c SealedColumn) bool { return c.Table == "org_storage" })
 		return err
 	}))
 	r.a, r.b = dbtest.NewTenant(t, pool, "a"), dbtest.NewTenant(t, pool, "b")
