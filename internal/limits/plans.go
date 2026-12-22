@@ -43,9 +43,10 @@ type Plans struct {
 	logger *slog.Logger
 	open   sdk.Plan // DefaultPlan
 
-	mu      sync.RWMutex // guards source, entries and every field of an entry but slot
-	source  sdk.OrgPlans
-	entries map[uuid.UUID]*entry
+	mu        sync.RWMutex // guards the fields below and every field of an entry but slot
+	source    sdk.OrgPlans
+	recovered func(orgID uuid.UUID) // OnRecovery; nil: nobody
+	entries   map[uuid.UUID]*entry
 }
 
 // entry is what is known about the plan of one organization.
@@ -56,6 +57,7 @@ type entry struct {
 	fresh   bool      // nothing changed since plan was asked for
 	retryAt time.Time // the source failed: it is not asked before
 	gen     uint64    // counts invalidations
+	failed  bool      // the source failed since it last answered; an invalidation keeps it
 }
 
 // current reports whether e answers without asking the source.
@@ -75,6 +77,16 @@ func (p *Plans) SetSource(src sdk.OrgPlans) error {
 	}
 	p.source = src
 	return nil
+}
+
+// OnRecovery registers fn, one for p. It gets each organization whose source
+// answers again after a failure: until then callers were told an old plan or
+// none. fn runs once per recovery, on its own and without a lock of p, so it
+// may use p; nobody waits for it.
+func (p *Plans) OnRecovery(fn func(orgID uuid.UUID)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.recovered = fn
 }
 
 // HasSource reports whether a source of plans is registered.
@@ -110,7 +122,10 @@ func (p *Plans) refresh(ctx context.Context, src sdk.OrgPlans, orgID uuid.UUID) 
 	loading, loaded := context.WithTimeout(context.WithoutCancel(ctx), sourceTimeout)
 	go func() {
 		defer loaded()
-		p.load(loading, src, orgID, e, gen)
+		if p.load(loading, src, orgID, e, gen) {
+			loaded() // the callers do not wait for the report
+			p.reportRecovery(orgID)
+		}
 	}()
 	select {
 	case <-loading.Done():
@@ -126,30 +141,49 @@ func (p *Plans) refresh(ctx context.Context, src sdk.OrgPlans, orgID uuid.UUID) 
 
 // load asks the source for the plan of e, one load per organization at a
 // time. Who waited for another load asks only if that one left e out of date.
-// gen is the generation of e when the wait began.
-func (p *Plans) load(ctx context.Context, src sdk.OrgPlans, orgID uuid.UUID, e *entry, gen uint64) {
+// gen is the generation of e when the wait began. recovered means that the
+// source answered after it had failed.
+func (p *Plans) load(ctx context.Context, src sdk.OrgPlans, orgID uuid.UUID, e *entry, gen uint64) (recovered bool) {
 	select {
 	case e.slot <- struct{}{}:
 		defer func() { <-e.slot }()
 	case <-ctx.Done():
 		p.fail(ctx, orgID, e, gen, ctx.Err()) // every caller may have given up before
-		return
+		return false
 	}
 	p.mu.RLock()
 	current := e.current()
 	gen = e.gen
 	p.mu.RUnlock()
 	if current {
-		return
+		return false
 	}
 	plan, err := ask(ctx, src, orgID)
 	if err != nil {
 		p.fail(ctx, orgID, e, gen, err)
-		return
+		return false
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	e.plan, e.known, e.fresh, e.retryAt = plan, true, e.gen == gen, time.Time{}
+	recovered, e.failed = e.failed, false
+	return recovered
+}
+
+// reportRecovery runs the callback of OnRecovery; a panic of it is logged.
+func (p *Plans) reportRecovery(orgID uuid.UUID) {
+	p.mu.RLock()
+	fn := p.recovered
+	p.mu.RUnlock()
+	if fn == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			p.logger.Error("org plan recovery report panicked", "org_id", orgID, "panic", r)
+		}
+	}()
+	fn(orgID)
 }
 
 // ask returns a copy of the plan src has for orgID; a panic is an error.
@@ -167,10 +201,12 @@ func ask(ctx context.Context, src sdk.OrgPlans, orgID uuid.UUID) (plan sdk.Plan,
 
 // fail remembers that the source failed, once for all who waited for it, and
 // not when the plan was invalidated since gen: then the next Get asks again.
-// The log gets no text of the source: it may hold secrets.
+// A caller saw it fail in either case, unless the plan is fresh by now
+// (OnRecovery). The log gets no text of the source: it may hold secrets.
 func (p *Plans) fail(ctx context.Context, orgID uuid.UUID, e *entry, gen uint64, err error) {
 	p.mu.Lock()
 	skip := e.gen != gen || e.current()
+	e.failed = e.failed || !e.fresh
 	if !skip {
 		e.retryAt = time.Now().Add(errorMemory)
 	}

@@ -35,6 +35,7 @@ func TestSnapshotLicense(t *testing.T) {
 	ctx, org, _ := s.org(t, "owner")
 	now := time.Now()
 	s.d.Licenses = system.NewLicenses(system.LicenseConfig{Pool: s.pool, Keys: testLicenseKeys, Now: func() time.Time { return now }})
+	withLicenseHost(t, s)
 	snaps := tunnelSnapshots{s: s.d, logger: slog.New(slog.DiscardHandler)}
 	snapshot := func() *gatewayv1.Snapshot {
 		require.NoError(t, s.d.Licenses.Load(ctx))

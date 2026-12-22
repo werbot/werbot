@@ -144,17 +144,21 @@ func initGatewayModules(ctx context.Context, gcfg *gateway.Config, mods []sdk.Mo
 	return err
 }
 
-// snapshotLicense is the license part of a snapshot: the grant of every
-// feature of the license, or nil without one (no grants on the gateways).
-func snapshotLicense(l *system.Licenses) *gatewayv1.LicenseGrants {
-	st := l.Current()
-	if st.Status == license.StatusNone {
+// snapshotLicense is the license part of a snapshot of orgID: the features
+// known to this server that its pools may use, by the license and the plan of
+// orgID, or nil when there are none, as in a server without the module host
+// (tests): the gateways then grant nothing.
+func (s *services) snapshotLicense(ctx context.Context, orgID uuid.UUID) *gatewayv1.LicenseGrants {
+	if s.modules == nil {
 		return nil
 	}
-	out := &gatewayv1.LicenseGrants{Grants: make(map[string]*gatewayv1.Grant, len(st.Payload.Features))}
-	for _, f := range st.Payload.Features {
-		enforce, configure := st.Grant(f)
-		out.Grants[f] = &gatewayv1.Grant{Enforce: enforce, Configure: configure}
+	grants := s.modules.Grants(ctx, orgID)
+	if len(grants) == 0 {
+		return nil
+	}
+	out := &gatewayv1.LicenseGrants{Grants: make(map[string]*gatewayv1.Grant, len(grants))}
+	for f, g := range grants {
+		out.Grants[string(f)] = &gatewayv1.Grant{Enforce: g.Enforce, Configure: g.Configure}
 	}
 	return out
 }

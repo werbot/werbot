@@ -38,9 +38,10 @@ func (s *services) sessionHandler() *session.SessionHandler {
 
 // moderationCheck asks the gateway call moderation.can_moderate of the
 // modules s.modules holds when called, as the organization (no pool, no
-// instance). Without the call or its license (Unimplemented,
-// PermissionDenied) the session is not moderated; any other failure, a bad
-// answer included, is errModerationUnavailable: the caller refuses.
+// instance). Without the call, or without its feature in the license and the
+// plan of the organization (Unimplemented, PermissionDenied), the session is
+// not moderated; any other failure, a bad answer included, is
+// errModerationUnavailable: the caller refuses.
 func moderationCheck(s *services) session.ModerationCheck {
 	return func(ctx context.Context, orgID, sessionID, userID uuid.UUID) (bool, bool, error) {
 		req, err := json.Marshal(canModerate{SessionID: sessionID, UserID: userID})

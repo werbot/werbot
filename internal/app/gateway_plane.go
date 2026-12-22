@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/limits"
@@ -105,7 +106,9 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 // reload the keys (keysReload), plan changes clear plans (orgPlanChanged), module subscriptions (subs, sealed here) run
 // after the core handler of their channel. A reconnect may have lost
 // notifications, so it clears every plan before the hub rebuilds its snapshots
-// and refreshes the rest (see onReconnect); while the
+// and refreshes the rest (see onReconnect). When the source of plans answers
+// again for an organization after a failure, the hub rebuilds its snapshots: they
+// may carry the grants of an old plan or of none. While the
 // connection is down the hub caches no instance checks (ListenLost). The channel
 // closes after Listen and the reloaders (with a reload in flight) ended.
 func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, plans *limits.Plans, reload func(context.Context) error, licenseChanged func(),
@@ -114,6 +117,7 @@ func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, plan
 	keys, keysDone := reloader(ctx, "oauth keys", keysReload, logger)
 	license := func(string) { licenseChanged() }
 	resync := func() { plans.InvalidateAll(); hub.Resync() }
+	plans.OnRecovery(func(orgID uuid.UUID) { hub.OrgChanged(orgID.String()) })
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

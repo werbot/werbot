@@ -64,15 +64,16 @@ func (h *Host) Call(ctx context.Context, gw sdk.GatewayCaller, method string, re
 }
 
 // call refuses an unknown method (Unimplemented) and a module that is not
-// enforced (PermissionDenied, fn not called), passes a *connect.Error of fn
-// as it is and turns any other failure into Internal "module call failed";
-// the log gets the method and the failure, never the payload.
+// enforced for the organization of gw (PermissionDenied, fn not called),
+// passes a *connect.Error of fn as it is and turns any other failure into
+// Internal "module call failed"; the log gets the method and the failure,
+// never the payload.
 func (h *Host) call(ctx context.Context, gw sdk.GatewayCaller, method string, req []byte) ([]byte, error) {
 	c, ok := h.calls[method]
 	if !ok {
 		return nil, unknownCall(method)
 	}
-	if !c.m.grant().Enforce {
+	if !c.m.orgGrant(ctx, gw.OrgID).Enforce {
 		return nil, connect.NewError(connect.CodePermissionDenied, errNotLicensed)
 	}
 	out, err := c.run(ctx, gw, req)
