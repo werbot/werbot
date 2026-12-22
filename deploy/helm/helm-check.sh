@@ -24,6 +24,12 @@ refuses() {
 	if tpl "$@"; then echo "helm-check: accepted, want error: $msg" >&2; exit 1; fi
 	grep -Fq -- "$msg" "$t/err" || { echo "helm-check: error lacks: $msg" >&2; cat "$t/err" >&2; exit 1; }
 }
+rules() { # rules <flags>: the rules of the ClusterRole are exactly stdin, so a right too many fails
+	cat >"$t/want"
+	render "$@" --show-only templates/rbac.yaml
+	sed -n '/^rules:/,/^---/{/^---/!p;}' "$t/out" >"$t/rules"
+	diff "$t/want" "$t/rules" >&2 || { echo "helm-check: ClusterRole rules differ: $*" >&2; exit 1; }
+}
 
 # shellcheck disable=SC2086
 {
@@ -64,5 +70,138 @@ refuses() {
 	refuses 'serverURL is required' --set joinToken=tok
 	refuses 'set only one of joinToken and existingSecret' $ok --set existingSecret=my-secret
 	refuses 'joinToken or existingSecret is required' $url
+
+	# default: no cluster mode, no https front, so an install without them renders as before
+	render $ok --kube-version 1.36.0
+	lacks '^kind: ServiceAccount$'; lacks '^kind: ClusterRole'; lacks 'serviceAccountName'
+	lacks 'automountServiceAccountToken'; lacks 'WERBOT_GATEWAY_HTTP'; lacks 'containerPort'; lacks 'readinessProbe'
+	# helm upgrade --reuse-values from a chart without these blocks leaves them absent: the same manifest
+	cp "$t/out" "$t/default"
+	render $ok --kube-version 1.36.0 --set kubernetes=null --set https=null --set service=null
+	cmp -s "$t/default" "$t/out" || { echo "helm-check: absent blocks change the manifest" >&2; exit 1; }
+
+	# cluster mode: the pod runs as its own service account, bound to one ClusterRole
+	k="$ok --set kubernetes.inCluster=true"
+	$helm lint --strict "$chart" $k
+	render $k --namespace team-a
+	count '^kind: ServiceAccount$' 1; count '^kind: ClusterRole$' 1; count '^kind: ClusterRoleBinding$' 1
+	has '^      serviceAccountName: "gw-werbot-gateway"$'; has '^      automountServiceAccountToken: true$'
+	# the ClusterRole, its binding and the roleRef carry the namespace: two releases do not share one
+	count '^  name: "team-a:gw-werbot-gateway"$' 3; has '^    namespace: "team-a"$'
+	render $k --show-only templates/serviceaccount.yaml
+	has '^  name: "gw-werbot-gateway"$'
+	render $k --show-only templates/rbac.yaml
+	has '^  kind: ClusterRole$'; has '^    name: "gw-werbot-gateway"$' # roleRef and subject
+
+	# constrained impersonation from 1.36, legacy below; vendor suffixes of the version do not matter
+	g="$k --set kubernetes.groups={devs,ops}"
+	for v in 1.36.0 v1.36.4-eks-1234567 1.37.0; do
+		render $k --kube-version $v
+		has 'impersonate:user-info'; lacks '"impersonate"'
+	done
+	render $k --kube-version 1.35.9
+	has '"impersonate"'; lacks 'impersonate:user-info'; lacks 'impersonate-on:'
+	render $k --kube-version 1.35.9 --set kubernetes.rbac=constrained
+	has 'impersonate:user-info'; lacks '"impersonate"'
+	render $k --kube-version 1.36.0 --set kubernetes.rbac=legacy
+	has '"impersonate"'; lacks 'impersonate:user-info'
+
+	rules $g --kube-version 1.36.0 <<'EOF'
+rules:
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["users", "uids", "userextras/werbot.io/session", "userextras/werbot.io/approval"]
+    verbs: ["impersonate:user-info"]
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["groups"]
+    resourceNames:
+      - "devs"
+      - "ops"
+    verbs: ["impersonate:user-info"]
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs:
+      - "impersonate-on:user-info:get"
+      - "impersonate-on:user-info:list"
+      - "impersonate-on:user-info:watch"
+      - "impersonate-on:user-info:create"
+      - "impersonate-on:user-info:update"
+      - "impersonate-on:user-info:patch"
+      - "impersonate-on:user-info:delete"
+      - "impersonate-on:user-info:deletecollection"
+  - nonResourceURLs: ["*"]
+    verbs: ["impersonate-on:user-info:get"]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["selfsubjectaccessreviews"]
+    verbs: ["create"]
+EOF
+	rules $g --kube-version 1.35.0 <<'EOF'
+rules:
+  - apiGroups: [""]
+    resources: ["users"]
+    verbs: ["impersonate"]
+  - apiGroups: [""]
+    resources: ["groups"]
+    resourceNames:
+      - "devs"
+      - "ops"
+    verbs: ["impersonate"]
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["uids", "userextras/werbot.io/session", "userextras/werbot.io/approval"]
+    verbs: ["impersonate"]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["selfsubjectaccessreviews"]
+    verbs: ["create"]
+EOF
+	# no groups listed: no rule for groups at all, since one without resourceNames would allow every group
+	render $k --kube-version 1.36.0
+	lacks '"groups"'; lacks 'resourceNames'
+	render $k --kube-version 1.35.0
+	lacks '"groups"'; lacks 'resourceNames'
+	render $k --kube-version 1.36.0 --set 'kubernetes.impersonateVerbs={get,list}'
+	count '^      - "impersonate-on:user-info:' 2
+	refuses 'kubernetes.rbac must be auto, constrained or legacy' $k --set kubernetes.rbac=constraned
+	refuses 'kubernetes.impersonateVerbs must be a non-empty list' $k --set kubernetes.impersonateVerbs=null
+	refuses 'kubernetes.impersonateVerbs must be a non-empty list' $k --set kubernetes.impersonateVerbs=get
+	refuses 'kubernetes.impersonateVerbs accepts only' $k --set 'kubernetes.impersonateVerbs={get,bind}'
+	refuses 'kubernetes.impersonateVerbs accepts only' $k --set 'kubernetes.impersonateVerbs={*}'
+	# a string is truthy in a template: "false" must not open anything
+	refuses 'kubernetes.inCluster must be true or false' $ok --set-string kubernetes.inCluster=false
+	refuses 'https.enabled must be true or false' $ok --set-string https.enabled=false
+	refuses 'service.enabled must be true or false' $ok --set https.enabled=true --set-string service.enabled=false
+
+	# https front: the listener, its port and the readiness probe; no Service and no rights in the cluster
+	render $ok --set https.enabled=true
+	has '- name: WERBOT_GATEWAY_HTTPS_ADDR$'; has 'value: ":8443"$'; has 'containerPort: 8443$'
+	has '- name: WERBOT_GATEWAY_HTTP_ADDR$'; has 'value: ":9090"$'; has 'readinessProbe:'; has 'path: /readyz$'
+	has '^              port: 9090$'
+	lacks '^kind: Service$'; lacks '^kind: ClusterRole'
+	render $ok --set https.enabled=true --set https.port=10443
+	has 'value: ":10443"$'; has 'containerPort: 10443$'
+	for p in 1024 65535; do
+		render $ok --set https.enabled=true --set https.port=$p
+		has "containerPort: $p\$"
+	done
+	for p in 1023 65536 8443.5 abc null; do
+		refuses 'https.port must be an integer from 1024 to 65535' $ok --set https.enabled=true --set https.port=$p
+	done
+	for p in 2222 9090; do # the SSH listener and the one of the probe
+		refuses "https.port $p is taken" $ok --set https.enabled=true --set https.port=$p
+	done
+
+	# Service: only when asked, port 443 to the front, the client address kept
+	s="$ok --set https.enabled=true --set service.enabled=true"
+	$helm lint --strict "$chart" $s
+	render $s
+	count '^kind: Service$' 1; has '^  type: "LoadBalancer"$'; has '^  externalTrafficPolicy: Local$'
+	has '^      port: 443$'; has '^      targetPort: https$'; count 'instance: "gw"' 6
+	# the selector holds no version label, or an upgrade would leave the Service without pods
+	render $s --show-only templates/service.yaml
+	count 'helm.sh/chart' 1
+	render $s --set service.type=ClusterIP --set service.annotations.example=yes-please
+	has '^  type: "ClusterIP"$'; lacks 'externalTrafficPolicy'; has '^    example: yes-please$'
+	refuses 'service.enabled needs https.enabled' $ok --set service.enabled=true
+	for v in null ExternalName; do # absent with --reuse-values, or a type that publishes nothing
+		refuses 'service.type must be ClusterIP, NodePort or LoadBalancer' $s --set service.type=$v
+	done
 }
 echo "helm-check: ok"
