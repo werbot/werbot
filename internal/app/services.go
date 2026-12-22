@@ -150,14 +150,14 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	}
 	plans := limits.NewPlans(logger)
 	s := &services{Plans: plans, Limits: limits.New(plans), Inventory: inventory.New(pool), Credential: credential.New(pool, box, keys),
-		Box: box, Keys: keys, CA: ca, Gateways: inventory.NewGateways(pool, ca, box, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
+		Box: box, Keys: keys, CA: ca, Gateways: inventory.NewGateways(pool, ca, keys, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.orgGrant
 	s.Gateways.PlanLimits = s.Limits
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
-	s.Sinks = audit.NewSinks(pool, box, formats, s.SinkKinds, s.orgGrant)
+	s.Sinks = audit.NewSinks(pool, keys, formats, s.SinkKinds, s.orgGrant)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
 		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Maskers: []access.ExplainMasker{s.maskText}, ValidateCondition: policy.ValidateApprovalCondition, EvalCondition: policy.EvalApprovalCondition})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles,
@@ -206,7 +206,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, registerVersionFanout(workers, pool)...)
 	s.IdPs, s.OIDC = oidclogin.NewStore(pool, keys), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
-	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
+	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Keys: keys, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},
 		cfg.AuditRetention, store, s.registries.Locks, s.Limits)...)
 	s.workers, s.periodic = workers, periodic

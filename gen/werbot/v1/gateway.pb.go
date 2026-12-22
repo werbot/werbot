@@ -25,19 +25,21 @@ const (
 )
 
 type Gateway struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Online        bool                   `protobuf:"varint,3,opt,name=online,proto3" json:"online,omitempty"`
-	Connectors    []string               `protobuf:"bytes,4,rep,name=connectors,proto3" json:"connectors,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	Instances     []*GatewayInstance     `protobuf:"bytes,6,rep,name=instances,proto3" json:"instances,omitempty"`
-	SshAddress    string                 `protobuf:"bytes,7,opt,name=ssh_address,json=sshAddress,proto3" json:"ssh_address,omitempty"` // host:port clients dial; empty until set
-	HostKey       string                 `protobuf:"bytes,8,opt,name=host_key,json=hostKey,proto3" json:"host_key,omitempty"`          // pool host key in authorized_keys format
-	WsUrl         string                 `protobuf:"bytes,9,opt,name=ws_url,json=wsUrl,proto3" json:"ws_url,omitempty"`                // WebSocket endpoint clients dial; empty until set
-	Degraded      bool                   `protobuf:"varint,10,opt,name=degraded,proto3" json:"degraded,omitempty"`                     // online instances report different module sets
-	Relay         bool                   `protobuf:"varint,11,opt,name=relay,proto3" json:"relay,omitempty"`                           // clients may reach the pool through the server
-	RelayUrl      string                 `protobuf:"bytes,12,opt,name=relay_url,json=relayUrl,proto3" json:"relay_url,omitempty"`      // WebSocket URL of the relay; empty when relay is off
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name       string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Online     bool                   `protobuf:"varint,3,opt,name=online,proto3" json:"online,omitempty"`
+	Connectors []string               `protobuf:"bytes,4,rep,name=connectors,proto3" json:"connectors,omitempty"`
+	CreatedAt  *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Instances  []*GatewayInstance     `protobuf:"bytes,6,rep,name=instances,proto3" json:"instances,omitempty"`
+	SshAddress string                 `protobuf:"bytes,7,opt,name=ssh_address,json=sshAddress,proto3" json:"ssh_address,omitempty"` // host:port clients dial; empty until set
+	// pool host key in authorized_keys format; empty when the server cannot read
+	// it, and in the answer of CreateGateway: do not trust the pool on first use
+	HostKey       string `protobuf:"bytes,8,opt,name=host_key,json=hostKey,proto3" json:"host_key,omitempty"`
+	WsUrl         string `protobuf:"bytes,9,opt,name=ws_url,json=wsUrl,proto3" json:"ws_url,omitempty"`           // WebSocket endpoint clients dial; empty until set
+	Degraded      bool   `protobuf:"varint,10,opt,name=degraded,proto3" json:"degraded,omitempty"`                // online instances report different module sets
+	Relay         bool   `protobuf:"varint,11,opt,name=relay,proto3" json:"relay,omitempty"`                      // clients may reach the pool through the server
+	RelayUrl      string `protobuf:"bytes,12,opt,name=relay_url,json=relayUrl,proto3" json:"relay_url,omitempty"` // WebSocket URL of the relay; empty when relay is off
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

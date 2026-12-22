@@ -430,6 +430,7 @@
 	"gateways_ssh_address_save": "Save",
 	"gateways_host_key": "Host key",
 	"gateways_host_key_copy": "Copy host key",
+	"gateways_host_key_unreadable": "The server cannot read this key. Do not trust the pool on first use.",
 	"common_duration_invalid": "Use d, h, m and s, for example 2h or 1h30m.",
 	"nav_requests": "Requests",
 	"nav_approval_policies": "Approval policies",

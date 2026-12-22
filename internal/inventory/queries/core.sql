@@ -148,9 +148,6 @@ WHERE id = @id AND org_id = @org_id;
 -- name: DeleteGateway :execrows
 DELETE FROM gateway WHERE id = @id AND org_id = @org_id;
 
--- name: GetGatewayHostKey :one
-SELECT host_key_ciphertext, host_key_key_id FROM gateway WHERE id = @id AND org_id = @org_id;
-
 -- name: ListInstances :many
 SELECT id, gateway_id, org_id, hostname, version, cert_serial, connectors, client_ip,
        cert_expires_at, created_at, last_seen_at,
@@ -218,6 +215,13 @@ ORDER BY created_at, id;
 UPDATE gateway_join_token SET revoked_at = coalesce(revoked_at, now())
 WHERE id = @id AND org_id = @org_id
 RETURNING gateway_id, (revoked_at = now())::bool AS revoked_now;
+
+-- name: GetJoinTokenHostKey :one
+-- The host key of the pool of a token that can be spent; SpendJoinToken decides.
+SELECT g.id AS gateway_id, g.org_id, g.host_key_ciphertext, g.host_key_key_id
+FROM gateway_join_token t
+JOIN gateway g ON g.id = t.gateway_id AND g.org_id = t.org_id
+WHERE t.token_hash = @token_hash AND t.uses < t.max_uses AND t.expires_at > now() AND t.revoked_at IS NULL;
 
 -- name: SpendJoinToken :one
 UPDATE gateway_join_token SET uses = uses + 1

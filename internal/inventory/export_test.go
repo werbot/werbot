@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -11,6 +12,9 @@ import (
 func PickGateway(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (*uuid.UUID, error) {
 	return pickGateway(ctx, newStore(tx), orgID, nil)
 }
+
+// Hourly is due of a new hourly.
+func Hourly() func(uuid.UUID, time.Time) bool { return new(hourly).due }
 
 // GCSchedule is the gateway.gc schedule.
 var GCSchedule = gcSchedule

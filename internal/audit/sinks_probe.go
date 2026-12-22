@@ -49,7 +49,7 @@ func (s *Sinks) Test(ctx context.Context, p principal.Principal, id uuid.UUID) (
 // transaction, as a run does, and delivers one audit.test event of p in the
 // sink's format within min(k.Timeout, 60 s).
 func (s *Sinks) deliverTest(ctx context.Context, p principal.Principal, k sdk.AuditSinkKind, grants map[sdk.Feature]sdk.Grant, row dbq.GetSinkForExportRow) error {
-	sink, format, err := export.OpenRow(export.Deps{Box: s.box, Formats: s.formats, Kinds: s.kinds}, grants, row)
+	sink, format, err := export.OpenRow(ctx, export.Deps{Keys: s.keys, Formats: s.formats, Kinds: s.kinds}, grants, p.OrgID, row)
 	if err != nil {
 		return err
 	}

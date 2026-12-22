@@ -14,12 +14,12 @@ import (
 
 	"github.com/werbot/werbot/internal/inventory/dbq"
 	"github.com/werbot/werbot/internal/limits"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
-	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/internal/platform/version"
 )
 
@@ -79,16 +79,17 @@ type Instance struct {
 type Gateways struct {
 	pool   *pgxpool.Pool
 	ca     CertIssuer
-	box    *secretbox.Box
+	keys   *orgkey.Keys
 	webURL string // WERBOT_WEB_URL: the relay URL of a pool starts with it
+	broken hourly // pools whose host key cannot be opened, for the log
 
 	PlanLimits *limits.Service // nil: no limit of pools; set before the first Create
 }
 
-// NewGateways creates Gateways; box seals the pool host keys, webURL is
-// WERBOT_WEB_URL (RelayURL).
-func NewGateways(pool *pgxpool.Pool, ca CertIssuer, box *secretbox.Box, webURL string) *Gateways {
-	return &Gateways{pool: pool, ca: ca, box: box, webURL: webURL}
+// NewGateways creates Gateways; keys seals the pool host keys with the key of
+// their organization, webURL is WERBOT_WEB_URL (RelayURL).
+func NewGateways(pool *pgxpool.Pool, ca CertIssuer, keys *orgkey.Keys, webURL string) *Gateways {
+	return &Gateways{pool: pool, ca: ca, keys: keys, webURL: webURL}
 }
 
 // gatewayAdmin is the caller when it may manage gateways: an owner or admin.
@@ -163,12 +164,13 @@ func degraded(instances []Instance) bool {
 	return false
 }
 
-// List returns the pools of the organization by name with their instances.
+// List returns the pools of the organization by name with their instances; a
+// pool whose host key cannot be opened has none (toGateway).
 func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
-	var out []Gateway
-	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, _ pgx.Tx) error {
-		pools, err := st.ListGateways(ctx, p.OrgID)
-		if err != nil {
+	var pools []dbq.ListGatewaysRow
+	byPool := map[uuid.UUID][]Instance{}
+	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, _ pgx.Tx) (err error) {
+		if pools, err = st.ListGateways(ctx, p.OrgID); err != nil {
 			return err
 		}
 		rows, err := st.ListInstances(ctx, p.OrgID)
@@ -179,25 +181,28 @@ func (g *Gateways) List(ctx context.Context) ([]Gateway, error) {
 		if err != nil {
 			return err
 		}
-		byPool := map[uuid.UUID][]Instance{}
 		for _, r := range rows {
 			in := toInstance(r)
 			in.VersionStatus = policy.Status(in.Version)
 			byPool[r.GatewayID] = append(byPool[r.GatewayID], in)
 		}
-		for _, r := range pools {
-			gw, err := g.toGateway(r)
-			if err != nil {
-				return err
-			}
-			gw.Instances = byPool[r.ID]
-			gw.Online, gw.Connectors = poolStatus(gw.Instances)
-			gw.Degraded = degraded(gw.Instances)
-			out = append(out, gw)
-		}
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	var out []Gateway
+	for _, r := range pools {
+		gw, err := g.toGateway(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		gw.Instances = byPool[r.ID]
+		gw.Online, gw.Connectors = poolStatus(gw.Instances)
+		gw.Degraded = degraded(gw.Instances)
+		out = append(out, gw)
+	}
+	return out, nil
 }
 
 // Delete removes a pool with its instances and join tokens; a pool that

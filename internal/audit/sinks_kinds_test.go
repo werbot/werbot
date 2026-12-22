@@ -79,7 +79,7 @@ func newKindEnv(t *testing.T) kindEnv {
 	f, g := &fakeKind{}, &sdk.Grant{Enforce: true, Configure: true}
 	kinds := export.NewRegistry(append(export.CoreKinds(), f.kind("fake_siem", "ocsf", "native"), f.kind("qradar", "leef"))...)
 	license := grantOf(g)
-	e.sinks = audit.NewSinks(e.pool, e.box, audit.Formats("test"), kinds, license)
+	e.sinks = audit.NewSinks(e.pool, e.keys, audit.Formats("test"), kinds, license)
 	e.deps.Kinds, e.deps.License = kinds, license
 	return kindEnv{sinkEnv: e, fake: f, grant: g}
 }
@@ -161,9 +161,7 @@ func TestCreateModuleSink(t *testing.T) {
 	r := e.row(t, s.ID)
 	require.NotNil(t, r.KeyID)
 	assert.NotContains(t, string(r.Ciphertext), "s3cret")
-	plain, err := e.box.Open(r.Ciphertext, *r.KeyID)
-	require.NoError(t, err)
-	assert.Equal(t, "tok-s3cret", string(plain), "the raw secret, not export.Secret JSON")
+	assert.Equal(t, "tok-s3cret", string(e.plain(t, s.ID)), "the raw secret, not export.Secret JSON")
 	var stored string
 	require.NoError(t, e.sys.QueryRow(t.Context(), "SELECT config::text FROM audit_sink WHERE id = $1", s.ID).Scan(&stored))
 	assert.JSONEq(t, `{"url": "https://siem.example.test", "n": 1}`, stored)
@@ -214,9 +212,7 @@ func TestUpdateModuleSinkKeepsSecret(t *testing.T) {
 	refused(t, err, "changing the config needs the secret again", "moved")
 	_, err = e.sinks.Update(t.Context(), e.admin(), moved, "tok-new")
 	require.NoError(t, err)
-	plain, err := e.box.Open(e.row(t, s.ID).Ciphertext, *e.row(t, s.ID).KeyID)
-	require.NoError(t, err)
-	assert.Equal(t, "tok-new", string(plain))
+	assert.Equal(t, "tok-new", string(e.plain(t, s.ID)))
 	updates := e.audits(t, "audit_sink.update")
 	require.Len(t, updates, 2)
 	assert.Equal(t, false, updates[0]["secret_rotated"])

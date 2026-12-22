@@ -13,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/audit/dbq"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
-	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -28,7 +28,7 @@ type EmailQueue interface {
 // Deps is what export runs and the schedule need.
 type Deps struct {
 	Pool    *pgxpool.Pool
-	Box     *secretbox.Box
+	Keys    *orgkey.Keys      // open the sink secrets
 	Formats map[string]Format // by audit_sink.format (audit.Formats)
 	Emails  EmailQueue
 	WebURL  string
@@ -171,7 +171,7 @@ func readsQueries(categories []string) bool {
 // error, which rolls the transaction back.
 func exportBatch(ctx context.Context, d Deps, tx pgx.Tx, org uuid.UUID, row dbq.GetSinkForExportRow, s Stream) (st step, late int, failed, err error) {
 	q := dbq.New(tx)
-	sink, failed := sinkOf(d, row)
+	sink, failed := sinkOf(ctx, d, org, row)
 	if failed != nil {
 		return stepStop, 0, failed, sinkFailed(ctx, q, org, row, failed)
 	}

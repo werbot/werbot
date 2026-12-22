@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,16 +14,17 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/inventory/dbq"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/sshca"
 	"github.com/werbot/werbot/internal/platform/wsurl"
 )
 
-// hostKeyLine opens the sealed private host key and returns its public half
-// in authorized_keys format without the newline.
-func (g *Gateways) hostKeyLine(ciphertext []byte, keyID string) (string, error) {
-	plain, err := g.box.Open(ciphertext, keyID)
+// hostKeyLine opens the sealed private host key of pool r and returns its
+// public half in authorized_keys format without the newline.
+func (g *Gateways) hostKeyLine(ctx context.Context, r dbq.ListGatewaysRow) (string, error) {
+	plain, err := g.keys.Open(ctx, r.OrgID, r.HostKeyCiphertext, r.HostKeyKeyID)
 	if err != nil {
 		return "", err
 	}
@@ -35,25 +37,34 @@ func (g *Gateways) hostKeyLine(ciphertext []byte, keyID string) (string, error) 
 
 // PoolEndpoints returns every pool of the organization by id, without
 // instances: clients need its SSHAddress and HostKey. Any member may read them.
+// One host key that cannot be opened fails the whole list: a client that got it
+// without that pool would drop the key it has pinned and then trust whatever
+// answers at the address (Ruling T4c-a).
 func (g *Gateways) PoolEndpoints(ctx context.Context, orgID uuid.UUID) (map[uuid.UUID]Gateway, error) {
 	p, err := principal.Require(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := map[uuid.UUID]Gateway{}
-	err = dbx.InOrg(ctx, g.pool, orgID, p.UserID, func(tx pgx.Tx) error {
-		rows, err := newStore(tx).ListGateways(ctx, orgID)
-		if err != nil {
-			return err
-		}
-		for _, r := range rows {
-			if out[r.ID], err = g.toGateway(r); err != nil {
-				return err
-			}
-		}
-		return nil
+	var rows []dbq.ListGatewaysRow
+	err = dbx.InOrg(ctx, g.pool, orgID, p.UserID, func(tx pgx.Tx) (err error) {
+		rows, err = newStore(tx).ListGateways(ctx, orgID)
+		return err
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]Gateway, len(rows))
+	for _, r := range rows {
+		gw, err := g.toGateway(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		if gw.HostKey == "" {
+			return nil, errHostKey
+		}
+		out[r.ID] = gw
+	}
+	return out, nil
 }
 
 // validAddress accepts "" (reset) or host:port with a port of 1 to 65535.
@@ -106,7 +117,7 @@ func (g *Gateways) relayURL(id uuid.UUID, relay bool) string {
 // A nil relay keeps the switch; otherwise it is set and written to the audit event.
 // Owners and admins only.
 func (g *Gateways) Update(ctx context.Context, id uuid.UUID, sshAddress, wsURL string, relay *bool) (Gateway, error) {
-	var out Gateway
+	var row dbq.ListGatewaysRow
 	err := g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		if err := errors.Join(validAddress(sshAddress), validateWSURL(wsURL)); err != nil {
 			return err
@@ -129,22 +140,33 @@ func (g *Gateways) Update(ctx context.Context, id uuid.UUID, sshAddress, wsURL s
 		if err != nil {
 			return err
 		}
-		for _, r := range rows {
-			if r.ID == id {
-				out, err = g.toGateway(r)
-				return err
-			}
+		i := slices.IndexFunc(rows, func(r dbq.ListGatewaysRow) bool { return r.ID == id })
+		if i < 0 {
+			return errGatewayNotFound
 		}
-		return errGatewayNotFound
+		row = rows[i]
+		return nil
 	})
-	return out, err
-}
-
-func (g *Gateways) toGateway(r dbq.ListGatewaysRow) (Gateway, error) {
-	key, err := g.hostKeyLine(r.HostKeyCiphertext, r.HostKeyKeyID)
 	if err != nil {
 		return Gateway{}, err
 	}
-	return Gateway{ID: r.ID, OrgID: r.OrgID, Name: r.Name, CreatedAt: r.CreatedAt, SSHAddress: r.SshAddress, WSURL: r.WsUrl, HostKey: key,
-		Relay: r.Relay, RelayURL: g.relayURL(r.ID, r.Relay)}, nil
+	out, _ := g.toGateway(ctx, row) // the update is done: a key not read now only leaves HostKey empty
+	return out, nil
+}
+
+// toGateway is the pool r without instances. Call it outside a transaction: it
+// may wait for the data key. A host key that cannot be opened is logged, once an
+// hour for each pool, and left empty: List still shows the pool to its admins. A
+// database that did not give the key says nothing about it: that is an error.
+func (g *Gateways) toGateway(ctx context.Context, r dbq.ListGatewaysRow) (Gateway, error) {
+	out := Gateway{ID: r.ID, OrgID: r.OrgID, Name: r.Name, CreatedAt: r.CreatedAt, SSHAddress: r.SshAddress, WSURL: r.WsUrl,
+		Relay: r.Relay, RelayURL: g.relayURL(r.ID, r.Relay)}
+	var err error
+	if out.HostKey, err = g.hostKeyLine(ctx, r); orgkey.Unavailable(err) {
+		return out, hostKeyUnread(ctx, r.OrgID, r.ID.String(), err)
+	}
+	if err != nil {
+		g.logBroken(ctx, r.OrgID, r.ID, err)
+	}
+	return out, nil
 }

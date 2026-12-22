@@ -14,6 +14,7 @@ import (
 
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/audit/ocsf"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/secretbox"
 )
@@ -38,8 +39,13 @@ func BenchmarkExportWebhook(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	keys, err := orgkey.New(ctx, pool, box)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(keys.Close)
 	secret, _ := json.Marshal(export.Secret{Current: export.NewWebhookSecret()})
-	ct, kid, err := box.Seal(secret)
+	ct, kid, err := keys.Seal(ctx, org, secret)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -54,7 +60,7 @@ func BenchmarkExportWebhook(b *testing.B) {
 		FROM generate_series(1, $2::int) g`, org, events); err != nil {
 		b.Fatal(err)
 	}
-	deps := export.Deps{Pool: pool, Box: box, Logger: slog.New(slog.DiscardHandler), Formats: map[string]export.Format{
+	deps := export.Deps{Pool: pool, Keys: keys, Logger: slog.New(slog.DiscardHandler), Formats: map[string]export.Format{
 		"ocsf": func(n export.Native, c *export.Chain) (export.Record, error) { return ocsf.Map(n, c, "bench") },
 	}}
 

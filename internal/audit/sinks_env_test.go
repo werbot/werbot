@@ -19,6 +19,7 @@ import (
 
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/audit/export"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/dbx"
@@ -27,12 +28,13 @@ import (
 )
 
 // sinkEnv is two organizations, the sink API and an export deps over the
-// same database and box.
+// same database and keys.
 type sinkEnv struct {
 	pool  *pgxpool.Pool
 	sys   *pgxpool.Pool // werbot_system: test SQL
 	a, b  dbtest.Fixture
-	box   *secretbox.Box
+	box   *secretbox.Box // the installation key
+	keys  *orgkey.Keys
 	sinks *audit.Sinks
 	deps  export.Deps
 	logs  *bytes.Buffer
@@ -43,11 +45,14 @@ func newSinkEnv(t *testing.T) sinkEnv {
 	pool, _ := dbtest.New(t)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
+	keys, err := orgkey.New(t.Context(), pool, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
 	logs := &bytes.Buffer{}
 	formats := audit.Formats("test")
-	return sinkEnv{pool: pool, sys: dbtest.SystemPool(t, pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool), box: box, logs: logs,
-		sinks: audit.NewSinks(pool, box, formats, export.NewRegistry(export.CoreKinds()...), nil),
-		deps:  export.Deps{Pool: pool, Box: box, Formats: formats, Logger: slog.New(slog.NewTextHandler(logs, nil))}}
+	return sinkEnv{pool: pool, sys: dbtest.SystemPool(t, pool), a: dbtest.Seed(t, pool), b: dbtest.Seed(t, pool), box: box, keys: keys, logs: logs,
+		sinks: audit.NewSinks(pool, keys, formats, export.NewRegistry(export.CoreKinds()...), nil),
+		deps:  export.Deps{Pool: pool, Keys: keys, Formats: formats, Logger: slog.New(slog.NewTextHandler(logs, nil))}}
 }
 
 func (e sinkEnv) admin() principal.Principal { return e.a.Principal(e.a.AdminID) }
@@ -129,15 +134,22 @@ func (e sinkEnv) row(t *testing.T, id uuid.UUID) sinkRow {
 	return r
 }
 
-// secret opens the stored secret of sink id.
-func (e sinkEnv) secret(t *testing.T, id uuid.UUID) export.Secret {
+// plain opens the stored secret of sink id of org a, sealed with the key of a.
+func (e sinkEnv) plain(t *testing.T, id uuid.UUID) []byte {
 	t.Helper()
 	r := e.row(t, id)
 	require.NotNil(t, r.KeyID)
-	plain, err := e.box.Open(r.Ciphertext, *r.KeyID)
+	require.Regexp(t, "^org:", *r.KeyID)
+	plain, err := e.keys.Open(t.Context(), e.a.OrgID, r.Ciphertext, *r.KeyID)
 	require.NoError(t, err)
+	return plain
+}
+
+// secret is the stored secret of the core sink id of org a.
+func (e sinkEnv) secret(t *testing.T, id uuid.UUID) export.Secret {
+	t.Helper()
 	var s export.Secret
-	require.NoError(t, json.Unmarshal(plain, &s))
+	require.NoError(t, json.Unmarshal(e.plain(t, id), &s))
 	return s
 }
 

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"fmt"
+	"log/slog"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -13,13 +14,15 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/werbot/werbot/internal/inventory/dbq"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
 )
 
-// newHostKey returns a fresh ed25519 pool host key in OpenSSH PEM, sealed.
-func (g *Gateways) newHostKey() (ciphertext []byte, keyID string, err error) {
+// newHostKey returns a fresh ed25519 host key for the new pool name of orgID in
+// OpenSSH PEM, sealed with the key of the organization.
+func (g *Gateways) newHostKey(ctx context.Context, orgID uuid.UUID, name string) (ciphertext []byte, keyID string, err error) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, "", err
@@ -28,7 +31,15 @@ func (g *Gateways) newHostKey() (ciphertext []byte, keyID string, err error) {
 	if err != nil {
 		return nil, "", err
 	}
-	return g.box.Seal(pem.EncodeToMemory(blk))
+	ciphertext, keyID, err = g.keys.Seal(ctx, orgID, pem.EncodeToMemory(blk))
+	switch {
+	case err == nil:
+		return ciphertext, keyID, nil
+	case orgkey.Unavailable(err):
+		return nil, "", hostKeyUnread(ctx, orgID, name, err)
+	}
+	slog.ErrorContext(ctx, "gateway host key not sealed", "org_id", orgID, "gateway", name, "err", err)
+	return nil, "", errOrgKey
 }
 
 // poolCreated hands unassigned resources to the first pool of the organization and audits the pool.
@@ -55,14 +66,15 @@ func (g *Gateways) Create(ctx context.Context, name string) (Gateway, error) {
 		return Gateway{}, err
 	}
 	org := g.PlanLimits.For(ctx, p.OrgID)
+	// Before the transaction: a wait for the key holds no connection and no lock.
+	ct, keyID, err := g.newHostKey(ctx, p.OrgID, name)
+	if err != nil {
+		return Gateway{}, err
+	}
 	var out Gateway
 	err = g.admin(ctx, func(p principal.Principal, st *dbq.Queries, tx pgx.Tx) error {
 		// Before the insert and LockOrgPools, so that two creations never wait for each other.
 		if err := org.Check(ctx, tx, sdk.LimitGatewayPools); err != nil {
-			return err
-		}
-		ct, keyID, err := g.newHostKey()
-		if err != nil {
 			return err
 		}
 		row, err := st.CreateGateway(ctx, dbq.CreateGatewayParams{OrgID: p.OrgID, Name: name, HostKeyCiphertext: ct, HostKeyKeyID: keyID})

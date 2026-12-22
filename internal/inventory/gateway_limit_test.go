@@ -154,7 +154,7 @@ func TestCreateGatewayLimitPlanBeforeTransaction(t *testing.T) {
 	one, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(one.Close)
-	e.gw = inventory.NewGateways(one, e.ca, e.box, "https://web.example")
+	e.gw = inventory.NewGateways(one, e.ca, e.keys, "https://web.example")
 	src := e.limitPools(t, map[uuid.UUID]int64{e.org: 0})
 	src.db = one
 	_, err = e.gw.Create(e.ctx, "edge")

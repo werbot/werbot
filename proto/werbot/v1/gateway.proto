@@ -13,7 +13,9 @@ message Gateway {
   google.protobuf.Timestamp created_at = 5;
   repeated GatewayInstance instances = 6;
   string ssh_address = 7; // host:port clients dial; empty until set
-  string host_key = 8;    // pool host key in authorized_keys format
+  // pool host key in authorized_keys format; empty when the server cannot read
+  // it, and in the answer of CreateGateway: do not trust the pool on first use
+  string host_key = 8;
   string ws_url = 9;      // WebSocket endpoint clients dial; empty until set
   bool degraded = 10;     // online instances report different module sets
   bool relay = 11;        // clients may reach the pool through the server

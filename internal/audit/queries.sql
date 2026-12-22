@@ -202,8 +202,11 @@ RETURNING id;
 
 -- name: UpdateSink :exec
 -- Re-enabling a sink starts a new failing episode: the old one never alerts.
+-- Without a new secret the stored one is not written: its key may be replaced
+-- while the update runs.
 UPDATE audit_sink SET name = @name, format = @format, categories = @categories, config = @config,
-    secret_ciphertext = @secret_ciphertext, key_id = @key_id, enabled = @enabled::bool,
+    secret_ciphertext = coalesce(sqlc.narg(secret_ciphertext), secret_ciphertext), key_id = coalesce(sqlc.narg(key_id), key_id),
+    enabled = @enabled::bool,
     failing_since = CASE WHEN enabled OR NOT @enabled::bool THEN failing_since END,
     alerted_at = CASE WHEN enabled OR NOT @enabled::bool THEN alerted_at END
 WHERE id = @id AND org_id = @org_id;

@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/hashchain"
@@ -61,7 +62,7 @@ type runEnv struct {
 	pool *pgxpool.Pool
 	sys  *pgxpool.Pool // werbot_system: test SQL
 	org  uuid.UUID
-	box  *secretbox.Box
+	box  *secretbox.Box // the installation key
 	deps Deps
 	logs *bytes.Buffer
 }
@@ -71,9 +72,12 @@ func newRunEnv(t *testing.T) *runEnv {
 	pool, _ := dbtest.New(t)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
+	keys, err := orgkey.New(t.Context(), pool, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
 	logs := &bytes.Buffer{}
 	return &runEnv{pool: pool, sys: dbtest.SystemPool(t, pool), org: dbtest.Org(t, pool), box: box, logs: logs, deps: Deps{
-		Pool: pool, Box: box, Formats: map[string]Format{"native": FormatNative, "ocsf": chainFormat},
+		Pool: pool, Keys: keys, Formats: map[string]Format{"native": FormatNative, "ocsf": chainFormat},
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	}}
 }
@@ -89,7 +93,7 @@ func (e *runEnv) addSink(t *testing.T, kind, format string, cats []string, cfg C
 	if sec != nil {
 		raw, err := json.Marshal(sec)
 		require.NoError(t, err)
-		c, k, err := e.box.Seal(raw)
+		c, k, err := e.deps.Keys.Seal(t.Context(), e.org, raw)
 		require.NoError(t, err)
 		ct, kid = c, &k
 	}

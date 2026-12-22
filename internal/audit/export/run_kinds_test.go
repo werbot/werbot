@@ -89,7 +89,7 @@ func kindEnv(t *testing.T, kinds ...sdk.AuditSinkKind) *runEnv {
 // object, secret the raw bytes sealed.
 func (e *runEnv) moduleSink(t *testing.T, kind, format string, secret []byte) uuid.UUID {
 	t.Helper()
-	ct, kid, err := e.box.Seal(secret)
+	ct, kid, err := e.deps.Keys.Seal(t.Context(), e.org, secret)
 	require.NoError(t, err)
 	return e.insertSink(t, kind, format, []string{"audit", "sessions"}, []byte(`{"endpoint":"https://siem.example.test"}`), ct, &kid)
 }

@@ -161,8 +161,11 @@ func (g *Gateways) CreateSystemJoinToken(ctx context.Context, orgID uuid.UUID) (
 }
 
 // createSystemPool creates the pool "local"; a concurrent creator may win the race.
+// It seals inside tx, the only place that knows the pool is missing. That is
+// safe: the keys have connections of their own, and tx neither inserts the
+// organization nor holds its row, which is all a new key waits for (package orgkey).
 func (g *Gateways) createSystemPool(ctx context.Context, st *dbq.Queries, tx pgx.Tx, sys actor, orgID uuid.UUID) (uuid.UUID, error) {
-	ct, keyID, err := g.newHostKey()
+	ct, keyID, err := g.newHostKey(ctx, orgID, SystemPoolName)
 	if err != nil {
 		return uuid.Nil, err
 	}

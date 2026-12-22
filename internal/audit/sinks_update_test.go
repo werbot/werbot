@@ -92,6 +92,13 @@ func TestUpdateSinkURLNeedsSecret(t *testing.T) {
 	_, err := e.sinks.Update(t.Context(), e.admin(), s, "")
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
 	assert.Contains(t, err.Error(), "changing the url needs the headers again")
+	off := s
+	off.Enabled = false
+	_, err = e.sinks.Update(t.Context(), e.admin(), off, "")
+	require.ErrorIs(t, err, apperr.ErrInvalidArgument, "also while it is disabled")
+	off.Config.URL, off.Format = "http://127.0.0.1:4318", "leef"
+	_, err = e.sinks.Update(t.Context(), e.admin(), off, "")
+	require.ErrorIs(t, err, apperr.ErrInvalidArgument, "a format of another kind")
 	got, err := e.sinks.Update(t.Context(), e.admin(), s, `{"authorization": "Bearer other"}`)
 	require.NoError(t, err)
 	assert.Equal(t, "https://collector.example.com", got.Config.URL)

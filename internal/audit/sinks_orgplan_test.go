@@ -31,7 +31,7 @@ func TestSinksFollowOrgGrant(t *testing.T) {
 	var inUse int32 // the most connections in use when a grant was asked
 	asked := map[uuid.UUID]int{}
 	kinds := export.NewRegistry(append(export.CoreKinds(), e.fake.kind("fake_siem", "ocsf", "native"))...)
-	sinks := audit.NewSinks(e.pool, e.box, audit.Formats("test"), kinds, func(_ context.Context, orgID uuid.UUID, _ sdk.Feature) sdk.Grant {
+	sinks := audit.NewSinks(e.pool, e.keys, audit.Formats("test"), kinds, func(_ context.Context, orgID uuid.UUID, _ sdk.Feature) sdk.Grant {
 		inUse = max(inUse, e.pool.Stat().AcquiredConns())
 		asked[orgID]++
 		return grants[orgID]
@@ -82,7 +82,7 @@ func TestSinkAsksPlanOfItsKind(t *testing.T) {
 	ctx, b := t.Context(), e.b.Principal(e.b.AdminID)
 	var asked []uuid.UUID
 	kinds := export.NewRegistry(append(export.CoreKinds(), e.fake.kind("fake_siem", "ocsf"), e.fake.kind("qradar", "leef"))...)
-	sinks := audit.NewSinks(e.pool, e.box, audit.Formats("test"), kinds, func(_ context.Context, orgID uuid.UUID, _ sdk.Feature) sdk.Grant {
+	sinks := audit.NewSinks(e.pool, e.keys, audit.Formats("test"), kinds, func(_ context.Context, orgID uuid.UUID, _ sdk.Feature) sdk.Grant {
 		asked = append(asked, orgID)
 		return *e.grant
 	})

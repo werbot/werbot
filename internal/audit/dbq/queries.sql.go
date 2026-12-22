@@ -1034,7 +1034,8 @@ func (q *Queries) TryLockSink(ctx context.Context, sinkID uuid.UUID) (bool, erro
 
 const updateSink = `-- name: UpdateSink :exec
 UPDATE audit_sink SET name = $1, format = $2, categories = $3, config = $4,
-    secret_ciphertext = $5, key_id = $6, enabled = $7::bool,
+    secret_ciphertext = coalesce($5, secret_ciphertext), key_id = coalesce($6, key_id),
+    enabled = $7::bool,
     failing_since = CASE WHEN enabled OR NOT $7::bool THEN failing_since END,
     alerted_at = CASE WHEN enabled OR NOT $7::bool THEN alerted_at END
 WHERE id = $8 AND org_id = $9
@@ -1053,6 +1054,8 @@ type UpdateSinkParams struct {
 }
 
 // Re-enabling a sink starts a new failing episode: the old one never alerts.
+// Without a new secret the stored one is not written: its key may be replaced
+// while the update runs.
 func (q *Queries) UpdateSink(ctx context.Context, arg UpdateSinkParams) error {
 	_, err := q.db.Exec(ctx, updateSink,
 		arg.Name,

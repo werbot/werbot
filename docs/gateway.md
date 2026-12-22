@@ -147,7 +147,7 @@ Limits: input and its echo are never filtered, and what a filter does not recogn
 
 The SSH address of a pool is the `host:port` that users and the [werbot CLI](cli.md) connect to: the DNS name of the instances or of their load balancer, for example `gw.example.com:2222`. An owner or admin sets it on the Gateways page (pool details, SSH address) or with `GatewayService/UpdateGateway` (`{"id": "<pool id>", "sshAddress": "gw.example.com:2222"}`); an empty value resets it. The port must be 1 to 65535.
 
-The pool details also show the pool host key, and the API returns it with the pool (`host_key`) and with each resource from `ListAccessibleResources`. `werbot ssh`, `werbot ssh-config` and `werbot connect` write it to the profile's `known_hosts`, so `ssh-keyscan` is no longer needed. A pool needs no address while its [relay](#relay) is on. A pool with neither fails for its resources with `gateway address for <resource> is not set`.
+The pool details also show the pool host key, and the API returns it with the pool (`host_key`) and with each resource from `ListAccessibleResources`. `werbot ssh`, `werbot ssh-config` and `werbot connect` write it to the profile's `known_hosts`, so `ssh-keyscan` is no longer needed. When the server cannot read the host key of a pool, `ListGateways` returns the pool with an empty `host_key` and `ListAccessibleResources` fails for the whole organization: do not trust the key a gateway shows on first use instead ([When a key cannot be read](organization-data.md#when-a-key-cannot-be-read)). A pool needs no address while its [relay](#relay) is on. A pool with neither fails for its resources with `gateway address for <resource> is not set`.
 
 ## PROXY protocol
 

@@ -88,10 +88,12 @@
 			{#each connectorTypes(pool.connectors) as c (c)}<Chip>{c}</Chip>{:else}—{/each}
 		</PropertyRow>
 		<PropertyRow label={m.gateways_host_key()}>
-			<code class="host-key">{pool.hostKey}</code>
-			<Tooltip text={m.gateways_host_key_copy()}>
-				<Button scheme="g" variant="ghost" size={28} icon="content_copy" aria-label={m.gateways_host_key_copy()} onclick={copyHostKey} />
-			</Tooltip>
+			{#if pool.hostKey}
+				<code class="host-key">{pool.hostKey}</code>
+				<Tooltip text={m.gateways_host_key_copy()}>
+					<Button scheme="g" variant="ghost" size={28} icon="content_copy" aria-label={m.gateways_host_key_copy()} onclick={copyHostKey} />
+				</Tooltip>
+			{:else}{m.gateways_host_key_unreadable()}{/if}
 		</PropertyRow>
 		<RelaySwitch {pool} {reload} />
 	</div>

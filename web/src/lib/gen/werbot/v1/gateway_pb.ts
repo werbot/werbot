@@ -57,7 +57,8 @@ export type Gateway = Message<"werbot.v1.Gateway"> & {
   sshAddress: string;
 
   /**
-   * pool host key in authorized_keys format
+   * pool host key in authorized_keys format; empty when the server cannot read
+   * it, and in the answer of CreateGateway: do not trust the pool on first use
    *
    * @generated from field: string host_key = 8;
    */

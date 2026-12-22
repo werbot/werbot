@@ -56,7 +56,8 @@ func (g *Gateways) issue(csrDER []byte, gatewayID, instanceID uuid.UUID) ([]byte
 
 // Enroll spends one use of the join token and registers a new instance of its
 // pool. Any failure after the spend rolls it back, also a gateway version the
-// server does not accept, which only the holder of a valid token learns.
+// server does not accept, which only the holder of a valid token learns. A host
+// key that cannot be opened spends nothing: the pool never gets another one.
 func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, error) {
 	hash, fingerprint, ok := parseJoinToken(r.JoinToken)
 	if !ok {
@@ -74,9 +75,13 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 	if connectors == nil {
 		connectors = []string{}
 	}
-	out := Enrollment{CAPEM: g.ca.RootPEM()}
+	hostKey, err := g.enrollHostKey(ctx, hash)
+	if err != nil {
+		return Enrollment{}, err
+	}
+	out := Enrollment{CAPEM: g.ca.RootPEM(), HostKeyPEM: hostKey}
 	// The organization is known only after the token is spent.
-	err := dbx.System(ctx, g.pool, dbx.ReasonEnroll, func(tx pgx.Tx) error {
+	err = dbx.System(ctx, g.pool, dbx.ReasonEnroll, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		tok, err := st.SpendJoinToken(ctx, hash)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -99,13 +104,6 @@ func (g *Gateways) Enroll(ctx context.Context, r EnrollRequest) (Enrollment, err
 		if err := st.CreateInstance(ctx, dbq.CreateInstanceParams{ID: instanceID, GatewayID: tok.GatewayID, OrgID: tok.OrgID,
 			Hostname: r.Hostname, CertSerial: cert.SerialNumber.Text(16), CertExpiresAt: cert.NotAfter,
 			Version: r.Version, Connectors: connectors, ClientIp: ip}); err != nil {
-			return err
-		}
-		key, err := st.GetGatewayHostKey(ctx, dbq.GetGatewayHostKeyParams{ID: tok.GatewayID, OrgID: tok.OrgID})
-		if err != nil {
-			return err
-		}
-		if out.HostKeyPEM, err = g.box.Open(key.HostKeyCiphertext, key.HostKeyKeyID); err != nil {
 			return err
 		}
 		out.GatewayID, out.InstanceID, out.CertPEM = tok.GatewayID, instanceID, certPEM

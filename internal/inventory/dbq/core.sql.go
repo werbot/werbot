@@ -435,27 +435,6 @@ func (q *Queries) DeleteResourcePreset(ctx context.Context, arg DeleteResourcePr
 	return result.RowsAffected(), nil
 }
 
-const getGatewayHostKey = `-- name: GetGatewayHostKey :one
-SELECT host_key_ciphertext, host_key_key_id FROM gateway WHERE id = $1 AND org_id = $2
-`
-
-type GetGatewayHostKeyParams struct {
-	ID    uuid.UUID
-	OrgID uuid.UUID
-}
-
-type GetGatewayHostKeyRow struct {
-	HostKeyCiphertext []byte
-	HostKeyKeyID      string
-}
-
-func (q *Queries) GetGatewayHostKey(ctx context.Context, arg GetGatewayHostKeyParams) (GetGatewayHostKeyRow, error) {
-	row := q.db.QueryRow(ctx, getGatewayHostKey, arg.ID, arg.OrgID)
-	var i GetGatewayHostKeyRow
-	err := row.Scan(&i.HostKeyCiphertext, &i.HostKeyKeyID)
-	return i, err
-}
-
 const getGatewayIDByName = `-- name: GetGatewayIDByName :one
 SELECT id FROM gateway WHERE org_id = $1 AND name = $2
 `
@@ -508,6 +487,33 @@ func (q *Queries) GetInstanceGatewayID(ctx context.Context, id uuid.UUID) (uuid.
 	var gateway_id uuid.UUID
 	err := row.Scan(&gateway_id)
 	return gateway_id, err
+}
+
+const getJoinTokenHostKey = `-- name: GetJoinTokenHostKey :one
+SELECT g.id AS gateway_id, g.org_id, g.host_key_ciphertext, g.host_key_key_id
+FROM gateway_join_token t
+JOIN gateway g ON g.id = t.gateway_id AND g.org_id = t.org_id
+WHERE t.token_hash = $1 AND t.uses < t.max_uses AND t.expires_at > now() AND t.revoked_at IS NULL
+`
+
+type GetJoinTokenHostKeyRow struct {
+	GatewayID         uuid.UUID
+	OrgID             uuid.UUID
+	HostKeyCiphertext []byte
+	HostKeyKeyID      string
+}
+
+// The host key of the pool of a token that can be spent; SpendJoinToken decides.
+func (q *Queries) GetJoinTokenHostKey(ctx context.Context, tokenHash []byte) (GetJoinTokenHostKeyRow, error) {
+	row := q.db.QueryRow(ctx, getJoinTokenHostKey, tokenHash)
+	var i GetJoinTokenHostKeyRow
+	err := row.Scan(
+		&i.GatewayID,
+		&i.OrgID,
+		&i.HostKeyCiphertext,
+		&i.HostKeyKeyID,
+	)
+	return i, err
 }
 
 const getResource = `-- name: GetResource :one

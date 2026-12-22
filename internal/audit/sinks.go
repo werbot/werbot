@@ -14,20 +14,20 @@ import (
 
 	"github.com/werbot/werbot/internal/audit/dbq"
 	"github.com/werbot/werbot/internal/audit/export"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/principal"
-	"github.com/werbot/werbot/internal/platform/secretbox"
 	"github.com/werbot/werbot/sdk"
 )
 
 // Sinks manages the audit export sinks of an organization. Their secrets
-// are sealed by box and leave it only as HasSecret.
+// are sealed with the key of the organization and leave it only as HasSecret.
 type Sinks struct {
 	pool    *pgxpool.Pool
-	box     *secretbox.Box
+	keys    *orgkey.Keys
 	formats map[string]export.Format
 	kinds   *export.Registry
 	license export.GrantFunc
@@ -36,9 +36,9 @@ type Sinks struct {
 // NewSinks returns the sink API over pool; formats are the sink formats
 // Test uses (Formats), kinds the sink kinds, license what an organization
 // may use of a module kind's feature (nil grants nothing).
-func NewSinks(pool *pgxpool.Pool, box *secretbox.Box, formats map[string]export.Format, kinds *export.Registry,
+func NewSinks(pool *pgxpool.Pool, keys *orgkey.Keys, formats map[string]export.Format, kinds *export.Registry,
 	license export.GrantFunc) *Sinks {
-	return &Sinks{pool: pool, box: box, formats: formats, kinds: kinds, license: license}
+	return &Sinks{pool: pool, keys: keys, formats: formats, kinds: kinds, license: license}
 }
 
 // Sink is one sink as the API shows it: never its secret. A core kind
@@ -88,7 +88,7 @@ func (s *Sinks) Create(ctx context.Context, p principal.Principal, in Sink, secr
 	}
 	arg := dbq.CreateSinkParams{OrgID: p.OrgID, Name: in.Name, Kind: in.Kind, Format: in.Format, Categories: in.Categories,
 		Config: config, Enabled: in.Enabled, CreatedBy: &p.UserID}
-	if arg.SecretCiphertext, arg.KeyID, err = s.seal(sec); err != nil {
+	if arg.SecretCiphertext, arg.KeyID, err = s.seal(ctx, p.OrgID, in.Name, sec); err != nil {
 		return Sink{}, "", err
 	}
 	var out Sink
@@ -111,8 +111,10 @@ func (s *Sinks) Create(ctx context.Context, p principal.Principal, in Sink, secr
 }
 
 // Update replaces sink in.ID of the organization of p with in; the kind
-// never changes. An empty secret keeps the stored one, as sealed
-// (audit_sink.update). It waits for a running export of the sink.
+// never changes. An empty secret keeps the stored one and does not write it
+// (audit_sink.update); one that can never be opened again is replaced by a new
+// secret, and does not keep the sink from being disabled. It waits for a running
+// export of the sink.
 func (s *Sinks) Update(ctx context.Context, p principal.Principal, in Sink, secret string) (Sink, error) {
 	arg := dbq.UpdateSinkParams{ID: in.ID, OrgID: p.OrgID, Name: in.Name, Format: in.Format, Categories: in.Categories, Enabled: in.Enabled}
 	grants := s.grants(ctx, p.OrgID)
@@ -129,18 +131,8 @@ func (s *Sinks) Update(ctx context.Context, p principal.Principal, in Sink, secr
 		if arg.Config, err = configOf(in); err != nil {
 			return err
 		}
-		sec, err := s.updatedSecret(cur, in, arg.Config, secret)
-		if err == nil {
-			err = s.validate(k, in.Format, arg.Config, sec)
-		}
-		if err != nil {
+		if arg.SecretCiphertext, arg.KeyID, err = s.checkUpdate(ctx, p.OrgID, k, cur, in, arg.Config, secret); err != nil {
 			return err
-		}
-		arg.SecretCiphertext, arg.KeyID = cur.SecretCiphertext, cur.KeyID
-		if secret != "" {
-			if arg.SecretCiphertext, arg.KeyID, err = s.seal(sec); err != nil {
-				return err
-			}
 		}
 		if err := q.UpdateSink(ctx, arg); err != nil {
 			return err
