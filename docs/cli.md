@@ -49,7 +49,7 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 
 `ssh`, `ssh-config` and `connect` use only the resources you can open. `werbot ssh` to a resource you can only request fails with `resource <r> is not accessible; run werbot request <r>`.
 
-A resource without a gateway address fails with `gateway address for <resource> is not set; ask an admin to set it on the Gateways page` ([gateway.md](gateway.md#ssh-address)).
+A resource without a gateway address fails with `gateway address for <resource> is not set; ask an admin to set it on the Gateways page` ([gateway.md](gateway.md#ssh-address)). A resource that never uses a gateway, such as `gcp_console` or `azure_portal`, fails with `resource <resource> has no gateway session; open it in the web interface`.
 
 ## Access requests
 

@@ -131,9 +131,10 @@ RETURNING id;
 SELECT id FROM gateway WHERE org_id = @org_id AND name = @name;
 
 -- name: AssignUnpooledResources :execrows
--- Only while gateway_id is the single pool of the organization.
+-- Only while gateway_id is the single pool of the organization; a resource of
+-- a type without gateway sessions (kindless_types) stays without a pool.
 UPDATE resource r SET gateway_id = @gateway_id::uuid, updated_at = now()
-WHERE r.org_id = @org_id AND r.gateway_id IS NULL
+WHERE r.org_id = @org_id AND r.gateway_id IS NULL AND r.type <> ALL(@kindless_types::text[])
   AND (SELECT count(*) FROM gateway g WHERE g.org_id = @org_id) = 1;
 
 -- name: ListGateways :many

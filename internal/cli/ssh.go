@@ -20,10 +20,14 @@ import (
 	"github.com/werbot/werbot/internal/connectcli"
 )
 
-// gatewayAddr splits the ssh_address of r into host and port.
+// gatewayAddr splits the ssh_address of r into host and port. Without one the
+// error says where to go: a type without kinds never has a gateway.
 func gatewayAddr(r *werbotv1.AccessibleResource) (host, port string, err error) {
 	addr := r.GetSshAddress()
-	if addr == "" {
+	switch {
+	case addr == "" && len(r.GetKinds()) == 0:
+		return "", "", fmt.Errorf("resource %s has no gateway session; open it in the web interface", r.GetName())
+	case addr == "":
 		return "", "", fmt.Errorf("gateway address for %s is not set; ask an admin to set it on the Gateways page", r.GetName())
 	}
 	return net.SplitHostPort(addr) // the server stores host:port only

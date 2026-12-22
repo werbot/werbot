@@ -1,0 +1,23 @@
+syntax = "proto3";
+package werbot.connector.azure_portal.v1;
+
+// Config is the Azure portal as a SAML service provider: a Microsoft Entra
+// tenant that trusts the organization's SAML identity provider for guests.
+message Config {
+  // SAML entity ID of Microsoft Entra ID: the audience of the assertion
+  // (1–1024 characters); "" → https://login.microsoftonline.com/<tenant_id>/
+  // when tenant_id is a tenant id, required when it is a domain
+  string sp_entity_id = 1;
+  // https URL the signed response is posted to: host required, no userinfo or
+  // fragment, ≤ 2048 bytes; "" → https://login.microsoftonline.com/login.srf
+  string acs_url = 2;
+  // "" → urn:oasis:names:tc:SAML:2.0:nameid-format:persistent (the user id);
+  // or the 1.1 formats emailAddress (the email) and unspecified (the user id)
+  string name_id_format = 3;
+  // assertion attributes by name (1–256 characters, ≤ 16): the value is the
+  // source email | name | groups | user_id | org_id; none → the emailaddress
+  // claim with the email
+  map<string, string> attributes = 4;
+  // the tenant the portal opens: a tenant id (UUID) or a domain of the tenant
+  string tenant_id = 5;
+}

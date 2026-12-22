@@ -62,26 +62,6 @@ func notFound(err error) error {
 	return err
 }
 
-// pickGateway keeps an explicit pool; without one: no pools → NULL,
-// the only pool → it, several → ErrInvalidArgument. The shared lock makes a
-// concurrent first pool wait for this transaction, then take its resource.
-func pickGateway(ctx context.Context, st Store, orgID uuid.UUID, id *uuid.UUID) (*uuid.UUID, error) {
-	if id != nil {
-		return id, nil
-	}
-	if err := st.LockOrgPoolsShared(ctx, orgID); err != nil {
-		return nil, err
-	}
-	ids, err := st.OrgGatewayIDs(ctx, orgID)
-	switch {
-	case err != nil || len(ids) == 0:
-		return nil, err
-	case len(ids) == 1:
-		return &ids[0], nil
-	}
-	return nil, invalid("gateway_id is required")
-}
-
 func (s *Service) get(ctx context.Context, st Store, orgID, id uuid.UUID) (Resource, error) {
 	r, err := st.GetResource(ctx, dbq.GetResourceParams{ID: id, OrgID: orgID})
 	if err != nil {
@@ -138,7 +118,7 @@ func (s *Service) createResource(ctx context.Context, st Store, tx pgx.Tx, orgID
 	if err != nil {
 		return Resource{}, err
 	}
-	gw, err := pickGateway(ctx, st, orgID, in.GatewayID)
+	gw, err := pickGateway(ctx, st, orgID, t.Name, in.GatewayID)
 	if err != nil {
 		return Resource{}, err
 	}
@@ -180,7 +160,7 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 		if err := checkSubdomain(cmp.Or(in.Config, cur.Config), in.Name); err != nil {
 			return err
 		}
-		gw, err := pickGateway(ctx, st, orgID, in.GatewayID)
+		gw, err := pickGateway(ctx, st, orgID, cur.Type, in.GatewayID)
 		if err != nil {
 			return err
 		}
@@ -275,23 +255,4 @@ func (s *Service) list(ctx context.Context, orgID uuid.UUID, gatewayID *uuid.UUI
 // List returns resources by name, only those carrying every label of labelFilter.
 func (s *Service) List(ctx context.Context, orgID uuid.UUID, labelFilter map[string]string) ([]Resource, error) {
 	return s.list(ctx, orgID, nil, labelFilter)
-}
-
-// ResourcesForGateway returns the resources served by gatewayID.
-func (s *Service) ResourcesForGateway(ctx context.Context, orgID, gatewayID uuid.UUID) ([]Resource, error) {
-	return s.list(ctx, orgID, &gatewayID, nil)
-}
-
-// OwnedBy reports whether resourceID is served by the pool gatewayID and, if
-// it is, the resource type from its row.
-func (s *Service) OwnedBy(ctx context.Context, orgID, gatewayID, resourceID uuid.UUID) (typ string, ok bool, err error) {
-	p, _ := principal.From(ctx)
-	err = dbx.ReadInOrg(s.pool, orgID, p.UserID, func(r *dbx.Read) (err error) {
-		typ, err = newStore(r).ResourceTypeOwnedBy(ctx, dbq.ResourceTypeOwnedByParams{ID: resourceID, OrgID: orgID, GatewayID: &gatewayID})
-		return err
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	return typ, err == nil, err
 }

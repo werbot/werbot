@@ -15,18 +15,20 @@ import (
 
 const assignUnpooledResources = `-- name: AssignUnpooledResources :execrows
 UPDATE resource r SET gateway_id = $1::uuid, updated_at = now()
-WHERE r.org_id = $2 AND r.gateway_id IS NULL
+WHERE r.org_id = $2 AND r.gateway_id IS NULL AND r.type <> ALL($3::text[])
   AND (SELECT count(*) FROM gateway g WHERE g.org_id = $2) = 1
 `
 
 type AssignUnpooledResourcesParams struct {
-	GatewayID uuid.UUID
-	OrgID     uuid.UUID
+	GatewayID     uuid.UUID
+	OrgID         uuid.UUID
+	KindlessTypes []string
 }
 
-// Only while gateway_id is the single pool of the organization.
+// Only while gateway_id is the single pool of the organization; a resource of
+// a type without gateway sessions (kindless_types) stays without a pool.
 func (q *Queries) AssignUnpooledResources(ctx context.Context, arg AssignUnpooledResourcesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, assignUnpooledResources, arg.GatewayID, arg.OrgID)
+	result, err := q.db.Exec(ctx, assignUnpooledResources, arg.GatewayID, arg.OrgID, arg.KindlessTypes)
 	if err != nil {
 		return 0, err
 	}

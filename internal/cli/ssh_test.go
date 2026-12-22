@@ -34,7 +34,7 @@ func TestSSHArgs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"-p", "22", "alice+db@2001:db8::1"}, got[len(got)-3:])
 
-	_, err = sshArgs(dir, "/usr/local/bin/werbot", &werbotv1.AccessibleResource{Name: "db"}, "alice", nil)
+	_, err = sshArgs(dir, "/usr/local/bin/werbot", &werbotv1.AccessibleResource{Name: "db", Kinds: []string{"terminal"}}, "alice", nil)
 	assert.EqualError(t, err, "gateway address for db is not set; ask an admin to set it on the Gateways page")
 }
 

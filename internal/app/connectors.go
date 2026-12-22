@@ -1,7 +1,9 @@
 package app
 
 import (
+	_ "github.com/werbot/werbot/internal/connector/azure_portal"   // registers the azure_portal resource type
 	_ "github.com/werbot/werbot/internal/connector/elasticsearch"  // registers the elasticsearch resource type
+	_ "github.com/werbot/werbot/internal/connector/gcp_console"    // registers the gcp_console resource type
 	_ "github.com/werbot/werbot/internal/connector/mcp"            // registers the mcp resource type
 	_ "github.com/werbot/werbot/internal/connector/mongodb"        // registers the mongodb resource type
 	_ "github.com/werbot/werbot/internal/connector/mysql"          // registers the mysql resource type

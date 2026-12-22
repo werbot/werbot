@@ -111,20 +111,20 @@ func (g *Gateways) newHostKey() (ciphertext []byte, keyID string, err error) {
 	return g.box.Seal(pem.EncodeToMemory(blk))
 }
 
-// poolCreated hands unassigned resources to the first pool of the organization and audits the pool.
+// poolCreated hands unassigned resources to the first pool of the organization, except those of types without kinds, and audits the pool.
 // The lock waits for transactions that saved a resource without a pool (see pickGateway).
 func poolCreated(ctx context.Context, st Store, tx pgx.Tx, a actor, orgID, id uuid.UUID, name string) error {
 	if err := st.LockOrgPools(ctx, orgID); err != nil {
 		return err
 	}
-	if _, err := st.AssignUnpooledResources(ctx, dbq.AssignUnpooledResourcesParams{GatewayID: id, OrgID: orgID}); err != nil {
+	if _, err := st.AssignUnpooledResources(ctx, dbq.AssignUnpooledResourcesParams{GatewayID: id, OrgID: orgID, KindlessTypes: kindlessTypes()}); err != nil {
 		return err
 	}
 	return a.audit(ctx, tx, orgID, "gateway.create", "gateway", id, map[string]any{"name": name})
 }
 
 // Create adds a pool with a new host key. The first pool of the organization
-// takes every resource without one.
+// takes every resource without one, except those of types without kinds.
 func (g *Gateways) Create(ctx context.Context, name string) (Gateway, error) {
 	if n := utf8.RuneCountInString(name); n < 1 || n > maxGatewayName {
 		return Gateway{}, invalid("gateway name must be 1 to %d characters", maxGatewayName)
