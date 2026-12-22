@@ -123,6 +123,7 @@ The guarded actions:
 - resource credentials: set, clear, clear the host key;
 - organization settings;
 - the own recording bucket: set, remove ([organization-data.md](organization-data.md#own-recording-bucket));
+- an export of the organization: start, download ([organization-data.md](organization-data.md#start-and-download)). The page asks for the factor before it starts the download; the link itself answers 403 without a fresh one;
 - identity providers: create, update, delete ([sso.md](sso.md));
 - verified domains: add, verify, delete ([sso.md](sso.md#verified-domains));
 - the installation: create an organization, change the installation settings, delete an account ([organizations.md](organizations.md)); the Enterprise license: upload, delete.

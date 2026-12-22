@@ -2,6 +2,17 @@
 
 Werbot sends its audit log, session events and the query log of database, SFTP and MCP sessions to your SIEM or log pipeline. Owners and admins manage the export sinks on the web UI page **Organization → Audit export** (`/settings/audit-export`) or through `AuditSinkService`. Creating, changing, deleting a sink and moving its cursor need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) when the user has one. A sink exports the events of its organization only: events of the installation (`instance.*`, `license.set`, `license.delete`) belong to no organization, and instance admins read them on **Instance, Audit log** ([organizations.md](organizations.md#audit)).
 
+This page is about sending events to another system all the time. To get a copy of everything an organization has, an owner makes an [export of the organization](organization-data.md#export). The two do not depend on each other:
+
+| | Audit export | Export of the organization |
+| --- | --- | --- |
+| Runs | All the time, for each enabled sink | Once for each start, at most one in 24 hours |
+| Has | Audit events, session events and logged queries that are new since the sink was created or [reset](#reset) | All tables of the organization, the whole audit log and all logged queries that retention has kept, and the session recordings |
+| Goes to | Your receiver, in the format of the sink | One `tar.gz` file that an owner downloads, with the rows as JSON lines |
+| Who | Owners and admins | Owners only |
+
+An export of the organization does not move the cursor of a sink and does not replace one: it has no OCSF format, and it is deleted after 7 days. Its own events `org_export.*` go to the sinks with the category `audit`.
+
 ## Sinks
 
 | Kind | Transport | Formats |

@@ -54,7 +54,7 @@ const fields: Record<string, StorageField> = {
 	access_key: 'accessKey',
 	secret_access_key: 'secretAccessKey'
 };
-const operations: Record<string, () => string> = { put: m.orgdata_check_put, get: m.orgdata_check_get, delete: m.orgdata_check_delete };
+const operations: Record<string, () => string> = { put: m.orgdata_check_put, get: m.orgdata_check_get, delete: m.orgdata_check_delete, list: m.orgdata_check_list };
 
 /**
  * What a refused save says: the text of one field, or of a failed check of the
@@ -63,7 +63,7 @@ const operations: Record<string, () => string> = { put: m.orgdata_check_put, get
 export function saveProblem(e: unknown): { field?: StorageField; text: string } | null {
 	const c = ConnectError.from(e);
 	const reason = c.code === Code.InvalidArgument ? String(serverText(c)) : '';
-	const check = /^storage check failed: (put|get|delete): (.+)$/.exec(reason);
+	const check = /^storage check failed: (put|get|delete|list): (.+)$/.exec(reason);
 	if (check) return { text: m.orgdata_check_failed({ operation: operations[check[1]](), code: check[2] }) };
 	const [, name, text] = /^(\w+): (.+)$/.exec(reason) ?? [];
 	// the server refuses many spellings of an address with one short text

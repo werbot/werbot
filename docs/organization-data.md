@@ -140,3 +140,98 @@ A new secret, access key or region takes effect at once. The endpoint, the bucke
 While a bucket is set, the page counts the recordings of that bucket only, not those of earlier ones. Without a bucket it counts the recordings of all own buckets. The dialog that changes or removes the bucket names the number.
 
 A session that is running during the change keeps its recording in the gateway until the old settings return. It ends with `recording_unavailable` once its unsent data passes 64 MiB. If the old settings never return, what an ended session has not sent stays in the gateway spool: it counts against `WERBOT_GATEWAY_SPOOL_MAX` and can hold new chunks of the organization back by up to 30 s ([failure-modes.md](failure-modes.md#failure-matrix)). Change or remove the bucket while no session of the organization is being recorded.
+
+## Export
+
+An owner can get a copy of the data of the organization as one `tar.gz` file: **Organization → Organization data**, **Start export**. Admins and members do not see the section, and the server refuses them.
+
+### What is in it
+
+| Path | Content |
+| --- | --- |
+| `README.md` | The description of this archive: its format, what is missing and how to check it |
+| `tables/*.ndjson` | The rows of the organization: members, resources, policies, sessions, settings and the rest, one file for each table |
+| `audit/<YYYY-MM>.ndjson` | The audit log, one file for each month (UTC) |
+| `queries/<YYYY-MM>.ndjson` | The query log of database, SFTP and MCP sessions, one file for each month (UTC) |
+| `recordings/<session id>/` | The signed manifest and the chunks of a session recording, not encrypted |
+| `manifest.json` | The files with their SHA-256, `complete`, and the recordings that were skipped |
+
+The archive does not have:
+
+- the secrets that Werbot stores: passwords, private keys, tokens, their hashes and the encryption keys. Some settings that can hide a secret are shortened or left out; `README.md` names them;
+- the recordings of sessions that were still running when the export listed the recordings. No list in the archive names them;
+- what the retention of the organization has deleted;
+- a recording that Werbot could not read. The next section is about these.
+
+**The archive can still hold secrets.** Recordings show what people typed and saw, logged queries have their text, and the audit log has commands and reasons as people wrote them. The file is not encrypted once you have downloaded it. Keep it as safe as the systems it is about.
+
+### Exports that are not complete
+
+One recording that cannot be read does not stop the export. Werbot leaves it out, lists it, and the page shows **Not complete** with the number instead of **Ready**. Such an archive is not a full copy of the recordings. Read `manifest.json` in it: `complete` is `false`, and `skipped_recordings` has the session id and the reason for each recording.
+
+| Reason | Meaning |
+| --- | --- |
+| `storage_removed` | The recording lies in a storage that is not configured now, such as an own bucket that was removed or replaced |
+| `key_lost` | The data key of the recording is lost or was replaced |
+| `chunk_missing` | The storage does not have all parts of the recording |
+| `chain_mismatch` | The recording is damaged |
+| `not_finished` | The session has ended, but its gateway never delivered the end of the recording |
+
+`complete` is `true` when nothing was skipped. It says nothing about sessions of which Werbot never got a recording. For `storage_removed`, set the old bucket again; for `key_lost`, [restore the key](#restore-a-lost-key). Then make a new export.
+
+### Start and download
+
+Starting an export needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). Werbot makes the export in the background, which can take hours; you can leave the page. One export is possible in 24 hours, counted from the start of the last one. An export that failed does not count. The page shows the time of the next possible start, and the API answers `next export possible at <time>: too many requests`.
+
+A ready export can be downloaded for 7 days, by any owner, as often as needed. Each download needs a fresh second factor too:
+
+- The page asks for the factor when the last one is more than 5 minutes old, then the browser gets the file. Starting the same download again later asks again.
+- A download that runs goes on, however long it takes. It ends when the client takes no data for 5 minutes, and when the server that sends it stops.
+- There are no byte ranges: a download that broke off starts again from the beginning. A file that was cut is shorter than the size the server announced, so the browser reports it as failed.
+- Each server sends at most 2 downloads of one organization at once. A third one gets the status 503.
+- The address `/api/exports/<export id>` works only with the browser session of an owner, not with a CLI or agent token.
+
+The server answers 503 with `the export cannot be read now` while the storage does not answer. It answers the same for good when the export lies in an own bucket that was changed or removed: set the old bucket again within the 7 days, or make a new export.
+
+The start, the end and each download are in the audit log as `org_export.start`, `org_export.ready` or `org_export.failed`, and `org_export.download`. `org_export.ready` and `org_export.download` have `complete` and the number of skipped recordings.
+
+### Where it is stored
+
+The export goes to the storage that new recordings of the organization go to: that of the installation, or the [own bucket](#own-recording-bucket). Its object key is `<export id>/export.tar.gz` under `orgs/<organization id>/exports/`, or under `<prefix><organization id>/exports/` in an own bucket. It is encrypted with a key derived from the data key of the organization, so the file cannot be read straight from the storage. The size on the page is that of the encrypted file.
+
+After 7 days the export is **Expired** and Werbot deletes its file, normally within an hour. A file that a default retention of the bucket locks stays until the lock ends. A file in an own bucket that was changed or removed stays there: Werbot does not delete it.
+
+A server that is killed during the upload can leave parts of it in an S3 bucket, where no list of objects shows them. Add the lifecycle rule for incomplete uploads to an own bucket too ([scaling.md](scaling.md#session-recordings)).
+
+### Limits and failures
+
+- An attempt may take 6 hours.
+- `manifest.json` may have 64 MiB, which is enough for about 400,000 recordings.
+- In an S3 storage the encrypted file may have 312 GiB (10,000 parts of 32 MiB).
+- The server that makes the export needs free space in `WERBOT_DATA_DIR` for the largest table, the largest month of events or the largest recording of the organization, not for the whole archive ([scaling.md](scaling.md#postgresql)).
+
+An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hours, from the beginning. An attempt that was too slow or too large is not made again. Then the export is **Failed** with one of these codes:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `timeout` | An attempt took more than 6 hours, or the storage did not answer in time | Check the storage, then start a new export |
+| `too_large` | The archive is over one of the limits above | A shorter retention of recordings makes the next export smaller |
+| `key_lost` | The data key of the organization is lost or was replaced | [Restore the key](#restore-a-lost-key) |
+| `interrupted` | The server crashed in the last attempt, or the job was cancelled | Start a new export |
+| `failed` | Anything else | Look for `organization export failed` in the server log |
+| Any other | The code of a request to the storage, such as `AccessDenied` or `dns` | Check the bucket and its permissions |
+
+A server that is stopped gives its export back, and another one, or the same one after its start, begins it again at once. After a crash the export goes on as **Running** and begins again after more than 6 hours ([scaling.md](scaling.md#postgresql)).
+
+### Check the archive
+
+`README.md` in the archive has the commands. They do not need Werbot. They check:
+
+1. The files against the SHA-256 in `manifest.json`.
+2. Each recording against its own signed manifest: the number of chunks, their size, the hash chain and the signature.
+
+`manifest.json` of the archive is not signed, so the first check finds damage but does not prove where the archive comes from. The signature of a recording does, when you compare its `public_key` with the key of the installation. The operator reads the public half in the database and gives it to you in another way than with the archive:
+
+```sql
+SELECT encode(public_key, 'base64') FROM signing_key;
+```

@@ -1,11 +1,11 @@
-import { create, toBinary, type DescMessage, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { expect, test, type Page } from '@playwright/test';
 import { DeleteStorageResponseSchema, GetStorageResponseSchema, SetStorageResponseSchema } from '../src/lib/gen/werbot/v1/organization_pb';
 import { GetFeaturesResponseSchema } from '../src/lib/gen/werbot/v1/system_pb';
 import en from '../messages/en.json' with { type: 'json' };
 import { BOB, loginAsOwner, loginWithNext } from './support/auth';
-import { rpc } from './support/rpc';
+import { fits } from './support/dialog';
+import { answer, rpc } from './support/rpc';
 import { shot } from './support/screens';
 
 const PAGE = '/settings/organization';
@@ -15,10 +15,6 @@ const STORAGE = { endpoint: 'https://s3.example.test', bucket: 'recordings', pre
 const screen = (page: Page, name: string) => shot(page, `sdd/stage47-org-data/screens/47b-storage-${name}.png`);
 const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-
-async function answer<S extends DescMessage>(page: Page, url: string, schema: S, init: () => MessageInitShape<S>) {
-	await page.route(url, (r) => r.fulfill({ status: 200, contentType: 'application/proto', body: Buffer.from(toBinary(schema, create(schema, init()))) }));
-}
 
 // a bucket the e2e server cannot have: it takes no private address. The mocks keep it as the server would.
 async function savedBucket(page: Page) {
@@ -33,22 +29,6 @@ async function savedBucket(page: Page) {
 async function open(page: Page) {
 	await page.goto(PAGE);
 	await expect(page.getByRole('heading', { name: en.orgdata_title, exact: true })).toBeVisible();
-}
-
-// neither the dialog nor its body scrolls at the 1280x720 of the project
-async function fits(page: Page, title: string) {
-	const dialog = page.getByRole('dialog', { name: title });
-	await expect(dialog).toBeVisible();
-	// the fade and the scale of the dialog have ended, so the check and the screenshot see it as it stays
-	await expect.poll(() => dialog.evaluate((el) => el.parentElement!.getAnimations({ subtree: true }).length)).toBe(0);
-	const overflow = await dialog.evaluate((el) =>
-		[el, ...el.querySelectorAll('*')].filter((n) => getComputedStyle(n).overflowY !== 'visible' && n.scrollHeight > n.clientHeight + 1).map((n) => n.className)
-	);
-	expect(overflow).toEqual([]);
-	expect(page.viewportSize()).toEqual({ width: 1280, height: 720 });
-	const box = (await dialog.boundingBox())!;
-	expect(box.y + box.height).toBeLessThanOrEqual(720);
-	return dialog;
 }
 
 test('a refused address stands at its field and a failed check is a toast', async ({ page }) => {

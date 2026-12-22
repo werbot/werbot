@@ -3,17 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { choose } from './support/select';
 import { BOB, loginAsOwner, loginWithNext } from './support/auth';
-import { rpc } from './support/rpc';
+import { removeFactors, rpc } from './support/rpc';
 import { totp } from './support/totp';
 import { addVirtualAuthenticator } from './support/webauthn';
-
-const FACTORS = 'werbot.v1.MFAService';
-
-// Removes every factor the signed-in user has, so later specs sign in with a password alone.
-async function removeFactors(page: Page) {
-	const { factors = [] } = await rpc(page, `${FACTORS}/ListFactors`, {});
-	for (const f of factors) await rpc(page, `${FACTORS}/DeleteFactor`, { id: f.id });
-}
 
 async function logout(page: Page) {
 	await rpc(page, 'werbot.v1.AuthService/Logout', {});

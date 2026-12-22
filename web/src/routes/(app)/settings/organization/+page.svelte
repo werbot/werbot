@@ -4,6 +4,9 @@
 	import { Banner, Button, Modal, PropertyRow, SettingsCard, Skeleton } from '#lib/ui/index.js';
 	import { fmtShort } from '#lib/format.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
+	import { ExportList } from '#lib/orgdata/exportList.svelte.js';
+	import ExportSection from '#lib/orgdata/ExportSection.svelte';
+	import { exportLink } from '#lib/orgdata/exports.js';
 	import { needsSecret, recordingsNote, unreadableWarning } from '#lib/orgdata/storage.js';
 	import StorageForm from '#lib/orgdata/StorageForm.svelte';
 	import { StoragePage } from '#lib/orgdata/storagePage.svelte.js';
@@ -12,7 +15,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	const model = new StoragePage();
+	const exports = new ExportList();
 
+	const changeable = $derived(model.loaded && !model.failed && model.owner);
 	const where = $derived(
 		!model.saved
 			? m.orgdata_to_installation()
@@ -27,14 +32,17 @@
 
 <PageHeader title={m.orgdata_title()}>
 	{#snippet toolbar()}
-		{#if model.loaded && !model.failed && model.owner}
-			{#if model.saved}
+		<div class="actions">
+			{#if changeable && model.saved}
 				<Button size={40} scheme="g" variant="plain" iconLeft="trash" disabled={model.busy} onclick={model.askRemove}>{m.orgdata_remove()}</Button>
 			{/if}
-			{#if model.allowed}
+			{#if model.owner && exports.loaded && !exports.failed}
+				<Button size={40} variant="fill" iconLeft="archive" disabled={exports.busy || !!exports.next} onclick={() => (exports.asking = true)}>{m.orgdata_export_start()}</Button>
+			{/if}
+			{#if changeable && model.allowed}
 				<Button size={40} type="submit" form="org-storage" variant="solid" disabled={model.busy}>{m.orgdata_save()}</Button>
 			{/if}
-		{/if}
+		</div>
 	{/snippet}
 </PageHeader>
 <PageBody width={720}>
@@ -72,11 +80,13 @@
 			</div>
 		</SettingsCard>
 	{/if}
+	{#if model.owner}<ExportSection model={exports} />{/if}
 </PageBody>
 
 <Modal open={model.asking === 'change'} onclose={() => (model.asking = '')} title={m.orgdata_change_title()}>
 	<p>{m.orgdata_change_confirm()}</p>
 	<p>{unreadableWarning(model.left)}</p>
+	{#if exports.list.some(exportLink)}<p>{m.orgdata_export_bucket_warning()}</p>{/if}
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (model.asking = '')}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={model.save}>{m.orgdata_save()}</Button>
@@ -86,6 +96,7 @@
 <Modal open={model.asking === 'remove'} onclose={() => (model.asking = '')} title={m.orgdata_remove()}>
 	<p>{m.orgdata_remove_confirm()}</p>
 	{#if model.left > 0n}<p>{unreadableWarning(model.left)}</p>{/if}
+	{#if exports.list.some(exportLink)}<p>{m.orgdata_export_bucket_warning()}</p>{/if}
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (model.asking = '')}>{m.common_cancel()}</Button>
 		<Button size={40} scheme="w" variant="solid" onclick={model.remove}>{m.orgdata_remove()}</Button>
@@ -93,6 +104,14 @@
 </Modal>
 
 <style>
+	/* on a narrow screen the buttons stand below each other */
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--miso-sp-12);
+	}
+
 	.stack {
 		display: flex;
 		flex-direction: column;

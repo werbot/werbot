@@ -66,11 +66,18 @@ test('a refusal of one setting stands at its field', () => {
 });
 
 test('a failed check of the bucket names the operation and the code', () => {
-	for (const [step, words] of [['put', 'writing'], ['get', 'reading'], ['delete', 'deleting']]) {
+	for (const [step, words] of [['put', 'writing'], ['get', 'reading'], ['delete', 'deleting'], ['list', 'listing']]) {
 		const problem = saveProblem(new ConnectError(`storage check failed: ${step}: AccessDenied: invalid argument`, Code.InvalidArgument));
 		expect(problem?.field, step).toBeUndefined();
 		expect(problem?.text, step).toContain('AccessDenied');
 		expect(problem?.text, step).toContain(words);
+	}
+});
+
+test('a refused listing names the permission that is missing', () => {
+	for (const right of ['s3:ListBucket', 's3:ListBucketVersions', 's3:GetBucketVersioning']) {
+		const problem = saveProblem(new ConnectError(`storage check failed: list: AccessDenied (needs ${right}): invalid argument`, Code.InvalidArgument));
+		expect(problem, right).toEqual({ text: `The bucket did not pass the check: listing the bucket failed with AccessDenied (needs ${right}).` });
 	}
 });
 

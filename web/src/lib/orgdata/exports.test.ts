@@ -1,0 +1,68 @@
+import { Code, ConnectError } from '@connectrpc/connect';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { expect, test } from 'vitest';
+import { OrgExportSchema } from '#lib/gen/werbot/v1/organization_pb.js';
+import { exportLink, exportStatus, failureText, nextExport, refusedUntil } from './exports';
+
+const make = (x: MessageInitShape<typeof OrgExportSchema>) => create(OrgExportSchema, x);
+const at = (iso: string) => timestampFromDate(new Date(iso));
+const statuses = ['pending', 'running', 'ready', 'failed', 'expired'];
+
+test('only a ready export has a link', () => {
+	const linked = statuses.filter((status) => exportLink(make({ status, downloadUrl: '/api/exports/1' })));
+	expect(linked).toEqual(['ready']);
+	expect(exportLink(make({ status: 'ready', downloadUrl: '/api/exports/1' }))).toBe('/api/exports/1');
+});
+
+test('the next export is possible a day after the newest one that did not fail', () => {
+	const now = Date.parse('2026-12-22T12:00:00Z');
+	const next = (...list: [string, string][]) => {
+		const t = nextExport(list.map(([status, created]) => make({ status, createdAt: at(created) })), now);
+		return t && timestampDate(t).toISOString();
+	};
+	expect(next()).toBeUndefined();
+	// the server says the second after it, too
+	for (const status of ['pending', 'running', 'ready', 'expired']) expect(next([status, '2026-12-22T10:00:00.400Z']), status).toBe('2026-12-23T10:00:01.000Z');
+	expect(next(['failed', '2026-12-22T11:00:00Z'])).toBeUndefined();
+	expect(next(['failed', '2026-12-22T11:00:00Z'], ['ready', '2026-12-21T13:00:00Z'], ['expired', '2026-12-10T13:00:00Z'])).toBe('2026-12-22T13:00:01.000Z');
+	expect(next(['ready', '2026-12-21T12:00:00Z'])).toBe('2026-12-22T12:00:01.000Z');
+	expect(next(['ready', '2026-12-21T11:59:59Z'])).toBeUndefined();
+});
+
+test('the refusal of a second export names its time, and no other error does', () => {
+	const text = 'next export possible at 2026-12-23T10:00:00Z: too many requests';
+	expect(timestampDate(refusedUntil(new ConnectError(text, Code.ResourceExhausted))!).toISOString()).toBe('2026-12-23T10:00:00.000Z');
+	expect(refusedUntil(new ConnectError(text, Code.Unavailable))).toBeUndefined();
+	expect(refusedUntil(new ConnectError('too many requests', Code.ResourceExhausted))).toBeUndefined();
+	expect(refusedUntil(new ConnectError('next export possible at noon: too many requests', Code.ResourceExhausted))).toBeUndefined();
+});
+
+test('an export without some recordings is never called ready or complete, and says how many', () => {
+	for (const status of [...statuses.filter((s) => s !== 'failed'), 'a later one']) {
+		const shown = exportStatus(make({ status, skippedRecordings: 3 }));
+		expect(shown.label, status).not.toBe('Ready');
+		expect(shown.tone, status).not.toBe('accent');
+		if (status === 'pending' || status === 'running') continue; // the number comes with the end
+		expect(shown.detail, status).toContain('not in the archive: 3');
+		expect(shown.detail, status).toContain('manifest.json');
+	}
+	expect(exportStatus(make({ status: 'ready', skippedRecordings: 3 }))).toMatchObject({ tone: 'alert', label: 'Not complete' });
+	expect(exportStatus(make({ status: 'expired', skippedRecordings: 1 })).label).toBe('Expired, not complete');
+});
+
+test('every other status has a word of its own', () => {
+	const labels = statuses.map((status) => exportStatus(make({ status })).label);
+	expect(labels).toEqual(['Waiting', 'Running', 'Ready', 'Failed', 'Expired']);
+	expect(exportStatus(make({ status: 'ready' }))).toEqual({ tone: 'accent', label: 'Ready', detail: '' });
+});
+
+test('a failed export says why and what to do', () => {
+	const words = { timeout: '6 hours', too_large: 'too much data', key_lost: 'encryption key', interrupted: 'cut off', failed: 'server log' };
+	for (const [code, part] of Object.entries(words)) {
+		expect(exportStatus(make({ status: 'failed', failureCode: code })).detail, code).toContain(part);
+		expect(failureText(code), code).toMatch(/[Aa]sk the operator|Start a new one/);
+	}
+	// also a name that every object has
+	for (const code of ['AccessDenied', 'http 503', 'dns', 'constructor']) expect(failureText(code), code).toContain(`failed with ${code}.`);
+});

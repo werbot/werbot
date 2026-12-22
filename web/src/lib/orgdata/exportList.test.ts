@@ -1,0 +1,247 @@
+import { Code, ConnectError } from '@connectrpc/connect';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { toasts } from '#lib/ui/index.js';
+import { OrgExportSchema, type OrgExport } from '#lib/gen/werbot/v1/organization_pb.js';
+import { ExportList } from './exportList.svelte.js';
+
+const client = vi.hoisted(() => ({ listExports: vi.fn(), startExport: vi.fn(), getExport: vi.fn() }));
+const people = vi.hoisted(() => ({ listMembers: vi.fn() }));
+const stepUp = vi.hoisted(() => vi.fn());
+vi.mock('#lib/api.js', () => ({ orgExports: client, members: people }));
+vi.mock('#lib/stepup.svelte.js', () => ({ requestStepUp: stepUp }));
+
+const NOW = new Date('2026-12-22T12:00:00Z');
+const HOUR = 3_600_000;
+const make = (x: MessageInitShape<typeof OrgExportSchema> = {}, hoursAgo = 0) =>
+	create(OrgExportSchema, { id: 'x1', status: 'ready', bytes: 2048n, createdAt: timestampFromDate(new Date(NOW.getTime() - hoursAgo * HOUR)), requestedBy: 'u1', downloadUrl: '/api/exports/x1', ...x });
+const answers = (...exports: OrgExport[]) => client.listExports.mockResolvedValue({ exports });
+const down = () => new ConnectError('down', Code.Unavailable);
+const later = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const told = () => toasts.map((t) => `${t.tone}: ${t.text}`);
+
+async function opened(...exports: OrgExport[]) {
+	answers(...exports);
+	const model = new ExportList();
+	const leave = model.open();
+	await later(0);
+	client.listExports.mockClear();
+	return { model, leave };
+}
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: NOW });
+	vi.resetAllMocks();
+	toasts.length = 0;
+	client.startExport.mockResolvedValue({});
+	people.listMembers.mockResolvedValue({ members: [{ user: { id: 'u1', login: 'ann' } }] });
+});
+afterEach(() => (vi.useRealTimers(), vi.unstubAllGlobals()));
+
+test('the list refreshes while an export runs and stops at its end', async () => {
+	const { model } = await opened(make({ status: 'pending' }));
+	await later(10_000);
+	expect(client.listExports).toHaveBeenCalledTimes(1);
+	answers(make({ status: 'running' }));
+	await later(20_000);
+	expect(client.listExports).toHaveBeenCalledTimes(3);
+	answers(make());
+	await later(10_000);
+	expect(model.list[0].status).toBe('ready');
+	client.listExports.mockClear();
+	await later(HOUR);
+	expect(client.listExports).not.toHaveBeenCalled();
+});
+
+test('the refresh waits for a slow answer', async () => {
+	await opened(make({ status: 'running' }));
+	client.listExports.mockReturnValue(new Promise(() => {}));
+	await later(HOUR);
+	expect(client.listExports).toHaveBeenCalledTimes(1);
+});
+
+test('the refresh stops when the page is left, also during a request', async () => {
+	const { leave } = await opened(make({ status: 'running' }));
+	leave();
+	await later(HOUR);
+	expect(client.listExports).not.toHaveBeenCalled();
+
+	const second = await opened(make({ status: 'running' }));
+	let reply = (_: unknown) => {};
+	client.listExports.mockReturnValue(new Promise((r) => (reply = r)));
+	await later(10_000);
+	second.leave();
+	reply({ exports: [make({ status: 'running' })] });
+	await later(HOUR);
+	expect(client.listExports).toHaveBeenCalledTimes(1);
+});
+
+test('a start that ends after the page was left begins no refresh', async () => {
+	const { model, leave } = await opened();
+	client.startExport.mockImplementation(async () => (leave(), answers(make({ status: 'pending' })), {}));
+	await model.start();
+	client.listExports.mockClear();
+	await later(HOUR);
+	expect(client.listExports).not.toHaveBeenCalled();
+});
+
+test('a failed refresh keeps the list, says nothing and is made again', async () => {
+	const { model } = await opened(make({ status: 'running' }));
+	client.listExports.mockRejectedValue(down());
+	await later(20_000);
+	expect(client.listExports).toHaveBeenCalledTimes(2);
+	expect(model).toMatchObject({ failed: false, loaded: true });
+	expect(model.list).toHaveLength(1);
+	expect(toasts).toHaveLength(0);
+});
+
+test('a failed load is a toast until a reload succeeds', async () => {
+	client.listExports.mockRejectedValue(down());
+	const model = new ExportList();
+	model.open();
+	await later(0);
+	expect(model.failed).toBe(true);
+	expect(toasts).toHaveLength(1);
+	answers();
+	await model.load();
+	expect(model).toMatchObject({ failed: false, loaded: true });
+});
+
+test('the answer to an older question is dropped', async () => {
+	const { model } = await opened();
+	let old = (_: unknown) => {};
+	client.listExports.mockReturnValueOnce(new Promise((r) => (old = r)));
+	const first = model.load();
+	answers(make({ status: 'pending' }));
+	await model.start();
+	old({ exports: [] });
+	await first;
+	expect(model.list.map((x) => x.status)).toEqual(['pending']);
+});
+
+test('the start is open again once a day has passed', async () => {
+	const { model } = await opened(make({}, 23));
+	expect(model.next).toBeDefined();
+	await later(HOUR - 1000);
+	expect(client.listExports).not.toHaveBeenCalled();
+	await later(2000);
+	expect(client.listExports).toHaveBeenCalledTimes(1);
+	expect(model.next).toBeUndefined();
+	client.listExports.mockClear();
+	await later(48 * HOUR);
+	expect(client.listExports).not.toHaveBeenCalled();
+});
+
+test('a clock far behind makes no loop of requests', async () => {
+	await opened(make({}, -24 * 60));
+	await later(23 * HOUR);
+	expect(client.listExports).not.toHaveBeenCalled();
+});
+
+test('a start closes the dialog and shows the new export', async () => {
+	const { model } = await opened();
+	model.asking = true;
+	client.startExport.mockImplementation(async () => (expect(model).toMatchObject({ asking: false, busy: true }), answers(make({ status: 'pending' })), {}));
+	await model.start();
+	expect(model.list[0].status).toBe('pending');
+	expect(model.busy).toBe(false);
+	expect(told()).toEqual(['success: Export started']);
+});
+
+test('a refused second export tells the time and is no error', async () => {
+	const { model } = await opened();
+	client.startExport.mockRejectedValue(new ConnectError('next export possible at 2026-12-23T10:00:00Z: too many requests', Code.ResourceExhausted));
+	answers(make({ status: 'running' }, 2));
+	await model.start();
+	expect(told()).toEqual([expect.stringMatching(/^neutral: One export a day is possible, the next one at .*2026/)]);
+	expect(model.next).toBeDefined();
+	toasts.length = 0;
+	client.startExport.mockRejectedValue(down());
+	await model.start();
+	expect(told()[0]).toMatch(/^alert: /);
+	expect(model.busy).toBe(false);
+});
+
+// what the server answers to each HEAD of the link, and the downloads the browser began
+function downloads(...answers: number[]) {
+	const asked = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: answers[0] === 200, status: answers.shift() }));
+	const begun: { href: string; download?: string }[] = [];
+	vi.stubGlobal('fetch', asked);
+	vi.stubGlobal('document', { createElement: () => { const a = { href: '', click: () => void begun.push(a) }; return a; } });
+	client.getExport.mockResolvedValue({ export: make() });
+	return { asked, begun };
+}
+
+test('a download with a fresh factor starts the link and asks nothing', async () => {
+	const { model } = await opened(make());
+	const { asked, begun } = downloads(200);
+	await model.download('x1');
+	expect(client.getExport).toHaveBeenCalledWith({ id: 'x1' });
+	expect(asked).toHaveBeenCalledExactlyOnceWith('/api/exports/x1', expect.objectContaining({ method: 'HEAD' }));
+	expect(stepUp).not.toHaveBeenCalled();
+	expect(begun).toEqual([expect.objectContaining({ href: '/api/exports/x1', download: '' })]);
+	expect(model.busy).toBe(false);
+});
+
+test('a download with an old factor asks for one, and the file comes only after it', async () => {
+	const { model } = await opened(make());
+	const { begun } = downloads(403, 200);
+	let confirm = (_: boolean) => {};
+	stepUp.mockReturnValue(new Promise((r) => (confirm = r)));
+	const done = model.download('x1');
+	await later(0);
+	expect(stepUp).toHaveBeenCalledOnce();
+	expect(begun).toHaveLength(0);
+	// a second click while the dialog is open begins nothing
+	await model.download('x1');
+	expect(client.getExport).toHaveBeenCalledOnce();
+	confirm(true);
+	await done;
+	expect(begun).toHaveLength(1);
+	expect(toasts).toHaveLength(0);
+});
+
+test('a download that is cancelled or refused starts no link', async () => {
+	const { model } = await opened(make());
+	let run = downloads(403);
+	stepUp.mockResolvedValue(false);
+	await model.download('x1');
+	expect(run.begun).toHaveLength(0);
+	expect(toasts).toHaveLength(0);
+
+	stepUp.mockResolvedValue(true);
+	for (const codes of [[403, 403], [503], [404]]) {
+		toasts.length = 0;
+		stepUp.mockClear();
+		run = downloads(...codes);
+		await model.download('x1');
+		expect(run.begun, String(codes)).toHaveLength(0);
+		expect(told(), String(codes)).toEqual([expect.stringMatching(/^alert: /)]);
+		expect(stepUp, String(codes)).toHaveBeenCalledTimes(codes[0] === 403 ? 1 : 0);
+		expect(model.busy).toBe(false);
+	}
+});
+
+test('a person who has yet to set up a required factor is refused before the link is asked', async () => {
+	const { model } = await opened(make());
+	const { asked, begun } = downloads(403);
+	client.getExport.mockRejectedValue(new ConnectError('mfa enrollment required', Code.PermissionDenied));
+	await model.download('x1');
+	expect(told()).toEqual([expect.stringMatching(/^alert: /)]);
+	expect(asked).not.toHaveBeenCalled();
+	expect(stepUp).not.toHaveBeenCalled();
+	expect(begun).toHaveLength(0);
+	expect(model.busy).toBe(false);
+});
+
+test('a download of an export that has expired meanwhile shows the new list', async () => {
+	const { model } = await opened(make());
+	const { asked, begun } = downloads(200);
+	client.getExport.mockResolvedValue({ export: make({ status: 'expired', downloadUrl: '' }) });
+	answers(make({ status: 'expired', downloadUrl: '' }));
+	await model.download('x1');
+	expect(asked).not.toHaveBeenCalled();
+	expect(begun).toHaveLength(0);
+	expect(model.list[0].status).toBe('expired');
+});
