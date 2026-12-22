@@ -168,7 +168,7 @@ All pages are on the documentation site: https://docs.werbot.com.
 | Agents | [agents](docs/agents.md) · [mcp-remote](docs/mcp-remote.md) · [mcp-proxy](docs/mcp-proxy.md) |
 | Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
 | Databases | [databases](docs/databases.md) (PostgreSQL, MySQL, MariaDB) · [redis](docs/redis.md) · [mongodb](docs/mongodb.md) · [elasticsearch](docs/elasticsearch.md) |
-| Operations | [gateway](docs/gateway.md) · [gateway-install](docs/gateway-install.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [database-roles](docs/database-roles.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
+| Operations | [gateway](docs/gateway.md) · [gateway-install](docs/gateway-install.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [database-roles](docs/database-roles.md) · [organization-data](docs/organization-data.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
 | Enterprise | [enterprise](docs/enterprise.md) (editions, modules, license) |
 | Migration | [migrate-from-boundary](docs/migrate-from-boundary.md) |
 

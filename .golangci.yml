@@ -353,6 +353,14 @@ linters:
             - github.com/werbot/werbot/internal/tenancy # its own tests
           deny:
             - { pkg: github.com/werbot/werbot/internal, desc: tenancy imports no internal package (River and uuid only) }
+        orgkey:
+          files: ["**/internal/orglife/orgkey/*.go"]
+          list-mode: lax # the allow list below wins over the internal deny; unlisted packages pass
+          allow:
+            - github.com/werbot/werbot/internal/orglife/orgkey # its own tests
+            - github.com/werbot/werbot/internal/platform
+          deny:
+            - { pkg: github.com/werbot/werbot/internal, desc: orgkey is a leaf that domains import; it imports only internal/platform }
         mcpremote:
           files: ["**/internal/mcpremote/*.go", "**/internal/mcpremote/**/*.go"]
           deny:

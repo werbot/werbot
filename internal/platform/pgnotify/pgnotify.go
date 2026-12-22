@@ -20,8 +20,9 @@ import (
 // "<gateway_instance_id>:<session_id>" of a session to terminate, MFAConfirmed
 // "<gateway_instance_id>:<challenge_id>" of a confirmed MFA challenge,
 // LicenseChanged has no payload (the installation license was set, deleted or
-// changed state), OAuthKeyChanged has none (the AS signing keys changed) and
-// OrgPlanChanged carries an org id or "*" (the plans of all orgs changed).
+// changed state), OAuthKeyChanged has none (the AS signing keys changed),
+// OrgPlanChanged carries an org id or "*" (the plans of all orgs changed) and
+// OrgStateChanged an org id (the state of the org changed or its key is gone).
 const (
 	OrgChanged       = "werbot_org_changed"
 	GeoIPChanged     = "werbot_geoip_changed"
@@ -32,6 +33,7 @@ const (
 	LicenseChanged   = "werbot_license_changed"
 	OAuthKeyChanged  = "werbot_oauth_key_changed"
 	OrgPlanChanged   = "werbot_org_plan_changed"
+	OrgStateChanged  = "werbot_org_state_changed"
 )
 
 const (

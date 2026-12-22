@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/limits"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -142,6 +143,20 @@ func onReconnect(resync func(), geoip, license, keys func(string)) func() {
 		geoip("")
 		license("")
 		keys("")
+	}
+}
+
+// orgStateChanged handles werbot_org_state_changed: it forgets the cached key
+// of the organization in the payload, whose stored key may be gone. Any session
+// can NOTIFY: other payloads are logged and dropped.
+func orgStateChanged(keys *orgkey.Keys, logger *slog.Logger) func(payload string) {
+	return func(payload string) {
+		org, err := uuid.Parse(payload)
+		if err != nil || org == uuid.Nil {
+			logger.Warn("ignoring org_state_changed payload", "payload", payload)
+			return
+		}
+		keys.Forget(org)
 	}
 }
 

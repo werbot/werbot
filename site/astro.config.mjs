@@ -22,7 +22,7 @@ export default defineConfig({
         },
         {
           label: 'Operations',
-          items: [{ slug: 'gateway' }, { slug: 'gateway-install' }, { slug: 'web' }, { slug: 'scaling' }, { slug: 'database-roles' }, { slug: 'audit-export' }, { slug: 'vault' }, { slug: 'failure-modes' }, { slug: 'security' }],
+          items: [{ slug: 'gateway' }, { slug: 'gateway-install' }, { slug: 'web' }, { slug: 'scaling' }, { slug: 'database-roles' }, { slug: 'organization-data' }, { slug: 'audit-export' }, { slug: 'vault' }, { slug: 'failure-modes' }, { slug: 'security' }],
         },
         { label: 'Enterprise', items: [{ slug: 'enterprise' }, { autogenerate: { directory: 'enterprise' } }] },
         { label: 'Migration', items: [{ slug: 'migrate-from-boundary' }] },
