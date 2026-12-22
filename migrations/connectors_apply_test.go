@@ -62,6 +62,7 @@ func TestConnectorMigrationsIndependent(t *testing.T) {
 
 	require.NoError(t, db.Migrate(ctx, sqlDB, subset(t, func(v int) bool { return v <= 421 || v >= 1000 })))
 	assert.True(t, tableExists(t, sqlDB, "app_session"))
+	assert.True(t, tableExists(t, sqlDB, "oidc_app_client"))
 	assert.False(t, tableExists(t, sqlDB, "license"), "positive control: the later migrations are not there yet")
 
 	require.NoError(t, db.Migrate(ctx, sqlDB, migrations.FS))
@@ -78,6 +79,7 @@ func TestConnectorMigrationsIndependent(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, tableExists(t, ordered, "app_session"))
 	assert.False(t, tableExists(t, ordered, "gateway_tls_cert"))
+	assert.False(t, tableExists(t, ordered, "oidc_app_client"))
 	assert.True(t, tableExists(t, ordered, "license"), "down touches only the track")
 
 	require.NoError(t, db.Migrate(ctx, ordered, migrations.FS))
@@ -85,7 +87,7 @@ func TestConnectorMigrationsIndependent(t *testing.T) {
 }
 
 // With the isolation stage's function in the database the track calls it for
-// its three tables; a stand-in records the calls (no role is involved).
+// its tables with an organization; a stand-in records the calls (no role is involved).
 func TestTrackMigrationsCallOrgRLS(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := openEmpty(t)
@@ -104,7 +106,7 @@ func TestTrackMigrationsCallOrgRLS(t *testing.T) {
 		got = append(got, tbl)
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, []string{"app_login_code", "app_session", "gateway_tls_cert"}, got)
+	assert.Equal(t, []string{"app_login_code", "app_session", "gateway_tls_cert", "oidc_app_client"}, got)
 }
 
 // A superuser migrator on a fresh database passes up and down while the

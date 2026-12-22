@@ -535,6 +535,7 @@ type OauthAuthRequest struct {
 	Resource       *string
 	ClientKind     string
 	AgentID        *uuid.UUID
+	Nonce          *string
 }
 
 type OauthClientMetadatum struct {
@@ -580,6 +581,19 @@ type OauthSigningKey struct {
 	RotationStartedAt *time.Time
 	CryptoCiphertext  []byte
 	CryptoKeyID       *string
+}
+
+type OidcAppClient struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	ResourceID       uuid.UUID
+	ClientID         string
+	SecretCiphertext []byte
+	KeyID            string
+	RedirectUris     []string
+	Pkce             bool
+	CreatedAt        time.Time
+	RotatedAt        *time.Time
 }
 
 type OneTimeToken struct {
