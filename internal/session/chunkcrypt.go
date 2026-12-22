@@ -40,8 +40,8 @@ func requestLimit(ctx context.Context, kind string) (context.Context, context.Ca
 	return context.WithTimeout(ctx, ownRequestLimit)
 }
 
-// errChunkDamaged is a sealed chunk that is not the one stored at its place.
-var errChunkDamaged = errors.New("chunk does not open")
+// ErrChunkDamaged is a sealed chunk that is not the one stored at its place.
+var ErrChunkDamaged = errors.New("chunk does not open")
 
 // chunkAAD binds a sealed chunk to its place: organization, session, number.
 func chunkAAD(orgID, sessionID uuid.UUID, seq int) []byte {
@@ -56,7 +56,7 @@ func sealChunk(a cipher.AEAD, orgID, sessionID uuid.UUID, seq int, gz []byte) []
 func openChunk(a cipher.AEAD, orgID, sessionID uuid.UUID, seq int, obj []byte) ([]byte, error) {
 	gz, err := a.Open(nil, nil, obj, chunkAAD(orgID, sessionID, seq))
 	if err != nil {
-		return nil, fmt.Errorf("recording chunk %d: %w", seq, errChunkDamaged)
+		return nil, fmt.Errorf("recording chunk %d: %w", seq, ErrChunkDamaged)
 	}
 	return gz, nil
 }
@@ -131,7 +131,7 @@ func (c chunkAccess) reader(ctx context.Context, orgID, sessionID uuid.UUID, rec
 }
 
 // read returns chunk seq. A missing one is fs.ErrNotExist, one that does not
-// open errChunkDamaged; any other error is one of the store.
+// open ErrChunkDamaged; any other error is one of the store.
 func (r *chunkReader) read(ctx context.Context, seq int) ([]byte, error) {
 	ctx, cancel := requestLimit(ctx, r.kind)
 	defer cancel()

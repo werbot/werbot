@@ -44,6 +44,7 @@ func (f *ownFake) settings() StorageSettings {
 type storesRig struct {
 	*rig
 	install *recstore.FS
+	files   string   // where install has them
 	fake    *ownFake // for either organization
 	stores  *Stores
 	storage *Storage
@@ -56,7 +57,8 @@ func newStoresRig(t *testing.T) *storesRig {
 	pool, _ := dbtest.New(t)
 	r := &storesRig{rig: &rig{pool: pool, sys: dbtest.SystemPool(t, pool), box: newBox(t, 1)}, fake: newOwnFake(t)}
 	r.a, r.b = dbtest.NewTenant(t, pool, "a"), dbtest.NewTenant(t, pool, "b")
-	r.install = recstore.NewFS(t.TempDir())
+	r.files = t.TempDir()
+	r.install = recstore.NewFS(r.files)
 	r.stores = r.replica(t)
 	r.storage = NewStorage(pool, r.stores)
 	return r

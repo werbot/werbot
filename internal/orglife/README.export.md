@@ -24,7 +24,8 @@ find . -name '*.gz' | sort | xargs cat | gunzip > ../recording.cast
 ## What is not in the archive
 
 - The secrets that Werbot stores: passwords, private keys, tokens and their hashes. The columns and tables that hold them are left out.
-- Parts of the settings of resources and audit sinks. Addresses are shortened to scheme, host and port, because a path or a query can hold a token. Of a field for CA certificates only the certificates are taken. Settings that this version of Werbot does not know are left out.
+- Parts of the settings of resources, audit sinks and secret stores. The addresses of Elasticsearch and MCP servers and of audit sinks are shortened to scheme, host and port, because a path or a query can hold a token. Of a field for CA certificates only the certificates are taken. Settings that this version of Werbot does not know are left out.
+- Sign-in sessions, tickets, invitation links and one-time codes, the error text of the health checks of resources, and a few technical columns such as the ids of encryption keys.
 - Columns about the installation or other organizations. `tables/users.ndjson` has the id, email, login, name and creation time of each member and nothing else of the account.
 - The recordings of sessions that were still running at `created_at`. They are not in the list of skipped recordings.
 - Recordings, audit events and queries that Werbot deleted at the end of their retention, before the export or while it was made. They are not in that list either.
@@ -33,7 +34,7 @@ find . -name '*.gz' | sort | xargs cat | gunzip > ../recording.cast
 
 A session in `tables/session.ndjson` without a folder under `recordings/` and without an entry in `skipped_recordings` is therefore one of these: it was still running, its recording was deleted by retention, its gateway delivered nothing, or Werbot does not record that kind of session. The archive does not always show which.
 
-The archive can still hold secrets that people used: recordings show what was typed and displayed in a session, and the logged queries have their text. Keep it as safe as the systems it is about.
+The archive can still hold secrets that people used: recordings show what was typed and displayed in a session, the logged queries have their text, and the tables and the audit events have commands, arguments of tools and reasons as people wrote them. Keep it as safe as the systems it is about.
 
 `created_at` in `manifest.json` is the time when the list of recordings was read. The tables, the audit events and the queries were read before it, one after another, while people went on working. A row in one table can therefore refer to a row that another table does not have yet, or no longer has, and a recording can belong to a session that `tables/session.ndjson` does not have or shows as running.
 

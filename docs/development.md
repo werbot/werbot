@@ -114,6 +114,8 @@ The River `recordings` queue (2 workers) runs the jobs that wait for the buckets
 
 `querylog.ingest` (once per query log chunk, queued when the server accepts the chunk) writes the lines of the chunk to `query_event`. It runs in the River queue `export` (4 workers, shared with `audit.export`), and in `querylog_own` (2 workers) when the recording lies in the own bucket of its organization.
 
+`orglife.export` (once per export of an organization) writes the archive of `internal/orglife/README.export.md` into the storage of the organization, encrypted. It runs in the River queue `org_export` (1 worker), and in `org_export_own` (2 workers) when the organization has an own bucket; a job that is in the wrong one of the two queues when it starts moves to the other. An attempt may take 6 hours, longer than `jobs.RescueStuckJobsAfter`: the `Timeout` of the worker keeps River from starting it twice. After 5 failed attempts the export is `failed` and the audit log of the organization gets `org_export.failed` with a code.
+
 Background jobs on the River `feeds` queue (one worker) need outbound HTTPS from the server:
 
 - `blocklist.refresh` (on start, then daily) downloads the FireHOL level 1 list from `raw.githubusercontent.com`; listed IPs are always denied.

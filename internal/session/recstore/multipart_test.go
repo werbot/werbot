@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -96,4 +97,51 @@ func TestPutObjectAborts(t *testing.T) {
 		require.ErrorContains(t, err, "AccessDenied")
 		require.ErrorContains(t, err, "abort upload: AbortDenied")
 	})
+}
+
+// TestOwnBucketCompleteWaits: an own bucket may take long to join the parts of an
+// upload; for the answer to any other request it has no longer than before.
+func TestOwnBucketCompleteWaits(t *testing.T) {
+	const wait = 200 * time.Millisecond
+	f := fakes3.New(t)
+	var slow string
+	f.Intercept = func(_ http.ResponseWriter, r *http.Request) bool {
+		q := r.URL.Query()
+		request := map[bool]string{q.Has("uploads"): "create", q.Has("partNumber"): "part",
+			r.Method == http.MethodPost && q.Has("uploadId"): "complete"}[true]
+		if request == slow {
+			select {
+			case <-time.After(3 * wait):
+			case <-r.Context().Done():
+			}
+		}
+		return false
+	}
+	s := bucketAt(t, f.URL, &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: wait}}, io.Discard)
+	recstore.SetParts(s, 4, 10)
+	for _, slow = range []string{"complete", "part", "create"} {
+		_, err := s.PutObject(t.Context(), slow, strings.NewReader("abcdefgh"))
+		if slow == "complete" {
+			require.NoError(t, err)
+			got, err := object(t, s, slow)
+			require.NoError(t, err)
+			assert.Equal(t, "abcdefgh", got)
+			continue
+		}
+		require.Error(t, err, slow)
+		assert.Equal(t, "timeout", errorCodeOf(t, err), slow)
+		assert.Nil(t, f.Find(slow, ""))
+	}
+}
+
+// TestPutObjectTooLarge: a caller can tell that another try is of no use.
+func TestPutObjectTooLarge(t *testing.T) {
+	s, f := fakeStore(t)
+	recstore.SetParts(s, 4, 2)
+	_, err := s.PutObject(t.Context(), "fits", strings.NewReader("abcdefgh"))
+	require.NoError(t, err)
+	_, err = s.PutObject(t.Context(), "o", strings.NewReader("abcdefghi"))
+	require.ErrorIs(t, err, recstore.ErrTooLarge)
+	assert.Zero(t, f.Uploads())
+	assert.Nil(t, f.Find("o", ""))
 }

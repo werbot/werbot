@@ -164,15 +164,18 @@ func assertQueueRunsJobs(t *testing.T, queue string) {
 	}
 }
 
-// TestQueuesOfTwoWorkers: the idp, the recordings and the querylog_own queue run
-// jobs, at most two at a time.
+// TestQueuesOfTwoWorkers: the idp, the recordings and the queues of own buckets
+// run jobs, at most two at a time.
 func TestQueuesOfTwoWorkers(t *testing.T) {
-	for _, queue := range []string{jobs.QueueIdP, jobs.QueueRecordings, jobs.QueueQuerylogOwn} {
-		t.Run(queue, func(t *testing.T) { assertTwoWorkers(t, queue) })
+	for _, queue := range []string{jobs.QueueIdP, jobs.QueueRecordings, jobs.QueueQuerylogOwn, jobs.QueueOrgExportOwn} {
+		t.Run(queue, func(t *testing.T) { assertWorkers(t, queue, 2) })
 	}
 }
 
-func assertTwoWorkers(t *testing.T, queue string) {
+// TestOrgExportQueueOfOneWorker: organizations are exported one after another.
+func TestOrgExportQueueOfOneWorker(t *testing.T) { assertWorkers(t, jobs.QueueOrgExport, 1) }
+
+func assertWorkers(t *testing.T, queue string, most int) {
 	t.Helper()
 	assertQueueRunsJobs(t, queue)
 
@@ -191,7 +194,7 @@ func assertTwoWorkers(t *testing.T, queue string) {
 		_, err = client.Insert(ctx, blockArgs{}, &river.InsertOpts{Queue: queue})
 		require.NoError(t, err)
 	}
-	for range 2 {
+	for range most {
 		select {
 		case <-block.started:
 		case <-time.After(5 * time.Second):
@@ -200,7 +203,7 @@ func assertTwoWorkers(t *testing.T, queue string) {
 	}
 	select {
 	case <-block.started:
-		t.Fatal("third job started: MaxWorkers must be 2")
+		t.Fatalf("another job started: MaxWorkers must be %d", most)
 	case <-time.After(time.Second):
 	}
 }

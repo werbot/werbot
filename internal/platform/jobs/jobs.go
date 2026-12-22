@@ -37,12 +37,26 @@ const (
 	// other queues' workers. An older server queued them in maintenance, where
 	// they are still worked.
 	QueueRecordings = "recordings"
+	// QueueOrgExport runs orglife.export, for up to 6 hours, of organizations
+	// without an own bucket.
+	QueueOrgExport = "org_export"
+	// QueueOrgExportOwn runs orglife.export of organizations with an own bucket; a
+	// slow one cannot hold up the exports of the others.
+	QueueOrgExportOwn = "org_export_own"
 )
 
 // RescueStuckJobsAfter is how long a job may stay running before River
 // retries it: the job of a replica that crashed. Every worker's Timeout
 // stays below it, so a live job is never run twice; a unique job (one
 // audit.export per sink) is blocked at most this long.
+//
+// The one exception is orglife.export, which can take 6 hours. River asks the
+// worker for its Timeout and leaves a job alone until that is over too, whichever
+// server of this version runs it. So a live export is not run twice either, but
+// one of a server that crashed starts again only when its Timeout and the pause
+// after the attempt have passed, and never when that was the last attempt. The
+// leader of the servers does this: one before 1.3 does not know the job and
+// discards it after RescueStuckJobsAfter, also while it runs.
 const RescueStuckJobsAfter = 10 * time.Minute
 
 // SoftStopTimeout is how long Stop waits for running jobs before it cancels
@@ -61,6 +75,9 @@ var queues = map[string]river.QueueConfig{
 	QueueExport:      {MaxWorkers: 4},
 	QueueQuerylogOwn: {MaxWorkers: 2},
 	QueueRecordings:  {MaxWorkers: 2},
+
+	QueueOrgExport:    {MaxWorkers: 1},
+	QueueOrgExportOwn: {MaxWorkers: 2},
 }
 
 // Migrate applies the River schema. Call it only from bootstrap under

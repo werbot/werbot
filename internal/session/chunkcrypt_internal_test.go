@@ -43,7 +43,7 @@ func TestChunkCrypt(t *testing.T) {
 		"empty":        func() ([]byte, error) { return openChunk(a, org, sid, 12, nil) },
 	} {
 		got, err := open()
-		require.ErrorIs(t, err, errChunkDamaged, name)
+		require.ErrorIs(t, err, ErrChunkDamaged, name)
 		assert.Empty(t, got, name)
 	}
 }

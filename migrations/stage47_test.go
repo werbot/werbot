@@ -221,3 +221,72 @@ func TestForeignKeyIndexes47(t *testing.T) {
 	assert.NotContains(t, plan("session", "resource_id"), "session_resource_idx")
 	assert.NotContains(t, plan("access_grant", "approval_id"), "access_grant_approval_idx")
 }
+
+// TestMigrationOrgExport: an export is ready only with its place, key and end, and
+// failed exactly with a code; its store has the check of recording.store. A
+// transaction of B neither sees nor changes the exports of A, which stay when the
+// one who asked is deleted and go with their organization. Down drops the table.
+func TestMigrationOrgExport(t *testing.T) {
+	owner := ownerDB(t)
+	pr := provider22(t, owner)
+	tables := func() int { return count22(t, owner, "SELECT count(*) FROM pg_class WHERE relname = 'org_export'") }
+	assert.Equal(t, 1, tables())
+	_, err := pr.DownTo(t.Context(), 862)
+	require.NoError(t, err)
+	assert.Zero(t, tables())
+	_, err = pr.Up(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, 1, tables(), "up again")
+
+	d := newRLSDB(t)
+	sys := dbtest.SystemPool(t, d.login)
+	a, b := dbtest.Org(t, sys), dbtest.Org(t, sys)
+	alice := dbtest.User(t, sys, a, "owner")
+	insert := func(in, org uuid.UUID) (int64, error) {
+		return d.inOrg(t, in, uuid.Nil, "INSERT INTO org_export (org_id, requested_by) SELECT $1, max(user_id::text)::uuid FROM membership WHERE org_id = $1", org)
+	}
+	for _, org := range []uuid.UUID{a, b} {
+		n, err := insert(org, org)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, n)
+	}
+	row := func(org uuid.UUID) string {
+		t.Helper()
+		return one[string](t, sys, "SELECT (to_jsonb(e) - 'id' - 'org_id' - 'created_at')::text FROM org_export e WHERE org_id = $1", org)
+	}
+	assert.JSONEq(t, `{"requested_by": "`+alice.String()+`", "status": "pending", "store": null, "enc_key": null, "object_key": null,
+		"bytes": 0, "skipped_recordings": 0, "failure_code": null, "expires_at": null}`, row(a))
+	ofB := row(b)
+
+	const place = "store = 'org:0123456789abcdef0123456789abcdef', enc_key = 'org:00000000', object_key = 'k', expires_at = now()"
+	set := func(set string) string {
+		t.Helper()
+		_, err := d.inOrg(t, a, uuid.Nil, "UPDATE org_export SET "+set+" WHERE org_id = $1", a)
+		return sqlState(err)
+	}
+	for _, bad := range []string{"status = 'done'", "status = 'ready'", "status = 'failed'", "failure_code = 'x'", "store = 'gcs'", "store = 'org:x'",
+		"bytes = -1", "skipped_recordings = -1", "status = 'failed', failure_code = ''", "status = 'failed', failure_code = 'https://x/'",
+		"status = 'ready', store = 'fs', enc_key = 'k', object_key = 'k'"} {
+		assert.Equal(t, "23514", set(bad), bad)
+	}
+	for _, good := range []string{"status = 'running', store = 'fs'", "status = 'failed', failure_code = 'not an S3 answer'",
+		"status = 'ready', failure_code = NULL, " + place, "status = 'expired'"} {
+		assert.Empty(t, set(good), good)
+	}
+
+	_, err = insert(b, a)
+	assert.Equal(t, "42501", sqlState(err), "B writes no row of A")
+	for _, sql := range []string{"UPDATE org_export SET bytes = 7 WHERE org_id = $1", "DELETE FROM org_export WHERE org_id = $1"} {
+		n, err := d.inOrg(t, b, uuid.Nil, sql, a)
+		require.NoError(t, err)
+		assert.Zero(t, n, sql)
+	}
+	assert.Equal(t, 1, d.countInOrg(t, b, uuid.Nil, "SELECT count(*) FROM org_export"))
+	_, err = sys.Exec(t.Context(), "DELETE FROM users WHERE id = $1", alice)
+	require.NoError(t, err)
+	assert.Contains(t, row(a), `"requested_by": null`)
+	_, err = sys.Exec(t.Context(), "DELETE FROM organization WHERE id = $1", a)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count22(t, sys, "SELECT count(*) FROM org_export"))
+	assert.Equal(t, ofB, row(b))
+}

@@ -86,12 +86,12 @@ func NewReplayHandler(svc *Service, rec *Recordings, logger *slog.Logger) http.H
 			http.Error(w, "replay busy, try again", http.StatusServiceUnavailable)
 			return
 		}
-		tmp, err := os.CreateTemp("", "werbot-replay-*")
+		tmp, err := replayTemp()
 		if err != nil {
 			replayError(w, r, logger, err)
 			return
 		}
-		defer func() { _ = tmp.Close(); _ = os.Remove(tmp.Name()) }()
+		defer func() { _ = tmp.Close() }()
 		v, err := rec.copyChain(ctx, p, id, tmp)
 		if err == nil && v.Reason == ReasonNoRecording {
 			err = fmt.Errorf("session has no recording: %w", apperr.ErrNotFound)
@@ -116,6 +116,20 @@ func NewReplayHandler(svc *Service, rec *Recordings, logger *slog.Logger) http.H
 			logger.WarnContext(ctx, "replay: recording cut short", "session_id", id, "err", err)
 		}
 	})
+}
+
+// replayTemp returns a new file without a name: whatever ends the server, no
+// decrypted recording stays on the disk.
+func replayTemp() (*os.File, error) {
+	f, err := os.CreateTemp("", "werbot-replay-*")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(f.Name()); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 // recordedAs is nil when the principal may see the session and its recording

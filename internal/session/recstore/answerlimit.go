@@ -24,7 +24,24 @@ const (
 
 // ownClient is the HTTP client of an own bucket. Another party writes the
 // answers, and the SDK reads an error or a document into memory without a limit.
-type ownClient struct{ *http.Client }
+type ownClient struct {
+	*http.Client
+	complete *http.Client // for CompleteMultipartUpload
+}
+
+// newOwnClient is the ownClient over hc. A store joins the parts of an upload
+// before it answers, or before it sends the first header: for 10,000 parts that
+// takes longer than hc may wait for one. The end of an upload alone waits as long
+// as a part may take, on connections of its own that are made as those of hc.
+func newOwnClient(hc *http.Client) ownClient {
+	complete := *hc
+	if t, ok := hc.Transport.(*http.Transport); ok {
+		t = t.Clone()
+		t.ResponseHeaderTimeout = partTimeout
+		complete.Transport = t
+	}
+	return ownClient{hc, &complete}
+}
 
 // Do reads the whole answer, so that one longer than its limit is an error of
 // the request: the SDK takes a 200 for success without the end of its body, and
@@ -33,11 +50,15 @@ type ownClient struct{ *http.Client }
 // reader, which has its own limit. The SDK names the operation that was asked for;
 // the address would not do, for it carries keys and versions.
 func (c ownClient) Do(r *http.Request) (*http.Response, error) {
-	res, err := c.Client.Do(r)
+	operation, client := awsmiddleware.GetOperationName(r.Context()), c.Client
+	if operation == "CompleteMultipartUpload" {
+		client = c.complete
+	}
+	res, err := client.Do(r)
 	if err != nil {
 		return res, err
 	}
-	operation, success := awsmiddleware.GetOperationName(r.Context()), res.StatusCode/100 == 2
+	success := res.StatusCode/100 == 2
 	if success && operation == "GetObject" && res.Header.Get("ETag") != "" {
 		return res, nil
 	}

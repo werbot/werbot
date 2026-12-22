@@ -36,6 +36,7 @@ type Tenant struct {
 	AgentProfile, ToolCall             uuid.UUID // the Agent's cli_session (Member's), an agent_tool_call of AgentRun
 	ClassRule, AuditEvent              uuid.UUID // command_class_rule, audit_event
 	MFAFactor, MFAChallenge            uuid.UUID // Owner's webauthn_credential and step-up mfa_challenge
+	Export                             uuid.UUID // a ready org_export that is two days old, without its object
 
 	DomainID   uuid.UUID
 	DomainName string // the verified org_domain "<8 hex>.example.test"
@@ -148,6 +149,9 @@ func (b *builder) infra(tn *Tenant) {
 		tn.ID, b.name, uuid.NewString())
 	b.id(&tn.HostJoinToken, "INSERT INTO host_join_token (org_id, name, token_hash) VALUES ($1, $2, $3) RETURNING id",
 		tn.ID, b.name, []byte(uuid.NewString()))
+	b.id(&tn.Export, `INSERT INTO org_export (org_id, requested_by, status, store, enc_key, object_key, bytes, expires_at, created_at)
+		VALUES ($1, $2, 'ready', 'fs', 'org:00000000', $3, 1, now() + interval '5 days', now() - interval '2 days') RETURNING id`,
+		tn.ID, tn.Owner, tn.ID.String()+"/exports/export.tar.gz")
 }
 
 func (b *builder) access(tn *Tenant) {

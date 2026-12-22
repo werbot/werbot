@@ -50,7 +50,7 @@ func (a answers) requestFailure(ctx context.Context, orgID uuid.UUID, kind strin
 		slog.ErrorContext(ctx, "recording: the own bucket of the organization failed", "org_id", orgID, "err", err)
 		code = a.store
 	}
-	return &storeError{"recording store: unavailable: " + err.Error(), code}
+	return &requestError{storeError{"recording store: unavailable: " + err.Error(), code}, err}
 }
 
 // keyFailure is the error of a data key of orgID that failed with err. A caller
@@ -76,6 +76,23 @@ type storeError struct {
 
 func (e *storeError) Error() string { return e.text }
 func (e *storeError) Unwrap() error { return e.code }
+
+// requestError is the storeError of a request.
+type requestError struct {
+	storeError
+	cause error
+}
+
+// ErrorCode is the code of the answer, as recstore gives it, or "" without one.
+func (e *requestError) ErrorCode() string {
+	if answer, ok := errors.AsType[interface {
+		error
+		ErrorCode() string
+	}](e.cause); ok {
+		return answer.ErrorCode()
+	}
+	return ""
+}
 
 // keyError is a data key that could not be used. Its text is for the caller;
 // the cause is logged and stays for errors.Is.

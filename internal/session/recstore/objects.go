@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/md5" //nolint:gosec // Content-MD5 header of S3 object PUTs
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -57,6 +58,9 @@ const (
 	abortTimeout = 30 * time.Second
 	idleTimeout  = time.Minute
 )
+
+// ErrTooLarge is an object with more parts than an upload may have.
+var ErrTooLarge = errors.New("the object is too large")
 
 // PutObject uploads r: one PUT when it fits in a part, a multipart upload else,
 // which a failure aborts.
@@ -134,7 +138,7 @@ func (s *S3) uploadParts(ctx context.Context, key string, id *string, buf []byte
 	var end error
 	for n := len(buf); n > 0; {
 		if len(parts) == s.maxParts {
-			return nil, 0, fmt.Errorf("the object needs more than %d parts", s.maxParts)
+			return nil, 0, fmt.Errorf("%w: it needs more than %d parts", ErrTooLarge, s.maxParts)
 		}
 		part, err := s.uploadPart(ctx, key, id, int32(len(parts)+1), buf[:n]) //nolint:gosec // at most maxParts
 		if err != nil {

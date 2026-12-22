@@ -68,7 +68,7 @@ func NewS3(ctx context.Context, cfg config.RecordingsS3, hc *http.Client, logger
 	apply := func(o *s3.Options) {
 		o.Region = cfg.Region
 		if hc != nil {
-			o.HTTPClient = ownClient{hc}
+			o.HTTPClient = newOwnClient(hc)
 			o.Retryer = retry.NewStandard(func(o *retry.StandardOptions) {
 				o.Retryables = append([]retry.IsErrorRetryable{triedOnce}, o.Retryables...)
 			})
@@ -175,8 +175,13 @@ func (s *S3) get(ctx context.Context, key, version string) (io.ReadCloser, error
 	return &body{ReadCloser: out.Body, s: s, key: key}, nil
 }
 
-// ErrRefused is session.ErrRefused.
-var ErrRefused = session.ErrRefused
+// ErrRefused, ErrChunkDamaged and ErrChain are those of session, for packages
+// that do not import the session domain.
+var (
+	ErrRefused      = session.ErrRefused
+	ErrChunkDamaged = session.ErrChunkDamaged
+	ErrChain        = session.ErrChain
+)
 
 // refusal is the error of an object the store did not delete, with its code. A
 // key that was not asked for is text of the answer and is not shown.

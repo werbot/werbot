@@ -20,10 +20,11 @@ func TestMigration00784(t *testing.T) {
 	pr := provider22(t, d.owner)
 	_, err := pr.DownTo(t.Context(), 783)
 	require.NoError(t, err)
-	a := dbtest.NewTenant(t, d.login, "a")
+	a := dbtest.Org(t, d.login) // NewTenant needs the tables of today
+	owner := dbtest.User(t, d.login, a, "owner")
 	session := func() uuid.UUID {
 		return one[uuid.UUID](t, sys, `INSERT INTO user_session (token_hash, org_id, user_id, expires_at)
-			VALUES (uuid_send(gen_random_uuid()), $1, $2, now() + interval '1 day') RETURNING id`, a.ID, a.Owner)
+			VALUES (uuid_send(gen_random_uuid()), $1, $2, now() + interval '1 day') RETURNING id`, a, owner)
 	}
 	tables := map[string]string{
 		"oauth_auth_request": `INSERT INTO oauth_auth_request (org_id, user_id, client_id, redirect_uri, code_challenge, scopes, expires_at)
@@ -35,7 +36,7 @@ func TestMigration00784(t *testing.T) {
 	for tbl, insert := range tables {
 		_, err := sys.Exec(t.Context(), "DELETE FROM "+tbl)
 		require.NoError(t, err)
-		old[tbl] = one[uuid.UUID](t, sys, insert, a.ID, a.Owner)
+		old[tbl] = one[uuid.UUID](t, sys, insert, a, owner)
 	}
 
 	_, err = pr.UpTo(t.Context(), 784)
@@ -49,20 +50,20 @@ func TestMigration00784(t *testing.T) {
 		assert.Equal(t, "23503", sqlState(err), "%s: no such session", tbl)
 		kept[tbl] = []uuid.UUID{old[tbl]}
 		for _, s := range []uuid.UUID{ended, stays} {
-			id := one[uuid.UUID](t, sys, insert, a.ID, a.Owner)
+			id := one[uuid.UUID](t, sys, insert, a, owner)
 			_, err := sys.Exec(t.Context(), set, s, id)
 			require.NoError(t, err)
 			if s == stays {
 				kept[tbl] = append(kept[tbl], id)
 			}
 		}
-		n, err := d.inOrg(t, a.ID, a.Owner, "DELETE FROM "+tbl)
+		n, err := d.inOrg(t, a, owner, "DELETE FROM "+tbl)
 		require.NoError(t, err)
 		assert.Zero(t, n, "control: werbot_app sees no row of %s", tbl)
 		assert.True(t, one[bool](t, sys, "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = $1", tbl), tbl)
 		assert.Equal(t, 1, one[int](t, sys, "SELECT count(*) FROM pg_indexes WHERE indexname = $1", tbl+"_approved_session_idx"))
 	}
-	n, err := d.inOrg(t, a.ID, uuid.Nil, "DELETE FROM user_session WHERE id = $1", ended)
+	n, err := d.inOrg(t, a, uuid.Nil, "DELETE FROM user_session WHERE id = $1", ended)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, n)
 	ids := func(tbl string) []uuid.UUID { return one[[]uuid.UUID](t, sys, "SELECT array_agg(id) FROM "+tbl) }

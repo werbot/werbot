@@ -17,6 +17,7 @@ import (
 
 	"github.com/werbot/werbot/internal/audit/export"
 	hostmodules "github.com/werbot/werbot/internal/modules"
+	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
@@ -35,6 +36,7 @@ func TestOrgJobArgsCarryOrg(t *testing.T) {
 		export.ExportArgs{Org: a, SinkID: uuid.New()},
 		session.QuerylogIngestArgs{Org: a, SessionID: uuid.New()},
 		session.RecordingLockArgs{OrgID: a, SessionID: uuid.New()},
+		orglife.ExportArgs{Org: a, ExportID: uuid.New()},
 		hostmodules.NotifyChannelArgs{Org: a, Channel: "x"},
 	} {
 		raw, err := json.Marshal(args)
@@ -118,6 +120,7 @@ func TestCoreJobKindsClassified(t *testing.T) {
 	kinds := registeredKinds(t, s.d.workers)
 	require.Contains(t, kinds, "notify.channel", "control: the channel worker of initModules is listed")
 	require.Contains(t, kinds, "license.check", "control: the license jobs are listed")
+	require.Contains(t, kinds, "orglife.export")
 	for kind, args := range kinds {
 		assert.True(t, tenancy.SystemJobs[kind] || carriesOrg(args), "job kind %q is neither in tenancy.SystemJobs nor has an org_id", kind)
 	}

@@ -66,7 +66,7 @@ func (r *Recordings) copyChain(ctx context.Context, p principal.Principal, sessi
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return Verification{Reason: ReasonChunkMissing}, nil
-	case errors.Is(err, errChunkDamaged):
+	case errors.Is(err, ErrChunkDamaged):
 		return Verification{Reason: ReasonChainMismatch}, nil
 	case err != nil:
 		return Verification{}, err
@@ -95,7 +95,7 @@ func (r *chunkReader) copy(ctx context.Context, n int, w io.Writer) (last []byte
 	last = hashchain.Genesis()
 	for seq := range n {
 		gz, err := r.read(ctx, seq)
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errChunkDamaged) {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrChunkDamaged) {
 			return nil, 0, err
 		}
 		if err != nil {

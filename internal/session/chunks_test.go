@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
@@ -13,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/session/recstore/fakes3"
 )
 
 // chunks are what Chunks passes on for sid in org.
@@ -147,4 +149,64 @@ func TestManifestBody(t *testing.T) {
 	assert.Equal(t, string(want), string(got))
 	_, err = a.rec.ManifestBody(t.Context(), b.f.OrgID, a.sid)
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+}
+
+// TestChunksTellDamage: a caller can tell a damaged recording and one with a
+// missing chunk from a storage that did not answer or that refused, whose code it
+// gets.
+func TestChunksTellDamage(t *testing.T) {
+	a, b, p, ofA, _ := twoBuckets(t)
+	gz, hashes := makeChunks(t, 2)
+	for _, e := range []recEnv{a, b} {
+		e.ingestAll(t, gz, hashes)
+		require.NoError(t, e.finish(t, 2, sumLen(gz), hashes[1]))
+		_, err := e.chunks(t, e.f.OrgID)
+		require.NoError(t, err, "positive control")
+	}
+	fails := func(want error, code string) {
+		t.Helper()
+		_, err := a.chunks(t, a.f.OrgID)
+		for _, is := range []error{session.ErrChunkDamaged, session.ErrChain, fs.ErrNotExist, apperr.ErrUnavailable} {
+			assert.Equal(t, is == want, errors.Is(err, is), "%v: %v", is, err) //nolint:errorlint // compares the sentinels
+		}
+		var answer interface{ ErrorCode() string }
+		if code == "" {
+			assert.NotErrorAs(t, err, &answer)
+		} else if assert.ErrorAs(t, err, &answer) {
+			assert.Equal(t, code, answer.ErrorCode())
+		}
+	}
+	a.exec(t, "UPDATE recording SET bytes = bytes + 1 WHERE session_id = $1", a.sid)
+	fails(session.ErrChain, "")
+	a.exec(t, "UPDATE recording SET bytes = bytes - 1 WHERE session_id = $1", a.sid)
+
+	store, err := p.For(t.Context(), a.f.OrgID, bucketA, 1)
+	require.NoError(t, err)
+	version, err := store.Put(t.Context(), a.f.OrgID, a.sid, 1, []byte("changed"))
+	require.NoError(t, err)
+	a.exec(t, "UPDATE recording SET chunk_versions[2] = $2 WHERE session_id = $1", a.sid, version)
+	fails(session.ErrChunkDamaged, "")
+	a.exec(t, "UPDATE recording SET chunk_versions[2] = '99' WHERE session_id = $1", a.sid)
+	fails(fs.ErrNotExist, "")
+
+	ofA.Intercept = func(w http.ResponseWriter, _ *http.Request) bool {
+		fakes3.Error(w, http.StatusForbidden, "AccessDenied")
+		return true
+	}
+	fails(apperr.ErrUnavailable, "AccessDenied")
+	_, err = b.chunks(t, b.f.OrgID)
+	require.NoError(t, err, "B")
+}
+
+// TestChunksStoreWithoutCode: a file system that fails has no code.
+func TestChunksStoreWithoutCode(t *testing.T) {
+	e, _ := finishedEnv(t)
+	_, err := e.chunks(t, e.f.OrgID)
+	require.NoError(t, err, "positive control")
+	e.store.down.Store(true)
+	_, err = e.chunks(t, e.f.OrgID)
+	require.ErrorIs(t, err, apperr.ErrUnavailable)
+	var answer interface{ ErrorCode() string }
+	require.ErrorAs(t, err, &answer)
+	assert.Empty(t, answer.ErrorCode())
 }

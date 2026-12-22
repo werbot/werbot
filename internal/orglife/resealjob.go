@@ -36,14 +36,14 @@ type ResealArgs struct {
 // Kind implements river.JobArgs.
 func (ResealArgs) Kind() string { return "orglife.reseal" }
 
-// resealUniqueStates leave out completed, discarded and cancelled: values may
-// appear again.
-var resealUniqueStates = []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending,
+// liveStates leave out completed, discarded and cancelled: what such a job did
+// may be needed again.
+var liveStates = []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending,
 	rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}
 
 // InsertOpts keeps one live job per organization, in the maintenance queue.
 func (ResealArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: resealUniqueStates}}
+	return river.InsertOpts{Queue: jobs.QueueMaintenance, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: liveStates}}
 }
 
 type resealWorker struct {

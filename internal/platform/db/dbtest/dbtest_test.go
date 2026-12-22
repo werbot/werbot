@@ -174,7 +174,7 @@ func TestOpenSetsAppRole(t *testing.T) {
 
 // tenantTable is the table of each Tenant field whose rows carry org_id.
 var tenantTable = map[string]string{
-	"Team": "team", "Agent": "agent", "AgentRun": "agent_run", "CLISession": "cli_session",
+	"Export": "org_export", "Team": "team", "Agent": "agent", "AgentRun": "agent_run", "CLISession": "cli_session",
 	"Pool": "gateway", "Instance": "gateway_instance", "JoinToken": "gateway_join_token",
 	"Resource": "resource", "Binding": "access_binding", "Credential": "credential", "Session": "session",
 	"AccessRequest": "approval", "Grant": "access_grant", "ApprovalPolicy": "approval_policy", "Lock": "lock",
