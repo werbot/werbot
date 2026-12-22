@@ -28,7 +28,7 @@ const poolRow = (page: Page, name: string) => page.getByRole('row', { name: new 
 test('pool with two instances, join token and revocation', async ({ page, baseURL }) => {
 	test.setTimeout(120_000);
 	await loginAsOwner(page);
-	await page.getByRole('link', { name: en.nav_access }).click();
+	await page.getByRole('link', { name: en.nav_access, exact: true }).click();
 	await page.getByRole('link', { name: en.nav_gateways }).click();
 	await createPool(page, 'e2e-pool');
 	// a click anywhere on the row, not only on the name, opens the pool
@@ -174,15 +174,17 @@ test('pool WebSocket URL is saved and a bad scheme is refused', async ({ page })
 	await page.getByRole('button', { name: 'e2e-ws-pool', exact: true }).click();
 	const drawer = page.getByRole('dialog', { name: 'e2e-ws-pool', exact: true });
 	const field = drawer.getByLabel(en.gateways_ws_url_label);
+	// the apps domain card of the drawer has a Save of its own
+	const save = drawer.locator('form', { has: page.getByLabel(en.gateways_ws_url_label) }).getByRole('button', { name: en.gateways_ssh_address_save });
 
 	await field.fill('http://x');
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+	await save.click();
 	await expect(page.getByText(/ws_url must be a ws:\/\/ or wss:\/\/ URL/)).toBeVisible();
 
 	await field.fill('wss://gw.example.com/v1/ssh');
 	// the "Saved" toast of the new pool may still show: wait for the update call itself
 	const updated = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.GatewayService/UpdateGateway'));
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+	await save.click();
 	expect((await updated).ok()).toBe(true);
 	await shot(page, 'sdd/stage15-wave1/screens/t12-pool-ws-url.png');
 	await page.reload();
@@ -191,7 +193,7 @@ test('pool WebSocket URL is saved and a bad scheme is refused', async ({ page })
 
 	// restore: empty URL, then delete the pool
 	await field.fill('');
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+	await save.click();
 	await expect(page.getByText(en.common_saved).first()).toBeVisible();
 	await page.keyboard.press('Escape');
 	await deletePoolFromRow(page, 'e2e-ws-pool');

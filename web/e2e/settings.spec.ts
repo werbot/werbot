@@ -63,7 +63,8 @@ test('pool SSH address persists; the host key is shown', async ({ page }) => {
 	await drawer.getByLabel(en.gateways_ssh_address_label).fill('127.0.0.1:2222');
 	// the "Saved" toast of the new pool may still show: wait for the update call itself
 	const updated = page.waitForResponse((r) => r.url().endsWith('/werbot.v1.GatewayService/UpdateGateway'));
-	await drawer.getByRole('button', { name: en.gateways_ssh_address_save }).click();
+	// the apps domain card of the drawer has a Save of its own
+	await drawer.locator('form', { has: page.getByLabel(en.gateways_ssh_address_label) }).getByRole('button', { name: en.gateways_ssh_address_save }).click();
 	expect((await updated).ok()).toBe(true);
 
 	await page.reload();
