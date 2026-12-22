@@ -16,12 +16,12 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/riverqueue/river"
@@ -35,7 +35,6 @@ import (
 	"github.com/werbot/werbot/internal/platform/db"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
-	"github.com/werbot/werbot/internal/platform/license"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -59,6 +58,11 @@ type Options struct {
 	// Log receives the server's JSON log lines; nil: io.Discard. The server
 	// writes from its own goroutines while the test may read it.
 	Log io.Writer
+	// Plans is the source of organization plans; nil: none, every
+	// organization may use all the license grants, without limits. A module
+	// that calls Host.AddOrgPlans beside it panics (sdk: OrgPlans already
+	// registered). A *PlanMap can be changed with Server.SetPlan.
+	Plans sdk.OrgPlans
 }
 
 // Server is one werbot-server started by Start.
@@ -71,6 +75,9 @@ type Server struct {
 	OrgID, OwnerID uuid.UUID
 	GatewaySSHAddr string // the SSH address of the embedded gateway; "" without Options.Gateway
 	secretKey      string // WERBOT_SECRET_KEY of the server
+	plans          sdk.OrgPlans
+	log            *markLog
+	licenses       atomic.Int64 // licenses stored beside plans
 }
 
 // DB is a fresh database with the core migrations and those of the modules
@@ -112,13 +119,15 @@ func Start(t testing.TB, opts Options) *Server {
 	if opts.Gateway {
 		args = append(args, "--with-gateway")
 	}
-	r := startServer(t, dbURL, args, cmp.Or[io.Writer](opts.Log, io.Discard), func(vars map[string]string) {
+	log := &markLog{w: cmp.Or[io.Writer](opts.Log, io.Discard)}
+	r := startServer(t, dbURL, args, log, opts.Plans, func(vars map[string]string) {
 		if opts.LocalTargets {
 			vars["WERBOT_LOCAL_POOL_ALLOW_LOOPBACK"] = "true"
 		}
 	})
 	vars, stopped := r.vars, r.stopped
-	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: dbtest.SystemPool(t, pool), secretKey: vars["WERBOT_SECRET_KEY"]}
+	s := &Server{URL: "http://" + vars["WERBOT_HTTP_ADDR"], Pool: dbtest.SystemPool(t, pool), secretKey: vars["WERBOT_SECRET_KEY"],
+		plans: opts.Plans, log: log}
 	s.setup(t)
 	if opts.Gateway {
 		s.GatewaySSHAddr = vars["WERBOT_GATEWAY_SSH_ADDR"]
@@ -176,75 +185,6 @@ func (s *Server) gatewayOnline() bool {
 		}
 	}
 	return false
-}
-
-// SetLicense stores a license of features expiring at expiresAt, signed by
-// the issuer "test", in place of the current one; an expired license too,
-// which LicenseService refuses. It notifies the replicas and waits up to 5s
-// for GetFeatures to answer it.
-func (s *Server) SetLicense(t testing.TB, features []sdk.Feature, expiresAt time.Time) {
-	t.Helper()
-	p := license.Payload{V: 1, ID: "werbottest-" + uuid.NewString()[:8], KID: "test", Customer: "werbottest",
-		IssuedAt: expiresAt.AddDate(-1, 0, 0), ExpiresAt: expiresAt}
-	for _, f := range features {
-		p.Features = append(p.Features, string(f))
-	}
-	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "SELECT id::text FROM installation").Scan(&p.Aud); err != nil {
-			return err
-		}
-		tok, err := license.Sign(p, issuerKey)
-		if err != nil {
-			return err
-		}
-		_, payload, sig, err := license.Parse(tok)
-		if err != nil {
-			return err
-		}
-		return changeLicense(ctx, tx, "INSERT INTO license (id, payload, signature, kid, state) VALUES ($1, $2, $3, $4, $5)",
-			p.ID, payload, sig, p.KID, string(license.StateAt(&p, time.Now()).Status))
-	}))
-	s.waitLicense(t, license.StateAt(&p, time.Now()).Status, p.Features)
-}
-
-// DeleteLicense removes the license, notifies the replicas and waits up to
-// 5s for GetFeatures to answer none.
-func (s *Server) DeleteLicense(t testing.TB) {
-	t.Helper()
-	ctx := context.Background()
-	require.NoError(t, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return changeLicense(ctx, tx, "") }))
-	s.waitLicense(t, license.StatusNone, nil)
-}
-
-// changeLicense deletes the license, runs insert (none: "") and notifies
-// every replica in tx, a tx of Server.Pool: werbot_app only reads license.
-func changeLicense(ctx context.Context, tx pgx.Tx, insert string, args ...any) error {
-	_, err := tx.Exec(ctx, "DELETE FROM license")
-	if err == nil && insert != "" {
-		_, err = tx.Exec(ctx, insert, args...)
-	}
-	if err == nil {
-		_, err = tx.Exec(ctx, "SELECT pg_notify('werbot_license_changed', '')")
-	}
-	return err
-}
-
-// waitLicense waits up to 5s for GetFeatures to answer status and features.
-func (s *Server) waitLicense(t testing.TB, status license.Status, features []string) {
-	t.Helper()
-	waitFor(t, nil, licenseWait, "license "+string(status), func() bool {
-		f, err := s.features(context.Background())
-		return err == nil && f.GetStatus() == string(status) && slices.Equal(f.GetFeatures(), features)
-	})
-}
-
-func (s *Server) features(ctx context.Context) (*werbotv1.GetFeaturesResponse, error) {
-	res, err := werbotv1connect.NewSystemServiceClient(s.Client, s.URL).GetFeatures(ctx, connect.NewRequest(&werbotv1.GetFeaturesRequest{}))
-	if err != nil {
-		return nil, err
-	}
-	return res.Msg, nil
 }
 
 // coreQueues are the queues of the core job kinds a module test runs.

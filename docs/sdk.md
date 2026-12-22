@@ -29,9 +29,21 @@ There is no `sdk/connector` package: connectors are part of the core ([connector
 ## Licensing
 
 - `Feature` keys (`Features()` lists them): `FeatureSAML`, `FeatureLDAP`, `FeatureSCIM`, `FeatureSSF`, `FeatureApprovalChains`, `FeatureOnCall`, `FeatureChatOps`, `FeatureITSM`, `FeatureSIEM`, `FeatureCloudSecrets`, `FeatureDynamicDBUsers`, `FeatureRotation`, `FeatureModeratedSessions`, `FeaturePIIMasking`, `FeatureWORM`, `FeatureKMS`, `FeatureAccessReviews`, `FeatureComplianceReports`, `FeaturePolicySimulation`, `FeatureAIAssistant`.
-- `Grant` is what the license allows for a feature (`Host.License`, `GatewayHost.License`): `Enforce` (the feature works: protections and background work run) and `Configure` (its settings may change; false once the grace period ends). `Host.Entitled` is deprecated: `Entitled(f)` is `License(Feature(f)).Enforce`.
+- `Grant` is what the license, or with `Host.Grant` the plan of an organization within it, allows for a feature (`Host.License`, `Host.Grant`, `GatewayHost.License`): `Enforce` (the feature works: protections and background work run) and `Configure` (its settings may change; false once the grace period ends). `Host.Entitled` is deprecated: `Entitled(f)` is `License(Feature(f)).Enforce`.
 - No grant, no background work: a module without a grant registers its handlers (they answer `PermissionDenied` `feature not licensed`) but starts no jobs, subscriptions, connections or goroutines. `Host.OnLicenseChange` (from `Init`) runs after every license change; the core starts and stops `Jobs.Periodic` work and leaders itself.
 - An RPC that changes settings carries the method option `(werbot.ee.v1.mutating) = true`: while the license is expired (`Configure` false) the core answers it `FailedPrecondition` `license expired` before the handler. Deleting and disabling stay allowed: such methods have no option and check `Configure` in the handler (narrowing only, [enterprise.md](enterprise.md#states)).
+
+## Organizations: grants, plans, limits
+
+The license says what the installation may do, a plan what one organization may use of it. Without a source of plans (`Host.AddOrgPlans`) every organization may use all the license grants, without limits. The source reports a change with NOTIFY `werbot_org_plan_changed` (payload: the organization id, or `*`).
+
+- Use `Host.Grant(ctx, orgID, f)` for what you do for one organization: the license's grant of `f` if the plan of `orgID` has `f`, else nothing (`uuid.Nil` gets nothing too). A frozen plan turns `Configure` off. So does a plan the core could not read and never saw, which leaves `Enforce` on. Call it before you open a transaction: a plan that is not cached takes up to 2 s.
+- Use `Host.License(f)` for the installation: what is not done for one organization.
+- Before a handler runs, the core checks the plan of the caller's organization (`Auth().Principal`). On a public path there may be no caller; then the core checks only the license, and the handler calls `Grant` once it knows the organization. A caller signed in to one organization is checked against that one, also on a public path of another.
+- A job with `org_id` whose organization has none of the module's features waits: its worker is not called, and the core tries again every hour. Jobs without an organization, leaders, subscriptions and `Host.OnLicenseChange` follow the license.
+- `Host.Usage().Active` counts the people and agents active in an organization, and `Host.Limits().Check` says whether a limit of its plan has room: the error is `sdk.ErrLimitReached` (`errors.Is`) when it has none. Refuse the creation on any other error too. Both answer for any organization, so authorize the caller first. `Check` reserves nothing: two calls at the same time can both pass with one place left.
+
+To test this, start the server with `werbottest.Options{Plans: &werbottest.PlanMap{}}`: an organization without an entry has every feature and no limits, and `Server.SetPlan` changes one and returns once the server answers by it. A module that calls `Host.AddOrgPlans` beside `Options.Plans` panics (`sdk: OrgPlans already registered`), which ends the test process.
 
 ## Host services
 
