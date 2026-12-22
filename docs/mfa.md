@@ -128,6 +128,7 @@ The guarded actions:
 - organization settings;
 - identity providers: create, update, delete ([sso.md](sso.md));
 - OIDC clients of applications: create, change, rotate the secret, delete ([idp.md](idp.md));
+- cloud consoles (`gcp_console`, `azure_portal`): create, change the settings; a new name or new labels ask for nothing ([idp-consoles.md](idp-consoles.md#before-you-start));
 - the signing key for cloud consoles: make the next key, put it to use ([idp-consoles.md](idp-consoles.md#change-the-signing-key)).
 
 Changing your own factors also needs a fresh factor once you have one.

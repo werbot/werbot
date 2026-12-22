@@ -47,7 +47,7 @@ Owners and admins manage approval policies on **Policies**, **Approvals** (`Appr
 | `mode` | `manual` (an approver decides) or `auto` (approved at once). |
 | `max_duration` | Longest grant, 1 minute to 14 days, default 8 hours. |
 | `require_reason` | The request must give a reason. |
-| `four_eyes` | The sponsor of an agent never approves that agent's requests: commands, queries, HTTP requests, plans and access requests. Without it a sponsor who is one of the approvers may. |
+| `four_eyes` | The sponsor of an agent never decides that agent's requests: commands, queries, HTTP requests, plans and access requests. A request that nobody else can decide is refused. Without it the sponsor decides only [while nobody else can](#sponsors-of-agents). It also stops the [on-call auto vote](#votes-and-approval-rules). |
 | `break_glass` | The policy allows break-glass requests. |
 | `chat_approve` | Approvers may decide requests under this `manual` policy from a chat ([chat approvals](#chat-approvals)). Off by default; `auto` policies ignore it. |
 | `auto_condition` | A Cedar condition that approves access requests under this `manual` policy without a vote ([auto-approval conditions](#auto-approval-conditions)). Unset by default. |
@@ -60,12 +60,24 @@ When several policies match one request:
 
 Rules that no policy changes:
 
-- **No self-approval.** Nobody approves or denies a request they made themselves. A request of an agent is not covered by this rule: its sponsor may decide it as an approver, unless a matching policy sets `four_eyes` or has a [module rule](#votes-and-approval-rules). This includes an access request, whose grant goes to the sponsor: set `four_eyes` on policies with `all_agents` when a second person must decide.
+- **No self-approval.** Nobody approves or denies a request they made themselves. For a request of an agent this holds for its sponsor, with [one exception](#sponsors-of-agents).
 - **Nobody to ask.** When no one but the requester could approve (for example, the only owner asks for access), the request is refused with `no one can approve this request` and nothing is stored.
-- **Decision time.** A decision checks the policies again against the current resources. Owners and admins may deny any request.
+- **Decision time.** A decision checks the policies again against the current resources. Owners and admins may deny any request but their own; an agent's request counts as its sponsor's.
 - **Timeout is a denial.** A pending request past its deadline (`request_pending_ttl`) becomes `expired` and never turns into an approval. The `approval.expire` job (River `maintenance` queue, every minute) marks such requests; an approval that reaches the server after the deadline fails.
 - **Commands.** A command approval (an `approval` command rule or custom policy, [policies.md](policies.md#command-approvals)) is never approved automatically. Without a matching policy owners and admins decide. It waits `command_approval_ttl`.
 - **Agents.** An AI agent asks through its sponsor: its access request needs a policy with `all_agents` among the requesters, and the grant belongs to the sponsor, so it also opens the resource to the sponsor's own sessions. The approvers of those policies also decide its commands; without such a policy the owners and admins do ([agents.md](agents.md#command-approvals)).
+
+### Sponsors of agents
+
+The sponsor of an agent decides the agent's request, an access request included, only when all of these hold:
+
+- The policies make the sponsor an approver.
+- No other enabled member could approve it. An owner or admin who may only deny does not count, and an approver that a module added does.
+- No matching policy sets `four_eyes` or has a [module rule](#votes-and-approval-rules).
+
+So in an organization with one owner and no other approver the owner decides for their own agents. As soon as a second approver exists, only that person decides, for waiting requests too. When the second one is disabled or removed, the decision goes back to the sponsor.
+
+Werbot looks at each resource of a plan or of a request by labels alone. When the resources have different approvers and nobody but the sponsor covers all of them, the request is refused with `no one can approve this request`. The agent then has to ask for each resource. To rule the exception out, set `four_eyes` on policies with `all_agents` among the requesters.
 
 ### Auto-approval conditions
 
@@ -92,7 +104,7 @@ Every approve or deny is a **vote**: one row per person and request in `approval
 
 ### Verified emails
 
-Modules that match people by email, such as on-call, trust only a **verified** email (`users.email_verified_at`; `Identity.UserByVerifiedEmail` finds the enabled member of the organization with that verified email). An email becomes verified when its owner proves the mailbox:
+Modules that match people by email, such as on-call, and the [cloud consoles that go by the email](idp-consoles.md#consoles-that-need-a-verified-email) trust only a **verified** email (`users.email_verified_at`; `Identity.UserByVerifiedEmail` finds the enabled member of the organization with that verified email). An email becomes verified when its owner proves the mailbox:
 
 - accepting an invite sent to it (`internal/identity/verified.go:25`, called by `AcceptInvite`);
 - resetting the password through a link sent to it, while it is still the user's email (`internal/identity/reset.go:72`);
@@ -116,7 +128,7 @@ Owners and admins turn `chat_approve` on in the policy form on **Policies**, **A
 
 An agent that reaches an `approval` step can ask for all its steps at once with `propose_plan` ([mcp-remote.md](mcp-remote.md#propose_plan)). The plan is one pending approval of kind `plan` on **Requests**. Rules:
 
-- **Who decides.** Only someone allowed to approve every step, including the steps the policy allows or denies. This may be the sponsor of the agent, unless a policy of any step sets `four_eyes` or has a module rule. Those who may approve get the request email; no decision email is sent for a plan.
+- **Who decides.** Only someone allowed to approve every step, including the steps the policy allows or denies. The sponsor of the agent may only [while nobody else can](#sponsors-of-agents) decide any of the steps. A plan whose steps have different approvers, and none for all of them, is refused. Those who may approve get the request email; no decision email is sent for a plan.
 - **What it covers.** Only steps whose decision at proposal time was `approval`, in the same run and on the same resource. The decision of each step is fixed when the plan is proposed. `allow` steps need no approval and `deny` steps stay denied.
 - **Exact match.** A step matches the exact canonical text: a command as given, a query in the gateway's canonical form, a request of a `site` as method, canonical path, query sorted by key and the SHA-256 of its body. A change of that text changes the match, so the step asks for a new approval (fail-safe). That includes `USE <db>` on MySQL, `SELECT <n>` on Redis and another `$db` on MongoDB.
 - **Duration and repeats.** The plan covers its steps from approval until its `ttl` (`1m` to `1h`, default `1h`) or the end of its run, whichever comes first, and only for its own run. Until then the run may repeat a covered step any number of times without a new approval: who approves "create a server" allows several. A shorter `ttl` narrows this. The gateway decides every repeat on its current policy, so a lock or a new `deny` rule still stops it. An approval of a single operation works the same way for 10 minutes after the decision ([agents.md](agents.md#command-approvals)). A pending plan waits at most `request_pending_ttl`, or until its run ends if that is sooner.

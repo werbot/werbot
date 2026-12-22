@@ -70,7 +70,7 @@ The callback links an IdP identity to a Werbot member in this order:
 
 1. The identity (IdP and `sub`) is already linked: the linked member signs in.
 2. The ID token has `email_verified: true` and the email matches a member of the organization: Werbot links them and signs the member in.
-3. The IdP has `allow_signup` on (**Create a member on first sign-in**), the email is verified and no member has it: Werbot creates a member with the role `member` and a login made from the local part of the email.
+3. The IdP has `allow_signup` on (**Create a member on first sign-in**), the email is verified and no member has it: Werbot creates a member with the role `member` and a login made from the local part of the email. When that login is taken or reserved (`admin`, `administrator`, `root`), it gets a suffix: `admin-2`.
 4. Anything else: the login fails with `Sign-in with the identity provider failed.`
 
 Only a verified email links or creates an account. An IdP that omits the `email_verified` claim, such as Entra ID, never links by email and never provisions; users of such an IdP need an account that is linked another way, or a different IdP setup that returns the claim. A user already linked keeps signing in.

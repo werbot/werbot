@@ -57,7 +57,7 @@ A gateway without a certificate (the server has none for the pool, or is older t
 
 An [MFA rule](mfa.md#mfa-rules) that covers the application applies when the user opens it, as for any resource. The front cannot ask for a factor: when the factor of the browser's Werbot session is older than the rule allows (or too weak), the request gets `403`. Step up in Werbot, then open the application again. A token (`Werbot-Token`) uses the step-up of its CLI session the same way.
 
-A session ends after 1 hour without requests, at the maximum duration of the resource, on `/.werbot/logout` (also from the application: any link to it; the logout always revokes the app session on the server, and when the server is unreachable it answers `503` and keeps the cookie, so the user can try again), when an owner or admin terminates it ([web-terminal.md](web-terminal.md#terminate)), or when the user is disabled or leaves the organization, or the CLI session of a token ends. This reaches every gateway instance within 30 seconds: a running session is checked on the server at most every 30 seconds, so it can outlive its `expires_at` or its end by up to that long. After that the next request of the browser goes to the login (an unknown, foreign or ended cookie too, which the gateway deletes); another client gets `401`. A removed binding or a changed policy does not end the session: from the next policy snapshot the request is a policy denial and answers `403`.
+A session ends after 1 hour without requests, at the maximum duration of the resource, on `/.werbot/logout` (also from the application: any link to it; the logout always revokes the app session on the server, and when the server is unreachable it answers `503` and keeps the cookie, so the user can try again), when an owner or admin terminates it ([web-terminal.md](web-terminal.md#terminate)), or when the user is disabled or leaves the organization, or the CLI session of a token ends. This reaches every gateway instance within 30 seconds. From 15 seconds after the last check on, a request starts a new check on the server in the background; no request passes on a check that is 30 seconds old. So a session can outlive its `expires_at` or its end by up to 30 seconds. After that the next request of the browser goes to the login (an unknown, foreign or ended cookie too, which the gateway deletes); another client gets `401`. A removed binding or a changed policy does not end the session: from the next policy snapshot the request is a policy denial and answers `403`.
 
 An application belongs to one organization: a code, session or token of another organization never opens it.
 
@@ -105,6 +105,8 @@ A credential of the resource is added to every request; the browser and the user
 | `cookie` | Its `name=value` pairs in the `Cookie` header (cookies of the same name from the client are dropped). |
 | `client_cert` | A client certificate in the TLS handshake with an `https` upstream. |
 
+An application can renew a cookie of the credential. The browser then gets `[masked]` as its value, for people and agents, and a script of the page that reads the cookie sees the same. Werbot does not keep the renewed value: the gateway goes on sending the stored one, so replace the credential when the application stops accepting it. Cookies with other names reach the browser as sent.
+
 The gateway reads the value for each session. It is never cached, logged, audited or put in the query log; it is also masked where the application echoes it into a logged URL or body.
 
 ## What the gateway changes
@@ -148,7 +150,8 @@ An agent run token works the same way for the applications its sponsor reaches, 
 | What | What the user sees |
 | --- | --- |
 | Repeated refused login codes or `Werbot-Token` values from one client address (cookies and logout are not counted) | `429 werbot: too many failed attempts, try again later` with `Retry-After`; the client waits. |
-| The server is unreachable | A session is checked on the server every 30 seconds: it goes on for that time, then its requests get `503 werbot: gateway is not ready, try again later` until the server is back (fail-closed). A new login is refused the same way. |
+| The server is unreachable | A session goes on for up to 30 seconds after its last successful check on the server. Then its requests get `503 werbot: gateway is not ready, try again later` until the server is back (fail-closed). A new login is refused the same way. |
+| The server fails with an internal error, for example because it has lost its database | Running sessions behave as in the row above: such an error does not end them. A new login fails. |
 | A session ends | For about 200 ms requests of that session get `503` while it drains; then the login. |
 | A new application or binding | The front may refuse it for a moment (`403` or `404`) until the policy snapshot reaches the gateway; retry. |
 | The certificate expired | Browsers refuse the connection: replace the certificate ([failure-modes.md](failure-modes.md#failure-matrix)). |
@@ -164,6 +167,6 @@ An agent run token works the same way for the applications its sponsor reaches, 
 
 - gRPC through a local `werbot connect` port: the local port takes HTTP/1.1.
 - Moderated sessions: a site that a moderation rule covers is refused, because an application cannot wait for a moderator.
-- Sites under a PII output rule work for text and JSON only: images, fonts, event streams, WebSocket and gRPC are refused, so many web interfaces are hardly usable ([gateway.md](gateway.md#output-filters)). Response headers are not filtered.
+- Live views under a PII output rule: event streams, WebSocket and gRPC are refused, so parts of a web interface may not work. Text and JSON are filtered. Images and fonts pass, but the filter does not look inside them: a scan, a chart or the metadata of an image can show personal data ([gateway.md](gateway.md#output-filters)). Response headers are not filtered.
 
 In Cloud, applications come with the relay of a later release.

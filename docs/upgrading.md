@@ -146,6 +146,29 @@ The release adds the `site` resource type (web applications at `https://<slug>.<
 - **Nothing changes for existing resources and the default pools.** The `https` front is off until `WERBOT_GATEWAY_HTTPS_ADDR` is set and a pool has an apps domain.
 - **`werbot connect` on Linux.** A TCP port now closes a connection from a process of another user, so a client started with `sudo` or by another account (for example `sudo psql -h 127.0.0.1`) is refused: run the client as the user that runs `werbot connect`. Other systems are not affected ([security.md](security.md#local-port)).
 
+### Stricter approvals, logins and agent runs
+
+This release is stricter about approvals for agents, new logins and denied agents. Check these changes before you upgrade:
+
+- **Sponsors of agents.** A sponsor no longer approves or denies the requests of their own agent when another member could approve them. This holds for requests that wait during the upgrade too. In an organization with one owner and no other approver nothing changes: the owner goes on deciding for their agents. A plan or a request by labels whose resources have different approvers is refused with `no one can approve this request` when only the sponsor covers all of them. `four_eyes` stays a complete ban ([jit.md](jit.md#sponsors-of-agents)).
+- **Reserved logins.** New users cannot get the logins `admin`, `administrator` and `root`. Setup and the invitation answer `login "admin" is reserved, choose another`; an identity provider or SCIM gives `admin-2`. Users who have such a login keep it, and a login cannot be changed. An application with [header sign-in](apps-presets.md#header-sign-in) receives it, so look for these users first (the first query below).
+- **Pause of an agent run.** Denials now add up over all sessions of a run; before, every new session set the count back to 0. A run that gets refusals on databases or through MCP can therefore pause sooner, at the fifth one. An allowed SSH command, **Resume** or more than 10 minutes without a denial starts the count again ([agents.md](agents.md#pause-after-denials)).
+
+The web applications and cloud consoles are new in this release. If you already ran them from an earlier build, these points change for you; otherwise know them before you start:
+
+- **Grafana Live.** Its WebSocket is `write`, like every other. Agents open it only when a rule gives them `write`. People lose it only where a rule on `write` refuses it or asks for an approval. The gateway decides the class, so the change comes with each upgraded gateway ([apps-presets.md](apps-presets.md#websocket-messages-are-not-checked)).
+- **Azure consoles and verified emails.** An Azure console, and any console with the NameID format **Email address**, opens only for a person with a verified email. The upgrade verifies nobody. The owner from the first setup, and everybody who has neither reset the password by mail nor signed in through a provider that vouches since v1.2.0, may be unverified (the second query below). What each of them has to do, also without SMTP: [idp-consoles.md](idp-consoles.md#consoles-that-need-a-verified-email).
+- **Second factor for consoles.** Creating a console and changing its settings need a fresh second factor, as OIDC clients do. A script gets `mfa required` ([mfa.md](mfa.md#fresh-mfa-for-admin-actions)).
+- **Images and fonts under a masking rule** (Enterprise) are shown; they were refused. The filter does not look inside them, so a scan, a chart or the metadata of an image can show personal data ([gateway.md](gateway.md#output-filters)).
+- **Renewed cookies.** When an application renews a cookie of a `cookie` credential, people see `[masked]` as its value, as agents do. A page whose script reads this cookie can stop working ([apps.md](apps.md#credentials)).
+
+Both queries only read:
+
+```sql
+SELECT login, email FROM users WHERE login IN ('admin', 'administrator', 'root');
+SELECT login, email FROM users WHERE email_verified_at IS NULL;
+```
+
 ## Backup
 
 Back up before every upgrade. For the Docker Compose quick start, run in its directory (`werbot/`, with `docker-compose.yaml`):

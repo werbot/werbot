@@ -57,7 +57,7 @@ The key of Hash mode is made when the first Hash rule is saved and stored encryp
 - **Terminals and commands.** SSH, Telnet, console and exec output, line by line. A line is masked when it ends or when the output pauses for 25 ms; a line over 64 KiB is masked in parts.
 - **Databases.** The values of PostgreSQL, MySQL and MongoDB replies and the texts of database errors; JSON columns as documents. A changed value that is not text (a number, a date) comes back as NULL. The query log, and so moderators, gets the masked lines.
 - **Elasticsearch and MCP.** Response bodies and messages as JSON documents, read whole up to 64 MiB. In JSON only values are masked, never keys.
-- **Web applications.** The body of each answer of a `site`, JSON or UTF-8 text, read whole. Images, fonts, event streams and every other format are refused, and so are WebSocket and gRPC, so a web interface such as Grafana is hardly usable under a rule. Use such a rule for HTTP APIs.
+- **Web applications.** The body of each answer of a `site`, JSON or UTF-8 text, read whole. Images and fonts pass unread: the filter does not see personal data inside a picture, such as a scan. Event streams and every other format are refused, and so are WebSocket and gRPC, so parts of a web interface such as Grafana do not work under a rule. Such a rule fits HTTP APIs best.
 
 Each protocol's details: [gateways](/gateway/#output-filters).
 

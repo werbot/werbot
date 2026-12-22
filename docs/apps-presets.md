@@ -52,17 +52,17 @@ Each request of a site is the action `site.query` and gets one class:
 2. Without a match `GET`, `HEAD` and `OPTIONS` are `read`; every other method and every WebSocket upgrade is `write`.
 3. A request that cannot be judged is `opaque`: a query that does not parse, an operation text over 1 MiB, a method not in upper case, a path with `;` on a preset that has rules, or a body field a rule needs and cannot read.
 
-| Presets | Class `admin` | Class `read` |
-| --- | --- | --- |
-| `grafana`, `grafana-proxy` | `/api/admin/**`, `/api/datasources/proxy/**`, `/api/serviceaccounts**` | the WebSocket `/api/live/ws` (Grafana Live) |
-| `kibana` | `/api/security/**`, `/internal/security/**`, the same below `/s/<space>` | |
-| `jenkins` | `/script/**`, `/scriptText/**`, at any depth, and `/manage**` | |
-| `gitea` | `/api/v1/admin/**`, `/admin/**`, `/-/admin/**` | |
-| `portainer` | `/api/endpoints/*/kubernetes/**` | |
-| `rancher` | `/v3/tokens**`, `/k8s/clusters/**` | |
-| `headlamp` | `/clusters/**` | |
+| Presets | Class `admin` |
+| --- | --- |
+| `grafana`, `grafana-proxy`, `grafana-oauth` | `/api/admin/**`, `/api/datasources/proxy/**`, `/api/serviceaccounts**` |
+| `kibana` | `/api/security/**`, `/internal/security/**`, the same below `/s/<space>` |
+| `jenkins` | `/script/**`, `/scriptText/**`, at any depth, and `/manage**` |
+| `gitea` | `/api/v1/admin/**`, `/admin/**`, `/-/admin/**` |
+| `portainer` | `/api/endpoints/*/kubernetes/**` |
+| `rancher` | `/v3/tokens**`, `/k8s/clusters/**` |
+| `headlamp` | `/clusters/**` |
 
-`*` stands for text without `/`, `**` for any text. Rules of `admin`, `secrets` and `destructive` ignore letter case and a trailing `/`, and `/admin/**` covers `/admin` itself; a `read` rule matches only as written. The other presets have no path rules, except the [clouds](#digitalocean-and-hetzner). The default ports of Jenkins, Rancher, Headlamp, Argo CD and Harbor, the Jenkins, Rancher and Headlamp paths, the Kibana space prefix and the Kubernetes path of Portainer are not verified by Werbot. `secrets` and `destructive` exist only in the cloud presets: on any other site, with or without a preset, a `DELETE` is `write`, so restrict it there with a rule on `write`. A path that no rule names keeps the class of its method, so a rule that misses a path never gives an agent more than reading requests (`GET`, `HEAD`, `OPTIONS`).
+`*` stands for text without `/`, `**` for any text. Rules of `admin`, `secrets` and `destructive` ignore letter case and a trailing `/`, and `/admin/**` covers `/admin` itself. The other presets have no path rules, except the [clouds](#digitalocean-and-hetzner). The default ports of Jenkins, Rancher, Headlamp, Argo CD and Harbor, the Jenkins, Rancher and Headlamp paths, the Kibana space prefix and the Kubernetes path of Portainer are not verified by Werbot. `secrets` and `destructive` exist only in the cloud presets: on any other site, with or without a preset, a `DELETE` is `write`, so restrict it there with a rule on `write`. A path that no rule names keeps the class of its method, so a rule that misses a path never gives an agent more than reading requests (`GET`, `HEAD`, `OPTIONS`).
 
 Rules start at the root of the resource. When the application runs under a sub-path (`https://tools.example.com/grafana`), put that path into the upstream URL; otherwise every request misses the rules.
 
@@ -78,7 +78,7 @@ A request the policy refuses gets `403` with a JSON body: `error`, `classes` and
 
 The policy decides the request that opens a WebSocket. After that the gateway passes the messages in both directions without checking or masking them, for people and agents. A rule on `write`, an approval or a masked field has no effect on what is sent inside. The messages of a gRPC call are not checked or masked either.
 
-With `grafana` and `grafana-proxy` this concerns agents by default: the WebSocket of Grafana Live (`/api/live/ws`) is `read`, so an agent with a [token](apps.md#ci-and-agents) can open it and send messages there with the role of its sponsor (`http_request` opens no WebSocket). Whether a Grafana Viewer may publish on Live is not verified by Werbot. The WebSockets of all other applications are `write`, which an agent gets only by a rule. To keep agents out of Live:
+Every WebSocket is `write`, the one of Grafana Live (`/api/live/ws`) too. People can open it unless a rule on `write` refuses it or asks for an approval. An agent with a [token](apps.md#ci-and-agents) opens one only when a rule gives it `write`, and then sends its messages with the rights it has in the application (`http_request` opens no WebSocket). To give agents `write` but no WebSocket:
 
 - Turn off **Allow WebSocket** (`allow_websocket`) on the resource. The web form turns it on for a new site. Without it every upgrade gets `403 werbot: websocket is not allowed`, for people too, and their live panels stop. Sessions that are already open keep the old setting until they end.
 - Or refuse it to agents only, with a custom policy. It applies to the next request of an open session:
@@ -131,7 +131,7 @@ In the test box, write a request as `<METHOD> <path>?<query>`, for example `DELE
 
 A preset can ask for an approval by class (`preset:approval` in the reasons): `digitalocean` for `destructive` and `opaque`, `hetzner` for `destructive`, `secrets` and `opaque`. No command rule is needed, and none removes it. A command rule with `approval` works the same way on any site.
 
-The [approval policies](jit.md#approval-policies) that match name the approvers; without one the owners and admins decide. Nobody approves their own request. The sponsor of an agent, however, may approve the agent's request when they are one of the approvers, unless a matching approval policy sets `four_eyes` or has an approval rule of an Enterprise module ([agents.md](agents.md#command-approvals)). In an organization with one owner and nobody else who may approve, every request of that owner that needs an approval fails at once, so with a cloud preset they can delete nothing. Before you use a cloud preset, make a second person an owner or admin, or name them as an approver in an approval policy. If that person must also decide the requests of agents, set `four_eyes` in a policy with `all_agents` among its requesters.
+The [approval policies](jit.md#approval-policies) that match name the approvers; without one the owners and admins decide. Nobody approves their own request. The sponsor of an agent decides the agent's request only while no other approver can, and never when a matching approval policy sets `four_eyes` or has an approval rule of an Enterprise module ([agents.md](agents.md#command-approvals)). In an organization with one owner and nobody else who may approve, every request of that owner that needs an approval fails at once, so with a cloud preset they can delete nothing. Before you use a cloud preset, make a second person an owner or admin, or name them as an approver in an approval policy. To refuse an agent's request that only its sponsor could decide, set `four_eyes` in a policy with `all_agents` among its requesters.
 
 - **A person's request waits.** The browser shows the page as loading until an approver decides, at most `command_approval_ttl` (5 minutes by default). Then the answer comes, or `403 werbot: approval denied` or `403 werbot: approval timed out`. A proxy or a client with a shorter timeout cuts the wait: raise its read timeout above `command_approval_ttl`.
 - **An agent's request does not wait.** It gets `403` with `approval_id` and `approval_url` at once and sends the same request again after the approval. With the presets alone no agent gets that far: the baseline forbids `destructive` and `secrets`, which no approval lifts, and gives no `opaque`. An agent can ask for an approval only where a command rule covers the class (`write`, `admin` or `opaque`): a rule with `approval`, or on a cloud preset one with `allow` on `opaque`.
@@ -148,7 +148,7 @@ With `grafana-proxy`, `gitea`, `sonarqube`, `pgadmin`, `netbox` and `opensearch-
 - The gateway removes every copy of these headers that the client sends, in any letter case and with `_` for `-`, from the trailers too, and sets them from the session.
 - The user name is the Werbot login. A session whose login is not printable ASCII does not open.
 - The credential of the resource must not set one of the user or role headers of the preset; no session opens with such a credential. For a fixed role use role rules.
-- The header carries the login of the Werbot user, and the application opens its account with that name. Rename or disable the built-in administrators of the application first: a person chooses the login when they accept the invitation, or Werbot makes it from the first part of their email at a sign-in through an identity provider, and no name is reserved. So a member whose login is `admin` can get the local account `admin`. A login does not change, but it is free again after its user is deleted: remove the account in the application too when somebody leaves.
+- The header carries the login of the Werbot user, and the application opens its account with that name. Rename or disable the built-in administrators of the application first: a person chooses the login when they accept the invitation, or Werbot makes it from the first part of their email at a sign-in through an identity provider. A new user cannot get `admin`, `administrator` or `root`: setup and the invitation refuse them, and an identity provider or SCIM gives `admin-2` instead. Users who had such a login before keep it ([how to find them](upgrading.md#stricter-approvals-logins-and-agent-runs)). Werbot reserves no other name, so a member can still have the login of another local account of the application. A login does not change, but it is free again after its user is deleted: remove the account in the application too when somebody leaves.
 
 Some applications can check where the header comes from:
 
@@ -261,7 +261,7 @@ The gateway counts the requests that go out and answers `429 werbot: request bud
 
 ## Agents
 
-An agent reaches the sites its sponsor reaches and sends `read` requests by default, with `http_request` ([agents.md](agents.md#http_request)) or a token ([apps.md](apps.md#ci-and-agents)). It uses the resource's own credential; a site has no separate read-only credential, so the check of the requests is what holds it to reading. That check ends where a WebSocket begins: its [messages are neither checked nor masked](#websocket-messages-are-not-checked), and Grafana Live is open to agents by default.
+An agent reaches the sites its sponsor reaches and sends `read` requests by default, with `http_request` ([agents.md](agents.md#http_request)) or a token ([apps.md](apps.md#ci-and-agents)). It uses the resource's own credential; a site has no separate read-only credential, so the check of the requests is what holds it to reading. That check ends where a WebSocket begins: its [messages are neither checked nor masked](#websocket-messages-are-not-checked). An agent opens one only by a rule on `write`.
 
 - In an application with JWT or header sign-in the agent acts as its sponsor, with the sponsor's role. The JWT also names the agent and the run; a header does not. Widen its classes with care.
 - A `GET` that changes something in the application is `read` for Werbot. Deny such paths with a custom policy.
@@ -269,7 +269,7 @@ An agent reaches the sites its sponsor reaches and sends `read` requests by defa
 ### What agents do not see
 
 - **Secret fields of the preset** become `"[masked]"` at any depth, in any letter case, whatever the organization's [output masking](policies.md#output-masking) says. They are found by name in JSON only.
-- **The credential of the resource and the identity token** become `[masked]` in response headers, and in bodies while the organization masks agent output. A renewed cookie of a `cookie` credential is masked too. A value of 1 to 3 bytes stays readable in bodies. In headers it is replaced wherever these bytes occur, except a value of a `headers` or `cookie` credential, which stays readable there too.
+- **The credential of the resource and the identity token** become `[masked]` in response headers, and in bodies while the organization masks agent output. A renewed cookie of a `cookie` credential is masked too, for people as well ([apps.md](apps.md#credentials)). A value of 1 to 3 bytes stays readable in bodies. In headers it is replaced wherever these bytes occur, except a value of a `headers` or `cookie` credential, which stays readable there too.
 - **Values that look like secrets** are masked in bodies as in command output, while the organization masks agent output.
 
 To be masked, an answer is read whole: at most `max_result_bytes` of the agent (1 MiB by default), scripts and style sheets included, else `502 werbot: response exceeds agent limit of <n> bytes`. The answers a session holds at one time share 64 MiB and count as their bytes arrive; one that does not fit gets `502 werbot: response exceeds the output filter buffer`. Several large answers that arrive together can therefore all be refused: request them one after another. Nothing of an event stream or another answer without an end reaches the agent before it ends or passes the limit. A compressed, partial or multipart answer is `502 werbot: response format <type> cannot be masked`. JSON that cannot be read becomes `"[masked]"` as a whole, and one broken line does that to a whole NDJSON answer. After a `502` the application may already have carried out a write: check before you repeat it.
@@ -278,14 +278,14 @@ What this does not cover:
 
 - In YAML, XML, HTML and event streams the fields of a preset are not found. The kubeconfig of DigitalOcean is such a text; its class `secrets` keeps agents away from it.
 - Images, archives and other binary content pass unchanged.
-- WebSocket and gRPC frames are not masked. An agent gets them on a `site` without secret fields where the policy allows the request, by default only [Grafana Live](#websocket-messages-are-not-checked). An application that repeats its credential in a frame shows it to the agent.
+- WebSocket and gRPC frames are not masked. An agent gets them on a `site` without secret fields where a rule allows the request, by default nowhere. An application that repeats its credential in a frame shows it to the agent.
 - An encoded form or a part of the credential (for `kibana` the secret without the word `SharedSecret`), several cookies in one `Set-Cookie` line, and an identity token from before its last renewal (valid for a minute at most) are not recognized.
 - `ETag` and digest headers still describe the original body.
 
-People see the answers unmasked, also with `mask_output = all`. The query log keeps no answers; with `log_bodies` it keeps request bodies with the preset's secret fields masked, for everyone.
+People see the answers unmasked except for such a renewed cookie, also with `mask_output = all`. The query log keeps no answers; with `log_bodies` it keeps request bodies with the preset's secret fields masked, for everyone.
 
 ## What Werbot does not check
 
 - Some applications let a form field or a query parameter name another method. The class is that of the method the request was sent with, usually `write`: list `write` in a rule that must stop deletions there.
 - Only the droplet action of `digitalocean` is judged by its body. Elsewhere an operation that is named in the body (GraphQL, RPC over `POST`) has the class of its path and method.
-- Under a PII rule (Enterprise) a site shows only text and JSON: images, fonts and live views are refused, which makes many web interfaces hard to use ([gateway.md](gateway.md#output-filters)).
+- Under a PII rule (Enterprise) a site shows text, JSON, images and fonts. Live views and other formats are refused, so parts of a web interface may not work. The filter does not look inside a picture: a scan, a chart or the metadata of an image can show personal data ([gateway.md](gateway.md#output-filters)).
