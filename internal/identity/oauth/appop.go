@@ -6,12 +6,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 
 	"github.com/werbot/werbot/internal/identity/oauth/dbq"
-	"github.com/werbot/werbot/internal/platform/dbx"
 )
 
 // scopeGroups asks for the groups claim.
@@ -55,11 +53,7 @@ func (appClient) IsScopeAllowed(scope string) bool { return scope == scopeGroups
 
 // findAppClient is the application client clientID, ErrNotFound without one.
 func (s *storage) findAppClient(ctx context.Context, clientID string) (AppClient, error) {
-	var row dbq.OidcAppClient
-	err := dbx.System(ctx, s.pool, dbx.ReasonLogin, func(tx pgx.Tx) (err error) {
-		row, err = dbq.New(tx).GetAppClientByClientID(ctx, clientID)
-		return orNoAppClient(err)
-	})
+	row, err := s.appClientRow(ctx, func(q *dbq.Queries) (dbq.OidcAppClient, error) { return q.GetAppClientByClientID(ctx, clientID) })
 	return appClientOf(row), err
 }
 
@@ -68,9 +62,6 @@ func (s *storage) findAppClient(ctx context.Context, clientID string) (AppClient
 func (s *storage) appOpClient(ctx context.Context, clientID string) (op.Client, error) {
 	if c := requestInfo(ctx).app; c != nil && c.ClientID == clientID {
 		return appClient{AppClient: *c, webURL: s.client.webURL}, nil
-	}
-	if s.apps == nil {
-		return nil, oidc.ErrInvalidClient().WithDescription("unknown client")
 	}
 	c, err := s.findAppClient(ctx, clientID)
 	if err != nil {

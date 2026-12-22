@@ -270,6 +270,9 @@ RETURNING client_id;
 -- name: GetAppClientByClientID :one
 SELECT * FROM oidc_app_client WHERE client_id = @client_id;
 
+-- name: GetAppClientByID :one
+SELECT * FROM oidc_app_client WHERE id = @id;
+
 -- name: GetPendingAppRequest :one
 -- The pending request of an application client; no row for another kind.
 SELECT client_id, redirect_uri, state FROM oauth_auth_request

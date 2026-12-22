@@ -42,9 +42,6 @@ var errAppAddress = fmt.Errorf("redirect_uri does not match the application addr
 // registered for it, byte for byte, and on the address its application has
 // now: the old one may be another's.
 func (s *storage) appClientFor(ctx context.Context, clientID, redirectURI string) (AppClient, error) {
-	if s.apps == nil {
-		return AppClient{}, errAppsOff
-	}
 	c, err := s.findAppClient(ctx, clientID)
 	if err != nil {
 		return AppClient{}, err
@@ -59,11 +56,12 @@ func (s *storage) appClientFor(ctx context.Context, clientID, redirectURI string
 	return c, nil
 }
 
-// logAppRefusal logs why appClientFor gave no client: a refusal or a client
-// that hung up at info, a failure to check at error.
+// logAppRefusal logs why a step of an application's login or its userinfo was
+// refused: a refusal or a client that hung up at info, a failure to check at
+// error.
 func logAppRefusal(ctx context.Context, clientID string, err error) {
 	level := slog.LevelError
-	if slices.ContainsFunc([]error{apperr.ErrNotFound, apperr.ErrFailedPrecondition, apperr.ErrInvalidArgument, context.Canceled},
+	if slices.ContainsFunc([]error{apperr.ErrNotFound, apperr.ErrPermissionDenied, apperr.ErrFailedPrecondition, apperr.ErrInvalidArgument, context.Canceled},
 		func(info error) bool { return errors.Is(err, info) }) {
 		level = slog.LevelInfo
 	}

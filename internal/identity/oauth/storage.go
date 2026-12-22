@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
+
+	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
 // errNoFlow answers the steps of a flow this server does not serve.
@@ -22,7 +24,7 @@ var errNoFlow = errors.New("oauth: flow not supported")
 // health, the agent runs of the token exchange (agents nil: not served),
 // the IdP check of a refresh (idpCheck nil: none), the MCP resource of URL
 // clients ("": none served) and the applications (apps nil: their clients are
-// not served).
+// not served; box opens their secrets, users checks the members that sign in).
 type storage struct {
 	pool        *pgxpool.Pool
 	keys        *Keys
@@ -32,6 +34,8 @@ type storage struct {
 	endRuns     func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
 	mcpResource string
 	apps        Apps
+	box         *secretbox.Box
+	users       Users
 }
 
 // endSessionRuns ends the agent runs of the CLI session id that tx revoked
@@ -70,9 +74,10 @@ func (s *storage) KeySet(context.Context) ([]op.Key, error) {
 }
 
 // GetClientByClientID implements op.OPStorage: werbot-cli, application
-// clients while they are served, and client_id URLs while MCP is. A URL client is never fetched here: on
-// /oauth/authorize it is the document withReqInfo resolved, elsewhere (the
-// callback, the token endpoint) a client without redirect_uris.
+// clients while they are served, and client_id URLs while MCP is. A URL
+// client is never fetched here: on /oauth/authorize it is the document
+// withReqInfo resolved, elsewhere (the callback, the token endpoint) a client
+// without redirect_uris.
 func (s *storage) GetClientByClientID(ctx context.Context, clientID string) (op.Client, error) {
 	if clientID == ClientCLI {
 		return s.client, nil
@@ -94,10 +99,15 @@ func (s *storage) GetClientByClientID(ctx context.Context, clientID string) (op.
 
 // AuthorizeClientIDSecret implements op.OPStorage: werbot-cli has no secret.
 // op authenticates the token exchange client only this way, so the exchange
-// alone accepts werbot-cli with an empty secret; everything else is refused.
-func (*storage) AuthorizeClientIDSecret(ctx context.Context, clientID, secret string) error {
-	if requestInfo(ctx).exchange && clientID == ClientCLI && secret == "" {
+// alone accepts werbot-cli with an empty secret, and nobody else; outside it
+// an application client proves its secret. Everything else is refused.
+func (s *storage) AuthorizeClientIDSecret(ctx context.Context, clientID, secret string) error {
+	exchange := requestInfo(ctx).exchange
+	if exchange && clientID == ClientCLI && secret == "" {
 		return nil
+	}
+	if !exchange && strings.HasPrefix(clientID, AppClientPrefix) {
+		return s.authorizeAppClient(ctx, clientID, secret)
 	}
 	return oidc.ErrInvalidClient().WithDescription("client secrets are not supported")
 }
@@ -107,20 +117,27 @@ func (*storage) AuthorizeClientIDSecret(ctx context.Context, clientID, secret st
 func (*storage) TerminateSession(context.Context, string, string) error { return nil }
 
 // SetUserinfoFromScopes implements op.OPStorage: op copies the userinfo into
-// the ID token, sub included, so it carries only sub.
-func (*storage) SetUserinfoFromScopes(_ context.Context, info *oidc.UserInfo, userID, _ string, _ []string) error {
+// the ID token, sub included, so it carries only sub, except for an application.
+func (s *storage) SetUserinfoFromScopes(ctx context.Context, info *oidc.UserInfo, userID, clientID string, _ []string) error {
+	if strings.HasPrefix(clientID, AppClientPrefix) {
+		return s.appIDTokenInfo(ctx, info, userID, clientID)
+	}
 	info.Subject = userID
 	return nil
 }
 
-// SetUserinfoFromToken implements op.OPStorage: userinfo carries only sub.
-func (*storage) SetUserinfoFromToken(_ context.Context, info *oidc.UserInfo, _, subject, _ string) error {
+// SetUserinfoFromToken implements op.OPStorage: userinfo carries only sub,
+// except for an application's access token.
+func (s *storage) SetUserinfoFromToken(ctx context.Context, info *oidc.UserInfo, tokenID, subject, _ string) error {
+	if strings.HasPrefix(tokenID, appTokenPrefix) {
+		return s.appUserinfo(ctx, info, tokenID, subject)
+	}
 	info.Subject = subject
 	return nil
 }
 
-// SetIntrospectionFromToken implements op.OPStorage: introspection needs an
-// authenticated client and werbot-cli cannot authenticate.
+// SetIntrospectionFromToken implements op.OPStorage: every token is
+// active: false for every client that authenticates.
 func (*storage) SetIntrospectionFromToken(context.Context, *oidc.IntrospectionResponse, string, string, string) error {
 	return errNoFlow
 }

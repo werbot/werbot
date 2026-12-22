@@ -14,11 +14,14 @@ import (
 )
 
 const (
-	// ClientCLI is the only client: the public, native werbot CLI.
+	// ClientCLI is the built-in client: the public, native werbot CLI.
 	ClientCLI = "werbot-cli"
-	// AccessTokenTTL is the lifetime of access and ID tokens.
+	// AccessTokenTTL is the lifetime of access and ID tokens, except an
+	// application's (AppTokenTTL) and an agent run's (AgentTokenMaxTTL).
 	AccessTokenTTL = 10 * time.Minute
-	// Audience is the aud of every access token but an agent profile's.
+	// Audience is the aud of the access tokens of the CLI and its agent runs.
+	// An agent profile's is AudienceAgentExchange, a URL client's MCPResource,
+	// an application's its client_id.
 	Audience = "werbot-api"
 	// AudienceAgentExchange is the aud of an agent profile's access token:
 	// VerifyAccessToken refuses it, only the token exchange takes it.

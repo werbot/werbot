@@ -30,12 +30,16 @@ func newRefreshToken() (raw string, hash []byte) {
 	return raw, hashSecret(raw)
 }
 
-// CreateAccessToken implements op.Storage: only a token exchange issues an
-// access token alone (exchangeToken). Every other grant of werbot-cli comes
-// with a refresh token, so a token without one is a request without offline_access.
-func (*storage) CreateAccessToken(ctx context.Context, request op.TokenRequest) (string, time.Time, error) {
+// CreateAccessToken implements op.Storage: only a token exchange
+// (exchangeToken) and an application's code (exchangeAppCode) issue an
+// access token alone. Every other grant of werbot-cli comes with a refresh
+// token, so a token without one is a request without offline_access.
+func (s *storage) CreateAccessToken(ctx context.Context, request op.TokenRequest) (string, time.Time, error) {
 	if id, exp, ok := exchangeToken(ctx, request); ok {
 		return id, exp, nil
+	}
+	if a, ok := request.(*authRequest); ok && a.ClientKind == ClientKindApp {
+		return s.exchangeAppCode(ctx, a)
 	}
 	return "", time.Time{}, oidc.ErrInvalidScope().WithDescription("offline_access required")
 }
@@ -110,10 +114,14 @@ func (s *storage) openSession(ctx context.Context, flow string, consume func(*db
 
 // GetPrivateClaimsFromRequest implements op.CanGetPrivateClaimsFromRequest:
 // the access token names its organization and, for a URL client, its agent
-// (tokenClaims). ID tokens never get them.
+// (tokenClaims); an application's token has none of these. ID tokens never
+// get them.
 func (*storage) GetPrivateClaimsFromRequest(ctx context.Context, request op.TokenRequest, _ []string) (map[string]any, error) {
 	switch req := request.(type) {
 	case *authRequest:
+		if req.ClientKind == ClientKindApp {
+			return nil, nil
+		}
 		return tokenClaims(req.orgID(), req.mcpAgent(), req.GetScopes()), nil
 	case *op.DeviceAuthorizationState:
 		d := requestInfo(ctx).device

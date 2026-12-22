@@ -466,6 +466,28 @@ func (q *Queries) GetAppClientByClientID(ctx context.Context, clientID string) (
 	return i, err
 }
 
+const getAppClientByID = `-- name: GetAppClientByID :one
+SELECT id, org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce, created_at, rotated_at FROM oidc_app_client WHERE id = $1
+`
+
+func (q *Queries) GetAppClientByID(ctx context.Context, id uuid.UUID) (OidcAppClient, error) {
+	row := q.db.QueryRow(ctx, getAppClientByID, id)
+	var i OidcAppClient
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.ResourceID,
+		&i.ClientID,
+		&i.SecretCiphertext,
+		&i.KeyID,
+		&i.RedirectUris,
+		&i.Pkce,
+		&i.CreatedAt,
+		&i.RotatedAt,
+	)
+	return i, err
+}
+
 const getAuthRequest = `-- name: GetAuthRequest :one
 SELECT id, client_id, client_kind, resource, agent_id, redirect_uri, code_challenge, scopes, state, nonce, user_id, org_id,
        (user_id IS NOT NULL AND expires_at > now())::bool AS done
