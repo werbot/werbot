@@ -159,14 +159,18 @@ This release lets one installation hold several organizations, with instance adm
 
 ### 1.2 → 1.3: SSH relay, gateway versions and packages
 
-This release adds the SSH relay, a version policy for gateways, and one-command gateway installs ([gateway.md](gateway.md#relay), [gateway-install.md](gateway-install.md)). Check these changes before you upgrade:
+This release adds the SSH relay, a version policy for gateways, one-command gateway installs ([gateway.md](gateway.md#relay), [gateway-install.md](gateway-install.md)) and an encryption key for each organization ([organization-data.md](organization-data.md)). Check these changes before you upgrade:
 
+- **Stop every server, back up the database, then start 1.3; the backup is the only way back.** What 1.2 stores after the backup is not in it. The first start encrypts every stored secret of every organization again, with a key of the organization: credentials, CA keys, tokens, client secrets, pool host keys and secrets of Enterprise modules. It starts by itself and cannot be undone. Version 1.2 cannot read these secrets afterwards; to go back, restore the backup ([Downgrade](#downgrade)). The backup needs `WERBOT_SECRET_KEY` and the keys in `WERBOT_SECRET_KEY_PREVIOUS`, and from now on it holds the only copy of the new keys (table `org_key`).
+- **Do not run 1.2 and 1.3 servers together.** If one still runs, it cannot open the secrets that were moved: sessions, logins and exports through it fail, but it damages nothing. What it writes with the old key works on 1.3, which moves it later.
+- **How to see that it is done.** The server works normally meanwhile. When `SELECT resealed_key_id FROM installation` is not empty, no secret with the old key is left. It takes about a second for 10,000 secrets and at least a minute until this state is written. Secrets that cannot be moved stay as they are, the log names them, and the state stays empty until they are gone or can be read ([organization-data.md](organization-data.md#secrets-of-version-12-and-older)).
+- **Change `WERBOT_SECRET_KEY` on all replicas at once or in two steps.** A replica that has only the old key cannot use the secrets of organizations once another one runs with the new key; with 1.2 only values written after the change were affected ([organization-data.md](organization-data.md#change-the-installation-key)).
 - **Gateways of 1.0: update them before the servers, and never past the servers.** Server 1.3 accepts gateways of 1.1, 1.2 and 1.3 and refuses every 1.0 gateway when it connects. A gateway newer than its server is not supported, so do not update a gateway to 1.3 while a server is older. An order that works from every start: with servers on 1.0, update the servers to 1.1 first, then the gateways to 1.1. With servers on 1.1 or 1.2, update the gateways to the version of the servers. Then update the servers to 1.3, and last the gateways to 1.3 one instance at a time. Gateways of 1.1 and 1.2 need no step before the servers; for them the order stays servers first.
 - **If you update the servers first anyway.** A refused gateway keeps its running sessions, as with a broken tunnel, but the server cannot end them (a `strict` organization ends them after 60 s). The server marks them ended with `gateway_lost` within about 2.5 minutes although they still run. Its recordings and session ends still arrive.
 - **Keeping 1.0 gateways for a while.** After the server upgrade run `UPDATE installation SET gateway_min_version = '1.0.0'` as the database superuser, for the compose files with `docker compose exec -T postgres psql -U werbot -d werbot -c "UPDATE installation SET gateway_min_version = '1.0.0'"`. Another login needs `SET ROLE werbot_system;` first; the application role only reads the table. Refused gateways connect on their next try and show as `deprecated`. Werbot does not test 1.0 gateways with 1.3. When they are updated, set the value back with `UPDATE installation SET gateway_min_version = ''`. A part of the version above 2147483647 makes the server ignore the whole setting.
 - **The relay is off for existing pools.** Pools that exist at the upgrade keep `relay` off, so the upgrade opens no new way to a gateway. New pools have it on. Turn it on per pool ([gateway.md](gateway.md#relay)). Clients need `werbot` 1.3 or newer for it. If you roll back below migration `00800` and upgrade again, the relay is off for every pool.
 - **Mail about old gateways.** Owners get an email at most every 7 days when a gateway seen in the last 7 days runs a version that is refused now or will be refused by the next minor release.
-- **Migrations.** `00800` adds `gateway.relay` and the transport `relay` of sessions; `00801` adds `installation.gateway_min_version`. `00800` checks the table `session` once, so on a very large table the first start takes a little longer. `00820` adds the daily activity marks and fills them from the audit log of the last 30 days (about 2 s per million audit events in our test); `00821` adds the table of per-organization limits. They run at server start as usual. `00820` fills the marks once: actions that a 1.2 server records after it are not counted later.
+- **Migrations.** `00800` adds `gateway.relay` and the transport `relay` of sessions; `00801` adds `installation.gateway_min_version`. `00800` checks the table `session` once, so on a very large table the first start takes a little longer. `00820` adds the daily activity marks and fills them from the audit log of the last 30 days (about 2 s per million audit events in our test); `00821` adds the table of per-organization limits. `00860` adds an index to `session` and one to `access_grant` and deletes access bindings whose user is no longer a member of the organization or whose team no longer exists; they gave no access. Writes to both tables wait while it runs: under a second for 1,000,000 sessions on a fast disk, longer on a slow one. `00861` adds `org_key` and the state of the encryption; it cannot be rolled back while a key exists. They run at server start as usual. `00820` fills the marks once: actions that a 1.2 server records after it are not counted later.
 - **Agent runs.** The wait of up to 2 seconds for a free session slot works only with gateways of 1.3 or newer; older ones refuse at once, as before ([agents.md](agents.md#werbot-agent-run)).
 - **Printed SSH configs.** A block of `werbot ssh-config` from 1.2 keeps working while the address of its pool stays. Print it again to use the relay ([cli.md](cli.md#openssh-config)). The new blocks need `werbot` in the `PATH` of `ssh`.
 - **An active user means more.** A user was active after a login or the start of a session. Now any audited action of a member counts, an active agent is one with a started run or an audited action of a run, an agent run no longer counts its sponsor, and an instance admin who is not a member no longer counts ([usage.md](usage.md#who-is-active)). The license count can grow with no change in use, so an installation near its limit can get the over-limit email and banner. Usage over a license limit still blocks nobody.
@@ -189,7 +193,7 @@ The cluster example (`docker-compose.cluster.yaml`, run in its directory) keeps 
 docker compose -f docker-compose.cluster.yaml exec -T postgres pg_dump -U werbot -Fc werbot > werbot-$(date +%F).dump
 ```
 
-Store `WERBOT_SECRET_KEY` separately: without it the backup cannot be decrypted.
+Store `WERBOT_SECRET_KEY`, and the keys in `WERBOT_SECRET_KEY_PREVIOUS` if there are any, separately: without them the backup cannot be decrypted.
 
 ## Upgrade with Docker Compose
 
@@ -259,7 +263,7 @@ Replace the `werbot-server` file and restart the process. Replace `werbot` on cl
 
 ## Downgrade
 
-Not supported: an older server is not built for the newer schema. It may start on it and then fail or damage data. Restore the backup made before the upgrade instead:
+Not supported: an older server is not built for the newer schema. It may start on it and then fail or damage data. A server older than 1.3 cannot read the secrets that 1.3 has encrypted again. Restore the backup made before the upgrade instead:
 
 1. Stop the server, `werbot-server web` and every gateway upgraded since, so that only Postgres runs.
 2. Check that the backup reads, and keep a dump of the current database in case the restore goes wrong.
@@ -278,7 +282,7 @@ docker compose exec -T postgres pg_restore -U werbot -d werbot < werbot-2026-11-
 docker compose up -d --wait
 ```
 
-Everything written after the backup is lost. Start the gateways with the previous version too: a gateway newer than the server is not supported.
+Everything written after the backup is lost, secrets and recordings included. Start the gateways with the previous version too: a gateway newer than the server is not supported.
 
 ## Gateways
 

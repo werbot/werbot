@@ -129,13 +129,13 @@ The compose files pass the whole `.env` to the server (`env_file`), so any varia
 
 ## Secret key
 
-Generate once and keep a copy: it decrypts stored resource credentials and queued email jobs. It also encrypts the gateway tunnel CA and the pool SSH host keys, so losing it breaks gateways too.
+Generate once and keep a copy. It encrypts the data key of each organization, and with it every stored secret of the organization ([organization-data.md](organization-data.md#keys)). It also encrypts TOTP secrets, the gateway tunnel CA, the signing key of recordings, the OAuth signing key and queued emails. Without it all of this is lost.
 
 ```sh
 openssl rand -base64 32
 ```
 
-To rotate: move the current value to `WERBOT_SECRET_KEY_PREVIOUS` (comma-separated when there are several), set a new `WERBOT_SECRET_KEY` and restart. Only the server needs the key; never copy it to gateway hosts.
+To rotate: move the current value to `WERBOT_SECRET_KEY_PREVIOUS` (comma-separated when there are several), set a new `WERBOT_SECRET_KEY` and restart. With several replicas stop all of them first, or change the key in two steps: the new key goes into `WERBOT_SECRET_KEY_PREVIOUS` of every replica before one of them uses it as `WERBOT_SECRET_KEY` ([Change the installation key](organization-data.md#change-the-installation-key)). Keep the previous key in `WERBOT_SECRET_KEY_PREVIOUS` afterwards: TOTP secrets, the gateway tunnel CA, the signing key of recordings and the OAuth signing key still need it, and without it the server does not start. The secrets of organizations do not need it any more once the server has encrypted their data keys again. Only the server needs the key; never copy it to gateway hosts.
 
 ## Database
 

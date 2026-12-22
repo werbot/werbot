@@ -28,7 +28,7 @@ Owners and admins manage stores on the web UI page **Organization → Secret sto
 | `pool_ids` | 1 to 64 gateway pools of the organization. Only the gateways of these pools get the store and its login material. |
 
 - **Auth secret on update.** An empty `auth_secret` keeps the stored one only when the method stays `approle` or `token` and `address` and `ca_pem` do not change. A change of the method to `approle` or `token`, of the address or of the CA needs the secret again, so a secret never follows a new destination.
-- **Sealed.** The auth secret is sealed with `WERBOT_SECRET_KEY` and reaches a gateway through the tunnel only when it logs in.
+- **Sealed.** The auth secret is sealed with the [key of the organization](organization-data.md#keys) and reaches a gateway through the tunnel only when it logs in.
 - **Delete.** A store that a credential of the organization refers to cannot be deleted: `secret store is in use`. Change those credentials first.
 - **Audit.** `secret_store.create`, `secret_store.update` and `secret_store.delete` with `name`, `kind`, `address` and `auth_method`; never the auth secret.
 

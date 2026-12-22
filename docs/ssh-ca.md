@@ -11,7 +11,7 @@ Every organization has three SSH CAs. The user CA signs the certificates of peop
 | Target CA | one user certificate per session, for the gateway's login to the target | targets (`TrustedUserCAKeys`) |
 | Host CA | the host certificates of enrolled hosts | gateways, on resources with `host_cert_required` |
 
-The target CA is separate from the user CA: a certificate a person gets for the gateway never logs in to a target, and each CA rotates on its own. All three are ed25519 keys created on first use; the private keys are sealed with `WERBOT_SECRET_KEY` and never leave the server (`internal/identity/ca.go:58`). With Werbot Enterprise a CA key can live in a key store instead ([CA keys in a key store](#ca-keys-in-a-key-store)). Owners and admins see the public keys in Organization, Security, SSH CAs.
+The target CA is separate from the user CA: a certificate a person gets for the gateway never logs in to a target, and each CA rotates on its own. All three are ed25519 keys created on first use; the private keys are sealed with the [key of the organization](organization-data.md#keys) and never leave the server (`internal/identity/ca.go:58`). With Werbot Enterprise a CA key can live in a key store instead ([CA keys in a key store](#ca-keys-in-a-key-store)). Owners and admins see the public keys in Organization, Security, SSH CAs.
 
 ## The ssh_ca credential
 

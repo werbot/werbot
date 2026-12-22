@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,8 @@ import (
 
 // errOtherOrg means that the row of an organization holds the key of another.
 var errOtherOrg = errors.New("orgkey: stored key belongs to another organization")
+
+var errRewrap = errors.New("orgkey: the renewed key does not open to the old one")
 
 // load gets the key of orgID for a caller that did not find it in the cache. It
 // goes on when ctx ends and the caller leaves, for waitLimit at most: the next
@@ -89,12 +92,12 @@ func (k *Keys) fetch(ctx context.Context, orgID uuid.UUID, create bool) (*orgKey
 func (k *Keys) read(ctx context.Context, orgID uuid.UUID, create bool) (key *orgKey, err error) {
 	created := false
 	err = dbx.InOrg(ctx, k.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
-		wrapped, wrapKeyID, err := stored(ctx, tx, orgID)
+		wrapped, wrapKeyID, err := stored(ctx, tx, orgID, "")
 		if create && errors.Is(err, ErrNoKey) {
 			if created, err = k.insert(ctx, tx, orgID); err != nil {
 				return err
 			}
-			wrapped, wrapKeyID, err = stored(ctx, tx, orgID)
+			wrapped, wrapKeyID, err = stored(ctx, tx, orgID, "")
 		}
 		if err != nil {
 			return err
@@ -111,8 +114,8 @@ func (k *Keys) read(ctx context.Context, orgID uuid.UUID, create bool) (key *org
 	return key, nil
 }
 
-func stored(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (wrapped []byte, wrapKeyID string, err error) {
-	err = tx.QueryRow(ctx, "SELECT wrapped, wrap_key_id FROM org_key WHERE org_id = $1", orgID).Scan(&wrapped, &wrapKeyID)
+func stored(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, lock string) (wrapped []byte, wrapKeyID string, err error) {
+	err = tx.QueryRow(ctx, "SELECT wrapped, wrap_key_id FROM org_key WHERE org_id = $1 "+lock, orgID).Scan(&wrapped, &wrapKeyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", ErrNoKey
 	}
@@ -160,6 +163,25 @@ func (k *Keys) unwrap(orgID uuid.UUID, wrapped []byte, wrapKeyID string) (*orgKe
 	return newOrgKey(secret)
 }
 
+// Hold returns the Open of the key of orgID that the database of tx holds, and
+// keeps that key from being deleted until tx ends. It is for a caller that
+// replaces values: Seal and Open use other connections, which after a failover
+// may reach another database for a while. An organization without a key there is
+// ErrNoKey.
+func (k *Keys) Hold(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (open func(ciphertext []byte, keyID string) ([]byte, error), err error) {
+	wrapped, wrapKeyID, err := stored(ctx, tx, orgID, "FOR KEY SHARE")
+	if err != nil {
+		return nil, err
+	}
+	key, err := k.unwrap(orgID, wrapped, wrapKeyID)
+	if err != nil {
+		return nil, err
+	}
+	return func(ciphertext []byte, keyID string) ([]byte, error) {
+		return key.box.Open(ciphertext, strings.TrimPrefix(keyID, KeyIDPrefix))
+	}, nil
+}
+
 // Rewrap wraps the stored key of orgID with the current installation key when
 // a previous one wraps it. The key itself, and what it sealed, stay as they
 // are. changed is false when there was nothing to do, also without a key.
@@ -179,7 +201,7 @@ func (k *Keys) Rewrap(ctx context.Context, orgID uuid.UUID) (changed bool, err e
 // rewrap replaces exactly the bytes it read: a row that changed since then is
 // left alone.
 func (k *Keys) rewrap(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (changed bool, err error) {
-	wrapped, wrapKeyID, err := stored(ctx, tx, orgID)
+	wrapped, wrapKeyID, err := stored(ctx, tx, orgID, "")
 	if errors.Is(err, ErrNoKey) || (err == nil && wrapKeyID == k.box.KeyID()) {
 		return false, nil
 	}
@@ -193,6 +215,13 @@ func (k *Keys) rewrap(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (changed 
 	renewed, renewedKeyID, err := k.wrap(orgID, key.secret)
 	if err != nil {
 		return false, err
+	}
+	check, err := k.unwrap(orgID, renewed, renewedKeyID)
+	if err != nil {
+		return false, err
+	}
+	if !bytes.Equal(check.secret, key.secret) { // everything of the organization hangs on it
+		return false, errRewrap
 	}
 	tag, err := tx.Exec(ctx, "UPDATE org_key SET wrapped = $1, wrap_key_id = $2 WHERE org_id = $3 AND wrapped = $4",
 		renewed, renewedKeyID, orgID, wrapped)

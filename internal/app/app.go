@@ -94,6 +94,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	go func() { plane <- runGatewayPlane(pctx, l.gateway, cfg, s, hub, reg, logger) }()
 	relayDone := startRelay(pctx, s.Relay, l.relay, errc)
 	listening := listenNotify(pctx, pool, hub, s.Plans, s.Policy.ReloadGeoIP, s.Licenses.Changed, r.keys.Reload, s.Keys, r.subs, logger)
+	resealing := startReseal(pctx, s)
 	gctx, gcancel := context.WithCancel(ctx)
 	defer gcancel()
 	embedded := make(chan error, 1)
@@ -106,7 +107,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		"with_gateway", o.WithGateway)
 
 	run := &running{servers: servers, errc: errc, plane: plane, embedded: embedded, relayDone: relayDone, listening: listening,
-		licensing: licensing, hub: hub, embeddedDone: !o.WithGateway}
+		licensing: licensing, resealing: resealing, hub: hub, embeddedDone: !o.WithGateway}
 	err = run.wait(ctx)
 	r.draining.Store(true)
 	gcancel()

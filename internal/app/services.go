@@ -26,6 +26,7 @@ import (
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/orgdomain"
+	"github.com/werbot/werbot/internal/orglife"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -209,6 +210,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Keys: keys, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},
 		cfg.AuditRetention, store, s.registries.Locks, s.Limits)...)
+	orglife.RegisterReseal(workers, pool, keys, logger)
 	s.workers, s.periodic = workers, periodic
 	return s, nil
 }

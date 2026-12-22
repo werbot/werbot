@@ -361,6 +361,15 @@ linters:
             - github.com/werbot/werbot/internal/platform
           deny:
             - { pkg: github.com/werbot/werbot/internal, desc: orgkey is a leaf that domains import; it imports only internal/platform }
+        orglife:
+          files: ["**/internal/orglife/*.go"]
+          list-mode: lax # the allow list below wins over the internal deny; unlisted packages pass
+          allow:
+            - github.com/werbot/werbot/internal/orglife/orgkey
+            - github.com/werbot/werbot/internal/platform
+            - github.com/werbot/werbot/internal/tenancy # its own tests
+          deny:
+            - { pkg: github.com/werbot/werbot/internal, desc: orglife works on tables and through interfaces it declares; internal/app wires it to domains }
         mcpremote:
           files: ["**/internal/mcpremote/*.go", "**/internal/mcpremote/**/*.go"]
           deny:
@@ -664,6 +673,7 @@ linters:
       - { path: '^internal/inventory/[^/]+$', text: werbot-system-callers } # ReasonEnroll ReasonMaintenance ReasonTunnel
       - { path: '^internal/modules/[^/]+$', text: werbot-system-callers } # ReasonModule
       - { path: '^internal/orgdomain/[^/]+$', text: werbot-system-callers } # ReasonDomains
+      - { path: '^internal/orglife/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
       - { path: '^internal/platform/rate/[^/]+$', text: werbot-system-callers } # ReasonRate
       - { path: '^internal/platform/tlsca/[^/]+$', text: werbot-system-callers } # ReasonBootstrap
       - { path: '^internal/policy/[^/]+$', text: werbot-system-callers } # ReasonMaintenance

@@ -147,7 +147,7 @@ A user created by an IdP has no password. `Login` answers as for a wrong passwor
 
 ## Hourly check and CLI renewal
 
-Werbot keeps the IdP refresh token of each linked user (sealed with `WERBOT_SECRET_KEY`). The job `idp.recheck` runs every 10 minutes and takes up to 100 links with a refresh token that were not checked for 50 minutes. It marks each link as checked before it asks the IdP, so a link is asked by one caller at a time:
+Werbot keeps the IdP refresh token of each linked user (sealed with the [key of the organization](organization-data.md#keys)). The job `idp.recheck` runs every 10 minutes and takes up to 100 links with a refresh token that were not checked for 50 minutes. It marks each link as checked before it asks the IdP, so a link is asked by one caller at a time:
 
 - The IdP accepts the token: the check passes and a new refresh token, when issued, replaces the old one.
 - The IdP answers `invalid_grant` (user disabled or deleted, session ended, token revoked): Werbot ends the cookie sessions of the user in the IdP's organization, revokes the CLI sessions there with the reason `idp`, drops the token and writes the audit event `idp.recheck.revoke`.
