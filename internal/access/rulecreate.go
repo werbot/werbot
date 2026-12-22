@@ -17,7 +17,7 @@ import (
 func (s *Service) evaluator(ctx context.Context, st *dbq.Queries, orgID uuid.UUID) (evaluator, error) {
 	e, err := loadEvaluator(ctx, st, orgID)
 	e.eligible = func(a Approval, user uuid.UUID) (bool, error) {
-		r, ok := s.Rule(a.Rule)
+		r, ok := s.Rule(ctx, orgID, a.Rule)
 		if !ok {
 			return false, ErrRuleUnavailable
 		}
@@ -81,7 +81,7 @@ func (s *Service) storePending(ctx context.Context, st *dbq.Queries, tx pgx.Tx, 
 // pending.
 func (s *Service) createRuled(ctx context.Context, st *dbq.Queries, tx pgx.Tx, e evaluator, a *Approval, rule string, policyID uuid.UUID,
 	ttl time.Duration) ([]member, error) {
-	r, ok := s.Rule(rule)
+	r, ok := s.Rule(ctx, a.OrgID, rule)
 	if !ok {
 		return nil, ErrRuleUnavailable
 	}

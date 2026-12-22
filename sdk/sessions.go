@@ -56,9 +56,8 @@ type Sessions interface {
 // closing transaction: its writes commit with the close; an error or a panic
 // rolls back only its own writes and never keeps the session open. OnEnd has
 // no time limit of its own: a slow hook delays the close, so it should only
-// write (enqueue a job) and do its work later. A session the core closes as
-// lost runs in a system transaction without the organization context, so
-// every query of OnEnd must filter by s.OrgID.
+// write (enqueue a job) and do its work later. The transaction runs in the
+// organization s.OrgID; still filter every query by it.
 type SessionHook interface {
 	Feature() Feature
 	OnEnd(ctx context.Context, tx pgx.Tx, s SessionInfo) error

@@ -49,7 +49,7 @@ func (m *module) AddTextMasker(tm sdk.TextMasker) {
 	m.maskers = append(m.maskers, tm)
 }
 
-// MaskText runs the text maskers of the enforced modules over text, by
+// MaskText runs the text maskers of the modules enforced in orgID over text, by
 // module Name and in the order each module added them. The first error or
 // panic of a masker fails it: `module "<name>": text masker: <err>`. A nil
 // Host (a server without the module host) returns text unchanged.
@@ -58,7 +58,7 @@ func (h *Host) MaskText(ctx context.Context, orgID uuid.UUID, text string) (stri
 		return text, nil
 	}
 	for _, m := range h.mods {
-		if len(m.maskers) == 0 || !m.grant().Enforce {
+		if len(m.maskers) == 0 || !m.orgGrant(ctx, orgID).Enforce {
 			continue
 		}
 		var err error

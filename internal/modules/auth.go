@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -26,8 +27,14 @@ func (m *module) AddAuthConnector(c sdk.AuthConnector) {
 
 func (m *module) WebURL() string { return m.host.cfg.WebURL }
 
-// licensedConnector calls its connector only while the connector's feature
-// is enforced; the grant is read on every call.
+// licensedConnector calls its connector only while the license enforces the
+// connector's feature, and passes on only what is of an organization whose
+// grant does; both are read on every call. Begin, Finish, Password and Recheck
+// name no organization, so the connector is called before the grant is known;
+// Finish and Password then drop the identity. No call holds a transaction.
+//
+// Password refuses a right password as the connector refuses a wrong one, so
+// that the form confirms no password; only the log tells the difference.
 type licensedConnector struct {
 	sdk.AuthConnector
 	m *module
@@ -44,8 +51,25 @@ func (notLicensedError) Is(target error) bool { return target == apperr.ErrPermi
 
 func (c licensedConnector) licensed() bool { return c.m.License(c.Feature()).Enforce }
 
+// granted is licensed for orgID.
+func (c licensedConnector) granted(ctx context.Context, orgID uuid.UUID) bool {
+	return c.m.Grant(ctx, orgID, c.Feature()).Enforce
+}
+
+// identified is the answer of Finish or Password, refused when the
+// organization that would sign the user in lacks the feature.
+func (c licensedConnector) identified(ctx context.Context, ref sdk.IdPRef, id sdk.ExternalIdentity, err error) (sdk.IdPRef, sdk.ExternalIdentity, error) {
+	if err == nil && !c.granted(ctx, ref.OrgID) {
+		err = errConnectorNotLicensed
+	}
+	if err != nil {
+		return sdk.IdPRef{}, sdk.ExternalIdentity{}, err
+	}
+	return ref, id, nil
+}
+
 func (c licensedConnector) List(ctx context.Context, orgID uuid.UUID) ([]sdk.IdPInfo, error) {
-	if !c.licensed() {
+	if !c.granted(ctx, orgID) {
 		return nil, nil
 	}
 	return c.AuthConnector.List(ctx, orgID)
@@ -62,14 +86,22 @@ func (c licensedConnector) Finish(ctx context.Context, r *http.Request) (sdk.IdP
 	if !c.licensed() {
 		return sdk.IdPRef{}, sdk.ExternalIdentity{}, errConnectorNotLicensed
 	}
-	return c.AuthConnector.Finish(ctx, r)
+	ref, id, err := c.AuthConnector.Finish(ctx, r)
+	return c.identified(ctx, ref, id, err)
 }
 
 func (c licensedConnector) Password(ctx context.Context, idpID uuid.UUID, login, password string) (sdk.IdPRef, sdk.ExternalIdentity, error) {
 	if !c.licensed() {
 		return sdk.IdPRef{}, sdk.ExternalIdentity{}, errConnectorNotLicensed
 	}
-	return c.AuthConnector.Password(ctx, idpID, login, password)
+	ref, id, err := c.AuthConnector.Password(ctx, idpID, login, password)
+	orgID := ref.OrgID
+	ref, id, err = c.identified(ctx, ref, id, err)
+	if errors.Is(err, errConnectorNotLicensed) {
+		c.m.logger.WarnContext(ctx, "external login refused: feature not licensed", "kind", c.Kind(), "org_id", orgID)
+		err = sdk.ErrInvalidCredentials
+	}
+	return ref, id, err
 }
 
 func (c licensedConnector) Recheck(ctx context.Context, idpID uuid.UUID, subject string) (sdk.RecheckResult, error) {
@@ -83,5 +115,8 @@ func (c licensedConnector) StaleLinks(ctx context.Context, olderThan time.Durati
 	if !c.licensed() {
 		return nil, nil
 	}
-	return c.AuthConnector.StaleLinks(ctx, olderThan, limit)
+	links, err := c.AuthConnector.StaleLinks(ctx, olderThan, limit)
+	// ponytail: a source that hangs costs 2 s per organization with a cold
+	// plan; the links left when ctx ends wait for the next window.
+	return slices.DeleteFunc(links, func(l sdk.ExternalLink) bool { return ctx.Err() != nil || !c.granted(ctx, l.Ref.OrgID) }), err
 }

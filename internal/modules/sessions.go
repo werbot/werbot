@@ -9,15 +9,16 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// AddSessionHook adds h to the session service: it is called while
-// h.Feature() is enforced (an expired license still enforces).
+// AddSessionHook adds h to the session service: it is called for the sessions
+// of an organization while h.Feature() is enforced there (an expired license
+// still enforces).
 func (m *module) AddSessionHook(h sdk.SessionHook) {
 	m.mustInit("AddSessionHook")
 	if h == nil {
 		panic("sdk: nil session hook")
 	}
 	f := h.Feature()
-	m.host.cfg.History.AddEndHook(h, func() bool { return m.License(f).Enforce })
+	m.host.cfg.History.AddEndHook(h, func(ctx context.Context, orgID uuid.UUID) bool { return m.Grant(ctx, orgID, f).Enforce })
 }
 
 // Sessions reads sessions over the session service. It does not check the

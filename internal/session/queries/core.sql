@@ -46,16 +46,31 @@ WHERE org_id = @org_id AND gateway_instance_id = @instance_id::uuid AND ended_at
   AND id NOT IN (SELECT unnest(@active::uuid[]))
 RETURNING id, resource_id;
 
--- name: EndLostSessions :many
--- Sessions of a deleted instance, or of an instance silent for lost_after_secs.
-UPDATE session s
-SET ended_at = now(), end_reason = 'gateway_lost'
+-- name: LostSessionOrgs :many
+-- The organizations with sessions EndLostSessions would end, the one with the oldest first.
+SELECT s.org_id FROM session s
 WHERE s.ended_at IS NULL
   AND (s.gateway_instance_id IS NULL OR EXISTS (
         SELECT 1 FROM gateway_instance i
         WHERE i.id = s.gateway_instance_id
           AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => @lost_after_secs::float8)))
-RETURNING s.id, s.org_id, s.resource_id;
+GROUP BY s.org_id
+ORDER BY min(s.started_at);
+
+-- name: EndLostSessions :many
+-- The oldest sessions of a deleted instance, or of an instance silent for lost_after_secs.
+UPDATE session u
+SET ended_at = now(), end_reason = 'gateway_lost'
+WHERE u.org_id = @org_id AND u.ended_at IS NULL AND u.id IN (
+    SELECT s.id FROM session s
+    WHERE s.org_id = @org_id AND s.ended_at IS NULL
+      AND (s.gateway_instance_id IS NULL OR EXISTS (
+            SELECT 1 FROM gateway_instance i
+            WHERE i.id = s.gateway_instance_id
+              AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => @lost_after_secs::float8)))
+    ORDER BY s.started_at
+    LIMIT @batch)
+RETURNING u.id, u.resource_id;
 
 -- name: GetSigningKey :one
 SELECT ciphertext, key_id, public_key FROM signing_key WHERE id = 1;

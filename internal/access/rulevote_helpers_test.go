@@ -115,7 +115,7 @@ func newRuleEnv(t *testing.T) ruleEnv {
 	e := ruleEnv{svc: svc, pool: pool, f: f, q: q, rule: &testRule{name: "fake", notify: []uuid.UUID{f.AdminID, f.OtherMemberID}},
 		active: &atomic.Bool{}}
 	e.active.Store(true)
-	svc.AddRule(e.rule, e.active.Load)
+	svc.AddRule(e.rule, whenSet(e.active))
 	e.policy = e.ruledPolicy(t, "chain", "fake")
 	return e
 }

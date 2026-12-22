@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -165,6 +164,7 @@ func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reas
 	if r == nil {
 		r = &Result{}
 	}
+	hooks := s.activeHooks(ctx, orgID)
 	return dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		res, err := st.EndSession(ctx, dbq.EndSessionParams{ID: id, OrgID: orgID, InstanceID: instanceID, Reason: reason,
@@ -189,7 +189,7 @@ func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reas
 		if err := auditEnd(ctx, tx, "gateway", orgID, res, id, reason); err != nil {
 			return err
 		}
-		s.runEndHooks(ctx, tx, orgID, id)
+		runEndHooks(ctx, tx, hooks, orgID, id)
 		return nil
 	})
 }
@@ -199,6 +199,7 @@ func (s *Service) End(ctx context.Context, orgID, instanceID, id uuid.UUID, reas
 // and returns how many it closed.
 func (s *Service) EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error) {
 	var n int64
+	hooks := s.activeHooks(ctx, orgID)
 	err := dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		rows, err := newStore(tx).EndMissingSessions(ctx, dbq.EndMissingSessionsParams{
 			OrgID: orgID, InstanceID: instanceID, Active: active, Reason: reason})
@@ -209,29 +210,7 @@ func (s *Service) EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, a
 			if err := auditEnd(ctx, tx, "gateway", orgID, r.ResourceID, r.ID, reason); err != nil {
 				return err
 			}
-			s.runEndHooks(ctx, tx, orgID, r.ID)
-		}
-		n = int64(len(rows))
-		return nil
-	})
-	return n, err
-}
-
-// EndLost closes, across all organizations, the open sessions whose instance
-// was deleted or has been silent for lostAfter and tells the session hooks
-// about each.
-func (s *Service) EndLost(ctx context.Context, lostAfter time.Duration) (int64, error) {
-	var n int64
-	err := dbx.System(ctx, s.pool, dbx.ReasonMaintenance, func(tx pgx.Tx) error {
-		rows, err := newStore(tx).EndLostSessions(ctx, lostAfter.Seconds())
-		if err != nil {
-			return err
-		}
-		for _, r := range rows {
-			if err := auditEnd(ctx, tx, "system", r.OrgID, r.ResourceID, r.ID, reasonGatewayLost); err != nil {
-				return err
-			}
-			s.runEndHooks(ctx, tx, r.OrgID, r.ID)
+			runEndHooks(ctx, tx, hooks, orgID, r.ID)
 		}
 		n = int64(len(rows))
 		return nil

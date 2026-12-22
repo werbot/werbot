@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -91,7 +92,7 @@ func TestPolicyContextInactive(t *testing.T) {
 	statements := func(active bool, pc *testContext) int64 {
 		svc := access.New(counted, &dbtest.Mails{}, set, access.Config{EvalCondition: fakeEval})
 		if pc != nil {
-			svc.AddPolicyContext(pc, func() bool { return active }, func() {})
+			svc.AddPolicyContext(pc, func(context.Context, uuid.UUID) bool { return active }, func() {})
 		}
 		counter.n.Store(0)
 		a, err := svc.CreateRequest(bg, f.Principal(f.MemberID), access.CreateRequestInput{ResourceID: &f.ResourceID, Reason: "x"})
@@ -117,7 +118,7 @@ func TestPolicyContextCommandReuse(t *testing.T) {
 	pe := newPlanEnv(t)
 	pc := &testContext{name: "risk", attrs: map[string]any{"risk": 20}}
 	svc := access.New(pe.app, pe.q, pe.set, access.Config{WebURL: "https://werbot.test", Plans: pe.plans, EvalCondition: fakeEval})
-	svc.AddPolicyContext(pc, func() bool { return true }, func() {})
+	svc.AddPolicyContext(pc, always, func() {})
 
 	first, err := svc.RequestCommandApproval(bg, pe.command(pe.f.ResourceID, "systemctl restart nginx"))
 	require.NoError(t, err)

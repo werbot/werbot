@@ -33,7 +33,7 @@ var hookCodes = []connect.Code{connect.CodeInvalidArgument, connect.CodeFailedPr
 // approvers to its step (AddApprovers mails them; they count as
 // approvers). A pending approval no one can approve is refused.
 func (s *Service) started(ctx context.Context, st *dbq.Queries, tx pgx.Tx, a *Approval, to []member) ([]member, error) {
-	if hooks := s.ActiveHooks(); len(hooks) > 0 {
+	if hooks := s.ActiveHooks(ctx, a.OrgID); len(hooks) > 0 {
 		if err := runHooks(ctx, tx, hooks, *a); err != nil {
 			return nil, err
 		}

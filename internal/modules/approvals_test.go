@@ -64,13 +64,13 @@ func approvalModule(r sdk.ApprovalRule, hk sdk.ApprovalHook, h *sdk.Host, featur
 // Init, a rule only for a feature of its module.
 func TestHostApprovalRuleLicense(t *testing.T) {
 	acc := access.New(nil, nil, nil, access.Config{})
-	g := grants{}
+	g, org := grants{}, uuid.New()
 	var h sdk.Host
 	newTestHost(t, Config{Access: acc}, g, approvalModule(stubRule{"chain", sdk.FeatureApprovalChains}, &stubHook{}, &h,
 		sdk.FeatureApprovalChains, sdk.FeatureOnCall))
 	state := func() (rule bool, hooks int) {
-		_, rule = acc.Rule("chain")
-		return rule, len(acc.ActiveHooks())
+		_, rule = acc.Rule(t.Context(), org, "chain")
+		return rule, len(acc.ActiveHooks(t.Context(), org))
 	}
 
 	g[sdk.FeatureApprovalChains] = sdk.Grant{Enforce: true, Configure: true}
@@ -95,7 +95,7 @@ func TestHostApprovalRuleLicense(t *testing.T) {
 		h.AddApprovalRule(stubRule{"late", sdk.FeatureApprovalChains})
 	})
 	assert.PanicsWithValue(t, "sdk: AddApprovalHook called outside Init", func() { h.AddApprovalHook(&stubHook{}) })
-	_, ok := acc.Rule("late")
+	_, ok := acc.Rule(t.Context(), org, "late")
 	assert.False(t, ok)
 }
 

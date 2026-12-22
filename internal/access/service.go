@@ -74,7 +74,11 @@ func New(pool *pgxpool.Pool, emails EmailQueue, settings SettingsSource, cfg Con
 	return &Service{pool: pool, emails: emails, settings: settings, cfg: cfg}
 }
 
+// tx runs fn in a transaction of orgID. The gates of the modules' rules and
+// hooks load the plan of orgID before it opens (registry.warm): fn asks them
+// while it holds a connection and, on a vote, the row of the approval.
 func (s *Service) tx(ctx context.Context, orgID, userID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
+	s.reg.warm(ctx, orgID)
 	return dbx.InOrg(ctx, s.pool, orgID, userID, func(tx pgx.Tx) error { return fn(newStore(tx), tx) })
 }
 

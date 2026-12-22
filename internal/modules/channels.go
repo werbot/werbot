@@ -41,9 +41,10 @@ type NotifyChannelArgs struct {
 // Kind implements river.JobArgs.
 func (NotifyChannelArgs) Kind() string { return "notify.channel" }
 
-// EnqueueChannels queues n in tx for every channel whose feature is
-// enforced, on the queue of the channel's module; with no such channel it
-// queues nothing.
+// EnqueueChannels queues n in tx for every channel whose feature the license
+// enforces, on the queue of the channel's module; with no such channel it
+// queues nothing. It does not ask the plan of n.OrgID, whose source may need a
+// connection while tx holds one: the worker does.
 func (h *Host) EnqueueChannels(ctx context.Context, tx pgx.Tx, n sdk.Notification) error {
 	args := NotifyChannelArgs{Org: n.OrgID, N: n}
 	if a := n.Approval; a != nil {
@@ -81,7 +82,7 @@ type channelWorker struct {
 
 // Work delivers the notification of job to its channel: a channel that is
 // not registered or an approval that is gone cancels the job, a channel
-// whose feature is not enforced drops it. An error or a panic of the channel
+// whose feature is not enforced in the organization drops it. An error or a panic of the channel
 // fails the job, so River retries.
 func (w *channelWorker) Work(ctx context.Context, job *river.Job[NotifyChannelArgs]) error {
 	kind := job.Args.Channel
@@ -89,7 +90,7 @@ func (w *channelWorker) Work(ctx context.Context, job *river.Job[NotifyChannelAr
 	if !ok {
 		return river.JobCancel(fmt.Errorf("approval channel %q is not registered", kind))
 	}
-	if !c.m.License(c.ch.Feature()).Enforce {
+	if !c.m.Grant(ctx, job.Args.N.OrgID, c.ch.Feature()).Enforce {
 		w.count(kind, "dropped")
 		return nil
 	}

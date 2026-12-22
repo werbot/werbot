@@ -139,7 +139,7 @@ func TestChannelEventOnVote(t *testing.T) {
 		}
 		return sdk.Evaluation{Status: sdk.ApprovalPending, Step: 1, Notify: []uuid.UUID{e.f.OtherMemberID}}, nil
 	}}
-	e.svc.AddRule(rule, func() bool { return true })
+	e.svc.AddRule(rule, always)
 	setPolicy(t, e.pool, e.policy, "rule = 'steps'")
 	r := pending(t, e.svc, e.f, e.f.MemberID)
 	assert.Equal(t, []access.ChannelEvent{event(sdk.NotifyApproval, r, 0, e.f.AdminID)}, e.ch.take(), "the rule's first step")

@@ -19,10 +19,12 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// stubConnector counts the calls that reach it; every call succeeds.
+// stubConnector counts the calls that reach it; every call succeeds. Its
+// identities and links are of org.
 type stubConnector struct {
 	kind    string
 	feature sdk.Feature
+	org     uuid.UUID
 	calls   int
 }
 
@@ -41,12 +43,12 @@ func (s *stubConnector) Begin(context.Context, uuid.UUID, http.ResponseWriter, *
 
 func (s *stubConnector) Finish(context.Context, *http.Request) (sdk.IdPRef, sdk.ExternalIdentity, error) {
 	s.calls++
-	return sdk.IdPRef{}, sdk.ExternalIdentity{}, nil
+	return sdk.IdPRef{OrgID: s.org}, sdk.ExternalIdentity{Subject: "x"}, nil
 }
 
 func (s *stubConnector) Password(context.Context, uuid.UUID, string, string) (sdk.IdPRef, sdk.ExternalIdentity, error) {
 	s.calls++
-	return sdk.IdPRef{}, sdk.ExternalIdentity{}, nil
+	return sdk.IdPRef{OrgID: s.org}, sdk.ExternalIdentity{Subject: "x"}, nil
 }
 
 func (s *stubConnector) Recheck(context.Context, uuid.UUID, string) (sdk.RecheckResult, error) {
@@ -56,7 +58,7 @@ func (s *stubConnector) Recheck(context.Context, uuid.UUID, string) (sdk.Recheck
 
 func (s *stubConnector) StaleLinks(context.Context, time.Duration, int) ([]sdk.ExternalLink, error) {
 	s.calls++
-	return []sdk.ExternalLink{{Subject: "x"}}, nil
+	return []sdk.ExternalLink{{Ref: sdk.IdPRef{OrgID: s.org}, Subject: "x"}}, nil
 }
 
 // connectorModule registers c in Init and keeps its Host in *h.
@@ -98,7 +100,7 @@ func TestAddAuthConnectorFeatureOfModule(t *testing.T) {
 
 func TestLicensedConnectorWrapper(t *testing.T) {
 	conns := identity.NewConnectors()
-	inner := &stubConnector{kind: "saml", feature: sdk.FeatureSAML}
+	inner := &stubConnector{kind: "saml", feature: sdk.FeatureSAML, org: uuid.New()}
 	g := grants{sdk.FeatureSAML: {Enforce: true}, sdk.FeatureLDAP: {Enforce: true, Configure: true}}
 	var h sdk.Host
 	newTestHost(t, Config{Connectors: conns}, g, connectorModule(inner, &h, sdk.FeatureSAML, sdk.FeatureLDAP))

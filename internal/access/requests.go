@@ -191,7 +191,7 @@ func (s *Service) createApproved(ctx context.Context, st *dbq.Queries, tx pgx.Tx
 	if err := s.grantApproved(ctx, st, tx, e, *a, ts); err != nil {
 		return err
 	}
-	return runHooks(ctx, tx, s.ActiveHooks(), *a)
+	return runHooks(ctx, tx, s.ActiveHooks(ctx, a.OrgID), *a)
 }
 
 // grantApproved grants a new auto or break-glass request a; break-glass

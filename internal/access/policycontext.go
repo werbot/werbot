@@ -7,24 +7,26 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/google/uuid"
+
 	"github.com/werbot/werbot/sdk"
 )
 
 // contextName is the form of a policy context provider name.
 var contextName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
-// policyContext is a registered provider, whether its license lets it run
-// now and what counts its failures.
+// policyContext is a registered provider, its gate and what counts its
+// failures.
 type policyContext struct {
 	pc     sdk.PolicyContext
-	active func() bool
+	active gate
 	failed func()
 }
 
 // AddPolicyContext registers pc after the providers already registered;
 // failed counts its errors, panics and timeouts. It panics on an invalid
 // name and a name already registered.
-func (s *Service) AddPolicyContext(pc sdk.PolicyContext, active func() bool, failed func()) {
+func (s *Service) AddPolicyContext(pc sdk.PolicyContext, active func(ctx context.Context, orgID uuid.UUID) bool, failed func()) {
 	name := pc.Name()
 	if !contextName.MatchString(name) {
 		panic(fmt.Sprintf("sdk: invalid policy context name %q", name))
@@ -35,12 +37,12 @@ func (s *Service) AddPolicyContext(pc sdk.PolicyContext, active func() bool, fai
 	s.reg.contexts = append(s.reg.contexts, policyContext{pc: pc, active: active, failed: failed})
 }
 
-// activeContexts returns the providers whose license lets them run, in
-// registration order.
-func (s *Service) activeContexts() []policyContext {
+// activeContexts returns the providers the grant of orgID lets run, in
+// registration order. Call it outside a transaction (gate).
+func (s *Service) activeContexts(ctx context.Context, orgID uuid.UUID) []policyContext {
 	var out []policyContext
 	for _, c := range s.reg.contexts {
-		if c.active() {
+		if c.active(ctx, orgID) {
 			out = append(out, c)
 		}
 	}

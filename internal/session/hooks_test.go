@@ -46,6 +46,11 @@ func (h *fakeHook) ids() (ids []uuid.UUID) {
 	return ids
 }
 
+// whenSet is a gate that follows on, for every organization.
+func whenSet(on *atomic.Bool) func(context.Context, uuid.UUID) bool {
+	return func(context.Context, uuid.UUID) bool { return on.Load() }
+}
+
 // startExec starts an exec session of resource res on instance a.
 func (e env) startExec(t *testing.T, res uuid.UUID, command string, classes []string) uuid.UUID {
 	t.Helper()
@@ -63,7 +68,7 @@ func TestSessionEndHook(t *testing.T) {
 	var active atomic.Bool
 	active.Store(true)
 	h := &fakeHook{feature: "ai_assistant"}
-	e.svc.AddEndHook(h, active.Load)
+	e.svc.AddEndHook(h, whenSet(&active))
 	res := dbtest.Resource(t, e.pool, e.org, "db1", map[string]string{"env": "prod"})
 
 	id := e.startExec(t, res, "ls -la", []string{"read"})
@@ -151,7 +156,7 @@ func TestSessionEndHookZeroCost(t *testing.T) {
 
 	var active atomic.Bool
 	h := &fakeHook{feature: "ai_assistant"}
-	svc.AddEndHook(h, active.Load)
+	svc.AddEndHook(h, whenSet(&active))
 	closeOne()
 	assert.Zero(t, tr.hookReads.Load()+tr.savepoints.Load(), "an inactive hook")
 	assert.Empty(t, h.seen)
@@ -192,7 +197,7 @@ func (e env) marks(t *testing.T, action string) (n int) {
 func TestSessionEndHookFailureIsolated(t *testing.T) {
 	e := setup(t)
 	buf := logs(t)
-	always := func() bool { return true }
+	always := func(context.Context, uuid.UUID) bool { return true }
 	failing := map[string]func(ctx context.Context, tx pgx.Tx, s sdk.SessionInfo) error{
 		"error": func(ctx context.Context, tx pgx.Tx, s sdk.SessionInfo) error {
 			if err := insertMark(ctx, tx, s.OrgID, "hook.error"); err != nil {

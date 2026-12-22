@@ -212,10 +212,14 @@ type ExternalLink struct {
 }
 
 // AuthConnector is an external login kind a module adds with
-// Host.AddAuthConnector. The core answers for it only while Feature is
-// granted: without the grant List and StaleLinks return nothing, Begin,
-// Finish and Password a permission error and Recheck ErrNotSupported,
-// and the connector is not called.
+// Host.AddAuthConnector. The core answers for it only while the license has
+// Feature: without it List and StaleLinks return nothing, Begin, Finish and
+// Password a permission error and Recheck ErrNotSupported, and the connector
+// is not called. For an organization whose plan lacks Feature, List is not
+// called, StaleLinks loses its links, and Finish (a permission error) and
+// Password (ErrInvalidCredentials, as for a wrong password) are refused after
+// the connector answered: only its IdPRef.OrgID names the organization.
+// Begin and Recheck name none and follow the license alone.
 type AuthConnector interface {
 	// Kind is the connector's name in URLs: ^[a-z][a-z0-9_]{0,31}$, not
 	// "oidc" or "password".

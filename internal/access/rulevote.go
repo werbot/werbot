@@ -34,7 +34,7 @@ func (s *Service) judge(ctx context.Context, e evaluator, a Approval, user uuid.
 	if a.Rule == "" || (!in.Approve && isManager(e.members[user].Role)) {
 		return verdict{Status: decided(in.Approve)}, nil
 	}
-	r, ok := s.Rule(a.Rule)
+	r, ok := s.Rule(ctx, a.OrgID, a.Rule)
 	if !ok {
 		if in.Approve {
 			return verdict{}, ErrRuleUnavailable

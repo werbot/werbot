@@ -58,7 +58,7 @@ func (h *testHook) got() []sdk.Approval {
 func hookOn(svc *access.Service) (*testHook, *atomic.Bool) {
 	h, active := &testHook{}, &atomic.Bool{}
 	active.Store(true)
-	svc.AddHook(h, active.Load)
+	svc.AddHook(h, whenSet(active))
 	return h, active
 }
 

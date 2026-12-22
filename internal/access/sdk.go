@@ -102,7 +102,9 @@ func (s *Service) voteOn(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgID,
 // AddVote votes v as the system in tx, on an approval of the organization
 // of tx, after limiting its grant to v.GrantUntil, which only a deciding
 // vote may carry; a refusal changes nothing. It uses no connection but
-// tx's.
+// tx's while the plan of the organization is cached, as it is in a hook, in a
+// handler and in a job of an organization. Elsewhere, as in a periodic job,
+// ask Host.Grant for the organization before tx opens.
 func (x sdkApprovals) AddVote(ctx context.Context, tx pgx.Tx, approvalID uuid.UUID, v sdk.Vote) error {
 	in, err := x.s.voteOf(v.Decision, v.Comment, v.Via)
 	if err != nil {
@@ -155,6 +157,7 @@ func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approv
 	if err != nil {
 		return sdk.Approval{}, err
 	}
+	facts := len(x.s.activeContexts(ctx, org)) > 0
 	var out sdk.Approval
 	err = dbx.InOrg(ctx, x.s.pool, org, user, func(tx pgx.Tx) error {
 		row, err := newStore(tx).GetApprovalAnyOrg(ctx, approvalID)
@@ -164,7 +167,7 @@ func (x sdkApprovals) Get(ctx context.Context, approvalID uuid.UUID) (sdk.Approv
 		if err != nil {
 			return err
 		}
-		if out, err = x.s.sdkOf(row); err != nil || len(x.s.activeContexts()) == 0 {
+		if out, err = x.s.sdkOf(row); err != nil || !facts {
 			return err
 		}
 		return storedFacts(ctx, tx, row.Approval, &out)

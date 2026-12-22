@@ -25,7 +25,7 @@ func stamp(a *Approval) {
 // (stamped) with its facts, sets a.Risk and returns their attributes.
 // Without an active provider it reads and calls nothing and returns nil.
 func (s *Service) contextFor(ctx context.Context, a *Approval) (map[string]any, error) {
-	pcs := s.activeContexts()
+	pcs := s.activeContexts(ctx, a.OrgID)
 	if len(pcs) == 0 {
 		return nil, nil
 	}

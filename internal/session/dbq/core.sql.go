@@ -164,25 +164,34 @@ func (q *Queries) DeleteExpiredStreamTickets(ctx context.Context, afterSecs floa
 }
 
 const endLostSessions = `-- name: EndLostSessions :many
-UPDATE session s
+UPDATE session u
 SET ended_at = now(), end_reason = 'gateway_lost'
-WHERE s.ended_at IS NULL
-  AND (s.gateway_instance_id IS NULL OR EXISTS (
-        SELECT 1 FROM gateway_instance i
-        WHERE i.id = s.gateway_instance_id
-          AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => $1::float8)))
-RETURNING s.id, s.org_id, s.resource_id
+WHERE u.org_id = $1 AND u.ended_at IS NULL AND u.id IN (
+    SELECT s.id FROM session s
+    WHERE s.org_id = $1 AND s.ended_at IS NULL
+      AND (s.gateway_instance_id IS NULL OR EXISTS (
+            SELECT 1 FROM gateway_instance i
+            WHERE i.id = s.gateway_instance_id
+              AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => $2::float8)))
+    ORDER BY s.started_at
+    LIMIT $3)
+RETURNING u.id, u.resource_id
 `
+
+type EndLostSessionsParams struct {
+	OrgID         uuid.UUID
+	LostAfterSecs float64
+	Batch         int32
+}
 
 type EndLostSessionsRow struct {
 	ID         uuid.UUID
-	OrgID      uuid.UUID
 	ResourceID *uuid.UUID
 }
 
-// Sessions of a deleted instance, or of an instance silent for lost_after_secs.
-func (q *Queries) EndLostSessions(ctx context.Context, lostAfterSecs float64) ([]EndLostSessionsRow, error) {
-	rows, err := q.db.Query(ctx, endLostSessions, lostAfterSecs)
+// The oldest sessions of a deleted instance, or of an instance silent for lost_after_secs.
+func (q *Queries) EndLostSessions(ctx context.Context, arg EndLostSessionsParams) ([]EndLostSessionsRow, error) {
+	rows, err := q.db.Query(ctx, endLostSessions, arg.OrgID, arg.LostAfterSecs, arg.Batch)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +199,7 @@ func (q *Queries) EndLostSessions(ctx context.Context, lostAfterSecs float64) ([
 	var items []EndLostSessionsRow
 	for rows.Next() {
 		var i EndLostSessionsRow
-		if err := rows.Scan(&i.ID, &i.OrgID, &i.ResourceID); err != nil {
+		if err := rows.Scan(&i.ID, &i.ResourceID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -772,6 +781,38 @@ func (q *Queries) LookupStreamTicket(ctx context.Context, arg LookupStreamTicket
 		&i.ResourceName,
 	)
 	return i, err
+}
+
+const lostSessionOrgs = `-- name: LostSessionOrgs :many
+SELECT s.org_id FROM session s
+WHERE s.ended_at IS NULL
+  AND (s.gateway_instance_id IS NULL OR EXISTS (
+        SELECT 1 FROM gateway_instance i
+        WHERE i.id = s.gateway_instance_id
+          AND coalesce(i.last_seen_at, i.created_at) < now() - make_interval(secs => $1::float8)))
+GROUP BY s.org_id
+ORDER BY min(s.started_at)
+`
+
+// The organizations with sessions EndLostSessions would end, the one with the oldest first.
+func (q *Queries) LostSessionOrgs(ctx context.Context, lostAfterSecs float64) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lostSessionOrgs, lostAfterSecs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var org_id uuid.UUID
+		if err := rows.Scan(&org_id); err != nil {
+			return nil, err
+		}
+		items = append(items, org_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const membersAmong = `-- name: MembersAmong :many

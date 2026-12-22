@@ -1,14 +1,16 @@
 package access
 
 import (
+	"context"
 	"fmt"
+
+	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/sdk"
 )
 
 // registry holds the approval rules, hooks and policy context providers of
-// the modules, each with active, which tells whether its license lets it
-// run now.
+// the modules, each with its gate.
 // ponytail: no mutex, written only during module Init, read after serving
 // starts; add one if rules ever register at run time.
 type registry struct {
@@ -18,15 +20,31 @@ type registry struct {
 	contexts []policyContext
 }
 
-// gated is a registered value and whether its license lets it run now.
+// gate tells whether the grant of orgID lets a module value run now. It may
+// ask the source of plans, which may need a connection: a transaction asks a
+// gate only after warm.
+type gate func(ctx context.Context, orgID uuid.UUID) bool
+
+// gated is a registered value and its gate.
 type gated[T any] struct {
 	value  T
-	active func() bool
+	active gate
+}
+
+// warm asks the gates of the rules and hooks about orgID, so that a
+// transaction that opens next finds the plan of orgID cached.
+func (r registry) warm(ctx context.Context, orgID uuid.UUID) {
+	for _, g := range r.rules {
+		g.active(ctx, orgID)
+	}
+	for _, g := range r.hooks {
+		g.active(ctx, orgID)
+	}
 }
 
 // AddRule registers r under its name. It panics on an invalid name and a
 // name already registered.
-func (s *Service) AddRule(r sdk.ApprovalRule, active func() bool) {
+func (s *Service) AddRule(r sdk.ApprovalRule, active func(ctx context.Context, orgID uuid.UUID) bool) {
 	name := r.Name()
 	if !sdk.ValidRuleName(name) {
 		panic(fmt.Sprintf("sdk: invalid approval rule name %q", name))
@@ -41,7 +59,7 @@ func (s *Service) AddRule(r sdk.ApprovalRule, active func() bool) {
 }
 
 // AddHook registers h after the hooks already registered.
-func (s *Service) AddHook(h sdk.ApprovalHook, active func() bool) {
+func (s *Service) AddHook(h sdk.ApprovalHook, active func(ctx context.Context, orgID uuid.UUID) bool) {
 	s.reg.hooks = append(s.reg.hooks, gated[sdk.ApprovalHook]{value: h, active: active})
 }
 
@@ -61,22 +79,22 @@ func (s *Service) AddChannelKind(kind string) {
 	s.reg.channels[kind] = true
 }
 
-// Rule returns the rule named name; false when none is registered or its
-// license does not let it run.
-func (s *Service) Rule(name string) (sdk.ApprovalRule, bool) {
+// Rule returns the rule named name; false when none is registered or the
+// grant of orgID does not let it run.
+func (s *Service) Rule(ctx context.Context, orgID uuid.UUID, name string) (sdk.ApprovalRule, bool) {
 	r, ok := s.reg.rules[name]
-	if !ok || !r.active() {
+	if !ok || !r.active(ctx, orgID) {
 		return nil, false
 	}
 	return r.value, true
 }
 
-// ActiveHooks returns the hooks whose license lets them run, in
-// registration order.
-func (s *Service) ActiveHooks() []sdk.ApprovalHook {
+// ActiveHooks returns the hooks the grant of orgID lets run, in registration
+// order.
+func (s *Service) ActiveHooks(ctx context.Context, orgID uuid.UUID) []sdk.ApprovalHook {
 	var out []sdk.ApprovalHook
 	for _, h := range s.reg.hooks {
-		if h.active() {
+		if h.active(ctx, orgID) {
 			out = append(out, h.value)
 		}
 	}

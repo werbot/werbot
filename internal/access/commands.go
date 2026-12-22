@@ -36,7 +36,7 @@ func (s *Service) RequestCommandApproval(ctx context.Context, in CommandApproval
 	a := Approval{OrgID: in.OrgID, RequesterID: in.UserID, Kind: KindCommand, AgentRunID: in.AgentRunID, ResourceID: &in.ResourceID,
 		InstanceID: &in.InstanceID, Command: in.Command, CommandSHA256: sum[:], Classes: in.Classes}
 	stamp(&a)
-	if len(s.activeContexts()) > 0 { // only a new approval goes to the providers
+	if len(s.activeContexts(ctx, a.OrgID)) > 0 { // only a new approval goes to the providers
 		found, ok, err := s.existingCommand(ctx, a)
 		if err != nil || ok {
 			return found, err
