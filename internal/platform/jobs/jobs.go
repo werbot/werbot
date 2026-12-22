@@ -25,8 +25,13 @@ const (
 	QueueMaintenance = "maintenance"
 	// QueueIdP runs idp.recheck; a slow identity provider cannot occupy other queues' workers.
 	QueueIdP = "idp" //nolint:revive // name fixed by contract §1.2 (stage 14)
-	// QueueExport runs audit.export and querylog.ingest; a slow sink cannot occupy other queues' workers.
+	// QueueExport runs audit.export and, of recordings in the storage of the
+	// installation, querylog.ingest; a slow sink cannot occupy other queues' workers.
 	QueueExport = "export"
+	// QueueQuerylogOwn runs querylog.ingest of recordings in the own buckets of
+	// organizations; a bucket that does not give its chunks back cannot occupy
+	// the workers of export.
+	QueueQuerylogOwn = "querylog_own"
 	// QueueRecordings runs recording.lock and recording.retention, which take up to
 	// 9 minutes when the buckets of organizations are slow; they cannot occupy
 	// other queues' workers. An older server queued them in maintenance, where
@@ -54,6 +59,7 @@ var queues = map[string]river.QueueConfig{
 	QueueMaintenance: {MaxWorkers: 2},
 	QueueIdP:         {MaxWorkers: 2},
 	QueueExport:      {MaxWorkers: 4},
+	QueueQuerylogOwn: {MaxWorkers: 2},
 	QueueRecordings:  {MaxWorkers: 2},
 }
 

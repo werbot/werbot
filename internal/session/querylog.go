@@ -63,9 +63,19 @@ type QuerylogIngestArgs struct {
 // Kind implements river.JobArgs.
 func (QuerylogIngestArgs) Kind() string { return "querylog.ingest" }
 
-// InsertOpts runs the job in the export queue, once per chunk, until it succeeds.
+// InsertOpts runs the job in the export queue, unless querylogQueue says
+// otherwise, once per chunk, until it succeeds.
 func (QuerylogIngestArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueExport, MaxAttempts: math.MaxInt16, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
+// querylogQueue is the queue of querylog.ingest for a recording in the store
+// kind. An own bucket can hang on each chunk, and there is no limit of chunks.
+func querylogQueue(kind string) string {
+	if isOwn(kind) {
+		return jobs.QueueQuerylogOwn
+	}
+	return jobs.QueueExport
 }
 
 // QuerylogWorker writes the lines of a querylog chunk to query_event.

@@ -164,10 +164,10 @@ func assertQueueRunsJobs(t *testing.T, queue string) {
 	}
 }
 
-// TestQueuesOfTwoWorkers: the idp and the recordings queue run jobs, at most
-// two at a time.
+// TestQueuesOfTwoWorkers: the idp, the recordings and the querylog_own queue run
+// jobs, at most two at a time.
 func TestQueuesOfTwoWorkers(t *testing.T) {
-	for _, queue := range []string{jobs.QueueIdP, jobs.QueueRecordings} {
+	for _, queue := range []string{jobs.QueueIdP, jobs.QueueRecordings, jobs.QueueQuerylogOwn} {
 		t.Run(queue, func(t *testing.T) { assertTwoWorkers(t, queue) })
 	}
 }

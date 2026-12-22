@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -173,4 +174,24 @@ func TestStreamClientNoTotalTimeout(t *testing.T) {
 		_ = res.Body.Close()
 	}
 	require.ErrorContains(t, err, "timeout awaiting response headers")
+}
+
+// TestStreamClientHeaderLimit: headers without an end cost 64 KiB, not the
+// 10 MiB that net/http reads by default.
+func TestStreamClientHeaderLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		size, _ := strconv.Atoi(r.URL.Query().Get("size"))
+		w.Header().Set("X-Filler", strings.Repeat("a", size))
+	}))
+	defer srv.Close()
+	c := NewStreamClient(5 * time.Second)
+	c.Transport.(*http.Transport).DialContext = (&net.Dialer{}).DialContext // loopback test server
+	res, err := c.Get(srv.URL + "?size=32768")
+	require.NoError(t, err)
+	_ = res.Body.Close()
+	res, err = c.Get(srv.URL + "?size=131072")
+	if res != nil {
+		_ = res.Body.Close()
+	}
+	require.ErrorContains(t, err, "server response headers exceeded 65536 bytes")
 }

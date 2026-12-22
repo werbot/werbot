@@ -46,11 +46,11 @@ type S3 struct {
 	requestLimit, deleteLimit time.Duration // of one request of DeletePrefix and of the whole call
 }
 
-// refusedOnce ends the attempts at an address that safehttp refuses: the next
-// one is refused too, and the pauses between them would use up the time of the
-// caller, who would read a timeout.
-var refusedOnce = retry.IsErrorRetryableFunc(func(err error) aws.Ternary {
-	if errors.Is(err, safehttp.ErrAddressNotAllowed) {
+// triedOnce ends the attempts at an address that safehttp refuses, and at an
+// answer longer than ownClient reads: the next one fails too, and the pauses between
+// them would use up the time of the caller, who would read a timeout.
+var triedOnce = retry.IsErrorRetryableFunc(func(err error) aws.Ternary {
+	if _, long := errors.AsType[*http.MaxBytesError](err); long || errors.Is(err, safehttp.ErrAddressNotAllowed) {
 		return aws.FalseTernary
 	}
 	return aws.UnknownTernary
@@ -68,9 +68,9 @@ func NewS3(ctx context.Context, cfg config.RecordingsS3, hc *http.Client, logger
 	apply := func(o *s3.Options) {
 		o.Region = cfg.Region
 		if hc != nil {
-			o.HTTPClient = hc
+			o.HTTPClient = ownClient{hc}
 			o.Retryer = retry.NewStandard(func(o *retry.StandardOptions) {
-				o.Retryables = append([]retry.IsErrorRetryable{refusedOnce}, o.Retryables...)
+				o.Retryables = append([]retry.IsErrorRetryable{triedOnce}, o.Retryables...)
 			})
 		}
 		if cfg.Endpoint != "" {

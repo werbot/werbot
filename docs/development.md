@@ -112,6 +112,8 @@ Maintenance jobs run on the River `maintenance` queue: `session.end_lost` (every
 
 The River `recordings` queue (2 workers) runs the jobs that wait for the buckets of organizations, up to 9 minutes each. `recording.retention` (daily) deletes the recordings that are due. `recording.lock` (once per recording, queued when a recording finishes while a module adds recording lock hooks) asks the hooks to lock it and keeps its `retain_until`; River retries it on a hook error, and the audit log of the organization gets `recording.lock_delayed` at the 5th attempt and `recording.lock_given_up` at the last one.
 
+`querylog.ingest` (once per query log chunk, queued when the server accepts the chunk) writes the lines of the chunk to `query_event`. It runs in the River queue `export` (4 workers, shared with `audit.export`), and in `querylog_own` (2 workers) when the recording lies in the own bucket of its organization.
+
 Background jobs on the River `feeds` queue (one worker) need outbound HTTPS from the server:
 
 - `blocklist.refresh` (on start, then daily) downloads the FireHOL level 1 list from `raw.githubusercontent.com`; listed IPs are always denied.

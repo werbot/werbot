@@ -30,12 +30,15 @@ func NewClient(timeout time.Duration) *http.Client {
 
 // NewStreamClient is NewClient without a total limit, for bodies of any size:
 // connect bounds the dial, the TLS handshake and the wait for the response
-// headers once the request is sent. The caller bounds the rest with its context.
+// headers once the request is sent. The headers have at most 64 KiB, since the
+// default of net/http, 10 MiB, takes up to 170 MiB of memory. The caller bounds
+// the rest with its context.
 func NewStreamClient(connect time.Duration) *http.Client {
 	c := newClient(0, (&net.Dialer{Timeout: connect, Control: refuse}).DialContext)
 	t := c.Transport.(*http.Transport)
 	t.TLSHandshakeTimeout, t.ResponseHeaderTimeout = connect, connect
 	t.IdleConnTimeout = 90 * time.Second // a host that keeps the connection open
+	t.MaxResponseHeaderBytes = 64 << 10
 	return c
 }
 

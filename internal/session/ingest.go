@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/orglife/orgkey"
@@ -92,7 +93,7 @@ func (r *Recordings) IngestChunk(ctx context.Context, orgID, instanceID, session
 		if err != nil {
 			return err
 		}
-		return r.appendChunk(ctx, tx, st, rec.Format, seq, dbq.AppendRecordingChunkParams{
+		return r.appendChunk(ctx, tx, st, rec, seq, dbq.AppendRecordingChunkParams{
 			Size: int64(len(gz)), LastHash: hash, Version: version, SessionID: sessionID, OrgID: orgID})
 	})
 }
@@ -146,17 +147,18 @@ func (r *Recordings) upload(ctx context.Context, orgID uuid.UUID, rec dbq.LockRe
 	return version, nil
 }
 
-// appendChunk counts chunk seq on the recording row and, for a querylog
+// appendChunk counts chunk seq on the recording row rec and, for a querylog
 // recording, enqueues its querylog.ingest in the same transaction: a chunk is
 // accepted if and only if its job exists.
-func (r *Recordings) appendChunk(ctx context.Context, tx pgx.Tx, st *dbq.Queries, format string, seq int, arg dbq.AppendRecordingChunkParams) error {
+func (r *Recordings) appendChunk(ctx context.Context, tx pgx.Tx, st *dbq.Queries, rec dbq.LockRecordingRow, seq int, arg dbq.AppendRecordingChunkParams) error {
 	if err := st.AppendRecordingChunk(ctx, arg); err != nil {
 		return err
 	}
-	if r.jobs == nil || format != connector.RecordQuerylog {
+	if r.jobs == nil || rec.Format != connector.RecordQuerylog {
 		return nil
 	}
-	_, err := r.jobs.InsertTx(ctx, tx, QuerylogIngestArgs{Org: arg.OrgID, SessionID: arg.SessionID, Chunk: seq}, nil)
+	_, err := r.jobs.InsertTx(ctx, tx, QuerylogIngestArgs{Org: arg.OrgID, SessionID: arg.SessionID, Chunk: seq},
+		&river.InsertOpts{Queue: querylogQueue(rec.Store)})
 	return err
 }
 
