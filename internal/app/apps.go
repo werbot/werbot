@@ -56,8 +56,8 @@ func headerSSOCheck(inv *inventory.Service, creds *credential.Service) session.H
 	}
 }
 
-// appService is AppService: opening applications and the SAML identity
-// provider (session), and the OIDC clients of applications (the authorization
+// appService is AppService: opening applications and consoles and the SAML
+// identity provider (session), and the OIDC clients of applications (the authorization
 // server).
 type appService struct {
 	*session.AppHandler
@@ -66,7 +66,8 @@ type appService struct {
 
 // newSAMLProvider is the SAML identity provider; its signing keys are sealed with s.Box.
 func newSAMLProvider(cfg config.Config, s *services) *session.IdP {
-	return session.NewIdP(s.Sessions, session.IdPConfig{PublicURL: cfg.PublicURL, WebURL: cfg.WebURL, Box: s.Box})
+	return session.NewIdP(s.Sessions, session.IdPConfig{PublicURL: cfg.PublicURL, WebURL: cfg.WebURL, Box: s.Box,
+		Access: consoleAccess{s}, Users: consoleUsers{s.Identity}})
 }
 
 // mountApps mounts AppService; provider serves the OIDC clients, idp the SAML

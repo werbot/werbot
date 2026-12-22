@@ -54,15 +54,20 @@ func (i *IdP) Key(ctx context.Context, orgID uuid.UUID) (samlidp.Key, error) {
 	return samlidp.Key{Signer: signer, Cert: cert}, nil
 }
 
-// ensureKey is the stored key of orgID, made on first use. Parallel first
-// calls each make one outside a transaction; the first insert wins and all
-// of them read it.
-func (i *IdP) ensureKey(ctx context.Context, orgID uuid.UUID) (row dbq.SamlIdpKey, err error) {
+// storedKey is the key row of orgID, pgx.ErrNoRows before its first use.
+func (i *IdP) storedKey(ctx context.Context, orgID uuid.UUID) (row dbq.SamlIdpKey, err error) {
 	err = dbx.ReadInOrg(i.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {
 		row, err = dbq.New(r).SAMLKey(ctx, orgID)
 		return err
 	})
-	if !errors.Is(err, pgx.ErrNoRows) {
+	return row, err
+}
+
+// ensureKey is the stored key of orgID, made on first use. Parallel first
+// calls each make one outside a transaction; the first insert wins and all
+// of them read it.
+func (i *IdP) ensureKey(ctx context.Context, orgID uuid.UUID) (row dbq.SamlIdpKey, err error) {
+	if row, err = i.storedKey(ctx, orgID); !errors.Is(err, pgx.ErrNoRows) {
 		return row, err
 	}
 	key, err := i.newKey(orgID)

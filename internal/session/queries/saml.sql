@@ -25,3 +25,13 @@ UPDATE saml_idp_key SET cert_pem = next_cert_pem, key_ciphertext = next_key_ciph
        next_cert_pem = NULL, next_key_ciphertext = NULL, next_key_id = NULL, rotated_at = now()
 WHERE org_id = @org_id AND next_cert_pem = @next_cert::text
 RETURNING *;
+
+-- name: ConsoleResource :one
+-- The type and config of a resource of the organization.
+SELECT type, config FROM resource WHERE id = @id AND org_id = @org_id;
+
+-- name: BrowserSessionStart :one
+-- When the user signed in: the start of the live browser session; no row when
+-- it ended or is not of this user in this organization.
+SELECT created_at FROM user_session
+WHERE id = @id AND org_id = @org_id AND user_id = @user_id AND expires_at > now();

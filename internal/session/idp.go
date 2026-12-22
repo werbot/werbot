@@ -14,10 +14,13 @@ import (
 )
 
 // IdPConfig is the configuration of IdP: the addresses of the server and of
-// the UI, without a "/" at the end, and the box that seals the signing keys.
+// the UI, without a "/" at the end, the box that seals the signing keys, and
+// who may open a console and what its assertion tells about them.
 type IdPConfig struct { //nolint:revive // name fixed by contract
 	PublicURL, WebURL string
 	Box               *secretbox.Box
+	Access            ConsoleAccess
+	Users             ConsoleUsers
 }
 
 // IdP is the SAML identity provider: every organization has its own

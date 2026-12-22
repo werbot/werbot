@@ -5,9 +5,10 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 // AppService opens applications (resources of a type served over http, such
-// as site) in the browser and manages their OIDC clients and the SAML identity
-// provider of the organization. Any member of the organization may open one,
-// owners and admins manage clients; agent tokens may do neither.
+// as site) and cloud consoles in the browser and manages the OIDC clients of
+// applications and the SAML identity provider of the organization. Any member
+// of the organization may open one, owners and admins manage clients; agent
+// tokens may do neither.
 service AppService {
   // OpenApp returns the URL that opens an application: its login page, or,
   // with a state, its callback with a one-time login code.
@@ -27,6 +28,11 @@ service AppService {
   rpc GetSAMLIdP(GetSAMLIdPRequest) returns (GetSAMLIdPResponse);
   // RotateSAMLKey makes the next signing key or puts it to use. Owners.
   rpc RotateSAMLKey(RotateSAMLKeyRequest) returns (RotateSAMLKeyResponse);
+  // OpenConsole signs the caller in to a cloud console (gcp_console,
+  // azure_portal). Only a browser session may. NotFound without access;
+  // PermissionDenied "mfa required" when a rule asks for a fresh second
+  // factor; FailedPrecondition when a required module cannot apply.
+  rpc OpenConsole(OpenConsoleRequest) returns (OpenConsoleResponse);
 }
 
 message OpenAppRequest {
@@ -136,4 +142,28 @@ message RotateSAMLKeyResponse {
   string cert_pem = 4;
   string next_cert_pem = 5;
   google.protobuf.Timestamp cert_not_after = 6;
+}
+
+message OpenConsoleRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  // The id of the SAML request this answers; empty: the sign-in starts here.
+  string in_response_to = 2 [(buf.validate.field).string.max_bytes = 256];
+  // The RelayState of that request, returned unchanged; not allowed without one.
+  string relay_state = 3 [(buf.validate.field).string.max_bytes = 2048];
+}
+message OpenConsoleResponse {
+  oneof target {
+    ConsolePost post = 1;
+    // Open this address: the cloud then asks for a sign-in itself.
+    string url = 2;
+  }
+}
+// ConsolePost is the form the browser posts to acs_url: SAMLResponse and, when
+// it is not empty, RelayState.
+message ConsolePost {
+  // The address registered in the resource, never one that a request named.
+  string acs_url = 1;
+  // The signed SAML response in base64. It signs the user in: never log it.
+  string saml_response = 2 [debug_redact = true];
+  string relay_state = 3;
 }

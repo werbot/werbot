@@ -86,3 +86,25 @@ func (h *AppHandler) RotateSAMLKey(ctx context.Context, req *connect.Request[wer
 	return connect.NewResponse(&werbotv1.RotateSAMLKeyResponse{EntityId: info.EntityID, SsoUrl: info.SSOURL, MetadataUrl: info.MetadataURL,
 		CertPem: info.CertPEM, NextCertPem: info.NextCertPEM, CertNotAfter: timestamppb.New(info.CertNotAfter)}), nil
 }
+
+// OpenConsole signs the caller in to a cloud console. The answer carries the
+// signed assertion: it is returned to the caller only, never logged.
+func (h *AppHandler) OpenConsole(ctx context.Context, req *connect.Request[werbotv1.OpenConsoleRequest]) (*connect.Response[werbotv1.OpenConsoleResponse], error) {
+	p, err := principal.Require(ctx)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	id, err := uuid.Parse(req.Msg.GetResourceId())
+	if err != nil {
+		return nil, apperr.ToConnect(apperr.ErrInvalidArgument)
+	}
+	t, err := h.idp.OpenConsole(ctx, p, id, req.Msg.GetInResponseTo(), req.Msg.GetRelayState())
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	if t.URL != "" {
+		return connect.NewResponse(&werbotv1.OpenConsoleResponse{Target: &werbotv1.OpenConsoleResponse_Url{Url: t.URL}}), nil
+	}
+	return connect.NewResponse(&werbotv1.OpenConsoleResponse{Target: &werbotv1.OpenConsoleResponse_Post{
+		Post: &werbotv1.ConsolePost{AcsUrl: t.ACSURL, SamlResponse: t.SAMLResponse, RelayState: t.RelayState}}}), nil
+}

@@ -52,6 +52,8 @@ const (
 	// AppServiceRotateSAMLKeyProcedure is the fully-qualified name of the AppService's RotateSAMLKey
 	// RPC.
 	AppServiceRotateSAMLKeyProcedure = "/werbot.v1.AppService/RotateSAMLKey"
+	// AppServiceOpenConsoleProcedure is the fully-qualified name of the AppService's OpenConsole RPC.
+	AppServiceOpenConsoleProcedure = "/werbot.v1.AppService/OpenConsole"
 )
 
 // AppServiceClient is a client for the werbot.v1.AppService service.
@@ -74,6 +76,11 @@ type AppServiceClient interface {
 	GetSAMLIdP(context.Context, *connect.Request[v1.GetSAMLIdPRequest]) (*connect.Response[v1.GetSAMLIdPResponse], error)
 	// RotateSAMLKey makes the next signing key or puts it to use. Owners.
 	RotateSAMLKey(context.Context, *connect.Request[v1.RotateSAMLKeyRequest]) (*connect.Response[v1.RotateSAMLKeyResponse], error)
+	// OpenConsole signs the caller in to a cloud console (gcp_console,
+	// azure_portal). Only a browser session may. NotFound without access;
+	// PermissionDenied "mfa required" when a rule asks for a fresh second
+	// factor; FailedPrecondition when a required module cannot apply.
+	OpenConsole(context.Context, *connect.Request[v1.OpenConsoleRequest]) (*connect.Response[v1.OpenConsoleResponse], error)
 }
 
 // NewAppServiceClient constructs a client for the werbot.v1.AppService service. By default, it uses
@@ -129,6 +136,12 @@ func NewAppServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(appServiceMethods.ByName("RotateSAMLKey")),
 			connect.WithClientOptions(opts...),
 		),
+		openConsole: connect.NewClient[v1.OpenConsoleRequest, v1.OpenConsoleResponse](
+			httpClient,
+			baseURL+AppServiceOpenConsoleProcedure,
+			connect.WithSchema(appServiceMethods.ByName("OpenConsole")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -141,6 +154,7 @@ type appServiceClient struct {
 	deleteOIDCClient *connect.Client[v1.DeleteOIDCClientRequest, v1.DeleteOIDCClientResponse]
 	getSAMLIdP       *connect.Client[v1.GetSAMLIdPRequest, v1.GetSAMLIdPResponse]
 	rotateSAMLKey    *connect.Client[v1.RotateSAMLKeyRequest, v1.RotateSAMLKeyResponse]
+	openConsole      *connect.Client[v1.OpenConsoleRequest, v1.OpenConsoleResponse]
 }
 
 // OpenApp calls werbot.v1.AppService.OpenApp.
@@ -178,6 +192,11 @@ func (c *appServiceClient) RotateSAMLKey(ctx context.Context, req *connect.Reque
 	return c.rotateSAMLKey.CallUnary(ctx, req)
 }
 
+// OpenConsole calls werbot.v1.AppService.OpenConsole.
+func (c *appServiceClient) OpenConsole(ctx context.Context, req *connect.Request[v1.OpenConsoleRequest]) (*connect.Response[v1.OpenConsoleResponse], error) {
+	return c.openConsole.CallUnary(ctx, req)
+}
+
 // AppServiceHandler is an implementation of the werbot.v1.AppService service.
 type AppServiceHandler interface {
 	// OpenApp returns the URL that opens an application: its login page, or,
@@ -198,6 +217,11 @@ type AppServiceHandler interface {
 	GetSAMLIdP(context.Context, *connect.Request[v1.GetSAMLIdPRequest]) (*connect.Response[v1.GetSAMLIdPResponse], error)
 	// RotateSAMLKey makes the next signing key or puts it to use. Owners.
 	RotateSAMLKey(context.Context, *connect.Request[v1.RotateSAMLKeyRequest]) (*connect.Response[v1.RotateSAMLKeyResponse], error)
+	// OpenConsole signs the caller in to a cloud console (gcp_console,
+	// azure_portal). Only a browser session may. NotFound without access;
+	// PermissionDenied "mfa required" when a rule asks for a fresh second
+	// factor; FailedPrecondition when a required module cannot apply.
+	OpenConsole(context.Context, *connect.Request[v1.OpenConsoleRequest]) (*connect.Response[v1.OpenConsoleResponse], error)
 }
 
 // NewAppServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -249,6 +273,12 @@ func NewAppServiceHandler(svc AppServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(appServiceMethods.ByName("RotateSAMLKey")),
 		connect.WithHandlerOptions(opts...),
 	)
+	appServiceOpenConsoleHandler := connect.NewUnaryHandler(
+		AppServiceOpenConsoleProcedure,
+		svc.OpenConsole,
+		connect.WithSchema(appServiceMethods.ByName("OpenConsole")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AppService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AppServiceOpenAppProcedure:
@@ -265,6 +295,8 @@ func NewAppServiceHandler(svc AppServiceHandler, opts ...connect.HandlerOption) 
 			appServiceGetSAMLIdPHandler.ServeHTTP(w, r)
 		case AppServiceRotateSAMLKeyProcedure:
 			appServiceRotateSAMLKeyHandler.ServeHTTP(w, r)
+		case AppServiceOpenConsoleProcedure:
+			appServiceOpenConsoleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -300,4 +332,8 @@ func (UnimplementedAppServiceHandler) GetSAMLIdP(context.Context, *connect.Reque
 
 func (UnimplementedAppServiceHandler) RotateSAMLKey(context.Context, *connect.Request[v1.RotateSAMLKeyRequest]) (*connect.Response[v1.RotateSAMLKeyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.RotateSAMLKey is not implemented"))
+}
+
+func (UnimplementedAppServiceHandler) OpenConsole(context.Context, *connect.Request[v1.OpenConsoleRequest]) (*connect.Response[v1.OpenConsoleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.OpenConsole is not implemented"))
 }

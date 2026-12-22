@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/app.proto.
  */
 export const file_werbot_v1_app: GenFile = /*@__PURE__*/
-  fileDesc("ChN3ZXJib3QvdjEvYXBwLnByb3RvEgl3ZXJib3QudjEiYAoOT3BlbkFwcFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEhYKBG5leHQYAiABKAlCCLpIBXIDKIAQEhcKBXN0YXRlGAMgASgJQgi6SAVyAyiAASIeCg9PcGVuQXBwUmVzcG9uc2USCwoDdXJsGAEgASgJIssBCgpPSURDQ2xpZW50EhEKCWNsaWVudF9pZBgBIAEoCRIOCgZpc3N1ZXIYAiABKAkSFQoNcmVkaXJlY3RfdXJpcxgDIAMoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyb3RhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1kaXNjb3ZlcnlfdXJsGAYgASgJEgwKBHBrY2UYByABKAgiNQoUR2V0T0lEQ0NsaWVudFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBIj4KFUdldE9JRENDbGllbnRSZXNwb25zZRIlCgZjbGllbnQYASABKAsyFS53ZXJib3QudjEuT0lEQ0NsaWVudCJ9ChRTZXRPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESKgoNcmVkaXJlY3RfdXJpcxgCIAMoCUITukgQkgENEAoYASIHcgUQASiAEBIRCgRwa2NlGAMgASgISACIAQFCBwoFX3BrY2UiWgoVU2V0T0lEQ0NsaWVudFJlc3BvbnNlEiUKBmNsaWVudBgBIAEoCzIVLndlcmJvdC52MS5PSURDQ2xpZW50EhoKDWNsaWVudF9zZWNyZXQYAiABKAlCA4ABASI4ChdSb3RhdGVPSURDU2VjcmV0UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiNgoYUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlEhoKDWNsaWVudF9zZWNyZXQYASABKAlCA4ABASI4ChdEZWxldGVPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiGgoYRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlIhMKEUdldFNBTUxJZFBSZXF1ZXN0IqsBChJHZXRTQU1MSWRQUmVzcG9uc2USEQoJZW50aXR5X2lkGAEgASgJEg8KB3Nzb191cmwYAiABKAkSFAoMbWV0YWRhdGFfdXJsGAMgASgJEhAKCGNlcnRfcGVtGAQgASgJEhUKDW5leHRfY2VydF9wZW0YBSABKAkSMgoOY2VydF9ub3RfYWZ0ZXIYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIs8BChRSb3RhdGVTQU1MS2V5UmVxdWVzdBIPCgdwcm9tb3RlGAEgASgIEh8KDW5leHRfY2VydF9wZW0YAiABKAlCCLpIBXIDKIAgOoQBukiAARp+Cilyb3RhdGVfc2FtbF9rZXkucHJvbW90ZV9uYW1lc19jZXJ0aWZpY2F0ZRIlcHJvbW90ZSBhbmQgbmV4dF9jZXJ0X3BlbSBnbyB0b2dldGhlchoqdGhpcy5wcm9tb3RlID09ICh0aGlzLm5leHRfY2VydF9wZW0gIT0gJycpIq4BChVSb3RhdGVTQU1MS2V5UmVzcG9uc2USEQoJZW50aXR5X2lkGAEgASgJEg8KB3Nzb191cmwYAiABKAkSFAoMbWV0YWRhdGFfdXJsGAMgASgJEhAKCGNlcnRfcGVtGAQgASgJEhUKDW5leHRfY2VydF9wZW0YBSABKAkSMgoOY2VydF9ub3RfYWZ0ZXIYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMs8ECgpBcHBTZXJ2aWNlEkAKB09wZW5BcHASGS53ZXJib3QudjEuT3BlbkFwcFJlcXVlc3QaGi53ZXJib3QudjEuT3BlbkFwcFJlc3BvbnNlElIKDUdldE9JRENDbGllbnQSHy53ZXJib3QudjEuR2V0T0lEQ0NsaWVudFJlcXVlc3QaIC53ZXJib3QudjEuR2V0T0lEQ0NsaWVudFJlc3BvbnNlElIKDVNldE9JRENDbGllbnQSHy53ZXJib3QudjEuU2V0T0lEQ0NsaWVudFJlcXVlc3QaIC53ZXJib3QudjEuU2V0T0lEQ0NsaWVudFJlc3BvbnNlElsKEFJvdGF0ZU9JRENTZWNyZXQSIi53ZXJib3QudjEuUm90YXRlT0lEQ1NlY3JldFJlcXVlc3QaIy53ZXJib3QudjEuUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlElsKEERlbGV0ZU9JRENDbGllbnQSIi53ZXJib3QudjEuRGVsZXRlT0lEQ0NsaWVudFJlcXVlc3QaIy53ZXJib3QudjEuRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlEkkKCkdldFNBTUxJZFASHC53ZXJib3QudjEuR2V0U0FNTElkUFJlcXVlc3QaHS53ZXJib3QudjEuR2V0U0FNTElkUFJlc3BvbnNlElIKDVJvdGF0ZVNBTUxLZXkSHy53ZXJib3QudjEuUm90YXRlU0FNTEtleVJlcXVlc3QaIC53ZXJib3QudjEuUm90YXRlU0FNTEtleVJlc3BvbnNlQo8BCg1jb20ud2VyYm90LnYxQghBcHBQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("ChN3ZXJib3QvdjEvYXBwLnByb3RvEgl3ZXJib3QudjEiYAoOT3BlbkFwcFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEhYKBG5leHQYAiABKAlCCLpIBXIDKIAQEhcKBXN0YXRlGAMgASgJQgi6SAVyAyiAASIeCg9PcGVuQXBwUmVzcG9uc2USCwoDdXJsGAEgASgJIssBCgpPSURDQ2xpZW50EhEKCWNsaWVudF9pZBgBIAEoCRIOCgZpc3N1ZXIYAiABKAkSFQoNcmVkaXJlY3RfdXJpcxgDIAMoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyb3RhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1kaXNjb3ZlcnlfdXJsGAYgASgJEgwKBHBrY2UYByABKAgiNQoUR2V0T0lEQ0NsaWVudFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBIj4KFUdldE9JRENDbGllbnRSZXNwb25zZRIlCgZjbGllbnQYASABKAsyFS53ZXJib3QudjEuT0lEQ0NsaWVudCJ9ChRTZXRPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESKgoNcmVkaXJlY3RfdXJpcxgCIAMoCUITukgQkgENEAoYASIHcgUQASiAEBIRCgRwa2NlGAMgASgISACIAQFCBwoFX3BrY2UiWgoVU2V0T0lEQ0NsaWVudFJlc3BvbnNlEiUKBmNsaWVudBgBIAEoCzIVLndlcmJvdC52MS5PSURDQ2xpZW50EhoKDWNsaWVudF9zZWNyZXQYAiABKAlCA4ABASI4ChdSb3RhdGVPSURDU2VjcmV0UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiNgoYUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlEhoKDWNsaWVudF9zZWNyZXQYASABKAlCA4ABASI4ChdEZWxldGVPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiGgoYRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlIhMKEUdldFNBTUxJZFBSZXF1ZXN0IqsBChJHZXRTQU1MSWRQUmVzcG9uc2USEQoJZW50aXR5X2lkGAEgASgJEg8KB3Nzb191cmwYAiABKAkSFAoMbWV0YWRhdGFfdXJsGAMgASgJEhAKCGNlcnRfcGVtGAQgASgJEhUKDW5leHRfY2VydF9wZW0YBSABKAkSMgoOY2VydF9ub3RfYWZ0ZXIYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIs8BChRSb3RhdGVTQU1MS2V5UmVxdWVzdBIPCgdwcm9tb3RlGAEgASgIEh8KDW5leHRfY2VydF9wZW0YAiABKAlCCLpIBXIDKIAgOoQBukiAARp+Cilyb3RhdGVfc2FtbF9rZXkucHJvbW90ZV9uYW1lc19jZXJ0aWZpY2F0ZRIlcHJvbW90ZSBhbmQgbmV4dF9jZXJ0X3BlbSBnbyB0b2dldGhlchoqdGhpcy5wcm9tb3RlID09ICh0aGlzLm5leHRfY2VydF9wZW0gIT0gJycpIq4BChVSb3RhdGVTQU1MS2V5UmVzcG9uc2USEQoJZW50aXR5X2lkGAEgASgJEg8KB3Nzb191cmwYAiABKAkSFAoMbWV0YWRhdGFfdXJsGAMgASgJEhAKCGNlcnRfcGVtGAQgASgJEhUKDW5leHRfY2VydF9wZW0YBSABKAkSMgoOY2VydF9ub3RfYWZ0ZXIYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wInQKEk9wZW5Db25zb2xlUmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESIAoOaW5fcmVzcG9uc2VfdG8YAiABKAlCCLpIBXIDKIACEh0KC3JlbGF5X3N0YXRlGAMgASgJQgi6SAVyAyiAECJWChNPcGVuQ29uc29sZVJlc3BvbnNlEiYKBHBvc3QYASABKAsyFi53ZXJib3QudjEuQ29uc29sZVBvc3RIABINCgN1cmwYAiABKAlIAEIICgZ0YXJnZXQiTwoLQ29uc29sZVBvc3QSDwoHYWNzX3VybBgBIAEoCRIaCg1zYW1sX3Jlc3BvbnNlGAIgASgJQgOAAQESEwoLcmVsYXlfc3RhdGUYAyABKAkynQUKCkFwcFNlcnZpY2USQAoHT3BlbkFwcBIZLndlcmJvdC52MS5PcGVuQXBwUmVxdWVzdBoaLndlcmJvdC52MS5PcGVuQXBwUmVzcG9uc2USUgoNR2V0T0lEQ0NsaWVudBIfLndlcmJvdC52MS5HZXRPSURDQ2xpZW50UmVxdWVzdBogLndlcmJvdC52MS5HZXRPSURDQ2xpZW50UmVzcG9uc2USUgoNU2V0T0lEQ0NsaWVudBIfLndlcmJvdC52MS5TZXRPSURDQ2xpZW50UmVxdWVzdBogLndlcmJvdC52MS5TZXRPSURDQ2xpZW50UmVzcG9uc2USWwoQUm90YXRlT0lEQ1NlY3JldBIiLndlcmJvdC52MS5Sb3RhdGVPSURDU2VjcmV0UmVxdWVzdBojLndlcmJvdC52MS5Sb3RhdGVPSURDU2VjcmV0UmVzcG9uc2USWwoQRGVsZXRlT0lEQ0NsaWVudBIiLndlcmJvdC52MS5EZWxldGVPSURDQ2xpZW50UmVxdWVzdBojLndlcmJvdC52MS5EZWxldGVPSURDQ2xpZW50UmVzcG9uc2USSQoKR2V0U0FNTElkUBIcLndlcmJvdC52MS5HZXRTQU1MSWRQUmVxdWVzdBodLndlcmJvdC52MS5HZXRTQU1MSWRQUmVzcG9uc2USUgoNUm90YXRlU0FNTEtleRIfLndlcmJvdC52MS5Sb3RhdGVTQU1MS2V5UmVxdWVzdBogLndlcmJvdC52MS5Sb3RhdGVTQU1MS2V5UmVzcG9uc2USTAoLT3BlbkNvbnNvbGUSHS53ZXJib3QudjEuT3BlbkNvbnNvbGVSZXF1ZXN0Gh4ud2VyYm90LnYxLk9wZW5Db25zb2xlUmVzcG9uc2VCjwEKDWNvbS53ZXJib3QudjFCCEFwcFByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message werbot.v1.OpenAppRequest
@@ -412,10 +412,107 @@ export const RotateSAMLKeyResponseSchema: GenMessage<RotateSAMLKeyResponse> = /*
   messageDesc(file_werbot_v1_app, 14);
 
 /**
+ * @generated from message werbot.v1.OpenConsoleRequest
+ */
+export type OpenConsoleRequest = Message<"werbot.v1.OpenConsoleRequest"> & {
+  /**
+   * @generated from field: string resource_id = 1;
+   */
+  resourceId: string;
+
+  /**
+   * The id of the SAML request this answers; empty: the sign-in starts here.
+   *
+   * @generated from field: string in_response_to = 2;
+   */
+  inResponseTo: string;
+
+  /**
+   * The RelayState of that request, returned unchanged; not allowed without one.
+   *
+   * @generated from field: string relay_state = 3;
+   */
+  relayState: string;
+};
+
+/**
+ * Describes the message werbot.v1.OpenConsoleRequest.
+ * Use `create(OpenConsoleRequestSchema)` to create a new message.
+ */
+export const OpenConsoleRequestSchema: GenMessage<OpenConsoleRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 15);
+
+/**
+ * @generated from message werbot.v1.OpenConsoleResponse
+ */
+export type OpenConsoleResponse = Message<"werbot.v1.OpenConsoleResponse"> & {
+  /**
+   * @generated from oneof werbot.v1.OpenConsoleResponse.target
+   */
+  target: {
+    /**
+     * @generated from field: werbot.v1.ConsolePost post = 1;
+     */
+    value: ConsolePost;
+    case: "post";
+  } | {
+    /**
+     * Open this address: the cloud then asks for a sign-in itself.
+     *
+     * @generated from field: string url = 2;
+     */
+    value: string;
+    case: "url";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message werbot.v1.OpenConsoleResponse.
+ * Use `create(OpenConsoleResponseSchema)` to create a new message.
+ */
+export const OpenConsoleResponseSchema: GenMessage<OpenConsoleResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 16);
+
+/**
+ * ConsolePost is the form the browser posts to acs_url: SAMLResponse and, when
+ * it is not empty, RelayState.
+ *
+ * @generated from message werbot.v1.ConsolePost
+ */
+export type ConsolePost = Message<"werbot.v1.ConsolePost"> & {
+  /**
+   * The address registered in the resource, never one that a request named.
+   *
+   * @generated from field: string acs_url = 1;
+   */
+  acsUrl: string;
+
+  /**
+   * The signed SAML response in base64. It signs the user in: never log it.
+   *
+   * @generated from field: string saml_response = 2;
+   */
+  samlResponse: string;
+
+  /**
+   * @generated from field: string relay_state = 3;
+   */
+  relayState: string;
+};
+
+/**
+ * Describes the message werbot.v1.ConsolePost.
+ * Use `create(ConsolePostSchema)` to create a new message.
+ */
+export const ConsolePostSchema: GenMessage<ConsolePost> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 17);
+
+/**
  * AppService opens applications (resources of a type served over http, such
- * as site) in the browser and manages their OIDC clients and the SAML identity
- * provider of the organization. Any member of the organization may open one,
- * owners and admins manage clients; agent tokens may do neither.
+ * as site) and cloud consoles in the browser and manages the OIDC clients of
+ * applications and the SAML identity provider of the organization. Any member
+ * of the organization may open one, owners and admins manage clients; agent
+ * tokens may do neither.
  *
  * @generated from service werbot.v1.AppService
  */
@@ -492,6 +589,19 @@ export const AppService: GenService<{
     methodKind: "unary";
     input: typeof RotateSAMLKeyRequestSchema;
     output: typeof RotateSAMLKeyResponseSchema;
+  },
+  /**
+   * OpenConsole signs the caller in to a cloud console (gcp_console,
+   * azure_portal). Only a browser session may. NotFound without access;
+   * PermissionDenied "mfa required" when a rule asks for a fresh second
+   * factor; FailedPrecondition when a required module cannot apply.
+   *
+   * @generated from rpc werbot.v1.AppService.OpenConsole
+   */
+  openConsole: {
+    methodKind: "unary";
+    input: typeof OpenConsoleRequestSchema;
+    output: typeof OpenConsoleResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_app, 0);

@@ -60,11 +60,7 @@ func (i *IdP) serveMetadata(w http.ResponseWriter, r *http.Request) {
 // metadata is the SAML metadata of orgID with the current certificate and,
 // during a rotation, the next one; pgx.ErrNoRows without a key.
 func (i *IdP) metadata(ctx context.Context, orgID uuid.UUID) ([]byte, error) {
-	var row dbq.SamlIdpKey
-	err := dbx.ReadInOrg(i.pool, orgID, uuid.Nil, func(r *dbx.Read) (err error) {
-		row, err = dbq.New(r).SAMLKey(ctx, orgID)
-		return err
-	})
+	row, err := i.storedKey(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}

@@ -7,9 +7,52 @@ package dbq
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const browserSessionStart = `-- name: BrowserSessionStart :one
+SELECT created_at FROM user_session
+WHERE id = $1 AND org_id = $2 AND user_id = $3 AND expires_at > now()
+`
+
+type BrowserSessionStartParams struct {
+	ID     uuid.UUID
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// When the user signed in: the start of the live browser session; no row when
+// it ended or is not of this user in this organization.
+func (q *Queries) BrowserSessionStart(ctx context.Context, arg BrowserSessionStartParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, browserSessionStart, arg.ID, arg.OrgID, arg.UserID)
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
+const consoleResource = `-- name: ConsoleResource :one
+SELECT type, config FROM resource WHERE id = $1 AND org_id = $2
+`
+
+type ConsoleResourceParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+type ConsoleResourceRow struct {
+	Type   string
+	Config []byte
+}
+
+// The type and config of a resource of the organization.
+func (q *Queries) ConsoleResource(ctx context.Context, arg ConsoleResourceParams) (ConsoleResourceRow, error) {
+	row := q.db.QueryRow(ctx, consoleResource, arg.ID, arg.OrgID)
+	var i ConsoleResourceRow
+	err := row.Scan(&i.Type, &i.Config)
+	return i, err
+}
 
 const insertSAMLKey = `-- name: InsertSAMLKey :exec
 INSERT INTO saml_idp_key (org_id, cert_pem, key_ciphertext, key_id)
