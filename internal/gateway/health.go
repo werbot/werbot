@@ -63,11 +63,12 @@ type prober struct {
 	policy func() *Policy
 	dial   func(ctx context.Context, addr string) error
 	// probeDial is the guarded dialer a type's Prober gets; the pipeline sets it.
-	probeDial func(ctx context.Context, network, address string) (net.Conn, error)
-	readonly  *readonlyChecks   // checks of agent_readonly credentials; the pipeline sets it
-	stores    *secrets.Resolver // the secret stores the resources use; the pipeline sets it
-	ok        *metrics.Counter
-	fail      *metrics.Counter
+	probeDial   func(ctx context.Context, network, address string) (net.Conn, error)
+	podIdentity bool              // Config.podIdentity; the pipeline sets it
+	readonly    *readonlyChecks   // checks of agent_readonly credentials; the pipeline sets it
+	stores      *secrets.Resolver // the secret stores the resources use; the pipeline sets it
+	ok          *metrics.Counter
+	fail        *metrics.Counter
 
 	mu      sync.Mutex
 	pending map[uuid.UUID]*gatewayv1.ResourceHealth
@@ -183,6 +184,9 @@ func (h *prober) check(ctx context.Context, t probeTarget) healthResult {
 	if t.probe != nil {
 		cctx, cancel := context.WithTimeout(ctx, probeTimeout)
 		defer cancel()
+		if h.podIdentity {
+			cctx = WithPodIdentity(cctx)
+		}
 		if err := t.probe.Probe(cctx, t.res, h.probeDial); err != nil {
 			return healthResult{err: TruncateUTF8(err.Error(), maxHealthError)}
 		}

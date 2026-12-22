@@ -176,6 +176,9 @@ type Session struct {
 	// Restrictions are what a gated or filtered session may not do
 	// (RestrictAll).
 	Restrictions Restrictions
+	// PodIdentity: the connector may use the identity of the pod the gateway
+	// runs in. False on the server's embedded gateway, whose pod is the server's.
+	PodIdentity bool
 	// PreSession is the State of the stream's PreSession, for the
 	// connector's GateWait, GateRefuse and Serve; nil without one.
 	PreSession any

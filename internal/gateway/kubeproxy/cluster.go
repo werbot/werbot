@@ -84,27 +84,34 @@ func upstreamOf(cfg *kubernetesv1.Config, a Access) (upstream, error) {
 
 // kubeconfigUpstream is the server of cfg with the user of the kubeconfig s.
 func kubeconfigUpstream(cfg *kubernetesv1.Config, s gateway.Secret) (upstream, error) {
-	u, err := url.Parse(cfg.GetServer())
-	if err != nil || u.Scheme != "https" || u.Host == "" { // checked again: over http the token would be in the clear
-		return upstream{}, errors.New("kubernetes: server must be an https URL")
+	up, err := serverUpstream(cfg)
+	if err != nil {
+		return upstream{}, err
 	}
 	auth, err := kubernetes.ParseKubeconfig(s.Value)
 	if err != nil {
 		return upstream{}, err
 	}
-	tc, err := httpproxy.UpstreamTLS(u, cfg.GetCaPem(), false, gateway.Secret{})
-	if err != nil {
-		return upstream{}, err
-	}
 	if auth.Token != "" {
-		return upstream{host: u, tls: tc, token: func() (string, error) { return auth.Token, nil }}, nil
+		up.token = func() (string, error) { return auth.Token, nil }
+		return up, nil
 	}
 	pair, err := tls.X509KeyPair(auth.CertPEM, auth.KeyPEM)
 	if err != nil {
 		return upstream{}, errors.New("kubernetes: the client certificate of the kubeconfig is not valid")
 	}
-	tc.Certificates = []tls.Certificate{pair}
-	return upstream{host: u, tls: tc}, nil
+	up.tls.Certificates = []tls.Certificate{pair}
+	return up, nil
+}
+
+// serverUpstream is the server of cfg without a way to sign in there.
+func serverUpstream(cfg *kubernetesv1.Config) (upstream, error) {
+	u, err := url.Parse(cfg.GetServer())
+	if err != nil || u.Scheme != "https" || u.Host == "" { // checked again: over http the token would be in the clear
+		return upstream{}, errors.New("kubernetes: server must be an https URL")
+	}
+	tc, err := httpproxy.UpstreamTLS(u, cfg.GetCaPem(), false, gateway.Secret{})
+	return upstream{host: u, tls: tc}, err
 }
 
 // errCredential is a 401 of the cluster: of the API server, or of an aggregated one

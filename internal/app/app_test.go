@@ -5,11 +5,9 @@ import (
 	"cmp"
 	"context"
 	"crypto/ed25519"
-	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -87,26 +85,6 @@ func testServeOpts(t *testing.T, cfg config.Config, pool *pgxpool.Pool) serveOpt
 
 func env(kv map[string]string) func(string) string {
 	return func(k string) string { return kv[k] }
-}
-
-// freeAddr is a loopback address for a server a test starts later. Its port is
-// below the ports the system hands out itself (32768 and up on Linux, 49152 on
-// macOS): no connection and no listener on port 0 takes it in between.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	for range 100 {
-		addr := fmt.Sprintf("127.0.0.1:%d", 20000+rand.IntN(12000)) //nolint:gosec // a port, not a secret
-		if c, err := net.Dial("tcp", addr); err == nil {            // macOS lets a listener on 127.0.0.1 hide one on all addresses
-			_ = c.Close()
-			continue
-		}
-		if l, err := net.Listen("tcp", addr); err == nil {
-			require.NoError(t, l.Close())
-			return addr
-		}
-	}
-	t.Fatal("no free port")
-	return ""
 }
 
 func get(t *testing.T, url string) (int, string) {

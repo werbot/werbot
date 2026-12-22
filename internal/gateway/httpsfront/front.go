@@ -68,7 +68,8 @@ var (
 )
 
 // Route is the resource a host label names. Bearer: its connector takes
-// the app session token as Authorization: Bearer (BearerAppToken).
+// the app session token as Authorization: Bearer (BearerAppToken), so its
+// clients are no browsers: it has no login and no cookie.
 type Route struct {
 	ResourceID uuid.UUID
 	Name       string
@@ -156,6 +157,7 @@ func (f *Front) Serve(ctx, stop context.Context, ln net.Listener) error {
 	protocols.SetHTTP2(true)
 	srv := &http.Server{
 		Handler:           f,
+		ConnContext:       WithConn,
 		Protocols:         &protocols,
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: f.getCertificate},
 		MaxHeaderBytes:    64 << 10,
@@ -200,17 +202,19 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // serveApp sends the request to the app session of its token; without one,
 // or after the server ended its session, a browser goes to the login and
-// any other client gets 401.
+// any other client, and any client of a bearer route, gets 401.
 func (f *Front) serveApp(w http.ResponseWriter, r *http.Request, rt Route) {
 	tok, ok := tokenOf(r, rt)
 	if !ok {
-		unauthenticated(w, r)
+		unauthenticated(w, r, rt)
 		return
 	}
 	s, err := f.session(r.Context(), rt, tok, clientIP(r))
 	if errors.Is(err, ErrAppSessionEnded) {
-		http.SetCookie(w, werbotCookie(CookieName, "", -1))
-		unauthenticated(w, r)
+		if !rt.Bearer {
+			http.SetCookie(w, werbotCookie(CookieName, "", -1))
+		}
+		unauthenticated(w, r, rt)
 		return
 	}
 	if err != nil {
@@ -221,9 +225,9 @@ func (f *Front) serveApp(w http.ResponseWriter, r *http.Request, rt Route) {
 }
 
 // unauthenticated sends a browser's GET to the login; any other request
-// gets 401.
-func unauthenticated(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
+// gets 401, and so does every request of a bearer route.
+func unauthenticated(w http.ResponseWriter, r *http.Request, rt Route) {
+	if !rt.Bearer && r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
 		http.Redirect(w, r, "/.werbot/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 		return
 	}

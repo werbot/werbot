@@ -173,12 +173,18 @@ func TestUpstreamCertificateChecked(t *testing.T) {
 	}
 }
 
-func TestEveryDialThroughSession(t *testing.T) {
-	probe, err := http.NewRequest(http.MethodGet, "https://"+kubetest.Host, nil) //nolint:noctx // not sent
+// requireProxied checks that the process has a proxy for target.
+func requireProxied(t *testing.T, target string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, target, nil) //nolint:noctx // not sent
 	require.NoError(t, err)
-	proxy, err := http.ProxyFromEnvironment(probe)
+	proxy, err := http.ProxyFromEnvironment(req)
 	require.NoError(t, err)
 	require.NotNil(t, proxy, "the process has no proxy for the server's name")
+}
+
+func TestEveryDialThroughSession(t *testing.T) {
+	requireProxied(t, "https://"+kubetest.Host)
 	for _, http1 := range []bool{false, true} {
 		e := newEnv(t, kubetest.Options{HTTP1: http1})
 		// Not a loopback address: net/http takes no proxy for one.

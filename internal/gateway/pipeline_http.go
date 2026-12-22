@@ -179,32 +179,18 @@ func (h *httpServing) wrap(sctx context.Context, hd http.Handler) http.Handler {
 		ctx, cancel := context.WithCancelCause(r.Context())
 		defer cancel(nil)
 		defer context.AfterFunc(sctx, func() { cancel(context.Cause(sctx)) })()
+		mw := &meteredWriter{ResponseWriter: w, m: h.m}
+		body := &meteredBody{ReadCloser: r.Body, m: h.m}
+		body.over.Store(r.Body == nil || r.Body == http.NoBody)
+		defer mw.bound(ctx, body)()
 		h.m.touch()
 		r = r.WithContext(WithActivity(ctx, h.m.touch))
 		if r.Body != nil {
-			r.Body = struct {
-				io.Reader
-				io.Closer
-			}{countReader{r.Body, h.m}, r.Body}
+			r.Body = body
 		}
-		hd.ServeHTTP(&meteredWriter{ResponseWriter: w, m: h.m}, r)
+		hd.ServeHTTP(mw, r)
 	})
 }
-
-// meteredWriter counts the response bytes; flushing and hijacking reach the
-// real writer through Unwrap.
-type meteredWriter struct {
-	http.ResponseWriter
-	m meter
-}
-
-func (w *meteredWriter) Write(p []byte) (int, error) {
-	n, err := w.ResponseWriter.Write(p)
-	w.m.down(n)
-	return n, err
-}
-
-func (w *meteredWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 type activityKey struct{}
 

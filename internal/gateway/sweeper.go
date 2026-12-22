@@ -137,9 +137,10 @@ func (a *activeSessions) reevaluated(id uuid.UUID, version string, req AccessReq
 // terminal or exec session; a stream or datagram session opened by the old name
 // fails the target check and ends with access_revoked) with the preset the
 // session runs by, the membership and teams of the user (when the snapshot
-// lists them) with the application role the session sends in a header, the
-// stream or datagram target and the PDP at now, for the connection and then for
-// the command of the session.
+// lists them) with the application role the session sends in a header and what
+// else its connector started it with (SessionInputs), the stream or datagram
+// target and the PDP at now, for the connection and then for the command of the
+// session.
 func recheck(pol *Policy, e evaluation, now time.Time) (AccessRequest, bool) {
 	req := e.req
 	res, ok := pol.resourceByID(req.Resource.ID)
@@ -147,7 +148,7 @@ func recheck(pol *Policy, e evaluation, now time.Time) (AccessRequest, bool) {
 		return req, false
 	}
 	req.Resource, req.Time = res, now
-	if req.User, ok = pol.withTeams(req.User); !ok || !sameHeaderRole(e.req, req) {
+	if req.User, ok = pol.withTeams(req.User); !ok || !sameHeaderRole(e.req, req) || !sameInputs(e.req, req) {
 		return req, false
 	}
 	if !targetAllowed(res, e) {

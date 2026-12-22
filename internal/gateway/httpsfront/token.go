@@ -22,12 +22,13 @@ type token struct {
 }
 
 // tokenOf is the token of r: the cookie, else TokenHeader, else a bearer
-// token when rt takes one. TokenHeader and a bearer token taken leave the
-// request: they never reach the app.
+// token when rt takes one. Such a route ignores the cookie: a page of another
+// application of the domain could make a browser send it. TokenHeader and a
+// bearer token taken leave the request: they never reach the app.
 func tokenOf(r *http.Request, rt Route) (token, bool) {
 	h := r.Header.Get(TokenHeader)
 	r.Header.Del(TokenHeader)
-	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
+	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" && !rt.Bearer {
 		return token{value: c.Value}, true
 	}
 	if h != "" {

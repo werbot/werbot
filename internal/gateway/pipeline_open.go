@@ -39,6 +39,7 @@ func (p *Pipeline) Open(ctx context.Context, r OpenRequest) (*Session, error) {
 		return nil, p.reject(err)
 	}
 	s.ref = s.Secret.ref // kept for a refetch (Ruling C9)
+	s.PodIdentity = p.cfg.podIdentity()
 	if err := p.resolveOpen(ctx, s); err != nil {
 		p.abort(s) // ends "error" with the failed fetch and frees the slot; no denial
 		return nil, err

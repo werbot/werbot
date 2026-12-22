@@ -17,6 +17,7 @@ import (
 	_ "github.com/werbot/werbot/internal/connector/telnet"         // registers the telnet resource type
 	_ "github.com/werbot/werbot/internal/connector/udp"            // registers the udp resource type
 	_ "github.com/werbot/werbot/internal/gateway/esconnector"      // registers the elasticsearch gateway connector
+	_ "github.com/werbot/werbot/internal/gateway/kubeproxy"        // registers the kubernetes gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/mcpconnector"     // registers the mcp gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/mongoconnector"   // registers the mongodb gateway connector
 	_ "github.com/werbot/werbot/internal/gateway/mysqlconnector"   // registers the mysql gateway connector

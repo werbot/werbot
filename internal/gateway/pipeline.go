@@ -138,6 +138,7 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 	p.resolver = secrets.New(ctl, p.dial, !cfg.DenyLocalTargets, reg, cfg.Licenses.Grant, logger) // embedded: no pod token (hostAuth)
 	p.health = newProber(ctl.Policy, tcpProbe(p.dial), reg)
 	p.health.probeDial, p.health.stores = p.dial, p.resolver
+	p.health.podIdentity = cfg.podIdentity()
 	p.health.readonly = newReadonlyChecks(p.probeCredential, p.resolveAll, p.dial, reg)
 	return p
 }

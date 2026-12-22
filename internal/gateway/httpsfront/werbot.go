@@ -14,8 +14,13 @@ import (
 	"github.com/werbot/werbot/internal/platform/nextpath"
 )
 
-// serveWerbot answers the service namespace; it never reaches the app.
+// serveWerbot answers the service namespace; it never reaches the app. A bearer
+// route has nothing there: all of it works with the cookies such a route ignores.
 func (f *Front) serveWerbot(w http.ResponseWriter, r *http.Request, sub string, rt Route, st *certState) {
+	if rt.Bearer {
+		http.NotFound(w, r)
+		return
+	}
 	get := []string{http.MethodGet, http.MethodHead}
 	switch sub {
 	case "login":
