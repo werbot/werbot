@@ -123,7 +123,8 @@ func TestE2EMCPTokenOnAPI(t *testing.T) {
 
 // TestE2ERemoteMCPRunGates: a paused run is not replaced and a frozen agent
 // runs nothing: the next tools/call is a tool error and no gateway session
-// starts; once resumed and unfrozen the same run goes on.
+// starts; once resumed and unfrozen, and the gateway has a snapshot of that,
+// the same run goes on.
 func TestE2ERemoteMCPRunGates(t *testing.T) {
 	s, _, r := remoteStack(t)
 	c := r.connect(t)
@@ -145,6 +146,11 @@ func TestE2ERemoteMCPRunGates(t *testing.T) {
 	assert.NotEmpty(t, c.execError(t))
 	assert.Equal(t, before, s.gatewaySessions(t, agent), "no gateway call while paused or frozen")
 	exec("UPDATE agent SET status = 'active' WHERE id = $1")
+	// The server refuses at once, the gateway allows again with its next
+	// snapshot: until then it may hold the paused or frozen state. A snapshot
+	// reads the agents after the bindings, so one with a later binding has them.
+	s.addResource(t, "later", "ssh")
+	s.resourceReady(t, "later")
 	assertExec(t, "ok", c.exec(t, "uname"), "uname")
 	assert.Equal(t, 1, s.count(t, "SELECT count(*) FROM agent_run WHERE agent_id = $1", agent))
 }
