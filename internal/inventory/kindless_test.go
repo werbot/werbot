@@ -44,7 +44,7 @@ func (e env) poolNames(t *testing.T, pool uuid.UUID) []string {
 }
 
 func TestConsoleResourceWithoutGateway(t *testing.T) {
-	e := gwSetup(t)
+	e, _ := consoleSetup(t)
 	pool := e.newPool(t, "edge")
 	_, err := e.svc.Create(e.ctx, e.org, inventory.CreateInput{Name: "gcp", Type: "gcp_console", Config: consoleCfg(), GatewayID: &pool.ID})
 	require.ErrorIs(t, err, apperr.ErrInvalidArgument)
@@ -65,7 +65,7 @@ func TestConsoleResourceWithoutGateway(t *testing.T) {
 // type without kinds no pool, whatever the number of pools; an ssh resource
 // beside it gets one each time.
 func TestKindlessResourceNeverPooled(t *testing.T) {
-	e := gwSetup(t)
+	e, _ := consoleSetup(t)
 	update := func(r inventory.Resource) inventory.Resource {
 		t.Helper()
 		got, err := e.svc.Update(e.ctx, e.org, inventory.UpdateInput{ID: r.ID, Name: r.Name, Config: consoleCfg()})
@@ -100,7 +100,7 @@ func TestKindlessResourceNeverPooled(t *testing.T) {
 // The three lists show a resource and a type without kinds: no kinds, no
 // pool, health unknown.
 func TestKindlessResourceListed(t *testing.T) {
-	e := gwSetup(t)
+	e, _ := consoleSetup(t)
 	e.newPool(t, "edge")
 	r := e.console(t, "gcp")
 	h := inventory.NewHandler(e.svc, newFakeCreds(), fakeAccess{[]uuid.UUID{r.ID}}, e.gw, &fakeRequestable{})
@@ -138,7 +138,7 @@ func TestKindlessResourceListed(t *testing.T) {
 
 // The API answers the refusal of a pool as InvalidArgument.
 func TestKindlessResourcePoolRPC(t *testing.T) {
-	e := gwSetup(t)
+	e, _ := consoleSetup(t)
 	pool := e.newPool(t, "edge")
 	h := inventory.NewHandler(e.svc, newFakeCreds(), fakeAccess{}, e.gw, &fakeRequestable{})
 	cfg, err := anypb.New(consoleCfg())

@@ -24,10 +24,17 @@ import (
 )
 
 // Service manages the resources of an organization.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct {
+	pool *pgxpool.Pool
+	// FreshFactor refuses a caller without a fresh second factor; a new
+	// console and a changed config of one need it (console_change.go). It is
+	// set before any request is served; nil refuses both. It runs in the
+	// transaction of the change, so it reads the context, never the database.
+	FreshFactor func(context.Context) error
+}
 
 // New creates a Service.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // tx runs fn in orgID as the caller (uuid.Nil without a principal).
 func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(Store, pgx.Tx) error) error {
@@ -109,7 +116,7 @@ func (s *Service) createResource(ctx context.Context, st Store, tx pgx.Tx, orgID
 	}
 	cfg, err := validateConfig(t, in.Config)
 	if err == nil {
-		err = checkSubdomain(in.Config, in.Name)
+		err = cmp.Or(checkSubdomain(in.Config, in.Name), s.checkConsoleChange(ctx, t))
 	}
 	if err != nil {
 		return Resource{}, err
@@ -153,7 +160,7 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 		if err != nil {
 			return err
 		}
-		cfg, err := updatedConfig(ctx, st, orgID, cur, in.Config)
+		cfg, err := s.updatedConfig(ctx, st, orgID, cur, in.Config)
 		if err != nil {
 			return err
 		}
@@ -180,11 +187,12 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 	return res, notFound(err)
 }
 
-// updatedConfig validates cfg for the type of cur; nil keeps the stored
-// config. An oauth mcp resource whose url, auth_mode or oauth_client_id
-// changes loses its members' upstream tokens: they belong to the old
-// authorization server and client.
-func updatedConfig(ctx context.Context, st Store, orgID uuid.UUID, cur Resource, cfg proto.Message) ([]byte, error) {
+// updatedConfig validates cfg for the type of cur; nil, or a config equal to
+// the stored one, keeps what is stored, also what a concurrent update stores
+// meanwhile. A changed console passes checkConsoleChange. An oauth mcp
+// resource whose url, auth_mode or oauth_client_id changes loses its members'
+// upstream tokens: they belong to the old authorization server and client.
+func (s *Service) updatedConfig(ctx context.Context, st Store, orgID uuid.UUID, cur Resource, cfg proto.Message) ([]byte, error) {
 	if cfg == nil {
 		return nil, nil
 	}
@@ -193,7 +201,10 @@ func updatedConfig(ctx context.Context, st Store, orgID uuid.UUID, cur Resource,
 		return nil, invalid("resource type %q is no longer registered", cur.Type)
 	}
 	raw, err := validateConfig(t, cfg)
-	if err != nil || !upstreamChanged(cur.Config, cfg) {
+	if err != nil || proto.Equal(cur.Config, cfg) {
+		return nil, err
+	}
+	if err := s.checkConsoleChange(ctx, t); err != nil || !upstreamChanged(cur.Config, cfg) {
 		return raw, err
 	}
 	return raw, st.DeleteMCPUpstreamTokens(ctx, dbq.DeleteMCPUpstreamTokensParams{ResourceID: cur.ID, OrgID: orgID})
