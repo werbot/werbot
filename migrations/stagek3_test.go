@@ -100,3 +100,59 @@ func TestMigrationOIDCAppAuthRequest(t *testing.T) {
 	assert.Equal(t, 1, count22(t, pool, nonce), "up again")
 	assert.True(t, tableExists(t, sqlDB, "oidc_app_client"), "up again")
 }
+
+// TestMigrationSAMLIdPKey: 01041 adds the SAML signing key of an organization:
+// one per organization, the next key is all three columns or none; it goes with
+// its organization.
+func TestMigrationSAMLIdPKey(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	ctx := context.Background()
+	f := dbtest.Seed(t, pool)
+	other := dbtest.Org(t, pool)
+
+	insert := func(org uuid.UUID) error {
+		_, err := pool.Exec(ctx, `INSERT INTO saml_idp_key (org_id, cert_pem, key_ciphertext, key_id)
+			VALUES ($1, 'c', '\x00', 'k')`, org)
+		return err
+	}
+	next := func(cert, key, keyID any) error {
+		_, err := pool.Exec(ctx, `UPDATE saml_idp_key SET next_cert_pem = $2, next_key_ciphertext = $3, next_key_id = $4
+			WHERE org_id = $1`, f.OrgID, cert, key, keyID)
+		return err
+	}
+
+	require.NoError(t, insert(f.OrgID), "positive control")
+	require.NoError(t, insert(other))
+	pgCode(t, insert(f.OrgID), "23505")
+	pgCode(t, insert(uuid.New()), "23503")
+	assert.Equal(t, 2, count22(t, pool, "SELECT count(*) FROM saml_idp_key WHERE rotated_at IS NULL AND next_key_id IS NULL"))
+
+	require.NoError(t, next("c", []byte{0}, "k"), "positive control: the whole next key")
+	require.NoError(t, next(nil, nil, nil), "positive control: no next key")
+	for _, partial := range [][3]any{
+		{"c", nil, nil}, {nil, []byte{0}, nil}, {nil, nil, "k"},
+		{"c", []byte{0}, nil}, {"c", nil, "k"}, {nil, []byte{0}, "k"},
+	} {
+		pgCode(t, next(partial[0], partial[1], partial[2]), "23514")
+	}
+	for _, column := range []string{"cert_pem", "key_ciphertext", "key_id"} {
+		_, err := pool.Exec(ctx, "UPDATE saml_idp_key SET "+column+" = NULL WHERE org_id = $1", f.OrgID)
+		pgCode(t, err, "23502")
+	}
+
+	_, err := pool.Exec(ctx, "DELETE FROM organization WHERE id = $1", other)
+	require.NoError(t, err)
+	var owners []uuid.UUID
+	require.NoError(t, pool.QueryRow(ctx, "SELECT array_agg(org_id) FROM saml_idp_key").Scan(&owners))
+	assert.Equal(t, []uuid.UUID{f.OrgID}, owners, "only the key of the deleted organization is gone")
+
+	p := provider22(t, pool)
+	_, err = p.DownTo(ctx, 1040)
+	require.NoError(t, err)
+	assert.Zero(t, count22(t, pool, "SELECT count(*) FROM pg_class WHERE relname = 'saml_idp_key'"))
+	assert.Equal(t, 1, count22(t, pool, "SELECT count(*) FROM pg_class WHERE relname = 'oidc_app_client'"), "down removes only the SAML table")
+
+	_, err = p.Up(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count22(t, pool, "SELECT count(*) FROM pg_class WHERE relname = 'saml_idp_key'"), "up again")
+}

@@ -790,6 +790,17 @@ type ResourceSchedule struct {
 	Hour       int16
 }
 
+type SamlIdpKey struct {
+	OrgID             uuid.UUID
+	CertPem           string
+	KeyCiphertext     []byte
+	KeyID             string
+	NextCertPem       *string
+	NextKeyCiphertext []byte
+	NextKeyID         *string
+	RotatedAt         *time.Time
+}
+
 type SecretStore struct {
 	ID                   uuid.UUID
 	OrgID                uuid.UUID
