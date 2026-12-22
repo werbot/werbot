@@ -88,6 +88,11 @@ test.describe('a real export', () => {
 		// a page that does not know of the export to come
 		const stale = await page.context().newPage();
 		await open(stale);
+		// nor does this one, whose dialog is open already
+		const asking = await page.context().newPage();
+		await open(asking);
+		await startButton(asking).click();
+		await expect(asking.getByRole('dialog', { name: en.orgdata_export_start })).toBeVisible();
 
 		await startButton(page).click();
 		const dialog = await fits(page, en.orgdata_export_start);
@@ -116,13 +121,16 @@ test.describe('a real export', () => {
 
 		await expect(startButton(page)).toBeDisabled();
 		await expect(page.getByText(nextLine)).toBeVisible();
+		// one finds out before its dialog opens, the other by the refusal of the server
 		await startButton(stale).click();
-		await stale.getByRole('dialog', { name: en.orgdata_export_start }).getByRole('button', { name: en.orgdata_export_start }).click();
-		await expect(stale.locator('.miso-toast').filter({ hasText: nextLine })).toBeVisible();
-		await expect(stale.locator('.miso-modal-overlay')).toHaveCount(0);
-		await expect(rows(stale)).toHaveCount(1);
-		await expect(startButton(stale)).toBeDisabled();
-		await stale.close();
+		await asking.getByRole('dialog', { name: en.orgdata_export_start }).getByRole('button', { name: en.orgdata_export_start }).click();
+		for (const other of [stale, asking]) {
+			await expect(other.locator('.miso-toast').filter({ hasText: nextLine })).toBeVisible();
+			await expect(other.locator('.miso-modal-overlay')).toHaveCount(0);
+			await expect(rows(other)).toHaveCount(1);
+			await expect(startButton(other)).toBeDisabled();
+			await other.close();
+		}
 
 		// a session whose factor is old is asked before the file comes, and stays on the page
 		await useSession(page, second);
@@ -187,18 +195,22 @@ test('a running export turns into one that is not complete and replaces the one 
 	await sectionScreen(page, 'narrow');
 });
 
-test('the start dialog warns of the export it can replace, without a scroll on a wide and a narrow screen', async ({ page }) => {
+test('the start dialog warns of an export that another owner made since, and scrolls on no screen', async ({ page }) => {
 	await loginAsOwner(page);
-	await mockList(page, () => [{ id: 'b', status: 'ready', bytes: 2_900_000_000n, createdAt: at(30), expiresAt: at(-138), downloadUrl: '/api/exports/b' }]);
+	let list: Mocked[] = [];
+	await mockList(page, () => list);
 	await open(page);
+	await expect(page.getByText(en.orgdata_export_empty)).toBeVisible();
+	list = [{ id: 'b', status: 'ready', bytes: 2_900_000_000n, createdAt: at(30), expiresAt: at(-138), downloadUrl: '/api/exports/b' }];
 	await startButton(page).click();
 	const dialog = await fits(page, en.orgdata_export_start);
 	await expect(dialog.getByText(en.orgdata_export_replaces)).toBeVisible();
 	await screen(page, 'replace-dialog');
-	const phone = { width: 390, height: 844 };
-	await page.setViewportSize(phone);
-	await fits(page, en.orgdata_export_start, phone);
-	await screen(page, 'replace-dialog-narrow');
+	for (const [name, phone] of [['narrow', { width: 390, height: 844 }], ['small', { width: 375, height: 667 }]] as const) {
+		await page.setViewportSize(phone);
+		await fits(page, en.orgdata_export_start, phone);
+		await screen(page, `replace-dialog-${name}`);
+	}
 });
 
 test('an admin sees no exports and a member not even the page', async ({ page, browser }) => {

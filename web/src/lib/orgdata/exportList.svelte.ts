@@ -80,6 +80,17 @@ export class ExportList {
 	// a failed load toasts and swaps the list for LoadFailed until a reload succeeds
 	load = () => this.read((e) => ((this.failed = true), failToast(e)));
 
+	// Asks before the dialog opens: another owner may have made an export since the last answer, which the new one can
+	// replace, and the dialog has to warn of it
+	askStart = async () => {
+		this.busy = true;
+		await this.load();
+		this.busy = false;
+		if (this.failed) return;
+		if (this.closed) toast({ text: this.closed });
+		else this.asking = true;
+	};
+
 	start = async () => {
 		this.asking = false;
 		this.busy = true;

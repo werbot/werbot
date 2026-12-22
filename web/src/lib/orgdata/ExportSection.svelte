@@ -76,10 +76,8 @@
 
 <Modal bind:open={model.asking} title={m.orgdata_export_start()}>
 	<p>{m.orgdata_export_has()}</p>
-	<p>{m.orgdata_export_has_not()}</p>
-	<p>{m.orgdata_export_typed()}</p>
-	<p>{m.orgdata_export_rules()}</p>
-	{#if model.list.some(exportLink)}<p>{m.orgdata_export_replaces()}</p>{/if}
+	<p>{m.orgdata_export_has_not()} {m.orgdata_export_typed()}</p>
+	<p>{m.orgdata_export_rules()} {#if model.list.some(exportLink)}{m.orgdata_export_replaces()}{/if}</p>
 	{#snippet footer()}
 		<Button size={40} scheme="g" variant="plain" onclick={() => (model.asking = false)}>{m.common_cancel()}</Button>
 		<Button size={40} variant="solid" onclick={model.start}>{m.orgdata_export_start()}</Button>

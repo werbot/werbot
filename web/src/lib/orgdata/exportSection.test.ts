@@ -80,14 +80,14 @@ test('a replaced export has no link and no date until which it can be downloaded
 
 test('the dialog warns that a new export can replace one that is ready, and only then', () => {
 	const dialog = (...list: OrgExport[]) => render(ExportSection, { props: { model: Object.assign(new ExportList(), { asking: true, list }) } }).body;
-	const text = 'can replace an earlier one when it is ready: download that one before';
+	const text = 'it can replace the one that you can download now. Download that one first';
 	expect(dialog(make())).toContain(text);
 	for (const list of [[], [make({ status: 'expired' })], [make({ status: 'failed' })]]) expect(dialog(...list)).not.toContain(text);
 });
 
 test('the dialog says before the start what the archive has, lacks and allows', () => {
 	const body = render(ExportSection, { props: { model: Object.assign(new ExportList(), { asking: true }) } }).body;
-	for (const part of ['recordings of its sessions that have ended', 'does not have the passwords, private keys and tokens', 'cannot be read is left out', 'marked Not complete', 'for 7 days, or until a newer one replaces it', 'One export a day']) expect(body).toContain(part);
+	for (const part of ['recordings of ended sessions', 'members, resources, policies and other data', 'no stored passwords, private keys or tokens, and no deleted data', 'cannot be read is left out', 'marked Not complete', 'secrets that people typed', 'for 7 days or until a newer one replaces it', 'One export a day; a failed one does not count']) expect(body).toContain(part);
 });
 
 const startButton = (state: object, role = Role.OWNER) => {
@@ -118,6 +118,7 @@ test('only an owner sees the section and the button, which is closed until the n
 	expect(startButton({ next: AT }).button).toMatch(/ disabled/);
 	expect(startButton({ list: [make({ status: 'running' })] }).button).toMatch(/ disabled[^>]* title="An export is not finished yet|title="An export is not finished yet[^>]* disabled/);
 	expect(startButton({ busy: true }).button).toMatch(/ disabled/);
+	expect(startButton({ busy: true }).button).toContain('aria-busy="true"');
 	expect(startButton({ loaded: false }).button).toBeUndefined();
 	expect(startButton({ failed: true }).button).toBeUndefined();
 	for (const role of [Role.ADMIN, Role.MEMBER]) expect(startButton({}, role)).toEqual({ section: false, button: undefined });

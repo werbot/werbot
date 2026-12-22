@@ -11,7 +11,7 @@ This page is about sending events to another system all the time. To take the da
 | Goes to | Your receiver, in the format of the sink | One `tar.gz` file that an owner downloads, with the rows as JSON lines |
 | Who | Owners and admins | Owners only |
 
-An export of the organization does not move the cursor of a sink and does not replace one: it has no OCSF format, and it is deleted after 7 days. Its own events `org_export.*` go to the sinks with the category `audit`.
+An export of the organization does not move the cursor of a sink and does not replace one: it has no OCSF format, and it is deleted after 7 days, or when a newer one [replaces](organization-data.md#a-new-export-replaces-the-earlier-one) it. Its own events `org_export.*` go to the sinks with the category `audit`.
 
 ## Sinks
 

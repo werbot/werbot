@@ -168,6 +168,38 @@ test('without the time of the server a clock far behind makes no loop of request
 	expect(client.listExports).not.toHaveBeenCalled();
 });
 
+test('the dialog opens only on a fresh list, which has the export that another owner made since', async () => {
+	const { model } = await opened();
+	let reply = (_: unknown) => {};
+	client.listExports.mockReturnValue(new Promise((r) => (reply = r)));
+	const done = model.askStart();
+	await later(5000);
+	expect(model).toMatchObject({ busy: true, asking: false });
+	reply({ exports: [make({}, 30)] });
+	await done;
+	expect(model).toMatchObject({ busy: false, asking: true });
+	expect(model.list.map((x) => x.status)).toEqual(['ready']);
+	expect(toasts).toHaveLength(0);
+});
+
+test('no dialog when the fresh list closes the start or does not come', async () => {
+	for (const [now, says] of [[make({ status: 'running' }, 30), /^neutral: An export is not finished yet/], [make({}, 2), /^neutral: One export a day is possible, the next one at/]] as const) {
+		const { model } = await opened();
+		toasts.length = 0;
+		answers(now);
+		await model.askStart();
+		expect(model).toMatchObject({ busy: false, asking: false });
+		expect(told()).toEqual([expect.stringMatching(says)]);
+		expect(`neutral: ${model.closed}`).toMatch(says);
+	}
+	const { model } = await opened();
+	toasts.length = 0;
+	client.listExports.mockRejectedValue(down());
+	await model.askStart();
+	expect(model).toMatchObject({ busy: false, asking: false, failed: true });
+	expect(told()).toEqual([expect.stringMatching(/^alert: /)]);
+});
+
 test('a start closes the dialog and shows the new export', async () => {
 	const { model } = await opened();
 	model.asking = true;

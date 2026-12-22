@@ -37,7 +37,7 @@
 				<Button size={40} scheme="g" variant="plain" iconLeft="trash" disabled={model.busy} onclick={model.askRemove}>{m.orgdata_remove()}</Button>
 			{/if}
 			{#if model.owner && exports.loaded && !exports.failed}
-				<Button size={40} variant="fill" iconLeft="archive" disabled={exports.busy || !!exports.closed} title={exports.closed || undefined} onclick={() => (exports.asking = true)}>{m.orgdata_export_start()}</Button>
+				<Button size={40} variant="fill" iconLeft="archive" disabled={exports.busy || !!exports.closed} aria-busy={exports.busy} title={exports.closed || undefined} onclick={exports.askStart}>{m.orgdata_export_start()}</Button>
 			{/if}
 			{#if changeable && model.allowed}
 				<Button size={40} type="submit" form="org-storage" variant="solid" disabled={model.busy}>{m.orgdata_save()}</Button>
