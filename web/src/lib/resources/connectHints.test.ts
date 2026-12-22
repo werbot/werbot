@@ -24,3 +24,8 @@ test('a terminal resource shows ssh; a websocket-only pool shows the werbot comm
 test('an ssh resource adds sftp and scp', () => {
 	expect(connectHints({ ...args, type: 'ssh', kinds: ['terminal'], stream: false, wsOnly: false })).toHaveLength(3);
 });
+
+test('a kubernetes resource shows only werbot kube login: kubectl needs its kubeconfig', () => {
+	for (const wsOnly of [false, true])
+		expect(connectHints({ ...args, type: 'kubernetes', kinds: ['http', 'stream'], stream: true, wsOnly })).toEqual(['werbot kube login db1']);
+});

@@ -41,6 +41,14 @@
 	const http = $derived(!files && entries.some((e) => e.method !== undefined));
 	const filtered = $derived(filterQueryLog(entries, { kind, decision, text, errorsOnly }));
 	const page = $derived(queryLogPage(filtered, shown));
+	const detailLabels = {
+		query: m.querylog_col_query,
+		body: m.querylog_col_body,
+		user: m.querylog_impersonated_user,
+		uid: m.querylog_impersonated_uid,
+		groups: m.querylog_impersonated_groups,
+		approval: m.querylog_approval
+	};
 	const choices = (key: 'kind' | 'decision') => [{ value: '', label: m.querylog_filter_all() }, ...distinct(entries, key).map((v) => ({ value: v, label: v }))];
 
 	async function load() {
@@ -146,10 +154,12 @@
 							<td>{h.method}</td>
 							<td>{h.status}</td>
 							<td class="text">
+								<!-- the line of the start of an answer without an end: a watch, followed logs or a port forward -->
+								{#if e.kind === 'stream_start'}<Badge tone="ghost">{m.querylog_stream_start()}</Badge>{/if}
 								{@render clamp(i, h.path)}
 								{#if open === i}
 									{#each httpDetails(e) as d (d.key)}
-										<div class="more">{d.key === 'query' ? m.querylog_col_query() : m.querylog_col_body()}: <code>{d.text}</code></div>
+										<div class="more">{detailLabels[d.key]()}: <code>{d.text}</code></div>
 									{/each}
 								{/if}
 							</td>

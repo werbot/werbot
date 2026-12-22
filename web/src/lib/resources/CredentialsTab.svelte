@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Badge, Button, FilledField, toast } from '#lib/ui/index.js';
+	import { Badge, Banner, Button, FilledField, toast } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import { resources } from '#lib/api.js';
@@ -31,7 +31,8 @@
 		oauth_client_secret: m.cred_set_oauth_client_secret,
 		ssh_ca: m.cred_set_ssh_ca,
 		basic: m.cred_set_basic,
-		cookie: m.cred_set_cookie
+		cookie: m.cred_set_cookie,
+		kubeconfig: m.cred_set_kubeconfig
 	};
 	let picked = $state('');
 	const kind = $derived(picked || preferredKind(type?.credentialKinds ?? [], preset));
@@ -116,6 +117,9 @@
 		{:else if kind === 'basic'}
 			<FilledField label={m.cred_username()} bind:value={username} autocomplete="off" maxlength={256} required />
 			<FilledField type="password" label={m.cred_kind_password()} bind:value autocomplete="new-password" />
+		{:else if kind === 'kubeconfig'}
+			<Banner tone="warning">{m.cred_kubeconfig_warning()}</Banner>
+			<FormField label={kindLabel(kind)} bind:value multiline rows={8} autocomplete="off" spellcheck="false" required />
 		{:else if kind === 'cookie'}
 			<!-- a Cookie header value; the server refuses reserved names -->
 			<FormField label={kindLabel(kind)} bind:value multiline rows={3} autocomplete="off" spellcheck="false" placeholder={m.cred_cookie_hint()} required />

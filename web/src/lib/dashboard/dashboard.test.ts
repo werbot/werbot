@@ -57,3 +57,8 @@ test('the applications card lists http resources and cloud consoles, which have 
 	expect(apps.state === 'ok' && apps.value.map((r) => r.name)).toEqual(['web', 'gcp', 'azure']);
 	expect(appsOf({ state: 'loading' })).toEqual({ state: 'loading' });
 });
+
+test('a kubernetes resource has no open action: it is http for kubectl only', () => {
+	const list = [{ name: 'k8s', type: 'kubernetes', kinds: ['http', 'stream'] }] as unknown as AccessibleResource[];
+	expect(appsOf({ state: 'ok', value: list })).toEqual({ state: 'ok', value: [] });
+});

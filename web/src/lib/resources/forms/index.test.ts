@@ -17,8 +17,8 @@ import MysqlConfigForm from './MysqlConfigForm.svelte';
 import SiteConfigForm from './SiteConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 
-test('ssh, telnet, tcp, udp, postgres, mysql, redis, mongodb, elasticsearch, mcp, site and the two cloud consoles have dedicated forms, unknown types fall back to JSON', () => {
-	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql', 'redis', 'mongodb', 'elasticsearch', 'mcp', 'site', 'gcp_console', 'azure_portal']);
+test('ssh, telnet, tcp, udp, postgres, mysql, redis, mongodb, elasticsearch, mcp, site, the two cloud consoles and kubernetes have dedicated forms, unknown types fall back to JSON', () => {
+	expect(Object.keys(configForms)).toEqual(['ssh', 'telnet', 'tcp', 'udp', 'postgres', 'mysql', 'redis', 'mongodb', 'elasticsearch', 'mcp', 'site', 'gcp_console', 'azure_portal', 'kubernetes']);
 	expect(configFormFor('site')).toBe(SiteConfigForm);
 	expect(configFormFor('ssh')).toBe(SshConfigForm);
 	expect(configFormFor('mysql')).toBe(MysqlConfigForm);

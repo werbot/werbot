@@ -33,7 +33,8 @@
 	function onsearchkey(event: KeyboardEvent) {
 		if (event.key !== 'Enter') return;
 		event.preventDefault();
-		if (found[0]) pick(found[0]);
+		const first = found.find((o) => !o.disabled);
+		if (first) pick(first);
 	}
 
 	// Escape closes the menu only: the drawer or modal around it listens later, on the bubble phase.
@@ -63,7 +64,7 @@
 			{/if}
 			<div class="fsel__list miso-scroll">
 				{#each found as option (option.value)}
-					<MenuItem icon={option.icon} selected={option.value === value} onclick={() => pick(option)}>{option.label}</MenuItem>
+					<MenuItem icon={option.icon} selected={option.value === value} disabled={option.disabled} onclick={() => pick(option)}>{option.label}</MenuItem>
 				{:else}
 					<div class="fsel__empty">{m.common_nothing_found()}</div>
 				{/each}

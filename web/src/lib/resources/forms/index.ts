@@ -26,12 +26,13 @@ import McpConfigForm from './McpConfigForm.svelte';
 import SiteConfigForm from './SiteConfigForm.svelte';
 import JsonConfigForm from './JsonConfigForm.svelte';
 import { consoleForms } from './consoles';
+import { kubeForms } from '../kube';
 import { parsePorts } from './ports';
 import { splitList } from '#lib/resources/agentCredential.js';
 import { CLASSES } from '#lib/policies/classes.js';
 
 export type ConfigValue = { config?: Any; configJson?: string };
-export type ConfigFormProps = { type: ResourceType; types: ResourceType[]; initial?: Resource; onchange: (v: ConfigValue) => void };
+export type ConfigFormProps = { type: ResourceType; types: ResourceType[]; initial?: Resource; gatewayId?: string; onchange: (v: ConfigValue) => void };
 
 export const configForms: Record<string, Component<ConfigFormProps>> = {
 	ssh: SshConfigForm,
@@ -45,7 +46,8 @@ export const configForms: Record<string, Component<ConfigFormProps>> = {
 	elasticsearch: ElasticsearchConfigForm,
 	mcp: McpConfigForm,
 	site: SiteConfigForm,
-	...consoleForms
+	...consoleForms,
+	...kubeForms
 };
 
 export function configFormFor(type: string): Component<ConfigFormProps> {

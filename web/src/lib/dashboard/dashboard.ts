@@ -13,7 +13,7 @@ const only = (slot: Slot<AccessibleResource[]>, keep: (r: AccessibleResource) =>
 export const onlyKind = (slot: Slot<AccessibleResource[]>, kind: string) => only(slot, (r) => r.kinds.includes(kind));
 
 /** What opens in the browser as an application: http resources, and cloud consoles, which have no kinds. */
-export const appsOf = (slot: Slot<AccessibleResource[]>) => only(slot, (r) => r.kinds.includes('http') || isConsole(r.type));
+export const appsOf = (slot: Slot<AccessibleResource[]>) => only(slot, (r) => (r.kinds.includes('http') && r.type !== 'kubernetes') || isConsole(r.type));
 
 // one page of active sessions is the most the counter can show
 export const ACTIVE_PAGE = 200;

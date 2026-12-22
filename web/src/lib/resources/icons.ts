@@ -24,7 +24,8 @@ const typeIcons: Record<string, IconName> = {
 	redis: 'storage',
 	mongodb: 'storage',
 	elasticsearch: 'storage',
-	udp: 'link_alt'
+	udp: 'link_alt',
+	kubernetes: 'workflow_group'
 };
 
 /** preset_id of a built-in preset is "builtin:<name>": a resource names it in config.preset, not in preset_id. */

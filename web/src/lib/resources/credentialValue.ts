@@ -9,7 +9,8 @@ const kinds: Record<string, () => string> = {
 	oauth_client_secret: m.cred_kind_oauth_client_secret,
 	ssh_ca: m.cred_kind_ssh_ca,
 	basic: m.cred_kind_basic,
-	cookie: m.cred_kind_cookie
+	cookie: m.cred_kind_cookie,
+	kubeconfig: m.cred_kind_kubeconfig
 };
 
 /** Display name of a credential kind; an unknown one shows its raw name. */

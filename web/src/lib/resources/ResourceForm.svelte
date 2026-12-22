@@ -118,7 +118,7 @@
 	{#if initial}<FilledField label={m.resources_type()} value={initial.type} disabled />{/if}
 	{#if type}
 		{#key picked}
-			<Form {type} {types} {initial} onchange={(v) => (value = v)} />
+			<Form {type} {types} {initial} {gatewayId} onchange={(v) => (value = v)} />
 		{/key}
 	{/if}
 	{#if !poolless}

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
 import { loginAsOwner } from './support/auth';
-import { openNew } from './support/resources';
+import { expectNoModalScroll, openNew } from './support/resources';
 import { removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
 import { choose } from './support/select';
@@ -19,12 +19,6 @@ test.afterEach(async ({ page }) => {
 
 const save = (page: Page) => page.getByRole('button', { name: en.resources_save, exact: true });
 const badge = (page: Page) => page.getByText(en.resources_site_header_sso_unverified, { exact: true });
-
-// the wizard and its form fit a laptop screen: the modal body does not scroll
-async function expectNoModalScroll(page: Page) {
-	const body = page.getByRole('dialog', { name: en.resources_new }).locator('.miso-modal__content');
-	expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-}
 
 test('builtin presets, header SSO ack and badges', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 800 });

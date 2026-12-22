@@ -76,3 +76,15 @@ test('httpDetails lists the masked query and the logged body of a request line, 
 	]);
 	expect(httpDetails(e({ kind: 'request', method: 'GET', path: '/' }))).toEqual([]);
 });
+
+test('httpDetails shows whom a request acted as and the approval it went out on', () => {
+	const line = '{"t":1,"kind":"stream_start","command":"GET /api/v1/pods","method":"GET","impersonated":{"user":"werbot:alice","uid":"u-1","groups":["devs","ops"]},"approval":"a-1"}';
+	const [entry] = parseQueryLog(line).entries;
+	expect(httpDetails(entry)).toEqual([
+		{ key: 'user', text: 'werbot:alice' },
+		{ key: 'uid', text: 'u-1' },
+		{ key: 'groups', text: 'devs, ops' },
+		{ key: 'approval', text: 'a-1' }
+	]);
+	expect(httpDetails(e({ impersonated: { user: 'werbot:alice' } }))).toEqual([{ key: 'user', text: 'werbot:alice' }]);
+});

@@ -14,6 +14,8 @@ type Args = {
 
 /** The connect commands by connector kinds. A site gets only werbot connect: a plain ssh -L port lacks the local session token it adds. */
 export function connectHints({ login, resource, type, kinds, stream, wsOnly }: Args): string[] {
+	// kubectl reaches a cluster through the kubeconfig this writes; a forward or a plain port has no token
+	if (type === 'kubernetes') return [`werbot kube login ${resource}`];
 	const args = { login, resource };
 	const terminal = kinds.includes('terminal') || kinds.includes('exec');
 	const connect = stream || kinds.includes('datagram');

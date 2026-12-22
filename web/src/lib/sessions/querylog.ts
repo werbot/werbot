@@ -29,6 +29,9 @@ export type QueryLogEntry = {
 	frames_in?: number;
 	frames_out?: number;
 	body?: string;
+	// whom a kubernetes request acted as, and the approval a request went out on
+	impersonated?: { user: string; uid?: string; groups?: string[] };
+	approval?: string;
 };
 
 export type QueryLogFilter = { kind?: string; decision?: string; text?: string; errorsOnly?: boolean };
@@ -77,11 +80,16 @@ export function httpColumns(e: QueryLogEntry): { method: string; status: string;
 	};
 }
 
-/** The detail rows of an http request line shown when it is opened: the query (values already masked by the gateway) and the logged body; absent ones are left out. */
-export function httpDetails(e: QueryLogEntry): { key: 'query' | 'body'; text: string }[] {
+/** The detail rows of an http request line shown when it is opened: the query (values already masked by the gateway), the logged body,
+ * whom it acted as and its approval; absent ones are left out. */
+export function httpDetails(e: QueryLogEntry): { key: 'query' | 'body' | 'user' | 'uid' | 'groups' | 'approval'; text: string }[] {
 	return [
 		{ key: 'query' as const, text: e.query ?? '' },
-		{ key: 'body' as const, text: e.body ?? '' }
+		{ key: 'body' as const, text: e.body ?? '' },
+		{ key: 'user' as const, text: e.impersonated?.user ?? '' },
+		{ key: 'uid' as const, text: e.impersonated?.uid ?? '' },
+		{ key: 'groups' as const, text: e.impersonated?.groups?.join(', ') ?? '' },
+		{ key: 'approval' as const, text: e.approval ?? '' }
 	].filter((d) => d.text);
 }
 
