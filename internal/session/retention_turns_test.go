@@ -49,7 +49,7 @@ func TestRecordingRetentionBlockedOrg(t *testing.T) {
 	plans.days[e.f.OrgID], plans.days[b.OrgID] = 7, 7
 	for range 30 {
 		inB, store := e.recorded(t, b, "8 days"), &slowStore{RecordingStore: e.store, org: e.f.OrgID}
-		n, err := session.ApplyRecordingRetentionTurns(t.Context(), e.pool, store, plans.keep, time.Second)
+		n, err := session.ApplyRecordingRetentionTurns(t.Context(), e.pool, session.StaticStores(store, "fs"), e.keys, plans.keep, time.Second)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 		assert.Equal(t, 1, n)
 		assert.False(t, e.kept(t, b.OrgID, inB))
@@ -71,7 +71,7 @@ func TestRecordingRetentionTurns(t *testing.T) {
 	e.expiredMany(t)
 	b.expiredMany(t)
 	store := &slowStore{RecordingStore: e.store, org: e.f.OrgID, wait: 15 * time.Millisecond}
-	n, err := session.ApplyRecordingRetentionTurns(t.Context(), e.pool, store, plans.keep, time.Second)
+	n, err := session.ApplyRecordingRetentionTurns(t.Context(), e.pool, session.StaticStores(store, "fs"), e.keys, plans.keep, time.Second)
 	if err != nil { // the Delete that a turn cut off
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 	}

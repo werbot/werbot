@@ -15,6 +15,7 @@ import (
 	"github.com/werbot/werbot/internal/audit"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/session"
+	"github.com/werbot/werbot/internal/session/recstore"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/sdk/recordings"
 )
@@ -109,11 +110,11 @@ func (r retentionRig) retain(t *testing.T) error {
 // recordings runs the retention of recordings with onDelete before each one.
 func (r retentionRig) recordings(t *testing.T, onDelete func()) (int, error) {
 	t.Helper()
-	return session.ApplyRecordingRetention(t.Context(), r.pool, noObjects{onDelete: onDelete}, r.d.registries.Locks,
+	return session.ApplyRecordingRetention(t.Context(), r.pool, session.StaticStores(noObjects{recstore.NewFS(t.TempDir()), onDelete}, "fs"), r.d.Keys, r.d.registries.Locks,
 		keepRecordings(r.d.Limits), time.Now(), nil)
 }
 
-// noObjects is a recording store without objects.
+// noObjects is a recording store without objects: it only names them.
 type noObjects struct {
 	session.RecordingStore
 	onDelete func()

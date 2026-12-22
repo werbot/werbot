@@ -32,7 +32,7 @@ func (q *Queries) DeleteRecordings(ctx context.Context, arg DeleteRecordingsPara
 const findRecordings = `-- name: FindRecordings :many
 SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
        coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
-       r.chunks, r.chunk_versions, r.manifest_version,
+       r.chunks, r.chunk_versions, r.manifest_version, r.store, r.enc_version, r.enc_key,
        coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
                  WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
 FROM recording r
@@ -63,6 +63,9 @@ type FindRecordingsRow struct {
 	Chunks          int32
 	ChunkVersions   []string
 	ManifestVersion *string
+	Store           string
+	EncVersion      int16
+	EncKey          *string
 	Labels          []byte
 }
 
@@ -96,6 +99,9 @@ func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) 
 			&i.Chunks,
 			&i.ChunkVersions,
 			&i.ManifestVersion,
+			&i.Store,
+			&i.EncVersion,
+			&i.EncKey,
 			&i.Labels,
 		); err != nil {
 			return nil, err
@@ -106,6 +112,40 @@ func (q *Queries) FindRecordings(ctx context.Context, arg FindRecordingsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordingObject = `-- name: RecordingObject :one
+SELECT store, enc_version, chunks, coalesce(chunk_versions[$1::int + 1], '')::text AS chunk_version, manifest_version
+FROM recording
+WHERE session_id = $2 AND org_id = $3
+`
+
+type RecordingObjectParams struct {
+	Seq       int32
+	SessionID uuid.UUID
+	OrgID     uuid.UUID
+}
+
+type RecordingObjectRow struct {
+	Store           string
+	EncVersion      int16
+	Chunks          int32
+	ChunkVersion    string
+	ManifestVersion *string
+}
+
+// What a recording knows about its chunk seq and its manifest object.
+func (q *Queries) RecordingObject(ctx context.Context, arg RecordingObjectParams) (RecordingObjectRow, error) {
+	row := q.db.QueryRow(ctx, recordingObject, arg.Seq, arg.SessionID, arg.OrgID)
+	var i RecordingObjectRow
+	err := row.Scan(
+		&i.Store,
+		&i.EncVersion,
+		&i.Chunks,
+		&i.ChunkVersion,
+		&i.ManifestVersion,
+	)
+	return i, err
 }
 
 const recordingRetentionCutoff = `-- name: RecordingRetentionCutoff :many
@@ -177,7 +217,7 @@ func (q *Queries) RecordingRetentionOrgs(ctx context.Context) ([]uuid.UUID, erro
 const retentionCandidates = `-- name: RetentionCandidates :many
 SELECT r.session_id, r.org_id, s.user_id, s.resource_id, s.started_at,
        coalesce(s.ended_at, r.verified_at, s.started_at)::timestamptz AS ended_at,
-       r.chunks, r.chunk_versions, r.manifest_version,
+       r.chunks, r.chunk_versions, r.manifest_version, r.store, r.enc_version, r.enc_key,
        coalesce((SELECT jsonb_object_agg(l.key, l.value) FROM resource_label l
                  WHERE l.resource_id = s.resource_id AND l.org_id = r.org_id), '{}')::jsonb AS labels
 FROM recording r
@@ -185,15 +225,17 @@ JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.org_id = $1 AND s.ended_at IS NOT NULL
   AND ((r.retain_until IS NOT NULL AND r.retain_until <= $2::timestamptz)
     OR (r.retain_until IS NULL AND s.ended_at < $3::timestamptz))
-  AND (s.ended_at, r.session_id) > ($4::timestamptz, $5::uuid)
+  AND r.store <> ALL($4::text[]) AND (r.enc_key IS NULL OR r.enc_key <> ALL($4::text[]))
+  AND (s.ended_at, r.session_id) > ($5::timestamptz, $6::uuid)
 ORDER BY s.ended_at, r.session_id
-LIMIT $6::int
+LIMIT $7::int
 `
 
 type RetentionCandidatesParams struct {
 	OrgID        uuid.UUID
 	Now          time.Time
 	Before       *time.Time
+	LeftOut      []string
 	AfterEnded   time.Time
 	AfterSession uuid.UUID
 	Lim          int32
@@ -209,18 +251,23 @@ type RetentionCandidatesRow struct {
 	Chunks          int32
 	ChunkVersions   []string
 	ManifestVersion *string
+	Store           string
+	EncVersion      int16
+	EncKey          *string
 	Labels          []byte
 }
 
 // One page of the recordings of the organization due for deletion at now,
 // after the (ended_at, session_id) cursor: retain_until passed, or no
 // retain_until and the session ended before the cutoff (NULL: none is due by
-// age). The columns are those of FindRecordings.
+// age). left_out are the stores and data keys whose recordings the pass leaves
+// as they are. The columns are those of FindRecordings.
 func (q *Queries) RetentionCandidates(ctx context.Context, arg RetentionCandidatesParams) ([]RetentionCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, retentionCandidates,
 		arg.OrgID,
 		arg.Now,
 		arg.Before,
+		arg.LeftOut,
 		arg.AfterEnded,
 		arg.AfterSession,
 		arg.Lim,
@@ -242,6 +289,9 @@ func (q *Queries) RetentionCandidates(ctx context.Context, arg RetentionCandidat
 			&i.Chunks,
 			&i.ChunkVersions,
 			&i.ManifestVersion,
+			&i.Store,
+			&i.EncVersion,
+			&i.EncKey,
 			&i.Labels,
 		); err != nil {
 			return nil, err

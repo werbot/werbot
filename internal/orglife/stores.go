@@ -31,7 +31,8 @@ const (
 	// this replica runs at once: a slow bucket holds no more connections of the
 	// shared pool than that.
 	uploadPlaces = 4
-	placeWait    = 5 * time.Second
+	// placeWait with an upload (5 s) stays below the 10 s that a gateway gives a call.
+	placeWait = 2 * time.Second
 )
 
 // Stores gives each recording the storage it lies in, and new ones that of

@@ -45,7 +45,7 @@ func (p *recPlans) keep(_ context.Context, org uuid.UUID) (func(context.Context,
 
 func (e recEnv) planned(t *testing.T, plans *recPlans, locks *session.Locks) (int, error) {
 	t.Helper()
-	return session.ApplyRecordingRetention(t.Context(), e.pool, e.store, locks, plans.keep, time.Now(), nil)
+	return session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(e.store, "fs"), e.keys, locks, plans.keep, time.Now(), nil)
 }
 
 // TestRecordingRetentionPerOrg: the shorter of the plan and the setting of the
@@ -226,7 +226,7 @@ func TestRecordingRetentionPlanRaised(t *testing.T) {
 					plans.days[e.f.OrgID], plans.stale[e.f.OrgID] = 365, errors.New("invalidated")
 				}
 			}
-			n, err := session.ApplyRecordingRetention(t.Context(), e.pool, store, nil, keep, time.Now(), nil)
+			n, err := session.ApplyRecordingRetention(t.Context(), e.pool, session.StaticStores(store, "fs"), e.keys, nil, keep, time.Now(), nil)
 			require.NoError(t, err)
 			_, rows := e.retentionCounts(t)
 			if !raised {

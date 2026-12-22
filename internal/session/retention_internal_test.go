@@ -5,8 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 )
 
 func TestRecordingRetentionSchedule(t *testing.T) {
@@ -16,6 +20,12 @@ func TestRecordingRetentionSchedule(t *testing.T) {
 
 // ApplyRecordingRetentionTurns is ApplyRecordingRetention with limit for the
 // turn of an organization, for tests.
-func ApplyRecordingRetentionTurns(ctx context.Context, pool *pgxpool.Pool, store RecordingStore, keep PlanKeep, limit time.Duration) (int, error) {
-	return (&retentionPass{pool: pool, store: store, keep: keep, now: time.Now(), limit: limit}).run(ctx)
+func ApplyRecordingRetentionTurns(ctx context.Context, pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, keep PlanKeep, limit time.Duration) (int, error) {
+	return (&retentionPass{chunkAccess: chunkAccess{stores, keys}, pool: pool, keep: keep, now: time.Now(), limit: limit}).run(ctx)
+}
+
+// WorkRecordingLock runs the recording.lock job of a recording once, for tests.
+func WorkRecordingLock(ctx context.Context, pool *pgxpool.Pool, stores Stores, locks *Locks, orgID, sessionID uuid.UUID) error {
+	w := &recordingLockWorker{chunkAccess: chunkAccess{stores: stores}, pool: pool, locks: locks}
+	return w.Work(ctx, &river.Job[RecordingLockArgs]{Args: RecordingLockArgs{OrgID: orgID, SessionID: sessionID}})
 }

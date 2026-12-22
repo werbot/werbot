@@ -55,7 +55,8 @@ type Host interface {
 	// the error sdk: invalid System reason "<reason>", before a transaction.
 	System(ctx context.Context, reason string, fn func(pgx.Tx) error) error
 	// WithOrg returns ctx in orgID for the Host services that take no tx and
-	// no orgID (Approvals().Get, Decide, RevokeGrants) outside a request or
+	// no orgID (Approvals().Get, Decide, RevokeGrants; Recordings().LockConfig,
+	// Retain, LegalHold) outside a request or
 	// an organization's job: they use the principal's organization, else
 	// this one (a job's org_id), else fail. SealOrg and OpenOrg check this
 	// one too, not as a fallback: a caller of A inside WithOrg(B) is refused
@@ -241,7 +242,9 @@ type Host interface {
 	// always, so a hold outlives license and plan. Call it only from Init. It
 	// panics on a call after Init and a nil h.
 	AddRecordingLock(h recordings.LockHook)
-	// Recordings is the recording store of the server; usable from Init on.
+	// Recordings is the recording store of the server; LockConfig, Retain and
+	// LegalHold work for the organization of the context (WithOrg). Usable
+	// from Init on.
 	Recordings() recordings.Store
 	// Access lists and revokes the access rights of an organization;
 	// usable from Init on.

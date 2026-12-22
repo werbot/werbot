@@ -175,9 +175,8 @@ func (s *S3) get(ctx context.Context, key, version string) (io.ReadCloser, error
 	return &body{ReadCloser: out.Body, s: s, key: key}, nil
 }
 
-// ErrRefused is an object that the store answered not to delete: a lock keeps it,
-// or the access key may not delete it.
-var ErrRefused = errors.New("deletion refused")
+// ErrRefused is session.ErrRefused.
+var ErrRefused = session.ErrRefused
 
 // refusal is the error of an object the store did not delete, with its code. A
 // key that was not asked for is text of the answer and is not shown.

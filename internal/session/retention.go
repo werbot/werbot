@@ -11,12 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/session/dbq"
-	"github.com/werbot/werbot/sdk/recordings"
 )
 
 // expiredPage is the page size of RetentionCandidates.
@@ -42,15 +42,15 @@ const recordingTurnLimit = 20 * time.Second
 
 type recordingRetentionWorker struct {
 	river.WorkerDefaults[RecordingRetentionArgs]
+	chunkAccess
 	pool    *pgxpool.Pool
-	store   RecordingStore
 	locks   *Locks
 	keep    PlanKeep
 	metrics *metrics.Registry
 }
 
 func (w *recordingRetentionWorker) Work(ctx context.Context, _ *river.Job[RecordingRetentionArgs]) error {
-	_, err := ApplyRecordingRetention(ctx, w.pool, w.store, w.locks, w.keep, time.Now(), w.metrics)
+	_, err := ApplyRecordingRetention(ctx, w.pool, w.stores, w.keys, w.locks, w.keep, time.Now(), w.metrics)
 	return err
 }
 
@@ -58,23 +58,27 @@ func (w *recordingRetentionWorker) Work(ctx context.Context, _ *river.Job[Record
 // many: retain_until passed, or no retain_until and the shorter of the
 // organization's recording_retention and its plan elapsed (neither set keeps
 // them; a nil keep has no plans). The organizations take turns of one page
-// (Ruling T9-d): the exact object versions go first, then the page's rows with
-// one recording.retention event in a short transaction, so a canceled pass
-// keeps the pages it finished. A recording any lock hook holds, or whose hold
-// cannot be read, is skipped (held, failed) without failing the pass. A store
+// (Ruling T9-d): the exact object versions go first, each from the store its
+// recording lies in, then the page's rows with one recording.retention event in
+// a short transaction, so a canceled pass keeps the pages it finished. A
+// recording any lock hook holds, or whose hold cannot be read, is skipped
+// (held, failed) without failing the pass. A store
 // error keeps that recording's row, the walk goes on and the pass fails at the
 // end, so the job is retried (Ruling C17); so it does when the plan of an
 // organization is not known, and nothing goes that only the plan would delete
-// (Ruling T9b-b). reg, when not nil, counts the skipped recordings by reason.
-func ApplyRecordingRetention(ctx context.Context, pool *pgxpool.Pool, store RecordingStore, locks *Locks, keep PlanKeep, now time.Time, reg *metrics.Registry) (int, error) {
-	p := &retentionPass{pool: pool, store: store, locks: locks, keep: keep, now: now, reg: reg, limit: recordingTurnLimit}
+// (Ruling T9b-b). The recordings of a store or a data key that cannot be used,
+// a removed own bucket or a lost key, stay as they are and take no place in the
+// pages, with one warning for the organization (Ruling G14). reg, when not nil,
+// counts the skipped recordings by reason.
+func ApplyRecordingRetention(ctx context.Context, pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, locks *Locks, keep PlanKeep, now time.Time, reg *metrics.Registry) (int, error) {
+	p := &retentionPass{chunkAccess: chunkAccess{stores, keys}, pool: pool, locks: locks, keep: keep, now: now, reg: reg, limit: recordingTurnLimit}
 	return p.run(ctx)
 }
 
 // retentionPass is one run of ApplyRecordingRetention.
 type retentionPass struct {
+	chunkAccess
 	pool  *pgxpool.Pool
-	store RecordingStore
 	locks *Locks
 	keep  PlanKeep
 	now   time.Time
@@ -82,18 +86,11 @@ type retentionPass struct {
 	limit time.Duration // recordingTurnLimit
 }
 
-// orgRecordings is the place of the pass in the recordings of an organization.
-type orgRecordings struct {
-	id           uuid.UUID
-	afterEnded   time.Time
-	afterSession uuid.UUID
-	unplanned    bool // the plan could not be read
-}
-
 // tally is the outcome of one page.
 type tally struct {
 	ids          []uuid.UUID // objects deleted, rows to delete
 	held, failed int
+	own          ownResult
 }
 
 func (p *retentionPass) run(ctx context.Context) (int, error) {
@@ -106,7 +103,7 @@ func (p *retentionPass) run(ctx context.Context) (int, error) {
 	}
 	queue := make([]*orgRecordings, len(orgs))
 	for i, id := range orgs {
-		queue[i] = &orgRecordings{id: id}
+		queue[i] = &orgRecordings{id: id, leftOut: []string{}}
 	}
 	total := 0
 	var errs error
@@ -122,6 +119,8 @@ func (p *retentionPass) run(ctx context.Context) (int, error) {
 		}
 		if total += n; more {
 			queue = append(queue, o)
+		} else {
+			o.warn(ctx)
 		}
 	}
 	return total, errs
@@ -129,8 +128,9 @@ func (p *retentionPass) run(ctx context.Context) (int, error) {
 
 // turn expires the next page of o and commits its rows, also when a store call
 // failed, the time of the turn ran out or the plan changed; more means that o
-// has another page and is not stuck. A plan that is not known only leaves out
-// its term, for it can but shorten the one of the organization (Ruling T9b-b).
+// has another page and is not stuck: a store or a data key was left out just now,
+// for one. A plan that is not known only leaves out its term, for it can but
+// shorten the one of the organization (Ruling T9b-b).
 func (p *retentionPass) turn(ctx context.Context, o *orgRecordings) (n int, more bool, err error) {
 	turnCtx, cancel := context.WithTimeout(ctx, p.limit)
 	defer cancel()
@@ -139,25 +139,29 @@ func (p *retentionPass) turn(ctx context.Context, o *orgRecordings) (n int, more
 	if err != nil || len(rows) == 0 {
 		return 0, false, errors.Join(planErr, err)
 	}
-	t := &tally{}
+	t, leftBefore := &tally{}, len(o.leftOut)
 	done, errs := p.page(turnCtx, o, rows, term, t)
 	if done == 0 {
 		return 0, errors.Is(errs, errPlanChanged), errors.Join(planErr, errs, turnCtx.Err())
 	}
-	n, err = p.commit(ctx, o.id, before, t)
 	cut := turnCtx.Err() != nil
-	more = err == nil && (cut && n > 0 || !cut && (done < len(rows) || len(rows) == expiredPage))
+	o.giveUp(t.own, cut)
+	n, err = p.commit(ctx, o.id, before, t)
+	left := len(o.leftOut) > leftBefore
+	more = err == nil && (cut && (n > 0 || left) || !cut && (done < len(rows) || len(rows) == expiredPage))
 	return n, more, errors.Join(planErr, errs, err)
 }
 
-// page expires rows until ctx ends or the plan of term is out of date, and
-// returns how many it got done with. A row it stopped at is not among them.
+// page expires rows until ctx ends, the plan of term is out of date or a store
+// or data key was left out, and returns how many it got done with. The row of a
+// changed plan is not among them.
 func (p *retentionPass) page(ctx context.Context, o *orgRecordings, rows []dbq.RetentionCandidatesRow, term planTerm, t *tally) (done int, errs error) {
+	left := len(o.leftOut)
 	for _, row := range rows {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || len(o.leftOut) > left {
 			break
 		}
-		err := p.expire(ctx, dbq.FindRecordingsRow(row), term, t)
+		err := p.expire(ctx, o, dbq.FindRecordingsRow(row), term, t)
 		if errors.Is(err, errPlanChanged) {
 			if done == 0 { // the plan changed at once: go on without it
 				o.unplanned, errs = true, err
@@ -185,18 +189,23 @@ func (p *retentionPass) due(ctx context.Context, o *orgRecordings, planned time.
 			before = &cutoff[0]
 		}
 		rows, err = q.RetentionCandidates(ctx, dbq.RetentionCandidatesParams{OrgID: o.id, Now: p.now, Before: before,
-			AfterEnded: o.afterEnded, AfterSession: o.afterSession, Lim: expiredPage})
+			AfterEnded: o.afterEnded, AfterSession: o.afterSession, LeftOut: o.leftOut, Lim: expiredPage})
 		return err
 	})
 	return rows, before, err
 }
 
-// expire deletes the objects of one recording unless a hook holds it: its
-// chunks and manifest at their versions and, by key, chunk number chunks,
-// which an ingest whose transaction rolled back after its Put may have left.
-// errPlanChanged: the term is out of date, nothing was deleted.
-func (p *retentionPass) expire(ctx context.Context, row dbq.FindRecordingsRow, term planTerm, t *tally) error {
-	r, err := toRecording(row)
+// expire deletes the objects of one recording from its store, unless that or
+// its data key cannot be used (left out of o) or a hook holds it: its chunks and
+// manifest at their versions, then chunk number chunks. errPlanChanged: the term
+// is out of date, nothing was deleted. A failure of an own bucket is no
+// error: it concerns one organization, and the next pass tries again.
+func (p *retentionPass) expire(ctx context.Context, o *orgRecordings, row dbq.FindRecordingsRow, term planTerm, t *tally) error {
+	store, err := p.open(ctx, o, row)
+	if store == nil {
+		return err
+	}
+	r, err := toRecording(row, store)
 	if err != nil {
 		p.skip("failed", &t.failed)
 		return fmt.Errorf("recording %s: %w", row.SessionID, err)
@@ -212,12 +221,19 @@ func (p *retentionPass) expire(ctx context.Context, row dbq.FindRecordingsRow, t
 	if err := term.check(); err != nil {
 		return fmt.Errorf("%w: %w", errPlanChanged, err)
 	}
-	r.Objects = append(r.Objects, recordings.Object{Key: ChunkKey(r.OrgID, r.SessionID, int(row.Chunks))})
-	if err := p.store.Delete(ctx, r.OrgID, r.SessionID, r.Objects); err != nil {
+	err = deleteObjects(ctx, store, row.Store, r, int(row.Chunks))
+	if err == nil {
+		t.ids = append(t.ids, r.SessionID)
+	} else {
 		p.skip("failed", &t.failed)
+	}
+	if isOwn(row.Store) {
+		t.own.add(row.Store, err)
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("recording %s: %w", r.SessionID, err)
 	}
-	t.ids = append(t.ids, r.SessionID)
 	return nil
 }
 
@@ -231,8 +247,11 @@ func (p *retentionPass) skip(reason string, n *int) {
 }
 
 // commit deletes the recording rows of t with one recording.retention event
-// of the organization.
+// of the organization. A page that only left something out has none.
 func (p *retentionPass) commit(ctx context.Context, org uuid.UUID, before *time.Time, t *tally) (int, error) {
+	if len(t.ids)+t.held+t.failed == 0 {
+		return 0, nil
+	}
 	var n int64
 	err := dbx.System(ctx, p.pool, dbx.ReasonRetention, func(tx pgx.Tx) (err error) {
 		if n, err = dbq.New(tx).DeleteRecordings(ctx, dbq.DeleteRecordingsParams{OrgID: org, SessionIds: t.ids}); err != nil {

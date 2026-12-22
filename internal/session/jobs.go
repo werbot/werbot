@@ -82,14 +82,14 @@ func RegisterJobs(workers *river.Workers, s *Service, started time.Time) []*rive
 // recording.retention workers and returns the daily recording.retention
 // periodic job for jobs.NewClient. It takes the stores and locks, not
 // Recordings: Recordings needs the River client, which needs these workers.
-// stores and keys read the chunks of querylog.ingest; retention deletes from
-// store.
+// stores and keys read the chunks of querylog.ingest, and each recording is
+// locked in and deleted from the store it lies in.
 // keep has the plans of the organizations (nil: none); reg, when not nil, gets
 // werbot_recording_retention_skipped_total.
-func RegisterRecordingJobs(workers *river.Workers, pool *pgxpool.Pool, store RecordingStore, stores Stores, keys *orgkey.Keys, locks *Locks, keep PlanKeep, reg *metrics.Registry, logger *slog.Logger) []*river.PeriodicJob {
+func RegisterRecordingJobs(workers *river.Workers, pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, locks *Locks, keep PlanKeep, reg *metrics.Registry, logger *slog.Logger) []*river.PeriodicJob {
 	river.AddWorker(workers, NewQuerylogWorker(pool, stores, keys, logger))
-	river.AddWorker(workers, &recordingLockWorker{pool: pool, locks: locks})
-	river.AddWorker(workers, &recordingRetentionWorker{pool: pool, store: store, locks: locks, keep: keep, metrics: reg})
+	river.AddWorker(workers, &recordingLockWorker{chunkAccess: chunkAccess{stores, keys}, pool: pool, locks: locks})
+	river.AddWorker(workers, &recordingRetentionWorker{chunkAccess: chunkAccess{stores, keys}, pool: pool, locks: locks, keep: keep, metrics: reg})
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(recordingRetentionSchedule,
 			func() (river.JobArgs, *river.InsertOpts) { return RecordingRetentionArgs{}, nil },
