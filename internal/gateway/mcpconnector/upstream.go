@@ -93,10 +93,16 @@ func credentialHeaders(sec gateway.Secret) (http.Header, error) {
 
 // unavailable is a transport error: the cause without the request URL.
 func unavailable(err error) error {
+	return errors.New("werbot: upstream unavailable: " + withoutURL(err).Error())
+}
+
+// withoutURL is the cause of a *url.Error, whose text has the URL, and any
+// other err as it is: a path or a query can hold a token.
+func withoutURL(err error) error {
 	if ue, ok := errors.AsType[*url.Error](err); ok {
-		err = ue.Err
+		return ue.Err
 	}
-	return errors.New("werbot: upstream unavailable: " + err.Error())
+	return err
 }
 
 // forward sends the client request r (body is the message m of a POST, nil

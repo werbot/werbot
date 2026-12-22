@@ -17,7 +17,9 @@ const discover = `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}
 // through dial, without a credential. A 2xx or an answer that only refuses
 // the unauthenticated request (400, 401, 403, 405) means alive; 404 is
 // "mcp endpoint not found"; any other status is "upstream answered <code>".
-func (*Connector) Probe(ctx context.Context, r gateway.Resource, dial dialFunc) error {
+// The error is without the request URL.
+func (*Connector) Probe(ctx context.Context, r gateway.Resource, dial dialFunc) (err error) {
+	defer func() { err = withoutURL(err) }()
 	cfg, err := resourceConfig(r)
 	if err != nil {
 		return err
