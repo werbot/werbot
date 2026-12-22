@@ -84,5 +84,5 @@ func ApprovalText(text string, body []byte) string {
 		return text
 	}
 	sum := sha256.Sum256(body)
-	return text + "\nbody sha256: " + hex.EncodeToString(sum[:])
+	return withBodySHA256(text, hex.EncodeToString(sum[:]))
 }

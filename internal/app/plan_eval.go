@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/connector"
 	connes "github.com/werbot/werbot/internal/connector/elasticsearch"
@@ -18,7 +19,9 @@ import (
 	"github.com/werbot/werbot/internal/connector/mysql"
 	"github.com/werbot/werbot/internal/connector/postgres"
 	connredis "github.com/werbot/werbot/internal/connector/redis"
+	"github.com/werbot/werbot/internal/connector/site/sitequery"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
+	"github.com/werbot/werbot/internal/gateway/httpproxy"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
@@ -31,12 +34,34 @@ import (
 // s.Inventory are read at call time: newServices sets them after access.
 type planEvaluator struct{ s *services }
 
+// stepOp is a step as the gateway would see it: the text its policy decides
+// and the text it would ask an approval for. No approval may cover an
+// uncoverable one: the gateway will build another text from the real request.
+type stepOp struct {
+	text, approval string
+	uncoverable    bool
+}
+
 // EvaluateStep is the policy's decision on text run on resourceID by p's
 // agent from the caller's address now: allow, approval (the approval
 // obligation) or deny, with the text the gateway would ask an
 // approval for (planText). A resource the agent cannot reach is
 // apperr.ErrNotFound: the plan then names it unknown.
 func (e planEvaluator) EvaluateStep(ctx context.Context, p principal.Principal, resourceID uuid.UUID, text string) (access.StepEval, error) {
+	return e.evaluate(ctx, p, resourceID, func(r inventory.Resource) (stepOp, error) {
+		approval, err := planText(r, text)
+		return stepOp{text: text, approval: approval}, err
+	})
+}
+
+// EvaluateRequest is EvaluateStep of the request req (requestStep).
+func (e planEvaluator) EvaluateRequest(ctx context.Context, p principal.Principal, resourceID uuid.UUID, req access.PlanRequest) (access.StepEval, error) {
+	return e.evaluate(ctx, p, resourceID, func(r inventory.Resource) (stepOp, error) { return requestStep(r, req) })
+}
+
+// evaluate decides the step that read makes for the resource, once p's agent
+// reaches it.
+func (e planEvaluator) evaluate(ctx context.Context, p principal.Principal, resourceID uuid.UUID, read func(inventory.Resource) (stepOp, error)) (access.StepEval, error) {
 	if p.AgentID == nil {
 		return access.StepEval{}, fmt.Errorf("plan step of a person: %w", apperr.ErrPermissionDenied)
 	}
@@ -52,15 +77,19 @@ func (e planEvaluator) EvaluateStep(ctx context.Context, p principal.Principal, 
 	if err != nil {
 		return access.StepEval{}, err
 	}
-	approval, err := planText(r, text)
+	op, err := read(r)
 	if err != nil {
 		return access.StepEval{}, err
 	}
-	res, err := e.s.Policy.TestCommandAgent(ctx, p.OrgID, *p.AgentID, resourceID, text, "", ip, now)
+	res, err := e.s.Policy.TestCommandAgent(ctx, p.OrgID, *p.AgentID, resourceID, op.text, "", ip, now)
 	if err != nil {
 		return access.StepEval{}, err
 	}
-	return stepEval(approval, res)
+	ev, err := stepEval(op.approval, res)
+	if err == nil && op.uncoverable {
+		ev.Decision = access.DecisionDeny
+	}
+	return ev, err
 }
 
 // errClassifierNotReady fails a plan whose query step the server's SQL
@@ -106,6 +135,34 @@ func planText(r inventory.Resource, text string) (string, error) {
 		return "", fmt.Errorf("query step: %v: %w", err, apperr.ErrInvalidArgument)
 	}
 	return dbproxy.ApprovalText(op), nil
+}
+
+// errAmbiguousPath refuses a request step the gateway answers with 400.
+var errAmbiguousPath = fmt.Errorf("request step: ambiguous path: %w", apperr.ErrInvalidArgument)
+
+// requestStep is the step of the request req to r, a site: its texts are those
+// the gateway builds when the agent sends it, from the path and query as its
+// HTTP server and its proxy read them. A path whose class depends on the body
+// is uncoverable: a plan has only the hash of the body.
+func requestStep(r inventory.Resource, req access.PlanRequest) (stepOp, error) {
+	cfg, ok := r.Config.(*sitev1.Config)
+	if !ok {
+		return stepOp{}, fmt.Errorf("resource type %s does not support request steps: %w", r.Type, apperr.ErrInvalidArgument)
+	}
+	c, ok := sitequery.ForPreset(cfg.GetPreset())
+	if !ok {
+		return stepOp{}, fmt.Errorf("site: unknown preset %q", cfg.GetPreset())
+	}
+	u, err := url.ParseRequestURI(req.Path)
+	if err != nil {
+		return stepOp{}, errAmbiguousPath
+	}
+	path, ok := httpproxy.CanonicalPath(u.EscapedPath())
+	if !ok {
+		return stepOp{}, errAmbiguousPath
+	}
+	text, approval := c.StepText(req.Method, path, u.RawQuery, req.BodySHA256)
+	return stepOp{text: text, approval: approval, uncoverable: c.BodyField(req.Method, path) != ""}, nil
 }
 
 // queryOp is the gateway's operation of the db_query text on r.
