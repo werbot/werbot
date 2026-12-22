@@ -41,14 +41,14 @@ func TestRedisThroughPipeline(t *testing.T) {
 		nc := s.connect(t, target)
 		return redisDo(t, nc, bufio.NewReader(nc), "FLUSHALL") == denied
 	}, settle, 200*time.Millisecond)
-	probed := len(db.commands()) // the probes sent before the rule arrived were allowed
+	before := len(db.commands()) // what passed before the rule came
 
 	nc := s.connect(t, target)
 	r := bufio.NewReader(nc)
 	assert.Equal(t, denied, redisDo(t, nc, r, "FLUSHALL"))
 	assert.Equal(t, "+PONG\r\n", redisDo(t, nc, r, "PING"))
 	require.NoError(t, nc.Close())
-	assert.NotContains(t, db.commands()[probed:], "FLUSHALL", "the denied command never reached the database")
+	assert.NotContains(t, db.commands()[before:], "FLUSHALL", "the denied command never reached the database")
 	assert.Contains(t, db.commands(), "AUTH [masked] [masked]", "the gateway logged in as a user with the resource's password (the fake accepts only app)")
 
 	ctx := context.Background()
@@ -60,7 +60,7 @@ func TestRedisThroughPipeline(t *testing.T) {
 	}
 	assert.Equal(t, []string{"deny", "allow"}, decisions)
 	var leaked int
-	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
+	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
 	if leaked != 0 {
 		t.Fatal("the resource password reached the audit log")
 	}

@@ -51,7 +51,7 @@ func TestESThroughPipeline(t *testing.T) {
 		SecretTables: []string{"secret-*"}}
 	res := s.createResource(t, s.gatewayID, "es", "elasticsearch", cfg, secret, true)
 	s.commandRule(t, res, "deny", denySecretsMessage, "secrets")
-	s.commandRule(t, res, "deny", denySQLMessage, "destructive")
+	s.commandRule(t, res, "deny", denySQLMessage, "destructive") // the last one: the wait below is for both
 	s.resourceReady(t, "es")
 
 	target := "es:" + strconv.Itoa(int(port))
@@ -62,7 +62,7 @@ func TestESThroughPipeline(t *testing.T) {
 		return status == http.StatusForbidden && reason == "werbot: query denied: "+denySQLMessage
 	}, settle, 200*time.Millisecond)
 	mu.Lock()
-	seen = nil // the probes sent before the rules arrived were allowed
+	seen = nil // what passed before the rules came
 	mu.Unlock()
 
 	c := s.esClient(t, target)
@@ -90,7 +90,7 @@ func TestESThroughPipeline(t *testing.T) {
 	assert.Equal(t, []string{"deny", "deny", "allow"}, decisions)
 	assert.True(t, slices.Contains(lines[1].Classes, "secrets"), "GET /_search touches the secret indices")
 	var leaked int
-	require.NoError(t, s.sys.QueryRow(context.Background(), "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
+	require.NoError(t, s.pool.QueryRow(context.Background(), "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
 	if leaked != 0 {
 		t.Fatal("the resource password reached the audit log")
 	}

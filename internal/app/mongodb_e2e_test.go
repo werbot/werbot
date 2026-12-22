@@ -38,7 +38,7 @@ func TestMongoThroughPipeline(t *testing.T) {
 		msg, _ := r.Lookup("errmsg").StringValueOK()
 		return err == nil && msg == "werbot: query denied: "+denySQLMessage
 	}, settle, 200*time.Millisecond)
-	probed := len(db.Commands()) // the probes sent before the rule arrived were allowed
+	before := len(db.Commands()) // what passed before the rule came
 
 	nc := s.connect(t, target)
 	r, err := mongotest.Command(nc, 1, drop)
@@ -50,7 +50,7 @@ func TestMongoThroughPipeline(t *testing.T) {
 	ok, _ := r.Lookup("ok").AsFloat64OK()
 	assert.Equal(t, 1.0, ok)
 	require.NoError(t, nc.Close())
-	assert.False(t, slices.Contains(db.Commands()[probed:], "drop"), "the denied command never reached the database")
+	assert.False(t, slices.Contains(db.Commands()[before:], "drop"), "the denied command never reached the database")
 	assert.Contains(t, db.Logins(), "app")
 
 	ctx := context.Background()
@@ -63,7 +63,7 @@ func TestMongoThroughPipeline(t *testing.T) {
 	}
 	assert.Equal(t, []string{"deny", "allow"}, decisions)
 	var leaked int
-	require.NoError(t, s.sys.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
+	require.NoError(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0", secret).Scan(&leaked))
 	if leaked != 0 {
 		t.Fatal("the resource password reached the audit log")
 	}
