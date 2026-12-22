@@ -2,11 +2,13 @@ package orglife
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -24,6 +27,7 @@ type downloadRig struct {
 	*jobRig
 	url      string
 	route    *exportDownload
+	stale    atomic.Bool                                     // the second factor of the caller got old
 	caller   principal.Principal                             // of the next request; the zero one: nobody
 	response func(w http.ResponseWriter) http.ResponseWriter // wraps the answer; nil: not
 }
@@ -31,7 +35,7 @@ type downloadRig struct {
 func newDownloadRig(t *testing.T, r *jobRig) *downloadRig {
 	t.Helper()
 	d := &downloadRig{jobRig: r, caller: cookie(r.a, principal.RoleOwner)}
-	d.route = NewExportDownload(r.pool, r.stores, slog.New(slog.NewTextHandler(r.log, nil))).(*exportDownload)
+	d.route = NewExportDownload(r.pool, r.stores, d.freshMFA, slog.New(slog.NewTextHandler(r.log, nil))).(*exportDownload)
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/exports/{id}", d.route)
 	srv := httptest.NewUnstartedServer(nil)
@@ -48,6 +52,14 @@ func newDownloadRig(t *testing.T, r *jobRig) *downloadRig {
 	t.Cleanup(srv.Close)
 	d.url = srv.URL
 	return d
+}
+
+// freshMFA stands for identity.CheckFreshMFA; test/tenancy tests the real one.
+func (d *downloadRig) freshMFA(context.Context) error {
+	if d.stale.Load() {
+		return apperr.ErrPermissionDenied
+	}
+	return nil
 }
 
 func cookie(tn dbtest.Tenant, role string) principal.Principal {

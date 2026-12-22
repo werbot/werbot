@@ -82,8 +82,35 @@ func startExport(t *testing.T, e Env, m protoreflect.MethodDescriptor) {
 		"agent": e.Srv.BearerAs(t, e.A, e.A.Member, e.A.AgentRun), "admin": e.Srv.ClientAs(t, e.A, e.A.Admin), "member": e.Srv.ClientAs(t, e.A, e.A.Member)} {
 		assert.Equal(t, http.StatusForbidden, download(t, hc, e.Srv, http.MethodGet, id, nil), name)
 	}
+	exportFactor(t, e, hc, id, func() connect.Code { return connect.CodeOf(start().err) })
 	assert.NoError(t, Changed(before, Digest(t, e.Srv.Pool, e.B.ID)))
 	assert.Equal(t, http.StatusNotFound, download(t, e.Srv.ClientAs(t, e.B, e.B.Owner), e.Srv, http.MethodGet, id, nil), "the owner of B")
+}
+
+// exportFactor: the download of the export id of A asks for the second factor as
+// the start of an export does. start is the code of one more start: too soon when
+// it passed the check. A loses its factor.
+func exportFactor(t *testing.T, e Env, hc *http.Client, id uuid.UUID, start func() connect.Code) {
+	t.Helper()
+	for _, c := range []struct {
+		name, sql string
+		status    int
+		start     connect.Code
+	}{
+		{"fresh factor", "UPDATE user_session SET mfa_at = now() WHERE user_id = $1", http.StatusOK, connect.CodeResourceExhausted},
+		{"old factor", "UPDATE user_session SET mfa_at = now() - interval '6 minutes' WHERE user_id = $1", http.StatusForbidden, connect.CodePermissionDenied},
+		{"no factor", "DELETE FROM webauthn_credential WHERE user_id = $1", http.StatusOK, connect.CodeResourceExhausted},
+		{"no factor, one is required", "UPDATE org_setting SET require_mfa = 'admins' WHERE org_id = (SELECT org_id FROM membership WHERE user_id = $1)",
+			http.StatusForbidden, connect.CodePermissionDenied},
+	} {
+		tag, err := e.Srv.Pool.Exec(t.Context(), c.sql, e.A.Owner)
+		require.NoError(t, err)
+		require.Positive(t, tag.RowsAffected(), c.name)
+		for _, method := range []string{http.MethodHead, http.MethodGet} {
+			assert.Equal(t, c.status, download(t, hc, e.Srv, method, id, nil), "%s: %s", c.name, method)
+		}
+		assert.Equal(t, c.start, start(), c.name)
+	}
 }
 
 // download asks for the archive of the export id and returns the status; files

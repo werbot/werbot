@@ -38,6 +38,7 @@ const (
 type exportDownload struct {
 	pool   *pgxpool.Pool
 	stores *Stores
+	fresh  func(context.Context) error
 	logger *slog.Logger
 	idle   time.Duration // downloadIdle
 
@@ -46,15 +47,17 @@ type exportDownload struct {
 }
 
 // NewExportDownload serves GET /api/exports/{id}: the archive of a ready export,
-// opened, to an owner with a session cookie. An export that is unknown, of another
+// opened, to an owner with a session cookie for which freshMFA is nil. It asks
+// freshMFA once for each request, HEAD too, before it looks for the export; a
+// download that runs goes on. An export that is unknown, of another
 // organization, not ready or expired is 404. org_export.download is committed
 // before the first byte. The size is known before, and a failure after the first
 // byte ends the connection, so a client can tell a cut file from a whole one.
 //
 // HEAD answers with the headers alone and is no download. There are no ranges: a
 // segment opens only after all segments before it. logger nil is slog.Default().
-func NewExportDownload(pool *pgxpool.Pool, stores *Stores, logger *slog.Logger) http.Handler {
-	return &exportDownload{pool: pool, stores: stores, logger: cmp.Or(logger, slog.Default()), idle: downloadIdle, active: map[uuid.UUID]int{}}
+func NewExportDownload(pool *pgxpool.Pool, stores *Stores, freshMFA func(context.Context) error, logger *slog.Logger) http.Handler {
+	return &exportDownload{pool: pool, stores: stores, fresh: freshMFA, logger: cmp.Or(logger, slog.Default()), idle: downloadIdle, active: map[uuid.UUID]int{}}
 }
 
 func (d *exportDownload) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +68,10 @@ func (d *exportDownload) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.AuthMethod != principal.AuthMethodCookie || p.Role != principal.RoleOwner {
 		http.Error(w, "only an owner can download an export, in the browser", http.StatusForbidden)
+		return
+	}
+	if err := d.fresh(r.Context()); err != nil {
+		http.Error(w, "mfa required: confirm your second factor and download again", http.StatusForbidden)
 		return
 	}
 	x, err := d.find(r.Context(), p.OrgID, r.PathValue("id"))

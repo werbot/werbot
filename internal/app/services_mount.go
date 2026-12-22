@@ -40,7 +40,7 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	s.mountOrganizations(mux, opts...)
 	mux.Handle(werbotv1connect.NewOrgStorageServiceHandler(orglife.NewStorageHandler(orglife.NewStorage(s.pool, s.Stores)), opts...))
 	mux.Handle(werbotv1connect.NewOrgExportServiceHandler(orglife.NewExportHandler(s.pool, s.Stores, jobInserter{s}), opts...))
-	mux.Handle("GET /api/exports/{id}", orglife.NewExportDownload(s.pool, s.Stores, s.Logger))
+	mux.Handle("GET /api/exports/{id}", orglife.NewExportDownload(s.pool, s.Stores, identity.CheckFreshMFA, s.Logger))
 	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
 	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))
