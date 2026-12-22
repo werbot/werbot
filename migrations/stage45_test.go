@@ -35,7 +35,8 @@ func usageRows(t *testing.T, pool *pgxpool.Pool) []usageRow {
 // TestUsageBackfill: 00820 carries over who acted in the last 30 days, one
 // row per UTC day whatever the time zone of the connection, by the rules of
 // the running server: no failed MFA, no password reset, no system event, the
-// agent of a run and not its sponsor, no instance admin who is no member.
+// agent of a run and not its sponsor, whatever the run token did, no instance
+// admin who is no member.
 // Down drops the table.
 func TestUsageBackfill(t *testing.T) {
 	owner := ownerDB(t)
@@ -57,7 +58,7 @@ func TestUsageBackfill(t *testing.T) {
 	exec("SELECT werbot_month_partitions('audit_event', $1, now())", ago(40))
 	a, b := dbtest.Org(t, pool), dbtest.Org(t, pool)
 	user := func() uuid.UUID { return dbtest.User(t, pool, a, "member") }
-	member, idle, old, left, memberAdmin, sponsor := user(), user(), user(), user(), user(), user()
+	member, idle, old, left, memberAdmin, sponsor, approver := user(), user(), user(), user(), user(), user(), user()
 	strangerAdmin := dbtest.User(t, pool, b, "member")
 	exec("UPDATE users SET instance_admin = true WHERE id = ANY($1)", []uuid.UUID{memberAdmin, strangerAdmin})
 	exec("DELETE FROM membership WHERE user_id = $1", left)
@@ -74,10 +75,24 @@ func TestUsageBackfill(t *testing.T) {
 	}
 	f := dbtest.Fixture{OrgID: a, ResourceID: dbtest.Resource(t, pool, a, "r45", nil), GatewayID: dbtest.Gateway(t, pool, a, "gw45")}
 	f.InstanceID = dbtest.Instance(t, pool, a, f.GatewayID)
+	type act struct {
+		action, target string
+		data           map[string]any
+	}
+	acted := func(user uuid.UUID, at time.Time, e act) {
+		t.Helper()
+		exec(`INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, target_id, data, created_at)
+			VALUES ($1, $2, 'user', $3, $4, coalesce($5::jsonb, '{}'), $6)`, a, user, e.action, e.target, e.data, at)
+	}
 	start := func(user uuid.UUID, sessionID string, at time.Time) {
 		t.Helper()
-		exec(`INSERT INTO audit_event (org_id, actor_user_id, actor_kind, action, data, created_at)
-			VALUES ($1, $2, 'user', 'session.start', jsonb_build_object('session_id', $3::text), $4)`, a, user, sessionID, at)
+		acted(user, at, act{action: "session.start", data: map[string]any{"session_id": sessionID}})
+	}
+	approval := func(run *uuid.UUID) (id string) {
+		t.Helper()
+		require.NoError(t, pool.QueryRow(t.Context(), `INSERT INTO approval (org_id, kind, requester_user_id, agent_run_id, status, expires_at)
+			VALUES ($1, 'access', $2, $3, 'pending', now()) RETURNING id::text`, a, sponsor, run).Scan(&id))
+		return id
 	}
 
 	_, err = pr.DownTo(t.Context(), 801)
@@ -105,6 +120,21 @@ func TestUsageBackfill(t *testing.T) {
 	start(sponsor, f.StartSession(t, pool, sponsor).String(), ago(6)) // a session of its own
 	start(sponsor, uuid.NewString(), ago(7))                          // of a session that is gone
 	start(sponsor, "not a uuid", ago(8))
+	ofRun, own := approval(new(run(ago(2)))), approval(nil)
+	for i, c := range []struct{ byRun, byPerson act }{
+		{act{"agent.run.end", "", map[string]any{"reason": "client_exit"}}, act{"agent.run.end", "", map[string]any{"reason": "ended_by_user"}}},
+		{act{"access.request.create", ofRun, nil}, act{"access.request.create", own, nil}},
+		{act{"access.request.cancel", ofRun, nil}, act{"access.request.cancel", own, nil}},
+		{act{"access.break_glass", ofRun, map[string]any{"approval_id": ofRun}}, act{"access.break_glass", own, map[string]any{"approval_id": own}}},
+		{act{"access.grant.create", "g", map[string]any{"approval_id": ofRun}}, act{"access.grant.create", "g", map[string]any{"approval_id": own}}},
+	} {
+		acted(sponsor, ago(10+i), c.byRun)
+		acted(sponsor, ago(20+i), c.byPerson)
+	}
+	acted(sponsor, ago(25), act{action: "access.request.create", target: uuid.NewString()}) // of an approval that is gone
+	acted(sponsor, ago(26), act{action: "access.request.create", target: "not a uuid"})
+	acted(approver, ago(9), act{action: "access.request.approve", target: ofRun}) // a person decides for the run
+	acted(approver, ago(9), act{"access.grant.create", "g", map[string]any{"approval_id": ofRun}})
 
 	_, err = pr.UpTo(t.Context(), 820)
 	require.NoError(t, err)
@@ -113,6 +143,8 @@ func TestUsageBackfill(t *testing.T) {
 		{a, day(3), "human", member}, {a, day(5), "human", member}, {a, day(4), "human", left}, {a, day(4), "human", memberAdmin},
 		{b, day(4), "human", strangerAdmin}, {a, day(2), "agent", agent},
 		{a, day(6), "human", sponsor}, {a, day(7), "human", sponsor}, {a, day(8), "human", sponsor},
+		{a, day(20), "human", sponsor}, {a, day(21), "human", sponsor}, {a, day(22), "human", sponsor}, {a, day(23), "human", sponsor},
+		{a, day(24), "human", sponsor}, {a, day(25), "human", sponsor}, {a, day(26), "human", sponsor}, {a, day(9), "human", approver},
 	}, usageRows(t, pool))
 
 	_, err = pr.DownTo(t.Context(), 801)
@@ -120,7 +152,7 @@ func TestUsageBackfill(t *testing.T) {
 	assert.Zero(t, count22(t, pool, "SELECT count(*) FROM pg_class WHERE relname LIKE 'usage\\_daily%'"))
 	_, err = pr.Up(t.Context())
 	require.NoError(t, err)
-	assert.Len(t, usageRows(t, pool), 9, "up again")
+	assert.Len(t, usageRows(t, pool), 17, "up again")
 }
 
 // TestMigrationUsageDaily: usage_daily takes only people and agents, a

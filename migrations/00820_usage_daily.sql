@@ -15,11 +15,14 @@ SELECT werbot_org_rls('usage_daily');
 
 -- The last 30 days, so that an upgrade does not start from zero. An instance
 -- admin who acted in an organization without being its member is left out;
--- somebody who is no longer a member stays. The start of an agent run and of
--- its sessions names the sponsor, who did nothing: the run counts below. The
--- session id is compared as text, so a value that is no uuid only finds no
--- session. werbot_owner has no policy on these tables: the rows are read and
--- written as werbot_system.
+-- somebody who is no longer a member stays. What an agent did with its run
+-- token names the sponsor, who did nothing, and is left out: the start of the
+-- run and of its sessions, its end by the agent (a person who ends it leaves
+-- another reason), its access requests and their break-glass grants. The run
+-- counts below. A person who approves such a request counts by the approval.
+-- The ids of sessions and approvals are compared as text, so a value that is
+-- no uuid only finds no row. werbot_owner has no policy on these tables: the
+-- rows are read and written as werbot_system.
 SET LOCAL ROLE werbot_system;
 INSERT INTO usage_daily (org_id, day, kind, subject_id)
 SELECT DISTINCT e.org_id, (e.created_at AT TIME ZONE 'UTC')::date, 'human', e.actor_user_id
@@ -29,6 +32,11 @@ WHERE e.org_id IS NOT NULL AND e.actor_kind = 'user' AND e.actor_user_id IS NOT 
   AND e.action NOT IN ('auth.mfa.fail', 'auth.password_reset_request', 'auth.password_reset', 'agent.run.start')
   AND NOT EXISTS (SELECT 1 FROM session s WHERE e.action = 'session.start' AND s.id::text = e.data->>'session_id'
                   AND s.org_id = e.org_id AND s.agent_run_id IS NOT NULL)
+  AND (e.action <> 'agent.run.end' OR e.data->>'reason' IS DISTINCT FROM 'client_exit')
+  AND NOT EXISTS (SELECT 1 FROM approval a
+                  WHERE e.action IN ('access.request.create', 'access.request.cancel', 'access.break_glass', 'access.grant.create')
+                  AND a.id::text = coalesce(e.data->>'approval_id', e.target_id)
+                  AND a.org_id = e.org_id AND a.agent_run_id IS NOT NULL)
   AND (EXISTS (SELECT 1 FROM membership m WHERE m.org_id = e.org_id AND m.user_id = e.actor_user_id)
        OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id = e.actor_user_id AND u.instance_admin));
 INSERT INTO usage_daily (org_id, day, kind, subject_id)

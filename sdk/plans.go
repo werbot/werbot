@@ -66,6 +66,13 @@ type OrgPlans interface {
 	// known plan applies; with none, the license protects, settings cannot
 	// change and limits are not applied.
 	//
+	// Plan must return the state committed when it is called. The core drops
+	// its cached plan before it runs Host.Subscribe and Host.OnLicenseChange
+	// callbacks: an answer from a cache refreshed there can be an old plan,
+	// which then stays until the next change. Read it from the database of the
+	// server (Host.InOrg, Host.System), not from another service: a source that
+	// hangs costs 2 s for each organization.
+	//
 	// Plan must return when ctx ends: a call that never returns keeps the last
 	// known plan of that organization until the server restarts. Plan must not
 	// call Host.Grant or Limits.Check, which may wait for it. The core logs
@@ -74,7 +81,9 @@ type OrgPlans interface {
 	Plan(ctx context.Context, orgID uuid.UUID) (Plan, error)
 }
 
-// UsageCounts counts the people and agents active in an organization.
+// UsageCounts counts the people and agents active in an organization: a member
+// by an audited action or a started session of their own, an agent by its
+// runs and what they do. A run counts its agent, not the sponsor.
 type UsageCounts struct {
 	Humans, Agents int64
 }
@@ -83,8 +92,9 @@ type UsageCounts struct {
 // Usage: a minor release may add methods to it.
 type Usage interface {
 	// Active counts the distinct people and agents of orgID active on the UTC
-	// days of from through to, both included. orgID need not be the caller's
-	// organization: authorize the caller first.
+	// days of from through to, both included. Days older than 400 are deleted:
+	// a period that reaches further back counts too few, without an error.
+	// orgID need not be the caller's organization: authorize the caller first.
 	Active(ctx context.Context, orgID uuid.UUID, from, to time.Time) (UsageCounts, error)
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()

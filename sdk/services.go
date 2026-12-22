@@ -30,6 +30,11 @@ type Mail struct {
 // AuditEvent is an audit record of a module. OrgID uuid.Nil is stored as no
 // organization; ActorUserID nil makes the actor the system; Data must
 // marshal to a JSON object (or be nil).
+//
+// An event with ActorUserID marks that member active in OrgID (Usage), which
+// counts for plan limits and the license: set it only for an act of that
+// person, never for background work on their behalf. The Data key
+// support_request_id is reserved: an event with it marks nobody.
 type AuditEvent struct {
 	OrgID       uuid.UUID
 	ActorUserID *uuid.UUID
