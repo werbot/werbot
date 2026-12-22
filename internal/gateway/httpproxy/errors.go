@@ -82,7 +82,9 @@ func overLimit(limit int64) error {
 // failed answers 502 for a request the upstream did not answer (or as
 // Config.Unavailable does), or not in a way that can be passed on. An upstream
 // error is not shown nor logged (it names only the upstream address); a refused
-// answer is named without what an agent must not see.
+// answer is named without what an agent must not see. A request whose client left,
+// or whose session ended, before the answer is logged as truncated: the upstream
+// may have carried it out.
 func (p *Proxy) failed(w http.ResponseWriter, r *http.Request, err error) {
 	in := r.Context().Value(inboundKey{}).(*inbound)
 	if refused, ok := errors.AsType[refusedAnswer](err); ok {
@@ -91,6 +93,9 @@ func (p *Proxy) failed(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	in.err = errUnavailable
+	if r.Context().Err() != nil {
+		in.err = errTruncated
+	}
 	if p.cfg.Unavailable != nil {
 		p.cfg.Unavailable(w, err)
 		return

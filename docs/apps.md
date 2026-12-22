@@ -139,6 +139,9 @@ A site session is recorded as a query log: one line of kind `request` for each r
 | `body` | The request body, only with `log_bodies`: at most 64 KiB, with JSON and form values of `password`, `secret`, `token` and `key`, the secret fields of the preset and the credential values masked. |
 | `approval` | The id of the approval a request went out on. |
 | `decision` | `deny` on a request the gateway refused; it never reached the upstream. A request past the budget is `allow` with status 429 and did not reach it either. |
+| `error` | What went wrong. `truncated`: the answer of the application broke off, or the client left or the session ended before the answer came. |
+
+A line with `error` `truncated`, or with status `502`, does not say that the application did nothing: the request may have been carried out.
 
 ## CI and agents
 
@@ -156,7 +159,7 @@ An agent run token works the same way for the applications its sponsor reaches, 
 | A session ends | For about 200 ms requests of that session get `503` while it drains; then the login. |
 | A new application or binding | The front may refuse it for a moment (`403` or `404`) until the policy snapshot reaches the gateway; retry. |
 | The certificate expired | Browsers refuse the connection: replace the certificate ([failure-modes.md](failure-modes.md#failure-matrix)). |
-| The upstream drops | `502 werbot: upstream unavailable` for the request; the session goes on. |
+| The upstream drops | `502 werbot: upstream unavailable` for the request, which the application may still have carried out; the session goes on. |
 | The policy refuses a request | `403` with JSON: `error`, `classes` and, for a missing approval, `approval_id` and `approval_url`. |
 | A request waits for an approval | The page loads until the decision, at most `command_approval_ttl`; then the answer or `403 werbot: approval denied` or `werbot: approval timed out`. A proxy in front of the gateway must not cut the wait. |
 | The approval cannot be requested | Nothing was sent. The server is unreachable: `503 werbot: approval unavailable, try again later`. Nobody could approve it: `403 werbot: approval denied` at once for a person, the `503` for an agent ([Approvals](apps-presets.md#approvals)). |

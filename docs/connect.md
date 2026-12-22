@@ -106,7 +106,7 @@ werbot connect --gateway wss://gw.example.com/v1/ssh --login alice pg
 
 ## Without the client
 
-TCP and Telnet need no client: `ssh -L <port>:<resource>:<port> <login>+<resource>@<gateway> -p 2222`, then connect to `127.0.0.1:<port>` (for Telnet, `telnet 127.0.0.1 2323` after `-L 2323:<resource>:23`). The resource must be a `tcp` or `telnet` type, or an `ssh` resource with `port_forwarding`. UDP works only through `werbot connect`.
+TCP and Telnet need no client: `ssh -L <port>:<resource>:<port> <login>+<resource>@<gateway> -p 2222`, then connect to `127.0.0.1:<port>` (for Telnet, `telnet 127.0.0.1 2323` after `-L 2323:<resource>:23`). Every resource with the `stream` kind opens this way: databases, `mcp`, `site` and `kubernetes` too; an `ssh` resource needs `port_forwarding`. The port asks for no token, so every OS user of the computer can use it. UDP works only through `werbot connect`.
 
 ## Host keys
 

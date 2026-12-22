@@ -215,7 +215,7 @@ A replaced kubeconfig credential serves the next session; a running one keeps th
 
 A rule that asks for a fresh second factor applies when a session opens. The front cannot ask: the request gets `403`, and `werbot kube login` lets you step up. Command, class and path rules and command approvals do not apply to API requests. Custom Cedar policies see `context.kind` `http` (or `stream`). A cluster under a moderation rule or a PII output rule is refused.
 
-AI agents cannot use clusters: no token is issued to them, and the gateway answers their requests with `403`, whatever the policy says. Where a custom policy lets an agent's session open, the refused session holds a slot until it idles out and writes no journal line. This holds for sessions of an agent. A program that runs as your OS user, such as an agent in the [shared profile mode](agents.md#shared-the-sponsors-profile), can use your kubeconfig and act as you: run agents as another user with an [agent profile](agents.md#isolated-an-agent-profile).
+AI agents cannot use clusters: no token is issued to them, and the gateway answers their requests with `403`, whatever the policy says. Where a custom policy lets an agent's session open, the refused session holds a slot until it idles out and writes no journal line. This holds for sessions of an agent. A program that runs as your OS user, such as an agent in the [shared profile mode](agents.md#shared-the-sponsors-profile), can use your kubeconfig and act as you: run agents as another user with an [agent profile](agents.md#isolated-an-agent-profile). That does not keep them out while `werbot connect --vnet` or an `ssh -L` port to the cluster runs ([Limits of this version](#limits-of-this-version)).
 
 ## Journal
 
@@ -226,9 +226,11 @@ A cluster session is recorded as a query log ([databases.md](databases.md#query-
 | `command`, `method`, `host`, `path`, `query` | The request. The values of the query are masked. |
 | `impersonated` | `user`, `uid` and `groups` it ran as. |
 | `status`, `req_bytes`, `resp_bytes`, `duration_us` | The answer. `status` `403` with `decision` `allow` is the cluster's refusal. |
-| `decision`, `error` | `decision` is `deny` when the gateway refused the request itself; `error` says what went wrong. |
+| `decision`, `error` | `decision` is `deny` when the gateway refused the request itself; `error` says what went wrong. `truncated`: the answer of the cluster broke off, or the client left or the session ended before the answer came. |
 | `frames_out` | The events of a watch; not counted in a compressed answer. |
 | `body` | The request body, only for JSON of at most 64 KiB. A larger body, YAML (server-side apply), protobuf and CBOR are left out. |
+
+A line with `error` `truncated`, or with status `503`, does not say that the cluster did nothing: the request may have been carried out. Check the object, or the audit log of the cluster.
 
 Answers are never written. In `body`, the values of keys that contain `password`, `secret`, `token` or `key` are masked (so `secretName` is too). The whole body is left out for a path with a `secrets` segment and for a body that holds a `Secret` or `SecretList`. The `kubectl.kubernetes.io/last-applied-configuration` annotation is dropped. A value that no key names as secret is kept: for example the `value` of an `env` entry of a pod, or the `value` of a JSON patch outside Secret paths. Treat the journal as sensitive.
 
@@ -248,7 +250,7 @@ The journal has the API requests only. What a workload does after a request crea
 | `503 werbot: gateway is not ready, try again later` | No server connection, or the gateway cannot read the resource (no kubeconfig credential): see its log. |
 | `503 werbot: gateway is busy, try again later` | The session limit or the spool is full. |
 | `503 … cannot use its own cluster identity`, `… is not running in a cluster` | [`in_cluster`](#modes). |
-| `503 werbot: kubernetes API unavailable` | The cluster did not answer. A suffix names the cause: `its certificate is not trusted`, `no answer in time`, `the gateway cannot read its service account token`, or `the cluster refused the gateway's credential` (a `401` of the API server or of an aggregated one behind it). |
+| `503 werbot: kubernetes API unavailable` | The gateway got no answer that it can pass on; the cluster may still have carried out the request ([Journal](#journal)). A suffix names the cause: `its certificate is not trusted`, `no answer in time`, `the gateway cannot read its service account token`, or `the cluster refused the gateway's credential` (a `401` of the API server or of an aggregated one behind it). |
 
 For `403 werbot: access denied` the [audit log](audit-export.md) has a `session.deny` with its reason: `denied`, `target_not_allowed` for an address the embedded gateway may not reach, `pii_unsupported` or `pii_filter_failed` for a PII rule. A moderation refusal is a session that ended with `gate_denied`. An unreadable secret store is a session that ended with `error`; see the gateway log.
 
@@ -262,6 +264,7 @@ This rule covers the `nodes` of the cluster the resource names. It does not cove
 
 - No `kubectl exec`, `attach`, `cp` or `port-forward`. A command that creates something and then attaches to it (`kubectl run -i`, `kubectl debug -it`) may leave the object behind.
 - `werbot connect` opens a plain HTTP port for a cluster and writes no kubeconfig. `kubectl` sends no token to an `http` address, so it cannot use that port.
+- `werbot connect --vnet` and `ssh -L` open a cluster over plain HTTP without a token, to any client that speaks plain HTTP. While `--vnet` runs, every process and every OS user of the computer acts on the cluster as the person who is signed in ([vnet.md](vnet.md#security)). A port of `ssh -L` is open to every OS user of the computer too.
 - Output filters are not supported: a cluster under a PII rule is refused.
 - Sessions of AI agents are refused.
 - The gateway does not check its own rights in the cluster; a missing rule shows up as a refused request.

@@ -3,6 +3,7 @@ package gateway
 import (
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,17 +14,21 @@ import (
 )
 
 // A request whose client does not finish its body ends with its session, before
-// the pipeline gives up waiting for it.
+// the pipeline gives up waiting for it: one that reads the body, and one that
+// closes it, which over HTTP/1.1 reads on.
 func TestHTTPEndFreesBlockedRead(t *testing.T) {
-	for _, proto := range []int{1, 2} {
+	read := func(body io.ReadCloser) error { _, err := io.Copy(io.Discard, body); return err }
+	for _, tc := range []struct {
+		proto int
+		wait  func(body io.ReadCloser) error
+	}{{1, read}, {2, read}, {1, io.ReadCloser.Close}} {
 		e, reading, returned := newHTTPEnv(t), make(chan struct{}), make(chan struct{})
-		srv, _, end, done := e.serveWith(t, proto, new(atomic.Int32), func(_ http.ResponseWriter, r *http.Request) {
+		srv, _, end, done := e.serveWith(t, tc.proto, new(atomic.Int32), func(_ http.ResponseWriter, r *http.Request) {
 			defer close(returned)
 			_, err := io.ReadFull(r.Body, make([]byte, len("begun")))
 			assert.NoError(t, err)
 			close(reading)
-			_, err = io.Copy(io.Discard, r.Body)
-			assert.Error(t, err, "HTTP/%d: the body did not end", proto)
+			assert.Error(t, tc.wait(r.Body), "HTTP/%d: the body did not end", tc.proto)
 		})
 		body, begun := io.Pipe()
 		t.Cleanup(func() { _ = begun.Close() })
@@ -45,34 +50,42 @@ func TestHTTPEndFreesBlockedRead(t *testing.T) {
 // The end of a session does not reach the next request of an HTTP/1.1
 // connection, which is another session's, nor an upgrade by it: not after a
 // handler that answered in time, nor after one that went on once its answer was
-// out.
+// out, nor when the body of the request ended only after the session.
 func TestHTTPEndSparesNextRequest(t *testing.T) {
 	for name, late := range map[string]time.Duration{"in time": 0, "late": answerGrace + answerGrace/2} {
 		for _, tc := range []struct{ request, body, next, answer string }{
 			{"none", "", "/upgrade", "upgraded"},
 			{"read", "body", "/", "answered"},
 			{"closed", "body", "/", "answered"},
+			{"read after the end", "body", "/", "answered"},
 		} {
+			// The sessions start one by one, for they share the registry of connectors.
+			e, reading := newHTTPEnv(t), make(chan struct{})
+			ending, end, done := e.sessionWith(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/ending/read after the end":
+					_, _ = io.ReadFull(r.Body, make([]byte, len(tc.body)))
+					close(reading)
+					fallthrough
+				case "/ending/read":
+					_, err := io.Copy(io.Discard, r.Body)
+					assert.NoError(t, err)
+				case "/ending/closed":
+					_ = r.Body.Close()
+				}
+				w.Header().Set("Content-Length", "2")
+				_, _ = io.WriteString(w, "ok")
+				_ = http.NewResponseController(w).Flush()
+				<-r.Context().Done()
+				time.Sleep(late)
+			})
+			staying, _, _ := e.sessionWith(t, answerLater)
 			t.Run(name+", body "+tc.request, func(t *testing.T) {
-				e := newHTTPEnv(t)
-				ending, end, done := e.sessionWith(t, func(w http.ResponseWriter, r *http.Request) {
-					switch r.URL.Path {
-					case "/ending/read":
-						_, _ = io.Copy(io.Discard, r.Body)
-					case "/ending/closed":
-						_ = r.Body.Close()
-					}
-					w.Header().Set("Content-Length", "2")
-					_, _ = io.WriteString(w, "ok")
-					_ = http.NewResponseController(w).Flush()
-					<-r.Context().Done()
-					time.Sleep(late)
-				})
-				staying, _, _ := e.sessionWith(t, answerLater)
+				t.Parallel()
 				var conns atomic.Int32
 				srv := frontServer(t, 1, &conns, twoSessions(ending, staying))
-				do := func(path, body string) string {
-					req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+path, strings.NewReader(body))
+				do := func(path string, body io.Reader) string {
+					req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+path, body)
 					require.NoError(t, err)
 					res, err := srv.Client().Do(req)
 					require.NoError(t, err)
@@ -85,15 +98,28 @@ func TestHTTPEndSparesNextRequest(t *testing.T) {
 					require.NoError(t, err)
 					return string(got)
 				}
-				require.Equal(t, "ok", do("/ending/"+tc.request, tc.body))
+				body := io.Reader(strings.NewReader(tc.body))
+				if tc.request == "read after the end" {
+					body = io.MultiReader(body, readerFunc(func([]byte) (int, error) {
+						<-reading
+						end(nil)
+						time.Sleep(answerGrace / 2)
+						return 0, io.EOF
+					}))
+				}
+				require.Equal(t, "ok", do("/ending/"+url.PathEscape(tc.request), body))
 				end(nil)
 				<-done
-				assert.Equal(t, tc.answer, do(tc.next, ""))
+				assert.Equal(t, tc.answer, do(tc.next, http.NoBody))
 				assert.Equal(t, int32(1), conns.Load())
 			})
 		}
 	}
 }
+
+type readerFunc func(p []byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
 // answerLater answers, upgraded or not, after longer than a deadline that was
 // left on the connection has.

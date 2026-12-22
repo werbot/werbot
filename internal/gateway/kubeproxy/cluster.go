@@ -5,7 +5,6 @@
 package kubeproxy
 
 import (
-	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -70,7 +69,7 @@ func NewCluster(cfg *kubernetesv1.Config, a Access) (*Cluster, error) {
 }
 
 func upstreamOf(cfg *kubernetesv1.Config, a Access) (upstream, error) {
-	switch cmp.Or(cfg.GetMode(), kubernetes.ModeInCluster) {
+	switch modeOf(cfg) {
 	case kubernetes.ModeInCluster:
 		if !a.PodIdentity {
 			return upstream{}, errPodIdentity
