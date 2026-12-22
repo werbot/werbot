@@ -89,7 +89,7 @@ The `sdk` packages are frozen for `1.x`; [sdk.md](sdk.md) lists every exported n
 
 ### MCP tools
 
-The tools of `werbot mcp` and of the remote endpoint: `list_resources`, `ssh_exec`, `db_query`, `request_access`, `run_status`, `propose_plan`, with their input and output fields. Proxy tools keep the name `<resource>__<tool>` ([mcp-proxy.md](mcp-proxy.md#agents)).
+The tools of `werbot mcp` and of the remote endpoint: `list_resources`, `ssh_exec`, `db_query`, `http_request`, `request_access`, `run_status`, `propose_plan`, with their input and output fields. Proxy tools keep the name `<resource>__<tool>` ([mcp-proxy.md](mcp-proxy.md#agents)).
 
 ### Records and events
 

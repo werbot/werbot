@@ -51,12 +51,12 @@ The server therefore needs direct outbound HTTPS access. A server that can reach
 
 ## Tools
 
-The endpoint serves the tools of `werbot mcp`: `list_resources`, `ssh_exec`, `db_query`, `request_access`, `run_status` and `propose_plan` ([agents.md](agents.md#tools); `propose_plan` is also served over stdio, rules [below](#propose_plan)). Differences from stdio:
+The endpoint serves the tools of `werbot mcp`: `list_resources`, `ssh_exec`, `db_query`, `http_request`, `request_access`, `run_status` and `propose_plan` ([agents.md](agents.md#tools); `propose_plan` is also served over stdio, rules [below](#propose_plan)). Differences from stdio:
 
-- `ssh_exec` and `db_query` go through the gateway like any other session, over the server's internal entry. The gateway decides every command and query; a resource is never reached by the server itself.
-- Tool calls are recorded with `source` `server` (stdio and `agent run` report `client`). Arguments are masked by key as before.
+- `ssh_exec`, `db_query` and `http_request` go through the gateway like any other session, over the server's internal entry. The gateway decides every command, query and request; a resource is never reached by the server itself.
+- Tool calls are recorded with `source` `server` (stdio and `agent run` report `client`). Arguments are masked by key as before, and the body and headers of an `http_request` as in [agents.md](agents.md#http_request).
 - A call ends when the HTTP request ends: a client that disconnects cancels its running tool.
-- A `db_query` warm session holds one gateway session of the run until the run ends or the session is idle for 5 minutes. It counts toward the run's `max_concurrent` (default 4) and takes a relay stream slot (1000 per server).
+- A warm session of `db_query` or `http_request` holds one gateway session of the run until the run ends or the session is idle for 5 minutes. It counts toward the run's `max_concurrent` (default 4) and takes a relay stream slot (1000 per server).
 
 ## `propose_plan`
 
@@ -65,10 +65,12 @@ An agent that knows its steps asks once for the whole set, instead of waiting at
 | Input | Meaning |
 | --- | --- |
 | `reason` | Why the plan is needed, shown to approvers. |
-| `steps` | 1 to 50 steps in order. Each has `resource` and exactly one of `command` (an `ssh_exec` step) or `query` (a `db_query` step). |
+| `steps` | 1 to 50 steps in order. Each has `resource` and exactly one of `command` (an `ssh_exec` step), `query` (a `db_query` step) or `request` (an `http_request` step). |
 | `ttl` | How long the approved plan lasts, `1m` to `1h`; default `1h`. |
 
 The server evaluates every step as the gateway would and returns each step's `decision`: `allow`, `approval` or `deny`. With no `approval` step the result is `not_required` and nothing is stored. Otherwise it is `pending_approval` with an `approval_id` and a `url`; the agent polls `run_status` until the plan is no longer pending. Right after a server start the server's query classifier may still be warming up (or be busy); a plan with a `query` step then fails with the retryable tool error `unavailable: query classifier is warming up or busy, try again later: unavailable` instead of a decision: propose it again. Approvers decide on **Requests** like any other approval. A plan covers only its `approval` steps, as written; `allow` steps need nothing and `deny` steps stay denied. Rules for approvers and matching: [jit.md](jit.md#plan-approvals).
+
+A `request` step has `method`, `path` and, for a request with a body, `body_sha256`: the SHA-256 of the exact body bytes, 64 lower-case hex digits. Only `site` resources take it. `path` holds the whole query, including what the call will pass in `query`. The approved step covers one request: the same method, path, query and body on that resource. Where the preset of the site reads a body field to classify the path, the step is `deny`, because the plan has only the hash of the body; send the request itself and it asks for its own approval. A step whose text contains a value of the resource's credential never matches either: the approval keeps that value masked, so the request asks again.
 
 ## Limits and responses
 
@@ -106,7 +108,7 @@ location = /mcp {
 }
 ```
 
-Any replica can serve any request. The hash on the `Authorization` header sends one client to one replica, so its warm database sessions are reused. The access token changes every 10 minutes, so the client may move to another replica then; its warm sessions on the old one idle out after 5 minutes. Without the hash the endpoint still works, with a cold session more often.
+Any replica can serve any request. The hash on the `Authorization` header sends one client to one replica, so its warm sessions are reused. The access token changes every 10 minutes, so the client may move to another replica then; its warm sessions on the old one idle out after 5 minutes. Without the hash the endpoint still works, with a cold session more often.
 
 `werbot-server web` proxies exactly `/mcp` to the server ([web.md](web.md)). That proxy waits 30 seconds for response headers, so a tool call that sends no early headers fails through it with `503`. For long calls, point the client at the server URL (`WERBOT_PUBLIC_URL`) directly. Clients must use `WERBOT_PUBLIC_URL/mcp` in either case.
 

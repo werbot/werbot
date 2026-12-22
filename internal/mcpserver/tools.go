@@ -14,7 +14,7 @@ import (
 	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 )
 
-// ResourceCacheTTL is how long list_resources, ssh_exec and db_query reuse the resource list of a run.
+// ResourceCacheTTL is how long list_resources, ssh_exec, db_query and http_request reuse the resource list of a run.
 const ResourceCacheTTL = 60 * time.Second
 
 func (s *server) addTools() {
@@ -28,6 +28,12 @@ func (s *server) addTools() {
 		Description: "Run one statement on a database resource and return its rows, each value as text or null. " +
 			"A statement that needs an approval returns pending_approval: call again with the same resource and query once it is approved. " +
 			"An approval wait ends within 50 seconds; a wait that ends without the gateway's answer is an error that the statement may have run, not pending_approval."}, s.dbQuery)
+	addTool(s, &mcp.Tool{Name: "http_request", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)},
+		Description: "Send one HTTP request to a resource that list_resources shows with http_request; the gateway's policy decides each request. " +
+			"For cloud types path is an absolute https URL. Redirects are not followed: call again with the path of Location. " +
+			"The answer body is capped at 64 KiB; status ok means the resource or the gateway answered, so read http_status and message. " +
+			"A request that needs an approval returns pending_approval: call again with the same resource, method, path, query and body once it is approved, " +
+			"or submit a plan first."}, s.httpRequest, hideHTTPArgs)
 	addTool(s, &mcp.Tool{Name: "request_access", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false)},
 		Description: "Ask for access to a resource for a time (Go duration such as 2h; empty: the organization default)."}, s.requestAccess)
 	addTool(s, &mcp.Tool{Name: "run_status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
@@ -87,6 +93,7 @@ type resourceInfo struct {
 	AllowedClasses  []string          `json:"allowed_classes,omitempty"`
 	ApprovalClasses []string          `json:"approval_classes,omitempty"`
 	Requestable     bool              `json:"requestable"`
+	HTTPRequest     *HTTPToolOptions  `json:"http_request,omitempty"` // set: the resource accepts http_request
 }
 
 type resourcesOutput struct {
@@ -100,8 +107,12 @@ func (s *server) listResources(ctx context.Context, _ noInput) (resourcesOutput,
 	}
 	out := resourcesOutput{Resources: []resourceInfo{}}
 	for _, r := range rs {
-		out.Resources = append(out.Resources, resourceInfo{Name: r.GetName(), Type: r.GetType(), Kinds: r.GetKinds(), Labels: r.GetLabels(),
-			AllowedClasses: r.GetAllowedClasses(), ApprovalClasses: r.GetApprovalClasses(), Requestable: r.GetRequestable()})
+		info := resourceInfo{Name: r.GetName(), Type: r.GetType(), Kinds: r.GetKinds(), Labels: r.GetLabels(),
+			AllowedClasses: r.GetAllowedClasses(), ApprovalClasses: r.GetApprovalClasses(), Requestable: r.GetRequestable()}
+		if opt, ok := httpTypes[r.GetType()]; ok {
+			info.HTTPRequest = &opt
+		}
+		out.Resources = append(out.Resources, info)
 	}
 	return out, "ok", nil
 }

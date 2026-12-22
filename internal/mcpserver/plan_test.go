@@ -91,7 +91,7 @@ func TestProposePlanTool(t *testing.T) {
 
 	res, err := cs.ListTools(t.Context(), nil)
 	require.NoError(t, err)
-	assert.Len(t, res.Tools, 6)
+	assert.Len(t, res.Tools, 7)
 }
 
 // TestProposePlanToolNeedsRun: without a run propose_plan refuses before the API.

@@ -12,15 +12,15 @@ import (
 	"github.com/werbot/werbot/internal/mcpserver/dbquery"
 )
 
-// WarmIdle is how long the warm db_query and proxy sessions of a run stay
-// open without a call.
+// WarmIdle is how long the warm db_query, http_request and proxy sessions of a
+// run stay open without a call.
 const WarmIdle = 5 * time.Minute
 
 var errWarmClosed = errors.New("warm pool closed")
 
-// WarmPool keeps the warm sessions of each agent run: one dbquery.Pool and
-// one MCP client session per proxied resource, closed after idle without a
-// call. It is a cache of one replica, never state: a lost session opens
+// WarmPool keeps the warm sessions of each agent run: one dbquery.Pool,
+// which also holds the http_request streams, and one MCP client session per
+// proxied resource, closed after idle without a call. It is a cache of one replica, never state: a lost session opens
 // again on the next call.
 type WarmPool struct {
 	dial dbquery.Dialer

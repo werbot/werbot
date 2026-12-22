@@ -22,6 +22,7 @@ import (
 const (
 	werbotServices = 34 // services of werbot.v1
 	tunnelRPCs     = 28 // rpcs of gateway.v1 TunnelService
+	ownTools       = 7  // tools of mcpserver.NewServer, without proxy tools
 )
 
 var (
@@ -44,8 +45,10 @@ func TestAPIStabilityCoversProto(t *testing.T) {
 	require.Len(t, services, werbotServices)
 	rpcs := protoMatches(t, protoRPC, "../../proto/gateway/v1/tunnel.proto")
 	require.Len(t, rpcs, tunnelRPCs)
+	tools := serverTools(t)
+	require.Len(t, tools, ownTools)
 	goPkgs := []string{"github.com/werbot/werbot/sdk", "github.com/werbot/werbot/sdk/audit", "github.com/werbot/werbot/sdk/recordings", "github.com/werbot/werbot/sdk/secrets"}
-	for _, name := range slices.Concat(services, rpcs, serverTools(t), goPkgs) {
+	for _, name := range slices.Concat(services, rpcs, tools, goPkgs) {
 		assert.Contains(t, stable, "`"+name+"`", "stable surface does not name %s", name)
 	}
 
