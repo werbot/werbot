@@ -53,6 +53,7 @@ func TestTunnelUnaryCalls(t *testing.T) {
 
 func TestTunnelUnaryDeadline(t *testing.T) {
 	e := newTunnelEnv(t, nil, time.Hour)
+	e.c.callTimeout = 100 * time.Millisecond
 	start := time.Now()
 	_, err := e.c.StartSession(t.Context(), uuid.Nil, uuid.New(), netip.MustParseAddr("192.0.2.7"), KindTerminal, "", "", nil, nil, startArgs{}) // the fake hangs
 	require.Less(t, time.Since(start), time.Second)
@@ -109,7 +110,10 @@ func TestTunnelRenewSwapsCertificate(t *testing.T) {
 }
 
 func TestTunnelRenewsOnTimer(t *testing.T) {
-	e := newTunnelEnv(t, nil, time.Second) // the skewed NotBefore puts renewAt in the past
+	// The skewed NotBefore puts renewAt of such a certificate in the past. A
+	// lifetime of a second would not do: its NotAfter has whole seconds, so it can
+	// be over before the client connects.
+	e := newTunnelEnv(t, nil, 20*time.Second)
 	old := e.c.certs.Leaf().SerialNumber
 	e.run(t, nil)
 	require.Eventually(t, func() bool {
@@ -117,8 +121,8 @@ func TestTunnelRenewsOnTimer(t *testing.T) {
 		defer e.f.mu.Unlock()
 		n := len(e.f.peers)
 		return len(e.f.csrs) == 1 && n > 0 && e.f.peers[n-1].SerialNumber.Cmp(old) != 0
-	}, 2*time.Second, time.Millisecond)
-	require.Eventually(t, e.c.Connected, 2*time.Second, time.Millisecond)
+	}, 10*time.Second, time.Millisecond)
+	require.Eventually(t, e.c.Connected, 10*time.Second, time.Millisecond)
 }
 
 func TestPinHostKeyMismatch(t *testing.T) {

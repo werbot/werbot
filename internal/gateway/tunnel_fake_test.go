@@ -203,6 +203,7 @@ func (s *syncBuffer) String() string {
 }
 
 // tunnelEnv is a fake tunnel server and an enrolled client with fast test timings.
+// The limit of a call stays that of the gateway: load can use up a short one.
 type tunnelEnv struct {
 	f   *fakeTunnel
 	c   *tunnelClient
@@ -229,7 +230,7 @@ func newTunnelEnv(t *testing.T, plan func(n int) attempt, certTTL time.Duration)
 
 	e := &tunnelEnv{f: f, reg: metrics.NewRegistry(), log: &syncBuffer{}, dir: dir}
 	e.c = newTunnelClient(state{TunnelURL: tunnelURL}, roots, cs, e.reg, slog.New(slog.NewTextHandler(e.log, nil)))
-	e.c.heartbeatEvery, e.c.backoffMin, e.c.callTimeout = 50*time.Millisecond, 10*time.Millisecond, 100*time.Millisecond
+	e.c.heartbeatEvery, e.c.backoffMin = 50*time.Millisecond, 10*time.Millisecond
 	return e
 }
 
