@@ -48,7 +48,7 @@ type Proxy struct {
 	t0       time.Time      // the proxy's start, the zero of the lines' times
 	secrets  secretSet      // the credential values of the injection, for the log
 	hidden   *secretSet     // secrets of an agent's session, for its answers; nil for a person
-	answers  *answerMask    // of an agent's session; nil: the answers stream
+	answers  *answerMask    // of an agent's or a filtered session; nil: the answers stream
 	tr       *http.Transport
 	rp       *httputil.ReverseProxy
 }
@@ -129,10 +129,11 @@ type inbound struct {
 	verdict   dbproxy.Verdict
 	approved  bool // it goes out on an approval
 	assertion string
-	hidden    *secretSet // what the answer to an agent must not show: the credential and the assertion; nil for a person
+	hidden    *secretSet // what the answer to an agent must not show: the credential and the assertion; nil for a person without an output filter
 	err       string     // what the querylog line says went wrong
 	denied    bool       // refused by the gateway: the line says deny
 	frames    *frameConn // the frames of an upgraded connection
+	held      int64      // the bytes its answer has of the session's answerBuffer
 }
 
 // deny marks the querylog line of a request the gateway refuses with msg.
@@ -145,7 +146,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := &inbound{origin: origin{scheme: "http", host: r.Host}}
 	w, r, done := p.logged(w, r, in)
 	defer done()
-	if !p.admit(w, r, in) {
+	if !p.admit(w, r, in) || p.refuseFrames(w, r, in) {
 		return
 	}
 	if r.TLS != nil {
@@ -164,6 +165,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		in.hidden = p.hidden.with(in.assertion)
 		w = agentWriter{w, in.hidden}
 	}
+	defer p.answers.release(in)
 	p.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), inboundKey{}, in)))
 }
 

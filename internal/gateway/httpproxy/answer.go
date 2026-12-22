@@ -17,20 +17,28 @@ import (
 const sniffLen = 512
 
 // answerMask masks the answers of an agent's session: the fields the preset
-// names (paths) and what the session's output masking hides (mask). It is nil
-// for a person and for an agent with nothing to mask, whose answers stream.
+// names (paths) and what the session's output masking hides (mask). Then it
+// passes them through the session's output filter, a person's too. It is nil
+// for a session with nothing to mask and no filter, whose answers stream.
 type answerMask struct {
 	paths  maskPaths
 	mask   func([]byte) []byte
-	limit  int64      // of an answer that is masked, in bytes
-	hidden *secretSet // of the request, set by of
+	filter *gateway.Filter // nil: no filter applies
+	limit  int64           // the agent's, of an answer that is masked or filtered, in bytes
+	buffer *answerBuffer   // of the session
+	hidden *secretSet      // of the request, set by of
+	held   *int64          // the bytes of buffer the request has, set by of
 }
 
 func newAnswerMask(paths []string, h gateway.SessionHooks) *answerMask {
-	if h.Limits == nil || len(paths) == 0 && h.Mask == nil {
+	if h.Filter == nil && (h.Limits == nil || len(paths) == 0 && h.Mask == nil) {
 		return nil
 	}
-	return &answerMask{paths: splitPaths(paths), mask: h.Mask, limit: h.Limits.MaxResultBytes}
+	m := &answerMask{filter: h.Filter, limit: noLimit, buffer: new(answerBuffer)}
+	if h.Limits != nil {
+		m.paths, m.mask, m.limit = splitPaths(paths), h.Mask, h.Limits.MaxResultBytes
+	}
+	return m
 }
 
 // of is m for the answer to in: its assertion is masked in a body wherever the
@@ -39,8 +47,11 @@ func (m *answerMask) of(in *inbound) *answerMask {
 	if m == nil {
 		return nil
 	}
+	if in.hidden == nil { // a person's under the output filter: a refusal has nothing to hide
+		in.hidden = new(secretSet)
+	}
 	out := *m
-	out.hidden = in.hidden
+	out.hidden, out.held = in.hidden, &in.held
 	if a := []byte(in.assertion); m.mask != nil && len(a) > 0 {
 		out.mask = func(b []byte) []byte {
 			if bytes.Contains(b, a) {
@@ -63,11 +74,17 @@ func (m *answerMask) request(pr *httputil.ProxyRequest) {
 	pr.Out.Header.Del("If-Range")
 }
 
-// apply masks the body of resp, whatever its status. A body no secret can be
-// found in (binary content) passes as it comes; one that would have to be
-// masked and cannot be is a refusedAnswer, and nothing of it is passed on.
+// apply masks and filters the body of resp, whatever its status. A body no
+// secret can be found in (binary content) passes as it comes, but not under the
+// output filter; one that would have to be masked or filtered and cannot be is a
+// refusedAnswer, and nothing of it is passed on.
 func (m *answerMask) apply(resp *http.Response) error {
-	if m == nil || bodyless(resp) {
+	if m == nil {
+		return nil
+	}
+	if bodyless(resp) { // over HTTP/2 the transport hands on what the application sends all the same
+		_ = resp.Body.Close()
+		resp.Body, resp.Trailer = http.NoBody, nil
 		return nil
 	}
 	mt, err := m.mediaType(resp)
@@ -75,34 +92,37 @@ func (m *answerMask) apply(resp *http.Response) error {
 		return err
 	}
 	switch jsonLike := strings.Contains(mt, "json"); {
-	case frames(mt, resp), !jsonLike && isBinary(mt, resp):
+	case frames(mt, resp):
 		return nil
+	case !jsonLike && isBinary(mt, resp):
+		return m.binary(resp)
 	case jsonLike:
-		return m.replace(resp, m.json)
+		return m.replace(resp, m.filtered(resp, true, m.json))
 	}
-	return m.replace(resp, func(b []byte) ([]byte, error) {
+	return m.replace(resp, m.filtered(resp, false, func(b []byte) ([]byte, error) {
 		if bytes.IndexByte(b, 0) >= 0 { // UTF-16 or no text at all: a secret would not be found
 			return nil, unmaskable(m.format(resp))
 		}
 		return maskText(b, m.paths, m.mask), nil
-	})
+	}))
 }
 
-// bodyless reports an answer that has no body, whatever its headers say.
+// bodyless reports an answer that has no body, whatever its headers say. An
+// upgrade has one, its frames, whatever the method of the request.
 func bodyless(resp *http.Response) bool {
-	return resp.Body == http.NoBody || resp.Request.Method == http.MethodHead ||
-		resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified
+	return resp.StatusCode != http.StatusSwitchingProtocols && (resp.Body == http.NoBody || resp.Request.Method == http.MethodHead ||
+		resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified)
 }
 
 // frames reports an answer that is a sequence of protocol frames.
 func frames(mt string, resp *http.Response) bool {
-	return resp.StatusCode == http.StatusSwitchingProtocols || strings.HasPrefix(mt, "application/grpc")
+	return resp.StatusCode == http.StatusSwitchingProtocols || isGRPC(mt)
 }
 
 // mediaType is the media type of resp, "" when it names none. An answer that
 // cannot be masked by its form is a refusedAnswer: encoded, a part of a body,
-// of several parts, of a type that cannot be read or, when the preset names
-// fields, in frames.
+// of several parts, of a type that cannot be read, in frames when the preset
+// names fields, or one the output filter cannot read.
 func (m *answerMask) mediaType(resp *http.Response) (string, error) {
 	if ce := encoding(resp.Header); ce != "" {
 		return "", unmaskable(ce)
@@ -114,7 +134,7 @@ func (m *answerMask) mediaType(resp *http.Response) (string, error) {
 		return "", unmaskable("")
 	case resp.StatusCode == http.StatusPartialContent:
 		return "", unmaskable("partial content")
-	case strings.HasPrefix(mt, "multipart/"), len(m.paths) > 0 && frames(mt, resp):
+	case strings.HasPrefix(mt, "multipart/"), len(m.paths) > 0 && frames(mt, resp), m.unfilterable(mt, resp):
 		return "", unmaskable(m.format(resp))
 	}
 	return mt, nil
@@ -165,20 +185,19 @@ func (m *answerMask) json(b []byte) ([]byte, error) {
 	return out, nil
 }
 
-// replace makes f of the whole body the body of resp, without trailers. An
-// answer past the limit is a refusedAnswer.
+// replace makes f of the whole body the body of resp, without trailers.
 func (m *answerMask) replace(resp *http.Response, f func([]byte) ([]byte, error)) error {
-	b, err := io.ReadAll(io.LimitReader(resp.Body, m.limit+1))
+	b, err := m.read(resp)
 	if err != nil {
 		return err
-	}
-	if int64(len(b)) > m.limit {
-		return overLimit(m.limit)
 	}
 	if len(b) > 0 {
 		if b, err = f(b); err != nil {
 			return err
 		}
+	}
+	if err = m.hold(int64(len(b))); err != nil { // it may have become longer
+		return err
 	}
 	_ = resp.Body.Close()
 	resp.Body, resp.ContentLength, resp.TransferEncoding, resp.Trailer = io.NopCloser(bytes.NewReader(b)), int64(len(b)), nil, nil

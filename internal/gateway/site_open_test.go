@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"log/slog"
+	"net/http"
 	"net/netip"
 	"testing"
 	"time"
@@ -15,12 +16,13 @@ import (
 // these pipeline tests (the real one imports this package): it has the same
 // registration traits, checked on the real connector in
 // siteconnector.TestSiteConnectorTraits: kinds http and stream, TargetDialer,
-// HTTPConnector, no FiltersOutput.
+// HTTPConnector, FiltersOutput.
 type siteDouble struct{ webConn }
 
-func (siteDouble) Type() string  { return "site" }
-func (siteDouble) Kinds() []Kind { return []Kind{KindHTTP, KindStream} }
-func (siteDouble) DialsTarget()  {}
+func (siteDouble) Type() string   { return "site" }
+func (siteDouble) Kinds() []Kind  { return []Kind{KindHTTP, KindStream} }
+func (siteDouble) DialsTarget()   {}
+func (siteDouble) FiltersOutput() {}
 
 func init() { RegisterConnector(siteDouble{webConn{h: theWebHandler}}) }
 
@@ -48,9 +50,10 @@ func (e *httpEnv) setSite(t *testing.T, policies, upstream string) {
 	}
 }
 
-// A PII rule on a site is refused before the server starts it: the type has
-// no FiltersOutput marker, for http and for stream sessions alike.
-func TestSitePIIUnsupported(t *testing.T) {
+// A site under a PII rule opens with the session's output filter, whose failure
+// ends the session pii_filter_failed; an http session of a type without the
+// FiltersOutput marker stays refused before the server starts it.
+func TestSiteOutputFilter(t *testing.T) {
 	spy := &filterSpy{}
 	e := newSiteEnv(t)
 	e.p.cfg.Runtime = NewRuntime(e.reg, slog.New(slog.DiscardHandler))
@@ -62,11 +65,23 @@ func TestSitePIIUnsupported(t *testing.T) {
 	e.p.abort(s)
 
 	spy.tags()
-	starts := e.ctl.startCalls
-	_, err = e.p.Open(t.Context(), e.req("app"))
+	s, err = e.p.Open(t.Context(), e.req("app"))
+	require.NoError(t, err)
+	require.NotNil(t, s.filter)
+	assert.Same(t, s.filter, e.p.hooks(s).Filter, "the connector gets it")
+	_, done := e.run(t, s)
+	require.Equal(t, http.StatusOK, getPath(s.HTTP.Handler, "/").Code)
+	require.ErrorIs(t, s.filter.Fail(), ErrFilterFailed)
+	<-done
+	assert.Equal(t, []string{EndReasonFilterFailed}, e.waitEnds(t, s.ID))
+
+	web := newHTTPEnv(t)
+	web.p.cfg.Runtime = e.p.cfg.Runtime
+	starts := web.ctl.startCalls
+	_, err = web.p.Open(t.Context(), web.req("web"))
 	require.ErrorIs(t, err, ErrFilterUnsupported)
-	assert.Equal(t, starts, e.ctl.startCalls, "not started")
-	requireDenials(t, e.p, "pii_unsupported")
+	assert.Equal(t, starts, web.ctl.startCalls, "not started")
+	requireDenials(t, web.p, "pii_unsupported")
 }
 
 // A session-gate rule on a site is refused: an http session cannot wait for

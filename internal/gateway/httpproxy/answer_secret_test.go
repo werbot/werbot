@@ -136,3 +136,21 @@ func TestAssertionMaskedForAgent(t *testing.T) {
 		})
 	}
 }
+
+// A request adds its assertion to a copy: the set all requests of the session
+// share stays as it is, also where its slice has room for one more value.
+func TestSecretSetWithKeepsShared(t *testing.T) {
+	room := append(make([]string, 0, 4), "one", "two")
+	for name, long := range map[string][]string{"room": room, "no room": {"one", "two"}, "empty": nil} {
+		t.Run(name, func(t *testing.T) {
+			shared := secretSet{long: long, short: []string{"abc"}, longest: 3}
+			whole := append([]string(nil), long[:cap(long)]...)
+			first, second := shared.with("first"), shared.with("second")
+			assert.Equal(t, "[masked] second", first.text("first second"), "positive control: each copy has its own")
+			assert.Equal(t, "first [masked]", second.text("first second"))
+			assert.Equal(t, secretSet{long: long, short: []string{"abc"}, longest: 3}, shared)
+			assert.Equal(t, whole, append([]string(nil), long[:cap(long)]...), "nor is the room written to")
+			assert.Same(t, &shared, shared.with(""), "nothing to add")
+		})
+	}
+}

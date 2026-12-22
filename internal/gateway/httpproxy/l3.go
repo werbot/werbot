@@ -75,6 +75,9 @@ func (p *Proxy) check(w http.ResponseWriter, r *http.Request, in *inbound) bool 
 	in.text = op.Text
 	in.verdict, _ = p.guard.Check(r.Context(), op) // never an error
 	if len(in.verdict.Obligations) > 0 {
+		if p.refuseFrames(w, r, in) {
+			return false
+		}
 		body, ok := in.body(w, r)
 		if !ok {
 			return false
@@ -120,10 +123,8 @@ func (p *Proxy) request(r *http.Request, path string) sitequery.Request {
 // queryFields are the policy fields of a site request (the type's
 // QueryContext).
 func queryFields(r *http.Request, req sitequery.Request) map[string]any {
-	contentType, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
-	contentType = strings.ToLower(strings.TrimSpace(contentType))
-	grpcMethod := ""
-	if strings.HasPrefix(contentType, "application/grpc") {
+	contentType, grpcMethod := requestType(r), ""
+	if isGRPC(contentType) {
 		grpcMethod = req.Path
 	}
 	return map[string]any{
@@ -132,6 +133,15 @@ func queryFields(r *http.Request, req sitequery.Request) map[string]any {
 		"is_websocket": req.WebSocket, "grpc_method": grpcMethod,
 	}
 }
+
+// requestType is the media type of the body of r, in lower case.
+func requestType(r *http.Request) string {
+	contentType, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
+	return strings.ToLower(strings.TrimSpace(contentType))
+}
+
+// isGRPC reports a media type of gRPC or gRPC-Web.
+func isGRPC(mediaType string) bool { return strings.HasPrefix(mediaType, "application/grpc") }
 
 // queryKeys are the sorted keys of the query raw. One that does not parse is
 // split at "&" and ";", a key that does not decode as it is: a rule on a key

@@ -110,8 +110,8 @@ func (b *lockedBuf) Write(p []byte) (int, error) {
 
 // The connector is what the pipeline tests assume of the type: http and
 // stream kinds as on the server, a TargetDialer (the embedded gateway checks
-// the upstream before StartSession), an HTTPConnector, and no FiltersOutput
-// marker (a PII rule on a site is refused, pii_unsupported).
+// the upstream before StartSession), an HTTPConnector, and marked FiltersOutput
+// (a site under a PII rule opens; the proxy filters its answers).
 func TestSiteConnectorTraits(t *testing.T) {
 	c := New()
 	assert.Equal(t, "site", c.Type())
@@ -136,13 +136,27 @@ func TestSiteConnectorTraits(t *testing.T) {
 		"Transport":       asserts[interface{ Transport() string }](gc),
 	}
 	assert.Equal(t, map[string]bool{
-		"TargetDialer": true, "HTTPConnector": true, "FiltersOutput": false, "GateNotifier": false, "PreSession": false,
+		"TargetDialer": true, "HTTPConnector": true, "FiltersOutput": true, "GateNotifier": false, "PreSession": false,
 		"ConsoleServer": false, "Warmer": false, "Prober": false, "ReadonlyChecker": false, "Transport": false,
 	}, traits)
 	got, ok := gateway.LookupConnector("site")
 	require.True(t, ok, "registered at import")
 	assert.IsType(t, c, got)
 }
+
+// The marker holds: the proxy gets the session's output filter.
+func TestSiteAnswerFiltered(t *testing.T) {
+	assert.Equal(t, "pong", serve(t, newEnv(t, nil, nil), gateway.SessionHooks{}, http.MethodGet, "/").Body.String())
+	h := gateway.SessionHooks{Filter: gateway.NewFilter(starFilter{})}
+	assert.Equal(t, "****", serve(t, newEnv(t, nil, nil), h, http.MethodGet, "/").Body.String())
+}
+
+// starFilter hides every cell.
+type starFilter struct{}
+
+func (starFilter) Stream(io.Writer) io.WriteCloser { panic("not a stream") }
+func (starFilter) Cell(_ string, v []byte) []byte  { return bytes.Repeat([]byte("*"), len(v)) }
+func (starFilter) JSON(v []byte) ([]byte, error)   { return v, nil }
 
 func asserts[T any](c gateway.Connector) bool { _, ok := c.(T); return ok }
 

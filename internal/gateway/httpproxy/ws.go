@@ -18,6 +18,7 @@ const (
 	errWebSocket = "werbot: websocket is not allowed"
 	errUpgrade   = "werbot: upgrade is not allowed"
 	errOrigin    = "werbot: access denied"
+	errFiltered  = "werbot: output filter does not support websocket or grpc"
 )
 
 // refusal is why a request is refused before the upstream is called, ""
@@ -65,6 +66,17 @@ func ownOrigin(r *http.Request) bool {
 // isUpgrade reports whether r asks to switch protocols.
 func isUpgrade(r *http.Request) bool {
 	return httpguts.HeaderValuesContainsToken(r.Header["Connection"], "Upgrade")
+}
+
+// refuseFrames answers r (true) when the answer to it would be frames, of a
+// WebSocket or gRPC, and the session has an output filter, which cannot read
+// them. It comes after the policy, whose denial stands, and before an approval.
+func (p *Proxy) refuseFrames(w http.ResponseWriter, r *http.Request, in *inbound) bool {
+	if p.cfg.Hooks.Filter == nil || !isUpgrade(r) && !isGRPC(requestType(r)) {
+		return false
+	}
+	in.refuse(w, http.StatusForbidden, ErrorBody{Error: errFiltered})
+	return true
 }
 
 // rewriteOrigin sets the Origin of a checked request (an upgrade or an

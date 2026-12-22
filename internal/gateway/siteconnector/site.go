@@ -48,6 +48,10 @@ func (*Connector) Kinds() []gateway.Kind { return []gateway.Kind{gateway.KindHTT
 // connector reaches it only through Session.Dial.
 func (*Connector) DialsTarget() {}
 
+// FiltersOutput marks the body of every answer as passing the session's output
+// filter whole; the proxy refuses an answer that cannot.
+func (*Connector) FiltersOutput() {}
+
 // Handler is the proxy of the session to its upstream; Run closes it when the
 // session ends.
 func (*Connector) Handler(ctx context.Context, s *gateway.Session) (http.Handler, error) {

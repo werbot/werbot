@@ -37,7 +37,8 @@ func (in *inbound) refuse(w http.ResponseWriter, status int, b ErrorBody) {
 	writeError(w, status, b)
 }
 
-// refusedAnswer is why an answer of the upstream is not passed on to an agent.
+// refusedAnswer is why an answer of the upstream is not passed on, to an agent or
+// under the session's output filter.
 type refusedAnswer string
 
 func (e refusedAnswer) Error() string { return string(e) }
@@ -59,8 +60,8 @@ func overLimit(limit int64) error {
 
 // failed answers 502 for a request the upstream did not answer, or not in a
 // way that can be passed on. An upstream error is not shown nor logged (it
-// names only the upstream address); a refused answer, always an agent's, is
-// named without the credential.
+// names only the upstream address); a refused answer is named without what an
+// agent must not see.
 func failed(w http.ResponseWriter, r *http.Request, err error) {
 	in := r.Context().Value(inboundKey{}).(*inbound)
 	if refused, ok := errors.AsType[refusedAnswer](err); ok {
