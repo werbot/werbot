@@ -22,10 +22,12 @@ type free struct{ connectortest.PDP }
 func (*free) QueryProfile(gateway.AccessRequest) gateway.QueryProfile { return gateway.QueryProfile{} }
 
 // serve sends one request through the handler of e under the hooks h and
-// closes it, so the querylog is complete.
+// closes it, so the querylog is complete. The assertion is there as in every
+// session of a site.
 func serve(t *testing.T, e *env, h gateway.SessionHooks, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	e.s.Kind = gateway.KindHTTP
+	h.Assertion = assertion
 	hd, err := New().Handler(gateway.WithHooks(t.Context(), h), e.s)
 	require.NoError(t, err)
 	w := httptest.NewRecorder()

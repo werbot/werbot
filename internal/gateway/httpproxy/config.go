@@ -2,6 +2,7 @@ package httpproxy
 
 import (
 	"crypto/tls"
+	"net/http"
 	"net/url"
 
 	"github.com/werbot/werbot/internal/gateway"
@@ -13,10 +14,16 @@ type Config struct {
 	Upstream  *url.URL    // from site.Upstream: https, http or h2c, with an explicit port
 	TLS       *tls.Config // of an https upstream (UpstreamTLS); nil: verified against the system roots
 	Injection Injection
-	// JWT sets AssertionHeader to the value of Assertion on every request;
-	// an Assertion error answers 503 without calling the upstream.
+	// JWT sets JWTHeader ("" is AssertionHeader) to the value of Assertion on
+	// every request, in Authorization as a bearer token; an Assertion error
+	// answers 503 without calling the upstream.
 	JWT       bool
+	JWTHeader string
 	Assertion func() (string, error)
+	// SetHeaders are set on every request, in place of a header of the same name
+	// that the credential sets. StripExtra must name each: the client may send
+	// another spelling.
+	SetHeaders http.Header
 	// PassAuthorization lets the client's Authorization through, except a
 	// local port token; an injected credential replaces it.
 	PassAuthorization bool

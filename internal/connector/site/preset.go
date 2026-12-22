@@ -48,6 +48,12 @@ func AppRole(cfg *sitev1.Config, p presets.Preset, teamIDs []uuid.UUID) string {
 	return p.RoleMap.Default
 }
 
+// HeaderValue reports whether every application reads v from a header as it
+// was sent: printable ASCII without a space at an end, which a reader cuts off.
+func HeaderValue(v string) bool {
+	return v != "" && v == strings.TrimSpace(v) && !strings.ContainsFunc(v, func(r rune) bool { return r < ' ' || r > '~' })
+}
+
 // HeaderSSOUnverified reports whether cfg signs users in with an identity
 // header that nothing lets the application verify: neither a shared secret
 // (a preset of check "secret" with a primary credential of kind headers) nor
@@ -125,6 +131,9 @@ func validateRoleRules(c *sitev1.Config, p presets.Preset) error {
 	for _, r := range rules {
 		if err := validateRoleRule(r, p.RoleMap.Roles); err != nil {
 			return err
+		}
+		if p.SSOMode == presets.ModeHeader && !HeaderValue(r.GetRole()) {
+			return errors.New("site: invalid role_rules role: a header takes printable ASCII without a space at an end")
 		}
 	}
 	return nil

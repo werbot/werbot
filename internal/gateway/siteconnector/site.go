@@ -16,7 +16,6 @@ import (
 
 	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	"github.com/werbot/werbot/internal/connector/site"
-	"github.com/werbot/werbot/internal/connector/site/presets"
 	"github.com/werbot/werbot/internal/connector/site/sitequery"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
@@ -92,7 +91,10 @@ func newProxy(ctx context.Context, s *gateway.Session) (*httpproxy.Proxy, error)
 	if err != nil {
 		return nil, err
 	}
-	preset, _ := presets.Lookup(c.GetPreset()) // no preset masks no field and has no budget
+	preset, _ := site.PresetOf(&c) // without one nobody is signed in, no field is masked and there is no budget
+	if err := signOn(&cfg, preset, &c, s); err != nil {
+		return nil, err
+	}
 	cfg.Hooks, cfg.BodyField, cfg.MaskJSON = gateway.HooksFrom(ctx), classifier.BodyField, preset.MaskJSON
 	cfg.Budget = httpproxy.SharedLimiter(s.Resource.ID, httpproxy.Budget(preset.Budget))
 	// The presets share operation texts, not classes: each has its own cache.
@@ -121,7 +123,7 @@ func proxyConfig(ctx context.Context, s *gateway.Session, c *sitev1.Config) (htt
 		Upstream: u, TLS: tc, Injection: httpproxy.InjectionFor(s.Secret),
 		PassAuthorization: c.GetPassAuthorization(), LogBodies: c.GetLogBodies(), AllowWebSocket: c.GetAllowWebsocket(),
 	}
-	if c.GetJwt() {
+	if site.UsesJWT(c) {
 		fetch := gateway.HooksFrom(ctx).Assertion
 		if fetch == nil {
 			return httpproxy.Config{}, errors.New("site: jwt needs the assertion hook")

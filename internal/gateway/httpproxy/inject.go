@@ -1,6 +1,7 @@
 package httpproxy
 
 import (
+	"cmp"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -101,6 +102,16 @@ func headersOf(mode string, v []byte) (http.Header, error) {
 		return h, nil
 	}
 	return nil, fmt.Errorf("httpproxy: unknown injection mode %q", mode)
+}
+
+// setAssertion sets the assertion a in the header the application reads it
+// from.
+func (cfg *Config) setAssertion(h http.Header, a string) {
+	name := cmp.Or(cfg.JWTHeader, AssertionHeader)
+	if name == "Authorization" {
+		a = "Bearer " + a
+	}
+	h.Set(name, a)
 }
 
 // UpstreamTLS is the TLS configuration of the upstream u: verified

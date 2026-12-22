@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"net/textproto"
 	"slices"
 	"strings"
 	"sync"
@@ -213,11 +214,33 @@ func redact(text, kind string, values [][]byte) string {
 	return text
 }
 
-// Values are the values of the credential that must never be shown,
-// longest first: each header value of a headers credential (a JSON object
-// of strings, a basic or cookie credential by httpValues), else the whole
-// value; none when it is empty.
+// headerKinds are the credentials an HTTP upstream gets in a header, or could
+// send back in one: a value in a header loses the white space at its ends.
+var headerKinds = []string{"headers", "basic", "cookie", "api_key", "bearer", "assertion"}
+
+// Values are the values of the credential that must never be shown, longest
+// first; one of headerKinds has each value with and without the white space at
+// its ends.
 func (s Secret) Values() [][]byte {
+	out := s.values()
+	if !slices.Contains(headerKinds, s.Kind) {
+		return out
+	}
+	for _, v := range out {
+		t := textproto.TrimBytes(v)
+		if len(t) == len(v) || len(t) == 0 || s.Kind == "cookie" && len(t) < mask.MinSecretLen {
+			continue
+		}
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
+	return out
+}
+
+// values are the values of the credential as it is stored: each header value
+// of a headers credential (a JSON object of strings), those of a basic or
+// cookie credential by httpValues, else the whole value; none when it is empty.
+func (s Secret) values() [][]byte {
 	if out, ok := httpValues(connector.CredentialKind(s.Kind), s.Value); ok {
 		return out
 	}
@@ -229,7 +252,6 @@ func (s Secret) Values() [][]byte {
 				out = append(out, []byte(v))
 			}
 		}
-		slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
 		return out
 	}
 	if len(s.Value) == 0 {

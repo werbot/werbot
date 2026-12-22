@@ -59,6 +59,7 @@ func TestSiteValidatePreset(t *testing.T) {
 		"32 rules":             cfg("grafana", many(32)),
 		"canonical team id":    cfg("grafana", team(hexTeam)),
 		"pass authorization":   cfg("grafana", passAuth),
+		"role in a header":     cfg("netbox", ack, rules(rule(opsTeam, "network ops"))),
 	} {
 		assert.NoError(t, Validate(c), name)
 	}
@@ -81,6 +82,8 @@ func TestSiteValidatePreset(t *testing.T) {
 		"team id, braced":     {cfg("grafana", team("{"+hexTeam+"}")), "invalid role_rules team_id"},
 		"team id, undashed":   {cfg("grafana", team(strings.ReplaceAll(hexTeam, "-", ""))), "invalid role_rules team_id"},
 		"team id, upper case": {cfg("grafana", team(strings.ToUpper(hexTeam))), "invalid role_rules team_id"},
+		"role unfit for a header": {cfg("netbox", ack, rules(rule(devTeam, "network"), rule(opsTeam, "сеть"))),
+			"invalid role_rules role: a header takes printable ASCII without a space at an end"},
 		"JWT in Authorization": {cfg("kibana", passAuth),
 			"preset kibana sends the JWT in Authorization; pass_authorization must be off"},
 		"claims without jwt": {cfg("prometheus", func(c *sitev1.Config) { c.JwtClaims = []string{"email"} }), "jwt_claims need jwt"},
@@ -99,6 +102,16 @@ func TestValidateRoleText(t *testing.T) {
 	assert.NoError(t, ok(strings.Repeat("ё", 64)))
 	for _, role := range []string{"", strings.Repeat("r", 65), "a\nb", "a\x00", "a\xff"} {
 		assert.ErrorContains(t, ok(role), "invalid role_rules role", "%q", role)
+	}
+}
+
+// A header carries only a value that every application reads as it was sent.
+func TestHeaderValue(t *testing.T) {
+	for _, v := range []string{"alice", "a.b+c@example.test", "Alice Smith", "~", "!"} {
+		assert.True(t, HeaderValue(v), "%q", v)
+	}
+	for _, v := range []string{"", " ", " alice", "alice ", "a\nb", "a\rb", "a\tb", "a\x00", "a\x7f", "\u0430lice", "a\xff"} {
+		assert.False(t, HeaderValue(v), "%q", v)
 	}
 }
 

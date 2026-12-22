@@ -53,9 +53,11 @@ func headersOfAnswer(t *testing.T, p *Proxy, upgrade bool) http.Header {
 	require.NoError(t, err)
 	res, err := (&http.Transport{DisableKeepAlives: true}).RoundTrip(r)
 	require.NoError(t, err)
-	defer res.Body.Close() //nolint:errcheck // test connection
-	_, err = io.Copy(io.Discard, res.Body)
-	require.NoError(t, err)
+	defer res.Body.Close()                               //nolint:errcheck // test connection
+	if res.StatusCode != http.StatusSwitchingProtocols { // else it is the connection
+		_, err = io.Copy(io.Discard, res.Body)
+		require.NoError(t, err)
+	}
 	add(res.Header)
 	add(res.Trailer)
 	return all

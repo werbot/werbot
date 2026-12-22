@@ -17,6 +17,16 @@ import (
 
 const errNotReady = "werbot: gateway is not ready, try again later"
 
+// AnswerMark with the value GatewayMark is on every answer the gateway's
+// handler of an http session writes itself; those net/http writes before the
+// handler (400, 417, 431, "OPTIONS *") have none. The gateway takes that header
+// off the application's answers, which could have the same texts; http_request
+// (internal/mcpserver) reads it.
+const AnswerMark = "Werbot-Answer"
+
+// GatewayMark is the value of AnswerMark.
+const GatewayMark = "gateway"
+
 // errNoHandler ends a session whose connector gave no handler.
 var errNoHandler = errors.New("gateway: the connector gave no http handler")
 
@@ -161,6 +171,7 @@ func (h *httpServing) leave() {
 func (h *httpServing) wrap(sctx context.Context, hd http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.enter() {
+			w.Header().Set(AnswerMark, GatewayMark)
 			http.Error(w, errNotReady, http.StatusServiceUnavailable)
 			return
 		}

@@ -4,9 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
+	"github.com/werbot/werbot/internal/connector/site"
+	"github.com/werbot/werbot/internal/connector/site/presets"
 )
 
 const (
@@ -131,8 +137,9 @@ func (a *activeSessions) reevaluated(id uuid.UUID, version string, req AccessReq
 // terminal or exec session; a stream or datagram session opened by the old name
 // fails the target check and ends with access_revoked) with the preset the
 // session runs by, the membership and teams of the user (when the snapshot
-// lists them), the stream or datagram target and the PDP at now, for the
-// connection and then for the command of the session.
+// lists them) with the application role the session sends in a header, the
+// stream or datagram target and the PDP at now, for the connection and then for
+// the command of the session.
 func recheck(pol *Policy, e evaluation, now time.Time) (AccessRequest, bool) {
 	req := e.req
 	res, ok := pol.resourceByID(req.Resource.ID)
@@ -140,7 +147,7 @@ func recheck(pol *Policy, e evaluation, now time.Time) (AccessRequest, bool) {
 		return req, false
 	}
 	req.Resource, req.Time = res, now
-	if req.User, ok = pol.withTeams(req.User); !ok {
+	if req.User, ok = pol.withTeams(req.User); !ok || !sameHeaderRole(e.req, req) {
 		return req, false
 	}
 	if !targetAllowed(res, e) {
@@ -166,6 +173,31 @@ func presetOf(config []byte) string {
 	}
 	_ = json.Unmarshal(config, &c) // the server validated it; the connector refuses a config it cannot read
 	return c.Preset
+}
+
+// sameHeaderRole reports whether the user of a session has the application role
+// in now that they had in was. A connector puts it into the headers of a site
+// when the session starts. Only a change of the teams or the config of a site
+// is read.
+func sameHeaderRole(was, now AccessRequest) bool {
+	return now.Resource.Type != site.TypeName ||
+		slices.Equal(was.User.TeamIDs, now.User.TeamIDs) && bytes.Equal(was.Resource.Config, now.Resource.Config) ||
+		headerRole(was) == headerRole(now)
+}
+
+// headerRole is the application role of the user of r on a site whose preset
+// signs in by headers; "" for none and for any other preset (a JWT is renewed
+// with the role of the time).
+func headerRole(r AccessRequest) string {
+	var c sitev1.Config
+	if protojson.Unmarshal(r.Resource.Config, &c) != nil { // no session starts on such a config
+		return ""
+	}
+	p, _ := site.PresetOf(&c)
+	if p.SSOMode != presets.ModeHeader {
+		return ""
+	}
+	return site.AppRole(&c, p, r.User.TeamIDs)
 }
 
 // limits are the idle timeout and max duration of a kind of session on r; an

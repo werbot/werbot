@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/dbproxy"
 )
 
@@ -24,7 +25,23 @@ type ErrorBody struct {
 	ApprovalURL string   `json:"approval_url,omitempty"`
 }
 
+// dropMark deletes the application's copies of gateway.AnswerMark from h.
+func dropMark(h http.Header) {
+	for k := range h {
+		if matchName(k, gateway.AnswerMark) {
+			delete(h, k)
+		}
+	}
+}
+
+// writeText answers with a text of the gateway.
+func writeText(w http.ResponseWriter, status int, text string) {
+	w.Header().Set(gateway.AnswerMark, gateway.GatewayMark)
+	http.Error(w, text, status)
+}
+
 func writeError(w http.ResponseWriter, status int, b ErrorBody) {
+	w.Header().Set(gateway.AnswerMark, gateway.GatewayMark)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
@@ -70,13 +87,13 @@ func failed(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	in.err = errUnavailable
-	http.Error(w, errUnavailable, http.StatusBadGateway)
+	writeText(w, http.StatusBadGateway, errUnavailable)
 }
 
 // refusePath answers a request whose target has no path with one reading.
 func (in *inbound) refusePath(w http.ResponseWriter) bool {
 	in.deny(errAmbiguousPath)
-	http.Error(w, errAmbiguousPath, http.StatusBadRequest)
+	writeText(w, http.StatusBadRequest, errAmbiguousPath)
 	return false
 }
 

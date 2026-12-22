@@ -57,6 +57,9 @@ func (w *countWriter) WriteHeader(code int) {
 	if code >= 200 || code == http.StatusSwitchingProtocols {
 		w.status = code
 	}
+	if code < 200 { // a 1xx answer is the application's, over HTTP/2 a 101 too, and ReverseProxy passes it on without modifyResponse
+		dropMark(w.Header())
+	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
@@ -73,7 +76,8 @@ func (w *countWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // watchBody marks the request truncated when the upstream's body breaks
 // before its end and the client is still there. Close masks the trailers for
-// an agent: they are complete then, and ReverseProxy copies them after it.
+// an agent and drops the mark from them: they are complete then, and
+// ReverseProxy copies them after it.
 type watchBody struct {
 	io.ReadCloser
 	resp *http.Response
@@ -91,6 +95,7 @@ func (b *watchBody) Read(p []byte) (int, error) {
 func (b *watchBody) Close() error {
 	err := b.ReadCloser.Close()
 	b.in.hidden.headers(b.resp.Trailer)
+	dropMark(b.resp.Trailer)
 	return err
 }
 

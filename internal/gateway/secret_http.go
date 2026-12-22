@@ -2,18 +2,16 @@ package gateway
 
 import (
 	"encoding/base64"
-	"slices"
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/connector/site"
 	"github.com/werbot/werbot/internal/gateway/mask"
 )
 
-// httpValues are the secret values of a basic or cookie credential, longest
-// first: a basic one hides its password and the base64 of user:password, a
-// cookie each value of at least mask.MinSecretLen bytes. ok is false for
-// another kind and for a value that does not parse (Values then hides it
-// whole).
+// httpValues are the secret values of a basic or cookie credential: a basic
+// one hides its password and the base64 of user:password, a cookie each value
+// of at least mask.MinSecretLen bytes. ok is false for another kind and for a
+// value that does not parse (Values then hides it whole).
 func httpValues(kind connector.CredentialKind, v []byte) (out [][]byte, ok bool) {
 	switch kind {
 	case connector.CredentialBasic:
@@ -38,6 +36,5 @@ func httpValues(kind connector.CredentialKind, v []byte) (out [][]byte, ok bool)
 	default:
 		return nil, false
 	}
-	slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
 	return out, true
 }

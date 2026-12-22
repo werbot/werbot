@@ -31,7 +31,7 @@ var decidingHeaders = []string{"Content-Type", "Content-Encoding", "Content-Leng
 func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, in *inbound) bool {
 	if msg := p.refusal(r); msg != "" {
 		in.deny(msg)
-		http.Error(w, msg, http.StatusForbidden)
+		writeText(w, http.StatusForbidden, msg)
 		return false
 	}
 	if pathless(r) {

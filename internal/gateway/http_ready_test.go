@@ -65,6 +65,7 @@ func TestHTTPRequestAfterSessionEnd(t *testing.T) {
 	s.HTTP.Handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://web.apps.example.test/", nil))
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 	assert.NotContains(t, w.Body.String(), "pong")
+	assert.Equal(t, []string{"gateway"}, w.Header()["Werbot-Answer"], "the gateway's own answer")
 }
 
 // Only an app-session identity opens an http session.

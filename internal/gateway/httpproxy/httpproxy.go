@@ -156,7 +156,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a, err := p.cfg.Assertion()
 		if err != nil {
 			in.err = errNotReady
-			http.Error(w, errNotReady, http.StatusServiceUnavailable)
+			writeText(w, http.StatusServiceUnavailable, errNotReady)
 			return
 		}
 		in.assertion = a
@@ -174,7 +174,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // rewrite builds the outbound request: the canonical path of a request that has one,
 // the upstream URL and Host, the stripped headers and cookies, the
-// X-Forwarded-* of the client, then the credential and the assertion.
+// X-Forwarded-* of the client, then the credential, SetHeaders and the
+// assertion.
 func (p *Proxy) rewrite(pr *httputil.ProxyRequest) {
 	in := pr.In.Context().Value(inboundKey{}).(*inbound)
 	if in.path != "" {
@@ -184,6 +185,7 @@ func (p *Proxy) rewrite(pr *httputil.ProxyRequest) {
 	pr.SetURL(p.target)
 	h := pr.Out.Header
 	Strip(h, p.strip)
+	Strip(pr.Out.Trailer, p.strip)
 	if in.text != "" {
 		p.rewriteChecked(pr, in)
 	}
@@ -199,8 +201,11 @@ func (p *Proxy) rewrite(pr *httputil.ProxyRequest) {
 	for k, vs := range p.inj.set {
 		h[k] = vs
 	}
+	for k, vs := range p.cfg.SetHeaders {
+		h[k] = vs
+	}
 	if p.cfg.JWT {
-		h.Set(AssertionHeader, in.assertion)
+		p.cfg.setAssertion(h, in.assertion)
 	}
 	p.answers.request(pr)
 }
@@ -216,9 +221,9 @@ func localToken(values []string) bool {
 	return false
 }
 
-// modifyResponse masks the body and the headers for an agent, keeps the gateway's cookies out
-// of the browser and sends redirects to the upstream's origin back to the
-// client's.
+// modifyResponse masks the body and the headers for an agent, keeps the
+// gateway's cookies out of the browser and its mark off the application's
+// answer, and sends redirects to the upstream's origin back to the client's.
 func (p *Proxy) modifyResponse(resp *http.Response) error {
 	in := resp.Request.Context().Value(inboundKey{}).(*inbound)
 	if err := p.answers.of(in).apply(resp); err != nil {
@@ -226,6 +231,8 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	}
 	in.hidden.headers(resp.Header) // before Location is written anew, which may escape a value
 	dropWerbotSetCookies(resp.Header)
+	dropMark(resp.Header)
+	dropMark(resp.Trailer) // the names it announces; the values come with the end of the body
 	if resp.StatusCode == http.StatusSwitchingProtocols {
 		if in.hidden != nil {
 			resp.Status = "" // ReverseProxy writes the application's text here, and the standard one without it
