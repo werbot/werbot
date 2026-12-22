@@ -367,6 +367,7 @@ type Installation struct {
 	UsageAt           *time.Time
 	OrgCreation       string
 	GatewayMinVersion string
+	ResealedKeyID     *string
 }
 
 type IpBlocklist struct {
@@ -594,6 +595,13 @@ type OrgDomain struct {
 	CheckedAt    *time.Time
 	MissingSince *time.Time
 	CreatedAt    time.Time
+}
+
+type OrgKey struct {
+	OrgID     uuid.UUID
+	Wrapped   []byte
+	WrapKeyID string
+	CreatedAt time.Time
 }
 
 type OrgLimit struct {
