@@ -42,3 +42,10 @@ export async function createClient(api: Api, resourceId: string) {
 export function clientError(e: unknown): unknown {
 	return ConnectError.from(e).code === Code.FailedPrecondition ? m.idp_oidc_no_domain() : serverText(e);
 }
+
+/** Why the sign-in to an application cannot be finished, only started anew from the application; null when a retry can help. */
+export function finalRefusal(e: unknown): string | null {
+	const code = ConnectError.from(e).code;
+	if (code === Code.NotFound) return m.apps_authorize_expired();
+	return code === Code.FailedPrecondition ? m.apps_authorize_address() : null;
+}

@@ -1,7 +1,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { expect, test } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { clientError, createClient, putClient, readClient, saveRequest } from './oidcClient.js';
+import { clientError, createClient, finalRefusal, putClient, readClient, saveRequest } from './oidcClient.js';
 
 /** An AppService whose read answers `get` and which records every set. */
 function fakeApi(get: () => unknown, secret = 'new-secret') {
@@ -69,4 +69,11 @@ test('a failed precondition names the missing apps domain', () => {
 	expect(clientError(new ConnectError('redirect_uri must start with x/', Code.InvalidArgument))).toBe('redirect_uri must start with x/');
 	const other = new ConnectError('no', Code.PermissionDenied);
 	expect(clientError(other)).toBe(other);
+});
+
+test('an expired sign-in or a changed address is final, any other failure may be retried', () => {
+	expect(finalRefusal(new ConnectError('no', Code.NotFound))).toBe(m.apps_authorize_expired());
+	expect(finalRefusal(new ConnectError('no', Code.FailedPrecondition))).toBe(m.apps_authorize_address());
+	expect(finalRefusal(new ConnectError('no', Code.Unavailable))).toBeNull();
+	expect(finalRefusal(new Error('network'))).toBeNull();
 });

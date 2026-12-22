@@ -157,4 +157,12 @@ test('oidc client card, app sign-in and its failure', async ({ page, context, br
 	await page.waitForLoadState('networkidle');
 	expect(approvals).toBe(1);
 	await shot(page, 'screens/idp/authorize-failed.png');
+
+	// the address of the application changed during the sign-in: no retry either
+	await page.route('**/werbot.v1.OAuthConsentService/ApproveAppAuthRequest', (r) =>
+		r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'failed_precondition', message: 'refused' }) })
+	);
+	await page.reload();
+	await expect(page.getByText(en.apps_authorize_address)).toHaveCount(2);
+	await expect(page.getByRole('button', { name: en.common_retry })).toHaveCount(0);
 });
