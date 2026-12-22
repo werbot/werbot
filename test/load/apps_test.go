@@ -20,7 +20,7 @@ import (
 var (
 	appSessions = flag.Int("load.app-sessions", 1000, "Apps: http sessions (app logins) on one gateway instance")
 	appRate     = flag.Int("load.app-rate", 2000, "Apps: requests a second in total (a multiple of 100)")
-	appFor      = flag.Duration("load.app-duration", time.Minute, "Apps: length of each of the two runs")
+	appFor      = flag.Duration("load.app-duration", time.Minute, "Apps: length of each of the two measured runs")
 )
 
 const (
@@ -37,6 +37,11 @@ const (
 // -load.app-rate requests a second for -load.app-duration, once straight to
 // the upstream and once through the front. Added p99 ≤ 5 ms; RSS of the
 // gateway ≤ 200 MB + 256 kB per session; no failed request.
+//
+// The sessions are idle during the direct run. After an idle time of
+// httpsfront.CheckTTL the first request of a session waits for its check on
+// the server, so each session sends that one before the measured run: its
+// latency is a row of its own, without a budget.
 //
 // The stand needs test/targets/apps.yaml: main_test.go passes it to
 // cluster.Up as Options.Files. Run: make load LOAD_TESTS=Apps (Linux, the
@@ -62,14 +67,18 @@ func TestApps(t *testing.T) {
 	require.NoError(t, runAll(cookies, front)) // the first request of each opens its gateway session
 	afterOpen := RSS(t, st, "gw1")
 
-	direct := runLoad(rate, *appFor, n, func(int) error { return get(upstream.client, "http://"+upstream.addr+"/echo", "") })
-	via := runLoad(rate, *appFor, n, func(i int) error { return get(front, appURL("/echo"), cookies[i]) })
+	total := int(appFor.Seconds() * float64(rate))
+	direct := runLoad(rate, total, n, func(int) error { return get(upstream.client, "http://"+upstream.addr+"/echo", "") })
+	app := func(i int) error { return get(front, appURL("/echo"), cookies[i]) }
+	first := runLoad(rate, n, n, app)
+	via := runLoad(rate, total, n, app)
 	afterLoad := RSS(t, st, "gw1")
 
 	add := P99(via.lat) - P99(direct.lat)
 	rss := max(afterOpen, afterLoad)
 	t.Logf("p99 direct %v, through the front %v; RSS before %d, after open %d, after load %d", P99(direct.lat), P99(via.lat), base, afterOpen, afterLoad)
-	Report(t, "Apps", "failed requests", "0", fmt.Sprintf("%d direct, %d through the front", direct.errs, via.errs), direct.errs == 0 && via.errs == 0)
+	Report(t, "Apps", "failed requests", "0", fmt.Sprintf("%d direct, %d after idle, %d through the front", direct.errs, first.errs, via.errs), direct.errs+first.errs+via.errs == 0)
+	Report(t, "Apps", fmt.Sprintf("p99 of the first request after %v idle", *appFor), "reference", ms(P99(first.lat)), true)
 	Report(t, "Apps", fmt.Sprintf("added p99 at %d req/s, %d sessions", rate, n), "<= "+ms(appsP99), ms(add), add <= appsP99)
 	Report(t, "Apps", "gateway RSS", fmt.Sprintf("<= %d", GatewayBudget(int64(n))), fmt.Sprint(rss), rss <= GatewayBudget(int64(n)))
 }
@@ -113,10 +122,10 @@ type loadRun struct {
 	errs int
 }
 
-// runLoad starts rate requests a second (in bursts every 10 ms, an open
-// loop: a slow answer delays no other request) for d, session i%n for the
+// runLoad starts total requests, rate a second (in bursts every 10 ms, an
+// open loop: a slow answer delays no other request), session i%n for the
 // i-th, and waits for all of them.
-func runLoad(rate int, d time.Duration, n int, req func(i int) error) loadRun {
+func runLoad(rate, total, n int, req func(i int) error) loadRun {
 	var (
 		mu  sync.Mutex
 		wg  sync.WaitGroup
@@ -124,28 +133,24 @@ func runLoad(rate int, d time.Duration, n int, req func(i int) error) loadRun {
 	)
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
-	end := time.After(d)
-	for next := 0; ; {
-		select {
-		case <-end:
-			wg.Wait()
-			return out
-		case <-tick.C:
-			for range max(rate/100, 1) {
-				i := next % n
-				next++
-				wg.Go(func() {
-					t0 := time.Now()
-					err := req(i)
-					l := time.Since(t0)
-					mu.Lock()
-					defer mu.Unlock()
-					out.lat = append(out.lat, l)
-					if err != nil {
-						out.errs++
-					}
-				})
-			}
+	for next := 0; next < total; {
+		<-tick.C
+		for range min(max(rate/100, 1), total-next) {
+			i := next % n
+			next++
+			wg.Go(func() {
+				t0 := time.Now()
+				err := req(i)
+				l := time.Since(t0)
+				mu.Lock()
+				defer mu.Unlock()
+				out.lat = append(out.lat, l)
+				if err != nil {
+					out.errs++
+				}
+			})
 		}
 	}
+	wg.Wait()
+	return out
 }
