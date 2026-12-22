@@ -28,7 +28,10 @@ find . -name '*.gz' | sort | xargs cat | gunzip > ../recording.cast
 - Columns about the installation or other organizations. `tables/users.ndjson` has the id, email, login, name and creation time of each member and nothing else of the account.
 - The recordings of sessions that were still running at `created_at`. They are not in the list of skipped recordings.
 - Recordings, audit events and queries that Werbot deleted at the end of their retention, before the export or while it was made. They are not in that list either.
+- Recordings that never reached Werbot: when a gateway was lost before it delivered any part of a recording, Werbot has no recording of that session and cannot list it as skipped.
 - The recordings listed in `skipped_recordings` of `manifest.json`.
+
+A session in `tables/session.ndjson` without a folder under `recordings/` and without an entry in `skipped_recordings` is therefore one of these: it was still running, its recording was deleted by retention, its gateway delivered nothing, or Werbot does not record that kind of session. The archive does not always show which.
 
 The archive can still hold secrets that people used: recordings show what was typed and displayed in a session, and the logged queries have their text. Keep it as safe as the systems it is about.
 
@@ -36,7 +39,7 @@ The archive can still hold secrets that people used: recordings show what was ty
 
 ## Skipped recordings
 
-`complete` in `manifest.json` is `true` exactly when `skipped_recordings` is empty: of the sessions that had ended by `created_at`, every recording that retention had not deleted is in the archive. When it is `false`, this archive is not a full copy of the recordings. Each entry has the session id and one reason:
+`complete` in `manifest.json` is `true` exactly when `skipped_recordings` is empty: every recording that Werbot had of the sessions that had ended by `created_at` is in the archive, except those that retention deleted while the export was made. When it is `false`, this archive is not a full copy of the recordings. Each entry has the session id and one reason:
 
 | Reason | Meaning |
 | --- | --- |

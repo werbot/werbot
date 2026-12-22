@@ -51,7 +51,10 @@ func TestArchiveStops(t *testing.T) {
 		"the manifest of another recording":  {with(recordingManifest(exportOfA, "zero"), "zero"), misfit},
 		"fewer chunks than the manifest has": {with(recordingManifest(sessionOfA, "zero", ""), "zero"), misfit},
 		"other bytes than the manifest has":  {with(recordingManifest(sessionOfA, "zer"), "zero"), misfit},
-		"a recording without chunks":         {with(recordingManifest(sessionOfA)), misfit},
+		"a recording without a session": {func(a *archive) error {
+			return a.addRecording(uuid.Nil, []byte(`{"manifest":{"chunks":1,"bytes":4}}`), chunksOf(nil, "zero"))
+		}, "does not fit its 1 chunks"},
+		"a recording without chunks": {with(recordingManifest(sessionOfA)), misfit},
 		"no temporary directory": {func(a *archive) error {
 			a.tmpDir += "/none"
 			return wholeRecording(a, sessionOfA)
@@ -132,6 +135,7 @@ func TestArchiveCloseChecks(t *testing.T) {
 		"failed, another one listed": {func(a *archive) { failed(a, damaged) }, exportHead(SkippedRecording{exportOfA, SkipKeyLost}), "is not listed as skipped"},
 		"failed, then added":         {func(a *archive) { failed(a, damaged); require.NoError(t, wholeRecording(a, sessionOfA)) }, exportHead(), ""},
 		"deleted":                    {func(a *archive) { failed(a, errRecordingDeleted) }, exportHead(), ""},
+		"failed and deleted":         {func(a *archive) { failed(a, errors.Join(damaged, errRecordingDeleted)) }, exportHead(), "is not listed as skipped"},
 		"failed, then deleted":       {func(a *archive) { failed(a, damaged); failed(a, errRecordingDeleted) }, exportHead(), ""},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -153,7 +153,7 @@ func status(m *ExportManifest, running int) string {
 	if running > 0 {
 		s += fmt.Sprintf(". Their number: %d", running)
 	}
-	return s + "."
+	return s + ". Not every session has a recording: see [What is not in the archive](#what-is-not-in-the-archive)."
 }
 
 // store writes the file path to the archive and returns its entry in the manifest.

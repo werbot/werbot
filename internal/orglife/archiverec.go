@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// errRecordingDeleted is what the chunks of addRecording return for a recording
-// that retention deleted meanwhile. It is neither in the archive nor skipped.
+// errRecordingDeleted is what the chunks of addRecording return, not wrapped, for a
+// recording that retention deleted meanwhile. It is neither in the archive nor skipped.
 var errRecordingDeleted = errors.New("orglife: recording was deleted")
 
 // addRecording adds a finished recording: manifest, the object that
@@ -44,7 +44,7 @@ func (a *archive) addRecording(sessionID uuid.UUID, manifest []byte, chunks func
 	delete(a.failed, sessionID)
 	if err != nil {
 		delete(a.paths, path)
-		if !errors.Is(err, errRecordingDeleted) {
+		if err != errRecordingDeleted { //nolint:errorlint // joined with another failure it lets no recording go
 			a.failed[sessionID] = struct{}{}
 		}
 		return err
@@ -90,7 +90,7 @@ func checkRecording(sessionID uuid.UUID, manifest []byte, sizes []int64) error {
 	for _, size := range sizes {
 		total += size
 	}
-	if m := object.Manifest; len(sizes) == 0 || m.SessionID != sessionID || m.Chunks != len(sizes) || m.Bytes != total {
+	if m := object.Manifest; len(sizes) == 0 || sessionID == uuid.Nil || m.SessionID != sessionID || m.Chunks != len(sizes) || m.Bytes != total {
 		return fmt.Errorf("orglife: archive: manifest of recording %s does not fit its %d chunks", sessionID, len(sizes))
 	}
 	return nil

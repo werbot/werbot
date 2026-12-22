@@ -141,7 +141,8 @@ func TestArchive(t *testing.T) {
 	assert.True(t, m.Complete)
 	assert.Equal(t, exportHead().OrgID, m.OrgID)
 	assert.Contains(t, files["README.md"], "No recording was skipped (`complete` is `true` in `manifest.json`). "+
-		"Recordings of sessions that were still running at 2026-12-22T10:00:00Z (`created_at`) are not in the archive.\n")
+		"Recordings of sessions that were still running at 2026-12-22T10:00:00Z (`created_at`) are not in the archive. "+
+		"Not every session has a recording: see [What is not in the archive](#what-is-not-in-the-archive).\n")
 	assert.NotContains(t, files["README.md"], "not complete.")
 	assert.NotContains(t, files["README.md"], readmeStatus)
 }
@@ -166,7 +167,7 @@ func TestArchiveSkipped(t *testing.T) {
 	assert.Equal(t, head.SkippedRecordings, m.SkippedRecordings)
 	assert.Contains(t, files["README.md"], "**This export is not complete. Recordings missing: 1.**")
 	assert.NotContains(t, files["README.md"], "No recording was skipped")
-	assert.Contains(t, files["README.md"], "(`created_at`) are not in the archive. Their number: 3.\n")
+	assert.Contains(t, files["README.md"], "(`created_at`) are not in the archive. Their number: 3. Not every session has a recording: see [What")
 }
 
 // TestReadmeNamesReasons: README.md explains every reason and only these.
