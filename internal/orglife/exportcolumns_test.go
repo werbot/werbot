@@ -3,6 +3,7 @@ package orglife
 import (
 	"bytes"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,34 +38,33 @@ func TestExportColumnsClassified(t *testing.T) {
 	assert.Empty(t, undecided(columns), "decide in exportcolumns.go what an export does with these columns")
 }
 
-// TestExportDecisionsAreUsed: every decision has its column, a reason and an
-// effect.
+// TestExportDecisionsAreUsed: every decision has a reason, and every one about a
+// table of the core has its column and an effect. Those about the ee_ tables are
+// checked by the Enterprise modules, which have the tables.
 func TestExportDecisionsAreUsed(t *testing.T) {
 	r := newExportRig(t, "")
-	known := map[string]ExportColumn{}
-	for _, c := range r.columns(t) {
-		known[c.String()] = c
+	ofCore := func(columns []ExportColumn) []string {
+		return slices.DeleteFunc(StaleExportDecisions(columns), func(name string) bool { return strings.HasPrefix(name, "ee_") })
 	}
-	exported := func(name string, want bool) ExportColumn {
-		assert.Contains(t, known, name)
-		assert.Equal(t, want, known[name].Exported, name)
-		return known[name]
+	columns := r.columns(t)
+	assert.Empty(t, ofCore(columns), "remove these decisions")
+	for _, list := range []map[string]string{unexportedColumns, harmlessColumns} {
+		for name, why := range list {
+			assert.NotEmpty(t, why, name)
+		}
 	}
-	for name, why := range unexportedColumns {
-		assert.NotRegexp(t, unexportedNames, exported(name, false).Name)
-		assert.NotEmpty(t, why, name)
-	}
-	for name, why := range harmlessColumns {
-		c := exported(name, true)
-		assert.True(t, opaque.MatchString(c.Type) || suspicious.MatchString(c.Name), "%s needs no decision", name)
-		assert.NotEmpty(t, why, name)
-	}
-	for name := range cleanedColumns {
-		exported(name, true)
-	}
-	for name, s := range settings {
-		exported(exported(name, true).Table+"."+s.kind, true)
-	}
+
+	unexportedColumns["org_domain.token"] = "stays out by its name"
+	t.Cleanup(func() { delete(unexportedColumns, "org_domain.token") })
+	i := slices.IndexFunc(columns, func(c ExportColumn) bool { return c.String() == "agent.limits" })
+	columns[i].Type = "integer"
+	assert.Equal(t, []string{"agent.limits", "org_domain.token"}, ofCore(columns), "without effect")
+	delete(unexportedColumns, "org_domain.token")
+	columns[i].Type = "jsonb"
+
+	left := slices.DeleteFunc(columns, func(c ExportColumn) bool { return c.Table == "secret_store" || c.String() == "audit_sink.kind" })
+	assert.Equal(t, []string{"audit_sink.config", "secret_store.address", "secret_store.auth_config", "secret_store.auth_method",
+		"secret_store.ca_pem", "secret_store.kv_mounts"}, ofCore(left), "a column of the core is gone")
 }
 
 // TestExportExclusionsAreUsed: every excluded table is there, and every name

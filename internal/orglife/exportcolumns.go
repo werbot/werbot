@@ -3,6 +3,7 @@ package orglife
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,8 +22,14 @@ type ExportColumn struct {
 	// "<kind>.<member>". All others are left out of the row.
 	Members []string
 	// Undecided is true for a column that can hold a secret by its name or type
-	// while nothing in this file says what to do with it. It is not exported.
+	// while no decision says what to do with it. It is not exported.
 	Undecided bool
+}
+
+// with adds the decisions of core to those about the Enterprise modules.
+func with[V any](modules, core map[string]V) map[string]V {
+	maps.Copy(modules, core)
+	return modules
 }
 
 // The exported columns of the two tables without an org_id. A new column of them
@@ -51,13 +58,13 @@ var unexportedTables = map[string]string{
 var unexportedNames = regexp.MustCompile(`^((.*_)?(ciphertext|hash|key_id|xid)|wrapped|token|code|session_data|ssh_session_id)$`)
 
 // unexportedColumns stay out of an export beside those of unexportedNames.
-var unexportedColumns = map[string]string{
+var unexportedColumns = with(eeUnexportedColumns, map[string]string{
 	"org_export.enc_key":     "id of the data key",
 	"org_limit.set_by":       "an operator or another organization",
 	"org_storage.access_key": "one half of the credential of the bucket",
 	"recording.enc_key":      "id of the data key",
 	"resource_health.error":  "can have the address of an MCP server with a token",
-}
+})
 
 // suspicious are names that sound like a secret, or like an address, which can
 // have one inside.
@@ -78,7 +85,7 @@ const (
 )
 
 // harmlessColumns are exported although they are suspicious or opaque.
-var harmlessColumns = map[string]string{ //nolint:gosec // G101: names of columns, no credentials
+var harmlessColumns = with(eeHarmlessColumns, map[string]string{ //nolint:gosec // G101: names of columns, no credentials
 	"access_binding.label_selector":        labels,
 	"agent.limits":                         "numbers",
 	"agent_tool_call.arguments":            activity,
@@ -98,7 +105,7 @@ var harmlessColumns = map[string]string{ //nolint:gosec // G101: names of column
 	"gateway_instance.cert_serial":         aCert,
 	"gateway_instance.prev_cert_serial":    aCert,
 	"host_join_token.labels":               labels,
-	"idp_oidc.claims_mapping":              "claims, patterns, teams and roles",
+	"idp_oidc.claims_mapping":              claims,
 	"idp_oidc.issuer":                      checked,
 	"mcp_tool_pin.input_schema":            "schema of a tool as its server shows it",
 	"mfa_rule.resource_selector":           labels,
@@ -134,7 +141,7 @@ var harmlessColumns = map[string]string{ //nolint:gosec // G101: names of column
 	"terminal_rule.resource_selector":      labels,
 	"terminal_rule.subjects":               people,
 	"workload_ca.cert_pem":                 public,
-}
+})
 
 // People can leave a secret in some settings although there is another place for
 // it: a token in the path or query of an address, a private key pasted together
@@ -146,10 +153,10 @@ const (
 )
 
 // cleanedColumns are exported through one of these expressions.
-var cleanedColumns = map[string]string{
+var cleanedColumns = with(eeCleanedColumns, map[string]string{
 	"mcp_upstream_token.issuer": origin, // named by the MCP server
 	"secret_store.ca_pem":       certificates,
-}
+})
 
 // setting is a JSON column whose members depend on the kind of the row.
 type setting struct {
@@ -159,12 +166,12 @@ type setting struct {
 
 // settings are the JSON columns of which only these members are exported. A kind
 // or a member that is missing here is left out of the row until it is added.
-var settings = map[string]setting{
-	"audit_sink.config": {"kind", map[string]string{
+var settings = with(eeSettings, map[string]setting{
+	"audit_sink.config": {"kind", with(eeSinks, map[string]string{
 		"webhook": "url ca_pem",
 		"syslog":  "address ca_pem tls max_octets",
 		"otlp":    "url ca_pem",
-	}},
+	})},
 	"resource.config": {"type", map[string]string{
 		"elasticsearch": "url caPem secretTables username agentUsername",
 		"mcp":           "url authMode oauthClientId oauthScopes toolClasses trustAnnotations assertionAudience caPem",
@@ -177,11 +184,11 @@ var settings = map[string]setting{
 		"telnet":        "host port login",
 		"udp":           "host ports flowIdle",
 	}},
-	"secret_store.auth_config": {"kind", map[string]string{"vault": "role role_id mount audience"}},
-}
+	"secret_store.auth_config": {"kind", with(eeStores, map[string]string{"vault": "role role_id mount audience"})},
+})
 
 // memberSQL is the exported value of the member s of a setting.
-var memberSQL = "CASE WHEN s.key IN ('url', 'assertionAudience') THEN to_jsonb(" + fmt.Sprintf(origin, "s.value #>> '{}'") +
+var memberSQL = "CASE WHEN s.key IN ('url', 'assertionAudience', " + eeAddresses + ") THEN to_jsonb(" + fmt.Sprintf(origin, "s.value #>> '{}'") +
 	") WHEN s.key IN ('ca_pem', 'caPem') THEN to_jsonb(" + fmt.Sprintf(certificates, "s.value #>> '{}'") + ") ELSE s.value END"
 
 // exportCatalog reads the columns of every table with rows of organizations.
@@ -197,7 +204,7 @@ ORDER BY t.relname, a.attnum`
 
 // ExportColumns returns every column of the tables with the policy
 // org_isolation, those of modules too, by table. An Undecided one needs a
-// decision in this file.
+// decision in this file or, for a module, in exportcolumns_ee.go.
 func ExportColumns(ctx context.Context, tx pgx.Tx) ([]ExportColumn, error) {
 	rows, err := tx.Query(ctx, exportCatalog)
 	if err != nil {
@@ -227,9 +234,14 @@ func (c *ExportColumn) decide() {
 	case harmlessColumns[name] != "", cleanedColumns[name] != "", c.Members != nil:
 		c.Exported = true
 	default:
-		c.Undecided = opaque.MatchString(c.Type) || suspicious.MatchString(c.Name)
+		c.Undecided = c.doubtful()
 		c.Exported = !c.Undecided
 	}
+}
+
+// doubtful is true for a column that can hold a secret by its name or type.
+func (c *ExportColumn) doubtful() bool {
+	return opaque.MatchString(c.Type) || suspicious.MatchString(c.Name)
 }
 
 func (c *ExportColumn) String() string { return c.Table + "." + c.Name }

@@ -15,7 +15,7 @@
 
 `tables/organization.ndjson` is the organization itself and `tables/users.ndjson` its members. A month without events has no file. `schema_version` in `manifest.json` is the version of the database schema that the columns belong to.
 
-A table without rows has an empty file. The chunks of a recording are gzip files. Unpacked and joined in the order of their numbers they are one asciicast v2 file (terminal sessions) or one JSON object per line (query logs). In the directory of the recording:
+A binary value, such as the content of a compliance report in `tables/ee_report_run.ndjson`, is written as hexadecimal digits after `\x`. A table without rows has an empty file. The chunks of a recording are gzip files. Unpacked and joined in the order of their numbers they are one asciicast v2 file (terminal sessions) or one JSON object per line (query logs). In the directory of the recording:
 
 ```sh
 find . -name '*.gz' | sort | xargs cat | gunzip > ../recording.cast
@@ -24,7 +24,7 @@ find . -name '*.gz' | sort | xargs cat | gunzip > ../recording.cast
 ## What is not in the archive
 
 - The secrets that Werbot stores: passwords, private keys, tokens and their hashes. The columns and tables that hold them are left out.
-- Parts of the settings of resources, audit sinks and secret stores. The addresses of Elasticsearch and MCP servers and of audit sinks are shortened to scheme, host and port, because a path or a query can hold a token. Of a field for CA certificates only the certificates are taken. Settings that this version of Werbot does not know are left out.
+- Parts of the settings of resources, audit sinks, secret stores, key stores, identity providers, chat channels and event streams. The addresses of Elasticsearch and MCP servers, audit sinks, SAML metadata and sign-in, the Teams service, Azure key vaults and the endpoints of Shared Signals transmitters are shortened to scheme, host and port, because a path or a query can hold a token. Of a field for CA certificates only the certificates are taken. The SAML metadata document and the access key ids of AWS logins are left out. Settings that this version of Werbot does not know are left out.
 - Sign-in sessions, tickets, invitation links and one-time codes, the error text of the health checks of resources, and a few technical columns such as the ids of encryption keys.
 - Columns about the installation or other organizations. `tables/users.ndjson` has the id, email, login, name and creation time of each member and nothing else of the account.
 - The recordings of sessions that were still running at `created_at`. They are not in the list of skipped recordings.

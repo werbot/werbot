@@ -26,7 +26,8 @@ import (
 //
 // The code has no list of the settings of sinks and stores by kind, so the two
 // here are written by hand. A new setting of a sink fails this test, a new one of
-// a secret store does not: it stays out of the export until somebody adds it.
+// a secret store does not: it stays out of the export until somebody adds it. The
+// kinds of the Enterprise modules are checked there, by a test of the same name.
 func TestExportSettingsDecided(t *testing.T) {
 	fakes := map[string]bool{"echo": true, "fake_sm": true, "rot": true} // of the tests of this package
 	pool, _ := dbtest.New(t)
@@ -52,13 +53,6 @@ func TestExportSettingsDecided(t *testing.T) {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		assert.True(t, members[name], "%s of a sink", name)
 	}
-	kinds := func(column string) (out []string) {
-		for _, m := range decided[column] {
-			kind, _, _ := strings.Cut(m, ".")
-			out = append(out, kind)
-		}
-		return slices.Compact(out)
-	}
 	var sinks, stores []string
 	for _, k := range export.CoreKinds() {
 		sinks = append(sinks, k.Kind)
@@ -68,11 +62,17 @@ func TestExportSettingsDecided(t *testing.T) {
 			stores = append(stores, p.Kind())
 		}
 	}
+	ofKinds := func(column string, kinds []string) []string {
+		return slices.DeleteFunc(slices.Clone(decided[column]), func(m string) bool {
+			kind, _, _ := strings.Cut(m, ".")
+			return !slices.Contains(kinds, kind)
+		})
+	}
+	require.ElementsMatch(t, []string{"otlp", "syslog", "webhook"}, sinks, "a new kind: add its settings below")
+	require.Equal(t, []string{"vault"}, stores, "a new kind: add its settings below")
 	assert.ElementsMatch(t, []string{"otlp.ca_pem", "otlp.url", "syslog.address", "syslog.ca_pem", "syslog.max_octets", "syslog.tls",
-		"webhook.ca_pem", "webhook.url"}, decided["audit_sink.config"])
-	assert.ElementsMatch(t, []string{"vault.audience", "vault.mount", "vault.role", "vault.role_id"}, decided["secret_store.auth_config"])
-	assert.ElementsMatch(t, sinks, kinds("audit_sink.config"))
-	assert.ElementsMatch(t, stores, kinds("secret_store.auth_config"))
+		"webhook.ca_pem", "webhook.url"}, ofKinds("audit_sink.config", sinks))
+	assert.ElementsMatch(t, []string{"vault.audience", "vault.mount", "vault.role", "vault.role_id"}, ofKinds("secret_store.auth_config", stores))
 }
 
 // resourceMembers are the settings of all types of resources, "<type>.<member>".
