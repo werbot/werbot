@@ -18,7 +18,7 @@ func TestCheckAccessMFA(t *testing.T) {
 	id := e.resource(t, e.org)
 	check := func(age time.Duration, method string) Decision {
 		t.Helper()
-		d, err := e.svc.CheckAccessMFA(e.ctx, e.org, e.owner, id, ip10, age, method)
+		d, err := e.svc.CheckAccessMFA(e.ctx, e.org, e.owner, id, ip10, age, method, uuid.Nil)
 		require.NoError(t, err)
 		return d
 	}
@@ -50,6 +50,6 @@ func TestCheckAccessMFA(t *testing.T) {
 	assert.False(t, d.Allow)
 	assert.Equal(t, []string{ObligationMFA}, d.Obligations)
 
-	_, err = e.svc.CheckAccessMFA(e.ctx, e.org, e.owner, uuid.New(), ip10, 0, "")
+	_, err = e.svc.CheckAccessMFA(e.ctx, e.org, e.owner, uuid.New(), ip10, 0, "", uuid.Nil)
 	assert.ErrorIs(t, err, apperr.ErrNotFound)
 }

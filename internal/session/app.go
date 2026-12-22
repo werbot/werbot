@@ -96,9 +96,17 @@ func (s *Service) openData(ctx context.Context, orgID, resourceID uuid.UUID) (ma
 	return data, err
 }
 
-// appOrigin is the origin and pool of an application; a resource of
-// another organization is not found.
-func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID) (string, uuid.UUID, error) {
+// httpApp refuses a type without kind http.
+func httpApp(typ string) error {
+	if t, ok := connector.Lookup(typ); !ok || !slices.Contains(t.Kinds, connector.KindHTTP) {
+		return errNotApp
+	}
+	return nil
+}
+
+// appOrigin is the origin and pool of an application whose type passes check;
+// a resource of another organization is not found.
+func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID, check func(typ string) error) (string, uuid.UUID, error) {
 	r, err := q.AppResource(ctx, dbq.AppResourceParams{ID: resourceID, OrgID: orgID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", uuid.Nil, errAppNotFound
@@ -106,8 +114,8 @@ func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID)
 	if err != nil {
 		return "", uuid.Nil, err
 	}
-	if t, ok := connector.Lookup(r.Type); !ok || !slices.Contains(t.Kinds, connector.KindHTTP) {
-		return "", uuid.Nil, errNotApp
+	if err := check(r.Type); err != nil {
+		return "", uuid.Nil, err
 	}
 	if r.GatewayID == nil || r.AppsDomain == "" {
 		return "", uuid.Nil, errNoAppsDomain
@@ -119,7 +127,7 @@ func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID)
 // https://<slug>.<apps domain>.
 func (s *Service) AppOrigin(ctx context.Context, orgID, resourceID uuid.UUID) (origin string, err error) {
 	err = dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) (err error) {
-		origin, _, err = appOrigin(ctx, dbq.New(tx), orgID, resourceID)
+		origin, _, err = appOrigin(ctx, dbq.New(tx), orgID, resourceID, httpApp)
 		return err
 	})
 	return origin, err
@@ -130,7 +138,7 @@ func (s *Service) AppOrigin(ctx context.Context, orgID, resourceID uuid.UUID) (o
 // one (43 chars base64url, a browser session only) it is the callback with a
 // one-time login code bound to p's user and browser session, the resource,
 // its pool and the state, audited as app.open. Next is a path of the
-// application, else "/".
+// application, else "/". A resource of TokenTypes has no login.
 func (s *Service) OpenApp(ctx context.Context, p principal.Principal, in OpenAppInput) (string, error) {
 	next := nextpath.Safe(in.Next)
 	var data map[string]any // of app.open
@@ -150,7 +158,7 @@ func (s *Service) OpenApp(ctx context.Context, p principal.Principal, in OpenApp
 	var link string
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		origin, gatewayID, err := appOrigin(ctx, q, p.OrgID, in.ResourceID)
+		origin, gatewayID, err := appOrigin(ctx, q, p.OrgID, in.ResourceID, browserApp)
 		if err != nil {
 			return err
 		}
@@ -180,9 +188,14 @@ func (s *Service) issueAppCode(ctx context.Context, tx pgx.Tx, p principal.Princ
 	if err != nil {
 		return "", err
 	}
-	return code, auditlog.Write(ctx, tx, auditlog.Event{
+	return code, auditAppOpen(ctx, tx, p, in.ResourceID, data)
+}
+
+// auditAppOpen audits app.open of p on a resource with data.
+func auditAppOpen(ctx context.Context, tx pgx.Tx, p principal.Principal, resourceID uuid.UUID, data map[string]any) error {
+	return auditlog.Write(ctx, tx, auditlog.Event{
 		OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "app.open",
-		TargetType: "resource", TargetID: in.ResourceID.String(), Data: data,
+		TargetType: "resource", TargetID: resourceID.String(), Data: data,
 	})
 }
 

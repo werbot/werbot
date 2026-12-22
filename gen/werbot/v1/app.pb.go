@@ -1076,6 +1076,114 @@ func (x *ConsolePost) GetRelayState() string {
 	return ""
 }
 
+type OpenAppTokenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenAppTokenRequest) Reset() {
+	*x = OpenAppTokenRequest{}
+	mi := &file_werbot_v1_app_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenAppTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenAppTokenRequest) ProtoMessage() {}
+
+func (x *OpenAppTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenAppTokenRequest.ProtoReflect.Descriptor instead.
+func (*OpenAppTokenRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *OpenAppTokenRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+type OpenAppTokenResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Sent to url as "Authorization: Bearer". It opens the resource for the
+	// caller and is not shown again: never log it.
+	Token string `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// At most an hour from now, earlier when the resource limits its sessions or
+	// the caller's sign-in ends; the token also ends with that sign-in.
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Url           string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenAppTokenResponse) Reset() {
+	*x = OpenAppTokenResponse{}
+	mi := &file_werbot_v1_app_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenAppTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenAppTokenResponse) ProtoMessage() {}
+
+func (x *OpenAppTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenAppTokenResponse.ProtoReflect.Descriptor instead.
+func (*OpenAppTokenResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *OpenAppTokenResponse) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *OpenAppTokenResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *OpenAppTokenResponse) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
 var File_werbot_v1_app_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_app_proto_rawDesc = "" +
@@ -1156,7 +1264,15 @@ const file_werbot_v1_app_proto_rawDesc = "" +
 	"\aacs_url\x18\x01 \x01(\tR\x06acsUrl\x12(\n" +
 	"\rsaml_response\x18\x02 \x01(\tB\x03\x80\x01\x01R\fsamlResponse\x12\x1f\n" +
 	"\vrelay_state\x18\x03 \x01(\tR\n" +
-	"relayState2\x9d\x05\n" +
+	"relayState\"@\n" +
+	"\x13OpenAppTokenRequest\x12)\n" +
+	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\"~\n" +
+	"\x14OpenAppTokenResponse\x12\x19\n" +
+	"\x05token\x18\x01 \x01(\tB\x03\x80\x01\x01R\x05token\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x10\n" +
+	"\x03url\x18\x03 \x01(\tR\x03url2\xee\x05\n" +
 	"\n" +
 	"AppService\x12@\n" +
 	"\aOpenApp\x12\x19.werbot.v1.OpenAppRequest\x1a\x1a.werbot.v1.OpenAppResponse\x12R\n" +
@@ -1167,7 +1283,8 @@ const file_werbot_v1_app_proto_rawDesc = "" +
 	"\n" +
 	"GetSAMLIdP\x12\x1c.werbot.v1.GetSAMLIdPRequest\x1a\x1d.werbot.v1.GetSAMLIdPResponse\x12R\n" +
 	"\rRotateSAMLKey\x12\x1f.werbot.v1.RotateSAMLKeyRequest\x1a .werbot.v1.RotateSAMLKeyResponse\x12L\n" +
-	"\vOpenConsole\x12\x1d.werbot.v1.OpenConsoleRequest\x1a\x1e.werbot.v1.OpenConsoleResponseB\x8f\x01\n" +
+	"\vOpenConsole\x12\x1d.werbot.v1.OpenConsoleRequest\x1a\x1e.werbot.v1.OpenConsoleResponse\x12O\n" +
+	"\fOpenAppToken\x12\x1e.werbot.v1.OpenAppTokenRequest\x1a\x1f.werbot.v1.OpenAppTokenResponseB\x8f\x01\n" +
 	"\rcom.werbot.v1B\bAppProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -1183,7 +1300,7 @@ func file_werbot_v1_app_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_app_proto_rawDescData
 }
 
-var file_werbot_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_werbot_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_werbot_v1_app_proto_goTypes = []any{
 	(*OpenAppRequest)(nil),           // 0: werbot.v1.OpenAppRequest
 	(*OpenAppResponse)(nil),          // 1: werbot.v1.OpenAppResponse
@@ -1203,37 +1320,42 @@ var file_werbot_v1_app_proto_goTypes = []any{
 	(*OpenConsoleRequest)(nil),       // 15: werbot.v1.OpenConsoleRequest
 	(*OpenConsoleResponse)(nil),      // 16: werbot.v1.OpenConsoleResponse
 	(*ConsolePost)(nil),              // 17: werbot.v1.ConsolePost
-	(*timestamppb.Timestamp)(nil),    // 18: google.protobuf.Timestamp
+	(*OpenAppTokenRequest)(nil),      // 18: werbot.v1.OpenAppTokenRequest
+	(*OpenAppTokenResponse)(nil),     // 19: werbot.v1.OpenAppTokenResponse
+	(*timestamppb.Timestamp)(nil),    // 20: google.protobuf.Timestamp
 }
 var file_werbot_v1_app_proto_depIdxs = []int32{
-	18, // 0: werbot.v1.OIDCClient.created_at:type_name -> google.protobuf.Timestamp
-	18, // 1: werbot.v1.OIDCClient.rotated_at:type_name -> google.protobuf.Timestamp
+	20, // 0: werbot.v1.OIDCClient.created_at:type_name -> google.protobuf.Timestamp
+	20, // 1: werbot.v1.OIDCClient.rotated_at:type_name -> google.protobuf.Timestamp
 	2,  // 2: werbot.v1.GetOIDCClientResponse.client:type_name -> werbot.v1.OIDCClient
 	2,  // 3: werbot.v1.SetOIDCClientResponse.client:type_name -> werbot.v1.OIDCClient
-	18, // 4: werbot.v1.GetSAMLIdPResponse.cert_not_after:type_name -> google.protobuf.Timestamp
-	18, // 5: werbot.v1.RotateSAMLKeyResponse.cert_not_after:type_name -> google.protobuf.Timestamp
+	20, // 4: werbot.v1.GetSAMLIdPResponse.cert_not_after:type_name -> google.protobuf.Timestamp
+	20, // 5: werbot.v1.RotateSAMLKeyResponse.cert_not_after:type_name -> google.protobuf.Timestamp
 	17, // 6: werbot.v1.OpenConsoleResponse.post:type_name -> werbot.v1.ConsolePost
-	0,  // 7: werbot.v1.AppService.OpenApp:input_type -> werbot.v1.OpenAppRequest
-	3,  // 8: werbot.v1.AppService.GetOIDCClient:input_type -> werbot.v1.GetOIDCClientRequest
-	5,  // 9: werbot.v1.AppService.SetOIDCClient:input_type -> werbot.v1.SetOIDCClientRequest
-	7,  // 10: werbot.v1.AppService.RotateOIDCSecret:input_type -> werbot.v1.RotateOIDCSecretRequest
-	9,  // 11: werbot.v1.AppService.DeleteOIDCClient:input_type -> werbot.v1.DeleteOIDCClientRequest
-	11, // 12: werbot.v1.AppService.GetSAMLIdP:input_type -> werbot.v1.GetSAMLIdPRequest
-	13, // 13: werbot.v1.AppService.RotateSAMLKey:input_type -> werbot.v1.RotateSAMLKeyRequest
-	15, // 14: werbot.v1.AppService.OpenConsole:input_type -> werbot.v1.OpenConsoleRequest
-	1,  // 15: werbot.v1.AppService.OpenApp:output_type -> werbot.v1.OpenAppResponse
-	4,  // 16: werbot.v1.AppService.GetOIDCClient:output_type -> werbot.v1.GetOIDCClientResponse
-	6,  // 17: werbot.v1.AppService.SetOIDCClient:output_type -> werbot.v1.SetOIDCClientResponse
-	8,  // 18: werbot.v1.AppService.RotateOIDCSecret:output_type -> werbot.v1.RotateOIDCSecretResponse
-	10, // 19: werbot.v1.AppService.DeleteOIDCClient:output_type -> werbot.v1.DeleteOIDCClientResponse
-	12, // 20: werbot.v1.AppService.GetSAMLIdP:output_type -> werbot.v1.GetSAMLIdPResponse
-	14, // 21: werbot.v1.AppService.RotateSAMLKey:output_type -> werbot.v1.RotateSAMLKeyResponse
-	16, // 22: werbot.v1.AppService.OpenConsole:output_type -> werbot.v1.OpenConsoleResponse
-	15, // [15:23] is the sub-list for method output_type
-	7,  // [7:15] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	20, // 7: werbot.v1.OpenAppTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 8: werbot.v1.AppService.OpenApp:input_type -> werbot.v1.OpenAppRequest
+	3,  // 9: werbot.v1.AppService.GetOIDCClient:input_type -> werbot.v1.GetOIDCClientRequest
+	5,  // 10: werbot.v1.AppService.SetOIDCClient:input_type -> werbot.v1.SetOIDCClientRequest
+	7,  // 11: werbot.v1.AppService.RotateOIDCSecret:input_type -> werbot.v1.RotateOIDCSecretRequest
+	9,  // 12: werbot.v1.AppService.DeleteOIDCClient:input_type -> werbot.v1.DeleteOIDCClientRequest
+	11, // 13: werbot.v1.AppService.GetSAMLIdP:input_type -> werbot.v1.GetSAMLIdPRequest
+	13, // 14: werbot.v1.AppService.RotateSAMLKey:input_type -> werbot.v1.RotateSAMLKeyRequest
+	15, // 15: werbot.v1.AppService.OpenConsole:input_type -> werbot.v1.OpenConsoleRequest
+	18, // 16: werbot.v1.AppService.OpenAppToken:input_type -> werbot.v1.OpenAppTokenRequest
+	1,  // 17: werbot.v1.AppService.OpenApp:output_type -> werbot.v1.OpenAppResponse
+	4,  // 18: werbot.v1.AppService.GetOIDCClient:output_type -> werbot.v1.GetOIDCClientResponse
+	6,  // 19: werbot.v1.AppService.SetOIDCClient:output_type -> werbot.v1.SetOIDCClientResponse
+	8,  // 20: werbot.v1.AppService.RotateOIDCSecret:output_type -> werbot.v1.RotateOIDCSecretResponse
+	10, // 21: werbot.v1.AppService.DeleteOIDCClient:output_type -> werbot.v1.DeleteOIDCClientResponse
+	12, // 22: werbot.v1.AppService.GetSAMLIdP:output_type -> werbot.v1.GetSAMLIdPResponse
+	14, // 23: werbot.v1.AppService.RotateSAMLKey:output_type -> werbot.v1.RotateSAMLKeyResponse
+	16, // 24: werbot.v1.AppService.OpenConsole:output_type -> werbot.v1.OpenConsoleResponse
+	19, // 25: werbot.v1.AppService.OpenAppToken:output_type -> werbot.v1.OpenAppTokenResponse
+	17, // [17:26] is the sub-list for method output_type
+	8,  // [8:17] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_app_proto_init() }
@@ -1252,7 +1374,7 @@ func file_werbot_v1_app_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_app_proto_rawDesc), len(file_werbot_v1_app_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

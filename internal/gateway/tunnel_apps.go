@@ -48,10 +48,20 @@ func appSessionOf(m *gatewayv1.CheckAppSessionResponse) (AppSession, error) {
 	}
 	id, ierr := uuid.Parse(m.GetSessionId())
 	res, rerr := uuid.Parse(m.GetResourceId())
-	if ierr != nil || rerr != nil || m.GetExpiresAt() == nil {
+	cli, cerr := cliSessionOf(m)
+	if ierr != nil || rerr != nil || cerr != nil || m.GetExpiresAt() == nil {
 		return AppSession{}, errAppAnswer
 	}
-	return AppSession{ID: id, User: u, ResourceID: res}, nil
+	return AppSession{ID: id, User: u, ResourceID: res, CLISessionID: cli}, nil
+}
+
+// cliSessionOf is the CLI session m names; uuid.Nil: none, also from a server
+// that does not know the field.
+func cliSessionOf(m *gatewayv1.CheckAppSessionResponse) (uuid.UUID, error) {
+	if m.GetCliSessionId() == "" {
+		return uuid.Nil, nil
+	}
+	return uuid.Parse(m.GetCliSessionId())
 }
 
 // RedeemAppCode spends a login code with the state of its browser for

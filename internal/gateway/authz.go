@@ -41,7 +41,8 @@ type AccessRequest struct {
 	IP       netip.Addr
 	Time     time.Time
 	Port     uint16
-	// CLISessionID is the CLI session of the user's certificate; uuid.Nil: none.
+	// CLISessionID is the CLI session of the user's certificate or app session;
+	// uuid.Nil: none.
 	CLISessionID uuid.UUID
 	// Action is the Cedar action ("ssh.exec"); "" means "<type>.connect".
 	Action string

@@ -540,6 +540,8 @@ message CheckAppSessionResponse {
   AuthenticateUserResponse user = 2;
   string resource_id = 3;
   google.protobuf.Timestamp expires_at = 4;
+  // The CLI session the app session was opened from; empty: a browser session.
+  string cli_session_id = 5;
 }
 
 message GetGatewayTLSCertRequest {}

@@ -14,7 +14,6 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
-	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/sdk"
 )
@@ -33,22 +32,10 @@ var (
 type consoleAccess struct{ s *services }
 
 func (a consoleAccess) CheckConsole(ctx context.Context, p principal.Principal, resourceID uuid.UUID, ip netip.Addr) error {
-	// The record of the web terminal and of applications, not p.MFAAt: a sign-in
-	// with a recovery code sets that one too, and it meets no rule.
-	age, method, _, err := a.s.Identity.MFAAge(ctx, p.OrgID, p.UserID, "web:"+p.SessionID.String())
-	if err != nil {
+	if err := a.s.checkConnectMFA(ctx, p, resourceID, ip); err != nil {
 		return err
 	}
-	d, err := a.s.Policy.CheckAccessMFA(ctx, p.OrgID, p.UserID, resourceID, ip, age, method) // no factor: no method
-	switch {
-	case err != nil:
-		return err
-	case d.Allow:
-		return a.checkModules(ctx, p, resourceID)
-	case policy.Reachable(d):
-		return errConsoleMFA
-	}
-	return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+	return a.checkModules(ctx, p, resourceID)
 }
 
 // checkModules refuses a console that a module is required for, also when the

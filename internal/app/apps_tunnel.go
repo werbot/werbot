@@ -126,7 +126,7 @@ func (a tunnelApps) TLS(ctx context.Context, gw tunnel.Gateway) ([]byte, []byte,
 // appRef is s as the tunnel names it, without its member; its binding is
 // its browser (web:) or CLI (cli:) session.
 func appRef(s session.AppSession) tunnel.AppRef {
-	ref := tunnel.AppRef{ID: s.ID, ResourceID: s.ResourceID, ExpiresAt: s.ExpiresAt}
+	ref := tunnel.AppRef{ID: s.ID, ResourceID: s.ResourceID, CLISessionID: s.CLISessionID, ExpiresAt: s.ExpiresAt}
 	switch {
 	case s.UserSessionID != nil:
 		ref.Binding = "web:" + s.UserSessionID.String()

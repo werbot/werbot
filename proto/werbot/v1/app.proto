@@ -34,6 +34,11 @@ service AppService {
   // factor; FailedPrecondition when a required module cannot apply, or when
   // the console knows people by email and the caller's is not verified.
   rpc OpenConsole(OpenConsoleRequest) returns (OpenConsoleResponse);
+  // OpenAppToken returns a token for an application whose clients cannot sign
+  // in with a browser, such as kubectl. NotFound without access;
+  // PermissionDenied "mfa required" when only a fresh second factor is
+  // missing; InvalidArgument for a type that people open in a browser.
+  rpc OpenAppToken(OpenAppTokenRequest) returns (OpenAppTokenResponse);
 }
 
 message OpenAppRequest {
@@ -167,4 +172,17 @@ message ConsolePost {
   // The signed SAML response in base64. It signs the user in: never log it.
   string saml_response = 2 [debug_redact = true];
   string relay_state = 3;
+}
+
+message OpenAppTokenRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message OpenAppTokenResponse {
+  // Sent to url as "Authorization: Bearer". It opens the resource for the
+  // caller and is not shown again: never log it.
+  string token = 1 [debug_redact = true];
+  // At most an hour from now, earlier when the resource limits its sessions or
+  // the caller's sign-in ends; the token also ends with that sign-in.
+  google.protobuf.Timestamp expires_at = 2;
+  string url = 3;
 }

@@ -54,6 +54,8 @@ const (
 	AppServiceRotateSAMLKeyProcedure = "/werbot.v1.AppService/RotateSAMLKey"
 	// AppServiceOpenConsoleProcedure is the fully-qualified name of the AppService's OpenConsole RPC.
 	AppServiceOpenConsoleProcedure = "/werbot.v1.AppService/OpenConsole"
+	// AppServiceOpenAppTokenProcedure is the fully-qualified name of the AppService's OpenAppToken RPC.
+	AppServiceOpenAppTokenProcedure = "/werbot.v1.AppService/OpenAppToken"
 )
 
 // AppServiceClient is a client for the werbot.v1.AppService service.
@@ -82,6 +84,11 @@ type AppServiceClient interface {
 	// factor; FailedPrecondition when a required module cannot apply, or when
 	// the console knows people by email and the caller's is not verified.
 	OpenConsole(context.Context, *connect.Request[v1.OpenConsoleRequest]) (*connect.Response[v1.OpenConsoleResponse], error)
+	// OpenAppToken returns a token for an application whose clients cannot sign
+	// in with a browser, such as kubectl. NotFound without access;
+	// PermissionDenied "mfa required" when only a fresh second factor is
+	// missing; InvalidArgument for a type that people open in a browser.
+	OpenAppToken(context.Context, *connect.Request[v1.OpenAppTokenRequest]) (*connect.Response[v1.OpenAppTokenResponse], error)
 }
 
 // NewAppServiceClient constructs a client for the werbot.v1.AppService service. By default, it uses
@@ -143,6 +150,12 @@ func NewAppServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(appServiceMethods.ByName("OpenConsole")),
 			connect.WithClientOptions(opts...),
 		),
+		openAppToken: connect.NewClient[v1.OpenAppTokenRequest, v1.OpenAppTokenResponse](
+			httpClient,
+			baseURL+AppServiceOpenAppTokenProcedure,
+			connect.WithSchema(appServiceMethods.ByName("OpenAppToken")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -156,6 +169,7 @@ type appServiceClient struct {
 	getSAMLIdP       *connect.Client[v1.GetSAMLIdPRequest, v1.GetSAMLIdPResponse]
 	rotateSAMLKey    *connect.Client[v1.RotateSAMLKeyRequest, v1.RotateSAMLKeyResponse]
 	openConsole      *connect.Client[v1.OpenConsoleRequest, v1.OpenConsoleResponse]
+	openAppToken     *connect.Client[v1.OpenAppTokenRequest, v1.OpenAppTokenResponse]
 }
 
 // OpenApp calls werbot.v1.AppService.OpenApp.
@@ -198,6 +212,11 @@ func (c *appServiceClient) OpenConsole(ctx context.Context, req *connect.Request
 	return c.openConsole.CallUnary(ctx, req)
 }
 
+// OpenAppToken calls werbot.v1.AppService.OpenAppToken.
+func (c *appServiceClient) OpenAppToken(ctx context.Context, req *connect.Request[v1.OpenAppTokenRequest]) (*connect.Response[v1.OpenAppTokenResponse], error) {
+	return c.openAppToken.CallUnary(ctx, req)
+}
+
 // AppServiceHandler is an implementation of the werbot.v1.AppService service.
 type AppServiceHandler interface {
 	// OpenApp returns the URL that opens an application: its login page, or,
@@ -224,6 +243,11 @@ type AppServiceHandler interface {
 	// factor; FailedPrecondition when a required module cannot apply, or when
 	// the console knows people by email and the caller's is not verified.
 	OpenConsole(context.Context, *connect.Request[v1.OpenConsoleRequest]) (*connect.Response[v1.OpenConsoleResponse], error)
+	// OpenAppToken returns a token for an application whose clients cannot sign
+	// in with a browser, such as kubectl. NotFound without access;
+	// PermissionDenied "mfa required" when only a fresh second factor is
+	// missing; InvalidArgument for a type that people open in a browser.
+	OpenAppToken(context.Context, *connect.Request[v1.OpenAppTokenRequest]) (*connect.Response[v1.OpenAppTokenResponse], error)
 }
 
 // NewAppServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -281,6 +305,12 @@ func NewAppServiceHandler(svc AppServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(appServiceMethods.ByName("OpenConsole")),
 		connect.WithHandlerOptions(opts...),
 	)
+	appServiceOpenAppTokenHandler := connect.NewUnaryHandler(
+		AppServiceOpenAppTokenProcedure,
+		svc.OpenAppToken,
+		connect.WithSchema(appServiceMethods.ByName("OpenAppToken")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AppService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AppServiceOpenAppProcedure:
@@ -299,6 +329,8 @@ func NewAppServiceHandler(svc AppServiceHandler, opts ...connect.HandlerOption) 
 			appServiceRotateSAMLKeyHandler.ServeHTTP(w, r)
 		case AppServiceOpenConsoleProcedure:
 			appServiceOpenConsoleHandler.ServeHTTP(w, r)
+		case AppServiceOpenAppTokenProcedure:
+			appServiceOpenAppTokenHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -338,4 +370,8 @@ func (UnimplementedAppServiceHandler) RotateSAMLKey(context.Context, *connect.Re
 
 func (UnimplementedAppServiceHandler) OpenConsole(context.Context, *connect.Request[v1.OpenConsoleRequest]) (*connect.Response[v1.OpenConsoleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.OpenConsole is not implemented"))
+}
+
+func (UnimplementedAppServiceHandler) OpenAppToken(context.Context, *connect.Request[v1.OpenAppTokenRequest]) (*connect.Response[v1.OpenAppTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.OpenAppToken is not implemented"))
 }

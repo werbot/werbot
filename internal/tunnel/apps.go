@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/rpcid"
 )
 
 // Apps opens and checks the app sessions of the https front and serves the
@@ -31,11 +32,13 @@ type Apps interface {
 
 // AppRef is an app session: its user (set by Check, with the agent run of an
 // agent's token), the binding of its MFA ("web:<user_session>" or
-// "cli:<cli_session>") and when it ends.
+// "cli:<cli_session>"), the CLI session it came from (nil: a browser session)
+// and when it ends.
 type AppRef struct {
 	ID, ResourceID uuid.UUID
 	User           User
 	Binding        string
+	CLISessionID   *uuid.UUID
 	ExpiresAt      time.Time
 }
 
@@ -104,7 +107,7 @@ func (h *Handler) CheckAppSession(ctx context.Context, req *connect.Request[gate
 		return nil, h.fail(ctx, "mfa age", err)
 	}
 	return connect.NewResponse(&gatewayv1.CheckAppSessionResponse{SessionId: ref.ID.String(), User: user,
-		ResourceId: ref.ResourceID.String(), ExpiresAt: timestamppb.New(ref.ExpiresAt)}), nil
+		ResourceId: ref.ResourceID.String(), ExpiresAt: timestamppb.New(ref.ExpiresAt), CliSessionId: rpcid.String(ref.CLISessionID)}), nil
 }
 
 // RevokeAppSession revokes the app session of a token hash in the caller's

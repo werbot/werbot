@@ -58,6 +58,44 @@ func (h *AppHandler) OpenApp(ctx context.Context, req *connect.Request[werbotv1.
 	return connect.NewResponse(&werbotv1.OpenAppResponse{Url: link}), nil
 }
 
+// TokenAccess decides whether p may connect to a resource from ip now, with the
+// second factor of the session p calls with; a resource p may not use is
+// apperr.ErrNotFound.
+type TokenAccess func(ctx context.Context, p principal.Principal, resourceID uuid.UUID, ip netip.Addr) error
+
+// AppTokenHandler serves AppService.OpenAppToken.
+type AppTokenHandler struct {
+	s      *Service
+	access TokenAccess
+}
+
+// NewAppTokenHandler returns the handler of OpenAppToken over s; access decides
+// first, so whoever may not use a resource learns nothing about it.
+func NewAppTokenHandler(s *Service, access TokenAccess) *AppTokenHandler {
+	return &AppTokenHandler{s: s, access: access}
+}
+
+// OpenAppToken checks the caller's access to the resource, then returns a token
+// for it: to the caller only, never logged.
+func (h *AppTokenHandler) OpenAppToken(ctx context.Context, req *connect.Request[werbotv1.OpenAppTokenRequest]) (*connect.Response[werbotv1.OpenAppTokenResponse], error) {
+	p, err := principal.Require(ctx)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	id, err := uuid.Parse(req.Msg.GetResourceId())
+	if err != nil {
+		return nil, apperr.ToConnect(apperr.ErrInvalidArgument)
+	}
+	if err := h.access(ctx, p, id, clientip.From(ctx)); err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	t, err := h.s.OpenAppToken(ctx, p, id)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.OpenAppTokenResponse{Token: t.Token, ExpiresAt: timestamppb.New(t.ExpiresAt), Url: t.URL}), nil
+}
+
 // GetSAMLIdP returns the SAML identity provider of the caller's organization.
 func (h *AppHandler) GetSAMLIdP(ctx context.Context, _ *connect.Request[werbotv1.GetSAMLIdPRequest]) (*connect.Response[werbotv1.GetSAMLIdPResponse], error) {
 	p, err := principal.Require(ctx)

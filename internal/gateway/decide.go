@@ -3,6 +3,8 @@ package gateway
 import (
 	"context"
 	"slices"
+
+	"github.com/google/uuid"
 )
 
 // decide authenticates the user of r and asks the PDP whether they may open
@@ -17,10 +19,7 @@ func (p *Pipeline) decide(ctx context.Context, r OpenRequest) (pol *Policy, req 
 	if req.User, reused, err = p.user(ctx, r); err != nil {
 		return nil, AccessRequest{}, "", controlErr(err)
 	}
-	req.IP, req.Kind = r.ClientIP, r.Kind
-	if r.Identity.Cert != nil {
-		req.CLISessionID = r.Identity.Cert.CLISessionID
-	}
+	req.IP, req.Kind, req.CLISessionID = r.ClientIP, r.Kind, r.cliSession()
 	// The handshake's teams may predate pol, which stamps the session: take pol's.
 	if reused {
 		if req.User, ok = pol.withTeams(req.User); !ok {
@@ -37,6 +36,18 @@ func (p *Pipeline) decide(ctx context.Context, r OpenRequest) (pol *Policy, req 
 		return nil, req, "", err
 	}
 	return pol, req, host, nil
+}
+
+// cliSession is the CLI session r comes from: the one of the user's certificate
+// or of the app session; uuid.Nil: none.
+func (r OpenRequest) cliSession() uuid.UUID {
+	switch {
+	case r.Identity.Cert != nil:
+		return r.Identity.Cert.CLISessionID
+	case r.app != nil:
+		return r.app.CLISessionID
+	}
+	return uuid.Nil
 }
 
 // servable checks that this gateway can serve kind on res, after the PDP: only

@@ -127,7 +127,7 @@ type Request struct {
 	Time       time.Time
 	IPBlocked  bool
 	Port       uint16 // target port of a stream or datagram; 0: terminal or exec
-	// CLISessionID is the CLI session of the user certificate; uuid.Nil: none.
+	// CLISessionID is the CLI session of the user's certificate or app session; uuid.Nil: none.
 	CLISessionID uuid.UUID
 	// Command, Classes and ApprovalGranted describe an exec request; a
 	// connect request leaves them empty.

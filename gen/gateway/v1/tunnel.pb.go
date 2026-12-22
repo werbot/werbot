@@ -3348,11 +3348,13 @@ func (x *CheckAppSessionRequest) GetClientIp() string {
 // CheckAppSessionResponse is the app session and its user as AuthenticateUser
 // answers for the session's login.
 type CheckAppSessionResponse struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	SessionId     string                    `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	User          *AuthenticateUserResponse `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
-	ResourceId    string                    `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	ExpiresAt     *timestamppb.Timestamp    `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	state      protoimpl.MessageState    `protogen:"open.v1"`
+	SessionId  string                    `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	User       *AuthenticateUserResponse `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	ResourceId string                    `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ExpiresAt  *timestamppb.Timestamp    `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// The CLI session the app session was opened from; empty: a browser session.
+	CliSessionId  string `protobuf:"bytes,5,opt,name=cli_session_id,json=cliSessionId,proto3" json:"cli_session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3413,6 +3415,13 @@ func (x *CheckAppSessionResponse) GetExpiresAt() *timestamppb.Timestamp {
 		return x.ExpiresAt
 	}
 	return nil
+}
+
+func (x *CheckAppSessionResponse) GetCliSessionId() string {
+	if x != nil {
+		return x.CliSessionId
+	}
+	return ""
 }
 
 type GetGatewayTLSCertRequest struct {
@@ -3925,7 +3934,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\n" +
 	"token_hash\x18\x01 \x01(\fB\n" +
 	"\xbaH\x04z\x02h \x80\x01\x01R\ttokenHash\x12&\n" +
-	"\tclient_ip\x18\x02 \x01(\tB\t\xbaH\x06r\x04(@p\x01R\bclientIp\"\xce\x01\n" +
+	"\tclient_ip\x18\x02 \x01(\tB\t\xbaH\x06r\x04(@p\x01R\bclientIp\"\xf4\x01\n" +
 	"\x17CheckAppSessionResponse\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x128\n" +
@@ -3933,7 +3942,8 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\vresource_id\x18\x03 \x01(\tR\n" +
 	"resourceId\x129\n" +
 	"\n" +
-	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x1a\n" +
+	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12$\n" +
+	"\x0ecli_session_id\x18\x05 \x01(\tR\fcliSessionId\"\x1a\n" +
 	"\x18GetGatewayTLSCertRequest\"\x85\x01\n" +
 	"\x19GetGatewayTLSCertResponse\x12\x19\n" +
 	"\bcert_pem\x18\x01 \x01(\tR\acertPem\x12\x1c\n" +

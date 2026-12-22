@@ -36,11 +36,13 @@ var (
 var ErrNoAppSession = errors.New("no live app session")
 
 // AppSession is what the server knows of an app session token: the session,
-// its user and the resource it was opened for.
+// its user, the resource it was opened for and the CLI session it came from
+// (uuid.Nil: a browser session).
 type AppSession struct {
-	ID         uuid.UUID
-	User       User
-	ResourceID uuid.UUID
+	ID           uuid.UUID
+	User         User
+	ResourceID   uuid.UUID
+	CLISessionID uuid.UUID
 }
 
 // HTTPSession is the http side of a KindHTTP session. The front serves the

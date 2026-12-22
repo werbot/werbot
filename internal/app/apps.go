@@ -18,6 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/policy"
 	"github.com/werbot/werbot/internal/session"
 )
@@ -39,6 +40,33 @@ func (a appAccess) CheckConnect(ctx context.Context, orgID, userID, resourceID u
 	return nil
 }
 
+// checkConnectMFA decides like appAccess, but for the session p calls with, a
+// browser or a CLI session, as a gateway does for the app sessions of either:
+// with the second factor recorded for it and the locks on it. A rule that only a
+// fresh factor lifts is errConsoleMFA.
+func (s *services) checkConnectMFA(ctx context.Context, p principal.Principal, resourceID uuid.UUID, ip netip.Addr) error {
+	// The stored record, not p.MFAAt: a sign-in with a recovery code sets that
+	// one too, and it meets no rule.
+	binding := "cli:" + p.CLISessionID.String()
+	if p.AuthMethod == principal.AuthMethodCookie {
+		binding = "web:" + p.SessionID.String()
+	}
+	age, method, _, err := s.Identity.MFAAge(ctx, p.OrgID, p.UserID, binding)
+	if err != nil {
+		return err
+	}
+	d, err := s.Policy.CheckAccessMFA(ctx, p.OrgID, p.UserID, resourceID, ip, age, method, p.CLISessionID) // no factor: no method
+	switch {
+	case err != nil:
+		return err
+	case d.Allow:
+		return nil
+	case policy.Reachable(d):
+		return errConsoleMFA
+	}
+	return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
+}
+
 // headerSSOCheck is session.HeaderSSOCheck over the stored config of a site
 // and the kind of its primary credential, never its value.
 func headerSSOCheck(inv *inventory.Service, creds *credential.Service) session.HeaderSSOCheck {
@@ -56,11 +84,12 @@ func headerSSOCheck(inv *inventory.Service, creds *credential.Service) session.H
 	}
 }
 
-// appService is AppService: opening applications and consoles and the SAML
-// identity provider (session), and the OIDC clients of applications (the authorization
-// server).
+// appService is AppService: opening applications and consoles, app tokens and
+// the SAML identity provider (session), and the OIDC clients of applications (the
+// authorization server).
 type appService struct {
 	*session.AppHandler
+	*session.AppTokenHandler
 	*oauth.AppClientHandler
 }
 
@@ -74,6 +103,7 @@ func newSAMLProvider(cfg config.Config, s *services) *session.IdP {
 // identity provider.
 func mountApps(mux *http.ServeMux, s *services, provider *oauth.Provider, idp *session.IdP, opts connect.HandlerOption) {
 	s.Sessions.SetHeaderSSOCheck(headerSSOCheck(s.Inventory, s.Credential))
-	svc := appService{session.NewAppHandler(s.Sessions, appAccess{s.Policy}, idp), oauth.NewAppClientHandler(provider)}
+	svc := appService{session.NewAppHandler(s.Sessions, appAccess{s.Policy}, idp),
+		session.NewAppTokenHandler(s.Sessions, s.checkConnectMFA), oauth.NewAppClientHandler(provider)}
 	mux.Handle(werbotv1connect.NewAppServiceHandler(svc, opts))
 }
