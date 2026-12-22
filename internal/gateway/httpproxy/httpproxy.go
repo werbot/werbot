@@ -161,6 +161,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		in.assertion = a
 	}
+	if !p.charge(w, in) {
+		return
+	}
 	if p.hidden != nil {
 		in.hidden = p.hidden.with(in.assertion)
 		w = agentWriter{w, in.hidden}

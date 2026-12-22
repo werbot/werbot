@@ -46,4 +46,7 @@ type Config struct {
 	// AllowWebSocket lets a WebSocket upgrade through (site allow_websocket);
 	// without it the upgrade is refused before the upstream is called.
 	AllowWebSocket bool
+	// Budget is charged for every request that goes out; one past it is
+	// answered 429 without calling the upstream. nil: no budget.
+	Budget *Limiter
 }

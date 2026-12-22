@@ -92,8 +92,9 @@ func newProxy(ctx context.Context, s *gateway.Session) (*httpproxy.Proxy, error)
 	if err != nil {
 		return nil, err
 	}
-	preset, _ := presets.Lookup(c.GetPreset()) // no preset masks no field
+	preset, _ := presets.Lookup(c.GetPreset()) // no preset masks no field and has no budget
 	cfg.Hooks, cfg.BodyField, cfg.MaskJSON = gateway.HooksFrom(ctx), classifier.BodyField, preset.MaskJSON
+	cfg.Budget = httpproxy.SharedLimiter(s.Resource.ID, httpproxy.Budget(preset.Budget))
 	// The presets share operation texts, not classes: each has its own cache.
 	cfg.Guard = dbproxy.NewGuard(s, cfg.Hooks, dbproxy.GuardConfig{Type: site.TypeName, Cache: "site:" + c.GetPreset(),
 		Dialect: classifier, Metrics: s.Metrics})
