@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -235,29 +234,6 @@ func (s Secret) Values() [][]byte {
 	}
 	slices.SortFunc(out, func(a, b []byte) int { return len(b) - len(a) })
 	return out
-}
-
-// values are the values of the credential as it is stored: each header value
-// of a headers credential (a JSON object of strings), those of a basic or
-// cookie credential by httpValues, else the whole value; none when it is empty.
-func (s Secret) values() [][]byte {
-	if out, ok := httpValues(connector.CredentialKind(s.Kind), s.Value); ok {
-		return out
-	}
-	var pairs map[string]string
-	if s.Kind == "headers" && json.Unmarshal(s.Value, &pairs) == nil {
-		out := make([][]byte, 0, len(pairs))
-		for _, v := range pairs {
-			if v != "" {
-				out = append(out, []byte(v))
-			}
-		}
-		return out
-	}
-	if len(s.Value) == 0 {
-		return nil
-	}
-	return [][]byte{s.Value}
 }
 
 // Window is a terminal size.

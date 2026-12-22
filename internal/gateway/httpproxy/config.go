@@ -18,6 +18,10 @@ type Config struct {
 	// must connect through the session's Dial itself, set Response.Request as
 	// http.Transport does, and it is the caller's to close. TLS is not used then.
 	Transport http.RoundTripper
+	// Unavailable answers a request the upstream did not answer, in place of the
+	// text and the status 502 of the proxy. err may name the upstream's address: it
+	// is not for the client. It also sets gateway.AnswerMark. nil: the proxy answers.
+	Unavailable func(w http.ResponseWriter, err error)
 	// JWT sets JWTHeader ("" is AssertionHeader) to the value of Assertion on
 	// every request, in Authorization as a bearer token; an Assertion error
 	// answers 503 without calling the upstream.

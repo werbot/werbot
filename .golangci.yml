@@ -472,6 +472,16 @@ linters:
           deny:
             - { pkg: go.yaml.in/yaml/v3, desc: kubeconfig files are read only in internal/connector/kubernetes and internal/cli }
             - { pkg: sigs.k8s.io/yaml, desc: it expands aliases before a check can refuse them; use go.yaml.in/yaml/v3 }
+        k8s-streaming-only:
+          files: ["**/*.go", "!**/internal/gateway/kubeproxy/**"]
+          deny:
+            - { pkg: k8s.io/streaming, desc: the Kubernetes stream protocols live only in internal/gateway/kubeproxy }
+        k8s-test-clients-only:
+          files: ["**/*.go", "!**/internal/gateway/kubeproxy/*_test.go", "!**/internal/connectcli/*_test.go"]
+          deny:
+            - { pkg: k8s.io/client-go, desc: the Kubernetes client is a test-only dependency }
+            - { pkg: k8s.io/apimachinery, desc: the Kubernetes client is a test-only dependency }
+            - { pkg: k8s.io/api, desc: the Kubernetes client is a test-only dependency }
         nosql-test-clients-only:
           files: ["**/*.go", "!**/*_test.go"]
           deny:

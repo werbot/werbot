@@ -135,7 +135,7 @@ func (p *Pipeline) hooks(s *Session) SessionHooks {
 		},
 		MCPToolPin: func(tool string) (MCPToolPin, bool) { return p.ctl.Policy().MCPToolPin(s.Resource.ID, tool) },
 		Filter:     s.filter,
-		Redact:     s.redactSent,
+		Redact:     s.sentRedactor(),
 	}
 	if a := s.User.Agent; a != nil {
 		h.Limits = &a.Limits

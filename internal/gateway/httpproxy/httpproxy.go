@@ -91,7 +91,7 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 	}
 	p.rp = &httputil.ReverseProxy{
 		Rewrite: p.rewrite, Transport: p.transport(s.Dial, protocols), FlushInterval: -1,
-		ModifyResponse: p.modifyResponse, ErrorHandler: failed,
+		ModifyResponse: p.modifyResponse, ErrorHandler: p.failed,
 		ErrorLog: log.New(io.Discard, "", 0), // the proxy does not log; errors answer 502
 	}
 	return p, nil

@@ -105,7 +105,8 @@ func TestStreamTextEnds(t *testing.T) {
 				ends(t, done, "the end of the request")
 
 				want := []string{c.got}
-				if c.name == "the client leaves" { // it may miss the late part: sf.late comes before the write
+				// Neither end waits for the filter: both may miss the late part, for sf.late comes before its write.
+				if c.name == "the client leaves" || c.name == "a refused text" {
 					want = append(want, "a\n")
 				}
 				assert.Contains(t, want, w.Body.String())

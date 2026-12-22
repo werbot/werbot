@@ -79,11 +79,11 @@ func overLimit(limit int64) error {
 	return refusedAnswer(fmt.Sprintf("werbot: response exceeds agent limit of %d bytes", limit))
 }
 
-// failed answers 502 for a request the upstream did not answer, or not in a
-// way that can be passed on. An upstream error is not shown nor logged (it
-// names only the upstream address); a refused answer is named without what an
-// agent must not see.
-func failed(w http.ResponseWriter, r *http.Request, err error) {
+// failed answers 502 for a request the upstream did not answer (or as
+// Config.Unavailable does), or not in a way that can be passed on. An upstream
+// error is not shown nor logged (it names only the upstream address); a refused
+// answer is named without what an agent must not see.
+func (p *Proxy) failed(w http.ResponseWriter, r *http.Request, err error) {
 	in := r.Context().Value(inboundKey{}).(*inbound)
 	if refused, ok := errors.AsType[refusedAnswer](err); ok {
 		in.err = in.hidden.text(refused.Error())
@@ -91,6 +91,10 @@ func failed(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	in.err = errUnavailable
+	if p.cfg.Unavailable != nil {
+		p.cfg.Unavailable(w, err)
+		return
+	}
 	writeText(w, http.StatusBadGateway, errUnavailable)
 }
 
