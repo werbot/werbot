@@ -109,6 +109,10 @@ The web terminal asks no prompt. When an MFA rule covers the resource and the se
 
 A web terminal opened with a Bearer token (not a browser cookie) has no browser session to bind a factor to: under an MFA rule it always gets `4001`.
 
+## Cloud consoles
+
+A `gcp_console` or `azure_portal` resource has no gateway that could ask later, so an MFA rule must hold when the person opens the console. Only a factor of the same browser session counts, as for the web terminal. Without one of the rule's age and strength the step-up dialog opens. A login with a recovery code does not meet the rule, and a TOTP step-up does not meet a rule of strength `webauthn` ([idp-consoles.md](idp-consoles.md#what-opening-a-console-checks)).
+
 ## Fresh MFA for admin actions
 
 Admin actions need a second factor passed within the last 5 minutes. Without it the call is refused with `mfa required` and the UI shows a step-up dialog (`StepUpDialog`) before it repeats the call. The check applies when the user has a factor, or when `require_mfa` asks one of the user's role.
@@ -123,7 +127,8 @@ The guarded actions:
 - resource credentials: set, clear, clear the host key;
 - organization settings;
 - identity providers: create, update, delete ([sso.md](sso.md));
-- OIDC clients of applications: create, change, rotate the secret, delete ([idp.md](idp.md)).
+- OIDC clients of applications: create, change, rotate the secret, delete ([idp.md](idp.md));
+- the signing key for cloud consoles: make the next key, put it to use ([idp-consoles.md](idp-consoles.md#change-the-signing-key)).
 
 Changing your own factors also needs a fresh factor once you have one.
 

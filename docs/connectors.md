@@ -103,8 +103,12 @@ Besides `primary` and `agent_readonly`, a resource has a third credential slot, 
 | `mcp` | L3 | `stream` | query log (`querylog`) | An MCP server over Streamable HTTP through a local port of `werbot connect` or the agent's `<resource>__<tool>` tools; the gateway adds the credential, decides each tool call (`mcp.call`) and pins the tools. See [mcp-proxy.md](mcp-proxy.md). |
 | `site` | L3 | `http`, `stream` | query log (`querylog`) | A web application behind the apps domain of its pool; the gateway decides each request (`site.query`) and has 21 built-in [presets](apps-presets.md): `upstream` is `https://`, `http://` or `h2c://`; `slug` is its subdomain (default the resource name, unique in the pool). Credentials `basic`, `api_key`, `headers`, `cookie` or `client_cert`. The `http` kind needs the gateway `https` front ([apps.md](apps.md)). |
 | `udp` | L1 | `datagram` | none | Request-response protocols only: DNS, SNMP, syslog, NTP, RADIUS. RTP and VoIP do not fit: UDP rides over TCP. `flow_idle` (default `2m`), up to 32 flows per session, 8192 bytes per datagram. |
+| `gcp_console` | L1 | none | none | The Google Cloud console. No gateway session and no pool: the server signs the person in with SAML and the browser goes to the cloud. See [idp-consoles.md](idp-consoles.md). |
+| `azure_portal` | L1 | none | none | The Azure portal, the same way. See [idp-consoles.md](idp-consoles.md#set-up-azure). |
 
-`Endpoint` sets the host and ports a `stream` or `datagram` session may reach (and the TCP health check); `Recorded` sets the kinds whose payload is recorded as asciicast. The health check is a TCP connect from two instances of the pool; `udp` has none.
+`Endpoint` sets the host and ports a `stream` or `datagram` session may reach (and the TCP health check); `Recorded` sets the kinds whose payload is recorded as asciicast. The health check is a TCP connect from two instances of the pool; `udp` and types without kinds have none.
+
+A type without `Kinds` has no gateway session: it declares no `Recorded` and no `Endpoint`, has no gateway package, and its resources never get a pool.
 
 ## Remote forwarding (`ssh -R`)
 

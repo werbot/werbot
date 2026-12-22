@@ -31,7 +31,7 @@ The tunnel shares that host name with the UI, so the name must resolve straight 
 
 Owners and admins manage pools on the **Gateways** page.
 
-1. **Create the pool.** Click **Create pool** and enter a pool name. The first pool of an organization (a created one or the system pool `local`) is assigned to resources without a pool. With more than one pool, the resource form shows a pool select.
+1. **Create the pool.** Click **Create pool** and enter a pool name. The first pool of an organization (a created one or the system pool `local`) is assigned to resources without a pool, except cloud consoles (`gcp_console`, `azure_portal`), which never use a gateway ([idp-consoles.md](idp-consoles.md)). With more than one pool, the resource form shows a pool select.
 2. **Create a join token.** In the pool click **Create join token** and set **Expires in** (hours, 1 to 8760, default 24) and **Max uses** (1 to 1000, default 10). The UI shows the token `wjt_…` once, inside the start command `WERBOT_GATEWAY_JOIN_TOKEN=<token> werbot-server gateway --server <UI address>`. It is not shown again.
 3. **Start an instance on each host.** With Docker Compose:
 

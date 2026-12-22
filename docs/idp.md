@@ -2,7 +2,7 @@
 
 An application behind Werbot can let people sign in with their Werbot account. They do not need a second password, and the application learns who they are and which teams or role they have. Werbot is then the identity provider (IdP) of the application, and the two talk OpenID Connect (OIDC).
 
-This page is for web applications that you publish as a `site` resource ([apps.md](apps.md)). To let people sign in to Werbot itself with Google, Okta or Keycloak, read [sso.md](sso.md).
+This page is for web applications that you publish as a `site` resource ([apps.md](apps.md)). To let people open the Google Cloud console or the Azure portal with their Werbot account, read [idp-consoles.md](idp-consoles.md). To let people sign in to Werbot itself with Google, Okta or Keycloak, read [sso.md](sso.md).
 
 ## Terms
 
