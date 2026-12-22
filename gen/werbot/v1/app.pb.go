@@ -10,6 +10,7 @@ import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -129,21 +130,531 @@ func (x *OpenAppResponse) GetUrl() string {
 	return ""
 }
 
+// OIDCClient is what an application needs to sign users in through Werbot,
+// except its secret.
+type OIDCClient struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ClientId     string                 `protobuf:"bytes,1,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	Issuer       string                 `protobuf:"bytes,2,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	RedirectUris []string               `protobuf:"bytes,3,rep,name=redirect_uris,json=redirectUris,proto3" json:"redirect_uris,omitempty"`
+	CreatedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Unset until the secret is rotated.
+	RotatedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=rotated_at,json=rotatedAt,proto3" json:"rotated_at,omitempty"`
+	DiscoveryUrl string                 `protobuf:"bytes,6,opt,name=discovery_url,json=discoveryUrl,proto3" json:"discovery_url,omitempty"`
+	// Whether a login must use PKCE (S256).
+	Pkce          bool `protobuf:"varint,7,opt,name=pkce,proto3" json:"pkce,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OIDCClient) Reset() {
+	*x = OIDCClient{}
+	mi := &file_werbot_v1_app_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OIDCClient) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OIDCClient) ProtoMessage() {}
+
+func (x *OIDCClient) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OIDCClient.ProtoReflect.Descriptor instead.
+func (*OIDCClient) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *OIDCClient) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+func (x *OIDCClient) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *OIDCClient) GetRedirectUris() []string {
+	if x != nil {
+		return x.RedirectUris
+	}
+	return nil
+}
+
+func (x *OIDCClient) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *OIDCClient) GetRotatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RotatedAt
+	}
+	return nil
+}
+
+func (x *OIDCClient) GetDiscoveryUrl() string {
+	if x != nil {
+		return x.DiscoveryUrl
+	}
+	return ""
+}
+
+func (x *OIDCClient) GetPkce() bool {
+	if x != nil {
+		return x.Pkce
+	}
+	return false
+}
+
+type GetOIDCClientRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOIDCClientRequest) Reset() {
+	*x = GetOIDCClientRequest{}
+	mi := &file_werbot_v1_app_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOIDCClientRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOIDCClientRequest) ProtoMessage() {}
+
+func (x *GetOIDCClientRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOIDCClientRequest.ProtoReflect.Descriptor instead.
+func (*GetOIDCClientRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetOIDCClientRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+type GetOIDCClientResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Client        *OIDCClient            `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOIDCClientResponse) Reset() {
+	*x = GetOIDCClientResponse{}
+	mi := &file_werbot_v1_app_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOIDCClientResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOIDCClientResponse) ProtoMessage() {}
+
+func (x *GetOIDCClientResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOIDCClientResponse.ProtoReflect.Descriptor instead.
+func (*GetOIDCClientResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetOIDCClientResponse) GetClient() *OIDCClient {
+	if x != nil {
+		return x.Client
+	}
+	return nil
+}
+
+type SetOIDCClientRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// Addresses of the application, without a query or fragment and not under
+	// /.werbot, compared exactly at login. Empty: the default address of the
+	// application, also on an update, where it replaces the stored list; send
+	// the full list to keep it.
+	RedirectUris []string `protobuf:"bytes,2,rep,name=redirect_uris,json=redirectUris,proto3" json:"redirect_uris,omitempty"`
+	// Unset: the default of the application on create, unchanged on update.
+	Pkce          *bool `protobuf:"varint,3,opt,name=pkce,proto3,oneof" json:"pkce,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetOIDCClientRequest) Reset() {
+	*x = SetOIDCClientRequest{}
+	mi := &file_werbot_v1_app_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetOIDCClientRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetOIDCClientRequest) ProtoMessage() {}
+
+func (x *SetOIDCClientRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetOIDCClientRequest.ProtoReflect.Descriptor instead.
+func (*SetOIDCClientRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SetOIDCClientRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *SetOIDCClientRequest) GetRedirectUris() []string {
+	if x != nil {
+		return x.RedirectUris
+	}
+	return nil
+}
+
+func (x *SetOIDCClientRequest) GetPkce() bool {
+	if x != nil && x.Pkce != nil {
+		return *x.Pkce
+	}
+	return false
+}
+
+type SetOIDCClientResponse struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Client *OIDCClient            `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	// Set only when the client was created; it is not shown again.
+	ClientSecret  string `protobuf:"bytes,2,opt,name=client_secret,json=clientSecret,proto3" json:"client_secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetOIDCClientResponse) Reset() {
+	*x = SetOIDCClientResponse{}
+	mi := &file_werbot_v1_app_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetOIDCClientResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetOIDCClientResponse) ProtoMessage() {}
+
+func (x *SetOIDCClientResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetOIDCClientResponse.ProtoReflect.Descriptor instead.
+func (*SetOIDCClientResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SetOIDCClientResponse) GetClient() *OIDCClient {
+	if x != nil {
+		return x.Client
+	}
+	return nil
+}
+
+func (x *SetOIDCClientResponse) GetClientSecret() string {
+	if x != nil {
+		return x.ClientSecret
+	}
+	return ""
+}
+
+type RotateOIDCSecretRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateOIDCSecretRequest) Reset() {
+	*x = RotateOIDCSecretRequest{}
+	mi := &file_werbot_v1_app_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateOIDCSecretRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateOIDCSecretRequest) ProtoMessage() {}
+
+func (x *RotateOIDCSecretRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateOIDCSecretRequest.ProtoReflect.Descriptor instead.
+func (*RotateOIDCSecretRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RotateOIDCSecretRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+type RotateOIDCSecretResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// It is not shown again.
+	ClientSecret  string `protobuf:"bytes,1,opt,name=client_secret,json=clientSecret,proto3" json:"client_secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateOIDCSecretResponse) Reset() {
+	*x = RotateOIDCSecretResponse{}
+	mi := &file_werbot_v1_app_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateOIDCSecretResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateOIDCSecretResponse) ProtoMessage() {}
+
+func (x *RotateOIDCSecretResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateOIDCSecretResponse.ProtoReflect.Descriptor instead.
+func (*RotateOIDCSecretResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *RotateOIDCSecretResponse) GetClientSecret() string {
+	if x != nil {
+		return x.ClientSecret
+	}
+	return ""
+}
+
+type DeleteOIDCClientRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteOIDCClientRequest) Reset() {
+	*x = DeleteOIDCClientRequest{}
+	mi := &file_werbot_v1_app_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteOIDCClientRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteOIDCClientRequest) ProtoMessage() {}
+
+func (x *DeleteOIDCClientRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteOIDCClientRequest.ProtoReflect.Descriptor instead.
+func (*DeleteOIDCClientRequest) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *DeleteOIDCClientRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+type DeleteOIDCClientResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteOIDCClientResponse) Reset() {
+	*x = DeleteOIDCClientResponse{}
+	mi := &file_werbot_v1_app_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteOIDCClientResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteOIDCClientResponse) ProtoMessage() {}
+
+func (x *DeleteOIDCClientResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_werbot_v1_app_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteOIDCClientResponse.ProtoReflect.Descriptor instead.
+func (*DeleteOIDCClientResponse) Descriptor() ([]byte, []int) {
+	return file_werbot_v1_app_proto_rawDescGZIP(), []int{10}
+}
+
 var File_werbot_v1_app_proto protoreflect.FileDescriptor
 
 const file_werbot_v1_app_proto_rawDesc = "" +
 	"\n" +
-	"\x13werbot/v1/app.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\"y\n" +
+	"\x13werbot/v1/app.proto\x12\twerbot.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"y\n" +
 	"\x0eOpenAppRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x1c\n" +
 	"\x04next\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80\x10R\x04next\x12\x1e\n" +
 	"\x05state\x18\x03 \x01(\tB\b\xbaH\x05r\x03(\x80\x01R\x05state\"#\n" +
 	"\x0fOpenAppResponse\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url2N\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"\x95\x02\n" +
+	"\n" +
+	"OIDCClient\x12\x1b\n" +
+	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x16\n" +
+	"\x06issuer\x18\x02 \x01(\tR\x06issuer\x12#\n" +
+	"\rredirect_uris\x18\x03 \x03(\tR\fredirectUris\x129\n" +
+	"\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"rotated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\trotatedAt\x12#\n" +
+	"\rdiscovery_url\x18\x06 \x01(\tR\fdiscoveryUrl\x12\x12\n" +
+	"\x04pkce\x18\a \x01(\bR\x04pkce\"A\n" +
+	"\x14GetOIDCClientRequest\x12)\n" +
+	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\"F\n" +
+	"\x15GetOIDCClientResponse\x12-\n" +
+	"\x06client\x18\x01 \x01(\v2\x15.werbot.v1.OIDCClientR\x06client\"\x9d\x01\n" +
+	"\x14SetOIDCClientRequest\x12)\n" +
+	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\x128\n" +
+	"\rredirect_uris\x18\x02 \x03(\tB\x13\xbaH\x10\x92\x01\r\x10\n" +
+	"\x18\x01\"\ar\x05\x10\x01(\x80\x10R\fredirectUris\x12\x17\n" +
+	"\x04pkce\x18\x03 \x01(\bH\x00R\x04pkce\x88\x01\x01B\a\n" +
+	"\x05_pkce\"p\n" +
+	"\x15SetOIDCClientResponse\x12-\n" +
+	"\x06client\x18\x01 \x01(\v2\x15.werbot.v1.OIDCClientR\x06client\x12(\n" +
+	"\rclient_secret\x18\x02 \x01(\tB\x03\x80\x01\x01R\fclientSecret\"D\n" +
+	"\x17RotateOIDCSecretRequest\x12)\n" +
+	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\"D\n" +
+	"\x18RotateOIDCSecretResponse\x12(\n" +
+	"\rclient_secret\x18\x01 \x01(\tB\x03\x80\x01\x01R\fclientSecret\"D\n" +
+	"\x17DeleteOIDCClientRequest\x12)\n" +
+	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\"\x1a\n" +
+	"\x18DeleteOIDCClientResponse2\xb0\x03\n" +
 	"\n" +
 	"AppService\x12@\n" +
-	"\aOpenApp\x12\x19.werbot.v1.OpenAppRequest\x1a\x1a.werbot.v1.OpenAppResponseB\x8f\x01\n" +
+	"\aOpenApp\x12\x19.werbot.v1.OpenAppRequest\x1a\x1a.werbot.v1.OpenAppResponse\x12R\n" +
+	"\rGetOIDCClient\x12\x1f.werbot.v1.GetOIDCClientRequest\x1a .werbot.v1.GetOIDCClientResponse\x12R\n" +
+	"\rSetOIDCClient\x12\x1f.werbot.v1.SetOIDCClientRequest\x1a .werbot.v1.SetOIDCClientResponse\x12[\n" +
+	"\x10RotateOIDCSecret\x12\".werbot.v1.RotateOIDCSecretRequest\x1a#.werbot.v1.RotateOIDCSecretResponse\x12[\n" +
+	"\x10DeleteOIDCClient\x12\".werbot.v1.DeleteOIDCClientRequest\x1a#.werbot.v1.DeleteOIDCClientResponseB\x8f\x01\n" +
 	"\rcom.werbot.v1B\bAppProtoP\x01Z/github.com/werbot/werbot/gen/werbot/v1;werbotv1\xa2\x02\x03WXX\xaa\x02\tWerbot.V1\xca\x02\tWerbot\\V1\xe2\x02\x15Werbot\\V1\\GPBMetadata\xea\x02\n" +
 	"Werbot::V1b\x06proto3"
 
@@ -159,19 +670,41 @@ func file_werbot_v1_app_proto_rawDescGZIP() []byte {
 	return file_werbot_v1_app_proto_rawDescData
 }
 
-var file_werbot_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_werbot_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_werbot_v1_app_proto_goTypes = []any{
-	(*OpenAppRequest)(nil),  // 0: werbot.v1.OpenAppRequest
-	(*OpenAppResponse)(nil), // 1: werbot.v1.OpenAppResponse
+	(*OpenAppRequest)(nil),           // 0: werbot.v1.OpenAppRequest
+	(*OpenAppResponse)(nil),          // 1: werbot.v1.OpenAppResponse
+	(*OIDCClient)(nil),               // 2: werbot.v1.OIDCClient
+	(*GetOIDCClientRequest)(nil),     // 3: werbot.v1.GetOIDCClientRequest
+	(*GetOIDCClientResponse)(nil),    // 4: werbot.v1.GetOIDCClientResponse
+	(*SetOIDCClientRequest)(nil),     // 5: werbot.v1.SetOIDCClientRequest
+	(*SetOIDCClientResponse)(nil),    // 6: werbot.v1.SetOIDCClientResponse
+	(*RotateOIDCSecretRequest)(nil),  // 7: werbot.v1.RotateOIDCSecretRequest
+	(*RotateOIDCSecretResponse)(nil), // 8: werbot.v1.RotateOIDCSecretResponse
+	(*DeleteOIDCClientRequest)(nil),  // 9: werbot.v1.DeleteOIDCClientRequest
+	(*DeleteOIDCClientResponse)(nil), // 10: werbot.v1.DeleteOIDCClientResponse
+	(*timestamppb.Timestamp)(nil),    // 11: google.protobuf.Timestamp
 }
 var file_werbot_v1_app_proto_depIdxs = []int32{
-	0, // 0: werbot.v1.AppService.OpenApp:input_type -> werbot.v1.OpenAppRequest
-	1, // 1: werbot.v1.AppService.OpenApp:output_type -> werbot.v1.OpenAppResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	11, // 0: werbot.v1.OIDCClient.created_at:type_name -> google.protobuf.Timestamp
+	11, // 1: werbot.v1.OIDCClient.rotated_at:type_name -> google.protobuf.Timestamp
+	2,  // 2: werbot.v1.GetOIDCClientResponse.client:type_name -> werbot.v1.OIDCClient
+	2,  // 3: werbot.v1.SetOIDCClientResponse.client:type_name -> werbot.v1.OIDCClient
+	0,  // 4: werbot.v1.AppService.OpenApp:input_type -> werbot.v1.OpenAppRequest
+	3,  // 5: werbot.v1.AppService.GetOIDCClient:input_type -> werbot.v1.GetOIDCClientRequest
+	5,  // 6: werbot.v1.AppService.SetOIDCClient:input_type -> werbot.v1.SetOIDCClientRequest
+	7,  // 7: werbot.v1.AppService.RotateOIDCSecret:input_type -> werbot.v1.RotateOIDCSecretRequest
+	9,  // 8: werbot.v1.AppService.DeleteOIDCClient:input_type -> werbot.v1.DeleteOIDCClientRequest
+	1,  // 9: werbot.v1.AppService.OpenApp:output_type -> werbot.v1.OpenAppResponse
+	4,  // 10: werbot.v1.AppService.GetOIDCClient:output_type -> werbot.v1.GetOIDCClientResponse
+	6,  // 11: werbot.v1.AppService.SetOIDCClient:output_type -> werbot.v1.SetOIDCClientResponse
+	8,  // 12: werbot.v1.AppService.RotateOIDCSecret:output_type -> werbot.v1.RotateOIDCSecretResponse
+	10, // 13: werbot.v1.AppService.DeleteOIDCClient:output_type -> werbot.v1.DeleteOIDCClientResponse
+	9,  // [9:14] is the sub-list for method output_type
+	4,  // [4:9] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_werbot_v1_app_proto_init() }
@@ -179,13 +712,14 @@ func file_werbot_v1_app_proto_init() {
 	if File_werbot_v1_app_proto != nil {
 		return
 	}
+	file_werbot_v1_app_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_werbot_v1_app_proto_rawDesc), len(file_werbot_v1_app_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

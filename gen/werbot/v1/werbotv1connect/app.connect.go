@@ -35,6 +35,18 @@ const (
 const (
 	// AppServiceOpenAppProcedure is the fully-qualified name of the AppService's OpenApp RPC.
 	AppServiceOpenAppProcedure = "/werbot.v1.AppService/OpenApp"
+	// AppServiceGetOIDCClientProcedure is the fully-qualified name of the AppService's GetOIDCClient
+	// RPC.
+	AppServiceGetOIDCClientProcedure = "/werbot.v1.AppService/GetOIDCClient"
+	// AppServiceSetOIDCClientProcedure is the fully-qualified name of the AppService's SetOIDCClient
+	// RPC.
+	AppServiceSetOIDCClientProcedure = "/werbot.v1.AppService/SetOIDCClient"
+	// AppServiceRotateOIDCSecretProcedure is the fully-qualified name of the AppService's
+	// RotateOIDCSecret RPC.
+	AppServiceRotateOIDCSecretProcedure = "/werbot.v1.AppService/RotateOIDCSecret"
+	// AppServiceDeleteOIDCClientProcedure is the fully-qualified name of the AppService's
+	// DeleteOIDCClient RPC.
+	AppServiceDeleteOIDCClientProcedure = "/werbot.v1.AppService/DeleteOIDCClient"
 )
 
 // AppServiceClient is a client for the werbot.v1.AppService service.
@@ -42,6 +54,15 @@ type AppServiceClient interface {
 	// OpenApp returns the URL that opens an application: its login page, or,
 	// with a state, its callback with a one-time login code.
 	OpenApp(context.Context, *connect.Request[v1.OpenAppRequest]) (*connect.Response[v1.OpenAppResponse], error)
+	// GetOIDCClient returns the confidential OIDC client an application signs
+	// its users in with; NotFound while it has none. It never carries the secret.
+	GetOIDCClient(context.Context, *connect.Request[v1.GetOIDCClientRequest]) (*connect.Response[v1.GetOIDCClientResponse], error)
+	// SetOIDCClient creates the client of an application or changes its
+	// redirect URIs and PKCE rule.
+	SetOIDCClient(context.Context, *connect.Request[v1.SetOIDCClientRequest]) (*connect.Response[v1.SetOIDCClientResponse], error)
+	// RotateOIDCSecret replaces the client secret; the old one stops working at once.
+	RotateOIDCSecret(context.Context, *connect.Request[v1.RotateOIDCSecretRequest]) (*connect.Response[v1.RotateOIDCSecretResponse], error)
+	DeleteOIDCClient(context.Context, *connect.Request[v1.DeleteOIDCClientRequest]) (*connect.Response[v1.DeleteOIDCClientResponse], error)
 }
 
 // NewAppServiceClient constructs a client for the werbot.v1.AppService service. By default, it uses
@@ -61,12 +82,40 @@ func NewAppServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(appServiceMethods.ByName("OpenApp")),
 			connect.WithClientOptions(opts...),
 		),
+		getOIDCClient: connect.NewClient[v1.GetOIDCClientRequest, v1.GetOIDCClientResponse](
+			httpClient,
+			baseURL+AppServiceGetOIDCClientProcedure,
+			connect.WithSchema(appServiceMethods.ByName("GetOIDCClient")),
+			connect.WithClientOptions(opts...),
+		),
+		setOIDCClient: connect.NewClient[v1.SetOIDCClientRequest, v1.SetOIDCClientResponse](
+			httpClient,
+			baseURL+AppServiceSetOIDCClientProcedure,
+			connect.WithSchema(appServiceMethods.ByName("SetOIDCClient")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateOIDCSecret: connect.NewClient[v1.RotateOIDCSecretRequest, v1.RotateOIDCSecretResponse](
+			httpClient,
+			baseURL+AppServiceRotateOIDCSecretProcedure,
+			connect.WithSchema(appServiceMethods.ByName("RotateOIDCSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteOIDCClient: connect.NewClient[v1.DeleteOIDCClientRequest, v1.DeleteOIDCClientResponse](
+			httpClient,
+			baseURL+AppServiceDeleteOIDCClientProcedure,
+			connect.WithSchema(appServiceMethods.ByName("DeleteOIDCClient")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // appServiceClient implements AppServiceClient.
 type appServiceClient struct {
-	openApp *connect.Client[v1.OpenAppRequest, v1.OpenAppResponse]
+	openApp          *connect.Client[v1.OpenAppRequest, v1.OpenAppResponse]
+	getOIDCClient    *connect.Client[v1.GetOIDCClientRequest, v1.GetOIDCClientResponse]
+	setOIDCClient    *connect.Client[v1.SetOIDCClientRequest, v1.SetOIDCClientResponse]
+	rotateOIDCSecret *connect.Client[v1.RotateOIDCSecretRequest, v1.RotateOIDCSecretResponse]
+	deleteOIDCClient *connect.Client[v1.DeleteOIDCClientRequest, v1.DeleteOIDCClientResponse]
 }
 
 // OpenApp calls werbot.v1.AppService.OpenApp.
@@ -74,11 +123,40 @@ func (c *appServiceClient) OpenApp(ctx context.Context, req *connect.Request[v1.
 	return c.openApp.CallUnary(ctx, req)
 }
 
+// GetOIDCClient calls werbot.v1.AppService.GetOIDCClient.
+func (c *appServiceClient) GetOIDCClient(ctx context.Context, req *connect.Request[v1.GetOIDCClientRequest]) (*connect.Response[v1.GetOIDCClientResponse], error) {
+	return c.getOIDCClient.CallUnary(ctx, req)
+}
+
+// SetOIDCClient calls werbot.v1.AppService.SetOIDCClient.
+func (c *appServiceClient) SetOIDCClient(ctx context.Context, req *connect.Request[v1.SetOIDCClientRequest]) (*connect.Response[v1.SetOIDCClientResponse], error) {
+	return c.setOIDCClient.CallUnary(ctx, req)
+}
+
+// RotateOIDCSecret calls werbot.v1.AppService.RotateOIDCSecret.
+func (c *appServiceClient) RotateOIDCSecret(ctx context.Context, req *connect.Request[v1.RotateOIDCSecretRequest]) (*connect.Response[v1.RotateOIDCSecretResponse], error) {
+	return c.rotateOIDCSecret.CallUnary(ctx, req)
+}
+
+// DeleteOIDCClient calls werbot.v1.AppService.DeleteOIDCClient.
+func (c *appServiceClient) DeleteOIDCClient(ctx context.Context, req *connect.Request[v1.DeleteOIDCClientRequest]) (*connect.Response[v1.DeleteOIDCClientResponse], error) {
+	return c.deleteOIDCClient.CallUnary(ctx, req)
+}
+
 // AppServiceHandler is an implementation of the werbot.v1.AppService service.
 type AppServiceHandler interface {
 	// OpenApp returns the URL that opens an application: its login page, or,
 	// with a state, its callback with a one-time login code.
 	OpenApp(context.Context, *connect.Request[v1.OpenAppRequest]) (*connect.Response[v1.OpenAppResponse], error)
+	// GetOIDCClient returns the confidential OIDC client an application signs
+	// its users in with; NotFound while it has none. It never carries the secret.
+	GetOIDCClient(context.Context, *connect.Request[v1.GetOIDCClientRequest]) (*connect.Response[v1.GetOIDCClientResponse], error)
+	// SetOIDCClient creates the client of an application or changes its
+	// redirect URIs and PKCE rule.
+	SetOIDCClient(context.Context, *connect.Request[v1.SetOIDCClientRequest]) (*connect.Response[v1.SetOIDCClientResponse], error)
+	// RotateOIDCSecret replaces the client secret; the old one stops working at once.
+	RotateOIDCSecret(context.Context, *connect.Request[v1.RotateOIDCSecretRequest]) (*connect.Response[v1.RotateOIDCSecretResponse], error)
+	DeleteOIDCClient(context.Context, *connect.Request[v1.DeleteOIDCClientRequest]) (*connect.Response[v1.DeleteOIDCClientResponse], error)
 }
 
 // NewAppServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -94,10 +172,42 @@ func NewAppServiceHandler(svc AppServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(appServiceMethods.ByName("OpenApp")),
 		connect.WithHandlerOptions(opts...),
 	)
+	appServiceGetOIDCClientHandler := connect.NewUnaryHandler(
+		AppServiceGetOIDCClientProcedure,
+		svc.GetOIDCClient,
+		connect.WithSchema(appServiceMethods.ByName("GetOIDCClient")),
+		connect.WithHandlerOptions(opts...),
+	)
+	appServiceSetOIDCClientHandler := connect.NewUnaryHandler(
+		AppServiceSetOIDCClientProcedure,
+		svc.SetOIDCClient,
+		connect.WithSchema(appServiceMethods.ByName("SetOIDCClient")),
+		connect.WithHandlerOptions(opts...),
+	)
+	appServiceRotateOIDCSecretHandler := connect.NewUnaryHandler(
+		AppServiceRotateOIDCSecretProcedure,
+		svc.RotateOIDCSecret,
+		connect.WithSchema(appServiceMethods.ByName("RotateOIDCSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	appServiceDeleteOIDCClientHandler := connect.NewUnaryHandler(
+		AppServiceDeleteOIDCClientProcedure,
+		svc.DeleteOIDCClient,
+		connect.WithSchema(appServiceMethods.ByName("DeleteOIDCClient")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/werbot.v1.AppService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AppServiceOpenAppProcedure:
 			appServiceOpenAppHandler.ServeHTTP(w, r)
+		case AppServiceGetOIDCClientProcedure:
+			appServiceGetOIDCClientHandler.ServeHTTP(w, r)
+		case AppServiceSetOIDCClientProcedure:
+			appServiceSetOIDCClientHandler.ServeHTTP(w, r)
+		case AppServiceRotateOIDCSecretProcedure:
+			appServiceRotateOIDCSecretHandler.ServeHTTP(w, r)
+		case AppServiceDeleteOIDCClientProcedure:
+			appServiceDeleteOIDCClientHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -109,4 +219,20 @@ type UnimplementedAppServiceHandler struct{}
 
 func (UnimplementedAppServiceHandler) OpenApp(context.Context, *connect.Request[v1.OpenAppRequest]) (*connect.Response[v1.OpenAppResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.OpenApp is not implemented"))
+}
+
+func (UnimplementedAppServiceHandler) GetOIDCClient(context.Context, *connect.Request[v1.GetOIDCClientRequest]) (*connect.Response[v1.GetOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.GetOIDCClient is not implemented"))
+}
+
+func (UnimplementedAppServiceHandler) SetOIDCClient(context.Context, *connect.Request[v1.SetOIDCClientRequest]) (*connect.Response[v1.SetOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.SetOIDCClient is not implemented"))
+}
+
+func (UnimplementedAppServiceHandler) RotateOIDCSecret(context.Context, *connect.Request[v1.RotateOIDCSecretRequest]) (*connect.Response[v1.RotateOIDCSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.RotateOIDCSecret is not implemented"))
+}
+
+func (UnimplementedAppServiceHandler) DeleteOIDCClient(context.Context, *connect.Request[v1.DeleteOIDCClientRequest]) (*connect.Response[v1.DeleteOIDCClientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.AppService.DeleteOIDCClient is not implemented"))
 }

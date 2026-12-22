@@ -235,3 +235,30 @@ ON CONFLICT (client_id) DO UPDATE SET document = excluded.document, fetched_at =
 
 -- name: GCClientMetadata :execrows
 DELETE FROM oauth_client_metadata WHERE expires_at < now() - interval '1 day';
+
+-- name: InsertAppClient :one
+-- The client of an application of the organization; no row when the resource
+-- has one already (also from a concurrent call) or is not the organization's.
+INSERT INTO oidc_app_client (org_id, resource_id, client_id, secret_ciphertext, key_id, redirect_uris, pkce)
+SELECT r.org_id, r.id, @client_id, @secret_ciphertext, @key_id, @redirect_uris, @pkce
+FROM resource r WHERE r.id = @resource_id AND r.org_id = @org_id
+ON CONFLICT (resource_id) DO NOTHING
+RETURNING *;
+
+-- name: UpdateAppClient :one
+-- pkce NULL keeps the stored rule.
+UPDATE oidc_app_client SET redirect_uris = @redirect_uris, pkce = coalesce(sqlc.narg(pkce)::boolean, pkce)
+WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING *;
+
+-- name: GetAppClient :one
+SELECT * FROM oidc_app_client WHERE resource_id = @resource_id AND org_id = @org_id;
+
+-- name: RotateAppClientSecret :one
+UPDATE oidc_app_client SET secret_ciphertext = @secret_ciphertext, key_id = @key_id, rotated_at = now()
+WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING client_id;
+
+-- name: DeleteAppClient :one
+DELETE FROM oidc_app_client WHERE resource_id = @resource_id AND org_id = @org_id
+RETURNING client_id;

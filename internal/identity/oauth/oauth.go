@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
 const (
@@ -42,6 +44,11 @@ type Config struct {
 	// a logout or a refresh reuse revoked in tx (agentic.EndSessionRuns);
 	// nil ends none.
 	EndSessionRuns func(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, revokeReason string) error
+	// Apps looks up the applications that sign their users in through this
+	// server; nil: application clients are not served.
+	Apps Apps
+	// Box seals the secrets of application clients; Apps needs it.
+	Box *secretbox.Box
 }
 
 // Users reports a user's role in an organization (*identity.Service).

@@ -2,14 +2,25 @@ syntax = "proto3";
 package werbot.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
 
 // AppService opens applications (resources of a type served over http, such
-// as site) in the browser. Any member of the organization may call it; agent
-// tokens may not.
+// as site) in the browser and manages their OIDC clients. Any member of the
+// organization may open one, owners and admins manage clients; agent tokens
+// may do neither.
 service AppService {
   // OpenApp returns the URL that opens an application: its login page, or,
   // with a state, its callback with a one-time login code.
   rpc OpenApp(OpenAppRequest) returns (OpenAppResponse);
+  // GetOIDCClient returns the confidential OIDC client an application signs
+  // its users in with; NotFound while it has none. It never carries the secret.
+  rpc GetOIDCClient(GetOIDCClientRequest) returns (GetOIDCClientResponse);
+  // SetOIDCClient creates the client of an application or changes its
+  // redirect URIs and PKCE rule.
+  rpc SetOIDCClient(SetOIDCClientRequest) returns (SetOIDCClientResponse);
+  // RotateOIDCSecret replaces the client secret; the old one stops working at once.
+  rpc RotateOIDCSecret(RotateOIDCSecretRequest) returns (RotateOIDCSecretResponse);
+  rpc DeleteOIDCClient(DeleteOIDCClientRequest) returns (DeleteOIDCClientResponse);
 }
 
 message OpenAppRequest {
@@ -23,3 +34,62 @@ message OpenAppRequest {
 message OpenAppResponse {
   string url = 1;
 }
+
+// OIDCClient is what an application needs to sign users in through Werbot,
+// except its secret.
+message OIDCClient {
+  string client_id = 1;
+  string issuer = 2;
+  repeated string redirect_uris = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // Unset until the secret is rotated.
+  google.protobuf.Timestamp rotated_at = 5;
+  string discovery_url = 6;
+  // Whether a login must use PKCE (S256).
+  bool pkce = 7;
+}
+
+message GetOIDCClientRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message GetOIDCClientResponse {
+  OIDCClient client = 1;
+}
+
+message SetOIDCClientRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  // Addresses of the application, without a query or fragment and not under
+  // /.werbot, compared exactly at login. Empty: the default address of the
+  // application, also on an update, where it replaces the stored list; send
+  // the full list to keep it.
+  repeated string redirect_uris = 2 [(buf.validate.field).repeated = {
+    max_items: 10
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_bytes: 2048
+      }
+    }
+  }];
+  // Unset: the default of the application on create, unchanged on update.
+  optional bool pkce = 3;
+}
+message SetOIDCClientResponse {
+  OIDCClient client = 1;
+  // Set only when the client was created; it is not shown again.
+  string client_secret = 2 [debug_redact = true];
+}
+
+message RotateOIDCSecretRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message RotateOIDCSecretResponse {
+  // It is not shown again.
+  string client_secret = 1 [debug_redact = true];
+}
+
+message DeleteOIDCClientRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+}
+message DeleteOIDCClientResponse {}

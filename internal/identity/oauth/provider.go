@@ -3,6 +3,7 @@ package oauth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -11,17 +12,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
+
+	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
 // Provider is the authorization server: discovery, JWKS and the /oauth/
 // endpoints. mcpResource and clients are set only while URL clients are
-// served; agents creates their agents at consent.
+// served; agents creates their agents at consent. apps is nil while
+// application clients are not served; box seals their secrets.
 type Provider struct {
 	handler     http.Handler
 	pool        *pgxpool.Pool
 	users       Users
 	agents      Agents
 	clients     ClientResolver
+	apps        Apps
+	box         *secretbox.Box
+	issuer      string
 	webURL      string
 	mcpResource string
 	verifier    *op.AccessTokenVerifier
@@ -33,6 +40,9 @@ type Provider struct {
 // such (op.WithAllowInsecure iff the scheme is http). agents serves the token
 // exchange; with nil the exchange is unsupported_grant_type.
 func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config) (*Provider, error) {
+	if cfg.Apps != nil && cfg.Box == nil {
+		return nil, errors.New("oauth: Config.Apps needs Config.Box")
+	}
 	c := &op.Config{
 		CryptoKey:             keys.CryptoKey(),
 		CodeMethodS256:        true,
@@ -81,6 +91,7 @@ func New(pool *pgxpool.Pool, keys *Keys, users Users, agents Agents, cfg Config)
 	return &Provider{
 		handler: withReqInfo(clients, refuseNonObjectClaims(withIss(cfg.Issuer, st.client.LoginURL(""), limitToken(pool, mux)))),
 		pool:    pool, users: users, agents: agents, clients: clients, webURL: cfg.WebURL, mcpResource: st.mcpResource,
+		apps: cfg.Apps, box: cfg.Box, issuer: cfg.Issuer,
 		verifier: op.NewAccessTokenVerifier(cfg.Issuer, kidKeySet{keys}, op.WithSupportedAccessTokenSigningAlgorithms(string(jose.ES256))),
 		st:       st,
 	}, nil

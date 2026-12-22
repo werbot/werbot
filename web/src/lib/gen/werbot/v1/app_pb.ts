@@ -5,13 +5,15 @@
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file werbot/v1/app.proto.
  */
 export const file_werbot_v1_app: GenFile = /*@__PURE__*/
-  fileDesc("ChN3ZXJib3QvdjEvYXBwLnByb3RvEgl3ZXJib3QudjEiYAoOT3BlbkFwcFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEhYKBG5leHQYAiABKAlCCLpIBXIDKIAQEhcKBXN0YXRlGAMgASgJQgi6SAVyAyiAASIeCg9PcGVuQXBwUmVzcG9uc2USCwoDdXJsGAEgASgJMk4KCkFwcFNlcnZpY2USQAoHT3BlbkFwcBIZLndlcmJvdC52MS5PcGVuQXBwUmVxdWVzdBoaLndlcmJvdC52MS5PcGVuQXBwUmVzcG9uc2VCjwEKDWNvbS53ZXJib3QudjFCCEFwcFByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate]);
+  fileDesc("ChN3ZXJib3QvdjEvYXBwLnByb3RvEgl3ZXJib3QudjEiYAoOT3BlbkFwcFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEhYKBG5leHQYAiABKAlCCLpIBXIDKIAQEhcKBXN0YXRlGAMgASgJQgi6SAVyAyiAASIeCg9PcGVuQXBwUmVzcG9uc2USCwoDdXJsGAEgASgJIssBCgpPSURDQ2xpZW50EhEKCWNsaWVudF9pZBgBIAEoCRIOCgZpc3N1ZXIYAiABKAkSFQoNcmVkaXJlY3RfdXJpcxgDIAMoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyb3RhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1kaXNjb3ZlcnlfdXJsGAYgASgJEgwKBHBrY2UYByABKAgiNQoUR2V0T0lEQ0NsaWVudFJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBIj4KFUdldE9JRENDbGllbnRSZXNwb25zZRIlCgZjbGllbnQYASABKAsyFS53ZXJib3QudjEuT0lEQ0NsaWVudCJ9ChRTZXRPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESKgoNcmVkaXJlY3RfdXJpcxgCIAMoCUITukgQkgENEAoYASIHcgUQASiAEBIRCgRwa2NlGAMgASgISACIAQFCBwoFX3BrY2UiWgoVU2V0T0lEQ0NsaWVudFJlc3BvbnNlEiUKBmNsaWVudBgBIAEoCzIVLndlcmJvdC52MS5PSURDQ2xpZW50EhoKDWNsaWVudF9zZWNyZXQYAiABKAlCA4ABASI4ChdSb3RhdGVPSURDU2VjcmV0UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiNgoYUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlEhoKDWNsaWVudF9zZWNyZXQYASABKAlCA4ABASI4ChdEZWxldGVPSURDQ2xpZW50UmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQEiGgoYRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlMrADCgpBcHBTZXJ2aWNlEkAKB09wZW5BcHASGS53ZXJib3QudjEuT3BlbkFwcFJlcXVlc3QaGi53ZXJib3QudjEuT3BlbkFwcFJlc3BvbnNlElIKDUdldE9JRENDbGllbnQSHy53ZXJib3QudjEuR2V0T0lEQ0NsaWVudFJlcXVlc3QaIC53ZXJib3QudjEuR2V0T0lEQ0NsaWVudFJlc3BvbnNlElIKDVNldE9JRENDbGllbnQSHy53ZXJib3QudjEuU2V0T0lEQ0NsaWVudFJlcXVlc3QaIC53ZXJib3QudjEuU2V0T0lEQ0NsaWVudFJlc3BvbnNlElsKEFJvdGF0ZU9JRENTZWNyZXQSIi53ZXJib3QudjEuUm90YXRlT0lEQ1NlY3JldFJlcXVlc3QaIy53ZXJib3QudjEuUm90YXRlT0lEQ1NlY3JldFJlc3BvbnNlElsKEERlbGV0ZU9JRENDbGllbnQSIi53ZXJib3QudjEuRGVsZXRlT0lEQ0NsaWVudFJlcXVlc3QaIy53ZXJib3QudjEuRGVsZXRlT0lEQ0NsaWVudFJlc3BvbnNlQo8BCg1jb20ud2VyYm90LnYxQghBcHBQcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message werbot.v1.OpenAppRequest
@@ -63,9 +65,222 @@ export const OpenAppResponseSchema: GenMessage<OpenAppResponse> = /*@__PURE__*/
   messageDesc(file_werbot_v1_app, 1);
 
 /**
+ * OIDCClient is what an application needs to sign users in through Werbot,
+ * except its secret.
+ *
+ * @generated from message werbot.v1.OIDCClient
+ */
+export type OIDCClient = Message<"werbot.v1.OIDCClient"> & {
+  /**
+   * @generated from field: string client_id = 1;
+   */
+  clientId: string;
+
+  /**
+   * @generated from field: string issuer = 2;
+   */
+  issuer: string;
+
+  /**
+   * @generated from field: repeated string redirect_uris = 3;
+   */
+  redirectUris: string[];
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 4;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * Unset until the secret is rotated.
+   *
+   * @generated from field: google.protobuf.Timestamp rotated_at = 5;
+   */
+  rotatedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string discovery_url = 6;
+   */
+  discoveryUrl: string;
+
+  /**
+   * Whether a login must use PKCE (S256).
+   *
+   * @generated from field: bool pkce = 7;
+   */
+  pkce: boolean;
+};
+
+/**
+ * Describes the message werbot.v1.OIDCClient.
+ * Use `create(OIDCClientSchema)` to create a new message.
+ */
+export const OIDCClientSchema: GenMessage<OIDCClient> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 2);
+
+/**
+ * @generated from message werbot.v1.GetOIDCClientRequest
+ */
+export type GetOIDCClientRequest = Message<"werbot.v1.GetOIDCClientRequest"> & {
+  /**
+   * @generated from field: string resource_id = 1;
+   */
+  resourceId: string;
+};
+
+/**
+ * Describes the message werbot.v1.GetOIDCClientRequest.
+ * Use `create(GetOIDCClientRequestSchema)` to create a new message.
+ */
+export const GetOIDCClientRequestSchema: GenMessage<GetOIDCClientRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 3);
+
+/**
+ * @generated from message werbot.v1.GetOIDCClientResponse
+ */
+export type GetOIDCClientResponse = Message<"werbot.v1.GetOIDCClientResponse"> & {
+  /**
+   * @generated from field: werbot.v1.OIDCClient client = 1;
+   */
+  client?: OIDCClient | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.GetOIDCClientResponse.
+ * Use `create(GetOIDCClientResponseSchema)` to create a new message.
+ */
+export const GetOIDCClientResponseSchema: GenMessage<GetOIDCClientResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 4);
+
+/**
+ * @generated from message werbot.v1.SetOIDCClientRequest
+ */
+export type SetOIDCClientRequest = Message<"werbot.v1.SetOIDCClientRequest"> & {
+  /**
+   * @generated from field: string resource_id = 1;
+   */
+  resourceId: string;
+
+  /**
+   * Addresses of the application, without a query or fragment and not under
+   * /.werbot, compared exactly at login. Empty: the default address of the
+   * application, also on an update, where it replaces the stored list; send
+   * the full list to keep it.
+   *
+   * @generated from field: repeated string redirect_uris = 2;
+   */
+  redirectUris: string[];
+
+  /**
+   * Unset: the default of the application on create, unchanged on update.
+   *
+   * @generated from field: optional bool pkce = 3;
+   */
+  pkce?: boolean | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.SetOIDCClientRequest.
+ * Use `create(SetOIDCClientRequestSchema)` to create a new message.
+ */
+export const SetOIDCClientRequestSchema: GenMessage<SetOIDCClientRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 5);
+
+/**
+ * @generated from message werbot.v1.SetOIDCClientResponse
+ */
+export type SetOIDCClientResponse = Message<"werbot.v1.SetOIDCClientResponse"> & {
+  /**
+   * @generated from field: werbot.v1.OIDCClient client = 1;
+   */
+  client?: OIDCClient | undefined;
+
+  /**
+   * Set only when the client was created; it is not shown again.
+   *
+   * @generated from field: string client_secret = 2;
+   */
+  clientSecret: string;
+};
+
+/**
+ * Describes the message werbot.v1.SetOIDCClientResponse.
+ * Use `create(SetOIDCClientResponseSchema)` to create a new message.
+ */
+export const SetOIDCClientResponseSchema: GenMessage<SetOIDCClientResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 6);
+
+/**
+ * @generated from message werbot.v1.RotateOIDCSecretRequest
+ */
+export type RotateOIDCSecretRequest = Message<"werbot.v1.RotateOIDCSecretRequest"> & {
+  /**
+   * @generated from field: string resource_id = 1;
+   */
+  resourceId: string;
+};
+
+/**
+ * Describes the message werbot.v1.RotateOIDCSecretRequest.
+ * Use `create(RotateOIDCSecretRequestSchema)` to create a new message.
+ */
+export const RotateOIDCSecretRequestSchema: GenMessage<RotateOIDCSecretRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 7);
+
+/**
+ * @generated from message werbot.v1.RotateOIDCSecretResponse
+ */
+export type RotateOIDCSecretResponse = Message<"werbot.v1.RotateOIDCSecretResponse"> & {
+  /**
+   * It is not shown again.
+   *
+   * @generated from field: string client_secret = 1;
+   */
+  clientSecret: string;
+};
+
+/**
+ * Describes the message werbot.v1.RotateOIDCSecretResponse.
+ * Use `create(RotateOIDCSecretResponseSchema)` to create a new message.
+ */
+export const RotateOIDCSecretResponseSchema: GenMessage<RotateOIDCSecretResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 8);
+
+/**
+ * @generated from message werbot.v1.DeleteOIDCClientRequest
+ */
+export type DeleteOIDCClientRequest = Message<"werbot.v1.DeleteOIDCClientRequest"> & {
+  /**
+   * @generated from field: string resource_id = 1;
+   */
+  resourceId: string;
+};
+
+/**
+ * Describes the message werbot.v1.DeleteOIDCClientRequest.
+ * Use `create(DeleteOIDCClientRequestSchema)` to create a new message.
+ */
+export const DeleteOIDCClientRequestSchema: GenMessage<DeleteOIDCClientRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 9);
+
+/**
+ * @generated from message werbot.v1.DeleteOIDCClientResponse
+ */
+export type DeleteOIDCClientResponse = Message<"werbot.v1.DeleteOIDCClientResponse"> & {
+};
+
+/**
+ * Describes the message werbot.v1.DeleteOIDCClientResponse.
+ * Use `create(DeleteOIDCClientResponseSchema)` to create a new message.
+ */
+export const DeleteOIDCClientResponseSchema: GenMessage<DeleteOIDCClientResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_app, 10);
+
+/**
  * AppService opens applications (resources of a type served over http, such
- * as site) in the browser. Any member of the organization may call it; agent
- * tokens may not.
+ * as site) in the browser and manages their OIDC clients. Any member of the
+ * organization may open one, owners and admins manage clients; agent tokens
+ * may do neither.
  *
  * @generated from service werbot.v1.AppService
  */
@@ -80,6 +295,46 @@ export const AppService: GenService<{
     methodKind: "unary";
     input: typeof OpenAppRequestSchema;
     output: typeof OpenAppResponseSchema;
+  },
+  /**
+   * GetOIDCClient returns the confidential OIDC client an application signs
+   * its users in with; NotFound while it has none. It never carries the secret.
+   *
+   * @generated from rpc werbot.v1.AppService.GetOIDCClient
+   */
+  getOIDCClient: {
+    methodKind: "unary";
+    input: typeof GetOIDCClientRequestSchema;
+    output: typeof GetOIDCClientResponseSchema;
+  },
+  /**
+   * SetOIDCClient creates the client of an application or changes its
+   * redirect URIs and PKCE rule.
+   *
+   * @generated from rpc werbot.v1.AppService.SetOIDCClient
+   */
+  setOIDCClient: {
+    methodKind: "unary";
+    input: typeof SetOIDCClientRequestSchema;
+    output: typeof SetOIDCClientResponseSchema;
+  },
+  /**
+   * RotateOIDCSecret replaces the client secret; the old one stops working at once.
+   *
+   * @generated from rpc werbot.v1.AppService.RotateOIDCSecret
+   */
+  rotateOIDCSecret: {
+    methodKind: "unary";
+    input: typeof RotateOIDCSecretRequestSchema;
+    output: typeof RotateOIDCSecretResponseSchema;
+  },
+  /**
+   * @generated from rpc werbot.v1.AppService.DeleteOIDCClient
+   */
+  deleteOIDCClient: {
+    methodKind: "unary";
+    input: typeof DeleteOIDCClientRequestSchema;
+    output: typeof DeleteOIDCClientResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_app, 0);
