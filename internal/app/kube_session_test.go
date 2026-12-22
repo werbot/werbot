@@ -57,7 +57,7 @@ func TestKubeTokenRefusals(t *testing.T) {
 	org := dbtest.Org(t, k.pool)
 	foreign := k.insertToken(t, org, dbtest.Gateway(t, k.pool, org, "gw"), dbtest.Resource(t, k.pool, org, "prod", nil), "now() + interval '1 hour'", "NULL")
 
-	before := k.kube.Conns()
+	before := len(k.sessionRequests())
 	for name, tc := range map[string]struct {
 		h    http.Header
 		code int
@@ -76,7 +76,7 @@ func TestKubeTokenRefusals(t *testing.T) {
 		assert.Equal(t, tc.body, res.Body, name)
 		assert.Empty(t, res.Header.Values("Set-Cookie"), name)
 	}
-	assert.Equal(t, before, k.kube.Conns())
+	assert.Len(t, k.sessionRequests(), before)
 	assert.Equal(t, http.StatusOK, k.pods(t, token).StatusCode, "the live token goes on")
 	for _, page := range []string{"login", "callback"} {
 		assert.Equal(t, http.StatusNotFound, do(t, k.browser(t, 0, nil), http.MethodGet, kubeHost+"/.werbot/"+page, nil).StatusCode, page)

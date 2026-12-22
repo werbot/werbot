@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -102,9 +103,17 @@ func (k *kubeStack) podsOver(t *testing.T, c *gossh.Client) reply {
 // lastSeen is the last request the cluster got.
 func (k *kubeStack) lastSeen(t *testing.T) kubetest.Seen {
 	t.Helper()
-	got := k.kube.Requests()
+	got := k.sessionRequests()
 	require.NotEmpty(t, got)
 	return got[len(got)-1]
+}
+
+// sessionRequests are what the cluster got but for the questions of the rights
+// check, which the gateway asks for itself and at any time.
+func (k *kubeStack) sessionRequests() []kubetest.Seen {
+	return slices.DeleteFunc(k.kube.Requests(), func(s kubetest.Seen) bool {
+		return s.Path == "/version" || s.Path == "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews"
+	})
 }
 
 // flood answers with events until its client leaves.

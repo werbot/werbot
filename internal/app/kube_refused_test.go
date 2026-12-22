@@ -53,7 +53,7 @@ func TestAgentRefused(t *testing.T) {
 	agent, _, err := k.dial(k.gwSSH, "alice+prod", r.certSigner(t, run))
 	require.NoError(t, err)
 	defer agent.Close() //nolint:errcheck // test client
-	before := k.kube.Conns()
+	before := len(k.sessionRequests())
 	for name, res := range map[string]reply{"https front": k.get(t, http.Header{httpsfront.TokenHeader: {run}}), "stream": k.podsOver(t, agent)} {
 		assert.Equal(t, http.StatusForbidden, res.StatusCode, name)
 		var st struct{ Kind, Message, Reason string }
@@ -62,8 +62,8 @@ func TestAgentRefused(t *testing.T) {
 		assert.Equal(t, "Forbidden", st.Reason, name)
 		assert.Equal(t, "werbot: agents cannot use kubernetes resources yet", st.Message, name)
 	}
-	assert.Equal(t, before, k.kube.Conns())
-	for _, seen := range k.kube.Requests() {
+	assert.Len(t, k.sessionRequests(), before)
+	for _, seen := range k.sessionRequests() {
 		assert.Equal(t, "werbot:alice", seen.User)
 	}
 	assert.Equal(t, 2, k.count(t, "SELECT count(*) FROM session WHERE resource_id = $1 AND agent_run_id IS NOT NULL", k.prod), "both sessions are the agent's")
