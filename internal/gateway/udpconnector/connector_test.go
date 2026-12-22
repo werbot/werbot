@@ -107,20 +107,18 @@ func TestUDPPortUnreachable(t *testing.T) {
 	d := newDgrams()
 	h := start(t, addr, "", d)
 	d.send(1, []byte("lost"))
-	require.Eventually(t, func() bool { return h.dials.Load() == 1 }, waitFor, 5*time.Millisecond)
+	d.send(1, []byte("lost")) // taken once the first one is written
+	require.Eventually(t, func() bool { return h.dials.Load() == 1 && len(d.in) == 0 }, waitFor, 5*time.Millisecond)
 	echoUDP(t, addr) // the target starts
-	got := make(chan string, 1)
 	require.Eventually(t, func() bool {
 		d.send(1, []byte("hello"))
 		select {
 		case m := <-d.out:
-			got <- string(m[1:])
-			return true
+			return string(m[1:]) == "hello" // the second one can still reach the target
 		case <-time.After(50 * time.Millisecond):
 			return false
 		}
 	}, waitFor, 10*time.Millisecond)
-	require.Equal(t, "hello", <-got)
 	require.EqualValues(t, 1, h.dials.Load(), "ECONNREFUSED must not close the flow")
 	h.finish(t)
 }
