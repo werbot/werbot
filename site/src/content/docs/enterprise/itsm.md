@@ -75,7 +75,7 @@ Limits of the decision read: Werbot never reads decisions in part. A ServiceNow 
 
 Owners and admins open **Organization, Ticket systems** and pick Jira or ServiceNow. **Save** asks for your second factor again and is audited as `itsm_config.set` with the names of the secrets sent, never their values. **Disconnect** deletes the settings and secrets of the system (`itsm_config.delete`). The API is `werbot.ee.v1.ITSMService` (`GetConfig`, `SetConfig`, `StartOAuth`, `TestConnection`).
 
-- **Secrets are write only.** API tokens, client secrets and the webhook secret are stored sealed with the server key. The page shows only which secrets are set; leave a secret empty to keep the stored one.
+- **Secrets are write only.** API tokens, client secrets and the webhook secret are stored sealed with the [key of the organization](/organization-data/#keys). The page shows only which secrets are set; leave a secret empty to keep the stored one.
 - **A new URL needs the secrets again.** When the site or instance URL changes, the stored secrets of that system are dropped unless the same save sends them, so a secret never reaches another host.
 - **Test connection** calls the system with the stored settings and shows the failed call as `<system> <operation> <reason>`, where the reason is the HTTP status code, `timeout`, `network` or `answer` (an answer Werbot cannot read); it never shows an answer body or a secret.
 - **URLs to register** shows the callback URLs and the Jira webhook URL of the organization.

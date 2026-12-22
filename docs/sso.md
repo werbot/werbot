@@ -212,7 +212,7 @@ The login page shows `/login?error=sso` as the toast `Sign-in with the identity 
 
 ### Recheck of connector links
 
-The `idp.recheck` job (every 10 minutes, links not checked for 50 minutes, up to 100) asks each connector about its stale links after the OIDC links (`internal/identity/oidclogin/recheck.go:174`, `internal/identity/recheck_connectors.go:29`):
+The `idp.recheck` job (every 10 minutes, links not checked for 50 minutes, up to 100) asks each connector about its stale links after the OIDC links (`internal/identity/oidclogin/recheck.go:191`, `internal/identity/recheck_connectors.go:29`):
 
 - The user is inactive (deleted or disabled in the directory): Werbot disables the membership with the source `recheck:<kind>:<idp_id>` ([Disabling a member](#disabling-a-member), `internal/identity/recheck_connectors.go:83`). The last enabled owner stays enabled and only loses the cookie and CLI sessions (`idp.recheck.revoke`). A user who is active again is not reactivated.
 - The user is active: the mapping is synced from the user's current groups (`idp.recheck.sync` when anything changed).

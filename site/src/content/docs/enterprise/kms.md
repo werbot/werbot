@@ -20,7 +20,7 @@ Owners and admins manage the stores of their organization in **Organization → 
 | `azure_kv` | `vault_url`, `tenant_id`, `client_id`, `hsm` (a Managed HSM) | the client secret of the Entra application |
 | `pkcs11` | `module_path` (the PKCS #11 library on the server, see [PKCS #11](#pkcs-11)), `token_label` (1 to 32 bytes, no control characters) | the token user PIN |
 
-Only static credentials are supported for now; the federated logins of [secret stores](/enterprise/secrets/) do not apply to key stores yet. The secret is write-only: it is sealed with `WERBOT_SECRET_KEY` and never shown again. An empty secret on **Save** keeps the stored one.
+Only static credentials are supported for now; the federated logins of [secret stores](/enterprise/secrets/) do not apply to key stores yet. The secret is write-only: it is sealed with the [key of the organization](/organization-data/#keys) and never shown again. An empty secret on **Save** keeps the stored one.
 
 **Save** first calls the store with the new settings and the secret, and stores nothing if that call fails. **Test** calls the store with the stored settings and answers `<operation> <error code>` on failure (for example `ListKeys AccessDeniedException`), never a provider message. Creating, changing and deleting a store asks for your second factor again and is audited (`key_store.create`, `key_store.update` with `secret_changed`, `key_store.delete`). The API is `werbot.ee.v1.KeyStoreService` (`List`, `Create`, `Update`, `Delete`, `Test`).
 

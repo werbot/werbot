@@ -12,7 +12,7 @@ Owners and admins set the endpoint on **Organization, Settings, Command explanat
 | --- | --- | --- |
 | LLM base URL | `llm_base_url` | An OpenAI-compatible API base, `http` or `https`, with a host and no user info, query or fragment, at most 2048 bytes. Otherwise: `llm_base_url must be an http(s) URL`. Empty turns the feature off. |
 | Model | `llm_model` | `^[A-Za-z0-9._:/@-]{1,128}$`, or empty. |
-| API key | `llm_api_key` | At most 4096 bytes. Write-only: the server encrypts it with the secret key ([configuration.md](configuration.md#secret-key)) and never returns it. |
+| API key | `llm_api_key` | At most 4096 bytes. Write-only: the server encrypts it with the [key of the organization](organization-data.md#keys) and never returns it. |
 
 The organization is configured (`llm_configured`) when the base URL, the model and a key are all set. A local model without authentication (Ollama, vLLM) still needs a key: enter any non-empty value.
 

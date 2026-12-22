@@ -17,7 +17,7 @@ Werbot Enterprise posts approvals to Slack, Microsoft Teams and Telegram with **
 
   Otherwise the message carries only a link to the request on **Requests**. A person votes once per request, so whoever approved in a chat cannot deny the same request later.
 - **No MFA on a chat vote.** A chat vote skips the fresh MFA that **Requests** asks for on approve and deny. Whoever controls the chat account can vote. Keep `chat_approve` off for the policies of critical resources, and turn it on only where the chat's own sign-in (SSO, device policy) is trusted. Owners and admins turn it on in the policy form on **Policies, Approvals**; it asks for a confirmation, and saving needs fresh MFA.
-- **Secrets are write only.** Bot tokens, app tokens and client secrets are stored sealed with the server key. The page shows only **Secret stored**; the API never returns them, and the audit events name no secret.
+- **Secrets are write only.** Bot tokens, app tokens and client secrets are stored sealed with the [key of the organization](/organization-data/#keys). The page shows only **Secret stored**; the API never returns them, and the audit events name no secret.
 - **One account per person and provider.** An account linked to another member is refused (`That account is already linked to another user.`). **Unlink** removes the link; owners and admins can remove the link of another member through the API.
 
 Approvers added to a step after the request was created (for example by a module) get the email only, no chat button.

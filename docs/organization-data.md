@@ -15,7 +15,9 @@ Each stored secret has the id of its key beside it: eight hex digits for an inst
 
 ### Secrets of version 1.2 and older
 
-Version 1.2 and older encrypted every secret with the installation key. The first start of a newer server moves the secrets of all organizations to their own keys, without a command and without downtime ([upgrading.md](upgrading.md#12--13-ssh-relay-gateway-versions-and-packages)). Each organization is a job `orglife.reseal`. The job opens a value, encrypts it with the key of the organization, opens the new value with the stored key and compares the two texts. Only then does it replace the old value. It works in batches of 500 and takes about a second for 10,000 values in our test. A stopped job goes on with what is left.
+Version 1.2 and older encrypted every secret with the installation key. The first start of a newer server moves the secrets of all organizations to their own keys, without a command. The upgrade needs a stop of every server ([upgrading.md](upgrading.md#12--13-ssh-relay-gateway-versions-and-packages)); the move itself runs afterwards, while the server works normally. Each organization is a job `orglife.reseal`. The job opens a value, encrypts it with the key of the organization, opens the new value with the stored key and compares the two texts. Only then does it replace the old value. It works in batches of 500 and takes about a second for 10,000 values in our test. A stopped job goes on with what is left.
+
+The values in the second row of the table above are not moved and keep the installation key: TOTP secrets, the CA key of the gateway tunnel, the signing key of recordings, the OAuth signing key, queued emails and the state of a login or connection in progress. They belong to a person or to the installation, or name their organization only once they are opened.
 
 The state is in the database:
 
@@ -23,7 +25,7 @@ The state is in the database:
 SELECT resealed_key_id FROM installation;
 ```
 
-It holds the id of the current installation key when a look found nothing left, and is empty while something is left. It stays empty for good while there is a value that cannot be moved. The server log says `moving stored secrets to the keys of their organizations` with the number of organizations, `secrets moved to the key of the organization` for each of them, and `stored secrets of all organizations are sealed with their own keys` at the end. The last line and the state come with the next look, a minute or more after the jobs.
+It holds the id of the current installation key when a look found no secret of an organization under an installation key and no data key under a previous one, and is empty while something is left. It stays empty for good while there is a value that cannot be moved. The server log says `moving stored secrets to the keys of their organizations` with the number of organizations, `secrets moved to the key of the organization` for each of them, and `stored secrets of all organizations are sealed with their own keys` at the end. The last line and the state come with the next look, a minute or more after the jobs.
 
 Every server looks again: while something is left after one minute and then less often, up to one hour; every hour when nothing is left, and once a day after a day without a finding. So the secrets that an old server still writes are moved too.
 

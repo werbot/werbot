@@ -108,6 +108,9 @@ type Host interface {
 	// installation and for what names its organization only once opened (an
 	// OAuth state); what is stored for an organization takes SealOrg.
 	Seal(plaintext []byte) ([]byte, string, error)
+	// Open decrypts a value of Seal. The server moves the sealed values of
+	// tables with werbot_org_rls to the keys of their organizations: after that
+	// Open answers "secretbox: unknown key id", and only OpenOrg reads them.
 	Open(ciphertext []byte, keyID string) ([]byte, error)
 	// SealOrg encrypts plaintext with the data key of orgID, creating the key
 	// when orgID has none; it returns the ciphertext and the key id OpenOrg
