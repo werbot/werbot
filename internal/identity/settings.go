@@ -138,13 +138,14 @@ func (s *Service) UpdateSettings(ctx context.Context, p principal.Principal, in 
 	return out, err
 }
 
-// writeLLMKey seals key into org_setting, or removes the stored key when key
-// is "", and returns the audit value: "set" or "cleared", never the key.
+// writeLLMKey seals key with the key of orgID into org_setting, or removes the
+// stored key when key is "", and returns the audit value: "set" or "cleared",
+// never the key.
 func (s *Service) writeLLMKey(ctx context.Context, st *dbq.Queries, orgID uuid.UUID, key string) (string, error) {
 	if key == "" {
 		return "cleared", st.SetOrgLLMKey(ctx, dbq.SetOrgLLMKeyParams{OrgID: orgID})
 	}
-	ct, keyID, err := s.cfg.Box.Seal([]byte(key))
+	ct, keyID, err := s.cfg.Keys.Seal(ctx, orgID, []byte(key))
 	if err != nil {
 		return "", fmt.Errorf("seal llm api key: %w", err)
 	}
@@ -165,7 +166,7 @@ func (s *Service) LLM(ctx context.Context, orgID uuid.UUID) (llm.Client, bool, e
 	if !llmConfigured(r.LlmBaseUrl, r.LlmModel, r.LlmKeyID != nil) {
 		return llm.Client{}, false, nil
 	}
-	key, err := s.cfg.Box.Open(r.LlmApiKeyCiphertext, *r.LlmKeyID)
+	key, err := s.cfg.Keys.Open(ctx, orgID, r.LlmApiKeyCiphertext, *r.LlmKeyID)
 	if err != nil {
 		return llm.Client{}, false, fmt.Errorf("open llm api key: %w", err)
 	}

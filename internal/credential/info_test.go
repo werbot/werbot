@@ -26,7 +26,7 @@ func poolEnv(t *testing.T) (env, *credential.Service, uuid.UUID) {
 	gw := dbtest.Gateway(t, e.pool, e.org, "gw")
 	_, err := e.sys.Exec(context.Background(), "UPDATE resource SET gateway_id = $1, agent_readonly_status = 'ok' WHERE id = $2", gw, e.res)
 	require.NoError(t, err)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("old-pw")))
 	return e, svc, gw
 }

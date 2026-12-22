@@ -35,7 +35,7 @@ func TestOAuthKeysReloadNonBlocking(t *testing.T) {
 		return nil
 	}
 	done := listenNotify(ctx, pool, tunnel.NewHub(), limits.NewPlans(slog.New(slog.DiscardHandler)), func(context.Context) error { return nil }, func() { licenses.Add(1) },
-		keysReload, &subscriptions{}, slog.New(slog.DiscardHandler))
+		keysReload, testOrgKeys(t, pool), &subscriptions{}, slog.New(slog.DiscardHandler))
 	t.Cleanup(func() {
 		cancel()
 		<-done

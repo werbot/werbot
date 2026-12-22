@@ -26,6 +26,7 @@ import (
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/orgdomain"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/rate"
@@ -100,7 +101,8 @@ type services struct {
 	Access     *access.Service
 	Agents     *agentic.Service
 	Policy     *policy.Service
-	Box        *secretbox.Box
+	Box        *secretbox.Box // seals what belongs to the installation
+	Keys       *orgkey.Keys   // seals what belongs to an organization; whoever calls newServices closes it last
 	CA         *tlsca.CA
 	Gateways   *inventory.Gateways
 	Hosts      *inventory.Hosts
@@ -142,9 +144,13 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	if err != nil {
 		return nil, err
 	}
+	keys, err := orgkey.New(ctx, pool, box) // the last step that fails: nothing below has to close it
+	if err != nil {
+		return nil, err
+	}
 	plans := limits.NewPlans(logger)
-	s := &services{Plans: plans, Limits: limits.New(plans), Inventory: inventory.New(pool), Credential: credential.New(pool, box),
-		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
+	s := &services{Plans: plans, Limits: limits.New(plans), Inventory: inventory.New(pool), Credential: credential.New(pool, box, keys),
+		Box: box, Keys: keys, CA: ca, Gateways: inventory.NewGateways(pool, ca, box, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.orgGrant
 	s.Gateways.PlanLimits = s.Limits
@@ -189,7 +195,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, orgdomain.RegisterJobs(workers, s.Domains)...)
 	s.Connectors = identity.NewConnectors()
 	s.Identity = identity.New(pool, emailQueue{s, box}, identity.Config{
-		WebURL: cfg.WebURL, MailDelivery: cfg.SMTP.Host != "", SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Metrics: reg, Connectors: s.Connectors, KeyStores: s.registries.KeyStores,
+		WebURL: cfg.WebURL, MailDelivery: cfg.SMTP.Host != "", SecureCookies: cfg.Env != "development", Logger: logger, Box: box, Keys: keys, Metrics: reg, Connectors: s.Connectors, KeyStores: s.registries.KeyStores,
 		PlanLimits: s.Limits,
 	})
 	s.Identity.SetDeprovisionDeps(identity.DeprovisionDeps{RevokeAccess: s.Access.RevokeMemberAccess,
@@ -198,7 +204,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, inventory.RegisterHostJobs(workers, s.Hosts)...)
 	inventory.RegisterVersionNotice(workers, inventory.NewVersionNotices(pool, emailQueue{s, box}, cfg.WebURL))
 	periodic = append(periodic, registerVersionFanout(workers, pool)...)
-	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)
+	s.IdPs, s.OIDC = oidclogin.NewStore(pool, keys), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},

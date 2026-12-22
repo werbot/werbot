@@ -104,20 +104,26 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 // listenNotify runs the process's only pgnotify.Listen until ctx ends: org
 // changes, command decisions, stream openings, terminations and MFA confirmations go to hub, GeoIP changes reload the database,
 // license changes call licenseChanged (it must not block), AS key changes
-// reload the keys (keysReload), plan changes clear plans (orgPlanChanged), module subscriptions (subs, sealed here) run
+// reload the keys (keysReload), plan changes clear plans (orgPlanChanged), a changed state of an organization its key in orgKeys
+// (orgStateChanged), module subscriptions (subs, sealed here) run
 // after the core handler of their channel. A reconnect may have lost
-// notifications, so it clears every plan before the hub rebuilds its snapshots
+// notifications, so it clears every plan and organization key before the hub rebuilds its snapshots
 // and refreshes the rest (see onReconnect). When the source of plans answers
 // again for an organization after a failure, the hub rebuilds its snapshots: they
 // may carry the grants of an old plan or of none. While the
-// connection is down the hub caches no instance checks (ListenLost). The channel
+// connection is down the hub caches no instance checks (ListenLost). The keys go
+// when it drops too: after a failover the new primary may lack a key stored last,
+// and this replica would go on sealing with it. A primary that vanishes without
+// closing the connection is noticed only after about 150 s; until then it does
+// (docs/organization-data.md). The channel
 // closes after Listen and the reloaders (with a reload in flight) ended.
 func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, plans *limits.Plans, reload func(context.Context) error, licenseChanged func(),
-	keysReload func(context.Context) error, subs *subscriptions, logger *slog.Logger) <-chan struct{} {
+	keysReload func(context.Context) error, orgKeys *orgkey.Keys, subs *subscriptions, logger *slog.Logger) <-chan struct{} {
 	geoip, geoipDone := reloader(ctx, "geoip", reload, logger)
 	keys, keysDone := reloader(ctx, "oauth keys", keysReload, logger)
 	license := func(string) { licenseChanged() }
-	resync := func() { plans.InvalidateAll(); hub.Resync() }
+	resync := func() { orgKeys.ForgetAll(); plans.InvalidateAll(); hub.Resync() }
+	lost := func() { orgKeys.ForgetAll(); hub.ListenLost() }
 	plans.OnRecovery(func(orgID uuid.UUID) { hub.OrgChanged(orgID.String()) })
 	done := make(chan struct{})
 	go func() {
@@ -125,8 +131,8 @@ func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, plan
 		core := map[string]func(string){pgnotify.OrgChanged: hub.OrgChanged, pgnotify.GeoIPChanged: geoip, pgnotify.ApprovalDecided: hub.ApprovalDecided,
 			pgnotify.StreamOpen: hub.StreamOpen, pgnotify.SessionTerminate: hub.SessionTerminate,
 			pgnotify.MFAConfirmed: hub.MFAConfirmed, pgnotify.LicenseChanged: license, pgnotify.OAuthKeyChanged: keys,
-			pgnotify.OrgPlanChanged: orgPlanChanged(plans, hub.OrgChanged, logger)}
-		_ = pgnotify.Listen(ctx, pool, subs.handlers(ctx, core, logger), onReconnect(resync, geoip, license, keys), hub.ListenLost)
+			pgnotify.OrgPlanChanged: orgPlanChanged(plans, hub.OrgChanged, logger), pgnotify.OrgStateChanged: orgStateChanged(orgKeys, logger)}
+		_ = pgnotify.Listen(ctx, pool, subs.handlers(ctx, core, logger), onReconnect(resync, geoip, license, keys), lost)
 		<-geoipDone
 		<-keysDone
 	}()

@@ -72,7 +72,7 @@ func startPlanRig(t *testing.T) *planRig {
 	reload := func(context.Context) error { return nil }
 	ctx, cancel := context.WithCancel(t.Context())
 	// the license trigger is the last step of each LISTEN before the keys
-	done := listenNotify(ctx, pool, tunnel.NewHub(), r.plans, reload, func() { r.listens.Add(1) }, reload, &subscriptions{}, logger)
+	done := listenNotify(ctx, pool, tunnel.NewHub(), r.plans, reload, func() { r.listens.Add(1) }, reload, testOrgKeys(t, pool), &subscriptions{}, logger)
 	t.Cleanup(func() {
 		cancel()
 		<-done

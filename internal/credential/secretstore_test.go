@@ -38,7 +38,7 @@ func storeSetup(t *testing.T) storeEnv {
 	f := dbtest.Seed(t, pool)
 	p := f.Principal(f.OwnerID)
 	b := box(t, key(1))
-	return storeEnv{pool, dbtest.SystemPool(t, pool), f, p, principal.With(context.Background(), p), b, credential.New(pool, b)}
+	return storeEnv{pool, dbtest.SystemPool(t, pool), f, p, principal.With(context.Background(), p), b, newService(t, pool, b)}
 }
 
 // approle is a valid approle store "main" offered to the pool of f.ResourceID.
@@ -96,8 +96,8 @@ func TestCreateSecretStore(t *testing.T) {
 		t.Fatal("auth secret stored in plain text")
 	}
 	require.NotNil(t, keyID)
-	assert.Equal(t, e.box.KeyID(), *keyID)
-	plain, err := e.box.Open(ct, *keyID)
+	assert.NotEqual(t, e.box.KeyID(), *keyID)
+	plain, err := orgKeys(t, e.pool, e.box).Open(t.Context(), e.f.OrgID, ct, *keyID)
 	require.NoError(t, err)
 	if string(plain) != authMarker {
 		t.Fatal("sealed auth secret does not open to the given one")

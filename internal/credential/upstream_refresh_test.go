@@ -36,7 +36,7 @@ func TestAccessTokenOneConnectionPool(t *testing.T) {
 	one, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(one.Close)
-	up := credential.NewUpstream(credential.New(one, e.box), e.res, fakeAccessible(keys(e.res)),
+	up := credential.NewUpstream(newService(t, one, e.box), e.res, fakeAccessible(keys(e.res)),
 		credential.UpstreamConfig{PublicURL: publicURL, WebURL: webURL, HTTPClient: e.as.Client()})
 
 	e.expire(t, 30*time.Second)

@@ -19,7 +19,7 @@ import (
 // StartRotation will, and returns the next key.
 func rotateCA(t *testing.T, svc *Service, pool *pgxpool.Pool, org uuid.UUID, purpose string) string {
 	t.Helper()
-	ct, keyID, pub, err := svc.sealNewCAKey()
+	ct, keyID, pub, err := svc.sealNewCAKey(context.Background(), org)
 	require.NoError(t, err)
 	_, err = pool.Exec(context.Background(), `UPDATE org_ca SET next_ciphertext = $3, next_key_id = $4, next_public_key = $5,
 		rotation_state = 'rotating', rotation_started_at = now() WHERE org_id = $1 AND purpose = $2`, org, purpose, ct, keyID, pub)
@@ -73,7 +73,7 @@ func TestOrgCALazyOnce(t *testing.T) {
 		var ct []byte
 		require.NoError(t, rows.Scan(&purpose, &ct, &keyID, &pub))
 		purposes = append(purposes, purpose)
-		seed, err := svc.cfg.Box.Open(ct, keyID)
+		seed, err := svc.cfg.Keys.Open(ctx, org, ct, keyID)
 		require.NoError(t, err)
 		require.Len(t, seed, ed25519.SeedSize)
 		if bytes.Contains(ct, seed) {
@@ -150,12 +150,13 @@ func TestSignHostCert(t *testing.T) {
 // A cached signer is keyed by its public key: a row whose sealed seed does
 // not belong to its public key is refused, never served from the cache.
 func TestCASignerKeyMismatch(t *testing.T) {
-	svc, _, _ := newTestService(t)
-	ct, keyID, _, err := svc.sealNewCAKey()
+	svc, pool, _ := newTestService(t)
+	ctx, org := t.Context(), seedOrg(t, pool, "Acme")
+	ct, keyID, _, err := svc.sealNewCAKey(ctx, org)
 	require.NoError(t, err)
-	_, _, otherPub, err := svc.sealNewCAKey()
+	_, _, otherPub, err := svc.sealNewCAKey(ctx, org)
 	require.NoError(t, err)
-	_, err = svc.caSigner(uuid.New(), caKey{ciphertext: ct, keyID: &keyID, pub: otherPub})
+	_, err = svc.caSigner(ctx, org, caKey{ciphertext: ct, keyID: &keyID, pub: otherPub})
 	require.ErrorContains(t, err, "does not match its public key")
 	_, ok := svc.cas.Load(otherPub)
 	assert.False(t, ok)

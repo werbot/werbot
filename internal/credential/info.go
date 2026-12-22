@@ -2,7 +2,6 @@ package credential
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -61,9 +60,9 @@ func (s *Service) Replace(ctx context.Context, tx pgx.Tx, orgID, poolID, resourc
 	case info.Version != version:
 		return sdk.ErrCredentialChanged
 	}
-	sealed, keyID, err := s.box.Seal(value)
+	sealed, keyID, err := s.seal(ctx, orgID, value)
 	if err != nil {
-		return fmt.Errorf("credential: seal: %w", err)
+		return err
 	}
 	return st.ReplaceCredentialValue(ctx, dbq.ReplaceCredentialValueParams{Ciphertext: sealed, KeyID: &keyID, ID: row.ID, OrgID: orgID})
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/identity/oidclogin"
 	"github.com/werbot/werbot/internal/identity/oidclogin/oidctest"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
@@ -31,17 +32,20 @@ func idpStand(t *testing.T) (stand, *oidctest.OP) {
 	box := testBox(t)
 	keys := loadKeys(t, app)
 	op := oidctest.NewOP(t)
-	store := oidclogin.NewStore(app, box)
+	orgKeys, err := orgkey.New(ctx, app, box)
+	require.NoError(t, err)
+	t.Cleanup(orgKeys.Close)
+	store := oidclogin.NewStore(app, orgKeys)
 	idp, err := store.Create(ctx, fx.Principal(fx.OwnerID), oidclogin.IdP{Name: "corp", Issuer: op.URL,
 		ClientID: oidctest.ClientID, ClientSecret: oidctest.ClientSecret, Scopes: oidclogin.DefaultScopes, Enabled: true})
 	require.NoError(t, err)
-	sealed, keyID, err := store.SealRefresh(op.Refresh("sub-m"))
+	sealed, keyID, err := store.SealRefresh(ctx, fx.OrgID, op.Refresh("sub-m"))
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO user_idp_link (user_id, idp_id, org_id, subject, refresh_ciphertext, key_id)
 		VALUES ($1, $2, $3, 'sub-m', $4, $5)`, fx.MemberID, idp.ID, fx.OrgID, sealed, keyID)
 	require.NoError(t, err)
 
-	svc := identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: testWebURL, Box: box})
+	svc := identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: testWebURL, Box: box, Keys: orgKeys})
 	cfg := oidclogin.Config{WebURL: testWebURL, HTTPClient: op.Client()}
 	check := func(ctx context.Context, orgID, userID uuid.UUID) error {
 		return oidclogin.RecheckUser(ctx, store, svc, cfg, orgID, userID)

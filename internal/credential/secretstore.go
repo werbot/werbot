@@ -72,7 +72,7 @@ func (s *Service) CreateSecretStore(ctx context.Context, p principal.Principal, 
 		return SecretStore{}, invalid("secret store name must match ^[a-z0-9-]{1,63}$")
 	}
 	kind := cmp.Or(in.Kind, vaultKind)
-	enc, err := s.encode(s.grants(ctx, p.OrgID, kind), kind, in)
+	enc, err := s.encode(ctx, p.OrgID, s.grants(ctx, p.OrgID, kind), kind, in)
 	if err != nil {
 		return SecretStore{}, err
 	}
@@ -110,7 +110,7 @@ func (s *Service) UpdateSecretStore(ctx context.Context, p principal.Principal, 
 		if err != nil {
 			return err
 		}
-		enc, err := s.encode(g, cur.Kind, in)
+		enc, err := s.encode(ctx, p.OrgID, g, cur.Kind, in)
 		if err != nil {
 			return err
 		}

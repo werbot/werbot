@@ -18,6 +18,7 @@ import (
 
 	"github.com/werbot/werbot/internal/access"
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/llm"
 	"github.com/werbot/werbot/sdk"
@@ -87,7 +88,11 @@ func TestHostLLM(t *testing.T) {
 	var maskerErr error
 	acc := access.New(pool, &dbtest.Mails{}, fixedSettings{}, access.Config{Secrets: llmSecrets{}, Mask: maskSecrets,
 		Maskers: []access.ExplainMasker{func(_ context.Context, _ uuid.UUID, s string) (string, error) { return s, maskerErr }}})
-	id := identity.New(pool, nil, identity.Config{Box: newTestBox(t), Logger: slog.New(slog.DiscardHandler)})
+	box := newTestBox(t)
+	keys, err := orgkey.New(t.Context(), pool, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
+	id := identity.New(pool, nil, identity.Config{Box: box, Keys: keys, Logger: slog.New(slog.DiscardHandler)})
 	l := keepHost(t, Config{Pool: pool, Identity: id, Access: acc}, sdk.Module{Name: "t"}).LLM()
 	ctx := t.Context()
 	msgs := []sdk.LLMMessage{{Role: "system", Content: "s"}, {Role: "user", Content: "u"}}

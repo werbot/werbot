@@ -160,7 +160,7 @@ func startHookRig(t *testing.T) *hookRig {
 	licensing, err := startBackground(ctx, ctx, host, r.s, hub)
 	require.NoError(t, err)
 	reload := func(context.Context) error { return nil }
-	listening := listenNotify(ctx, pool, hub, r.s.Plans, reload, func() {}, reload, &subscriptions{}, logger)
+	listening := listenNotify(ctx, pool, hub, r.s.Plans, reload, func() {}, reload, testOrgKeys(t, pool), &subscriptions{}, logger)
 	t.Cleanup(func() {
 		_ = r.s.Jobs.Stop(context.WithoutCancel(ctx))
 		cancel()

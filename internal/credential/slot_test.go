@@ -51,7 +51,7 @@ func listenOrgChanged(t *testing.T, pool *pgxpool.Pool) <-chan string {
 // touches the status.
 func TestSetAgentCredentialMarksPending(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	ctx := context.Background()
 
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("primary-pw")))
@@ -92,7 +92,7 @@ func TestSetAgentCredentialMarksPending(t *testing.T) {
 // Version is credential.updated_at in microseconds and grows on a new Set.
 func TestCredentialSlotsIndependent(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	cert := certKey(t)
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("primary-pw")))
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotAgentReadonly, connector.CredentialClientCert, cert))
@@ -144,7 +144,7 @@ func TestCredentialSlotsIndependent(t *testing.T) {
 // refused before any write or read.
 func TestSlotUnknownIsInvalid(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	assert.ErrorIs(t, svc.Set(e.ctx, e.org, e.res, "other", connector.CredentialPassword, []byte("pw")), apperr.ErrInvalidArgument)
 	assert.ErrorIs(t, svc.Set(e.ctx, e.org, e.res, "", connector.CredentialPassword, []byte("pw")), apperr.ErrInvalidArgument)
 	assert.ErrorIs(t, svc.Clear(e.ctx, e.org, e.res, "other"), apperr.ErrInvalidArgument)

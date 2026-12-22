@@ -16,11 +16,11 @@ import (
 )
 
 // newCAKey makes the next key of a rotation of orgID's CA of purpose: an
-// ed25519 key sealed by Box when keyStore is "", else a P-256 key in the
-// organization's key store keyStore.
+// ed25519 key sealed with the key of orgID when keyStore is "", else a P-256
+// key in the organization's key store keyStore.
 func (s *Service) newCAKey(ctx context.Context, orgID uuid.UUID, purpose, keyStore string) (caKey, error) {
 	if keyStore == "" {
-		ct, keyID, pub, err := s.sealNewCAKey()
+		ct, keyID, pub, err := s.sealNewCAKey(ctx, orgID)
 		return caKey{ciphertext: ct, keyID: &keyID, pub: pub}, err
 	}
 	ref, pub, err := s.createStoreKey(ctx, orgID, purpose, keyStore)

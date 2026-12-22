@@ -36,7 +36,7 @@ func (s *Service) ensureCA(ctx context.Context, orgID uuid.UUID, purpose string)
 		if row, err = st.GetOrgCA(ctx, arg); !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		ct, keyID, pub, err := s.sealNewCAKey()
+		ct, keyID, pub, err := s.sealNewCAKey(ctx, orgID)
 		if err != nil {
 			return err
 		}
@@ -53,9 +53,9 @@ func (s *Service) ensureCA(ctx context.Context, orgID uuid.UUID, purpose string)
 	return row, nil
 }
 
-// sealNewCAKey generates an ed25519 CA key and returns its seed sealed by
-// Box and its public key in authorized_keys format.
-func (s *Service) sealNewCAKey() (ct []byte, keyID, pub string, err error) {
+// sealNewCAKey generates an ed25519 CA key of orgID and returns its seed
+// sealed with the key of orgID and its public key in authorized_keys format.
+func (s *Service) sealNewCAKey(ctx context.Context, orgID uuid.UUID) (ct []byte, keyID, pub string, err error) {
 	pk, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, "", "", err
@@ -64,7 +64,7 @@ func (s *Service) sealNewCAKey() (ct []byte, keyID, pub string, err error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	if ct, keyID, err = s.cfg.Box.Seal(priv.Seed()); err != nil {
+	if ct, keyID, err = s.cfg.Keys.Seal(ctx, orgID, priv.Seed()); err != nil {
 		return nil, "", "", err
 	}
 	return ct, keyID, sshca.AuthorizedKey(sshPub), nil
@@ -116,7 +116,7 @@ func (s *Service) SignHostCert(ctx context.Context, orgID uuid.UUID, pub ssh.Pub
 	if row.NextPublicKey != nil {
 		gen, key = gen+1, nextKey(row)
 	}
-	ca, err := s.caSigner(orgID, key)
+	ca, err := s.caSigner(ctx, orgID, key)
 	if err != nil {
 		return nil, 0, s.signError(orgID, err)
 	}

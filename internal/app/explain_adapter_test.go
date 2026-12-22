@@ -25,7 +25,7 @@ func TestExplainAdapterMasks(t *testing.T) {
 	f := dbtest.Seed(t, pool)
 	box, err := secretbox.New(bytes.Repeat([]byte{1}, 32), nil)
 	require.NoError(t, err)
-	creds := credential.New(pool, box)
+	creds := credential.New(pool, box, testOrgKeys(t, pool))
 	ctx := principal.With(context.Background(), f.Principal(f.OwnerID))
 	require.NoError(t, creds.Set(ctx, f.OrgID, f.ResourceID, credential.SlotPrimary, connector.CredentialPassword, []byte("hunter2pass")))
 	require.NoError(t, creds.Set(ctx, f.OrgID, f.ResourceID, credential.SlotAgentReadonly, connector.CredentialPassword, []byte("readonly-pw")))

@@ -52,12 +52,8 @@ func Handler(s *identity.Service, store IdPStore, cfg Config) http.Handler {
 // start redirects to the IdP; an unknown or disabled IdP is 404, an
 // unreachable one goes back to the login page.
 func (h *handler) start(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(r.PathValue("idp_id"))
-	var idp IdP
-	if err == nil {
-		idp, err = h.store.Get(r.Context(), id)
-	}
-	if err != nil || !idp.Enabled {
+	idp, ok := h.lookup(r.Context(), r.PathValue("idp_id"))
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
@@ -92,12 +88,8 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix, _, _ := strings.Cut(state, ".")
-	id, err := uuid.Parse(prefix)
-	var idp IdP
-	if err == nil {
-		idp, err = h.store.Get(r.Context(), id)
-	}
-	if err != nil || !idp.Enabled {
+	idp, ok := h.lookup(r.Context(), prefix)
+	if !ok {
 		http.Redirect(w, r, loginFailed, http.StatusFound)
 		return
 	}
@@ -116,6 +108,24 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rp.CodeExchangeHandler(h.finish(idp), party)(w, r)
+}
+
+// lookup returns the IdP rawID when it may sign users in. One that cannot be
+// read is logged, unless the browser left: it gets the answer for an unknown IdP.
+func (h *handler) lookup(ctx context.Context, rawID string) (idp IdP, ok bool) {
+	id, err := uuid.Parse(rawID)
+	if err != nil {
+		return IdP{}, false
+	}
+	idp, err = h.store.Get(ctx, id)
+	if err != nil && !errors.Is(err, errNotFound) && !errors.Is(ctx.Err(), context.Canceled) {
+		attrs := []any{"idp_id", id, "err", err}
+		if idp.OrgID != uuid.Nil { // known once the row is read
+			attrs = append(attrs, "org_id", idp.OrgID)
+		}
+		slog.Default().Warn("oidc login: identity provider not readable", attrs...)
+	}
+	return idp, err == nil && idp.Enabled
 }
 
 // party runs discovery of idp (no cache: an unreachable IdP refuses the login).

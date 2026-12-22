@@ -102,7 +102,7 @@ func TestRotateBackToBuiltin(t *testing.T) {
 	var ct []byte
 	var keyID string
 	require.NoError(t, pool.QueryRow(ctx, "SELECT ciphertext, key_id FROM org_ca WHERE org_id = $1 AND purpose = 'target'", f.OrgID).Scan(&ct, &keyID))
-	seed, err := svc.cfg.Box.Open(ct, keyID)
+	seed, err := svc.cfg.Keys.Open(ctx, f.OrgID, ct, keyID)
 	require.NoError(t, err)
 	require.Len(t, seed, ed25519.SeedSize)
 	sealed, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(seed).Public())

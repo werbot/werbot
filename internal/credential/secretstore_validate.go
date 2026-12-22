@@ -3,7 +3,6 @@ package credential
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"maps"
 
 	"github.com/google/uuid"
@@ -28,10 +27,10 @@ type encoded struct {
 	keyID                *string
 }
 
-// encode validates in as a store of kind (all but the name and the pools'
-// organization) by the kind's rules, under the grants g, and seals its auth
-// secret. A text the kind refuses with reaches the client as it is.
-func (s *Service) encode(g grants, kind string, in SecretStoreInput) (encoded, error) {
+// encode validates in as a store of kind of orgID (all but the name and the
+// pools' organization) by the kind's rules, under the grants g, and seals its
+// auth secret. A text the kind refuses with reaches the client as it is.
+func (s *Service) encode(ctx context.Context, orgID uuid.UUID, g grants, kind string, in SecretStoreInput) (encoded, error) {
 	d, err := describe(kind)
 	if err != nil {
 		return encoded{}, err
@@ -54,9 +53,9 @@ func (s *Service) encode(g grants, kind string, in SecretStoreInput) (encoded, e
 	store.Kind, store.AuthMethod = kind, in.AuthMethod // only the checked kind and method are stored
 	e := encoded{store: store, material: material, kvMounts: object(store.KVMounts), authConfig: object(store.AuthConfig)}
 	if in.AuthSecret != "" {
-		ct, keyID, err := s.box.Seal([]byte(in.AuthSecret))
+		ct, keyID, err := s.seal(ctx, orgID, []byte(in.AuthSecret))
 		if err != nil {
-			return encoded{}, fmt.Errorf("credential: seal: %w", err)
+			return encoded{}, err
 		}
 		e.ciphertext, e.keyID = ct, &keyID
 	}

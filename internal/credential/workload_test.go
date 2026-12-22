@@ -92,8 +92,8 @@ func TestWorkloadCALazy(t *testing.T) {
 	var ct []byte
 	var keyID string
 	require.NoError(t, e.sys.QueryRow(context.Background(), "SELECT ciphertext, key_id FROM workload_ca WHERE org_id = $1", e.f.OrgID).Scan(&ct, &keyID))
-	der, err := e.box.Open(ct, keyID)
-	require.NoError(t, err, "the key opens only with the box")
+	der, err := orgKeys(t, e.pool, e.box).Open(t.Context(), e.f.OrgID, ct, keyID)
+	require.NoError(t, err, "the key opens only with the key of the organization")
 	key, err := x509.ParsePKCS8PrivateKey(der)
 	require.NoError(t, err)
 	assert.True(t, key.(*ecdsa.PrivateKey).PublicKey.Equal(pub), "the sealed key is the CA key")

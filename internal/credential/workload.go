@@ -74,7 +74,7 @@ func (s *Service) IssueWorkloadCert(ctx context.Context, orgID, poolID, instance
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	ca, err := s.openCA(row)
+	ca, err := s.openCA(ctx, orgID, row)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
@@ -137,10 +137,10 @@ func (s *Service) createCA(ctx context.Context, st *dbq.Queries, tx pgx.Tx, orgI
 	if err != nil {
 		return err
 	}
-	ct, keyID, err := s.box.Seal(keyDER)
+	ct, keyID, err := s.seal(ctx, orgID, keyDER)
 	clear(keyDER)
 	if err != nil {
-		return fmt.Errorf("credential: seal: %w", err)
+		return err
 	}
 	n, err := st.InsertWorkloadCA(ctx, dbq.InsertWorkloadCAParams{OrgID: orgID, CertPem: string(certPEM), Ciphertext: ct, KeyID: keyID})
 	if err != nil || n == 0 {
@@ -174,8 +174,8 @@ func newCA(orgID uuid.UUID, now time.Time) (certPEM, keyDER []byte, err error) {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), keyDER, nil
 }
 
-// openCA parses the stored CA and opens its key.
-func (s *Service) openCA(row dbq.GetWorkloadCARow) (workloadCA, error) {
+// openCA parses the stored CA of orgID and opens its key.
+func (s *Service) openCA(ctx context.Context, orgID uuid.UUID, row dbq.GetWorkloadCARow) (workloadCA, error) {
 	b, _ := pem.Decode([]byte(row.CertPem))
 	if b == nil {
 		return workloadCA{}, errors.New("credential: workload ca certificate")
@@ -184,9 +184,9 @@ func (s *Service) openCA(row dbq.GetWorkloadCARow) (workloadCA, error) {
 	if err != nil {
 		return workloadCA{}, fmt.Errorf("credential: workload ca certificate: %w", err)
 	}
-	der, err := s.box.Open(row.Ciphertext, row.KeyID)
+	der, err := s.open(ctx, orgID, row.Ciphertext, row.KeyID)
 	if err != nil {
-		return workloadCA{}, fmt.Errorf("credential: open: %w", err)
+		return workloadCA{}, err
 	}
 	defer clear(der)
 	key, err := x509.ParsePKCS8PrivateKey(der)

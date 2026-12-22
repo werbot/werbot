@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"errors"
@@ -21,8 +22,9 @@ import (
 // no built-in key signs instead.
 var errKeyStoreUnavailable = fmt.Errorf("key store unavailable: %w", apperr.ErrUnavailable)
 
-// caKey is one CA key of an org_ca row: sealed by Box (ciphertext, keyID) or
-// held by a key store (store, ref).
+// caKey is one CA key of an org_ca row: sealed with the key of the
+// organization or, before that existed, by Box (ciphertext, keyID), or held by
+// a key store (store, ref).
 type caKey struct {
 	ciphertext        []byte
 	keyID, store, ref *string
@@ -42,11 +44,11 @@ func nextKey(r dbq.GetOrgCARow) caKey {
 // caSigner returns the signer of k, a CA key of orgID. Signers are cached by
 // public key: a public key names exactly one key, so rotation needs no
 // eviction. A key store signer checks the grant of orgID on every signature.
-func (s *Service) caSigner(orgID uuid.UUID, k caKey) (ssh.Signer, error) {
+func (s *Service) caSigner(ctx context.Context, orgID uuid.UUID, k caKey) (ssh.Signer, error) {
 	if ca, ok := s.cas.Load(k.pub); ok {
 		return ca.(ssh.Signer), nil
 	}
-	ca, err := s.newCASigner(orgID, k)
+	ca, err := s.newCASigner(ctx, orgID, k)
 	if err != nil {
 		return nil, err
 	}
@@ -57,12 +59,12 @@ func (s *Service) caSigner(orgID uuid.UUID, k caKey) (ssh.Signer, error) {
 	return got.(ssh.Signer), nil
 }
 
-func (s *Service) newCASigner(orgID uuid.UUID, k caKey) (ssh.Signer, error) {
+func (s *Service) newCASigner(ctx context.Context, orgID uuid.UUID, k caKey) (ssh.Signer, error) {
 	switch {
 	case k.ref != nil && k.store != nil:
 		return s.storeSigner(orgID, *k.store, *k.ref, k.pub)
 	case k.keyID != nil:
-		ca, err := s.openCAKey(k.ciphertext, *k.keyID)
+		ca, err := s.openCAKey(ctx, orgID, k.ciphertext, *k.keyID)
 		if err != nil {
 			return nil, fmt.Errorf("org CA: %w", err)
 		}
@@ -71,9 +73,9 @@ func (s *Service) newCASigner(orgID uuid.UUID, k caKey) (ssh.Signer, error) {
 	return nil, errors.New("org CA: no key")
 }
 
-// openCAKey opens a CA seed sealed by Box into its signer.
-func (s *Service) openCAKey(ct []byte, keyID string) (ssh.Signer, error) {
-	seed, err := s.cfg.Box.Open(ct, keyID)
+// openCAKey opens a sealed CA seed of orgID into its signer.
+func (s *Service) openCAKey(ctx context.Context, orgID uuid.UUID, ct []byte, keyID string) (ssh.Signer, error) {
+	seed, err := s.cfg.Keys.Open(ctx, orgID, ct, keyID)
 	if err != nil {
 		return nil, err
 	}

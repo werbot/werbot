@@ -31,7 +31,7 @@ func (s *Service) UserCA(ctx context.Context, orgID uuid.UUID) (ssh.Signer, erro
 	if row.NextPublicKey != nil && row.RotationStartedAt != nil && !time.Now().Before(row.RotationStartedAt.Add(oauth.RotationSettle)) {
 		key = nextKey(row)
 	}
-	ca, err := s.caSigner(orgID, key)
+	ca, err := s.caSigner(ctx, orgID, key)
 	if err != nil {
 		return nil, fmt.Errorf("user CA: %w", err)
 	}

@@ -56,7 +56,7 @@ func (s *stand) linkState() (refresh string, checked time.Time) {
 	if sealed == nil {
 		return "", checked
 	}
-	plain, err := s.box.Open(sealed, *keyID)
+	plain, err := s.keys.Open(context.Background(), s.org, sealed, *keyID)
 	require.NoError(s.t, err)
 	return string(plain), checked
 }
@@ -216,7 +216,7 @@ func TestRecheckJob(t *testing.T) {
 // checked age ago.
 func (s *stand) staleLinks(idp uuid.UUID, n int, age time.Duration) {
 	s.t.Helper()
-	sealed, keyID, err := s.store.SealRefresh("rt")
+	sealed, keyID, err := s.store.SealRefresh(context.Background(), s.org, "rt")
 	require.NoError(s.t, err)
 	s.exec(`WITH u AS (INSERT INTO users (email, login, name, password_hash)
 			SELECT 'u' || g || $3 || '@example.com', 'u' || g || $3, 'Test', 'x' FROM generate_series(1, $1::int) g RETURNING id),

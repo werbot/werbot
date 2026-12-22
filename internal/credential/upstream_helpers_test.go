@@ -80,7 +80,7 @@ func upSetup(t *testing.T) *upEnv {
 		return principal.Principal{UserID: dbtest.User(t, pool, org, "member"), OrgID: org, Role: "member", SessionID: uuid.New()}
 	}
 	e := &upEnv{pool: pool, sys: dbtest.SystemPool(t, pool), url: dbURL, box: box(t, key(7)), as: mcptest.NewAuthServer(t), org: org, user: member(), other: member()}
-	e.svc = credential.New(pool, e.box)
+	e.svc = newService(t, pool, e.box)
 	e.jira = dbtest.Resource(t, pool, org, "jira", nil)
 	e.res = fakeResources{e.jira: {ID: e.jira, Name: "jira", URL: e.as.ResourceURL(), AuthMode: "oauth", Scopes: []string{"read", "write"}}}
 	e.up = e.upstream(publicURL, e.as.Client())

@@ -15,6 +15,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector/mcp/mcptest"
 	"github.com/werbot/werbot/internal/credential"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 )
 
@@ -38,7 +39,7 @@ func TestCallbackStoresTokens(t *testing.T) {
 		extract(epoch FROM expires_at - now()) FROM mcp_upstream_token WHERE user_id = $1 AND resource_id = $2 AND org_id = $3`,
 		e.user.UserID, e.jira, e.org).Scan(&access, &refresh, &keyID, &client, &issuer, &scopes, &ttl))
 	noTokens(t, string(access)+string(refresh), "the stored ciphertext")
-	assert.Equal(t, e.box.KeyID(), keyID)
+	assert.True(t, strings.HasPrefix(keyID, orgkey.KeyIDPrefix), "sealed with the key of the organization, not %q", keyID)
 	assert.Equal(t, publicURL+"/oauth/mcp-client", client)
 	assert.Equal(t, e.as.URL, issuer)
 	assert.Equal(t, []string{"read", "write"}, scopes)

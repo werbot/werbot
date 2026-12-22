@@ -52,7 +52,7 @@ func (s *Store) GetInOrg(ctx context.Context, p principal.Principal, id uuid.UUI
 
 // Create stores in, already validated, in the organization of p (idp.create).
 func (s *Store) Create(ctx context.Context, p principal.Principal, in IdP) (IdP, error) {
-	sealed, keyID, err := s.box.Seal([]byte(in.ClientSecret))
+	sealed, keyID, err := s.keys.Seal(ctx, p.OrgID, []byte(in.ClientSecret))
 	if err != nil {
 		return IdP{}, err
 	}
@@ -87,7 +87,7 @@ func (s *Store) Update(ctx context.Context, p principal.Principal, in IdP) (IdP,
 	arg := dbq.UpdateIdPParams{ID: in.ID, OrgID: p.OrgID, Name: in.Name, Issuer: in.Issuer, ClientID: in.ClientID,
 		Scopes: in.Scopes, AllowSignup: in.AllowSignup, Enabled: in.Enabled}
 	if in.ClientSecret != "" {
-		sealed, keyID, err := s.box.Seal([]byte(in.ClientSecret))
+		sealed, keyID, err := s.keys.Seal(ctx, p.OrgID, []byte(in.ClientSecret))
 		if err != nil {
 			return IdP{}, err
 		}

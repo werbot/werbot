@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/limits"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -24,7 +25,8 @@ type Config struct {
 	MailDelivery  bool               // emails reach their recipients (SMTP configured); false: a new email is refused
 	SecureCookies bool               // false only for WERBOT_ENV=development
 	Logger        *slog.Logger       // nil: slog.Default()
-	Box           *secretbox.Box     // seals the organizations' user CAs
+	Box           *secretbox.Box     // seals what belongs to an account or the installation: TOTP secrets, the AS key
+	Keys          *orgkey.Keys       // seals the secrets of an organization with its key: its CAs, its LLM key
 	Metrics       *metrics.Registry  // nil: a private registry
 	Connectors    *Connectors        // external login kinds of the modules; nil: none
 	KeyStores     *keystore.Registry // CA keys in key stores; nil: only built-in keys sign

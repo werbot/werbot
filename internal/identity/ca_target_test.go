@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
-	"github.com/werbot/werbot/internal/platform/secretbox"
 )
 
 // targetStand is a seeded organization whose resource is an ssh resource
@@ -32,9 +30,8 @@ func newTargetStand(t testing.TB, config string) targetStand {
 	t.Helper()
 	app, _ := dbtest.New(t)
 	pool := dbtest.SystemPool(t, app)
-	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
-	require.NoError(t, err)
-	svc := New(app, nil, Config{Box: box})
+	box, keys := testKeys(t, app)
+	svc := New(app, nil, Config{Box: box, Keys: keys})
 	f := dbtest.Seed(t, pool)
 	s := targetStand{svc: svc, pool: pool, f: f}
 	s.exec(t, "UPDATE resource SET config = $2 WHERE id = $1", f.ResourceID, config)

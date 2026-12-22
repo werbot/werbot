@@ -86,12 +86,12 @@ func targetConfig(row dbq.TargetCertSessionRow, login string) (*sshv1.Config, er
 // newly created CA when the organization has none yet.
 func (s *Service) targetSigner(ctx context.Context, orgID uuid.UUID, row dbq.TargetCertSessionRow) (ssh.Signer, error) {
 	if row.CaPublicKey != nil {
-		return s.caSigner(orgID, caKey{ciphertext: row.CaCiphertext, keyID: row.CaKeyID, store: row.CaKeyStore, ref: row.CaKeyRef,
+		return s.caSigner(ctx, orgID, caKey{ciphertext: row.CaCiphertext, keyID: row.CaKeyID, store: row.CaKeyStore, ref: row.CaKeyRef,
 			pub: *row.CaPublicKey})
 	}
 	ca, err := s.ensureCA(ctx, orgID, CAPurposeTarget)
 	if err != nil {
 		return nil, err
 	}
-	return s.caSigner(orgID, currentKey(ca))
+	return s.caSigner(ctx, orgID, currentKey(ca))
 }

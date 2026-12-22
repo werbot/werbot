@@ -15,6 +15,7 @@ import (
 
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oidclogin/oidctest"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/secretbox"
@@ -26,6 +27,7 @@ type stand struct {
 	app   *pgxpool.Pool // werbot_app: for a Service or a job client of the test
 	pool  *pgxpool.Pool // werbot_system: raw SQL
 	box   *secretbox.Box
+	keys  *orgkey.Keys
 	op    *oidctest.OP
 	srv   *httptest.Server
 	store *Store
@@ -42,12 +44,15 @@ func newStand(t *testing.T) *stand {
 	pool := dbtest.SystemPool(t, app)
 	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
 	require.NoError(t, err)
-	s := &stand{t: t, app: app, pool: pool, box: box, op: oidctest.NewOP(t), store: NewStore(app, box), org: dbtest.Org(t, pool)}
+	keys, err := orgkey.New(context.Background(), app, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
+	s := &stand{t: t, app: app, pool: pool, box: box, keys: keys, op: oidctest.NewOP(t), store: NewStore(app, keys), org: dbtest.Org(t, pool)}
 	s.admin = principal.Principal{OrgID: s.org, UserID: dbtest.User(t, pool, s.org, principal.RoleAdmin), Role: principal.RoleAdmin}
 	var h http.Handler
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
 	t.Cleanup(s.srv.Close)
-	s.svc = identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box})
+	s.svc = identity.New(app, &dbtest.Mails{}, identity.Config{WebURL: s.srv.URL, Box: box, Keys: keys})
 	s.cfg = Config{WebURL: s.srv.URL, HashKey: bytes.Repeat([]byte{1}, 32), BlockKey: bytes.Repeat([]byte{2}, 32), HTTPClient: s.op.Client()}
 	h = Handler(s.svc, s.store, s.cfg)
 	s.idp, err = s.store.Create(context.Background(), s.admin, IdP{Name: "corp", Issuer: s.op.URL, ClientID: oidctest.ClientID,

@@ -62,7 +62,7 @@ services:
     depends_on: { postgres: { condition: service_healthy }, seaweedfs: { condition: service_healthy } }
     env_file: .env
     environment:
-      # replicas x (pool_max_conns + 2) <= max_connections: 2 x 22 = 44 <= 100, docs/scaling.md
+      # replicas x (pool_max_conns + 4) <= max_connections: 2 x 24 = 48 <= 100, docs/scaling.md
       WERBOT_DATABASE_URL: postgres://werbot:${POSTGRES_PASSWORD}@postgres:5432/werbot?sslmode=disable&pool_max_conns=20
       WERBOT_SECRET_KEY: ${WERBOT_SECRET_KEY:?set WERBOT_SECRET_KEY in .env (openssl rand -base64 32)}
       # dynamic replica range (web); the network gateway (SNAT source) and lb are outside it

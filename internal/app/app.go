@@ -46,7 +46,7 @@ type serveOpts struct {
 // lets the embedded gateway drain its sessions (it still needs the tunnel),
 // closes the tunnel streams, stops the relay (its browser streams close and
 // its replica row goes), shuts the HTTP servers down and stops River, each
-// within 10s.
+// within 10s. The organization keys (s.Keys) end last.
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, modules []sdk.Module, ui fs.FS, o serveOpts) error {
 	turl, err := tunnelURL(cfg.PublicURL, cfg.GatewayAddr)
 	if err != nil {
@@ -57,6 +57,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	if err != nil {
 		return err
 	}
+	defer s.Keys.Close() // after everything below stopped
 	if err := loadLicenses(ctx, cfg, pool, s, o.LicenseKeys, logger); err != nil {
 		return err
 	}
@@ -92,7 +93,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	plane := make(chan error, 1)
 	go func() { plane <- runGatewayPlane(pctx, l.gateway, cfg, s, hub, reg, logger) }()
 	relayDone := startRelay(pctx, s.Relay, l.relay, errc)
-	listening := listenNotify(pctx, pool, hub, s.Plans, s.Policy.ReloadGeoIP, s.Licenses.Changed, r.keys.Reload, r.subs, logger)
+	listening := listenNotify(pctx, pool, hub, s.Plans, s.Policy.ReloadGeoIP, s.Licenses.Changed, r.keys.Reload, s.Keys, r.subs, logger)
 	gctx, gcancel := context.WithCancel(ctx)
 	defer gcancel()
 	embedded := make(chan error, 1)

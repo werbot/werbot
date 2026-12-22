@@ -11,6 +11,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential/dbq"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
@@ -23,7 +24,8 @@ import (
 // Service keeps the credentials of an organization's resources.
 type Service struct {
 	pool *pgxpool.Pool
-	box  *secretbox.Box
+	box  *secretbox.Box // the state of an MCP authorization in progress (upstream_state.go)
+	keys *orgkey.Keys   // everything stored for an organization
 	// License is what an organization may use of a feature (the license and
 	// its plan), asked for its stores of a licensed kind; nil grants nothing.
 	License func(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Grant
@@ -32,8 +34,10 @@ type Service struct {
 	WorkloadIssuer string
 }
 
-// New creates a Service sealing with box.
-func New(pool *pgxpool.Pool, box *secretbox.Box) *Service { return &Service{pool: pool, box: box} }
+// New creates a Service that seals what it stores with keys.
+func New(pool *pgxpool.Pool, box *secretbox.Box, keys *orgkey.Keys) *Service {
+	return &Service{pool: pool, box: box, keys: keys}
+}
 
 // tx runs fn in orgID as the caller (uuid.Nil without a principal).
 func (s *Service) tx(ctx context.Context, orgID uuid.UUID, fn func(*dbq.Queries, pgx.Tx) error) error {
@@ -76,7 +80,7 @@ func notFound(err error) error {
 }
 
 // Set replaces the credential of a resource in slot, sealing value with the
-// current key. The agent_readonly slot marks the resource pending in the same
+// key of the organization. The agent_readonly slot marks the resource pending in the same
 // transaction; the admin slot needs SetAdmin.
 func (s *Service) Set(ctx context.Context, orgID, resourceID uuid.UUID, slot string, kind connector.CredentialKind, value []byte) error {
 	if err := checkUnnamedSlot(slot); err != nil {
@@ -90,9 +94,9 @@ func (s *Service) setValue(ctx context.Context, arg dbq.UpsertCredentialParams, 
 	if err := validate(connector.CredentialKind(arg.Kind), value); err != nil {
 		return err
 	}
-	sealed, keyID, err := s.box.Seal(value)
+	sealed, keyID, err := s.seal(ctx, arg.OrgID, value)
 	if err != nil {
-		return fmt.Errorf("credential: seal: %w", err)
+		return err
 	}
 	arg.Ciphertext, arg.KeyID = sealed, &keyID
 	return s.write(ctx, arg, nil)
@@ -199,8 +203,8 @@ func (s *Service) Reveal(ctx context.Context, orgID, resourceID uuid.UUID, slot 
 	if row.KeyID == nil { // ssh_ca may hold neither a value nor a ref
 		return Secret{}, notFound(pgx.ErrNoRows)
 	}
-	if sec.Value, err = s.box.Open(row.Ciphertext, *row.KeyID); err != nil {
-		return Secret{}, fmt.Errorf("credential: open: %w", err)
+	if sec.Value, err = s.open(ctx, orgID, row.Ciphertext, *row.KeyID); err != nil {
+		return Secret{}, err
 	}
 	return sec, nil
 }

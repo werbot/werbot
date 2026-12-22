@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector"
 	"github.com/werbot/werbot/internal/credential"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -30,11 +32,26 @@ import (
 
 func key(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 
-func box(t *testing.T, cur []byte, prev ...[]byte) *secretbox.Box {
+func box(t testing.TB, cur []byte, prev ...[]byte) *secretbox.Box {
 	t.Helper()
 	b, err := secretbox.New(cur, prev)
 	require.NoError(t, err)
 	return b
+}
+
+// orgKeys are the organization keys of a server on pool, none cached.
+func orgKeys(t testing.TB, pool *pgxpool.Pool, b *secretbox.Box) *orgkey.Keys {
+	t.Helper()
+	k, err := orgkey.New(t.Context(), pool, b)
+	require.NoError(t, err)
+	t.Cleanup(k.Close)
+	return k
+}
+
+// newService is the service of a server on pool with the installation keys b.
+func newService(t testing.TB, pool *pgxpool.Pool, b *secretbox.Box) *credential.Service {
+	t.Helper()
+	return credential.New(pool, b, orgKeys(t, pool, b))
 }
 
 type env struct {
@@ -64,7 +81,7 @@ func (e env) keyID(t *testing.T) (id string, ciphertext []byte) {
 func TestSetReveal(t *testing.T) {
 	e := setup(t)
 	b := box(t, key(1))
-	svc := credential.New(e.pool, b)
+	svc := newService(t, e.pool, b)
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("s3cr3t")))
 
 	got, err := svc.Reveal(e.ctx, e.org, e.res, credential.SlotPrimary)
@@ -72,7 +89,7 @@ func TestSetReveal(t *testing.T) {
 	assert.Equal(t, credential.Secret{Kind: connector.CredentialPassword, Value: []byte("s3cr3t"), Version: got.Version}, got)
 
 	id, ct := e.keyID(t)
-	assert.Equal(t, b.KeyID(), id)
+	assert.True(t, strings.HasPrefix(id, orgkey.KeyIDPrefix), "sealed with the key of the organization, not %q", id)
 	assert.NotContains(t, string(ct), "s3cr3t")
 
 	kinds, err := svc.Kinds(e.ctx, e.org, []uuid.UUID{e.res, uuid.New()}, credential.SlotPrimary)
@@ -87,15 +104,16 @@ func TestSetReveal(t *testing.T) {
 
 func TestRotationReseal(t *testing.T) {
 	e := setup(t)
-	require.NoError(t, credential.New(e.pool, box(t, key(1))).Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("pw")))
-	svc := credential.New(e.pool, box(t, key(2), key(1)))
+	require.NoError(t, newService(t, e.pool, box(t, key(1))).Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("pw")))
+	svc := newService(t, e.pool, box(t, key(2), key(1)))
 	got, err := svc.Reveal(e.ctx, e.org, e.res, credential.SlotPrimary)
 	require.NoError(t, err)
 	assert.Equal(t, "pw", string(got.Value))
 
+	before, _ := e.keyID(t)
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("pw2")))
 	id, _ := e.keyID(t)
-	assert.Equal(t, secretbox.KeyID(key(2)), id)
+	assert.Equal(t, before, id, "a new installation key does not change the key of the organization")
 	got, err = svc.Reveal(e.ctx, e.org, e.res, credential.SlotPrimary)
 	require.NoError(t, err)
 	assert.Equal(t, "pw2", string(got.Value))
@@ -103,14 +121,14 @@ func TestRotationReseal(t *testing.T) {
 
 func TestRevealWithRemovedKeyFails(t *testing.T) {
 	e := setup(t)
-	require.NoError(t, credential.New(e.pool, box(t, key(1))).Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("pw")))
-	_, err := credential.New(e.pool, box(t, key(2))).Reveal(e.ctx, e.org, e.res, credential.SlotPrimary)
+	require.NoError(t, newService(t, e.pool, box(t, key(1))).Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("pw")))
+	_, err := newService(t, e.pool, box(t, key(2))).Reveal(e.ctx, e.org, e.res, credential.SlotPrimary)
 	assert.ErrorIs(t, err, secretbox.ErrUnknownKey)
 }
 
 func TestSetRejects(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	blk, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "", []byte("pass"))
@@ -134,7 +152,7 @@ func TestSetRejects(t *testing.T) {
 
 func TestSetPrivateKey(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	blk, err := ssh.MarshalPrivateKey(priv, "")
@@ -148,7 +166,7 @@ func TestSetPrivateKey(t *testing.T) {
 
 func TestCrossOrg(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("pw")))
 	orgB := dbtest.Org(t, e.pool)
 
@@ -167,7 +185,7 @@ func TestCrossOrg(t *testing.T) {
 
 func TestAuditHasNoSecret(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("s3cr3t")))
 	require.NoError(t, svc.Clear(e.ctx, e.org, e.res, credential.SlotPrimary))
 	var n int
@@ -196,7 +214,7 @@ func certKey(t *testing.T) []byte {
 
 func TestSetClientCert(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	good := certKey(t)
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialClientCert, good))
 	got, err := svc.Reveal(e.ctx, e.org, e.res, credential.SlotPrimary)
@@ -222,7 +240,7 @@ func mustCertDER(t *testing.T, p []byte) []byte {
 
 func TestCredentialPrimarySlot(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialPassword, []byte("one")))
 	_, err := e.sys.Exec(context.Background(), `INSERT INTO credential (org_id, resource_id, kind, ciphertext, key_id, slot)
 		VALUES ($1, $2, 'password', '\x00', 'k', 'agent_readonly')`, e.org, e.res)
@@ -247,7 +265,7 @@ func TestCredentialPrimarySlot(t *testing.T) {
 
 func TestCredentialAPIKey(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	good := bytes.Repeat([]byte("k"), 60)
 	require.NoError(t, svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialAPIKey, good))
 	got, err := svc.Reveal(e.ctx, e.org, e.res, credential.SlotPrimary)

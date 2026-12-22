@@ -21,7 +21,7 @@ import (
 // contain a value.
 func TestSetHeadersCredential(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	set := func(v string) error {
 		return svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialHeaders, []byte(v))
 	}
@@ -98,7 +98,7 @@ func TestSetHeadersCredential(t *testing.T) {
 // TestSetOAuthClientSecret: 1 to 1024 bytes of %x20-7E (RFC 6749 A.2).
 func TestSetOAuthClientSecret(t *testing.T) {
 	e := setup(t)
-	svc := credential.New(e.pool, box(t, key(1)))
+	svc := newService(t, e.pool, box(t, key(1)))
 	set := func(v []byte) error {
 		return svc.Set(e.ctx, e.org, e.res, credential.SlotPrimary, connector.CredentialOAuthClientSecret, v)
 	}

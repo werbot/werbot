@@ -69,9 +69,9 @@ func (s *Service) StoreAuthSecret(ctx context.Context, orgID, poolID, storeID uu
 	if row.KeyID == nil {
 		return "", errNoAuthSecret
 	}
-	plain, err := s.box.Open(row.AuthSecretCiphertext, *row.KeyID)
+	plain, err := s.open(ctx, orgID, row.AuthSecretCiphertext, *row.KeyID)
 	if err != nil {
-		return "", fmt.Errorf("credential: open: %w", err)
+		return "", err
 	}
 	return string(plain), nil
 }

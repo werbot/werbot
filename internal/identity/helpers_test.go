@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
@@ -27,13 +28,24 @@ var testPasswordHash = sync.OnceValue(func() string {
 	return h
 })
 
+// testKeys is the installation's box and the organization keys on app, as the
+// server builds them.
+func testKeys(t testing.TB, app *pgxpool.Pool) (*secretbox.Box, *orgkey.Keys) {
+	t.Helper()
+	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
+	require.NoError(t, err)
+	keys, err := orgkey.New(context.Background(), app, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
+	return box, keys
+}
+
 func newTestService(t *testing.T) (*Service, *pgxpool.Pool, *dbtest.Mails) {
 	t.Helper()
 	app, _ := dbtest.New(t)
 	q := &dbtest.Mails{}
-	box, err := secretbox.New(bytes.Repeat([]byte{7}, 32), nil)
-	require.NoError(t, err)
-	cfg := Config{WebURL: "https://werbot.test", MailDelivery: true, SecureCookies: true, Box: box, Metrics: metrics.NewRegistry()}
+	box, keys := testKeys(t, app)
+	cfg := Config{WebURL: "https://werbot.test", MailDelivery: true, SecureCookies: true, Box: box, Keys: keys, Metrics: metrics.NewRegistry()}
 	return New(app, q, cfg), dbtest.SystemPool(t, app), q
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/principal"
 )
@@ -51,8 +53,8 @@ func TestRefreshTokenSealed(t *testing.T) {
 	var keyID string
 	require.NoError(t, s.pool.QueryRow(context.Background(),
 		"SELECT refresh_ciphertext, key_id FROM user_idp_link WHERE subject = 'sub-bob'").Scan(&sealed, &keyID))
-	assert.Equal(t, s.box.KeyID(), keyID)
-	refresh, err := s.box.Open(sealed, keyID)
+	assert.True(t, strings.HasPrefix(keyID, orgkey.KeyIDPrefix), keyID)
+	refresh, err := s.keys.Open(context.Background(), s.org, sealed, keyID)
 	require.NoError(t, err)
 	require.NotEmpty(t, refresh)
 	assert.False(t, bytes.Contains(sealed, refresh), "the refresh token is stored sealed")

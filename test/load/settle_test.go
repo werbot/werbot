@@ -168,7 +168,7 @@ func rssRow(samples []sample, service string, budget func(int64) int64) (result 
 }
 
 // pgLimit is the Postgres connection budget of a server replica (10 §10.1).
-const pgLimit = cluster.PoolMaxConns + 2
+const pgLimit = cluster.PoolMaxConns + 4
 
 // reportPG reports the most Postgres connections of each server replica in the samples.
 func reportPG(t testing.TB, load string, samples []sample) {
