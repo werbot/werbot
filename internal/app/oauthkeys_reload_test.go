@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/pgnotify"
 	"github.com/werbot/werbot/internal/tunnel"
@@ -33,7 +34,7 @@ func TestOAuthKeysReloadNonBlocking(t *testing.T) {
 		}
 		return nil
 	}
-	done := listenNotify(ctx, pool, tunnel.NewHub(), func(context.Context) error { return nil }, func() { licenses.Add(1) },
+	done := listenNotify(ctx, pool, tunnel.NewHub(), limits.NewPlans(slog.New(slog.DiscardHandler)), func(context.Context) error { return nil }, func() { licenses.Add(1) },
 		keysReload, &subscriptions{}, slog.New(slog.DiscardHandler))
 	t.Cleanup(func() {
 		cancel()

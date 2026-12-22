@@ -42,16 +42,14 @@ func (m *module) mustInit(method string) {
 	}
 }
 
-// grant is the module grant on the server.
+// grant is the module grant of the installation; orgGrant is that of an
+// organization.
 func (m *module) grant() sdk.Grant { return grantOf(m.m, m.License) }
 
 // grantOf is the grant of mod under license: the OR of the grants of its
 // features (Features and the deprecated Feature); none means always granted.
 func grantOf(mod sdk.Module, license func(sdk.Feature) sdk.Grant) sdk.Grant {
-	features := mod.Features
-	if legacy := mod.Feature; legacy != "" { //nolint:staticcheck // the deprecated Feature still gates its module
-		features = append(slices.Clip(features), sdk.Feature(legacy))
-	}
+	features := featuresOf(mod)
 	if len(features) == 0 {
 		return sdk.Grant{Enforce: true, Configure: true}
 	}
@@ -61,6 +59,15 @@ func grantOf(mod sdk.Module, license func(sdk.Feature) sdk.Grant) sdk.Grant {
 		g.Enforce, g.Configure = g.Enforce || x.Enforce, g.Configure || x.Configure
 	}
 	return g
+}
+
+// featuresOf are the features that gate mod: Features and the deprecated
+// Feature.
+func featuresOf(mod sdk.Module) []sdk.Feature {
+	if legacy := mod.Feature; legacy != "" { //nolint:staticcheck // the deprecated Feature still gates its module
+		return append(slices.Clip(mod.Features), sdk.Feature(legacy))
+	}
+	return mod.Features
 }
 
 func (m *module) DB() *pgxpool.Pool { return m.host.cfg.Pool }

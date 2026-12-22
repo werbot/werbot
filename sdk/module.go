@@ -65,9 +65,10 @@ type Host interface {
 	WithOrg(ctx context.Context, orgID uuid.UUID) context.Context
 	// Handle mounts h on pattern. Call it only from Init. pattern has no
 	// HTTP method and starts with /werbot.ee.v1. (Connect) or
-	// /api/ee/<Name>/ (HTTP). The core answers before h while the module is
-	// not licensed, and refuses agent tokens and frozen mutating procedures
-	// on Connect paths.
+	// /api/ee/<Name>/ (HTTP). The core answers before h while the module is not granted
+	// to the organization the caller is signed in to, also on a public path of another
+	// one (without a caller: not licensed, and h checks Grant itself), and refuses
+	// agent tokens and frozen mutating procedures on Connect paths.
 	Handle(pattern string, h http.Handler)
 	// Deprecated: use License. Entitled(f) is License(Feature(f)).Enforce.
 	Entitled(feature string) bool
@@ -85,6 +86,12 @@ type Host interface {
 	Subscribe(channel string, fn func(ctx context.Context, payload string))
 	// License returns the installation's grant of f.
 	License(f Feature) Grant
+	// Grant is what orgID may use of f: the installation license and the plan of orgID; uuid.Nil has none. It can wait 2 s (see Plan).
+	Grant(ctx context.Context, orgID uuid.UUID, f Feature) Grant
+	// AddOrgPlans sets the source of organization plans; only from Init, once.
+	AddOrgPlans(p OrgPlans)
+	Usage() Usage
+	Limits() Limits
 	// OnLicenseChange registers fn to run after the license changes. Call it only from Init.
 	OnLicenseChange(fn func(ctx context.Context))
 	Jobs() Jobs

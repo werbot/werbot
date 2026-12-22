@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/platform/httpserver"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -101,23 +102,26 @@ func runGatewayPlane(ctx context.Context, ln net.Listener, cfg config.Config, s 
 // listenNotify runs the process's only pgnotify.Listen until ctx ends: org
 // changes, command decisions, stream openings, terminations and MFA confirmations go to hub, GeoIP changes reload the database,
 // license changes call licenseChanged (it must not block), AS key changes
-// reload the keys (keysReload), module subscriptions (subs, sealed here) run
+// reload the keys (keysReload), plan changes clear plans (orgPlanChanged), module subscriptions (subs, sealed here) run
 // after the core handler of their channel. A reconnect may have lost
-// notifications, so it refreshes all four (see onReconnect); while the
+// notifications, so it clears every plan before the hub rebuilds its snapshots
+// and refreshes the rest (see onReconnect); while the
 // connection is down the hub caches no instance checks (ListenLost). The channel
 // closes after Listen and the reloaders (with a reload in flight) ended.
-func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, reload func(context.Context) error, licenseChanged func(),
+func listenNotify(ctx context.Context, pool *pgxpool.Pool, hub *tunnel.Hub, plans *limits.Plans, reload func(context.Context) error, licenseChanged func(),
 	keysReload func(context.Context) error, subs *subscriptions, logger *slog.Logger) <-chan struct{} {
 	geoip, geoipDone := reloader(ctx, "geoip", reload, logger)
 	keys, keysDone := reloader(ctx, "oauth keys", keysReload, logger)
 	license := func(string) { licenseChanged() }
+	resync := func() { plans.InvalidateAll(); hub.Resync() }
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		core := map[string]func(string){pgnotify.OrgChanged: hub.OrgChanged, pgnotify.GeoIPChanged: geoip, pgnotify.ApprovalDecided: hub.ApprovalDecided,
 			pgnotify.StreamOpen: hub.StreamOpen, pgnotify.SessionTerminate: hub.SessionTerminate,
-			pgnotify.MFAConfirmed: hub.MFAConfirmed, pgnotify.LicenseChanged: license, pgnotify.OAuthKeyChanged: keys}
-		_ = pgnotify.Listen(ctx, pool, subs.handlers(ctx, core, logger), onReconnect(hub.Resync, geoip, license, keys), hub.ListenLost)
+			pgnotify.MFAConfirmed: hub.MFAConfirmed, pgnotify.LicenseChanged: license, pgnotify.OAuthKeyChanged: keys,
+			pgnotify.OrgPlanChanged: orgPlanChanged(plans, hub.OrgChanged, logger)}
+		_ = pgnotify.Listen(ctx, pool, subs.handlers(ctx, core, logger), onReconnect(resync, geoip, license, keys), hub.ListenLost)
 		<-geoipDone
 		<-keysDone
 	}()

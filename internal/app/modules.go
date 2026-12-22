@@ -36,6 +36,9 @@ type Options struct {
 	// LicenseKeys are the trusted license issuer keys by kid; nil means
 	// license.IssuerKeys.
 	LicenseKeys map[string]ed25519.PublicKey
+	// OrgPlans is the source of organization plans; nil means the one a
+	// module adds, if any.
+	OrgPlans sdk.OrgPlans
 }
 
 // RunWithOptions is Run with opts.
@@ -78,7 +81,7 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 		signJWT = s.MCP.keys.SignJWT
 	}
 	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
-		Grant: s.Licenses.Grant, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, Agents: s.Agents, WebURL: s.OIDC.WebURL,
+		Grant: s.Licenses.Grant, Plans: s.Plans, Limits: s.Limits, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, Agents: s.Agents, WebURL: s.OIDC.WebURL,
 		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer, Credentials: s.Credential, KeyStores: s.registries.KeyStores,
 		Locks: s.registries.Locks, Recordings: s.Recordings.ModuleStore(), KeyStoreInUse: s.Identity.KeyStoreInUse,
 		Policy: s.Policy, History: s.Sessions, Audit: s.Audit, AuditRetention: retention, SafeHTTPAllow: allow}, mods)
@@ -95,8 +98,10 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 // license set before it ran included. River
 // does not run on ctx (cancelling it aborts running jobs; serve stops it).
 // A module that cannot start fails the server (an operator sees it at once),
-// with River stopped again. On a license change module work starts or stops
-// and every snapshot is resent (the gateways' grants); every other reload
+// with River stopped again. On a license change every cached plan is dropped
+// (its source may depend on the license, which is loaded by then), module
+// work starts or stops and every snapshot is resent (the gateways' grants);
+// every other reload
 // (NOTIFY, hourly) retries a module whose start failed since. Leaders stop
 // with pctx; nothing waits for one that ignores it (the host logs it after
 // 10s). The channel closes when the reloader ended.
@@ -118,6 +123,7 @@ func startBackground(ctx, pctx context.Context, host *hostmodules.Host, s *servi
 				host.Retry(ctx)
 				return
 			}
+			s.Plans.InvalidateAll()
 			host.Apply(ctx)
 			hub.OrgChanged("*")
 		})

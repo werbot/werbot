@@ -39,9 +39,11 @@ var features = []Feature{
 // Features returns every feature key Module.Features may name.
 func Features() []Feature { return slices.Clone(features) }
 
-// Grant is what a license allows for a feature. Enforce: the feature works
-// (its protections and background work run). Configure: its settings may
-// change; false after the license's grace period ends.
+// Grant is what a license, or with Host.Grant one organization's plan within
+// it, allows for a feature. Enforce: the feature works (its protections and
+// background work run). Configure: its settings may change; false after the
+// license's grace period ends, while the plan is frozen and while no plan of
+// the organization is known.
 type Grant struct {
 	Enforce, Configure bool
 }

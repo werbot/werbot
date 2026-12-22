@@ -26,6 +26,7 @@ import (
 	"github.com/werbot/werbot/internal/audit/export"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -51,6 +52,11 @@ type Config struct {
 	Emails  EmailQueue
 	// Grant answers the installation's grant of a feature.
 	Grant func(feature string) (enforce, configure bool)
+	// Plans narrows Grant to the plan of an organization and takes the source
+	// of Host.AddOrgPlans; nil: a private cache.
+	Plans *limits.Plans
+	// Limits serves Host.Limits; nil: no limits.
+	Limits *limits.Service
 	// Subscribe registers fn of module for NOTIFY on channel.
 	Subscribe func(module, channel string, fn func(context.Context, string))
 	// Mutating is the set of frozen procedures "/<service>/<method>"; nil:
@@ -124,6 +130,9 @@ func New(cfg Config, mods []sdk.Module) *Host {
 	}
 	if cfg.Mutating == nil {
 		cfg.Mutating = MutatingProcedures(protoregistry.GlobalFiles, protoregistry.GlobalTypes)
+	}
+	if cfg.Plans == nil {
+		cfg.Plans = limits.NewPlans(cfg.Logger)
 	}
 	h := &Host{cfg: cfg, http: safehttp.NewAllowClient(safeHTTPTimeout, cfg.SafeHTTPAllow), channels: map[string]channel{}}
 	for _, m := range byName(mods) {

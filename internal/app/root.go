@@ -111,5 +111,5 @@ func runServer(ctx context.Context, args []string, env cli.Env, opts Options) er
 	}
 	defer pool.Close()
 	return serve(ctx, cfg, logger, pool, mods, uiFS(), serveOpts{CA: boot.CA, Signer: boot.Signer, Box: box,
-		WithGateway: withGateway, Getenv: env.Getenv, LicenseKeys: opts.LicenseKeys})
+		WithGateway: withGateway, Getenv: env.Getenv, LicenseKeys: opts.LicenseKeys, OrgPlans: opts.OrgPlans})
 }

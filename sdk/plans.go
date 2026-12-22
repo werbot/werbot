@@ -37,6 +37,11 @@ const (
 )
 
 // Plan is what one organization may use.
+//
+// Host.Grant and Limits.Check ask the source for a plan that is not cached,
+// which takes up to 2 s (Grant: also when ctx ends). Call both before you open
+// a transaction, and never in a Host.Subscribe callback: that would hold up
+// every notification of the server.
 type Plan struct {
 	Name string
 	// Features are the features of the plan. A plan never grants one the
@@ -56,9 +61,16 @@ type OrgPlans interface {
 	// Plan returns the plan of orgID. Calls may run at the same time and time
 	// out after 2 s. The core calls it whether or not the module's feature is
 	// granted and caches the answer until NOTIFY werbot_org_plan_changed
-	// (payload: the organization id, or * for all). After an error the last
+	// (payload: the organization id, or * for all), a license change or a
+	// reconnect of the server's LISTEN connection. After an error the last
 	// known plan applies; with none, the license protects, settings cannot
 	// change and limits are not applied.
+	//
+	// Plan must return when ctx ends: a call that never returns keeps the last
+	// known plan of that organization until the server restarts. Plan must not
+	// call Host.Grant or Limits.Check, which may wait for it. The core logs
+	// only that a source failed, not its error text: a source logs its own
+	// errors.
 	Plan(ctx context.Context, orgID uuid.UUID) (Plan, error)
 }
 

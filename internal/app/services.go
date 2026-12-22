@@ -27,6 +27,7 @@ import (
 	"github.com/werbot/werbot/internal/identity/oidclogin"
 	"github.com/werbot/werbot/internal/identity/sso"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/limits"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/notify"
 	"github.com/werbot/werbot/internal/orgdomain"
@@ -159,6 +160,8 @@ type services struct {
 	Connectors *identity.Connectors
 	Logger     *slog.Logger     // replay errors; nil is slog.Default()
 	Licenses   *system.Licenses // serve loads it
+	Plans      *limits.Plans    // the plans of the organizations
+	Limits     *limits.Service
 	Jobs       *river.Client[pgx.Tx]
 	workers    *river.Workers       // every worker of Jobs: newJobs takes them
 	periodic   []*river.PeriodicJob // every periodic job of Jobs
@@ -183,7 +186,8 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	if err != nil {
 		return nil, err
 	}
-	s := &services{Inventory: inventory.New(pool), Credential: credential.New(pool, box),
+	plans := limits.NewPlans(logger)
+	s := &services{Plans: plans, Limits: limits.New(plans), Inventory: inventory.New(pool), Credential: credential.New(pool, box),
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
 	s.Credential.License = s.grant

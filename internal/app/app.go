@@ -26,7 +26,7 @@ import (
 // was opened with and, for --with-gateway, the environment of the embedded
 // gateway. CIMDClient fetches client ID metadata documents and makes the
 // upstream OAuth calls of mcp resources (nil: safehttp clients; tests trust
-// local servers). LicenseKeys come from Options.
+// local servers). LicenseKeys and OrgPlans come from Options.
 type serveOpts struct {
 	CA          *tlsca.CA
 	Signer      *session.Signer
@@ -35,6 +35,7 @@ type serveOpts struct {
 	Getenv      func(string) string
 	CIMDClient  *http.Client
 	LicenseKeys map[string]ed25519.PublicKey // trusted license issuers; nil trusts none
+	OrgPlans    sdk.OrgPlans                 // nil: only a module adds a source
 }
 
 // serve runs the main HTTP server (and the metrics server when cfg.MetricsAddr
@@ -57,6 +58,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 		return err
 	}
 	if err := loadLicenses(ctx, cfg, pool, s, o.LicenseKeys, logger); err != nil {
+		return err
+	}
+	if err := s.Plans.SetSource(o.OrgPlans); err != nil { // before Init of the modules; nil sets none
 		return err
 	}
 	r, err := buildRoutes(ctx, cfg, pool, modules, ui, o, s, turl, reg, logger)
@@ -88,7 +92,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *pg
 	plane := make(chan error, 1)
 	go func() { plane <- runGatewayPlane(pctx, l.gateway, cfg, s, hub, reg, logger) }()
 	relayDone := startRelay(pctx, s.Relay, l.relay, errc)
-	listening := listenNotify(pctx, pool, hub, s.Policy.ReloadGeoIP, s.Licenses.Changed, r.keys.Reload, r.subs, logger)
+	listening := listenNotify(pctx, pool, hub, s.Plans, s.Policy.ReloadGeoIP, s.Licenses.Changed, r.keys.Reload, r.subs, logger)
 	gctx, gcancel := context.WithCancel(ctx)
 	defer gcancel()
 	embedded := make(chan error, 1)

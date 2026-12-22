@@ -36,8 +36,13 @@ func (a *moduleArgs) UnmarshalJSON(b []byte) error { a.raw = slices.Clone(b); re
 // as Jobs.Insert enqueues them (werbottest.RunJob inserts with them).
 func JobArgs(kind string, raw json.RawMessage) river.JobArgs { return moduleArgs{kind: kind, raw: raw} }
 
-// moduleWorker runs fn only while its module is granted; otherwise it
-// snoozes the job without running module code.
+// noPlanSnooze is how long a job waits when the plan of its organization has
+// no feature of the module. The job is kept: a plan can come back.
+const noPlanSnooze = time.Hour
+
+// moduleWorker runs fn only while its module is granted, for a job of an
+// organization to that organization; otherwise it snoozes the job without
+// running module code.
 type moduleWorker struct {
 	river.WorkerDefaults[moduleArgs]
 	m  *module
@@ -47,6 +52,9 @@ type moduleWorker struct {
 func (w *moduleWorker) Work(ctx context.Context, job *river.Job[moduleArgs]) error {
 	if !w.m.grant().Enforce {
 		return river.JobSnooze(time.Minute)
+	}
+	if org, ok := tenancy.OrgFrom(ctx); ok && !w.m.orgGrant(ctx, org).Enforce {
+		return river.JobSnooze(noPlanSnooze)
 	}
 	return w.fn(ctx, job.Args.raw)
 }
