@@ -30,7 +30,7 @@ func (s *server) addTools() {
 			"An approval wait ends within 50 seconds; a wait that ends without the gateway's answer is an error that the statement may have run, not pending_approval."}, s.dbQuery)
 	addTool(s, &mcp.Tool{Name: "http_request", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)},
 		Description: "Send one HTTP request to a resource that list_resources shows with http_request; the gateway's policy decides each request. " +
-			"For cloud types path is an absolute https URL. Redirects are not followed: call again with the path of Location. " +
+			"Redirects are not followed: call again with the path of Location. " +
 			"The answer body is capped at 64 KiB; status ok means the resource or the gateway answered, so read http_status and message. " +
 			"A request that needs an approval returns pending_approval: call again with the same resource, method, path, query and body once it is approved, " +
 			"or submit a plan first."}, s.httpRequest, hideHTTPArgs)

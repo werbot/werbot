@@ -242,3 +242,43 @@ func TestHTTPRequestToolSite(t *testing.T) {
 	assert.Zero(t, strings.Count(out.Body, cloudapi.SecretMarker))
 	assert.Equal(t, 3, strings.Count(out.Body, `"[masked]"`))
 }
+
+// A HEAD request that needs an approval names it like any other, although its
+// answer has no body: it goes out once approved. One that the policy denies is
+// denied, also while the same request still waits for an approval.
+func TestHTTPRequestHeadE2E(t *testing.T) {
+	s := startCloud(t)
+	m := s.agent(t)
+	head := func(path string) mcpserver.HTTPOutput { return m.request(t, http.MethodHead, path, "") }
+	rule := func(effect string) {
+		_, err := s.api.pol.CreateCommandRule(t.Context(), connect.NewRequest(&werbotv1.CreateCommandRuleRequest{
+			Name: "reads-" + effect, Effect: effect, Classes: []string{"read"}, Subjects: &werbotv1.Subjects{AllAgents: true},
+			ResourceSelector: &werbotv1.ResourceSelector{ResourceIds: []string{s.site.String()}}}))
+		require.NoError(t, err)
+	}
+	turns := func(path, status string) (out mcpserver.HTTPOutput) {
+		require.Eventually(t, func() bool { out = head(path); return out.Status == status }, 15*time.Second, 100*time.Millisecond)
+		return out
+	}
+	require.Equal(t, http.StatusOK, head("/v2/droplets").HTTPStatus, "positive control")
+
+	rule("approval")
+	pending := turns("//v2/volumes?b=2&a=1", "pending_approval")
+	assert.Equal(t, http.StatusForbidden, pending.HTTPStatus)
+	assert.NotEmpty(t, pending.ApprovalURL)
+	other := head("/v2/droplets")
+	assert.Equal(t, "pending_approval", other.Status)
+	assert.NotEqual(t, pending.ApprovalID, other.ApprovalID)
+	s.approve(t, pending.ApprovalID)
+	before := len(s.up.seen())
+	assert.Equal(t, "ok", head("//v2/volumes?b=2&a=1").Status)
+	got := s.up.seen()[before:]
+	require.Len(t, got, 1)
+	assert.Equal(t, "HEAD /v2/volumes?a=1&b=2", got[0].line)
+
+	rule("deny")
+	denied := turns("/v2/droplets", "denied")
+	assert.Equal(t, http.StatusForbidden, denied.HTTPStatus)
+	assert.Empty(t, denied.ApprovalID+denied.ApprovalURL)
+	assert.Len(t, s.up.seen(), before+1)
+}

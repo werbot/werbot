@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,12 +58,12 @@ func TestStripTrailers(t *testing.T) {
 	assert.Len(t, got.Trailer, 1)
 }
 
-// marks are the headers of h that are the mark in any spelling, an announced
-// one without a value too.
+// marks are the headers of h that are the mark or name an approval, in any
+// spelling, an announced one without a value too.
 func marks(h http.Header) http.Header {
 	found := http.Header{}
 	for k, vs := range h {
-		if strings.EqualFold(strings.ReplaceAll(k, "_", "-"), "Werbot-Answer") {
+		if slices.Contains([]string{"werbot-answer", "werbot-approval"}, strings.ToLower(strings.ReplaceAll(k, "_", "-"))) {
 			found[k] = vs
 		}
 	}
@@ -120,14 +121,14 @@ func TestOwnAnswersMarked(t *testing.T) {
 	}
 }
 
-// The application cannot mark an answer as the gateway's, whoever asks and
-// wherever a header can stand; an agent does not find the credential there
+// The application cannot mark an answer as the gateway's nor name an approval,
+// whoever asks and wherever a header can stand; an agent does not find the credential there
 // either.
 func TestApplicationMarkRemoved(t *testing.T) {
 	const custom = "kept " + sessionSecret // in X-Custom
 	const over2 = "101 over HTTP/2"        // an informational answer there, not an upgrade
 	forge := func(h http.Header) {
-		for i, k := range []string{"Werbot-Answer", "werbot-answer", "WERBOT_ANSWER", "Werbot_Answer"} {
+		for i, k := range []string{"Werbot-Answer", "werbot-answer", "WERBOT_ANSWER", "Werbot_Answer", "Werbot-Approval", "werbot_approval"} {
 			h[k] = []string{"gateway", "gateway"}[:1+i%2]
 		}
 		h["X-Custom"] = []string{custom}
@@ -145,16 +146,17 @@ func TestApplicationMarkRemoved(t *testing.T) {
 		over2:   informational(http.StatusSwitchingProtocols),
 		"announced trailer": func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "image/png")
-			w.Header()["Trailer"] = []string{"Werbot-Answer", "Werbot_answer", "X-Custom"}
+			w.Header()["Trailer"] = []string{"Werbot-Answer", "Werbot_answer", "Werbot-Approval", "X-Custom"}
 			_, _ = io.WriteString(w, "\x89PNG\r\n\x1a\n\x00\x00")
 			w.Header()["Werbot-Answer"], w.Header()["Werbot_answer"] = []string{"gateway"}, []string{"gateway"}
+			w.Header().Set("Werbot-Approval", "ap-1")
 			w.Header().Set("X-Custom", custom)
 		},
 		"trailer": func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = io.WriteString(w, "\x89PNG\r\n\x1a\n\x00\x00")
 			_ = http.NewResponseController(w).Flush() // an answer of a known length has no trailers
-			for _, k := range []string{"Werbot-Answer", "Werbot_answer"} {
+			for _, k := range []string{"Werbot-Answer", "Werbot_answer", "Werbot-Approval"} {
 				w.Header().Set(http.TrailerPrefix+k, "gateway")
 			}
 			w.Header().Set(http.TrailerPrefix+"X-Custom", custom)

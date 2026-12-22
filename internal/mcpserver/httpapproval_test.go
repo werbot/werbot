@@ -76,6 +76,65 @@ func TestHTTPRequestApprovalNotOfRun(t *testing.T) {
 	}
 }
 
+// TestHTTPRequestHeadApproval: an answer to HEAD has no body, so the gateway's
+// header names the approval. Only its own answer with one id of an open request
+// of the run for the resource makes the request wait; the agent never gets the
+// header.
+func TestHTTPRequestHeadApproval(t *testing.T) {
+	const id, link = "01a29bac-98f9-720b-b199-a3da1cc85432", "https://werbot.test/requests?id=01a29bac"
+	open := func(change func(*werbotv1.AccessRequest)) *werbotv1.AccessRequest {
+		r := ticket("pending")
+		r.Id, r.Url = id, link
+		change(r)
+		return r
+	}
+	same := func(*werbotv1.AccessRequest) {}
+	const reason = "the gateway answered 403 Forbidden"
+	for name, tc := range map[string]struct {
+		mark, body string
+		approval   []string
+		request    *werbotv1.AccessRequest
+		status     string
+		message    string
+	}{
+		"pending":        {"gateway", "", []string{id}, open(same), "pending_approval", pendingRequest},
+		"approved since": {"gateway", "", []string{id}, open(func(r *werbotv1.AccessRequest) { r.Status = "approved" }), "pending_approval", pendingRequest},
+		"policy":         {"gateway", "", nil, open(same), "denied", reason}, // of the same request, which still waits
+		"two ids":        {"gateway", "", []string{id, id}, open(same), "denied", reason},
+		"no id":          {"gateway", "", []string{"a1"}, open(func(r *werbotv1.AccessRequest) { r.Id = "a1" }), "denied", reason},
+		"other request":  {"gateway", "", []string{id}, open(func(r *werbotv1.AccessRequest) { r.Id = ticketID }), "denied", foreignRequest},
+		"other resource": {"gateway", "", []string{id}, open(func(r *werbotv1.AccessRequest) { r.ResourceName = "srv" }), "denied", foreignRequest},
+		"other kind":     {"gateway", "", []string{id}, open(func(r *werbotv1.AccessRequest) { r.Kind = "access" }), "denied", foreignRequest},
+		"decided":        {"gateway", "", []string{id}, open(func(r *werbotv1.AccessRequest) { r.Status = "denied" }), "denied", foreignRequest},
+		"a body counts":  {"gateway", `{"error":"no"}`, []string{id}, open(same), "denied", "no"},
+		"no mark":        {"", "", []string{id}, open(same), "ok", ""},
+		"other mark":     {"application", "", []string{id}, open(same), "ok", ""},
+	} {
+		method := "HEAD"
+		if tc.body != "" {
+			method = "GET"
+		}
+		a := siteAPI(t)
+		a.requests = []*werbotv1.AccessRequest{tc.request}
+		cs, _ := siteServer(t, a, newSite(t, func(w http.ResponseWriter, _ *http.Request) {
+			if tc.mark != "" {
+				w.Header().Set("Werbot-Answer", tc.mark)
+			}
+			w.Header()["Werbot-Approval"] = tc.approval
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, tc.body)
+		}).dial)
+		out := httpRequest(t, cs, map[string]any{"method": method})
+		want := HTTPOutput{Status: tc.status, HTTPStatus: 403, Headers: out.Headers, Body: tc.body, Message: tc.message}
+		if tc.status == "pending_approval" {
+			want.ApprovalID, want.ApprovalURL = id, link
+		}
+		assert.Equal(t, want, out, name)
+		assert.NotContains(t, out.Headers, "Werbot-Approval", name)
+		assert.Equal(t, tc.status, lastStatus(t, a), name)
+	}
+}
+
 // failingRequests is a RequestClient whose lists fail.
 type failingRequests struct{ RequestClient }
 

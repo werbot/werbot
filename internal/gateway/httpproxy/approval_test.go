@@ -145,6 +145,28 @@ func TestAgentApprovalRetry(t *testing.T) {
 	assert.Equal(t, []string{"destructive"}, lines(t, p, rec)[0].Classes)
 }
 
+// An answer that names an approval has its id in a header too, for a client that
+// gets no body; every other answer has none.
+func TestApprovalHeader(t *testing.T) {
+	a := &approver{granted: map[string]bool{"HEAD /granted": true}}
+	pdp := &policy{rule: askFor("read")}
+	p, _ := l3Proxy(t, newUpstream(t, nil), "", pdp, gateway.SessionHooks{Limits: agent, Approver: a}, Config{})
+	named := http.Header{"Werbot-Answer": {"gateway"}, "Werbot-Approval": {"ap-1"}}
+	for _, method := range []string{http.MethodHead, http.MethodGet} {
+		w := do(p, request(method, "/x"))
+		require.Equal(t, http.StatusForbidden, w.Code)
+		assert.Equal(t, named, marks(w.Header()), method)
+	}
+	w := do(p, request(http.MethodHead, "/granted"))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Empty(t, marks(w.Header()), "the application's answer")
+
+	pdp.set(denyClass("read")) // the same request still waits for its approval
+	w = do(p, request(http.MethodHead, "/x"))
+	require.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, http.Header{"Werbot-Answer": {"gateway"}}, marks(w.Header()), "a denial names no approval")
+}
+
 // An approved request is decided again: a rule that came meanwhile denies it.
 func TestApprovedDecidedAgain(t *testing.T) {
 	for _, agentSession := range []bool{false, true} {

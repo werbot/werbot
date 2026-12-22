@@ -34,6 +34,8 @@ const (
 	// gateway writes itself (httpproxy); it takes the header off the answers of
 	// the application, which could write the same texts.
 	answerMark, gatewayMark = "Werbot-Answer", "gateway"
+	// approvalHeader is the id of the approval an answer with the mark names.
+	approvalHeader = "Werbot-Approval"
 
 	maxRequestHead  = 64 << 10 // what the gateway takes before a body
 	maxAnswerHeader = 8 << 10  // bytes of a header value the agent gets
@@ -211,12 +213,18 @@ func (s *server) explain(ctx context.Context, resource string, out *HTTPOutput, 
 	}
 	out.Status = "denied"
 	id, url, ok := approvalFrom(a.body)
-	switch {
-	case ok && s.openRequest(ctx, id, url, resource):
-		out.Status, out.Message, out.ApprovalID, out.ApprovalURL = "pending_approval", pendingRequest, id, url
-	case ok:
-		out.Message = foreignRequest
+	if ids := a.header.Values(approvalHeader); len(a.body) == 0 && len(ids) == 1 && uuid.Validate(ids[0]) == nil { // HEAD
+		id, ok = ids[0], true
 	}
+	if !ok {
+		return
+	}
+	link, open := s.openRequest(ctx, id, resource)
+	if !open || len(a.body) > 0 && url != link {
+		out.Message = foreignRequest
+		return
+	}
+	out.Status, out.Message, out.ApprovalID, out.ApprovalURL = "pending_approval", pendingRequest, id, link
 }
 
 // retryAdvice says when to send a request again by a Retry-After value; ""
@@ -266,19 +274,21 @@ func approvalFrom(body []byte) (id, url string, ok bool) {
 	return id, url, id != ""
 }
 
-// openRequest reports whether the approval id with its link is a request of
-// the run for an operation on resource that is pending or was approved since
-// (an agent token lists only those of its run); a failed read is not.
-func (s *server) openRequest(ctx context.Context, id, url, resource string) bool {
+// openRequest is the link of the approval id when it is a request of the run
+// for an operation on resource that is pending or was approved since (an agent
+// token lists only those of its run); false for any other and a failed read.
+func (s *server) openRequest(ctx context.Context, id, resource string) (link string, ok bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), confirmWait)
 	defer cancel()
 	// ponytail: one page of the newest 200 requests of the run
 	res, err := s.api.Requests.ListRequests(ctx, connect.NewRequest(&werbotv1.ListRequestsRequest{PageSize: 200}))
 	if err != nil {
-		return false
+		return "", false
 	}
-	return slices.ContainsFunc(res.Msg.GetRequests(), func(r *werbotv1.AccessRequest) bool {
-		return r.GetId() == id && r.GetUrl() == url && r.GetKind() == "command" && r.GetResourceName() == resource &&
-			(r.GetStatus() == "pending" || r.GetStatus() == "approved")
-	})
+	for _, r := range res.Msg.GetRequests() {
+		if r.GetId() == id && r.GetKind() == "command" && r.GetResourceName() == resource && (r.GetStatus() == "pending" || r.GetStatus() == "approved") {
+			return r.GetUrl(), true
+		}
+	}
+	return "", false
 }

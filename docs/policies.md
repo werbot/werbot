@@ -255,7 +255,7 @@ Waiting for approval 0199f0c2-…, timeout 5m
 https://werbot.example.com/requests?id=0199f0c2-…
 ```
 
-- The approvers get the `access_request` email and see the request, with the command and its classes, on **Requests**. A command approval is never approved automatically and nobody approves their own command. The approvers are those of the approval policies that match the user and the resource; without a matching policy, the owners and admins ([jit.md](jit.md#approval-policies)).
+- The approvers get the `access_request` email and see the request, with the command and its classes, on **Requests**. A command approval is never approved automatically and nobody approves their own command; the sponsor of an agent may approve the agent's, unless a policy sets `four_eyes` ([agents.md](agents.md#command-approvals)). The approvers are those of the approval policies that match the user (for an agent: `all_agents`) and the resource; without a matching policy, the owners and admins ([jit.md](jit.md#approval-policies)).
 - The wait lasts `command_approval_ttl` (default `5m`, `30s` to `1h`, **Settings**). The gateway learns the decision from the tunnel at once and also reads it every 15 seconds, so a lost notification delays the command by at most 15 seconds.
 - **Approved**: the user sees `Approved` on the same stream, and the gateway decides the command again on its current policy (a binding, lock or rule may have changed meanwhile) and runs it on the resource as it is now. If the resource's connection settings (for example its host or port) changed during the wait, the command is refused with `Access denied`. One approval covers one run of one command.
 - **Denied** or canceled: `Command denied: <message>`, or `Command denied: approval denied`.
