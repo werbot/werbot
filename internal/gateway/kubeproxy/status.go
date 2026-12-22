@@ -17,6 +17,8 @@ const (
 	reasonUnavailable = "ServiceUnavailable"
 )
 
+const errUnavailable = "werbot: kubernetes API unavailable"
+
 // status is the Status object of the Kubernetes API, which its clients read as
 // the error of a request.
 type status struct {
@@ -41,7 +43,7 @@ func writeStatus(w http.ResponseWriter, code int, reason, message string) {
 // unavailable answers a request the API server did not get or answer, with a
 // cause of its own words: err names addresses of the cluster's network.
 func unavailable(w http.ResponseWriter, err error) {
-	writeStatus(w, http.StatusServiceUnavailable, reasonUnavailable, "werbot: kubernetes API unavailable"+cause(err))
+	writeStatus(w, http.StatusServiceUnavailable, reasonUnavailable, errUnavailable+cause(err))
 }
 
 func cause(err error) string {

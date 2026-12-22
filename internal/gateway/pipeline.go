@@ -140,6 +140,7 @@ func newPipeline(ctl control, cfg Config, logger *slog.Logger) *Pipeline {
 	p.health.probeDial, p.health.stores = p.dial, p.resolver
 	p.health.podIdentity = cfg.podIdentity()
 	p.health.readonly = newReadonlyChecks(p.probeCredential, p.resolveAll, p.dial, reg)
+	p.health.checks = newResourceChecks(p.probeCredential, p.resolveAll, p.dial, cfg.podIdentity())
 	return p
 }
 

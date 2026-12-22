@@ -4,6 +4,7 @@
 package kubetest
 
 import (
+	"bytes"
 	"crypto/tls"
 	"io"
 	"net"
@@ -125,7 +126,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Unauthorized","code":401}`)
 		return
 	}
-	body, _ := io.ReadAll(r.Body) // a client that left: what came is kept
+	body, _ := io.ReadAll(r.Body)                // a client that left: what came is kept
+	r.Body = io.NopCloser(bytes.NewReader(body)) // for the routes
 	seen := Seen{Method: r.Method, Path: r.URL.EscapedPath(), Query: r.URL.RawQuery, Proto: r.Proto, Header: r.Header.Clone(),
 		Trailer: r.Trailer.Clone(), Client: client, Body: string(body)}
 	seen.impersonation(r.Header)

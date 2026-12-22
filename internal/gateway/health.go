@@ -66,6 +66,7 @@ type prober struct {
 	probeDial   func(ctx context.Context, network, address string) (net.Conn, error)
 	podIdentity bool              // Config.podIdentity; the pipeline sets it
 	readonly    *readonlyChecks   // checks of agent_readonly credentials; the pipeline sets it
+	checks      *resourceChecks   // checks of the types with a ResourceChecker; the pipeline sets it
 	stores      *secrets.Resolver // the secret stores the resources use; the pipeline sets it
 	ok          *metrics.Counter
 	fail        *metrics.Counter
@@ -156,6 +157,7 @@ func (h *prober) pass(ctx context.Context, self uuid.UUID, pool []uuid.UUID) boo
 		mine = append(mine, t)
 	}
 	h.readonly.keep(mine)
+	h.checks.keep(mine)
 	results := make([]healthResult, len(mine))
 	sem := make(chan struct{}, probeParallel)
 	var wg sync.WaitGroup
@@ -175,12 +177,22 @@ func (h *prober) pass(ctx context.Context, self uuid.UUID, pool []uuid.UUID) boo
 }
 
 // check starts the agent_readonly check of the resource when one is due, then
-// runs the Prober of the type or else connects to the first port of
+// probes it and, when it answers, starts the resource check: a target that does
+// not answer would hold a slot of the checks for nothing.
+func (h *prober) check(ctx context.Context, t probeTarget) healthResult {
+	h.readonly.start(ctx, t.res)
+	res := h.probe(ctx, t)
+	if res.ok {
+		h.checks.start(ctx, t.res)
+	}
+	return res
+}
+
+// probe runs the Prober of the type or else connects to the first port of
 // each range; the result is ok when all succeed, else the error of the first
 // that failed. The text is cut to the server's bound and holds only what the
 // probe reported: no credentials.
-func (h *prober) check(ctx context.Context, t probeTarget) healthResult {
-	h.readonly.start(ctx, t.res)
+func (h *prober) probe(ctx context.Context, t probeTarget) healthResult {
 	if t.probe != nil {
 		cctx, cancel := context.WithTimeout(ctx, probeTimeout)
 		defer cancel()
@@ -224,9 +236,9 @@ func (h *prober) record(mine []probeTarget, results []healthResult) {
 }
 
 // take returns up to maxHealth queued results, each with the agent_readonly
-// check of its resource that finished since, and drops them from the queue.
-// A check without a queued result goes with a copy of the latest result of
-// its resource.
+// check of its resource that finished since and its last resource check, and drops
+// them from the queue. A check that finished without a queued result goes with the
+// latest result of its resource.
 func (h *prober) take() []*gatewayv1.ResourceHealth {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -235,20 +247,26 @@ func (h *prober) take() []*gatewayv1.ResourceHealth {
 		if len(out) == maxHealth {
 			return out
 		}
-		h.readonly.attach(id, r)
-		out = append(out, r)
+		out = append(out, h.withChecks(id, r))
 		delete(h.pending, id)
 	}
-	for _, id := range h.readonly.waiting() {
-		r, ok := h.latest[id]
-		if len(out) == maxHealth || !ok {
-			continue
+	for _, waiting := range []func() []uuid.UUID{h.readonly.waiting, h.checks.waiting} {
+		for _, id := range waiting() {
+			if r, ok := h.latest[id]; ok && len(out) < maxHealth {
+				out = append(out, h.withChecks(id, r))
+			}
 		}
-		r = &gatewayv1.ResourceHealth{ResourceId: r.GetResourceId(), Ok: r.GetOk(), Error: r.GetError(), CheckedAt: r.GetCheckedAt()}
-		h.readonly.attach(id, r)
-		out = append(out, r)
 	}
 	return out
+}
+
+// withChecks is a copy of the probe result r with the checks of its resource: r
+// goes again with later ones.
+func (h *prober) withChecks(id uuid.UUID, r *gatewayv1.ResourceHealth) *gatewayv1.ResourceHealth {
+	r = &gatewayv1.ResourceHealth{ResourceId: r.GetResourceId(), Ok: r.GetOk(), Error: r.GetError(), CheckedAt: r.GetCheckedAt()}
+	h.readonly.attach(id, r)
+	h.checks.attach(id, r)
+	return r
 }
 
 // requeue gives back the agent_readonly checks of hs, which did not reach
