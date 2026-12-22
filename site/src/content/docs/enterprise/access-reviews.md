@@ -54,6 +54,10 @@ An overdue run with **Revoke undecided** revokes its undecided items as the syst
 
 Overdue revokes fail closed. When the core refuses to remove a right, that item stays undecided and the right stays; the run stays open, and the next hourly pass tries again. Any other failure of a pass is logged and retried the same way.
 
+## Plans of organizations
+
+When the [plan of an organization](/enterprise/#organizations-and-plans) lacks `access_reviews`, its campaigns start no run and its open runs are paused: reviewers cannot decide, and no overdue rule revokes. The server notices this, and the return of the function, at its hourly check. On the return each deadline moves by the time the run was paused, to at least 24 hours ahead, and the audit log has `access_review.run.extend` with `run_id` and `due_at`, by the system. A function that goes and returns between two checks moves no deadline, so a run that falls due in that time is settled.
+
 ## Sign-off
 
 A signer (one of the signer users or a member of a signer team) can sign a run off once every item is decided: **Sign off** on the run page, with an optional comment and your second factor again. A signer who reviews no item sees only the counts of the run. A signed run never changes: no decision, no sign-off again.
@@ -62,4 +66,4 @@ The sign-off stores a digest: the hex SHA-256 of one line per item, sorted by it
 
 ## License
 
-While the license is expired, campaigns cannot be created or changed. A recurring campaign can still be stopped: **Stop schedule** sets it to run no more and changes nothing else. Deleting a campaign without runs, scheduled and manual runs, decisions, overdue revokes and sign-off keep working. Without the feature every call is refused with `feature not licensed`. The API is `werbot.ee.v1.AccessReviewService`.
+While the license is expired, campaigns cannot be created or changed. A recurring campaign can still be stopped: **Stop schedule** sets it to run no more and changes nothing else. Deleting a campaign without runs, scheduled and manual runs, decisions, overdue revokes and sign-off keep working. Without the feature every call is refused with `feature not licensed`. A license without the feature holds no deadline: the first check under a new license settles the runs that fell overdue meanwhile, and revokes where the campaign says so. The API is `werbot.ee.v1.AccessReviewService`.

@@ -108,9 +108,9 @@ type Host interface {
 	Mail(ctx context.Context, tx pgx.Tx, m Mail) error
 	// Notify sends NOTIFY channel in tx: listeners get it after commit.
 	Notify(ctx context.Context, tx pgx.Tx, channel, payload string) error
-	// NotifyChannels queues n in tx for every approval channel whose
-	// feature is enforced: the channels get it only if tx commits. n is
-	// about no approval: its Approval is dropped. Never put a secret in it.
+	// NotifyChannels queues n in tx, sent only if tx commits, for every
+	// approval channel enforced for the organization of n. n is about no
+	// approval: its Approval is dropped. Never put a secret in it.
 	NotifyChannels(ctx context.Context, tx pgx.Tx, n Notification) error
 	// Allow counts one call of key and reports whether it is within limit
 	// calls per fixed window; when not, wait is the time to the window's end.
@@ -124,11 +124,11 @@ type Host interface {
 	AddAuthConnector(c AuthConnector)
 	// AddApprovalRule adds r for policies that name it. Call it only from
 	// Init, with r.Feature() among the module's Features: r is available
-	// while that feature is enforced. It panics on a call after Init, a
-	// foreign feature, an invalid name and a name already added.
+	// while that feature is enforced for the organization. It panics after
+	// Init and on a foreign feature, an invalid name or a name already added.
 	AddApprovalRule(r ApprovalRule)
 	// AddApprovalHook adds hk, called in the creation tx of every approval
-	// while the module is granted. Call it only from Init; it panics after.
+	// while the module is granted to its organization. Init only.
 	AddApprovalHook(hk ApprovalHook)
 	// AddApprovalChannel adds ch, whose votes the core accepts only where
 	// every policy governing an approval allows chat approval. Call it
@@ -138,9 +138,9 @@ type Host interface {
 	AddApprovalChannel(ch ApprovalChannel)
 	// AddAuditSink adds the audit sink kind k. Call it only from Init, with
 	// k.Feature among the module's Features: sinks of the kind deliver while
-	// that feature is granted. It panics on a call after Init, a foreign or
-	// empty feature, an invalid kind and a kind already added (core kinds
-	// included).
+	// that feature is granted to their organization. It panics after Init,
+	// on a foreign or empty feature, an invalid kind and a kind already
+	// added (core kinds included).
 	AddAuditSink(k AuditSinkKind)
 	// Identity is the core identity service; usable from Init on.
 	Identity() Identity
@@ -171,17 +171,17 @@ type Host interface {
 	// jwt not served" (the server has no OAuth key).
 	IssueWorkloadJWT(ctx context.Context, audience, subject string) (string, error)
 	// AddSnapshotPart adds p, built into the snapshot of every pool while
-	// the module is enforced. Call it only from Init, with p.Name() the
-	// module's name. It panics on a call after Init, another name and a
-	// second part.
+	// the module is enforced for the pool's organization. Call it only from
+	// Init, with p.Name() the module's name. It panics on a call after Init,
+	// another name and a second part.
 	AddSnapshotPart(p SnapshotPart)
 	// SnapshotChanged makes the server rebuild the snapshots of orgID, and
 	// so the module's parts, once tx commits.
 	SnapshotChanged(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error
 	// AddSessionRequirement adds r, asked for every session and module
-	// credential read of a resource while r.Feature() is enforced. Call it
-	// only from Init, with r.Feature() among the module's Features. It
-	// panics on a call after Init and a foreign feature.
+	// credential read of a resource while r.Feature() is enforced for its
+	// organization. Call it only from Init, with r.Feature() among the
+	// module's Features. It panics after Init and on a foreign feature.
 	AddSessionRequirement(r SessionRequirement)
 	// Credentials reads and replaces resource credentials for the module's
 	// gateways; usable from Init on.
@@ -189,17 +189,17 @@ type Host interface {
 	// HandleGatewayCall registers fn for GatewayHost.Call of method
 	// "<module>.<name>" (name ^[a-z][a-z0-9_]{0,63}$) from the module's
 	// gateways. The core answers PermissionDenied while the module is not
-	// enforced, passes a *connect.Error of fn as it is and turns any other
-	// error or a panic into Internal "module call failed". Call it only from
-	// Init. It panics on a call after Init, a nil fn, a method outside the
-	// module and a method already registered. The core does not scope the
-	// handler's data: fn must restrict every read and write to gw.OrgID and
-	// gw.PoolID.
+	// enforced for the gateway's organization, passes a *connect.Error of fn
+	// as it is and turns any other error or a panic into Internal "module
+	// call failed". Call it only from Init. It panics after Init, on a nil
+	// fn, a method outside the module or already registered. The core does
+	// not scope the handler's data: fn must restrict every read and write to
+	// gw.OrgID and gw.PoolID.
 	HandleGatewayCall(method string, fn func(ctx context.Context, gw GatewayCaller, req []byte) ([]byte, error))
 	// AddTextMasker adds m, run over every text the server sends to an LLM
-	// while the module is enforced, after the maskers added before it
-	// (modules by Name). Call it only from Init. It panics on a call after
-	// Init and a nil m.
+	// while the module is enforced for the text's organization, after the
+	// maskers added before it (modules by Name). Call it only from Init. It
+	// panics on a call after Init and a nil m.
 	AddTextMasker(m TextMasker)
 	// AddKeyStore adds the key store kind ks. Call it only from Init, with
 	// ks.Feature() among the module's Features. It panics on a call after
@@ -227,13 +227,13 @@ type Host interface {
 	AuditRetention() time.Duration
 	// LLM is the organization's LLM endpoint with masking (llm.go); usable from Init on.
 	LLM() LLM
-	// AddSessionHook adds h, told about every session the core closes while h.Feature() is enforced (sessions.go); call it only from Init.
+	// AddSessionHook adds h, told about every session the core closes while h.Feature() is enforced for its organization (sessions.go); call it only from Init.
 	AddSessionHook(h SessionHook)
 	// Sessions reads the sessions of an organization and their events (sessions.go); usable from Init on.
 	Sessions() Sessions
 	// SearchAudit lists the audit events of the caller's organization with the caller's rights (auditsearch.go).
 	SearchAudit(ctx context.Context, f AuditFilter) ([]AuditRecord, error)
-	// AddPolicyContext adds pc, asked for the context attributes of every new approval while pc.Feature() is enforced (policycontext.go); call it only from Init.
+	// AddPolicyContext adds pc, asked for the context attributes of every new approval while pc.Feature() is enforced for its organization (policycontext.go); call it only from Init.
 	AddPolicyContext(pc PolicyContext)
 	// werbotImplemented seals the interface: embed Implemented.
 	werbotImplemented()

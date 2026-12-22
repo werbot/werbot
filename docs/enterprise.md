@@ -47,9 +47,9 @@ The `license` module needs no feature: it makes the edition `enterprise` and add
 
 A module is part of the binary; nothing is loaded at run time. On every start:
 
-1. The server applies the migrations of every module, licensed or not. Each module keeps its own version table (`goose_db_version_ee_<module>`), and its tables start with `ee_`. The core never reads them, so moving back to Community leaves them unused.
+1. The server applies the migrations of every module, licensed or not. Each module keeps its own version table (`goose_db_version_ee_<module>`), and its tables start with `ee_`. The core never reads them, so moving back to Community leaves them unused. One object stays active there: the `worm` module puts the trigger `ee_legal_hold_keep_session` on the core table `session`, so that deleting a user or resource keeps its sessions in the active legal holds. If you drop the `ee_` tables by hand, drop this trigger and its function first, or deleting a user or resource that has sessions fails.
 2. The server initializes every module, licensed or not. The module mounts its handlers under its own namespaces: Connect `/werbot.ee.v1.<Service>/` and HTTP `/api/ee/<module>/`.
-3. The server gates each module by its license grant. While the module has no grant, its Connect handlers answer `PermissionDenied` `feature not licensed` and its HTTP handlers `403` `text/plain` `feature not licensed`, before the module sees the request. The module runs no background work: no jobs, no cluster-wide singletons, no subscriptions.
+3. The server gates each module by its license grant, which the plan of an organization can narrow ([Organizations and plans](#organizations-and-plans)). While the module has no grant, its Connect handlers answer `PermissionDenied` `feature not licensed` and its HTTP handlers `403` `text/plain` `feature not licensed`, before the module sees the request. While the license lacks the feature, the module also runs no background work: no jobs, no cluster-wide singletons, no subscriptions.
 
 When a license arrives, changes or goes, modules start or stop their background work within seconds, without a restart.
 
@@ -89,7 +89,7 @@ The `simulate` module (feature `policy_simulation`) decides recorded access agai
 
 The `ai` module (feature `ai_assistant`) uses the organization's LLM endpoint ([llm.md](llm.md)) through the [AI assistant services](#ai-assistant-services) and never lets the LLM decide access. Its `PolicyContext` gives every new approval a deterministic `risk` (command class, production labels, working hours, recent denials, break-glass, agent; at most 100) without the LLM, for `auto_condition` in approval policies ([jit.md](jit.md#auto-approval-conditions)). Without the feature there is no `risk`, so such conditions are false and approvals stay manual. `ExplainRisk` lets the LLM raise only the score shown, stored in `ee_ai_risk`; `approval.risk` never changes. With summaries on, a session hook queues `ai.summary` two minutes after each session ends; when a summary rule (`ee_ai_summary_rule`) matches it, the job sends the session's masked structured events, never its PTY output, and stores `ee_ai_summary`. `DraftPolicy` stores a checked Cedar draft (`ee_ai_policy_draft`) that only `ApplyPolicyDraft` (owner or admin, fresh second factor, once) turns into a custom policy, and `SearchAudit` runs the filter the LLM built with the caller's rights. Every LLM call is masked first (a masking error sends nothing) and paid from a daily token budget (`ee_ai_usage`, 200 000 tokens a UTC day by default, 0 turns the calls off). The daily job `ai.retention` (under the grant, expired included) deletes the rows of `ee_ai_summary` and `ee_ai_risk` created before `Host.AuditRetention()`, the drafts of `ee_ai_policy_draft` created or last applied before it and the `ee_ai_usage` days before it, in every organization; with no retention they are kept until the organization is deleted (`ee_ai_risk` also goes with its approval). Prompts and answers never reach the audit log, the logs or metric labels. With the license expired, summary rules cannot be created or changed and drafts cannot be applied; settings only narrow, rules can be deleted, and risk, summaries, drafts and search keep working (customer guide: [AI assistant](https://docs.werbot.com/enterprise/ai/)).
 
-A module masks output through the `sdk` interfaces `OutputFilter`, `SessionFilter` and `TextMasker`. On the gateway, `GatewayHost.AddOutputFilter` (from `InitGateway`, for a feature of its own) adds a filter that is asked for every session while its feature is enforced and returns the session's `SessionFilter` or none; the session's terminal and exec output and the values of database replies pass through it before the client, the recording, observers and moderators ([gateway.md](gateway.md#output-filters)). On the server, `Host.AddTextMasker` (from `Init`) adds a masker of the text that [command explanations](llm.md#explain) send to the LLM; it runs while its module is enforced.
+A module masks output through the `sdk` interfaces `OutputFilter`, `SessionFilter` and `TextMasker`. On the gateway, `GatewayHost.AddOutputFilter` (from `InitGateway`, for a feature of its own) adds a filter that is asked for every session of an organization while its feature is enforced there and returns the session's `SessionFilter` or none; the session's terminal and exec output and the values of database replies pass through it before the client, the recording, observers and moderators ([gateway.md](gateway.md#output-filters)). On the server, `Host.AddTextMasker` (from `Init`) adds a masker of the text that [command explanations](llm.md#explain) send to the LLM; it runs while its module is enforced for the organization of the text.
 
 Module paths refuse agent tokens (`not allowed for agent tokens`): agents use only the core API ([agents.md](agents.md)). A user who must enroll a second factor gets `mfa enrollment required` there, as on the core API ([mfa.md](mfa.md)).
 
@@ -107,9 +107,9 @@ Access reviews, compliance reports and policy simulation use three core services
 
 The AI assistant uses these core services of `sdk.Host` ([sdk.md](sdk.md#host-services)). Only licensed module code calls them; the core never lets an LLM decide access.
 
-- `Host.AddPolicyContext(p)` (from `Init`, for a feature of its own) adds a provider of auto-approval condition attributes (`risk`, 0–100). The core calls each enforced provider once per new approval, in registration order, outside any transaction, within `PolicyContextTimeout` (2 s); an error, a panic or the timeout drops its attributes and counts in `werbot_policy_context_errors_total{provider}`. Only `risk` is taken, a key two providers give is dropped, and a missing attribute makes a condition false ([jit.md](jit.md)). Providers run after the request's input is checked, so a request that policy matching refuses later still costs one call (`internal/access/policycontext.go`). `Approval` carries the facts `Classes`, `BreakGlass`, `ResourceLabels`, `RecentDenials` and `Risk` (nil when no provider gave one); the stored risk never changes after creation. `Approvals.View` returns an approval the caller may see and whether the caller may decide it, else `ErrNotFound`.
+- `Host.AddPolicyContext(p)` (from `Init`, for a feature of its own) adds a provider of auto-approval condition attributes (`risk`, 0–100). The core calls each provider enforced for the organization once per new approval, in registration order, outside any transaction, within `PolicyContextTimeout` (2 s); an error, a panic or the timeout drops its attributes and counts in `werbot_policy_context_errors_total{provider}`. Only `risk` is taken, a key two providers give is dropped, and a missing attribute makes a condition false ([jit.md](jit.md)). Providers run after the request's input is checked, so a request that policy matching refuses later still costs one call (`internal/access/policycontext.go`). `Approval` carries the facts `Classes`, `BreakGlass`, `ResourceLabels`, `RecentDenials` and `Risk` (nil when no provider gave one); the stored risk never changes after creation. `Approvals.View` returns an approval the caller may see and whether the caller may decide it, else `ErrNotFound`.
 - `Host.LLM()` is the organization's LLM endpoint ([llm.md](llm.md)): `Chat` returns the answer with its model and token counts (`ErrLLMNotConfigured`, `ErrLLMUnavailable`; errors never carry the response body), `Mask` masks resource secrets, the masking patterns and the modules' `TextMasker`s, and `ApprovalText` is the escaped command text of an approval.
-- `Host.AddSessionHook(h)` (from `Init`) tells `h` about every session the core closes: the first close by the gateway, a session the gateway no longer reports and a session of a lost gateway (`internal/session/service.go`). It runs while `h.Feature()` is enforced, an expired license included, in a savepoint of the closing transaction; an error or a panic rolls back only its own writes and is logged as `session hook failed` with the feature. Every query of a hook filters by the session's organization. `Host.Sessions()` reads a session (`Get`) and its structured events (`Events`): the command, the query log events and the audit events that target the session, at most 5000, the first and the last half when there are more (`internal/session/events.go`).
+- `Host.AddSessionHook(h)` (from `Init`) tells `h` about every session the core closes: the first close by the gateway, a session the gateway no longer reports and a session of a lost gateway (`internal/session/service.go`). It runs while `h.Feature()` is enforced for the organization of the session, an expired license included, in a savepoint of the closing transaction; an error or a panic rolls back only its own writes and is logged as `session hook failed` with the feature. Every query of a hook filters by the session's organization. `Host.Sessions()` reads a session (`Get`) and its structured events (`Events`): the command, the query log events and the audit events that target the session, at most 5000, the first and the last half when there are more (`internal/session/events.go`).
 - `Host.SearchAudit(ctx, f)` lists at most 50 audit events of the caller's organization, newest first, without their data, with the caller's rights: owners and admins only, never an agent token (`internal/modules/auditsearch.go`). `AuditFilter.Actor` matches a member of the organization by login or email.
 - `Policy.Validate` checks a custom Cedar policy as the API does; `Policy.CreateCustom` creates one in the module's transaction as the caller, an owner or admin with a fresh second factor (`internal/modules/policy.go`). `CustomPolicyInput.AuditData` joins the `custom_policy.create` audit event; the core keys `name` and `enabled` win.
 
@@ -145,7 +145,7 @@ The server stores the token in the database. No API answer returns the token or 
 
 Deleting the license sets the state to `none`: every module stops within seconds. The web UI asks for confirmation first.
 
-Every replica picks up a change within seconds. A replica also rereads the license every hour and after its `LISTEN` connection to PostgreSQL reconnects. Gateways get the license grants with their policy snapshot; a gateway that has no snapshot yet has no grants.
+Every replica picks up a change within seconds. A replica also rereads the license every hour and after its `LISTEN` connection to PostgreSQL reconnects. A gateway gets with its policy snapshot the grants of its pool's organization: the license's, narrowed by the organization's plan. A gateway that has no snapshot yet has no grants.
 
 ### States
 
@@ -165,10 +165,12 @@ A daily job (`license.check`) records the state. Each change writes the audit ev
 
 ### Usage and limits
 
-A license may limit active users and active agents (`0` means no limit). A daily job (`license.usage`) counts them:
+A license may limit active users and active agents (`0` means no limit). A daily job (`license.usage`) counts those active on the last 30 UTC days, today included, each once across organizations:
 
-- an **active user** logged in (`auth.login`) or started a session (`session.start`) within the last 30 days;
-- an **active agent** started a run within the last 30 days.
+- an **active user** is a person with an audited action of their own in an organization they are a member of;
+- an **active agent** had a run start or an audited action of a run.
+
+The rules are the same as for the usage page ([usage.md](usage.md#who-is-active)).
 
 Usage over a limit never blocks anyone. The same recipients get an email at most once every 7 days, and instance admins see a banner.
 
@@ -181,6 +183,22 @@ Usage over a limit never blocks anyone. The same recipients get an email at most
 | `license.state` | The state changes (`data`: `from`, `to`, `license_id`), written by the system in every organization. |
 
 `license.set` and `license.delete` are events of the installation: they appear in no organization's audit log and no audit sink exports them. Instance admins read them on **Instance, Audit log** (`InstanceService/ListInstanceAudit`, [organizations.md](organizations.md#audit)).
+
+## Organizations and plans
+
+A module function works for an organization when the license has it and the organization's plan has it. Plans come from a module that calls `Host.AddOrgPlans` ([sdk.md](sdk.md#organizations-grants-plans-limits)). `werbot-ee` includes no such module, so every organization there has every licensed function and no plan limits ([usage.md](usage.md)).
+
+With a source of plans:
+
+- The server checks the organization of the work: the caller of a module page or API, or the organization of the approval, session, sign-in, sink, store or recording. A public endpoint (SCIM, Shared Signals, webhooks) checks it once it knows the organization. A gateway follows the grants of its pool's organization.
+- A job of an organization without the function waits and is tried again every hour. Periodic jobs, leaders and subscriptions of a module start and stop with the license, and their work leaves out an organization without the function: no connection to Slack or to a polled Telegram bot, no Shared Signals poll, no ticket check, no access review or scheduled report, no SAML metadata fetch. Clean-up jobs run for every organization.
+- Module pages and APIs also refuse to remove or turn off a setting (`feature not licensed`), unlike after a license expired. Three things can still be done: delete a SIEM sink (turning it off is refused), delete a cloud secret store that no credential refers to, and reset an approval policy from a module rule to the core rule ([jit.md](jit.md#votes-and-approval-rules)).
+- A **frozen** plan freezes module settings (`license expired`), and what is configured keeps running. The same holds for a plan that the server cannot read and never saw.
+- A SAML or LDAP sign-in of an organization without the function is refused before the identity provider or the directory is asked, so no password is sent there.
+- An organization that loses `kms` can no longer sign SSH certificates with a key in such a store, as after a lost license.
+- An organization whose only providers need `saml` or `ldap` loses sign-in through them together with these features. Where it requires single sign-on, only owners who have a password get in. An account that an identity provider created has none, and a password reset sends nothing. Before a plan or license change takes the last provider, make sure that an owner has a password; turning the requirement off does not help an owner without one. If no owner has a password, an owner who is still signed in makes a member with a password an owner, or invites a new account as owner, which sets its password when it accepts (that account takes a place under `active_humans`). An owner with a password can turn the requirement off ([sso.md](sso.md#requiring-sso)).
+
+What each area does while a function is missing, and what is caught up when it returns: [failure-modes.md](failure-modes.md#a-function-leaves-a-plan-and-comes-back).
 
 ## Mixed gateway pools
 

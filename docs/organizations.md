@@ -38,7 +38,7 @@ An instance admin signs in like everybody else and needs a membership in some or
 
 ### What an instance admin sees
 
-For every organization: its id, name, state, creation date, the number of members (disabled ones included) and the number of users with an audit event in it during the last 30 days. An invitation sent by the instance admin is such an event, so a new organization can show one active user and no members.
+For every organization: its id, name, state, creation date, the number of members (disabled ones included) and the number of people [active](usage.md#who-is-active) in it on the last 30 UTC days. Only people who were members when they acted count, so an instance admin who invites the owner of a new organization is not one of them.
 
 The flag opens nothing inside an organization: no members, resources, sessions, recordings, settings or audit log. To work there, the instance admin needs a membership like any other user. An agent run token never has the rights of an instance admin.
 

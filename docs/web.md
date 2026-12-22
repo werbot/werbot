@@ -47,6 +47,10 @@ The web terminal and the live view ([web-terminal.md](web-terminal.md)) use WebS
 - `/readyz` of web does not depend on the server, so the load balancer keeps the UI in rotation while the API is down.
 - A load balancer between web and the server that answers `502` or `504` looks the same to the UI: "unavailable".
 
+## Usage page
+
+**Organization, Usage** (`/settings/usage`, owners and admins) shows the people and agents active in the last 30, 90 or 365 days and the limits of the organization's plan. When the active people or agents reach their limit, owners and admins see a warning banner on every page. What counts and what a limit stops: [usage.md](usage.md).
+
 ## Versions
 
 The UI compares its version with the server version and shows a banner when they differ. Upgrade web and the server together: [upgrading.md](upgrading.md#upgrade-a-cluster).

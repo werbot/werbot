@@ -164,7 +164,7 @@ All pages are on the documentation site: https://docs.werbot.com.
 | Topic | Pages |
 |---|---|
 | Start | [install](docs/install.md) · [configuration](docs/configuration.md) · [upgrading](docs/upgrading.md) · [api-stability](docs/api-stability.md) · [sdk](docs/sdk.md) |
-| Access | [jit](docs/jit.md) · [policies](docs/policies.md) · [ssh-hardening](docs/ssh-hardening.md) · [ssh-ca](docs/ssh-ca.md) · [mfa](docs/mfa.md) · [llm](docs/llm.md) · [sso](docs/sso.md) · [organizations](docs/organizations.md) · [cli](docs/cli.md) |
+| Access | [jit](docs/jit.md) · [policies](docs/policies.md) · [ssh-hardening](docs/ssh-hardening.md) · [ssh-ca](docs/ssh-ca.md) · [mfa](docs/mfa.md) · [llm](docs/llm.md) · [sso](docs/sso.md) · [organizations](docs/organizations.md) · [usage](docs/usage.md) · [cli](docs/cli.md) |
 | Agents | [agents](docs/agents.md) · [mcp-remote](docs/mcp-remote.md) · [mcp-proxy](docs/mcp-proxy.md) |
 | Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
 | Databases | [databases](docs/databases.md) (PostgreSQL, MySQL, MariaDB) · [redis](docs/redis.md) · [mongodb](docs/mongodb.md) · [elasticsearch](docs/elasticsearch.md) |
