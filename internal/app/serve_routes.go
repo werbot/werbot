@@ -76,7 +76,9 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	if err != nil {
 		return routes{}, err
 	}
-	mountApps(mux, s, bearer, newSAMLProvider(cfg, s), opts)
+	idp := newSAMLProvider(cfg, s)
+	mountApps(mux, s, bearer, idp, opts)
+	mux.Handle("/saml/", idp.Handler())
 	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), keys: r.keys, issuer: cfg.PublicURL, webURL: cfg.WebURL}
 	s.Credential.WorkloadIssuer = s.MCP.workloadIssuer()
 	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
