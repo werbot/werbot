@@ -53,16 +53,18 @@ func (*recordingLockWorker) Timeout(*river.Job[RecordingLockArgs]) time.Duration
 
 // Work locks the recording of job. The owner of the organization cannot read the
 // server log, so the audit log tells them that it does not work: at the attempt
-// lockToldAt, a few minutes after the recording finished, and at the last one.
+// lockToldAt, a few minutes after the recording finished, and at the last one. An
+// attempt that a stopping server cut off does not count: River gives it back.
 func (w *recordingLockWorker) Work(ctx context.Context, job *river.Job[RecordingLockArgs]) error {
 	err := w.lock(ctx, job.Args)
 	if _, waits := errors.AsType[*river.JobSnoozeError](err); err == nil || waits {
 		return err
 	}
-	switch job.Attempt {
-	case job.MaxAttempts:
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled):
+	case job.Attempt == job.MaxAttempts:
 		return errors.Join(err, w.tell(ctx, "recording.lock_given_up", job.Args, err))
-	case lockToldAt:
+	case job.Attempt == lockToldAt:
 		return errors.Join(err, w.tell(ctx, "recording.lock_delayed", job.Args, err))
 	}
 	return err

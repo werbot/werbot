@@ -1,6 +1,7 @@
 package session_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -89,27 +90,49 @@ func TestLockJobFailureIsAudited(t *testing.T) {
 	assert.Zero(t, ofB, "nothing of A is written for B")
 }
 
-// cancelHook ends the context of the job, as its time limit does.
-type cancelHook struct {
+// endHook is at work when the context of the job ends; it answers err, or that of
+// the context.
+type endHook struct {
 	fakeHook
-	cancel context.CancelFunc
+	stop func()
+	err  error
 }
 
-func (h *cancelHook) OnFinish(ctx context.Context, _ recordings.Recording) (time.Time, error) {
-	h.cancel()
-	return time.Time{}, ctx.Err()
+func (h *endHook) OnFinish(ctx context.Context, _ recordings.Recording) (time.Time, error) {
+	h.stop()
+	<-ctx.Done()
+	return time.Time{}, cmp.Or(h.err, ctx.Err())
 }
 
-// TestLockJobAuditedAtTimeLimit: the event is written although the time of the
-// job is over.
-func TestLockJobAuditedAtTimeLimit(t *testing.T) {
+// TestLockJobAuditedAtItsEnd: the event is written although the time of the job is
+// over. It is not when the server stops: River gives that attempt back, so the job
+// is not at its end. A refusal that came before the stop counts, and is told.
+func TestLockJobAuditedAtItsEnd(t *testing.T) {
 	a, _, p, _, _ := twoBuckets(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	locks := session.NewLocks()
-	locks.Add(&cancelHook{cancel: cancel}, on)
-	own := a.old(t, p, bucketA, 1, "1 day")
-	require.Error(t, session.WorkRecordingLockAttempt(ctx, a.pool, p, locks, own.f.OrgID, own.sid, 5))
-	assert.Len(t, own.lockEvents(t), 1)
+	for name, c := range map[string]struct {
+		stops  bool
+		err    error
+		events int
+	}{
+		"time limit":                 {events: 1},
+		"server stops":               {stops: true},
+		"refused, then server stops": {stops: true, err: refusal{}, events: 1},
+	} {
+		for _, attempt := range []int{5, 25} {
+			ctx, stop := context.WithCancel(t.Context())
+			hook := &endHook{stop: stop, err: c.err}
+			if !c.stops {
+				ctx, stop = context.WithTimeout(t.Context(), 500*time.Millisecond)
+				hook.stop = func() {}
+			}
+			locks := session.NewLocks()
+			locks.Add(hook, on)
+			own := a.old(t, p, bucketA, 1, "1 day")
+			require.Error(t, session.WorkRecordingLockAttempt(ctx, a.pool, p, locks, own.f.OrgID, own.sid, attempt))
+			stop()
+			assert.Len(t, own.lockEvents(t), c.events, "%s, attempt %d", name, attempt)
+		}
+	}
 }
 
 // TestRecordingJobsStillWorkedInMaintenance: the jobs that an older server queued in
