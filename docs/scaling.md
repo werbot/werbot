@@ -101,7 +101,7 @@ The file system (`WERBOT_DATA_DIR/recordings`, used while `WERBOT_RECORDINGS_S3_
 
 An unreachable S3 does not drop sessions: chunks wait in the gateway spool and upload later.
 
-Every object is written with `Content-MD5` (`internal/session/recstore/s3.go:91`). Finishing a recording writes its signed manifest as the object `<org>/<session>/manifest.json` (`internal/session/recording.go:20`) and keeps the version id S3 returns for every chunk and the manifest; replay, `Verify` and query logs read exactly those versions, so a newer object under the same key is never read.
+Every object is written with `Content-MD5` (`internal/session/recstore/s3.go:91`). Finishing a recording writes its signed manifest as the object `manifest.json` beside its chunks (`internal/session/recording.go:20`, [object keys](organization-data.md#session-recordings)) and keeps the version id S3 returns for every chunk and the manifest; replay, `Verify` and query logs read exactly those versions, so a newer object under the same key is never read.
 
 On a versioned bucket (S3 Object Lock needs one; [Werbot Enterprise](enterprise.md) WORM recordings lock the objects) storage grows with versions. Retention deletes the exact versions of a recording. A chunk that a gateway re-sent after a rollback, and recordings written before this release, are deleted by key: that adds a delete marker and leaves the old version noncurrent. Add a lifecycle rule that expires noncurrent versions; Object Lock still keeps a locked version until its retention date. Keep the organization's recording retention at or above the bucket's default retention: a recording whose versions are only partly unlocked loses its unlocked chunks and keeps its row, and replays fail until the rest can be deleted too.
 

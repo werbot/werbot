@@ -49,9 +49,11 @@ export function limitRows(f: GetFeaturesResponse): { label: string; value: strin
 	return LIMITS.map((name) => ({ label: limitLabel(name), value: limitValue(name, f.planLimits[name]) }));
 }
 
-// own_storage counts nothing: 0 forbids an own bucket, anything else allows it
+/** own_storage counts nothing: 0 forbids an own bucket, anything else, or no entry, allows it. */
+export const ownStorageAllowed = (max: bigint | undefined) => max === undefined || max > 0n;
+
 function limitValue(name: (typeof LIMITS)[number], value: bigint | undefined): string {
-	if (name === 'own_storage') return value !== undefined && value <= 0n ? m.usage_not_included() : m.usage_included();
+	if (name === 'own_storage') return ownStorageAllowed(value) ? m.usage_included() : m.usage_not_included();
 	return value?.toString() ?? m.usage_unlimited();
 }
 

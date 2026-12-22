@@ -1,6 +1,6 @@
 # Data of an organization
 
-Every organization has a data key of its own. Werbot encrypts the secrets of the organization with it, so a value of one organization does not open with the key of another.
+Every organization has a data key of its own. Werbot encrypts the secrets and the session recordings of the organization with it, so a value of one organization does not open with the key of another.
 
 ## Keys
 
@@ -8,7 +8,7 @@ The data key is 32 random bytes. Werbot makes it when it first encrypts somethin
 
 | Encrypted with | What |
 | --- | --- |
-| The key of the organization | Resource credentials, logins to secret stores, tokens for MCP servers, client secrets of identity providers and the refresh tokens they issue, SSH and workload CA keys, host keys of gateway pools, secrets of audit sinks, the LLM API key, secrets in the settings of Enterprise modules |
+| The key of the organization | Resource credentials, logins to secret stores, tokens for MCP servers, client secrets of identity providers and the refresh tokens they issue, SSH and workload CA keys, host keys of gateway pools, secrets of audit sinks, the LLM API key, secrets in the settings of Enterprise modules, the secret access key of the [own recording bucket](#own-recording-bucket), [session recordings](#session-recordings) |
 | The installation key | TOTP secrets of people, the CA key of the gateway tunnel, the signing key of recordings, the OAuth signing key, queued emails, the state of a login or connection in progress, and the data keys themselves |
 
 Each stored secret has the id of its key beside it: eight hex digits for an installation key, `org:` and eight hex digits for the key of an organization. Werbot reads both, and encrypts every new secret of an organization with the key of the organization. The id is a part of the SHA-256 of the key and does not reveal it.
@@ -55,7 +55,7 @@ Do not skip the first step. The first server with the new key encrypts all data 
 
 ### Backup
 
-The database holds the only copy of the data keys, and `WERBOT_SECRET_KEY` is needed to read them. A backup needs both, kept apart ([upgrading.md](upgrading.md#backup)). A lost row of `org_key` cannot be made again: everything encrypted with that key is lost, and an export of single tables without `org_key` cannot be read.
+The database holds the only copy of the data keys, and `WERBOT_SECRET_KEY` is needed to read them. A backup needs both, kept apart ([upgrading.md](upgrading.md#backup)). Encrypted session recordings cannot be read without them either. A lost row of `org_key` cannot be made again: everything encrypted with that key is lost, and an export of single tables without `org_key` cannot be read.
 
 With asynchronous replication a failover can lose a key as well. If the first key of an organization is stored just before the primary fails, the standby may not have it. A server forgets its keys when its connection to the primary closes. When the host vanishes without closing the connection, the server notices after up to about 150 seconds, and until then it goes on encrypting with the key it remembers. Values encrypted in that time cannot be read later: enter these secrets again. Synchronous replication prevents this.
 
@@ -72,7 +72,7 @@ When rows of `org_key` were lost and the rest of the database is intact:
 
 Werbot never falls back to plain text or to another key. The operation that needs the secret fails and the stored value stays as it is.
 
-For resource credentials, secret stores, MCP tokens and workload certificates the user reads `the secret cannot be decrypted` or `the secret cannot be encrypted`. While PostgreSQL does not answer, the text is `the encryption key of the organization cannot be read now, try again`. While the host key of one gateway pool cannot be read, `werbot connect`, `ssh`, `ls` and the MCP tools answer `the key of a gateway cannot be read` for the whole organization, so that no client drops a key it has pinned. The log line `gateway host key cannot be opened` names the pool, once an hour. When a data key is lost or cannot be read, restore the key first ([Restore a lost key](#restore-a-lost-key)); enter secrets again only when it is lost for good, because a new secret makes a new key and the old one can then no longer be put back. An audit sink whose secret is lost for good can be disabled or deleted, and works again when you enter its whole secret; the events it missed are then delivered, except those that the audit retention deleted meanwhile ([audit-export.md](audit-export.md)).
+For resource credentials, secret stores, MCP tokens and workload certificates the user reads `the secret cannot be decrypted` or `the secret cannot be encrypted`. While PostgreSQL does not answer, the text is `the encryption key of the organization cannot be read now, try again`. While the host key of one gateway pool cannot be read, `werbot connect`, `ssh`, `ls` and the MCP tools answer `the key of a gateway cannot be read` for the whole organization, so that no client drops a key it has pinned. The log line `gateway host key cannot be opened` names the pool, once an hour. When a data key is lost or cannot be read, restore the key first ([Restore a lost key](#restore-a-lost-key)); enter secrets again only when it is lost for good, because a new secret makes a new key and the old one can then no longer be put back. Session recordings need the key too: replay and verification answer `the encryption key of the organization cannot be read; ask the operator`, and new chunks wait in the gateway spool ([failure-modes.md](failure-modes.md#failure-matrix)). An audit sink whose secret is lost for good can be disabled or deleted, and works again when you enter its whole secret; the events it missed are then delivered, except those that the audit retention deleted meanwhile ([audit-export.md](audit-export.md)).
 
 The server log names the organization and the cause:
 
@@ -82,3 +82,59 @@ The server log names the organization and the cause:
 - `context deadline exceeded` or `canceling statement due to statement timeout`: PostgreSQL did not answer. A key that a replica has not read yet is waited for up to 5 seconds.
 
 A replica keeps the keys it has used in memory, so secrets of these organizations open without a query. It reads the others over two PostgreSQL connections of its own ([scaling.md](scaling.md#postgresql)).
+
+## Session recordings
+
+Werbot encrypts every chunk of a recording before it stores it, with AES-256-GCM and a key that is derived from the data key of the organization for that recording. The stored object is bound to its organization, its recording and its number, so a chunk copied to the place of another one does not open.
+
+A file taken straight from the bucket or the disk is therefore not readable. A chunk object keeps the name `00000000.gz` but is not a gzip file. Read recordings through Werbot: the player on the session page, or `GET /api/recordings/<session_id>.cast` and `.querylog`. The `manifest.json` of a recording is not encrypted: it holds the session id, the number of chunks, their size before encryption, the final hash of the chain and the signature. The hash chain and the signature are over the data before encryption, so verification works as before.
+
+Recordings that version 1.2 or older made, or began, stay unencrypted at their old place and are read as before.
+
+| Recording | Object keys |
+| --- | --- |
+| In the storage of the installation | `orgs/<organization id>/<session id>/…` |
+| In the own bucket of the organization | `<prefix><organization id>/<session id>/…` |
+| Made or begun by 1.2 or older | `<organization id>/<session id>/…` |
+
+On the file system these are paths under `WERBOT_DATA_DIR/recordings`.
+
+## Own recording bucket
+
+An owner can have the recordings of the organization stored in an S3-compatible bucket of its own, under **Organization → Organization data**. Where the installation uses plans, the plan must include it ([usage.md](usage.md#own-recording-bucket)). Saving and removing the bucket ask for the second factor again and are audited as `org_storage.set` and `org_storage.delete`.
+
+| Setting | Rule |
+| --- | --- |
+| Endpoint | `https://host` or `https://host:port`, a public address. Private and loopback addresses are refused. The host is an IP address or a name in ASCII (the `xn--` form of other letters) without a dot at the end; an IPv4 address is written as four numbers. A port is 1 to 65535 without a leading zero. |
+| Bucket | An existing bucket, addressed by path (`https://host/bucket/…`) |
+| Prefix | Optional, ends with `/` |
+| Region | `us-east-1` when empty |
+| Access key, secret access key | Static keys. The secret is stored encrypted with the key of the organization and is never shown again. Enter it again when you change the endpoint, the bucket or the access key. |
+
+The access key needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject`, and on a versioned bucket also `s3:GetObjectVersion` and `s3:DeleteObjectVersion`. A bucket with a default retention also needs `s3:GetBucketObjectLockConfiguration`: without it the check fails with `delete: AccessDenied`.
+
+Before it saves, Werbot writes, reads and deletes a small object, with 5 seconds for each request. It lies where the first chunk of a recording would, `<prefix><organization id>/<random id>/00000000.gz`, with an id that no session has. On a versioned bucket Werbot reads and deletes the exact version it wrote, so the check also tests the permissions for versions, except as said below for a default retention. A failure is `storage check failed: <put|get|delete>: <code>`, where the code is the one of S3 (such as `AccessDenied`) or one of `NoSuchKey`, `content mismatch`, `address not allowed`, `dns`, `refused`, `tls`, `timeout`, `http <status>`, `unknown code` and `request failed`.
+
+The check does not cover `s3:ListBucket`. Without that permission AWS S3 answers `AccessDenied` for an object that is missing, so a lost part of a recording looks like an outage of the storage.
+
+After a check that passes, nothing of it stays in the bucket, with one exception: a default retention refuses the deletion. Werbot then saves the settings and says that the retention keeps the object. Werbot never deletes it later: remove it yourself when the retention ends.
+
+A refused deletion looks the same whether the retention or a missing permission refused it. So on a bucket with a default retention the check cannot see that `s3:DeleteObjectVersion` is missing. On a versioned bucket without a default retention a key that lacks only that permission fails the check, and the check object stays in the bucket. On a versioned bucket the check also does not see that `s3:DeleteObject` is missing: recordings whose retention has ended then stay listed until you give the permission.
+
+### Where recordings go
+
+The choice is made when a recording starts, and the recording stays there. Recordings made before the bucket was set stay in the storage of the installation and are not copied. New recordings go to the storage of the installation again after you remove the bucket, or while the plan does not include it.
+
+Keep the recording retention of the organization at or above the default retention of the bucket: an object under a retention cannot be deleted before its date ([scaling.md](scaling.md#session-recordings)).
+
+An upload to the own bucket has 5 seconds, and each server runs at most 4 uploads of one organization at once. While the bucket is slow or does not answer, chunks wait in the gateway spool ([failure-modes.md](failure-modes.md#failure-matrix)).
+
+Recordings in the bucket follow the recording retention of the organization: Werbot deletes their objects from the bucket when they expire. While no own bucket is set, it deletes none of them.
+
+### Change or remove the bucket
+
+A new secret, access key or region takes effect at once. The endpoint, the bucket and the prefix are the place of a recording, which it keeps for good: Werbot does not move it. With another endpoint, bucket or prefix, or without an own bucket, the recordings already in the old one cannot be opened until the old settings are set again. Another name of the same server, such as its IP address, is another endpoint.
+
+While a bucket is set, the page counts the recordings of that bucket only, not those of earlier ones. Without a bucket it counts the recordings of all own buckets. The dialog that changes or removes the bucket names the number.
+
+A session that is running during the change keeps its recording in the gateway until the old settings return. It ends with `recording_unavailable` once its unsent data passes 64 MiB. If the old settings never return, what an ended session has not sent stays in the gateway spool: it counts against `WERBOT_GATEWAY_SPOOL_MAX` and can hold new chunks of the organization back by up to 30 s ([failure-modes.md](failure-modes.md#failure-matrix)). Change or remove the bucket while no session of the organization is being recorded.

@@ -122,6 +122,7 @@ The guarded actions:
 - members: invite, change role, remove; team members: add, remove;
 - resource credentials: set, clear, clear the host key;
 - organization settings;
+- the own recording bucket: set, remove ([organization-data.md](organization-data.md#own-recording-bucket));
 - identity providers: create, update, delete ([sso.md](sso.md));
 - verified domains: add, verify, delete ([sso.md](sso.md#verified-domains));
 - the installation: create an organization, change the installation settings, delete an account ([organizations.md](organizations.md)); the Enterprise license: upload, delete.

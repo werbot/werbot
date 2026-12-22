@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { expect, test } from 'vitest';
 import { GetFeaturesResponseSchema } from '#lib/gen/werbot/v1/system_pb.js';
-import { LIMITS, limitBanners, limitLabel, limitRows, period, planLimitName } from './limits.js';
+import { LIMITS, limitBanners, limitLabel, limitRows, period, planLimitName, ownStorageAllowed } from './limits.js';
 
 const features = (planLimits: Record<string, bigint>, humans = 0n, agents = 0n) =>
 	create(GetFeaturesResponseSchema, { planLimits, usagePeriod: { humans, agents } });
@@ -63,4 +63,10 @@ test('a known plan shows each limit as a value or Unlimited, an unknown plan sho
 		{ label: 'Own recording bucket', value: 'Not included' }
 	]);
 	expect(rows('active', { own_storage: 1n }).at(-1)).toEqual({ label: 'Own recording bucket', value: 'Included' });
+});
+
+test('the limit own_storage forbids an own bucket at 0 only', () => {
+	expect(ownStorageAllowed(undefined)).toBe(true);
+	expect(ownStorageAllowed(1n)).toBe(true);
+	expect(ownStorageAllowed(0n)).toBe(false);
 });
