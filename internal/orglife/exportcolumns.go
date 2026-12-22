@@ -59,6 +59,7 @@ var unexportedNames = regexp.MustCompile(`^((.*_)?(ciphertext|hash|key_id|xid)|w
 
 // unexportedColumns stay out of an export beside those of unexportedNames.
 var unexportedColumns = with(eeUnexportedColumns, map[string]string{
+	"audit_sink.last_error":  "an old one can have the address of a syslog sink with a token",
 	"org_export.enc_key":     "id of the data key",
 	"org_limit.set_by":       "an operator or another organization",
 	"org_storage.access_key": "one half of the credential of the bucket",
@@ -66,9 +67,9 @@ var unexportedColumns = with(eeUnexportedColumns, map[string]string{
 	"resource_health.error":  "can have the address of an MCP server with a token",
 })
 
-// suspicious are names that sound like a secret, or like an address, which can
-// have one inside.
-var suspicious = regexp.MustCompile(`(?i)secret|passw|passphrase|pwd|token|credential|private|cipher|sealed|encrypted|hash|sha\d|digest|hmac|nonce|salt|otp|cookie|bearer|jwt|signature|challenge|verify|apikey|authoriz|header|certificate|connection` +
+// suspicious are names that sound like a secret, or like an address, an error
+// text or a document, which can have one inside.
+var suspicious = regexp.MustCompile(`(?i)secret|passw|passphrase|pwd|token|credential|private|cipher|sealed|encrypted|error|xml|hash|sha\d|digest|hmac|nonce|salt|otp|cookie|bearer|jwt|signature|challenge|verify|apikey|authoriz|header|certificate|connection` +
 	`|(^|_)(key|keys|code|codes|pin|pins|auth|seed|psk|dsn|dek|kek|pem|cert|certs|url|urls|uri|address|endpoint|issuer|webhook|link)(_|$)`)
 
 // opaque are types that do not show what they hold.
@@ -99,7 +100,6 @@ var harmlessColumns = with(eeHarmlessColumns, map[string]string{ //nolint:gosec 
 	"audit_event.data":                     activity,
 	"command_rule.resource_selector":       labels,
 	"command_rule.subjects":                people,
-	"gateway.ssh_address":                  "host and port",
 	"gateway.ws_url":                       checked,
 	"gateway_instance.cert_expires_at":     aCert,
 	"gateway_instance.cert_serial":         aCert,
@@ -122,6 +122,7 @@ var harmlessColumns = with(eeHarmlessColumns, map[string]string{ //nolint:gosec 
 	"org_storage.endpoint":                 checked,
 	"path_rule.resource_selector":          labels,
 	"path_rule.subjects":                   people,
+	"query_event.error":                    "what the database or server said, without the address and the credential",
 	"recording.manifest_signature":         public,
 	"resource_host_key.fingerprint_sha256": public,
 	"resource_host_key.key_type":           public,
@@ -145,15 +146,17 @@ var harmlessColumns = with(eeHarmlessColumns, map[string]string{ //nolint:gosec 
 
 // People can leave a secret in some settings although there is another place for
 // it: a token in the path or query of an address, a private key pasted together
-// with the CA certificate. An export has only the origin of such an address and
-// only the certificates.
+// with the CA certificate. An export has only the origin of such an address,
+// nothing of a host[:port] that has more than that, and only the certificates.
 const (
+	hostPort     = `substring(%s from '^((\[?([0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f.]{0,15}\]?|[^][/?#@:[:space:]]*)(:[0-9]{1,5})?)$')`
 	origin       = `substring(%s from '^[^:/?#]+://[^/?#@]+(?=[/?#]|$)')`
 	certificates = `(SELECT coalesce(string_agg(m[1], E'\n'), '') FROM regexp_matches(%s, '-----BEGIN CERTIFICATE-----[^-]*-----END CERTIFICATE-----', 'g') m)`
 )
 
 // cleanedColumns are exported through one of these expressions.
 var cleanedColumns = with(eeCleanedColumns, map[string]string{
+	"gateway.ssh_address":       hostPort,
 	"mcp_upstream_token.issuer": origin, // named by the MCP server
 	"secret_store.ca_pem":       certificates,
 })
@@ -187,8 +190,12 @@ var settings = with(eeSettings, map[string]setting{
 	"secret_store.auth_config": {"kind", with(eeStores, map[string]string{"vault": "role role_id mount audience"})},
 })
 
-// memberSQL is the exported value of the member s of a setting.
-var memberSQL = "CASE WHEN s.key IN ('url', 'assertionAudience', " + eeAddresses + ") THEN to_jsonb(" + fmt.Sprintf(origin, "s.value #>> '{}'") +
+// memberSQL is the exported value of the member s of a setting. An audience and a
+// chat to broadcast to are any text: they are shortened when they look like an
+// address.
+var memberSQL = "CASE WHEN s.key IN ('url', 'assertionAudience', " + eeAddresses + ")" +
+	" OR s.key IN ('audience', 'broadcast') AND s.value #>> '{}' ~ '[/?#]' THEN to_jsonb(" + fmt.Sprintf(origin, "s.value #>> '{}'") +
+	") WHEN s.key IN ('address', 'host') THEN to_jsonb(" + fmt.Sprintf(hostPort, "s.value #>> '{}'") +
 	") WHEN s.key IN ('ca_pem', 'caPem') THEN to_jsonb(" + fmt.Sprintf(certificates, "s.value #>> '{}'") + ") ELSE s.value END"
 
 // exportCatalog reads the columns of every table with rows of organizations.

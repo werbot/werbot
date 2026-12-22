@@ -18,6 +18,7 @@ const (
 
 var eeHarmlessColumns = map[string]string{ //nolint:gosec // G101: names of columns, no credentials
 	"ee_ai_policy_draft.tokens":                     numbers,
+	"ee_ai_policy_draft.validation_error":           "what the policy engine said about the draft beside it",
 	"ee_ai_risk.factors":                            "names and points of a risk score",
 	"ee_ai_settings.daily_token_limit":              numbers,
 	"ee_ai_settings.risk_config":                    "labels and working hours",
@@ -49,8 +50,10 @@ var eeHarmlessColumns = map[string]string{ //nolint:gosec // G101: names of colu
 	"ee_review_item.details":                        "names and ids of a right",
 	"ee_review_run.digest":                          "hash of the decisions beside it",
 	"ee_rotation.credential_id":                     "id of a row",
+	"ee_rotation.last_error":                        "without the passwords and the statement",
 	"ee_scim_user.attributes":                       "names and addresses of a person",
 	"ee_ssf_stream.issuer":                          checked,
+	"ee_ssf_stream.last_error":                      "kind of a failure, without the address",
 	"ee_ssf_stream.transmitter_config_url":          "made from the issuer",
 }
 

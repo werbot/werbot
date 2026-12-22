@@ -116,7 +116,7 @@ func TestExportLeavesOutUndecided(t *testing.T) {
 		SELECT werbot_org_rls('ee_new')`)
 	r.exec(t, `INSERT INTO ee_new VALUES ($1, 'name-1', 'leak-2', 'leak-3', ARRAY['leak-4'::bytea], '{"a": "leak-5"}', 'https://leak-6', 'leak-7', 'leak-8', 'odd-1'),
 		($2, 'name-of-b', '', '', '{}', '{}', '', '', '', '')`, r.a.ID, r.b.ID)
-	for _, name := range []string{"apikey", "authorization", "headers", "certificate", "connection_string", "invite_link"} {
+	for _, name := range []string{"apikey", "authorization", "headers", "certificate", "connection_string", "invite_link", "last_error", "metadata_xml"} {
 		assert.Regexp(t, suspicious, name)
 	}
 	assert.Equal(t, []string{`ee_new.Client Secret`, "ee_new.blob", "ee_new.blobs", "ee_new.config", "ee_new.webhook_url", "team.api_password"}, undecided(r.columns(t)))
@@ -137,6 +137,42 @@ func TestExportLeavesOutUndecided(t *testing.T) {
 	assert.Equal(t, "note-1", team[0]["note"])
 	for path, file := range files {
 		assert.NotContains(t, file, "leak-", path)
+	}
+}
+
+// TestExportAddresses: what stands in a field for a host, or in one that takes
+// any text, has no path, query or user info in the export.
+func TestExportAddresses(t *testing.T) {
+	r := newExportRig(t, "")
+	r.exec(t, "UPDATE audit_sink SET last_error = 'dial tcp: lookup https://h:6514/leak: no such host' WHERE org_id = $1", r.a.ID)
+	for text, want := range map[string]struct{ host, audience any }{
+		"h_1.example.test":      {"h_1.example.test", "h_1.example.test"},
+		"h.example.test:6514":   {"h.example.test:6514", "h.example.test:6514"},
+		"192.0.2.7:514":         {"192.0.2.7:514", "192.0.2.7:514"},
+		"[2001:db8::7]:6514":    {"[2001:db8::7]:6514", "[2001:db8::7]:6514"},
+		"[::ffff:192.0.2.7]":    {"[::ffff:192.0.2.7]", "[::ffff:192.0.2.7]"},
+		"2001:db8::7":           {"2001:db8::7", "2001:db8::7"},
+		"":                      {"", ""},
+		"api://TokenExchange":   {nil, "api://TokenExchange"},
+		"https://h:6514/leak?l": {nil, "https://h:6514"},
+		"https://leak:leak@h":   {nil, nil},
+		"user@h":                {nil, "user@h"},
+		"h/leak":                {nil, nil},
+		"h?leak":                {nil, nil},
+		"h#leak":                {nil, nil},
+		"h:6514/leak":           {nil, nil},
+	} {
+		r.exec(t, "UPDATE audit_sink SET kind = 'syslog', config = jsonb_build_object('address', $2::text) WHERE org_id = $1", r.a.ID, text)
+		r.exec(t, "UPDATE resource SET type = 'ssh', config = jsonb_build_object('host', $2::text) WHERE id = $1", r.a.Resource, text)
+		r.exec(t, "UPDATE secret_store SET kind = 'vault', auth_config = jsonb_build_object('audience', $2::text) WHERE org_id = $1", r.a.ID, text)
+		r.exec(t, "UPDATE gateway SET ssh_address = $2 WHERE org_id = $1", r.a.ID, text)
+		files := r.export(t, r.a.ID)
+		sink := rows(t, files["tables/audit_sink.ndjson"])[0]
+		assert.NotContains(t, sink, "last_error")
+		assert.Equal(t, map[string]any{"address": want.host}, sink["config"], text)
+		assert.Equal(t, map[string]any{"host": want.host}, rows(t, files["tables/resource.ndjson"])[0]["config"], text)
+		assert.Equal(t, map[string]any{"audience": want.audience}, rows(t, files["tables/secret_store.ndjson"])[0]["auth_config"], text)
+		assert.Equal(t, want.host, rows(t, files["tables/gateway.ndjson"])[0]["ssh_address"], text)
 	}
 }
 
