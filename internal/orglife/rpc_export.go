@@ -2,7 +2,6 @@ package orglife
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -84,25 +83,30 @@ func (h *ExportHandler) start(ctx context.Context, p principal.Principal) (x *we
 	return x, err
 }
 
-// exportDue is apperr.ErrResourceExhausted, with the time of the next export,
-// while there is one of orgID that is younger than exportEvery and did not fail.
-// It locks the organization until tx ends, so two starts see each other; keys and
-// other rows of it can still be added.
+// exportDue is apperr.ErrFailedPrecondition while an export of orgID is not
+// finished, however old it is, and apperr.ErrResourceExhausted, with the time of
+// the next export, while there is one that is younger than exportEvery and did not
+// fail. It locks the organization until tx ends, so two starts see each other; keys
+// and other rows of it can still be added.
 func exportDue(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 	if err := tx.QueryRow(ctx, "SELECT id FROM organization WHERE id = $1 FOR NO KEY UPDATE", orgID).Scan(&orgID); err != nil {
 		return fmt.Errorf("orglife: lock organization: %w", err)
 	}
-	var next time.Time
-	err := tx.QueryRow(ctx, `SELECT created_at + $2::interval FROM org_export
-		WHERE org_id = $1 AND status <> 'failed' AND created_at > now() - $2::interval ORDER BY created_at DESC LIMIT 1`, orgID, exportEvery).Scan(&next)
+	var unfinished bool
+	var next *time.Time
+	err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status IN ('pending', 'running')) > 0,
+		max(created_at + $2::interval) FILTER (WHERE status <> 'failed' AND created_at > now() - $2::interval)
+		FROM org_export WHERE org_id = $1`, orgID, exportEvery).Scan(&unfinished, &next)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
 	case err != nil:
 		return fmt.Errorf("orglife: last export: %w", err)
+	case unfinished:
+		return fmt.Errorf("an export of the organization is not finished yet: %w", apperr.ErrFailedPrecondition)
+	case next == nil:
+		return nil
 	}
-	next = next.UTC().Add(time.Second).Truncate(time.Second) // never before it is possible
-	return fmt.Errorf("next export possible at %s: %w", next.Format(time.RFC3339), apperr.ErrResourceExhausted)
+	possible := next.UTC().Add(time.Second).Truncate(time.Second) // never before it is possible
+	return fmt.Errorf("next export possible at %s: %w", possible.Format(time.RFC3339), apperr.ErrResourceExhausted)
 }
 
 // GetExport returns one export.

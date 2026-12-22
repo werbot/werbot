@@ -21,6 +21,9 @@ import (
 // their hash chain and size with the recording: ErrChain means that fn got other
 // chunks than the gateway sent. A recording that is not finished is
 // apperr.ErrFailedPrecondition, none apperr.ErrNotFound.
+//
+// It reads the next readAhead chunks while fn works, and none of them any more
+// when it returns.
 func (r *Recordings) Chunks(ctx context.Context, orgID, sessionID uuid.UUID, fn func(seq int, gz []byte) error) error {
 	rec, err := r.finished(ctx, orgID, sessionID)
 	if err != nil {
@@ -30,7 +33,9 @@ func (r *Recordings) Chunks(ctx context.Context, orgID, sessionID uuid.UUID, fn 
 	if err != nil {
 		return err
 	}
-	last, size, err := chunks.copy(ctx, int(rec.Chunks), &eachChunk{fn: fn})
+	read, stop := chunks.ahead(ctx, int(rec.Chunks))
+	defer stop()
+	last, size, err := chunks.copy(ctx, int(rec.Chunks), read, &eachChunk{fn: fn})
 	if err == nil && (!bytes.Equal(last, rec.FinalHash) || size != rec.Bytes) {
 		err = ErrChain
 	}

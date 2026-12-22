@@ -26,7 +26,7 @@ Some settings belong to an organization, not to the process: owners and admins c
 | `WERBOT_SMTP_FROM` | empty | Sender address; required when `WERBOT_SMTP_HOST` is set. |
 | `WERBOT_SECRET_KEY` | required | Base64 of 32 random bytes (`openssl rand -base64 32`); encrypts stored secrets. See [Secret key](#secret-key). |
 | `WERBOT_SECRET_KEY_PREVIOUS` | empty | Comma-separated base64 keys kept for decrypting data sealed before a key rotation. |
-| `WERBOT_DATA_DIR` | `./data` | Local state directory: the embedded gateway, and session recordings in `recordings/` while `WERBOT_RECORDINGS_S3_BUCKET` is empty. |
+| `WERBOT_DATA_DIR` | `./data` | Local state directory: the embedded gateway, session recordings in `recordings/` while `WERBOT_RECORDINGS_S3_BUCKET` is empty, and temporary files of [exports](organization-data.md#export). The server must be able to write to it, also when recordings go to S3. |
 | `WERBOT_RECORDINGS_S3_BUCKET` | empty | S3 bucket for session recordings. Empty: recordings go to the file system under `WERBOT_DATA_DIR/recordings`; use that only with one replica or a ReadWriteMany volume. |
 | `WERBOT_RECORDINGS_S3_ENDPOINT` | empty | S3-compatible endpoint URL. Empty: standard AWS. |
 | `WERBOT_RECORDINGS_S3_REGION` | `us-east-1` when the bucket is set | S3 region. |

@@ -8,7 +8,7 @@ The data key is 32 random bytes. Werbot makes it when it first encrypts somethin
 
 | Encrypted with | What |
 | --- | --- |
-| The key of the organization | Resource credentials, logins to secret stores, tokens for MCP servers, client secrets of identity providers and the refresh tokens they issue, SSH and workload CA keys, host keys of gateway pools, secrets of audit sinks, the LLM API key, secrets in the settings of Enterprise modules, the secret access key of the [own recording bucket](#own-recording-bucket), [session recordings](#session-recordings) |
+| The key of the organization | Resource credentials, logins to secret stores, tokens for MCP servers, client secrets of identity providers and the refresh tokens they issue, SSH and workload CA keys, host keys of gateway pools, secrets of audit sinks, the LLM API key, secrets in the settings of Enterprise modules, the secret access key of the [own recording bucket](#own-recording-bucket), [session recordings](#session-recordings), [exports](#export) |
 | The installation key | TOTP secrets of people, the CA key of the gateway tunnel, the signing key of recordings, the OAuth signing key, queued emails, the state of a login or connection in progress, and the data keys themselves |
 
 Each stored secret has the id of its key beside it: eight hex digits for an installation key, `org:` and eight hex digits for the key of an organization. Werbot reads both, and encrypts every new secret of an organization with the key of the organization. The id is a part of the SHA-256 of the key and does not reveal it.
@@ -61,7 +61,7 @@ With asynchronous replication a failover can lose a key as well. If the first ke
 
 ### Restore a lost key
 
-When rows of `org_key` were lost and the rest of the database is intact:
+Without its row an organization can read neither its secrets nor its encrypted recordings, and a ready [export](#export) cannot be downloaded, while its 7 days go on. When rows of `org_key` were lost and the rest of the database is intact:
 
 1. Stop every server. A running one keeps keys in memory, and it makes a new key for an organization that has none as soon as it encrypts something. The log line `organization key created` with the organization and the key id shows when that happened.
 2. Look for the row of the organization in `org_key`. If there is one, a new key was made after the loss. Do not overwrite or delete it: values encrypted since then need it, and the older ones need the lost row. Keep a copy of both rows and ask for help.
@@ -72,7 +72,7 @@ When rows of `org_key` were lost and the rest of the database is intact:
 
 Werbot never falls back to plain text or to another key. The operation that needs the secret fails and the stored value stays as it is.
 
-For resource credentials, secret stores, MCP tokens and workload certificates the user reads `the secret cannot be decrypted` or `the secret cannot be encrypted`. While PostgreSQL does not answer, the text is `the encryption key of the organization cannot be read now, try again`. While the host key of one gateway pool cannot be read, `werbot connect`, `ssh`, `ls` and the MCP tools answer `the key of a gateway cannot be read` for the whole organization, so that no client drops a key it has pinned. The log line `gateway host key cannot be opened` names the pool, once an hour. When a data key is lost or cannot be read, restore the key first ([Restore a lost key](#restore-a-lost-key)); enter secrets again only when it is lost for good, because a new secret makes a new key and the old one can then no longer be put back. Session recordings need the key too: replay and verification answer `the encryption key of the organization cannot be read; ask the operator`, and new chunks wait in the gateway spool ([failure-modes.md](failure-modes.md#failure-matrix)). An audit sink whose secret is lost for good can be disabled or deleted, and works again when you enter its whole secret; the events it missed are then delivered, except those that the audit retention deleted meanwhile ([audit-export.md](audit-export.md)).
+For resource credentials, secret stores, MCP tokens and workload certificates the user reads `the secret cannot be decrypted` or `the secret cannot be encrypted`. While PostgreSQL does not answer, the text is `the encryption key of the organization cannot be read now, try again`. While the host key of one gateway pool cannot be read, `werbot connect`, `ssh`, `ls` and the MCP tools answer `the key of a gateway cannot be read` for the whole organization, so that no client drops a key it has pinned. The log line `gateway host key cannot be opened` names the pool, once an hour. When a data key is lost or cannot be read, restore the key first ([Restore a lost key](#restore-a-lost-key)); enter secrets again only when it is lost for good, because a new secret makes a new key and the old one can then no longer be put back. Session recordings need the key too: replay and verification answer `the encryption key of the organization cannot be read; ask the operator`, and new chunks wait in the gateway spool ([failure-modes.md](failure-modes.md#failure-matrix)). A ready export needs it as well: while the key cannot be read it cannot be downloaded, and a new export fails with `key_lost` when the key is lost ([Export](#limits-and-failures)). An audit sink whose secret is lost for good can be disabled or deleted, and works again when you enter its whole secret; the events it missed are then delivered, except those that the audit retention deleted meanwhile ([audit-export.md](audit-export.md)).
 
 The server log names the organization and the cause:
 
@@ -111,7 +111,7 @@ An owner can have the recordings of the organization stored in an S3-compatible 
 | Region | `us-east-1` when empty |
 | Access key, secret access key | Static keys. The secret is stored encrypted with the key of the organization and is never shown again. Enter it again when you change the endpoint, the bucket or the access key. |
 
-The access key needs `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:ListBucket` and `s3:ListBucketVersions`, and on a versioned bucket also `s3:GetObjectVersion` and `s3:DeleteObjectVersion`. The two list permissions belong to the bucket itself, not to its objects. Werbot needs both, also on a bucket without versions: it deletes the exports of the organization by listing what is stored for them. A bucket with a default retention also needs `s3:GetBucketObjectLockConfiguration`: without it the check fails with `delete: AccessDenied`.
+The access key needs `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:ListBucket` and `s3:ListBucketVersions`, and on a versioned bucket also `s3:GetObjectVersion` and `s3:DeleteObjectVersion`. The two list permissions belong to the bucket itself, not to its objects. Werbot needs both, also on a bucket without versions: it deletes the exports of the organization by listing what is stored for them. A bucket with a default retention also needs `s3:GetBucketObjectLockConfiguration`: without it the check fails with `delete: AccessDenied`. Allow `s3:AbortMultipartUpload` too: an [export](#export) that fails while it is uploaded removes its parts with it. The check does not test this permission, and parts that stay are only removed by a lifecycle rule ([scaling.md](scaling.md#session-recordings)).
 
 Before it saves, Werbot writes, reads and deletes a small object and then lists the empty place where it was, with 5 seconds for each of the four steps. The object lies where the first chunk of a recording would, `<prefix><organization id>/<random id>/00000000.gz`, with an id that no session has. On a versioned bucket Werbot reads and deletes the exact version it wrote, so the check also tests the permissions for versions, except as said below for a default retention. A failure is `storage check failed: <put|get|delete|list>: <code>`, where the code is the one of S3 (such as `AccessDenied`) or one of `NoSuchKey`, `content mismatch`, `address not allowed`, `dns`, `refused`, `tls`, `timeout`, `not an S3 answer`, `http <status>`, `unknown code` and `request failed`.
 
@@ -160,7 +160,7 @@ The archive does not have:
 
 - the secrets that Werbot stores: passwords, private keys, tokens, their hashes and the encryption keys. Some settings that can hide a secret are shortened or left out;
 - sign-in sessions, tickets, invitation links and one-time codes, and the error texts of audit sinks and of the health checks of resources;
-- the accounts of the members, except id, email, login, name and creation time;
+- the accounts of the members, except id, email, login, name and creation time. People who have left the organization are not in the list of members: the rows name them by their user id only, though the data of an audit event can have an address, such as that of an invitation;
 - the recordings of sessions that were still running when the export listed the recordings. No list in the archive names them;
 - what retention has deleted, before the export or while it was made;
 - a recording that Werbot could not read. The next section is about these.
@@ -197,7 +197,7 @@ A ready export can be downloaded for 7 days, by any owner, as often as needed. E
 
 The server answers 503 with `the export cannot be read now` while the storage does not answer. It answers the same for good when the export lies in an own bucket that was changed or removed: set the old bucket again within the 7 days, or make a new export.
 
-Two answers with the status 500 do not go away when you try again: `the data key of this export is lost` ([restore the key](#restore-a-lost-key), or make a new export) and `the stored export is damaged or missing` (make a new export). The browser shows only that the download failed; the text is in the answer, and the cause is in the server log as `organization export: download failed`.
+Two answers with the status 500 do not go away when you try again: `the data key of this export is lost` ([restore the key](#restore-a-lost-key); when it was replaced for good, make a new export) and `the stored export is damaged or missing` (make a new export). The browser shows only that the download failed; the text is in the answer, and the cause is in the server log as `organization export: download failed`.
 
 The start, the end and each download are in the audit log as `org_export.start`, `org_export.ready` or `org_export.failed`, and `org_export.download`. `org_export.ready` and `org_export.download` have `complete` and the number of skipped recordings.
 

@@ -1,6 +1,7 @@
 package safehttp
 
 import (
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -194,4 +196,36 @@ func TestStreamClientHeaderLimit(t *testing.T) {
 		_ = res.Body.Close()
 	}
 	require.ErrorContains(t, err, "server response headers exceeded 65536 bytes")
+}
+
+// TestStreamClientKeepsConnections: requests at the same time leave their
+// connections to the next ones, so that not every one of them needs a handshake.
+func TestStreamClientKeepsConnections(t *testing.T) {
+	const atOnce = 8
+	var waiting sync.WaitGroup
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		waiting.Done()
+		waiting.Wait()
+	}))
+	defer srv.Close()
+	c := NewStreamClient(5 * time.Second)
+	var dials atomic.Int32
+	c.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dials.Add(1)
+		return (&net.Dialer{}).DialContext(ctx, network, addr) // loopback test server
+	}
+	for range 3 {
+		waiting.Add(atOnce)
+		var asked sync.WaitGroup
+		for range atOnce {
+			asked.Go(func() {
+				res, err := c.Get(srv.URL)
+				if assert.NoError(t, err) {
+					_ = res.Body.Close()
+				}
+			})
+		}
+		asked.Wait()
+	}
+	assert.EqualValues(t, atOnce, dials.Load())
 }

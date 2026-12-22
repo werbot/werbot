@@ -62,7 +62,7 @@ func (r *Recordings) copyChain(ctx context.Context, p principal.Principal, sessi
 	if err != nil {
 		return Verification{}, err
 	}
-	last, size, err := chunks.copy(ctx, int(rec.Chunks), w)
+	last, size, err := chunks.copy(ctx, int(rec.Chunks), chunks.read, w)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return Verification{Reason: ReasonChunkMissing}, nil
@@ -90,11 +90,12 @@ func (r *Recordings) judge(sessionID uuid.UUID, rec dbq.GetRecordingRow, last []
 	return Verification{Verified: true}, nil
 }
 
-// copy writes the first n chunks to w and returns their chain hash and size.
-func (r *chunkReader) copy(ctx context.Context, n int, w io.Writer) (last []byte, size int64, err error) {
+// copy writes the first n chunks to w and returns their chain hash and size. It
+// gets each from read, in order.
+func (r *chunkReader) copy(ctx context.Context, n int, read chunkRead, w io.Writer) (last []byte, size int64, err error) {
 	last = hashchain.Genesis()
 	for seq := range n {
-		gz, err := r.read(ctx, seq)
+		gz, err := read(ctx, seq)
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrChunkDamaged) {
 			return nil, 0, err
 		}

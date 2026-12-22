@@ -38,6 +38,7 @@ func NewStreamClient(connect time.Duration) *http.Client {
 	t := c.Transport.(*http.Transport)
 	t.TLSHandshakeTimeout, t.ResponseHeaderTimeout = connect, connect
 	t.IdleConnTimeout = 90 * time.Second // a host that keeps the connection open
+	t.MaxIdleConnsPerHost = 10           // as the client of the AWS SDK: an export reads 8 chunks at once, the default keeps 2
 	t.MaxResponseHeaderBytes = 64 << 10
 	return c
 }

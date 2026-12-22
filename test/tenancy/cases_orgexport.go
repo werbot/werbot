@@ -64,12 +64,12 @@ func startExport(t *testing.T, e Env, m protoreflect.MethodDescriptor) {
 	require.NoError(t, attackErr(got, traceOf(e)))
 	var answer struct{ Export struct{ ID uuid.UUID } }
 	require.NoError(t, json.Unmarshal([]byte(got.body), &answer))
-	err := start().err
-	assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
-	assert.ErrorContains(t, err, "next export possible at ")
 
 	id := answer.Export.ID
 	require.Eventually(t, func() bool { return download(t, hc, e.Srv, http.MethodHead, id, nil) == http.StatusOK }, time.Minute, 100*time.Millisecond)
+	err := start().err
+	assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
+	assert.ErrorContains(t, err, "next export possible at ")
 	files := map[string]string{}
 	require.Equal(t, http.StatusOK, download(t, hc, e.Srv, http.MethodGet, id, files))
 	assert.Contains(t, files["manifest.json"], e.A.ID.String())

@@ -118,7 +118,6 @@ var harmlessColumns = with(eeHarmlessColumns, map[string]string{ //nolint:gosec 
 	"org_ca.public_key":                    public,
 	"org_export.failure_code":              "a word of a closed list or an S3 code",
 	"org_export.object_key":                "place in the storage",
-	"org_setting.llm_base_url":             checked,
 	"org_storage.endpoint":                 checked,
 	"path_rule.resource_selector":          labels,
 	"path_rule.subjects":                   people,
@@ -158,6 +157,7 @@ const (
 var cleanedColumns = with(eeCleanedColumns, map[string]string{
 	"gateway.ssh_address":       hostPort,
 	"mcp_upstream_token.issuer": origin, // named by the MCP server
+	"org_setting.llm_base_url":  origin, // its writer takes any path
 	"secret_store.ca_pem":       certificates,
 })
 

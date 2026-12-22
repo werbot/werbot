@@ -79,7 +79,7 @@ func TestStartExport(t *testing.T) {
 	assert.Equal(t, r.a.Owner, one[uuid.UUID](t, r.rig, "SELECT actor_user_id FROM audit_event WHERE action = 'org_export.start'"))
 
 	created := x.GetCreatedAt().AsTime()
-	for _, status := range []string{"pending", "running", "ready", "expired"} {
+	for _, status := range []string{"ready", "expired"} {
 		r.exec(t, `UPDATE org_export SET status = $2, store = 'fs', enc_key = 'x', object_key = 'x', expires_at = now() WHERE id = $1`, args.ExportID, status)
 		_, err = start(owner(t, r.a), h)
 		assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err), status)
@@ -96,6 +96,7 @@ func TestStartExport(t *testing.T) {
 	r.exec(t, "UPDATE org_export SET status = 'failed', failure_code = 'timeout' WHERE id = $1", args.ExportID)
 	_, err = start(owner(t, r.a), h)
 	require.NoError(t, err, "a failed one does not count")
+	r.exec(t, "UPDATE org_export SET status = 'expired', store = 'fs', enc_key = 'x', object_key = 'x', expires_at = now() WHERE org_id = $1 AND status = 'pending'", r.a.ID)
 	r.exec(t, "UPDATE org_export SET created_at = created_at - interval '24 hours' WHERE org_id = $1", r.a.ID)
 	_, err = start(owner(t, r.a), h)
 	require.NoError(t, err, "24 hours later")
@@ -142,7 +143,7 @@ func TestStartExportParallel(t *testing.T) {
 		if err := <-errs; err == nil {
 			made++
 		} else {
-			assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err), err)
+			assert.EqualError(t, err, notFinished)
 		}
 	}
 	assert.Equal(t, 1, made)

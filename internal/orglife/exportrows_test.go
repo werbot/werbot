@@ -172,6 +172,7 @@ func TestExportSettings(t *testing.T) {
 	r.exec(t, "UPDATE audit_sink SET config = $2::jsonb WHERE org_id = $1", r.a.ID, `{"url": "https://hooks.example.test/services/leak", "ca_pem": "`+pem+`"}`)
 	r.exec(t, `UPDATE secret_store SET ca_pem = $2, auth_config = '{"role": "r", "password": "leak"}' WHERE org_id = $1`, r.a.ID, strings.ReplaceAll(pem, `\n`, "\n"))
 	r.exec(t, "UPDATE mcp_upstream_token SET issuer = 'https://login.example.test/leak?leak' WHERE org_id = $1", r.a.ID)
+	r.exec(t, "UPDATE org_setting SET llm_base_url = 'https://llm.example.test:8443/v1/leak' WHERE org_id = $1", r.a.ID)
 	r.exec(t, `INSERT INTO resource_health (resource_id, gateway_instance_id, org_id, ok, error, checked_at)
 		VALUES ($1, $2, $3, false, 'Post "https://mcp.example.test/leak?leak": dial tcp', now())`, r.a.Resource, r.a.Instance, r.a.ID)
 	files := r.export(t, r.a.ID)
@@ -183,6 +184,7 @@ func TestExportSettings(t *testing.T) {
 	assert.Equal(t, certs, store["ca_pem"])
 	assert.Equal(t, map[string]any{"role": "r"}, store["auth_config"])
 	assert.Equal(t, "https://login.example.test", rows(t, files["tables/mcp_upstream_token.ndjson"])[0]["issuer"])
+	assert.Equal(t, "https://llm.example.test:8443", rows(t, files["tables/org_setting.ndjson"])[0]["llm_base_url"])
 	for path, file := range files {
 		assert.NotContains(t, file, "leak", path)
 	}
