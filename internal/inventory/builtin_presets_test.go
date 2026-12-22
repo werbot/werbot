@@ -62,8 +62,8 @@ func TestListResourceTypesBuiltinPresets(t *testing.T) {
 	assert.EqualValues(t, 443, do.GetDefaultPorts()[0].GetPort())
 	assert.Contains(t, do.GetLaunchHint(), "doctl --api-url")
 	assert.Equal(t, "https://api.digitalocean.com", do.GetSitePreset().GetUpstream())
-	assert.NotEmpty(t, byName["argocd"].GetSitePreset().GetUnavailableReason())
-	assert.Empty(t, byName["grafana"].GetSitePreset().GetUnavailableReason())
+	assert.Equal(t, "oidc", byName["argocd"].GetSitePreset().GetSsoMode())
+	assert.Equal(t, "jwt", byName["grafana"].GetSitePreset().GetSsoMode())
 }
 
 func TestOrgPresetNameReserved(t *testing.T) {

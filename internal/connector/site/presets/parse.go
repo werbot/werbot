@@ -20,6 +20,7 @@ const (
 	maxDisplayName = 64
 	maxLaunchHint  = 512
 	maxRules       = 200
+	maxPath        = 256
 )
 
 var (
@@ -36,6 +37,13 @@ var (
 	// globRe starts with "/", has no "[" or "\" and only closed, unnested braces.
 	globRe = regexp.MustCompile(`^/([^\[\\{}]|\{[^\[\\{}]*\})*$`)
 )
+
+// reservedClaims say who the user is and what a token is for: a role in one of
+// them would take its place.
+var reservedClaims = []string{
+	"iss", "sub", "aud", "exp", "iat", "nbf", "jti", "nonce", "azp", "sid", "at_hash", "auth_time", "amr", "acr",
+	"org_id", "email", "name",
+}
 
 var credentialKinds = []string{
 	"none", string(connector.CredentialAPIKey), string(connector.CredentialBasic), string(connector.CredentialHeaders),
@@ -59,7 +67,7 @@ func parse(name string, b []byte) (Preset, error) {
 	if p.Name != name || !nameRe.MatchString(name) {
 		return Preset{}, invalid("name")
 	}
-	for _, check := range []func(Preset) error{checkCard, checkInject, checkRoleMap, checkRules, checkPolicy} {
+	for _, check := range []func(Preset) error{checkCard, checkInject, checkOIDC, checkRoleMap, checkRules, checkPolicy} {
 		if err := check(p); err != nil {
 			return Preset{}, err
 		}
@@ -145,6 +153,21 @@ func checkHeaderCheck(in Inject) error {
 	return nil
 }
 
+// checkOIDC checks what only the mode "oidc" takes: the path of the redirect
+// URI, which it needs, and pkce.
+func checkOIDC(p Preset) error {
+	path := p.OIDCRedirectPath
+	switch {
+	case p.SSOMode != ModeOIDC && p.PKCE != nil:
+		return invalid("pkce")
+	case p.SSOMode != ModeOIDC && path != "":
+		return invalid("oidc_redirect_path")
+	case p.SSOMode == ModeOIDC && (!strings.HasPrefix(path, "/") || len(path) > maxPath || strings.ContainsAny(path, "?#")):
+		return invalid("oidc_redirect_path")
+	}
+	return nil
+}
+
 func checkRoleMap(p Preset) error {
 	r := p.RoleMap
 	if r == nil {
@@ -164,7 +187,7 @@ func validTarget(target, mode string) bool {
 	kind, name, _ := strings.Cut(target, ":")
 	switch {
 	case kind == "claim" && (mode == ModeJWT || mode == ModeOIDC):
-		return claimRe.MatchString(name)
+		return claimRe.MatchString(name) && !slices.Contains(reservedClaims, name)
 	case kind == "header" && mode == ModeHeader:
 		return tokenRe.MatchString(name)
 	}

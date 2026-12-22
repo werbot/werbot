@@ -130,9 +130,6 @@ func TestPresetHeadersStripped(t *testing.T) {
 		}
 		httpproxy.Strip(h, p.Strip)
 		assert.Equal(t, http.Header{"X-Custom": {"kept"}}, h, p.Name)
-		if p.Unavailable() != "" {
-			continue
-		}
 		for name, hooks := range map[string]gateway.SessionHooks{"free": {PDP: &free{}}, "checked": {PDP: allow}} {
 			t.Run(p.Name+" "+name, func(t *testing.T) {
 				e := newEnv(t, ssoConfig(p.Name), nil)

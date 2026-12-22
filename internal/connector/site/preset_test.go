@@ -1,6 +1,7 @@
 package site
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -69,7 +70,6 @@ func TestSiteValidatePreset(t *testing.T) {
 		want string
 	}{
 		"unknown":             {cfg("nope"), "unknown preset nope"},
-		"unavailable":         {cfg("argocd"), "preset argocd is not available: requires Werbot OIDC provider"},
 		"no ack":              {cfg("gitea"), "header SSO requires acknowledgement"},
 		"no allowlist":        {cfg("gitea", ack, allow), "preset gitea has no proxy allowlist"},
 		"allowlist, no mode":  {cfg("", allow), "header_sso_allowlist needs a preset"},
@@ -125,6 +125,59 @@ func TestAppRole(t *testing.T) {
 	assert.Empty(t, AppRole(cfg, preset(t, "prometheus"), []uuid.UUID{opsTeam}))
 }
 
+func TestSiteValidateAcceptsOIDCPreset(t *testing.T) {
+	for _, p := range presets.All() {
+		if p.SSOMode != presets.ModeOIDC {
+			continue
+		}
+		cfg := &sitev1.Config{Upstream: "https://x", Preset: p.Name}
+		assert.NoError(t, Validate(cfg), p.Name)
+		cfg.RoleRules = []*sitev1.RoleRule{rule(opsTeam, "any role")}
+		assert.NoError(t, Validate(cfg), "%s: the roles are free text", p.Name)
+	}
+}
+
+func TestRoleClaim(t *testing.T) {
+	rules := []*sitev1.RoleRule{rule(opsTeam, "Admin")}
+	const jwt, oidc = presets.ModeJWT, presets.ModeOIDC
+	for name, tc := range map[string]struct {
+		preset, mode string
+		team         uuid.UUID
+		claim, role  string
+		asked        bool
+		noRules      bool
+	}{
+		"claim of a jwt preset":       {preset: "grafana", mode: jwt, team: opsTeam, claim: "role", role: "Admin", asked: true},
+		"default of the preset":       {preset: "grafana", mode: jwt, team: qaTeam, claim: "role", role: "Viewer", asked: true},
+		"claim of an oidc preset":     {preset: "argocd", mode: oidc, team: opsTeam, claim: "groups", role: "Admin", asked: true},
+		"rules, none of the user's":   {preset: "argocd", mode: oidc, team: qaTeam, claim: "groups", asked: true},
+		"oidc preset without rules":   {preset: "argocd", mode: oidc, team: qaTeam, asked: true, noRules: true},
+		"jwt preset in an id token":   {preset: "grafana", mode: oidc, team: opsTeam},
+		"oidc preset in an assertion": {preset: "argocd", mode: jwt, team: opsTeam},
+		"role in a header":            {preset: "grafana-proxy", mode: jwt, team: opsTeam},
+		"no role mapping":             {preset: "prometheus", mode: jwt, team: opsTeam},
+		"no preset":                   {mode: oidc, team: opsTeam},
+	} {
+		asked := false
+		cfg := &sitev1.Config{Preset: tc.preset, RoleRules: rules}
+		if tc.noRules {
+			cfg.RoleRules = nil
+		}
+		claim, role, err := RoleClaim(cfg, tc.mode, func() ([]uuid.UUID, error) {
+			asked = true
+			return []uuid.UUID{tc.team}, nil
+		})
+		require.NoError(t, err, name)
+		assert.Equal(t, tc.claim, claim, name)
+		assert.Equal(t, tc.role, role, name)
+		assert.Equal(t, tc.asked, asked, "%s: teams are read only for a role in a claim", name)
+	}
+	boom := errors.New("boom")
+	claim, role, err := RoleClaim(&sitev1.Config{Preset: "grafana"}, jwt, func() ([]uuid.UUID, error) { return nil, boom })
+	assert.ErrorIs(t, err, boom)
+	assert.Empty(t, claim+role, "no default role when the teams are unknown")
+}
+
 func TestHeaderSSOUnverified(t *testing.T) {
 	for _, tc := range []struct {
 		preset    string
@@ -166,8 +219,7 @@ func TestPresetInfo(t *testing.T) {
 	assert.Equal(t, "token", info.GetSsoMode())
 	assert.Equal(t, "https://api.hetzner.cloud", info.GetUpstream())
 	assert.Equal(t, "api_key", info.GetCredentialKind())
-	assert.Empty(t, info.GetUnavailableReason())
-	assert.NotEmpty(t, Info(preset(t, "harbor")).GetUnavailableReason())
+	assert.Equal(t, "oidc", Info(preset(t, "harbor")).GetSsoMode())
 
 	info = Info(preset(t, "pgadmin"))
 	assert.Equal(t, "secret", info.GetHeaderCheck())

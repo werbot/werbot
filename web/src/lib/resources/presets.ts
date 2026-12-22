@@ -27,17 +27,13 @@ export function presetDefaults(t: ResourceType) {
 	return { preset: t.name, upstream: t.sitePreset?.upstream || `${port === 80 ? 'http' : 'https'}://:${port}` };
 }
 
-/** The tiles of one category: unavailable presets are disabled and come last. */
+/** The tiles of one category. */
 export function typeTiles(types: ResourceType[]) {
 	const label = (t: ResourceType) => t.displayName || t.name;
-	const tiles = types.map((t) => {
-		const reason = t.sitePreset?.unavailableReason;
+	return types.map((t) => {
 		const clash = isBuiltinPreset(t) && types.some((o) => o !== t && label(o).toLowerCase() === label(t).toLowerCase());
-		let hint: string | undefined = clash ? m.presets_builtin_badge() : undefined;
-		if (reason) hint = t.sitePreset?.ssoMode === 'oidc' ? m.presets_requires_oidc() : reason;
-		return { value: typeKey(t), label: label(t), icon: resourceTypeIcon(t), disabled: !!reason, hint };
+		return { value: typeKey(t), label: label(t), icon: resourceTypeIcon(t), hint: clash ? m.presets_builtin_badge() : undefined };
 	});
-	return tiles.sort((a, b) => Number(a.disabled) - Number(b.disabled));
 }
 
 function configPreset(configJson: string): string {
@@ -62,7 +58,7 @@ export const approvalClasses: Record<string, string[]> = {
 	hetzner: ['destructive', 'secrets', 'opaque']
 };
 /** Presets that map roles to any string: their role list is empty, like that of a preset without roles. */
-export const anyRole: readonly string[] = ['netbox', 'opensearch-dashboards'];
+export const anyRole: readonly string[] = ['argocd', 'grafana-oauth', 'harbor', 'netbox', 'opensearch-dashboards', 'portainer-oidc', 'rancher-oidc'];
 
 /** "command  # file: script" (a client that needs a script): the two apart, so that the command copies alone. */
 export function splitHint(hint: string): { command: string; file: string; script: string } {

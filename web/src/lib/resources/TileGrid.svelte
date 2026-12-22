@@ -5,8 +5,7 @@
 		value: string;
 		label: string;
 		icon: IconName;
-		disabled?: boolean;
-		/** a short second line: why a tile is disabled, what tells two apart */
+		/** a short second line: what tells two apart */
 		hint?: string;
 	}
 
@@ -22,7 +21,7 @@
 <!-- a long list takes smaller tiles, so that it fits a laptop screen -->
 <div class={['grid', tiles.length > 12 && 'grid--dense']} role="group" aria-label={label}>
 	{#each tiles as tile (tile.value)}
-		<button type="button" class="tile" disabled={tile.disabled} onclick={() => onpick(tile.value)}>
+		<button type="button" class="tile" onclick={() => onpick(tile.value)}>
 			<Icon name={tile.icon} size={32} />
 			<span>{tile.label}</span>
 			{#if tile.hint}<span class="hint">{tile.hint}</span>{/if}
@@ -78,30 +77,25 @@
 		fill: var(--miso-txt-secondary);
 	}
 
-	.tile:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-
 	/* same gold fill and dark text as .miso-btn--solid */
-	.tile:enabled:hover,
+	.tile:hover,
 	.tile:focus-visible {
 		background: var(--miso-hlt-invert);
 		border-color: transparent;
 		color: var(--wb-on-brand);
 	}
 
-	.tile:enabled:hover :global(svg),
+	.tile:hover :global(svg),
 	.tile:focus-visible :global(svg) {
 		fill: var(--wb-on-brand);
 	}
 
-	.tile:enabled:hover .hint,
+	.tile:hover .hint,
 	.tile:focus-visible .hint {
 		color: inherit;
 	}
 
-	.tile:enabled:active {
+	.tile:active {
 		background: var(--miso-hlt-invert-major);
 	}
 

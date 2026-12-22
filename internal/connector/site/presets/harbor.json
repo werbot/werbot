@@ -3,6 +3,9 @@
   "display_name": "Harbor",
   "sso_mode": "oidc",
   "inject": {"credential": "none"},
+  "oidc_redirect_path": "/c/oidc/callback",
+  "role_map": {"target": "claim:groups"},
+  "launch_hint": "Create the OIDC client on this page. In Harbor OIDC settings, endpoint: the issuer shown on this page; client ID: the client ID shown on this page; scopes openid,email,profile,groups; groups claim: groups. PKCE needs Harbor 2.13 or later; for an older one switch Require PKCE off here. The secret is shown once; Rotate secret makes a new one. More: docs/idp.md.",
   "default_port": 443,
   "category": "applications"
 }

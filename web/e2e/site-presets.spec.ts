@@ -55,13 +55,12 @@ test('builtin presets, header SSO ack and badges', async ({ page }) => {
 	await page.getByRole('tab', { name: en.resources_tab_credentials }).click();
 	await expect(page.getByLabel(en.cred_kind)).toContainText(en.cred_kind_api_key);
 
-	// a preset that waits for the Werbot OIDC provider cannot be picked
+	// a preset that signs in through the Werbot OIDC provider can be picked
 	await page.goto('/resources');
 	await page.getByRole('button', { name: en.resources_new }).click();
 	await page.getByRole('button', { name: en.resources_category_applications, exact: true }).click();
 	const argo = page.getByRole('button', { name: /^Argo CD/ });
-	await expect(argo).toBeDisabled();
-	await expect(argo).toContainText(en.presets_requires_oidc);
+	await expect(argo).toBeEnabled();
 	await expectNoModalScroll(page);
 	await shot(page, 'screens/presets/application-tiles.png');
 

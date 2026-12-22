@@ -48,6 +48,35 @@ func AppRole(cfg *sitev1.Config, p presets.Preset, teamIDs []uuid.UUID) string {
 	return p.RoleMap.Default
 }
 
+// RoleClaim is the claim in which the preset of cfg puts the role of a user,
+// and that role; both are "" when it puts none there. mode is the way the
+// caller signs users in, presets.ModeJWT (the assertion) or presets.ModeOIDC
+// (the ID token): a role goes only the way of its preset. teams lists the
+// user's teams and is asked only when there is a role to find.
+//
+// In an ID token "groups" carries either roles or team names: when cfg has
+// role rules and none is the user's, the claim is "groups" with no role, so
+// that a team named like a role does not give it.
+func RoleClaim(cfg *sitev1.Config, mode string, teams func() ([]uuid.UUID, error)) (claim, role string, err error) {
+	p, _ := PresetOf(cfg)
+	if p.SSOMode != mode || p.RoleMap == nil {
+		return "", "", nil
+	}
+	name, ok := strings.CutPrefix(p.RoleMap.Target, "claim:")
+	if !ok {
+		return "", "", nil
+	}
+	ids, err := teams()
+	if err != nil {
+		return "", "", err
+	}
+	emptyGroups := mode == presets.ModeOIDC && name == "groups" && len(cfg.GetRoleRules()) > 0
+	if role = AppRole(cfg, p, ids); role == "" && !emptyGroups {
+		return "", "", nil
+	}
+	return name, role, nil
+}
+
 // HeaderValue reports whether every application reads v from a header as it
 // was sent: printable ASCII without a space at an end, which a reader cuts off.
 func HeaderValue(v string) bool {
@@ -75,7 +104,7 @@ func HeaderSSOUnverified(cfg *sitev1.Config, kind connector.CredentialKind) bool
 func Info(p presets.Preset) *sitev1.PresetInfo {
 	info := &sitev1.PresetInfo{
 		SsoMode: p.SSOMode, MinVersion: p.MinVersion, PaidEdition: p.PaidEdition,
-		UnavailableReason: p.Unavailable(), Upstream: p.Upstream, CredentialKind: p.Inject.Credential,
+		Upstream: p.Upstream, CredentialKind: p.Inject.Credential,
 		HeaderCheck: p.Inject.HeaderCheck, CredentialHeaders: p.Inject.Headers,
 	}
 	if p.RoleMap != nil {
@@ -90,8 +119,6 @@ func validatePreset(c *sitev1.Config) error {
 	switch {
 	case !ok && c.GetPreset() != "":
 		return fmt.Errorf("site: unknown preset %s", c.GetPreset())
-	case p.Unavailable() != "":
-		return fmt.Errorf("site: preset %s is not available: %s", p.Name, p.Unavailable())
 	case p.Inject.JWTHeader == "Authorization" && c.GetPassAuthorization():
 		return fmt.Errorf("site: preset %s sends the JWT in Authorization; pass_authorization must be off", p.Name)
 	}

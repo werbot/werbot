@@ -3,6 +3,9 @@
   "display_name": "Rancher (OIDC)",
   "sso_mode": "oidc",
   "inject": {"credential": "none"},
+  "oidc_redirect_path": "/verify-auth",
+  "role_map": {"target": "claim:groups"},
+  "launch_hint": "Create the OIDC client on this page. In the Rancher OIDC authentication provider use the issuer shown on this page, the client ID shown on this page and scopes openid email profile groups, and turn on Enable PKCE (S256). The secret is shown once; Rotate secret makes a new one. More: docs/idp.md.",
   "path_rules": [
     {"glob": "/v3/tokens**", "class": "admin"},
     {"glob": "/k8s/clusters/**", "class": "admin"}

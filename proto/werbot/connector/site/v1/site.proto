@@ -47,7 +47,7 @@ message PresetInfo {
   string min_version = 2; // of the application
   string paid_edition = 3; // edition the sign-on needs
   repeated string roles = 4; // of role_rules; empty: any
-  string unavailable_reason = 5; // empty: available
+  reserved 5;
   string upstream = 6; // fixed origin of the API, or empty
   string credential_kind = 7;
   string header_check = 8; // secret | allowlist | none, in mode "header"

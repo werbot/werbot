@@ -11,9 +11,6 @@ import (
 	"sync"
 )
 
-// OIDCReady reports that Werbot can act as the OIDC provider of an application.
-const OIDCReady = false
-
 // Sign-on modes of a preset.
 const (
 	ModeJWT    = "jwt"
@@ -80,6 +77,11 @@ type Preset struct {
 	Category    string   `json:"category"`
 	LaunchHint  string   `json:"launch_hint"`
 	Budget      Budget   `json:"budget"`
+	// Only in mode "oidc": the path of the default redirect URI of the
+	// application's OIDC client, and whether that client requires PKCE
+	// (absent: it does).
+	OIDCRedirectPath string `json:"oidc_redirect_path"`
+	PKCE             *bool  `json:"pkce"`
 }
 
 //go:embed *.json
@@ -116,12 +118,4 @@ func Lookup(name string) (Preset, bool) {
 		return Preset{}, false
 	}
 	return all[i], true
-}
-
-// Unavailable is why the preset cannot be used yet, or "".
-func (p Preset) Unavailable() string {
-	if p.SSOMode == ModeOIDC && !OIDCReady {
-		return "requires Werbot OIDC provider"
-	}
-	return ""
 }

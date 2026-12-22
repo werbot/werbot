@@ -50,7 +50,7 @@ test('firstPort reads the first range of a config and tolerates bad JSON', () =>
 });
 
 const builtin = (name: string, info: object = {}, v: object = {}) =>
-	({ name, presetId: `builtin:${name}`, baseType: 'site', category: 'applications', icon: '', defaultPorts: [{ port: 3000 }], sitePreset: { unavailableReason: '', upstream: '', ...info }, ...v }) as unknown as ResourceType;
+	({ name, presetId: `builtin:${name}`, baseType: 'site', category: 'applications', icon: '', defaultPorts: [{ port: 3000 }], sitePreset: { upstream: '', ...info }, ...v }) as unknown as ResourceType;
 const orgPreset = { name: 'grafana', displayName: '', presetId: '0192a0c4-0000-7000-8000-000000000001', baseType: 'tcp', icon: '' } as ResourceType;
 
 test('a built-in preset is told apart by its id, not its name', () => {
@@ -68,16 +68,15 @@ test('presetDefaults prefills a built-in preset and nothing for the plain site t
 	expect(presetDefaults({ name: 'site', presetId: '' } as ResourceType)).toEqual({ preset: '', upstream: '' });
 });
 
-test('tiles are keyed by id, unavailable ones are disabled and come last, a name clash marks the built-in one', () => {
+test('tiles are keyed by id and keep the order of the types, a name clash marks the built-in one', () => {
 	const tiles = typeTiles([
-		builtin('argocd', { unavailableReason: 'requires Werbot OIDC provider', ssoMode: 'oidc' }, { displayName: 'Argo CD' }),
+		builtin('argocd', { ssoMode: 'oidc' }, { displayName: 'Argo CD' }),
 		builtin('grafana', {}, { displayName: 'Grafana' }),
 		builtin('gitea', {}, { displayName: 'Gitea' }),
 		orgPreset
 	]);
-	expect(tiles.map((t) => t.value)).toEqual(['builtin:grafana', 'builtin:gitea', orgPreset.presetId, 'builtin:argocd']);
-	expect(tiles.map((t) => !!t.disabled)).toEqual([false, false, false, true]);
-	expect(tiles.map((t) => t.hint)).toEqual([m.presets_builtin_badge(), undefined, undefined, m.presets_requires_oidc()]);
+	expect(tiles.map((t) => t.value)).toEqual(['builtin:argocd', 'builtin:grafana', 'builtin:gitea', orgPreset.presetId]);
+	expect(tiles.map((t) => t.hint)).toEqual([undefined, m.presets_builtin_badge(), undefined, undefined]);
 });
 
 test('presetOf finds the built-in preset of a site config, else the organization preset', () => {

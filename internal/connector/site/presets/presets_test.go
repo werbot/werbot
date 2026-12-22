@@ -48,16 +48,6 @@ func TestCatalogModes(t *testing.T) {
 	}, got)
 }
 
-func TestOIDCPresetsUnavailable(t *testing.T) {
-	for _, p := range All() {
-		want := ""
-		if p.SSOMode == ModeOIDC {
-			want = "requires Werbot OIDC provider"
-		}
-		assert.Equal(t, want, p.Unavailable(), p.Name)
-	}
-}
-
 func TestPresetValues(t *testing.T) {
 	for _, n := range []string{"grafana", "grafana-proxy", "grafana-oauth"} {
 		assert.Equal(t, "12.4.10 / 13.0.8 / 13.1.5 / 13.2.1", get(t, n).MinVersion, n)
@@ -140,6 +130,9 @@ func TestPresetInject(t *testing.T) {
 		"grafana-proxy":         {Target: "header:X-WEBAUTH-ROLE", Roles: grafanaRoles, Default: "Viewer"},
 		"netbox":                {Target: "header:Remote-User-Group"},
 		"opensearch-dashboards": {Target: "header:x-proxy-roles"},
+	}
+	for _, n := range []string{"argocd", "grafana-oauth", "harbor", "portainer-oidc", "rancher-oidc"} {
+		roles[n] = &RoleMap{Target: "claim:groups"}
 	}
 	strip := map[string][]string{"opensearch-dashboards": {"x-proxy-*"}, "portainer": {"X-API-KEY"}}
 	for _, p := range All() {

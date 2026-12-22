@@ -3,13 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
 	"github.com/werbot/werbot/internal/connector/site"
+	"github.com/werbot/werbot/internal/connector/site/presets"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/session"
@@ -88,22 +88,14 @@ func (c tunnelCredentials) siteAssertion(ctx context.Context, orgID, userID, sid
 }
 
 // roleClaim adds the role of userID in orgID's application to claims: the
-// claim the preset of cfg maps roles to, by the user's teams.
+// claim the jwt preset of cfg maps roles to, by the user's teams. The role of
+// an oidc preset goes into the ID token (idpApps), not here.
 func (c tunnelCredentials) roleClaim(ctx context.Context, claims map[string]any, orgID, userID uuid.UUID, cfg *sitev1.Config) error {
-	p, _ := site.PresetOf(cfg)
-	if p.RoleMap == nil {
-		return nil
-	}
-	claim, ok := strings.CutPrefix(p.RoleMap.Target, "claim:")
-	if !ok {
-		return nil
-	}
-	teams, err := c.ids.UserTeams(ctx, orgID, userID)
-	if err != nil {
-		return err
-	}
-	if role := site.AppRole(cfg, p, teams); role != "" {
+	claim, role, err := site.RoleClaim(cfg, presets.ModeJWT, func() ([]uuid.UUID, error) {
+		return c.ids.UserTeams(ctx, orgID, userID)
+	})
+	if claim != "" {
 		claims[claim] = role
 	}
-	return nil
+	return err
 }

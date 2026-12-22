@@ -235,12 +235,11 @@ func (x *RoleRule) GetRole() string {
 // PresetInfo describes a built-in preset to a client.
 type PresetInfo struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
-	SsoMode           string                 `protobuf:"bytes,1,opt,name=sso_mode,json=ssoMode,proto3" json:"sso_mode,omitempty"`                               // jwt | header | oidc | token
-	MinVersion        string                 `protobuf:"bytes,2,opt,name=min_version,json=minVersion,proto3" json:"min_version,omitempty"`                      // of the application
-	PaidEdition       string                 `protobuf:"bytes,3,opt,name=paid_edition,json=paidEdition,proto3" json:"paid_edition,omitempty"`                   // edition the sign-on needs
-	Roles             []string               `protobuf:"bytes,4,rep,name=roles,proto3" json:"roles,omitempty"`                                                  // of role_rules; empty: any
-	UnavailableReason string                 `protobuf:"bytes,5,opt,name=unavailable_reason,json=unavailableReason,proto3" json:"unavailable_reason,omitempty"` // empty: available
-	Upstream          string                 `protobuf:"bytes,6,opt,name=upstream,proto3" json:"upstream,omitempty"`                                            // fixed origin of the API, or empty
+	SsoMode           string                 `protobuf:"bytes,1,opt,name=sso_mode,json=ssoMode,proto3" json:"sso_mode,omitempty"`             // jwt | header | oidc | token
+	MinVersion        string                 `protobuf:"bytes,2,opt,name=min_version,json=minVersion,proto3" json:"min_version,omitempty"`    // of the application
+	PaidEdition       string                 `protobuf:"bytes,3,opt,name=paid_edition,json=paidEdition,proto3" json:"paid_edition,omitempty"` // edition the sign-on needs
+	Roles             []string               `protobuf:"bytes,4,rep,name=roles,proto3" json:"roles,omitempty"`                                // of role_rules; empty: any
+	Upstream          string                 `protobuf:"bytes,6,opt,name=upstream,proto3" json:"upstream,omitempty"`                          // fixed origin of the API, or empty
 	CredentialKind    string                 `protobuf:"bytes,7,opt,name=credential_kind,json=credentialKind,proto3" json:"credential_kind,omitempty"`
 	HeaderCheck       string                 `protobuf:"bytes,8,opt,name=header_check,json=headerCheck,proto3" json:"header_check,omitempty"`                   // secret | allowlist | none, in mode "header"
 	CredentialHeaders []string               `protobuf:"bytes,9,rep,name=credential_headers,json=credentialHeaders,proto3" json:"credential_headers,omitempty"` // of a "headers" credential
@@ -306,13 +305,6 @@ func (x *PresetInfo) GetRoles() []string {
 	return nil
 }
 
-func (x *PresetInfo) GetUnavailableReason() string {
-	if x != nil {
-		return x.UnavailableReason
-	}
-	return ""
-}
-
 func (x *PresetInfo) GetUpstream() string {
 	if x != nil {
 		return x.Upstream
@@ -366,19 +358,18 @@ const file_werbot_connector_site_v1_site_proto_rawDesc = "" +
 	"role_rules\x18\r \x03(\v2\".werbot.connector.site.v1.RoleRuleR\troleRules\"7\n" +
 	"\bRoleRule\x12\x17\n" +
 	"\ateam_id\x18\x01 \x01(\tR\x06teamId\x12\x12\n" +
-	"\x04role\x18\x02 \x01(\tR\x04role\"\xc7\x02\n" +
+	"\x04role\x18\x02 \x01(\tR\x04role\"\x9e\x02\n" +
 	"\n" +
 	"PresetInfo\x12\x19\n" +
 	"\bsso_mode\x18\x01 \x01(\tR\assoMode\x12\x1f\n" +
 	"\vmin_version\x18\x02 \x01(\tR\n" +
 	"minVersion\x12!\n" +
 	"\fpaid_edition\x18\x03 \x01(\tR\vpaidEdition\x12\x14\n" +
-	"\x05roles\x18\x04 \x03(\tR\x05roles\x12-\n" +
-	"\x12unavailable_reason\x18\x05 \x01(\tR\x11unavailableReason\x12\x1a\n" +
+	"\x05roles\x18\x04 \x03(\tR\x05roles\x12\x1a\n" +
 	"\bupstream\x18\x06 \x01(\tR\bupstream\x12'\n" +
 	"\x0fcredential_kind\x18\a \x01(\tR\x0ecredentialKind\x12!\n" +
 	"\fheader_check\x18\b \x01(\tR\vheaderCheck\x12-\n" +
-	"\x12credential_headers\x18\t \x03(\tR\x11credentialHeadersB\xea\x01\n" +
+	"\x12credential_headers\x18\t \x03(\tR\x11credentialHeadersJ\x04\b\x05\x10\x06B\xea\x01\n" +
 	"\x1ccom.werbot.connector.site.v1B\tSiteProtoP\x01Z<github.com/werbot/werbot/gen/werbot/connector/site/v1;sitev1\xa2\x02\x03WCS\xaa\x02\x18Werbot.Connector.Site.V1\xca\x02\x18Werbot\\Connector\\Site\\V1\xe2\x02$Werbot\\Connector\\Site\\V1\\GPBMetadata\xea\x02\x1bWerbot::Connector::Site::V1b\x06proto3"
 
 var (

@@ -3,6 +3,9 @@
   "display_name": "Argo CD",
   "sso_mode": "oidc",
   "inject": {"credential": "none"},
+  "oidc_redirect_path": "/auth/callback",
+  "role_map": {"target": "claim:groups"},
+  "launch_hint": "Create the OIDC client on this page. In Argo CD set url to the application address; use the issuer shown on this page, the client ID shown on this page, scopes openid email profile groups. Argo CD 3.1 or later: set enablePKCEAuthentication. Older: switch Require PKCE off here. The secret is shown once; Rotate secret makes a new one. Give groups rights in Argo CD RBAC. More: docs/idp.md.",
   "path_rules": [
     {"methods": ["POST"], "glob": "/api/v1/applications/*/sync", "class": "admin"},
     {"glob": "/api/v1/account/*/token", "class": "admin"}
