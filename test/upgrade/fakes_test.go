@@ -10,12 +10,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -56,7 +53,7 @@ type fakes struct {
 }
 
 // startFakes serves the fakes where only this host and its containers reach
-// them (hostGateway) and writes STAND_DIR.
+// them (p3stand.HostGateway) and writes STAND_DIR.
 func startFakes(t *testing.T) *fakes {
 	t.Helper()
 	f := &fakes{dir: t.TempDir(), roots: x509.NewCertPool(), hook: &p3stand.Receiver{}, hook2: &p3stand.Receiver{}}
@@ -86,7 +83,9 @@ func startFakes(t *testing.T) *fakes {
 	mcp.Handle("/", f.auth.Config.Handler)
 	byHost := map[string]http.Handler{mcpHost: mcp, idpHost: f.idp.Config.Handler, hookHost: f.hook, hook2Host: f.hook2, llmHost: http.HandlerFunc(f.complete)}
 
-	ln, err := tls.Listen("tcp", net.JoinHostPort(hostGateway(t), "0"), cfg)
+	host, err := p3stand.HostGateway(t.Context())
+	require.NoError(t, err)
+	ln, err := tls.Listen("tcp", net.JoinHostPort(host, "0"), cfg)
 	require.NoError(t, err)
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h, ok := byHost[strings.TrimSuffix(r.Host, ":443")]; ok {
@@ -100,26 +99,6 @@ func startFakes(t *testing.T) *fakes {
 	f.addr = ln.Addr().String()
 	f.write(t, "proxy.conf", fmt.Sprintf("events {}\nstream { server { listen 443; proxy_pass host.docker.internal:%d; } }\n", ln.Addr().(*net.TCPAddr).Port))
 	return f
-}
-
-// hostGateway is the address of this host that containers reach as
-// host.docker.internal (host-gateway) and other hosts do not: OrbStack passes
-// it on to the loopback address, on Linux it is the gateway of the docker
-// network bridge.
-func hostGateway(t *testing.T) string {
-	t.Helper()
-	if runtime.GOOS == "darwin" {
-		return "127.0.0.1"
-	}
-	out, err := exec.CommandContext(t.Context(), "docker", "network", "inspect", "bridge", "--format", "{{range .IPAM.Config}}{{println .Gateway}}{{end}}").Output()
-	require.NoError(t, err, "docker network inspect bridge")
-	for _, field := range strings.Fields(string(out)) {
-		if addr, err := netip.ParseAddr(field); err == nil && addr.Is4() && addr.IsPrivate() {
-			return field
-		}
-	}
-	t.Fatalf("the docker network bridge has no private IPv4 gateway (%q): the fakes have no address that only containers reach", out)
-	return ""
 }
 
 // write puts a file into STAND_DIR, readable for every user of a container.
