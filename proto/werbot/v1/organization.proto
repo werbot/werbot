@@ -144,7 +144,8 @@ message OrgExport {
   google.protobuf.Timestamp expires_at = 5; // end of the download; unset until the export is ready
   string requested_by = 6; // user id; empty: the user was deleted
   // Path for GET with the session cookie of an owner; other credentials are
-  // refused. Empty unless the export is ready.
+  // refused. Each request needs a fresh second factor, as StartExport does.
+  // Empty unless the export is ready.
   string download_url = 7;
   // More than 0: the export is NOT complete. This many recordings are not in the
   // archive; its manifest.json lists them with the reasons. Known once the

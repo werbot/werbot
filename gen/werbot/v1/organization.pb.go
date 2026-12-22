@@ -962,7 +962,8 @@ type OrgExport struct {
 	ExpiresAt   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`       // end of the download; unset until the export is ready
 	RequestedBy string                 `protobuf:"bytes,6,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"` // user id; empty: the user was deleted
 	// Path for GET with the session cookie of an owner; other credentials are
-	// refused. Empty unless the export is ready.
+	// refused. Each request needs a fresh second factor, as StartExport does.
+	// Empty unless the export is ready.
 	DownloadUrl string `protobuf:"bytes,7,opt,name=download_url,json=downloadUrl,proto3" json:"download_url,omitempty"`
 	// More than 0: the export is NOT complete. This many recordings are not in the
 	// archive; its manifest.json lists them with the reasons. Known once the

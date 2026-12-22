@@ -487,7 +487,8 @@ export type OrgExport = Message<"werbot.v1.OrgExport"> & {
 
   /**
    * Path for GET with the session cookie of an owner; other credentials are
-   * refused. Empty unless the export is ready.
+   * refused. Each request needs a fresh second factor, as StartExport does.
+   * Empty unless the export is ready.
    *
    * @generated from field: string download_url = 7;
    */
