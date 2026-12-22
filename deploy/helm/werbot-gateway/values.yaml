@@ -1,0 +1,25 @@
+# Werbot server URL the gateway enrolls with, for example https://werbot.example.com. Required.
+serverURL: ""
+
+# Pool join token of the Gateways page. Set exactly one of joinToken and existingSecret.
+# The token is spent on the first start; the identity then stays on the volume. A new token is needed
+# when the volume is lost, when a pod was down until its certificate expired (8 to 24 hours, depending
+# on its last renewal) and for every replica after the first when the token is single use. helm uninstall keeps the volume:
+# a reinstall uses the old identity and ignores the new token (kubectl delete pvc -l app.kubernetes.io/instance=<release> first).
+joinToken: ""
+# Name of a Secret that holds the token under the key WERBOT_GATEWAY_JOIN_TOKEN.
+existingSecret: ""
+
+image:
+  repository: ghcr.io/werbot/werbot # Enterprise: ghcr.io/werbot/werbot-ee
+  tag: "" # empty: v<appVersion> of the chart
+
+# Every replica enrolls on its own: the token needs max_uses of at least this number.
+replicas: 1
+
+persistence:
+  # Instance identity, pool host key and recording spool. The spool cap is 1 GiB by default, so the volume
+  # is larger. Kubernetes does not let helm upgrade change it: choose before the first install.
+  size: 2Gi
+
+resources: {}

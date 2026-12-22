@@ -1,0 +1,10 @@
+apiVersion: v2
+name: werbot-gateway
+description: Werbot SSH gateway pool member that enrolls with a Werbot server and reaches it over the relay
+type: application
+# the release job sets both when it packages the chart (helm package --version --app-version)
+version: 0.0.0
+appVersion: "0.0.0"
+home: https://werbot.com
+sources:
+  - https://github.com/werbot/werbot

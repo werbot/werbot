@@ -231,6 +231,15 @@ HOT_PKGS ?= ./internal/gateway/pgconnector/ ./internal/platform/sqlclass/pg/ ./i
 bench-hot:
 	HOT_BUDGET=1 go test -p 1 -count=1 -run '^TestHotPath' -v $(HOT_PKGS)
 
+# Chart checks (release-snapshot in CI; helm is not a dev tool, set HELM to a wrapper if it runs elsewhere):
+# deploy/helm/helm-check.sh lints, renders and checks every refusal of the values. HELM_CHART points a
+# mutation run at a copy of the chart.
+HELM ?= helm
+HELM_CHART ?= deploy/helm/werbot-gateway
+.PHONY: helm-check
+helm-check:
+	HELM='$(HELM)' sh deploy/helm/helm-check.sh $(HELM_CHART)
+
 # docs site (site/): Starlight pages synced from docs/; SITE_REF is the git ref the links to repo files point at
 SITE_REF ?= main
 site:
