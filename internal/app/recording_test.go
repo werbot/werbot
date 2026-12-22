@@ -22,6 +22,7 @@ import (
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
 	"github.com/werbot/werbot/internal/gateway/recorder"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/metrics"
@@ -127,9 +128,12 @@ func newOutageRig(t *testing.T) *outageRig {
 	require.NoError(t, err)
 	signer, err := session.LoadSigner(t.Context(), pool, box)
 	require.NoError(t, err)
+	keys, err := orgkey.New(t.Context(), pool, box)
+	require.NoError(t, err)
+	t.Cleanup(keys.Close)
 	g := &outageRig{pool: pool, sys: dbtest.SystemPool(t, pool), f: f, sid: f.StartSession(t, pool, f.MemberID),
 		store: &flakyStore{RecordingStore: recstore.NewFS(t.TempDir())}, sessions: session.New(pool)}
-	g.rec = session.NewRecordings(pool, g.store, "fs", signer, nil, nil)
+	g.rec = session.NewRecordings(pool, session.StaticStores(g.store, "fs"), keys, signer, nil, nil)
 	g.up = &ingestUploader{rec: g.rec, sessions: g.sessions, orgID: f.OrgID, instanceID: f.InstanceID}
 	sp, err := recorder.OpenSpool(t.TempDir(), g.up,
 		recorder.SpoolOptions{RetryMin: 10 * time.Millisecond, RetryMax: 50 * time.Millisecond}, slog.New(slog.DiscardHandler))

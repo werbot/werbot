@@ -158,7 +158,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.Credential.License = s.orgGrant
 	s.Gateways.PlanLimits = s.Limits
 	s.Stores = orglife.NewStores(keys, store, kind, safehttp.NewStreamClient(ownBucketConnect), s.allowOwnStorage)
-	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)
+	s.Recordings = session.NewRecordings(pool, s.Stores, keys, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
 	s.Sinks = audit.NewSinks(pool, keys, formats, s.SinkKinds, s.orgGrant)
@@ -212,7 +212,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Keys: keys, Formats: formats,
 		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},
-		cfg.AuditRetention, store, s.registries.Locks, s.Limits)...)
+		cfg.AuditRetention, store, s.Stores, s.registries.Locks, s.Limits)...)
 	orglife.RegisterReseal(workers, pool, keys, logger)
 	s.workers, s.periodic = workers, periodic
 	return s, nil

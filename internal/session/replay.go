@@ -55,7 +55,8 @@ func replayFile(name string) (id uuid.UUID, format string, ok bool) {
 // format of the session's recording is not found. The store is
 // read once into a temporary file while the chain is checked, so the bytes sent
 // are exactly the ones X-Werbot-Recording-Verified speaks for. An unfinished or
-// tampered recording is served as far as it goes with the header "false".
+// tampered recording is served as far as it goes with the header "false", of a
+// sealed one no byte that did not authenticate.
 // At most maxReplays run at once; the next gets 503 with Retry-After.
 // logger nil is slog.Default().
 func NewReplayHandler(svc *Service, rec *Recordings, logger *slog.Logger) http.Handler {
@@ -181,11 +182,17 @@ func (c *clientWriter) Write(p []byte) (int, error) {
 
 // replayError answers a failed replay: hidden or absent is 404, a recording
 // store outage (apperr.ErrUnavailable) is 503, anything else is 500 and logged
-// unless the client went away.
+// unless the client went away. A data key that cannot be used is named and was
+// logged already.
 func replayError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+	keyErr, noKey := errors.AsType[*keyError](err)
 	switch {
 	case errors.Is(err, apperr.ErrNotFound):
 		http.NotFound(w, r)
+	case noKey && errors.Is(err, apperr.ErrUnavailable):
+		http.Error(w, keyErr.text, http.StatusServiceUnavailable)
+	case noKey:
+		http.Error(w, keyErr.text, http.StatusInternalServerError)
 	case errors.Is(err, apperr.ErrUnavailable):
 		http.Error(w, "recording store unavailable, try again later", http.StatusServiceUnavailable)
 	default:

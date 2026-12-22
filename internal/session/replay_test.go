@@ -103,32 +103,39 @@ func TestReplayVisibility(t *testing.T) {
 func TestReplayTampered(t *testing.T) {
 	for name, tc := range map[string]struct {
 		tamper func(t *testing.T, e recEnv, dir string)
-		body   string // served as stored: exactly the bytes that failed verification
+		plain  string // a plain recording is served as stored: exactly the bytes that failed verification
+		sealed string // a sealed one up to the first chunk that does not open
 	}{
 		"chunk 1 overwritten": {func(t *testing.T, e recEnv, dir string) {
 			require.NoError(t, os.WriteFile(e.path(dir, 1), gzipOf(t, []byte("forged")), 0o600))
-		}, "chunk-0forgedchunk-2"},
+		}, "chunk-0forgedchunk-2", "chunk-0"},
 		"chunk 2 deleted": {func(t *testing.T, e recEnv, dir string) {
 			require.NoError(t, os.Remove(e.path(dir, 2)))
-		}, "chunk-0chunk-1"},
+		}, "chunk-0chunk-1", "chunk-0chunk-1"},
 		"chunk 0 deleted": {func(t *testing.T, e recEnv, dir string) {
 			require.NoError(t, os.Remove(e.path(dir, 0)))
-		}, ""},
+		}, "", ""},
 		"chunks 0 and 1 swapped": {func(t *testing.T, e recEnv, dir string) {
 			a, b := e.path(dir, 0), e.path(dir, 1)
 			require.NoError(t, os.Rename(a, a+".tmp"))
 			require.NoError(t, os.Rename(b, a))
 			require.NoError(t, os.Rename(a+".tmp", b))
-		}, "chunk-1chunk-0chunk-2"},
+		}, "chunk-1chunk-0chunk-2", ""},
 	} {
-		t.Run(name, func(t *testing.T) {
-			e, dir := finishedEnv(t)
-			tc.tamper(t, e, dir)
-			w := e.replay(t, e.as(e.f.OwnerID), castPath(e.sid))
-			assert.Equal(t, http.StatusOK, w.Code)
-			assert.Equal(t, "false", w.Header().Get(verifiedHeader))
-			assert.Equal(t, tc.body, w.Body.String())
-		})
+		for kind, body := range map[string]string{"plain": tc.plain, "sealed": tc.sealed} {
+			t.Run(name+"/"+kind, func(t *testing.T) {
+				e := newRecEnv(t)
+				if kind == "plain" {
+					e.legacy(t, e.sid, e.f.OrgID)
+				}
+				dir := e.record3(t)
+				tc.tamper(t, e, dir)
+				w := e.replay(t, e.as(e.f.OwnerID), castPath(e.sid))
+				assert.Equal(t, http.StatusOK, w.Code)
+				assert.Equal(t, "false", w.Header().Get(verifiedHeader))
+				assert.Equal(t, body, w.Body.String())
+			})
+		}
 	}
 }
 

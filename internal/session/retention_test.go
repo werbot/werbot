@@ -143,7 +143,7 @@ func TestRecordingRetentionOrgErrorContinues(t *testing.T) {
 func TestRegisterRecordingJobs(t *testing.T) {
 	pool, _ := dbtest.New(t)
 	workers := river.NewWorkers()
-	c, err := jobs.NewClient(pool, workers, session.RegisterRecordingJobs(workers, pool, nil, nil, nil, nil, slog.New(slog.DiscardHandler)), nil)
+	c, err := jobs.NewClient(pool, workers, session.RegisterRecordingJobs(workers, pool, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler)), nil)
 	require.NoError(t, err)
 	assert.True(t, c.PeriodicJobs().RemoveByID("recording.retention"))
 	assert.Equal(t, "recording.retention", session.RecordingRetentionArgs{}.Kind())

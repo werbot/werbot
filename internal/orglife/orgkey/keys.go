@@ -154,33 +154,47 @@ func (k *Keys) Open(ctx context.Context, orgID uuid.UUID, ciphertext []byte, key
 // of orgID, creating that one when the organization has none. It is for
 // writing; readers take OpenAEAD.
 //
+// keyID names the key of orgID, as Seal does. Store it with what the AEAD
+// seals: a reader that gets another one from OpenAEAD has another key, and
+// what does not open with it was not changed.
+//
 // It makes its own random nonce: pass nil as nonce to Seal and Open. The output
 // of Seal is nonce(12) || sealed, the input of Open. Seal at most 2^32 messages
 // per id. Never log the AEAD: it holds the derived key.
-func (k *Keys) AEAD(ctx context.Context, orgID uuid.UUID, purpose string, id uuid.UUID) (cipher.AEAD, error) {
+func (k *Keys) AEAD(ctx context.Context, orgID uuid.UUID, purpose string, id uuid.UUID) (a cipher.AEAD, keyID string, err error) {
 	return k.aead(ctx, orgID, purpose, id, true)
 }
 
 // OpenAEAD is AEAD for reading, with the same nonce rule: it never creates a
 // key, an organization without one is ErrNoKey.
-func (k *Keys) OpenAEAD(ctx context.Context, orgID uuid.UUID, purpose string, id uuid.UUID) (cipher.AEAD, error) {
+func (k *Keys) OpenAEAD(ctx context.Context, orgID uuid.UUID, purpose string, id uuid.UUID) (a cipher.AEAD, keyID string, err error) {
 	return k.aead(ctx, orgID, purpose, id, false)
 }
 
-func (k *Keys) aead(ctx context.Context, orgID uuid.UUID, purpose string, id uuid.UUID, create bool) (cipher.AEAD, error) {
+func (k *Keys) aead(ctx context.Context, orgID uuid.UUID, purpose string, id uuid.UUID, create bool) (a cipher.AEAD, keyID string, err error) {
 	key, err := k.key(ctx, orgID, create)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	derived, err := hkdf.Key(sha256.New, key.secret, nil, "werbot/"+purpose+"/v1/"+id.String(), keyLen)
 	if err != nil {
-		return nil, fmt.Errorf("orgkey: derive: %w", err)
+		return nil, "", fmt.Errorf("orgkey: derive: %w", err)
 	}
 	block, err := aes.NewCipher(derived)
 	if err != nil {
-		return nil, fmt.Errorf("orgkey: %w", err)
+		return nil, "", fmt.Errorf("orgkey: %w", err)
 	}
-	return cipher.NewGCMWithRandomNonce(block)
+	if a, err = cipher.NewGCMWithRandomNonce(block); err != nil {
+		return nil, "", fmt.Errorf("orgkey: %w", err)
+	}
+	return a, KeyIDPrefix + key.box.KeyID(), nil
+}
+
+// Check is nil when the key of orgID can be used, else the error that Open would
+// return for a value sealed with it. It creates no key.
+func (k *Keys) Check(ctx context.Context, orgID uuid.UUID) error {
+	_, err := k.key(ctx, orgID, false)
+	return err
 }
 
 // Forget drops the cached key of orgID, after the stored one was destroyed.

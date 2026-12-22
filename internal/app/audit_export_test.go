@@ -90,7 +90,7 @@ func TestAuditSinkKindsWired(t *testing.T) {
 // A querylog.ingest run ends before River could rescue it as stuck: a
 // rescued run next to the first could insert its rows twice (s24r4 M1).
 func TestQuerylogIngestTimeoutBelowRescue(t *testing.T) {
-	w := session.NewQuerylogWorker(nil, nil, nil)
+	w := session.NewQuerylogWorker(nil, nil, nil, nil)
 	assert.Less(t, cmp.Or(w.Timeout(&river.Job[session.QuerylogIngestArgs]{}), river.JobTimeoutDefault), jobs.RescueStuckJobsAfter)
 }
 

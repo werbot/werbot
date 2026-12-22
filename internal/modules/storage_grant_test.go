@@ -76,7 +76,7 @@ func TestRecordingLockFollowsPlan(t *testing.T) {
 	plans, src := planned(t, map[uuid.UUID]sdk.Plan{a: planOf(sdk.FeatureWORM), b: {}})
 	locks, hook := session.NewLocks(), &lockHook{}
 	var h sdk.Host
-	store := session.NewRecordings(nil, recstore.NewFS(t.TempDir()), "fs", nil, nil, nil).ModuleStore()
+	store := session.NewRecordings(nil, session.StaticStores(recstore.NewFS(t.TempDir()), "fs"), nil, nil, nil, nil).ModuleStore()
 	newTestHost(t, Config{Locks: locks, Recordings: store, Plans: plans}, grants{sdk.FeatureWORM: full}, lockModule(&h, hook))
 	locked := func(ctx context.Context, org uuid.UUID) bool {
 		t.Helper()

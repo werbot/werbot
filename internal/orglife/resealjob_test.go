@@ -191,6 +191,25 @@ func TestResealOrgKeyUnusable(t *testing.T) {
 	}
 }
 
+// TestResealKeyLostWithRecordings: sealed recordings alone tell that the key of
+// an organization was lost: no other one is made and its secrets stay as they
+// are. A plain recording does not tell so.
+func TestResealKeyLostWithRecordings(t *testing.T) {
+	r := newRig(t)
+	k := r.keys(t, r.box)
+	require.Positive(t, one[int](t, r, "SELECT count(*) FROM recording WHERE org_id = $1", r.b.ID))
+	require.Positive(t, r.exec(t, "UPDATE recording SET enc_version = 1, enc_key = 'org:00000000' WHERE org_id = $1", r.a.ID))
+	before := r.dump(t, r.a.ID)
+	_, err := Reseal(t.Context(), r.pool, k, r.a.ID)
+	require.ErrorIs(t, err, errOrgKey)
+	require.ErrorIs(t, err, orgkey.ErrNoKey)
+	assert.Equal(t, before, r.dump(t, r.a.ID))
+	assert.Zero(t, one[int](t, r, "SELECT count(*) FROM org_key WHERE org_id = $1", r.a.ID))
+	_, err = Reseal(t.Context(), r.pool, k, r.b.ID)
+	require.NoError(t, err)
+	r.requireMoved(t, k, r.b)
+}
+
 // TestResealWorker: a failure that can pass is repeated, at most resealTries
 // times in a row; a value that cannot be moved is reported by table, columns,
 // organization and number, never with its bytes, and waits a day.

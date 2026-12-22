@@ -215,7 +215,7 @@ func TestKeysSealBehindRead(t *testing.T) {
 	release := r.lockKeys(t)
 	read, sealing := make(chan error, 1), make(chan error, 1)
 	go func() {
-		_, err := k.OpenAEAD(t.Context(), r.a, orgkey.PurposeRecording, r.a)
+		_, _, err := k.OpenAEAD(t.Context(), r.a, orgkey.PurposeRecording, r.a)
 		read <- err
 	}()
 	r.waiting(t)

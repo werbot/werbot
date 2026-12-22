@@ -19,6 +19,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/session/dbq"
@@ -70,20 +71,21 @@ func (QuerylogIngestArgs) InsertOpts() river.InsertOpts {
 // QuerylogWorker writes the lines of a querylog chunk to query_event.
 type QuerylogWorker struct {
 	river.WorkerDefaults[QuerylogIngestArgs]
+	chunkAccess
 	pool   *pgxpool.Pool
-	store  RecordingStore
 	logger *slog.Logger
 }
 
 // NewQuerylogWorker returns the querylog.ingest worker.
-func NewQuerylogWorker(pool *pgxpool.Pool, store RecordingStore, logger *slog.Logger) *QuerylogWorker {
-	return &QuerylogWorker{pool: pool, store: store, logger: logger}
+func NewQuerylogWorker(pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, logger *slog.Logger) *QuerylogWorker {
+	return &QuerylogWorker{chunkAccess: chunkAccess{stores, keys}, pool: pool, logger: logger}
 }
 
 // Work reads the recording row in one short transaction, the store outside
 // any, then inserts the rows and completes the job in one transaction, so a
 // retry never inserts a line twice (Ruling G12). A recording that is gone
-// (retention) leaves nothing to do.
+// (retention) leaves nothing to do. One that cannot be read, also for its data
+// key, fails the job, which River repeats until it can.
 func (w *QuerylogWorker) Work(ctx context.Context, job *river.Job[QuerylogIngestArgs]) error {
 	a := job.Args
 	var rec dbq.QuerylogRecordingRow
@@ -97,7 +99,11 @@ func (w *QuerylogWorker) Work(ctx context.Context, job *river.Job[QuerylogIngest
 	if err != nil {
 		return err
 	}
-	raw, err := w.ownedLines(ctx, a, rec)
+	chunks, err := w.reader(ctx, a.Org, a.SessionID, storedChunks{rec.Store, rec.EncVersion, rec.EncKey, rec.ChunkVersions})
+	if err != nil {
+		return err
+	}
+	raw, err := w.ownedLines(ctx, a, rec, chunks)
 	if err != nil {
 		return err
 	}
@@ -128,8 +134,8 @@ var lineStart = []byte(`{"t":`)
 // ownedLines returns the lines chunk a.Chunk owns (Ruling G1): its bytes
 // without a leading continuation of an earlier chunk's line, and with an
 // unterminated last line completed from the next chunks.
-func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow) ([]byte, error) {
-	raw, err := w.chunk(ctx, a, rec, a.Chunk)
+func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, chunks *chunkReader) ([]byte, error) {
+	raw, err := chunks.inflated(ctx, a.Chunk)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +147,7 @@ func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, r
 		raw = raw[i+1:]
 	}
 	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
-		return w.completeLine(ctx, a, rec, raw)
+		return w.completeLine(ctx, a, rec, chunks, raw)
 	}
 	return raw, nil
 }
@@ -152,10 +158,10 @@ func (w *QuerylogWorker) ownedLines(ctx context.Context, a QuerylogIngestArgs, r
 // long line at recorder close and retries it through server outages. Once the
 // recording is finished (final_hash) or the session ended 24 h ago
 // (abandoned), the line is lost and dropped (Ruling T4-c).
-func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, raw []byte) ([]byte, error) {
+func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, chunks *chunkReader, raw []byte) ([]byte, error) {
 	start := bytes.LastIndexByte(raw, '\n') + 1
 	for next := a.Chunk + 1; next < int(rec.Chunks); next++ {
-		more, err := w.chunk(ctx, a, rec, next)
+		more, err := chunks.inflated(ctx, next)
 		if err != nil {
 			return nil, err
 		}
@@ -173,14 +179,13 @@ func (w *QuerylogWorker) completeLine(ctx context.Context, a QuerylogIngestArgs,
 	return raw[:start], nil
 }
 
-// chunk returns chunk seq at its stored version decompressed, at most maxReplayChunk bytes.
-func (w *QuerylogWorker) chunk(ctx context.Context, a QuerylogIngestArgs, rec dbq.QuerylogRecordingRow, seq int) ([]byte, error) {
-	rc, err := w.store.Get(ctx, a.Org, a.SessionID, seq, chunkVersion(rec.ChunkVersions, seq))
+// inflated returns chunk seq decompressed, at most maxReplayChunk bytes.
+func (r *chunkReader) inflated(ctx context.Context, seq int) ([]byte, error) {
+	gz, err := r.read(ctx, seq)
 	if err != nil {
 		return nil, fmt.Errorf("recording store: %w", err)
 	}
-	defer rc.Close()
-	zr, err := gzip.NewReader(rc)
+	zr, err := gzip.NewReader(bytes.NewReader(gz))
 	if err != nil {
 		return nil, fmt.Errorf("recording chunk %d: %w", seq, err)
 	}

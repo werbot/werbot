@@ -224,8 +224,7 @@ func (s *Sinks) storedErr(ctx context.Context, org uuid.UUID, err error) error {
 	case !lost(err):
 		return fmt.Errorf("%w: %w", err, apperr.ErrFailedPrecondition)
 	}
-	// Only a check of the data key: it creates none, and nothing is opened with it.
-	_, keyErr := s.keys.OpenAEAD(ctx, org, "audit-sink-check", uuid.Nil)
+	keyErr := s.keys.Check(ctx, org)
 	switch {
 	case keyErr == nil, errors.Is(keyErr, orgkey.ErrNoKey):
 		return fmt.Errorf("%w; enter the whole secret again: %w", err, apperr.ErrFailedPrecondition)

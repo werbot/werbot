@@ -2,12 +2,14 @@ package tunnel
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
 func dbStart(dbName string) *gatewayv1.StartSessionRequest {
@@ -42,20 +44,28 @@ func TestTunnelStartSessionDBName(t *testing.T) {
 }
 
 // A recording that cannot begin ends the new session with "error" and answers
-// Unavailable: no session runs unrecorded.
+// Unavailable, whatever the failure is: no session runs unrecorded.
 func TestTunnelBeginFailureEndsSession(t *testing.T) {
-	f := newFake()
-	f.owned = true
-	d := f.deps()
-	d.Recordings = &beginIngest{fakeIngest: &f.ingest, err: errors.New("database down")}
-	h, gctx, g := handlerFor(d)
-	_, err := h.StartSession(gctx, connect.NewRequest(dbStart("app")))
-	wantCode(t, err, connect.CodeUnavailable, "")
-	if len(f.ends) != 1 {
-		t.Fatalf("ends %+v, want one", f.ends)
-	}
-	if e := f.ends[0]; e.id != f.sessionID || e.reason != "error" || e.orgID != g.OrgID || e.instanceID != g.InstanceID {
-		t.Fatalf("end %+v, want session %v ended with error by its instance", e, f.sessionID)
+	for name, failure := range map[string]error{
+		"database":   errors.New("database down"),
+		"key":        fmt.Errorf("the encryption key of the organization cannot be read: %w", apperr.ErrResourceExhausted),
+		"own bucket": fmt.Errorf("recording store: busy: %w", apperr.ErrUnavailable),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake()
+			f.owned = true
+			d := f.deps()
+			d.Recordings = &beginIngest{fakeIngest: &f.ingest, err: failure}
+			h, gctx, g := handlerFor(d)
+			_, err := h.StartSession(gctx, connect.NewRequest(dbStart("app")))
+			wantCode(t, err, connect.CodeUnavailable, "recording unavailable")
+			if len(f.ends) != 1 {
+				t.Fatalf("ends %+v, want one", f.ends)
+			}
+			if e := f.ends[0]; e.id != f.sessionID || e.reason != "error" || e.orgID != g.OrgID || e.instanceID != g.InstanceID {
+				t.Fatalf("end %+v, want session %v ended with error by its instance", e, f.sessionID)
+			}
+		})
 	}
 }
 

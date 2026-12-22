@@ -128,8 +128,8 @@ func (q *Queries) ConsumeStreamTicket(ctx context.Context, id uuid.UUID) (Stream
 }
 
 const createRecording = `-- name: CreateRecording :exec
-INSERT INTO recording (session_id, org_id, store, format)
-VALUES ($1, $2, $3, $4)
+INSERT INTO recording (session_id, org_id, store, format, enc_version, enc_key)
+VALUES ($1, $2, $3, $4, 1, $5)
 ON CONFLICT DO NOTHING
 `
 
@@ -138,15 +138,18 @@ type CreateRecordingParams struct {
 	OrgID     uuid.UUID
 	Store     string
 	Format    string
+	EncKey    *string
 }
 
-// The first call fixes the format; a later one keeps it.
+// The first call fixes the format, the store, that the chunks are sealed
+// (enc_version 1) and with which key; a later one keeps them.
 func (q *Queries) CreateRecording(ctx context.Context, arg CreateRecordingParams) error {
 	_, err := q.db.Exec(ctx, createRecording,
 		arg.SessionID,
 		arg.OrgID,
 		arg.Store,
 		arg.Format,
+		arg.EncKey,
 	)
 	return err
 }
@@ -335,7 +338,7 @@ func (q *Queries) FinishRecording(ctx context.Context, arg FinishRecordingParams
 }
 
 const getRecording = `-- name: GetRecording :one
-SELECT store, chunks, bytes, final_hash, manifest_signature, chunk_versions
+SELECT store, chunks, bytes, final_hash, manifest_signature, chunk_versions, enc_version, enc_key
 FROM recording
 WHERE session_id = $1 AND org_id = $2
 `
@@ -352,6 +355,8 @@ type GetRecordingRow struct {
 	FinalHash         []byte
 	ManifestSignature []byte
 	ChunkVersions     []string
+	EncVersion        int16
+	EncKey            *string
 }
 
 func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (GetRecordingRow, error) {
@@ -364,6 +369,8 @@ func (q *Queries) GetRecording(ctx context.Context, arg GetRecordingParams) (Get
 		&i.FinalHash,
 		&i.ManifestSignature,
 		&i.ChunkVersions,
+		&i.EncVersion,
+		&i.EncKey,
 	)
 	return i, err
 }
@@ -674,7 +681,7 @@ func (q *Queries) LiveAgentRun(ctx context.Context, arg LiveAgentRunParams) (boo
 }
 
 const lockRecording = `-- name: LockRecording :one
-SELECT chunks, bytes, last_hash, final_hash, format
+SELECT chunks, bytes, last_hash, final_hash, format, store, enc_version, enc_key
 FROM recording
 WHERE session_id = $1 AND org_id = $2
 FOR UPDATE
@@ -686,11 +693,14 @@ type LockRecordingParams struct {
 }
 
 type LockRecordingRow struct {
-	Chunks    int32
-	Bytes     int64
-	LastHash  []byte
-	FinalHash []byte
-	Format    string
+	Chunks     int32
+	Bytes      int64
+	LastHash   []byte
+	FinalHash  []byte
+	Format     string
+	Store      string
+	EncVersion int16
+	EncKey     *string
 }
 
 // The row lock orders concurrent ingest of one session across server replicas.
@@ -703,6 +713,9 @@ func (q *Queries) LockRecording(ctx context.Context, arg LockRecordingParams) (L
 		&i.LastHash,
 		&i.FinalHash,
 		&i.Format,
+		&i.Store,
+		&i.EncVersion,
+		&i.EncKey,
 	)
 	return i, err
 }
@@ -978,7 +991,7 @@ func (q *Queries) PendingTerminations(ctx context.Context, arg PendingTerminatio
 }
 
 const querylogRecording = `-- name: QuerylogRecording :one
-SELECT r.chunks, r.chunk_versions, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+SELECT r.chunks, r.chunk_versions, r.final_hash, r.store, r.enc_version, r.enc_key, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.session_id = $1 AND r.org_id = $2
@@ -993,6 +1006,9 @@ type QuerylogRecordingRow struct {
 	Chunks        int32
 	ChunkVersions []string
 	FinalHash     []byte
+	Store         string
+	EncVersion    int16
+	EncKey        *string
 	StartedAt     time.Time
 	Abandoned     bool
 }
@@ -1006,6 +1022,9 @@ func (q *Queries) QuerylogRecording(ctx context.Context, arg QuerylogRecordingPa
 		&i.Chunks,
 		&i.ChunkVersions,
 		&i.FinalHash,
+		&i.Store,
+		&i.EncVersion,
+		&i.EncKey,
 		&i.StartedAt,
 		&i.Abandoned,
 	)
@@ -1102,6 +1121,18 @@ func (q *Queries) ResourceIDsByName(ctx context.Context, arg ResourceIDsByNamePa
 		return nil, err
 	}
 	return items, nil
+}
+
+const sealedRecordingExists = `-- name: SealedRecordingExists :one
+SELECT EXISTS (SELECT 1 FROM recording WHERE org_id = $1 AND enc_version = 1)
+`
+
+// Whether the organization has a recording sealed with its data key.
+func (q *Queries) SealedRecordingExists(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, sealedRecordingExists, orgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const sessionInOrg = `-- name: SessionInOrg :one

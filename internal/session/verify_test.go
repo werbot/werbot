@@ -3,10 +3,13 @@ package session_test
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,13 +22,19 @@ import (
 // finishedEnv is a recEnv over a directory store with 3 ingested chunks, finished.
 func finishedEnv(t *testing.T) (e recEnv, dir string) {
 	t.Helper()
-	dir = t.TempDir()
 	e = newRecEnv(t)
+	return e, e.record3(t)
+}
+
+// record3 finishes the recording of e with 3 chunks in a new directory store.
+func (e recEnv) record3(t *testing.T) (dir string) {
+	t.Helper()
+	dir = t.TempDir()
 	e.store.RecordingStore = recstore.NewFS(dir)
 	gz, hashes := makeChunks(t, 3)
 	e.ingestAll(t, gz, hashes)
 	require.NoError(t, e.finish(t, 3, sumLen(gz), hashes[2]))
-	return e, dir
+	return dir
 }
 
 func (e recEnv) verify(t *testing.T) session.Verification {
@@ -117,17 +126,30 @@ func TestVerifyReasonOrder(t *testing.T) {
 
 func TestVerifyStoreKindMismatch(t *testing.T) {
 	e, _ := finishedEnv(t)
-	s3 := session.NewRecordings(e.pool, e.store, "s3", e.signer, nil, nil)
+	s3 := session.NewRecordings(e.pool, onlyKind{session.StaticStores(e.store, "s3"), "s3"}, e.keys, e.signer, nil, nil)
 	_, err := s3.Verify(t.Context(), e.f.Principal(e.f.OwnerID), e.sid)
 	require.ErrorIs(t, err, apperr.ErrUnavailable)
 	assert.ErrorContains(t, err, `kept in "fs" store`)
+}
+
+// onlyKind is a server configured for one kind of store.
+type onlyKind struct {
+	session.Stores
+	kind string
+}
+
+func (s onlyKind) For(ctx context.Context, orgID uuid.UUID, kind string, encVersion int16) (session.RecordingStore, error) {
+	if kind != s.kind {
+		return nil, fmt.Errorf("recording kept in %q store, server configured for %q: %w", kind, s.kind, apperr.ErrUnavailable)
+	}
+	return s.Stores.For(ctx, orgID, kind, encVersion)
 }
 
 // A server built without a signer cannot check a finished recording: it answers
 // Unavailable instead of panicking.
 func TestVerifyWithoutSigner(t *testing.T) {
 	e, _ := finishedEnv(t)
-	unsigned := session.NewRecordings(e.pool, e.store, "fs", nil, nil, nil)
+	unsigned := session.NewRecordings(e.pool, session.StaticStores(e.store, "fs"), e.keys, nil, nil, nil)
 	_, err := unsigned.Verify(t.Context(), e.f.Principal(e.f.OwnerID), e.sid)
 	require.ErrorIs(t, err, apperr.ErrUnavailable)
 }

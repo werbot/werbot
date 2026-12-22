@@ -135,19 +135,16 @@ func (r *resealer) count(ctx context.Context, tx pgx.Tx, c SealedColumn) (n int,
 	return n, err
 }
 
-// keyNotLost refuses an organization that has values under a key of its own
-// but no key: its row was lost and may come back from a backup. Sealing would
-// make another key in its place. The values are read first: whoever stores the
-// first one has committed the key before.
+// keyNotLost refuses an organization that has values or recordings under a key
+// of its own but no key: its row was lost and may come back from a backup.
+// Sealing would make another key in its place. They are read first: whoever
+// stores the first one has committed the key before.
 func (r *resealer) keyNotLost(ctx context.Context, tx pgx.Tx, cols []SealedColumn) error {
-	used, stored := false, false
-	for i := 0; i < len(cols) && !used; i++ {
-		c := cols[i]
-		if err := tx.QueryRow(ctx, fmt.Sprintf("SELECT EXISTS (SELECT 1 FROM %s WHERE org_id = $1 AND %s LIKE $2)", c.table(), c.keyID()),
-			r.org, orgkey.KeyIDPrefix+"%").Scan(&used); err != nil {
-			return err
-		}
+	used, err := r.keyUsed(ctx, tx, cols)
+	if err != nil {
+		return err
 	}
+	var stored bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM org_key WHERE org_id = $1)", r.org).Scan(&stored); err != nil {
 		return err
 	}
@@ -155,6 +152,19 @@ func (r *resealer) keyNotLost(ctx context.Context, tx pgx.Tx, cols []SealedColum
 		return keyErr(orgkey.ErrNoKey)
 	}
 	return nil
+}
+
+// keyUsed reports whether something is sealed with a key of r.org: a value of
+// cols or the chunks of a recording.
+func (r *resealer) keyUsed(ctx context.Context, tx pgx.Tx, cols []SealedColumn) (used bool, err error) {
+	for _, c := range cols {
+		if err := tx.QueryRow(ctx, fmt.Sprintf("SELECT EXISTS (SELECT 1 FROM %s WHERE org_id = $1 AND %s LIKE $2)", c.table(), c.keyID()),
+			r.org, orgkey.KeyIDPrefix+"%").Scan(&used); err != nil || used {
+			return used, err
+		}
+	}
+	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM recording WHERE org_id = $1 AND enc_version = 1)", r.org).Scan(&used)
+	return used, err
 }
 
 // column moves the values of c, in passes: rows that were locked, or were

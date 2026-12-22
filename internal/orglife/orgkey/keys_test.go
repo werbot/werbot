@@ -162,17 +162,19 @@ func TestKeysAEAD(t *testing.T) {
 	r := newRig(t)
 	k, reader := r.replica(t, r.box), r.replica(t, r.box)
 	id, aad := uuid.New(), []byte("position")
-	w, err := k.AEAD(t.Context(), r.a, orgkey.PurposeRecording, id)
+	w, keyID, err := k.AEAD(t.Context(), r.a, orgkey.PurposeRecording, id)
 	require.NoError(t, err)
 	ct := sealWith(w, "chunk", aad)
 	assert.Len(t, ct, 12+len("chunk")+16)
 	assert.NotEqual(t, ct[:12], sealWith(w, "chunk", aad)[:12])
+	assert.Equal(t, seal(t, k, r.a, "by Seal").keyID, keyID)
 	seal(t, k, r.b, "gives B a key")
 
 	open := func(org uuid.UUID, purpose string, id uuid.UUID, aad []byte) ([]byte, error) {
 		t.Helper()
-		a, err := reader.OpenAEAD(t.Context(), org, purpose, id)
+		a, gotID, err := reader.OpenAEAD(t.Context(), org, purpose, id)
 		require.NoError(t, err)
+		assert.Equal(t, org == r.a, gotID == keyID, "the id names the key of the organization")
 		return a.Open(nil, nil, ct, aad)
 	}
 	got, err := open(r.a, orgkey.PurposeRecording, id, aad)
@@ -255,4 +257,22 @@ func TestKeysRewrap(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, changed)
 	assert.Empty(t, r.row(t, none))
+}
+
+// TestKeysCheck: Check answers whether the key can be used, as Open would, and
+// makes none.
+func TestKeysCheck(t *testing.T) {
+	r := newRig(t)
+	require.ErrorIs(t, r.replica(t, r.box).Check(t.Context(), r.a), orgkey.ErrNoKey)
+	assert.Empty(t, r.row(t, r.a))
+	seal(t, r.replica(t, r.box), r.a, "x")
+	seal(t, r.replica(t, r.box), r.b, "x")
+	k := r.replica(t, r.box)
+	require.NoError(t, k.Check(t.Context(), r.a))
+	require.ErrorIs(t, r.replica(t, newBox(t, 9)).Check(t.Context(), r.a), secretbox.ErrUnknownKey)
+	r.deleteKey(t, r.a)
+	k.Forget(r.a)
+	require.ErrorIs(t, k.Check(t.Context(), r.a), orgkey.ErrNoKey)
+	assert.Empty(t, r.row(t, r.a))
+	require.NoError(t, k.Check(t.Context(), r.b))
 }

@@ -69,7 +69,7 @@ func TestKeysFormat(t *testing.T) {
 		orgkey.PurposeRecording: {exampleRecording, "a chunk"},
 		orgkey.PurposeExport:    {exampleExport, "a segment"},
 	} {
-		a, err := k.AEAD(t.Context(), org, purpose, id)
+		a, _, err := k.AEAD(t.Context(), org, purpose, id)
 		require.NoError(t, err)
 		got, err := a.Open(nil, nil, unhex(t, ex.sealed), aad)
 		require.NoError(t, err, purpose)

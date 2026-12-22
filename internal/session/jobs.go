@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
@@ -79,12 +80,14 @@ func RegisterJobs(workers *river.Workers, s *Service, started time.Time) []*rive
 
 // RegisterRecordingJobs adds the querylog.ingest, recording.lock and
 // recording.retention workers and returns the daily recording.retention
-// periodic job for jobs.NewClient. It takes the store and locks, not
+// periodic job for jobs.NewClient. It takes the stores and locks, not
 // Recordings: Recordings needs the River client, which needs these workers.
+// stores and keys read the chunks of querylog.ingest; retention deletes from
+// store.
 // keep has the plans of the organizations (nil: none); reg, when not nil, gets
 // werbot_recording_retention_skipped_total.
-func RegisterRecordingJobs(workers *river.Workers, pool *pgxpool.Pool, store RecordingStore, locks *Locks, keep PlanKeep, reg *metrics.Registry, logger *slog.Logger) []*river.PeriodicJob {
-	river.AddWorker(workers, NewQuerylogWorker(pool, store, logger))
+func RegisterRecordingJobs(workers *river.Workers, pool *pgxpool.Pool, store RecordingStore, stores Stores, keys *orgkey.Keys, locks *Locks, keep PlanKeep, reg *metrics.Registry, logger *slog.Logger) []*river.PeriodicJob {
+	river.AddWorker(workers, NewQuerylogWorker(pool, stores, keys, logger))
 	river.AddWorker(workers, &recordingLockWorker{pool: pool, locks: locks})
 	river.AddWorker(workers, &recordingRetentionWorker{pool: pool, store: store, locks: locks, keep: keep, metrics: reg})
 	return []*river.PeriodicJob{

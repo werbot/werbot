@@ -18,7 +18,7 @@ import (
 	"github.com/werbot/werbot/internal/session"
 )
 
-func key(t *testing.T) []byte {
+func key(t testing.TB) []byte {
 	t.Helper()
 	k := make([]byte, 32)
 	_, err := rand.Read(k)

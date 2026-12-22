@@ -33,7 +33,7 @@ func TestModuleStore(t *testing.T) {
 	require.Len(t, found, 1)
 	assert.Equal(t, e.sid, found[0].SessionID)
 
-	fs := session.NewRecordings(e.pool, recstore.NewFS(t.TempDir()), "fs", e.signer, nil, nil).ModuleStore()
+	fs := session.NewRecordings(e.pool, session.StaticStores(recstore.NewFS(t.TempDir()), "fs"), e.keys, e.signer, nil, nil).ModuleStore()
 	assert.Equal(t, "fs", fs.Kind())
 	_, err = fs.LockConfig(ctx)
 	require.ErrorIs(t, err, recordings.ErrLockUnsupported)

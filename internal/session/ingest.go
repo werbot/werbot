@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/werbot/werbot/internal/connector"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/dbx"
@@ -24,102 +25,125 @@ const MaxChunkGz = 128 << 10
 
 // Recordings ingests the chunks of session recordings and signs finished ones.
 type Recordings struct {
+	chunkAccess
 	pool   *pgxpool.Pool
-	store  RecordingStore
-	kind   string // recording.store: "fs" | "s3"
 	signer *Signer
 	jobs   JobInserter // nil: querylog chunks are not ingested into query_event
 	locks  *Locks      // nil: no recording.lock
 }
 
-// NewRecordings returns Recordings writing chunks to store of kind storeKind;
-// jobs enqueues querylog.ingest for each accepted querylog chunk, nil none,
-// and recording.lock for each finished recording while locks has hooks
+// NewRecordings returns Recordings that write chunks to stores, sealed with
+// keys; jobs enqueues querylog.ingest for each accepted querylog chunk, nil
+// none, and recording.lock for each finished recording while locks has hooks
 // (locks with hooks need jobs).
-func NewRecordings(pool *pgxpool.Pool, store RecordingStore, storeKind string, signer *Signer, jobs JobInserter, locks *Locks) *Recordings {
-	return &Recordings{pool: pool, store: store, kind: storeKind, signer: signer, jobs: jobs, locks: locks}
+func NewRecordings(pool *pgxpool.Pool, stores Stores, keys *orgkey.Keys, signer *Signer, jobs JobInserter, locks *Locks) *Recordings {
+	return &Recordings{chunkAccess: chunkAccess{stores, keys}, pool: pool, signer: signer, jobs: jobs, locks: locks}
 }
 
-// Begin opens the recording of a session whose resource type records its kind
-// as querylog, or of an SFTP session, so the recording has its format before
-// the first chunk; a repeat is a no-op. Other recordings are asciicast, opened
-// by IngestChunk. A session outside orgID or without its resource is
-// apperr.ErrNotFound.
-func (r *Recordings) Begin(ctx context.Context, orgID, sessionID uuid.UUID) error {
-	return dbx.InOrg(ctx, r.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
-		st := newStore(tx)
-		s, err := st.SessionResourceType(ctx, dbq.SessionResourceTypeParams{ID: sessionID, OrgID: orgID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("session not found: %w", apperr.ErrNotFound)
-		}
-		if err != nil {
-			return err
-		}
-		if !logsQueries(s) {
-			return nil
-		}
-		return st.CreateRecording(ctx, dbq.CreateRecordingParams{SessionID: sessionID, OrgID: orgID, Store: r.kind,
-			Format: connector.RecordQuerylog})
-	})
-}
-
-// logsQueries reports whether session s is recorded as querylog: its type
-// records its kind, as querylog or, for an SFTP session (an exec of
-// connector.SFTPCommand on a type with an sftp action), as the gateway logs
-// its operations (Ruling G16).
-func logsQueries(s dbq.SessionResourceTypeRow) bool {
-	t, ok := connector.Lookup(s.Type)
-	if !ok || !t.Records(connector.Kind(s.Kind)) {
-		return false
-	}
-	if t.RecordFormat == connector.RecordQuerylog {
-		return true
-	}
-	_, sftp := t.SFTPAction()
-	return sftp && s.Kind == string(connector.KindExec) && s.Command != nil && *s.Command == connector.SFTPCommand
-}
-
-// IngestChunk stores chunk seq of a session served by instanceID. A seq that
-// was already accepted is apperr.ErrAlreadyExists and keeps the stored object;
-// a store failure is apperr.ErrUnavailable and leaves nothing committed.
+// IngestChunk stores chunk seq of a session served by instanceID, sealed with
+// the data key that the recording began with, unless a server before 1.3 began
+// it. A seq that was already accepted is apperr.ErrAlreadyExists and keeps the
+// stored object. Any other failure leaves nothing committed, and the gateway
+// keeps the chunk and tries again: apperr.ErrResourceExhausted is one of the data
+// key or of the own bucket of the organization, on which the gateway goes on with
+// its other sessions; apperr.ErrUnavailable is one of the database or of the
+// storage of the installation. The hash chain is that of the chunks as sent.
 func (r *Recordings) IngestChunk(ctx context.Context, orgID, instanceID, sessionID uuid.UUID, seq int, hash, gz []byte) error {
+	release, err := r.stores.Acquire(ctx, orgID)
+	if err != nil {
+		return writing.storesFailure(ctx, orgID, err)
+	}
+	defer release()
+	// Asked before the transaction, which would wait for it. A failure counts only
+	// where the key is used: a plain recording needs none.
+	var first beginning
+	if seq == 0 {
+		first = r.begin(ctx, orgID, sessionID, connector.RecordAsciicast)
+	} else {
+		first.key = r.key(ctx, orgID, sessionID)
+	}
 	return dbx.InOrg(ctx, r.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		if err := checkInstance(ctx, st, orgID, instanceID, sessionID); err != nil {
 			return err
 		}
-		if err := st.CreateRecording(ctx, dbq.CreateRecordingParams{SessionID: sessionID, OrgID: orgID, Store: r.kind,
-			Format: connector.RecordAsciicast}); err != nil {
-			return err
-		}
-		rec, err := st.LockRecording(ctx, dbq.LockRecordingParams{SessionID: sessionID, OrgID: orgID})
+		rec, err := lockForChunk(ctx, st, orgID, sessionID, seq, first)
 		if err != nil {
 			return err
 		}
-		switch chunks := int(rec.Chunks); {
-		case seq < 0:
-			return fmt.Errorf("recording chunk %d: negative seq: %w", seq, apperr.ErrInvalidArgument)
-		case seq < chunks:
-			return fmt.Errorf("recording chunk %d: %w", seq, apperr.ErrAlreadyExists)
-		case rec.FinalHash != nil:
-			return fmt.Errorf("recording chunk %d: recording finished: %w", seq, apperr.ErrFailedPrecondition)
-		case seq > chunks:
-			return fmt.Errorf("recording chunk %d: expected seq %d: %w", seq, chunks, apperr.ErrFailedPrecondition)
-		case len(gz) == 0 || len(gz) > MaxChunkGz:
-			return fmt.Errorf("recording chunk %d: size %d outside 1..%d: %w", seq, len(gz), MaxChunkGz, apperr.ErrInvalidArgument)
-		case !bytes.Equal(hashchain.Next(rec.LastHash, gz), hash):
-			return fmt.Errorf("recording chunk %d: hash breaks the chain: %w", seq, apperr.ErrInvalidArgument)
+		if err := checkChunk(rec, seq, hash, gz); err != nil {
+			return err
+		}
+		obj := gz
+		if rec.EncVersion != encPlain {
+			aead, err := first.key.of(rec.EncKey)
+			if err != nil {
+				return writing.keyFailure(ctx, orgID, err)
+			}
+			obj = sealChunk(aead, orgID, sessionID, seq, gz)
 		}
 		// ponytail: Put runs inside the row-locked tx, so a slow store holds a pool
 		// connection and the recording row lock for its duration (bounded by the
-		// gateway's 10 s unary deadline); stage 7a measures it under load.
-		version, err := r.store.Put(ctx, orgID, sessionID, seq, gz)
+		// gateway's 10 s unary deadline, an own bucket by Acquire and
+		// requestLimit); stage 7a measures it under load.
+		version, err := r.upload(ctx, orgID, rec, func(ctx context.Context, store RecordingStore) (string, error) {
+			return store.Put(ctx, orgID, sessionID, seq, obj)
+		})
 		if err != nil {
-			return fmt.Errorf("recording store: %w: %w", apperr.ErrUnavailable, err)
+			return err
 		}
 		return r.appendChunk(ctx, tx, st, rec.Format, seq, dbq.AppendRecordingChunkParams{
 			Size: int64(len(gz)), LastHash: hash, Version: version, SessionID: sessionID, OrgID: orgID})
 	})
+}
+
+// lockForChunk returns the locked recording row of chunk seq. Chunk 0 creates
+// it as first says unless it exists; without a row, first.err is the error. A
+// later chunk without a row gets the zero row, which expects chunk 0.
+func lockForChunk(ctx context.Context, st *dbq.Queries, orgID, sessionID uuid.UUID, seq int, first beginning) (rec dbq.LockRecordingRow, err error) {
+	if seq == 0 && first.err == nil {
+		if err := st.CreateRecording(ctx, first.row); err != nil {
+			return rec, err
+		}
+	}
+	rec, err = st.LockRecording(ctx, dbq.LockRecordingParams{SessionID: sessionID, OrgID: orgID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbq.LockRecordingRow{}, first.err
+	}
+	return rec, err
+}
+
+// checkChunk is nil when gz with the chain hash hash is the next chunk of rec.
+func checkChunk(rec dbq.LockRecordingRow, seq int, hash, gz []byte) error {
+	switch chunks := int(rec.Chunks); {
+	case seq < 0:
+		return fmt.Errorf("recording chunk %d: negative seq: %w", seq, apperr.ErrInvalidArgument)
+	case seq < chunks:
+		return fmt.Errorf("recording chunk %d: %w", seq, apperr.ErrAlreadyExists)
+	case rec.FinalHash != nil:
+		return fmt.Errorf("recording chunk %d: recording finished: %w", seq, apperr.ErrFailedPrecondition)
+	case seq > chunks:
+		return fmt.Errorf("recording chunk %d: expected seq %d: %w", seq, chunks, apperr.ErrFailedPrecondition)
+	case len(gz) == 0 || len(gz) > MaxChunkGz:
+		return fmt.Errorf("recording chunk %d: size %d outside 1..%d: %w", seq, len(gz), MaxChunkGz, apperr.ErrInvalidArgument)
+	case !bytes.Equal(hashchain.Next(rec.LastHash, gz), hash):
+		return fmt.Errorf("recording chunk %d: hash breaks the chain: %w", seq, apperr.ErrInvalidArgument)
+	}
+	return nil
+}
+
+// upload runs put on the store that recording rec began in.
+func (r *Recordings) upload(ctx context.Context, orgID uuid.UUID, rec dbq.LockRecordingRow, put func(context.Context, RecordingStore) (string, error)) (version string, err error) {
+	ctx, cancel := requestLimit(ctx, rec.Store)
+	defer cancel()
+	store, err := r.stores.For(ctx, orgID, rec.Store, rec.EncVersion)
+	if err != nil {
+		return "", writing.storesFailure(ctx, orgID, err)
+	}
+	if version, err = put(ctx, store); err != nil {
+		return "", writing.requestFailure(ctx, orgID, rec.Store, err)
+	}
+	return version, nil
 }
 
 // appendChunk counts chunk seq on the recording row and, for a querylog
@@ -139,13 +163,18 @@ func (r *Recordings) appendChunk(ctx context.Context, tx pgx.Tx, st *dbq.Queries
 // FinishRecording checks the gateway's totals against the ingested chain,
 // signs the manifest, stores it as the manifest object, audits
 // "recording.finish" and, while lock hooks exist, queues recording.lock. A
-// repeat with the same final hash is a no-op. Without a signer, or when the
-// manifest object cannot be stored, it is apperr.ErrUnavailable and nothing
-// is finished: the gateway retries.
+// repeat with the same final hash is a no-op. Without a signer it is
+// apperr.ErrUnavailable, and a manifest object that cannot be stored is an error
+// as in IngestChunk; then nothing is finished: the gateway retries.
 func (r *Recordings) FinishRecording(ctx context.Context, orgID, instanceID, sessionID uuid.UUID, chunks int, size int64, finalHash []byte) error {
 	if r.signer == nil {
 		return fmt.Errorf("recording signer not loaded: %w", apperr.ErrUnavailable)
 	}
+	release, err := r.stores.Acquire(ctx, orgID)
+	if err != nil {
+		return writing.storesFailure(ctx, orgID, err)
+	}
+	defer release()
 	return dbx.InOrg(ctx, r.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		st := newStore(tx)
 		if err := checkInstance(ctx, st, orgID, instanceID, sessionID); err != nil {
@@ -158,31 +187,41 @@ func (r *Recordings) FinishRecording(ctx context.Context, orgID, instanceID, ses
 		if err != nil {
 			return err
 		}
-		if rec.FinalHash != nil {
-			if bytes.Equal(rec.FinalHash, finalHash) {
-				return nil
-			}
-			return fmt.Errorf("recording finished with another hash: %w", apperr.ErrFailedPrecondition)
+		if done, err := checkTotals(rec, chunks, size, finalHash); err != nil || done {
+			return err
 		}
-		if rec.Chunks == 0 || int(rec.Chunks) != chunks || rec.Bytes != size || !bytes.Equal(rec.LastHash, finalHash) {
-			return fmt.Errorf("recording mismatch: server has %d chunks, %d bytes: %w", rec.Chunks, rec.Bytes, apperr.ErrFailedPrecondition)
-		}
-		return r.seal(ctx, tx, orgID, instanceID, sessionID, NewManifest(sessionID, chunks, size, finalHash), finalHash)
+		return r.seal(ctx, tx, orgID, instanceID, sessionID, NewManifest(sessionID, chunks, size, finalHash), rec)
 	})
 }
 
-// seal stores the signed manifest m as the manifest object, finishes the
-// recording row, audits "recording.finish" and, while lock hooks exist,
+// checkTotals compares the totals of the gateway with rec; done means that rec
+// was finished with them before.
+func checkTotals(rec dbq.LockRecordingRow, chunks int, size int64, finalHash []byte) (done bool, err error) {
+	switch {
+	case rec.FinalHash != nil && bytes.Equal(rec.FinalHash, finalHash):
+		return true, nil
+	case rec.FinalHash != nil:
+		return false, fmt.Errorf("recording finished with another hash: %w", apperr.ErrFailedPrecondition)
+	case rec.Chunks == 0 || int(rec.Chunks) != chunks || rec.Bytes != size || !bytes.Equal(rec.LastHash, finalHash):
+		return false, fmt.Errorf("recording mismatch: server has %d chunks, %d bytes: %w", rec.Chunks, rec.Bytes, apperr.ErrFailedPrecondition)
+	}
+	return false, nil
+}
+
+// seal stores the signed manifest m as the manifest object, which stays plain,
+// finishes the recording row rec, audits "recording.finish" and, while lock hooks exist,
 // queues recording.lock, all in tx.
-func (r *Recordings) seal(ctx context.Context, tx pgx.Tx, orgID, instanceID, sessionID uuid.UUID, m Manifest, finalHash []byte) error {
+func (r *Recordings) seal(ctx context.Context, tx pgx.Tx, orgID, instanceID, sessionID uuid.UUID, m Manifest, rec dbq.LockRecordingRow) error {
 	manifest := m.Canonical()
 	sig := r.signer.Sign(manifest)
-	version, err := r.store.PutManifest(ctx, orgID, sessionID, r.manifestObject(manifest, sig))
+	version, err := r.upload(ctx, orgID, rec, func(ctx context.Context, store RecordingStore) (string, error) {
+		return store.PutManifest(ctx, orgID, sessionID, r.manifestObject(manifest, sig))
+	})
 	if err != nil {
-		return fmt.Errorf("recording manifest object: %w: %w", apperr.ErrUnavailable, err)
+		return fmt.Errorf("recording manifest object: %w", err)
 	}
 	if err := newStore(tx).FinishRecording(ctx, dbq.FinishRecordingParams{
-		FinalHash: finalHash, ManifestSignature: sig, ManifestVersion: &version, SessionID: sessionID, OrgID: orgID}); err != nil {
+		FinalHash: rec.LastHash, ManifestSignature: sig, ManifestVersion: &version, SessionID: sessionID, OrgID: orgID}); err != nil {
 		return err
 	}
 	if err := auditlog.Write(ctx, tx, auditlog.Event{

@@ -19,17 +19,26 @@ type moduleStore struct {
 	r *Recordings
 }
 
-func (s moduleStore) Kind() string { return s.r.kind }
+// Kind is the kind of the store of the installation, which Stores knows without
+// asking the database.
+func (s moduleStore) Kind() string {
+	kind, _ := s.r.stores.Current(context.Background(), uuid.Nil)
+	return kind
+}
 
-func (s moduleStore) locker() (ObjectLocker, error) {
-	if l, ok := s.r.store.(ObjectLocker); ok {
+func (s moduleStore) locker(ctx context.Context) (ObjectLocker, error) {
+	store, err := s.r.stores.For(ctx, uuid.Nil, s.Kind(), encPlain)
+	if err != nil {
+		return nil, err
+	}
+	if l, ok := store.(ObjectLocker); ok {
 		return l, nil
 	}
 	return nil, recordings.ErrLockUnsupported
 }
 
 func (s moduleStore) LockConfig(ctx context.Context) (recordings.LockConfig, error) {
-	l, err := s.locker()
+	l, err := s.locker(ctx)
 	if err != nil {
 		return recordings.LockConfig{}, err
 	}
@@ -37,7 +46,7 @@ func (s moduleStore) LockConfig(ctx context.Context) (recordings.LockConfig, err
 }
 
 func (s moduleStore) Retain(ctx context.Context, o recordings.Object, mode string, until time.Time) error {
-	l, err := s.locker()
+	l, err := s.locker(ctx)
 	if err != nil {
 		return err
 	}
@@ -45,7 +54,7 @@ func (s moduleStore) Retain(ctx context.Context, o recordings.Object, mode strin
 }
 
 func (s moduleStore) LegalHold(ctx context.Context, o recordings.Object, on bool) error {
-	l, err := s.locker()
+	l, err := s.locker(ctx)
 	if err != nil {
 		return err
 	}

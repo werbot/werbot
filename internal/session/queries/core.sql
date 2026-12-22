@@ -81,9 +81,10 @@ VALUES (1, @ciphertext, @key_id, @public_key)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: CreateRecording :exec
--- The first call fixes the format; a later one keeps it.
-INSERT INTO recording (session_id, org_id, store, format)
-VALUES (@session_id, @org_id, @store, @format)
+-- The first call fixes the format, the store, that the chunks are sealed
+-- (enc_version 1) and with which key; a later one keeps them.
+INSERT INTO recording (session_id, org_id, store, format, enc_version, enc_key)
+VALUES (@session_id, @org_id, @store, @format, 1, @enc_key)
 ON CONFLICT DO NOTHING;
 
 -- name: SessionResourceType :one
@@ -94,7 +95,7 @@ WHERE s.id = @id AND s.org_id = @org_id;
 
 -- name: LockRecording :one
 -- The row lock orders concurrent ingest of one session across server replicas.
-SELECT chunks, bytes, last_hash, final_hash, format
+SELECT chunks, bytes, last_hash, final_hash, format, store, enc_version, enc_key
 FROM recording
 WHERE session_id = @session_id AND org_id = @org_id
 FOR UPDATE;
@@ -113,8 +114,12 @@ UPDATE recording
 SET final_hash = @final_hash, manifest_signature = @manifest_signature, manifest_version = @manifest_version, verified_at = now()
 WHERE session_id = @session_id AND org_id = @org_id;
 
+-- name: SealedRecordingExists :one
+-- Whether the organization has a recording sealed with its data key.
+SELECT EXISTS (SELECT 1 FROM recording WHERE org_id = @org_id AND enc_version = 1);
+
 -- name: GetRecording :one
-SELECT store, chunks, bytes, final_hash, manifest_signature, chunk_versions
+SELECT store, chunks, bytes, final_hash, manifest_signature, chunk_versions, enc_version, enc_key
 FROM recording
 WHERE session_id = @session_id AND org_id = @org_id;
 
@@ -255,7 +260,7 @@ WHERE id = @id AND org_id = @org_id AND user_id IS NOT NULL AND resource_id IS N
 -- name: QuerylogRecording :one
 -- The chunks of a querylog.ingest job's recording and its session's start.
 -- abandoned: the session ended 24 h ago, so a chunk still missing never comes.
-SELECT r.chunks, r.chunk_versions, r.final_hash, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
+SELECT r.chunks, r.chunk_versions, r.final_hash, r.store, r.enc_version, r.enc_key, s.started_at, coalesce(s.ended_at <= now() - interval '24 hours', false)::bool AS abandoned
 FROM recording r
 JOIN session s ON s.id = r.session_id AND s.org_id = r.org_id
 WHERE r.session_id = @session_id AND r.org_id = @org_id;

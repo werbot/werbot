@@ -27,8 +27,8 @@ func calls(k *orgkey.Keys, v sealed) (reads, writes map[string]func(context.Cont
 			return noValue(err, plain == nil)
 		},
 		"OpenAEAD": func(ctx context.Context, org uuid.UUID) error {
-			a, err := k.OpenAEAD(ctx, org, orgkey.PurposeRecording, org)
-			return noValue(err, a == nil)
+			a, keyID, err := k.OpenAEAD(ctx, org, orgkey.PurposeRecording, org)
+			return noValue(err, a == nil && keyID == "")
 		},
 	}
 	writes = map[string]func(context.Context, uuid.UUID) error{
@@ -37,8 +37,8 @@ func calls(k *orgkey.Keys, v sealed) (reads, writes map[string]func(context.Cont
 			return noValue(err, ct == nil && keyID == "")
 		},
 		"AEAD": func(ctx context.Context, org uuid.UUID) error {
-			a, err := k.AEAD(ctx, org, orgkey.PurposeRecording, org)
-			return noValue(err, a == nil)
+			a, keyID, err := k.AEAD(ctx, org, orgkey.PurposeRecording, org)
+			return noValue(err, a == nil && keyID == "")
 		},
 	}
 	return reads, writes
