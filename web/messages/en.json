@@ -1451,7 +1451,7 @@
 	"orgdata_export_has_not": "It has no stored passwords, private keys or tokens, and no deleted data.",
 	"orgdata_export_typed": "Recordings and logs can show secrets that people typed: keep the file safe.",
 	"orgdata_export_rules": "You can download it for 7 days or until a newer one replaces it. One export a day; a failed one does not count.",
-	"orgdata_export_replaces": "When the new export is ready, it can replace the one that you can download now. Download that one first: recordings that were deleted since then are only in it.",
+	"orgdata_export_replaces": "When the new export is ready, it can replace the exports that you can download now. Download them first: recordings deleted since then are only in them.",
 	"orgdata_export_started": "Export started. The section Export of this page shows how far it is.",
 	"orgdata_export_next": "One export a day is possible, the next one at {time}.",
 	"orgdata_export_one_at_a_time": "An export is not finished yet. The next one can start after its end, and not within a day of its start unless it fails.",

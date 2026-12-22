@@ -80,7 +80,7 @@ test('a replaced export has no link and no date until which it can be downloaded
 
 test('the dialog warns that a new export can replace one that is ready, and only then', () => {
 	const dialog = (...list: OrgExport[]) => render(ExportSection, { props: { model: Object.assign(new ExportList(), { asking: true, list }) } }).body;
-	const text = 'it can replace the one that you can download now. Download that one first';
+	const text = 'it can replace the exports that you can download now. Download them first';
 	expect(dialog(make())).toContain(text);
 	for (const list of [[], [make({ status: 'expired' })], [make({ status: 'failed' })]]) expect(dialog(...list)).not.toContain(text);
 });
