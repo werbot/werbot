@@ -95,7 +95,7 @@ Open http://localhost:8080 and create the first account. What runs, ports and vo
 
 ### Web applications
 
-A `site` resource puts a web application (Grafana, an admin panel, an internal API) behind a gateway at `https://<slug>.<apps domain>`. People sign in to Werbot once and open it from the dashboard; the gateway checks the policy, adds the user's JWT or the resource's credential, removes headers the application could trust, and writes every request to a query log. Scripts use `werbot connect` or a token ([docs/apps.md](docs/apps.md)).
+A `site` resource puts a web application (Grafana, an admin panel, an internal API) behind a gateway at `https://<slug>.<apps domain>`. People sign in to Werbot once and open it from the dashboard; the gateway checks the policy, adds the user's JWT or the resource's credential, removes headers the application could trust, and writes every request to a query log. [Presets](docs/apps-presets.md) for Grafana, Kibana, DigitalOcean, Hetzner and other applications know the dangerous paths: destructive cloud requests wait for an approval, and agents only read by default. Scripts use `werbot connect` or a token ([docs/apps.md](docs/apps.md)).
 
 ### MCP
 
@@ -167,7 +167,7 @@ All pages are on the documentation site: https://docs.werbot.com.
 | Start | [install](docs/install.md) · [configuration](docs/configuration.md) · [upgrading](docs/upgrading.md) · [api-stability](docs/api-stability.md) · [sdk](docs/sdk.md) |
 | Access | [jit](docs/jit.md) · [policies](docs/policies.md) · [ssh-hardening](docs/ssh-hardening.md) · [ssh-ca](docs/ssh-ca.md) · [mfa](docs/mfa.md) · [llm](docs/llm.md) · [sso](docs/sso.md) · [cli](docs/cli.md) |
 | Agents | [agents](docs/agents.md) · [mcp-remote](docs/mcp-remote.md) · [mcp-proxy](docs/mcp-proxy.md) |
-| Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [apps](docs/apps.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
+| Sessions | [web-terminal](docs/web-terminal.md) · [connect](docs/connect.md) · [apps](docs/apps.md) · [apps-presets](docs/apps-presets.md) · [sftp](docs/sftp.md) · [vnet](docs/vnet.md) · [connectors](docs/connectors.md) |
 | Databases | [databases](docs/databases.md) (PostgreSQL, MySQL, MariaDB) · [redis](docs/redis.md) · [mongodb](docs/mongodb.md) · [elasticsearch](docs/elasticsearch.md) |
 | Operations | [gateway](docs/gateway.md) · [web](docs/web.md) · [scaling](docs/scaling.md) · [audit-export](docs/audit-export.md) · [vault](docs/vault.md) · [failure-modes](docs/failure-modes.md) · [security](docs/security.md) |
 | Enterprise | [enterprise](docs/enterprise.md) (editions, modules, license) |

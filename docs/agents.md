@@ -63,11 +63,11 @@ A warm session is an open session of the run: each database the run queries and 
 
 ### `http_request`
 
-`http_request` sends one HTTP request to a `site` resource ([apps.md](apps.md)) through its gateway, which decides each request by its class and adds the credential of the resource. By default an agent sends `read` requests only.
+`http_request` sends one HTTP request to a `site` resource ([apps.md](apps.md)) through its gateway, which decides each request by its class and adds the credential of the resource. By default an agent sends `read` requests only. An application with JWT or header sign-in sees the agent as its sponsor, with the sponsor's role ([apps-presets.md](apps-presets.md#agents)). Secrets in the answers are masked, within [these limits](apps-presets.md#what-agents-do-not-see).
 
 - **Input.** `path` starts with `/` and may hold a query; `query` is added to it. The limits are 8 KiB for `path`, 64 keys and 8 KiB for `query`, 32 `headers` (names up to 64 bytes, values up to 4 KiB) and 1 MiB for `body`, which is JSON or text. Path, query and headers together stay within 64 KiB. Connection headers, `Host`, `Content-Length`, `Werbot-Token` and `X-Werbot-*` are refused, and so is `role` on a `site`. Refused input is a tool error and sends nothing.
 - **Answer.** `status` `ok` means that the application or the gateway answered: read `http_status`. Of the headers the agent gets `Content-Type`, `Content-Length`, `Location`, `Retry-After` and `ETag`. The body is cut at 64 KiB (`truncated`); one that is not UTF-8 text comes in `body_base64`. A header value over 8 KiB is left out: `truncated` is set and `message` names it. Redirects are not followed: call again with the path of `Location`. Protocol upgrades are an `error`.
-- **Refusals.** The gateway marks the answers it writes itself, and only those set `denied`, `pending_approval` or the gateway's text in `message`. An application that answers with the same status and text is `ok` with its own `http_status`. `denied` has the gateway's text in `message` and the classes in `body`. Any other answer of the gateway stays `ok` with its text in `message`, cut at 1 KiB: a used-up request budget is `http_status` 429 with the seconds to wait. The gateway's text for a refused `HEAD` request is only its status.
+- **Refusals.** The gateway marks the answers it writes itself, and only those set `denied`, `pending_approval` or the gateway's text in `message`. An application that answers with the same status and text is `ok` with its own `http_status`. `denied` has the gateway's text in `message` and the classes in `body`. Any other answer of the gateway stays `ok` with its text in `message`, cut at 1 KiB: a used-up request budget is `http_status` 429 with the seconds to wait. The gateway's text for a refused `HEAD` request is only its status. A request that the gateway's HTTP server refuses before the policy sees it (an unknown `Expect` value is 417, for example) carries no mark: it is `ok` with its `http_status` and no `message`.
 - **Approvals.** `pending_approval` comes at once with `approval_id` and `approval_url`. Call again with the same resource, method, path, query and body once it is approved; the approval works for 10 minutes. A refusal that names no pending or approved request of the run is `denied`.
 - **Time.** A call ends after 60 seconds. When no answer came, the error says if the request may have reached the application: check before you send it again. The gateway's 502 says the same, also when it only could not mask the answer. `http_request` never repeats such a request by itself.
 - **Transcript.** The tool call keeps `body_sha256` and `body_bytes` instead of the body, and of the header values only `Content-Type` and `Accept`. Values of secret-named query keys are masked. When the arguments are too long to record, `query`, `path` and `headers` are kept as hash and size.
@@ -137,7 +137,7 @@ Every agent gets built-in policies (`agent:baseline:<name>` in the decision reas
 
 | Baseline | Effect |
 | --- | --- |
-| `connect` | An agent opens exec sessions only (`<type>.connect` with kind `exec`); databases follow `db_connect`. |
+| `connect` | An agent opens exec sessions only (`<type>.connect` with kind `exec`); databases follow `db_connect`, web applications `l3_connect`. |
 | `read` | A command whose classes are exactly `read` runs. |
 | `dangerous` | `destructive`, `secrets` and `egress` are denied, even under an `allow` rule. |
 | `terminal` | No shell, no PTY and no command console. |
@@ -148,10 +148,12 @@ Every agent gets built-in policies (`agent:baseline:<name>` in the decision reas
 | `db_readonly` | Without a verified agent credential the database is denied, even under a custom `permit`. |
 | `mcp_connect` | An agent opens `mcp` sessions ([mcp-proxy.md](mcp-proxy.md#agents)). |
 | `mcp_read` | A tool call whose classes are exactly `read` runs. |
+| `l3_connect` | An agent opens web applications (`site`), with a token or `http_request`. |
+| `l3_read` | A request of a web application whose class is exactly `read` goes out ([apps-presets.md](apps-presets.md#agents)). |
 | `frozen` | A frozen agent is denied everything. |
 | `blocked_runs` | A paused or locked run is denied everything. |
 
-So by default an agent runs `read` commands (`ls`, `cat`, `grep`, `uname`, …) where its sponsor may, and nothing else. `read` still reads any file the login can read; limit it with a folder rule (below). Ports (`tcp`, `udp`) need a custom `permit`.
+So by default an agent runs `read` commands (`ls`, `cat`, `grep`, `uname`, …) and sends `read` requests to web applications where its sponsor may, and nothing else. `read` still reads any file the login can read; limit it with a folder rule (below). Ports (`tcp`, `udp`) need a custom `permit`.
 
 ### Command rules for agents
 
@@ -193,9 +195,9 @@ Each agent has limits; a run takes them when it starts, so a change applies to n
 | `max_rows` | 1000 | 1 to 100000 rows per query result |
 | `max_result_bytes` | 1 MiB | 1 KiB to 64 MiB of row data per query result |
 | `statement_timeout` | 30s | 1s to 10m, whole seconds, per statement |
-| `max_queries` | 1000 | 1 to 100000 queries per database session, or requests per `site` session (past it the warm session refuses every request until the run makes no `db_query`, `http_request` or proxy tool call for 5 minutes); on MySQL, MariaDB, Redis, MongoDB or Elasticsearch each rerun of a pending `db_query` (every 5 seconds) counts as a query |
+| `max_queries` | 1000 | 1 to 100000 queries per database session, or requests per `site` session, those that got a 429 of the request budget included (past it the warm session refuses every request until the run makes no `db_query`, `http_request` or proxy tool call for 5 minutes); on MySQL, MariaDB, Redis, MongoDB or Elasticsearch each rerun of a pending `db_query` (every 5 seconds) counts as a query |
 
-The four database limits apply to every database session of the agent ([databases.md](databases.md#agent-sessions)); set them on **AI agents**, **Limits**. An action is a session the gateway opens. Past a limit the gateway refuses the command with `Agent limit exceeded` before it connects to the resource; that refusal is not a denial. A run also records at most 1000 tool calls, each with arguments up to 16 KiB.
+The four database limits apply to every database session of the agent ([databases.md](databases.md#agent-sessions)); set them on **AI agents**, **Limits**. Of the four, a web application has `max_queries` and `max_result_bytes`, the size of an answer the gateway masks. An action is a session the gateway opens. Past a limit the gateway refuses the command with `Agent limit exceeded` before it connects to the resource; that refusal is not a denial. A run also records at most 1000 tool calls, each with arguments up to 16 KiB.
 
 - A run past its `max_duration` refuses new actions at once, but its open sessions end when the expiry job ends the run, which runs every minute: up to about one minute later.
 - If the server fails to sign the run token after it started the run, the client gets no token and the run stays `running` without one until it expires.
@@ -203,7 +205,7 @@ The four database limits apply to every database session of the agent ([database
 
 ### Pause after denials
 
-Five policy denials in a row pause the run; a new session (an action) resets the count. A denied query or request on a warm session counts, and an allowed one on the same session does not reset the count, so five denials pause the run even with allowed calls between them. A paused run refuses every tool call, `run_status` included, with `agent run is not active`. A person resumes it on the run page (**Resume**, `ResumeRun`). Right after a resume the gateway may refuse the run for about a second more, until its next policy snapshot. Refusals by the run's own state (a paused or ended run, a frozen, locked or deleted agent) are audited as denials but never count toward the pause.
+Five policy denials in a row pause the run; a new session (an action) resets the count. A denied query or request on a warm session counts, and an allowed one on the same session does not reset the count, so five denials pause the run even with allowed calls between them. On a warm session only a refusal of the policy that no approval can lift counts: a pending or refused approval, a used-up query limit and a request budget do not. A paused run refuses every tool call, `run_status` included, with `agent run is not active`. A person resumes it on the run page (**Resume**, `ResumeRun`). Right after a resume the gateway may refuse the run for about a second more, until its next policy snapshot. Refusals by the run's own state (a paused or ended run, a frozen, locked or deleted agent) are audited as denials but never count toward the pause.
 
 A denial of a `secrets` or `egress` command emails `agent_alert` to the sponsor and to every owner and admin.
 
@@ -235,7 +237,7 @@ A session of an agent stores its tool call, its exit code and `output_sha256`, t
 
 ## Custom Cedar for agents
 
-Agents are `Werbot::Agent` entities with `sponsor` (a `Werbot::User`) and `status`. The context adds `kind` (`exec`, `terminal`, `stream`, `datagram`) and `run_id` (empty for people). A `permit` written as `permit (principal, …)` matches agents too; write `principal is Werbot::User` to limit it to people ([policies.md](policies.md#custom-cedar)). A custom policy cannot lift a baseline `forbid`.
+Agents are `Werbot::Agent` entities with `sponsor` (a `Werbot::User`) and `status`. The context adds `kind` (`exec`, `terminal`, `stream`, `datagram`, `http`) and `run_id` (empty for people). A `permit` written as `permit (principal, …)` matches agents too; write `principal is Werbot::User` to limit it to people ([policies.md](policies.md#custom-cedar)). A custom policy cannot lift a baseline `forbid`.
 
 ## MySQL and MariaDB databases
 

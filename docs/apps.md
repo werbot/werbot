@@ -2,7 +2,7 @@
 
 A `site` resource puts a web application (Grafana, an admin panel, an internal API) behind Werbot. People open it in the browser at `https://<slug>.<apps domain>` after they sign in to Werbot; the gateway checks access, adds the identity or the credential the application needs and writes every request to the [query log](#query-log). Scripts and CI reach the same application through [`werbot connect`](connect.md#sites) or with a [token](#ci-and-agents).
 
-Each application is a resource: bindings, grants (an approved access request ends in one), locks, network, country and schedule rules apply as for any other resource ([policies.md](policies.md)). No request of an application waits for an approval. The gateway of the pool reaches the application; the browser reaches only the gateway.
+Each application is a resource: bindings, grants (an approved access request ends in one), locks, network, country and schedule rules apply as for any other resource ([policies.md](policies.md)). Inside the application every request has a class, which policies can refuse or send to an approver ([Requests](#requests)). The gateway of the pool reaches the application; the browser reaches only the gateway.
 
 ## Add an application
 
@@ -14,14 +14,26 @@ Create a resource of type `site` in a pool that has an [apps domain](#apps-domai
 | `ca_pem` | PEM CA certificates that verify an `https` upstream (at most 16 384 bytes). Empty: the system roots. |
 | `tls_skip_verify` | Do not verify the upstream certificate. `https` only; not together with `ca_pem`. |
 | `slug` | The subdomain under the apps domain: one DNS label, unique in the pool. Empty: the resource name, which must then be a valid label. |
-| `jwt`, `jwt_claims` | Send the user's [identity token](#identity-for-the-application). `jwt_claims` is a subset of `email`, `groups` and needs `jwt`. |
+| `jwt`, `jwt_claims` | Send the user's [identity token](#identity-for-the-application). `jwt_claims` is a subset of `email`, `groups` and needs `jwt` or a [preset with JWT sign-in](apps-presets.md#choose-a-preset). |
 | `pass_authorization` | Pass the client's `Authorization` header to the application. Off by default: the header is removed. |
 | `log_bodies` | Put the request body in the [query log](#query-log). |
-| `allow_websocket` | Allow WebSocket upgrades ([WebSocket and HTTP/2](#websocket-and-http2)). |
+| `allow_websocket` | Allow WebSocket upgrades ([WebSocket and HTTP/2](#websocket-and-http2)). Off in the API, on in the web form for a new site. |
+| `preset` | A built-in [application preset](apps-presets.md). |
+| `header_sso_ack`, `header_sso_allowlist`, `role_rules` | Settings of presets that sign users in by a header or map roles ([apps-presets.md](apps-presets.md#header-sign-in)). |
 
-A path in `upstream` is a root: every request goes below it and a path that climbs above it is refused with `400`. It is not a policy boundary: access to a part of the application is a path rule (a later release); today a binding opens the whole application. A request path with an encoded separator (`%2F`, `%23`) is refused with `400 werbot: ambiguous path` when the upstream path is not `/`; with `/` the path goes as sent.
+A path in `upstream` is a root: every request goes below it and a path that climbs above it is refused with `400`. A binding opens the whole application; policies restrict parts of it by class or path. A request path with an encoded separator (`%2F`, `%23`) is refused with `400 werbot: ambiguous path` when the upstream path is not `/` or when a rule can apply to the session, which is always so for agents. Only without both does the path go as sent, so the first rule on a resource can break an application that uses such paths ([Checked requests](apps-presets.md#checked-requests)).
 
 The credential of the resource (kind `basic`, `api_key`, `headers`, `cookie` or `client_cert`, see [connectors.md](connectors.md)) is optional: see [Credentials](#credentials).
+
+## Requests
+
+The gateway decides every request as the action `site.query`. `GET`, `HEAD` and `OPTIONS` are `read`, other methods and WebSocket upgrades are `write`, and a request it cannot judge is `opaque`. A [preset](apps-presets.md) (21 are built in, 16 of them available, among them Grafana, Kibana and DigitalOcean) adds classes for dangerous paths (`admin`, `secrets`, `destructive`), and for the cloud APIs approvals, masked fields and a request budget.
+
+- People may send every request until a [command rule](policies.md#command-rules), a preset or a custom policy says otherwise. A request that needs an approval waits for the approver.
+- Agents may send `read` requests only, unless a rule opens more.
+- Only the opening request of a WebSocket is decided. Its messages are [neither checked nor masked](apps-presets.md#websocket-messages-are-not-checked).
+
+Classes, approvals, limits and the context for custom Cedar: [apps-presets.md](apps-presets.md#request-classes).
 
 ## Apps domain
 
@@ -51,7 +63,7 @@ An application belongs to one organization: a code, session or token of another 
 
 ## Identity for the application
 
-With `jwt` on, the gateway sends the header `X-Werbot-Jwt-Assertion`: an ES256 JWT of the user, signed by the server key, valid 5 minutes and fetched again before it ends. Claims:
+With `jwt` on, or with a [preset with JWT sign-in](apps-presets.md#choose-a-preset), the gateway sends the header `X-Werbot-Jwt-Assertion` (the preset `kibana`: `Authorization: Bearer`): an ES256 JWT of the user, signed by the server key, valid 5 minutes and fetched again before it ends. Claims:
 
 | Claim | Value |
 | --- | --- |
@@ -61,6 +73,7 @@ With `jwt` on, the gateway sends the header `X-Werbot-Jwt-Assertion`: an ES256 J
 | `sid`, `jti`, `iat`, `exp` | App session id, a unique id, issue and expiry times. |
 | `email`, `groups` | Only the ones named in `jwt_claims`; `groups` are the user's team names in this organization. |
 | `agent`, `run` | An agent run only. |
+| `role` | With the preset `grafana`: the role from its [role rules](apps-presets.md#roles). |
 
 The application verifies the token with the keys at `<WERBOT_PUBLIC_URL>/oauth/keys` (JWKS). Grafana, for example:
 
@@ -75,7 +88,7 @@ expect_claims = {"iss": "https://werbot.example.com", "aud": "urn:werbot:resourc
 auto_sign_up = true
 ```
 
-Set `jwt_claims` to `["email"]` for this. The header is added after the client's copy is removed, so a client cannot send its own.
+Set `jwt_claims` to `["email"]` for this. With the preset `grafana` the token also carries a role ([apps-presets.md](apps-presets.md#set-up-the-application)). The header is added after the client's copy is removed, so a client cannot send its own.
 
 ## Credentials
 
@@ -94,7 +107,9 @@ The gateway reads the value for each session. It is never cached, logged, audite
 ## What the gateway changes
 
 - It removes request headers the application could trust as set by a proxy or an identity layer: `X-Forwarded-*`, `Forwarded`, `X-Real-Ip`, `X-Webauth-*`, `Remote-User*`, `X-Remote-User*`, `X-Werbot-*`, `Werbot-Token`, `X-Pomerium-*`, `Cf-Access-*`, `X-Auth-Request-*`, `Proxy-Authorization` and a few database-UI ones. A `_` counts as `-` and case is ignored. It then sets `X-Forwarded-For` (the client address), `X-Forwarded-Host` and `X-Forwarded-Proto`.
+- On a request that is [checked](apps-presets.md#checked-requests) it also removes headers that name another method or path, such as `X-HTTP-Method-Override`.
 - `Authorization` is removed unless `pass_authorization` is on. The gateway's cookies (names starting `werbot`, `__Host-werbot`, `__Secure-werbot`) never reach the application, and the application cannot set one.
+- An answer that the gateway writes itself in a site session carries the header `Werbot-Answer: gateway`. The gateway removes this header from every answer of the application, so a client can tell the two apart. Answers from before the session do not carry it: the login redirect and the refusals of the front (`401`, `403`, `404`, `429`, `503`), and what the gateway's HTTP server refuses before the policy sees the request (`400`, `417`, `431`).
 - `Location` of a redirect to the upstream's own address is rewritten to the address the browser uses.
 - An unsafe request (not `GET`, `HEAD` or `OPTIONS`) with an `Origin` that is not the application's own is refused with `403` and logged as a denial: another site, `null`, another port, and another application under the same apps domain. An allowed `Origin` is rewritten to the upstream's, so applications that compare it with `Host` work. A request without `Origin` (a CLI, a token) passes. A state-changing `GET` stays the application's own protection.
 - The upstream is dialed only through the gateway session, with a 10 second timeout. An unreachable upstream is `502 werbot: upstream unavailable`; the cause is not shown.
@@ -110,19 +125,20 @@ A site session is recorded as a query log: one line of kind `request` for each r
 
 | Key | Meaning |
 | --- | --- |
-| `command` | The method and the path of the client's request, without the query, never with the upstream's path prefix. The path is as the client sent it, or with dot segments resolved when the upstream path is not `/`. Credential values are masked. |
+| `command` | The method and the path of the client's request, without the query, never with the upstream's path prefix. The path is as the client sent it, or the canonical one when the upstream path is not `/` or the request was checked. Credential values are masked. |
 | `method`, `host`, `path`, `query` | The request. The values of the query are masked. |
+| `classes`, `policy_ids` | The class of the request and the policies that decided it. |
 | `status` | The answer status. |
 | `req_bytes`, `resp_bytes` | Body bytes of the request and the answer. |
 | `frames_in`, `frames_out` | WebSocket frames of each direction. |
-| `body` | The request body, only with `log_bodies`: at most 64 KiB, with JSON and form values of `password`, `secret`, `token` and `key` and the credential values masked. |
-| `decision` | `deny` on a request the gateway refused; it never reached the upstream. |
+| `body` | The request body, only with `log_bodies`: at most 64 KiB, with JSON and form values of `password`, `secret`, `token` and `key`, the secret fields of the preset and the credential values masked. |
+| `decision` | `deny` on a request the gateway refused; it never reached the upstream. A request past the budget is `allow` with status 429 and did not reach it either. |
 
 ## CI and agents
 
-A script sends an access token of a CLI session in the header `Werbot-Token` and the gateway redeems it for an app session of its own (the header never reaches the application). The token's user must be allowed to reach the application; the session ends when the CLI session does. For a quick local use see [`werbot connect --exec`](connect.md#sites).
+A script sends an access token of a CLI session in the header `Werbot-Token` and the gateway redeems it for an app session of its own (the header never reaches the application). The token's user must be allowed to reach the application; the session ends when the CLI session does. One access token opens one application: a second one refuses it with `401`, and repeated tries end in `429` ([Failures](#failures)). Use another access token there. For a quick local use see [`werbot connect --exec`](connect.md#sites).
 
-An agent run token works the same way for its sponsor, but needs an own `permit` for the resource in a custom policy ([agents.md](agents.md)): by default an agent reaches no application.
+An agent run token works the same way for the applications its sponsor reaches, for `read` requests only by default; secrets in the answers are masked ([apps-presets.md](apps-presets.md#agents)). MCP clients use the tool [`http_request`](agents.md#http_request) instead.
 
 ## Failures
 
@@ -134,11 +150,17 @@ An agent run token works the same way for its sponsor, but needs an own `permit`
 | A new application or binding | The front may refuse it for a moment (`403` or `404`) until the policy snapshot reaches the gateway; retry. |
 | The certificate expired | Browsers refuse the connection: replace the certificate ([failure-modes.md](failure-modes.md#failure-matrix)). |
 | The upstream drops | `502 werbot: upstream unavailable` for the request; the session goes on. |
+| The policy refuses a request | `403` with JSON: `error`, `classes` and, for a missing approval, `approval_id` and `approval_url`. |
+| A request waits for an approval | The page loads until the decision, at most `command_approval_ttl`; then the answer or `403 werbot: approval denied` or `werbot: approval timed out`. A proxy in front of the gateway must not cut the wait. |
+| The approval cannot be requested | Nothing was sent. The server is unreachable: `503 werbot: approval unavailable, try again later`. Nobody could approve it: `403 werbot: approval denied` at once for a person, the `503` for an agent ([Approvals](apps-presets.md#approvals)). |
+| A body over 1 MiB on a request that needs an approval or a check of the body | `413 werbot: request body too large for policy check (1 MiB)`: an upload under an `approval` rule. |
+| The request budget of a cloud preset is used up | `429 werbot: request budget exceeded` with `Retry-After`. |
+| The preset of the resource changed, or the user's [role](apps-presets.md#roles) on a preset with header sign-in | The open sessions end; the next request opens a new one. |
 
 ## Not supported
 
 - gRPC through a local `werbot connect` port: the local port takes HTTP/1.1.
-- Layer 3 path rules and request filters: a later release.
-- Masking of the answers (PII): a site under a PII output rule is refused (`pii_unsupported`) until it is supported.
+- Moderated sessions: a site that a moderation rule covers is refused, because an application cannot wait for a moderator.
+- Sites under a PII output rule work for text and JSON only: images, fonts, event streams, WebSocket and gRPC are refused, so many web interfaces are hardly usable ([gateway.md](gateway.md#output-filters)). Response headers are not filtered.
 
 In Cloud, applications come with the relay of a later release.

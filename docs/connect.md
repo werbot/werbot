@@ -53,6 +53,33 @@ curl -H "X-Werbot-Session: wls_…" http://127.0.0.1:10443/
 werbot connect --exec ./export-dashboards.sh grafana   # the script reads WERBOT_SITE_URL and WERBOT_SITE_TOKEN
 ```
 
+### Cloud CLIs
+
+The [presets](apps-presets.md#digitalocean-and-hetzner) `digitalocean` and `hetzner` keep the cloud token on the gateway. The vendor's CLI talks to the local port and sends the session token of the port in place of the cloud token, so your computer never holds the cloud token.
+
+`doctl`, in a file `do.sh`:
+
+```sh
+#!/bin/sh
+doctl --api-url "$WERBOT_SITE_URL" --access-token "$WERBOT_SITE_TOKEN" compute droplet list
+```
+
+`hcloud`, in a file `hcloud.sh`:
+
+```sh
+#!/bin/sh
+HCLOUD_ENDPOINT="$WERBOT_SITE_URL/v1" HCLOUD_TOKEN="$WERBOT_SITE_TOKEN" hcloud server list
+```
+
+Make the script executable and run it, with the flags before the resource:
+
+```sh
+chmod +x do.sh
+werbot connect --exec ./do.sh <resource>
+```
+
+`--exec` starts the file without a shell, so it needs the `#!` line and the execute permission. A request that needs an approval waits; if the CLI gives up first, run it again after the decision: the approval holds for 10 minutes. Whether a version of `hcloud` refuses a token of another length than Hetzner's own is not verified by Werbot.
+
 ## With werbot login
 
 After [`werbot login`](cli.md) the login, the gateway, the key and `known_hosts` come from the profile, so `werbot connect pg` is enough. The gateway is the address of the resources' pool; resources in different pools need `--gateway`. The key is the profile certificate (renewed on each reconnect); `-i` and `--known-hosts` override the profile. Without a profile `werbot connect` works as described above.

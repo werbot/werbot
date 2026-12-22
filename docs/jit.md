@@ -118,7 +118,7 @@ An agent that reaches an `approval` step can ask for all its steps at once with 
 
 - **Who decides.** Only someone allowed to approve every step, including the steps the policy allows or denies. `four_eyes` on any step bars the sponsor of the agent. Those who may approve get the request email; no decision email is sent for a plan.
 - **What it covers.** Only steps whose decision at proposal time was `approval`, in the same run and on the same resource. The decision of each step is fixed when the plan is proposed. `allow` steps need no approval and `deny` steps stay denied.
-- **Exact match.** A step matches the exact canonical text: a command as given, a query in the gateway's canonical form. A change of that text changes the match, so the step asks for a new approval (fail-safe). That includes `USE <db>` on MySQL, `SELECT <n>` on Redis and another `$db` on MongoDB.
+- **Exact match.** A step matches the exact canonical text: a command as given, a query in the gateway's canonical form, a request of a `site` as method, canonical path, query sorted by key and the SHA-256 of its body. A change of that text changes the match, so the step asks for a new approval (fail-safe). That includes `USE <db>` on MySQL, `SELECT <n>` on Redis and another `$db` on MongoDB.
 - **Duration.** The plan covers its steps from approval until its `ttl` (`1m` to `1h`, default `1h`), and only for its own run. A pending plan waits at most `request_pending_ttl`, or until its run ends if that is sooner.
 
 ## Organization settings

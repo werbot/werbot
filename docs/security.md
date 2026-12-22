@@ -48,6 +48,7 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.2.0 --format '{{ json 
 - A compromised server is outside the threat model.
 - A compromised gateway can flood the audit log with denials. Each instance reports at most 100 denials per 15s heartbeat, so it adds at most 100 `session.deny` and `session.command_denied` rows per 15s; the rest only count in `werbot_gateway_denials_dropped_total`.
 - The gateway has no per-IP limit on pre-auth SSH connections. Limit connections per source IP on the load balancer or firewall in front of the gateway SSH port.
+- The https front of web applications has no limit on requests with an unknown session cookie. Each one costs a call to the server and a database read, and gives no access. Limit requests per source IP on the load balancer or firewall in front of the gateway.
 
 ### Databases, MCP, targets and secrets
 
@@ -60,6 +61,8 @@ docker buildx imagetools inspect ghcr.io/werbot/werbot:v1.2.0 --format '{{ json 
 - **Target CA.** The CA that signs the gateway's logins to SSH targets is separate from the user CA: a certificate a person gets for the gateway never logs in to a target. A target certificate is for one session key, has exactly one principal (the login) and is valid for 5 minutes after signing. The CA private keys never leave the server, or, with Enterprise key stores, the KMS or HSM that holds them; only the server signs, and gateways never reach a key store ([ssh-ca.md](ssh-ca.md#ca-keys-in-a-key-store)).
 - **Key stores.** An Enterprise key store client uses no proxy, reads no `AWS_*`, `GOOGLE_*` or `AZURE_*` variable, `~/.aws` or instance metadata, and talks only to the provider's own hosts; its static credentials are sealed with `WERBOT_SECRET_KEY` and never appear in answers, logs, audit data or errors. A server that reaches the internet only through a proxy cannot use a cloud key store. A store failure refuses the signature (`key store unavailable`); no built-in key signs instead.
 - **Audit export.** Delivery is at least once: a retry can send an event again, so a receiver deduplicates by the event id. The export never drops an event; only retention (which writes `export.gap`) or an audited Reset skips events. Syslog has no delivery acknowledgement: a batch counts as delivered once it is written and the receiver closes the connection without an error ([audit-export.md](audit-export.md#delivery-guarantees)).
+- **Web applications: header sign-in.** An application that trusts an identity header believes everyone who can reach it. The gateway removes the client's copies of these headers, but only the network keeps others from the application itself: let it accept connections from the gateways only. The badge **Header SSO unverified** marks resources where the application cannot check the sender ([apps-presets.md](apps-presets.md#header-sign-in)). Prefer a preset with a signed token.
+- **Web applications: agents.** An agent uses the resource's own credential, and the check of each request holds it to reading, but messages after a WebSocket upgrade are neither checked nor masked, and the WebSocket of Grafana Live is open to agents by default: turn `allow_websocket` off or refuse it to agents ([apps-presets.md](apps-presets.md#websocket-messages-are-not-checked)). Masking hides the preset's secret fields in JSON and the credential in response headers. In response bodies it hides the credential and values that look like secrets only while the organization masks agent output. Other formats and binary content are not covered ([apps-presets.md](apps-presets.md#what-agents-do-not-see)). Where it matters, give agents a separate resource with a credential that can only read.
 - **Vault and OpenBao.** The server stores only the `vault://` reference and never sees the value. A gateway reads the value for each session and keeps it in that session's memory only: it is never cached, written to disk, logged, audited, recorded or put in the query log ([vault.md](vault.md#how-it-works)).
 
 ## Local port
@@ -109,7 +112,7 @@ A wrong, expired, revoked and exhausted token give the same refusal. The system 
 Requests, approvals, break-glass and locks: [jit.md](jit.md).
 
 - **User locks.** A `user` lock ends gateway sessions; it does not block the user's API calls. To stop those too, remove the member from the organization.
-- **Command text.** Audit data and logs of command approvals never carry the command, only its kind, classes and reasons; the approval stores the command's SHA-256. The approvers see the command in the email and on the Requests page.
+- **Command text.** Audit data and logs of command approvals never carry the command, only its kind, classes and reasons; the approval stores the command's SHA-256. The approval of a `site` request shows the values of its query as sent; the query log and the audit log hide them. The approvers see the command in the email and on the Requests page.
 
 ## Command policies
 
