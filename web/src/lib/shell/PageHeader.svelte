@@ -31,7 +31,7 @@
 	{#if tabs}
 		<nav class="ph__tabs">{@render tabs()}</nav>
 	{:else}
-		<div class="ph__tabs ph__tabs--empty"></div>
+		<div class="ph__tabs"></div>
 	{/if}
 </header>
 
@@ -117,7 +117,8 @@
 		--miso-tabs-bar-inset: 0px;
 	}
 
-	.ph__tabs--empty {
+	/* no tab in the row: none was passed, or the snippet rendered nothing */
+	.ph__tabs:not(:has(> :global(*))) {
 		height: 8px;
 	}
 </style>
