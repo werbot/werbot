@@ -148,6 +148,7 @@ With `grafana-proxy`, `gitea`, `sonarqube`, `pgadmin`, `netbox` and `opensearch-
 - The gateway removes every copy of these headers that the client sends, in any letter case and with `_` for `-`, from the trailers too, and sets them from the session.
 - The user name is the Werbot login. A session whose login is not printable ASCII does not open.
 - The credential of the resource must not set one of the user or role headers of the preset; no session opens with such a credential. For a fixed role use role rules.
+- The header carries the login of the Werbot user, and the application opens its account with that name. Rename or disable the built-in administrators of the application first: a person chooses the login when they accept the invitation, or Werbot makes it from the first part of their email at a sign-in through an identity provider, and no name is reserved. So a member whose login is `admin` can get the local account `admin`. A login does not change, but it is free again after its user is deleted: remove the account in the application too when somebody leaves.
 
 Some applications can check where the header comes from:
 
@@ -173,7 +174,7 @@ The five OIDC presets are on their own page: [idp.md](idp.md#applications).
 
 Replace `https://werbot.example.com` with your `WERBOT_PUBLIC_URL` and `<resource id>` with the id of the resource.
 
-**Grafana, JWT** (`grafana`). Recommended over the auth proxy, because Grafana verifies a signature. Set `jwt_claims` to `["email"]`.
+**Grafana, JWT** (`grafana`). Recommended over the auth proxy, because Grafana verifies a signature.
 
 ```ini
 [auth.jwt]
@@ -181,8 +182,7 @@ enabled = true
 header_name = X-Werbot-Jwt-Assertion
 jwk_set_url = https://werbot.example.com/oauth/keys
 expect_claims = {"iss": "https://werbot.example.com", "aud": "urn:werbot:resource:<resource id>"}
-username_claim = email
-email_claim = email
+username_claim = sub
 role_attribute_path = role
 role_attribute_strict = true
 auto_sign_up = true
@@ -190,6 +190,8 @@ url_login = false
 ```
 
 Keep `expect_claims`: it is what ties the token to this resource.
+
+Keep `sub`, the Werbot user id, as the user name: members change their email themselves and Werbot does not check a new one, so an account found by email can belong to somebody else. For the same reason the example has no `email_claim`; it needs no `jwt_claims`. That Grafana works without `email_claim` is not verified by Werbot.
 
 **Grafana, auth proxy** (`grafana-proxy`).
 
@@ -203,9 +205,9 @@ whitelist = 10.0.0.5, 2001:db8::5/128
 
 `whitelist` holds the addresses of the gateways and not `127.0.0.1`. Write IPv6 entries with a prefix length: older versions read an entry without one as a whole `/32` (CVE-2026-33376). The minimum versions of the catalogue fix a session takeover in the auth proxy (CVE-2026-14199). Later patches fix other faults, so run the latest patch of your line.
 
-**Kibana** (`kibana`). The JWT realm of Elasticsearch verifies the token, which goes out as `Authorization: Bearer`, so `pass_authorization` must stay off. In the realm set the issuer to `WERBOT_PUBLIC_URL`, the audience to `urn:werbot:resource:<resource id>`, the key set to `<WERBOT_PUBLIC_URL>/oauth/keys`, the signature algorithm to `ES256`, `client_authentication.type` to `shared_secret` and `claims.principal` to `sub` (the user id) or, with `jwt_claims` `["email"]`, to `email`. A user has no rights yet: give the realm's users roles with role mappings in Elasticsearch, or with `authorization_realms`. To map by team, add `groups` to `jwt_claims` and set `claims.groups` to `groups`. The credential is `{"ES-Client-Authentication": "SharedSecret <secret>"}`, with the word `SharedSecret` in front. That Kibana passes the token on to Elasticsearch for its pages is not verified by Werbot. Without a Platinum license use a `site` without a preset and a `headers` credential `{"Authorization": "ApiKey …"}`: all users then share one account, and no path has the class `admin`.
+**Kibana** (`kibana`). The JWT realm of Elasticsearch verifies the token, which goes out as `Authorization: Bearer`, so `pass_authorization` must stay off. In the realm set the issuer to `WERBOT_PUBLIC_URL`, the audience to `urn:werbot:resource:<resource id>`, the key set to `<WERBOT_PUBLIC_URL>/oauth/keys`, the signature algorithm to `ES256`, `client_authentication.type` to `shared_secret` and `claims.principal` to `sub` (the user id). Do not use `email`: members change it themselves. A user has no rights yet: give the realm's users roles with role mappings in Elasticsearch, or with `authorization_realms`. To map by team, add `groups` to `jwt_claims` and set `claims.groups` to `groups`. The credential is `{"ES-Client-Authentication": "SharedSecret <secret>"}`, with the word `SharedSecret` in front. That Kibana passes the token on to Elasticsearch for its pages is not verified by Werbot. Without a Platinum license use a `site` without a preset and a `headers` credential `{"Authorization": "ApiKey …"}`: all users then share one account, and no path has the class `admin`.
 
-**Jenkins** (`jenkins`). Set the header name in the `jwt-auth` plugin to `X-Werbot-Jwt-Assertion`. The plugin has had no change since July 2023, and its settings allow tokens without a valid signature: turn the signature check on, with the keys at `<WERBOT_PUBLIC_URL>/oauth/keys`, and keep Jenkins reachable from the gateways only. Not verified by Werbot.
+**Jenkins** (`jenkins`). Set the header name in the `jwt-auth` plugin to `X-Werbot-Jwt-Assertion`. The plugin has had no change since July 2023, and its settings allow tokens without a valid signature: turn the signature check on, with the keys at `<WERBOT_PUBLIC_URL>/oauth/keys`, take the user name from the claim `sub`, and keep Jenkins reachable from the gateways only. Not verified by Werbot.
 
 **pgAdmin** (`pgadmin`).
 

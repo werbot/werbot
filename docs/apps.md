@@ -71,7 +71,7 @@ With `jwt` on, or with a [preset with JWT sign-in](apps-presets.md#choose-a-pres
 | `sub` | The user id (an agent's sponsor, for an agent run). |
 | `aud` | `urn:werbot:resource:<resource id>`: a token for one application is useless at another. |
 | `sid`, `jti`, `iat`, `exp` | App session id, a unique id, issue and expiry times. |
-| `email`, `groups` | Only the ones named in `jwt_claims`; `groups` are the user's team names in this organization. |
+| `email`, `groups` | Only the ones named in `jwt_claims`; `email` is what the user wrote in their profile, not checked by Werbot; `groups` are the user's team names in this organization. |
 | `agent`, `run` | An agent run only. |
 | `role` | With the preset `grafana`: the role from its [role rules](apps-presets.md#roles). |
 
@@ -82,13 +82,12 @@ The application verifies the token with the keys at `<WERBOT_PUBLIC_URL>/oauth/k
 enabled = true
 header_name = X-Werbot-Jwt-Assertion
 jwk_set_url = https://werbot.example.com/oauth/keys
-email_claim = email
-username_claim = email
+username_claim = sub
 expect_claims = {"iss": "https://werbot.example.com", "aud": "urn:werbot:resource:<resource id>"}
 auto_sign_up = true
 ```
 
-Set `jwt_claims` to `["email"]` for this. With the preset `grafana` the token also carries a role ([apps-presets.md](apps-presets.md#set-up-the-application)). The header is added after the client's copy is removed, so a client cannot send its own.
+Keep `sub`, the Werbot user id, as the user name: members change their email themselves and Werbot does not check a new one, so an account found by email can belong to somebody else. For the same reason the example has no `email_claim`; it needs no `jwt_claims`. That Grafana works without `email_claim` is not verified by Werbot. With the preset `grafana` the token also carries a role ([apps-presets.md](apps-presets.md#set-up-the-application)). The header is added after the client's copy is removed, so a client cannot send its own.
 
 ### Sign in with Werbot
 

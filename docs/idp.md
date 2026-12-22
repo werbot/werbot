@@ -8,7 +8,7 @@ This page is for web applications that you publish as a `site` resource ([apps.m
 
 | Term | Meaning |
 | --- | --- |
-| Issuer | The address of Werbot, exactly as in `WERBOT_PUBLIC_URL`. The application uses it to find Werbot and to check who signed a token. |
+| Issuer | The address of Werbot, exactly as in `WERBOT_PUBLIC_URL`. The application uses it to find Werbot and to check who signed a token. A new `WERBOT_PUBLIC_URL` is a new issuer: set up every application again. One that stores the issuer with its accounts treats everybody as a new person. |
 | Discovery URL | `<issuer>/.well-known/openid-configuration`. A document with all the other addresses. Many applications read it themselves. |
 | Client | The entry in Werbot for one application. It has a client ID (starts with `wapp_`) and a client secret (starts with `wsec_`). |
 | Redirect URI | The page of the application that Werbot sends people back to after they sign in. Applications also call it callback URL. |
@@ -41,6 +41,7 @@ This page is for web applications that you publish as a `site` resource ([apps.m
 | Client ID | **Client ID** from the card |
 | Client secret | The secret from the dialog |
 | Scopes | `openid email profile groups` |
+| The claim for the account: user identifier, user name | `sub`, not `email` or `name` ([why](#which-account-a-person-gets)) |
 | Redirect URL, callback URL | The same address as in **Redirect URIs** |
 | PKCE | On, method `S256` |
 | Authorization URL | `<issuer>/oauth/authorize` |
@@ -60,7 +61,16 @@ Werbot sends a sign-in only to an address from the list, compared character by c
 - It has no `?`, no `#` and no user name. It is not under `/.werbot`, which belongs to the gateway.
 - One client has 1 to 10 addresses.
 
-The list does not follow a change of the application's address. After you change the subdomain of the resource or the apps domain of the pool, the sign-in stops until you enter the new addresses on the card and in the application. Werbot does this on purpose: the old address may belong to another application by then.
+The list does not follow a change of the application's address. The sign-in then stops until you enter the new addresses on the card and in the application. The address changes when you change one of these:
+
+- the subdomain of the resource
+- the name of the resource, when its subdomain is empty
+- the gateway pool of the resource
+- the apps domain of the pool
+
+Werbot does this on purpose: the old address may belong to another application by then.
+
+A new preset does not change the list either. If the new preset has another redirect path, enter it on the card.
 
 ### PKCE
 
@@ -88,8 +98,8 @@ The ID token and the userinfo answer say the same about the person, whatever sco
 
 | Claim | Value |
 | --- | --- |
-| `sub` | The Werbot user id. It never changes, so use it as the key of the account when the application lets you choose. |
-| `email`, `name` | From the Werbot profile. |
+| `sub` | The Werbot user id. It never changes. Use it as the key of the account. |
+| `email`, `name` | What the person wrote in their Werbot profile. Werbot does not check a new email. Never use them to decide who somebody is or what they may do ([why](#which-account-a-person-gets)). |
 | `groups` | A list of team names, or the role ([below](#groups-and-roles)). |
 | `org_id` | The id of the organization that owns the resource. |
 
@@ -103,6 +113,19 @@ The ID token also has `iss` (the issuer), `aud` (the client ID), `iat`, `exp` (f
 | Any other | Ignored. |
 
 Werbot does not send `email_verified`, `preferred_username` or `auth_time`. An application that insists on one of them is not supported. Do not go by the lists in the discovery document here: it names these three claims and the scope `offline_access`, which Werbot does not provide, and it leaves out the scope `groups`, which works.
+
+### Which account a person gets
+
+The application must recognize people by `sub`. People change their name and email themselves in their Werbot profile. Werbot does not check that a new email belongs to them, it only refuses one that another Werbot user has. The application cannot see this, because Werbot sends no `email_verified`.
+
+If the application finds accounts by email, a member can take an address that no Werbot user has and reach the account with that address in the application. This can be its local administrator. Rights that the application gives to an email or a name are open in the same way.
+
+- Set the key of the account to `sub`.
+- Turn off any setting that finds or links existing accounts by email.
+- Give rights by `groups`, not by email or name.
+- Do not connect an application that can recognize people only by email or name.
+
+What to look for in the five applications is [below](#applications).
 
 ### Groups and roles
 
@@ -139,24 +162,26 @@ The tokens are for the application only. The API of Werbot and its MCP endpoint 
 
 ## What a sign-in does not do
 
-- **It does not end the application's own session.** After the sign-in the application keeps its own session, often for days. Werbot cannot end that session. When you take access away, the gateway refuses the person's requests to the application's Werbot address, so the old session is of no use there. It still works for anybody who can reach the application past the gateway. So let the application accept connections from the gateways only, and set a short session time in the application.
+- **It does not end the application's own session.** After the sign-in the application keeps its own session, often for days. Werbot cannot end that session. When you take access away, the gateway refuses that person's requests to the application's Werbot address, so they cannot use the old session there. It still works for anybody who can reach the application past the gateway. So let the application accept connections from the gateways only, and set a short session time in the application.
 - **It does not remove the account.** The account in the application stays, with its API keys and personal tokens. Remove them there when somebody leaves.
 - **The tokens live five minutes and are not renewed.** There is no refresh token. An application that uses the ID token as its session asks for a new sign-in every five minutes. Revoking a token at `/oauth/revoke` has no effect.
 - **Userinfo works for up to five minutes after access has ended.** With a token it already has, the application can read the claims of a person who lost only the binding. For a disabled or removed member userinfo is refused at once.
-- **There is no common logout.** Signing out of Werbot does not sign the person out of the application, and the other way round.
+- **There is no common logout.** Signing out of Werbot does not sign the person out of the application, and the other way round. On a shared computer sign out of the application too. Otherwise the next person who may open it continues there as you, and the query log of Werbot names them, not you.
 - **It does not ask again.** `prompt=login` and `max_age` have no effect.
 
 ## What the application must do itself
 
 Any web page can start a sign-in to your application, and it ends without a click when the person is signed in to Werbot and has access. Every web sign-in without a consent page works like this. The application protects its users with the parameter `state`:
 
-- The application must create a new `state` for each sign-in, tie it to the browser that started it (usually with a cookie), and refuse an answer with another `state`. PKCE and `nonce` do not replace this.
+- The application must create a new `state` for each sign-in, tie it to the browser that started it (usually with a cookie), and refuse an answer with another `state`. PKCE and `nonce` do not replace this. Without it a person can end up in somebody else's account, or their sign-in can complete one that another person began.
 - Check this when you write the client yourself or use a plugin that you do not know.
 
 Werbot gives the code only to the browser that approved the sign-in. For this the address `/oauth/authorize/callback` carries a value named `proof`:
 
 - Do not copy or share an address with `proof` in it.
-- A proxy or load balancer that logs full URLs records the `proof`, and the `code` on the way to the application. Turn off the logging of the query for `/oauth/authorize/callback` and for the redirect addresses of your applications. The logs and the query log of Werbot do not contain these values.
+- A proxy or load balancer that logs full URLs records the `proof`, and the `code` on the way to the application. Turn off the logging of the query for `/oauth/authorize/callback` and for the redirect addresses of your applications.
+- When the gateway session ends during a sign-in, the `code` also passes through `/apps/<id>/open` on the address of Werbot, and through `/.werbot/login` and `/.werbot/callback` on the address of the application. Turn off the logging of the query there too. The code alone opens nothing without the client secret.
+- The logs and the query log of Werbot do not contain these values.
 
 ## Applications
 
@@ -175,6 +200,7 @@ The settings below come from the documentation of the applications. We have not 
 - Set `url` to the address of the application, `https://<slug>.<apps domain>`.
 - From version 3.1 set `enablePKCEAuthentication`. For an older version leave it off and switch **Require PKCE** off on the card.
 - Give the groups rights in the RBAC settings of Argo CD. A person whose group has no rule gets only `policy.default`, which means no access while that is empty.
+- The setting `scopes` in the RBAC settings names the claims that can give rights. Keep `groups` there, without `email` and `name`. Not verified by us.
 - Argo CD uses the ID token as its session. People may therefore have to sign in again every five minutes. Not verified by us: test this before you announce the new sign-in.
 
 ### Grafana
@@ -182,6 +208,8 @@ The settings below come from the documentation of the applications. We have not 
 - Use Generic OAuth. Set `root_url` to the address of the application and `use_pkce` to `true`.
 - Role rules have no effect until Grafana reads the role: set `role_attribute_path` to an expression over `groups`.
 - A person without a matching group gets the role in `auto_assign_org_role`. With `role_attribute_strict = true` Grafana refuses the sign-in instead.
+- Keep the search for accounts by email off (`oauth_allow_insecure_email_lookup`). Not verified by us.
+- Do not use `email` or `name` in `role_attribute_path`.
 
 If you want only the role and no sign-in button, the preset `grafana` with a signed header is simpler ([apps-presets.md](apps-presets.md#set-up-the-application)).
 
@@ -189,6 +217,7 @@ If you want only the role and no sign-in button, the preset `grafana` with a sig
 
 - Write the scopes with commas: `openid,email,profile,groups`. The groups claim is `groups`.
 - Harbor uses PKCE by itself from version 2.13. For an older version switch **Require PKCE** off on the card.
+- Set the claim for the user name ("Username Claim") to `sub`. Not verified by us.
 - The group filter of Harbor does not keep anybody out. Use the binding in Werbot for that.
 - The CLI secret that Harbor gives people for `docker` and `helm` stops working together with the ID token, after five minutes. Use robot accounts there.
 
@@ -196,6 +225,7 @@ If you want only the role and no sign-in button, the preset `grafana` with a sig
 
 - The preset is marked for Portainer Business. Whether the free edition is enough is not verified by us.
 - **Resource URL** is the userinfo URL. Portainer reads the person from it.
+- Set the claim that identifies the user ("User identifier") to `sub`. Not verified by us.
 - Type **Redirect URL** exactly as it is on the card, with the `/` at the end.
 - Start with PKCE on. When the sign-in fails with `PKCE S256 required`, switch **Require PKCE** off on the card.
 - Whether a new person gets an account, and in which team, is set in Portainer.
@@ -203,6 +233,7 @@ If you want only the role and no sign-in button, the preset `grafana` with a sig
 ### Rancher
 
 - Turn on **Enable PKCE (S256)**.
+- Look for settings that choose the claim for the user name or the email, and do not let them decide which account a person gets. Give rights to groups. Not verified by us.
 - Who gets in without a matching group depends on the site access setting of Rancher. Not verified by us.
 
 ## Troubleshooting
@@ -213,7 +244,7 @@ If you want only the role and no sign-in button, the preset `grafana` with a sig
 | `redirect_uri must start with …` when you save the card | An address is not on the application's current address. |
 | `apps domain is not configured`, or a message that the pool has no apps domain | Set the apps domain of the pool first. |
 | **This sign-in has expired** | More than 10 minutes passed, or the page was opened twice. Start again from the application. |
-| The message **The action is not possible in the current state** appears for a moment, and the page shows **Could not load** with **Retry** | The address of the application changed during the sign-in. Enter the new redirect addresses and start again from the application; **Retry** does not help. |
+| **The address of this application has changed in Werbot** | It changed during the sign-in. Enter the [new redirect addresses](#redirect-addresses) and start again from the application. |
 | `invalid_request`, `PKCE S256 required` | The application sent no PKCE value. Turn PKCE on there, or [off on the card](#pkce). |
 | `invalid_scope`, or `invalid_request` without the text about PKCE | The scope `openid` is missing, or the application sends no scope at all. Enter `openid email profile groups`. |
 | `invalid_client` | The secret is wrong or was rotated. Enter the current one, or rotate again. |
