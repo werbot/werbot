@@ -12,7 +12,7 @@
     {"methods": ["POST"], "glob": "/v1/storage_boxes/*/actions/{reset_password,rollback_snapshot,update_access_settings}", "class": "destructive"}
   ],
   "mask_json": ["**.root_password", "**.password", "**.wss_url"],
-  "approval": ["destructive", "secrets"],
+  "approval": ["destructive", "secrets", "opaque"],
   "budget": {"per_hour": 3600},
   "launch_hint": "werbot connect --exec ./hcloud.sh <resource>  # hcloud.sh: HCLOUD_ENDPOINT=\"$WERBOT_SITE_URL/v1\" HCLOUD_TOKEN=\"$WERBOT_SITE_TOKEN\" hcloud server list",
   "default_port": 443,

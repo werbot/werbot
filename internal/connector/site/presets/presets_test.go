@@ -74,13 +74,13 @@ func TestPresetValues(t *testing.T) {
 
 	hz := get(t, "hetzner")
 	assert.Equal(t, Budget{PerHour: 3600}, hz.Budget)
-	assert.Equal(t, []string{"destructive", "secrets"}, hz.Approval)
+	assert.Equal(t, []string{"destructive", "secrets", "opaque"}, hz.Approval)
 	assert.Equal(t, "https://api.hetzner.cloud", hz.Upstream)
 	assert.Equal(t, []string{"**.root_password", "**.password", "**.wss_url"}, hz.MaskJSON)
 	assert.Equal(t, `werbot connect --exec ./hcloud.sh <resource>  # hcloud.sh: HCLOUD_ENDPOINT="$WERBOT_SITE_URL/v1" HCLOUD_TOKEN="$WERBOT_SITE_TOKEN" hcloud server list`, hz.LaunchHint)
 	do := get(t, "digitalocean")
 	assert.Equal(t, Budget{PerHour: 5000, PerMinute: 250}, do.Budget)
-	assert.Equal(t, []string{"destructive"}, do.Approval)
+	assert.Equal(t, []string{"destructive", "opaque"}, do.Approval)
 	assert.Equal(t, "https://api.digitalocean.com", do.Upstream)
 	assert.Equal(t, `werbot connect --exec ./do.sh <resource>  # do.sh: doctl --api-url "$WERBOT_SITE_URL" --access-token "$WERBOT_SITE_TOKEN" compute droplet list`, do.LaunchHint)
 
@@ -98,6 +98,19 @@ func TestPresetValues(t *testing.T) {
 		}
 		assert.Equal(t, string(category), p.Category, p.Name)
 	}
+}
+
+// A preset that asks for approvals asks for one of a request nobody can read
+// too: it could be any of the others.
+func TestApprovalCoversOpaque(t *testing.T) {
+	asking := 0
+	for _, p := range All() {
+		if len(p.Approval) > 0 {
+			asking++
+			assert.Contains(t, p.Approval, "opaque", p.Name)
+		}
+	}
+	assert.Positive(t, asking)
 }
 
 func TestPresetInject(t *testing.T) {

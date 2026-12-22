@@ -79,6 +79,7 @@ func TestPolicyParitySite(t *testing.T) {
 		{name: "person deny admin", call: siteCall{classes: []string{"admin"}}, setup: rule(people, "deny", "admin"), message: "Rule deny"},
 		{name: "person preset approval", call: siteCall{classes: []string{"destructive"}}, reason: "preset:approval", obligations: approval},
 		{name: "person preset approval granted", call: siteCall{classes: []string{"destructive"}, granted: true}, allow: true},
+		{name: "person preset approval of an unreadable request", call: siteCall{classes: []string{"opaque"}}, reason: "preset:approval", obligations: approval},
 		{name: "person class outside the preset", call: siteCall{classes: []string{"secrets"}}, allow: true},
 		{name: "person other fields", call: siteCall{classes: []string{"read"}, query: map[string]any{"path": "/v2/admin/x"}}, edit: fields, allow: true},
 		{name: "person path and method", call: siteCall{classes: []string{"write"}, query: map[string]any{"path": "/v2/admin/x", "method": "POST"}},
@@ -155,7 +156,7 @@ func (p agentParity) decideSite(t *testing.T, ps *policy.PolicySet, pol *gateway
 func TestSnapshotApprovalClasses(t *testing.T) {
 	s := newStage4(t, slog.New(slog.DiscardHandler))
 	ctx, org, _ := s.org(t, "owner")
-	want := map[string][]string{"digitalocean": {"destructive"}, "hetzner": {"destructive", "secrets"}, "grafana": {}, "": {}}
+	want := map[string][]string{"digitalocean": {"destructive", "opaque"}, "hetzner": {"destructive", "secrets", "opaque"}, "grafana": {}, "": {}}
 	ids := map[uuid.UUID]string{}
 	for preset := range want {
 		r, err := s.d.Inventory.Create(ctx, org, inventory.CreateInput{Name: "s" + preset, Type: "site",

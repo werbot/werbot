@@ -1,7 +1,9 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -127,13 +129,14 @@ func (a *activeSessions) reevaluated(id uuid.UUID, version string, req AccessReq
 
 // recheck is the Open decision against pol: the resource by id (a rename keeps a
 // terminal or exec session; a stream or datagram session opened by the old name
-// fails the target check and ends with access_revoked), the membership and teams
-// of the user (when the snapshot lists them), the stream or datagram target and
-// the PDP at now, for the connection and then for the command of the session.
+// fails the target check and ends with access_revoked) with the preset the
+// session runs by, the membership and teams of the user (when the snapshot
+// lists them), the stream or datagram target and the PDP at now, for the
+// connection and then for the command of the session.
 func recheck(pol *Policy, e evaluation, now time.Time) (AccessRequest, bool) {
 	req := e.req
 	res, ok := pol.resourceByID(req.Resource.ID)
-	if !ok {
+	if !ok || !samePreset(req.Resource.Config, res.Config) {
 		return req, false
 	}
 	req.Resource, req.Time = res, now
@@ -145,6 +148,24 @@ func recheck(pol *Policy, e evaluation, now time.Time) (AccessRequest, bool) {
 	}
 	allow, _ := pol.Authorize(connectOf(req))
 	return req, allow && commandAllowed(pol, req, e.kind) && forwardAllowed(pol, req)
+}
+
+// samePreset reports whether two configs of a resource name the same preset. A
+// connector takes the rules of the preset (classes, masked fields) when the
+// session starts, while the policy follows the snapshot: a session must not go
+// on with the rules of one preset under the policy of another.
+func samePreset(a, b []byte) bool {
+	return bytes.Equal(a, b) || presetOf(a) == presetOf(b)
+}
+
+// presetOf is the preset a connector config (protojson) names; "" for none and
+// for a type without presets.
+func presetOf(config []byte) string {
+	var c struct {
+		Preset string `json:"preset"`
+	}
+	_ = json.Unmarshal(config, &c) // the server validated it; the connector refuses a config it cannot read
+	return c.Preset
 }
 
 // limits are the idle timeout and max duration of a kind of session on r; an

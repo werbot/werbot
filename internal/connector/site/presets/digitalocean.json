@@ -25,7 +25,7 @@
     {"methods": ["DELETE"], "glob": "/v2/**", "class": "destructive"}
   ],
   "mask_json": ["**.password", "**.root_password", "**.client_key_data", "**.token", "**.kubeconfig", "**.uri", "**.auth", "**.secret_key"],
-  "approval": ["destructive"],
+  "approval": ["destructive", "opaque"],
   "budget": {"per_hour": 5000, "per_minute": 250},
   "launch_hint": "werbot connect --exec ./do.sh <resource>  # do.sh: doctl --api-url \"$WERBOT_SITE_URL\" --access-token \"$WERBOT_SITE_TOKEN\" compute droplet list",
   "default_port": 443,
