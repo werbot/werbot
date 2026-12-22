@@ -79,7 +79,18 @@ type LockHook interface {
 type Store interface {
 	// Kind is "fs" or "s3".
 	Kind() string
+	// LockConfig is the Object Lock configuration of the storage that new
+	// recordings of the organization of ctx go to; without an organization, of
+	// the storage of the installation. A recording may lie in another one: ask
+	// LockConfigOf before you lock its objects.
 	LockConfig(ctx context.Context) (LockConfig, error)
+	// LockConfigOf is the Object Lock configuration of the storage that the
+	// recording of o lies in. It checks o as Retain does: an object of another
+	// organization or of no recording is an error, and so is one in an own
+	// bucket that is removed, replaced by another or cannot be opened. Only
+	// ErrLockUnsupported and a configuration that is not Enabled mean that the
+	// object cannot be locked.
+	LockConfigOf(ctx context.Context, o Object) (LockConfig, error)
 	// Retain sets the retention of the object version; mode is ModeGovernance or ModeCompliance.
 	Retain(ctx context.Context, o Object, mode string, until time.Time) error
 	// LegalHold turns the legal hold of the object version on or off.

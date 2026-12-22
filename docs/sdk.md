@@ -146,7 +146,7 @@ Only the core implements these 23 interfaces. Each has an unexported method of i
 | `Gauge` | `Set`, `Add` |
 | `Histogram` | `Observe` |
 | `gateway.GateControl` | `Wait`, `Start`, `Pause`, `Resume`, `Terminate`, `CanWait`, `Events` |
-| `recordings.Store` | `Kind`, `LockConfig`, `Retain`, `LegalHold`, `Find` |
+| `recordings.Store` | `Kind`, `LockConfig`, `LockConfigOf`, `Retain`, `LegalHold`, `Find` |
 | `secrets.Auth` | `Login` |
 | `secrets.WorkloadIdentity` | `JWT`, `Certificate` (optional part of the gateway's auth, type-asserted) |
 | `secrets.Dialer` | `DialContext` (optional part of the gateway's auth, type-asserted) |

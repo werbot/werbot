@@ -25,10 +25,10 @@ var (
 // ModuleStore is the recording store the modules get from Host.Recordings. It
 // works for the organization of the context (contextOrg):
 //
-//   - Retain and LegalHold go to the store that the recording of the object lies
-//     in, and only for an object of a recording of that organization, at the
-//     version of the recording. An own bucket that is removed or cannot be opened
-//     is an error.
+//   - Retain, LegalHold and LockConfigOf go to the store that the recording of the
+//     object lies in, and only for an object of a recording of that organization,
+//     at the version of the recording. An own bucket that is removed, replaced or
+//     cannot be opened is an error.
 //   - LockConfig is that of the store new recordings of the organization go to,
 //     and without an organization that of the installation.
 //
@@ -82,6 +82,15 @@ func (s moduleStore) LockConfig(ctx context.Context) (recordings.LockConfig, err
 		return recordings.LockConfig{}, recordings.ErrLockUnsupported
 	}
 	return l.LockConfig(ctx)
+}
+
+func (s moduleStore) LockConfigOf(ctx context.Context, o recordings.Object) (recordings.LockConfig, error) {
+	var cfg recordings.LockConfig
+	err := s.lock(ctx, o, func(ctx context.Context, l ObjectLocker) (err error) {
+		cfg, err = l.LockConfig(ctx)
+		return err
+	})
+	return cfg, err
 }
 
 func (s moduleStore) Retain(ctx context.Context, o recordings.Object, mode string, until time.Time) error {

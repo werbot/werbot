@@ -124,6 +124,9 @@ func (bareStore) Kind() string { return "" }
 func (bareStore) LockConfig(context.Context) (recordings.LockConfig, error) {
 	return recordings.LockConfig{}, nil
 }
+func (bareStore) LockConfigOf(context.Context, recordings.Object) (recordings.LockConfig, error) {
+	return recordings.LockConfig{}, nil
+}
 func (bareStore) Retain(context.Context, recordings.Object, string, time.Time) error { return nil }
 func (bareStore) LegalHold(context.Context, recordings.Object, bool) error           { return nil }
 func (bareStore) Find(context.Context, uuid.UUID, recordings.Filter) ([]recordings.Recording, error) {

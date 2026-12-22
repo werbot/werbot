@@ -20,7 +20,7 @@ import (
 const otherOrg = "recordings: object of another organization"
 
 // TestModuleStoreRoutesByRecording: a module locks and holds an object in the
-// store of its recording, for the organization of the context alone: that of the
+// store of its recording, and reads the lock configuration of that store, for the organization of the context alone: that of the
 // caller, of the job or of Host.WithOrg. An object of B in the context of A, a
 // call without an organization and two that differ are refused without a request
 // to any bucket; so is an object that the recording does not have. A request has
@@ -44,6 +44,10 @@ func TestModuleStoreRoutesByRecording(t *testing.T) {
 			return store.Retain(ctx, o, recordings.ModeGovernance, until)
 		},
 		"hold": func(ctx context.Context, o recordings.Object) error { return store.LegalHold(ctx, o, true) },
+		"config": func(ctx context.Context, o recordings.Object) error {
+			_, err := store.LockConfigOf(ctx, o)
+			return err
+		},
 	}
 	ofA.Intercept = func(http.ResponseWriter, *http.Request) bool {
 		assert.Zero(t, a.pool.Stat().AcquiredConns(), "no shared connection waits for a bucket")
@@ -61,7 +65,7 @@ func TestModuleStoreRoutesByRecording(t *testing.T) {
 			v.Hold, v.Until = false, time.Time{}
 		}
 	}
-	assert.Len(t, p.deadline, 3*2*2)
+	assert.Len(t, p.deadline, 3*2*3)
 	assert.NotContains(t, p.deadline, false)
 
 	requests := len(ofA.Lines()) + len(ofB.Lines())
@@ -131,4 +135,64 @@ func TestModuleStoreLockConfig(t *testing.T) {
 	_, err = store.LockConfig(inA)
 	require.ErrorIs(t, err, recordings.ErrLockUnsupported, "A records to the installation again")
 	assert.Equal(t, "fs", store.Kind())
+}
+
+// TestModuleStoreLockConfigOf: the answer is that of the bucket the recording of
+// the object lies in, whatever bucket new recordings of the organization go to:
+// after the own bucket was removed or replaced it is an error, not the answer of
+// another store, and none is asked. B keeps its bucket all the time.
+func TestModuleStoreLockConfigOf(t *testing.T) {
+	const locks = `<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>`
+	a, b, p, ofA, ofB := twoBuckets(t)
+	ofA.LockXML = locks
+	own, plain, inB := a.old(t, p, bucketA, 1, "1 day"), a.old(t, p, "fs", 1, "1 day"), b.old(t, p, bucketB, 1, "1 day")
+	store := a.rec.ModuleStore()
+	of := func(e recEnv) (recordings.LockConfig, error) {
+		t.Helper()
+		ctx := tenancy.WithOrg(t.Context(), e.f.OrgID)
+		found, err := store.Find(ctx, e.f.OrgID, recordings.Filter{SessionIDs: []uuid.UUID{e.sid}})
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		return store.LockConfigOf(ctx, found[0].Objects[0])
+	}
+	current := func() (recordings.LockConfig, error) {
+		return store.LockConfig(tenancy.WithOrg(t.Context(), a.f.OrgID))
+	}
+	c, err := of(own)
+	require.NoError(t, err)
+	assert.True(t, c.Enabled)
+	c, err = of(inB)
+	require.NoError(t, err)
+	assert.False(t, c.Enabled, "the bucket of B has no Object Lock")
+	_, err = of(plain)
+	require.ErrorIs(t, err, recordings.ErrLockUnsupported, "the file system, although new recordings of A go to a bucket that locks")
+
+	requests := len(ofA.Lines())
+	bucket := p.own[a.f.OrgID]
+	delete(p.own, a.f.OrgID)
+	_, err = current()
+	require.ErrorIs(t, err, recordings.ErrLockUnsupported, "control: new recordings go to the file system")
+	_, err = of(own)
+	require.ErrorIs(t, err, apperr.ErrUnavailable, "removed")
+	require.NotErrorIs(t, err, recordings.ErrLockUnsupported)
+
+	other, ofOther := fakeBucket(t, bucketB)
+	p.own[a.f.OrgID] = other
+	c, err = current()
+	require.NoError(t, err)
+	require.False(t, c.Enabled, "control: new recordings go to a bucket without Object Lock")
+	inOther := len(ofOther.Lines())
+	_, err = of(own)
+	require.ErrorIs(t, err, apperr.ErrUnavailable, "replaced")
+	assert.Len(t, ofOther.Lines(), inOther, "the other bucket is not asked")
+	assert.Len(t, ofA.Lines(), requests, "nor the first one")
+
+	p.own[a.f.OrgID] = bucket
+	c, err = of(own)
+	require.NoError(t, err)
+	assert.True(t, c.Enabled, "the bucket is back")
+	ofB.LockXML = locks
+	c, err = of(inB)
+	require.NoError(t, err)
+	assert.True(t, c.Enabled)
 }
