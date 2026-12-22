@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -121,8 +122,8 @@ func (s tunnelSessions) Start(ctx context.Context, st tunnel.SessionStart) (uuid
 	id, err := s.Service.Start(ctx, session.Start{OrgID: st.OrgID, UserID: st.UserID, ResourceID: st.ResourceID,
 		GatewayID: st.GatewayID, InstanceID: st.InstanceID, ClientIP: st.ClientIP, Kind: st.Kind, Front: st.Front, Transport: st.Transport, Target: st.Target,
 		Command: st.Command, Classes: st.Classes, Paths: st.Paths, AgentRunID: st.AgentRunID, ToolCallID: st.ToolCallID,
-		DBName: st.DBName, AuthAt: st.AuthAt, AppSessionID: st.AppSessionID, Guard: actionGuard(s.agents, st)})
-	if st.AgentRunID == nil {
+		DBName: st.DBName, AuthAt: st.AuthAt, AppSessionID: st.AppSessionID, ParentID: st.ParentID, Guard: actionGuard(s.agents, st)})
+	if st.AgentRunID == nil || errors.Is(err, session.ErrParentNotFound) {
 		return id, err
 	}
 	return id, actionError(err)

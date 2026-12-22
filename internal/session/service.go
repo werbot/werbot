@@ -38,6 +38,7 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // reported HostCertCapability (else ErrHostCertUnsupported). p.Guard, when
 // set, runs in the same transaction before the insert, after checkRevoked:
 // the revoke paths lock the membership before the agent runs, and so does Start.
+// A child (p.ParentID) starts only under its open parent, else ErrParentNotFound.
 func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 	if err := p.defaults(); err != nil {
 		return uuid.Nil, err
@@ -50,15 +51,13 @@ func (s *Service) Start(ctx context.Context, p Start) (uuid.UUID, error) {
 		if err := checkAppSession(ctx, tx, p); err != nil {
 			return err
 		}
-		if p.Guard != nil {
-			if err := p.Guard(ctx, tx); err != nil {
-				return err
-			}
+		if err := p.admit(ctx, tx); err != nil {
+			return err
 		}
 		id, err = insertSession(ctx, tx, p)
 		return err
 	})
-	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) {
+	if errors.Is(err, errNotMember) || errors.Is(err, ErrHostCertUnsupported) || errors.Is(err, ErrSessionsRevoked) || errors.Is(err, ErrParentNotFound) {
 		return uuid.Nil, err
 	}
 	if err != nil {
@@ -91,7 +90,7 @@ func (p *Start) defaults() error {
 // insertSession inserts the session of p and its session.start audit row in one statement.
 func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 	args := []any{p.OrgID, p.UserID, p.ResourceID, p.GatewayID, p.InstanceID, p.ClientIP, p.Kind, p.Target, p.Command, p.Classes, p.Paths,
-		p.AgentRunID, p.ToolCallID, p.Front, p.Transport, p.AppSessionID}
+		p.AgentRunID, p.ToolCallID, p.Front, p.Transport, p.AppSessionID, p.ParentID}
 	data, err := startData(ctx, tx, p)
 	if err != nil {
 		return uuid.Nil, err
@@ -112,7 +111,8 @@ func insertSession(ctx context.Context, tx pgx.Tx, p Start) (uuid.UUID, error) {
 }
 
 // startData is the session.start audit data of p: its kind, target and transport, front
-// "web" or "https" for a session not from ssh, the database asked for and break_glass under an active break-glass grant.
+// "web" or "https" for a session not from ssh, the database asked for, the parent of a child and
+// break_glass under an active break-glass grant.
 // Its query also refuses an instance that does not check the resource's host certificates.
 func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, error) {
 	data := map[string]any{"kind": p.Kind, "target": p.Target, "transport": p.Transport}
@@ -121,6 +121,9 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, error) 
 	}
 	if p.DBName != "" {
 		data["db_name"] = p.DBName
+	}
+	if p.ParentID != nil {
+		data["parent_id"] = p.ParentID.String()
 	}
 	var breakGlass, noHostCert bool
 	err := tx.QueryRow(ctx, startChecks, p.OrgID, p.UserID, p.ResourceID, p.InstanceID, HostCertCapability).Scan(&breakGlass, &noHostCert)
@@ -141,10 +144,10 @@ func startData(ctx context.Context, tx pgx.Tx, p Start) (map[string]any, error) 
 // and opens the CTE of its audit row, which the caller appends.
 const startSession = `WITH s AS (
 	INSERT INTO session (org_id, user_id, resource_id, gateway_id, gateway_instance_id, client_ip, kind, target, command, classes, paths,
-		agent_run_id, tool_call_id, front, transport, app_session_id)
+		agent_run_id, tool_call_id, front, transport, app_session_id, parent_id)
 	SELECT m.org_id, m.user_id, $3::uuid, $4::uuid, $5::uuid, $6::inet, $7::text, $8::text, NULLIF($9::text, ''), $10::text[], $11::text[],
 		$12::uuid, (SELECT t.id FROM agent_tool_call t WHERE t.id = $13::uuid AND t.run_id = $12::uuid AND t.org_id = m.org_id), $14::text, $15::text,
-		$16::uuid
+		$16::uuid, $17::uuid
 	FROM membership m WHERE m.org_id = $1 AND m.user_id = $2
 	RETURNING id
 ), audit AS (`

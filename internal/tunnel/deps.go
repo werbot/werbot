@@ -69,6 +69,10 @@ type Snapshots interface {
 // Sessions records sessions per instance and the attempts gateways refused.
 type Sessions interface {
 	Start(ctx context.Context, s SessionStart) (uuid.UUID, error)
+	// ParentRun is the agent run (nil: a person's) of the open session parentID
+	// a child may start under; one of another organization, instance, user or
+	// resource, a closed one, one asked to end and a child are NotFound.
+	ParentRun(ctx context.Context, orgID, instanceID, userID, resourceID, parentID uuid.UUID) (*uuid.UUID, error)
 	End(ctx context.Context, orgID, instanceID, id uuid.UUID, reason string, c *Counters, r *SessionResult) error // nil c keeps the stored counters
 	EndMissing(ctx context.Context, orgID, instanceID uuid.UUID, active []uuid.UUID, reason string) (int64, error)
 	UpdateCounters(ctx context.Context, orgID, instanceID uuid.UUID, cs []Counters) error

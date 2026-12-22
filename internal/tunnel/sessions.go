@@ -19,6 +19,7 @@ type SessionStart struct {
 	Paths                                            []string   // the paths the command touches; nil when none
 	AgentRunID, ToolCallID                           *uuid.UUID // an agent's session; nil for a person
 	AppSessionID                                     *uuid.UUID // an https session's app session; nil otherwise
+	ParentID                                         *uuid.UUID // a child's parent session; nil otherwise
 	DBName                                           string     // the database a client asked for; "" when none
 	AuthAt                                           time.Time  // when AuthenticateUser authenticated the user; zero: unknown
 }

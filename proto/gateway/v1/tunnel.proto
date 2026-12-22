@@ -336,6 +336,12 @@ message StartSessionRequest {
   // server refuses a session authenticated at or before the member's last
   // sessions revoke.
   google.protobuf.Timestamp authenticated_at = 13;
+  // a child, an exec or a terminal inside an open session of the same
+  // instance, user and resource: that session, which must not have been asked
+  // to end. The server takes the front, transport, client address and agent run
+  // from it, whatever this request names, and answers without a credential;
+  // app_session_id must be empty.
+  string parent_session_id = 14 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
   // an http session: the app session it serves (same user, resource and pool)
   string app_session_id = 16 [(buf.validate.field).string.uuid = true, (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE];
 }

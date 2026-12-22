@@ -72,7 +72,7 @@ VALUES (@session_id, @org_id, @store, @format)
 ON CONFLICT DO NOTHING;
 
 -- name: SessionResourceType :one
-SELECT s.kind, s.command, r.type
+SELECT s.kind, s.command, s.parent_id, r.type
 FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 WHERE s.id = @id AND s.org_id = @org_id;
@@ -106,7 +106,7 @@ WHERE session_id = @session_id AND org_id = @org_id;
 -- name: ListSessions :many
 -- LEFT JOINs keep the history of deleted users and resources.
 SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
-       s.kind, s.target, s.front,
+       s.kind, s.target, s.front, s.parent_id,
        (s.ended_at IS NULL AND s.kind = 'terminal' AND s.gateway_instance_id IS NOT NULL)::bool AS live, coalesce(s.command, '')::text AS command, s.classes, s.paths, s.bytes_up, s.bytes_down, s.datagrams_up, s.datagrams_down,
        coalesce(u.login, '')::text AS user_login,
        coalesce(r.name, '')::text AS resource_name,
@@ -128,6 +128,7 @@ WHERE s.org_id = @org_id
   AND (sqlc.narg(to_ts)::timestamptz IS NULL OR s.started_at < sqlc.narg(to_ts))
   AND (@status::text = '' OR (@status::text = 'active') = (s.ended_at IS NULL))
   AND (sqlc.narg(id)::uuid IS NULL OR s.id = sqlc.narg(id))
+  AND (sqlc.narg(parent_id)::uuid IS NULL OR s.parent_id = sqlc.narg(parent_id))
 ORDER BY s.started_at DESC, s.id DESC
 LIMIT @row_limit::int OFFSET @row_offset::int;
 

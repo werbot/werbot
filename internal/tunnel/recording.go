@@ -2,10 +2,13 @@ package tunnel
 
 import (
 	"context"
+	"errors"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	"github.com/werbot/werbot/internal/platform/apperr"
 )
 
 // UploadRecordingChunk stores one recording chunk of a session served by the
@@ -41,4 +44,19 @@ func (h *Handler) FinishRecording(ctx context.Context, req *connect.Request[gate
 		return nil, h.fail(ctx, "finish recording", err)
 	}
 	return connect.NewResponse(&gatewayv1.FinishRecordingResponse{}), nil
+}
+
+// record records session s and begins its recording.
+func (h *Handler) record(ctx context.Context, g Gateway, s SessionStart) (uuid.UUID, error) {
+	id, err := h.d.Sessions.Start(ctx, s)
+	if err != nil {
+		if errors.Is(err, apperr.ErrFailedPrecondition) { // e.g. an old gateway on host_cert_required: its user sees only a denial
+			h.log.WarnContext(ctx, "tunnel: start session refused", "instance_id", g.InstanceID, "resource_id", s.ResourceID, "error", err)
+		}
+		return uuid.Nil, h.fail(ctx, "start session", err)
+	}
+	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
+		return uuid.Nil, h.unrecorded(ctx, g, id, err)
+	}
+	return id, nil
 }

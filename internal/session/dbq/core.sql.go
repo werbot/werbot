@@ -484,7 +484,7 @@ func (q *Queries) InsertStreamTicket(ctx context.Context, arg InsertStreamTicket
 
 const listSessions = `-- name: ListSessions :many
 SELECT s.id, s.user_id, s.resource_id, s.gateway_id, s.client_ip, s.started_at, s.ended_at,
-       s.kind, s.target, s.front,
+       s.kind, s.target, s.front, s.parent_id,
        (s.ended_at IS NULL AND s.kind = 'terminal' AND s.gateway_instance_id IS NOT NULL)::bool AS live, coalesce(s.command, '')::text AS command, s.classes, s.paths, s.bytes_up, s.bytes_down, s.datagrams_up, s.datagrams_down,
        coalesce(u.login, '')::text AS user_login,
        coalesce(r.name, '')::text AS resource_name,
@@ -506,8 +506,9 @@ WHERE s.org_id = $1
   AND ($5::timestamptz IS NULL OR s.started_at < $5)
   AND ($6::text = '' OR ($6::text = 'active') = (s.ended_at IS NULL))
   AND ($7::uuid IS NULL OR s.id = $7)
+  AND ($8::uuid IS NULL OR s.parent_id = $8)
 ORDER BY s.started_at DESC, s.id DESC
-LIMIT $9::int OFFSET $8::int
+LIMIT $10::int OFFSET $9::int
 `
 
 type ListSessionsParams struct {
@@ -518,6 +519,7 @@ type ListSessionsParams struct {
 	ToTs       *time.Time
 	Status     string
 	ID         *uuid.UUID
+	ParentID   *uuid.UUID
 	RowOffset  int32
 	RowLimit   int32
 }
@@ -533,6 +535,7 @@ type ListSessionsRow struct {
 	Kind          string
 	Target        string
 	Front         string
+	ParentID      *uuid.UUID
 	Live          bool
 	Command       string
 	Classes       []string
@@ -562,6 +565,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 		arg.ToTs,
 		arg.Status,
 		arg.ID,
+		arg.ParentID,
 		arg.RowOffset,
 		arg.RowLimit,
 	)
@@ -583,6 +587,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.Kind,
 			&i.Target,
 			&i.Front,
+			&i.ParentID,
 			&i.Live,
 			&i.Command,
 			&i.Classes,
@@ -1049,7 +1054,7 @@ func (q *Queries) SessionOfInstanceExists(ctx context.Context, arg SessionOfInst
 }
 
 const sessionResourceType = `-- name: SessionResourceType :one
-SELECT s.kind, s.command, r.type
+SELECT s.kind, s.command, s.parent_id, r.type
 FROM session s
 JOIN resource r ON r.id = s.resource_id AND r.org_id = s.org_id
 WHERE s.id = $1 AND s.org_id = $2
@@ -1061,15 +1066,21 @@ type SessionResourceTypeParams struct {
 }
 
 type SessionResourceTypeRow struct {
-	Kind    string
-	Command *string
-	Type    string
+	Kind     string
+	Command  *string
+	ParentID *uuid.UUID
+	Type     string
 }
 
 func (q *Queries) SessionResourceType(ctx context.Context, arg SessionResourceTypeParams) (SessionResourceTypeRow, error) {
 	row := q.db.QueryRow(ctx, sessionResourceType, arg.ID, arg.OrgID)
 	var i SessionResourceTypeRow
-	err := row.Scan(&i.Kind, &i.Command, &i.Type)
+	err := row.Scan(
+		&i.Kind,
+		&i.Command,
+		&i.ParentID,
+		&i.Type,
+	)
 	return i, err
 }
 

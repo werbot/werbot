@@ -53,6 +53,13 @@ func tableExists(t *testing.T, sqlDB *sql.DB, name string) bool {
 	return found
 }
 
+func sessionParentExists(t *testing.T, sqlDB *sql.DB) bool {
+	t.Helper()
+	var n int
+	require.NoError(t, sqlDB.QueryRow(parentColumn).Scan(&n))
+	return n == 1
+}
+
 // The track migrations (01000 and up) apply on the phase-3 schema and the
 // later numbers (00460 and up) still apply afterwards; down to 00999 removes
 // only the track.
@@ -64,6 +71,7 @@ func TestConnectorMigrationsIndependent(t *testing.T) {
 	assert.True(t, tableExists(t, sqlDB, "app_session"))
 	assert.True(t, tableExists(t, sqlDB, "oidc_app_client"))
 	assert.True(t, tableExists(t, sqlDB, "saml_idp_key"))
+	assert.True(t, sessionParentExists(t, sqlDB))
 	assert.False(t, tableExists(t, sqlDB, "license"), "positive control: the later migrations are not there yet")
 
 	require.NoError(t, db.Migrate(ctx, sqlDB, migrations.FS))
@@ -82,6 +90,7 @@ func TestConnectorMigrationsIndependent(t *testing.T) {
 	assert.False(t, tableExists(t, ordered, "gateway_tls_cert"))
 	assert.False(t, tableExists(t, ordered, "oidc_app_client"))
 	assert.False(t, tableExists(t, ordered, "saml_idp_key"))
+	assert.False(t, sessionParentExists(t, ordered))
 	assert.True(t, tableExists(t, ordered, "license"), "down touches only the track")
 
 	require.NoError(t, db.Migrate(ctx, ordered, migrations.FS))

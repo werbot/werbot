@@ -12,8 +12,12 @@ import (
 
 // appSessionArgs refuses an http session or an https front without an app
 // session, and an app session on any other kind (defence in depth: the
-// gateway opens http sessions only from an app session).
+// gateway opens http sessions only from an app session). A child has rules of
+// its own (childArgs).
 func (p *Start) appSessionArgs() error {
+	if p.ParentID != nil {
+		return p.childArgs()
+	}
 	needs := p.Kind == "http" || p.Front == "https"
 	if needs != (p.AppSessionID != nil) || p.AppSessionID != nil && p.Kind != "http" {
 		return fmt.Errorf("app session required exactly for an http session: %w", apperr.ErrInvalidArgument)

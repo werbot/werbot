@@ -32,6 +32,7 @@ type Start struct {
 	AgentRunID                                       *uuid.UUID // an agent's session
 	ToolCallID                                       *uuid.UUID // stored only when it is a tool call of AgentRunID
 	AppSessionID                                     *uuid.UUID // an https session's live app session of the same user, resource, pool and run
+	ParentID                                         *uuid.UUID // a child's open parent session, whose front, transport, client address and run it takes
 	DBName                                           string     // the database a client asked for; "" adds no audit key
 	// AuthAt is when the server authenticated the session's user for the
 	// connection that asks for it (zero: unknown, an older gateway); a session

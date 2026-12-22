@@ -24,6 +24,7 @@ const (
 // ListFilter narrows ListSessions. A member sees only their own sessions.
 type ListFilter struct {
 	UserID, ResourceID *uuid.UUID
+	ParentID           *uuid.UUID // the children of this session
 	From, To           *time.Time // [From, To) by started_at
 	Status             string     // "" | "active" | "ended"
 	Page, PageSize     int        // Page 0 is 1; PageSize 0 is 50, above 200 is 200
@@ -35,6 +36,7 @@ type ListFilter struct {
 type Summary struct {
 	ID                                 uuid.UUID
 	UserID, ResourceID, GatewayID      *uuid.UUID
+	ParentID                           *uuid.UUID // the session a child runs in; nil for any other
 	UserLogin, ResourceName, EndReason string
 	ClientIP                           netip.Addr
 	StartedAt                          time.Time
@@ -77,7 +79,7 @@ func (s *Service) ListSessionsPage(ctx context.Context, p principal.Principal, f
 		size = defaultPageSize
 	}
 	rows, err := s.list(ctx, p, dbq.ListSessionsParams{
-		OrgID: p.OrgID, UserID: f.UserID, ResourceID: f.ResourceID, FromTs: f.From, ToTs: f.To, Status: f.Status,
+		OrgID: p.OrgID, UserID: f.UserID, ResourceID: f.ResourceID, ParentID: f.ParentID, FromTs: f.From, ToTs: f.To, Status: f.Status,
 		RowOffset: int32((page - 1) * size), RowLimit: int32(size + 1), //nolint:gosec // page <= maxPage, size <= maxPageSize
 	})
 	if err != nil {
@@ -128,7 +130,7 @@ func (s *Service) list(ctx context.Context, p principal.Principal, arg dbq.ListS
 }
 
 func summary(r dbq.ListSessionsRow) Summary {
-	return Summary{ID: r.ID, UserID: r.UserID, ResourceID: r.ResourceID, GatewayID: r.GatewayID,
+	return Summary{ID: r.ID, UserID: r.UserID, ResourceID: r.ResourceID, GatewayID: r.GatewayID, ParentID: r.ParentID,
 		UserLogin: r.UserLogin, ResourceName: r.ResourceName, EndReason: r.EndReason,
 		ClientIP: r.ClientIp, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
 		Chunks: int(r.Chunks), Bytes: r.Bytes, Finished: r.Finished,

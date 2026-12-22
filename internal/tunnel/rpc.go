@@ -125,6 +125,7 @@ func (h *Handler) byCert(ctx context.Context, orgID uuid.UUID, c *gatewayv1.Cert
 // then records the session with its kind and target; an
 // agent's session counts an action of its run (Sessions.Start refuses it).
 // A recording that cannot begin ends the session with "error": none runs unrecorded.
+// A session with a parent is a child (startChild).
 func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gatewayv1.StartSessionRequest]) (*connect.Response[gatewayv1.StartSessionResponse], error) {
 	g, err := caller(ctx)
 	if err != nil {
@@ -138,6 +139,9 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
+	if s.ParentID != nil {
+		return h.startChild(ctx, g, s)
+	}
 	route, err := h.route(ctx, g, s)
 	if err != nil {
 		return nil, err
@@ -150,15 +154,9 @@ func (h *Handler) StartSession(ctx context.Context, req *connect.Request[gateway
 	if err != nil {
 		return nil, err
 	}
-	id, err := h.d.Sessions.Start(ctx, s)
+	id, err := h.record(ctx, g, s)
 	if err != nil {
-		if errors.Is(err, apperr.ErrFailedPrecondition) { // e.g. an old gateway on host_cert_required: its user sees only a denial
-			h.log.WarnContext(ctx, "tunnel: start session refused", "instance_id", g.InstanceID, "resource_id", s.ResourceID, "error", err)
-		}
-		return nil, h.fail(ctx, "start session", err)
-	}
-	if err := h.d.Recordings.Begin(ctx, g.OrgID, id); err != nil {
-		return nil, h.unrecorded(ctx, g, id, err)
+		return nil, err
 	}
 	return connect.NewResponse(&gatewayv1.StartSessionResponse{SessionId: id.String(), Credential: credentialOf(secret),
 		AdminCredential: admin, RequiredModules: route.required}), nil
@@ -194,6 +192,9 @@ func sessionStartOf(g Gateway, m *gatewayv1.StartSessionRequest) (s SessionStart
 		return s, err
 	}
 	if s.ToolCallID, err = optionalID(m.GetToolCallId(), "tool_call_id"); err != nil {
+		return s, err
+	}
+	if s.ParentID, err = optionalID(m.GetParentSessionId(), "parent_session_id"); err != nil {
 		return s, err
 	}
 	s.AppSessionID, err = optionalID(m.GetAppSessionId(), "app_session_id")

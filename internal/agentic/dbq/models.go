@@ -858,6 +858,7 @@ type Session struct {
 	Transport            string
 	Queries              int64
 	AppSessionID         *uuid.UUID
+	ParentID             *uuid.UUID
 }
 
 type SigningKey struct {

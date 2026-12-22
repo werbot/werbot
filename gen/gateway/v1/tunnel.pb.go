@@ -1704,6 +1704,12 @@ type StartSessionRequest struct {
 	// server refuses a session authenticated at or before the member's last
 	// sessions revoke.
 	AuthenticatedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=authenticated_at,json=authenticatedAt,proto3" json:"authenticated_at,omitempty"`
+	// a child, an exec or a terminal inside an open session of the same
+	// instance, user and resource: that session, which must not have been asked
+	// to end. The server takes the front, transport, client address and agent run
+	// from it, whatever this request names, and answers without a credential;
+	// app_session_id must be empty.
+	ParentSessionId string `protobuf:"bytes,14,opt,name=parent_session_id,json=parentSessionId,proto3" json:"parent_session_id,omitempty"`
 	// an http session: the app session it serves (same user, resource and pool)
 	AppSessionId  string `protobuf:"bytes,16,opt,name=app_session_id,json=appSessionId,proto3" json:"app_session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1836,6 +1842,13 @@ func (x *StartSessionRequest) GetAuthenticatedAt() *timestamppb.Timestamp {
 		return x.AuthenticatedAt
 	}
 	return nil
+}
+
+func (x *StartSessionRequest) GetParentSessionId() string {
+	if x != nil {
+		return x.ParentSessionId
+	}
+	return ""
 }
 
 func (x *StartSessionRequest) GetAppSessionId() string {
@@ -3760,7 +3773,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x0fmfa_age_seconds\x18\a \x01(\x03R\rmfaAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"mfa_method\x18\b \x01(\tR\tmfaMethod\x12E\n" +
-	"\x10authenticated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\x90\x06\n" +
+	"\x10authenticated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\"\xc9\x06\n" +
 	"\x13StartSessionRequest\x12!\n" +
 	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12)\n" +
 	"\vresource_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
@@ -3780,7 +3793,8 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	" \x01(\tB\x19\xbaH\x16\xd8\x01\x01r\x11R\x03sshR\x03webR\x05httpsR\x05front\x129\n" +
 	"\ttransport\x18\v \x01(\tB\x1b\xbaH\x18\xd8\x01\x01r\x13R\x03tcpR\x02wsR\binternalR\ttransport\x12 \n" +
 	"\adb_name\x18\f \x01(\tB\a\xbaH\x04r\x02(?R\x06dbName\x12E\n" +
-	"\x10authenticated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\x121\n" +
+	"\x10authenticated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fauthenticatedAt\x127\n" +
+	"\x11parent_session_id\x18\x0e \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x0fparentSessionId\x121\n" +
 	"\x0eapp_session_id\x18\x10 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fappSessionId\"\xdb\x01\n" +
 	"\x14StartSessionResponse\x12\x1d\n" +
 	"\n" +
