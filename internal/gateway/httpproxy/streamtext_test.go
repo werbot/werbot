@@ -104,9 +104,11 @@ func TestStreamTextEnds(t *testing.T) {
 				free()
 				ends(t, done, "the end of the request")
 
-				if !stalled || c.name != "the client leaves" { // a client that left may miss the late part
-					assert.Equal(t, c.got, w.Body.String())
+				want := []string{c.got}
+				if c.name == "the client leaves" { // it may miss the late part: sf.late comes before the write
+					want = append(want, "a\n")
 				}
+				assert.Contains(t, want, w.Body.String())
 				assert.Equal(t, c.err, lines(t, p, rec)[0].Error)
 				assert.Zero(t, p.answers.buffer.used.Load())
 				if c.name != "a filter that fails" { // no method of a failed filter runs
