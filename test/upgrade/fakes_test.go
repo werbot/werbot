@@ -22,6 +22,7 @@ import (
 
 	"github.com/werbot/werbot/internal/connector/mcp/mcptest"
 	"github.com/werbot/werbot/internal/identity/oidclogin/oidctest"
+	"github.com/werbot/werbot/internal/platform/dockertest"
 	"github.com/werbot/werbot/test/internal/p3stand"
 )
 
@@ -53,7 +54,7 @@ type fakes struct {
 }
 
 // startFakes serves the fakes where only this host and its containers reach
-// them (p3stand.HostGateway) and writes STAND_DIR.
+// them (dockertest.HostGateway) and writes STAND_DIR.
 func startFakes(t *testing.T) *fakes {
 	t.Helper()
 	f := &fakes{dir: t.TempDir(), roots: x509.NewCertPool(), hook: &p3stand.Receiver{}, hook2: &p3stand.Receiver{}}
@@ -83,7 +84,7 @@ func startFakes(t *testing.T) *fakes {
 	mcp.Handle("/", f.auth.Config.Handler)
 	byHost := map[string]http.Handler{mcpHost: mcp, idpHost: f.idp.Config.Handler, hookHost: f.hook, hook2Host: f.hook2, llmHost: http.HandlerFunc(f.complete)}
 
-	host, err := p3stand.HostGateway(t.Context())
+	host, err := dockertest.HostGateway(t.Context())
 	require.NoError(t, err)
 	ln, err := tls.Listen("tcp", net.JoinHostPort(host, "0"), cfg)
 	require.NoError(t, err)

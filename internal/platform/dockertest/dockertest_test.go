@@ -1,4 +1,4 @@
-package p3stand
+package dockertest
 
 import (
 	"testing"

@@ -27,6 +27,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/gateway"
 	"github.com/werbot/werbot/internal/gateway/sshtest"
+	"github.com/werbot/werbot/internal/platform/dockertest"
 	"github.com/werbot/werbot/internal/platform/metrics"
 )
 
@@ -88,11 +89,14 @@ func (v *vaultStack) root(t *testing.T, path string, body any) {
 }
 
 // forwardJWKS serves the server's GET /oauth/keys, and nothing else, to the
-// stand on 0.0.0.0 (only with -openbao: Ruling G14); it returns its URL
-// through -vault-host.
+// stand, on an address that only this host and its containers reach
+// (dockertest.HostGateway), only with -openbao (Ruling G14); it returns its
+// URL through -vault-host.
 func (v *vaultStack) forwardJWKS(t *testing.T) string {
 	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "0.0.0.0:0")
+	host, err := dockertest.HostGateway(t.Context())
+	require.NoError(t, err)
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", net.JoinHostPort(host, "0"))
 	require.NoError(t, err)
 	srv := &httptest.Server{Listener: ln, Config: &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/oauth/keys" {
