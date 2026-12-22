@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"path"
+	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -33,12 +35,29 @@ type S3 struct {
 	client   *s3.Client
 	bucket   string
 	endpoint string
+	prefix   string
+	log      *slog.Logger // of the installation's bucket; nil for one with its own HTTP client
+
+	partSize, maxParts int           // of a multipart upload
+	idle               time.Duration // longest wait for the next byte of GetObject
+
+	requestLimit, deleteLimit time.Duration // of one request of DeletePrefix and of the whole call
 }
 
-// NewS3 builds the client: static keys when AccessKey is set, else the default AWS credential chain.
-func NewS3(ctx context.Context, cfg config.RecordingsS3) (*S3, error) {
+// NewS3 builds the client: static keys when AccessKey is set, else the default
+// AWS credential chain. hc, when not nil, is the HTTP client of a bucket that is
+// not the operator's; it needs static keys, so the credentials of the server
+// never sign a request to another party. logger gets the cause of a failed
+// request of the operator's bucket, never of one with hc.
+func NewS3(ctx context.Context, cfg config.RecordingsS3, hc *http.Client, logger *slog.Logger) (*S3, error) {
+	if hc != nil && cfg.AccessKey == "" {
+		return nil, errors.New("recstore: a bucket with its own HTTP client needs static keys")
+	}
 	apply := func(o *s3.Options) {
 		o.Region = cfg.Region
+		if hc != nil {
+			o.HTTPClient = hc
+		}
 		if cfg.Endpoint != "" {
 			o.BaseEndpoint = aws.String(cfg.Endpoint)
 			o.UsePathStyle = true
@@ -59,7 +78,31 @@ func NewS3(ctx context.Context, cfg config.RecordingsS3) (*S3, error) {
 		}
 		client = s3.NewFromConfig(awsCfg, apply)
 	}
-	return &S3{client: client, bucket: cfg.Bucket, endpoint: cfg.Endpoint}, nil
+	if hc != nil {
+		logger = nil // the other party writes the cause, and it names the customer's endpoint
+	}
+	return &S3{
+		client: client, bucket: cfg.Bucket, endpoint: cfg.Endpoint, log: logger,
+		partSize: partSize, maxParts: maxParts, idle: idleTimeout,
+		requestLimit: requestLimit, deleteLimit: deleteLimit,
+	}, nil
+}
+
+// Key is the object key of chunk seq under the prefix of the store.
+func (s *S3) Key(orgID, sessionID uuid.UUID, seq int) string {
+	return s.prefix + session.ChunkKey(orgID, sessionID, seq)
+}
+
+// ManifestKey is the object key of the manifest under the prefix of the store.
+func (s *S3) ManifestKey(orgID, sessionID uuid.UUID) string {
+	return s.prefix + session.ManifestKey(orgID, sessionID)
+}
+
+// WithPrefix is the store with prefix put before every key.
+func (s *S3) WithPrefix(prefix string) Bucket {
+	c := *s
+	c.prefix += prefix
+	return &c
 }
 
 // Put uploads the chunk and returns its version ("" on an unversioned bucket).
@@ -67,7 +110,7 @@ func (s *S3) Put(ctx context.Context, orgID, sessionID uuid.UUID, seq int, gz []
 	if err := checkKey(orgID, sessionID, seq); err != nil {
 		return "", err
 	}
-	return s.put(ctx, session.ChunkKey(orgID, sessionID, seq), "application/gzip", gz)
+	return s.put(ctx, s.Key(orgID, sessionID, seq), "application/gzip", gz)
 }
 
 // PutManifest uploads manifest.json of the session and returns its version.
@@ -75,7 +118,7 @@ func (s *S3) PutManifest(ctx context.Context, orgID, sessionID uuid.UUID, body [
 	if err := checkKey(orgID, sessionID, 0); err != nil {
 		return "", err
 	}
-	return s.put(ctx, session.ManifestKey(orgID, sessionID), "application/json", body)
+	return s.put(ctx, s.ManifestKey(orgID, sessionID), "application/json", body)
 }
 
 // put always sends Content-MD5: buckets with a default retention require a
@@ -91,7 +134,7 @@ func (s *S3) put(ctx context.Context, key, contentType string, body []byte) (str
 		ContentMD5:    aws.String(base64.StdEncoding.EncodeToString(sum[:])),
 	})
 	if err != nil {
-		return "", fmt.Errorf("recording object %s: %w", key, err)
+		return "", fmt.Errorf("recording object %s: put: %w", key, s.codeOnly(err))
 	}
 	return aws.ToString(out.VersionId), nil
 }
@@ -102,16 +145,44 @@ func (s *S3) Get(ctx context.Context, orgID, sessionID uuid.UUID, seq int, versi
 	if err := checkKey(orgID, sessionID, seq); err != nil {
 		return nil, err
 	}
-	key := session.ChunkKey(orgID, sessionID, seq)
+	return s.get(ctx, s.Key(orgID, sessionID, seq), version)
+}
+
+func (s *S3) get(ctx context.Context, key, version string) (io.ReadCloser, error) {
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key), VersionId: versionID(version)})
 	if err != nil {
 		var nsk *types.NoSuchKey
 		if errors.As(err, &nsk) || errorCode(err) == "NoSuchVersion" {
 			return nil, fmt.Errorf("recording chunk %s: %w", key, fs.ErrNotExist)
 		}
-		return nil, fmt.Errorf("recording chunk %s: %w", key, err)
+		return nil, fmt.Errorf("recording chunk %s: get: %w", key, s.codeOnly(err))
 	}
-	return out.Body, nil
+	return &body{ReadCloser: out.Body, s: s, key: key}, nil
+}
+
+// refusal is the error of an object the store did not delete. A key that was not
+// asked for is text of the answer and is not shown.
+func refusal(asked []recordings.Object, key, code string) error {
+	if !slices.ContainsFunc(asked, func(o recordings.Object) bool { return o.Key == key }) {
+		return fmt.Errorf("recstore: delete: %s", code)
+	}
+	return fmt.Errorf("recstore: delete %s: %s", key, code)
+}
+
+// body is the body of a download: an error while it is read carries a code
+// only, too.
+type body struct {
+	io.ReadCloser
+	s   *S3
+	key string
+}
+
+func (b *body) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && err != io.EOF { //nolint:errorlint // a wrapped EOF is a failure
+		err = fmt.Errorf("recording object %s: read: %w", b.key, b.s.codeOnly(err))
+	}
+	return n, err
 }
 
 // Delete removes the objects in DeleteObjects requests of up to 1000: exact
@@ -122,7 +193,7 @@ func (s *S3) Delete(ctx context.Context, orgID, sessionID uuid.UUID, objects []r
 	if err := checkKey(orgID, sessionID, 0); err != nil {
 		return err
 	}
-	prefix := path.Dir(session.ChunkKey(orgID, sessionID, 0)) + "/"
+	prefix := strings.TrimSuffix(s.ManifestKey(orgID, sessionID), "manifest.json")
 	ids := make([]types.ObjectIdentifier, len(objects))
 	for i, o := range objects {
 		if !strings.HasPrefix(o.Key, prefix) {
@@ -137,11 +208,12 @@ func (s *S3) Delete(ctx context.Context, orgID, sessionID uuid.UUID, objects []r
 			Delete: &types.Delete{Objects: batch, Quiet: aws.Bool(true)},
 		})
 		if err != nil {
-			return fmt.Errorf("recording %s/%s: %w", orgID, sessionID, err)
+			return fmt.Errorf("recording %s/%s: delete: %w", orgID, sessionID, s.codeOnly(err))
 		}
 		if len(out.Errors) > 0 && errs == nil {
 			e := out.Errors[0]
-			errs = fmt.Errorf("recstore: delete %s: %s", aws.ToString(e.Key), aws.ToString(e.Code))
+			s.logRefusal(e)
+			errs = refusal(objects, aws.ToString(e.Key), plain(aws.ToString(e.Code)))
 		}
 	}
 	return errs

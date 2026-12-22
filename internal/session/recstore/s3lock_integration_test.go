@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/session"
@@ -71,7 +72,7 @@ func s3LockBucket(t *testing.T, ep string) (*recstore.S3, *s3.Client, string) {
 	require.NoError(t, err, "create bucket with object lock")
 	s, err := recstore.NewS3(t.Context(), config.RecordingsS3{
 		Endpoint: ep, Bucket: bucket, Region: "us-east-1", AccessKey: s3LockAccessKey, SecretKey: s3LockSecretKey,
-	})
+	}, nil, nil)
 	require.NoError(t, err)
 	return s, raw, bucket
 }
@@ -160,4 +161,124 @@ func TestS3ObjectLockDefaultRetention(t *testing.T) {
 	err = s.Delete(t.Context(), org, sess, []recordings.Object{{Key: session.ManifestKey(org, sess), Version: v}})
 	require.Error(t, err, "the default retention keeps the version")
 	assert.NotErrorIs(t, err, recordings.ErrLockUnsupported)
+}
+
+// TestS3ObjectLockDeletePrefix: DeletePrefix on SeaweedFS removes every version
+// and delete marker of one organization and counts a locked version.
+func TestS3ObjectLockDeletePrefix(t *testing.T) {
+	ep := s3LockStand(t)
+	s, _, _ := s3LockBucket(t, ep)
+	ctx := t.Context()
+	org, other := uuid.New(), uuid.New()
+	prefix := org.String() + "/"
+	putObject(t, s, prefix+"a", "1")
+	putObject(t, s, prefix+"a", "2")
+	require.NoError(t, s.DeleteObject(ctx, prefix+"a"))
+	putObject(t, s, other.String()+"/a", "b")
+	locked := recordings.Object{Key: prefix + "locked"}
+	putObject(t, s, locked.Key, "l")
+	require.NoError(t, s.Retain(ctx, locked, recordings.ModeCompliance, time.Now().Add(s3LockCompliance)))
+
+	deleted, kept, err := s.DeletePrefix(ctx, prefix)
+	require.NoError(t, err)
+	assert.Equal(t, 3, deleted)
+	assert.Equal(t, 1, kept)
+	got, err := object(t, s, other.String()+"/a")
+	require.NoError(t, err)
+	assert.Equal(t, "b", got)
+}
+
+// TestS3ObjectLockMultipart: SeaweedFS takes parts with Content-MD5 into an
+// Object Lock bucket.
+func TestS3ObjectLockMultipart(t *testing.T) {
+	ep := s3LockStand(t)
+	s, _, _ := s3LockBucket(t, ep)
+	recstore.SetParts(s, 5<<20, 10)
+	body := strings.Repeat("0123456789abcdef", 11<<16)
+	putObject(t, s, "big", body)
+	got, err := object(t, s, "big")
+	require.NoError(t, err)
+	assert.Equal(t, len(body), len(got))
+}
+
+// s3PlainBucket is a store on a new bucket of the stand without versions.
+func s3PlainBucket(t *testing.T, ep string) *recstore.S3 {
+	t.Helper()
+	_, raw, _ := s3LockBucket(t, ep)
+	bucket := "werbot-plain-" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
+	_, err := raw.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: aws.String(bucket)})
+	require.NoError(t, err)
+	s, err := recstore.NewS3(t.Context(), config.RecordingsS3{
+		Endpoint: ep, Bucket: bucket, Region: "us-east-1", AccessKey: s3LockAccessKey, SecretKey: s3LockSecretKey,
+	}, nil, nil)
+	require.NoError(t, err)
+	return s
+}
+
+// TestS3LockDeletePrefixUnversioned: DeletePrefix works on a bucket of
+// SeaweedFS without versions, the usual recordings bucket.
+func TestS3LockDeletePrefixUnversioned(t *testing.T) {
+	ep := s3LockStand(t)
+	s := s3PlainBucket(t, ep)
+	org, other := uuid.New(), uuid.New()
+	putObject(t, s, org.String()+"/a", "1")
+	putObject(t, s, org.String()+"/b", "2")
+	putObject(t, s, other.String()+"/a", "3")
+	deleted, locked, err := s.DeletePrefix(t.Context(), org.String()+"/")
+	require.NoError(t, err)
+	assert.Equal(t, 2, deleted)
+	assert.Zero(t, locked)
+	_, err = object(t, s, org.String()+"/a")
+	require.ErrorIs(t, err, fs.ErrNotExist)
+	got, err := object(t, s, other.String()+"/a")
+	require.NoError(t, err)
+	assert.Equal(t, "3", got)
+}
+
+// TestS3LockDeletePrefixPages: more than one page of 1000 on SeaweedFS, on a
+// bucket without versions and behind a page of locked versions, which only the
+// markers of the store lead past.
+func TestS3LockDeletePrefixPages(t *testing.T) {
+	const n = 1050
+	ep := s3LockStand(t)
+	versioned, _, _ := s3LockBucket(t, ep)
+	for name, c := range map[string]struct {
+		s      *recstore.S3
+		locked int
+	}{"plain": {s3PlainBucket(t, ep), 0}, "locked first page": {versioned, n}} {
+		t.Run(name, func(t *testing.T) {
+			recstore.SetParts(c.s, 1<<10, 1) // small buffers for the parallel uploads
+			prefix, other := uuid.NewString()+"/", uuid.NewString()+"/"
+			uploads, ctx := errgroup.WithContext(t.Context())
+			uploads.SetLimit(32)
+			upload := func(key string, lock bool) {
+				uploads.Go(func() error {
+					_, err := c.s.PutObject(ctx, key, strings.NewReader("x"))
+					if err == nil && lock {
+						err = c.s.Retain(ctx, recordings.Object{Key: key}, recordings.ModeGovernance, time.Now().Add(10*time.Minute))
+					}
+					return err
+				})
+			}
+			for i := range c.locked {
+				upload(fmt.Sprintf("%sa%04d", prefix, i), true)
+			}
+			for i := range n {
+				upload(fmt.Sprintf("%sb%04d", prefix, i), false)
+			}
+			upload(other+"b", false)
+			require.NoError(t, uploads.Wait())
+
+			start := time.Now()
+			deleted, locked, err := c.s.DeletePrefix(t.Context(), prefix)
+			t.Logf("%d deleted, %d locked in %s", deleted, locked, time.Since(start))
+			require.NoError(t, err)
+			assert.Equal(t, n, deleted)
+			assert.Equal(t, c.locked, locked)
+			_, err = object(t, c.s, fmt.Sprintf("%sb%04d", prefix, n-1))
+			require.ErrorIs(t, err, fs.ErrNotExist)
+			_, err = object(t, c.s, other+"b")
+			require.NoError(t, err)
+		})
+	}
 }

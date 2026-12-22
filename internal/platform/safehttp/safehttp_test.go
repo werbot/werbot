@@ -1,6 +1,8 @@
 package safehttp
 
 import (
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -112,4 +114,63 @@ func TestClientSettings(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, tr.TLSClientConfig)
 	assert.EqualValues(t, 0x0303, tr.TLSClientConfig.MinVersion, "TLS 1.2 at least")
+}
+
+// TestStreamClientBlocksPrivateAddresses: the stream client refuses the same
+// addresses as NewClient, follows no redirect and uses no proxy.
+func TestStreamClientBlocksPrivateAddresses(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer srv.Close()
+	c := NewStreamClient(5 * time.Second)
+	res, err := c.Get(srv.URL)
+	if res != nil {
+		_ = res.Body.Close()
+	}
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "address 127.0.0.1 is not allowed")
+	require.ErrorIs(t, err, ErrAddressNotAllowed)
+	assert.Zero(t, hits.Load(), "the server was reached")
+	tr, ok := c.Transport.(*http.Transport)
+	require.True(t, ok)
+	assert.Nil(t, tr.Proxy)
+	assert.EqualValues(t, 0x0303, tr.TLSClientConfig.MinVersion)
+	assert.Equal(t, http.ErrUseLastResponse, c.CheckRedirect(nil, nil))
+}
+
+// TestStreamClientNoTotalTimeout: the body may take longer than connect, the
+// response headers may not.
+func TestStreamClientNoTotalTimeout(t *testing.T) {
+	const connect = 200 * time.Millisecond
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/silent" {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(10 * connect):
+			}
+			return
+		}
+		w.(http.Flusher).Flush()
+		time.Sleep(3 * connect)
+		_, _ = w.Write([]byte("late"))
+	}))
+	defer srv.Close()
+	c := NewStreamClient(connect)
+	assert.Zero(t, c.Timeout)
+	tr := c.Transport.(*http.Transport)
+	assert.Equal(t, connect, tr.TLSHandshakeTimeout)
+	assert.Equal(t, 90*time.Second, tr.IdleConnTimeout)
+	tr.DialContext = (&net.Dialer{}).DialContext // loopback test server; the dial rule has its own test
+	res, err := c.Get(srv.URL + "/slow")
+	require.NoError(t, err)
+	body, err := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	require.NoError(t, err)
+	assert.Equal(t, "late", string(body))
+
+	res, err = c.Get(srv.URL + "/silent")
+	if res != nil {
+		_ = res.Body.Close()
+	}
+	require.ErrorContains(t, err, "timeout awaiting response headers")
 }

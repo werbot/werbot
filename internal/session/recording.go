@@ -24,6 +24,10 @@ func ManifestKey(orgID, sessionID uuid.UUID) string {
 // RecordingStore persists gzip-compressed recording chunks and the signed manifest.
 // Version "" means the store keeps no object versions.
 type RecordingStore interface {
+	// Key is the object key of chunk seq: the prefix of the store, then <org>/<session>/<seq>.gz.
+	Key(orgID, sessionID uuid.UUID, seq int) string
+	// ManifestKey is the object key of the signed manifest, like Key.
+	ManifestKey(orgID, sessionID uuid.UUID) string
 	// Put stores chunk seq and returns its object version; a repeated Put of
 	// the same seq overwrites it (or adds a version).
 	Put(ctx context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) (version string, err error)

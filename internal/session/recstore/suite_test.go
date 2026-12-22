@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/config"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/session/recstore"
+	"github.com/werbot/werbot/internal/session/recstore/fakes3"
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -36,10 +37,10 @@ func put(t *testing.T, s session.RecordingStore, org, sess uuid.UUID, seq int, b
 }
 
 // chunks lists chunks 0 … n-1 of the session by key.
-func chunks(org, sess uuid.UUID, n int) []recordings.Object {
+func chunks(s session.RecordingStore, org, sess uuid.UUID, n int) []recordings.Object {
 	objects := make([]recordings.Object, n)
 	for seq := range objects {
-		objects[seq].Key = session.ChunkKey(org, sess, seq)
+		objects[seq].Key = s.Key(org, sess, seq)
 	}
 	return objects
 }
@@ -85,17 +86,17 @@ func TestFSRejectsBadKey(t *testing.T) {
 	require.Error(t, err)
 }
 
-func checkS3Fake(t *testing.T, cfg config.RecordingsS3, f *fakeS3) {
+func checkS3Fake(t *testing.T, cfg config.RecordingsS3, f *fakes3.Server) {
 	t.Helper()
-	s, err := recstore.NewS3(t.Context(), cfg)
+	s, err := recstore.NewS3(t.Context(), cfg, nil, nil)
 	require.NoError(t, err)
 	org, sess := runSuite(t, s)
-	assert.Contains(t, f.lines(), "PUT /werbot-test/"+session.ChunkKey(org, sess, 0))
-	assert.False(t, f.sawAWSChunked())
+	assert.Contains(t, f.Lines(), "PUT /werbot-test/"+session.ChunkKey(org, sess, 0))
+	assert.False(t, f.SawAWSChunked())
 }
 
 func TestS3Fake(t *testing.T) {
-	f := newFakeS3(t)
+	f := fakes3.New(t)
 	checkS3Fake(t, config.RecordingsS3{
 		Endpoint: f.URL, Bucket: "werbot-test", Region: "us-east-1", AccessKey: "ak", SecretKey: "sk",
 	}, f)
@@ -111,7 +112,7 @@ func TestS3FakeDefaultCredentials(t *testing.T) {
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 	t.Setenv("AWS_PROFILE", "")      // a developer profile is missing from the empty config
 	t.Setenv("AWS_ENDPOINT_URL", "") // must not redirect calls away from the fake
-	f := newFakeS3(t)
+	f := fakes3.New(t)
 	checkS3Fake(t, config.RecordingsS3{Endpoint: f.URL, Bucket: "werbot-test", Region: "us-east-1"}, f)
 }
 
@@ -126,7 +127,7 @@ func TestS3Real(t *testing.T) {
 		Region:    os.Getenv("WERBOT_TEST_S3_REGION"),
 		AccessKey: os.Getenv("WERBOT_TEST_S3_ACCESS_KEY"),
 		SecretKey: os.Getenv("WERBOT_TEST_S3_SECRET_KEY"),
-	})
+	}, nil, nil)
 	require.NoError(t, err)
 	runSuite(t, s)
 	checkDelete(t, s)
@@ -134,12 +135,20 @@ func TestS3Real(t *testing.T) {
 
 func TestOpenDefaultsToFS(t *testing.T) {
 	dir := t.TempDir()
-	s, kind, err := recstore.Open(t.Context(), config.RecordingsS3{}, dir)
+	s, kind, err := recstore.Open(t.Context(), config.RecordingsS3{}, dir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "fs", kind)
 	org, sess := uuid.New(), uuid.New()
 	put(t, s, org, sess, 0, "x")
 	assert.FileExists(t, filepath.Join(dir, "recordings", session.ChunkKey(org, sess, 0)))
+}
+
+// TestPrefixedSuite runs the suite on stores with a key prefix.
+func TestPrefixedSuite(t *testing.T) {
+	eachBucket(t, func(t *testing.T, b recstore.Bucket) {
+		runSuite(t, b.WithPrefix("orgs/"))
+		checkDelete(t, b.WithPrefix("orgs/"))
+	})
 }
 
 // checkDelete puts 3 chunks of a session and one of another, deletes the
@@ -152,14 +161,14 @@ func checkDelete(t *testing.T, s session.RecordingStore) {
 		put(t, s, org, sess, seq, "x")
 	}
 	put(t, s, org, other, 0, "y")
-	require.NoError(t, s.Delete(ctx, org, sess, chunks(org, sess, 4)))
+	require.NoError(t, s.Delete(ctx, org, sess, chunks(s, org, sess, 4)))
 	for seq := range 3 {
 		_, err := s.Get(ctx, org, sess, seq, "")
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	}
 	assert.Equal(t, "y", read(t, s, org, other, 0))
-	require.NoError(t, s.Delete(ctx, org, sess, chunks(org, sess, 4)), "nothing left to delete")
-	require.Error(t, s.Delete(ctx, uuid.Nil, sess, chunks(org, sess, 4)))
+	require.NoError(t, s.Delete(ctx, org, sess, chunks(s, org, sess, 4)), "nothing left to delete")
+	require.Error(t, s.Delete(ctx, uuid.Nil, sess, chunks(s, org, sess, 4)))
 }
 
 func TestStoreDelete(t *testing.T) {
@@ -168,23 +177,23 @@ func TestStoreDelete(t *testing.T) {
 		s := recstore.NewFS(root)
 		checkDelete(t, s)
 		org, sess := uuid.New(), uuid.New()
-		require.NoError(t, recstore.NewFS(filepath.Join(root, "missing")).Delete(t.Context(), org, sess, chunks(org, sess, 2)))
+		require.NoError(t, recstore.NewFS(filepath.Join(root, "missing")).Delete(t.Context(), org, sess, chunks(s, org, sess, 2)))
 	})
 	t.Run("s3", func(t *testing.T) {
-		f := newFakeS3(t)
+		f := fakes3.New(t)
 		s, err := recstore.NewS3(t.Context(), config.RecordingsS3{
 			Endpoint: f.URL, Bucket: "werbot-test", Region: "us-east-1", AccessKey: "ak", SecretKey: "sk",
-		})
+		}, nil, nil)
 		require.NoError(t, err)
 		checkDelete(t, s)
 
 		// 1500 chunks (plus the one a rolled-back ingest may have left) take two requests of at most 1000 keys.
 		org, sess := uuid.New(), uuid.New()
 		put(t, s, org, sess, 1500, "z")
-		before := len(f.lines())
-		require.NoError(t, s.Delete(t.Context(), org, sess, chunks(org, sess, 1501)))
-		assert.Equal(t, []string{"POST /werbot-test", "POST /werbot-test"}, f.lines()[before:])
-		assert.Equal(t, []int{1000, 501}, f.deleteSizes()[len(f.deleteSizes())-2:])
+		before := len(f.Lines())
+		require.NoError(t, s.Delete(t.Context(), org, sess, chunks(s, org, sess, 1501)))
+		assert.Equal(t, []string{"POST /werbot-test", "POST /werbot-test"}, f.Lines()[before:])
+		assert.Equal(t, []int{1000, 501}, f.DeleteSizes()[len(f.DeleteSizes())-2:])
 		_, err = s.Get(t.Context(), org, sess, 1500, "")
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	})

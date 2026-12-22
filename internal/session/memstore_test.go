@@ -43,6 +43,14 @@ func (m *memStore) put(key string, body []byte) string {
 	return id
 }
 
+func (m *memStore) Key(orgID, sessionID uuid.UUID, seq int) string {
+	return session.ChunkKey(orgID, sessionID, seq)
+}
+
+func (m *memStore) ManifestKey(orgID, sessionID uuid.UUID) string {
+	return session.ManifestKey(orgID, sessionID)
+}
+
 func (m *memStore) Put(_ context.Context, orgID, sessionID uuid.UUID, seq int, gz []byte) (string, error) {
 	return m.put(session.ChunkKey(orgID, sessionID, seq), gz), nil
 }

@@ -29,10 +29,10 @@ func (s *S3) LockConfig(ctx context.Context) (recordings.LockConfig, error) {
 	switch {
 	case errorCode(err) == "ObjectLockConfigurationNotFoundError":
 		return recordings.LockConfig{}, nil
-	case errorCode(err) == "NotImplemented" || httpStatus(err) == http.StatusNotImplemented:
+	case notImplemented(err):
 		return recordings.LockConfig{}, fmt.Errorf("%w: the storage does not implement the S3 Object Lock API (SeaweedFS 3.94 or later is required)", recordings.ErrLockUnsupported)
 	case err != nil:
-		return recordings.LockConfig{}, fmt.Errorf("recordings bucket object lock: %w", err)
+		return recordings.LockConfig{}, fmt.Errorf("recordings bucket object lock: %w", s.codeOnly(err))
 	}
 	return lockConfig(out.ObjectLockConfiguration), nil
 }
@@ -69,7 +69,7 @@ func (s *S3) Retain(ctx context.Context, o recordings.Object, mode string, until
 		Retention: &types.ObjectLockRetention{Mode: types.ObjectLockRetentionMode(mode), RetainUntilDate: aws.Time(until.UTC())},
 	})
 	if err != nil {
-		return fmt.Errorf("recstore: retain %s: %w", o.Key, err)
+		return fmt.Errorf("recstore: retain %s: %w", o.Key, s.codeOnly(err))
 	}
 	return nil
 }
@@ -87,7 +87,7 @@ func (s *S3) LegalHold(ctx context.Context, o recordings.Object, on bool) error 
 		LegalHold: &types.ObjectLockLegalHold{Status: status},
 	})
 	if err != nil {
-		return fmt.Errorf("recstore: legal hold %s: %w", o.Key, err)
+		return fmt.Errorf("recstore: legal hold %s: %w", o.Key, s.codeOnly(err))
 	}
 	return nil
 }
@@ -98,6 +98,11 @@ func versionID(v string) *string {
 		return nil
 	}
 	return aws.String(v)
+}
+
+// notImplemented reports a store that does not know the operation.
+func notImplemented(err error) bool {
+	return errorCode(err) == "NotImplemented" || httpStatus(err) == http.StatusNotImplemented
 }
 
 // errorCode returns the S3 error code of err, or "".

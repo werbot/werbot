@@ -8,6 +8,7 @@ package safehttp
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -27,6 +28,17 @@ func NewClient(timeout time.Duration) *http.Client {
 	return newClient(timeout, (&net.Dialer{Timeout: timeout, Control: refuse}).DialContext)
 }
 
+// NewStreamClient is NewClient without a total limit, for bodies of any size:
+// connect bounds the dial, the TLS handshake and the wait for the response
+// headers once the request is sent. The caller bounds the rest with its context.
+func NewStreamClient(connect time.Duration) *http.Client {
+	c := newClient(0, (&net.Dialer{Timeout: connect, Control: refuse}).DialContext)
+	t := c.Transport.(*http.Transport)
+	t.TLSHandshakeTimeout, t.ResponseHeaderTimeout = connect, connect
+	t.IdleConnTimeout = 90 * time.Second // a host that keeps the connection open
+	return c
+}
+
 // newClient is the client of NewClient and NewAllowClient with dial as its
 // transport's DialContext.
 func newClient(timeout time.Duration, dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {
@@ -43,6 +55,9 @@ func newClient(timeout time.Duration, dial func(ctx context.Context, network, ad
 	}
 }
 
+// ErrAddressNotAllowed wraps the refusal of an address about to be dialed.
+var ErrAddressNotAllowed = errors.New("is not allowed")
+
 // refuse is the net.Dialer.Control of NewClient: an unparsable or special
 // address is refused.
 var refuse = refuseUnless(func(netip.Addr) bool { return false })
@@ -57,7 +72,7 @@ func refuseUnless(allow func(netip.Addr) bool) func(network, address string, c s
 			return fmt.Errorf("address %q is not an IP address: %w", address, err)
 		}
 		if ip := ap.Addr().Unmap().WithZone(""); SpecialAddr(ip) && !allow(ip) {
-			return fmt.Errorf("address %s is not allowed", ip)
+			return fmt.Errorf("address %s %w", ip, ErrAddressNotAllowed)
 		}
 		return nil
 	}
