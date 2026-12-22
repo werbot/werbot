@@ -462,6 +462,11 @@ linters:
           files: ["**/*.go", "!**/internal/platform/sqlclass/mysql/**"]
           deny:
             - { pkg: github.com/pingcap/tidb/pkg/parser, desc: the MySQL parser lives only in internal/platform/sqlclass/mysql }
+        xmldsig-samlidp-only:
+          files: ["**/*.go", "!**/internal/samlidp/**"]
+          deny:
+            - { pkg: github.com/russellhaering/goxmldsig, desc: XML signatures live only in internal/samlidp }
+            - { pkg: github.com/beevik/etree, desc: XML documents of SAML live only in internal/samlidp }
         nosql-test-clients-only:
           files: ["**/*.go", "!**/*_test.go"]
           deny:
@@ -496,6 +501,10 @@ linters:
           files: ["**/*.go", "!**/*_test.go", "!**/internal/platform/keystore/keystoretest/**"]
           deny:
             - { pkg: github.com/werbot/werbot/internal/platform/keystore/keystoretest, desc: the in-memory key store is for tests only }
+        samltest-tests-only:
+          files: ["**/*.go", "!**/*_test.go", "!**/internal/samlidp/samltest/**"]
+          deny:
+            - { pkg: github.com/werbot/werbot/internal/samlidp/samltest, desc: the SAML service provider fake is for tests only }
         cedar-exp-policy-only:
           files: ["**/*.go", "!**/internal/policy/custom.go", "!**/*_test.go"]
           deny:
