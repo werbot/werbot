@@ -73,10 +73,15 @@ func TestHeartbeatCountersEveryFourth(t *testing.T) {
 	e := newPlainEnv(t)
 	a, ca, _ := e.runStream(t, "pg:5432")
 	b, cb, _ := e.runStream(t, "pg:5432")
+	counted := func(id uuid.UUID, n int64) { // the client has the echo before the gateway counts it
+		require.Eventually(t, func() bool { return e.p.active.countersOf(id).load() == [4]int64{n, n} }, 5*time.Second, time.Millisecond)
+	}
 	roundTrip(t, ca, []byte("hi"))
+	counted(a.ID, 2)
 	for i := 1; i <= 8; i++ {
 		if i == 5 {
 			roundTrip(t, cb, []byte("hello"))
+			counted(b.ID, 5)
 		}
 		hb := e.p.heartbeat()
 		requireValid(t, hb)
@@ -91,6 +96,13 @@ func TestHeartbeatCountersEveryFourth(t *testing.T) {
 			require.Empty(t, hb.GetCounters(), i)
 		}
 	}
+}
+
+// Every counter goes out as itself.
+func TestCountersProto(t *testing.T) {
+	id := uuid.New()
+	want := &gatewayv1.SessionCounters{SessionId: id.String(), BytesUp: 1, BytesDown: 2, DatagramsUp: 3, DatagramsDown: 4}
+	require.True(t, proto.Equal(want, countersProto(id, [4]int64{1, 2, 3, 4})))
 }
 
 type plainRWC struct{ io.ReadWriteCloser }
