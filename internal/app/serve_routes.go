@@ -76,6 +76,7 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 	if err != nil {
 		return routes{}, err
 	}
+	mountApps(mux, s, bearer, opts)
 	s.MCP = mcpCreds{up: mountMCPProxy(mux, cfg, s, o.CIMDClient, opts), keys: r.keys, issuer: cfg.PublicURL, webURL: cfg.WebURL}
 	s.Credential.WorkloadIssuer = s.MCP.workloadIssuer()
 	mcp, resourceMeta := newMCPRemote(cfg, pool, s, bearer, reg, logger)
@@ -118,7 +119,6 @@ func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterp
 	mux.Handle(werbotv1connect.NewMFAServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewMFAChallengeServiceHandler(idh, opts))
 	s.mount(mux, opts)
-	mountApps(mux, s, opts)
 	ws := s.Relay.WebSocketHandler() // inside identity.Middleware and agentRoutes, like every route of mux
 	mux.Handle("GET /api/terminal", ws)
 	mux.Handle("GET /api/sessions/{id}/live", ws)

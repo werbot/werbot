@@ -14,6 +14,7 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 	"github.com/werbot/werbot/internal/connector/site"
 	"github.com/werbot/werbot/internal/credential"
+	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/inventory"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/policy"
@@ -54,8 +55,16 @@ func headerSSOCheck(inv *inventory.Service, creds *credential.Service) session.H
 	}
 }
 
-// mountApps mounts AppService.
-func mountApps(mux *http.ServeMux, s *services, opts connect.HandlerOption) {
+// appService is AppService: opening applications (session) and their OIDC
+// clients (the authorization server).
+type appService struct {
+	*session.AppHandler
+	*oauth.AppClientHandler
+}
+
+// mountApps mounts AppService; provider serves the OIDC clients.
+func mountApps(mux *http.ServeMux, s *services, provider *oauth.Provider, opts connect.HandlerOption) {
 	s.Sessions.SetHeaderSSOCheck(headerSSOCheck(s.Inventory, s.Credential))
-	mux.Handle(werbotv1connect.NewAppServiceHandler(session.NewAppHandler(s.Sessions, appAccess{s.Policy}), opts))
+	svc := appService{session.NewAppHandler(s.Sessions, appAccess{s.Policy}), oauth.NewAppClientHandler(provider)}
+	mux.Handle(werbotv1connect.NewAppServiceHandler(svc, opts))
 }

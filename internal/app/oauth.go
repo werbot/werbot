@@ -25,7 +25,8 @@ import (
 // agent token exchange. A refresh asks the user's IdPs first (idp.recheck).
 // MCP clients authorize with a client ID metadata document (fetched by cimd,
 // nil: safehttp) for the resource WERBOT_PUBLIC_URL/mcp, from the client
-// domains of the organization's settings.
+// domains of the organization's settings. Application clients are those of
+// the applications of s (idpApps), their secrets sealed with s.Box.
 func mountOAuth(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, keys *oauth.Keys, cimd *http.Client, s *services, agents oauth.Agents, opts ...connect.HandlerOption) (*oauth.Provider, error) {
 	ids := s.Identity
 	if cimd == nil {
@@ -36,7 +37,7 @@ func mountOAuth(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, keys 
 			return oidclogin.RecheckUser(ctx, s.IdPs, ids, s.OIDC, orgID, userID)
 		},
 		MCPResource: mcpremote.Resource(cfg.PublicURL), Clients: oauth.NewCIMDResolver(pool, cimd, mcpDomains(ids)),
-		EndSessionRuns: s.Agents.EndSessionRuns})
+		EndSessionRuns: s.Agents.EndSessionRuns, Apps: idpApps{s}, Box: s.Box})
 	if err != nil {
 		return nil, err
 	}

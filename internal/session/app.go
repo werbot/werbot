@@ -115,6 +115,16 @@ func appOrigin(ctx context.Context, q *dbq.Queries, orgID, resourceID uuid.UUID)
 	return "https://" + r.Subdomain + "." + r.AppsDomain, *r.GatewayID, nil
 }
 
+// AppOrigin is the origin of the application resourceID of orgID,
+// https://<slug>.<apps domain>.
+func (s *Service) AppOrigin(ctx context.Context, orgID, resourceID uuid.UUID) (origin string, err error) {
+	err = dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) (err error) {
+		origin, _, err = appOrigin(ctx, dbq.New(tx), orgID, resourceID)
+		return err
+	})
+	return origin, err
+}
+
 // OpenApp is the URL that opens an application for p, whose access the
 // caller checked. Without a state it is the application's login page; with
 // one (43 chars base64url, a browser session only) it is the callback with a
