@@ -122,11 +122,7 @@ func TestUpgradeFromBeta(t *testing.T) {
 func TestUpgradeRestoreBackupToBeta(t *testing.T) {
 	require.NotNil(t, st.seed, "needs the backup of TestUpgradeFromBeta")
 	st.run(t, "stop", "werbot", "gateway")
-	st.pgRestore(t, st.dump, "--list")    // the backup reads
-	st.backup(t, "before-downgrade.dump") // the migrated database is kept before dropdb
-	st.run(t, "exec", "-T", "postgres", "dropdb", "-U", "werbot", "--force", "werbot")
-	st.run(t, "exec", "-T", "postgres", "createdb", "-U", "werbot", "werbot")
-	st.pgRestore(t, st.dump, "-U", "werbot", "-d", "werbot")
+	st.restore(t, st.dump)
 
 	st.env["WERBOT_VERSION"] = upgradeFrom
 	st.env["WERBOT_HEALTHCHECK_BIN"] = "/werbot"
@@ -153,6 +149,16 @@ func (s *stand) backup(t *testing.T, name string) string {
 	require.NoError(t, err)
 	require.Positive(t, info.Size(), "empty backup")
 	return dump
+}
+
+// restore puts dump in the place of the database, as docs/upgrading.md#downgrade does.
+func (s *stand) restore(t *testing.T, dump string) {
+	t.Helper()
+	s.pgRestore(t, dump, "--list")       // the backup reads
+	s.backup(t, "before-downgrade.dump") // the migrated database is kept before dropdb
+	s.run(t, "exec", "-T", "postgres", "dropdb", "-U", "werbot", "--force", "werbot")
+	s.run(t, "exec", "-T", "postgres", "createdb", "-U", "werbot", "werbot")
+	s.pgRestore(t, dump, "-U", "werbot", "-d", "werbot")
 }
 
 // pgRestore runs pg_restore with args and the dump on stdin, as docs/upgrading.md#downgrade does.

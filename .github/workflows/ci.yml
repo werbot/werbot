@@ -517,12 +517,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        # v1.1.1: TestUpgradeFromPreviousMinor (the Makefile pin); v0.2.0: the beta tests
-        upgrade_from: [v1.1.1, v0.2.0]
+        # v1.2.0: TestUpgradeSealedSecrets* (the Makefile pin); v1.1.1: TestUpgradeFromPreviousMinor; v0.2.0: the beta tests
+        upgrade_from: [v1.2.0, v1.1.1, v0.2.0]
     steps:
       - uses: actions/checkout@v7
         with:

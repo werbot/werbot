@@ -22,8 +22,8 @@ import (
 	"github.com/werbot/werbot/gen/werbot/v1/werbotv1connect"
 )
 
-// TestUpgradeFromPreviousMinor follows docs/upgrading.md from the newest
-// release (UPGRADE_FROM, a v1.* tag) to the candidate: the phase 4
+// TestUpgradeFromPreviousMinor follows docs/upgrading.md from a release before
+// phase 4 (UPGRADE_FROM, v1.1.*) to the candidate: the phase 4
 // migrations keep every row, move the user CA to org_ca with the same key,
 // add their tables and columns empty, and a user certificate issued before
 // the upgrade still logs in through the old and the new gateway.
@@ -135,21 +135,7 @@ func (s *stand) pool(t *testing.T) *pgxpool.Pool {
 func (s *stand) certSession(t *testing.T, sd *seed) *seed {
 	t.Helper()
 	base := "http://" + s.addr(t, "werbot", 8080)
-	var dev struct {
-		DeviceCode string `json:"device_code"`
-		UserCode   string `json:"user_code"`
-	}
-	postForm(t, base+"/oauth/device_authorization", url.Values{"client_id": {"werbot-cli"}, "scope": {"openid offline_access"}}, &dev)
-	res, err := s.api(t, "").Auth.Login(t.Context(), connect.NewRequest(&werbotv1.LoginRequest{Email: "alice@example.com", Password: alicePassword}))
-	require.NoError(t, err)
-	consent := werbotv1connect.NewOAuthConsentServiceClient(&http.Client{Transport: cookieTransport{cookieOf(res.Header())}}, base)
-	_, err = consent.ApproveDeviceCode(t.Context(), connect.NewRequest(&werbotv1.ApproveDeviceCodeRequest{UserCode: dev.UserCode}))
-	require.NoError(t, err)
-	var tok struct {
-		AccessToken string `json:"access_token"`
-	}
-	postForm(t, base+"/oauth/token", url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"},
-		"client_id": {"werbot-cli"}, "device_code": {dev.DeviceCode}}, &tok)
+	tok := deviceLogin(t, base, s.session(t, "werbot", "alice@example.com", alicePassword))
 
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
@@ -172,6 +158,30 @@ func (s *stand) certSession(t *testing.T, sd *seed) *seed {
 	_, err = bare.dial(s.addr(t, "gateway", 2222), "alice+web")
 	require.Error(t, err, "the bare key is not alice's: only the certificate lets it in")
 	return &withCert
+}
+
+// cliTokens are the tokens of a CLI session.
+type cliTokens struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+// deviceLogin runs the device flow of the CLI against the server at base,
+// approved by the user of the session cookie.
+func deviceLogin(t *testing.T, base, cookie string) cliTokens {
+	t.Helper()
+	var dev struct {
+		DeviceCode string `json:"device_code"`
+		UserCode   string `json:"user_code"`
+	}
+	postForm(t, base+"/oauth/device_authorization", url.Values{"client_id": {"werbot-cli"}, "scope": {"openid offline_access"}}, &dev)
+	consent := werbotv1connect.NewOAuthConsentServiceClient(&http.Client{Transport: cookieTransport{cookie}}, base)
+	_, err := consent.ApproveDeviceCode(t.Context(), connect.NewRequest(&werbotv1.ApproveDeviceCodeRequest{UserCode: dev.UserCode}))
+	require.NoError(t, err)
+	var tok cliTokens
+	postForm(t, base+"/oauth/token", url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"},
+		"client_id": {"werbot-cli"}, "device_code": {dev.DeviceCode}}, &tok)
+	return tok
 }
 
 // postForm posts form to u and decodes the 200 JSON answer into out.

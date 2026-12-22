@@ -165,14 +165,14 @@ compat:
 	  docker rm -f werbot-compat-ctl werbot-compat-n3 >/dev/null 2>&1; $(COMPAT) down -v --remove-orphans; \
 	  [ $$rc -ne 0 ] || rc=$$r; done; exit $$rc
 
-# v1.1.1: the last release before phase 4; TestUpgradeFromPreviousMinor checks
-# that transition (org_ssh_ca -> org_ca, 00680). The upgrade test of a later
-# release moves this pin. UPGRADE_FROM=v0.2.0 runs the beta tests.
-UPGRADE_FROM ?= v1.1.1
-# a beta (v0.*) image has only /werbot: it runs the beta tests; a v1 release runs the previous-minor test
-UPGRADE_RUN = $(if $(filter v0.%,$(UPGRADE_FROM)),Beta,PreviousMinor)
+# the newest v1.2 release: TestUpgradeSealedSecrets* move its stored secrets to the keys of the organizations
+# (orglife.reseal, 00861). The upgrade test of a later release moves this pin. UPGRADE_FROM=v1.1.1 runs
+# TestUpgradeFromPreviousMinor, the transition of phase 4 (org_ssh_ca -> org_ca, 00680); UPGRADE_FROM=v0.2.0
+# runs the beta tests: a beta (v0.*) image has only /werbot.
+UPGRADE_FROM ?= v1.2.0
+UPGRADE_RUN = $(if $(filter v0.%,$(UPGRADE_FROM)),Beta,$(if $(filter v1.2.%,$(UPGRADE_FROM)),SealedSecrets,PreviousMinor))
 # compose needs the stand's required variables even for logs and down; the values do not matter there
-UPGRADE = WERBOT_VERSION=$(UPGRADE_FROM) GATEWAY_VERSION=$(UPGRADE_FROM) POSTGRES_PASSWORD=- WERBOT_SECRET_KEY=- docker compose -p werbot-upgrade -f deploy/docker-compose.yaml -f test/upgrade/docker-compose.override.yaml
+UPGRADE = WERBOT_VERSION=$(UPGRADE_FROM) GATEWAY_VERSION=$(UPGRADE_FROM) POSTGRES_PASSWORD=- WERBOT_SECRET_KEY=- docker compose -p werbot-upgrade -f deploy/docker-compose.yaml -f test/upgrade/docker-compose.override.yaml -f test/upgrade/docker-compose.reseal.yaml
 
 # previous release or beta -> release candidate with data (test/upgrade, docs/upgrading.md): the
 # candidate image is built from this tree; on failure the logs go to
@@ -180,7 +180,7 @@ UPGRADE = WERBOT_VERSION=$(UPGRADE_FROM) GATEWAY_VERSION=$(UPGRADE_FROM) POSTGRE
 e2e-upgrade:
 	$(UPGRADE) down -v --remove-orphans
 	docker build -f deploy/Dockerfile -t ghcr.io/werbot/werbot:candidate .
-	UPGRADE_FROM=$(UPGRADE_FROM) go test -tags upgrade -count=1 -timeout 30m -v -run '$(UPGRADE_RUN)' ./test/upgrade/... ; rc=$$?; \
+	UPGRADE_FROM=$(UPGRADE_FROM) go test -tags upgrade -count=1 -timeout 90m -v -run '$(UPGRADE_RUN)' ./test/upgrade/... ; rc=$$?; \
 	[ $$rc -eq 0 ] || $(UPGRADE) logs --no-color --timestamps > test/upgrade/compose.log; \
 	$(UPGRADE) down -v --remove-orphans; exit $$rc
 
