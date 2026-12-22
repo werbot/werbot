@@ -23,7 +23,8 @@
 	import HostKeyTab from '#lib/resources/HostKeyTab.svelte';
 	import RulesTab from '#lib/resources/RulesTab.svelte';
 	import SettingsTab from '#lib/resources/SettingsTab.svelte';
-	import { firstPort, launchHint } from '#lib/resources/presets.js';
+	import LaunchHint from '#lib/resources/LaunchHint.svelte';
+	import { firstPort, isBuiltinPreset, launchHint, presetOf } from '#lib/resources/presets.js';
 	import { hasTerminal, terminalHref } from '#lib/terminal/socket.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -35,10 +36,11 @@
 	// tools is a page of its own: ?tab=tools here falls back to settings
 	const tab = $derived(activeTab(page.url, tabOptions.filter((o) => o.value !== 'tools')));
 
-	const preset = $derived(resource?.presetId ? types.find((t) => t.presetId === resource?.presetId) : undefined);
+	const preset = $derived(resource ? presetOf(types, resource) : undefined);
 	const presetHint = $derived.by(() => {
 		if (!preset?.launchHint || !resource) return '';
-		return launchHint(preset.launchHint, '127.0.0.1', firstPort(resource.configJson) || preset.defaultPorts[0]?.port || 0);
+		const filled = launchHint(preset.launchHint, '127.0.0.1', firstPort(resource.configJson) || preset.defaultPorts[0]?.port || 0);
+		return filled.replaceAll('<resource>', resource.name);
 	});
 	// a pool with only a WebSocket URL has no ssh host to show
 	const wsOnly = $derived(!!pool?.wsUrl && !pool.sshAddress);
@@ -91,6 +93,7 @@
 	{#snippet toolbar()}
 		{#if resource}<HealthDot health={resource.health} />{/if}
 		{#if preset}<Badge tone="accent">{m.resources_preset_badge({ name: preset.displayName || preset.name })}</Badge>{/if}
+		{#if resource?.headerSsoUnverified}<Badge tone="alert">{m.resources_site_header_sso_unverified()}</Badge>{/if}
 		{#if resource && hasTerminal(types, resource.type)}
 			<Button scheme="g" variant="plain" size={40} onclick={() => goto(terminalHref(resource!.name))}>{m.terminal_open()}</Button>
 		{/if}
@@ -109,7 +112,14 @@
 		{#if hints.length || presetHint}
 			<InfoBlock title={m.resources_connect_title()}>
 				{#each hints as h (h)}<div><code>{h}</code></div>{/each}
-				{#if presetHint}<div>{m.resources_launch_hint()}: <code>{presetHint}</code></div>{/if}
+				{#if preset && presetHint}
+					<!-- only a built-in hint carries a script after "#" -->
+					{#if isBuiltinPreset(preset)}
+						<LaunchHint hint={presetHint} />
+					{:else}
+						<div>{m.resources_launch_hint()}: <code>{presetHint}</code></div>
+					{/if}
+				{/if}
 			</InfoBlock>
 		{/if}
 		{#if tab === 'rules'}
@@ -120,7 +130,7 @@
 				{#if tab === 'settings'}
 					<SettingsTab bind:resource {types} />
 				{:else if tab === 'credentials'}
-					<CredentialsTab bind:resource type={types.find((t) => t.name === resource?.type)} />
+					<CredentialsTab bind:resource type={types.find((t) => t.name === resource?.type)} {preset} />
 				{:else if tab === 'access'}
 					<AccessTab {resource} />
 				{:else if tab === 'host_key'}

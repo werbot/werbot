@@ -7,7 +7,8 @@
 	import type { ResourceType } from '#lib/gen/werbot/v1/resource_pb.js';
 	import ResourceForm, { type ResourceValues } from '#lib/resources/ResourceForm.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { categoryIcon, categoryLabel, groupTypes, resourceTypeIcon } from './icons.js';
+	import { categoryIcon, categoryLabel, groupTypes } from './icons.js';
+	import { typeKey, typeTiles } from './presets.js';
 	import TileGrid from './TileGrid.svelte';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
@@ -21,18 +22,20 @@
 		poolWarned = true;
 	};
 	let category = $state('');
-	let typeName = $state('');
-
-	const typeLabel = (name: string) => types?.find((t) => t.name === name)?.displayName || name;
+	/** typeKey of the picked tile */
+	let picked = $state('');
 
 	let groups = $derived(groupTypes(types ?? []));
-	let step = $derived(typeName ? 3 : category ? 2 : 1);
+	let tiles = $derived(typeTiles(groups.find((g) => g.category === category)?.types ?? []));
+	let step = $derived(picked ? 3 : category ? 2 : 1);
 	let crumbs = $derived(
-		[m.resources_step_category(), categoryLabel(category), typeLabel(typeName)].slice(0, step).map((label) => ({ label }))
+		[m.resources_step_category(), categoryLabel(category), tiles.find((t) => t.value === picked)?.label ?? '']
+			.slice(0, step)
+			.map((label) => ({ label }))
 	);
 
 	function back() {
-		if (typeName) typeName = '';
+		if (picked) picked = '';
 		else category = '';
 	}
 
@@ -58,7 +61,7 @@
 	// types load on the first open
 	$effect(() => {
 		if (!open) {
-			category = typeName = '';
+			category = picked = '';
 			poolWarned = false;
 			return;
 		}
@@ -67,7 +70,7 @@
 </script>
 
 <Modal bind:open plain title={m.resources_new()} width={720}>
-	<div class={['body', step === 3 && 'body--form']}>
+	<div class={['body', step === 3 && 'body--form', step === 2 && tiles.length > 12 && 'body--long']}>
 		{#if types}
 			<div class="steps">
 				{#if step === 2}<Button scheme="g" variant="plain" iconLeft="arrows/chevron-left" onclick={back}>{m.resources_back()}</Button>{/if}
@@ -80,13 +83,9 @@
 					onpick={(v) => (category = v)}
 				/>
 			{:else if step === 2}
-				<TileGrid
-					label={m.resources_step_type()}
-					tiles={(groups.find((g) => g.category === category)?.types ?? []).map((t) => ({ value: t.name, label: t.displayName || t.name, icon: resourceTypeIcon(t) }))}
-					onpick={(v) => (typeName = v)}
-				/>
+				<TileGrid label={m.resources_step_type()} {tiles} onpick={(v) => (picked = v)} />
 			{:else}
-				<ResourceForm {types} {typeName} onsubmit={create} onback={back} onpoolerror={poolError} />
+				<ResourceForm {types} {picked} onsubmit={create} onback={back} onpoolerror={poolError} />
 			{/if}
 		{:else if failed}<LoadFailed onretry={loadTypes} />{:else}<Spinner />{/if}
 	</div>
@@ -107,13 +106,13 @@
 		padding-bottom: 0;
 	}
 
-	/* step 3 is tall: it may use more of the viewport than the modal's 13vh offset and 74vh cap,
-	   so it fits without an inner scroll on a laptop screen; the scroll stays for smaller ones */
-	:global(.miso-modal-overlay):has(.body--form) {
+	/* step 3 and a long list of types are tall: they may use more of the viewport than the modal's 13vh offset
+	   and 74vh cap, so they fit without an inner scroll on a laptop screen; the scroll stays for smaller ones */
+	:global(.miso-modal-overlay):has(.body--form, .body--long) {
 		padding-block: 5vh;
 	}
 
-	:global(.miso-modal):has(.body--form) {
+	:global(.miso-modal):has(.body--form, .body--long) {
 		max-height: 90vh;
 	}
 

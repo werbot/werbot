@@ -24,6 +24,11 @@ describe('reasonName', () => {
 		expect(reasonName('agent:baseline:terminal', names)).toBe(m.agents_baseline_terminal());
 		expect(reasonName('agent:baseline:blocked_runs', names)).toBe(m.agents_baseline_blocked_runs());
 	});
+	it('names the preset approval and the baselines of applications', () => {
+		expect(reasonName('preset:approval', names)).toBe(m.policies_reason_preset_approval());
+		expect(reasonName('agent:baseline:l3_connect', names)).toBe(m.agents_baseline_l3_connect());
+		expect(reasonName('agent:baseline:l3_read', names)).toBe(m.agents_baseline_l3_read());
+	});
 	it('keeps unknown reasons as is', () => {
 		expect(reasonName('agent:baseline:gone', names)).toBe('agent:baseline:gone');
 		expect(reasonName('command:gone', names)).toBe('command:gone');

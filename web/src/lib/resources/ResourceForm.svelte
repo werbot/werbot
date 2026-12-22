@@ -30,13 +30,14 @@
 	import FieldRow from '#lib/FieldRow.svelte';
 	import { configFormFor } from './forms/index.js';
 	import LabelsEditor from './LabelsEditor.svelte';
+	import { isBuiltinPreset, typeKey } from './presets.js';
 	import { labelsFromRows, rowsFromLabels } from './labels.js';
 
 	interface Props {
 		types: ResourceType[];
 		initial?: Resource;
-		/** chosen in the wizard when creating */
-		typeName?: string;
+		/** typeKey of the tile chosen in the wizard when creating */
+		picked?: string;
 		onsubmit: (v: ResourceValues) => void;
 		/** create wizard: shows Back in the sticky footer */
 		onback?: () => void;
@@ -44,7 +45,7 @@
 		onpoolerror?: (e: unknown) => void;
 	}
 
-	let { types, initial, typeName = initial?.type ?? '', onsubmit, onback, onpoolerror = failToast }: Props = $props();
+	let { types, initial, picked = initial?.type ?? '', onsubmit, onback, onpoolerror = failToast }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let name = $state(initial?.name ?? '');
@@ -61,9 +62,9 @@
 	// svelte-ignore state_referenced_locally
 	let maxMinutes = $state(minutes(initial?.maxDuration));
 
-	let type = $derived(types.find((t) => t.name === typeName));
+	let type = $derived(types.find((t) => typeKey(t) === picked));
 	let valid = $derived(!!value.config || value.configJson !== undefined);
-	let baseType = $derived(type?.baseType || typeName);
+	let baseType = $derived(type?.baseType || type?.name || picked);
 	let Form = $derived(configFormFor(baseType));
 
 	onMount(async () => {
@@ -90,7 +91,8 @@
 			...value,
 			name,
 			type: baseType,
-			presetId: type?.presetId,
+			// a built-in preset is named by config.preset
+			presetId: type && !isBuiltinPreset(type) ? type.presetId : undefined,
 			gatewayId,
 			labels: labelsFromRows(rows),
 			idleTimeout: duration(idleMinutes),
@@ -110,8 +112,8 @@
 	</div>
 	{#if initial}<FilledField label={m.resources_type()} value={initial.type} disabled />{/if}
 	{#if type}
-		{#key typeName}
-			<Form {type} {initial} onchange={(v) => (value = v)} />
+		{#key picked}
+			<Form {type} {types} {initial} onchange={(v) => (value = v)} />
 		{/key}
 	{/if}
 	<FieldRow even>

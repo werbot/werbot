@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Badge, Button, FilledField, Textarea, toast } from '#lib/ui/index.js';
+	import { Badge, Button, FilledField, toast } from '#lib/ui/index.js';
 	import FilledSelect from '#lib/FilledSelect.svelte';
 	import FormField from '#lib/FormField.svelte';
 	import { resources } from '#lib/api.js';
@@ -13,24 +13,15 @@
 	import AgentCredential from './AgentCredential.svelte';
 	import CredentialRef from './CredentialRef.svelte';
 	import { refAllowed, refError } from './credentialRef.js';
-	import { credentialBytes } from './credentialValue.js';
-	import { hasQuery } from './agentCredential.js';
+	import { credentialBytes, kindLabel } from './credentialValue.js';
+	import { hasAgentSlot } from './agentCredential.js';
+	import { headersPlaceholder, preferredKind } from './presets.js';
 	import { adminShown } from './adminCredential.js';
 	import TargetCaHint from '#lib/hosts/TargetCaHint.svelte';
 
-	let { resource = $bindable(), type }: { resource: Resource; type?: ResourceType } = $props();
+	/** preset: the one the resource was made from, it suggests the kind and the header names */
+	let { resource = $bindable(), type, preset }: { resource: Resource; type?: ResourceType; preset?: ResourceType } = $props();
 
-	const labels: Record<string, () => string> = {
-		password: m.cred_kind_password,
-		private_key: m.cred_kind_private_key,
-		client_cert: m.cred_kind_client_cert,
-		api_key: m.cred_kind_api_key,
-		headers: m.cred_kind_headers,
-		oauth_client_secret: m.cred_kind_oauth_client_secret,
-		ssh_ca: m.cred_kind_ssh_ca,
-		basic: m.cred_kind_basic,
-		cookie: m.cred_kind_cookie
-	};
 	const setLabels: Record<string, () => string> = {
 		password: m.cred_set_password,
 		private_key: m.cred_set_private_key,
@@ -42,10 +33,8 @@
 		basic: m.cred_set_basic,
 		cookie: m.cred_set_cookie
 	};
-	const label = (kind: string) => (labels[kind] ?? (() => kind))();
-
 	let picked = $state('');
-	const kind = $derived(picked || type?.credentialKinds[0] || '');
+	const kind = $derived(picked || preferredKind(type?.credentialKinds ?? [], preset));
 	let value = $state('');
 	let username = $state('');
 	let mode = $state('value');
@@ -111,27 +100,27 @@
 <form onsubmit={save}>
 	<FilledSelect
 		label={m.cred_kind()}
-		options={(type?.credentialKinds ?? []).map((k) => ({ value: k, label: label(k) }))}
+		options={(type?.credentialKinds ?? []).map((k) => ({ value: k, label: kindLabel(k) }))}
 		value={kind}
 		onchange={(v) => ((picked = v), (fileError = ''))}
 	/>
 	<CredentialRef bind:mode bind:ref allowed={refAllowed(kind)} current={resource.credentialRef}>
 		{#if kind === 'private_key' || kind === 'client_cert'}
 			<KeyFileDrop hint={kind === 'client_cert' ? m.cred_client_cert_hint() : m.cred_drop_hint()} {fileName} error={fileError} onfile={readKeyFile} onclear={clearFile} />
-			<Textarea label={label(kind)} bind:value rows={8} autocomplete="off" spellcheck="false" required />
+			<FormField label={kindLabel(kind)} bind:value multiline rows={8} autocomplete="off" spellcheck="false" required />
 		{:else if kind === 'ssh_ca'}
 			<TargetCaHint />
 		{:else if kind === 'headers'}
 			<!-- a JSON object of header names and values; the server checks names and refuses reserved ones -->
-			<Textarea label={label(kind)} bind:value rows={4} autocomplete="off" spellcheck="false" placeholder={'{"X-Api-Key": "…"}'} required />
+			<FormField label={kindLabel(kind)} bind:value multiline rows={4} autocomplete="off" spellcheck="false" placeholder={headersPlaceholder(preset?.sitePreset?.credentialHeaders ?? [])} required />
 		{:else if kind === 'basic'}
 			<FilledField label={m.cred_username()} bind:value={username} autocomplete="off" maxlength={256} required />
 			<FilledField type="password" label={m.cred_kind_password()} bind:value autocomplete="new-password" />
 		{:else if kind === 'cookie'}
 			<!-- a Cookie header value; the server refuses reserved names -->
-			<FormField label={label(kind)} bind:value multiline rows={3} autocomplete="off" spellcheck="false" placeholder={m.cred_cookie_hint()} required />
+			<FormField label={kindLabel(kind)} bind:value multiline rows={3} autocomplete="off" spellcheck="false" placeholder={m.cred_cookie_hint()} required />
 		{:else}
-			<FilledField type="password" label={label(kind)} bind:value autocomplete="new-password" required />
+			<FilledField type="password" label={kindLabel(kind)} bind:value autocomplete="new-password" required />
 		{/if}
 	</CredentialRef>
 	<div class="wb-actions">
@@ -147,7 +136,7 @@
 		</Button>
 	</div>
 </form>
-{#if type && hasQuery([type], type.name)}
+{#if type && hasAgentSlot([type], type.name)}
 	<AgentCredential {resource} {type} run={change} />
 {/if}
 {#if type && adminShown(page.data.features, type.credentialKinds)}

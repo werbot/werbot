@@ -8,6 +8,9 @@ export const AGENT_SLOT = 'agent_readonly';
 export const hasQuery = (types: readonly { name: string; actions: readonly string[] }[], type: string): boolean =>
 	types.find((t) => t.name === type)?.actions.includes(`${type}.query`) ?? false;
 
+/** A site is queried with an agent's primary credential: it has no agent slot. */
+export const hasAgentSlot = (types: Parameters<typeof hasQuery>[0], type: string): boolean => type !== 'site' && hasQuery(types, type);
+
 /** Credential kinds an agent slot takes: a password, or an API key where the type has one. */
 export const agentKinds = (kinds: readonly string[]): string[] => kinds.filter((k) => k === 'password' || k === 'api_key');
 

@@ -51,6 +51,11 @@ describe('timeline', () => {
 		expect(kept).toEqual(['denial', 'approval']);
 	});
 
+	it('dangerous filter keeps the admin class', () => {
+		const item = { kind: 'session', at: new Date(0), id: 's', title: '', status: '', classes: ['admin'] } as const;
+		expect(filterTimeline([{ ...item, classes: [...item.classes] }], 'dangerous')).toHaveLength(1);
+	});
+
 	it('approvals filter keeps approvals; all keeps everything', () => {
 		const items = buildTimeline(run());
 		expect(filterTimeline(items, 'approvals').map((i) => i.id)).toEqual(['a1']);

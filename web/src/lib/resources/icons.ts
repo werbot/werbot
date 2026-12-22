@@ -27,11 +27,42 @@ const typeIcons: Record<string, IconName> = {
 	udp: 'link_alt'
 };
 
+/** preset_id of a built-in preset is "builtin:<name>": a resource names it in config.preset, not in preset_id. */
+export const BUILTIN = 'builtin:';
+
+// built-in application presets come from the server without an icon
+const presetIcons: Record<string, IconName> = {
+	grafana: 'bar_chart',
+	'grafana-oauth': 'bar_chart-solid',
+	'grafana-proxy': 'report_bar_chart',
+	kibana: 'report_pie_chart',
+	'opensearch-dashboards': 'search',
+	jenkins: 'workflow_journey',
+	gitea: 'dependence',
+	sonarqube: 'bug',
+	pgadmin: 'table',
+	netbox: 'hub',
+	portainer: 'add_box',
+	'portainer-oidc': 'add_box-solid',
+	rancher: 'grid_view',
+	'rancher-oidc': 'grid_view-solid',
+	argocd: 'repeat',
+	harbor: 'archive',
+	proxmox: 'external_drive',
+	prometheus: 'flame',
+	headlamp: 'light_mode',
+	digitalocean: 'editor/paint_drop',
+	hetzner: 'module'
+};
+
 export const categoryIcon = (category: string): IconName => categories[category] ?? FALLBACK;
 export const typeIcon = (type: string): IconName => typeIcons[type] ?? FALLBACK;
 
-/** A preset names a registry icon; anything unknown shows its base type's icon. */
-export const resourceTypeIcon = (t: Pick<ResourceType, 'name' | 'baseType' | 'icon'>): IconName => (t.icon && resolveIcon(t.icon) ? t.icon : typeIcon(t.baseType || t.name));
+/** A preset names a registry icon; a built-in one has its own here; anything unknown shows its base type's icon. */
+export function resourceTypeIcon(t: Pick<ResourceType, 'name' | 'baseType' | 'icon'> & { presetId?: string }): IconName {
+	if (t.icon && resolveIcon(t.icon)) return t.icon;
+	return (t.presetId?.startsWith(BUILTIN) && presetIcons[t.name]) || typeIcon(t.baseType || t.name);
+}
 
 /** Types grouped by category, categories in first-seen order. */
 export function groupTypes(types: ResourceType[]): { category: string; types: ResourceType[] }[] {
