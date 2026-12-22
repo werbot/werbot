@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Avatar, Banner, Toaster } from '#lib/ui/index.js';
 	import { auth } from '#lib/api.js';
 	import { Role } from '#lib/gen/werbot/v1/user_pb.js';
-	import { itemFor, navSections, sectionFor } from '#lib/shell/nav.js';
+	import { itemFor, navSections, pageSection } from '#lib/shell/nav.js';
+	import { askLeftovers, forgetLeftovers, leftHrefs, mayBeLeft } from '#lib/shell/leftovers.svelte.js';
 	import { roleName } from '#lib/features.js';
 	import { banners } from '#lib/ext/banners.js';
 	import { limitBanners } from '#lib/limits.js';
@@ -20,12 +22,21 @@
 	let manager = $derived(data.session.role === Role.OWNER || data.session.role === Role.ADMIN);
 	// owner, admin or member: the role names of #lib/features
 	let role = $derived(roleName(data.session.role));
-	let sections = $derived(navSections(manager, data.features, role, data.session.instanceAdmin));
+	let viewer = $derived({ user: data.session.user?.id ?? '', org: data.session.organization?.id ?? '', role });
+	// after the first paint: the entries of lacking functions show once something of theirs turns out to be left
+	$effect(() => {
+		void page.url.pathname; // what got no answer is asked again at the next page
+		askLeftovers(viewer, data.features);
+	});
+	// leaving the app, by signing out for one
+	onDestroy(forgetLeftovers);
+	const menu = (left: string[]) => navSections(manager, { features: data.features.features, left }, role, data.session.instanceAdmin);
+	let sections = $derived(menu(leftHrefs(viewer, data.features)));
 	let notices = $derived([
 		...limitBanners(data.features, role),
 		...banners.map((b) => b(data.features, role, new Date())).filter((b) => b !== null)
 	]);
-	let section = $derived(sectionFor(sections, page.url.pathname));
+	let section = $derived(pageSection(sections, menu(mayBeLeft(data.features, role)), page.url.pathname));
 	let user = $derived({ name: data.session.user?.name ?? '', email: data.session.user?.email ?? '' });
 
 	async function logout() {

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { groupHeading, itemFor, navSections as sections, sectionFor, type NavSection, type SectionId } from './nav';
+import { groupHeading, itemFor, navSections as sections, pageSection, sectionFor, type NavSection, type SectionId } from './nav';
 
 // stand-ins for the EE overlay: every item needs a feature, so the core tests below see none of them
 vi.mock('#lib/ext/nav.js', () => ({
@@ -106,6 +106,25 @@ test('extension items join their section when licensed', () => {
 	expect(hrefs(ids('admin').find((s) => s.id === 'organization')!)).not.toContain('/settings/license');
 	// unlicensed: hidden
 	expect(sections(true, { features: ['saml'] }, 'owner').flatMap(hrefs)).not.toContain('/ee/reviews');
+});
+
+test('an item of a lacking function stays while something is left of its page', () => {
+	const has = (left: string[], role = 'owner') => sections(true, { features: [], left }, role).flatMap(hrefs).includes('/ee/oncall');
+	expect(has(['/ee/oncall'])).toBe(true);
+	expect(has([])).toBe(false);
+});
+
+// no column comes or goes with the answer or with the last removal: the section is that of the page the menu could show
+test('a page that may have something left keeps its section without its entry', () => {
+	const none = sections(true, { features: [] }, 'owner');
+	const may = sections(true, { features: [], left: ['/ee/oncall'] }, 'owner');
+	expect(sectionFor(none, '/ee/oncall').id).toBe('dashboard');
+	const s = pageSection(none, may, '/ee/oncall');
+	expect(s.id).toBe('access');
+	expect(s).toBe(none.find((x) => x.id === 'access'));
+	expect(hrefs(s)).not.toContain('/ee/oncall');
+	expect(pageSection(may, may, '/ee/oncall').id).toBe('access');
+	expect(pageSection(none, may, '/').id).toBe('dashboard');
 });
 
 test('an extension item of a core group joins that group', () => {

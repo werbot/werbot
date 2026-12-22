@@ -1398,5 +1398,9 @@
 	"usage_limits_title": "Plan limits",
 	"usage_col_limit": "Limit",
 	"usage_col_value": "Value",
-	"usage_unlimited": "Unlimited"
+	"usage_unlimited": "Unlimited",
+	"leftover_intro": "Your plan does not include {feature}. What was set up before can only be removed.",
+	"leftover_owner_only": "Only an owner can remove it.",
+	"leftover_none": "Nothing is left",
+	"leftover_delete": "Delete"
 }

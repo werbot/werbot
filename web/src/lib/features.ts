@@ -3,10 +3,18 @@ import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
 import type { Panel } from '#lib/ext/panels.js';
 import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 
-/** An item shows when it needs no feature or the license has any one of its features, and it names no roles or the user's role. */
-export function visible(item: { feature?: string | string[]; roles?: string[] }, f: Pick<GetFeaturesResponse, 'features'>, role: string): boolean {
+/**
+ * An item shows when it needs no feature, the license has any one of its features or something is left of its page
+ * (f.left: #lib/shell/leftovers), and it names no roles or the user's role.
+ */
+export function visible(
+	item: { href?: string; feature?: string | string[]; roles?: string[] },
+	f: Pick<GetFeaturesResponse, 'features'> & { left?: string[] },
+	role: string
+): boolean {
 	const needs = [item.feature ?? []].flat();
-	return (!needs.length || needs.some((n) => f.features.includes(n))) && (!item.roles?.length || item.roles.includes(role));
+	const has = !needs.length || needs.some((n) => f.features.includes(n)) || (!!item.href && !!f.left?.includes(item.href));
+	return has && (!item.roles?.length || item.roles.includes(role));
 }
 
 /** The role name visible() compares: owner, admin or member ('' when unknown). */

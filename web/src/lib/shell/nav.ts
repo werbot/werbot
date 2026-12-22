@@ -4,6 +4,7 @@ import { navItems } from '#lib/ext/nav.js';
 import { settingsSections } from '#lib/ext/settings.js';
 import { visible } from '#lib/features.js';
 import type { GetFeaturesResponse } from '#lib/gen/werbot/v1/system_pb.js';
+import type { Leftover } from './removal.js';
 
 export type SectionId = 'dashboard' | 'access' | 'organization' | 'instance' | 'profile';
 export interface NavItem {
@@ -18,6 +19,10 @@ export interface NavItem {
 	roles?: Array<'owner' | 'admin' | 'member'>;
 	/** extension items only: the section the item joins; default access */
 	section?: SectionId;
+	/** what is left of the item's function when the plan lacks it: the item stays while there is something (./leftovers) */
+	leftover?: () => Promise<Leftover[]>;
+	/** what is left is the user's own: every role that sees the item is asked, not only an owner or admin */
+	ownLeftover?: boolean;
 }
 export interface NavSection {
 	id: SectionId;
@@ -46,7 +51,7 @@ const section = (id: SectionId, label: () => string, icon: IconName, items: NavI
  * the menu of a user: role is owner, admin or member; extension items (#lib/ext) show where features and role allow;
  * the instance section is an instance admin's, whatever the role in the organization
  */
-export function navSections(manager: boolean, features: Pick<GetFeaturesResponse, 'features'>, role: string, instanceAdmin = false): NavSection[] {
+export function navSections(manager: boolean, features: Pick<GetFeaturesResponse, 'features'> & { left?: string[] }, role: string, instanceAdmin = false): NavSection[] {
 	const ext = navItems.filter((i) => visible(i, features, role));
 	const extIn = (id: SectionId) => ext.filter((i) => (i.section ?? 'access') === id);
 	const settingsExt = settingsSections.filter((i) => visible(i, features, role)).map((i) => ({ ...i, group: i.group ?? m.nav_group_security }));
@@ -140,4 +145,13 @@ export function itemFor(section: NavSection, pathname: string): NavItem | undefi
 export function sectionFor(sections: NavSection[], pathname: string): NavSection {
 	const depth = (s: NavSection) => itemFor(s, pathname)?.href.length ?? 0;
 	return sections.reduce((best, s) => (depth(s) > depth(best) ? s : best), sections[0]);
+}
+
+/**
+ * the section a page opens: `may` is the menu with every page that can join it (leftovers.mayBeLeft), so a page of a
+ * lacking function has its column before anything is known to be left and keeps it after the last removal
+ */
+export function pageSection(sections: NavSection[], may: NavSection[], pathname: string): NavSection {
+	const { id } = sectionFor(may, pathname);
+	return sections.find((s) => s.id === id) ?? sections[0];
 }
