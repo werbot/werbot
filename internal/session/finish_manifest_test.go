@@ -147,7 +147,7 @@ func TestFinishQueuesLockJob(t *testing.T) {
 	})
 	t.Run("with a hook", func(t *testing.T) {
 		e := newLockEnv(t)
-		e.locks.Add(&fakeHook{}, func() bool { return true })
+		e.locks.Add(&fakeHook{}, on)
 		e.finished(t)
 		assert.Equal(t, []map[string]any{{"org_id": e.f.OrgID.String(), "session_id": e.sid.String()}}, e.lockJobs(t))
 		gz, hashes := makeChunks(t, 3)
@@ -156,7 +156,7 @@ func TestFinishQueuesLockJob(t *testing.T) {
 	})
 	t.Run("manifest object fails", func(t *testing.T) {
 		e := newLockEnv(t)
-		e.locks.Add(&fakeHook{}, func() bool { return true })
+		e.locks.Add(&fakeHook{}, on)
 		e.mem.failPut = true
 		gz, hashes := makeChunks(t, 3)
 		e.ingestAll(t, gz, hashes)

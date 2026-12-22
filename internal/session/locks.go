@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/werbot/werbot/sdk/recordings"
 )
 
@@ -15,26 +17,28 @@ type Locks struct{ hooks []lockHook }
 
 type lockHook struct {
 	h       recordings.LockHook
-	enforce func() bool // the module's grant, read on every call
+	enforce func(ctx context.Context, orgID uuid.UUID) bool // the module's grant, read on every call
 }
 
 // NewLocks returns Locks without hooks.
 func NewLocks() *Locks { return &Locks{} }
 
-// Add adds h; enforce gates its OnFinish, never its holds.
-func (l *Locks) Add(h recordings.LockHook, enforce func() bool) {
+// Add adds h; enforce, asked for the organization of the recording, gates its
+// OnFinish, never its holds.
+func (l *Locks) Add(h recordings.LockHook, enforce func(ctx context.Context, orgID uuid.UUID) bool) {
 	l.hooks = append(l.hooks, lockHook{h, enforce})
 }
 
 // Any reports whether a hook was added, granted or not.
 func (l *Locks) Any() bool { return l != nil && len(l.hooks) > 0 }
 
-// OnFinish asks the enforced hooks to lock r and returns the latest time they
-// keep it until; zero when no rule matched. An error of any hook is returned.
+// OnFinish asks the hooks enforced for the organization of r to lock r and
+// returns the latest time they keep it until; zero when no rule matched. An
+// error of any hook is returned.
 func (l *Locks) OnFinish(ctx context.Context, r recordings.Recording) (time.Time, error) {
 	var until time.Time
 	for _, h := range l.all() {
-		if !h.enforce() {
+		if !h.enforce(ctx, r.OrgID) {
 			continue
 		}
 		t, err := h.h.OnFinish(ctx, r)
@@ -49,7 +53,7 @@ func (l *Locks) OnFinish(ctx context.Context, r recordings.Recording) (time.Time
 }
 
 // Held reports whether any hook holds r, granted or not: a hold outlives the
-// license. An error keeps the recording: (true, err).
+// license and the plan. An error keeps the recording: (true, err).
 func (l *Locks) Held(ctx context.Context, r recordings.Recording) (bool, error) {
 	var errs error
 	for _, h := range l.all() {

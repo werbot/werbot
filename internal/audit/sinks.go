@@ -30,14 +30,14 @@ type Sinks struct {
 	box     *secretbox.Box
 	formats map[string]export.Format
 	kinds   *export.Registry
-	license func(sdk.Feature) sdk.Grant
+	license export.GrantFunc
 }
 
 // NewSinks returns the sink API over pool; formats are the sink formats
-// Test uses (Formats), kinds the sink kinds, license the grant of a module
-// kind's feature (nil grants nothing).
+// Test uses (Formats), kinds the sink kinds, license what an organization
+// may use of a module kind's feature (nil grants nothing).
 func NewSinks(pool *pgxpool.Pool, box *secretbox.Box, formats map[string]export.Format, kinds *export.Registry,
-	license func(sdk.Feature) sdk.Grant) *Sinks {
+	license export.GrantFunc) *Sinks {
 	return &Sinks{pool: pool, box: box, formats: formats, kinds: kinds, license: license}
 }
 
@@ -73,7 +73,7 @@ func (s *Sinks) List(ctx context.Context, p principal.Principal) ([]Sink, error)
 // start at the current snapshot. A webhook without a secret gets a new one,
 // returned here once (audit_sink.create).
 func (s *Sinks) Create(ctx context.Context, p principal.Principal, in Sink, secret string) (Sink, string, error) {
-	k, err := s.kindFor(in.Kind, change)
+	k, err := s.kindFor(s.grants(ctx, p.OrgID, in.Kind), in.Kind, change)
 	if err != nil {
 		return Sink{}, "", err
 	}
@@ -115,10 +115,11 @@ func (s *Sinks) Create(ctx context.Context, p principal.Principal, in Sink, secr
 // (audit_sink.update). It waits for a running export of the sink.
 func (s *Sinks) Update(ctx context.Context, p principal.Principal, in Sink, secret string) (Sink, error) {
 	arg := dbq.UpdateSinkParams{ID: in.ID, OrgID: p.OrgID, Name: in.Name, Format: in.Format, Categories: in.Categories, Enabled: in.Enabled}
+	grants := s.grants(ctx, p.OrgID)
 	var out Sink
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		cur, k, err := s.lockUpdate(ctx, q, p.OrgID, in, secret)
+		cur, k, err := s.lockUpdate(ctx, q, grants, p.OrgID, in, secret)
 		switch {
 		case err != nil:
 			return err
@@ -160,7 +161,7 @@ func (s *Sinks) Delete(ctx context.Context, p principal.Principal, id uuid.UUID)
 		q := dbq.New(tx)
 		cur, err := q.GetSinkForExport(ctx, dbq.GetSinkForExportParams{ID: id, OrgID: p.OrgID})
 		if err == nil {
-			_, err = s.kindFor(cur.Kind, remove)
+			_, err = s.kindFor(nil, cur.Kind, remove) // needs no grant
 		}
 		if err != nil {
 			return err
@@ -177,10 +178,11 @@ func (s *Sinks) Delete(ctx context.Context, p principal.Principal, id uuid.UUID)
 // after from, never past the current snapshot (audit_sink.reset); events
 // may be delivered again. It waits for a running export of the sink.
 func (s *Sinks) Reset(ctx context.Context, p principal.Principal, id uuid.UUID, from time.Time) (Sink, error) {
+	grants := s.grants(ctx, p.OrgID)
 	var out Sink
 	err := dbx.InOrg(ctx, s.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		if _, _, err := s.lockKind(ctx, q, p.OrgID, id); err != nil {
+		if _, _, err := s.lockKind(ctx, q, grants, p.OrgID, id); err != nil {
 			return err
 		}
 		n, err := q.ResetSink(ctx, dbq.ResetSinkParams{OrgID: p.OrgID, FromTs: from, ID: id})
@@ -199,8 +201,8 @@ func (s *Sinks) Reset(ctx context.Context, p principal.Principal, id uuid.UUID, 
 }
 
 // lockKind waits for a running export of sink id of org (lockOwnSink) and
-// returns the stored sink with its kind, checked for a change.
-func (s *Sinks) lockKind(ctx context.Context, q *dbq.Queries, org, id uuid.UUID) (dbq.GetSinkForExportRow, sdk.AuditSinkKind, error) {
+// returns the stored sink with its kind, checked for a change by grants.
+func (s *Sinks) lockKind(ctx context.Context, q *dbq.Queries, grants map[sdk.Feature]sdk.Grant, org, id uuid.UUID) (dbq.GetSinkForExportRow, sdk.AuditSinkKind, error) {
 	if err := lockOwnSink(ctx, q, org, id); err != nil {
 		return dbq.GetSinkForExportRow{}, sdk.AuditSinkKind{}, err
 	}
@@ -208,7 +210,7 @@ func (s *Sinks) lockKind(ctx context.Context, q *dbq.Queries, org, id uuid.UUID)
 	if err != nil {
 		return cur, sdk.AuditSinkKind{}, err
 	}
-	k, err := s.kindFor(cur.Kind, change)
+	k, err := s.kindFor(grants, cur.Kind, change)
 	return cur, k, err
 }
 

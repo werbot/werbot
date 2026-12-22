@@ -29,6 +29,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
@@ -68,6 +69,8 @@ func TestAuditSinkKindsWired(t *testing.T) {
 	require.ErrorIs(t, err, apperr.ErrPermissionDenied, "no license loaded")
 
 	s.d.Licenses = system.NewLicenses(system.LicenseConfig{Pool: s.pool, Keys: testLicenseKeys})
+	_, err = initModules(ctx, http.NewServeMux(), s.pool, s.d, nil, &subscriptions{}, metrics.NewRegistry(), 0, safehttp.Allow{}, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
 	storeLicense(t, s.pool, []string{"siem_test"}, time.Now().AddDate(1, 0, 0))
 	require.NoError(t, s.d.Licenses.Load(ctx))
 	sink, _, err := s.d.Sinks.Create(ctx, p, in, "")

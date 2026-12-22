@@ -175,6 +175,12 @@ func TestReloadFailureKeepsKeys(t *testing.T) {
 	assert.Same(t, all[0], s.keys.Signing(time.Now()))
 }
 
+// granted are the grants of a store every organization may use.
+func granted() keystore.Grants {
+	return keystore.Grants{License: func() (bool, bool) { return true, true },
+		Org: func(context.Context, uuid.UUID) (bool, bool) { return true, true }}
+}
+
 // storeKey moves the signing key of pool into store (kind "test") of org
 // and returns its public key.
 func storeKey(t *testing.T, pool *pgxpool.Pool, stores *keystore.Registry, org uuid.UUID) *ecdsa.PublicKey {
@@ -198,7 +204,7 @@ func TestKeysStoreKey(t *testing.T) {
 	org := dbtest.Org(t, pool)
 	st := keystoretest.New("test")
 	stores := keystore.NewRegistry(metrics.NewRegistry())
-	require.NoError(t, stores.Add(st, func() (bool, bool) { return true, true }))
+	require.NoError(t, stores.Add(st, granted()))
 	loadKeys(t, app)
 	pub := storeKey(t, pool, stores, org)
 	signsAtCreate, resolvesAtCreate := st.Signs.Load(), st.Resolves.Load() // Create self-checks the key

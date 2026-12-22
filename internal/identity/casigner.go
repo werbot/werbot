@@ -16,8 +16,9 @@ import (
 )
 
 // errKeyStoreUnavailable refuses a signature by a CA key whose key store
-// cannot sign now (error, timeout, not licensed, not registered). The
-// store's own error is logged, never returned; no built-in key signs instead.
+// cannot sign now (error, timeout, not registered, not licensed or not in the
+// plan of the organization). The store's own error is logged, never returned;
+// no built-in key signs instead.
 var errKeyStoreUnavailable = fmt.Errorf("key store unavailable: %w", apperr.ErrUnavailable)
 
 // caKey is one CA key of an org_ca row: sealed by Box (ciphertext, keyID) or
@@ -40,7 +41,7 @@ func nextKey(r dbq.GetOrgCARow) caKey {
 
 // caSigner returns the signer of k, a CA key of orgID. Signers are cached by
 // public key: a public key names exactly one key, so rotation needs no
-// eviction. A key store signer checks its grant on every signature.
+// eviction. A key store signer checks the grant of orgID on every signature.
 func (s *Service) caSigner(orgID uuid.UUID, k caKey) (ssh.Signer, error) {
 	if ca, ok := s.cas.Load(k.pub); ok {
 		return ca.(ssh.Signer), nil

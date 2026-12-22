@@ -39,7 +39,7 @@ func TestRegistrySignerPanic(t *testing.T) {
 	m := metrics.NewRegistry()
 	r := keystore.NewRegistry(m)
 	st := &panicStore{Store: keystoretest.New("test")}
-	require.NoError(t, r.Add(st, granted().grant))
+	require.NoError(t, r.Add(st, granted().grants()))
 	org := uuid.New()
 	ref, pub, err := r.Create(t.Context(), "test", org, "k")
 	require.NoError(t, err)

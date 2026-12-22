@@ -36,8 +36,21 @@ type Deps struct {
 	Logger  *slog.Logger
 	// Kinds are the sink kinds; nil: the core kinds only.
 	Kinds *Registry
-	// License is the grant of a feature; nil: nothing is granted.
-	License func(sdk.Feature) sdk.Grant
+	// License is what an organization may use; nil: nothing is granted.
+	License GrantFunc
+	// grants are those of the organization of a run (forOrg, OpenRow).
+	grants map[sdk.Feature]sdk.Grant
+}
+
+func (d Deps) registry() *Registry { return cmp.Or(d.Kinds, coreKinds) }
+
+// forOrg is d with the grants of org. It is called before the transaction of
+// a batch opens, when the kind of the sink is not known yet: so a core sink
+// waits for the source of plans too, at most 2 s when it hangs, on a worker of
+// the export queue.
+func (d Deps) forOrg(ctx context.Context, org uuid.UUID) Deps {
+	d.grants = d.registry().Grants(ctx, org, d.License)
+	return d
 }
 
 // runBudget is the time after which Run leaves the rest to the next one;
@@ -54,13 +67,14 @@ var (
 )
 
 // kind is the registered kind name; a module kind needs its feature
-// enforced (an expired license keeps delivering).
+// enforced for the organization of the sink (an expired license or a frozen
+// plan keeps delivering).
 func (d Deps) kind(name string) (sdk.AuditSinkKind, error) {
-	k, ok := cmp.Or(d.Kinds, coreKinds).Lookup(name)
+	k, ok := d.registry().Lookup(name)
 	switch {
 	case !ok:
 		return k, ErrUnknownKind
-	case k.Feature != "" && (d.License == nil || !d.License(k.Feature).Enforce):
+	case k.Feature != "" && !d.grants[k.Feature].Enforce:
 		return k, ErrNotLicensed
 	}
 	return k, nil
@@ -104,6 +118,7 @@ func Run(ctx context.Context, d Deps, orgID, sinkID uuid.UUID) error {
 func runOnce(ctx context.Context, d Deps, org, sinkID uuid.UUID, s Stream) (st step, err error) {
 	var failed error
 	var late int
+	d = d.forOrg(ctx, org)
 	err = dbx.InOrg(ctx, d.Pool, org, uuid.Nil, recovered(ctx, d, sinkID, func(tx pgx.Tx) error {
 		row, ok, err := lockedSink(ctx, dbq.New(tx), org, sinkID)
 		switch {

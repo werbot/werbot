@@ -80,7 +80,7 @@ func kindEnv(t *testing.T, kinds ...sdk.AuditSinkKind) *runEnv {
 	t.Helper()
 	e := newRunEnv(t)
 	e.deps.Kinds = NewRegistry(append(CoreKinds(), kinds...)...)
-	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true, Configure: true} }
+	e.deps.License = grantAll
 	e.deps.Metrics = metrics.NewRegistry()
 	return e
 }
@@ -193,7 +193,7 @@ func TestRunUnlicensedKind(t *testing.T) {
 	sink := e.moduleSink(t, "fake_siem", "native", []byte("k"))
 	e.event(t, "member.invite")
 	readWant(t, e.pool, e.org, StreamAudit, 1)
-	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{} }
+	e.deps.License = func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant { return sdk.Grant{} }
 	before := e.state(t, sink)
 
 	require.EqualError(t, Run(t.Context(), e.deps, e.org, sink), "feature not licensed")
@@ -203,7 +203,7 @@ func TestRunUnlicensedKind(t *testing.T) {
 	assert.Equal(t, "feature not licensed", *s.LastError)
 	assert.Equal(t, before.CursorID, s.CursorID)
 
-	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true, Configure: true} }
+	e.deps.License = grantAll
 	require.NoError(t, e.runUntil(t, sink, func(error) bool { return len(f.got()) > 0 }))
 	assert.Nil(t, e.state(t, sink).FailingSince)
 }
@@ -211,7 +211,7 @@ func TestRunUnlicensedKind(t *testing.T) {
 func TestRunExpiredLicenseDelivers(t *testing.T) {
 	f := &fakeSIEM{}
 	e := kindEnv(t, f.kind("fake_siem", nil))
-	e.deps.License = func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true} }
+	e.deps.License = func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: true} }
 	sink := e.moduleSink(t, "fake_siem", "native", []byte("k"))
 	e.event(t, "member.invite")
 	before := e.state(t, sink)

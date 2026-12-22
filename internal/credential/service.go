@@ -24,9 +24,9 @@ import (
 type Service struct {
 	pool *pgxpool.Pool
 	box  *secretbox.Box
-	// License is the installation's grant of a feature, asked for stores of
-	// a licensed kind; nil grants nothing.
-	License func(sdk.Feature) sdk.Grant
+	// License is what an organization may use of a feature (the license and
+	// its plan), asked for its stores of a licensed kind; nil grants nothing.
+	License func(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Grant
 	// WorkloadIssuer is the iss of workload JWTs (the public URL) while the
 	// server signs them; "" without the AS key.
 	WorkloadIssuer string

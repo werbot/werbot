@@ -26,13 +26,18 @@ type storeRig struct {
 	reg              *keystore.Registry
 	st               *keystoretest.Store
 	enforce, expired atomic.Bool
+	lost             uuid.UUID // an organization whose plan lacks the store
 }
 
 func newStoreRig(t testing.TB) *storeRig {
 	t.Helper()
 	r := &storeRig{reg: keystore.NewRegistry(metrics.NewRegistry()), st: keystoretest.New("test")}
 	r.enforce.Store(true)
-	require.NoError(t, r.reg.Add(r.st, func() (bool, bool) { return r.enforce.Load(), !r.expired.Load() }))
+	license := func() (bool, bool) { return r.enforce.Load(), !r.expired.Load() }
+	require.NoError(t, r.reg.Add(r.st, keystore.Grants{License: license, Org: func(_ context.Context, org uuid.UUID) (bool, bool) {
+		enforce, configure := license()
+		return enforce && org != r.lost, configure && org != r.lost
+	}}))
 	return r
 }
 

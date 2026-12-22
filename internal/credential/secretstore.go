@@ -71,7 +71,8 @@ func (s *Service) CreateSecretStore(ctx context.Context, p principal.Principal, 
 	if !secrets.ValidStoreName(in.Name) {
 		return SecretStore{}, invalid("secret store name must match ^[a-z0-9-]{1,63}$")
 	}
-	enc, err := s.encode(cmp.Or(in.Kind, vaultKind), in)
+	kind := cmp.Or(in.Kind, vaultKind)
+	enc, err := s.encode(s.grants(ctx, p.OrgID, kind), kind, in)
 	if err != nil {
 		return SecretStore{}, err
 	}
@@ -102,13 +103,14 @@ func (s *Service) CreateSecretStore(ctx context.Context, p principal.Principal, 
 // the rules of the store's kind; the name and the kind never change and an
 // empty AuthSecret keeps the stored one (keepSecret) (secret_store.update).
 func (s *Service) UpdateSecretStore(ctx context.Context, p principal.Principal, id uuid.UUID, in SecretStoreInput) (SecretStore, error) {
+	g := s.grants(ctx, p.OrgID)
 	var out SecretStore
 	err := s.tx(ctx, p.OrgID, func(st *dbq.Queries, tx pgx.Tx) error {
 		cur, err := st.LockSecretStore(ctx, dbq.LockSecretStoreParams{ID: id, OrgID: p.OrgID})
 		if err != nil {
 			return err
 		}
-		enc, err := s.encode(cur.Kind, in)
+		enc, err := s.encode(g, cur.Kind, in)
 		if err != nil {
 			return err
 		}

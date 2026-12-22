@@ -34,14 +34,14 @@ var (
 
 // kindFor is the registered kind named name for m (C15, C16). A sink of a
 // kind outside the registry (its module is gone) can only be deleted. A
-// module kind whose feature is not granted allows only Delete; with an
-// expired license (Enforce without Configure) only Test and Delete, and
-// Update only to disable the sink (disablesOnly).
-func (s *Sinks) kindFor(name string, m method) (sdk.AuditSinkKind, error) {
+// module kind whose feature is not in grants allows only Delete; with an
+// expired license or a frozen plan (Enforce without Configure) only Test and
+// Delete, and Update only to disable the sink (disablesOnly).
+func (s *Sinks) kindFor(grants map[sdk.Feature]sdk.Grant, name string, m method) (sdk.AuditSinkKind, error) {
 	k, ok := s.kinds.Lookup(name)
 	g := sdk.Grant{Enforce: true, Configure: true} // core kinds, and an unknown kind has no feature
 	if ok && k.Feature != "" {
-		g = s.grant(k.Feature)
+		g = grants[k.Feature]
 	}
 	switch {
 	case !ok && m != remove:
@@ -54,17 +54,16 @@ func (s *Sinks) kindFor(name string, m method) (sdk.AuditSinkKind, error) {
 	return k, nil
 }
 
-func (s *Sinks) grant(f sdk.Feature) sdk.Grant {
-	if s.license == nil {
-		return sdk.Grant{}
-	}
-	return s.license(f)
+// grants is what org may use of the module kinds names (none: of all), read
+// before a transaction opens.
+func (s *Sinks) grants(ctx context.Context, org uuid.UUID, names ...string) map[sdk.Feature]sdk.Grant {
+	return s.kinds.Grants(ctx, org, s.license, names...)
 }
 
 // lockUpdate is lockKind for an Update of sink in.ID of org to in: with an
 // expired license only an Update that disables the sink (disablesOnly).
-func (s *Sinks) lockUpdate(ctx context.Context, q *dbq.Queries, org uuid.UUID, in Sink, secret string) (dbq.GetSinkForExportRow, sdk.AuditSinkKind, error) {
-	cur, k, err := s.lockKind(ctx, q, org, in.ID)
+func (s *Sinks) lockUpdate(ctx context.Context, q *dbq.Queries, grants map[sdk.Feature]sdk.Grant, org uuid.UUID, in Sink, secret string) (dbq.GetSinkForExportRow, sdk.AuditSinkKind, error) {
+	cur, k, err := s.lockKind(ctx, q, grants, org, in.ID)
 	if errors.Is(err, errExpired) && disablesOnly(ctx, q, org, cur, in, secret) {
 		err = nil
 	}

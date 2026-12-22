@@ -2,6 +2,7 @@ package export
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"regexp"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/sdk"
 )
@@ -83,6 +86,28 @@ func invalidKind(k sdk.AuditSinkKind) string {
 		}
 	}
 	return ""
+}
+
+// GrantFunc is what an organization may use of a feature: the license and its
+// plan.
+type GrantFunc func(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Grant
+
+// Grants asks grant what orgID may use of the features of the module kinds
+// names; without names, of every kind. A core kind asks nothing, a nil grant
+// grants nothing. Ask before a transaction opens: the source of plans may be
+// slow.
+func (r *Registry) Grants(ctx context.Context, orgID uuid.UUID, grant GrantFunc, names ...string) map[sdk.Feature]sdk.Grant {
+	out := map[sdk.Feature]sdk.Grant{}
+	if grant == nil {
+		return out
+	}
+	for _, k := range r.List() {
+		if k.Feature == "" || (len(names) > 0 && !slices.Contains(names, k.Kind)) {
+			continue
+		}
+		out[k.Feature] = grant(ctx, orgID, k.Feature)
+	}
+	return out
 }
 
 // Lookup returns the kind named kind.

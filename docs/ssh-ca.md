@@ -168,7 +168,7 @@ With Werbot Enterprise and the `kms` feature an organization's user, target and 
 
 A key moves into a store, and back, by rotation: **Rotate key…** shows a **Key store** field (**Built-in key** or a configured store) when the organization has a key store. The OAuth key takes keys only from the stores of the organization the instance admin rotates it in. A store key is always ECDSA P-256 (`ecdsa-sha2-nistp256`; JWK `EC`, `P-256`, `ES256`); built-in keys stay ed25519 (CAs) and ES256 (OAuth).
 
-Before a rotation starts the server creates the key `werbot-<purpose>-<UTC yyyymmddthhmmss>` in the store, signs `werbot key store self-check` with it and verifies the signature (`internal/platform/keystore/keystore.go:51`). Any failure refuses the rotation before anything changes:
+Before a rotation starts the server creates the key `werbot-<purpose>-<UTC yyyymmddthhmmss>` in the store, signs `werbot key store self-check` with it and verifies the signature (`internal/platform/keystore/keystore.go:83`). Any failure refuses the rotation before anything changes:
 
 | Cause | Answer |
 |---|---|
@@ -185,7 +185,7 @@ Only the server signs: a gateway gets each target certificate from the server (`
 
 When the store cannot sign (error, timeout, kind no longer registered, `kms` not enforced) certificates and tokens of that key are refused with `key store unavailable` (Unavailable): new `ssh_ca` sessions, `werbot` user certificates, host enrollments and renewals, and OAuth tokens. No built-in key signs instead. Running sessions keep running, and certificates and tokens issued earlier still verify: checking them needs no store call. While the license is expired but enforced, store keys keep signing. `werbot_key_store_sign_seconds{kind}` and `werbot_key_store_sign_errors_total{kind}` count the signatures ([scaling.md](scaling.md#metrics)).
 
-Werbot never deletes a key in a store. After **Finish rotation** the previous store key stays in the store; a key made for a rotation that then failed is logged as `orphaned key store key` with its kind and reference (`internal/identity/rotation_keystore.go:56`). Delete such keys in the store when nothing needs them.
+Werbot never deletes a key in a store. After **Finish rotation** the previous store key stays in the store; a key made for a rotation that then failed is logged as `orphaned key store key` with its kind and reference (`internal/identity/rotation_keystore.go:61`). Delete such keys in the store when nothing needs them.
 
 Store request limits apply to the signatures of all organizations using the same account, project or vault. Defaults at the time of writing: AWS KMS 1,000 ECC `Sign` requests per second per account and Region, shared with other ECC operations; Azure Key Vault 2,000 transactions per 10 seconds per vault for HSM ECC P-256 keys (4,000 for software keys); Google Cloud KMS about 666 HSM EC P-256 signatures per minute per Region (3,000,000 HSM tokens per minute at 4,500 tokens each; software keys about 60,000). Check the provider's current quotas against your session start rate.
 

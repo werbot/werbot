@@ -190,11 +190,11 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s := &services{Plans: plans, Limits: limits.New(plans), Inventory: inventory.New(pool), Credential: credential.New(pool, box),
 		Box: box, CA: ca, Gateways: inventory.NewGateways(pool, ca, box, cfg.WebURL), Sessions: session.New(pool), Domains: orgdomain.New(pool, lookupTXT),
 		Audit: audit.New(audit.NewPostgres(pool)), Logger: logger, pool: pool, registries: newModuleRegistries(reg)}
-	s.Credential.License = s.grant
+	s.Credential.License = s.orgGrant
 	s.Recordings = session.NewRecordings(pool, store, kind, signer, jobInserter{s}, s.registries.Locks)
 	formats := audit.Formats(version.Version) // the version SystemService.GetVersion answers
 	s.SinkKinds = export.NewRegistry(export.CoreKinds()...)
-	s.Sinks = audit.NewSinks(pool, box, formats, s.SinkKinds, s.grant)
+	s.Sinks = audit.NewSinks(pool, box, formats, s.SinkKinds, s.orgGrant)
 	s.Access = access.New(pool, accessEmails{s}, accessSettings{s}, access.Config{WebURL: cfg.WebURL, Plans: planEvaluator{s},
 		LLM: explainLLM{s}, Secrets: explainSecrets{s.Credential}, Mask: explainMask, Channels: accessChannels{s}, Maskers: []access.ExplainMasker{s.maskText}, ValidateCondition: policy.ValidateApprovalCondition, EvalCondition: policy.EvalApprovalCondition})
 	s.Agents = agentic.New(pool, accessEmails{s}, agentic.Config{WebURL: cfg.WebURL, RevokeProfiles: oauth.RevokeAgentProfiles,
@@ -243,20 +243,20 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 	s.IdPs, s.OIDC = oidclogin.NewStore(pool, box), oidcConfig(cfg)
 	periodic = append(periodic, oidclogin.RegisterJobs(workers, s.IdPs, s.Identity, s.OIDC)...)
 	periodic = append(periodic, registerAuditExport(workers, export.Deps{Pool: pool, Box: box, Formats: formats,
-		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.grant},
+		Emails: emailQueue{s, box}, WebURL: cfg.WebURL, Metrics: reg, Logger: logger, Kinds: s.SinkKinds, License: s.orgGrant},
 		cfg.AuditRetention, store, s.registries.Locks)...)
 	s.workers, s.periodic = workers, periodic
 	return s, nil
 }
 
-// grant is the installation's grant of f, read when asked: the licenses
-// load after newServices, before any job runs; none loaded grants nothing.
-func (s *services) grant(f sdk.Feature) sdk.Grant {
-	if s.Licenses == nil {
+// orgGrant is what orgID may use of f, read when asked: initModules sets the
+// module host after newServices, before any job or request runs; without it
+// nothing is granted.
+func (s *services) orgGrant(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Grant {
+	if s.modules == nil {
 		return sdk.Grant{}
 	}
-	enforce, configure := s.Licenses.Grant(string(f))
-	return sdk.Grant{Enforce: enforce, Configure: configure}
+	return s.modules.Grant(ctx, orgID, f)
 }
 
 // oidcConfig is the OIDC login config; the cookie keys derive from WERBOT_SECRET_KEY.

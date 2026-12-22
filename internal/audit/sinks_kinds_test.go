@@ -78,7 +78,7 @@ func newKindEnv(t *testing.T) kindEnv {
 	e := newSinkEnv(t)
 	f, g := &fakeKind{}, &sdk.Grant{Enforce: true, Configure: true}
 	kinds := export.NewRegistry(append(export.CoreKinds(), f.kind("fake_siem", "ocsf", "native"), f.kind("qradar", "leef"))...)
-	license := func(sdk.Feature) sdk.Grant { return *g }
+	license := grantOf(g)
 	e.sinks = audit.NewSinks(e.pool, e.box, audit.Formats("test"), kinds, license)
 	e.deps.Kinds, e.deps.License = kinds, license
 	return kindEnv{sinkEnv: e, fake: f, grant: g}

@@ -92,8 +92,10 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func grant(enforce, configure bool) func(sdk.Feature) sdk.Grant {
-	return func(sdk.Feature) sdk.Grant { return sdk.Grant{Enforce: enforce, Configure: configure} }
+func grant(enforce, configure bool) func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant {
+	return func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant {
+		return sdk.Grant{Enforce: enforce, Configure: configure}
+	}
 }
 
 // fake is a fake_sm store named name with method; key and password bring a secret.
@@ -162,7 +164,7 @@ func TestSecretStoreLicenseGate(t *testing.T) {
 	e := storeSetup(t)
 	gates := []struct {
 		name  string
-		grant func(sdk.Feature) sdk.Grant
+		grant func(context.Context, uuid.UUID, sdk.Feature) sdk.Grant
 		want  error
 	}{
 		{"no license", nil, credential.ErrNotLicensed},

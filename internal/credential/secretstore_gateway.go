@@ -139,5 +139,5 @@ func (s *Service) poolStore(ctx context.Context, orgID, poolID, storeID uuid.UUI
 	if err != nil || d.AuthMethods()[row.AuthMethod] != m {
 		return row, errWrongMaterial
 	}
-	return row, s.enforced(d)
+	return row, s.grants(ctx, orgID, row.Kind).enforced(d)
 }

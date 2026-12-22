@@ -99,8 +99,9 @@ func takes(row dbq.GetSinkForExportRow, n Native) bool {
 }
 
 // OpenRow binds the stored sink row to its kind and format as Run does
-// (sinkOf), for one delivery outside a run.
-func OpenRow(d Deps, row dbq.GetSinkForExportRow) (Sink, Format, error) {
+// (sinkOf), by the grants of its organization, for one delivery outside a run.
+func OpenRow(d Deps, grants map[sdk.Feature]sdk.Grant, row dbq.GetSinkForExportRow) (Sink, Format, error) {
+	d.grants = grants
 	s, err := sinkOf(d, row)
 	return s, s.format, err
 }

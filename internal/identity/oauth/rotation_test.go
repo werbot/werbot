@@ -41,7 +41,7 @@ func newStoreStand(t *testing.T) storeStand {
 	pool := dbtest.SystemPool(t, app)
 	st := keystoretest.New("test")
 	stores := keystore.NewRegistry(metrics.NewRegistry())
-	require.NoError(t, stores.Add(st, func() (bool, bool) { return true, true }))
+	require.NoError(t, stores.Add(st, granted()))
 	require.NoError(t, oauth.EnsureSigningKey(context.Background(), app, testBox(t)))
 	keys, err := oauth.LoadKeys(context.Background(), app, testBox(t), stores)
 	require.NoError(t, err)

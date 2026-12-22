@@ -29,14 +29,14 @@ type encoded struct {
 }
 
 // encode validates in as a store of kind (all but the name and the pools'
-// organization) by the kind's rules, under its license, and seals its auth
+// organization) by the kind's rules, under the grants g, and seals its auth
 // secret. A text the kind refuses with reaches the client as it is.
-func (s *Service) encode(kind string, in SecretStoreInput) (encoded, error) {
+func (s *Service) encode(g grants, kind string, in SecretStoreInput) (encoded, error) {
 	d, err := describe(kind)
 	if err != nil {
 		return encoded{}, err
 	}
-	if err := s.licensed(d); err != nil {
+	if err := g.licensed(d); err != nil {
 		return encoded{}, err
 	}
 	material, ok := d.AuthMethods()[in.AuthMethod]
