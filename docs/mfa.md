@@ -122,7 +122,8 @@ The guarded actions:
 - members: invite, change role, remove; team members: add, remove;
 - resource credentials: set, clear, clear the host key;
 - organization settings;
-- identity providers: create, update, delete ([sso.md](sso.md)).
+- identity providers: create, update, delete ([sso.md](sso.md));
+- OIDC clients of applications: create, change, rotate the secret, delete ([idp.md](idp.md)).
 
 Changing your own factors also needs a fresh factor once you have one.
 

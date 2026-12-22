@@ -4,6 +4,8 @@ Members sign in to the web UI with an identity provider (IdP) that speaks OpenID
 
 Only owners create, change and delete IdPs on **Settings, Single sign-on** (`/settings/sso`, `IdentityProviderService`): through an IdP it sets up, an admin could sign in as an owner. Admins see the IdPs read only; a change by an admin is refused with `permission_denied` (`internal/identity/oidclogin/rpc.go`). Every create, change and delete asks for a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions).
 
+This page is about signing in to Werbot. The other direction, where an application behind Werbot signs people in with their Werbot account and Werbot is the IdP, is on [idp.md](idp.md). The two work together: a person signs in to Werbot through your IdP, and to the application through Werbot.
+
 ## Set up an IdP
 
 1. In the IdP, create a confidential OIDC client (authorization code flow with PKCE).

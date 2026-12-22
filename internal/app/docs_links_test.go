@@ -14,7 +14,7 @@ import (
 
 // When the page count changes, update README.md, site/astro.config.mjs and this list.
 var docPages = []string{
-	"agents", "api-stability", "apps", "apps-presets", "audit-export", "cli", "configuration", "connect", "connectors", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "install", "jit", "llm", "mcp-proxy", "mcp-remote", "mfa",
+	"agents", "api-stability", "apps", "apps-presets", "audit-export", "cli", "configuration", "connect", "connectors", "databases", "development", "elasticsearch", "enterprise", "failure-modes", "gateway", "idp", "install", "jit", "llm", "mcp-proxy", "mcp-remote", "mfa",
 	"migrate-from-boundary", "mongodb", "policies", "redis", "scaling", "sdk", "security", "sftp", "ssh-ca", "ssh-hardening", "sso", "upgrading", "vault", "vnet",
 	"web-terminal", "web",
 }
@@ -25,6 +25,7 @@ var stableAnchors = map[string][]string{
 	"policies.md":              {"classes", "command-rules", "custom-cedar", "command-approvals", "output-masking"},
 	"agents.md":                {"werbot-mcp", "limits", "kill-switch", "run-timeline"},
 	"mfa.md":                   {"ssh", "fresh-mfa-for-admin-actions"},
+	"idp.md":                   {"set-up-an-application", "applications"},
 	"sso.md":                   {"set-up-an-idp", "claims-mapping", "idp-unavailable"},
 	"cli.md":                   {"log-in", "commands"},
 	"web-terminal.md":          {"live-view"},

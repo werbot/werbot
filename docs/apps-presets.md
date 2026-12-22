@@ -33,12 +33,12 @@ In the API a preset is the field `preset` in the configuration of a resource of 
 | `headlamp` | Headlamp | token | `api_key` | 4466 | |
 | `digitalocean` | DigitalOcean API | token | `api_key` | 443 | |
 | `hetzner` | Hetzner Cloud API | token | `api_key` | 443 | |
-| `grafana-oauth`, `portainer-oidc`, `rancher-oidc`, `argocd`, `harbor` | Grafana, Portainer (Business), Rancher, Argo CD, Harbor | OIDC | none | 3000, 9443, 443, 443, 443 | not available yet |
+| `grafana-oauth`, `portainer-oidc`, `rancher-oidc`, `argocd`, `harbor` | Grafana, Portainer (Business), Rancher, Argo CD, Harbor | OIDC | none | 3000, 9443, 443, 443, 443 | an OIDC client; Grafana as `grafana` |
 
 - **JWT**: the gateway sends the signed identity token of the user ([apps.md](apps.md#identity-for-the-application)), whether `jwt` is on or not. The application verifies the signature.
 - **Header**: the gateway names the user in a request header that the application trusts. Read [Header sign-in](#header-sign-in) first.
 - **Token**: the gateway adds one credential to every request. All users share one identity in the application; only the query log of Werbot tells them apart.
-- **OIDC**: the application would use Werbot as its OpenID Connect provider, which Werbot is not yet. These presets are shown and cannot be chosen (`requires Werbot OIDC provider`).
+- **OIDC**: the application uses Werbot as its OpenID Connect provider and signs people in with their Werbot account. Create the client on the resource and enter it in the application: [idp.md](idp.md).
 
 The form fills in the address: the fixed one of a cloud API, else the scheme and port, to which you add the host. The preset does not enforce the address. When you enter another one the form says so, because the credential goes to the address you enter. The version and edition are a reminder; Werbot does not check them.
 
@@ -163,9 +163,13 @@ Without a check the resource has the badge **Header SSO unverified** (`header_ss
 
 `grafana` and `grafana-proxy` (`Viewer`, `Editor`, `Admin`), `netbox` and `opensearch-dashboards` (printable ASCII, at most 64 characters, no space at an end) take a role from Werbot. Role rules on the **Settings** tab (`role_rules`, at most 32) give the members of a team a role; the first rule that names one of the user's teams wins. Without a match Grafana gets `Viewer`, and NetBox and OpenSearch Dashboards get no role header.
 
+The five OIDC presets take role rules too, with any role name. The role goes to the application in the claim `groups` of the ID token, never in the identity token of the gateway. Without role rules the claim has the team names; with role rules and no match it is empty ([idp.md](idp.md#groups-and-roles)). A changed role reaches the application at the next sign-in there.
+
 When a user's role changes, because they join or leave a team or a rule is edited, their open sessions on a header preset end with `access_revoked`, and the next request opens a session with the new role. With `grafana` the session stays open and the next token carries the new role, within 5 minutes.
 
 ## Set up the application
+
+The five OIDC presets are on their own page: [idp.md](idp.md#applications).
 
 Replace `https://werbot.example.com` with your `WERBOT_PUBLIC_URL` and `<resource id>` with the id of the resource.
 

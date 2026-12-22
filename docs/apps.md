@@ -27,7 +27,7 @@ The credential of the resource (kind `basic`, `api_key`, `headers`, `cookie` or 
 
 ## Requests
 
-The gateway decides every request as the action `site.query`. `GET`, `HEAD` and `OPTIONS` are `read`, other methods and WebSocket upgrades are `write`, and a request it cannot judge is `opaque`. A [preset](apps-presets.md) (21 are built in, 16 of them available, among them Grafana, Kibana and DigitalOcean) adds classes for dangerous paths (`admin`, `secrets`, `destructive`), and for the cloud APIs approvals, masked fields and a request budget.
+The gateway decides every request as the action `site.query`. `GET`, `HEAD` and `OPTIONS` are `read`, other methods and WebSocket upgrades are `write`, and a request it cannot judge is `opaque`. A [preset](apps-presets.md) (21 are built in, among them Grafana, Kibana and DigitalOcean) adds classes for dangerous paths (`admin`, `secrets`, `destructive`), and for the cloud APIs approvals, masked fields and a request budget.
 
 - People may send every request until a [command rule](policies.md#command-rules), a preset or a custom policy says otherwise. A request that needs an approval waits for the approver.
 - Agents may send `read` requests only, unless a rule opens more.
@@ -89,6 +89,10 @@ auto_sign_up = true
 ```
 
 Set `jwt_claims` to `["email"]` for this. With the preset `grafana` the token also carries a role ([apps-presets.md](apps-presets.md#set-up-the-application)). The header is added after the client's copy is removed, so a client cannot send its own.
+
+### Sign in with Werbot
+
+An application that supports OpenID Connect can use Werbot as its identity provider instead: it gets a client ID and a secret, and people sign in to it with their Werbot account ([idp.md](idp.md)). The sign-in goes through the gateway like every other request, so the rules of the resource still apply. The application then keeps a session of its own, which Werbot cannot end ([idp.md](idp.md#what-a-sign-in-does-not-do)).
 
 ## Credentials
 
