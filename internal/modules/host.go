@@ -48,6 +48,7 @@ func (m *module) grant() sdk.Grant { return grantOf(m.m, m.License) }
 
 // grantOf is the grant of mod under license: the OR of the grants of its
 // features (Features and the deprecated Feature); none means always granted.
+// The host asks it for Enforce and Configure only, so it drops PlanUnknown.
 func grantOf(mod sdk.Module, license func(sdk.Feature) sdk.Grant) sdk.Grant {
 	features := featuresOf(mod)
 	if len(features) == 0 {

@@ -29,8 +29,8 @@ func (plans45) Plan(context.Context, uuid.UUID) (sdk.Plan, error) {
 func initServer45(ctx context.Context, h sdk.Host) error {
 	h.AddOrgPlans(plans45{})
 	org := uuid.New()
-	if g := h.Grant(ctx, org, sdk.FeatureSAML); g.Configure && !g.Enforce {
-		return errors.New("a grant to configure what does not run")
+	if g := h.Grant(ctx, org, sdk.FeatureSAML); g.Configure && (!g.Enforce || g.PlanUnknown) {
+		return errors.New("a grant to configure what does not run or nobody confirmed")
 	}
 	now := time.Now()
 	c, err := h.Usage().Active(ctx, org, now.AddDate(0, 0, -29), now)

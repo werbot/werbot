@@ -11,10 +11,10 @@ import (
 
 // Grant is what orgID may use of f: what the license grants and the plan of
 // orgID has. A frozen plan takes Configure away; so does an unknown one,
-// which leaves protections running but opens no settings. No organization,
-// no grant. Without a source of plans it is the license alone. A plan that is
-// not cached takes up to 2 s, also when ctx ends. A cached one costs no query
-// and no allocation.
+// which leaves protections running but opens no settings and is marked
+// PlanUnknown. No organization, no grant. Without a source of plans it is the
+// license alone. A plan that is not cached takes up to 2 s, also when ctx
+// ends. A cached one costs no query and no allocation.
 func (h *Host) Grant(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Grant {
 	enforce, configure := h.cfg.Grant(string(f))
 	if !enforce || orgID == uuid.Nil {
@@ -29,7 +29,7 @@ func (h *Host) Grant(ctx context.Context, orgID uuid.UUID, f sdk.Feature) sdk.Gr
 	}
 	switch {
 	case !known:
-		return sdk.Grant{Enforce: true}
+		return sdk.Grant{Enforce: true, PlanUnknown: true}
 	case !slices.Contains(plan.Features, f):
 		return sdk.Grant{}
 	}

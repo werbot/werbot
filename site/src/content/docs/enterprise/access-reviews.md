@@ -58,6 +58,8 @@ Overdue revokes fail closed. When the core refuses to remove a right, that item 
 
 When the [plan of an organization](/enterprise/#organizations-and-plans) lacks `access_reviews`, its campaigns start no run and its open runs are paused: reviewers cannot decide, and no overdue rule revokes. The server notices this, and the return of the function, at its hourly check. On the return each deadline moves by the time the run was paused, to at least 24 hours ahead, and the audit log has `access_review.run.extend` with `run_id` and `due_at`, by the system. A function that goes and returns between two checks moves no deadline, so a run that falls due in that time is settled.
 
+While the server does not know the plan, for example when the source of plans fails after a restart, the hourly check leaves the organization out: it settles no run, holds no deadline and starts no campaign. Reviewers can decide. The first check that knows the plan goes on by it.
+
 ## Sign-off
 
 A signer (one of the signer users or a member of a signer team) can sign a run off once every item is decided: **Sign off** on the run page, with an optional comment and your second factor again. A signer who reviews no item sees only the counts of the run. A signed run never changes: no decision, no sign-off again.

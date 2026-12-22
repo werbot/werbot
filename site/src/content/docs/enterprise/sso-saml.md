@@ -111,7 +111,7 @@ Whoever controls the metadata controls who can sign in:
 
 ## License
 
-- Without the feature `saml`, the provider has no button, the start address answers `403` and the settings page says the license does not include SAML. Settings and links stay in the database.
+- Without the feature `saml` in the license, the provider has no button, its start and metadata addresses answer `403` and the settings page says the license does not include SAML. When only the [plan of the organization](/enterprise/#organizations-and-plans) lacks it, both addresses answer `404`, as for an unknown provider. Settings and links stay in the database.
 - After the [grace period](/enterprise/license/#states), sign-in keeps working and the metadata is still refreshed. With the license expired, objects may be disabled or deleted; nothing may be created, changed or re-enabled. A provider can be turned off (**Turn off**) or deleted until a renewed license is uploaded.
 
 ## Limits

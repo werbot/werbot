@@ -145,19 +145,29 @@ func TestGrantFrozen(t *testing.T) {
 	assert.Equal(t, enforced, expired.Grant(t.Context(), b, sdk.FeatureSAML), "a plan does not thaw an expired license")
 }
 
-// TestGrantPlanUnknown: while the plan is unknown the license protects and
-// nothing can be configured; the last known plan goes on.
+// TestGrantPlanUnknown: while the plan is unknown the license protects,
+// nothing can be configured and the grant says so; the last known plan goes on
+// and is known, also a frozen one.
 func TestGrantPlanUnknown(t *testing.T) {
-	a, b := uuid.New(), uuid.New()
-	plans, src := planned(t, map[uuid.UUID]sdk.Plan{a: planOf(sdk.FeatureSAML)})
+	a, b, frozen := uuid.New(), uuid.New(), uuid.New()
+	plans, src := planned(t, map[uuid.UUID]sdk.Plan{a: planOf(sdk.FeatureSAML), b: planOf(sdk.FeatureSAML),
+		frozen: {Features: []sdk.Feature{sdk.FeatureSAML}, State: sdk.PlanFrozen}})
 	h := planHost(grants{sdk.FeatureSAML: full}, plans)
 	require.Equal(t, full, h.Grant(t.Context(), a, sdk.FeatureSAML), "positive control")
+	require.Equal(t, enforced, h.Grant(t.Context(), frozen, sdk.FeatureSAML), "positive control")
+	unknown := sdk.Grant{Enforce: true, PlanUnknown: true}
 
 	src.err = errors.New("source down")
 	plans.InvalidateAll()
 	assert.Equal(t, full, h.Grant(t.Context(), a, sdk.FeatureSAML), "the last known plan of A")
-	assert.Equal(t, enforced, h.Grant(t.Context(), b, sdk.FeatureSAML), "B was never known")
+	assert.Equal(t, enforced, h.Grant(t.Context(), frozen, sdk.FeatureSAML), "the last known plan, frozen")
+	assert.Equal(t, unknown, h.Grant(t.Context(), b, sdk.FeatureSAML), "B was never known")
 	assert.Zero(t, h.Grant(t.Context(), b, sdk.FeatureLDAP), "not licensed")
+	assert.Equal(t, map[sdk.Feature]sdk.Grant{sdk.FeatureSAML: unknown}, h.Grants(t.Context(), b))
+
+	src.err = nil
+	plans.InvalidateAll()
+	assert.Equal(t, full, h.Grant(t.Context(), b, sdk.FeatureSAML), "the source answers again")
 }
 
 func TestGrantNilOrg(t *testing.T) {

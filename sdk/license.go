@@ -46,4 +46,7 @@ func Features() []Feature { return slices.Clone(features) }
 // the organization is known.
 type Grant struct {
 	Enforce, Configure bool
+	// PlanUnknown is set by Host.Grant alone: no plan of the organization is
+	// known, so Enforce is the license's. Put off what ends access or deletes.
+	PlanUnknown bool
 }

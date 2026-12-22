@@ -23,7 +23,9 @@ When a session of a resource with rotation ends, its gateway instance waits unti
 4. If that login fails, the gateway sets the old password back.
 5. The gateway reports the result. Only then does the server store the new password as the primary credential.
 
-One instance rotates a resource at a time. A rotation whose result never reaches the server is retried when its lease expires.
+One instance rotates a resource at a time. A rotation whose result never reaches the server is retried when its lease expires, if the organization still has the feature.
+
+If the server refuses the result because the license or the [plan of the organization](/enterprise/#organizations-and-plans) lost the feature meanwhile, the gateway sets the old password back: Werbot did not store the new one.
 
 Step 2 makes one failed login with the new password on every rotation. Count it in the target's lockout policy: an account that locks after a few failed logins can lock itself this way.
 
@@ -72,4 +74,11 @@ Every result is audited as `credential.rotate` of the resource, with `result` (`
 
 ## License
 
-Without the feature the page and the API refuse, and gateways do not rotate. After the license expires, rotations keep running and rotation can still be turned off, but not turned on, until a new license is uploaded.
+Without the feature the page and the API refuse, and gateways do not rotate. A target can then still hold a new password that only Werbot has, and sessions fail to log in:
+
+- The feature went while a rotation ran, and the old password could not be set back. The gateway logs `rotation: rotate failed` with `the target keeps the new password`.
+- A rotation was waiting for its retry, in the state **May be applied** or because its result was lost.
+
+Werbot keeps the new password and retries within an hour after the feature returns. To end this sooner, reset the password on the target and enter it as the primary credential of the resource.
+
+After the license expires, rotations keep running and rotation can still be turned off, but not turned on, until a new license is uploaded.
