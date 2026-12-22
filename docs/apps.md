@@ -137,6 +137,7 @@ A site session is recorded as a query log: one line of kind `request` for each r
 | `req_bytes`, `resp_bytes` | Body bytes of the request and the answer. |
 | `frames_in`, `frames_out` | WebSocket frames of each direction. |
 | `body` | The request body, only with `log_bodies`: at most 64 KiB, with JSON and form values of `password`, `secret`, `token` and `key`, the secret fields of the preset and the credential values masked. |
+| `approval` | The id of the approval a request went out on. |
 | `decision` | `deny` on a request the gateway refused; it never reached the upstream. A request past the budget is `allow` with status 429 and did not reach it either. |
 
 ## CI and agents

@@ -23,6 +23,7 @@ Profiles live in `WERBOT_HOME` (default `~/.werbot`, Windows `%USERPROFILE%\.wer
 | `profile.json` | server, login, access and refresh token |
 | `id_ed25519`, `id_ed25519-cert.pub` | the CLI key and its user certificate |
 | `known_hosts` | host keys of the gateways, written by `ssh`, `ssh-config` and `connect` |
+| `kube/<id>.json` | the token of a Kubernetes cluster, at most 1 hour |
 | `current` (in the home) | the server of the last login |
 
 Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and-user-certificates)). Set `WERBOT_SERVER` to use another logged-in server for one command.
@@ -41,6 +42,8 @@ Files are `0600`, directories `0700` ([security.md](security.md#cli-sessions-and
 | `werbot approve <id>`, `werbot deny <id>` | Decide a request; `--comment` adds a note for the requester. |
 | `werbot status` | Server, user, organization, token expiry and certificate; renews a certificate close to expiry. `--json`: one JSON document ([JSON output](#json-output)). `--all`: every saved human profile, checked online without renewing certificates; a table `SERVER LOGIN TOKEN EXPIRES CERTIFICATE STATE`, or with `--json` `{"profiles":[…]}`. |
 | `werbot logout` | Revokes the session on the server and removes the profile. |
+| `werbot kube login <cluster>` | Adds a Kubernetes cluster to your kubeconfig and makes it current; `--kubeconfig` names the file ([kubernetes.md](kubernetes.md#sign-in-with-kubectl)). |
+| `werbot kube credentials --cluster <id>` | Prints the token of a cluster; `kubectl` runs it. |
 | `werbot mcp` | Serves MCP on stdio as an agent of your account ([AI agents](#ai-agents)). |
 | `werbot agent run -- <cmd>` | Runs a program with `ssh` set up for an agent run ([AI agents](#ai-agents)). |
 | `werbot agents` | Table `NAME STATUS MAX ACTIONS MAX DURATION MAX CONCURRENT ACTIVE RUNS` of your agents (owners and admins: all). |

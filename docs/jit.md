@@ -169,7 +169,7 @@ A lock refuses access at once, above every binding and grant. Owners and admins 
 | `team` | Every gateway session of the team's members. |
 | `resource` | Every session to the resource. |
 | `grant` | The grant opens nothing while the lock lasts. |
-| `cli_session` | Connections made with the certificates of that CLI session, and new certificates for it (`cli session is locked`). Other logins of the same user keep working. |
+| `cli_session` | Connections made with the certificates of that CLI session, and new certificates for it (`cli session is locked`). Also the sessions of its tokens on [web applications](apps.md#ci-and-agents) and [clusters](kubernetes.md#tokens-sessions-and-access), and new cluster tokens. Other logins of the same user keep working. |
 | `agent` | Every run of one AI agent ([agents.md](agents.md#kill-switch)). |
 | `agent_run` | One run of an agent. |
 | `agents_of_user` | Every agent of one sponsor; the sponsor's own sessions keep working. |
@@ -181,7 +181,7 @@ Locks are audited as `lock.create` and `lock.delete`.
 
 ### Revoking a CLI session
 
-Revoking a CLI session (Profile, CLI sessions, or `logout`) refuses its next API request and its next gateway connection, but open connections made with its certificate keep running. To end them too, lock the CLI session on the **Locks** page or with `LockService` (`target_type = cli_session`). The CLI session id is the target of its `cli_session.revoke` event on the **Audit** page (hover the short id to see all of it). See [security.md](security.md#cli-sessions-and-user-certificates).
+Revoking a CLI session (Profile, CLI sessions, or `logout`) refuses its next API request and its next gateway connection, but open connections made with its certificate keep running, as do open watches of a cluster it signed in to; requests to a cluster are refused within 30 seconds. To end them too, lock the CLI session on the **Locks** page or with `LockService` (`target_type = cli_session`). The CLI session id is the target of its `cli_session.revoke` event on the **Audit** page (hover the short id to see all of it). See [security.md](security.md#cli-sessions-and-user-certificates).
 
 ## Ending sessions
 

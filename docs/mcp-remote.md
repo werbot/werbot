@@ -16,7 +16,7 @@ On the first request the client gets `401`, reads the protected resource metadat
 The authorization page shows the client name, the host it returns to and the agent it will act as. After you approve, Werbot:
 
 - creates an agent named after the client (the same name rules as `werbot mcp`) for you, or reuses yours of that name, with the default [limits](agents.md#limits);
-- opens a client session bound to that agent. It appears in your CLI sessions (Profile, CLI sessions, [cli.md](cli.md#cli-sessions)); you can revoke it there; to stop it at once, lock or freeze the agent or pause or end its run ([agents.md](agents.md#kill-switch)). A `cli_session` lock does not stop it: that lock matches SSH certificates only; it is not an [agent profile](agents.md#isolated-an-agent-profile).
+- opens a client session bound to that agent. It appears in your CLI sessions (Profile, CLI sessions, [cli.md](cli.md#cli-sessions)); you can revoke it there; to stop it at once, lock or freeze the agent or pause or end its run ([agents.md](agents.md#kill-switch)). A `cli_session` lock does not stop it: a gateway matches that lock against SSH certificates and app tokens of the CLI session, and the client's MCP calls use neither; it is not an [agent profile](agents.md#isolated-an-agent-profile).
 
 If the request expires or is decided elsewhere at the same moment, consent may leave the agent created without a session. The agent is harmless and appears on **AI agents**.
 

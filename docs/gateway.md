@@ -18,7 +18,7 @@ A gateway is the bastion users connect to. This guide covers pools, enrollment, 
 | Users | Gateway | TCP `2222` (`WERBOT_GATEWAY_SSH_ADDR`) | SSH sessions. |
 | Gateway | Server or web | `--server` / `WERBOT_GATEWAY_SERVER_URL` (HTTPS) | Enrollment. The start command in the UI passes the UI address: the server, or the `werbot-server web` domain, which proxies enrollment to the server. |
 | Gateway | Server | TCP `8443` (`WERBOT_GATEWAY_ADDR`) | Tunnel, mTLS. TCP passthrough only: a proxy must not terminate TLS, and the external port must equal the port of `WERBOT_GATEWAY_ADDR`. |
-| Gateway | Resources | Their SSH, Telnet, TCP or UDP ports | Sessions and health checks. |
+| Gateway | Resources | Their SSH, Telnet, TCP or UDP ports, and the HTTPS port of a Kubernetes API server | Sessions and health checks. |
 | Gateway | Secret stores | Port of the store `address` (and the fixed login hosts of a cloud store kind) | Credential references and store health checks ([vault.md](vault.md#network-and-tls)). |
 | Secret store with a JWT login | Server | Port of `WERBOT_PUBLIC_URL` | The JWKS `<WERBOT_PUBLIC_URL>/oauth/keys` ([vault.md](vault.md#jwt), [Workload identity](#workload-identity)). |
 | Monitoring | Gateway | Port of `WERBOT_GATEWAY_HTTP_ADDR`, when set | `/readyz` and `/metrics`. Never open it to users. |
@@ -213,6 +213,8 @@ A refused, unknown or menu-login request gets `false` without payload, so it rev
 **UDP.** A `udp` resource is reached only through `werbot connect`. The gateway opens one target socket per client flow on its first datagram. Limits: 32 flows per session (datagrams of the 33rd flow are dropped, the session continues) and 8192 bytes per datagram (a larger one, either way, is dropped). A session with 32 flows holds about 512 KiB of memory (an 8 KiB buffer and a reader goroutine per flow). A flow without traffic for the resource's `flow_idle` (default `2m`) closes and reopens on its next datagram. An ICMP port-unreachable from the target is ignored. Drops count in `werbot_gateway_datagrams_dropped_total{reason="flows"|"size"}`.
 
 **Site.** A `site` resource is a web application behind the `https` front of the gateway (`WERBOT_GATEWAY_HTTPS_ADDR`, the apps domain and certificate of the pool): see [apps.md](apps.md). The gateway decides each of its requests as `site.query` ([apps-presets.md](apps-presets.md#request-classes)).
+
+**Kubernetes.** A `kubernetes` resource is the API of a cluster behind the `https` front of the gateway: see [kubernetes.md](kubernetes.md). Mode `in_cluster` needs a gateway that runs in that cluster with its own service account; the [embedded gateway](#embedded-gateway) refuses it.
 
 ## Channel checks
 
