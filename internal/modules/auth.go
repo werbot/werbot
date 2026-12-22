@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -32,6 +33,10 @@ func (m *module) WebURL() string { return m.host.cfg.WebURL }
 // grant does; both are read on every call. Begin, Finish, Password and Recheck
 // name no organization, so the connector is called before the grant is known;
 // Finish and Password then drop the identity. No call holds a transaction.
+//
+// Begin, Finish and Password get no principal: a sign-in does not depend on who
+// the browser is signed in as, so the connector may open the secrets of another
+// organization (Host.OpenOrg).
 //
 // Password refuses a right password as the connector refuses a wrong one, so
 // that the form confirms no password; only the log tells the difference.
@@ -79,14 +84,14 @@ func (c licensedConnector) Begin(ctx context.Context, idpID uuid.UUID, w http.Re
 	if !c.licensed() {
 		return errConnectorNotLicensed
 	}
-	return c.AuthConnector.Begin(ctx, idpID, w, r)
+	return c.AuthConnector.Begin(principal.Without(ctx), idpID, w, r.WithContext(principal.Without(r.Context())))
 }
 
 func (c licensedConnector) Finish(ctx context.Context, r *http.Request) (sdk.IdPRef, sdk.ExternalIdentity, error) {
 	if !c.licensed() {
 		return sdk.IdPRef{}, sdk.ExternalIdentity{}, errConnectorNotLicensed
 	}
-	ref, id, err := c.AuthConnector.Finish(ctx, r)
+	ref, id, err := c.AuthConnector.Finish(principal.Without(ctx), r.WithContext(principal.Without(r.Context())))
 	return c.identified(ctx, ref, id, err)
 }
 
@@ -94,7 +99,7 @@ func (c licensedConnector) Password(ctx context.Context, idpID uuid.UUID, login,
 	if !c.licensed() {
 		return sdk.IdPRef{}, sdk.ExternalIdentity{}, errConnectorNotLicensed
 	}
-	ref, id, err := c.AuthConnector.Password(ctx, idpID, login, password)
+	ref, id, err := c.AuthConnector.Password(principal.Without(ctx), idpID, login, password)
 	orgID := ref.OrgID
 	ref, id, err = c.identified(ctx, ref, id, err)
 	if errors.Is(err, errConnectorNotLicensed) {

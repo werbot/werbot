@@ -57,7 +57,9 @@ type Host interface {
 	// WithOrg returns ctx in orgID for the Host services that take no tx and
 	// no orgID (Approvals().Get, Decide, RevokeGrants) outside a request or
 	// an organization's job: they use the principal's organization, else
-	// this one (a job's org_id), else fail.
+	// this one (a job's org_id), else fail. SealOrg and OpenOrg check this
+	// one too, not as a fallback: a caller of A inside WithOrg(B) is refused
+	// for A and for B.
 	WithOrg(ctx context.Context, orgID uuid.UUID) context.Context
 	// Handle mounts h on pattern. Call it only from Init. pattern has no
 	// HTTP method and starts with /werbot.ee.v1. (Connect) or
@@ -102,9 +104,28 @@ type Host interface {
 	// Audit writes e in tx.
 	Audit(ctx context.Context, tx pgx.Tx, e AuditEvent) error
 	// Seal encrypts plaintext with the server's secret key; it returns the
-	// ciphertext and the key id Open needs.
+	// ciphertext and the key id Open needs. It is for what belongs to the
+	// installation and for what names its organization only once opened (an
+	// OAuth state); what is stored for an organization takes SealOrg.
 	Seal(plaintext []byte) ([]byte, string, error)
 	Open(ciphertext []byte, keyID string) ([]byte, error)
+	// SealOrg encrypts plaintext with the data key of orgID, creating the key
+	// when orgID has none; it returns the ciphertext and the key id OpenOrg
+	// needs. uuid.Nil is an error, and so is an orgID other than the
+	// organization of the principal of ctx, or of WithOrg or the job: each one
+	// present must be orgID ("sdk: organization mismatch"). Without any,
+	// orgID alone names it. Never call it in a transaction that inserts the
+	// organization or holds its row FOR UPDATE.
+	//
+	// The first use of a key reads it from the database: it can wait up to 5 s
+	// and fail for a time. Before a step that cannot be repeated, such as
+	// exchanging a one-time value with an outside service, seal a probe
+	// (SealOrg of an empty value).
+	SealOrg(ctx context.Context, orgID uuid.UUID, plaintext []byte) ([]byte, string, error)
+	// OpenOrg decrypts a value of orgID sealed by SealOrg or by Seal, with the
+	// organization checks of SealOrg. It never creates a key. It can wait and
+	// fail like SealOrg, so its error does not mean "not configured".
+	OpenOrg(ctx context.Context, orgID uuid.UUID, ciphertext []byte, keyID string) ([]byte, error)
 	// Mail queues m in tx: it is sent only if tx commits.
 	Mail(ctx context.Context, tx pgx.Tx, m Mail) error
 	// Notify sends NOTIFY channel in tx: listeners get it after commit.
@@ -121,7 +142,9 @@ type Host interface {
 	// AddAuthConnector adds the external login kind c. Call it only from
 	// Init, with c.Feature() among the module's Features. It panics on a
 	// call after Init, a foreign feature, an invalid or reserved kind and
-	// a kind already added.
+	// a kind already added. The contexts of c.Begin, c.Finish and c.Password,
+	// their request's included, carry no principal: a sign-in does not
+	// depend on an earlier session.
 	AddAuthConnector(c AuthConnector)
 	// AddApprovalRule adds r for policies that name it. Call it only from
 	// Init, with r.Feature() among the module's Features: r is available

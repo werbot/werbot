@@ -14,12 +14,15 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/werbot/werbot/internal/identity"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/auditlog"
 	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/rate"
+	"github.com/werbot/werbot/internal/tenancy"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -77,6 +80,45 @@ func (m *module) Seal(plaintext []byte) ([]byte, string, error) {
 
 func (m *module) Open(ciphertext []byte, keyID string) ([]byte, error) {
 	return m.host.cfg.Box.Open(ciphertext, keyID)
+}
+
+var (
+	errOrgMismatch = errors.New("sdk: organization mismatch")
+	errNoOrgKeys   = errors.New("sdk: organization keys not served")
+)
+
+// orgKeys are the keys for a call about orgID: it names an organization, and
+// not another one than the caller's or the job's of ctx. Every refusal is an
+// error: the installation key never stands in.
+func (m *module) orgKeys(ctx context.Context, orgID uuid.UUID) (*orgkey.Keys, error) {
+	if orgID == uuid.Nil {
+		return nil, dbx.ErrNoOrg
+	}
+	p, signedIn := principal.From(ctx)
+	job, inJob := tenancy.OrgFrom(ctx)
+	if signedIn && p.OrgID != orgID || inJob && job != orgID {
+		return nil, errOrgMismatch
+	}
+	if m.host.cfg.Keys == nil {
+		return nil, errNoOrgKeys
+	}
+	return m.host.cfg.Keys, nil
+}
+
+func (m *module) SealOrg(ctx context.Context, orgID uuid.UUID, plaintext []byte) ([]byte, string, error) {
+	keys, err := m.orgKeys(ctx, orgID)
+	if err != nil {
+		return nil, "", err
+	}
+	return keys.Seal(ctx, orgID, plaintext)
+}
+
+func (m *module) OpenOrg(ctx context.Context, orgID uuid.UUID, ciphertext []byte, keyID string) ([]byte, error) {
+	keys, err := m.orgKeys(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return keys.Open(ctx, orgID, ciphertext, keyID)
 }
 
 // Mail queues the module template ml.Template for each recipient in tx.

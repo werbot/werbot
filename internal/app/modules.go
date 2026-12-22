@@ -84,7 +84,7 @@ func initModules(ctx context.Context, mux *http.ServeMux, pool *pgxpool.Pool, s 
 	if s.MCP.keys != nil {
 		signJWT = s.MCP.keys.SignJWT
 	}
-	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
+	host := hostmodules.New(hostmodules.Config{Pool: pool, Box: s.Box, Keys: s.Keys, Metrics: reg, Logger: logger, Emails: emailQueue{s, s.Box},
 		Grant: s.Licenses.Grant, Plans: s.Plans, Limits: s.Limits, Subscribe: subs.add, Identity: s.Identity, Connectors: s.Connectors, Access: s.Access, Agents: s.Agents, WebURL: s.OIDC.WebURL,
 		AuditSinks: s.SinkKinds, SignJWT: signJWT, Issuer: s.MCP.issuer, Credentials: s.Credential, KeyStores: s.registries.KeyStores,
 		Locks: s.registries.Locks, Recordings: s.Recordings.ModuleStore(), KeyStoreInUse: s.Identity.KeyStoreInUse,

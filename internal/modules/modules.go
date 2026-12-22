@@ -28,6 +28,7 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/notify"
+	"github.com/werbot/werbot/internal/orglife/orgkey"
 	"github.com/werbot/werbot/internal/platform/keystore"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/safehttp"
@@ -45,8 +46,10 @@ type EmailQueue interface {
 
 // Config is what the server hands the module host.
 type Config struct {
-	Pool    *pgxpool.Pool
-	Box     *secretbox.Box
+	Pool *pgxpool.Pool
+	Box  *secretbox.Box
+	// Keys serve Host.SealOrg and Host.OpenOrg; nil: both answer an error.
+	Keys    *orgkey.Keys
 	Metrics *metrics.Registry
 	Logger  *slog.Logger // nil: slog.Default()
 	Emails  EmailQueue
