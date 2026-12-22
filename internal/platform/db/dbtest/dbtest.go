@@ -47,13 +47,19 @@ var testRole = pgtestdb.Role{
 // cluster-wide. "WERBOT" + 4 (db.BootstrapLock is + 1).
 const rolesLock int64 = 0x574552424f540004
 
+// newConns is the size of a pool of New: what pgxpool takes on the 4 CPUs of CI.
+// By default it grows with the CPUs, as does the number of tests side by side,
+// and the cluster has max_connections.
+const newConns = 4
+
 // New creates a database from a pgtestdb template with migrations.FS applied
-// and returns a db.Open pool (statement_timeout 30s, as in production) and its URL.
+// and returns a db.Open pool (statement_timeout 30s, as in production) of
+// newConns connections and its URL.
 func New(t testing.TB) (pool *pgxpool.Pool, url string) {
 	t.Helper()
 	conf := pgtestdb.Custom(dropTB{t}, cluster, migrator{})
 	url = conf.URL()
-	pool, err := db.Open(context.Background(), url)
+	pool, err := open(url)
 	if err != nil {
 		t.Fatalf("dbtest: open %s: %v", conf.Database, err)
 	}
@@ -61,6 +67,19 @@ func New(t testing.TB) (pool *pgxpool.Pool, url string) {
 	t.Cleanup(func() { owners.Delete(pool) })
 	t.Cleanup(pool.Close)
 	return pool, url
+}
+
+// open is db.Open with newConns connections. The size is not a parameter of the
+// URL: Config().ConnString() of the pool goes to servers and to pgx.Connect.
+func open(url string) (*pgxpool.Pool, error) {
+	opened, err := db.Open(context.Background(), url)
+	if err != nil {
+		return nil, err
+	}
+	defer opened.Close()
+	cfg := opened.Config()
+	cfg.MaxConns = newConns
+	return pgxpool.NewWithConfig(context.Background(), cfg)
 }
 
 // dropTB hides a failed test from pgtestdb, which keeps the database of one:

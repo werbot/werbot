@@ -47,7 +47,9 @@ func realPG(t testing.TB) (*postgresv1.Config, gateway.Secret) {
 	_, url := dbtest.New(t)
 	pc, err := pgconn.ParseConfig(url)
 	require.NoError(t, err)
-	cfg := &postgresv1.Config{Host: pc.Host, Port: uint32(pc.Port), Database: pc.Database, Username: pc.User, Sslmode: "disable"}
+	// The address, not the name of the URL: a name with a second address where
+	// the database does not listen is dialed twice, and tests count the dials.
+	cfg := &postgresv1.Config{Host: "127.0.0.1", Port: uint32(pc.Port), Database: pc.Database, Username: pc.User, Sslmode: "disable"}
 	return cfg, passwordSecret(pc.Password)
 }
 

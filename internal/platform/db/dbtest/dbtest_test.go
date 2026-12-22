@@ -42,6 +42,14 @@ type failedTB struct{ testing.TB }
 
 func (failedTB) Failed() bool { return true }
 
+// A pool of New has the size of CI on any machine, and its connection string
+// stays the URL, for servers and pgx.Connect.
+func TestNewPool(t *testing.T) {
+	pool, url := dbtest.New(t)
+	assert.EqualValues(t, 4, pool.Config().MaxConns)
+	assert.Equal(t, url, pool.Config().ConnString())
+}
+
 // TestNewDrops: the database goes with its test, a failed one included;
 // TESTDB_KEEP keeps that of a failed test.
 func TestNewDrops(t *testing.T) {

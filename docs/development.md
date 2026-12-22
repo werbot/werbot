@@ -136,7 +136,7 @@ Fill `.env` as in [docs/install.md](install.md#docker-compose) with `WERBOT_VERS
 
 ## Tests
 
-Start the local database first: `make dev-db`. The fast checks run on any machine; the stands need Docker and free ports.
+Start the local database first: `make dev-db`. It allows 200 connections, since tests run side by side; `make dev-db` recreates an older container to apply that. The fast checks run on any machine; the stands need Docker and free ports.
 
 | Command | What it runs | Needs |
 |---|---|---|
