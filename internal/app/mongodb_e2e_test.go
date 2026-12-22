@@ -38,6 +38,7 @@ func TestMongoThroughPipeline(t *testing.T) {
 		msg, _ := r.Lookup("errmsg").StringValueOK()
 		return err == nil && msg == "werbot: query denied: "+denySQLMessage
 	}, settle, 200*time.Millisecond)
+	probed := len(db.Commands()) // the probes sent before the rule arrived were allowed
 
 	nc := s.connect(t, target)
 	r, err := mongotest.Command(nc, 1, drop)
@@ -49,7 +50,7 @@ func TestMongoThroughPipeline(t *testing.T) {
 	ok, _ := r.Lookup("ok").AsFloat64OK()
 	assert.Equal(t, 1.0, ok)
 	require.NoError(t, nc.Close())
-	assert.False(t, slices.Contains(db.Commands(), "drop"), "the denied command never reached the database")
+	assert.False(t, slices.Contains(db.Commands()[probed:], "drop"), "the denied command never reached the database")
 	assert.Contains(t, db.Logins(), "app")
 
 	ctx := context.Background()
