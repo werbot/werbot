@@ -45,10 +45,11 @@ func (t *bodyTap) seen() (n int64, head []byte) {
 	return t.n, t.buf
 }
 
-// countWriter records the status and the body bytes of the answer. It
+// countWriter records the status and the body bytes of the answer to in. It
 // leaves flushing and hijacking to http.ResponseController through Unwrap.
 type countWriter struct {
 	http.ResponseWriter
+	in     *inbound
 	status int
 	n      int64
 }
@@ -58,6 +59,7 @@ func (w *countWriter) WriteHeader(code int) {
 		w.status = code
 	}
 	if code < 200 { // a 1xx answer is the application's, over HTTP/2 a 101 too, and ReverseProxy passes it on without modifyResponse
+		w.in.hidden.headers(w.Header())
 		dropMark(w.Header())
 	}
 	w.ResponseWriter.WriteHeader(code)
@@ -109,7 +111,7 @@ type requestLog struct {
 // logged wraps w and r.Body to count the request; the returned func writes
 // its querylog line and runs when the answer is done.
 func (p *Proxy) logged(w http.ResponseWriter, r *http.Request, in *inbound) (http.ResponseWriter, *http.Request, func()) {
-	rl := &requestLog{start: time.Now(), w: &countWriter{ResponseWriter: w}}
+	rl := &requestLog{start: time.Now(), w: &countWriter{ResponseWriter: w, in: in}}
 	if r.Body != nil && r.Body != http.NoBody {
 		keep := 0
 		if p.cfg.LogBodies {

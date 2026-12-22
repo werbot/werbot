@@ -33,6 +33,7 @@
 			{m.resources_site_role_add()}
 		</Button>
 	</div>
+	<p class="hint">{m.resources_site_role_order()}</p>
 	{#each rules as rule, i (rule)}
 		<div class="rule">
 			<FilledSelect label={m.resources_site_role_team()} options={teamOptions} bind:value={rule.teamId} />
@@ -76,6 +77,7 @@
 	}
 
 	.hint {
+		margin: 0;
 		font: var(--miso-font-ui-12-reg);
 		color: var(--miso-txt-tertiary);
 	}

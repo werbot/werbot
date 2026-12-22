@@ -278,7 +278,7 @@ The gateway can hide secrets in the output of exec sessions. The organization se
 | `all` | Every exec session. |
 | `none` | Nothing. |
 
-A change of the masking mode reaches the gateways within 2 seconds; output an agent got before that stays as it was.
+A change of the mode reaches the gateways within 2 seconds and applies to sessions that start after it. An open session, such as an agent's warm `db_query` or `http_request` session, keeps the mode it started with until it ends.
 
 What is masked, each match replaced by `[masked]`:
 
@@ -289,7 +289,7 @@ What is masked, each match replaced by `[masked]`:
 
 Limits:
 
-- Only exec output (stdout and stderr, without a PTY), the rows of database sessions ([databases.md](databases.md#agent-sessions)) and the answers of web applications to agents ([apps-presets.md](apps-presets.md#what-agents-do-not-see)) are masked. A terminal, including `ssh -t … <command>`, is never masked: holding back output would break interactive programs.
+- Only exec output (stdout and stderr, without a PTY), the rows of database sessions ([databases.md](databases.md#agent-sessions)), the results of MCP tools ([mcp-proxy.md](mcp-proxy.md)) and the answers of web applications to agents ([apps-presets.md](apps-presets.md#what-agents-do-not-see)) are masked. A terminal, including `ssh -t … <command>`, is never masked: holding back output would break interactive programs.
 - A secret shorter than 4 bytes is not masked.
 - The gateway checks whole lines and holds an unfinished line up to 4 KiB. In a longer line, a match split at a 4 KiB boundary is not masked.
 - A `BEGIN … PRIVATE KEY` line without a matching `END` hides the rest of that command's output.

@@ -54,7 +54,7 @@ func TestHeaderSSOWithoutAckRefused(t *testing.T) {
 
 	e = newEnv(t, func(c *sitev1.Config) { c.Preset = "gitea" }, nil)
 	_, err := open(t, e, gateway.SessionHooks{})
-	require.ErrorContains(t, err, "site: header SSO requires acknowledgement")
+	require.EqualError(t, err, "site: header SSO requires acknowledgement")
 	assert.Zero(t, e.dialCount())
 }
 

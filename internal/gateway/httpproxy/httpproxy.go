@@ -166,7 +166,6 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.hidden != nil {
 		in.hidden = p.hidden.with(in.assertion)
-		w = agentWriter{w, in.hidden}
 	}
 	defer p.answers.release(in)
 	p.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), inboundKey{}, in)))

@@ -204,21 +204,3 @@ func (m *answerMask) replace(resp *http.Response, f func([]byte) ([]byte, error)
 	resp.Header.Set("Content-Length", strconv.Itoa(len(b)))
 	return nil
 }
-
-// agentWriter is the client of an agent's request. It masks the credential in
-// the headers of 1xx answers, which ReverseProxy passes on without
-// modifyResponse.
-type agentWriter struct {
-	http.ResponseWriter
-	secrets *secretSet
-}
-
-func (w agentWriter) WriteHeader(code int) {
-	if code < http.StatusOK {
-		w.secrets.headers(w.Header())
-	}
-	w.ResponseWriter.WriteHeader(code)
-}
-
-// Unwrap leaves flushing and hijacking to http.ResponseController.
-func (w agentWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

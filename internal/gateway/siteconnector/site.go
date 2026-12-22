@@ -81,7 +81,7 @@ func newProxy(ctx context.Context, s *gateway.Session) (*httpproxy.Proxy, error)
 		return nil, errors.New("site: bad resource config")
 	}
 	if err := site.Validate(&c); err != nil {
-		return nil, fmt.Errorf("site: %w", err)
+		return nil, err
 	}
 	classifier, ok := sitequery.ForPreset(c.GetPreset())
 	if !ok {

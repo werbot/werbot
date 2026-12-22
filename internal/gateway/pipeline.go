@@ -168,7 +168,7 @@ func (p *Pipeline) open(ctx context.Context, r OpenRequest) (*Session, AccessReq
 	}
 	var gates []Gate
 	var filter *Filter
-	parts := p.cfg.Runtime.partsSum() // before the filters are asked: a newer one closes an agent's stream (closeOnNewParts)
+	parts := p.cfg.Runtime.partsSum() // before the filters are asked: a newer one closes an agent's warm session (closeOnNewParts)
 	if req, gates, filter, err = p.authorizeSession(ctx, pol, req, r, typ); err != nil {
 		return nil, req, err
 	}

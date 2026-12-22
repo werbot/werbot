@@ -667,7 +667,7 @@
 	"settings_mask_output_agents": "Agent sessions",
 	"settings_mask_output_all": "All sessions",
 	"settings_mask_output_none": "Off",
-	"settings_mask_output_hint": "Only exec (command) output is masked. Interactive terminals and recordings keep the original.",
+	"settings_mask_output_hint": "Applies to command output, database and MCP results and, for agents only, the answers of web applications. Interactive terminals and recordings keep the original.",
 	"settings_mcp_client_domains": "Allowed client domains",
 	"settings_mcp_client_domains_hint": "One domain per line. Empty allows any public client.",
 	"sessions_col_command": "Command",
@@ -1322,5 +1322,6 @@
 	"resources_site_role_role": "Role",
 	"resources_site_role_add": "Add role rule",
 	"resources_site_role_remove": "Remove role rule",
-	"resources_site_role_default": "Default role: {role}"
+	"resources_site_role_default": "Default role: {role}",
+	"resources_site_role_order": "The first rule that names one of the user's teams decides."
 }
