@@ -37,7 +37,13 @@ func TestUserClaims(t *testing.T) {
 
 	got, err := svc.UserClaims(context.Background(), orgA, member)
 	require.NoError(t, err)
-	assert.Equal(t, UserClaims{Email: "alice@example.com", Login: "alice", Name: "alice", Groups: []string{"alpha", "zeta"}}, got)
+	assert.Equal(t, UserClaims{Email: "alice@example.com", Login: "alice", Name: "alice", Groups: []string{"alpha", "zeta"}}, got, "nobody verified the email")
+
+	_, err = pool.Exec(context.Background(), "UPDATE users SET email_verified_at = now() WHERE id = $1", member)
+	require.NoError(t, err)
+	got, err = svc.UserClaims(context.Background(), orgA, member)
+	require.NoError(t, err)
+	assert.True(t, got.EmailVerified)
 
 	got, err = svc.UserClaims(context.Background(), orgB, member)
 	require.NoError(t, err)

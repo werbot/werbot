@@ -17,6 +17,7 @@ import (
 // profile and the names of the user's teams in one organization.
 type UserClaims struct {
 	Email, Login, Name string
+	EmailVerified      bool     // the user has proven the mailbox of Email
 	Groups             []string // team names, ascending
 }
 
@@ -26,7 +27,7 @@ func (s *Service) UserClaims(ctx context.Context, orgID, userID uuid.UUID) (User
 	var out UserClaims
 	err := dbx.InOrg(ctx, s.pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
 		r, err := dbq.New(tx).UserClaims(ctx, dbq.UserClaimsParams{OrgID: orgID, UserID: userID})
-		out = UserClaims{Email: r.Email, Login: r.Login, Name: r.Name, Groups: r.Groups}
+		out = UserClaims{Email: r.Email, Login: r.Login, Name: r.Name, EmailVerified: r.EmailVerified, Groups: r.Groups}
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

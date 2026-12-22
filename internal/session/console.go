@@ -36,12 +36,13 @@ const (
 )
 
 var (
-	errConsoleBrowser = fmt.Errorf("a console needs a browser session: %w", apperr.ErrPermissionDenied)
-	errConsoleSession = fmt.Errorf("the browser session has ended: %w", apperr.ErrUnauthenticated)
-	errConsoleRequest = fmt.Errorf("invalid in_response_to: %w", apperr.ErrInvalidArgument)
-	errConsoleRelay   = fmt.Errorf("invalid relay_state: %w", apperr.ErrInvalidArgument)
-	errConsoleEmail   = fmt.Errorf("user has no email: %w", apperr.ErrFailedPrecondition)
-	errConsoleValue   = fmt.Errorf("a value of the sign-in, such as a name or team name, has a character that SAML does not allow: %w", apperr.ErrFailedPrecondition)
+	errConsoleBrowser    = fmt.Errorf("a console needs a browser session: %w", apperr.ErrPermissionDenied)
+	errConsoleSession    = fmt.Errorf("the browser session has ended: %w", apperr.ErrUnauthenticated)
+	errConsoleRequest    = fmt.Errorf("invalid in_response_to: %w", apperr.ErrInvalidArgument)
+	errConsoleRelay      = fmt.Errorf("invalid relay_state: %w", apperr.ErrInvalidArgument)
+	errConsoleEmail      = fmt.Errorf("user has no email: %w", apperr.ErrFailedPrecondition)
+	errConsoleUnverified = fmt.Errorf(`your email is not verified: use "Forgot password?" on the sign-in page once, or sign in through an identity provider that verifies it: %w`, apperr.ErrFailedPrecondition)
+	errConsoleValue      = fmt.Errorf("a value of the sign-in, such as a name or team name, has a character that SAML does not allow: %w", apperr.ErrFailedPrecondition)
 )
 
 // ConsoleAccess decides whether p may open a console from ip now. No gateway
@@ -54,8 +55,9 @@ type ConsoleAccess interface {
 // ConsoleUser is what an assertion may tell about a user; Groups are the names
 // of the user's teams.
 type ConsoleUser struct {
-	Email, Name string
-	Groups      []string
+	Email, Name   string
+	EmailVerified bool
+	Groups        []string
 }
 
 // ConsoleUsers reads a member of an organization.
@@ -84,8 +86,9 @@ type consoleConfig interface {
 // may: another token must not turn into a sign-in to a cloud. inResponseTo and
 // relayState are those of the service provider's request, both empty when the
 // sign-in starts here; Azure starts it itself, so then its portal is only
-// opened. The assertion goes to the address registered in the resource. Audit
-// idp.saml.assertion.
+// opened. A console that knows people by email needs a verified one
+// (checkConsoleEmail). The assertion goes to the address registered in the
+// resource. Audit idp.saml.assertion.
 func (i *IdP) OpenConsole(ctx context.Context, p principal.Principal, resourceID uuid.UUID, inResponseTo, relayState string) (ConsoleTarget, error) {
 	if err := checkConsoleCall(p, inResponseTo, relayState); err != nil {
 		return ConsoleTarget{}, err
@@ -98,13 +101,23 @@ func (i *IdP) OpenConsole(ctx context.Context, p principal.Principal, resourceID
 	if err != nil {
 		return ConsoleTarget{}, err
 	}
+	user, err := i.cfg.Users.ConsoleUser(ctx, p.OrgID, p.UserID)
+	if err != nil {
+		return ConsoleTarget{}, err
+	}
+	// before the address of the portal too: from there Microsoft asks for the assertion
+	if err := checkConsoleEmail(cfg, user); err != nil {
+		return ConsoleTarget{}, err
+	}
 	if inResponseTo == "" {
 		if azure, ok := cfg.(*azureportalv1.Config); ok {
 			return ConsoleTarget{URL: azurePortal + azure.GetTenantId()}, nil
 		}
 		relayState = gcpHome
 	}
-	doc, err := i.assert(ctx, p, resourceID, cfg, inResponseTo)
+	a := consoleAssertion(cfg, p, user)
+	a.InResponseTo = inResponseTo
+	doc, err := i.assert(ctx, p, resourceID, a)
 	if err != nil {
 		return ConsoleTarget{}, err
 	}
@@ -153,19 +166,27 @@ func (i *IdP) console(ctx context.Context, orgID, resourceID uuid.UUID) (cfg con
 	return cfg, nil
 }
 
-// assert is the signed response that signs p in to the console of cfg, audited
-// in the transaction that finds p's browser session live.
-func (i *IdP) assert(ctx context.Context, p principal.Principal, resourceID uuid.UUID, cfg consoleConfig, inResponseTo string) (doc []byte, err error) {
-	// read before the transaction: both take connections of their own
-	user, err := i.cfg.Users.ConsoleUser(ctx, p.OrgID, p.UserID)
-	if err != nil {
-		return nil, err
+// checkConsoleEmail refuses a console that knows people by email while user has
+// no verified one: anybody may write the address of another person into their
+// profile. Azure goes by the email whatever its config sends.
+func checkConsoleEmail(cfg consoleConfig, user ConsoleUser) error {
+	_, azure := cfg.(*azureportalv1.Config)
+	switch {
+	case !azure && cfg.GetNameIdFormat() != console.NameIDEmail:
+		return nil
+	case user.Email == "":
+		return errConsoleEmail
+	case !user.EmailVerified:
+		return errConsoleUnverified
 	}
-	a, err := consoleAssertion(cfg, p, user)
-	if err != nil {
-		return nil, err
-	}
-	a.Issuer, a.InResponseTo = i.address(p.OrgID, "metadata"), inResponseTo
+	return nil
+}
+
+// assert is the response with a that signs p in to the console resourceID,
+// audited in the transaction that finds p's browser session live.
+func (i *IdP) assert(ctx context.Context, p principal.Principal, resourceID uuid.UUID, a samlidp.Assertion) (doc []byte, err error) {
+	a.Issuer = i.address(p.OrgID, "metadata")
+	// read before the transaction: it takes a connection of its own
 	key, err := i.Key(ctx, p.OrgID)
 	if err != nil {
 		return nil, err
@@ -201,17 +222,13 @@ func (i *IdP) assert(ctx context.Context, p principal.Principal, resourceID uuid
 
 // consoleAssertion says who p is to the service provider of cfg: a name of the
 // emailAddress format is the email, any other the user id.
-func consoleAssertion(cfg consoleConfig, p principal.Principal, user ConsoleUser) (samlidp.Assertion, error) {
+func consoleAssertion(cfg consoleConfig, p principal.Principal, user ConsoleUser) samlidp.Assertion {
 	a := samlidp.Assertion{Audience: cfg.GetSpEntityId(), ACSURL: cfg.GetAcsUrl(), NameID: p.UserID.String(), NameIDFormat: cfg.GetNameIdFormat(),
 		Attributes: consoleAttributes(cfg.GetAttributes(), p, user)}
-	if a.NameIDFormat != console.NameIDEmail {
-		return a, nil
+	if a.NameIDFormat == console.NameIDEmail {
+		a.NameID = user.Email
 	}
-	if user.Email == "" {
-		return samlidp.Assertion{}, errConsoleEmail
-	}
-	a.NameID = user.Email
-	return a, nil
+	return a
 }
 
 // consoleAttributes are the attributes of p by name: sources maps each name to

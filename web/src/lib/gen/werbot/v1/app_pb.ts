@@ -594,7 +594,8 @@ export const AppService: GenService<{
    * OpenConsole signs the caller in to a cloud console (gcp_console,
    * azure_portal). Only a browser session may. NotFound without access;
    * PermissionDenied "mfa required" when a rule asks for a fresh second
-   * factor; FailedPrecondition when a required module cannot apply.
+   * factor; FailedPrecondition when a required module cannot apply, or when
+   * the console knows people by email and the caller's is not verified.
    *
    * @generated from rpc werbot.v1.AppService.OpenConsole
    */

@@ -1,7 +1,8 @@
 import { deflateRawSync } from 'node:zlib';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import en from '../messages/en.json' with { type: 'json' };
-import { loginAsOwner } from './support/auth';
+import { OWNER, loginAsOwner } from './support/auth';
+import { latestEmailLink } from './support/mail';
 import { openNew } from './support/resources';
 import { removeNamed, rpc } from './support/rpc';
 import { shot } from './support/screens';
@@ -66,6 +67,14 @@ async function expectNoScroll(page: Page) {
 		)
 	);
 	expect(fits).toBe(true);
+}
+
+// a password reset proves the owner's mailbox and ends every session of the owner
+async function verifyOwnerEmail(page: Page) {
+	await rpc(page, 'werbot.v1.AuthService/RequestPasswordReset', { email: OWNER.email });
+	const token = (await latestEmailLink(OWNER.email, 'reset-password')).split('/').pop()!;
+	await rpc(page, 'werbot.v1.AuthService/ResetPassword', { token, newPassword: OWNER.password });
+	await loginAsOwner(page);
 }
 
 async function create(page: Page): Promise<string> {
@@ -169,8 +178,15 @@ test('cloud consoles: forms, identity provider card, sign-in and refusals', asyn
 	await page.reload();
 	await expect(sp).toHaveValue(`https://login.microsoftonline.com/${OTHER_TENANT}/`);
 
-	// an Azure click only opens the portal of the tenant: Microsoft starts the sign-in
+	// Azure goes by the email, and the setup of the owner has not verified it: the toast and the page say so, no retry
 	await rpc(page, 'werbot.v1.AccessService/CreateBinding', { subjectType: 'user', subjectId: user.id, resourceId: azure });
+	await page.goto(`/apps/${azure}/console`);
+	await expect(page.getByText('your email is not verified: use "Forgot password?" on the sign-in page once')).toHaveCount(2);
+	await expect(page.getByRole('button', { name: en.common_retry })).toHaveCount(0);
+	await shot(page, 'screens/idp/console-email.png');
+	await verifyOwnerEmail(page);
+
+	// an Azure click only opens the portal of the tenant: Microsoft starts the sign-in
 	await visit(page, `/apps/${azure}/console`);
 	await page.waitForURL(`https://portal.azure.com/${OTHER_TENANT}`);
 

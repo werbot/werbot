@@ -25,7 +25,8 @@ import (
 // cloud, and the cloud verifies who it is with the certificates of the
 // metadata. The signing key changes in the middle: both certificates are
 // published before the next one signs. Of two browser sessions, the one that
-// opens the console says when the member signed in.
+// opens the console says when the member signed in. Azure opens only while the
+// member's email is verified.
 func TestSAMLConsoleE2E(t *testing.T) {
 	a := startServerOnly(t)
 	ctx := context.Background()
@@ -72,6 +73,21 @@ func TestSAMLConsoleE2E(t *testing.T) {
 	assert.True(t, azure.certs[0].Equal(old))
 	assert.Equal(t, next.Msg.GetNextCertPem(), string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: azure.certs[1].Raw})))
 
+	// Azure goes by the email: until alice has proven hers, neither the portal
+	// nor an assertion.
+	emailRefused := func(why string) {
+		t.Helper()
+		before := assertions(azureID, azureEntity)
+		for _, req := range []*werbotv1.OpenConsoleRequest{{ResourceId: azureID.String()}, a.consolePage(t, azure.redirected(t, a.web))} {
+			_, err := a.apps.OpenConsole(ctx, connect.NewRequest(req))
+			assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), why)
+			assert.ErrorContains(t, err, "your email is not verified", why)
+		}
+		assert.Equal(t, before, assertions(azureID, azureEntity), why)
+	}
+	emailRefused("the email of the setup")
+	a.verifyEmail(t)
+
 	// The sign-in starts at the cloud. Werbot alone only opens the portal.
 	res, err := a.apps.OpenConsole(ctx, connect.NewRequest(&werbotv1.OpenConsoleRequest{ResourceId: azureID.String()}))
 	require.NoError(t, err)
@@ -103,6 +119,13 @@ func TestSAMLConsoleE2E(t *testing.T) {
 	azure.learn(t, info.GetMetadataUrl())
 	require.Len(t, azure.certs, 1)
 	assert.False(t, azure.certs[0].Equal(old), "the old certificate is gone")
+
+	// A new email is not verified: the same browser session no longer opens Azure.
+	_, err = werbotv1connect.NewProfileServiceClient(a.web, a.url).UpdateProfile(ctx, connect.NewRequest(&werbotv1.UpdateProfileRequest{
+		Name: "Alice", Email: "alice2@example.com", CurrentPassword: ownerPassword}))
+	require.NoError(t, err)
+	emailRefused("a changed email")
+	signInTo(t, a.apps, gcp, &werbotv1.OpenConsoleRequest{ResourceId: gcpID.String()})
 }
 
 // An MFA rule holds for a console with the factor that the browser session
@@ -185,6 +208,7 @@ func TestIdPServerOnly(t *testing.T) {
 	app := a.startOIDCApp(t)
 	gcp, azure := startSP(t, gcpEntity), startSP(t, azureEntity)
 	gcpID, azureID := a.addConsoleOf(t, gcp), a.addConsoleOf(t, azure)
+	a.verifyEmail(t)
 
 	snap, err := tunnelSnapshots{s: a.services(t), logger: slog.New(slog.DiscardHandler)}.Pool(ctx, &gatewayv1.Snapshot{}, a.orgID(t), a.gatewayID)
 	require.NoError(t, err)

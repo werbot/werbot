@@ -111,6 +111,13 @@ func (a *appsStack) idpInfo(t *testing.T) *werbotv1.GetSAMLIdPResponse {
 	return res.Msg
 }
 
+// verifyEmail is alice proving her mailbox: the setup of the server does not.
+func (a *appsStack) verifyEmail(t *testing.T) {
+	t.Helper()
+	_, err := a.pool.Exec(context.Background(), "UPDATE users SET email_verified_at = now() WHERE id = $1", a.alice)
+	require.NoError(t, err)
+}
+
 // backdate makes alice's latest browser session ago old and returns when it
 // started now.
 func (a *appsStack) backdate(t *testing.T, ago time.Duration) (started time.Time) {

@@ -44,10 +44,11 @@ type consoleAsk struct {
 }
 
 // fakeConsoles is ConsoleAccess and ConsoleUsers: refusal answers every
-// check, user every read.
+// check, user and readErr every read.
 type fakeConsoles struct {
 	refusal error
 	user    ConsoleUser
+	readErr error
 	asked   []consoleAsk
 }
 
@@ -57,7 +58,7 @@ func (f *fakeConsoles) CheckConsole(_ context.Context, p principal.Principal, re
 }
 
 func (f *fakeConsoles) ConsoleUser(context.Context, uuid.UUID, uuid.UUID) (ConsoleUser, error) {
-	return f.user, nil
+	return f.user, f.readErr
 }
 
 // consoleEnv is an appEnv with an identity provider over fake.
@@ -69,7 +70,7 @@ type consoleEnv struct {
 
 func newConsoleEnv(t *testing.T) consoleEnv {
 	t.Helper()
-	e := consoleEnv{appEnv: newAppEnv(t), fake: &fakeConsoles{user: ConsoleUser{Email: memberEmail, Name: "Alice", Groups: []string{"dev", "ops"}}}}
+	e := consoleEnv{appEnv: newAppEnv(t), fake: &fakeConsoles{user: ConsoleUser{Email: memberEmail, EmailVerified: true, Name: "Alice", Groups: []string{"dev", "ops"}}}}
 	e.idp = NewIdP(e.svc, IdPConfig{PublicURL: idpPublicURL, WebURL: "https://ui.example.test", Box: samlBox(t, 1), Access: e.fake, Users: e.fake})
 	return e
 }

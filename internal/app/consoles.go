@@ -69,5 +69,5 @@ type consoleUsers struct{ ids *identity.Service }
 
 func (u consoleUsers) ConsoleUser(ctx context.Context, orgID, userID uuid.UUID) (session.ConsoleUser, error) {
 	c, err := u.ids.UserClaims(ctx, orgID, userID)
-	return session.ConsoleUser{Email: c.Email, Name: c.Name, Groups: c.Groups}, err
+	return session.ConsoleUser{Email: c.Email, Name: c.Name, EmailVerified: c.EmailVerified, Groups: c.Groups}, err
 }

@@ -12,7 +12,7 @@ import (
 )
 
 const userClaims = `-- name: UserClaims :one
-SELECT u.email, u.login, u.name,
+SELECT u.email, u.login, u.name, (u.email_verified_at IS NOT NULL)::bool AS email_verified,
        coalesce(array(SELECT t.name FROM team_member tm JOIN team t ON t.id = tm.team_id AND t.org_id = tm.org_id
                       WHERE tm.user_id = u.id AND tm.org_id = $1 ORDER BY t.name), '{}')::text[] AS groups
 FROM users u JOIN membership m ON m.user_id = u.id AND m.org_id = $1
@@ -25,14 +25,16 @@ type UserClaimsParams struct {
 }
 
 type UserClaimsRow struct {
-	Email  string
-	Login  string
-	Name   string
-	Groups []string
+	Email         string
+	Login         string
+	Name          string
+	EmailVerified bool
+	Groups        []string
 }
 
-// The user's profile and the names of their teams in the organization, by
-// name; no row unless the user is a member of the organization.
+// The user's profile, whether they have proven the email, and the names of
+// their teams in the organization, by name; no row unless the user is a member
+// of the organization.
 func (q *Queries) UserClaims(ctx context.Context, arg UserClaimsParams) (UserClaimsRow, error) {
 	row := q.db.QueryRow(ctx, userClaims, arg.OrgID, arg.UserID)
 	var i UserClaimsRow
@@ -40,6 +42,7 @@ func (q *Queries) UserClaims(ctx context.Context, arg UserClaimsParams) (UserCla
 		&i.Email,
 		&i.Login,
 		&i.Name,
+		&i.EmailVerified,
 		&i.Groups,
 	)
 	return i, err
