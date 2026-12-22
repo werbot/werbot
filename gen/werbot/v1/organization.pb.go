@@ -958,7 +958,8 @@ type OrgExport struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// pending, running, ready, failed, expired. An export that becomes ready
 	// replaces older ones: they are expired at once. Up to two stay ready: the
-	// newest and, when it is another one, the one with the fewest skipped recordings.
+	// newest and, when it is another one, the one with the fewest skipped recordings
+	// among those that can still be opened.
 	Status      string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
 	Bytes       int64                  `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"` // size in the storage, encrypted; 0 until the export is ready
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`

@@ -64,7 +64,7 @@ With asynchronous replication a failover can lose a key as well. If the first ke
 Without its row an organization can read neither its secrets nor its encrypted recordings, and a ready [export](#export) cannot be downloaded, while its 7 days go on. When rows of `org_key` were lost and the rest of the database is intact:
 
 1. Stop every server. A running one keeps keys in memory, and it makes a new key for an organization that has none as soon as it encrypts something. The log line `organization key created` with the organization and the key id shows when that happened.
-2. Look for the row of the organization in `org_key`. If there is one, a new key was made after the loss. Do not overwrite or delete it: values encrypted since then need it, and the older ones need the lost row. Keep a copy of both rows and ask for help.
+2. Look for the row of the organization in `org_key`. If there is one, a new key was made after the loss. Do not overwrite or delete it: values encrypted since then need it, and the older ones need the lost row. Keep a copy of both rows and ask for help. Start no export of this organization until the question of the key is settled: with a new key, the next export that becomes ready replaces the older ones that need the lost row, and those can no longer be downloaded.
 3. If there is no row, insert the one from the backup, with `org_id`, `wrapped`, `wrap_key_id` and `created_at` unchanged. The installation key it was wrapped with must be in `WERBOT_SECRET_KEY` or `WERBOT_SECRET_KEY_PREVIOUS`.
 4. Start the servers.
 
@@ -208,7 +208,7 @@ At most two exports of an organization are ready at a time: the one that became 
 - The earlier export is replaced when the new one skipped the same number of recordings or fewer.
 - An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays. It does not stay when the data key was replaced, or when it lies in an own bucket that was replaced or removed: nobody can open it then. An export from before the organization set its first own bucket, or from before its plan stopped using the bucket, can still be downloaded and stays.
 
-A replaced export is shown as **Replaced** with the start time of the export that took its place, and cannot be downloaded any more. An export that fails or is still running replaces nothing.
+A replaced export is shown as **Replaced**, or as **Replaced, not complete** when recordings are missing in it, with the start time of the export that took its place, and cannot be downloaded any more. An export that fails or is still running replaces nothing.
 
 **Download an export that you want to keep before you start the next one.** The new one is no copy of the old one plus the news: recordings, audit events and queries that retention deleted in between are only in the old one. The number of skipped recordings does not count them.
 
@@ -218,7 +218,7 @@ A download that runs while its export is replaced either ends with the whole fil
 
 The export goes to the storage that new recordings of the organization go to: that of the installation, or the [own bucket](#own-recording-bucket). Its object key is `<export id>/export.tar.gz` under `orgs/<organization id>/exports/`, or under `<prefix><organization id>/exports/` in an own bucket. It is encrypted with a key derived from the data key of the organization, so the file cannot be read straight from the storage. The size on the page is that of the encrypted file.
 
-After 7 days the export is **Expired** and Werbot deletes its file, normally within an hour. The file of a replaced export goes the same way, normally sooner. A file that a default retention of the bucket locks stays until the lock ends. A file in an own bucket that was changed or removed stays there: Werbot does not delete it.
+After 7 days the export is **Expired**, or **Expired, not complete** when recordings are missing in it, and Werbot deletes its file, normally within an hour. The file of a replaced export goes the same way, normally sooner. A file that a default retention of the bucket locks stays until the lock ends. A file in an own bucket that was changed or removed stays there: Werbot does not delete it.
 
 A server that is killed during the upload can leave parts of it in an S3 bucket, where no list of objects shows them. Add the lifecycle rule for incomplete uploads to an own bucket too ([scaling.md](scaling.md#session-recordings)).
 

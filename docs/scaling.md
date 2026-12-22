@@ -117,7 +117,7 @@ An [export of an organization](organization-data.md#export) is one archive with 
 | `WERBOT_DATA_DIR`, on the server that makes the export | The largest table, month of events or recording of the organization, uncompressed, for each export that runs at the same time. The file has no name and is gone when the server ends, however it ends. |
 | `WERBOT_DATA_DIR/recordings`, only while `WERBOT_RECORDINGS_S3_BUCKET` is empty and new recordings of the organization go to the storage of the installation. That is so without an own bucket, and with one that its plan does not allow any more | Up to three archives for each organization: two that are ready (the newest one, and one that skipped fewer recordings) and the one that is being written. |
 
-A new export that is ready replaces the older ones, and the job `orglife.purge` deletes their files, normally at once. When that job runs already or the server stops, the next hourly run deletes them, so there can be one more archive until then.
+A new export that is ready replaces the older ones, and the job `orglife.purge` deletes their files, normally at once. When that job runs already or the server stops, the next hourly run deletes them, so there can be one more archive until then. In a bucket of the installation with a default retention (Object Lock) a replaced archive stays until its lock ends, so daily exports pile up.
 
 Without a bucket, plan for free space of three times the recordings of an organization, and add this up for all organizations that make exports. Use S3-compatible storage (`WERBOT_RECORDINGS_S3_*`) for more than a small installation: then the archives need no disk of the server.
 

@@ -455,7 +455,8 @@ export type OrgExport = Message<"werbot.v1.OrgExport"> & {
   /**
    * pending, running, ready, failed, expired. An export that becomes ready
    * replaces older ones: they are expired at once. Up to two stay ready: the
-   * newest and, when it is another one, the one with the fewest skipped recordings.
+   * newest and, when it is another one, the one with the fewest skipped recordings
+   * among those that can still be opened.
    *
    * @generated from field: string status = 2;
    */

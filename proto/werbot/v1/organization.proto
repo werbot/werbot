@@ -142,7 +142,8 @@ message OrgExport {
   string id = 1;
   // pending, running, ready, failed, expired. An export that becomes ready
   // replaces older ones: they are expired at once. Up to two stay ready: the
-  // newest and, when it is another one, the one with the fewest skipped recordings.
+  // newest and, when it is another one, the one with the fewest skipped recordings
+  // among those that can still be opened.
   string status = 2;
   int64 bytes = 3; // size in the storage, encrypted; 0 until the export is ready
   google.protobuf.Timestamp created_at = 4;
