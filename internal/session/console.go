@@ -185,7 +185,7 @@ func (i *IdP) assert(ctx context.Context, p principal.Principal, resourceID uuid
 		return auditlog.Write(ctx, tx, auditlog.Event{
 			OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: "idp.saml.assertion",
 			TargetType: "resource", TargetID: resourceID.String(), IP: clientip.From(ctx),
-			Data: map[string]any{"sp": a.Audience, "resource_id": resourceID.String()},
+			Data: map[string]any{"sp": a.Audience, "acs_url": a.ACSURL, "resource_id": resourceID.String()},
 		})
 	})
 	if errors.Is(err, samlidp.ErrValue) {

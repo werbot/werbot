@@ -43,8 +43,18 @@ func TestOpenConsoleGCP(t *testing.T) {
 	var data, target string
 	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT data::text, target_id FROM audit_event
 		WHERE action = 'idp.saml.assertion' AND org_id = $1 AND actor_user_id = $2 AND ip = $3`, e.f.OrgID, e.f.MemberID, testClient).Scan(&data, &target))
-	assert.JSONEq(t, `{"sp": "`+testSP+`", "resource_id": "`+id.String()+`"}`, data)
+	assert.JSONEq(t, `{"sp": "`+testSP+`", "acs_url": "`+testACS+`", "resource_id": "`+id.String()+`"}`, data)
 	assert.Equal(t, id.String(), target)
+}
+
+// A field that a newer server has stored does not close the console.
+func TestOpenConsoleUnknownField(t *testing.T) {
+	e := newConsoleEnv(t)
+	id := e.gcp(t)
+	e.exec(t, `UPDATE resource SET config = config || '{"fieldOfANewerServer": true}' WHERE id = $1`, id)
+	res, err := e.open(t, e.browser(), &werbotv1.OpenConsoleRequest{ResourceId: id.String()})
+	require.NoError(t, err)
+	assert.Equal(t, testSP, e.verify(t, res.GetPost()).Audience)
 }
 
 // Without a request the Azure portal is only opened; an answer to a request

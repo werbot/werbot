@@ -34,13 +34,13 @@ export const nameIdFormats = [
 
 const SOURCES = ['email', 'name', 'groups', 'user_id', 'org_id'];
 
-/** The attributes of the text area; throws on a line the server would refuse. The source is after the last "=". */
+/** The attributes of the text area; throws the reason of a line the server would refuse. The source is after the last "=". */
 export function parseAttributes(text: string): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const line of text.split('\n').filter((l) => l.trim())) {
 		const at = line.lastIndexOf('=');
 		const [name, source] = [line.slice(0, at).trim(), line.slice(at + 1).trim()];
-		if (at < 0 || !name || !SOURCES.includes(source)) throw new Error('invalid attribute');
+		if (at < 0 || !name || !SOURCES.includes(source)) throw new Error(m.resources_console_attributes_invalid());
 		out[name] = source;
 	}
 	return out;
@@ -51,10 +51,20 @@ export const attributesText = (attributes: Record<string, string>) =>
 		.map(([name, source]) => `${name} = ${source}`)
 		.join('\n');
 
-function shared(v: ConsoleFields) {
+const EMAIL_CLAIM = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress';
+
+/** parseAttributes for Azure: the server lets the emailaddress claim carry the email only (internal/connector/azure_portal). */
+export function parseAzureAttributes(text: string): Record<string, string> {
+	const out = parseAttributes(text);
+	if (Object.entries(out).some(([name, source]) => name.toLowerCase() === EMAIL_CLAIM && source !== 'email'))
+		throw new Error(m.resources_azure_portal_email_claim());
+	return out;
+}
+
+function shared(v: ConsoleFields, parse = parseAttributes) {
 	const [spEntityId, acsUrl] = [v.spEntityId.trim(), v.acsUrl.trim()];
 	if (acsUrl && !acsUrl.startsWith('https://')) throw new Error('the ACS URL is https');
-	return { spEntityId, acsUrl, nameIdFormat: v.nameIdFormat, attributes: parseAttributes(v.attributes) };
+	return { spEntityId, acsUrl, nameIdFormat: v.nameIdFormat, attributes: parse(v.attributes) };
 }
 
 export function gcpConsoleConfigValue(v: ConsoleFields): ConfigValue {
@@ -73,7 +83,7 @@ export const spAfterTenantChange = (spEntityId: string, oldTenant: string) =>
 	spEntityId.toLowerCase() === azureEntityId(oldTenant.trim()).toLowerCase() ? '' : spEntityId;
 
 export function azurePortalConfigValue(v: ConsoleFields & { tenantId: string }): ConfigValue {
-	const fields = { ...shared(v), tenantId: v.tenantId.trim() };
+	const fields = { ...shared(v, parseAzureAttributes), tenantId: v.tenantId.trim() };
 	if (!fields.tenantId || (!fields.spEntityId && !isTenantId(fields.tenantId))) throw new Error('tenant, and for a domain an entity ID, required');
 	return { config: anyPack(AzureConfigSchema, create(AzureConfigSchema, fields)) };
 }

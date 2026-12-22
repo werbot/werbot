@@ -16,7 +16,7 @@ message Config {
   string name_id_format = 3;
   // assertion attributes by name (1–256 characters, ≤ 16): the value is the
   // source email | name | groups | user_id | org_id; none → the emailaddress
-  // claim with the email
+  // claim with the email, the only source that claim takes
   map<string, string> attributes = 4;
   // the tenant the portal opens: a tenant id (UUID) or a domain of the tenant
   string tenant_id = 5;

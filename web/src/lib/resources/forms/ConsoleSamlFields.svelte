@@ -17,6 +17,8 @@
 		acsUrl: string;
 		nameIdFormat: string;
 		attributes: string;
+		/** throws the reason why the server would refuse the attributes */
+		parse?: (attributes: string) => unknown;
 		/** a field of one type only: it shares the first row with the NameID format, so the modal does not scroll */
 		first?: Snippet;
 		/** entity ID and ACS URL as the server will store them */
@@ -33,6 +35,7 @@
 		acsUrl = $bindable(),
 		nameIdFormat = $bindable(),
 		attributes = $bindable(),
+		parse = parseAttributes,
 		first,
 		stored,
 		spHint,
@@ -45,10 +48,10 @@
 	const twins = $derived(sameServiceProvider(list, selfId, stored.spEntityId, stored.acsUrl));
 	const invalid = $derived.by(() => {
 		try {
-			parseAttributes(attributes);
+			parse(attributes);
 			return '';
-		} catch {
-			return m.resources_console_attributes_invalid();
+		} catch (e) {
+			return (e as Error).message;
 		}
 	});
 

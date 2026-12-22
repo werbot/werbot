@@ -44,9 +44,9 @@ func init() {
 	})
 }
 
-// Validate checks an *azureportalv1.Config (validateTenant, console.Validate)
-// and sets its defaults: the addresses of Microsoft Entra ID, persistent, the
-// emailaddress claim.
+// Validate checks an *azureportalv1.Config (validateTenant,
+// validateEmailClaim, console.Validate) and sets its defaults: the addresses
+// of Microsoft Entra ID, persistent, the emailaddress claim.
 func Validate(m proto.Message) error {
 	c, ok := m.(*azureportalv1.Config)
 	if !ok {
@@ -59,7 +59,22 @@ func Validate(m proto.Message) error {
 	if len(c.GetAttributes()) == 0 {
 		c.Attributes = map[string]string{emailClaim: "email"}
 	}
+	if err := validateEmailClaim(c.GetAttributes()); err != nil {
+		return err
+	}
 	return console.Validate(c.GetSpEntityId(), c.GetAcsUrl(), &c.NameIdFormat, c.GetAttributes())
+}
+
+// validateEmailClaim refuses an emailaddress claim, in any spelling, that
+// carries anything but the email. Microsoft may tell guests apart by it, and a
+// member may write anything into the name, the email of another user too.
+func validateEmailClaim(attrs map[string]string) error {
+	for name, source := range attrs {
+		if strings.EqualFold(strings.TrimSpace(name), emailClaim) && source != "email" {
+			return errors.New("the emailaddress claim takes the source email only")
+		}
+	}
+	return nil
 }
 
 // validateTenant checks tenant_id: a UUID, written in lower case, or a domain.

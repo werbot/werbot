@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { ConfigSchema as AzureConfigSchema } from '#lib/gen/werbot/connector/azure_portal/v1/azure_portal_pb.js';
 import { ConfigSchema as GcpConfigSchema } from '#lib/gen/werbot/connector/gcp_console/v1/gcp_console_pb.js';
 import type { Resource } from '#lib/gen/werbot/v1/resource_pb.js';
+import { m } from '#lib/paraglide/messages.js';
 import { resourceTabs } from '../tabs.js';
 import {
 	AZURE_ACS,
@@ -12,6 +13,7 @@ import {
 	azurePortalConfigValue,
 	gcpConsoleConfigValue,
 	parseAttributes,
+	parseAzureAttributes,
 	sameServiceProvider,
 	spAfterTenantChange,
 	withoutGateway
@@ -43,6 +45,18 @@ test('an azure portal takes a tenant id without addresses, a domain needs an ent
 	expect(() => azurePortalConfigValue({ ...empty, tenantId: '' })).toThrow();
 	expect(() => azurePortalConfigValue({ ...empty, tenantId: 'contoso.example.test' })).toThrow();
 	expect(azurePortalConfigValue({ ...empty, tenantId: 'contoso.example.test', spEntityId: 'urn:x' }).config).toBeDefined();
+});
+
+test('the azure emailaddress claim takes the email only, and the reason of a refusal is told', () => {
+	const claim = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress';
+	const empty = { tenantId: TENANT, spEntityId: '', acsUrl: '', nameIdFormat: '' };
+	expect(parseAzureAttributes(`${claim} = email\ndisplay = name`)).toEqual({ [claim]: 'email', display: 'name' });
+	for (const name of [claim, claim.toUpperCase()]) {
+		expect(() => parseAzureAttributes(`${name} = name`)).toThrow(m.resources_azure_portal_email_claim());
+		expect(() => azurePortalConfigValue({ ...empty, attributes: `${name} = name` })).toThrow();
+	}
+	expect(() => parseAzureAttributes('mail')).toThrow(m.resources_console_attributes_invalid());
+	expect(gcpConsoleConfigValue({ ...gcp, attributes: `${claim} = name` }).config).toBeDefined();
 });
 
 test('a new tenant clears the default entity ID of the old one, and nothing else', () => {
@@ -77,8 +91,8 @@ test('a console is saved with no pool and no session limits, any other type as e
 	expect(withoutGateway('ssh', entered)).toBe(entered);
 });
 
-test('a console has the settings and access tabs only', () => {
-	expect(resourceTabs('r', 'gcp_console').map((t) => t.value)).toEqual(['settings', 'access']);
-	expect(resourceTabs('r', 'azure_portal').map((t) => t.value)).toEqual(['settings', 'access']);
+test('a console has the settings, rules and access tabs only', () => {
+	expect(resourceTabs('r', 'gcp_console').map((t) => t.value)).toEqual(['settings', 'rules', 'access']);
+	expect(resourceTabs('r', 'azure_portal').map((t) => t.value)).toEqual(['settings', 'rules', 'access']);
 	expect(resourceTabs('r', 'ssh').map((t) => t.value)).toEqual(['settings', 'credentials', 'rules', 'access', 'host_key']);
 });

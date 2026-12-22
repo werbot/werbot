@@ -1393,5 +1393,6 @@
 	"resources_gcp_console_hint": "Both addresses are those of the SAML provider in your workforce identity pool.",
 	"resources_azure_portal_tenant_id": "Tenant ID or domain",
 	"resources_azure_portal_sp_hint": "Leave empty for the default of a tenant ID. Required for a domain.",
-	"resources_azure_portal_acs_hint": "Leave empty for the sign-in address of Microsoft Entra ID."
+	"resources_azure_portal_acs_hint": "Leave empty for the sign-in address of Microsoft Entra ID.",
+	"resources_azure_portal_email_claim": "The emailaddress claim takes the source email only."
 }

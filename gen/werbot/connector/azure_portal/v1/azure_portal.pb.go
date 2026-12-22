@@ -37,7 +37,7 @@ type Config struct {
 	NameIdFormat string `protobuf:"bytes,3,opt,name=name_id_format,json=nameIdFormat,proto3" json:"name_id_format,omitempty"`
 	// assertion attributes by name (1–256 characters, ≤ 16): the value is the
 	// source email | name | groups | user_id | org_id; none → the emailaddress
-	// claim with the email
+	// claim with the email, the only source that claim takes
 	Attributes map[string]string `protobuf:"bytes,4,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// the tenant the portal opens: a tenant id (UUID) or a domain of the tenant
 	TenantId      string `protobuf:"bytes,5,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`

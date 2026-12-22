@@ -4,7 +4,7 @@
 	import { ConfigSchema } from '#lib/gen/werbot/connector/azure_portal/v1/azure_portal_pb.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ConsoleSamlFields from './ConsoleSamlFields.svelte';
-	import { AZURE_ACS, attributesText, azureEntityId, azurePortalConfigValue, isTenantId, nameIdFormats, spAfterTenantChange } from './consoles.js';
+	import { AZURE_ACS, attributesText, azureEntityId, azurePortalConfigValue, isTenantId, nameIdFormats, parseAzureAttributes, spAfterTenantChange } from './consoles.js';
 	import type { ConfigFormProps } from './index.js';
 
 	let { initial, onchange }: ConfigFormProps = $props();
@@ -44,6 +44,7 @@
 	bind:acsUrl
 	bind:nameIdFormat
 	bind:attributes
+	parse={parseAzureAttributes}
 	stored={{ spEntityId: spEntityId.trim() || (isTenantId(tenant) ? azureEntityId(tenant) : ''), acsUrl: acsUrl.trim() || AZURE_ACS }}
 	spHint={m.resources_azure_portal_sp_hint()}
 	acsHint={m.resources_azure_portal_acs_hint()}

@@ -47,7 +47,7 @@ export type Config = Message<"werbot.connector.azure_portal.v1.Config"> & {
   /**
    * assertion attributes by name (1–256 characters, ≤ 16): the value is the
    * source email | name | groups | user_id | org_id; none → the emailaddress
-   * claim with the email
+   * claim with the email, the only source that claim takes
    *
    * @generated from field: map<string, string> attributes = 4;
    */

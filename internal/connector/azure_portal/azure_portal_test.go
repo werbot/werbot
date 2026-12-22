@@ -87,3 +87,20 @@ func TestAzurePortalTenantChange(t *testing.T) {
 	}
 	require.NoError(t, Validate(&azureportalv1.Config{TenantId: "contoso.example.test", SpEntityId: old}), "a domain does not tell its tenant id")
 }
+
+// Members write their own name, so the claim that names a guest to Microsoft
+// carries the email only. Other names take every source.
+func TestAzurePortalEmailClaim(t *testing.T) {
+	const claim = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"
+	const want = "the emailaddress claim takes the source email only"
+	config := func(attrs map[string]string) *azureportalv1.Config {
+		return &azureportalv1.Config{TenantId: tenant, Attributes: attrs}
+	}
+	for _, name := range []string{claim, strings.ToUpper(claim), claim + " "} {
+		require.NoError(t, Validate(config(map[string]string{name: "email", "display": "name", "teams": "groups"})), name)
+		for _, source := range []string{"name", "groups", "user_id", "org_id", "phone"} {
+			assert.EqualError(t, Validate(config(map[string]string{name: source, "mail": "email"})), want, "%s = %s", name, source)
+		}
+	}
+	assert.EqualError(t, Validate(config(map[string]string{claim: "email", strings.ToUpper(claim): "name"})), want)
+}

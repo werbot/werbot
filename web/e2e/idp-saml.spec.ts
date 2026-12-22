@@ -90,7 +90,7 @@ test('cloud consoles: forms, identity provider card, sign-in and refusals', asyn
 	await expectNoScroll(page);
 	await shot(page, 'screens/idp/console-new.png');
 	const gcp = await create(page);
-	await expect(page.getByRole('tab')).toHaveText([en.resources_tab_settings, en.resources_tab_access]);
+	await expect(page.getByRole('tab')).toHaveText([en.resources_tab_settings, en.resources_tab_rules, en.resources_tab_access]);
 	await expect(page.getByRole('img', { name: en.resources_health_unknown })).toHaveCount(0);
 	await expect(page.getByLabel(en.resources_idle_timeout)).toHaveCount(0);
 

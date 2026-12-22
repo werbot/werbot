@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -147,6 +148,34 @@ func TestOpenConsoleServed(t *testing.T) {
 		Cedar: `forbid (principal, action == Werbot::Action::"gcp_console.connect", resource);`})
 	require.NoError(t, err)
 	r.refused(t, connect.CodeNotFound, consoleNotFound, "a forbid")
+}
+
+// The network, country and schedule rules of a console are checked when it opens.
+func TestOpenConsoleResourceRules(t *testing.T) {
+	r := newConsoleRig(t, newStage4(t, slog.New(slog.DiscardHandler)))
+	set := func(rules policy.ResourceRules) {
+		t.Helper()
+		rules.ResourceID = r.console
+		require.NoError(t, r.d.Policy.SetRules(r.ctx, r.user.OrgID, rules))
+	}
+	loopback := []policy.NetworkRule{{CIDR: netip.MustParsePrefix("127.0.0.0/8"), Effect: policy.EffectAllow}}
+	inThreeDays := policy.Slot{Weekday: int(time.Now().UTC().AddDate(0, 0, 3).Weekday())}
+	for why, rules := range map[string]policy.ResourceRules{
+		"another network": {Networks: []policy.NetworkRule{{CIDR: netip.MustParsePrefix("203.0.113.0/24"), Effect: policy.EffectAllow}}},
+		"another country": {Countries: []policy.CountryRule{{Country: "DE", Effect: policy.EffectAllow}}},
+		"another day":     {Schedule: []policy.Slot{inThreeDays}},
+	} {
+		set(rules)
+		r.refused(t, connect.CodeNotFound, consoleNotFound, why)
+		set(policy.ResourceRules{Networks: loopback})
+		r.opens(t, "positive control after "+why)
+	}
+	var always []policy.Slot
+	for h := range 7 * 24 {
+		always = append(always, policy.Slot{Weekday: h / 24, Hour: h % 24})
+	}
+	set(policy.ResourceRules{Schedule: always})
+	r.opens(t, "every hour of the week")
 }
 
 // recovered signs the caller in with a recovery code and returns the browser
