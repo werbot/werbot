@@ -20,7 +20,7 @@ import (
 
 // mount registers ResourceService, ResourcePresetService, AccessService, ApprovalPolicyService, AccessRequestService, LockService,
 // PolicyService, SessionService, AuditService, AuditSinkService, SecretStoreService, AgentService, IdentityProviderService,
-// CAService, OrganizationService, OrgStorageService, InstanceService, HostService (Enroll, BeginRenew and Renew public), the recording replay route and the OIDC and module
+// CAService, OrganizationService, OrgStorageService, OrgExportService, InstanceService, HostService (Enroll, BeginRenew and Renew public), the recording replay route, the export download and the OIDC and module
 // connector (/api/sso/) login routes on mux.
 func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewResourceServiceHandler(s.resourceHandler(), opts...))
@@ -39,6 +39,8 @@ func (s *services) mount(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(werbotv1connect.NewCAServiceHandler(identity.NewCAHandler(s.Identity), opts...))
 	s.mountOrganizations(mux, opts...)
 	mux.Handle(werbotv1connect.NewOrgStorageServiceHandler(orglife.NewStorageHandler(orglife.NewStorage(s.pool, s.Stores)), opts...))
+	mux.Handle(werbotv1connect.NewOrgExportServiceHandler(orglife.NewExportHandler(s.pool, s.Stores, jobInserter{s}), opts...))
+	mux.Handle("GET /api/exports/{id}", orglife.NewExportDownload(s.pool, s.Stores, s.Logger))
 	mux.Handle(werbotv1connect.NewHostServiceHandler(inventory.NewHostRPC(s.Hosts), opts...))
 	mux.Handle("GET /api/recordings/{file}", session.NewReplayHandler(s.Sessions, s.Recordings, s.Logger))
 	mux.Handle("/api/oidc/", oidclogin.Handler(s.Identity, s.IdPs, s.OIDC))

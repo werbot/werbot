@@ -38,6 +38,18 @@ service OrgStorageService {
   rpc DeleteStorage(DeleteStorageRequest) returns (DeleteStorageResponse);
 }
 
+// Exports of the data of the organization: a tar.gz archive with its tables,
+// audit log and recordings, without stored secrets. Owner only.
+service OrgExportService {
+  // Queues an export. Needs a fresh second factor. One export in 24 hours,
+  // failed ones do not count: ResourceExhausted "next export possible at
+  // <RFC 3339 time in UTC>: too many requests".
+  rpc StartExport(StartExportRequest) returns (StartExportResponse);
+  rpc GetExport(GetExportRequest) returns (GetExportResponse);
+  // The newest 100 exports, the newest first.
+  rpc ListExports(ListExportsRequest) returns (ListExportsResponse);
+}
+
 message CreateOrganizationRequest {
   string name = 1 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
 }
@@ -122,4 +134,40 @@ message SetStorageResponse {
 message DeleteStorageRequest {}
 message DeleteStorageResponse {
   int64 recordings_left = 1; // in the removed bucket, unreadable until its settings return
+}
+
+message OrgExport {
+  string id = 1;
+  string status = 2; // pending, running, ready, failed, expired
+  int64 bytes = 3; // size in the storage, encrypted; 0 until the export is ready
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp expires_at = 5; // end of the download; unset until the export is ready
+  string requested_by = 6; // user id; empty: the user was deleted
+  // Path for GET with the session cookie of an owner; other credentials are
+  // refused. Empty unless the export is ready.
+  string download_url = 7;
+  // More than 0: the export is NOT complete. This many recordings are not in the
+  // archive; its manifest.json lists them with the reasons. Known once the
+  // export is ready.
+  int32 skipped_recordings = 8;
+  // Why a failed export failed: timeout, too_large, key_lost, interrupted, failed
+  // or an S3 error code. Empty with any other status.
+  string failure_code = 9;
+}
+
+message StartExportRequest {}
+message StartExportResponse {
+  OrgExport export = 1;
+}
+
+message GetExportRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+message GetExportResponse {
+  OrgExport export = 1;
+}
+
+message ListExportsRequest {}
+message ListExportsResponse {
+  repeated OrgExport exports = 1;
 }

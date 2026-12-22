@@ -25,6 +25,8 @@ const (
 	OrganizationServiceName = "werbot.v1.OrganizationService"
 	// OrgStorageServiceName is the fully-qualified name of the OrgStorageService service.
 	OrgStorageServiceName = "werbot.v1.OrgStorageService"
+	// OrgExportServiceName is the fully-qualified name of the OrgExportService service.
+	OrgExportServiceName = "werbot.v1.OrgExportService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -59,6 +61,15 @@ const (
 	// OrgStorageServiceDeleteStorageProcedure is the fully-qualified name of the OrgStorageService's
 	// DeleteStorage RPC.
 	OrgStorageServiceDeleteStorageProcedure = "/werbot.v1.OrgStorageService/DeleteStorage"
+	// OrgExportServiceStartExportProcedure is the fully-qualified name of the OrgExportService's
+	// StartExport RPC.
+	OrgExportServiceStartExportProcedure = "/werbot.v1.OrgExportService/StartExport"
+	// OrgExportServiceGetExportProcedure is the fully-qualified name of the OrgExportService's
+	// GetExport RPC.
+	OrgExportServiceGetExportProcedure = "/werbot.v1.OrgExportService/GetExport"
+	// OrgExportServiceListExportsProcedure is the fully-qualified name of the OrgExportService's
+	// ListExports RPC.
+	OrgExportServiceListExportsProcedure = "/werbot.v1.OrgExportService/ListExports"
 )
 
 // OrganizationServiceClient is a client for the werbot.v1.OrganizationService service.
@@ -381,4 +392,134 @@ func (UnimplementedOrgStorageServiceHandler) SetStorage(context.Context, *connec
 
 func (UnimplementedOrgStorageServiceHandler) DeleteStorage(context.Context, *connect.Request[v1.DeleteStorageRequest]) (*connect.Response[v1.DeleteStorageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrgStorageService.DeleteStorage is not implemented"))
+}
+
+// OrgExportServiceClient is a client for the werbot.v1.OrgExportService service.
+type OrgExportServiceClient interface {
+	// Queues an export. Needs a fresh second factor. One export in 24 hours,
+	// failed ones do not count: ResourceExhausted "next export possible at
+	// <RFC 3339 time in UTC>: too many requests".
+	StartExport(context.Context, *connect.Request[v1.StartExportRequest]) (*connect.Response[v1.StartExportResponse], error)
+	GetExport(context.Context, *connect.Request[v1.GetExportRequest]) (*connect.Response[v1.GetExportResponse], error)
+	// The newest 100 exports, the newest first.
+	ListExports(context.Context, *connect.Request[v1.ListExportsRequest]) (*connect.Response[v1.ListExportsResponse], error)
+}
+
+// NewOrgExportServiceClient constructs a client for the werbot.v1.OrgExportService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewOrgExportServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) OrgExportServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	orgExportServiceMethods := v1.File_werbot_v1_organization_proto.Services().ByName("OrgExportService").Methods()
+	return &orgExportServiceClient{
+		startExport: connect.NewClient[v1.StartExportRequest, v1.StartExportResponse](
+			httpClient,
+			baseURL+OrgExportServiceStartExportProcedure,
+			connect.WithSchema(orgExportServiceMethods.ByName("StartExport")),
+			connect.WithClientOptions(opts...),
+		),
+		getExport: connect.NewClient[v1.GetExportRequest, v1.GetExportResponse](
+			httpClient,
+			baseURL+OrgExportServiceGetExportProcedure,
+			connect.WithSchema(orgExportServiceMethods.ByName("GetExport")),
+			connect.WithClientOptions(opts...),
+		),
+		listExports: connect.NewClient[v1.ListExportsRequest, v1.ListExportsResponse](
+			httpClient,
+			baseURL+OrgExportServiceListExportsProcedure,
+			connect.WithSchema(orgExportServiceMethods.ByName("ListExports")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// orgExportServiceClient implements OrgExportServiceClient.
+type orgExportServiceClient struct {
+	startExport *connect.Client[v1.StartExportRequest, v1.StartExportResponse]
+	getExport   *connect.Client[v1.GetExportRequest, v1.GetExportResponse]
+	listExports *connect.Client[v1.ListExportsRequest, v1.ListExportsResponse]
+}
+
+// StartExport calls werbot.v1.OrgExportService.StartExport.
+func (c *orgExportServiceClient) StartExport(ctx context.Context, req *connect.Request[v1.StartExportRequest]) (*connect.Response[v1.StartExportResponse], error) {
+	return c.startExport.CallUnary(ctx, req)
+}
+
+// GetExport calls werbot.v1.OrgExportService.GetExport.
+func (c *orgExportServiceClient) GetExport(ctx context.Context, req *connect.Request[v1.GetExportRequest]) (*connect.Response[v1.GetExportResponse], error) {
+	return c.getExport.CallUnary(ctx, req)
+}
+
+// ListExports calls werbot.v1.OrgExportService.ListExports.
+func (c *orgExportServiceClient) ListExports(ctx context.Context, req *connect.Request[v1.ListExportsRequest]) (*connect.Response[v1.ListExportsResponse], error) {
+	return c.listExports.CallUnary(ctx, req)
+}
+
+// OrgExportServiceHandler is an implementation of the werbot.v1.OrgExportService service.
+type OrgExportServiceHandler interface {
+	// Queues an export. Needs a fresh second factor. One export in 24 hours,
+	// failed ones do not count: ResourceExhausted "next export possible at
+	// <RFC 3339 time in UTC>: too many requests".
+	StartExport(context.Context, *connect.Request[v1.StartExportRequest]) (*connect.Response[v1.StartExportResponse], error)
+	GetExport(context.Context, *connect.Request[v1.GetExportRequest]) (*connect.Response[v1.GetExportResponse], error)
+	// The newest 100 exports, the newest first.
+	ListExports(context.Context, *connect.Request[v1.ListExportsRequest]) (*connect.Response[v1.ListExportsResponse], error)
+}
+
+// NewOrgExportServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewOrgExportServiceHandler(svc OrgExportServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	orgExportServiceMethods := v1.File_werbot_v1_organization_proto.Services().ByName("OrgExportService").Methods()
+	orgExportServiceStartExportHandler := connect.NewUnaryHandler(
+		OrgExportServiceStartExportProcedure,
+		svc.StartExport,
+		connect.WithSchema(orgExportServiceMethods.ByName("StartExport")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orgExportServiceGetExportHandler := connect.NewUnaryHandler(
+		OrgExportServiceGetExportProcedure,
+		svc.GetExport,
+		connect.WithSchema(orgExportServiceMethods.ByName("GetExport")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orgExportServiceListExportsHandler := connect.NewUnaryHandler(
+		OrgExportServiceListExportsProcedure,
+		svc.ListExports,
+		connect.WithSchema(orgExportServiceMethods.ByName("ListExports")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/werbot.v1.OrgExportService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case OrgExportServiceStartExportProcedure:
+			orgExportServiceStartExportHandler.ServeHTTP(w, r)
+		case OrgExportServiceGetExportProcedure:
+			orgExportServiceGetExportHandler.ServeHTTP(w, r)
+		case OrgExportServiceListExportsProcedure:
+			orgExportServiceListExportsHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedOrgExportServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedOrgExportServiceHandler struct{}
+
+func (UnimplementedOrgExportServiceHandler) StartExport(context.Context, *connect.Request[v1.StartExportRequest]) (*connect.Response[v1.StartExportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrgExportService.StartExport is not implemented"))
+}
+
+func (UnimplementedOrgExportServiceHandler) GetExport(context.Context, *connect.Request[v1.GetExportRequest]) (*connect.Response[v1.GetExportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrgExportService.GetExport is not implemented"))
+}
+
+func (UnimplementedOrgExportServiceHandler) ListExports(context.Context, *connect.Request[v1.ListExportsRequest]) (*connect.Response[v1.ListExportsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("werbot.v1.OrgExportService.ListExports is not implemented"))
 }

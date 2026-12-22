@@ -1,0 +1,179 @@
+package orglife
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
+	"github.com/werbot/werbot/internal/platform/apperr"
+	"github.com/werbot/werbot/internal/platform/auditlog"
+	"github.com/werbot/werbot/internal/platform/clientip"
+	"github.com/werbot/werbot/internal/platform/dbx"
+	"github.com/werbot/werbot/internal/platform/principal"
+)
+
+const (
+	// exportEvery is the time from the start of an export that did not fail to
+	// the next one.
+	exportEvery = 24 * time.Hour
+	// maxListed is the most exports ListExports returns.
+	maxListed = 100
+)
+
+// exportInserter is the River client.
+type exportInserter interface {
+	InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error)
+}
+
+// ExportHandler implements werbotv1connect.OrgExportServiceHandler.
+type ExportHandler struct {
+	pool   *pgxpool.Pool
+	stores *Stores
+	jobs   exportInserter
+}
+
+// NewExportHandler returns the Connect handler of the exports, which queues them
+// with jobs.
+func NewExportHandler(pool *pgxpool.Pool, stores *Stores, jobs exportInserter) *ExportHandler {
+	return &ExportHandler{pool: pool, stores: stores, jobs: jobs}
+}
+
+// StartExport queues an export of the organization (org_export.start).
+func (h *ExportHandler) StartExport(ctx context.Context, _ *connect.Request[werbotv1.StartExportRequest]) (*connect.Response[werbotv1.StartExportResponse], error) {
+	p, err := principal.RequireRole(ctx, principal.RoleOwner)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	x, err := h.start(ctx, p)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.StartExportResponse{Export: x}), nil
+}
+
+// start asks for the queue before it takes a connection of the shared pool.
+func (h *ExportHandler) start(ctx context.Context, p principal.Principal) (x *werbotv1.OrgExport, err error) {
+	queue, err := h.stores.exportQueue(ctx, p.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	err = dbx.InOrg(ctx, h.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+		if err := exportDue(ctx, tx, p.OrgID); err != nil {
+			return err
+		}
+		x, err = scanExport(tx.QueryRow(ctx, "INSERT INTO org_export (org_id, requested_by) VALUES ($1, $2) RETURNING "+exportFields, p.OrgID, p.UserID))
+		if err != nil {
+			return fmt.Errorf("orglife: add export: %w", err)
+		}
+		args := ExportArgs{Org: p.OrgID, ExportID: uuid.MustParse(x.GetId())}
+		if _, err := h.jobs.InsertTx(ctx, tx, args, &river.InsertOpts{Queue: queue}); err != nil {
+			return fmt.Errorf("orglife: queue export: %w", err)
+		}
+		return auditOwner(ctx, tx, p, args.ExportID, "org_export.start", nil)
+	})
+	return x, err
+}
+
+// exportDue is apperr.ErrResourceExhausted, with the time of the next export,
+// while there is one of orgID that is younger than exportEvery and did not fail.
+// It locks the organization until tx ends, so two starts see each other; keys and
+// other rows of it can still be added.
+func exportDue(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
+	if err := tx.QueryRow(ctx, "SELECT id FROM organization WHERE id = $1 FOR NO KEY UPDATE", orgID).Scan(&orgID); err != nil {
+		return fmt.Errorf("orglife: lock organization: %w", err)
+	}
+	var next time.Time
+	err := tx.QueryRow(ctx, `SELECT created_at + $2::interval FROM org_export
+		WHERE org_id = $1 AND status <> 'failed' AND created_at > now() - $2::interval ORDER BY created_at DESC LIMIT 1`, orgID, exportEvery).Scan(&next)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("orglife: last export: %w", err)
+	}
+	next = next.UTC().Add(time.Second).Truncate(time.Second) // never before it is possible
+	return fmt.Errorf("next export possible at %s: %w", next.Format(time.RFC3339), apperr.ErrResourceExhausted)
+}
+
+// GetExport returns one export.
+func (h *ExportHandler) GetExport(ctx context.Context, req *connect.Request[werbotv1.GetExportRequest]) (*connect.Response[werbotv1.GetExportResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetId())
+	if err != nil {
+		return nil, apperr.ToConnect(invalid("id: not a UUID"))
+	}
+	out, err := h.exports(ctx, "id = $2", id)
+	if err == nil && len(out) == 0 {
+		err = apperr.ErrNotFound
+	}
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.GetExportResponse{Export: out[0]}), nil
+}
+
+// ListExports returns the newest maxListed exports.
+func (h *ExportHandler) ListExports(ctx context.Context, _ *connect.Request[werbotv1.ListExportsRequest]) (*connect.Response[werbotv1.ListExportsResponse], error) {
+	out, err := h.exports(ctx, "true ORDER BY created_at DESC, id DESC LIMIT $2", maxListed)
+	if err != nil {
+		return nil, apperr.ToConnect(err)
+	}
+	return connect.NewResponse(&werbotv1.ListExportsResponse{Exports: out}), nil
+}
+
+// exports are those of the caller's organization that cond, with arg as $2, selects.
+func (h *ExportHandler) exports(ctx context.Context, cond string, arg any) (out []*werbotv1.OrgExport, err error) {
+	p, err := principal.RequireRole(ctx, principal.RoleOwner)
+	if err != nil {
+		return nil, err
+	}
+	err = dbx.InOrgReadOnly(ctx, h.pool, p.OrgID, p.UserID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT "+exportFields+" FROM org_export WHERE org_id = $1 AND "+cond, p.OrgID, arg)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*werbotv1.OrgExport, error) { return scanExport(row) })
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("orglife: read exports: %w", err)
+	}
+	return out, nil
+}
+
+// exportFields are the columns of scanExport. An export whose time is over is
+// expired at once, also before the job that says so has run.
+const exportFields = `id::text, CASE WHEN status = 'ready' AND expires_at <= now() THEN 'expired' ELSE status END, bytes, created_at, expires_at,
+	coalesce(requested_by::text, ''), skipped_recordings, coalesce(failure_code, '')`
+
+func scanExport(row pgx.Row) (*werbotv1.OrgExport, error) {
+	x := &werbotv1.OrgExport{}
+	var created time.Time
+	var expires *time.Time
+	if err := row.Scan(&x.Id, &x.Status, &x.Bytes, &created, &expires, &x.RequestedBy, &x.SkippedRecordings, &x.FailureCode); err != nil {
+		return nil, err
+	}
+	x.CreatedAt = timestamppb.New(created)
+	if expires != nil {
+		x.ExpiresAt = timestamppb.New(*expires)
+	}
+	if x.GetStatus() == "ready" {
+		x.DownloadUrl = "/api/exports/" + x.GetId()
+	}
+	return x, nil
+}
+
+// auditOwner writes what the owner p did with the export id.
+func auditOwner(ctx context.Context, tx pgx.Tx, p principal.Principal, id uuid.UUID, action string, data map[string]any) error {
+	return auditlog.Write(ctx, tx, auditlog.Event{OrgID: &p.OrgID, ActorUserID: &p.UserID, ActorKind: "user", Action: action,
+		TargetType: "org_export", TargetID: id.String(), IP: clientip.From(ctx), Data: data})
+}

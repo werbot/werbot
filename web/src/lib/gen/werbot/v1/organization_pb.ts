@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file werbot/v1/organization.proto.
  */
 export const file_werbot_v1_organization: GenFile = /*@__PURE__*/
-  fileDesc("Chx3ZXJib3QvdjEvb3JnYW5pemF0aW9uLnByb3RvEgl3ZXJib3QudjEiNQoZQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBIYCgRuYW1lGAEgASgJQgq6SAdyBRABGIABIksKGkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEi0KDG9yZ2FuaXphdGlvbhgBIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24i+gEKCU9yZ0RvbWFpbhIKCgJpZBgBIAEoCRIOCgZkb21haW4YAiABKAkSDQoFdG9rZW4YAyABKAkSLwoLdmVyaWZpZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNoZWNrZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDW1pc3Npbmdfc2luY2UYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3REb21haW5zUmVxdWVzdCI8ChNMaXN0RG9tYWluc1Jlc3BvbnNlEiUKB2RvbWFpbnMYASADKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIiwKEEFkZERvbWFpblJlcXVlc3QSGAoGZG9tYWluGAEgASgJQgi6SAVyAxj9ASI5ChFBZGREb21haW5SZXNwb25zZRIkCgZkb21haW4YASABKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIisKE1ZlcmlmeURvbWFpblJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjwKFFZlcmlmeURvbWFpblJlc3BvbnNlEiQKBmRvbWFpbhgBIAEoCzIULndlcmJvdC52MS5PcmdEb21haW4iKwoTRGVsZXRlRG9tYWluUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiFgoURGVsZXRlRG9tYWluUmVzcG9uc2UiwwEKCk9yZ1N0b3JhZ2USEAoIZW5kcG9pbnQYASABKAkSDgoGYnVja2V0GAIgASgJEg4KBnByZWZpeBgDIAEoCRIOCgZyZWdpb24YBCABKAkSEgoKYWNjZXNzX2tleRgFIAEoCRIvCgt2ZXJpZmllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiEwoRR2V0U3RvcmFnZVJlcXVlc3QiVQoSR2V0U3RvcmFnZVJlc3BvbnNlEiYKB3N0b3JhZ2UYASABKAsyFS53ZXJib3QudjEuT3JnU3RvcmFnZRIXCg9yZWNvcmRpbmdzX2xlZnQYAiABKAMivgEKEVNldFN0b3JhZ2VSZXF1ZXN0EhoKCGVuZHBvaW50GAEgASgJQgi6SAVyAxj/ARIXCgZidWNrZXQYAiABKAlCB7pIBHICGD8SGAoGcHJlZml4GAMgASgJQgi6SAVyAxiAAhIXCgZyZWdpb24YBCABKAlCB7pIBHICGEASHAoKYWNjZXNzX2tleRgFIAEoCUIIukgFcgMYgAESIwoRc2VjcmV0X2FjY2Vzc19rZXkYBiABKAlCCLpIBXIDGIAIIm8KElNldFN0b3JhZ2VSZXNwb25zZRImCgdzdG9yYWdlGAEgASgLMhUud2VyYm90LnYxLk9yZ1N0b3JhZ2USFwoPcmVjb3JkaW5nc19sZWZ0GAIgASgDEhgKEHRlc3Rfb2JqZWN0X2xlZnQYAyABKAgiFgoURGVsZXRlU3RvcmFnZVJlcXVlc3QiMAoVRGVsZXRlU3RvcmFnZVJlc3BvbnNlEhcKD3JlY29yZGluZ3NfbGVmdBgBIAEoAzKwAwoTT3JnYW5pemF0aW9uU2VydmljZRJhChJDcmVhdGVPcmdhbml6YXRpb24SJC53ZXJib3QudjEuQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBolLndlcmJvdC52MS5DcmVhdGVPcmdhbml6YXRpb25SZXNwb25zZRJMCgtMaXN0RG9tYWlucxIdLndlcmJvdC52MS5MaXN0RG9tYWluc1JlcXVlc3QaHi53ZXJib3QudjEuTGlzdERvbWFpbnNSZXNwb25zZRJGCglBZGREb21haW4SGy53ZXJib3QudjEuQWRkRG9tYWluUmVxdWVzdBocLndlcmJvdC52MS5BZGREb21haW5SZXNwb25zZRJPCgxWZXJpZnlEb21haW4SHi53ZXJib3QudjEuVmVyaWZ5RG9tYWluUmVxdWVzdBofLndlcmJvdC52MS5WZXJpZnlEb21haW5SZXNwb25zZRJPCgxEZWxldGVEb21haW4SHi53ZXJib3QudjEuRGVsZXRlRG9tYWluUmVxdWVzdBofLndlcmJvdC52MS5EZWxldGVEb21haW5SZXNwb25zZTL9AQoRT3JnU3RvcmFnZVNlcnZpY2USSQoKR2V0U3RvcmFnZRIcLndlcmJvdC52MS5HZXRTdG9yYWdlUmVxdWVzdBodLndlcmJvdC52MS5HZXRTdG9yYWdlUmVzcG9uc2USSQoKU2V0U3RvcmFnZRIcLndlcmJvdC52MS5TZXRTdG9yYWdlUmVxdWVzdBodLndlcmJvdC52MS5TZXRTdG9yYWdlUmVzcG9uc2USUgoNRGVsZXRlU3RvcmFnZRIfLndlcmJvdC52MS5EZWxldGVTdG9yYWdlUmVxdWVzdBogLndlcmJvdC52MS5EZWxldGVTdG9yYWdlUmVzcG9uc2VCmAEKDWNvbS53ZXJib3QudjFCEU9yZ2FuaXphdGlvblByb3RvUAFaL2dpdGh1Yi5jb20vd2VyYm90L3dlcmJvdC9nZW4vd2VyYm90L3YxO3dlcmJvdHYxogIDV1hYqgIJV2VyYm90LlYxygIJV2VyYm90XFYx4gIVV2VyYm90XFYxXEdQQk1ldGFkYXRh6gIKV2VyYm90OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
+  fileDesc("Chx3ZXJib3QvdjEvb3JnYW5pemF0aW9uLnByb3RvEgl3ZXJib3QudjEiNQoZQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBIYCgRuYW1lGAEgASgJQgq6SAdyBRABGIABIksKGkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEi0KDG9yZ2FuaXphdGlvbhgBIAEoCzIXLndlcmJvdC52MS5Pcmdhbml6YXRpb24i+gEKCU9yZ0RvbWFpbhIKCgJpZBgBIAEoCRIOCgZkb21haW4YAiABKAkSDQoFdG9rZW4YAyABKAkSLwoLdmVyaWZpZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNoZWNrZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDW1pc3Npbmdfc2luY2UYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3REb21haW5zUmVxdWVzdCI8ChNMaXN0RG9tYWluc1Jlc3BvbnNlEiUKB2RvbWFpbnMYASADKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIiwKEEFkZERvbWFpblJlcXVlc3QSGAoGZG9tYWluGAEgASgJQgi6SAVyAxj9ASI5ChFBZGREb21haW5SZXNwb25zZRIkCgZkb21haW4YASABKAsyFC53ZXJib3QudjEuT3JnRG9tYWluIisKE1ZlcmlmeURvbWFpblJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIjwKFFZlcmlmeURvbWFpblJlc3BvbnNlEiQKBmRvbWFpbhgBIAEoCzIULndlcmJvdC52MS5PcmdEb21haW4iKwoTRGVsZXRlRG9tYWluUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiFgoURGVsZXRlRG9tYWluUmVzcG9uc2UiwwEKCk9yZ1N0b3JhZ2USEAoIZW5kcG9pbnQYASABKAkSDgoGYnVja2V0GAIgASgJEg4KBnByZWZpeBgDIAEoCRIOCgZyZWdpb24YBCABKAkSEgoKYWNjZXNzX2tleRgFIAEoCRIvCgt2ZXJpZmllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiEwoRR2V0U3RvcmFnZVJlcXVlc3QiVQoSR2V0U3RvcmFnZVJlc3BvbnNlEiYKB3N0b3JhZ2UYASABKAsyFS53ZXJib3QudjEuT3JnU3RvcmFnZRIXCg9yZWNvcmRpbmdzX2xlZnQYAiABKAMivgEKEVNldFN0b3JhZ2VSZXF1ZXN0EhoKCGVuZHBvaW50GAEgASgJQgi6SAVyAxj/ARIXCgZidWNrZXQYAiABKAlCB7pIBHICGD8SGAoGcHJlZml4GAMgASgJQgi6SAVyAxiAAhIXCgZyZWdpb24YBCABKAlCB7pIBHICGEASHAoKYWNjZXNzX2tleRgFIAEoCUIIukgFcgMYgAESIwoRc2VjcmV0X2FjY2Vzc19rZXkYBiABKAlCCLpIBXIDGIAIIm8KElNldFN0b3JhZ2VSZXNwb25zZRImCgdzdG9yYWdlGAEgASgLMhUud2VyYm90LnYxLk9yZ1N0b3JhZ2USFwoPcmVjb3JkaW5nc19sZWZ0GAIgASgDEhgKEHRlc3Rfb2JqZWN0X2xlZnQYAyABKAgiFgoURGVsZXRlU3RvcmFnZVJlcXVlc3QiMAoVRGVsZXRlU3RvcmFnZVJlc3BvbnNlEhcKD3JlY29yZGluZ3NfbGVmdBgBIAEoAyL0AQoJT3JnRXhwb3J0EgoKAmlkGAEgASgJEg4KBnN0YXR1cxgCIAEoCRINCgVieXRlcxgDIAEoAxIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxyZXF1ZXN0ZWRfYnkYBiABKAkSFAoMZG93bmxvYWRfdXJsGAcgASgJEhoKEnNraXBwZWRfcmVjb3JkaW5ncxgIIAEoBRIUCgxmYWlsdXJlX2NvZGUYCSABKAkiFAoSU3RhcnRFeHBvcnRSZXF1ZXN0IjsKE1N0YXJ0RXhwb3J0UmVzcG9uc2USJAoGZXhwb3J0GAEgASgLMhQud2VyYm90LnYxLk9yZ0V4cG9ydCIoChBHZXRFeHBvcnRSZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASI5ChFHZXRFeHBvcnRSZXNwb25zZRIkCgZleHBvcnQYASABKAsyFC53ZXJib3QudjEuT3JnRXhwb3J0IhQKEkxpc3RFeHBvcnRzUmVxdWVzdCI8ChNMaXN0RXhwb3J0c1Jlc3BvbnNlEiUKB2V4cG9ydHMYASADKAsyFC53ZXJib3QudjEuT3JnRXhwb3J0MrADChNPcmdhbml6YXRpb25TZXJ2aWNlEmEKEkNyZWF0ZU9yZ2FuaXphdGlvbhIkLndlcmJvdC52MS5DcmVhdGVPcmdhbml6YXRpb25SZXF1ZXN0GiUud2VyYm90LnYxLkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlEkwKC0xpc3REb21haW5zEh0ud2VyYm90LnYxLkxpc3REb21haW5zUmVxdWVzdBoeLndlcmJvdC52MS5MaXN0RG9tYWluc1Jlc3BvbnNlEkYKCUFkZERvbWFpbhIbLndlcmJvdC52MS5BZGREb21haW5SZXF1ZXN0Ghwud2VyYm90LnYxLkFkZERvbWFpblJlc3BvbnNlEk8KDFZlcmlmeURvbWFpbhIeLndlcmJvdC52MS5WZXJpZnlEb21haW5SZXF1ZXN0Gh8ud2VyYm90LnYxLlZlcmlmeURvbWFpblJlc3BvbnNlEk8KDERlbGV0ZURvbWFpbhIeLndlcmJvdC52MS5EZWxldGVEb21haW5SZXF1ZXN0Gh8ud2VyYm90LnYxLkRlbGV0ZURvbWFpblJlc3BvbnNlMv0BChFPcmdTdG9yYWdlU2VydmljZRJJCgpHZXRTdG9yYWdlEhwud2VyYm90LnYxLkdldFN0b3JhZ2VSZXF1ZXN0Gh0ud2VyYm90LnYxLkdldFN0b3JhZ2VSZXNwb25zZRJJCgpTZXRTdG9yYWdlEhwud2VyYm90LnYxLlNldFN0b3JhZ2VSZXF1ZXN0Gh0ud2VyYm90LnYxLlNldFN0b3JhZ2VSZXNwb25zZRJSCg1EZWxldGVTdG9yYWdlEh8ud2VyYm90LnYxLkRlbGV0ZVN0b3JhZ2VSZXF1ZXN0GiAud2VyYm90LnYxLkRlbGV0ZVN0b3JhZ2VSZXNwb25zZTL2AQoQT3JnRXhwb3J0U2VydmljZRJMCgtTdGFydEV4cG9ydBIdLndlcmJvdC52MS5TdGFydEV4cG9ydFJlcXVlc3QaHi53ZXJib3QudjEuU3RhcnRFeHBvcnRSZXNwb25zZRJGCglHZXRFeHBvcnQSGy53ZXJib3QudjEuR2V0RXhwb3J0UmVxdWVzdBocLndlcmJvdC52MS5HZXRFeHBvcnRSZXNwb25zZRJMCgtMaXN0RXhwb3J0cxIdLndlcmJvdC52MS5MaXN0RXhwb3J0c1JlcXVlc3QaHi53ZXJib3QudjEuTGlzdEV4cG9ydHNSZXNwb25zZUKYAQoNY29tLndlcmJvdC52MUIRT3JnYW5pemF0aW9uUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_werbot_v1_user]);
 
 /**
  * @generated from message werbot.v1.CreateOrganizationRequest
@@ -444,6 +444,175 @@ export const DeleteStorageResponseSchema: GenMessage<DeleteStorageResponse> = /*
   messageDesc(file_werbot_v1_organization, 17);
 
 /**
+ * @generated from message werbot.v1.OrgExport
+ */
+export type OrgExport = Message<"werbot.v1.OrgExport"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * pending, running, ready, failed, expired
+   *
+   * @generated from field: string status = 2;
+   */
+  status: string;
+
+  /**
+   * size in the storage, encrypted; 0 until the export is ready
+   *
+   * @generated from field: int64 bytes = 3;
+   */
+  bytes: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 4;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * end of the download; unset until the export is ready
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 5;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * user id; empty: the user was deleted
+   *
+   * @generated from field: string requested_by = 6;
+   */
+  requestedBy: string;
+
+  /**
+   * Path for GET with the session cookie of an owner; other credentials are
+   * refused. Empty unless the export is ready.
+   *
+   * @generated from field: string download_url = 7;
+   */
+  downloadUrl: string;
+
+  /**
+   * More than 0: the export is NOT complete. This many recordings are not in the
+   * archive; its manifest.json lists them with the reasons. Known once the
+   * export is ready.
+   *
+   * @generated from field: int32 skipped_recordings = 8;
+   */
+  skippedRecordings: number;
+
+  /**
+   * Why a failed export failed: timeout, too_large, key_lost, interrupted, failed
+   * or an S3 error code. Empty with any other status.
+   *
+   * @generated from field: string failure_code = 9;
+   */
+  failureCode: string;
+};
+
+/**
+ * Describes the message werbot.v1.OrgExport.
+ * Use `create(OrgExportSchema)` to create a new message.
+ */
+export const OrgExportSchema: GenMessage<OrgExport> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 18);
+
+/**
+ * @generated from message werbot.v1.StartExportRequest
+ */
+export type StartExportRequest = Message<"werbot.v1.StartExportRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.StartExportRequest.
+ * Use `create(StartExportRequestSchema)` to create a new message.
+ */
+export const StartExportRequestSchema: GenMessage<StartExportRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 19);
+
+/**
+ * @generated from message werbot.v1.StartExportResponse
+ */
+export type StartExportResponse = Message<"werbot.v1.StartExportResponse"> & {
+  /**
+   * @generated from field: werbot.v1.OrgExport export = 1;
+   */
+  export?: OrgExport | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.StartExportResponse.
+ * Use `create(StartExportResponseSchema)` to create a new message.
+ */
+export const StartExportResponseSchema: GenMessage<StartExportResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 20);
+
+/**
+ * @generated from message werbot.v1.GetExportRequest
+ */
+export type GetExportRequest = Message<"werbot.v1.GetExportRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message werbot.v1.GetExportRequest.
+ * Use `create(GetExportRequestSchema)` to create a new message.
+ */
+export const GetExportRequestSchema: GenMessage<GetExportRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 21);
+
+/**
+ * @generated from message werbot.v1.GetExportResponse
+ */
+export type GetExportResponse = Message<"werbot.v1.GetExportResponse"> & {
+  /**
+   * @generated from field: werbot.v1.OrgExport export = 1;
+   */
+  export?: OrgExport | undefined;
+};
+
+/**
+ * Describes the message werbot.v1.GetExportResponse.
+ * Use `create(GetExportResponseSchema)` to create a new message.
+ */
+export const GetExportResponseSchema: GenMessage<GetExportResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 22);
+
+/**
+ * @generated from message werbot.v1.ListExportsRequest
+ */
+export type ListExportsRequest = Message<"werbot.v1.ListExportsRequest"> & {
+};
+
+/**
+ * Describes the message werbot.v1.ListExportsRequest.
+ * Use `create(ListExportsRequestSchema)` to create a new message.
+ */
+export const ListExportsRequestSchema: GenMessage<ListExportsRequest> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 23);
+
+/**
+ * @generated from message werbot.v1.ListExportsResponse
+ */
+export type ListExportsResponse = Message<"werbot.v1.ListExportsResponse"> & {
+  /**
+   * @generated from field: repeated werbot.v1.OrgExport exports = 1;
+   */
+  exports: OrgExport[];
+};
+
+/**
+ * Describes the message werbot.v1.ListExportsResponse.
+ * Use `create(ListExportsResponseSchema)` to create a new message.
+ */
+export const ListExportsResponseSchema: GenMessage<ListExportsResponse> = /*@__PURE__*/
+  messageDesc(file_werbot_v1_organization, 24);
+
+/**
  * The caller's organization and new ones. Email domains: owner and admin
  * only. A domain counts once the organization proved it with a DNS TXT
  * record: "_werbot-challenge.<domain>" holding "werbot-verify=<token>".
@@ -547,4 +716,44 @@ export const OrgStorageService: GenService<{
   },
 }> = /*@__PURE__*/
   serviceDesc(file_werbot_v1_organization, 1);
+
+/**
+ * Exports of the data of the organization: a tar.gz archive with its tables,
+ * audit log and recordings, without stored secrets. Owner only.
+ *
+ * @generated from service werbot.v1.OrgExportService
+ */
+export const OrgExportService: GenService<{
+  /**
+   * Queues an export. Needs a fresh second factor. One export in 24 hours,
+   * failed ones do not count: ResourceExhausted "next export possible at
+   * <RFC 3339 time in UTC>: too many requests".
+   *
+   * @generated from rpc werbot.v1.OrgExportService.StartExport
+   */
+  startExport: {
+    methodKind: "unary";
+    input: typeof StartExportRequestSchema;
+    output: typeof StartExportResponseSchema;
+  },
+  /**
+   * @generated from rpc werbot.v1.OrgExportService.GetExport
+   */
+  getExport: {
+    methodKind: "unary";
+    input: typeof GetExportRequestSchema;
+    output: typeof GetExportResponseSchema;
+  },
+  /**
+   * The newest 100 exports, the newest first.
+   *
+   * @generated from rpc werbot.v1.OrgExportService.ListExports
+   */
+  listExports: {
+    methodKind: "unary";
+    input: typeof ListExportsRequestSchema;
+    output: typeof ListExportsResponseSchema;
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_werbot_v1_organization, 2);
 

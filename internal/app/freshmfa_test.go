@@ -87,6 +87,7 @@ func TestFreshMFAProcedures(t *testing.T) {
 		werbotv1connect.OrganizationServiceDeleteDomainProcedure,
 		werbotv1connect.OrgStorageServiceSetStorageProcedure,
 		werbotv1connect.OrgStorageServiceDeleteStorageProcedure,
+		werbotv1connect.OrgExportServiceStartExportProcedure,
 		werbotv1connect.InstanceServiceCreateOrganizationProcedure,
 		werbotv1connect.InstanceServiceUpdateInstanceSettingsProcedure,
 		werbotv1connect.InstanceServiceDeleteUserProcedure,
