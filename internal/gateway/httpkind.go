@@ -14,6 +14,11 @@ import (
 // none.
 const HTTPIdleTimeout = time.Hour
 
+// ApprovalMark names the approval an answer of the gateway asks for or was
+// refused by, for a client that gets no body (HEAD). It counts only beside
+// AnswerMark.
+const ApprovalMark = "Werbot-Approval"
+
 // Causes a front cancels the context of an http session with: the user
 // logged out (end reason "logout"), or the app session ended on the server
 // (end reason "access_revoked").

@@ -28,6 +28,8 @@ type answerMask struct {
 	buffer *answerBuffer   // of the session
 	hidden *secretSet      // of the request, set by of
 	held   *int64          // the bytes of buffer the request has, set by of
+
+	stream func(*http.Response) StreamMode // Config.Stream; nil: every answer is held whole
 }
 
 func newAnswerMask(paths []string, h gateway.SessionHooks) *answerMask {
@@ -91,10 +93,13 @@ func (m *answerMask) apply(resp *http.Response) error {
 	if err != nil {
 		return err
 	}
-	switch {
-	case frames(mt, resp):
+	if frames(mt, resp) {
 		return nil
-	case strings.Contains(mt, "json"):
+	}
+	if mode := m.streamMode(resp); mode != StreamNone {
+		return m.streamed(resp, mt, mode)
+	}
+	if strings.Contains(mt, "json") {
 		return m.replace(resp, m.filtered(resp, true, m.json))
 	}
 	if head := binaryHead(mt, resp); head != nil {

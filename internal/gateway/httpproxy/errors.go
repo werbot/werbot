@@ -25,16 +25,11 @@ type ErrorBody struct {
 	ApprovalURL string   `json:"approval_url,omitempty"`
 }
 
-// approvalHeader names the approval of an answer of the gateway, as ErrorBody
-// does, for a client that gets no body (HEAD). It counts only beside
-// gateway.AnswerMark.
-const approvalHeader = "Werbot-Approval"
-
 // dropMark deletes the application's copies of gateway.AnswerMark and
-// approvalHeader from h.
+// gateway.ApprovalMark from h.
 func dropMark(h http.Header) {
 	for k := range h {
-		if matchName(k, gateway.AnswerMark) || matchName(k, approvalHeader) {
+		if matchName(k, gateway.AnswerMark) || matchName(k, gateway.ApprovalMark) {
 			delete(h, k)
 		}
 	}
@@ -49,7 +44,7 @@ func writeText(w http.ResponseWriter, status int, text string) {
 func writeError(w http.ResponseWriter, status int, b ErrorBody) {
 	w.Header().Set(gateway.AnswerMark, gateway.GatewayMark)
 	if b.ApprovalID != "" {
-		w.Header().Set(approvalHeader, b.ApprovalID)
+		w.Header().Set(gateway.ApprovalMark, b.ApprovalID)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

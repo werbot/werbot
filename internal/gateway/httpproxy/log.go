@@ -2,6 +2,7 @@ package httpproxy
 
 import (
 	"cmp"
+	"errors"
 	"io"
 	"net/http"
 	"sync"
@@ -77,7 +78,8 @@ func (w *countWriter) Write(p []byte) (int, error) {
 func (w *countWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // watchBody marks the request truncated when the upstream's body breaks
-// before its end and the client is still there. Close masks the trailers as
+// before its end and the client is still there, or with why a streamed answer
+// ends at a part that is not passed on. Close masks the trailers as
 // the headers are and drops the mark from them: they are complete then, and
 // ReverseProxy copies them after it.
 type watchBody struct {
@@ -88,7 +90,12 @@ type watchBody struct {
 
 func (b *watchBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
-	if err != nil && err != io.EOF && b.resp.Request.Context().Err() == nil {
+	if err == nil || err == io.EOF {
+		return n, err
+	}
+	if refused, ok := errors.AsType[refusedAnswer](err); ok {
+		b.in.err = b.in.hidden.text(refused.Error())
+	} else if b.resp.Request.Context().Err() == nil {
 		b.in.err = errTruncated
 	}
 	return n, err
@@ -135,6 +142,9 @@ func (p *Proxy) logRequest(r *http.Request, in *inbound, rl *requestLog) {
 	e.Host, e.Query = dbproxy.LogText(p.secrets.text(r.Host)), dbproxy.LogText(p.secrets.text(maskQuery(r.URL.RawQuery)))
 	e.Status, e.RespBytes, e.Error = cmp.Or(rl.w.status, http.StatusOK), rl.w.n, in.err
 	e.DurationUS = max(1, time.Since(rl.start).Microseconds())
+	if in.approved {
+		e.Approval = in.verdict.ApprovalID
+	}
 	if in.denied {
 		e.Decision = "deny"
 	}
@@ -148,7 +158,17 @@ func (p *Proxy) logRequest(r *http.Request, in *inbound, rl *requestLog) {
 			e.Body = logBody(p.secrets, p.cfg.MaskJSON, r.Header.Get("Content-Type"), head)
 		}
 	}
+	if p.cfg.Annotate != nil {
+		e = p.annotated(r, e)
+	}
 	p.guard.Log(e)
+}
+
+// annotated is e as Annotate leaves it; its own function, so the line of a proxy
+// without Annotate does not move to the heap for it.
+func (p *Proxy) annotated(r *http.Request, e dbproxy.Entry) dbproxy.Entry {
+	p.cfg.Annotate(r, &e)
+	return e
 }
 
 // operationText is the text the writer classifies the line of r by: the

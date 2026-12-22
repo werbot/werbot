@@ -106,13 +106,17 @@ func (m *answerMask) filtered(resp *http.Response, jsonLike bool, mask func([]by
 		case errors.Is(err, errUnreadable):
 			return nil, unmaskable(m.format(resp))
 		case err != nil:
-			return nil, refusedAnswer("werbot: " + err.Error()) // the text is the gateway's own
+			return nil, filterFailure(err)
 		case int64(len(b)) > m.limit: // the filter may make it longer
 			return nil, overLimit(m.limit)
 		}
 		return b, nil
 	}
 }
+
+// filterFailure refuses an answer the output filter failed on with err, whose text
+// is the gateway's own.
+func filterFailure(err error) error { return refusedAnswer("werbot: " + err.Error()) }
 
 // filterText is the text b through the filter: as JSON when it is JSON, else as
 // one cell. Only UTF-8 is text the filter can read. A text that begins like JSON

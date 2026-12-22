@@ -22,7 +22,8 @@ type Entry struct {
 	Rows, Bytes, DurationUS   int64
 	Error                     string
 	SHA256                    string // hex; of a whole file transfer
-	// The http request line (kind "request" of a site session): the client's
+	// The http request line (kind "request" of a site session) and the line of
+	// the start of an answer without an end (kind "stream_start"): the client's
 	// Host, the path as the proxy used it, the query with its values masked,
 	// the answer's status, the bytes of both bodies, the WebSocket frames of
 	// each direction and the request body when the session logs bodies.
@@ -31,9 +32,21 @@ type Entry struct {
 	ReqBytes, RespBytes       int64
 	FramesIn, FramesOut       int64
 	Body                      string
+	// Impersonated is whom a request acts as at an upstream that lets the
+	// session's credential act for others; Approval is the id of the approval a
+	// request went out on. Both are the gateway's own values (see redacted).
+	Impersonated *Impersonation
+	Approval     string
 	// Full is the operation text the writer classifies when Classes is
 	// empty and Text is a cut of it; never written.
 	Full string
+}
+
+// Impersonation is the user, its id and the groups a request acts as upstream.
+type Impersonation struct {
+	User   string   `json:"user"`
+	UID    string   `json:"uid,omitempty"`
+	Groups []string `json:"groups,omitempty"`
 }
 
 // line is the querylog JSON of an Entry, keys in format order. t and kind
@@ -69,12 +82,16 @@ type line struct {
 	FramesIn   int64    `json:"frames_in,omitempty"`
 	FramesOut  int64    `json:"frames_out,omitempty"`
 	Body       string   `json:"body,omitempty"`
+
+	// of a request that acts as another identity, and of an approved one
+	Impersonated *Impersonation `json:"impersonated,omitempty"`
+	Approval     string         `json:"approval,omitempty"`
 }
 
 // MarshalJSON writes the querylog line: t in seconds to the microsecond, the
-// text under "command" for command, request, tool_call and file, else under
-// "sql"; the statement name cut by LogText; empty fields other than t and
-// kind are left out.
+// text under "command" for command, request, stream_start, tool_call and file,
+// else under "sql"; the statement name cut by LogText; empty fields other than
+// t and kind are left out.
 func (e Entry) MarshalJSON() ([]byte, error) {
 	l := line{
 		T: float64(e.T.Round(time.Microsecond).Microseconds()) / 1e6, Kind: e.Kind, DB: e.DB, Params: e.Params,
@@ -82,9 +99,10 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 		Rows: e.Rows, Bytes: e.Bytes, DurationUS: e.DurationUS, Error: e.Error, SHA256: e.SHA256,
 		Method: e.Method, Host: e.Host, Path: e.Path, Query: e.Query, Status: e.Status,
 		ReqBytes: e.ReqBytes, RespBytes: e.RespBytes, FramesIn: e.FramesIn, FramesOut: e.FramesOut, Body: e.Body,
+		Impersonated: e.Impersonated, Approval: e.Approval,
 	}
 	switch e.Kind {
-	case "command", "request", "tool_call", "file":
+	case "command", "request", "stream_start", "tool_call", "file":
 		l.Command = e.Text
 	default:
 		l.SQL = e.Text
@@ -95,7 +113,9 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 // redacted is e with redact applied to the texts a user or the database
 // wrote: the operation text, the statement name, the parameters, the
 // database, the tables (new slices), the error and the http host, path,
-// query and body.
+// query and body. Impersonated and Approval stay as they are: the gateway takes
+// them from the session, the configuration and the server, never from a client
+// or the credential, and a cut login would name another user.
 //
 // ponytail: a value cut by the 4096-byte journal bound keeps its head;
 // redact before the cut if a credential longer than a line tail matters.

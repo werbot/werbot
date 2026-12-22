@@ -14,6 +14,10 @@ type Config struct {
 	Upstream  *url.URL    // from site.Upstream: https, http or h2c, with an explicit port
 	TLS       *tls.Config // of an https upstream (UpstreamTLS); nil: verified against the system roots
 	Injection Injection
+	// Transport carries the requests in place of a transport of the proxy: it
+	// must connect through the session's Dial itself, set Response.Request as
+	// http.Transport does, and it is the caller's to close. TLS is not used then.
+	Transport http.RoundTripper
 	// JWT sets JWTHeader ("" is AssertionHeader) to the value of Assertion on
 	// every request, in Authorization as a bearer token; an Assertion error
 	// answers 503 without calling the upstream.
@@ -50,6 +54,16 @@ type Config struct {
 	// keys named password, secret, token or key and the session's credential
 	// values masked, and the fields of MaskJSON; at most MaxLogBody).
 	LogBodies bool
+	// Annotate may change the querylog line of a request before it is written: it
+	// runs once per request, when its answer is done, on the goroutine that serves
+	// r. nil: the line is written as it is.
+	Annotate func(r *http.Request, e *dbproxy.Entry)
+	// Stream says how an answer passes the masking and the output filter; it is
+	// asked before the body is read, and only in a session that has one of them:
+	// without them every answer streams as it is. An answer of a type the mode does
+	// not read is refused, so an error answer of another type needs StreamNone.
+	// nil: every answer is held whole.
+	Stream func(*http.Response) StreamMode
 	// AllowWebSocket lets a WebSocket upgrade through (site allow_websocket);
 	// without it the upgrade is refused before the upstream is called.
 	AllowWebSocket bool

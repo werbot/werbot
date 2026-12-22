@@ -54,9 +54,9 @@ type Proxy struct {
 }
 
 // New is the proxy of s to cfg.Upstream. Every connection to the upstream
-// goes through s.Dial (the pipeline's guarded dialer, 10 s timeout); a
-// session without one or without a Guard is refused. The error never contains
-// the credential.
+// goes through s.Dial (the pipeline's guarded dialer, 10 s timeout), unless
+// cfg.Transport carries the requests; a session without one or without a Guard
+// is refused. The error never contains the credential.
 func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 	if s.Dial == nil {
 		return nil, errors.New("httpproxy: the session has no dialer")
@@ -76,17 +76,13 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 	if err != nil {
 		return nil, err
 	}
-	tr := &http.Transport{
-		DialContext: s.Dial, TLSClientConfig: cfg.TLS,
-		MaxIdleConnsPerHost: 16, IdleConnTimeout: 90 * time.Second, Protocols: protocols,
-	}
 	if target.Port() == site.DefaultPort(target.Scheme) { // Host without the default port; the dial adds it back
 		target.Host = strings.TrimSuffix(target.Host, ":"+target.Port())
 	}
-	p := &Proxy{cfg: cfg, target: &target, canon: strings.Trim(target.Path, "/") != "", origin: originOf(&target), inj: inj, tr: tr,
+	p := &Proxy{cfg: cfg, target: &target, canon: strings.Trim(target.Path, "/") != "", origin: originOf(&target), inj: inj,
 		strip: slices.AppendSeq(slices.Clone(cfg.StripExtra), maps.Keys(inj.set)),
 		guard: cfg.Guard, t0: time.Now(), secrets: newSecretSet(cfg, inj.cookies),
-		answers: newAnswerMask(cfg.MaskJSON, cfg.Hooks)}
+		answers: newAnswerMask(cfg.MaskJSON, cfg.Hooks).streaming(cfg.Stream)}
 	if p.hidden = &p.secrets; !p.agent() {
 		p.hidden = p.secrets.cookiesOnly()
 	}
@@ -94,11 +90,24 @@ func New(s *gateway.Session, cfg Config) (*Proxy, error) {
 		p.clientIP = s.ClientIP.String()
 	}
 	p.rp = &httputil.ReverseProxy{
-		Rewrite: p.rewrite, Transport: tr, FlushInterval: -1,
+		Rewrite: p.rewrite, Transport: p.transport(s.Dial, protocols), FlushInterval: -1,
 		ModifyResponse: p.modifyResponse, ErrorHandler: failed,
 		ErrorLog: log.New(io.Discard, "", 0), // the proxy does not log; errors answer 502
 	}
 	return p, nil
+}
+
+// transport is Config.Transport or, without one, a transport of the proxy that
+// connects through dial: tr, which Close closes.
+func (p *Proxy) transport(dial func(ctx context.Context, network, address string) (net.Conn, error), protocols *http.Protocols) http.RoundTripper {
+	if p.cfg.Transport != nil {
+		return p.cfg.Transport
+	}
+	p.tr = &http.Transport{
+		DialContext: dial, TLSClientConfig: p.cfg.TLS,
+		MaxIdleConnsPerHost: 16, IdleConnTimeout: 90 * time.Second, Protocols: protocols,
+	}
+	return p.tr
 }
 
 // agent reports whether the session is an agent's.
@@ -260,9 +269,11 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	return nil
 }
 
-// Close closes the idle upstream connections and the Guard.
+// Close closes the idle connections of the proxy's own transport and the Guard.
 func (p *Proxy) Close() error {
-	p.tr.CloseIdleConnections()
+	if p.tr != nil {
+		p.tr.CloseIdleConnections()
+	}
 	p.guard.Close()
 	return nil
 }
