@@ -185,9 +185,9 @@ One recording that cannot be read does not stop the export. Werbot leaves it out
 
 ### Start and download
 
-Starting an export needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). Werbot makes the export in the background, which can take hours; you can leave the page. One export is possible in 24 hours, counted from the start of the last one. An export that failed does not count. The page shows the time of the next possible start, and the API answers `next export possible at <time>: too many requests`.
+Starting an export needs a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions). Werbot makes the export in the background, which can take hours; you can leave the page. An organization makes one export at a time: while one is waiting or running, however long, the button is closed and the API answers `an export of the organization is not finished yet`. After that one export is possible in 24 hours, counted from the start of the last one. An export that failed does not count. The page shows the time of the next possible start, and the API answers `next export possible at <time>: too many requests`.
 
-A ready export can be downloaded for 7 days, by any owner, as often as needed. Each download needs a fresh second factor too:
+A ready export can be downloaded for 7 days or until a newer one [replaces](#a-new-export-replaces-the-earlier-one) it, by any owner, as often as needed. Each download needs a fresh second factor too:
 
 - The page asks for the factor when the last one is more than 5 minutes old, then the browser gets the file. Starting the same download again later asks again.
 - A download that runs goes on, however long it takes. It ends when the client takes no data for 5 minutes, and when the server that sends it stops.
@@ -199,13 +199,26 @@ The server answers 503 with `the export cannot be read now` while the storage do
 
 Two answers with the status 500 do not go away when you try again: `the data key of this export is lost` ([restore the key](#restore-a-lost-key); when it was replaced for good, make a new export) and `the stored export is damaged or missing` (make a new export). The browser shows only that the download failed; the text is in the answer, and the cause is in the server log as `organization export: download failed`.
 
-The start, the end and each download are in the audit log as `org_export.start`, `org_export.ready` or `org_export.failed`, and `org_export.download`. `org_export.ready` and `org_export.download` have `complete` and the number of skipped recordings.
+The start, the end and each download are in the audit log as `org_export.start`, `org_export.ready` or `org_export.failed`, and `org_export.download`; `org_export.replaced` is written for an export whose place a newer one took. `org_export.ready` and `org_export.download` have `complete` and the number of skipped recordings.
+
+### A new export replaces the earlier one
+
+At most two exports of an organization are ready at a time: the one that became ready last, and an earlier one if fewer recordings are missing in it. When a new export becomes ready, Werbot compares it with the ready ones:
+
+- The earlier export is replaced when the new one skipped the same number of recordings or fewer.
+- An earlier export that skipped fewer recordings than the new one stays, until its 7 days are over or a later export is as good. Of several such exports only the one with the fewest skipped recordings stays.
+
+A replaced export is shown as **Replaced** with the start time of the export that took its place, and cannot be downloaded any more. An export that fails or is still running replaces nothing.
+
+**Download an export that you want to keep before you start the next one.** The new one is no copy of the old one plus the news: recordings, audit events and queries that retention deleted in between are only in the old one. The number of skipped recordings does not count them.
+
+A download that runs while its export is replaced either ends with the whole file or breaks off with an error.
 
 ### Where it is stored
 
 The export goes to the storage that new recordings of the organization go to: that of the installation, or the [own bucket](#own-recording-bucket). Its object key is `<export id>/export.tar.gz` under `orgs/<organization id>/exports/`, or under `<prefix><organization id>/exports/` in an own bucket. It is encrypted with a key derived from the data key of the organization, so the file cannot be read straight from the storage. The size on the page is that of the encrypted file.
 
-After 7 days the export is **Expired** and Werbot deletes its file, normally within an hour. A file that a default retention of the bucket locks stays until the lock ends. A file in an own bucket that was changed or removed stays there: Werbot does not delete it.
+After 7 days the export is **Expired** and Werbot deletes its file, normally within an hour. The file of a replaced export goes the same way, normally sooner. A file that a default retention of the bucket locks stays until the lock ends. A file in an own bucket that was changed or removed stays there: Werbot does not delete it.
 
 A server that is killed during the upload can leave parts of it in an S3 bucket, where no list of objects shows them. Add the lifecycle rule for incomplete uploads to an own bucket too ([scaling.md](scaling.md#session-recordings)).
 
@@ -214,15 +227,17 @@ A server that is killed during the upload can leave parts of it in an S3 bucket,
 - An attempt may take 6 hours.
 - `manifest.json` may have 64 MiB, which is enough for about 400,000 recordings.
 - In an S3 storage the encrypted file may have 312 GiB (10,000 parts of 32 MiB).
-- The server that makes the export needs free space in `WERBOT_DATA_DIR` for the largest table, the largest month of events or the largest recording of the organization, not for the whole archive ([scaling.md](scaling.md#postgresql)).
+- The server that makes the export needs free space in `WERBOT_DATA_DIR` for the largest table, the largest month of events or the largest recording of the organization, uncompressed.
+- Without an S3 storage the archives lie in `WERBOT_DATA_DIR` too, on the same disk as the recordings of all organizations. An archive is about as large as all recordings of the organization together. The disk needs room for up to three of each organization that exports: two ready ones and the one that is being written. A replaced one can stay beside them for up to an hour. Use S3 for the recordings of an installation whose organizations export a lot ([scaling.md](scaling.md#disk-space-for-exports)).
 
-An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hours, from the beginning. An attempt that was too slow or too large is not made again. Then the export is **Failed** with one of these codes:
+An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hours, from the beginning. An attempt that was too slow or too large, or that filled the disk, is not made again. Then the export is **Failed** with one of these codes:
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `too_slow` | An attempt took more than 6 hours | A new export would most likely take as long. A shorter retention of recordings makes it smaller |
 | `timeout` | The storage did not answer in time | Check the storage, then start a new export |
 | `too_large` | The archive is over one of the limits above | A shorter retention of recordings makes the next export smaller |
+| `disk_full` | The disk of the server is full. What was written of this export is deleted | Ask the operator to free space or to set up S3 for the recordings, then start a new export |
 | `key_lost` | The data key of the organization is lost or was replaced | [Restore the key](#restore-a-lost-key) |
 | `interrupted` | The server crashed in the last attempt, or the job was cancelled | Start a new export |
 | `failed` | Anything else | Look for `organization export failed` in the server log |

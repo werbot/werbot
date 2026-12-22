@@ -178,18 +178,35 @@ test('a start closes the dialog and shows the new export', async () => {
 	expect(told()).toEqual([expect.stringMatching(/^success: Export started\./)]);
 });
 
-test('a refused second export tells the time and is no error', async () => {
+test('a refused second start tells why and is no error', async () => {
 	const { model } = await opened();
-	client.startExport.mockRejectedValue(new ConnectError('next export possible at 2026-12-23T10:00:00Z: too many requests', Code.ResourceExhausted));
-	answers(make({ status: 'running' }, 2));
-	await model.start();
-	expect(told()).toEqual([expect.stringMatching(/^neutral: One export a day is possible, the next one at .*2026/)]);
-	expect(model.next).toBeDefined();
+	const refusals = [
+		{ error: new ConnectError('next export possible at 2026-12-23T10:00:00Z: too many requests', Code.ResourceExhausted), now: make({}, 2), says: /^neutral: One export a day is possible, the next one at .*2026/ },
+		{ error: new ConnectError('an export of the organization is not finished yet: failed precondition', Code.FailedPrecondition), now: make({ status: 'running' }, 30), says: /^neutral: An export is not finished yet/ }
+	];
+	for (const { error, now, says } of refusals) {
+		toasts.length = 0;
+		client.startExport.mockRejectedValue(error);
+		answers(now);
+		await model.start();
+		expect(told()).toEqual([expect.stringMatching(says)]);
+		// the new list closes the button for the same reason
+		expect(`neutral: ${model.closed}`).toMatch(says);
+	}
 	toasts.length = 0;
 	client.startExport.mockRejectedValue(down());
 	await model.start();
 	expect(told()[0]).toMatch(/^alert: /);
 	expect(model.busy).toBe(false);
+});
+
+test('no second start while an export waits or runs, however old, and a failed one stops none', async () => {
+	const closed = async (...list: OrgExport[]) => (await opened(...list)).model.closed;
+	for (const status of ['pending', 'running']) for (const hours of [1, 30]) expect(await closed(make({ status }, hours)), `${status} ${hours}`).toMatch(/^An export is not finished yet/);
+	expect(await closed(make({ status: 'failed' }, 1), make({ status: 'running' }, 2))).toMatch(/^An export is not finished yet/);
+	expect(await closed(make({}, 1))).toMatch(/^One export a day/);
+	expect(await closed(make({ status: 'failed' }, 1))).toBe('');
+	expect(await closed(make({}, 30))).toBe('');
 });
 
 // what the server answers to each HEAD of the link, and the downloads the browser began

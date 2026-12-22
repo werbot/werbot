@@ -6,7 +6,7 @@ import { members, orgExports } from '#lib/api.js';
 import { failToast } from '#lib/errors.js';
 import { fmt } from '#lib/format.js';
 import type { OrgExport } from '#lib/gen/werbot/v1/organization_pb.js';
-import { exportLink, isRunning, nextExport, refusedUntil } from '#lib/orgdata/exports.js';
+import { exportLink, isRunning, nextExport, startRefused } from '#lib/orgdata/exports.js';
 import { m } from '#lib/paraglide/messages.js';
 import { requestStepUp } from '#lib/stepup.svelte.js';
 
@@ -26,12 +26,19 @@ export class ExportList {
 	/** the dialog that says what the archive has is open */
 	asking = $state(false);
 
+	private running = $derived(this.list.some(isRunning));
 	private opened = false;
 	// the question in force: an answer to an older one is dropped
 	private turn = 0;
 	private timer?: ReturnType<typeof setTimeout>;
 	// how far the clock of the browser is ahead of the server, whose day counts
 	private ahead = 0;
+
+	/** Why no export can be started now; '' when one can. */
+	get closed(): string {
+		if (this.running) return m.orgdata_export_one_at_a_time();
+		return this.next ? m.orgdata_export_next({ time: fmt(this.next) }) : '';
+	}
 
 	/** Loads the list and keeps it fresh until the returned function runs. */
 	open = () => {
@@ -66,7 +73,7 @@ export class ExportList {
 	private wait() {
 		const now = Date.now() - this.ahead;
 		this.next = nextExport(this.list, now);
-		const pause = this.list.some(isRunning) ? POLL_MS : this.next && Math.min(timestampMs(this.next) - now, LONGEST_MS);
+		const pause = this.running ? POLL_MS : this.next && Math.min(timestampMs(this.next) - now, LONGEST_MS);
 		if (this.opened && pause) this.timer = setTimeout(() => this.read(() => {}), pause);
 	}
 
@@ -80,9 +87,9 @@ export class ExportList {
 			await orgExports.startExport({});
 			toast({ tone: 'success', text: m.orgdata_export_started() });
 		} catch (e) {
-			// another owner was first, or the clock here is ahead: no error
-			const until = refusedUntil(e);
-			if (until) toast({ text: m.orgdata_export_next({ time: fmt(until) }) });
+			// another owner was first: no error
+			const text = startRefused(e);
+			if (text) toast({ text });
 			else failToast(e);
 		}
 		await this.load();

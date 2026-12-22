@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { Banner, Button, Modal, PropertyRow, SettingsCard, Skeleton } from '#lib/ui/index.js';
-	import { fmt, fmtShort } from '#lib/format.js';
+	import { fmtShort } from '#lib/format.js';
 	import LoadFailed from '#lib/LoadFailed.svelte';
 	import { ExportList } from '#lib/orgdata/exportList.svelte.js';
 	import ExportSection from '#lib/orgdata/ExportSection.svelte';
@@ -37,7 +37,7 @@
 				<Button size={40} scheme="g" variant="plain" iconLeft="trash" disabled={model.busy} onclick={model.askRemove}>{m.orgdata_remove()}</Button>
 			{/if}
 			{#if model.owner && exports.loaded && !exports.failed}
-				<Button size={40} variant="fill" iconLeft="archive" disabled={exports.busy || !!exports.next} title={exports.next && m.orgdata_export_next({ time: fmt(exports.next) })} onclick={() => (exports.asking = true)}>{m.orgdata_export_start()}</Button>
+				<Button size={40} variant="fill" iconLeft="archive" disabled={exports.busy || !!exports.closed} title={exports.closed || undefined} onclick={() => (exports.asking = true)}>{m.orgdata_export_start()}</Button>
 			{/if}
 			{#if changeable && model.allowed}
 				<Button size={40} type="submit" form="org-storage" variant="solid" disabled={model.busy}>{m.orgdata_save()}</Button>

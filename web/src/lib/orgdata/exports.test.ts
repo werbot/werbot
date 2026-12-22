@@ -3,7 +3,8 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { expect, test } from 'vitest';
 import { OrgExportSchema } from '#lib/gen/werbot/v1/organization_pb.js';
-import { exportLink, exportStatus, failureText, nextExport, refusedUntil } from './exports';
+import { fmt, fmtShort } from '#lib/format.js';
+import { exportLink, exportStatus, failureText, nextExport, startRefused } from './exports';
 
 const make = (x: MessageInitShape<typeof OrgExportSchema>) => create(OrgExportSchema, x);
 const at = (iso: string) => timestampFromDate(new Date(iso));
@@ -30,12 +31,24 @@ test('the next export is possible a day after the newest one that did not fail',
 	expect(next(['ready', '2026-12-21T11:59:59Z'])).toBeUndefined();
 });
 
-test('the refusal of a second export names its time, and no other error does', () => {
-	const text = 'next export possible at 2026-12-23T10:00:00Z: too many requests';
-	expect(timestampDate(refusedUntil(new ConnectError(text, Code.ResourceExhausted))!).toISOString()).toBe('2026-12-23T10:00:00.000Z');
-	expect(refusedUntil(new ConnectError(text, Code.Unavailable))).toBeUndefined();
-	expect(refusedUntil(new ConnectError('too many requests', Code.ResourceExhausted))).toBeUndefined();
-	expect(refusedUntil(new ConnectError('next export possible at noon: too many requests', Code.ResourceExhausted))).toBeUndefined();
+test('the refusal of a second start says why, and no other error counts as one', () => {
+	const day = 'next export possible at 2026-12-23T10:00:00Z: too many requests';
+	const running = 'an export of the organization is not finished yet: failed precondition';
+	expect(startRefused(new ConnectError(day, Code.ResourceExhausted))).toBe(`One export a day is possible, the next one at ${fmt(at('2026-12-23T10:00:00Z'))}.`);
+	expect(startRefused(new ConnectError(running, Code.FailedPrecondition))).toMatch(/^An export is not finished yet/);
+	for (const [text, code] of [[day, Code.Unavailable], [running, Code.Unavailable], ['too many requests', Code.ResourceExhausted], ['next export possible at noon: too many requests', Code.ResourceExhausted], ['organization suspended: failed precondition', Code.FailedPrecondition]] as const) {
+		expect(startRefused(new ConnectError(text, code)), text).toBe('');
+	}
+});
+
+test('a replaced export says so and by which one, and never looks expired by time', () => {
+	const newer = make({ id: 'n', status: 'ready', createdAt: at('2026-12-22T10:00:00Z') });
+	const old = make({ id: 'o', status: 'expired', replacedBy: 'n' });
+	expect(exportStatus(old, [newer, old])).toEqual({ tone: 'ghost', label: 'Replaced', detail: `Replaced by the export of ${fmtShort(newer.createdAt)}.` });
+	expect(exportStatus(old, [old])).toMatchObject({ label: 'Replaced', detail: 'Replaced by a newer export.' });
+	const incomplete = exportStatus(make({ status: 'expired', replacedBy: 'n', skippedRecordings: 3 }), [newer]);
+	expect(incomplete.label).toBe('Replaced, not complete');
+	expect(incomplete.detail).toMatch(/^Replaced by the export of .*not in the archive: 3.*manifest\.json/);
 });
 
 test('an export without some recordings is never called ready or complete, and says how many', () => {
@@ -58,7 +71,7 @@ test('every other status has a word of its own', () => {
 });
 
 test('a failed export says why and what to do', () => {
-	const words = { too_slow: '6 hours', timeout: 'did not answer', too_large: 'too much data', key_lost: 'encryption key', interrupted: 'cut off', failed: 'server log' };
+	const words = { too_slow: '6 hours', timeout: 'did not answer', too_large: 'too much data', disk_full: 'disk of the server is full', key_lost: 'encryption key', interrupted: 'cut off', failed: 'server log' };
 	for (const [code, part] of Object.entries(words)) {
 		expect(exportStatus(make({ status: 'failed', failureCode: code })).detail, code).toContain(part);
 		expect(failureText(code), code).toMatch(/[Aa]sk the operator|Start a new one/);

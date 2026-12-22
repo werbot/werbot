@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { render } from 'svelte/server';
 import { expect, test, vi } from 'vitest';
+import { fmtShort } from '#lib/format.js';
 import { OrgExportSchema, type OrgExport } from '#lib/gen/werbot/v1/organization_pb.js';
 import { Role } from '#lib/gen/werbot/v1/user_pb.js';
 import Page from '../../routes/(app)/settings/organization/+page.svelte';
@@ -66,9 +67,27 @@ test('the section marks an export that is not complete, and it can be downloaded
 	expect(section(make({ skippedRecordings: 0 }))).not.toContain('Not complete');
 });
 
+test('a replaced export has no link and no date until which it can be downloaded', () => {
+	const until = timestampFromDate(new Date('2027-01-05T12:00:00Z'));
+	const old = make({ id: 'x0', status: 'expired', downloadUrl: '', expiresAt: until, replacedBy: 'x1' });
+	const body = section(make(), old);
+	expect(body).toContain('Replaced by the export of');
+	expect(body.match(/<a /g)).toHaveLength(1);
+	expect(body).not.toContain('Expired');
+	expect(body).not.toContain(fmtShort(until));
+	expect(section(make({ status: 'expired', expiresAt: until }))).toContain(fmtShort(until));
+});
+
+test('the dialog warns that a new export can replace one that is ready, and only then', () => {
+	const dialog = (...list: OrgExport[]) => render(ExportSection, { props: { model: Object.assign(new ExportList(), { asking: true, list }) } }).body;
+	const text = 'can replace an earlier one when it is ready: download that one before';
+	expect(dialog(make())).toContain(text);
+	for (const list of [[], [make({ status: 'expired' })], [make({ status: 'failed' })]]) expect(dialog(...list)).not.toContain(text);
+});
+
 test('the dialog says before the start what the archive has, lacks and allows', () => {
 	const body = render(ExportSection, { props: { model: Object.assign(new ExportList(), { asking: true }) } }).body;
-	for (const part of ['recordings of its sessions that have ended', 'does not have the passwords, private keys and tokens', 'cannot be read is left out', 'marked Not complete', 'for 7 days', 'One export a day']) expect(body).toContain(part);
+	for (const part of ['recordings of its sessions that have ended', 'does not have the passwords, private keys and tokens', 'cannot be read is left out', 'marked Not complete', 'for 7 days, or until a newer one replaces it', 'One export a day']) expect(body).toContain(part);
 });
 
 const startButton = (state: object, role = Role.OWNER) => {
@@ -97,6 +116,7 @@ test('only an owner sees the section and the button, which is closed until the n
 	expect(startButton({}).section).toBe(true);
 	expect(startButton({}).button).not.toMatch(/ disabled/);
 	expect(startButton({ next: AT }).button).toMatch(/ disabled/);
+	expect(startButton({ list: [make({ status: 'running' })] }).button).toMatch(/ disabled[^>]* title="An export is not finished yet|title="An export is not finished yet[^>]* disabled/);
 	expect(startButton({ busy: true }).button).toMatch(/ disabled/);
 	expect(startButton({ loaded: false }).button).toBeUndefined();
 	expect(startButton({ failed: true }).button).toBeUndefined();

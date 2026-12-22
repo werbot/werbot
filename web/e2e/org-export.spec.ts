@@ -139,29 +139,45 @@ test.describe('a real export', () => {
 	});
 });
 
-// an export that lacks recordings, a failed one and an expired one need days or a damaged storage: the answers are made here
-test('a running export turns into one that is not complete, with the number of recordings', async ({ page }) => {
-	const at = (hoursAgo: number) => timestampFromDate(new Date(Date.now() - hoursAgo * 3_600_000));
-	const old: MessageInitShape<typeof OrgExportSchema>[] = [
-		{ id: 'c', status: 'failed', failureCode: 'AccessDenied', createdAt: at(30) },
+// exports that lack recordings, failed, expired or were replaced need days or a damaged storage: the answers are made here
+type Mocked = MessageInitShape<typeof OrgExportSchema>;
+const at = (hoursAgo: number) => timestampFromDate(new Date(Date.now() - hoursAgo * 3_600_000));
+const mockList = (page: Page, exports: () => Mocked[]) => answer(page, `**/${LIST}`, ListExportsResponseSchema, () => ({ exports: exports() }));
+
+test('a running export turns into one that is not complete and replaces the one before', async ({ page }) => {
+	const old: Mocked[] = [
+		{ id: 'c', status: 'failed', failureCode: 'AccessDenied', createdAt: at(60) },
 		{ id: 'd', status: 'expired', bytes: 5_000_000n, skippedRecordings: 2, createdAt: at(400), expiresAt: at(230) }
 	];
-	let newest: MessageInitShape<typeof OrgExportSchema> = { id: 'a', status: 'running', createdAt: at(1) };
+	const before: Mocked = { id: 'b', status: 'ready', bytes: 2_900_000_000n, skippedRecordings: 9, createdAt: at(30), expiresAt: at(-138), downloadUrl: '/api/exports/b' };
+	let newest: Mocked[] = [{ id: 'a', status: 'running', createdAt: at(1) }, before];
 	await loginAsOwner(page);
-	await answer(page, `**/${LIST}`, ListExportsResponseSchema, () => ({ exports: [newest, ...old] }));
+	await mockList(page, () => [...newest, ...old]);
 	await open(page);
 	await expect(rows(page).first().getByText(en.orgdata_export_running, { exact: true })).toBeVisible();
-	await expect(rows(page).getByRole('link')).toHaveCount(0);
-	await expect(rows(page).nth(1).getByText(en.orgdata_export_failed_code.replace('{code}', 'AccessDenied'))).toBeVisible();
-	await expect(rows(page).nth(2).getByText(en.orgdata_export_expired_incomplete)).toBeVisible();
+	await expect(rows(page).first().getByRole('link')).toHaveCount(0);
+	await expect(startButton(page)).toBeDisabled();
+	await expect(page.getByText(en.orgdata_export_one_at_a_time)).toBeVisible();
+	await expect(page.getByText(nextLine)).toHaveCount(0);
+	await expect(rows(page).nth(2).getByText(en.orgdata_export_failed_code.replace('{code}', 'AccessDenied'))).toBeVisible();
+	await expect(rows(page).nth(3).getByText(en.orgdata_export_expired_incomplete)).toBeVisible();
 	await sectionScreen(page, 'running');
 
-	newest = { ...newest, status: 'ready', bytes: 3_000_000_000n, skippedRecordings: 7, expiresAt: at(-167), downloadUrl: '/api/exports/a' };
+	newest = [
+		{ ...newest[0], status: 'ready', bytes: 3_000_000_000n, skippedRecordings: 7, expiresAt: at(-167), downloadUrl: '/api/exports/a' },
+		{ ...before, status: 'expired', downloadUrl: '', replacedBy: 'a' }
+	];
 	const row = rows(page).first();
 	await expect(row.getByText(en.orgdata_export_incomplete, { exact: true })).toBeVisible({ timeout: 15_000 });
 	await expect(row.getByText(missing(7))).toBeVisible();
 	await expect(row.getByText(en.orgdata_export_ready, { exact: true })).toHaveCount(0);
 	await expect(row.getByRole('link')).toHaveAttribute('href', '/api/exports/a');
+	const replaced = rows(page).nth(1);
+	await expect(replaced.getByText(en.orgdata_export_replaced_incomplete, { exact: true })).toBeVisible();
+	await expect(replaced.getByText(en.orgdata_export_replaced_by.split('{time}')[0])).toBeVisible();
+	await expect(replaced.getByText(missing(9))).toBeVisible();
+	await expect(replaced.getByRole('link')).toHaveCount(0);
+	await expect(page.getByText(nextLine)).toBeVisible();
 	await sectionScreen(page, 'incomplete');
 
 	// a narrow screen scrolls the table, not the page
@@ -169,6 +185,20 @@ test('a running export turns into one that is not complete, with the number of r
 	await expect(startButton(page)).toBeVisible();
 	expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 	await sectionScreen(page, 'narrow');
+});
+
+test('the start dialog warns of the export it can replace, without a scroll on a wide and a narrow screen', async ({ page }) => {
+	await loginAsOwner(page);
+	await mockList(page, () => [{ id: 'b', status: 'ready', bytes: 2_900_000_000n, createdAt: at(30), expiresAt: at(-138), downloadUrl: '/api/exports/b' }]);
+	await open(page);
+	await startButton(page).click();
+	const dialog = await fits(page, en.orgdata_export_start);
+	await expect(dialog.getByText(en.orgdata_export_replaces)).toBeVisible();
+	await screen(page, 'replace-dialog');
+	const phone = { width: 390, height: 844 };
+	await page.setViewportSize(phone);
+	await fits(page, en.orgdata_export_start, phone);
+	await screen(page, 'replace-dialog-narrow');
 });
 
 test('an admin sees no exports and a member not even the page', async ({ page, browser }) => {
