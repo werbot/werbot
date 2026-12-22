@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -76,7 +77,7 @@ func (b lockableBucket) LegalHold(ctx context.Context, o recordings.Object, on b
 func fakeBucket(t *testing.T, kind string) (ownBucket, *fakes3.Server) {
 	t.Helper()
 	f := fakes3.New(t)
-	s, err := recstore.NewS3(t.Context(), config.RecordingsS3{Endpoint: f.URL, Bucket: fakes3.Bucket, Region: "us-east-1", AccessKey: "k", SecretKey: "s"}, nil, nil)
+	s, err := recstore.NewS3(t.Context(), config.RecordingsS3{Endpoint: f.URL, Bucket: fakes3.Bucket, Region: "us-east-1", AccessKey: "k", SecretKey: "s"}, &http.Client{}, nil)
 	require.NoError(t, err)
 	return ownBucket{s.WithPrefix("pre/"), kind}, f
 }

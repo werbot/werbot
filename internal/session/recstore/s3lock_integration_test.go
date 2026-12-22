@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -134,6 +135,18 @@ func TestS3ObjectLockIntegration(t *testing.T) {
 	require.NoError(t, s.Delete(ctx, org, sess, []recordings.Object{o3}))
 	_, err = readVersion(t, s, org, sess, 1, o3.Version)
 	require.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+// TestS3LockOwnBucket: SeaweedFS gives every answer the mark that the client of an
+// own bucket asks for.
+func TestS3LockOwnBucket(t *testing.T) {
+	ep := s3LockStand(t)
+	_, _, bucket := s3LockBucket(t, ep)
+	s, err := recstore.NewS3(t.Context(), config.RecordingsS3{
+		Endpoint: ep, Bucket: bucket, Region: "us-east-1", AccessKey: s3LockAccessKey, SecretKey: s3LockSecretKey,
+	}, &http.Client{}, nil)
+	require.NoError(t, err)
+	useBucket(t, s)
 }
 
 // TestS3ObjectLockDefaultRetention: a bucket with a default GOVERNANCE

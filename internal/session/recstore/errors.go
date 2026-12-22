@@ -88,6 +88,8 @@ func transportWord(err error) string {
 		return "canceled"
 	case errors.Is(err, safehttp.ErrAddressNotAllowed):
 		return "address not allowed"
+	case errors.Is(err, errNotS3):
+		return "not an S3 answer"
 	case errors.As(err, &dns):
 		return "dns"
 	case errors.Is(err, syscall.ECONNREFUSED):

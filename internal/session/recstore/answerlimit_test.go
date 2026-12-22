@@ -61,7 +61,7 @@ func (l letters) Read(p []byte) (int, error) {
 func (f *flood) RoundTrip(r *http.Request) (*http.Response, error) {
 	b := &floodBody{Reader: io.LimitReader(io.MultiReader(strings.NewReader(f.head(r)), letters(f.fill)), floodSize)}
 	f.answers = append(f.answers, b)
-	return &http.Response{StatusCode: f.status, Header: http.Header{"X-Amz-Version-Id": {"v1"}}, Body: b, Request: r}, nil
+	return &http.Response{StatusCode: f.status, Header: http.Header{"X-Amz-Version-Id": {"v1"}, "Etag": {`"1"`}}, Body: b, Request: r}, nil
 }
 
 // text is the same head for every request.

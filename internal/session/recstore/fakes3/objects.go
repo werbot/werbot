@@ -1,6 +1,7 @@
 package fakes3
 
 import (
+	"crypto/md5" //nolint:gosec // the ETag of S3
 	"encoding/xml"
 	"fmt"
 	"net/http"
@@ -36,9 +37,13 @@ func (f *Server) put(w http.ResponseWriter, r *http.Request, body []byte) {
 	case q.Has("uploadId"):
 		f.putPart(w, q.Get("uploadId"), q.Get("partNumber"), body)
 	default:
+		w.Header().Set("ETag", etag(body))
 		w.Header().Set("X-Amz-Version-Id", f.add(key, body, false))
 	}
 }
+
+// etag is the entity tag that S3 gives an object of one part.
+func etag(body []byte) string { return fmt.Sprintf(`"%x"`, md5.Sum(body)) } //nolint:gosec // the ETag of S3, not a security hash
 
 // lockBody is the XML of a retention or legal hold request.
 type lockBody struct {
@@ -71,6 +76,7 @@ func (f *Server) get(w http.ResponseWriter, r *http.Request, _ []byte) {
 	case q.Has("retention"), q.Has("legal-hold"):
 		lockGet(w, v, q.Has("retention"))
 	default:
+		w.Header().Set("ETag", etag(v.Body))
 		w.Header().Set("X-Amz-Version-Id", v.ID)
 		_, _ = w.Write(v.Body)
 	}

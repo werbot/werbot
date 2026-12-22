@@ -113,10 +113,15 @@ func TestSetStorageCheckFails(t *testing.T) {
 		}, "get: NoGET", all},
 		"content": {func(w http.ResponseWriter, q *http.Request) bool {
 			if q.Method == http.MethodGet {
+				w.Header().Set("ETag", `"1"`)
 				_, _ = w.Write([]byte("something else"))
 			}
 			return q.Method == http.MethodGet
 		}, "get: content mismatch", all},
+		"page": {func(w http.ResponseWriter, _ *http.Request) bool {
+			_, _ = w.Write([]byte("<html><body>We will be back soon</body></html>"))
+			return true
+		}, "put: not an S3 answer", []string{"PUT"}},
 		"silence": {func(_ http.ResponseWriter, q *http.Request) bool {
 			<-q.Context().Done()
 			return true

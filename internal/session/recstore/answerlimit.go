@@ -28,30 +28,43 @@ type ownClient struct{ *http.Client }
 
 // Do reads the whole answer, so that one longer than its limit is an error of
 // the request: the SDK takes a 200 for success without the end of its body, and
-// a status such as 501 says something too. Only an object that is there is left
-// to its reader, which has its own limit. The SDK names the operation that was
-// asked for; the address would not do, for it carries keys and versions.
+// a status such as 501 says something too. A success without the mark of its
+// operation is an error as well. Only an object that is there is left to its
+// reader, which has its own limit. The SDK names the operation that was asked for;
+// the address would not do, for it carries keys and versions.
 func (c ownClient) Do(r *http.Request) (*http.Response, error) {
 	res, err := c.Client.Do(r)
 	if err != nil {
 		return res, err
 	}
-	limit := int64(maxAnswer)
-	if res.StatusCode/100 == 2 {
-		switch awsmiddleware.GetOperationName(r.Context()) {
-		case "GetObject":
-			return res, nil
-		case "ListObjectVersions", "ListObjectsV2":
-			limit = maxPage
-		case "DeleteObjects":
-			limit = min(maxAnswer+perObject*max(r.ContentLength, 0), maxPage)
-		}
+	operation, success := awsmiddleware.GetOperationName(r.Context()), res.StatusCode/100 == 2
+	if success && operation == "GetObject" && res.Header.Get("ETag") != "" {
+		return res, nil
 	}
 	defer res.Body.Close()
+	limit := int64(maxAnswer)
+	if success {
+		limit = successLimit(operation, r.ContentLength)
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(nil, res.Body, limit))
 	if err != nil {
 		return nil, err
 	}
+	if success && !marks[operation].on(res.Header, body) {
+		return nil, errNotS3
+	}
 	res.Body = io.NopCloser(bytes.NewReader(body))
 	return res, nil
+}
+
+// successLimit is the most bytes of the success of operation, for which sent
+// bytes were sent.
+func successLimit(operation string, sent int64) int64 {
+	switch operation {
+	case "ListObjectVersions", "ListObjectsV2":
+		return maxPage
+	case "DeleteObjects":
+		return min(maxAnswer+perObject*max(sent, 0), maxPage)
+	}
+	return maxAnswer
 }
