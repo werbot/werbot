@@ -15,24 +15,28 @@
 
 `tables/organization.ndjson` is the organization itself and `tables/users.ndjson` its members. A month without events has no file. `schema_version` in `manifest.json` is the version of the database schema that the columns belong to.
 
-The chunks of a recording are gzip files. Unpacked and joined in the order of their numbers they are one asciicast v2 file (terminal sessions) or one JSON object per line (query logs):
+A table without rows has an empty file. The chunks of a recording are gzip files. Unpacked and joined in the order of their numbers they are one asciicast v2 file (terminal sessions) or one JSON object per line (query logs). In the directory of the recording:
 
 ```sh
-cat recordings/<session id>/*.gz | gunzip > recording.cast
+find . -name '*.gz' | sort | xargs cat | gunzip > ../recording.cast
 ```
 
 ## What is not in the archive
 
-- Passwords, private keys, tokens and their hashes. The columns and tables that hold them are left out.
-- Recordings that were not finished when the export was made: those of running sessions, and those whose gateway has not delivered the end yet. They are not in the list of skipped recordings.
-- Recordings, audit events and queries that Werbot had already deleted at the end of their retention.
+- The secrets that Werbot stores: passwords, private keys, tokens and their hashes. The columns and tables that hold them are left out.
+- Parts of the settings of resources and audit sinks. Addresses are shortened to scheme, host and port, because a path or a query can hold a token. Of a field for CA certificates only the certificates are taken. Settings that this version of Werbot does not know are left out.
+- Columns about the installation or other organizations. `tables/users.ndjson` has the id, email, login, name and creation time of each member and nothing else of the account.
+- The recordings of sessions that were still running at `created_at`. They are not in the list of skipped recordings.
+- Recordings, audit events and queries that Werbot deleted at the end of their retention, before the export or while it was made. They are not in that list either.
 - The recordings listed in `skipped_recordings` of `manifest.json`.
 
-The tables were read one after another while people went on working. A row in one table can therefore refer to a row that another table does not have yet, or no longer has.
+The archive can still hold secrets that people used: recordings show what was typed and displayed in a session, and the logged queries have their text. Keep it as safe as the systems it is about.
+
+`created_at` in `manifest.json` is the time when the list of recordings was read. The tables, the audit events and the queries were read before it, one after another, while people went on working. A row in one table can therefore refer to a row that another table does not have yet, or no longer has, and a recording can belong to a session that `tables/session.ndjson` does not have or shows as running.
 
 ## Skipped recordings
 
-`complete` in `manifest.json` is `true` exactly when `skipped_recordings` is empty: every finished recording is in the archive. When it is `false`, this archive is not a full copy of the recordings. Each entry has the session id and one reason:
+`complete` in `manifest.json` is `true` exactly when `skipped_recordings` is empty: of the sessions that had ended by `created_at`, every recording that retention had not deleted is in the archive. When it is `false`, this archive is not a full copy of the recordings. Each entry has the session id and one reason:
 
 | Reason | Meaning |
 | --- | --- |
@@ -40,8 +44,9 @@ The tables were read one after another while people went on working. A row in on
 | `key_lost` | The data key that the recording was encrypted with is lost or was replaced by another one |
 | `chunk_missing` | The storage does not have all chunks of the recording |
 | `chain_mismatch` | The recording is damaged: a chunk does not open, or the chunks do not match the signed manifest |
+| `not_finished` | The session has ended, but its gateway never delivered the end of the recording |
 
-Nothing of a skipped recording is in the archive.
+No file of a skipped recording is in the archive. The row of its session in `tables/session.ndjson` and its logged queries in `queries/` can be there.
 
 ## Check the files
 
@@ -50,27 +55,37 @@ Nothing of a skipped recording is in the archive.
 - `manifest.json` itself.
 - The chunks `recordings/<session id>/<number>.gz`. The file `recordings/<session id>/manifest.json` beside them is listed and says how many chunks there are, how many bytes they have together and what their hash chain ends with. Check them as described below. A missing, additional or changed chunk fails that check.
 
-Any other file that is not listed does not belong to the archive. To check the listed files, run this in the directory of the unpacked archive (`jq` and `sha256sum`, or `shasum -a 256` on macOS):
+Any other file that is not listed does not belong to the archive. To check the listed files, run this in the directory of the unpacked archive. It needs `jq`. On Linux:
 
 ```sh
 jq -r '.files[] | "\(.sha256)  \(.path)"' manifest.json | sha256sum -c --quiet
 ```
 
+On macOS:
+
+```sh
+jq -r '.files[] | "\(.sha256)  \(.path)"' manifest.json | shasum -a 256 -c --quiet
+```
+
+It prints nothing when every listed file is as it was written, and names each file that is not.
+
 ## Check a recording
 
 Werbot checks a recording in the same way when it shows `Recording verified` on the page of the session, and it left out of this archive what did not pass the check of the chain. The steps below repeat it without Werbot.
 
-`recordings/<session id>/manifest.json` has the fields `version`, `manifest`, `signature` and `public_key`. `manifest` holds the session id, the number of chunks, the sum of their sizes in bytes and `final_hash`. Run the commands in the directory of the recording (`jq`, `xxd` and OpenSSL 3).
+`recordings/<session id>/manifest.json` has the fields `version`, `manifest`, `signature` and `public_key`. `manifest` holds the session id, the number of chunks, the sum of their sizes in bytes and `final_hash`. Run the commands in the directory of the recording. They need `jq`, `xxd` and `openssl`.
+
+Step 3 needs OpenSSL 3 or later. `openssl version` shows what you have: `LibreSSL`, which macOS brings, and `OpenSSL 1` are not enough, and step 3 then prints an error or the list of options instead of a verdict. On macOS install OpenSSL, for example with `brew install openssl`, and use its `openssl` in step 3.
 
 1. Check that `session_id` is the name of the directory, and compare the number and the size of the chunks:
 
    ```sh
    jq .manifest manifest.json
-   ls *.gz | wc -l
-   cat *.gz | wc -c
+   find . -name '*.gz' | wc -l
+   find . -name '*.gz' | sort | xargs cat | wc -c
    ```
 
-2. Compute the hash chain over the files as they are, still compressed. It starts with 32 zero bytes, and each step is the SHA-256 of the previous hash followed by the chunk: `hash(n) = SHA-256(hash(n-1) || chunk(n))`. The last hash must be `final_hash`:
+2. Compute the hash chain over the files as they are, still compressed. It starts with 32 zero bytes, and each step is the SHA-256 of the previous hash followed by the chunk: `hash(n) = SHA-256(hash(n-1) || chunk(n))`. The last hash must be `final_hash`. The loop takes some seconds for each 1,000 chunks:
 
    ```sh
    h=$(printf '0%.0s' $(seq 64))
@@ -81,13 +96,14 @@ Werbot checks a recording in the same way when it shows `Recording verified` on 
    jq -r .manifest.final_hash manifest.json
    ```
 
-3. Check the ed25519 signature. The signed text is the value of `manifest` as compact JSON, with the keys in alphabetical order and without a line break at the end:
+3. Check the ed25519 signature. The signed text is the value of `manifest` as compact JSON, with the keys in alphabetical order and without a line break at the end. The answer must be `Signature Verified Successfully`:
 
    ```sh
-   jq -cjS .manifest manifest.json > /tmp/signed
-   jq -r .signature manifest.json | openssl base64 -d -A > /tmp/signature
-   { printf 302a300506032b6570032100 | xxd -r -p; jq -r .public_key manifest.json | openssl base64 -d -A; } > /tmp/key.der
-   openssl pkeyutl -verify -pubin -inkey /tmp/key.der -keyform DER -rawin -in /tmp/signed -sigfile /tmp/signature
+   d=$(mktemp -d)
+   jq -cjS .manifest manifest.json > "$d/signed"
+   jq -r .signature manifest.json | openssl base64 -d -A > "$d/signature"
+   { printf 302a300506032b6570032100 | xxd -r -p; jq -r .public_key manifest.json | openssl base64 -d -A; } > "$d/key.der"
+   openssl pkeyutl -verify -pubin -inkey "$d/key.der" -keyform DER -rawin -in "$d/signed" -sigfile "$d/signature"
    ```
 
 4. Compare `public_key` with the key of the Werbot installation. Every installation has one key for all its recordings. Its operator reads the public half in the database and must give it to you in another way than with this archive:

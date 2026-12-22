@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bufio"
 	"compress/gzip"
+	"crypto/cipher"
 	"crypto/sha256"
 	_ "embed" // README.export.md
 	"encoding/hex"
@@ -19,28 +20,40 @@ import (
 	"github.com/google/uuid"
 )
 
-// readme is README.md of an archive; readmeStatus is the place for whether
-// recordings were skipped.
+// readme is README.md of an archive; readmeStatus is the place for what is not in
+// this one.
 //
 //go:embed README.export.md
 var readme string
 
 const readmeStatus = "<!-- status -->"
 
-// archive writes the tar.gz of an export. A tar entry begins with its size, so
-// the content of one goes through a temporary file first; there is one at a time.
+// archive writes an export: a tar.gz in the segments of sealStream. A tar entry
+// begins with its size, so the content of one goes through a temporary file first.
+// There is one at a time, and while a recording is added a second one for its
+// manifest: the largest file and the largest recording must fit on the disk.
+//
+// Only close ends the export. One that failed before has no last segment, so it
+// never opens as a whole.
 type archive struct {
 	tmpDir string
+	stream io.WriteCloser
 	gz     *gzip.Writer
 	tar    *tar.Writer
 	files  []ExportFile
-	room   int64 // bytes that are left for files in manifest.json
-	err    error // the first failure; the archive cannot be used after it
+	paths  map[string]struct{}    // taken, by a file or for one that close writes
+	failed map[uuid.UUID]struct{} // recordings that addRecording was called for and does not have
+	room   int64                  // bytes that are left for files in manifest.json
+	err    error                  // the first failure; the archive cannot be used after it
 }
 
-func newArchive(dst io.Writer, tmpDir string) *archive {
-	gz := gzip.NewWriter(dst)
-	return &archive{tmpDir: tmpDir, gz: gz, tar: tar.NewWriter(gz), room: maxManifest}
+// newArchive returns the archive of the export exportID, sealed with a, the AEAD
+// of orgkey for it. It writes to dst and does not close it.
+func newArchive(dst io.Writer, a cipher.AEAD, exportID uuid.UUID, tmpDir string) *archive {
+	stream := sealStream(dst, a, exportID)
+	gz := gzip.NewWriter(stream)
+	return &archive{tmpDir: tmpDir, stream: stream, gz: gz, tar: tar.NewWriter(gz), room: maxManifest,
+		paths: map[string]struct{}{readmeName: {}, manifestName: {}}, failed: map[uuid.UUID]struct{}{}}
 }
 
 // add adds the file path with what write writes. An error of write or of the
@@ -51,9 +64,20 @@ func (a *archive) add(path string, write func(io.Writer) error) error {
 		a.err = fmt.Errorf("orglife: archive: %s is not added as a recording", path)
 	}
 	if a.err == nil {
+		a.err = a.take(path)
+	}
+	if a.err == nil {
 		a.err = a.addListed(path, write)
 	}
 	return a.err
+}
+
+// take reserves path before the work for it begins.
+func (a *archive) take(path string) error {
+	if err := errors.Join(checkPath(path), addNew(a.paths, path)); err != nil {
+		return fmt.Errorf("orglife: archive: %w", err)
+	}
+	return nil
 }
 
 // addListed stores a file and lists it in the manifest.
@@ -70,80 +94,27 @@ func (a *archive) addListed(path string, write func(io.Writer) error) error {
 	return nil
 }
 
-// addRecording adds a finished recording: manifest, the object that
-// session.Recordings.ManifestBody returns, and the chunks that chunks gives to
-// add in order. Only the manifest is listed; it covers the chunks.
-//
-// Nothing is in the archive before chunks returned nil. Its error is returned as
-// it is and does not end the archive, so the caller can list the recording as
-// skipped. An error of the archive itself ends it, as in add.
-func (a *archive) addRecording(sessionID uuid.UUID, manifest []byte, chunks func(add func(seq int, gz []byte) error) error) error {
-	if a.err != nil {
-		return a.err
+// close writes README.md and then manifest.json, and ends the export. The caller
+// sets OrgID, SchemaVersion, CreatedAt and SkippedRecordings of m, the rest
+// follows from the archive. running is the number of recordings whose sessions
+// still ran at CreatedAt, 0 also when it is not known; README.md names it.
+func (a *archive) close(m ExportManifest, running int) error {
+	if a.err == nil {
+		a.err = a.finish(&m, running)
 	}
-	tmp, err := a.temp()
-	if err != nil {
-		a.err = err
-		return a.err
-	}
-	defer func() { _ = tmp.Close() }()
-	var sizes []int64
-	err = chunks(func(seq int, gz []byte) error {
-		if seq != len(sizes) {
-			a.err = fmt.Errorf("orglife: archive: chunk %d of recording %s after %d chunks", seq, sessionID, len(sizes))
-		} else if _, err := tmp.Write(gz); err != nil {
-			a.err = fmt.Errorf("orglife: archive: %w", err)
-		}
-		sizes = append(sizes, int64(len(gz)))
-		return a.err
-	})
-	if a.err != nil {
-		return a.err
-	}
-	if err != nil {
-		return err
-	}
-	a.err = a.storeRecording(sessionID, manifest, tmp, sizes)
 	return a.err
 }
 
-func (a *archive) storeRecording(sessionID uuid.UUID, manifest []byte, chunks *os.File, sizes []int64) error {
-	err := a.addListed(recordingPath(sessionID, manifestName), func(w io.Writer) error {
-		_, err := w.Write(manifest)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	if _, err := chunks.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("orglife: archive: %w", err)
-	}
-	for seq, size := range sizes {
-		if err := a.entry(recordingPath(sessionID, fmt.Sprintf("%08d.gz", seq)), chunks, size); err != nil {
-			return fmt.Errorf("orglife: archive: chunk %d of recording %s: %w", seq, sessionID, err)
-		}
-	}
-	return nil
-}
-
-// close writes README.md and then manifest.json, and ends the archive; it does
-// not close dst. The caller sets OrgID, SchemaVersion, CreatedAt and
-// SkippedRecordings of m, the rest follows from the archive.
-func (a *archive) close(m ExportManifest) error {
+func (a *archive) finish(m *ExportManifest, running int) error {
 	m.Format, m.Version, m.Complete = exportFormat, exportVersion, len(m.SkippedRecordings) == 0
-	if err := a.add(readmeName, func(w io.Writer) error {
-		_, err := io.WriteString(w, strings.Replace(readme, readmeStatus, status(len(m.SkippedRecordings)), 1))
+	if err := a.addListed(readmeName, func(w io.Writer) error {
+		_, err := io.WriteString(w, strings.Replace(readme, readmeStatus, status(m, running), 1))
 		return err
 	}); err != nil {
 		return err
 	}
 	m.Files = a.files
-	a.err = a.finish(&m)
-	return a.err
-}
-
-func (a *archive) finish(m *ExportManifest) error {
-	if err := m.check(); err != nil {
+	if err := errors.Join(m.check(), a.checkFailed(m.SkippedRecordings)); err != nil {
 		return fmt.Errorf("orglife: export manifest: %w", err)
 	}
 	f, err := a.store(manifestName, func(w io.Writer) error { return json.MarshalWrite(w, m) })
@@ -153,15 +124,36 @@ func (a *archive) finish(m *ExportManifest) error {
 	if f.Bytes > maxManifest {
 		return errTooLarge
 	}
-	return errors.Join(a.tar.Close(), a.gz.Close())
+	for _, end := range []io.Closer{a.tar, a.gz, a.stream} {
+		if err := end.Close(); err != nil {
+			return fmt.Errorf("orglife: archive: %w", err)
+		}
+	}
+	return nil
+}
+
+// checkFailed wants every recording that could not be added in skipped.
+func (a *archive) checkFailed(skipped []SkippedRecording) error {
+	for _, s := range skipped {
+		delete(a.failed, s.SessionID)
+	}
+	for id := range a.failed {
+		return fmt.Errorf("recording %s was not added and is not listed as skipped", id)
+	}
+	return nil
 }
 
 // status is the first thing that README.md says.
-func status(skipped int) string {
-	if skipped == 0 {
-		return "No recording was skipped (`complete` is `true` in `manifest.json`)."
+func status(m *ExportManifest, running int) string {
+	s := "No recording was skipped (`complete` is `true` in `manifest.json`)."
+	if n := len(m.SkippedRecordings); n > 0 {
+		s = fmt.Sprintf("**This export is not complete. Recordings missing: %d.** They are listed with a reason in `skipped_recordings` of `manifest.json`, where `complete` is `false`. See [Skipped recordings](#skipped-recordings).", n)
 	}
-	return fmt.Sprintf("**This export is not complete. Recordings missing: %d.** They are listed with a reason in `skipped_recordings` of `manifest.json`, where `complete` is `false`. See [Skipped recordings](#skipped-recordings).", skipped)
+	s += " Recordings of sessions that were still running at " + m.CreatedAt.UTC().Format(time.RFC3339) + " (`created_at`) are not in the archive"
+	if running > 0 {
+		s += fmt.Sprintf(". Their number: %d", running)
+	}
+	return s + "."
 }
 
 // store writes the file path to the archive and returns its entry in the manifest.

@@ -46,14 +46,14 @@ func tagOf(sealed []byte) [segmentTag]byte {
 
 // sealStream returns a writer that seals what it gets with a, an AEAD of orgkey
 // for exportID, and writes it to dst. Close seals the last segment, which tells a
-// reader that the export is whole: call it only when everything was written. It
-// does not close dst. After an error every call fails, Close too.
+// reader that the export is whole: archive.close alone calls it, as its last step.
+// It does not close dst. After an error every call fails, Close too.
 //
 // The AEAD makes a random nonce for each segment. That is safe here, and a
 // counter would not be: an attempt that starts again has the same export id, so
 // the same key, and would repeat the nonces of the attempt before it for other
-// data. An export has at most 320,000 segments (10,000 parts of 32 MiB), and the
-// key of one export id is good for 2^32.
+// data. The key of one export id is good for 2^32 segments, 4 PiB; a bucket takes
+// at most 320,000 (10,000 parts of 32 MiB) for one attempt.
 func sealStream(dst io.Writer, a cipher.AEAD, exportID uuid.UUID) io.WriteCloser {
 	return &sealWriter{dst: dst, aead: a, exportID: exportID,
 		plain: make([]byte, 0, segmentSize), sealed: make([]byte, 0, segmentSize+segmentOverhead)}

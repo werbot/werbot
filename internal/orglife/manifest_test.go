@@ -44,7 +44,7 @@ func TestReadExportManifest(t *testing.T) {
 	want.Complete, want.Files = false, []ExportFile{}
 	want.SkippedRecordings = nil
 	var skipped []string
-	for i, reason := range []string{"storage_removed", "key_lost", "chunk_missing", "chain_mismatch"} {
+	for i, reason := range []string{"storage_removed", "key_lost", "chunk_missing", "chain_mismatch", "not_finished"} {
 		id := fmt.Sprintf("%s%d", exampleSession[:35], i)
 		want.SkippedRecordings = append(want.SkippedRecordings, SkippedRecording{uuid.MustParse(id), reason})
 		skipped = append(skipped, exampleSkip(id, reason))
@@ -64,7 +64,7 @@ func TestReadExportManifestRefuses(t *testing.T) {
 	skips := func(entries ...string) string {
 		return exampleManifest("false", "["+strings.Join(entries, ",")+"]", "[]")
 	}
-	for _, control := range []string{files(file), skips(skip)} {
+	for _, control := range []string{files(file), skips(skip), files(exampleFile("recordings/" + exampleSession + "/manifest.json"))} {
 		_, err := ReadExportManifest(strings.NewReader(control))
 		require.NoError(t, err)
 	}
@@ -110,6 +110,14 @@ func TestReadExportManifestRefuses(t *testing.T) {
 		"no path":                     files(exampleFile("")),
 		"path twice":                  files(file, file),
 		"lists itself":                files(exampleFile("manifest.json")),
+		"skipped and a chunk of it":   exampleManifest("false", "["+skip+"]", "["+exampleFile("recordings/"+exampleSession+"/00000000.gz")+"]"),
+		"chunk":                       files(exampleFile("recordings/" + exampleSession + "/00000000.gz")),
+		"recording in capitals":       files(exampleFile("recordings/" + strings.ToUpper(exampleSession) + "/manifest.json")),
+		"recording without a session": files(exampleFile("recordings/x/manifest.json")),
+		"line break":                  files(exampleFile("a\nb")),
+		"NUL":                         files(strings.Replace(file, "tables", `\u0000`, 1)),
+		"no size":                     files(strings.Replace(file, `"bytes":0,`, "", 1)),
+		"size null":                   files(strings.Replace(file, `"bytes":0`, `"bytes":null`, 1)),
 		"negative size":               files(strings.Replace(file, `"bytes":0`, `"bytes":-1`, 1)),
 		"short hash":                  files(strings.Replace(file, exampleSHA, exampleSHA[1:], 1)),
 		"hash in capitals":            files(strings.Replace(file, exampleSHA, strings.ToUpper(exampleSHA), 1)),
@@ -119,6 +127,31 @@ func TestReadExportManifestRefuses(t *testing.T) {
 			m, err := ReadExportManifest(strings.NewReader(text))
 			require.Error(t, err)
 			assert.Zero(t, m)
+			assert.Less(t, len(err.Error()), 400)
+		})
+	}
+}
+
+// TestReadExportManifestShortErrors: an error does not repeat a long text.
+func TestReadExportManifestShortErrors(t *testing.T) {
+	long := strings.Repeat("a", 1<<20)
+	file := exampleFile("tables/a.ndjson")
+	for name, text := range map[string]string{
+		"path":           exampleManifest("true", "[]", "["+exampleFile("/"+long)+"]"),
+		"path twice":     exampleManifest("true", "[]", "["+exampleFile(long)+","+exampleFile(long)+"]"),
+		"size":           exampleManifest("true", "[]", "["+strings.Replace(exampleFile(long), `"bytes":0`, `"bytes":-1`, 1)+"]"),
+		"number":         exampleManifest("true", "[]", "["+strings.Replace(file, `"bytes":0`, `"bytes":1`+strings.Repeat("0", 1<<20), 1)+"]"),
+		"hash":           exampleManifest("true", "[]", "["+strings.Replace(file, exampleSHA, long, 1)+"]"),
+		"reason":         exampleManifest("false", "["+exampleSkip(exampleSession, long)+"]", "[]"),
+		"session":        exampleManifest("false", "["+exampleSkip(long, SkipKeyLost)+"]", "[]"),
+		"format":         strings.Replace(exampleManifest("true", "[]", "[]"), "werbot-org-export", long, 1),
+		"time":           strings.Replace(exampleManifest("true", "[]", "[]"), "2026-12-22T10:00:00Z", long, 1),
+		"unknown member": strings.Replace(exampleManifest("true", "[]", "[]"), `"version"`, `"`+long+`"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ReadExportManifest(strings.NewReader(text))
+			require.Error(t, err)
+			assert.Less(t, len(err.Error()), 1000)
 		})
 	}
 }
