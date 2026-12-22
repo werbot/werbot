@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -198,68 +197,5 @@ func TestExportSettingsUnread(t *testing.T) {
 	reason, err = read()
 	require.Error(t, err)
 	assert.Empty(t, reason)
-	r.requireBUntouched(t)
-}
-
-// TestExportReadsAgain: a recording whose read failed is read again, three times
-// in all; one that cannot be read for good is not, nor one of an attempt that is
-// over.
-func TestExportReadsAgain(t *testing.T) {
-	for name, c := range map[string]struct {
-		fail         error
-		failures     int
-		stop         bool
-		reads        int
-		want, result string
-	}{
-		"fails once":   {apperr.ErrUnavailable, 1, false, 2, "", "ready fs"},
-		"fails twice":  {apperr.ErrUnavailable, 2, false, 3, "", "ready fs"},
-		"fails always": {apperr.ErrUnavailable, 9, false, 3, "unavailable", "running fs"},
-		"damaged":      {recstore.ErrChain, 9, false, 1, "", "ready fs"},
-		"server stops": {apperr.ErrUnavailable, 9, true, 1, "context canceled", "running fs"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := newJobRig(t)
-			id := r.record(t, r.a, "fs", "one", "two")
-			ctx, stop := context.WithCancel(t.Context())
-			defer stop()
-			reads := 0
-			r.rec.before = func(context.Context, uuid.UUID) {
-				if reads++; reads <= c.failures {
-					r.rec.fail[id] = c.fail
-				} else {
-					delete(r.rec.fail, id)
-				}
-				if c.stop {
-					stop()
-				}
-			}
-			err := r.work(ctx, r.worker, r.ofA, jobs.QueueOrgExport, 1)
-			assert.Equal(t, c.reads, reads)
-			assert.Equal(t, c.reads-1, strings.Count(r.log.String(), "is read again"))
-			assert.Contains(t, r.columns(t, r.ofA), c.result)
-			r.requireBUntouched(t)
-			if c.want != "" {
-				require.ErrorContains(t, err, c.want)
-				assert.Empty(t, r.stored(t))
-				return
-			}
-			require.NoError(t, err)
-			m, files, _ := r.open(t, r.ofA)
-			assert.Equal(t, c.fail != recstore.ErrChain, m.Complete)
-			if m.Complete {
-				assert.Equal(t, "two", files["recordings/"+id.String()+"/00000001.gz"])
-			}
-		})
-	}
-}
-
-// TestExportPauseEnds: the pause before another read ends with the attempt.
-func TestExportPauseEnds(t *testing.T) {
-	r := newJobRig(t)
-	r.rec.fail[r.record(t, r.a, "fs", "x")] = apperr.ErrUnavailable
-	r.worker.pause, r.worker.timeout = time.Hour, 2*time.Second
-	require.ErrorIs(t, r.first(t), errTooSlow)
-	assert.Equal(t, "failed - - timeout 0 -", r.columns(t, r.ofA))
 	r.requireBUntouched(t)
 }

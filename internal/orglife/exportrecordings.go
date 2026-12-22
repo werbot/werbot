@@ -31,6 +31,7 @@ func (e *Exports) writeRecordings(ctx context.Context, a *archive, org uuid.UUID
 		reason, err := e.tryRecording(ctx, a, org, id, ownQueue)
 		switch {
 		case errors.Is(err, errRecordingDeleted):
+			delete(a.failed, id) // of a read that failed before the row went
 			deleted++
 		case err != nil:
 			return nil, fmt.Errorf("orglife: export: recording %s: %w", id, err)
