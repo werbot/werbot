@@ -142,6 +142,7 @@ type channelContext struct {
 	done   context.Context
 	cancel context.CancelFunc
 	window atomic.Pointer[Window] // the last window change before shell or exec
+	client sshClient
 
 	ptyTaken     chan struct{} // closed once the handler has read the session's PTY
 	ptyTakenOnce sync.Once
@@ -178,6 +179,14 @@ func ptyRead(ctx ssh.Context) {
 	}
 }
 
+// clientOf is the client of the session channel of ctx.
+func clientOf(ctx ssh.Context) *sshClient {
+	if c, ok := ctx.(*channelContext); ok {
+		return &c.client
+	}
+	return &sshClient{}
+}
+
 // sessionChannel serves a session channel with gliderlabs, minus window changes
 // sent before shell or exec. gliderlabs buffers one window (the pty-req one) and
 // blocks its request loop on the next until our handler drains them; the handler
@@ -206,6 +215,7 @@ func (f earlyWindowFilter) Accept() (gossh.Channel, <-chan *gossh.Request, error
 		f.ctx.cancel()
 		return ch, in, err
 	}
+	f.ctx.client.ch = f.ctx.client.channel(ch)
 	out := make(chan *gossh.Request)
 	go func() {
 		defer close(out)
@@ -231,7 +241,7 @@ func (f earlyWindowFilter) Accept() (gossh.Channel, <-chan *gossh.Request, error
 			out <- req
 		}
 	}()
-	return ch, out, nil
+	return f.ctx.client.ch, out, nil
 }
 
 // earlyWindowChange keeps the size of a window change sent before shell or exec
