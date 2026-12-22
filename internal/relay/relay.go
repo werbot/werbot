@@ -60,9 +60,10 @@ type Config struct {
 	Version      string
 	WebURL       string            // WERBOT_WEB_URL: the only Origin a browser WebSocket may come from
 	Metrics      *metrics.Registry // nil: a private registry
-	// Admit refuses a new SSH relay of an organization over its plan; the client
-	// reads the error's text. nil: no limit.
-	Admit func(ctx context.Context, orgID uuid.UUID) error
+	// Admit returns how many live SSH relays orgID may have, 0: no limit. An
+	// error refuses the new one: over the plan if it is sdk.ErrLimitReached,
+	// for now if it is any other. nil: no limit.
+	Admit func(ctx context.Context, orgID uuid.UUID) (limit int64, err error)
 }
 
 // Ticket is a spent stream ticket: the gateway instance it is addressed to
@@ -118,6 +119,7 @@ type Relay struct {
 	mu       sync.Mutex
 	waits    map[uuid.UUID]clientWait // clients waiting for their ticket's stream
 	live     map[closer]struct{}      // streams closed on shutdown
+	sshOrgs  map[uuid.UUID]int64      // SSH relays being opened or open, by organization
 	stopping bool                     // closeAll ran: no stream is taken any more
 }
 
@@ -139,7 +141,7 @@ func New(pool *pgxpool.Pool, ca *tlsca.CA, tickets Tickets, cfg Config, logger *
 	}
 	r := &Relay{pool: pool, ca: ca, tickets: tickets, cfg: cfg, log: logger, reg: cfg.Metrics, mux: http.NewServeMux(),
 		key: key, csr: csr, heartbeat: HeartbeatInterval, awaitTimeout: AwaitTimeout, maxStreams: MaxStreams, ping: pingInterval,
-		slots: map[string]*metrics.Gauge{}, waits: map[uuid.UUID]clientWait{}, live: map[closer]struct{}{}}
+		slots: map[string]*metrics.Gauge{}, waits: map[uuid.UUID]clientWait{}, live: map[closer]struct{}{}, sshOrgs: map[uuid.UUID]int64{}}
 	for _, kind := range []string{slotWeb, slotSSH} {
 		r.slots[kind] = r.reg.Gauge("werbot_relay_streams", "SSH and browser streams and remote bridges held by this replica.", "kind", kind)
 	}

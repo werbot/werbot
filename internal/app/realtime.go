@@ -8,10 +8,13 @@ import (
 	"net/netip"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/principal"
 	"github.com/werbot/werbot/internal/platform/tlsca"
@@ -19,13 +22,35 @@ import (
 	"github.com/werbot/werbot/internal/relay"
 	"github.com/werbot/werbot/internal/session"
 	"github.com/werbot/werbot/internal/tunnel"
+	"github.com/werbot/werbot/sdk"
 )
 
 // newRelay is the relay of this replica under a new instance id; newServices
 // builds it before jobs.NewClient, which takes its GC job.
-func newRelay(cfg config.Config, pool *pgxpool.Pool, ca *tlsca.CA, tickets relay.Tickets, reg *metrics.Registry, logger *slog.Logger) *relay.Relay {
+func newRelay(cfg config.Config, pool *pgxpool.Pool, ca *tlsca.CA, tickets relay.Tickets, plans *limits.Service, reg *metrics.Registry, logger *slog.Logger) *relay.Relay {
 	return relay.New(pool, ca, tickets, relay.Config{InstanceID: uuid.Must(uuid.NewV7()), InternalAddr: cfg.InternalAddr,
-		InternalURL: cfg.InternalURL, Version: version.Version, WebURL: cfg.WebURL, Metrics: reg}, logger)
+		InternalURL: cfg.InternalURL, Version: version.Version, WebURL: cfg.WebURL, Metrics: reg,
+		Admit: relayLimit(pool, plans)}, logger)
+}
+
+// relayLimit is relay.Config.Admit by the plan of the organization. The relay
+// counts its own streams; here the sessions open through any replica count.
+func relayLimit(pool *pgxpool.Pool, plans *limits.Service) func(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	return func(ctx context.Context, orgID uuid.UUID) (limit int64, err error) {
+		org := plans.For(ctx, orgID)
+		err = dbx.InOrg(ctx, pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
+			value, limited, err := org.Value(ctx, tx, sdk.LimitRelayConnections)
+			switch {
+			case err != nil || !limited: // one query without a limit
+				return err
+			case value == 0: // none allowed; for the relay 0 is no limit
+				return &limits.LimitError{Limit: sdk.LimitRelayConnections}
+			}
+			limit = value
+			return org.Check(ctx, tx, sdk.LimitRelayConnections)
+		})
+		return limit, err
+	}
 }
 
 // startRelay runs r on ln until ctx ends; a failure (the server, the

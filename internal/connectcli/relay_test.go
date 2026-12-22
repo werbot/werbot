@@ -126,6 +126,29 @@ func TestDialRelayErrors(t *testing.T) {
 	assert.EqualError(t, err, "gateway address is not set")
 }
 
+// The answer over the plan's limit has its own text; anything else in the body
+// of a 429, also around the known words, never reaches the user.
+func TestRelayPlanLimitText(t *testing.T) {
+	const general = "too many relayed connections; try again later (429)"
+	for body, want := range map[string]string{
+		"plan limit reached: relay_connections\n":                   "plan limit reached: relay connections of the organization",
+		"plan limit reached: relay_connections":                     "plan limit reached: relay connections of the organization",
+		"plan limit reached: active_humans\n":                       general,
+		"plan limit reached: relay_connections " + testToken + "\n": general,
+		testToken + "\nplan limit reached: relay_connections\n":     general,
+		"Plan limit reached: relay_connections\n":                   general,
+		"\n": general,
+	} {
+		relay := startRelay(t, false, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(body))
+		})
+		ep := relay.endpoint(relay.srv.URL)
+		_, err := Dial(t.Context(), ep)
+		assert.EqualError(t, err, "relay "+ep.RelayURL+": "+want, "%q", body)
+	}
+}
+
 // A redirect is not followed: the host it names gets no request.
 func TestDialRelayNoRedirect(t *testing.T) {
 	other := startRelay(t, false, upgraded(greets))

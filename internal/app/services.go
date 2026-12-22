@@ -212,7 +212,7 @@ func newServices(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, box
 		logger.Warn("geoip reload failed", "err", err)
 	}
 
-	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, reg, logger)
+	s.Relay = newRelay(cfg, pool, ca, ticketsAdapter{s.Sessions}, s.Limits, reg, logger)
 
 	workers := river.NewWorkers()
 	river.AddWorker(workers, notify.NewWorker(mailer, box))

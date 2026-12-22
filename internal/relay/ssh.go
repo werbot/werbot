@@ -12,6 +12,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/clientip"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
 // Opens of SSH relays allowed per client address within RelayOpenWindow: for
@@ -49,8 +50,16 @@ func (r *Relay) SSHHandler() http.Handler {
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
-		poolID, ok := r.reachablePool(w, req, p)
-		if !ok {
+		poolID, err := uuid.Parse(req.PathValue("pool_id"))
+		if err != nil { // a pool that does not exist
+			r.poolNotFound(w)
+			return
+		}
+		if !r.admitted(w, req, p.OrgID) {
+			return
+		}
+		defer r.leavePlace(p.OrgID)
+		if !r.reachablePool(w, req, p, poolID) {
 			return
 		}
 		r.serveWS(w, req, kindSSH, func(ctx context.Context) (Pipe, error) {
@@ -91,30 +100,60 @@ func (r *Relay) countOpen(w http.ResponseWriter, req *http.Request) bool {
 	return ok
 }
 
-// reachablePool is the pool of the path once the plan and the pool admit p;
-// otherwise it answered. A malformed id is a pool that does not exist.
-func (r *Relay) reachablePool(w http.ResponseWriter, req *http.Request, p principal.Principal) (uuid.UUID, bool) {
-	id, err := uuid.Parse(req.PathValue("pool_id"))
-	if err != nil {
-		r.poolNotFound(w)
-		return uuid.Nil, false
-	}
-	if r.cfg.Admit != nil {
-		if err := r.cfg.Admit(req.Context(), p.OrgID); err != nil {
-			r.reject("plan_limit")
-			http.Error(w, err.Error(), http.StatusTooManyRequests)
-			return uuid.Nil, false
-		}
-	}
-	switch err := r.tickets.CheckRelay(req.Context(), p, id); {
-	case errors.Is(err, apperr.ErrNotFound):
-		r.poolNotFound(w)
-		return uuid.Nil, false
+// admitted takes a place of orgID under its plan for this request, which gives
+// it back with leavePlace, and reports whether it did; otherwise it answered.
+func (r *Relay) admitted(w http.ResponseWriter, req *http.Request, orgID uuid.UUID) bool {
+	err := r.takePlace(req.Context(), orgID)
+	switch {
+	case errors.Is(err, sdk.ErrLimitReached):
+		r.reject("plan_limit")
+		// connectcli knows this text
+		http.Error(w, sdk.ErrLimitReached.Error()+": "+string(sdk.LimitRelayConnections), http.StatusTooManyRequests)
 	case err != nil:
 		r.unavailable(w, err)
-		return uuid.Nil, false
 	}
-	return id, true
+	return err == nil
+}
+
+// takePlace counts one more live SSH relay of orgID on this replica unless the
+// plan (Config.Admit) has no room for it: sdk.ErrLimitReached. Comparing and
+// counting is one step, so opens at the same time do not exceed the limit.
+func (r *Relay) takePlace(ctx context.Context, orgID uuid.UUID) error {
+	var limit int64
+	if r.cfg.Admit != nil {
+		var err error
+		if limit, err = r.cfg.Admit(ctx, orgID); err != nil {
+			return err
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if limit > 0 && r.sshOrgs[orgID] >= limit {
+		return sdk.ErrLimitReached
+	}
+	r.sshOrgs[orgID]++
+	return nil
+}
+
+func (r *Relay) leavePlace(orgID uuid.UUID) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sshOrgs[orgID]--
+	if r.sshOrgs[orgID] == 0 {
+		delete(r.sshOrgs, orgID)
+	}
+}
+
+// reachablePool reports whether the pool id admits p; otherwise it answered.
+func (r *Relay) reachablePool(w http.ResponseWriter, req *http.Request, p principal.Principal, id uuid.UUID) bool {
+	err := r.tickets.CheckRelay(req.Context(), p, id)
+	switch {
+	case errors.Is(err, apperr.ErrNotFound):
+		r.poolNotFound(w)
+	case err != nil:
+		r.unavailable(w, err)
+	}
+	return err == nil
 }
 
 // poolNotFound is the one answer for every pool the caller cannot reach.

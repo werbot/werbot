@@ -3,6 +3,7 @@ package relay
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/werbot/werbot/internal/platform/apperr"
 	"github.com/werbot/werbot/internal/platform/principal"
+	"github.com/werbot/werbot/sdk"
 )
 
 func TestRelaySSHHandlerBridges(t *testing.T) {
@@ -136,7 +138,7 @@ func TestRelayAdmitHook(t *testing.T) {
 	closed(t, mustSSH(t, srv, pool)) // no hook, no limit
 
 	var org uuid.UUID
-	r.cfg.Admit = func(_ context.Context, id uuid.UUID) error { org = id; return nil }
+	r.cfg.Admit = func(_ context.Context, id uuid.UUID) (int64, error) { org = id; return 0, nil }
 	closed(t, mustSSH(t, srv, pool))
 	assert.Equal(t, cli.OrgID, org)
 	n := len(spy.list())
@@ -145,10 +147,10 @@ func TestRelayAdmitHook(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, refusedSSH(t, srv, "not-a-uuid").status)
 	assert.Equal(t, uuid.Nil, org, "a malformed id does not reach the plan check")
 
-	r.cfg.Admit = func(context.Context, uuid.UUID) error { return errors.New("plan allows 5 relay connections") }
-	got := refusedSSH(t, srv, pool.String())
-	assert.Equal(t, http.StatusTooManyRequests, got.status)
-	assert.Equal(t, "plan allows 5 relay connections\n", got.body)
+	r.cfg.Admit = func(context.Context, uuid.UUID) (int64, error) {
+		return 0, fmt.Errorf("check plan: %w", sdk.ErrLimitReached)
+	}
+	wantPlanLimit(t, refusedSSH(t, srv, pool.String()))
 	assert.Len(t, spy.list(), n, "no pool lookup, no ticket")
 	assert.EqualValues(t, 1, rejected(t, r, "plan_limit"))
 }

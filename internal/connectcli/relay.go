@@ -66,16 +66,22 @@ var relayAnswers = map[int]string{
 	http.StatusServiceUnavailable: "the server cannot open the relay now; try again later (503)",
 }
 
+// planLimitBody is the body of the relay's 429 over the plan's limit.
+const planLimitBody = "plan limit reached: relay_connections"
+
 // answerText is the text for the status of res. The body is never part of it:
 // it may repeat the request, token included.
 func answerText(res *http.Response) string {
 	text, ok := relayAnswers[res.StatusCode]
 	switch res.StatusCode {
 	case http.StatusForbidden:
-		if b, _ := io.ReadAll(res.Body); strings.TrimSpace(string(b)) != "mfa enrollment required" {
+		if bodyText(res) != "mfa enrollment required" {
 			return "the server refused this login (403)" // an ended run, a frozen agent
 		}
 	case http.StatusTooManyRequests:
+		if bodyText(res) == planLimitBody {
+			return "plan limit reached: relay connections of the organization"
+		}
 		if s, err := strconv.ParseUint(res.Header.Get("Retry-After"), 10, 32); err == nil {
 			return fmt.Sprintf("too many connections; try again in %d seconds (429)", s)
 		}
@@ -84,6 +90,12 @@ func answerText(res *http.Response) string {
 		return fmt.Sprintf("the server answered %d %s", res.StatusCode, http.StatusText(res.StatusCode))
 	}
 	return text
+}
+
+// bodyText is the body of res to compare with a known one, never to show.
+func bodyText(res *http.Response) string {
+	b, _ := io.ReadAll(res.Body) // websocket.Dial kept at most 1 KiB of it
+	return strings.TrimSpace(string(b))
 }
 
 // relayHostKeyAddr is the address the host key of the pool behind the relay at
