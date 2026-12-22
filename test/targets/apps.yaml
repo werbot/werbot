@@ -1,7 +1,9 @@
 # Apps targets of the red-team stand (stage К1, test/redteam/apps.go): the
 # red-team TestMain passes this file after the two of test/cluster (relative
 # paths resolve against test/cluster). httpecho is the web application of the
-# site resources, built on the host by the harness (internal/e2e/httpecho);
+# site resources, cloudapi the fake cloud API of the preset scenarios
+# (test/redteam/apps_presets.go), both built on the host by the harness
+# (internal/e2e/httpecho, internal/e2e/cloudapi/cmd);
 # both gateways serve their https front on :8443 (the distroless nonroot user
 # cannot bind 443), published on the host like :9090.
 
@@ -10,6 +12,12 @@ services:
     image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     command: ["/httpecho", "-addr", ":8080"]
     volumes: ["${CLUSTER_BIN_DIR:-./.bin}/httpecho:/httpecho:ro"]
+    networks: [private]
+
+  cloudapi: # TLS with a certificate of the stand CA, which the gateways trust
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    command: ["/cloudapi", "-addr", ":8443", "-cert", "/certs/cloudapi.pem", "-key", "/certs/cloudapi-key.pem"]
+    volumes: ["${CLUSTER_BIN_DIR:-./.bin}/cloudapi:/cloudapi:ro", "${CLUSTER_BIN_DIR:-./.bin}/certs:/certs:ro"]
     networks: [private]
 
   gw1:

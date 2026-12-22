@@ -75,10 +75,10 @@ func TestRedteam13VaultSecretNotLeaked(t *testing.T) {
 }
 
 // secretTables are the places of the database holding one of secrets:
-// audit_event.data, query_event (text, db, error) and river_job.args. The
-// scans run in one transaction that never logs its statements, so the
-// values sent as parameters reach no PostgreSQL log (the stand logs slow
-// statements with their parameters; G10).
+// audit_event.data, query_event (text, db, error), river_job.args and
+// agent_tool_call. The scans run in one transaction that never logs its
+// statements, so the values sent as parameters reach no PostgreSQL log (the
+// stand logs slow statements with their parameters; G10).
 func secretTables(t *testing.T, secrets []string) []string {
 	t.Helper()
 	ctx := context.Background()
@@ -92,6 +92,7 @@ func secretTables(t *testing.T, secrets []string) []string {
 		{"audit_event.data", "SELECT count(*) FROM audit_event WHERE strpos(data::text, $1) > 0"},
 		{"query_event", "SELECT count(*) FROM query_event WHERE strpos(text || db || error, $1) > 0"},
 		{"river_job.args", "SELECT count(*) FROM river_job WHERE strpos(args::text, $1) > 0"},
+		{"agent_tool_call", "SELECT count(*) FROM agent_tool_call c WHERE strpos(c::text, $1) > 0"},
 	} {
 		for _, secret := range secrets {
 			var n int

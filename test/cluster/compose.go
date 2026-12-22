@@ -193,16 +193,18 @@ func buildStand(ctx context.Context) error {
 }
 
 // buildTargets builds the static echo target (ruling C5), SSH target
-// (stage 16 ruling G3) and web application (test/targets/apps.yaml) with
-// env (linuxEnv: the docker server's architecture) into the bin directory,
-// and writes the certificates before any container that trusts them starts.
+// (stage 16 ruling G3), web application and fake cloud API
+// (test/targets/apps.yaml) with env (linuxEnv: the docker server's
+// architecture) into the bin directory, and writes the certificates, that of
+// the cloud API too, before any container that trusts them starts.
 func buildTargets(ctx context.Context, env []string) error {
-	for _, name := range []string{"echotarget", "sshtarget", "httpecho"} {
-		if err := goBuild(ctx, env, filepath.Join(binDir, name), "./internal/e2e/"+name); err != nil {
+	for _, pkg := range []string{"echotarget", "sshtarget", "httpecho", "cloudapi/cmd"} {
+		name, _, _ := strings.Cut(pkg, "/")
+		if err := goBuild(ctx, env, filepath.Join(binDir, name), "./internal/e2e/"+pkg); err != nil {
 			return err
 		}
 	}
-	return p3stand.WriteCerts(CertDir, p3stand.CertNames...)
+	return p3stand.WriteCerts(CertDir, append([]string{"cloudapi"}, p3stand.CertNames...)...)
 }
 
 // BuildWerbotLinux builds werbot for the docker server's architecture into

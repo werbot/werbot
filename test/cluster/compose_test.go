@@ -86,7 +86,7 @@ func TestStandDirReadOnly(t *testing.T) {
 	env := []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=" + runtime.GOARCH}
 	require.NoError(t, buildTargets(t.Context(), env))
 	require.NoError(t, buildWerbot(t.Context()))
-	for _, name := range []string{"echotarget", "sshtarget", "httpecho", "werbot", "certs/ca.pem"} {
+	for _, name := range []string{"echotarget", "sshtarget", "httpecho", "cloudapi", "werbot", "certs/ca.pem", "certs/cloudapi.pem"} {
 		assert.FileExists(t, filepath.Join(bin, name))
 	}
 	assert.NoDirExists(t, filepath.Join(ro, "test", "cluster", ".bin"))

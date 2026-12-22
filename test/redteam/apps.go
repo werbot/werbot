@@ -56,7 +56,7 @@ func apps(t *testing.T, names ...string) map[string]uuid.UUID {
 	require.NotNil(t, appsCA, "apps domain setup failed in an earlier test")
 	ids := map[string]uuid.UUID{}
 	for _, name := range names {
-		ids[name] = addApp(t, name)
+		ids[name] = addApp(t, name, &sitev1.Config{Upstream: appUpstream, AllowWebsocket: true})
 	}
 	for _, gw := range []string{"gw1", "gw2"} {
 		b := newBrowser(t, gw)
@@ -83,11 +83,11 @@ func setAppsDomain(t *testing.T) *x509.CertPool {
 	return pool
 }
 
-// addApp creates the site resource name on httpecho (WebSocket allowed) on
-// pool-a, binds alice to it and deletes it in Cleanup.
-func addApp(t *testing.T, name string) uuid.UUID {
+// addApp creates the site resource name with config on pool-a, binds alice to
+// it and deletes it in Cleanup.
+func addApp(t *testing.T, name string, config *sitev1.Config) uuid.UUID {
 	t.Helper()
-	cfg, err := anypb.New(&sitev1.Config{Upstream: appUpstream, AllowWebsocket: true})
+	cfg, err := anypb.New(config)
 	require.NoError(t, err)
 	res, err := st.Edge.Resources.CreateResource(t.Context(), connect.NewRequest(&werbotv1.CreateResourceRequest{
 		Name: name, Type: "site", GatewayId: st.PoolID.String(), Config: cfg,
@@ -212,7 +212,7 @@ func (b browser) login(t *testing.T, app string, id uuid.UUID) string {
 }
 
 // waitServed waits until the front routes app, then until an app session
-// of alice gets through it to httpecho.
+// of alice gets through it to its upstream.
 func (b browser) waitServed(t *testing.T, app string, id uuid.UUID) {
 	t.Helper()
 	routed := within(appsReady, func() bool {
@@ -225,7 +225,7 @@ func (b browser) waitServed(t *testing.T, app string, id uuid.UUID) {
 		r, err := b.send(http.MethodGet, appURL(app, "/echo"), withApp(nil, token))
 		return err == nil && r.code == http.StatusOK
 	})
-	require.True(t, served, "%s does not reach httpecho", app)
+	require.True(t, served, "%s does not reach its upstream", app)
 }
 
 // openApp is the login code URL of resource id for state, from OpenApp as
