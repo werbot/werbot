@@ -109,7 +109,8 @@ func TestTunnelRenewSwapsCertificate(t *testing.T) {
 }
 
 func TestTunnelRenewsOnTimer(t *testing.T) {
-	e := newTunnelEnv(t, nil, time.Second) // the skewed NotBefore puts renewAt in the past
+	e := newTunnelEnv(t, nil, 20*time.Second) // under half of the CA skew, so renewAt is in the past; 1 s could end before a slow run renews
+	e.c.callTimeout = time.Second             // a renewal that fails is tried again only after renewRetry
 	old := e.c.certs.Leaf().SerialNumber
 	e.run(t, nil)
 	require.Eventually(t, func() bool {
