@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,8 +57,6 @@ func ReservedCookieName(name string) bool {
 	name = strings.ToLower(name)
 	return slices.ContainsFunc(cookiePrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
 }
-
-var slugRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func init() {
 	kinds := []connector.Kind{connector.KindHTTP, connector.KindStream}
@@ -137,24 +134,13 @@ func Validate(m proto.Message) error {
 	if err := validateTLS(c, u.Scheme); err != nil {
 		return err
 	}
-	if c.GetSlug() != "" && !slugRe.MatchString(c.GetSlug()) {
+	if c.GetSlug() != "" && !connector.ValidLabel(c.GetSlug()) {
 		return errors.New("site: invalid slug")
 	}
 	if err := validatePreset(c); err != nil {
 		return err
 	}
 	return validateClaims(c)
-}
-
-// Subdomain is the label of the resource under the apps domain: the slug,
-// else name. A name that is no DNS label is refused, never normalised: the
-// error asks for an explicit slug.
-func Subdomain(c *sitev1.Config, name string) (string, error) {
-	label := cmp.Or(c.GetSlug(), name)
-	if !slugRe.MatchString(label) {
-		return "", errors.New("site: the resource name is not a valid subdomain, set slug")
-	}
-	return label, nil
 }
 
 // validateTLS checks ca_pem and tls_skip_verify: https only, never together.

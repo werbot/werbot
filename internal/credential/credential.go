@@ -92,9 +92,10 @@ var checks = map[connector.CredentialKind]func([]byte) error{
 		}
 		return nil
 	},
-	connector.CredentialHeaders: checkHeaders,
-	connector.CredentialBasic:   checkBasic,
-	connector.CredentialCookie:  checkCookie,
+	connector.CredentialHeaders:    checkHeaders,
+	connector.CredentialBasic:      checkBasic,
+	connector.CredentialCookie:     checkCookie,
+	connector.CredentialKubeconfig: checkKubeconfig,
 	connector.CredentialOAuthClientSecret: func(v []byte) error {
 		if len(v) > maxClientSecret || slices.ContainsFunc(v, func(b byte) bool { return b < 0x20 || b > 0x7E }) {
 			return invalid("oauth client secret must be 1 to 1024 printable characters")

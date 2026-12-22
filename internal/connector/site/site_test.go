@@ -142,19 +142,6 @@ func TestParseCookie(t *testing.T) {
 	}
 }
 
-func TestSubdomain(t *testing.T) {
-	got, err := Subdomain(&sitev1.Config{Slug: "grafana"}, "Any_Name")
-	require.NoError(t, err)
-	assert.Equal(t, "grafana", got)
-	got, err = Subdomain(&sitev1.Config{}, "metrics")
-	require.NoError(t, err)
-	assert.Equal(t, "metrics", got)
-	for _, name := range []string{"-a", "a-", "a.b", strings.Repeat("a", 64)} {
-		_, err = Subdomain(&sitev1.Config{}, name)
-		assert.ErrorContains(t, err, "set slug", name)
-	}
-}
-
 func TestReservedCookieName(t *testing.T) {
 	for _, name := range []string{"__Host-werbot_app", "__host-WERBOT_state", "__Secure-werbot_x", "werbot", "WERBOT_z"} {
 		assert.True(t, ReservedCookieName(name), name)

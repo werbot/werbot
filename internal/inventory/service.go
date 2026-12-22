@@ -62,7 +62,7 @@ func notFound(err error) error {
 	case errors.Is(err, pgx.ErrNoRows), isForeignKeyViolation(err):
 		return fmt.Errorf("resource not found: %w", apperr.ErrNotFound)
 	case isConstraintViolation(err, "resource_subdomain"):
-		return fmt.Errorf("site slug already used in this pool: %w", apperr.ErrAlreadyExists)
+		return fmt.Errorf("application slug already used in this pool: %w", apperr.ErrAlreadyExists)
 	case isUniqueViolation(err):
 		return fmt.Errorf("resource name already used: %w", apperr.ErrAlreadyExists)
 	}
@@ -116,7 +116,7 @@ func (s *Service) createResource(ctx context.Context, st Store, tx pgx.Tx, orgID
 	}
 	cfg, err := validateConfig(t, in.Config)
 	if err == nil {
-		err = cmp.Or(checkSubdomain(in.Config, in.Name), s.checkConsoleChange(ctx, t))
+		err = cmp.Or(checkSubdomain(t, in.Config, in.Name), s.checkConsoleChange(ctx, t))
 	}
 	if err != nil {
 		return Resource{}, err
@@ -164,7 +164,8 @@ func (s *Service) Update(ctx context.Context, orgID uuid.UUID, in UpdateInput) (
 		if err != nil {
 			return err
 		}
-		if err := checkSubdomain(cmp.Or(in.Config, cur.Config), in.Name); err != nil {
+		t, _ := connector.Lookup(cur.Type) // unregistered: no kinds, no subdomain
+		if err := checkSubdomain(t, cmp.Or(in.Config, cur.Config), in.Name); err != nil {
 			return err
 		}
 		gw, err := pickGateway(ctx, st, orgID, cur.Type, in.GatewayID)

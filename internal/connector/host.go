@@ -3,11 +3,18 @@ package connector
 import (
 	"errors"
 	"net/netip"
+	"regexp"
 	"strings"
 	"unicode"
 
 	connectorv1 "github.com/werbot/werbot/gen/werbot/connector/v1"
 )
+
+var labelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// ValidLabel reports whether s is one lowercase DNS label, the form of the
+// subdomain of a resource under the apps domain.
+func ValidLabel(s string) bool { return labelRe.MatchString(s) }
 
 // ValidHost reports whether h is a bare hostname or IP: 1–253 bytes, no spaces,
 // slashes, brackets or control characters; a colon only in an unzoned IPv6 literal.

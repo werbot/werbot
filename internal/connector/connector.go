@@ -48,6 +48,8 @@ const (
 	CredentialBasic CredentialKind = "basic"
 	// CredentialCookie is a Cookie header value whose pairs the gateway sets upstream (site).
 	CredentialCookie CredentialKind = "cookie"
+	// CredentialKubeconfig is a kubeconfig file with an embedded token or client certificate (kubernetes).
+	CredentialKubeconfig CredentialKind = "kubeconfig"
 )
 
 // Recording formats of a type: asciicast for terminals, querylog (NDJSON, one
@@ -90,6 +92,9 @@ type Type struct {
 	// ReadonlyPrimary: the agent_readonly check of the type also reads the
 	// primary credential.
 	ReadonlyPrimary bool
+	// PrimaryCheck: the resource check of the type uses the primary credential,
+	// whatever the agent_readonly status is.
+	PrimaryCheck bool
 	// AgentPrimary: agents use the primary credential, not the agent_readonly
 	// one, because every query is checked at L3; it requires a query action.
 	AgentPrimary bool

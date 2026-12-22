@@ -467,6 +467,11 @@ linters:
           deny:
             - { pkg: github.com/russellhaering/goxmldsig, desc: XML signatures live only in internal/samlidp }
             - { pkg: github.com/beevik/etree, desc: XML documents of SAML live only in internal/samlidp }
+        kubeconfig-yaml-only:
+          files: ["**/*.go", "!**/internal/connector/kubernetes/**", "!**/internal/cli/**"]
+          deny:
+            - { pkg: go.yaml.in/yaml/v3, desc: kubeconfig files are read only in internal/connector/kubernetes and internal/cli }
+            - { pkg: sigs.k8s.io/yaml, desc: it expands aliases before a check can refuse them; use go.yaml.in/yaml/v3 }
         nosql-test-clients-only:
           files: ["**/*.go", "!**/*_test.go"]
           deny:

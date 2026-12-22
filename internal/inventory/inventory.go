@@ -4,6 +4,7 @@ package inventory
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"time"
@@ -145,6 +146,9 @@ func validateConfig(t connector.Type, cfg proto.Message) ([]byte, error) {
 		return nil, invalid("config does not match type %q", t.Name)
 	}
 	if err := t.Validate(cfg); err != nil {
+		if errors.Is(err, apperr.ErrFailedPrecondition) {
+			return nil, err // a config this build cannot serve yet, not a wrong one
+		}
 		return nil, invalid("%v", err)
 	}
 	return protojson.Marshal(cfg)

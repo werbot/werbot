@@ -33,7 +33,7 @@ func TestSiteSlugUnique(t *testing.T) {
 
 	_, err = e.svc.Create(e.ctx, e.org, site("metrics2", "grafana", p1))
 	require.ErrorIs(t, err, apperr.ErrAlreadyExists)
-	assert.ErrorContains(t, err, "site slug already used")
+	assert.ErrorContains(t, err, "application slug already used")
 	assert.Equal(t, connect.CodeAlreadyExists, connect.CodeOf(apperr.ToConnect(err)))
 
 	_, err = e.svc.Create(e.ctx, e.org, site("metrics3", "grafana", p2))

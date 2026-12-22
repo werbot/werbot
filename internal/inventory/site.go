@@ -1,19 +1,27 @@
 package inventory
 
 import (
+	"cmp"
+	"slices"
+
 	"google.golang.org/protobuf/proto"
 
-	sitev1 "github.com/werbot/werbot/gen/werbot/connector/site/v1"
-	"github.com/werbot/werbot/internal/connector/site"
+	"github.com/werbot/werbot/internal/connector"
 )
 
-// checkSubdomain refuses a site whose subdomain (slug, else name) is no DNS
-// label; other types pass. The error is an invalid argument.
-func checkSubdomain(cfg proto.Message, name string) error {
-	if c, ok := cfg.(*sitev1.Config); ok {
-		if _, err := site.Subdomain(c, name); err != nil {
-			return invalid("%s", err)
-		}
+// checkSubdomain refuses a resource of a type served over HTTP whose
+// subdomain (the slug of its config, else name) is no DNS label: no silent
+// normalisation; other types pass. The error is an invalid argument.
+func checkSubdomain(t connector.Type, cfg proto.Message, name string) error {
+	if !slices.Contains(t.Kinds, connector.KindHTTP) {
+		return nil
+	}
+	var slug string
+	if c, ok := cfg.(interface{ GetSlug() string }); ok {
+		slug = c.GetSlug()
+	}
+	if !connector.ValidLabel(cmp.Or(slug, name)) {
+		return invalid("the resource name is not a valid subdomain, set slug")
 	}
 	return nil
 }
