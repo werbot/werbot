@@ -44,6 +44,7 @@ func both(byMonth map[string][]any) map[string][]any {
 // of time, whatever the time zone of the database or of the server is. A month without events of
 // the organization has no file, and days without events cost no transaction.
 func TestExportEventMonths(t *testing.T) {
+	// Not parallel: it sets time.Local.
 	local, west := time.Local, time.FixedZone("west", -8*3600)
 	t.Cleanup(func() { time.Local = local }) // after the pools of the rig are closed
 	time.Local = west
@@ -83,6 +84,7 @@ func TestExportEventMonths(t *testing.T) {
 // TestExportWhileEventsChange: rows that arrive or go while an export runs do
 // not stop it, and no row is in it twice. Each day is a transaction of its own.
 func TestExportWhileEventsChange(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	r.exec(t, "DELETE FROM audit_event WHERE org_id = $1", r.a.ID)
 	for name, at := range map[string]string{"1": "2026-01-10T00:00:00Z", "2": "2026-01-11T00:00:00Z", "3": "2026-02-10T00:00:00Z", "4": "2026-03-10T00:00:00Z"} {
@@ -112,6 +114,7 @@ func TestExportWhileEventsChange(t *testing.T) {
 // TestExportWithoutStatementTimeout: a table and a day that take longer than the
 // statement_timeout of the pool are exported.
 func TestExportWithoutStatementTimeout(t *testing.T) {
+	// Not parallel: it sets a time limit that load can use up.
 	r := newExportRig(t, "&statement_timeout=400ms")
 	r.exec(t, "DELETE FROM audit_event WHERE org_id = $1", r.a.ID)
 	r.event(t, r.a, "2026-01-10T00:00:00Z", "slow")
@@ -135,6 +138,7 @@ func TestExportWithoutStatementTimeout(t *testing.T) {
 // TestExportRowsStop: a failure ends the export with an error and leaves the
 // connection to the others.
 func TestExportRowsStop(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	r.ddl(t, "CREATE TABLE ee_gone (org_id uuid); SELECT werbot_org_rls('ee_gone')")
 	a, _ := testArchive(t, t.TempDir())

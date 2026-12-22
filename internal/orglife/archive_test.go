@@ -106,6 +106,7 @@ func verifiedManifest(t *testing.T, files map[string]string) ExportManifest {
 // the last file and lists the others but the chunks; no temporary file is left,
 // not even while one is written.
 func TestArchive(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	unnamed := func() {
 		entries, err := os.ReadDir(tmp)
@@ -150,6 +151,7 @@ func TestArchive(t *testing.T) {
 // TestArchiveSkipped: an export with skipped recordings says in both files that it
 // is not complete, also when the caller claims the opposite.
 func TestArchiveSkipped(t *testing.T) {
+	t.Parallel()
 	ar, stored := testArchive(t, t.TempDir())
 	damaged := errors.New("damaged")
 	require.ErrorIs(t, ar.addRecording(sessionOfA, recordingManifest(sessionOfA, "zero"), chunksOf(damaged, "zero")), damaged)
@@ -172,6 +174,7 @@ func TestArchiveSkipped(t *testing.T) {
 
 // TestReadmeNamesReasons: README.md explains every reason and only these.
 func TestReadmeNamesReasons(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, 1, strings.Count(readme, readmeStatus))
 	_, table, ok := strings.Cut(readme, "| Reason | Meaning |\n| --- | --- |\n")
 	require.True(t, ok)

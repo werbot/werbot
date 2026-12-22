@@ -14,6 +14,7 @@ import (
 // the organizations opens without the previous key; those of accounts and of
 // the installation keep their key ids and still need it.
 func TestResealAfterKeyRotation(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	old := r.keys(t, r.box)
 	_, err := Reseal(t.Context(), r.pool, old, r.a.ID)
@@ -65,6 +66,7 @@ func (r *rig) installation(t *testing.T) string {
 // installation stay byte for byte, also where a row names an organization, and
 // do not count as left.
 func TestResealLeavesInstallationSecrets(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k, before := r.keys(t, r.box), r.installation(t)
 	for _, org := range []uuid.UUID{r.a.ID, r.b.ID} {

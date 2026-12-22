@@ -45,7 +45,9 @@ func (c *lostAnswer) Read(p []byte) (int, error) {
 // TestExportKeepsReadyObject: an attempt that cannot tell whether its export is
 // ready, or that another one made ready, leaves the object: the row names it.
 func TestExportKeepsReadyObject(t *testing.T) {
+	t.Parallel()
 	t.Run("answer to the commit is lost", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		r.record(t, r.a, "fs", "x")
 		var lost atomic.Int32
@@ -74,6 +76,7 @@ func TestExportKeepsReadyObject(t *testing.T) {
 		r.requireBUntouched(t)
 	})
 	t.Run("ready already", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		r.record(t, r.a, "fs", "x")
 		r.during(func(context.Context) {

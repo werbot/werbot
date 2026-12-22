@@ -57,6 +57,7 @@ func (r *exportRig) requireComplete(t *testing.T, files map[string]string, tn, o
 // TestExportRowsOfOneOrganization: an export has every row of its organization
 // and nothing of another one, with the policies and also without them.
 func TestExportRowsOfOneOrganization(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	for _, tn := range []dbtest.Tenant{r.a, r.b} {
 		r.event(t, tn, "2026-02-03T04:05:06Z", "event of "+tn.Name)
@@ -81,6 +82,7 @@ func TestExportRowsOfOneOrganization(t *testing.T) {
 // TestExportWithoutPolicy: a table that lost its policy is not exported, and
 // without the one of the events there is no export.
 func TestExportWithoutPolicy(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	require.Contains(t, r.export(t, r.a.ID)["tables/team.ndjson"], r.a.Name, "control")
 	r.ddl(t, "DROP POLICY org_isolation ON team")
@@ -116,6 +118,7 @@ func (r *exportRig) leftOut(t *testing.T, org uuid.UUID) (out []string) {
 // TestExportRowsWithoutSecrets: no value of a column that is left out is in the
 // export, in none of the ways a value is written.
 func TestExportRowsWithoutSecrets(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	r.exec(t, `INSERT INTO org_storage (org_id, endpoint, bucket, access_key, secret_ciphertext, secret_key_id, verified_at)
 		VALUES ($1, 'https://s3.example.test', 'bucket-of-a', 'ACCESS-KEY-OF-A', 'sealed-secret-of-a', 'org:0a1b2c3d', now())`, r.a.ID)
@@ -144,6 +147,7 @@ func TestExportRowsWithoutSecrets(t *testing.T) {
 // TestExportSettings: of an address only the origin leaves the server, of a CA
 // file only the certificates, and of a setting only what somebody decided.
 func TestExportSettings(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	const certs = "-----BEGIN CERTIFICATE-----\nMIIB+/=\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----"
 	const pem = `-----BEGIN PRIVATE KEY-----\nleak-pem\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nMIIB+/=\n-----END CERTIFICATE-----\nleak-pem\n` +
@@ -188,6 +192,7 @@ func TestExportSettings(t *testing.T) {
 // person of two organizations brings nothing of the other one, and somebody who
 // left stays where the rows name them.
 func TestExportUsers(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	r.exec(t, "INSERT INTO membership (org_id, user_id, role) VALUES ($1, $2, 'admin')", r.b.ID, r.a.Member)
 	r.exec(t, "UPDATE users SET instance_admin = true WHERE id = $1", r.a.Member)
@@ -226,6 +231,7 @@ func TestExportUsers(t *testing.T) {
 
 // TestExportRowsAreJSON: each row is one line of JSON with the text as it is.
 func TestExportRowsAreJSON(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	const text = "\"q\" 'q' \\ \\n \n\r\t \u2028 \x01 \U0001f600 $1 %s {\"a\":1}"
 	r.exec(t, "UPDATE lock SET reason = $2 WHERE org_id = $1", r.a.ID, text)
@@ -251,6 +257,7 @@ func (w *heapWriter) Write(p []byte) (int, error) {
 // TestCopyRowsStreams: the rows of a large table are not in the memory together,
 // and a failure in the middle is an error.
 func TestCopyRowsStreams(t *testing.T) {
+	// Not parallel: it measures the heap.
 	r := newExportRig(t, "")
 	var w heapWriter
 	require.NoError(t, dbx.InOrgReadOnly(t.Context(), r.one, r.a.ID, uuid.Nil, func(tx pgx.Tx) error {

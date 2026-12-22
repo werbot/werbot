@@ -83,6 +83,16 @@ func TestExecReplacesLostConnection(t *testing.T) {
 	}
 }
 
+// waitCommands waits until the gateway has listed n commands: a session is
+// started before its handler lists the command.
+func (g *fakeGateway) waitCommands(t *testing.T, n int) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		_, _, commands := g.seen()
+		return len(commands) == n
+	}, 10*time.Second, time.Millisecond)
+}
+
 // A connection lost while a command runs, or while it starts, is an error of
 // the call: the command never runs again.
 func TestExecLostCommandNotRepeated(t *testing.T) {
@@ -91,6 +101,7 @@ func TestExecLostCommandNotRepeated(t *testing.T) {
 		r.runs(t, "one")
 		res, err := r.exec(t.Context(), "srv", "hang")
 		require.NoError(t, err)
+		r.g.waitCommands(t, 2)
 		_ = r.d.list()[0].Conn.Close()
 		_, err = res.Wait()
 		require.Error(t, err)
@@ -183,6 +194,7 @@ func TestExecRenewedCertificate(t *testing.T) {
 	r.a.set(func() { r.a.certLeft = 5 * time.Minute }) // renewed on the next call
 	running, err := r.exec(t.Context(), "srv", "hang")
 	require.NoError(t, err)
+	r.g.waitCommands(t, 1) // so that it is listed before the commands after it
 	r.a.set(func() { r.a.certErr = connect.NewError(connect.CodePermissionDenied, nil) })
 	_, err = r.exec(t.Context(), "srv", "refused")
 	require.Error(t, err)

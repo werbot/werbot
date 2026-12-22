@@ -19,6 +19,7 @@ import (
 // TestSetStorageLimit: a plan without an own bucket refuses the settings before
 // anything is asked of the bucket; stored ones can still be removed.
 func TestSetStorageLimit(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	r.set(t, r.a, r.fake.settings())
 	row, seen := r.row(t, r.a.ID), len(r.fake.lines())
@@ -44,6 +45,7 @@ func TestSetStorageLimit(t *testing.T) {
 // is used for another prefix or region; it is never sent to another endpoint,
 // bucket or access key.
 func TestSetStorageKeepsSecretOnlyForSameBucket(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	r.set(t, r.a, r.fake.settings())
 	in := r.fake.settings()
@@ -84,6 +86,7 @@ func TestSetStorageKeepsSecretOnlyForSameBucket(t *testing.T) {
 // that was changed or removed; without settings every own one. A change that
 // leaves the objects where they are says 0. B is not counted, in the same bucket.
 func TestStorageChangeCountsRecordings(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	left := func(tn dbtest.Tenant) int64 {
 		t.Helper()
@@ -134,6 +137,7 @@ func TestStorageChangeCountsRecordings(t *testing.T) {
 // client, which has the secret; another one does with its next recording or chunk.
 // B keeps its client.
 func TestStorageDeleteDropsClient(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	byCurrent, byChunk := r.replica(t), r.replica(t)
 	for _, tn := range []dbtest.Tenant{r.a, r.b} {
@@ -160,6 +164,7 @@ func TestStorageDeleteDropsClient(t *testing.T) {
 
 // TestStorageRoles: owners and admins read the settings, only owners change them.
 func TestStorageRoles(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	h := NewStorageHandler(r.storage)
 	r.set(t, r.a, r.fake.settings())

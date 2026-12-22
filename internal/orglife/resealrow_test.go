@@ -47,6 +47,7 @@ func (h hooked) Hold(ctx context.Context, tx pgx.Tx, org uuid.UUID) (func([]byte
 // row, does not open to the old text, nothing of the batch is written, nor is a
 // value sealed with a key that is not the stored one.
 func TestResealChecksBeforeWrite(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k := r.keys(t, r.box)
 	before := func() map[string]string { d := r.dump(t, r.a.ID); delete(d, "org_key"); return d }
@@ -99,6 +100,7 @@ func TestResealChecksBeforeWrite(t *testing.T) {
 // TestResealUsesStoredKey: a server that remembers a key which is not stored
 // any more moves the values with the stored one at once.
 func TestResealUsesStoredKey(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	stale := r.keys(t, r.box)
 	_, _, err := stale.Seal(t.Context(), r.a.ID, []byte("x"))
@@ -115,6 +117,7 @@ func TestResealUsesStoredKey(t *testing.T) {
 // more is not replaced, even if a lock did not protect it. Both statements name
 // the organization themselves: here they run without row-level security.
 func TestResealWritesOnlyWhatItRead(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	c := r.col(t, "mcp_upstream_token")
 	want := r.dump(t, r.a.ID)
@@ -147,6 +150,7 @@ func TestResealWritesOnlyWhatItRead(t *testing.T) {
 // TestResealComesBack: a row that somebody holds while the job passes it is
 // moved in the same run when it is free by the next pass.
 func TestResealComesBack(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.many(t, r.a, 1, r.box)
 	tx, err := r.sys.Begin(t.Context())
@@ -164,6 +168,7 @@ func TestResealComesBack(t *testing.T) {
 // batch, leaves only whole values of either key, and the next run ends the
 // work with the result of a run without a stop.
 func TestResealResumes(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.many(t, r.a, 2*resealBatch, r.box)
 	k, b := r.keys(t, r.box), r.dump(t, r.b.ID)

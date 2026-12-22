@@ -9,7 +9,7 @@ name: werbot-s3lock
 services:
   seaweedfs:
     image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
-    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json"]
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-master.telemetry=false"]
     configs: [{ source: s3, target: /etc/seaweedfs/s3.json }]
     volumes: ["seaweedfs-data:/data"]
     ports:

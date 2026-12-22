@@ -44,7 +44,8 @@ services:
 
   seaweedfs:
     image: chrislusf/seaweedfs:4.48
-    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json"]
+    # SeaweedFS sends anonymous cluster statistics to its makers by default; this turns it off.
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-master.telemetry=false"]
     restart: unless-stopped
     logging: *logging
     configs: [{ source: s3, target: /etc/seaweedfs/s3.json }]

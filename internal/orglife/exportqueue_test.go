@@ -72,7 +72,9 @@ func wait(ctx context.Context, goOn <-chan struct{}) {
 // TestExportQueues: a bucket that does not answer holds up no export of another
 // organization, nor does a long export of the installation one to an own bucket.
 func TestExportQueues(t *testing.T) {
+	t.Parallel()
 	t.Run("own bucket is slow", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		r.own(t)
 		asked, goOn := make(chan struct{}, 9), make(chan struct{})
@@ -87,6 +89,7 @@ func TestExportQueues(t *testing.T) {
 		assert.Equal(t, "org_export_own running 1/5", r.jobs(t, r.ofA))
 	})
 	t.Run("installation is slow", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		r.own(t)
 		id := r.record(t, r.b, "fs", "of B")
@@ -112,7 +115,9 @@ func TestExportQueues(t *testing.T) {
 // TestExportMoves: a job goes to the queue that fits the settings of the own
 // bucket, once for each change of them, and keeps its attempts.
 func TestExportMoves(t *testing.T) {
+	t.Parallel()
 	t.Run("bucket came", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		kind := r.own(t)
 		r.enqueue(t, r.server(t), r.ofA, jobs.QueueOrgExport)
@@ -121,6 +126,7 @@ func TestExportMoves(t *testing.T) {
 		r.requireBUntouched(t)
 	})
 	t.Run("bucket went", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		r.enqueue(t, r.server(t), r.ofA, jobs.QueueOrgExportOwn)
 		r.waitJobs(t, r.ofA, "org_export_own completed 1/5; org_export completed 1/5")
@@ -128,6 +134,7 @@ func TestExportMoves(t *testing.T) {
 		r.requireBUntouched(t)
 	})
 	t.Run("bucket comes while it runs", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		r.record(t, r.a, "fs", "first")
 		second := r.record(t, r.a, r.fake.settings().place(), "in the bucket")
@@ -143,6 +150,7 @@ func TestExportMoves(t *testing.T) {
 		r.requireBUntouched(t)
 	})
 	t.Run("attempts stay used", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		r.own(t)
 		c := r.server(t)
@@ -162,6 +170,7 @@ func TestExportMoves(t *testing.T) {
 // hours, while it takes back the job of a server that crashed longer ago than the
 // Timeout.
 func TestExportNotTwice(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	id := r.record(t, r.a, "fs", "slow")
 	var runs atomic.Int32
@@ -194,6 +203,7 @@ func TestExportNotTwice(t *testing.T) {
 // TestExportServerStops: a server that stops gives its export back without the
 // attempt, and another one makes it.
 func TestExportServerStops(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	r.record(t, r.a, "fs", "slow")
 	asked := make(chan struct{})
@@ -213,6 +223,7 @@ func TestExportServerStops(t *testing.T) {
 // TestExportQueue: the settings of an own bucket choose the queue, also when the
 // plan sends new recordings elsewhere. Settings that cannot be read choose none.
 func TestExportQueue(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	r.own(t)
 	r.allow = func(context.Context, uuid.UUID) error { return sdk.ErrLimitReached }

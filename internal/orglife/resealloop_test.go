@@ -18,6 +18,7 @@ import (
 // TestResealPace: soon while something is left, then hourly, and daily after a
 // day without anything; whatever appears starts it again.
 func TestResealPace(t *testing.T) {
+	t.Parallel()
 	var p pace
 	var got []time.Duration
 	for range 8 {
@@ -37,6 +38,7 @@ func TestResealPace(t *testing.T) {
 // TestResealReport: a look is logged when its result changes, and once a day
 // while something is left.
 func TestResealReport(t *testing.T) {
+	t.Parallel()
 	var r report
 	now, broken := time.Now(), errors.New("x")
 	for i, c := range []struct {
@@ -61,6 +63,7 @@ func (l lines) Write(p []byte) (int, error) { l <- string(p); return len(p), nil
 // TestKeepResealed: the loop looks at once, says what it finds and ends with
 // its context.
 func TestKeepResealed(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k := r.keys(t, r.box)
 	c := r.client(t, k, slog.New(slog.DiscardHandler))
@@ -103,6 +106,7 @@ func TestKeepResealed(t *testing.T) {
 // the first look that goes through, not only when the very first one does.
 // Later looks leave them waiting.
 func TestKeepResealedFirstLookFails(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	c := r.client(t, r.keys(t, r.box), slog.New(slog.DiscardHandler))
 	both := func(state string) []string {

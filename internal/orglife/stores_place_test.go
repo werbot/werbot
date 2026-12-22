@@ -14,6 +14,7 @@ import (
 // nothing else. Recordings carry it, so its value for the same settings must
 // never change.
 func TestStoragePlace(t *testing.T) {
+	t.Parallel()
 	in := StorageSettings{Endpoint: "https://s3.example.test", Bucket: "bucket", Prefix: "rec/", Region: "us-east-1", AccessKey: "AK"}
 	assert.Equal(t, "org:7ba09a0bb71eec6d0e8d947cf9610892", in.place())
 	same := in
@@ -36,6 +37,7 @@ func TestStoragePlace(t *testing.T) {
 // new region or key opens the same bucket. B has the first bucket too and is
 // not touched.
 func TestStoresRefuseAnotherPlace(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	ctx, session, next := t.Context(), uuid.New(), newOwnFake(t)
 	first, second := r.fake.settings(), next.settings()

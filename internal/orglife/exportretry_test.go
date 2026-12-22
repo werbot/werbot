@@ -19,6 +19,7 @@ import (
 // in all; one that cannot be read for good is not, nor one of an attempt that is
 // over.
 func TestExportReadsAgain(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		fail         error
 		failures     int
@@ -33,6 +34,7 @@ func TestExportReadsAgain(t *testing.T) {
 		"server stops": {apperr.ErrUnavailable, 9, true, 1, "context canceled", "running fs"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newJobRig(t)
 			id := r.record(t, r.a, "fs", "one", "two")
 			ctx, stop := context.WithCancel(t.Context())
@@ -72,8 +74,10 @@ func TestExportReadsAgain(t *testing.T) {
 // deleted before the next one is let go; one that is still there is skipped with
 // the reason of the next read.
 func TestExportEndsAfterFailedRead(t *testing.T) {
+	t.Parallel()
 	for name, deleted := range map[string]bool{"deleted": true, "damaged": false} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newJobRig(t)
 			bad, good := r.record(t, r.a, "fs", "bad"), r.record(t, r.a, "fs", "good")
 			r.rec.fail[bad] = apperr.ErrUnavailable
@@ -107,6 +111,7 @@ func TestExportEndsAfterFailedRead(t *testing.T) {
 
 // TestExportPauseEnds: the pause before another read ends with the attempt.
 func TestExportPauseEnds(t *testing.T) {
+	// Not parallel: it sets a time limit that load can use up.
 	r := newJobRig(t)
 	r.rec.fail[r.record(t, r.a, "fs", "x")] = apperr.ErrUnavailable
 	r.worker.pause, r.worker.timeout = time.Hour, 2*time.Second

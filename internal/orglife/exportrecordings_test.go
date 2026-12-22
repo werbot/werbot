@@ -26,6 +26,7 @@ import (
 // TestExportSkips: a recording that cannot be read for good is listed with its
 // reason, the others are in the archive, and nobody calls the export complete.
 func TestExportSkips(t *testing.T) {
+	t.Parallel()
 	const gone = "org:0123456789abcdef0123456789abcdef"
 	for name, c := range map[string]struct {
 		kind   string
@@ -43,6 +44,7 @@ func TestExportSkips(t *testing.T) {
 		"never finished":    {kind: "fs", sql: "UPDATE recording SET final_hash = NULL WHERE session_id = $1", reason: SkipNotFinished},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newJobRig(t)
 			bad, good := r.record(t, r.a, c.kind, "bad", "bad"), r.record(t, r.a, "fs", "good")
 			r.rec.fail[bad] = c.fail
@@ -66,6 +68,7 @@ func TestExportSkips(t *testing.T) {
 // neither in the archive nor missing, before its turn, in it or after it; one that
 // its gateway finishes late is still taken; one that begins is none of it.
 func TestExportMeanwhile(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	const remove = "DELETE FROM recording WHERE session_id = $1"
 	first := r.record(t, r.a, "fs", "first")
@@ -106,6 +109,7 @@ func TestExportMeanwhile(t *testing.T) {
 // TestExportCountsEveryRecording: a recording that the archive and the lists do
 // not account for fails the attempt, whatever lost it.
 func TestExportCountsEveryRecording(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	id := r.record(t, r.a, "fs", "x")
 	a, _ := testArchive(t, t.TempDir())
@@ -141,6 +145,7 @@ func (*betweenReads) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEnd
 // TestExportListIsOfOneMoment: a session that ends while the list is made is
 // either listed or counted as running, never both or neither.
 func TestExportListIsOfOneMoment(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	r.record(t, r.a, "fs", "x")
 	cfg := r.pool.Config()
@@ -166,6 +171,7 @@ func TestExportListIsOfOneMoment(t *testing.T) {
 // TestExportDiskFails: an error of the disk of the server is not taken for a
 // chunk that is missing in the storage.
 func TestExportDiskFails(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	r.record(t, r.a, "fs", "x")
 	r.during(func(context.Context) { require.NoError(t, os.RemoveAll(r.dataDir)) })
@@ -183,6 +189,7 @@ func TestExportDiskFails(t *testing.T) {
 // the settings of the own bucket cannot be read, is not taken for one whose
 // storage was removed.
 func TestExportSettingsUnread(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	id := r.record(t, r.a, r.own(t), "in the bucket")
 	stores := r.replica(t)

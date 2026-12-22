@@ -34,6 +34,7 @@ func (r *storesRig) upload(t *testing.T, org uuid.UUID, in StorageSettings) erro
 // than its four places, and the fifth upload is told so in time; B goes on, and
 // no connection of the shared pool is held.
 func TestSlowOwnBucketStaysAlone(t *testing.T) {
+	// Not parallel: it sets a time limit that load can use up.
 	r := newStoresRig(t)
 	r.stores.placeWait = 50 * time.Millisecond
 	slow := newOwnFake(t)
@@ -90,6 +91,7 @@ func TestSlowOwnBucketStaysAlone(t *testing.T) {
 // that goes on. Once new recordings go to the installation again, because the
 // plan or the settings went, the limit is gone too. B is never limited.
 func TestAcquireAsksNothing(t *testing.T) {
+	// Not parallel: it sets a time limit that load can use up.
 	r := newStoresRig(t)
 	limited := func(s *Stores, org uuid.UUID) bool {
 		t.Helper()
@@ -150,6 +152,7 @@ func TestAcquireAsksNothing(t *testing.T) {
 // TestAcquireRelease: a place given back twice counts once; without an own bucket
 // there is no limit.
 func TestAcquireRelease(t *testing.T) {
+	// Not parallel: it sets a time limit that load can use up.
 	r := newStoresRig(t)
 	r.stores.placeWait = 10 * time.Millisecond
 	r.set(t, r.a, r.fake.settings())

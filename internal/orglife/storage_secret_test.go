@@ -24,6 +24,7 @@ func setRequest(in StorageSettings, secret string) *connect.Request[werbotv1.Set
 // TestStorageSecretNeverReturned: no answer, error, audit event or log line has
 // the secret or text of the bucket, also when the bucket sends them back.
 func TestStorageSecretNeverReturned(t *testing.T) {
+	// Not parallel: it sets the default logger.
 	r := newStoresRig(t)
 	h := NewStorageHandler(r.storage)
 	var logs bytes.Buffer

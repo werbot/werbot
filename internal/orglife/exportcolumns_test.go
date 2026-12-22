@@ -32,6 +32,7 @@ func undecided(columns []ExportColumn) (out []string) {
 // TestExportColumnsClassified: every column of the core that can hold a secret
 // is left out or listed as harmless.
 func TestExportColumnsClassified(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	columns := r.columns(t)
 	require.Greater(t, len(columns), 400, "control")
@@ -42,6 +43,7 @@ func TestExportColumnsClassified(t *testing.T) {
 // table of the core has its column and an effect. Those about the ee_ tables are
 // checked by the Enterprise modules, which have the tables.
 func TestExportDecisionsAreUsed(t *testing.T) {
+	// Not parallel: it changes unexportedColumns.
 	r := newExportRig(t, "")
 	ofCore := func(columns []ExportColumn) []string {
 		return slices.DeleteFunc(StaleExportDecisions(columns), func(name string) bool { return strings.HasPrefix(name, "ee_") })
@@ -70,6 +72,7 @@ func TestExportDecisionsAreUsed(t *testing.T) {
 // TestExportExclusionsAreUsed: every excluded table is there, and every name
 // that is excluded everywhere is the name of a column.
 func TestExportExclusionsAreUsed(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	tables, names := map[string]bool{}, map[string]bool{}
 	for _, c := range r.columns(t) {
@@ -91,6 +94,7 @@ func TestExportExclusionsAreUsed(t *testing.T) {
 // TestExportColumnsOfPeople: the columns of organization and users are all
 // decided.
 func TestExportColumnsOfPeople(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	var want []string
 	for table, exported := range map[string][]string{"organization": organizationColumns, "users": userColumns} {
@@ -109,6 +113,7 @@ func TestExportColumnsOfPeople(t *testing.T) {
 // TestExportLeavesOutUndecided: a column that nobody decided stays out, in a
 // table of the core and of a module, and the rest of its row is exported.
 func TestExportLeavesOutUndecided(t *testing.T) {
+	// Not parallel: it sets the default logger.
 	r := newExportRig(t, "")
 	r.ddl(t, `ALTER TABLE team ADD api_password text DEFAULT 'leak-1', ADD note text DEFAULT 'note-1';
 		CREATE TABLE ee_new (org_id uuid, name text, "Client Secret" text, blob bytea, blobs bytea[], config jsonb, webhook_url text,
@@ -143,6 +148,7 @@ func TestExportLeavesOutUndecided(t *testing.T) {
 // TestExportAddresses: what stands in a field for a host, or in one that takes
 // any text, has no path, query or user info in the export.
 func TestExportAddresses(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	r.exec(t, "UPDATE audit_sink SET last_error = 'dial tcp: lookup https://h:6514/leak: no such host' WHERE org_id = $1", r.a.ID)
 	for text, want := range map[string]struct{ host, audience any }{
@@ -179,6 +185,7 @@ func TestExportAddresses(t *testing.T) {
 // TestExportLeavesOutPartitions: a partition is not exported beside its parent,
 // nor is a month that retention has detached and not dropped yet.
 func TestExportLeavesOutPartitions(t *testing.T) {
+	t.Parallel()
 	r := newExportRig(t, "")
 	r.event(t, r.a, "2092-01-15T12:00:00Z", "in-2092")
 	require.Contains(t, r.export(t, r.a.ID)["audit/2092-01.ndjson"], "in-2092", "control")

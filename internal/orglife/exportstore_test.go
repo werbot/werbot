@@ -40,6 +40,7 @@ func (r *jobRig) firstOwn(t *testing.T) error {
 // TestExportToOwnBucket: the export of an organization with an own bucket goes
 // there and nowhere else, in parts, and nothing unfinished stays.
 func TestExportToOwnBucket(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	kind := r.own(t)
 	big := string(noise(7, 33<<20)) // over one part
@@ -58,6 +59,7 @@ func TestExportToOwnBucket(t *testing.T) {
 // TestExportUploadFails: an own bucket that refuses the end of the upload keeps
 // no part of it, and the owner gets the code of the answer.
 func TestExportUploadFails(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	kind := r.own(t)
 	r.record(t, r.a, kind, string(noise(7, 33<<20)))
@@ -83,11 +85,13 @@ func TestExportUploadFails(t *testing.T) {
 // TestExportEndsMeanwhile: an export whose row went, or that something else ended
 // while it ran, leaves no object and does not bring the row back.
 func TestExportEndsMeanwhile(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ sql, want string }{
 		"deleted": {"DELETE FROM org_export WHERE org_id = $1 AND id = $2", ""},
 		"failed":  {"UPDATE org_export SET status = 'failed', failure_code = 'job_lost' WHERE org_id = $1 AND id = $2", "failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newJobRig(t)
 			r.record(t, r.a, "fs", "x")
 			r.during(func(context.Context) { r.exec(t, c.sql, r.ofA.Org, r.ofA.ExportID) })
@@ -105,6 +109,7 @@ func TestExportEndsMeanwhile(t *testing.T) {
 // TestExportOfDeletedRowLeavesNoObject: an attempt after the row went deletes what
 // one that was cut off stored.
 func TestExportOfDeletedRowLeavesNoObject(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	left := filepath.Join(r.files, "orgs", place(r.ofA))
 	require.NoError(t, os.MkdirAll(filepath.Dir(left), 0o700))
@@ -119,7 +124,9 @@ func TestExportOfDeletedRowLeavesNoObject(t *testing.T) {
 // or its key is another one now, is not called ready. The next attempt makes one
 // that can be read.
 func TestExportChangesMeanwhile(t *testing.T) {
+	t.Parallel()
 	t.Run("bucket replaced", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		kind := r.own(t)
 		r.record(t, r.a, "fs", "x")
@@ -134,6 +141,7 @@ func TestExportChangesMeanwhile(t *testing.T) {
 		r.requireBUntouched(t)
 	})
 	t.Run("key replaced", func(t *testing.T) {
+		t.Parallel()
 		r := newJobRig(t)
 		r.record(t, r.a, "fs", "x")
 		r.during(func(context.Context) {
@@ -155,6 +163,7 @@ func TestExportChangesMeanwhile(t *testing.T) {
 // sealed recording or a sealed secret shows that it had one: a new key would keep
 // the lost one from coming back.
 func TestExportKeepsLostKey(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ seal, unseal string }{
 		"recording": {"UPDATE recording SET enc_version = 1, enc_key = 'org:00000000' WHERE org_id = $1 AND final_hash IS NOT NULL",
 			"UPDATE recording SET enc_version = 0, enc_key = NULL WHERE org_id = $1"},
@@ -163,6 +172,7 @@ func TestExportKeepsLostKey(t *testing.T) {
 			"UPDATE credential SET key_id = '00000000' WHERE org_id = $1 AND slot = 'admin'"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newJobRig(t)
 			keys := func() int { return one[int](t, r.rig, "SELECT count(*) FROM org_key WHERE org_id = $1", r.a.ID) }
 			r.exec(t, "DELETE FROM org_key WHERE org_id = $1", r.a.ID)
@@ -188,6 +198,7 @@ func TestExportKeepsLostKey(t *testing.T) {
 // TestExportUnclearSecrets: while a table does not show whether its secrets have a
 // data key, an organization without one gets none.
 func TestExportUnclearSecrets(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	r.exec(t, "DELETE FROM org_key WHERE org_id = $1", r.a.ID)
 	owner := dbtest.OwnerPool(t, r.pool)
@@ -205,6 +216,7 @@ func TestExportUnclearSecrets(t *testing.T) {
 // TestExportRestarts: an attempt that a stop of the server cut off costs nothing;
 // the next one deletes what it left, with every version, and gives the same.
 func TestExportRestarts(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	kind := r.own(t)
 	first, second := r.record(t, r.a, kind, string(noise(7, 33<<20))), r.record(t, r.a, kind, "second")

@@ -21,6 +21,7 @@ func wholeRecording(a *archive, sessionID uuid.UUID) error {
 // TestArchiveStops: after an error that is not one of a recording the archive
 // takes nothing more, and what was stored does not open as an export.
 func TestArchiveStops(t *testing.T) {
+	t.Parallel()
 	gone := errors.New("database is gone")
 	never := func(io.Writer) error { return errors.New("written") }
 	addOne := func(add func(int, []byte) error) error { return add(1, []byte("x")) }
@@ -94,6 +95,7 @@ func notEnded(t *testing.T, ar *archive, stored *bytes.Buffer) {
 // TestArchiveStorageFails: an error of the storage reaches the caller at the
 // latest from close, whichever write it is.
 func TestArchiveStorageFails(t *testing.T) {
+	t.Parallel()
 	gone := errors.New("storage is gone")
 	big := string(noise(1, segmentSize))
 	for n := 1; ; n++ {
@@ -115,6 +117,7 @@ func TestArchiveStorageFails(t *testing.T) {
 // TestArchiveCloseChecks: close ends no export that contradicts itself or that
 // says less than the archive knows.
 func TestArchiveCloseChecks(t *testing.T) {
+	t.Parallel()
 	damaged := errors.New("damaged")
 	failed := func(a *archive, err error) {
 		require.ErrorIs(t, a.addRecording(sessionOfA, nil, chunksOf(err, "zero")), err)
@@ -164,6 +167,7 @@ func nilIfEmpty(s []SkippedRecording) []SkippedRecording {
 // TestArchiveTooManySkipped: a list of skipped recordings that makes
 // manifest.json larger than its reader takes ends no export.
 func TestArchiveTooManySkipped(t *testing.T) {
+	t.Parallel()
 	skipped := make([]SkippedRecording, maxManifest/80)
 	for i := range skipped {
 		binary.BigEndian.PutUint64(skipped[i].SessionID[8:], uint64(i+1))

@@ -19,8 +19,10 @@ import (
 // nothing in it changes, the organization is reported and tried again a day
 // later.
 func TestResealKeyInAnotherDatabase(t *testing.T) {
+	t.Parallel()
 	for name, hasKey := range map[string]bool{"no key": false, "another key": true} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			if hasKey {
 				_, _, err := r.keys(t, r.box).Seal(t.Context(), r.a.ID, nil)

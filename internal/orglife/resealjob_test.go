@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,45 +19,14 @@ import (
 	"github.com/werbot/werbot/internal/platform/db/dbtest"
 	"github.com/werbot/werbot/internal/platform/jobs"
 	"github.com/werbot/werbot/internal/platform/secretbox"
-	"github.com/werbot/werbot/internal/tenancy"
 )
-
-// client is a River client with the orglife.reseal worker, not started.
-func (r *rig) client(t testing.TB, keys *orgkey.Keys, logger *slog.Logger) *river.Client[pgx.Tx] {
-	t.Helper()
-	workers := river.NewWorkers()
-	RegisterReseal(workers, r.pool, keys, logger)
-	c, err := jobs.NewClient(r.pool, workers, nil, logger, tenancy.Middleware(tenancy.SystemJobs, logger))
-	require.NoError(t, err)
-	return c
-}
-
-func (r *rig) resealedKeyID(t testing.TB) string {
-	t.Helper()
-	return one[string](t, r, "SELECT coalesce(resealed_key_id, '') FROM installation")
-}
-
-// work runs the job of org as River does, attempt being its number.
-func (r *rig) work(t testing.TB, keys *orgkey.Keys, org uuid.UUID, attempt int, log *bytes.Buffer) error {
-	t.Helper()
-	w := &resealWorker{pool: r.pool, keys: keys, logger: slog.New(slog.NewTextHandler(log, nil))}
-	return w.Work(t.Context(), &river.Job[ResealArgs]{JobRow: &rivertype.JobRow{Attempt: attempt}, Args: ResealArgs{Org: org}})
-}
-
-func (r *rig) queued(t testing.TB) (out []string) {
-	t.Helper()
-	rows, err := r.sys.Query(t.Context(), "SELECT (args->>'org_id') || ' ' || state FROM river_job WHERE kind = 'orglife.reseal' ORDER BY id")
-	require.NoError(t, err)
-	out, err = pgx.CollectRows(rows, pgx.RowTo[string])
-	require.NoError(t, err)
-	return out
-}
 
 // TestEnqueueResealOnce: replicas and repeated looks queue one job for each
 // organization with something left; resealed_key_id is written only when
 // nothing is left, taken back when a server of v1.2.0 writes again, and a new
 // installation key starts the work again, for the data keys.
 func TestEnqueueResealOnce(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k := r.keys(t, r.box)
 	empty := dbtest.Org(t, r.pool)
@@ -106,6 +74,7 @@ func TestEnqueueResealOnce(t *testing.T) {
 // TestEnqueueResealUnclear: while a table is left out because its key ids are
 // not clear, nobody says that everything has moved. The rest is moved.
 func TestEnqueueResealUnclear(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k := r.keys(t, r.box)
 	c := r.client(t, k, slog.New(slog.DiscardHandler))
@@ -135,6 +104,7 @@ func TestEnqueueResealUnclear(t *testing.T) {
 
 // TestEnqueueResealAlone: while one server looks the others do not wait.
 func TestEnqueueResealAlone(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	c := r.client(t, r.keys(t, r.box), slog.New(slog.DiscardHandler))
 	require.NoError(t, r.system(t, func(tx pgx.Tx) error {
@@ -157,6 +127,7 @@ func TestEnqueueResealAlone(t *testing.T) {
 // wrapped with an unknown key gets no other one: nothing of it changes, it is
 // reported and tried again a day later. The others are moved.
 func TestResealOrgKeyUnusable(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		sql  string
 		want error
@@ -166,6 +137,7 @@ func TestResealOrgKeyUnusable(t *testing.T) {
 		"unknown": {"UPDATE org_key SET wrap_key_id = 'ffffffff' WHERE org_id = $1", secretbox.ErrUnknownKey},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t)
 			ct, id, err := r.keys(t, r.box).Seal(t.Context(), r.a.ID, []byte("new"))
 			require.NoError(t, err)
@@ -195,6 +167,7 @@ func TestResealOrgKeyUnusable(t *testing.T) {
 // an organization was lost: no other one is made and its secrets stay as they
 // are. A plain recording does not tell so.
 func TestResealKeyLostWithRecordings(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k := r.keys(t, r.box)
 	require.Positive(t, one[int](t, r, "SELECT count(*) FROM recording WHERE org_id = $1", r.b.ID))
@@ -214,6 +187,7 @@ func TestResealKeyLostWithRecordings(t *testing.T) {
 // times in a row; a value that cannot be moved is reported by table, columns,
 // organization and number, never with its bytes, and waits a day.
 func TestResealWorker(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k, log := r.keys(t, r.box), &bytes.Buffer{}
 	assert.Less(t, (&resealWorker{}).Timeout(nil), jobs.RescueStuckJobsAfter)
@@ -258,6 +232,7 @@ func TestResealWorker(t *testing.T) {
 // moved waits a day, a look of the running server leaves it waiting and one at
 // a start does not.
 func TestResealJobs(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	stranger, id, err := newBox(t, 9).Seal([]byte("x"))
 	require.NoError(t, err)

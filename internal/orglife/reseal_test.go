@@ -16,6 +16,7 @@ import (
 // TestResealMovesToOrgKey: every sealed value of A gets the key of A, B stays
 // byte for byte; then B moves too, to another key.
 func TestResealMovesToOrgKey(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	b := r.dump(t, r.b.ID)
 	res, err := Reseal(t.Context(), r.pool, r.keys(t, r.box), r.a.ID)
@@ -40,6 +41,7 @@ func TestResealMovesToOrgKey(t *testing.T) {
 // changes, updated_at (the version of a credential) included; an organization
 // without values gets no key.
 func TestResealKeepsVersion(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	others := func() (out []string) {
 		for _, table := range r.tables() {
@@ -74,6 +76,7 @@ func TestResealKeepsVersion(t *testing.T) {
 // TestResealSkipsUnknownKey: values that no known key opens stay as they are
 // and are counted by column; a row of two values is moved whole or not at all.
 func TestResealSkipsUnknownKey(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	stranger, id, err := newBox(t, 9).Seal([]byte("x"))
 	require.NoError(t, err)
@@ -118,6 +121,7 @@ func (r *rig) many(t testing.TB, tn dbtest.Tenant, n int, box *secretbox.Box) {
 // TestResealPassesUnknownKeys: more unknown values than one batch holds do not
 // stop the run, and the values behind them are moved.
 func TestResealPassesUnknownKeys(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.many(t, r.a, resealBatch+1, newBox(t, 9))
 	r.many(t, r.a, resealBatch+1, r.box)
@@ -133,6 +137,7 @@ func TestResealPassesUnknownKeys(t *testing.T) {
 // keeps what its holder writes, the job reports it as busy, and the next run
 // moves the new value.
 func TestResealSkipsLockedRow(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k, c := r.keys(t, r.box), r.col(t, "credential")
 	ct, id, err := r.box.Seal([]byte("newer"))
@@ -162,6 +167,7 @@ func TestResealSkipsLockedRow(t *testing.T) {
 // TestResealPassesReferences: a row that only others refer to, such as the
 // pool of a session that starts, is moved at once.
 func TestResealPassesReferences(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	tx, err := r.sys.Begin(t.Context())
 	require.NoError(t, err)
@@ -177,6 +183,7 @@ func TestResealPassesReferences(t *testing.T) {
 // the installation key while the job runs. Its last value stays, whoever wins
 // each round, and ends up with the key of the organization.
 func TestResealConcurrentWriter(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	k, c := r.keys(t, r.box), r.col(t, "credential")
 	const writes = 200

@@ -20,6 +20,7 @@ import (
 // has none; a storage that is not set, or whose secret cannot be opened, is an
 // error and never the storage of the installation.
 func TestStoresFor(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	ctx, session := t.Context(), uuid.New()
 	key := func(org uuid.UUID, kind string, enc int16) string {
@@ -69,12 +70,14 @@ func TestStoresFor(t *testing.T) {
 // TestStoresNeedClient: without the client that refuses private addresses there
 // is no server.
 func TestStoresNeedClient(t *testing.T) {
+	t.Parallel()
 	assert.Panics(t, func() { NewStores(nil, nil, "fs", nil, nil) })
 }
 
 // TestStoresCurrent: new recordings go to the own bucket once it is set, those of
 // B stay with the installation; the plan is asked only for an own bucket.
 func TestStoresCurrent(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	current := func(org uuid.UUID) string {
 		t.Helper()
@@ -95,6 +98,7 @@ func TestStoresCurrent(t *testing.T) {
 // recordings to the installation; the settings stay and old recordings are read
 // from the own bucket.
 func TestStoreIgnoresOwnStorageOnDowngrade(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	r.set(t, r.a, r.fake.settings())
 	row := r.row(t, r.a.ID)
@@ -116,6 +120,7 @@ func TestStoreIgnoresOwnStorageOnDowngrade(t *testing.T) {
 // TestStoreOwnStorageCheckError: while the plan or the settings cannot be read,
 // nobody learns a storage: a chunk does not go to the installation instead.
 func TestStoreOwnStorageCheckError(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	r.set(t, r.a, r.fake.settings())
 	errPlan := errors.New("no answer")
@@ -139,6 +144,7 @@ func TestStoreOwnStorageCheckError(t *testing.T) {
 // TestStoresSeeChangeWithoutNotify: a replica that never heard of a change uses
 // the new settings at once and keeps the client while nothing changes.
 func TestStoresSeeChangeWithoutNotify(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	other, next := r.replica(t), newOwnFake(t)
 	kind := r.fake.settings().place()

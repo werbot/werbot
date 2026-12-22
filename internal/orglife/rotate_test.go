@@ -30,6 +30,7 @@ func (r *rig) runs(t *testing.T, k *orgkey.Keys, box *secretbox.Box) {
 // store and move in between, both can read everything all the time, and
 // afterwards the new key alone is enough.
 func TestRotateInstallationKeyInSteps(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	old, step1, step2 := newBox(t, 1), newBox(t, 1, 2), newBox(t, 2, 1)
 	for i, boxes := range [][2]*secretbox.Box{{old, old}, {step1, old}, {step1, step1}, {step2, step1}, {step2, step2}} {
@@ -63,6 +64,7 @@ func TestRotateInstallationKeyInSteps(t *testing.T) {
 // and answers an error for the rest; it changes nothing, and with the new key
 // it reads everything again.
 func TestRotateInstallationKeyAtOnce(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.runs(t, r.keys(t, r.box), r.box)
 	behind := r.keys(t, r.box) // remembers A only

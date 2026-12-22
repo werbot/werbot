@@ -57,6 +57,7 @@ func joined(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
 // TestExportStream: what was sealed opens, whatever its size, and has the
 // documented format.
 func TestExportStream(t *testing.T) {
+	t.Parallel()
 	a := exportAEAD(t, 1)
 	for _, size := range []int{0, 1, segmentSize - 1, segmentSize, segmentSize + 1, 2*segmentSize + segmentSize/2, 3 * segmentSize} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
@@ -73,6 +74,7 @@ func TestExportStream(t *testing.T) {
 // TestExportStreamFormat opens the segments without openStream: nonce(12) ||
 // sealed, with export id, number, last byte and the tag before as AAD.
 func TestExportStreamFormat(t *testing.T) {
+	t.Parallel()
 	plain := noise(1, 2*segmentSize+5)
 	block, err := aes.NewCipher(installKey(1))
 	require.NoError(t, err)
@@ -107,6 +109,7 @@ func refused(t *testing.T, a cipher.AEAD, sealed, plain []byte, good int, want e
 // TestExportStreamRefuses: an export that is not whole and as it was written ends
 // with an error, after the segments before the wrong place and no byte of it.
 func TestExportStreamRefuses(t *testing.T) {
+	t.Parallel()
 	a := exportAEAD(t, 1)
 	plain := noise(1, 3*segmentSize+segmentSize/2)
 	sealed := sealExport(t, a, exportOfA, plain)
@@ -155,6 +158,7 @@ func TestExportStreamRefuses(t *testing.T) {
 // TestExportStreamForeign: a segment of another export, of another organization or
 // of another attempt at the same export does not open, at any place.
 func TestExportStreamForeign(t *testing.T) {
+	t.Parallel()
 	a := exportAEAD(t, 1)
 	const size = 3*segmentSize + 7
 	plain := noise(1, size)
@@ -194,6 +198,7 @@ func (w *failingWriter) Write(p []byte) (int, error) {
 // TestExportStreamWriteError: after a failed write the export cannot be ended, so
 // what was stored never opens as a whole one.
 func TestExportStreamWriteError(t *testing.T) {
+	t.Parallel()
 	a := exportAEAD(t, 1)
 	gone := errors.New("storage is gone")
 	dst := &failingWriter{n: 2, err: gone}
@@ -211,6 +216,7 @@ func TestExportStreamWriteError(t *testing.T) {
 
 // TestExportStreamClosed: nothing follows the last segment.
 func TestExportStreamClosed(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	w := sealStream(&out, exportAEAD(t, 1), exportOfA)
 	require.NoError(t, w.Close())
@@ -223,6 +229,7 @@ func TestExportStreamClosed(t *testing.T) {
 
 // TestExportStreamReadError: a storage that fails is not the end of an export.
 func TestExportStreamReadError(t *testing.T) {
+	t.Parallel()
 	a := exportAEAD(t, 1)
 	plain := noise(1, segmentSize+10)
 	sealed := sealExport(t, a, exportOfA, plain)

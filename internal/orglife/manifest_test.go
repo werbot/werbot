@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ func exampleSkip(session, reason string) string {
 
 // TestReadExportManifest: a manifest is read with every member.
 func TestReadExportManifest(t *testing.T) {
+	t.Parallel()
 	want := ExportManifest{Format: "werbot-org-export", Version: 1, Complete: true,
 		OrgID: uuid.MustParse("0190a8e2-7c3b-7def-8123-456789abcd00"), SchemaVersion: 863, CreatedAt: time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC),
 		SkippedRecordings: []SkippedRecording{}, Files: []ExportFile{{Path: "tables/grants.ndjson", SHA256: exampleSHA}}}
@@ -57,6 +59,7 @@ func TestReadExportManifest(t *testing.T) {
 // TestReadExportManifestRefuses: each text differs from one that is read in one
 // thing.
 func TestReadExportManifestRefuses(t *testing.T) {
+	t.Parallel()
 	file, skip := exampleFile("tables/a.ndjson"), exampleSkip(exampleSession, SkipKeyLost)
 	files := func(entries ...string) string {
 		return exampleManifest("true", "[]", "["+strings.Join(entries, ",")+"]")
@@ -134,6 +137,7 @@ func TestReadExportManifestRefuses(t *testing.T) {
 
 // TestReadExportManifestShortErrors: an error does not repeat a long text.
 func TestReadExportManifestShortErrors(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", 1<<20)
 	file := exampleFile("tables/a.ndjson")
 	for name, text := range map[string]string{
@@ -164,19 +168,23 @@ func manyFiles(n int) io.Reader {
 }
 
 type fileEntries struct {
-	i, n int
-	left []byte
+	i, n      int
+	buf, left []byte // left is what of buf, one entry, is not read yet
 }
 
+// Read makes an entry without fmt, which costs much with the race detector.
 func (f *fileEntries) Read(p []byte) (int, error) {
 	if len(f.left) == 0 {
 		if f.i == f.n {
 			return 0, io.EOF
 		}
+		f.buf = f.buf[:0]
 		if f.i > 0 {
-			f.left = append(f.left, ',')
+			f.buf = append(f.buf, ',')
 		}
-		f.left = fmt.Appendf(f.left, `{"path":"%d","bytes":0,"sha256":"%s"}`, f.i, exampleSHA)
+		f.buf = strconv.AppendInt(append(f.buf, `{"path":"`...), int64(f.i), 10)
+		f.buf = append(f.buf, `","bytes":0,"sha256":"`+exampleSHA+`"}`...)
+		f.left = f.buf
 		f.i++
 	}
 	n := copy(p, f.left)
@@ -187,6 +195,7 @@ func (f *fileEntries) Read(p []byte) (int, error) {
 // TestReadExportManifestSize: 64 MiB are read and one byte more is not. So
 // 1 000 001 files are always too many.
 func TestReadExportManifestSize(t *testing.T) {
+	t.Parallel()
 	text := exampleManifest("true", "[]", "[]")
 	padded := func(size int) io.Reader {
 		return io.MultiReader(strings.NewReader(text), io.LimitReader(spaces{}, int64(size-len(text))))
@@ -205,9 +214,13 @@ func TestReadExportManifestSize(t *testing.T) {
 
 type spaces struct{}
 
+// Read doubles what it wrote: a loop over 2 × 64 MiB bytes costs seconds with -race.
 func (spaces) Read(p []byte) (int, error) {
-	for i := range p {
-		p[i] = ' '
+	if len(p) > 0 {
+		p[0] = ' '
+	}
+	for n := 1; n < len(p); n *= 2 {
+		copy(p[n:], p[:n])
 	}
 	return len(p), nil
 }
@@ -215,6 +228,7 @@ func (spaces) Read(p []byte) (int, error) {
 // TestReadExportManifestStopsEarly: millions of empty entries end at the first
 // one, before they take memory.
 func TestReadExportManifestStopsEarly(t *testing.T) {
+	t.Parallel()
 	for _, list := range []string{exampleManifest("true", "[]", "["), exampleManifest("false", "[", "")} {
 		text := strings.TrimSuffix(strings.TrimSuffix(list, "}"), `,"files":`)
 		src := io.MultiReader(strings.NewReader(text), strings.NewReader(strings.Repeat("{},", maxManifest/4)))

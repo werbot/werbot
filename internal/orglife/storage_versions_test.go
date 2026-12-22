@@ -55,6 +55,7 @@ func (f *ownFake) refuseVersion(method string) {
 // key that may not do so in a versioned bucket fails the check, which names the
 // request, and changes nothing. Without versions it needs no such right.
 func TestSetStorageNeedsVersions(t *testing.T) {
+	t.Parallel()
 	r := newStoresRig(t)
 	r.set(t, r.b, r.fake.settings())
 	ofB := r.row(t, r.b.ID)
@@ -88,6 +89,7 @@ func TestSetStorageNeedsVersions(t *testing.T) {
 // refused deletion is a failed check, also when the lock configuration cannot be
 // read. Where the deletion works nothing stays and the configuration is not read.
 func TestSetStorageObjectLeft(t *testing.T) {
+	// Not parallel: it sets a time limit that load can use up.
 	r := newStoresRig(t)
 	const lock = `<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled>%s</ObjectLockConfiguration>`
 	const rule = `<Rule><DefaultRetention><Mode>GOVERNANCE</Mode><Days>1</Days></DefaultRetention></Rule>`

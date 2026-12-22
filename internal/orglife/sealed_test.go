@@ -86,6 +86,7 @@ func (r *rig) sealed(t *testing.T) (cols []SealedColumn, unclear error) {
 // TestSealedColumnsCatalog: the reseal covers exactly the sealed values of
 // organizations, and every other column that could be one says why it is not.
 func TestSealedColumnsCatalog(t *testing.T) {
+	t.Parallel()
 	pool, _ := dbtest.New(t)
 	r := &rig{pool: pool, sys: dbtest.SystemPool(t, pool)}
 	cols, err := r.sealed(t)
@@ -119,6 +120,7 @@ func TestSealedColumnsCatalog(t *testing.T) {
 // which value, or whose rows may have no organization, is an error and is left
 // out; the others are still found.
 func TestSealedColumnsUnclear(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ columns, want string }{
 		"no key id":       {"org_id uuid NOT NULL, x_ciphertext bytea", "orglife: no key column for extra.x_ciphertext"},
 		"key id no text":  {"org_id uuid NOT NULL, x_ciphertext bytea, x_key_id uuid", "orglife: no key column for extra.x_ciphertext"},
@@ -127,6 +129,7 @@ func TestSealedColumnsUnclear(t *testing.T) {
 		"no organization": {"org_id uuid, x_ciphertext bytea, key_id text", "orglife: rows of extra may have no organization"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			pool, _ := dbtest.New(t)
 			r := &rig{pool: pool}
 			_, err := dbtest.OwnerPool(t, pool).Exec(t.Context(), "CREATE TABLE extra ("+c.columns+")")

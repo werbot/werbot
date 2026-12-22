@@ -31,6 +31,7 @@ func place(a ExportArgs) string {
 // every finished recording of A; its row, its manifest and the audit log say that
 // it is complete, and B keeps what it has.
 func TestExport(t *testing.T) {
+	t.Parallel()
 	r := newJobRig(t)
 	one, two := r.record(t, r.a, "fs", "first", "second"), r.record(t, r.a, "fs", "third")
 	ofB := r.record(t, r.b, "fs", "of B")
@@ -66,6 +67,7 @@ func TestExport(t *testing.T) {
 // attempt, which is made again; after the last one the export has failed, with a
 // code for its owner, and nothing of it is stored. A later start is another export.
 func TestExportFails(t *testing.T) {
+	t.Parallel()
 	row := &pgconn.PgError{Severity: "ERROR", Code: "22P02", Message: `invalid input "secret of A"`}
 	for name, c := range map[string]struct {
 		err  error
@@ -79,6 +81,7 @@ func TestExportFails(t *testing.T) {
 		"row is there":     {apperr.ErrNotFound, "failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newJobRig(t)
 			bad := r.record(t, r.a, "fs", "bad", "bad")
 			r.record(t, r.a, "fs", "good")
@@ -118,6 +121,7 @@ func (e coded) ErrorCode() string { return e.code }
 
 // TestExportTimeout: an export that needs longer than its time is not tried again.
 func TestExportTimeout(t *testing.T) {
+	// Not parallel: it sets a time limit that load can use up.
 	r := newJobRig(t)
 	slow := r.record(t, r.a, "fs", "slow")
 	r.worker.timeout = time.Second
@@ -136,6 +140,7 @@ func TestExportTimeout(t *testing.T) {
 
 // TestFailureCode: the code is an S3 code or a word of a closed set.
 func TestFailureCode(t *testing.T) {
+	t.Parallel()
 	for code, err := range map[string]error{
 		"too_slow": errTooSlow, "timeout": coded{"timeout"}, "too_large": errTooLarge, "key_lost": secretbox.ErrUnknownKey, "NoSuchBucket": coded{"NoSuchBucket"}, "failed": errors.New("https://bucket.example.test"),
 	} {
@@ -152,6 +157,7 @@ func TestFailureCode(t *testing.T) {
 // TestExportRetries: the pauses grow to hours and go on where they were after a
 // move to the other queue.
 func TestExportRetries(t *testing.T) {
+	t.Parallel()
 	e := &Exports{}
 	after := func(attempt, most int) time.Duration {
 		at := e.NextRetry(&river.Job[ExportArgs]{JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: most}})
