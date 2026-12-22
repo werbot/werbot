@@ -15,7 +15,13 @@ const PAGE = '/settings/organization';
 const LIST = 'werbot.v1.OrgExportService/ListExports';
 
 const screen = (page: Page, name: string) => shot(page, `sdd/stage47-org-data/screens/47c-export-${name}.png`);
-const startButton = (page: Page) => page.getByRole('button', { name: en.orgdata_export_start, exact: true });
+// the section stands below the storage of recordings
+async function sectionScreen(page: Page, name: string) {
+	await page.locator('main').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+	await screen(page, name);
+}
+// of the page: the dialog has a button of the same name, also while it fades
+const startButton = (page: Page) => page.locator('.ph__toolbar').getByRole('button', { name: en.orgdata_export_start, exact: true });
 const rows = (page: Page) => page.locator('main tbody tr');
 const nextLine = en.orgdata_export_next.split('{time}')[0];
 const missing = (count: number) => en.orgdata_export_missing.replace('{count}', String(count));
@@ -48,73 +54,89 @@ async function wholeArchive(file: Download) {
 	expect(gunzipSync(data).includes('manifest.json')).toBe(true);
 }
 
-// the only real export of the suite: the server makes one a day
-test('an owner starts an export with a second factor, downloads it, and starts no second one', async ({ page }) => {
-	test.setTimeout(120_000);
-	await addVirtualAuthenticator(page);
-	// two sessions from before the passkey have no fresh factor; the third one adds it
-	await loginAsOwner(page);
-	const first = await page.context().cookies();
-	const second = await newSession(page);
-	await newSession(page);
-	await page.goto('/profile/mfa');
-	await page.getByRole('button', { name: en.mfa_passkey_add }).first().click();
-	await page.getByRole('dialog', { name: en.mfa_passkey_add }).getByRole('button', { name: en.mfa_passkey_add }).click();
-	await expect(page.getByRole('cell', { name: en.mfa_passkey_default_name })).toBeVisible();
+test.describe('a real export', () => {
+	// the session that added the passkey: it has a fresh factor, so it can take the passkey away
+	let enrolled: Cookie[] | undefined;
 
-	await useSession(page, first);
-	await open(page);
-	await expect(page.getByText(en.orgdata_export_empty)).toBeVisible();
-	await screen(page, 'empty');
-	// a page that does not know of the export to come
-	const stale = await page.context().newPage();
-	await open(stale);
+	// a hook, and no finally: it runs also when the test ends by its timeout. A passkey that stays would stop the
+	// sign-in of every later spec
+	test.afterEach(async ({ page }) => {
+		if (!enrolled) return;
+		await useSession(page, enrolled);
+		await removeFactors(page);
+	});
 
-	await startButton(page).click();
-	const dialog = await fits(page, en.orgdata_export_start);
-	for (const text of [en.orgdata_export_has, en.orgdata_export_has_not, en.orgdata_export_typed, en.orgdata_export_rules]) await expect(dialog.getByText(text)).toBeVisible();
-	await screen(page, 'start-dialog');
-	await dialog.getByRole('button', { name: en.orgdata_export_start }).click();
-	await confirm(page);
-	await expect(page.locator('.miso-toast').filter({ hasText: en.orgdata_export_started })).toBeVisible();
-	await expect(rows(page)).toHaveCount(1);
-	await expect(rows(page).getByText(en.orgdata_export_by.replace('{who}', OWNER.login))).toBeVisible();
+	// Needs a database without an export of the last 24 hours, which every run of the suite has: the identity project
+	// needs a new one. It uses no session of another spec, since that one may have passed a second factor just now.
+	test('an owner starts an export with a second factor, downloads it, and starts no second one', async ({ page }) => {
+		test.setTimeout(120_000);
+		await addVirtualAuthenticator(page);
+		// two sessions from before the passkey have no fresh factor; the third one adds it
+		const first = await newSession(page);
+		const second = await newSession(page);
+		const third = await newSession(page);
+		await page.goto('/profile/mfa');
+		await page.getByRole('button', { name: en.mfa_passkey_add }).first().click();
+		enrolled = third;
+		await page.getByRole('dialog', { name: en.mfa_passkey_add }).getByRole('button', { name: en.mfa_passkey_add }).click();
+		await expect(page.getByRole('cell', { name: en.mfa_passkey_default_name })).toBeVisible();
 
-	// the page finds the end by itself
-	const link = rows(page).getByRole('link');
-	await expect(link).toBeVisible({ timeout: 60_000 });
-	const { exports } = await rpc<{ exports: { skippedRecordings?: number }[] }>(page, LIST, {});
-	// earlier specs may have left a recording without an end
-	const skipped = exports[0].skippedRecordings ?? 0;
-	await expect(rows(page).getByText(skipped ? en.orgdata_export_incomplete : en.orgdata_export_ready, { exact: true })).toBeVisible();
-	if (skipped) await expect(rows(page).getByText(missing(skipped))).toBeVisible();
+		await useSession(page, first);
+		await open(page);
+		await expect(page.getByText(en.orgdata_export_empty)).toBeVisible();
+		await sectionScreen(page, 'empty');
+		// a page that does not know of the export to come
+		const stale = await page.context().newPage();
+		await open(stale);
 
-	const fresh = page.waitForEvent('download');
-	await link.click();
-	await wholeArchive(await fresh);
-	await expect(stepUp(page)).toHaveCount(0);
+		await startButton(page).click();
+		const dialog = await fits(page, en.orgdata_export_start);
+		for (const text of [en.orgdata_export_has, en.orgdata_export_has_not, en.orgdata_export_typed, en.orgdata_export_rules]) await expect(dialog.getByText(text)).toBeVisible();
+		await screen(page, 'start-dialog');
+		await dialog.getByRole('button', { name: en.orgdata_export_start }).click();
+		await confirm(page);
+		await expect(page.locator('.miso-toast').filter({ hasText: en.orgdata_export_started })).toBeVisible();
+		await expect(rows(page)).toHaveCount(1);
+		await expect(rows(page).getByText(en.orgdata_export_by.replace('{who}', OWNER.login))).toBeVisible();
 
-	await expect(startButton(page)).toBeDisabled();
-	await expect(page.getByText(nextLine)).toBeVisible();
-	await startButton(stale).click();
-	await stale.getByRole('dialog', { name: en.orgdata_export_start }).getByRole('button', { name: en.orgdata_export_start }).click();
-	await expect(stale.locator('.miso-toast').filter({ hasText: nextLine })).toBeVisible();
-	await expect(rows(stale)).toHaveCount(1);
-	await expect(startButton(stale)).toBeDisabled();
-	await stale.close();
+		// the page finds the end by itself
+		const link = rows(page).getByRole('link');
+		await expect(link).toBeVisible({ timeout: 60_000 });
+		const { exports } = await rpc<{ exports: { skippedRecordings?: number }[] }>(page, LIST, {});
+		// earlier specs may have left a recording without an end
+		const skipped = exports[0].skippedRecordings ?? 0;
+		await expect(rows(page).getByText(skipped ? en.orgdata_export_incomplete : en.orgdata_export_ready, { exact: true })).toBeVisible();
+		if (skipped) await expect(rows(page).getByText(missing(skipped))).toBeVisible();
 
-	// a session whose factor is old is asked before the file comes, and stays on the page
-	await useSession(page, second);
-	await open(page);
-	let begun = false;
-	const asked = page.waitForEvent('download').then((file) => ((begun = true), file));
-	await rows(page).getByRole('link').click();
-	await expect(stepUp(page)).toBeVisible();
-	expect(begun).toBe(false);
-	await confirm(page);
-	await wholeArchive(await asked);
-	await expect(page).toHaveURL(PAGE);
-	await removeFactors(page);
+		const fresh = page.waitForEvent('download');
+		await link.click();
+		await wholeArchive(await fresh);
+		await expect(stepUp(page)).toHaveCount(0);
+		await sectionScreen(page, 'downloaded');
+
+		await expect(startButton(page)).toBeDisabled();
+		await expect(page.getByText(nextLine)).toBeVisible();
+		await startButton(stale).click();
+		await stale.getByRole('dialog', { name: en.orgdata_export_start }).getByRole('button', { name: en.orgdata_export_start }).click();
+		await expect(stale.locator('.miso-toast').filter({ hasText: nextLine })).toBeVisible();
+		await expect(stale.locator('.miso-modal-overlay')).toHaveCount(0);
+		await expect(rows(stale)).toHaveCount(1);
+		await expect(startButton(stale)).toBeDisabled();
+		await stale.close();
+
+		// a session whose factor is old is asked before the file comes, and stays on the page
+		await useSession(page, second);
+		await open(page);
+		let begun = false;
+		const asked = page.waitForEvent('download').then((file) => ((begun = true), file));
+		await rows(page).getByRole('link').click();
+		await expect(stepUp(page)).toBeVisible();
+		await screen(page, 'step-up');
+		expect(begun).toBe(false);
+		await confirm(page);
+		await wholeArchive(await asked);
+		await expect(page).toHaveURL(PAGE);
+	});
 });
 
 // an export that lacks recordings, a failed one and an expired one need days or a damaged storage: the answers are made here
@@ -130,9 +152,9 @@ test('a running export turns into one that is not complete, with the number of r
 	await open(page);
 	await expect(rows(page).first().getByText(en.orgdata_export_running, { exact: true })).toBeVisible();
 	await expect(rows(page).getByRole('link')).toHaveCount(0);
-	await expect(rows(page).nth(1).getByText(en.orgdata_export_failed_storage.replace('{code}', 'AccessDenied'))).toBeVisible();
+	await expect(rows(page).nth(1).getByText(en.orgdata_export_failed_code.replace('{code}', 'AccessDenied'))).toBeVisible();
 	await expect(rows(page).nth(2).getByText(en.orgdata_export_expired_incomplete)).toBeVisible();
-	await screen(page, 'running');
+	await sectionScreen(page, 'running');
 
 	newest = { ...newest, status: 'ready', bytes: 3_000_000_000n, skippedRecordings: 7, expiresAt: at(-167), downloadUrl: '/api/exports/a' };
 	const row = rows(page).first();
@@ -140,13 +162,13 @@ test('a running export turns into one that is not complete, with the number of r
 	await expect(row.getByText(missing(7))).toBeVisible();
 	await expect(row.getByText(en.orgdata_export_ready, { exact: true })).toHaveCount(0);
 	await expect(row.getByRole('link')).toHaveAttribute('href', '/api/exports/a');
-	await screen(page, 'incomplete');
+	await sectionScreen(page, 'incomplete');
 
 	// a narrow screen scrolls the table, not the page
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(startButton(page)).toBeVisible();
 	expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-	await screen(page, 'narrow');
+	await sectionScreen(page, 'narrow');
 });
 
 test('an admin sees no exports and a member not even the page', async ({ page, browser }) => {

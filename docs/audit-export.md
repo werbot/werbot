@@ -2,12 +2,12 @@
 
 Werbot sends its audit log, session events and the query log of database, SFTP and MCP sessions to your SIEM or log pipeline. Owners and admins manage the export sinks on the web UI page **Organization → Audit export** (`/settings/audit-export`) or through `AuditSinkService`. Creating, changing, deleting a sink and moving its cursor need a [fresh second factor](mfa.md#fresh-mfa-for-admin-actions) when the user has one. A sink exports the events of its organization only: events of the installation (`instance.*`, `license.set`, `license.delete`) belong to no organization, and instance admins read them on **Instance, Audit log** ([organizations.md](organizations.md#audit)).
 
-This page is about sending events to another system all the time. To get a copy of everything an organization has, an owner makes an [export of the organization](organization-data.md#export). The two do not depend on each other:
+This page is about sending events to another system all the time. To take the data of an organization away as a file, an owner makes an [export of the organization](organization-data.md#export). It does not have everything either: the [list](organization-data.md#what-is-in-it) says what is left out. The two do not depend on each other:
 
 | | Audit export | Export of the organization |
 | --- | --- | --- |
 | Runs | All the time, for each enabled sink | Once for each start, at most one in 24 hours |
-| Has | Audit events, session events and logged queries that are new since the sink was created or [reset](#reset) | All tables of the organization, the whole audit log and all logged queries that retention has kept, and the session recordings |
+| Has | Audit events, session events and logged queries that are new since the sink was created or [reset](#reset) | The tables of the organization without stored secrets and sign-ins, the audit log and the logged queries that retention has kept, and the recordings of ended sessions that Werbot could read ([what is missing](organization-data.md#exports-that-are-not-complete)) |
 | Goes to | Your receiver, in the format of the sink | One `tar.gz` file that an owner downloads, with the rows as JSON lines |
 | Who | Owners and admins | Owners only |
 

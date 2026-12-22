@@ -58,11 +58,15 @@ test('every other status has a word of its own', () => {
 });
 
 test('a failed export says why and what to do', () => {
-	const words = { timeout: '6 hours', too_large: 'too much data', key_lost: 'encryption key', interrupted: 'cut off', failed: 'server log' };
+	const words = { too_slow: '6 hours', timeout: 'did not answer', too_large: 'too much data', key_lost: 'encryption key', interrupted: 'cut off', failed: 'server log' };
 	for (const [code, part] of Object.entries(words)) {
 		expect(exportStatus(make({ status: 'failed', failureCode: code })).detail, code).toContain(part);
 		expect(failureText(code), code).toMatch(/[Aa]sk the operator|Start a new one/);
 	}
-	// also a name that every object has
-	for (const code of ['AccessDenied', 'http 503', 'dns', 'constructor']) expect(failureText(code), code).toContain(`failed with ${code}.`);
+	// the owner can do something about the size
+	expect(failureText('too_large')).toContain('keep recordings for fewer days');
+	// a code nobody knows here is shown and blamed on nobody; also a name that every object has
+	for (const code of ['AccessDenied', 'http 503', 'dns', 'a_later_word', 'constructor']) {
+		expect(failureText(code), code).toContain(`failed with the code ${code}. If it is a code of the storage`);
+	}
 });

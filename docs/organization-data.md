@@ -143,25 +143,29 @@ A session that is running during the change keeps its recording in the gateway u
 
 ## Export
 
-An owner can get a copy of the data of the organization as one `tar.gz` file: **Organization → Organization data**, **Start export**. Admins and members do not see the section, and the server refuses them.
+An owner can export the data of the organization as one `tar.gz` file: **Organization → Organization data**, **Start export**. Admins and members do not see the section, and the server refuses them. The export is not a backup and does not have everything: read below what is left out.
 
 ### What is in it
 
 | Path | Content |
 | --- | --- |
 | `README.md` | The description of this archive: its format, what is missing and how to check it |
-| `tables/*.ndjson` | The rows of the organization: members, resources, policies, sessions, settings and the rest, one file for each table |
-| `audit/<YYYY-MM>.ndjson` | The audit log, one file for each month (UTC) |
-| `queries/<YYYY-MM>.ndjson` | The query log of database, SFTP and MCP sessions, one file for each month (UTC) |
+| `tables/*.ndjson` | Members, resources, policies, sessions, settings and other rows of the organization, one file for each table, without the tables and columns named below |
+| `audit/<YYYY-MM>.ndjson` | The audit log that retention has kept, one file for each month (UTC) |
+| `queries/<YYYY-MM>.ndjson` | The query log of database, SFTP and MCP sessions that retention has kept, one file for each month (UTC) |
 | `recordings/<session id>/` | The signed manifest and the chunks of a session recording, not encrypted |
 | `manifest.json` | The files with their SHA-256, `complete`, and the recordings that were skipped |
 
 The archive does not have:
 
-- the secrets that Werbot stores: passwords, private keys, tokens, their hashes and the encryption keys. Some settings that can hide a secret are shortened or left out; `README.md` names them;
+- the secrets that Werbot stores: passwords, private keys, tokens, their hashes and the encryption keys. Some settings that can hide a secret are shortened or left out;
+- sign-in sessions, tickets, invitation links and one-time codes, and the error texts of audit sinks and of the health checks of resources;
+- the accounts of the members, except id, email, login, name and creation time;
 - the recordings of sessions that were still running when the export listed the recordings. No list in the archive names them;
-- what the retention of the organization has deleted;
+- what retention has deleted, before the export or while it was made;
 - a recording that Werbot could not read. The next section is about these.
+
+`README.md` in the archive has the full list.
 
 **The archive can still hold secrets.** Recordings show what people typed and saw, logged queries have their text, and the audit log has commands and reasons as people wrote them. The file is not encrypted once you have downloaded it. Keep it as safe as the systems it is about.
 
@@ -171,13 +175,13 @@ One recording that cannot be read does not stop the export. Werbot leaves it out
 
 | Reason | Meaning |
 | --- | --- |
-| `storage_removed` | The recording lies in a storage that is not configured now, such as an own bucket that was removed or replaced |
+| `storage_removed` | The recording lies in a storage that is not configured now, such as an own bucket that was removed or replaced, or a former storage of the installation |
 | `key_lost` | The data key of the recording is lost or was replaced |
 | `chunk_missing` | The storage does not have all parts of the recording |
 | `chain_mismatch` | The recording is damaged |
 | `not_finished` | The session has ended, but its gateway never delivered the end of the recording |
 
-`complete` is `true` when nothing was skipped. It says nothing about sessions of which Werbot never got a recording. For `storage_removed`, set the old bucket again; for `key_lost`, [restore the key](#restore-a-lost-key). Then make a new export.
+`complete` is `true` when nothing was skipped. It says nothing about sessions of which Werbot never got a recording. For `storage_removed`, set the old bucket again, or ask the operator when the installation changed its storage; for `key_lost`, [restore the key](#restore-a-lost-key). Then make a new export.
 
 ### Start and download
 
@@ -192,6 +196,8 @@ A ready export can be downloaded for 7 days, by any owner, as often as needed. E
 - The address `/api/exports/<export id>` works only with the browser session of an owner, not with a CLI or agent token.
 
 The server answers 503 with `the export cannot be read now` while the storage does not answer. It answers the same for good when the export lies in an own bucket that was changed or removed: set the old bucket again within the 7 days, or make a new export.
+
+Two answers with the status 500 do not go away when you try again: `the data key of this export is lost` ([restore the key](#restore-a-lost-key), or make a new export) and `the stored export is damaged or missing` (make a new export). The browser shows only that the download failed; the text is in the answer, and the cause is in the server log as `organization export: download failed`.
 
 The start, the end and each download are in the audit log as `org_export.start`, `org_export.ready` or `org_export.failed`, and `org_export.download`. `org_export.ready` and `org_export.download` have `complete` and the number of skipped recordings.
 
@@ -214,12 +220,13 @@ An attempt that fails is made again after 1 minute, 10 minutes, 1 hour and 3 hou
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
-| `timeout` | An attempt took more than 6 hours, or the storage did not answer in time | Check the storage, then start a new export |
+| `too_slow` | An attempt took more than 6 hours | A new export would most likely take as long. A shorter retention of recordings makes it smaller |
+| `timeout` | The storage did not answer in time | Check the storage, then start a new export |
 | `too_large` | The archive is over one of the limits above | A shorter retention of recordings makes the next export smaller |
 | `key_lost` | The data key of the organization is lost or was replaced | [Restore the key](#restore-a-lost-key) |
 | `interrupted` | The server crashed in the last attempt, or the job was cancelled | Start a new export |
 | `failed` | Anything else | Look for `organization export failed` in the server log |
-| Any other | The code of a request to the storage, such as `AccessDenied` or `dns` | Check the bucket and its permissions |
+| Any other | Mostly the code of a request to the storage, such as `AccessDenied` or `dns` | Check the bucket and its permissions |
 
 A server that is stopped gives its export back, and another one, or the same one after its start, begins it again at once. After a crash the export goes on as **Running** and begins again after more than 6 hours ([scaling.md](scaling.md#postgresql)).
 

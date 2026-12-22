@@ -11,7 +11,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { requestStepUp } from '#lib/stepup.svelte.js';
 
 const POLL_MS = 10_000;
-// a browser whose clock is far behind would wait longer than a timer can
+// an answer without a time leaves only the clock of the browser, and one far behind would wait longer than a timer can
 const LONGEST_MS = 24 * 3_600_000;
 
 export class ExportList {
@@ -30,6 +30,8 @@ export class ExportList {
 	// the question in force: an answer to an older one is dropped
 	private turn = 0;
 	private timer?: ReturnType<typeof setTimeout>;
+	// how far the clock of the browser is ahead of the server, whose day counts
+	private ahead = 0;
 
 	/** Loads the list and keeps it fresh until the returned function runs. */
 	open = () => {
@@ -47,7 +49,7 @@ export class ExportList {
 		clearTimeout(this.timer);
 		const turn = ++this.turn;
 		try {
-			const { exports } = await orgExports.listExports({});
+			const { exports } = await orgExports.listExports({}, { onHeader: (h) => (this.ahead = Date.now() - (Date.parse(h.get('date') ?? '') || Date.now())) });
 			if (turn !== this.turn) return;
 			this.list = exports;
 			this.loaded = true;
@@ -62,8 +64,9 @@ export class ExportList {
 	// asks again while an export runs, a pause after each answer, and once when the next one is possible. A
 	// refresh that fails keeps the last list and is silent
 	private wait() {
-		this.next = nextExport(this.list);
-		const pause = this.list.some(isRunning) ? POLL_MS : this.next && Math.min(timestampMs(this.next) - Date.now(), LONGEST_MS);
+		const now = Date.now() - this.ahead;
+		this.next = nextExport(this.list, now);
+		const pause = this.list.some(isRunning) ? POLL_MS : this.next && Math.min(timestampMs(this.next) - now, LONGEST_MS);
 		if (this.opened && pause) this.timer = setTimeout(() => this.read(() => {}), pause);
 	}
 
@@ -86,36 +89,37 @@ export class ExportList {
 		this.busy = false;
 	};
 
-	// The link answers a refusal with plain text or nothing, so the page asks before it starts it
+	// The link answers a refusal with plain text or nothing, so the page asks before it starts it. The server wants a
+	// fresh second factor for each download; once GetExport has passed, 403 means nothing else: a person who has yet to
+	// set up a factor is refused there
 	download = async (id: string) => {
 		if (this.busy) return;
 		this.busy = true;
 		try {
 			const { export: x } = await orgExports.getExport({ id });
-			const link = x && exportLink(x);
-			if (!link) await this.load(); // it expired since the list was read
-			else if (await admitted(link)) save(link);
+			const link = x ? exportLink(x) : '';
+			let status = link ? await ask(link) : 404;
+			if (status === 403) {
+				if (!(await requestStepUp())) return;
+				status = await ask(link);
+			}
+			if (status === 200) save(link);
+			else if (status === 404) {
+				failToast(m.orgdata_export_gone());
+				await this.load();
+			} else throw new ConnectError('', refusals[status] ?? Code.Unavailable);
 		} catch (e) {
 			failToast(e);
+		} finally {
+			this.busy = false;
 		}
-		this.busy = false;
 	};
 }
 
-const refused = async (link: string) => {
-	const { ok, status } = await fetch(link, { method: 'HEAD', credentials: 'same-origin' });
-	if (!ok && status !== 403) throw new ConnectError('', Code.Unavailable);
-	return !ok;
-};
+const refusals: Record<number, Code> = { 401: Code.Unauthenticated, 403: Code.PermissionDenied };
 
-// The server wants a fresh second factor for each download. HEAD starts none, and once GetExport has passed its 403
-// means nothing else: a person who has yet to set up a factor is refused there. False: the step-up was cancelled
-async function admitted(link: string): Promise<boolean> {
-	if (!(await refused(link))) return true;
-	if (!(await requestStepUp())) return false;
-	if (await refused(link)) throw new ConnectError('', Code.PermissionDenied);
-	return true;
-}
+/** The status that a download would begin with; HEAD starts none. */
+const ask = async (link: string) => (await fetch(link, { method: 'HEAD', credentials: 'same-origin' })).status;
 
 function save(link: string) {
 	const a = document.createElement('a');

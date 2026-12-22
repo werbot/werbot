@@ -68,14 +68,14 @@ test('the section marks an export that is not complete, and it can be downloaded
 
 test('the dialog says before the start what the archive has, lacks and allows', () => {
 	const body = render(ExportSection, { props: { model: Object.assign(new ExportList(), { asking: true }) } }).body;
-	for (const part of ['session recordings', 'does not have the passwords, private keys and tokens', 'still running', 'for 7 days', 'One export a day']) expect(body).toContain(part);
+	for (const part of ['recordings of its sessions that have ended', 'does not have the passwords, private keys and tokens', 'cannot be read is left out', 'marked Not complete', 'for 7 days', 'One export a day']) expect(body).toContain(part);
 });
 
 const startButton = (state: object, role = Role.OWNER) => {
 	data.session.role = role;
 	preset.state = { loaded: true, ...state };
 	const { body } = render(Page);
-	return { section: body.includes('A copy of the data of the organization'), button: /<button[^>]*>(?:(?!<\/button>).)*Start export/s.exec(body)?.[0] };
+	return { section: body.includes('The data of the organization as a tar.gz file'), button: /<button[^>]*>(?:(?!<\/button>).)*Start export/s.exec(body)?.[0] };
 };
 
 test('the dialogs about the bucket warn of an export that can be downloaded', () => {

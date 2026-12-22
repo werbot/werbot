@@ -15,8 +15,8 @@ export const exportLink = (x: OrgExport) => (x.status === 'ready' ? x.downloadUr
 
 export const isRunning = (x: OrgExport) => x.status === 'pending' || x.status === 'running';
 
-/** When the next export is possible, to the second as the server says it; undefined: now. The newest export is the first of list. */
-export function nextExport(list: OrgExport[], now = Date.now()): Timestamp | undefined {
+/** When the next export is possible, to the second as the server says it; undefined: at now. The newest export is the first of list. */
+export function nextExport(list: OrgExport[], now: number): Timestamp | undefined {
 	const last = list.find((x) => x.status !== 'failed');
 	if (!last?.createdAt) return undefined;
 	const next = (Math.floor((timestampMs(last.createdAt) + EVERY_MS) / 1000) + 1) * 1000;
@@ -32,6 +32,7 @@ export function refusedUntil(e: unknown): Timestamp | undefined {
 }
 
 const failures: Record<string, () => string> = {
+	too_slow: m.orgdata_export_failed_too_slow,
 	timeout: m.orgdata_export_failed_timeout,
 	too_large: m.orgdata_export_failed_too_large,
 	key_lost: m.orgdata_export_failed_key_lost,
@@ -39,8 +40,8 @@ const failures: Record<string, () => string> = {
 	failed: m.orgdata_export_failed_other
 };
 
-/** Why an export failed and what to do. A code that is no word of the server is one of the storage and shows as it is. */
-export const failureText = (code: string) => (Object.hasOwn(failures, code) ? failures[code]() : m.orgdata_export_failed_storage({ code }));
+/** Why an export failed and what to do. Any other code is mostly one of the storage and shows as it is. */
+export const failureText = (code: string) => (Object.hasOwn(failures, code) ? failures[code]() : m.orgdata_export_failed_code({ code }));
 
 /** The badge of an export and the line under it. */
 export function exportStatus(x: OrgExport): { tone: BadgeTone; label: string; detail: string } {

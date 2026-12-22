@@ -1,4 +1,4 @@
-import { Code, ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError, type CallOptions } from '@connectrpc/connect';
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -133,7 +133,36 @@ test('the start is open again once a day has passed', async () => {
 	expect(client.listExports).not.toHaveBeenCalled();
 });
 
-test('a clock far behind makes no loop of requests', async () => {
+test('the day is over by the clock of the server, not by that of the browser', async () => {
+	// by the server it is NOW; the browser is 3 hours behind, then 3 hours ahead
+	for (const [hours, created, closed] of [[-3, 25, false], [-3, 23, true], [3, 25, false], [3, 23, true]] as const) {
+		vi.setSystemTime(NOW.getTime() + hours * HOUR);
+		client.listExports.mockImplementation(async (_: unknown, options: CallOptions) => {
+			options.onHeader?.(new Headers({ date: new Date(Date.now() - hours * HOUR).toUTCString() }));
+			return { exports: [make({}, created)] };
+		});
+		const model = new ExportList();
+		const leave = model.open();
+		await later(0);
+		expect(!!model.next, `${hours} ${created}`).toBe(closed);
+		// it opens when an hour has passed there
+		await later(HOUR + 2000);
+		expect(model.next, `${hours} ${created}`).toBeUndefined();
+		leave();
+	}
+});
+
+test('without the time of the server the clock of the browser counts', async () => {
+	client.listExports.mockImplementation(async (_: unknown, options: CallOptions) => (options.onHeader?.(new Headers()), { exports: [make({}, 25)] }));
+	const model = new ExportList();
+	await model.load();
+	expect(model.next).toBeUndefined();
+	client.listExports.mockResolvedValue({ exports: [make({}, 23)] });
+	await model.load();
+	expect(model.next).toBeDefined();
+});
+
+test('without the time of the server a clock far behind makes no loop of requests', async () => {
 	await opened(make({}, -24 * 60));
 	await later(23 * HOUR);
 	expect(client.listExports).not.toHaveBeenCalled();
@@ -146,7 +175,7 @@ test('a start closes the dialog and shows the new export', async () => {
 	await model.start();
 	expect(model.list[0].status).toBe('pending');
 	expect(model.busy).toBe(false);
-	expect(told()).toEqual(['success: Export started']);
+	expect(told()).toEqual([expect.stringMatching(/^success: Export started\./)]);
 });
 
 test('a refused second export tells the time and is no error', async () => {
@@ -211,14 +240,20 @@ test('a download that is cancelled or refused starts no link', async () => {
 	expect(toasts).toHaveLength(0);
 
 	stepUp.mockResolvedValue(true);
-	for (const codes of [[403, 403], [503], [404]]) {
+	const say = { 401: 'alert: Invalid credentials or the session has expired', 403: 'alert: You do not', 404: 'alert: This export can no longer', 503: 'alert: The server is unavailable' };
+	for (const codes of [[401], [403, 403], [404], [403, 404], [503], [403, 503]]) {
+		const last = codes.at(-1) as keyof typeof say;
 		toasts.length = 0;
 		stepUp.mockClear();
+		client.listExports.mockClear();
 		run = downloads(...codes);
+		const asks = codes[0] === 403 ? 1 : 0;
 		await model.download('x1');
-		expect(run.begun, String(codes)).toHaveLength(0);
-		expect(told(), String(codes)).toEqual([expect.stringMatching(/^alert: /)]);
-		expect(stepUp, String(codes)).toHaveBeenCalledTimes(codes[0] === 403 ? 1 : 0);
+		expect(run.begun, String(last)).toHaveLength(0);
+		expect(told(), String(last)).toEqual([expect.stringContaining(say[last])]);
+		expect(stepUp, String(last)).toHaveBeenCalledTimes(asks);
+		// the row of an export that is gone does not stay
+		expect(client.listExports, String(last)).toHaveBeenCalledTimes(last === 404 ? 1 : 0);
 		expect(model.busy).toBe(false);
 	}
 });
@@ -243,5 +278,6 @@ test('a download of an export that has expired meanwhile shows the new list', as
 	await model.download('x1');
 	expect(asked).not.toHaveBeenCalled();
 	expect(begun).toHaveLength(0);
+	expect(told()).toEqual(['alert: This export can no longer be downloaded.']);
 	expect(model.list[0].status).toBe('expired');
 });
