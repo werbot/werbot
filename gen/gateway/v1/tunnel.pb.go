@@ -430,8 +430,15 @@ type ResourceHealth struct {
 	// when the check ended; of two results of one version the server keeps the
 	// newer, and a result without it is dropped
 	AgentReadonlyCheckedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=agent_readonly_checked_at,json=agentReadonlyCheckedAt,proto3" json:"agent_readonly_checked_at,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// the warnings of the last resource check and the version the target reported
+	// to it. No rule here: it would refuse the whole heartbeat for one value. The
+	// server keeps at most 16 warnings, and 64 bytes of each warning and of the
+	// version, printable characters only. A gateway keeps both fields of one
+	// result within 600 bytes, so that the largest heartbeat fits the read limit.
+	Warnings      []string `protobuf:"bytes,9,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Version       string   `protobuf:"bytes,10,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResourceHealth) Reset() {
@@ -518,6 +525,20 @@ func (x *ResourceHealth) GetAgentReadonlyCheckedAt() *timestamppb.Timestamp {
 		return x.AgentReadonlyCheckedAt
 	}
 	return nil
+}
+
+func (x *ResourceHealth) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+func (x *ResourceHealth) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
 }
 
 // PoolInstances are the online instances of the caller's pool, sorted.
@@ -2106,8 +2127,9 @@ type GetProbeCredentialRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	// agent_readonly, and primary for the types with ReadonlyPrimary (the
-	// readonly check); admin, and any other primary, for a module the instance
-	// runs whose requirement asked for the admin credential
+	// readonly check); primary for the types with PrimaryCheck (the resource
+	// check); admin, and any other primary, for a module the instance runs whose
+	// requirement asked for the admin credential
 	Slot string `protobuf:"bytes,2,opt,name=slot,proto3" json:"slot,omitempty"`
 	// Resource.config_version of the snapshot the check reads its configuration
 	// from; the server refuses the call when the resource changed since
@@ -3668,7 +3690,7 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	" \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\tsessionId\x12k\n" +
 	"\aclasses\x18\v \x03(\tBQ\xbaHN\x92\x01K\x10\b\"GrER\x04readR\x05writeR\vdestructiveR\tprivilegeR\asecretsR\x06egressR\x06opaqueR\x05adminR\aclasses\x12%\n" +
 	"\x05paths\x18\f \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\x10\"\x05r\x03(\x80\bR\x05paths\x12)\n" +
-	"\areasons\x18\r \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\x10\"\x05r\x03(\x80\x01R\areasons\"\xcc\x03\n" +
+	"\areasons\x18\r \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\x10\"\x05r\x03(\x80\x01R\areasons\"\x82\x04\n" +
 	"\x0eResourceHealth\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x0e\n" +
@@ -3679,7 +3701,10 @@ const file_gateway_v1_tunnel_proto_rawDesc = "" +
 	"\x15agent_readonly_status\x18\x05 \x01(\tB\x1d\xbaH\x1ar\x18R\x00R\x02okR\thas_writeR\x05errorR\x13agentReadonlyStatus\x12<\n" +
 	"\x15agent_readonly_detail\x18\x06 \x01(\tB\b\xbaH\x05r\x03(\x80\x04R\x13agentReadonlyDetail\x12=\n" +
 	"\x16agent_readonly_version\x18\a \x01(\x03B\a\xbaH\x04\"\x02(\x00R\x14agentReadonlyVersion\x12U\n" +
-	"\x19agent_readonly_checked_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x16agentReadonlyCheckedAt\"!\n" +
+	"\x19agent_readonly_checked_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x16agentReadonlyCheckedAt\x12\x1a\n" +
+	"\bwarnings\x18\t \x03(\tR\bwarnings\x12\x18\n" +
+	"\aversion\x18\n" +
+	" \x01(\tR\aversion\"!\n" +
 	"\rPoolInstances\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\tR\x03ids\"\x8d\x03\n" +
 	"\x0fConnectResponse\x122\n" +

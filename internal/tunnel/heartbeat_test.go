@@ -110,7 +110,7 @@ func TestHeartbeatForwardsCountersDenialsHealth(t *testing.T) {
 			}
 		}
 		wantH := []ResourceHealth{{ResourceID: res, Error: "refused", CheckedAt: at}}
-		if hs := f.beat.health; hs[0].orgID != b.org || hs[0].instanceID != g.InstanceID || !slices.Equal(hs[0].health, wantH) {
+		if hs := f.beat.health; hs[0].orgID != b.org || hs[0].instanceID != g.InstanceID || !reflect.DeepEqual(hs[0].health, wantH) {
 			t.Fatalf("ReportHealth(%+v), want %+v", hs, wantH)
 		}
 		f.beat.err = apperr.ErrUnavailable // a failing store only logs
@@ -157,7 +157,9 @@ func TestHeartbeatPayloadValidated(t *testing.T) {
 // fill is n bytes of four-byte characters (plus ASCII for the rest).
 func fill(n int) string { return strings.Repeat("😀", n/4) + strings.Repeat("x", n%4) }
 
-// The largest heartbeat validation lets through still fits the read limit.
+// The largest heartbeat validation lets through still fits the read limit,
+// while the warnings and version of each probe result, which no rule bounds,
+// stay within 600 bytes (here 8 warnings and a version of 64 bytes: 594).
 func TestHeartbeatMaxSizeFitsReadLimit(t *testing.T) {
 	id, ts := uuid.NewString(), &timestamppb.Timestamp{Seconds: math.MinInt64, Nanos: math.MinInt32}
 	hb := &gatewayv1.Heartbeat{Version: fill(64)}
@@ -180,7 +182,9 @@ func TestHeartbeatMaxSizeFitsReadLimit(t *testing.T) {
 			Paths: slices.Repeat([]string{fill(1024)}, 16), Reasons: slices.Repeat([]string{fill(128)}, 16)})
 	}
 	for range 1000 {
-		hb.Health = append(hb.Health, &gatewayv1.ResourceHealth{ResourceId: id, Ok: true, Error: fill(100), CheckedAt: ts})
+		hb.Health = append(hb.Health, &gatewayv1.ResourceHealth{ResourceId: id, Ok: true, Error: fill(100), CheckedAt: ts,
+			AgentReadonlyStatus: "has_write", AgentReadonlyDetail: fill(512), AgentReadonlyVersion: math.MaxInt64, AgentReadonlyCheckedAt: ts,
+			Warnings: slices.Repeat([]string{fill(64)}, 8), Version: fill(64)})
 	}
 	msg := &gatewayv1.ConnectRequest{Msg: &gatewayv1.ConnectRequest_Heartbeat{Heartbeat: hb}}
 	if err := protovalidate.Validate(msg); err != nil {

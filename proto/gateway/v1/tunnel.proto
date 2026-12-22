@@ -154,6 +154,13 @@ message ResourceHealth {
   // when the check ended; of two results of one version the server keeps the
   // newer, and a result without it is dropped
   google.protobuf.Timestamp agent_readonly_checked_at = 8;
+  // the warnings of the last resource check and the version the target reported
+  // to it. No rule here: it would refuse the whole heartbeat for one value. The
+  // server keeps at most 16 warnings, and 64 bytes of each warning and of the
+  // version, printable characters only. A gateway keeps both fields of one
+  // result within 600 bytes, so that the largest heartbeat fits the read limit.
+  repeated string warnings = 9;
+  string version = 10;
 }
 
 // PoolInstances are the online instances of the caller's pool, sorted.
@@ -377,8 +384,9 @@ message GetWriteCredentialResponse {
 message GetProbeCredentialRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   // agent_readonly, and primary for the types with ReadonlyPrimary (the
-  // readonly check); admin, and any other primary, for a module the instance
-  // runs whose requirement asked for the admin credential
+  // readonly check); primary for the types with PrimaryCheck (the resource
+  // check); admin, and any other primary, for a module the instance runs whose
+  // requirement asked for the admin credential
   string slot = 2 [(buf.validate.field).string = {in: ["primary", "agent_readonly", "admin"]}];
   // Resource.config_version of the snapshot the check reads its configuration
   // from; the server refuses the call when the resource changed since

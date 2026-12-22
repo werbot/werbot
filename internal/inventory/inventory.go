@@ -162,6 +162,7 @@ func toResource(r dbq.GetResourceRow) (Resource, error) {
 		Health:              healthStatus(r.HealthState, r.HealthCheckedAt, r.HealthError),
 		AgentReadonlyStatus: r.AgentReadonlyStatus, AgentReadonlyDetail: r.AgentReadonlyDetail,
 	}
+	res.Health.Warnings, res.Health.Version = r.HealthWarnings, r.HealthVersion
 	if err := json.Unmarshal(r.Labels, &res.Labels); err != nil {
 		return Resource{}, fmt.Errorf("inventory: decode labels: %w", err)
 	}

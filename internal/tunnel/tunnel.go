@@ -58,6 +58,10 @@ type ResourceHealth struct {
 	AgentReadonlyStatus, AgentReadonlyDetail string
 	AgentReadonlyVersion                     int64
 	AgentReadonlyCheckedAt                   time.Time
+	// Warnings and Version are of the last resource check, as the gateway sent
+	// them: not bounded here.
+	Warnings []string
+	Version  string
 }
 
 // Handler implements gatewayv1connect.TunnelServiceHandler.
@@ -106,7 +110,9 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 }
 
 // readMaxBytes caps one tunnel message; a snapshot only travels server → gateway.
-// The worst valid heartbeat (console denials at their bounds) fits it.
+// The worst valid heartbeat (console denials at their bounds) fits it while a
+// gateway keeps the warnings and version of each probe result, which no rule
+// bounds, within 600 bytes.
 const readMaxBytes = 4 << 20
 
 type ctxKey int

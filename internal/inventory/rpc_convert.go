@@ -82,7 +82,7 @@ func healthToProto(h HealthStatus) *werbotv1.ResourceHealth {
 	if !ok {
 		state = werbotv1.ResourceHealth_STATE_UNKNOWN
 	}
-	out := &werbotv1.ResourceHealth{State: state, Error: h.Error}
+	out := &werbotv1.ResourceHealth{State: state, Error: h.Error, Warnings: h.Warnings, Version: h.Version}
 	if h.CheckedAt != nil {
 		out.CheckedAt = timestamppb.New(*h.CheckedAt)
 	}

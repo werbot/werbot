@@ -69,3 +69,29 @@ func TestMigrationSessionParentRepeat(t *testing.T) {
 	require.NoError(t, db.Migrate(ctx, sqlDB, migrations.FS))
 	assert.Equal(t, 1, count22(t, pool, parentColumn))
 }
+
+const checkColumns = "SELECT count(*) FROM information_schema.columns WHERE table_name = 'resource_health' AND column_name IN ('warnings', 'version') AND is_nullable = 'NO'"
+
+// TestMigrationResourceHealthCheck: 01062 adds the warnings and the version of
+// a resource check; a row written without them reads as empty; down drops both
+// and keeps the rows.
+func TestMigrationResourceHealthCheck(t *testing.T) {
+	pool, _ := dbtest.New(t)
+	ctx := context.Background()
+	f := dbtest.Seed(t, pool)
+
+	_, err := pool.Exec(ctx, `INSERT INTO resource_health (resource_id, gateway_instance_id, org_id, ok, checked_at)
+		VALUES ($1, $2, $3, true, now())`, f.ResourceID, f.InstanceID, f.OrgID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count22(t, pool, "SELECT count(*) FROM resource_health WHERE warnings = '{}' AND version = ''"))
+
+	p := provider22(t, pool)
+	_, err = p.DownTo(ctx, 1061)
+	require.NoError(t, err)
+	assert.Zero(t, count22(t, pool, checkColumns))
+	assert.Equal(t, 1, count22(t, pool, "SELECT count(*) FROM resource_health"), "down keeps the rows")
+
+	_, err = p.Up(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 2, count22(t, pool, checkColumns), "up again")
+}

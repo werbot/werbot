@@ -58,6 +58,8 @@ message ResourceHealth {
   State state = 1;
   google.protobuf.Timestamp checked_at = 2; // unset while the state is unknown
   string error = 3;                         // reason of the latest failed probe; empty unless unhealthy
+  repeated string warnings = 4;             // of the latest resource check, e.g. "legacy_token"
+  string version = 5;                       // of the target, as the latest resource check read it
 }
 
 message Resource {

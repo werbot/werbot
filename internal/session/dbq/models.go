@@ -743,6 +743,8 @@ type ResourceHealth struct {
 	Ok                bool
 	Error             string
 	CheckedAt         time.Time
+	Warnings          []string
+	Version           string
 }
 
 type ResourceHostKey struct {
