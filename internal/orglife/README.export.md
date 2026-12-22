@@ -28,7 +28,7 @@ find . -name '*.gz' | sort | xargs cat | gunzip > ../recording.cast
 - Columns about the installation or other organizations. `tables/users.ndjson` has the id, email, login, name and creation time of each member and nothing else of the account.
 - The recordings of sessions that were still running at `created_at`. They are not in the list of skipped recordings.
 - Recordings, audit events and queries that Werbot deleted at the end of their retention, before the export or while it was made. They are not in that list either.
-- Recordings that never reached Werbot: when a gateway was lost before it delivered any part of a recording, Werbot has no recording of that session and cannot list it as skipped.
+- Terminal recordings that never reached Werbot: when nothing of one was delivered, for example because its gateway was lost, Werbot has no recording of that session and cannot list it as skipped.
 - The recordings listed in `skipped_recordings` of `manifest.json`.
 
 A session in `tables/session.ndjson` without a folder under `recordings/` and without an entry in `skipped_recordings` is therefore one of these: it was still running, its recording was deleted by retention, its gateway delivered nothing, or Werbot does not record that kind of session. The archive does not always show which.
