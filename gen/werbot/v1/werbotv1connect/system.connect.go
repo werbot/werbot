@@ -52,8 +52,8 @@ type SystemServiceClient interface {
 	GetVersion(context.Context, *connect.Request[v1.GetVersionRequest]) (*connect.Response[v1.GetVersionResponse], error)
 	ListCountries(context.Context, *connect.Request[v1.ListCountriesRequest]) (*connect.Response[v1.ListCountriesResponse], error)
 	GetClientIP(context.Context, *connect.Request[v1.GetClientIPRequest]) (*connect.Response[v1.GetClientIPResponse], error)
-	// Returns the edition and the licensed features; any signed-in member,
-	// not agent tokens.
+	// Returns the edition, the license state, and the features and plan of the
+	// caller's organization; any signed-in member, not agent tokens.
 	GetFeatures(context.Context, *connect.Request[v1.GetFeaturesRequest]) (*connect.Response[v1.GetFeaturesResponse], error)
 }
 
@@ -128,8 +128,8 @@ type SystemServiceHandler interface {
 	GetVersion(context.Context, *connect.Request[v1.GetVersionRequest]) (*connect.Response[v1.GetVersionResponse], error)
 	ListCountries(context.Context, *connect.Request[v1.ListCountriesRequest]) (*connect.Response[v1.ListCountriesResponse], error)
 	GetClientIP(context.Context, *connect.Request[v1.GetClientIPRequest]) (*connect.Response[v1.GetClientIPResponse], error)
-	// Returns the edition and the licensed features; any signed-in member,
-	// not agent tokens.
+	// Returns the edition, the license state, and the features and plan of the
+	// caller's organization; any signed-in member, not agent tokens.
 	GetFeatures(context.Context, *connect.Request[v1.GetFeaturesRequest]) (*connect.Response[v1.GetFeaturesResponse], error)
 }
 

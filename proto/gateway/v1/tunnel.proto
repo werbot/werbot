@@ -196,7 +196,8 @@ message Snapshot {
   // the organization's user CA keys (authorized_keys); empty: no certificate is accepted
   repeated string user_ca_keys = 18;
   repeated SecretStore secret_stores = 13;
-  // the installation's license grants; absent or empty: no feature is granted
+  // the grants of the pool's organization: the installation license and its
+  // plan; absent or empty: no feature is granted
   LicenseGrants license = 15;
   // the parts of the licensed modules (sdk.SnapshotPart) for the pool, by
   // module name; opaque to the core

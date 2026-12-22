@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"slices"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -18,10 +19,10 @@ const (
 	editionEnterprise = "enterprise"
 )
 
-// GetFeatures returns the edition, the license state and features, and
-// whether the caller's organization has an LLM; any member, not agent tokens.
-// Only instance admins get the expiry, the limits and the usage of the
-// license.
+// GetFeatures returns the edition, the license state, and the features, plan
+// and LLM of the caller's organization; any member, not agent tokens. Only
+// instance admins get the expiry, the limits and the usage of the license,
+// only owners and admins the limits and the usage of the organization.
 func (s *Service) GetFeatures(ctx context.Context, _ *connect.Request[werbotv1.GetFeaturesRequest]) (*connect.Response[werbotv1.GetFeaturesResponse], error) {
 	p, err := principal.Require(ctx)
 	if err == nil && p.IsAgent() {
@@ -58,7 +59,24 @@ func (s *Service) features(ctx context.Context, p principal.Principal) (*werbotv
 		}
 		out.LlmConfigured = ok
 	}
-	return out, nil
+	return out, s.orgPlan(ctx, p, out)
+}
+
+// orgPlan keeps in out the features the caller's organization may use and
+// adds its plan.
+func (s *Service) orgPlan(ctx context.Context, p principal.Principal, out *werbotv1.GetFeaturesResponse) error {
+	if s.cfg.OrgPlan == nil {
+		return nil
+	}
+	plan, err := s.cfg.OrgPlan(ctx, p.OrgID, p.Manager())
+	if err != nil {
+		return err
+	}
+	if plan.Granted != nil { // a clone: out.Features is the slice of the license state
+		out.Features = slices.DeleteFunc(slices.Clone(out.Features), func(f string) bool { return !plan.Granted[f] })
+	}
+	out.Plan, out.PlanState, out.PlanLimits, out.UsagePeriod = plan.Name, plan.State, plan.Limits, plan.Usage
+	return nil
 }
 
 // details adds the expiry and the limits of the license state st and the

@@ -17,6 +17,7 @@ import (
 	"github.com/werbot/werbot/internal/identity"
 	"github.com/werbot/werbot/internal/identity/oauth"
 	"github.com/werbot/werbot/internal/inventory"
+	"github.com/werbot/werbot/internal/limits"
 	"github.com/werbot/werbot/internal/mcpremote"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/clientip"
@@ -26,6 +27,7 @@ import (
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/version"
 	"github.com/werbot/werbot/internal/system"
+	"github.com/werbot/werbot/internal/usage"
 	"github.com/werbot/werbot/sdk"
 )
 
@@ -114,12 +116,14 @@ func buildRoutes(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, mod
 func mountCore(mux *http.ServeMux, cfg config.Config, pool *pgxpool.Pool, enterprise bool, s *services, draining *atomic.Bool,
 	opts connect.HandlerOption) {
 	idh := identity.NewHandler(s.Identity)
+	uses := usage.NewService(pool, limits.WindowDays)
 	mux.Handle("/healthz", httpserver.Health())
 	mux.Handle("/readyz", httpserver.Ready(pool.Ping, draining))
 	// no method: POST would reach the SPA on "/"
 	mux.Handle("/install.sh", installScriptHandler(cfg.WebURL, installVersion(version.Version, enterprise), deploy.PackageKey))
 	mux.Handle(werbotv1connect.NewSystemServiceHandler(system.New(system.Config{GeoIPURL: cfg.GeoIPURL, Enterprise: enterprise,
-		Licenses: s.Licenses, LLMConfigured: s.llmConfigured}), opts))
+		Licenses: s.Licenses, LLMConfigured: s.llmConfigured, OrgPlan: s.orgPlan(pool, uses)}), opts))
+	mux.Handle(werbotv1connect.NewUsageServiceHandler(uses, opts))
 	mux.Handle(werbotv1connect.NewLicenseServiceHandler(system.NewLicenseHandler(s.Licenses), opts))
 	mux.Handle(werbotv1connect.NewAuthServiceHandler(idh, opts))
 	mux.Handle(werbotv1connect.NewProfileServiceHandler(idh, opts))

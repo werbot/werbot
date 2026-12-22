@@ -795,7 +795,8 @@ type Snapshot struct {
 	// the organization's user CA keys (authorized_keys); empty: no certificate is accepted
 	UserCaKeys   []string       `protobuf:"bytes,18,rep,name=user_ca_keys,json=userCaKeys,proto3" json:"user_ca_keys,omitempty"`
 	SecretStores []*SecretStore `protobuf:"bytes,13,rep,name=secret_stores,json=secretStores,proto3" json:"secret_stores,omitempty"`
-	// the installation's license grants; absent or empty: no feature is granted
+	// the grants of the pool's organization: the installation license and its
+	// plan; absent or empty: no feature is granted
 	License *LicenseGrants `protobuf:"bytes,15,opt,name=license,proto3" json:"license,omitempty"`
 	// the parts of the licensed modules (sdk.SnapshotPart) for the pool, by
 	// module name; opaque to the core

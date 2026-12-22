@@ -3,6 +3,9 @@
 -- names org_id: the transaction may run as werbot_system.
 SELECT value FROM org_limit WHERE org_id = @org_id AND "limit" = @limit_key;
 
+-- name: ListOrgLimits :many
+SELECT "limit", value FROM org_limit WHERE org_id = @org_id;
+
 -- name: LockLimit :exec
 -- Until the transaction ends. A count that follows as a statement of its own
 -- sees what the holder before committed (READ COMMITTED).

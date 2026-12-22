@@ -16,12 +16,25 @@ import (
 
 // Config configures the Service. GeoIPURL is WERBOT_GEOIP_URL; Enterprise
 // reports a build with modules. A nil Licenses answers license status none,
-// a nil LLMConfigured answers false.
+// a nil LLMConfigured answers false, a nil OrgPlan answers no plan fields.
 type Config struct {
 	GeoIPURL      string
 	Enterprise    bool
 	Licenses      *Licenses
 	LLMConfigured func(ctx context.Context, orgID uuid.UUID) (bool, error)
+	// OrgPlan returns what the plan of orgID says; details adds the limits
+	// and the usage.
+	OrgPlan func(ctx context.Context, orgID uuid.UUID, details bool) (OrgPlan, error)
+}
+
+// OrgPlan is what GetFeatures answers about the caller's organization.
+type OrgPlan struct {
+	// Granted are the features of the license the organization may use; nil:
+	// all of them.
+	Granted     map[string]bool
+	Name, State string
+	Limits      map[string]int64
+	Usage       *werbotv1.UsageCounts
 }
 
 // Service implements werbotv1connect.SystemServiceHandler.

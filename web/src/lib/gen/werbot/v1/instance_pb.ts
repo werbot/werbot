@@ -49,7 +49,7 @@ export type InstanceOrganization = Message<"werbot.v1.InstanceOrganization"> & {
   members: bigint;
 
   /**
-   * users with an audit event in the organization in the last 30 days
+   * people active in the organization on the last 30 UTC days, today included
    *
    * @generated from field: int64 active_30d = 7;
    */

@@ -90,13 +90,45 @@ func (o Org) Value(ctx context.Context, tx pgx.Tx, l sdk.Limit) (value int64, li
 	if v, ok := o.limits[l]; ok {
 		values = append(values, v)
 	}
+	value, limited = o.smallest(ctx, l, values)
+	return value, limited, nil
+}
+
+// Values is Value for every limit that the plan or org_limit names, in one
+// query; a limit without a value is missing. An Org without limits gives nil.
+func (o Org) Values(ctx context.Context, tx pgx.Tx) (map[sdk.Limit]int64, error) {
+	if o.svc == nil || o.err != nil {
+		return nil, o.err
+	}
+	rows, err := dbq.New(tx).ListOrgLimits(ctx, o.id)
+	if err != nil {
+		return nil, fmt.Errorf("limits: read: %w", err)
+	}
+	named := map[sdk.Limit][]int64{}
+	for l, v := range o.limits {
+		named[l] = []int64{v}
+	}
+	for _, r := range rows {
+		named[sdk.Limit(r.Limit)] = append(named[sdk.Limit(r.Limit)], r.Value)
+	}
+	out := map[sdk.Limit]int64{}
+	for l, values := range named {
+		if v, limited := o.smallest(ctx, l, values); limited {
+			out[l] = v
+		}
+	}
+	return out, nil
+}
+
+// smallest is the limit l of values, those of the plan and of org_limit.
+func (o Org) smallest(ctx context.Context, l sdk.Limit, values []int64) (int64, bool) {
 	if l == sdk.LimitAuditRetentionDays || l == sdk.LimitRecordingRetentionDays {
 		values = slices.DeleteFunc(values, func(v int64) bool { return o.svc.ignore(ctx, o.id, l, v) })
 	}
 	if len(values) == 0 {
-		return 0, false, nil
+		return 0, false
 	}
-	return max(slices.Min(values), 0), true, nil
+	return max(slices.Min(values), 0), true
 }
 
 // ignore reports a retention below 1 day: a wrong value never deletes data.

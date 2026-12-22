@@ -31,7 +31,7 @@ type InstanceOrganization struct {
 	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // "active"
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	Members       int64                  `protobuf:"varint,6,opt,name=members,proto3" json:"members,omitempty"`
-	Active_30D    int64                  `protobuf:"varint,7,opt,name=active_30d,json=active30d,proto3" json:"active_30d,omitempty"` // users with an audit event in the organization in the last 30 days
+	Active_30D    int64                  `protobuf:"varint,7,opt,name=active_30d,json=active30d,proto3" json:"active_30d,omitempty"` // people active in the organization on the last 30 UTC days, today included
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

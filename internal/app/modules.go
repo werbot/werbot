@@ -13,19 +13,23 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	gatewayv1 "github.com/werbot/werbot/gen/gateway/v1"
+	werbotv1 "github.com/werbot/werbot/gen/werbot/v1"
 	"github.com/werbot/werbot/internal/cli"
 	"github.com/werbot/werbot/internal/credential"
 	"github.com/werbot/werbot/internal/gateway"
 	hostmodules "github.com/werbot/werbot/internal/modules"
 	"github.com/werbot/werbot/internal/platform/config"
+	"github.com/werbot/werbot/internal/platform/dbx"
 	"github.com/werbot/werbot/internal/platform/license"
 	"github.com/werbot/werbot/internal/platform/metrics"
 	"github.com/werbot/werbot/internal/platform/safehttp"
 	"github.com/werbot/werbot/internal/system"
 	"github.com/werbot/werbot/internal/tunnel"
+	"github.com/werbot/werbot/internal/usage"
 	"github.com/werbot/werbot/sdk"
 	"github.com/werbot/werbot/web"
 )
@@ -168,6 +172,47 @@ func (s *services) snapshotLicense(ctx context.Context, orgID uuid.UUID) *gatewa
 func (s *services) llmConfigured(ctx context.Context, orgID uuid.UUID) (bool, error) {
 	set, err := s.Identity.Settings(ctx, orgID)
 	return set.LLMConfigured(), err
+}
+
+// orgPlan is system.Config.OrgPlan: the features, plan, limits and usage of
+// an organization. It reads s.modules at call time. With a source of plans a
+// license feature this server does not know is in no grant and is dropped.
+func (s *services) orgPlan(pool *pgxpool.Pool, uses *usage.Service) func(context.Context, uuid.UUID, bool) (system.OrgPlan, error) {
+	return func(ctx context.Context, orgID uuid.UUID, details bool) (system.OrgPlan, error) {
+		var out system.OrgPlan
+		if s.Plans.HasSource() { // without one the license decides alone
+			out.Granted = map[string]bool{}
+			for f := range s.modules.Grants(ctx, orgID) {
+				out.Granted[string(f)] = true
+			}
+		}
+		plan, _ := s.Plans.Get(ctx, orgID) // unknown: the zero plan
+		out.Name, out.State = plan.Name, string(plan.State)
+		if !details {
+			return out, nil
+		}
+		return out, s.orgNumbers(ctx, pool, uses, orgID, &out)
+	}
+}
+
+// orgNumbers adds to out the limits of orgID and who was active in the window
+// of the limits.
+func (s *services) orgNumbers(ctx context.Context, pool *pgxpool.Pool, uses *usage.Service, orgID uuid.UUID, out *system.OrgPlan) error {
+	org := s.Limits.For(ctx, orgID) // before the transaction
+	now := time.Now()
+	return dbx.InOrgReadOnly(ctx, pool, orgID, uuid.Nil, func(tx pgx.Tx) error {
+		values, err := org.Values(ctx, tx)
+		if err != nil {
+			return err
+		}
+		out.Limits = make(map[string]int64, len(values))
+		for l, v := range values {
+			out.Limits[string(l)] = v
+		}
+		c, err := usage.Active(ctx, tx, orgID, uses.Since(now), now)
+		out.Usage = &werbotv1.UsageCounts{Humans: c.Humans, Agents: c.Agents}
+		return err
+	})
 }
 
 // maskText runs the modules' text maskers over the text of an LLM request

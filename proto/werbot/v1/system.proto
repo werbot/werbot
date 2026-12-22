@@ -3,13 +3,14 @@ package werbot.v1;
 
 import "google/protobuf/timestamp.proto";
 import "werbot/v1/license.proto";
+import "werbot/v1/usage.proto";
 
 service SystemService {
   rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
   rpc ListCountries(ListCountriesRequest) returns (ListCountriesResponse);
   rpc GetClientIP(GetClientIPRequest) returns (GetClientIPResponse);
-  // Returns the edition and the licensed features; any signed-in member,
-  // not agent tokens.
+  // Returns the edition, the license state, and the features and plan of the
+  // caller's organization; any signed-in member, not agent tokens.
   rpc GetFeatures(GetFeaturesRequest) returns (GetFeaturesResponse);
 }
 message GetVersionRequest {}
@@ -37,7 +38,8 @@ message GetClientIPResponse {
 
 message GetFeaturesRequest {}
 // With status "none" fields 3-5 are empty. Only instance admins get
-// expires_at, limits and usage.
+// expires_at, limits and usage. Fields 8-11 are about the caller's
+// organization; only its owners and admins get plan_limits and usage_period.
 message GetFeaturesResponse {
   // community or enterprise (a build with modules).
   string edition = 1;
@@ -49,6 +51,16 @@ message GetFeaturesResponse {
   LicenseUsage usage = 6;
   // The organization has an LLM endpoint for command explanations.
   bool llm_configured = 7;
+  // The name of the plan; empty without a source of plans and when the plan
+  // is unknown.
+  string plan = 8;
+  // active, past_due, frozen or free; empty when the plan is unknown.
+  string plan_state = 9;
+  // The limits of the organization by limit name; a missing key means no
+  // limit.
+  map<string, int64> plan_limits = 10;
+  // Who was active on the last 30 UTC days, today included.
+  UsageCounts usage_period = 11;
 }
 // The last count of active people and agents over 30 days.
 message LicenseUsage {

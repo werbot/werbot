@@ -510,7 +510,8 @@ export type Snapshot = Message<"gateway.v1.Snapshot"> & {
   secretStores: SecretStore[];
 
   /**
-   * the installation's license grants; absent or empty: no feature is granted
+   * the grants of the pool's organization: the installation license and its
+   * plan; absent or empty: no feature is granted
    *
    * @generated from field: gateway.v1.LicenseGrants license = 15;
    */

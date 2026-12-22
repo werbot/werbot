@@ -13,9 +13,9 @@ import (
 	"github.com/werbot/werbot/sdk"
 )
 
-// windowDays is how many UTC days, today included, somebody active or new
+// WindowDays is how many UTC days, today included, somebody active or new
 // takes a place.
-const windowDays = 30
+const WindowDays = 30
 
 // Check is CheckSubject for something that is not known yet.
 func (o Org) Check(ctx context.Context, tx pgx.Tx, l sdk.Limit) error {
@@ -89,5 +89,5 @@ var counters = map[sdk.Limit]counter{
 // window returns the first UTC day of the window that ends on the day of now
 // and the time since when somebody is new.
 func window(now time.Time) (firstDay pgtype.Date, since time.Time) {
-	return pgtype.Date{Time: now.UTC().AddDate(0, 0, 1-windowDays), Valid: true}, now.Add(-windowDays * day)
+	return pgtype.Date{Time: now.UTC().AddDate(0, 0, 1-WindowDays), Valid: true}, now.Add(-WindowDays * day)
 }

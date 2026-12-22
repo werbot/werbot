@@ -144,6 +144,35 @@ func (q *Queries) GetOrgLimit(ctx context.Context, arg GetOrgLimitParams) ([]int
 	return items, nil
 }
 
+const listOrgLimits = `-- name: ListOrgLimits :many
+SELECT "limit", value FROM org_limit WHERE org_id = $1
+`
+
+type ListOrgLimitsRow struct {
+	Limit string
+	Value int64
+}
+
+func (q *Queries) ListOrgLimits(ctx context.Context, orgID uuid.UUID) ([]ListOrgLimitsRow, error) {
+	rows, err := q.db.Query(ctx, listOrgLimits, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrgLimitsRow
+	for rows.Next() {
+		var i ListOrgLimitsRow
+		if err := rows.Scan(&i.Limit, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockLimit = `-- name: LockLimit :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `

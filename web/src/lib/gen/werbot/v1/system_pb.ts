@@ -8,13 +8,15 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { LicenseLimits } from "./license_pb";
 import { file_werbot_v1_license } from "./license_pb";
+import type { UsageCounts } from "./usage_pb";
+import { file_werbot_v1_usage } from "./usage_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file werbot/v1/system.proto.
  */
 export const file_werbot_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChZ3ZXJib3QvdjEvc3lzdGVtLnByb3RvEgl3ZXJib3QudjEiEwoRR2V0VmVyc2lvblJlcXVlc3QiZAoSR2V0VmVyc2lvblJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSDgoGY29tbWl0GAIgASgJEhIKCmJ1aWxkX2RhdGUYAyABKAkSGQoRZ2VvaXBfYXR0cmlidXRpb24YBCABKAgiFgoUTGlzdENvdW50cmllc1JlcXVlc3QiJQoHQ291bnRyeRIMCgRjb2RlGAEgASgJEgwKBG5hbWUYAiABKAkiPgoVTGlzdENvdW50cmllc1Jlc3BvbnNlEiUKCWNvdW50cmllcxgBIAMoCzISLndlcmJvdC52MS5Db3VudHJ5IhQKEkdldENsaWVudElQUmVxdWVzdCIhChNHZXRDbGllbnRJUFJlc3BvbnNlEgoKAmlwGAEgASgJIhQKEkdldEZlYXR1cmVzUmVxdWVzdCLiAQoTR2V0RmVhdHVyZXNSZXNwb25zZRIPCgdlZGl0aW9uGAEgASgJEg4KBnN0YXR1cxgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghmZWF0dXJlcxgEIAMoCRIoCgZsaW1pdHMYBSABKAsyGC53ZXJib3QudjEuTGljZW5zZUxpbWl0cxImCgV1c2FnZRgGIAEoCzIXLndlcmJvdC52MS5MaWNlbnNlVXNhZ2USFgoObGxtX2NvbmZpZ3VyZWQYByABKAgibAoMTGljZW5zZVVzYWdlEhQKDGFjdGl2ZV91c2VycxgBIAEoBRIVCg1hY3RpdmVfYWdlbnRzGAIgASgFEi8KC2NvbXB1dGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDLKAgoNU3lzdGVtU2VydmljZRJJCgpHZXRWZXJzaW9uEhwud2VyYm90LnYxLkdldFZlcnNpb25SZXF1ZXN0Gh0ud2VyYm90LnYxLkdldFZlcnNpb25SZXNwb25zZRJSCg1MaXN0Q291bnRyaWVzEh8ud2VyYm90LnYxLkxpc3RDb3VudHJpZXNSZXF1ZXN0GiAud2VyYm90LnYxLkxpc3RDb3VudHJpZXNSZXNwb25zZRJMCgtHZXRDbGllbnRJUBIdLndlcmJvdC52MS5HZXRDbGllbnRJUFJlcXVlc3QaHi53ZXJib3QudjEuR2V0Q2xpZW50SVBSZXNwb25zZRJMCgtHZXRGZWF0dXJlcxIdLndlcmJvdC52MS5HZXRGZWF0dXJlc1JlcXVlc3QaHi53ZXJib3QudjEuR2V0RmVhdHVyZXNSZXNwb25zZUKSAQoNY29tLndlcmJvdC52MUILU3lzdGVtUHJvdG9QAVovZ2l0aHViLmNvbS93ZXJib3Qvd2VyYm90L2dlbi93ZXJib3QvdjE7d2VyYm90djGiAgNXWFiqAglXZXJib3QuVjHKAglXZXJib3RcVjHiAhVXZXJib3RcVjFcR1BCTWV0YWRhdGHqAgpXZXJib3Q6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_werbot_v1_license]);
+  fileDesc("ChZ3ZXJib3QvdjEvc3lzdGVtLnByb3RvEgl3ZXJib3QudjEiEwoRR2V0VmVyc2lvblJlcXVlc3QiZAoSR2V0VmVyc2lvblJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSDgoGY29tbWl0GAIgASgJEhIKCmJ1aWxkX2RhdGUYAyABKAkSGQoRZ2VvaXBfYXR0cmlidXRpb24YBCABKAgiFgoUTGlzdENvdW50cmllc1JlcXVlc3QiJQoHQ291bnRyeRIMCgRjb2RlGAEgASgJEgwKBG5hbWUYAiABKAkiPgoVTGlzdENvdW50cmllc1Jlc3BvbnNlEiUKCWNvdW50cmllcxgBIAMoCzISLndlcmJvdC52MS5Db3VudHJ5IhQKEkdldENsaWVudElQUmVxdWVzdCIhChNHZXRDbGllbnRJUFJlc3BvbnNlEgoKAmlwGAEgASgJIhQKEkdldEZlYXR1cmVzUmVxdWVzdCKqAwoTR2V0RmVhdHVyZXNSZXNwb25zZRIPCgdlZGl0aW9uGAEgASgJEg4KBnN0YXR1cxgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghmZWF0dXJlcxgEIAMoCRIoCgZsaW1pdHMYBSABKAsyGC53ZXJib3QudjEuTGljZW5zZUxpbWl0cxImCgV1c2FnZRgGIAEoCzIXLndlcmJvdC52MS5MaWNlbnNlVXNhZ2USFgoObGxtX2NvbmZpZ3VyZWQYByABKAgSDAoEcGxhbhgIIAEoCRISCgpwbGFuX3N0YXRlGAkgASgJEkMKC3BsYW5fbGltaXRzGAogAygLMi4ud2VyYm90LnYxLkdldEZlYXR1cmVzUmVzcG9uc2UuUGxhbkxpbWl0c0VudHJ5EiwKDHVzYWdlX3BlcmlvZBgLIAEoCzIWLndlcmJvdC52MS5Vc2FnZUNvdW50cxoxCg9QbGFuTGltaXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgDOgI4ASJsCgxMaWNlbnNlVXNhZ2USFAoMYWN0aXZlX3VzZXJzGAEgASgFEhUKDWFjdGl2ZV9hZ2VudHMYAiABKAUSLwoLY29tcHV0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMsoCCg1TeXN0ZW1TZXJ2aWNlEkkKCkdldFZlcnNpb24SHC53ZXJib3QudjEuR2V0VmVyc2lvblJlcXVlc3QaHS53ZXJib3QudjEuR2V0VmVyc2lvblJlc3BvbnNlElIKDUxpc3RDb3VudHJpZXMSHy53ZXJib3QudjEuTGlzdENvdW50cmllc1JlcXVlc3QaIC53ZXJib3QudjEuTGlzdENvdW50cmllc1Jlc3BvbnNlEkwKC0dldENsaWVudElQEh0ud2VyYm90LnYxLkdldENsaWVudElQUmVxdWVzdBoeLndlcmJvdC52MS5HZXRDbGllbnRJUFJlc3BvbnNlEkwKC0dldEZlYXR1cmVzEh0ud2VyYm90LnYxLkdldEZlYXR1cmVzUmVxdWVzdBoeLndlcmJvdC52MS5HZXRGZWF0dXJlc1Jlc3BvbnNlQpIBCg1jb20ud2VyYm90LnYxQgtTeXN0ZW1Qcm90b1ABWi9naXRodWIuY29tL3dlcmJvdC93ZXJib3QvZ2VuL3dlcmJvdC92MTt3ZXJib3R2MaICA1dYWKoCCVdlcmJvdC5WMcoCCVdlcmJvdFxWMeICFVdlcmJvdFxWMVxHUEJNZXRhZGF0YeoCCldlcmJvdDo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_werbot_v1_license, file_werbot_v1_usage]);
 
 /**
  * @generated from message werbot.v1.GetVersionRequest
@@ -161,7 +163,8 @@ export const GetFeaturesRequestSchema: GenMessage<GetFeaturesRequest> = /*@__PUR
 
 /**
  * With status "none" fields 3-5 are empty. Only instance admins get
- * expires_at, limits and usage.
+ * expires_at, limits and usage. Fields 8-11 are about the caller's
+ * organization; only its owners and admins get plan_limits and usage_period.
  *
  * @generated from message werbot.v1.GetFeaturesResponse
  */
@@ -206,6 +209,36 @@ export type GetFeaturesResponse = Message<"werbot.v1.GetFeaturesResponse"> & {
    * @generated from field: bool llm_configured = 7;
    */
   llmConfigured: boolean;
+
+  /**
+   * The name of the plan; empty without a source of plans and when the plan
+   * is unknown.
+   *
+   * @generated from field: string plan = 8;
+   */
+  plan: string;
+
+  /**
+   * active, past_due, frozen or free; empty when the plan is unknown.
+   *
+   * @generated from field: string plan_state = 9;
+   */
+  planState: string;
+
+  /**
+   * The limits of the organization by limit name; a missing key means no
+   * limit.
+   *
+   * @generated from field: map<string, int64> plan_limits = 10;
+   */
+  planLimits: { [key: string]: bigint };
+
+  /**
+   * Who was active on the last 30 UTC days, today included.
+   *
+   * @generated from field: werbot.v1.UsageCounts usage_period = 11;
+   */
+  usagePeriod?: UsageCounts | undefined;
 };
 
 /**
@@ -275,8 +308,8 @@ export const SystemService: GenService<{
     output: typeof GetClientIPResponseSchema;
   },
   /**
-   * Returns the edition and the licensed features; any signed-in member,
-   * not agent tokens.
+   * Returns the edition, the license state, and the features and plan of the
+   * caller's organization; any signed-in member, not agent tokens.
    *
    * @generated from rpc werbot.v1.SystemService.GetFeatures
    */

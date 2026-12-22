@@ -31,7 +31,7 @@ message InstanceOrganization {
   string state = 3; // "active"
   google.protobuf.Timestamp created_at = 4;
   int64 members = 6;
-  int64 active_30d = 7; // users with an audit event in the organization in the last 30 days
+  int64 active_30d = 7; // people active in the organization on the last 30 UTC days, today included
 }
 
 message InstanceSettings {
