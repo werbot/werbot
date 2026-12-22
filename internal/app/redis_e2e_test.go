@@ -41,13 +41,14 @@ func TestRedisThroughPipeline(t *testing.T) {
 		nc := s.connect(t, target)
 		return redisDo(t, nc, bufio.NewReader(nc), "FLUSHALL") == denied
 	}, settle, 200*time.Millisecond)
+	before := len(db.commands()) // what passed before the rule came
 
 	nc := s.connect(t, target)
 	r := bufio.NewReader(nc)
 	assert.Equal(t, denied, redisDo(t, nc, r, "FLUSHALL"))
 	assert.Equal(t, "+PONG\r\n", redisDo(t, nc, r, "PING"))
 	require.NoError(t, nc.Close())
-	assert.NotContains(t, db.commands(), "FLUSHALL", "the denied command never reached the database")
+	assert.NotContains(t, db.commands()[before:], "FLUSHALL", "the denied command never reached the database")
 	assert.Contains(t, db.commands(), "AUTH [masked] [masked]", "the gateway logged in as a user with the resource's password (the fake accepts only app)")
 
 	ctx := context.Background()
