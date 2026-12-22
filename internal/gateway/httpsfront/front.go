@@ -37,8 +37,14 @@ const (
 	CertRetry = 10 * time.Second
 	// StateTTL is the lifetime of the state cookie.
 	StateTTL = 60 * time.Second
-	// CheckTTL is how long a live session goes without a check on the server.
-	CheckTTL = 30 * time.Second
+	// CheckTTL is how long a live session goes on after the start of its last
+	// check on the server; a request starts the next one ahead of time, from
+	// checkAhead on.
+	CheckTTL   = 30 * time.Second
+	checkAhead = CheckTTL / 2
+	// aheadPause is the least time from the start of a check ahead of time
+	// that failed to the start of the next one.
+	aheadPause = time.Second
 )
 
 // Errors of Sessions.Open the front maps to answers; their texts are the
@@ -86,9 +92,9 @@ type Control interface {
 	// server is unreachable.
 	RedeemAppCode(ctx context.Context, r Redeem) (token string, expires time.Time, err error)
 	// CheckAppSession checks the app session of a token hash; errors wrap
-	// ErrNotReady when the server is unreachable, ErrAppSessionEnded when
-	// the server no longer has the app session; any other error is a
-	// refusal.
+	// ErrNotReady when the server is unreachable or failed itself,
+	// ErrAppSessionEnded when the server no longer has the app session; any
+	// other error is a refusal.
 	CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) error
 	// RevokeAppSession revokes the app session of a token hash (logout) and
 	// reports whether one was live; none is no error.
@@ -116,6 +122,7 @@ type Front struct {
 	log      *slog.Logger
 	now      func() time.Time
 	base     context.Context // Serve's context: sessions outlive requests
+	stop     context.Context // Serve's stop context: checks outlive the drain too
 
 	cert        atomic.Pointer[certState]
 	certTimeout time.Duration // bounds a certificate load
@@ -132,7 +139,7 @@ type Front struct {
 // New is a front whose hosts route through route: it answers ErrUnknownApp
 // for a label of no application, ErrNotReady without a policy snapshot.
 func New(ctl Control, s Sessions, route func(label string) (Route, error), logger *slog.Logger) *Front {
-	return &Front{ctl: ctl, sessions: s, route: route, log: logger, now: time.Now, certTimeout: 5 * time.Second, live: map[sessionKey]*entry{}}
+	return &Front{ctl: ctl, sessions: s, route: route, log: logger, now: time.Now, stop: context.Background(), certTimeout: 5 * time.Second, live: map[sessionKey]*entry{}}
 }
 
 // Serve answers https on ln until ctx ends; the first certificate load runs
@@ -141,7 +148,7 @@ func New(ctl Control, s Sessions, route func(label string) (Route, error), logge
 // gateway's drain is over): then every connection is closed, also one whose
 // client stopped reading.
 func (f *Front) Serve(ctx, stop context.Context, ln net.Listener) error {
-	f.base = ctx
+	f.base, f.stop = ctx, stop
 	f.certNext = f.now().Add(CertRefresh)
 	f.refreshCert(ctx)
 	var protocols http.Protocols

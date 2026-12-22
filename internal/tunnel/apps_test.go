@@ -184,6 +184,15 @@ func TestCheckAppSessionRPC(t *testing.T) {
 		_, err = g.client.CheckAppSession(ctx, connect.NewRequest(&gatewayv1.CheckAppSessionRequest{TokenHash: hash[:], ClientIp: "203.0.113.7"}))
 		wantCode(t, err, connect.CodeNotFound, "app session not found")
 	}
+	for cause, code := range map[error]connect.Code{ // no answer about the session, so no refusal: the gateway keeps it
+		errors.New("database down"): connect.CodeInternal,
+		context.Canceled:            connect.CodeCanceled,
+		context.DeadlineExceeded:    connect.CodeUnavailable,
+	} {
+		fa.err = cause
+		_, err = g.client.CheckAppSession(ctx, connect.NewRequest(&gatewayv1.CheckAppSessionRequest{TokenHash: hash[:], ClientIp: "203.0.113.7"}))
+		wantCode(t, err, code, "")
+	}
 	_, err = g.client.CheckAppSession(ctx, connect.NewRequest(&gatewayv1.CheckAppSessionRequest{TokenHash: hash[:5], ClientIp: "203.0.113.7"}))
 	wantCode(t, err, connect.CodeInvalidArgument, "")
 }

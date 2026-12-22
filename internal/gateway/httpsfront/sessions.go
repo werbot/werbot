@@ -24,8 +24,10 @@ type entry struct {
 	err   error
 
 	mu      sync.Mutex
-	checked time.Time // the last check of its app session on the server
-	flight  *flight   // the check in progress; nil: none
+	checked time.Time // when the last check that passed (or the open) started
+	tried   time.Time // when the last check started, whatever its answer
+	flight  *flight   // the check in progress or the refused one; nil: none
+	refused bool      // flight ended the session: every later request gets its error
 }
 
 // flight is a check of an app session on the server that the requests
@@ -54,8 +56,8 @@ func (e *entry) ended() bool {
 }
 
 // session is the live gateway session of the token on rt; the requests of
-// one token share it, and the first one opens it. A session last checked
-// CheckTTL ago is checked on the server again.
+// one token share it, and the first one opens it. No request passes on a
+// check of the app session that started CheckTTL ago or earlier.
 func (f *Front) session(ctx context.Context, rt Route, tok token, ip netip.Addr) (Session, error) {
 	k := sessionKey{resource: rt.ResourceID, token: sha256.Sum256([]byte(tok.value))}
 	e, err := f.entryOf(k, rt, tok, ip)
@@ -95,54 +97,77 @@ func (f *Front) entryOf(k sessionKey, rt Route, tok token, ip netip.Addr) (*entr
 	return e, nil
 }
 
-// recheck checks the app session of e on the server once CheckTTL passed
-// since the last check. The requests that find it due share one check and
-// each waits only as long as its own context. An app session the server no
-// longer has ends the session (ErrAppSessionEnded: the browser logs in
-// again); any other refusal ends it too and answers ErrDenied; an
-// unreachable server keeps it (ErrNotReady).
+// recheck checks the app session of e on the server again: a request starts
+// the check from checkAhead on and waits for it only from CheckTTL on, as
+// long as its own context. An app session the server no longer has ends the
+// session (ErrAppSessionEnded: the browser logs in again); any other refusal
+// ends it too and answers ErrDenied; a server that is unreachable or failed
+// itself keeps it (ErrNotReady).
 func (f *Front) recheck(ctx context.Context, e *entry, hash [32]byte, ip netip.Addr) error {
-	e.mu.Lock()
-	if f.now().Sub(e.checked) < CheckTTL {
-		e.mu.Unlock()
-		return nil
-	}
-	fl := e.flight
-	if fl == nil {
-		fl = &flight{done: make(chan struct{})}
-		e.flight = fl
-		go f.check(e, fl, hash, ip)
-	}
-	e.mu.Unlock()
-	select {
-	case <-fl.done:
-		return fl.err
-	case <-ctx.Done():
-		return ctx.Err()
+	for {
+		fl := f.due(e, hash, ip)
+		if fl == nil {
+			return nil
+		}
+		select {
+		case <-fl.done:
+			if fl.err != nil {
+				return fl.err
+			}
+			// passed, but a slow check may be too old by now
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }
 
-// check runs the check of fl. It outlives the requests and the front's
-// context: a client that goes away, or the drain, is no refusal.
+// due is the check of e a request has to wait for, nil when it may pass; it
+// starts one when it is time and none runs. Ahead of CheckTTL a failed check
+// is followed by the next one after aheadPause.
+func (f *Front) due(e *entry, hash [32]byte, ip netip.Addr) *flight {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := f.now()
+	age := now.Sub(e.checked)
+	if age < checkAhead {
+		return nil
+	}
+	if e.flight == nil && (age >= CheckTTL || now.Sub(e.tried) >= aheadPause) {
+		e.tried, e.flight = now, &flight{done: make(chan struct{})}
+		go f.check(e, e.flight, hash, ip)
+	}
+	if age < CheckTTL && !e.refused {
+		return nil
+	}
+	return e.flight
+}
+
+// check runs the check of fl. It outlives the requests and the drain, which
+// are no refusal, and ends with the gateway.
 func (f *Front) check(e *entry, fl *flight, hash [32]byte, ip netip.Addr) {
-	err := f.ctl.CheckAppSession(context.WithoutCancel(f.base), hash, ip)
+	err := f.ctl.CheckAppSession(f.stop, hash, ip)
 	switch {
 	case err == nil:
-	case errors.Is(err, ErrNotReady):
+	case errors.Is(err, ErrNotReady), f.stop.Err() != nil:
 		err = ErrNotReady
 	case errors.Is(err, ErrAppSessionEnded):
-		e.s.End(ErrAppSessionEnded)
 		err = ErrAppSessionEnded
 	default:
-		e.s.End(ErrDenied)
 		err = ErrDenied
 	}
+	refused := err != nil && !errors.Is(err, ErrNotReady)
 	e.mu.Lock()
 	if err == nil {
-		e.checked = f.now()
+		e.checked = e.tried // of fl: no other check starts while it runs
 	}
-	e.flight = nil
+	if !refused {
+		e.flight = nil
+	}
+	e.refused = refused // before End: no request starts on a session that closes
 	e.mu.Unlock()
+	if refused {
+		e.s.End(err)
+	}
 	fl.err = err
 	close(fl.done)
 }
@@ -179,8 +204,10 @@ func (f *Front) sweep() {
 }
 
 // open opens the session of e: an access token is redeemed first. A session
-// without a handler is ended at once: nothing could serve it.
+// without a handler is ended at once: nothing could serve it. The open checks
+// the app session, so its start counts as the start of a check.
 func (f *Front) open(e *entry, rt Route, tok token, ip netip.Addr) {
+	started := f.now()
 	var s Session
 	err := f.redeemHeader(rt, tok, ip)
 	if err == nil {
@@ -190,7 +217,7 @@ func (f *Front) open(e *entry, rt Route, tok token, ip netip.Addr) {
 		s.End(ErrNotReady)
 		err = ErrNotReady
 	}
-	e.s, e.err, e.checked = s, err, f.now()
+	e.s, e.err, e.checked = s, err, started
 	close(e.ready)
 }
 

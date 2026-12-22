@@ -149,9 +149,11 @@ func (h *Handler) appsCaller(ctx context.Context) (Gateway, error) {
 	return g, err
 }
 
-// appErr is refusal for a domain error of op, Internal (logged) for any other.
+// appErr is refusal for a domain error of op; an op that failed or was
+// canceled refuses nothing and keeps its own code (Internal is logged).
 func (h *Handler) appErr(ctx context.Context, op string, err, refusal error) error {
-	if ce := h.fail(ctx, op, err); connect.CodeOf(ce) == connect.CodeInternal || connect.CodeOf(ce) == connect.CodeUnavailable {
+	switch ce := h.fail(ctx, op, err); connect.CodeOf(ce) {
+	case connect.CodeInternal, connect.CodeUnavailable, connect.CodeCanceled:
 		return ce
 	}
 	return refusal

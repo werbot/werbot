@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -88,12 +89,21 @@ func (a httpsApps) RedeemAppCode(ctx context.Context, r httpsfront.Redeem) (stri
 	return token, exp, callErr(err)
 }
 
-// CheckAppSession checks a live session's app session on the server again.
+// CheckAppSession checks a live session's app session on the server again. A
+// server that failed itself (Internal, as without its database, or Canceled)
+// or whose answer was cut off has not refused the session: the front keeps it
+// as while the server is unreachable, no longer than CheckTTL.
 func (a httpsApps) CheckAppSession(ctx context.Context, tokenHash [32]byte, ip netip.Addr) error {
-	if _, err := a.p.ctl.CheckAppSession(ctx, tokenHash, ip); err != nil {
-		return callErr(appCheckErr(err))
+	_, err := a.p.ctl.CheckAppSession(ctx, tokenHash, ip)
+	if err == nil {
+		return nil
 	}
-	return nil
+	switch code := connect.CodeOf(err); {
+	case code == connect.CodeInternal, code == connect.CodeCanceled,
+		code == connect.CodeUnknown && errors.Is(err, io.ErrUnexpectedEOF):
+		return httpsfront.ErrNotReady
+	}
+	return callErr(appCheckErr(err))
 }
 
 // RevokeAppSession revokes the app session of a token hash on the server

@@ -14,39 +14,43 @@ import (
 )
 
 func (e *env) checks() int {
-	e.ctl.mu.Lock()
-	defer e.ctl.mu.Unlock()
-	return e.ctl.checks
+	all, _, _ := e.ctl.counts()
+	return all
 }
 
 // TestSessionCache: a live session is checked on the server again only once
-// CheckTTL passed since its open or last check; an app session the server
-// no longer has ends it, deletes the cookie and sends the browser to the
-// login.
+// half of CheckTTL passed since the start of its open or last check; an app
+// session the server no longer has ends it, deletes the cookie and sends
+// the browser to the login.
 func TestSessionCache(t *testing.T) {
 	e := newEnv(t, nil)
-	for range 10 {
+	for range 5 {
 		resp, _ := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
 		require.Equal(t, http.StatusOK, resp.StatusCode)
 		e.clock.add(CheckTTL / 10)
 	}
-	assert.Zero(t, e.checks(), "the open checked the session: no check within CheckTTL")
-	e.clock.add(time.Second)
-	resp, _ := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
-	require.Equal(t, http.StatusOK, resp.StatusCode)
-	resp, _ = e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
-	require.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Equal(t, 1, e.checks(), "one check after CheckTTL")
+	assert.Zero(t, e.checks(), "the open checked the session: no check within half of CheckTTL")
+	for range 2 {
+		resp, _ := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+	}
+	require.Eventually(t, func() bool { return e.checks() == 1 }, 5*time.Second, time.Millisecond, "a check ahead of time")
+	e.clock.add(CheckTTL)
+	for range 2 {
+		resp, _ := e.get(t, appURL+"/", "Cookie", appCookie("app-token-1"))
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+	}
+	assert.Equal(t, 2, e.checks(), "one check after CheckTTL")
 
 	e.ctl.set(func(c *fakeControl) { c.checkErr = ErrAppSessionEnded })
 	e.clock.add(CheckTTL)
-	resp, _ = e.get(t, appURL+"/d", "Cookie", appCookie("app-token-1"), "Accept", html)
+	resp, _ := e.get(t, appURL+"/d", "Cookie", appCookie("app-token-1"), "Accept", html)
 	require.Equal(t, http.StatusFound, resp.StatusCode, "an ended app session sends the browser to the login")
 	assert.Equal(t, "/.werbot/login?next=%2Fd", resp.Header.Get("Location"))
 	assert.Equal(t, -1, cookieOf(t, resp, CookieName).MaxAge, "the cookie is deleted")
 	_, ends, calls := e.sessions.snapshot()
 	assert.Equal(t, []error{ErrAppSessionEnded}, ends)
-	assert.Equal(t, 12, calls, "the refused request never reaches the app")
+	assert.Equal(t, 9, calls, "the refused request never reaches the app")
 
 	resp, _ = e.get(t, appURL+"/d", "Cookie", appCookie("app-token-2"))
 	require.Equal(t, http.StatusOK, resp.StatusCode)

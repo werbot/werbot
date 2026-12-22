@@ -25,7 +25,9 @@ type fakeControl struct {
 	expires    time.Time
 	checks     int           // CheckAppSession calls
 	checkErr   error         // CheckAppSession answer
-	checkGate  chan struct{} // non-nil: CheckAppSession waits for it to close
+	checkGate  chan struct{} // non-nil: CheckAppSession waits for it to close or its context to end
+	checking   int           // CheckAppSession calls in progress
+	checkMost  int           // the most of them at one time
 	revokes    [][32]byte    // RevokeAppSession calls
 	revokeErr  error         // RevokeAppSession answer
 	revokeNil  bool          // RevokeAppSession finds no live app session
@@ -62,17 +64,36 @@ func (c *fakeControl) TLS(ctx context.Context) (TLSState, error) {
 	return s, err
 }
 
-func (c *fakeControl) CheckAppSession(context.Context, [32]byte, netip.Addr) error {
+func (c *fakeControl) CheckAppSession(ctx context.Context, _ [32]byte, _ netip.Addr) error {
 	c.mu.Lock()
 	c.checks++
+	c.checking++
+	c.checkMost = max(c.checkMost, c.checking)
 	gate := c.checkGate
 	c.mu.Unlock()
+	var ended error
 	if gate != nil {
-		<-gate
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			ended = ctx.Err()
+		}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.checking--
+	if ended != nil {
+		return ended
+	}
 	return c.checkErr
+}
+
+// counts are the CheckAppSession calls so far, in progress and the most in
+// progress at one time.
+func (c *fakeControl) counts() (all, now, most int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.checks, c.checking, c.checkMost
 }
 
 func (c *fakeControl) set(f func(c *fakeControl)) {
@@ -129,6 +150,8 @@ type fakeSessions struct {
 	noStart  bool // the session started without a handler
 	live     []Session
 	headers  []http.Header // of the requests the handlers served
+	ending   chan struct{} // non-nil: End waits for it to close
+	linger   chan struct{} // non-nil: an ended session is over (Done) only once it closes
 	flooding chan struct{} // closed when a request of /flood starts writing without end
 }
 
@@ -159,10 +182,17 @@ func (s *fakeSessions) Open(_ context.Context, rt Route, token string, _ netip.A
 	var once sync.Once
 	sess := Session{Done: done, End: func(cause error) {
 		once.Do(func() {
+			if s.ending != nil {
+				<-s.ending
+			}
 			s.mu.Lock()
 			s.ends = append(s.ends, cause)
 			s.mu.Unlock()
-			close(done)
+			if s.linger == nil {
+				close(done)
+				return
+			}
+			go func() { <-s.linger; close(done) }()
 		})
 	}}
 	s.live = append(s.live, sess)
@@ -175,6 +205,10 @@ func (s *fakeSessions) Open(_ context.Context, rt Route, token string, _ netip.A
 			s.mu.Unlock()
 			if r.URL.Path == "/flood" {
 				flood(w, flooding)
+				return
+			}
+			if r.URL.Path == "/stream" { // open as long as the session
+				<-done
 				return
 			}
 			_, _ = io.WriteString(w, "app "+rt.Name)
