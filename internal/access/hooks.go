@@ -47,7 +47,10 @@ func (s *Service) started(ctx context.Context, st Store, tx pgx.Tx, a *Approval,
 	if len(to) == 0 && len(a.approvers) == 0 { // a new approval has approvers of its first step only
 		return nil, errNoApprover
 	}
-	return slices.DeleteFunc(to, func(m member) bool { return a.addedApprover(m.UserID, a.Step) }), nil
+	return slices.DeleteFunc(to, func(m member) bool {
+		// a sponsor who was the only approver decides no more once a hook added one
+		return a.addedApprover(m.UserID, a.Step) || (m.UserID == a.RequesterID && len(a.approvers) > 0)
+	}), nil
 }
 
 // reload reads a again with its votes and added approvers; its plan steps

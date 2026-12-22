@@ -155,8 +155,8 @@ func awaitSnapshot(t testing.TB) {
 }
 
 // TestScenario17ApprovalOnAnotherReplicaReleasesCommand: an agent's write
-// command waits for approval on a gateway; approving it on the replica that
-// does not hold that gateway's tunnel releases the command within
+// command waits for approval on a gateway; bob approving it on the replica
+// that does not hold that gateway's tunnel releases the command within
 // ApprovalPropagation (12 §12 #17).
 func TestScenario17ApprovalOnAnotherReplicaReleasesCommand(t *testing.T) {
 	st.Healthy(t)
@@ -182,9 +182,10 @@ func TestScenario17ApprovalOnAnotherReplicaReleasesCommand(t *testing.T) {
 	id, gw := pendingApproval(t, a.RunID, done)
 	other, ok := map[string]API{"gw1": st.B, "gw2": st.A}[gw] // canonical placement: gw1 -> server1, gw2 -> server2
 	require.True(t, ok, "approval waits on gateway instance %q", gw)
+	bob := approverOn(t, other) // the sponsor may not approve while bob may
 
 	t0 := time.Now()
-	_, err = other.AccessRequests.Approve(ctx, connect.NewRequest(&werbotv1.ApproveRequest{Id: id.String()}))
+	_, err = bob.AccessRequests.Approve(ctx, connect.NewRequest(&werbotv1.ApproveRequest{Id: id.String()}))
 	require.NoError(t, err)
 	select {
 	case r := <-done:

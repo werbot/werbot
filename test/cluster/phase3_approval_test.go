@@ -130,21 +130,28 @@ func mysqlReruns(t *testing.T, p *Phase3, bob API) {
 	assert.Equal(t, qty+1, after, "the approved write ran once")
 }
 
-// approverOn adds bob as an admin and returns his API on the replica of
-// api (the session cookie works on every replica): a person never decides
-// the approval of their own query (access canDecide).
+// bobSession is bob's session cookie once approverOn added him: the stand
+// keeps its members from one scenario to the next.
+var bobSession string
+
+// approverOn returns the API of bob, an admin it adds to the stand once, on
+// the replica of api (the session cookie works on every replica): a person
+// never decides the approval of their own query, nor a sponsor that of
+// their agent while another member may (access canDecide).
 func approverOn(t *testing.T, api API) API {
 	t.Helper()
-	bob := st.AddMember(t, "bob@example.com", werbotv1.Role_ROLE_ADMIN)
-	u, err := url.Parse(bob.BaseURL)
-	require.NoError(t, err)
-	for _, c := range bob.HTTP.Jar.Cookies(u) {
-		if c.Name == sessionCookie {
-			return st.NewAPI(api.BaseURL, c.Value)
+	if bobSession == "" {
+		bob := st.AddMember(t, "bob@example.com", werbotv1.Role_ROLE_ADMIN)
+		u, err := url.Parse(bob.BaseURL)
+		require.NoError(t, err)
+		for _, c := range bob.HTTP.Jar.Cookies(u) {
+			if c.Name == sessionCookie {
+				bobSession = c.Value
+			}
 		}
+		require.NotEmpty(t, bobSession, "no session of bob")
 	}
-	t.Fatal("no session of bob")
-	return API{}
+	return st.NewAPI(api.BaseURL, bobSession)
 }
 
 // queryRule makes a person's write on resources wait for an approval and

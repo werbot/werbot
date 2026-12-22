@@ -523,7 +523,7 @@
 	"approvals_max_duration": "Maximum duration",
 	"approvals_max_duration_hint": "Empty: 8h. From 1m to 14d.",
 	"approvals_require_reason": "Require a reason",
-	"approvals_four_eyes": "Four eyes: the requester never approves",
+	"approvals_four_eyes": "Four eyes: never the agent's sponsor, no on-call auto-approval",
 	"approvals_break_glass": "Allow break-glass",
 	"approvals_chat_approve": "Allow approval from chat",
 	"approvals_chat_approve_hint": "Linked approvers decide in Slack, Teams or Telegram. Manual policies only; a request needs it on every manual policy that matches (every step of a plan).",

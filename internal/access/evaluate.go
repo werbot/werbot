@@ -103,7 +103,13 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 	if !ok {
 		return terms{}, false
 	}
-	if a.Kind == KindCommand {
+	return termsOf(a.Kind, ms)
+}
+
+// termsOf are the terms ms (in name order) set for one request of kind;
+// false when there is none for an access request.
+func termsOf(kind ApprovalKind, ms []ApprovalPolicy) (terms, bool) {
+	if kind == KindCommand {
 		return commandTerms(ms), true
 	}
 	if len(ms) == 0 {
@@ -114,14 +120,17 @@ func (e evaluator) terms(a Approval) (terms, bool) {
 
 // canDecide reports whether user may decide a under the current policies; a
 // plan only who may decide a command on the resource of every step. An
-// approver a module added to the current step may too, unless the requester.
-// Under a module rule, ruleEligible decides.
+// approver a module added to the current step may too, the requester only as
+// sponsorDecides allows. Under a module rule, ruleEligible decides.
 func (e evaluator) canDecide(a Approval, user uuid.UUID) bool {
 	if a.Rule != "" {
 		ok, _ := e.ruleEligible(a, user)
 		return ok
 	}
-	if user != a.RequesterID && a.addedApprover(user, a.Step) {
+	if user == a.RequesterID {
+		return e.sponsorDecides(a)
+	}
+	if a.addedApprover(user, a.Step) {
 		return true
 	}
 	if a.Kind == KindPlan {
@@ -151,7 +160,10 @@ func (e evaluator) membersWhere(keep func(member) bool) []member {
 	return out
 }
 
-// approvers are the members who may decide a under t.
+// approvers are the members who may decide a, new and with terms t: the
+// approvers by policy, or a sponsor who decides alone.
 func (e evaluator) approvers(a Approval, t terms) []member {
-	return e.membersWhere(func(m member) bool { return canDecide(a, t, m.approver) })
+	return e.membersWhere(func(m member) bool {
+		return canDecide(a, t, m.approver) || (m.UserID == a.RequesterID && e.sponsorDecides(a))
+	})
 }
