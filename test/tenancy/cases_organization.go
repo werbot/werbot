@@ -71,6 +71,7 @@ func createOrganization(t *testing.T, e Env, m protoreflect.MethodDescriptor) {
 	setCreation(t.Context(), "users")
 	t.Cleanup(func() { setCreation(context.WithoutCancel(t.Context()), "admins") })
 	owner := e.Srv.ClientAs(t, e.A, e.A.Owner) // before A's digest: the session is a row of A
+	quiet(t, e.Srv.Pool, e.A) // the digest of A counts the jobs of its sink and gateway
 	before := [2]map[string]string{Digest(t, e.Srv.Pool, e.A.ID), Digest(t, e.Srv.Pool, e.B.ID)}
 
 	got := call(t, e.Srv, probe{as: func(testing.TB) *http.Client { return owner }}, m, request(t, m, `{"name": "`+e.B.Name+`"}`, nil))
